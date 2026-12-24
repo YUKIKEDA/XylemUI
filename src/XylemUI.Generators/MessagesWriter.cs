@@ -456,8 +456,9 @@ internal static class MessagesWriter
         Line(text, 1, Generated);
 
         // Public and not sealed, so that an app's override derives from a locale's class and keeps its other messages (design
-        // §4.11, "ロケールの文を残す"); the template's constructor is also internal, as the base makes its object.
-        string header = "public class " + name + " : " + parent;
+        // §4.11, "ロケールの文を残す"); the template's constructor is also internal, as the base makes its object. Partial, as the
+        // base is, so that the assembly adds members of its own to a locale (XylemUI.Primitives.Translations' names of the emoji).
+        string header = "public partial class " + name + " : " + parent;
 
         List<(MessageDefinition Message, List<MessagePart> Parts)> overrides = Overrides(dictionary, bundle);
 
