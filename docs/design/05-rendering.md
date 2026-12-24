@@ -189,7 +189,7 @@ public float DrawText(ReadOnlySpan<ShapedGlyph> glyphs, Font font, float size, G
   - 破線は、画素の位置から近い破線だけを測る。線では前後の 2 本（画素の位置を線の長さの中に収めてから選ぶ）、円弧では 3 本である。円弧の平らな端と四角い端は円の外へまっすぐ伸びるので、円の外では 1 つ前の破線の端のほうが近いことがある。円全体では、継ぎ目（始まり）の両側の最初と最後の破線も測り、継ぎ目で接する 2 本は 1 本としてつなぐ。破線の無い円は端の無い輪である
 - **確かめ方:** WARP で描いた画素を読み戻し、CPU の基準と各チャネル 1 以内で比べる（R4a と同じ）。基準は線分・円・円弧までは正しい式、楕円は数値で求めた最も近い点で求める。仕様の端の場合（`.cursor/rules/spec-checks.mdc`）として、半透明の線と破線の重なった端（`Off` が太さより短い `Round` の破線）、1 画素より細い線、長さ 0 の線、360 度を超える円弧、太さの半分が半径を超える円・楕円・円弧の線、半透明のグラデーションの文字を入れる。加えて、同じ形を SVG で描いたページと並べた画像を、オーナーが 100・125 % で目で確かめる
 
-**任意のパスの API（行 R5、[Issue #1736](https://github.com/YUKIKEDA/XylemUI/issues/1736)）:** オーナーが決めたのは、次の表の物だけである。表に無い物は、下の文で印を付けた。「導いた」は、オーナーの決定か、SVG の決まりか、今の XylemUI の決まりから決まる物で、「提案」は、まだ聞いていない物である。
+**任意のパスの API（行 R5、[Issue #1736](https://github.com/YUKIKEDA/XylemUI/issues/1736)）:** オーナーが決めたのは、次の表の物だけである。表に無い物は、下の文で印を付けた。「導いた」は、オーナーの決定か、SVG の決まりか、今の XylemUI の決まりから決まる物で、「作り手の選択」は、アプリの作り手にも使う人にも見えない、作りの細部である。
 
 | オーナーが決めたこと | 記録 |
 | --- | --- |
@@ -205,11 +205,18 @@ public float DrawText(ReadOnlySpan<ShapedGlyph> glyphs, Font font, float size, G
 | 始まりの点を決めずに線を引くと例外 | [始まり](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016352923) |
 | 円弧は、終わりの点と半径でも、中心と角度でも書ける | [円弧](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016354773) |
 | 切り抜きの層を作れない時は、形の外接の矩形で切る | [層](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016085760) |
+| 書きかけの輪郭の後の `ArcAround` は、いつも線でつなぐ | [つなぎ](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016661388) |
+| 輪郭が 2 つ以上ある形の長さと位置は、全部をつないだ 1 つの長さで数える | [数え方](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016660487) |
+| 長さの範囲の外の位置は「無い」（`false`） | [範囲の外](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016660951) |
+| 波線の細かさは、線の太さに合わせる | [波線](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016646448) |
+| 切り抜いた要素の読み上げの矩形は、要素の矩形のまま | [読み上げ](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016646898) |
+| 切り抜きの形を書き直したら、アプリが `Clip` をもう一度呼ぶ | [書き直し](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016662333) |
+| 組み立てる側の名前は `PathBuilder`・`Build`・`BuildInto`・`ArcAround` | [組み立て](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016691810) |
 | 毎フレーム変わる形を確保 0 で描ける。1 つの形を書き直す | [用意する](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014805048)、[書き直す](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014934657) |
 
 型の名前は `PathGeometry` である（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-7991789342)）。`Path` は .NET の `System.IO.Path` と同じ名前で、`ImplicitUsings` が有効なアプリでは、`Path` と書いた行がコンパイルエラー（CS0104）になる。
 
-**ほかの名前と引数（表に無い物は提案）:** `PathBuilder`・`BuildInto`・`IsReusable`・`FillPath`・`DrawPath`・`PathShadow`・`DashPattern`・`ArcAround`・`ClipShape` など、下のコードの名前、引数の並び、例外の型は、どれも聞いていない。
+**ほかの名前（今の名前から導いた）:** `FillPath`・`DrawPath`・`DrawShadow`・`HitRegion`・`PushClip` は今の描く命令の名前に、`PathShadow` は `BoxShadow` に、`DashPattern` は `Dash` に、`ClipShape` は `Clip` にそろえた。例外の型は .NET の決まりに従う。
 
 ```csharp
 public enum FillRule : byte { NonZero, EvenOdd }
@@ -219,7 +226,6 @@ public enum LineJoin : byte { Miter, Round, Bevel }
 public sealed class PathGeometry
 {
     public PathGeometry();                                             // 空の形。中身を BuildInto で書き直せる
-    public bool IsReusable { get; }                                    // 上のコンストラクターで作った形なら true
     public static PathGeometry Parse(ReadOnlySpan<char> svgPathData, FillRule fillRule = FillRule.NonZero);
     public static bool TryParse(ReadOnlySpan<char> svgPathData, FillRule fillRule, out PathGeometry? path);
 
@@ -274,18 +280,18 @@ public delegate void ClipShape(PathBuilder path, Size size);           // size �
 
 - **`Build` と `Parse` が作る形は変わらない:** 1 回作り、スタイルの値のように使い回す。同じ物を描き続けるフレームは、確保も形の計算もしない
 - **輪郭（SVG から導いた）:** `MoveTo` か、閉じた後の最初の命令が、新しい輪郭を始める。塗りは、閉じていない輪郭も、始まりへまっすぐ閉じたものとして塗る。線は、`Close` した輪郭だけを閉じ、始まりの角にもつなぎ目を付ける（SVG と同じ）
-- **`MoveTo` の前の線（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016352923)）:** 例外を投げる。型は `InvalidOperationException` である（提案）。自分で始まりを持つ `ArcAround` だけは、`MoveTo` が無くても使える
-- **円弧（書き方を 2 つ持つことはオーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016354773)。名前と細部は提案）:**
+- **`MoveTo` の前の線（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016352923)）:** 例外を投げる。型は `InvalidOperationException` である。自分で始まりを持つ `ArcAround` だけは、`MoveTo` が無くても使える
+- **円弧（書き方を 2 つ持つことはオーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016354773)）:**
   - **終わりの点と半径（`ArcTo`）:** SVG の `A` と同じ決まりにする（SVG から導いた）。半径が 0 なら直線、半径が足りなければ届く大きさまで広げる。楕円の円弧は、これで描く
   - **中心と角度（`ArcAround`）:** 始まりの角度から、掃く角度だけ進む円弧を足す。扇形や、ほかの線とつないだ円弧を、終わりの点を計算せずに書ける
     - **角度（今の `DrawArc` から導いた）:** 度、0 度が上、時計回りが正である。負なら反時計回りになる。絶対値が 360 度以上なら、1 周で止める。Flutter の `arcTo` は 0 度が右で、2π の倍数では何も描かない（3.47.8 の `painting.dart` 2990〜3003 行目）
-    - **前の点とのつなぎ:** 書きかけの輪郭があれば、今の点から円弧の始まりへまっすぐ線を引いて続ける。無ければ（最初か `Close` の後なら）、円弧の始まりから新しい輪郭を始める
+    - **前の点とのつなぎ（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016661388)）:** 書きかけの輪郭があれば、今の点から円弧の始まりへまっすぐ線を引いて続ける。離したい時は、先に `MoveTo` を書く。無ければ（最初か `Close` の後なら）、円弧の始まりから新しい輪郭を始める
     - **半径:** 2 つの半径が違えば、楕円の円弧になる。角度は、円で測ってから縦横に伸ばす。0 なら、つぶれた線か点になる。負なら `ArgumentOutOfRangeException` を投げる
 - **数でない座標（上の「`MoveTo` の前の線」の決定から導いた）:** NaN と無限大は `ArgumentOutOfRangeException` を投げる。間違いを、起きた所で知らせる。半径と角度も同じである
 - **空の形（SVG から導いた）:** 何も描かず、どの点にも当たらない。空の形で切り抜くと、中は何も描かれない
-- **SVG の文字列（作れることと、間違いを例外で知らせることは決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016351791)。読む字と、例外の型は提案）:** `M L H V C S Q T A Z` の大文字と小文字を読む。数は、文化によらず `.` で読む。間違いがあれば、`Parse` は位置を書いた `FormatException` を投げ、`TryParse` は `false` を返す。SVG の表示の決まりは「間違いの手前まで描く」だが、それでは書き間違いに気付けないので採らない。空の文字列は空の形になる
+- **SVG の文字列（作れることと、間違いを例外で知らせることは決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016351791)。読む字は SVG から導いた）:** `M L H V C S Q T A Z` の大文字と小文字を読む。数は、文化によらず `.` で読む。間違いがあれば、`Parse` は位置を書いた `FormatException` を投げ、`TryParse` は `false` を返す。SVG の表示の決まりは「間違いの手前まで描く」だが、それでは書き間違いに気付けないので採らない。空の文字列は空の形になる
 
-**パス — 書き直せる形（毎フレーム変わる形を、確保 0 で描く。オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014805048)。1 つの形を書き直す形にすることも[決定](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014934657)。名前と細部は提案）:**
+**パス — 書き直せる形（毎フレーム変わる形を、確保 0 で描く。オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014805048)。1 つの形を書き直す形にすることも[決定](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014934657)。名前も[決定](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016691810)。覚えた計算と写し方は作り手の選択）:**
 
 - **使い方:** アプリが `new PathGeometry()` を 1 つ持ち、フレームごとに `PathBuilder.Reset`、点の追加、`BuildInto` の順に呼ぶ。`PathBuilder` も形も、育った配列を使い回すので、点の数が変わらない波は、最初の数フレームの後は確保 0 になる
 - **持ち主:** 形を作ったアプリである。フレームワークは、書き直しも片付けもしない
@@ -314,24 +320,24 @@ public delegate void ClipShape(PathBuilder path, Size size);           // size �
 **パス — 影:**
 
 - **指定できるのは、色・ずらし・ぼかしの 3 つ:** 広がりは持たない。`BlurRadius` は `BoxShadow` と同じく、標準偏差の 2 倍である（倍率は `BoxShadow` から導いた）
-- **形の内側には描かない（提案）:** 今の矩形の影と同じで、半透明の塗りの下に影が透けない
+- **形の内側には描かない（実装の時に、絵を見せてオーナーに聞く）:** 今の矩形の影と同じで、半透明の塗りの下に影が透けない
 
 **パス — 長さと位置:**
 
-- **`Length`（提案）:** 輪郭の長さの和である。閉じた輪郭は、閉じる線も数える
-- **`TryGetPoint`（提案）:** 始まりからの距離にある点と、進む向き（長さ 1）を返す。輪郭が続く時は、前の輪郭の終わりの次が、次の輪郭の始まりになる。距離が 0 より小さいか `Length` より大きければ `false` を返す。角の上では、後の線の向きを返す
+- **`Length`（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016660487)）:** 輪郭の長さの和である。閉じた輪郭は、閉じる線も数える
+- **`TryGetPoint`（範囲の外で `false` を返すことはオーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016660951)）:** 始まりからの距離にある点と、進む向き（長さ 1）を返す。輪郭が続く時は、前の輪郭の終わりの次が、次の輪郭の始まりになる。距離が 0 より小さいか `Length` より大きければ `false` を返す。角の上では、後の線の向きを返す
 
-**パス — 任意の形での切り抜き（切り抜けることは決定。細部は、印のある物のほかは提案）:**
+**パス — 任意の形での切り抜き（切り抜けることは決定。印の無い細部は、「角丸のクリップ（Q4）」から導いた物か、作り手の選択）:**
 
 - **中の絵は、全体を 1 度だけ切る:** 中の命令を層に描き、層を親に重ねる時に、形の覆う割合を掛ける。命令ごとに掛けると、縁で重なる物の下の色がにじむ（この節の「角丸のクリップ（Q4）」と同じ）。試作の場面では、命令ごとに掛けた時の差が最大 64/255、層では最大 2.4/255 だった
 - **文字:** 層の中の文字は、今の決まりのとおりグレースケールになる
 - **層を作れない時（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016085760)）:** 形の外接の矩形で切って描く。何も切らないと、中の絵が形の外へ大きくはみ出す
 - **入れ子:** 外の切り抜きとは、両方の内側だけが残る。塗り方の種類は、切り抜きの形の `FillRule` に従う
 
-**パス — 要素の切り抜き（どの要素も切り抜けることはオーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014804193)。下の細部は提案。行 R5 の中の別の PR で入れる）:**
+**パス — 要素の切り抜き（どの要素も切り抜けることはオーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014804193)。印の無い細部は、今の `ClipOut` と `Overflow` の決まりから導いた物か、作り手の選択。行 R5 の中の別の PR で入れる）:**
 
 - **切る物:** ノード自身の影・背景と枠線・描く関数・文字と、その部分木である。Avalonia の `Visual.Clip` も自分を含めて切る。形に沿った影が要る時は、親の描く関数で `DrawShadow(path, …)` を描く
-- **自分のフォーカスの輪は切らない（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014934154)）:** 輪（`InnerRing`）は、切り抜きの層を重ねた後に描く。キーボードで移った所が、どんな形でも全部見える。Avalonia は既定で輪も切る（`AdornerLayer.cs` 26〜27 行目）。以下は細部で、提案である
+- **自分のフォーカスの輪は切らない（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014934154)）:** 輪（`InnerRing`）は、切り抜きの層を重ねた後に描く。キーボードで移った所が、どんな形でも全部見える。Avalonia は既定で輪も切る（`AdornerLayer.cs` 26〜27 行目）。以下は、この決定と今の決まりから導いた細部である
   - **重なりの順:** 影、背景、描く関数と文字、子、切り抜きの終わり、輪、の順になる。輪は今も子の後に描くので、子との前後は変わらない
   - **輪の形:** 今と同じく、border box の内側の、角の半径に沿った四角である。形の外に出た所は、後ろの物の上に描く。そこを押しても、後ろの物に当たる
   - **中の要素の輪:** 部分木の一部なので切れる。親のフォーカスを子に描く見た目（`GroupFocusVisible`）も、子の輪なので切れる。切り抜く要素のフォーカスは、その要素自身の `FocusVisible` に付ける
@@ -340,10 +346,10 @@ public delegate void ClipShape(PathBuilder path, Size size);           // size �
 - **座標:** border box の左上からの論理座標で、ノードの変換と一緒に動く。layout は変えない
 - **大きさに合わせる形（決まった形と並べて持つことはオーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014933674)。`ClipToSize` の名前も[決定](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016350247)）:** `ClipToSize` の関数は、ノードの border box の大きさを受け取り、形を書く。描く段が、最初と、大きさが変わった時に呼ぶ。`PathBuilder` と形はフレームワークがノードごとに持ち、使い回す。Flutter 3.47.8 の `CustomClipper` と同じ考えである（`proxy_box.dart` 1547〜1557 行目）。Avalonia の `Clip` は決まった形だけで、大きさには追従しない
   - 関数が投げた例外は `ErrorReporting` へ送り、前の形のまま描く。前の形が無ければ、切り抜かずに描く
-- **数:** 1 つのノードに 1 つで、`Clip` と `ClipToSize` の後の呼び出しが前の値を置き換える。同じ値での呼び出しは印を付けない。書き直せる形は、書き直した後に `Clip` をもう一度呼ぶ。版の番号が違えば、描き直しの印（`ChangeKind.Clip`、Paint と HitTest）が付く。`ClipOut` とは一緒に使え、両方が効く
+- **数:** 1 つのノードに 1 つで、`Clip` と `ClipToSize` の後の呼び出しが前の値を置き換える。同じ値での呼び出しは印を付けない。書き直せる形は、書き直した後に `Clip` をもう一度呼ぶ（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016662333)）。版の番号が違えば、描き直しの印（`ChangeKind.Clip`、Paint と HitTest）が付く。`ClipOut` とは一緒に使え、両方が効く
 - **積む順:** 変換、`ClipOut`、不透明度、`Clip` の順である。輪は `Clip` の外、不透明度の内に描くので、薄い要素の輪は、今と同じく一緒に薄くなる。不透明度 0 のノードでも、当たりは切る
 - **当たり:** 形の外を押すと、ノードにも部分木にも当たらず、後ろの物に当たる。ホイール、ホバー、カーソル、ドロップ先も同じである。Flutter（`proxy_box.dart` 2009〜2018 行目）と Avalonia（`CompositionTarget.cs` 146 行目）も、形の外の点を当てない
-- **読み上げの矩形:** ノードの矩形のままにし、形にも、形の外接の矩形にも縮めない。読み上げの木とフォーカスの順も変えない。`ClipOut` と同じである
+- **読み上げの矩形（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016646898)）:** ノードの矩形のままにし、形にも、形の外接の矩形にも縮めない。読み上げの木とフォーカスの順も変えない。`ClipOut` と同じである
 - **ポップアップ（今の決まりから導いた）:** 切り抜いた要素が開いたメニューやツールチップは、切らない
 - **層:** 切り抜く要素 1 つにつき、層を 1 つ使う。層の範囲は、形の外接の矩形、外側の切り抜き、中の絵の外接の矩形の共通部分で、空なら層を作らずに描かない
   - 同じノードの不透明度は、輪が見えていない時は、この層を重ねる時に一緒に掛け、2 枚目の層を作らない。輪が見えていて不透明度が 1 より小さい時だけ、層と輪をまとめる 2 枚目が要る
@@ -367,12 +373,12 @@ public delegate void ClipShape(PathBuilder path, Size size);           // size �
   - 読み上げの矩形とフォーカスの順は、切り抜きで変えない
 - **費用:** 判定は、まず外接の矩形で調べ、入った時だけ形を調べる。確保はしない
 
-**パス — 波線（波線を行 R5 で足すことは §4.8 のとおり。形と周期は提案。IME の下線は、§4.7 の「IME が示すとおりに描く」から導いた）:**
+**パス — 波線（波線を行 R5 で足すことは §4.8 のとおり。周期を太さに合わせることはオーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016646448)。IME の下線は、§4.7 の「IME が示すとおりに描く」から導いた）:**
 
 - `DecorationStyle.Wavy` を足す。形は Flutter と同じ 2 次の曲線で、1 周期は太さの 4 倍である（SkParagraph の `Decorations.cpp` 215〜242 行目）
 - IME が波線を示す下線も、実線ではなく `Wavy` で描く
 
-**パス — 描き方（縁の滑らかさと、32 点を調べることはオーナーが決定。升の大きさなどの細部は提案）:**
+**パス — 描き方（縁の滑らかさと、32 点を調べることはオーナーが決定。升の大きさなどの細部は作り手の選択）:**
 
 線を升（セル）に分けて GPU に渡し、画素ごとの覆う割合をシェーダで計算する。自分と重なる所は、1 画素に 32 点を調べる（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8013895594)）。1 パスで描き、中間のテクスチャは要らない。
 
@@ -380,7 +386,7 @@ public delegate void ClipShape(PathBuilder path, Size size);           // size �
 - **GPU の仕事:** 升ごとに四角を 1 つ描く。画素は、自分の升の線だけを読む
   - **重ならない画素:** 線が切り取る面積を足す。直線の形なら正しい面積になる
   - **重なる画素:** 画素の中で巻き数が 0 と 1（逆向きなら 0 と −1）の外に出る時、面積の和は正しくない。32 点を調べ、内側の点の割合を使う
-- **`EvenOdd`:** 点の巻き数の偶奇で数える。面積の和をそのまま使えるのは、巻き数が 0 と 1（または 0 と −1）に収まる画素だけで、ほかは点で数える（提案）。試作は `NonZero` だけを測った
+- **`EvenOdd`:** 点の巻き数の偶奇で数える。面積の和をそのまま使えるのは、巻き数が 0 と 1（または 0 と −1）に収まる画素だけで、ほかは点で数える（作り手の選択）。試作は `NonZero` だけを測った
 - **変わらないフレーム:** 確保も形の計算も 0 にする
 - **毎フレーム変わる形:** 上の「書き直せる形」で描く。描く側の升の配列も使い回し、育った後は確保 0 にする
 - **パスを使わない画面:** 費用を変えない。シェーダは別の変種にする
@@ -415,7 +421,7 @@ public delegate void ClipShape(PathBuilder path, Size size);           // size �
 2. **内蔵 GPU で測る。** 上の値は 1 台の PC のもので、弱い GPU では測っていない。上の表と同じ場面を測って書く。箱 500 個と、つなぐ曲線が 1 フレーム（16.7 ms）に収まらなければ、数字を示してオーナーに聞く
 3. **GPU の無い環境の時間も書く。** ソフトウェアの描画（WARP）では、1 万点の折れ線が 59 ms、折れ線と面が 85 ms かかった
 
-**パス — 大きい文字（行 T3）のために持つ口（提案）:**
+**パス — 大きい文字（行 T3）のために持つ口（作り手の選択）:**
 
 どちらも internal で、`DrawingContext` には出さない。
 
@@ -442,7 +448,7 @@ public delegate void ClipShape(PathBuilder path, Size size);           // size �
 | 例外 | `MoveTo` の前の線、NaN と無限大、負の半径で投げ、組み立て役の中身が変わらない。`TryParse` は投げずに `false` を返す | Core |
 | SVG の文字列 | 命令の 10 種類 × 大文字小文字、続けて書いた数、文化を変えた時、間違いの位置、空の文字列 | Core |
 | NonZero と EvenOdd | 星形の中心の当たりと画素、逆向きの穴 | Core・WARP |
-| 縁の滑らかさ | 正しい覆う割合を CPU で出し、直線・曲線・自分と重なる形・1/50 の傾き・1 画素より細い線を画素で比べる。許す差は、重ならない所が最大 2/255、重なる所が 95 % 点で 9.7/255、最大 18/255（提案） | WARP |
+| 縁の滑らかさ | 正しい覆う割合を CPU で出し、直線・曲線・自分と重なる形・1/50 の傾き・1 画素より細い線を画素で比べる。許す差は、重ならない所が最大 2/255、重なる所が 95 % 点で 9.7/255、最大 18/255（オーナーが選んだ 32 点の値から導いた） | WARP |
 | とがりの上限 | 上限をまたぐ 2 つの角、180 度の角、上限 1 未満の例外 | Core・WARP |
 | 破線の並び | 奇数個、`Offset`、輪郭ごとの数え直し、角をまたぐ 1 本、全部 0 の例外 | Core・WARP |
 | 半径の違う楕円の破線 | 例外を投げず、描いた長さの和が合う | WARP |

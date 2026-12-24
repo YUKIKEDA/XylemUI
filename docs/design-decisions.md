@@ -5077,6 +5077,13 @@ Rejected:
   - 始まりの点を決めずに引いた線を、(0, 0) から始める（Skia の `SkPathBuilder.h` 1030〜1037 行目の `ensureMove`。書き忘れると、左上から余分な線が出る。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016352923 ）
   - 間違いのある SVG の文字列を、間違いの手前まで描く（SVG の表示の決まり。書き間違いに気付けない。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016351791 ）
   - 要素の切り抜きを、`Clip` の 1 つの名前にする（決まった形と、大きさから作る形が、名前で見分けられない。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016350247 ）
+  - 書きかけの輪郭と円弧をつなぐかどうかを、引数で選ぶ（Flutter 3.47.8 の `painting.dart` 3003 行目の `forceMoveTo`。離したい時は `MoveTo` を先に書けば足りる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016661388 ）
+  - 長さと位置を、輪郭ごとに分けて数える（Flutter 3.47.8 の `painting.dart` 3604〜3608 行目の `PathMetric`。輪郭が 1 つの形でも、輪郭を選ぶ手間が要る。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016660487 ）
+  - 長さの範囲の外の位置に、端の点を返す（Flutter 3.47.8 の `painting.dart` 3714 行目。計算の間違いに気付けない。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016660951 ）
+  - 波線の周期を、太さによらず 6 px で一定にする（Chromium のつづりの誤りの波線、`text_decoration_info.cc` 136〜137 行目。太い線では波が潰れる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016646448 ）
+  - 切り抜いた要素の読み上げの矩形を、形を囲む矩形まで縮める（小さな形では、枠も小さくなる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016646898 ）
+  - 切り抜きの形を書き直すだけで描き直す（形が、使っている要素を覚えることになる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016662333 ）
+  - 形の組み立てを、`Open` で書き始める（Avalonia 12.1.4 の `StreamGeometry.cs` 59 行目。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016691810 ）
   - 切り抜きの層を作れない時に、中の絵を描かない（中身が消える。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016085760 ）
   - 型の名前を `Path` にする（`System.IO.Path` とぶつかる）、`VectorPath` にする（https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-7991789342 ）
 
