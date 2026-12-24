@@ -235,18 +235,9 @@ public readonly record struct PathShadow(Color Color, Vector2 Offset, float Blur
 public void FillPath(PathGeometry path, in Paint fill);
 public void DrawPath(PathGeometry path, in Stroke stroke);
 public void DrawShadow(PathGeometry path, in PathShadow shadow);
-public void DrawPolyline(ReadOnlySpan<Vector2> points, in Stroke stroke);
-public void FillArea(ReadOnlySpan<Vector2> points, float baseline, in Paint fill);
 public void HitRegion(PathGeometry path);
 public void HitRegion(PathGeometry path, in Stroke stroke);
 public DrawingScope PushClip(PathGeometry path);
-
-// 点を減らす関数。横の値が小さい順に並ぶ点から、幅 columnWidth の列ごとに 4 点までを残す。返すのは書いた点の数。
-public static class PointReduction
-{
-    public static int GetMaxCount(ReadOnlySpan<Vector2> points, float columnWidth);
-    public static int MinMax(ReadOnlySpan<Vector2> points, float columnWidth, Span<Vector2> destination);
-}
 ```
 
 **パス — 形:**
@@ -255,7 +246,7 @@ public static class PointReduction
 - **輪郭:** `MoveTo` か、閉じた後の最初の命令が、新しい輪郭を始める。塗りは、閉じていない輪郭も、始まりへまっすぐ閉じたものとして塗る。線は、`Close` した輪郭だけを閉じ、始まりの角にもつなぎ目を付ける（SVG と同じ）
 - **`MoveTo` の前の命令:** `InvalidOperationException` を投げる（提案）
 - **円弧:** `ArcTo` は SVG の `A` と同じ決まりにする。半径が 0 なら直線、半径が足りなければ届く大きさまで広げる。楕円の円弧は、これで描く
-- **数でない座標:** NaN と無限大は `ArgumentOutOfRangeException` を投げる。値の無い点を許すのは、点の列だけである
+- **数でない座標:** NaN と無限大は `ArgumentOutOfRangeException` を投げる
 - **空の形:** 何も描かず、どの点にも当たらない。空の形で切り抜くと、中は何も描かれない
 - **SVG の文字列:** `M L H V C S Q T A Z` の大文字と小文字を読む。数は、文化によらず `.` で読む。間違いがあれば、`Parse` は位置を書いた `FormatException` を投げ、`TryParse` は `false` を返す。SVG の表示の決まりは「間違いの手前まで描く」だが、それでは書き間違いに気付けないので採らない（提案）。空の文字列は空の形になる
 
@@ -271,14 +262,7 @@ public static class PointReduction
 - **破線:** 長さは論理座標で、描く・空ける・描く…と並べる。奇数個なら 2 回つなげて偶数個にする（SVG と GPUI と同じ）。負か数でない長さと、全部 0 の並びは `ArgumentException` を投げる。模様は、輪郭ごとに始まりから数え直す。端の形は破線の 1 本ごとに付け、1 本の途中の角にはつなぎ目を付ける
 - **3 つ以上の長さと、線・円・円弧:** `DrawLine`・`DrawEllipse`・`DrawArc` にも渡せる。中でパスとして描く。半径の違う `DrawEllipse` に破線を渡した時の `ArgumentException` は無くなる
 - **今の決まりのまま:** 太さ 0 は描かない。1 画素より細い線は薄くする。長さ 0 の線は、丸か四角の端だけを描く。線は形の中心に引く
-
-**パス — 点の列:**
-
-- **`DrawPolyline`:** 点を渡した順につなぐ。1 つの線として塗るので、半透明の線が自分と重なっても、濃くならない
-- **値の無い点:** x か y が NaN の点で、線を切る。切れ目の両側には、端の形を付ける。前後が両方とも NaN の 1 点は、長さ 0 の線と同じに扱う（平らな端なら描かず、丸か四角の端ならその形を描く）。無限大は `ArgumentOutOfRangeException` を投げる
-- **`FillArea`:** 点の列と、高さ `baseline` の水平な線の間を塗る。NaN で切れる所では、切れ目ごとに `baseline` まで下ろして閉じる。線が `baseline` をまたぐ所は、上と下の両方を塗る。1 点だけの部分は塗らない
-- **渡した点は写す:** 呼んだ後に配列を書き換えても、そのフレームの絵は変わらない。写す先は表示リストの配列で、使い回す
-- **点を減らさない:** 命令は、渡した点を全部使う。減らすのは `PointReduction.MinMax` である。列ごとに、最初・最小・最大・最後の点を、元の順で残す。NaN の点は切れ目として残す。横の値が戻る列は `ArgumentException` を投げる（提案）。行き先が足りなければ `ArgumentException` を投げる。必要な大きさは `GetMaxCount` で分かる
+- **自分と重なる半透明の線:** 1 つの線として塗るので、重なる所も濃くならない
 
 **パス — 影:**
 
@@ -325,7 +309,8 @@ public static class PointReduction
   - **重ならない画素:** 線が切り取る面積を足す。直線の形なら正しい面積になる
   - **重なる画素:** 画素の中で巻き数が 0 と 1（逆向きなら 0 と −1）の外に出る時、面積の和は正しくない。32 点を調べ、内側の点の割合を使う
 - **`EvenOdd`:** 点の巻き数の偶奇で数える。面積の和をそのまま使えるのは、巻き数が 0 と 1（または 0 と −1）に収まる画素だけで、ほかは点で数える（提案）。試作は `NonZero` だけを測った
-- **変わらないフレーム:** 確保も形の計算も 0 にする。毎フレーム変わる点の列も、配列が育った後は確保 0 にする
+- **変わらないフレーム:** 確保も形の計算も 0 にする
+- **毎フレーム変わる形（提案）:** 形は変わらない型なので、アプリがフレームごとに `Build` で作り直し、その分だけを確保する。描く側の升の配列は使い回し、育った後は確保 0 にする
 - **パスを使わない画面:** 費用を変えない。シェーダは別の変種にする
 - **覚えておく結果:** 上限を付け、超えたら最も長く使っていない物から捨てる。上限の数は、実装の時に大きさを測って決める
 
@@ -340,7 +325,7 @@ public static class PointReduction
 
 重なる所の最大の差 18/255 は、今の直線の 11/255 を超える。「縁は今の線や円と同じ」という決定からの違いで、32 点の答えと一緒に受け入れた。95 % 点は、今の直線に収まる。
 
-**時間（試作 e96be884f、1920 × 1200、この PC の GPU、中央値）:** 毎フレーム形が変わる場面と、変わらない場面である。
+**時間（試作 e96be884f、1920 × 1200、この PC の GPU、中央値）:** 毎フレーム形が変わる時と変わらない時の、重さの目安である。チャートの速さの約束ではない（チャートは XylemUI で作らない）。
 
 | 場面 | CPU | GPU |
 | --- | --- | --- |
@@ -350,13 +335,13 @@ public static class PointReduction
 | 箱 500 個と、つなぐ曲線（同） | 1.9 ms | 6.9 ms |
 | アイコン 200 個（変わらない） | 0.003 ms | 0.27 ms |
 
-確保は、どれも 0 だった。GPU の時間は、重ならない縁の画素でも 32 点を計算した値である。
+描く側の確保は、どれも 0 だった。GPU の時間は、重ならない縁の画素でも 32 点を計算した値である。
 
 **実装の条件:**
 
 1. **32 点は、重なる画素だけで計算する。** 試作は、縁のある画素のすべてで計算し、重ならなければ捨てている。重なる画素の見分け方は、実装で決めて測る
-2. **内蔵 GPU で測る。** 上の値は 1 台の PC のもので、弱い GPU では測っていない。1 万点の折れ線と、折れ線と面が、1 フレーム（16.7 ms）に収まるかを確かめ、収まらなければ数字を示してオーナーに聞く
-3. **GPU の無い環境の時間も書く。** ソフトウェアの描画（WARP）では、1 万点の折れ線が 59 ms、折れ線と面が 85 ms かかった。点の多いグラフは `PointReduction.MinMax` で点を減らす
+2. **内蔵 GPU で測る。** 上の値は 1 台の PC のもので、弱い GPU では測っていない。上の表と同じ場面を測って書く。箱 500 個と、つなぐ曲線が 1 フレーム（16.7 ms）に収まらなければ、数字を示してオーナーに聞く
+3. **GPU の無い環境の時間も書く。** ソフトウェアの描画（WARP）では、1 万点の折れ線が 59 ms、折れ線と面が 85 ms かかった
 
 **パス — 大きい文字（行 T3）のために持つ口:**
 
@@ -369,6 +354,7 @@ public static class PointReduction
 
 - 形どうしの足し算と引き算（行 R15、Issue #1743）
 - 影の広がり、パスの一部の取り出し
+- 点の列をそのまま描く命令と、点を減らす関数。使う相手だったチャートは、オーナーが別のライブラリで作る（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014468236)）
 
 **パス — 確かめ方:** 決めた文ごとに、次のテストを書く。
 
@@ -383,11 +369,7 @@ public static class PointReduction
 | とがりの上限 | 上限をまたぐ 2 つの角、180 度の角、上限 1 未満の例外 | Core・WARP |
 | 破線の並び | 奇数個、`Offset`、輪郭ごとの数え直し、角をまたぐ 1 本、全部 0 の例外 | Core・WARP |
 | 半径の違う楕円の破線 | 例外を投げず、描いた長さの和が合う | WARP |
-| 半透明の折れ線が濃くならない | 自分と重なる線の画素が、重ならない所と同じ色 | WARP |
-| NaN で切れる | 途中・先頭・末尾・続く NaN・孤立した 1 点を、端の形ごとに。面は、切れ目に塗りが無い | Core・WARP |
-| 面が基準をまたぐ | 上と下の両方が塗られる | WARP |
-| 渡した点は写す | 呼んだ後に配列を書き換えても、絵が同じ | Core |
-| 点を減らす関数 | 乱数の列で、列ごとの最小と最大が残る、元の順、NaN が残る、`GetMaxCount` を超えない、戻る列の例外 | Core |
+| 半透明の線が濃くならない | 自分と重なる線の画素が、重ならない所と同じ色 | WARP |
 | 影は内側に描かない、ずらしとぼかし | 形の内側の画素が背景のまま。ぼかしは、CPU で畳み込んだ値と比べる | WARP |
 | 長さと位置 | 直線・円・2 つの輪郭・両端・範囲の外・角の向き | Core |
 | 切り抜きは全体を 1 度だけ | 重なる 2 つの箱の縁の画素が、層で切った値と同じ | WARP |
@@ -396,7 +378,7 @@ public static class PointReduction
 | 線の当たり | 端・つなぎ目・破線の隙間・太い `Stroke` | Core |
 | 潰す変換 | 当たらない | Core |
 | 波線 | 周期と高さ、IME の波線 | Text・WARP |
-| 確保 0 | 変わらない形、毎フレーム変わる 1,000 点、切り抜き、当たり判定。それぞれ温めた後に 0 バイト | Core・WARP |
+| 確保 0 | 変わらない形、切り抜き、当たり判定は 0 バイト。毎フレーム作り直す 1,000 点の形は、`Build` の外で 0 バイト。それぞれ温めた後に測る | Core・WARP |
 | 縁を滑らかにしない塗り | 斜めの縁の画素が、0 か 255 だけになる | WARP |
 | 別に渡すグラデーションの箱 | 箱の半分の形を塗り、色が箱の割合で決まる | WARP |
 | `EvenOdd` の重なる縁 | 2 重の輪郭と星形の縁を、CPU の正しい値と比べる | WARP |
