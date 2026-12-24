@@ -124,6 +124,13 @@ internal static unsafe partial class HarfBuzz
     [LibraryImport(Library, EntryPoint = "hb_font_get_nominal_glyph")]
     public static partial int FontGetNominalGlyph(nint font, uint codePoint, uint* glyph);
 
+    /// <summary>Gets the horizontal advance of a glyph, in the font's scale (<c>hb_font_get_glyph_h_advance</c>).</summary>
+    /// <param name="font">The font.</param>
+    /// <param name="glyph">The glyph.</param>
+    /// <returns>The advance.</returns>
+    [LibraryImport(Library, EntryPoint = "hb_font_get_glyph_h_advance")]
+    public static partial int FontGetGlyphHAdvance(nint font, uint glyph);
+
     /// <summary>Releases a reference to a font (<c>hb_font_destroy</c>).</summary>
     /// <param name="font">The font.</param>
     [LibraryImport(Library, EntryPoint = "hb_font_destroy")]

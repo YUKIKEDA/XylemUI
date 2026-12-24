@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 
 namespace XylemUI;
 
@@ -328,4 +329,37 @@ internal static class ThrowHelper
     [StackTraceHidden]
     internal static void ThrowListChangedDuringEnumeration() =>
         throw new InvalidOperationException("The list changed after the enumerator was made.");
+
+    /// <summary>
+    /// Throws <see cref="ArgumentOutOfRangeException"/> for a coordinate, a radius, or an angle that is NaN or infinite.
+    /// </summary>
+    /// <param name="parameterName">The name of the parameter.</param>
+    [DoesNotReturn]
+    [StackTraceHidden]
+    internal static void ThrowNotFinite(string parameterName) =>
+        throw new ArgumentOutOfRangeException(parameterName, "The value is not a finite number.");
+
+    /// <summary>
+    /// Throws <see cref="InvalidOperationException"/> when a path's first command is not one that starts a contour.
+    /// </summary>
+    [DoesNotReturn]
+    [StackTraceHidden]
+    internal static void ThrowNoContour() => throw new InvalidOperationException("The path has no contour yet; call MoveTo before this command.");
+
+    /// <summary>
+    /// Throws <see cref="InvalidOperationException"/> when a path that does not change would be written again.
+    /// </summary>
+    [DoesNotReturn]
+    [StackTraceHidden]
+    internal static void ThrowPathDoesNotChange() =>
+        throw new InvalidOperationException("A path made by Build or Parse does not change; pass one made with the constructor of PathGeometry.");
+
+    /// <summary>
+    /// Throws <see cref="FormatException"/> for a text that is not SVG path data.
+    /// </summary>
+    /// <param name="position">The index of the first character that is wrong.</param>
+    [DoesNotReturn]
+    [StackTraceHidden]
+    internal static void ThrowNotPathData(int position) =>
+        throw new FormatException($"The text is not SVG path data at position {position.ToString(CultureInfo.InvariantCulture)}.");
 }
