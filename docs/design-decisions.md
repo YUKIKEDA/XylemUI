@@ -2195,6 +2195,18 @@ Rejected:
   - 値が無い時の増減で何もしない（WinUI の `StepValue`、`NumberBox.cpp` 599〜606 行目。問い 4）
   - 端でもボタンを使えるままにする（問い 5）
 
+Decision（Issue #1776、2026-12-23 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/issues/1776 の本文とコメント 8014855673・8014856530・8015168936）:
+  AutoComplete で合う候補が 0 件の時は、一覧を隠さず、選べない「一致する検索結果はありません」の行を出し、Polite で 1 回読む。アプリが候補を読み込んでいる間は、0.4 秒待ってから「読み込み中」の行を出し、読み込みが終わるまで「見つかりません」を出さない。2 つの行は候補の行と同じ形で、Fluent v9 の選べない Option の見た目にする（設計書 §13.1「検索の欄・AutoComplete・打てる ComboBox」）。
+
+Reason:
+  何も出さないと、打った文字に合う候補が無いのか、一覧がまだ開いていないのかを、見ても聞いても区別できない。Fluent v9 の Combobox は `useComboboxFilter` で選べない Option を出し、MUI の Autocomplete も `noOptionsText` を出す。読み込み中に「見つかりません」を出すと、誤った知らせになる。
+
+Rejected:
+  - 0 件の時は一覧の中身を隠し、何も出さない（行 PP1 の「0 件の時」のまま。WinUI の AutoSuggestBox と Ant Design の AutoComplete の既定）（上の Reason のとおり、区別できない）
+  - 「見つかりません」を、TreeSelect と PropertyGrid の一覧の外の文と同じ見た目にする（AutoComplete では、行は候補の一覧の中にあり、Fluent v9 の Combobox も候補の行の形で出す。Issue #1776 のコメント 8014856530）
+  - 「読み込み中」の行をすぐ出す（Fluent v9 の Spinner の `delay` の既定の 0）（短い読み込みで行がちらつく。Issue #1776 のコメント 8015168936）
+  - 「読み込み中」の行に、出てからの最短の時間を付ける（届いた候補を見せるのを遅らせる。MUI の Autocomplete と Fluent v9 の Spinner も持たない）
+
 ---
 
 ## 日付と時刻の部品（行 B12）
