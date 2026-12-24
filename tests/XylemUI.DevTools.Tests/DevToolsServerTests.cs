@@ -365,7 +365,7 @@ public sealed class DevToolsServerTests
     /// - Connect again and ask for the tree.
     ///
     /// Expected:
-    /// - The third program gets the tree's one node; no error is reported, which the end of the test checks.
+    /// - The third program gets the tree's two nodes, the window's root and the box; no error is reported, which the end of the test checks.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -383,7 +383,7 @@ public sealed class DevToolsServerTests
         await using PipeClient next = await PipeClient.ConnectAsync(tools.Name);
         _ = await next.ReadAsync();
 
-        Assert.Single(NodesOf(await next.AskAsync("""{"id":2,"command":"tree"}""")));
+        Assert.Equal(2, NodesOf(await next.AskAsync("""{"id":2,"command":"tree"}""")).Length);
     }
 
     /// <summary>
