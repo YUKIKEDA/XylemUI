@@ -458,7 +458,7 @@ pagedown | FlipView | flipview::Next
 home | FlipView | flipview::First
 end | FlipView | flipview::Last
 escape | TabOverview | taboverview::Close
-ctrl-f | TabOverview | taboverview::Search
+secondary-f | TabOverview | taboverview::Search
 left | TabOverviewGrid | taboverview::FocusPrevious
 right | TabOverviewGrid | taboverview::FocusNext
 up | TabOverviewGrid | taboverview::FocusAbove

@@ -509,7 +509,7 @@ internal static partial class LayoutEngine
             // CSS Flexbox §4.5: an automatic minimum is the content's min-content size, no larger than the specified size; 0 along
             // an axis the item scrolls (Taffy's maybe_into_automatic_min_size).
             float styleMinMain = item.Min.Main(row);
-            if (float.IsNaN(styleMinMain) && item.MainScrolls)
+            if (float.IsNaN(styleMinMain) && (item.MainScrolls || (row && IsTrimmedText(tree, item.Node))))
             {
                 styleMinMain = 0;
             }
@@ -544,6 +544,7 @@ internal static partial class LayoutEngine
                 MinContentMain = minContentMain,
                 CrossKind = crossSpace.Kind,
                 CrossValue = crossSpace.Value,
+                DefiniteCross = constants.HasDefiniteCrossSize,
                 InnerWidth = child.Layout.HasBox ? float.NaN : innerWidth,
                 CrossParent = crossParent,
                 PercentMain = ReadsContainerMain(in item, child.Layout.HasBox) ? percentMain : float.NaN,
@@ -588,6 +589,7 @@ internal static partial class LayoutEngine
             || memo.MinContentMain != minContentMain
             || memo.CrossKind != crossSpace.Kind
             || !Maybe.Same(memo.CrossValue, crossSpace.Value)
+            || memo.DefiniteCross != constants.HasDefiniteCrossSize
             || !Maybe.Same(memo.InnerWidth, child.Layout.HasBox ? float.NaN : innerWidth)
             || !Maybe.Same(memo.CrossParent, crossParent)
             || !Maybe.Same(memo.PercentMain, ReadsContainerMain(in item, child.Layout.HasBox) ? percentMain : float.NaN)
@@ -805,9 +807,10 @@ internal static partial class LayoutEngine
         else if (!float.IsNaN(stylePreferred))
         {
             float inner = Math.Max(stylePreferred, item.PaddingBorder.MainSum(row));
-            contribution = row
-                ? Maybe.Clamp(inner + marginSum, styleMin, styleMax)
-                : Maybe.Clamp(Math.Max(inner, item.FlexBasis) + marginSum, styleMin, styleMax);
+
+            // The minimum and the maximum bound the item's size; its margins are added after (Issue #1171).
+            contribution =
+                (row ? Maybe.Clamp(inner, styleMin, styleMax) : Maybe.Clamp(Math.Max(inner, item.FlexBasis), styleMin, styleMax)) + marginSum;
         }
         else
         {
@@ -843,9 +846,8 @@ internal static partial class LayoutEngine
                 measured = Math.Max(measured, row ? knownCross * ratio : knownCross / ratio);
             }
 
-            contribution = row
-                ? Maybe.Clamp(measured + marginSum, styleMin, styleMax)
-                : Maybe.Clamp(Math.Max(measured, item.FlexBasis) + marginSum, styleMin, styleMax);
+            contribution =
+                (row ? Maybe.Clamp(measured, styleMin, styleMax) : Maybe.Clamp(Math.Max(measured, item.FlexBasis), styleMin, styleMax)) + marginSum;
         }
 
         float difference = contribution - marginSum - item.FlexBasis;
@@ -946,11 +948,12 @@ internal static partial class LayoutEngine
                 break;
             }
 
-            // b. The remaining free space; flex factors that sum below one take only that share of the initial free space.
+            // b. The remaining free space; flex factors that sum below one take only that share of the initial free space, which
+            // already holds the gaps (Issue #1171).
             float remaining = innerMain - (gaps + itemsSpace);
             float freeSpace =
-                growing && sumGrow < 1 ? Math.Min((initialFreeSpace * sumGrow) - gaps, remaining)
-                : shrinking && sumShrink < 1 ? Math.Max((initialFreeSpace * sumShrink) - gaps, remaining)
+                growing && sumGrow < 1 ? Math.Min(initialFreeSpace * sumGrow, remaining)
+                : shrinking && sumShrink < 1 ? Math.Max(initialFreeSpace * sumShrink, remaining)
                 : remaining;
 
             // c. Distribute it by the flex factors.
