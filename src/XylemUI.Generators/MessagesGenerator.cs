@@ -595,6 +595,19 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                 return null;
             }
 
+            // The assembly's own dictionaries come first, so a name taken is one of theirs.
+            foreach (Bundle bundle in bundles.Where(bundle => !ReferenceEquals(bundle, templateBundle)))
+            {
+                string locale = MessagesWriter.ClassOf(shownName, bundle);
+                if (!names.Add(locale))
+                {
+                    string wrong =
+                        "has the locale '" + bundle.Locale.Tag + "', whose class '" + locale + "' is one of a dictionary the assembly declares";
+                    Report(MessageDiagnostics.BadTranslations, attribute, shown, wrong);
+                    return null;
+                }
+            }
+
             CheckLanguages(bundles);
             foreach (Bundle bundle in bundles)
             {

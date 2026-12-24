@@ -39,14 +39,13 @@ public sealed class UiMessageTests(UiThreadFixture ui)
             );
             try
             {
-                var worker = new Thread(() =>
+                var worker = TestThread.Start(() =>
                 {
                     for (int i = 0; i < 100; i++)
                     {
                         dispatcher.Post(new Ping(i));
                     }
                 });
-                worker.Start();
                 worker.Join();
 
                 Assert.Equal(100, dispatcher.Drain());

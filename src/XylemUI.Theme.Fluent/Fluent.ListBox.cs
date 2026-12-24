@@ -318,6 +318,13 @@ public static partial class Fluent
     private sealed class ListLook<T, TKey>(IReadOnlySignal<FluentTheme> theme, SelectionMode mode, ListBoxOptions<T, TKey>? app)
         where TKey : notnull
     {
+        // ColumnLayoutPage.xaml line 196 of the Files app: the column's ListView has the padding 8, 0, 8, 0. The column's grip lies
+        // after the list, inside the 8 at the end, so that the rows end 8 before the column's line as they start 8 after its start.
+        private const float ColumnPadding = 8;
+
+        // The least height of a column view's row: the Files app's default (LayoutSizeKindHelper.cs lines 145 to 162).
+        private const float ColumnRowHeight = 32;
+
         // The marks the rows and the tiles read their hover, press, and focus from: one for each kind of part.
         private static readonly StateGroup RowGroup = new();
         private static readonly StateGroup TileGroup = new();
@@ -352,6 +359,14 @@ public static partial class Fluent
 
         public Func<ListRowLook<T>, Element> Rows(Func<ListRowLook<T>, Element> row) => look => Row(look, row(look));
 
+        // A column view's row (design §13.1, "列で階層を見せる一覧の値"): the list's row, the column's padding of 8 at the sides (CL line
+        // 196 of the Files app's ColumnLayoutPage.xaml) added to the row's own, the chevron after the content, and the bar only while
+        // the row's node ends the path; a row of the path before it keeps the selected ground alone. The row is at least 32 high, the
+        // Files app's default row of the columns view (LayoutSizeKindHelper.cs lines 145 to 162, LayoutSettingsService.cs line 354;
+        // the owner's decision on Issue #1095), not the list's 40.
+        public Element ColumnRow(ListRowLook<T> look, Element content, IReadOnlySignal<bool> pathEnd, Element chevron) =>
+            Row(look, content, pathEnd, chevron, ColumnPadding, ColumnPadding - Primitive.ColumnViewGripWidth, ColumnRowHeight);
+
         public Func<ListRowLook<T>, Element> Tiles(Func<ListRowLook<T>, Element> tile) => look => Tile(look, tile(look));
 
         public Func<TGroupKey, Element> Headers<TGroupKey>(Func<TGroupKey, Element> header) => k => Header(header(k));
@@ -368,12 +383,20 @@ public static partial class Fluent
             return band;
         }
 
-        // A row (LR and LC): at least 40 high; its ground 4 in from the sides and 2 from the top and the bottom (LC lines 79 and
+        // A row (LR and LC): at least 40 high, or the height given; its ground 4 in from the sides and 2 from the top and the bottom (LC lines 79 and
         // 4002 to 4013) with the corners 4 (LR line 58); the content 16 from the row's start and 12 from its end (LR line 241), so
         // 12 and 8 inside the ground; the pill of 3 at the ground's start, max(16, H − 40) high and centered (LC lines 52 to 58,
         // 1749 to 1757, and 3937 to 3967), over the content (the Overlay mode, DependencyProperty.cpp line 578); the check box of
         // 16 at the row's start in a multiple list, 12 before the content (decision 7).
-        private Element Row(ListRowLook<T> look, Element content)
+        private Element Row(
+            ListRowLook<T> look,
+            Element content,
+            IReadOnlySignal<bool>? barShown = null,
+            Element after = default,
+            float inset = 0,
+            float insetEnd = 0,
+            float minHeight = 40
+        )
         {
             RowCheck? check = HasCheck ? new RowCheck(RowGroup) : null;
             Element body = check is { } c ? Elements.Row(c.Box, content) : Elements.Row(content);
@@ -396,14 +419,18 @@ public static partial class Fluent
                 .Padding(0, 18, 0, 18)
                 .JustifyContent(JustifyContent.Center)
                 .HitTestVisible(false);
-            Element ground = Elements.Row(body, place).AlignItems(AlignItems.Center).CornerRadius(4).Padding(12, 0, 8, 0);
+            Element ground = (after.IsNone ? Elements.Row(body, place) : Elements.Row(body, after, place))
+                .AlignItems(AlignItems.Center)
+                .CornerRadius(4)
+                .Padding(12, 0, 8, 0);
             _ = ThemeLayout.Grow(ground);
 
             // The focus ring lies 1 in from the row's edges, outside the ground, so that it leaves the pill seen (Issue #1800: LR line
             // 248's FocusVisualMargin of 1; the ground is 4 in, LC line 79, and the pill at 4 to 7, LC line 58); its corners are the
             // item's 4 less half the margin's two sides (FocusRectManager.cpp lines 68 to 89 and 192 to 211), so 3.
-            Element ring = Elements.Box().Absolute(1, 1, 1, 1).CornerRadius(3).HitTestVisible(false);
-            Element root = Elements.Row(ground, ring).MinHeight(40).Padding(4, 2, 4, 2).StateGroup(RowGroup);
+            // A column view's row moves the ring in by its column's padding with the ground, so that the ring keeps 3 outside the ground.
+            Element ring = Elements.Box().Absolute(1 + inset, 1, 1 + insetEnd, 1).CornerRadius(3).HitTestVisible(false);
+            Element root = Elements.Row(ground, ring).MinHeight(minHeight).Padding(4 + inset, 2, 4 + insetEnd, 2).StateGroup(RowGroup);
             Computed<bool>? disabled = _isEnabled is { } isEnabled ? Computed.Create(() => !isEnabled(look.Item.Get())) : null;
             bool hasPill = HasPill;
             _ = Effect.Create(() =>
@@ -437,7 +464,7 @@ public static partial class Fluent
                 // A row that cannot be chosen dims its content to 0.3 (LR line 6) and its pill takes the disabled color; its ground
                 // keeps its own, so that nothing is dimmed twice (ListViewBaseItemChrome.cpp lines 3308 to 3326 and 4841).
                 _ = body.Opacity(off ? 0.3f : 1);
-                _ = pill.Background(off ? looks.DisabledPill : looks.Pill).Opacity(hasPill && selected ? 1 : 0);
+                _ = pill.Background(off ? looks.DisabledPill : looks.Pill).Opacity(hasPill && (barShown is null ? selected : barShown.Get()) ? 1 : 0);
                 check?.Apply(t, selected, off, clear: null, looks.RowCheck);
             });
             return root;
