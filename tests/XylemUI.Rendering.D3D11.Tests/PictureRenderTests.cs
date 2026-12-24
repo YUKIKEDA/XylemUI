@@ -100,6 +100,71 @@ public sealed class PictureRenderTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A capture that a buffer cannot hold leaves the image's earlier picture as it was, is reported once until a capture fits, and
+    /// does not stop the frame's draw (design §5.0.2, "インスタンスのバッファの上限").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A renderer whose buffer limit holds 256 instances; a reserved image of 20 x 20; a handler that keeps the reports.
+    ///
+    /// Steps:
+    /// - Capture red (no command). Capture 300 blue rectangles over blue, twice; draw the image and read it. Capture blue (no
+    ///   command); capture 300 again.
+    ///
+    /// Expected:
+    /// - The two large captures are dropped and the image is still red, drawn by the frame; one report. The small blue capture fits;
+    ///   the large one after it is reported again: 2 reports, 3 dropped.
+    /// </remarks>
+    [Fact]
+    public void Capture_ABufferCannotHold_KeepsTheEarlierPictureAndReportsOnce() =>
+        ui.Invoke(() =>
+        {
+            using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(Width, Height);
+            renderer.BufferLimit = 256 * 32;
+            var cache = new TextureCache();
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            ImageHandle image = cache.Reserve(20, 20);
+            var large = new DisplayList();
+            for (int i = 0; i < 300; i++)
+            {
+                large.FillRect(0, 0, 20, 20, Blue);
+            }
+
+            var reports = new List<Exception>();
+            Action<ErrorReport> previous = ErrorReporting.Handler;
+            ErrorReporting.Handler = report =>
+            {
+                if (report.Exception is FrameTooLargeException)
+                {
+                    reports.Add(report.Exception);
+                }
+            };
+            try
+            {
+                renderer.CaptureInto(new DisplayList(), image, Red, atlas, cache);
+                Assert.False(renderer.DroppedLastCapture);
+                renderer.CaptureInto(large, image, Blue, atlas, cache);
+                Assert.True(renderer.DroppedLastCapture);
+                renderer.CaptureInto(large, image, Blue, atlas, cache);
+                Color[] frame = Draw(renderer, cache, list => list.DrawImage(0, 0, 20, 20, image, new Vector4(0, 0, 20, 20)));
+
+                AssertNear(Red, frame[(10 * Width) + 10]);
+                Assert.False(renderer.DroppedLastDraw);
+                _ = Assert.Single(reports);
+
+                renderer.CaptureInto(new DisplayList(), image, Blue, atlas, cache);
+                Assert.False(renderer.DroppedLastCapture);
+                renderer.CaptureInto(large, image, Blue, atlas, cache);
+                Assert.Equal(2, reports.Count);
+                Assert.Equal(3, renderer.DroppedFrames);
+            }
+            finally
+            {
+                ErrorReporting.Handler = previous;
+            }
+        });
+
+    /// <summary>
     /// A frame that lets go of pictures ends with one Flush, however many they are; a frame that lets go of none, and one that lets go
     /// of a decoded image alone, has none (question 9 of the tab overview,
     /// https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947158083).
