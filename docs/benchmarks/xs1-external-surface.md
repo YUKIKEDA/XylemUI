@@ -1,6 +1,6 @@
 # XS1: 外部サーフェスの写し方の spike
 
-アプリが別の D3D11 デバイスで描いたテクスチャを、XylemUI がどう受け取るかを比べた（Issue #1754、設計書 §5.0.5「公開の形」の「UI のフレームを守る写し」）。使い捨ての spike で、製品のコードも `XylemUI.E2E` の場面も無い。測ったプログラムはリポジトリに入れていない（ローカルの枝 `spike/1754-external-surface` の 5ebc8b7a）。
+アプリが別の D3D11 デバイスで描いたテクスチャを、XylemUI がどう受け取るかを比べた（Issue #1754、設計書 §5.0.5「公開の形」の「UI のフレームを守る写し」）。使い捨ての spike で、製品のコードも `XylemUI.E2E` の場面も無い。測ったプログラムはリポジトリに入れていない（枝 [`spike/1754-external-surface`](https://github.com/YUKIKEDA/XylemUI/tree/spike/1754-external-surface) の 5ebc8b7a）。
 
 ## 方法
 
