@@ -1377,6 +1377,9 @@ internal static partial class LayoutEngine
             {
                 int index = constants.Reverse ? lineItems.Length - 1 - i : i;
                 ref FlexItem item = ref lineItems[index];
+
+                // A row's item that is neither stretched nor of a fixed height has the height of its own content: a wrapping
+                // column breaks its lines at its maximum, not at that height (Chrome, Issue #1782).
                 var input = new LayoutInput(
                     row ? new OptionalSize(item.TargetMain, item.TargetCross) : new OptionalSize(item.TargetCross, item.TargetMain),
                     row ? IsKnownMainDefinite(in constants, in item) : IsKnownCrossDefinite(in constants, in item),
@@ -1388,8 +1391,6 @@ internal static partial class LayoutEngine
                     ),
                     SizingMode.ContentSize,
                     RequestedAxis.Both,
-                    // A row's item that is neither stretched nor of a fixed height has the height of its own content: a wrapping
-                    // column breaks its lines at its maximum, not at that height (Chrome, Issue #1782).
                     KnownHeightIsContentSize: row && !IsKnownCrossDefinite(in constants, in item)
                 );
                 Size size = LayoutChild(tree, item.Node, in input, commit: true);
