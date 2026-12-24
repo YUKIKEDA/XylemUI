@@ -2750,7 +2750,7 @@ Rejected:
   - 通知の操作を走らせる既定のキーに zed の `shift-alt-enter` を足す（`assets/keymaps/default-windows.json` 654 行目）（中へは §7.3 の Tab と F6 で入れる。既定の行を増やすと、アプリのキーと重なりうる。問い 10 の (b)）
   - 進み具合に一時停止と誤りの状態を持たせない（色だけでは読み上げに伝わらない。WinUI の ProgressBar は `ShowPaused`・`ShowError` を名前に出す、`controls/dev/ProgressBar/ProgressBarAutomationPeer.cpp` 42〜63 行目。問い 11 の (b)）
   - 不定の時に `Range` を書かないだけにする（Fluent v9、`react-progress/library/src/components/ProgressBar/useProgressBar.tsx` 83〜85 行目）（役と名前だけが読まれ、不定であることが伝わらないと見ている。Narrator では未確認で、確かめることは行 B6 に残す。WinUI は名前の前に状態の文言を付ける、`ProgressBarAutomationPeer.cpp` 57〜59 行目。問い 12 の (b)）
-  - Meter に範囲だけを持たせる、または 0〜1 だけにする（行 CH1 のゲージが色の帯を要る。GTK の `GtkLevelBar` は low・high・full の区切りを持つ、`gtk/gtklevelbar.c` 1052〜1054 行目。問い 13 の (b)・(c)）
+  - Meter に範囲だけを持たせる、または 0〜1 だけにする（行 CH1 のゲージが色の帯を要る。行 CH1 は 2026-12-24 に取りやめたが、区切りは GTK と同じく Meter に残す。GTK の `GtkLevelBar` は low・high・full の区切りを持つ、`gtk/gtklevelbar.c` 1052〜1054 行目。問い 13 の (b)・(c)）
   - TeachingTip の対象を必須にする（WinUI の `Target` は省ける、`controls/dev/TeachingTip/TeachingTip.idl` 104 行目。問い 14 の (b)）
   - TeachingTip の役を WinUI の形（light dismiss がオンなら Window、オフなら Pane、`controls/dev/TeachingTip/TeachingTipAutomationPeer.cpp` 17〜26 行目）にする（同じ部品の役が設定で変わる。WinUI が開いた時に出す通知のイベントは、XylemUI では行 AX5 まで出せない。問い 15 の (b)）
   - 進み具合のダイアログを宣言の形 `ProgressDialog(isOpen, value, onCancel)` にする（閉じる時と取り消しを、アプリが毎回つなぐことになる。問い 16 の (b)）
@@ -3240,7 +3240,7 @@ Rejected:
 
 Decision（出す部品の範囲、D14 の Grill、Issue #169）:
   デスクトップのアプリでよく使う部品を網羅する（設計書 §13.1 の 12 の組）。G1 の前に入れ、G1 はその全部を見せる。
-  編集できる表・チャート・予定表・文書とコードの表示・チャットの UI・ドッキングは、それぞれの行で G1 の後に始める。
+  編集できる表・予定表・文書とコードの表示・チャットの UI・ドッキングは、それぞれの行で G1 の後に始める。
 
 Reason:
   G1 は WinUI 3 Gallery に相当するショーケースで、その Gallery は 19 の組で 126 ページを持つ。13 個の部品では相当しない。
@@ -3540,12 +3540,23 @@ Rejected:
   - Fluent の一覧の Option の見た目にする（問い 2）
   - 端で反対の端へ回る（問い 3）
 
-Decision（チャートの置き場、行 CH1。Grill の 13 巡目、Issue #931）:
+Decision（チャートの置き場、行 CH1。Grill の 13 巡目、Issue #931。2026-12-24 に取りやめた。すぐ下の「チャートを作らない」）:
   チャートは、ほかの部品と同じく Primitives とテーマに置く。ゲージは行 B6 の Meter の見た目、スパークラインは行 B6 の「数値の強調」と同じくテーマだけの部品にする。
 
 Rejected:
   - チャートを別のアセンブリにする（案 a）（使わないコードは NativeAOT が落とすので、実行ファイルの大きさの理由が弱い。別にするなら、その前に Gallery の実行ファイルで大きさを測る。Grill の 13 巡目、Issue #931）
 
+
+Decision（チャートを作らない。2026-12-24 にオーナーが決定、[Issue #1845 のコメント 8014404726](https://github.com/YUKIKEDA/XylemUI/issues/1845#issuecomment-8014404726)）:
+  XylemUI はチャートを作らず、ロードマップの行 CH1 を消す。次の決定は使わない: ゲージを行 B6 の Meter の見た目にする決定（Grill の 11 巡目、Issue #918。ゲージも作らないことは、2026-12-24 にオーナーが「消す」と答えた、[PR #1852 のコメント 8015742707](https://github.com/YUKIKEDA/XylemUI/pull/1852#issuecomment-8015742707)。HyperPlot にもゲージの記述は無い）、チャートの置き場とスパークラインの決定（Grill の 13 巡目、Issue #931、すぐ上）、行 CH1 の Grill の 1 巡目の 4 件（種類の範囲、種類ごとの部品、凡例で強調、矢印キー。Issue #1845）。
+  Meter（行 B6）、描く関数の a11y の子の節（`AccessibleChildren`、行 AX1）、日付の期間の書式（行 B12 と SC1 が使う）は、ほかの行のためにあるので残す。
+
+Reason:
+  オーナーの答え「やっぱりチャートは不要で進めてください」（2026-12-24、[Issue #1845 のコメント 8014404726](https://github.com/YUKIKEDA/XylemUI/issues/1845#issuecomment-8014404726)）。
+
+Rejected:
+  - 行 CH1 の Grill を続け、チャートを Primitives とテーマに置く（Issue #931 の決定。オーナーが取りやめた）
+  - ゲージだけを Meter の見た目として残す（オーナーが「消す」と答えた、PR #1852 のコメント 8015742707。Fluent でもゲージはチャートのパッケージに入る）
 ---
 
 ## アクセシビリティ（UIA）
