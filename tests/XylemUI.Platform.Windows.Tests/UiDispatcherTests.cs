@@ -43,7 +43,7 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
                 })
             );
 
-            var workers = new Thread[Workers];
+            var workers = new TestThread[Workers];
             using var watchdog = new LoopWatchdog();
             try
             {
@@ -55,21 +55,20 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
                         for (int w = 0; w < Workers; w++)
                         {
                             int worker = w;
-                            workers[w] = new Thread(() =>
+                            workers[w] = TestThread.Start(() =>
                             {
                                 for (int i = 0; i < MessagesPerWorker; i++)
                                 {
                                     dispatcher.Post(new Numbered(worker, i));
                                 }
                             });
-                            workers[w].Start();
                         }
                     }
                 );
             }
             finally
             {
-                foreach (Thread worker in workers)
+                foreach (TestThread worker in workers)
                 {
                     worker?.Join();
                 }
@@ -162,7 +161,7 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
             long postedAt = 0;
             long handledAt = 0;
             ScopeHandle receiver = Scope.Create(() => UiMessage.On<Numbered>(_ => handledAt = Stopwatch.GetTimestamp()));
-            Thread? poster = null;
+            TestThread? poster = null;
             try
             {
                 using var watchdog = new LoopWatchdog();
@@ -172,13 +171,12 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
                     {
                         if (poster is null)
                         {
-                            poster = new Thread(() =>
+                            poster = TestThread.Start(() =>
                             {
                                 Thread.Sleep(300);
                                 Volatile.Write(ref postedAt, Stopwatch.GetTimestamp());
                                 dispatcher.Post(new Numbered(0, 0));
                             });
-                            poster.Start();
                         }
 
                         return handledAt != 0;
@@ -802,7 +800,7 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
     // Runs the loop, starts work on a worker thread at the first iteration, and stops when isDone returns true.
     private static void RunWorkerDuringLoop(Action work, Func<bool> isDone)
     {
-        Thread? worker = null;
+        TestThread? worker = null;
         using var watchdog = new LoopWatchdog();
         try
         {
@@ -813,12 +811,11 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
                     if (worker is null)
                     {
                         // The wake lets the loop see isDone after the worker finished; nothing else wakes it then.
-                        worker = new Thread(() =>
+                        worker = TestThread.Start(() =>
                         {
                             work();
                             Win32MessageLoop.Wake();
                         });
-                        worker.Start();
                     }
 
                     return isDone();
