@@ -690,6 +690,9 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
     /// Preconditions:
     /// - An animation of 3 frames of 100 ms with no end, shown by one element; a target that takes the uploads; 4 steps run to warm
     ///   the lists up.
+    /// - The thread pool has started as many workers as it starts at once (<see cref="StartPoolWorkers"/>): a step queues its decode
+    ///   on the UI thread, and when every worker there is has work and there are fewer than that, the pool makes the next one on the
+    ///   thread that queues, which counts 136 bytes there on .NET 10.0.16 (Issue #1263).
     ///
     /// Steps:
     /// - Run 60 steps: with the decode arrived and the UI queue's entries taken before the measured part, measure the bytes the
@@ -725,6 +728,7 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
                     for (int i = 0; i < 60; i++)
                     {
                         posts.Settle();
+                        StartPoolWorkers();
                         PerformanceAssert.EndBackgroundGc();
                         long before = GC.GetAllocatedBytesForCurrentThread();
                         scene.Time.Advance(TimeSpan.FromMilliseconds(100));
@@ -738,6 +742,37 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
                 (_, _, _) => frames.First()
             );
         });
+
+    // Has the thread pool start its workers up to the count it starts without waiting, where there are fewer: work queued after this
+    // wakes one of them, or waits for one, and makes none. A worker with no work ends after 20 seconds.
+    private static void StartPoolWorkers()
+    {
+        ThreadPool.GetMinThreads(out int count, out _);
+        if (ThreadPool.ThreadCount >= count)
+        {
+            return;
+        }
+
+        // As many blocked items as workers: other tests may hold some of the workers, so not every item has to begin.
+        using var left = new CountdownEvent(count);
+        using var gate = new ManualResetEventSlim();
+        for (int i = 0; i < count; i++)
+        {
+            _ = ThreadPool.UnsafeQueueUserWorkItem(
+                state =>
+                {
+                    gate.Wait();
+                    _ = left.Signal();
+                },
+                null
+            );
+        }
+
+        bool started = SpinWait.SpinUntil(() => ThreadPool.ThreadCount >= count, TimeSpan.FromSeconds(30));
+        gate.Set();
+        left.Wait();
+        Assert.True(started);
+    }
 
     // One step of an animation: the decode asked for arrives, the clock advances, and the window draws.
     private static void Step(ImageScene scene, KeepingContext posts, int milliseconds)
