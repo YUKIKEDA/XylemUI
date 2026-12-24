@@ -882,15 +882,15 @@ public sealed partial class AccessibilityTests
 
     /// <summary>
     /// A box that holds an owner takes the nodes owned back when it is put under another parent, and lets them go when that parent is
-    /// hidden: the nodes around the owner are those it has now, not those it had.
+    /// left out of the tree, which marks the parent alone: the nodes around the owner are those it has now, not those it had.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - Boxes "a" and "b"; in a, a box that holds a group "owner"; a button "x" the group owns; a text after them; the tree made.
     ///
     /// Steps:
-    /// - Take the box out of a; settle; change the text; settle. Put the box into b; settle; read x's parent. Hide b; settle; read it
-    ///   again. Compare the tree with one made from scratch each time.
+    /// - Take the box out of a; settle; change the text; settle. Put the box into b; settle; read x's parent. Leave b out
+    ///   (AccessibilityInfo.Excluded), which moves no box; settle; read it again. Compare the tree with one made from scratch each time.
     ///
     /// Expected:
     /// - x under the owner, then under the window; the trees the same.
@@ -926,8 +926,7 @@ public sealed partial class AccessibilityTests
         Settle();
         Assert.Same(tree.Find(owner.Node), tree.Find(x.Node)!.Parent);
 
-        LayoutStyle style = app.Tree.Nodes.GetRef(b.Node).Layout.Style;
-        app.Tree.SetStyle(b.Node, style with { Hidden = true });
+        app.Tree.SetAccessibility(b.Node, new AccessibilityInfo { Excluded = true });
         Settle();
         Assert.Same(tree.Root, tree.Find(x.Node)!.Parent);
 
@@ -981,7 +980,12 @@ public sealed partial class AccessibilityTests
         void Make(AccessibilityStates states) =>
             owner.Tree!.SetPartAccessibility(
                 owner.Node,
-                new AccessibilityInfo { Role = SemanticsRole.ComboBox, Name = "owner", PartStates = states }
+                new AccessibilityInfo
+                {
+                    Role = SemanticsRole.ComboBox,
+                    Name = "owner",
+                    PartStates = states,
+                }
             );
     }
 
