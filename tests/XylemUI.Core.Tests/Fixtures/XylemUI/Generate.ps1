@@ -1,7 +1,8 @@
 # Makes xylemui.xml, Chrome's results for the layout tests in html/ (design §3.2, row L3), with the gentest of Taffy: it opens
 # each page in Chrome for Testing through ChromeDriver and writes the boxes' styles and rectangles as Taffy's XML tests. Only the
 # border-box, left-to-right variant is kept, as for Fixtures/Taffy. The results in xylemui.xml are from Chrome for Testing
-# 155.0.8059.84 (the version gentest downloads, written in the file).
+# 159.0.8154.112 since Issue #1716 (the version gentest downloads, written in the file); the 104 pages made with 155.0.8059.84 gave
+# the same results with it.
 #   ./tests/XylemUI.Core.Tests/Fixtures/XylemUI/Generate.ps1 -Taffy <a checkout of https://github.com/DioxusLabs/taffy> -Work <an empty folder>
 # Needs cargo. The work folder takes the copy of gentest, its build, and Chrome (about 500 MB); delete it afterwards.
 param(

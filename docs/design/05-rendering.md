@@ -55,7 +55,7 @@ internal static (DisplayList DisplayList, DamageRegion Damage) BuildDisplayList(
 - **影（Q2）:** 角丸の矩形の影は、シェーダで解析的に描く（GPUI と同じ。`gpui_windows/src/shaders.hlsl` 913〜953 行目、x 方向は erf の近似の閉じた式、y 方向は 4 点）。
   - 持つもの: 角ごとの半径、外側と内側の影、広げ（spread）、ぼかしの半径、ずらし
   - Flutter の `rrect_blur.frag` が解析的に描くのは、4 隅が同じ半径のときだけである
-  - Fluent のエレベーション（§13.2）は、これで表す。パスの形の影は行 R5 で決める
+  - Fluent のエレベーション（§13.2）は、これで表す。パスの形の影は、下の「任意のパスの API」で決めた（行 R5）
 - **塗り（Q3）:** 矩形の塗りとボーダー、文字、パスの塗りに、塗り（`Brush`）を当てる。
   - 種類: 単色・線形・放射・円錐（sweep）
   - 色の数: 上限は設けない。色の並びはバッファで渡して、フラグメントシェーダで求める（Flutter の SSBO の経路、`impeller/entity/contents/linear_gradient_contents.cc` 209〜225 行目）
@@ -66,7 +66,7 @@ internal static (DisplayList DisplayList, DamageRegion Damage) BuildDisplayList(
   - 線: 太さ、端の形（平ら・丸・四角）、破線
   - 楕円と円弧: 塗りと線
   - API と細部は、下の「線・楕円・円弧と文字の塗りの API」で決めた（R4b の Grill）。楕円の破線と楕円の円弧は行 R5 で入れる
-  - 任意のパス（曲線、塗りと線、つなぎ目の形、破線）は、行 R5 の Grill で描き方を決める。候補は、CPU で三角形にして MSAA の中間テクスチャに描く GPUI の形と、ステンシルで塗ってから覆う Flutter の形
+  - 任意のパス（曲線、塗りと線、つなぎ目の形、破線）は、下の「任意のパスの API」のとおり、線を升に分けて GPU に渡し、シェーダで覆う割合を計算する（行 R5）
 - **角丸のクリップ（Q6）:** 角丸の矩形のクリップは、命令ごとにシェーダの SDF で掛け、層を作らない。文字のグリフの命令（グレースケール・ClearType・色のグリフ）にも掛ける。角丸の枠の中のテキスト入力で、文字が角からはみ出さないためである（PR #239 のレビュー）。入れ子の扱いと矩形のクリップの掛け方は、R4c の Grill で決めた（下の「層・クリップ・変換・`DrawingContext` の API」）
 - **層・不透明度・変換の中の文字（§5.0.3「ClearType」の契約、PR #239 のレビュー）:** 次のグリフは、ウィンドウの `GlyphCoverage` を上書きして `Gray` で描く（白黒の設定のときは `Aliased` のまま）。ClearType のカバレッジは下の画素の色が分からないと正しく混ぜられず、透明な ClearType の文字は意味が無いためである（GPUI のブレンドの状態の注記、`directx_renderer.rs` 1513〜1530 行目）。
   - 不透明度が 1 でないグループの中のグリフ。速い道でアルファを子に配った場合も含む
@@ -188,6 +188,299 @@ public float DrawText(ReadOnlySpan<ShapedGlyph> glyphs, Font font, float size, G
   - 線・楕円・円弧の値は、形と影の記録（`ShapeRecord`）に入れず、別の並び（`CurveRecord`）に入れる。`ShapeRecord` に足した版は、R4a の形の場面の表示リストの段が 3 µs 延びた
   - 破線は、画素の位置から近い破線だけを測る。線では前後の 2 本（画素の位置を線の長さの中に収めてから選ぶ）、円弧では 3 本である。円弧の平らな端と四角い端は円の外へまっすぐ伸びるので、円の外では 1 つ前の破線の端のほうが近いことがある。円全体では、継ぎ目（始まり）の両側の最初と最後の破線も測り、継ぎ目で接する 2 本は 1 本としてつなぐ。破線の無い円は端の無い輪である
 - **確かめ方:** WARP で描いた画素を読み戻し、CPU の基準と各チャネル 1 以内で比べる（R4a と同じ）。基準は線分・円・円弧までは正しい式、楕円は数値で求めた最も近い点で求める。仕様の端の場合（`.cursor/rules/spec-checks.mdc`）として、半透明の線と破線の重なった端（`Off` が太さより短い `Round` の破線）、1 画素より細い線、長さ 0 の線、360 度を超える円弧、太さの半分が半径を超える円・楕円・円弧の線、半透明のグラデーションの文字を入れる。加えて、同じ形を SVG で描いたページと並べた画像を、オーナーが 100・125 % で目で確かめる
+
+**任意のパスの API（行 R5、[Issue #1736](https://github.com/YUKIKEDA/XylemUI/issues/1736)）:** オーナーが決めたのは、次の表の物だけである。表に無い物は、下の文で印を付けた。「導いた」は、オーナーの決定か、SVG の決まりか、今の XylemUI の決まりから決まる物で、「作り手の選択」は、アプリの作り手にも使う人にも見えない、作りの細部である。
+
+| オーナーが決めたこと | 記録 |
+| --- | --- |
+| 縁は今の線や円と同じ滑らかさ。`Build` で作った形は変えられない。SVG の文字列から作れる | [1 回目](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-7990362366) |
+| 塗りの既定は `NonZero`（`EvenOdd` も選べる）。つなぎ目の既定は、とがりで上限 4（丸と平らも選べる）。破線の長さはいくつでも並べられる。当たり判定は塗りと線の両方 | [2 回目](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-7990386723) |
+| 任意の形で切り抜ける。長さ・位置・向きを調べられる。形どうしの足し算と引き算は別の行 | [3 回目](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-7990793427) |
+| 影で指定するのは、色・ずらし・ぼかし | [影](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-7990806281) |
+| 型の名前は `PathGeometry` | [名前](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-7991789342) |
+| 重なる所は 1 画素に 32 点を調べる | [滑らかさ](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8013895594) |
+| どの要素も切り抜ける。大きさに合わせる形も渡せる。自分のフォーカスの輪は切らない | [切り抜き](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014804193)、[大きさ](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014933674)、[輪](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014934154) |
+| 要素の切り抜きの名前は `Clip` と `ClipToSize` | [名前](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016350247) |
+| SVG の文字列の間違いは例外で知らせる。例外の出ない `TryParse` も持つ | [間違い](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016351791) |
+| 始まりの点を決めずに線を引くと例外 | [始まり](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016352923) |
+| 円弧は、終わりの点と半径でも、中心と角度でも書ける | [円弧](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016354773) |
+| 切り抜きの層を作れない時は、形の外接の矩形で切る | [層](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016085760) |
+| 書きかけの輪郭の後の `ArcAround` は、いつも線でつなぐ | [つなぎ](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016661388) |
+| 輪郭が 2 つ以上ある形の長さと位置は、全部をつないだ 1 つの長さで数える | [数え方](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016660487) |
+| 長さの範囲の外の位置は「無い」（`false`） | [範囲の外](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016660951) |
+| 輪郭の境目ちょうどの距離では、次の輪郭の始まりを返す | [境目](https://github.com/YUKIKEDA/XylemUI/pull/1866#issuecomment-8017944399) |
+| 長さ 0 の形は、距離 0 でその点を返す。向きは右 | [長さ 0](https://github.com/YUKIKEDA/XylemUI/pull/1866#issuecomment-8017950558) |
+| 波線の細かさは、線の太さに合わせる | [波線](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016646448) |
+| 切り抜いた要素の読み上げの矩形は、要素の矩形のまま | [読み上げ](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016646898) |
+| 切り抜きの形を書き直したら、アプリが `Clip` をもう一度呼ぶ | [書き直し](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016662333) |
+| 組み立てる側の名前は `PathBuilder`・`Build`・`BuildInto`・`ArcAround` | [組み立て](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016691810) |
+| 毎フレーム変わる形を確保 0 で描ける。1 つの形を書き直す | [用意する](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014805048)、[書き直す](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014934657) |
+
+型の名前は `PathGeometry` である（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-7991789342)）。`Path` は .NET の `System.IO.Path` と同じ名前で、`ImplicitUsings` が有効なアプリでは、`Path` と書いた行がコンパイルエラー（CS0104）になる。
+
+**ほかの名前（今の名前から導いた）:** `FillPath`・`DrawPath`・`DrawShadow`・`HitRegion`・`PushClip` は今の描く命令の名前に、`PathShadow` は `BoxShadow` に、`DashPattern` は `Dash` に、`ClipShape` は `Clip` にそろえた。例外の型は .NET の決まりに従う。
+
+```csharp
+public enum FillRule : byte { NonZero, EvenOdd }
+public enum LineJoin : byte { Miter, Round, Bevel }
+
+// 形。座標は論理座標。Build と Parse が作る形は変わらず、どのスレッドで作ってもよい。
+public sealed class PathGeometry
+{
+    public PathGeometry();                                             // 空の形。中身を BuildInto で書き直せる
+    public static PathGeometry Parse(ReadOnlySpan<char> svgPathData, FillRule fillRule = FillRule.NonZero);
+    public static bool TryParse(ReadOnlySpan<char> svgPathData, FillRule fillRule, out PathGeometry? path);
+
+    public FillRule FillRule { get; }
+    public float Length { get; }                                       // 全部の輪郭の長さの和
+    public bool FillContains(Vector2 point);
+    public bool StrokeContains(Vector2 point, in Stroke stroke);
+    public bool TryGetPoint(float distance, out Vector2 point, out Vector2 direction);
+}
+
+// PathGeometry を組み立てる。Build の後も続けて使え、前に作った形は変わらない。
+public sealed class PathBuilder
+{
+    public PathBuilder MoveTo(float x, float y);
+    public PathBuilder LineTo(float x, float y);
+    public PathBuilder QuadTo(float controlX, float controlY, float x, float y);
+    public PathBuilder CubicTo(float control1X, float control1Y, float control2X, float control2Y, float x, float y);
+    public PathBuilder ArcTo(float radiusX, float radiusY, float rotation, bool largeArc, bool clockwise, float x, float y);
+    public PathBuilder ArcAround(float centerX, float centerY, float radiusX, float radiusY, float startAngle, float sweepAngle);
+    public PathBuilder Close();
+    public PathGeometry Build(FillRule fillRule = FillRule.NonZero);
+    public void BuildInto(PathGeometry path, FillRule fillRule = FillRule.NonZero);   // 書き直せる形の中身を置き換える
+    public void Reset();
+}
+
+// 線にはつなぎ目を足す。破線は、長さをいくつでも並べられる。
+public readonly record struct Stroke(Paint Paint, float Width, LineCap Cap = LineCap.Flat, Dash? Dash = null,
+    LineJoin Join = LineJoin.Miter, float MiterLimit = 4);
+public readonly record struct Dash(float On, float Off, float Offset = 0)
+{
+    public Dash(DashPattern pattern, float offset = 0);
+}
+public sealed class DashPattern(params ReadOnlySpan<float> lengths);   // 変わらない。値で比べる
+
+public readonly record struct PathShadow(Color Color, Vector2 Offset, float BlurRadius);
+
+// DrawingContext と DisplayList に足す命令
+public void FillPath(PathGeometry path, in Paint fill);
+public void DrawPath(PathGeometry path, in Stroke stroke);
+public void DrawShadow(PathGeometry path, in PathShadow shadow);
+public void HitRegion(PathGeometry path);
+public void HitRegion(PathGeometry path, in Stroke stroke);
+public DrawingScope PushClip(PathGeometry path);
+
+// ElementExtensions に足す。座標はノードの border box の左上から
+public static Element Clip(this Element element, PathGeometry? path);                                       // null で外す
+public static Element ClipToSize(this Element element, ClipShape shape, FillRule fillRule = FillRule.NonZero);
+public delegate void ClipShape(PathBuilder path, Size size);           // size はノードの border box の大きさ
+```
+
+**パス — 形:**
+
+- **`Build` と `Parse` が作る形は変わらない:** 1 回作り、スタイルの値のように使い回す。同じ物を描き続けるフレームは、確保も形の計算もしない
+- **輪郭（SVG から導いた）:** `MoveTo` か、閉じた後の最初の命令が、新しい輪郭を始める。塗りは、閉じていない輪郭も、始まりへまっすぐ閉じたものとして塗る。線は、`Close` した輪郭だけを閉じ、始まりの角にもつなぎ目を付ける（SVG と同じ）
+- **`MoveTo` の前の線（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016352923)）:** 例外を投げる。型は `InvalidOperationException` である。自分で始まりを持つ `ArcAround` だけは、`MoveTo` が無くても使える
+- **円弧（書き方を 2 つ持つことはオーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016354773)）:**
+  - **終わりの点と半径（`ArcTo`）:** SVG の `A` と同じ決まりにする（SVG から導いた）。半径が 0 なら直線、半径が足りなければ届く大きさまで広げる。楕円の円弧は、これで描く
+  - **中心と角度（`ArcAround`）:** 始まりの角度から、掃く角度だけ進む円弧を足す。扇形や、ほかの線とつないだ円弧を、終わりの点を計算せずに書ける
+    - **角度（今の `DrawArc` から導いた）:** 度、0 度が上、時計回りが正である。負なら反時計回りになる。絶対値が 360 度以上なら、1 周で止める。Flutter の `arcTo` は 0 度が右で、2π の倍数では何も描かない（3.47.8 の `painting.dart` 2990〜3003 行目）
+    - **前の点とのつなぎ（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016661388)）:** 書きかけの輪郭があれば、今の点から円弧の始まりへまっすぐ線を引いて続ける。離したい時は、先に `MoveTo` を書く。無ければ（最初か `Close` の後なら）、円弧の始まりから新しい輪郭を始める。離れが、座標と半径の大きい方の 100 万分の 1 以下なら、同じ点とみなして線を引かない（作り手の選択）。アプリが計算した点の丸めの差で短い線ができ、そこに、とがったつなぎ目が出るのを防ぐ
+    - **半径:** 2 つの半径が違えば、楕円の円弧になる。角度は、円で測ってから縦横に伸ばす。0 なら、つぶれた線か点になる。負なら `ArgumentOutOfRangeException` を投げる
+- **数でない座標（上の「`MoveTo` の前の線」の決定から導いた）:** NaN と無限大は `ArgumentOutOfRangeException` を投げる。間違いを、起きた所で知らせる。半径と角度も同じである
+- **空の形（SVG から導いた）:** 何も描かず、どの点にも当たらない。空の形で切り抜くと、中は何も描かれない
+- **SVG の文字列（作れることと、間違いを例外で知らせることは決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016351791)。読む字は SVG から導いた）:** `M L H V C S Q T A Z` の大文字と小文字を読む。数は、文化によらず `.` で読む。間違いがあれば、`Parse` は位置を書いた `FormatException` を投げ、`TryParse` は `false` を返す。SVG の表示の決まりは「間違いの手前まで描く」だが、それでは書き間違いに気付けないので採らない。空の文字列は空の形になる
+
+**パス — 書き直せる形（毎フレーム変わる形を、確保 0 で描く。オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014805048)。1 つの形を書き直す形にすることも[決定](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014934657)。名前も[決定](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016691810)。覚えた計算と写し方は作り手の選択）:**
+
+- **使い方:** アプリが `new PathGeometry()` を 1 つ持ち、フレームごとに `PathBuilder.Reset`、点の追加、`BuildInto` の順に呼ぶ。`PathBuilder` も形も、育った配列を使い回すので、点の数が変わらない波は、最初の数フレームの後は確保 0 になる
+- **持ち主:** 形を作ったアプリである。フレームワークは、書き直しも片付けもしない
+- **共有:** 書き直すと、その形を使うすべての所が変わる。別々に動かす物は、別々の形にする。テーマの値のように皆で使う形は `Build` で作る
+- **変わらない形を渡した時（`Build` で作った形は変えられない、という決定から導いた）:** `BuildInto` は `InvalidOperationException` を投げる。`Build` で受け取った形が、後から変わることは無い
+- **描いた後に書き直した時:** 描く命令とヒット領域は、書き直せる形の点を、呼んだ時に表示リストの配列へ写す。だから、そのフレームの絵も、次のフレームまでの当たりも変わらず、絵と当たりは食い違わない。1 つの形を、1 フレームの中で書き直しながら何度も描ける。変わらない形は、写さずに参照を持つ
+  - Flutter 3.47.8 も、描く時の写しを使う（`Path.reset` は engine の `painting.dart` 3115 行目、写しは `path.cc` 344〜349 行目の `snapshot`）。Avalonia 12.1.4 の `StreamGeometry` も、`Open` で同じ物を書き直せる（`StreamGeometry.cs` 64〜67 行目）
+  - Debug の検査で禁じる形は採らない。写しがあれば、間違いが起きない
+- **覚えた計算:** 形は版の番号を持ち、`BuildInto` のたびに増やす。長さ、外接の矩形、当たり、描く側の升は、番号が違えば作り直す。升は 1 つの形につき最新の 1 つだけを持つので、動く形が、変わらない形の結果を追い出さない。同じ番号のまま描くフレームは、升も作り直さない
+- **スレッド:** 書き直せる形は、一度に 1 つのスレッドだけで使う。描く命令に渡した後は、UI スレッドだけで書き直す。変わらない形は、どのスレッドから同時に読んでもよい。長さと当たりのための計算は、最初に聞かれた時に作り、2 つのスレッドが同時に作った時は、どちらかの結果が残る（中身は同じ）
+
+**パス — 塗り:**
+
+- **既定は `NonZero`:** 自分と重なる所も塗る。`EvenOdd` も選べる
+- **グラデーションの箱:** 今の決まり（この節の「形の塗りの箱（Q10）」）に合わせる。塗りは形の外接の箱、線はそれを太さの半分だけ広げた箱である。とがったつなぎ目は、箱から出てもよい（Q10 で、端の形を箱に入れないことから導いた）
+- **縁:** 今の線と円と同じ滑らかさにする。自分と重なる所の違いは、下の「描き方」に書く
+
+**パス — 線:**
+
+- **つなぎ目:** 既定は、とがり（`Miter`）で上限 4 である（決定）。上限を超えた角の形は SVG から、例外は「始まりの点」の決定から導いた。上限は、とがりの長さと太さの比で、超えた角は平らに切る。上限が 1 より小さいか数でなければ、`ArgumentOutOfRangeException` を投げる。来た方へ折り返す角（180 度）は、いつも平らになる
+- **破線（いくつでも並べられることは決定。数え方は SVG から、例外は「始まりの点」の決定から導いた）:** 長さは論理座標で、描く・空ける・描く…と並べる。奇数個なら 2 回つなげて偶数個にする（SVG と GPUI と同じ）。負か数でない長さと、全部 0 の並びは `ArgumentException` を投げる。模様は、輪郭ごとに始まりから数え直す。端の形は破線の 1 本ごとに付け、1 本の途中の角にはつなぎ目を付ける
+- **3 つ以上の長さと、線・円・円弧（破線の決定から導いた）:** `DrawLine`・`DrawEllipse`・`DrawArc` にも渡せる。中でパスとして描く。半径の違う `DrawEllipse` に破線を渡した時の `ArgumentException` は無くなる
+- **今の決まりのまま（導いた）:** 太さ 0 は描かない。1 画素より細い線は薄くする。長さ 0 の線は、丸か四角の端だけを描く。線は形の中心に引く
+- **自分と重なる半透明の線（SVG から導いた）:** 1 つの線として塗るので、重なる所も濃くならない
+
+**パス — 影:**
+
+- **指定できるのは、色・ずらし・ぼかしの 3 つ:** 広がりは持たない。`BlurRadius` は `BoxShadow` と同じく、標準偏差の 2 倍である（倍率は `BoxShadow` から導いた）
+- **形の内側には描かない（実装の時に、絵を見せてオーナーに聞く）:** 今の矩形の影と同じで、半透明の塗りの下に影が透けない
+
+**パス — 長さと位置:**
+
+- **`Length`（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016660487)）:** 輪郭の長さの和である。閉じた輪郭は、閉じる線も数える
+- **`TryGetPoint`（範囲の外で `false` を返すことはオーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016660951)）:** 始まりからの距離にある点と、進む向き（長さ 1）を返す。輪郭が続く時は、前の輪郭の終わりの次が、次の輪郭の始まりになる。距離が 0 より小さいか `Length` より大きければ `false` を返す。角の上では、後の線の向きを返す
+- **輪郭の境目（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1866#issuecomment-8017944399)）:** 前の輪郭の終わりと次の輪郭の始まりは同じ距離になるので、次の輪郭の始まりを返す
+- **点だけの形（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1866#issuecomment-8017950558)）:** 長さ 0 の形（点だけの円弧など）は、距離 0 でその点を返し、向きは右にする。SVG も、長さ 0 の線の端を右向きに描く
+- **計算の細かさ（作り手の選択）:** 長さと当たりは、曲線を短い直線に分けて計算する。直線と曲線の離れは 0.01 画素までで、形の幅と高さの大きい方の 1 万分の 1 がそれより小さければ、そちらまでにする。1 × 1 の箱に描いたアイコンを拡大しても、粗くならない。点と向きは、直線ではなく元の曲線から求める
+- **円弧の持ち方（作り手の選択）:** 45 度までの 3 次曲線に分けて持つ。離れは半径の 100 万分の 4.3 で、半径 1,000 でも 0.004 画素である。90 度ずつに分けると 0.27 画素になる
+
+**パス — 任意の形での切り抜き（切り抜けることは決定。印の無い細部は、「角丸のクリップ（Q4）」から導いた物か、作り手の選択）:**
+
+- **中の絵は、全体を 1 度だけ切る:** 中の命令を層に描き、層を親に重ねる時に、形の覆う割合を掛ける。命令ごとに掛けると、縁で重なる物の下の色がにじむ（この節の「角丸のクリップ（Q4）」と同じ）。試作の場面では、命令ごとに掛けた時の差が最大 64/255、層では最大 2.4/255 だった
+- **文字:** 層の中の文字は、今の決まりのとおりグレースケールになる
+- **層を作れない時（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016085760)）:** 形の外接の矩形で切って描く。何も切らないと、中の絵が形の外へ大きくはみ出す
+- **入れ子:** 外の切り抜きとは、両方の内側だけが残る。塗り方の種類は、切り抜きの形の `FillRule` に従う
+
+**パス — 要素の切り抜き（どの要素も切り抜けることはオーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014804193)。印の無い細部は、今の `ClipOut` と `Overflow` の決まりから導いた物か、作り手の選択。行 R5 の中の別の PR で入れる）:**
+
+- **切る物:** ノード自身の影・背景と枠線・描く関数・文字と、その部分木である。Avalonia の `Visual.Clip` も自分を含めて切る。形に沿った影が要る時は、親の描く関数で `DrawShadow(path, …)` を描く
+- **自分のフォーカスの輪は切らない（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014934154)）:** 輪（`InnerRing`）は、切り抜きの層を重ねた後に描く。キーボードで移った所が、どんな形でも全部見える。Avalonia は既定で輪も切る（`AdornerLayer.cs` 26〜27 行目）。以下は、この決定と今の決まりから導いた細部である
+  - **重なりの順:** 影、背景、描く関数と文字、子、切り抜きの終わり、輪、の順になる。輪は今も子の後に描くので、子との前後は変わらない
+  - **輪の形:** 今と同じく、border box の内側の、角の半径に沿った四角である。形の外に出た所は、後ろの物の上に描く。そこを押しても、後ろの物に当たる
+  - **中の要素の輪:** 部分木の一部なので切れる。親のフォーカスを子に描く見た目（`GroupFocusVisible`）も、子の輪なので切れる。切り抜く要素のフォーカスは、その要素自身の `FocusVisible` に付ける
+  - **祖先も切り抜く時:** 祖先から見れば、この輪は部分木の一部である。祖先の `Clip`、`ClipOut`、`Overflow` は、今のとおり輪も切る
+  - **`ClipOut`（行 R11）は変えない（行 R11 の決定から導いた）:** そちらは、自分の輪も切る。抜いた所には、親が別の物（Avatar の印など）を置くので、輪を残すと印に線が重なる。`Clip` の外側には決まった物が無く、輪を切ると、移った所が見えにくくなるだけである。両方を付けたノードの輪は、`ClipOut` だけが切る
+- **座標:** border box の左上からの論理座標で、ノードの変換と一緒に動く。layout は変えない
+- **大きさに合わせる形（決まった形と並べて持つことはオーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014933674)。`ClipToSize` の名前も[決定](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016350247)）:** `ClipToSize` の関数は、ノードの border box の大きさを受け取り、形を書く。描く段が、最初と、大きさが変わった時に呼ぶ。`PathBuilder` と形はフレームワークがノードごとに持ち、使い回す。Flutter 3.47.8 の `CustomClipper` と同じ考えである（`proxy_box.dart` 1547〜1557 行目）。Avalonia の `Clip` は決まった形だけで、大きさには追従しない
+  - 関数が投げた例外は `ErrorReporting` へ送り、前の形のまま描く。前の形が無ければ、切り抜かずに描く
+- **数:** 1 つのノードに 1 つで、`Clip` と `ClipToSize` の後の呼び出しが前の値を置き換える。同じ値での呼び出しは印を付けない。書き直せる形は、書き直した後に `Clip` をもう一度呼ぶ（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016662333)）。版の番号が違えば、描き直しの印（`ChangeKind.Clip`、Paint と HitTest）が付く。`ClipOut` とは一緒に使え、両方が効く
+- **積む順:** 変換、`ClipOut`、不透明度、`Clip` の順である。輪は `Clip` の外、不透明度の内に描くので、薄い要素の輪は、今と同じく一緒に薄くなる。不透明度 0 のノードでも、当たりは切る
+- **当たり:** 形の外を押すと、ノードにも部分木にも当たらず、後ろの物に当たる。ホイール、ホバー、カーソル、ドロップ先も同じである。Flutter（`proxy_box.dart` 2009〜2018 行目）と Avalonia（`CompositionTarget.cs` 146 行目）も、形の外の点を当てない
+- **読み上げの矩形（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016646898)）:** ノードの矩形のままにし、形にも、形の外接の矩形にも縮めない。読み上げの木とフォーカスの順も変えない。`ClipOut` と同じである
+- **ポップアップ（今の決まりから導いた）:** 切り抜いた要素が開いたメニューやツールチップは、切らない
+- **層:** 切り抜く要素 1 つにつき、層を 1 つ使う。層の範囲は、形の外接の矩形、外側の切り抜き、中の絵の外接の矩形の共通部分で、空なら層を作らずに描かない
+  - 同じノードの不透明度は、輪が見えていない時は、この層を重ねる時に一緒に掛け、2 枚目の層を作らない。輪が見えていて不透明度が 1 より小さい時だけ、層と輪をまとめる 2 枚目が要る
+  - 層 1 つの費用は、R4c の測定（10 個の矩形のカード）で GPU が約 8 µs、CPU が約 0.3 µs だった（`docs/benchmarks/r4c-groups.md`）。形の縁の計算がこれに加わる。層のテクスチャの合計は、今の上限の 32 MB に入れる
+  - 矩形と角丸の矩形で足りる所は、`Overflow` と角の半径を使う。そちらは層を作らない
+- **入れ子:** パスの中のパスは、層も入れ子になり、両方の内側だけが残る。外側の角丸の切り抜きは、層を重ねる時に 1 度だけ掛ける（この節の「角丸のクリップ（Q4）」）
+- **中でスクロールする子:** 形は要素の border box に付くので、子がスクロールしても動かない。切り抜いた要素自身がスクロールする箱でも同じである。層は毎フレーム描き直し、取っておかない。形の外に出たスクロールバーの部分は、見えず、押せない
+- **使わない画面の費用:** ノードの大きさと、描く段の道を変えない。値は `ClipOut` と同じ参照（`NodeVisual`）の中にまとめ、`NodeVisual` を大きくしない
+- **測ること:** `frames` で、使わない場面の CPU・GPU・描く命令の数が前と同じこと。切り抜いたカードが 1・10・100 個の時、2 重の時、中がスクロールする時の、CPU、GPU、層の数、断った層の数。内蔵 GPU と WARP でも測り、確保は 0 にする
+
+**パス — 当たり判定（塗りと線の両方を調べることは決定。切り抜きの外が押せないことは、この節の「ヒット判定（Q8）」から導いた。ほかの細部も、描いた形のとおりに当てるので導いた）:**
+
+- **`HitRegion(path)`:** 点が塗りの内側なら当たる。`FillRule` に従うので、穴には当たらない。縁の上の点も、4 辺とも当たる。今の矩形と角丸のヒット領域（`DisplayList.Hits.cs` の `Holds`）が、縁からの距離 0 を中とすることから導いた。Flutter と Avalonia が使う Skia も、縁の上の点を中とする（Skia 8df24be6 の `SkPathPriv.cpp` の `Contains`）
+- **`HitRegion(path, stroke)`:** 点が線の内側なら当たる。太さ・端・つなぎ目・破線の全部に従い、破線の隙間には当たらない（Avalonia の `StrokeContains` は `Pen` で太らせた形で調べる、`GeometryImpl.cs` 47〜55 行目）。細い線を押しやすくしたい時は、太い実線の `Stroke` を渡す
+- **`FillContains`・`StrokeContains`:** 同じ計算を、アプリから直接呼べる
+- **変換:** 点を、押した時の変換の逆で形の座標に戻して調べる。平面を潰す変換の中では当たらない
+- **切り抜きと当たり判定:** 切り抜きの中に書いたヒット領域は、点が切り抜きの形の内側にもある時だけ当たる。見えない所は押せず、後ろの物に当たる。穴の中も同じである。入れ子なら、全部の内側でなければならない
+  - 角丸の切り抜きと同じ考えである（この節の「ヒット判定（Q8）」）
+  - 層を作れずに矩形で切って描いた時も、当たりは元の形で決める。絵の都合で、押せる所が変わらないようにする
+  - ポインタを捕まえている間の動きは、今のとおり、切り抜きに関係なく届く
+  - 読み上げの矩形とフォーカスの順は、切り抜きで変えない
+- **費用:** 判定は、まず外接の矩形で調べ、入った時だけ形を調べる。確保はしない
+
+**パス — 波線（波線を行 R5 で足すことは §4.8 のとおり。周期を太さに合わせることはオーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016646448)。IME の下線は、§4.7 の「IME が示すとおりに描く」から導いた）:**
+
+- `DecorationStyle.Wavy` を足す。形は Flutter と同じ 2 次の曲線で、1 周期は太さの 4 倍である（SkParagraph の `Decorations.cpp` 215〜242 行目）
+- IME が波線を示す下線も、実線ではなく `Wavy` で描く
+
+**パス — 描き方（縁の滑らかさと、32 点を調べることはオーナーが決定。升の大きさなどの細部は作り手の選択）:**
+
+線を升（セル）に分けて GPU に渡し、画素ごとの覆う割合をシェーダで計算する。自分と重なる所は、1 画素に 32 点を調べる（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8013895594)）。1 パスで描き、中間のテクスチャは要らない。
+
+- **CPU の仕事:** 曲線を短い直線に分け、線は太らせた形の輪郭にする。次に、形の座標で 16 × 16 の升ごとに、かかる線の一覧と、左上の角の巻き数を作る。升は周りの余白の線も持つので、画素より細かい移動と、決めた範囲の拡大では作り直さない。点が変わった時だけ作り直す
+- **GPU の仕事:** 升ごとに四角を 1 つ描く。画素は、自分の升の線だけを読む
+  - **重ならない画素:** 線が切り取る面積を足す。直線の形なら正しい面積になる
+  - **重なる画素:** 画素の中で巻き数が 0 と 1（逆向きなら 0 と −1）の外に出る時、面積の和は正しくない。32 点を調べ、内側の点の割合を使う
+- **`EvenOdd`:** 点の巻き数の偶奇で数える。面積の和をそのまま使えるのは、巻き数が 0 と 1（または 0 と −1）に収まる画素だけで、ほかは点で数える（作り手の選択）。試作は `NonZero` だけを測った
+- **変わらないフレーム:** 確保も形の計算も 0 にする
+- **毎フレーム変わる形:** 上の「書き直せる形」で描く。描く側の升の配列も使い回し、育った後は確保 0 にする
+- **パスを使わない画面:** 費用を変えない。シェーダは別の変種にする
+- **覚えておく結果:** 上限を付け、超えたら最も長く使っていない物から捨てる。上限の数は、実装の時に大きさを測って決める
+
+**縁の滑らかさ:**
+
+| 縁 | 本当の面積との差（/255） |
+| --- | --- |
+| 今の直線（太さ 1.5 以上、0〜45 度の計算） | 95 % 点 9.7、最大 10.9 |
+| 重ならない形（アイコン、曲線の形） | 95 % 点 0.5 ほど、最大 2 以下 |
+| 重なる折れ線、1,000 点 | 95 % 点 6.7、最大 18 |
+| 重なる折れ線、1 万点 | 95 % 点 8.9、最大 18 |
+
+重なる所の最大の差 18/255 は、今の直線の 11/255 を超える。「縁は今の線や円と同じ」という決定からの違いで、32 点の答えと一緒に受け入れた。95 % 点は、今の直線に収まる。
+
+**時間（試作 e96be884f、1920 × 1200、この PC の GPU、中央値）:** 毎フレーム形が変わる時と変わらない時の、重さの目安である。チャートの速さの約束ではない（チャートは XylemUI で作らない）。
+
+| 場面 | CPU | GPU |
+| --- | --- | --- |
+| 折れ線 1,000 点（毎フレーム変わる） | 0.25 ms | 2.5 ms |
+| 折れ線 1 万点（同） | 2.3 ms | 3.9 ms |
+| 折れ線と面 1 万点（同） | 3.0 ms | 6.6 ms |
+| 箱 500 個と、つなぐ曲線（同） | 1.9 ms | 6.9 ms |
+| アイコン 200 個（変わらない） | 0.003 ms | 0.27 ms |
+
+描く側の確保は、どれも 0 だった。GPU の時間は、重ならない縁の画素でも 32 点を計算した値である。
+
+**実装の条件:**
+
+1. **32 点は、重なる画素だけで計算する。** 試作は、縁のある画素のすべてで計算し、重ならなければ捨てている。重なる画素の見分け方は、実装で決めて測る
+2. **内蔵 GPU で測る。** 上の値は 1 台の PC のもので、弱い GPU では測っていない。上の表と同じ場面を測って書く。箱 500 個と、つなぐ曲線が 1 フレーム（16.7 ms）に収まらなければ、数字を示してオーナーに聞く
+3. **GPU の無い環境の時間も書く。** ソフトウェアの描画（WARP）では、1 万点の折れ線が 59 ms、折れ線と面が 85 ms かかった
+
+**パス — 大きい文字（行 T3）のために持つ口（作り手の選択）:**
+
+どちらも internal で、`DrawingContext` には出さない。
+
+- **縁を滑らかにしない塗り:** 画素の中心が形の内側なら塗り、外なら塗らない。Windows の設定で文字の縁の滑らかさを切った時に使う
+- **グラデーションの箱を別に渡す塗り:** 文字のグラデーションの箱は、字の形の箱でなく、`DrawText` に渡した箱である。塗りの命令は、形の外接の箱の代わりに、渡した箱を使える
+
+**パス — この行に入れないこと:**
+
+- 形どうしの足し算と引き算（行 R15、Issue #1743）
+- 影の広がり、パスの一部の取り出し
+- 点の列をそのまま描く命令と、点を減らす関数。使う相手だったチャートは、オーナーが別のライブラリで作る（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014468236)）
+
+**パス — 確かめ方:** 決めた文ごとに、次のテストを書く。
+
+| 決めた文 | テスト | 層 |
+| --- | --- | --- |
+| 作った後は変わらない | `Build` の後に組み立て役を変えても、前の形の長さと当たりが同じ | Core |
+| 書き直せる形 | `BuildInto` の後の長さ・当たり・外接の矩形・絵が新しい形のもの。変わらない形に書くと例外で、中身が変わらない | Core・WARP |
+| 描いた後の書き直し | 描く、書き直す、もう一度描く、で 2 つの違う絵が出る。フレームの後に書き直しても、次のフレームまで当たりが絵と同じ | Core・WARP |
+| 閉じない輪郭も塗りは閉じる、線は閉じない | 開いた三角形で、塗りの当たりは閉じた時と同じ、線の当たりは最後の辺だけ外れる | Core |
+| 円弧の半径が 0・足りない | 直線と、広げた円弧の、途中の点を比べる | Core |
+| 中心と角度の円弧 | 扇形・負の角度・360 度以上・2 つの半径で、途中の点と長さを正しい値と比べる。同じ円弧を `ArcTo` で書いた形と、`DrawArc` の絵とも比べる | Core・WARP |
+| `ArcAround` のつなぎ | 書きかけの輪郭では線でつながり、最初と `Close` の後では新しい輪郭になる | Core |
+| 例外 | `MoveTo` の前の線、NaN と無限大、負の半径で投げ、組み立て役の中身が変わらない。`TryParse` は投げずに `false` を返す | Core |
+| SVG の文字列 | 命令の 10 種類 × 大文字小文字、続けて書いた数、文化を変えた時、間違いの位置、空の文字列 | Core |
+| NonZero と EvenOdd | 星形の中心の当たりと画素、逆向きの穴 | Core・WARP |
+| 縁の滑らかさ | 正しい覆う割合を CPU で出し、直線・曲線・自分と重なる形・1/50 の傾き・1 画素より細い線を画素で比べる。許す差は、重ならない所が最大 2/255、重なる所が 95 % 点で 9.7/255、最大 18/255（オーナーが選んだ 32 点の値から導いた） | WARP |
+| とがりの上限 | 上限をまたぐ 2 つの角、180 度の角、上限 1 未満の例外 | Core・WARP |
+| 破線の並び | 奇数個、`Offset`、輪郭ごとの数え直し、角をまたぐ 1 本、全部 0 の例外 | Core・WARP |
+| 半径の違う楕円の破線 | 例外を投げず、描いた長さの和が合う | WARP |
+| 半透明の線が濃くならない | 自分と重なる線の画素が、重ならない所と同じ色 | WARP |
+| 影は内側に描かない、ずらしとぼかし | 形の内側の画素が背景のまま。ぼかしは、CPU で畳み込んだ値と比べる | WARP |
+| 長さと位置 | 直線・円・2 つの輪郭・両端・範囲の外・角の向き | Core |
+| 切り抜きは全体を 1 度だけ | 重なる 2 つの箱の縁の画素が、層で切った値と同じ | WARP |
+| 層を作れない時 | 上限 0 のプールで、外接の矩形の外に何も描かれない。当たりは元の形のまま | WARP・Core |
+| 切り抜きと当たり | 内側・外側・穴・入れ子・回した変換で、後ろのノードに当たる。捕まえている間は届く | Core |
+| 要素の切り抜き: 切る物 | 背景・枠線・影・描く関数・文字・子・中の要素の輪のそれぞれで、形の外の画素が後ろの色のまま。開いたポップアップは切られない | WARP |
+| 要素の切り抜き: 自分の輪 | 星形に切ったボタンの輪が、形の外でも全部見える。Fluent のライト・ダーク・ハイコントラストの見本の絵（golden） | WARP |
+| 要素の切り抜き: 輪と重なり | 輪は子の上に出る。祖先の `Clip`・`ClipOut`・`Overflow` と、自分の `ClipOut` では切れる。形の外の輪を押すと、後ろのノードに届く | Core・WARP |
+| 要素の切り抜き: 当たり | 形の外の押す・ホイール・ホバーが後ろのノードへ届く。不透明度 0、`ClipOut` と一緒、回した変換でも | Core |
+| 要素の切り抜き: 大きさ | `ClipToSize` が、最初と大きさが変わった時だけ呼ばれる。例外の後に前の形が残る | Core |
+| 要素の切り抜き: 書き直せる形 | 書き直して `Clip` を呼ぶと描き直す。同じ版では印が付かない | Core |
+| 要素の切り抜き: 層 | 不透明度と一緒で層は 1 つ（輪が見える時は 2 つ）、2 重で 2 つ、窓の外では 0。2 重の縁の画素が CPU の値と合う | Core・WARP |
+| 要素の切り抜き: スクロール | 子がスクロールしても、形の縁の画素が動かない | WARP |
+| 要素の切り抜き: 読み上げ | 節の矩形と順が、切り抜く前と同じ | Core |
+| 線の当たり | 端・つなぎ目・破線の隙間・太い `Stroke` | Core |
+| 潰す変換 | 当たらない | Core |
+| 波線 | 周期と高さ、IME の波線 | Text・WARP |
+| 確保 0 | 変わらない形、点の数が同じまま毎フレーム書き直す 1,000 点の波、切り抜き、当たり判定、長さと位置。それぞれ最初の数フレームの後に 0 バイト | Core・WARP |
+| 縁を滑らかにしない塗り | 斜めの縁の画素が、0 か 255 だけになる | WARP |
+| 別に渡すグラデーションの箱 | 箱の半分の形を塗り、色が箱の割合で決まる | WARP |
+| `EvenOdd` の重なる縁 | 2 重の輪郭と星形の縁を、CPU の正しい値と比べる | WARP |
+| パスの無い画面 | 描く命令の数とシェーダが今と同じ | WARP |
 
 **層・クリップ・変換・`DrawingContext` の API（R4c の Grill でオーナーが決定、Issue #259）:** Flutter（Impeller・DisplayList）・Avalonia と Skia・GPUI を読んで決めた（Issue #259 に行番号）。
 
@@ -1424,7 +1717,7 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
 
 - WebView の公開 API は UI スレッドだけで呼べる（§2.12）。WebView2 の知らせは UI スレッドに届く。
 - 窓が最後の WebView を外しても、閉じるまで DirectComposition のままにする（2 度目の切り替えのちらつきを避ける）。
-- 任意の形の切り抜き（行 R5 の `Path`）は DirectComposition の visual に無いので、WebView には、その形を囲む角の丸い矩形で切る。
+- 任意の形の切り抜き（行 R5 の `PushClip(PathGeometry)`）は DirectComposition の visual に無いので、WebView には、その形を囲む角の丸い矩形で切る。
 - WebView にフォーカスがある間、アプリのキーマップに無いキーと、窓の既定の動作（§7）は頁に渡す。メニューバーに入る Alt と F10（§7「Alt とメニューのキー」）は、キーマップと同じに XylemUI が受ける。
 - `HWND_MESSAGE` の窓は使わない（REF `icorewebview2environment3.md` 51 行目）。
 - ランタイム（Evergreen）は Windows 11 に入っている（EDGE `concepts/distribution.md` 65 行目）。入っていない PC では、部品が「入っていない」と知らせ、アプリが案内を出せるようにする。

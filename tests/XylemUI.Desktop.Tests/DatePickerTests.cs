@@ -376,7 +376,7 @@ public sealed class DatePickerTests
     ///   accessibility tree; and its height over a row's length.
     ///
     /// Expected:
-    /// - 12 rows; only March selected, at place 3; no row gives a count; the column's node holds 12; 7 rows high.
+    /// - 9 rows, the 7 that show and one on either side; only March selected, at place 3; no row gives a count; the column's node holds 12; 7 rows high.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -395,11 +395,256 @@ public sealed class DatePickerTests
         float extent = scene.App.Tree.VirtualHostOf(column.Node)!.FixedExtent!.Value;
         float height = scene.App.Tree.Nodes.GetRef(column.Node).Layout.Rect.Height;
 
-        Assert.Equal(12, rows.Count);
+        Assert.Equal(9, rows.Count);
         Assert.Equal(12, scene.App.AccessibilityOf(column).SizeOfSet);
         Assert.All(rows, static r => Assert.Equal((SemanticsRole.ListBoxItem, 0), (r.Role, r.SizeOfSet)));
         Assert.Equal(("March", 3), (Assert.Single(selected).Name, selected[0].PositionInSet));
         Assert.Equal(7f, height / extent, 3);
+    }
+
+    /// <summary>
+    /// A column's active descendant is its selected row, which assistive technology reads while the column has the focus: when the
+    /// popup opens, when a key or the wheel turns the column, also past the loop's end, and when a key moves to the next column. Each
+    /// column has its own (design §13.1, "DatePicker と TimePicker", the accessibility).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 2000-12-04, open, the month column focused.
+    ///
+    /// Steps:
+    /// - Read the name of the focused column's active descendant, and whether it is selected; press Down, then Home; wheel a notch up
+    ///   over the column; press Right; press Down; read it after each. Read the month column's.
+    ///
+    /// Expected:
+    /// - December, January, January, December, 4, 5, each selected; the month column's is December.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ActiveDescendant_IsTheSelectedRow()
+    {
+        await using Scene scene = await Scene.StartAsync(() => DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 12, 4))));
+        scene.Open();
+        (string?, bool) Active(Element column)
+        {
+            Element row = scene.App.AccessibilityOf(column).ActiveDescendant;
+            AccessibilityInfo? info = row.IsNone ? null : scene.App.Tree.PartAccessibilityOf(row.Node);
+            return (info?.Name, ((info?.States ?? default) & SemanticsStates.Selected) != 0);
+        }
+
+        Element Focused() => new(scene.App.Tree, scene.App.Tree.Focus.Focused);
+        var read = new List<(string?, bool)> { Active(Focused()) };
+        void Press(Key key)
+        {
+            _ = scene.App.Keyboard.Press(key);
+            _ = scene.App.PumpAndSettle();
+            read.Add(Active(Focused()));
+        }
+
+        Press(Key.Down);
+        Press(Key.Home);
+        (int x, int y) = scene.App.CenterOf(scene.Columns()[0]);
+        scene.Wheel(x, y, -100);
+        read.Add(Active(Focused()));
+        Press(Key.Right);
+        Press(Key.Down);
+
+        Assert.Equal([("December", true), ("January", true), ("January", true), ("December", true), ("4", true), ("5", true)], read);
+        Assert.Equal(("December", true), Active(scene.Columns()[0]));
+    }
+
+    /// <summary>
+    /// A column makes the rows that show and one on either side, whatever the number of its items, and a row takes the item of the
+    /// position it comes to: its text, its name, and its place (design §3.4, "行を使い回す列").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 2000-03-04 whose years are 100 before today's to 100 after, open, the year column focused.
+    ///
+    /// Steps:
+    /// - Read the count of the column's rows and the column's SizeOfSet. Press Home, then Down until the last year, reading after each
+    ///   the active descendant's name, place, and shown text, and whether the rows in their order show consecutive years.
+    ///
+    /// Expected:
+    /// - 9 rows of 201. Each year in turn, at its place, shown by its row; the rows consecutive each time.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Rows_AreThoseThatShow_AndTakeTheItemsTheyComeTo()
+    {
+        await using Scene scene = await Scene.StartAsync(() => DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 3, 4))));
+        scene.Open();
+        Element column = scene.Columns()[2];
+        _ = scene.App.Focus(column);
+        int count = scene.App.AccessibilityOf(column).SizeOfSet;
+        int rows = scene.RowNames(column).Length;
+        _ = scene.App.Keyboard.Press(Key.Home);
+        _ = scene.App.PumpAndSettle();
+        int first = int.Parse(scene.Chosen()[2]!, System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.Equal((9, 201), (rows, count));
+        for (int i = 0; i < count; i++)
+        {
+            Element row = scene.App.AccessibilityOf(column).ActiveDescendant;
+            AccessibilityInfo info = scene.App.Tree.PartAccessibilityOf(row.Node)!;
+            string year = (first + i).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Equal((year, i + 1, year), (info.Name, info.PositionInSet, scene.ShownText(row)));
+            int[] shown = [.. scene.RowNames(column).Select(static n => int.Parse(n!, System.Globalization.CultureInfo.InvariantCulture))];
+            Assert.Equal(Enumerable.Range(shown[0], 9), shown);
+            _ = scene.App.Keyboard.Press(Key.Down);
+            _ = scene.App.PumpAndSettle();
+        }
+    }
+
+    /// <summary>
+    /// A jump to a row that did not show brings another row to the middle than the one that was there, so that assistive technology is
+    /// told of another row and not of a changed name (design §3.4, "行を使い回す列").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 1992-03-04 whose years are 1992 to 2010, so that Home and End are 18 rows apart, twice the 9 rows made; open, the
+    ///   year column focused.
+    ///
+    /// Steps:
+    /// - Press End, then Home; read the active descendant and its name before and after each.
+    ///
+    /// Expected:
+    /// - 1992, 2010, 1992; each another node than the one before.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Jump_BringsAnotherRowToTheMiddle()
+    {
+        var options = new DatePickerOptions { Min = new DateOnly(1992, 1, 1), Max = new DateOnly(2010, 12, 31) };
+        await using Scene scene = await Scene.StartAsync(() => DatePicker(Signal.Create<DateOnly?>(new DateOnly(1992, 3, 4)), options));
+        scene.Open();
+        Element column = scene.Columns()[2];
+        _ = scene.App.Focus(column);
+        var read = new List<(string? Name, NodeHandle Node)> { Read() };
+        foreach (Key key in new[] { Key.End, Key.Home })
+        {
+            _ = scene.App.Keyboard.Press(key);
+            _ = scene.App.PumpAndSettle();
+            read.Add(Read());
+        }
+
+        Assert.Equal(["1992", "2010", "1992"], read.Select(static r => r.Name));
+        Assert.Equal((true, true), (read[0].Node != read[1].Node, read[1].Node != read[2].Node));
+
+        (string? Name, NodeHandle Node) Read()
+        {
+            Element row = scene.App.AccessibilityOf(column).ActiveDescendant;
+            return (scene.App.AccessibilityOf(row).Name, row.Node);
+        }
+    }
+
+    /// <summary>
+    /// A column with no theme is as wide as its widest item from the start, also when that item does not show, and keeps the width as it
+    /// turns and at the next opening (design §3.4, "行を使い回す列").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 2000-04-04, whose month column shows January to July; its rows' look is a row of the text, as wide as the text.
+    ///
+    /// Steps:
+    /// - Open; read the month column's width; press Down 12 times and read the width and the width of the row's text after each. Press Esc,
+    ///   open again, and read the width.
+    ///
+    /// Expected:
+    /// - One width throughout, that of the widest text, September's, which did not show at first.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ColumnWidth_IsTheWidestItems_AndStays()
+    {
+        var options = new DatePickerOptions { Item = static (text, _) => Row(text) };
+        await using Scene scene = await Scene.StartAsync(() => DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 4, 4)), options));
+        scene.Open();
+        float first = Width();
+        var widths = new List<float>();
+        float widest = 0;
+        string? widestMonth = null;
+        for (int i = 0; i < 12; i++)
+        {
+            _ = scene.App.Keyboard.Press(Key.Down);
+            _ = scene.App.PumpAndSettle();
+            widths.Add(Width());
+            float text = scene.App.Tree.GetRect(scene.ShownLeaf(scene.App.AccessibilityOf(scene.Columns()[0]).ActiveDescendant)).Width;
+            if (text > widest)
+            {
+                (widest, widestMonth) = (text, scene.Chosen()[0]);
+            }
+        }
+
+        _ = scene.App.Keyboard.Press(Key.Escape);
+        _ = scene.App.PumpAndSettle();
+        scene.Open();
+
+        Assert.All(widths, w => Assert.Equal(first, w));
+        Assert.Equal(first, Width());
+        Assert.Equal(widest, first, 0.51f);
+        Assert.Equal("September", widestMonth);
+
+        float Width() => scene.App.Tree.GetRect(scene.Columns()[0].Node).Width;
+    }
+
+    /// <summary>
+    /// A press on a row that takes another item before the release makes no click: the row is under the pointer again, but what was
+    /// pressed is not (design §3.4, "行を使い回す列").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 2000-03-04, open, the month column focused; 9 rows made, so that 9 steps bring the same row back.
+    ///
+    /// Steps:
+    /// - Press the mouse on April's row, press Down 9 times, and release the mouse at the same place; read the month and the row under
+    ///   the pointer. Click that row; read the month.
+    ///
+    /// Expected:
+    /// - December, the ninth after March, and the row pressed, now January's; then January.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PressedRowThatTakesAnotherItem_MakesNoClick()
+    {
+        await using Scene scene = await Scene.StartAsync(() => DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 3, 4))));
+        scene.Open();
+        Element column = scene.Columns()[0];
+        Element april = scene.RowNamed(column, "April");
+        (int x, int y) = scene.App.CenterOf(april);
+        Mouse(PointerInputKind.Down, PointerButtons.Left);
+        for (int i = 0; i < 9; i++)
+        {
+            _ = scene.App.Keyboard.Press(Key.Down);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        Mouse(PointerInputKind.Up, PointerButtons.None);
+        (string? month, string? under) = (scene.Chosen()[0], scene.App.AccessibilityOf(april).Name);
+        bool same = scene.App.CenterOf(april) == (x, y);
+        Mouse(PointerInputKind.Down, PointerButtons.Left);
+        Mouse(PointerInputKind.Up, PointerButtons.None);
+
+        Assert.Equal(("December", "January", true), (month, under, same));
+        Assert.Equal("January", scene.Chosen()[0]);
+
+        void Mouse(PointerInputKind kind, PointerButtons buttons)
+        {
+            scene.App.Input.Handle(
+                new PointerInput(
+                    kind,
+                    x,
+                    y,
+                    PointerButton.Left,
+                    buttons,
+                    KeyModifiers.None,
+                    0,
+                    scene.App.Time.Elapsed,
+                    PointerType.Mouse,
+                    Vector2.Zero
+                )
+            );
+            _ = scene.App.PumpAndSettle();
+        }
     }
 
     /// <summary>
@@ -470,7 +715,7 @@ public sealed class DatePickerTests
     ///
     /// Expected:
     /// - The field's box holds the field's texts; the panel's box holds the columns; Confirm and Cancel; as many with true as with
-    ///   false, one of each for every row made (12 + 31 + 201); 3 chosen looks show, one a column, and the plain looks of the other
+    ///   false, one of each for every row made (9 in each of the 3 columns); 3 chosen looks show, one a column, and the plain looks of the other
     ///   rows.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -501,8 +746,8 @@ public sealed class DatePickerTests
 
         Assert.Equal((true, true), (field, panel));
         Assert.Equal([PickerButton.Confirm, PickerButton.Cancel], buttons);
-        Assert.Equal((12 + 31 + 201, 12 + 31 + 201), (chosen, plain));
-        Assert.Equal((3, 12 + 31 + 201 - 3), (Showing("chosen"), Showing("plain")));
+        Assert.Equal((27, 27), (chosen, plain));
+        Assert.Equal((3, 24), (Showing("chosen"), Showing("plain")));
 
         int Showing(string id) => scene.App.FindAll(id).Count(e => !(scene.App.Tree.Nodes.GetRef(e.Node).Input?.Invisible ?? false));
     }
@@ -742,6 +987,47 @@ public sealed class DatePickerTests
         PerformanceAssert.DoesNotAllocate(1_000, Step);
     }
 
+    /// <summary>
+    /// Keys that bring rows to items never shown before, whose texts are shaped in the frame, allocate nothing, with the accessibility
+    /// tree made (design §3.4, "行を使い回す列", "測ること").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 1000-03-04 whose years are 1000 to 9999, open, the year column focused, the accessibility tree made; warmed up with
+    ///   40 steps.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: press Down, and settle.
+    ///
+    /// Expected:
+    /// - The year is 1001 after the first Down; 0 bytes in every window.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ColumnStep_ToItemsNeverShown_AllocatesNothing()
+    {
+        var options = new DatePickerOptions { Min = new DateOnly(1000, 1, 1), Max = new DateOnly(9999, 12, 31) };
+        await using Scene scene = await Scene.StartAsync(() => DatePicker(Signal.Create<DateOnly?>(new DateOnly(1000, 3, 4)), options));
+        scene.Open();
+        _ = scene.App.AccessibilityTree();
+        _ = scene.App.Focus(scene.Columns()[2]);
+        void Step(int index)
+        {
+            _ = scene.App.Keyboard.Press(Key.Down);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        Step(0);
+        string? year = scene.Chosen()[2];
+        for (int i = 0; i < 40; i++)
+        {
+            Step(i);
+        }
+
+        Assert.Equal("1001", year);
+        PerformanceAssert.DoesNotAllocate(1_000, Step);
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private Scene(HeadlessApp app, Element before, Element picker, Element after) => (App, Before, Picker, After) = (app, before, picker, after);
@@ -824,6 +1110,40 @@ public sealed class DatePickerTests
             }
 
             return null;
+        }
+
+        // The names of a column's rows, in their order.
+        public string?[] RowNames(Element column)
+        {
+            var names = new List<string?>();
+            for (NodeHandle row = App.Tree.Nodes.GetRef(column.Node).FirstChild; !row.IsNone; row = App.Tree.Nodes.GetRef(row).NextSibling)
+            {
+                names.Add(App.Tree.PartAccessibilityOf(row)?.Name);
+            }
+
+            return [.. names];
+        }
+
+        // The text a row shows: the leaf of its look that is not hidden.
+        public string ShownText(Element row) => App.Tree.Nodes.GetRef(ShownLeaf(row)).Text!.Text.ToString();
+
+        public NodeHandle ShownLeaf(Element row)
+        {
+            for (NodeHandle look = App.Tree.Nodes.GetRef(row.Node).FirstChild; !look.IsNone; look = App.Tree.Nodes.GetRef(look).NextSibling)
+            {
+                if (!(App.Tree.Nodes.GetRef(look).Input?.Invisible ?? false))
+                {
+                    NodeHandle at = look;
+                    while (App.Tree.Nodes.GetRef(at).Text is null)
+                    {
+                        at = App.Tree.Nodes.GetRef(at).FirstChild;
+                    }
+
+                    return at;
+                }
+            }
+
+            throw new InvalidOperationException("The row shows no look.");
         }
 
         public Element RowNamed(Element column, string name)

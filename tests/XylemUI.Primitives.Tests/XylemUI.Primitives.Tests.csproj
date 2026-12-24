@@ -17,6 +17,16 @@
       Private="false"
       SkipGetTargetFrameworkProperties="true"
     />
+    <!-- The same, for the generator of the emoji picker's tables (design §13.1, "絵文字の選択"). -->
+    <ProjectReference
+      Include="..\..\tools\EmojiTableGen\EmojiTableGen.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
+    <!-- Compiled in: the tests give the tool's download answers of their own, so that a refusal is tried without the network
+         (RetryingDownloadTests, Issue #1837). -->
+    <Compile Include="..\..\tools\FlutterArbImport\RetryingDownload.cs" Link="FlutterArbImport\RetryingDownload.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />

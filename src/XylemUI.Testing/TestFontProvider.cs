@@ -13,7 +13,7 @@ namespace XylemUI.Testing;
 /// per em. It is opened the first time a text asks for a font, so that a tree with no text runs where HarfBuzz, which opens fonts,
 /// is not built (Linux and macOS until rows P04 and P06).
 /// </remarks>
-public sealed class TestFontProvider : IFontProvider, IDisposable
+public sealed class TestFontProvider : IFontProvider, IStandInFonts, IDisposable
 {
     private readonly bool _owned;
     private Font? _font;
