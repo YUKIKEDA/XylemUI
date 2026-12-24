@@ -144,6 +144,37 @@ public sealed class ToastTests
     }
 
     /// <summary>
+    /// A timer that fires less than a millisecond early closes the toast: the system's timers count whole milliseconds, and one set
+    /// for the rest would ring at once, again and again (Issue #1191).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The window's clock fires each timer 0.5 ms before the due time the timer is made with.
+    ///
+    /// Steps:
+    /// - Show "A" of 1 second and "B" of 1 second; pump 999.5 ms (the timer fires) and read.
+    ///
+    /// Expected:
+    /// - "B".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task EarlyTimer_ByLessThanAMillisecond_ClosesTheToast()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        scene.App.Tree.Time = new EarlyTime(scene.App.Time, 0.5 * Ms);
+
+        _ = scene.Host.Show(new ToastRequest("A") { Duration = Second });
+        _ = scene.Host.Show(new ToastRequest("B") { Duration = Second });
+        scene.Settle();
+        scene.App.Pump(999.5 * Ms);
+        string seen = scene.Shown();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("B", seen);
+    }
+
+    /// <summary>
     /// A toast with an action does not close by itself, even with a time of its own; its button runs the action, then closes the
     /// toast (design §13.1, "Toast"; decided in the 11th round, WCAG 2.2's 2.2.1, and on PR #1418's question 3).
     /// </summary>

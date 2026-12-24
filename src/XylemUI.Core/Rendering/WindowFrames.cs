@@ -191,6 +191,12 @@ internal sealed partial class WindowFrames
     internal int LayoutPasses { get; private set; }
 
     /// <summary>
+    /// Gets the number of rounds of the materialization stage and the layout that the last frame's passes ran after their first
+    /// (design §3.4, "フレームの中の段"): 0 when every list's rows filled its range and measured to the length its box was given.
+    /// </summary>
+    internal int MaterializationRounds { get; private set; }
+
+    /// <summary>
     /// Returns the display list of a build, if it is still the list's last: the window's, or an open popup's.
     /// </summary>
     /// <param name="build">The build (<see cref="NodeInput.HitBuild"/>).</param>
@@ -272,6 +278,7 @@ internal sealed partial class WindowFrames
         // The materialization stage and the layout pass, after the changes of this frame's positions.
         bool popups = _tree.Popups.Count > 0;
         bool mainLayout = false;
+        MaterializationRounds = 0;
         bool layout = LayOut(popups, ref mainLayout);
         LayoutPasses = layout ? 1 : 0;
 
@@ -478,10 +485,12 @@ internal sealed partial class WindowFrames
         LayoutEngine.RunLayoutPass(_tree);
 
         // Rows shorter than their estimate may leave a list's range unfilled: the list makes more and lays its box out again, in
-        // this frame (design §3.4, "The frame's stages"). Each round makes twice as many more rows as the one before.
+        // this frame (design §3.4, "The frame's stages"). Each round makes twice as many more rows as the one before. A box whose
+        // length the pass took from its content's, which its measured rows changed, is laid out again from its parent too.
         for (int round = 1; round <= MaxMaterializationRounds && _tree.Materialize(round); round++)
         {
             LayoutEngine.RunLayoutPass(_tree);
+            MaterializationRounds++;
         }
 
         // The parts that place what they draw from the new boxes (a slider's thumbs, design §13.1) write it after each pass. After the
@@ -1156,8 +1165,10 @@ internal sealed partial class WindowFrames
         // ShowMotion").
         if (visual.Presence < 1)
         {
+            // A curve that goes below 0 carries the presence below it: the opacity stays at 0, while the scale and the offset follow
+            // the curve (Issue #1165).
             float presence = visual.Presence;
-            opacity *= presence;
+            opacity *= MathF.Max(presence, 0);
             float scale = visual.PresenceScale + ((1 - visual.PresenceScale) * presence);
             if (scale != 1)
             {

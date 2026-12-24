@@ -178,6 +178,7 @@ public static partial class Primitive
         private NodeHandle _bar;
         private NodeHandle _more;
         private PopupBlock _menu = null!;
+        private NodeHandle _panel;
         private bool _openLast;
 
         // The look the options made last, which the theme's dress takes with its node.
@@ -431,7 +432,7 @@ public static partial class Primitive
 
             if (_menu.Popup is { Closing: false })
             {
-                _ = _tree.Focus.MoveToTabEnd(last: e.Action.Last);
+                FocusMenu(_tree, _panel, e.Action.Last);
                 return;
             }
 
@@ -439,7 +440,11 @@ public static partial class Primitive
             _menuOpen.Set(true);
         }
 
-        private void Opened(NodeHandle root) => _ = _tree.Focus.MoveToTabEnd(last: _openLast);
+        private void Opened(NodeHandle panel)
+        {
+            _panel = panel;
+            FocusMenu(_tree, panel, _openLast);
+        }
 
         // The menu's panel, made each time it opens: the primary items, shown while the bar hides them, a line, and the secondary
         // items. The separators show only between two items shown.

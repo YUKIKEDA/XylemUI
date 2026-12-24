@@ -155,9 +155,9 @@ internal static class MaskedOtpCost
         private readonly Signal<string> _text;
         private readonly Signal<int> _row = Signal.Create(0);
         private readonly Signal<TextSelection> _selection = Signal.Create(default(TextSelection));
+        private readonly InputClock _clock = new();
         private NodeHandle _field;
         private int _step;
-        private TimeSpan _now;
 
         public FieldScene(FieldKind kind)
         {
@@ -172,7 +172,7 @@ internal static class MaskedOtpCost
             );
             _tree = new UiTree(new TextContext(_fonts));
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
-            _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoFrames(), default);
+            _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoFrames(), default, time: _clock);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             UiTree.Current = _tree;
             try
@@ -316,7 +316,7 @@ internal static class MaskedOtpCost
         private static double Us(long from, long to) => Stopwatch.GetElapsedTime(from, to).TotalMicroseconds;
 
         // A second between inputs, so that no two edits are one group of the undo.
-        private TimeSpan Next() => _now += TimeSpan.FromSeconds(1);
+        private TimeSpan Next() => _clock.Next();
     }
 
     private sealed class NoFrames : IFrameScheduler

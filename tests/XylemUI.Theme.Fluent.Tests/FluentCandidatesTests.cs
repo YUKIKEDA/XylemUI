@@ -99,11 +99,13 @@ public sealed class FluentCandidatesTests
     ///
     /// Steps:
     /// - Focus the field, press Shift, and type "ap"; read the surface, the list's most height, the rows' and options' looks, and the selected
-    ///   row's ring. Click the field; read the ring. Press Shift and type "r"; read the ring.
+    ///   row's ring. Click the field; read the ring. Press Down, which the keymap takes; read the ring. Click the field again; press
+    ///   Shift and type "r"; read the ring.
     ///
     /// Expected:
     /// - colorNeutralBackground1, corners 4, width 160; 374; each row a border of 1 above and below, each option padding 8, 6, 8, 6,
-    ///   corners 4, 14 of 20, colorNeutralForeground1, the hover and press backgrounds; the ring; none; the ring.
+    ///   corners 4, 14 of 20, colorNeutralForeground1, the hover and press backgrounds; the ring; none; the ring; the
+    ///   ring.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -150,6 +152,11 @@ public sealed class FluentCandidatesTests
         app.Pointer.Click(field);
         _ = app.PumpAndSettle();
         InnerRing? pressed = SelectedRing(app, rows[0]);
+        _ = app.Keyboard.Press(Key.Down);
+        _ = app.PumpAndSettle();
+        InnerRing? moved = SelectedRing(app, rows[0]);
+        app.Pointer.Click(field);
+        _ = app.PumpAndSettle();
         _ = app.Keyboard.Press(Key.LeftShift);
         _ = app.Keyboard.Type("r");
         _ = app.PumpAndSettle();
@@ -171,7 +178,7 @@ public sealed class FluentCandidatesTests
             );
         });
         Assert.True(hovered);
-        Assert.Equal(((InnerRing?)ring, (InnerRing?)null), (typed, pressed));
+        Assert.Equal(((InnerRing?)ring, (InnerRing?)null, (InnerRing?)ring), (typed, pressed, moved));
         Assert.Equal(ring, SelectedRing(app, Shown(app)[0]));
     }
 

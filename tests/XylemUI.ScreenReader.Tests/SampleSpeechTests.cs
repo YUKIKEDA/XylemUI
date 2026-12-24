@@ -125,6 +125,7 @@ public sealed class SampleSpeechTests
     /// - Tab to Wrap lines and press Space; Tab to Select all and press Space three times; Tab to the radios and press Down twice.
     /// - Tab to Volume: Right, Page Up, Home, End. Tab to each thumb of Price; on the first, End.
     /// - Tab to Rating and press Right; Tab to Color and press Right; Tab to Angle and press Right.
+    /// - Tab to Fruit and press Down; Tab to Drink and press Down.
     ///
     /// Expected:
     /// - Wrap lines is a check box, not checked and then checked; Select all starts partly checked and goes round not checked,
@@ -133,6 +134,8 @@ public sealed class SampleSpeechTests
     /// - Volume is a slider at 40 and reads 41, 51, 0, and 100; Price's thumbs are sliders at 20 and 80, and the first stops at 80.
     /// - Rating is a slider read as "評価、3 / 5" in ja ("Rating, 3 of 5" in en) and then 4; Color is a group with #0078D4 checked,
     ///   and Right checks #FFB900; Angle is a slider at 25, then 26.
+    /// - Fruit is a combo box with the value Apple, then Banana; Drink, with nothing chosen, reads its placeholder, then Tea
+    ///   (Issue #1660).
     /// </remarks>
     [Theory]
     [InlineData("ja")]
@@ -163,6 +166,10 @@ public sealed class SampleSpeechTests
         int colorRight = keys.Add("right");
         int angle = keys.Add("tab");
         int angleRight = keys.Add("right");
+        int fruit = keys.Add("tab");
+        int fruitDown = keys.Add("down");
+        int drink = keys.Add("tab");
+        int drinkDown = keys.Add("down");
 
         SpeechLog log = NvdaRun.Run("Selection", locale, keys.Text);
 
@@ -190,6 +197,104 @@ public sealed class SampleSpeechTests
         log.AssertSaid(colorRight, "#FFB900 ラジオボタン チェック", "#FFB900 radio button checked");
         log.AssertSaid(angle, "Angle スライダー 25", "Angle slider 25");
         log.AssertSaid(angleRight, "26");
+        log.AssertSaid(fruit, "Fruit コンボボックス Apple 折りたたみ", "Fruit combo box Apple collapsed");
+        log.AssertSaid(fruitDown, "Banana");
+        log.AssertSaid(drink, "Drink コンボボックス Choose a drink 折りたたみ", "Drink combo box Choose a drink collapsed");
+        log.AssertSaid(drinkDown, "Tea");
+    }
+
+    /// <summary>
+    /// Row B2b's Fluent transfer (design §13.1, "選ぶ組の残り", "Transfer") is read by the names of its parts: the "all" check box,
+    /// the rows of the list, and the button that moves the checked items.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Selection: after the parts of row B2a and the selects Fruit and Drink, a transfer of Apple, Banana, Cherry
+    ///   (disabled), Date, and Elderberry with the search, the titles Available and Chosen, and Date chosen; then the tree select
+    ///   Folders.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab eleven times, past the parts of row B2a and the two selects, to the left list's "all" check box; Tab past the search
+    ///   field to the left list; Space; Tab to the button that moves right.
+    ///
+    /// Expected:
+    /// - The check box is read as "Select all", not checked; the list's row as "Apple", not selected, 1 of 4 (Date is in the right
+    ///   list); the button as "Move selected right" (in Japanese "すべて選択", "選択なし 1の4", and "選んだ項目を右へ移す").
+    /// </remarks>
+    /// <param name="locale">The locale's name.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Selection_Transfer_ReadsTheNamesOfItsParts(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 11);
+        int all = keys.Add("tab");
+        _ = keys.Add("tab");
+        int apple = keys.Add("tab");
+        _ = keys.Add("space");
+        int right = keys.Add("tab");
+
+        SpeechLog log = NvdaRun.Run("Selection", locale, keys.Text);
+
+        log.AssertSaid(all, "すべて選択 チェックボックス チェックなし", "Select all check box not checked");
+        log.AssertSaid(apple, "Apple 選択なし 1の4", "Apple not selected 1 of 4");
+        log.AssertSaid(right, "選んだ項目を右へ移す ボタン", "Move selected right button");
+    }
+
+    /// <summary>
+    /// Row B2b's tree select of many (PR #1643, design §13.1, "Fluent のツリーから選ぶ Select") is a combo box that opens a tree,
+    /// whose rows hold check boxes read with their states, and whose checks a person changes, and takes the tags off, from the keys.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Selection, whose last part is the tree select "Folders" with 2026 checked and the folder Archive that cannot be
+    ///   chosen.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Shift+Tab from the start, which enters the last part; Alt+Down; read the row's check box (NVDA+Shift+Down) and come back
+    ///   (NVDA+Shift+Up); Space and read the check box again; Space and read it again; Escape.
+    ///
+    /// Expected:
+    /// - Folders is a collapsed combo box whose value is its tag, 2026 (Issue #1660: a named select gives what it shows as its value);
+    ///   Alt+Down moves into the tree to Documents at level 1, 1 of 3, collapsed.
+    /// - Documents' check box is half checked (2026 below it is checked); Space checks it, and the next Space clears it, which takes
+    ///   the tags off the box.
+    /// - Escape comes back to Folders, collapsed, with no value: no tag is left and the box has no placeholder.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Selection_TreeSelect_ReadsTheTreeAndItsChecks(string locale)
+    {
+        var keys = new KeySteps();
+        int folders = keys.Add("shift+tab");
+        int documents = keys.Add("alt+down");
+        _ = keys.Add("wait:400");
+        int mixed = keys.Add("nvda+shift+down");
+        _ = keys.Add("nvda+shift+up");
+        _ = keys.Add("space");
+        _ = keys.Add("wait:400");
+        int on = keys.Add("nvda+shift+down");
+        _ = keys.Add("nvda+shift+up");
+        _ = keys.Add("space");
+        _ = keys.Add("wait:400");
+        int off = keys.Add("nvda+shift+down");
+        _ = keys.Add("nvda+shift+up");
+        int closed = keys.Add("escape");
+
+        SpeechLog log = NvdaRun.Run("Selection", locale, keys.Text);
+
+        log.AssertSaid(folders, "Folders コンボボックス 2026 折りたたみ", "Folders combo box 2026 collapsed");
+        log.AssertSaid(documents, "ツリービュー", "tree view");
+        log.AssertSaid(documents, "レベル1 Documents 折りたたみ 1の3", "level 1 Documents collapsed 1 of 3");
+        log.AssertSaid(mixed, "Documents チェックボックス 一部チェック", "Documents check box half checked");
+        log.AssertSaid(on, "Documents チェックボックス チェック", "Documents check box checked");
+        log.AssertSaid(off, "Documents チェックボックス チェックなし", "Documents check box not checked");
+        log.AssertSaid(closed, "Folders コンボボックス 折りたたみ", "Folders combo box collapsed");
     }
 
     /// <summary>
@@ -278,6 +383,44 @@ public sealed class SampleSpeechTests
         log.AssertSaid(toastClose, "Deleted 3 files were deleted. ステータスバー", "Deleted 3 files were deleted. status bar");
         log.AssertSaid(toastClose, "閉じる ボタン", "Close button");
         log.AssertSaid(undo, "Undo ボタン", "Undo button");
+    }
+
+    /// <summary>
+    /// Row B6's progress with no value is read with the word for it before its name and with no percentage (design §13.1,
+    /// "進み具合", question 12; WinUI's ProgressBarAutomationPeer puts the word there).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Status.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to Indeterminate and press Enter; Shift+Tab to +10%, and read the object before it (NVDA+Shift+Left).
+    ///
+    /// Expected:
+    /// - "不定 Copying files" in ja and "Busy Copying files" in en, as a progress bar, with no percentage. NVDA's speech is written
+    ///   to the test's output.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Status_IndeterminateProgress_IsReadAsBusyWithNoPercentage(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 2);
+        _ = keys.Add("enter");
+        _ = keys.Add("wait:400");
+        _ = keys.Add("shift+tab");
+        int progress = keys.Add("nvda+shift+left");
+
+        SpeechLog log = NvdaRun.Run("Status", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        log.AssertSaid(progress, "不定 Copying files プログレスバー", "Busy Copying files progress bar");
+        if (log[progress].Any(static said => said.Contains('%', StringComparison.Ordinal)))
+        {
+            log.Fail("The progress with no value is read with a percentage.");
+        }
     }
 
     /// <summary>
@@ -412,6 +555,52 @@ public sealed class SampleSpeechTests
 
         log.AssertSaid(action, "No results グループ Try a shorter search.", "No results grouping Try a shorter search.");
         log.AssertSaid(action, "Clear search ボタン", "Clear search button");
+    }
+
+    /// <summary>
+    /// A toast shown while a modal dialog is open is announced behind it, and not again when the dialog closes, which brings back
+    /// the toast's buttons (design §4.4.1, "Behind a modal popup"; Issue #1747).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Status, whose button "Show files" after "Clear search" opens the dialog "Files"; the dialog's button "Move files"
+    ///   shows the toast "Moved" with the action "Undo" and leaves the dialog open.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab 16 times to Show files and press Enter; press Enter on Move files and wait 2.5 seconds; press Esc and wait 2.5 seconds.
+    ///
+    /// Expected:
+    /// - The dialog is read as "Files"; the toast's title and message are read before Esc, and "Undo" is not.
+    /// - After Esc the focus is back on Show files, the title and message are not read again, and "Undo" is: AccessKit's adapter
+    ///   raises a change of the live region for each of its nodes that comes back.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Toast_BehindAModalDialog_IsReadOnce_AndItsActionWhenTheDialogCloses(string locale)
+    {
+        var keys = new KeySteps();
+        int opener = keys.Add("tab", 16);
+        int open = keys.Add("enter");
+        _ = keys.Add("wait:1000");
+        int moved = keys.Add("enter");
+        int movedEnd = keys.Add("wait:2500");
+        int close = keys.Add("escape");
+        int closeEnd = keys.Add("wait:2500");
+
+        SpeechLog log = NvdaRun.Run("Status", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        log.AssertSaid(opener, "Show files ボタン", "Show files button");
+        log.AssertSaid(open, "Files ダイアログ", "Files dialog");
+        log.AssertSaid(moved, movedEnd, "Moved 3 files were moved.");
+        log.AssertNotSaid(moved, "Undo");
+        log.AssertNotSaid(movedEnd, "Undo");
+        log.AssertSaid(close, closeEnd, "Show files ボタン", "Show files button");
+        log.AssertNotSaid(close, "3 files were moved.");
+        log.AssertNotSaid(closeEnd, "3 files were moved.");
+        log.AssertSaid(close, closeEnd, "Undo");
     }
 
     /// <summary>
@@ -592,6 +781,46 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B8's command palette (PR #1582) is read by its name and its selected row as it opens, and by the row, with its keys, at each
+    /// move of the selection.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Commands, whose nine commands the palette lists by their names, without the bar's own actions, which it hides: copy is
+    ///   the first, cut the second, and "toggle word wrap", the last, has the key Alt+Z.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab into the bar; Ctrl+Shift+P; Down; Ctrl+End; Escape.
+    ///
+    /// Expected:
+    /// - The focus is in the field, whose active descendant is the selected row, so that NVDA reads that row (design §13.1, question
+    ///   13-8): the dialog by the text the empty field shows, and the first row, as the palette opens; the second after Down; the last
+    ///   with its key after Ctrl+End; each with its place among the nine (Issue #1611). After Escape the focus is back on Cut.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void CommandPalette_OpenedAndWalked_ReadsItsNameAndTheRows(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        int open = keys.Add("ctrl+shift+p");
+        _ = keys.Add("wait:600");
+        int second = keys.Add("down");
+        int last = keys.Add("ctrl+end");
+        int closed = keys.Add("escape");
+
+        SpeechLog log = NvdaRun.Run("Commands", locale, keys.Text);
+
+        log.AssertSaid(open, "コマンドを入力 ダイアログ", "Type a command dialog");
+        log.AssertSaid(open, "commands: copy 1の9", "commands: copy 1 of 9");
+        log.AssertSaid(second, "commands: cut 2の9", "commands: cut 2 of 9");
+        log.AssertSaid(last, "commands: toggle word wrap Alt+Z 9の9", "commands: toggle word wrap Alt+Z 9 of 9");
+        log.AssertSaid(closed, "Cut ボタン", "Cut button");
+    }
+
+    /// <summary>
     /// Row B10's column view (PR #1407's checklist) is a tree view whose items hold the items of the column they open, each read with
     /// its level and its place among its siblings, and whose roots come before its horizontal scroll bar (design §13.1,
     /// "列をまたぐ a11y の入れ子"; Issue #1445).
@@ -643,6 +872,81 @@ public sealed class SampleSpeechTests
         string barStart = log.InLocale("水平 スクロールバー", "Horizontal scroll bar");
         Assert.True(log[bar].Any(said => said.StartsWith(barStart, StringComparison.Ordinal)), $"The scroll bar is not read after the roots.\n{log}");
         log.AssertSaid(end, "次のオブジェクトがありません", "No next");
+    }
+
+    /// <summary>
+    /// Row B4's Fluent flip view (13e) is a list whose current page is read with its place, and the keys show the page after.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/FlipView: a horizontal and a vertical flip view of the pages Sunrise, Forest, Harbor, Desert, and Glacier.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the horizontal flip view and press Right; Tab to the vertical one and press Down.
+    ///
+    /// Expected:
+    /// - Each is a list; its page Sunrise is read 1 of 5, and the key shows Forest, read 2 of 5.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void FlipView_WalkedWithTheKeys_ReadsThePagesAndTheirPlace(string locale)
+    {
+        var keys = new KeySteps();
+        int across = keys.Add("tab");
+        int acrossNext = keys.Add("right");
+        int down = keys.Add("tab");
+        int downNext = keys.Add("down");
+
+        SpeechLog log = NvdaRun.Run("FlipView", locale, keys.Text);
+
+        foreach (int step in new[] { across, down })
+        {
+            log.AssertSaid(step, "リスト", "list");
+            log.AssertSaid(step, "Sunrise 1の5", "Sunrise 1 of 5");
+        }
+
+        log.AssertSaid(acrossNext, "Forest 2の5", "Forest 2 of 5");
+        log.AssertSaid(downNext, "Forest 2の5", "Forest 2 of 5");
+    }
+
+    /// <summary>
+    /// Row B4's Fluent property grid (13f) reads an editor by its item's name and description, and the "Reset to default" button
+    /// that shows once the value changes by its own name.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/PropertyGrid: the search field above nine items, the first "Title", described "The text in the window's title bar",
+    ///   a text field holding "Untitled" with a reset.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the search field and on to Title's editor; type x; Shift+Tab to the reset button that shows.
+    ///
+    /// Expected:
+    /// - The search field is read by "検索" ("Search" in en); Title's editor by "Title" and its description; the button by "既定に戻す"
+    ///   ("Reset to default" in en).
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void PropertyGrid_WalkedWithTheKeys_ReadsTheNamesAndTheResetButton(string locale)
+    {
+        var keys = new KeySteps();
+        int search = keys.Add("tab");
+        int editor = keys.Add("tab");
+        _ = keys.Add("x");
+        int reset = keys.Add("shift+tab");
+
+        SpeechLog log = NvdaRun.Run("PropertyGrid", locale, keys.Text);
+
+        void Heard(int step, string part) =>
+            Assert.True(log[step].Any(said => said.Contains(part, StringComparison.Ordinal)), $"Step {step} does not say \"{part}\".\n{log}");
+        Heard(search, log.InLocale("検索", "Search"));
+        Heard(editor, "Title");
+        Heard(editor, "The text in the window's title bar");
+        Heard(reset, log.InLocale("既定に戻す", "Reset to default"));
     }
 
     /// <summary>
@@ -700,6 +1004,61 @@ public sealed class SampleSpeechTests
         log.AssertSaid(homeAgain, "Home 選択なし 1の2 レベル1", "Home not selected 1 of 2 level 1");
         log.AssertSaid(groups, "Music 1の2 レベル1", "Music 1 of 2 level 1");
         log.AssertSaid(settings, "Settings 選択なし 1の1 レベル1", "Settings not selected 1 of 1 level 1");
+    }
+
+    /// <summary>
+    /// Row B5's tab overview: the cards are read as a list with the tabs' titles, their selection, and their places, and the search
+    /// field and the new-tab button by their names.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TabOverview, with Home selected and the overview closed.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the button that shows all tabs and press Enter; Right to Report; Tab to the new-tab button; Shift+Tab back.
+    /// - Press Ctrl+F and type a letter that no title holds; press Escape, which clears the field, and Escape again.
+    ///
+    /// Expected:
+    /// - Opening reads a list and its selected card Home, 1 of 3; Report is not selected, 2 of 3; the button is "新しいタブ" ("New
+    ///   tab" in en).
+    /// - Ctrl+F reads the edit "タブを検索" ("Search tabs"); the letter reads that no tab was found; the second Escape gives the
+    ///   focus back to the button that opened the overview.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TabOverview_WalkedWithTheKeys_ReadsTheCardsTheFieldAndTheButton(string locale)
+    {
+        var keys = new KeySteps();
+        int opener = keys.Add("tab");
+        int opened = keys.Add("enter");
+        _ = keys.Add("wait:600");
+        int report = keys.Add("right");
+        int create = keys.Add("tab");
+        _ = keys.Add("shift+tab");
+        int search = keys.Add("ctrl+f");
+        int typed = keys.Add("z");
+        int waited = keys.Add("wait:1000");
+        _ = keys.Add("escape");
+        int closed = keys.Add("escape");
+        int closedEnd = keys.Add("wait:600");
+
+        SpeechLog log = NvdaRun.Run("TabOverview", locale, keys.Text);
+
+        log.AssertSaid(opener, "Show all tabs ボタン", "Show all tabs button");
+        log.AssertSaid(opened, opened + 1, "リスト", "list");
+        log.AssertSaid(opened, opened + 1, "Home 1の3", "Home 1 of 3");
+        log.AssertSaid(report, "Report 選択なし 2の3", "Report not selected 2 of 3");
+        log.AssertSaid(create, "新しいタブ ボタン", "New tab button");
+        AssertSaidWith(log, search, log.InLocale("タブを検索", "Search tabs"), log.InLocale("エディット", "edit"));
+        string notFound = log.InLocale("タブが見つかりません", "No Tabs Found");
+        if (!log[typed].Concat(log[waited]).Any(said => said.Contains(notFound, StringComparison.Ordinal)))
+        {
+            log.Fail($"After the letter, NVDA did not say \"{notFound}\".");
+        }
+
+        log.AssertSaid(closed, closedEnd, "Show all tabs ボタン", "Show all tabs button");
     }
 
     /// <summary>
@@ -966,13 +1325,14 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
-    /// Row B4's table reads each row the focus moves to by its cells' text, joined by the locale's separator (the ideographic comma
-    /// in ja, ", " in en), the empty cell left out, and no nameless data item for the header row (design §13.1, "Table", Issue
-    /// #1460 and the owner's decision on PR #1475).
+    /// Row B4's table, in the Fluent look (13c), reads each row the focus moves to by its cells' text, joined by the locale's
+    /// separator (the ideographic comma in ja, ", " in en), the empty cell left out, and no nameless data item for the header row
+    /// (design §13.1, "Table", Issue #1460 and the owner's decision on PR #1475): the theme's looks of the rows, the cells, and the
+    /// headers keep the names, the roles, and the positions.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/Table: four files with the columns Name, Kind, and Size; the folder Reports has no size.
+    /// - samples/Table: a Fluent table of four files with the columns Name, Kind, and Size; the folder Reports has no size.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
@@ -1317,7 +1677,7 @@ public sealed class SampleSpeechTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/TextInput: after the token field "Fruits", the empty one-time code field "Code" of 6 slots, the last stop of Tab.
+    /// - samples/TextInput: after the token field "Fruits", the empty one-time code field "Code" of 6 slots.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
@@ -1347,6 +1707,133 @@ public sealed class SampleSpeechTests
         string edit = log.InLocale("Code エディット", "Code edit");
         AssertSaidWith(log, code, edit, log.InLocale("残り 6 文字（半角相当）", "6 characters remaining"));
         AssertSaidWith(log, focus, edit, log.InLocale("残り 4 文字（半角相当）", "4 characters remaining"));
+    }
+
+    /// <summary>
+    /// The text of a search with no match in the two selects of row B2b that search a tree is read when it appears, while the focus
+    /// stays in the search field, and not again while the next letters match nothing either (Issue #1742).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: after the one-time code field "Code", the tree select "Home", which takes the search in its box, and the
+    ///   cascader "Trip", whose open list has a search field; no place's name holds z or q.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab seven times, to Home; type "z", which opens the tree, and wait; type "q" and wait.
+    /// - Tab, which closes the tree, to Trip; press Enter, which opens its list on the search field; type "z" and wait; type "q" and
+    ///   wait.
+    ///
+    /// Expected:
+    /// - After Home's z, one utterance holds "一致する検索結果はありません" ("No results found" in en), and none after its q; after
+    ///   Trip's z, one holds "結果がありません" ("No results"), and none after its q.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_ASearchThatMatchesNothing_IsReadOnce(string locale)
+    {
+        var keys = new KeySteps();
+        int home = keys.Add("tab", 7);
+        int homeNone = keys.Add("z");
+        _ = keys.Add("wait:2500");
+        int homeStill = keys.Add("q");
+        int homeEnd = keys.Add("wait:2500");
+        int trip = keys.Add("tab");
+        _ = keys.Add("enter");
+        _ = keys.Add("wait:400");
+        int tripNone = keys.Add("z");
+        _ = keys.Add("wait:2500");
+        int tripStill = keys.Add("q");
+        int tripEnd = keys.Add("wait:2500");
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        AssertSaidWith(log, home, "Home", log.InLocale("コンボボックス", "combo box"));
+        AssertSaidWith(log, trip, "Trip", log.InLocale("コンボボックス", "combo box"));
+        int Said(int first, int last, string text) =>
+            Enumerable.Range(first, last - first + 1).Sum(step => log[step].Count(said => said.Contains(text, StringComparison.Ordinal)));
+        string nothing = log.InLocale("一致する検索結果はありません", "No results found");
+        string noPath = log.InLocale("結果がありません", "No results");
+        (int, int, int, int) said = (
+            Said(homeNone, homeStill - 1, nothing),
+            Said(homeStill, homeEnd, nothing),
+            Said(tripNone, tripStill - 1, noPath),
+            Said(tripStill, tripEnd, noPath)
+        );
+        if (said != (1, 0, 1, 0))
+        {
+            log.Fail($"NVDA spoke the text of no match {said} times after Home's z and q and Trip's z and q, not (1, 0, 1, 0).");
+        }
+    }
+
+    /// <summary>
+    /// Row B2b's color picker is read part by part: the area with the color's name and its numbers, each slider with its name and its
+    /// number, the select of the color model, the hex field, and the number fields.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Colors: the picker of the blue of the hue 240 with its opacity.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the area: Left, Home, End. Tab to the hue: Right, Left. Tab to the opacity: Left, Right. Tab to the color model, the
+    ///   hex field, red, green, blue, and the opacity's field.
+    ///
+    /// Expected:
+    /// - The area is the slider "カラー ピッカー" ("Color picker" in en) at "青、色相 240、彩度 100、明度 100" ("Blue, Hue 240, Saturation
+    ///   100, Value 100"); Left reads the saturation 99, Home white at 0, and End blue at 100.
+    /// - The hue is a slider at 240, then 241 and 240; the opacity one at 100, then 99 and 100.
+    /// - The color model is a combo box at RGB; Hex an edit of #0000FFFF; red, green, blue, and the opacity spin buttons at 0, 0, 255,
+    ///   and 100.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Colors_WalkedWithTheKeys_ReadsTheNamesAndValues(string locale)
+    {
+        var keys = new KeySteps();
+        int area = keys.Add("tab");
+        int areaLeft = keys.Add("left");
+        int areaHome = keys.Add("home");
+        int areaEnd = keys.Add("end");
+        int hue = keys.Add("tab");
+        int hueRight = keys.Add("right");
+        int hueLeft = keys.Add("left");
+        int opacity = keys.Add("tab");
+        int opacityLeft = keys.Add("left");
+        int opacityRight = keys.Add("right");
+        int model = keys.Add("tab");
+        int hex = keys.Add("tab");
+        int red = keys.Add("tab");
+        int green = keys.Add("tab");
+        int blue = keys.Add("tab");
+        int alpha = keys.Add("tab");
+
+        SpeechLog log = NvdaRun.Run("Colors", locale, keys.Text);
+
+        log.AssertSaid(
+            area,
+            "カラー ピッカー スライダー 青、色相 240、彩度 100、明度 100",
+            "Color picker slider Blue, Hue 240, Saturation 100, Value 100"
+        );
+        log.AssertSaid(areaLeft, "青、色相 240、彩度 99、明度 100", "Blue, Hue 240, Saturation 99, Value 100");
+        log.AssertSaid(areaHome, "白、色相 240、彩度 0、明度 100", "White, Hue 240, Saturation 0, Value 100");
+        log.AssertSaid(areaEnd, "青、色相 240、彩度 100、明度 100", "Blue, Hue 240, Saturation 100, Value 100");
+        log.AssertSaid(hue, "色相 スライダー 240", "Hue slider 240");
+        log.AssertSaid(hueRight, "241");
+        log.AssertSaid(hueLeft, "240");
+        log.AssertSaid(opacity, "不透明度 スライダー 100", "Opacity slider 100");
+        log.AssertSaid(opacityLeft, "99");
+        log.AssertSaid(opacityRight, "100");
+        AssertSaidWith(log, model, log.InLocale("カラー モデル コンボボックス", "Color model combo box"), "RGB");
+        AssertSaidWith(log, hex, log.InLocale("16 進数 エディット", "Hex edit"), "#0000FFFF");
+        log.AssertSaid(red, "赤 スピンボタン 0", "Red spin button 0");
+        log.AssertSaid(green, "緑 スピンボタン 0", "Green spin button 0");
+        log.AssertSaid(blue, "青 スピンボタン 255", "Blue spin button 255");
+        log.AssertSaid(alpha, "不透明度 スピンボタン 100", "Opacity spin button 100");
     }
 
     // Fails unless one utterance after the step holds both parts: NVDA reads an edit's name, role, states, and description in one

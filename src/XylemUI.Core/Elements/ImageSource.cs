@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Security;
 
 namespace XylemUI;
 
@@ -97,8 +98,11 @@ public sealed class ImageSource : IEquatable<ImageSource>
             {
                 return File.ReadAllBytes(_path);
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
+            catch (Exception exception)
+                when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or SecurityException)
             {
+                // Every failure File.ReadAllBytes documents: a path no file can have (an empty one, or one with a NUL) is, for the
+                // element, a file that could not be read (design §5.0.4, "Untrusted input").
                 return null;
             }
         }

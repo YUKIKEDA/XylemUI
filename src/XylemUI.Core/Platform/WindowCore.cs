@@ -62,6 +62,7 @@ internal sealed class WindowCore : IDisposable
         _launcher = launcher;
         Tree = new UiTree(text) { Clipboard = clipboard };
         RootNode = Tree.CreateNode(new LayoutStyle());
+        Tree.WindowRoot = RootNode;
     }
 
     /// <summary>
@@ -364,6 +365,7 @@ internal sealed class WindowCore : IDisposable
     public void DisposeRoot()
     {
         Tree.FrameNeeded = null;
+        Input?.StopTimers();
 
         // The settings are the app's and outlive the window: a change after it closed reaches no tree of it.
         _settings.Changed -= _onSettingsChanged;

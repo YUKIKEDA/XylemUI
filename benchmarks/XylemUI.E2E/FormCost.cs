@@ -315,11 +315,11 @@ internal static class FormCost
         private readonly bool _toggle;
         private readonly Signal<string>[] _values = new Signal<string>[Rows];
         private readonly string[] _labels = new string[Rows];
+        private readonly InputClock _clock = new();
         private ScopeHandle _scope;
         private NodeHandle _column;
         private NodeHandle _first;
         private FieldValidation<string>? _validation;
-        private TimeSpan _now = TimeSpan.FromSeconds(1);
         private Win32Window? _window;
         private Win32Accessibility? _provider;
         private bool _a11y;
@@ -331,7 +331,7 @@ internal static class FormCost
             _tree = new UiTree(_context);
             _tree.SetTextEditing(TextEditingSettings.Default with { CaretBlink = null });
             _root = _tree.CreateNode(new LayoutStyle());
-            _frames = new WindowFrames(_tree, _root, new NoTarget(), _atlas, new NoScheduler(), default);
+            _frames = new WindowFrames(_tree, _root, new NoTarget(), _atlas, new NoScheduler(), default, time: _clock);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             for (int i = 0; i < Rows; i++)
             {
@@ -913,7 +913,7 @@ internal static class FormCost
         }
 
         // A second between inputs, so that no two edits are one group of the undo.
-        private TimeSpan Next() => _now += TimeSpan.FromSeconds(1);
+        private TimeSpan Next() => _clock.Next();
     }
 
     private sealed class NoTarget : IRenderTarget

@@ -6,6 +6,9 @@ namespace XylemUI.Primitives;
 /// </summary>
 public abstract class MenuAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.Menu();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="MenuAction"/> class.
     /// </summary>
@@ -129,7 +132,11 @@ public static class MenuActions
     /// of the application key opens it too, as Windows does, without this action: a row of the keymap is a key that goes down.
     /// </summary>
     [Action("menu::OpenContextMenu")]
-    public sealed class OpenContextMenu : IAction;
+    public sealed class OpenContextMenu : IAction
+    {
+        /// <inheritdoc/>
+        static void IAction.RegisterGroup() => PrimitiveGroups.Menu();
+    }
 }
 
 /// <summary>
@@ -138,6 +145,9 @@ public static class MenuActions
 /// </summary>
 public abstract class SelectAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.Select();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="SelectAction"/> class.
     /// </summary>
@@ -274,6 +284,9 @@ public static class SelectActions
 /// </summary>
 public abstract class MenuBarAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.MenuBar();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="MenuBarAction"/> class.
     /// </summary>
@@ -348,6 +361,9 @@ public static class MenuBarActions
 /// </summary>
 public abstract class RadioGroupAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.RadioGroup();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="RadioGroupAction"/> class.
     /// </summary>
@@ -434,6 +450,9 @@ public static class RadioGroupActions
 /// </summary>
 public abstract class SwatchPickerAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.SwatchPicker();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="SwatchPickerAction"/> class.
     /// </summary>
@@ -524,6 +543,9 @@ public static class DropDownButtonActions
     [Action("dropdown::Open")]
     public sealed class Open : IAction
     {
+        /// <inheritdoc/>
+        static void IAction.RegisterGroup() => PrimitiveGroups.DropDownButton();
+
         /// <summary>
         /// Gets or sets a value indicating whether the popup's last node takes the focus, as the up arrow opens it; otherwise its
         /// first.
@@ -543,7 +565,11 @@ public static class SplitButtonActions
     /// focus there. The default of F4, Alt and the down arrow, and the down arrow on a split button.
     /// </summary>
     [Action("splitbutton::Open")]
-    public sealed class Open : IAction;
+    public sealed class Open : IAction
+    {
+        /// <inheritdoc/>
+        static void IAction.RegisterGroup() => PrimitiveGroups.SplitButton();
+    }
 }
 
 /// <summary>
@@ -552,6 +578,9 @@ public static class SplitButtonActions
 /// </summary>
 public abstract class SegmentedButtonAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.SegmentedButton();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="SegmentedButtonAction"/> class.
     /// </summary>
@@ -599,6 +628,9 @@ public static class SegmentedButtonActions
 /// </summary>
 public abstract class CommandBarAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.CommandBar();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="CommandBarAction"/> class.
     /// </summary>
@@ -644,6 +676,9 @@ public static class CommandBarActions
 /// </summary>
 public abstract class CommandBarFlyoutAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.CommandBarFlyout();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="CommandBarFlyoutAction"/> class.
     /// </summary>
@@ -689,6 +724,9 @@ public static class CommandBarFlyoutActions
 /// </summary>
 public abstract class SliderAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.Slider();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="SliderAction"/> class.
     /// </summary>
@@ -797,6 +835,9 @@ public static class SliderActions
 /// </summary>
 public abstract class DialogAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.Dialog();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="DialogAction"/> class.
     /// </summary>
@@ -843,6 +884,9 @@ public static class DialogActions
 /// </summary>
 public abstract class CalendarAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.Calendar();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="CalendarAction"/> class.
     /// </summary>
@@ -1124,7 +1168,11 @@ public static class NumberBoxActions
     /// Puts the value's text back over text typed and not read yet; with none, the key goes on. The default of Esc.
     /// </summary>
     [Action("numberbox::Revert")]
-    public sealed class Revert : IAction;
+    public sealed class Revert : IAction
+    {
+        /// <inheritdoc/>
+        static void IAction.RegisterGroup() => PrimitiveGroups.NumberBox();
+    }
 }
 
 /// <summary>
@@ -1138,14 +1186,22 @@ public static class EditableLabelActions
     /// Starts editing the label, as Enter and a press do. The default of F2, Windows' key for renaming the selected item.
     /// </summary>
     [Action("editablelabel::Edit")]
-    public sealed class Edit : IAction;
+    public sealed class Edit : IAction
+    {
+        /// <inheritdoc/>
+        static void IAction.RegisterGroup() => PrimitiveGroups.EditableLabel();
+    }
 
     /// <summary>
     /// Ends editing the label without writing the text; while text is being composed, the key goes on to the input method. The
     /// default of Esc.
     /// </summary>
     [Action("editablelabel::Cancel")]
-    public sealed class Cancel : IAction;
+    public sealed class Cancel : IAction
+    {
+        /// <inheritdoc/>
+        static void IAction.RegisterGroup() => PrimitiveGroups.EditableLabel();
+    }
 }
 
 /// <summary>
@@ -1159,7 +1215,11 @@ public static class PasswordFieldActions
     /// default of Alt+F8.
     /// </summary>
     [Action("password::ToggleReveal")]
-    public sealed class ToggleReveal : IAction;
+    public sealed class ToggleReveal : IAction
+    {
+        /// <inheritdoc/>
+        static void IAction.RegisterGroup() => PrimitiveGroups.PasswordField();
+    }
 }
 
 /// <summary>
@@ -1173,7 +1233,11 @@ public static class SearchFieldActions
     /// attached to the field shows candidates.
     /// </summary>
     [Action("search::Clear")]
-    public sealed class Clear : IAction;
+    public sealed class Clear : IAction
+    {
+        /// <inheritdoc/>
+        static void IAction.RegisterGroup() => PrimitiveGroups.SearchField();
+    }
 }
 
 /// <summary>
@@ -1190,6 +1254,9 @@ public static class TokenFieldActions
     [Action("tokenfield::FocusLastChip")]
     public sealed class FocusLastChip : IAction
     {
+        /// <inheritdoc/>
+        static void IAction.RegisterGroup() => PrimitiveGroups.TokenField();
+
         /// <summary>
         /// Gets or sets a value indicating whether the key deletes when the caret is not at the start (Backspace), rather than moves
         /// (Left).
@@ -1202,26 +1269,42 @@ public static class TokenFieldActions
     /// submit runs (<see cref="TextActions.Submit"/>). The default of Enter while no candidate is shown.
     /// </summary>
     [Action("tokenfield::Commit")]
-    public sealed class Commit : IAction;
+    public sealed class Commit : IAction
+    {
+        /// <inheritdoc/>
+        static void IAction.RegisterGroup() => PrimitiveGroups.TokenField();
+    }
 
     /// <summary>
     /// Moves the focus to the chip before the focused one, stopping at the first; the default of Left and Up on a chip.
     /// </summary>
     [Action("tokenfield::FocusPrevious")]
-    public sealed class FocusPrevious : IAction;
+    public sealed class FocusPrevious : IAction
+    {
+        /// <inheritdoc/>
+        static void IAction.RegisterGroup() => PrimitiveGroups.TokenField();
+    }
 
     /// <summary>
     /// Moves the focus to the chip after the focused one; from the last, to the text field. The default of Right and Down on a chip.
     /// </summary>
     [Action("tokenfield::FocusNext")]
-    public sealed class FocusNext : IAction;
+    public sealed class FocusNext : IAction
+    {
+        /// <inheritdoc/>
+        static void IAction.RegisterGroup() => PrimitiveGroups.TokenField();
+    }
 
     /// <summary>
     /// Removes the focused chip's value and moves the focus to the next chip, the previous chip, or the text field, the first there
     /// is; the default of Backspace and Delete on a chip.
     /// </summary>
     [Action("tokenfield::Remove")]
-    public sealed class Remove : IAction;
+    public sealed class Remove : IAction
+    {
+        /// <inheritdoc/>
+        static void IAction.RegisterGroup() => PrimitiveGroups.TokenField();
+    }
 }
 
 /// <summary>
@@ -1230,6 +1313,9 @@ public static class TokenFieldActions
 /// </summary>
 public abstract class ColorAreaAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.ColorArea();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="ColorAreaAction"/> class.
     /// </summary>
@@ -1249,6 +1335,11 @@ public abstract class ColorAreaAction : IAction
     /// Gets the direction of the move along the value: -1, 0, or 1.
     /// </summary>
     internal abstract int Value { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the move goes to the edge in its direction, as Home and End do on a slider.
+    /// </summary>
+    internal virtual bool ToEdge => false;
 }
 
 /// <summary>
@@ -1307,5 +1398,39 @@ public static class ColorAreaActions
 
         /// <inheritdoc/>
         internal override int Value => -1;
+    }
+
+    /// <summary>
+    /// Takes the saturation to 0, the area's left edge, and keeps the value; the default of Home, as on a slider.
+    /// <see cref="ColorAreaAction.Large"/> does not change it.
+    /// </summary>
+    [Action("colorarea::Home")]
+    public sealed class Home : ColorAreaAction
+    {
+        /// <inheritdoc/>
+        internal override int Saturation => -1;
+
+        /// <inheritdoc/>
+        internal override int Value => 0;
+
+        /// <inheritdoc/>
+        internal override bool ToEdge => true;
+    }
+
+    /// <summary>
+    /// Takes the saturation to 1, the area's right edge, and keeps the value; the default of End, as on a slider.
+    /// <see cref="ColorAreaAction.Large"/> does not change it.
+    /// </summary>
+    [Action("colorarea::End")]
+    public sealed class End : ColorAreaAction
+    {
+        /// <inheritdoc/>
+        internal override int Saturation => 1;
+
+        /// <inheritdoc/>
+        internal override int Value => 0;
+
+        /// <inheritdoc/>
+        internal override bool ToEdge => true;
     }
 }

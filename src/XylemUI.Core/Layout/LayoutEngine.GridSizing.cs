@@ -1410,7 +1410,16 @@ internal static partial class LayoutEngine
             float.IsNaN(space.Height) ? unknown : AvailableSpace.Definite(space.Height)
         );
         measureSpace = KeywordAdjustedSpace(tree, in item, area, measureSpace);
-        return MeasureChild(tree, item.Node, known, area, measureSpace, SizingMode.InherentSize, inline);
+        float measured = MeasureChild(tree, item.Node, known, area, measureSpace, SizingMode.InherentSize, inline);
+        if (!tree.Nodes.GetRef(item.Node).Layout.HasKeywordLimits)
+        {
+            return measured;
+        }
+
+        // An item without a size of its own in the axis takes its keyword limits there (Issue #1188), the maximum first and the
+        // minimum over it, as its size does at its alignment.
+        (OptionalSize min, OptionalSize max) = ItemKeywordLimits(tree, in item, area, known);
+        return Maybe.Max(Maybe.Min(measured, Get(max, inline)), Get(min, inline));
     }
 
     private static OptionalSize KnownDimensionsCached(UiTree tree, ref GridItemState item, OptionalSize area)
@@ -1423,6 +1432,21 @@ internal static partial class LayoutEngine
         }
 
         return item.KnownDimensions;
+    }
+
+    // An item's minimum and maximum with their sizing keywords resolved, as at its alignment (row L3, Issue #1188): stretch is the
+    // area less the margins, a content keyword measures the item with the given known sizes, and a content keyword of a height is
+    // none. NaN where there is no limit. It measures the item, so a caller reads its style before it.
+    private static (OptionalSize Min, OptionalSize Max) ItemKeywordLimits(UiTree tree, in GridItemState item, OptionalSize area, OptionalSize known)
+    {
+        ref readonly LayoutStyle s = ref StyleOf(tree, in item);
+        KeywordLimits limits = KeywordLimits.Of(in s);
+        Size margins = MarginSums(tree, in item, area.Width);
+        var min = new OptionalSize(s.MinWidth.Resolve(area.Width), s.MinHeight.Resolve(area.Height));
+        var max = new OptionalSize(s.MaxWidth.Resolve(area.Width), s.MaxHeight.Resolve(area.Height));
+        var stretch = new Size(Maybe.Max(area.Width - margins.Width, 0), Maybe.Max(area.Height - margins.Height, 0));
+        ResolveKeywordLimits(tree, item.Node, limits, known, area, stretch, contentHeights: false, ref min, ref max);
+        return (min, max);
     }
 
     // The sizes passed to the child when its contributions are measured (Taffy's known_dimensions): its style's, else the area
@@ -1475,6 +1499,13 @@ internal static partial class LayoutEngine
             {
                 width = stretch.Width;
             }
+        }
+
+        // The sizing keywords of the limits, as at the item's alignment (Issue #1188). The style is not read after the measurement.
+        if (tree.Nodes.GetRef(item.Node).Layout.HasKeywordLimits)
+        {
+            (min, max) = ItemKeywordLimits(tree, in item, area, inherent);
+            min = min.Or(new OptionalSize(paddingBorder.Width, paddingBorder.Height)).AtLeast(paddingBorder);
         }
 
         OptionalSize size = WithAspectRatio(new OptionalSize(width, inherent.Height), ratio);
@@ -1629,6 +1660,13 @@ internal static partial class LayoutEngine
                 return preferred;
             }
 
+            if (minStyle.IsSizingKeyword || maxStyle.IsSizingKeyword)
+            {
+                var known = new OptionalSize(s.Width.Resolve(area.Width), s.Height.Resolve(area.Height));
+                (OptionalSize low, OptionalSize high) = ItemKeywordLimits(tree, in item, area, WithAspectRatio(known, ratio));
+                return Maybe.Clamp(preferred, Get(low, inline), Get(high, inline));
+            }
+
             float basis = Get(area, inline);
             return Maybe.Clamp(preferred, minStyle.Resolve(basis), maxStyle.Resolve(basis));
         }
@@ -1644,6 +1682,19 @@ internal static partial class LayoutEngine
             }
 
             return cached;
+        }
+
+        // A minimum that is a sizing keyword is the size it resolves to, as the preferred size of the minimum contribution (CSS Grid
+        // §6.6); one that resolves to none, as a content keyword of a height, leaves the automatic minimum (Issue #1188).
+        if (minStyle.IsSizingKeyword)
+        {
+            float keyword = Get(ItemKeywordLimits(tree, in item, area, OptionalSize.None).Min, inline);
+            if (!float.IsNaN(keyword))
+            {
+                return Math.Max(keyword, Get(paddingBorder, inline));
+            }
+
+            return item.IsScrollContainer(inline) ? 0 : AutomaticMinimum(tree, ref item, inline, axisTracks, area, innerNodeSize, paddingBorder);
         }
 
         float minSize = Get(

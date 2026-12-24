@@ -464,14 +464,13 @@ internal sealed class Toast
             return;
         }
 
-        TimeSpan counted = Host.Tree.Time.GetElapsedTime(_since);
-        if (counted >= left)
+        if (TimerWait.Left(left, Host.Tree.Time.GetElapsedTime(_since)) is not { } rest)
         {
             Close();
             return;
         }
 
-        _ = _timer?.Change(left - counted, Timeout.InfiniteTimeSpan);
+        _ = _timer?.Change(rest, Timeout.InfiniteTimeSpan);
     }
 
     // The toast's scope is disposed: its popup has left, or the host's scope went, or the window's.
