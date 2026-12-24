@@ -121,6 +121,11 @@ internal sealed class NodeInput
     internal bool SelectsText { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether a part counts the node's items (<see cref="UiTree.TrackItems"/>): a menu, a radio group.
+    /// </summary>
+    internal bool IsItemSet { get; set; }
+
+    /// <summary>
     /// Gets or sets the client of the text input the OS's input method reads while the node has the focus (design §4.7).
     /// </summary>
     internal ITextInputClient? TextInputClient { get; set; }

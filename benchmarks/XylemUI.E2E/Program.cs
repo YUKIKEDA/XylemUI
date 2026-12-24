@@ -55,6 +55,7 @@
 //   frames-heavy N [frames]    the same with N full-window translucent rectangles (Present under GPU load, row R2)
 //   event-latency [samples] [--presentmon <exe>]   a posted message to the present call and to the display (the stand-in for input latency)
 //   resize-text [passes]       relayout of 10,101 text leaves after a window resize, cache hits and misses
+//   resize-long-text [lines] [passes]  no window: one text of N lines (10,000 by default) broken again at a new width at each pass
 //   text-align [start|center|end]  no window: resize-text's tree with the root column's alignment: the first layout, the
 //                              resizes, the draw stage, and a change of the alignment (row T18, TextAlignCost.cs)
 //   text-style [passes]        no window: a size, then a weight, set on the root column of resize-text's 10,000 text leaves,
@@ -103,6 +104,9 @@
 //                              bytes, and the rows made (Issue #1188's item 5a, VirtualAutoLengthCost.cs)
 //   layout-roots [leaves]      no window: a root column of text leaves (10,000 by default) whose size the root sets, set to another
 //                              value and back: the setter's time and the layout pass after it (Issue #1558, LayoutRootsCost.cs)
+//   item-sets                  no window: a list of 10,000 rows that scrolls a row and a page a frame, and 1,000 boxes added
+//                              and taken out: beside no radio group, one, and ten with an open menu; and one radio hidden and
+//                              shown (Issue #1623, ItemSetsCost.cs)
 //   swipe                      no window: a set of tabs of twenty pages of 2,002 nodes whose stack swipes: the frames of the
 //                              drag's start, its moves, the release, the spring, and the rest, on and back, and the app's switch,
 //                              timed by stage, with their bytes (row B5, SwipeCost.cs)
@@ -172,6 +176,9 @@
 //   tile-clip [--first-unclipped]  no window: 100 dark Fluent tiles with pictures on the hardware's device, with and without the
 //                              rounded clip of their corners, alternating every 60 frames: the build stage, the draw, the GPU time,
 //                              the bytes, and the layers (row B4's 13a, TileClipCost.cs)
+//   box-frame                  no window: 1,000 boxes with hit regions on the hardware's device, plain, clipping, with a transition at
+//                              rest, and rotated, alternating every 60 frames: the draw stage, the draw, the GPU time, and the bytes
+//                              (Issue #1189, BoxFrameCost.cs)
 //   page-stack                 ten pages of 1,001 nodes: the frames of going on to a new page and of Alt+Left back, their stages and
 //                              bytes (row NS1, PageStackCost.cs)
 //   select                     a 10-option select over the todo sample: the frame that opens it, and its key and hover frames (row P02d2)
@@ -455,6 +462,7 @@ return SceneErrors.Finish(
         "flipview" => FlipViewCost.Run(),
         "virtual-auto-length" => VirtualAutoLengthCost.Run(),
         "layout-roots" => LayoutRootsCost.Run(Number(1, 10_000)),
+        "item-sets" => ItemSetsCost.Run(),
         "swipe" => SwipeCost.Run(),
         "dialog" => args.Length > 2 && args[1] == "--count" ? DialogCost.Count(args[2], Number(3, 1_000)) : DialogCost.Run(),
         "prompt" => args.Length > 2 && args[1] == "--count" ? PromptCost.Count(args[2], Number(3, 1_000)) : PromptCost.Run(),
@@ -492,6 +500,7 @@ return SceneErrors.Finish(
         "palette" => PaletteCost.Run(),
         "tab-overview" => TabOverviewCost.Run(),
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
+        "box-frame" => BoxFrameCost.Run(),
         "page-stack" => PageStackCost.Run(),
         "slider" => SliderCost.Run(),
         "number-box" => NumberBoxCost.Run(),
@@ -527,6 +536,7 @@ return SceneErrors.Finish(
         "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
         "event-latency" => EventLatency.Run(Number(1, 100), External.Option(args, "--presentmon")),
         "resize-text" => CoreCosts.ResizeText(Number(1, 51)),
+        "resize-long-text" => CoreCosts.ResizeLongText(Number(1, 10_000), Number(2, 51)),
         "text-style" => TextStyleCost.Run(Number(1, 21)),
         "text-align" => TextAlignCost.Run(args.Length > 1 ? args[1] : null),
         "text-style-buttons" => TextStyleCost.Buttons(Number(1, 1_000), Number(2, 21)),

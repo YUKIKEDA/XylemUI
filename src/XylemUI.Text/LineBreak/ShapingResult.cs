@@ -597,17 +597,29 @@ internal sealed class ShapingResult
         return Math.Min(last, limit);
     }
 
-    private int RunAt(int position)
+    /// <summary>
+    /// Returns the font run that holds a character: a binary search, since a long text has a run or two for each of its lines.
+    /// </summary>
+    /// <param name="position">The character's index in the text; the text's length gives the last run.</param>
+    /// <returns>The run's index in <see cref="Runs"/>; 0 for a text with none.</returns>
+    internal int RunAt(int position)
     {
-        for (int r = _runCount - 1; r > 0; r--)
+        int low = 0;
+        int high = _runCount - 1;
+        while (low < high)
         {
-            if (_runs[r].Start <= position)
+            int middle = (low + high + 1) / 2;
+            if (_runs[middle].Start <= position)
             {
-                return r;
+                low = middle;
+            }
+            else
+            {
+                high = middle - 1;
             }
         }
 
-        return 0;
+        return low;
     }
 
     // The advance of each cluster goes to its first code unit; the running sum puts every code unit at the left of the next cluster
