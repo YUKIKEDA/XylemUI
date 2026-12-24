@@ -48,6 +48,19 @@ internal interface IRenderTarget
     }
 
     /// <summary>
+    /// Gets a value indicating whether the last <see cref="Draw"/> drew nothing because the target could not hold the frame: a GPU
+    /// buffer over its limit, or one that could not grow (design §5.0.2, "インスタンスのバッファの上限"). The frame is then not
+    /// presented, and the window keeps its last picture. A target that always draws returns <see langword="false"/>.
+    /// </summary>
+    bool DroppedLastDraw => false;
+
+    /// <summary>
+    /// Gets a value indicating whether the last <see cref="CaptureInto"/> drew nothing because the target could not hold the list, as
+    /// <see cref="DroppedLastDraw"/> for a draw: the image keeps the picture it showed, and its owner draws it again later.
+    /// </summary>
+    bool DroppedLastCapture => false;
+
+    /// <summary>
     /// Shows the back buffer.
     /// </summary>
     void Present();

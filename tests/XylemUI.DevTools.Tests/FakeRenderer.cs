@@ -4,9 +4,9 @@ namespace XylemUI.DevToolsTests;
 
 // A renderer that draws nothing, notes what the frames ask of it, and reads back two pixels: an opaque one, and one of half alpha, as a
 // window with Mica has.
-internal sealed class FakeRenderer(List<string> log) : HeadlessRenderer
+internal sealed class FakeRenderer(List<string> log, bool drops = false) : HeadlessRenderer
 {
-    internal override IRenderTarget Target => field ??= new FakeTarget(log);
+    internal override IRenderTarget Target => field ??= new FakeTarget(log, drops);
 
     internal override IGlyphRasterizer CreateRasterizer() => new NoGlyphs();
 
@@ -14,8 +14,10 @@ internal sealed class FakeRenderer(List<string> log) : HeadlessRenderer
 
     internal override Color[] Capture(out int width, out int height) => throw new NotSupportedException();
 
-    private sealed class FakeTarget(List<string> log) : IRenderTarget
+    private sealed class FakeTarget(List<string> log, bool drops) : IRenderTarget
     {
+        public bool DroppedLastDraw => drops;
+
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) => log.Add("draw");
 
         public Color[]? ReadBack(out int width, out int height)
