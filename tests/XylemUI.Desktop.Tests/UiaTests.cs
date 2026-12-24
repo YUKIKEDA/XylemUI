@@ -628,37 +628,40 @@ public sealed unsafe partial class UiaTests(UiThreadFixture ui)
         using var ready = new ManualResetEventSlim();
         using var done = new ManualResetEventSlim();
         using var finished = new ManualResetEventSlim();
-        var thread = new Thread(() =>
-        {
-            Delegate? handler = null;
-            try
+        var thread = TestThread.Start(
+            () =>
             {
-                (handler, got) = listen(done);
-                ready.Set();
-                Win32MessageLoop.Wake();
-                _ = done.Wait(TimeSpan.FromSeconds(4));
-            }
-            catch (Exception exception)
-            {
-                error = exception;
-            }
-            finally
-            {
-                if (handler is not null)
+                Delegate? handler = null;
+                try
                 {
-                    Automation.RemoveAllEventHandlers();
+                    (handler, got) = listen(done);
+                    ready.Set();
+                    Win32MessageLoop.Wake();
+                    _ = done.Wait(TimeSpan.FromSeconds(4));
                 }
-
-                ready.Set();
-                finished.Set();
-                Win32MessageLoop.Wake();
-            }
-        })
-        {
-            IsBackground = true,
-        };
-        thread.SetApartmentState(ApartmentState.MTA);
-        thread.Start();
+                catch (Exception exception)
+                {
+                    error = exception;
+                }
+                finally
+                {
+                    try
+                    {
+                        if (handler is not null)
+                        {
+                            Automation.RemoveAllEventHandlers();
+                        }
+                    }
+                    finally
+                    {
+                        ready.Set();
+                        finished.Set();
+                        Win32MessageLoop.Wake();
+                    }
+                }
+            },
+            ApartmentState.MTA
+        );
         using (var watchdog = new LoopWatchdog())
         {
             LoopTestHelpers.RunLoop(watchdog, () => ready.IsSet, () => { });

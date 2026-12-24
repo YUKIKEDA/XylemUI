@@ -8,9 +8,9 @@ namespace Columns;
 /// <summary>
 /// The app of the real-machine check of row B10's scroll bars on the column view (design §13.1, "棒を付ける部品"): a column view of
 /// folders whose path shows five columns, wider than the view, so that the box that scrolls across has its horizontal bar and each
-/// column its vertical bar, drawn by Fluent and always shown, with a line of text that says the path, so that what a screen reader
-/// reads can be compared; and, after it, a Fluent cascader of the same folders (row B2b), whose box and open columns a screen reader
-/// reads too.
+/// column its vertical bar, drawn by Fluent and always shown, in the Fluent look of row B4's 13d, with a line of text that says the
+/// path, so that what a screen reader reads can be compared; and, after it, a Fluent cascader of the same folders (row B2b), whose
+/// box and open columns a screen reader reads too.
 /// </summary>
 public static class ColumnsApp
 {
@@ -42,25 +42,21 @@ public static class ColumnsApp
     }
 
     /// <summary>
-    /// Makes the column view over the folders, with the path given: columns 200 wide, each row the folder's name, and Fluent's scroll
-    /// bars that always show.
+    /// Makes the Fluent column view over the folders (<see cref="Fluent.ColumnView{T, TKey}"/>), with the path given: the theme's
+    /// columns 200 wide with their lines, each row the folder's name in the theme's row, and Fluent's scroll bars that always show.
     /// </summary>
     /// <param name="path">The path of the view.</param>
     /// <returns>The column view.</returns>
     public static Element Tree(Signal<IReadOnlyList<string>> path) =>
-        Primitive.ColumnView(
+        Fluent.ColumnView(
             Signal.Create<IReadOnlyList<string>>(Roots),
             s => s,
             s => Signal.Create<IReadOnlyList<string>>(Folders.TryGetValue(s, out string[]? kids) ? kids : []),
             Folders.ContainsKey,
             path,
             s => s,
-            look =>
-                Box(Text(() => look.Item.Get()))
-                    .Height(28)
-                    .Padding(8, 4)
-                    .Background(Computed.Create<Paint>(() => Color.FromRgb(look.IsSelected.Get() ? 0xDDE6F4u : 0xFFFFFFu))),
-            new ColumnViewOptions<string> { ColumnWidth = 200, ScrollBars = Fluent.ScrollBarOptions(ScrollBarVisibility.Always) }
+            look => Text(() => look.Item.Get()),
+            new ColumnViewOptions<string> { ScrollBars = Fluent.ScrollBarOptions(ScrollBarVisibility.Always) }
         );
 
     /// <summary>

@@ -21,8 +21,8 @@ public static partial class Primitive
     /// its children's column. A value whose keys no path has shows an empty box, and the signal is not written. The search field,
     /// when the options ask for one, shows in place of the columns, while it has text, the paths a node of which holds it, ignoring
     /// case, each in one row of the texts joined: those that end at a node with no children, and with
-    /// <see cref="CascaderOptions{T}.ChooseAnyLevel"/> every path. Assistive technology reads a combo box, whose list is a tree. The
-    /// cascader has no look of its own.
+    /// <see cref="CascaderOptions{T}.ChooseAnyLevel"/> every path. Assistive technology reads a combo box, whose list is a tree, and
+    /// the text that no path matches as it appears. The cascader has no look of its own.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key; the keys of a node's children differ.</typeparam>
@@ -394,13 +394,14 @@ public static partial class Primitive
             float height = _tree.Nodes.IsAlive(_columns) ? _tree.Nodes.GetRef(_columns).Layout.Rect.Height : 0;
             height = height > 0 ? height : 200;
 
-            // In a column of its own: the block of the search's Show keeps the node it was given, which this Show replaces.
+            // In a column of its own: the block of the search's Show keeps the node it was given, which this Show replaces. The focus
+            // stays in the search field, so the text is read as it appears (Issue #1742).
             return Column(
                 Show(
                     none,
                     () =>
                     {
-                        Element text = Elements.Text(() => strings.Get().CascaderNotFoundLabel);
+                        Element text = LiveText.Polite(() => strings.Get().CascaderNotFoundLabel);
                         return settings.NotFound?.Invoke(text) ?? text;
                     },
                     () =>

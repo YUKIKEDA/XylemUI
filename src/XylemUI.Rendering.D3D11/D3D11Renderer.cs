@@ -616,7 +616,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         UiThread.VerifyAccess();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
-        if (width == Width && height == Height)
+        if (width == Width && height == Height && _renderTarget is not null)
         {
             return;
         }
@@ -624,13 +624,13 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         // 1. Every view of a back buffer: unbind it from the context, then release it. ResizeBuffers documents that no view may
         // still be bound; WARP and the hardware tested also accept a bound one (S7), but the contract is the documentation's.
         _context->OMSetRenderTargets(0, null, null);
-        _ = _renderTarget->Release();
+        Release((IUnknown*)_renderTarget);
         _renderTarget = null;
 
         // 2. ResizeBuffers, keeping the count, the format, and the flags; an offscreen renderer makes its texture again.
-        if (_offscreen is not null)
+        if (_swapChain is null)
         {
-            _ = _offscreen->Release();
+            Release((IUnknown*)_offscreen);
             _offscreen = null;
             _offscreen = CreateOffscreenTexture(_device, width, height);
         }
@@ -870,6 +870,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         {
             _measuring = true;
             _gpuTimer?.Begin();
+
+            // Once a frame, for all of its lists and captures: a list of its own frame let the pool release the textures the lists
+            // before it had used, to make them again in the next frame (Issue #1189).
+            _layers.BeginFrame();
         }
 
         if (atlas is not null)
@@ -1173,12 +1177,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// </summary>
     /// <param name="milliseconds">The time from the present call to the refresh.</param>
     /// <param name="displayedQpc">The performance counter of that refresh.</param>
-    /// <returns><see langword="false"/> when no new present reached the display, or frames are not measured.</returns>
+    /// <returns><see langword="false"/> when no new present reached the display, frames are not measured, or there is no swap chain.</returns>
     internal bool TryReadPresentLatency(out double milliseconds, out long displayedQpc)
     {
         milliseconds = 0;
         displayedQpc = 0;
-        if (_gpuTimer is null)
+        if (_gpuTimer is null || _swapChain is null)
         {
             return false;
         }
@@ -1947,7 +1951,6 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 WriteBrushes(reader.Brushes);
             }
 
-            _layers.BeginFrame();
             int i = 0;
             int draws = 0;
             int shape = 0;
@@ -3064,6 +3067,15 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         public int SavedFloor;
     }
 
+    /// <summary>
+    /// The test hook for a thread of the stated shaders that fails with an exception that is neither the compiler's nor the
+    /// device's, as <see cref="DllNotFoundException"/> (Issue #1172): starts them on a device with that failure and waits for them.
+    /// </summary>
+    /// <param name="device">The device; the shaders hold a reference to it while they are made.</param>
+    /// <param name="fault">The exception the thread of the first pixel shader throws in place of making it.</param>
+    /// <exception cref="Exception">The first failure of the threads, <paramref name="fault"/> or another.</exception>
+    internal static void StartAndWaitForStatedShaders(ID3D11Device* device, Exception fault) => StatedShaders.Start(device, fault).Wait();
+
     // The shaders of the commands in a state (row R4d): the vertex shader, its input layout with the state stream, and a pixel shader
     // of each kind compiled with STATED, by PixelKind; and, after them, the image's pixel shader outside a state (row IM1), which
     // is made here so that the shader of a kind the first frames seldom draw does not lengthen the start either. Each is compiled on a thread of its own, started when the renderer is made:
@@ -3081,6 +3093,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         private int _pending = PixelKinds + 2;
         private bool _abandoned;
         private Exception? _failure;
+        private Exception? _fault;
 
         public ID3D11VertexShader* Vertex => _vertex;
 
@@ -3092,9 +3105,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
         // Starts the threads, each with the device; -1 is the vertex shader. A shader whose thread does not start is made on the
         // calling thread, so every shader is counted and Wait returns (PR #268's review).
-        public static StatedShaders Start(ID3D11Device* device)
+        public static StatedShaders Start(ID3D11Device* device) => Start(device, fault: null);
+
+        // As Start, with the exception the thread of the first pixel shader throws in place of making it.
+        public static StatedShaders Start(ID3D11Device* device, Exception? fault)
         {
-            var shaders = new StatedShaders { _device = device };
+            var shaders = new StatedShaders { _device = device, _fault = fault };
             _ = device->AddRef();
             for (int kind = -1; kind <= PixelKinds; kind++)
             {
@@ -3148,6 +3164,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             Exception? failure = null;
             try
             {
+                if (kind == 0 && _fault is { } fault)
+                {
+                    throw fault;
+                }
+
                 if (kind < 0)
                 {
                     vertex = CreateStatedVertexShader(_device, out layout);
@@ -3161,8 +3182,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                     pixel = CreatePixelShader(_device, EntryOf((PixelKind)kind), IsFaded((PixelKind)kind), stated: true);
                 }
             }
-            catch (Exception exception) when (exception is InvalidOperationException or GpuDeviceLostException)
+            catch (Exception exception)
             {
+                // Every failure is kept for Wait to throw, whatever its kind, so that it reaches the first draw of a state on the UI
+                // thread: one that left this thread was unhandled there and ended the process (Issue #1172).
                 failure = exception;
             }
 

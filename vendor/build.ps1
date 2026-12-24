@@ -146,28 +146,38 @@ function Get-Archive($lock) {
     }
 
     if (-not (Test-Path $archive)) {
-        # Each URL in turn, checked as soon as it is downloaded: a host that answers with an error page (or a wrong file) does
-        # not stop the next URL from being tried.
-        foreach ($url in $lock.Urls) {
-            Write-Host "==> Download $($lock.Name) $($lock.Version) from $url"
-            try {
-                # GitHub's API gives a release asset's bytes only when asked for them; without the header it answers with JSON.
-                $headers = if ($url -like 'https://api.github.com/repos/*/releases/assets/*') { @{ Accept = 'application/octet-stream' } } else { @{} }
-                Invoke-WebRequest -Uri $url -OutFile "$archive.part" -Headers $headers
-            }
-            catch {
-                Write-Host "    failed: $($_.Exception.Message)"
-                continue
+        # Four rounds over the URLs, with a wait before each round after the first: www.nasm.us, the only URL of nasm, refused the
+        # connection in two runs on 2026-12-23 (Issue #1837).
+        for ($round = 1; $round -le 4 -and -not (Test-Path $archive); $round++) {
+            if ($round -gt 1) {
+                $seconds = 10 * [Math]::Pow(2, $round - 2)
+                Write-Host "    round $round of 4 in $seconds s"
+                Start-Sleep -Seconds $seconds
             }
 
-            $actual = Get-Sha256 "$archive.part"
-            if ($actual -eq $lock.Sha256) {
-                Move-Item "$archive.part" $archive
-                break
-            }
+            # Each URL in turn, checked as soon as it is downloaded: a host that answers with an error page (or a wrong file) does
+            # not stop the next URL from being tried.
+            foreach ($url in $lock.Urls) {
+                Write-Host "==> Download $($lock.Name) $($lock.Version) from $url"
+                try {
+                    # GitHub's API gives a release asset's bytes only when asked for them; without the header it answers with JSON.
+                    $headers = if ($url -like 'https://api.github.com/repos/*/releases/assets/*') { @{ Accept = 'application/octet-stream' } } else { @{} }
+                    Invoke-WebRequest -Uri $url -OutFile "$archive.part" -Headers $headers
+                }
+                catch {
+                    Write-Host "    failed: $($_.Exception.Message)"
+                    continue
+                }
 
-            Write-Host "    SHA-256 is $actual, not $($lock.Sha256) (vendor/versions.lock)"
-            Remove-Item "$archive.part"
+                $actual = Get-Sha256 "$archive.part"
+                if ($actual -eq $lock.Sha256) {
+                    Move-Item "$archive.part" $archive
+                    break
+                }
+
+                Write-Host "    SHA-256 is $actual, not $($lock.Sha256) (vendor/versions.lock)"
+                Remove-Item "$archive.part"
+            }
         }
 
         if (-not (Test-Path $archive)) { throw "No URL of $($lock.Name) in vendor/versions.lock gave the file with its SHA-256." }

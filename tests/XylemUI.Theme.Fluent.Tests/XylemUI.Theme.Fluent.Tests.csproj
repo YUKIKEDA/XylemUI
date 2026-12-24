@@ -17,6 +17,8 @@
     <ProjectReference Include="..\..\samples\Calendar\Calendar.csproj" />
     <!-- A test reads the accessibility tree of samples/Selection's tree select, which the NVDA test walks (PR #1643). -->
     <ProjectReference Include="..\..\samples\Selection\Selection.csproj" />
+    <!-- A test presses Tab through samples/Columns to the cascader, as the NVDA test does (PR #1680). -->
+    <ProjectReference Include="..\..\samples\Columns\Columns.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
