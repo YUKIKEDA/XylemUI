@@ -421,6 +421,7 @@ public sealed class PathGeometryTests
     ///
     /// Expected:
     /// - They are those of the case, every point is on the ellipse, and an arc of a full turn or more ends exactly at its start.
+    ///   A shorter one has the length and the points of the same arc drawn with <c>ArcTo</c>.
     /// </remarks>
     [Theory]
     [InlineData(0, 90, 50, 30, 60, 50, 1, 0)]
@@ -453,6 +454,16 @@ public sealed class PathGeometryTests
         {
             Assert.Equal(path.Points[0], path.Points[^1]);
             Assert.Equal(96.88f, path.Length, 0.05f);
+            return;
+        }
+
+        PathGeometry same = new PathBuilder().MoveTo(fromX, fromY).ArcTo(10, 20, 0, largeArc: false, clockwise: sweepAngle > 0, toX, toY).Build();
+        Assert.Equal(same.Length, path.Length, 0.001f);
+        for (int i = 1; i < 10; i++)
+        {
+            Assert.True(same.TryGetPoint(same.Length * i / 10, out Vector2 expected, out _));
+            Assert.True(path.TryGetPoint(path.Length * i / 10, out Vector2 actual, out _));
+            AssertNear(expected, actual, 0.001f);
         }
     }
 
@@ -548,6 +559,7 @@ public sealed class PathGeometryTests
     [InlineData("M1 1q1 2 3 4t5 6", "M 1 1 Q 2 3 4 5 Q 6 7 9 11")]
     [InlineData("M0 0C1 2 3 4 5 6T7 8", "M 0 0 C 1 2 3 4 5 6 Q 5 6 7 8")]
     [InlineData("M0 0a5 5 0 0110 0", "M 0 0 A 5 5 0 0 1 10 0")]
+    [InlineData("M1 1A5 5 0 1 0 11 1", "M 1 1 A 5 5 0 1 0 11 1")]
     [InlineData("M1 1a5,5,0,1,0,10,0", "M 1 1 A 5 5 0 1 0 11 1")]
     [InlineData("M.5.25-1-2", "M 0.5 0.25 L -1 -2")]
     [InlineData("M1e1,2E+1L-1.5e-1 +3.", "M 10 20 L -0.15 3")]

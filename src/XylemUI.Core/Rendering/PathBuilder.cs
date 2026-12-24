@@ -404,7 +404,7 @@ public sealed class PathBuilder
     }
 
     // The center of an ellipse and its two radii as vectors. Angles are in half turns, from the first radius toward the second.
-    private readonly record struct ArcEllipse(double CenterX, double CenterY, double AX, double AY, double BX, double BY)
+    private readonly struct ArcEllipse(double centerX, double centerY, double aX, double aY, double bX, double bY)
     {
         // The point at an angle, moved along the ellipse's direction there by a part of its derivative.
         public Vector2 At(double angle, double handle = 0)
@@ -412,7 +412,7 @@ public sealed class PathBuilder
             (double sin, double cos) = double.SinCosPi(angle);
             double a = cos - (handle * sin);
             double b = sin + (handle * cos);
-            return new Vector2((float)(CenterX + (a * AX) + (b * BX)), (float)(CenterY + (a * AY) + (b * BY)));
+            return new Vector2((float)(centerX + (a * aX) + (b * bX)), (float)(centerY + (a * aY) + (b * bY)));
         }
     }
 }
