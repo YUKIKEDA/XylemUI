@@ -268,6 +268,9 @@ internal static partial class LayoutEngine
             OptionalSize known = new OptionalSize(width, Maybe.Or(size.Height, StretchOf(childStyle.Height, stretchHeight))).Clamp(min, max);
 
             // A keyword limit on an automatic height clamps the height the child's content gives, which its own run would not.
+            // That height comes from the content: it is the child's size, not a definite one for its own layout (CSS Sizing 3
+            // §4.1), so a wrapping column breaks its lines at its maximum, not at it (Issue #1333).
+            bool heightFromContent = false;
             if (
                 float.IsNaN(known.Height)
                 && (childStyle.MinHeight.IsSizingKeyword || childStyle.MaxHeight.IsSizingKeyword)
@@ -277,16 +280,18 @@ internal static partial class LayoutEngine
                 var heightSpace = new AvailableSize(AvailableSpace.Definite(stretchWidth), AvailableSpace.MaxContent);
                 float height = MeasureChild(tree, child, known, parentSize, heightSpace, SizingMode.InherentSize, horizontal: false);
                 known = known with { Height = Maybe.Clamp(height, min.Height, max.Height) };
+                heightFromContent = true;
             }
 
             var input = new LayoutInput(
                 known,
                 true,
-                true,
+                !heightFromContent,
                 parentSize,
                 new AvailableSize(AvailableSpace.Definite(stretchWidth), AvailableSpace.MaxContent),
                 SizingMode.InherentSize,
-                RequestedAxis.Both
+                RequestedAxis.Both,
+                KnownHeightIsContentSize: heightFromContent
             );
             Size laidOut = LayoutChild(tree, child, in input, commit);
             if (commit)
