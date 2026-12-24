@@ -1,0 +1,64 @@
+name: Caches
+
+# Fills the caches that ci.yml restores (.github/actions/caches), from main only (Issue #1842). It is a workflow of its own because a
+# merge cancels main's CI run: 39 of its last 40 runs were cancelled on 2026-12-24, before they could save a cache. A run that finds
+# every cache looks the keys up and ends.
+on:
+  push:
+    branches: [main]
+    # The files that the keys are made of.
+    paths:
+      - "Directory.Packages.props"
+      - ".config/dotnet-tools.json"
+      - "global.json"
+      - "vendor/versions.lock"
+      - "vendor/build.ps1"
+      - "native/imaging/**"
+      - "tools/FlutterArbImport/flutter-l10n.lock"
+      - "tests/XylemUI.ScreenReader.Tests/nvda.lock"
+      - "tests/XylemUI.ScreenReader.Tests/get-nvda.ps1"
+      - ".github/actions/caches/**"
+      - ".github/workflows/caches.yml"
+  # Tries the steps, and saves nothing.
+  pull_request:
+    paths:
+      - ".github/actions/caches/**"
+      - ".github/workflows/caches.yml"
+  # A new SDK, and a cache that was evicted.
+  schedule:
+    - cron: "17 18 * * *"
+  workflow_dispatch:
+
+# A run that has started goes on to its end, so that a merge does not lose what it made.
+concurrency:
+  group: caches-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  fill:
+    name: Fill (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - uses: ./.github/actions/caches
+        with:
+          fill: true
+          screen-reader: ${{ matrix.os == 'windows-latest' }}

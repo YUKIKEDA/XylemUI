@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The probe of the parts' groups (design §7, "使わない部品の動作を exe に入れない", Issue #1604): one run makes one part in a
+    headless app, with no window, and checks that the part brought its group's rows and actions, and nothing before it. A run
+    with no argument runs itself once for each part. XylemUI.Primitives.Tests runs it under the JIT; it is also published
+    NativeAOT, where a derived action type must find the RegisterGroup of its base.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>XylemUI.Fixtures</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\XylemUI.Primitives\XylemUI.Primitives.csproj" />
+    <ProjectReference Include="..\..\..\src\XylemUI.Testing\XylemUI.Testing.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The default rows without the groups (main's commit f7dc0c88), which a part's rows are compared with. -->
+    <None Include="..\..\XylemUI.Primitives.Tests\DefaultKeyRows.txt" Link="DefaultKeyRows.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

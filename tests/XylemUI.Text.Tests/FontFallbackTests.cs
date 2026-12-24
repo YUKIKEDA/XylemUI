@@ -58,19 +58,18 @@ public sealed class FontFallbackTests
         const int Threads = 16;
         var fonts = new Font[Threads];
         using var barrier = new Barrier(Threads);
-        var threads = new Thread[Threads];
+        var threads = new TestThread[Threads];
         for (int i = 0; i < Threads; i++)
         {
             int index = i;
-            threads[i] = new Thread(() =>
+            threads[i] = TestThread.Start(() =>
             {
                 barrier.SignalAndWait();
                 fonts[index] = FontFallback.Bundled;
             });
-            threads[i].Start();
         }
 
-        foreach (Thread thread in threads)
+        foreach (TestThread thread in threads)
         {
             thread.Join();
         }
@@ -233,6 +232,180 @@ public sealed class FontFallbackTests
 #if DEBUG
         Assert.InRange(Graphemes.LookedBack - before, 0, 2 * text.Length);
 #endif
+    }
+
+    /// <summary>
+    /// An edit of the paragraph of a long cluster gives the runs of a split of the whole text, and reads the cluster a bounded
+    /// number of times: the paragraph split from the edit and the walk to the cluster's end fit together (Issue #1190, PR #1762).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A provider that answers 1 character in the test font for every text; the text "x\n", "a", and 10,000 U+0301, split.
+    ///
+    /// Steps:
+    /// - Split the edit that puts "b" in place of "a" from the runs of the text before it, counting the code points the grapheme
+    ///   rules read looking back; split the edited text as a whole.
+    ///
+    /// Expected:
+    /// - The same runs from both splits; in a debug build, at most twice the text's length read back by the edit's split.
+    /// </remarks>
+    [Fact]
+    public void SplitEdited_LongClusterInTheEditedParagraph_EqualsASplitOfTheWhole()
+    {
+        using Font font = TestFont.Open();
+        var provider = new OneCharacterProvider(font);
+        string accents = new('\u0301', 10_000);
+        string was = "x\na" + accents;
+        string text = "x\nb" + accents;
+        var known = new List<FontRun>();
+        FontFallback.Split(provider, was, TestFont.Japanese, FontRequest.Default, known);
+        var runs = new List<FontRun>();
+        var whole = new List<FontRun>();
+
+#if DEBUG
+        long before = Graphemes.LookedBack;
+#endif
+        FontFallback.SplitEdited(provider, text, TestFont.Japanese, FontRequest.Default, was, known.ToArray(), runs);
+#if DEBUG
+        long read = Graphemes.LookedBack - before;
+#endif
+        FontFallback.Split(provider, text, TestFont.Japanese, FontRequest.Default, whole);
+
+        Assert.Equal(whole, runs);
+#if DEBUG
+        Assert.InRange(read, 0, 2 * text.Length);
+#endif
+    }
+
+    /// <summary>
+    /// An edited text takes the runs of the paragraphs that did not change, moved by the change of length, and asks the provider for
+    /// the changed ones alone.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A provider that draws ASCII letters and spaces with font A, kana with B at a scale of 0.5, and has no font for the rest,
+    ///   line feeds among them; it records each text it is asked about. The text "aa\nbあ\nいc\ndd" has been split.
+    ///
+    /// Steps:
+    /// - Split the edits: "x" after "b" in the second paragraph; a line feed there; the second paragraph's line feed taken out; "x"
+    ///   at the text's start; "x" at its end; the whole text replaced by "".
+    ///
+    /// Expected:
+    /// - The provider sees "bxあ\n" alone; "b\n" and "あ\n"; "bあいc\n", the paragraph the two became; "xaa\n"; "ddx"; nothing.
+    ///   Each time the runs are those of a split of the whole text.
+    /// </remarks>
+    [Fact]
+    public void SplitEdited_AsksForTheChangedParagraphsAlone()
+    {
+        const string was = "aa\nbあ\nいc\ndd";
+        (string Text, string[] Seen)[] edits =
+        [
+            ("aa\nbxあ\nいc\ndd", ["bxあ\n"]),
+            ("aa\nb\nあ\nいc\ndd", ["b\n", "あ\n"]),
+            ("aa\nbあいc\ndd", ["bあいc\n"]),
+            ("xaa\nbあ\nいc\ndd", ["xaa\n"]),
+            ("aa\nbあ\nいc\nddx", ["ddx"]),
+            (string.Empty, []),
+        ];
+        using Font a = TestFont.Open();
+        using Font b = TestFont.Open();
+        var provider = new ByKindProvider(a, b);
+        var known = new List<FontRun>();
+        FontFallback.Split(provider, was, TestFont.Japanese, FontRequest.Default, known);
+        var runs = new List<FontRun>();
+        var whole = new List<FontRun>();
+
+        foreach ((string text, string[] seen) in edits)
+        {
+            provider.Seen.Clear();
+            FontFallback.SplitEdited(provider, text, TestFont.Japanese, FontRequest.Default, was, known.ToArray(), runs);
+            Assert.Equal(seen, provider.Seen.Distinct());
+
+            FontFallback.Split(provider, text, TestFont.Japanese, FontRequest.Default, whole);
+            Assert.Equal(whole, runs);
+        }
+    }
+
+    /// <summary>
+    /// After any edit the runs are those of a split of the whole text, which cover it in order.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The provider above. A text of 60 pieces picked by a seeded generator: letters, kana, an emoji, a combining accent, a
+    ///   variation selector, "\n", "\r\n", "\r", and U+2028.
+    ///
+    /// Steps:
+    /// - 2,000 times: replace up to 8 characters at a random place, which may cut a surrogate pair or a "\r\n", by up to 4 pieces.
+    ///   Split the edited text from the runs of the text before it, and as a whole.
+    ///
+    /// Expected:
+    /// - Both give the same runs each time.
+    /// </remarks>
+    [Fact]
+    public void SplitEdited_RandomEdits_EqualASplitOfTheWhole()
+    {
+        string[] pieces = ["a", "b ", "あ", "い", "😀", "\u0301", "\uFE0F", "\n", "\n", "\r\n", "\r", "\u2028"];
+        using Font a = TestFont.Open();
+        using Font b = TestFont.Open();
+        var provider = new ByKindProvider(a, b);
+        var random = new Random(1714);
+        string was = string.Concat(Enumerable.Range(0, 60).Select(_ => pieces[random.Next(pieces.Length)]));
+        var known = new List<FontRun>();
+        FontFallback.Split(provider, was, TestFont.Japanese, FontRequest.Default, known);
+        var whole = new List<FontRun>();
+
+        for (int i = 0; i < 2_000; i++)
+        {
+            int at = random.Next(was.Length + 1);
+            int removed = random.Next(Math.Min(8, was.Length - at) + 1);
+            string added = string.Concat(Enumerable.Range(0, random.Next(5)).Select(_ => pieces[random.Next(pieces.Length)]));
+            string text = was.Remove(at, removed).Insert(at, added);
+            var runs = new List<FontRun>();
+            FontFallback.SplitEdited(provider, text, TestFont.Japanese, FontRequest.Default, was, known.ToArray(), runs);
+
+            FontFallback.Split(provider, text, TestFont.Japanese, FontRequest.Default, whole);
+            Assert.True(whole.SequenceEqual(runs), $"Edit {i}: {removed} characters at {at} replaced by \"{added}\".");
+            (was, known) = (text, runs);
+        }
+    }
+
+    // Draws ASCII letters and spaces with one font and kana with another, half as large, and has no font for the rest. Records the
+    // texts it is asked about.
+    private sealed class ByKindProvider(Font letters, Font kana) : IFontProvider
+    {
+        public List<string> Seen { get; } = [];
+
+        public FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request)
+        {
+            Seen.Add(text.ToString());
+            int kind = Kind(text[start]);
+            int end = start + 1;
+            while (end < text.Length && Kind(text[end]) == kind)
+            {
+                end++;
+            }
+
+            return kind switch
+            {
+                0 => new FontMatch(letters, end - start, 1),
+                1 => new FontMatch(kana, end - start, 0.5f),
+                _ => new FontMatch(null, end - start, 1),
+            };
+        }
+
+        public IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language) => [];
+
+        private static int Kind(char c) =>
+            c is ' ' || char.IsAsciiLetter(c) ? 0
+            : c is >= 'ぁ' and <= 'ん' ? 1
+            : 2;
+    }
+
+    private sealed class OneCharacterProvider(Font font) : IFontProvider
+    {
+        public FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request) => new(font, 1, 1);
+
+        public IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language) => [];
     }
 
     private sealed class ScriptedProvider(FontMatch[] script) : IFontProvider

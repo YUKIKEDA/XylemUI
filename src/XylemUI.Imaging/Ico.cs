@@ -125,22 +125,31 @@ internal static class Ico
             return false;
         }
 
-        int headerSize = (int)BinaryPrimitives.ReadUInt32LittleEndian(bitmap);
-        int bits = BinaryPrimitives.ReadUInt16LittleEndian(bitmap[14..]);
-        int used = BinaryPrimitives.ReadInt32LittleEndian(bitmap[32..]);
-        int paletteEntries = bits <= 8 ? (used > 0 && used <= 1 << bits ? used : 1 << bits) : 0;
-        int paletteStart = headerSize;
-        int colorStart = paletteStart + (paletteEntries * 4);
-        int colorStride = (((width * bits) + 31) / 32) * 4;
-        int maskStride = ((width + 31) / 32) * 4;
-        int maskStart = colorStart + (colorStride * height);
-        if ((long)colorStart + ((long)colorStride * height) > bitmap.Length)
+        // Checked before anything is added to it: the file can say any 32-bit number.
+        uint headerSize = BinaryPrimitives.ReadUInt32LittleEndian(bitmap);
+        if (headerSize > (uint)bitmap.Length)
         {
             return false;
         }
 
+        int bits = BinaryPrimitives.ReadUInt16LittleEndian(bitmap[14..]);
+        int used = BinaryPrimitives.ReadInt32LittleEndian(bitmap[32..]);
+        int paletteEntries = bits <= 8 ? (used > 0 && used <= 1 << bits ? used : 1 << bits) : 0;
+        int paletteStart = (int)headerSize;
+        long colorAt = paletteStart + ((long)paletteEntries * 4);
+        int colorStride = (((width * bits) + 31) / 32) * 4;
+        int maskStride = ((width + 31) / 32) * 4;
+        long maskAt = colorAt + ((long)colorStride * height);
+        if (maskAt > bitmap.Length)
+        {
+            return false;
+        }
+
+        int colorStart = (int)colorAt;
+        int maskStart = (int)maskAt;
+
         // A 32-bit entry may leave out its AND mask (Pillow writes none), and then its alpha is the only transparency.
-        bool hasMask = (long)maskStart + ((long)maskStride * height) <= bitmap.Length;
+        bool hasMask = maskAt + ((long)maskStride * height) <= bitmap.Length;
         if (!hasMask && bits != 32)
         {
             return false;

@@ -11,8 +11,8 @@ public sealed class LayoutCacheKeyTests(UiThreadFixture ui)
     /// Preconditions:
     /// - Two nodes: one whose style uses no percentage, one whose width and height are percentages. Inputs from every
     ///   combination of a known width (none, 10), a known height (none, 20), the two definite flags, a parent size (none,
-    ///   100 x 200), the available space of each axis (definite 50, definite 60, min-content, max-content), and the sizing
-    ///   mode (1,024 inputs).
+    ///   100 x 200), the available space of each axis (definite 50, definite 60, min-content, max-content), the sizing mode,
+    ///   and whether the known height came from the content (2,048 inputs).
     ///
     /// Steps:
     /// - For each node and each pair of inputs (a, b): compare the key of a with the key of b, and the key of a with b directly.
@@ -65,17 +65,21 @@ public sealed class LayoutCacheKeyTests(UiThreadFixture ui)
                                 {
                                     foreach (SizingMode mode in new[] { SizingMode.InherentSize, SizingMode.ContentSize })
                                     {
-                                        inputs.Add(
-                                            new LayoutInput(
-                                                new OptionalSize(width, height),
-                                                widthIsDefinite,
-                                                heightIsDefinite,
-                                                parent,
-                                                new AvailableSize(availableWidth, availableHeight),
-                                                mode,
-                                                RequestedAxis.Both
-                                            )
-                                        );
+                                        foreach (bool heightIsContent in new[] { false, true })
+                                        {
+                                            inputs.Add(
+                                                new LayoutInput(
+                                                    new OptionalSize(width, height),
+                                                    widthIsDefinite,
+                                                    heightIsDefinite,
+                                                    parent,
+                                                    new AvailableSize(availableWidth, availableHeight),
+                                                    mode,
+                                                    RequestedAxis.Both,
+                                                    heightIsContent
+                                                )
+                                            );
+                                        }
                                     }
                                 }
                             }

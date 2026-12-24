@@ -915,7 +915,8 @@ public sealed unsafe partial class UiaTests
     /// Preconditions:
     /// - A hidden window "UIA text roles" with empty text fields of the roles SearchBox ("search"), DateInput ("date"), TimeInput
     ///   ("time"), and DateTimeInput ("when"), a read-only SearchBox ("fixed"), a disabled DateInput ("off"), and a last SearchBox
-    ///   ("last").
+    ///   ("last"). Each field has a formatter that records every edit it takes and the frames that made it, and returns the edit as
+    ///   it came.
     ///
     /// Steps:
     /// - In one action of the client, find each of the seven fields in turn and set it to "x", counting the calls that returned or
@@ -924,6 +925,9 @@ public sealed unsafe partial class UiaTests
     ///
     /// Expected:
     /// - Seven calls ended before the watchdog; "x" in the four and in "last"; "fixed" and "off" empty.
+    /// - When a text differs, the failure gives each field's text as code points and every edit the fields took, with the frames
+    ///   that made it: a local run once read "x " in "time" (Issue #1118). A text that no recorded edit made was written by the app's
+    ///   code, not by an edit.
     /// </remarks>
     [Fact]
     public void SetValue_WritesTheTextRoles_NotAReadOnlyOrDisabledOne() =>
@@ -941,13 +945,26 @@ public sealed unsafe partial class UiaTests
                 SemanticsRole.SearchBox,
             ];
             Signal<string>[] texts = [.. ids.Select(_ => Signal.Create(string.Empty))];
+
+            // Every edit a field takes, with the frames that made it (Issue #1118): a formatter runs inside the edit, on its stack.
+            var edits = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            TextFormatter[] Recorded(string id) =>
+                [
+                    (in TextEdit before, in TextEdit after) =>
+                    {
+                        edits.Enqueue(
+                            $"{id}: {CodePoints(before.Text)} -> {CodePoints(after.Text)} at {new System.Diagnostics.StackTrace(1, false)}"
+                        );
+                        return after;
+                    },
+                ];
             using var window = new TestWindow(
                 () =>
                     Column([
                         .. ids.Select(
                             (id, i) =>
                             {
-                                Element field = TextField(texts[i], new TextFieldOptions { ReadOnly = id == "fixed" })
+                                Element field = TextField(texts[i], new TextFieldOptions { ReadOnly = id == "fixed", Formatters = Recorded(id) })
                                     .Accessible(new AccessibilityInfo { Role = roles[i] })
                                     .TestId(id);
                                 return id == "off" ? field.Disabled() : field;
@@ -983,8 +1000,19 @@ public sealed unsafe partial class UiaTests
             RunAccessibilityStage(window);
 
             Assert.Equal(7, Volatile.Read(ref ended));
-            Assert.Equal(["x", "x", "x", "x", string.Empty, string.Empty, "x"], texts.Select(t => t.Peek()));
+            string[] expected = ["x", "x", "x", "x", string.Empty, string.Empty, "x"];
+            if (!texts.Select(t => t.Peek()).SequenceEqual(expected))
+            {
+                Assert.Fail(
+                    $"The texts are {string.Join(", ", ids.Select((id, i) => $"{id} {CodePoints(texts[i].Peek())}"))}; the edits were:\n"
+                        + string.Join("\n", edits)
+                );
+            }
         });
+
+    // A text as its code points, so that a space or another invisible character shows (Issue #1118).
+    private static string CodePoints(string text) =>
+        text.Length == 0 ? "(empty)" : string.Join(' ', text.EnumerateRunes().Select(static rune => $"U+{rune.Value:X4}"));
 
     /// <summary>
     /// UIA reads a node's controlled nodes as ControllerFor, the text of its error message as its FullDescription while it is invalid,

@@ -257,6 +257,65 @@ public sealed class SelectValueTests
     }
 
     /// <summary>
+    /// A frame that moves the focus between two tree selects that take the search allocates nothing with the accessibility tree made:
+    /// the field's name, its label and what is chosen, is built in the tree's buffer and keeps its string while it reads the same
+    /// (design §4.4.1, "The buffer of a name"; PR #1700's review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A select of one at "a1" in a field labelled "Place", and one of many with a1 and a2 checked in a field labelled "Places", both
+    ///   from the tree a (a1, a2) and taking the search; the accessibility tree made.
+    ///
+    /// Steps:
+    /// - 1,000 runs in the windows of <c>PerformanceAssert.DoesNotAllocate</c>, after 200 to warm up: focus the other field and settle.
+    /// - Read the names.
+    ///
+    /// Expected:
+    /// - No allocation; each run moved the focus; "Place a1" and "Places a1 a2".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TreeSelect_WithASearch_FocusMovesAllocateNothing()
+    {
+        var roots = Signal.Create<IReadOnlyList<string>>(["a"]);
+        var children = Signal.Create<IReadOnlyList<string>>(["a1", "a2"]);
+        var value = Signal.Create("a1");
+        var set = Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "a1", "a2" });
+        var search = new TreeSelectOptions<string, string> { Search = true };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Field(Elements.Text("Place"), () => TreeSelect(roots, k => k, _ => children, k => k == "a", value, k => k, Row, search)),
+                Field(Elements.Text("Places"), () =>
+                    TreeMultiSelect(roots, k => k, _ => children, k => k == "a", set, k => k, Row, _ => Box().Width(9), search)
+                )
+            )
+        );
+        _ = app.PumpAndSettle();
+        Element[] boxes = [.. app.FindByRole(SemanticsRole.ComboBox)];
+        int moved = 0;
+
+        void Move(int i)
+        {
+            NodeHandle before = app.Tree.Focus.Focused;
+            Assert.True(app.Focus(boxes[i & 1]));
+            _ = app.PumpAndSettle();
+            moved += app.Tree.Focus.Focused != before ? 1 : 0;
+        }
+
+        for (int i = 0; i < 200; i++)
+        {
+            Move(i);
+        }
+
+        moved = 0;
+        int runs = PerformanceAssert.DoesNotAllocate(1_000, Move);
+        Assert.Equal(runs, moved);
+        Assert.Equal(["Place a1", "Places a1 a2"], Read(app, boxes).Select(read => read.Name));
+
+        static Element Row(TreeRowLook<string> look) => Elements.Text(() => look.Item.Get());
+    }
+
+    /// <summary>
     /// The accessibility tree writes a named combo box's node again with the same value without an allocation.
     /// </summary>
     /// <remarks>
