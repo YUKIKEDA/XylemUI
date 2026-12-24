@@ -335,6 +335,11 @@ internal static partial class LayoutEngine
             known = WithAspectRatio(known with { Height = stretchFit.Height }, ratio).Clamp(min, max);
         }
 
+        // A height left to the content is the box's size but not a definite one for its own layout (CSS Sizing 3 §4.1): a
+        // wrapping column of automatic height breaks its lines at its maximum, or not at all (CSS Flexbox §9.3; Chrome, Issue
+        // #1333). A content keyword measures the content too. The width stays definite: the shrink-to-fit width is the one
+        // the lines of a wrapping row break at.
+        bool heightIsDefinite = !float.IsNaN(known.Height) && !(heightStyle.IsSizingKeyword && heightStyle.Kind != LengthKind.Stretch);
         OptionalSize sized = known;
         if (!known.IsComplete)
         {
@@ -348,11 +353,12 @@ internal static partial class LayoutEngine
         var input = new LayoutInput(
             new OptionalSize(final.Width, final.Height),
             true,
-            true,
+            heightIsDefinite,
             area,
             available,
             SizingMode.ContentSize,
-            RequestedAxis.Both
+            RequestedAxis.Both,
+            KnownHeightIsContentSize: !heightIsDefinite
         );
         _ = LayoutChild(tree, child, in input, commit: true);
         (float marginLeft, float marginRight) = horizontal.ResolveMargins(final.Width);

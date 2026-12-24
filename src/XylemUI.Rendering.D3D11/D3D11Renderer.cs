@@ -3010,6 +3010,15 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         public int SavedFloor;
     }
 
+    /// <summary>
+    /// The test hook for a thread of the stated shaders that fails with an exception that is neither the compiler's nor the
+    /// device's, as <see cref="DllNotFoundException"/> (Issue #1172): starts them on a device with that failure and waits for them.
+    /// </summary>
+    /// <param name="device">The device; the shaders hold a reference to it while they are made.</param>
+    /// <param name="fault">The exception the thread of the first pixel shader throws in place of making it.</param>
+    /// <exception cref="Exception">The first failure of the threads, <paramref name="fault"/> or another.</exception>
+    internal static void StartAndWaitForStatedShaders(ID3D11Device* device, Exception fault) => StatedShaders.Start(device, fault).Wait();
+
     // An image's texture, its view, its size, and the generation of the slot's image it was made of (row IM1); the target of an
     // image the renderer draws into (CaptureInto), none for a decoded one.
     private struct ImageTexture

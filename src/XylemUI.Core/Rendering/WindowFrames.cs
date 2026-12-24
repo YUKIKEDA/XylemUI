@@ -1193,8 +1193,10 @@ internal sealed partial class WindowFrames
         // ShowMotion").
         if (visual.Presence < 1)
         {
+            // A curve that goes below 0 carries the presence below it: the opacity stays at 0, while the scale and the offset follow
+            // the curve (Issue #1165).
             float presence = visual.Presence;
-            opacity *= presence;
+            opacity *= MathF.Max(presence, 0);
             float scale = visual.PresenceScale + ((1 - visual.PresenceScale) * presence);
             if (scale != 1)
             {

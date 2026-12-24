@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
@@ -14,8 +15,13 @@ namespace XylemUI.Generators;
 /// </summary>
 internal sealed class GeneratorSink
 {
+    private const string Extension = ".g.cs";
+
     private readonly SourceProductionContext _sources;
     private readonly ImmutableArray<DiagnosticInfo>.Builder? _diagnostics;
+
+    // Roslyn compares the names of a generator's files with no case, and throws at the second of a name.
+    private readonly HashSet<string> _hintNames = new(StringComparer.OrdinalIgnoreCase);
 
     private GeneratorSink(SourceProductionContext sources, ImmutableArray<DiagnosticInfo>.Builder? diagnostics)
     {
@@ -47,15 +53,22 @@ internal sealed class GeneratorSink
     public static GeneratorSink ForDiagnostics() => new(default, ImmutableArray.CreateBuilder<DiagnosticInfo>());
 
     /// <summary>
-    /// Adds a source when the run writes them.
+    /// Adds a source when the run writes them. A name an earlier file has, also in another case (the classes <c>App</c> and
+    /// <c>APP</c>), takes _2, _3, and so on.
     /// </summary>
-    /// <param name="hintName">The file's name.</param>
+    /// <param name="hintName">The file's name, which ends with <c>.g.cs</c>.</param>
     /// <param name="text">The source.</param>
     public void AddSource(string hintName, string text)
     {
         if (WritesSources)
         {
-            _sources.AddSource(hintName, text);
+            string unique = hintName;
+            for (int n = 2; !_hintNames.Add(unique); n++)
+            {
+                unique = hintName.Substring(0, hintName.Length - Extension.Length) + "_" + n.ToString(CultureInfo.InvariantCulture) + Extension;
+            }
+
+            _sources.AddSource(unique, text);
         }
     }
 

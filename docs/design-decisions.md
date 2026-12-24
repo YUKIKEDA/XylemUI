@@ -410,6 +410,15 @@ Rejected:
   - フォールバックを grapheme cluster ごとに解くため、UAX#29（行 T1）を F1 より先に入れる（GPUI と同じく DirectWrite に範囲ごとに任せ、cluster を切らないことはテストで確かめる。F1 の Grill）
   - DirectWrite のラスタライザが、`Measure` した解析と色のグリフの画素を、`Rasterize` するまでキーごとに保つ（アトラスはフレームの新しいグリフをすべて測ってから描くので、今の形では解析をほとんど作り直す。それでも新しいグリフ 431 個を 1 本で描く時間は、保つ形で 38.3〜43.4 ms、今の形で 38.9〜43.8 ms、絵文字 64 個は 16.1〜26.8 ms と 17.8〜29.5 ms で変わらなかった。5 プロセスずつ、行 T5）
 
+Decision（Issue #1714。設計書 §4.5「編集した時に OS に尋ねる段落」。内部の選択（アプリから見える違いは無い）。オーナーに聞いた決定ではない）:
+  内容だけが変わった葉は、前の内容と比べて、初めと終わりの同じ段落のフォントの run を前の結果から取り、間の段落だけを OS に尋ねる。
+
+Reason:
+  1 文字の入力で尋ねるのは 1 段落で、前の内容と run は `ShapingResult` が元から持つので、葉のメモリは増えない。アプリから見える違いが無いのは、OS に段落を 1 つずつ渡した run が、全体を渡した run と同じだからである（`Split_ByParagraph_GivesTheRunsOfTheWholeText`、`SplitEdited_RandomEdits_EqualASplitOfTheWhole`）。
+
+Rejected:
+  - 段落ごとに、文字列を鍵にして run を持つ（GPUI の `LineLayoutCache` の形）。1 文字の入力で尋ねるのは同じ 1 段落で、段落ごとに約 80〜100 バイト、10,000 行の欄で約 0.8〜1 MB 増える（鍵と run の大きさからの見積もり）。効くのは、すべて置換のように離れた所を 1 度に変える時で、それは操作 1 回の 1 フレームである
+
 リッチテキスト（D9 の Grill、Issue #417、設計書 §4.8）:
 
 Decision:
@@ -1209,6 +1218,13 @@ Rejected:
   - 色の名前を CSS の名前付きの色の最も近いものにする（Avalonia 12.1.4 の `ColorHelper.cs` 63 行目から）（約 140 の文言になり、「PapayaWhip」のような名前は訳しても色が伝わらない。決定（9））
   - テーマの既定の並びで、16 進の欄と数値の欄を出さない（Fluent v9）（数で色を合わせたいアプリが、自分で欄を並べることになる。決定（9））
   - Transfer に「すべて移す」ボタンを置き、見出しのチェックを置かない（MUI v7.3.11 の `TransferList.tsx` 107〜137 行目）（絞り込んだ一部だけを選んで移せず、ボタンが 4 つになる。決定（9））
+  - Fluent の Transfer の移すボタンに、矢印と文字を出す（Ant の `operation.tsx` 38〜56 行目の `rightArrowText`）（オーナーが矢印だけに決定。Issue #1595 のコメント 7976315851）
+  - Fluent の Transfer の 2 つの一覧を、幅が狭い時に縦に並べる（左右のまま半分ずつにすることに決定。同じコメント）
+  - Fluent の Transfer の数を、チェックの外の文字にする（Ant の `list.tsx` 285〜290 行目）（Fluent の Checkbox は文字を押せる範囲に含めるので、外に置くと、文字の無い Checkbox の 8 の余白が数の前に残る。数を押してもすべてをチェックするのは、数がチェックの対象を書いた文字だからである。オーナーが決定、PR #1705 のコメント 7994292424）
+  - Fluent の Transfer の片方向の右の行に、選んだ地と左の棒を出す（Enter で消す相手を決めるだけの選択で、選んだことに意味が無い。提案）
+  - Fluent の Transfer の空の一覧に、Ant の Empty の絵を出す（Fluent v9 に空の一覧の絵が無い。文字だけにする。オーナーが決定、PR #1705 のコメント 7994292424）
+  - Fluent の Transfer の片方向の右の行の削除のボタンを、ポインタを乗せた行だけに出す（キーと読み上げでは見えない物になる。いつも出す。オーナーが決定、PR #1705 のコメント 7994292424）
+  - Fluent の Transfer の枠を `colorNeutralStroke2` に薄くする（オーナーが決定、PR #1705 のコメント 7994292424。今の濃さ `colorNeutralStroke1` のまま）
   - Cascader の検索の結果を最大 50 件にする（Ant）（51 件目から先が出てこない。XylemUI の一覧は見える行だけを作るので、上限が要らない。決定（9））
   - FontPicker の一覧に、アプリが登録したフォントも入れる（決定（9）で OS のものだけに決定。Avalonia の `IFontManagerImpl` の一覧も OS のものだけである）
   - 色の面のキーで、色相・彩度・明度の 3 つとも端から反対の端へ回す（WinUI の `ColorSpectrum.cpp` 204 行目）（決定（10）で色相だけに決定。彩度と明度は輪ではないので、回ると白から黒へ飛ぶ）
@@ -1835,10 +1851,10 @@ Rejected（GridView）:
 
 ---
 
-## FlipView の地の色（行 B4 の実装の 13e）
+## FlipView の地の色と端の矢印（行 B4 の実装の 13e）
 
-Decision（提案（オーナーの確認待ち）。2026-12-23 にコーディネーターが、オーナーの規則 Q10「WinUI の色は役の同じ Fluent 2 のトークンに写す」から決めた。設計書 §13.1「FlipView の値」と「WinUI から写す部品の色」の表）:
-  WinUI の `SolidBackgroundFillColorBase`（FlipView の地）は、`colorNeutralBackground1` に写す。
+Decision（2026-12-23 にオーナーが決定。地は [Issue #1095 のコメント 7993915009](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7993915009)、ハイコントラストの端の矢印は [Issue #1095 のコメント 7998705418](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7998705418)。設計書 §13.1「FlipView の値」と「WinUI から写す部品の色」の表）:
+  WinUI の `SolidBackgroundFillColorBase`（FlipView の地）は、窓の地と同じ `colorNeutralBackground1` に写す。ハイコントラストで端の使えないボタンの矢印は GrayText にする。
 
 Reason:
   `SolidBackgroundFillColorBase` は、WinUI の窓の土台の層の色である。XylemUI のテーマは、窓の土台（`FluentRoot` の根の箱と、Mica を使えない時の単色）をすでに `colorNeutralBackground1` で塗る（Fluent v9 の `FluentProvider` と同じ）。同じ役の色を別のトークンにすると、FlipView の地が窓の地と食い違う。
@@ -1847,6 +1863,7 @@ Rejected:
   - `colorNeutralBackground3`（Light #F5F5F5、Dark #141414）。Fluent の層の名前からは近いが、窓の地と違う色になる。暗は WinUI（#202020）より暗い
   - `colorNeutralBackground2`（Light #FAFAFA、Dark #1F1F1F）。暗は WinUI に近いが、窓の地と違う色になる
   - WinUI の値（Light #F3F3F3、Dark #202020）をそのまま描く。ブランドの色とトークンの上書きが効かない
+  - ハイコントラストの端の矢印を、WinUI の `ControlStrongFillColorDisabledBrush` のとおり ButtonFace にする（`Common_themeresources_any.xaml` 449 行目）。ButtonFace のボタンの地の上で、矢印が見えなくなる
 
 ## 揃えた段のタイル（行 P02e4）
 
@@ -1903,6 +1920,26 @@ Rejected（ドラッグの間のスクロール、Issue #1568。2026-12-23 に�
 
 Rejected（作者の選択。オーナーには聞いていない）:
   - 動かす前の並びをドラッグの始めに写して残す（今の一覧は layout の位置をそのまま読む。写しはスクロールで外へ出た段を作れず、写しの分だけ割り当てが増える）
+
+---
+
+## メイソンリー（行 P02e5）
+
+Decision（行 P02e5 の Grill、Issue #1788。2026-12-23 にオーナーが 8 問をすべて推奨のとおりに決定。答えは [Issue #1788 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1788#issuecomment-7998083437) から 8 件）:
+  列の幅をそろえ、一番低い列に置く。差が許容（既定 16）の中の列は同じ高さとみて順に選ぶ。長さの関数があれば行を作らずに先頭から正確に置き、無ければ跳んだ先から並べ、先頭で列がずれたら並べ直す。Tab と読み上げは番号の順、矢印は 4 つの向きとも画面で近いタイル。挿入・削除では後ろを全部並べ直す。全部の列を占める項目だけを持ち、縦と横の両方を持つ。
+
+Reason:
+  仮想化したメイソンリーは、読んだ上流では WCT の `StaggeredLayout`、flutter_staggered_grid_view 0.8.0、Android の `StaggeredGridLayoutManager`、Compose の `LazyStaggeredGrid` にある。WinUI、Flutter の本体、Avalonia、GTK、GPUI には無い。CSS Grid 3 の `fit-tolerance`（csswg-drafts `f0329ecf`、`css-grid-3/Overview.bs` 788〜870 行目）は、ほぼ同じ高さの列の間で読む順が跳ね返るのを減らす。先頭から全部を作る WCT の形（`StaggeredLayout.cs` 222〜282 行目）は、100 万項目の末尾へ跳ぶと 100 万行を作る。
+
+Rejected（Grill の 8 問）:
+  - いつも一番低い列に置く（WCT と flutter_staggered_grid_view の形。ほぼ同じ高さの列の間で順が跳ね返る）、またはいつも順に回る（CSS の `infinite`。列の長さが大きく離れる）
+  - いつも先頭から並べる（遠くへ跳ぶと前の全部を作る）、またはいつも跳んだ先から並べる（長さの分かるアプリでも、戻るとタイルが列の間で動き、スクロールバーが見積もりになる）
+  - 列ごとに幅を決められる（CSS の `grid-template-columns`。仮想化した上流のどれにも無く、長さの関数が幅を 1 つで受けられない）
+  - 見た目の順で Tab と読み上げを進める（長さが変わると順が変わり、画面に入るたびに位置で並べ直す費用がかかる）
+  - 左右の矢印で番号の前後へ動く（番号の次は、隣の列の離れた高さにあることが多く、押した向きと動く向きが食い違う）
+  - 挿入・削除の後ろの列を保つ（前の長さで後ろの位置が決まるので、保った列と前の変化が食い違う）
+  - 2 列や 3 列にまたがるタイル（CSS の `span n`。読む順が後戻りする、`Overview.bs` 262〜300 行目の例）
+  - 縦だけにする（WCT の形。タイルの格子と揃えた段の向きとそろわない）
 
 ---
 
