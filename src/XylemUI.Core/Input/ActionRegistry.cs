@@ -20,6 +20,11 @@ public static class ActionRegistry
     private static readonly Dictionary<string, ActionArgumentSetter> Setters = new(StringComparer.Ordinal);
     private static readonly Dictionary<Type, Func<IAction, IAction, bool>> Comparers = [];
     private static readonly Dictionary<string, Func<string>> Titles = new(StringComparer.Ordinal);
+
+    // The names of the actions of parts, registered when the part is first made, and the shapes of their arguments
+    // (Declare); and the rows added by such a name before, by the name.
+    private static readonly Dictionary<string, string?> Declared = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, List<KeyBinding>> Waiting = new(StringComparer.Ordinal);
     private static System.Collections.ObjectModel.ReadOnlyCollection<string>? _names;
 
     /// <summary>
@@ -28,9 +33,10 @@ public static class ActionRegistry
     /// </summary>
     /// <remarks>
     /// The list is made again only after a registration adds a name; reading it again returns the same list and allocates nothing.
-    /// A list read before a registration keeps the names it had. A read of the made list takes no lock, so that another thread in
-    /// the registry does not make it wait: the first wait on a lock makes the lock's wait event, which a CI run counted as 280
-    /// bytes in one read (Issue #1781).
+    /// A list read before a registration keeps the names it had. The names of the parts' actions are in it from the module
+    /// initializer on, before the parts are made (<see cref="TryCreate(string, out IAction?)"/>). A read of the made list takes no
+    /// lock, so that another thread in the registry does not make it wait: the first wait on a lock makes the lock's wait event,
+    /// which a CI run counted as 280 bytes in one read (Issue #1781).
     /// </remarks>
     public static IReadOnlyList<string> Names => Volatile.Read(ref _names) ?? MakeNames();
 
@@ -43,7 +49,7 @@ public static class ActionRegistry
             System.Collections.ObjectModel.ReadOnlyCollection<string>? made = _names;
             if (made is null)
             {
-                string[] names = [.. ByName.Keys];
+                string[] names = [.. Declared.Keys, .. ByName.Keys.Where(static name => !Declared.ContainsKey(name))];
                 Array.Sort(names, StringComparer.Ordinal);
                 made = Array.AsReadOnly(names);
                 Volatile.Write(ref _names, made);
@@ -71,6 +77,7 @@ public static class ActionRegistry
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentNullException.ThrowIfNull(actionType);
         ArgumentNullException.ThrowIfNull(create);
+        List<KeyBinding>? rows = null;
 
         // The type is not checked against what create makes in a release build: only the generated table calls this, and it
         // passes typeof of the type it news. A debug build checks it, which makes an action once.
@@ -100,11 +107,131 @@ public static class ActionRegistry
 
             ByName.Add(name, create);
             ByType.Add(actionType, name);
-            Volatile.Write(ref _names, null);
+            if (!Declared.ContainsKey(name))
+            {
+                Volatile.Write(ref _names, null);
+            }
+
             if (set is not null)
             {
                 Setters.Add(name, set);
             }
+
+            // The rows that wait for the name get their actions below, out of the lock: making one runs the setter, and telling a
+            // keymap sets a signal.
+            _ = Waiting.Remove(name, out rows);
+        }
+
+        if (rows is not null)
+        {
+            foreach (KeyBinding row in rows)
+            {
+                Give(row);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Declares the names of the actions of a package's parts, which are registered when the part is first made (design §7,
+    /// "使わない部品の動作を exe に入れない"), with the names and kinds of their arguments: <see cref="Names"/> lists them from the
+    /// start, and a row added by such a name waits for its action. The table the source generator writes for
+    /// <c>XylemUI.Primitives</c> calls it.
+    /// </summary>
+    /// <param name="names">The names.</param>
+    /// <param name="shapes">For each name, its arguments as <c>name:kind</c> separated by commas, an enum's kind as
+    /// <c>enum=A|B</c>; <see langword="null"/> for an action with none.</param>
+    internal static void Declare(string[] names, string?[] shapes)
+    {
+        lock (Gate)
+        {
+            for (int i = 0; i < names.Length; i++)
+            {
+                Declared[names[i]] = shapes[i];
+            }
+
+            Volatile.Write(ref _names, null);
+        }
+    }
+
+    /// <summary>
+    /// Returns whether a row can wait for the action of a name: the name is declared and not registered yet, and each argument is
+    /// one of the action's with a value of its kind (design §7, "引数の打ち間違い").
+    /// </summary>
+    /// <param name="name">The action's name.</param>
+    /// <param name="arguments">The arguments.</param>
+    /// <param name="error">What was wrong with an argument; <see langword="null"/> when nothing was, or the name is not declared.</param>
+    /// <returns>Whether the row can wait.</returns>
+    internal static bool CanWait(string name, ReadOnlySpan<KeyValuePair<string, string>> arguments, out string? error)
+    {
+        string? shape;
+        lock (Gate)
+        {
+            if (!Declared.TryGetValue(name, out shape) || ByName.ContainsKey(name))
+            {
+                error = null;
+                return false;
+            }
+        }
+
+        foreach (KeyValuePair<string, string> argument in arguments)
+        {
+            if (!ActionArgumentShapes.Takes(shape, argument.Key, argument.Value))
+            {
+                error = $"The action '{name}' has no argument '{argument.Key}' that takes '{argument.Value}'.";
+                return false;
+            }
+        }
+
+        error = null;
+        return true;
+    }
+
+    /// <summary>
+    /// Holds a row added by a name until its action is registered; a row whose action was registered meanwhile gets it at once.
+    /// </summary>
+    /// <param name="row">The row.</param>
+    internal static void Wait(KeyBinding row)
+    {
+        string name = row.ActionName!;
+        lock (Gate)
+        {
+            if (!ByName.ContainsKey(name))
+            {
+                if (!Waiting.TryGetValue(name, out List<KeyBinding>? rows))
+                {
+                    rows = [];
+                    Waiting.Add(name, rows);
+                }
+
+                rows.Add(row);
+                return;
+            }
+        }
+
+        Give(row);
+    }
+
+    /// <summary>
+    /// Stops holding a row taken out of its keymap.
+    /// </summary>
+    /// <param name="row">The row.</param>
+    internal static void StopWaiting(KeyBinding row)
+    {
+        lock (Gate)
+        {
+            if (Waiting.TryGetValue(row.ActionName!, out List<KeyBinding>? rows))
+            {
+                _ = rows.Remove(row);
+            }
+        }
+    }
+
+    // Makes a waiting row's action from its name and arguments, which CanWait checked, and tells its keymap.
+    private static void Give(KeyBinding row)
+    {
+        if (TryCreate(row.ActionName!, row.Arguments, out IAction? action, out _) && row.Resolve(action))
+        {
+            row.Owner?.RowResolved();
         }
     }
 
@@ -113,7 +240,8 @@ public static class ActionRegistry
     /// </summary>
     /// <param name="name">The name.</param>
     /// <param name="action">The action; <see langword="null"/> when no type has the name.</param>
-    /// <returns>Whether a type has the name.</returns>
+    /// <returns>Whether a type has the name. A part's action is registered when the part is first made in the process (design §7,
+    /// "使わない部品の動作を exe に入れない"); until then its name is in <see cref="Names"/>, and this returns false.</returns>
     public static bool TryCreate(string name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IAction? action)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -135,7 +263,8 @@ public static class ActionRegistry
     /// <param name="name">The action's name.</param>
     /// <param name="arguments">The arguments.</param>
     /// <param name="action">The action; <see langword="null"/> when it could not be made.</param>
-    /// <param name="error">What was wrong: no such action, no such argument, or a value that is not of the argument's type.</param>
+    /// <param name="error">What was wrong: no such action, an action of a part that was not made yet in the process, no such argument,
+    /// or a value that is not of the argument's type.</param>
     /// <returns>Whether the action was made with every argument.</returns>
     public static bool TryCreate(
         string name,
@@ -156,7 +285,15 @@ public static class ActionRegistry
         action = null;
         if (create is null)
         {
-            error = $"No action is named '{name}'.";
+            bool declared;
+            lock (Gate)
+            {
+                declared = Declared.ContainsKey(name);
+            }
+
+            error = declared
+                ? $"The action '{name}' belongs to a part that has not been made yet in this process, so it cannot be made."
+                : $"No action is named '{name}'.";
             return false;
         }
 

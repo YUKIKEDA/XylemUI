@@ -21,8 +21,9 @@ public sealed record ColorHexFieldOptions
 
     /// <summary>
     /// Gets a value indicating whether the field writes and reads the alpha: <see langword="true"/> writes it after the blue, as
-    /// <c>#RRGGBBAA</c>, and reads 3, 4, 6, or 8 digits; <see langword="false"/>, the default, writes <c>#RRGGBB</c> and reads 3 or 6
-    /// digits, so that the user cannot set an alpha the field does not show (design §13.1, "色の選択のテーマ").
+    /// <c>#RRGGBBAA</c>, and reads the alpha of 4 and 8 digits; <see langword="false"/>, the default, writes <c>#RRGGBB</c> and
+    /// reads 4 and 8 digits as their color alone, dropping the alpha, so that the user cannot set an alpha the field does not show
+    /// (design §13.1, "色の選択のテーマ").
     /// </summary>
     public bool IncludeAlpha { get; init; }
 
