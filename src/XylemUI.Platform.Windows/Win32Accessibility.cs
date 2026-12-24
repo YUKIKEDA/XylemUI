@@ -156,18 +156,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             return;
         }
 
-        foreach (AccessibilityChange change in changes)
-        {
-            if (change.Kind != AccessibilityChangeKind.Removed)
-            {
-                _pending.Add(change.Id);
-            }
-            else
-            {
-                _ = _expanded.Remove(change.Id.Value);
-            }
-        }
-
+        AddPending(changes);
         Push();
     }
 
@@ -314,6 +303,14 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     /// <param name="node">The node.</param>
     /// <returns>The role.</returns>
     internal static byte RoleOf(AccessibilityNode node) =>
+        node.TextPart switch
+        {
+            TextRunPart.Container => AccessKit.RoleGenericContainer,
+            TextRunPart.Run => AccessKit.RoleTextRun,
+            _ => RoleOfRole(node),
+        };
+
+    private static byte RoleOfRole(AccessibilityNode node) =>
         node.Role switch
         {
             SemanticsRole.Window => AccessKit.RoleWindow,
@@ -418,6 +415,27 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         }
 
         return MakeWholeTree(StartTree());
+    }
+
+    /// <summary>
+    /// Makes the update that gives AccessKit the whole tree. The caller owns the update.
+    /// </summary>
+    /// <returns>The update.</returns>
+    internal nint MakeWholeUpdate() => MakeWholeTree(_tree.Accessibility.Root!);
+
+    private void AddPending(ReadOnlySpan<AccessibilityChange> changes)
+    {
+        foreach (AccessibilityChange change in changes)
+        {
+            if (change.Kind != AccessibilityChangeKind.Removed)
+            {
+                _pending.Add(change.Id);
+            }
+            else
+            {
+                _ = _expanded.Remove(change.Id.Value);
+            }
+        }
     }
 
     private AccessibilityNode StartTree()
@@ -552,30 +570,10 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     private void PushTree(nint update, AccessibilityNode node)
     {
         PushNode(update, node);
-        foreach (AccessibilityNode child in node.Children)
+        int count = node.SentCount;
+        for (int i = 0; i < count; i++)
         {
-            PushTree(update, child);
-        }
-
-        foreach (AccessibilityNode link in node.Links)
-        {
-            PushTree(update, link);
-        }
-
-        if (node.SyntheticCount > 0)
-        {
-            foreach (AccessibilityNode drawn in node.Synthetic)
-            {
-                PushTree(update, drawn);
-            }
-        }
-
-        if (node.OutlineCount > 0)
-        {
-            foreach (AccessibilityNode item in node.Outline)
-            {
-                PushTree(update, item);
-            }
+            PushTree(update, node.SentAt(i));
         }
     }
 
@@ -659,6 +657,10 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
                 SetText(made, node.NameText, TextProperty.Value);
             }
         }
+        else if (node.Value is { } value && node.Role == SemanticsRole.Edit && (node.States & AccessibilityStates.Password) != 0)
+        {
+            SetPasswordValue(made, value);
+        }
         else
         {
             SetText(made, node.Value, TextProperty.Value);
@@ -729,7 +731,82 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         }
 
         SetChildren(made, node, node.Children.Count);
+        SetTextRuns(made, node);
         return made;
+    }
+
+    // A text field's selection in its runs and the action that sets it, and a run's text, characters, words, and line (design §4.4.1,
+    // "The shape P02g2 adds"). AccessKit copies each array before it returns.
+    private static void SetTextRuns(nint made, AccessibilityNode node)
+    {
+        if (node.TextRuns is { } field)
+        {
+            TextRunSelection selection = field.Selection;
+            AccessKit.NodeSetTextSelection(
+                made,
+                new AccessKit.TextSelection(
+                    new AccessKit.TextPosition(selection.Anchor.Value, (nuint)selection.AnchorCharacter),
+                    new AccessKit.TextPosition(selection.Focus.Value, (nuint)selection.FocusCharacter)
+                )
+            );
+            AccessKit.NodeAddAction(made, AccessKit.ActionSetTextSelection);
+            return;
+        }
+
+        if (node.TextPart != TextRunPart.Run || node.Parent?.Parent?.TextRuns is not { } runs)
+        {
+            return;
+        }
+
+        TextRuns built = runs.Builder;
+        int index = node.TextRunIndex;
+        TextRuns.Run run = built[index];
+        ReadOnlySpan<byte> value = built.Value(run);
+        ReadOnlySpan<byte> lengths = built.CharacterLengths(run);
+        ReadOnlySpan<byte> words = built.WordStarts(run);
+        ReadOnlySpan<float> positions = built.CharacterPositions(run);
+        ReadOnlySpan<float> widths = built.CharacterWidths(run);
+
+        // The references, not the spans, are pinned: an empty span pins to null, and Rust takes no null slice, also of no length; the
+        // builder's spans all point into its buffers.
+        fixed (byte* text = &MemoryMarshal.GetReference(value))
+        {
+            AccessKit.NodeSetValue(made, text, (nuint)value.Length);
+        }
+
+        fixed (byte* length = &MemoryMarshal.GetReference(lengths))
+        {
+            AccessKit.NodeSetCharacterLengths(made, (nuint)lengths.Length, length);
+        }
+
+        fixed (byte* word = &MemoryMarshal.GetReference(words))
+        {
+            AccessKit.NodeSetWordStarts(made, (nuint)words.Length, word);
+        }
+
+        // A password field's runs give no characters' places: their widths would tell the characters a shown text has.
+        if (!built.Masked)
+        {
+            fixed (float* position = &MemoryMarshal.GetReference(positions))
+            {
+                AccessKit.NodeSetCharacterPositions(made, (nuint)positions.Length, position);
+            }
+
+            fixed (float* width = &MemoryMarshal.GetReference(widths))
+            {
+                AccessKit.NodeSetCharacterWidths(made, (nuint)widths.Length, width);
+            }
+        }
+
+        if (run.ContinuesOnNext && index + 1 < runs.Nodes.Count)
+        {
+            AccessKit.NodeSetNextOnLine(made, runs.Nodes[index + 1].Id.Value);
+        }
+
+        if (index > 0 && built[index - 1].ContinuesOnNext)
+        {
+            AccessKit.NodeSetPreviousOnLine(made, runs.Nodes[index - 1].Id.Value);
+        }
     }
 
     // The actions a node takes (design §4.4.1, "States and actions"): Focus for a node that takes the focus, Click for one with
@@ -993,6 +1070,16 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             case AccessKit.ActionScrollRight:
                 accessibility.Scroll(node, ScrollStep.LineRight, UnitOf(request), Input);
                 break;
+            case AccessKit.ActionSetTextSelection when request->Data.HasValue != 0 && request->Data.Value.Tag == AccessKit.ActionDataSetTextSelection:
+                AccessKit.TextSelection selection = request->Data.Value.Value.Selection;
+                _ = accessibility.SelectText(
+                    node,
+                    new AccessibilityNodeId(selection.Anchor.Node),
+                    (int)Math.Min(selection.Anchor.CharacterIndex, int.MaxValue),
+                    new AccessibilityNodeId(selection.Focus.Node),
+                    (int)Math.Min(selection.Focus.CharacterIndex, int.MaxValue)
+                );
+                break;
             case AccessKit.ActionSetScrollOffset when request->Data.HasValue != 0 && request->Data.Value.Tag == AccessKit.ActionDataSetScrollOffset:
                 // The point is in the node's logical coordinates, as its scroll_x and scroll_y are written.
                 accessibility.SetScrollOffset(node, new Vector2((float)request->Data.Value.Value.X, (float)request->Data.Value.Value.Y), Input);
@@ -1210,41 +1297,27 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     // Gives a node of AccessKit the first children of a node, and all it holds besides its children.
     private void SetChildren(nint made, AccessibilityNode node, int children)
     {
-        int drawn = node.SyntheticCount;
-        int nested = node.OutlineCount;
-        int count = children + node.Links.Count + drawn + nested;
-        if (count == 0)
+        int first = node.Children.Count;
+        int others = node.SentCount - first;
+        if (children + others == 0)
         {
             return;
         }
 
-        GrowChildren(count);
+        GrowChildren(children + others);
         bool someKept = _tree.HasAccessibilityTree && _tree.Accessibility.KeptButtons.Length > 0;
-        int held = 0;
+        int count = 0;
         for (int i = 0; i < children; i++)
         {
             if (!someKept || KeptIndex(node.Children[i]) < 0)
             {
-                _children[held++] = node.Children[i].Id.Value;
+                _children[count++] = node.Children[i].Id.Value;
             }
         }
 
-        count -= children - held;
-
-        for (int i = 0; i < node.Links.Count; i++)
+        for (int i = 0; i < others; i++)
         {
-            _children[held + i] = node.Links[i].Id.Value;
-        }
-
-        for (int i = 0; i < drawn; i++)
-        {
-            _children[held + node.Links.Count + i] = node.Synthetic[i].Id.Value;
-        }
-
-        // A virtualized list's items nested under the node (design §4.4.1, "A flattened tree") come last.
-        for (int i = 0; i < nested; i++)
-        {
-            _children[held + node.Links.Count + drawn + i] = node.Outline[i].Id.Value;
+            _children[count++] = node.SentAt(first + i).Id.Value;
         }
 
         // AccessKit copies the ids before it returns; the array is pinned for the call.
@@ -1303,6 +1376,49 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
                     AccessKit.NodeSetAuthorId(made, bytes, (nuint)length);
                     break;
             }
+        }
+    }
+
+    // Writes the value the app gives a password field masked: a value of one repeated character as it is, any other as one U+2022 for
+    // each character. AccessKit masks by that rule only while the field has no runs, or runs whose characters differ
+    // (accesskit_consumer 0.39.2's `accesskit_consumer/src/node.rs`, lines 873 to 891): beside runs of bullets, or of an empty text, it
+    // gives the value as it is.
+    private void SetPasswordValue(nint made, string value)
+    {
+        int count = 0;
+        bool differs = false;
+        Rune first = default;
+        foreach (Rune character in value.EnumerateRunes())
+        {
+            if (count++ == 0)
+            {
+                first = character;
+            }
+
+            differs |= character != first;
+        }
+
+        if (!differs)
+        {
+            SetText(made, value, TextProperty.Value);
+            return;
+        }
+
+        ReadOnlySpan<byte> bullet = "\u2022"u8;
+        int length = count * bullet.Length;
+        if (_text.Length < length)
+        {
+            _text = new byte[Math.Max(length, _text.Length * 2)];
+        }
+
+        for (int i = 0; i < length; i += bullet.Length)
+        {
+            bullet.CopyTo(_text.AsSpan(i));
+        }
+
+        fixed (byte* bytes = _text)
+        {
+            AccessKit.NodeSetValue(made, bytes, (nuint)length);
         }
     }
 

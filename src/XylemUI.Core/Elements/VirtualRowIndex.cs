@@ -27,7 +27,8 @@ internal static class VirtualRowIndex
             return asked;
         }
 
-        Signal<int> made = Signal.Create(_making.Index);
+        // The row's item and place are the block's, not state of the row: made with no key, they are never kept by a hot reload.
+        Signal<int> made = new(_making.Index, null);
         _making = new Making(true, _making.Index, made);
         return made;
     }
