@@ -141,10 +141,7 @@ internal sealed unsafe class Win32FileDialog
     // The ticks a close waits for the dialog's first folder before it tries anyway: a dialog that never reports one still closes.
     private const int ReadyWaitTicks = 20;
 
-    // The ticks a Close that succeeded is asked again while Show has not returned: the safety net has an end.
-    private const int RepeatTicks = 10;
-
-    // The Closes that succeeded before the dialog is also cancelled through its window (PostCancel).
+    // The Closes that succeeded before the dialog is cancelled through its window (PostCancel) at each tick, until Show returns.
     private const int CancelAfterRepeats = 2;
 
     // The cancel the user's own gives: Show returns it, and the dialog has no result (Microsoft Learn's IModalWindow::Show).
@@ -234,15 +231,24 @@ internal sealed unsafe class Win32FileDialog
     {
         Win32FileDialog? dialog = _current;
 
-        // The timer's message comes when the dialog's loop is idle. A close waits for the dialog's first folder (_ready), or tries
-        // anyway after ReadyWaitTicks; a Close that failed is asked again, and one that succeeded only RepeatTicks more times.
-        if (dialog is not { _closeRequested: true, _dialog: not null } || dialog._repeats > RepeatTicks)
+        // The timer's message comes when the dialog's loop is idle; with no close requested, a tick does nothing. A close waits for
+        // the dialog's first folder (_ready), or tries anyway after ReadyWaitTicks; a Close that failed is asked again.
+        if (dialog is not { _closeRequested: true, _dialog: not null })
         {
             return;
         }
 
         if (!dialog._ready && ++dialog._waitedTicks < ReadyWaitTicks)
         {
+            return;
+        }
+
+        // The cancel through the window is posted again at each tick until Show returns and the timer is killed: on a runner of
+        // GitHub Actions the dialog left a posted command unanswered for about 1 s after it showed (CI run 51481087981 of PR #1641),
+        // and a slower PC can take longer.
+        if (dialog._repeats >= CancelAfterRepeats)
+        {
+            dialog.PostCancel();
             return;
         }
 

@@ -396,6 +396,64 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
             Assert.True(IsWindowEnabled(window.Hwnd) != BOOL.FALSE);
         });
 
+    /// <summary>
+    /// A token cancelled as soon as the dialog's window shows closes it however long the dialog leaves the first cancels unanswered,
+    /// and the cancels through its window stop once it has closed (design §6.0.3, "取り消し").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Windows host and a shown window on the UI thread; the watchdog stops the loop after 5 s.
+    ///
+    /// Steps:
+    /// - Open a file dialog owned by the window with a token; cancel the token once the dialog's window shows. Run the loop until the
+    ///   task completes; read the number of cancels posted to the dialog's window, run the loop 500 ms more, and read it again.
+    ///
+    /// Expected:
+    /// - The task completed before the watchdog with null, and the dialog's thread has no visible window left.
+    /// - The number of cancels posted did not change after the task completed.
+    /// </remarks>
+    [Fact]
+    [Trait("Category", "OsTiming")]
+    public void TokenCancelledAsTheWindowShows_ClosesIt_AndTheCancelsStopAfter() =>
+        ui.Invoke(() =>
+        {
+            using var app = new Win32PlatformApp();
+            using var window = new Win32Window("owner", 200, 100);
+            window.Show();
+            using var trace = new DialogTrace();
+            Win32FileDialogs dialogs = trace.Dialogs(window);
+            using var close = new CancellationTokenSource();
+            Task<string[]?>? shown = null;
+            using var watchdog = new LoopWatchdog();
+            using var ticker = new WakeTicker(TimeSpan.FromMilliseconds(20));
+            LoopTestHelpers.RunLoop(
+                watchdog,
+                () =>
+                {
+                    if (!close.IsCancellationRequested && trace.Windows().Count > 0)
+                    {
+                        trace.Mark("token cancelled");
+                        close.Cancel();
+                    }
+
+                    return trace.Completed(shown);
+                },
+                () => shown = dialogs.ShowAsync(new FileDialogRequest(FileDialogKind.OpenFile, new OpenFileOptions()), close.Token)
+            );
+
+            bool expired = watchdog.Expired;
+            trace.CloseLeftOpen(close, shown);
+            int postedAtTheEnd = trace.CancelsPosted;
+            long after = Environment.TickCount64 + 500;
+            using var settle = new LoopWatchdog();
+            LoopTestHelpers.RunLoop(settle, () => Environment.TickCount64 >= after, () => { });
+            Assert.False(expired, trace.ToString());
+            Assert.True(shown!.IsCompletedSuccessfully, trace.ToString());
+            Assert.Null(shown.Result);
+            Assert.Empty(trace.Windows());
+            Assert.Equal(postedAtTheEnd, trace.CancelsPosted);
+        });
+
     // The visible top-level windows of a thread.
     private static unsafe List<HWND> VisibleWindows(uint thread) => ThreadWindows(thread, &AddVisible);
 
@@ -463,6 +521,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
         private uint _thread;
         private int _windowCount = -1;
         private bool _completed;
+        private int _cancelsPosted;
 
         // The host, whose dialog's thread and every close are marked.
         public Win32FileDialogs Dialogs(Win32Window owner) =>
@@ -476,7 +535,11 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                 },
                 CloseCalling = () => Mark("Close called"),
                 CloseAttempted = result => Mark($"Close returned 0x{result:X8}"),
-                CancelPosted = posted => Mark("posted " + posted),
+                CancelPosted = posted =>
+                {
+                    _ = Interlocked.Increment(ref _cancelsPosted);
+                    Mark("posted " + posted);
+                },
                 Ready = () =>
                 {
                     Mark("first folder");
@@ -486,6 +549,9 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
 
         // Whether the dialog reported its first folder, from when it takes a press and a close.
         public bool Ready => _ready.IsSet;
+
+        // The cancels posted to the dialog's window or the window in front of it, from the dialog's thread.
+        public int CancelsPosted => Volatile.Read(ref _cancelsPosted);
 
         // Whether the dialog's thread has started.
         public bool Started => _started.IsSet;
