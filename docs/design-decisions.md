@@ -4823,3 +4823,20 @@ Rejected:
   - NuGet の .NET の包み `Microsoft.Web.WebView2.Core` で COM を呼ぶ（2026-12-23 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7999008541 。行 NV0 で、包みを使う exe は NativeAOT で発行できたが、ILC が包みの中に IL2104・IL3000・IL3002 を出し、走らせると環境を作る最初の呼び出しが「COM Interop requires ComWrapper instance registered for marshalling.」の `NotSupportedException` を投げた。動かすには `ComWrappers.RegisterForMarshalling` の COM ラッパーを書き、包みが型を変える先のインターフェイスをすべて実装し、handler ごとに vtable を作る。包み 1.0.3912.50 には `ICoreWebView2` で始まる名前が 443 個、うち handler が 89 個ある。試作は、関数ポインターと `[UnmanagedCallersOnly]` の handler で自分で宣言し、7 つのインターフェイス、429 行で足りた。Microsoft の公式の NativeAOT の対応は検索で見つからず、WebView2Feedback の issue の一覧は読んでいない。Avalonia も包みを使わず COM を直に呼ぶ。設計書 §5.0.6 の 11）
   - ローダーを C# で書き直す（公式のローダーのソースは無く、書き直した例の jchv/OpenWebView2Loader@fb3a1687 は文書に無い `EmbeddedBrowserWebView.dll` の出口を呼ぶ（`Source/WebView2Loader.cpp` 633〜665 行目）。ランタイムの更新で壊れうる）
   - XylemUI の中で AccessKit の根を包む provider を持つ（根の provider は外に出ない作りで、`accesskit_windows` 0.35.1 の `adapters/windows/src/adapter.rs` 618〜626 行目。`WM_GETOBJECT` の答え方から書き直し、AccessKit を上げるたびに確かめる。同じ問題は macOS にもある、AccessKit の issue #859）
+
+## 編集できる表の操作（行 DG1、Issue #1822）
+
+Decision（2026-12-24 にオーナーが決定、[Issue #1822 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8013630460) ほか 8 つ。設計書 §13.1「編集できる表」）:
+  編集は F2 か今のセルの 2 度目の押下で始め、文字キーでは始めない。誤った値は、直すか Esc を押すまでそのセルに残す。表が見出しに絞り込みの操作を持ち、値の一覧だけを出す。行のグループと列の固定を v1 に入れ、どちらもアプリが決める。選ぶのは行で、編集のための今のセルを 1 つ持つ。
+
+Reason:
+  WinUI の表（Windows Community Toolkit の DataGrid、TableView）を使う人が知っている形で、矢印で動く途中のキーや日本語の入力の最初の字が値を消さない。誤った値を前の値に戻すと、打った文字が消える。絞り込みの操作を表が持てば、アプリが作らなくても使う人が絞れる。
+
+Rejected:
+  - 文字キーで編集を始め、打った字で値を置き換える（表計算ソフトの形）。動く途中のキーで値が消える
+  - 誤った値を前の値に戻して知らせる。打った文字が消え、どこが誤りかをその場で直せない
+  - 絞り込みを条件の関数だけにし、操作の部品をアプリに任せる（TableView、DataGrid、Fluent v9 の形）。アプリごとに作り直しになる
+  - 数と日付の絞り込みに条件の欄を出す。列ごとに操作が変わる。条件はアプリの関数で絞れる
+  - グループと固定を別の行に回す。横に長い表で名前の列が流れ、グループで畳めない
+  - 使う人が列を固定する、見出しをドラッグしてグループにする。どの列が残るか、何でまとまるかがアプリの意図と離れる
+  - セルと範囲を選ぶ（表計算ソフトの形）。1 行が 1 つのデータの表で、使う人は行で選ぶ
