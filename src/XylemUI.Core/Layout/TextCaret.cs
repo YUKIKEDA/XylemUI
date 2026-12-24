@@ -256,6 +256,21 @@ internal static class TextCaret
     /// <returns>Whether the leaf has lines.</returns>
     public static bool HasLines(TextLeaf leaf) => Committed(leaf) is { Lines.Length: > 0 };
 
+    /// <summary>
+    /// Returns the lines and glyphs a leaf's last layout committed, which the accessibility tree's text runs are placed by.
+    /// </summary>
+    /// <param name="leaf">The text leaf.</param>
+    /// <returns>The layout; <see langword="null"/> before the leaf is laid out.</returns>
+    public static LineLayoutResult? CommittedLayout(TextLeaf leaf) => Committed(leaf);
+
+    /// <summary>
+    /// Returns a committed line's height, as the measurement stacks the lines.
+    /// </summary>
+    /// <param name="leaf">The text leaf, laid out.</param>
+    /// <param name="line">The line.</param>
+    /// <returns>The height.</returns>
+    public static float LineHeight(TextLeaf leaf, in LaidLine line) => LayoutEngine.TextLine(leaf, leaf.Shaped!.Result!, line.Span).Height;
+
     // What trimming the committed lines hid (design §4.13); nothing for a leaf that is not trimmed.
     private static TrimmedText CommittedTrim(TextLeaf leaf) => leaf.LineBreaks is { Committed: >= 0 } cache ? cache[cache.Committed].Trim : default;
 

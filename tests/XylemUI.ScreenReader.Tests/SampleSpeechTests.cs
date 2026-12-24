@@ -932,6 +932,47 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B2b's Fluent cascader is a combo box named by the path chosen; Down opens its columns, a tree whose items are read with
+    /// their level and place, and Esc closes them with the value kept and the focus back on the box.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Columns, whose cascader after the column view has the value Music / Albums.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab past the column view to the cascader; press Down; press Escape.
+    ///
+    /// Expected:
+    /// - The box: a collapsed combo box named "Music / Albums".
+    /// - Down: the item Albums, level 2, 1 of 2, in a tree view.
+    /// - Escape: the collapsed combo box "Music / Albums" again.
+    ///
+    /// Albums is the selected row of its column, since the columns open on the path chosen; NVDA says nothing of the state of a
+    /// focused selected tree item and "not selected" for one that is not, as the column view's case reads its path rows, so the
+    /// expected words have neither. ColumnsSampleTests checks the state itself.
+    /// </remarks>
+    /// <param name="locale">The run's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Cascader_OpenedWithTheKeys_ReadsTheBoxAndTheItems(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        int box = keys.Add("tab");
+        int open = keys.Add("down");
+        int closed = keys.Add("escape");
+
+        SpeechLog log = NvdaRun.Run("Columns", locale, keys.Text);
+
+        log.AssertSaid(box, "Music / Albums コンボボックス 折りたたみ", "Music / Albums combo box collapsed");
+        log.AssertSaid(open, "ツリービュー", "tree view");
+        log.AssertSaid(open, "レベル2 Albums 1の2", "level 2 Albums 1 of 2");
+        log.AssertSaid(closed, "Music / Albums コンボボックス 折りたたみ", "Music / Albums combo box collapsed");
+    }
+
+    /// <summary>
     /// Row B4's Fluent flip view (13e) is a list whose current page is read with its place, and the keys show the page after.
     /// </summary>
     /// <remarks>
@@ -1196,6 +1237,7 @@ public sealed class SampleSpeechTests
         string button = log.InLocale("ボタン", "button");
         string dialog = log.InLocale("ダイアログ", "dialog");
         string edit = log.InLocale("エディット", "edit");
+        string blank = log.InLocale("ブランク", "blank");
         string cancel = log.InLocale("キャンセル", "Cancel");
         string close = log.InLocale("閉じる", "Close");
         string about = log.InLocale("Dialogs について", "About Dialogs");
@@ -1223,8 +1265,8 @@ public sealed class SampleSpeechTests
             ($"Saved {dialog} The file report.txt is saved.", $"OK {button}", [$"OK {button}"], $"Message {button}"),
             (
                 $"Rename {dialog}",
-                $"The new name of report.txt. {edit}",
-                [$"OK {button}", $"{cancel} {button}", $"The new name of report.txt. {edit}"],
+                $"The new name of report.txt. {edit} {blank}",
+                [$"OK {button}", $"{cancel} {button}", $"The new name of report.txt. {edit} {blank}"],
                 $"Prompt {button}"
             ),
             ($"Settings {dialog} Settings\nThe settings of the sample.", $"Close {button}", [$"Close {button}"], $"Drawer {button}"),
@@ -1572,13 +1614,14 @@ public sealed class SampleSpeechTests
     ///
     /// Steps:
     /// - Press Shift+Tab twice, to the time picker's last segment, and once more, to the date picker's field.
-    /// - Press Enter, which opens the popup at its first column; press Down, then Right to the next column; press Escape.
+    /// - Press Enter, which opens the popup at its first column; press Down, then Right to the next column; press End, which jumps past
+    ///   every row made; press Escape.
     ///
     /// Expected:
     /// - The group Time and its minutes, a spin button at 05; the button Date with "2000年 1月 5日" ("January 5 2000").
     /// - The dialog "日付の選択" ("Select date") and its first column, a list: 年 in ja, Month in en, with its value, 2000年 or
     ///   January; Down reads the row reached, 2001年 or February; Right reads the next column's list, 月 or Day, with its value, 1月 or
-    ///   5; Escape reads the button with its value, which has not changed.
+    ///   5; End reads the column's last row, 12月 or 31; Escape reads the button with its value, which has not changed.
     /// - Each row is read with its place in one cycle of its column and the count of the cycle: 12 months, 31 days, and the 201 years
     ///   from 100 before today's to 100 after.
     /// </remarks>
@@ -1595,6 +1638,7 @@ public sealed class SampleSpeechTests
         _ = keys.Add("wait:400");
         int down = keys.Add("down");
         int next = keys.Add("right");
+        int last = keys.Add("end");
         int closed = keys.Add("escape");
 
         SpeechLog log = NvdaRun.Run("Calendar", locale, keys.Text);
@@ -1608,6 +1652,7 @@ public sealed class SampleSpeechTests
         log.AssertSaid(down, $"2001年 {years + 1}の201", "February 2 of 12");
         log.AssertSaid(next, "月 リスト", "Day list");
         log.AssertSaid(next, "1月 1の12", "5 5 of 31");
+        log.AssertSaid(last, "12月 12の12", "31 31 of 31");
         log.AssertSaid(closed, "Date ボタン 2000年 1月 5日 折りたたみ", "Date button January 5 2000 collapsed");
     }
 
@@ -1672,8 +1717,9 @@ public sealed class SampleSpeechTests
     /// - Tab away from 150 reads its problem "150 は範囲（0〜100）の外です。" ("150 is outside the range 0 to 100."), and back on
     ///   Quantity it is read after the value: the problem is the description. The invalid state gives no word: Windows gets none
     ///   until row AX2 (design §4.4.1, "invalid").
-    /// - Password is a protected edit (保護付き, protected); each typed letter is read as "アスタリスク" ("star" in en), and the
-    ///   password is never read, before or after Alt+F8. Typing shows the toggle button "パスワードを表示" ("Show password"), not
+    /// - Password is a protected edit (保護付き, protected), "ブランク" ("blank") while it is empty, as NVDA reads the first line of an
+    ///   edit that gives its text; each typed letter is read as "アスタリスク" ("star" in en). The focus is then read with the two
+    ///   bullets "●●", and the password is never read, before or after Alt+F8. Typing shows the toggle button "パスワードを表示" ("Show password"), not
     ///   pressed, and pressed after Alt+F8; NVDA says nothing at Alt+F8 itself, since the focus stays in the field.
     /// </remarks>
     [Theory]
@@ -1724,7 +1770,7 @@ public sealed class SampleSpeechTests
             "Quantity スピンボタン 150 150 は範囲（0〜100）の外です。",
             "Quantity spin button 150 150 is outside the range 0 to 100."
         );
-        log.AssertSaid(password, "Password エディット 保護付き", "Password edit protected");
+        log.AssertSaid(password, "Password エディット 保護付き ブランク", "Password edit protected blank");
 
         // NVDA names the asterisk from its symbol table (locale/<language>/symbols.dic). nvda.ini turns off its report of a language
         // the synthesizer does not support, which the silent synthesizer supports none of, so the first letter is not after it.
@@ -1741,7 +1787,45 @@ public sealed class SampleSpeechTests
         }
 
         log.AssertSaid(revealed, "パスワードを表示 トグルボタン 押されています", "Show password toggle button pressed");
-        log.AssertSaid(focus, "Password エディット フォーカス 保護付き", "Password edit focused protected");
+        log.AssertSaid(focus, "Password エディット フォーカス 保護付き ●●", "Password edit focused protected ●●");
+    }
+
+    /// <summary>
+    /// An empty text field is read with its placeholder and then as blank; once it holds a text, the text is read and the placeholder
+    /// is not (design §4.4.1, "What a screen reader says of a field").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TitleBar: the empty search field with the placeholder "Search", the first stop of Tab.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the field; type "a" and "b"; read the focus (NVDA+Tab).
+    ///
+    /// Expected:
+    /// - The empty field is read with "Search" and "ブランク" ("blank" in en). After the typing the focus is read with "ab", without
+    ///   "Search" and without "ブランク".
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TitleBar_TheSearchField_ReadsThePlaceholderOnlyWhileItIsEmpty(string locale)
+    {
+        var keys = new KeySteps();
+        int empty = keys.Add("tab");
+        _ = keys.Add("a");
+        _ = keys.Add("b");
+        _ = keys.Add("wait:400");
+        int filled = keys.Add("nvda+tab");
+
+        SpeechLog log = NvdaRun.Run("TitleBar", locale, keys.Text);
+
+        string edit = log.InLocale("エディット", "edit");
+        string blank = log.InLocale("ブランク", "blank");
+        AssertSaidWith(log, empty, edit, $"Search {blank}");
+        AssertSaidWith(log, filled, edit, "ab");
+        log.AssertNotSaid(filled, "Search");
+        log.AssertNotSaid(filled, blank);
     }
 
     /// <summary>
