@@ -146,7 +146,8 @@ public sealed class TimePickerTests
 
     /// <summary>
     /// A column of two items shows each in more rows than one, and the row at the middle position alone is selected and shows the
-    /// chosen look, as WinUI's looping selector marks its midpoint (the owner's answer to the review of PR #1296, point B1).
+    /// chosen look, as WinUI's looping selector marks its midpoint (the owner's answer to the review of PR #1296, point B1); it is the
+    /// column's active descendant.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -154,11 +155,11 @@ public sealed class TimePickerTests
     ///
     /// Steps:
     /// - Open; read the count of the minute column's rows, of its selected rows, of its rows that show the chosen look, and its
-    ///   chosen row. Focus the minute column, press Down, and read the counts and the chosen row again.
+    ///   chosen row; read the active descendant of each column. Focus the minute column, press Down, and read them again.
     ///
     /// Expected:
     /// - 10 rows (the ring of five copies for the viewport's 7 rows and one on either side), 1 selected, 1 chosen look, 00; after
-    ///   Down 1, 1, and 30.
+    ///   Down 1, 1, and 30. The active descendants are 10, 00, AM, and then 10, 30, AM.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -176,12 +177,15 @@ public sealed class TimePickerTests
 
         (int Selected, int Shown) before = scene.Marked(minutes);
         string? first = scene.Chosen()[1];
+        string?[] active = scene.Active();
         _ = scene.App.Focus(minutes);
         _ = scene.App.Keyboard.Press(Key.Down);
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal((10, (1, 1), "00"), (rows, before, first));
         Assert.Equal(((1, 1), "30"), (scene.Marked(minutes), scene.Chosen()[1]));
+        Assert.Equal(["10", "00", "AM"], active);
+        Assert.Equal(["10", "30", "AM"], scene.Active());
     }
 
     /// <summary>
@@ -437,6 +441,10 @@ public sealed class TimePickerTests
         private Scene(HeadlessApp app) => App = app;
 
         public HeadlessApp App { get; }
+
+        // The name of the active descendant of each column.
+        public string?[] Active() =>
+            [.. Columns().Select(c => App.AccessibilityOf(c).ActiveDescendant).Select(row => row.IsNone ? null : App.AccessibilityOf(row).Name)];
 
         // The count of a column's selected rows, and of its rows that show the chosen look (the row's second look is not hidden).
         public (int Selected, int Shown) Marked(Element column)

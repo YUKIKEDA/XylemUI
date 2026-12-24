@@ -1998,6 +1998,24 @@ Rejected:
   - Markdown を、文書の形を通さずに直に要素にする（案 a。zed v1.25.3 は Markdown を、元の文字の範囲を付けた事象の平らな列 `ParsedMarkdown` に解析し（`crates/markdown/src/markdown.rs` 1489〜1491 行目）、そこから GPUI の要素を作る）（形が Markdown に結び付き、CT1 のメッセージや RT1 の編集、ほかの作り手が同じ形を使えない。同じ Grill）
   - 上に足した時の位置を、アプリが自分で直す（案 c）（足した行の大きさが分かるのは layout の後なので、アプリが直すと 1 フレームずれる。文書の順と、Tab と a11y の順（§7.1）を正しく保つには、`VirtualFor` が基準の行をキーで追う必要がある。GPUI の `ListState::splice` も、基準の項目より上を入れ替えると基準の番号をずらす（zed v1.25.3 の `crates/gpui/src/elements/list.rs` 503・545〜546 行目）。同じ Grill）
 
+
+Decision（下にそろえる一覧、行 CT1。2026-12-24 にオーナーが Grill の 1 巡目をすべて推奨のとおりに決定、[Issue #1853 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1853#issuecomment-8014682893) ほか。設計書 §3.4「下にそろえる一覧」）:
+  `VirtualFor` の一覧は、いちばん下にいる間、新しい行と伸びる最後の行に付いていく。上へ少しでも動かすと止まり、下から 1 論理画素以内に戻ると再開する。伸びる最後の行は下の端を見せる。短い一覧は下に寄せる。外から Tab で入るといちばん新しい行に移る。新しく最後に来たメッセージは、アプリが何も呼ばなくても、一覧の通知（行 AX5 の `Announcer`）で 1 回読む。伸びている途中のメッセージは、アプリが付けた印が外れた時に読む。「新しいメッセージ」のボタンはアプリが作り、一覧は付いていっているかと下に足された数を知らせる。
+
+Reason:
+  読んでいる所が勝手に動かず、戻れば自動で付いていく（GPUI の `list.rs` 938〜940・1209〜1217 行目、WinUI の `KeepLastItemInView`）。読み上げを行の `Live` にすると、仮想化した一覧がスクロールで作り直した古い行と、流れて伸びる行を、そのたびに読み直す（AccessKit の `adapters/windows/src/adapter.rs` 254〜262・310〜321 行目）。
+
+Rejected:
+  - 1 行より多く離れた時だけ止める（少し動いただけで、読んでいる所が新しい行で下へ戻る）
+  - 伸びる最後の行を、画面より高くなったら行の頭で止める（GPUI の `scroll_to_end` は下の端を見せる、`list.rs` 597〜602 行目）
+  - 短い一覧を上に寄せ、埋まってから下に付ける（新しい物の出る位置が、数によって変わる）
+  - Tab で入った時に、ほかの一覧と同じく最初の行に移る（いちばん新しい行まで、全部の行をたどる。WinUI の `ListViewBase_Partial.cpp` 2097〜2115 行目は最後の項目に移る）
+  - 読み上げを、一覧の役 Log の読み上げ領域に任せる（上の理由。作る範囲の外の行は節が無く、読めない）
+  - 自動では読まず、アプリが行 AX5 の命令か一覧の口で読ませる（呼び忘れると、画面を見ない人が新しいメッセージを全部聞き逃す。オーナーは自動で 1 回読む形を選んだ）
+  - 「新しいメッセージ」のボタンを、テーマの部品として持つ（チャットだけの部品を作らない決定、Issue #868）
+  - 名前を GPUI に合わせ、寄せ方を `Alignment.Bottom`、付いていく形を `FollowTail`・`IsFollowingTail` にする（今の名前は、Avalonia の `ScrollViewer.ScrollToEnd`（`src/Avalonia.Controls/ScrollViewer.cs` 453 行目）と同じく End で書き、XylemUI にはまだ Tail の語が無い。オーナーは今の名前を選んだ、[Issue #1853 のコメント 8016692287](https://github.com/YUKIKEDA/XylemUI/issues/1853#issuecomment-8016692287)）
+  - 前の最後の項目が無くなったら、別の会話に替わったとして読まない（「入力中」の行を本文に差し替えた時と、仮の鍵を替えた時に、新しい答えを読まない）
+  - 付いていく時に、なめらかに動かす（§3.4.1「滑らかなスクロール」のとおり、XylemUI のスクロールはなめらかに動かさない。GPUI も layout のたびに端へ置き直す、`list.rs` 1043〜1049 行目）
 ---
 
 ## 文字の入力の部品（行 B9）
@@ -2236,6 +2254,20 @@ Rejected:
   - 小数の最小だけを `Step` の桁にし、値を丸めない（WinUI の既定の formatter、`NumberBox.cpp` 105〜113 行目。問い 3）
   - 値が無い時の増減で何もしない（WinUI の `StepValue`、`NumberBox.cpp` 599〜606 行目。問い 4）
   - 端でもボタンを使えるままにする（問い 5）
+
+Decision（Issue #1776、2026-12-23 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/issues/1776 の本文とコメント 8014855673・8014856530・8015168936）:
+  AutoComplete で合う候補が 0 件の時は、一覧を隠さず、選べない「一致する検索結果はありません」の行を出し、Polite で 1 回読む。アプリが候補を読み込んでいる間は、0.4 秒待ってから「読み込み中」の行を出し、読み込みが終わるまで「見つかりません」を出さない。2 つの行は候補の行と同じ形で、Fluent v9 の選べない Option の見た目にする（設計書 §13.1「検索の欄・AutoComplete・打てる ComboBox」）。
+
+Reason:
+  何も出さないと、打った文字に合う候補が無いのか、一覧がまだ開いていないのかを、見ても聞いても区別できない。Fluent v9 の Combobox は `useComboboxFilter` で選べない Option を出し、MUI の Autocomplete も `noOptionsText` を出す。読み込み中に「見つかりません」を出すと、誤った知らせになる。
+
+Rejected:
+  - 0 件の時は一覧の中身を隠し、何も出さない（行 PP1 の「0 件の時」のまま。WinUI の AutoSuggestBox と Ant Design の AutoComplete の既定）（上の Reason のとおり、区別できない）
+  - 「見つかりません」を、TreeSelect と PropertyGrid の一覧の外の文と同じ見た目にする（AutoComplete では、行は候補の一覧の中にあり、Fluent v9 の Combobox も候補の行の形で出す。Issue #1776 のコメント 8014856530）
+  - 「読み込み中」の行をすぐ出す（Fluent v9 の Spinner の `delay` の既定の 0）（短い読み込みで行がちらつく。Issue #1776 のコメント 8015168936）
+  - 「読み込み中」の行に、出てからの最短の時間を付ける（届いた候補を見せるのを遅らせる。MUI の Autocomplete と Fluent v9 の Spinner も持たない）
+  - 行が出ている間は、選べる候補が無いので旗 `candidates` を下ろす（Esc が見えている一覧を閉じずに、奥のダイアログの取り消しへ届く。PR #1861 のレビューの B1）
+  - 2 つの行の文字を、Fluent v9 の選べない Option と同じ `colorNeutralForegroundDisabled` にする（地との比がライトで 1.88:1、ダークで 2.18:1 で、知らせの文字が読めない。PR #1861 のコメント 8017207972）
 
 ---
 
@@ -5051,6 +5083,108 @@ Rejected:
   - NuGet の .NET の包み `Microsoft.Web.WebView2.Core` で COM を呼ぶ（2026-12-23 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7999008541 。行 NV0 で、包みを使う exe は NativeAOT で発行できたが、ILC が包みの中に IL2104・IL3000・IL3002 を出し、走らせると環境を作る最初の呼び出しが「COM Interop requires ComWrapper instance registered for marshalling.」の `NotSupportedException` を投げた。動かすには `ComWrappers.RegisterForMarshalling` の COM ラッパーを書き、包みが型を変える先のインターフェイスをすべて実装し、handler ごとに vtable を作る。包み 1.0.3912.50 には `ICoreWebView2` で始まる名前が 443 個、うち handler が 89 個ある。試作は、関数ポインターと `[UnmanagedCallersOnly]` の handler で自分で宣言し、7 つのインターフェイス、429 行で足りた。Microsoft の公式の NativeAOT の対応は検索で見つからず、WebView2Feedback の issue の一覧は読んでいない。Avalonia も包みを使わず COM を直に呼ぶ。設計書 §5.0.6 の 11）
   - ローダーを C# で書き直す（公式のローダーのソースは無く、書き直した例の jchv/OpenWebView2Loader@fb3a1687 は文書に無い `EmbeddedBrowserWebView.dll` の出口を呼ぶ（`Source/WebView2Loader.cpp` 633〜665 行目）。ランタイムの更新で壊れうる）
   - XylemUI の中で AccessKit の根を包む provider を持つ（根の provider は外に出ない作りで、`accesskit_windows` 0.35.1 の `adapters/windows/src/adapter.rs` 618〜626 行目。`WM_GETOBJECT` の答え方から書き直し、AccessKit を上げるたびに確かめる。同じ問題は macOS にもある、AccessKit の issue #859）
+
+## XylemUI Gallery の作り（行 G1、Issue #1795）
+
+Decision（2026-12-23 にオーナーが決定、[Issue #1795 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8001030936) ほか。設計書 §13.3「G1 の実装の Grill」）:
+  見本のコードは動いているコードそのものをビルドの時に取り出す。実行ファイルの最初の大きさを記録して守る。一覧の行のボタンはマウスかフォーカスの間だけ見せ、見えない間は押せず支援技術にも出さない。検索の欄はタイトルバーに置き、Ctrl+F で入る。テーマはアプリ全体を設定で、1 つのページの見本だけを見出しのボタンで替える。日本語と英語を再起動せずに替える。アプリ全体の向きを右から左に替えられる。NativeAOT の単一の exe を GitHub の Releases に置き、署名しない（[コメント 8014499899](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8014499899)）。フォーカスで見せる行のボタンは、見えない間も Tab の順に残す（[コメント 8014500308](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8014500308)）。選んだテーマと言語を覚え、次に開いた時もそれで始める（[コメント 8014805856](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8014805856)）。ホームに「最近見た見本」と「お気に入り」を置く（[コメント 8014911975](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8014911975)）。
+
+  2 巡目（PR #1821 の提案、[コメント 8016692788](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8016692788)〜[8016786072](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8016786072)）: 左に組ごとのナビゲーション、右にページを置く。見本のコードは畳んでおく。検索で候補を選ばずに Enter を押すと結果のページを開く。見本だけのテーマは、ページを離れると戻す。右から左は言語と別に切り替える。お気に入りは星のボタンで付け外し、最近見た見本は 8 件まで。行に乗っている間だけ見せるボタンは、状態の見た目の `Visibility?` で書く。設定のファイルが壊れていたら、読めない欄だけを黙って既定にして始める。終わりの条件に、タッチとペンの実機の確認を入れる。
+Reason:
+  見本帳の役は、部品を試すことと、正しい書き方の見本になること（§13.3「役割」）である。手で書き写したコードは動くコードとずれる。タイトルバーの検索は、ナビゲーションを畳んでも使える（WinUI Gallery の `MainWindow.xaml` 24〜62 行目）。見本だけのテーマは、周りと違うテーマで部品を見比べられる（WinUI Gallery の `ItemPage.xaml.cs` 160〜181 行目）。言語と向きの切り替えは、部品の訳と右から左の見た目を 1 か所で確かめられる。
+
+Rejected:
+  - 見本のコードを別に手で書いた文字で持つ。動くコードとずれても気づけない
+  - 大きさをほかの見本帳と比べて目標にする。入っている部品と画像が枠組みごとに違う。比較は中身をそろえた M1a の場面でする
+  - 行のボタンをマウスの間だけ見せる。キーボードで動く人がボタンに届かない
+  - 見えない行のボタンを Tab の順から外す。次の行から Shift+Tab で戻ると、前の行のボタンを飛ばす。Fluent v9 の表の行のボタンも `opacity` で隠すだけで、Tab で届く（`useTableCellActionsStyles.styles.ts` 21・26 行目）
+  - テーマと言語を覚えず、毎回既定で始める。使う人が開くたびに選び直す。WinUI Gallery はテーマを保存する（`Helpers/ThemeHelper.cs` 63・69 行目）
+  - ホームを 12 の組のタイルだけにする（よく試す部品へ毎回ナビゲーションをたどる。WinUI Gallery のホームは両方を持つ、`Pages/HomePage.xaml` 70〜106 行目）
+  - MSIX にして Microsoft Store で配る（WinUI Gallery の形の 1 つ、`WinUIGallery.csproj` 46〜57 行目）。XylemUI の配布の要件は単一のバイナリで、アプリの作り手が受け取る物と同じ形で試せない
+  - 検索の欄を左のナビゲーションの上に置く（Avalonia の ControlCatalog、`MainView.xaml` 170〜182 行目）。ナビゲーションを畳むと見えない
+  - テーマをアプリ全体の 1 つだけにする（flutter/samples の `material_3_demo`、`home.dart` 141〜148 行目）。周りと違うテーマで見本を見比べられない
+  - 言語を OS に従うだけにする（WinUI Gallery の形）。訳とロケールが替わった時の整形し直しを、Gallery で試せない
+  - 右から左の切り替えを持たない（WinUI Gallery の形）。右から左の見た目のずれを、部品ごとに 1 か所で見つけられない
+  - ナビゲーションに部品を 1 つずつ並べる（12 の組の中で部品を探せない。WinUI Gallery も組ごとに畳む）
+  - 見本のコードを最初から開いて見せる（見本がページの下へ押し出され、見比べにくい。WinUI Gallery も「Source code」を畳む）
+  - 検索の Enter で、最初の候補のページを開く（打った文字で何が見つかったかが分からない。WinUI Gallery は結果のページを開く）
+  - 見本だけのテーマを、ページを離れても残す（ほかのページの見本が、使う人の選んだテーマと違って見える）
+  - 右から左を言語から決める（日本語と英語はどちらも左から右で、右から左を試せない）
+  - 最近見た見本の数を決めず、全部を並べる（ホームが長くなり、組のタイルが下へ押し出される）
+  - 行のボタンを見せる専用の口を作る（GPUI の `visible_on_hover` の形。状態の見た目に足せば、グループの見た目と同じ道で書ける）
+  - 設定のファイルが壊れていたら、誤りを出す（使う人には直せず、開くたびに出る）
+  - 終わりの条件から、タッチとペンの実機の確認を外す（画面の外のテストでは、実機の指とペンの動きを確かめられない）
+
+---
+
+## 編集できる表の操作（行 DG1、Issue #1822）
+
+Decision（2026-12-24 にオーナーが決定、[Issue #1822 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8013630460) ほか 8 つ。設計書 §13.1「編集できる表」）:
+  編集は F2 か今のセルの 2 度目の押下で始め、文字キーでは始めない。誤った値は、直すか Esc を押すまでそのセルに残す。表が見出しに絞り込みの操作を持ち、値の一覧だけを出す。行のグループと列の固定を v1 に入れ、どちらもアプリが決める。選ぶのは行で、編集のための今のセルを 1 つ持つ。
+
+  3 巡目と 4 巡目（[コメント 8014899102](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8014899102)〜[8015036026](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8015036026)）: 編集できる表は読み上げにデータグリッドとして見せる。確定した行は今の並べ替えと絞り込みで置き直す。Enter は下へ、Tab は次の編集できるセルへ動く。編集の部品は値の型で選ぶ。見出しは昇順と降順を交互にし、Shift で並べ替えの列を足す。固定の列が表より広い時は固定を一時外す。グループの見出しに行の数を出す。
+  5 巡目（[コメント 8015293529](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8015293529)〜[8015294467](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8015294467)）: 編集できる表は `Table` と別の部品 `DataGrid` にする。Home と End は行の中の端へ、Ctrl+Home と Ctrl+End は最初と最後の行へ動く。アプリは今のセルを読み書きでき、書くとそこへスクロールする。
+  6 巡目（[コメント 8016203920](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8016203920)）: 編集の途中に並べ替えか絞り込みをすると、先に確定する。確定できなければ何もせず、値はセルに残る。スクロールで出た行は、打った値を残す。
+  7 巡目（[コメント 8016568816](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8016568816)〜[8016646000](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8016646000)）: 絞り込みの値の一覧の上に探す欄を置く。ほかのセルを押すと確定して動く（誤った値なら動かない）。チェックボックスは 1 回で切り替えて確定する。絞り込みで消えた行の今のセルは次の行の同じ列へ、無ければ前の行へ動く。行の端の左右は動かない。並べ替えはグループの中だけで行う。
+Reason:
+  WinUI の表（Windows Community Toolkit の DataGrid、TableView）を使う人が知っている形で、矢印で動く途中のキーや日本語の入力の最初の字が値を消さない。誤った値を前の値に戻すと、打った文字が消える。絞り込みの操作を表が持てば、アプリが作らなくても使う人が絞れる。
+
+Rejected:
+  - 文字キーで編集を始め、打った字で値を置き換える（表計算ソフトの形）。動く途中のキーで値が消える
+  - 誤った値を前の値に戻して知らせる。打った文字が消え、どこが誤りかをその場で直せない
+  - 絞り込みを条件の関数だけにし、操作の部品をアプリに任せる（TableView、DataGrid、Fluent v9 の形）。アプリごとに作り直しになる
+  - 数と日付の絞り込みに条件の欄を出す。列ごとに操作が変わる。条件はアプリの関数で絞れる
+  - グループと固定を別の行に回す。横に長い表で名前の列が流れ、グループで畳めない
+  - 使う人が列を固定する、見出しをドラッグしてグループにする。どの列が残るか、何でまとまるかがアプリの意図と離れる
+  - セルと範囲を選ぶ（表計算ソフトの形）。1 行が 1 つのデータの表で、使う人は行で選ぶ
+  - 読むだけの表と同じ「表」の役で見せる（セルで編集するのに、セルが読み上げの単位にならない。WCT の DataGrid は DataGrid の種類、`Automation/DataGridAutomationPeer.cs` 161 行目）
+  - 確定した行をその場に残す（並び順の印と見た目が合わなくなる。Avalonia は入れ直す、`Collections/DataGridCollectionView.cs` 1497〜1500 行目）
+  - Enter と Tab は確定だけにして動かない（続けて入力する時に、毎回矢印が要る）
+  - どの型も文字の欄で直す（日付を形の決まった文字で打たせ、DatePicker の a11y と解析が使えない）
+  - 昇順・降順・並べ替えなしの 3 つを回る（TableView の `AscendingDescendingNone`。既定ではない）
+  - いつも 1 つの列で並べ替える（同じ値の行の順を決められない）
+  - 固定の列が表より広くても固定のままにする（WCT の形。残りの列へ動けない）
+  - グループの見出しに名前だけを出す（畳んだグループの大きさが分からない）
+  - `TableOptions.Editable` で読むだけの表を切り替える（編集だけの設定が読むだけの表の設定に混ざる。WinUI も TableView と DataGrid を分ける）
+  - Home と End を一覧と同じに最初と最後の行へ動かす（データグリッドとして読み上げに見せるのに、APG と WCT の表のキーと違う）
+  - 今のセルを表の中だけで持つ（アプリが誤りのセルや探したセルへ動かせず、開き直した時に戻せない）
+  - セルの 1 つ 1 つに本当のフォーカスを置く（読み上げで聞こえることは同じで、セルごとにフォーカスの節が要る。B4 の行にフォーカスを置く決まりとも違う）
+  - 編集の途中の行が見えなくなる時に、編集を取り消す（打った値が、気づかないうちに消える）
+
+---
+
+## 任意のパスの描き方（行 R5）
+
+Decision（オーナーが決定: https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8013895594 ）:
+  線を升に分けて GPU に渡し、シェーダで覆う割合を計算する。自分と重なる画素は 32 点を調べる（設計書 §5.0「任意のパスの API」）。
+Reason:
+  重ならない形の縁は、本当の面積とほとんど変わらない（最大 2/255）。重なる縁も、95 % の画素は今の直線の差（9.7/255）に収まる。1 万点の折れ線で、CPU は 2.3 ms、GPU は 3.9 ms だった（試作 e96be884f、1920 × 1200、1 台の PC）。
+Rejected:
+  - CPU で覆う割合を作り、テクスチャに置く（重なる縁の差が、1 万点の折れ線の 95 % 点で 115/255。CPU は 5.5 ms）
+  - 同じ形で、重なりを正しく数えるために 1 画素を 16 本の線で走査する（差は 95 % 点で 5.3/255 だが、1,000 点でも CPU が 28 ms かかり、1 フレームを超える）
+  - ステンシルで塗ってから覆う（1 画素に 4 点。重ならない形の縁も、差が 95 % 点で 45〜50/255）
+  - 形を CPU で三角形に分け、4 倍の MSAA のテクスチャに描く（GPUI v1.25.3 の形。`crates/gpui/src/path_builder.rs` 257〜330 行目の lyon の分割と、`crates/gpui_windows/src/directx_renderer.rs` 29 行目の `PATH_MULTISAMPLE_COUNT = 4`）。1 画素に 4 点なので、縁の濃さは 5 段階しか無い。オーナーは「GPUI・Flutter と同じ 5 段階」でなく「今の線や円と同じ」を選んだ（https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-7990362366 ）。三角形に分ける時間は測っていない。同じ 4 点の、すぐ上のステンシルの試作は、重ならない縁の差が 95 % 点で 45〜50/255 だった
+  - 太い線を、中心の線からの距離で描く（重なる折れ線の差が、1,000 点の 95 % 点で 76/255）
+  - 重なる画素を 16 点で調べる（GPU は 2.2 ms に減るが、差が 1 万点の 95 % 点で 15/255 になり、今の直線を超える）
+  - 点の列をそのまま描く命令（折れ線の `DrawPolyline`、面の `FillArea`、NaN の点で線を切る決まり）と、点を減らす関数（`PointReduction.MinMax`）を持つ。使う相手はチャートだったが、オーナーがチャートを XylemUI で作らないと決めた。聞いた時の答えは「チャート系はhyperplotというライブラリを作成しているのでそれを利用するつもりです」（https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014468236 ）。ほかの用途の折れ線は、`PathBuilder` で作る
+  - 任意の形の切り抜きを、描く関数の中だけに限る（子を持つ部品を切り抜けない。Flutter の `ClipPath` と Avalonia の `Visual.Clip` は、どの部品にも付けられる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014804193 ）
+  - 毎フレーム変わる形を、`Build` で毎回作る（フレームごとに確保する。Flutter の `Path` は `reset` で使い回せる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014805048 ）
+  - 切り抜いた要素自身のフォーカスの輪も、形で切る（Avalonia の既定。形によっては、キーボードで移った所が一部しか見えない。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014934154 ）
+  - 要素の切り抜きを、決まった形だけにする（Avalonia の `Clip`。大きさが変わる要素では、アプリが大きさを調べて形を作り直すことになる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014933674 ）
+  - 毎フレーム変わる形を、`PathBuilder` のまま描く命令に渡す（描く・切り抜く・当たり・長さの関数に、組み立て役を受け取る版がそれぞれ要る。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014934657 ）
+  - 円弧を、SVG と同じ「終わりの点と半径」だけで書く（設計の最初の案。扇形を書くアプリが、終わりの点を自分で計算することになる。Flutter は `arcTo` と `arcToPoint` の両方を持つ。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016354773 ）
+  - 始まりの点を決めずに引いた線を、(0, 0) から始める（Skia の `SkPathBuilder.h` 1030〜1037 行目の `ensureMove`。書き忘れると、左上から余分な線が出る。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016352923 ）
+  - 間違いのある SVG の文字列を、間違いの手前まで描く（SVG の表示の決まり。書き間違いに気付けない。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016351791 ）
+  - 要素の切り抜きを、`Clip` の 1 つの名前にする（決まった形と、大きさから作る形が、名前で見分けられない。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016350247 ）
+  - 書きかけの輪郭と円弧をつなぐかどうかを、引数で選ぶ（Flutter 3.47.8 の `painting.dart` 3003 行目の `forceMoveTo`。離したい時は `MoveTo` を先に書けば足りる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016661388 ）
+  - 長さと位置を、輪郭ごとに分けて数える（Flutter 3.47.8 の `painting.dart` 3604〜3608 行目の `PathMetric`。輪郭が 1 つの形でも、輪郭を選ぶ手間が要る。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016660487 ）
+  - 長さの範囲の外の位置に、端の点を返す（Flutter 3.47.8 の `painting.dart` 3714 行目。計算の間違いに気付けない。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016660951 ）
+  - 波線の周期を、太さによらず 6 px で一定にする（Chromium のつづりの誤りの波線、`text_decoration_info.cc` 136〜137 行目。太い線では波が潰れる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016646448 ）
+  - 切り抜いた要素の読み上げの矩形を、形を囲む矩形まで縮める（小さな形では、枠も小さくなる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016646898 ）
+  - 切り抜きの形を書き直すだけで描き直す（形が、使っている要素を覚えることになる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016662333 ）
+  - 形の組み立てを、`Open` で書き始める（Avalonia 12.1.4 の `StreamGeometry.cs` 59 行目。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016691810 ）
+  - 切り抜きの層を作れない時に、中の絵を描かない（中身が消える。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016085760 ）
+  - 型の名前を `Path` にする（`System.IO.Path` とぶつかる）、`VectorPath` にする（https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-7991789342 ）
 
 ---
 
