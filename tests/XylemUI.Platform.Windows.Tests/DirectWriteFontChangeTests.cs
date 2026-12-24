@@ -195,7 +195,7 @@ public sealed class DirectWriteFontChangeTests(UiThreadFixture ui)
         {
             var made = new List<ManualResetEvent>();
             var context = new KeptContext();
-            var time = new KeptTime();
+            using var time = new KeptTime();
             bool fails = true;
             using var provider = new DirectWriteFontProvider(context, () =>
             {
@@ -222,7 +222,7 @@ public sealed class DirectWriteFontChangeTests(UiThreadFixture ui)
         });
 
     // A clock that keeps the one timer made last, which the test fires; disposing it disarms it.
-    private sealed class KeptTime : TimeProvider
+    private sealed class KeptTime : TimeProvider, IDisposable
     {
         private Kept? _timer;
 
@@ -232,6 +232,8 @@ public sealed class DirectWriteFontChangeTests(UiThreadFixture ui)
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
             _timer = new Kept(callback, state, dueTime);
+
+        public void Dispose() => _timer?.Dispose();
 
         public void Fire()
         {
