@@ -24,7 +24,7 @@ public sealed class FluentDataGridTests
     );
 
     /// <summary>
-    /// While the focus of a row shows, its current cell draws a ring of 2 in colorStrokeFocus2 with one of 1 in colorStrokeFocus1
+    /// While a row has the focus, its current cell draws a ring of 2 in colorStrokeFocus2 with one of 1 in colorStrokeFocus1
     /// inside it, in high contrast WindowText and Window, over the cell from 1 below its top to the cell's line at its end, with the
     /// corners 4; the other cells and the row's ground draw no ring; the selected row keeps its frame.
     /// </summary>
@@ -36,7 +36,7 @@ public sealed class FluentDataGridTests
     /// - Settle; read the rings of r1's cells, r1's ground, and its selection's frame.
     ///
     /// Expected:
-    /// - Column 1's ring: the inner ring of the two strokes in the variant's colors while the focus shows, the box of the cell less 1
+    /// - Column 1's ring: the inner ring of the two strokes in the variant's colors while the row has the focus, the box of the cell less 1
     ///   at its top and the line of 1 at its end, the corners 4; columns 0 and 2: no ring; the ground: no ring; the frame at opacity 1.
     /// </remarks>
     /// <param name="variant">The variant of the OS's appearance.</param>
@@ -124,6 +124,69 @@ public sealed class FluentDataGridTests
 
         Assert.Equal((true, false), before);
         Assert.Equal((false, true), (RingOf(app, Ring(0)) is not null, RingOf(app, Ring(1)) is not null));
+    }
+
+    /// <summary>
+    /// The ring follows the grid's focus, not only the keys (Issue #1822's comment 8022661499; WCT's DataGridCell.cs lines 286 to
+    /// 295): a press on a cell shows it there; a press outside the grid leaves no mark (comment 8022661084); Shift+Tab back into the
+    /// rows shows it again; on the header, no cell shows it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of the grid and a focusable box below it.
+    ///
+    /// Steps:
+    /// - Click (r1, 1); click the box; press Shift+Tab; press Shift+Tab again. After each, settle and read which of r1's cells shows a
+    ///   ring: its row has the focus, and its ring's look for the row's focus is set.
+    ///
+    /// Expected:
+    /// - After the click, cell 1 alone; after the box's click, none; after Shift+Tab, cell 1 alone; on the header, none.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Ring_FollowsTheGridsFocus_AfterAPressToo()
+    {
+        var contents = new Dictionary<(string, int), Element>();
+        var selection = new SelectionModel<string>(SelectionMode.Single);
+        Element after = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Elements.Column(
+                    Fluent.DataGrid(Items(50), s => s, Columns(contents), selection).Width(300).Height(200),
+                    after = Elements.Box().Width(50).Height(20).Focusable()
+                ),
+            Options(Light) with
+            {
+                Width = 400,
+                Height = 300,
+            }
+        );
+        _ = app.PumpAndSettle();
+        (bool, bool, bool) Shown()
+        {
+            NodeHandle cell = Parent(app, contents[("r1", 0)].Node);
+            NodeHandle row = Parent(app, Parent(app, cell));
+            bool focused = (app.Tree.Nodes.GetRef(row).Pseudo & PseudoState.Focused) != 0;
+            bool Of(int column) => focused && RingOf(app, app.Tree.Nodes.GetRef(Parent(app, contents[("r1", column)].Node)).LastChild) is not null;
+            return (Of(0), Of(1), Of(2));
+        }
+
+        app.Pointer.Click(contents[("r1", 1)]);
+        _ = app.PumpAndSettle();
+        (bool, bool, bool) pressed = Shown();
+        app.Pointer.Click(after);
+        _ = app.PumpAndSettle();
+        (bool, bool, bool) outside = Shown();
+        _ = app.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
+        _ = app.PumpAndSettle();
+        (bool, bool, bool) back = Shown();
+        _ = app.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((false, true, false), pressed);
+        Assert.Equal((false, false, false), outside);
+        Assert.Equal((false, true, false), back);
+        Assert.Equal((false, false, false), Shown());
     }
 
     /// <summary>
@@ -229,7 +292,7 @@ public sealed class FluentDataGridTests
         };
 
     private static InnerRing? RingOf(HeadlessApp app, NodeHandle node) =>
-        app.Tree.Nodes.GetRef(node).Visual?.States?.Group?.Focus?.FocusVisible?.InnerRing;
+        app.Tree.Nodes.GetRef(node).Visual?.States?.Group?.Focus?.Focused?.InnerRing;
 
     private static NodeHandle Parent(HeadlessApp app, NodeHandle node) => app.Tree.Nodes.GetRef(node).Parent;
 }

@@ -10,9 +10,11 @@ public static partial class Fluent
     /// <summary>
     /// Makes a data grid (<see cref="Primitive.DataGrid{T, TKey, TColumnKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, IReadOnlySignal{IReadOnlyList{TableColumn{T, TColumnKey}}}, SelectionModel{TKey}, DataGridOptions{T, TKey, TColumnKey}?)"/>)
     /// drawn as the Fluent table (<see cref="Table{T, TKey, TColumnKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, IReadOnlySignal{IReadOnlyList{TableColumn{T, TColumnKey}}}, SelectionModel{TKey}, TableOptions{T, TKey, TColumnKey}?, TableStyle?)"/>),
-    /// but for the focus ring: while the focus of a row shows, its current cell draws a ring of 2 in colorStrokeFocus2 with one of 1
-    /// in colorStrokeFocus1 inside it, with the corners 4 and 1 below the cell's top, and the row draws none (WCT's cell's focus visual,
-    /// DataGrid.xaml lines 484 to 490). In high contrast the rings are WindowText and Window. The options' own values win.
+    /// but for the focus ring: while a row has the focus, after a press as after a key, its current cell draws a ring of 2 in
+    /// colorStrokeFocus2 with one of 1 in colorStrokeFocus1 inside it, with the corners 4 and 1 below the cell's top, and the row draws
+    /// none (WCT's cell's focus visual, DataGrid.xaml lines 484 to 490, which DataGridCell.cs lines 286 to 295 show while the grid has
+    /// the focus). In high contrast the rings are WindowText and Window. While a header has the focus, or the focus is outside the grid,
+    /// no cell draws a ring. The options' own values win.
     /// </summary>
     /// <typeparam name="T">The type of a row's item.</typeparam>
     /// <typeparam name="TKey">The type of a row's key.</typeparam>
@@ -92,8 +94,10 @@ public static partial class Fluent
 
         private Element GridRow(TableRowLook<T> look) => Row(look, focusRing: false);
 
-        // A cell of the table with the current cell's ring over it, in the row's state group so that it shows while the focus of the
-        // row shows; 1 below the cell's top, so that it does not meet the line of the row above, and the corners 4 of the row's ground.
+        // A cell of the table with the current cell's ring over it, in the row's state group so that it shows while the row has the
+        // focus, also after a press (the owner's answer, Issue #1822's comment 8022661499: unlike the other parts' rings, which follow
+        // focus-visible); 1 below the cell's top, so that it does not meet the line of the row above, and the corners 4 of the row's
+        // ground.
         private Element GridCell(DataGridCellLook look)
         {
             Element ring = Elements.Box().Absolute(0, 1, 0, 0).CornerRadius(4).HitTestVisible(false);
@@ -102,7 +106,7 @@ public static partial class Fluent
             _ = Effect.Create(() =>
             {
                 TableLooks looks = TableLooks.Of(theme.Get());
-                _ = ring.GroupFocusVisible(RowGroup, isCurrent.Get() ? looks.CellFocus : default);
+                _ = ring.GroupFocused(RowGroup, isCurrent.Get() ? looks.CellFocus : default);
             });
             return cell;
         }
