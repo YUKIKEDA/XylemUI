@@ -74,57 +74,19 @@ jobs:
         with:
           global-json-file: global.json
 
-      - uses: actions/cache@v6
+      # What main has cached; nothing is saved here (.github/workflows/caches.yml fills the caches).
+      - uses: ./.github/actions/caches
+        id: caches
         with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj', '.config/dotnet-tools.json') }}
-          restore-keys: nuget-${{ runner.os }}-
+          screen-reader: ${{ contains(matrix.args, '-ScreenReader') }}
 
-      # The native libraries built by vendor/build.ps1 (Windows only until P04 / P06). The key covers the pinned versions,
-      # the script, and the source of the image decoders' shim, so a change to any of them builds all of them again: the shim's
-      # source includes the headers of libjpeg-turbo and libwebp, which are under vendor/.build and not in this cache (PR #1725).
-      - uses: actions/cache/restore@v6
-        id: vendor
-        if: runner.os == 'Windows'
-        with:
-          path: |
-            vendor/.cache
-            vendor/out
-          key: vendor-${{ runner.os }}-${{ hashFiles('vendor/versions.lock', 'vendor/build.ps1', 'native/imaging/**') }}
-
-      # A run with no cache builds the libraries in a step of its own and saves them at once, before the gate: the build took
-      # 9 minutes 51 seconds to 14 minutes 26 seconds (Issue #770, PR #778), which the gate's limit has no room for, and a run whose gate fails or is stopped
-      # still leaves the cache for the next one (row Q12).
+      # A pull request that changes the libraries, whose key main has no cache of, builds them in a step of its own before the gate:
+      # the build took 9 minutes 51 seconds to 14 minutes 26 seconds (Issue #770, PR #778), which the gate's limit has no room for
+      # (row Q12).
       - name: Native libraries
-        if: runner.os == 'Windows' && steps.vendor.outputs.cache-hit != 'true'
+        if: runner.os == 'Windows' && steps.caches.outputs.vendor-hit != 'true'
         timeout-minutes: 25
         run: ./vendor/build.ps1
-
-      - uses: actions/cache/save@v6
-        if: runner.os == 'Windows' && steps.vendor.outputs.cache-hit != 'true'
-        with:
-          path: |
-            vendor/.cache
-            vendor/out
-          key: ${{ steps.vendor.outputs.cache-primary-key }}
-
-      # The Flutter ARB files that build.ps1's check of the primitives' translations reads (tools/FlutterArbImport, PR #1076's
-      # review): the lock pins them, so its hash is the key, and a run with the cache downloads nothing.
-      - uses: actions/cache@v6
-        with:
-          path: vendor/.cache/flutter-l10n-*
-          key: flutter-l10n-${{ hashFiles('tools/FlutterArbImport/flutter-l10n.lock') }}
-
-      # The portable NVDA of the screen-reader tests (tests/XylemUI.ScreenReader.Tests/get-nvda.ps1, Issue #1444): the lock pins the
-      # installer, so its hash and the script's are the key. A run with no cache downloads it in the gate, and a download that
-      # fails fails the gate.
-      - uses: actions/cache@v6
-        if: contains(matrix.args, '-ScreenReader')
-        with:
-          path: |
-            vendor/.cache/nvda_*.exe
-            vendor/.cache/nvda-*
-          key: nvda-${{ hashFiles('tests/XylemUI.ScreenReader.Tests/nvda.lock', 'tests/XylemUI.ScreenReader.Tests/get-nvda.ps1') }}
 
       # A gate that hangs is stopped after 45 minutes, with or without the cache. On 2026-12-05 the
       # Windows gate took 16 to 30 minutes when it passed (29.7 in two runs), and a 30-minute limit
