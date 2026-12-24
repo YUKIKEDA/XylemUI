@@ -59,8 +59,8 @@ namespace XylemUI.E2E;
 // runs the function again, which writes every drawn node again with the same values: it times the stage after it
 // ("drawn_stage_us") and the bytes it allocates ("drawn_stage_bytes").
 // With --owned N (Issue #1749), a group after the buttons owns the first N of them (AccessibleOwner), as a column of a column view is
-// owned by the item chosen before it: each update with a mark reads the owner of each, and places it from the window again. The button
-// whose text changes is owned by none, so that "stage_us" holds what the owned ones add; "owned_held" counts the nodes the group's holds.
+// owned by the item chosen before it. The button whose text changes is owned by none and holds none, so that no owner is read again:
+// "stage_us" holds what the owned ones add to such a change, which should be nothing. "owned_held" counts the nodes the group holds.
 internal static class A11yCost
 {
     private const int Samples = 101;

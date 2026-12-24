@@ -111,6 +111,11 @@ internal sealed class AccessibilityTree(UiTree tree)
     private readonly Dictionary<NodeHandle, List<NodeHandle>> _ownedBy = [];
     private readonly HashSet<NodeHandle> _ownersChanged = [];
 
+    // The nodes of the UI tree at or above a node owned or an owner, and the window's root: which owner takes which node, and where the
+    // nodes owned are, change only with a mark on one of these, or on a row beside one of a list that nests its rows
+    // (_ownedNearRows). Made again by the update that follows a change of them (_ownedNearValid).
+    private readonly HashSet<NodeHandle> _ownedNear = [];
+
     // The nodes an update took from one node's children and that may go under another's, with no parent until then: a node that changes
     // its owner keeps its id, whichever owner the update reaches first.
     private readonly List<AccessibilityNode> _moving = [];
@@ -120,6 +125,13 @@ internal sealed class AccessibilityTree(UiTree tree)
 
     // Whether a node named an owner once: the node of one that is freed stays with its owner's until the next update.
     private bool _hadOwned;
+
+    private bool _ownedNearRows;
+    private bool _ownedNearValid;
+
+    // Whether the last update had a mark near a node owned: the states it wrote say whether an owner may hold a node (HoldsNone), so
+    // that the next update reads the owners too.
+    private bool _ownedReachedLast;
 
     // Whether a part taken again met a node owned, which makes its owner whole (RefreshPart).
     private bool _partMetOwned;
@@ -195,6 +207,12 @@ internal sealed class AccessibilityTree(UiTree tree)
     /// for the measurements.
     /// </summary>
     internal int LastHoldersWritten { get; private set; }
+
+    /// <summary>
+    /// Gets the number of updates that read which owner takes each node owned, for the tests: a change away from the nodes owned and
+    /// their owners reads none.
+    /// </summary>
+    internal int OwnersRead { get; private set; }
 
     /// <summary>
     /// Gets the number of children taken from the buffer that Make and Refresh copy the children they find into, for the tests: 0
@@ -349,6 +367,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         owned.Watch = new AccessibilityWatch(tree, node, owned.ReadOwner(tree), _ownerChanged ??= OwnerChanged);
         _owned[node] = owned;
         _hadOwned = true;
+        _ownedNearValid = false;
         owned.Watch.Track();
         Own(node, owned.Read);
         if (Root is not null)
@@ -369,6 +388,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             owned.Watch.Stop();
             Disown(node, owned.Read);
             _ = _ownersChanged.Remove(node);
+            _ownedNearValid = false;
 
             // The node goes from the children of its owner's node, which the change of the UI tree does not mark.
             if (tree.Nodes.IsAlive(owned.Holder))
@@ -380,6 +400,7 @@ internal sealed class AccessibilityTree(UiTree tree)
 
         if (_ownedBy.Remove(node, out List<NodeHandle>? nodes))
         {
+            _ownedNearValid = false;
             MarkClipping(node);
             foreach (NodeHandle held in nodes)
             {
@@ -606,7 +627,8 @@ internal sealed class AccessibilityTree(UiTree tree)
     /// <summary>
     /// Notes that a node was put under a parent, once the tree is made: when the node is one that relations name, or holds one below
     /// it, the map of the targets below each ancestor is made again at its next use. Taking a node out needs nothing: the map then
-    /// holds a target below a node it left, which only queues the target's holders for nothing, until the map is made again.
+    /// holds a target below a node it left, which only queues the target's holders for nothing, until the map is made again. The nodes
+    /// around those owned are found again in the same way.
     /// </summary>
     /// <param name="child">The node put under a parent.</param>
     public void Attached(NodeHandle child)
@@ -614,6 +636,12 @@ internal sealed class AccessibilityTree(UiTree tree)
         if (_belowValid && (_holders.ContainsKey(child) || _below.ContainsKey(child)))
         {
             _belowValid = false;
+        }
+
+        // A box that holds an owner may be put into the tree after the nodes it owns named it: only the box's new parent is marked.
+        if (_ownedNearValid && _ownedNear.Contains(child))
+        {
+            _ownedNearValid = false;
         }
     }
 
@@ -696,7 +724,9 @@ internal sealed class AccessibilityTree(UiTree tree)
             return;
         }
 
-        if (_owned.Count > 0)
+        // The nodes owned are read, and placed after the work, only when a mark may change them: their number costs nothing else.
+        bool ownedReached = _owned.Count > 0 && OwnedReached();
+        if (ownedReached)
         {
             ReadHolders();
         }
@@ -797,7 +827,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             }
         }
 
-        if (_owned.Count > 0)
+        if (ownedReached)
         {
             SyncOwnedRows();
         }
@@ -813,7 +843,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         }
 
         _moving.Clear();
-        if (_owned.Count > 0)
+        if (ownedReached)
         {
             PlaceOwned();
         }
@@ -3376,7 +3406,7 @@ internal sealed class AccessibilityTree(UiTree tree)
     private bool ShowsRow(IVirtualHost rows, NodeHandle row) => rows.InRange(row, out _) || HoldsFocus(row) || rows.Keeps(row);
 
     // The node that owns a node of the UI tree in the accessibility tree now (AccessibleOwner), or none, when the node stays under the
-    // node above it. Every update with a mark reads them all once, before its work (ReadHolders), so that all of it sees the same.
+    // node above it. An update with a mark near one reads them all once, before its work (ReadHolders), so that all of it sees the same.
     private NodeHandle OwnerOf(NodeHandle node) => _owned.Count > 0 && _owned.TryGetValue(node, out Owned? owned) ? owned.Holder : default;
 
     // Whether a node can be under the owner it names, but for where the owner is: no owner, an owner gone or of another tree, the node
@@ -3575,10 +3605,103 @@ internal sealed class AccessibilityTree(UiTree tree)
                 Disown(node, before);
                 Own(node, owned.Read);
                 MarkOwnership(node, before, owned.Read);
+                _ownedNearValid = false;
             }
         }
 
         _ownersChanged.Clear();
+    }
+
+    // Whether a mark of this update may change which owner takes a node owned, or where one is. Every change of a role, a state, a hidden
+    // or excluded box, a list of children, a scroll position, and a box's place marks its own node, so that it is enough to look for
+    // the marks among the nodes at and above those owned and their owners.
+    private bool OwnedReached()
+    {
+        bool reached = !_ownedNearValid || MarksNearOwned();
+        bool again = _ownedReachedLast;
+        _ownedReachedLast = reached;
+        if (!_ownedNearValid)
+        {
+            FindOwnedNear();
+        }
+
+        return reached || again;
+    }
+
+    private bool MarksNearOwned()
+    {
+        foreach (NodeHandle node in _marked)
+        {
+            if (IsNearOwned(node))
+            {
+                return true;
+            }
+        }
+
+        foreach (NodeHandle node in _markedChildren)
+        {
+            if (IsNearOwned(node))
+            {
+                return true;
+            }
+        }
+
+        foreach (NodeHandle node in _markedSelf)
+        {
+            if (IsNearOwned(node))
+            {
+                return true;
+            }
+        }
+
+        foreach (NodeHandle node in _renewed)
+        {
+            if (IsNearOwned(node))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Whether a node is one of _ownedNear, or a row beside one of a list that nests its rows: the items a row is nested under are rows
+    // beside it in the UI tree.
+    private bool IsNearOwned(NodeHandle node) =>
+        _ownedNear.Contains(node)
+        || (
+            _ownedNearRows
+            && tree.Nodes.IsAlive(node)
+            && tree.Nodes.GetRef(node).Parent is { IsNone: false } list
+            && _ownedNear.Contains(list)
+            && tree.VirtualHostOf(list) is { HasOutline: true }
+        );
+
+    private void FindOwnedNear()
+    {
+        _ownedNear.Clear();
+        _ownedNearRows = false;
+        _ = _ownedNear.Add(tree.Root);
+        foreach (NodeHandle node in _owned.Keys)
+        {
+            AddNear(node);
+        }
+
+        foreach (NodeHandle owner in _ownedBy.Keys)
+        {
+            AddNear(owner);
+        }
+
+        _ownedNearValid = true;
+    }
+
+    // Adds a node and those above it, up to the first there already.
+    private void AddNear(NodeHandle node)
+    {
+        for (NodeHandle at = node; tree.Nodes.IsAlive(at) && _ownedNear.Add(at); at = tree.Nodes.GetRef(at).Parent)
+        {
+            _ownedNearRows |= tree.VirtualHostOf(at) is { HasOutline: true };
+        }
     }
 
     // Finds the owner that takes each node owned now (OwnerOf), and marks what changed: it depends on the roles, the hidden and excluded
@@ -3587,6 +3710,7 @@ internal sealed class AccessibilityTree(UiTree tree)
     // The nodes of one owner are put in the order of the UI tree, which a list built again changes.
     private void ReadHolders()
     {
+        OwnersRead++;
         foreach (KeyValuePair<NodeHandle, Owned> pair in _owned)
         {
             pair.Value.Taken = tree.Nodes.IsAlive(pair.Key) && MayHold(pair.Key, pair.Value.Read) ? pair.Value.Read : default;
