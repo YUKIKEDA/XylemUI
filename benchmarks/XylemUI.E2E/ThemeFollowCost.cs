@@ -58,6 +58,9 @@ namespace XylemUI.E2E;
 // - expander_ / groupbox_: row B3's containers (design §13.1, "入れ物の組", "測ること" 8), measured as the toggle buttons: 1,000
 //   closed Fluent.Expanders (160 wide, the number as the header, a content that is never made) and 1,000 Fluent.GroupBoxes (160
 //   wide, the number as the header, an empty box as the content). Every tenth is disabled, as the buttons.
+// - breadcrumb_: row B5's bar (design §13.1, "ナビゲーションの組", "測ること" 8), measured as the toggle buttons: 1,000
+//   Fluent.BreadcrumbBars 160 wide, each with a signal of its own of three items, "A", "B", and the number, which is the current page.
+//   Every tenth is disabled, as the buttons.
 internal static class ThemeFollowCost
 {
     private const int Samples = 31;
@@ -74,7 +77,7 @@ internal static class ThemeFollowCost
     private static readonly SystemAppearance OsDark = new(ColorScheme.Dark, false, Accent, null);
     private static readonly string[] Labels = MakeLabels();
 
-    // The kinds built after the buttons: row B1's other buttons, row B2a's parts, and row B3's containers.
+    // The kinds built after the buttons: row B1's other buttons, row B2a's parts, row B3's containers, and row B5's bar.
     private static readonly ButtonKind[] Kinds =
     [
         ButtonKind.Toggle,
@@ -83,6 +86,7 @@ internal static class ThemeFollowCost
         ButtonKind.Slider,
         ButtonKind.Expander,
         ButtonKind.GroupBox,
+        ButtonKind.Breadcrumb,
     ];
 
     public static int Run()
@@ -195,7 +199,8 @@ internal static class ThemeFollowCost
                     ButtonKind.Checkbox => "checkbox_",
                     ButtonKind.Slider => "slider_",
                     ButtonKind.Expander => "expander_",
-                    _ => "groupbox_",
+                    ButtonKind.GroupBox => "groupbox_",
+                    _ => "breadcrumb_",
                 }
             );
         }
@@ -397,7 +402,10 @@ internal static class ThemeFollowCost
             _core = new WindowCore(_text, _settings, null, null, null, null);
             _tree = _core.Tree;
             _body = () => _tree.AppendChild(_holder.Node, MakeGrid().Node);
-            _build = () => _scope = Scope.Create(_body);
+
+            // In one batch, as an app's parts are made by its root function, a Show, a For, or a handler (Issue #1614).
+            Action make = () => _scope = Scope.Create(_body);
+            _build = () => ReactiveRuntime.Batch(make);
             _core.Connect(_window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer()), Color.FromRgb(0xFFFFFF));
             _window.Attach();
             _core.Mount(Root, FluentRoot.Wrap, OsLight, "theme-follow", new Size(Width, Height), 1);
@@ -712,7 +720,7 @@ internal static class ThemeFollowCost
         private Element MakeButton(int index)
         {
             ButtonAppearance appearance = index % 5 == 4 ? ButtonAppearance.Primary : ButtonAppearance.Standard;
-            Element label = Kind == ButtonKind.Slider ? default : Elements.Text(Labels[index]);
+            Element label = Kind is ButtonKind.Slider or ButtonKind.Breadcrumb ? default : Elements.Text(Labels[index]);
             Element button = Kind switch
             {
                 ButtonKind.Toggle => Fluent.ToggleButton(label, Signal.Create(index % 2 == 0), appearance: appearance),
@@ -721,6 +729,13 @@ internal static class ThemeFollowCost
                 ButtonKind.Slider => Fluent.Slider(Signal.Create((double)(index % 101))).Width(96),
                 ButtonKind.Expander => Fluent.Expander(Signal.Create(false), label, static () => Elements.Text("Content")).Width(160),
                 ButtonKind.GroupBox => Fluent.GroupBox(label, Elements.Box()).Width(160),
+                ButtonKind.Breadcrumb => Fluent
+                    .BreadcrumbBar(
+                        Signal.Create<IReadOnlyList<string>>(["A", "B", Labels[index]]),
+                        static look => Elements.Text(() => look.Item.Get()),
+                        static (_, _) => { }
+                    )
+                    .Width(160),
                 _ => Fluent.Button(label, static () => { }, appearance),
             };
             if (index % 10 == 9)
@@ -910,8 +925,8 @@ internal static class ThemeFollowCost
 
     // The parts a build makes: Fluent.Button, Fluent.ToggleButton (every other one on), Fluent.SplitButton (with an empty popup that
     // is never opened), Fluent.Checkbox (every other one checked, over the same label), or Fluent.Slider (0 to 100 at the index
-    // modulo 101, 96 wide, with no label), a closed Fluent.Expander (160 wide, the label as the header), or a Fluent.GroupBox (160
-    // wide, the label as the header, an empty box as the content).
+    // modulo 101, 96 wide, with no label), a closed Fluent.Expander (160 wide, the label as the header), a Fluent.GroupBox (160
+    // wide, the label as the header, an empty box as the content), or a Fluent.BreadcrumbBar (160 wide, of three items).
     private enum ButtonKind
     {
         Button,
@@ -921,5 +936,6 @@ internal static class ThemeFollowCost
         Slider,
         Expander,
         GroupBox,
+        Breadcrumb,
     }
 }
