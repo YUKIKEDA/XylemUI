@@ -68,12 +68,11 @@ public sealed class ProgressDialogTests
         progress!.Report(0.4);
         _ = app.PumpAndSettle();
         double? onTheUiThread = app.AccessibilityOf(bar).Range?.Value;
-        var reporter = new Thread(() =>
+        var reporter = TestThread.Start(() =>
         {
             progress.Report(0.2);
             progress.Report(0.7);
         });
-        reporter.Start();
         reporter.Join();
         double? beforeSettling = app.AccessibilityOf(bar).Range?.Value;
         _ = app.PumpAndSettle();
