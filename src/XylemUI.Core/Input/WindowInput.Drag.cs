@@ -210,6 +210,7 @@ internal sealed partial class WindowInput
         }
 
         Track(pointer, input, reset: false);
+        PinchMove(pointer, input);
 
         // A drag armed or running moves first (design §7, "Drag and drop"); the move then goes to the capture, the source's once a
         // drag starts.
@@ -337,7 +338,8 @@ internal sealed partial class WindowInput
         return true;
     }
 
-    // The pointer of a move that may turn into a drag: a touch or a pen in contact, pressed, in no drag yet.
+    // The pointer of a move that may turn into a drag: a touch or a pen in contact, pressed, in no drag yet, and not held by a
+    // pinch.
     private PointerState? DragCandidate(in PointerInput input)
     {
         PointerState pointer = _pointers[input.PointerId];
@@ -347,6 +349,7 @@ internal sealed partial class WindowInput
             pointer.Type != PointerType.Mouse
             && pointer.Pressing
             && pointer.Drag is null
+            && !HeldByPinch(pointer)
             && (input.Buttons & PointerButtons.Left) != 0
             && _dragSession?.PointerId != input.PointerId
             ? pointer

@@ -564,6 +564,7 @@ internal sealed partial class WindowInput
             pointer.Pressing = false;
             pointer.PastSlop = false;
             pointer.Drag = null;
+            pointer.InPinch = false;
             pointer.LinkLeaf = default;
             pointer.Link = -1;
             pointer.LinkLeave = null;
@@ -643,6 +644,7 @@ internal sealed partial class WindowInput
 
         Route(PointerEventKind.Down, target, input, bubbleOnly: false);
         ArmLongPress(pointer, input, target);
+        PinchDown(pointer, input);
     }
 
     private void Up(PointerState pointer, in PointerInput input)
@@ -653,6 +655,7 @@ internal sealed partial class WindowInput
         DragUp(input);
         Route(PointerEventKind.Up, Target(pointer), input, bubbleOnly: false);
         LongPressUp(pointer, input);
+        PinchLift(pointer, input);
         if (input.Button == PointerButton.Left)
         {
             ClearPressed(pointer);
@@ -736,6 +739,8 @@ internal sealed partial class WindowInput
         {
             EndDrag(pointer, input, fling: false);
         }
+
+        PinchLift(pointer, input);
 
         NodeHandle captured = CapturedNode(pointer);
         pointer.Capture = default;
@@ -1893,6 +1898,9 @@ internal sealed partial class WindowInput
 
         // A touchpad's pan since its start, in logical pixels (row I1c).
         public Vector2 PanTotal;
+
+        // Whether the touch is one of those a pinch is counted from (row I2).
+        public bool InPinch;
 
         // The link the pointer is over (its leaf, and its index in the leaf's ranges or -1) and that link's leave; and the link the
         // left button was pressed over (row T12).
