@@ -409,15 +409,16 @@ public sealed partial class AccessibilityTests
     ///   last told of each node.
     ///
     /// Steps:
-    /// - Read what row 0 and its own row 1 hold. Then, settling after each: scroll row 0's list by 20; add item 3; give row 1 the group
-    ///   as its owner, and take it back; take row 0's own rows but the first away, and put them back; set the outer list's role to Image
-    ///   and back; take the items 0 and 2 away. After each, walk the tree, and compare it with what the bridge keeps and with a tree
-    ///   made from scratch.
+    /// - Read what row 0 and its own row 1 hold, and the boxes in the window; read the boxes again after the first scroll. Then,
+    ///   settling after each: scroll row 0's list by 20; add item 3; give row 1 the group as its owner, and take it back; take row 0's
+    ///   own rows but the first away, and put them back; set the outer list's role to Image and back; take the items 0 and 2 away.
+    ///   After each, walk the tree, and compare it with what the bridge keeps and with a tree made from scratch.
     ///
     /// Expected:
-    /// - Row 0 holds "n0.0 n0.1 n1 n2" and its row 1 "n0.2"; with item 3, "n3" comes after them, and with row 1 at the group, no "n1".
-    ///   With one own row, "n0.0 n1 n2 n3". Item 1, left with item 3, is under the list. Each time, every node is met once and the trees
-    ///   are the same.
+    /// - Row 0 holds "n0.0 n0.1 n1 n2" and its row 1 "n0.2". In the window, rows 1 and 2 are 40 and 80 below the outer list's top
+    ///   before and after the scroll, which moves "n0.1" from 20 below that top to it. With item 3, "n3" comes after them, and with
+    ///   row 1 at the group, no "n1". With one own row, "n0.0 n1 n2 n3". Item 1, left with item 3, is under the list. Each time, every
+    ///   node is met once and the trees are the same.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -463,9 +464,14 @@ public sealed partial class AccessibilityTests
         Assert.Equal(("n0.0 n0.1 n1 n2", "n0.2"), (Below("n0"), Below("n0.1")));
         AssertTree();
 
+        // The box of row 1 in the window, 40 below the outer list's top, which does not move with row 0's own rows.
+        float top = InWindow("outer").Y;
+        Assert.Equal((top + 40, top + 80, top + 20), (InWindow("n1").Y, InWindow("n2").Y, InWindow("n0.1").Y));
+
         states[0].Scroll.ScrollTo(new Vector2(0, 20));
         Settle();
         Assert.Equal("n1 n2", string.Join(' ', Below("n0").Split(' ').TakeLast(2)));
+        Assert.Equal((top + 40, top + 80, top), (InWindow("n1").Y, InWindow("n2").Y, InWindow("n0.1").Y));
 
         states[0].Scroll.ScrollTo(Vector2.Zero);
         items.Set([0, 1, 2, 3]);
@@ -512,6 +518,8 @@ public sealed partial class AccessibilityTests
             mirror.AssertIsTheTree();
             AssertSameAsATreeMadeFromScratch(app);
         }
+
+        Rect InWindow(string id) => app.AccessibilityOf(app.Find(id)).Bounds;
 
         string Below(string id) => string.Join(' ', tree.Find(app.Find(id).Node)!.Outline.Select(item => item.Name));
 
