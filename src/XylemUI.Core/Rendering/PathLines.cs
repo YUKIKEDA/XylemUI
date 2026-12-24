@@ -79,8 +79,7 @@ internal sealed class PathLines
     }
 
     /// <summary>
-    /// Returns whether a point is inside the fill of the path. The top and left edges are inside, and the bottom and right ones are
-    /// not, so that shapes side by side share no point.
+    /// Returns whether a point is inside the fill of the path or on one of its edges, as with a rectangle's hit region.
     /// </summary>
     /// <param name="point">The point.</param>
     /// <param name="fillRule">The fill rule.</param>
@@ -93,30 +92,13 @@ internal sealed class PathLines
             return false;
         }
 
-        int winding = 0;
+        var winding = new PathWinding(point);
         foreach (ref readonly PathLine line in Items)
         {
-            bool isFromAbove = line.From.Y <= point.Y;
-            if (isFromAbove == line.To.Y <= point.Y)
-            {
-                continue;
-            }
-
-            // The line crosses the point's height. In double, so that a point near a long line falls on its right side.
-            double x = (double)line.To.X - line.From.X;
-            double y = (double)line.To.Y - line.From.Y;
-            double side = (x * ((double)point.Y - line.From.Y)) - (((double)point.X - line.From.X) * y);
-            if (isFromAbove)
-            {
-                winding += side <= 0 ? 1 : 0;
-            }
-            else
-            {
-                winding -= side >= 0 ? 1 : 0;
-            }
+            winding.Add(line.From, line.To);
         }
 
-        return fillRule == FillRule.EvenOdd ? (winding & 1) != 0 : winding != 0;
+        return winding.IsInside(fillRule);
     }
 
     /// <summary>

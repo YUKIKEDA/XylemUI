@@ -110,8 +110,8 @@ public sealed class PathGeometry
     }
 
     /// <summary>
-    /// Returns whether a point is inside the shape, by its <see cref="FillRule"/>. An open contour counts as closed by a straight line
-    /// to its start.
+    /// Returns whether a point is inside the shape, by its <see cref="FillRule"/>, or on one of its edges. An open contour counts as
+    /// closed by a straight line to its start.
     /// </summary>
     /// <param name="point">The point, in the coordinates of the shape.</param>
     /// <returns><see langword="true"/> when the point is inside; <see langword="false"/> for every point of an empty shape.</returns>
