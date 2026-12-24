@@ -153,6 +153,18 @@ public readonly ref struct DrawingContext
     public void FillRect(float x, float y, float width, float height, in Paint fill, in CornerRadii radii, Border? border = null) =>
         _list.FillRect(x, y, width, height, fill, radii, border);
 
+    /// <inheritdoc cref="DisplayList.FillLine(float, float, float, float, LineAxis, in Paint, in CornerRadii, bool)"/>
+    public void FillLine(
+        float x,
+        float y,
+        float width,
+        float height,
+        LineAxis axis,
+        in Paint fill,
+        in CornerRadii radii = default,
+        bool fromEnd = false
+    ) => _list.FillLine(x, y, width, height, axis, fill, radii, fromEnd);
+
     /// <inheritdoc cref="DisplayList.DrawShadow(float, float, float, float, in CornerRadii, in BoxShadow)"/>
     public void DrawShadow(float x, float y, float width, float height, in CornerRadii radii, in BoxShadow shadow) =>
         _list.DrawShadow(x, y, width, height, radii, shadow);

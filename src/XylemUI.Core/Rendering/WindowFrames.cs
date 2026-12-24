@@ -860,7 +860,7 @@ internal sealed partial class WindowFrames
                 writesHit |= styles.Hovered is not null || styles.HasPressed;
             }
 
-            Rect shown = node.Layout.Line == LineAxis.None ? box : LineBox(node.Layout.Line, box);
+            Rect shown = node.Layout.Line == LineAxis.None ? box : _building.LineBox(node.Layout.Line, box, fromEnd: true);
 
             // Most nodes have no look of the state they are in and no scope: their values go to the box as they are. The others are
             // resolved apart, so that the style's and the scopes' locals are not in this frame, which every node pays for: with them
@@ -1214,27 +1214,6 @@ internal sealed partial class WindowFrames
         }
 
         return pushed;
-    }
-
-    // A line's box with a whole number of pixels of thickness, from its end edge back (row W3, design §6.1.1): a line held at the end of
-    // its box has no other edge without a rounding error. The rectangle's own rounding keeps both edges where they are put here.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private Rect LineBox(LineAxis axis, Rect box)
-    {
-        if (!_building.KeepsPixels)
-        {
-            return box;
-        }
-
-        float scale = _building.Scale;
-        if (axis == LineAxis.Width)
-        {
-            float pixels = PixelThickness.Round(box.Width * scale);
-            return box with { X = (DisplayList.RoundToPixel((box.X + box.Width) * scale) - pixels) / scale, Width = pixels / scale };
-        }
-
-        float rows = PixelThickness.Round(box.Height * scale);
-        return box with { Y = (DisplayList.RoundToPixel((box.Y + box.Height) * scale) - rows) / scale, Height = rows / scale };
     }
 
     // The box of a node with its own values, read here so that their copies are not in DrawNode's frame.

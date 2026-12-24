@@ -53,7 +53,7 @@ internal static partial class LayoutEngine
         bool widthIsDefinite = input.KnownWidthIsDefinite || float.IsNaN(input.KnownDimensions.Width);
         bool heightIsDefinite = input.KnownHeightIsDefinite || float.IsNaN(input.KnownDimensions.Height);
 
-        FlexConstants constants = FlexConstantsOf(in style, props, known, widthIsDefinite, heightIsDefinite, input, min, max);
+        FlexConstants constants = FlexConstantsOf(tree, in style, props, known, widthIsDefinite, heightIsDefinite, input, min, max);
         constants.ContainerStyleVersion = tree.Nodes.GetRef(tree.Nodes.GetRef(firstChild).Parent).Versions.LayoutStyle;
         int count = 0;
         for (NodeHandle c = firstChild; !c.IsNone; c = tree.Nodes.GetRef(c).NextSibling)
@@ -207,6 +207,7 @@ internal static partial class LayoutEngine
     }
 
     private static FlexConstants FlexConstantsOf(
+        UiTree tree,
         in LayoutStyle style,
         FlexProps props,
         OptionalSize known,

@@ -1036,10 +1036,11 @@ public sealed class FluentButtonsTests
     ///   medium, and large; a small one of an icon of 20 (Add20Regular); a primary one of the text "Save".
     ///
     /// Steps:
-    /// - Pump; for each, run its draw function on the button's box at the origin into a display list and read what it drew; read
-    ///   the bottom of the content's row in the button, and the button's background over the window's.
+    /// - Pump; for each, run the draw function of its last box, the one of the bar, on that box in the button into a display list
+    ///   and read what it drew; read the bottom of the content's row in the button, and the button's background over the window's.
     ///
     /// Expected:
+    /// - The bar's box fills the button inside its border.
     /// - One rectangle each, 2 high, its bottom 1 above the button's (inside the border), its top at or below the content's
     ///   bottom, its left 1 + the inner radius 3 from the button's, half the width between the two insets.
     /// - Its color: colorBrandBackground (light) or Highlight (high contrast), and on the primary button
@@ -1086,7 +1087,10 @@ public sealed class FluentButtonsTests
             Rect row = app.Tree.GetRect(app.Tree.Nodes.GetRef(button.Node).FirstChild);
             var list = new DisplayList();
             list.Reset(1);
-            Visual(app, button).Draw!(new DrawingContext(list, button.Node), new Rect(0, 0, box.Width, box.Height));
+            Handle<UiNode> ground = app.Tree.Nodes.GetRef(button.Node).LastChild;
+            Rect inner = app.Tree.GetRect(ground);
+            Assert.Equal((1f, 1f, box.Width - 2, box.Height - 2), (inner.X, inner.Y, inner.Width, inner.Height));
+            app.Tree.Nodes.GetRef(ground).Visual!.Draw!(new DrawingContext(list, ground), inner);
             List<(float X, float Y, float Width, float Height, Color Color)> drawn = Drawn(list);
             Color face = Over(Visual(app, button).Background?.Color ?? default, window);
 

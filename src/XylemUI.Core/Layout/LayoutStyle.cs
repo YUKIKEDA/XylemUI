@@ -137,7 +137,8 @@ internal readonly record struct LayoutStyle
     /// <param name="scale">The window's scale, from logical to physical pixels.</param>
     /// <returns>The width.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Length WidthAt(float scale) => Line == LineAxis.Width && Width.Kind == LengthKind.Px ? PixelThickness.Snap(Width.Value, scale) : Width;
+    public Length WidthAt(float scale) =>
+        Line == LineAxis.Width && Width.Kind == LengthKind.Px ? Length.Px(PixelThickness.Snap(Width.Value, scale)) : Width;
 
     /// <summary>
     /// Returns the height the layout takes, as <see cref="WidthAt"/> does for the width.
@@ -146,7 +147,7 @@ internal readonly record struct LayoutStyle
     /// <returns>The height.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Length HeightAt(float scale) =>
-        Line == LineAxis.Height && Height.Kind == LengthKind.Px ? PixelThickness.Snap(Height.Value, scale) : Height;
+        Line == LineAxis.Height && Height.Kind == LengthKind.Px ? Length.Px(PixelThickness.Snap(Height.Value, scale)) : Height;
 
     /// <summary>
     /// Gets the smallest width. <see cref="Length.Auto"/> is the automatic minimum size of a flex item (CSS Flexbox §4.5) and 0

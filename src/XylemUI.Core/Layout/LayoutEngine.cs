@@ -206,10 +206,11 @@ internal static partial class LayoutEngine
     /// Returns the input of a root laid out in a viewport, as CSS lays out the root element in the initial containing block
     /// (Taffy's in-flow root): the viewport less the root's margins, and for a block root the viewport's width.
     /// </summary>
+    /// <param name="tree">The tree, whose scale the thickness of borders and lines is rounded at.</param>
     /// <param name="style">The root's layout style.</param>
     /// <param name="viewport">The space of the viewport.</param>
     /// <returns>The input to lay the root out with.</returns>
-    internal static LayoutInput RootInput(in LayoutStyle style, AvailableSize viewport)
+    internal static LayoutInput RootInput(UiTree tree, in LayoutStyle style, AvailableSize viewport)
     {
         var parent = new OptionalSize(viewport.Width.ToOption(), viewport.Height.ToOption());
         Edges margin = EdgeInsets.ResolveOrZero(style.Margin, parent.Width);

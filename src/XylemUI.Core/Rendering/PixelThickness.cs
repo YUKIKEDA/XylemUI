@@ -22,7 +22,7 @@ internal static class PixelThickness
     /// </remarks>
     public static float Snap(float thickness, float scale) => Round(thickness * scale) / scale;
 
-    /// <summary>Returns the widths of a border with <see cref="Snap"/> on each side.</summary>
+    /// <summary>Returns the widths of a border with <see cref="Snap(float, float)"/> on each side.</summary>
     /// <param name="border">The widths, in logical pixels.</param>
     /// <param name="scale">The window's scale, from logical to physical pixels.</param>
     /// <returns>The widths, each a whole number of physical pixels.</returns>

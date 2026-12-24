@@ -203,14 +203,14 @@ public static partial class Fluent
             if (_vertical)
             {
                 float x = box.X + MathF.Floor((box.Width - stroke) / 2);
-                context.FillRect(x, first, stroke, MathF.Max(0, before - first), color, default);
-                context.FillRect(x, after, stroke, MathF.Max(0, last - after), color, default);
+                context.FillLine(x, first, stroke, MathF.Max(0, before - first), LineAxis.Width, color);
+                context.FillLine(x, after, stroke, MathF.Max(0, last - after), LineAxis.Width, color);
             }
             else
             {
                 float y = box.Y + MathF.Floor((box.Height - stroke) / 2);
-                context.FillRect(first, y, MathF.Max(0, before - first), stroke, color, default);
-                context.FillRect(after, y, MathF.Max(0, last - after), stroke, color, default);
+                context.FillLine(first, y, MathF.Max(0, before - first), stroke, LineAxis.Height, color);
+                context.FillLine(after, y, MathF.Max(0, last - after), stroke, LineAxis.Height, color);
             }
         }
     }

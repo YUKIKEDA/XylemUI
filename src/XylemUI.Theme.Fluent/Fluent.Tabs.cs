@@ -531,12 +531,21 @@ public static partial class Fluent
             if (_strip.Vertical)
             {
                 float length = (box.Height - (2 * inset)) * scale;
-                context.FillRect(box.X, box.Y + inset + offset, thickness, length, color, round);
+                context.FillLine(box.X, box.Y + inset + offset, thickness, length, LineAxis.Width, color, round);
             }
             else
             {
                 float length = (box.Width - (2 * inset)) * scale;
-                context.FillRect(box.X + inset + offset, box.Y + box.Height - thickness, length, thickness, color, round);
+                context.FillLine(
+                    box.X + inset + offset,
+                    box.Y + box.Height - thickness,
+                    length,
+                    thickness,
+                    LineAxis.Height,
+                    color,
+                    round,
+                    fromEnd: true
+                );
             }
         }
 

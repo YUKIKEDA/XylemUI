@@ -294,7 +294,10 @@ public static partial class Fluent
 
         // The bar reads the progress when the window draws. A node is drawn again when its draw function changes, so the effect
         // swaps between two functions made once: a frame of the hold allocates nothing.
+        // It is drawn by a box that fills the space inside the border, whose edges are where the border's whole pixels end.
         var bar = new HoldBar(theme, held, appearance, style, shape);
+        Element ground = Elements.Box().Absolute(0, 0, 0, 0).HitTestVisible(false);
+        _ = ThemeLayout.Append(button, ground);
         DrawFunc one = bar.Draw;
         DrawFunc other = bar.DrawAgain;
         bool flip = false;
@@ -302,7 +305,7 @@ public static partial class Fluent
         {
             _ = held.Get();
             flip = !flip;
-            _ = button.Draw(flip ? one : other);
+            _ = ground.Draw(flip ? one : other);
         });
         return button;
     }
@@ -595,7 +598,7 @@ public static partial class Fluent
                     if (ButtonLooks.Of(current, appearance).Divider is { } divider)
                     {
                         float stroke = current.Sizes.StrokeWidths.StrokeWidthThin;
-                        context.FillRect(box.X + box.Width - stroke, box.Y, stroke, box.Height, divider, default);
+                        context.FillLine(box.X + box.Width - stroke, box.Y, stroke, box.Height, LineAxis.Width, divider, fromEnd: true);
                     }
                 }
             );
@@ -692,12 +695,11 @@ public static partial class Fluent
 
             FluentTheme current = theme.Get();
             float stroke = current.Sizes.StrokeWidths.StrokeWidthThin;
-            float inner = Math.Max(0, box.Height - (2 * stroke));
             float radius = Math.Max(0, (style?.Radius ?? ButtonDress.RadiusOf(current, shape)) - stroke);
-            float inset = Math.Min(radius, inner / 2);
-            float track = Math.Max(0, box.Width - (2 * (stroke + inset)));
+            float inset = Math.Min(radius, box.Height / 2);
+            float track = Math.Max(0, box.Width - (2 * inset));
             float width = (float)(track * value);
-            float bottom = box.Y + box.Height - stroke - Thickness;
+            float top = box.Y + box.Height - Thickness;
 
             // In high contrast the brand's background is the OS's ButtonFace, the button's own face, so the bar takes Highlight
             // (colorBrandBackgroundHover there), as the bar of Fluent v9's progress bar does in forced colors
@@ -714,7 +716,7 @@ public static partial class Fluent
                     : highContrast
                         ? c.ColorBrandBackgroundHover
                         : c.ColorBrandBackground;
-            context.FillRect(box.X + stroke + inset, bottom, width, Thickness, fill, new CornerRadii(Thickness / 2));
+            context.FillLine(box.X + inset, top, width, Thickness, LineAxis.Height, fill, new CornerRadii(Thickness / 2), fromEnd: true);
         }
     }
 }

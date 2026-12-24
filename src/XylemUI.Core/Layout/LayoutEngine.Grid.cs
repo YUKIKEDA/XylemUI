@@ -63,7 +63,7 @@ internal static partial class LayoutEngine
     {
         baselineItem = default;
         hasSubgridItem = false;
-        GridConstants c = GridConstantsOf(in style, props, in input);
+        GridConstants c = GridConstantsOf(tree, in style, props, in input);
 
         // A subgrid reads the tracks its parent shares from its frame (design §3.3, "P02f2 で入れる形"). Without one, its parent
         // is not a grid or it is out of the flow: the axis has no explicit tracks (CSS Grid 2 §7.2).
@@ -535,7 +535,7 @@ internal static partial class LayoutEngine
     }
 
     // Step 1 of Taffy's compute_grid_layout: the container's box, its limits, and the space its tracks are sized in.
-    private static GridConstants GridConstantsOf(in LayoutStyle style, GridProps props, in LayoutInput input)
+    private static GridConstants GridConstantsOf(UiTree tree, in LayoutStyle style, GridProps props, in LayoutInput input)
     {
         OptionalSize parent = input.ParentSize;
         Edges padding = EdgeInsets.ResolveOrZero(style.Padding, parent.Width);

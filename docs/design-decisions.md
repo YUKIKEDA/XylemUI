@@ -620,6 +620,7 @@ Rejected:
   - 枠は描く太さだけを丸め、中身は丸めない太さの内側に置く（150 % では、枠に接して地を塗る子が、置く場所の半分で枠の 1 画素を隠す。WinUI・Avalonia・GPUI は中身も丸めた枠の内側に置く）、太さ 0.4 の枠や線を 0 画素にする（WinUI と Avalonia。線が消える）。行 W3、[Issue #1779 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1779#issuecomment-7995337379)
   - 区切り線の太さだけを描く時に丸め、レイアウトでは論理座標のままの場所を取る（太さ 1 の線の箱は、150 % では置く場所の半分で 1 画素の場所しか持たない。2 画素の線は前か後の兄弟に重なり、切り抜きの端では 1 画素になる。どの辺にそろえても消えない。行 W3、2026-12-23 にオーナーが決定、[Issue #1779 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1779#issuecomment-7996809476)）
   - 線の印を Core の内部に置き、`Theme.Fluent` に Core の内部を見せる（公開の API は増えないが、アプリや別のテーマが作る線は、125 % や 150 % で太さが場所によって変わったままになる。行 W3、オーナーが決定、[Issue #1779 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1779#issuecomment-8014176707)）
+  - 描く関数の中の線を、印を付けた要素に作り替える（公開の API は増えないが、`Slider` は目盛り 1 つごとに要素が 1 つ増え、レイアウトと描く段の費用が目盛りの数だけ増える）、描く関数の中の線をそろえない（`Slider` の目盛りや `Tabs` の選択の線の太さが、125 % や 150 % で場所によって変わったままになる）。行 W3、オーナーが決定、[Issue #1779 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1779#issuecomment-8014254492)
 
 ---
 

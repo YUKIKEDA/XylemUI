@@ -184,13 +184,13 @@ public static partial class Fluent
             float top = box.Y + _markerTop;
             if (before)
             {
-                context.FillRect(x, box.Y - _gap, _rail, _gap + top - box.Y, _railColor);
+                context.FillLine(x, box.Y - _gap, _rail, _gap + top - box.Y, LineAxis.Width, _railColor);
             }
 
             if (after)
             {
                 float bottom = top + _markerSize;
-                context.FillRect(x, bottom, _rail, box.Y + box.Height - bottom, _railColor);
+                context.FillLine(x, bottom, _rail, box.Y + box.Height - bottom, LineAxis.Width, _railColor);
             }
         }
     }

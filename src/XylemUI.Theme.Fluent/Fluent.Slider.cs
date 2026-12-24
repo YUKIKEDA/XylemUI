@@ -403,11 +403,11 @@ public static partial class Fluent
                     float middle = (across - thickness) / 2;
                     if (_vertical)
                     {
-                        context.FillRect(box.X + middle, box.Y + at - 1, thickness, 1, looks.InlineTick);
+                        context.FillLine(box.X + middle, box.Y + at - 1, thickness, 1, LineAxis.Height, looks.InlineTick, fromEnd: true);
                     }
                     else
                     {
-                        context.FillRect(box.X + at - 1, box.Y + middle, 1, thickness, looks.InlineTick);
+                        context.FillLine(box.X + at - 1, box.Y + middle, 1, thickness, LineAxis.Width, looks.InlineTick, fromEnd: true);
                     }
 
                     continue;
@@ -421,24 +421,24 @@ public static partial class Fluent
                 {
                     if (before)
                     {
-                        context.FillRect(box.X + near, box.Y + MathF.Floor(at), TickLength, 1, outside);
+                        context.FillLine(box.X + near, box.Y + MathF.Floor(at), TickLength, 1, LineAxis.Height, outside);
                     }
 
                     if (after)
                     {
-                        context.FillRect(box.X + far, box.Y + MathF.Floor(at), TickLength, 1, outside);
+                        context.FillLine(box.X + far, box.Y + MathF.Floor(at), TickLength, 1, LineAxis.Height, outside);
                     }
                 }
                 else
                 {
                     if (before)
                     {
-                        context.FillRect(box.X + MathF.Floor(at), box.Y + near, 1, TickLength, outside);
+                        context.FillLine(box.X + MathF.Floor(at), box.Y + near, 1, TickLength, LineAxis.Width, outside);
                     }
 
                     if (after)
                     {
-                        context.FillRect(box.X + MathF.Floor(at), box.Y + far, 1, TickLength, outside);
+                        context.FillLine(box.X + MathF.Floor(at), box.Y + far, 1, TickLength, LineAxis.Width, outside);
                     }
                 }
             }
