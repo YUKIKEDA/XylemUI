@@ -397,8 +397,9 @@ internal sealed partial class UiTree
     internal void SetAccessibility(NodeHandle node, AccessibilityInfo info)
     {
         _a11y.Info[node] = info;
-        Note(_a11y.ExcludedByApp, node, info.Excluded);
+        bool changed = Note(_a11y.ExcludedByApp, node, info.Excluded);
         MarkAccessibility(node);
+        TellExcluded(node, changed);
     }
 
     /// <summary>
@@ -409,8 +410,9 @@ internal sealed partial class UiTree
     internal void SetPartAccessibility(NodeHandle node, AccessibilityInfo info)
     {
         _a11y.Part[node] = info;
-        Note(_a11y.ExcludedByPart, node, info.Excluded);
+        bool changed = Note(_a11y.ExcludedByPart, node, info.Excluded);
         MarkAccessibility(node);
+        TellExcluded(node, changed);
     }
 
     /// <summary>
@@ -435,8 +437,19 @@ internal sealed partial class UiTree
     {
         if (_a11y.Part.Remove(node))
         {
-            _ = _a11y.ExcludedByPart.Remove(node);
+            bool changed = _a11y.ExcludedByPart.Remove(node);
             MarkAccessibility(node);
+            TellExcluded(node, changed);
+        }
+    }
+
+    // A node left out of the accessibility tree, or put back, is an item less or more of its set (a menu's, a radio group's). One that
+    // is in no tree yet is told when it is put in.
+    private void TellExcluded(NodeHandle node, bool changed)
+    {
+        if (changed)
+        {
+            ItemsChanged(Nodes.GetRef(node).Parent);
         }
     }
 
@@ -3145,6 +3158,7 @@ internal sealed partial class UiTree
         // (row KM3). The readers are told last, when the links are whole: one that runs in the middle walks a tree whose
         // parent does not list the child yet. So in InsertAfter, DetachChildren, and Detach.
         Actions.LinkChanged(child);
+        ItemsChanged(parent);
         NoteAttached(child);
         GroupSubtreeJoined(child);
     }
@@ -3216,6 +3230,7 @@ internal sealed partial class UiTree
         TextStyleAttached(parent, child);
         Invalidation.MarkChildrenChanged(this, parent);
         Actions.LinkChanged(child);
+        ItemsChanged(parent);
         NoteAttached(child);
         GroupSubtreeJoined(child);
     }
@@ -3320,6 +3335,7 @@ internal sealed partial class UiTree
         if (!told.IsNone)
         {
             Actions.LinkChanged(told);
+            ItemsChanged(parent);
         }
     }
 
@@ -3482,6 +3498,7 @@ internal sealed partial class UiTree
         if (orderChanges)
         {
             Actions.OrderChanged();
+            ItemsChanged(parent);
         }
     }
 
@@ -3757,6 +3774,7 @@ internal sealed partial class UiTree
         input.Invisible = invisible;
         Invalidation.Invalidate(this, node, ChangeKind.Color);
         Actions.OrderChanged();
+        ItemsChanged(Nodes.GetRef(node).Parent);
 
         // The focus goes where it goes from a removed node: nowhere, so the keys go to the root and the next Tab starts from the first
         // node (design §7, "Removed, hidden, or disabled").
@@ -3895,6 +3913,7 @@ internal sealed partial class UiTree
 
         n.OverflowHidden = false;
         Actions.LinkChanged(node);
+        ItemsChanged(parent);
     }
 
     // Frees a node and its subtree, children first. The links are read before each slot is freed (design §2.5).
@@ -3979,6 +3998,11 @@ internal sealed partial class UiTree
         if (_a11y.Places.Count > 0)
         {
             _ = _a11y.Places.Remove(node);
+        }
+
+        if (_itemSets is { Count: > 0 })
+        {
+            _ = _itemSets.Remove(node);
         }
 
         if (_watchers.Map.Count > 0)
@@ -4143,17 +4167,8 @@ internal sealed partial class UiTree
 
     // The accessibility information of the tree's nodes and the tree made from it (design §4.4.1).
     // Adds a node to a set of the excluded nodes, or takes it out.
-    private static void Note(HashSet<NodeHandle> excluded, NodeHandle node, bool isExcluded)
-    {
-        if (isExcluded)
-        {
-            _ = excluded.Add(node);
-        }
-        else if (excluded.Count > 0)
-        {
-            _ = excluded.Remove(node);
-        }
-    }
+    private static bool Note(HashSet<NodeHandle> excluded, NodeHandle node, bool isExcluded) =>
+        isExcluded ? excluded.Add(node) : excluded.Count > 0 && excluded.Remove(node);
 
     // The watchers of the nodes, and the lists they are read into before they run.
     private sealed class NodeWatchers

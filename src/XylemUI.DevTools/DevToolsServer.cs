@@ -292,7 +292,7 @@ internal sealed class DevToolsServer : IDisposable
                     {
                         if (pixels is null)
                         {
-                            taken.SetException(new DevToolsException(DevToolsError.NotShown, "The window draws nothing."));
+                            taken.SetException(new DevToolsException(DevToolsError.NotShown, "The window drew no picture."));
                         }
                         else
                         {

@@ -360,6 +360,35 @@ public sealed class DevToolsInputTests
     }
 
     /// <summary>
+    /// A frame that the renderer could not hold gives no picture: the program is told at once, and does not wait for a later frame.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app on a renderer that drops every frame and notes its calls.
+    ///
+    /// Steps:
+    /// - Ask for a screenshot.
+    ///
+    /// Expected:
+    /// - The error not_shown; the frame was drawn, and neither read back nor presented.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Screenshot_OfADroppedFrame_IsNotShown()
+    {
+        var log = new List<string>();
+        var options = new HeadlessOptions { Renderer = () => new FakeRenderer(log, drops: true) };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box(), options);
+        using var tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+        log.Clear();
+
+        Assert.Equal("not_shown", CodeOf(await Tools.AskAsync(app, client, """{"id":1,"command":"screenshot"}""")));
+        Assert.Equal(["draw"], log);
+    }
+
+    /// <summary>
     /// A window that draws nothing, and one that is hidden, has no picture; a hidden one is not pressed either.
     /// </summary>
     /// <remarks>
