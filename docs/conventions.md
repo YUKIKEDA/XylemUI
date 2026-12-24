@@ -72,7 +72,7 @@ docs/                        設計・判断・ロードマップ・規約（本
 | `samples/Table` | 行 B4 の表（`Primitive.Table`）に 4 つのファイルを、名前・種類・大きさの 3 つの列で渡した窓のサンプル。フォルダーの大きさは空である。NVDA で、フォーカスの移った行がセルの文字をつないだ名前で読まれることを確かめる（Issue #1460。設計書 §13.1「Table」の「行の名前」）に使う（`PublishAot`、`WinExe`。ホストは `samples/PlatformHost.targets` が選ぶ。行の名前の区切りが部品の文言なので、ja を `[assembly: MessageLocales]` と `SupportedLocales` で宣言する。`SampleSpeechTests` が確かめる） |
 | `samples/PropertyGrid` | 行 B4 の Fluent の PropertyGrid（`Fluent.PropertyGrid`）に、エディターの設定を 3 つの分類で 9 つ渡した、高さ 600 の窓のサンプル。既定のある項目は、値が既定でない間「既定に戻す」ボタンを出す。編集の部品は文字の欄と数の欄で、NVDA のテストが読み上げを確かめる |
 | `tests/Shared` | すべてのテストのプロジェクトが `tests/Directory.Build.props` でリンクするファイル。`UiThreadFixture` は、テストのコードを `HeadlessSession` の UI スレッドに渡す（プロセスで UI スレッドは 1 つ）。コレクションの定義 `UiThreadGroup`・`RecordTextGroup` は、そのコレクションのテストを持つプロジェクトにだけリンクする（使われない定義に xUnit1073 が出るため） |
-| `tests/Fixtures` | テストと計測が参照するライブラリ（テストのプロジェクトではない。`tests/Directory.Build.props` を取り込まない）。`XylemUI.Fixtures.Messages` は別のアセンブリのメッセージの辞書、`XylemUI.Fixtures.MessageTranslations` はその翻訳である（行 LC3） |
+| `tests/Fixtures` | テストと計測が参照するライブラリ（テストのプロジェクトではない。`tests/Directory.Build.props` を取り込まない）。`XylemUI.Fixtures.Messages` は別のアセンブリのメッセージの辞書、`XylemUI.Fixtures.MessageTranslations` はその翻訳である（行 LC3）。`XylemUI.Fixtures.DevToolsPublish` は、発行した後に開発者の道具の口が開くかを答えるプログラムで、`XylemUI.DevTools.Tests` が発行して走らせる（行 DT1） |
 | `tests/XylemUI.Testing.Tests` | テスト基盤のテスト。文字を使わない木で、3 つの OS で動く |
 | `tests/XylemUI.DevTools.Tests` | 開発者の道具のテスト。文字を使わない木で、3 つの OS で動く。文字の検索と `XylemApp` とのつなぎは `XylemUI.Desktop.Tests` で確かめる |
 | `tests/XylemUI.Core.Tests` | Core の単体テスト。UI スレッドが要るテストは `UiThreadFixture` の上で走る |

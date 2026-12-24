@@ -57,6 +57,7 @@
     <Project Path="tools/UnicodeTableGen/UnicodeTableGen.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Fixtures/XylemUI.Fixtures.DevToolsPublish/XylemUI.Fixtures.DevToolsPublish.csproj" />
     <Project Path="tests/Fixtures/XylemUI.Fixtures.MessageTranslations/XylemUI.Fixtures.MessageTranslations.csproj" />
     <Project Path="tests/Fixtures/XylemUI.Fixtures.Messages/XylemUI.Fixtures.Messages.csproj" />
     <Project Path="tests/Fixtures/XylemUI.Fixtures.PartGroups/XylemUI.Fixtures.PartGroups.csproj" />

@@ -1,4 +1,6 @@
 using System.IO.Pipes;
+using System.Runtime.CompilerServices;
+using System.Runtime.Versioning;
 using System.Text.Json;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
@@ -349,6 +351,92 @@ public sealed class DevToolsServerTests
 
         Assert.Null(await client.ReadLineAsync());
     }
+
+    /// <summary>
+    /// A program that goes away while it is connected, in the middle of a request or before the reply to one, stops neither the app nor
+    /// the next program.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The tools on an app of one box.
+    ///
+    /// Steps:
+    /// - Connect, send half a line, and close the connection. Connect, send a whole request, and close it before the UI thread runs it.
+    /// - Connect again and ask for the tree.
+    ///
+    /// Expected:
+    /// - The third program gets the tree's one node; no error is reported, which the end of the test checks.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AProgramThatGoesAway_LeavesTheNextOneServed()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box());
+        using var tools = new Tools(app);
+        foreach (string sent in new[] { """{"id":1,"comm""", """{"id":1,"command":"tree"}""" + "\n" })
+        {
+            await using PipeClient gone = await PipeClient.ConnectAsync(tools.Name);
+            _ = await gone.ReadAsync();
+            await gone.WriteAsync(sent);
+        }
+
+        await using PipeClient next = await PipeClient.ConnectAsync(tools.Name);
+        _ = await next.ReadAsync();
+
+        Assert.Single(NodesOf(await next.AskAsync("""{"id":2,"command":"tree"}""")));
+    }
+
+    /// <summary>
+    /// The pipe lets in the user of the app only: every instance of it has .NET's mark for that, and on Windows the pipe's access list names
+    /// no one else.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The tools with a check that keeps the connection's end of the app.
+    ///
+    /// Steps:
+    /// - Connect twice, so that the first instance and a later one are seen; read each one's mark, and on Windows its access rules.
+    ///
+    /// Expected:
+    /// - The mark on both. On Windows one rule each: the current user is allowed.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ThePipe_IsForTheCurrentUserOnly()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box());
+        var ends = new System.Collections.Concurrent.ConcurrentQueue<(bool OnlyUser, string[] Rules)>();
+        using var tools = new Tools(app, pipe =>
+        {
+            ends.Enqueue((IsCurrentUserOnly(pipe), OperatingSystem.IsWindows() ? RulesOf(pipe) : []));
+            return true;
+        });
+        await using PipeClient first = await PipeClient.ConnectAsync(tools.Name);
+        _ = await first.ReadAsync();
+        await using PipeClient second = await PipeClient.ConnectAsync(tools.Name);
+        _ = await second.ReadAsync();
+
+        Assert.Equal(2, ends.Count);
+        Assert.All(ends, static end => Assert.True(end.OnlyUser));
+        if (OperatingSystem.IsWindows())
+        {
+            string user = System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
+            Assert.All(ends, end => Assert.Equal(["Allow " + user], end.Rules));
+        }
+    }
+
+    // The property is internal to .NET; the option it is set from cannot be read back otherwise.
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_IsCurrentUserOnly")]
+    private static extern bool IsCurrentUserOnly(PipeStream pipe);
+
+    [SupportedOSPlatform("windows")]
+    private static string[] RulesOf(NamedPipeServerStream pipe) =>
+        [
+            .. pipe.GetAccessControl()
+                .GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier))
+                .Cast<PipeAccessRule>()
+                .Select(static rule => rule.AccessControlType + " " + rule.IdentityReference.Value),
+        ];
 
     private static JsonElement[] NodesOf(JsonElement reply)
     {
