@@ -383,6 +383,74 @@ public sealed class BehindModalTests
         return [.. elements.Select(element => accessibility.Find(element.Node)!.Id.Value)];
     }
 
+    /// <summary>
+    /// A group that another node owns, and that moves between the window and a popup while a modal dialog is open, takes the marks of
+    /// what is operated in it along: nothing is left hidden in what the OS holds once the dialog closes, and nothing behind it is seen.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window with the group "Tools", which has a button; two closed dialogs, the first with the empty group "Place"; a bridge that
+    ///   keeps, as the OS's adapter does, whether each node was hidden itself when it was handed on last.
+    ///
+    /// Steps:
+    /// - Open the first dialog and then the second; make "Place" the owner of "Tools"; make the window's node its owner again; make
+    ///   "Place" its owner once more, and take that back in the frame in which the second dialog closes. After each, compare the nodes
+    ///   held hidden with those the tree says are, and note whether the button is held hidden.
+    ///
+    /// Expected:
+    /// - The two are the same each time. The button is held hidden only while "Tools" is in the first dialog.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AGroupThatMovesToAnotherOwner_BehindAModalDialog_TakesItsMarksAlong()
+    {
+        Signal<bool>[] open = [Signal.Create(false), Signal.Create(false)];
+        Signal<Element> owner = Signal.Create<Element>(default);
+        Element button = default;
+        Element place = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Box(button = Primitive.Button("Cut", static () => { }))
+                    .Accessible(new AccessibilityInfo { Role = SemanticsRole.Group, Name = "Tools" })
+                    .AccessibleOwner(owner),
+                Primitive.Dialog(
+                    open[0],
+                    () => place = Box().Width(5).Height(5).Accessible(new AccessibilityInfo { Role = SemanticsRole.Group, Name = "Place" })
+                ),
+                Primitive.Dialog(open[1], static () => Primitive.Button("OK", static () => { }))
+            )
+        );
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        var held = new HeldByTheOS(tree);
+        tree.Bridge = held;
+        var seen = new List<bool>();
+        void Check()
+        {
+            _ = app.PumpAndSettle();
+            var hidden = new HashSet<ulong>();
+            AddHidden(tree, tree.Root!, hidden);
+            Assert.Equal(hidden.Order(), held.Hidden.Order());
+            seen.Add(held.Hidden.Contains(tree.Find(button.Node)!.Id.Value));
+        }
+
+        open[0].Set(true);
+        Check();
+        open[1].Set(true);
+        Check();
+        owner.Set(place);
+        Check();
+        owner.Set(default);
+        Check();
+        owner.Set(place);
+        Check();
+        owner.Set(default);
+        open[1].Set(false);
+        Check();
+
+        Assert.Equal([false, false, true, false, true, false], seen);
+    }
+
     // Adds the ids of the nodes at and below a node that are hidden by a mark of their own.
     private static void AddHidden(AccessibilityTree tree, AccessibilityNode node, HashSet<ulong> hidden)
     {
