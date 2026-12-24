@@ -14,7 +14,7 @@ namespace XylemUI.Text.LineBreak;
 /// subtraction. Arrays are kept and grow only when a text needs more: a steady state allocates nothing. An instance serves one
 /// thread, as the <see cref="TextShaper"/> and the <see cref="LineBreaker"/> it is used with do.
 /// </remarks>
-internal sealed class ShapingResult
+internal sealed partial class ShapingResult
 {
     private const char SoftHyphen = '\u00AD';
 
@@ -43,6 +43,10 @@ internal sealed class ShapingResult
     private float[] _x = [];
     private LineBreakOpportunity[] _breaks = [];
     private int _runCount;
+
+    // The runs of the ellipses after the text's runs (design §4.13, "The ellipsis"): a run of a font and a style the lines of a
+    // trimmed text draw U+2026 in, which no character of the text has. Shaping the text again forgets them.
+    private int _ellipsisRunCount;
     private int _glyphCount;
     private int _breakCount;
 
@@ -55,6 +59,11 @@ internal sealed class ShapingResult
     /// Gets the font runs the text was shaped with.
     /// </summary>
     public ReadOnlySpan<FontRun> Runs => _runs.AsSpan(0, _runCount);
+
+    /// <summary>
+    /// Gets the text shaped last.
+    /// </summary>
+    public ReadOnlySpan<char> Text => _text.AsSpan(0, Length);
 
     /// <summary>
     /// Gets the number of glyphs of the text shaped once.
@@ -70,6 +79,25 @@ internal sealed class ShapingResult
     /// Gets what each font run was shaped with besides its font, by the index of <see cref="Runs"/>.
     /// </summary>
     public ReadOnlySpan<RunStyle> Styles => _styles.AsSpan(0, _runCount);
+
+    /// <summary>
+    /// Gets the font runs a laid glyph's <see cref="LaidGlyph.Run"/> indexes: those of <see cref="Runs"/>, then those of the
+    /// ellipses the trimmed lines drew (design §4.13, "The ellipsis"). The draw stage reads these.
+    /// </summary>
+    public ReadOnlySpan<FontRun> GlyphRuns => _runs.AsSpan(0, _runCount + _ellipsisRunCount);
+
+    /// <summary>
+    /// Gets what each run of <see cref="GlyphRuns"/> is drawn with besides its font.
+    /// </summary>
+    public ReadOnlySpan<RunStyle> GlyphStyles => _styles.AsSpan(0, _runCount + _ellipsisRunCount);
+
+    /// <summary>
+    /// Returns whether a laid glyph is the ellipsis of a trimmed line (design §4.13): its run is one of the ellipses', after the
+    /// text's.
+    /// </summary>
+    /// <param name="glyph">The glyph.</param>
+    /// <returns><see langword="true"/> for the ellipsis.</returns>
+    public bool IsEllipsis(in LaidGlyph glyph) => glyph.Run >= _runCount;
 
     /// <summary>
     /// Shapes a text, run by run of its fonts, and finds its line break opportunities.
@@ -113,6 +141,7 @@ internal sealed class ShapingResult
         Ensure(ref _glyphAt, text.Length + 1);
         Array.Fill(_glyphAt, -1, 0, text.Length + 1);
         _runCount = 0;
+        _ellipsisRunCount = 0;
         _glyphCount = 0;
         int covered = 0;
         int room = 0;
@@ -592,17 +621,29 @@ internal sealed class ShapingResult
         return Math.Min(last, limit);
     }
 
-    private int RunAt(int position)
+    /// <summary>
+    /// Returns the font run that holds a character: a binary search, since a long text has a run or two for each of its lines.
+    /// </summary>
+    /// <param name="position">The character's index in the text; the text's length gives the last run.</param>
+    /// <returns>The run's index in <see cref="Runs"/>; 0 for a text with none.</returns>
+    internal int RunAt(int position)
     {
-        for (int r = _runCount - 1; r > 0; r--)
+        int low = 0;
+        int high = _runCount - 1;
+        while (low < high)
         {
-            if (_runs[r].Start <= position)
+            int middle = (low + high + 1) / 2;
+            if (_runs[middle].Start <= position)
             {
-                return r;
+                low = middle;
+            }
+            else
+            {
+                high = middle - 1;
             }
         }
 
-        return 0;
+        return low;
     }
 
     // The advance of each cluster goes to its first code unit; the running sum puts every code unit at the left of the next cluster
@@ -623,20 +664,26 @@ internal sealed class ShapingResult
 
     private void AddRun(in FontRun run, in RunStyle style)
     {
-        if (_runCount == _runs.Length)
+        PutRun(_runCount, run, style);
+        _runCount++;
+    }
+
+    // A run at an index of the arrays, which grow to hold it.
+    private void PutRun(int index, in FontRun run, in RunStyle style)
+    {
+        if (index == _runs.Length)
         {
-            int size = Math.Max(_runCount + 1, _runCount * 2);
+            int size = Math.Max(index + 1, index * 2);
             Array.Resize(ref _runs, size);
             Array.Resize(ref _styles, size);
             Array.Resize(ref _scales, size);
             Array.Resize(ref _hyphens, size);
         }
 
-        _runs[_runCount] = run;
-        _styles[_runCount] = style;
-        _scales[_runCount] = style.Size * run.Scale / run.Font.UnitsPerEm;
-        _hyphens[_runCount] = float.NaN;
-        _runCount++;
+        _runs[index] = run;
+        _styles[index] = style;
+        _scales[index] = style.Size * run.Scale / run.Font.UnitsPerEm;
+        _hyphens[index] = float.NaN;
     }
 
     // The glyph's flag in `_unsafe` is written before: by the shaper, or false for the room of an inline object.

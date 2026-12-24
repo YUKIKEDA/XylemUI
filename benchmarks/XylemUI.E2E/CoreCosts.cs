@@ -68,6 +68,28 @@ internal static class CoreCosts
         return 0;
     }
 
+    // One text leaf of many short lines, each ended by a hard line break, whose text is broken again at a new width at each pass: its
+    // shaping stays (Issue #1688). A line of 40 characters takes two at every width: at one as wide as the widest line, the text would keep
+    // the lines of its max-content width.
+    public static int ResizeLongText(int lines, int passes)
+    {
+        UiThread.Initialize();
+        using var report = new Report("resize-long-text");
+        using var provider = new DirectWriteFontProvider();
+        using var context = new TextContext(provider);
+        var tree = new UiTree(context);
+        NodeHandle root = tree.CreateNode(new LayoutStyle { Algorithm = LayoutAlgorithm.Flex.Column });
+        NodeHandle leaf = tree.CreateTextNode(new LayoutStyle(), new TextStyle(FontRequest.Default, 14, TextLanguage.FromTag("en"), float.NaN));
+        tree.SetText(leaf, string.Join('\n', Enumerable.Range(0, lines).Select(i => $"line {i:D5}: the quick brown fox jumps ok")));
+        tree.AppendChild(root, leaf);
+        report.Number("lines", lines);
+        report.Series("resize_ms", Resize(tree, root, passes, i => 200 - (i * 0.1f)));
+        report.Number("lines_laid", tree.Nodes.GetRef(leaf).Text!.LineBreaks![0].Lines.Lines.Length);
+        report.Number("font_runs", tree.Nodes.GetRef(leaf).Text!.Shaped!.Result!.Runs.Length);
+        GC.KeepAlive(tree);
+        return 0;
+    }
+
     // The managed heap of the same tree with leaves that are not text leaves (one measure function for all), laid out once: the
     // part of the text leaves' heap that is the tree's own (the arena of nodes and their measurement caches).
     private static long PlainTreeHeap()

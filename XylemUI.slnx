@@ -4,6 +4,7 @@
     <Project Path="benchmarks/XylemUI.E2E/XylemUI.E2E.csproj" />
     <Project Path="benchmarks/MessagesRegistration/MessagesRegistration.csproj" />
     <Project Path="benchmarks/PrimitiveTranslationsSize/PrimitiveTranslationsSize.csproj" />
+    <Project Path="benchmarks/EmojiPickerSize/EmojiPickerSize.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Counter/Counter.csproj" />
@@ -21,6 +22,7 @@
     <Project Path="samples/People/People.csproj" />
     <Project Path="samples/Commands/Commands.csproj" />
     <Project Path="samples/Columns/Columns.csproj" />
+    <Project Path="samples/FlipView/FlipView.csproj" />
     <Project Path="samples/Navigation/Navigation.csproj" />
     <Project Path="samples/TabOverview/TabOverview.csproj" />
     <Project Path="samples/Dialogs/Dialogs.csproj" />
@@ -49,6 +51,7 @@
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/CldrTableGen/CldrTableGen.csproj" />
+    <Project Path="tools/EmojiTableGen/EmojiTableGen.csproj" />
     <Project Path="tools/FluentIconsTool/FluentIconsTool.csproj" />
     <Project Path="tools/FluentTokensTool/FluentTokensTool.csproj" />
     <Project Path="tools/FlutterArbImport/FlutterArbImport.csproj" />

@@ -159,6 +159,8 @@ public sealed class PrimitiveStringsArbTests
         "pagerPageLabel",
         "maskIncompleteError",
         "infoButtonLabel",
+        "emojiPickerSearchHint",
+        "emojiPickerRecentLabel",
         "tabOverviewSearchLabel",
         "tabOverviewEmptyLabel",
         "tabOverviewNotFoundLabel",
@@ -215,6 +217,9 @@ public sealed class PrimitiveStringsArbTests
         "transferMoveLeftLabel",
         "transferRemoveLabel",
         "transferSelectAllLabel",
+        "transferCountLabel",
+        "transferCheckedCountLabel",
+        "transferEmptyLabel",
     ];
 
     /// <summary>

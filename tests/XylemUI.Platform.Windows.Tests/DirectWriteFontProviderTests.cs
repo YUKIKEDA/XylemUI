@@ -269,6 +269,84 @@ public sealed class DirectWriteFontProviderTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// DirectWrite, given one paragraph at a time as FontFallback.Split gives it, chooses the fonts it chooses in the whole text, also
+    /// where the characters at a paragraph's edge take their font from their neighbours (Issue #1714).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The provider. Paragraphs with, at an edge: a combining accent, a variation selector, a ZWJ, a skin tone, an emoji, a digit,
+    ///   Hebrew, Arabic, a Han character, an unassigned character, a space, nothing, or a carriage return.
+    ///
+    /// Steps:
+    /// - For each two of them, and for all of them, joined by "\n" and by "\r\n", in Japanese and in Simplified Chinese: split the text
+    ///   with FontFallback.Split, and with SplitRange over the whole text, which gives the provider all of it.
+    ///
+    /// Expected:
+    /// - Both give the same runs.
+    /// </remarks>
+    [Fact]
+    public void Split_ByParagraph_GivesTheRunsOfTheWholeText() =>
+        ui.Invoke(() =>
+        {
+            string[] paragraphs =
+            [
+                "a",
+                string.Empty,
+                " ",
+                "\r",
+                "\u0301e",
+                "あ\u0301",
+                "\uFE0Fx",
+                "\u200D👧",
+                "👨\u200D",
+                "🏽b",
+                "👍🏽",
+                "👨\u200D👩\u200D👧",
+                "1",
+                "שלום abc",
+                "abc שלום",
+                "العربية",
+                "漢字",
+                "直",
+                "\u0378",
+            ];
+            using var provider = new DirectWriteFontProvider();
+            var byParagraph = new List<FontRun>();
+            var whole = new List<FontRun>();
+            var different = new List<string>();
+            void Compare(string text)
+            {
+                foreach (TextLanguage language in (TextLanguage[])[Japanese, TextLanguage.FromTag("zh-Hans")])
+                {
+                    whole.Clear();
+                    FontFallback.Split(provider, text, language, FontRequest.Default, byParagraph);
+                    FontFallback.SplitRange(provider, text, 0, text.Length, language, FontRequest.Default, whole);
+                    if (!whole.SequenceEqual(byParagraph))
+                    {
+                        string Runs(List<FontRun> runs) => string.Join(", ", runs.Select(run => $"{run.Start}+{run.Length} {run.Font.FamilyName}"));
+                        string escaped = string.Concat(text.Select(c => c is >= ' ' and <= '~' ? c.ToString() : $"\\u{(int)c:X4}"));
+                        different.Add($"{escaped}: by paragraph {Runs(byParagraph)}; whole {Runs(whole)}");
+                    }
+                }
+            }
+
+            foreach (string feed in (string[])["\n", "\r\n"])
+            {
+                foreach (string first in paragraphs)
+                {
+                    foreach (string second in paragraphs)
+                    {
+                        Compare(first + feed + second);
+                    }
+                }
+
+                Compare(string.Join(feed, paragraphs));
+            }
+
+            Assert.Empty(different);
+        });
+
+    /// <summary>
     /// A face other than the first of an OS font collection opens (S8a's review): the second face of Yu Gothic's .ttc is another
     /// family than the first.
     /// </summary>

@@ -483,6 +483,239 @@ public sealed class RadioGroupTests
     }
 
     /// <summary>
+    /// Each radio tells assistive technology its place among the radios that show, and the group their number, which follow the radios
+    /// put in, taken out, and hidden (design §4.4.1, "Level, place, and count"; Issue #1623).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Radios "a", "b" (disabled), and "c" in a group, "c" chosen; a signal hides "a", and one puts "d" in after "c".
+    ///
+    /// Steps:
+    /// - Read the group's count and the radios' places; put "d" in; hide "a"; take "d" out; read them after each.
+    ///
+    /// Expected:
+    /// - 3 and 1, 2, 3; 4 and 1, 2, 3, 4; 3 and 1, 2, 3; 2 and 1, 2.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_TheRadiosPlaces_AreAmongTheRadiosThatShow()
+    {
+        var shown = Signal.Create(Visibility.Visible);
+        var more = Signal.Create(false);
+        Element group = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            group = RadioGroup(Signal.Create<string?>("c"), () =>
+                Column(
+                    Radio("a", Content()).Visibility(shown),
+                    Radio("b", Content(), enabled: false),
+                    Radio("c", Content()),
+                    Show(more, () => Radio("d", Content()))
+                )
+            )
+        );
+
+        string Read()
+        {
+            _ = app.PumpAndSettle();
+            IEnumerable<int> places = app.FindByRole(SemanticsRole.RadioButton).Select(radio => app.AccessibilityOf(radio).PositionInSet);
+            return app.AccessibilityOf(group).SizeOfSet + ": " + string.Join(' ', places);
+        }
+
+        string first = Read();
+        more.Set(true);
+        string added = Read();
+        shown.Set(Visibility.Hidden);
+        string hidden = Read();
+        more.Set(false);
+        string removed = Read();
+
+        Assert.Equal(["3: 1 2 3", "4: 1 2 3 4", "3: 1 2 3", "2: 1 2"], [first, added, hidden, removed]);
+    }
+
+    /// <summary>
+    /// A radio left out of the accessibility tree by the app is not counted, from the time it is left out to the time it is back; and
+    /// the app's own count of the group wins over the one counted.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Radios "a", "b", and "c" in a group, "c" chosen; a signal gives the information of "a", and another the group's.
+    ///
+    /// Steps:
+    /// - Read the group's count and the radios' places; leave "a" out; put it back; give the group a <c>SizeOfSet</c> of 9.
+    ///
+    /// Expected:
+    /// - 3 and 1, 2, 3; 2 and 1, 2; 3 and 1, 2, 3; 9 and 1, 2, 3.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_ARadioLeftOut_IsNotCounted_AndTheAppsCountWins()
+    {
+        var left = Signal.Create(new AccessibilityInfo());
+        var given = Signal.Create(new AccessibilityInfo());
+        Element group = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            group = RadioGroup(Signal.Create<string?>("c"), () =>
+                    Column(Radio("a", Content()).Accessible(left), Radio("b", Content()), Radio("c", Content()))
+                )
+                .Accessible(given)
+        );
+
+        string Read()
+        {
+            _ = app.PumpAndSettle();
+            IEnumerable<int> places = app.FindByRole(SemanticsRole.RadioButton).Select(radio => app.AccessibilityOf(radio).PositionInSet);
+            return app.AccessibilityOf(group).SizeOfSet + ": " + string.Join(' ', places);
+        }
+
+        string first = Read();
+        left.Set(new AccessibilityInfo { Excluded = true });
+        string without = Read();
+        left.Set(new AccessibilityInfo());
+        string back = Read();
+        given.Set(new AccessibilityInfo { SizeOfSet = 9 });
+        string app9 = Read();
+
+        Assert.Equal(["3: 1 2 3", "2: 1 2", "3: 1 2 3", "9: 1 2 3"], [first, without, back, app9]);
+    }
+
+    /// <summary>
+    /// A choice does not count the places again: the count takes work for each radio, and a choice moves none.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Radios "a" to "d", "a" chosen and focused, settled; the place of "a" is written over with 9, which a new count would put back to 1.
+    ///
+    /// Steps:
+    /// - Press Right, and settle.
+    ///
+    /// Expected:
+    /// - "b" is chosen; the place of "a" is still 9.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_AChoice_DoesNotCountThePlacesAgain()
+    {
+        var value = Signal.Create<string?>("a");
+        await using Scene scene = await Scene.StartAsync(value, ["a", "b", "c", "d"]);
+        _ = scene.App.Focus(scene.RadioOf("a"));
+        _ = scene.App.PumpAndSettle();
+        scene.App.Tree.SetAccessibilityPlace(scene.RadioOf("a").Node, place: 9, count: 0);
+
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("b", value.Peek());
+        Assert.Equal(9, scene.App.AccessibilityOf(scene.RadioOf("a")).PositionInSet);
+    }
+
+    /// <summary>
+    /// The places are counted again when a node of the group changes, and not when one outside it does: a list that scrolls beside the
+    /// group costs it nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A group inside a group: "a" and "b", and the inner "x" and "y"; a box beside them that a signal shows; settled. The places of
+    ///   "a" and "x" are written over with 9, which a new count would put back to 1.
+    ///
+    /// Steps:
+    /// - Put the box in; hide "y"; hide "b". Read the places of "a" and "x" after each.
+    ///
+    /// Expected:
+    /// - 9 and 9; 9 and 1; 1 and 1.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_AChangeOutsideTheGroup_DoesNotCountThePlacesAgain()
+    {
+        var beside = Signal.Create(false);
+        var showB = Signal.Create(Visibility.Visible);
+        var showY = Signal.Create(Visibility.Visible);
+        Element a = default;
+        Element x = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                RadioGroup(Signal.Create<string?>("a"), () =>
+                    Column(
+                        a = Radio("a", Content()),
+                        RadioGroup(Signal.Create<string?>("x"), () => Column(x = Radio("x", Content()), Radio("y", Content()).Visibility(showY))),
+                        Radio("b", Content()).Visibility(showB)
+                    )
+                ),
+                Show(beside, () => Content().Focusable())
+            )
+        );
+        _ = app.PumpAndSettle();
+        app.Tree.SetAccessibilityPlace(a.Node, place: 9, count: 0);
+        app.Tree.SetAccessibilityPlace(x.Node, place: 9, count: 0);
+
+        (int A, int X) Read()
+        {
+            _ = app.PumpAndSettle();
+            return (app.AccessibilityOf(a).PositionInSet, app.AccessibilityOf(x).PositionInSet);
+        }
+
+        beside.Set(true);
+        (int A, int X) outside = Read();
+        showY.Set(Visibility.Hidden);
+        (int A, int X) inner = Read();
+        showB.Set(Visibility.Hidden);
+        (int A, int X) outer = Read();
+
+        Assert.Equal([(9, 9), (9, 1), (1, 1)], [outside, inner, outer]);
+    }
+
+    /// <summary>
+    /// Counting the places again allocates nothing: a radio hidden and shown, and the radios taken out and put in.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Radios "a" to "d" in a row; warmed up with the iterations. Nothing has read the accessibility tree: once something has, a radio
+    ///   that shows again is a new node of that tree, which allocates.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: hide or show "b" by the iteration's number, take
+    ///   the radios out of their row, put them in again, and settle.
+    ///
+    /// Expected:
+    /// - No allocation; at the end "d" is at 4 of 4 with "b" shown.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SteadyState_TheRadiosTakenOutAndPutIn_AllocateNothing()
+    {
+        Element group = default;
+        Element row = default;
+        Element[] radios = [];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => group = RadioGroup(Signal.Create<string?>("a"), () =>
+            {
+                radios = [Radio("a", Content()), Radio("b", Content()), Radio("c", Content()), Radio("d", Content())];
+                return row = Row(radios);
+            }));
+        _ = app.PumpAndSettle();
+
+        void Step(int i)
+        {
+            app.Tree.SetVisibility(radios[1].Node, (i & 1) == 0 ? Visibility.Hidden : Visibility.Visible);
+            app.Tree.DetachChildren(row.Node);
+            for (int r = 0; r < radios.Length; r++)
+            {
+                app.Tree.AppendChild(row.Node, radios[r].Node);
+            }
+
+            _ = app.PumpAndSettle();
+        }
+
+        for (int i = 0; i < 100; i++)
+        {
+            Step(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
+        Step(1);
+        Assert.Equal((4, 4), (app.AccessibilityOf(radios[3]).PositionInSet, app.AccessibilityOf(group).SizeOfSet));
+    }
+
+    /// <summary>
     /// The arrows of a radio group allocate nothing (design §13.1, "The selection group", "What is measured", 3).
     /// </summary>
     /// <remarks>
