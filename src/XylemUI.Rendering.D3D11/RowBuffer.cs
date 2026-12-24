@@ -108,7 +108,7 @@ internal unsafe struct RowBuffer : IDisposable
             BindFlags = (uint)D3D11_BIND_FLAG.D3D11_BIND_SHADER_RESOURCE,
             CPUAccessFlags = (uint)D3D11_CPU_ACCESS_FLAG.D3D11_CPU_ACCESS_WRITE,
         };
-        BufferCreationFaults.ThrowIfAsked();
+        CreationFaults.ThrowIfAsked(FaultedObject.Buffer);
         ID3D11Buffer* buffer;
         HResults.ThrowIfFailed(device->CreateBuffer(&description, null, &buffer), "ID3D11Device::CreateBuffer");
         var view = new D3D11_SHADER_RESOURCE_VIEW_DESC

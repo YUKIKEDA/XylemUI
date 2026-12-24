@@ -101,6 +101,11 @@ public static class ReactiveRuntime
     internal static void ExitLayout() => _layoutDepth--;
 
     /// <summary>
+    /// Gets a value indicating whether a signal can be set now: no layout pass runs, and no computed value computes (an effect may set one).
+    /// </summary>
+    internal static bool CanSet => _layoutDepth == 0 && Current is null or Effect;
+
+    /// <summary>
     /// Fails the invariant when a layout pass is running. Called by every read and write of a signal or a computed value.
     /// </summary>
     internal static void VerifyNotInLayout()
