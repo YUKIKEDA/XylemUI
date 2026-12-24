@@ -296,6 +296,13 @@ public sealed class FontFallbackTests
     {
         public List<string> Seen { get; } = [];
 
+        // Its fonts never change.
+        public event Action? FontsChanged
+        {
+            add { }
+            remove { }
+        }
+
         public FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request)
         {
             Seen.Add(text.ToString());
