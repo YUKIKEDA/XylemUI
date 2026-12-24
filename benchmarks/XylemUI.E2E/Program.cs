@@ -124,6 +124,9 @@
 //   datepicker --opens N       the picker of one day's calendar opened and closed N times, for a profile (row B12)
 //   datepicker --close-parts [N]  the bytes of N closings of the picker of one day, beside the focus leaving its field and coming
 //                              back with no popup (row B12)
+//   calendar [--a11y-tree]     a calendar of one day over the todo sample, without a look and in the Fluent one: the frames of an arrow
+//                              inside the month, of an arrow over its end, and of Page Down and Page Up, in stages, with their
+//                              bytes; with --a11y-tree, with the accessibility tree alone (row B12, CalendarCost.cs)
 //   datetimefield              a segmented date and time field over the todo sample: the frames of its arrows, a digit, and Enter,
 //                              in stages, with their bytes (row B12, DateTimeFieldCost.cs)
 //   rollingpicker [--a11y-tree]  a date picker and a time picker over the todo sample: the frames that open and close their
@@ -473,6 +476,7 @@ return SceneErrors.Finish(
         "datepicker" => args.Length > 1 && args[1] == "--close-parts" ? DatePickerCost.CloseParts(Number(2, 1_000))
         : args.Length > 2 && args[1] == "--opens" ? DatePickerCost.Profile(Number(2, 2_000))
         : DatePickerCost.Run(),
+        "calendar" => CalendarCost.Run(a11yTree: args.Contains("--a11y-tree")),
         "datetimefield" => DateTimeFieldCost.Run(),
         "rollingpicker" => RollingPickerCost.Run(a11yTree: args.Contains("--a11y-tree")),
         "button-make" => ButtonMakeCost.Run(),
@@ -533,6 +537,7 @@ return SceneErrors.Finish(
         "breadcrumb" => BreadcrumbCost.Run(),
         "pager" => PagerCost.Run(),
         "animations" => AnimationCost.Run(),
+        "transitions" => TransitionCost.Run(),
         "show-motion" => ShowMotionCost.Run(),
         "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
         "event-latency" => EventLatency.Run(Number(1, 100), External.Option(args, "--presentmon")),
