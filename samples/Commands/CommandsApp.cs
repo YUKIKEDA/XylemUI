@@ -9,8 +9,8 @@ namespace Commands;
 /// The app of the real-machine check of row B8's command bar (design §13.1, "メニューとツールバーの組", "CommandBar"): a Fluent bar as
 /// wide as the window, of buttons, toggles, and separators, with secondary items that the "More" menu always shows, and a line of
 /// text that says the last command and each toggle's state, so that what a screen reader reads and what each key does can be
-/// compared. Narrowing the window moves the items that no longer fit into the "More" menu. Above them, a menu bar made from the app's
-/// menu written as data (design §13.1, "The app's menu as data"): its titles have access keys, a Japanese one included, and its
+/// compared. Narrowing the window moves the items that no longer fit into the "More" menu. Above them, a Fluent menu bar made from the
+/// app's menu written as data (design §13.1, "The app's menu as data"): its titles have access keys, a Japanese one included, and its
 /// entries are callbacks, a check, a text that cannot be chosen, and a submenu. Ctrl+Shift+P opens the Fluent command palette over
 /// the bar's commands ("コマンドパレット"), which the line of text follows too.
 /// </summary>
@@ -30,7 +30,7 @@ public static class CommandsApp
         CommandBarButton Command(string label, IconGlyph icon) => new(() => label, () => last.Set(label), () => Primitive.Icon(icon, 20));
 
         return Column(
-                Primitive.MenuBar([
+                Fluent.MenuBar([
                     new AppSubmenu(
                         () => "_File",
                         () =>
