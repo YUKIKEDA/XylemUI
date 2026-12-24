@@ -891,7 +891,7 @@ internal sealed partial class WindowFrames
 
         if (writesHit && _noHitDepth == 0)
         {
-            WriteHitRegion(handle, box, visual?.Radii ?? default);
+            WriteHitRegion(handle, box, visual?.DrawnRadii ?? default);
         }
 
         if (!hitsOnly && visual?.Draw is { } draw)
@@ -1080,7 +1080,7 @@ internal sealed partial class WindowFrames
         ref UiNode node = ref _tree.Nodes.GetRef(handle);
         ref readonly LayoutStyle style = ref node.Layout.Style;
         Edges border = node.Layout.Border;
-        CornerRadii outer = node.Visual?.Radii ?? default;
+        CornerRadii outer = node.Visual?.DrawnRadii ?? default;
 
         // Each inner radius is the outer one less the wider of the corner's two borders: CSS takes the horizontal radius less the
         // side's width and the vertical one less the top's or bottom's, an ellipse that a circular radius cannot hold. The two
@@ -1334,7 +1334,7 @@ internal sealed partial class WindowFrames
         }
 
         Edges border = node.Layout.Border;
-        CornerRadii outer = node.Visual.Radii;
+        CornerRadii outer = node.Visual.DrawnRadii;
         float width = Math.Max(0, box.Width - border.Left - border.Right);
         float height = Math.Max(0, box.Height - border.Top - border.Bottom);
         var inner = new CornerRadii(

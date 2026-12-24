@@ -95,12 +95,12 @@ public sealed class SampleSpeechTests
         log.AssertSaid(sort, "Sort ボタン 折りたたみ メニューを表示", "Sort button collapsed Show menu");
         log.AssertSaid(save, "Save ボタン 折りたたみ メニューを表示", "Save button collapsed Show menu");
         log.AssertSaid(bold, "Bold トグルボタン 押されていません 折りたたみ メニューを表示", "Bold toggle button not pressed collapsed Show menu");
-        log.AssertSaid(week, "Week ラジオボタン チェック", "Week radio button checked");
+        log.AssertSaid(week, "Week ラジオボタン チェック 2の3", "Week radio button checked 2 of 3");
         log.AssertSaid(left, "ツールバー", "tool bar");
         log.AssertSaid(left, "Left トグルボタン 押されていません", "Left toggle button not pressed");
         log.AssertSaid(center, "Center トグルボタン 押されていません", "Center toggle button not pressed");
         log.AssertSaid(right, "Right トグルボタン 押されています", "Right toggle button pressed");
-        log.AssertSaid(month, "Month ラジオボタン チェック", "Month radio button checked");
+        log.AssertSaid(month, "Month ラジオボタン チェック 3の3", "Month radio button checked 3 of 3");
         log.AssertSaid(strong, "Strong ボタン", "Strong button");
         log.AssertSaid(
             boldClosed,
@@ -179,9 +179,9 @@ public sealed class SampleSpeechTests
         log.AssertSaid(allOff, "チェックなし", "not checked");
         log.AssertSaid(allOn, "チェック", "checked");
         log.AssertSaid(allMixed, "一部チェック", "half checked");
-        log.AssertSaid(medium, "Medium ラジオボタン チェック", "Medium radio button checked");
-        log.AssertSaid(small, "Small ラジオボタン チェック", "Small radio button checked");
-        log.AssertSaid(mediumAgain, "Medium ラジオボタン チェック", "Medium radio button checked");
+        log.AssertSaid(medium, "Medium ラジオボタン チェック 2の3", "Medium radio button checked 2 of 3");
+        log.AssertSaid(small, "Small ラジオボタン チェック 1の3", "Small radio button checked 1 of 3");
+        log.AssertSaid(mediumAgain, "Medium ラジオボタン チェック 2の3", "Medium radio button checked 2 of 3");
         log.AssertSaid(volume, "Volume スライダー 40", "Volume slider 40");
         log.AssertSaid(volumeRight, "41");
         log.AssertSaid(volumeUp, "51");
@@ -193,8 +193,8 @@ public sealed class SampleSpeechTests
         log.AssertSaid(rating, "Rating スライダー 評価、3 / 5", "Rating slider Rating, 3 of 5");
         log.AssertSaid(ratingRight, "評価、4 / 5", "Rating, 4 of 5");
         log.AssertSaid(color, "Color グループ", "Color grouping");
-        log.AssertSaid(color, "#0078D4 ラジオボタン チェック", "#0078D4 radio button checked");
-        log.AssertSaid(colorRight, "#FFB900 ラジオボタン チェック", "#FFB900 radio button checked");
+        log.AssertSaid(color, "#0078D4 ラジオボタン チェック 3の5", "#0078D4 radio button checked 3 of 5");
+        log.AssertSaid(colorRight, "#FFB900 ラジオボタン チェック 4の5", "#FFB900 radio button checked 4 of 5");
         log.AssertSaid(angle, "Angle スライダー 25", "Angle slider 25");
         log.AssertSaid(angleRight, "26");
         log.AssertSaid(fruit, "Fruit コンボボックス Apple 折りたたみ", "Fruit combo box Apple collapsed");
@@ -773,10 +773,10 @@ public sealed class SampleSpeechTests
         log.AssertSaid(italic, "Italic トグルボタン 押されていません", "Italic toggle button not pressed");
         log.AssertSaid(more, "その他 ボタン 折りたたみ", "More button collapsed");
         log.AssertSaid(wrapped, "Cut ボタン", "Cut button");
-        log.AssertSaid(share, "Share");
-        log.AssertSaid(delete, "Delete");
-        log.AssertSaid(wordWrap, "Word wrap チェックボックス チェックなし", "Word wrap check box not checked");
-        log.AssertSaid(settings, "Settings");
+        log.AssertSaid(share, "Share 1の4", "Share 1 of 4");
+        log.AssertSaid(delete, "Delete 2の4", "Delete 2 of 4");
+        log.AssertSaid(wordWrap, "Word wrap チェックボックス チェックなし 3の4", "Word wrap check box not checked 3 of 4");
+        log.AssertSaid(settings, "Settings 4の4", "Settings 4 of 4");
         log.AssertSaid(closed, "その他 ボタン 折りたたみ", "More button collapsed");
     }
 
@@ -872,6 +872,43 @@ public sealed class SampleSpeechTests
         string barStart = log.InLocale("水平 スクロールバー", "Horizontal scroll bar");
         Assert.True(log[bar].Any(said => said.StartsWith(barStart, StringComparison.Ordinal)), $"The scroll bar is not read after the roots.\n{log}");
         log.AssertSaid(end, "次のオブジェクトがありません", "No next");
+    }
+
+    /// <summary>
+    /// Row B4's Fluent flip view (13e) is a list whose current page is read with its place, and the keys show the page after.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/FlipView: a horizontal and a vertical flip view of the pages Sunrise, Forest, Harbor, Desert, and Glacier.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the horizontal flip view and press Right; Tab to the vertical one and press Down.
+    ///
+    /// Expected:
+    /// - Each is a list; its page Sunrise is read 1 of 5, and the key shows Forest, read 2 of 5.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void FlipView_WalkedWithTheKeys_ReadsThePagesAndTheirPlace(string locale)
+    {
+        var keys = new KeySteps();
+        int across = keys.Add("tab");
+        int acrossNext = keys.Add("right");
+        int down = keys.Add("tab");
+        int downNext = keys.Add("down");
+
+        SpeechLog log = NvdaRun.Run("FlipView", locale, keys.Text);
+
+        foreach (int step in new[] { across, down })
+        {
+            log.AssertSaid(step, "リスト", "list");
+            log.AssertSaid(step, "Sunrise 1の5", "Sunrise 1 of 5");
+        }
+
+        log.AssertSaid(acrossNext, "Forest 2の5", "Forest 2 of 5");
+        log.AssertSaid(downNext, "Forest 2の5", "Forest 2 of 5");
     }
 
     /// <summary>
@@ -1466,6 +1503,52 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B12's date and time pickers are read with their names and values (design §13.1, spike S4, "DatePicker と TimePicker"): the date
+    /// picker's field, a button, with its date after the role; its popup as a dialog whose columns are lists named by their parts; and
+    /// the time picker's field as a group of spin buttons.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Calendar: a date picker of 2000-01-05 in a form field named Date, a time picker of 13:05 in 24 hours in one named
+    ///   Time, and a segmented field, the last three stops of Tab. Tab has stopped nowhere yet.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Press Shift+Tab twice, to the time picker's last segment, and once more, to the date picker's field.
+    /// - Press Enter, which opens the popup at its first column; press Down, then Right to the next column; press Escape.
+    ///
+    /// Expected:
+    /// - The group Time and its minutes, a spin button at 05; the button Date with "2000年 1月 5日" ("January 5 2000").
+    /// - The dialog "日付の選択" ("Select date") and its first column, a list: 年 in ja, Month in en; Right reads the next column's
+    ///   list, 月 or Day; Escape reads the button with its value, which has not changed. What Down reads is not checked: NVDA says
+    ///   nothing of the row reached (design §13.1, spike S4).
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Calendar_Pickers_ReadTheirNamesAndValues(string locale)
+    {
+        var keys = new KeySteps();
+        int time = keys.Add("shift+tab", 2);
+        int date = keys.Add("shift+tab");
+        int open = keys.Add("enter");
+        _ = keys.Add("wait:400");
+        _ = keys.Add("down");
+        int next = keys.Add("right");
+        int closed = keys.Add("escape");
+
+        SpeechLog log = NvdaRun.Run("Calendar", locale, keys.Text);
+
+        log.AssertSaid(time, "Time グループ 折りたたみ", "Time grouping collapsed");
+        log.AssertSaid(time, "分 スピンボタン 05", "Minute spin button 05");
+        log.AssertSaid(date, "Date ボタン 2000年 1月 5日 折りたたみ", "Date button January 5 2000 collapsed");
+        log.AssertSaid(open, "日付の選択 ダイアログ", "Select date dialog");
+        log.AssertSaid(open, "年 リスト", "Month list");
+        log.AssertSaid(next, "月 リスト", "Day list");
+        log.AssertSaid(closed, "Date ボタン 2000年 1月 5日 折りたたみ", "Date button January 5 2000 collapsed");
+    }
+
+    /// <summary>
     /// Row B9's number boxes and password field (PR #1403's checklist) are read with their values, their problem, and the button
     /// that shows the password, whose state Alt+F8 turns, and the password itself is never read.
     /// </summary>
@@ -1640,7 +1723,7 @@ public sealed class SampleSpeechTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/TextInput: after the token field "Fruits", the empty one-time code field "Code" of 6 slots, the last stop of Tab.
+    /// - samples/TextInput: after the token field "Fruits", the empty one-time code field "Code" of 6 slots.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
@@ -1670,6 +1753,66 @@ public sealed class SampleSpeechTests
         string edit = log.InLocale("Code エディット", "Code edit");
         AssertSaidWith(log, code, edit, log.InLocale("残り 6 文字（半角相当）", "6 characters remaining"));
         AssertSaidWith(log, focus, edit, log.InLocale("残り 4 文字（半角相当）", "4 characters remaining"));
+    }
+
+    /// <summary>
+    /// The text of a search with no match in the two selects of row B2b that search a tree is read when it appears, while the focus
+    /// stays in the search field, and not again while the next letters match nothing either (Issue #1742).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: after the one-time code field "Code", the tree select "Home", which takes the search in its box, and the
+    ///   cascader "Trip", whose open list has a search field; no place's name holds z or q.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab seven times, to Home; type "z", which opens the tree, and wait; type "q" and wait.
+    /// - Tab, which closes the tree, to Trip; press Enter, which opens its list on the search field; type "z" and wait; type "q" and
+    ///   wait.
+    ///
+    /// Expected:
+    /// - After Home's z, one utterance holds "一致する検索結果はありません" ("No results found" in en), and none after its q; after
+    ///   Trip's z, one holds "結果がありません" ("No results"), and none after its q.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_ASearchThatMatchesNothing_IsReadOnce(string locale)
+    {
+        var keys = new KeySteps();
+        int home = keys.Add("tab", 7);
+        int homeNone = keys.Add("z");
+        _ = keys.Add("wait:2500");
+        int homeStill = keys.Add("q");
+        int homeEnd = keys.Add("wait:2500");
+        int trip = keys.Add("tab");
+        _ = keys.Add("enter");
+        _ = keys.Add("wait:400");
+        int tripNone = keys.Add("z");
+        _ = keys.Add("wait:2500");
+        int tripStill = keys.Add("q");
+        int tripEnd = keys.Add("wait:2500");
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        AssertSaidWith(log, home, "Home", log.InLocale("コンボボックス", "combo box"));
+        AssertSaidWith(log, trip, "Trip", log.InLocale("コンボボックス", "combo box"));
+        int Said(int first, int last, string text) =>
+            Enumerable.Range(first, last - first + 1).Sum(step => log[step].Count(said => said.Contains(text, StringComparison.Ordinal)));
+        string nothing = log.InLocale("一致する検索結果はありません", "No results found");
+        string noPath = log.InLocale("結果がありません", "No results");
+        (int, int, int, int) said = (
+            Said(homeNone, homeStill - 1, nothing),
+            Said(homeStill, homeEnd, nothing),
+            Said(tripNone, tripStill - 1, noPath),
+            Said(tripStill, tripEnd, noPath)
+        );
+        if (said != (1, 0, 1, 0))
+        {
+            log.Fail($"NVDA spoke the text of no match {said} times after Home's z and q and Trip's z and q, not (1, 0, 1, 0).");
+        }
     }
 
     /// <summary>
