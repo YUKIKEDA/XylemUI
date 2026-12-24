@@ -126,6 +126,7 @@ public sealed class SampleSpeechTests
     /// - Tab to Volume: Right, Page Up, Home, End. Tab to each thumb of Price; on the first, End.
     /// - Tab to Rating and press Right; Tab to Color and press Right; Tab to Angle and press Right.
     /// - Tab to Fruit and press Down; Tab to Drink and press Down.
+    /// - Tab to Font: Alt+Down opens its list, Down moves to the next family, and Escape closes it.
     ///
     /// Expected:
     /// - Wrap lines is a check box, not checked and then checked; Select all starts partly checked and goes round not checked,
@@ -136,6 +137,7 @@ public sealed class SampleSpeechTests
     ///   and Right checks #FFB900; Angle is a slider at 25, then 26.
     /// - Fruit is a combo box with the value Apple, then Banana; Drink, with nothing chosen, reads its placeholder, then Tea
     ///   (Issue #1660).
+    /// - Font is a combo box at Consolas, collapsed; its list reads Symbol as 3 of 3, without its sample, "AaBbzZ".
     /// </remarks>
     [Theory]
     [InlineData("ja")]
@@ -170,6 +172,10 @@ public sealed class SampleSpeechTests
         int fruitDown = keys.Add("down");
         int drink = keys.Add("tab");
         int drinkDown = keys.Add("down");
+        int font = keys.Add("tab");
+        _ = keys.Add("alt+down");
+        int symbol = keys.Add("down");
+        int fontClosed = keys.Add("escape");
 
         SpeechLog log = NvdaRun.Run("Selection", locale, keys.Text);
 
@@ -201,6 +207,10 @@ public sealed class SampleSpeechTests
         log.AssertSaid(fruitDown, "Banana");
         log.AssertSaid(drink, "Drink コンボボックス Choose a drink 折りたたみ", "Drink combo box Choose a drink collapsed");
         log.AssertSaid(drinkDown, "Tea");
+        log.AssertSaid(font, "Font コンボボックス Consolas 折りたたみ", "Font combo box Consolas collapsed");
+        log.AssertSaid(symbol, "Symbol 選択なし 3の3", "Symbol not selected 3 of 3");
+        log.AssertNotSaid(symbol, "AaBbzZ");
+        log.AssertSaid(fontClosed, "Font コンボボックス Consolas 折りたたみ", "Font combo box Consolas collapsed");
     }
 
     /// <summary>
@@ -209,13 +219,13 @@ public sealed class SampleSpeechTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/Selection: after the parts of row B2a and the selects Fruit and Drink, a transfer of Apple, Banana, Cherry
+    /// - samples/Selection: after the parts of row B2a, the selects Fruit and Drink, and the font picker, a transfer of Apple, Banana, Cherry
     ///   (disabled), Date, and Elderberry with the search, the titles Available and Chosen, and Date chosen; then the tree select
     ///   Folders.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab eleven times, past the parts of row B2a and the two selects, to the left list's "all" check box; Tab past the search
+    /// - Tab twelve times, past the parts of row B2a, the two selects, and the font picker, to the left list's "all" check box; Tab past the search
     ///   field to the left list; Space; Tab to the button that moves right.
     ///
     /// Expected:
@@ -229,7 +239,7 @@ public sealed class SampleSpeechTests
     public void Selection_Transfer_ReadsTheNamesOfItsParts(string locale)
     {
         var keys = new KeySteps();
-        _ = keys.Add("tab", 11);
+        _ = keys.Add("tab", 12);
         int all = keys.Add("tab");
         _ = keys.Add("tab");
         int apple = keys.Add("tab");
