@@ -147,11 +147,6 @@ internal sealed unsafe class Win32FileDialog
     // The Closes that succeeded before the dialog is also cancelled through its window (PostCancel).
     private const int CancelAfterRepeats = 2;
 
-    // The class of the close window, and its message: a registered message, so that a window that took the handle of a destroyed
-    // close window ignores it.
-    private const string CloseWindowClass = "XylemUI.FileDialogClose";
-    private static readonly uint CloseMessage = RegisterCloseMessage();
-
     // The cancel the user's own gives: Show returns it, and the dialog has no result (Microsoft Learn's IModalWindow::Show).
     private static readonly HRESULT Cancelled = HRESULT_FROM_WIN32(TerraFX.Interop.Windows.ERROR.ERROR_CANCELLED);
 
@@ -166,15 +161,8 @@ internal sealed unsafe class Win32FileDialog
     private volatile bool _closeRequested;
 
     // Set at the dialog's first OnFolderChange: from then its Close takes effect. A Close before that can return S_OK and leave the
-    // dialog open (CI run 51276430533 of PR #1641: S_OK 63 ms after the window showed, and the dialog still open 10 s later). Read
-    // on the thread that cancels too.
-    private volatile bool _ready;
-
-    // The message-only window of the dialog's thread, which takes CloseMessage while the dialog's modal loop runs (0 when there is
-    // none). A posted message comes before the timer's WM_TIMER, which the system makes only when the thread's queue is empty: on
-    // a loaded PC the first Close came 3.5 to 5.5 s after the first folder (a night run of PR #1641). The timer stays for the
-    // dialog that reports no folder and for the repeated Close.
-    private nint _closeWindow;
+    // dialog open (CI run 51276430533 of PR #1641: S_OK 63 ms after the window showed, and the dialog still open 10 s later).
+    private bool _ready;
     private int _waitedTicks;
     private int _repeats;
 
@@ -221,50 +209,7 @@ internal sealed unsafe class Win32FileDialog
     /// <summary>
     /// Asks the dialog to close as the user's cancel does; from any thread. The dialog's thread closes it at its next look.
     /// </summary>
-    public void RequestClose()
-    {
-        _closeRequested = true;
-
-        // From the first folder the close is posted at once; before it, FolderChanged posts it.
-        if (_ready)
-        {
-            PostClose();
-        }
-    }
-
-    // Posts CloseMessage to the dialog thread's close window, if it has one still; from any thread.
-    private void PostClose()
-    {
-        nint window = Volatile.Read(ref _closeWindow);
-        if (window != 0)
-        {
-            _ = PostMessageW((HWND)window, CloseMessage, 0, 0);
-        }
-    }
-
-    private static uint RegisterCloseMessage()
-    {
-        fixed (char* name = CloseWindowClass)
-        {
-            return RegisterWindowMessageW(name);
-        }
-    }
-
-    // The close window's procedure, on the dialog's thread: CloseMessage closes the thread's dialog as a tick of the timer does.
-    // After Show returned, the thread has no dialog (_current), and a message that came late does nothing. A dialog in front (the
-    // question whether to replace a file) runs its own modal loop, which dispatches this message here, to this window, not to
-    // the question: the close then goes the same way as the timer's.
-    [UnmanagedCallersOnly]
-    private static LRESULT CloseWindowProcedure(HWND window, uint message, WPARAM wParam, LPARAM lParam)
-    {
-        if (message == CloseMessage)
-        {
-            _current?.Tick();
-            return 0;
-        }
-
-        return DefWindowProcW(window, message, wParam, lParam);
-    }
+    public void RequestClose() => _closeRequested = true;
 
     /// <summary>
     /// The thread's body: the result goes to the UI thread's queue, and the task completes there (design §2.12).
@@ -285,40 +230,38 @@ internal sealed unsafe class Win32FileDialog
     }
 
     [UnmanagedCallersOnly]
-    private static void OnTimer(HWND window, uint message, nuint id, uint time) => _current?.Tick();
-
-    // One look at the close request, from the timer or from CloseMessage.
-    private void Tick()
+    private static void OnTimer(HWND window, uint message, nuint id, uint time)
     {
-        // The timer's message comes when the dialog's loop is idle; CloseMessage comes as soon as the loop takes it. A close
-        // waits for the dialog's first folder (_ready), or tries anyway after ReadyWaitTicks; a Close that failed is asked again,
-        // and one that succeeded only RepeatTicks more times.
-        if (!_closeRequested || _dialog == null || _repeats > RepeatTicks)
+        Win32FileDialog? dialog = _current;
+
+        // The timer's message comes when the dialog's loop is idle. A close waits for the dialog's first folder (_ready), or tries
+        // anyway after ReadyWaitTicks; a Close that failed is asked again, and one that succeeded only RepeatTicks more times.
+        if (dialog is not { _closeRequested: true, _dialog: not null } || dialog._repeats > RepeatTicks)
         {
             return;
         }
 
-        if (!_ready && ++_waitedTicks < ReadyWaitTicks)
+        if (!dialog._ready && ++dialog._waitedTicks < ReadyWaitTicks)
         {
             return;
         }
 
-        CloseCalling?.Invoke();
-        HRESULT result = _dialog->Close(Cancelled);
+        dialog.CloseCalling?.Invoke();
+        HRESULT result = dialog._dialog->Close(Cancelled);
         if (result.SUCCEEDED)
         {
-            _repeats++;
+            dialog._repeats++;
         }
 
-        CloseAttempted?.Invoke(result.Value);
+        dialog.CloseAttempted?.Invoke(result.Value);
 
         // A Close that succeeded can leave the dialog open on a runner of GitHub Actions (run 51295729095 of PR #1641: S_OK every
         // 100 ms for 10 s, long after the first folder, the window visible and enabled, nothing in front of it). From the second
         // such Close, the dialog is cancelled as the user's Cancel or Esc is: a WM_COMMAND of IDCANCEL to its window, or WM_CLOSE to
         // the window in front of it (the question whether to replace a file) first.
-        if (result.SUCCEEDED && _repeats >= CancelAfterRepeats)
+        if (result.SUCCEEDED && dialog._repeats >= CancelAfterRepeats)
         {
-            PostCancel();
+            dialog.PostCancel();
         }
     }
 
@@ -369,12 +312,6 @@ internal sealed unsafe class Win32FileDialog
         {
             dialog._ready = true;
             dialog.Ready?.Invoke();
-
-            // A close asked before the first folder is posted now, not called from inside the dialog's event.
-            if (dialog._closeRequested)
-            {
-                dialog.PostClose();
-            }
         }
     }
 
@@ -439,9 +376,6 @@ internal sealed unsafe class Win32FileDialog
             _current = this;
             timer = SetTimer(HWND.NULL, 0, ClosePollMilliseconds, &OnTimer);
 
-            // Without the window, the timer alone closes the dialog, as before.
-            Volatile.Write(ref _closeWindow, (nint)MessageWindow.Create(CloseWindowClass, out _, &CloseWindowProcedure));
-
             // A request that came after the thread started and before the dialog shows keeps it from showing.
             if (_closeRequested)
             {
@@ -466,12 +400,6 @@ internal sealed unsafe class Win32FileDialog
 
             _current = null;
             _dialog = null;
-            nint closeWindow = Interlocked.Exchange(ref _closeWindow, 0);
-            if (closeWindow != 0)
-            {
-                _ = DestroyWindow((HWND)closeWindow);
-            }
-
             if (cookie != 0)
             {
                 _ = dialog->Unadvise(cookie);

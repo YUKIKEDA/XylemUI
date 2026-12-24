@@ -6,7 +6,7 @@ namespace XylemUI.Platform.Windows;
 
 /// <summary>
 /// Makes the host's message-only windows (<c>HWND_MESSAGE</c>): the loop's wake window and the clipboard's owner. Such a window is
-/// never shown and takes no broadcast. Its procedure is the default one, or the caller's (a file dialog's close window).
+/// never shown, takes no broadcast, and leaves every message to the default procedure.
 /// </summary>
 internal static unsafe class MessageWindow
 {
@@ -16,9 +16,8 @@ internal static unsafe class MessageWindow
     /// </summary>
     /// <param name="className">The name of the window's class; only this method registers it.</param>
     /// <param name="error">The system's error code when no window was made; 0 otherwise.</param>
-    /// <param name="procedure">The class's window procedure; <see langword="null"/> for one that leaves every message to the default.</param>
     /// <returns>The window; <see cref="HWND.NULL"/> when the class could not be registered or the window could not be made.</returns>
-    internal static HWND Create(string className, out int error, delegate* unmanaged<HWND, uint, WPARAM, LPARAM, LRESULT> procedure = null)
+    internal static HWND Create(string className, out int error)
     {
         HINSTANCE instance = GetModuleHandleW(null);
         fixed (char* name = className)
@@ -26,7 +25,7 @@ internal static unsafe class MessageWindow
             var windowClass = new WNDCLASSEXW
             {
                 cbSize = (uint)sizeof(WNDCLASSEXW),
-                lpfnWndProc = procedure != null ? procedure : &Procedure,
+                lpfnWndProc = &Procedure,
                 hInstance = instance,
                 lpszClassName = name,
             };
