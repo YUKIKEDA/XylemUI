@@ -100,8 +100,12 @@ public static partial class Primitive
             MakeRow(k, item, isSelected, column => MakeCell(column, item));
 
         // A row whose cells a function makes: a data grid's, whose cells it marks as its own (DataGridState).
-        public Element MakeRow(TKey k, IReadOnlySignal<T> item, IReadOnlySignal<bool> isSelected, Func<IReadOnlySignal<TableColumn<T, TColumnKey>>, Element> cell) =>
-            NameRow(LookRow(Box().VirtualCells(_cells, _columns, ColumnKey, cell), item, isSelected), k, item);
+        public Element MakeRow(
+            TKey k,
+            IReadOnlySignal<T> item,
+            IReadOnlySignal<bool> isSelected,
+            Func<IReadOnlySignal<TableColumn<T, TColumnKey>>, Element> cell
+        ) => NameRow(LookRow(Box().VirtualCells(_cells, _columns, ColumnKey, cell), item, isSelected), k, item);
 
         // The columns read last, for the handlers, which read no signal.
         public IReadOnlyList<TableColumn<T, TColumnKey>> ColumnList => _columnList;
