@@ -262,6 +262,7 @@ internal static partial class LayoutEngine
             NodeOuterSize = known,
             NodeInnerSize = inner,
             KnownMainSizeIsDefinite = mainIsDefinite,
+            KnownMainIsContentSize = !row && input.KnownHeightIsContentSize && !float.IsNaN(known.Height),
             HasDefiniteMainSize = mainIsDefinite && !float.IsNaN(known.Main(row)),
             HasDefiniteCrossSize = hasDefiniteCross,
             CrossAvailableSpaceIsDefinite = hasDefiniteCross || input.Available.Cross(row).IsDefinite,
@@ -616,16 +617,23 @@ internal static partial class LayoutEngine
     private static int CollectFlexLines(in FlexConstants constants, AvailableSize available, Span<FlexItem> items, Span<FlexLine> lines)
     {
         bool row = constants.Row;
-        if (!constants.Wrap || !constants.KnownMainSizeIsDefinite)
+        float maxMain = constants.Max.Main(row);
+        bool contentSize = constants.KnownMainIsContentSize;
+        if (!constants.Wrap || (!constants.KnownMainSizeIsDefinite && !contentSize) || (contentSize && float.IsNaN(maxMain)))
         {
             lines[0] = new FlexLine { Start = 0, Count = items.Length };
             return 1;
         }
 
+        // A main size that came from the container's own content does not bound the lines: a column of automatic height breaks at
+        // its maximum, or not at all (CSS Flexbox §9.3; Chrome, Issue #1333).
         AvailableSpace mainSpace;
-        float maxMain = constants.Max.Main(row);
         AvailableSpace availableMain = available.Main(row);
-        if (!float.IsNaN(maxMain))
+        if (contentSize)
+        {
+            mainSpace = AvailableSpace.Definite(Maybe.Max(maxMain, constants.Min.Main(row)));
+        }
+        else if (!float.IsNaN(maxMain))
         {
             // Without a definite main size the container is at most its maximum, so the maximum is the limit items wrap at.
             float space = Maybe.Or(availableMain.ToOption(), maxMain);
@@ -708,17 +716,26 @@ internal static partial class LayoutEngine
         {
             AvailableSpace mainSpace = available.Main(row);
             float longest = 0;
+
+            // A wrapping row is at least as large as its largest item (Chrome; matters with negative margins).
+            bool floorByLargest = constants.Wrap && row;
             if (mainSpace.IsDefinite || (mainSpace.Kind == AvailableSpaceKind.MinContent && constants.Wrap))
             {
                 foreach (ref FlexLine line in lines)
                 {
                     float sum = GapSum(constants.GapMain, line.Count);
+                    float largest = 0;
                     foreach (ref FlexItem item in items.Slice(line.Start, line.Count))
                     {
-                        sum += Math.Max(Maybe.Max(item.FlexBasis, item.Min.Main(row)) + item.Margin.MainSum(row), item.PaddingBorder.MainSum(row));
+                        // The padding and border floor the item's border box, not its margin box: a negative margin takes the
+                        // outer size below them, as under max-content (Chrome; Taffy 0.15.1 floors the margin box, Issue #1333).
+                        float size =
+                            Math.Max(Maybe.Max(item.FlexBasis, item.Min.Main(row)), item.PaddingBorder.MainSum(row)) + item.Margin.MainSum(row);
+                        sum += size;
+                        largest = Math.Max(largest, size);
                     }
 
-                    longest = Math.Max(longest, sum);
+                    longest = Math.Max(longest, floorByLargest ? Math.Max(largest, sum) : sum);
                 }
 
                 outerMain = longest + insetMain;
@@ -731,8 +748,6 @@ internal static partial class LayoutEngine
             }
             else
             {
-                // A wrapping row is at least as large as its largest item (Chrome; matters with negative margins).
-                bool floorByLargest = constants.Wrap && row;
                 foreach (ref FlexLine line in lines)
                 {
                     float sum = 0;
@@ -1506,6 +1521,10 @@ internal static partial class LayoutEngine
         public OptionalSize NodeOuterSize;
         public OptionalSize NodeInnerSize;
         public bool KnownMainSizeIsDefinite;
+
+        // The known main size came from the container's own content (LayoutInput.KnownHeightIsContentSize): it does not bound
+        // the lines.
+        public bool KnownMainIsContentSize;
         public bool HasDefiniteMainSize;
         public bool HasDefiniteCrossSize;
         public bool CrossAvailableSpaceIsDefinite;

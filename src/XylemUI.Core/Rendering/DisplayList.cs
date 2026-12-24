@@ -74,6 +74,9 @@ public sealed partial class DisplayList
     // The scopes of every kind pushed and not popped, and the clips and transforms among them (row R4d): how many are pushed, and
     // how many state and clip records the frame wrote.
     private int _scopeDepth;
+
+    // The pushes over the list's life, not reset with it: the number of the next push (InnermostPush).
+    private int _pushes;
     private int _stateDepth;
     private int _stateRecords;
     private int _clipRecords;
@@ -270,6 +273,12 @@ public sealed partial class DisplayList
     /// Gets the number of scopes pushed and not popped.
     /// </summary>
     internal int ScopeDepth => _scopeDepth;
+
+    /// <summary>
+    /// Gets the number of the innermost open scope's push, counted over the list's life, or 0 when no scope is open: a
+    /// <see cref="DrawingScope"/> ends only the push it was returned by (Issue #1172).
+    /// </summary>
+    internal int InnermostPush => _scopeDepth == 0 ? 0 : _scopes!.Pushes[_scopeDepth - 1];
 
     /// <summary>
     /// Ends scopes until <paramref name="depth"/> are open: those a draw function pushed and did not pop, after it threw or forgot
@@ -1709,6 +1718,9 @@ public sealed partial class DisplayList
     private sealed class ScopeStreams
     {
         public ScopeKind[] Kinds = new ScopeKind[8];
+
+        // The number of each open scope's push, by depth: DrawingScope tells a later push at the same depth from its own.
+        public int[] Pushes = new int[8];
         public GroupFrame[] Frames = new GroupFrame[8];
         public GroupRecord[] Records = new GroupRecord[16];
         public StateFrame[] StateFrames = new StateFrame[8];

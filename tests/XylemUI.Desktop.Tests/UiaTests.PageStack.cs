@@ -227,18 +227,22 @@ public sealed partial class UiaTests
                     // of 30 local runs while other processes' tests ran windows. The loop runs, one watchdog after another, for up
                     // to 30 s, until the client's thread has taken the handler away.
                     var removed = new ManualResetEventSlim();
-                    var removal = new Thread(() =>
-                    {
-                        Automation.RemoveAutomationFocusChangedEventHandler(onFocus);
-                        removed.Set();
-                        XylemUI.Platform.Windows.Win32MessageLoop.Wake();
-                    })
-                    {
-                        IsBackground = true,
-                    };
-                    removal.SetApartmentState(ApartmentState.MTA);
                     var removing = System.Diagnostics.Stopwatch.StartNew();
-                    removal.Start();
+                    var removal = TestThread.Start(
+                        () =>
+                        {
+                            try
+                            {
+                                Automation.RemoveAutomationFocusChangedEventHandler(onFocus);
+                            }
+                            finally
+                            {
+                                removed.Set();
+                                XylemUI.Platform.Windows.Win32MessageLoop.Wake();
+                            }
+                        },
+                        ApartmentState.MTA
+                    );
                     for (int i = 0; i < 6 && !removed.IsSet; i++)
                     {
                         using var watchdog = new LoopWatchdog();
