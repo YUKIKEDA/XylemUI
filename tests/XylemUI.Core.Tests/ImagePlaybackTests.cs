@@ -690,18 +690,18 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
     /// Preconditions:
     /// - An animation of 3 frames of 100 ms with no end, shown by one element; a target that takes the uploads; 4 steps run to warm
     ///   the lists up.
+    /// - The thread pool has started as many workers as it starts at once (<see cref="StartPoolWorkers"/>): a step queues its decode
+    ///   on the UI thread, and when every worker there is has work and there are fewer than that, the pool makes the next one on the
+    ///   thread that queues, which counts 136 bytes there on .NET 10.0.16 (Issue #1263).
     ///
     /// Steps:
     /// - Run 60 steps: with the decode arrived and the UI queue's entries taken before the measured part, measure the bytes the
     ///   thread allocates while the timer rings (the clock advanced by 100 ms) and the frame is drawn, which shows the next frame
     ///   and asks for the one after it.
     /// - Before each step's measured part, end a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>).
-    /// - When a step of the 60 allocated, run and measure 60 more.
     ///
     /// Expected:
-    /// - 0 bytes in every step of the first 60, or in every step of the second: what playing itself allocates comes back in both.
-    ///   A step asks for its decode on the UI thread, and the thread pool then makes a worker thread there when it has none free: 136
-    ///   bytes on .NET 10.0.16, by chance and not for each frame (Issue #1263).
+    /// - 0 bytes in every step.
     /// </remarks>
     [Fact]
     public void Playing_AllocatesNothingOnTheUiThread() =>
@@ -722,36 +722,56 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
                         Step(scene, posts, 100);
                     }
 
+                    scene.Target.Uploads.Clear();
                     scene.Target.Uploads.Capacity = 128;
-                    long first = MostBytesOfAStep(scene, posts);
-                    if (first != 0)
+                    long most = 0;
+                    for (int i = 0; i < 60; i++)
                     {
-                        long second = MostBytesOfAStep(scene, posts);
-                        Assert.True(second == 0, $"A step allocated {first} bytes in the first 60, and {second} in the second.");
+                        posts.Settle();
+                        StartPoolWorkers();
+                        PerformanceAssert.EndBackgroundGc();
+                        long before = GC.GetAllocatedBytesForCurrentThread();
+                        scene.Time.Advance(TimeSpan.FromMilliseconds(100));
+                        scene.Frames.RunFrame();
+                        most = Math.Max(most, GC.GetAllocatedBytesForCurrentThread() - before);
                     }
+
+                    Assert.Equal((0L, 60), (most, scene.Target.Uploads.Count));
                 },
                 posts,
                 (_, _, _) => frames.First()
             );
         });
 
-    // The most bytes the UI thread allocates in one of 60 steps, each of which shows a frame.
-    private static long MostBytesOfAStep(ImageScene scene, KeepingContext posts)
+    // Has the thread pool start its workers up to the count it starts without waiting, where there are fewer: work queued after this
+    // wakes one of them, or waits for one, and makes none. A worker with no work ends after 20 seconds.
+    private static void StartPoolWorkers()
     {
-        scene.Target.Uploads.Clear();
-        long most = 0;
-        for (int i = 0; i < 60; i++)
+        ThreadPool.GetMinThreads(out int count, out _);
+        if (ThreadPool.ThreadCount >= count)
         {
-            posts.Settle();
-            PerformanceAssert.EndBackgroundGc();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            scene.Time.Advance(TimeSpan.FromMilliseconds(100));
-            scene.Frames.RunFrame();
-            most = Math.Max(most, GC.GetAllocatedBytesForCurrentThread() - before);
+            return;
         }
 
-        Assert.Equal(60, scene.Target.Uploads.Count);
-        return most;
+        // As many blocked items as workers: other tests may hold some of the workers, so not every item has to begin.
+        using var left = new CountdownEvent(count);
+        using var gate = new ManualResetEventSlim();
+        for (int i = 0; i < count; i++)
+        {
+            _ = ThreadPool.UnsafeQueueUserWorkItem(
+                state =>
+                {
+                    gate.Wait();
+                    _ = left.Signal();
+                },
+                null
+            );
+        }
+
+        bool started = SpinWait.SpinUntil(() => ThreadPool.ThreadCount >= count, TimeSpan.FromSeconds(30));
+        gate.Set();
+        left.Wait();
+        Assert.True(started);
     }
 
     // One step of an animation: the decode asked for arrives, the clock advances, and the window draws.
