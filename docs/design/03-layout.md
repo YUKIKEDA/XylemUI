@@ -858,7 +858,7 @@ public sealed class VirtualListState
   - 決めた所: 空きは箱の始めの側の余白として layout が足す。行の順、Tab の順、a11y の順は変えない。ヒットテストは空きに何も当てない
 - **Tab で入る行（決定（[コメント 8014690336](https://github.com/YUKIKEDA/XylemUI/issues/1853#issuecomment-8014690336)））:** `BottomAligned` の一覧に、外から Tab で初めて入った時は、いちばん新しい（最後の）項目の行にフォーカスする。行が作る範囲の外なら、`FocusIndex` と同じく、その行まで動かしてから移す。一覧の中の Tab と Shift+Tab は今の順のままである。WinUI も、`KeepLastItemInView` の一覧に初めてフォーカスが来た時、最後の項目を選ぶ（`dxaml/xcp/dxaml/lib/ListViewBase_Partial.cpp` 2097〜2115 行目）
 - **新しいメッセージのボタン（決定（[コメント 8014716032](https://github.com/YUKIKEDA/XylemUI/issues/1853#issuecomment-8014716032)））:** 一覧は、付いていっているか（`IsFollowing`）と、付いていかない間に下に足された数（`AddedBelow`）を知らせ、下へ戻る命令（`ScrollToEnd`）を持つ。ボタンはアプリが作る。GPUI の一覧も状態だけを出す（`list.rs` 652 行目の `is_following_tail`、183 行目のスクロールの知らせの `is_following_tail`）
-  - 導いた（上の「読む物」と同じ基準。上に足した古い項目まで数えると、古い履歴を読み込むたびに数が増え、新しいメッセージの数にならない）: `AddedBelow` が数えるのは、最後の項目より後ろに足された項目である。上に足した古い項目と、途中の差し替えは数えない。付いていく時に 0 に戻す
+  - 導いた（上の「読む物」と同じ基準。上に足した古い項目まで数えると、古い履歴を読み込むたびに数が増え、新しいメッセージの数にならない）: `AddedBelow` が数えるのは、「読む物」の基準（変わる前の並びを後ろから見て、変わった後も残る最初の項目）より後ろに来た項目である。上に足した古い項目と、基準より前の差し替えは数えない。付いていく時に 0 に戻す
 - **読み上げ（決定（[コメント 8014713891](https://github.com/YUKIKEDA/XylemUI/issues/1853#issuecomment-8014713891)）。読ませる道は導いた）:** 新しいメッセージの本文を、今の読み上げを遮らずに 1 回読む。行の読み上げ領域（`Live`）ではなく、行 AX5 の通知の口（§4.4.1「命令で読ませる口」、`Announcer`）の普通の重さで読ませる。理由は 3 つある
   - 作り直した行を読み直さない: AccessKit は `Live` を親から受け継ぎ（`accesskit_consumer/src/node.rs` 906〜910 行目）、Windows の adapter は、名前と `Live` を持つ節が足されるたびに LiveRegionChanged を出す（`adapters/windows/src/adapter.rs` 254〜262 行目）。仮想化した一覧では、スクロールで作り直した古い行も「足された節」なので、`Live` の行は古いメッセージを読み直す。役 Log の既定は Polite である（§4.4.1 の役の表）
   - 流れる間に読まない: 名前が変わるたびにも LiveRegionChanged が出る（同じファイルの 310〜321 行目）。流れて伸びる行を `Live` にすると、増えるたびに読み直す
