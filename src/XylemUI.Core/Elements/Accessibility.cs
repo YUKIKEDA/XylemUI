@@ -609,7 +609,8 @@ public sealed record AccessibilityInfo
 
     /// <summary>
     /// Gets how assistive technology reads out a change of the node's name (design §4.4.1, "Live regions"); with
-    /// <see cref="SemanticsLive.Inherit"/>, the one its part gives, else its role's or its parent's.
+    /// <see cref="SemanticsLive.Inherit"/>, the one its part gives, else its role's or its parent's. It reads out nothing on a node with
+    /// no role, which is not in the accessibility tree.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="SemanticsLive"/>'s.</exception>
     public SemanticsLive Live
@@ -733,6 +734,7 @@ public sealed record AccessibilityInfo
                 PartStates = PartStates | under.PartStates,
                 Placeholder = Placeholder ?? under.Placeholder,
                 Url = Url ?? under.Url,
+                Chosen = Chosen ?? under.Chosen,
             };
 
     /// <summary>
@@ -751,6 +753,13 @@ public sealed record AccessibilityInfo
     /// "HyperlinkButton の URI"). Windows gives it as the UIA Value of the link.
     /// </summary>
     internal string? Url { get; init; }
+
+    /// <summary>
+    /// Gets the text of what a combo box has chosen, empty for nothing, which only a part gives, or <see langword="null"/> when the
+    /// box's content is that text (design §4.4.1, "The value of a select", Issue #1660). A box the user does not type in has it in
+    /// the place of its content's text; one the user types in, whose value is the text typed, has it after its name.
+    /// </summary>
+    internal string? Chosen { get; init; }
 
     /// <summary>
     /// Gets a value indicating whether the information gives a value the accessibility tree keeps apart from its nodes

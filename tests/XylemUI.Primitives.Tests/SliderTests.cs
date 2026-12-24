@@ -756,6 +756,76 @@ public sealed class SliderTests
     }
 
     /// <summary>
+    /// A press that starts while the tip's last wait ends keeps the tip for its own wait: a timer's callback that waits for the
+    /// window's thread does nothing to a wait that started after it (Issue #1191).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A slider at 50 with a 30 × 16 value tip, 100 px down the window, its thumb pressed and released.
+    ///
+    /// Steps:
+    /// - The timer rings on another thread at 500 ms. Before the window's thread runs what it posted, press the thumb and release it.
+    ///   Give the thread back, pump 499 ms, read the tips; pump 1 ms, read them.
+    ///
+    /// Expected:
+    /// - One, then none.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ValueTip_TimerPostedBeforeThePress_DoesNotHideIt()
+    {
+        var value = Signal.Create(50.0);
+        await using Scene scene = await Scene.StartAsync(value, new SliderOptions { ValueTip = _ => Box().Width(30).Height(16) }, top: 100);
+        scene.App.Pointer.Move(100, 110);
+        scene.App.Pointer.Down();
+        _ = scene.App.PumpAndSettle();
+        scene.App.Pointer.Up();
+
+        RingOnAnotherThread(scene.App, 500 * Ms);
+        Deliver(scene.App, PointerInputKind.Down, 100, 110);
+        Deliver(scene.App, PointerInputKind.Up, 100, 110);
+        await Task.Yield();
+        scene.App.Pump(499 * Ms);
+        int before = scene.App.Popups.Count;
+        scene.App.Pump(Ms);
+
+        Assert.Equal((1, 0), (before, scene.App.Popups.Count));
+    }
+
+    // A mouse's input as the system's message queue gives it: the window's loop handles every message there before the work posted to
+    // its thread.
+    private static void Deliver(HeadlessApp app, PointerInputKind kind, int x, int y) =>
+        app.Input.Handle(
+            new PointerInput(
+                kind,
+                x,
+                y,
+                kind == PointerInputKind.Move ? PointerButton.None : PointerButton.Left,
+                kind == PointerInputKind.Down ? PointerButtons.Left : PointerButtons.None,
+                KeyModifiers.None,
+                kind == PointerInputKind.Down ? 1 : 0,
+                app.Time.Elapsed,
+                PointerType.Mouse
+            )
+        );
+
+    // Moves the clock as the system's timer does, on a thread that is not the window's: what is due posts itself to the window's
+    // thread, and runs there when the test gives the thread back.
+    private static void RingOnAnotherThread(HeadlessApp app, TimeSpan by)
+    {
+        SynchronizationContext? context = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try
+        {
+            app.Time.Advance(by);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+        }
+    }
+
+    /// <summary>
     /// A key shows the value tip 12 px from the thumb until the thumb loses the focus; a touch shows it 44 px from it; a vertical
     /// slider shows it to the left of its thumb.
     /// </summary>
@@ -1039,6 +1109,43 @@ public sealed class SliderTests
 
         double[] expected = [-1, -0.5, 0, 1, 0.02, 0.22, 0.02, 0.2, -0.5];
         Assert.Equal(expected, seen.ConvertAll(v => Math.Round(v, 6)));
+    }
+
+    /// <summary>
+    /// A step of which ten are above the largest double gives a finite large step, and Page Up goes to the end of the range
+    /// (Issue #1181).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A slider at 0 from -1e308 to 1e308 with the step 5e307 and no large step.
+    ///
+    /// Steps:
+    /// - Read the accessibility range; press Page Up.
+    ///
+    /// Expected:
+    /// - The large step is the largest double; the value is 1e308.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HugeStep_HasAFiniteLargeStep()
+    {
+        var value = Signal.Create(0.0);
+        await using Scene scene = await Scene.StartAsync(
+            value,
+            new SliderOptions
+            {
+                Minimum = -1e308,
+                Maximum = 1e308,
+                Step = 5e307,
+            }
+        );
+
+        SemanticsRange read = scene.App.AccessibilityOf(scene.Thumb).Range!.Value;
+        _ = scene.App.Focus(scene.Thumb);
+        _ = scene.App.Keyboard.Press(Key.PageUp);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((5e307, double.MaxValue, 1e308), (read.Step, read.LargeStep, value.Peek()));
     }
 
     /// <summary>

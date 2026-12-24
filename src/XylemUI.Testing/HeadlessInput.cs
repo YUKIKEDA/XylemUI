@@ -187,7 +187,7 @@ public sealed class HeadlessKeyboard
         bool handled = true;
         foreach (Rune rune in text.EnumerateRunes())
         {
-            if (rune.Value is < 0x20 or 0x7F)
+            if (!UsKeyboard.IsTyped(rune))
             {
                 continue;
             }
@@ -199,48 +199,10 @@ public sealed class HeadlessKeyboard
         return handled;
     }
 
-    // The character a letter, a digit key, the space bar, the plus and the minus key, or the keypad's add and subtract types on a US
-    // layout, with Shift too; none for the other keys and with Control.
-    private static Rune CharOf(Key key, KeyModifiers modifiers)
-    {
-        if ((modifiers & KeyModifiers.Control) != 0)
-        {
-            return default;
-        }
-
-        if (key is >= Key.A and <= Key.Z)
-        {
-            char letter = (char)('a' + (key - Key.A));
-            return new Rune((modifiers & KeyModifiers.Shift) != 0 ? char.ToUpperInvariant(letter) : letter);
-        }
-
-        // The space bar types a space with or without Shift, as ToUnicodeEx says for it (row KM1b: the keymap reads the character).
-        if (key == Key.Space)
-        {
-            return new Rune(' ');
-        }
-
-        // The keys a check box reads by their characters (design §13.1, "The selection group", "Keys").
-        bool shift = (modifiers & KeyModifiers.Shift) != 0;
-        switch (key)
-        {
-            case Key.OemPlus:
-                return new Rune(shift ? '+' : '=');
-            case Key.OemMinus:
-                return new Rune(shift ? '_' : '-');
-            case Key.Add:
-                return new Rune('+');
-            case Key.Subtract:
-                return new Rune('-');
-        }
-
-        return key is >= Key.D0 and <= Key.D9 && (modifiers & KeyModifiers.Shift) == 0 ? new Rune((char)('0' + (key - Key.D0))) : default;
-    }
-
     private bool Send(KeyEventKind kind, Key key, KeyModifiers modifiers, bool isRepeat)
     {
         _app.VerifyRunning();
-        var input = new KeyInput(kind, key, PhysicalKey.None, CharOf(key, modifiers), modifiers, isRepeat, _app.Time.Elapsed);
+        KeyInput input = UsKeyboard.MakeKey(kind, key, modifiers, isRepeat, _app.Time.Elapsed);
         bool handled = _app.Input.Handle(input);
         _ = _app.DrainQueue();
         return handled;

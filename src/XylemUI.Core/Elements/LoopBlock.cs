@@ -209,6 +209,12 @@ internal sealed class LoopBlock : IVirtualHost
     public float ContentLength() => Count == 0 ? 0 : PositionOf(Count + _lead) - _gap;
 
     /// <inheritdoc/>
+    public bool SizedByContent { get; set; }
+
+    /// <inheritdoc/>
+    public bool LengthChanged { get; set; }
+
+    /// <inheritdoc/>
     public float ScrollableEnd() => _paddingStart + ContentLength() + _paddingEnd;
 
     /// <inheritdoc/>
@@ -598,7 +604,7 @@ internal sealed class LoopBlock : IVirtualHost
                     try
                     {
                         element = _items.Render(item);
-                        ErrorNode.Verify(_tree, element, "A row of VirtualFor must return a node of the same tree with no parent.");
+                        ErrorNode.Verify(_tree, element, "A row of VirtualFor must return a node of the same tree with no parent.", _box);
                     }
                     catch (Exception exception) when (exception is not InvariantViolationException)
                     {
@@ -716,6 +722,12 @@ internal sealed class LoopBlock : IVirtualHost
     // The block goes away: the focus inside its rows is lost, the rows leave the box in one pass, and the box is no list any more.
     private void Teardown()
     {
+        // The state can outlive the list, and can be another list's already (Issue #1168).
+        if (ReferenceEquals(_state.Host, this))
+        {
+            _state.Host = null;
+        }
+
         if (!_tree.Nodes.IsAlive(_box))
         {
             return;

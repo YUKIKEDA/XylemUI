@@ -41,10 +41,43 @@ public sealed class MessagesGenerator : IIncrementalGenerator
             .AdditionalTextsProvider.Where(static file => file.Path.EndsWith(".arb", StringComparison.OrdinalIgnoreCase))
             .Select(static (file, cancellation) => ArbReader.Read(file, cancellation))
             .Collect();
-        context.RegisterSourceOutput(declarations.Combine(project).Combine(files), static (output, input) =>
-            Write(output, input.Left.Left, input.Left.Right, input.Right)
+        IncrementalValueProvider<((CompilationInfo Compilation, ProjectInfo Project) Left, ImmutableArray<ArbFile> Files)> input = declarations
+            .Combine(project)
+            .Combine(files);
+
+        // The sources come from the attributes with no place, so that an edit that only moves one writes nothing again; the
+        // diagnostics come from the places (GeneratorSink).
+        context.RegisterSourceOutput(
+            input.Select(static (input, _) => (Compilation: Unplaced(input.Left.Compilation), input.Left.Project, input.Files)),
+            static (output, input) => Write(GeneratorSink.ForSources(output), input.Compilation, input.Project, input.Files)
+        );
+        context.RegisterSourceOutput(
+            input.Select(
+                static (input, _) =>
+                {
+                    GeneratorSink sink = GeneratorSink.ForDiagnostics();
+                    Write(sink, input.Left.Compilation, input.Left.Project, input.Files);
+                    return sink.Diagnostics;
+                }
+            ),
+            static (output, diagnostics) =>
+            {
+                foreach (DiagnosticInfo diagnostic in diagnostics)
+                {
+                    output.ReportDiagnostic(diagnostic.ToDiagnostic());
+                }
+            }
         );
     }
+
+    // What the compilation gives with no place in the source: the places serve the diagnostics alone.
+    private static CompilationInfo Unplaced(CompilationInfo compilation) =>
+        compilation with
+        {
+            Declarations = new([.. compilation.Declarations.Select(static d => d with { Location = null })]),
+            Translations = new([.. compilation.Translations.Select(static t => t with { Location = null })]),
+            Locales = new([.. compilation.Locales.Select(static l => l with { Location = null })]),
+        };
 
     private static CompilationInfo ReadCompilation(Compilation compilation)
     {
@@ -277,7 +310,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
         return new ProjectInfo(string.IsNullOrEmpty(folder) ? null : folder, string.IsNullOrEmpty(rootNamespace) ? null : rootNamespace);
     }
 
-    private static void Write(SourceProductionContext output, CompilationInfo compilation, ProjectInfo project, ImmutableArray<ArbFile> files)
+    private static void Write(GeneratorSink output, CompilationInfo compilation, ProjectInfo project, ImmutableArray<ArbFile> files)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         var written = new List<MessageDictionary>();
@@ -287,7 +320,11 @@ public sealed class MessagesGenerator : IIncrementalGenerator
             MessageDictionary? dictionary = builder.Build(declaration);
             if (dictionary is not null)
             {
-                MessagesWriter.Write(output, dictionary);
+                if (output.WritesSources)
+                {
+                    MessagesWriter.Write(output, dictionary);
+                }
+
                 written.Add(dictionary);
             }
         }
@@ -299,7 +336,11 @@ public sealed class MessagesGenerator : IIncrementalGenerator
             MessageDictionary? dictionary = builder.BuildTranslations(translations);
             if (dictionary is not null)
             {
-                MessagesWriter.Write(output, dictionary);
+                if (output.WritesSources)
+                {
+                    MessagesWriter.Write(output, dictionary);
+                }
+
                 written.Add(dictionary);
             }
         }
@@ -313,21 +354,15 @@ public sealed class MessagesGenerator : IIncrementalGenerator
     // no code is written that would not compile. The dictionary is one the assembly declares (Build), or the translations it gives a
     // dictionary of another assembly (BuildTranslations), whose base is not written.
     private sealed class DictionaryBuilder(
-        SourceProductionContext output,
+        GeneratorSink output,
         ProjectInfo project,
         ImmutableArray<ArbFile> files,
         HashSet<string> names,
         string shownName
     )
     {
-        private static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
+        private static readonly HashSet<string> Reserved = new(MessagesWriter.PublicMembers, StringComparer.Ordinal)
         {
-            "Use",
-            "SupportedLocales",
-            "UntranslatedFor",
-            "Tables",
-            "Use24HourFormat",
-            "Override",
             "Equals",
             "GetHashCode",
             "ToString",
@@ -357,7 +392,14 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                 return null;
             }
 
-            string full = space is null ? name! : space + "." + name;
+            // C# allows no member with the name of its class (CS0542).
+            if (MessagesWriter.IsMemberOfBase(name!))
+            {
+                Report(MessageDiagnostics.BadDeclaration, attribute, shown, "names the class '" + name + "' as the generator names a member of it");
+                return null;
+            }
+
+            string full = Full(space, name!);
             if (!names.Add(full))
             {
                 Report(MessageDiagnostics.BadDeclaration, attribute, shown, "names the class '" + full + "' of another dictionary of the assembly");
@@ -420,6 +462,18 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                 return null;
             }
 
+            foreach (Bundle bundle in bundles)
+            {
+                string locale = MessagesWriter.ClassOf(full, bundle);
+                if (!names.Add(locale))
+                {
+                    string wrong =
+                        "has the locale '" + bundle.Locale.Tag + "', whose class '" + locale + "' is one of another dictionary of the assembly";
+                    Report(MessageDiagnostics.BadDeclaration, attribute, shown, wrong);
+                    return null;
+                }
+            }
+
             CheckLanguages(bundles);
 
             // The entry of each bundle comes first: a plural's categories are those of the locale's rules (XYLEM023, XYLEM024).
@@ -432,7 +486,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                 }
             }
 
-            List<MessageDefinition> messages = ReadTemplate(templateBundle, name!);
+            List<MessageDefinition> messages = ReadTemplate(templateBundle, name!, bundles);
             if (_failed)
             {
                 return null;
@@ -541,6 +595,19 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                 return null;
             }
 
+            // The assembly's own dictionaries come first, so a name taken is one of theirs.
+            foreach (Bundle bundle in bundles.Where(bundle => !ReferenceEquals(bundle, templateBundle)))
+            {
+                string locale = MessagesWriter.ClassOf(shownName, bundle);
+                if (!names.Add(locale))
+                {
+                    string wrong =
+                        "has the locale '" + bundle.Locale.Tag + "', whose class '" + locale + "' is one of a dictionary the assembly declares";
+                    Report(MessageDiagnostics.BadTranslations, attribute, shown, wrong);
+                    return null;
+                }
+            }
+
             CheckLanguages(bundles);
             foreach (Bundle bundle in bundles)
             {
@@ -551,7 +618,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                 }
             }
 
-            List<MessageDefinition> messages = ReadTemplate(templateBundle, translations.Name);
+            List<MessageDefinition> messages = ReadTemplate(templateBundle, translations.Name, bundles);
             if (_failed)
             {
                 return null;
@@ -759,7 +826,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
             }
         }
 
-        private List<MessageDefinition> ReadTemplate(Bundle template, string className)
+        private List<MessageDefinition> ReadTemplate(Bundle template, string className, List<Bundle> bundles)
         {
             var messages = new List<MessageDefinition>();
             var members = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -780,6 +847,18 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                         location,
                         message.Key,
                         "makes the member name '" + member + "', which the dictionary's class has already"
+                    );
+                    continue;
+                }
+
+                // The class would override a member of its own name (CS0542). The template's class overrides nothing.
+                if (bundles.Find(bundle => !ReferenceEquals(bundle, template) && MessagesWriter.ClassOf(className, bundle) == member) is { } locale)
+                {
+                    Report(
+                        MessageDiagnostics.BadKey,
+                        location,
+                        message.Key,
+                        "makes the member name '" + member + "', which the class of the locale '" + locale.Locale.Tag + "' has already"
                     );
                     continue;
                 }
@@ -1419,7 +1498,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
 
         private void Report(DiagnosticDescriptor descriptor, Location location, params object[] arguments)
         {
-            output.ReportDiagnostic(Diagnostic.Create(descriptor, location, arguments));
+            output.Report(descriptor, location, arguments);
             _failed |= descriptor.DefaultSeverity == DiagnosticSeverity.Error;
         }
 

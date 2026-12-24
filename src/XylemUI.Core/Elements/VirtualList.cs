@@ -243,7 +243,7 @@ public sealed class VirtualListState
     /// <param name="align">Where the row goes in the viewport; <see cref="ScrollAlign.Nearest"/> moves the least, and not at all
     /// when the row shows whole.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not an index of the items.</exception>
-    /// <exception cref="InvalidOperationException">The state is not the state of a list.</exception>
+    /// <exception cref="InvalidOperationException">The state is not the state of a list, or its list went away.</exception>
     [UiThreadOnly]
     public void ScrollToIndex(int index, ScrollAlign align = ScrollAlign.Nearest)
     {
@@ -266,7 +266,7 @@ public sealed class VirtualListState
     /// <param name="align">Where the row goes in the viewport.</param>
     /// <returns>Whether a node of the row took the focus.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not an index of the items.</exception>
-    /// <exception cref="InvalidOperationException">The state is not the state of a list.</exception>
+    /// <exception cref="InvalidOperationException">The state is not the state of a list, or its list went away.</exception>
     public bool FocusIndex(int index, ScrollAlign align = ScrollAlign.Nearest) => HostOrThrow().FocusIndex(index, align);
 
     /// <summary>
@@ -277,7 +277,7 @@ public sealed class VirtualListState
     /// <param name="index">The item's index, from 0 to the number of items; the number gives the end of the last row.</param>
     /// <returns>The position.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is out of that range.</exception>
-    /// <exception cref="InvalidOperationException">The state is not the state of a list.</exception>
+    /// <exception cref="InvalidOperationException">The state is not the state of a list, or its list went away.</exception>
     public float PositionOf(int index)
     {
         IVirtualHost host = HostOrThrow();
@@ -297,7 +297,7 @@ public sealed class VirtualListState
     /// <param name="position">The position.</param>
     /// <returns>The index.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="position"/> is not a finite number.</exception>
-    /// <exception cref="InvalidOperationException">The state is not the state of a list.</exception>
+    /// <exception cref="InvalidOperationException">The state is not the state of a list, or its list went away.</exception>
     public int IndexAt(float position)
     {
         IVirtualHost host = HostOrThrow();

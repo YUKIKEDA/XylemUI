@@ -182,10 +182,15 @@ public static partial class Fluent
     // while the row is narrower than the threshold, and the row's fill, border, and text colors from the looks of its theme.
     private sealed class SettingsDress
     {
+        // A property grid's row: the room between the name and the reset button.
+        private const float ResetGap = 4;
+
         private readonly IReadOnlySignal<FluentTheme> _theme;
         private readonly bool _nested;
+        private readonly StateGroup _group = new();
         private Element _header;
         private Element _description;
+        private Element _descriptionBox;
         private Element _chevron;
 
         public SettingsDress(IReadOnlySignal<FluentTheme> theme, bool nested) => (_theme, _nested) = (theme, nested);
@@ -195,15 +200,16 @@ public static partial class Fluent
         public Element Body(Element header, Func<Element>? content, Element description, bool clickable)
         {
             (_header, _description) = (header, description);
+            _descriptionBox = description.IsNone ? default : Box(description);
             Element body = content is null
-                ? Lay(Text(header, description.IsNone ? null : description), default)
+                ? Lay(Text(header, _descriptionBox.IsNone ? null : _descriptionBox), default)
                 : Primitive.Field(
                     header,
                     content,
                     new FieldOptions
                     {
                         Help = description.IsNone ? null : description,
-                        Layout = parts => Lay(Text(parts.Label!.Value, parts.Help), parts.Control),
+                        Layout = parts => Lay(Text(parts.Label!.Value, parts.Help is null ? null : _descriptionBox), parts.Control),
                     }
                 );
             _ = Effect.Create(() => Apply(_theme.Get()));
@@ -213,13 +219,34 @@ public static partial class Fluent
             }
 
             // The chevron at the end of a row that is a button (SCS line 73: E974, ChevronRight; SC's action icon holder).
-            _chevron = Primitive.Icon(FluentIcons.ChevronRight12Regular, SettingsSizes.ActionSize).Margin(SettingsSizes.ActionBefore, 0, 0, 0);
+            _chevron = Box(Primitive.Icon(FluentIcons.ChevronRight12Regular, SettingsSizes.ActionSize)).Margin(SettingsSizes.ActionBefore, 0, 0, 0);
             _ = ThemeLayout.Grow(body);
             return Row(body, _chevron).AlignItems(AlignItems.Center);
         }
 
+        // A property grid's row (design §13.1, "PropertyGrid の値"): the parts the grid made and named, laid out as a row that is not
+        // a button, the reset button 4 after the name (the owner's decision in Issue #1095) and the field's message under the
+        // description.
+        public Element PropertyRow(PropertyRowLook parts)
+        {
+            (_header, _description) = (parts.Name, parts.Description);
+
+            // The description in the box that Apply gives its color and its disabled look, as in Body.
+            _descriptionBox = Box(parts.Description);
+            Element title = Row(parts.Name, parts.Reset).AlignItems(AlignItems.Center).Gap(ResetGap);
+            Element text = parts.Message is { } message ? Column(title, _descriptionBox, message) : Column(title, _descriptionBox);
+            Element body = Lay(text, parts.Editor);
+            _ = Effect.Create(() => Apply(_theme.Get()));
+            return body;
+        }
+
         // The row's box: its padding, sizes, and corners, and its colors as the theme changes. A row among a settings expander's
-        // rows has a border above it alone, square corners, and the item's padding and least height (SE lines 25 to 42).
+        // rows has a border above it alone, square corners, and the item's padding and least height (SE lines 25 to 42). The title's
+        // color is the row's, so that the row's states reach a title that is a text leaf: a leaf's own color would win over them
+        // (design §5.0, "The color of text"; Issue #1095). Under the pointer and pressed, the title takes the row's foreground, and
+        // pressed the description takes it too (SC lines 207 to 267); disabled, the title, the description, and the chevron take
+        // the disabled color (SC lines 268 to 295). The fill and the border do not change while disabled: SC defines their disabled
+        // resources (lines 17, 18, 35, and 36) but no state uses them, and a disabled row is not hovered or pressed.
         public void Frame(Element row, bool clickable, bool item)
         {
             _ = item
@@ -237,10 +264,21 @@ public static partial class Fluent
                 FluentTheme t = _theme.Get();
                 SettingsLooks looks = SettingsLooks.Of(t);
                 _ = row.Background(looks.Fill)
-                    .Border(item ? new BorderWidths(0, looks.BorderWidth, 0, 0) : new BorderWidths(looks.BorderWidth), looks.Border);
+                    .Border(item ? new BorderWidths(0, looks.BorderWidth, 0, 0) : new BorderWidths(looks.BorderWidth), looks.Border)
+                    .Foreground(looks.Title)
+                    .Disabled(looks.Disabled);
                 if (clickable)
                 {
-                    _ = row.Hovered(looks.Hovered).Pressed(looks.Pressed).FocusVisible(looks.Focus);
+                    _ = row.StateGroup(_group).Hovered(looks.Hovered).Pressed(looks.Pressed).FocusVisible(looks.Focus);
+                    if (!_descriptionBox.IsNone)
+                    {
+                        _ = _descriptionBox.GroupPressed(_group, looks.DescriptionPressed);
+                    }
+
+                    // The chevron keeps its color under the pointer and pressed: SC's pointer states leave the action icon (lines 207 to
+                    // 267).
+                    var rest = new PaintStyle { Foreground = looks.Title };
+                    _ = _chevron.GroupHovered(_group, rest).GroupPressed(_group, rest);
                 }
             });
         }
@@ -287,24 +325,22 @@ public static partial class Fluent
             return row;
         }
 
-        // The title's and the description's text styles and colors (SC lines 409 to 450).
+        // The title's and the description's text styles (SC lines 409 to 450), and the colors of the boxes around the description and
+        // the chevron, which pass them to the text: the title takes the row's color, or a settings expander header's.
         private void Apply(FluentTheme theme)
         {
             FluentTypography type = theme.Typography;
             SettingsLooks looks = SettingsLooks.Of(theme);
-            _ = _header.FontSize(type.Body1.FontSize).LineHeight(type.Body1.LineHeight).FontWeight(type.Body1.Weight).Foreground(looks.Title);
+            _ = _header.FontSize(type.Body1.FontSize).LineHeight(type.Body1.LineHeight).FontWeight(type.Body1.Weight);
             if (!_description.IsNone)
             {
-                _ = _description
-                    .FontSize(type.Caption1.FontSize)
-                    .LineHeight(type.Caption1.LineHeight)
-                    .FontWeight(type.Caption1.Weight)
-                    .Foreground(looks.Description);
+                _ = _description.FontSize(type.Caption1.FontSize).LineHeight(type.Caption1.LineHeight).FontWeight(type.Caption1.Weight);
+                _ = _descriptionBox.Foreground(looks.Description).Disabled(looks.Disabled);
             }
 
             if (!_chevron.IsNone)
             {
-                _ = _chevron.Foreground(looks.Title);
+                _ = _chevron.Foreground(looks.Title).Disabled(looks.Disabled);
             }
         }
     }
@@ -314,7 +350,9 @@ public static partial class Fluent
     // colorNeutralForeground1). Its fill under the pointer and pressed, ControlFillColorSecondary and Tertiary, are the card's
     // hover and pressed backgrounds, colorNeutralCardBackgroundHover and Pressed, and TextFillColorSecondary is
     // colorNeutralForeground2. In high contrast (SC lines 68 to 96), ButtonFace, ButtonText, Highlight, and HighlightText, read from
-    // the tokens that hold the OS's colors as the expander's are. They are made once for each theme.
+    // the tokens that hold the OS's colors as the expander's are. The disabled text, TextFillColorDisabled and in high contrast
+    // SystemControlDisabledBaseMediumLow, which is GrayText (microsoft-ui-xaml's dxaml/xcp/dxaml/themes/generic.xaml line 2026), is
+    // colorNeutralForegroundDisabled in both, as the expander's. They are made once for each theme.
     private sealed class SettingsLooks
     {
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FluentTheme, SettingsLooks> _made = new();
@@ -322,6 +360,7 @@ public static partial class Fluent
         private SettingsLooks(FluentTheme theme)
         {
             FluentColors c = theme.Colors;
+            Disabled = new PaintStyle { Foreground = c.ColorNeutralForegroundDisabled };
             Focus = new PaintStyle { InnerRing = ButtonLooks.FocusRing(theme, theme.Sizes.StrokeWidths.StrokeWidthThick) };
             BorderWidth = SettingsSizes.BorderWidth;
             if (theme.Variant == ThemeVariant.HighContrast)
@@ -340,6 +379,7 @@ public static partial class Fluent
                     BorderPaint = highlight,
                     Foreground = highlight,
                 };
+                DescriptionPressed = new PaintStyle { Foreground = highlight };
                 Pressed = new PaintStyle
                 {
                     Background = highlightText,
@@ -360,6 +400,7 @@ public static partial class Fluent
                 BorderPaint = Border,
                 Foreground = Description,
             };
+            DescriptionPressed = new PaintStyle { Foreground = Description };
         }
 
         public Color Fill { get; }
@@ -375,6 +416,10 @@ public static partial class Fluent
         public PaintStyle Hovered { get; }
 
         public PaintStyle Pressed { get; }
+
+        public PaintStyle DescriptionPressed { get; }
+
+        public PaintStyle Disabled { get; }
 
         public PaintStyle Focus { get; }
 

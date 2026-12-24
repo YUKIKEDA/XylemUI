@@ -198,7 +198,7 @@ public sealed class TreeSelectTests
         scene.Press(Key.Right);
         scene.App.Pointer.Click(scene.Item("a2"));
         _ = scene.App.PumpAndSettle();
-        (string[] after, string rest, int open) = (scene.Tags(), scene.RestText(), scene.App.FindByRole(SemanticsRole.Tree).Count);
+        (string[] after, string name, int open) = (scene.Tags(), scene.BoxText(), scene.App.FindByRole(SemanticsRole.Tree).Count);
         _ = scene.App.Focus(scene.Item("a2"));
         scene.Press(Key.Space);
         bool off = !checkedKeys.Peek().Contains("a2");
@@ -207,7 +207,7 @@ public sealed class TreeSelectTests
         Assert.Equal(["a1x", "b1"], before);
         Assert.Equal((places[0].Y, places[0].X + 30), (places[1].Y, places[1].X));
         Assert.Equal(["a1x", "a2"], after);
-        Assert.Equal(("+1", 1), (rest, open));
+        Assert.Equal(("a1x a2 +1", 1), (name, open));
         Assert.Equal((true, true), (off, checkedKeys.Peek().Contains("a2")));
     }
 
@@ -360,6 +360,55 @@ public sealed class TreeSelectTests
         Assert.Equal(["a", "a1", "a2", "b"], all);
         Assert.Empty(scene.Rows());
         Assert.Contains(scene.App.FindByRole(SemanticsRole.Text), e => scene.App.AccessibilityOf(e).Name == "No results found");
+    }
+
+    /// <summary>
+    /// The text of a search that keeps nothing is a polite live text, which assistive technology reads as it appears: it stays the
+    /// same node with the same words while another search keeps nothing either, so it is not read again, and it leaves with a
+    /// search that keeps something, so the next one is read anew (Issue #1742).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A select of one with a search.
+    ///
+    /// Steps:
+    /// - Click the box; type "a", "z", and "q", then take the two last letters out, reading the texts "No results found" and their live
+    ///   settings after each search.
+    ///
+    /// Expected:
+    /// - None; one, polite; the same one, polite; none.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Search_NothingMatches_ReadsTheTextOnce_Politely()
+    {
+        var value = Signal.Create("b");
+        await using Scene scene = await Scene.StartAsync(s =>
+            TreeSelect(s.Roots, k => k, s.ChildrenOf, s.HasChildren, value, k => k, s.Row, new TreeSelectOptions<string, string> { Search = true })
+        );
+
+        (Element Text, SemanticsLive Live)[] Read() =>
+            [.. scene.App.FindByRole(SemanticsRole.Text, "No results found").Select(e => (e, scene.App.AccessibilityOf(e).Live))];
+        (Element Text, SemanticsLive Live)[] Type(string text)
+        {
+            _ = scene.App.Keyboard.Type(text);
+            _ = scene.App.PumpAndSettle();
+            return Read();
+        }
+
+        scene.App.Pointer.Click(scene.Box);
+        _ = scene.App.PumpAndSettle();
+        (Element Text, SemanticsLive Live)[] some = Type("a");
+        (Element Text, SemanticsLive Live)[] none = Type("z");
+        (Element Text, SemanticsLive Live)[] still = Type("q");
+        _ = scene.App.Keyboard.Press(Key.Back);
+        _ = scene.App.Keyboard.Press(Key.Back);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Empty(some);
+        Assert.Equal(SemanticsLive.Polite, Assert.Single(none).Live);
+        Assert.Equal(none, still);
+        Assert.Empty(Read());
     }
 
     /// <summary>
@@ -877,8 +926,6 @@ public sealed class TreeSelectTests
         public string[] Tags() => [.. App.FindByRole(SemanticsRole.Button).Select(e => App.AccessibilityOf(e).Name ?? string.Empty)];
 
         public string BoxText() => App.AccessibilityOf(Box).Name ?? string.Empty;
-
-        public string RestText() => BoxText();
 
         public string? FocusedName() => _names.GetValueOrDefault(App.Tree.Focus.Focused);
 

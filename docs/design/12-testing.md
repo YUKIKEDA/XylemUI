@@ -96,8 +96,195 @@ app.AssertNoLeakedScopes();                            // ScopeTracker（§2.3�
 - `HeadlessApp` は起動時に `ScopeTracker.IsEnabled` を有効にし、`AssertNoLeakedScopes()` はウィンドウを閉じて `PumpAndSettle()` した後に、残っている Scope を生成スタックつきで報告する。行 MW1 からは、開いている窓（`app.Windows`、§6.0.1「ヘッドレス」）をすべて閉じた後に確かめ、アプリの根の Scope と、その下で窓の根の下に無いもの（アプリの始まりの関数が作った Effect など）は数えない。それらは `DisposeAsync` でアプリの根と一緒に破棄される（§6.0.1「Scope の持ち主とアプリの根」）
 - 検索は前順（`FirstChild` / `NextSibling` の順）で、a11y の順序（§4.4）と同じ順に結果を返す
 - **鍵（P02a の Grill、Issue #456）:** `Find(string)` は、テスト ID が一致するノードを探し、無ければ文字が一致する文字の葉（§3.2）を探す。テスト ID は Core のノードの属性 `.TestId(string)` で付け、付けたノードだけを持つ表（`UiTree` の `NodeHandle` から文字列への表、ノードを消すと消える）に入れる。付けないノードの費用は増えない。Flutter の `Key`（`find.byKey`、`flutter_test` 3.47.8 の `lib/src/finders.dart`）、Avalonia 12.1.4 の `Name`（`src/Avalonia.Base/Controls/NameScopeExtensions.cs` 20〜107 行目）、GPUI（zed v1.25.3）の `debug_selector`（`crates/gpui/src/elements/div.rs` 885 行目）に当たる。`FindAll(string)` は `Find` と同じ鍵で探し、0 件以上を前順に返す（例外にしない）。アクセシブル名と役（`SemanticsRole`）での検索は、行 P02g で `app.FindByRole(SemanticsRole role, string? name = null)` として足す。a11y の木を作り（`HeadlessApp` は最初の呼び出しで木を作り始める）、その前順に、役と、指定があれば名前の一致する節のノードを返す。節の役・名前・状態は `app.AccessibilityOf(Element)` で読む（P02g の Grill、Issue #620）。行 AX1 で、返す `AccessibilityNodeInfo` に、ライブの設定（`Inherit` を解いた後の値）・向き・深さ・位置・数（どれも 1 から数える）と、関係の相手（`LabelledBy`・`DescribedBy`・`Controls` は `IReadOnlyList<Element>`、`ErrorMessage` と `ActiveDescendant` は `Element` で、無ければ `default`。木に載らず落ちた相手は入れない）を足す。行 B5 で、今の項目（`Current`、`SemanticsCurrent`。無ければ None）を足す（実装の 3 つ目でオーナーが決定、[Issue #1258 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7650118782)）。行 B2b で、開くポップアップの種類（`Popup`、`SemanticsPopup`。無ければ None）を足す（§4.4.1「行の例外」）。`IsExpanded` は、アンカーの疑似状態か `Expandable` の値で、開閉を持たないノードでは null である（§4.4.1「AX1 で足す形」）。行 AX4 で、表の番号（`RowIndex`・`ColumnIndex`、1 から数え 0 は無し）・数と広がり（`RowCount`・`ColumnCount`・`RowSpan`・`ColumnSpan`、0 は無し）・並び（`SortDirection`）・ショートカット（`KeyboardShortcut`）・アクセスキー（`AccessKey`、無ければ null）と、節が宣言するスクロールの操作（`ScrollActions`、ScrollUp・ScrollDown・ScrollLeft・ScrollRight・SetScrollOffset の組の値）を足す。どれも部品の値とアプリの値を合わせた後の、AccessKit に渡る値である（§4.4.1「AX4 で足す形」）。`AccessibilityInfo.Excluded` のノードとその子孫（`label` 無しの `Icon` など、§4.4.1「外すノード」）は a11y の木に出ないので、`FindByRole` では見つからない。テスト ID で探す。アイコンを描くテストのプロジェクトは、アプリと同じく Theme.Fluent の `.targets` を取り込み、道具がテストのアセンブリに残したフォントを書き足す（IC1、§5.0.4「埋め込み方」）。型を指定して中身を読む `Find<T>` は作らない。文字は文字で探して確かめる（Flutter の `find.text` と `findsOneWidget`、`flutter_test` 3.47.8 の `lib/src/finders.dart` 124〜623 行目と `lib/src/matchers.dart` 45〜165 行目）
+- **モーダルの後ろ（Issue #1747）:** `FindByRole` と `AccessibilityOf` は、支援技術に見える物を答える。モーダルのポップアップが隠すノード（§4.4.1「モーダルの後ろ」）は `FindByRole` の結果に入らず、`AccessibilityOf` は `InvalidOperationException` を投げる。`Find` と `FindAll` は Core の木を探すので、後ろのノードも見つける
 - **未処理の例外（行 ER1、Issue #1069 の Grill の問い 7）:** `HeadlessSession` の UI スレッドが、スレッドを作る時に 1 度だけ `ErrorReporting.Handler` を集める口に替える。`HeadlessApp` はその UI スレッドで走り、口を替えない。テストの終わり（`[UiFact]`・`[UiTheory]` の終わり、`HeadlessSession.Run` の本体の終わり、`HeadlessApp.DisposeAsync`）に、取られていない報告が残っていればテストを失敗にする。予期した報告は `TakeExceptions()` で取る（§2.2.2「未処理の例外の行き先」）。テストが既定のハンドラの出力を読まずに済み、手でハンドラを差し替えなくても例外を見逃さない
 - **スレッド:** Core の UI スレッドはプロセスで 1 つなので（§2.12）、`XylemUI.Testing` は UI スレッドを 1 つ持ち、テストの本体をそこで動かす口 `HeadlessSession.Run(Func<Task>)` を出す。xUnit v3 の `[UiFact]` / `[UiTheory]` は、その上の薄い別のアセンブリ `XylemUI.Testing.XUnit` に置く（Avalonia 12.1.4 の `src/Headless/Avalonia.Headless.XUnit/Avalonia.Headless.XUnit.csproj` 8・12 行目と同じ分け方）。テストの本体が UI スレッドで動くので、§12 の例は同期の呼び出しのまま書ける。このスレッドの `SynchronizationContext` は、UI キューの仕事を 1 つずつバッチ（§2.2.1）で包まない。テストの本体はキューの 1 つの仕事なので、包むと本体が終わるまで Effect が流れないためである。テストが `Set` したシグナルの Effect はすぐ流れる。アプリの中では `await` の継続が 1 つのバッチになるが、テストの中ではならない（Issue #460）。ほかのスレッドから渡されたテストの本体は 1 つずつ動く。`await` で待つ本体があっても、次の本体はそれが終わるまで待つ。追跡（`ScopeTracker`）と UI キューはプロセスに 1 つなので、2 つのテストの本体が UI スレッドの上で入り混じると、`AssertNoLeakedScopes` が他のテストの Scope を数えてしまう（PR #461 のレビュー）
 
----
+### 12.6 動いているアプリを調べる道具（行 D8）
 
+人と AI エージェントが、動いているアプリの部品の木、箱、フレームの時間、描き直した理由を見て、入力を送るための道具である。パッケージは `XylemUI.DevTools`。オーナーが 2026-12-23 に Issue #171 で決めたのは、[1 巡目の 5 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7990885083)、[2 巡目の 6 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7991008783)、[名前の 3 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7992259218)（`XylemUI.DevTools`、`DevTools.Enable()`、`xylemui-devtools`）、[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224)である。下で「提案（オーナーの確認待ち）」と書いた物は、まだ決まっていない。「作り手の選択」は、使う人から見えない物である。
+
+- **形:** アプリの中の画面と、外からつなぐ口の 2 つ。どちらも同じ 1 つの「調べる層」の上に載せるので、同じ物を見た時の数は食い違わない
+- **できること:** 見ることと、入力を送ること。動いている値の書き換え（余白、色など）は入れない（行 DT5、Issue #1744）
+- **動くビルド:** 開発中の実行（JIT）と、アプリが頼んだ発行だけ。普通の発行には残らない
+
+#### 入れ方
+
+```csharp
+[STAThread]
+private static int Main()
+{
+    DevTools.Enable();                       // XylemApp.Run の前に 1 回。すべての窓に効く
+    return XylemApp.Run(App.Root, new WindowOptions("App"));
+}
+```
+
+```csharp
+// XylemUI.DevTools
+public static class DevTools
+{
+    public static void Enable(DevToolsOptions? options = null);
+}
+
+public sealed record DevToolsOptions
+{
+    public Keystroke? OpenKey { get; init; }              // 画面を開くキー。既定は F12。null ならキーでは開かない
+    public bool AllowConnections { get; init; } = true;   // false なら、外からの口を開けない
+}
+```
+
+- **提案（オーナーの確認待ち）:** 設定の型の名前 `DevToolsOptions`。2 つの項目の名前 `OpenKey`・`AllowConnections` は決定（[Issue #171 のコメント 7996498192](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7996498192)）。F12 と、それを変えられることは決まっている（[2 巡目の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7991008783)）
+- **つなげるかの既定（[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224) でオーナーが決定）:** `DevTools.Enable()` だけの開発中のアプリに、端末と AI の道具がつなげる。つなげるのは、同じ PC の同じ利用者だけである
+- 公開の型はこの 2 つだけで、木、フレーム、記録の型は internal である。アプリのコードが読む口ではないので、公開の契約にしない
+- `Enable` は UI スレッドになるスレッドで呼ぶ。2 回目の呼び出しと、`XylemApp.Run` が始まった後の呼び出しは `InvalidOperationException` を投げる（途中から始めると、先に作った部品に作った場所が無い）
+- `DevTools` は Core の内部を `InternalsVisibleTo` で読む（作り手の選択）。`XylemUI.Testing` と同じ形で、Core に公開の検索 API を置かない（§12.5）
+- 比べたもの: Avalonia は窓に `AttachDevTools` を呼び、既定のキーは F12 である（11.3.0 の `src/Avalonia.Diagnostics/Diagnostics/DevToolsOptions.cs` 15 行目と `DevToolsExtensions.cs`）。GPUI は inspector を debug か専用の feature のビルドだけに入れる（zed v1.25.3 の `crates/gpui/src/inspector.rs`）。Flutter は口の登録を `!kReleaseMode` で囲む（3.47.8 の `foundation/binding.dart` 919〜936 行目）
+
+#### 普通の発行から外す
+
+- Core に機能のスイッチ `XylemUI.DevTools.IsSupported`（`[FeatureSwitchDefinition]`）を置く。Core の `buildTransitive` の targets が、発行の時に false の定数にし、ILC が、調べる層を呼ぶ枝と `XylemUI.DevTools` の中身を落とす。`XylemUIRecordValueTextSupport`（§0.1「record の文字」）と同じ仕組みである（作り手の選択）
+- **作り手の選択（今ある `XylemUIRecordValueTextSupport` と同じ形）:** アプリが道具を残すには、発行に `XylemUIDevToolsSupport` を true で渡す（`dotnet publish -p:XylemUIDevToolsSupport=true`）。配る物に近い NativeAOT で時間を測るためである。頼んだ発行だけに残すことは決まっている（[1 巡目の問い 2](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7990885083)）。設定の名前は、今ある `XylemUIRecordValueTextSupport` にそろえた
+- スイッチが false の時の `DevTools.Enable` は何もしない。1 行をアプリに書いたままで発行できる
+- JIT の発行（`PublishAot` でない `dotnet publish`）も配れる形なので、発行の runtimeconfig で同じスイッチを false にする。入力を受ける口が、配った物に残らないようにするためである。落とせるのは動きだけで、大きさは減らない
+
+#### 調べる層
+
+Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置く。道具を入れない開発中の実行では、口は null で、段の境ごとに null かどうかを見るだけである。
+
+- **いつも記録する物（道具を入れた時）:** 窓ごとに、フレームの合計。1 フレームに 1 つの struct で、番号、始まりの時刻、§2.10 の段ごとの時間（materialization と layout、layout の後の書き込み、a11y の木、表示リスト、グリフ、GPU への発行、Present）、UI スレッドの割り当てのバイト数、layout の回数、描いたかを持つ。長さを固定した輪の配列に置き、フレームの間は割り当てない。残す長さは 600 フレーム（**提案、オーナーの確認待ち**）。カクついた後に開いても、直前の 10 秒（60 Hz）が残る
+- **頼まれた間だけ記録する物:** ノードごとの layout と描画の時間、描き直した理由、GPU の時間。頼みが終わると止め、記録を捨てる。GPU の時間は、D3D11 では今ある `GpuFrameTimer`（timestamp の query。結果を待って止まらない）を使い、数フレーム後に埋まる。測れなかったフレームは「無し」と出し、0 にしない
+- **描き直した理由:** 無効化（§2.4）を 1 つ 1 件で、フレーム、ノード、変化の種類、書き換えたコードの場所を残す。長さを固定した輪の配列に置き、残す数は 4,096 件（**提案、オーナーの確認待ち**）で、あふれたら古い物から捨て、捨てた数を出す
+  - 書き換えた場所は、`Signal.Set` の呼び出しのスタックである。無効化は、ふつう Effect の中で起き、Effect は batch の終わりに走る（§2.2.1）ので、無効化の所のスタックには書いた行が無い。そこで、`Set` が読み手に印を付ける間（Computed を通っても同じ呼び出しの中で届く）、待ち行列に入った Effect と、その `Set` の番号を結び、Effect が走る間に起きた無効化に、その番号を付ける。1 つの Effect を 2 つの `Set` が起こしたら、両方を残す
+  - Effect を通らない無効化には、呼び出しのスタックを直に付ける。アニメーションの刻みとスクロールは、種類の名前を出す
+  - スタックを取るのは、頼まれた間だけである
+- **部品と、作ったコードの行:** 開発中の実行では、部品のノードを作る時に呼び出し元のスタックを取り、`XylemUI.*` の外の最初のフレームを、その部品の場所にする。ファイルと行は、見せる時に初めて引く。表はノードの番号と世代で引き、ノードを消す時に外す。NativeAOT の発行には行番号が無いので、「場所は無い」と出す
+  - 10,000 個のノードを作る時間を、記録ありと無しで測る。作る時間が 2 倍を超えるか、差が 100 ms を超えるなら、生成器の interceptor でビルドの時に場所を埋め込む形と比べ直し、オーナーに聞く
+- **選んだ部品の覚え方:** ノードの番号と世代のほかに、作った場所と、同じ場所で作られた兄弟の中の順を持つ。作り直した木（行 H1 のホットリロード、`Show` の作り直し）で、同じ部品を選び直せる
+- **数えない物:** 道具の画面の窓、窓に重ねる枠とグラフは、木、検索、フレームの合計、記録に入れない。重ねる物を描く時間は、別の段「道具」として出す
+
+比べたもの: Flutter はフレームの時間をいつもアプリに渡す（3.47.8 の `scheduler/binding.dart` 273〜283 行目）。Avalonia は、段の時間と数を `System.Diagnostics.Metrics` に出す（12.1.4 の `src/Avalonia.Base/Diagnostics/Diagnostic.Metrics.cs` 22〜56 行目）。GPUI は、部品を作った場所を部品ごとに持つ（`crates/gpui/src/element.rs` 69〜70 行目）。
+
+#### 外からの口
+
+- **口:** 同じ利用者だけがつなげる OS の口。入力を送れるので、口を開けた人はアプリを操作できるからである。TCP のポートは使わない
+  - .NET の `NamedPipeServerStream` に `PipeOptions.CurrentUserOnly` を付けて使う。Windows では名前付きパイプ、Linux と macOS では Unix ドメインソケットになり、相手の利用者を .NET が確かめる（.NET 10.0.0 の `src/libraries/System.IO.Pipes/src/System/IO/Pipes/` の `NamedPipeServerStream.Unix.cs` 107〜119 行目、`NamedPipeServerStream.Windows.cs` 102〜123 行目）。つなぐ側にも同じ印を付け、別の利用者が同じ名前で開けた口にはつながない（`NamedPipeClientStream.Windows.cs` 204〜215 行目）
+  - Windows の名前付きパイプは、ほかの機械からもつなげる。.NET の印は利用者だけを見るので、つながった相手の機械を `GetNamedPipeClientComputerName` で確かめ、ほかの機械なら閉じる
+  - 名前は `xylemui-devtools-<プロセスの番号>`。`apps` は、この名前の口を探し、答えた物だけを並べる。落ちたアプリが残した口は、つながらないので出ない
+- **話し方:** 1 行に 1 つの JSON（UTF-8）で、頼みと答えを番号で結ぶ。書くのは `Utf8JsonWriter`、読むのは `Utf8JsonReader` で、リフレクションを使わない（作り手の選択。§0 の NativeAOT）
+  - つなぐと、アプリが先に、話し方の版、XylemUI の版、アプリの名前、窓の一覧、使える命令の一覧を送る
+  - 知らない命令、壊れた JSON、1 MiB を超える 1 行には、誤りの答えを返す。長すぎる行の後は、口を閉じる。1 MiB は**提案（オーナーの確認待ち）** で、長い文字を打つ頼みには足り、壊れた相手がメモリを使い切る前に止まる大きさとして選んだ
+  - 命令は後から足せる。頼みに答える形のほかに、アプリから知らせる形（例: 作り直しが終わった）の場所を空けておく。行 H1 と DT5 が使う
+- **走る所:** 読み書きは口のスレッドで行い、命令は UI スレッドのキュー（§2.12）に入れて、フレームとフレームの間に走らせる。1 つの命令は 1 つのバッチである。フレームの途中の木は見えない
+
+検索（`TreeSearch`）と、キーと文字の入力を作る所（`UsKeyboard`）は Core の `Inspection` に置き、`XylemUI.Testing` と道具が同じコードを使う。命令の名前も `XylemUI.Testing` にそろえる。AI が試した手順を、そのままテストに写せる。
+
+| 命令 | `XylemUI.Testing` | すること |
+| --- | --- | --- |
+| `apps` | — | 動いているアプリの一覧。ほかの命令は、アプリが 2 つ以上ある時に相手を選ぶ |
+| `tree` | — | 木。ノードごとに番号、親、箱（窓の座標）、文字、テスト ID、役と名前、作った場所。1 つのノードを頼むと、レイアウトと見た目の値も出す |
+| `find`・`find_all` | `Find`・`FindAll` | テスト ID か文字で探す。規則は §12.5 の「鍵」 |
+| `find_by_role` | `FindByRole` | 役と名前で探す |
+| `click` | `Pointer.Click` | ノードの真ん中か、窓の座標を押す |
+| `press` | `Keyboard.Press` | キーを押して離す |
+| `type` | `Keyboard.Type` | 文字を打つ |
+| `screenshot` | `SaveScreenshotAsync` | 窓の PNG |
+| `frames` | — | フレームの合計。頼めば、ノードごとの時間と GPU の時間も |
+| `invalidations` | — | 描き直した理由。記録の始めと終わりを頼む |
+
+- 入力は、窓の核の `WindowInput` に渡す。`XylemUI.Testing` と同じ入口で、当たり判定、モーダルの遮り、フォーカスの規則も同じである。OS の入力は作らないので、ほかのアプリには届かず、窓が前に無くても動く。非活性の窓では、窓が覚えているフォーカスのノードにキーを配る
+- `click` は、ノードの真ん中に別の物が重なっている時、押さずに、重なっている物を答える
+- `find_by_role` は支援技術と同じ木（§4.4.1）を読む。支援技術が動いていない窓では、最初の 1 回がその木を作り、後のフレームに a11y の段の時間が加わる。フレームの時間を測る時は、先に使わない
+- 入力の命令は、起きたフレームが終わり、次のフレームの頼みが無くなるか 1 秒（**提案、オーナーの確認待ち**）たつまで待ってから答える。続けて `find` を呼んでも、前の木を見ない
+- **`click`（[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224) でオーナーが決定）:** 2 巡目で選んだ名前の一覧には無かったが、足す。テストの `Press` はキーを押す命令なので、ボタンをポインタで押す命令が要る。名前は、テストの `Pointer.Click` にそろえた
+- `screenshot` は、最後に描いたフレームを写す。PNG の書き手（`PngWriter`）は、Core の `Inspection` にあり、`XylemUI.Testing` と同じ物を使う。描かない窓（隠れている窓）では、誤りを返す
+- **`apps` も提案（オーナーの確認待ち）である。** アプリが 2 つ以上動く時に、相手を選ぶために要る
+
+#### 端末と AI から使うコマンド
+
+コマンドの名前 `xylemui-devtools` は決まっている（[名前の 3 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7992259218)）。出力の既定と、アプリが 2 つ以上ある時の動きも、[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224) でオーナーが決めた。この節のほかの物は、**提案（オーナーの確認待ち）** である。
+
+- **配り方:** .NET tool。パッケージの名前は `XylemUI.DevTools.Cli`。端末と MCP の両方が入るので、`Mcp` とは付けない。アプリの依存には入らない
+- **形:** 上の表の命令が、同じつづりの副命令になる。`mcp` は、標準入出力の MCP のサーバーを始める。端末でも MCP でも、名前が 1 つで済む
+
+```text
+xylemui-devtools apps
+xylemui-devtools tree [--node <番号>] [--depth <段>]
+xylemui-devtools find <テスト ID か文字>
+xylemui-devtools find_all <テスト ID か文字>
+xylemui-devtools find_by_role <役> [--name <名前>]
+xylemui-devtools click <番号 | テスト ID か文字> | --at <x>,<y>
+xylemui-devtools press <キー>                      # 例: Ctrl+S
+xylemui-devtools type <文字>
+xylemui-devtools screenshot [--out <ファイル>]
+xylemui-devtools frames [--last <数>] [--details]
+xylemui-devtools invalidations --for <秒>
+xylemui-devtools mcp
+
+すべての副命令: [--app <プロセスの番号 | アプリの名前>] [--json]
+```
+
+- **相手のアプリ:** 1 つだけ動いていれば、それを使う。2 つ以上なら、一覧を出して止まり、`--app` で選ばせる（決定）。`--app` の無い時は、環境変数 `XYLEMUI_DEVTOOLS_APP` を読む。同じ名前のアプリが 2 つある時は、番号で選ぶ
+- **出力:** 既定は人が読む文字（決定）で、木は字下げで、一覧は表で出す。`--json` を付けると、答えを 1 つの JSON で標準出力に出す。失敗も JSON で出す。文字の形は変わることがあるので、スクリプトは `--json` を使う。`--json` の無い時の誤りの文は、標準エラーに出す
+- **終わりの番号:** 0 は成功、1 は命令の失敗（見つからない、2 つ以上見つかった、押す所に別の物が重なっている）、2 は書き方の誤り、3 はつなぐ相手が決まらない（動いていない、2 つ以上ある、つながらない）
+- **1 回ごとにつなぐ:** 副命令は、つないで、1 つ頼み、終わる。ノードの番号は世代を含むので、次の回でも使え、消えたノードなら失敗になる。記録は口がつながっている間だけなので、端末の `invalidations` は、`--for` の秒だけ記録して結果を出す。MCP はつないだままなので、始めと終わりを別に頼める
+- `screenshot` は、`--out` が無ければ、今のフォルダーに時刻の付いた名前で書き、その名前を出す
+- MCP の口を手で書くか、パッケージを使うかは、行 DT1 で `dependencies` の規則に照らして決める
+
+比べたもの:
+
+| | 相手の選び方 | 機械が読む形 | 失敗 |
+| --- | --- | --- | --- |
+| `adb`（Android 10 のソース） | `-s` か環境変数 `ANDROID_SERIAL`（`adb/client/commandline.cpp` 87 行目）。2 つ以上なら `more than one device/emulator` で失敗（`adb/transport.cpp` 891 行目） | 共通の形は無い | |
+| `flutter` 3.47.8 | `-d`（`runner/flutter_command_runner.dart` 105 行目）。2 つ以上なら指定を求める（`base/user_messages.dart` 180〜184 行目） | 副命令ごとの `--machine` | 書き方の誤りは 64、ほかは 1（`packages/flutter_tools/lib/runner.dart` 197〜211 行目） |
+| `playwright-cli` 0.1.27（README） | `-s` か環境変数 `PLAYWRIGHT_CLI_SESSION` | どの副命令も `--json`。失敗も JSON | |
+
+指定か環境変数で相手を選ぶ形は `adb` と `playwright-cli` に、2 つ以上ある時に止まる形は `adb` と `flutter` に合わせ、機械が読む形は `playwright-cli` に合わせた。
+
+#### 画面
+
+行 MW1（複数の窓）の後に作る。
+
+- 道具の画面は、もう 1 つの窓に出す。アプリの大きさと配置が変わらず、道具を描く時間がアプリの数字に混ざらない。GPUI は、アプリの窓の右側に出してアプリの幅を狭める（`crates/gpui/src/window.rs` 3678〜3684 行目）。Avalonia は別の窓である
+- F12 で開き（[2 巡目の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7991008783)）、もう一度押すと閉じる。キーは `OpenKey` で変えられる。アプリがそのキーに割り当てた動作より、道具が先に取る。道具の窓を閉じても、アプリは終わらない。アプリの最後の窓が閉じたら、道具の窓も閉じる
+- 画面にある物は 4 つ: 木と検索、選んだ部品の値と作った場所、フレームのグラフ、描き直した理由の一覧
+- アプリの窓に重ねる物は、選んだ部品の枠と、フレームのグラフ。アプリの表示リストの一番後に描く。ポインタは受けない。グラフは、アプリがフレームを描く時だけ書き直し、自分ではフレームを頼まない（頼むと、止まっているアプリが動き続ける）
+- 「画面で選ぶ」の間は、ポインタの下の部品に枠を出し、押すと選ぶ。この間の押しはアプリに届かない
+- 画面は、XylemUI の部品（Theme.Fluent）で作る
+
+#### 実装の順（PR と行）
+
+| 行 | アプリの作者ができるようになること | 前に要る行 |
+| --- | --- | --- |
+| DT1 | 端末と AI から、木を見て、探して、押して、打って、画面を撮る | — |
+| DT2 | 直前のフレームの時間と割り当てを見て、どの部品と段が遅いかを調べる | DT1 |
+| DT3 | 描き直した理由を、書き換えたコードの行まで見て、部品を作った行を知る | DT1 |
+| DT4 | F12 で画面を開き、同じ物を目で見て選ぶ | DT1〜DT3、MW1 |
+| DT5 | 動いているアプリの値を変えて試す（Issue #1744。Grill から） | DT1 |
+
+#### 測ること
+
+合格の線は作り手の選択である。
+
+| PR | 測ること | 合格 |
+| --- | --- | --- |
+| DT1 | 普通の NativeAOT の発行の大きさを、この PR の前と比べる。ILC の map に `XylemUI.DevTools` の型と、調べる層のコードが無いこと | 差は 4 KiB まで。map に 0 件 |
+| DT1 | `XylemUIDevToolsSupport` を true にした発行の大きさの差 | 数を書く |
+| DT1・DT2・DT3 | 道具を入れない開発中の実行の、1 フレームの時間と割り当て（`XylemUI.E2E` の `frames`、前と後） | 時間の差は測る誤差の中、割り当て 0 |
+| DT2 | 道具を入れて何も頼まない時の、1 フレームの時間と割り当て | 1 フレームに 5 µs まで、割り当て 0 |
+| DT2 | ノードごとの時間を頼んだ時の、10,000 個の場面の 1 フレームの時間 | 数を書く |
+| DT3 | 10,000 個のノードを作る時間と、場所の表のメモリ。記録ありと無し | 上の「部品と、作ったコードの行」の線 |
+| DT3 | 理由の記録の間の、`Signal.Set` 1 回の時間 | 数を書く |
+| DT4 | 枠とグラフを出した時の、「道具」の段の時間と、ほかの段の時間の差 | ほかの段の差は測る誤差の中 |
+
+#### テスト（文ごと）
+
+- **入れ方（DT1）:** `Enable` の 2 回目と、`Run` の後の呼び出しが例外になる。`AllowConnections` が false なら口が無い。スイッチが false の発行の exe を動かし、`Enable` を呼んでも口が開かない。JIT の発行でも同じ
+- **口（DT1）:** 自分の利用者でつながる。知らない命令、壊れた JSON、1 MiB を超える行に、誤りが返り、アプリは動き続ける。ほかの機械の名前を返す偽の口で、閉じることを確かめる。つないだまま相手が落ちても、アプリは動き続け、次の相手がつながる。落ちたアプリの口は `apps` に出ない。別の利用者を断ることは、CI で 2 人目の利用者を作れるかを DT1 で確かめ、作れなければ `CurrentUserOnly` の印が付いていることを確かめる
+- **命令（DT1）:** 1 つの木に、`XylemUI.Testing` の口と道具の命令を並べて当て、同じ結果になる（`find`・`find_all`・`find_by_role`・`click`・`press`・`type`）。モーダルの後ろのボタンは `click` で押せない。重なった物がある時の `click` は、押さずにその物を答える。`click` の後の `find` が新しい木を見る。フレームの途中に命令が走らない
+- **端末（DT1）:** 副命令ごとに、文字と `--json` の出力、終わりの番号（0〜3 のそれぞれ）を確かめる。アプリが 0、1、2 つの時と、同じ名前が 2 つの時に、相手の決まり方を確かめる。環境変数と `--app` の両方がある時は `--app` が勝つ。消えたノードの番号は 1 で終わる。`mcp` の答えが `--json` と同じ中身になる
+- **フレーム（DT2）:** 段の時間の和が、フレームの時間を超えない。600 を超えると古い物から消える。動くフレーム 1,000 回で、道具を入れても割り当てが 0 バイト。GPU の時間が無いフレームは「無し」と出る。頼みを終えると、記録が止まる
+- **理由（DT3）:** `Set` の行が出る。Computed を 1 つ挟んでも、batch の中の 2 つの `Set` でも出る。アニメーションとスクロールは種類が出る。4,096 件を超えると捨てた数が出る。頼まない間はスタックを取らない（取った回数が 0）
+- **場所（DT3）:** 部品を作った行が出る。アプリの関数を 1 つ挟んだ時は、その関数の中の行が出る。消したノードの番号を別のノードが使っても、前の場所が出ない。作り直した木で、同じ部品を選び直せる
+- **画面（DT4）:** F12 で開いて閉じる。変えたキーで開く。道具の窓のノードが、木、検索、フレームの数に入らない。枠とグラフがポインタを受けない。止まっているアプリで、グラフを出したままフレームの数が増えない。最後のアプリの窓を閉じると、アプリが終わる
+
+---

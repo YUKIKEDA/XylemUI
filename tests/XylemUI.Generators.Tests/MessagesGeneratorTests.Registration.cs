@@ -14,6 +14,13 @@ public sealed partial class MessagesGeneratorTests
 
     private const string Main = "public static class Program { public static void Main() { } }";
 
+    // Translations of LibStrings with the template's copy in their own folder.
+    private const string Translated =
+        "[assembly: XylemUI.MessageTranslations(typeof(Lib.LibStrings), Directory = \"l10n\", TemplateDirectory = \"l10n\")]";
+
+    // An app that declares a locale its references give.
+    private const string Locales = "[assembly: XylemUI.MessageLocales(\"ja\")]\n" + Main;
+
     private static readonly string LibraryProject = Path.Combine(Path.GetTempPath(), "xylemui-messages", "Lib");
 
     private static readonly string TranslationsProject = Path.Combine(Path.GetTempPath(), "xylemui-messages", "Tr");
@@ -582,6 +589,47 @@ public sealed partial class MessagesGeneratorTests
     }
 
     /// <summary>
+    /// XYLEM028: translations whose class of a locale is the class of a dictionary the assembly declares, or of a locale of one
+    /// (Issue #1192): both would be parts of one type, which C# does not take (CS0260 and others).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The library Demo.Lib with LibStrings of en (the template); translations of it into zh_TW and zh in an assembly that declares a
+    ///   dictionary of its own in the namespace Lib.
+    ///
+    /// Steps:
+    /// - Run the generator with the dictionary named LibStringsZh, of en; then with it named LibStrings, of en and zh.
+    ///
+    /// Expected:
+    /// - One error XYLEM028 each time, which names the locale zh and its class, and no compiler error.
+    /// </remarks>
+    /// <param name="name">The name of the assembly's own dictionary.</param>
+    /// <param name="files">The file names of its locales.</param>
+    [Theory]
+    [InlineData("LibStringsZh", "en")]
+    [InlineData("LibStrings", "en,zh")]
+    public void Translations_WithTheClassOfADictionaryOfTheAssembly_IsXYLEM028(string name, string files)
+    {
+        Result library = Library(("lib_en.arb", Text("en", "Library")));
+        (string, string)[] own = [.. files.Split(',').Select(static locale => ("../own/own_" + locale + ".arb", Text(locale, "Own")))];
+
+        Result result = Translations(
+            "[assembly: XylemUI.Messages(\"Lib." + name + "\", Template = \"en\", Directory = \"own\")]\n" + Translated,
+            library,
+            [("tr_en.arb", Text("en", "Library")), ("tr_zh.arb", Text("zh", "库")), ("tr_zh_TW.arb", Text("zh_TW", "庫")), .. own]
+        );
+
+        Diagnostic diagnostic = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal("XYLEM028", diagnostic.Id);
+        Assert.Contains(
+            "has the locale 'zh', whose class 'Lib.LibStringsZh' is one of a dictionary the assembly declares",
+            diagnostic.GetMessage(),
+            StringComparison.Ordinal
+        );
+        Assert.Empty(result.CompilerErrors);
+    }
+
+    /// <summary>
     /// Translations are read against the template as a dictionary's own files are: a file of the template's locale is XYLEM014, a
     /// region whose language has no file is XYLEM015, and a message a translation leaves out is XYLEM026.
     /// </summary>
@@ -1050,6 +1098,70 @@ public sealed partial class MessagesGeneratorTests
         Assert.Contains("global::XylemUI.Generated.Demo_LibMessageBundles.Lib_LibStrings_Ja();", first, StringComparison.Ordinal);
         CSharpCompilation edited = compilation.AddSyntaxTrees(
             CSharpSyntaxTree.ParseText("public sealed class Unrelated;", Options, cancellationToken: TestContext.Current.CancellationToken)
+        );
+
+        driver = driver.RunGenerators(edited, TestContext.Current.CancellationToken);
+
+        GeneratorRunResult run = Assert.Single(driver.GetRunResult().Results);
+        IncrementalStepRunReason[] reasons =
+        [
+            .. run.TrackedOutputSteps.SelectMany(static step => step.Value).SelectMany(static step => step.Outputs).Select(static o => o.Reason),
+        ];
+        Assert.NotEmpty(reasons);
+        Assert.All(reasons, static reason =>
+            Assert.True(reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged, reason.ToString())
+        );
+    }
+
+    /// <summary>
+    /// A second run after an edit above an assembly's attribute of the messages, which moves it and changes nothing the output
+    /// says, gives the output from the cache: what the output reads holds no place in the source.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - For each row, with the generator's steps tracked: the library Demo.Lib with <c>[assembly: Messages]</c> of LibStrings of
+    ///   en (the template) and ja; translations Demo.Tr with <c>[assembly: MessageTranslations]</c> of LibStrings, of en and zh;
+    ///   the app Demo.App with <c>[assembly: MessageLocales("ja")]</c> that references the library of en and ja.
+    ///
+    /// Steps:
+    /// - Run the generator; put a comment line above the attribute; run it again.
+    ///
+    /// Expected:
+    /// - The first run reports nothing. The second run's output steps are <c>Cached</c> or <c>Unchanged</c>, not
+    ///   <c>Modified</c> or <c>New</c>.
+    /// </remarks>
+    /// <param name="attribute">The attribute's name.</param>
+    [Theory]
+    [InlineData("Messages")]
+    [InlineData("MessageTranslations")]
+    [InlineData("MessageLocales")]
+    public void EditAboveTheAttribute_DoesNotWriteItAgain(string attribute)
+    {
+        (string Name, string Text)[] english = [("lib_en.arb", Text("en", "Library"))];
+        (string Name, string Text)[] both = [.. english, ("lib_ja.arb", Text("ja", "ライブラリ"))];
+        (string Source, CSharpCompilation Compilation, GeneratorDriver Driver) setup = attribute switch
+        {
+            "Messages" => (
+                LibraryDeclaration,
+                Compile("Demo.Lib", OutputKind.DynamicallyLinkedLibrary, LibraryDeclaration, []),
+                Driver(LibraryProject, "Lib", both, track: true)
+            ),
+            "MessageTranslations" => (
+                Translated,
+                Compile("Demo.Tr", OutputKind.DynamicallyLinkedLibrary, Translated, [Library(english).Compilation.ToMetadataReference()]),
+                Driver(TranslationsProject, "Tr", [("tr_en.arb", Text("en", "Library")), ("tr_zh.arb", Text("zh", "库"))], track: true)
+            ),
+            _ => (
+                Locales,
+                Compile("Demo.App", OutputKind.ConsoleApplication, Locales, [Library(both).Compilation.ToMetadataReference()]),
+                Driver(Project, "Demo", [], track: true)
+            ),
+        };
+        GeneratorDriver driver = setup.Driver.RunGenerators(setup.Compilation, TestContext.Current.CancellationToken);
+        Assert.Empty(driver.GetRunResult().Diagnostics);
+        CSharpCompilation edited = setup.Compilation.ReplaceSyntaxTree(
+            Assert.Single(setup.Compilation.SyntaxTrees),
+            CSharpSyntaxTree.ParseText("// A comment.\n" + setup.Source, Options, cancellationToken: TestContext.Current.CancellationToken)
         );
 
         driver = driver.RunGenerators(edited, TestContext.Current.CancellationToken);
