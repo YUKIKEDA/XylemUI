@@ -273,6 +273,7 @@ internal static partial class LayoutEngine
             NodeOuterSize = known,
             NodeInnerSize = inner,
             KnownMainSizeIsDefinite = mainIsDefinite,
+            KnownMainIsContentSize = !row && input.KnownHeightIsContentSize && !float.IsNaN(known.Height),
             HasDefiniteMainSize = mainIsDefinite && !float.IsNaN(known.Main(row)),
             HasDefiniteCrossSize = hasDefiniteCross,
             CrossAvailableSpaceIsDefinite = hasDefiniteCross || input.Available.Cross(row).IsDefinite,
@@ -554,6 +555,7 @@ internal static partial class LayoutEngine
                 MinContentMain = minContentMain,
                 CrossKind = crossSpace.Kind,
                 CrossValue = crossSpace.Value,
+                DefiniteCross = constants.HasDefiniteCrossSize,
                 InnerWidth = child.Layout.HasBox ? float.NaN : innerWidth,
                 CrossParent = crossParent,
                 PercentMain = ReadsContainerMain(in item, child.Layout.HasBox) ? percentMain : float.NaN,
@@ -598,6 +600,7 @@ internal static partial class LayoutEngine
             || memo.MinContentMain != minContentMain
             || memo.CrossKind != crossSpace.Kind
             || !Maybe.Same(memo.CrossValue, crossSpace.Value)
+            || memo.DefiniteCross != constants.HasDefiniteCrossSize
             || !Maybe.Same(memo.InnerWidth, child.Layout.HasBox ? float.NaN : innerWidth)
             || !Maybe.Same(memo.CrossParent, crossParent)
             || !Maybe.Same(memo.PercentMain, ReadsContainerMain(in item, child.Layout.HasBox) ? percentMain : float.NaN)
@@ -627,16 +630,23 @@ internal static partial class LayoutEngine
     private static int CollectFlexLines(in FlexConstants constants, AvailableSize available, Span<FlexItem> items, Span<FlexLine> lines)
     {
         bool row = constants.Row;
-        if (!constants.Wrap || !constants.KnownMainSizeIsDefinite)
+        float maxMain = constants.Max.Main(row);
+        bool contentSize = constants.KnownMainIsContentSize;
+        if (!constants.Wrap || (!constants.KnownMainSizeIsDefinite && !contentSize) || (contentSize && float.IsNaN(maxMain)))
         {
             lines[0] = new FlexLine { Start = 0, Count = items.Length };
             return 1;
         }
 
+        // A main size that came from the container's own content does not bound the lines: a column of automatic height breaks at
+        // its maximum, or not at all (CSS Flexbox §9.3; Chrome, Issue #1333).
         AvailableSpace mainSpace;
-        float maxMain = constants.Max.Main(row);
         AvailableSpace availableMain = available.Main(row);
-        if (!float.IsNaN(maxMain))
+        if (contentSize)
+        {
+            mainSpace = AvailableSpace.Definite(Maybe.Max(maxMain, constants.Min.Main(row)));
+        }
+        else if (!float.IsNaN(maxMain))
         {
             // Without a definite main size the container is at most its maximum, so the maximum is the limit items wrap at.
             float space = Maybe.Or(availableMain.ToOption(), maxMain);
@@ -719,17 +729,26 @@ internal static partial class LayoutEngine
         {
             AvailableSpace mainSpace = available.Main(row);
             float longest = 0;
+
+            // A wrapping row is at least as large as its largest item (Chrome; matters with negative margins).
+            bool floorByLargest = constants.Wrap && row;
             if (mainSpace.IsDefinite || (mainSpace.Kind == AvailableSpaceKind.MinContent && constants.Wrap))
             {
                 foreach (ref FlexLine line in lines)
                 {
                     float sum = GapSum(constants.GapMain, line.Count);
+                    float largest = 0;
                     foreach (ref FlexItem item in items.Slice(line.Start, line.Count))
                     {
-                        sum += Math.Max(Maybe.Max(item.FlexBasis, item.Min.Main(row)) + item.Margin.MainSum(row), item.PaddingBorder.MainSum(row));
+                        // The padding and border floor the item's border box, not its margin box: a negative margin takes the
+                        // outer size below them, as under max-content (Chrome; Taffy 0.15.1 floors the margin box, Issue #1333).
+                        float size =
+                            Math.Max(Maybe.Max(item.FlexBasis, item.Min.Main(row)), item.PaddingBorder.MainSum(row)) + item.Margin.MainSum(row);
+                        sum += size;
+                        largest = Math.Max(largest, size);
                     }
 
-                    longest = Math.Max(longest, sum);
+                    longest = Math.Max(longest, floorByLargest ? Math.Max(largest, sum) : sum);
                 }
 
                 outerMain = longest + insetMain;
@@ -742,8 +761,6 @@ internal static partial class LayoutEngine
             }
             else
             {
-                // A wrapping row is at least as large as its largest item (Chrome; matters with negative margins).
-                bool floorByLargest = constants.Wrap && row;
                 foreach (ref FlexLine line in lines)
                 {
                     float sum = 0;
@@ -801,9 +818,10 @@ internal static partial class LayoutEngine
         else if (!float.IsNaN(stylePreferred))
         {
             float inner = Math.Max(stylePreferred, item.PaddingBorder.MainSum(row));
-            contribution = row
-                ? Maybe.Clamp(inner + marginSum, styleMin, styleMax)
-                : Maybe.Clamp(Math.Max(inner, item.FlexBasis) + marginSum, styleMin, styleMax);
+
+            // The minimum and the maximum bound the item's size; its margins are added after (Issue #1171).
+            contribution =
+                (row ? Maybe.Clamp(inner, styleMin, styleMax) : Maybe.Clamp(Math.Max(inner, item.FlexBasis), styleMin, styleMax)) + marginSum;
         }
         else
         {
@@ -839,9 +857,8 @@ internal static partial class LayoutEngine
                 measured = Math.Max(measured, row ? knownCross * ratio : knownCross / ratio);
             }
 
-            contribution = row
-                ? Maybe.Clamp(measured + marginSum, styleMin, styleMax)
-                : Maybe.Clamp(Math.Max(measured, item.FlexBasis) + marginSum, styleMin, styleMax);
+            contribution =
+                (row ? Maybe.Clamp(measured, styleMin, styleMax) : Maybe.Clamp(Math.Max(measured, item.FlexBasis), styleMin, styleMax)) + marginSum;
         }
 
         float difference = contribution - marginSum - item.FlexBasis;
@@ -942,11 +959,12 @@ internal static partial class LayoutEngine
                 break;
             }
 
-            // b. The remaining free space; flex factors that sum below one take only that share of the initial free space.
+            // b. The remaining free space; flex factors that sum below one take only that share of the initial free space, which
+            // already holds the gaps (Issue #1171).
             float remaining = innerMain - (gaps + itemsSpace);
             float freeSpace =
-                growing && sumGrow < 1 ? Math.Min((initialFreeSpace * sumGrow) - gaps, remaining)
-                : shrinking && sumShrink < 1 ? Math.Max((initialFreeSpace * sumShrink) - gaps, remaining)
+                growing && sumGrow < 1 ? Math.Min(initialFreeSpace * sumGrow, remaining)
+                : shrinking && sumShrink < 1 ? Math.Max(initialFreeSpace * sumShrink, remaining)
                 : remaining;
 
             // c. Distribute it by the flex factors.
@@ -1569,6 +1587,10 @@ internal static partial class LayoutEngine
         public OptionalSize NodeOuterSize;
         public OptionalSize NodeInnerSize;
         public bool KnownMainSizeIsDefinite;
+
+        // The known main size came from the container's own content (LayoutInput.KnownHeightIsContentSize): it does not bound
+        // the lines.
+        public bool KnownMainIsContentSize;
         public bool HasDefiniteMainSize;
         public bool HasDefiniteCrossSize;
         public bool CrossAvailableSpaceIsDefinite;

@@ -57,7 +57,11 @@ internal static partial class LayoutEngine
         float contentHeight = 0;
         if (measure is not null || text is not null)
         {
-            OptionalSize knownContent = measuresLikeALayout ? OptionalSize.None : input.KnownDimensions.Minus(contentInset);
+            // A padding and border wider than the known size leave the content 0, not a negative size (Issue #1171).
+            OptionalSize inside = input.KnownDimensions.Minus(contentInset);
+            OptionalSize knownContent = measuresLikeALayout
+                ? OptionalSize.None
+                : new OptionalSize(Maybe.Max(inside.Width, 0), Maybe.Max(inside.Height, 0));
             MeasureResult measured = MeasureContent(tree, handle, measure, text, knownContent, available, commit);
             content = measured.Size;
             contentHeight = text is { MinLines: > 0 } ? LinesHigh(text, content.Height) : content.Height;
@@ -238,7 +242,7 @@ internal static partial class LayoutEngine
     // and border. A content constraint stays.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static AvailableSpace ContentSpace(AvailableSpace space, float min, float max, float inset) =>
-        space.IsDefinite ? AvailableSpace.Definite(Maybe.Clamp(space.Value, min, max) - inset) : space;
+        space.IsDefinite ? AvailableSpace.Definite(Math.Max(Maybe.Clamp(space.Value, min, max) - inset, 0)) : space;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Size ToSize(OptionalSize size) => new(size.Width, size.Height);

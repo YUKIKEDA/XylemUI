@@ -807,6 +807,41 @@ public sealed partial class MessagesGeneratorTests
     }
 
     /// <summary>
+    /// Two dictionaries whose names differ in case alone, which C# takes, are both written: Roslyn takes no two files of a generator
+    /// whose names do, and dropped every file of the generator at the second (CS8785).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The dictionaries App and APP of one folder, with the files of en and ja.
+    ///
+    /// Steps:
+    /// - Run the generator.
+    ///
+    /// Expected:
+    /// - No diagnostic and no compiler error. The classes of App and APP and of their two locales are there; the files of APP have _2
+    ///   before their extension.
+    /// </remarks>
+    [Fact]
+    public void Names_ThatDifferInCaseAlone_AreBothWritten()
+    {
+        const string Two =
+            "[assembly: XylemUI.Messages(\"App\", Template = \"en\", Directory = \"l10n\")]\n"
+            + "[assembly: XylemUI.Messages(\"APP\", Template = \"en\", Directory = \"l10n\")]\n";
+
+        Result result = Run(Two, ("app_en.arb", English), ("app_ja.arb", Japanese));
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilerErrors);
+        Assert.All(["App", "AppEn", "AppJa", "APP", "APPEn", "APPJa"], name =>
+            Assert.NotNull(result.Compilation.GetTypeByMetadataName("Demo." + name))
+        );
+        Assert.Equal(
+            ["Demo.APP.En_2.g.cs", "Demo.APP.Ja_2.g.cs", "Demo.APP_2.g.cs", "Demo.App.En.g.cs", "Demo.App.Ja.g.cs", "Demo.App.g.cs"],
+            result.Sources.Keys.Where(static name => name.StartsWith("Demo.", StringComparison.Ordinal)).Order(StringComparer.Ordinal)
+        );
+    }
+
+    /// <summary>
     /// XYLEM018: a text that breaks the syntax, in the template or in a translation, with the character where it breaks.
     /// </summary>
     /// <remarks>

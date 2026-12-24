@@ -74,7 +74,8 @@ internal static partial class LayoutEngine
                 key.Parent,
                 key.Available,
                 key.SizingMode,
-                axis
+                axis,
+                key.KnownHeightIsContentSize
             );
 
             // A parent that read the baseline from the measurement keeps it as it keeps the size (Issue #1161): a text whose size

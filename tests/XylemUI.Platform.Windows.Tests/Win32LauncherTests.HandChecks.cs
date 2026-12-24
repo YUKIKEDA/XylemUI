@@ -163,10 +163,8 @@ public sealed partial class Win32LauncherTests
     private static string OnStaThread(Func<bool> call)
     {
         bool? result = null;
-        var thread = new Thread(() => result = call()) { IsBackground = true };
-        thread.SetApartmentState(ApartmentState.STA);
         long start = TimeProvider.System.GetTimestamp();
-        thread.Start();
+        var thread = TestThread.Start(() => result = call(), ApartmentState.STA);
         bool ended = thread.Join(TimeSpan.FromMinutes(2));
         return ended ? $"{result} in {Milliseconds(start)}" : "still running after 2 minutes";
     }

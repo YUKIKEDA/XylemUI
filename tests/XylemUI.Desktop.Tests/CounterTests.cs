@@ -565,7 +565,7 @@ public sealed class CounterTests(UiThreadFixture ui)
             var received = new List<int>();
             bool onUiThread = false;
             IUiDispatcher? read = null;
-            Thread? worker = null;
+            TestThread? worker = null;
             using var watchdog = new LoopWatchdog();
             Win32MessageLoop.IterationHook = () =>
             {
@@ -577,13 +577,12 @@ public sealed class CounterTests(UiThreadFixture ui)
 
                 if (worker is null)
                 {
-                    worker = new Thread(() =>
+                    worker = TestThread.Start(() =>
                     {
                         IUiDispatcher current = UiDispatcher.Current;
                         Volatile.Write(ref read, current);
                         current.Post(new Ping(3));
                     });
-                    worker.Start();
                 }
 
                 if (received.Count > 0)
