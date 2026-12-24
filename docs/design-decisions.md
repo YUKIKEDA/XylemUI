@@ -2206,6 +2206,7 @@ Rejected:
   - 「見つかりません」を、TreeSelect と PropertyGrid の一覧の外の文と同じ見た目にする（AutoComplete では、行は候補の一覧の中にあり、Fluent v9 の Combobox も候補の行の形で出す。Issue #1776 のコメント 8014856530）
   - 「読み込み中」の行をすぐ出す（Fluent v9 の Spinner の `delay` の既定の 0）（短い読み込みで行がちらつく。Issue #1776 のコメント 8015168936）
   - 「読み込み中」の行に、出てからの最短の時間を付ける（届いた候補を見せるのを遅らせる。MUI の Autocomplete と Fluent v9 の Spinner も持たない）
+  - 行が出ている間は、選べる候補が無いので旗 `candidates` を下ろす（Esc が見えている一覧を閉じずに、奥のダイアログの取り消しへ届く。PR #1861 のレビューの B1）
 
 ---
 

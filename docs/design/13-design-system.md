@@ -4740,7 +4740,13 @@ public readonly record struct NumberBoxRange   // NaN の端と、Min が Max �
 - **打てる ComboBox の値（問い 33 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** 値は、文字の `Signal<string>` と、選んだ項目の `Signal<T?>`（`AutoComplete` の多重定義の引数 `selected`。値型用と参照型用の 2 つ。上の「打てる ComboBox」）の 2 つである。文字が変わるたびに、`TextOf(項目)` が文字と Ordinal で一致する最初の項目を書き、無ければ `null` を書く。比べ方を Ordinal にするのは、`InvariantGlobalization` で動かすことと、行 LC2 の「並べ替えは Ordinal」に合わせるためである。Avalonia の `ComboBox` は、`IsEditable` の時に合う項目を `SelectedItem` に書き（`ComboBox.cs` 683〜712 行目）、比べ方は `CurrentCultureIgnoreCase` である。WinUI は `TextSubmitted` を出す（`ComboBox_Partial.cpp` 2529・4313 行目）。Flutter の `DropdownMenu` は、文字の controller と `onSelected(T?)` を別に持つ（`dropdown_menu.dart` 429・458 行目）
 
 - **合う候補が無い時（決定、[Issue #1776](https://github.com/YUKIKEDA/XylemUI/issues/1776)）:** AutoComplete は、利用者が打って一覧が開いた後、絞った結果が 0 件なら、行 PP1 の「0 件の時」のように一覧の中身を隠さず、候補の行の代わりに `noResultsFound`（「一致する検索結果はありません」）の行を 1 つ出す。Fluent v9 の Combobox も、`useComboboxFilter` で合う物が無い時に、選べない Option を 1 つ出す。WinUI の AutoSuggestBox と Ant Design の AutoComplete は、既定では何も出さない
-  - 行は選べず、押しても何も起きず、上下の矢印でも止まらない。一覧の active-descendant にもならない。欄の Expanded は、この行が出ている間も立てる（一覧が開いて見えているため）。旗 `candidates` は、選べる候補が無いので下ろす。Enter は欄の `text::Submit` に、Esc は `candidates::Close` でなく、閉じた時と同じに外へ届く（提案（オーナーの確認待ち））
+  - 行は選べず、押しても何も起きず、上下の矢印でも止まらない。一覧の active-descendant にもならない。欄の Expanded は、この行が出ている間も立てる（一覧が開いて見えているため）
+  - キー（提案（オーナーの確認待ち））: 旗 `candidates`（§7「既定のキーと動作」の `TextField && candidates` の行）は「一覧が見えている」の印のまま、この行が出ている間も立てる。選べる行があるかは、旗でなく、行 PP1 の候補の一覧が持つ別の状態（選べる行の数）で見る。旗を下ろすと、Esc が見えている一覧を閉じずに、奥のダイアログの取り消しへ届くからである（§7.3「種類 2 のキー」）。旗の行のキーは、次のようにする
+    - `escape`（`candidates::Close`）: 一覧を閉じる。次の Esc は、閉じた AutoComplete と同じに外へ通す
+    - `enter`（`menu::Confirm`）: 選ぶ行が無いので、何も選ばず、文字も変えず、一覧も閉じない。§7「動作が使える時」のとおり、`menu::Confirm` は選んでいる候補がある時だけ使える
+    - `up`・`down`（`menu::SelectPrevious`・`SelectNext`）、`ctrl-home`・`ctrl-end`（`SelectFirst`・`SelectLast`）、`pageup`・`pagedown`（`select::PageUp`・`PageDown`）: 動く先が無いので何もしない。キャレットも動かさず、ページもスクロールしない。候補がある時と同じく一覧のキーなので、見えている一覧の上でキーの意味が変わらない（§7「メニューが使わない矢印は、ページをスクロールしない」と同じ考え）
+    - `tab`: 今と同じく、一覧を閉じてフォーカスを次へ進める
+    - 確かめ方: 「見つかりません」と「読み込み中」の行のそれぞれで、上の 8 つのキーと Tab を 1 つずつ押し、一覧が開いたままか、文字とキャレットと値が変わらないか、ダイアログの中の欄では Esc がダイアログを閉じないことを、テストの行ごとに確かめる
   - 文は、Polite の live の領域（§4.4.1。`LiveText.Polite`、[Issue #1742](https://github.com/YUKIKEDA/XylemUI/issues/1742) の TreeSelect と同じ形）で、出た時と文が変わった時に 1 回読む。Polite なので、打っている文字の読み上げを切らない。打ち続けて 0 件のままなら、文は同じなので読み直さない
   - アプリは文を変えることも、出さないこともできる（決定、Issue #1776 の本文）。口は `AutoCompleteOptions<T>.NoResultsText`（`string?`）で、`null` は辞書の `noResultsFound`、空の文字は行を出さず、行 PP1 の「0 件の時」に戻る（提案（オーナーの確認待ち））。MUI の Autocomplete の `noOptionsText`、Fluent v9 の `useComboboxFilter` の `noOptionsMessage` と同じく、文字を 1 つ渡す形である
   - 打てる ComboBox（`DropDownButton`）で、Alt+Down で全部を開いた時に候補が 0 件なのも、同じ行を出す
