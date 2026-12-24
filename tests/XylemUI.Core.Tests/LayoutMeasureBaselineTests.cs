@@ -382,6 +382,69 @@ public sealed class LayoutMeasureBaselineTests(UiThreadFixture ui)
         return node;
     }
 
+    /// <summary>
+    /// A leaf's measure function cannot read the available space of an axis whose size is known, also when that size is not
+    /// definite: the leaf gives it the known size as a definite space, so the cache keys a leaf by the known size alone and keeps
+    /// one entry for the three spaces (PR #1766: a key with the space filled the leaf's four entries in a baseline row).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column holds a leaf whose measure function logs the height of the space it is given and gives 40 x 10.
+    ///
+    /// Steps:
+    /// - In a new tree for each, measure the leaf with a known height of 10 that is not definite, in a height of max-content,
+    ///   min-content, and a definite 5. Then measure one leaf in the three spaces in turn and count its cache's entries.
+    ///
+    /// Expected:
+    /// - Each measure function is given a definite height of 10. The one leaf measured three times keeps one entry.
+    /// </remarks>
+    [Fact]
+    public void LeafMeasure_GetsTheKnownSizeAsItsSpace_SoOneEntryServesEverySpace() =>
+        ui.Invoke(() =>
+        {
+            AvailableSpace[] spaces = [AvailableSpace.MaxContent, AvailableSpace.MinContent, AvailableSpace.Definite(5)];
+            var seen = new List<string>();
+            foreach (AvailableSpace space in spaces)
+            {
+                (UiTree tree, NodeHandle leaf) = KnownHeightLeaf(seen);
+                _ = LayoutEngine.LayoutChild(tree, leaf, KnownHeightInput(space), commit: false);
+            }
+
+            (UiTree shared, NodeHandle one) = KnownHeightLeaf(new List<string>());
+            foreach (AvailableSpace space in spaces)
+            {
+                _ = LayoutEngine.LayoutChild(shared, one, KnownHeightInput(space), commit: false);
+            }
+
+            Assert.Equal(("Definite 10, Definite 10, Definite 10", 1), (string.Join(", ", seen), shared.MeasuresOf(one).Count));
+        });
+
+    // A column holding a leaf of 40 x 10 whose measure function logs the kind and the value of the height of its space.
+    private static (UiTree Tree, NodeHandle Leaf) KnownHeightLeaf(List<string> seen)
+    {
+        var tree = new UiTree();
+        NodeHandle root = tree.CreateNode(Column());
+        NodeHandle leaf = tree.CreateNode(new LayoutStyle(), (known, available) =>
+        {
+            seen.Add($"{available.Height.Kind} {available.Height.Value}");
+            return new MeasureResult(new Size(40, 10), float.NaN);
+        });
+        tree.AppendChild(root, leaf);
+        return (tree, leaf);
+    }
+
+    // A measuring run with a known height of 10 that is not definite, in a definite width of 200 and the height given.
+    private static LayoutInput KnownHeightInput(AvailableSpace height) =>
+        new(
+            new OptionalSize(float.NaN, 10),
+            true,
+            false,
+            new OptionalSize(200, 100),
+            new AvailableSize(AvailableSpace.Definite(200), height),
+            SizingMode.InherentSize,
+            RequestedAxis.Both
+        );
+
     private static readonly LayoutInput Measuring = new(
         OptionalSize.None,
         true,
