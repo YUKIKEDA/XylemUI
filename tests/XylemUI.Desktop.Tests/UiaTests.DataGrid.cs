@@ -30,18 +30,14 @@ public sealed unsafe partial class UiaTests
     public void DataGridCellMove_RaisesAFocusEventOnTheCell() =>
         ui.Invoke(() =>
         {
-            Element? first = null;
+            var firsts = new List<Element>();
             using var window = new TestWindow(
                 () =>
                     Primitive
                         .DataGrid(
                             Signal.Create<IReadOnlyList<int>>([0, 1]),
                             static row => row,
-                            Signal.Create<IReadOnlyList<TableColumn<int, char>>>([
-                                CellColumn('a', (row, made) => first = row == 0 ? made : first),
-                                CellColumn('b'),
-                                CellColumn('c'),
-                            ]),
+                            Signal.Create<IReadOnlyList<TableColumn<int, char>>>([CellColumn('a', firsts), CellColumn('b'), CellColumn('c')]),
                             new SelectionModel<int>(SelectionMode.Single)
                         )
                         .Width(300)
@@ -51,7 +47,7 @@ public sealed unsafe partial class UiaTests
             );
             HWND hwnd = window.Window.Hwnd;
             window.Input.SetActive(true);
-            NodeHandle row = RowOf(window, first!.Value);
+            NodeHandle row = RowOf(window, firsts);
             Assert.True(window.Tree.Focus.Focus(row));
             RunAccessibilityStage(window);
             _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
@@ -93,26 +89,31 @@ public sealed unsafe partial class UiaTests
             Assert.Equal(row, window.Tree.Focus.Focused);
         });
 
-    // A column of the data grid whose cells are the texts of the column's letter and the row's number; each cell made is passed on
-    // with its row, the last of a row being the live one.
-    private static TableColumn<int, char> CellColumn(char letter, Action<int, Element>? made = null) =>
+    // A column of the data grid whose cells are the texts of the column's letter and the row's number; the list, when given, keeps
+    // each cell made for row 0.
+    private static TableColumn<int, char> CellColumn(char letter, List<Element>? firsts = null) =>
         new(
             letter,
             () => Elements.Text(letter.ToString()),
             item =>
             {
                 Element text = Elements.Text(() => $"{letter}{item.Get()}");
-                made?.Invoke(item.Get(), text);
+                if (item.Get() == 0)
+                {
+                    firsts?.Add(text);
+                }
+
                 return text;
             },
             Signal.Create(ColumnWidth.Fixed(100))
         );
 
-    // The node of the row that holds a cell's content: the first of its ancestors that the accessibility tree has as a row.
-    private static NodeHandle RowOf(TestWindow window, Element content)
+    // The node of the row that holds a cell's content, after the accessibility stage: the first of the live content's ancestors that
+    // the accessibility tree has as a row (the stage can make the cells again, which leaves the ones made before it stale).
+    private static NodeHandle RowOf(TestWindow window, List<Element> contents)
     {
         RunAccessibilityStage(window);
-        NodeHandle node = content.Node;
+        NodeHandle node = contents.First(content => window.Tree.Nodes.IsAlive(content.Node)).Node;
         while (window.Tree.Accessibility.Find(node) is not { Role: SemanticsRole.Row })
         {
             node = window.Tree.Nodes.GetRef(node).Parent;
