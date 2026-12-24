@@ -1641,6 +1641,48 @@ public static partial class ElementExtensions
     public static bool Focus(this Element element) => element.TreeOrThrow().Focus.Focus(element.Node);
 
     /// <summary>
+    /// Has the focused node take the keys as they come (design §7, "Taking the keys as they come"): until the capture ends, each
+    /// key's down, up, and repeat, the modifier keys' own included, goes to <paramref name="onKey"/> alone. The keymap, the other key
+    /// handlers, the access keys, the menu bar, and the OS do not get it: Tab does not move the focus, and Alt+F4 does not close the
+    /// window. A shortcut field records keys so.
+    /// </summary>
+    /// <remarks>
+    /// The capture ends when <see cref="ReleaseKeys"/> is called; when Esc goes down three times with no other key between, however
+    /// slowly (the handler gets the first two, and a field that records takes them back out when the capture ends as
+    /// <see cref="KeyCaptureEnd.Escaped"/>); when the focus leaves the node; and when the window stops being active. As Tab does not
+    /// leave the node, show the user how to leave it, and tell assistive technology too (WCAG 2.2, 2.1.2). Keys that the OS or a screen
+    /// reader takes first (Ctrl+Alt+Del, Alt+Tab) do not come, nor may the up of a modifier held when the window stops being active.
+    /// </remarks>
+    /// <param name="element">The focused node.</param>
+    /// <param name="onKey">The handler of the keys; stopping an event changes nothing. The up of the key that began the capture comes
+    /// with no down.</param>
+    /// <param name="onEnded">Called once when the capture has ended, before the focus-out; not when the scope it was given in is
+    /// disposed. No capture can begin in it.</param>
+    /// <returns>Whether the capture began. It does not, and nothing changes, when the node does not have the focus of an active
+    /// window, takes text, or is disabled, or when a node captures the keys already.</returns>
+    [UiThreadOnly]
+    public static bool CaptureKeys(this Element element, KeyHandler onKey, Action<KeyCaptureEnd>? onEnded = null)
+    {
+        ArgumentNullException.ThrowIfNull(onKey);
+        return element.TreeOrThrow().Focus.BeginKeyCapture(element.Node, onKey, onEnded);
+    }
+
+    /// <summary>
+    /// Ends the node's capture of the keys (<see cref="CaptureKeys"/>); nothing happens when it has none. A key whose handler calls
+    /// this still goes nowhere else.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    [UiThreadOnly]
+    public static void ReleaseKeys(this Element element)
+    {
+        FocusManager focus = element.TreeOrThrow().Focus;
+        if (focus.KeyCapture is { Active: true } capture && capture.Node == element.Node)
+        {
+            focus.EndKeyCapture(KeyCaptureEnd.Released);
+        }
+    }
+
+    /// <summary>
     /// Returns a signal of whether the node has the focus: the value of its focused state, <see langword="false"/> while the window is
     /// not active. It is made the first time and dropped with the node.
     /// </summary>
@@ -1975,7 +2017,8 @@ public static partial class ElementExtensions
     /// source, or its <see cref="KeepAlive"/> signal is true. The rows fill the box's content box across, or, in a box that also
     /// scrolls across, take their content's length across when it is longer; they take their content's length along the axis, and
     /// are apart by the box's gap (<see cref="Gap"/>). The box's scroll position follows the row at the start of its viewport, which
-    /// stays in place when the rows above it are measured.
+    /// stays in place when the rows above it are measured. A box with no length and no maximum along the axis that scrolls, in a
+    /// place that bounds neither, is as long as all its rows and makes every row: give it a length or a maximum there.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key; the keys of the items differ.</typeparam>

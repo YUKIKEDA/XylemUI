@@ -24,6 +24,7 @@ namespace XylemUI.Testing;
 /// <param name="PositionInSet">The node's place in its set, from 1; 0 for none.</param>
 /// <param name="SizeOfSet">The number of the items of the set the node holds; 0 for none.</param>
 /// <param name="Current">Which current item of its set the node is: the current page, step, place, date, or time; None for none.</param>
+/// <param name="Popup">What kind of popup the node opens; None for none.</param>
 /// <param name="LabelledBy">The nodes that name the node, those in the tree.</param>
 /// <param name="DescribedBy">The nodes that describe the node, those in the tree.</param>
 /// <param name="Controls">The nodes the node controls, those in the tree.</param>
@@ -60,6 +61,7 @@ public sealed record AccessibilityNodeInfo(
     int PositionInSet,
     int SizeOfSet,
     SemanticsCurrent Current,
+    SemanticsPopup Popup,
     IReadOnlyList<Element> LabelledBy,
     IReadOnlyList<Element> DescribedBy,
     IReadOnlyList<Element> Controls,

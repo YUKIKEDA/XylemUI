@@ -26,6 +26,18 @@ internal sealed class Report : IDisposable
     public void Text(string name, string value) => _writer.WriteString(name, value);
 
     // Median, p95, p99, and max of a series, as name_p50 and so on.
+    // Every value in its order, as an array, so that the place of a sample in its run can be read.
+    public void Values(string name, ReadOnlySpan<double> values)
+    {
+        _writer.WriteStartArray(name);
+        foreach (double value in values)
+        {
+            _writer.WriteNumberValue(Math.Round(value, 4));
+        }
+
+        _writer.WriteEndArray();
+    }
+
     public void Series(string name, List<double> values)
     {
         if (values.Count == 0)

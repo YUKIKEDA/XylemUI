@@ -96,8 +96,8 @@ public sealed class AboutDialogTests
     ///   licenses" again; write false to the signal while the licenses are open; settle; open it again; settle; read the dialogs.
     ///
     /// Expected:
-    /// - The buttons: "View licenses", "Close"; the focus on "Close", the default, though "View licenses" comes first. Two dialogs,
-    ///   the second named "Licenses", the four texts there, the focus on its "Close". After Esc: the about dialog alone, the focus on
+    /// - The buttons: "View licenses", "Close"; the focus on "Close", the default, though "View licenses" comes first. One dialog,
+    ///   "Licenses", which hides the one behind it, the four texts there, the focus on its "Close". After Esc: the about dialog alone, the focus on
     ///   "View licenses". After the licenses' "Close": the about dialog alone. Opened again: one dialog.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -122,7 +122,7 @@ public sealed class AboutDialogTests
         app.Pointer.Click(Assert.Single(app.FindByRole(SemanticsRole.Button, "View licenses")), PointerButton.Left);
         _ = app.PumpAndSettle();
         Element licensesDialog = app.FindByRole(SemanticsRole.Dialog, "Licenses")[0];
-        app.Pointer.Click(Closes(app)[1], PointerButton.Left);
+        app.Pointer.Click(Assert.Single(Closes(app)), PointerButton.Left);
         _ = app.PumpAndSettle();
         bool licensesGone = !app.Tree.Nodes.IsAlive(licensesDialog.Node) && app.FindByRole(SemanticsRole.Dialog).Count == 1;
         app.Pointer.Click(Assert.Single(app.FindByRole(SemanticsRole.Button, "View licenses")), PointerButton.Left);
@@ -135,7 +135,7 @@ public sealed class AboutDialogTests
 
         Assert.Equal(["View licenses", "Close"], buttons);
         Assert.Equal("Close", first);
-        Assert.Equal(["About Notes", "Licenses"], stacked);
+        Assert.Equal(["Licenses"], stacked);
         Assert.True(texts);
         Assert.Equal(("Close", true), focus);
         Assert.Equal((1, "View licenses"), afterEsc);

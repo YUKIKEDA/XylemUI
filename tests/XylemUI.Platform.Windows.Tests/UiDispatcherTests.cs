@@ -43,7 +43,7 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
                 })
             );
 
-            var workers = new Thread[Workers];
+            var workers = new TestThread[Workers];
             using var watchdog = new LoopWatchdog();
             try
             {
@@ -55,21 +55,20 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
                         for (int w = 0; w < Workers; w++)
                         {
                             int worker = w;
-                            workers[w] = new Thread(() =>
+                            workers[w] = TestThread.Start(() =>
                             {
                                 for (int i = 0; i < MessagesPerWorker; i++)
                                 {
                                     dispatcher.Post(new Numbered(worker, i));
                                 }
                             });
-                            workers[w].Start();
                         }
                     }
                 );
             }
             finally
             {
-                foreach (Thread worker in workers)
+                foreach (TestThread worker in workers)
                 {
                     worker?.Join();
                 }
@@ -162,7 +161,7 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
             long postedAt = 0;
             long handledAt = 0;
             ScopeHandle receiver = Scope.Create(() => UiMessage.On<Numbered>(_ => handledAt = Stopwatch.GetTimestamp()));
-            Thread? poster = null;
+            TestThread? poster = null;
             try
             {
                 using var watchdog = new LoopWatchdog();
@@ -172,13 +171,12 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
                     {
                         if (poster is null)
                         {
-                            poster = new Thread(() =>
+                            poster = TestThread.Start(() =>
                             {
                                 Thread.Sleep(300);
                                 Volatile.Write(ref postedAt, Stopwatch.GetTimestamp());
                                 dispatcher.Post(new Numbered(0, 0));
                             });
-                            poster.Start();
                         }
 
                         return handledAt != 0;
@@ -656,6 +654,49 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A loop that runs with no host, after a host was disposed, takes what a worker sends; once it has ended, a Send is given up as
+    /// it was before the loop.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A host was made and disposed. The loop then runs; a worker thread starts at the first iteration.
+    ///
+    /// Steps:
+    /// - The worker sends a callback. After the loop, another worker sends one.
+    ///
+    /// Expected:
+    /// - The first callback ran and its Send threw nothing. The second Send throws OperationCanceledException within 30 s.
+    /// </remarks>
+    [Fact]
+    public void Send_InALoopWithNoHost_AfterAHostWasDisposed_Runs() =>
+        ui.Invoke(() =>
+        {
+            using (new Win32PlatformApp()) { }
+
+            SynchronizationContext context = Win32MessageLoop.Dispatcher.SynchronizationContext;
+            bool ran = false;
+            Exception? inLoop = null;
+            bool returned = false;
+            RunWorkerDuringLoop(
+                () =>
+                {
+                    inLoop = Xunit.Record.Exception(() => context.Send(_ => Volatile.Write(ref ran, true), null));
+                    Volatile.Write(ref returned, true);
+                },
+                () => Volatile.Read(ref returned)
+            );
+            Exception? afterLoop = null;
+            var worker = new Thread(() => afterLoop = Xunit.Record.Exception(() => context.Send(static _ => { }, null))) { IsBackground = true };
+            worker.Start();
+            bool ended = worker.Join(TimeSpan.FromSeconds(30));
+
+            Assert.Null(inLoop);
+            Assert.True(ran);
+            Assert.True(ended, "The worker's Send did not return.");
+            _ = Assert.IsType<OperationCanceledException>(afterLoop);
+        });
+
+    /// <summary>
     /// Send from another thread throws the callback's exception to the caller, not to the callback exception handler.
     /// </summary>
     /// <remarks>
@@ -759,7 +800,7 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
     // Runs the loop, starts work on a worker thread at the first iteration, and stops when isDone returns true.
     private static void RunWorkerDuringLoop(Action work, Func<bool> isDone)
     {
-        Thread? worker = null;
+        TestThread? worker = null;
         using var watchdog = new LoopWatchdog();
         try
         {
@@ -770,12 +811,11 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
                     if (worker is null)
                     {
                         // The wake lets the loop see isDone after the worker finished; nothing else wakes it then.
-                        worker = new Thread(() =>
+                        worker = TestThread.Start(() =>
                         {
                             work();
                             Win32MessageLoop.Wake();
                         });
-                        worker.Start();
                     }
 
                     return isDone();

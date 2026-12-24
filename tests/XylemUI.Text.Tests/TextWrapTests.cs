@@ -224,6 +224,75 @@ public sealed class TextWrapTests : IDisposable
     }
 
     /// <summary>
+    /// A line whose every cluster is unsafe to break before still shows the hyphen of the soft hyphen it ends at: the whole line is
+    /// shaped again as its head, the hyphen with it (Issue #1173).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "n-T" + U+00AD + "o" shaped at 1,000 px: T is kerned after the hyphen, and before o across the soft hyphen, so that a
+    ///   break changes the shaping at 2, at 3, and at 4.
+    ///
+    /// Steps:
+    /// - Wrap at 1,000 px and lay out.
+    ///
+    /// Expected:
+    /// - Lines [0, 2), [2, 4) hyphenated, and [4, 5). The second is as wide as "T-", kerned, and its last glyph is the hyphen's.
+    /// </remarks>
+    [Fact]
+    public void Lay_LineUnsafeThroughout_KeepsItsSoftHyphen()
+    {
+        bool[] flags = [];
+        _ = _shaper.ShapeRange(_font, "n-T\u00ADo", 0, 5, TestFont.Japanese, null, ref flags, 0);
+        uint hyphenGlyph = _shaper.Shape(_font, "-", TestFont.Japanese)[0].GlyphId;
+
+        LaidLine[] lines = Lay("n-T\u00ADo", 1000);
+
+        Assert.Equal([false, false, true, true, true], flags);
+        Assert.Equal(
+            [new LineSpan(0, 2, false, false, false), new LineSpan(2, 4, true, false, false), new LineSpan(4, 5, false, true, false)],
+            lines.Select(l => l.Span)
+        );
+        float kerned = 0;
+        foreach (ShapedGlyph glyph in _shaper.Shape(_font, "T-", TestFont.Japanese))
+        {
+            kerned += glyph.XAdvance;
+        }
+
+        Assert.Equal(kerned, lines[1].Width);
+        Assert.Equal(hyphenGlyph, _laid.Glyphs[lines[1].GlyphStart + lines[1].GlyphCount - 1].GlyphId);
+    }
+
+    /// <summary>
+    /// A part outside the text is refused before HarfBuzz reads it, which checks no end of its own (Issue #1173).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "nn" as the first two characters of a longer array, so that a read past it stays in the array.
+    ///
+    /// Steps:
+    /// - Shape the part of a start and a length: -1 and 1; 0 and -1; 1 and 2; 3 and 1; 3 and 0.
+    ///
+    /// Expected:
+    /// - Each throws ArgumentOutOfRangeException.
+    /// </remarks>
+    /// <param name="start">The first code unit of the part.</param>
+    /// <param name="length">Its length.</param>
+    [Theory]
+    [InlineData(-1, 1)]
+    [InlineData(0, -1)]
+    [InlineData(1, 2)]
+    [InlineData(3, 1)]
+    [InlineData(3, 0)]
+    public void ShapeRange_OutsideTheText_Throws(int start, int length)
+    {
+        char[] longer = "nnnnnnnn".ToCharArray();
+
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            _ = _shaper.ShapeRange(_font, longer.AsSpan(0, 2), start, length, TestFont.Japanese).Length
+        );
+    }
+
+    /// <summary>
     /// A soft hyphen whose hyphen does not fit is not taken: the line ends at the opportunity before it.
     /// </summary>
     /// <remarks>
@@ -452,7 +521,7 @@ public sealed class TextWrapTests : IDisposable
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A Japanese and English text with spaces, a soft hyphen, and a kerned break, shaped once and laid out at both widths once.
+    /// - A Japanese and English text with spaces, a soft hyphen, a kerned break, and a line break at its end, shaped once and laid out at both widths once.
     ///
     /// Steps:
     /// - 1,000 times, in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: wrap at 3,000 px and at 7,000 px, laying out each.
@@ -464,7 +533,7 @@ public sealed class TextWrapTests : IDisposable
     [Fact]
     public void SteadyState_WrapAndLay_AllocateNothing()
     {
-        const string Text = "日本語のテキスト nn-TT and nn\u00ADnn 日本語のテキスト nn-TT and more text";
+        const string Text = "日本語のテキスト nn-TT and nn\u00ADnn 日本語のテキスト nn-TT and more text\n";
         Shape(Text);
 
         void Run(int index)
