@@ -860,6 +860,8 @@ internal sealed partial class WindowFrames
                 writesHit |= styles.Hovered is not null || styles.HasPressed;
             }
 
+            Rect shown = node.Layout.Line == LineAxis.None ? box : LineBox(node.Layout.Line, box);
+
             // Most nodes have no look of the state they are in and no scope: their values go to the box as they are. The others are
             // resolved apart, so that the style's and the scopes' locals are not in this frame, which every node pays for: with them
             // here the frame was 968 bytes, zeroed on each call, and the draw stage of `frames --tree` took 12 µs longer for 1,000
@@ -868,14 +870,14 @@ internal sealed partial class WindowFrames
             bool styled = styles is not null && (node.Pseudo != PseudoState.None || styles.Grouped);
             if (styled || visual.Scoped || visual.Transitions is not null || visual.Presence < 1)
             {
-                pushed = DrawResolved(handle, visual, node.Pseudo, node.Layout.Border, box, ref text, ref hitsOnly);
+                pushed = DrawResolved(handle, visual, node.Pseudo, node.Layout.Border, shown, ref text, ref hitsOnly);
             }
             else
             {
                 text = visual.Foreground ?? text;
                 if (!hitsOnly)
                 {
-                    DrawBox(visual, node.Layout.Border, box);
+                    DrawBox(visual, node.Layout.Border, shown);
                 }
             }
         }
@@ -1216,6 +1218,27 @@ internal sealed partial class WindowFrames
 
     // The box of a node with its own values, read here so that their copies are not in DrawNode's frame.
     [MethodImpl(MethodImplOptions.NoInlining)]
+    // A line's box with a whole number of pixels of thickness, from its end edge back (row W3, design §6.1.1): a line held at the end of
+    // its box has no other edge without a rounding error. The rectangle's own rounding keeps both edges where they are put here.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private Rect LineBox(LineAxis axis, Rect box)
+    {
+        if (!_building.KeepsPixels)
+        {
+            return box;
+        }
+
+        float scale = _building.Scale;
+        if (axis == LineAxis.Width)
+        {
+            float pixels = PixelThickness.Round(box.Width * scale);
+            return box with { X = (DisplayList.RoundToPixel((box.X + box.Width) * scale) - pixels) / scale, Width = pixels / scale };
+        }
+
+        float rows = PixelThickness.Round(box.Height * scale);
+        return box with { Y = (DisplayList.RoundToPixel((box.Y + box.Height) * scale) - rows) / scale, Height = rows / scale };
+    }
+
     private void DrawBox(NodeVisual visual, Edges border, Rect box) =>
         DrawBox(visual.Shadow, visual.Radii, visual.Background, visual.BorderPaint, border, box);
 
@@ -1332,14 +1355,18 @@ internal sealed partial class WindowFrames
             Math.Max(0, outer.BottomRight - Math.Max(border.Right, border.Bottom)),
             Math.Max(0, outer.BottomLeft - Math.Max(border.Left, border.Bottom))
         );
-        float w = inside.Width;
+
+        // The two rings' far edges on whole pixels, each ring at least a pixel (row W3, design §6.1.1): two rings of 1.5 are 2 and 1.
+        float scale = _building.Scale;
+        float w = PixelThickness.Snap(inside.Width, scale);
         var edge = new Border(new BorderWidths(w, w, w, w), new Paint(inside.Color));
         _building.FillRect(box.X + border.Left, box.Y + border.Top, width, height, new Paint(default(Color)), inner, edge);
 
         // The second color, a ring just inside the first (as wide unless its own width is given), rounded by the radii less the first
         // ring's width.
-        if (inside.Inside is { } second && (inside.InsideWidth ?? w) is > 0 and float w2)
+        if (inside.Inside is { } second && (inside.InsideWidth ?? inside.Width) is > 0 and float written)
         {
+            float w2 = MathF.Max(1, PixelThickness.Round((inside.Width + written) * scale) - PixelThickness.Round(inside.Width * scale)) / scale;
             var within = new CornerRadii(
                 Math.Max(0, inner.TopLeft - w),
                 Math.Max(0, inner.TopRight - w),

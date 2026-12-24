@@ -26,7 +26,7 @@ internal static partial class LayoutEngine
     {
         bool row = constants.Row;
         bool scrolls = style.IsScrollContainer;
-        Edges frame = EdgeInsets.ResolveOrZero(style.Border, parentWidth);
+        Edges frame = BorderOf(tree, in style, parentWidth);
         Edges border = WithGutter(frame, in style);
         Edges inset = constants.Inset;
         float mainSize = row ? containerSize.Width : containerSize.Height;
@@ -116,7 +116,7 @@ internal static partial class LayoutEngine
     )
     {
         bool scrolls = style.IsScrollContainer;
-        Edges frame = EdgeInsets.ResolveOrZero(style.Border, parentWidth);
+        Edges frame = BorderOf(tree, in style, parentWidth);
         Edges border = WithGutter(frame, in style);
         float innerWidth = Math.Max(0, outerSize.Width - inset.Horizontal);
         var inlineArea = new StaticArea(inset.Left, outerSize.Width - inset.Right);
@@ -227,8 +227,8 @@ internal static partial class LayoutEngine
             s.Margin.Right.Resolve(area.Width),
             s.Margin.Bottom.Resolve(area.Width)
         );
-        Size paddingBorder = PaddingBorder(in s, area.Width).Sum();
-        OptionalSize styleSize = StyleSize(in s, area);
+        Size paddingBorder = PaddingBorder(tree, in s, area.Width).Sum();
+        OptionalSize styleSize = StyleSize(tree, in s, area);
         OptionalSize min = MinSize(in s, area).Or(new OptionalSize(paddingBorder.Width, paddingBorder.Height)).AtLeast(paddingBorder);
         OptionalSize max = MaxSize(in s, area);
         OptionalSize known = styleSize.Clamp(min, max);
@@ -238,8 +238,8 @@ internal static partial class LayoutEngine
             s.Inset.Right.Resolve(area.Width),
             s.Inset.Bottom.Resolve(area.Height)
         );
-        Length widthStyle = s.Width;
-        Length heightStyle = s.Height;
+        Length widthStyle = s.WidthAt(tree.Scale);
+        Length heightStyle = s.HeightAt(tree.Scale);
         float aspectRatio = s.AspectRatio;
 
         // `auto` is `normal` for an absolutely positioned box: it does not follow the container's `*-items` here.

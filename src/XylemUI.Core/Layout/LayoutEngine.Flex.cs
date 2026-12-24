@@ -29,10 +29,11 @@ internal static partial class LayoutEngine
     {
         baselineItem = default;
         OptionalSize parent = input.ParentSize;
-        Size inset = PaddingBorder(in style, parent.Width).Sum();
+        Size inset = PaddingBorder(tree, in style, parent.Width).Sum();
         OptionalSize min = MinSize(in style, parent);
         OptionalSize max = MaxSize(in style, parent);
-        OptionalSize clampedStyleSize = input.SizingMode == SizingMode.InherentSize ? StyleSize(in style, parent).Clamp(min, max) : OptionalSize.None;
+        OptionalSize clampedStyleSize =
+            input.SizingMode == SizingMode.InherentSize ? StyleSize(tree, in style, parent).Clamp(min, max) : OptionalSize.None;
         OptionalSize known = input.KnownDimensions.Or(MinMaxDefinite(min, max).Or(clampedStyleSize).AtLeast(inset));
 
         if (!commit)
@@ -221,7 +222,7 @@ internal static partial class LayoutEngine
         // The content box is inside the scrollbars' room too (Taffy's content_box_inset of the padding, the border, and the
         // scrollbar gutter); the floors of the container's sizes are the padding and border alone (GutterMain, GutterCross).
         Size gutter = style.ScrollbarGutter;
-        Edges inset = WithGutter(PaddingBorder(in style, input.ParentSize.Width), in style);
+        Edges inset = WithGutter(PaddingBorder(tree, in style, input.ParentSize.Width), in style);
         bool mainIsDefinite = row ? widthIsDefinite : heightIsDefinite;
         bool crossIsDefinite = row ? heightIsDefinite : widthIsDefinite;
         bool hasDefiniteCross = crossIsDefinite && !float.IsNaN(known.Cross(row));
@@ -309,11 +310,11 @@ internal static partial class LayoutEngine
             }
             else
             {
-                item.Size = StyleSize(in s, percentBasis);
+                item.Size = StyleSize(tree, in s, percentBasis);
                 item.Min = MinSize(in s, percentBasis);
                 item.Max = MaxSize(in s, percentBasis);
                 item.Margin = EdgeInsets.ResolveOrZero(s.Margin, innerWidth);
-                item.PaddingBorder = PaddingBorder(in s, innerWidth);
+                item.PaddingBorder = PaddingBorder(tree, in s, innerWidth);
             }
 
             item.MainStyle = row ? s.Width : s.Height;

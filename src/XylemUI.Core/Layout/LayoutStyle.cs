@@ -13,7 +13,9 @@ internal readonly record struct LayoutStyle
     // over an 8-byte boundary and made every node 8 bytes larger (UiNode 592 to 600 bytes).
     private const int PinnedBit = 0x80;
     private const int GutterAtStartBit = 0x40;
-    private const int Flags = PinnedBit | GutterAtStartBit;
+    private const int LineShift = 4;
+    private const int LineBits = 0x30;
+    private const int Flags = PinnedBit | GutterAtStartBit | LineBits;
 
     private readonly byte _position;
 
@@ -89,6 +91,16 @@ internal readonly record struct LayoutStyle
     }
 
     /// <summary>
+    /// Gets the side of the box that is the thickness of a straight line (row W3, design §6.1.1). <see cref="Width"/> and
+    /// <see cref="Height"/> keep the thickness as written; <see cref="WidthAt"/> and <see cref="HeightAt"/> give the one laid out.
+    /// </summary>
+    public LineAxis Line
+    {
+        get => (LineAxis)((_position & LineBits) >> LineShift);
+        init => _position = (byte)((_position & ~LineBits) | ((int)value << LineShift));
+    }
+
+    /// <summary>
     /// Gets the factor the node's height is multiplied by (row L14, design §3.2, Flutter's <c>Align.heightFactor</c>), from 0 to
     /// 1: 1, the default, changes nothing, and 0 gives a height of 0. It does not clip: the children stay where the algorithm
     /// placed them, from the top.
@@ -117,6 +129,24 @@ internal readonly record struct LayoutStyle
     /// Gets the height.
     /// </summary>
     public Length Height { get; init; }
+
+    /// <summary>
+    /// Returns the width the layout takes: <see cref="Width"/>, or, for a line whose thickness it is, the whole pixels the line is
+    /// drawn with (<see cref="PixelThickness"/>).
+    /// </summary>
+    /// <param name="scale">The window's scale, from logical to physical pixels.</param>
+    /// <returns>The width.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Length WidthAt(float scale) => Line == LineAxis.Width && Width.Kind == LengthKind.Px ? PixelThickness.Snap(Width.Value, scale) : Width;
+
+    /// <summary>
+    /// Returns the height the layout takes, as <see cref="WidthAt"/> does for the width.
+    /// </summary>
+    /// <param name="scale">The window's scale, from logical to physical pixels.</param>
+    /// <returns>The height.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Length HeightAt(float scale) =>
+        Line == LineAxis.Height && Height.Kind == LengthKind.Px ? PixelThickness.Snap(Height.Value, scale) : Height;
 
     /// <summary>
     /// Gets the smallest width. <see cref="Length.Auto"/> is the automatic minimum size of a flex item (CSS Flexbox §4.5) and 0

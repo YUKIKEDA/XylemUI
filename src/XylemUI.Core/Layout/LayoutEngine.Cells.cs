@@ -12,11 +12,11 @@ internal static partial class LayoutEngine
     {
         VirtualColumns columns = host.Columns;
         OptionalSize parent = input.ParentSize;
-        Edges paddingBorder = PaddingBorder(in style, parent.Width);
+        Edges paddingBorder = PaddingBorder(tree, in style, parent.Width);
         Size inset = paddingBorder.Sum();
         OptionalSize min = MinSize(in style, parent);
         OptionalSize max = MaxSize(in style, parent);
-        OptionalSize styleSize = StyleSize(in style, parent);
+        OptionalSize styleSize = StyleSize(tree, in style, parent);
         OptionalSize clampedStyleSize = input.SizingMode == SizingMode.InherentSize ? styleSize.Clamp(min, max) : OptionalSize.None;
         OptionalSize known = input.KnownDimensions.Or(MinMaxDefinite(min, max)).Or(clampedStyleSize).AtLeast(inset);
 

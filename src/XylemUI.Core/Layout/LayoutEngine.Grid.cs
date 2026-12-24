@@ -539,11 +539,11 @@ internal static partial class LayoutEngine
     {
         OptionalSize parent = input.ParentSize;
         Edges padding = EdgeInsets.ResolveOrZero(style.Padding, parent.Width);
-        Edges border = EdgeInsets.ResolveOrZero(style.Border, parent.Width);
+        Edges border = BorderOf(tree, in style, parent.Width);
         Size paddingBorder = (padding + border).Sum();
         OptionalSize min = MinSize(in style, parent);
         OptionalSize max = MaxSize(in style, parent);
-        OptionalSize preferred = input.SizingMode == SizingMode.InherentSize ? StyleSize(in style, parent) : OptionalSize.None;
+        OptionalSize preferred = input.SizingMode == SizingMode.InherentSize ? StyleSize(tree, in style, parent) : OptionalSize.None;
 
         // The scrollbars take room at the end of a row and at the bottom, inside the padding box.
         Size gutter = style.ScrollbarGutter;

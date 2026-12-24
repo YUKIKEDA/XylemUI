@@ -89,6 +89,9 @@ public sealed partial class DisplayList
     private Matrix3x2 _transform = Matrix3x2.Identity;
     private Vector2 _shift;
     private bool _snap = true;
+
+    /// <summary>Gets a value indicating whether the scopes keep the edges of rectangles on pixels.</summary>
+    internal bool KeepsPixels => _snap;
     private bool _transformed;
     private float _textScale = 1;
     private int _state = -1;
@@ -463,7 +466,18 @@ public sealed partial class DisplayList
         if (border is { } edges)
         {
             BorderWidths widths = edges.Widths;
-            record.BorderWidths = new BorderWidths(widths.Left * scale, widths.Top * scale, widths.Right * scale, widths.Bottom * scale);
+            var physical = new BorderWidths(widths.Left * scale, widths.Top * scale, widths.Right * scale, widths.Bottom * scale);
+
+            // Whole pixels, where the edges are on pixels too, so that the inner edge is as sharp as the outer (row W3, design §6.1.1).
+            record.BorderWidths =
+                TScope.In && !_snap
+                    ? physical
+                    : new BorderWidths(
+                        PixelThickness.Round(physical.Left),
+                        PixelThickness.Round(physical.Top),
+                        PixelThickness.Round(physical.Right),
+                        PixelThickness.Round(physical.Bottom)
+                    );
             record.BorderColor = edges.Paint.Color.Packed;
             record.BorderBrush = BrushIndex(edges.Paint.Gradient);
         }

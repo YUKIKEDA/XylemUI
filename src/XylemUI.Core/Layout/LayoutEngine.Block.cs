@@ -10,12 +10,12 @@ internal static partial class LayoutEngine
     private static Size ComputeBlock(UiTree tree, in LayoutStyle style, BlockProps props, NodeHandle firstChild, in LayoutInput input, bool commit)
     {
         OptionalSize parent = input.ParentSize;
-        Edges paddingBorder = PaddingBorder(in style, parent.Width);
+        Edges paddingBorder = PaddingBorder(tree, in style, parent.Width);
         Size inset = paddingBorder.Sum();
         Size contentInset = style.HasScrollbarGutter ? WithGutter(paddingBorder, in style).Sum() : inset;
         OptionalSize min = MinSize(in style, parent);
         OptionalSize max = MaxSize(in style, parent);
-        OptionalSize styleSize = StyleSize(in style, parent);
+        OptionalSize styleSize = StyleSize(tree, in style, parent);
         OptionalSize clampedStyleSize = input.SizingMode == SizingMode.InherentSize ? styleSize.Clamp(min, max) : OptionalSize.None;
 
         // A size the parent decided on one axis gives the other through the aspect ratio (CSS Sizing 4, as Taffy's
@@ -73,7 +73,7 @@ internal static partial class LayoutEngine
         );
 
         // Percentage paddings and borders resolve against the containing block's width, or the node's own at the root.
-        Edges resolvedInset = WithGutter(PaddingBorder(in style, Maybe.Or(parent.Width, outerWidth)), in style);
+        Edges resolvedInset = WithGutter(PaddingBorder(tree, in style, Maybe.Or(parent.Width, outerWidth)), in style);
         float contentHeight = LayOutBlockChildren(
             tree,
             props,
@@ -129,11 +129,11 @@ internal static partial class LayoutEngine
                 continue;
             }
 
-            OptionalSize childSize = StyleSize(in childStyle, contentBox);
+            OptionalSize childSize = StyleSize(tree, in childStyle, contentBox);
             OptionalSize min = MinSize(in childStyle, contentBox);
             OptionalSize max = MaxSize(in childStyle, contentBox);
             float marginSum = EdgeInsets.ResolveOrZero(childStyle.Margin, availableWidth.ToOption()).Horizontal;
-            float paddingBorderWidth = PaddingBorder(in childStyle, contentBox.Width).Horizontal;
+            float paddingBorderWidth = PaddingBorder(tree, in childStyle, contentBox.Width).Horizontal;
             AvailableSpace? keywordSpace = MeasureSpaceOf(childStyle.Width, float.NaN);
             bool keywordLimits = tree.Nodes.GetRef(child).Layout.HasKeywordLimits;
 
@@ -217,7 +217,7 @@ internal static partial class LayoutEngine
 
             LayoutStyle childStyle = c.Layout.Style;
 
-            OptionalSize size = StyleSize(in childStyle, contentBox);
+            OptionalSize size = StyleSize(tree, in childStyle, contentBox);
             OptionalSize min = MinSize(in childStyle, contentBox);
             OptionalSize max = MaxSize(in childStyle, contentBox);
             Edges margin = EdgeInsets.ResolveOrZero(childStyle.Margin, innerWidth);
