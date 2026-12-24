@@ -31,12 +31,7 @@ public sealed class PartGroupsTests
     public void EveryPartsRows_AreTheRowsBeforeTheGroups_InTheirOrder_WhicheverPartComesFirst()
     {
         PrimitiveGroups.RegisterAll();
-        string secondary = OperatingSystem.IsMacOS() ? "win-" : "ctrl-";
-        string[] expected =
-        [
-            .. File.ReadLines(Path.Combine(AppContext.BaseDirectory, "DefaultKeyRows.txt"))
-                .Select(row => row.Replace("secondary-", secondary, StringComparison.Ordinal)),
-        ];
+        string[] expected = DefaultKeyRows.Read();
 
         var first = new KeymapDefaults();
         first.RegisterPackage(CoreKeyBindings.AddDefaults);
