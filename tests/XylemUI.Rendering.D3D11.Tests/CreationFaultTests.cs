@@ -5,9 +5,10 @@ using XylemUI.Platform.Windows;
 
 namespace XylemUI.Rendering.D3D11.Tests;
 
-// A device object of the renderer that fails to be made (Issue #1157): a buffer while it grows (the draw throws the failure, the
-// renderer keeps no buffer it released and unmaps only what it mapped, and the next draw makes the buffer again), and an input
-// layout or a query while the objects around it are made (the objects already made are released).
+// A device object of the renderer that fails to be made (Issue #1157): a buffer while it grows, before the target is cleared
+// (design §5.0.2, "インスタンスのバッファの上限": out of memory drops the frame, the renderer keeps its old buffers and releases
+// only what it made, it unmaps only what it mapped, and the next draw grows the buffer again and draws), and an input layout or
+// a query while the objects around it are made (the objects already made are released).
 [Collection(UiThreadGroup.Name)]
 [Trait("Category", "Gpu")]
 public sealed unsafe class CreationFaultTests(UiThreadFixture ui)
@@ -16,37 +17,47 @@ public sealed unsafe class CreationFaultTests(UiThreadFixture ui)
     private static readonly Color Accent = Color.FromRgb(0x3366CC);
 
     /// <summary>
-    /// When the instance buffer fails to grow, the old one is released once: Dispose does not release it again.
+    /// When the instance buffer or the state stream after it fails to grow, the frame is dropped, the old instance buffer stays, and
+    /// it is released once: Dispose does not release it again.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - An offscreen WARP renderer of 64 x 64, with 256 instances; two more references held to its instance buffer.
     ///
     /// Steps:
-    /// - Ask the next buffer to fail; draw 300 rectangles; dispose the renderer; release the two references.
+    /// - Ask the buffer made after the given number to fail (0: the new instance buffer, 1: the new state stream after it); draw
+    ///   300 rectangles; dispose the renderer; release the two references.
     ///
     /// Expected:
-    /// - The draw throws the failure; the renderer holds no instance buffer after it; the first release leaves 1 reference, the
-    ///   second 0: the renderer released the buffer once.
+    /// - The draw is dropped and reports out of memory; the renderer still holds the old instance buffer; the first release leaves
+    ///   1 reference, the second 0: the renderer released the buffer once.
     /// </remarks>
-    [Fact]
-    public void InstancesThatFailToGrow_AreReleasedOnce() =>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void InstancesThatFailToGrow_KeepTheOldBuffer_AndReleaseItOnce(int after) =>
         ui.Invoke(() =>
         {
             var renderer = D3D11Renderer.CreateOffscreen(64, 64);
-            var old = (IUnknown*)renderer.InstanceBuffer;
+            nint buffer = renderer.InstanceBuffer;
+            var old = (IUnknown*)buffer;
             _ = old->AddRef();
             _ = old->AddRef();
-            DisplayList list = Rects(300);
-            CreationFaults.Fail(FaultedObject.Buffer, after: 0);
+            List<Exception> reports = [];
+            Action<ErrorReport> previous = ErrorReporting.Handler;
+            ErrorReporting.Handler = report => reports.Add(report.Exception);
+            CreationFaults.Fail(FaultedObject.Buffer, after);
             try
             {
-                _ = Assert.Throws<InvalidOperationException>(() => renderer.Draw(list, Clear));
-                Assert.Equal(0, renderer.InstanceBuffer);
+                renderer.Draw(Rects(300), Clear);
+                Assert.True(renderer.DroppedLastDraw);
+                Assert.Equal(E.E_OUTOFMEMORY, Assert.IsType<FrameTooLargeException>(Assert.Single(reports)).HResult);
+                Assert.Equal(buffer, renderer.InstanceBuffer);
             }
             finally
             {
                 CreationFaults.Clear();
+                ErrorReporting.Handler = previous;
                 renderer.Dispose();
             }
 
@@ -55,48 +66,77 @@ public sealed unsafe class CreationFaultTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// When the state rows fail to grow inside a draw, the draw throws the failure and unmaps only the buffers it mapped, and the
-    /// next draw makes the rows again and draws the frame.
+    /// When the state, shape, or brush rows fail to grow, the frame is dropped before anything is mapped, and the next draw grows
+    /// the rows and draws the frame.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - An offscreen WARP renderer of 64 x 64, whose state rows hold 8 states; a list of 12 rotated rectangles, each in a transform
-    ///   of its own, over a rectangle of the accent that covers the texture.
+    /// - An offscreen WARP renderer of 64 x 64, whose state rows hold 8 states and whose shape and brush rows hold 64 rows each. A
+    ///   list with a rectangle of the accent over the texture and, over its middle, 12 rotated rectangles each in a transform of its
+    ///   own (state), 20 ellipses of 6 rows each (shape), or 20 rectangles each with a gradient of its own of 6 rows (brush).
     ///
     /// Steps:
     /// - Ask the next buffer to fail; draw the list; draw it again; read the pixel (2, 2).
     ///
     /// Expected:
-    /// - The first draw throws the failure; the second draws, and the pixel is the accent.
+    /// - The first draw is dropped and reports out of memory; the second draws, and the pixel is the accent.
     /// </remarks>
-    [Fact]
-    public void StateRowsThatFailToGrow_ThrowAndAreMadeAgain() =>
+    [Theory]
+    [InlineData("state")]
+    [InlineData("shape")]
+    [InlineData("brush")]
+    public void RowsThatFailToGrow_DropTheFrame_AndAreMadeAgain(string rows) =>
         ui.Invoke(() =>
         {
             using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(64, 64);
-            var list = new DisplayList();
-            list.FillRect(0, 0, 64, 64, Accent);
-            for (int i = 0; i < 12; i++)
-            {
-                list.PushTransform(Matrix3x2.CreateRotation(0.1f * (i + 1), new Vector2(40, 40)));
-                list.FillRect(36, 36, 8, 8, Color.FromRgb(0xE8E8E8));
-                list.Pop();
-            }
-
+            DisplayList list = RowsList(rows);
+            List<Exception> reports = [];
+            Action<ErrorReport> previous = ErrorReporting.Handler;
+            ErrorReporting.Handler = report => reports.Add(report.Exception);
             CreationFaults.Fail(FaultedObject.Buffer, after: 0);
             try
             {
-                _ = Assert.Throws<InvalidOperationException>(() => renderer.Draw(list, Clear));
+                renderer.Draw(list, Clear);
+                Assert.True(renderer.DroppedLastDraw);
+                Assert.Equal(E.E_OUTOFMEMORY, Assert.IsType<FrameTooLargeException>(Assert.Single(reports)).HResult);
             }
             finally
             {
                 CreationFaults.Clear();
+                ErrorReporting.Handler = previous;
             }
 
             renderer.Draw(list, Clear);
 
+            Assert.False(renderer.DroppedLastDraw);
             Assert.Equal(Accent, renderer.ReadPixel(2, 2));
         });
+
+    private static DisplayList RowsList(string rows)
+    {
+        var list = new DisplayList();
+        list.FillRect(0, 0, 64, 64, Accent);
+        for (int i = 0; i < (rows == "state" ? 12 : 20); i++)
+        {
+            switch (rows)
+            {
+                case "state":
+                    list.PushTransform(Matrix3x2.CreateRotation(0.1f * (i + 1), new Vector2(40, 40)));
+                    list.FillRect(36, 36, 8, 8, Color.FromRgb(0xE8E8E8));
+                    list.Pop();
+                    break;
+                case "shape":
+                    list.FillEllipse(40, 40, 4 + (i % 4), 4, Color.FromRgb(0xE8E8E8));
+                    break;
+                default:
+                    GradientBrush brush = GradientBrush.Linear(9 * i, [new(0, Color.FromRgb(0xE02020)), new(1, Color.FromRgb(0x20E020))]);
+                    list.FillRect(36, 36, 8, 8, brush, default);
+                    break;
+            }
+        }
+
+        return list;
+    }
 
     /// <summary>
     /// When the stated vertex shader's input layout fails to be made, the shader made before it is released: the device holds no
