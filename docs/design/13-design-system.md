@@ -4358,12 +4358,27 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
 
 **絵文字の選択（決定（12 巡目）。行 P02e2 の後）**
 
-- **データ（決定（12 巡目））:** Unicode の `emoji-test.txt`（一覧と組）と、行 LC4 の言語の CLDR の注記（検索の名前）を同梱する。版と SHA-256 は `vendor/versions.lock` に書く（§9 の他のデータと同じ。提案）
-- **格子（決定（12 巡目））:** 行 P02e2 のタイルの仮想化の上に作る
+- **データ（決定（12 巡目））:** Unicode の `emoji-test.txt`（一覧と組）と、行 LC4 の言語の CLDR の注記（検索の名前）を同梱する。版と SHA-256 は `vendor/versions.lock` に書く（§9 の他のデータと同じ。提案）。並べるのは、fully-qualified の絵文字のうち肌の色を持たない形の 1,923 個である（Unicode 18.0）
+- **表の形（提案）:** `tools/EmojiTableGen` が C# の表を書き、出力だけをコミットする（§4.11 の CLDR の表と同じ）。表は実行ファイルの読むだけの領域に置き、開く時に解析も写しもしない。絵文字の並びと組と肌の色の付け方は `XylemUI.Primitives`（`EmojiTable`）、名前と検索の語は言語ごとの型（`EmojiNames` の子。英語は `XylemUI.Primitives`、ほかは `XylemUI.Primitives.Translations`）が持つ。語は言語ごとに 1 回だけ持ち、絵文字は語の番号で指す。地域の言語（`de-CH` など）は、親の言語と違うものだけを持つ。肌の色の付いた形とその名前は、表に持たず組み立てる（名前は CLDR のつなぎ方 `{0}: {1}`）
+- **要る言語だけが実行ファイルに残る（提案）:** `PrimitiveStrings` の internal の仮想のプロパティ `EmojiNames` を、言語ごとの `PrimitiveStrings` の子クラスが上書きする。アプリが宣言しない言語の子クラスは実行ファイルに残らない（§4.11「つなぎ方」）ので、その名前も残らない。絵文字の選択を使わないアプリでは、このプロパティを誰も呼ばないので、どの表も残らない。子クラスは生成器が書くので、生成器はロケールのクラスを `partial` で書く。CLDR に注記の無い `bo` と `gsw` は、英語の名前になる。大きさは §0 の「Dependency Decision Matrix」と `docs/benchmarks/b8-emoji-size.md` に書いた
+- **格子（決定（12 巡目））:** 行 P02e2 のタイルの仮想化の上に作る。組の見出しを持つ GridView（上の「GridView」）で、選択は持たず、クリック・Enter・Space で選ぶ。セルは 40 × 40 で、絵文字を 24 で描く（[PR #1616 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1616#issuecomment-7973741767) で決定）。横に入るだけ並べる（提案）
+- **組と見出し（[Issue #1324 の 2026-12-22 の「絵文字の一覧の組と見出し」](https://github.com/YUKIKEDA/XylemUI/issues/1324) で決定）:** `emoji-test.txt` の最初の 2 組（Smileys & Emotion と People & Body）を 1 つにまとめ、8 組にする。英語の見出しは手で書く（Smileys & People、Animals & Nature、Food & Drink、Travel & Places、Activities、Objects、Symbols、Flags）。ほかの言語は、CLDR の `characterLabels.json`（`cldr-misc-full`）の `smileys_people`・`animals_nature`・`food_drink`・`travel_places`・`activities`・`objects`・`symbols`・`flags` を使う。CLDR の `annotations` は組の名前を持たない。最初の 2 組を別々に指す名前は `characterLabels.json` にも無い。CLDR の名前は文の途中に置く形（フランス語の "activités"）が多いので、先頭の字を大文字にする（トルコ語とアゼルバイジャン語の i は İ、ジョージア語はそのまま。提案）。CLDR に訳が無く英語が入っている言語（`ug`）は、手で書いた英語の見出しになる（提案）
 - **英語の注記でも探す（問い 9 で決定）:** 今の言語の注記と英語の注記の両方で探す。GTK 4.18.6 も同じである（`gtk/gtkemojichooser.c` 911〜917 行目）。英語は行 LC4 の言語に入っているので、同梱するデータは増えない
-- **肌の色（問い 10 で決定）:** 肌の色を持つ絵文字ごとに、5 つの違いを小さな一覧で出す。GTK と同じである（`gtkemojichooser.c` 497〜531 行目）。キーでは、アプリケーションキーと Shift+F10 で開く（提案）
-- **最近使った項目（提案）:** コマンドパレットと同じく、部品が持ち、保存はアプリに任せる。数の既定は 21 で、GTK の `MAX_RECENT`（`7*3`、`gtkemojichooser.c` 330 行目）と同じである
-- **測ること（決定（12 巡目）。行 B8 の残っていることの 3）:** データを入れる前と後の NativeAOT の実行ファイルの大きさを、§0 の「Dependency Decision Matrix」の行に書く。測るのは、絵文字の選択の実装の PR の最初である
+- **合わせ方（[Issue #1324 の 2026-12-22 の「絵文字の検索の合わせ方」](https://github.com/YUKIKEDA/XylemUI/issues/1324) で決定）:** 打った語が、名前か検索の語の中の語の始まりに合えば、見つかったとする。空白で語を分けない文字では、語の途中にも合わせる（「振る」で「手を振る」が見つかる）。その文字は、Unicode の Line_Break が ID・CJ・SA の字（漢字、かな、タイ・ラオ・クメール・ミャンマーの文字など）とする（提案。UAX #14 で、辞書か字ごとに行を分ける字の組である）。韓国語は空白で語を分けるので、語の始まりだけに合わせる
+  - **複数の語（提案）:** 空白か記号で分けた語のすべてが合う絵文字だけを残す。順は問わない。GTK も同じで（`match_tokens`、`gtkemojichooser.c` 852〜876 行目）、名前・検索の語 × 今の言語・英語の 4 つの一覧のどれか 1 つの中で、すべての語が合うことを求める。XylemUI は、1 つの言語の中では名前と検索の語を合わせて見て、2 つの言語にはまたがらない。使う人には、ある語が名前と検索の語のどちらにあるかが見えないからである。33 個目からの語は見ない
+  - **字の違い（提案）:** 大文字と小文字は区別しない。記号の付いた字は、コマンドパレットの「アクセントの正規化」と同じ規則と同じ表（`LatinLetters`）で読む
+  - **並び（提案）:** 見つかった絵文字は一覧の順のままで、組の見出しも残す（GTK と同じ）。「最近使ったもの」の組は、検索の間は出さない。同じ絵文字が 2 回並ぶのを避けるためである。合うものが無い時は、PropertyGrid と同じ文（`noResultsFound`）を出し、読み上げソフトに伝える
+- **描けない絵文字（[Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7949851237) で決定）:** フォントが正しく描けない絵文字は並べない。検索、肌の色の一覧、アプリが渡した「最近使ったもの」でも出さない。1 つも残らない組は、見出しも出ない。描けるかは、文字の描画と同じく最初の文字のフォントで整形した結果で決める。欠けた字形が無く、部品がつながっていれば描けるとする。部品が 2 つ以上ある絵文字で、ある部品が 1 つだけの時と同じ字形のまま幅を持って残れば、つながっていないとする。Windows の国旗は文字 2 つの字形のままになるので、これで外れる。家族や恋人は、Windows のフォントが人ごとの専用の字形を重ねて 1 つの絵にするので、字形がいくつあっても残る（この決め方は [Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7959160473) で決定）。答えはプロセスで 1 回だけ作り、フォントの提供元かアプリのフォントが変わるまで使う。テストのフォント（`TestFontProvider`）は OS のフォントの代わりなので、その下ではすべて描けるとする（提案）。確かめるのは、開いた時に最初の 120 個（幅 400、高さ 500 の一覧で見える 100 個より多い）で、残りは UI スレッドの 1 回の処理ごとに 160 個である。全部終わったら、一覧に 1 度で足す（提案）。最初に並べる数は、この後の PR で、一覧の大きさに合わせて入る数にする（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1616#issuecomment-8014213379)。行 B8 の残っていることの 4）。120 個のままだと、大きな一覧では、残りを並べるまで下が空く。すべてを 1 度に確かめると、最初のフレームの中央値が約 20 ms になる。160 個ずつに分けると 9.7 ms だった（`docs/benchmarks/b8-emoji-picker.md`）。Windows 11 26300 の Segoe UI Emoji 1.70 では、1,923 個のうち 288 個を並べない（旗 262 個とほか 26 個）
+- **組へ飛ぶボタン（[Issue #1324](https://github.com/YUKIKEDA/XylemUI/issues/1324) の 2026-12-23 のコメントで決定）:** 一覧の下に、組ごとのボタンを 1 列に並べる。GTK と同じ場所である（`gtkemojichooser.ui` の 221 行目から）。先頭は「最近使ったもの」で、その後に 8 組が続く。押すと、その組の見出しが一覧の一番上に来る。一覧が終わりに着いて見出しが上まで来ない組では、見出しが見える所まで動く
+  - **今の組:** 一覧の一番上に見えている行の組を、今の組とする。一覧の終わりでは、最後に押したボタンの組の見出しが見えていれば、その組にする。旗のように短い最後の組を押した時に、手前の組が今の組に見えるのを避けるためである（提案）
+  - **キーと読み上げ:** 左右の矢印はボタンの間を移るだけで、一覧は動かない。Enter・Space・クリックで飛ぶ（決定）。Tab で止まるのは 1 回だけで、今の組のボタンに止まる。Home と End は両端へ移る。役は Toolbar と Button で、今の組のボタンに「現在の項目」の印（`SemanticsCurrent.True`）を付ける。飛んでもフォーカスは動かず、次に一覧へ入ると、その組の最初の絵文字に止まる。GTK の Ctrl+N と Ctrl+P（1392〜1395 行目）は、アプリのキーとぶつかりやすいので入れない（矢印とクリックのほかは提案）
+  - **検索の間:** 列は出したままで、合う絵文字の無い組のボタンは使えない状態にする（決定）。「最近使ったもの」のボタンは、検索の間と、1 つも使っていない時に使えない（提案）
+  - **Primitive の見た目（提案）:** ボタンの中身は、その組の最初の絵文字にする。「最近使ったもの」は U+1F552（3 時の時計）にする。Fluent はアイコンにする（下の「Theme」）
+- **肌の色（問い 10 で決定）:** 肌の色を持つ絵文字ごとに、5 つの違いを小さな一覧で出す。GTK と同じである（`gtkemojichooser.c` 497〜531 行目）。マウスでは右ボタン、タッチとペンでは長押し、キーではアプリケーションキーと Shift+F10 で開く（提案）。読み上げソフトには、開けるセルとして見せる。一覧は Flyout で、左右のキーで動き、選ぶと閉じる。Flyout とそのハンドラーは部品に 1 つだけ作り、押されたセルに合わせて開く。セルごとに持つと、スクロールで作るセルの割り当てが増えるからである（`PopupBlock.AddAnchor`・`OpenAt`）
+- **最近使った項目（提案）:** コマンドパレットと同じく、部品が持ち、保存はアプリに任せる。数の既定は 21 で、GTK の `MAX_RECENT`（`7*3`、`gtkemojichooser.c` 330 行目）と同じである。肌の色の付いた形は、その形のまま覚える。一覧に無い文字は出さない
+  - **いつ載るか（[Issue #1324 の 2026-12-22 の決定](https://github.com/YUKIKEDA/XylemUI/issues/1324)）:** 選んだ絵文字は、次に一覧を作る時（検索の文字が変わった時か、開き直した時）に載る。選んだ時に並びを変えると、続けて押した時に、見えていたものと違う絵文字が入ることがあるからである。アプリへの知らせ（`OnUsed`）はすぐに届く。GTK はすぐに載せるが、「最近使ったもの」の組から選んだ時は並びを変えない（446〜447 行目）。GTK は選ぶと閉じ、Ctrl を押していれば開いたままにする（427・452〜453 行目）。XylemUI の部品は、Flyout の中で使う時も閉じず、閉じるかはアプリが決める（[PR #1616 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1616#issuecomment-7973741767) で決定）
+- **見た目の口（提案）:** `Cell` はセルの中身を作る（既定は絵文字の文字）。`Panel` は肌の色の一覧を包む。絵文字の選択そのものは、アプリが置いた場所に入る部品で、ポップアップではない
+- **測ること（決定（12 巡目）。行 B8 の残っていることの 3）:** データを入れる前と後の NativeAOT の実行ファイルの大きさを、§0 の「Dependency Decision Matrix」の行に書く。結果は `docs/benchmarks/b8-emoji-size.md`、フレームの時間と割り当ては `docs/benchmarks/b8-emoji-picker.md` にある
 
 **macOS へ書き出せる項目の形（決定（行 B8 の文）。形は問い 11 で決定）**
 
@@ -4452,7 +4467,7 @@ public static Element MenuBar(IReadOnlyList<AppSubmenu> menus);     // 作り手
 | `emojiPickerRecentLabel` | "Recently used" | 「最近使ったもの」 | 最近使った絵文字の組の見出し | Flutter の ARB に無い（英語と日本語だけ） |
 
 - どれも Flutter の ARB に対応する文が無いので、行 LC4 の決まりのとおり英語と日本語だけを持ち、ほかの言語は英語に落ちる
-- 「その他」のボタンは行 B5 の `moreButtonTooltip` を使う。絵文字の組の名前（`emoji-test.txt` の `# group:` の 10 個）は、この辞書の鍵にするか CLDR の注記から取るかを、絵文字の選択の実装の PR で決める（提案。CLDR の `annotations` は組の名前を持たないので、辞書の鍵になる見込みである。この見込みは実装の PR でデータを読んで確かめる）
+- 「その他」のボタンは行 B5 の `moreButtonTooltip` を使う。絵文字の組の名前は、この辞書でなく絵文字の名前の表が持つ（上の「組と見出し」）
 
 **テーマ（提案）**
 
@@ -4474,7 +4489,13 @@ public static Element MenuBar(IReadOnlyList<AppSubmenu> menus);     // 作り手
   | CommandBarFlyout の帯 | 帯のボタン・トグル・区切り・「その他」（上の行）。ラベルの位置の既定は `Collapsed`（アイコンだけ。文字は名前と Tooltip） | WinUI の `CommandBarFlyout_themeresources.xaml` 639 行目（`DefaultLabelPosition` Collapsed） |
   | CommandBarFlyout の一覧 | メニューの項目・チェックの印・区切り（上の行）、項目の間 2 | Fluent v9 の `MenuList` の並び（Theme.Fluent の `MenuList` と同じ） |
   | チェックとラジオの項目 | Fluent v9 の値 | `MenuItemCheckbox`・`MenuItemRadio` の styles（行は実装の 2 つ目の前にこの表へ書く） |
-  | パレット、ショートカットの入力、絵文字の格子 | Fluent v9 に部品が無い | Fluent 2 のトークン（面、線、余白、文字の大きさ）から組み、どのトークンから作ったかを書く |
+  | パレット、ショートカットの入力 | Fluent v9 に部品が無い | Fluent 2 のトークン（面、線、余白、文字の大きさ）から組み、どのトークンから作ったかを書く |
+  | 絵文字のセルと肌の色のセル | 40 × 40、絵文字 24（[PR #1616 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1616#issuecomment-7973741767) で決定）。subtle のアイコンだけの大きなボタンで、線 1、角丸 `borderRadiusMedium`、行の高さ 32（提案（オーナーの確認待ち）） | Fluent v9 に部品が無いので、`react-button/library/src/components/Button/useButtonStyles.styles.ts` 105〜114・190〜211・516〜520・536〜537 行目 |
+  | 絵文字の組の見出し | 高さ 32、左右の余白 8、`caption1Strong`、文字 `colorNeutralForeground3`、背景 `colorNeutralBackground1`（一覧の上に重なって残るので、背景を持つ。提案（オーナーの確認待ち）） | Fluent v9 の `MenuGroupHeader/useMenuGroupHeaderStyles.styles.ts` 13〜22 行目 |
+  | 肌の色の一覧の面 | メニューの面（上の「メニューの面」の行。提案（オーナーの確認待ち）） | Fluent v9 の `useMenuPopoverStyles.styles.ts` 13〜26 行目 |
+  | 絵文字の組のボタン | subtle のアイコンだけのボタン（32 × 32）。今の組は背景 `colorSubtleBackgroundSelected`、文字 `colorNeutralForeground2Selected`、アイコンを Filled にする（決定）。Tooltip に組の名前を出す（提案） | 上の「帯のトグル」の行と同じ。Tooltip は GTK も出す（`gtkemojichooser.ui` 221 行目から） |
+  | 組のアイコン（20） | `History`・`Emoji`・`AnimalPawPrint`・`Food`・`VehicleCar`・`SportSoccer`・`Lightbulb`・`Symbols`・`Flag`（決定） | Fluent System Icons（Theme.Fluent の `FluentIcons`） |
+  | 絵文字の検索の欄、スクロールバー、合うものが無い時の文 | Theme.Fluent の `SearchField`（medium）と `ScrollBarOptions`。文は `body1` の `colorNeutralForeground3`。欄・一覧・組の列の間は 8（提案） | 行 B3 と行 B1 の値 |
 
 **メニューバーの見た目（Issue #1324。値と名前は提案（オーナーの確認待ち））**
 
