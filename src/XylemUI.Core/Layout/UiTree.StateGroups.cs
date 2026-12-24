@@ -36,28 +36,49 @@ internal sealed partial class UiTree
             return;
         }
 
+        bool showedOld = false;
+        bool showsNew = false;
         if (GroupLookNodes > 0)
         {
             // The looks that resolved to the old mark resolve to the nearest ancestor with the old key now.
             if (old is not null && input.GroupDependents > 0)
             {
-                CountOn(MarkAbove(node, old), input.GroupDependents);
+                NodeHandle above = MarkAbove(node, old);
+                CountOn(above, input.GroupDependents);
+                CountShowsOn(above, input.GroupShowDependents);
+                showedOld = input.GroupShowDependents > 0;
             }
 
             input.GroupDependents = 0;
+            input.GroupShowDependents = 0;
             if (group is not null)
             {
-                int count = CountBelow(node, group);
+                (int count, int shows) = CountBelow(node, group);
                 if (count > 0)
                 {
-                    CountOn(MarkAbove(node, group), -count);
+                    NodeHandle above = MarkAbove(node, group);
+                    CountOn(above, -count);
+                    CountShowsOn(above, -shows);
                     input.GroupDependents = count;
+                    input.GroupShowDependents = shows;
+                    showsNew = shows > 0;
                 }
             }
         }
 
         input.Group = group;
         Invalidation.Invalidate(this, node, ChangeKind.Color);
+
+        // The looks that set a visibility resolve to another mark now, whose states may differ (design §2.13, "状態の間だけ見せる").
+        if (showedOld)
+        {
+            ShowDependents(node, old!);
+        }
+
+        if (showsNew)
+        {
+            ShowDependents(node, group!);
+        }
     }
 
     /// <summary>
@@ -69,7 +90,7 @@ internal sealed partial class UiTree
     /// <param name="group">The key of the ancestor's mark.</param>
     /// <param name="state">One of the nine states a group passes on: every state but <see cref="PseudoState.Disabled"/>.</param>
     /// <param name="style">The look, or <see langword="null"/>.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public void SetGroupStyle(NodeHandle node, StateGroup group, PseudoState state, PaintStyle? style)
     {
         ArgumentNullException.ThrowIfNull(group);
@@ -95,6 +116,13 @@ internal sealed partial class UiTree
         }
         else if (!sameKey)
         {
+            // The looks of the old key that set a visibility leave its mark's count with them.
+            if (states.GroupShows)
+            {
+                states.GroupShows = false;
+                CountShowsOn(MarkAbove(node, oldKey!), -1);
+            }
+
             looks.Clear();
             looks.Key = group;
         }
@@ -118,6 +146,7 @@ internal sealed partial class UiTree
         }
 
         Invalidation.Invalidate(this, node, ChangeKind.Color);
+        ShowLooksChanged(node);
     }
 
     /// <summary>
@@ -157,11 +186,12 @@ internal sealed partial class UiTree
         }
     }
 
-    // The descendants of node with a look of group whose nearest marked ancestor would be node: a descendant marked with group holds
-    // the looks below it, and is counted for its own look alone.
-    private int CountBelow(NodeHandle node, StateGroup group)
+    // The descendants of node with a look of group whose nearest marked ancestor would be node, and those of them whose looks set a
+    // visibility: a descendant marked with group holds the looks below it, and is counted for its own look alone.
+    private (int Count, int Shows) CountBelow(NodeHandle node, StateGroup group)
     {
         int count = 0;
+        int shows = 0;
         for (NodeHandle child = Nodes.GetRef(node).FirstChild; !child.IsNone; child = Nodes.GetRef(child).NextSibling)
         {
             GroupWalks++;
@@ -169,15 +199,18 @@ internal sealed partial class UiTree
             if (c.Visual?.States is { Grouped: true } states && ReferenceEquals(states.Group!.Key, group))
             {
                 count++;
+                shows += states.GroupShows ? 1 : 0;
             }
 
             if (!ReferenceEquals(c.Input?.Group, group))
             {
-                count += CountBelow(child, group);
+                (int below, int showsBelow) = CountBelow(child, group);
+                count += below;
+                shows += showsBelow;
             }
         }
 
-        return count;
+        return (count, shows);
     }
 
     /// <summary>
@@ -223,7 +256,9 @@ internal sealed partial class UiTree
                 {
                     if (!inside)
                     {
-                        Nodes.GetRef(at).Input!.GroupDependents += delta;
+                        NodeInput input = Nodes.GetRef(at).Input!;
+                        input.GroupDependents += delta;
+                        input.GroupShowDependents += states.GroupShows ? delta : 0;
                     }
 
                     break;
@@ -233,6 +268,12 @@ internal sealed partial class UiTree
                 {
                     inside = false;
                 }
+            }
+
+            // A look that sets a visibility follows the mark it resolves to now (design §2.13, "状態の間だけ見せる").
+            if (delta > 0 && states.GroupShows)
+            {
+                Show(node);
             }
         }
 

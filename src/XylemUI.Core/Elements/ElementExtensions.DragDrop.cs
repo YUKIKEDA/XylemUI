@@ -85,7 +85,7 @@ public static partial class ElementExtensions
     /// <param name="element">The node.</param>
     /// <param name="style">The values that replace the node's while a drag it takes is over it.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public static Element DragOver(this Element element, PaintStyle style)
     {
         element.TreeOrThrow().SetDragOverStyle(element.Node, style);

@@ -8,11 +8,17 @@ namespace Todo;
 /// <summary>
 /// The todo list of row V3c (design §2.7, "How it is checked"): a heading with the number of items and of the items left, a field
 /// and the button that add an item of the name typed (row P02b, design §4.9, "Todo"), the buttons that filter the list and reverse
-/// its order, and the items in a scroll view, each a button that marks it done and one that removes it after a dialog asks. The field
-/// has a context menu (row P02d, design §4.9, "The context menu").
+/// its order, and the items in a scroll view, each a button that marks it done and one that removes it after a dialog asks, shown
+/// only while the row is hovered or has the focus within (row G1, design §13.3, "一覧の行の小さなボタン"; TodoMVC's <c>.destroy</c>).
+/// The field has a context menu (row P02d, design §4.9, "The context menu").
 /// </summary>
 public static class TodoApp
 {
+    // The key of the rows' marks, which the remove buttons' looks follow (design §2.13, "状態の間だけ見せる"), and the look that
+    // shows a button.
+    private static readonly StateGroup RowGroup = new();
+    private static readonly PaintStyle Shown = new() { Visibility = Visibility.Visible };
+
     /// <summary>
     /// Gets the background of the buttons, which the tests read and the startup measurement watches for.
     /// </summary>
@@ -199,10 +205,11 @@ public static class TodoApp
     }
 
     // An item's row: dragged by its number onto another row, it moves there; dragged out of the window, it is its name as text for
-    // the OS (design §7, "Drag and drop"). The row under the drag is lighter.
+    // the OS (design §7, "Drag and drop"). The row under the drag is lighter. The row is the mark of its remove button's looks.
     private static Element ItemRow(TodoModel model, IReadOnlySignal<TodoItem> item) =>
         Row(ItemButton(model, item), RemoveButton(model, item))
             .Gap(4)
+            .StateGroup(RowGroup)
             .DragSource(
                 () => item.Get().Id,
                 new DragSourceOptions
@@ -235,7 +242,13 @@ public static class TodoApp
             )
             .Foreground(Computed.Create(() => item.Get().Done ? DoneColor : TextColor));
 
-    private static Element RemoveButton(TodoModel model, IReadOnlySignal<TodoItem> item) => Styled(Text("×"), () => model.AskToRemove(item.Get().Id));
+    // The button that removes an item: hidden, it keeps its place, and its row's hover or the focus within the row shows it. Hidden,
+    // it is not hit and is not in the accessibility tree, but stays in the order of Tab, so that the focus that comes to it shows it.
+    private static Element RemoveButton(TodoModel model, IReadOnlySignal<TodoItem> item) =>
+        Styled(Text("×"), () => model.AskToRemove(item.Get().Id))
+            .Visibility(Visibility.Hidden)
+            .GroupHovered(RowGroup, Shown)
+            .GroupFocusWithin(RowGroup, Shown);
 
     // A filter's button: chosen, it has a darker background.
     private static Element FilterButton(TodoModel model, TodoFilter filter, string label) =>

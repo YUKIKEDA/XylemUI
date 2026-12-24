@@ -997,7 +997,7 @@ public static partial class ElementExtensions
     /// <param name="element">The node.</param>
     /// <param name="style">The values that replace the node's while the pointer is over it.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public static Element Hovered(this Element element, PaintStyle style)
     {
         element.TreeOrThrow().SetHoveredStyle(element.Node, style);
@@ -1010,7 +1010,7 @@ public static partial class ElementExtensions
     /// <param name="element">The node.</param>
     /// <param name="style">The values that replace the node's while the left button is down on it.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public static Element Pressed(this Element element, PaintStyle style)
     {
         element.TreeOrThrow().SetPressedStyle(element.Node, style);
@@ -1025,7 +1025,7 @@ public static partial class ElementExtensions
     /// <param name="element">The node.</param>
     /// <param name="style">The values that replace the node's while it is checked.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public static Element Checked(this Element element, PaintStyle style)
     {
         element.TreeOrThrow().SetCheckedStyle(element.Node, style);
@@ -1040,7 +1040,7 @@ public static partial class ElementExtensions
     /// <param name="element">The node.</param>
     /// <param name="style">The values that replace the node's while it is selected.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public static Element Selected(this Element element, PaintStyle style)
     {
         element.TreeOrThrow().SetSelectedStyle(element.Node, style);
@@ -1055,7 +1055,7 @@ public static partial class ElementExtensions
     /// <param name="element">The node.</param>
     /// <param name="style">The values that replace the node's while a popup is open against it.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public static Element Open(this Element element, PaintStyle style)
     {
         element.TreeOrThrow().SetOpenStyle(element.Node, style);
@@ -1068,7 +1068,7 @@ public static partial class ElementExtensions
     /// <param name="element">The node.</param>
     /// <param name="style">The values that replace the node's while the focus is in its subtree.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public static Element FocusWithin(this Element element, PaintStyle style)
     {
         element.TreeOrThrow().SetFocusWithinStyle(element.Node, style);
@@ -1081,7 +1081,7 @@ public static partial class ElementExtensions
     /// <param name="element">The node.</param>
     /// <param name="style">The values that replace the node's while it has the focus.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public static Element Focused(this Element element, PaintStyle style)
     {
         element.TreeOrThrow().SetFocusedStyle(element.Node, style);
@@ -1095,7 +1095,7 @@ public static partial class ElementExtensions
     /// <param name="element">The node.</param>
     /// <param name="style">The values that replace the node's while its focus shows.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public static Element FocusVisible(this Element element, PaintStyle style)
     {
         element.TreeOrThrow().SetFocusVisibleStyle(element.Node, style);
@@ -1128,7 +1128,7 @@ public static partial class ElementExtensions
     /// <param name="style">The values that replace the node's while the marked ancestor is hovered: while the pointer is over it or one of its descendants.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public static Element GroupHovered(this Element element, StateGroup group, PaintStyle style)
     {
         element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.Hovered, style);
@@ -1145,7 +1145,7 @@ public static partial class ElementExtensions
     /// <param name="style">The values that replace the node's while the marked ancestor is pressed: while the left button is down on it or one of its descendants.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public static Element GroupPressed(this Element element, StateGroup group, PaintStyle style)
     {
         element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.Pressed, style);
@@ -1162,7 +1162,7 @@ public static partial class ElementExtensions
     /// <param name="style">The values that replace the node's while the marked ancestor is checked: while it is checked.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public static Element GroupChecked(this Element element, StateGroup group, PaintStyle style)
     {
         element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.Checked, style);
@@ -1179,7 +1179,7 @@ public static partial class ElementExtensions
     /// <param name="style">The values that replace the node's while the marked ancestor is selected: while it is a selected row.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public static Element GroupSelected(this Element element, StateGroup group, PaintStyle style)
     {
         element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.Selected, style);
@@ -1196,7 +1196,7 @@ public static partial class ElementExtensions
     /// <param name="style">The values that replace the node's while the marked ancestor is open: while a popup is open against it.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public static Element GroupOpen(this Element element, StateGroup group, PaintStyle style)
     {
         element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.Open, style);
@@ -1213,7 +1213,7 @@ public static partial class ElementExtensions
     /// <param name="style">The values that replace the node's while the marked ancestor is drag-over: while a drag is over it.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public static Element GroupDragOver(this Element element, StateGroup group, PaintStyle style)
     {
         element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.DragOver, style);
@@ -1230,7 +1230,7 @@ public static partial class ElementExtensions
     /// <param name="style">The values that replace the node's while the marked ancestor is focus-within: while the focus is in its subtree.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public static Element GroupFocusWithin(this Element element, StateGroup group, PaintStyle style)
     {
         element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.FocusWithin, style);
@@ -1247,7 +1247,7 @@ public static partial class ElementExtensions
     /// <param name="style">The values that replace the node's while the marked ancestor is focused: while it has the focus.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public static Element GroupFocused(this Element element, StateGroup group, PaintStyle style)
     {
         element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.Focused, style);
@@ -1264,7 +1264,7 @@ public static partial class ElementExtensions
     /// <param name="style">The values that replace the node's while the marked ancestor is focus-visible: while its focus shows.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public static Element GroupFocusVisible(this Element element, StateGroup group, PaintStyle style)
     {
         element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.FocusVisible, style);
@@ -1577,7 +1577,7 @@ public static partial class ElementExtensions
     /// <param name="element">The node.</param>
     /// <param name="style">The values that replace the node's while it is disabled.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public static Element Disabled(this Element element, PaintStyle style)
     {
         element.TreeOrThrow().SetDisabledStyle(element.Node, style);
