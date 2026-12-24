@@ -2635,7 +2635,7 @@ public static Element NavigationView<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> 
 // 状態はシグナルで渡す（行 B3 の TabLook と同じ理由）。IsChildSelected は Q7、Mode は今のモード（Auto を解いた値）
 public readonly record struct NavigationItemLook<T>(IReadOnlySignal<T> Item, int Level, NavigationItemKind Kind,
     IReadOnlySignal<bool> IsSelected, IReadOnlySignal<bool> IsChildSelected, IReadOnlySignal<bool> IsExpanded,
-    IReadOnlySignal<NavigationViewMode> Mode);
+    IReadOnlySignal<NavigationViewMode> Mode, IReadOnlySignal<NavigationItemPlacement> Placement);
 
 public sealed record NavigationViewOptions<T, TKey> where TKey : notnull
 {
@@ -2658,6 +2658,9 @@ public sealed record NavigationViewOptions<T, TKey> where TKey : notnull
     public Func<Element>? Leading { get; init; }               // 上の形の帯の前
     public Func<Element>? Trailing { get; init; }              // 上の形の帯の後ろ
     public Func<Element>? PaneToggleIcon { get; init; }        // 開閉のボタンの中身。ボタンは部品が作る（Q11）
+    public Func<Element, Element>? FlyoutPanel { get; init; } // 子の Flyout と「その他」のメニューの面（実装の 9a の問い 5）
+    public ScrollBarOptions? ScrollBars { get; init; }        // ペインの 2 つの一覧の ScrollBar。null はほかの部品と同じ既定
+    public Func<Element>? FooterSeparator { get; init; }      // 2 つの一覧が収まらない時に、間に出す線。null は無し
     public Func<Element>? MoreIcon { get; init; }              // 上の形の「その他」のボタンの中身（Q10）
     public Func<IReadOnlySignal<NavigationViewMode>, Element, Element>? Pane { get; init; }   // ペインの箱の見た目。中身を受けて包む
     public Func<SplitterLook, Element>? Splitter { get; init; }   // Resizable の区切りの線（行 B3 と同じ口）
@@ -2760,7 +2763,7 @@ public sealed record TabOverviewOptions<T>
     2. 帯の数え方（T2）: 帯の主と下の一覧は役 Tab（向きは横）で、`SizeOfSet` は帯が見せている項目の数、項目の `PositionInSet` は帯の中で見せている項目の順である。見出しで数え直さない。WinUI は帯の一覧の見えている項目だけを数え、見出しで数え直す（`NavigationViewItemAutomationPeer.cpp` 279〜310 行目）。AccessKit は数を入れ物から読み（accesskit_consumer の `node.rs` 629〜641 行目）、帯の項目は Overflow の箱の子なので見出しごとの Group の箱に入れられず、数え直すと数と順が合わなくなる
     3. 「その他」のメニューの中（T3）: 隠した子を帯の順に、左の形と同じ一覧（List・ListItem、見出しの後は Group）で並べ、子を持つ項目はメニューの中で開け閉めする。メニューの中で子を持たない項目を選ぶと、メニューを閉じる。WinUI はメニューの中の項目も TabItem にする（`NavigationViewItemAutomationPeer.cpp` 238〜242 行目の `IsOnTopNavigation` は TopOverflow を含む）が、縦に並ぶメニューの一覧なので左の形にそろえた。子をメニューの中で開くのは WinUI と同じである（`NavigationViewItem.cpp` 1080〜1083 行目の `ShouldRepeaterShowInFlyout` は帯の主の一覧だけ）
     4. 「その他」のボタン（T4）: 部品が作るボタンで、中身を `MoreIcon` で受ける。Tab の止まりを 1 つ持ち、帯の左右の矢印は届かない。メニューはボタンの下に右の端をそろえて出す（WinUI の `NavigationView.xaml` 241 行目の `BottomEdgeAlignedRight`）。ツールチップは名前と同じ `moreButtonTooltip` である（`NavigationView.cpp` 548〜553 行目）
-    5. 見た目の関数が知る置き場所（T5）: 帯とメニューの項目は同じ `item` の関数で作り、`NavigationItemLook.Mode` はどちらも `Top` である。区切りを帯で縦、メニューで横に描く（#1352 の問い 6-3）には、見た目の関数が置き場所を知る必要がある。PR #1394 の問い 10（`NavigationItemLook` に入れるペインの状態）と一緒に、実装の 9 つ目（Fluent の見た目）で決める（T5 は、この PR では決めず実装の 9 つ目へ送ることを決めた）
+    5. 見た目の関数が知る置き場所（T5）: 帯とメニューの項目は同じ `item` の関数で作り、`NavigationItemLook.Mode` はどちらも `Top` である。区切りを帯で縦、メニューで横に描く（#1352 の問い 6-3）には、見た目の関数が置き場所を知る必要がある。PR #1394 の問い 10（`NavigationItemLook` に入れるペインの状態）と一緒に、実装の 9 つ目（Fluent の見た目）で決める（T5 は、この PR では決めず実装の 9 つ目へ送ることを決めた）。実装の 9a が `NavigationItemLook.Placement` で知らせる（下の「テーマ」）
 - **ペインの口とボタン（Q11 で決定）:** 口は `PaneHeader`・`PaneFooter`・`PaneSearch`・上の形の帯の `Leading`・`Trailing` である。開閉のボタンは部品が作り、中身のアイコンを `PaneToggleIcon` で受ける。名前は行 LC4 の文言（下の「文言」）で、行 B3 の閉じるボタンと同じ形である。戻るボタンは持たず、行 NS1 が `PaneHeader` か中身の側に置く。WinUI は戻るボタン（`NavigationView.idl` 244〜248 行目）、`PaneHeader`・`PaneCustomContent`・`ContentOverlay`（264〜268 行目）、`AutoSuggestBox`（206 行目）、`IsPaneToggleButtonVisible`（191〜192 行目）を持つ。戻る履歴を NavigationView に入れる形は 11 巡目で退けた
 - **a11y とキー（Q9 で決定）:** 下の「a11y の役と状態」と「キー」の表のとおりである。選択はフォーカスに付いて動かない。WinUI の `SelectionFollowsFocus` の既定も Disabled である（`NavigationView.idl` 271〜272 行目）
 
@@ -2923,7 +2926,7 @@ public sealed record TabOverviewOptions<T>
   - 閉じた後の GPU のメモリ（[問い 9](https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947158083)）: 絵のテクスチャを放したフレームの終わりに、レンダラが `ID3D11DeviceContext::Flush` を 1 回呼ぶ。絵を放さないフレームでは呼ばない。放すだけでは、ドライバがメモリを持ち続け、開閉のたびに増える（`docs/benchmarks/b5-tab-overview.md`）。画面に出す窓では測っていない
   - 実装で出た 4 つの選択（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947738634)、2026-12-22）:
     - フォーカス: 探して選んだタブのカードが無い時は最初のカードへ、カードが 1 枚も無い時は探す欄へ動かす
-    - 動きのある Stack: 子が入れ替わる動きの間は、まだ描いていない絵を描かず、動きが終わってから描く。前に描いた、選んだタブの絵は、動きの間も描き直す。中身のスワイプ（指に付いて動く間と、離した後のばね）も、この動きに入る
+    - 動きのある Stack: 子が入れ替わる動きの間は、まだ描いていない絵を描かず、動きが終わってから描く。前に描いた、選んだタブの絵は、動きの間も描き直す。中身のスワイプ（指に付いて動く間と、離した後のばね）も、この動きに入る（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7953103608)、2026-12-22）
     - スワイプで中身ができたタブ（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7948858948)、2026-12-22）: スワイプは隣の中身を作る。離して元へ戻り、一度も選ばれなかったタブも、中身があるので絵を出す。問い C が題名のカードのままにするのは、描く中身が無いタブである
     - `Flush` は、閉じた時だけでなく、絵のテクスチャを放したどのフレームでも呼ぶ（タブが減った時、窓の大きさが変わって絵を作り直した時）
     - `CreateTab` だけを渡して `CreateTabIcon` を渡さない時は、新しいタブのボタンの中身を空にする（読み上げの名前は付く。絵は、実装の 9 つ目で Fluent の側が付ける）
@@ -2986,7 +2989,7 @@ public sealed record TabOverviewOptions<T>
     6. `Resizable` の区切りの最小は `CompactPaneLength` で、最大は無い。ペインの区画をたためる区画（`SplitPane.Collapsible`）にするので、区切りはペインの幅を読み、Home はペインを最小にし、Enter（`splitter::ToggleCollapse`）はペインを帯に閉じる
     7. 最小の形の開閉のボタンは、中身の左上に重ねて置く。`PaneSearch` はいつもペインの中に置く
     8. 帯の子の Flyout は、項目を包む役の無い箱に付ける。Flyout の基点は、Flyout が開いている間だけ開いていると読まれるので、項目に付けると、開いたペインで子を開いても閉じていると読まれる
-    - Flyout の面の見た目の口と、`NavigationItemLook` に入れるペインの状態（PR #1394 の問い 10）は、実装の 9 つ目（Fluent の見た目）で決める
+    - Flyout の面の見た目の口と、`NavigationItemLook` に入れるペインの状態（PR #1394 の問い 10）は、実装の 9a で `NavigationViewOptions.FlyoutPanel` と `NavigationItemLook.Placement` に決まった（下の「テーマ」）
   - **同じキーの項目（PR #1394 のレビューの O1）:** 同じキーが木の中に 2 回出た時は、後から出た項目をその下の項目ごと、選択を探す表からも描く一覧からも除き、変更ごとに `ErrorReporting` へ 1 回知らせる。行 B4 の Tree の同じキーの節（問い 42）と同じ扱いである。WinUI の NavigationView はキーを持たず、項目のオブジェクトで見分けるので、前例は無い
 
 - **キー（決定。置き場所は KM2 の規則。新しいキーは修飾キーの無いものだけを受ける（行 B1 の問い 13））:**
@@ -3045,9 +3048,72 @@ public sealed record TabOverviewOptions<T>
   | 上の形の区切り、見出しの余白 | 幅 1・高さ 24・余白 3,0,4,0、見出しの左右の余白 12 | Fluent v9 に上の形が無く、WinUI の `NavigationView/NavigationView.xaml` 589〜595 行目と `NavigationView_themeresources.xaml` 224・230・249 行目（設計の 3 つ目の PR #1352 の問い 6 で決定） |
   | PipsPager の点 | 8 × 8、選んだ点は幅 16 | Fluent v9 の Carousel の点（`react-carousel/library/src/components/CarouselNavButton/useCarouselNavButtonStyles.styles.ts` 20〜21 行目の `spacingHorizontalS`・`spacingVerticalS`、66・75 行目の `spacingHorizontalL`） |
   | PagerControl | WinUI の値 | WinUI の `PagerControl` の themeresources（行は実装の PR の前にこの表へ書く） |
-  | BreadcrumbBar | Fluent v9 の値 | Fluent v9 の `react-breadcrumb`（行は同じ） |
+  | BreadcrumbBar | 下の「BreadcrumbBar の見た目」 | Fluent v9 の `react-breadcrumb` |
   | ステータスバー | Fluent 2 のトークン | 線、余白、文字の大きさのトークンから組み、どのトークンから作ったかを書く |
 
+  - **NavigationView の見た目（実装の 9a。問い 1〜12 は 2026-12-22 にオーナーが決定。1〜8 は [Issue #1258 のコメント 7947844816](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7947844816)、9〜12 は [同 7948040131](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7948040131)）:** 下の行番号は、fluentui f9720c35 の `react-nav/library/src/components/sharedNavStyles.styles.ts`（S）と、microsoft-ui-xaml 3f2cbed9 の `NavigationView/NavigationView_themeresources.xaml`（N）である
+
+    | 値 | 数 | 写す元 |
+    | --- | --- | --- |
+    | 左の項目 | 高さ 40（上下 10、body1 の行 20）。`NavigationDensity.Small` は上下 4 で 28。角は borderRadiusMedium | S 33〜57・69〜71 行目 |
+    | 項目の地と文字 | colorNeutralBackground4 とその Hover・Pressed、colorNeutralForeground2。選んだ項目は body1Strong | S 9〜26・33〜57・79〜80 行目 |
+    | ペインの中の余白 | 項目の前 10、後 4、項目の間 2 | `NavDrawerBody` の styles 17〜22 行目 |
+    | 選んだ印（左） | 4 × 20、colorCompoundBrandForeground1、項目の地の 6 手前。100 ms（durationFaster、curveLinear）で現れ、滑らない | S 9〜26・87〜107 行目 |
+    | アイコン | 20。選ぶと塗りの形になり colorNeutralForeground2BrandSelected。文字との間は 16 | S 33〜57・118〜161 行目 |
+    | 子の字下げ | 1 段ごとに 36（2 段目の 46 − 10） | `NavSubItem` の styles 21〜30 行目。3 段目より深い所は決定（問い 12） |
+    | 山形 | 20、150 ms（durationFast、curveEasyEase）で回る | `NavCategoryItem` の styles 23〜28 行目、`useNavCategoryItem.tsx` 19〜20 行目 |
+    | 見出し | caption1Strong、始まり 10、上下 8 | `NavSectionHeader` の styles 16〜19 行目 |
+    | フォーカスの輪 | strokeWidthThick、colorStrokeFocus2 | S 63〜65 行目 |
+    | 細い帯の項目 | 40 × 40、アイコンだけ。印は地の始まり | WinUI の帯 48（N 208 行目）とアイコンの箱 40。高さは決定（問い 1） |
+    | 上の帯の項目 | 地の高さ 44、間 8（左右 4 ずつ）。アイコンの前 12、文字まで 8、文字の後 12 | N 723〜740 行目の余白 4,2。**44 は読んだ値ではなく、帯の高さ 48 から上下の余白 2 ずつを引いた値** |
+    | 上の帯の山形 | 幅 40 の列に 12。アイコンのある項目では列の余白 −16 が文字の後ろの 12 と重なり、差し引き −4 | N 723〜740・893〜894 行目 |
+    | 上の帯の印 | 16 × 3、角 2、地の下の辺から 4 | N 903〜905 行目 |
+    | 開閉と「その他」のボタン | 40 × 40、枠なし、項目と同じ地の色 | `Hamburger` の styles 19〜27 行目、N 205〜268 行目 |
+
+    - **上の帯の印の動き（問い 2）:** 前の項目から新しい項目へ、600 ms で伸びてから縮む。初めの 1/3 で先の端が curveAccelerateMax で新しい項目に着き、残りで後ろの端が curveDecelerateMax で追う（WinUI の `NavigationView.cpp` 2410〜2460 行目。2 つの曲線は Fluent 2 のトークンと同じ値）。前の項目と新しい項目の印が同じ棒を描き、前の印は 1/3 から薄れる。フレームごとに変えるのは印の変換と不透明度だけで、layout も割り当ても無い。動いている途中で選択が変わると、棒が今ある所から動き直す。OS が動きを減らす設定の時、何も選ばれていなかった時、どちらかの項目が並んでいない時（「その他」の中など）は、動かずに新しい項目に出る
+    - **置き場所の知らせ（問い 4。#1487 の T5 と #1394 の問い 10 の答え）:** `NavigationItemLook.Placement` が、開いたペイン、細い帯、子の Flyout、上の帯、「その他」のメニューの 5 つを知らせる
+    - **アイコン（問い 6）:** 線と塗りの 2 つを `NavigationIcons` で受ける
+    - **Flyout と「その他」の面（問い 5・9）:** `NavigationViewOptions.FlyoutPanel` が一覧を面で包む。Fluent の既定は `Fluent.MenuList` と同じ面で、項目の地も colorNeutralBackground1 とその Hover・Pressed にする
+    - **ハイコントラスト（問い 7・10）:** 選んだ項目の地を Highlight、文字を HighlightText で塗る。左の印は地の内側の始まりに置く。外側に置くと、HighlightText の印がペインの地（Window）の上に来て見えないことがあるためである
+    - **ハイコントラストのホバー、押下、無効（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7957332174)、2026-12-23）:** ポインタを重ねた項目と押している項目も、地を Highlight、文字を HighlightText で塗る。WinUI と同じ形である（`NavigationView_themeresources.xaml` 142〜143 行目、`RevealBrush_themeresources.xaml` 408〜409 行目）。無効な選択中の項目は、地を塗らず、印を GrayText にする。WinUI は印を HighlightText のままにする（同 152・180 行目）ので、ここは WinUI と違う。塗らない地の上の HighlightText の印は、見えないことがあるためである
+    - **公開の名前（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7957714676)、2026-12-23）:** 名前も既定値も、次のとおりとする
+
+      | 名前 | すること | 元の名前 |
+      | --- | --- | --- |
+      | `NavigationItemPlacement`（`OpenPane`・`CompactPane`・`Flyout`・`TopBand`・`MoreMenu`） | 項目が今どこに出ているか（問い 4） | WinUI の内部の `NavigationViewRepeaterPosition`（`controls/dev/NavigationView/NavigationViewHelper.h` 14〜21 行目） |
+      | `NavigationItemLook.Placement` | 上の値の Signal | 無い（XylemUI の名前） |
+      | `NavigationViewOptions.FlyoutPanel` | Flyout と「その他」の一覧を面で包む関数（問い 5）。null の時、Primitives は包まず、Fluent は `Fluent.MenuList` の面で包む | 無い（XylemUI の名前） |
+      | `Fluent.NavigationView`（`icons`・`density` の引数。キーが struct と class の 2 つ） | Fluent の見た目の NavigationView。`icons` が null を返した項目はアイコンを持たない | WinUI の `NavigationView`、Fluent v9 の `NavDrawer` |
+      | `NavigationIcons`（`Regular`・`Filled`） | 線と塗りの 2 つのアイコン（問い 6） | Fluent のアイコンの regular と filled |
+      | `NavigationDensity`（既定の `Medium` は高さ 40、`Small` は 28） | 項目の上下の余白（問い 3） | Fluent v9 の `density`（`react-nav` の `Nav.types.ts` 14 行目） |
+      | `Fluent.BreadcrumbBar`（`label`・`size` の引数） | Fluent の見た目のパンくず | WinUI の `BreadcrumbBar`、Fluent v9 の `Breadcrumb` |
+      | `BreadcrumbSize`（`Small` は高さ 24、既定の `Medium` は 32、`Large` は 40） | パンくずの高さ、文字、アイコンの大きさ | Fluent v9 の `size`（`react-breadcrumb` の `Breadcrumb.types.ts` 42 行目） |
+
+    - **細い帯の見出し（問い 11）:** 文字だけを消し、高さを残す。WinUI は見出しの高さを 0 にする（`NavigationView.xaml` 548〜552 行目）ので、ここは WinUI と違う。残すのは、ペインを開け閉めしても下の項目が上下に動かず、ポインタの下の項目が変わらないようにするためである
+    - **ペインの高さ（実装の 9a で直した）:** ペインはビューと同じ高さで、`FooterItems` の一覧は下の端に付く。PR #1394 の形は、ペインを高さの決まらない箱に入れていて、`FooterItems` が主な一覧のすぐ下に付き、長い一覧はビューの外へはみ出して、スクロールしなかった。Drawer と、幅を変えられる形（`Resizable`）も同じだった
+    - **2 つの一覧の高さの分け方（WinUI の動き）:** WinUI と同じに分ける（NavigationView.cpp 1705〜1870 行の `UpdatePaneLayout`、microsoft-ui-xaml 3f2cbed9）。分ける高さは、ボタン・`PaneHeader`・`PaneSearch` を除いた残りである。下の組は `PaneFooter` と `FooterItems` の一覧を合わせたもの
+        - 両方が収まる時は、どちらも中身の高さになり、空きは間に入る
+        - 収まらず、片方が半分以下の時は、その片方が中身の高さになり、もう片方が残りを取ってスクロールする
+        - 収まらず、どちらも半分を超える時は、半分ずつになり、どちらもスクロールする
+        - 収まらない時だけ、間に線（`FooterSeparator`）を出す（同 1817〜1844 行）
+    - **WinUI との違い（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7954643707)、2026-12-22）:** WinUI は、上の 2 つ目と 3 つ目で下の一覧の上限から `PaneFooter` の高さを引かないので、`PaneFooter` があると合計が残りの高さを超える。XylemUI は引いて、合計を残りの高さに合わせる。はみ出した項目に届かなくなるのを避けるため。また、線は高さを取らず、下の組の上の端に重ねる。線の高さで収まる・収まらないが入れ替わり続けるのを避けるため。口の名前 `FooterSeparator` と、2 つの一覧の `ScrollBars` を公開することも、同じ記録で決まった
+    - **確かめていないこと:** WinUI の下の一覧は `VerticalAnchorRatio="1"`（NavigationView.xaml 380 行目）を持つ。開いた時に末尾から見せるかは、そのファイルからは分からない。XylemUI は先頭から見せる
+    - 高さは Grid の 3 段（中身の高さを上限とする段、残りを取る段、中身の高さを上限とする段）で決める。空きを上限のある段へ等しく配り、上限に届いた段の分をほかへ回す Grid の規則（CSS Grid §11.6）が、上の分け方と同じ結果になるので、レイアウトは 1 回で済む。0 から同じ割合で伸ばす Flex の列でも分け方は同じになるが、ビューの高さが中身で決まる時に一覧の高さが 0 になるので使わない
+    - 密度の口 `NavigationDensity` は、テーマの `Density` とは別である（問い 3）。上の帯と字下げは変えない。Fluent v9 も、小さい密度の子の始まりを 46 のままにする（`NavSubItem` の styles 53〜54 行目）
+  - **BreadcrumbBar の見た目（実装の 9a。fluentui f9720c35 の `react-breadcrumb`）:** 大きさは `BreadcrumbSize` の 3 つで、既定は Medium である
+
+    | 値 | Small | Medium | Large | 写す元 |
+    | --- | --- | --- | --- | --- |
+    | 項目の高さ | 24 | 32 | 40 | `useBreadcrumbButtonStyles.styles.ts` 72〜86 行目 |
+    | 左右の余白 | 6 | 6 | 8 | 同上 |
+    | 文字 | caption1 | body1 | body2 | 同上 |
+    | 今の場所の文字 | caption1Strong | body1Strong | subtitle2 | 同 98〜106 行目。ホバーと押下で変わらない |
+    | アイコンと山形 | 12 | 16 | 20 | 同 34〜45 行目（文字との間は 4）、`useBreadcrumbDivider.tsx` 73〜74 行目 |
+
+    - 項目の色は subtle のボタンと同じである（`useBreadcrumbButton.ts` 28〜33 行目）。項目と山形の間に余白は無い（`useBreadcrumbStyles.styles.ts` 16〜17 行目）
+    - ハイコントラストで重ねた項目と押している項目は、subtle のボタンと同じく、地を HighlightText、文字と太さ 1 の枠を Highlight にする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7957714676)、2026-12-23）。枠は左右の余白の内側に入れ、項目の幅は変えない。WinUI は文字の色だけを Highlight に変える（`BreadcrumbBar_themeresources.xaml` 72〜73 行目）
+    - 山形の色は colorNeutralForeground1 である。区切りは色を持たず（`useBreadcrumbDividerStyles.styles.ts` 14〜28 行目）、FluentProvider の文字の色を継ぐので、継承から導いた値である
+    - 「…」の一覧は `Fluent.MenuList` と `MenuItem` と同じ見た目にする（問い 8）
   - WinUI の値だけにする形（開いたペイン 320、`NavigationView.idl` 195〜200 行目。点 12 × 24、`PipsPager_themeresources.xaml` 92〜97 行目）は、行 B1 で写した Fluent v9 のボタンや文字の欄と寸法がそろわない（Q22）
 
 - **測ること（実装の PR。`bench` の規則のとおり、NativeAOT の Release で交互に 3 回以上、各側の最良。段ごとの時間と割り当てを書く）:** 場面は `XylemUI.E2E` に `navigation`・`overflow`・`breadcrumb`・`pager` を作る
@@ -3058,8 +3124,8 @@ public sealed record TabOverviewOptions<T>
   5. **定常のフレームの割り当て 0:** NavigationView の矢印、選択の変化（作り済みの中身へ）、開閉、上の形のあふれ、BreadcrumbBar の左右と幅の変化、PipsPager と PagerControl の矢印と選択のフレーム
   6. **初めて選ぶ項目:** 中身を作る時間と割り当ての数と大きさ（0 にはならないので値を書く）
   7. **中身のスワイプ（Q26）:** 設計の 3 つ目の PR で、Stack が隣のページを描きながら指に付いて動くフレームの時間と割り当て（隠したページの Scope を戻す費用を含む）を測り、入れるかをオーナーに聞く。設計の 3 つ目の PR で試作して測った（`docs/benchmarks/b5-swipe.md`）。指に付いて動くフレームは 344〜398 µs で割り当ては 0、スワイプで新しく増える費用は 2 つ目のページを描く分だけだった。PR #1352 の問い 4 で入れると決めた（2026-12-13）
-  8. **1,000 個の Fluent の部品を作る費用（`theme-follow` を広げる）:** BreadcrumbBar と PipsPager を 1,000 個ずつ作る時間と割り当てと、生きている Scope
-  9. **NativeAOT の実行ファイルの増分:** B5 の部品を使う sample の前後（ILC の map で内訳）
+  8. **1,000 個の Fluent の部品を作る費用（`theme-follow` を広げる）:** BreadcrumbBar と PipsPager を 1,000 個ずつ作る時間と割り当てと、生きている Scope。BreadcrumbBar は、実装の 9a（PR #1587）が測った（`docs/benchmarks/b5-fluent-navigation.md`）
+  9. **NativeAOT の実行ファイルの増分:** B5 の部品を使う sample の前後（ILC の map で内訳）。NavigationView の分は、実装の 9a が測った（同じ記録）
   10. **スクロールの範囲を繰り返しに入れる費用（PR の問い 4）:** すべてのスクロールの箱と `VirtualListState` の範囲が同じフレームの繰り返しに入るので、既存の `layout` の場面の `scroll_change`・`scroll_publish`・`scroll_resize`・`scroll_resize_publish`（`docs/benchmarks/v2-scroll.md` と `v3b-scroll-range.md`。`PublishScrollRanges` は v2 の記録で 106.3〜117.3 µs）を、Core の実装の 1 つ目の前と後で交互に測る。範囲を読む Effect が木を変えないフレームで、時間が増えず割り当てが 0 のままであること
   11. **TabOverview（Q29〜Q32）:** 20 タブと 50 タブ、100・150・200 %。開いてから全部の絵を描き終えるまでの各フレームの段ごとの時間（隠したタブの layout、表示リストを作る、枠に描く、GPU）と、その中の絵を描く時間が、問い G の規則のとおり、和が約 4 ms に達した枚で止まること（約 4 ms に最後の 1 枚を足した長さを超えないこと。Q30・問い G）。描き終えた後の一覧のフレームの時間と割り当て 0（Q32。#1259 は CPU 3〜5 µs、GPU 0.06〜0.18 ms）と、選んだタブを描き直すフレームの時間と割り当て 0（問い A）。開いている間に窓の大きさを変えた後、描き直し終えるまでの各フレームの時間（問い E）。一覧を閉じた後に、絵のテクスチャが 0 枚に戻り、開閉を繰り返しても、GPU のメモリが 1 回分の絵の量で止まること（Q29、[実装の問い 9](https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947158083)。20 タブで 60 回の開閉では、100・150・200 % で 25・44・75 MB。ドライバが放したテクスチャのメモリを持ち続けるので、開く前には戻らない）
   - 1・2 は、Grill（Q1・Q19）が「設計の PR で測る」とした。この設計の PR は文書だけなので、設計の 3 つ目の PR で使い捨ての試作で測ってオーナーに出し（Q26 と同じ PR）、Core の実装の PR（下の 1）で同じ場面を本物のコードで測り直す（PR の問い 7 で決定）
@@ -3084,7 +3150,10 @@ public sealed record TabOverviewOptions<T>
   6. Primitives: BreadcrumbBar。2・3 の後
   7. Primitives: PipsPager、PagerControl（LC3 の文を分ける口を含む）、ステータスバー。設計の 3 つ目の PR の後
   8. Core とレンダラと Primitives: TabOverview（絵の仕組みを含む）。設計の 2 つ目の PR の後
-  9. Theme.Fluent: 全部の部品の見た目と golden、Narrator での実機の確認
+  9. Theme.Fluent: 部品の見た目と golden、Narrator での実機の確認。1 つの PR だったのを、2026-12-22 にオーナーが 3 つに分けると決めた（[Issue #1258 のコメント 7947454592](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7947454592)）
+     - 9a: NavigationView と BreadcrumbBar
+     - 9b: PipsPager と PagerControl とステータスバー
+     - 9c: TabOverview。8 の後
   10. Primitives: Stack の中身のスワイプ（`StackOptions.Swipe`、設計の 3 つ目の PR #1352 の問い 4。払う速さの閾値の数は 2026-12-19 に決まり、PR の中で出た問いは 2026-12-21 に決まった。上の「中身のタッチのスワイプ」）と、Tabs・Stepper・NavigationView・Pivot が `StackOptions` を渡すこと、上の「中身のタッチのスワイプ」のジェスチャの競合。`docs/benchmarks/b5-swipe.md` の場面を `XylemUI.E2E` に入れ、本物のコードで測り直す。4 の後
   - 1・2・3 は互いにファイルが重ならないので、別々の worktree で並べて進める。設計の 2 つ目の PR（PR #1267、TabOverview の絵の仕組み）と 3 つ目の PR（LC3 の文を分ける口、Q1・Q19 の試作の計測、Q26 の計測）は、スパイク #1259 の後に、1〜3 と並べて進める（3 つ目に分けたのは PR #1267 の問い I で決定）
   - 設計の 3 つ目の PR は、この PR のレビューが挙げた、まだ書いていない動きも、上流を読んで書く: 上の形での見出し・区切り・`FooterItems`・`PaneHeader`・`PaneFooter` の置き方、TabOverview のポインタの押下、探す欄と `CreateTab` のボタンの a11y。設計の 3 つ目の PR は、それぞれを NavigationView の「上の形の置き方」と、タブの一覧の「ポインタ」「探す欄と新しいタブのボタンの a11y」に書き、PR #1352 の問い 5-1〜6-6・7・8・14〜19 で決まった（2026-12-13）。TabOverview の閉じる口の細部は、その後に同じ日に決まった。決定（#1258 の TabOverview の問い 1〜6-2、[7671083554](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7671083554)）
