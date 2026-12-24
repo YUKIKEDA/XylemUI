@@ -21,7 +21,9 @@ internal sealed class PipeClient : IAsyncDisposable
 
     public static async Task<PipeClient> ConnectAsync(string name)
     {
-        var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        // Without .NET's mark, which on Windows asks for the wrong owner in a program run as administrator, as on CI: the pipe belongs to
+        // the user (WindowsPipe).
+        var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
         await pipe.ConnectAsync(Limit, TestContext.Current.CancellationToken);
         return new PipeClient(pipe);
     }

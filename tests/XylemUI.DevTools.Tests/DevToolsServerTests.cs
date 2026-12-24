@@ -397,28 +397,29 @@ public sealed class DevToolsServerTests
     }
 
     /// <summary>
-    /// The pipe lets in the user of the app only: every instance of it has .NET's mark for that, and on Windows the pipe's access list names
-    /// no one else.
+    /// The pipe lets in the user of the app only: on Windows the pipe's owner and the only one in its access list is the user, also in a
+    /// program run as administrator, whose own objects belong to the group; elsewhere every instance has .NET's mark for that.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - The tools with a check that keeps the connection's end of the app.
     ///
     /// Steps:
-    /// - Connect twice, so that the first instance and a later one are seen; read each one's mark, and on Windows its access rules.
+    /// - Connect twice, so that the first instance and a later one are seen; read each one's owner, access rules, and label, or its mark.
     ///
     /// Expected:
-    /// - The mark on both. On Windows one rule each: the current user is allowed.
+    /// - On Windows, for both: the owner is the user; one rule, the user is allowed; the label is of this program's integrity level and
+    ///   refuses reading and writing from a lower one. Elsewhere, the mark on both.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task ThePipe_IsForTheCurrentUserOnly()
     {
         await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box());
-        var ends = new System.Collections.Concurrent.ConcurrentQueue<(bool OnlyUser, string[] Rules)>();
+        var ends = new System.Collections.Concurrent.ConcurrentQueue<string>();
         using var tools = new Tools(app, pipe =>
         {
-            ends.Enqueue((IsCurrentUserOnly(pipe), OperatingSystem.IsWindows() ? RulesOf(pipe) : []));
+            ends.Enqueue(OperatingSystem.IsWindows() ? PipeRights.Of(pipe) : "marked " + IsCurrentUserOnly(pipe));
             return true;
         });
         await using PipeClient first = await PipeClient.ConnectAsync(tools.Name);
@@ -426,27 +427,47 @@ public sealed class DevToolsServerTests
         await using PipeClient second = await PipeClient.ConnectAsync(tools.Name);
         _ = await second.ReadAsync();
 
-        Assert.Equal(2, ends.Count);
-        Assert.All(ends, static end => Assert.True(end.OnlyUser));
-        if (OperatingSystem.IsWindows())
+        string expected = OperatingSystem.IsWindows() ? PipeRights.OfTheUserOnly() : "marked True";
+        Assert.Equal([expected, expected], ends);
+    }
+
+    /// <summary>
+    /// A program of the same user at a lower integrity level cannot connect: one that does not run as administrator, to an app that does.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Windows; the tools' pipe. This program is at the medium level, or on CI at the high one.
+    ///
+    /// Steps:
+    /// - Connect with this program's token put one level down, then with the token as it is.
+    ///
+    /// Expected:
+    /// - The first is refused; the second gets the greeting.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    [SupportedOSPlatform("windows")]
+    public async Task AProgramOfALowerIntegrityLevel_IsRefused()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Integrity levels are of Windows.");
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box());
+        using var tools = new Tools(app);
+
+        _ = Assert.Throws<UnauthorizedAccessException>(() => LowerIntegrity.Run(() => Connect(tools.Name)));
+
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+
+        static void Connect(string name)
         {
-            string user = System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
-            Assert.All(ends, end => Assert.Equal(["Allow " + user], end.Rules));
+            using var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut);
+            pipe.Connect(5000);
         }
     }
 
     // The property is internal to .NET; the option it is set from cannot be read back otherwise.
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_IsCurrentUserOnly")]
     private static extern bool IsCurrentUserOnly(PipeStream pipe);
-
-    [SupportedOSPlatform("windows")]
-    private static string[] RulesOf(NamedPipeServerStream pipe) =>
-        [
-            .. pipe.GetAccessControl()
-                .GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier))
-                .Cast<PipeAccessRule>()
-                .Select(static rule => rule.AccessControlType + " " + rule.IdentityReference.Value),
-        ];
 
     private static JsonElement[] NodesOf(JsonElement reply)
     {
