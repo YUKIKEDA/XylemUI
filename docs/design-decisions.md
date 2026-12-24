@@ -4921,3 +4921,29 @@ Rejected:
   - NuGet の .NET の包み `Microsoft.Web.WebView2.Core` で COM を呼ぶ（2026-12-23 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7999008541 。行 NV0 で、包みを使う exe は NativeAOT で発行できたが、ILC が包みの中に IL2104・IL3000・IL3002 を出し、走らせると環境を作る最初の呼び出しが「COM Interop requires ComWrapper instance registered for marshalling.」の `NotSupportedException` を投げた。動かすには `ComWrappers.RegisterForMarshalling` の COM ラッパーを書き、包みが型を変える先のインターフェイスをすべて実装し、handler ごとに vtable を作る。包み 1.0.3912.50 には `ICoreWebView2` で始まる名前が 443 個、うち handler が 89 個ある。試作は、関数ポインターと `[UnmanagedCallersOnly]` の handler で自分で宣言し、7 つのインターフェイス、429 行で足りた。Microsoft の公式の NativeAOT の対応は検索で見つからず、WebView2Feedback の issue の一覧は読んでいない。Avalonia も包みを使わず COM を直に呼ぶ。設計書 §5.0.6 の 11）
   - ローダーを C# で書き直す（公式のローダーのソースは無く、書き直した例の jchv/OpenWebView2Loader@fb3a1687 は文書に無い `EmbeddedBrowserWebView.dll` の出口を呼ぶ（`Source/WebView2Loader.cpp` 633〜665 行目）。ランタイムの更新で壊れうる）
   - XylemUI の中で AccessKit の根を包む provider を持つ（根の provider は外に出ない作りで、`accesskit_windows` 0.35.1 の `adapters/windows/src/adapter.rs` 618〜626 行目。`WM_GETOBJECT` の答え方から書き直し、AccessKit を上げるたびに確かめる。同じ問題は macOS にもある、AccessKit の issue #859）
+
+---
+
+## ジェスチャーとスクロールする箱の拡大（行 I2）
+
+Decision（Issue #1803 の Grill。2026-12-23 と 2026-12-24 にオーナーが 15 個とも推奨の案を選んで決定）:
+  長押しはタッチとペンだけで、成立した後の動きも知らせ、`ContextMenu` を開く。2 本の指のピンチとタッチパッドのピンチは同じイベントで届け、回した角度も持つ。スクロールとピンチは、閾値を先に超えた方にする。拡大はスクロールする箱の `.Zoom(下限, 上限)` で付け、倍率は `ScrollState` が持つ。Ctrl のホイールと Ctrl+プラス・Ctrl+マイナス・Ctrl+0 で拡大する。キーは決まった段の表で上げ下げする。2 本目の指が下りたら、移動と拡大を一緒に行い、中身は指の中心に付いて動く。指を離した後も拡大は勢いで続く。ドラッグもメニューもある物は、さらに 500 ms 動かなければメニューを開く。UIA の Zoom は上流の AccessKit を待つ（設計書 §7「ジェスチャー」）。
+Reason:
+  Flutter と WinUI が同じ形を持ち、決定ごとに読んだ行を §7 に書いた。`PointerInput` は 64 バイトに保つ（行 I1c と同じ理由）ので、タッチパッドのピンチの量は今の `Delta` に入れる。
+Rejected:
+  - 長押しの後に動いたら取り消す（Avalonia は Holding の後に 4 px で Canceled、`Gestures.cs` 160〜182 行目。GTK もドラッグの閾値で終える。長押しの後に動かす使い方ができない）
+  - 長押しではメニューを開かず、アプリが長押しのイベントで開く（Avalonia の `Control` の形、`Control.cs` 467〜478 行目。タッチで右クリックのメニューが出ない）
+  - マウスのボタンの押しっぱなしでも長押しを出す（Avalonia の `IsHoldWithMouseEnabled` の既定は false、`InputElement.Gestures.cs` 20 行目）
+  - タッチパッドのピンチと画面のピンチを別のイベントにする（GPUI と Avalonia の形。アプリが同じ拡大を 2 回書く）
+  - 2 本目の指が下りたらすぐ拡大にする（2 本の指でのスクロールができなくなる）
+  - 操作の全体を、先に閾値を超えた方だけにする（#1817 の最初の形。始まったスクロールに 2 本目の指が加わってもピンチにせず、タッチパッドは倍率とパンのどちらか一方だけを配った。Flutter の認識器は指が増えると始め直し（`scale.dart` 677〜680 行目）、Chromium はスクロールの中でピンチを始め（`gesture_provider.cc` 278〜284 行目）、WinUI は位置と拡大を 1 つの source に入れる。写真を見る所で、移動しながらの拡大ができない）
+  - ドラッグもメニューもある物で、動かさずに離した時にメニューを開く（Avalonia の Holding の後の RightTapped、`Gestures.cs` 127〜131 行目。指を当てたままメニューが出ない）
+  - 指を離したら拡大を止める（#1817 の最初の形。Flutter の `InteractiveViewer` は倍率を流す、`interactive_viewer.dart` 855〜876 行目）
+  - Ctrl+プラスと Ctrl+マイナスを、1 回ごとに 1.25 倍と 1/1.25 倍にする（#1817 の最初の形。読んだ実装に例が無い。Chromium は段の表、`page_zoom.cc` 13〜15 行目）
+  - 拡大を専用の部品にする（Flutter の `InteractiveViewer` の形。スクロールと拡大の範囲と位置を 2 つの箱で合わせる手間が要る）
+  - 拡大のオンとオフと、下限・上限を別の値にする（WinUI の `ZoomMode`・`MinZoomFactor`・`MaxZoomFactor`。1 つの修飾子で足りる）
+  - Ctrl が無くてもホイールで拡大する（Flutter の `InteractiveViewer`、`interactive_viewer.dart` 930〜936 行目。拡大できる箱がホイールでスクロールできなくなる）
+  - 回す角度を知らせない（Flutter・Avalonia・GTK はどれも知らせる）
+  - 拡大のキーを付けず、アプリがボタンを置く（WinUI の `ScrollView` の形。2 本の指の操作に、1 本やキーの代わりが無くなる。WCAG 2.5.1・2.1.1）
+  - XylemUI が AccessKit を直して同梱し、UIA の Zoom を今出す（同梱の AccessKit に拡大の操作も Transform のパターンも無い。直すには Rust のツールチェーンが要り、release の zip から取る今の決定、設計書 §4 の「取り込み方」を変える）
+  - タッチパッドのピンチの倍率と角度に `PointerInput` の欄を足す（72 バイトになり、NativeAOT のコピーが Memmove の呼び出しになる。`docs/benchmarks/i1a-touch-pen.md`）
