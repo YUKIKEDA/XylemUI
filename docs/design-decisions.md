@@ -4716,6 +4716,16 @@ Rejected:
   - 記号を替えられる（Avalonia と GPUI の形。WinUI と Flutter の `Text` は替えられず、替えたい要件はまだ無い）
   - 「…」の直前の空白を取り除く（GPUI は、末尾で切る時だけ、空白と ASCII の句読点を除く。`line_wrapper.rs` の `truncate_line` の End の枝、337〜340 行目。SkParagraph は残す。英語だけの規則で、ほかの書字では句読点の扱いが分かれる）
 
+Decision（Core と Text の実装の PR の問い 1〜4。2026-12-22 にオーナーが 4 問すべて推奨の案を選んで決定。[Issue #1105 のコメント 7952058990](https://github.com/YUKIKEDA/XylemUI/issues/1105#issuecomment-7952058990)）:
+  右から左の葉でも、行 P03 まで「…」を論理の順に置く（並べ替えは行 P03a）。切って外したインラインオブジェクトは、a11y の木とフォーカスの順に残し、矩形を「…」の矩形にする。`TextLayout.SetTrimming` は向きを受け取らず、向きは `SetAlignment` だけが決める。`TextTrimmedState.IsTrimmed` は、付けたノードの部分木の文字の葉のどれかで決め、状態は別のノードへ移せる。
+
+Rejected:
+  - bidi の無いまま、右から左の葉では「…」を見た目の左に置く（今は右から左の文字も左から右に並ぶので、文字の並びと記号が食い違う。CSS と WinUI も、並べ替えは bidi の段の上で行う。問い 1）
+  - 外したインラインオブジェクトを、隠したノードと同じく a11y とフォーカスからも外す（CSS の `text-overflow` で隠れた子は a11y の木に残り、フォーカスも受ける。ノードの `Hidden` とは別の印が要るが、`UiNode` の `_flags` に空きが無い。問い 2）
+  - 外したインラインオブジェクトの矩形を、前の layout の位置のまま残す（読み上げソフトに、描いていない所の矩形が渡る。問い 2）
+  - `TextLayout.SetTrimming` に向きの引数を残す（`SetAlignment` と同じ値を 2 つの口が書き、後に呼んだ方が勝つ。Flutter の `TextPainter` の `textDirection` は 1 つ。問い 3）
+  - 状態を文字の葉にだけ付けられるようにし、ほかのノードでは例外にする（WinUI の `IsTextTrimmed` は `TextBlock` 1 つの値だが、タイトルバーとタブは文字を箱で包むので、部品は包む箱に付けたい。1 つの葉に付ける形も部分木の形に含まれる。問い 4）
+
 ## a11y の名前のバッファー（Issue #1535）
 
 Decision（2026-12-22 にオーナーが推奨の「B: バッファーに持つ」を選んで決定。記録は [Issue #1535 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1535#issuecomment-7933896695)）:

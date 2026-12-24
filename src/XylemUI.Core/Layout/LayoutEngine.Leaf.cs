@@ -257,7 +257,23 @@ internal static partial class LayoutEngine
                 MeasureInlines(tree, handle, text, ranges, known.Width, available.Width);
             }
 
-            return text is not null ? MeasureText(tree.Text!, text, known, available, commit) : measure!(known, available);
+            if (text is null)
+            {
+                return measure!(known, available);
+            }
+
+            MeasureResult result = MeasureText(tree.Text!, text, known, available, commit);
+
+            // A leaf that neither trims nor was trimmed skips the walk to its committed lines, which the layout of every text leaf
+            // would pay otherwise (the profile in docs/benchmarks/t17-text-trimming.md).
+            if (commit && (text.Trimming != TextTrimming.None || text.IsTrimmed) && CommittedTrimmed(text) != text.IsTrimmed)
+            {
+                // The tree counts the trimmed leaves, and writes its trimmed states again (design §4.13, cause 1).
+                text.IsTrimmed = !text.IsTrimmed;
+                tree.NoteLeafTrimmed(text.IsTrimmed);
+            }
+
+            return result;
         }
         catch (Exception exception) when (exception is not InvariantViolationException and not LeafMeasureException)
         {

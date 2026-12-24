@@ -19,16 +19,18 @@ internal static partial class LayoutEngine
             return new MeasureResult(new Size(0, height), baseline);
         }
 
+        float maxWidth = MaxContentWidth(context, leaf, shaped);
         float width =
             !float.IsNaN(known.Width) ? known.Width
-            : available.Width.Kind == AvailableSpaceKind.MinContent ? shaped.MinWidth
+            : available.Width.Kind == AvailableSpaceKind.MinContent ? MinContentBreak(context, leaf, shaped)
             : available.Width.Kind == AvailableSpaceKind.MaxContent ? float.PositiveInfinity
             : available.Width.Value;
 
         // A width no narrower than the longest line breaks only at the hard line breaks, as a max-content space does: one entry
         // serves both (a row measures its item at max-content and lays it out at that width). The width may come back a bit
-        // under the longest line after a padding is added and taken off, which the tolerance of the line breaking covers.
-        if (width >= shaped.MaxWidth - ShapingResult.Tolerance)
+        // under the longest line after a padding is added and taken off, which the tolerance of the line breaking covers. A
+        // trimmed text of one line shows the same line at any width from its own.
+        if (width >= maxWidth - ShapingResult.Tolerance)
         {
             width = float.PositiveInfinity;
         }
@@ -63,8 +65,87 @@ internal static partial class LayoutEngine
 
         // The lines are aligned in the box returned (design §4.12, "A draw function"), which the draw function places.
         leaf.ContentWidth = size.Width;
+        leaf.IsTrimmed = CommittedTrimmed(leaf);
         return size;
     }
+
+    /// <summary>
+    /// Returns whether the lines a text leaf's last layout committed were trimmed (design §4.13, "Whether it was trimmed").
+    /// </summary>
+    /// <param name="leaf">The text leaf.</param>
+    /// <returns><see langword="true"/> when an ellipsis was drawn, or nothing for a width narrower than it.</returns>
+    internal static bool CommittedTrimmed(TextLeaf leaf) =>
+        leaf.Shaped?.Result is not null && leaf.LineBreaks is { Committed: >= 0 } cache && cache[cache.Committed].Trim.Trimmed;
+
+    // Whether a node is a trimmed text leaf, whose automatic minimum width in a flex or grid container is 0 (design §4.13).
+    private static bool IsTrimmedText(UiTree tree, NodeHandle node) => tree.Nodes.GetRef(node).Text is { Trimming: not TextTrimming.None };
+
+    // A text leaf's content widths (design §3.2, §4.13): the widths of the lines it lays out at a min-content and a max-content
+    // space. A trimmed text of one line has the width of the line it shows with all the room it wants as both. A trimmed text of
+    // more lines is laid out with all the room it wants and at its text's own min-content width: the ellipsis after the last line
+    // shown makes the lines wider than the text's longest line when hard line breaks hide lines (PR #1576's review, B1), and may
+    // make them narrower than its longest word when the word is hidden. The min-content width of more lines is laid out each
+    // time, apart from the leaf's cache: the layout keeps the content widths it asks for (LayoutEngine.Leaf), and the line cache
+    // does not grow by it.
+    private static (float Min, float Max) ContentWidths(TextContext context, TextLeaf leaf, ShapedTextCache shaped)
+    {
+        if (leaf.Trimming == TextTrimming.None || shaped.Result is not { } result)
+        {
+            return (shaped.MinWidth, shaped.MaxWidth);
+        }
+
+        float max = TrimmedMaxWidth(context, leaf, shaped, result);
+        if (leaf.TrimLines == 1)
+        {
+            return (max, max);
+        }
+
+        LineBreakEntry entry = context.TrimEntry;
+        entry.Width = shaped.MinWidth;
+        return (Fill(context, leaf, result, entry).Size.Width, max);
+    }
+
+    // A trimmed text's max-content width, kept in its line cache, which forgets it with the lines: when the text, its inline
+    // objects' widths, or the trimming change.
+    private static float TrimmedMaxWidth(TextContext context, TextLeaf leaf, ShapedTextCache shaped, ShapingResult result)
+    {
+        LineBreakCache lines = leaf.LineBreaks ??= new LineBreakCache();
+        if (float.IsNaN(lines.TrimmedWidth))
+        {
+            if (leaf.TrimLines == 1)
+            {
+                TrimGlyphCache glyphs = context.TrimGlyphs;
+                glyphs.Leaf = leaf;
+                lines.FillTrimmedWidth(result.TrimmedLineWidth(SideOf(leaf.Trimming), glyphs));
+                glyphs.Leaf = null;
+            }
+            else
+            {
+                LineBreakEntry entry = context.TrimEntry;
+                entry.Width = float.PositiveInfinity;
+                lines.FillTrimmedWidth(Fill(context, leaf, result, entry).Size.Width);
+            }
+        }
+
+        return lines.TrimmedWidth;
+    }
+
+    // A text leaf's max-content width, the widest its lines lay out.
+    private static float MaxContentWidth(TextContext context, TextLeaf leaf, ShapedTextCache shaped) =>
+        leaf.Trimming == TextTrimming.None || shaped.Result is not { } result ? shaped.MaxWidth : TrimmedMaxWidth(context, leaf, shaped, result);
+
+    // The width a min-content space breaks a text leaf at: its text's own min-content width, but for a trimmed text of one line
+    // that width, which shows the same line at any width from its own.
+    private static float MinContentBreak(TextContext context, TextLeaf leaf, ShapedTextCache shaped) =>
+        leaf.Trimming == TextTrimming.None || leaf.TrimLines > 1 ? shaped.MinWidth : MaxContentWidth(context, leaf, shaped);
+
+    private static TrimSide SideOf(TextTrimming trimming) =>
+        trimming switch
+        {
+            TextTrimming.Start => TrimSide.Start,
+            TextTrimming.Middle => TrimSide.Middle,
+            _ => TrimSide.End,
+        };
 
 #if DEBUG
     // The width of a text leaf's lines at a min-content or max-content space, broken into an entry of the context's own: the
@@ -78,16 +159,22 @@ internal static partial class LayoutEngine
         }
 
         LineBreakEntry entry = context.CheckEntry;
-        entry.Width = space.Kind == AvailableSpaceKind.MinContent ? shaped.MinWidth : float.PositiveInfinity;
+        entry.Width = space.Kind == AvailableSpaceKind.MinContent ? MinContentBreak(context, leaf, shaped) : float.PositiveInfinity;
         return Fill(context, leaf, shaped.Result, entry).Size.Width;
     }
 #endif
 
-    // A text leaf's content widths; they do not depend on the height.
-    private static IntrinsicWidths TextIntrinsicWidths(TextContext context, TextLeaf leaf)
+    /// <summary>
+    /// Returns a text leaf's content widths, which do not depend on the height (design §3.2, §4.13).
+    /// </summary>
+    /// <param name="context">The text tools.</param>
+    /// <param name="leaf">The text and its caches.</param>
+    /// <returns>The min-content and max-content widths.</returns>
+    internal static IntrinsicWidths TextIntrinsicWidths(TextContext context, TextLeaf leaf)
     {
         ShapedTextCache shaped = Shape(context, leaf);
-        return new IntrinsicWidths(shaped.MinWidth, shaped.MaxWidth, DependsOnHeight: false);
+        (float min, float max) = ContentWidths(context, leaf, shaped);
+        return new IntrinsicWidths(min, max, DependsOnHeight: false);
     }
 
     // The first cache: the text split into font runs and shaped once, or the line of an empty text.
@@ -310,6 +397,8 @@ internal static partial class LayoutEngine
         float parentWidth = float.IsFinite(entry.Width) ? entry.Width : float.NaN;
         ReadOnlySpan<LaidGlyph> glyphs = entry.Layout.Glyphs;
         ReadOnlySpan<InlineObject> inlines = ranges.Inlines;
+        TrimmedText trim = entry.Trim;
+        Rect ellipsis = default;
         int next = 0;
         float top = 0;
         foreach (LaidLine line in entry.Layout.Lines)
@@ -317,9 +406,19 @@ internal static partial class LayoutEngine
             (float height, float baseline) = TextLine(leaf, result, line.Span);
             LineMetrics metrics = LineMetricsOf(result, line.Span);
             float pen = leaf.LineLeft(line.Width);
+            if (trim.Trimmed)
+            {
+                // A line that shows no glyph, narrower than the ellipsis, holds it as an empty box at its left edge.
+                ellipsis = new Rect(pen, top, 0, height);
+            }
+
             foreach (LaidGlyph glyph in glyphs.Slice(line.GlyphStart, line.GlyphCount))
             {
-                if (glyph.IsPlaceholder)
+                if (trim.Trimmed && result.IsEllipsis(glyph))
+                {
+                    ellipsis = new Rect(pen, top, glyph.Advance, height);
+                }
+                else if (glyph.IsPlaceholder)
                 {
                     while (next < inlines.Length && inlines[next].Position < glyph.Cluster)
                     {
@@ -347,6 +446,43 @@ internal static partial class LayoutEngine
 
             top += height;
         }
+
+        if (!trim.Trimmed)
+        {
+            return;
+        }
+
+        // An inline object in the text the lines hid stays in the tree, the accessibility tree, and the focus order, at the
+        // ellipsis's rectangle (design §4.13, "Inline objects"); it is neither drawn nor hit (WindowFrames.TrimmedAway).
+        foreach (InlineObject inline in inlines)
+        {
+            if (inline.Position >= trim.HiddenStart && inline.Position < trim.HiddenEnd)
+            {
+                PlaceHidden(tree, handle, inline.Child, parentWidth, paddingBorder.Left + ellipsis.X, paddingBorder.Top + ellipsis.Y, ellipsis);
+            }
+        }
+    }
+
+    // An inline object the trimming hid, laid out at the ellipsis's size and placed on it, with no margin.
+    private static void PlaceHidden(UiTree tree, NodeHandle handle, NodeHandle child, float parentWidth, float x, float y, Rect ellipsis)
+    {
+        if (!tree.Nodes.IsAlive(child) || tree.Nodes.GetRef(child).Parent != handle)
+        {
+            return;
+        }
+
+        var size = new OptionalSize(ellipsis.Width, ellipsis.Height);
+        var input = new LayoutInput(
+            size,
+            true,
+            true,
+            new OptionalSize(parentWidth, float.NaN),
+            new AvailableSize(AvailableSpace.Definite(size.Width), AvailableSpace.Definite(size.Height)),
+            SizingMode.InherentSize,
+            RequestedAxis.Both
+        );
+        _ = LayoutChild(tree, child, in input, commit: true);
+        Place(tree, child, x, y);
     }
 
     // One inline object laid out at its measured size, its margin box's corner at (x, y).
@@ -410,8 +546,20 @@ internal static partial class LayoutEngine
         // for each line, the miss of a wrapped leaf in resize-text was 10.53 to 11.08 ms against main's 9.02 to 9.99.
         TextStyleKey style = leaf.Style;
         TextRanges? rooms = leaf.Ranges is { HasInlines: true } ranges ? ranges : null;
-        result.Wrap(entry.Width, context.Shaper, entry.Lines);
-        result.Lay(entry.Lines, context.Shaper, entry.Layout);
+        if (leaf.Trimming == TextTrimming.None)
+        {
+            result.Wrap(entry.Width, context.Shaper, entry.Lines);
+            result.Lay(entry.Lines, context.Shaper, entry.Layout);
+            entry.Trim = default;
+        }
+        else
+        {
+            TrimGlyphCache glyphs = context.TrimGlyphs;
+            glyphs.Leaf = leaf;
+            entry.Trim = result.LayTrimmed(SideOf(leaf.Trimming), leaf.TrimLines, entry.Width, context.Shaper, glyphs, entry.Lines, entry.Layout);
+            glyphs.Leaf = null;
+        }
+
         float width = 0;
         float height = 0;
         float firstBaseline = float.NaN;
