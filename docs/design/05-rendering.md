@@ -199,6 +199,7 @@ public float DrawText(ReadOnlySpan<ShapedGlyph> glyphs, Font font, float size, G
 | 型の名前は `PathGeometry` | [名前](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-7991789342) |
 | 重なる所は 1 画素に 32 点を調べる | [滑らかさ](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8013895594) |
 | どの要素も切り抜ける。大きさに合わせる形も渡せる。自分のフォーカスの輪は切らない | [切り抜き](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014804193)、[大きさ](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014933674)、[輪](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014934154) |
+| 切り抜きの層を作れない時は、形の外接の矩形で切る | [層](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016085760) |
 | 毎フレーム変わる形を確保 0 で描ける。1 つの形を書き直す | [用意する](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014805048)、[書き直す](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014934657) |
 
 型の名前は `PathGeometry` である（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-7991789342)）。`Path` は .NET の `System.IO.Path` と同じ名前で、`ImplicitUsings` が有効なアプリでは、`Path` と書いた行がコンパイルエラー（CS0104）になる。
@@ -309,11 +310,11 @@ public delegate void ClipShape(PathBuilder path, Size size);           // size �
 - **`Length`（提案）:** 輪郭の長さの和である。閉じた輪郭は、閉じる線も数える
 - **`TryGetPoint`（提案）:** 始まりからの距離にある点と、進む向き（長さ 1）を返す。輪郭が続く時は、前の輪郭の終わりの次が、次の輪郭の始まりになる。距離が 0 より小さいか `Length` より大きければ `false` を返す。角の上では、後の線の向きを返す
 
-**パス — 任意の形での切り抜き（切り抜けることは決定。細部は提案）:**
+**パス — 任意の形での切り抜き（切り抜けることは決定。細部は、印のある物のほかは提案）:**
 
 - **中の絵は、全体を 1 度だけ切る:** 中の命令を層に描き、層を親に重ねる時に、形の覆う割合を掛ける。命令ごとに掛けると、縁で重なる物の下の色がにじむ（この節の「角丸のクリップ（Q4）」と同じ）。試作の場面では、命令ごとに掛けた時の差が最大 64/255、層では最大 2.4/255 だった
 - **文字:** 層の中の文字は、今の決まりのとおりグレースケールになる
-- **層を作れない時:** 形の外接の矩形で切って描く。何も切らないと、中の絵が形の外へ大きくはみ出す
+- **層を作れない時（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016085760)）:** 形の外接の矩形で切って描く。何も切らないと、中の絵が形の外へ大きくはみ出す
 - **入れ子:** 外の切り抜きとは、両方の内側だけが残る。塗り方の種類は、切り抜きの形の `FillRule` に従う
 
 **パス — 要素の切り抜き（どの要素も切り抜けることはオーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014804193)。下の細部は提案。行 R5 の中の別の PR で入れる）:**
