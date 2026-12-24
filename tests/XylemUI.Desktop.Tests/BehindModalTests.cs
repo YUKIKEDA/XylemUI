@@ -413,9 +413,8 @@ public sealed class BehindModalTests
                 Box(button = Primitive.Button("Cut", static () => { }))
                     .Accessible(new AccessibilityInfo { Role = SemanticsRole.Group, Name = "Tools" })
                     .AccessibleOwner(owner),
-                Primitive.Dialog(
-                    open[0],
-                    () => place = Box().Width(5).Height(5).Accessible(new AccessibilityInfo { Role = SemanticsRole.Group, Name = "Place" })
+                Primitive.Dialog(open[0], () =>
+                    place = Box().Width(5).Height(5).Accessible(new AccessibilityInfo { Role = SemanticsRole.Group, Name = "Place" })
                 ),
                 Primitive.Dialog(open[1], static () => Primitive.Button("OK", static () => { }))
             )
