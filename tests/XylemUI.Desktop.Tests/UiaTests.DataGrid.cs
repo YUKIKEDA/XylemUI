@@ -47,10 +47,12 @@ public sealed unsafe partial class UiaTests
             );
             HWND hwnd = window.Window.Hwnd;
             window.Input.SetActive(true);
+
+            // A client's first read turns the window's accessibility on; the tree has no nodes before it.
+            _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
             NodeHandle row = RowOf(window, firsts);
             Assert.True(window.Tree.Focus.Focus(row));
             RunAccessibilityStage(window);
-            _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
             _ = SendMessageW(hwnd, WM.WM_SETFOCUS, 0, 0);
 
             object? focused = ListenByUia(
@@ -117,6 +119,7 @@ public sealed unsafe partial class UiaTests
         while (window.Tree.Accessibility.Find(node) is not { Role: SemanticsRole.Row })
         {
             node = window.Tree.Nodes.GetRef(node).Parent;
+            Assert.False(node.IsNone, "No ancestor of the cell is a row in the accessibility tree.");
         }
 
         return node;
