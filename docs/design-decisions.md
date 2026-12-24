@@ -5088,6 +5088,41 @@ Rejected:
 
 ---
 
+## 任意のパスの描き方（行 R5）
+
+Decision（オーナーが決定: https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8013895594 ）:
+  線を升に分けて GPU に渡し、シェーダで覆う割合を計算する。自分と重なる画素は 32 点を調べる（設計書 §5.0「任意のパスの API」）。
+Reason:
+  重ならない形の縁は、本当の面積とほとんど変わらない（最大 2/255）。重なる縁も、95 % の画素は今の直線の差（9.7/255）に収まる。1 万点の折れ線で、CPU は 2.3 ms、GPU は 3.9 ms だった（試作 e96be884f、1920 × 1200、1 台の PC）。
+Rejected:
+  - CPU で覆う割合を作り、テクスチャに置く（重なる縁の差が、1 万点の折れ線の 95 % 点で 115/255。CPU は 5.5 ms）
+  - 同じ形で、重なりを正しく数えるために 1 画素を 16 本の線で走査する（差は 95 % 点で 5.3/255 だが、1,000 点でも CPU が 28 ms かかり、1 フレームを超える）
+  - ステンシルで塗ってから覆う（1 画素に 4 点。重ならない形の縁も、差が 95 % 点で 45〜50/255）
+  - 形を CPU で三角形に分け、4 倍の MSAA のテクスチャに描く（GPUI v1.25.3 の形。`crates/gpui/src/path_builder.rs` 257〜330 行目の lyon の分割と、`crates/gpui_windows/src/directx_renderer.rs` 29 行目の `PATH_MULTISAMPLE_COUNT = 4`）。1 画素に 4 点なので、縁の濃さは 5 段階しか無い。オーナーは「GPUI・Flutter と同じ 5 段階」でなく「今の線や円と同じ」を選んだ（https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-7990362366 ）。三角形に分ける時間は測っていない。同じ 4 点の、すぐ上のステンシルの試作は、重ならない縁の差が 95 % 点で 45〜50/255 だった
+  - 太い線を、中心の線からの距離で描く（重なる折れ線の差が、1,000 点の 95 % 点で 76/255）
+  - 重なる画素を 16 点で調べる（GPU は 2.2 ms に減るが、差が 1 万点の 95 % 点で 15/255 になり、今の直線を超える）
+  - 点の列をそのまま描く命令（折れ線の `DrawPolyline`、面の `FillArea`、NaN の点で線を切る決まり）と、点を減らす関数（`PointReduction.MinMax`）を持つ。使う相手はチャートだったが、オーナーがチャートを XylemUI で作らないと決めた。聞いた時の答えは「チャート系はhyperplotというライブラリを作成しているのでそれを利用するつもりです」（https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014468236 ）。ほかの用途の折れ線は、`PathBuilder` で作る
+  - 任意の形の切り抜きを、描く関数の中だけに限る（子を持つ部品を切り抜けない。Flutter の `ClipPath` と Avalonia の `Visual.Clip` は、どの部品にも付けられる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014804193 ）
+  - 毎フレーム変わる形を、`Build` で毎回作る（フレームごとに確保する。Flutter の `Path` は `reset` で使い回せる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014805048 ）
+  - 切り抜いた要素自身のフォーカスの輪も、形で切る（Avalonia の既定。形によっては、キーボードで移った所が一部しか見えない。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014934154 ）
+  - 要素の切り抜きを、決まった形だけにする（Avalonia の `Clip`。大きさが変わる要素では、アプリが大きさを調べて形を作り直すことになる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014933674 ）
+  - 毎フレーム変わる形を、`PathBuilder` のまま描く命令に渡す（描く・切り抜く・当たり・長さの関数に、組み立て役を受け取る版がそれぞれ要る。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014934657 ）
+  - 円弧を、SVG と同じ「終わりの点と半径」だけで書く（設計の最初の案。扇形を書くアプリが、終わりの点を自分で計算することになる。Flutter は `arcTo` と `arcToPoint` の両方を持つ。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016354773 ）
+  - 始まりの点を決めずに引いた線を、(0, 0) から始める（Skia の `SkPathBuilder.h` 1030〜1037 行目の `ensureMove`。書き忘れると、左上から余分な線が出る。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016352923 ）
+  - 間違いのある SVG の文字列を、間違いの手前まで描く（SVG の表示の決まり。書き間違いに気付けない。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016351791 ）
+  - 要素の切り抜きを、`Clip` の 1 つの名前にする（決まった形と、大きさから作る形が、名前で見分けられない。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016350247 ）
+  - 書きかけの輪郭と円弧をつなぐかどうかを、引数で選ぶ（Flutter 3.47.8 の `painting.dart` 3003 行目の `forceMoveTo`。離したい時は `MoveTo` を先に書けば足りる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016661388 ）
+  - 長さと位置を、輪郭ごとに分けて数える（Flutter 3.47.8 の `painting.dart` 3604〜3608 行目の `PathMetric`。輪郭が 1 つの形でも、輪郭を選ぶ手間が要る。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016660487 ）
+  - 長さの範囲の外の位置に、端の点を返す（Flutter 3.47.8 の `painting.dart` 3714 行目。計算の間違いに気付けない。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016660951 ）
+  - 波線の周期を、太さによらず 6 px で一定にする（Chromium のつづりの誤りの波線、`text_decoration_info.cc` 136〜137 行目。太い線では波が潰れる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016646448 ）
+  - 切り抜いた要素の読み上げの矩形を、形を囲む矩形まで縮める（小さな形では、枠も小さくなる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016646898 ）
+  - 切り抜きの形を書き直すだけで描き直す（形が、使っている要素を覚えることになる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016662333 ）
+  - 形の組み立てを、`Open` で書き始める（Avalonia 12.1.4 の `StreamGeometry.cs` 59 行目。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016691810 ）
+  - 切り抜きの層を作れない時に、中の絵を描かない（中身が消える。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016085760 ）
+  - 型の名前を `Path` にする（`System.IO.Path` とぶつかる）、`VectorPath` にする（https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-7991789342 ）
+
+---
+
 ## ジェスチャーとスクロールする箱の拡大（行 I2）
 
 Decision（Issue #1803 の Grill。2026-12-23 と 2026-12-24 にオーナーが 15 個とも推奨の案を選んで決定）:
