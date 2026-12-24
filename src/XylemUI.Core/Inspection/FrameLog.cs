@@ -111,6 +111,11 @@ internal sealed class FrameLog
         long now = _work.Now();
         _frame.Stages[(int)stage] += _work.Between(_mark, now);
         _mark = now;
+        if (stage == FrameStage.Submit && IsDetailed)
+        {
+            // Each draw, one that the renderer drops too: the GPU's times are told by the number of the draw.
+            _drawn[_draws++ % _drawn.Length] = _frame.Number;
+        }
     }
 
     /// <summary>
@@ -134,11 +139,6 @@ internal sealed class FrameLog
         Written++;
         if (IsDetailed)
         {
-            if (drawn)
-            {
-                _drawn[_draws++ % _drawn.Length] = Written;
-            }
-
             ReadGpu();
         }
 

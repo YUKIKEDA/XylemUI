@@ -241,6 +241,43 @@ public sealed class DevToolsFramesTests
     }
 
     /// <summary>
+    /// A frame that the renderer could not hold took the GPU's time too: the frames after it keep their own.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app of a box on a renderer whose draws take 3 ms, and 1 ms when it drops them; the nodes and the GPU are measured.
+    ///
+    /// Steps:
+    /// - Draw a frame that is dropped, then one that is not.
+    ///
+    /// Expected:
+    /// - The first is not marked as drawn and has 1 ms; the second is, and has 3 ms.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Gpu_AfterADroppedFrame_IsEachFramesOwn()
+    {
+        var clock = new ManualClock();
+        var renderer = new FakeRenderer([]);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box(), new HeadlessOptions { Renderer = () => renderer });
+        using var tools = new Tools(app, frames: clock);
+        FrameLog log = app.Core.Frames.Log!;
+        log.StartDetails();
+
+        renderer.SetDrops(true);
+        app.Core.Resize(new Size(300, 200), 1);
+        renderer.SetDrops(false);
+        app.Core.Resize(new Size(310, 200), 1);
+
+        FrameRecord dropped = log[log.Count - 2];
+        FrameRecord drawn = log[log.Count - 1];
+        _ = log.StopDetails();
+        Assert.Equal((false, 1f), (dropped.Marks.HasFlag(FrameMarks.Drawn), dropped.Gpu));
+        Assert.Equal((true, 3f), (drawn.Marks.HasFlag(FrameMarks.Drawn), drawn.Gpu));
+        _ = app.PumpAndSettle();
+    }
+
+    /// <summary>
     /// The same frame is slow on a screen that refreshes 144 times a second, and not on one of 60; without an interval nothing is slow.
     /// </summary>
     /// <remarks>
