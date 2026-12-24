@@ -114,7 +114,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
     private readonly ID3D11InputLayout* _inputLayout;
 
-    // The shaders of the commands inside a clip or a transform (row R4d, StatedShaders), and the image's shader outside them (row
+    // The shaders of the commands inside a clip or a transform (row R4d, ThreadedShaders), and the image's shader outside them (row
     // IM1). They are compiled on threads from the renderer's creation, and waited for by the first draw of a state or an image:
     // compiled with the others, the ten of R4d made the time from the launch to the first frame on the display 1,420 ms against
     // 730 ms (row R4d).
@@ -3191,7 +3191,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
     // The pixel shader of a draw: the rectangles', shapes', and grayscale and color glyphs'; ClearType glyphs'; lines', ellipses',
     // and arcs'; the two for glyphs with a gradient; a layer's composite; the variants (Faded) that multiply a gradient by the
-    // opacity a group gave its children (row R4c); and an image's (row IM1), made on a thread (StatedShaders). Each kind added in
+    // opacity a group gave its children (row R4c); and an image's (row IM1), made on a thread (ThreadedShaders). Each kind added in
     // row R4b has a shader of its own, so that the main one does not grow with it (docs/benchmarks/r4b-curves.md): a draw starts
     // where the kind changes.
     private enum PixelKind : byte
