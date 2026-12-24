@@ -1031,6 +1031,82 @@
       </node>
     </expectations>
   </test>
+  <test name="grid_stretched_item_max_width_height__border_box_ltr" use-rounding="true">
+    <viewport width="max-content" height="max-content" />
+    <input>
+      <div display="grid" direction="ltr" position="absolute" width="200px" grid-template-rows="50px 50px" grid-template-columns="100px 100px">
+        <div direction="ltr" position="relative" max-width="60px" max-height="30px" />
+        <div direction="ltr" position="relative" />
+        <div direction="ltr" position="relative" />
+        <div direction="ltr" position="relative" />
+      </div>
+    </input>
+    <expectations>
+      <node x="0" y="0" width="200" height="100" resolved-rows="50px 50px" resolved-columns="100px 100px">
+        <node x="0" y="0" width="60" height="30" />
+        <node x="100" y="0" width="100" height="50" />
+        <node x="0" y="50" width="100" height="50" />
+        <node x="100" y="50" width="100" height="50" />
+      </node>
+    </expectations>
+  </test>
+  <test name="grid_stretched_item_max_width_margin__border_box_ltr" use-rounding="true">
+    <viewport width="max-content" height="max-content" />
+    <input>
+      <div display="grid" direction="ltr" position="absolute" width="200px" grid-template-rows="50px 50px" grid-template-columns="100px 100px">
+        <div direction="ltr" position="relative" max-width="60px" margin-top="5px" margin-left="10px" margin-bottom="5px" margin-right="10px" />
+        <div direction="ltr" position="relative" />
+        <div direction="ltr" position="relative" />
+        <div direction="ltr" position="relative" />
+      </div>
+    </input>
+    <expectations>
+      <node x="0" y="0" width="200" height="100" resolved-rows="50px 50px" resolved-columns="100px 100px">
+        <node x="10" y="5" width="60" height="40" />
+        <node x="100" y="0" width="100" height="50" />
+        <node x="0" y="50" width="100" height="50" />
+        <node x="100" y="50" width="100" height="50" />
+      </node>
+    </expectations>
+  </test>
+  <test name="grid_stretched_item_min_over_max__border_box_ltr" use-rounding="true">
+    <viewport width="max-content" height="max-content" />
+    <input>
+      <div display="grid" direction="ltr" position="absolute" width="200px" grid-template-rows="50px 50px" grid-template-columns="100px 100px">
+        <div direction="ltr" position="relative" min-width="80px" max-width="40px" />
+        <div direction="ltr" position="relative" />
+        <div direction="ltr" position="relative" />
+        <div direction="ltr" position="relative" />
+      </div>
+    </input>
+    <expectations>
+      <node x="0" y="0" width="200" height="100" resolved-rows="50px 50px" resolved-columns="100px 100px">
+        <node x="0" y="0" width="80" height="50" />
+        <node x="100" y="0" width="100" height="50" />
+        <node x="0" y="50" width="100" height="50" />
+        <node x="100" y="50" width="100" height="50" />
+      </node>
+    </expectations>
+  </test>
+  <test name="grid_stretched_item_min_width_height__border_box_ltr" use-rounding="true">
+    <viewport width="max-content" height="max-content" />
+    <input>
+      <div display="grid" direction="ltr" position="absolute" width="200px" grid-template-rows="50px 50px" grid-template-columns="100px 100px">
+        <div direction="ltr" position="relative" min-width="120px" min-height="80px" />
+        <div direction="ltr" position="relative" />
+        <div direction="ltr" position="relative" />
+        <div direction="ltr" position="relative" />
+      </div>
+    </input>
+    <expectations>
+      <node x="0" y="0" width="200" height="100" resolved-rows="50px 50px" resolved-columns="100px 100px">
+        <node x="0" y="0" width="120" height="80" />
+        <node x="100" y="0" width="100" height="50" />
+        <node x="0" y="50" width="100" height="50" />
+        <node x="100" y="50" width="100" height="50" />
+      </node>
+    </expectations>
+  </test>
   <test name="subgrid_absolute_is_none__border_box_ltr" use-rounding="true">
     <viewport width="max-content" height="max-content" />
     <input>
