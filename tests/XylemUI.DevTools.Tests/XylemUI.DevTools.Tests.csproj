@@ -2,6 +2,8 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>XylemUI.DevToolsTests</RootNamespace>
+    <!-- The generated marshalling of LibraryImport, for the rights of the pipe on Windows. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\XylemUI.DevTools\XylemUI.DevTools.csproj" />
