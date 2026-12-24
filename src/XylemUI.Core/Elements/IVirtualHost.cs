@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace XylemUI;
 
 /// <summary>
@@ -81,8 +83,8 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     void BeginLayout(float gap, float start, float end, float content);
 
     /// <summary>
-    /// Returns the position of a row's start along the axis that scrolls, from the start of the content: the lengths of the rows
-    /// before it, measured or estimated, and the gaps between them.
+    /// Returns the position of a row's start along the axis that scrolls, from the start of the content: the space before the
+    /// first row (<see cref="SetContent"/>), the lengths of the rows before it, measured or estimated, and the gaps between them.
     /// </summary>
     /// <param name="index">The index, from 0 to the number of items.</param>
     /// <returns>The position.</returns>
@@ -163,6 +165,53 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     /// <param name="index">The item's index.</param>
     /// <param name="align">Where the row goes.</param>
     void ScrollToIndex(int index, ScrollAlign align);
+
+    /// <summary>
+    /// Scrolls to the end of the last row, and follows it in a list that does (<see cref="VirtualListState.ScrollToEnd"/>).
+    /// </summary>
+    void ScrollToEnd();
+
+    /// <summary>
+    /// Takes a move of the box's scroll state by an input or the app, as it happens: a list that follows its end stops, or follows
+    /// again (design §3.4, "下にそろえる一覧"). A position a layout writes is no move.
+    /// </summary>
+    /// <param name="from">The position before.</param>
+    /// <param name="to">The position now.</param>
+    void ScrollMoved(Vector2 from, Vector2 to);
+
+    /// <summary>
+    /// Gets a value indicating whether Tab enters the list at its last item, or at the one that had the focus before
+    /// (<see cref="VirtualOptions.BottomAligned"/>).
+    /// </summary>
+    bool EntersAtEnd { get; }
+
+    /// <summary>
+    /// Notes that a node in a row took the focus, in a list Tab enters at its end (<see cref="EntersAtEnd"/>).
+    /// </summary>
+    /// <param name="row">The row: a child of the list's box.</param>
+    void NoteFocus(NodeHandle row);
+
+    /// <summary>
+    /// Makes at once, if the list has not made it, the row Tab enters the list at: the one that had the focus last, or the last
+    /// item's when none had it or its item is gone.
+    /// </summary>
+    /// <param name="made">Whether it was made now.</param>
+    /// <returns>The row, or none for a list with no item.</returns>
+    NodeHandle MakeEntryRow(out bool made);
+
+    /// <summary>
+    /// Takes out a row <see cref="MakeEntryRow"/> made, which took no focus.
+    /// </summary>
+    /// <param name="row">The row.</param>
+    void DropRow(NodeHandle row);
+
+    /// <summary>
+    /// Takes the content box's length, once the rows of a layout are measured: a list with
+    /// <see cref="VirtualOptions.BottomAligned"/> leaves the space its rows do not fill before the first one, which
+    /// <see cref="PositionOf"/> and <see cref="IndexAt"/> count from then on.
+    /// </summary>
+    /// <param name="content">The content box's length along the axis.</param>
+    void SetContent(float content);
 
     /// <summary>
     /// Makes an item's row at once, scrolls to it, and focuses its own node, its first node in the order of Tab, or its first node

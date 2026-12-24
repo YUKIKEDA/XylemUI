@@ -188,7 +188,13 @@ public static partial class Primitive
             float highCross = horizontal ? high.Y : high.X;
             float first = (horizontal ? low.X : low.Y) - startMain;
             float last = (horizontal ? high.X : high.Y) - startMain;
-            if (host.Count == 0 || highCross < crossStart || lowCross > crossEnd || last < 0 || first > host.ContentLength())
+            if (
+                host.Count == 0
+                || highCross < crossStart
+                || lowCross > crossEnd
+                || last < host.PositionOf(0)
+                || first > host.PositionOf(0) + host.ContentLength()
+            )
             {
                 return (-1, -1, 0, int.MaxValue);
             }

@@ -215,11 +215,13 @@ public sealed class ScrollState : IScrollable
     /// <returns><see langword="true"/> when the position changed.</returns>
     internal bool SetOffset(Vector2 offset, ScrollSource source)
     {
+        Vector2 before = _offset.Peek();
         if (!SetOffset(offset))
         {
             return false;
         }
 
+        Tree?.VirtualHostOf(Node)?.ScrollMoved(before, offset);
         Scrolled?.Invoke(source);
         return true;
     }

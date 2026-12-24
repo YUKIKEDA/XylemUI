@@ -42,6 +42,23 @@ public sealed record VirtualOptions
     public bool Loop { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether the list keeps to the bottom of its box, as a chat does (design §3.4, "下にそろえる一覧"): rows
+    /// shorter than the box take its bottom, with the space over them; the list shows its last row first; and Tab enters it at its
+    /// last item, or, once a row had the focus, at that row while its item is in the list. The order of the rows, of Tab, and of the accessibility tree stays the items'. Only a list of rows that go down
+    /// takes it, with neither <see cref="Loop"/> nor <see cref="Tiles"/>.
+    /// </summary>
+    public bool BottomAligned { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the list follows its end (design §3.4, "下にそろえる一覧"): while it is at the end, it stays there
+    /// when an item comes, when the last row grows, and when the box changes its size. The least scroll up stops it, and a scroll
+    /// back to within 1 logical pixel of the end makes it follow again; so does <see cref="VirtualListState.ScrollToEnd"/>. While it
+    /// is stopped, the rows that show stay where they are, whatever comes over or under them. Only a list of rows that go down takes
+    /// it, with neither <see cref="Loop"/> nor <see cref="Tiles"/>.
+    /// </summary>
+    public bool FollowEnd { get; init; }
+
+    /// <summary>
     /// Gets the axis the list virtualizes in a box that scrolls along both axes (design §3.4, "行 B4 で広げること"): the rows go along
     /// it, and the other axis scrolls without virtualization, each row as long across as the box's content box or as its content
     /// asks, whichever is longer. With <see langword="null"/>, the default, the list virtualizes the one axis its box scrolls along,
@@ -200,6 +217,12 @@ public sealed class VirtualListState
     private readonly Signal<IndexRange> _visibleRange = Signal.Create(default(IndexRange));
     private readonly Signal<float> _cacheExtent = Signal.Create(250f);
 
+    // Where the list is to its end; the signals are made when they are first read, as few lists follow their end.
+    private Signal<bool>? _isFollowing;
+    private Signal<int>? _addedBelow;
+    private bool _following;
+    private int _below;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="VirtualListState"/> class, with a scroll state of its own.
     /// </summary>
@@ -222,6 +245,36 @@ public sealed class VirtualListState
     /// Gets the indices of the rows that show in the viewport, written after the layout pass and when the position changes.
     /// </summary>
     public IReadOnlySignal<IndexRange> VisibleRange => _visibleRange;
+
+    /// <summary>
+    /// Gets whether the list follows its end now (<see cref="VirtualOptions.FollowEnd"/>); always <see langword="false"/> for a list
+    /// without the option.
+    /// </summary>
+    public IReadOnlySignal<bool> IsFollowing => _isFollowing ??= Signal.Create(_following);
+
+    /// <summary>
+    /// Gets the number of the items that came below the last one while the list does not follow its end, and are still in it: the
+    /// number of new messages a button of the app's shows (design §3.4, "下にそろえる一覧"). An item put in over one that was there
+    /// already is not counted, and the number is 0 again when the list follows.
+    /// </summary>
+    public IReadOnlySignal<int> AddedBelow => _addedBelow ??= Signal.Create(_below);
+
+    /// <summary>
+    /// Scrolls the list to the end of its last row; a list with <see cref="VirtualOptions.FollowEnd"/> follows its end again. A
+    /// position that changes drops a pending reveal of a focused node inside the list, as <see cref="ScrollToIndex"/> does.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The state is not the state of a list, or its list went away, or the list's rows
+    /// loop (<see cref="VirtualOptions.Loop"/>), which have no end.</exception>
+    [UiThreadOnly]
+    public void ScrollToEnd()
+    {
+        Vector2 before = Scroll.OffsetValue;
+        HostOrThrow().ScrollToEnd();
+        if (Scroll.OffsetValue != before)
+        {
+            Scroll.YieldReveal();
+        }
+    }
 
     /// <summary>
     /// Scrolls the list so that the row of an item shows (design §3.4, "Moving by index"): its position is found from the lengths of
@@ -262,8 +315,9 @@ public sealed class VirtualListState
 
     /// <summary>
     /// Returns the position of an item's row along the axis that scrolls, in the coordinates of <see cref="Scroll"/>'s offset: the
-    /// lengths of the rows before it, measured or estimated as the list estimates them, and the gaps between them. A key that moves
-    /// by a page (PageUp, PageDown) reads it for rows not made yet.
+    /// lengths of the rows before it, measured or estimated as the list estimates them, and the gaps between them, after the space
+    /// that <see cref="VirtualOptions.BottomAligned"/> leaves over the first. A key that moves by a page (PageUp, PageDown) reads it
+    /// for rows not made yet.
     /// </summary>
     /// <param name="index">The item's index, from 0 to the number of items; the number gives the end of the last row.</param>
     /// <returns>The position.</returns>
@@ -327,6 +381,26 @@ public sealed class VirtualListState
         if (length != _cacheExtent.Peek())
         {
             _cacheExtent.Set(length);
+        }
+    }
+
+    /// <summary>
+    /// Writes whether the list follows its end, and how many items came below while it does not, when they changed.
+    /// </summary>
+    /// <param name="following">Whether it follows.</param>
+    /// <param name="below">The number of items.</param>
+    internal void SetEnd(bool following, int below)
+    {
+        if (_following != following)
+        {
+            _following = following;
+            _isFollowing?.Set(following);
+        }
+
+        if (_below != below)
+        {
+            _below = below;
+            _addedBelow?.Set(below);
         }
     }
 
