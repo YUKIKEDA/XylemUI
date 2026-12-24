@@ -828,6 +828,54 @@ public sealed record MasonryLayout
   - WARP: 縦と横、`FullLine` の見出しの画素
 - **測ること（提案 7）:** `XylemUI.E2E` に場面 `masonry` を足す。窓も GPU も使わない（場面 `tilegrid` と同じ）。100 万項目で、関数の道と測る道の両方について、列の数が変わるリサイズのフレーム、遠くへの `ScrollToIndex`、スクロールのフレームの段ごとの時間と割り当て（行を作らないフレームは 0 B）を測る。関数の道の全部を置き直す時間は、ここで測ってから、1 フレームに収まらなければ設計に戻す。NativeAOT の Release で、`bench` の規則のとおり測り、記録は `docs/benchmarks/p02e5-masonry.md` に書く
 
+**下にそろえる一覧（行 CT1。Grill の 1 巡目で、2026-12-24 にオーナーがすべて推奨のとおりに決定、Issue #1853）:** チャットの画面のように、新しい行が下に増え、使う人がいちばん下を見ている一覧の形である。専用の部品は作らず、`VirtualFor` に欄と口を足す（Grill の 4 巡目、Issue #868）。古いメッセージを上に足しても見えている行が動かないことは、上の「スクロールの基準」のまま行 P02e で入っている（Grill の 13 巡目、Issue #931）。吹き出しはテーマだけの部品で、メッセージの本文は行 DV1 の文書の形（ブロックの木）で持つ（同じ 2 つの決定）。上流は GPUI 0.2.2（zed の `crates/gpui`。Apache-2.0）の `src/elements/list.rs`、Flutter 3.50.4、Avalonia 12、microsoft-ui-xaml の ListView（`ItemsStackPanel`）、AccessKit の Windows の adapter で読んだ。Avalonia には下に付いていく仕組みが無く、`ScrollViewer.ScrollToEnd` だけを持つ（`src/Avalonia.Controls/ScrollViewer.cs` 453 行目）
+
+```csharp
+// XylemUI.Core に足す。決定に当たる動き（コメントに書いた）のほかの、型と欄の名前と既定は提案（オーナーの確認待ち）
+public sealed record VirtualOptions
+{
+    // …今の欄…
+    public bool BottomAligned { get; init; }   // 行が見える大きさより短い時、下に寄せる。Tab で入る行も最後にする
+    public bool FollowEnd { get; init; }       // 下にいる間、新しい行と伸びる最後の行に付いていく
+}
+
+public sealed class VirtualListState
+{
+    // …今の口…
+    public IReadOnlySignal<bool> IsFollowing { get; }   // 付いていっているか。FollowEnd の無い一覧ではいつも false
+    public IReadOnlySignal<int> AddedBelow { get; }     // 付いていかない間に、下に足された項目の数。付いていくと 0 に戻る
+    public void ScrollToEnd();                          // いちばん下へ動き、FollowEnd の一覧ではまた付いていく
+    public void Announce(int index);                    // 書き終わった項目の名前を、読み上げソフトに 1 回読ませる
+}
+```
+
+- **付いていく（決定（[Issue #1853 のコメント 8014682893](https://github.com/YUKIKEDA/XylemUI/issues/1853#issuecomment-8014682893)））:** `FollowEnd` の一覧は、いちばん下にいる間、新しい行が下に来ても、見える大きさが変わっても、いちばん下を見せ続ける。使う人が上へ少しでも動かすと止まる（ホイール、スクロールバーのつまみ、キー、タッチとタッチパッド）。どの方法でも、いちばん下から 1 論理画素以内に戻ると、また付いていく。GPUI も、上へ動かすとすぐ止め（`list.rs` 938〜940 行目）、下から 1 px 以内に戻ると再開する（同 1209〜1217 行目）。WinUI の `KeepLastItemInView` も、端から 0.5 px 以内の時だけ付いていく（`dxaml/xcp/dxaml/lib/ModernCollectionBasePanel_ViewportManagement_Partial.cpp` 75〜79 行目）
+  - 提案（オーナーの確認待ち）: アプリが `ScrollToIndex` か `ScrollState.ScrollTo` で、いちばん下でない所へ動かした時も止まる。GPUI の `scroll_to` も、最後より前の項目へ動かすと止める（`list.rs` 669 行目）。止めないと、次の layout が位置を下へ戻し、アプリの動かしが効かない
+  - 一度に動く: 付いていく時の位置は、layout の後に一度に端へ置く。§3.4.1「滑らかなスクロール」のとおり、XylemUI のスクロールはなめらかに動かさない。GPUI も、付いていく間は layout のたびに位置を端に置き直すだけである（`list.rs` 1043〜1049 行目）
+  - 決めた所: 付いていくかの判定は layout の後（`AfterLayout`）に行う。付いていく間は、上の「スクロールの基準」の基準の行を使わず、内容の長さから位置を決める。止まっている間は、今までどおり基準の行で位置を保つ。そのため、上に古い行を足しても、下に新しい行を足しても、見えている行は動かない
+- **伸びる最後の行（決定（[コメント 8014686636](https://github.com/YUKIKEDA/XylemUI/issues/1853#issuecomment-8014686636)））:** 付いていく間に最後の行が伸びる時（流れて増える AI の答え）、行が画面より高くなっても、最後の行の下の端を見せ続ける。GPUI の `scroll_to_end` も、伸びている最後の行の下の端を見せる（`list.rs` 597〜602 行目）。行の長さの変化は、今の「大きさのキャッシュ」が layout で拾うので、新しい知らせは要らない
+- **短い一覧（決定（[コメント 8014688666](https://github.com/YUKIKEDA/XylemUI/issues/1853#issuecomment-8014688666)））:** `BottomAligned` の一覧は、行が見える大きさより短い時、上に空きを作って下に寄せる。GPUI の下向きの一覧（`ListAlignment::Bottom`）も、足りない分を上に空ける（`list.rs` 1158〜1173 行目）。Flutter の逆向きの一覧（`reverse`）も、下から並べる（`packages/flutter/lib/src/widgets/scroll_view.dart` 159〜173 行目）
+  - 決めた所: 空きは箱の始めの側の余白として layout が足す。行の順、Tab の順、a11y の順は変えない。ヒットテストは空きに何も当てない
+- **Tab で入る行（決定（[コメント 8014690336](https://github.com/YUKIKEDA/XylemUI/issues/1853#issuecomment-8014690336)））:** `BottomAligned` の一覧に、外から Tab で初めて入った時は、いちばん新しい（最後の）項目の行にフォーカスする。行が作る範囲の外なら、`FocusIndex` と同じく、その行まで動かしてから移す。一覧の中の Tab と Shift+Tab は今の順のままである。WinUI も、`KeepLastItemInView` の一覧に初めてフォーカスが来た時、最後の項目を選ぶ（`dxaml/xcp/dxaml/lib/ListViewBase_Partial.cpp` 2097〜2115 行目）
+- **新しいメッセージのボタン（決定（[コメント 8014716032](https://github.com/YUKIKEDA/XylemUI/issues/1853#issuecomment-8014716032)））:** 一覧は、付いていっているか（`IsFollowing`）と、付いていかない間に下に足された数（`AddedBelow`）を知らせ、下へ戻る命令（`ScrollToEnd`）を持つ。ボタンはアプリが作る。GPUI の一覧も状態だけを出す（`list.rs` 652 行目の `is_following_tail`、183 行目のスクロールの知らせの `is_following_tail`）
+  - 提案（オーナーの確認待ち）: `AddedBelow` が数えるのは、最後の項目より後ろに足された項目である。上に足した古い項目と、途中の差し替えは数えない。付いていく時に 0 に戻す
+- **読み上げ（決定（[コメント 8014713891](https://github.com/YUKIKEDA/XylemUI/issues/1853#issuecomment-8014713891)）。読ませる道は導いた）:** 新しいメッセージの本文を、今の読み上げを遮らずに 1 回読む。行の読み上げ領域（`Live`）ではなく、行 AX5 の通知の口（§4.4.1「命令で読ませる口」、`Announcer`）の普通の重さで読ませる。理由は 3 つある
+  - 作り直した行を読み直さない: AccessKit は `Live` を親から受け継ぎ（`accesskit_consumer/src/node.rs` 906〜910 行目）、Windows の adapter は、名前と `Live` を持つ節が足されるたびに LiveRegionChanged を出す（`adapters/windows/src/adapter.rs` 254〜262 行目）。仮想化した一覧では、スクロールで作り直した古い行も「足された節」なので、`Live` の行は古いメッセージを読み直す。役 Log の既定は Polite である（§4.4.1 の役の表）
+  - 流れる間に読まない: 名前が変わるたびにも LiveRegionChanged が出る（同じファイルの 310〜321 行目）。流れて伸びる行を `Live` にすると、増えるたびに読み直す
+  - 作る範囲の外でも読める: 下から離れている間に来たメッセージには、行の節が無い。通知の口は節によらずに読ませられる
+- **読ませ方（提案（オーナーの確認待ち））:**
+  - 書き終わりを知っているのはアプリだけなので、アプリが `Announce(index)` で知らせる。一覧は、その項目の名前を、一覧の窓の `Announcer` で普通の重さで読ませる。名前は、行の節があればたたんだ名前、無ければ `AccessibleItem(index)` の名前である。どちらも無ければ何も読ませない
+  - 読むのは、前に読ませた項目より後ろの項目だけである。前に読ませた項目はキーで覚え、その番号と比べる。上に読み足した古い項目と、同じ項目の 2 回目の `Announce` は読まない。初めの `Announce` は、どの項目でも読む
+  - 一覧が行に書く `Live` は Off にする。一覧の役が Log（既定 Polite）でも、行は受け継がない。行が自分の `Accessible` で `Live` を書けば、その値が勝つ
+  - 読み上げソフトが読んでいる間に来た行も、作った行が増えるだけで、自分からは何も読ませない。続けて `Announce` された物は、AX5 の決定のとおり順に全部読む（UIA の All）
+- **添付（提案（オーナーの確認待ち））:** 画像やファイルの添付は、アプリが吹き出しの中に置く要素である（画像、ファイルの名前のチップ）。新しい部品は足さない
+- **割り当て:** 付いていくフレーム、伸びる最後の行のフレーム、`IsFollowing` と `AddedBelow` の変化は割り当てない。`Announce` は、聞いている client がいない時は名前を読まず、何も割り当てない（AX5 の提案のとおり）
+- **確かめ方:**
+  - Core（ヘッドレス）: 付いていく間の新しい行・伸びる最後の行・見える大きさの変化。止まる動き（ホイール、つまみ、キー、`ScrollToIndex`）と、1 論理画素以内での再開。止まっている間に上と下へ足しても、見えている行が動かないこと。`BottomAligned` の空きと、ヒットテストと Tab と a11y の順。外から Tab で入った時の最後の行。`AddedBelow` の数え方。`Announce` の読む・読まない（後ろの項目、上に足した項目、2 回目、作る範囲の外の項目）と、行の `Live` が Off であること
+  - 割り当て: 付いていくフレームと、最後の行が伸びるフレームの割り当てが 0 であること（Zero-Alloc のゲート）
+- **測ること:** `XylemUI.E2E` に場面 `chatlist` を足す。窓も GPU も使わない（場面 `tilegrid` と同じ）。1 万と 10 万項目で、付いていく間に 1 フレームに 1 行足すフレームと、最後の行が 1 フレームに 1 行ずつ伸びるフレームの時間と割り当てを、今の一覧（`FollowEnd` 無し）と比べる
+- **実装の分け方:** 行 CT1a（Core の欄と口、読み上げ、上の確かめ方と測ること）と、行 CT1b（Fluent の吹き出しの見た目と、見本 `samples/Chat`）に分ける（ロードマップ）
+
 ### 3.4.1 スクロール座標系
 
 スクロールバー・マウスホイールで`ScrollOffset`が変化するたびに、可視アイテムすべての`LayoutState.Rect`を書き換えて`Layout`dirtyを立てると、60/120fpsスクロール時に極めて重くなる。
