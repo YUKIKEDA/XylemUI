@@ -2022,7 +2022,7 @@ public static Element Tree<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> roots, Fun
 public readonly record struct TreeRowLook<T>(IReadOnlySignal<T> Item, int Level, IReadOnlySignal<bool> IsSelected,
     IReadOnlySignal<bool> IsExpanded, IReadOnlySignal<CheckState>? Check)
 {
-    public IReadOnlySignal<bool>? IsPathEnd { get; init; }   // 列で階層を見せる一覧の、道筋の最後の節の行か。ほかの部品は null（実装の 13d。提案（オーナーの確認待ち）。部品の中の選び方: 位置の引数にしないので、今の呼び出しを壊さない）
+    public IReadOnlySignal<bool>? IsPathEnd { get; init; }   // 列で階層を見せる一覧の、道筋の最後の節の行か。ほかの部品は null（実装の 13d。PR #1756 のコメント 8013806905 で決定。位置の引数にしないので、今の呼び出しを壊さない）
 }
 
 public sealed record TreeOptions<T, TKey> where TKey : notnull
@@ -2103,7 +2103,7 @@ public static Element ColumnView<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> root
 
 public sealed record ColumnViewOptions<T>   // T は Preview のため（実装の 9 つ目の問い 45）
 {
-    public float? ColumnWidth { get; init; }   // 実装の 13d。提案（オーナーの確認待ち）。部品の中の選び方: null はテーマの値で、テーマが無ければ部品の 220。Fluent は 200（Files アプリに合わせる決定）。アプリが渡した値はテーマより優先する
+    public float? ColumnWidth { get; init; }   // 実装の 13d。PR #1756 のコメント 8013806189 で決定。null はテーマの値で、テーマが無ければ部品の 220。Fluent は 200（Files アプリに合わせる決定）。アプリが渡した値はテーマより優先する
     public Func<IReadOnlySignal<T>, Element>? Preview { get; init; }   // 子の無い節が道筋の最後の時、右に出す列。null は出さない（実装の 9 つ目の問い 45 で決定）
     public ScrollBarOptions? ScrollBars { get; init; }   // 横にスクロールする箱の棒と、各列の ListBox の縦の棒。null は既定（行 B10 の「棒を付ける部品」、実装の 8 つ目の PR）
 }
@@ -2430,13 +2430,13 @@ public sealed record CheckRowOptions
 
   | 値 | 値の中身 |
   | --- | --- |
-  | 列の幅 | 200（CS 17〜23 行目の `BladeItem` のスタイルの `Width`）。テーマは、`ColumnViewOptions.ColumnWidth` が `null` の時に 200 を渡す。アプリが options で渡した幅は、テーマの値より優先する。提案（オーナーの確認待ち。公開の API なので作り手の選択にしない）: `ColumnWidth` を `float?` にし、`null` をテーマの値（テーマが無ければ部品の 220）とする。既定が 220 の `float` では、アプリが渡した 220 とテーマが渡す値の区別がつかないためである |
+  | 列の幅 | 200（CS 17〜23 行目の `BladeItem` のスタイルの `Width`）。テーマは、`ColumnViewOptions.ColumnWidth` が `null` の時に 200 を渡す。アプリが options で渡した幅は、テーマの値より優先する。決定（[PR #1756 のコメント 8013806189](https://github.com/YUKIKEDA/XylemUI/pull/1756#issuecomment-8013806189)）: `ColumnWidth` を `float?` にし、`null` をテーマの値（テーマが無ければ部品の 220）とする。既定が 220 の `float` では、アプリが渡した 220 とテーマが渡す値の区別がつかないためである |
   | 列の線 | どの列も、右の端に太さ 1 の `colorNeutralStroke2`（CS 20〜21 行目の `BorderThickness="0,0,1,0"` と `DividerStrokeColorDefaultBrush`）。決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7993455194)）: プレビューの列（`ColumnViewOptions.Preview`）にも同じ線を引く。Files にはプレビューの列が無いが、Files の規則は「どの列も」で、プレビューの列も列である |
   | 列の中の余白 | 左右に 8（CL 196 行目の `ListView` の `Padding="8,0,8,0"`）。上下は 0。列の幅をつまむ所（幅 6、列の右の端の内側で一覧の後）は、右の 8 の中に置く。行の右の余白を 8 から 6 を引いた 2 にし、行の地の終わりが列の線の 12（8 と 13a の 4）前に来て、始めの 12 とそろう。つまむ所の当たりの幅は 6 のまま。つまむ所を余白の上に重ねる形は採らない。列の一覧の縦のスクロールバーは一覧の右の端にあるので、重ねると、つまむ所がバーの右の 6 を覆い、そこではバーを掴めなくなるためである |
   | 行 | 決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7997835024)）: 高さは 32 以上（Files の列の表示の既定の Small。`src/Files.App/Helpers/Layout/LayoutSizeKindHelper.cs` 145〜162 行目、`src/Files.App/Services/Settings/LayoutSettingsService.cs` 354 行目）。行の地は上下 2 の内側なので 28 になる。13a の一覧の行の 40 にはしない。高さのほかは、13a の ListBox の行と同じ地・色・フォーカスの輪（上の「ListBox と GridView の値」）。2 つの決定に従う。1 つは、Files に合わせる決定（[Issue #1323 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1323#issuecomment-7982251128)）で、Files の行は `DefaultListViewItemStyle` を基にした `ListViewItem` である（CL 130〜148 行目の `CompactItemContainerStyle` と `RegularItemContainerStyle`）。もう 1 つは、13a の問い 1・2 の決定（[https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7947455628](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7947455628)）で、選んだ行は薄い地と左の短い棒、値は部品ごとの WinUI（`ListViewItem` は 13a の一覧の行の値）である |
   | 子を持つ行の印 | 行の中身の終わりに、`ChevronRight12Regular` を 12 で、`colorNeutralForeground2` で描く（CL 350〜358 行目。WinUI の E76C、`TextFillColorSecondaryBrush`、`FontSize="12"`）。子の無い行は、印も印の幅も持たない（CL 355 行目の `x:Load="{x:Bind IsFolder}"`）。印は中身の後に置き、行の中身の終わりの余白（13a の 12）の内側に入る |
   | 今の行と道筋の行 | 決定（[Issue #1323 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1323#issuecomment-7982251128)）: 道筋の最後の節の行（今の行）は、13a の選んだ行と同じく地と左の短い棒で見せる。道筋のそれより前の節の行（開いてきた途中の行）は、選んだ行の地だけで、棒を出さない。Files は、開いたフォルダーの行に、選択の地 `ListViewItemBackgroundSelected` だけを付ける（CL 150〜152 行目の `PathTracedRowStyle`、CC 99〜103 行目）。決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7993915009)）: 途中の行のホバーと押下の地は、選んだ行のホバーと押下と同じにする |
-  | 今の行かを渡す口 | 提案（オーナーの確認待ち。公開の API なので作り手の選択にしない）: `TreeRowLook<T>` に、位置の引数でない `IReadOnlySignal<bool>? IsPathEnd { get; init; }` を足す。列で階層を見せる一覧は、行が道筋の最後の節の時に true になるシグナルを渡し、ツリー・列のあるツリー・ツリーから選ぶ Select は `null` を渡す。位置の引数にしないので、今の `TreeRowLook` の作り方と分解は変わらない。道筋の最後の節が子を持つ時も、次の列は開くが今の行はその節である（次の列にはまだ選んだ行が無い） |
+  | 今の行かを渡す口 | 決定（[PR #1756 のコメント 8013806905](https://github.com/YUKIKEDA/XylemUI/pull/1756#issuecomment-8013806905)）: `TreeRowLook<T>` に、位置の引数でない `IReadOnlySignal<bool>? IsPathEnd { get; init; }` を足す。列で階層を見せる一覧は、行が道筋の最後の節の時に true になるシグナルを渡し、ツリー・列のあるツリー・ツリーから選ぶ Select は `null` を渡す。位置の引数にしないので、今の `TreeRowLook` の作り方と分解は変わらない。道筋の最後の節が子を持つ時も、次の列は開くが今の行はその節である（次の列にはまだ選んだ行が無い） |
   | ハイコントラスト | 行は 13a のハイコントラストの値。決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7993915009)）: 途中の行は、選んだ行と同じく Highlight の地に HighlightText で、棒を出さない。決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7998703825)）: 列の線は WindowText。Files の線のブラシ `DividerStrokeColorDefaultBrush` は、ハイコントラストで `SystemColorWindowTextColor` である（WinUI の `Common_themeresources_any.xaml` 483 行目）。表の線の GrayText にはしない。提案（オーナーの確認待ち）: 子を持つ行の印は、行の文字と同じ色（普段 WindowText、Highlight の地の上では HighlightText）にする。Files の印の `TextFillColorSecondaryBrush` は、ハイコントラストでいつも WindowText で（同じファイルの 429 行目）、Highlight の地の上でも変わらない。地の上の文字は 13a の一覧のとおり HighlightText なので、印だけが WindowText だと、文字と印の色がずれ、Highlight の地の上で読みにくくなるためである。Files は `HighContrastAdjustment="None"`（CS 11 行目）で、行は `ListViewItem` のハイコントラストの色を使う |
 
   - 列の幅のつまみ（実装の 9 つ目の問い 48）は見た目を持たない。Files の列にもつまみの見た目は無い
