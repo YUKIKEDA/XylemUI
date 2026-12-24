@@ -118,7 +118,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // IM1). They are compiled on threads from the renderer's creation, and waited for by the first draw of a state or an image:
     // compiled with the others, the ten of R4d made the time from the launch to the first frame on the display 1,420 ms against
     // 730 ms (row R4d).
-    private readonly StatedShaders? _statedShaders;
+    private readonly ThreadedShaders? _statedShaders;
+    private readonly ThreadedShaders? _mixedShaders;
     private readonly ID3D11SamplerState* _trilinear;
     private readonly ID3D11Buffer* _targetConstants;
     private readonly ID3D11BlendState* _blend;
@@ -147,6 +148,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private int _joins;
 
     private bool _statedReady;
+    private bool _mixedReady;
+
+    // Whether the list being drawn has a transition's gradients to add up (WriteMix): its shapes take the shaders with MIXED.
+    private bool _mixed;
 
     // The texture an offscreen renderer draws into in place of a swap chain's back buffer (design §12.3, row P02a2); null with a
     // swap chain.
@@ -251,7 +256,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             _vertexShader = CreateVertexShader(device, out _inputLayout);
 
             // The device creates shaders on any thread (ID3D11Device is free-threaded).
-            _statedShaders = StatedShaders.Start(device);
+            _statedShaders = ThreadedShaders.Start(device);
             _pixelShader = CreatePixelShader(device, QuadShaders.PixelEntry);
             _clearTypePixelShader = CreatePixelShader(device, QuadShaders.ClearTypePixelEntry);
             _curvePixelShader = CreatePixelShader(device, QuadShaders.CurvePixelEntry);
@@ -261,6 +266,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             _fadedPixelShader = CreatePixelShader(device, QuadShaders.PixelEntry, faded: true);
             _fadedCurvePixelShader = CreatePixelShader(device, QuadShaders.CurvePixelEntry, faded: true);
             _fadedTextPixelShader = CreatePixelShader(device, QuadShaders.TextPixelEntry, faded: true);
+
+            // After the ones the first frame waits for: a list has a mix only once a transition moves.
+            _mixedShaders = ThreadedShaders.Start(device, fault: null, mixed: true);
 
             _trilinear = CreateTrilinearSampler(device);
             _targetConstants = CreateBuffer(device, 48, D3D11_BIND_FLAG.D3D11_BIND_CONSTANT_BUFFER);
@@ -724,6 +732,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
         // The stated shaders' threads may still compile: Dispose does not wait for them, and they release what they make.
         _statedShaders?.Abandon();
+        _mixedShaders?.Abandon();
 
         _layers.Dispose();
         Release((IUnknown*)_fadedTextPixelShader);
@@ -1093,13 +1102,14 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             if (draw.Stated != statedBound)
             {
                 statedBound = draw.Stated;
-                StatedShaders? stated = statedBound ? Stated() : null;
+                ThreadedShaders? stated = statedBound ? Stated() : null;
                 _context->IASetInputLayout(statedBound ? stated!.Layout : _inputLayout);
                 _context->VSSetShader(statedBound ? stated!.Vertex : _vertexShader, null, 0);
             }
 
             ID3D11PixelShader* shader =
                 draw.Pixel == PixelKind.Image ? (draw.Stated ? Stated().Pixel(PixelKind.Image) : Stated().PlainImage)
+                : _mixed && draw.Pixel is (PixelKind.Main or PixelKind.Faded) ? Mixed().Mixed(draw.Pixel == PixelKind.Faded, draw.Stated)
                 : draw.Stated ? _statedShaders!.Pixel(draw.Pixel)
                 : draw.Pixel switch
                 {
@@ -1617,12 +1627,14 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     }
 
     // Compiles an entry point of QuadShaders; `faded` defines FADED, for the variants of the groups that give their opacity to their
-    // children (row R4c), and `stated` defines STATED and the rows of a state, for the commands inside a clip or a transform (R4d).
-    private static ID3DBlob* Compile(ReadOnlySpan<byte> entry, ReadOnlySpan<byte> target, bool faded = false, bool stated = false)
+    // children (row R4c), and `stated` defines STATED and the rows of a state, for the commands inside a clip or a transform (R4d);
+    // `mixed` defines MIXED, for the lists with a transition between gradients (AN2).
+    private static ID3DBlob* Compile(ReadOnlySpan<byte> entry, ReadOnlySpan<byte> target, bool faded = false, bool stated = false, bool mixed = false)
     {
         ReadOnlySpan<byte> source = QuadShaders.Source;
         ReadOnlySpan<byte> fadedName = "FADED\0"u8;
         ReadOnlySpan<byte> statedName = "STATED\0"u8;
+        ReadOnlySpan<byte> mixedName = "MIXED\0"u8;
         ReadOnlySpan<byte> rowsName = "STATE_ROWS\0"u8;
         ReadOnlySpan<byte> value = "1\0"u8;
         Span<byte> rows = stackalloc byte[8];
@@ -1631,12 +1643,13 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         ID3DBlob* code;
         ID3DBlob* errors = null;
         HRESULT result;
-        D3D_SHADER_MACRO* macros = stackalloc D3D_SHADER_MACRO[4];
+        D3D_SHADER_MACRO* macros = stackalloc D3D_SHADER_MACRO[5];
         fixed (byte* sourcePointer = source)
         {
             fixed (
                 byte* fadedPointer = fadedName,
                     statedPointer = statedName,
+                    mixedPointer = mixedName,
                     rowsPointer = rowsName,
                     valuePointer = value,
                     rowsValue = rows,
@@ -1654,6 +1667,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 {
                     macros[count++] = new D3D_SHADER_MACRO { Name = (sbyte*)statedPointer, Definition = (sbyte*)valuePointer };
                     macros[count++] = new D3D_SHADER_MACRO { Name = (sbyte*)rowsPointer, Definition = (sbyte*)rowsValue };
+                }
+
+                if (mixed)
+                {
+                    macros[count++] = new D3D_SHADER_MACRO { Name = (sbyte*)mixedPointer, Definition = (sbyte*)valuePointer };
                 }
 
                 macros[count] = default;
@@ -1728,7 +1746,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     }
 
     // The stated shaders, waiting for the threads that compile them the first time; a failure to compile is thrown here.
-    private StatedShaders Stated()
+    private ThreadedShaders Stated()
     {
         if (!_statedReady)
         {
@@ -1740,6 +1758,18 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     }
 
     // CreateInputLayout, through the test hook (CreationFaults), which fails it as a device lost or out of memory does.
+    // The shaders of the lists with a transition between gradients, waited for as the stated ones are.
+    private ThreadedShaders Mixed()
+    {
+        if (!_mixedReady)
+        {
+            _mixedShaders!.Wait();
+            _mixedReady = true;
+        }
+
+        return _mixedShaders!;
+    }
+
     private static HRESULT CreateInputLayout(
         ID3D11Device* device,
         D3D11_INPUT_ELEMENT_DESC* elements,
@@ -1846,9 +1876,15 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
     private static bool IsFaded(PixelKind kind) => kind is PixelKind.Faded or PixelKind.CurveFaded or PixelKind.TextFaded;
 
-    private static ID3D11PixelShader* CreatePixelShader(ID3D11Device* device, ReadOnlySpan<byte> entry, bool faded = false, bool stated = false)
+    private static ID3D11PixelShader* CreatePixelShader(
+        ID3D11Device* device,
+        ReadOnlySpan<byte> entry,
+        bool faded = false,
+        bool stated = false,
+        bool mixed = false
+    )
     {
-        ID3DBlob* code = Compile(entry, QuadShaders.PixelTarget, faded, stated);
+        ID3DBlob* code = Compile(entry, QuadShaders.PixelTarget, faded, stated, mixed);
         try
         {
             ID3D11PixelShader* shader;
@@ -2034,6 +2070,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
             DisplayListReader reader = list.GetReader();
             Span<Vector4> shapes = list.ShapeCount > 0 ? _shapeRows.Map(_context, list.ShapeCount * ShapeRows) : default;
+            _mixed = false;
             if (reader.Brushes.Length > 0)
             {
                 WriteBrushes(reader.Brushes, list.BrushRowCount);
@@ -2688,7 +2725,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
     // A transition's picture (design §2.14, "グラデーションの混ぜ方"): one gradient alone as a brush's rows; otherwise a header (3 for the
     // kind, and the number of gradients), a row for each with where its rows start and its share, and the rows of each.
-    private static int WriteMix(Span<Vector4> destination, int row, GradientMix mix)
+    private int WriteMix(Span<Vector4> destination, int row, GradientMix mix)
     {
         int drawn = 0;
         foreach (GradientLayer? layer in mix.Layers)
@@ -2699,6 +2736,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         int entry = row + 1;
         if (drawn != 1)
         {
+            _mixed = true;
             destination[row] = new Vector4(3, drawn, 0, 0);
             row += 1 + drawn;
         }
@@ -3254,26 +3292,36 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <param name="device">The device; the shaders hold a reference to it while they are made.</param>
     /// <param name="fault">The exception the thread of the first pixel shader throws in place of making it.</param>
     /// <exception cref="Exception">The first failure of the threads, <paramref name="fault"/> or another.</exception>
-    internal static void StartAndWaitForStatedShaders(ID3D11Device* device, Exception fault) => StatedShaders.Start(device, fault).Wait();
+    internal static void StartAndWaitForStatedShaders(ID3D11Device* device, Exception fault) => ThreadedShaders.Start(device, fault).Wait();
 
     // The shaders of the commands in a state (row R4d): the vertex shader, its input layout with the state stream, and a pixel shader
     // of each kind compiled with STATED, by PixelKind; and, after them, the image's pixel shader outside a state (row IM1), which
-    // is made here so that the shader of a kind the first frames seldom draw does not lengthen the start either. Each is compiled on a thread of its own, started when the renderer is made:
+    // is made here so that the shader of a kind the first frames seldom draw does not lengthen the start either. With
+    // `mixed`, the shapes' pixel shaders with MIXED instead, plain and faded, outside a state and in one (row AN2): a set of its own,
+    // so that the first draw of a state does not wait for them. Each is compiled on a thread of its own, started when the renderer is made:
     // one after another on one thread, a first frame with a clip waited 240 ms longer than one without (startup --scopes rounded).
     // The threads are the renderer's own, not the .NET thread pool, which an app's work can fill (the reason T5 gave its glyph
     // workers their own threads, docs/design-decisions.md). They hold a reference to the device, so a renderer disposed before they
     // finish does not wait for them: the last one to finish releases the shaders and the device.
-    private sealed class StatedShaders
+    private sealed class ThreadedShaders
     {
         private readonly object _gate = new();
-        private readonly ID3D11PixelShader*[] _pixels = new ID3D11PixelShader*[PixelKinds + 1];
+        private readonly bool _mixes;
+        private readonly ID3D11PixelShader*[] _pixels;
         private ID3D11Device* _device;
         private ID3D11VertexShader* _vertex;
         private ID3D11InputLayout* _layout;
-        private int _pending = PixelKinds + 2;
+        private int _pending;
         private bool _abandoned;
         private Exception? _failure;
         private Exception? _fault;
+
+        private ThreadedShaders(bool mixes)
+        {
+            _mixes = mixes;
+            _pixels = new ID3D11PixelShader*[mixes ? 4 : PixelKinds + 1];
+            _pending = _pixels.Length + (mixes ? 0 : 1);
+        }
 
         public ID3D11VertexShader* Vertex => _vertex;
 
@@ -3283,21 +3331,23 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
         public ID3D11PixelShader* PlainImage => _pixels[PixelKinds];
 
+        public ID3D11PixelShader* Mixed(bool faded, bool stated) => _pixels[(faded ? 1 : 0) + (stated ? 2 : 0)];
+
         // Starts the threads, each with the device; -1 is the vertex shader. A shader whose thread does not start is made on the
         // calling thread, so every shader is counted and Wait returns (PR #268's review).
-        public static StatedShaders Start(ID3D11Device* device) => Start(device, fault: null);
+        public static ThreadedShaders Start(ID3D11Device* device) => Start(device, fault: null);
 
         // As Start, with the exception the thread of the first pixel shader throws in place of making it.
-        public static StatedShaders Start(ID3D11Device* device, Exception? fault)
+        public static ThreadedShaders Start(ID3D11Device* device, Exception? fault, bool mixed = false)
         {
-            var shaders = new StatedShaders { _device = device, _fault = fault };
+            var shaders = new ThreadedShaders(mixed) { _device = device, _fault = fault };
             _ = device->AddRef();
-            for (int kind = -1; kind <= PixelKinds; kind++)
+            for (int kind = mixed ? 0 : -1; kind < shaders._pixels.Length; kind++)
             {
                 int which = kind;
                 try
                 {
-                    var thread = new Thread(() => shaders.Make(which)) { IsBackground = true, Name = "XylemUI stated shader" };
+                    var thread = new Thread(() => shaders.Make(which)) { IsBackground = true, Name = "XylemUI shader" };
                     thread.Start();
                 }
                 catch (Exception exception) when (exception is OutOfMemoryException or ThreadStartException)
@@ -3349,7 +3399,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                     throw fault;
                 }
 
-                if (kind < 0)
+                if (_mixes)
+                {
+                    pixel = CreatePixelShader(_device, QuadShaders.PixelEntry, faded: (kind & 1) != 0, stated: (kind & 2) != 0, mixed: true);
+                }
+                else if (kind < 0)
                 {
                     vertex = CreateStatedVertexShader(_device, out layout);
                 }
@@ -3405,7 +3459,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
         private void ReleaseMade()
         {
-            for (int kind = 0; kind <= PixelKinds; kind++)
+            for (int kind = 0; kind < _pixels.Length; kind++)
             {
                 Release((IUnknown*)_pixels[kind]);
                 _pixels[kind] = null;

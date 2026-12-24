@@ -129,6 +129,92 @@ public sealed class OffscreenRenderTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A transition's picture is the sum of its gradients inside a group's opacity and inside a clip too, and the list after it, whose
+    /// gradient does not move, is drawn as before (design §2.14, "グラデーションの混ぜ方").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A <c>GradientMix</c> a quarter of the way from a linear to a radial gradient, and an offscreen renderer of 120 x 80.
+    ///
+    /// Steps:
+    /// - Fill a rectangle of 60 x 40 with the first gradient, then with the mix, then with the first gradient again, one frame each,
+    ///   with an opacity of 0.5 around it, a clip of its left 30 columns, both, or neither.
+    ///
+    /// Expected:
+    /// - Each pixel of the mix's frame is within 2 of the sum of the gradients' colors by their shares, times the opacity, inside the
+    ///   clip, and of the clear color outside. The third frame equals the first.
+    /// </remarks>
+    /// <param name="faded">Whether a group's opacity is around the rectangle.</param>
+    /// <param name="clipped">Whether a clip is around the rectangle.</param>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void GradientMix_InAGroupOrAClip_IsTheSumOfBoth_AndLeavesTheNextListAlone(bool faded, bool clipped) =>
+        ui.Invoke(() =>
+        {
+            GradientBrush first = ShapeRenderTests.Brush("linear 45");
+            GradientBrush second = ShapeRenderTests.Brush("radial");
+            var mix = new GradientMix();
+            mix.Start(first, second);
+            mix.Move(0.25f);
+            var rect = new Vector4(30, 20, 60, 40);
+            using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(120, 80);
+
+            Color[] before = Frame(first);
+            Color[] frame = Frame(mix.Brush);
+            Color[] after = Frame(first);
+
+            for (int y = 0; y < 80; y++)
+            {
+                for (int x = 0; x < 120; x++)
+                {
+                    var p = new Vector2(x + 0.5f, y + 0.5f);
+                    Vector4 sum = Vector4.Lerp(ShapeReference.Gradient(first, p, rect), ShapeReference.Gradient(second, p, rect), 0.25f);
+                    float shown = clipped && x >= 60 ? 0 : ShapeReference.Coverage(p, rect, Vector4.Zero) * (faded ? 0.5f : 1);
+                    Color expected = ShapeReference.Over(sum * shown, Clear);
+                    Color actual = frame[(y * 120) + x];
+                    int difference = Math.Max(
+                        Math.Abs(expected.R - actual.R),
+                        Math.Max(Math.Abs(expected.G - actual.G), Math.Abs(expected.B - actual.B))
+                    );
+                    Assert.True(difference <= 2, $"pixel ({x}, {y}): expected {expected}, got {actual}");
+                }
+            }
+
+            Assert.Equal(before, after);
+
+            Color[] Frame(GradientBrush brush)
+            {
+                var list = new DisplayList();
+                if (clipped)
+                {
+                    list.PushClip(0, 0, 60, 80, default);
+                }
+
+                if (faded)
+                {
+                    list.PushOpacity(0.5f);
+                }
+
+                list.FillRect(30, 20, 60, 40, brush, default);
+                if (faded)
+                {
+                    list.Pop();
+                }
+
+                if (clipped)
+                {
+                    list.Pop();
+                }
+
+                renderer.Draw(list, Clear);
+                return renderer.CaptureFrame();
+            }
+        });
+
+    /// <summary>
     /// A resize makes the texture again at the new size, and the next frame fills it.
     /// </summary>
     /// <remarks>

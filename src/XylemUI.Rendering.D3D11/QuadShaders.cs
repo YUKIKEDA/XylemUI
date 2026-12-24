@@ -81,6 +81,9 @@ internal static class QuadShaders
             #else
             #define FADE(alpha)
             #endif
+            // MIXED adds the gradients of a transition on its way (row AN2) to the shapes' shaders; the renderer draws with them the
+            // lists that have one alone. In every list the branch cost 1,000 gradients that do not move 6.5 % of their GPU time
+            // (docs/benchmarks/an2-gradient-transitions.md).
             struct VertexIn
             {
                 float4 rect : RECT; uint color : COLOR; uint atlasOrigin : ATLAS; uint page : PAGE; uint shape : SHAPE; uint vertexId : SV_VertexID;
@@ -262,10 +265,11 @@ internal static class QuadShaders
                 }
                 return color;
             }
-            // A brush's color with the dither: one gradient's, or (kind 3, the gradients of a transition: their number, then a row for
-            // each with its first row and its share) the sum of each one's by its share.
+            // A brush's color with the dither: one gradient's; in a shader compiled with MIXED also (kind 3, the gradients of a
+            // transition: their number, then a row for each with its first row and its share) the sum of each one's by its share.
             float4 GradientColor(int row, float2 p, float4 box)
             {
+            #ifdef MIXED
                 float4 head = Brushes.Load(row);
                 float4 color = 0;
                 if (head.x > 2.5)
@@ -280,6 +284,9 @@ internal static class QuadShaders
                 {
                     color = OneGradient(row, p, box);
                 }
+            #else
+                float4 color = OneGradient(row, p, box);
+            #endif
                 float dither = (Noise(p) - Noise(p + 17.3)) / 255;
                 return float4(clamp(color.rgb + dither * color.a, 0, color.a), color.a);
             }
