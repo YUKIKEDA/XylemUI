@@ -7,6 +7,23 @@
     neither the build's runtimeconfig.json nor a JIT run. An app that keeps the value text under NativeAOT sets
     XylemUIRecordValueTextSupport to true.
   -->
+  <!--
+    The generator that comes with the package intercepts each call of Signal.Create and Signal.CreateList (design §2.13,
+    "ホットリロード", row H1a), and the compiler takes interceptors only from the namespaces listed here.
+  -->
+  <PropertyGroup>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);XylemUI.Generated</InterceptorsNamespaces>
+  </PropertyGroup>
+  <!--
+    A NativeAOT publish turns the switch of the signals a hot reload keeps off, as it does the records' value text, so that ILC
+    takes KeptSignals.IsActive as false and leaves out the interceptors' other branch, the keys' text, and the tables. A NativeAOT
+    app cannot apply updates anyway (MetadataUpdater.IsSupported is false there).
+  -->
+  <Target Name="XylemUITurnOffKeptSignals" BeforeTargets="PrepareForILLink" Condition="'$(PublishAot)' == 'true'">
+    <ItemGroup>
+      <RuntimeHostConfigurationOption Include="XylemUI.HotReload.IsSupported" Value="false" Trim="true" />
+    </ItemGroup>
+  </Target>
   <Target
     Name="XylemUITurnOffRecordValueText"
     BeforeTargets="PrepareForILLink"
