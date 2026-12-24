@@ -154,7 +154,7 @@ public sealed record DevToolsOptions
 Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置く。道具を入れない開発中の実行では、口は null で、段の境ごとに null かどうかを見るだけである。
 
 - **いつも記録する物（道具を入れた時）:** 窓ごとに、フレームの合計。1 フレームに 1 つの struct で、番号、始まりの時刻、§2.10 の段ごとの時間（materialization と layout、layout の後の書き込み、a11y の木、表示リスト、グリフ、GPU への発行、Present）、UI スレッドの割り当てのバイト数、layout の回数、描いたかを持つ。長さを固定した輪の配列に置き、フレームの間は割り当てない。残す長さは 600 フレーム（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7999130195)）。カクついた後に開いても、直前の 10 秒（60 Hz。144 Hz なら約 4 秒）が残る
-  - **画面の更新間隔:** 窓が今ある画面の間隔も、フレームごとに持つ。窓を別の画面へ動かすと変わるからである。公開の型 `IFrameScheduler` に、読むだけのプロパティ `RefreshInterval`（`TimeSpan?`、既定は `null`）を足し、Windows では `Win32FrameScheduler` が持つ値を返す（**提案、オーナーの確認待ち**）。`FramePresented` と同じく既定の実装を持つので、今ある実装は書き換えずに動く。`null` の時は「遅い」の印を付けない
+  - **画面の更新間隔:** 窓が今ある画面の間隔も、フレームごとに持つ。窓を別の画面へ動かすと変わるからである。公開の型 `IFrameScheduler` に、読むだけのプロパティ `RefreshInterval`（`TimeSpan?`、既定は `null`）を足し、Windows では `Win32FrameScheduler` が持つ値を返す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1801#issuecomment-8018378270)）。`FramePresented` と同じく既定の実装を持つので、今ある実装は書き換えずに動く。`null` の時は「遅い」の印を付けない
 - **フレームの外で画面を止めた時間（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7998927014)）:** UI スレッドがフレームの外で走らせたアプリの処理も記録する。クリックの処理が 200 ms かかると、画面は 200 ms 止まるが、フレームの段には何も出ないからである
   - **測る場所:** OS とループが XylemUI を呼ぶ入口である。1 回の呼び出しを 1 つの単位とし、その中で走る handler、Effect、`SynchronousRenderGuard` が後へ回した callback をすべて含む。単位の中でもう 1 つの入口に入った時は、外側の 1 つだけを数え、フレームの中で入った時は数えない。アプリの handler を 1 つずつ測らないのは、handler を足した時に測り忘れるからである。入口は次の表がすべてで、Windows の `UnmanagedCallersOnly` の関数と、ループが直に呼ぶ関数を数え上げた
 
