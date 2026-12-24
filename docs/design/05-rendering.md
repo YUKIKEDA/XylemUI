@@ -194,9 +194,11 @@ public float DrawText(ReadOnlySpan<ShapedGlyph> glyphs, Font font, float size, G
 public enum FillRule : byte { NonZero, EvenOdd }
 public enum LineJoin : byte { Miter, Round, Bevel }
 
-// 作った後は変わらない形。座標は論理座標。どのスレッドで作ってもよい。
+// 形。座標は論理座標。Build と Parse が作る形は変わらず、どのスレッドで作ってもよい。
 public sealed class PathGeometry
 {
+    public PathGeometry();                                             // 空の形。中身を BuildInto で書き直せる
+    public bool IsReusable { get; }                                    // 上のコンストラクターで作った形なら true
     public static PathGeometry Parse(ReadOnlySpan<char> svgPathData, FillRule fillRule = FillRule.NonZero);
     public static bool TryParse(ReadOnlySpan<char> svgPathData, FillRule fillRule, out PathGeometry? path);
 
@@ -217,6 +219,7 @@ public sealed class PathBuilder
     public PathBuilder ArcTo(float radiusX, float radiusY, float rotation, bool largeArc, bool clockwise, float x, float y);
     public PathBuilder Close();
     public PathGeometry Build(FillRule fillRule = FillRule.NonZero);
+    public void BuildInto(PathGeometry path, FillRule fillRule = FillRule.NonZero);   // 書き直せる形の中身を置き換える
     public void Reset();
 }
 
@@ -238,17 +241,34 @@ public void DrawShadow(PathGeometry path, in PathShadow shadow);
 public void HitRegion(PathGeometry path);
 public void HitRegion(PathGeometry path, in Stroke stroke);
 public DrawingScope PushClip(PathGeometry path);
+
+// ElementExtensions に足す。座標はノードの border box の左上から
+public static Element Clip(this Element element, PathGeometry? path);                                       // null で外す
+public static Element ClipToSize(this Element element, ClipShape shape, FillRule fillRule = FillRule.NonZero);
+public delegate void ClipShape(PathBuilder path, Size size);           // size はノードの border box の大きさ
 ```
 
 **パス — 形:**
 
-- **作った後は変わらない:** 1 回作り、スタイルの値のように使い回す。同じ物を描き続けるフレームは、確保も形の計算もしない
+- **`Build` と `Parse` が作る形は変わらない:** 1 回作り、スタイルの値のように使い回す。同じ物を描き続けるフレームは、確保も形の計算もしない
 - **輪郭:** `MoveTo` か、閉じた後の最初の命令が、新しい輪郭を始める。塗りは、閉じていない輪郭も、始まりへまっすぐ閉じたものとして塗る。線は、`Close` した輪郭だけを閉じ、始まりの角にもつなぎ目を付ける（SVG と同じ）
 - **`MoveTo` の前の命令:** `InvalidOperationException` を投げる（提案）
 - **円弧:** `ArcTo` は SVG の `A` と同じ決まりにする。半径が 0 なら直線、半径が足りなければ届く大きさまで広げる。楕円の円弧は、これで描く
 - **数でない座標:** NaN と無限大は `ArgumentOutOfRangeException` を投げる
 - **空の形:** 何も描かず、どの点にも当たらない。空の形で切り抜くと、中は何も描かれない
 - **SVG の文字列:** `M L H V C S Q T A Z` の大文字と小文字を読む。数は、文化によらず `.` で読む。間違いがあれば、`Parse` は位置を書いた `FormatException` を投げ、`TryParse` は `false` を返す。SVG の表示の決まりは「間違いの手前まで描く」だが、それでは書き間違いに気付けないので採らない（提案）。空の文字列は空の形になる
+
+**パス — 書き直せる形（毎フレーム変わる形を、確保 0 で描く。オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014805048)。形の細部は提案）:**
+
+- **使い方:** アプリが `new PathGeometry()` を 1 つ持ち、フレームごとに `PathBuilder.Reset`、点の追加、`BuildInto` の順に呼ぶ。`PathBuilder` も形も、育った配列を使い回すので、点の数が変わらない波は、最初の数フレームの後は確保 0 になる
+- **持ち主:** 形を作ったアプリである。フレームワークは、書き直しも片付けもしない
+- **共有:** 書き直すと、その形を使うすべての所が変わる。別々に動かす物は、別々の形にする。テーマの値のように皆で使う形は `Build` で作る
+- **変わらない形を渡した時:** `BuildInto` は `InvalidOperationException` を投げる。`Build` で受け取った形が、後から変わることは無い
+- **描いた後に書き直した時:** 描く命令とヒット領域は、書き直せる形の点を、呼んだ時に表示リストの配列へ写す。だから、そのフレームの絵も、次のフレームまでの当たりも変わらず、絵と当たりは食い違わない。1 つの形を、1 フレームの中で書き直しながら何度も描ける。変わらない形は、写さずに参照を持つ
+  - Flutter 3.47.8 も、描く時の写しを使う（`Path.reset` は engine の `painting.dart` 3115 行目、写しは `path.cc` 344〜349 行目の `snapshot`）。Avalonia 12.1.4 の `StreamGeometry` も、`Open` で同じ物を書き直せる（`StreamGeometry.cs` 64〜67 行目）
+  - Debug の検査で禁じる形は採らない。写しがあれば、間違いが起きない
+- **覚えた計算:** 形は版の番号を持ち、`BuildInto` のたびに増やす。長さ、外接の矩形、当たり、描く側の升は、番号が違えば作り直す。升は 1 つの形につき最新の 1 つだけを持つので、動く形が、変わらない形の結果を追い出さない。同じ番号のまま描くフレームは、升も作り直さない
+- **スレッド:** 書き直せる形は、一度に 1 つのスレッドだけで使う。描く命令に渡した後は、UI スレッドだけで書き直す
 
 **パス — 塗り:**
 
@@ -280,7 +300,26 @@ public DrawingScope PushClip(PathGeometry path);
 - **文字:** 層の中の文字は、今の決まりのとおりグレースケールになる
 - **層を作れない時:** 形の外接の矩形で切って描く（提案）。何も切らないと、中の絵が形の外へ大きくはみ出す
 - **入れ子:** 外の切り抜きとは、両方の内側だけが残る。塗り方の種類は、切り抜きの形の `FillRule` に従う
-- **要素に付ける口は、この行では入れない（提案）:** 描く関数の中だけで使える。角丸の `PushClipOut` のような、要素の口が要るかは、要る部品が出た時に聞く
+
+**パス — 要素の切り抜き（どの要素も切り抜けることはオーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014804193)。下の細部は提案。行 R5 の中の別の PR で入れる）:**
+
+- **切る物:** ノード自身の影・背景と枠線・描く関数・文字・フォーカスの輪と、その部分木である。`ClipOut`（行 R11）と同じ範囲で、Avalonia の `Visual.Clip` も自分を含めて切る。形に沿った影が要る時は、親の描く関数で `DrawShadow(path, …)` を描く
+- **座標:** border box の左上からの論理座標で、ノードの変換と一緒に動く。layout は変えない
+- **大きさに合わせる形:** `ClipToSize` の関数は、ノードの border box の大きさを受け取り、形を書く。描く段が、最初と、大きさが変わった時に呼ぶ。`PathBuilder` と形はフレームワークがノードごとに持ち、使い回す。Flutter 3.47.8 の `CustomClipper` と同じ考えである（`proxy_box.dart` 1547〜1557 行目）。Avalonia の `Clip` は決まった形だけで、大きさには追従しない
+  - 関数が投げた例外は `ErrorReporting` へ送り、前の形のまま描く。前の形が無ければ、切り抜かずに描く
+- **数:** 1 つのノードに 1 つで、`Clip` と `ClipToSize` の後の呼び出しが前の値を置き換える。同じ値での呼び出しは印を付けない。書き直せる形は、書き直した後に `Clip` をもう一度呼ぶ。版の番号が違えば、描き直しの印（`ChangeKind.Clip`、Paint と HitTest）が付く。`ClipOut` とは一緒に使え、両方が効く
+- **積む順:** 変換、`ClipOut`、`Clip`、不透明度の順である。不透明度 0 のノードでも、当たりは切る
+- **当たり:** 形の外を押すと、ノードにも部分木にも当たらず、後ろの物に当たる。ホイール、ホバー、カーソル、ドロップ先も同じである。Flutter（`proxy_box.dart` 2009〜2018 行目）と Avalonia（`CompositionTarget.cs` 146 行目）も、形の外の点を当てない
+- **読み上げの矩形:** ノードの矩形のままにし、形にも、形の外接の矩形にも縮めない。読み上げの木とフォーカスの順も変えない。`ClipOut` と同じである
+- **ポップアップ:** 切り抜いた要素が開いたメニューやツールチップは、切らない
+- **層:** 切り抜く要素 1 つにつき、層を 1 つ使う。層の範囲は、形の外接の矩形、外側の切り抜き、中の絵の外接の矩形の共通部分で、空なら層を作らずに描かない
+  - 同じノードの不透明度は、この層を重ねる時に一緒に掛け、2 枚目の層を作らない
+  - 層 1 つの費用は、R4c の測定（10 個の矩形のカード）で GPU が約 8 µs、CPU が約 0.3 µs だった（`docs/benchmarks/r4c-groups.md`）。形の縁の計算がこれに加わる。層のテクスチャの合計は、今の上限の 32 MB に入れる
+  - 矩形と角丸の矩形で足りる所は、`Overflow` と角の半径を使う。そちらは層を作らない
+- **入れ子:** パスの中のパスは、層も入れ子になり、両方の内側だけが残る。外側の角丸の切り抜きは、層を重ねる時に 1 度だけ掛ける（この節の「角丸のクリップ（Q4）」）
+- **中でスクロールする子:** 形は要素の border box に付くので、子がスクロールしても動かない。切り抜いた要素自身がスクロールする箱でも同じである。層は毎フレーム描き直し、取っておかない。形の外に出たスクロールバーの部分は、見えず、押せない
+- **使わない画面の費用:** ノードの大きさと、描く段の道を変えない。値は `ClipOut` と同じ参照（`NodeVisual`）の中にまとめ、`NodeVisual` を大きくしない
+- **測ること:** `frames` で、使わない場面の CPU・GPU・描く命令の数が前と同じこと。切り抜いたカードが 1・10・100 個の時、2 重の時、中がスクロールする時の、CPU、GPU、層の数、断った層の数。内蔵 GPU と WARP でも測り、確保は 0 にする
 
 **パス — 当たり判定:**
 
@@ -310,7 +349,7 @@ public DrawingScope PushClip(PathGeometry path);
   - **重なる画素:** 画素の中で巻き数が 0 と 1（逆向きなら 0 と −1）の外に出る時、面積の和は正しくない。32 点を調べ、内側の点の割合を使う
 - **`EvenOdd`:** 点の巻き数の偶奇で数える。面積の和をそのまま使えるのは、巻き数が 0 と 1（または 0 と −1）に収まる画素だけで、ほかは点で数える（提案）。試作は `NonZero` だけを測った
 - **変わらないフレーム:** 確保も形の計算も 0 にする
-- **毎フレーム変わる形（提案）:** 形は変わらない型なので、アプリがフレームごとに `Build` で作り直し、その分だけを確保する。描く側の升の配列は使い回し、育った後は確保 0 にする
+- **毎フレーム変わる形:** 上の「書き直せる形」で描く。描く側の升の配列も使い回し、育った後は確保 0 にする
 - **パスを使わない画面:** 費用を変えない。シェーダは別の変種にする
 - **覚えておく結果:** 上限を付け、超えたら最も長く使っていない物から捨てる。上限の数は、実装の時に大きさを測って決める
 
@@ -361,6 +400,8 @@ public DrawingScope PushClip(PathGeometry path);
 | 決めた文 | テスト | 層 |
 | --- | --- | --- |
 | 作った後は変わらない | `Build` の後に組み立て役を変えても、前の形の長さと当たりが同じ | Core |
+| 書き直せる形 | `BuildInto` の後の長さ・当たり・外接の矩形・絵が新しい形のもの。変わらない形に書くと例外で、中身が変わらない | Core・WARP |
+| 描いた後の書き直し | 描く、書き直す、もう一度描く、で 2 つの違う絵が出る。フレームの後に書き直しても、次のフレームまで当たりが絵と同じ | Core・WARP |
 | 閉じない輪郭も塗りは閉じる、線は閉じない | 開いた三角形で、塗りの当たりは閉じた時と同じ、線の当たりは最後の辺だけ外れる | Core |
 | 円弧の半径が 0・足りない | 直線と、広げた円弧の、途中の点を比べる | Core |
 | SVG の文字列 | 命令の 10 種類 × 大文字小文字、続けて書いた数、文化を変えた時、間違いの位置、空の文字列 | Core |
@@ -375,10 +416,17 @@ public DrawingScope PushClip(PathGeometry path);
 | 切り抜きは全体を 1 度だけ | 重なる 2 つの箱の縁の画素が、層で切った値と同じ | WARP |
 | 層を作れない時 | 上限 0 のプールで、外接の矩形の外に何も描かれない。当たりは元の形のまま | WARP・Core |
 | 切り抜きと当たり | 内側・外側・穴・入れ子・回した変換で、後ろのノードに当たる。捕まえている間は届く | Core |
+| 要素の切り抜き: 切る物 | 背景・枠線・影・描く関数・文字・子・輪のそれぞれで、形の外の画素が後ろの色のまま。開いたポップアップは切られない | WARP |
+| 要素の切り抜き: 当たり | 形の外の押す・ホイール・ホバーが後ろのノードへ届く。不透明度 0、`ClipOut` と一緒、回した変換でも | Core |
+| 要素の切り抜き: 大きさ | `ClipToSize` が、最初と大きさが変わった時だけ呼ばれる。例外の後に前の形が残る | Core |
+| 要素の切り抜き: 書き直せる形 | 書き直して `Clip` を呼ぶと描き直す。同じ版では印が付かない | Core |
+| 要素の切り抜き: 層 | 不透明度と一緒で層は 1 つ、2 重で 2 つ、窓の外では 0。2 重の縁の画素が CPU の値と合う | Core・WARP |
+| 要素の切り抜き: スクロール | 子がスクロールしても、形の縁の画素が動かない | WARP |
+| 要素の切り抜き: 読み上げ | 節の矩形と順が、切り抜く前と同じ | Core |
 | 線の当たり | 端・つなぎ目・破線の隙間・太い `Stroke` | Core |
 | 潰す変換 | 当たらない | Core |
 | 波線 | 周期と高さ、IME の波線 | Text・WARP |
-| 確保 0 | 変わらない形、切り抜き、当たり判定は 0 バイト。毎フレーム作り直す 1,000 点の形は、`Build` の外で 0 バイト。それぞれ温めた後に測る | Core・WARP |
+| 確保 0 | 変わらない形、点の数が同じまま毎フレーム書き直す 1,000 点の波、切り抜き、当たり判定、長さと位置。それぞれ最初の数フレームの後に 0 バイト | Core・WARP |
 | 縁を滑らかにしない塗り | 斜めの縁の画素が、0 か 255 だけになる | WARP |
 | 別に渡すグラデーションの箱 | 箱の半分の形を塗り、色が箱の割合で決まる | WARP |
 | `EvenOdd` の重なる縁 | 2 重の輪郭と星形の縁を、CPU の正しい値と比べる | WARP |
