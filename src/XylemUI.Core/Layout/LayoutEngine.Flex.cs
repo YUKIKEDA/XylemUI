@@ -1132,7 +1132,8 @@ internal static partial class LayoutEngine
                         available.Height.OrDefinite(known.Height).Minus(item.Margin.Vertical).AtLeast(0)
                     ),
                     SizingMode.ContentSize,
-                    RequestedAxis.Both
+                    RequestedAxis.Both,
+                    KnownHeightIsContentSize: !IsKnownCrossDefinite(in constants, in item)
                 );
                 Size size = LayoutChild(tree, item.Node, in input, commit: true);
                 item.Baseline = Maybe.Or(ReadBaseline(tree, item.Node), size.Height) + item.Margin.Top;
@@ -1386,7 +1387,10 @@ internal static partial class LayoutEngine
                         AvailableSpace.Definite(Math.Max(0, containerSize.Height - item.Margin.Vertical))
                     ),
                     SizingMode.ContentSize,
-                    RequestedAxis.Both
+                    RequestedAxis.Both,
+                    // A row's item that is neither stretched nor of a fixed height has the height of its own content: a wrapping
+                    // column breaks its lines at its maximum, not at that height (Chrome, Issue #1782).
+                    KnownHeightIsContentSize: row && !IsKnownCrossDefinite(in constants, in item)
                 );
                 Size size = LayoutChild(tree, item.Node, in input, commit: true);
                 float main = totalMain + item.OffsetMain + item.Margin.MainStart(row);

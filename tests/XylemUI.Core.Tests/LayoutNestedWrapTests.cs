@@ -241,6 +241,94 @@ public sealed class LayoutNestedWrapTests(UiThreadFixture ui)
             Assert.Equal(new Rect(0, 10, 30, 10), tree.GetRect(b));
         });
 
+    /// <summary>
+    /// A wrapping column of automatic height in a row is as high as its content, and keeps one line, when the row does not stretch
+    /// it: its height comes from its own content, not from the row (CSS Flexbox §9.3, §9.4). Stretched, it breaks at the row's
+    /// line height, as an imposed height.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - root: a block, window 800 x 600. Its child W: a block 300 wide. In W, R: a row 300 wide that does not wrap, aligned as the
+    ///   case says; for "flex-start, row 60 high" it is 60 high. In R, I: a wrapping column 50 wide that does not shrink, holding
+    ///   the three boxes of WrappingColumn_InAColumn_BreaksAtItsFlexedHeight (A 100 high; B 0 high with a top margin of -10; C
+    ///   6 high with a top margin of -10), none of which shrink. Their outer heights add up to 86.
+    ///
+    /// Steps:
+    /// - Lay the tree out.
+    ///
+    /// Expected (Chrome for Testing 160.0.8195.19):
+    /// - I is at (0, 0), 50 x 86, in every case.
+    /// - "flex-start" and "flex-start, row 60 high": one line. A at (0, 0), 50 x 100; B at (0, 90), 50 x 0; C at (0, 80), 50 x 6.
+    /// - "stretch": I breaks after A, as in a column. A at (0, 0), 25 x 100; B at (25, -10), 25 x 0; C at (25, -20), 25 x 6.
+    /// </remarks>
+    [Theory]
+    [InlineData("flex-start")]
+    [InlineData("flex-start, row 60 high")]
+    [InlineData("stretch")]
+    public void WrappingColumn_InARow_BreaksOnlyWhenStretched(string scene) =>
+        ui.Invoke(() =>
+        {
+            bool stretch = scene == "stretch";
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(new LayoutStyle());
+            NodeHandle w = Box(tree, root, new LayoutStyle { Width = Length.Px(300) });
+            NodeHandle row = Box(
+                tree,
+                w,
+                new LayoutStyle
+                {
+                    Algorithm = new LayoutAlgorithm.Flex(
+                        new FlexProps
+                        {
+                            Direction = FlexDirection.Row,
+                            AlignItems = new ItemAlignment(stretch ? AlignItemsKeyword.Stretch : AlignItemsKeyword.FlexStart),
+                        }
+                    ),
+                    Width = Length.Px(300),
+                    Height = scene == "flex-start, row 60 high" ? Length.Px(60) : Length.Auto,
+                }
+            );
+            NodeHandle inner = Box(tree, row, WrappingColumn() with { Width = Length.Px(50), FlexShrink = 0 });
+            NodeHandle a = Box(tree, inner, new LayoutStyle { Height = Length.Px(100), FlexShrink = 0 });
+            NodeHandle b = Box(
+                tree,
+                inner,
+                new LayoutStyle
+                {
+                    Height = Length.Px(0),
+                    Margin = EdgeInsets.Margin(0, -10, 0, 0),
+                    FlexShrink = 0,
+                }
+            );
+            NodeHandle c = Box(
+                tree,
+                inner,
+                new LayoutStyle
+                {
+                    Margin = EdgeInsets.Margin(0, -10, 0, 0),
+                    Padding = EdgeInsets.Px(0, 5, 0, 0),
+                    Border = EdgeInsets.Px(0, 0, 0, 1),
+                    FlexShrink = 0,
+                }
+            );
+
+            LayOut(tree, root, 800, 600);
+
+            Assert.Equal(new Rect(0, 0, 50, 86), tree.GetRect(inner));
+            if (stretch)
+            {
+                Assert.Equal(new Rect(0, 0, 25, 100), tree.GetRect(a));
+                Assert.Equal(new Rect(25, -10, 25, 0), tree.GetRect(b));
+                Assert.Equal(new Rect(25, -20, 25, 6), tree.GetRect(c));
+            }
+            else
+            {
+                Assert.Equal(new Rect(0, 0, 50, 100), tree.GetRect(a));
+                Assert.Equal(new Rect(0, 90, 50, 0), tree.GetRect(b));
+                Assert.Equal(new Rect(0, 80, 50, 6), tree.GetRect(c));
+            }
+        });
+
     private static LayoutStyle WrappingColumn() =>
         new() { Algorithm = new LayoutAlgorithm.Flex(new FlexProps { Direction = FlexDirection.Column, Wrap = FlexWrap.Wrap }) };
 
