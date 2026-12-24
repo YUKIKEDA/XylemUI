@@ -795,11 +795,11 @@ public sealed class SampleSpeechTests
     ///   twice.
     ///
     /// Expected:
-    /// - F10 reads "File" collapsed; its parent is the menu bar. The open "File" reads New, then Open; Escape back on the bar reads
-    ///   "File" collapsed; Right reads "表示(V)" collapsed; its menu reads 折り返し(W) as a check box not checked, then 太字(B) as one
-    ///   checked. A Japanese title keeps the "(V)" it draws, as Win32's menus read it; an item that opens a menu is collapsed while
-    ///   its menu is closed, as WinUI's MenuBarItem, which offers ExpandCollapse, and as every popup's anchor (design §4.4.1,
-    ///   "Expandable anchors").
+    /// - F10 reads "File" collapsed; its parent is the menu bar. The open "File" reads New, then Open, each with its place among the 4
+    ///   items (the separator does not count); Escape back on the bar reads "File" collapsed; Right reads "表示(V)" collapsed; its menu
+    ///   reads 折り返し(W) as a check box not checked, 1 of 2, then 太字(B) as one checked, 2 of 2. A Japanese title keeps the "(V)" it
+    ///   draws, as Win32's menus read it; an item that opens a menu is collapsed while its menu is closed, as WinUI's MenuBarItem, which
+    ///   offers ExpandCollapse, and as every popup's anchor (design §4.4.1, "Expandable anchors").
     ///
     /// NVDA says nothing of a menu bar the focus enters, in any app: NVDAObject.event_focusEntered cancels the speech and returns
     /// for the roles menu bar, popup menu and menu item (nvaccess/nvda@41a081d3, release-2026.3.2,
@@ -829,12 +829,12 @@ public sealed class SampleSpeechTests
 
         log.AssertSaid(chosen, "File 折りたたみ", "File collapsed");
         log.AssertSaid(bar, "メニューバー", "menu bar");
-        log.AssertSaid(opened, "New");
-        log.AssertSaid(open, "Open");
+        log.AssertSaid(opened, "New 1の4", "New 1 of 4");
+        log.AssertSaid(open, "Open 2の4", "Open 2 of 4");
         log.AssertSaid(back, "File 折りたたみ", "File collapsed");
         log.AssertSaid(view, "表示(V) 折りたたみ", "表示(V) collapsed");
-        log.AssertSaid(wrap, "折り返し(W) チェックボックス チェックなし", "折り返し(W) check box not checked");
-        log.AssertSaid(bold, "太字(B) チェックボックス チェック", "太字(B) check box checked");
+        log.AssertSaid(wrap, "折り返し(W) チェックボックス チェックなし 1の2", "折り返し(W) check box not checked 1 of 2");
+        log.AssertSaid(bold, "太字(B) チェックボックス チェック 2の2", "太字(B) check box checked 2 of 2");
     }
 
     /// <summary>
