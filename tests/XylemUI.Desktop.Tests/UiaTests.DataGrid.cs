@@ -38,7 +38,7 @@ public sealed unsafe partial class UiaTests
                             Signal.Create<IReadOnlyList<int>>([0, 1]),
                             static row => row,
                             Signal.Create<IReadOnlyList<TableColumn<int, char>>>([
-                                CellColumn('a', made => first ??= made),
+                                CellColumn('a', (row, made) => first = row == 0 ? made : first),
                                 CellColumn('b'),
                                 CellColumn('c'),
                             ]),
@@ -93,15 +93,16 @@ public sealed unsafe partial class UiaTests
             Assert.Equal(row, window.Tree.Focus.Focused);
         });
 
-    // A column of the data grid whose cells are the texts of the column's letter and the row's number; each cell made is passed on.
-    private static TableColumn<int, char> CellColumn(char letter, Action<Element>? made = null) =>
+    // A column of the data grid whose cells are the texts of the column's letter and the row's number; each cell made is passed on
+    // with its row, the last of a row being the live one.
+    private static TableColumn<int, char> CellColumn(char letter, Action<int, Element>? made = null) =>
         new(
             letter,
             () => Elements.Text(letter.ToString()),
             item =>
             {
                 Element text = Elements.Text(() => $"{letter}{item.Get()}");
-                made?.Invoke(text);
+                made?.Invoke(item.Get(), text);
                 return text;
             },
             Signal.Create(ColumnWidth.Fixed(100))
