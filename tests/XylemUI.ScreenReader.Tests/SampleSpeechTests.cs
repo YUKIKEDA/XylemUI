@@ -95,12 +95,12 @@ public sealed class SampleSpeechTests
         log.AssertSaid(sort, "Sort ボタン 折りたたみ メニューを表示", "Sort button collapsed Show menu");
         log.AssertSaid(save, "Save ボタン 折りたたみ メニューを表示", "Save button collapsed Show menu");
         log.AssertSaid(bold, "Bold トグルボタン 押されていません 折りたたみ メニューを表示", "Bold toggle button not pressed collapsed Show menu");
-        log.AssertSaid(week, "Week ラジオボタン チェック", "Week radio button checked");
+        log.AssertSaid(week, "Week ラジオボタン チェック 2の3", "Week radio button checked 2 of 3");
         log.AssertSaid(left, "ツールバー", "tool bar");
         log.AssertSaid(left, "Left トグルボタン 押されていません", "Left toggle button not pressed");
         log.AssertSaid(center, "Center トグルボタン 押されていません", "Center toggle button not pressed");
         log.AssertSaid(right, "Right トグルボタン 押されています", "Right toggle button pressed");
-        log.AssertSaid(month, "Month ラジオボタン チェック", "Month radio button checked");
+        log.AssertSaid(month, "Month ラジオボタン チェック 3の3", "Month radio button checked 3 of 3");
         log.AssertSaid(strong, "Strong ボタン", "Strong button");
         log.AssertSaid(
             boldClosed,
@@ -179,9 +179,9 @@ public sealed class SampleSpeechTests
         log.AssertSaid(allOff, "チェックなし", "not checked");
         log.AssertSaid(allOn, "チェック", "checked");
         log.AssertSaid(allMixed, "一部チェック", "half checked");
-        log.AssertSaid(medium, "Medium ラジオボタン チェック", "Medium radio button checked");
-        log.AssertSaid(small, "Small ラジオボタン チェック", "Small radio button checked");
-        log.AssertSaid(mediumAgain, "Medium ラジオボタン チェック", "Medium radio button checked");
+        log.AssertSaid(medium, "Medium ラジオボタン チェック 2の3", "Medium radio button checked 2 of 3");
+        log.AssertSaid(small, "Small ラジオボタン チェック 1の3", "Small radio button checked 1 of 3");
+        log.AssertSaid(mediumAgain, "Medium ラジオボタン チェック 2の3", "Medium radio button checked 2 of 3");
         log.AssertSaid(volume, "Volume スライダー 40", "Volume slider 40");
         log.AssertSaid(volumeRight, "41");
         log.AssertSaid(volumeUp, "51");
@@ -193,8 +193,8 @@ public sealed class SampleSpeechTests
         log.AssertSaid(rating, "Rating スライダー 評価、3 / 5", "Rating slider Rating, 3 of 5");
         log.AssertSaid(ratingRight, "評価、4 / 5", "Rating, 4 of 5");
         log.AssertSaid(color, "Color グループ", "Color grouping");
-        log.AssertSaid(color, "#0078D4 ラジオボタン チェック", "#0078D4 radio button checked");
-        log.AssertSaid(colorRight, "#FFB900 ラジオボタン チェック", "#FFB900 radio button checked");
+        log.AssertSaid(color, "#0078D4 ラジオボタン チェック 3の5", "#0078D4 radio button checked 3 of 5");
+        log.AssertSaid(colorRight, "#FFB900 ラジオボタン チェック 4の5", "#FFB900 radio button checked 4 of 5");
         log.AssertSaid(angle, "Angle スライダー 25", "Angle slider 25");
         log.AssertSaid(angleRight, "26");
         log.AssertSaid(fruit, "Fruit コンボボックス Apple 折りたたみ", "Fruit combo box Apple collapsed");
@@ -773,10 +773,10 @@ public sealed class SampleSpeechTests
         log.AssertSaid(italic, "Italic トグルボタン 押されていません", "Italic toggle button not pressed");
         log.AssertSaid(more, "その他 ボタン 折りたたみ", "More button collapsed");
         log.AssertSaid(wrapped, "Cut ボタン", "Cut button");
-        log.AssertSaid(share, "Share");
-        log.AssertSaid(delete, "Delete");
-        log.AssertSaid(wordWrap, "Word wrap チェックボックス チェックなし", "Word wrap check box not checked");
-        log.AssertSaid(settings, "Settings");
+        log.AssertSaid(share, "Share 1の4", "Share 1 of 4");
+        log.AssertSaid(delete, "Delete 2の4", "Delete 2 of 4");
+        log.AssertSaid(wordWrap, "Word wrap チェックボックス チェックなし 3の4", "Word wrap check box not checked 3 of 4");
+        log.AssertSaid(settings, "Settings 4の4", "Settings 4 of 4");
         log.AssertSaid(closed, "その他 ボタン 折りたたみ", "More button collapsed");
     }
 

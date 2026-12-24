@@ -616,7 +616,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         UiThread.VerifyAccess();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
-        if (width == Width && height == Height)
+        if (width == Width && height == Height && _renderTarget is not null)
         {
             return;
         }
@@ -624,13 +624,13 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         // 1. Every view of a back buffer: unbind it from the context, then release it. ResizeBuffers documents that no view may
         // still be bound; WARP and the hardware tested also accept a bound one (S7), but the contract is the documentation's.
         _context->OMSetRenderTargets(0, null, null);
-        _ = _renderTarget->Release();
+        Release((IUnknown*)_renderTarget);
         _renderTarget = null;
 
         // 2. ResizeBuffers, keeping the count, the format, and the flags; an offscreen renderer makes its texture again.
-        if (_offscreen is not null)
+        if (_swapChain is null)
         {
-            _ = _offscreen->Release();
+            Release((IUnknown*)_offscreen);
             _offscreen = null;
             _offscreen = CreateOffscreenTexture(_device, width, height);
         }
@@ -870,6 +870,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         {
             _measuring = true;
             _gpuTimer?.Begin();
+
+            // Once a frame, for all of its lists and captures: a list of its own frame let the pool release the textures the lists
+            // before it had used, to make them again in the next frame (Issue #1189).
+            _layers.BeginFrame();
         }
 
         if (atlas is not null)
@@ -1173,12 +1177,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// </summary>
     /// <param name="milliseconds">The time from the present call to the refresh.</param>
     /// <param name="displayedQpc">The performance counter of that refresh.</param>
-    /// <returns><see langword="false"/> when no new present reached the display, or frames are not measured.</returns>
+    /// <returns><see langword="false"/> when no new present reached the display, frames are not measured, or there is no swap chain.</returns>
     internal bool TryReadPresentLatency(out double milliseconds, out long displayedQpc)
     {
         milliseconds = 0;
         displayedQpc = 0;
-        if (_gpuTimer is null)
+        if (_gpuTimer is null || _swapChain is null)
         {
             return false;
         }
@@ -1947,7 +1951,6 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 WriteBrushes(reader.Brushes);
             }
 
-            _layers.BeginFrame();
             int i = 0;
             int draws = 0;
             int shape = 0;
