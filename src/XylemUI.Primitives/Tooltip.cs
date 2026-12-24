@@ -245,11 +245,16 @@ public static partial class Primitive
         }
 
         // Any press hides the tooltip; a touch's or a pen's starts a long press, unless it holds a hold button, whose own press it is
-        // (design §13.1, "The tooltip's mechanism").
+        // (design §13.1, "The tooltip's mechanism"), or its long press opens a context menu, which shows alone (design §7, "Gestures",
+        // decision 16).
         public void Down(in PointerEvent e)
         {
             Hide();
-            if (e.PointerType is PointerType.Touch or PointerType.Pen && !UnderHoldButton(_tree, e.TargetNode, _anchor))
+            if (
+                e.PointerType is PointerType.Touch or PointerType.Pen
+                && !UnderHoldButton(_tree, e.TargetNode, _anchor)
+                && !UnderContextMenu(_tree, e.TargetNode)
+            )
             {
                 _pressing = true;
                 _pressedAt = e.Position;

@@ -175,6 +175,33 @@ public static partial class Primitive
             .On(KeyEventKind.Up, EventPhase.Bubble, trigger.KeyUp);
     }
 
+    // Whether a touch's or a pen's long press of a node opens a context menu: the node or an ancestor has one, and no hold button
+    // on the way up takes the press first (design §7, "Gestures", decisions 16 and 17). A tooltip then waits for no long press.
+    private static bool UnderContextMenu(UiTree tree, NodeHandle node)
+    {
+        HoldButtons.TryGetValue(tree, out HoldButtonTable? holds);
+        for (NodeHandle at = node; !at.IsNone; at = tree.Nodes.GetRef(at).Parent)
+        {
+            if (holds is not null && holds.Buttons.ContainsKey(at))
+            {
+                return false;
+            }
+
+            if (tree.Nodes.GetRef(at).Input is { } input)
+            {
+                foreach (HandlerEntry entry in input.Handlers)
+                {
+                    if (entry.Kind == PointerEventKind.LongPress && entry.Handler.Target is ContextTrigger)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
     // Whether the up of a key asks for the context menu: the application key's (WM_CONTEXTMENU's keys). The other key, the down of
     // Shift+F10, is a row of the keymap that asks for MenuActions.OpenContextMenu.
     private static bool IsMenuKeyUp(in KeyEvent e) => e.Key == Key.Apps && e.Modifiers == KeyModifiers.None;
