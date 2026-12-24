@@ -104,14 +104,14 @@ internal static class Goldens
         if (UpdateForTests ?? Environment.GetEnvironmentVariable(UpdateVariable) == "1")
         {
             _ = Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            await File.WriteAllBytesAsync(path, Png.Encode(pixels, width, height)).ConfigureAwait(true);
+            await File.WriteAllBytesAsync(path, PngWriter.Encode(pixels, width, height)).ConfigureAwait(true);
             DeleteFailures(name);
             return;
         }
 
         if (!File.Exists(path))
         {
-            string actual = await WriteFailureAsync(name, string.Empty, Png.Encode(pixels, width, height)).ConfigureAwait(true);
+            string actual = await WriteFailureAsync(name, string.Empty, PngWriter.Encode(pixels, width, height)).ConfigureAwait(true);
             throw new GoldenMismatchException(
                 $"The golden {path} is missing. The screenshot is at {actual}; set {UpdateVariable}=1 to write the goldens."
             );
@@ -122,7 +122,7 @@ internal static class Goldens
             ?? throw new GoldenMismatchException($"The golden {path} is not a PNG this harness reads.");
         if (goldenWidth != width || goldenHeight != height)
         {
-            string actual = await WriteFailureAsync(name, string.Empty, Png.Encode(pixels, width, height)).ConfigureAwait(true);
+            string actual = await WriteFailureAsync(name, string.Empty, PngWriter.Encode(pixels, width, height)).ConfigureAwait(true);
             throw new GoldenMismatchException(
                 string.Create(
                     CultureInfo.InvariantCulture,
@@ -139,8 +139,8 @@ internal static class Goldens
             return;
         }
 
-        string actualPath = await WriteFailureAsync(name, string.Empty, Png.Encode(pixels, width, height)).ConfigureAwait(true);
-        string diffPath = await WriteFailureAsync(name, ".diff", Png.Encode(diff, width, height)).ConfigureAwait(true);
+        string actualPath = await WriteFailureAsync(name, string.Empty, PngWriter.Encode(pixels, width, height)).ConfigureAwait(true);
+        string diffPath = await WriteFailureAsync(name, ".diff", PngWriter.Encode(diff, width, height)).ConfigureAwait(true);
         throw new GoldenMismatchException(
             string.Create(
                 CultureInfo.InvariantCulture,

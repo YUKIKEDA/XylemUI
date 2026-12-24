@@ -31,4 +31,11 @@ public readonly record struct TreeRowLook<T>(
         var text = RecordText.Begin("TreeRowLook");
         return RecordText.End(text, PrintMembers(text));
     }
+
+    /// <summary>
+    /// Gets whether the row's node is the last node of a column view's path, the node the path ends at, which a theme marks apart
+    /// from the path's other rows (design §13.1, "列で階層を見せる一覧の値"); <see langword="null"/> outside a column view (a tree, a
+    /// tree table, and a tree select).
+    /// </summary>
+    public IReadOnlySignal<bool>? IsPathEnd { get; init; }
 }

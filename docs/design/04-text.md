@@ -588,6 +588,11 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
 - **数は入れ物に:** AccessKit の size-of-set は項目でなく入れ物に書く（`lib.rs` 2299〜2300 行目）。adapter は、項目から上へ最も近い、数を持つ祖先の値を読む（`node.rs` 689〜693 行目、consumer 629〜641 行目）。そこで `SizeOfSet` は入れ物に付ける。項目に付けた `SizeOfSet` は、その項目の子の数として読まれる
 - **仮想化した並び:** 並びの節の数と行の位置は今までどおり `IVirtualHost` から書く（上の「仮想化した並び」）。アプリが値を付けた時は、ほかの欄と同じくアプリの値を使う（Issue #878 の Grill でオーナーが決定）
 - **候補の一覧と Select の一覧（Issue #1611）:** 行は、見える分だけを作る候補の一覧でも、絞り込みの後の候補の中の位置を持つ。一覧の箱は、作った行の数でなく、残った候補の数を持つ。値は、部品が Core の内部の口（`UiTree.SetAccessibilityPlace`）に int で渡す。スクロールや絞り込みで行の候補が替わるたびに `AccessibilityInfo` を作り直さないためである（下の「位置と数の口」の理由と同じ）。アプリと部品の `AccessibilityInfo` が値を与えた時は、その値が勝つ。WinUI の ComboBox と ListView の項目も、アプリの値が無ければ一覧の中の位置と数を計算して返す（microsoft-ui-xaml 3f2cbed9 の `dxaml/xcp/dxaml/lib/ItemAutomationPeer_Partial.cpp` 869〜923 行目）
+- **メニューの項目とラジオボタン（決定、2026-12-23、[Issue #1623](https://github.com/YUKIKEDA/XylemUI/issues/1623)）:** メニューの項目（ふつう、チェック、ラジオ、サブメニューを開く項目）と、RadioGroup・SegmentedButton・SwatchPicker のラジオボタンも、位置と数を伝える。WinUI のメニュー（microsoft-ui-xaml 3f2cbed9 の `dxaml/xcp/dxaml/lib/MenuFlyoutPresenter_Partial.cpp` 1091〜1200 行目）と RadioButtons（`controls/dev/RadioButtons/RadioButtons.cpp` 273〜274 行目）も伝え、Chrome も両方を組の中の位置を数える役に入れている（`ui/accessibility/ax_role_properties.cc` の `IsItemLike`）
+  - 数え方: 見えている項目を木の順に数える。区切りと隠れた項目は数えず、使えない項目は数える（WinUI のメニューと同じ）。項目が増減したり、隠れたり、現れたり、a11y の木から外れたり（`Excluded`）、戻ったりした時に数え直す。変化は、変わったノードから上へ見て最も近い組だけに伝える（`UiTree.TrackItems`）ので、組の外の変化（一覧のスクロールなど）では数え直さない。選択が変わっただけでも数え直さない（項目の数に比例する仕事を、選ぶたびにしない）。値は上と同じ `UiTree.SetAccessibilityPlace` に渡す
+  - 提案（オーナーの確認待ち）: 隠れたラジオボタンも数えない。WinUI の RadioButtons は項目の並びの番号と総数を書くので、隠れた項目も数える
+  - 付けないもの: 複数を選べるか、空を許す SegmentedButton は、役 Toolbar と Button なので組ではない
+  - 提案（オーナーの確認待ち）: メニューバーの項目には付けない（WinUI の `MenuBarItemAutomationPeer.cpp` は位置を返さない）。Chrome は違い、メニューバーも位置を数える組に入れている（`ui/accessibility/ax_role_properties.cc` の `IsSetLike`）
 - **見出し:** Heading の深さは `Level` で書く。ほかの節と同じく 1 を引いた値が渡るので、UIA の Level は正しい（`node.rs` 695〜700 行目が 1 を足す）。AriaProperties の `level` は、adapter が AccessKit の値をそのまま書く（`node.rs` 500〜502 行目）ので、1 小さくなる。これは上流の食い違いで、直すのは行 AX2 である（PR #881 のレビューの後、Issue #878 の Grill でオーナーが決定）。UIA の HeadingLevel も行 AX2 で出す
 - **平らに並べたツリー:** 兄弟の組ごとに数を持たせるには、a11y の木の中で TreeItem を深さごとに入れ子にする必要がある。行 B4 の Grill の 2 巡目の 11 で、入れ子にすると決まった（Issue #1095 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7454781311 ）。TreeItem は親の TreeItem の下に入れ子にし、Active の行の祖先の行が作られていない時（スクロールで上に出た時）は、その祖先の節を、行のノードなしで、キーと名前（ツリーが受ける行の名前を返す関数）から書く。位置と数は兄弟の組で数え、数は親の節に書き、`Level` も書く。WinUI の TreeView の peer が節の木から位置と数と深さを出す値（`controls/dev/TreeView/TreeViewItemAutomationPeer.cpp` 110〜161 行目）と同じになる。グループの見出しのある一覧（2 巡目の 9）も、同じ仕組みで項目を Group の下に入れ子にする。この節を書く口は行 B4 の実装の 1 つ目で Core に足した。a11y の段の費用は行 B4 の「測ること」の 10 で測る。
   - **Core の口（行 B4 の実装の 1 つ目の問い 15 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457613081)）:** `VirtualOptions.AccessibleParent` が項目の番号から a11y の親の項目の番号（無ければ -1、リストの節の子）を返し、`VirtualOptions.AccessibleItem` が行を作っていない祖先の節の値（役・名前・`Level`・位置・数・開閉）を返す。位置・数・深さは部品が数える。深さは行の `Accessible` と `AccessibleItem` に書く。`AccessibleParent` を渡したリストは、平らな一覧の既定の位置と数（上の「数は入れ物に」）を書かない
@@ -601,7 +606,7 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
 
 **向き:** `Orientation` は `None`・`Horizontal`・`Vertical` の列挙で、`None` は書かない。ほかは `accesskit_node_set_orientation`（ヘッダー 2177 行目、値は 256・260 行目）で書き、UIA の Orientation に出る（`node.rs` 568〜574・1322 行目）。書かない時、AccessKit は ListBox を縦、TabList を横とする（consumer 587〜597 行目）。
 
-**描く関数の節（行 CH1 から送られた口、Grill の 4 巡目でオーナーが決定、Issue #868）:** 描く関数（`DrawFunc`）で描くノード（チャートの描画域）が、自分の子の a11y の節を足す口を、この行で入れる。今の a11y の木は、1 つの `UiNode` から子の節を作るのを、テキストのリンクの範囲だけで行う（上の「v1 の契約」）。形は次のとおりにする（Issue #878 の Grill でオーナーが決定）。
+**描く関数の節（もとはチャートの行 CH1 から送られた口、Grill の 4 巡目でオーナーが決定、Issue #868）:** 描く関数（`DrawFunc`）で描くノード（アプリが自分で描く図の描画域）が、自分の子の a11y の節を足す口を、この行で入れる。今の a11y の木は、1 つの `UiNode` から子の節を作るのを、テキストのリンクの範囲だけで行う（上の「v1 の契約」）。形は次のとおりにする（Issue #878 の Grill でオーナーが決定）。
 
 ```csharp
 public delegate void AccessibleChildrenFunc(AccessibleChildren children, Rect bounds);   // bounds はノードの箱（ノードの座標）
@@ -775,6 +780,8 @@ static FontMatch ResolveWithFallback(IFontProvider provider, ReadOnlySpan<char> 
 
 - **言語:** 漢字は日本語と中国語で同じ文字コードを使うので、OS は言語でフォントを選ぶ（DirectWrite は `IDWriteTextAnalysisSource::GetLocaleName` で読み、日本語なら Yu Gothic、中国語なら Microsoft YaHei）。言語を渡さないと、日本語の漢字に中国語のフォントが選ばれうる。S8b でシェーピングが言語（`TextLanguage`）を必ず取ると決めたのと同じく、`ResolveFont` も取る（PR #146 のレビュー）
 - **描けない範囲:** どの OS のフォントでも描けない範囲は、`Font` が null で、`Length` がその範囲の長さ。`MapCharacters` も、フォントが null のとき `mappedLength` を「飛ばす文字の数（欠けたグリフで描く）」として返す（Microsoft Learn の `IDWriteFontFallback::MapCharacters`）。`ResolveWithFallback` はその範囲を同梱フォントの run にする
+- **編集した時に OS に尋ねる段落（Issue #1714）:** OS には、改行（U+000A）で終わる段落を 1 つずつ渡す。隣の段落の文字は渡さないので、段落のフォントの run はほかの段落に左右されない。内容だけが変わった葉は、前の内容と比べて、初めと終わりの同じ段落の run を前の結果から取り（後ろの分は、長さの変わった分だけずらす）、間の段落だけを OS に尋ねる（`FontFallback.SplitEdited`）。1 文字の入力で尋ねるのは、その 1 段落である。前の内容と run は `ShapingResult` が元から持つ物を使い、葉のメモリは増えない（`ShapedTextCache` の詰め物に真偽値を 1 つ足すだけ）。フォント・大きさ・言語・行の高さが変わった時、アプリのフォントを登録した時は、全体を尋ね直す。OS のフォントの変化（下の「OS のフォントの変化」、行 T21）も、同じ `UiTree.MeasureTextAgain` を通るので、葉は前の run を忘れ、全体を尋ね直す。フォントか言語を替える範囲（§4.8）かインラインの部品を持つ葉も、毎回全体を尋ねる。離れた 2 か所を 1 度に変えると、その間の段落も尋ね直す
+  - **比べた物:** GPUI は、整形した行を、文字列・大きさ・run を鍵に、前のフレームの分まで持ち、フォントが変わると捨てる（zed 8dd255c の `crates/gpui/src/text_system/line_layout.rs`）。離れた所を同時に変えても残りを使えるが、行ごとに鍵と結果を持つ。Flutter と Avalonia は、編集のたびに文章の全体を並べ直す。ただし、skparagraph は指定のフォントで先に整形し、そのフォントに無い文字だけを OS に尋ねる（Skia fae1d2bdc4 の `modules/skparagraph/src/OneLineShaper.cpp` の `matchResolvedFonts`）。Avalonia も、OS に尋ねる前に、指定のフォントに文字があるかを見る（2d79ba5 の `TextCharacters.cs`）
 - **拡大率:** `MapCharacters` は、フォールバックのフォントの em の大きさに掛ける倍率（`scale`）も返す。DirectWrite が自分の layout で掛けるのと同じく、シェーピングとラスタライズの大きさに掛ける。捨てると、倍率を持つフォールバックの対応付け（`IDWriteFontFallbackBuilder::AddMapping` の `scale`）を指定したアプリで、字の大きさが DirectWrite と変わる
 - **grapheme cluster:** run は grapheme cluster（ZWJ の並び、結合文字、異体字セレクタ、絵文字の修飾子）の途中で切らない。grapheme の区切り（UAX#29）は行 T1 なので、F1 では DirectWrite が切らないことをテストで確かめる。切ることがあれば、T1 で cluster の境界に合わせて切り直す。F1 で確かめると、DirectWrite（Windows 11 26300）は、ZWJ でつないだ家族の絵文字（8 文字）、肌の色の修飾子つきの絵文字、結合文字のアクセント、絵文字の異体字セレクタのどれも、1 つの範囲に入れた（`DirectWriteFontProviderTests`）
 - **既定のフォント:** アプリもテーマもフォントを指定しないときは、OS の UI のフォント。Windows は GPUI と同じく `SystemParametersInfoW(SPI_GETICONTITLELOGFONT)` の `lfFaceName` で、取れなければ Segoe UI（Zed v1.24.3 の `direct_write.rs` の `get_system_ui_font_name`）。英語の Windows では Segoe UI、日本語の Windows（ja-JP）では Yu Gothic UI になる（F1 で確かめた）。Flutter・Avalonia・GPUI も OS の既定のフォントを使う。§13 の Fluent テーマは自分のフォント（Windows 11 の Segoe UI Variable）を指定し、それが無い環境ではこの既定に戻る。同梱するフォントは既定の見た目には使わない
@@ -837,6 +844,8 @@ public static class AppFonts
 カラー絵文字にはCOLR/CPAL、CBDT/CBLC、sbix、SVGの複数形式があり、フォントによって採用形式が異なる。
 
 **採用（v1）: 色のグリフは、グリフと同じラスタライザ（§5.0.3）で描く。** Windows は、DirectWrite の `IDWriteFactory4::TranslateColorGlyphRun` で色のグリフを COLRv0 の層に分け、層ごとのグレースケールのカバレッジを層の色で CPU の上で重ねる（GPUI と同じく COLRv0 を描く。Zed v1.24.3 の `crates/gpui_windows/src/direct_write.rs` 938〜967 行目。§5.0.3「色のグリフ」）。T6 の Grill では、OS が描く形式すべて（COLRv1 のペイントの木・SVG・ビットマップを含む）を Direct2D で描くと決めた（Issue #187）が、実装して測ると、Direct2D の COLRv1 は初めて出る絵文字 1 つに 4〜4.6 ms（COLRv0 の 10〜30 倍）かかり、Direct2D と WIC を読み込むとプライベートメモリが 8.5 MB 増えた（§11.3 の目安の 64 MB を超える）。比べた 3 つ（GPUI・Flutter・Avalonia）は、この機械（Windows 11 26300）でどれも COLRv0 で描いていた（Skia の COLRv1 の経路は Windows 11 の SDK でビルドしたときだけ入る。`src/ports/SkScalerContext_win_dw.cpp` 433 行目。Flutter 3.47.7 と Avalonia 12.1.4 は、画面では COLRv0 の絵文字だった）。そこで COLRv0 だけを描く形に決め直した（PR #192 で Q11、オーナー決定）。Windows 11 の Segoe UI Emoji は COLR の version 1 で、3,487 グリフのそれぞれが v0 の層と v1 のペイントの木を持つ（fontTools で読んだ）ので、どの絵文字も v0 の層で描ける。T9 の Grill（Issue #207）で、PNG のビットマップの色のグリフ（sbix・CBDT。DirectWrite の `DWRITE_GLYPH_IMAGE_FORMATS_PNG`）も描くと決めた（Flutter と Avalonia と同じ。§5.0.3「色のグリフ」の「PNG のビットマップ」）。COLRv1 のペイントの木と SVG は、比べた 3 つがどれも Windows の出荷されたビルドで描かず（Skia の COLRv1 の経路は Flutter と SkiaSharp の SDK では入らず、SVG のデコーダーはどちらも登録しない）、Windows のフォントにもそれだけのグリフが無い（Windows 11 26300 の色のフォントは Segoe UI Emoji だけで、どのグリフも COLRv0 の層を持つ）ので、v1.x の行 T11 に送る。macOS は Core Text が描くので、Apple Color Emoji（sbix）も描ける。Linux は FreeType の COLR/CPAL（Noto Color Emoji は COLRv1 に移行済みで、ベクターベースのため HiDPI や拡大縮小で画質が落ちない）（T4 の Grill）。色のグリフは、単色のグリフとは別の種類のページ（premultiplied の BGRA）に入れる（GPUI も色のグリフを別のアトラスで描く）。T4 では行 T6 に送り（T4 の Grill）、T6 で入れた。
+
+**大きい絵文字（行 T3、Issue #1812）:** アトラスのプロットに入らない絵文字は、COLRv0 の層を図形として塗り、PNG の絵は伸ばして描く（§5.0.3「プロットより大きい文字」）。
 
 **対象外（v1では実装しない）**: Linux の FreeType の経路での sbix、CBDT/CBLC（旧Android/旧Noto Color Emojiのビットマップ形式）、SVG-in-OpenType。同梱フォントは絵文字を持たない（§4.5、F1 の Grill）ので、絵文字は OS のフォールバックが返すフォントで描く。Linux で OS側フォールバック解決で得られたフォントがsbix等の非対応形式だった場合、色情報のないモノクロ輪郭で表示するフォールバック処理を用意する（クラッシュを避けるための最低限の縮退動作）。
 
@@ -983,7 +992,7 @@ internal interface ITextInputPlatform
 
 1 つのテキストの葉の中で、範囲ごとにスタイル・装飾・リンクを持ち、行の中に部品（インラインオブジェクト）を置く。Flutter 3.47.8・Avalonia 12.1.4・GPUI（zed v1.25.3）を読んで決めた。Flutter の枠組みは `packages/flutter/lib/src/` から、Flutter の engine は `engine/src/flutter/` から、SkParagraph は Flutter の `DEPS` の `skia_revision`（8df24be6）の `modules/skparagraph/` から、Avalonia は `src/` から、GPUI は `crates/` から書く。
 
-実装は 2 つの行に分ける。T12 は範囲のスタイル・装飾・リンク・文字の単位の当たり判定で、行 P02 の前に入れる。IME の変換中の下線（§4.7 の `ImeAttributeRun`）を、同じ範囲の仕組みで描けるためである。T13 はインラインオブジェクトで、T12 の後に入れる。型は 2 つとも、ここで決める（§10.4 の「型・フックは最初から」）。文字の影は行 T14、波線は行 R5、範囲をまたぐ選択は行 P02b で入れる。
+実装は 2 つの行に分ける。T12 は範囲のスタイル・装飾・リンク・文字の単位の当たり判定で、行 P02 の前に入れる。IME の変換中の下線（§4.7 の `ImeAttributeRun`）を、同じ範囲の仕組みで描けるためである。T13 はインラインオブジェクトで、T12 の後に入れる。型は 2 つとも、ここで決める（§10.4 の「型・フックは最初から」）。文字の影は行 T14（下の「文字の影」）、波線は行 R5、範囲をまたぐ選択は行 P02b で入れる。
 
 ```csharp
 // 範囲のスタイル（公開）。null の欄は外側を受け継ぐ: 外の範囲、無ければ葉の TextStyle と文字の色（§3.2）
@@ -996,7 +1005,7 @@ public readonly record struct SpanStyle(
     Color? Color = null,
     Color? Background = null,
     TextDecoration? Decoration = null,
-    TextShadow? Shadow = null);         // 描くのは行 T14
+    TextShadows? Shadows = null);       // 文字の影の並び（行 T14、下の「文字の影」）
 
 [Flags] public enum DecorationLines : byte { None = 0, Underline = 1, Overline = 2, LineThrough = 4 }
 public enum DecorationStyle : byte { Solid, Double, Dotted, Dashed }   // 波線（Wavy）は、曲線を描く行 R5 で足す
@@ -1085,6 +1094,73 @@ Text((ref NodeTextWriter w) =>
   - Text: 範囲ごとの大きさと言語でシェーピングすること、字間、行の高さ、描画の範囲だけの違いでシェーピングの単位が分かれないこと
   - Core: 書き手の入れ子と受け継ぎ、閉じないスコープで投げること、描画の範囲だけの変更でレイアウトしないこと、リンクのホバー・カーソル・Click（マウスとタッチ）、リンクの Click が葉の Click に配られないこと、`HitTestText`
   - 画素（WARP）: 範囲の色、背景、下線・上線・取り消し線と 4 つの線の形、字形との重なりの空き、CPU で組んだ参照の画像と比べる（§12.1）
+
+#### 文字の影（行 T14、Issue #1799）
+
+文字と装飾の線の後ろに、ぼかした影を描く。オーナーが 2026-12-23 に問い 1〜12 を決めた。退けた案は `docs/design-decisions.md` の「文字の影」に書いた。比べた上流は、Chromium `c2942dd7`、Flutter `737ba8f8`、Skia `fae1d2bd`、WinUI `3f2cbed9`、Avalonia `2d79ba5`、zed `8dd255c`、CSS Text Decoration 3 である。Avalonia の効果（`DropShadowEffect`）は部品の絵の全体に影を 1 つ付け、GPUI の `TextStyle` は影を持たない。
+
+```csharp
+public readonly record struct TextShadow(Color Color, Vector2 Offset, float BlurRadius);
+
+// 影の並び（公開）。作った後は変わらない。先に書いた影が上に重なる。利用者が 1 度作って使い回す
+[CollectionBuilder(typeof(TextShadows), nameof(Create))]
+public sealed class TextShadows
+{
+    public static TextShadows None { get; }          // 空の並び。受け継いだ影を消す
+    public static TextShadows Create(ReadOnlySpan<TextShadow> shadows);
+}
+
+// SpanStyle.Shadow は Shadows に変わる（互換の無い変更）
+TextShadows? Shadows = null
+
+// 文字の部品と容器。文字の色（Foreground）と同じ所に足す
+public static Element TextShadows(this Element element, TextShadows? shadows);
+public static Element TextShadows(this Element element, IReadOnlySignal<TextShadows?> shadows);
+public static NodeProperty<TextShadows?> TextShadows { get; }   // NodeProperties
+// PaintStyle（ホバーなどの状態）にも TextShadows? TextShadows = null を足す
+
+// 書き方の例
+private static readonly TextShadows Glow = [new(Colors.Blue, Vector2.Zero, 8), new(Colors.Black, new(0, 1), 2)];
+```
+
+- **型（決定（[問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999555265)、[問い 8](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999895208)））:** 1 つの文字に影をいくつでも付けられる。並びは `FontFeatures` と同じく専用の型で持ち、`[a, b]` と書く。この書き方は、`TextShadows?` の引数へ直に書く形も含めて、試しの型でビルドして確かめた（.NET 10）。同じ中身の並びは等しい
+- **書ける所（決定（[問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999563026)））:** 範囲（`SpanStyle`）、文字の部品、容器に書け、`Foreground` と同じ順で受け継ぐ。リンクのホバー中のスタイルと、状態の `PaintStyle` にも書ける。CSS の `text-shadow`（`css_properties.json5` 6612〜6615 行目）も Flutter の `TextStyle.shadows` も受け継ぐ
+  - null は「書いていない」で、外側の影を受け継ぐ。空の並び（`None`、`[]`）は「影を付けない」で、受け継いだ影を消す（決定（[問い 11](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8000694225)））
+  - 内側で書いた並びは、外側の並びを置き換え、足し合わせない。CSS と同じである（決定（[問い 11](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8000694225)））
+  - 描く関数では、`DrawText` で `TextLayout` を描く時に、色と一緒に渡す（提案（オーナーの確認待ち））
+- **重なりの順（決定（[問い 9](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999896479)））:** 先に書いた影を上に描く。CSS と同じ順で、Flutter の逆である（Chromium の `text_painter.cc` 83〜103 行目、SkParagraph の `TextLine.cpp` 447〜475 行目）。葉の中では、背景、影、文字、装飾の線の順に描く。葉のすべての影を先に描くので、影が隣の文字の上に載ることは無い
+- **ぼかし方（決定（[問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999551361)））:** 字形を 1 つずつぼかす。ぼかした字形の絵をアトラスに置き、影の色を掛けて、文字と同じ形の命令で描く。層は要らない。Skia も字形ごとにぼかす（`SkScalerContext.cpp` 748〜756 行目）
+  - 隣り合う字の影が重なる所は、並びの全体をぼかした時より少し薄くなる。濃さ 50 % どうしが重なると、100 % でなく 75 % になる
+  - `BlurRadius` は `BoxShadow` と同じく、ガウス分布の標準偏差 σ の 2 倍である（CSS の定め。作り手の選択）。負の値と NaN は例外にする（作り手の選択。Flutter も 0 以上を求める）。0 はぼかさず、文字の絵をそのまま影の色で描く
+  - 影の絵は、ClearType の窓でも白黒の濃淡（`Gray`）で作る。色のグリフ（絵文字）の影は、形を影の色 1 つで塗る（決定（[問い 12](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8000695653)））
+  - 影の絵には、文字の色に合わせたガンマとコントラストの補正を掛けない。Skia も、ぼかした文字の絵を補正しない（`SkScalerContext.cpp` 69〜74 行目）。ぼかし 0 の影も補正しない。0 の時だけ補正すると、ぼかしを動かす時に濃さが 0 の所で跳ぶからである（提案（オーナーの確認待ち））
+- **大きさの上限は無い（決定（[問い 10](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999900773)））:** 大きいぼかしは、縮めた絵で持ち、描く時に伸ばす。縮める割合 $1/k$ は、縮めた後の σ が 2 画素以上に残る最も小さい絵から決める。それでも 254 画素に収まらない時は、収まるまで $k$ を 2 倍にする。$g$ は字形の辺、$\sigma$ は物理画素の標準偏差である
+
+$$
+k = 2^{\max(0,\ \lfloor \log_2(\sigma / 2) \rfloor)}, \qquad \text{絵の辺} \approx \frac{g + 6\sigma}{k}
+$$
+
+  - $k > 1$ では $\sigma / k < 4$ なので、絵の辺は $g/k + 24$ 画素より小さい。ぼかしを大きくしても、絵は大きくならない。14 画素の字形は、ぼかし 4 で一辺 26 画素、ぼかし 80 で一辺約 16 画素になる（計算）
+  - 描く面積は減らない。ぼかし 80 では、1 字ごとに一辺 254 画素を塗る。GPU の時間は字の数と面積に比例するので、長い文に大きいぼかしを付けると重い。XML ドキュメントにこれを書く
+  - アトラスのプロットに入らない大きい字形（一辺が 254 画素を超える物）は、行 T3 が入るまで描かず、その影も描かない。T3 は大きい文字を輪郭の図形として塗る。大きい文字の影の描き方は、T3 の Issue #1812 で決める
+- **装飾の線（決定（[問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999558309)））:** 下線・上線・取り消し線にも影を付ける（Chromium の `text_decoration_painter.cc` 161・237 行目）。線の影は、箱の影と同じシェーダの式（§5.0「形・塗り・影の API」）で描く。破線と点線は、線の 1 つ 1 つの影を描く。字形と重なる所を空けた線は、影も同じ所を空ける。範囲の背景と、変換中の下線には付けない（作り手の選択。CSS も背景には付けず、変換中の下線は IME の印だからである）
+- **ハイコントラスト（決定（[問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999886830)））:** 窓がハイコントラストの間（`SystemAppearance.HighContrast`）は、どの影も描かない。アプリは何も書かなくてよく、書いた値も変わらない。Chromium の強制の配色（`style_adjuster.cc` 1144〜1151 行目）と CSS Color Adjust 1 §3.1 も影を消す
+- **選択した文字（決定（[問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999889309)））:** 選択した文字の影は描かない。描く順は、選択していない文字の影、選択の背景、文字である。隣の文字の影が選択の範囲に入った分は、選択の背景の下になる
+- **遷移（決定（[問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999891209)））:** 文字の部品と容器の影は、`.Transition(NodeProperties.TextShadows, …)` で、色・位置・ぼかしを動かす。書いた順に組にして混ぜる。数が違う時は、足りない側を見えない影で埋める。見えない影は、相手と同じ位置とぼかしで、色のアルファだけが 0 の影とする（提案（オーナーの確認待ち）。背景の遷移と同じ形で、ぼかしの絵が増えない）。範囲の影は、範囲の色と同じく遷移しない
+  - ぼかしを動かす間は、段ごとに新しい絵が要る。σ を段に丸めてキーに入れ、絵の数を抑える。段の幅は試作の数字で決める
+- **行 R5 との関係:** 文字の影は字形の絵のぼかしで済み、層をぼかす仕組みを使わない。行 R5 のパスの形の影とは共有しない。R5 のぼかし方は R5 の Grill で決める
+- **持ち方と費用（作り手の選択）:** `NodeVisual`、`PaintStyle`、`PaintRun` は、並びへの参照を 1 つ持つ。描く段は、`Foreground` と同じく、解いた影を木を下りながら渡す。縮めた絵は、伸ばして描くグリフの命令で描く。大きさ、位置、読み方は、行 R13 の設計（§5.0.3「拡大が動く文字」の「伸ばして描くグリフの命令」、PR #1824）が決める。行 T3 の絵文字も同じ命令を使う。縮めない影は、今の文字の命令で描く。影を書いていない文字の命令と描く時間は、今と変わらない。影だけの変更は描画の印だけを付け、レイアウトもシェーピングもし直さない。割り当ては 0 である
+- **実装の前に試作で測ること:**
+  - ぼかしを動かす間の 1 フレームの費用。1 画面の字の絵を、新しいぼかしで作り直す時間で見る
+  - 縮めた絵を伸ばした時の、縮めない絵との差。画素ごとの差の最大で見る
+  - 伸ばして描くグリフの命令の費用。命令の種類が 1 つ増える分と、種類が替わる所で描画を分ける分を、書く段と描く段の時間で見る
+  - 影の絵の数と面積（ぼかし 2〜80、¼ 画素の 4 段と 1 段）。影の置き場所を ¼ 画素に合わせるかは、この数字で決める
+  - 初めの 2 つのどちらかが悪ければ、問い 7 か問い 10 の決定を、数字と一緒にオーナーに聞き直す
+- **実装の PR で測ること:** 影の無い本文の描く段と GPU の時間が main と見分けられないこと、影のある本文の描く段と GPU の時間、影の絵がアトラスに占める面積、実行ファイルの大きさ
+- **確かめ方:**
+  - 第 2 層（Core）: 命令の順（背景、影、選択の背景、文字、装飾の線）、影の重なりの順、受け継ぎと `None`、範囲と状態の影、選択した文字とハイコントラストで影が出ないこと、線の影、遷移の途中の値と数の違う並び、影だけの変更でレイアウトが走らないこと、割り当て 0 を確かめる
+  - 第 3 層（GPU、WARP）: ぼかし 0・小さいぼかし・縮めた絵のぼかしを、CPU で求めたガウスのぼかしと画素で比べる
+  - 見た目: 3 つのテーマの画像（影 1 つ、影 2 つ、下線、選択、絵文字）を付ける
 
 ### 4.9 文字の入力と TextField（P02b の Grill でオーナーが決定、Issue #481）
 
@@ -1564,7 +1640,7 @@ ICU MessageFormat 1 の範囲で、意味も ICU に合わせる。名前付き�
   - **どのタグから作るか（2026-12-05 にオーナーが決定、[Issue #982](https://github.com/YUKIKEDA/XylemUI/issues/982#issuecomment-7431174001)）:** ARB のロケール（`@@locale` かファイル名から読んだタグ）から作る。`app_zh_TW.arb` の子クラスは `AppStringsZhTW` で、当てた `CldrLocales.ZhHant`（上の「ARB のロケールと `CldrLocales`」）の名前ではない。理由: 翻訳者が書いたタグとクラスの名前が一致し、`zh_TW` と `zh_Hant` の 2 つの ARB が同じ `CldrLocales` に当たっても、クラスの名前がぶつからない。上の決定の例の `AppStringsZhHant` は、ARB が `app_zh_Hant.arb` なら、この読み方でも同じ名前になる。2 つの読み方が違う名前を作るのは、`app_zh_TW.arb` のように、ARB のタグと当てた `CldrLocales` のタグが違う時だけである。
 - **書き手の版を上書きする時（Issue #982 の Grill の 6 巡目でオーナーが決定）:** LC4 の上書きのクラス（下の「部品の文言」の「差し替え」）は、差し込みのあるメッセージを上書きするなら、文字列の版と書き手の版の両方を上書きする。片方だけならビルドのエラー（下の「診断」の XYLEM140）にする。基底の書き手の版が文字列の版を呼ぶ形は、上書きしていない文まで文字列を作るので、雛形のロケールで書き手の版の確保 0（下の「確保とスレッド」の「フレームの経路」）が崩れる。
   - **調べる所（2026-12-05 にオーナーが決定、[Issue #982](https://github.com/YUKIKEDA/XylemUI/issues/982#issuecomment-7431174001)）:** アナライザー（`XylemUI.Analyzers`）が、辞書の基底を継ぐ C# のクラスの上書きを調べる。生成器は基底に `System.CodeDom.Compiler.GeneratedCodeAttribute`（道具の名前は `XylemUI.Generators`）を付け、アナライザーはこの属性で辞書の基底を見つける。属性はメタデータに残るので、別のアセンブリの基底も同じに見つかる。上書きのクラスがロケールのクラス（`PrimitiveStringsJa`）を継ぐ時も、基底の型をたどって辞書の基底を見つけ、同じに調べる（下の「部品の文言」の「ロケールの文を残す」）。行 LC4 の上書きが継ぐ `PrimitiveStrings` は Primitives のアセンブリにあり、アプリのコンパイルから見えるのはそのシンボルと属性だけなので、アプリの生成器が調べても、手がかりはアナライザーと同じである。アプリが書いた C# のコードを調べる診断は、§2.2 の分け方ではアナライザーの番号（100 から）である。
-- **生成するファイルの名前（2026-12-05 にオーナーが決定、[Issue #982](https://github.com/YUKIKEDA/XylemUI/issues/982#issuecomment-7431174001)）:** 辞書の基底とロケールごとの子クラスを、1 つずつ別のファイルにする。雛形のロケールの子クラス（上の「雛形のロケールの子クラス」）も別のファイルにする。ファイルの名前（生成器の hint name）は、名前空間を付けた名前で、`MyApp.AppStrings.g.cs`、`MyApp.AppStrings.En.g.cs`、`MyApp.AppStrings.Ja.g.cs` とする。hint name は 1 つのコンパイルの全部の辞書で一意でなければならないので、名前空間を付ける。訳の ARB を 1 つ直した時に、書き直すのはその子クラスのファイルだけになる。
+- **生成するファイルの名前（2026-12-05 にオーナーが決定、[Issue #982](https://github.com/YUKIKEDA/XylemUI/issues/982#issuecomment-7431174001)）:** 辞書の基底とロケールごとの子クラスを、1 つずつ別のファイルにする。雛形のロケールの子クラス（上の「雛形のロケールの子クラス」）も別のファイルにする。ファイルの名前（生成器の hint name）は、名前空間を付けた名前で、`MyApp.AppStrings.g.cs`、`MyApp.AppStrings.En.g.cs`、`MyApp.AppStrings.Ja.g.cs` とする。hint name は 1 つのコンパイルの全部の辞書で一意でなければならないので、名前空間を付ける。Roslyn は大文字と小文字を区別せずに比べるので、`App` と `APP` のように大小だけが違う辞書の 2 つ目には、`MyApp.APP_2.g.cs` のように番号を付ける（付けないと、生成器が例外で止まり、全部の辞書が書かれない。Issue #1192）。訳の ARB を 1 つ直した時に、書き直すのはその子クラスのファイルだけになる。
 - **書き手の版の名前（2026-12-05 にオーナーが決定、[Issue #982](https://github.com/YUKIKEDA/XylemUI/issues/982#issuecomment-7431174001)）:** 文字列の版と同じ名前の多重定義にし、書き手を 1 つ目の引数にする（`ItemCount(ref NodeTextWriter writer, long count)`）。`NodeTextWriter` に書く拡張（`src/XylemUI.Core/Elements/NodeTextWriter.cs` の `NodeTextWriterExtensions.Write`）も書き手を 1 つ目に取る。別の名前（`WriteItemCount`）にすると、ARB の鍵 `writeItemCount` の PascalCase とぶつかりうる名前が増える。
 
 **実装の 1 つ目が置いた形（2026-12-05 にオーナーが決定、[Issue #982](https://github.com/YUKIKEDA/XylemUI/issues/982#issuecomment-7431174001)。Issue #982）:** 設計が決めていない所を、実装の 1 つ目の PR が次のように置いた。
@@ -1737,7 +1813,7 @@ Primitives の英語の辞書と、行 LC4 の翻訳のパッケージは、モ�
   | XYLEM025 | Warning | 雛形に無いメッセージが訳にある。`@@x-xylem-untranslated` が雛形に無い鍵を挙げた時も含める | 鍵、ロケール | 前半は下の「警告」。後半は推奨 |
   | XYLEM026 | Warning | 翻訳漏れ（訳に無く、`@@x-xylem-untranslated` にも無い）。`MissingKeysAreUntranslated` の翻訳には出さない | 鍵、ロケール | 下の「翻訳漏れ」 |
   | XYLEM027 | Warning | ARB のロケールが CLDR の表の組に当たらない | ロケール | 上の「ARB のロケールと `CldrLocales`」 |
-  | XYLEM028 | Error | `[assembly: MessageTranslations]` の誤り（型が別のアセンブリの辞書の基底でない、同じ辞書を 2 度挙げた、基底のアセンブリに整った `Template` が無い、`Directory` か `TemplateDirectory` が無い、プロジェクトのフォルダが分からない、`TemplateDirectory` に雛形の ARB が無い、`Directory` に ARB が無い） | 型、条件 | 決定（[PR #1044 の問い 4](https://github.com/YUKIKEDA/XylemUI/pull/1044#issuecomment-7432966344)） |
+  | XYLEM028 | Error | `[assembly: MessageTranslations]` の誤り（型が別のアセンブリの辞書の基底でない、同じ辞書を 2 度挙げた、基底のアセンブリに整った `Template` が無い、`Directory` か `TemplateDirectory` が無い、プロジェクトのフォルダが分からない、`TemplateDirectory` に雛形の ARB が無い、`Directory` に ARB が無い、翻訳のロケールのクラスが、このアセンブリの宣言する辞書か、そのロケールのクラスと同じ名前（そのまま生成すると、2 つのクラスが 1 つの型に重なって CS0260 などになる。Issue #1192）） | 型、条件 | 決定（[PR #1044 の問い 4](https://github.com/YUKIKEDA/XylemUI/pull/1044#issuecomment-7432966344)） |
   | XYLEM029 | Error | `[assembly: MessageLocales]` のタグが整った形でない | タグ | 決定（[PR #1044 の問い 4](https://github.com/YUKIKEDA/XylemUI/pull/1044#issuecomment-7432966344)） |
   | XYLEM030 | Error | 2 つのアセンブリが、1 つの辞書に同じロケール（文字体系を補うと同じ地域も）を与える | 2 つのアセンブリ、辞書、ロケール | 決定（[PR #1044 の問い 4](https://github.com/YUKIKEDA/XylemUI/pull/1044#issuecomment-7432966344)） |
   | XYLEM031 | Error | `Element` の差し込みが、文の最上位に無い（`plural`・`select`・`selectordinal` の中にある）か、あるロケールの訳に無いか、2 回以上ある | 鍵、ロケール、差し込み | 決定（行 B5 の設計の 3 つ目の PR #1352 の問い 3。上の「要素の差し込み」） |
@@ -1912,7 +1988,7 @@ Primitives の英語の辞書と、行 LC4 の翻訳のパッケージは、モ�
 
 **範囲に足したもの（行 B12・CH1・SC1 の調査が挙げたもの。Issue #880 の Grill でオーナーが決定）:**
 
-- **期間の書式（CLDR の `intervalFormats`。「Nov 3 – 9, 2026」）:** 2 つの日付を、同じ欄は 1 度だけ書いてつなぐ書式である。要るのは、B12 の日付の範囲の選択（閉じた欄の表示）、SC1 の週の表示の見出し、CH1 の時間の軸の範囲の目盛りである。書式の選び方は、ICU の `DateIntervalFormat`（ICU main の `dtitvfmt.cpp`・`dtitvinf.cpp`、2026-11-27 に読んだ）の手順を写す（Issue #906 でオーナーが決定）。UTS #35 第 4 部（CLDR 48 の版）の「Element intervalFormats」の手順と同じ向きである。
+- **期間の書式（CLDR の `intervalFormats`。「Nov 3 – 9, 2026」）:** 2 つの日付を、同じ欄は 1 度だけ書いてつなぐ書式である。要るのは、B12 の日付の範囲の選択（閉じた欄の表示）、SC1 の週の表示の見出しである。書式の選び方は、ICU の `DateIntervalFormat`（ICU main の `dtitvfmt.cpp`・`dtitvinf.cpp`、2026-11-27 に読んだ）の手順を写す（Issue #906 でオーナーが決定）。UTS #35 第 4 部（CLDR 48 の版）の「Element intervalFormats」の手順と同じ向きである。
   - **違う欄:** 2 つの日時を、年・月・日・午前と午後・時・分・秒の順に比べ、最初に違う欄（greatest difference）で書式を選ぶ（`DateIntervalFormat::formatImpl`）。四半期と曜日は比べない（曜日だけが違うことは無い）。紀元も、`DateTime` と `DateOnly` が紀元後の年（1〜9999 年）しか持たず、違うことが無いので、比べない。午前と午後を時の前に比べるので、`Hm` で 09:00 と 21:00 は午前と午後の違いになり、時の書式を使う。どの欄も同じ時と、骨格の欄より小さい欄だけが違う時（`yMd` で同じ日の違う時刻）は、始まりの日時を骨格の書式で 1 つ書く。小さいかどうかは、ICU の `SimpleDateFormat::isFieldUnitIgnored` と同じく、骨格の書式の欄の段（紀元 0、年 10、四半期と月 20、日と曜日 30、午前午後 40、時 50、分 60、秒 70）で比べる。CLDR の項目は秒の書式を持たないので、秒だけが違う時は、骨格に秒が無ければ 1 つ書き、あれば `intervalFormatFallback` でつなぐ。
   - **骨格の選び方:** 骨格に同じ鍵の項目が無ければ、`intervalFormats` の骨格の中で一番近いものを選ぶ（`DateIntervalInfo::getBestSkeleton`）。距離は、欄の文字ごとの長さの差の和で、片方にしか無い文字は 0x1000、`M` の数字の形と文字の形の違いは 0x100 である。同じ距離なら、骨格のバイトの順で先のものを選ぶ（ICU は表のハッシュの順で先に見つけたものを選び、その順は再現できない）。選ぶ前に、`j` を地域の時の記号と午前午後の欄に読み替え（`normalizeHourMetacharacters`）、`z` を `v` と見なし、午前午後の欄を外す。ICU は `k` を `H`、`K` を `h` とも見なし、骨格がそれらか `b` を持てば、選んだパターンの文字も書き換える（`adjustFieldWidth`）。生成器はこれを写さない。41 の骨格は `k`・`K`・`b` を持たず、読み替えた時の文字と午前午後の欄は、ロケールの時のパターン（表の `j` と `H` のパターン）から来る。そのパターンの `K` と `k` では、生成器は日付の表を作る所で止まる。午前午後の欄は、12 時間の骨格が求める `a` である（上の「午前と午後の欄の記号」）。それでも時のパターンが `K`・`k`・`b`・`B` を持てば、生成器は止まる（PR #966 のレビュー）。引く骨格は、ICU の `getDateTimeSkeleton` と同じく、欄を年・月・曜日・日の順に並べ直し、`M` は 2 文字以下なら 1 文字、`E` は 3 文字以下なら 1 文字、`d` は 1 文字にした形である（`y` は元の数のまま。ICU main の `dtitvfmt.cpp` 1146〜1172 行目）。ほかの日付の欄（`G`・`Q`・`L`・`w`・`D`・`e`・`c` など）は、見つけた順に、その前にそのまま置く（`yQQQ` は `QQQy`）。41 の骨格では、`y` と `d` はもともと 1 文字なので、効くのは `E` と並びだけである。選んだパターンの欄は、骨格の長さに合わせて伸ばす（`adjustFieldWidth`。縮めない。`L` は `M` と同じに数える）。近い骨格が無い骨格（`LLL`・`LLLL`・四半期・`E`・`EEEE`・`m`・`ms`・`s`。どれも、ほかの文字を持たない骨格が CLDR に無い）は、`intervalFormatFallback` で 2 つの日時をつなぐ。
   - **時刻だけの骨格で日が違う時:** `yMd` と骨格の時刻のパターンをつないだ書式で 2 つの日時を書き、`intervalFormatFallback` でつなぐ（`initializePattern` の時刻だけの道）。`yMd` と時刻をつなぐのは、下の「日付と時刻をつなぐパターン」の `short` である。ICU の `getBestPattern` が同じパターンでつなぐ。`pt` の `Hm` で 2026-03-04 09:05 から 2026-03-05 11:30 は、ICU 78.3（Node 26）と同じく「04/03/2026, 09:05 – 05/03/2026, 11:30」である（`dateTimeFormats` の `short` の `{1} {0}` なら、日付の後ろの `,` が無い）。`Hms`・`jms`・`m`・`ms`・`s` は時刻の違いでも項目が無いので、同じく fallback でつなぐ。

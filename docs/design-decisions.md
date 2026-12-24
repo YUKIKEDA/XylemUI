@@ -411,6 +411,15 @@ Rejected:
   - フォールバックを grapheme cluster ごとに解くため、UAX#29（行 T1）を F1 より先に入れる（GPUI と同じく DirectWrite に範囲ごとに任せ、cluster を切らないことはテストで確かめる。F1 の Grill）
   - DirectWrite のラスタライザが、`Measure` した解析と色のグリフの画素を、`Rasterize` するまでキーごとに保つ（アトラスはフレームの新しいグリフをすべて測ってから描くので、今の形では解析をほとんど作り直す。それでも新しいグリフ 431 個を 1 本で描く時間は、保つ形で 38.3〜43.4 ms、今の形で 38.9〜43.8 ms、絵文字 64 個は 16.1〜26.8 ms と 17.8〜29.5 ms で変わらなかった。5 プロセスずつ、行 T5）
 
+Decision（Issue #1714。設計書 §4.5「編集した時に OS に尋ねる段落」。内部の選択（アプリから見える違いは無い）。オーナーに聞いた決定ではない）:
+  内容だけが変わった葉は、前の内容と比べて、初めと終わりの同じ段落のフォントの run を前の結果から取り、間の段落だけを OS に尋ねる。
+
+Reason:
+  1 文字の入力で尋ねるのは 1 段落で、前の内容と run は `ShapingResult` が元から持つので、葉のメモリは増えない。アプリから見える違いが無いのは、OS に段落を 1 つずつ渡した run が、全体を渡した run と同じだからである（`Split_ByParagraph_GivesTheRunsOfTheWholeText`、`SplitEdited_RandomEdits_EqualASplitOfTheWhole`）。
+
+Rejected:
+  - 段落ごとに、文字列を鍵にして run を持つ（GPUI の `LineLayoutCache` の形）。1 文字の入力で尋ねるのは同じ 1 段落で、段落ごとに約 80〜100 バイト、10,000 行の欄で約 0.8〜1 MB 増える（鍵と run の大きさからの見積もり）。効くのは、すべて置換のように離れた所を 1 度に変える時で、それは操作 1 回の 1 フレームである
+
 リッチテキスト（D9 の Grill、Issue #417、設計書 §4.8）:
 
 Decision:
@@ -431,8 +440,30 @@ Rejected:
   - インラインオブジェクトの子を書き手の中で作り、位置で突き合わせる（Flutter の `WidgetSpan`。XylemUI には突き合わせの仕組みが無く、書き直しのたびに子を作り直して状態を失う。Issue #431）
   - 空きの下に、周りの範囲の装飾を描く（Flutter。下線の範囲に置いたボタンの下を線が通る。Avalonia と CSS の inline-block は描かない。Issue #431）、背景も描かない（Avalonia。CSS と Flutter は描く。Issue #431）
   - すべての葉に範囲の並びを持たせる（1 万の葉の場面で、範囲を持たない葉も大きくなる）
+
+文字の影（行 T14、Issue #1799、設計書 §4.8「文字の影」）:
+
+Decision（問い 1〜12。2026-12-23 にオーナーがセッションで、すべて推奨の案を選んで決定。記録は [問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999551361)、[問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999555265)、[問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999558309)、[問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999563026)、[問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999886830)、[問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999889309)、[問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999891209)、[問い 8](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999895208)、[問い 9](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999896479)、[問い 10](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999900773)、[問い 11](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8000694225)、[問い 12](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8000695653)）:
+  文字と装飾の線に、影をいくつでも付けられる。字形を 1 つずつぼかした絵をアトラスに置いて描く。影は文字の色と同じ所に書け、受け継ぐ。先に書いた影が上に重なる。ハイコントラストと選択した文字では描かない。色・位置・ぼかしのすべてが遷移し、ぼかしの大きさに上限は無い。内側に書いた影は受け継いだ影を置き換え、空の並びは影を消す。絵文字の影は影の色 1 つで描く。
+
+Reason:
+  字形ごとの絵は文字と同じ命令で描け、層を使わない（層は 1 つで GPU が約 8 µs かかる、行 Q4）。同じ字の影は 1 枚の絵を使い回せる。
+
+Rejected:
+  - 文字の並びの全体を層に描いてぼかす（問い 1。Flutter の Impeller の形、`impeller/entity/contents/text_shadow_cache.h` 18〜30 行目。重なる所の濃さは正しいが、文字が変わるたびに全体をぼかし直し、層の費用もかかる）
+  - 影を 1 つだけにする（問い 2。縁取りと光彩を重ねる見た目が作れない）
+  - 文字だけに影を付け、線には付けない（問い 3。Flutter の形。下線だけが浮いて見える）
+  - 範囲と文字の部品だけに書けるようにする（問い 4。画像の上に置く文字の束に、部品ごとに書くことになる）
+  - ハイコントラストで消すかをアプリに任せる（問い 5。書き忘れると、文字の縁がにじんで読みにくい）
+  - 選択した文字にも影を残す（問い 6。選択の背景の上に影が載り、文字の色との差が減る）
+  - 色と位置だけを動かし、ぼかしは途中で切り替える（問い 7。ぼかしの変化が 1 フレームで跳ぶ。試作でぼかしを動かす費用が大きければ、数字と一緒に聞き直す）
+  - 影の並びを `TextShadow[]` で受ける（問い 8。渡した後に中身を変えられ、変わったことに気づけない）
+  - 後に書いた影を上に描く（問い 9。Flutter の形。CSS の値を写すと、重なりが逆になる）
+  - ぼかしの大きさに上限を付ける（問い 10。上限を超えた値の見た目が、書いた値と変わる）
+  - 受け継いだ影と内側の影を重ねる（問い 11。内側の文字だけ影を変えることができない）
+  - 絵文字の影を絵文字の色のまま描く（問い 12。影が、ぼけた絵文字に見える）
   - 波線を、範囲のスタイルの行の中で専用の命令にする（行 R5 の曲線と同じ物を 2 度作る）、円弧をつないで描く（Flutter の 2 次ベジェと形が違う）
-  - 文字の影を、範囲のスタイルの行の中で層とぼかしで描く（ぼかしは行 R5 のパスの形の影とも共有する描き方で、別に決める）
+  - 文字の影を、範囲のスタイルの行の中で層とぼかしで描く（ぼかし方は行 T14 で別に決めた。下の「文字の影」）
   - リンクの a11y を `SemanticsTree` の行まで出さない（P02g の UIA の provider が、テキストのノードの子の部分として出せる）
   - リンクの範囲を Tab の順に入れ、Enter で押す（Issue #423。Flutter・Avalonia・GPUI のどれも、文の中のリンクにフォーカスを持たせない。フォーカスの対象がノードでなく範囲になり、K1 のフォーカスの仕組みを変える）
   - 字形との交わりを、グリフのアトラスの面と同じ寿命で覚える（Issue #423。アトラスの鍵がサブピクセルの段・塗りの種類・色を含み、同じ字形の交わりを何度も持つ）、覚えずに描くたびに輪郭から求める（XylemUI の下には、交わりを覚える Skia が無い）
@@ -518,6 +549,7 @@ Rejected:
   - どの OS でも FreeType でグリフをラスタライズする（3 つとも Windows と macOS では OS のラスタライザで描き、フォントの `gasp` 表とヒントが効く。T4 の Grill）
   - グリフの位置を整数の画素に丸める（3 つとも横に 4 段階のサブピクセル位置を持つ。T4 の Grill）
   - ヒントのあるフォントを、DirectWrite のラスタライザを使わず、輪郭（`GetGlyphRunOutline`）から自前で端数の大きさに描く（DirectWrite は最も近い整数の大きさで描くが、GPUI・Flutter・Avalonia も同じに描き、Windows の他のアプリとも見た目が合う。大きな仕事になる。T10、Issue #215）
+    - 行 T3 で図形として描く、プロットより大きい文字には当てはまらない（下の「プロットより大きい文字」）
   - ヒントのあるフォントの送り幅を、描かれる整数の大きさに合わせて丸める（グリフと送り幅は合うが、丸めた大きさで行が伸び縮みし、T4 で避けたレイアウトのずれが戻る。T10、Issue #215）
   - FreeType の full のヒンティング（横も画素に合わせるので、サブピクセル位置と打ち消し合う）と、ヒンティングなし（100 % の画面で横線がぼやける。T4 の Grill）
   - Skia のように、ラスタライズのときに文字色の明るさ別の表を掛ける（アトラスが暗い色用と明るい色用に増え、色を 2 段階に丸める。T4 の Grill）
@@ -562,6 +594,24 @@ Rejected:
   - 利用者の描く関数を、無効にされたときだけ呼んで命令を取っておく（Avalonia、Flutter。ノードごとに命令の置き場が要り、§5.0.1 の全体線形再構築と食い違う。R4e の Grill）
   - ヒットテストの項目ごとに、クリップと変換の逆を写して持つ（§7 の最初の案。写す量が多く、上限を超えたクリップの層を組み立て直す。表示リストの状態の番号を持つ。R4e の Grill）
   - ヒットテストの一覧を、`DisplayList` と別のオブジェクトにする（描画と同じ状態の記録で判定するから、角丸や回転した切り抜きでも画素と一致する。分けると状態の記録を写すことになる。GPUI は分けるが矩形で判定する。描画のスレッド、描画のキャッシュ、測って分かる同じフレームのホバーのどれかが来たら考え直す。R4e の Grill。理由は D3 の Grill、Issue #441 で書き直した）
+
+---
+
+## プロットより大きい文字（行 T3）
+
+Decision（行 T3。Grill の 1 巡目で、2026-12-23 にオーナーが 4 つの問いを決定し、続けて 5 つ目も決定、Issue #1812。設計書 §5.0.3「プロットより大きい文字」）:
+  アトラスのプロット（256 画素）に入らない文字は、輪郭を図形として塗る（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1812#issuecomment-8000875204)）。縁に ClearType を付けない（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1812#issuecomment-8000876515)）。描き方は文字の大きさで替え、小さい文字にある極端に長い 1 字は、その字だけを替える（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1812#issuecomment-8000881563)）。形で作られた絵文字は形のまま塗り、PNG の絵文字は伸ばす（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1812#issuecomment-8000883641)）。Windows で文字の縁の滑らかさを切っている時は、大きい文字も滑らかにしない（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1812#issuecomment-8001222048)）。
+
+Reason:
+  Skia と Impeller が、大きい文字をパスで描く。輪郭は大きさによらず 1 つなので、大きさごとの絵を文字のアトラスに持たずに済む。行 R5 の図形の塗りを使える。
+
+Rejected:
+  - 1 文字ずつ、実寸の絵を別のテクスチャに作る（GPUI。アトラスのテクスチャを、入る大きさまで 16,384 画素を上限に大きく作る、`crates/gpui_windows/src/directx_atlas.rs` 159〜176 行目。1,000 × 1,000 画素の 1 文字で、グレースケール 1 MB、ClearType 4 MB になり、拡大が動く間は毎フレーム絵を作り直して送る。Issue #1812 の問い 1）
+  - 大きい文字の縁にも ClearType を付ける（図形の塗りに、色ごとに縁を計算する仕組みが要る。Skia も Impeller も、パスの文字には付けない。Issue #1812 の問い 2）
+  - プロットに入らない字だけを図形にする（「Wi」のような単語の中で、縁の見え方が字ごとに変わる。Issue #1812 の問い 3）
+  - 大きい絵文字を、254 画素の絵から伸ばす（500 画素で約 2 倍に伸び、縁がぼける。Skia も、形で描けない物だけをこう描く。Issue #1812 の問い 4）
+  - 滑らかさを切った設定の時も、大きい文字だけはいつも滑らかにする（利用者が切った設定に、文字の大きさによって従わないことになる。Skia も、フォントの設定から決める。Issue #1812 の 5 つ目の問い）
+  - 距離場（SDF）の絵から描く（Skia では、使う設定の時だけ働き、上限の 324 画素（Mac は 256、Android は 384）を超えるとパスで描く。`src/text/gpu/SubRunControl.cpp` 32 行目付近と `src/text/gpu/SkChromeRemoteGlyphCache.cpp` 535〜549 行目。大きい文字のために、図形の描き方が結局要る）
 
 ---
 
@@ -1210,6 +1260,13 @@ Rejected:
   - 色の名前を CSS の名前付きの色の最も近いものにする（Avalonia 12.1.4 の `ColorHelper.cs` 63 行目から）（約 140 の文言になり、「PapayaWhip」のような名前は訳しても色が伝わらない。決定（9））
   - テーマの既定の並びで、16 進の欄と数値の欄を出さない（Fluent v9）（数で色を合わせたいアプリが、自分で欄を並べることになる。決定（9））
   - Transfer に「すべて移す」ボタンを置き、見出しのチェックを置かない（MUI v7.3.11 の `TransferList.tsx` 107〜137 行目）（絞り込んだ一部だけを選んで移せず、ボタンが 4 つになる。決定（9））
+  - Fluent の Transfer の移すボタンに、矢印と文字を出す（Ant の `operation.tsx` 38〜56 行目の `rightArrowText`）（オーナーが矢印だけに決定。Issue #1595 のコメント 7976315851）
+  - Fluent の Transfer の 2 つの一覧を、幅が狭い時に縦に並べる（左右のまま半分ずつにすることに決定。同じコメント）
+  - Fluent の Transfer の数を、チェックの外の文字にする（Ant の `list.tsx` 285〜290 行目）（Fluent の Checkbox は文字を押せる範囲に含めるので、外に置くと、文字の無い Checkbox の 8 の余白が数の前に残る。数を押してもすべてをチェックするのは、数がチェックの対象を書いた文字だからである。オーナーが決定、PR #1705 のコメント 7994292424）
+  - Fluent の Transfer の片方向の右の行に、選んだ地と左の棒を出す（Enter で消す相手を決めるだけの選択で、選んだことに意味が無い。提案）
+  - Fluent の Transfer の空の一覧に、Ant の Empty の絵を出す（Fluent v9 に空の一覧の絵が無い。文字だけにする。オーナーが決定、PR #1705 のコメント 7994292424）
+  - Fluent の Transfer の片方向の右の行の削除のボタンを、ポインタを乗せた行だけに出す（キーと読み上げでは見えない物になる。いつも出す。オーナーが決定、PR #1705 のコメント 7994292424）
+  - Fluent の Transfer の枠を `colorNeutralStroke2` に薄くする（オーナーが決定、PR #1705 のコメント 7994292424。今の濃さ `colorNeutralStroke1` のまま）
   - Cascader の検索の結果を最大 50 件にする（Ant）（51 件目から先が出てこない。XylemUI の一覧は見える行だけを作るので、上限が要らない。決定（9））
   - FontPicker の一覧に、アプリが登録したフォントも入れる（決定（9）で OS のものだけに決定。Avalonia の `IFontManagerImpl` の一覧も OS のものだけである）
   - 色の面のキーで、色相・彩度・明度の 3 つとも端から反対の端へ回す（WinUI の `ColorSpectrum.cpp` 204 行目）（決定（10）で色相だけに決定。彩度と明度は輪ではないので、回ると白から黒へ飛ぶ）
@@ -1415,7 +1472,7 @@ Reason:
   上流（microsoft/fluentui `f9720c35`）のトークンの組のままでは、ホバーと押下の背景もアイコンも `Highlight` になり、アイコンが消える（`highContrastColor.ts` 52〜53・111〜112・122〜123 行目、`useTabStyles.styles.ts` 93〜98・120〜125・158〜167 行目）。上流はこの 2 つの見た目に forced-colors の上書きを持たない。上流が Highlight で塗るタブ（filled-circular）の forced-colors のホバーは、文字とアイコンを `HighlightText` にする（`useTabStyles.styles.ts` 255〜268 行目）。WinUI の TabView のハイコントラストも、ホバーと押下は Highlight の上に HighlightText である（`DocumentTabLooks` に写したもの）。上流から外れるのは前景が見えなくなる 2 つの状態だけで、休みの時は上流のトークンのままである。
 
 Rejected:
-  - B: ブラウザーの強制色を写し、ハイコントラストの transparent と subtle のタブのホバーと押下で背景を Highlight にせず、灰色の指示線（`useTabStyles.styles.ts` 359〜366 行目）だけで示す（選ばれていないタブのホバーも変わり、見た目をトークンで決める §13.2 の方針から外れる。Chromium の強制色の振る舞いは確かめていない）
+  - B: ブラウザーの強制色を写し、ハイコントラストの transparent と subtle のタブのホバーと押下で背景を Highlight にせず、Highlight の指示線（`useTabStyles.styles.ts` 359〜366 行目。灰色なのは、強制色でない時の 346〜358 行目）だけで示す（選ばれていないタブのホバーも変わり、見た目をトークンで決める §13.2 の方針から外れる。Chromium の強制色の振る舞いは確かめていない）
   - C: ハイコントラストでは、選ばれたタブのアイコンにブランドの色を付けず、いつも文字の色にする（休みの時も上流のトークンの値から外れる）
 
 ## 行 B3 のテーマの Stepper と区切り（実装の 7a）
@@ -1836,10 +1893,10 @@ Rejected（GridView）:
 
 ---
 
-## FlipView の地の色（行 B4 の実装の 13e）
+## FlipView の地の色と端の矢印（行 B4 の実装の 13e）
 
-Decision（提案（オーナーの確認待ち）。2026-12-23 にコーディネーターが、オーナーの規則 Q10「WinUI の色は役の同じ Fluent 2 のトークンに写す」から決めた。設計書 §13.1「FlipView の値」と「WinUI から写す部品の色」の表）:
-  WinUI の `SolidBackgroundFillColorBase`（FlipView の地）は、`colorNeutralBackground1` に写す。
+Decision（2026-12-23 にオーナーが決定。地は [Issue #1095 のコメント 7993915009](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7993915009)、ハイコントラストの端の矢印は [Issue #1095 のコメント 7998705418](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7998705418)。設計書 §13.1「FlipView の値」と「WinUI から写す部品の色」の表）:
+  WinUI の `SolidBackgroundFillColorBase`（FlipView の地）は、窓の地と同じ `colorNeutralBackground1` に写す。ハイコントラストで端の使えないボタンの矢印は GrayText にする。
 
 Reason:
   `SolidBackgroundFillColorBase` は、WinUI の窓の土台の層の色である。XylemUI のテーマは、窓の土台（`FluentRoot` の根の箱と、Mica を使えない時の単色）をすでに `colorNeutralBackground1` で塗る（Fluent v9 の `FluentProvider` と同じ）。同じ役の色を別のトークンにすると、FlipView の地が窓の地と食い違う。
@@ -1848,6 +1905,7 @@ Rejected:
   - `colorNeutralBackground3`（Light #F5F5F5、Dark #141414）。Fluent の層の名前からは近いが、窓の地と違う色になる。暗は WinUI（#202020）より暗い
   - `colorNeutralBackground2`（Light #FAFAFA、Dark #1F1F1F）。暗は WinUI に近いが、窓の地と違う色になる
   - WinUI の値（Light #F3F3F3、Dark #202020）をそのまま描く。ブランドの色とトークンの上書きが効かない
+  - ハイコントラストの端の矢印を、WinUI の `ControlStrongFillColorDisabledBrush` のとおり ButtonFace にする（`Common_themeresources_any.xaml` 449 行目）。ButtonFace のボタンの地の上で、矢印が見えなくなる
 
 ## 揃えた段のタイル（行 P02e4）
 
@@ -1904,6 +1962,26 @@ Rejected（ドラッグの間のスクロール、Issue #1568。2026-12-23 に�
 
 Rejected（作者の選択。オーナーには聞いていない）:
   - 動かす前の並びをドラッグの始めに写して残す（今の一覧は layout の位置をそのまま読む。写しはスクロールで外へ出た段を作れず、写しの分だけ割り当てが増える）
+
+---
+
+## メイソンリー（行 P02e5）
+
+Decision（行 P02e5 の Grill、Issue #1788。2026-12-23 にオーナーが 8 問をすべて推奨のとおりに決定。答えは [Issue #1788 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1788#issuecomment-7998083437) から 8 件）:
+  列の幅をそろえ、一番低い列に置く。差が許容（既定 16）の中の列は同じ高さとみて順に選ぶ。長さの関数があれば行を作らずに先頭から正確に置き、無ければ跳んだ先から並べ、先頭で列がずれたら並べ直す。Tab と読み上げは番号の順、矢印は 4 つの向きとも画面で近いタイル。挿入・削除では後ろを全部並べ直す。全部の列を占める項目だけを持ち、縦と横の両方を持つ。
+
+Reason:
+  仮想化したメイソンリーは、読んだ上流では WCT の `StaggeredLayout`、flutter_staggered_grid_view 0.8.0、Android の `StaggeredGridLayoutManager`、Compose の `LazyStaggeredGrid` にある。WinUI、Flutter の本体、Avalonia、GTK、GPUI には無い。CSS Grid 3 の `fit-tolerance`（csswg-drafts `f0329ecf`、`css-grid-3/Overview.bs` 788〜870 行目）は、ほぼ同じ高さの列の間で読む順が跳ね返るのを減らす。先頭から全部を作る WCT の形（`StaggeredLayout.cs` 222〜282 行目）は、100 万項目の末尾へ跳ぶと 100 万行を作る。
+
+Rejected（Grill の 8 問）:
+  - いつも一番低い列に置く（WCT と flutter_staggered_grid_view の形。ほぼ同じ高さの列の間で順が跳ね返る）、またはいつも順に回る（CSS の `infinite`。列の長さが大きく離れる）
+  - いつも先頭から並べる（遠くへ跳ぶと前の全部を作る）、またはいつも跳んだ先から並べる（長さの分かるアプリでも、戻るとタイルが列の間で動き、スクロールバーが見積もりになる）
+  - 列ごとに幅を決められる（CSS の `grid-template-columns`。仮想化した上流のどれにも無く、長さの関数が幅を 1 つで受けられない）
+  - 見た目の順で Tab と読み上げを進める（長さが変わると順が変わり、画面に入るたびに位置で並べ直す費用がかかる）
+  - 左右の矢印で番号の前後へ動く（番号の次は、隣の列の離れた高さにあることが多く、押した向きと動く向きが食い違う）
+  - 挿入・削除の後ろの列を保つ（前の長さで後ろの位置が決まるので、保った列と前の変化が食い違う）
+  - 2 列や 3 列にまたがるタイル（CSS の `span n`。読む順が後戻りする、`Overview.bs` 262〜300 行目の例）
+  - 縦だけにする（WCT の形。タイルの格子と揃えた段の向きとそろわない）
 
 ---
 
@@ -2534,6 +2612,52 @@ Rejected:
 
 ---
 
+Decision（NavigationView と BreadcrumbBar の Fluent の見た目、行 B5 の実装の 9a、2026-12-22 にオーナーが問い 1〜12 を推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7947844816 と https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7948040131 ）:
+  左の形は Fluent v9 の react-nav の値、上の形は WinUI の値で描く。細い帯の項目は開いた時と同じ高さ 40 で、見出しも高さを残す。上の帯の印は 600 ms で伸びながら滑る。項目の置き場所は `NavigationItemLook.Placement` の 5 つの値で知らせ、子の Flyout と「その他」の面は `NavigationViewOptions.FlyoutPanel` で包む。面と項目の色は `Fluent.Menu` と同じにする。アイコンは線と塗りの 2 つを受ける。ハイコントラストは、選んだ項目の地を Highlight で塗り、印を地の内側に置く。3 段目より深い項目は 1 段ごとに 36 字下げする。設計書 §13.1「ナビゲーションの組」の「テーマ」。
+
+Reason:
+  Q22 の「Fluent v9 を先に写し、無いものだけ WinUI から写す」に沿う。細い帯の高さと見出しは、ペインを開け閉めしても項目が上下に動かないことを優先した。
+
+Rejected:
+  - 細い帯の項目を WinUI の寸法（36、アイコン 16、印 3 × 16）にする（問い 1）
+  - 上の帯の印を、左の形と同じくその場で現す（問い 2）
+  - 行の間を詰めた形を持たない（問い 3）
+  - 置き場所を、はい・いいえの知らせ 2 つで渡す（問い 4）
+  - 面で包む関数を足さない（問い 5）
+  - 選んだ時のアイコンの切り替えをアプリに任せる（問い 6）
+  - ハイコントラストで、印に枠を付けるだけにする（Fluent v9 の形。問い 7）
+  - パンくずの「…」の一覧に WinUI の専用の色を写す（問い 8）
+  - 子の Flyout と「その他」を、左のペインと同じ灰色にする（問い 9）
+  - ハイコントラストの印を地の外側に置いたまま、強調色で塗る（問い 10）
+  - 細い帯で、見出しを高さごと無くす（WinUI の形。項目が上下に動く。問い 11）
+  - 3 段目より深い項目を 1 段ごとに 31 字下げする（WinUI の値。問い 12）
+
+Decision（NavigationView のハイコントラストのホバー、押下、無効。2026-12-23 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7957332174）:
+  ポインタを重ねた項目と押している項目は、地を Highlight で塗る。無効な選択中の項目の印は GrayText にする。
+
+Reason:
+  ホバーと押下は WinUI と同じ形である。印は、塗らない地の上で見えなくなるのを避ける（問い 10 と同じ理由）。
+
+Rejected:
+  - ホバーと押下で地を塗らない
+  - 無効な選択中の項目の印を、WinUI と同じ HighlightText のままにする（地が透明なので、見えないことがある）
+
+Decision（BreadcrumbBar のハイコントラストのホバーと、9a の公開の名前。2026-12-23 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7957714676）:
+  ハイコントラストで重ねた項目は、subtle のボタンと同じく、地を塗って太さ 1 の枠を付ける。`NavigationDensity`・`BreadcrumbSize` の値と、ほかの公開の名前は、設計書 §13.1「ナビゲーションの組」の表のとおりに出す。
+
+Rejected:
+  - 重ねた項目の文字の色だけを変える（WinUI の形）
+  - 既定の大きさだけを出す
+
+Decision（ペインの 2 つの一覧の高さと線。2026-12-22 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7954643707）:
+  高さの分け方は WinUI と同じで、`PaneFooter` の高さを引く。線は高さを取らず、口の名前は `FooterSeparator`。`ScrollBars` を公開する。
+
+Rejected:
+  - 線の口の名前を `FootDivider` にする
+  - 線に高さを取らせる（線を出したことで収まらなくなり、消すと収まる高さができる）
+  - WinUI の計算のまま、`PaneFooter` の高さを引かない（合計がペインの高さを超え、届かない項目ができる）
+  - `ScrollBars` を公開しない
+
 ## メニューとツールバーの組の細部（行 B8）
 
 Decision（設計の PR #1327 の問い 1〜12。2026-12-13 にオーナーがすべて推奨のとおりに選んだ。記録は https://github.com/YUKIKEDA/XylemUI/pull/1327#issuecomment-7665148883 ）:
@@ -2673,7 +2797,7 @@ Rejected:
   - 通知の操作を走らせる既定のキーに zed の `shift-alt-enter` を足す（`assets/keymaps/default-windows.json` 654 行目）（中へは §7.3 の Tab と F6 で入れる。既定の行を増やすと、アプリのキーと重なりうる。問い 10 の (b)）
   - 進み具合に一時停止と誤りの状態を持たせない（色だけでは読み上げに伝わらない。WinUI の ProgressBar は `ShowPaused`・`ShowError` を名前に出す、`controls/dev/ProgressBar/ProgressBarAutomationPeer.cpp` 42〜63 行目。問い 11 の (b)）
   - 不定の時に `Range` を書かないだけにする（Fluent v9、`react-progress/library/src/components/ProgressBar/useProgressBar.tsx` 83〜85 行目）（役と名前だけが読まれ、不定であることが伝わらないと見ている。Narrator では未確認で、確かめることは行 B6 に残す。WinUI は名前の前に状態の文言を付ける、`ProgressBarAutomationPeer.cpp` 57〜59 行目。問い 12 の (b)）
-  - Meter に範囲だけを持たせる、または 0〜1 だけにする（行 CH1 のゲージが色の帯を要る。GTK の `GtkLevelBar` は low・high・full の区切りを持つ、`gtk/gtklevelbar.c` 1052〜1054 行目。問い 13 の (b)・(c)）
+  - Meter に範囲だけを持たせる、または 0〜1 だけにする（行 CH1 のゲージが色の帯を要る。行 CH1 は 2026-12-24 に取りやめたが、区切りは GTK と同じく Meter に残す。GTK の `GtkLevelBar` は low・high・full の区切りを持つ、`gtk/gtklevelbar.c` 1052〜1054 行目。問い 13 の (b)・(c)）
   - TeachingTip の対象を必須にする（WinUI の `Target` は省ける、`controls/dev/TeachingTip/TeachingTip.idl` 104 行目。問い 14 の (b)）
   - TeachingTip の役を WinUI の形（light dismiss がオンなら Window、オフなら Pane、`controls/dev/TeachingTip/TeachingTipAutomationPeer.cpp` 17〜26 行目）にする（同じ部品の役が設定で変わる。WinUI が開いた時に出す通知のイベントは、XylemUI では行 AX5 まで出せない。問い 15 の (b)）
   - 進み具合のダイアログを宣言の形 `ProgressDialog(isOpen, value, onCancel)` にする（閉じる時と取り消しを、アプリが毎回つなぐことになる。問い 16 の (b)）
@@ -3110,6 +3234,36 @@ Rejected:
   - アプリが 2 つ以上なら、最後に使ったアプリを相手にする: 違うアプリに入力を送ることがある
   - 外からの口を、アプリが頼むまで閉じておく: `DevTools.Enable()` の 1 行だけでは、端末と AI から使えない
 
+Decision（フレームと部品の時間、行 DT2。2026-12-24 にオーナーが推奨の案を選んで決定。記録は [Issue #1771](https://github.com/YUKIKEDA/XylemUI/issues/1771) と [PR #1802](https://github.com/YUKIKEDA/XylemUI/pull/1802) のコメントで、設計書 §12.6 の各項からたどれる）:
+  フレームの外の処理も記録する。`frames` の既定はまとめと遅い 5 枚。「遅い」は画面の更新間隔を超えたもの。ノードごとの時間は秒数を書いて頼み、長い順に 20 個。直前の 600 フレームを残す。
+  「遅い」は、フレームの時間に、直前の一番長い処理 1 つを足して比べる。道具の `click`・`type` で動いたアプリの処理も記録する。描かなかったフレームは、まとめの値に入れない。描き直しにつながらなかった長い処理は、既定の出力に 5 件まで出す。
+  GPU の時間だけでは「遅い」にしない。`screenshot` と `--details` で遅くなったフレームは、まとめの値に入れない。`--for` は 60 秒まで。JSON の時間はミリ秒で、名前に単位を付けない。
+
+Rejected（オーナーが選ばなかった案）:
+  - フレームの中だけを記録する: クリックの処理で止まった時間が、どこにも出ない
+  - `frames` の既定を、全部のフレームの表にする: 600 行から遅い所を探すことになる。表は `--last` で出せる
+  - 「遅い」を、いつも 16.7 ミリ秒で決める: 更新間隔の違う画面で、落ちたフレームと合わない
+  - ノードごとの時間を、始めと終わりの 2 つの命令で頼む: 端末は 1 回ごとに口を閉じるので、止め忘れると アプリが遅いままになる
+  - 直前の 360 枚を残す（Avalonia のグラフの数）: 60 Hz で 6 秒しか残らない
+  - ノードの一覧に、記録した物を全部出す: 長い物が埋もれる
+  - 「遅い」を、フレームの時間だけで決める: クリックの処理が 200 ms 止めても、フレームが速ければ印が付かない
+  - 道具が送った入力を記録から外す: 道具で押して遅さを調べることができない
+  - 描かなかったフレームもまとめに入れる: すぐ終わる物が中央の値を下げ、描く時の遅さが見えない
+  - 描き直しにつながらなかった長い処理を、頼んだ時だけ出す: 画面が止まった原因に気付きにくい
+  - 「遅い」に、GPU の時間を足す: CPU と GPU は並んで進むので、待つ時間より長くなる
+  - GPU の時間だけが長い時も「遅い」にする: 印を見ただけでは、UI スレッドと GPU のどちらが遅いか分からない
+  - 道具のせいで遅くなったフレームも、まとめの値に入れる: アプリの本来の速さより遅く出る
+  - `--for` に上限を付けない: 書き間違えると、アプリが遅いまま長く残る
+  - JSON の名前に単位を付ける（`totalMs`）: 全部がミリ秒なので、名前が長くなるだけである
+
+Rejected（作り手の案。採った形は、設計書 §12.6 の作り手の選択）:
+  - 「遅い」に、フレームの外の処理の合計を足す: 短い仕事が何秒もかけて積もると、待っていないのに印が付く
+  - 「遅い」の線を 1000/60 ms に固定する（Avalonia）: 144 Hz の画面で落ちたフレームが見えない
+  - アプリの handler を 1 つずつ測る: handler を呼ぶ所が増えた時に測り忘れ、間で走る Effect も入らない
+  - `WindowInput.Handle` と `UiDispatcher` だけを測る: UIA の操作、OS からの drop、IME、窓の callback が入らない
+  - ループの 1 周を測る: 大きさを変える間やドラッグの間は OS の輪が回り、1 周が終わらない。OS を待つ時間も入る
+  - 道具の命令も アプリの仕事として残す: `tree` を呼ぶたびに、アプリが遅いように見える
+
 ## デザインシステム / Gallery
 
 Decision:
@@ -3133,7 +3287,7 @@ Rejected:
 
 Decision（出す部品の範囲、D14 の Grill、Issue #169）:
   デスクトップのアプリでよく使う部品を網羅する（設計書 §13.1 の 12 の組）。G1 の前に入れ、G1 はその全部を見せる。
-  編集できる表・チャート・予定表・文書とコードの表示・チャットの UI・ドッキングは、それぞれの行で G1 の後に始める。
+  編集できる表・予定表・文書とコードの表示・チャットの UI・ドッキングは、それぞれの行で G1 の後に始める。
 
 Reason:
   G1 は WinUI 3 Gallery に相当するショーケースで、その Gallery は 19 の組で 126 ページを持つ。13 個の部品では相当しない。
@@ -3433,12 +3587,23 @@ Rejected:
   - Fluent の一覧の Option の見た目にする（問い 2）
   - 端で反対の端へ回る（問い 3）
 
-Decision（チャートの置き場、行 CH1。Grill の 13 巡目、Issue #931）:
+Decision（チャートの置き場、行 CH1。Grill の 13 巡目、Issue #931。2026-12-24 に取りやめた。すぐ下の「チャートを作らない」）:
   チャートは、ほかの部品と同じく Primitives とテーマに置く。ゲージは行 B6 の Meter の見た目、スパークラインは行 B6 の「数値の強調」と同じくテーマだけの部品にする。
 
 Rejected:
   - チャートを別のアセンブリにする（案 a）（使わないコードは NativeAOT が落とすので、実行ファイルの大きさの理由が弱い。別にするなら、その前に Gallery の実行ファイルで大きさを測る。Grill の 13 巡目、Issue #931）
 
+
+Decision（チャートを作らない。2026-12-24 にオーナーが決定、[Issue #1845 のコメント 8014404726](https://github.com/YUKIKEDA/XylemUI/issues/1845#issuecomment-8014404726)）:
+  XylemUI はチャートを作らず、ロードマップの行 CH1 を消す。次の決定は使わない: ゲージを行 B6 の Meter の見た目にする決定（Grill の 11 巡目、Issue #918。ゲージも作らないことは、2026-12-24 にオーナーが「消す」と答えた、[PR #1852 のコメント 8015742707](https://github.com/YUKIKEDA/XylemUI/pull/1852#issuecomment-8015742707)。HyperPlot にもゲージの記述は無い）、チャートの置き場とスパークラインの決定（Grill の 13 巡目、Issue #931、すぐ上）、行 CH1 の Grill の 1 巡目の 4 件（種類の範囲、種類ごとの部品、凡例で強調、矢印キー。Issue #1845）。
+  Meter（行 B6）、描く関数の a11y の子の節（`AccessibleChildren`、行 AX1）、日付の期間の書式（行 B12 と SC1 が使う）は、ほかの行のためにあるので残す。
+
+Reason:
+  オーナーの答え「やっぱりチャートは不要で進めてください」（2026-12-24、[Issue #1845 のコメント 8014404726](https://github.com/YUKIKEDA/XylemUI/issues/1845#issuecomment-8014404726)）。
+
+Rejected:
+  - 行 CH1 の Grill を続け、チャートを Primitives とテーマに置く（Issue #931 の決定。オーナーが取りやめた）
+  - ゲージだけを Meter の見た目として残す（オーナーが「消す」と答えた、PR #1852 のコメント 8015742707。Fluent でもゲージはチャートのパッケージに入る）
 ---
 
 ## アクセシビリティ（UIA）
@@ -3744,6 +3909,37 @@ Reason:
 Rejected:
   - 描く時にアプリのコールバックを呼んでテクスチャを受け取る（案 a。Flutter の Windows の GPU サーフェスは、描く時に望む大きさを渡してアプリのコールバックを呼ぶ（`engine/src/flutter/shell/platform/common/public/flutter_texture_registrar.h` 120〜127 行目））（XylemUI では描くのは UI スレッドなので、アプリのコールバックの時間と割り当てが UI のフレームに入り、XylemUI が測れない。コールバックが待つと「UI のフレームはアプリを待たない」（設計書 §5.0.5）と食い違う。Grill の 13 巡目、Issue #931）
   - 完了の知らせを更新ごとの `Task` で返す（Avalonia の形）（毎フレーム割り当てる（`perf.mdc`）。プールしたコールバックか世代の数にする。同じ Grill）
+
+Decision（行 XS1 の公開の形、Issue #1754 の[オーナーの決定 6 件](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7992584463)）:
+  持ち主の型は `ExternalSurface`、要素は `ExternalSurfaceView`。使い終わりは、「更新」が返す番号と、読むだけの番号で伝える。取り込み（`Import`）は、どのスレッドからでも呼べる 3 つ目の例外にする。GPU の喪失は、作り直しの後に UI スレッドで `Lost` の関数を 1 回呼んで伝え、その前に来た「更新」は捨てる。フレームに合わせて呼ぶ口は、1 つの型 `FrameCallback`（`Start`・`Stop`・`RequestNext`）にする。`FrameCallback` は動きを減らす設定で止めず、設定をアプリが読めるようにする。
+
+Reason:
+  アプリのコードの時間を XylemUI の仕事に入れず、フレームごとの割り当てを 0 にし、アプリの間違いでない出来事を例外にしない（設計書 §5.0.5「公開の形」）。
+
+Rejected:
+  - 要素を `Texture`、持ち主を `TextureSource` にする（Flutter の部品の名前。アプリの描画エンジンが持つ `Texture` という型と、名前がぶつかりやすい）
+  - 使い終わるたびに、アプリの関数を呼ぶ（Flutter の画素のバッファの形、`engine/src/flutter/shell/platform/common/public/flutter_texture_registrar.h` 63〜66 行目。XylemUI のスレッドの上でアプリのコードが動き、その間、次の仕事が止まる）
+  - 取り込みを UI スレッドだけにする（大きさが変わるたびに、アプリが UI スレッドへ仕事を回して待つ。その間、引き伸ばした古い絵が長く出る）
+  - 喪失を `IsLost` の状態と、「更新」の例外で伝える（Avalonia 12.1.4 の `CompositionExternalMemory.cs` 57 行目と `Server/ServerCompositionDrawingSurface.cs` 28〜32 行目。受け忘れたアプリが、描くスレッドの例外で落ちる）
+  - フレームに合わせて呼ぶ口を、ずっと呼ぶ `Ticker` と 1 回だけの `RequestFrame(関数)` の 2 つに分ける（Flutter と Avalonia の形。関数をその場で書くと、呼ぶたびに割り当てる）
+  - 動きを減らす設定で、ずっと呼ぶ形を止める（3D の操作や動画まで止まる）
+  - 大きさの指定が無い部品を、最初に届いた絵の大きさにする（アプリは部品の大きさを読んで絵を作るので、互いに待つ。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998032378 ）
+  - 閉じた後に来た「更新」を例外にする（閉じる順番が少しずれただけで、アプリの描くスレッドが落ちる。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998033253 ）
+  - 違うアダプターのテクスチャを、例外にせず何も出さない（絵が出ない理由が、ログを見ないと分からない。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998034011 ）
+  - 1 つの `ExternalSurface` を 1 か所だけに出す（写しと鍵のやり取りが、場所の数だけ増える。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998035079 ）
+  - 動きを減らす設定を `SystemAppearance` に足す（テーマが色を選ぶために読む値なので、動きの設定の変化が色を読む側にも伝わる。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998163725 ）
+  - `Lost` に新しいアダプターの LUID を付ける（`AdapterLuid` と、同じ番号を読む所が 2 つになる。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998165609 ）
+  - 絵を渡す関数の名前を `Present` にする（DirectX の `Present` は描いた絵を画面に出す。ここでは途中の絵を飛ばす。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998167835 ）
+  - 描くスレッドが読む値を、1 つの関数でまとめて返す（見えているかと大きさは、別々に使う。少し古い組み合わせを読んでも、次のフレームで直る。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998169389 ）
+  - 新しい組を取り込んだ時に、前の組を自動で手放す（使う物をいつもまとめて渡すことになり、1 枚ずつ増やしたり減らしたりできない。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8000148799 ）
+  - 喪失の直後の取り込みを、専用の例外にする（WinUI の `SurfaceImageSource` は `E_SURFACE_CONTENTS_LOST` を返す。正しいアプリでも起きることなので、取り込みのたびに例外を受けるコードが要る。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8000150515 ）
+  - 「新しいフレーム」の知らせを、「更新」とは別の関数にする（絵を渡さずに知らせだけを送る場面が無く、知らせを忘れると絵が出ない。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8000152528 ）
+  - フレームを描く間、鍵を持ってアプリのテクスチャを直に読む（休まず描く重いアプリで、UI のフレームが 402〜425 ms 遅れた。`docs/benchmarks/xs1-external-surface.md`）
+  - UI のフレームの始めに写し、GPU の描画の終わりはアプリが待つ（Avalonia に近い形。GPU のメモリーは絵 1 枚分で済み、遅れも小さい。待ち忘れたアプリでは、UI のフレームが 20〜21 ms になる。https://github.com/YUKIKEDA/XylemUI/pull/1792#issuecomment-8013755154 ）
+  - 1 枚だけを渡し、後は「描いた」と知らせるだけの形を別に足す（Flutter の形。使い方が 2 通りになる。https://github.com/YUKIKEDA/XylemUI/pull/1792#issuecomment-8013755616 ）
+  - 放した物を「更新」に渡した時、何もせずに捨てる（絵が更新されないだけなので、作者が間違いに気づきにくい。https://github.com/YUKIKEDA/XylemUI/pull/1792#issuecomment-8013756036 ）
+  - 画面の倍率を、窓の倍率を読む別の口で渡す（Avalonia の `TopLevel.RenderScaling`、Flutter の `devicePixelRatio`。絵の大きさと倍率が別々に届き、描くスレッドが読む口も別に要る。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8014649243 ）
+  - 描くテストで、写しの終わりをテストのコードが待つ（待つコードが各テストに要り、忘れると、絵が出るかどうかが回によって変わる。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8014651253 ）
 
 ---
 
@@ -4295,7 +4491,7 @@ Rejected:
 ## 列で階層を見せる一覧の見た目（行 B4 の実装の 13d）
 
 Decision（2026-12-23 にオーナーが決定、[Issue #1323 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1323#issuecomment-7982251128)。設計書 §13.1「列で階層を見せる一覧の値」）:
-  Fluent の見た目は、WinUI で作られた Files アプリの列の表示に合わせる。列の幅は 200、列の右に太さ 1 の線、列の中の左右の余白は 8、子を持つ行の右端に 12 の山形の印。道筋の最後の節の行（今の行）は地と左の短い棒、途中の行は地だけにする。行そのものを 13a の一覧の行にすることと、途中の行のホバーと押下の地は、提案（オーナーの確認待ち）である。
+  Fluent の見た目は、WinUI で作られた Files アプリの列の表示に合わせる。列の幅は 200、列の右に太さ 1 の線、列の中の左右の余白は 8、子を持つ行の右端に 12 の山形の印。道筋の最後の節の行（今の行）は地と左の短い棒、途中の行は地だけにする。行の高さは Files の列の表示の既定（Small）と同じ 32 にする（[Issue #1095 のコメント 7997835024](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7997835024)）。途中の行のホバーと押下は選んだ行と同じにし、ハイコントラストの途中の行は選んだ行と同じ Highlight の地にする（[Issue #1095 のコメント 7993915009](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7993915009)）。ハイコントラストの列の線は WindowText にする（[Issue #1095 のコメント 7998703825](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7998703825)）。高さのほか（地・色・フォーカスの輪）は 13a の一覧の行で、Files に合わせる決定と、13a の問い 1・2 の決定（[Issue #1095 のコメント 7947455628](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7947455628)）に従う。
 
 Reason:
   WinUI にも Fluent v9 にもこの部品は無い。Files は WinUI の `ListViewItem` で列を作るので、行の見た目が 13a とそろう（`ColumnsLayoutPage.xaml` 17〜23 行目、`ColumnLayoutPage.xaml` 196・350〜358 行目）。途中の行の見せ方も Files と同じである（`ColumnLayoutPage.xaml` 150〜152 行目の `PathTracedRowStyle`）。
@@ -4304,6 +4500,8 @@ Rejected:
   - 手本を置かず、今の一覧を並べる（幅は前の提案の 220、線と印の値は提案で決める）。値の出所が無い
   - Qt の `QColumnView`。描き方を OS のスタイルに任せ、Fluent の値を持たない
   - 道筋の行をすべて同じ選んだ見た目にする。公開の API は増えないが、どの行が今の行かが見えない
+  - 行の高さを、13a の一覧の行と同じ 40 にする。Files の列の表示の既定は 32 で（`LayoutSizeKindHelper.cs` 145〜162 行目、`LayoutSettingsService.cs` 354 行目）、40 は Files で Large を選んだ時の高さである
+  - ハイコントラストの列の線を、表の線と同じ GrayText にする。Files の線のブラシ `DividerStrokeColorDefaultBrush` は、ハイコントラストで WindowText である（WinUI の `Common_themeresources_any.xaml` 483 行目）
 
 ## PropertyGrid と設定の行の形（行 B4 の実装の 11）
 
@@ -4561,6 +4759,8 @@ Rejected:
   - 呼び出しの結果だけで見つける（Avalonia）。止まっている窓が、次の入力まで黒いまま残る。
   - 待ちと間隔のために、スレッドを寝かせる（GPUI の `std::thread::sleep`）。UI スレッドが止まり、入力も止まる。
   - ホストがレンダラを捨てて作り直す。`WindowFrames` の的、ホストの包み、テストの包みを張り直すことになる。
+  - 上限で落としたフレームを、`Draw` から例外で伝える（PR #1615 の提案の、退けた形）。ホストごとに `Present` を飛ばす処理が要る。そのうえ、例外がスケジューラの `catch` に落ちるので、同じ知らせを繰り返さない形にできない。
+  - 落ちた絵を、自分でフレームを頼んで次のフレームで試す（PR #1615 の提案の、退けた形）。上限を超える絵は何度描いても超え、選んでいないタブの絵は描くたびに次のフレームを頼むので、フレームが止まらなくなる。
   - 作り直すたびにシェーダをコンパイルし直す。行 C0 の前は、喪失のたびに約 0.6 秒かかる。
   - 喪失から戻れた時も `ErrorReporting` に知らせる。戻れたことはアプリが手を打つ事柄ではなく、GPUI と WinUI も記録に書くだけである。
   - 行 R1 で、アプリに公開のイベントを足す。今のアプリの絵は CPU の表示リストから描くので、知らせる相手が無い。外部サーフェスの知らせは行 XS1 が作る。
@@ -4577,6 +4777,29 @@ Rejected:
   - 読み込み中の間、決めていない向きに前の画像の画素の大きさを入れる。幅 200 を決めた 400×200 の画像が 200×200 になり、layout が動く。
   - 読み込み中の間、両方とも決めていない画像に前の箱の内容の幅を style で入れる。style の大きさは padding と border を含み、`FlexGrow` は入れた幅に伸びを足し、`Measure` の 0×0 は自動の最小を下げるので、前の箱と同じ大きさにならない。
   - 要素が出していない項目もデコードし直す。出す要素が無いのに、デコードの手間とメモリを使う。
+
+## 拡大が動く文字（行 R13、Issue #1397）
+
+Decision（問い 1 と問い 4。2026-12-23 にオーナーがセッションで、推奨の案を選んで決定。記録は [問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1397#issuecomment-8001077474)、[問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1397#issuecomment-8001078766)）:
+  拡大率が前のフレームから変わった変換の中の文字は、段に丸めた拡大率で描いた絵を縮めて描き、止まったら正しい大きさで描き直す（設計書 §5.0.3「拡大が動く文字」）。
+  - 作り手の選択: 段は 2 の ¼ 乗ごとで、1 つ上の段で描く。止まった時は、Issue の終わりの条件（止まった文字の golden が変わらない）のとおり正しい大きさに戻す。
+  - 拡大率が最後に変わってから 300 ms 変わらなければ、止まったとみなす（2026-12-23 にオーナーが推奨の案を選んで決定。記録は [PR #1824 のコメント 8014253978](https://github.com/YUKIKEDA/XylemUI/pull/1824#issuecomment-8014253978)）。絵の縮みは状態の文字の拡大率で表す。行 T14 と行 T3 が絵を伸ばすための命令の種類は、ここで 1 度だけ決める。
+
+Reason:
+  - 拡大率は `GlyphKey.PixelSize` に入るので、動く間は毎フレーム新しいグリフを描く。新しいグリフは 1 つ約 13 µs で、画面いっぱいの 2,947 字では約 38 ms（測った値を掛けた計算）になる。
+  - WinUI も、変換が動く間は文字の絵を作り直さない（`hwrealization.cpp` 17〜37・199〜220 行目）。Chromium も、変換のアニメーションの間は絵を伸び縮みさせ、終わったら描き直す（`picture_layer_impl.cc` 1283〜1302 行目）。
+  - ピンチの拡大（#1803）とアプリが書き換える拡大は、XylemUI の遷移ではない。拡大率が変わったかで見るので、どれにも上限が効く。
+
+Rejected:
+  - 毎フレーム、その大きさで描き直す（問い 1。Flutter の Impeller は拡大率を 1/200 に丸めて描き直す、`text_frame.cc` 49〜64 行目。ピンチでは毎フレーム全部の字が新しくなり、ヘッドレスで数えると 1〜4 倍で 61 通りだった）
+  - XylemUI の遷移とピンチの間だけを動いているとみなす（問い 4。WinUI の `isTransformAnimating` の形。アプリが毎フレーム書き換える拡大では、40,000 フレームで 80,000 回描いた）
+  - 前のフレームと同じ拡大率なら止まったとみなす（#1824 の最初の案。拡大率の変わり方がフレームより疎いと、間のフレームで止まったとみなし、拡大率ごとに正しい大きさのグリフを描く。120 Hz の画面で 60 Hz の入力、30 Hz のタイマーで起きる）
+  - 止まったとみなすまでをフレームの数で数える（画面のリフレッシュレートで、待つ時間が変わる）
+  - 止まったとみなすまでを 100 ms や 500 ms にする（100 ms は、10 Hz で変わる拡大が止まったとみなされやすい。500 ms は、柔らかい文字が長く残る。Firefox は 300〜400 ms）
+  - 動きの最大の拡大率で 1 枚だけ描く（作り手が退けた案。Chromium の `MaximumAnimationToScreenScale` の形。行き先の分からないピンチには使えない）
+  - 止まった後も段の絵のまま描く（作り手が退けた案。0.9 倍のような止まった拡大の文字が、ずっと柔らかい。Issue の終わりの条件に反する）
+  - この行のために、グリフ 1 つごとに描く大きさとテクセルの大きさを分ける命令を使う（作り手が退けた案。段の拡大率は本当の拡大率以上なので、状態の文字の拡大率と今の双線形の読み方で、位置を粗くせずに縮めて描ける）
+  - 伸ばして描くグリフ（行 T14 と行 T3）のために、すべての `GlyphInstance` を 28 バイトから 36 バイトに広げる（作り手が退けた案。伸ばさない文字まで 1 字 8 バイト多く書いて送る。伸ばすグリフだけの命令の種類を足す）
 
 ## 文字の範囲（行 P02g2）
 
@@ -4634,6 +4857,7 @@ Decision（オーナーが推奨の案を選んで決定。記録は [Issue #159
   - 開いているメニューバーの項目にポインタが乗っても、地は開いている時の色のままにする（[Issue #1324 のコメント 7995413524](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7995413524)）。
   - 「…」で切った文字では、「…」を、隠れた範囲の全体として選べる 1 つの文字として扱う（[PR #1576 のコメント 7995415737](https://github.com/YUKIKEDA/XylemUI/pull/1576#issuecomment-7995415737)）。
 
+  - 色の面で Home と End を押すと、彩度を 0 と 100 にし、明度と色相は変えない（[Issue #1595 のコメント 7996898052](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7996898052)）。
 Reason:
   - Ant Design の TreeSelect は、絞る前の木の全体でチェックをつなぐ（rc-tree-select v5.27.0 の `TreeSelect.tsx` 228 行目）。
   - Fluent v9 の 300 は最小の大きさで（`useColorAreaStyles.styles.ts` 33〜34 行目）、狭い場所に置けない。
@@ -4649,6 +4873,7 @@ Reason:
   - 開いているメニューバーの項目: §2.13 の疑似状態を重ねる順に従い、メニューのアンカーや選択の箱の Open とそろえる。WinUI の `MenuBarItem.cpp` は、押下とホバーを開いているより先に見る。
   - 「…」で切った文字: コピーで隠れた部分も含めることは決定済みで、選ぶ範囲もそれにそろう。
 
+  - 色の面の Home と End: 横の軸の両端へ動かす形は、行 B2a の Slider の Home と End が最小と最大へ動くのと同じである。
 Rejected:
   - 色の面の 300 を最小にする（Fluent v9）。
   - 検索で見えている子だけにチェックを付ける。
@@ -4663,6 +4888,8 @@ Rejected:
   - 使えない色の部品の全体を薄くする。
   - 開いているメニューバーの項目にポインタが乗ったら、乗っている時の色に変える（WinUI）。
   - 「…」を選べない場所にする。
+  - 色の面の Home と End で、横に大きな刻みの 1 回分だけ動かす（React Aria の `xChannelPageStep`、`adobe/react-spectrum` `5b5b089cd8` の `packages/react-aria/src/color/useColorArea.ts` 143〜164 行目）。
+  - 色の面で Home と End を受けない（WinUI の `ColorSpectrum.cpp` 92〜97 行目と Fluent v9 の `useColorArea.ts` 113〜135 行目は、矢印のほかのキーを受けない）。
 
 ## 色のスライダー・トレイ・通知・開発者の道具の名前（2026-12-23）
 
@@ -4824,3 +5051,29 @@ Rejected:
   - NuGet の .NET の包み `Microsoft.Web.WebView2.Core` で COM を呼ぶ（2026-12-23 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7999008541 。行 NV0 で、包みを使う exe は NativeAOT で発行できたが、ILC が包みの中に IL2104・IL3000・IL3002 を出し、走らせると環境を作る最初の呼び出しが「COM Interop requires ComWrapper instance registered for marshalling.」の `NotSupportedException` を投げた。動かすには `ComWrappers.RegisterForMarshalling` の COM ラッパーを書き、包みが型を変える先のインターフェイスをすべて実装し、handler ごとに vtable を作る。包み 1.0.3912.50 には `ICoreWebView2` で始まる名前が 443 個、うち handler が 89 個ある。試作は、関数ポインターと `[UnmanagedCallersOnly]` の handler で自分で宣言し、7 つのインターフェイス、429 行で足りた。Microsoft の公式の NativeAOT の対応は検索で見つからず、WebView2Feedback の issue の一覧は読んでいない。Avalonia も包みを使わず COM を直に呼ぶ。設計書 §5.0.6 の 11）
   - ローダーを C# で書き直す（公式のローダーのソースは無く、書き直した例の jchv/OpenWebView2Loader@fb3a1687 は文書に無い `EmbeddedBrowserWebView.dll` の出口を呼ぶ（`Source/WebView2Loader.cpp` 633〜665 行目）。ランタイムの更新で壊れうる）
   - XylemUI の中で AccessKit の根を包む provider を持つ（根の provider は外に出ない作りで、`accesskit_windows` 0.35.1 の `adapters/windows/src/adapter.rs` 618〜626 行目。`WM_GETOBJECT` の答え方から書き直し、AccessKit を上げるたびに確かめる。同じ問題は macOS にもある、AccessKit の issue #859）
+
+---
+
+## ジェスチャーとスクロールする箱の拡大（行 I2）
+
+Decision（Issue #1803 の Grill。2026-12-23 と 2026-12-24 にオーナーが 15 個とも推奨の案を選んで決定）:
+  長押しはタッチとペンだけで、成立した後の動きも知らせ、`ContextMenu` を開く。2 本の指のピンチとタッチパッドのピンチは同じイベントで届け、回した角度も持つ。スクロールとピンチは、閾値を先に超えた方にする。拡大はスクロールする箱の `.Zoom(下限, 上限)` で付け、倍率は `ScrollState` が持つ。Ctrl のホイールと Ctrl+プラス・Ctrl+マイナス・Ctrl+0 で拡大する。キーは決まった段の表で上げ下げする。2 本目の指が下りたら、移動と拡大を一緒に行い、中身は指の中心に付いて動く。指を離した後も拡大は勢いで続く。ドラッグもメニューもある物は、さらに 500 ms 動かなければメニューを開く。UIA の Zoom は上流の AccessKit を待つ（設計書 §7「ジェスチャー」）。
+Reason:
+  Flutter と WinUI が同じ形を持ち、決定ごとに読んだ行を §7 に書いた。`PointerInput` は 64 バイトに保つ（行 I1c と同じ理由）ので、タッチパッドのピンチの量は今の `Delta` に入れる。
+Rejected:
+  - 長押しの後に動いたら取り消す（Avalonia は Holding の後に 4 px で Canceled、`Gestures.cs` 160〜182 行目。GTK もドラッグの閾値で終える。長押しの後に動かす使い方ができない）
+  - 長押しではメニューを開かず、アプリが長押しのイベントで開く（Avalonia の `Control` の形、`Control.cs` 467〜478 行目。タッチで右クリックのメニューが出ない）
+  - マウスのボタンの押しっぱなしでも長押しを出す（Avalonia の `IsHoldWithMouseEnabled` の既定は false、`InputElement.Gestures.cs` 20 行目）
+  - タッチパッドのピンチと画面のピンチを別のイベントにする（GPUI と Avalonia の形。アプリが同じ拡大を 2 回書く）
+  - 2 本目の指が下りたらすぐ拡大にする（2 本の指でのスクロールができなくなる）
+  - 操作の全体を、先に閾値を超えた方だけにする（#1817 の最初の形。始まったスクロールに 2 本目の指が加わってもピンチにせず、タッチパッドは倍率とパンのどちらか一方だけを配った。Flutter の認識器は指が増えると始め直し（`scale.dart` 677〜680 行目）、Chromium はスクロールの中でピンチを始め（`gesture_provider.cc` 278〜284 行目）、WinUI は位置と拡大を 1 つの source に入れる。写真を見る所で、移動しながらの拡大ができない）
+  - ドラッグもメニューもある物で、動かさずに離した時にメニューを開く（Avalonia の Holding の後の RightTapped、`Gestures.cs` 127〜131 行目。指を当てたままメニューが出ない）
+  - 指を離したら拡大を止める（#1817 の最初の形。Flutter の `InteractiveViewer` は倍率を流す、`interactive_viewer.dart` 855〜876 行目）
+  - Ctrl+プラスと Ctrl+マイナスを、1 回ごとに 1.25 倍と 1/1.25 倍にする（#1817 の最初の形。読んだ実装に例が無い。Chromium は段の表、`page_zoom.cc` 13〜15 行目）
+  - 拡大を専用の部品にする（Flutter の `InteractiveViewer` の形。スクロールと拡大の範囲と位置を 2 つの箱で合わせる手間が要る）
+  - 拡大のオンとオフと、下限・上限を別の値にする（WinUI の `ZoomMode`・`MinZoomFactor`・`MaxZoomFactor`。1 つの修飾子で足りる）
+  - Ctrl が無くてもホイールで拡大する（Flutter の `InteractiveViewer`、`interactive_viewer.dart` 930〜936 行目。拡大できる箱がホイールでスクロールできなくなる）
+  - 回す角度を知らせない（Flutter・Avalonia・GTK はどれも知らせる）
+  - 拡大のキーを付けず、アプリがボタンを置く（WinUI の `ScrollView` の形。2 本の指の操作に、1 本やキーの代わりが無くなる。WCAG 2.5.1・2.1.1）
+  - XylemUI が AccessKit を直して同梱し、UIA の Zoom を今出す（同梱の AccessKit に拡大の操作も Transform のパターンも無い。直すには Rust のツールチェーンが要り、release の zip から取る今の決定、設計書 §4 の「取り込み方」を変える）
+  - タッチパッドのピンチの倍率と角度に `PointerInput` の欄を足す（72 バイトになり、NativeAOT のコピーが Memmove の呼び出しになる。`docs/benchmarks/i1a-touch-pen.md`）

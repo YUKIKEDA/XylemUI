@@ -46,6 +46,11 @@ internal enum RequestedAxis : byte
 /// <param name="Available">The space for the child's border box on each axis, its margins already taken off.</param>
 /// <param name="SizingMode">Whether the child's own size styles apply.</param>
 /// <param name="Axis">The axes a measuring run needs.</param>
+/// <param name="KnownHeightIsContentSize">
+/// The known height is the one the child's own content gave, as for an absolutely positioned box of automatic height: the child
+/// takes it as its size, but a wrapping column does not break its lines at it (CSS Flexbox §9.3, Issue #1333). Means nothing
+/// when the height is not known.
+/// </param>
 internal readonly record struct LayoutInput(
     OptionalSize KnownDimensions,
     bool KnownWidthIsDefinite,
@@ -53,7 +58,8 @@ internal readonly record struct LayoutInput(
     OptionalSize ParentSize,
     AvailableSize Available,
     SizingMode SizingMode,
-    RequestedAxis Axis
+    RequestedAxis Axis,
+    bool KnownHeightIsContentSize = false
 )
 {
     /// <inheritdoc/>
