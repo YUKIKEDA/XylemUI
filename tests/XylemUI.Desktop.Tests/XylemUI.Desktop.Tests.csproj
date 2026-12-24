@@ -25,16 +25,31 @@
     <ProjectReference Include="..\..\samples\TextInput\TextInput.csproj" />
     <ProjectReference Include="..\..\samples\Colors\Colors.csproj" />
     <ProjectReference Include="..\..\samples\Containers\Containers.csproj" />
-    <ProjectReference Include="..\..\samples\Commands\Commands.csproj" />
     <ProjectReference Include="..\..\samples\Columns\Columns.csproj" />
     <ProjectReference Include="..\..\samples\Navigation\Navigation.csproj" />
     <ProjectReference Include="..\..\samples\PageStack\PageStack.csproj" />
     <ProjectReference Include="..\..\samples\Dialogs\Dialogs.csproj" />
     <ProjectReference Include="..\..\samples\People\People.csproj" />
-    <!-- Under an alias: the samples' namespaces Calendar and TitleBar would hide the bare Calendar(...) and TitleBar(...) of
-         Primitive that the tests call (CS0118). -->
+    <!-- Its assembly alone, not a reference: an app's generated code registers the actions of the assemblies it references, and
+         doing so for this sample's actions runs its module initializer, which sets a second root wrapper (TestRootWrapper). -->
+    <ProjectReference
+      Include="..\..\samples\Commands\Commands.csproj"
+      ReferenceOutputAssembly="false"
+      OutputItemType="Content"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+    <!-- Under an alias: the samples' namespaces Calendar, TitleBar, and TabOverview would hide the bare calls of Primitive's
+         functions of those names in the tests (CS0118). -->
+    <ProjectReference Include="..\..\samples\TabOverview\TabOverview.csproj" Aliases="TabOverviewSample" />
     <ProjectReference Include="..\..\samples\Calendar\Calendar.csproj" Aliases="CalendarSample" />
     <ProjectReference Include="..\..\samples\TitleBar\TitleBar.csproj" Aliases="TitleBarSample" />
+    <!-- Built, not referenced: a test runs the probe (it shapes text, so it runs on Windows only) of the parts' groups, one process for each part (Issue #1604). -->
+    <ProjectReference
+      Include="..\Fixtures\XylemUI.Fixtures.PartGroups\XylemUI.Fixtures.PartGroups.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
     <!-- The app tests run headless, as [UiFact] tests (design §12, row P02a). -->
     <ProjectReference Include="..\..\src\XylemUI.Testing.XUnit\XylemUI.Testing.XUnit.csproj" />
     <!-- The pixels and the goldens are drawn headless on WARP (design §12.3, row P02a2). -->

@@ -13,7 +13,7 @@ public static partial class Fluent
     /// drawn with Fluent v9's toolbar and menu (design §13.1, "Theme"): the bar and the list in a column 4 apart on the menu's
     /// surface (<see cref="MenuList"/>'s, at least 138 wide and at most 440, WinUI's flyout bar's), the list's items 2 apart. The bar's buttons and toggles are those of
     /// <see cref="CommandBar"/>, the label placed by <paramref name="labelPosition"/>; its separators the toolbar's divider; its
-    /// "More" button a subtle button holding MoreHorizontal20Filled. The list's items are those of <see cref="MenuItem"/>, the
+    /// "More" button a subtle button holding MoreHorizontal20Filled. The list's items are those of <see cref="MenuItem(Element, Action, bool)"/>, the
     /// toggles with the checkmark of <see cref="MenuCheckboxItem(Signal{bool}, Element, bool)"/>, and its separators
     /// <see cref="MenuSeparator"/>. It fades in and slides as <see cref="Flyout"/> does.
     /// </summary>

@@ -202,7 +202,7 @@ public sealed class NavigationViewTests
     ///   300) on the backdrop; read the open state and the dialogs. Set 1,100 and read the open state.
     ///
     /// Expected:
-    /// - Open, one modal dialog, two panes, expanded; closed, no dialog, collapsed; closed, no dialog; closed.
+    /// - Open, one modal dialog, the drawer's pane alone (the strip is behind it), expanded; closed, no dialog, collapsed; closed, no dialog; closed.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -228,7 +228,7 @@ public sealed class NavigationViewTests
 
         Assert.True(opened);
         Assert.True(modal);
-        Assert.Equal(2, panes);
+        Assert.Equal(1, panes);
         Assert.True(openState);
         Assert.Equal((false, 0, (bool?)false), afterEsc);
         Assert.Equal((false, 0), afterBackdrop);

@@ -700,21 +700,24 @@ public sealed class FluentStateGroupTests
     // The fill of the last shape the frame drew at a node's box; none (transparent) when it drew none there.
     private static Color FillAt(HeadlessApp app, NodeHandle node) => ShapeAt(app, node).Fill;
 
-    private static (Color Fill, Color Border) ShapeAt(HeadlessApp app, NodeHandle node)
+    private static (Color Fill, Color Border) ShapeAt(HeadlessApp app, NodeHandle node) => ShapesAt(app, node).LastOrDefault();
+
+    // The fills and border colors of the shapes the frame drew at a node's box, in the order drawn.
+    internal static List<(Color Fill, Color Border)> ShapesAt(HeadlessApp app, NodeHandle node)
     {
         Rect box = app.Frames.WindowBox(node);
-        (Color, Color)? found = null;
+        var found = new List<(Color, Color)>();
         DisplayListReader reader = app.Frames.List.GetReader();
         while (reader.TryNext(out CommandTag tag))
         {
             Drawn drawn = Read(ref reader, tag);
             if (tag == CommandTag.Shape && Near(drawn.Box, box))
             {
-                found = (drawn.Fill, drawn.Border);
+                found.Add((drawn.Fill, drawn.Border));
             }
         }
 
-        return found ?? default;
+        return found;
     }
 
     // The color of the first run of glyphs the frame drew whose first glyph starts inside a node's box: a tab's content shown,
@@ -742,8 +745,13 @@ public sealed class FluentStateGroupTests
         return found ?? throw new InvalidOperationException("The frame drew no glyph in the node's box.");
     }
 
-    private static bool Near(Rect a, Rect b) =>
-        Math.Abs(a.X - b.X) < 0.5f && Math.Abs(a.Y - b.Y) < 0.5f && Math.Abs(a.Width - b.Width) < 0.5f && Math.Abs(a.Height - b.Height) < 0.5f;
+    // Each edge drawn is on the nearest pixel (design §6.1.1, "Pixel snapping"), so up to half of one from the layout's.
+    private static bool Near(Rect a, Rect b)
+    {
+        return Close(a.X, b.X) && Close(a.Y, b.Y) && Close(a.X + a.Width, b.X + b.Width) && Close(a.Y + a.Height, b.Y + b.Height);
+
+        static bool Close(float x, float y) => Math.Abs(x - y) < 0.51f;
+    }
 
     // Reads one command: a shape's box, fill, and border; a rectangle's box and color; a run's first glyph and its color.
     private static Drawn Read(ref DisplayListReader reader, CommandTag tag)

@@ -166,6 +166,126 @@ public sealed class TabOverviewTests
     }
 
     /// <summary>
+    /// A picture the renderer drops (a GPU buffer could not hold it) keeps the one it showed and stays stale; the frames settle, as
+    /// the cards out of the selected tab wait for the next change of the pictures' size, and then draw (design §5.0.2,
+    /// "インスタンスのバッファの上限").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Three tabs, each selected once; an open overview in a window of 800 x 600; a renderer that drops each capture.
+    ///
+    /// Steps:
+    /// - Resize to 900 x 400; settle; read the images. Mark the selected content to be drawn again and settle. Let the renderer
+    ///   draw; resize to 800 x 600 and settle, then to 900 x 400 and settle; read the images.
+    ///
+    /// Expected:
+    /// - While dropped: the frames settle, the three earlier images are still the pictures, no image is drawn into, and the
+    ///   selected tab's capture is tried again in the marked frame. After: three images of 508 x 200, none of the earlier ones.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DroppedCapture_KeepsTheEarlierPicture_AndIsDrawnAgain()
+    {
+        await using Scene scene = await Scene.StartAsync(3);
+        scene.Open();
+        ImageHandle[] before = scene.Renderer.Taken;
+        scene.Renderer.Drops = true;
+
+        scene.App.Resize(900, 400);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(3, scene.App.Tree.Images.Count);
+        Assert.All(before, image => Assert.True(scene.App.Tree.Images.IsAlive(image)));
+        int captures = scene.Renderer.Captures;
+        Invalidation.Invalidate(scene.App.Tree, scene.Contents["t2"].Node, ChangeKind.Color);
+        _ = scene.App.PumpAndSettle();
+        Assert.True(scene.Renderer.Captures > captures);
+        Assert.Equal(before, scene.Renderer.Taken);
+
+        scene.Renderer.Drops = false;
+        scene.App.Resize(800, 600);
+        _ = scene.App.PumpAndSettle();
+        scene.App.Resize(900, 400);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(3, scene.App.Tree.Images.Count);
+        Assert.DoesNotContain(before, scene.App.Tree.Images.IsAlive);
+        foreach (ImageHandle image in scene.Renderer.Taken[^3..])
+        {
+            scene.App.Tree.Images.GetSize(image, out int width, out int height);
+            Assert.Equal((508, 200), (width, height));
+        }
+    }
+
+    /// <summary>
+    /// Pictures dropped once (the device's memory could not hold them) are drawn at the next opening: each opening makes the
+    /// pictures anew, and the frames settle (design §5.0.2, "インスタンスのバッファの上限").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Three tabs, each selected once; a renderer that drops the next 3 captures, the first of each picture.
+    ///
+    /// Steps:
+    /// - Open the overview and settle. Close it and settle; open it again and settle; read the images.
+    ///
+    /// Expected:
+    /// - The first opening settles with the selected tab's picture alone, tried again in the frame after it: one image. The two
+    ///   others wait for the next opening, which settles with three images, each drawn into.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DroppedCapture_IsDrawnAtTheNextOpening()
+    {
+        await using Scene scene = await Scene.StartAsync(3);
+        scene.Renderer.DropsLeft = 3;
+
+        scene.Open();
+        Assert.Equal(1, scene.App.Tree.Images.Count);
+
+        scene.IsOpen.Set(false);
+        _ = scene.App.PumpAndSettle();
+        int taken = scene.Renderer.Taken.Length;
+        scene.Open();
+
+        Assert.Equal(3, scene.App.Tree.Images.Count);
+        Assert.Equal(taken + 3, scene.Renderer.Taken.Length);
+        Assert.All(scene.Renderer.Taken[^3..], image => Assert.True(scene.App.Tree.Images.IsAlive(image)));
+    }
+
+    /// <summary>
+    /// Pictures over a buffer's limit stay dropped at every opening, and the frames settle: no try asks for a frame of its own.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Three tabs, each selected once; a renderer that drops every capture.
+    ///
+    /// Steps:
+    /// - Open the overview and settle; close it and settle; open it again and settle.
+    ///
+    /// Expected:
+    /// - Each opening settles with no image held and none drawn into, and the second tries the captures again.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CaptureOverTheLimit_StaysDroppedAndTheFramesSettle()
+    {
+        await using Scene scene = await Scene.StartAsync(3);
+        int taken = scene.Renderer.Taken.Length;
+        scene.Renderer.Drops = true;
+
+        scene.Open();
+        Assert.Equal(0, scene.App.Tree.Images.Count);
+        scene.IsOpen.Set(false);
+        _ = scene.App.PumpAndSettle();
+        int captures = scene.Renderer.Captures;
+        scene.Open();
+
+        Assert.Equal(0, scene.App.Tree.Images.Count);
+        Assert.True(scene.Renderer.Captures > captures);
+        Assert.Equal(taken, scene.Renderer.Taken.Length);
+    }
+
+    /// <summary>
     /// A change of the window's scale draws every picture again at the new scale (question E).
     /// </summary>
     /// <remarks>
@@ -538,17 +658,19 @@ public sealed class TabOverviewTests
     }
 
     /// <summary>
-    /// The search keeps the tabs whose text holds what was typed, whatever the case; none shows two texts; Esc empties the field first and then closes; the new-tab button hides while there is text (question 4).
+    /// The search keeps the tabs whose text holds what was typed, whatever the case; none shows two texts as one polite status; Esc empties the field first and then closes; the new-tab button hides while there is text (question 4).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - Tabs "t0" to "t11", searched as "Tab t0" and so on, and a new-tab button; the overview open.
     ///
     /// Steps:
-    /// - Ctrl+F; type "TAB T1"; read the cards and the button. Type "x"; read the texts. Esc; read the cards. Esc.
+    /// - Ctrl+F; type "TAB T1"; read the cards, the button, and the statuses. Type "x"; read the status. Esc; read the cards and the
+    ///   statuses. Esc.
     ///
     /// Expected:
-    /// - t1, t10, and t11, no button; "No Tabs Found" and "Try a different search"; all twelve, open; closed.
+    /// - t1, t10, and t11, no button, no status; "No Tabs Found Try a different search", polite, so that it is read as it is added; all
+    ///   twelve, open, no status; closed.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -561,16 +683,18 @@ public sealed class TabOverviewTests
         _ = scene.App.PumpAndSettle();
         Assert.Equal(["t1", "t10", "t11"], scene.CardNames());
         Assert.Empty(scene.App.FindByRole(SemanticsRole.Button, "New tab"));
+        Assert.Empty(scene.App.FindByRole(SemanticsRole.Status));
 
         scene.App.Keyboard.Type("x");
         _ = scene.App.PumpAndSettle();
         Assert.Empty(scene.CardNames());
-        _ = Assert.Single(scene.App.FindByRole(SemanticsRole.Text, "No Tabs Found"));
-        _ = Assert.Single(scene.App.FindByRole(SemanticsRole.Text, "Try a different search"));
+        Element none = Assert.Single(scene.App.FindByRole(SemanticsRole.Status, "No Tabs Found Try a different search"));
+        Assert.Equal(SemanticsLive.Polite, scene.App.AccessibilityOf(none).Live);
 
         _ = scene.App.Keyboard.Press(Key.Escape);
         _ = scene.App.PumpAndSettle();
         Assert.Equal((12, true), (scene.CardNames().Count, scene.IsOpen.Peek()));
+        Assert.Empty(scene.App.FindByRole(SemanticsRole.Status));
         _ = scene.App.Keyboard.Press(Key.Escape);
         Assert.False(scene.IsOpen.Peek());
     }
@@ -625,7 +749,7 @@ public sealed class TabOverviewTests
     {
         await using Scene scene = await Scene.StartAsync(0, visit: false);
         scene.Open();
-        _ = Assert.Single(scene.App.FindByRole(SemanticsRole.Text, "No Open Tabs"));
+        _ = Assert.Single(scene.App.FindByRole(SemanticsRole.Status, "No Open Tabs"));
         Assert.Equal("search", scene.Focused());
         Assert.True(scene.App.Keyboard.Press(Key.Escape));
         Assert.False(scene.IsOpen.Peek());
@@ -1093,6 +1217,19 @@ public sealed class TabOverviewTests
 
         public int Captures => _target.Captures;
 
+        // Whether each capture is dropped, as a renderer drops one that a GPU buffer cannot hold.
+        public bool Drops
+        {
+            get => _target.Drops;
+            set => _target.Drops = value;
+        }
+
+        public int DropsLeft
+        {
+            get => _target.DropsLeft;
+            set => _target.DropsLeft = value;
+        }
+
         internal override IRenderTarget Target => _target;
 
         internal override IGlyphRasterizer CreateRasterizer() => new EmptyGlyphs();
@@ -1114,6 +1251,13 @@ public sealed class TabOverviewTests
 
         public int Captures { get; private set; }
 
+        public bool Drops { get; set; }
+
+        // How many of the next captures are dropped, as one that the device's memory could not hold.
+        public int DropsLeft { get; set; }
+
+        public bool DroppedLastCapture { get; private set; }
+
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images)
         {
             foreach (DisplayList list in lists)
@@ -1131,7 +1275,9 @@ public sealed class TabOverviewTests
         {
             Captures++;
             Assert.True(images.IsAlive(image));
-            if (image != _last)
+            DroppedLastCapture = Drops || DropsLeft > 0;
+            DropsLeft = Math.Max(0, DropsLeft - 1);
+            if (!DroppedLastCapture && image != _last)
             {
                 Taken.Add(image);
                 _last = image;
