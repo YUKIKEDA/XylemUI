@@ -334,6 +334,76 @@ public sealed class CalendarDatePickerTests
     }
 
     /// <summary>
+    /// The open calendar also closes, with the value kept, when another popup or a modal dialog opens, when the window stops being the
+    /// active one, when an ancestor of the picker scrolls, and when the focus leaves the popup and the field without a press, which
+    /// then keeps the focus where it went (design §13.1, "開閉", PR #1003's question 25; §7.3).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 2000-01-10 in a scrolled box 100 high whose content is taller; after it, a box that opens a popup and one that
+    ///   opens a modal dialog with a focusable box.
+    ///
+    /// Steps:
+    /// - Before each way, focus the field, press F4, and press Right; read whether the popup is open. Then: open the other popup (and
+    ///   close it); open the modal dialog (and close it); make the window inactive (and active again); scroll the box by 10; move the
+    ///   focus to the box after. Read the popup and the value after each.
+    ///
+    /// Expected:
+    /// - Open before and closed after each way, the value 2000-01-10; the box after the picker focused at the end.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OtherWays_CloseThePopup_AndKeepTheValue()
+    {
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(new DateOnly(2000, 1, 10));
+        Signal<bool> other = Signal.Create(false);
+        Signal<bool> modal = Signal.Create(false);
+        Element scroller = default;
+        await using Scene scene = await Scene.StartAsync(() =>
+            Column(
+                scroller = Box(Column(CalendarDatePicker(value), Box().Width(20).Height(400))).Height(100).Overflow(Overflow.Scroll, Overflow.Scroll),
+                Box().Width(20).Height(20).Popup(other, static () => Box().Width(50).Height(20)),
+                Box().Width(20).Height(20).Popup(modal, static () => Box().Width(50).Height(20).Focusable(), new PopupOptions { IsModal = true })
+            )
+        );
+        List<(string Way, bool Opened, bool Open, DateOnly? Value)> seen = [];
+        void Close(string way, Action close, Action? undo = null)
+        {
+            _ = scene.App.Focus(scene.Field());
+            _ = scene.App.Keyboard.Press(Key.F4);
+            _ = scene.App.PumpAndSettle();
+            _ = scene.App.Keyboard.Press(Key.Right);
+            _ = scene.App.PumpAndSettle();
+            bool opened = scene.IsOpen();
+            close();
+            _ = scene.App.PumpAndSettle();
+            bool open = scene.App.FindByRole(SemanticsRole.Dialog, "Select date").Count > 0;
+            seen.Add((way, opened, open, value.Peek()));
+            undo?.Invoke();
+            _ = scene.App.PumpAndSettle();
+        }
+
+        Close("popup", () => other.Set(true), () => other.Set(false));
+        Close("modal", () => modal.Set(true), () => modal.Set(false));
+        Close("inactive", () => scene.App.SetActive(false), () => scene.App.SetActive(true));
+        Close("scroll", () => scene.App.Tree.ScrollStateFor(scroller.Node).SetOffset(new System.Numerics.Vector2(0, 10)));
+        Close("focus", () => scene.App.Focus(scene.After));
+
+        DateOnly kept = new(2000, 1, 10);
+        Assert.Equal(
+            [
+                ("popup", true, false, kept),
+                ("modal", true, false, kept),
+                ("inactive", true, false, kept),
+                ("scroll", true, false, kept),
+                ("focus", true, false, kept),
+            ],
+            seen
+        );
+        Assert.True(scene.Focused(scene.After));
+    }
+
+    /// <summary>
     /// A value the app writes while the popup is open leaves it open.
     /// </summary>
     /// <remarks>

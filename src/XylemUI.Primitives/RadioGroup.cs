@@ -193,6 +193,7 @@ public static partial class Primitive
             (_tree, _group) = (group.Tree!, group.Node);
             _tree.SetPartAccessibility(_group, Roles.RadioGroup(options?.Orientation ?? SemanticsOrientation.None));
             _ = Effect.Create(Show);
+            TrackPlaces(_tree, _group);
             return group.PartKeyContext(PrimitiveKeyBindings.RadioGroupContext).OnActionsOf<RadioGroupAction>(Act);
         }
 
@@ -200,6 +201,9 @@ public static partial class Primitive
         {
             _tree ??= tree;
             _radios[node] = (value, enabled);
+
+            // The role is there when the radio is put in, which counts the group's radios (TrackPlaces).
+            tree.SetPartAccessibility(node, Roles.RadioButton);
             _changes.Set(_changes.Peek() + 1);
         }
 

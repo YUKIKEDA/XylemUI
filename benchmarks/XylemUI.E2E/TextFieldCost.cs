@@ -114,7 +114,6 @@ internal static partial class TextFieldCost
         private readonly WindowInput _input;
         private readonly ScopeHandle _scope;
         private readonly BenchIme? _ime;
-        private TimeSpan _now = TimeSpan.FromSeconds(1);
         private int _drags;
         private int _updates;
 
@@ -315,7 +314,7 @@ internal static partial class TextFieldCost
             new(kind, x, y, button, PointerButtons.Left, KeyModifiers.None, kind == PointerInputKind.Down ? 1 : 0, Next(), PointerType.Mouse);
 
         // A second between inputs, so that no two edits are one group of the undo.
-        private TimeSpan Next() => _now += TimeSpan.FromSeconds(1);
+        private TimeSpan Next() => _time.Next();
 
         private ITextInputClient Client() => _ime?.Client ?? throw new InvalidOperationException("The scene has no input method.");
     }
@@ -346,8 +345,8 @@ internal static partial class TextFieldCost
         public void CommitComposition() => Client?.EndComposition();
     }
 
-    // A clock whose timers tick only when told to.
-    private sealed class ManualTime : TimeProvider
+    // The scene's clock, whose timers tick only when told to.
+    private sealed class ManualTime : InputClock
     {
         private readonly List<Timer> _timers = [];
 

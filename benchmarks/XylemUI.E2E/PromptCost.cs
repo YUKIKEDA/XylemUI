@@ -190,10 +190,10 @@ internal static class PromptCost
         private readonly ScopeHandle _scope;
         private readonly PromptOptions _plain = new() { InitialText = "ab" };
         private readonly PromptOptions _validated;
+        private readonly InputClock _clock = new();
         private DialogHost? _host;
         private Task<string?>? _prompt;
         private Task<bool>? _confirm;
-        private TimeSpan _now = TimeSpan.FromSeconds(1);
         private int _ruleCalls;
         private string? _ruleSaw;
 
@@ -202,7 +202,7 @@ internal static class PromptCost
             _validated = _plain with { Validate = Rule };
             _tree = new UiTree(new TextContext(_fonts));
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
-            _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
+            _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default, time: _clock);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             var info = new AboutInfo("Xylem Notes")
             {
@@ -566,7 +566,7 @@ internal static class PromptCost
         }
 
         // A second between inputs, so that no two edits are one group of the undo.
-        private TimeSpan Next() => _now += TimeSpan.FromSeconds(1);
+        private TimeSpan Next() => _clock.Next();
 
         private void Frame(Action input)
         {
