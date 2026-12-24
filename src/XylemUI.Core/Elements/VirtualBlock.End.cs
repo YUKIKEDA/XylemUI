@@ -11,12 +11,13 @@ internal sealed partial class VirtualBlock<T, TKey>
     // How near the end a move toward it makes the list follow again, in logical pixels (GPUI's list.rs lines 1209 to 1217).
     private const float EndSlack = 1;
 
-    // The keys of the items that came below while the list did not follow, and are still in it.
-    private readonly HashSet<TKey> _below = [];
+    // The keys of the items that came below while the list did not follow, and are still in it; made with the first of them, so that
+    // a list without the options has none of these sets.
+    private HashSet<TKey>? _below;
 
     // For a list signal's splices: the keys that came and the keys that went in the batch, and how many items it began with.
-    private readonly HashSet<TKey> _batchCame = [];
-    private readonly HashSet<TKey> _batchWent = [];
+    private HashSet<TKey>? _batchCame;
+    private HashSet<TKey>? _batchWent;
     private int _countBeforeBatch;
 
     // Whether the list is at its end and stays there, whatever comes or grows (VirtualOptions.FollowEnd); and whether the next layout
@@ -162,7 +163,7 @@ internal sealed partial class VirtualBlock<T, TKey>
     private void StartAtEnd()
     {
         _toEnd = _options.BottomAligned;
-        _below.Clear();
+        _below?.Clear();
         SetFollowing(_options.FollowEnd);
     }
 
@@ -171,10 +172,10 @@ internal sealed partial class VirtualBlock<T, TKey>
         _following = following;
         if (following)
         {
-            _below.Clear();
+            _below?.Clear();
         }
 
-        _state.SetEnd(following, _below.Count);
+        _state.SetEnd(following, _below?.Count ?? 0);
     }
 
     // The scroll position that shows the end of the last row, with the padding after it: what the range's largest position is after a
@@ -251,12 +252,15 @@ internal sealed partial class VirtualBlock<T, TKey>
         }
         else if (_options.FollowEnd && !_following)
         {
-            // A set gives up an item while it is walked.
-            foreach (TKey key in _below)
+            if (_below is not null)
             {
-                if (!_indexOf.ContainsKey(key))
+                // A set gives up an item while it is walked.
+                foreach (TKey key in _below)
                 {
-                    _ = _below.Remove(key);
+                    if (!_indexOf.ContainsKey(key))
+                    {
+                        _ = _below.Remove(key);
+                    }
                 }
             }
 
@@ -268,10 +272,10 @@ internal sealed partial class VirtualBlock<T, TKey>
     {
         for (int i = stays + 1; i < _count; i++)
         {
-            _ = _below.Add(KeyAt(i));
+            _ = (_below ??= []).Add(KeyAt(i));
         }
 
-        _state.SetEnd(false, _below.Count);
+        _state.SetEnd(false, _below?.Count ?? 0);
     }
 
     // A splice of a batch takes items out, their keys still in the list signal. A batch that began with no item is the first fill.
@@ -286,9 +290,9 @@ internal sealed partial class VirtualBlock<T, TKey>
         for (int i = 0; i < count; i++)
         {
             TKey key = keys.Next(out _);
-            if (!_batchCame.Remove(key))
+            if (_batchCame?.Remove(key) != true)
             {
-                _ = _batchWent.Add(key);
+                _ = (_batchWent ??= []).Add(key);
             }
         }
     }
@@ -305,9 +309,9 @@ internal sealed partial class VirtualBlock<T, TKey>
         for (int i = 0; i < count; i++)
         {
             TKey key = keys.Next(out _);
-            if (!_batchWent.Remove(key))
+            if (_batchWent?.Remove(key) != true)
             {
-                _ = _batchCame.Add(key);
+                _ = (_batchCame ??= []).Add(key);
             }
         }
     }
@@ -320,19 +324,22 @@ internal sealed partial class VirtualBlock<T, TKey>
             return;
         }
 
-        if (_count == _batchCame.Count)
+        if (_count == (_batchCame?.Count ?? 0))
         {
             StartAtEnd();
         }
         else if (_options.FollowEnd && !_following)
         {
-            foreach (TKey key in _batchWent)
+            if (_batchWent is not null)
             {
-                _ = _below.Remove(key);
+                foreach (TKey key in _batchWent)
+                {
+                    _ = _below?.Remove(key);
+                }
             }
 
             int stays = _count - 1;
-            while (_batchCame.Contains(KeyAt(stays)))
+            while (_batchCame?.Contains(KeyAt(stays)) == true)
             {
                 stays--;
             }
@@ -340,7 +347,7 @@ internal sealed partial class VirtualBlock<T, TKey>
             CountAfter(stays);
         }
 
-        _batchCame.Clear();
-        _batchWent.Clear();
+        _batchCame?.Clear();
+        _batchWent?.Clear();
     }
 }

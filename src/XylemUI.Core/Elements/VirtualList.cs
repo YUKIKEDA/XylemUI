@@ -44,8 +44,9 @@ public sealed record VirtualOptions
     /// <summary>
     /// Gets a value indicating whether the list keeps to the bottom of its box, as a chat does (design §3.4, "下にそろえる一覧"): rows
     /// shorter than the box take its bottom, with the space over them; the list shows its last row first; and Tab enters it at its
-    /// last item, or, once a row had the focus, at that row while its item is in the list. The order of the rows, of Tab, and of the accessibility tree stays the items'. Only a list of rows that go down
-    /// takes it, with neither <see cref="Loop"/> nor <see cref="Tiles"/>.
+    /// last item, or, once a row had the focus, at that row while its item is in the list. The order of the rows, of Tab, and of
+    /// the accessibility tree stays the items'. Only a list of rows that go down takes it, with neither <see cref="Loop"/> nor
+    /// <see cref="Tiles"/>.
     /// </summary>
     public bool BottomAligned { get; init; }
 
@@ -385,22 +386,28 @@ public sealed class VirtualListState
     }
 
     /// <summary>
-    /// Writes whether the list follows its end, and how many items came below while it does not, when they changed.
+    /// Writes whether the list follows its end, and how many items came below while it does not, when they changed: both at once for
+    /// an effect that reads both.
     /// </summary>
     /// <param name="following">Whether it follows.</param>
     /// <param name="below">The number of items.</param>
     internal void SetEnd(bool following, int below)
     {
-        if (_following != following)
+        if (_following == following && _below == below)
         {
-            _following = following;
-            _isFollowing?.Set(following);
+            return;
         }
 
-        if (_below != below)
+        (_following, _below) = (following, below);
+        ReactiveRuntime.EnterBatch();
+        try
         {
-            _below = below;
+            _isFollowing?.Set(following);
             _addedBelow?.Set(below);
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
         }
     }
 

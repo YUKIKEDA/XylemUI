@@ -586,6 +586,36 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// An effect that reads both states sees them change together: it never reads that the list follows with items counted below.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list of 20 items with FollowEnd, drawn once; an effect reads IsFollowing and AddedBelow and notes them.
+    ///
+    /// Steps:
+    /// - Scroll up by 60; add an item; call ScrollToEnd, a frame after each.
+    ///
+    /// Expected:
+    /// - The effect noted (true, 0), (false, 0), (false, 1), and (true, 0).
+    /// </remarks>
+    [Fact]
+    public void IsFollowing_AndAddedBelow_ChangeTogether() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(Follow, splices: true, 20);
+            List<(bool, int)> seen = [];
+            ScopeHandle readers = Scope.Create(() => _ = Effect.Create(() => seen.Add((scene.List.IsFollowing.Get(), scene.List.AddedBelow.Get()))));
+            scene.Wheel(-60);
+            scene.Frames(1);
+            scene.Set([.. scene.Items, 20]);
+            scene.List.ScrollToEnd();
+            scene.Frames(1);
+            Scope.Dispose(readers);
+
+            Assert.Equal([(true, 0), (false, 0), (false, 1), (true, 0)], seen);
+        });
+
+    /// <summary>
     /// A frame in which a list follows its growing last row allocates nothing, nor does one whose scroll stops the list or makes it
     /// follow again, which writes IsFollowing and AddedBelow.
     /// </summary>
