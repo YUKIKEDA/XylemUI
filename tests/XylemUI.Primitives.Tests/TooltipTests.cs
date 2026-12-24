@@ -395,13 +395,21 @@ public sealed class TooltipTests
     /// - For each anchor: a touch down at its middle; pump 600 ms; read the popups and the openings; release; Esc; settle.
     ///
     /// Expected:
-    /// - Each long press opens one menu and shows no tooltip: one popup each time, and two openings in all.
+    /// - Each long press opens one menu and never shows a tooltip: one popup each time, two openings in all, and no tooltip
+    ///   made, also for a moment before the menu opens.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task Tooltip_UnderAContextMenu_GivesTheLongPressToTheMenu()
     {
         int opened = 0;
+        int tips = 0;
+        Element Tip()
+        {
+            tips++;
+            return Box().Width(80).Height(20);
+        }
+
         Element Panel()
         {
             opened++;
@@ -409,10 +417,7 @@ public sealed class TooltipTests
         }
 
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            Column(
-                    Box().Width(100).Height(30).Tooltip(() => Box().Width(80).Height(20)).ContextMenu(Panel),
-                    Box().Width(100).Height(30).Margin(0, 10, 0, 0).Tooltip(() => Box().Width(80).Height(20))
-                )
+            Column(Box().Width(100).Height(30).Tooltip(Tip).ContextMenu(Panel), Box().Width(100).Height(30).Margin(0, 10, 0, 0).Tooltip(Tip))
                 .Width(300)
                 .Height(100)
                 .ContextMenu(Panel)
@@ -430,7 +435,7 @@ public sealed class TooltipTests
             _ = app.PumpAndSettle();
         }
 
-        Assert.Equal(("1 1", 2), (string.Join(" ", seen), opened));
+        Assert.Equal(("1 1", 2, 0), (string.Join(" ", seen), opened, tips));
     }
 
     /// <summary>
