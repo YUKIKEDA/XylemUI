@@ -51,6 +51,7 @@ public sealed class TextJustifyTests(UiThreadFixture ui) : IDisposable
     [InlineData("あ\u3000|い")]
     [InlineData("か\u3099|き")]
     [InlineData("😀|😀")]
+    [InlineData("日|🇯🇵|🇺🇸|本")]
     [InlineData("n")]
     public void Gaps_AreAfterSpaces_AndBetweenJapaneseCharacters(string expected)
     {

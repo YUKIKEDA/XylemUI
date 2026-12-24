@@ -110,12 +110,14 @@ internal sealed class LineBreaker
         Span<bool> gaps = _gaps.AsSpan(0, text.Length);
         gaps.Clear();
         TakeUnits(text, kanaBreaks: true);
+        int regional = 0;
         for (int i = 1; i < _count; i++)
         {
+            regional = _classes[i - 1] == RI ? regional + 1 : 0;
             gaps[_starts[i]] =
                 _classes[i - 1] == SP
                 || text[_starts[i - 1]] == NoBreakSpace
-                || ((IsCjk(i - 1) || IsCjk(i)) && _classes[i - 1] != NS && Decide(i) == Decision.Allowed);
+                || ((IsCjk(i - 1) || IsCjk(i)) && _classes[i - 1] != NS && Decide(i, regional) == Decision.Allowed);
         }
 
         return gaps;
@@ -123,7 +125,7 @@ internal sealed class LineBreaker
 
     // Whether a unit is a Japanese or Chinese character or mark, a full-width character, or an emoji. Hangul is spaced by words.
     private bool IsCjk(int unit) =>
-        _classes[unit] is ID or EB or EM || ((_flags[unit] & EastAsian) != 0 && _classes[unit] is not (H2 or H3 or JL or JV or JT));
+        _classes[unit] is ID or EB or EM or RI || ((_flags[unit] & EastAsian) != 0 && _classes[unit] is not (H2 or H3 or JL or JV or JT));
 
     // The iteration marks of kanji and kana, which UAX #14 keeps off a line's start as it does small kana (CJ).
     private static bool IsIterationMark(int codePoint) => codePoint is 0x3005 or 0x303B or 0x309D or 0x309E or 0x30FD or 0x30FE;
