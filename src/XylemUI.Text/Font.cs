@@ -325,10 +325,21 @@ public sealed unsafe class Font : IDisposable
     /// <param name="codePoint">The code point.</param>
     /// <returns><see langword="true"/> when the font has a glyph for it.</returns>
     /// <exception cref="ObjectDisposedException">The font was disposed.</exception>
-    internal bool HasGlyph(int codePoint)
+    internal bool HasGlyph(int codePoint) => TryGetGlyph(codePoint, out _);
+
+    /// <summary>
+    /// Gets the glyph the font's character map gives <paramref name="codePoint"/>, before any substitution.
+    /// </summary>
+    /// <param name="codePoint">The code point.</param>
+    /// <param name="glyph">The glyph's id; 0 when there is none.</param>
+    /// <returns><see langword="true"/> when the font has a glyph for it.</returns>
+    /// <exception cref="ObjectDisposedException">The font was disposed.</exception>
+    internal bool TryGetGlyph(int codePoint, out uint glyph)
     {
-        uint glyph;
-        return HarfBuzz.FontGetNominalGlyph(HarfBuzzFont, (uint)codePoint, &glyph) != 0;
+        uint found = 0;
+        bool has = HarfBuzz.FontGetNominalGlyph(HarfBuzzFont, (uint)codePoint, &found) != 0;
+        glyph = has ? found : 0;
+        return has;
     }
 
     // A metric of the font's tables in font units (y up), or null when the font has none.

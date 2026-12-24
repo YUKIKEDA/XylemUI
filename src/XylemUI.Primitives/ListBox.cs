@@ -758,7 +758,7 @@ public static partial class Primitive
             }
         }
 
-        private void SetCurrent(TKey k)
+        protected void SetCurrent(TKey k)
         {
             bool changed = !_hasCurrent || !Keys.Equals(_current, k);
             (_current, _hasCurrent) = (k, true);
@@ -1364,6 +1364,14 @@ public static partial class Primitive
 
         // Whether an action of the list is a tree's, which it took (Space toggles a tree's check).
         protected virtual bool TakeAction(TKey k, ListAction action) => false;
+
+        // The key and the node of the row a node is in, below the list's box: a part's handler on the whole list finds its row so.
+        public bool TryRowAt(NodeHandle node, out TKey k, out NodeHandle rowNode)
+        {
+            Row? row = RowOf(node);
+            (k, rowNode) = row is null ? (default!, default) : (row.Key, row.Node);
+            return row is not null;
+        }
 
         // The key of the row a node is in, below the list's box.
         protected bool TryRowKey(NodeHandle node, out TKey k)

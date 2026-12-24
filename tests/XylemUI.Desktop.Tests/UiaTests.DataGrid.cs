@@ -30,14 +30,18 @@ public sealed unsafe partial class UiaTests
     public void DataGridCellMove_RaisesAFocusEventOnTheCell() =>
         ui.Invoke(() =>
         {
-            Element grid = default;
+            Element? first = null;
             using var window = new TestWindow(
                 () =>
-                    grid = Primitive
+                    Primitive
                         .DataGrid(
                             Signal.Create<IReadOnlyList<int>>([0, 1]),
                             static row => row,
-                            Signal.Create<IReadOnlyList<TableColumn<int, char>>>([CellColumn('a'), CellColumn('b'), CellColumn('c')]),
+                            Signal.Create<IReadOnlyList<TableColumn<int, char>>>([
+                                CellColumn('a', (row, made) => first = row == 0 ? made : first),
+                                CellColumn('b'),
+                                CellColumn('c'),
+                            ]),
                             new SelectionModel<int>(SelectionMode.Single)
                         )
                         .Width(300)
@@ -47,7 +51,7 @@ public sealed unsafe partial class UiaTests
             );
             HWND hwnd = window.Window.Hwnd;
             window.Input.SetActive(true);
-            NodeHandle row = FirstRow(window, grid);
+            NodeHandle row = RowOf(window, first!.Value);
             Assert.True(window.Tree.Focus.Focus(row));
             RunAccessibilityStage(window);
             _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
@@ -89,20 +93,31 @@ public sealed unsafe partial class UiaTests
             Assert.Equal(row, window.Tree.Focus.Focused);
         });
 
-    // A column of the data grid whose cells are the texts of the column's letter and the row's number.
-    private static TableColumn<int, char> CellColumn(char letter) =>
+    // A column of the data grid whose cells are the texts of the column's letter and the row's number; each cell made is passed on
+    // with its row, the last of a row being the live one.
+    private static TableColumn<int, char> CellColumn(char letter, Action<int, Element>? made = null) =>
         new(
             letter,
             () => Elements.Text(letter.ToString()),
-            item => Elements.Text(() => $"{letter}{item.Get()}"),
+            item =>
+            {
+                Element text = Elements.Text(() => $"{letter}{item.Get()}");
+                made?.Invoke(item.Get(), text);
+                return text;
+            },
             Signal.Create(ColumnWidth.Fixed(100))
         );
 
-    // The node of the grid's first row: the row the accessibility tree has under the grid.
-    private static NodeHandle FirstRow(TestWindow window, Element grid)
+    // The node of the row that holds a cell's content: the first of its ancestors that the accessibility tree has as a row.
+    private static NodeHandle RowOf(TestWindow window, Element content)
     {
         RunAccessibilityStage(window);
-        AccessibilityNode gridNode = window.Tree.Accessibility.Find(grid.Node)!;
-        return gridNode.Children.First(child => child.Role == SemanticsRole.Row).Node;
+        NodeHandle node = content.Node;
+        while (window.Tree.Accessibility.Find(node) is not { Role: SemanticsRole.Row })
+        {
+            node = window.Tree.Nodes.GetRef(node).Parent;
+        }
+
+        return node;
     }
 }
