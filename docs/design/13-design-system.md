@@ -5920,8 +5920,12 @@ public sealed class TextBuffer
     public string GetText(int start, int length);
     public void Replace(int start, int length, ReadOnlySpan<char> text);   // UI スレッドだけ
     public TextBufferSnapshot Snapshot();                          // 変わらない写し。木を共有するので O(1)。どのスレッドからも読める
-    public event Action<TextBufferChange>? Changed;                // (Start, OldLength, NewLength)
+    public event Action<TextBufferChange>? Changed;                // 変えた後に呼ぶ。受け手の中では Replace できない
 }
+
+public sealed class TextBufferSnapshot { }                         // Length、LineCount、LineStart、LineAt、CopyTo、GetText は TextBuffer と同じ
+
+public readonly record struct TextBufferChange(int Start, int OldLength, int NewLength) { public int OldEnd { get; } public int NewEnd { get; } }
 
 // XylemUI.Primitives（行 DV3）
 public abstract class LineTokenizer
@@ -5953,6 +5957,18 @@ public sealed record CodeFieldOptions
     public Func<FindBarLook, Element>? FindBar { get; init; }      // null は検索の欄を出さない。テーマが渡す
 }
 
+// 検索の欄の見た目が読む物と、押した時に呼ぶ物
+public sealed record FindBarLook(
+    Signal<string> Query,
+    Signal<bool> MatchCase,
+    Signal<bool> WholeWord,
+    IReadOnlySignal<int> Current,                                  // 今の所の番号。1 から。無ければ 0
+    IReadOnlySignal<int> Count,                                    // 見つけた所の数
+    Action Next,
+    Action Previous,
+    Action Close
+);
+
 // XylemUI.Primitives（行 DV4）
 public sealed class Document
 {
@@ -5977,6 +5993,15 @@ public readonly record struct InlineRun(int Start, int Length, InlineMarks Marks
 public readonly record struct DocumentPosition(BlockId Block, int Offset);   // 文字を持つブロックか表のセルの中の UTF-16 の位置
 
 public static Element DocumentView(Document document, DocumentViewOptions? options = null);
+
+public sealed record DocumentViewOptions
+{
+    public Func<string, LineTokenizer?>? TokenizerFor { get; init; }   // コードブロックの言語の名前から。null は色なし
+    public Func<TokenKind, SpanStyle>? TokenStyle { get; init; }       // CodeFieldOptions と同じ
+    public Action<string>? LinkClicked { get; init; }                  // null は http・https・mailto だけを開く
+    public Func<string, ImageSource?>? ImageFor { get; init; }         // 番地から。null は代わりの文字
+    public Func<FindBarLook, Element>? FindBar { get; init; }          // CodeFieldOptions と同じ
+}
 
 // XylemUI.Markdown（行 DV5）
 public sealed class MarkdownDocument
