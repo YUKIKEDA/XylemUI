@@ -1,4 +1,3 @@
-using System.Text;
 using XylemUI.RecordTextSwitches.Primitives;
 using XylemUI.Text.Unicode;
 
@@ -587,18 +586,7 @@ internal sealed class TextEditor(bool multiline)
     }
 
     // Whether a part of the text is spaces and punctuation alone (Flutter's \p{Space_Separator}\p{Punctuation}).
-    private bool IsSpaceOrPunctuation(int start, int end)
-    {
-        foreach (Rune rune in Text.AsSpan(start, end - start).EnumerateRunes())
-        {
-            if (!Rune.IsWhiteSpace(rune) && !Rune.IsPunctuation(rune))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    private bool IsSpaceOrPunctuation(int start, int end) => Words.IsSpaceOrPunctuation(Text.AsSpan(start, end - start));
 
     // Replaces a part with text and puts the caret after it, as one edit through the formatters.
     private bool Replace(int start, int end, string text, TimeSpan now, bool joins) => Apply(start, end, text, now, joins, format: true, added: null);

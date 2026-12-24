@@ -16,6 +16,18 @@ internal static unsafe partial class HarfBuzz
     /// <summary><c>HB_DIRECTION_LTR</c>.</summary>
     public const int DirectionLtr = 4;
 
+    /// <summary><c>HB_SCRIPT_COMMON</c> (<c>'Zyyy'</c>): the script of a character that many scripts use, such as a digit.</summary>
+    public const uint ScriptCommon = 0x5A797979;
+
+    /// <summary><c>HB_SCRIPT_INHERITED</c> (<c>'Zinh'</c>): the script of a character that takes the one before it.</summary>
+    public const uint ScriptInherited = 0x5A696E68;
+
+    /// <summary><c>HB_SCRIPT_UNKNOWN</c> (<c>'Zzzz'</c>): the script of a code point with none.</summary>
+    public const uint ScriptUnknown = 0x5A7A7A7A;
+
+    /// <summary><c>HB_SCRIPT_LATIN</c> (<c>'Latn'</c>).</summary>
+    public const uint ScriptLatin = 0x4C61746E;
+
     /// <summary><c>HB_GLYPH_FLAG_UNSAFE_TO_BREAK</c>: in a glyph info's mask after shaping, a break before the glyph's cluster changes the shaping.</summary>
     public const uint GlyphFlagUnsafeToBreak = 1;
 
@@ -244,6 +256,18 @@ internal static unsafe partial class HarfBuzz
     /// <param name="buffer">The buffer.</param>
     [LibraryImport(Library, EntryPoint = "hb_buffer_guess_segment_properties")]
     public static partial void BufferGuessSegmentProperties(nint buffer);
+
+    /// <summary>Returns the Unicode functions HarfBuzz uses by default (<c>hb_unicode_funcs_get_default</c>).</summary>
+    /// <returns>The functions, which HarfBuzz owns.</returns>
+    [LibraryImport(Library, EntryPoint = "hb_unicode_funcs_get_default")]
+    public static partial nint UnicodeFuncsGetDefault();
+
+    /// <summary>Returns the script of a code point (<c>hb_unicode_script</c>), its ISO 15924 tag.</summary>
+    /// <param name="functions">The Unicode functions.</param>
+    /// <param name="codePoint">The code point.</param>
+    /// <returns>The script.</returns>
+    [LibraryImport(Library, EntryPoint = "hb_unicode_script")]
+    public static partial uint UnicodeScript(nint functions, uint codePoint);
 
     /// <summary>Sets the language of a buffer (<c>hb_buffer_set_language</c>).</summary>
     /// <param name="buffer">The buffer.</param>
