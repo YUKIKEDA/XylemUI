@@ -317,6 +317,11 @@ public static partial class Primitive
         private readonly bool _loop;
         private readonly int _start;
         private readonly Signal<int> _selected;
+
+        // The selected row, which assistive technology reads while the column has the focus: when it comes and when the column turns,
+        // as WinUI's looping selector gives its selected item the automation focus (LoopingSelector_Partial.cpp lines 2359 to 2371 and
+        // LoopingSelectorItemAutomationPeer_Partial.cpp lines 241 to 268 at 3f2cbed9).
+        private readonly Signal<Element> _active = Signal.Create(default(Element));
         private readonly AccessibilityInfo[] _plain;
         private readonly AccessibilityInfo[] _chosen;
         private readonly List<PickerRow> _ring = [];
@@ -411,6 +416,7 @@ public static partial class Primitive
                 }
             });
             return box.Focusable()
+                .ActiveDescendant(_active)
                 .PartKeyContext(PrimitiveKeyBindings.PickerColumnContext)
                 .OnActionsOf<MenuAction>(MenuAct)
                 .OnActionsOf<SelectAction>(PageAct)
@@ -463,6 +469,7 @@ public static partial class Primitive
             Mark(_shown, false);
             _shown = row;
             Mark(row, true);
+            _active.Set(new Element(_tree, row.Node));
         }
 
         private void Mark(PickerRow row, bool chosen)
