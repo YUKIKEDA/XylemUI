@@ -31,6 +31,10 @@ namespace XylemUI.Platform.Windows;
 /// </remarks>
 public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFontProvider, IDisposable
 {
+    // How long the first try after a failure to take the collection waits, and the longest wait: each failure doubles it.
+    private static readonly TimeSpan FirstRetry = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan LastRetry = TimeSpan.FromMinutes(1);
+
     // The fonts DirectWrite returned, by the reference key of the font's file (the local loader's key holds the path) and the
     // face index, compared in place so that finding one allocates nothing. DirectWrite returns a new IDWriteFont for every match
     // (a cache by the pointer missed every time and a split of a short text allocated 260 bytes, Windows 11 26300), so the
@@ -65,6 +69,11 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
     // The wait for the next change and the handle it waits on, while one is registered.
     private RegisteredWaitHandle? _wait;
     private WaitHandle? _waitHandle;
+
+    // After the collection could not be taken again: the timer that tries again, and how long the next try waits. The expired
+    // event stays set, so waiting on it again would post at once, again and again.
+    private ITimer? _retry;
+    private TimeSpan _retryDelay = FirstRetry;
 
     // The families of the system collection, by the language of their shown names, made on the first read of each language. Made
     // on the first read too: a dictionary made in the constructor kept IReadOnlyList<T> for every array type in an app that never
@@ -123,6 +132,17 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
 
     /// <inheritdoc/>
     public event Action? FontsChanged;
+
+    /// <summary>
+    /// Gets the clock of the tries after a failure to take the system collection again; the system's unless a test gives its own.
+    /// </summary>
+    internal TimeProvider Time { get; init; } = TimeProvider.System;
+
+    /// <summary>
+    /// Gets what makes taking the system collection again fail, for a test: it returns <see langword="true"/> for a try that
+    /// fails as <c>GetSystemFontCollection</c> can. <see langword="null"/> outside the tests.
+    /// </summary>
+    internal Func<bool>? CollectionFails { get; init; }
 
     /// <inheritdoc/>
     IReadOnlyCollection<Font> IRetiringFontProvider.Retired => _retiredFonts;
@@ -243,6 +263,8 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
         // A change posted before this call finds the provider disposed and does nothing.
         _ = _wait?.Unregister(null);
         _wait = null;
+        _retry?.Dispose();
+        _retry = null;
         ReleaseWaitHandle();
         foreach ((_, _, Font font) in _fonts)
         {
@@ -357,22 +379,41 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
         _ = _wait?.Unregister(null);
         _wait = null;
         ReleaseWaitHandle();
+        _retry?.Dispose();
+        _retry = null;
 
         // checkForUpdates: the collection is known to be stale, so DirectWrite looks at once (Microsoft Learn,
-        // IDWriteFactory::GetSystemFontCollection). A failure keeps the old ones, and the next change tries again.
+        // IDWriteFactory::GetSystemFontCollection). A failure keeps the old collection, the fonts, and the fallback, and raises
+        // nothing: the old collection's event stays set, so the provider does not wait on it, and tries again on a timer, after 1 s
+        // and then twice as long each time, up to a minute.
         IDWriteFontCollection* collection;
-        IDWriteFontFallback* fallback;
-        if (SUCCEEDED(_factory->GetSystemFontCollection(&collection, BOOL.TRUE)))
+        if (CollectionFails?.Invoke() == true || FAILED(_factory->GetSystemFontCollection(&collection, BOOL.TRUE)))
         {
-            if (SUCCEEDED(_factory->GetSystemFontFallback(&fallback)))
-            {
-                Release(ref _fallback);
-                _fallback = fallback;
-            }
-
-            Release(ref _collection);
-            _collection = collection;
+            _retry = Time.CreateTimer(
+                static state =>
+                {
+                    // On a timer's thread: nothing but the post, as the wait's callback.
+                    var provider = (DirectWriteFontProvider)state!;
+                    provider._changes!.Post(provider._onExpiredOnUiThread, provider);
+                },
+                this,
+                _retryDelay,
+                Timeout.InfiniteTimeSpan
+            );
+            _retryDelay = _retryDelay * 2 < LastRetry ? _retryDelay * 2 : LastRetry;
+            return;
         }
+
+        _retryDelay = FirstRetry;
+        IDWriteFontFallback* fallback;
+        if (SUCCEEDED(_factory->GetSystemFontFallback(&fallback)))
+        {
+            Release(ref _fallback);
+            _fallback = fallback;
+        }
+
+        Release(ref _collection);
+        _collection = collection;
 
         _families = null;
         foreach ((byte[] key, uint face, Font font) in _fonts)

@@ -171,6 +171,96 @@ public sealed class DirectWriteFontChangeTests(UiThreadFixture ui)
     }
 
     // Keeps what is posted to it, from the thread pool's wait thread, for the test to run on the UI thread.
+    /// <summary>
+    /// When the system collection cannot be taken again, the provider keeps what it had, raises nothing, does not wait on the
+    /// expired event again, and tries again on a timer that waits twice as long each time; a try that succeeds raises the change
+    /// and waits on the new event.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A provider waiting on the test's events (a new one for each wait), with a clock that keeps its timers, whose taking of the
+    ///   collection fails while the test says so.
+    ///
+    /// Steps:
+    /// - Set the first event and run the post, failing. Fire the timer and run its post, failing again. Let taking succeed, fire the
+    ///   timer, and run its post.
+    ///
+    /// Expected:
+    /// - After each failure: no change raised, no new event waited on, nothing else posted, and one timer, of 1 s and then 2 s.
+    /// - After the success: one change raised, a second event waited on, and no timer left.
+    /// </remarks>
+    [Fact]
+    public void CollectionNotTaken_TriesAgainOnATimer_AndDoesNotWaitOnTheExpiredEvent() =>
+        ui.Invoke(() =>
+        {
+            var made = new List<ManualResetEvent>();
+            var context = new KeptContext();
+            var time = new KeptTime();
+            bool fails = true;
+            using var provider = new DirectWriteFontProvider(context, () =>
+            {
+                var next = new ManualResetEvent(false);
+                made.Add(next);
+                return next;
+            }) { Time = time, CollectionFails = () => fails };
+            int changes = 0;
+            provider.FontsChanged += () => changes++;
+
+            made[0].Set();
+            context.RunNext();
+            (int Changes, int Waited, int Posted, TimeSpan Due) first = (changes, made.Count, context.Count, time.Due);
+            time.Fire();
+            context.RunNext();
+            (int Changes, int Waited, int Posted, TimeSpan Due) second = (changes, made.Count, context.Count, time.Due);
+            fails = false;
+            time.Fire();
+            context.RunNext();
+
+            Assert.Equal((0, 1, 0, TimeSpan.FromSeconds(1)), first);
+            Assert.Equal((0, 1, 0, TimeSpan.FromSeconds(2)), second);
+            Assert.Equal((1, 2, false), (changes, made.Count, time.Armed));
+        });
+
+    // A clock that keeps the one timer made last, which the test fires; disposing it disarms it.
+    private sealed class KeptTime : TimeProvider
+    {
+        private Kept? _timer;
+
+        public TimeSpan Due => _timer?.Due ?? Timeout.InfiniteTimeSpan;
+
+        public bool Armed => _timer is { Disposed: false };
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            _timer = new Kept(callback, state, dueTime);
+
+        public void Fire()
+        {
+            Kept timer = _timer ?? throw new InvalidOperationException("No timer was made.");
+            timer.Callback(timer.State);
+        }
+
+        private sealed class Kept(TimerCallback callback, object? state, TimeSpan due) : ITimer
+        {
+            public TimerCallback Callback => callback;
+
+            public object? State => state;
+
+            public TimeSpan Due => due;
+
+            public bool Disposed { get; private set; }
+
+            public bool Change(TimeSpan dueTime, TimeSpan period) => false;
+
+            public void Dispose() => Disposed = true;
+
+            public ValueTask DisposeAsync()
+            {
+                Disposed = true;
+                return ValueTask.CompletedTask;
+            }
+        }
+    }
+
     private sealed class KeptContext : SynchronizationContext
     {
         private readonly BlockingCollection<Action> _posts = [];
