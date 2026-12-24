@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using XylemUI;
 using XylemUI.Primitives;
+using XylemUI.Primitives.Tests;
 using XylemUI.Testing;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
@@ -188,7 +189,8 @@ internal static class Probe
         string[] names = [.. ActionRegistry.Names.Where(n => n.StartsWith(start, StringComparison.Ordinal))];
         string[] expected =
         [
-            .. File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "DefaultKeyRows.txt"))
+            .. DefaultKeyRows
+                .Read()
                 .Select(static line => Row(line))
                 .Where(row => row.Name.StartsWith(start, StringComparison.Ordinal) && !elsewhere.Contains(row.Context))
                 .Select(static row => row.Text),
