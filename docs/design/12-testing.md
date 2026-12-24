@@ -135,7 +135,7 @@ public sealed record DevToolsOptions
 }
 ```
 
-- **提案（オーナーの確認待ち）:** 設定の型の名前 `DevToolsOptions`。2 つの項目の名前 `OpenKey`・`AllowConnections` は決定（[Issue #171 のコメント 7996498192](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7996498192)）。F12 と、それを変えられることは決まっている（[2 巡目の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7991008783)）。`OpenKey` は、開く画面と一緒に行 DT4 で入れる
+- **設定の名前:** 型は `DevToolsOptions`（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8017933693)）。2 つの項目の名前 `OpenKey`・`AllowConnections` は決定（[Issue #171 のコメント 7996498192](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7996498192)）。F12 と、それを変えられることは決まっている（[2 巡目の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7991008783)）。`OpenKey` は、開く画面と一緒に行 DT4 で入れる
 - **つなげるかの既定（[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224) でオーナーが決定）:** `DevTools.Enable()` だけの開発中のアプリに、端末と AI の道具がつなげる。つなげるのは、同じ PC の同じ利用者だけである
 - 公開の型はこの 2 つだけで、木、フレーム、記録の型は internal である。アプリのコードが読む口ではないので、公開の契約にしない
 - `Enable` は UI スレッドになるスレッドで呼ぶ。2 回目の呼び出しと、`XylemApp.Run` が始まった後の呼び出しは `InvalidOperationException` を投げる（途中から始めると、先に作った部品に作った場所が無い）
@@ -145,7 +145,7 @@ public sealed record DevToolsOptions
 #### 普通の発行から外す
 
 - Core に機能のスイッチ `XylemUI.DevTools.IsSupported`（`[FeatureSwitchDefinition]`）を置く。Core の `buildTransitive` の targets が、発行の時に false の定数にし、ILC が、調べる層を呼ぶ枝と `XylemUI.DevTools` の中身を落とす。`XylemUIRecordValueTextSupport`（§0.1「record の文字」）と同じ仕組みである（作り手の選択）
-- **作り手の選択（今ある `XylemUIRecordValueTextSupport` と同じ形）:** アプリが道具を残すには、発行に `XylemUIDevToolsSupport` を true で渡す（`dotnet publish -p:XylemUIDevToolsSupport=true`）。配る物に近い NativeAOT で時間を測るためである。頼んだ発行だけに残すことは決まっている（[1 巡目の問い 2](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7990885083)）。設定の名前は、今ある `XylemUIRecordValueTextSupport` にそろえた
+- **道具を残す発行（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8017937045)）:** アプリが道具を残すには、発行に `XylemUIDevToolsSupport` を true で渡す（`dotnet publish -p:XylemUIDevToolsSupport=true`）。配る物に近い NativeAOT で時間を測るためである。頼んだ発行だけに残すことは決まっている（[1 巡目の問い 2](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7990885083)）。設定の名前は、今ある `XylemUIRecordValueTextSupport` にそろえた
 - スイッチが false の時の `DevTools.Enable` は何もしない。1 行をアプリに書いたままで発行できる
 - JIT の発行（`PublishAot` でない `dotnet publish`）も配れる形なので、発行の runtimeconfig で同じスイッチを false にする。入力を受ける口が、配った物に残らないようにするためである。落とせるのは動きだけで、大きさは減らない
 
@@ -209,9 +209,9 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
   - 知らない命令、壊れた JSON、1 MiB を超える 1 行には、誤りの答えを返す。長すぎる行の後は、口を閉じる。1 MiB は**提案（オーナーの確認待ち）** で、長い文字を打つ頼みには足り、壊れた相手がメモリを使い切る前に止まる大きさとして選んだ
   - 頼みは `{"id":1,"command":"find","key":"保存"}`、答えは `{"id":1,"result":…}` か `{"id":1,"error":{"code":"not_found","message":"…"}}` である（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8016084847)）
   - 命令に無い欄は誤りにする（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8016085299)）。書き間違いに、別の答えを返さないためである
-  - 誤りの種類は `bad_json`、`bad_request`、`unknown_command`、`line_too_long`、`not_found`、`ambiguous`、`covered`（押す所に別の物が重なっている）、`not_shown`（窓かノードが見えていない）、`failed` の 9 つ（**提案、オーナーの確認待ち**）。つなぐ側のプログラムが、説明の文を読まずに分けて扱えるようにするためである
-  - ノードの番号は、番号と世代をつないだ文字（例: `42.7`）で渡す（**提案、オーナーの確認待ち**）。消えたノードの番号を、後で別のノードが使っても、取り違えないためである
-  - **答えの中身（提案、オーナーの確認待ち）:** `tree`・`find_all`・`find_by_role` は `{"window":1,"nodes":[…]}`、`find` は `{"window":1,"node":{…}}` を返す。ノードは番号 `id` と箱 `box` を持ち、あれば `parent`・`text`・`testId`・`role`・`name`・`hidden` も持つ。1 つのノードの番号で `tree` を頼むと、そのノードに `layout` と `look` が加わる。無い値は欄ごと書かない。木を入れ子にせず親の番号で表すのは、深い木でも、1 つのノードをそのまま取り出せるようにするためである
+  - 誤りの種類は `bad_json`、`bad_request`、`unknown_command`、`line_too_long`、`not_found`、`ambiguous`、`covered`（押す所に別の物が重なっている）、`not_shown`（窓かノードが見えていない）、`failed` の 9 つで、名前で返す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8017939831)）。つなぐ側のプログラムが、説明の文を読まずに分けて扱えるようにするためである
+  - ノードの番号は、番号と世代をつないだ文字（例: `42.7`）で渡す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8017940896)）。消えたノードの番号を、後で別のノードが使っても、取り違えないためである
+  - **答えの中身:** 木は平らな一覧で返す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8017938117)）。 `tree`・`find_all`・`find_by_role` は `{"window":1,"nodes":[…]}`、`find` は `{"window":1,"node":{…}}` を返す。ノードは番号 `id` と箱 `box` を持ち、あれば `parent`・`text`・`testId`・`role`・`name`・`hidden` も持つ。1 つのノードの番号で `tree` を頼むと、そのノードに `layout` と `look` が加わる。無い値は欄ごと書かない。木を入れ子にせず親の番号で表すのは、深い木でも、1 つのノードをそのまま取り出せるようにするためである
   - 命令は後から足せる。頼みに答える形のほかに、アプリから知らせる形（例: 作り直しが終わった）の場所を空けておく。行 H1 と DT5 が使う
 - **走る所:** 読み書きは口のスレッドで行い、命令は UI スレッドのキュー（§2.12）に入れて、フレームとフレームの間に走らせる。1 つの命令は 1 つのバッチである。フレームの途中の木は見えない
 
