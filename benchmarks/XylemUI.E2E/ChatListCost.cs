@@ -95,6 +95,9 @@ internal static class ChatListCost
         private readonly VirtualListState _state = new();
         private readonly ListSignal<int, int> _items;
         private readonly Signal<float> _lastHeight = Signal.Create(40f);
+
+        // The item whose row grows, or -1: one row alone reads the height.
+        private readonly Signal<int> _growing = Signal.Create(-1);
         private int _next;
 
         public ListScene(int count, bool follow)
@@ -107,26 +110,16 @@ internal static class ChatListCost
             try
             {
                 _scope = Scope.Create(() =>
-                    _tree.AppendChild(
-                        root,
-                        Box()
-                            .Width(400)
-                            .Height(600)
-                            .Overflow(Overflow.Visible, Overflow.Scroll)
-                            .VirtualFor(
-                                _items,
-                                Row,
-                                _state,
-                                new VirtualOptions
-                                {
-                                    EstimatedExtent = 40,
-                                    BottomAligned = follow,
-                                    FollowEnd = follow,
-                                }
-                            )
-                            .Node
-                    )
-                );
+                {
+                    var options = new VirtualOptions
+                    {
+                        EstimatedExtent = 40,
+                        BottomAligned = follow,
+                        FollowEnd = follow,
+                    };
+                    Element box = Box().Width(400).Height(600).Overflow(Overflow.Visible, Overflow.Scroll).VirtualFor(_items, Row, _state, options);
+                    _tree.AppendChild(root, box.Node);
+                });
             }
             finally
             {
@@ -138,11 +131,12 @@ internal static class ChatListCost
 
         public void Add()
         {
-            _items.Add(_next++);
+            _items.Splice(_next, 0, [_next]);
+            _next++;
             _scheduler.Run();
         }
 
-        // Grows the row that is the last one now; only it reads the height.
+        // Grows the last row by a line.
         public void Grow()
         {
             _lastHeight.Set(_lastHeight.Peek() + 20);
@@ -151,6 +145,7 @@ internal static class ChatListCost
 
         public void ToEnd()
         {
+            _growing.Set(_next - 1);
             _state.ScrollToEnd();
             _scheduler.Run();
         }
@@ -164,7 +159,7 @@ internal static class ChatListCost
         private Element Row(IReadOnlySignal<int> item)
         {
             Element row = Box();
-            _ = Effect.Create(() => row.Height(item.Get() == _next - 1 ? _lastHeight.Get() : 40));
+            _ = Effect.Create(() => row.Height(item.Get() == _growing.Get() ? _lastHeight.Get() : 40));
             return row;
         }
     }
