@@ -414,6 +414,98 @@ public sealed partial class AnimationTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// While a corner radius moves, the pointer hits the box and its clipped child where they are drawn, not where the move ends.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box of 40 x 40 with square corners and a transition of the radius, 100 ms, linear, that clips a child of its size; the
+    ///   box or the child takes the pointer; drawn once.
+    ///
+    /// Steps:
+    /// - Set the radius to 20; frames at +0, +50, and +50, with a hit test of the pixel (3, 3) after each.
+    ///
+    /// Expected:
+    /// - The pixel, 9.2 from the center of a corner of radius 10 and 23.3 from that of one of radius 20, is hit at +0 (radius 0)
+    ///   and at +50 (radius 10), and missed at +100 (radius 20).
+    /// </remarks>
+    /// <param name="onTheChild">Whether the child takes the pointer, so that the box's clip decides; otherwise the box does.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Transition_OfTheRadius_IsHitWhereItIsDrawn(bool onTheChild) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            Element box = default;
+            Element taker = default;
+            scene.Mount(() =>
+            {
+                Element child = Box().Width(40).Height(40);
+                box = Box(child)
+                    .Width(40)
+                    .Height(40)
+                    .Overflow(XylemUI.Overflow.Hidden, XylemUI.Overflow.Hidden)
+                    .Transition(NodeProperties.CornerRadius, TimeSpan.FromMilliseconds(100));
+                taker = (onTheChild ? child : box).OnClick(() => { });
+                return box;
+            });
+
+            _ = box.CornerRadius(20);
+            scene.Frame(0);
+            Assert.Equal(taker.Node, scene.Frames.List.HitTest(3, 3));
+            scene.Frame(50);
+            Assert.Equal(taker.Node, scene.Frames.List.HitTest(3, 3));
+            scene.Frame(50);
+            Assert.Equal(default, scene.Frames.List.HitTest(3, 3));
+        });
+
+    /// <summary>
+    /// While a corner radius moves, a pseudo-state's ring has the corners of the box it is in.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box of 40 x 40 with a red background and a blue ring of 2 when hovered, with square corners and a transition of the
+    ///   radius, 100 ms, linear; the pointer is on it.
+    ///
+    /// Steps:
+    /// - Set the radius to 20; frames at +0 and +50.
+    ///
+    /// Expected:
+    /// - At +50 the fill and the ring both have corners of radius 10.
+    /// </remarks>
+    [Fact]
+    public void Transition_OfTheRadius_MovesTheRingWithTheBox() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            Element box = default;
+            scene.Mount(() =>
+                box = Box()
+                    .Width(40)
+                    .Height(40)
+                    .Background(new Paint(Red))
+                    .Hovered(new PaintStyle { InnerRing = new InnerRing(Blue, 2) })
+                    .Transition(NodeProperties.CornerRadius, TimeSpan.FromMilliseconds(100))
+            );
+            scene.Move(20, 20);
+            scene.Frame(0);
+
+            _ = box.CornerRadius(20);
+            scene.Frame(0);
+            scene.Frame(50);
+
+            var radii = new List<CornerRadii>();
+            DisplayListReader reader = scene.Frames.List.GetReader();
+            while (reader.TryNext(out CommandTag tag))
+            {
+                Assert.Equal(CommandTag.Shape, tag);
+                radii.Add(reader.ReadShape().Radii);
+            }
+
+            Assert.Equal([new CornerRadii(10), new CornerRadii(10)], radii);
+        });
+
+    /// <summary>
     /// Only paint values transition: a value that changes the layout or no look throws.
     /// </summary>
     /// <remarks>
