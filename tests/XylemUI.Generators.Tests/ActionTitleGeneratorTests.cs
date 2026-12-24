@@ -55,9 +55,12 @@ public sealed class ActionTitleGeneratorTests
         Assert.Empty(result.GeneratorDiagnostics);
         Assert.Empty(result.CompilerErrors);
         string table = result.Table;
-        string title = "ActionRegistry.Title<global::Demo.Save>(static () => global::Demo.AppStrings.Use().Get().SaveTitle);";
+        string title = "ActionRegistry.Title(typeof(global::Demo.Save), static () => global::Demo.AppStrings.Use().Get().SaveTitle);";
         Assert.Contains(title, table, StringComparison.Ordinal);
-        Assert.True(table.IndexOf("Register<global::Demo.Save>", StringComparison.Ordinal) < table.IndexOf(title, StringComparison.Ordinal));
+        Assert.True(
+            table.IndexOf("Register(\"demo::Save\", typeof(global::Demo.Save)", StringComparison.Ordinal)
+                < table.IndexOf(title, StringComparison.Ordinal)
+        );
     }
 
     /// <summary>
@@ -116,7 +119,7 @@ public sealed class ActionTitleGeneratorTests
         Diagnostic diagnostic = Assert.Single(result.GeneratorDiagnostics);
         Assert.Equal("XYLEM033", diagnostic.Id);
         Assert.Contains("Demo.Save", diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
-        Assert.Contains("Register<global::Demo.Save>", result.Table, StringComparison.Ordinal);
+        Assert.Contains("Register(\"demo::Save\", typeof(global::Demo.Save)", result.Table, StringComparison.Ordinal);
         Assert.DoesNotContain("ActionRegistry.Title", result.Table, StringComparison.Ordinal);
     }
 
@@ -161,7 +164,7 @@ public sealed class ActionTitleGeneratorTests
         Assert.Empty(read.GeneratorDiagnostics);
         Assert.Empty(read.CompilerErrors);
         Assert.Contains(
-            "ActionRegistry.Title<global::App.Save>(static () => global::Demo.AppStrings.Use().Get().SaveTitle);",
+            "ActionRegistry.Title(typeof(global::App.Save), static () => global::Demo.AppStrings.Use().Get().SaveTitle);",
             read.Table,
             StringComparison.Ordinal
         );
@@ -216,7 +219,7 @@ public sealed class ActionTitleGeneratorTests
 
         Assert.Empty(result.GeneratorDiagnostics);
         Assert.Empty(result.CompilerErrors);
-        Assert.Contains("(static () => global::" + expected + ".Use().Get().SaveTitle);", result.Table, StringComparison.Ordinal);
+        Assert.Contains("), static () => global::" + expected + ".Use().Get().SaveTitle);", result.Table, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -250,7 +253,7 @@ public sealed class ActionTitleGeneratorTests
         Diagnostic diagnostic = Assert.Single(result.GeneratorDiagnostics);
         Assert.Equal(id, diagnostic.Id);
         Assert.Contains(named, diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
-        Assert.Contains("Register<global::App.Save>", result.Table, StringComparison.Ordinal);
+        Assert.Contains("Register(\"app::Save\", typeof(global::App.Save)", result.Table, StringComparison.Ordinal);
         Assert.DoesNotContain("ActionRegistry.Title", result.Table, StringComparison.Ordinal);
     }
 
@@ -283,7 +286,7 @@ public sealed class ActionTitleGeneratorTests
 
         Assert.Empty(result.GeneratorDiagnostics);
         Assert.Empty(result.CompilerErrors);
-        Assert.Contains("(static () => global::" + expected + ".Use().Get().SaveTitle);", result.Table, StringComparison.Ordinal);
+        Assert.Contains("), static () => global::" + expected + ".Use().Get().SaveTitle);", result.Table, StringComparison.Ordinal);
     }
 
     // The action app::Save, titled by the message SaveTitle of a class.

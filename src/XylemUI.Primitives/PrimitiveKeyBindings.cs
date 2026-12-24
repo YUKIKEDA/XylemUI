@@ -95,6 +95,17 @@ public static class PrimitiveKeyBindings
     public const string SliderContext = "Slider";
 
     /// <summary>
+    /// The context of a color slider's node (<see cref="Primitive.ColorSlider"/>): the keys of a slider, and Control with an arrow
+    /// for the large step.
+    /// </summary>
+    public const string ColorSliderContext = "ColorSlider";
+
+    /// <summary>
+    /// The context of a color area's node (<see cref="Primitive.ColorArea"/>).
+    /// </summary>
+    public const string ColorAreaContext = "ColorArea";
+
+    /// <summary>
     /// The context of a dialog's surface while its content has a row of buttons (<see cref="Primitive.DialogButtons{T}"/>).
     /// </summary>
     public const string DialogContext = "Dialog";
@@ -228,6 +239,24 @@ public static class PrimitiveKeyBindings
     public const string NumberBoxContext = "NumberBox";
 
     /// <summary>
+    /// The name a tree select's search adds to its field's <see cref="TextFieldContext"/> (design §13.1, "ツリーから選ぶ Select"): Down
+    /// and Alt+Down open the tree.
+    /// </summary>
+    public const string TreeSelectSearchContext = "TreeSelectSearch";
+
+    /// <summary>
+    /// The name a tree select's search field adds while its tree is open: the arrows, the page keys, and Enter act on the tree's
+    /// active row, and Esc and Alt+Up close it, while the focus stays in the field (Issue #1595's decision 14).
+    /// </summary>
+    public const string TreeSelectOpenContext = "TreeSelectOpen";
+
+    /// <summary>
+    /// The context of the open tree of a tree select that takes no search (design §13.1, "ツリーから選ぶ Select"), whose Tab and
+    /// Shift+Tab close the tree and move the focus on from the box.
+    /// </summary>
+    public const string TreeSelectListContext = "TreeSelectList";
+
+    /// <summary>
     /// The name a password field adds to its field's <see cref="TextFieldContext"/>, whose key shows the text (design §13.1,
     /// "パスワードの欄").
     /// </summary>
@@ -303,6 +332,11 @@ public static class PrimitiveKeyBindings
     public const string PagerControlContext = "PagerControl";
 
     /// <summary>
+    /// The context of a shortcut input's node (<see cref="Primitive.ShortcutInput"/>), whose keys start a recording and empty the field.
+    /// </summary>
+    public const string ShortcutInputContext = "ShortcutInput";
+
+    /// <summary>
     /// The context of a flip view's box, which holds its pages (<see cref="Primitive.FlipView{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, Signal{TKey}, Func{IReadOnlySignal{T}, Element}, FlipViewOptions{T}?)"/>;
     /// design §13.1, "FlipView").
     /// </summary>
@@ -320,28 +354,64 @@ public static class PrimitiveKeyBindings
     public const string TabOverviewGridContext = "TabOverviewGrid";
 
     /// <summary>
-    /// Adds the default rows of the parts.
+    /// Adds the default rows of the package that are in no part's group: none. Each part's rows are in its group, which the part
+    /// registers when it is first made (design §7, "使わない部品の動作を exe に入れない"), at the place its number gives; the app's
+    /// module initializer registers this method to give the package its place among the packages.
     /// </summary>
     /// <param name="keymap">The keymap.</param>
-    public static void AddDefaults(Keymap keymap)
-    {
-        ArgumentNullException.ThrowIfNull(keymap);
+    public static void AddDefaults(Keymap keymap) => ArgumentNullException.ThrowIfNull(keymap);
 
-        // Before the field's rows, so that Esc closes a candidate list that shows candidates (its row comes later) and empties the
-        // text otherwise (design §13.1, "検索の欄", "Esc").
-        _ = keymap.Bind("escape", new SearchFieldActions.Clear(), SearchFieldContext);
+    /// <summary>
+    /// Before the field's rows, so that Esc closes a candidate list that shows candidates (its row comes later) and empties the
+    /// text otherwise (design §13.1, "検索の欄", "Esc").
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddSearchField(Keymap keymap) => _ = keymap.Bind("escape", new SearchFieldActions.Clear(), SearchFieldContext);
+
+    /// <summary>
+    /// The rows of an editable label: Esc in its field and F2 on its button.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddEditableLabel(Keymap keymap)
+    {
         _ = keymap.Bind("escape", new EditableLabelActions.Cancel(), EditableLabelFieldContext);
         _ = keymap.Bind("f2", new EditableLabelActions.Edit(), EditableLabelContext);
-        AddTextField(keymap);
-        AddNumberBox(keymap);
-        _ = keymap.Bind("alt-f8", new PasswordFieldActions.ToggleReveal(), PasswordFieldContext);
+    }
+
+    /// <summary>
+    /// The rows of a password field: Alt+F8 shows or hides the text.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddPasswordField(Keymap keymap) => _ = keymap.Bind("alt-f8", new PasswordFieldActions.ToggleReveal(), PasswordFieldContext);
+
+    /// <summary>
+    /// The rows of an editable combo box: Alt with an arrow and F4 open and close its list.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddEditableComboBox(Keymap keymap)
+    {
         _ = keymap.Bind("alt-up", new SelectActions.Toggle(), EditableComboBoxContext);
         _ = keymap.Bind("alt-down", new SelectActions.Toggle(), EditableComboBoxContext);
         _ = keymap.Bind("f4", new SelectActions.Toggle(), EditableComboBoxContext);
-        AddTokenField(keymap);
+    }
+
+    /// <summary>
+    /// The rows of a selection area: select all and copy.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddSelectionArea(Keymap keymap)
+    {
         _ = keymap.Bind("ctrl-a", new TextActions.SelectAll(), SelectionAreaContext);
         _ = keymap.Bind("ctrl-insert", new TextActions.Copy(), SelectionAreaContext);
         _ = keymap.Bind("ctrl-c", new TextActions.Copy(), SelectionAreaContext);
+    }
+
+    /// <summary>
+    /// The rows of a menu's panel, and Shift+F10 anywhere in the window, which opens the focused node's context menu.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddMenu(Keymap keymap)
+    {
         _ = keymap.Bind("up", new MenuActions.SelectPrevious(), MenuContext);
         _ = keymap.Bind("down", new MenuActions.SelectNext(), MenuContext);
         _ = keymap.Bind("home", new MenuActions.SelectFirst(), MenuContext);
@@ -351,6 +421,14 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("right", new MenuActions.OpenSubmenu(), MenuContext);
         _ = keymap.Bind("left", new MenuActions.CloseSubmenu(), MenuContext);
         _ = keymap.Bind("shift-f10", new MenuActions.OpenContextMenu(), CoreKeyBindings.WindowContext);
+    }
+
+    /// <summary>
+    /// The rows of a select's box and its open list.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddSelect(Keymap keymap)
+    {
         _ = keymap.Bind("alt-up", new SelectActions.Toggle(), SelectContext);
         _ = keymap.Bind("alt-down", new SelectActions.Toggle(), SelectContext);
         _ = keymap.Bind("f4", new SelectActions.Toggle(), SelectContext);
@@ -368,41 +446,49 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("space", new MenuActions.Confirm(), SelectListContext);
         _ = keymap.Bind("tab", new SelectActions.CloseAndFocusNext(), SelectListContext);
         _ = keymap.Bind("shift-tab", new SelectActions.CloseAndFocusPrevious(), SelectListContext);
+    }
+
+    /// <summary>
+    /// The rows of a menu bar.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddMenuBar(Keymap keymap)
+    {
         _ = keymap.Bind("left", new MenuBarActions.Previous(), MenuBarContext);
         _ = keymap.Bind("right", new MenuBarActions.Next(), MenuBarContext);
         _ = keymap.Bind("down", new MenuBarActions.Open(), MenuBarContext);
         _ = keymap.Bind("enter", new MenuBarActions.Open(), MenuBarContext);
         _ = keymap.Bind("space", new MenuBarActions.Open(), MenuBarContext);
         _ = keymap.Bind("up", new MenuBarActions.Open { Last = true }, MenuBarContext);
-        AddRadioGroup(keymap);
-        AddButtons(keymap);
-        AddSlider(keymap);
-        _ = keymap.Bind("enter", new DialogActions.Confirm(), DialogContext);
-        _ = keymap.Bind("escape", new DialogActions.Cancel(), DialogContext);
-        AddRating(keymap);
-        AddSwatchPicker(keymap);
-        AddCalendar(keymap);
-        AddDatePicker(keymap);
-        AddRollingPicker(keymap);
-        AddDateTimeField(keymap);
-        AddListBox(keymap);
-        AddGridView(keymap);
-        AddTable(keymap);
-        AddTabs(keymap);
-        AddSplitter(keymap);
-        AddPageStack(keymap);
-        AddNavigationView(keymap);
-        AddOverflowList(keymap);
-        AddBreadcrumbBar(keymap);
-        AddPagers(keymap);
-        AddFlipView(keymap);
-        AddTabOverview(keymap);
     }
 
-    // The rows of a tab overview (design §13.1, "The navigation group", the table of the keys, Q27): Esc and Control+F, Command+F on
-    // macOS (libadwaita's adw-tab-overview.c lines 1808 to 1822), anywhere in it, and the arrows, Enter, and Delete on a card. With
-    // Shift, no key has a row.
-    private static void AddTabOverview(Keymap keymap)
+    /// <summary>
+    /// The rows of a dialog with a row of buttons: Enter confirms and Esc cancels.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddDialog(Keymap keymap)
+    {
+        _ = keymap.Bind("enter", new DialogActions.Confirm(), DialogContext);
+        _ = keymap.Bind("escape", new DialogActions.Cancel(), DialogContext);
+    }
+
+    /// <summary>
+    /// The rows of a shortcut input: Enter starts a recording and Delete empties the field.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddShortcutInput(Keymap keymap)
+    {
+        _ = keymap.Bind("enter", new ShortcutInputActions.StartRecording(), ShortcutInputContext);
+        _ = keymap.Bind("delete", new ShortcutInputActions.ClearKeystrokes(), ShortcutInputContext);
+    }
+
+    /// <summary>
+    /// The rows of a tab overview (design §13.1, "The navigation group", the table of the keys, Q27): Esc and Control+F, Command+F on
+    /// macOS (libadwaita's adw-tab-overview.c lines 1808 to 1822), anywhere in it, and the arrows, Enter, and Delete on a card. With
+    /// Shift, no key has a row.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddTabOverview(Keymap keymap)
     {
         _ = keymap.Bind("escape", new TabOverviewActions.Close(), TabOverviewContext);
         _ = keymap.Bind("secondary-f", new TabOverviewActions.Search(), TabOverviewContext);
@@ -414,21 +500,27 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("delete", new TabOverviewActions.CloseTab(), TabOverviewGridContext);
     }
 
-    // The bar of a breadcrumb (design §13.1, "The navigation group", "Keys"): left and right move the focus to the item before and
-    // after that is shown and stop at the ends (WinUI's MoveFocusPrevious and MoveFocusNext, Breadcrumb/BreadcrumbBar.cpp lines
-    // 462 to 505, whose loop at line 441 ends past either end), where the key goes on to the ancestors. Enter and Space are the
-    // items' and the "…" button's own button keys.
-    private static void AddBreadcrumbBar(Keymap keymap)
+    /// <summary>
+    /// The bar of a breadcrumb (design §13.1, "The navigation group", "Keys"): left and right move the focus to the item before and
+    /// after that is shown and stop at the ends (WinUI's MoveFocusPrevious and MoveFocusNext, Breadcrumb/BreadcrumbBar.cpp lines
+    /// 462 to 505, whose loop at line 441 ends past either end), where the key goes on to the ancestors. Enter and Space are the
+    /// items' and the "…" button's own button keys.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddBreadcrumbBar(Keymap keymap)
     {
         _ = keymap.Bind("left", new BreadcrumbBarActions.FocusPrevious(), BreadcrumbBarContext);
         _ = keymap.Bind("right", new BreadcrumbBarActions.FocusNext(), BreadcrumbBarContext);
     }
 
-    // The rows of a pips pager and of a pager control's page buttons (design §13.1, "The navigation group", the table of the keys, Q15,
-    // Q16, Q28): the arrows along the row move the focus to the pip or the button before and after, and stop at the ends, where the
-    // key goes on to the ancestors; the selection stays (WinUI's PipsPager::OnKeyDown, PipsPager.cpp lines 160 to 190, moves the
-    // focus only). A vertical pips pager takes up and down. Enter and Space are the pips' and the buttons' own button keys.
-    private static void AddPagers(Keymap keymap)
+    /// <summary>
+    /// The rows of a pips pager and of a pager control's page buttons (design §13.1, "The navigation group", the table of the keys, Q15,
+    /// Q16, Q28): the arrows along the row move the focus to the pip or the button before and after, and stop at the ends, where the
+    /// key goes on to the ancestors; the selection stays (WinUI's PipsPager::OnKeyDown, PipsPager.cpp lines 160 to 190, moves the
+    /// focus only). A vertical pips pager takes up and down. Enter and Space are the pips' and the buttons' own button keys.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddPagers(Keymap keymap)
     {
         _ = keymap.Bind("left", new PagerActions.FocusPrevious(), PipsPagerContext);
         _ = keymap.Bind("right", new PagerActions.FocusNext(), PipsPagerContext);
@@ -438,12 +530,15 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("right", new PagerActions.FocusNext(), PagerControlContext);
     }
 
-    // A token field (design §13.1, "文字の入力の組", "チップの消し方", "チップのキーと a11y"): after the field's rows, so that Backspace
-    // and Left at the start of the text go to the last chip, as Fluent's tag picker sends them (useTagPickerInput.tsx, lines 152 to
-    // 162), and Enter makes a chip while no candidate shows (the candidate list's Enter wins while one does). On a chip, the arrows
-    // move among the chips and stop at the first, Right from the last goes back to the text (useTagPickerGroup.ts, lines 34 to 54), and
-    // Backspace and Delete remove it (useTag.tsx, lines 49 to 54).
-    private static void AddTokenField(Keymap keymap)
+    /// <summary>
+    /// A token field (design §13.1, "文字の入力の組", "チップの消し方", "チップのキーと a11y"): after the field's rows, so that Backspace
+    /// and Left at the start of the text go to the last chip, as Fluent's tag picker sends them (useTagPickerInput.tsx, lines 152 to
+    /// 162), and Enter makes a chip while no candidate shows (the candidate list's Enter wins while one does). On a chip, the arrows
+    /// move among the chips and stop at the first, Right from the last goes back to the text (useTagPickerGroup.ts, lines 34 to 54), and
+    /// Backspace and Delete remove it (useTag.tsx, lines 49 to 54).
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddTokenField(Keymap keymap)
     {
         const string Field = TextFieldContext + " && " + TokenFieldContext;
         const string Commit = Field + " && !" + CandidatesContext;
@@ -459,10 +554,13 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("delete", new TokenFieldActions.Remove(), Chips);
     }
 
-    // The pages of a flip view (design §13.1, "FlipView", "キー"): the left and the up arrows and Page Up show the page before, the
-    // right and the down arrows and Page Down the page after, in either orientation, and Home and End the first and the last. The
-    // flip view takes them at the ends too, as WinUI's FlipViewItem does (FlipViewItem_Partial.cpp lines 125 to 236).
-    private static void AddFlipView(Keymap keymap)
+    /// <summary>
+    /// The pages of a flip view (design §13.1, "FlipView", "キー"): the left and the up arrows and Page Up show the page before, the
+    /// right and the down arrows and Page Down the page after, in either orientation, and Home and End the first and the last. The
+    /// flip view takes them at the ends too, as WinUI's FlipViewItem does (FlipViewItem_Partial.cpp lines 125 to 236).
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddFlipView(Keymap keymap)
     {
         const string Pages = FlipViewContext;
         _ = keymap.Bind("left", new FlipViewActions.Previous(), Pages);
@@ -475,10 +573,13 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("end", new FlipViewActions.Last(), Pages);
     }
 
-    // The items of an overflow list (design §13.1, "そのほかの組", "「+N」の一覧"; Issue #1462): up and down move the focus and stop
-    // at the ends, as WinUI's ListView does (ListViewBase_Partial_Interaction.cpp lines 809 to 820 and 3385 to 3389), and Home and
-    // End go to the ends.
-    private static void AddOverflowList(Keymap keymap)
+    /// <summary>
+    /// The items of an overflow list (design §13.1, "そのほかの組", "「+N」の一覧"; Issue #1462): up and down move the focus and stop
+    /// at the ends, as WinUI's ListView does (ListViewBase_Partial_Interaction.cpp lines 809 to 820 and 3385 to 3389), and Home and
+    /// End go to the ends.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddOverflowList(Keymap keymap)
     {
         const string List = OverflowListContext;
         _ = keymap.Bind("up", new OverflowListActions.FocusPrevious(), List);
@@ -487,12 +588,15 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("end", new OverflowListActions.FocusLast(), List);
     }
 
-    // The rows of a navigation view's list (design §13.1, "The navigation group", "Keys"): up and down move the focus alone and stop
-    // at the ends (WinUI's FocusNextDownItem and FocusNextUpItem, NavigationView.cpp lines 3282 to 3287), Home and End go to the ends
-    // (lines 3274 to 3281), and Enter and Space invoke the item (lines 3260 to 3272). Alt+Space and the keys with Shift have no row:
-    // they go on to the ancestors. In the top form's band, whose items run across, the left and the right arrows move the focus
-    // instead (design §13.1, the table of the keys, PR #1262's question 1).
-    private static void AddNavigationView(Keymap keymap)
+    /// <summary>
+    /// The rows of a navigation view's list (design §13.1, "The navigation group", "Keys"): up and down move the focus alone and stop
+    /// at the ends (WinUI's FocusNextDownItem and FocusNextUpItem, NavigationView.cpp lines 3282 to 3287), Home and End go to the ends
+    /// (lines 3274 to 3281), and Enter and Space invoke the item (lines 3260 to 3272). Alt+Space and the keys with Shift have no row:
+    /// they go on to the ancestors. In the top form's band, whose items run across, the left and the right arrows move the focus
+    /// instead (design §13.1, the table of the keys, PR #1262's question 1).
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddNavigationView(Keymap keymap)
     {
         const string List = NavigationViewContext;
         const string Across = NavigationViewContext + " && " + HorizontalContext;
@@ -507,17 +611,23 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("space", new NavigationViewActions.Invoke(), List);
     }
 
-    // The rows of a page stack (design §13.1, "The page stack", "Keys"): Alt+Left and the browser's back key go back, as zed's pane
-    // does (assets/keymaps/default-windows.json lines 516 and 518) and Avalonia's NavigationPage (Page/NavigationPage.cs line 2163).
-    private static void AddPageStack(Keymap keymap)
+    /// <summary>
+    /// The rows of a page stack (design §13.1, "The page stack", "Keys"): Alt+Left and the browser's back key go back, as zed's pane
+    /// does (assets/keymaps/default-windows.json lines 516 and 518) and Avalonia's NavigationPage (Page/NavigationPage.cs line 2163).
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddPageStack(Keymap keymap)
     {
         _ = keymap.Bind("alt-left", new PageStackActions.GoBack(), PageStackContext);
         _ = keymap.Bind("back", new PageStackActions.GoBack(), PageStackContext);
     }
 
-    // The rows of a split view's splitter (design §13.1, "The container group", "Keys"): the two arrows along its move, the other
-    // two left to the ancestors; Home and End; Enter, which collapses; and Escape, which ends a drag.
-    private static void AddSplitter(Keymap keymap)
+    /// <summary>
+    /// The rows of a split view's splitter (design §13.1, "The container group", "Keys"): the two arrows along its move, the other
+    /// two left to the ancestors; Home and End; Enter, which collapses; and Escape, which ends a drag.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddSplitter(Keymap keymap)
     {
         const string Across = SplitterContext + " && " + HorizontalContext;
         const string Down = SplitterContext + " && !" + HorizontalContext;
@@ -531,11 +641,14 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("escape", new SplitterActions.CancelDrag(), SplitterContext);
     }
 
-    // The rows of a tab strip and of a set of tabs (design §13.1, "The container group", "Keys"): the arrows along the strip, the
-    // ends, Delete, and, in a strip that selects by hand, Enter and Space; and, from anywhere in a set of tabs, Control+Tab, Control
-    // with the pages, Control+Shift with the pages, and Control+F4. In a strip that selects automatically, Enter and Space have no
-    // row: they go on to the ancestors.
-    private static void AddTabs(Keymap keymap)
+    /// <summary>
+    /// The rows of a tab strip and of a set of tabs (design §13.1, "The container group", "Keys"): the arrows along the strip, the
+    /// ends, Delete, and, in a strip that selects by hand, Enter and Space; and, from anywhere in a set of tabs, Control+Tab, Control
+    /// with the pages, Control+Shift with the pages, and Control+F4. In a strip that selects automatically, Enter and Space have no
+    /// row: they go on to the ancestors.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddTabs(Keymap keymap)
     {
         const string Across = TabStripContext + " && " + HorizontalContext;
         const string Down = TabStripContext + " && !" + HorizontalContext;
@@ -557,10 +670,13 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("ctrl-f4", new TabsActions.Close(), TabsContext);
     }
 
-    // The rows of a segmented date and time field (design §13.1, "区切られた欄", "キーと文字"; Issue #1002, PR 3's question 12): the
-    // actions of a text field and a slider that do the same there. The arrows move between the segments and step one, Backspace and
-    // Delete empty it, Enter reads the field, and the clipboard's keys paste and copy its text.
-    private static void AddDateTimeField(Keymap keymap)
+    /// <summary>
+    /// The rows of a segmented date and time field (design §13.1, "区切られた欄", "キーと文字"; Issue #1002, PR 3's question 12): the
+    /// actions of a text field and a slider that do the same there. The arrows move between the segments and step one, Backspace and
+    /// Delete empty it, Enter reads the field, and the clipboard's keys paste and copy its text.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddDateTimeField(Keymap keymap)
     {
         const string Field = DateTimeFieldContext;
         _ = keymap.Bind("left", new TextActions.MoveLeft(), Field);
@@ -576,9 +692,12 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("ctrl-insert", new TextActions.Copy(), Field);
     }
 
-    // The rows of a calendar's grid (design §13.1, "The date and time group", the table of the grid's keys). Control and Home or End
-    // have no row (APG's table has none), so they go on to the rows outside the calendar.
-    private static void AddCalendar(Keymap keymap)
+    /// <summary>
+    /// The rows of a calendar's grid (design §13.1, "The date and time group", the table of the grid's keys). Control and Home or End
+    /// have no row (APG's table has none), so they go on to the rows outside the calendar.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddCalendar(Keymap keymap)
     {
         const string Grid = CalendarContext;
         _ = keymap.Bind("left", new CalendarActions.Previous(), Grid);
@@ -605,10 +724,13 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("shift-space", new CalendarActions.Choose { Extend = true }, Grid);
     }
 
-    // The rows of a calendar date picker (design §13.1, "CalendarDatePicker", "開閉"): Alt+Down, Alt+Up, and F4 open and close its
-    // calendar, as they open and close a select's list, with the same action; in the popup, Tab and Shift+Tab move through it and
-    // close it past its ends.
-    private static void AddDatePicker(Keymap keymap)
+    /// <summary>
+    /// The rows of a calendar date picker (design §13.1, "CalendarDatePicker", "開閉"): Alt+Down, Alt+Up, and F4 open and close its
+    /// calendar, as they open and close a select's list, with the same action; in the popup, Tab and Shift+Tab move through it and
+    /// close it past its ends.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddDatePicker(Keymap keymap)
     {
         _ = keymap.Bind("alt-up", new SelectActions.Toggle(), DatePickerContext);
         _ = keymap.Bind("alt-down", new SelectActions.Toggle(), DatePickerContext);
@@ -620,12 +742,15 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("shift-tab", new SelectActions.CloseAndFocusPrevious(), DatePickerPopupContext);
     }
 
-    // The rows of a date picker's field, and of the columns and the popup of a date or a time picker (design §13.1, "DatePicker と
-    // TimePicker", "キー" and "開閉"): the field opens on Enter and Space, and opens and closes on Alt+Down, Alt+Up, and F4, as a
-    // calendar date picker's (a time picker's field takes DatePickerContext's keys, its segments take Enter and Space); in a column
-    // Up and Down move one row and PageUp and PageDown four (Avalonia's DateTimePickerPanel.cs lines 365 to 387 at 12.1.4), Left and
-    // Right move between the columns, and Enter confirms. Alt+Up, Alt+Down, and F4 close the popup; Tab moves through it.
-    private static void AddRollingPicker(Keymap keymap)
+    /// <summary>
+    /// The rows of a date picker's field, and of the columns and the popup of a date or a time picker (design §13.1, "DatePicker と
+    /// TimePicker", "キー" and "開閉"): the field opens on Enter and Space, and opens and closes on Alt+Down, Alt+Up, and F4, as a
+    /// calendar date picker's (a time picker's field takes DatePickerContext's keys, its segments take Enter and Space); in a column
+    /// Up and Down move one row and PageUp and PageDown four (Avalonia's DateTimePickerPanel.cs lines 365 to 387 at 12.1.4), Left and
+    /// Right move between the columns, and Enter confirms. Alt+Up, Alt+Down, and F4 close the popup; Tab moves through it.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddRollingPicker(Keymap keymap)
     {
         _ = keymap.Bind("alt-up", new SelectActions.Toggle(), PickerFieldContext);
         _ = keymap.Bind("alt-down", new SelectActions.Toggle(), PickerFieldContext);
@@ -648,10 +773,13 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("shift-tab", new SelectActions.CloseAndFocusPrevious(), PickerPopupContext);
     }
 
-    // The rows of a list box (design §13.1, "The list and data group", "Keys"): the arrows along the list, the ends, and the pages,
-    // each alone, with Control (the focus only), with Shift (the range from the anchor), and with both (the range added), but the
-    // pages, which take Shift alone; Space, Control+A, Enter, and Alt with the arrows along the list to move rows.
-    private static void AddListBox(Keymap keymap)
+    /// <summary>
+    /// The rows of a list box (design §13.1, "The list and data group", "Keys"): the arrows along the list, the ends, and the pages,
+    /// each alone, with Control (the focus only), with Shift (the range from the anchor), and with both (the range added), but the
+    /// pages, which take Shift alone; Space, Control+A, Enter, and Alt with the arrows along the list to move rows.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddListBox(Keymap keymap)
     {
         const string Vertical = ListBoxContext + " && !" + HorizontalContext;
         const string Horizontal = ListBoxContext + " && " + HorizontalContext;
@@ -724,12 +852,15 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("enter", new ListActions.Invoke(), context);
     }
 
-    // The tiles of a grid view (design §13.1, "GridView", G2, G3, G5 to G7, and PR #1505's proposal 11): the arrows along a line
-    // move to the item before and after, the arrows across the lines to the item in the line before and after, each alone, with
-    // Control, Shift, and both; the ends, the pages, Space, Control+A, and Enter as a list box's (AddListKeys); Alt and the arrows ask
-    // to move rows.
-    // In one context an arrow has one meaning, so the grid has a context of its own and not the list box's.
-    private static void AddGridView(Keymap keymap)
+    /// <summary>
+    /// The tiles of a grid view (design §13.1, "GridView", G2, G3, G5 to G7, and PR #1505's proposal 11): the arrows along a line
+    /// move to the item before and after, the arrows across the lines to the item in the line before and after, each alone, with
+    /// Control, Shift, and both; the ends, the pages, Space, Control+A, and Enter as a list box's (AddListKeys); Alt and the arrows ask
+    /// to move rows.
+    /// In one context an arrow has one meaning, so the grid has a context of its own and not the list box's.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddGridView(Keymap keymap)
     {
         const string Vertical = GridViewContext + " && !" + HorizontalContext;
         const string Horizontal = GridViewContext + " && " + HorizontalContext;
@@ -765,11 +896,14 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("alt-right", new ListActions.MoveBelow(), Horizontal);
     }
 
-    // A table's header (design §13.1, "Table", "Keys"; round 2's question 6, and the answers to questions 10 and 12 of row B4's
-    // seventh PR): the arrows across, Home, and End move among the column headers; Alt and the arrows across change the focused
-    // column's width, as WinUI's table view does, and four times as much with Shift; while the header changes a width from the
-    // keyboard, the arrows change it, Enter keeps it, and Esc puts it back.
-    private static void AddTable(Keymap keymap)
+    /// <summary>
+    /// A table's header (design §13.1, "Table", "Keys"; round 2's question 6, and the answers to questions 10 and 12 of row B4's
+    /// seventh PR): the arrows across, Home, and End move among the column headers; Alt and the arrows across change the focused
+    /// column's width, as WinUI's table view does, and four times as much with Shift; while the header changes a width from the
+    /// keyboard, the arrows change it, Enter keeps it, and Esc puts it back.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddTable(Keymap keymap)
     {
         const string Header = TableHeaderContext + " && !" + ResizingContext;
         const string Resizing = TableHeaderContext + " && " + ResizingContext;
@@ -789,9 +923,12 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("escape", new TableActions.CancelResize(), Resizing);
     }
 
-    // The rows of a rating (design §13.1, "The selection group", "Keys"): the arrows and the ends, with the slider's actions, as a
-    // rating is a slider to assistive technology. Page Up and Page Down have no row (WinUI's RatingControl.cpp lines 1013 to 1028).
-    private static void AddRating(Keymap keymap)
+    /// <summary>
+    /// The rows of a rating (design §13.1, "The selection group", "Keys"): the arrows and the ends, with the slider's actions, as a
+    /// rating is a slider to assistive technology. Page Up and Page Down have no row (WinUI's RatingControl.cpp lines 1013 to 1028).
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddRating(Keymap keymap)
     {
         const string Rating = RatingContext;
         _ = keymap.Bind("right", new SliderActions.Increase(), Rating);
@@ -802,9 +939,12 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("end", new SliderActions.ToMaximum(), Rating);
     }
 
-    // The rows of a swatch picker (design §13.1, "Pick from swatches"): left and right as a radio group's, and its own up and down,
-    // which move by a column in a grid.
-    private static void AddSwatchPicker(Keymap keymap)
+    /// <summary>
+    /// The rows of a swatch picker (design §13.1, "Pick from swatches"): left and right as a radio group's, and its own up and down,
+    /// which move by a column in a grid.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddSwatchPicker(Keymap keymap)
     {
         const string Picker = SwatchPickerContext;
         _ = keymap.Bind("left", new RadioGroupActions.SelectPrevious(), Picker);
@@ -817,23 +957,55 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("ctrl-down", new SwatchPickerActions.FocusDown(), Picker);
     }
 
-    // The rows of a slider (design §13.1, "The selection group", "Keys"): the four arrows whatever its orientation, the pages, and
-    // the ends.
-    private static void AddSlider(Keymap keymap)
+    /// <summary>
+    /// The rows of a slider (design §13.1, "The selection group", "Keys"): the four arrows whatever its orientation, the pages, and
+    /// the ends.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddSlider(Keymap keymap)
     {
-        const string Slider = SliderContext;
-        _ = keymap.Bind("right", new SliderActions.Increase(), Slider);
-        _ = keymap.Bind("up", new SliderActions.Increase(), Slider);
-        _ = keymap.Bind("left", new SliderActions.Decrease(), Slider);
-        _ = keymap.Bind("down", new SliderActions.Decrease(), Slider);
-        _ = keymap.Bind("pageup", new SliderActions.IncreaseLarge(), Slider);
-        _ = keymap.Bind("pagedown", new SliderActions.DecreaseLarge(), Slider);
-        _ = keymap.Bind("home", new SliderActions.ToMinimum(), Slider);
-        _ = keymap.Bind("end", new SliderActions.ToMaximum(), Slider);
+        AddSliderKeys(keymap, SliderContext);
+
+        // A color slider's large step is also Control with an arrow (design §13.1, "選ぶ組の残り", "色の選択", Issue #1595's decision 5).
+        AddSliderKeys(keymap, ColorSliderContext);
+        _ = keymap.Bind("ctrl-right", new SliderActions.IncreaseLarge(), ColorSliderContext);
+        _ = keymap.Bind("ctrl-up", new SliderActions.IncreaseLarge(), ColorSliderContext);
+        _ = keymap.Bind("ctrl-left", new SliderActions.DecreaseLarge(), ColorSliderContext);
+        _ = keymap.Bind("ctrl-down", new SliderActions.DecreaseLarge(), ColorSliderContext);
+
+        // A color area: the arrows move the saturation and the value by 1 percent, and with Control by 10 (Issue #1595's decision 5).
+        _ = keymap.Bind("left", new ColorAreaActions.Left(), ColorAreaContext);
+        _ = keymap.Bind("right", new ColorAreaActions.Right(), ColorAreaContext);
+        _ = keymap.Bind("up", new ColorAreaActions.Up(), ColorAreaContext);
+        _ = keymap.Bind("down", new ColorAreaActions.Down(), ColorAreaContext);
+        _ = keymap.Bind("ctrl-left", new ColorAreaActions.Left { Large = true }, ColorAreaContext);
+        _ = keymap.Bind("ctrl-right", new ColorAreaActions.Right { Large = true }, ColorAreaContext);
+        _ = keymap.Bind("ctrl-up", new ColorAreaActions.Up { Large = true }, ColorAreaContext);
+        _ = keymap.Bind("ctrl-down", new ColorAreaActions.Down { Large = true }, ColorAreaContext);
+
+        // Home and End take the saturation to its edges, as a slider's ends (design §13.1, "色の選択", "キー").
+        _ = keymap.Bind("home", new ColorAreaActions.Home(), ColorAreaContext);
+        _ = keymap.Bind("end", new ColorAreaActions.End(), ColorAreaContext);
     }
 
-    // The rows of a radio group (design §13.1, "The selection group", "Keys"): the arrows choose, and with Control only move the focus.
-    private static void AddRadioGroup(Keymap keymap)
+    // The rows of a slider in a context: the four arrows whatever its orientation, the pages, and the ends.
+    private static void AddSliderKeys(Keymap keymap, string context)
+    {
+        _ = keymap.Bind("right", new SliderActions.Increase(), context);
+        _ = keymap.Bind("up", new SliderActions.Increase(), context);
+        _ = keymap.Bind("left", new SliderActions.Decrease(), context);
+        _ = keymap.Bind("down", new SliderActions.Decrease(), context);
+        _ = keymap.Bind("pageup", new SliderActions.IncreaseLarge(), context);
+        _ = keymap.Bind("pagedown", new SliderActions.DecreaseLarge(), context);
+        _ = keymap.Bind("home", new SliderActions.ToMinimum(), context);
+        _ = keymap.Bind("end", new SliderActions.ToMaximum(), context);
+    }
+
+    /// <summary>
+    /// The rows of a radio group (design §13.1, "The selection group", "Keys"): the arrows choose, and with Control only move the focus.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddRadioGroup(Keymap keymap)
     {
         const string Group = RadioGroupContext;
         _ = keymap.Bind("left", new RadioGroupActions.SelectPrevious(), Group);
@@ -846,31 +1018,69 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("ctrl-down", new RadioGroupActions.FocusNext(), Group);
     }
 
-    // The rows of the buttons that open and choose (design §13.1, "The button group", "Keys"): the keys of one moment. Enter and
-    // Space, which press and release, are the parts' handlers.
-    private static void AddButtons(Keymap keymap)
+    /// <summary>
+    /// The rows of a drop-down button, the first of the buttons that open and choose (design §13.1, "The button group", "Keys"):
+    /// the keys of one moment. Enter and Space, which press and release, are the parts' handlers.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddDropDownButton(Keymap keymap)
     {
         _ = keymap.Bind("down", new DropDownButtonActions.Open(), DropDownButtonContext);
         _ = keymap.Bind("up", new DropDownButtonActions.Open { Last = true }, DropDownButtonContext);
+    }
+
+    /// <summary>
+    /// The rows of a split button.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddSplitButton(Keymap keymap)
+    {
         _ = keymap.Bind("f4", new SplitButtonActions.Open(), SplitButtonContext);
         _ = keymap.Bind("alt-down", new SplitButtonActions.Open(), SplitButtonContext);
         _ = keymap.Bind("down", new SplitButtonActions.Open(), SplitButtonContext);
+    }
+
+    /// <summary>
+    /// The rows of a segmented button.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddSegmentedButton(Keymap keymap)
+    {
         _ = keymap.Bind("left", new SegmentedButtonActions.Previous(), SegmentedButtonContext);
         _ = keymap.Bind("up", new SegmentedButtonActions.Previous(), SegmentedButtonContext);
         _ = keymap.Bind("right", new SegmentedButtonActions.Next(), SegmentedButtonContext);
         _ = keymap.Bind("down", new SegmentedButtonActions.Next(), SegmentedButtonContext);
+    }
+
+    /// <summary>
+    /// The rows of a command bar, laid out across or down.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddCommandBar(Keymap keymap)
+    {
         _ = keymap.Bind("left", new CommandBarActions.Previous(), CommandBarContext);
         _ = keymap.Bind("right", new CommandBarActions.Next(), CommandBarContext);
         _ = keymap.Bind("up", new CommandBarActions.Previous(), VerticalCommandBarContext);
         _ = keymap.Bind("down", new CommandBarActions.Next(), VerticalCommandBarContext);
+    }
+
+    /// <summary>
+    /// The rows of a command bar flyout.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddCommandBarFlyout(Keymap keymap)
+    {
         _ = keymap.Bind("up", new CommandBarFlyoutActions.Previous(), CommandBarFlyoutContext);
         _ = keymap.Bind("down", new CommandBarFlyoutActions.Next(), CommandBarFlyoutContext);
     }
 
-    // The rows of a number box's field (design §13.1, "NumberBox", the table of the keys), after the field's, so that they win over
-    // its rows of the same keys: the arrows and the page keys move the value whatever the modifiers (PR #1212's question 12), Home
-    // and End with no Shift go to an end there is (or on to the field's rows), and Esc puts the value's text back.
-    private static void AddNumberBox(Keymap keymap)
+    /// <summary>
+    /// The rows of a number box's field (design §13.1, "NumberBox", the table of the keys), after the field's, so that they win over
+    /// its rows of the same keys: the arrows and the page keys move the value whatever the modifiers (PR #1212's question 12), Home
+    /// and End with no Shift go to an end there is (or on to the field's rows), and Esc puts the value's text back.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddNumberBox(Keymap keymap)
     {
         const string Box = NumberBoxContext;
         foreach (string modifiers in (string[])[string.Empty, "shift-", "ctrl-", "alt-", "ctrl-shift-", "alt-shift-", "ctrl-alt-", "ctrl-alt-shift-"])
@@ -886,8 +1096,39 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("escape", new NumberBoxActions.Revert(), Box);
     }
 
-    // The rows of design §7's table for the text field (design §4.9, the table of the field's keys).
-    private static void AddTextField(Keymap keymap)
+    /// <summary>
+    /// The rows of a tree select's search field and open tree (design §13.1, "ツリーから選ぶ Select"), after the field's, so that they
+    /// win over its rows of the same keys. While the tree is open the field sends the keys to it, as rc-tree-select v5.27.0's
+    /// OptionList.tsx does (lines 274 to 300): the arrows the left and the right ones included, Enter, and Esc; Home and End stay
+    /// the field's.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddTreeSelectSearch(Keymap keymap)
+    {
+        const string Closed = TreeSelectSearchContext + " && !" + TreeSelectOpenContext;
+        const string Open = TreeSelectSearchContext + " && " + TreeSelectOpenContext;
+        _ = keymap.Bind("down", new SelectActions.Open(), Closed);
+        _ = keymap.Bind("alt-down", new SelectActions.Open(), Closed);
+        _ = keymap.Bind("tab", new SelectActions.CloseAndFocusNext(), Open);
+        _ = keymap.Bind("shift-tab", new SelectActions.CloseAndFocusPrevious(), Open);
+        _ = keymap.Bind("tab", new SelectActions.CloseAndFocusNext(), TreeSelectListContext);
+        _ = keymap.Bind("shift-tab", new SelectActions.CloseAndFocusPrevious(), TreeSelectListContext);
+        _ = keymap.Bind("up", new ListActions.SelectPrevious(), Open);
+        _ = keymap.Bind("down", new ListActions.SelectNext(), Open);
+        _ = keymap.Bind("pageup", new ListActions.SelectPageUp(), Open);
+        _ = keymap.Bind("pagedown", new ListActions.SelectPageDown(), Open);
+        _ = keymap.Bind("right", new TreeActions.Expand(), Open);
+        _ = keymap.Bind("left", new TreeActions.Collapse(), Open);
+        _ = keymap.Bind("enter", new ListActions.Invoke(), Open);
+        _ = keymap.Bind("escape", new CandidatesActions.Close(), Open);
+        _ = keymap.Bind("alt-up", new CandidatesActions.Close(), Open);
+    }
+
+    /// <summary>
+    /// The rows of design §7's table for the text field (design §4.9, the table of the field's keys).
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddTextField(Keymap keymap)
     {
         const string Field = TextFieldContext;
         const string Many = TextFieldContext + " && " + MultilineContext;

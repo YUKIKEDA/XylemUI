@@ -115,7 +115,6 @@ public static partial class Fluent
         private readonly DrawFunc _other;
         private FluentTheme? _theme;
         private bool _flip;
-        private float _laidBorder = -1;
 
         public ExpanderDress(IReadOnlySignal<FluentTheme> theme, DisclosureParts parts, bool up)
         {
@@ -171,11 +170,7 @@ public static partial class Fluent
                 .FocusVisible(looks.Focus);
 
             // The header is at least 48 high with its border (ER line 77); the frame centers the header and the chevron in it.
-            if (_laidBorder != looks.HeaderBorderWidth)
-            {
-                _laidBorder = looks.HeaderBorderWidth;
-                _ = _frame.MinHeight(ExpanderSizes.MinHeight - (2 * looks.HeaderBorderWidth));
-            }
+            _ = _frame.MinHeight(ExpanderSizes.MinHeight - (2 * looks.HeaderBorderWidth));
 
             if (themeChanged)
             {

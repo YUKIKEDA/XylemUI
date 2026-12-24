@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A subgrid with a percentage gap and percentage padding in a parent of definite width
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: grid; width: 200px; grid-template-columns: auto auto auto; grid-auto-rows: 20px; column-gap: 10px;">
+  <div style="display: grid; grid-column: 1 / span 3; grid-template-columns: subgrid; column-gap: 10%; padding-left: 5%; padding-right: 10%;">
+    <div style="width: 20px;"></div>
+    <div style="width: 30px;"></div>
+    <div style="width: 40px;"></div>
+  </div>
+</div>
+
+</body>
+</html>

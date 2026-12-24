@@ -49,7 +49,11 @@ public sealed unsafe partial class UiaTests
                             Box().Width(10).Height(10).TestId("p" + look.Index.ToString(System.Globalization.CultureInfo.InvariantCulture))
                         )
                     ),
-                new WindowOptions("UIA pips", 200, 100),
+                new WindowOptions("UIA pips", 200, 100)
+                {
+                    SupportedLocales = [CldrLocales.En],
+                    ResolveLocale = static (_, supported) => supported[0],
+                },
                 useWarp: true
             );
             HWND hwnd = window.Window.Hwnd;

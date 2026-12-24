@@ -383,6 +383,46 @@ public sealed class TooltipTests
     }
 
     /// <summary>
+    /// A touch the window cancels (a scroll that takes it over, a capture lost) is no long press: the tooltip does not show later,
+    /// and one the long press showed hides, as on the release.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A 100 × 30 anchor at (0, 0) with a tooltip.
+    ///
+    /// Steps:
+    /// - A touch down at (50, 15); pump 100 ms; the touch loses its capture; pump 600 ms; read the popups. A touch down at (50, 15);
+    ///   pump 500 ms; read the popups; the touch loses its capture; pump 0 ms; read the popups.
+    ///
+    /// Expected:
+    /// - None for the touch cancelled early; one at the long press, none after its cancel.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tooltip_TouchCancelled_EndsTheLongPress()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box().Width(100).Height(30).Tooltip(() => Box().Width(80).Height(20)));
+        _ = app.PumpAndSettle();
+        var seen = new List<int>();
+
+        Send(app, PointerInputKind.Down, 50, 15, PointerType.Touch);
+        app.Pump(100 * Ms);
+        Send(app, PointerInputKind.CaptureLost, 50, 15, PointerType.Touch);
+        app.Pump(600 * Ms);
+        app.Pump(TimeSpan.Zero);
+        seen.Add(app.Popups.Count);
+        Send(app, PointerInputKind.Down, 50, 15, PointerType.Touch);
+        app.Pump(500 * Ms);
+        seen.Add(app.Popups.Count);
+        Send(app, PointerInputKind.CaptureLost, 50, 15, PointerType.Touch);
+        app.Pump(TimeSpan.Zero);
+        _ = app.PumpAndSettle();
+        seen.Add(app.Popups.Count);
+
+        Assert.Equal([0, 1, 0], seen);
+    }
+
+    /// <summary>
     /// A touch's press on a shown tooltip hides it, and starts no long press that would show it again.
     /// </summary>
     /// <remarks>
@@ -527,6 +567,107 @@ public sealed class TooltipTests
                 Delta: kind == PointerInputKind.Wheel ? new Vector2(0, 50) : default
             )
         );
+    }
+
+    /// <summary>
+    /// A delay that ended while the pointer left does not end the next one: a timer's callback that waits for the window's thread
+    /// does nothing to a delay that started after it (Issue #1191).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A 100 × 30 anchor with a tooltip that shows after 400 ms, the pointer over it.
+    ///
+    /// Steps:
+    /// - The timer rings on another thread at 400 ms. Before the window's thread runs what it posted, the pointer leaves the anchor
+    ///   and comes back. Give the thread back, pump 399 ms, read the popups; pump 1 ms, read them.
+    ///
+    /// Expected:
+    /// - None, then one.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tooltip_TimerPostedBeforeTheDelayStartedAgain_DoesNotEndIt()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box().Width(100).Height(30).Tooltip(() => Box().Width(80).Height(20)));
+        _ = app.PumpAndSettle();
+        app.Pointer.Move(50, 15);
+
+        RingOnAnotherThread(app, 400 * Ms);
+        Deliver(app, PointerInputKind.Move, 500, 500);
+        Deliver(app, PointerInputKind.Move, 50, 15);
+        await Task.Yield();
+        app.Pump(399 * Ms);
+        int early = app.Popups.Count;
+        app.Pump(Ms);
+
+        Assert.Equal((0, 1), (early, app.Popups.Count));
+    }
+
+    /// <summary>
+    /// A callback that comes less than a millisecond before the delay ends ends it: the system's timer counts whole milliseconds, and
+    /// one set for the rest would ring at once, again and again (Issue #1191).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A 100 × 30 anchor with a tooltip that shows after 400 ms, the pointer over it.
+    ///
+    /// Steps:
+    /// - The timer rings on another thread at 400 ms. Before the window's thread runs what it posted, the pointer leaves the anchor
+    ///   and comes back, and the clock goes on by 399.5 ms. Give the thread back, and read the popups.
+    ///
+    /// Expected:
+    /// - One popup.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tooltip_CallbackLessThanAMillisecondEarly_EndsTheDelay()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box().Width(100).Height(30).Tooltip(() => Box().Width(80).Height(20)));
+        _ = app.PumpAndSettle();
+        app.Pointer.Move(50, 15);
+
+        RingOnAnotherThread(app, 400 * Ms);
+        Deliver(app, PointerInputKind.Move, 500, 500);
+        Deliver(app, PointerInputKind.Move, 50, 15);
+        RingOnAnotherThread(app, 399.5 * Ms);
+        await Task.Yield();
+        int seen = app.Popups.Count;
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(1, seen);
+    }
+
+    // A mouse's input as the system's message queue gives it: the window's loop handles every message there before the work posted to
+    // its thread.
+    private static void Deliver(HeadlessApp app, PointerInputKind kind, int x, int y) =>
+        app.Input.Handle(
+            new PointerInput(
+                kind,
+                x,
+                y,
+                kind == PointerInputKind.Move ? PointerButton.None : PointerButton.Left,
+                kind == PointerInputKind.Down ? PointerButtons.Left : PointerButtons.None,
+                KeyModifiers.None,
+                kind == PointerInputKind.Down ? 1 : 0,
+                app.Time.Elapsed,
+                PointerType.Mouse
+            )
+        );
+
+    // Moves the clock as the system's timer does, on a thread that is not the window's: what is due posts itself to the window's
+    // thread, and runs there when the test gives the thread back.
+    private static void RingOnAnotherThread(HeadlessApp app, TimeSpan by)
+    {
+        SynchronizationContext? context = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try
+        {
+            app.Time.Advance(by);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+        }
     }
 
     private static Vector2 TopLeft(HeadlessApp app, Element element)

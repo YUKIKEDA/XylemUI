@@ -83,7 +83,7 @@ public sealed class FluentInputTests
                 (box.States!.Hovered!.Value.BorderPaint, box.States.Pressed!.Value.BorderPaint, box.States.Focus!.FocusWithin!.Value.BorderPaint)
             );
             NodeHandle hint = WithText(app, f.Node, "Hint");
-            Assert.Equal(((Color?)c.ColorNeutralForeground4, 1f), (ColorOf(app, hint), VisualOf(app, hint).Opacity));
+            Assert.Equal(((Color?)c.ColorNeutralForeground4, 1f), (VisualOf(app, hint).Foreground, VisualOf(app, hint).Opacity));
         });
     }
 
@@ -634,6 +634,7 @@ public sealed class FluentInputTests
     /// - A wrapped app, light, of a text field and a button.
     ///
     /// Steps:
+    /// - Focus the field and settle, then the button and settle.
     /// - Run 100 frames of 16 ms, focusing the field before the first of each 20 and the button before the eleventh, outside the
     ///   measure.
     ///
@@ -653,6 +654,14 @@ public sealed class FluentInputTests
         _ = app.PumpAndSettle();
         var input = new Element(app.Tree, First(app, field.Node));
 
+        // The line's first two moves make what a process makes once: the runtime has two queues of effects, which take turns, and
+        // each makes its list for a depth when it first meets an effect of that depth (EffectQueue). The 10 runs that are not
+        // measured only focus the button, so without this the test passed only after another that had moved an effect of that depth.
+        _ = app.Focus(input);
+        _ = app.PumpAndSettle();
+        _ = app.Focus(other);
+        _ = app.PumpAndSettle();
+
         _ = PerformanceAssert.DoesNotAllocate(
             100,
             i =>
@@ -668,6 +677,70 @@ public sealed class FluentInputTests
             },
             _ => app.Pump(TimeSpan.FromMilliseconds(16))
         );
+    }
+
+    /// <summary>
+    /// The frame draws the placeholder of an empty text field, a select with no value, and an empty code field in colorNeutralForeground4 while the part
+    /// is enabled, and in colorNeutralForegroundDisabled while it is disabled, by its own mark or by an ancestor's (I lines 249 to 250
+    /// and 293 to 300; Issue #1676).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of the variant, of three empty text fields, three selects of null, and three empty code fields, with the placeholder
+    ///   "Placeholder" ("0" in each slot of the code fields): of each part one enabled, one disabled, and one in a disabled column.
+    ///
+    /// Steps:
+    /// - Settle; read the color of the glyphs the frame drew in each.
+    ///
+    /// Expected:
+    /// - The enabled one's in colorNeutralForeground4; both others' in colorNeutralForegroundDisabled, in light, dark, and high
+    ///   contrast.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light)]
+    [InlineData(ThemeVariant.Dark)]
+    [InlineData(ThemeVariant.HighContrast)]
+    public async Task Placeholder_Disabled_DrawsInTheDisabledColor(ThemeVariant variant)
+    {
+        SystemAppearance os = variant switch
+        {
+            ThemeVariant.Light => Light,
+            ThemeVariant.Dark => Dark,
+            _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
+        };
+        FluentColors c = FluentTheme.Create(variant, Density.Standard, null, variant == ThemeVariant.HighContrast ? Black : null).Colors;
+        var hint = new TextFieldOptions { Placeholder = "Placeholder" };
+        var pick = new SelectOptions<string?> { Placeholder = "Placeholder" };
+        var parts = new Element[9];
+        Element Field() => Fluent.TextField(Signal.Create(string.Empty), hint);
+        Element Select() => Fluent.Select(Signal.Create<string?>(null), ["a"], static s => Elements.Text(s ?? string.Empty), pick);
+        Element Code() =>
+            Primitive.OtpField(Signal.Create(string.Empty), 4, new OtpFieldOptions { Placeholder = "0000", Slot = s => Fluent.OtpSlot(s) });
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                        parts[0] = Field(),
+                        parts[1] = Field().Disabled(true),
+                        parts[2] = Select(),
+                        parts[3] = Select().Disabled(true),
+                        parts[6] = Code(),
+                        parts[7] = Code().Disabled(true),
+                        Column(parts[4] = Field(), parts[5] = Select(), parts[8] = Code()).Gap(8).Disabled(true)
+                    )
+                    .Gap(8)
+                    .Width(200),
+            Options(os) with
+            {
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        Color on = c.ColorNeutralForeground4;
+        Color off = c.ColorNeutralForegroundDisabled;
+        Assert.Equal([on, off, on, off, off, off, on, off, off], Array.ConvertAll(parts, part => FluentStateGroupTests.GlyphIn(app, part.Node)));
     }
 
     /// <summary>
@@ -823,8 +896,8 @@ public sealed class FluentInputTests
         (edges.Left.ResolveOrZero(0), edges.Top.ResolveOrZero(0), edges.Right.ResolveOrZero(0), edges.Bottom.ResolveOrZero(0));
 
     // What a text field's box draws over its border: each rectangle in the box's own space, its color, and the horizontal scale of
-    // the transform it is under.
-    private static List<Drawn> DrawBox(HeadlessApp app, NodeHandle box)
+    // the transform it is under. The select's tests read its box with it too.
+    internal static List<Drawn> DrawBox(HeadlessApp app, NodeHandle box)
     {
         Rect rect = app.Tree.GetRect(box);
         var list = new DisplayList();
@@ -863,5 +936,5 @@ public sealed class FluentInputTests
     }
 
     // A rectangle a draw function filled, with its color and the horizontal scale it is under.
-    private readonly record struct Drawn(float X, float Y, float Width, float Height, Color Color, float Scale);
+    internal readonly record struct Drawn(float X, float Y, float Width, float Height, Color Color, float Scale);
 }

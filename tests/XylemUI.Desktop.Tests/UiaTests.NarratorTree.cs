@@ -3,8 +3,8 @@ using TreeWalker = System.Windows.Automation.TreeWalker;
 
 namespace XylemUI.Desktop.Tests;
 
-// The walk of UIA's control view that the tests of samples/Commands, samples/Columns, and samples/Navigation write the words of
-// their Narrator checks from (docs/conventions.md: the words of the Narrator check come from a test that reads the sample's tree
+// The walk of UIA's control view that the tests of samples/Commands, samples/Columns, samples/Navigation, and samples/TabOverview
+// write the words of their Narrator checks from (docs/conventions.md: the words of the Narrator check come from a test that reads the sample's tree
 // through UIA).
 public sealed partial class UiaTests
 {

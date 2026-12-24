@@ -29,6 +29,9 @@ public static partial class Fluent
     {
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
         Element list = Elements.Column(items).Accessible(new AccessibilityInfo { Role = SemanticsRole.List });
+
+        // Compared with the values the part wrote last, not with the node's: the list is the element the app receives, so a gap the
+        // app chained on it stays at a light and dark switch (PR #1573's review).
         float gap = -1;
         _ = Effect.Create(() =>
         {
@@ -121,6 +124,9 @@ public static partial class Fluent
                 : Elements.Row(gutter, ThemeLayout.Grow(body));
             _ = _root.Accessible(new AccessibilityInfo { Role = SemanticsRole.ListItem });
 
+            // Compared with the values the part wrote last, not with the nodes': the item is the element the app receives and the
+            // content is the app's, so a gap or a text style the app chained on them stays at a light and dark switch (PR #1573's
+            // review).
             (float Gap, float Between, FluentTextStyle Time, FluentTextStyle Title, FluentTextStyle Body) last = (-1, -1, default, default, default);
             _ = Effect.Create(() =>
             {

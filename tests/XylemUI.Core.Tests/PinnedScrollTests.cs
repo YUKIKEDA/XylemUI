@@ -114,6 +114,56 @@ public sealed class PinnedScrollTests(UiThreadFixture ui)
     }
 
     /// <summary>
+    /// Of <c>Pinned</c> and <c>Absolute</c> on a child of a scroll container, the later call wins (Issue #1574): a pinned child
+    /// that is then made absolute moves with the content at a scroll, and an absolute child that is then pinned stays where it is.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scroll view of the first test, with two more children of 10 x 10 in the container: one with <c>Pinned(top: 0, left:
+    ///   0)</c>, the other with <c>Absolute(top: 0, left: 20)</c>.
+    ///
+    /// Steps:
+    /// - Mount. Call <c>Absolute(top: 0, left: 0)</c> on the first and <c>Pinned(top: 0, left: 20)</c> on the second; run the frame.
+    ///   Scroll to (0, 50); run the frame; read the window boxes of the two.
+    ///
+    /// Expected:
+    /// - The first, now absolute, is at (0, −50): it moved with the content. The second, now pinned, is at (20, 0).
+    /// </remarks>
+    [Fact]
+    public void PinnedThenAbsolute_Scrolls_AbsoluteThenPinned_Stays()
+    {
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            var state = new ScrollState();
+            Element unpinned = default;
+            Element pinned = default;
+            scene.Mount(() =>
+            {
+                (Element view, _) = View(state);
+                unpinned = Box().Width(10).Height(10).Pinned(top: 0, left: 0);
+                pinned = Box().Width(10).Height(10).Absolute(top: 0, left: 20);
+                UiTree tree = UiTree.Current!;
+                tree.AppendChild(view.Node, unpinned.Node);
+                tree.AppendChild(view.Node, pinned.Node);
+                return view;
+            });
+
+            _ = unpinned.Absolute(top: 0, left: 0);
+            _ = pinned.Pinned(top: 0, left: 20);
+            scene.Scheduler.Run();
+            state.ScrollTo(new Vector2(0, 50));
+            scene.Scheduler.Run();
+
+            Assert.Equal(
+                (new Rect(0, -50, 10, 10), new Rect(20, 0, 10, 10)),
+                (scene.Frames.WindowBox(unpinned.Node), scene.Frames.WindowBox(pinned.Node))
+            );
+            scene.Dispose();
+        });
+    }
+
+    /// <summary>
     /// Bringing a focused pinned child into view does not scroll its container: the child does not move with the content.
     /// </summary>
     /// <remarks>

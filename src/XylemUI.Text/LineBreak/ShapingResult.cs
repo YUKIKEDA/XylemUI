@@ -223,7 +223,7 @@ internal sealed partial class ShapingResult
     /// Breaks the text into lines no wider than a width (Pass1): at each line, the last break opportunity that fits. Spaces and hard
     /// line breaks at a line's end do not count; a soft hyphen counts its hyphen. With no opportunity that fits (a word wider than the
     /// line), the line is cut at the last grapheme cluster boundary that fits, and after one cluster at least. A hard line break
-    /// always ends a line.
+    /// always ends a line, and one at the text's end is followed by a line of no characters.
     /// </summary>
     /// <param name="width">The width, in logical pixels.</param>
     /// <param name="shaper">The shaper, of this thread, for the width of a hyphen.</param>
@@ -278,6 +278,13 @@ internal sealed partial class ShapingResult
             {
                 k++;
             }
+        }
+
+        // The text goes on after its last hard line break, on a line with nothing on it yet (SkParagraph's TextWrapper.cpp lines 476
+        // to 500, Avalonia's TextLayout.cs lines 587 to 598).
+        if (Length > 0 && IsHardBreak(_text[Length - 1]))
+        {
+            result.Add(new LineSpan(Length, Length, false, true, false));
         }
     }
 
@@ -383,6 +390,10 @@ internal sealed partial class ShapingResult
         float width = 0;
         float withSpaces = 0;
 
+        // The line's soft hyphen is shaped as a hyphen by the part that reaches the line's end: the tail, or the head when no place
+        // in the line is safe to break at.
+        int hyphenAt = line.Hyphenated ? line.End - 1 : -1;
+
         // The head: shaped from the line's start, with no text before it as context.
         if (headEnd > line.Start)
         {
@@ -391,7 +402,7 @@ internal sealed partial class ShapingResult
                 Math.Min(headEnd, tailStart),
                 contextStart: line.Start,
                 contextEnd: line.End,
-                hyphenAt: -1,
+                hyphenAt,
                 shaper,
                 result,
                 trimmed,
@@ -407,10 +418,9 @@ internal sealed partial class ShapingResult
             Append(_glyphs[g], result, trimmed, ref width, ref withSpaces);
         }
 
-        // The tail: shaped up to the line's end, with no text after it as context, and its soft hyphen as a hyphen.
+        // The tail: shaped up to the line's end, with no text after it as context.
         if (tailStart < line.End)
         {
-            int hyphenAt = line.Hyphenated ? line.End - 1 : -1;
             ShapeAgain(
                 tailStart,
                 line.End,
@@ -561,6 +571,9 @@ internal sealed partial class ShapingResult
 
         return end;
     }
+
+    private static bool IsHardBreak(char character) =>
+        UnicodeData.LineBreak(UnicodeData.Properties(character)) is LineBreakClass.BK or LineBreakClass.CR or LineBreakClass.LF or LineBreakClass.NL;
 
     private bool EndsWithSoftHyphen(int position) => position > 0 && position < Length && _text[position - 1] == SoftHyphen;
 

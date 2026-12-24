@@ -167,9 +167,12 @@ internal sealed partial class ShapingResult
     private TrimmedText LayTrimmedEnd(int maxLines, float width, TextShaper shaper, TrimGlyphs glyphs, LineBreakResult lines, LineLayoutResult layout)
     {
         // One line does not wrap: its hard line breaks alone end lines (design §4.13, "One line").
+        // The line of no characters after a final hard line break hides nothing: alone past the limit, it is dropped with no
+        // ellipsis (design §4.1, "Wrapping").
         Wrap(maxLines == 1 ? float.PositiveInfinity : width, shaper, lines);
-        bool hidden = lines.Lines.Length > maxLines;
-        if (hidden)
+        int count = lines.Lines.Length;
+        bool hidden = count > maxLines && !(count == maxLines + 1 && lines.Lines[^1].Start == Length);
+        if (count > maxLines)
         {
             lines.Truncate(maxLines);
         }
@@ -561,8 +564,4 @@ internal sealed partial class ShapingResult
 
         return end;
     }
-
-    // A hard line break (design §4.1): UAX #14's BK, CR, LF, and NL.
-    private static bool IsHardBreak(char c) =>
-        UnicodeData.LineBreak(UnicodeData.Properties(c)) is LineBreakClass.BK or LineBreakClass.CR or LineBreakClass.LF or LineBreakClass.NL;
 }

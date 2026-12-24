@@ -53,21 +53,14 @@ public static partial class Fluent
                 .CornerRadius(EmptyStateCircle / 2)
                 .AlignItems(AlignItems.Center)
                 .JustifyContent(JustifyContent.Center);
-            float border = -1;
             _ = Effect.Create(() =>
             {
                 FluentTheme t = theme.Get();
                 FluentColors c = t.Colors;
-                float width = t.Sizes.StrokeWidths.StrokeWidthThin;
-                if (width != border)
-                {
-                    border = width;
-                    _ = circle.Border(width, c.ColorNeutralStroke3);
-                }
 
                 // Forced colors make the fill Canvas (as the info badge's are); the stroke and the glyph stay.
                 Color fill = t.Variant == ThemeVariant.HighContrast ? c.ColorNeutralBackground1 : c.ColorSubtleBackgroundHover;
-                _ = circle.Background(fill).BorderPaint(c.ColorNeutralStroke3);
+                _ = circle.Background(fill).Border(t.Sizes.StrokeWidths.StrokeWidthThin, c.ColorNeutralStroke3);
                 _ = icon.Foreground(c.ColorNeutralForeground3);
             });
             picture = circle;
@@ -169,28 +162,18 @@ public static partial class Fluent
             _ = root.DescribedBy(described);
         }
 
-        // The layout values are written only when the theme's change: writing one again, though equal, writes a new style.
-        (float Gap, float ActionGap, FluentTextStyle Title, FluentTextStyle Body) last = (-1, -1, default, default);
+        // The nodes written here are the part's own, inside the root it returns: a layout value equal to the one there changes
+        // nothing (design §2.13), so they are written at each run.
         _ = Effect.Create(() =>
         {
             FluentTheme t = theme.Get();
             FluentColors c = t.Colors;
             FluentTypography type = t.Typography;
             FluentSpacing spacing = t.Spacing;
-            (float Gap, float ActionGap, FluentTextStyle Title, FluentTextStyle Body) now = (
-                spacing.SpacingVerticalM,
-                spacing.SpacingHorizontalS,
-                type.Subtitle1,
-                type.Body1
-            );
-            if (now != last)
-            {
-                last = now;
-                _ = column.Gap(now.Gap);
-                _ = actionRow?.Gap(now.ActionGap);
-                _ = titleText.FontSize(now.Title.FontSize).LineHeight(now.Title.LineHeight).FontWeight(now.Title.Weight);
-                _ = descriptionText?.FontSize(now.Body.FontSize).LineHeight(now.Body.LineHeight).FontWeight(now.Body.Weight);
-            }
+            _ = column.Gap(spacing.SpacingVerticalM);
+            _ = actionRow?.Gap(spacing.SpacingHorizontalS);
+            _ = titleText.FontSize(type.Subtitle1.FontSize).LineHeight(type.Subtitle1.LineHeight).FontWeight(type.Subtitle1.Weight);
+            _ = descriptionText?.FontSize(type.Body1.FontSize).LineHeight(type.Body1.LineHeight).FontWeight(type.Body1.Weight);
 
             _ = titleText.Foreground(c.ColorNeutralForeground1);
             _ = descriptionText?.Foreground(c.ColorNeutralForeground2);

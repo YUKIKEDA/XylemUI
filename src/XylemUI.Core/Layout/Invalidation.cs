@@ -337,7 +337,11 @@ internal static class Invalidation
     /// <returns><see langword="true"/> if <paramref name="node"/> is a layout boundary for a change inside it; otherwise, <see langword="false"/>.</returns>
     public static bool IsLayoutBoundaryForInvalidation(UiTree tree, in UiNode node) =>
         node.Layout.Style.Hidden
-        || ((node.Layout.Style.IsStructuralBoundary || node.Layout.CachedComputedBoundary) && !ContentReadByParent(tree, in node));
+        || (
+            !node.Layout.IsSubgrid
+            && (node.Layout.Style.IsStructuralBoundary || node.Layout.CachedComputedBoundary)
+            && !ContentReadByParent(tree, in node)
+        );
 
     /// <summary>
     /// Returns a value indicating whether the parent of <paramref name="node"/> read its content (a measuring run or a

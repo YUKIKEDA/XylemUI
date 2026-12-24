@@ -74,7 +74,7 @@
 //                              its own, against one shared signal: the locale effects and heap they keep after they are
 //                              disposed, over 5 builds, and a change of one row's and of every row's locale (Issue #1345)
 //   layout [samples]           the four layout times of 10,101 nodes in three scenes (design §3.2, row L1a)
-//   layout-loop scene kind N   one of them (kind change, fixed_row, content, or width; scene absolute: its change) repeated N times on one tree, for a profile
+//   layout-loop scene kind N   one of them (kind change, fixed_row, content, or width; scene absolute: its change; scenes grid, subgrid, subgrid_flat, the same with _2500, and subgrid_depthN: change or width) repeated N times on one tree, for a profile
 //   glyph-refused [requests]   a request refused at the atlas's page limit, against a cached one
 //   glyph-resolve [runs]       ResolveGlyphs for a frame of 1 to 431 new glyphs, and of emoji, on 1, 2, and 4 threads (row T5)
 //   glyph-resolve-child N T [--emoji] [--from F]  one sample of it: N new glyphs on T threads, to the workers from F on
@@ -100,6 +100,9 @@
 //   flipview                   no window: a flip view of 1,000 pages: each frame of a swipe's spring to the next page and back,
 //                              of a wheel's notch, of the app's key, and of the arrows, timed, with their bytes and the pages made
 //                              (row B4, FlipViewCost.cs)
+//   virtual-auto-length        no window: a list of 10,000 rows in a box whose length its rows give, up to a MaxHeight of 300,
+//                              with an estimate right, too small, and too large: the first frame, a frame after a resize, its
+//                              bytes, and the rows made (Issue #1188's item 5a, VirtualAutoLengthCost.cs)
 //   layout-roots [leaves]      no window: a root column of text leaves (10,000 by default) whose size the root sets, set to another
 //                              value and back: the setter's time and the layout pass after it (Issue #1558, LayoutRootsCost.cs)
 //   swipe                      no window: a set of tabs of twenty pages of 2,002 nodes whose stack swipes: the frames of the
@@ -161,8 +164,13 @@
 //                              their stages and bytes (row B3, TabsCost.cs)
 //   tabs --count <n>           n tabs of 2,001 nodes, each selected for the first time, for a trace that counts their objects (row B3)
 //   tabs --closes <n>          n scenes of twenty tabs of 2,001 nodes, each tab closed by Delete, for a trace that counts the objects of a close
+//   palette                    no window: the command palette over 500 actions: a keystroke's frame beside that of the field alone, the
+//                              keys that move the selection, and the frames that open and close it (row B8, PaletteCost.cs)
 //   tab-overview               no window: a tab overview of 20 and 50 tabs at 100, 150, and 200 % on the hardware's device: the frames that
 //                              draw the pictures, their stages and GPU time, the frames after them, and the memory (row B5, TabOverviewCost.cs)
+//   tile-clip [--first-unclipped]  no window: 100 dark Fluent tiles with pictures on the hardware's device, with and without the
+//                              rounded clip of their corners, alternating every 60 frames: the build stage, the draw, the GPU time,
+//                              the bytes, and the layers (row B4's 13a, TileClipCost.cs)
 //   page-stack                 ten pages of 1,001 nodes: the frames of going on to a new page and of Alt+Left back, their stages and
 //                              bytes (row NS1, PageStackCost.cs)
 //   select                     a 10-option select over the todo sample: the frame that opens it, and its key and hover frames (row P02d2)
@@ -180,6 +188,9 @@
 //   propertygrid               no window: Primitive.PropertyGrid of 1,000 items in 10 categories: a letter typed and Backspace in
 //                              its search field that keep the items and that filter them, the list's scroll, and Tab across its
 //                              editors: the input, layout, and frame stages and the bytes of each step (row B4, PropertyGridCost.cs)
+//   modal-a11y [--accesskit]   the accessibility stage of the frames that open and close a modal dialog over 1,000 and 10,000
+//                              buttons, and that rename a button behind it: its time and bytes (Issue #1747, ModalA11yCost.cs);
+//                              with --accesskit, in a hidden window's tree
 //   table-a11y                 no window: the accessibility stage over a table of text cells (samples/Table's 4 rows, and 1,000
 //                              rows of 4 columns): its time and bytes in frames that change nothing, a cell's text, the selection,
 //                              and the scroll, with the first row's name (Issue #1460, TableA11yCost.cs); `table-a11y --pad N`
@@ -312,6 +323,8 @@
 //                              animated; with --static, PresentMon can count fewer presents than the keys shown
 //   fluent-status [--reverse]  1,000 buttons with nothing, an indeterminate Fluent ring, bar, or skeleton: the steady frame's time,
 //                              bytes, and list builds (row B6's sixth PR, FluentStatusCost.cs)
+//   info-bar-resize [--reverse]   no window: a page of 20 Fluent info bars resized a frame at a time, on one line, wrapped, and
+//                              between the two: the frame's time, bytes, and layout passes (row B6, InfoBarResizeCost.cs)
 //   tilegrid                   no window: a grid of 10,000 tiles, 4 a line or counted from their least length: scrolls inside
 //                              the rows made and down, a resize that changes the count in a line, and a far ScrollToIndex, timed
 //                              by stage, with their bytes; and the line cache of 1,000,000 tiles, with and without headers (row
@@ -439,6 +452,7 @@ return SceneErrors.Finish(
         "tree" => args.Length > 1 ? TreeCost.Run(args[1], Number(2, 1)) : TreeCost.Run(),
         "columnview" => ColumnViewCost.Run(),
         "flipview" => FlipViewCost.Run(),
+        "virtual-auto-length" => VirtualAutoLengthCost.Run(),
         "layout-roots" => LayoutRootsCost.Run(Number(1, 10_000)),
         "swipe" => SwipeCost.Run(),
         "dialog" => args.Length > 2 && args[1] == "--count" ? DialogCost.Count(args[2], Number(3, 1_000)) : DialogCost.Run(),
@@ -473,7 +487,9 @@ return SceneErrors.Finish(
         "tabs" => args.Length > 2 && args[1] == "--count" ? TabsCost.Count(Number(2, 21))
         : args.Length > 2 && args[1] == "--closes" ? TabsCost.Closes(Number(2, 1))
         : TabsCost.Run(),
+        "palette" => PaletteCost.Run(),
         "tab-overview" => TabOverviewCost.Run(),
+        "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "page-stack" => PageStackCost.Run(),
         "slider" => SliderCost.Run(),
         "number-box" => NumberBoxCost.Run(),
@@ -483,6 +499,7 @@ return SceneErrors.Finish(
         "table" => TableCost.Run(),
         "propertygrid" => PropertyGridCost.Run(),
         "tree-table" => TreeTableCost.Run(Option("--roots", 100), Option("--children", 1_000)),
+        "modal-a11y" => ModalA11yCost.Run(accessKit: args.Contains("--accesskit")),
         "table-a11y" => TableA11yCost.Run(args.Length > 2 && args[1] == "--pad" ? Number(2, 32) : 0),
         "annotated-bar" => AnnotatedBarCost.Run(args.Length > 1 && args[1] == "fluent"),
         "selection" => SelectionCost.Run(),
@@ -516,6 +533,7 @@ return SceneErrors.Finish(
         "layout-loop" => LayoutCost.Loop(args.Length > 1 ? args[1] : "s6b", args.Length > 2 ? args[2] : "change", Number(3, 10_000)),
         "glyph-refused" => CoreCosts.GlyphRefused(Number(1, 2_000)),
         "glyph-resolve" => GlyphResolve.Run(Number(1, 5)),
+        "atlas-forget" => GlyphResolve.ForgetCost(),
         "dpi-awareness" => DpiAwareness.Run(),
         "fill-rect" => GlyphResolve.FillRectCost(
             args.Length > 1 && !args[1].StartsWith("--", StringComparison.Ordinal) ? float.Parse(args[1], CultureInfo.InvariantCulture) : 1,
@@ -564,6 +582,7 @@ return SceneErrors.Finish(
         "app-startup" => AppStartup.Run(args),
         "input-latency" => InputLatency.Run(args),
         "fluent-status" => FluentStatusCost.Run(reverse: args.Contains("--reverse")),
+        "info-bar-resize" => InfoBarResizeCost.Run(reverse: args.Contains("--reverse")),
         "tilegrid" => args.Contains("--gridview") ? GridViewCost.Run() : TileGridCost.Run(minFirst: args.Contains("--min-first")),
         _ => Unknown(scenario),
     }

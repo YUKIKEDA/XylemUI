@@ -367,12 +367,15 @@ public sealed partial class ListBoxTests
         bool horizontal = false,
         bool groups = false,
         bool preview = false,
-        List<string>? previews = null
+        List<string>? previews = null,
+        MoveTransition? slide = null,
+        HeadlessOptions? app = null
     )
     {
         Scene? scene = null;
         var options = new ListBoxOptions<string, string>
         {
+            MoveTransition = slide,
             MovePreview =
                 preview || previews is not null
                     ? keys =>
@@ -390,7 +393,7 @@ public sealed partial class ListBoxTests
                 }
             },
         };
-        scene = await Scene.StartAsync(mode, options, focus: focus, horizontal: horizontal, groups: groups);
+        scene = await Scene.StartAsync(mode, options, focus: focus, horizontal: horizontal, groups: groups, app: app);
         return scene;
     }
 

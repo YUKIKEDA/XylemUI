@@ -101,6 +101,7 @@ internal static partial class LayoutEngine
                     // effect's, the other roots go on, and the request waits for the next pass.
                     // Before the layout, so that a layout that throws halfway still leaves the ancestors marked.
                     MarkOverflowAbove(tree, request.Node);
+                    _subgrids?.BeginRequest();
                     try
                     {
                         LayoutInput input = ResolveInput(tree, request);
@@ -137,6 +138,10 @@ internal static partial class LayoutEngine
                     {
                         ErrorReporting.Report(exception, ExceptionSource.Layout, null, tree, request.Node);
                         tree.DeferRequest(request);
+                    }
+                    finally
+                    {
+                        _subgrids?.EndRequest();
                     }
                 }
 
@@ -306,9 +311,12 @@ internal static partial class LayoutEngine
             return new Size(LeafIntrinsicWidth(tree, handle, in input), 0);
         }
 
-        // A dirty node never reads its layout entry, which its next layout run replaces.
+        // A dirty node never reads its layout entry, which its next layout run replaces. A subgrid never reads it: its layout
+        // depends on its parent's tracks, which its input does not hold (design §3.3, "P02f2 で入れる形"). Its measurements hold
+        // within one run of its parent, which drops them whenever the tracks it shares change (RefreshSubgridFrames).
         if (
-            ((node.Dirty.SelfDirty | node.Dirty.SubtreeDirty) & DirtyFlags.Layout) == 0
+            !node.Layout.IsSubgrid
+            && ((node.Dirty.SelfDirty | node.Dirty.SubtreeDirty) & DirtyFlags.Layout) == 0
             && node.Layout.WasLaidOut
             && node.Layout.CachedKey.MatchesInput(in node, in input)
         )

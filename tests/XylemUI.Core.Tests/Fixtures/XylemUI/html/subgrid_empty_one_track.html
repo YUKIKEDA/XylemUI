@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A subgrid with no items over one auto track, with padding at both edges
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: grid; grid-template-columns: auto auto; grid-auto-rows: 20px;">
+  <div style="display: grid; grid-column: 1; grid-template-columns: subgrid; padding-left: 25px; padding-right: 15px;"></div>
+  <div style="grid-column: 2; width: 10px;"></div>
+</div>
+
+</body>
+</html>

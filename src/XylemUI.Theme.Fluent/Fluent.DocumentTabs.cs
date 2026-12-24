@@ -98,8 +98,8 @@ public static partial class Fluent
     // TabView_themeresources.xaml at microsoft-ui-xaml 3f2cbed; design §13.1, "値の表"). A theme reaches no node of the strip but
     // those it makes, so the strip's background and bottom line lie in a backdrop that the leading part holds and that reaches past
     // the strip's end, under every later part; the root clips it along the strip. Each tab writes its look when the theme, its
-    // selection, or its neighbors' selection change, and its layout values only when they differ from those written last; the
-    // pointer changes only the separators' visibility.
+    // selection, or its neighbors' selection change; its places, which walk its icons, only when the selection, the neighbors, or
+    // the close button differ from those written last; the pointer changes only the separators' visibility.
     private sealed class DocumentTabDress<T, TKey>
         where TKey : notnull
     {
@@ -349,21 +349,15 @@ public static partial class Fluent
                     back ? DocumentTabSizes.ScrollFar : DocumentTabSizes.ScrollNear,
                     DocumentTabSizes.ScrollFar
                 );
-            float laidBorder = -1;
             _ = Effect.Create(() =>
             {
                 DocumentTabLooks looks = DocumentTabLooks.Of(_theme.Get());
                 DocumentScrollLook state = look.IsEnabled.Get() ? looks.Scroll : looks.ScrollDisabled;
-                _ = face.Background(state.Background).Foreground(state.Foreground).Hovered(state.Hovered).Pressed(state.Pressed);
-                if (laidBorder != looks.ButtonBorder)
-                {
-                    _ = face.Border(looks.ButtonBorder, state.Border);
-                    laidBorder = looks.ButtonBorder;
-                }
-                else
-                {
-                    _ = face.BorderPaint(state.Border);
-                }
+                _ = face.Background(state.Background)
+                    .Foreground(state.Foreground)
+                    .Hovered(state.Hovered)
+                    .Pressed(state.Pressed)
+                    .Border(looks.ButtonBorder, state.Border);
             });
             return place;
         }
@@ -467,8 +461,6 @@ public static partial class Fluent
         private bool _laidSelected;
         private DocumentTabPlaces _laidPlaces;
         private bool _laidClosable;
-        private float _laidButtonBorder;
-        private FluentTextStyle _laidText;
 
         public void Apply(FluentTheme theme, bool selected, DocumentTabPlaces places, bool closable, TabWidthMode widthMode)
         {
@@ -498,35 +490,17 @@ public static partial class Fluent
                 // The close button follows the hover and the press of a tab that is not selected (design §2.13, "親の状態に従う子の見た目").
                 PaintStyle? inHovered = selected ? null : looks.CloseInHoveredTab;
                 Primitive.GroupHoveredAndPressed(button, group, inHovered, inHovered);
-                if (!_laid || _laidButtonBorder != looks.ButtonBorder)
-                {
-                    _ = button.Border(looks.ButtonBorder, looks.CloseBorder);
-                }
-                else
-                {
-                    _ = button.BorderPaint(looks.CloseBorder);
-                }
+                _ = button.Border(looks.ButtonBorder, looks.CloseBorder);
             }
 
             FluentTextStyle text = selected ? theme.Typography.Caption1Strong : theme.Typography.Caption1;
-            if (!_laid || _laidText != text)
-            {
-                _ = tab.FontSize(text.FontSize).LineHeight(text.LineHeight).FontWeight(text.Weight);
-            }
-
+            _ = tab.FontSize(text.FontSize).LineHeight(text.LineHeight).FontWeight(text.Weight);
             if (!_laid || _laidSelected != selected || _laidPlaces != places || _laidClosable != closable)
             {
                 Lay(selected, places, closable, widthMode, looks.Stroke);
             }
 
-            (_laid, _laidSelected, _laidPlaces, _laidClosable, _laidButtonBorder, _laidText) = (
-                true,
-                selected,
-                places,
-                closable,
-                looks.ButtonBorder,
-                text
-            );
+            (_laid, _laidSelected, _laidPlaces, _laidClosable) = (true, selected, places, closable);
         }
 
         // The fill ring and the stroke ring of a foot (FootPart): the tab's fill outside, the line's color inside.

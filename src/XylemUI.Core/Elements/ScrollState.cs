@@ -201,6 +201,9 @@ public sealed class ScrollState : IScrollable
     {
         Tree = null;
         Node = default;
+
+        // Not attached, it has no range: a position is only kept at 0 or more until the next node's range (ScrollTo).
+        _hasRange = false;
     }
 
     /// <summary>

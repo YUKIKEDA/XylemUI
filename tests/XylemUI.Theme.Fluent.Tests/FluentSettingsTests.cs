@@ -1,5 +1,6 @@
 using XylemUI.Primitives;
 using XylemUI.Testing;
+using XylemUI.Testing.D3D11;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Theme.Fluent.Tests.FluentHeadless;
@@ -21,7 +22,8 @@ public sealed class FluentSettingsTests
     ///
     /// Steps:
     /// - Pump; read the row's box, fill, border, and corners, the title's and the part's places, the title's and the description's
-    ///   colors and font sizes, the part's name and description, and whether the row is in the accessibility tree.
+    ///   colors as the frame draws them and their font sizes, the part's name and description, and whether the row is in the
+    ///   accessibility tree.
     ///
     /// Expected:
     /// - The row 70 high (a border of 1, a padding of 16, and the title's 20 and the description's 16 high lines, above the least
@@ -49,7 +51,10 @@ public sealed class FluentSettingsTests
                     .Width(600);
                 return Column(row);
             },
-            Options(Light)
+            Options(Light) with
+            {
+                Renderer = () => new WarpRenderer(),
+            }
         );
         _ = app.PumpAndSettle();
 
@@ -67,8 +72,8 @@ public sealed class FluentSettingsTests
         Assert.Equal(17f, title.X - box.X);
         Assert.Equal(17f, box.X + box.Width - (control.X + control.Width));
         Assert.True(control.Y < title.Y + title.Height);
-        Assert.Equal(((Color?)c.ColorNeutralForeground1, 14f), (app.Tree.Nodes.GetRef(header.Node).Text!.Color, FontSizeOf(app, header)));
-        Assert.Equal(((Color?)c.ColorNeutralForeground2, 12f), (app.Tree.Nodes.GetRef(description.Node).Text!.Color, FontSizeOf(app, description)));
+        Assert.Equal((c.ColorNeutralForeground1, 14f), (FluentStateGroupTests.GlyphIn(app, header.Node), FontSizeOf(app, header)));
+        Assert.Equal((c.ColorNeutralForeground2, 12f), (FluentStateGroupTests.GlyphIn(app, description.Node), FontSizeOf(app, description)));
         Assert.Equal(("Theme", "Pick a theme"), (info.Name, info.Description));
         Assert.Null(app.AccessibilityTree().Find(row.Node));
     }
@@ -122,6 +127,70 @@ public sealed class FluentSettingsTests
         Assert.Equal(title.Y + title.Height + 8, wrapped.Y);
         Assert.True(wide.Y < wideTitle.Y + wideTitle.Height);
         Assert.Equal(17f, widened.X + widened.Width - (wide.X + wide.Width));
+    }
+
+    /// <summary>
+    /// A description longer than the row wraps in the room the part leaves, and the part keeps the width it has beside a short
+    /// description, as in SettingsCard's Auto column (Issue #1584).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of four rows 600 wide titled "Theme": two whose part is the text "Version 1.2.3 of the app" and two
+    ///   whose part is a button of the text "Check for updates now"; of each pair, one described "Short", the other by a text of
+    ///   about 1,400 characters.
+    ///
+    /// Steps:
+    /// - Pump; read the parts' rectangles and the long descriptions' heights.
+    ///
+    /// Expected:
+    /// - Each part as wide and as high beside the long description as beside the short one, its end 17 from the row's end; each
+    ///   long description higher than one line of 16 and ending before its part.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Card_LongDescription_WrapsAndThePartKeepsItsWidth()
+    {
+        string longText = string.Concat(Enumerable.Repeat("A long description of the setting. ", 40));
+        var rows = new Element[4];
+        var parts = new Element[4];
+        var descriptions = new Element[4];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    int index = i;
+                    descriptions[i] = Elements.Text(i % 2 == 0 ? "Short" : longText);
+                    rows[i] = Fluent
+                        .SettingsCard(
+                            Elements.Text("Theme"),
+                            () =>
+                                parts[index] =
+                                    index < 2
+                                        ? Elements.Text("Version 1.2.3 of the app")
+                                        : Fluent.Button(Elements.Text("Check for updates now"), () => { }),
+                            new SettingsCardOptions { Description = descriptions[i] }
+                        )
+                        .Width(600);
+                }
+
+                return Column(rows);
+            },
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        for (int i = 0; i < 4; i += 2)
+        {
+            Rect row = Absolute(app, rows[i + 1].Node);
+            Rect shortPart = Absolute(app, parts[i].Node);
+            Rect longPart = Absolute(app, parts[i + 1].Node);
+            Rect description = Absolute(app, descriptions[i + 1].Node);
+            Assert.Equal((shortPart.Width, shortPart.Height), (longPart.Width, longPart.Height));
+            Assert.Equal(17f, row.X + row.Width - (longPart.X + longPart.Width));
+            Assert.True(description.Height > 16, $"The description is {description.Height} high.");
+            Assert.True(description.X + description.Width <= longPart.X, $"The description ends at {description.X + description.Width}.");
+        }
     }
 
     /// <summary>
@@ -187,7 +256,7 @@ public sealed class FluentSettingsTests
     /// - A wrapped app in high contrast of a row titled "Accounts" whose action does nothing.
     ///
     /// Steps:
-    /// - Pump; read the row's fill, border, and hovered look, and the title's color.
+    /// - Pump; read the row's fill, border, and hovered look, and the color the frame draws the title in.
     ///
     /// Expected:
     /// - The fill colorBrandBackground (ButtonFace), the border and the title colorNeutralForegroundOnBrand (ButtonText), and
@@ -206,7 +275,10 @@ public sealed class FluentSettingsTests
                 row = Fluent.SettingsCard(title = Elements.Text("Accounts"), null, new SettingsCardOptions { OnClick = () => { } }).Width(600);
                 return Column(row);
             },
-            Options(HighContrast)
+            Options(HighContrast) with
+            {
+                Renderer = () => new WarpRenderer(),
+            }
         );
         _ = app.PumpAndSettle();
 
@@ -214,7 +286,7 @@ public sealed class FluentSettingsTests
 
         Assert.Equal(c.ColorBrandBackground, visual.Background!.Value);
         Assert.Equal(c.ColorNeutralForegroundOnBrand, visual.BorderPaint!.Value);
-        Assert.Equal(c.ColorNeutralForegroundOnBrand, app.Tree.Nodes.GetRef(title.Node).Text!.Color);
+        Assert.Equal(c.ColorNeutralForegroundOnBrand, FluentStateGroupTests.GlyphIn(app, title.Node));
         Assert.Equal(
             new PaintStyle
             {
@@ -223,6 +295,167 @@ public sealed class FluentSettingsTests
                 Foreground = c.ColorBrandBackgroundHover,
             },
             visual.States!.Hovered
+        );
+    }
+
+    /// <summary>
+    /// A disabled settings row draws its title, its description, and its chevron in colorNeutralForegroundDisabled, by its own mark
+    /// or by an ancestor's, and keeps its fill and its border (SettingsCard.xaml lines 268 to 295; Issue #1095).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of the variant, of three rows that are buttons, titled "Accounts" and described "Sign in": one enabled, one
+    ///   disabled, and one in a disabled column.
+    ///
+    /// Steps:
+    /// - Pump; read the colors the frame draws each row's title, description, and chevron in, and each row's fill and border.
+    ///
+    /// Expected:
+    /// - The enabled row's title and chevron in the title's color and its description in the description's (colorNeutralForeground1
+    ///   and colorNeutralForeground2; in high contrast colorNeutralForegroundOnBrand, ButtonText, for both); the other two rows' in
+    ///   colorNeutralForegroundDisabled; all three rows in colorNeutralCardBackground (ButtonFace) with the same border.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light)]
+    [InlineData(ThemeVariant.Dark)]
+    [InlineData(ThemeVariant.HighContrast)]
+    public async Task DisabledCard_TheTextAndTheChevron_DrawInTheDisabledColor(ThemeVariant variant)
+    {
+        (SystemAppearance os, HighContrastColors? contrast) = variant switch
+        {
+            ThemeVariant.Light => (Light, (HighContrastColors?)null),
+            ThemeVariant.Dark => (Dark, null),
+            _ => (HighContrast, DarkContrast),
+        };
+        FluentColors c = FluentTheme.Create(variant, Density.Standard, null, contrast).Colors;
+        bool high = variant == ThemeVariant.HighContrast;
+        (Color title, Color text, Color fill, Color border) = high
+            ? (c.ColorNeutralForegroundOnBrand, c.ColorNeutralForegroundOnBrand, c.ColorBrandBackground, c.ColorNeutralForegroundOnBrand)
+            : (c.ColorNeutralForeground1, c.ColorNeutralForeground2, c.ColorNeutralCardBackground, c.ColorNeutralStroke2);
+        var rows = new (Element Row, Element Title, Element Description)[3];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                for (int i = 0; i < rows.Length; i++)
+                {
+                    Element header = Elements.Text("Accounts");
+                    Element description = Elements.Text("Sign in");
+                    Element row = Fluent.SettingsCard(header, null, new SettingsCardOptions { Description = description, OnClick = () => { } });
+                    rows[i] = (row, header, description);
+                }
+
+                return Column(rows[0].Row, rows[1].Row.Disabled(true), Column(rows[2].Row).Disabled(true)).Width(600);
+            },
+            Options(os) with
+            {
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        (Color, Color, Color) Drawn(int i) =>
+            (
+                FluentStateGroupTests.GlyphIn(app, rows[i].Title.Node),
+                FluentStateGroupTests.GlyphIn(app, rows[i].Description.Node),
+                FluentStateGroupTests.GlyphIn(app, Chevron(app, rows[i].Row))
+            );
+        Color off = c.ColorNeutralForegroundDisabled;
+
+        Assert.Equal((title, text, title), Drawn(0));
+        Assert.Equal((off, off, off), Drawn(1));
+        Assert.Equal((off, off, off), Drawn(2));
+        Assert.All(rows, r =>
+            Assert.Equal(
+                ((Paint?)fill, (Paint?)border, (Paint?)null, (Paint?)null),
+                (
+                    Visual(app, r.Row).Background,
+                    Visual(app, r.Row).BorderPaint,
+                    Visual(app, r.Row).States!.Disabled?.Background,
+                    Visual(app, r.Row).States!.Disabled?.BorderPaint
+                )
+            )
+        );
+    }
+
+    /// <summary>
+    /// A settings row that is a button draws its title in the row's foreground under the pointer and pressed, and pressed its
+    /// description too; its chevron keeps its color (SettingsCard.xaml lines 207 to 267; Issue #1095).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of a row that is a button, titled "Accounts" and described "Sign in": light, then in high contrast.
+    ///
+    /// Steps:
+    /// - Light: move the pointer onto the row and press it; read the colors the frame draws the title and the description in. High
+    ///   contrast: move the pointer onto the row; read the title's, the description's, and the chevron's.
+    ///
+    /// Expected:
+    /// - Light and pressed: both colorNeutralForeground2 (TextFillColorSecondary). High contrast and hovered: the title
+    ///   colorBrandBackgroundHover (Highlight), the description and the chevron colorNeutralForegroundOnBrand (ButtonText).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ClickableCard_UnderThePointer_TheTitleTakesTheRowsForeground()
+    {
+        FluentColors light = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        FluentColors high = FluentTheme.Create(ThemeVariant.HighContrast, Density.Standard, null, DarkContrast).Colors;
+        var seen = new List<Color>();
+        foreach (bool contrast in new[] { false, true })
+        {
+            Element row = default;
+            Element header = default;
+            Element description = default;
+            await using HeadlessApp app = await HeadlessApp.StartAsync(
+                () =>
+                {
+                    row = Fluent
+                        .SettingsCard(
+                            header = Elements.Text("Accounts"),
+                            null,
+                            new SettingsCardOptions { Description = description = Elements.Text("Sign in"), OnClick = () => { } }
+                        )
+                        .Width(600);
+                    return Column(row);
+                },
+                Options(contrast ? HighContrast : Light) with
+                {
+                    Renderer = () => new WarpRenderer(),
+                }
+            );
+            _ = app.PumpAndSettle();
+            Rect box = app.Frames.WindowBox(row.Node);
+            app.Pointer.Move((int)(box.X + (box.Width / 2)), (int)(box.Y + (box.Height / 2)));
+            if (!contrast)
+            {
+                app.Pointer.Down();
+            }
+
+            _ = app.PumpAndSettle();
+            seen.Add(FluentStateGroupTests.GlyphIn(app, header.Node));
+            seen.Add(FluentStateGroupTests.GlyphIn(app, description.Node));
+            if (contrast)
+            {
+                seen.Add(FluentStateGroupTests.GlyphIn(app, Chevron(app, row)));
+            }
+            else
+            {
+                app.Pointer.Up();
+            }
+
+            _ = app.PumpAndSettle();
+        }
+
+        Assert.Equal(
+            [
+                light.ColorNeutralForeground2,
+                light.ColorNeutralForeground2,
+                high.ColorBrandBackgroundHover,
+                high.ColorNeutralForegroundOnBrand,
+                high.ColorNeutralForegroundOnBrand,
+            ],
+            seen
         );
     }
 
@@ -295,6 +528,188 @@ public sealed class FluentSettingsTests
     }
 
     /// <summary>
+    /// A settings expander's header draws its title in the expander's header color and its description in the description's, and
+    /// its rows below draw theirs as a settings row does; disabled, by the rows' own mark or by the expander's, all of them draw in
+    /// colorNeutralForegroundDisabled (SettingsCard.xaml lines 268 to 295; Issue #1095).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of the variant, of two open expanders 600 wide titled "Sound" and described "Volume", each with two rows below
+    ///   titled "Output" and described "Speakers", the first a button and the second disabled; the second expander disabled.
+    ///
+    /// Steps:
+    /// - Pump; read the colors the frame draws each header's title and description in, and each row's title and description.
+    ///
+    /// Expected:
+    /// - The enabled expander: its title colorNeutralForeground1 (in high contrast ButtonText, colorNeutralForegroundOnBrand) and its
+    ///   description colorNeutralForeground2 (ButtonText); its first row's the same two, and its chevron the title's; its disabled
+    ///   row's colorNeutralForegroundDisabled. The disabled expander: its header's and both rows' colorNeutralForegroundDisabled.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light)]
+    [InlineData(ThemeVariant.Dark)]
+    [InlineData(ThemeVariant.HighContrast)]
+    public async Task Expander_TheHeaderAndTheRows_DrawTheirTextInTheirColors(ThemeVariant variant)
+    {
+        (SystemAppearance os, HighContrastColors? contrast) = variant switch
+        {
+            ThemeVariant.Light => (Light, (HighContrastColors?)null),
+            ThemeVariant.Dark => (Dark, null),
+            _ => (HighContrast, DarkContrast),
+        };
+        FluentColors c = FluentTheme.Create(variant, Density.Standard, null, contrast).Colors;
+        (Color title, Color text) =
+            variant == ThemeVariant.HighContrast
+                ? (c.ColorNeutralForegroundOnBrand, c.ColorNeutralForegroundOnBrand)
+                : (c.ColorNeutralForeground1, c.ColorNeutralForeground2);
+        Color off = c.ColorNeutralForegroundDisabled;
+        var made = new ExpanderNodes[2];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(Expander(out made[0]), Expander(out made[1]).Disabled(true)).Width(600),
+            Options(os) with
+            {
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        Color Glyph(Element e) => FluentStateGroupTests.GlyphIn(app, e.Node);
+        (Color, Color, Color, Color, Color, Color, Color) Drawn(ExpanderNodes n) =>
+            (
+                Glyph(n.Title),
+                Glyph(n.Description),
+                Glyph(n.Clickable.Title),
+                Glyph(n.Clickable.Description),
+                FluentStateGroupTests.GlyphIn(app, Chevron(app, n.Clickable.Row)),
+                Glyph(n.Disabled.Title),
+                Glyph(n.Disabled.Description)
+            );
+
+        Assert.Equal((title, text, title, text, title, off, off), Drawn(made[0]));
+        Assert.Equal((off, off, off, off, off, off, off), Drawn(made[1]));
+    }
+
+    /// <summary>
+    /// In high contrast, under the pointer, a settings expander's header draws its title in Highlight, as the expander's header does,
+    /// and keeps its description in ButtonText; a row below that is a button draws its title in Highlight and keeps its description
+    /// and its chevron in ButtonText (SettingsCard.xaml lines 207 to 267; Issue #1095).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app in high contrast of an open expander 600 wide titled "Sound" and described "Volume", whose first row below,
+    ///   titled "Output" and described "Speakers", is a button.
+    ///
+    /// Steps:
+    /// - Move the pointer onto the header's title; read the colors the frame draws the header's title and description in. Move it
+    ///   onto the row's title; read the row's title's, description's, and chevron's.
+    ///
+    /// Expected:
+    /// - colorBrandBackgroundHover (Highlight) and colorNeutralForegroundOnBrand (ButtonText) for the header; Highlight, ButtonText,
+    ///   and ButtonText for the row.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Expander_InHighContrast_UnderThePointer_TheTitlesTakeHighlight()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.HighContrast, Density.Standard, null, DarkContrast).Colors;
+        ExpanderNodes made = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(Expander(out made)).Width(600),
+            Options(HighContrast) with
+            {
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        MoveOnto(app, made.Title);
+        _ = app.PumpAndSettle();
+        (Color, Color) header = (FluentStateGroupTests.GlyphIn(app, made.Title.Node), FluentStateGroupTests.GlyphIn(app, made.Description.Node));
+        MoveOnto(app, made.Clickable.Title);
+        _ = app.PumpAndSettle();
+        (Color, Color, Color) row = (
+            FluentStateGroupTests.GlyphIn(app, made.Clickable.Title.Node),
+            FluentStateGroupTests.GlyphIn(app, made.Clickable.Description.Node),
+            FluentStateGroupTests.GlyphIn(app, Chevron(app, made.Clickable.Row))
+        );
+
+        Color highlight = c.ColorBrandBackgroundHover;
+        Color buttonText = c.ColorNeutralForegroundOnBrand;
+        Assert.Equal((highlight, buttonText), header);
+        Assert.Equal((highlight, buttonText, buttonText), row);
+    }
+
+    /// <summary>
+    /// A disabled settings row that holds a part draws its title and its description in colorNeutralForegroundDisabled, as one
+    /// without a part does (SettingsCard.xaml lines 268 to 295; Issue #1095).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of the variant, of two rows 600 wide titled "Accounts" and described "Sign in", each holding a button 60 × 32;
+    ///   the second disabled.
+    ///
+    /// Steps:
+    /// - Pump; read the colors the frame draws each row's title and description in.
+    ///
+    /// Expected:
+    /// - The first row's colorNeutralForeground1 and colorNeutralForeground2 (in high contrast ButtonText for both); the second's
+    ///   colorNeutralForegroundDisabled for both.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light)]
+    [InlineData(ThemeVariant.Dark)]
+    [InlineData(ThemeVariant.HighContrast)]
+    public async Task DisabledCard_WithAPart_TheTextDrawsInTheDisabledColor(ThemeVariant variant)
+    {
+        (SystemAppearance os, HighContrastColors? contrast) = variant switch
+        {
+            ThemeVariant.Light => (Light, (HighContrastColors?)null),
+            ThemeVariant.Dark => (Dark, null),
+            _ => (HighContrast, DarkContrast),
+        };
+        FluentColors c = FluentTheme.Create(variant, Density.Standard, null, contrast).Colors;
+        (Color title, Color text) =
+            variant == ThemeVariant.HighContrast
+                ? (c.ColorNeutralForegroundOnBrand, c.ColorNeutralForegroundOnBrand)
+                : (c.ColorNeutralForeground1, c.ColorNeutralForeground2);
+        var rows = new (Element Row, Element Title, Element Description)[2];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                for (int i = 0; i < rows.Length; i++)
+                {
+                    Element header = Elements.Text("Accounts");
+                    Element description = Elements.Text("Sign in");
+                    Element row = Fluent.SettingsCard(
+                        header,
+                        () => Primitive.Button(Box().Width(60).Height(32), () => { }),
+                        new SettingsCardOptions { Description = description }
+                    );
+                    rows[i] = (row, header, description);
+                }
+
+                return Column(rows[0].Row, rows[1].Row.Disabled(true)).Width(600);
+            },
+            Options(os) with
+            {
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        (Color, Color) Drawn(int i) =>
+            (FluentStateGroupTests.GlyphIn(app, rows[i].Title.Node), FluentStateGroupTests.GlyphIn(app, rows[i].Description.Node));
+        Color off = c.ColorNeutralForegroundDisabled;
+
+        Assert.Equal((title, text), Drawn(0));
+        Assert.Equal((off, off), Drawn(1));
+    }
+
+    /// <summary>
     /// A settings expander takes no action of its own: options with one are refused.
     /// </summary>
     /// <remarks>
@@ -337,6 +752,42 @@ public sealed class FluentSettingsTests
         Assert.IsType<ArgumentException>(Assert.Single(app.TakeExceptions()).Exception);
     }
 
+    // An open settings expander titled "Sound" and described "Volume", whose rows below are a button and a disabled row, each titled
+    // "Output" and described "Speakers".
+    private static Element Expander(out ExpanderNodes made)
+    {
+        Element title = Elements.Text("Sound");
+        Element description = Elements.Text("Volume");
+        CardNodes clickable = default;
+        CardNodes disabled = default;
+        Element expander = Fluent.SettingsExpander(
+            Signal.Create(true),
+            title,
+            () => [Card(out clickable, () => { }), Card(out disabled, null).Disabled(true)],
+            null,
+            new SettingsCardOptions { Description = description }
+        );
+        made = new ExpanderNodes(title, description, clickable, disabled);
+        return expander;
+    }
+
+    // Moves the pointer onto the middle of a node.
+    private static void MoveOnto(HeadlessApp app, Element element)
+    {
+        Rect box = app.Frames.WindowBox(element.Node);
+        app.Pointer.Move((int)(box.X + (box.Width / 2)), (int)(box.Y + (box.Height / 2)));
+    }
+
+    // A settings row titled "Output" and described "Speakers".
+    private static Element Card(out CardNodes made, Action? onClick)
+    {
+        Element title = Elements.Text("Output");
+        Element description = Elements.Text("Speakers");
+        Element row = Fluent.SettingsCard(title, null, new SettingsCardOptions { Description = description, OnClick = onClick });
+        made = new CardNodes(row, title, description);
+        return row;
+    }
+
     // The row among an expander's rows that holds a node: its nearest ancestor with a border above it.
     private static NodeHandle Row(HeadlessApp app, NodeHandle node)
     {
@@ -348,6 +799,9 @@ public sealed class FluentSettingsTests
 
         return at;
     }
+
+    // The chevron of a row that is a button: the last child of the row's content.
+    private static NodeHandle Chevron(HeadlessApp app, Element row) => app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(row.Node).FirstChild).LastChild;
 
     private static float FontSizeOf(HeadlessApp app, Element element) => app.Tree.TextStyleOf(element.Node).Size;
 
@@ -363,4 +817,8 @@ public sealed class FluentSettingsTests
 
         return rect;
     }
+
+    private readonly record struct CardNodes(Element Row, Element Title, Element Description);
+
+    private readonly record struct ExpanderNodes(Element Title, Element Description, CardNodes Clickable, CardNodes Disabled);
 }

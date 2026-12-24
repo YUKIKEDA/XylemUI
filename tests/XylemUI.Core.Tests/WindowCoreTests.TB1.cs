@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Text;
 using static XylemUI.Elements;
 using static XylemUI.Tests.FrameDoubles;
@@ -599,6 +600,49 @@ public sealed partial class WindowCoreTests
             Assert.Null(core.HitTestWindowControl(65, 15));
             Assert.Equal(WindowControlArea.Drag, core.HitTestWindowControl(125, 15));
             Assert.Equal(WindowControlArea.Close, core.HitTestWindowControl(145, 15));
+            core.DisposeRoot();
+        });
+
+    /// <summary>
+    /// The surface of a modal popup that fills the window is where it is drawn: its transform moves what stops the point and what
+    /// passes to the title bar (Issue #1187).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The bar, with an anchor that opens a modal popup that fills the window; its content is a surface of 80 x 40 at the top
+    ///   left, with no handler, moved 80 to the right by its transform.
+    ///
+    /// Steps:
+    /// - Open the popup and run the frames; ask the core at (5, 10) and (125, 15).
+    ///
+    /// Expected:
+    /// - Drag at (5, 10), where the surface was laid out and is not drawn; the client area at (125, 15), on the surface as drawn.
+    /// </remarks>
+    [Fact]
+    public void HitTestWindowControl_ModalSurfaceMovedByItsTransform_StopsThePointWhereItIsDrawn() =>
+        ui.Invoke(() =>
+        {
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            (WindowCore core, FakeWindow window) = ConnectedWindow(atlas);
+            Signal<bool>? modal = null;
+            MountBar(core, 1, () =>
+            {
+                modal = Signal.Create(false);
+                Element anchor = Box()
+                    .Popup(
+                        modal,
+                        static () => Box().Width(80).Height(40).Transform(Matrix3x2.CreateTranslation(80, 0)),
+                        new PopupOptions { IsModal = true, Placement = PopupPlacement.Fill }
+                    );
+                core.Tree.SetStyle(anchor.Node, Placed(0, 0, 0, 0));
+                return anchor;
+            });
+
+            modal!.Set(true);
+            RunFrames(window);
+
+            Assert.Equal(WindowControlArea.Drag, core.HitTestWindowControl(5, 10));
+            Assert.Null(core.HitTestWindowControl(125, 15));
             core.DisposeRoot();
         });
 

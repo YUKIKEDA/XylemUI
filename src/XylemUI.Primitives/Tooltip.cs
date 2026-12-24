@@ -111,6 +111,7 @@ public static partial class Primitive
             .OnPassive(PointerEventKind.Move, EventPhase.Bubble, tooltip.AnchorMove)
             .OnPassive(PointerEventKind.Down, EventPhase.Bubble, tooltip.Down)
             .OnPassive(PointerEventKind.Up, EventPhase.Bubble, tooltip.Up)
+            .OnPassive(PointerEventKind.Cancel, EventPhase.Bubble, tooltip.Up)
             .OnPassive(PointerEventKind.Wheel, EventPhase.Bubble, tooltip.Wheel);
     }
 
@@ -228,6 +229,7 @@ public static partial class Primitive
         private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
         private ITimer? _timer;
         private Waiting _waiting;
+        private TimeSpan _dueAt;
         private bool _overAnchor;
         private bool _overTip;
         private bool _pressing;
@@ -381,7 +383,8 @@ public static partial class Primitive
             }
         }
 
-        // The release ends a long press, and hides the tooltip it showed.
+        // The release ends a long press, and hides the tooltip it showed; so does a cancel, after which no release comes (a scroll
+        // took the touch, or the window lost its capture).
         public void Up(in PointerEvent e)
         {
             if (!_pressing && !_shownByPress)
@@ -505,6 +508,7 @@ public static partial class Primitive
         private void Wait(Waiting waiting, TimeSpan delay)
         {
             _waiting = waiting;
+            _dueAt = Now + delay;
             if (delay <= TimeSpan.Zero)
             {
                 Elapsed();
@@ -536,6 +540,8 @@ public static partial class Primitive
             }
         }
 
+        private TimeSpan Now => _tree.Time.GetElapsedTime(0);
+
         // The timer may fire on another thread: its work runs on the UI thread.
         private void Tick()
         {
@@ -548,8 +554,15 @@ public static partial class Primitive
             Elapsed();
         }
 
+        // A callback posted before this wait started finds time left, and waits for it.
         private void Elapsed()
         {
+            if (_waiting != Waiting.None && TimerWait.Left(_dueAt, Now) is { } left)
+            {
+                Wait(_waiting, left);
+                return;
+            }
+
             Waiting waiting = _waiting;
             _waiting = Waiting.None;
             switch (waiting)

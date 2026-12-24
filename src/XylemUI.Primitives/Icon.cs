@@ -92,7 +92,7 @@ public static partial class Primitive
             _ = icon.Foreground(c);
         }
 
-        IconsOf.GetValue(tree, static _ => new IconMarks()).Add(tree, icon.Node, ownColor: color is not null);
+        IconsOf.GetValue(tree, static made => new IconMarks(made)).Add(icon.Node, ownColor: color is not null);
 
         return icon.Accessible(
             label is null ? new AccessibilityInfo { Excluded = true } : new AccessibilityInfo { Role = SemanticsRole.Image, Name = label }
@@ -127,13 +127,16 @@ public static partial class Primitive
     }
 
     /// <summary>
-    /// Returns a count of the icons made in a node's tree by <see cref="Icon"/>, which goes up with each one (design §13.1, "テーマ"):
-    /// a theme that sizes, spaces, or colors the icons under a part reads it in the effect that does, so that an icon the app adds
-    /// later, as a <c>Show</c> in the content makes one, is dressed when it is made, not at the part's next change.
+    /// Returns a count that goes up when icons are made under a node by <see cref="Icon"/> (design §13.1, "テーマ"): a theme that
+    /// sizes, spaces, or colors the icons under a part reads it in the effect that does, so that an icon the app adds later, as a
+    /// <c>Show</c> in the content makes one, is dressed when it is made, not at the part's next change. Icons made in one batch or
+    /// flush count once, when its effects have run and the icons are where they belong; an icon elsewhere in the tree does not count
+    /// (Issue #1614). An icon that moves to another parent is no new icon: the part it moves to dresses it at its next change.
     /// </summary>
-    /// <param name="root">A node of the tree.</param>
-    /// <returns>The count; 0 before the first icon, and for a node with no tree.</returns>
-    internal static int IconsMade(Element root) => root.Tree is { } tree ? IconsOf.GetValue(tree, static _ => new IconMarks()).Made.Get() : 0;
+    /// <param name="root">The node whose subtree is watched, itself included.</param>
+    /// <returns>The count; 0 before the first icon made after the first read, and for a node with no tree.</returns>
+    internal static int IconsMade(Element root) =>
+        root.Tree is { } tree ? IconsOf.GetValue(tree, static made => new IconMarks(made)).MadeUnder(root.Node).Get() : 0;
 
     /// <summary>
     /// Sets the size of each icon under a node, made by <see cref="Icon"/> (design §13.1, "テーマ"): Fluent's tab draws its icon 20
@@ -172,8 +175,10 @@ public static partial class Primitive
     /// </summary>
     /// <param name="root">The node whose subtree is searched, itself included.</param>
     /// <param name="gap">The gap, finite and at or above 0.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="gap"/> is negative or not a finite number.</exception>
     internal static void GapIcons(Element root, float gap)
     {
+        _ = ThemeLayout.CheckGap(gap, nameof(gap));
         if (root.Tree is not { } tree || !tree.Nodes.IsAlive(root.Node) || !IconsOf.TryGetValue(tree, out IconMarks? marks) || marks.Count == 0)
         {
             return;
@@ -189,7 +194,7 @@ public static partial class Primitive
             if (marks.Contains(child, out _))
             {
                 ref readonly LayoutStyle style = ref tree.Nodes.GetRef(node).Layout.Style;
-                if (style.Algorithm.WithGap(gap) is { } spaced)
+                if (style.Algorithm.WithGap(gap) is { } spaced && !ReferenceEquals(spaced, style.Algorithm))
                 {
                     tree.SetStyle(node, style with { Algorithm = spaced });
                 }
@@ -286,7 +291,7 @@ public static partial class Primitive
             return;
         }
 
-        IconMarks marks = IconsOf.GetValue(tree, static _ => new IconMarks());
+        IconMarks marks = IconsOf.GetValue(tree, static made => new IconMarks(made));
         if (!collapse)
         {
             if (marks.Collapsed.Count > 0)
@@ -371,9 +376,21 @@ public static partial class Primitive
         private const int FirstSweep = 64;
 
         private readonly Dictionary<NodeHandle, bool> _icons = [];
-        private int _sweepAt = FirstSweep;
 
-        internal IconMarks() { }
+        // The parts that dress the icons under them, by their nodes, each with the count its effect reads (IconsMade); and the icons
+        // made since the parts were told last.
+        private readonly Dictionary<NodeHandle, Signal<int>> _parts = [];
+        private readonly List<NodeHandle> _untold = [];
+        private readonly UiTree _tree;
+        private readonly Action _tell;
+        private int _sweepAt = FirstSweep;
+        private int _sweepPartsAt = FirstSweep;
+
+        internal IconMarks(UiTree tree)
+        {
+            _tree = tree;
+            _tell = Tell;
+        }
 
         public int Count => _icons.Count;
 
@@ -385,32 +402,75 @@ public static partial class Primitive
 
         public HashSet<NodeHandle> Kept { get; } = [];
 
-        // The count of icons made, which IconsMade reads; it is written as the icon is made, so a theme's effect that reads it runs
-        // after the icon's builder.
-        public Signal<int> Made { get; } = Signal.Create(0);
-
-        private int _made;
-
         public bool Contains(NodeHandle node, out bool ownColor) => _icons.TryGetValue(node, out ownColor);
 
-        public void Add(UiTree tree, NodeHandle node, bool ownColor)
+        // The count of a part. A part whose node was removed is dropped as a removed icon is.
+        public Signal<int> MadeUnder(NodeHandle part)
+        {
+            if (_parts.TryGetValue(part, out Signal<int>? made))
+            {
+                return made;
+            }
+
+            if (_parts.Count >= _sweepPartsAt)
+            {
+                foreach (KeyValuePair<NodeHandle, Signal<int>> old in _parts)
+                {
+                    if (!_tree.Nodes.IsAlive(old.Key))
+                    {
+                        _ = _parts.Remove(old.Key);
+                    }
+                }
+
+                _sweepPartsAt = Math.Max(FirstSweep, _parts.Count * 2);
+            }
+
+            return _parts[part] = Signal.Create(0);
+        }
+
+        public void Add(NodeHandle node, bool ownColor)
         {
             if (_icons.Count >= _sweepAt)
             {
                 foreach (KeyValuePair<NodeHandle, bool> icon in _icons)
                 {
-                    if (!tree.Nodes.IsAlive(icon.Key))
+                    if (!_tree.Nodes.IsAlive(icon.Key))
                     {
                         _ = _icons.Remove(icon.Key);
                     }
                 }
 
-                _ = Collapsed.RemoveWhere(node => !tree.Nodes.IsAlive(node));
+                _ = Collapsed.RemoveWhere(node => !_tree.Nodes.IsAlive(node));
                 _sweepAt = Math.Max(FirstSweep, _icons.Count * 2);
             }
 
             _icons[node] = ownColor;
-            Made.Set(++_made);
+            if (_parts.Count > 0)
+            {
+                _untold.Add(node);
+                if (_untold.Count == 1)
+                {
+                    ReactiveRuntime.WhenSettled(_tell);
+                }
+            }
+        }
+
+        // Adds one to the count of each part above an icon made since the last time. The flush's effects have run, so the icons are
+        // in the content that made them; an icon with no part above it tells nobody.
+        private void Tell()
+        {
+            foreach (NodeHandle icon in _untold)
+            {
+                for (NodeHandle node = icon; !node.IsNone && _tree.Nodes.IsAlive(node); node = _tree.Nodes.GetRef(node).Parent)
+                {
+                    if (_parts.TryGetValue(node, out Signal<int>? made))
+                    {
+                        made.Set(made.Peek() + 1);
+                    }
+                }
+            }
+
+            _untold.Clear();
         }
     }
 }

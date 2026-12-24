@@ -16,6 +16,11 @@ internal sealed class DateTimeSegments
     private readonly string _pm;
     private readonly int _periodIndex;
 
+    // The text TextOf gave each segment last, given again while the segment's characters are the same: the accessibility tree reads
+    // a segment's text each time it writes the segment's node, which a move of the focus does with no change of the value (Issue
+    // #1537).
+    private readonly string?[] _texts;
+
     // The digits typed into the segment that has the focus since it took the focus or a key other than a digit changed it.
     private int _typed;
 
@@ -75,6 +80,7 @@ internal sealed class DateTimeSegments
         }
 
         _segments = [.. segments];
+        _texts = new string?[_segments.Length];
     }
 
     /// <summary>
@@ -150,12 +156,25 @@ internal sealed class DateTimeSegments
     /// segment writes nothing.
     /// </summary>
     /// <param name="segment">The segment's index.</param>
-    /// <returns>The text, or <see langword="null"/> while the segment is empty.</returns>
+    /// <returns>The text, or <see langword="null"/> while the segment is empty: the same string as the last time while the text is
+    /// the same, so that reading it again allocates nothing.</returns>
     public string? TextOf(int segment)
     {
         Span<char> text = stackalloc char[32];
         int length = WriteText(segment, text);
-        return length == 0 ? null : new string(text[..length]);
+        if (length == 0)
+        {
+            return null;
+        }
+
+        string? kept = _texts[segment];
+        if (kept is null || !text[..length].SequenceEqual(kept))
+        {
+            kept = new string(text[..length]);
+            _texts[segment] = kept;
+        }
+
+        return kept;
     }
 
     /// <summary>
