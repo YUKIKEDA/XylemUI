@@ -3,39 +3,56 @@ using System.Numerics;
 namespace XylemUI;
 
 /// <summary>
-/// Counts how often the edges of an outline turn around a point (design §5.0, "The API of paths").
+/// Counts how often the edges of an outline turn around a point, and whether the point is on one of them (design §5.0, "The API of
+/// paths").
 /// </summary>
 /// <param name="point">The point.</param>
 internal struct PathWinding(Vector2 point) : IEdgeSink
 {
-    /// <summary>
-    /// Gets the number of turns of the edges so far; it means something once the outline is closed.
-    /// </summary>
-    public int Turns { get; private set; }
+    private int _turns;
+    private bool _isOnEdge;
 
     /// <summary>
-    /// Returns what an edge adds to the turns around a point: 1 or −1 when it crosses the point's height at the point or left of it, and
-    /// 0 when it does not. A closed shape so contains its top and left edges, and not its bottom and right ones.
+    /// Returns whether the point is inside the outline or on one of its edges, once the outline is closed.
     /// </summary>
-    /// <param name="from">The start of the edge.</param>
-    /// <param name="to">The end of the edge.</param>
-    /// <param name="point">The point.</param>
-    /// <returns>1, 0, or −1.</returns>
-    public static int Crossing(Vector2 from, Vector2 to, Vector2 point)
+    /// <param name="fillRule">Which turns are inside.</param>
+    /// <returns><see langword="true"/> when the point is inside.</returns>
+    public readonly bool IsInside(FillRule fillRule) => _isOnEdge || (fillRule == FillRule.EvenOdd ? (_turns & 1) != 0 : _turns != 0);
+
+    /// <inheritdoc/>
+    public void Add(Vector2 from, Vector2 to)
     {
         bool isFromAbove = from.Y <= point.Y;
         if (isFromAbove == to.Y <= point.Y)
         {
-            return 0;
+            // No crossing of the point's height, but a flat edge or the lower end of one may lie on the point.
+            if (from.Y == point.Y && to.Y == point.Y)
+            {
+                _isOnEdge |= MathF.Min(from.X, to.X) <= point.X && point.X <= MathF.Max(from.X, to.X);
+            }
+            else
+            {
+                _isOnEdge |= from == point || to == point;
+            }
+
+            return;
         }
 
         // In double, so that a point near a long line falls on its right side.
         double x = (double)to.X - from.X;
         double y = (double)to.Y - from.Y;
         double side = (x * ((double)point.Y - from.Y)) - (((double)point.X - from.X) * y);
-        return isFromAbove ? (side <= 0 ? 1 : 0) : (side >= 0 ? -1 : 0);
+        if (side == 0)
+        {
+            _isOnEdge = true;
+        }
+        else if (isFromAbove)
+        {
+            _turns += side < 0 ? 1 : 0;
+        }
+        else
+        {
+            _turns -= side > 0 ? 1 : 0;
+        }
     }
-
-    /// <inheritdoc/>
-    public void Add(Vector2 from, Vector2 to) => Turns += Crossing(from, to, point);
 }

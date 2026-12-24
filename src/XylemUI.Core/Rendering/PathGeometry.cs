@@ -133,7 +133,7 @@ public sealed class PathGeometry
         StrokeValues.Check(stroke, nameof(stroke));
         PathLines lines = Lines();
         return lines.IsNear(point, StrokeValues.Reach(stroke))
-            && StrokeOutline<PathWinding>.Write(lines, Points, stroke, new PathWinding(point)).Turns != 0;
+            && StrokeOutline<PathWinding>.Write(lines, Points, stroke, new PathWinding(point)).IsInside(FillRule.NonZero);
     }
 
     /// <summary>
