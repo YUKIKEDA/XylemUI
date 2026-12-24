@@ -1162,11 +1162,11 @@ internal sealed partial class WindowFrames
 
         // A Show's part on its way in or out: its own opacity times how far in it is, scaled about its center toward its scale when
         // out, and moved toward where it is when out, by its own size for an offset in parts of it (design §2.14, "Extending
-        // ShowMotion").
+        // ShowMotion"). Along a curve that goes below 0 the scale and the offset go past their ends; the opacity stops at 0.
         if (visual.Presence < 1)
         {
             float presence = visual.Presence;
-            opacity *= presence;
+            opacity *= MathF.Max(0, presence);
             float scale = visual.PresenceScale + ((1 - visual.PresenceScale) * presence);
             if (scale != 1)
             {

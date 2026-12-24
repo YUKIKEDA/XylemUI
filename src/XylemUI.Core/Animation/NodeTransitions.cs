@@ -16,17 +16,19 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
     private static readonly Func<Color?, Color?, float, Color?> LerpForeground = static (a, b, t) =>
         a is { } from && b is { } to ? Lerp(from, to, t) : (t < 0.5f ? a : b);
 
-    private static readonly Func<float, float, float, float> LerpFloat = static (a, b, t) => a + ((b - a) * t);
+    // A curve may go past 0 to 1 and back (Curve.CubicBezier). A transform and a shadow's offset and spread go past their ends with
+    // it; a value that has a range stops at the range's ends: an opacity, a color's channels, a corner radius, and a blur.
+    private static readonly Func<float, float, float, float> LerpOpacity = static (a, b, t) => Math.Clamp(a + ((b - a) * t), 0, 1);
 
     private static readonly Func<Matrix3x2?, Matrix3x2?, float, Matrix3x2?> LerpTransform = static (a, b, t) =>
         Matrix3x2.Lerp(a ?? Matrix3x2.Identity, b ?? Matrix3x2.Identity, t);
 
     private static readonly Func<CornerRadii, CornerRadii, float, CornerRadii> LerpRadii = static (a, b, t) =>
         new(
-            a.TopLeft + ((b.TopLeft - a.TopLeft) * t),
-            a.TopRight + ((b.TopRight - a.TopRight) * t),
-            a.BottomRight + ((b.BottomRight - a.BottomRight) * t),
-            a.BottomLeft + ((b.BottomLeft - a.BottomLeft) * t)
+            Radius(a.TopLeft, b.TopLeft, t),
+            Radius(a.TopRight, b.TopRight, t),
+            Radius(a.BottomRight, b.BottomRight, t),
+            Radius(a.BottomLeft, b.BottomLeft, t)
         );
 
     private static readonly Func<BoxShadow?, BoxShadow?, float, BoxShadow?> LerpShadow = static (a, b, t) => Lerp(a, b, t);
@@ -143,7 +145,7 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
         background = _background.Apply(background, now, reduce, LerpPaint);
         borderPaint = _borderPaint.Apply(borderPaint, now, reduce, LerpPaint);
         foreground = _foreground.Apply(foreground, now, reduce, LerpForeground);
-        opacity = _opacity.Apply(opacity, now, reduce, LerpFloat);
+        opacity = _opacity.Apply(opacity, now, reduce, LerpOpacity);
         transform = _transform.Apply(transform, now, reduce, LerpTransform);
         radii = _radii.Apply(radii, now, reduce, LerpRadii);
         shadow = _shadow.Apply(shadow, now, reduce, LerpShadow);
@@ -196,14 +198,13 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
         || _radii.Running
         || _shadow.Running;
 
-    // Each channel, alpha too, rounded.
+    // Each channel, alpha too, rounded and kept in a byte (Flutter's Color.lerp).
     private static Color Lerp(Color a, Color b, float t) =>
-        new(
-            (byte)MathF.Round(a.R + ((b.R - a.R) * t)),
-            (byte)MathF.Round(a.G + ((b.G - a.G) * t)),
-            (byte)MathF.Round(a.B + ((b.B - a.B) * t)),
-            (byte)MathF.Round(a.A + ((b.A - a.A) * t))
-        );
+        new(Channel(a.R, b.R, t), Channel(a.G, b.G, t), Channel(a.B, b.B, t), Channel(a.A, b.A, t));
+
+    private static byte Channel(byte a, byte b, float t) => (byte)Math.Clamp(MathF.Round(a + ((b - a) * t)), 0, 255);
+
+    private static float Radius(float a, float b, float t) => MathF.Max(0, a + ((b - a) * t));
 
     // Two solid colors mix; none is the other's color with no alpha, so a background fades in or out (Flutter's Color.lerp). A
     // gradient on either side changes halfway: a gradient brush cannot be changed, and mixing two would allocate one each frame.
@@ -230,7 +231,7 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
         return new BoxShadow(
             Lerp(from.Color, to.Color, t),
             Vector2.Lerp(from.Offset, to.Offset, t),
-            from.BlurRadius + ((to.BlurRadius - from.BlurRadius) * t),
+            Radius(from.BlurRadius, to.BlurRadius, t),
             from.Spread + ((to.Spread - from.Spread) * t),
             to.Inset
         );
