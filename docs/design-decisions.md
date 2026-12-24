@@ -181,6 +181,7 @@ Rejected:
   - 親の無いノードをすべて根と見なす（取り付ける前の `SetStyle` が根になり、pass が不変条件違反になる）
   - layout 中の例外で pass を止め、残りの要求を捨てる
   - キャッシュを1つにし、測る実行でもノードに書く（Flex の子が毎フレーム外れる。1 万ノードの1か所の変更で 1,605 µs、分けると 21.1 µs）
+  - 高さの内容の keyword（min-content・max-content・fit-content）を、列のフレックスの主軸でだけ数え、ブロック・行の交差軸・絶対配置・グリッドでは初期値にする（Chrome は、どこでも箱を並べた時の中身の高さにする。高さ 30 の子を持つ height 10 の Block で、Chrome は 30、この形は 10。Issue #1820）
   - Flex の既定を Flutter の `Row` / `Column` に合わせる（center 揃え、自動の最小サイズなし。Chrome の期待値をテストに使えず、CSS の知識で予測できない。L1 の Grill）
   - 内容の大きさを、最小・最大の制約とは別の、交差軸の大きさをキーにした問い合わせで求める（Flutter の `getMinIntrinsicWidth` など。入れ子の各段が違う大きさで問い合わせると計算し直し、深い木で計算量が 2 乗になりうる。L1 の Grill。依存しない限りノードに 1 つだけ持つ Chromium の方式は、各ノードを 1 回だけ計算するので L4 で採った。Issue #97）
   - 内容の幅を Taffy の方式のまま測り、キャッシュのキーだけを工夫する（min と max を別々に測る形が残り、Chromium の回数に届かない。Issue #97）
@@ -1471,7 +1472,7 @@ Reason:
   上流（microsoft/fluentui `f9720c35`）のトークンの組のままでは、ホバーと押下の背景もアイコンも `Highlight` になり、アイコンが消える（`highContrastColor.ts` 52〜53・111〜112・122〜123 行目、`useTabStyles.styles.ts` 93〜98・120〜125・158〜167 行目）。上流はこの 2 つの見た目に forced-colors の上書きを持たない。上流が Highlight で塗るタブ（filled-circular）の forced-colors のホバーは、文字とアイコンを `HighlightText` にする（`useTabStyles.styles.ts` 255〜268 行目）。WinUI の TabView のハイコントラストも、ホバーと押下は Highlight の上に HighlightText である（`DocumentTabLooks` に写したもの）。上流から外れるのは前景が見えなくなる 2 つの状態だけで、休みの時は上流のトークンのままである。
 
 Rejected:
-  - B: ブラウザーの強制色を写し、ハイコントラストの transparent と subtle のタブのホバーと押下で背景を Highlight にせず、灰色の指示線（`useTabStyles.styles.ts` 359〜366 行目）だけで示す（選ばれていないタブのホバーも変わり、見た目をトークンで決める §13.2 の方針から外れる。Chromium の強制色の振る舞いは確かめていない）
+  - B: ブラウザーの強制色を写し、ハイコントラストの transparent と subtle のタブのホバーと押下で背景を Highlight にせず、Highlight の指示線（`useTabStyles.styles.ts` 359〜366 行目。灰色なのは、強制色でない時の 346〜358 行目）だけで示す（選ばれていないタブのホバーも変わり、見た目をトークンで決める §13.2 の方針から外れる。Chromium の強制色の振る舞いは確かめていない）
   - C: ハイコントラストでは、選ばれたタブのアイコンにブランドの色を付けず、いつも文字の色にする（休みの時も上流のトークンの値から外れる）
 
 ## 行 B3 のテーマの Stepper と区切り（実装の 7a）
@@ -2611,6 +2612,52 @@ Rejected:
 
 ---
 
+Decision（NavigationView と BreadcrumbBar の Fluent の見た目、行 B5 の実装の 9a、2026-12-22 にオーナーが問い 1〜12 を推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7947844816 と https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7948040131 ）:
+  左の形は Fluent v9 の react-nav の値、上の形は WinUI の値で描く。細い帯の項目は開いた時と同じ高さ 40 で、見出しも高さを残す。上の帯の印は 600 ms で伸びながら滑る。項目の置き場所は `NavigationItemLook.Placement` の 5 つの値で知らせ、子の Flyout と「その他」の面は `NavigationViewOptions.FlyoutPanel` で包む。面と項目の色は `Fluent.Menu` と同じにする。アイコンは線と塗りの 2 つを受ける。ハイコントラストは、選んだ項目の地を Highlight で塗り、印を地の内側に置く。3 段目より深い項目は 1 段ごとに 36 字下げする。設計書 §13.1「ナビゲーションの組」の「テーマ」。
+
+Reason:
+  Q22 の「Fluent v9 を先に写し、無いものだけ WinUI から写す」に沿う。細い帯の高さと見出しは、ペインを開け閉めしても項目が上下に動かないことを優先した。
+
+Rejected:
+  - 細い帯の項目を WinUI の寸法（36、アイコン 16、印 3 × 16）にする（問い 1）
+  - 上の帯の印を、左の形と同じくその場で現す（問い 2）
+  - 行の間を詰めた形を持たない（問い 3）
+  - 置き場所を、はい・いいえの知らせ 2 つで渡す（問い 4）
+  - 面で包む関数を足さない（問い 5）
+  - 選んだ時のアイコンの切り替えをアプリに任せる（問い 6）
+  - ハイコントラストで、印に枠を付けるだけにする（Fluent v9 の形。問い 7）
+  - パンくずの「…」の一覧に WinUI の専用の色を写す（問い 8）
+  - 子の Flyout と「その他」を、左のペインと同じ灰色にする（問い 9）
+  - ハイコントラストの印を地の外側に置いたまま、強調色で塗る（問い 10）
+  - 細い帯で、見出しを高さごと無くす（WinUI の形。項目が上下に動く。問い 11）
+  - 3 段目より深い項目を 1 段ごとに 31 字下げする（WinUI の値。問い 12）
+
+Decision（NavigationView のハイコントラストのホバー、押下、無効。2026-12-23 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7957332174）:
+  ポインタを重ねた項目と押している項目は、地を Highlight で塗る。無効な選択中の項目の印は GrayText にする。
+
+Reason:
+  ホバーと押下は WinUI と同じ形である。印は、塗らない地の上で見えなくなるのを避ける（問い 10 と同じ理由）。
+
+Rejected:
+  - ホバーと押下で地を塗らない
+  - 無効な選択中の項目の印を、WinUI と同じ HighlightText のままにする（地が透明なので、見えないことがある）
+
+Decision（BreadcrumbBar のハイコントラストのホバーと、9a の公開の名前。2026-12-23 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7957714676）:
+  ハイコントラストで重ねた項目は、subtle のボタンと同じく、地を塗って太さ 1 の枠を付ける。`NavigationDensity`・`BreadcrumbSize` の値と、ほかの公開の名前は、設計書 §13.1「ナビゲーションの組」の表のとおりに出す。
+
+Rejected:
+  - 重ねた項目の文字の色だけを変える（WinUI の形）
+  - 既定の大きさだけを出す
+
+Decision（ペインの 2 つの一覧の高さと線。2026-12-22 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7954643707）:
+  高さの分け方は WinUI と同じで、`PaneFooter` の高さを引く。線は高さを取らず、口の名前は `FooterSeparator`。`ScrollBars` を公開する。
+
+Rejected:
+  - 線の口の名前を `FootDivider` にする
+  - 線に高さを取らせる（線を出したことで収まらなくなり、消すと収まる高さができる）
+  - WinUI の計算のまま、`PaneFooter` の高さを引かない（合計がペインの高さを超え、届かない項目ができる）
+  - `ScrollBars` を公開しない
+
 ## メニューとツールバーの組の細部（行 B8）
 
 Decision（設計の PR #1327 の問い 1〜12。2026-12-13 にオーナーがすべて推奨のとおりに選んだ。記録は https://github.com/YUKIKEDA/XylemUI/pull/1327#issuecomment-7665148883 ）:
@@ -2750,7 +2797,7 @@ Rejected:
   - 通知の操作を走らせる既定のキーに zed の `shift-alt-enter` を足す（`assets/keymaps/default-windows.json` 654 行目）（中へは §7.3 の Tab と F6 で入れる。既定の行を増やすと、アプリのキーと重なりうる。問い 10 の (b)）
   - 進み具合に一時停止と誤りの状態を持たせない（色だけでは読み上げに伝わらない。WinUI の ProgressBar は `ShowPaused`・`ShowError` を名前に出す、`controls/dev/ProgressBar/ProgressBarAutomationPeer.cpp` 42〜63 行目。問い 11 の (b)）
   - 不定の時に `Range` を書かないだけにする（Fluent v9、`react-progress/library/src/components/ProgressBar/useProgressBar.tsx` 83〜85 行目）（役と名前だけが読まれ、不定であることが伝わらないと見ている。Narrator では未確認で、確かめることは行 B6 に残す。WinUI は名前の前に状態の文言を付ける、`ProgressBarAutomationPeer.cpp` 57〜59 行目。問い 12 の (b)）
-  - Meter に範囲だけを持たせる、または 0〜1 だけにする（行 CH1 のゲージが色の帯を要る。GTK の `GtkLevelBar` は low・high・full の区切りを持つ、`gtk/gtklevelbar.c` 1052〜1054 行目。問い 13 の (b)・(c)）
+  - Meter に範囲だけを持たせる、または 0〜1 だけにする（行 CH1 のゲージが色の帯を要る。行 CH1 は 2026-12-24 に取りやめたが、区切りは GTK と同じく Meter に残す。GTK の `GtkLevelBar` は low・high・full の区切りを持つ、`gtk/gtklevelbar.c` 1052〜1054 行目。問い 13 の (b)・(c)）
   - TeachingTip の対象を必須にする（WinUI の `Target` は省ける、`controls/dev/TeachingTip/TeachingTip.idl` 104 行目。問い 14 の (b)）
   - TeachingTip の役を WinUI の形（light dismiss がオンなら Window、オフなら Pane、`controls/dev/TeachingTip/TeachingTipAutomationPeer.cpp` 17〜26 行目）にする（同じ部品の役が設定で変わる。WinUI が開いた時に出す通知のイベントは、XylemUI では行 AX5 まで出せない。問い 15 の (b)）
   - 進み具合のダイアログを宣言の形 `ProgressDialog(isOpen, value, onCancel)` にする（閉じる時と取り消しを、アプリが毎回つなぐことになる。問い 16 の (b)）
@@ -3240,7 +3287,7 @@ Rejected:
 
 Decision（出す部品の範囲、D14 の Grill、Issue #169）:
   デスクトップのアプリでよく使う部品を網羅する（設計書 §13.1 の 12 の組）。G1 の前に入れ、G1 はその全部を見せる。
-  編集できる表・チャート・予定表・文書とコードの表示・チャットの UI・ドッキングは、それぞれの行で G1 の後に始める。
+  編集できる表・予定表・文書とコードの表示・チャットの UI・ドッキングは、それぞれの行で G1 の後に始める。
 
 Reason:
   G1 は WinUI 3 Gallery に相当するショーケースで、その Gallery は 19 の組で 126 ページを持つ。13 個の部品では相当しない。
@@ -3540,12 +3587,23 @@ Rejected:
   - Fluent の一覧の Option の見た目にする（問い 2）
   - 端で反対の端へ回る（問い 3）
 
-Decision（チャートの置き場、行 CH1。Grill の 13 巡目、Issue #931）:
+Decision（チャートの置き場、行 CH1。Grill の 13 巡目、Issue #931。2026-12-24 に取りやめた。すぐ下の「チャートを作らない」）:
   チャートは、ほかの部品と同じく Primitives とテーマに置く。ゲージは行 B6 の Meter の見た目、スパークラインは行 B6 の「数値の強調」と同じくテーマだけの部品にする。
 
 Rejected:
   - チャートを別のアセンブリにする（案 a）（使わないコードは NativeAOT が落とすので、実行ファイルの大きさの理由が弱い。別にするなら、その前に Gallery の実行ファイルで大きさを測る。Grill の 13 巡目、Issue #931）
 
+
+Decision（チャートを作らない。2026-12-24 にオーナーが決定、[Issue #1845 のコメント 8014404726](https://github.com/YUKIKEDA/XylemUI/issues/1845#issuecomment-8014404726)）:
+  XylemUI はチャートを作らず、ロードマップの行 CH1 を消す。次の決定は使わない: ゲージを行 B6 の Meter の見た目にする決定（Grill の 11 巡目、Issue #918。ゲージも作らないことは、2026-12-24 にオーナーが「消す」と答えた、[PR #1852 のコメント 8015742707](https://github.com/YUKIKEDA/XylemUI/pull/1852#issuecomment-8015742707)。HyperPlot にもゲージの記述は無い）、チャートの置き場とスパークラインの決定（Grill の 13 巡目、Issue #931、すぐ上）、行 CH1 の Grill の 1 巡目の 4 件（種類の範囲、種類ごとの部品、凡例で強調、矢印キー。Issue #1845）。
+  Meter（行 B6）、描く関数の a11y の子の節（`AccessibleChildren`、行 AX1）、日付の期間の書式（行 B12 と SC1 が使う）は、ほかの行のためにあるので残す。
+
+Reason:
+  オーナーの答え「やっぱりチャートは不要で進めてください」（2026-12-24、[Issue #1845 のコメント 8014404726](https://github.com/YUKIKEDA/XylemUI/issues/1845#issuecomment-8014404726)）。
+
+Rejected:
+  - 行 CH1 の Grill を続け、チャートを Primitives とテーマに置く（Issue #931 の決定。オーナーが取りやめた）
+  - ゲージだけを Meter の見た目として残す（オーナーが「消す」と答えた、PR #1852 のコメント 8015742707。Fluent でもゲージはチャートのパッケージに入る）
 ---
 
 ## アクセシビリティ（UIA）
@@ -4701,6 +4759,8 @@ Rejected:
   - 呼び出しの結果だけで見つける（Avalonia）。止まっている窓が、次の入力まで黒いまま残る。
   - 待ちと間隔のために、スレッドを寝かせる（GPUI の `std::thread::sleep`）。UI スレッドが止まり、入力も止まる。
   - ホストがレンダラを捨てて作り直す。`WindowFrames` の的、ホストの包み、テストの包みを張り直すことになる。
+  - 上限で落としたフレームを、`Draw` から例外で伝える（PR #1615 の提案の、退けた形）。ホストごとに `Present` を飛ばす処理が要る。そのうえ、例外がスケジューラの `catch` に落ちるので、同じ知らせを繰り返さない形にできない。
+  - 落ちた絵を、自分でフレームを頼んで次のフレームで試す（PR #1615 の提案の、退けた形）。上限を超える絵は何度描いても超え、選んでいないタブの絵は描くたびに次のフレームを頼むので、フレームが止まらなくなる。
   - 作り直すたびにシェーダをコンパイルし直す。行 C0 の前は、喪失のたびに約 0.6 秒かかる。
   - 喪失から戻れた時も `ErrorReporting` に知らせる。戻れたことはアプリが手を打つ事柄ではなく、GPUI と WinUI も記録に書くだけである。
   - 行 R1 で、アプリに公開のイベントを足す。今のアプリの絵は CPU の表示リストから描くので、知らせる相手が無い。外部サーフェスの知らせは行 XS1 が作る。
