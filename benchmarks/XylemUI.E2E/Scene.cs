@@ -29,6 +29,9 @@ internal sealed class Scene : IDisposable
     private readonly Font _font;
     private readonly TextShaper _shaper = new();
     private readonly TextLanguage _japanese = TextLanguage.FromTag("ja");
+
+    // The text scales between frames of the "pinch-steps" scene (row R13).
+    private readonly ScaleMotion _motion = new();
     private readonly TextContext? _text;
     private readonly Win32PlatformApp? _app;
 
@@ -195,6 +198,12 @@ internal sealed class Scene : IDisposable
         if (scopes.StartsWith("avatars", StringComparison.Ordinal))
         {
             BuildAvatars(frame, scopes, nested);
+            return;
+        }
+
+        if (scopes is "pinch" or "pinch-steps")
+        {
+            BuildPinch(frame, scopes == "pinch-steps");
             return;
         }
 
@@ -378,6 +387,34 @@ internal sealed class Scene : IDisposable
         }
 
         List.ResolveGlyphs(Atlas);
+    }
+
+    // 40 lines of the line repeated three times, at 16 px, in a scale about the top left that goes from 1 to 4 in 60 frames and
+    // back in 60, a new scale each frame, as a pinch moves (row R13, design §5.0.3, "拡大が動く文字"). With `steps`, the list has the
+    // window's motion, which draws the moving text at the steps of 2^(1/4) above the scale; without, at the scale.
+    private void BuildPinch(int frame, bool steps)
+    {
+        Atlas.BeginFrame();
+        List.Reset(Window.ScaleFactor);
+        List.Motion = steps ? _motion : null;
+        _motion.Begin(TimeSpan.FromSeconds(frame / 60.0));
+        List.DrawingNode(default);
+        List.FillRect(0, 0, 40, 40, MarkerNow);
+        int phase = frame % 120;
+        float zoom = 1 + (3f * (phase < 60 ? phase : 120 - phase) / 60);
+        List.PushTransform(System.Numerics.Matrix3x2.CreateScale(zoom, new System.Numerics.Vector2(60, 60)));
+        for (int line = 0; line < 40; line++)
+        {
+            float x = 60;
+            for (int k = 0; k < 3; k++)
+            {
+                x += List.DrawText(_shaper.Shape(_font, Line, _japanese), _font, 16, Atlas, x, 80 + (line * 20), Color.FromRgb(0xE8E8E8));
+            }
+        }
+
+        List.Pop();
+        List.ResolveGlyphs(Atlas);
+        _motion.EndWindowBuild();
     }
 
     // A list of `count` avatars of Fluent v9's size 32 (row R11, docs/benchmarks/r11-clip-out.md): each a filled circle of radius 16

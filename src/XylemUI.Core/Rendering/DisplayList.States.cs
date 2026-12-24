@@ -199,10 +199,12 @@ public sealed partial class DisplayList
             _snap = false;
             _transformed = true;
 
-            // The text is drawn at the larger of the scales along the two axes (Flutter's text_contents.cc lines 216 to 235).
+            // The text is drawn at the larger of the scales along the two axes (Flutter's text_contents.cc lines 216 to 235), or at
+            // the step above it while it moves (design §5.0.3, "拡大が動く文字").
             float scaleX = MathF.Sqrt((total.M11 * total.M11) + (total.M12 * total.M12));
             float scaleY = MathF.Sqrt((total.M21 * total.M21) + (total.M22 * total.M22));
-            _textScale = MathF.Max(scaleX, scaleY);
+            float textScale = MathF.Max(scaleX, scaleY);
+            _textScale = Motion is { } motion && textScale > 0 ? motion.TextScale(_motionNode, _motionOrdinal++, textScale) : textScale;
         }
 
         // A move inside no transform changes nothing the renderer applies; any other change starts a state.
@@ -214,6 +216,22 @@ public sealed partial class DisplayList
         }
 
         UpdateMode();
+    }
+
+    /// <summary>
+    /// Gets or sets the window's text scales between builds, which draw the text of a transform whose scale moves at a step of it
+    /// (design §5.0.3, "拡大が動く文字"); with none, text is drawn at its transform's scale.
+    /// </summary>
+    internal ScaleMotion? Motion { get; set; }
+
+    /// <summary>
+    /// Starts the commands of a node: the transforms it pushes from here are known in <see cref="Motion"/> by it and their order.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    internal void DrawingNode(NodeHandle node)
+    {
+        _motionNode = node;
+        _motionOrdinal = 0;
     }
 
     /// <summary>Gets the record of each state of clips and a transform, in the order they were written.</summary>

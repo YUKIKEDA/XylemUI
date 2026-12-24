@@ -20,7 +20,9 @@
 //                              --nested N rounded clips for nested and nested-heavy, row R4d; --scopes
 //                              avatars|avatars-cutout|avatars-image|avatars-image-rounded draws --nested N avatars with a
 //                              presence badge, over them or in a circle cut out of them, row R11; --images draws each rectangle
-//                              as one of 100 images of 64 x 64 at 16 x 16, row IM1)
+//                              as one of 100 images of 64 x 64 at 16 x 16, row IM1; --scopes pinch|pinch-steps draws 40 lines of
+//                              text in a scale that goes from 1 to 4 and back every 120 frames, each frame at a new scale, at
+//                              its size or at the steps of the window's motion, row R13)
 //                              (--tree draws the plain scene from a UI tree with WindowFrames, row V1b; --no-text leaves
 //                              the line of text out; --hover keeps its boxes still and changes the hover each frame, row V1c;
 //                              --scroll keeps them still in a scroll container and changes its scroll position each frame, row V2;
