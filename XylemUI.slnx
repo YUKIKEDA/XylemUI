@@ -21,6 +21,7 @@
     <Project Path="samples/People/People.csproj" />
     <Project Path="samples/Commands/Commands.csproj" />
     <Project Path="samples/Columns/Columns.csproj" />
+    <Project Path="samples/FlipView/FlipView.csproj" />
     <Project Path="samples/Navigation/Navigation.csproj" />
     <Project Path="samples/TabOverview/TabOverview.csproj" />
     <Project Path="samples/Dialogs/Dialogs.csproj" />
