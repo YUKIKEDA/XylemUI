@@ -944,6 +944,7 @@ public sealed partial class AccessibilityTests
         });
         _ = app.PumpAndSettle();
         AccessibilityTree tree = app.AccessibilityTree();
+
         // The first change finds the nodes around those owned, and the second reads the owners once more, by the states the first wrote.
         Set("b");
         Set("c");
