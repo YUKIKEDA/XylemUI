@@ -5878,12 +5878,12 @@ public static partial class Primitive
 - **文言（決定（実装の PR 3 の問い 1）、2026-12-06、[Issue #995 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/995#issuecomment-7452053075)）:** 「最小化」「最大化」「元に戻す」「閉じる」の 4 つの文言を、行 LC4 の辞書（`src/XylemUI.Primitives/l10n/primitives_en.arb`）に `minimizeButtonLabel`・`maximizeButtonLabel`・`restoreButtonLabel`・`closeButtonLabel` として足した。行 LC4 の規則（§4.11「部品の文言」の「同じ意味のメッセージ」）で Flutter の ARB を見ると、`closeButtonLabel`（`material_en.arb` 180 行目、説明は「閉じるボタンとメニュー項目の名前」）は同じ意味なので、`"x-xylem-flutter": "material"` の印を付けて Flutter の訳（ja は「閉じる」）を取り込む。最小化・最大化・元に戻すは Flutter に同じ意味のキーが無いので、自前のキーとして英語と日本語だけにする（日本語は Windows の OS のボタンの名前と同じ「最小化」「最大化」「元に戻す」）。ほかの言語の窓では英語に戻り、`@@x-xylem-untranslated` に載る。Avalonia はボタンの名前を英語の固定の文字にし（`src/Avalonia.Controls/Chrome/WindowDrawnDecorations.cs` 455〜478 行目）、GPUI（Zed の `crates/platform_title_bar`）は名前を付けない
 - **確かめ方:** §6.0.2「確かめ方」の層 5
 
-**文書とコードの表示（行 DV1、Issue #1841）:** 色分けのある複数行の欄（コードの欄）、コードブロック、文書（Markdown）の表示と、その中の検索・行番号・行へ移動を足す。複数カーソルや折りたたみを持つ本格的なコードエディタは含まない（行 CE1。Issue #868 の決定）。上流は、zed v1.25.3（`crates/` から。GPL なので、見える動きと数だけを使う）、VS Code（microsoft/vscode の main、`src/vs/editor/` から）、Markdig 1.8.0 で読んだ。印の無い文と名前は、すべて提案（オーナーの確認待ち）である。
+**文書とコードの表示（行 DV1、Issue #1841）:** 色分けのある複数行の欄（コードの欄）、コードブロック、文書（Markdown）の表示と、その中の検索・行番号・行へ移動を足す。複数カーソルや折りたたみを持つ本格的なコードエディタは含まない（行 CE1。Issue #868 の決定）。上流は、zed v1.25.3（`crates/` から。GPL なので、見える動きと数だけを使う）、VS Code（microsoft/vscode の main、`src/vs/editor/` から）、Markdig 1.8.0 で読んだ。印の無い文と名前は、すべて提案（オーナーの確認待ち）である。部品の名前 `CodeField` と `DocumentView` は決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018360274)）である。
 
 - **3 つの層（Issue #931 の決定を、型に分けたもの）:**
   - 大きな文字の入れ物 `TextBuffer`（XylemUI.Text）: rope。コードの欄が受ける
   - 文書の形 `Document`（XylemUI.Primitives）: ブロックの木。文書の表示が受ける。行 CT1 と RT1 も使う
-  - 作り手 `MarkdownDocument`（新しいパッケージ `XylemUI.Markdown`）: Markdown の文字から `Document` を作る。Markdig を参照するのはこのパッケージだけで、使わないアプリには入らない（WebView2Loader を `XylemUI.WebView` だけが使うのと同じ形）
+  - 作り手 `MarkdownDocument`（新しいパッケージ `XylemUI.Markdown`）: Markdown の文字から `Document` を作る。別のパッケージにすることは決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018340755)）である。Markdig を参照するのはこのパッケージだけで、使わないアプリには入らない（WebView2Loader を `XylemUI.WebView` だけが使うのと同じ形）
 
 ```csharp
 // XylemUI.Text（行 DV2）
@@ -5977,14 +5977,14 @@ public sealed class MarkdownDocument
 **コードの欄:**
 
 - **描く範囲:** 見える行だけを整形して描く。1 打の費用が文字の全体の長さによらない。折り返さない時の行の高さは 1 つなので、範囲の高さは行の数 × 行の高さで決まる。棒には、部品が自分で範囲を渡す（上の「スクロールの組」の「棒が読むもの」）
-- **長い行:** 既定では折り返さず、横にスクロールする（zed の既定の `soft_wrap` も `none`、`assets/settings/default.json` 1678 行目）。`Wrap = true` で折り返す。その時の、まだ整形していない行の高さは見積もりで持ち、見えた時に直す（§3.4.2 と同じ）。1 行が 10,000 文字を超えたら、その先は描かず「…」を出す。選択・コピー・検索はその先も扱う。VS Code も 10,000 文字で描くのをやめる（`common/config/editorOptions.ts` の `stopRenderingLineAfter`）
+- **長い行:** 既定では折り返さず、横にスクロールする。これは決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018335735)）である（zed の既定の `soft_wrap` も `none`、`assets/settings/default.json` 1678 行目）。`Wrap = true` で折り返す。その時の、まだ整形していない行の高さは見積もりで持ち、見えた時に直す（§3.4.2 と同じ）。1 行が 10,000 文字を超えたら、その先は描かず「…」を出し、選択・コピー・検索はその先も扱う。これも決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018337750)）である。VS Code も 10,000 文字で描くのをやめる（`common/config/editorOptions.ts` の `stopRenderingLineAfter`）
 - **編集:** 選択・キャレット・元に戻す・クリップボード・IME は、§4.7 と §4.9 の決まりと同じである。IME との口 `ITextInputClient` は、範囲を渡して文字を写す形（`CopyText`）なので、rope でも文字の全体を作らずに答えられる。`TextEditor` は `string` を持つので、元に戻すのまとめ方と命令を、入れ物によらない形に分けて両方で使う（写しは作らない）
 - **行の頭:** Enter は、前の行の頭の空白を次の行に写す
 - **Tab（決定（[1 巡目の 2](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014120576)））:** Tab は字下げで、Shift+Tab は戻す。Ctrl+M で、Tab が次の部品へ移る形と切り替える。今ある文字の欄（`TextField`）は変えない。zed の既定のキーも Tab と Shift+Tab を字下げに割り当てる（`assets/keymaps/default-windows.json` 65〜66 行目）
   - 選択が 2 行以上にかかる時は、かかる行の全部を字下げする。1 行の中の時は、次の `TabSize` の倍数の桁まで空白を入れる（`IndentWithSpaces = false` ではタブの文字を 1 つ）
   - Ctrl+M の切り替えは欄ごとに持ち、切り替えた時に「Tab キーで次の部品へ移動します」「Tab キーで字下げします」を行 AX5 の知らせで読み上げる
   - 読むだけの欄では、Tab はいつも次の部品へ移る
-- **行番号:** 既定で出す。zed の既定も出す（`assets/settings/default.json` 750 行目）。選択とコピーに入らない。幅は、行の数の桁に合わせる
+- **行番号:** 既定で出す。これは決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018359530)）である。zed の既定も出す（`assets/settings/default.json` 750 行目）。選択とコピーに入らない。幅は、行の数の桁に合わせる
 - **行へ移動:** Ctrl+G で、行の番号を受ける小さな欄を検索の欄と同じ所に出し、Enter でその行の頭へ移る。zed も Ctrl+G である（`default-windows.json` 630 行目）
 
 **キーと動作（提案。名前と文脈も。行 DV3・DV4 が、入れた行を §7「ショートカットと動作」の表へ写す）:** 文脈 `CodeField` と `DocumentView` は部品の箱に付け、`FindBar` と `GoToLineBar` は開いた欄に付ける。コードの欄の文字の編集は、今の `TextField && multiline` の行をそのまま使う。
@@ -6032,11 +6032,11 @@ public sealed class MarkdownDocument
 
 - いちばん外のブロックを、`Id` を鍵にして `VirtualFor` に並べる。長い文書でも、見える分だけを作る。文字を足した時は、変わったブロックだけを作り直す
 - **選択とコピー（決定（[1 巡目の 4](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014122002)））:** Ctrl+C は見えている文字を写す。元の Markdown は、右クリックのメニューの「Markdown としてコピー」で写す。選択は `DocumentPosition` の 2 つで持つので、スクロールで行が消えても残る（`SelectionArea` は木にある葉だけを集めるので、使わない）
-  - ブロックの間は改行 1 つ、表のセルの間はタブ、一覧の印は見えている形（「• 」「1. 」）で写す
+  - ブロックの間は改行 1 つで写す。これは決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018358432)）である。表のセルの間はタブ、一覧の印は見えている形（「• 」「1. 」）で写す
 - **コードブロック:** コードの欄と同じ行の描き方と `LineTokenizer` を使う。言語の名前から tokenizer を引く関数をアプリが `DocumentViewOptions.TokenizerFor` で渡す。折り返さず横にスクロールし、行番号は出さない。高さは中身のとおりで、縦にはスクロールしない
 - **コピーのボタン（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014300423)））:** コードブロックにポインターを乗せた時と、キーボードでボタンに移った時に、右上に出す。最後の入力がタッチの時は、いつも出す。zed の既定も、乗せた時だけである（`markdown/src/markdown.rs` 1758 行目）。押すとコードの全部を写し、2 秒間チェックの印にして「コピーしました」を読み上げる
-- **リンク:** 押すと `DocumentViewOptions.LinkClicked` を呼ぶ。null なら http・https・mailto だけを §6.0 の「URI を開く口」で開く。文書は外から来るので、ほかの種類は既定では開かない
-- **画像:** アプリが `DocumentViewOptions.ImageFor`（番地から画像を返す関数）を渡す。部品はネットワークもファイルも読まない（§5.0.4 と同じ）。null か、返らない時は、代わりの文字を出す
+- **リンク:** 押すと `DocumentViewOptions.LinkClicked` を呼ぶ。null なら http・https・mailto だけを §6.0 の「URI を開く口」で開く。文書は外から来るので、ほかの種類は既定では開かない。この既定は決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018338478)）である
+- **画像:** アプリが `DocumentViewOptions.ImageFor`（番地から画像を返す関数）を渡す。部品はネットワークもファイルも読まない（§5.0.4 と同じ）。これは決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018358944)）である。null か、返らない時は、代わりの文字を出す
 - **a11y:** 全体は Document、見出しは Heading と `Level`、一覧は List と ListItem、コードは Code、表は Table・Row・Cell である。仮想化した並びと同じく、木に載るのは作ったブロックだけなので、読み上げの「全文を読む」は、見えている所の少し先で止まる。§4.4.1「長い文章」が欄について決めた「全部の行の run を出す」とは違う。コードの欄も、10 万文字までは全部の行を、超えたら見える行とその前後の 1,000 行ずつを出す。この差を直す形は、行 DV4 で NVDA で確かめてから問う
 
 **Markdown:**
