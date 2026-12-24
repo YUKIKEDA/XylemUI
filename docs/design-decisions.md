@@ -4836,6 +4836,7 @@ Rejected:
   - CPU で覆う割合を作り、テクスチャに置く（重なる縁の差が、1 万点の折れ線の 95 % 点で 115/255。CPU は 5.5 ms）
   - 同じ形で、重なりを正しく数えるために 1 画素を 16 本の線で走査する（差は 95 % 点で 5.3/255 だが、1,000 点でも CPU が 28 ms かかり、1 フレームを超える）
   - ステンシルで塗ってから覆う（1 画素に 4 点。重ならない形の縁も、差が 95 % 点で 45〜50/255）
+  - 形を CPU で三角形に分け、4 倍の MSAA のテクスチャに描く（GPUI v1.25.3 の形。`crates/gpui/src/path_builder.rs` 257〜330 行目の lyon の分割と、`crates/gpui_windows/src/directx_renderer.rs` 29 行目の `PATH_MULTISAMPLE_COUNT = 4`）。1 画素に 4 点なので、縁の濃さは 5 段階しか無い。オーナーは「GPUI・Flutter と同じ 5 段階」でなく「今の線や円と同じ」を選んだ（https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-7990362366 ）。三角形に分ける時間は測っていない。同じ 4 点の、すぐ上のステンシルの試作は、重ならない縁の差が 95 % 点で 45〜50/255 だった
   - 太い線を、中心の線からの距離で描く（重なる折れ線の差が、1,000 点の 95 % 点で 76/255）
   - 重なる画素を 16 点で調べる（GPU は 2.2 ms に減るが、差が 1 万点の 95 % 点で 15/255 になり、今の直線を超える）
   - 点の列をそのまま描く命令（折れ線の `DrawPolyline`、面の `FillArea`、NaN の点で線を切る決まり）と、点を減らす関数（`PointReduction.MinMax`）を持つ。使う相手はチャートだったが、オーナーがチャートを XylemUI で作らないと決めた。聞いた時の答えは「チャート系はhyperplotというライブラリを作成しているのでそれを利用するつもりです」（https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014468236 ）。ほかの用途の折れ線は、`PathBuilder` で作る
