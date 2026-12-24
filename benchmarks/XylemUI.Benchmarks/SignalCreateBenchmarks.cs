@@ -8,14 +8,19 @@ namespace XylemUI.Benchmarks;
 [MemoryDiagnoser]
 public class SignalCreateBenchmarks
 {
-    private static readonly int[] Items = [1, 2, 3];
+    private readonly int[] _items = [1, 2, 3];
+    private int _value;
 
     [GlobalSetup]
-    public void Setup() => UiThread.Initialize();
+    public void Setup()
+    {
+        UiThread.Initialize();
+        _value = 1;
+    }
 
     [Benchmark(Baseline = true)]
-    public Signal<int> Create() => Signal.Create(0);
+    public Signal<int> Create() => Signal.Create(_value);
 
     [Benchmark]
-    public ListSignal<int, int> CreateList() => Signal.CreateList(Items, static item => item);
+    public ListSignal<int, int> CreateList() => Signal.CreateList(_items, static item => item);
 }

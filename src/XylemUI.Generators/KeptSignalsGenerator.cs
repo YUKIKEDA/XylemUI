@@ -246,6 +246,11 @@ public sealed class KeptSignalsGenerator : IIncrementalGenerator
                     .AppendLine("\")]");
             }
 
+            // Inlined so that a published exe, where IsActive is the constant false, keeps no stub of its own per call: the call
+            // of Signal.Create is all that is left at each place (design §2.13, "発行した exe").
+            _ = text.AppendLine(
+                "        [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]"
+            );
             string literal = SymbolDisplay.FormatLiteral(group.Key, quote: true);
             if (first.List)
             {

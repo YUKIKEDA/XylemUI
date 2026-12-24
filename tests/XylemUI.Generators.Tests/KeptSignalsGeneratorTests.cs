@@ -122,7 +122,8 @@ public sealed partial class KeptSignalsGeneratorTests
     ///
     /// Expected:
     /// - No error. The source has the two interceptors, generic as the methods they replace, each guarded by
-    ///   <c>KeptSignals.IsActive</c> and calling <c>Signal.Create</c> or <c>Signal.CreateList</c> on the other branch.
+    ///   <c>KeptSignals.IsActive</c> and calling <c>Signal.Create</c> or <c>Signal.CreateList</c> on the other branch, and each
+    ///   marked for aggressive inlining, so that a published exe keeps no stub per call (design §2.13, "発行した exe").
     /// </remarks>
     [Fact]
     public void Interceptor_IsGuardedByTheSwitch()
@@ -147,6 +148,15 @@ public sealed partial class KeptSignalsGeneratorTests
 
         Assert.Empty(result.CompilerErrors);
         string source = Assert.Single(result.Sources);
+        Assert.Equal(
+            2,
+            source
+                .Split('\n')
+                .Count(static line =>
+                    line.Trim()
+                    == "[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]"
+                )
+        );
         Assert.Contains(
             "<T>(T value, global::System.Collections.Generic.IEqualityComparer<T>? comparer = null) =>",
             source,

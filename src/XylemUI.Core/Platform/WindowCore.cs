@@ -64,6 +64,7 @@ internal sealed class WindowCore : IDisposable
         _launcher = launcher;
         Tree = new UiTree(text) { Clipboard = clipboard };
         RootNode = Tree.CreateNode(new LayoutStyle());
+        Tree.WindowRoot = RootNode;
     }
 
     /// <summary>
