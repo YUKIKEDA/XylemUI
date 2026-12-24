@@ -75,13 +75,16 @@ internal static partial class LayoutEngine
     /// <param name="leaf">The text and its caches, its content width written.</param>
     internal static void JustifyLines(TextContext context, TextLeaf leaf)
     {
-        if (leaf.Shaped?.Result is not { } result || leaf.LineBreaks is not { Committed: >= 0 } cache)
+        // A leaf that was never justified ends here, with only the cache that holds its content width read: every layout pass asks
+        // this of every text leaf.
+        bool justify = leaf.Alignment == TextAlignment.Justify;
+        if (leaf.LineBreaks is not { Committed: >= 0 } cache || (!justify && !cache.WasJustified) || leaf.Shaped?.Result is not { } result)
         {
             return;
         }
 
         LineBreakEntry entry = cache[cache.Committed];
-        float width = leaf.Alignment == TextAlignment.Justify ? leaf.ContentWidth : float.NaN;
+        float width = justify ? cache.ContentWidth : float.NaN;
         if (width.Equals(entry.JustifiedWidth))
         {
             return;
@@ -96,6 +99,7 @@ internal static partial class LayoutEngine
         if (!float.IsNaN(width))
         {
             result.Justify(entry.Layout, width, context.Breaker);
+            cache.WasJustified = true;
         }
 
         entry.JustifiedWidth = width;

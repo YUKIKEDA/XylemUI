@@ -503,8 +503,8 @@ internal sealed class LineBreakCache
     private Sizes _sizes;
     private long _clock;
 
-    // The count and the committed index, at most Capacity, in a byte each: with the content width the cache stays 136 bytes
-    // (design §3.2, "Memory").
+    // The count and the committed index, at most Capacity, in a byte each: with WasJustified and the content width the cache stays
+    // 136 bytes (design §3.2, "Memory").
     private byte _count;
     private sbyte _committed = -1;
 
@@ -525,6 +525,12 @@ internal sealed class LineBreakCache
         get => _committed;
         private set => _committed = (sbyte)value;
     }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the lines of any entry were ever widened (design §4.12, "Justified text"): only then
+    /// can an entry of a leaf that is not justified have a <see cref="LineBreakEntry.JustifiedWidth"/>.
+    /// </summary>
+    public bool WasJustified { get; set; }
 
     /// <summary>
     /// Gets or sets the width the committed lines are aligned in (<see cref="TextLeaf.ContentWidth"/>, design §4.12).
