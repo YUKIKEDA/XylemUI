@@ -762,6 +762,70 @@ public sealed record LineLayout
   - WARP: 縦と横、`Fill` と `None` と `Center`、見出しのある段の画素
 - **測ること（PR #1555 の提案 13 で決定）:** `XylemUI.E2E` に場面 `linedtiles` を足す。窓も GPU も使わない（場面 `tilegrid` と同じ）。100 万項目で、交差軸の長さが変わるフレーム（並べる範囲のならし直しと、区間の要約の作り直し）、ならし 1 回の時間、遠くへの `ScrollToIndex`、スクロールのフレームの段ごとの時間と割り当て（行を作らないフレームは 0 B）を測る。並べ替えのドラッグの間は、動かす前の並びと置いた後の並びの 2 つを分けるので、ポインターが動くフレームと、置いた後の並びを組み直すフレームの時間と割り当ても測る。比を関数で渡す形と、測る形の両方で測る。NativeAOT の Release で、`bench` の規則のとおり測り、記録は `docs/benchmarks/p02e4-lined-tiles.md` に書く
 
+**メイソンリー（行 P02e5。Grill で、2026-12-23 にオーナーがすべて推奨のとおりに決定、Issue #1788）:** 問いの答えは [Issue #1788 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1788#issuecomment-7998083437) から 8 件ある。どれも、オーナーがセッションの中で尋ねられ、推奨の案を選んだものである。下では、決まった項に「Grill で決定」と書き、答えのコメントを示す。今の決定から導いた項には「導いた」と書き、もとの決定を示す。型と欄の名前と、問いに無い細部は「提案（オーナーの確認待ち）」で、設計の PR の本文に番号を付けて尋ねる。上流は次のコミットで読んだ:
+
+- CSS Grid Layout Module Level 3（csswg-drafts `f0329ecf`、`css-grid-3/Overview.bs`）
+- Chromium（`5d2335bb`、`third_party/blink/renderer/core/layout/grid_lanes/`）
+- Windows Community Toolkit（`CommunityToolkit/Windows` の `6da58ccf`、`components/Primitives/src/StaggeredLayout/`。下では WCT）
+- flutter_staggered_grid_view 0.8.0（`letsar/flutter_staggered_grid_view` の `897a750e`、pub.dev の最新版）
+- AndroidX（`04c70324`）の RecyclerView の `StaggeredGridLayoutManager.java` と、Compose の `compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/lazy/staggeredgrid/`
+
+仮想化したメイソンリーは、WinUI `3f2cbed9`、Flutter 3.47.8 の本体、Avalonia 12.1.4、GTK 4.18.6、GPUI（zed `8dd255c`）に無い（手元の checkout を名前で探した。上の「揃えた段のタイル」の「出す形」も同じ）。Chromium はメイソンリーを持つが、CSS の箱なので、全部の項目を並べる。
+
+列の幅をそろえ、高さの違うタイルを、一番低い列へ順に詰める（写真の一覧、カードの一覧）。下の「列」は、縦の一覧の縦の列で、横にスクロールする一覧では横の行である。主軸と交差軸は上の「タイルの格子」と同じ意味である。項目ごとにキー、Scope、行を持つこと、番号の API が項目の単位であること（P9）、作る範囲、Cached の扱いは、上の「タイルの格子」と同じにする。メイソンリーでは、項目 i の列と位置は、それより前の全部の項目の長さで決まる。遠くの項目の位置の決め方が、ほかの並べ方と違う所である。
+
+```csharp
+// XylemUI.Core に足す。置き場所は導いた（P02e4 の問い 5）。型と欄の名前と既定は提案 1（オーナーの確認待ち）
+public sealed record VirtualOptions
+{
+    // …今の欄…
+    public TileLayout? Tiles { get; init; }
+    public LineLayout? Lines { get; init; }
+    public MasonryLayout? Masonry { get; init; }      // null（既定）なら使わない。値があれば、項目をメイソンリーに並べる
+}
+
+public sealed record MasonryLayout
+{
+    public int? Columns { get; init; }                 // 列の数（1 以上）。MinColumnExtent とどちらか 1 つ
+    public float? MinColumnExtent { get; init; }       // 列の交差軸の最小の長さ。列の数をここから数える
+    public int MaxColumns { get; init; } = int.MaxValue;
+    public float MainSpacing { get; init; }            // 同じ列のタイルの間
+    public float CrossSpacing { get; init; }           // 列と列の間
+    public float FitTolerance { get; init; } = 16;     // 同じ高さとみる差（0 以上、無限も受ける）
+    public Func<int, float, float>? Extent { get; init; }  // 項目 i の主軸の長さを、列の交差軸の長さから返す。NaN なら測る。フレームの道で呼ぶ
+    public Func<int, bool>? FullLine { get; init; }    // 全部の列を占める項目。フレームの道で呼ぶ
+}
+```
+
+- **置き場所（導いた。P02e4 の問い 5、Issue #1554）:** 新しい要素は作らず、`VirtualOptions` に `Tiles`・`Lines` と並ぶ欄を足す。理由は P02e4 と同じで、選択・`FocusIndex`・`ListSignal`・上に残る行の口を 1 つに保つためである。WinUI の ItemsRepeater も並べ方の型を差し替え（`ItemsRepeater.idl` 434・557 行目）、WCT の `StaggeredLayout` も `VirtualizingLayout` の 1 つである（`StaggeredLayout.cs` 13 行目）
+  - **受けない組み合わせ（提案 2）:** `Masonry` を `Tiles` か `Lines` と一緒に渡すと、`ArgumentException` を投げる。`Loop`・`FixedExtent`・内部の `FillsViewport` と `ViewportRows`・`VirtualColumns`・箱の `.Gap()` とも一緒に受けない。理由は上の「タイルの格子」の提案 3 と同じで、長さと間隔の元を 1 つにするためである
+- **列の数と幅（Grill で決定、[コメント 7998085876](https://github.com/YUKIKEDA/XylemUI/issues/1788#issuecomment-7998085876)）:** どの列も同じ幅にする。数は `Columns` で固定するか、`MinColumnExtent` から上の「タイルの格子」の P2 と同じ式 n = floor((W + s) / (m + s)) で数え、1 と `MaxColumns` で抑える。列の幅は c = (W − s(n − 1)) / n である。Compose の `Adaptive` も、最小の長さから floor で数え、1 以上にする（`LazyStaggeredGridCells.kt` 86〜96 行目）。WCT は望む幅から数え、`Fill` で広げる（`StaggeredLayout.cs` 163〜182 行目）。列ごとに幅を変える CSS の形（`grid-template-columns: 1fr 2fr`）は持たない。仮想化した上流のどれにも無い
+- **列の選び方（Grill で決定、[コメント 7998083437](https://github.com/YUKIKEDA/XylemUI/issues/1788#issuecomment-7998083437)）:** 一番低い列に置く。ただし、一番低い列との差が `FitTolerance` 以内の列は同じ高さとみる。同じ高さとみた列のうち、前のタイルを置いた列より後ろの最初の列を選び、無ければ最初の列を選ぶ。CSS の `fit-tolerance` と、置く手順の「自動の配置のカーソル」と同じである（`Overview.bs` 788〜870 行目と 886〜990 行目。Blink は `grid_lanes_running_positions.cc` 120〜157 行目）。CSS の既定 `normal` は 1em で、ここでは 16 にする（CSS の初めの文字の大きさ 16px の 1em）。作者は値を変えられ、0 なら一番低い列だけ（WCT の `StaggeredLayout.cs` 350〜364 行目、flutter_staggered_grid_view の `masonry_cache.dart` 96〜116 行目と同じ）、無限なら列を順に回る。タイルの長さは 0 より下に数えない（`Overview.bs` の手順の 3）
+- **全部の列を占める項目（Grill で決定、[コメント 7998124542](https://github.com/YUKIKEDA/XylemUI/issues/1788#issuecomment-7998124542)）:** `FullLine(i)` が true の項目は、全部の列の一番低い所ではなく一番高い所の下に、交差軸いっぱいに置く。その後は、全部の列がその下から始まる。flutter_staggered_grid_view（`masonry_cache.dart` 100〜114 行目）と Compose（`LazyStaggeredGridSpan.kt` 29〜37 行目の `FullLine` と `SingleLane`）と同じである。2 列や 3 列にまたがる形（CSS の `span n`）は持たない。CSS も、またがるタイルが読む順を後戻りさせる例を書いている（`Overview.bs` 262〜300 行目）。見出しは、上の「タイルの格子」と同じく、この項目で作る
+- **項目の順・Tab の順・読み上げの順（Grill で決定、[コメント 7998120379](https://github.com/YUKIKEDA/XylemUI/issues/1788#issuecomment-7998120379)）:** 項目の番号の順にする。行の節は今の一覧と同じく並びの子で、位置と数の口（`AccessiblePlace`・`AccessibleCount`・`AccessibleParent`）もそのまま使う。CSS も文書の順で置き、見た目の順で読ませたい作者には `reading-flow` を勧める（`Overview.bs` 262〜343 行目）
+- **矢印キー（Grill で決定、[コメント 7998417786](https://github.com/YUKIKEDA/XylemUI/issues/1788#issuecomment-7998417786)）:** 4 つの向きとも、画面で近いタイルへ動く。上下は同じ列の 1 つ前と後のタイルで、左右は隣の列のうち基準の点に一番近いタイルである。基準の点の覚え方と捨て方、候補の選び方（距離、丸めの幅）は、上の「揃えた段のタイル」の GridView の、段をまたぐ矢印と同じで、軸を 90 度替える。横にスクロールする一覧では、縦と横を入れ替える。番号の順で進むのは Tab である。Compose も押した向きの候補を画面の位置で比べ（`compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/focus/TwoDimensionalFocusSearch.kt` 52 行目と 277〜331 行目）、Android の RecyclerView も画面の位置で探し、画面の外の項目を作る時だけ並べる向きに直す（`StaggeredGridLayoutManager.java` 2306〜2316 行目と 2524〜2560 行目）
+- **向き（Grill で決定、[コメント 7998127803](https://github.com/YUKIKEDA/XylemUI/issues/1788#issuecomment-7998127803)）:** 縦と横の両方を持つ。主軸は、箱のスクロールする軸か `VirtualOptions.Axis` の軸である。`Extent` が返すのは主軸の長さで、受けるのは列の交差軸の長さである。WCT は縦だけで、Compose（`LazyStaggeredGridDsl.kt` 80 行目の `LazyVerticalStaggeredGrid` と 273 行目の `LazyHorizontalStaggeredGrid`）と Android（`VERTICAL` と `HORIZONTAL`、`StaggeredGridLayoutManager.java` 59〜61 行目）は両方を持つ
+- **遠くのタイルの位置（Grill で決定、[コメント 7998084654](https://github.com/YUKIKEDA/XylemUI/issues/1788#issuecomment-7998084654)）:** 2 つの道を持つ
+  - **長さの関数の道:** `Extent` があり、並べる所までの全部の項目が NaN でない長さを返す時は、行を作らずに数だけで先頭から順に置き、位置は正確である。flutter_staggered_grid_view の `mainAxisExtentBuilder` と同じで（`sliver_masonry_grid.dart` 13〜16 行目と 460〜476 行目）、そこでは項目の数が分かれば全部を置いて、スクロールの長さも正確にする。ここでも全部を置き、スクロールバーの長さは正確である
+  - **跳んだ先から並べる道:** `Extent` が無い時と、NaN を返した項目がある時は、作った時に測る。遠くへ跳んだ時は、跳んだ先の項目から、全部の列を同じ高さにそろえたとみて前後に並べる。前へ並べる時は、一番高い所から始まる列の上に置く（Android の `getNextSpan`、`StaggeredGridLayoutManager.java` 1999〜2038 行目の逆向きの枝）。並べた項目の列は覚える（Compose の `LazyStaggeredGridLaneInfo.kt` 21〜51 行目、跳ぶ時の始めは `LazyStaggeredGridState.kt` 677〜699 行目と `LazyStaggeredGridScrollPosition.kt` 117〜119 行目）。先頭まで戻って列の始めがそろわない時は、覚えた列を捨てて先頭から並べ直す。そのフレームで、見えている最初の項目を画面の同じ位置に保つ（Compose の `LazyStaggeredGridMeasure.kt` 435〜495 行目。Android は止まった時に動きで直す、`StaggeredGridLayoutManager.java` 62〜94 行目と 266〜310 行目）。使う人には、遠くへ跳んで先頭へ戻ると、タイルが列の間で動くことがある。並べた範囲の外は、測った長さの平均と列の数で見積もる
+  - WCT の形（先頭から全部を作って測る、`StaggeredLayout.cs` 222〜282 行目）は採らない。100 万項目の末尾へ跳ぶと 100 万行を作る
+  - **持つもの（提案 3）:** 測った長さは、上の「揃えた段のタイル」の測った比と同じく、項目のキーで持つ。関数の道は、番号ごとに 4 つの配列を持つ: 始めの位置（double）、長さ（float）、そこまでの一番下（double、そこまでの項目の終わりの最大で、単調に増える）、列（ushort、全部の列を占める項目は印の値）。flutter_staggered_grid_view も同じ 4 つを番号ごとに持つ（`masonry_cache.dart` 26〜31 行目。double で 1 項目 26 B）。長さを持つのは、終わりの位置から引き直すと大きな位置で精度を失うためで（同じファイルの 27〜28 行目の注）、アプリの関数を引き直さずに済むためでもある。配列は分けて持ち、1 項目 22 B で、100 万項目で約 22 MB である（数えた値で、測っていない）
+    - **位置の精度:** 始めとそこまでの一番下は double にする。100 万項目では位置が 2^24（16,777,216）を越え、float では 2 DIP 以上の刻みになる。今の一覧と同じ決まりで、足し上げた長さと位置は double で持ち、行の矩形に置く時に float にする。今の一覧のキーごとの長さの累積の和は `double[]`（`src/XylemUI.Core/Elements/VirtualBlock.cs` 78〜80 行目）、`ListSignal` の一覧の `LengthTree` も double で（`LengthTree.cs` 23・59 行目）、位置は double で足してから float にする（`VirtualBlock.cs` 475〜476 行目の `PositionFrom`）。タイルの格子と揃えた段の区間の要約も、長さを double で持つ（`TileLines.cs` 704 行目の `SegmentSum`）。1 つの項目の長さは小さいので float のままにする
+    - 番号から位置は、始めと長さと列を読む。位置から番号は、そこまでの一番下で二分探索する（同じファイルの 154〜177 行目と同じ形）。始めの位置は単調でないので、探索には使えない
+    - 途中の番号 i から並べ直す時（挿入・削除・長さの変化）は、i より前を後ろから読み、列ごとに最後の項目の終わりと `MainSpacing` から、各列の今の一番下を戻す。全部の列を占める項目に当たったら、まだ戻していない列はその終わりにする（同じファイルの 119〜147 行目の `truncate`）。読むのは、全部の列に 1 つずつ当たるまでである
+    - 列ごとの一番下を N 項目ごとに取っておき、間を関数で並べ直す形は採らない（提案）。1 項目あたりのメモリは減るが、位置から番号を引くたびに、その区間の関数を呼び直す
+- **途中に足した・消した・並べ替えた時（Grill で決定、[コメント 7998122004](https://github.com/YUKIKEDA/XylemUI/issues/1788#issuecomment-7998122004)）:** 変わった番号から後ろを全部並べ直す。見えている最初の項目は、今の一覧のスクロールの基準（キーと、その始めからのずれ）で、画面の同じ位置に保つ。WCT は変わった番号から後ろを捨てて置き直し（`StaggeredLayout.cs` 111〜140 行目）、Android も変わった番号から後ろの列を忘れる（`StaggeredGridLayoutManager.java` 1568 行目の `invalidateAfter`）。後ろの列を保つ形は採らない。前の長さで後ろの位置が決まるので、保った列と前の変化が食い違う
+- **作ったタイルの長さが見積もりと違った時（導いた。今の一覧のスクロールの基準、上の「スクロールの基準」）:** 違った項目から後ろを並べ直し、見えている最初の項目を画面の同じ位置に保って、スクロールの位置の数を直す。flutter_staggered_grid_view も、見えている最初の項目を基準にしてスクロールの位置を直す（`sliver_masonry_grid.dart` 264〜359 行目）。WCT は後ろを置き直すだけで、見えている項目を保たない（`StaggeredLayout.cs` 269〜275 行目）。作ったタイルは、上の「揃えた段のタイル」の「作ったタイルの測り直し」と同じく、行を layout するたびに主軸を決めない制約で測り直す
+- **列の数か幅が変わるリサイズ（提案 4）:** 作ったタイルは作り直さず、Scope も残し、置き直すだけにする（上の「タイルの格子」の P10 と同じ）。関数の道は全部を置き直す。測る道は、測った長さを捨てる（列の幅で長さが変わるため。WCT も幅が変わると全部を捨てる、`StaggeredLayout.cs` 184〜188 行目）。見えている最初の項目を基準に、跳んだ先から並べる道で並べ直す
+- **GridView（提案 5）:** 行 B4 の GridView の 4 つの overload に、`MasonryLayout masonry` を受ける 4 つを足す。役、選択、見出し、並べ替えは今の GridView と同じで、矢印キーは上の規則である。並べ替えの途中は、上の「揃えた段のタイル」の問い F と同じく、置いた後の並びを見せ、置く位置は動かす前の並びで読む
+- **時期（提案 6）:** 上の「揃えた段のタイル」と同じく、設計はこの PR で決め、実装は v1 の部品の行（B1〜B12）の後に入れる
+- **割り当て:** 行を作らないフレーム（スクロール、範囲の中のホイール）は 0 B である。並べる配列は使い回し、足りなくなった時だけ広げる
+- **確かめ方:**
+  - Core（ヘッドレス）: 列の数と幅。`FitTolerance` の 0・16・無限での列の選び方とカーソル（CSS の `Overview.bs` 788〜870 行目の例の 4 列で、1 列目が 4 列目よりわずかに高い時、16 では 1 列目、0 では 4 列目）。`FullLine` の位置。関数の道の正確な位置と、位置と番号の行き来。跳んだ先から並べる道で、遠くへ跳んで先頭へ戻った時に並べ直し、見えている最初の項目が画面の同じ位置にあること。挿入・削除・並べ替えで後ろを並べ直し、見えている項目が動かないこと。測った長さの違い。縦と横。受けない組み合わせの例外。行を作らないスクロールのフレームが割り当てないこと（Zero-Alloc のテスト）
+  - Primitives: GridView の 4 つの向きの矢印（列の中と隣の列の基準の点）、横の一覧で入れ替わること、Tab と読み上げの番号の順
+  - WARP: 縦と横、`FullLine` の見出しの画素
+- **測ること（提案 7）:** `XylemUI.E2E` に場面 `masonry` を足す。窓も GPU も使わない（場面 `tilegrid` と同じ）。100 万項目で、関数の道と測る道の両方について、列の数が変わるリサイズのフレーム、遠くへの `ScrollToIndex`、スクロールのフレームの段ごとの時間と割り当て（行を作らないフレームは 0 B）を測る。関数の道の全部を置き直す時間は、ここで測ってから、1 フレームに収まらなければ設計に戻す。NativeAOT の Release で、`bench` の規則のとおり測り、記録は `docs/benchmarks/p02e5-masonry.md` に書く
+
 ### 3.4.1 スクロール座標系
 
 スクロールバー・マウスホイールで`ScrollOffset`が変化するたびに、可視アイテムすべての`LayoutState.Rect`を書き換えて`Layout`dirtyを立てると、60/120fpsスクロール時に極めて重くなる。
