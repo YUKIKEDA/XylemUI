@@ -208,6 +208,8 @@ public float DrawText(ReadOnlySpan<ShapedGlyph> glyphs, Font font, float size, G
 | 書きかけの輪郭の後の `ArcAround` は、いつも線でつなぐ | [つなぎ](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016661388) |
 | 輪郭が 2 つ以上ある形の長さと位置は、全部をつないだ 1 つの長さで数える | [数え方](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016660487) |
 | 長さの範囲の外の位置は「無い」（`false`） | [範囲の外](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016660951) |
+| 輪郭の境目ちょうどの距離では、次の輪郭の始まりを返す | [境目](https://github.com/YUKIKEDA/XylemUI/pull/1866#issuecomment-8017944399) |
+| 長さ 0 の形は、距離 0 でその点を返す。向きは右 | [長さ 0](https://github.com/YUKIKEDA/XylemUI/pull/1866#issuecomment-8017950558) |
 | 波線の細かさは、線の太さに合わせる | [波線](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016646448) |
 | 切り抜いた要素の読み上げの矩形は、要素の矩形のまま | [読み上げ](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016646898) |
 | 切り抜きの形を書き直したら、アプリが `Clip` をもう一度呼ぶ | [書き直し](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016662333) |
@@ -326,7 +328,8 @@ public delegate void ClipShape(PathBuilder path, Size size);           // size �
 
 - **`Length`（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016660487)）:** 輪郭の長さの和である。閉じた輪郭は、閉じる線も数える
 - **`TryGetPoint`（範囲の外で `false` を返すことはオーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016660951)）:** 始まりからの距離にある点と、進む向き（長さ 1）を返す。輪郭が続く時は、前の輪郭の終わりの次が、次の輪郭の始まりになる。距離が 0 より小さいか `Length` より大きければ `false` を返す。角の上では、後の線の向きを返す
-- **輪郭の境目と、点だけの形（作り手の選択）:** 前の輪郭の終わりと次の輪郭の始まりは同じ距離になるので、次の輪郭の始まりを返す。長さ 0 の形（点だけの円弧など）は、距離 0 でその点を返し、向きは右にする。SVG も、長さ 0 の線の端を右向きに描く
+- **輪郭の境目（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1866#issuecomment-8017944399)）:** 前の輪郭の終わりと次の輪郭の始まりは同じ距離になるので、次の輪郭の始まりを返す
+- **点だけの形（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1866#issuecomment-8017950558)）:** 長さ 0 の形（点だけの円弧など）は、距離 0 でその点を返し、向きは右にする。SVG も、長さ 0 の線の端を右向きに描く
 - **計算の細かさ（作り手の選択）:** 長さと当たりは、曲線を短い直線に分けて計算する。直線と曲線の離れは 0.01 画素までで、形の幅と高さの大きい方の 1 万分の 1 がそれより小さければ、そちらまでにする。1 × 1 の箱に描いたアイコンを拡大しても、粗くならない。点と向きは、直線ではなく元の曲線から求める
 - **円弧の持ち方（作り手の選択）:** 45 度までの 3 次曲線に分けて持つ。離れは半径の 100 万分の 4.3 で、半径 1,000 でも 0.004 画素である。90 度ずつに分けると 0.27 画素になる
 
@@ -365,7 +368,7 @@ public delegate void ClipShape(PathBuilder path, Size size);           // size �
 
 **パス — 当たり判定（塗りと線の両方を調べることは決定。切り抜きの外が押せないことは、この節の「ヒット判定（Q8）」から導いた。ほかの細部も、描いた形のとおりに当てるので導いた）:**
 
-- **`HitRegion(path)`:** 点が塗りの内側なら当たる。`FillRule` に従うので、穴には当たらない。縁の上の点は、上と左だけが当たる（作り手の選択）。並べた形が、同じ点に 2 つ当たらない
+- **`HitRegion(path)`:** 点が塗りの内側なら当たる。`FillRule` に従うので、穴には当たらない。縁の上の点も、4 辺とも当たる。今の矩形と角丸のヒット領域（`DisplayList.Hits.cs` の `Holds`）が、縁からの距離 0 を中とすることから導いた。Flutter と Avalonia が使う Skia も、縁の上の点を中とする（Skia 8df24be6 の `SkPathPriv.cpp` の `Contains`）
 - **`HitRegion(path, stroke)`:** 点が線の内側なら当たる。太さ・端・つなぎ目・破線の全部に従い、破線の隙間には当たらない（Avalonia の `StrokeContains` は `Pen` で太らせた形で調べる、`GeometryImpl.cs` 47〜55 行目）。細い線を押しやすくしたい時は、太い実線の `Stroke` を渡す
 - **`FillContains`・`StrokeContains`:** 同じ計算を、アプリから直接呼べる
 - **変換:** 点を、押した時の変換の逆で形の座標に戻して調べる。平面を潰す変換の中では当たらない

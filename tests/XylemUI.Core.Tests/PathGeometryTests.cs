@@ -670,33 +670,44 @@ public sealed class PathGeometryTests
     }
 
     /// <summary>
-    /// The top and left edges are inside and the bottom and right ones are not, so that shapes side by side share no point.
+    /// A point on an edge or a corner hits, as on the edges of a rectangle's hit region.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A square from (10, 10) to (20, 20), in both directions.
+    /// - A square from (10, 10) to (20, 20), in both directions, and a diamond around (15, 15).
     ///
     /// Steps:
-    /// - Read hits on the four edges, on two corners, and at a point that is not a number.
+    /// - Read hits at the middle of each edge and at each corner, at points beside them, and at a point that is not a number.
     ///
     /// Expected:
-    /// - Those on the top and the left hit, with the corner they share; the others do not.
+    /// - Those on the edges and the corners hit with both rules; those beside them, on the lines the edges lie on among them, do not.
     /// </remarks>
     [Theory]
-    [InlineData("M10 10H20V20H10Z")]
-    [InlineData("M10 10V20H20V10Z")]
-    public void FillContains_OnTheEdges_TakesTopAndLeft(string text)
+    [InlineData("M10 10H20V20H10Z", 0)]
+    [InlineData("M10 10V20H20V10Z", 0)]
+    [InlineData("M15 10L20 15L15 20L10 15Z", 1)]
+    [InlineData("M15 10L10 15L15 20L20 15", 1)]
+    public void FillContains_OnAnEdge_Hits(string text, int isDiamond)
     {
-        PathGeometry path = PathGeometry.Parse(text);
+        foreach (FillRule rule in new[] { FillRule.NonZero, FillRule.EvenOdd })
+        {
+            PathGeometry path = PathGeometry.Parse(text, rule);
+            float corner = isDiamond == 1 ? 2.5f : 5;
+            foreach (Vector2 way in new Vector2[] { new(1, 0), new(0, 1), new(-1, 0), new(0, -1) })
+            {
+                var center = new Vector2(15, 15);
+                Vector2 middle = center + (5 * way);
+                Vector2 end = center + (corner * (way + new Vector2(-way.Y, way.X)));
+                Assert.True(path.FillContains(middle), $"{middle}");
+                Assert.True(path.FillContains(end), $"{end}");
+                Assert.False(path.FillContains(middle + (0.001f * way)));
+                Assert.False(path.FillContains(end + (0.001f * way)));
+                Assert.False(path.FillContains(end + (6 * way)));
+            }
 
-        Assert.True(path.FillContains(new Vector2(15, 10)));
-        Assert.True(path.FillContains(new Vector2(10, 15)));
-        Assert.True(path.FillContains(new Vector2(10, 10)));
-        Assert.False(path.FillContains(new Vector2(15, 20)));
-        Assert.False(path.FillContains(new Vector2(20, 15)));
-        Assert.False(path.FillContains(new Vector2(20, 20)));
-        Assert.False(path.FillContains(new Vector2(float.NaN, 15)));
-        Assert.False(path.FillContains(new Vector2(15, float.NaN)));
+            Assert.False(path.FillContains(new Vector2(float.NaN, 15)));
+            Assert.False(path.FillContains(new Vector2(15, float.NaN)));
+        }
     }
 
     /// <summary>
