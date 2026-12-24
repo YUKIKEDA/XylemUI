@@ -32,6 +32,7 @@ internal sealed partial class WindowInput
         _longPress.Target = target;
         _longPress.DownAt = new Vector2(input.X, input.Y);
         _longPress.Ui = SynchronizationContext.Current;
+
         // A press that armed a drag starts it at 500 ms, and is a long press 500 ms after, if it has not moved past the slop: the
         // long press then cancels the drag (design §7, "Gestures", decision 13; WinUI's ContextMenuProcessor waits a timer of its own
         // over a part that drags).
@@ -158,6 +159,7 @@ internal sealed partial class WindowInput
         _longPress.Fired = true;
         pointer.ClickOrigin = default;
         PointerInput at = pointer.Last with { X = (int)_longPress.DownAt.X, Y = (int)_longPress.DownAt.Y, Delta = default };
+
         // The drag the press started gives way to the long press, with no drop.
         CancelDrag(_longPress.PointerId);
         int popups = _tree.Popups.Count;
