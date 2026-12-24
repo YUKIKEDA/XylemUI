@@ -704,7 +704,7 @@ public static partial class Primitive
                 };
             }
 
-            (node.Item, node.Parent, node.Info) = (item, parent, null);
+            (node.Item, node.Parent, node.Info, node.Known) = (item, parent, null, false);
             if (node.Depth != parent.Depth + 1)
             {
                 SetDepth(node, parent.Depth + 1);
@@ -1306,15 +1306,29 @@ public static partial class Primitive
         }
 
         // A read node's second effect, with linked checks and a function of the items that can be chosen: reads whether each of its
-        // children can be chosen, so that a change of one, when the function reads a signal, works the checks out again. Each node
-        // read has its own, so that opening a node reads its children alone, and opening or closing one read before reads nothing.
-        // The first run only reads; a run after a change of the list also marks the checks, which the list's change marks anyway.
+        // children can be chosen and keeps it in the child, so that a change of one, when the function reads a signal, works the
+        // checks out again. Each node read has its own, so that opening a node reads its children alone, and opening or closing one
+        // read before reads nothing. The first run, just after the node's Watch made the children in the list's order, finds each
+        // child by its place; a later run finds it by its place when the place still holds its item, and else by its key. A child
+        // this run does not find, made later by Settle, asks the function when the checks first need it (Enabled). A run after the
+        // first also marks the checks, which a change of the list marks anyway.
         private void FollowEnabled(TreeNode node, bool first)
         {
             IReadOnlyList<T> list = node.Source!.Get();
+            List<TreeNode> children = node.Children!;
+            bool aligned = children.Count == list.Count;
             for (int i = 0; i < list.Count; i++)
             {
-                _ = _options.IsEnabled!(list[i]);
+                T item = list[i];
+                bool disabled = !_options.IsEnabled!(item);
+                if (aligned && EqualityComparer<T>.Default.Equals(children[i].Item, item))
+                {
+                    (children[i].Known, children[i].Disabled) = (true, disabled);
+                }
+                else if (_nodeOf.TryGetValue(KeyOf(item), out TreeNode? child))
+                {
+                    (child.Known, child.Disabled) = (true, disabled);
+                }
             }
 
             if (!first)
@@ -1323,7 +1337,22 @@ public static partial class Primitive
             }
         }
 
-        private bool Enabled(TreeNode node) => _options.IsEnabled?.Invoke(node.Item) ?? true;
+        // Whether a node can be chosen: with linked checks and a function, the answer the node keeps, asked once when no
+        // FollowEnabled has written it; else the function's.
+        private bool Enabled(TreeNode node)
+        {
+            if (_follows is null)
+            {
+                return _options.IsEnabled?.Invoke(node.Item) ?? true;
+            }
+
+            if (!node.Known)
+            {
+                (node.Known, node.Disabled) = (true, !_options.IsEnabled!(node.Item));
+            }
+
+            return !node.Disabled;
+        }
 
         private CheckState StateOf(TreeNode node, IReadOnlySet<TKey> set)
         {
@@ -1507,6 +1536,12 @@ public static partial class Primitive
             public bool Dirty;
             public bool Excluded;
             public bool Inherited;
+
+            // With linked checks and a function of the items that can be chosen, what the function said of the item, once asked (Known);
+            // the parent's FollowEnabled writes it again when the function's answer can have changed, so that working the checks out
+            // reads a field, not the function, for each node.
+            public bool Known;
+            public bool Disabled;
 
             void IListSpliceListener.Removing(int start, int count) { }
 

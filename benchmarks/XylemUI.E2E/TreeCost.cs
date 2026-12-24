@@ -59,6 +59,9 @@ internal static class TreeCost
     private static string? _part;
     private static int _repeat = 1;
 
+    // The calls of the function of the nodes that can be chosen, which the enabled part counts per step (#1646).
+    private static long _enabledCalls;
+
     private static int Steps => 1_000 * _repeat;
 
     private static int HeavySteps => 200 * _repeat;
@@ -98,9 +101,21 @@ internal static class TreeCost
         if (Part("enabled"))
         {
             // The tree of "big" with linked checks and a function of the nodes that can be chosen (#1646).
-            using var scene = new TreeScene(wideRoots, big, open: [], checks: true, enabled: static k => k != 100_005);
+            using var scene = new TreeScene(wideRoots, big, open: [], checks: true, enabled: CountedEnabled);
             double rowBytes = MakeRowBytes(report, scene, "enabled_");
-            Turns(report, scene, "open_10k_enabled", Key.Right, "close_10k_enabled", Key.Left, HeavySteps, HeavyWarm, rowBytes, expectFocus: 0);
+            Turns(
+                report,
+                scene,
+                "open_10k_enabled",
+                Key.Right,
+                "close_10k_enabled",
+                Key.Left,
+                HeavySteps,
+                HeavyWarm,
+                rowBytes,
+                expectFocus: 0,
+                countsEnabled: true
+            );
             scene.CheckOpen(0);
             FirstOpens(report, wideRoots, big, rowBytes);
         }
@@ -449,9 +464,11 @@ internal static class TreeCost
         int warm,
         double rowBytes,
         int expectFocus,
-        KeyModifiers modifiers = KeyModifiers.None
+        KeyModifiers modifiers = KeyModifiers.None,
+        bool countsEnabled = false
     )
     {
+        long[] calls = new long[2];
         scene.Key(Key.Home, KeyModifiers.None);
         scene.ScrollTo(0);
         scene.Settle();
@@ -460,19 +477,32 @@ internal static class TreeCost
         for (int i = -warm; two.Inside.Count + two.Made.Count < count; i++)
         {
             bool forward = (i & 1) == 0;
+            long before = _enabledCalls;
             Stage stage = scene.Step(() => scene.Key(forward ? firstKey : secondKey, modifiers));
             if (i >= 0)
             {
                 (forward ? one : two).Add(stage);
+                calls[forward ? 0 : 1] += _enabledCalls - before;
             }
         }
 
         scene.CheckFocus(expectFocus, selected: 1);
-        foreach ((string name, Tally tally) in new[] { (first, one), (second, two) })
+        foreach ((string name, Tally tally, long called) in new[] { (first, one, calls[0]), (second, two, calls[1]) })
         {
             tally.Inside.Write(report, name);
             tally.Made.Write(report, name + "_making", rowBytes);
+            if (countsEnabled)
+            {
+                report.Number(name + "_is_enabled_calls", (double)called / (tally.Inside.Count + tally.Made.Count));
+            }
         }
+    }
+
+    // All nodes can be chosen but one, which is never read; each call is counted.
+    private static bool CountedEnabled(int k)
+    {
+        _enabledCalls++;
+        return k != 100_005;
     }
 
     // The first open of the root with 10,000 children, each in a scene of its own with linked checks and a function of the nodes that
@@ -481,19 +511,23 @@ internal static class TreeCost
     {
         int count = 20 * _repeat;
         var tally = new Tally(count);
+        long calls = 0;
         for (int i = -3; i < count; i++)
         {
-            using var scene = new TreeScene(roots, children, open: [], checks: true, enabled: static k => k != 100_005);
+            using var scene = new TreeScene(roots, children, open: [], checks: true, enabled: CountedEnabled);
             scene.Key(Key.Home, KeyModifiers.None);
             scene.Settle();
+            long before = _enabledCalls;
             Stage stage = scene.Step(() => scene.Key(Key.Right, KeyModifiers.None));
             if (i >= 0)
             {
                 tally.Add(stage);
+                calls += _enabledCalls - before;
             }
         }
 
         tally.Inside.Write(report, "first_open_10k_enabled");
+        report.Number("first_open_10k_enabled_is_enabled_calls", (double)calls / count);
         tally.Made.Write(report, "first_open_10k_enabled_making", rowBytes);
     }
 
