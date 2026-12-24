@@ -128,7 +128,7 @@ internal static unsafe class ShaderCompiler
                 D3D11_INPUT_ELEMENT_DESC* elements = stackalloc D3D11_INPUT_ELEMENT_DESC[5];
                 InstanceElements(elements, names);
                 ID3D11InputLayout* layout;
-                HRESULT made = device->CreateInputLayout(elements, 5, code->GetBufferPointer(), code->GetBufferSize(), &layout);
+                HRESULT made = CreateInputLayout(device, elements, 5, code, &layout);
                 if (made < 0)
                 {
                     // The shader is not stored by the caller yet, so its Dispose would not release it.
@@ -153,7 +153,8 @@ internal static unsafe class ShaderCompiler
     /// <param name="device">The device.</param>
     /// <param name="inputLayout">The input layout.</param>
     /// <returns>The shader; the caller releases it and the layout.</returns>
-    /// <exception cref="InvalidOperationException">The shader does not compile, or Direct3D could not make it.</exception>
+    /// <exception cref="InvalidOperationException">The shader does not compile, or Direct3D could not make it or its input layout;
+    /// nothing made is kept.</exception>
     public static ID3D11VertexShader* CreateStatedVertexShader(ID3D11Device* device, out ID3D11InputLayout* inputLayout)
     {
         ID3DBlob* code = Compile(QuadShaders.StatedVertexEntry, QuadShaders.VertexTarget, stated: true);
@@ -189,10 +190,14 @@ internal static unsafe class ShaderCompiler
                     InstanceDataStepRate = 1,
                 };
                 ID3D11InputLayout* layout;
-                HResults.ThrowIfFailed(
-                    device->CreateInputLayout(elements, 7, code->GetBufferPointer(), code->GetBufferSize(), &layout),
-                    "ID3D11Device::CreateInputLayout"
-                );
+                HRESULT made = CreateInputLayout(device, elements, 7, code, &layout);
+                if (made < 0)
+                {
+                    // The shader made is released before the failure is thrown, as CreateVertexShader does (Issue #1157).
+                    _ = shader->Release();
+                    HResults.ThrowIfFailed(made, "ID3D11Device::CreateInputLayout");
+                }
+
                 inputLayout = layout;
                 return shader;
             }
@@ -201,6 +206,19 @@ internal static unsafe class ShaderCompiler
         {
             _ = code->Release();
         }
+    }
+
+    // CreateInputLayout, through the test hook (CreationFaults), which fails it as a device lost or out of memory does.
+    private static HRESULT CreateInputLayout(
+        ID3D11Device* device,
+        D3D11_INPUT_ELEMENT_DESC* elements,
+        uint count,
+        ID3DBlob* code,
+        ID3D11InputLayout** layout
+    )
+    {
+        HRESULT fault = CreationFaults.Result(FaultedObject.InputLayout);
+        return fault < 0 ? fault : device->CreateInputLayout(elements, count, code->GetBufferPointer(), code->GetBufferSize(), layout);
     }
 
     // The five elements of QuadInstance, from the first vertex buffer; `names` holds "RECT", "COLOR", "ATLAS", "PAGE", and "SHAPE"

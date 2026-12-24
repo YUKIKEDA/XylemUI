@@ -44,7 +44,7 @@ public sealed class HeadlessKeyCharactersTests
     [InlineData(Key.Separator, '\0')]
     [InlineData(Key.VolumeMute, '\0')]
     public void Of_IsTheUsLayoutsCharacter(Key key, char character) =>
-        Assert.Equal(character == '\0' ? default : new Rune(character), HeadlessKeyCharacters.Of(key));
+        Assert.Equal(character == '\0' ? default : new Rune(character), UsKeyboard.UnnamedCharOf(key));
 
     /// <summary>
     /// A headless app gives the menus the US layout's characters while it lives, and puts back the source it replaced when it is

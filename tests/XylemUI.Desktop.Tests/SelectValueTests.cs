@@ -271,7 +271,7 @@ public sealed class SelectValueTests
     /// - Read the names.
     ///
     /// Expected:
-    /// - No allocation; "Place a1" and "Places a1 a2".
+    /// - No allocation; each run moved the focus; "Place a1" and "Places a1 a2".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -292,11 +292,14 @@ public sealed class SelectValueTests
         );
         _ = app.PumpAndSettle();
         Element[] boxes = [.. app.FindByRole(SemanticsRole.ComboBox)];
+        int moved = 0;
 
         void Move(int i)
         {
+            NodeHandle before = app.Tree.Focus.Focused;
             Assert.True(app.Focus(boxes[i & 1]));
             _ = app.PumpAndSettle();
+            moved += app.Tree.Focus.Focused != before ? 1 : 0;
         }
 
         for (int i = 0; i < 200; i++)
@@ -304,7 +307,9 @@ public sealed class SelectValueTests
             Move(i);
         }
 
-        _ = PerformanceAssert.DoesNotAllocate(1_000, Move);
+        moved = 0;
+        int runs = PerformanceAssert.DoesNotAllocate(1_000, Move);
+        Assert.Equal(runs, moved);
         Assert.Equal(["Place a1", "Places a1 a2"], Read(app, boxes).Select(read => read.Name));
 
         static Element Row(TreeRowLook<string> look) => Elements.Text(() => look.Item.Get());

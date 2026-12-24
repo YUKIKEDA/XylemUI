@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Numerics;
 using System.Text;
 using XylemUI.Text;
 
@@ -20,7 +19,7 @@ namespace XylemUI.Testing;
 public sealed class HeadlessApp : IAppHost, IAsyncDisposable
 {
     // What the apps give for the keys' characters, made once so that each app sets the same function.
-    private static readonly Func<Key, Rune> UsKeys = static key => HeadlessKeyCharacters.Of(key);
+    private static readonly Func<Key, Rune> UsKeys = static key => UsKeyboard.UnnamedCharOf(key);
 
     private readonly TestFontProvider _fonts = new();
     private readonly UiDispatcher _dispatcher;
@@ -431,7 +430,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             _ = Directory.CreateDirectory(folder);
         }
 
-        await File.WriteAllBytesAsync(path, Png.Encode(pixels, width, height)).ConfigureAwait(true);
+        await File.WriteAllBytesAsync(path, PngWriter.Encode(pixels, width, height)).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -794,10 +793,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     }
 
     /// <summary>
-    /// Returns the center of a node's box in the window's physical pixels: its drawn box (its layout box with the drawn size of
-    /// design §5.0 put on it, as a scroll bar's thumb has), moved by the scroll positions of the scroll containers it is in,
-    /// except the container of a pinned child, which stays in place, and by the shift of a row that stays at a virtualized list's
-    /// start, as the frame draws them. Transforms are not applied.
+    /// Returns the center of a node's box in the window's physical pixels (<see cref="TreeSearch.CenterOf"/>).
     /// </summary>
     /// <param name="element">The node.</param>
     /// <returns>The point.</returns>

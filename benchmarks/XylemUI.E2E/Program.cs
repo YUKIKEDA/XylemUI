@@ -124,6 +124,9 @@
 //   datepicker --opens N       the picker of one day's calendar opened and closed N times, for a profile (row B12)
 //   datepicker --close-parts [N]  the bytes of N closings of the picker of one day, beside the focus leaving its field and coming
 //                              back with no popup (row B12)
+//   calendar [--a11y-tree]     a calendar of one day over the todo sample, without a look and in the Fluent one: the frames of an arrow
+//                              inside the month, of an arrow over its end, and of Page Down and Page Up, in stages, with their
+//                              bytes; with --a11y-tree, with the accessibility tree alone (row B12, CalendarCost.cs)
 //   datetimefield              a segmented date and time field over the todo sample: the frames of its arrows, a digit, and Enter,
 //                              in stages, with their bytes (row B12, DateTimeFieldCost.cs)
 //   rollingpicker [--a11y-tree]  a date picker and a time picker over the todo sample: the frames that open and close their
@@ -165,6 +168,8 @@
 //                              their stages and bytes (row B3, TabsCost.cs)
 //   tabs --count <n>           n tabs of 2,001 nodes, each selected for the first time, for a trace that counts their objects (row B3)
 //   tabs --closes <n>          n scenes of twenty tabs of 2,001 nodes, each tab closed by Delete, for a trace that counts the objects of a close
+//   palette                    no window: the command palette over 500 actions: a keystroke's frame beside that of the field alone, the
+//                              keys that move the selection, and the frames that open and close it (row B8, PaletteCost.cs)
 //   tab-overview               no window: a tab overview of 20 and 50 tabs at 100, 150, and 200 % on the hardware's device: the frames that
 //                              draw the pictures, their stages and GPU time, the frames after them, and the memory (row B5, TabOverviewCost.cs)
 //   tile-clip [--first-unclipped]  no window: 100 dark Fluent tiles with pictures on the hardware's device, with and without the
@@ -426,7 +431,7 @@ return SceneErrors.Finish(
         "startup-child" => Startup.Child(idle: args.Contains("--idle"), gray: args.Contains("--gray"), scopes: Scopes()),
         "idle" => Startup.Idle(Number(1, 3), gray: args.Contains("--gray")),
         "startup-check" => Startup.Check(Number(1, 5)),
-        "frames" when Option("--windows", 1) is int windows and > 1 => StaThread.Run(() =>
+        "frames" when Option("--windows", 0) is int windows and > 0 => StaThread.Run(() =>
             SeveralWindows.Run(Number(1, 600), windows, warp: args.Contains("--warp"))
         ),
         "frames" => RunFrames(wmSize: false),
@@ -471,6 +476,7 @@ return SceneErrors.Finish(
         "datepicker" => args.Length > 1 && args[1] == "--close-parts" ? DatePickerCost.CloseParts(Number(2, 1_000))
         : args.Length > 2 && args[1] == "--opens" ? DatePickerCost.Profile(Number(2, 2_000))
         : DatePickerCost.Run(),
+        "calendar" => CalendarCost.Run(a11yTree: args.Contains("--a11y-tree")),
         "datetimefield" => DateTimeFieldCost.Run(),
         "rollingpicker" => RollingPickerCost.Run(a11yTree: args.Contains("--a11y-tree")),
         "button-make" => ButtonMakeCost.Run(),
@@ -498,6 +504,7 @@ return SceneErrors.Finish(
         "tabs" => args.Length > 2 && args[1] == "--count" ? TabsCost.Count(Number(2, 21))
         : args.Length > 2 && args[1] == "--closes" ? TabsCost.Closes(Number(2, 1))
         : TabsCost.Run(),
+        "palette" => PaletteCost.Run(),
         "tab-overview" => TabOverviewCost.Run(),
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "page-stack" => PageStackCost.Run(),
@@ -530,6 +537,7 @@ return SceneErrors.Finish(
         "breadcrumb" => BreadcrumbCost.Run(),
         "pager" => PagerCost.Run(),
         "animations" => AnimationCost.Run(),
+        "transitions" => TransitionCost.Run(),
         "show-motion" => ShowMotionCost.Run(),
         "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
         "event-latency" => EventLatency.Run(Number(1, 100), External.Option(args, "--presentmon")),

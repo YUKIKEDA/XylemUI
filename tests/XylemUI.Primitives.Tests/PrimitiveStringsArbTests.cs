@@ -164,6 +164,7 @@ public sealed class PrimitiveStringsArbTests
         "tabOverviewNotFoundLabel",
         "tabOverviewNotFoundHint",
         "newTabButtonLabel",
+        "commandPaletteHint",
         "shortcutInputHint",
         "shortcutInputRecording",
         "shortcutInputStopLabel",
@@ -214,6 +215,9 @@ public sealed class PrimitiveStringsArbTests
         "transferMoveLeftLabel",
         "transferRemoveLabel",
         "transferSelectAllLabel",
+        "transferCountLabel",
+        "transferCheckedCountLabel",
+        "transferEmptyLabel",
     ];
 
     /// <summary>
