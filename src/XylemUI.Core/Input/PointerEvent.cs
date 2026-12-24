@@ -313,13 +313,16 @@ public enum PointerEventKind : byte
 
     /// <summary>
     /// A touch or a pen held its press of the node within 18 logical pixels for 500 ms (row I2, design §7, "Gestures"). Routed to
-    /// the node pressed, at the point of the press; the press then gives no <see cref="Click"/>. The mouse gives none.
+    /// the node pressed, at the point of the press; the press then gives no <see cref="Click"/>. A press waits for one only when
+    /// the node or an ancestor handles one of the three long-press kinds; elsewhere a slow press still clicks. On a drag source the
+    /// wait is 500 ms more, after the drag started, and the long press cancels the drag. The mouse gives none.
     /// </summary>
     LongPress,
 
     /// <summary>
     /// The pointer of a long press moved (<see cref="PointerEvent.LongPressOffset"/> from the press). Routed to the node of the
-    /// long press, after the <see cref="Move"/>, until the release.
+    /// long press, after the <see cref="Move"/>, until the release. A long press that opened a popup (a context menu) gives none:
+    /// the finger is over the popup then.
     /// </summary>
     LongPressMove,
 
