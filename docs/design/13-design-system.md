@@ -432,7 +432,7 @@ public static class Fluent
   | HyperlinkButton | Hyperlink | Invoke |
   | DropDownButton | Button | 開閉はポップアップのアンカーとして疑似状態 `Open` から読む（§4.4.1） |
   | SplitButton・ToggleSplitButton | 上の 2 つの節 | 親は開閉、子は Invoke か Toggle。ToggleSplitButton の子は Checkable を持つ（問い 25）。ToggleSplitButton の親も Checkable を持ち、開閉と Toggle を出す（Issue #1450）。親の役の説明は「Split Button」（下の「種類の名前」） |
-  | SegmentedButton | 1 つを選び空を許さないなら RadioGroup と RadioButton（決定）。複数を選ぶなら Toolbar と、Checkable と Checked を持つ Button（Checkable は問い 25）。1 つを選び空を許す設定も、Toolbar と同じ Button にする（問い 26 で決定。下の項） | — |
+  | SegmentedButton | 1 つを選び空を許さないなら RadioGroup と RadioButton（決定）で、位置と数も伝える（§4.4.1「メニューの項目とラジオボタン」）。複数を選ぶなら Toolbar と、Checkable と Checked を持つ Button（Checkable は問い 25）。1 つを選び空を許す設定も、Toolbar と同じ Button にする（問い 26 で決定。下の項） | — |
 
   - **選べる状態（問い 25 で決定）:** 役 Button の ToggleButton は、選ばれていない間、Toggle のパターンを持たない。今の Windows の a11y は、Checked も Mixed も無い節には、CheckBox・RadioButton・Switch・MenuItemCheckBox・MenuItemRadio の役でだけ toggled を書く（`src/XylemUI.Platform.Windows/Win32Accessibility.cs` 714〜734 行目）。AccessKit の `is_invocable` は、toggled も開閉も選択も無い節を Invoke にする（`accesskit_consumer` 0.39.1 の `accesskit_consumer/src/node.rs` 670〜685 行目）。そのため、選ばれていない ToggleButton は Invoke の Button として出て、選ばれると Toggle に変わる。Narrator は、最初のクリックまで「Bold, button」と読み、その後「toggle button, on」と読むことになる（PR #997 のレビューの場面。Narrator では確かめていない）。ToggleSplitButton の子と、複数を選ぶ SegmentedButton の Button も同じである
     - 公開の `SemanticsStates.Checkable`（2048）を足す。Checkable を持つ節は、Checked が無ければ toggled を false で書く。Checked と Mixed の書き方は変えない。`Expandable` と `Expanded` が、開閉を持つかと開いているかを 2 つのビットに分けたのと同じ形である（§4.4.1「2 つのビットの開閉」）。内部の `AccessibilityStates`（`uint`）にも 1 ビットを足す。公開にするのは、アプリが `.Accessible` で役 Button の切り替えボタンを作る時にも、同じ穴があるからである。§4.4.1「AX1 で足す形」の「公開の列挙型を行ごとに足さない」の例外になるので、その理由を §4.4.1「行の例外」に書いた（PR #997 のレビューの任意 1 を受け、PR #1003 で足した）
@@ -692,7 +692,7 @@ public sealed record DialOptions
   - その置き場: Core の a11y の表に internal の欄を 1 つ足し、Primitives が書く（`InternalsVisibleTo`、`XylemUI.Core.csproj` 92 行目）。`XylemUI.Platform.Windows` の `AccessKit.cs` は、ほかの文字の欄（`accesskit_node_set_description_with_length` など）と同じく `accesskit_node_set_role_description_with_length` で写す（`InternalsVisibleTo`、同 86 行目）。実装の 3 つ目の PR に置く。採らない案: 公開の `AccessibilityInfo.RoleDescription` を足す形（行の部品 1 つのために Core の公開の型が増える。要る行が出たら、その行で公開にする）と、種類の名前を替えない形（Narrator が WinUI の評価と違い「スライダー」と読む）
 - **見本から選ぶ（1 巡目の 11、2 巡目の 16 で決定）:**
   - 値の型は色に限らない `T` である（Fluent v9 の画像の見本も入る）。本体に見本の選択を持つのは、Fluent v9 の `SwatchPicker` と gpui-component の色の選択の中の見本だけである
-  - a11y は、1 行でも格子でも、役 RadioGroup と RadioButton にする。Fluent v9 の格子は役 grid（`react-swatch-picker/library/src/components/SwatchPicker/useSwatchPicker.ts` 35 行目）だが、同梱の AccessKit では Grid の選ばれた項目が空になる（§4.4.1「行 AX2 まで待つもの」）。gpui-component も見本を RadioButton にし、toggled と selected を書く（`crates/base/src/color_picker.rs` 741〜752 行目）
+  - a11y は、1 行でも格子でも、役 RadioGroup と RadioButton にする。Fluent v9 の格子は役 grid（`react-swatch-picker/library/src/components/SwatchPicker/useSwatchPicker.ts` 35 行目）だが、同梱の AccessKit では Grid の選ばれた項目が空になる（§4.4.1「行 AX2 まで待つもの」）。gpui-component も見本を RadioButton にし、toggled と selected を書く（`crates/base/src/color_picker.rs` 741〜752 行目）。見本は位置と数も伝え、格子でも行と列に分けずに通しで数える（§4.4.1「メニューの項目とラジオボタン」）
   - キーとフォーカスは RadioGroup と同じ（Tab で 1 回、矢印で選択も動き端で回る、Ctrl + 矢印はフォーカスだけ）。格子では左右で前後へ、上下で列の数だけ移る（1 巡目の 11）。見本から選ぶは、ラジオの文脈 `RadioGroup` の行を変えず、自分の文脈と上下の動作を実装の 3 つ目の PR で足す（PR #1052 の問い 2。2026-12-05 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1052#issuecomment-7433781667 ）。Fluent v9 は矢印でフォーカスだけを動かし（`useSwatchPicker.ts` 84 行目の `focusMode` の既定 `'arrow'` と 88〜92 行目の `useArrowNavigationGroup`）、そこは違う
   - 格子の最後の行の矢印（決定（PR #1047 の問い 10））: 見本の数が列の数で割り切れない時、下の行に見本の無い列から下へ動くと、最後の見本へ移る。最後の行から下へ動くと、同じ列の最初の行へ回る。最初の行から上へ動くと、同じ列で見本のある最後の行へ回る。Fluent v9 の矢印は tabster の `grid-linear` で動き、tabster v8.8.1 の `src/Mover.ts` 1119〜1185 行目は、上下で横に最も重なる見本か、無ければ最も近い見本を選び、上下では回らない（fluentui `1f59fc2` は `tabster` を `^8.8.1` で受け、`yarn.lock` 30904〜30906 行目で 8.8.1 に解く）。上下で回るのは、端で回る決定（Issue #860）を格子の縦にも当てたものである
   - 名前: `NameOf` が null なら、見本の要素の文字をたたんで名前にする（RadioButton の役のたたみ、§4.4.1）。テーマの `Fluent.ColorSwatchPicker`（`Color` の見本）は、`NameOf` の既定を 16 進の色（`#RRGGBB`、不透明でなければ `#RRGGBBAA`。書き方は PR #1047 で決定）にする。gpui-component も見本の名前の既定を 16 進の色とする（`color_picker.rs` 664 行目の文書）
@@ -728,7 +728,7 @@ public sealed record DialOptions
   | 部品 | 役 | 状態とパターン |
   | --- | --- | --- |
   | Checkbox | CheckBox | 未選択は toggled の false、選択は Checked、mixed は Mixed（2 巡目の 4。AccessKit は Mixed を UIA の Indeterminate にする、`node.rs` 580〜586 行目） |
-  | RadioGroup | RadioGroup | Selection。`Orientation` を書く（1 巡目の 4） |
+  | RadioGroup | RadioGroup | Selection。`Orientation` を書く（1 巡目の 4）。中の RadioButton は位置と数を伝える（§4.4.1「メニューの項目とラジオボタン」） |
   | ラジオ | RadioButton | 選ばれていないラジオにも toggled の false を書き、UIA には SelectionItem で出る（`node.rs` 648〜656 行目） |
   | Slider・範囲のつまみ・つまみ | Slider | `Range`、値の文字、`Orientation`（範囲のスライダーは 2 つの節。つまみは向きを書かない） |
   | 評価 | Slider | `Range`、値の文字。種類の名前は「評価スライダー」（PR #1047 の問い 7） |
@@ -4070,7 +4070,7 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
   - **Tab の止まる所:** 帯（主の項目と「その他」）と一覧で 1 つずつ止まり、最後にフォーカスした項目に入る（WinUI の `EnsureTabStopUniqueness`、`CommandBarFlyoutCommandBar.cpp` 1420〜1466 行目）。Shift+Tab も一覧が閉じていれば一覧を開く（同 1172〜1188 行目は Tab と Shift+Tab を同じ枝で扱う）。一覧が開いていれば、Tab は Flyout の Tab の扱い（行 B7）に任せる
   - **上下キーの輪:** 帯の止まる所（主の項目があるときだけ）と一覧の項目を、この順に回る（同 1108〜1157 行目）。一覧が閉じていて一覧の項目に着いた時は一覧を開く。動けない時もキーを消費する（同 1285〜1289 行目）。一覧の中の Home と End は一覧の端へ動く（メニューと同じ）。使えない項目と区切りは飛ばす
   - **「その他」のボタン:** 一覧を開け閉めする（支援技術の Expand と Collapse でも）。帯の `OverflowButton` で、副の項目がある時は `OverflowKeep` を付けていつも見せ、副の項目が無い時は帯が項目を隠している間だけ見せる（問い 1 の決定に合わせた。CommandBar と同じ）。`AlwaysExpanded` の時は隠し、支援技術にも出さないので、一覧を閉じる手は無い。一覧を閉じる時にフォーカスが一覧の中にあれば、「その他」へ戻す
-  - **支援技術:** Flyout のダイアログ（行 B7）の中に、帯を役 Toolbar、一覧を役 Menu、「その他」を展開できるボタン（開いている間は Expanded。支援技術の Expand と Collapse でも開け閉めする）として出す。CommandBar と同じ役である（問い 2 で決定）。WinUI は帯全体を Menu、ボタンを "menu item" として読ませる（`CommandBarFlyout/Strings/en-us/Resources.resw` 124〜130 行目）が、採らない
+  - **支援技術:** Flyout のダイアログ（行 B7）の中に、帯を役 Toolbar、一覧を役 Menu、「その他」を展開できるボタン（開いている間は Expanded。支援技術の Expand と Collapse でも開け閉めする）として出す。CommandBar と同じ役である（問い 2 で決定）。WinUI は帯全体を Menu、ボタンを "menu item" として読ませる（`CommandBarFlyout/Strings/en-us/Resources.resw` 124〜130 行目）が、採らない。一覧の項目は位置と数を伝える（§4.4.1「メニューの項目とラジオボタン」）
   - **キーマップ:** 帯は CommandBar の文脈 `CommandBar`（左右で `commandbar::Previous`・`Next`。帯では端で止まる）、帯と一覧を包む列は文脈 `CommandBarFlyout`（`up`・`down` に `commandbarflyout::Previous`・`commandbarflyout::Next`）、一覧はメニューの文脈を使う
   - **TextCommandBarFlyout（問い 5 で決定）:** 文字の切り取り・コピー・貼り付けなどを持つ WinUI の `TextCommandBarFlyout` は、この行では作らない。行 B9（文字の入力の組）で、入力欄のコンテキストメニューとして作る。WinUI でも TextBox の標準のコンテキストメニューである
   - **費用:** 実装の 4 つ目で測った（`docs/benchmarks/b8-commandbar-flyout.md`）。NativeAOT の Release で、文字のボタン 1,000 個の窓の上に主 5・副 6 の項目の Fluent の Flyout を開くフレームは、Effect が中身を作る段が 97〜108 µs（`Transient` は 73〜80 µs）、layout が 111〜122 µs（同 38〜42 µs）、残りが 5 µs 以下で、開くフレームは popup のリストだけを作る。上下と左右のキーのフレームは 7〜8 µs、「その他」で一覧を開くフレームは 37〜41 µs で、どのフレームも割り当ては 0 である。問い 1 と問い 3 を入れた続きの PR で測り直すと、一覧が主の項目を隠した形で作る分、中身を作る段が 131〜150 µs（`Transient` は 100〜115 µs）になった。`Transient` で一覧を開いて `Standard` へ切り替えるフレームは 90〜102 µs で、切り替えを呼ばない版との差は 1 µs 未満だった。このフレームの 12,848 B は、その開き方で初めて見せる一覧の最初の layout の割り当てで、切り替えを呼ばない版も同じである
@@ -4078,6 +4078,7 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
 
 - KM2c が「チェックの付く項目は、部品の組の行で扱う」とした項目である（§7「メニューの項目が動作を指す形」の「API」）。チェックの項目、ラジオの項目、区切り、見出しを足す
 - **チェックとラジオ（問い 4 で決定）:** Flutter の形にする。チェックは `Signal<bool>`、ラジオは組の値 `Signal<T>` と自分の値で受け（`material/menu_anchor.dart` 1345・1371・1541・1573 行目）、行 B2a の RadioGroup と同じく型で束ねる。項目ごとに `IsChecked` を持ちラジオを `GroupName` の文字で束ねる WinUI・Avalonia の形（`controls/dev/RadioMenuFlyoutItem/RadioMenuFlyoutItem.idl` 12〜13 行目、Avalonia の `MenuItem.cs` 78〜91 行目）と、メニューが名前ごとの値の一覧を持つ Fluent v9 の形（`react-menu/library/src/components/MenuList/MenuList.types.ts` 23・47 行目）は採らない。選ぶとメニューを閉じる（Flutter の `CheckboxMenuButton`・`RadioMenuButton` の `closeOnActivate` の既定は true、`material/menu_anchor.dart` 1363・1559 行目。Fluent v9 の `persistOnClick` の既定は false、`react-menu/library/src/components/MenuItem/MenuItem.types.ts` 53 行目）。役は MenuItemCheckBox と MenuItemRadio で、`Checked` を持つ。動作を指すチェックの項目は、zed の `toggleable_entry`（`crates/ui/src/components/context_menu.rs` 586 行目）と同じく、動作と「チェックが付いているか」を受ける。この形の欠点は、項目ごとの `IsChecked` を読み書きする形（WinUI と Avalonia）が書けないことで、アプリはチェックの値を項目でなく値のシグナルから読む
+- **項目の位置と数（決定、2026-12-23、Issue #1623）:** メニューの項目は、種類によらず「何件中の何番目」を支援技術に伝える。数え方は §4.4.1「メニューの項目とラジオボタン」にある
 - **区切りと見出し:** 区切りは役 Separator で、フォーカスを取らず、上下キーで止まらない。見出しは文字だけで、フォーカスを取らない。zed の `separator`・`header`（`context_menu.rs` 477・458 行目）、Fluent v9 の `MenuDivider`・`MenuGroupHeader`、WinUI の `MenuFlyoutSeparator` に当たる
 
 **コマンドパレット（決定（12 巡目）。細部は問い 5〜8 と、実装の 5 つ目の設計の PR の問い 13-1〜13-10 で決定）**
