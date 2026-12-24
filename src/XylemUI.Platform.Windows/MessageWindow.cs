@@ -16,18 +16,9 @@ internal static unsafe class MessageWindow
     /// </summary>
     /// <param name="className">The name of the window's class; only this method registers it.</param>
     /// <param name="error">The system's error code when no window was made; 0 otherwise.</param>
+    /// <param name="procedure">The class's window procedure; <see langword="null"/> for one that leaves every message to the default.</param>
     /// <returns>The window; <see cref="HWND.NULL"/> when the class could not be registered or the window could not be made.</returns>
-    internal static HWND Create(string className, out int error) => Create(className, out error, &Procedure);
-
-    /// <summary>
-    /// Makes a message-only window of the class <paramref name="className"/> whose procedure is <paramref name="procedure"/>, as
-    /// <see cref="Create(string, out int)"/> does.
-    /// </summary>
-    /// <param name="className">The name of the window's class; only this method registers it.</param>
-    /// <param name="error">The system's error code when no window was made; 0 otherwise.</param>
-    /// <param name="procedure">The class's window procedure.</param>
-    /// <returns>The window; <see cref="HWND.NULL"/> when the class could not be registered or the window could not be made.</returns>
-    internal static HWND Create(string className, out int error, delegate* unmanaged<HWND, uint, WPARAM, LPARAM, LRESULT> procedure)
+    internal static HWND Create(string className, out int error, delegate* unmanaged<HWND, uint, WPARAM, LPARAM, LRESULT> procedure = null)
     {
         HINSTANCE instance = GetModuleHandleW(null);
         fixed (char* name = className)
@@ -35,7 +26,7 @@ internal static unsafe class MessageWindow
             var windowClass = new WNDCLASSEXW
             {
                 cbSize = (uint)sizeof(WNDCLASSEXW),
-                lpfnWndProc = procedure,
+                lpfnWndProc = procedure != null ? procedure : &Procedure,
                 hInstance = instance,
                 lpszClassName = name,
             };
