@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
