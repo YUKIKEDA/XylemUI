@@ -932,6 +932,47 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B2b's Fluent cascader is a combo box named by the path chosen; Down opens its columns, a tree whose items are read with
+    /// their level and place, and Esc closes them with the value kept and the focus back on the box.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Columns, whose cascader after the column view has the value Music / Albums.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab past the column view to the cascader; press Down; press Escape.
+    ///
+    /// Expected:
+    /// - The box: a collapsed combo box named "Music / Albums".
+    /// - Down: the item Albums, level 2, 1 of 2, in a tree view.
+    /// - Escape: the collapsed combo box "Music / Albums" again.
+    ///
+    /// Albums is the selected row of its column, since the columns open on the path chosen; NVDA says nothing of the state of a
+    /// focused selected tree item and "not selected" for one that is not, as the column view's case reads its path rows, so the
+    /// expected words have neither. ColumnsSampleTests checks the state itself.
+    /// </remarks>
+    /// <param name="locale">The run's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Cascader_OpenedWithTheKeys_ReadsTheBoxAndTheItems(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        int box = keys.Add("tab");
+        int open = keys.Add("down");
+        int closed = keys.Add("escape");
+
+        SpeechLog log = NvdaRun.Run("Columns", locale, keys.Text);
+
+        log.AssertSaid(box, "Music / Albums コンボボックス 折りたたみ", "Music / Albums combo box collapsed");
+        log.AssertSaid(open, "ツリービュー", "tree view");
+        log.AssertSaid(open, "レベル2 Albums 1の2", "level 2 Albums 1 of 2");
+        log.AssertSaid(closed, "Music / Albums コンボボックス 折りたたみ", "Music / Albums combo box collapsed");
+    }
+
+    /// <summary>
     /// Row B4's Fluent flip view (13e) is a list whose current page is read with its place, and the keys show the page after.
     /// </summary>
     /// <remarks>

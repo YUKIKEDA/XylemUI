@@ -98,6 +98,9 @@
 //   columnview                 no window: a column view of 100 roots, 10,000 children, and 100,000 leaves: the arrows' steps in a
 //                              column, with and without a column made again, Right and Left across columns, and the scroll across,
 //                              timed by stage, with their bytes (row B4, ColumnViewCost.cs)
+//   cascader-fit               no window: a Fluent cascader's column of 10, 1,000, and 10,000 texts fitted to its widest text with
+//                              the system's fonts, timed, with its bytes, and a column whose first text reaches the most
+//                              (row B2b, CascaderFitCost.cs)
 //   flipview                   no window: a flip view of 1,000 pages: each frame of a swipe's spring to the next page and back,
 //                              of a wheel's notch, of the app's key, and of the arrows, timed, with their bytes and the pages made
 //                              (row B4, FlipViewCost.cs)
@@ -468,6 +471,7 @@ return SceneErrors.Finish(
         "listbox" => ListBoxCost.Run(accessibility: args.Contains("--a11y")),
         "tree" => args.Length > 1 ? TreeCost.Run(args[1], Number(2, 1)) : TreeCost.Run(),
         "columnview" => ColumnViewCost.Run(),
+        "cascader-fit" => CascaderFitCost.Run(),
         "flipview" => FlipViewCost.Run(),
         "virtual-auto-length" => VirtualAutoLengthCost.Run(),
         "layout-roots" => LayoutRootsCost.Run(Number(1, 10_000)),
