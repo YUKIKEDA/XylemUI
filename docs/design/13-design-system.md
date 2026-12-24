@@ -6099,12 +6099,12 @@ WinUI 3 Gallery に相当するショーケースアプリ `samples/XylemUI.Gall
 - **ホームのページ（提案（オーナーの確認待ち）、提案 8）:** 12 の組を、組の名前と部品の数のタイルで並べ、押すとその組の一覧を開く。WG のホームにある「最近見た見本」と「お気に入り」（`Pages/HomePage.xaml` 70〜106 行目）は持たない。どちらも、閉じた後も残す記録が要る（提案 7 で残さない）ため
 - **一覧の行の小さなボタン（決定（[Issue #1795 のコメント 7999682285](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-7999682285)））:** 一覧の行に付く「消す」などのボタンは、行にマウスが載っている間か、行の中にフォーカスがある間だけ見せる。見えない間は、押せず、フォーカスを取らず、支援技術にも出さない。`samples/Todo` の消すボタン（行 G1）もこの形にする。Fluent のツリーも、mouseover と focus で出す（`useTreeItemLayout.tsx` 318・345〜347 行目）
   - 見えない間の欄（提案（オーナーの確認待ち）、提案 9）: `PaintStyle` に `Visibility?`（§2.13 の `Visibility`）を足す。状態の見た目とグループの見た目（§2.13「親の状態に従う子の見た目」）にだけ書け、その状態の間、ノードの `Visibility` を置き換える。ボタンは `.Visibility(Visibility.Hidden)` で始め、行の `StateGroup` の `GroupHovered` と `GroupFocusWithin` に `new PaintStyle { Visibility = Visibility.Visible }` を書く。場所は取ったままなので、見せても並びは動かない。Z の `visible_on_hover` も、`invisible()` で始めて `group_hover` で `visible()` にする同じ形である（`crates/ui/src/traits/visible_on_hover.rs` 12〜16 行目）。詳しい形は §2.13 に書く
-  - Tab の順（提案（オーナーの確認待ち）、提案 14）: フォーカスで見せるボタン（行の `GroupFocusWithin` か自分の `Focused` の見た目で `Visible` にする物）は、見えない間も Tab の順に残す。残さないと、次の行から Shift+Tab で戻った時に、前の行のボタンを飛ばす。前の行にはまだフォーカスが無く、ボタンが見えていないためである。残しても、見えないボタンにフォーカスが留まることは無い。フォーカスが来ると行の `GroupFocusWithin` が立ち、同じフレームで見えるためである。見えない間は、ポインタで当たらず、a11y の木にも出ない（上の決定のとおり）
+  - Tab の順（決定（[Issue #1795 のコメント 8014500308](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8014500308)））: フォーカスで見せるボタン（行の `GroupFocusWithin` か自分の `Focused` の見た目で `Visible` にする物）は、見えない間も Tab の順に残す。残さないと、次の行から Shift+Tab で戻った時に、前の行のボタンを飛ばす。前の行にはまだフォーカスが無く、ボタンが見えていないためである。残しても、見えないボタンにフォーカスが留まることは無い。フォーカスが来ると行の `GroupFocusWithin` が立ち、同じフレームで見えるためである。見えない間は、ポインタで当たらず、a11y の木にも出ない（上の決定のとおり）。Fluent v9 の表の行の操作のボタンも、`opacity` を 0 にするだけで隠し、行の `focus-within` で見せるので、Tab で届く（microsoft/fluentui `2a7b620d` の `packages/react-components/react-table/library/src/components/TableCellActions/useTableCellActionsStyles.styles.ts` 21・26 行目、`TableRow/useTableRowStyles.styles.ts` 39〜60 行目）
   - 使う所は 3 つある。(1) Gallery と Todo の行のボタン。(2) 文書のタブの閉じるボタンを、選んだタブとマウスの載ったタブだけに出す形（WinUI の `TabViewCloseButtonOverlayMode.OnPointerOver`、`controls/dev/TabView/TabViewItem.cpp` 251〜282 行目、`3f2cbed9`）。今の `Fluent.DocumentTabs.cs` 465〜471 行目は、ホバーで色だけを替える。(3) 表の行の印（`TableLooks.cs` 45 行目）。今は `Opacity` で出し入れしていて、見えない間も当たる。(2) と (3) をこの欄に移すかは、それぞれの行で決める
 - **大きさ（決定（[Issue #1795 のコメント 7999680921](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-7999680921)））:** Gallery の実行ファイルの最初の大きさを記録し、それより大きくなる変更は PR で理由を書く。ほかの見本帳とは比べない。入っている部品と画像が枠組みごとに違うためで、大きさの比較は中身をそろえた M1a の場面（§11.3）でする
 - **CI（決定、§11.4）:** Gallery のすべてのページを E2E で開き、Zero-Alloc ゲートの場面も Gallery のページで測る（11-acceptance.md「Gallery」の行）
   - 提案（オーナーの確認待ち）、提案 10: E2E は、ページごとに、開く・見本のテーマを替える・言語を替える・向きを替えるを流し、例外が無いこと、a11y の木に見本の部品の役と名前が出ることを確かめる。golden は撮らない（部品ごとの golden は Theme.Fluent.Tests が撮る）
-- **配布の形（提案（オーナーの確認待ち）、提案 11）:** Gallery は NativeAOT の単一の実行ファイル（win-x64）にし、GitHub の Releases に zip で置く。今は署名しない（コード署名を受け持つ行はまだ無い）。MSIX と Microsoft Store は使わない。XylemUI の配布の要件は単一のバイナリで（01-requirements.md の 10）、見本帳もその形で配ると、アプリの作り手が受け取る物と同じ物を試せる。WG は、MSIX にして署名する形と、パッケージなしの単一ファイルの形の両方を持つ（`WinUIGallery.csproj` 37・46〜57 行目）
+- **配布の形（決定（[Issue #1795 のコメント 8014499899](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8014499899)））:** Gallery は NativeAOT の単一の実行ファイル（win-x64）にし、GitHub の Releases に zip で置く。署名はしない（コード署名を受け持つ行はまだ無い。最初に開く時に Windows の警告が出ることがある）。MSIX と Microsoft Store は使わない。XylemUI の配布の要件は単一のバイナリで（01-requirements.md の 10）、見本帳もその形で配ると、アプリの作り手が受け取る物と同じ物を試せる。WG は、MSIX にして署名する形と、パッケージなしの単一ファイルの形の両方を持つ（`WinUIGallery.csproj` 37・46〜57 行目）
 - **行 G1 に書いた項目の行き先:**
   - 配布物の大きさの目標: 上の「大きさ」
   - `samples/Todo` の消すボタン: 上の「一覧の行の小さなボタン」
@@ -6120,7 +6120,7 @@ WinUI 3 Gallery に相当するショーケースアプリ `samples/XylemUI.Gall
   - 一覧の行のボタンと `samples/Todo` の消すボタンが、マウスかフォーカスの間だけ見える
   - Gallery の E2E（提案 10、提案 12）と、Gallery のページの Zero-Alloc ゲートが CI で通る
   - 実行ファイルの最初の大きさが記録されている
-  - Releases に置く zip を、CI が作る（提案 11）
+  - Releases に置く zip を、CI が作る（上の「配布の形」）
   - I1c の実機の確認の結果が、07-input.md に書かれている
   - タイトルバーを使うページが、行 TB1 の手での確認の後に仕上がっている
 
