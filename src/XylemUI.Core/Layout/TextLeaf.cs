@@ -16,6 +16,13 @@ internal sealed class TextLeaf
     private const int RightToLeftBit = 1 << 2;
     private const int OwnAlignmentBit = 1 << 3;
     private const int OwnLanguageBit = 1 << 4;
+
+    // How the text is trimmed in two bits, and whether the leaf set it itself (design §4.13). The most lines and whether the
+    // committed lines were trimmed are the line cache's, which every measured leaf has: the leaf stays 144 bytes (design §3.2,
+    // "Memory").
+    private const int TrimmingShift = 5;
+    private const int TrimmingBits = 0b11 << TrimmingShift;
+    private const int OwnTrimmingBit = 1 << 7;
     private byte _placement;
 
     /// <summary>
@@ -113,7 +120,64 @@ internal sealed class TextLeaf
             return false;
         }
 
-        _placement = (byte)((_placement & (OwnAlignmentBit | OwnLanguageBit)) | (int)alignment | (rightToLeft ? RightToLeftBit : 0));
+        _placement = (byte)(
+            (_placement & (OwnAlignmentBit | OwnLanguageBit | TrimmingBits | OwnTrimmingBit)) | (int)alignment | (rightToLeft ? RightToLeftBit : 0)
+        );
+        return true;
+    }
+
+    /// <summary>
+    /// Gets where the text is trimmed (design §4.13): the leaf's own or the one its ancestors give
+    /// (<see cref="InheritedTextStyle.ResolveTrimming"/>). It is no part of <see cref="Style"/>.
+    /// </summary>
+    public TextTrimming Trimming => (TextTrimming)((_placement & TrimmingBits) >> TrimmingShift);
+
+    /// <summary>
+    /// Gets the most lines a trimmed text shows: 1 or more, with <see cref="Trimming"/>.
+    /// </summary>
+    public int TrimLines => LineBreaks?.TrimLines ?? 1;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the leaf set its trimming itself, which its ancestors then do not change (design
+    /// §4.13, "Inheritance").
+    /// </summary>
+    public bool OwnTrimming
+    {
+        get => (_placement & OwnTrimmingBit) != 0;
+        set => _placement = value ? (byte)(_placement | OwnTrimmingBit) : (byte)(_placement & ~OwnTrimmingBit);
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the lines the last layout committed were trimmed (design §4.13, "Whether it was
+    /// trimmed"): the tree counts the leaves that are, and the trimmed states read it.
+    /// </summary>
+    public bool IsTrimmed
+    {
+        get => LineBreaks is { IsTrimmed: true };
+        set => (LineBreaks ??= new LineBreakCache()).IsTrimmed = value;
+    }
+
+    /// <summary>
+    /// Replaces how the text is trimmed and the most lines it shows. When either changes, the lines broken by width are dropped and
+    /// the text shaped once is kept (design §4.13, "When it changes").
+    /// </summary>
+    /// <param name="trimming">The trimming.</param>
+    /// <param name="lines">The most lines, 1 or more.</param>
+    /// <returns><see langword="true"/> when either changed.</returns>
+    public bool SetTrimming(TextTrimming trimming, int lines)
+    {
+        if (trimming == Trimming && lines == TrimLines)
+        {
+            return false;
+        }
+
+        _placement = (byte)((_placement & ~TrimmingBits) | ((int)trimming << TrimmingShift));
+        if (lines != TrimLines)
+        {
+            (LineBreaks ??= new LineBreakCache()).TrimLines = lines;
+        }
+
+        LineBreaks?.Drop();
         return true;
     }
 
@@ -517,16 +581,22 @@ internal sealed class LineBreakCache
     /// </summary>
     public const int Capacity = 4;
 
+    // The most lines a trimmed text shows, and in the top bit whether the committed lines were trimmed (design §4.13): the leaf's,
+    // kept here so that the leaf does not grow.
+    private const int TrimmedBit = 1 << 30;
+    private const int TrimLinesBits = TrimmedBit - 1;
+
     private LineBreakEntry?[] _entries = [];
     private Widths _widths;
     private Stamps _used;
     private Sizes _sizes;
     private long _clock;
 
-    // The count and the committed index, at most Capacity, in a byte each: with the content width the cache stays 136 bytes
-    // (design §3.2, "Memory").
+    // The count and the committed index, at most Capacity, in a byte each (design §3.2, "Memory").
     private byte _count;
     private sbyte _committed = -1;
+
+    private int _trim = 1;
 
     /// <summary>
     /// Gets the number of widths kept.
@@ -550,6 +620,39 @@ internal sealed class LineBreakCache
     /// Gets or sets the width the committed lines are aligned in (<see cref="TextLeaf.ContentWidth"/>, design §4.12).
     /// </summary>
     public float ContentWidth { get; set; }
+
+    /// <summary>
+    /// Gets or sets the most lines the leaf's trimmed text shows (<see cref="TextLeaf.TrimLines"/>): its style, which
+    /// <see cref="Drop"/> keeps.
+    /// </summary>
+    public int TrimLines
+    {
+        get => _trim & TrimLinesBits;
+        set => _trim = (_trim & TrimmedBit) | value;
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the committed lines were trimmed (<see cref="TextLeaf.IsTrimmed"/>); it keeps its
+    /// value until the next commit.
+    /// </summary>
+    public bool IsTrimmed
+    {
+        get => (_trim & TrimmedBit) != 0;
+        set => _trim = value ? _trim | TrimmedBit : _trim & ~TrimmedBit;
+    }
+
+    /// <summary>
+    /// Gets the max-content width of a trimmed text (design §4.13, "The content widths"): the width of the lines it shows with all
+    /// the room it wants, the ellipsis's included, which is also the min-content width of a text of one line; NaN until it is measured for the leaf's text and trimming, which
+    /// <see cref="Drop"/> forgets.
+    /// </summary>
+    public float TrimmedWidth { get; private set; } = float.NaN;
+
+    /// <summary>
+    /// Records <see cref="TrimmedWidth"/>.
+    /// </summary>
+    /// <param name="width">The width.</param>
+    public void FillTrimmedWidth(float width) => TrimmedWidth = width;
 
     /// <summary>
     /// Returns a kept entry.
@@ -643,6 +746,7 @@ internal sealed class LineBreakCache
         // The entries stay in _entries to be reused; Count says how many hold a width.
         Count = 0;
         Committed = -1;
+        TrimmedWidth = float.NaN;
     }
 
     [System.Runtime.CompilerServices.InlineArray(Capacity)]
@@ -684,4 +788,9 @@ internal sealed class LineBreakEntry
     /// Gets the lines laid out.
     /// </summary>
     public LineLayoutResult Layout { get; } = new();
+
+    /// <summary>
+    /// Gets or sets what trimming the lines hid (design §4.13): nothing for a leaf that is not trimmed.
+    /// </summary>
+    public TrimmedText Trim { get; set; }
 }

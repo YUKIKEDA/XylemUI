@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A content-sized row with padding fits its text items to the column inside its insets
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: flex; flex-direction: column; align-items: flex-start; width: 200px;">
+  <div style="display: flex; padding: 20px; border: 5px solid;">
+    <div>HHHH&#8203;HHHH</div>
+    <div>HHHH&#8203;HHHH</div>
+    <div>HHHH&#8203;HHHH</div>
+  </div>
+</div>
+
+</body>
+</html>
