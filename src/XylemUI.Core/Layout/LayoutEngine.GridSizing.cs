@@ -1727,6 +1727,12 @@ internal static partial class LayoutEngine
         Size paddingBorder
     )
     {
+        // A trimmed text's automatic minimum width is 0, as a scroll container's is (design §4.13, "The automatic minimum width").
+        if (inline && IsTrimmedText(tree, item.Node))
+        {
+            return 0;
+        }
+
         (int start, int end) = item.TrackRange(inline);
         Span<GridTrackState> spanned = axisTracks[start..end];
         float axisInner = Get(innerNodeSize, inline);
