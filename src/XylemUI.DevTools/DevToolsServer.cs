@@ -84,7 +84,7 @@ internal sealed class DevToolsServer : IDisposable
     {
         // The first instance's rights are those of the pipe: joined to a pipe that another program opened, this one would be open to
         // whom that program let in.
-        NamedPipeServerStream first = Open(PipeOptions.FirstPipeInstance);
+        NamedPipeServerStream first = Open(first: true);
 
         // Task.Run: the loop's continuations must not come back to the UI thread.
         _accepting = Task.Run(() => AcceptAsync(first));
@@ -100,14 +100,16 @@ internal sealed class DevToolsServer : IDisposable
         _ = _accepting.Wait(CloseLimit);
     }
 
-    private NamedPipeServerStream Open(PipeOptions first = PipeOptions.None) =>
-        new(
-            _name,
-            PipeDirection.InOut,
-            NamedPipeServerStream.MaxAllowedServerInstances,
-            PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | first
-        );
+    private NamedPipeServerStream Open(bool first = false) =>
+        OperatingSystem.IsWindows()
+            ? WindowsPipe.Open(_name, first)
+            : new(
+                _name,
+                PipeDirection.InOut,
+                NamedPipeServerStream.MaxAllowedServerInstances,
+                PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | (first ? PipeOptions.FirstPipeInstance : PipeOptions.None)
+            );
 
     private async Task AcceptAsync(NamedPipeServerStream first)
     {

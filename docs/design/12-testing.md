@@ -201,8 +201,11 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
 #### 外からの口
 
 - **口:** 同じ利用者だけがつなげる OS の口。入力を送れるので、口を開けた人はアプリを操作できるからである。TCP のポートは使わない
-  - .NET の `NamedPipeServerStream` に `PipeOptions.CurrentUserOnly` を付けて使う。Windows では名前付きパイプ、Linux と macOS では Unix ドメインソケットになり、相手の利用者を .NET が確かめる（.NET 10.0.0 の `src/libraries/System.IO.Pipes/src/System/IO/Pipes/` の `NamedPipeServerStream.Unix.cs` 107〜119 行目、`NamedPipeServerStream.Windows.cs` 102〜123 行目）。つなぐ側にも同じ印を付け、別の利用者が同じ名前で開けた口にはつながない（`NamedPipeClientStream.Windows.cs` 204〜215 行目）
-  - Windows の名前付きパイプは、ほかの機械からもつなげる。.NET の印は利用者だけを見るので、つながった相手の機械を `GetNamedPipeClientComputerName` で確かめ、ほかの機械なら閉じる
+  - Linux と macOS では Unix ドメインソケットになる。.NET の `NamedPipeServerStream` に `PipeOptions.CurrentUserOnly` を付け、相手の利用者を .NET が確かめる（.NET 10.0.0 の `src/libraries/System.IO.Pipes/src/System/IO/Pipes/` の `NamedPipeServerStream.Unix.cs` 107〜119 行目）
+  - Windows では名前付きパイプを自分で作り、持ち主と許可の一覧を、利用者の SID だけにする。.NET の `CurrentUserOnly` は使わない。.NET は `WindowsIdentity.User` ではなく `Owner` に許し（同じフォルダーの `NamedPipeServerStream.Windows.cs` 102〜123 行目）、管理者として動くアプリでは `Owner` が Administrators の組になるので、ほかの管理者もつなげてしまう
+  - つなぐ側も、口の持ち主が自分の SID かを自分で確かめ、別の利用者が同じ名前で開けた口にはつながない。.NET の印は、つなぐ側でも `Owner` と比べる（`NamedPipeClientStream.Windows.cs` 204〜215 行目）
+  - **管理者として動くアプリ（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8019754973)）:** 同じ利用者でも、管理者として動いていないプログラムはつなげない。口に、アプリの整合性レベルの印を付け、低いレベルからの読み書きを Windows に断らせる。印の無い物は「中」として扱われ（[Mandatory Integrity Control](https://learn.microsoft.com/windows/win32/secauthz/mandatory-integrity-control)）、普通のプログラムも「中」なので、印が無いと、口を通して管理者のアプリを操作できるおそれがある。普通に動くアプリには、管理者の端末からもつなげる。断られた時、端末と AI の道具は、アプリが管理者として動いているなら端末も管理者として開くよう、誤りの文で伝える
+  - Windows の名前付きパイプは、ほかの機械からもつなげる。許可の一覧は利用者だけを見るので、つながった相手の機械を `GetNamedPipeClientComputerName` で確かめ、ほかの機械なら閉じる
   - 名前は `xylemui-devtools-<プロセスの番号>`。`apps` は、この名前の口を探し、答えた物だけを並べる。落ちたアプリが残した口は、つながらないので出ない
 - **話し方:** 1 行に 1 つの JSON（UTF-8）で、頼みと答えを番号で結ぶ。書くのは `Utf8JsonWriter`、読むのは `Utf8JsonReader` で、リフレクションを使わない（作り手の選択。§0 の NativeAOT）
   - つなぐと、アプリが先に、話し方の版、XylemUI の版、アプリの名前、プロセスの番号、窓の一覧、使える命令の一覧を送る（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8018050810)）
@@ -329,7 +332,7 @@ xylemui-devtools mcp
 #### テスト（文ごと）
 
 - **入れ方（DT1）:** `Enable` の 2 回目と、`Run` の後の呼び出しが例外になる。`AllowConnections` が false なら口が無い。スイッチが false の発行の exe を動かし、`Enable` を呼んでも口が開かない。JIT の発行でも同じ
-- **口（DT1）:** 自分の利用者でつながる。知らない命令、壊れた JSON、1 MiB を超える行に、誤りが返り、アプリは動き続ける。ほかの機械の名前を返す偽の口で、閉じることを確かめる。つないだまま相手が落ちても、アプリは動き続け、次の相手がつながる。落ちたアプリの口は `apps` に出ない。別の利用者を断ることは、CI で 2 人目の利用者を作れるかを DT1 で確かめ、作れなければ `CurrentUserOnly` の印が付いていることを確かめる
+- **口（DT1）:** 自分の利用者でつながる。知らない命令、壊れた JSON、1 MiB を超える行に、誤りが返り、アプリは動き続ける。ほかの機械の名前を返す偽の口で、閉じることを確かめる。つないだまま相手が落ちても、アプリは動き続け、次の相手がつながる。落ちたアプリの口は `apps` に出ない。別の利用者を断ることは、CI で 2 人目の利用者を作れるかを DT1 で確かめ、作れなければ、Windows では口の持ち主、許可の一覧、整合性レベルの印を、ほかの OS では `CurrentUserOnly` の印を確かめる。Windows では、低い整合性レベルのプログラムを断ることも確かめる
 - **命令（DT1）:** 1 つの木に、`XylemUI.Testing` の口と道具の命令を並べて当て、同じ結果になる（`find`・`find_all`・`find_by_role`・`click`・`press`・`type`）。モーダルの後ろのボタンは `click` で押せない。重なった物がある時の `click` は、押さずにその物を答える。`click` の後の `find` が新しい木を見る。フレームの途中に命令が走らない
 - **端末（DT1）:** 副命令ごとに、文字と `--json` の出力、終わりの番号（0〜3 のそれぞれ）を確かめる。アプリが 0、1、2 つの時と、同じ名前が 2 つの時に、相手の決まり方を確かめる。環境変数と `--app` の両方がある時は `--app` が勝つ。消えたノードの番号は 1 で終わる。`mcp` の答えが `--json` と同じ中身になる
 - **フレーム（DT2）:** 段の時間の和が、フレームの時間を超えない。600 を超えると古い物から消える。動くフレーム 1,000 回で、道具を入れても割り当てが 0 バイト。GPU の時間が無いフレームは「無し」と出る。頼みを終えると、記録が止まる。30 ms かかるクリックの処理が、次のフレームの「外」に種類付きで出て、60 Hz では「遅い」になる。フレームを頼まない 30 ms の仕事も、長い処理の一覧に出る。小さい仕事が合計で更新間隔を超えても、1 つずつが短ければ「遅い」にならない。処理の中で走ったフレームの時間は、外の時間に入らない。道具の `tree` と `find` を 30 ms かかる木で呼んでも、外の処理に出ない。道具の `click` が走らせた 30 ms の handler は `pointer` で出る。`screenshot` のフレームは、まとめに入らない。UIA の操作、OS からの drop、窓を閉じる時の callback が、それぞれの種類で出る。`DoDragDrop` を待つ時間は出ず、その間の drop の handler は出る。Windows の `UnmanagedCallersOnly` の関数は、単位を開くか、開かない物の一覧にあるかのどちらかで、どちらでもない関数があるとテストが落ちる。更新間隔が 6.9 ms の画面では、10 ms のフレームに印が付き、60 Hz では付かない。間隔を知らない時は印が無い。既定の答えは 5 枚まで、`--last 3` は 3 枚、`--top 1` は 1 個を出す。自分だけの時間に、子の時間が入らない

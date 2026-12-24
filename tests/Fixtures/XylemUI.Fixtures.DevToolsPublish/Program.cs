@@ -8,12 +8,7 @@ await HeadlessSession.Run(static async () =>
     DevTools.Enable();
     DevToolsSupport.RunStarted((UiDispatcher)UiDispatcher.Current);
 
-    using var client = new NamedPipeClientStream(
-        ".",
-        $"xylemui-devtools-{Environment.ProcessId}",
-        PipeDirection.InOut,
-        PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
-    );
+    using var client = new NamedPipeClientStream(".", $"xylemui-devtools-{Environment.ProcessId}", PipeDirection.InOut, PipeOptions.Asynchronous);
     try
     {
         // The server opens its pipe before RunStarted returns, so a pipe that is there is found at once.
