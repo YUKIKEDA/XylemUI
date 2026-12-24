@@ -45,11 +45,18 @@ internal readonly record struct LayoutCacheKey(
         return RecordText.End(text, PrintMembers(text));
     }
 
+    // Whether the node's algorithm can read the space of an axis whose size is known but not definite: a container's can (a flex
+    // container reads whether its cross space is definite, Issue #1171); a leaf's cannot, as its known size replaces the space
+    // (LayoutEngine.Leaf.cs, OrDefinite). The test is Compute's: a text, or a node with no child that is not a virtualized list.
+    // Keyed by the space, a leaf would keep one entry for each space its known size is measured in, and fill its four (PR #1766).
+    private static bool ReadsKnownSpace(in UiNode node) =>
+        node.Text is null && (!node.FirstChild.IsNone || node.Layout.Style.Algorithm is LayoutAlgorithm.Virtual);
+
     /// <summary>
     /// Returns the key of <paramref name="input"/> for <paramref name="node"/>. The available space of an axis whose size is
     /// known and definite does not change the result (Taffy keys the same way), and neither does the parent size on an axis where
-    /// the node uses no percentage of it (design §3.2). A known size that is not definite keeps the space: a flex container reads
-    /// whether its cross space is definite then (Issue #1171).
+    /// the node uses no percentage of it (design §3.2). A container's known size that is not definite keeps the space: a flex
+    /// container reads whether its cross space is definite then (Issue #1171). A leaf's does not, as the leaf does not read it.
     /// </summary>
     /// <param name="node">The node the input is for.</param>
     /// <param name="input">The layout input.</param>
@@ -59,8 +66,9 @@ internal readonly record struct LayoutCacheKey(
         OptionalSize known = input.KnownDimensions;
         bool knownWidth = !float.IsNaN(known.Width);
         bool knownHeight = !float.IsNaN(known.Height);
-        bool spaceWidth = !knownWidth || !input.KnownWidthIsDefinite;
-        bool spaceHeight = !knownHeight || !input.KnownHeightIsDefinite;
+        bool container = ReadsKnownSpace(in node);
+        bool spaceWidth = !knownWidth || (container && !input.KnownWidthIsDefinite);
+        bool spaceHeight = !knownHeight || (container && !input.KnownHeightIsDefinite);
         return new(
             known,
             !knownWidth || input.KnownWidthIsDefinite,
@@ -127,11 +135,11 @@ internal readonly record struct LayoutCacheKey(
             && Same(Known.Width, known.Width)
             && Same(Known.Height, known.Height)
             && (
-                (knownWidth && input.KnownWidthIsDefinite)
+                (knownWidth && (input.KnownWidthIsDefinite || !ReadsKnownSpace(in node)))
                 || (Available.Width.Kind == input.Available.Width.Kind && Available.Width.Value == input.Available.Width.Value)
             )
             && (
-                (knownHeight && input.KnownHeightIsDefinite)
+                (knownHeight && (input.KnownHeightIsDefinite || !ReadsKnownSpace(in node)))
                 || (Available.Height.Kind == input.Available.Height.Kind && Available.Height.Value == input.Available.Height.Value)
             )
             && (!node.Layout.UsesPercentOfParentWidth || Same(Parent.Width, input.ParentSize.Width))
