@@ -413,8 +413,9 @@ public sealed class MenuTests
     }
 
     /// <summary>
-    /// A touch's long press of a context menu's node opens the menu at the press's point, and the release of that touch chooses no
-    /// item; a touch lifted before the 500 ms opens nothing (design §7, "Gestures", decision 5).
+    /// A touch's long press of a context menu's node opens the menu at the press's point, and that touch, slid onto an item and
+    /// lifted, chooses nothing (Issue #1803, the owner's answer); a touch lifted before the 500 ms opens nothing (design §7,
+    /// "Gestures", decision 5).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -423,7 +424,7 @@ public sealed class MenuTests
     ///
     /// Steps:
     /// - Touch the target at (50, 110); advance 300 ms; lift the touch; settle; count the menus opened.
-    /// - Touch it at (50, 110); advance 500 ms; settle; read the item's center; lift the touch over the item; settle.
+    /// - Touch it at (50, 110); advance 500 ms; settle; read the item's center; slide the touch onto the item; lift it there; settle.
     ///
     /// Expected:
     /// - No menu after the short touch. After the long press, one menu, with the item's center at (150, 125), no choice, and no end
@@ -463,6 +464,7 @@ public sealed class MenuTests
         app.Time.Advance(TimeSpan.FromMilliseconds(500));
         _ = app.PumpAndSettle();
         (int X, int Y) center = app.CenterOf(item);
+        Touch(app, PointerInputKind.Move, center.X, center.Y);
         Touch(app, PointerInputKind.Up, center.X, center.Y);
         _ = app.PumpAndSettle();
 

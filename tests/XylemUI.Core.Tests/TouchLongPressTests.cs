@@ -106,11 +106,13 @@ public sealed class TouchLongPressTests(UiThreadFixture ui)
 
     /// <summary>
     /// After a long press, the touch's moves give LongPressMove and its release LongPressEnd, with the offset from the press in
-    /// logical pixels, also past the slop; a lost capture ends it with no LongPressEnd.
+    /// logical pixels, also past the slop, and each move is also an ordinary Move (Issue #1803, the owner's answer); a lost capture
+    /// ends it with no LongPressEnd.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - At a scale of 2, a box at (10, 10, 80 x 80) logs its long presses, their moves, and their ends with the offset.
+    /// - At a scale of 2, a box at (10, 10, 80 x 80) logs its long presses, their moves, and their ends with the offset, and counts
+    ///   its ordinary moves.
     ///
     /// Steps:
     /// - Touch it at (40, 40); advance 500 ms; move to (100, 40), then to (100, 70); lift at (100, 70).
@@ -119,7 +121,7 @@ public sealed class TouchLongPressTests(UiThreadFixture ui)
     ///
     /// Expected:
     /// - "long", "move 30 0", "move 30 15", "end 30 15"; then "long" and nothing more: no end after the lost capture, and no
-    ///   long press for the press whose capture was lost first.
+    ///   long press for the press whose capture was lost first. Two ordinary moves.
     /// </remarks>
     [Fact]
     public void MovesAfterALongPress_GiveTheOffset_UntilTheRelease() =>
@@ -128,6 +130,8 @@ public sealed class TouchLongPressTests(UiThreadFixture ui)
             var scene = new Scene(scale: 2);
             NodeHandle box = scene.Place(10, 10, 80, 80);
             var log = new List<string>();
+            int plain = 0;
+            scene.Tree.AddPointerHandler(box, PointerEventKind.Move, EventPhase.Bubble, (in PointerEvent e) => plain++);
             scene.Tree.AddPointerHandler(box, PointerEventKind.LongPress, EventPhase.Bubble, (in PointerEvent e) => log.Add("long"));
             scene.Tree.AddPointerHandler(box, PointerEventKind.LongPressMove, EventPhase.Bubble, (in PointerEvent e) =>
                 log.Add($"move {e.LongPressOffset.X} {e.LongPressOffset.Y}")
@@ -153,7 +157,7 @@ public sealed class TouchLongPressTests(UiThreadFixture ui)
             scene.Send(Scene.Make(PointerInputKind.CaptureLost, PointerType.Touch, 40, 40, PointerButton.None, PointerButtons.None));
             scene.Time.Advance(TimeSpan.FromMilliseconds(500));
 
-            Assert.Equal(["long", "move 30 0", "move 30 15", "end 30 15", "long"], log);
+            Assert.Equal(("long, move 30 0, move 30 15, end 30 15, long", 2), (string.Join(", ", log), plain));
         });
 
     /// <summary>
