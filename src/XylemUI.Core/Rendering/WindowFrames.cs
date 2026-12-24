@@ -360,12 +360,17 @@ internal sealed partial class WindowFrames
             return;
         }
 
-        _target.Present();
-        _scheduler.FramePresented();
-        PresentCount++;
+        // A frame the target could not hold (a GPU buffer over its limit) is not presented: the window keeps its last picture, and
+        // its animated images ask for no next frame, which would be dropped too (design §5.0.2, "インスタンスのバッファの上限").
+        if (!_target.DroppedLastDraw)
+        {
+            _target.Present();
+            _scheduler.FramePresented();
+            PresentCount++;
 
-        // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").
-        _tree.CachedImages.FrameEnded();
+            // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").
+            _tree.CachedImages.FrameEnded();
+        }
 
         // The hit regions changed: a pointer that did not move may be over other nodes now (design §7, "Pointer input").
         Input?.Rehit();
@@ -891,7 +896,7 @@ internal sealed partial class WindowFrames
 
         if (writesHit && _noHitDepth == 0)
         {
-            WriteHitRegion(handle, box, visual?.Radii ?? default);
+            WriteHitRegion(handle, box, visual?.DrawnRadii ?? default);
         }
 
         if (!hitsOnly && visual?.Draw is { } draw)
@@ -1080,7 +1085,7 @@ internal sealed partial class WindowFrames
         ref UiNode node = ref _tree.Nodes.GetRef(handle);
         ref readonly LayoutStyle style = ref node.Layout.Style;
         Edges border = node.Layout.Border;
-        CornerRadii outer = node.Visual?.Radii ?? default;
+        CornerRadii outer = node.Visual?.DrawnRadii ?? default;
 
         // Each inner radius is the outer one less the wider of the corner's two borders: CSS takes the horizontal radius less the
         // side's width and the vertical one less the top's or bottom's, an ellipse that a circular radius cannot hold. The two
@@ -1334,7 +1339,7 @@ internal sealed partial class WindowFrames
         }
 
         Edges border = node.Layout.Border;
-        CornerRadii outer = node.Visual.Radii;
+        CornerRadii outer = node.Visual.DrawnRadii;
         float width = Math.Max(0, box.Width - border.Left - border.Right);
         float height = Math.Max(0, box.Height - border.Top - border.Bottom);
         var inner = new CornerRadii(

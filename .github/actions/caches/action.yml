@@ -1,0 +1,138 @@
+name: Caches
+description: >
+  Restores what the gate downloads or builds once: the NuGet packages, the native libraries, the Flutter ARB files, and the
+  portable NVDA. With fill it makes the ones main has no cache of, and saves them.
+
+# The keys are here once, for ci.yml, which only restores, and for caches.yml, which fills them on main. A pull request's cache is
+# read by that pull request alone, and the repository's caches together have 10 GB: with every run saving its own (1.4 GB of NuGet
+# packages and 1 GB of native libraries on Windows), main's were evicted within an hour, and jobs that downloaded again were refused
+# (Issue #1842).
+inputs:
+  screen-reader:
+    description: Whether the job runs the screen-reader tests, which need NVDA.
+    default: "false"
+  fill:
+    description: Whether to make and save the caches that main does not have, instead of restoring the ones it has.
+    default: "false"
+outputs:
+  vendor-hit:
+    description: Whether the native libraries were restored.
+    value: ${{ steps.vendor.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    # The SDK brings packages of its own (ILCompiler), and global.json takes the newest 10.0 SDK, so its version is in the key. The
+    # projects' files are not: they changed in 35 commits of 14 days and Directory.Packages.props, which has every version, in 3. A
+    # package that a run does not find is downloaded by its restore.
+    - id: sdk
+      shell: pwsh
+      run: '"version=$(dotnet --version)" >> $env:GITHUB_OUTPUT'
+
+    - uses: actions/cache/restore@v6
+      id: nuget
+      with:
+        lookup-only: ${{ inputs.fill == 'true' }}
+        path: ~/.nuget/packages
+        key: nuget-${{ runner.os }}-${{ steps.sdk.outputs.version }}-${{ hashFiles('Directory.Packages.props', '.config/dotnet-tools.json') }}
+        restore-keys: ${{ inputs.fill != 'true' && format('nuget-{0}-', runner.os) || '' }}
+
+    # The native libraries built by vendor/build.ps1 (Windows only until P04 / P06). The key covers the pinned versions, the script,
+    # and the source of the image decoders' shim, so a change to any of them builds all of them again: the shim's source includes the
+    # headers of libjpeg-turbo and libwebp, which are under vendor/.build and not in this cache (PR #1725).
+    - uses: actions/cache/restore@v6
+      id: vendor
+      if: runner.os == 'Windows'
+      with:
+        lookup-only: ${{ inputs.fill == 'true' }}
+        path: |
+          vendor/.cache
+          vendor/out
+        key: vendor-${{ runner.os }}-${{ hashFiles('vendor/versions.lock', 'vendor/build.ps1', 'native/imaging/**') }}
+
+    # The Flutter ARB files that build.ps1's check of the primitives' translations reads (tools/FlutterArbImport, PR #1076's
+    # review): the lock pins them, so its hash is the key, and a run with the cache downloads nothing. The files are the same on
+    # every system, so all of them share the cache that the Linux job fills.
+    - uses: actions/cache/restore@v6
+      id: flutter
+      with:
+        lookup-only: ${{ inputs.fill == 'true' }}
+        enableCrossOsArchive: true
+        path: vendor/.cache/flutter-l10n-*
+        key: flutter-l10n-${{ hashFiles('tools/FlutterArbImport/flutter-l10n.lock') }}
+
+    # The portable NVDA of the screen-reader tests (tests/XylemUI.ScreenReader.Tests/get-nvda.ps1, Issue #1444): the lock pins the
+    # installer, so its hash and the script's are the key. A run with no cache downloads it in the gate, and a download that fails
+    # fails the gate.
+    - uses: actions/cache/restore@v6
+      id: nvda
+      if: inputs.screen-reader == 'true'
+      with:
+        lookup-only: ${{ inputs.fill == 'true' }}
+        path: |
+          vendor/.cache/nvda_*.exe
+          vendor/.cache/nvda-*
+        key: nvda-${{ hashFiles('tests/XylemUI.ScreenReader.Tests/nvda.lock', 'tests/XylemUI.ScreenReader.Tests/get-nvda.ps1') }}
+
+    # Each cache is saved as soon as it is made, so that a later one's failure does not lose it. The native libraries come before the
+    # other files of vendor/.cache, which their cache would take in. Only main saves: caches.yml runs on a pull request that changes
+    # these files to try the steps.
+    - name: Native libraries
+      if: inputs.fill == 'true' && runner.os == 'Windows' && steps.vendor.outputs.cache-hit != 'true'
+      shell: pwsh
+      run: ./vendor/build.ps1
+
+    - uses: actions/cache/save@v6
+      if: >-
+        inputs.fill == 'true' && github.ref == 'refs/heads/main' && runner.os == 'Windows'
+        && steps.vendor.outputs.cache-hit != 'true'
+      with:
+        path: |
+          vendor/.cache
+          vendor/out
+        key: ${{ steps.vendor.outputs.cache-primary-key }}
+
+    # The two restores of build.ps1, into an empty folder: the cache has the packages of this commit and no older ones.
+    - name: NuGet packages
+      if: inputs.fill == 'true' && steps.nuget.outputs.cache-hit != 'true'
+      shell: pwsh
+      run: |
+        dotnet tool restore
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        dotnet restore XylemUI.slnx
+        exit $LASTEXITCODE
+
+    - uses: actions/cache/save@v6
+      if: inputs.fill == 'true' && github.ref == 'refs/heads/main' && steps.nuget.outputs.cache-hit != 'true'
+      with:
+        path: ~/.nuget/packages
+        key: ${{ steps.nuget.outputs.cache-primary-key }}
+
+    - name: Flutter ARB files
+      if: inputs.fill == 'true' && runner.os == 'Linux' && steps.flutter.outputs.cache-hit != 'true'
+      shell: pwsh
+      run: dotnet run --project tools/FlutterArbImport -c Release
+
+    - uses: actions/cache/save@v6
+      if: >-
+        inputs.fill == 'true' && github.ref == 'refs/heads/main' && runner.os == 'Linux'
+        && steps.flutter.outputs.cache-hit != 'true'
+      with:
+        enableCrossOsArchive: true
+        path: vendor/.cache/flutter-l10n-*
+        key: ${{ steps.flutter.outputs.cache-primary-key }}
+
+    - name: NVDA
+      if: inputs.fill == 'true' && inputs.screen-reader == 'true' && steps.nvda.outputs.cache-hit != 'true'
+      shell: pwsh
+      run: ./tests/XylemUI.ScreenReader.Tests/get-nvda.ps1
+
+    - uses: actions/cache/save@v6
+      if: >-
+        inputs.fill == 'true' && github.ref == 'refs/heads/main' && inputs.screen-reader == 'true'
+        && steps.nvda.outputs.cache-hit != 'true'
+      with:
+        path: |
+          vendor/.cache/nvda_*.exe
+          vendor/.cache/nvda-*
+        key: ${{ steps.nvda.outputs.cache-primary-key }}
