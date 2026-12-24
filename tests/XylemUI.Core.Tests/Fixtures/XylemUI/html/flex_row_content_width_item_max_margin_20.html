@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A content-sized row in a definite space takes its item's maximum width and margin
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: flex; flex-direction: column; align-items: flex-start; width: 300px; height: 100px;">
+  <div style="display: flex;">
+    <div style="max-width: 50px; margin-left: 20px;">
+      <div style="width: 100px; height: 10px; flex-shrink: 0;"></div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
