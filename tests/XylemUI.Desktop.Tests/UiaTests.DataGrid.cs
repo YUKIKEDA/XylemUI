@@ -1,0 +1,103 @@
+using System.Windows.Automation;
+using TerraFX.Interop.Windows;
+using XylemUI.Primitives;
+using static XylemUI.Elements;
+
+namespace XylemUI.Desktop.Tests;
+
+// What row DG1's data grid writes for Windows (design §13.1, "編集できる表", "キーボードのフォーカス"), as a real UIA client reads it.
+public sealed unsafe partial class UiaTests
+{
+    /// <summary>
+    /// A move of a data grid's current cell along its row reaches UIA as a move of the focus to the cell, a data item of the grid,
+    /// while the real focus stays on the row (the row's active descendant).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window "UIA data grid" with a data grid named "Files" of the rows "r0" and "r1" and the columns 0 to 2, 100 wide,
+    ///   whose cells are the texts "a0" to "c1" (the column's letter and the row's number); r0 focused, its current cell "a0"; the
+    ///   window told it has the keyboard focus; a client listening for the focus.
+    ///
+    /// Steps:
+    /// - Dispatch the grid's move to the cell after (the right arrow's) on r0 and run the accessibility stage; run the loop until the
+    ///   client got an event of "b0". On the client's thread, read that element's control type, and the control type of the grid.
+    ///
+    /// Expected:
+    /// - An event of "b0", a data item; the grid is a data grid; the real focus is still on r0.
+    /// </remarks>
+    [Fact]
+    public void DataGridCellMove_RaisesAFocusEventOnTheCell() =>
+        ui.Invoke(() =>
+        {
+            Element grid = default;
+            using var window = new TestWindow(
+                () =>
+                    grid = Primitive
+                        .DataGrid(
+                            Signal.Create<IReadOnlyList<int>>([0, 1]),
+                            static row => row,
+                            Signal.Create<IReadOnlyList<TableColumn<int, char>>>([CellColumn('a'), CellColumn('b'), CellColumn('c')]),
+                            new SelectionModel<int>(SelectionMode.Single)
+                        )
+                        .Width(300)
+                        .Height(100)
+                        .Label("Files"),
+                new WindowOptions("UIA data grid", 400, 200),
+                useWarp: true
+            );
+            HWND hwnd = window.Window.Hwnd;
+            window.Input.SetActive(true);
+            NodeHandle row = FirstRow(window, grid);
+            Assert.True(window.Tree.Focus.Focus(row));
+            RunAccessibilityStage(window);
+            _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
+            _ = SendMessageW(hwnd, WM.WM_SETFOCUS, 0, 0);
+
+            object? focused = ListenByUia(
+                done =>
+                {
+                    (string Name, ControlType Type)? seen = null;
+                    var handler = new AutomationFocusChangedEventHandler(
+                        (sender, _) =>
+                        {
+                            if (sender is AutomationElement element && element.Current.Name == "b0")
+                            {
+                                seen = (element.Current.Name, element.Current.ControlType);
+                                done.Set();
+                            }
+                        }
+                    );
+                    Automation.AddAutomationFocusChangedEventHandler(handler);
+                    return (handler, () => seen);
+                },
+                () =>
+                {
+                    Assert.True(new Element(window.Tree, row).Dispatch(new DataGridActions.NextCell()));
+                    RunAccessibilityStage(window);
+                }
+            );
+            ControlType gridType = ReadByUia(() =>
+                AutomationElement
+                    .FromHandle((nint)hwnd)
+                    .FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Files"))
+                    .Current.ControlType
+            );
+            _ = SendMessageW(hwnd, WM.WM_KILLFOCUS, 0, 0);
+
+            Assert.Equal(("b0", ControlType.DataItem), focused);
+            Assert.Equal(ControlType.DataGrid, gridType);
+            Assert.Equal(row, window.Tree.Focus.Focused);
+        });
+
+    // A column of the data grid whose cells are the texts of the column's letter and the row's number.
+    private static TableColumn<int, char> CellColumn(char letter) =>
+        new(letter, () => Text(letter.ToString()), item => Text($"{letter}{item.Get()}"), Signal.Create(ColumnWidth.Fixed(100)));
+
+    // The node of the grid's first row: the row the accessibility tree has under the grid.
+    private static NodeHandle FirstRow(TestWindow window, Element grid)
+    {
+        RunAccessibilityStage(window);
+        AccessibilityNode gridNode = window.Tree.Accessibility.Find(grid.Node)!;
+        return gridNode.Children.First(child => child.Role == SemanticsRole.Row).Node;
+    }
+}

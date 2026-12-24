@@ -1371,6 +1371,44 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row DG1's data grid reads each move of its current cell as the focus moving to the cell (design §13.1, "編集できる表",
+    /// "キーボードのフォーカス"): the real focus stays on the row, whose active descendant is the cell, so that a move along the row is
+    /// read as a move of the focus and not as a change of the selection alone.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/DataGrid: a primitive data grid of four files with the columns Name, Kind, and Size.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the header and Tab to the rows; Right; End; Down.
+    ///
+    /// Expected:
+    /// - Tab into the rows reads the first row's first cell, notes.txt, as a data item of the data grid; Right reads Text, End
+    ///   4 KB, and Down 2 MB, each as a data item.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void DataGrid_MovingTheCurrentCell_ReadsEachCellAsTheFocus(string locale)
+    {
+        var keys = new KeySteps();
+        int header = keys.Add("tab");
+        int rows = keys.Add("tab");
+        int right = keys.Add("right");
+        int end = keys.Add("end");
+        int down = keys.Add("down");
+
+        SpeechLog log = NvdaRun.Run("DataGrid", locale, keys.Text);
+
+        log.AssertSaid(header, "データグリッド", "data grid");
+        log.AssertSaid(rows, "notes.txt データ項目", "notes.txt data item");
+        log.AssertSaid(right, "Text データ項目", "Text data item");
+        log.AssertSaid(end, "4 KB データ項目", "4 KB data item");
+        log.AssertSaid(down, "2 MB データ項目", "2 MB data item");
+    }
+
+    /// <summary>
     /// Row B12's calendar (Issue #1459) is read cell by cell: a row of the grid is not an object of its own, so NVDA speaks no
     /// unnamed data item between the grid and its days, and the year and decade grids read the same way.
     /// </summary>
