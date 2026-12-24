@@ -115,7 +115,21 @@ internal sealed class ScaleMotion
     /// </summary>
     internal void ClearDeadline() => Deadline = null;
 
-    private readonly record struct Key(NodeHandle Node, int Ordinal);
+    // A transform of the build: the node that pushed it, and its place among the node's transforms that are not a move.
+    private readonly record struct Key(NodeHandle Node, int Ordinal)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Key";
+            }
+
+            var text = RecordText.Begin("Key");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 
     private struct Entry
     {
