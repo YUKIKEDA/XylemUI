@@ -26,6 +26,10 @@
   <ItemGroup Condition="$(XylemUIAccessibilityTests.Contains(';$(MSBuildProjectName);'))">
     <Compile Include="$(MSBuildThisFileDirectory)Shared/AccessibilityConsumer.cs" Link="AccessibilityConsumer.cs" />
   </ItemGroup>
+  <!-- The thread a test starts, whose exception reaches the test (Issue #1737). -->
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/TestThread.cs" Link="TestThread.cs" />
+  </ItemGroup>
   <!-- The check of the records' text (design §0.1, "record の文字"), which the test project of each shipped assembly calls on its
        assembly. It reads the assemblies by reflection, which a project under src/, IsAotCompatible, may not. -->
   <ItemGroup>
