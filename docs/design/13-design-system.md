@@ -4237,7 +4237,7 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
 - zed は、アプリのメニューバーをデータ（`Menu`・`MenuItem`、`crates/gpui/src/platform/app_menu.rs` 4〜12・76〜107 行目）で持ち、macOS では OS へ渡し、Windows と Linux では同じデータから窓の中のメニューを作る（`crates/title_bar/src/application_menu.rs` 55・126〜147 行目）。Flutter は `PlatformMenuBar`（`widgets/platform_menu_bar.dart` 453 行目）、Avalonia は `NativeMenu`（`Avalonia.Controls/NativeMenu.cs` 10 行目）を、窓の中のメニューとは別の型で持つ
 - **決定（問い 11）:** zed の形にする。アプリのメニューバーをデータ（題名・動作・キー・チェック・区切り・サブメニュー）で書き、Windows では同じデータから窓の中の `MenuBar` を作り、行 P06 で macOS へ書き出す。題名は問い 6 の辞書から読む。データの型の名前と形は、実装の 6 つ目の PR で書く（提案）
 
-**アプリのメニューのデータ（実装の 6 つ目の PR、Issue #1324。名前と形は提案（オーナーの確認待ち））**
+**アプリのメニューのデータ（実装の 6 つ目の PR、Issue #1324。型の名前はオーナーが決定（[#1723 の記録](https://github.com/YUKIKEDA/XylemUI/pull/1723#issuecomment-7990768128)）。ほかの名前と形は提案（オーナーの確認待ち））**
 
 問い 11 の形の細部である。同じデータを使う所は 3 つある。窓の中の `MenuBar`（この行）、トレイの OS のメニュー（行 D6、§6.0.3「トレイ」の `TrayIconOptions.Menu`。そこでは仮の名前 `AppMenuItem` で書いている）、macOS の OS のメニューバー（行 P06）である。
 
@@ -4246,9 +4246,9 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
 // record にする。コマンドバーのデータ（CommandBarItem、§13.1「CommandBar」）と同じく、コンストラクターを自分で書く形にする。
 // positional record（record AppMenuAction(IAction action)）にはしない。その形では、コンストラクターの引数が、そのまま
 // 公開の property（action）になる。公開の property は、下に書いた Action・Title などだけである
-public abstract record AppMenuItem;                                  // 提案（オーナーの確認待ち）
+public abstract record AppMenuItem;                                  // 決定（PR #1723 の記録）
 
-public sealed record AppMenuAction : AppMenuItem                     // 提案（オーナーの確認待ち）
+public sealed record AppMenuAction : AppMenuItem                     // 決定（PR #1723 の記録）
 {
     public AppMenuAction(IAction action);
     public IAction Action { get; }
@@ -4256,7 +4256,7 @@ public sealed record AppMenuAction : AppMenuItem                     // 提案�
     public IReadOnlySignal<bool>? Checked { get; init; }             // null ならチェックの印を持たない
 }
 
-public sealed record AppMenuCommand : AppMenuItem                    // 提案（オーナーの確認待ち）。動作を持たない項目
+public sealed record AppMenuCommand : AppMenuItem                    // 決定（PR #1723 の記録）。動作を持たない項目
 {
     public AppMenuCommand(Func<string> title);
     public Func<string> Title { get; }
@@ -4265,7 +4265,7 @@ public sealed record AppMenuCommand : AppMenuItem                    // 提案�
     public IReadOnlySignal<bool>? Checked { get; init; }
 }
 
-public sealed record AppSubmenu : AppMenuItem                        // 提案（オーナーの確認待ち）
+public sealed record AppSubmenu : AppMenuItem                        // 決定（PR #1723 の記録）
 {
     public AppSubmenu(Func<string> title, Func<IReadOnlyList<AppMenuItem>> items);
     public Func<string> Title { get; }
@@ -4273,7 +4273,7 @@ public sealed record AppSubmenu : AppMenuItem                        // 提案�
     public bool Enabled { get; init; } = true;                       // 提案（オーナーの確認待ち）
 }
 
-public sealed record AppMenuSeparator : AppMenuItem                  // 提案（オーナーの確認待ち）
+public sealed record AppMenuSeparator : AppMenuItem                  // 決定（PR #1723 の記録）
 {
     public static AppMenuSeparator Instance { get; }
 }
@@ -4387,6 +4387,11 @@ WinUI は上と同じコミット `3f2cbed9` で読んだ。ファイルの略�
 - **開いたメニューの項目（Fluent v9 の MenuItem）:** 上の表の Theme.Fluent の項目に、データの形が使う 2 つの項目を足す。どちらも Fluent v9 の値である
   - 動作の項目: 動作のキーを、行の右の端に caption1 の `colorNeutralForeground3` で出す（MI 96〜108 行目の `secondaryContent`。コマンドパレットのキーの表記と同じ）
   - サブメニューの項目: 右の端に 20 の箱で `ChevronRight20Regular` を出し、ホバーの間は `ChevronRight20Filled` に替える（MI 121〜129 行目と 47〜52 行目、`useMenuItem.tsx` 16・27〜28 行目）。サブメニューの開いている間は、ホバーと同じ見た目にする（MI 156〜183 行目の `submenuOpen`）
+  - キーの置き場所: Fluent v9 は中身とキーを横に並べ、どちらも左右に 2 の余白を持ち、間は 4 である（MI 41 行目の `gap`、89〜90 行目と 97〜98 行目）。XylemUI では、キーは中身の箱（左右 2）の中に入るので、題名の右に 2、キーの左に 2 を足す。題名の文字からキーの文字までは 8、キーの右の端は項目の端から 8 内側で、Fluent v9 と同じになる。中身の箱は行の残りを取る（MI 92 行目の `flexGrow: 1`）。チェックの項目とラジオの項目の中身も同じく伸びるが、地を持たないので見た目は変わらない
+  - キーの色: 平常は `colorNeutralForeground3`、キーの上にポインタが乗っている間は `colorNeutralForeground3Hover`（MI 101〜104 行目）。明と暗では、項目にポインタが乗っても変わらない
+  - ハイコントラストのキーの色: 項目にポインタが乗っている間は `HighlightText`（`colorNeutralForeground1Hover`）にする。Fluent v9 は、強制の色の時に項目のホバーで、キーを含む中の部分を `HighlightText` にする（MI 73〜80 行目の `slotsSelector`）。平常は `colorNeutralForeground3` で、ハイコントラストのトークンでは `CanvasText` になる（`FluentTokens.g.cs` 1887 行目）
+  - 使えない動作の項目のキー: 平常の色のまま。Fluent v9 の `disabled` は、キーの色を変えない（MI 184〜244 行目。強制の色の時に `GrayText` にするのはホバーの間だけで、227〜229 行目）。強制の色の時、ブラウザは書いた色を `CanvasText` に替えるので、Fluent v9 も平常は `CanvasText` である
+  - サブメニューの印の色: 印は項目の文字の色を取る（Fluent v9 の `submenuIndicator` は色を持たない。MI 121〜129 行目）。そのため、ハイコントラストではホバーで `HighlightText`、使えない時は `GrayText` になる。使えない項目では、ホバーでも `ChevronRight20Regular` のままにする（MI 190〜195 行目）
 
 ```csharp
 // XylemUI.Theme.Fluent の Fluent に足す（作り手の選択。Primitives と同じ名前と引数）
@@ -4408,7 +4413,7 @@ public static Element SubmenuItem(Element content, Func<Element> panel, bool ena
 - **データから作る形:** Primitives の `MenuBar(IReadOnlyList<AppSubmenu>)` と同じ作り方を使い、写しは作らない。Primitives の内部の作り方が項目を作る関数の組を受け取り、Theme.Fluent は Fluent の項目を作る組を渡す（提案）。項目の種類の選び方（動作・チェック・コマンド・サブメニュー・区切り）、`CanDispatch`、アクセスキーの印は、どちらの形でも同じ道を通る
 - **確かめ方（提案）:**
   - golden: バーの平常、メニューの開いている項目、選んだ状態（フォーカスの輪とアクセスキーの下線）、使えない項目を、明・暗・ハイコントラストで撮る
-  - NVDA: データから作った Fluent のメニューバーで、バーと項目の役と名前（アクセスキーの印を取り除いた題名）を読み上げる
+  - NVDA: データから作った Fluent のメニューバーで、バーと項目の役と名前（`_` を取り除いた、描いたとおりの題名。日本語の題名は「表示(V)」のように括弧の字も読む）と、メニューを開く項目の閉じた状態（「折りたたみ」。WinUI の `MenuBarItem` も ExpandCollapse を持ち（microsoft-ui-xaml@b9cfd10e の `controls/dev/MenuBar/MenuBarItemAutomationPeer.h` 25〜28 行目）、§4.4.1 のポップアップのアンカーと同じ）を読み上げる。バーの役は、項目の親として読ませる（NVDA+Shift+↑）。NVDA は、フォーカスが入ったメニューバーをどのアプリでも読まない。`NVDAObject.event_focusEntered` が、メニューバー・ポップアップメニュー・メニュー項目の役では読み上げを止めて戻る（nvaccess/nvda@41a081d3、release-2026.3.2、`source/NVDAObjects/__init__.py` 1358〜1361 行目）
   - 大きさ: Fluent のメニューバーを使う見本の exe を NativeAOT で出し、使う前との差を書く
 
 **確かめ方（提案）**
