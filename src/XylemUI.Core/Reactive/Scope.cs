@@ -176,8 +176,8 @@ public static class Scope
     /// </summary>
     /// <param name="cleanup">The cleanup. A <see langword="static"/> lambda allocates nothing.</param>
     /// <exception cref="InvalidOperationException">
-    /// The calling thread is not the UI thread, there is no current scope (also after the running effect disposed itself), or a
-    /// computed value is computing.
+    /// The calling thread is not the UI thread, there is no current scope (also after the running effect disposed itself), the
+    /// current scope is being disposed (a cleanup of that scope registers another), or a computed value is computing.
     /// </exception>
     [UiThreadOnly]
     public static void OnCleanup(Action cleanup)
@@ -191,6 +191,13 @@ public static class Scope
             ThrowHelper.ThrowNoCurrentScope();
         }
 
+        // Its cleanups are running: one registered now would run in the same pass, and one that registers itself would never end
+        // (owner's decision, Issue #1166).
+        if (Scopes.GetRef(scope).Disposing)
+        {
+            ThrowHelper.ThrowCleanupWhileDisposing();
+        }
+
         Handle<CleanupEntry> older = Scopes.GetRef(scope).LastCleanup;
         Handle<CleanupEntry> entry = Cleanups.Allocate(new CleanupEntry(cleanup, older));
         Scopes.GetRef(scope).LastCleanup = entry;
@@ -201,7 +208,9 @@ public static class Scope
     /// was already disposed is left alone.
     /// </summary>
     /// <param name="scope">The scope, from <see cref="Create"/>.</param>
-    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The calling thread is not the UI thread, or a computed value is computing (a computed value has no side effects).
+    /// </exception>
     /// <exception cref="AggregateException">One or more cleanups threw; every cleanup still ran.</exception>
     [UiThreadOnly]
     public static void Dispose(ScopeHandle scope) => DisposeRef(scope.Value);
@@ -213,6 +222,7 @@ public static class Scope
     internal static void DisposeRef(ScopeRef scope)
     {
         UiThread.VerifyAccess();
+        VerifyDisposeNotInComputed();
         if (Scopes.IsAlive(scope))
         {
             DisposeAndThrow(scope);
@@ -486,6 +496,19 @@ public static class Scope
         {
             errors.Insert(0, bodyError);
             throw new AggregateException(errors);
+        }
+    }
+
+    /// <summary>
+    /// Throws when a computed value is computing: an app's call to dispose a scope, an effect, or a computed value is a side effect
+    /// (owner's decision, Issue #1166). What the runtime disposes itself, before an effect runs again, does not come here.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">A computed value is computing.</exception>
+    internal static void VerifyDisposeNotInComputed()
+    {
+        if (ReactiveRuntime.Current is { } running && running is not Effect)
+        {
+            ThrowHelper.ThrowDisposeInsideComputed();
         }
     }
 

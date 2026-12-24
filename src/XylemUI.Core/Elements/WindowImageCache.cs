@@ -406,13 +406,24 @@ internal sealed class WindowImageCache
         ImageBlock? block = entry.FirstWaiting;
         entry.FirstWaiting = null;
         entry.LastWaiting = null;
-        while (block is not null)
+
+        // In a batch: a loading part that goes loses the focus, and what its focus-out sets, the element's source too, waits until
+        // every element was told. A window's dispatcher runs the post in a batch already, but a headless test's does not (Issue #1168).
+        ReactiveRuntime.EnterBatch();
+        try
         {
-            // The link is read first: an element's part can run the app's code, which can dispose the elements after it.
-            ImageBlock? next = block.NextWaiting;
-            block.NextWaiting = null;
-            block.Completed(entry);
-            block = next;
+            while (block is not null)
+            {
+                // The link is read first: an element's part can run the app's code, which can dispose the elements after it.
+                ImageBlock? next = block.NextWaiting;
+                block.NextWaiting = null;
+                block.Completed(entry);
+                block = next;
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
         }
     }
 

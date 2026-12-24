@@ -40,20 +40,20 @@ public static partial class Primitive
     /// <param name="channel">The channel the slider moves.</param>
     /// <param name="options">The orientation and the look; the defaults when <see langword="null"/>.</param>
     /// <returns>The slider.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="channel"/> is no value of <see cref="ColorChannel"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="channel"/> is no value of <see cref="HsvChannel"/>.</exception>
     /// <exception cref="ArgumentException">An element made for the slider is no node, is of another tree, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    public static Element ColorSlider(Signal<HsvColor> color, ColorChannel channel, ColorSliderOptions? options = null)
+    public static Element ColorSlider(Signal<HsvColor> color, HsvChannel channel, ColorSliderOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(color);
-        if (channel is not (ColorChannel.Hue or ColorChannel.Saturation or ColorChannel.Value or ColorChannel.Alpha))
+        if (channel is not (HsvChannel.Hue or HsvChannel.Saturation or HsvChannel.Value or HsvChannel.Alpha))
         {
-            throw new ArgumentOutOfRangeException(nameof(channel), channel, "The channel is not a value of ColorChannel.");
+            throw new ArgumentOutOfRangeException(nameof(channel), channel, "The channel is not a value of HsvChannel.");
         }
 
         RequireScope(nameof(ColorSlider));
         options ??= ColorDefaults.Slider;
-        bool hue = channel == ColorChannel.Hue;
+        bool hue = channel == HsvChannel.Hue;
         Signal<double> number = Signal.Create(ChannelOf(color.Peek(), channel));
         Bind(color, number, c => ChannelOf(c, channel), (c, n) => WithChannel(c, channel, n));
         var look = new ColorSliderLook(color, channel, options.Orientation);
@@ -74,9 +74,9 @@ public static partial class Primitive
                 DefaultName = () =>
                     channel switch
                     {
-                        ColorChannel.Hue => strings.Get().ColorChannelHueLabel,
-                        ColorChannel.Saturation => strings.Get().ColorChannelSaturationLabel,
-                        ColorChannel.Value => strings.Get().ColorChannelValueLabel,
+                        HsvChannel.Hue => strings.Get().ColorChannelHueLabel,
+                        HsvChannel.Saturation => strings.Get().ColorChannelSaturationLabel,
+                        HsvChannel.Value => strings.Get().ColorChannelValueLabel,
                         _ => strings.Get().ColorChannelAlphaLabel,
                     },
                 KeyContext = PrimitiveKeyBindings.ColorSliderContext,
@@ -87,8 +87,10 @@ public static partial class Primitive
     /// <summary>
     /// Makes a color's hex field (design §13.1, "選ぶ組の残り", "色の選択"): a <see cref="TextField"/> that shows the color as
     /// <c>#RRGGBB</c>, or <c>#RRGGBBAA</c> with <see cref="ColorHexFieldOptions.IncludeAlpha"/>. Enter and the focus leaving the
-    /// field read the text: 3, 4, 6, or 8 hexadecimal digits in either case, with or without the <c>#</c>, the alpha last; 3 and 4
-    /// digits are each doubled. Text it cannot read goes back to the color's. A gray keeps the color's hue.
+    /// field read the text: 3, 4, 6, or 8 hexadecimal digits, with or without the <c>#</c>, the alpha last; 3 and 4 digits are each
+    /// doubled. 3 and 6 digits keep the color's alpha; so do 4 and 8 without <see cref="ColorHexFieldOptions.IncludeAlpha"/>, whose
+    /// alpha digits the field drops, as it shows no alpha. Text it cannot read goes back to the color's. A gray keeps the color's
+    /// hue.
     /// </summary>
     /// <param name="color">The color, written both ways.</param>
     /// <param name="options">What the field writes; the defaults when <see langword="null"/>.</param>
@@ -112,7 +114,16 @@ public static partial class Primitive
     /// <returns>The field.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="component"/> is no value of <see cref="ColorComponent"/>.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    public static Element ColorNumberField(Signal<HsvColor> color, ColorComponent component)
+    public static Element ColorNumberField(Signal<HsvColor> color, ColorComponent component) => ColorNumberField(color, component, null);
+
+    /// <summary>
+    /// Makes a color's number field whose box a theme makes from the number and the options (Fluent.ColorNumberField).
+    /// </summary>
+    /// <param name="color">The color, written both ways.</param>
+    /// <param name="component">The number the field edits.</param>
+    /// <param name="box">Makes the box; the primitive's NumberBox when <see langword="null"/>.</param>
+    /// <returns>The field.</returns>
+    internal static Element ColorNumberField(Signal<HsvColor> color, ColorComponent component, Func<Signal<double?>, NumberBoxOptions, Element>? box)
     {
         ArgumentNullException.ThrowIfNull(color);
         if (component is < ColorComponent.Red or > ColorComponent.Alpha)
@@ -124,33 +135,31 @@ public static partial class Primitive
         Signal<double?> number = Signal.Create<double?>(ComponentOf(color.Peek(), component));
         Bind(color, number, c => ComponentOf(c, component), (c, n) => n is { } value ? WithComponent(c, component, value) : c);
         IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
-        return NumberBox(
-            number,
-            new NumberBoxOptions
+        var settings = new NumberBoxOptions
+        {
+            Min = 0,
+            Max = component switch
             {
-                Min = 0,
-                Max = component switch
+                ColorComponent.Red or ColorComponent.Green or ColorComponent.Blue => 255,
+                ColorComponent.Hue => 359,
+                _ => 100,
+            },
+            Step = 1,
+            Wrap = component == ColorComponent.Hue,
+            SpinButtons = false,
+            DefaultName = () =>
+                component switch
                 {
-                    ColorComponent.Red or ColorComponent.Green or ColorComponent.Blue => 255,
-                    ColorComponent.Hue => 359,
-                    _ => 100,
+                    ColorComponent.Red => strings.Get().ColorChannelRedLabel,
+                    ColorComponent.Green => strings.Get().ColorChannelGreenLabel,
+                    ColorComponent.Blue => strings.Get().ColorChannelBlueLabel,
+                    ColorComponent.Hue => strings.Get().ColorChannelHueLabel,
+                    ColorComponent.Saturation => strings.Get().ColorChannelSaturationLabel,
+                    ColorComponent.Value => strings.Get().ColorChannelValueLabel,
+                    _ => strings.Get().ColorChannelAlphaLabel,
                 },
-                Step = 1,
-                Wrap = component == ColorComponent.Hue,
-                SpinButtons = false,
-                DefaultName = () =>
-                    component switch
-                    {
-                        ColorComponent.Red => strings.Get().ColorChannelRedLabel,
-                        ColorComponent.Green => strings.Get().ColorChannelGreenLabel,
-                        ColorComponent.Blue => strings.Get().ColorChannelBlueLabel,
-                        ColorComponent.Hue => strings.Get().ColorChannelHueLabel,
-                        ColorComponent.Saturation => strings.Get().ColorChannelSaturationLabel,
-                        ColorComponent.Value => strings.Get().ColorChannelValueLabel,
-                        _ => strings.Get().ColorChannelAlphaLabel,
-                    },
-            }
-        );
+        };
+        return box?.Invoke(number, settings) ?? NumberBox(number, settings);
     }
 
     // Keeps a part's number and the color the same, each way: the color's change writes the number, and the user's number writes
@@ -188,23 +197,23 @@ public static partial class Primitive
 
     // A channel as a slider shows it: degrees, or whole percent. A hue from 359.5 rounds to 360, which is 0 on the circle and past the
     // slider's maximum of 359, as the number field shows it.
-    private static double ChannelOf(HsvColor color, ColorChannel channel) =>
+    private static double ChannelOf(HsvColor color, HsvChannel channel) =>
         channel switch
         {
-            ColorChannel.Hue => Math.Round(color.Hue) % 360,
-            ColorChannel.Saturation => Math.Round(color.Saturation * 100),
-            ColorChannel.Value => Math.Round(color.Value * 100),
+            HsvChannel.Hue => Math.Round(color.Hue) % 360,
+            HsvChannel.Saturation => Math.Round(color.Saturation * 100),
+            HsvChannel.Value => Math.Round(color.Value * 100),
             _ => Math.Round(color.Alpha * 100),
         };
 
-    private static HsvColor WithChannel(HsvColor color, ColorChannel channel, double number)
+    private static HsvColor WithChannel(HsvColor color, HsvChannel channel, double number)
     {
         float unit = (float)Math.Clamp(number / 100, 0, 1);
         return channel switch
         {
-            ColorChannel.Hue => new HsvColor(Hue(number), color.Saturation, color.Value, color.Alpha),
-            ColorChannel.Saturation => new HsvColor(color.Hue, unit, color.Value, color.Alpha),
-            ColorChannel.Value => new HsvColor(color.Hue, color.Saturation, unit, color.Alpha),
+            HsvChannel.Hue => new HsvColor(Hue(number), color.Saturation, color.Value, color.Alpha),
+            HsvChannel.Saturation => new HsvColor(color.Hue, unit, color.Value, color.Alpha),
+            HsvChannel.Value => new HsvColor(color.Hue, color.Saturation, unit, color.Alpha),
             _ => new HsvColor(color.Hue, color.Saturation, color.Value, unit),
         };
     }
@@ -223,11 +232,11 @@ public static partial class Primitive
             case ColorComponent.Hue:
                 return Math.Round(color.Hue) % 360;
             default:
-                ColorChannel channel = component switch
+                HsvChannel channel = component switch
                 {
-                    ColorComponent.Saturation => ColorChannel.Saturation,
-                    ColorComponent.Value => ColorChannel.Value,
-                    _ => ColorChannel.Alpha,
+                    ColorComponent.Saturation => HsvChannel.Saturation,
+                    ColorComponent.Value => HsvChannel.Value,
+                    _ => HsvChannel.Alpha,
                 };
                 return ChannelOf(color, channel);
         }
@@ -237,12 +246,12 @@ public static partial class Primitive
     {
         if (component is ColorComponent.Hue or ColorComponent.Saturation or ColorComponent.Value or ColorComponent.Alpha)
         {
-            ColorChannel channel = component switch
+            HsvChannel channel = component switch
             {
-                ColorComponent.Hue => ColorChannel.Hue,
-                ColorComponent.Saturation => ColorChannel.Saturation,
-                ColorComponent.Value => ColorChannel.Value,
-                _ => ColorChannel.Alpha,
+                ColorComponent.Hue => HsvChannel.Hue,
+                ColorComponent.Saturation => HsvChannel.Saturation,
+                ColorComponent.Value => HsvChannel.Value,
+                _ => HsvChannel.Alpha,
             };
             return WithChannel(color, channel, number);
         }
@@ -420,7 +429,7 @@ public static partial class Primitive
         }
 
         /// <inheritdoc/>
-        public string? Name => null;
+        public string? Name => _strings.Get().ColorAreaLabel;
 
         /// <inheritdoc/>
         public void AfterLayout() => Place();
@@ -555,11 +564,15 @@ public static partial class Primitive
             }
         }
 
-        // An arrow: 1 percent, or 10 with Control, to the whole percent, stopping at the edges (Issue #1595's decisions 7 and 5).
+        // An arrow: 1 percent, or 10 with Control, to the whole percent, stopping at the edges (Issue #1595's decisions 7 and 5); Home
+        // and End: the whole way to the edge.
         private void Act(in ActionEvent<ColorAreaAction> e)
         {
             HsvColor c = _color.Peek();
-            int step = e.Action.Large ? 10 : 1;
+            int step =
+                e.Action.ToEdge ? 100
+                : e.Action.Large ? 10
+                : 1;
             float s = Math.Clamp((float)Math.Round(c.Saturation * 100) + (e.Action.Saturation * step), 0, 100) / 100;
             float v = Math.Clamp((float)Math.Round(c.Value * 100) + (e.Action.Value * step), 0, 100) / 100;
             Write(s, v);
@@ -586,7 +599,11 @@ public static partial class Primitive
                 MaxLength = 9,
                 DefaultName = () => strings.Get().ColorHexLabel,
             };
-            Element = TextField(_text, settings).On(FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => Read());
+            Element = (options.Field?.Invoke(_text, settings) ?? TextField(_text, settings)).On(
+                FocusEventKind.FocusOut,
+                EventPhase.Bubble,
+                (in FocusEvent _) => Read()
+            );
 
             // The text is written again only when the color's 8-bit channels change, so a drag in the area allocates no text.
             _ = Effect.Create(() =>
@@ -606,11 +623,13 @@ public static partial class Primitive
         private void Read()
         {
             HsvColor current = _color.Peek();
+
             if (TryParseHex(_text.Peek(), out Color read, out bool hasAlpha))
             {
-                // Digits without the alpha keep the color's.
+                // Digits without the alpha keep the color's; so does a field that writes no alpha, which drops the alpha's digits
+                // rather than set an alpha it does not show (Issue #1595's decision).
                 HsvColor next = HsvColor.FromColor(read, current.Hue);
-                next = new HsvColor(next.Hue, next.Saturation, next.Value, hasAlpha ? next.Alpha : current.Alpha);
+                next = new HsvColor(next.Hue, next.Saturation, next.Value, hasAlpha && _alpha ? next.Alpha : current.Alpha);
                 if (next.ToColor() != current.ToColor())
                 {
                     _color.Set(next);

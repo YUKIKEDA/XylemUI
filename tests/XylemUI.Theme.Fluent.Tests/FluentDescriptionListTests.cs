@@ -130,7 +130,7 @@ public sealed class FluentDescriptionListTests
 
     /// <summary>
     /// A word of a key wider than MaxKeyWidth stays whole and widens the column, for every item (<c>fit-content()</c>'s rule, CSS Grid
-    /// §7.2.4; a proposal of design §13.1, "DescriptionList", which the owner has not decided).
+    /// §7.2.4; the owner's decision of 2026-12-23, Issue #1302).
     /// </summary>
     /// <remarks>
     /// Preconditions:

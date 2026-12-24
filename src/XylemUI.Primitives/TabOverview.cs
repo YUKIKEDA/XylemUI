@@ -1,8 +1,38 @@
 using System.Numerics;
+using XylemUI.RecordTextSwitches.Primitives;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.Primitives;
+
+/// <summary>
+/// What a theme gives a tab overview beside the cards' look (design §13.1, "タブの一覧"): the parts that the overview makes itself.
+/// </summary>
+/// <param name="Search">Makes the search field from its text and its settings, which hold the overview's own hook.</param>
+/// <param name="Create">Makes the button that makes a tab from what its click runs; the overview names it.</param>
+/// <param name="Surface">Writes the look of the overview's box, which covers the content.</param>
+/// <param name="Empty">Writes the looks of the title and the hint that show with no card.</param>
+/// <param name="ScrollBars">Makes the settings of the scroll bar over the cards.</param>
+internal sealed record TabOverviewDress(
+    Func<Signal<string>, SearchFieldOptions, Element> Search,
+    Func<Action, Element> Create,
+    Action<Element> Surface,
+    Action<Element, Element> Empty,
+    Func<ScrollBarOptions> ScrollBars
+)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "TabOverviewDress";
+        }
+
+        var text = RecordText.Begin("TabOverviewDress");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <content>
 /// The tab overview (design §13.1, "タブの一覧").
@@ -56,6 +86,35 @@ public static partial class Primitive
         Element child,
         TabOverviewOptions<T>? options = null
     )
+        where TKey : notnull => DressedTabOverview(items, key, selected, isOpen, searchText, card, child, options, dress: null);
+
+    /// <summary>
+    /// Makes a tab overview as <see cref="TabOverview{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, Signal{TKey}, Signal{bool}, Func{T, string}, Func{TabCardLook{T}, Element}, Element, TabOverviewOptions{T})"/>
+    /// does, with a theme's looks of the parts the overview makes itself.
+    /// </summary>
+    /// <typeparam name="T">The type of an item.</typeparam>
+    /// <typeparam name="TKey">The type of an item's key.</typeparam>
+    /// <param name="items">The items.</param>
+    /// <param name="key">The function that gives an item's key.</param>
+    /// <param name="selected">The key of the selected tab.</param>
+    /// <param name="isOpen">Whether the overview is open.</param>
+    /// <param name="searchText">The function that gives the text the search looks in.</param>
+    /// <param name="card">Makes the look of a card.</param>
+    /// <param name="child">The content the overview covers.</param>
+    /// <param name="options">The settings.</param>
+    /// <param name="dress">The theme's looks; none when <see langword="null"/>.</param>
+    /// <returns>The box that holds the content and the overview.</returns>
+    internal static Element DressedTabOverview<T, TKey>(
+        IReadOnlySignal<IReadOnlyList<T>> items,
+        Func<T, TKey> key,
+        Signal<TKey> selected,
+        Signal<bool> isOpen,
+        Func<T, string> searchText,
+        Func<TabCardLook<T>, Element> card,
+        Element child,
+        TabOverviewOptions<T>? options,
+        TabOverviewDress? dress
+    )
         where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(items);
@@ -65,7 +124,9 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(searchText);
         ArgumentNullException.ThrowIfNull(card);
         RequireScope(nameof(TabOverview));
-        return new TabOverviewState<T, TKey>(items, key, selected, isOpen, searchText, card, options ?? new TabOverviewOptions<T>()).Build(child);
+        return new TabOverviewState<T, TKey>(items, key, selected, isOpen, searchText, card, options ?? new TabOverviewOptions<T>(), dress).Build(
+            child
+        );
     }
 
     /// <summary>
@@ -80,7 +141,8 @@ public static partial class Primitive
         Signal<bool> isOpen,
         Func<T, string> searchText,
         Func<TabCardLook<T>, Element> look,
-        TabOverviewOptions<T> options
+        TabOverviewOptions<T> options,
+        TabOverviewDress? dress
     )
         where TKey : notnull
     {
@@ -215,6 +277,11 @@ public static partial class Primitive
             Element viewport = ScrollView(Column(grid).AlignItems(AlignItems.Center).Padding(0, TabOverviewLayout.Spacing), scroll).LayoutSize(size);
             pictures.Viewport = viewport.Node;
             GrowDown(viewport);
+            if (dress is not null)
+            {
+                _ = viewport.ScrollBars(dress.ScrollBars());
+            }
+
             _ = Effect.Create(() => Arrange(size.Size.Get().Width, _count.Get()));
             _ = Effect.Create(() =>
             {
@@ -225,36 +292,35 @@ public static partial class Primitive
                 FocusAfterClose();
             });
 
-            Element search = SearchField(
-                _query,
-                new SearchFieldOptions
+            var searchOptions = new SearchFieldOptions
+            {
+                Placeholder = strings.Get().TabOverviewSearchLabel,
+                FieldMade = field =>
                 {
-                    Placeholder = strings.Get().TabOverviewSearchLabel,
-                    FieldMade = field =>
+                    _field = field.Node;
+                    _ = Effect.Create(() =>
                     {
-                        _field = field.Node;
-                        _ = Effect.Create(() =>
-                        {
-                            string name = strings.Get().TabOverviewSearchLabel;
-                            _tree.SetPartAccessibility(_field, (_tree.PartAccessibilityOf(_field) ?? Roles.Edit) with { Name = name });
-                        });
-                    },
-                }
-            );
+                        string name = strings.Get().TabOverviewSearchLabel;
+                        _tree.SetPartAccessibility(_field, (_tree.PartAccessibilityOf(_field) ?? Roles.Edit) with { Name = name });
+                    });
+                },
+            };
+            Element search = dress?.Search(_query, searchOptions) ?? SearchField(_query, searchOptions);
 
             // What shows in the grid's place with no card (libadwaita's adw-tab-overview.c lines 786 to 792): no tab at all, or none that
-            // matches, which assistive technology reads politely as it appears, as a property grid's.
+            // matches: a status, one node named by both texts, which assistive technology reads politely as it appears. A live setting on a
+            // box with no role would reach no node of the accessibility tree.
             Computed<bool> none = Computed.Create(() => _count.Get() == 0);
             Computed<bool> noMatch = Computed.Create(() => _count.Get() > 0 && _shown.Get().Count == 0);
-            Element empty = Column(
-                Elements.Text(() =>
-                    none.Get() ? strings.Get().TabOverviewEmptyLabel
-                    : noMatch.Get() ? strings.Get().TabOverviewNotFoundLabel
-                    : string.Empty
-                ),
-                Elements.Text(() => noMatch.Get() ? strings.Get().TabOverviewNotFoundHint : string.Empty)
+            Element title = Elements.Text(() =>
+                none.Get() ? strings.Get().TabOverviewEmptyLabel
+                : noMatch.Get() ? strings.Get().TabOverviewNotFoundLabel
+                : string.Empty
             );
-            _tree.SetPartAccessibility(empty.Node, new AccessibilityInfo { Live = SemanticsLive.Polite });
+            Element hint = Elements.Text(() => noMatch.Get() ? strings.Get().TabOverviewNotFoundHint : string.Empty);
+            Element empty = Column(title, hint);
+            dress?.Empty(title, hint);
+            _tree.SetPartAccessibility(empty.Node, Roles.Status);
             Element middle = empty.AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Center);
             GrowDown(middle);
             _ = Effect.Create(() =>
@@ -267,6 +333,7 @@ public static partial class Primitive
             Element overview = options.CreateTab is { } create
                 ? Column(search, viewport, middle, CreateButton(create, strings))
                 : Column(search, viewport, middle);
+            dress?.Surface(overview);
             return overview.Absolute(0, 0, 0, 0).PartKeyContext(PrimitiveKeyBindings.TabOverviewContext).OnActionsOf<TabOverviewAction>(Act);
         }
 
@@ -274,11 +341,12 @@ public static partial class Primitive
         // the overview once the app made and selected the tab.
         private Element CreateButton(Action create, IReadOnlySignal<PrimitiveStrings> strings)
         {
-            Element button = Button(options.CreateTabIcon?.Invoke() ?? Box(), () =>
+            Action click = () =>
             {
                 create();
                 isOpen.Set(false);
-            });
+            };
+            Element button = dress?.Create(click) ?? Button(options.CreateTabIcon?.Invoke() ?? Box(), click);
             NodeHandle node = button.Node;
             _tree.SetStyle(node, _tree.Nodes.GetRef(node).Layout.Style with { AlignSelf = new ItemAlignment(AlignItemsKeyword.Center) });
             _ = Effect.Create(() => _tree.SetPartAccessibility(node, Roles.Button with { Name = strings.Get().NewTabButtonLabel }));

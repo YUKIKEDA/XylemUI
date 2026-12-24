@@ -9,7 +9,7 @@ namespace XylemUI.Primitives;
 /// <param name="Color">The color.</param>
 /// <param name="Channel">The channel the slider moves.</param>
 /// <param name="Orientation">Which way the slider runs.</param>
-public readonly record struct ColorSliderLook(IReadOnlySignal<HsvColor> Color, ColorChannel Channel, SemanticsOrientation Orientation)
+public readonly record struct ColorSliderLook(IReadOnlySignal<HsvColor> Color, HsvChannel Channel, SemanticsOrientation Orientation)
 {
     /// <inheritdoc/>
     public override string ToString()
