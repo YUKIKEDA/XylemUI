@@ -100,20 +100,34 @@ internal static class TextCaret
         LaidLine line = lines[lineIndex];
         float top = Top(leaf, lines, lineIndex, out float height);
         ReadOnlySpan<LaidGlyph> glyphs = layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount);
+        ShapingResult result = leaf.Shaped!.Result!;
+        TrimmedText trim = CommittedTrim(leaf);
         int end = VisibleEnd(leaf, line.Span);
         float pen = leaf.LineLeft(line.Width);
         for (int g = 0; g < glyphs.Length; )
         {
-            int cluster = glyphs[g].Cluster;
+            // The ellipsis of a trimmed line stands for the text it hid (design §4.13, "Selection and copy"): its first half is the
+            // hidden text's start, its second half the hidden text's end, which past the last line shown is after the hidden lines.
+            bool ellipsis = result.IsEllipsis(glyphs[g]);
+            int cluster = ellipsis ? trim.HiddenStart : glyphs[g].Cluster;
             float width = 0;
             int next = g;
-            while (next < glyphs.Length && glyphs[next].Cluster == cluster)
+            while (next < glyphs.Length && (ellipsis ? next == g : glyphs[next].Cluster == cluster && !result.IsEllipsis(glyphs[next])))
             {
                 width += glyphs[next].Advance;
                 next++;
             }
 
-            int after = next < glyphs.Length ? glyphs[next].Cluster : end;
+            if (ellipsis)
+            {
+                end = Math.Max(end, trim.HiddenEnd);
+            }
+
+            int after =
+                ellipsis ? trim.HiddenEnd
+                : next >= glyphs.Length ? end
+                : result.IsEllipsis(glyphs[next]) ? trim.HiddenStart
+                : glyphs[next].Cluster;
             if (cluster >= end)
             {
                 break;
@@ -171,9 +185,21 @@ internal static class TextCaret
         LaidLine line = lines[index];
         float top = Top(leaf, lines, index, out float height);
         float pen = leaf.LineLeft(line.Width);
+        ShapingResult result = leaf.Shaped!.Result!;
+        TrimmedText trim = CommittedTrim(leaf);
         foreach (LaidGlyph glyph in layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount))
         {
-            if (glyph.Cluster >= textOffset)
+            // A position inside the text an ellipsis hid is at the ellipsis's start downstream and at its end upstream, so that a
+            // range of the hidden text, a link's, covers the ellipsis (design §4.13, "Reading aloud").
+            if (result.IsEllipsis(glyph))
+            {
+                bool past = affinity == Affinity.Downstream ? textOffset >= trim.HiddenEnd : textOffset > trim.HiddenStart;
+                if (!past)
+                {
+                    break;
+                }
+            }
+            else if (glyph.Cluster >= textOffset)
             {
                 break;
             }
@@ -209,12 +235,14 @@ internal static class TextCaret
             return -1;
         }
 
+        ShapingResult result = leaf.Shaped!.Result!;
         foreach (LaidGlyph glyph in layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount))
         {
             pen += glyph.Advance;
             if (x < pen)
             {
-                return glyph.Cluster;
+                // The ellipsis is the cluster of the text it hid, whose link it is (design §4.13, "Reading aloud").
+                return result.IsEllipsis(glyph) ? CommittedTrim(leaf).HiddenStart : glyph.Cluster;
             }
         }
 
@@ -242,6 +270,9 @@ internal static class TextCaret
     /// <param name="line">The line.</param>
     /// <returns>The height.</returns>
     public static float LineHeight(TextLeaf leaf, in LaidLine line) => LayoutEngine.TextLine(leaf, leaf.Shaped!.Result!, line.Span).Height;
+
+    // What trimming the committed lines hid (design §4.13); nothing for a leaf that is not trimmed.
+    private static TrimmedText CommittedTrim(TextLeaf leaf) => leaf.LineBreaks is { Committed: >= 0 } cache ? cache[cache.Committed].Trim : default;
 
     private static LineLayoutResult? Committed(TextLeaf leaf) =>
         leaf.Shaped?.Result is not null && leaf.LineBreaks is { Committed: >= 0 } cache ? cache[cache.Committed].Layout : null;

@@ -1577,21 +1577,24 @@ public sealed class SampleSpeechTests
     ///
     /// Expected:
     /// - The group Time and its minutes, a spin button at 05; the button Date with "2000年 1月 5日" ("January 5 2000").
-    /// - The dialog "日付の選択" ("Select date") and its first column, a list: 年 in ja, Month in en; Right reads the next column's
-    ///   list, 月 or Day; Escape reads the button with its value, which has not changed. What Down reads is not checked: NVDA says
-    ///   nothing of the row reached (design §13.1, spike S4).
+    /// - The dialog "日付の選択" ("Select date") and its first column, a list: 年 in ja, Month in en, with its value, 2000年 or
+    ///   January; Down reads the row reached, 2001年 or February; Right reads the next column's list, 月 or Day, with its value, 1月 or
+    ///   5; Escape reads the button with its value, which has not changed.
+    /// - Each row is read with its place in one cycle of its column and the count of the cycle: 12 months, 31 days, and the 201 years
+    ///   from 100 before today's to 100 after.
     /// </remarks>
     [Theory]
     [InlineData("ja")]
     [InlineData("en")]
     public void Calendar_Pickers_ReadTheirNamesAndValues(string locale)
     {
+        int years = 2000 - (DateTime.Now.Year - 100) + 1;
         var keys = new KeySteps();
         int time = keys.Add("shift+tab", 2);
         int date = keys.Add("shift+tab");
         int open = keys.Add("enter");
         _ = keys.Add("wait:400");
-        _ = keys.Add("down");
+        int down = keys.Add("down");
         int next = keys.Add("right");
         int closed = keys.Add("escape");
 
@@ -1602,8 +1605,51 @@ public sealed class SampleSpeechTests
         log.AssertSaid(date, "Date ボタン 2000年 1月 5日 折りたたみ", "Date button January 5 2000 collapsed");
         log.AssertSaid(open, "日付の選択 ダイアログ", "Select date dialog");
         log.AssertSaid(open, "年 リスト", "Month list");
+        log.AssertSaid(open, $"2000年 {years}の201", "January 1 of 12");
+        log.AssertSaid(down, $"2001年 {years + 1}の201", "February 2 of 12");
         log.AssertSaid(next, "月 リスト", "Day list");
+        log.AssertSaid(next, "1月 1の12", "5 5 of 31");
         log.AssertSaid(closed, "Date ボタン 2000年 1月 5日 折りたたみ", "Date button January 5 2000 collapsed");
+    }
+
+    /// <summary>
+    /// The columns of row B12's time picker are read as a date picker's are: each with its value, and the row a key turns it to
+    /// (design §13.1, "DatePicker と TimePicker", the accessibility).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Calendar: the time picker of 13:05 in 24 hours in a form field named Time, the stop of Tab before the last. Tab has
+    ///   stopped nowhere yet.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Press Shift+Tab twice, to the time picker's last segment; press Alt+Down, which opens the popup at its first column; press
+    ///   Down, then Right to the next column.
+    ///
+    /// Expected:
+    /// - The dialog "時間の選択" ("Select time"); the list 時 (Hour) and 13, 14 of 24; Down reads 14, 15 of 24; Right reads the list 分
+    ///   (Minute) and 05, 6 of 60.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Calendar_TimePicker_ReadsItsColumnsValues(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("shift+tab", 2);
+        int open = keys.Add("alt+down");
+        _ = keys.Add("wait:400");
+        int down = keys.Add("down");
+        int next = keys.Add("right");
+
+        SpeechLog log = NvdaRun.Run("Calendar", locale, keys.Text);
+
+        log.AssertSaid(open, "時間の選択 ダイアログ", "Select time dialog");
+        log.AssertSaid(open, "時 リスト", "Hour list");
+        log.AssertSaid(open, "13 14の24", "13 14 of 24");
+        log.AssertSaid(down, "14 15の24", "14 15 of 24");
+        log.AssertSaid(next, "分 リスト", "Minute list");
+        log.AssertSaid(next, "05 6の60", "05 6 of 60");
     }
 
     /// <summary>

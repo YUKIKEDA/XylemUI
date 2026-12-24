@@ -2255,6 +2255,20 @@ Rejected:
   - 値が無い時の増減で何もしない（WinUI の `StepValue`、`NumberBox.cpp` 599〜606 行目。問い 4）
   - 端でもボタンを使えるままにする（問い 5）
 
+Decision（Issue #1776、2026-12-23 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/issues/1776 の本文とコメント 8014855673・8014856530・8015168936）:
+  AutoComplete で合う候補が 0 件の時は、一覧を隠さず、選べない「一致する検索結果はありません」の行を出し、Polite で 1 回読む。アプリが候補を読み込んでいる間は、0.4 秒待ってから「読み込み中」の行を出し、読み込みが終わるまで「見つかりません」を出さない。2 つの行は候補の行と同じ形で、Fluent v9 の選べない Option の見た目にする（設計書 §13.1「検索の欄・AutoComplete・打てる ComboBox」）。
+
+Reason:
+  何も出さないと、打った文字に合う候補が無いのか、一覧がまだ開いていないのかを、見ても聞いても区別できない。Fluent v9 の Combobox は `useComboboxFilter` で選べない Option を出し、MUI の Autocomplete も `noOptionsText` を出す。読み込み中に「見つかりません」を出すと、誤った知らせになる。
+
+Rejected:
+  - 0 件の時は一覧の中身を隠し、何も出さない（行 PP1 の「0 件の時」のまま。WinUI の AutoSuggestBox と Ant Design の AutoComplete の既定）（上の Reason のとおり、区別できない）
+  - 「見つかりません」を、TreeSelect と PropertyGrid の一覧の外の文と同じ見た目にする（AutoComplete では、行は候補の一覧の中にあり、Fluent v9 の Combobox も候補の行の形で出す。Issue #1776 のコメント 8014856530）
+  - 「読み込み中」の行をすぐ出す（Fluent v9 の Spinner の `delay` の既定の 0）（短い読み込みで行がちらつく。Issue #1776 のコメント 8015168936）
+  - 「読み込み中」の行に、出てからの最短の時間を付ける（届いた候補を見せるのを遅らせる。MUI の Autocomplete と Fluent v9 の Spinner も持たない）
+  - 行が出ている間は、選べる候補が無いので旗 `candidates` を下ろす（Esc が見えている一覧を閉じずに、奥のダイアログの取り消しへ届く。PR #1861 のレビューの B1）
+  - 2 つの行の文字を、Fluent v9 の選べない Option と同じ `colorNeutralForegroundDisabled` にする（地との比がライトで 1.88:1、ダークで 2.18:1 で、知らせの文字が読めない。PR #1861 のコメント 8017207972）
+
 ---
 
 ## 日付と時刻の部品（行 B12）
@@ -4702,6 +4716,16 @@ Rejected:
   - 記号を替えられる（Avalonia と GPUI の形。WinUI と Flutter の `Text` は替えられず、替えたい要件はまだ無い）
   - 「…」の直前の空白を取り除く（GPUI は、末尾で切る時だけ、空白と ASCII の句読点を除く。`line_wrapper.rs` の `truncate_line` の End の枝、337〜340 行目。SkParagraph は残す。英語だけの規則で、ほかの書字では句読点の扱いが分かれる）
 
+Decision（Core と Text の実装の PR の問い 1〜4。2026-12-22 にオーナーが 4 問すべて推奨の案を選んで決定。[Issue #1105 のコメント 7952058990](https://github.com/YUKIKEDA/XylemUI/issues/1105#issuecomment-7952058990)）:
+  右から左の葉でも、行 P03 まで「…」を論理の順に置く（並べ替えは行 P03a）。切って外したインラインオブジェクトは、a11y の木とフォーカスの順に残し、矩形を「…」の矩形にする。`TextLayout.SetTrimming` は向きを受け取らず、向きは `SetAlignment` だけが決める。`TextTrimmedState.IsTrimmed` は、付けたノードの部分木の文字の葉のどれかで決め、状態は別のノードへ移せる。
+
+Rejected:
+  - bidi の無いまま、右から左の葉では「…」を見た目の左に置く（今は右から左の文字も左から右に並ぶので、文字の並びと記号が食い違う。CSS と WinUI も、並べ替えは bidi の段の上で行う。問い 1）
+  - 外したインラインオブジェクトを、隠したノードと同じく a11y とフォーカスからも外す（CSS の `text-overflow` で隠れた子は a11y の木に残り、フォーカスも受ける。ノードの `Hidden` とは別の印が要るが、`UiNode` の `_flags` に空きが無い。問い 2）
+  - 外したインラインオブジェクトの矩形を、前の layout の位置のまま残す（読み上げソフトに、描いていない所の矩形が渡る。問い 2）
+  - `TextLayout.SetTrimming` に向きの引数を残す（`SetAlignment` と同じ値を 2 つの口が書き、後に呼んだ方が勝つ。Flutter の `TextPainter` の `textDirection` は 1 つ。問い 3）
+  - 状態を文字の葉にだけ付けられるようにし、ほかのノードでは例外にする（WinUI の `IsTextTrimmed` は `TextBlock` 1 つの値だが、タイトルバーとタブは文字を箱で包むので、部品は包む箱に付けたい。1 つの葉に付ける形も部分木の形に含まれる。問い 4）
+
 ## a11y の名前のバッファー（Issue #1535）
 
 Decision（2026-12-22 にオーナーが推奨の「B: バッファーに持つ」を選んで決定。記録は [Issue #1535 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1535#issuecomment-7933896695)）:
@@ -5048,6 +5072,17 @@ Reason:
   `await using (Open()) { } _ = Box();` の `Box()` は、`DisposeAsync` を await した後の継続で走る。継続には今のスコープが無いので、要素の生成は `InvalidOperationException` を投げる。数えないと、この誤りがビルドで見つからない。
 Rejected:
   - `await using` を数えない（A1 の実装の Grill、Issue #850 の形。「破棄はスコープの終わりに走る」としていたが、スコープの終わりは `await` で、その後に書いた呼び出しは継続で走る）
+
+---
+
+## 一覧の行の最小と最大（2026-12-23 のオーナーの決定）
+
+Decision（2026-12-23 にオーナーが推奨の案を選んで決定）:
+  見える行だけを作る一覧（VirtualFor）の行とタイルは、自分に書いた最小と最大を、両方の軸で効かせる（設計 §3.4「行の並べ方」「タイルの長さ」）。
+Reason:
+  CSS のブロックの子とグリッドの項目は、伸ばした大きさを自分の min と max に収める。決める前の XylemUI では、行の種類によって効いたり効かなかったりした（Box と縦の Flex は幅を効かせ、横の Flex は効かせなかった）。
+Rejected:
+  - Flutter の形にする。`SliverList` は交差軸を固定した制約（tight）で子を layout し（Flutter 3.47.8 の `rendering/sliver_list.dart` 55 行目の `asBoxConstraints`、`rendering/sliver.dart` 488〜502 行目で、交差軸の最小と最大がどちらも交差軸の長さ）、子は自分の幅を選べない。XylemUI の行は CSS の style を持ち、ほかの所では min と max が効くので、一覧の中だけ効かないと予測しにくい
 
 ---
 
