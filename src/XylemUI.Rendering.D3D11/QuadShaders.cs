@@ -639,8 +639,10 @@ internal static class QuadShaders
                 float4 axes = States.Load(row);
                 float4 move = States.Load(row + 1);
                 bool physicalQuad = texelScale == 0;
-                // A transform that flattens the plane (span 0) is not grown: its quads have no area.
-                float grow = physicalQuad || move.z <= 0 ? 0 : 1 / move.z;
+                // A transform that flattens the plane (span 0) is not grown: its quads have no area. Neither is a rectangle with no
+                // width or no height: grown, its antialiasing drew a line half covered where nothing is, and its gradient's and its
+                // image's place in it would be divided by 0 (Issue #1189).
+                float grow = physicalQuad || move.z <= 0 || min(input.rect.z, input.rect.w) <= 0 ? 0 : 1 / move.z;
                 float2 corner = float2(input.vertexId & 1, input.vertexId >> 1);
                 float2 local = input.rect.xy - grow + corner * (input.rect.zw + 2 * grow);
                 float2 pixel = physicalQuad ? local : float2(dot(local, axes.xz) + move.x, dot(local, axes.yw) + move.y);
