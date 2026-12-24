@@ -14,6 +14,7 @@ namespace XylemUI.E2E;
 //   walk     the entries read from the last to the first, one field of each
 //   edges    the walk with the point compared with each entry's four edges, the trial of row TB1 (PR #1077), whose answers on an edge
 //            are not the renderer's
+//   distance the walk with the rule for a point near an edge, for every entry: the distance to the rectangle, as the renderer takes it
 //   product  DisplayList.HitTest
 internal static class HitCost
 {
@@ -53,6 +54,7 @@ internal static class HitCost
         int found = 0;
         report.Number("us_grid_walk_p50", Median(21, () => TimeTests(() => found += Walk(list.HitEntries))));
         report.Number("us_grid_edges_p50", Median(21, () => TimeTests(() => found += InEdges(list.HitEntries, point))));
+        report.Number("us_grid_distance_p50", Median(21, () => TimeTests(() => found += ByDistance(list.HitEntries, point))));
         report.Number("us_grid_product_p50", Median(21, () => TimeTests(() => found += list.HitTest(10, 16) == default ? 0 : 1)));
         if (found != 0)
         {
@@ -95,6 +97,24 @@ internal static class HitCost
         {
             ref readonly HitTestEntry entry = ref entries[i];
             if (entry.State >= 0 || !(point.X < entry.Left || point.X >= entry.Right || point.Y < entry.Top || point.Y >= entry.Bottom))
+            {
+                return 1;
+            }
+        }
+
+        return 0;
+    }
+
+    private static int ByDistance(ReadOnlySpan<HitTestEntry> entries, Vector2 point)
+    {
+        for (int i = entries.Length - 1; i >= 0; i--)
+        {
+            ref readonly HitTestEntry entry = ref entries[i];
+            float halfWidth = (entry.Right - entry.Left) * 0.5f;
+            float halfHeight = (entry.Bottom - entry.Top) * 0.5f;
+            float pastX = MathF.Abs(point.X - (entry.Left + halfWidth)) - halfWidth;
+            float pastY = MathF.Abs(point.Y - (entry.Top + halfHeight)) - halfHeight;
+            if (entry.State >= 0 || !(MathF.Max(pastX, pastY) > 0))
             {
                 return 1;
             }

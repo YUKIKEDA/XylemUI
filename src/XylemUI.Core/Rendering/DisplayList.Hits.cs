@@ -5,10 +5,20 @@ namespace XylemUI;
 // The hit regions of the frame (design §5.0, "Hit regions and DrawingContext"; §7, "Hit testing"; row R4e).
 public sealed partial class DisplayList
 {
+    // In physical pixels: how far from 0 the edges of the regions may be for a region to be dropped by its edges alone, and how far past
+    // an edge the point is then. With edges up to Near, the steps of IsOutsideRectangle and those that move the point by Clear round by
+    // less than 2 pixels together, or by less than the point's own distance where it is farther out than Near, so a point Clear past an
+    // edge is outside by that rule too (design §5.0, "Hit testing"; row HT1).
+    private const float Near = 4_194_304;
+    private const float Clear = 4;
+
     // The hit regions of the frame, made with the first one, and how many are written; the innermost clip's layer open now.
     private HitTestEntry[] _hitEntries = [];
     private int _hitCount;
     private int _clipLayer = -1;
+
+    // Whether every edge of the hit regions is at most Near from 0, which one that is not a number is not.
+    private bool _hitsAreNear = true;
 
     /// <summary>
     /// Gets the hit regions written since the last <see cref="Reset"/>, the front-most last.
@@ -64,6 +74,7 @@ public sealed partial class DisplayList
         }
 
         Vector4 edges = Edges(x, y, width, height);
+        _hitsAreNear &= Vector4.LessThanOrEqualAll(Vector4.Abs(edges), new Vector4(Near));
         _hitEntries[_hitCount++] = new HitTestEntry(
             node,
             edges.X,
@@ -99,10 +110,25 @@ public sealed partial class DisplayList
     /// <returns>The node, or <see langword="default"/> when no region holds the point.</returns>
     internal NodeHandle HitTestAt(Vector2 physicalPoint)
     {
+        // With one coordinate that is not a number, the other could still be past an edge, where the whole rule finds no distance.
+        bool near = _hitsAreNear && !float.IsNaN(physicalPoint.X) && !float.IsNaN(physicalPoint.Y);
+        float left = physicalPoint.X + Clear;
+        float top = physicalPoint.Y + Clear;
+        float right = physicalPoint.X - Clear;
+        float bottom = physicalPoint.Y - Clear;
         ReadOnlySpan<HitTestEntry> entries = HitEntries;
         for (int i = entries.Length - 1; i >= 0; i--)
         {
             ref readonly HitTestEntry entry = ref entries[i];
+            if (
+                near
+                && (entry.Left > left || entry.Right < right || entry.Top > top || entry.Bottom < bottom)
+                && (entry.State < 0 || _scopes!.States[entry.State].Transform.IsIdentity)
+            )
+            {
+                continue;
+            }
+
             if (Holds(entry, physicalPoint))
             {
                 return entry.Node;

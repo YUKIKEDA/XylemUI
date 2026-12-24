@@ -16,14 +16,14 @@ public sealed class HitTestRectangleTests
     /// <remarks>
     /// Preconditions:
     /// - 400 display lists, each from its own seed, at scale 1, 1.25, 1.5, or 1.75. A list has 1 to 24 regions, which may be square,
-    ///   rounded, empty, or, in one list of 8, up to 3e38 wide and tall, inside random nested clips (square, rounded, and
-    ///   cutting out; past two rounded ones, a clip's layer), moves, rotations, scales, a scale by 0, opacity groups, and spans that
-    ///   write no regions.
+    ///   rounded, empty, or, in one list of 8, up to 3e38 wide and tall, and in another of 8 up to between 2^18 and 2^26, around the
+    ///   2^22 up to which a region is dropped by its edges alone, inside random nested clips (square, rounded, and cutting out; past
+    ///   two rounded ones, a clip's layer), moves, rotations, scales, a scale by 0, opacity groups, and spans that write no regions.
     ///
     /// Steps:
     /// - Test 60 random points, a point that is not a number on one axis and then on both, and infinite ones; then, for each region,
-    ///   its corners, the middles of its edges, and its center, moved by its transform, each exactly, one float below, and one above on
-    ///   each axis.
+    ///   its corners, the middles of its edges, its center, and the points 4 pixels past its edges and corners, moved by its transform,
+    ///   each exactly, one float below, and one above on each axis.
     ///
     /// Expected:
     /// - Each point hits the same node as with the old rule. Over all the lists, a point on the edge of a square region outside every
@@ -40,7 +40,12 @@ public sealed class HitTestRectangleTests
             var list = new DisplayList();
             list.Reset(1 + (random.Next(4) * 0.25f));
             int regions = 1 + random.Next(24);
-            float reach = seed % 8 == 0 ? MathF.Pow(10, 4 + (random.NextSingle() * 34.4f)) : 200;
+            float reach = (seed % 8) switch
+            {
+                0 => MathF.Pow(10, 4 + (random.NextSingle() * 34.4f)),
+                4 => MathF.Pow(2, 18 + (random.NextSingle() * 8)),
+                _ => 200,
+            };
             int next = 0;
             while (next < regions)
             {
@@ -178,9 +183,9 @@ public sealed class HitTestRectangleTests
             Matrix3x2 transform = entry.State >= 0 ? list.States[entry.State].Transform : Matrix3x2.Identity;
             float middleX = (entry.Left * 0.5f) + (entry.Right * 0.5f);
             float middleY = (entry.Top * 0.5f) + (entry.Bottom * 0.5f);
-            foreach (float x in (ReadOnlySpan<float>)[entry.Left, middleX, entry.Right])
+            foreach (float x in (ReadOnlySpan<float>)[entry.Left, middleX, entry.Right, entry.Left - 4, entry.Right + 4])
             {
-                foreach (float y in (ReadOnlySpan<float>)[entry.Top, middleY, entry.Bottom])
+                foreach (float y in (ReadOnlySpan<float>)[entry.Top, middleY, entry.Bottom, entry.Top - 4, entry.Bottom + 4])
                 {
                     Vector2 at = transform.IsIdentity ? new Vector2(x, y) : Vector2.Transform(new Vector2(x, y), transform);
                     points.Add(at);
