@@ -770,6 +770,117 @@ public sealed partial class AccessibilityTests
     }
 
     /// <summary>
+    /// A change away from the nodes owned and their owners does not read which owner takes each: the number of nodes owned adds no work
+    /// to it. A change above one of them does.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A group "owner", ten buttons it owns in a box, and a text of a fixed size after them; the tree made.
+    ///
+    /// Steps:
+    /// - Change the text, and settle, three times; count the updates that read the owners. Hide the box; settle; count again. Compare the
+    ///   tree with one made from scratch each time.
+    ///
+    /// Expected:
+    /// - None for the third change of the text (the first two follow the making of the tree, which has the owners read again); one more
+    ///   for the box. The trees are the same. Before the fix, each update read them all.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ChangeAwayFromTheNodesOwned_DoesNotReadTheirOwners()
+    {
+        Signal<string> text = Signal.Create("a");
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Element owner = Named("owner", SemanticsRole.Group);
+            Signal<Element> ownerOfAll = Signal.Create(owner);
+            box = Column([.. Enumerable.Range(0, 10).Select(i => Named($"x{i}", SemanticsRole.Button).AccessibleOwner(ownerOfAll))]);
+            return Column(owner, box, Box(Elements.Text(() => text.Get()).Width(50).Height(20)));
+        });
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        // The first change finds the nodes around those owned, and the second reads the owners once more, by the states the first wrote.
+        Set("b");
+        Set("c");
+
+        int before = tree.OwnersRead;
+        Set("d");
+        Assert.Equal(before, tree.OwnersRead);
+
+        LayoutStyle style = app.Tree.Nodes.GetRef(box.Node).Layout.Style;
+        app.Tree.SetStyle(box.Node, style with { Hidden = true });
+        _ = app.PumpAndSettle();
+        Assert.Equal(before + 1, tree.OwnersRead);
+        AssertSameAsATreeMadeFromScratch(app);
+
+        void Set(string value)
+        {
+            text.Set(value);
+            _ = app.PumpAndSettle();
+            AssertSameAsATreeMadeFromScratch(app);
+        }
+    }
+
+    /// <summary>
+    /// An owner put into the tree after the nodes it owns named it takes them, though only its new parent is marked.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A button "x" owned by a group "owner" in a box that is a row of a signal's list, empty at first; a text after them; the tree
+    ///   made, and the text changed twice, so that the nodes around x are known.
+    ///
+    /// Steps:
+    /// - Put the row in; settle. Take it out; settle. Compare the tree with one made from scratch each time.
+    ///
+    /// Expected:
+    /// - x under the owner, then under the window; the trees the same.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OwnerPutInAfterItsNode_TakesTheNode()
+    {
+        Signal<IReadOnlyList<int>> rows = Signal.Create<IReadOnlyList<int>>([]);
+        Signal<Element> ownerOfX = Signal.Create<Element>(default);
+        Signal<string> text = Signal.Create("a");
+        Element x = default;
+        Element owner = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            x = Named("x", SemanticsRole.Button).AccessibleOwner(ownerOfX);
+            Element list = Column()
+                .For(
+                    rows,
+                    static i => i,
+                    _ =>
+                    {
+                        owner = Named("owner", SemanticsRole.Group);
+                        ownerOfX.Set(owner);
+                        return Box(owner);
+                    }
+                );
+            return Column(x, list, Box(Elements.Text(() => text.Get()).Width(50).Height(20)));
+        });
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        foreach (string value in new[] { "b", "c" })
+        {
+            text.Set(value);
+            _ = app.PumpAndSettle();
+        }
+
+        rows.Set([0]);
+        _ = app.PumpAndSettle();
+        AssertSameAsATreeMadeFromScratch(app);
+        Assert.Same(tree.Find(owner.Node), tree.Find(x.Node)!.Parent);
+
+        rows.Set([]);
+        _ = app.PumpAndSettle();
+        AssertSameAsATreeMadeFromScratch(app);
+        Assert.Same(tree.Root, tree.Find(x.Node)!.Parent);
+    }
+
+    /// <summary>
     /// A row removed from below an owner, while the node above the owner is made again too, leaves the tree.
     /// </summary>
     /// <remarks>
@@ -825,8 +936,9 @@ public sealed partial class AccessibilityTests
     ///
     /// Steps:
     /// - 150 times: make 1 to 4 changes, each on a random node: a role (None, none given, Group, Button, Image), an owner (any node, or
-    ///   none), hidden or shown, left out or taken in, a text, or other rows; settle; walk the tree, and compare it with what the
-    ///   bridge keeps and with a tree made from scratch.
+    ///   none), hidden or shown, left out or taken in, a text, or other rows; or, one time in three, none of these; and always the text
+    ///   of a box that no owner is near; settle; walk the tree, and compare it with what the bridge keeps and with a tree made from
+    ///   scratch.
     ///
     /// Expected:
     /// - Each time, every node is met once with an id the tree finds, and the bridge's nodes and their children are the tree's:
@@ -847,6 +959,7 @@ public sealed partial class AccessibilityTests
         var nodes = new List<Element>();
         var owners = new List<Signal<Element>>();
         var texts = new List<Signal<string>>();
+        Signal<string> free = Signal.Create("free");
         Signal<IReadOnlyList<int>> rows = Signal.Create<IReadOnlyList<int>>([0, 1, 2]);
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
         {
@@ -863,7 +976,7 @@ public sealed partial class AccessibilityTests
 
             Element list = Column().For(rows, static i => i, static i => Box(Named($"row {i.Get()}", SemanticsRole.Button)));
             nodes.Add(list);
-            return Column([.. outer, list]);
+            return Column([.. outer, list, Box(Elements.Text(() => free.Get()).Width(50).Height(20))]);
         });
         _ = app.PumpAndSettle();
         AccessibilityTree tree = app.AccessibilityTree();
@@ -871,7 +984,10 @@ public sealed partial class AccessibilityTests
         tree.Bridge = mirror;
         for (int step = 0; step < 150; step++)
         {
-            int changes = random.Next(1, 5);
+            // Some steps change only a text no owner reaches, so that the next ones start from owners not read again.
+            bool away = random.Next(3) == 0;
+            free.Set($"free {step}");
+            int changes = away ? 0 : random.Next(1, 5);
             for (int c = 0; c < changes; c++)
             {
                 NodeHandle node = nodes[random.Next(nodes.Count)].Node;
