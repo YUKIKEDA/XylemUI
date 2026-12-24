@@ -154,9 +154,9 @@ public static partial class Primitive
     }
 
     /// <summary>
-    /// Opens a menu from the node (design §13.1, "ContextMenu"): at the pointer on the up of the right button over the node, and below
-    /// the node on the down of Shift+F10 or the up of the application key while the focus is in it. The menu is a <see cref="Menu"/>
-    /// in all else.
+    /// Opens a menu from the node (design §13.1, "ContextMenu"): at the pointer on the up of the right button over the node, at the
+    /// point of a touch's or a pen's long press of it (design §7, "Gestures"), and below the node on the down of Shift+F10 or the up
+    /// of the application key while the focus is in it. The menu is a <see cref="Menu"/> in all else.
     /// </summary>
     /// <param name="target">The node the menu opens from.</param>
     /// <param name="panel">The menu's panel, as for <see cref="Menu"/>.</param>
@@ -170,6 +170,7 @@ public static partial class Primitive
         var trigger = new ContextTrigger(new ContextMenuHost(tree, target.Node, panel));
         return target
             .On(PointerEventKind.Up, EventPhase.Bubble, trigger.Up)
+            .On(PointerEventKind.LongPress, EventPhase.Bubble, trigger.LongPress)
             .OnAction<MenuActions.OpenContextMenu>(trigger.Ask)
             .On(KeyEventKind.Up, EventPhase.Bubble, trigger.KeyUp);
     }
@@ -578,6 +579,12 @@ public static partial class Primitive
                 e.StopPropagation();
                 host.OpenAt(e.Position);
             }
+        }
+
+        public void LongPress(in PointerEvent e)
+        {
+            e.StopPropagation();
+            host.OpenAt(e.Position);
         }
 
         public void Ask(in ActionEvent<MenuActions.OpenContextMenu> e) => host.OpenBelow();

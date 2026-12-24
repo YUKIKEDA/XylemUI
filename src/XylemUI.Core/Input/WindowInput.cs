@@ -731,7 +731,7 @@ internal sealed partial class WindowInput
     private void CaptureLost(PointerState pointer, in PointerInput input)
     {
         CancelDrag(input.PointerId);
-        // none
+        EndLongPress(input.PointerId);
         if (pointer.Drag is not null)
         {
             EndDrag(pointer, input, fling: false);

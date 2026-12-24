@@ -138,6 +138,7 @@ internal sealed partial class WindowInput
         _longPress.Fired = true;
         pointer.ClickOrigin = default;
         PointerInput at = pointer.Last with { X = (int)_longPress.DownAt.X, Y = (int)_longPress.DownAt.Y, Delta = default };
+        int popups = _tree.Popups.Count;
         ReactiveRuntime.EnterBatch();
         try
         {
@@ -146,6 +147,12 @@ internal sealed partial class WindowInput
         finally
         {
             ReactiveRuntime.ExitBatch();
+        }
+
+        // A handler opened a popup (a context menu): the finger is over it now, and its moves and release go to no long press.
+        if (_tree.Popups.Count > popups)
+        {
+            DisarmLongPress();
         }
     }
 
