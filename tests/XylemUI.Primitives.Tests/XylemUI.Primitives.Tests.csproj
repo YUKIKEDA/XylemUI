@@ -17,6 +17,9 @@
       Private="false"
       SkipGetTargetFrameworkProperties="true"
     />
+    <!-- Compiled in: the tests give the tool's download answers of their own, so that a refusal is tried without the network
+         (RetryingDownloadTests, Issue #1837). -->
+    <Compile Include="..\..\tools\FlutterArbImport\RetryingDownload.cs" Link="FlutterArbImport\RetryingDownload.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />

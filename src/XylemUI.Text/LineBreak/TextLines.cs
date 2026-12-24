@@ -127,6 +127,12 @@ internal sealed class LineBreakResult
 
         _lines[Count++] = line;
     }
+
+    /// <summary>
+    /// Keeps the first lines and forgets the rest: the lines a trimmed text shows (design §4.13).
+    /// </summary>
+    /// <param name="count">The lines kept, no more than there are.</param>
+    public void Truncate(int count) => Count = Math.Min(Count, count);
 }
 
 /// <summary>
@@ -203,6 +209,20 @@ internal sealed class LineLayoutResult
 
         _lines[LineCount++] = new LaidLine(span, glyphStart, GlyphCount - glyphStart, width, widthWithSpaces);
     }
+
+    /// <summary>
+    /// Returns a glyph laid out.
+    /// </summary>
+    /// <param name="index">The glyph's index, below <see cref="NextGlyph"/>.</param>
+    /// <returns>The glyph.</returns>
+    public LaidGlyph GlyphAt(int index) => _glyphs[index];
+
+    /// <summary>
+    /// Replaces a glyph laid out: a hard line break of a joined line takes a space's (design §4.13).
+    /// </summary>
+    /// <param name="index">The glyph's index, below <see cref="NextGlyph"/>.</param>
+    /// <param name="glyph">The glyph.</param>
+    public void SetGlyph(int index, in LaidGlyph glyph) => _glyphs[index] = glyph;
 
     /// <summary>
     /// Gets the index the next glyph is written at.
