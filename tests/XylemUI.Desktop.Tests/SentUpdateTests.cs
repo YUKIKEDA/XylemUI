@@ -27,8 +27,8 @@ public sealed partial class SentUpdateTests
     ///   fields away and bring them back; after each, make the native update of the changes, and again of the whole tree.
     ///
     /// Expected:
-    /// - The consumer takes every update; the whole tree has 7 GenericContainer nodes (two for each field's runs, the window's content) and 4
-    ///   TextRun nodes at first, the second field holding two lines.
+    /// - The consumer takes every update; the whole tree has 7 GenericContainer nodes (two for each field's runs, the window's
+    ///   content) and 4 TextRun nodes at first, the second field holding two lines.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]

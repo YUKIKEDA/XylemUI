@@ -348,8 +348,8 @@ public sealed partial class AccessibilityTests
     /// - A field of many lines, 150 px wide, holding 150 paragraphs, focused; the tree made; a random generator with a fixed seed.
     ///
     /// Steps:
-    /// - 200 times: put the caret or a selection at random places, and type a piece, press Enter, press Backspace, paste two or 250 paragraphs,
-    ///   undo, or redo; settle.
+    /// - 200 times: put the caret or a selection at random places, and type a piece, press Enter, press Backspace, paste two or 250
+    ///   paragraphs, undo, or redo; settle.
     ///
     /// Expected:
     /// - After each: as many runs as a new builder makes from the whole leaf, with the same places, boxes, and hashes; as many run nodes,

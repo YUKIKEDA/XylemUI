@@ -2008,8 +2008,8 @@ internal sealed class AccessibilityTree(UiTree tree)
     }
 
     // The text runs of a text field (design §4.4.1, "The shape P02g2 adds", row P02g2): a container node under the field's node, in
-    // the leaf's box, so that a scroll moves the container alone, groups under it, and one run node for each run of the leaf's text. A run the
-    // same as before keeps its node and its id: the runs the same from the start and from the end are kept, those between are written
+    // the leaf's box, so that a scroll moves the container alone, groups under it, and one run node for each run of the leaf's text. A
+    // run the same as before keeps its node and its id: the runs the same from the start and from the end are kept, those between are written
     // again in place, and the rest are added or taken away. Returns whether the field's own node changed: its runs made or taken away,
     // or its selection.
     private bool SyncTextRuns(AccessibilityNode node)

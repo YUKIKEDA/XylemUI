@@ -46,8 +46,9 @@ internal readonly record struct TextRunSelection(AccessibilityNodeId Anchor, int
 
 /// <summary>
 /// The text runs of a text field's node (design §4.4.1, "The shape P02g2 adds"): the container node, the groups under it, the run
-/// nodes in the text's order, the runs they show, and the selection. It keeps a copy of the text, its fonts, and the layout's figures the runs were built
-/// from, so that a move of the caret alone builds nothing, and an edit only the runs of the paragraphs it changed.
+/// nodes in the text's order, the runs they show, and the selection. It keeps a copy of the text, its fonts, and the layout's
+/// figures the runs were built from, so that a move of the caret alone builds nothing, and an edit only the runs of the paragraphs
+/// it changed.
 /// </summary>
 /// <param name="container">The container's node.</param>
 internal sealed class AccessibilityTextRuns(AccessibilityNode container)

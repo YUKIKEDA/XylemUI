@@ -25,8 +25,8 @@ public sealed class TextRunCountTests
     ///
     /// Expected:
     /// - The caret: 1 node updated, no build. The character: 2 nodes updated (the run, the field), 1 build. The Enter: 1 node added and
-    ///   at most a full group of runs (200), the 100 groups, and 5 other nodes updated, not the 5,000 lines below; 1 build. Page Down: no node added or removed, no build of the runs for the scroll
-    ///   alone. The counts are written to the test's output.
+    ///   at most a full group of runs (200), the 100 groups, and 5 other nodes updated, not the 5,000 lines below; 1 build. Page Down:
+    ///   no node added or removed, no build of the runs for the scroll alone. The counts are written to the test's output.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
