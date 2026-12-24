@@ -609,7 +609,8 @@ public sealed record AccessibilityInfo
 
     /// <summary>
     /// Gets how assistive technology reads out a change of the node's name (design §4.4.1, "Live regions"); with
-    /// <see cref="SemanticsLive.Inherit"/>, the one its part gives, else its role's or its parent's.
+    /// <see cref="SemanticsLive.Inherit"/>, the one its part gives, else its role's or its parent's. It reads out nothing on a node with
+    /// no role, which is not in the accessibility tree.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="SemanticsLive"/>'s.</exception>
     public SemanticsLive Live
