@@ -53,6 +53,28 @@ public enum NavigationItemKind : byte
 }
 
 /// <summary>
+/// Where an item of a navigation view lies (design §13.1, "The navigation group", "NavigationView"; the owner's answer to question 4,
+/// Issue #1258, comment 7947844816).
+/// </summary>
+public enum NavigationItemPlacement : byte
+{
+    /// <summary>In the open pane, at the left of the content or in the drawer over it.</summary>
+    OpenPane,
+
+    /// <summary>In the pane closed to the compact strip.</summary>
+    CompactPane,
+
+    /// <summary>In the flyout of the children of an item of the compact strip or of the top form's band.</summary>
+    Flyout,
+
+    /// <summary>In the top form's band.</summary>
+    TopBand,
+
+    /// <summary>In the top form's "More" menu.</summary>
+    MoreMenu,
+}
+
+/// <summary>
 /// What the function that makes an item of a navigation view sees of it (design §13.1, "The navigation group", "NavigationView"):
 /// the item, its level and kind, and its state as signals, which change the look made once. A selected item also has the
 /// pseudo-state <c>Selected</c>.
@@ -66,6 +88,8 @@ public enum NavigationItemKind : byte
 /// shown ancestor of the selected item.</param>
 /// <param name="IsExpanded">Whether the item's children show: open in the pane, or in a flyout from the compact strip.</param>
 /// <param name="Mode">The form of the view now, with <see cref="NavigationViewMode.Auto"/> resolved.</param>
+/// <param name="Placement">Where the item lies now: an item of the pane goes between the open pane and the compact strip as the pane
+/// opens and closes.</param>
 public readonly record struct NavigationItemLook<T>(
     IReadOnlySignal<T> Item,
     int Level,
@@ -73,7 +97,8 @@ public readonly record struct NavigationItemLook<T>(
     IReadOnlySignal<bool> IsSelected,
     IReadOnlySignal<bool> IsChildSelected,
     IReadOnlySignal<bool> IsExpanded,
-    IReadOnlySignal<NavigationViewMode> Mode
+    IReadOnlySignal<NavigationViewMode> Mode,
+    IReadOnlySignal<NavigationItemPlacement> Placement
 )
 {
     /// <inheritdoc/>
@@ -264,6 +289,25 @@ public sealed record NavigationViewOptions<T, TKey>
     /// form's band included; <see langword="null"/>, the default, takes the content as it is.
     /// </summary>
     public Func<IReadOnlySignal<NavigationViewMode>, Element, Element>? Pane { get; init; }
+
+    /// <summary>
+    /// Gets the look of the surface of the flyout of an item's children and of the top form's "More" menu, which takes the list and
+    /// returns the box that holds it; <see langword="null"/>, the default, takes the list as it is.
+    /// </summary>
+    public Func<Element, Element>? FlyoutPanel { get; init; }
+
+    /// <summary>
+    /// Gets the scroll bars of the pane's main list and of the list at its foot, which scroll when they do not fit in the pane;
+    /// <see langword="null"/>, the default, for the scroll bar with no look of its own.
+    /// </summary>
+    public ScrollBarOptions? ScrollBars { get; init; }
+
+    /// <summary>
+    /// Gets what shows between the pane's main list and what lies at its foot while the two do not fit in the pane, over the top
+    /// edge of the foot; <see langword="null"/>, the default, for nothing. It is made again for each pane the view makes, and takes no
+    /// height from the lists.
+    /// </summary>
+    public Func<Element>? FooterSeparator { get; init; }
 
     /// <summary>
     /// Gets the function that makes the line of the splitter of <see cref="Resizable"/>, as a split view's

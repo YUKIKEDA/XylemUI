@@ -781,6 +781,63 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// The Fluent menu bar made from data (Issue #1324) is a menu bar whose items are read by their titles as drawn, the underscore
+    /// of an access key left out, and with their open state, and whose menus hold their entries, a check entry with its state.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Commands, 640 wide, whose menu bar holds "File" (New, Open, a separator, Connected, Recent) and "表示" (折り返し not
+    ///   checked, 太字 checked).
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - F10; read the parent (NVDA+Shift+Up); Down, which opens "File"; Down; Escape; Right; Down, which opens "表示"; Down; Escape
+    ///   twice.
+    ///
+    /// Expected:
+    /// - F10 reads "File" collapsed; its parent is the menu bar. The open "File" reads New, then Open; Escape back on the bar reads
+    ///   "File" collapsed; Right reads "表示(V)" collapsed; its menu reads 折り返し(W) as a check box not checked, then 太字(B) as one
+    ///   checked. A Japanese title keeps the "(V)" it draws, as Win32's menus read it; an item that opens a menu is collapsed while
+    ///   its menu is closed, as WinUI's MenuBarItem, which offers ExpandCollapse, and as every popup's anchor (design §4.4.1,
+    ///   "Expandable anchors").
+    ///
+    /// NVDA says nothing of a menu bar the focus enters, in any app: NVDAObject.event_focusEntered cancels the speech and returns
+    /// for the roles menu bar, popup menu and menu item (nvaccess/nvda@41a081d3, release-2026.3.2,
+    /// source/NVDAObjects/__init__.py lines 1358–1361), and the UIA objects do not override it. So the bar's role is read as the
+    /// item's parent, as NVDA reads any object it is asked for.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Commands_FluentMenuBar_ReadsItsItemsAndEntries(string locale)
+    {
+        var keys = new KeySteps();
+        int chosen = keys.Add("f10");
+        int bar = keys.Add("nvda+shift+up");
+        int opened = keys.Add("down");
+        _ = keys.Add("wait:600");
+        int open = keys.Add("down");
+        int back = keys.Add("escape");
+        int view = keys.Add("right");
+        int wrap = keys.Add("down");
+        _ = keys.Add("wait:600");
+        int bold = keys.Add("down");
+        _ = keys.Add("escape");
+        _ = keys.Add("escape");
+
+        SpeechLog log = NvdaRun.Run("Commands", locale, keys.Text);
+
+        log.AssertSaid(chosen, "File 折りたたみ", "File collapsed");
+        log.AssertSaid(bar, "メニューバー", "menu bar");
+        log.AssertSaid(opened, "New");
+        log.AssertSaid(open, "Open");
+        log.AssertSaid(back, "File 折りたたみ", "File collapsed");
+        log.AssertSaid(view, "表示(V) 折りたたみ", "表示(V) collapsed");
+        log.AssertSaid(wrap, "折り返し(W) チェックボックス チェックなし", "折り返し(W) check box not checked");
+        log.AssertSaid(bold, "太字(B) チェックボックス チェック", "太字(B) check box checked");
+    }
+
+    /// <summary>
     /// Row B8's command palette (PR #1582) is read by its name and its selected row as it opens, and by the row, with its keys, at each
     /// move of the selection.
     /// </summary>
@@ -1519,21 +1576,24 @@ public sealed class SampleSpeechTests
     ///
     /// Expected:
     /// - The group Time and its minutes, a spin button at 05; the button Date with "2000年 1月 5日" ("January 5 2000").
-    /// - The dialog "日付の選択" ("Select date") and its first column, a list: 年 in ja, Month in en; Right reads the next column's
-    ///   list, 月 or Day; Escape reads the button with its value, which has not changed. What Down reads is not checked: NVDA says
-    ///   nothing of the row reached (design §13.1, spike S4).
+    /// - The dialog "日付の選択" ("Select date") and its first column, a list: 年 in ja, Month in en, with its value, 2000年 or
+    ///   January; Down reads the row reached, 2001年 or February; Right reads the next column's list, 月 or Day, with its value, 1月 or
+    ///   5; Escape reads the button with its value, which has not changed.
+    /// - Each row is read with its place in one cycle of its column and the count of the cycle: 12 months, 31 days, and the 201 years
+    ///   from 100 before today's to 100 after.
     /// </remarks>
     [Theory]
     [InlineData("ja")]
     [InlineData("en")]
     public void Calendar_Pickers_ReadTheirNamesAndValues(string locale)
     {
+        int years = 2000 - (DateTime.Now.Year - 100) + 1;
         var keys = new KeySteps();
         int time = keys.Add("shift+tab", 2);
         int date = keys.Add("shift+tab");
         int open = keys.Add("enter");
         _ = keys.Add("wait:400");
-        _ = keys.Add("down");
+        int down = keys.Add("down");
         int next = keys.Add("right");
         int closed = keys.Add("escape");
 
@@ -1544,8 +1604,51 @@ public sealed class SampleSpeechTests
         log.AssertSaid(date, "Date ボタン 2000年 1月 5日 折りたたみ", "Date button January 5 2000 collapsed");
         log.AssertSaid(open, "日付の選択 ダイアログ", "Select date dialog");
         log.AssertSaid(open, "年 リスト", "Month list");
+        log.AssertSaid(open, $"2000年 {years}の201", "January 1 of 12");
+        log.AssertSaid(down, $"2001年 {years + 1}の201", "February 2 of 12");
         log.AssertSaid(next, "月 リスト", "Day list");
+        log.AssertSaid(next, "1月 1の12", "5 5 of 31");
         log.AssertSaid(closed, "Date ボタン 2000年 1月 5日 折りたたみ", "Date button January 5 2000 collapsed");
+    }
+
+    /// <summary>
+    /// The columns of row B12's time picker are read as a date picker's are: each with its value, and the row a key turns it to
+    /// (design §13.1, "DatePicker と TimePicker", the accessibility).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Calendar: the time picker of 13:05 in 24 hours in a form field named Time, the stop of Tab before the last. Tab has
+    ///   stopped nowhere yet.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Press Shift+Tab twice, to the time picker's last segment; press Alt+Down, which opens the popup at its first column; press
+    ///   Down, then Right to the next column.
+    ///
+    /// Expected:
+    /// - The dialog "時間の選択" ("Select time"); the list 時 (Hour) and 13, 14 of 24; Down reads 14, 15 of 24; Right reads the list 分
+    ///   (Minute) and 05, 6 of 60.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Calendar_TimePicker_ReadsItsColumnsValues(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("shift+tab", 2);
+        int open = keys.Add("alt+down");
+        _ = keys.Add("wait:400");
+        int down = keys.Add("down");
+        int next = keys.Add("right");
+
+        SpeechLog log = NvdaRun.Run("Calendar", locale, keys.Text);
+
+        log.AssertSaid(open, "時間の選択 ダイアログ", "Select time dialog");
+        log.AssertSaid(open, "時 リスト", "Hour list");
+        log.AssertSaid(open, "13 14の24", "13 14 of 24");
+        log.AssertSaid(down, "14 15の24", "14 15 of 24");
+        log.AssertSaid(next, "分 リスト", "Minute list");
+        log.AssertSaid(next, "05 6の60", "05 6 of 60");
     }
 
     /// <summary>
