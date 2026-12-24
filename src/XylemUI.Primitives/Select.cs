@@ -339,7 +339,7 @@ public static partial class Primitive
             var made = new Dictionary<NodeHandle, int>();
             (_madeAt, _virtual) = (made, new VirtualListState());
             _taken = 0;
-            _keys = Signal.Create(Keys());
+            _keys = Signal.Create<IReadOnlyList<long>>(Keys());
             return Box()
                 .Overflow(XylemUI.Overflow.Visible, XylemUI.Overflow.Scroll)
                 .VirtualFor(
@@ -387,8 +387,17 @@ public static partial class Primitive
             keys.Set(Keys());
             if (had && options.Count > 0)
             {
+                // After the list's own effect has taken the new keys: before it, the index finds a row of the old options, which the
+                // update then drops with the focus.
                 int at = IndexOf(on);
-                _ = rows.FocusIndex(at >= 0 ? at : Math.Min(focused, options.Count - 1));
+                int index = at >= 0 ? at : Math.Min(focused, options.Count - 1);
+                ReactiveRuntime.WhenSettled(() =>
+                {
+                    if (_open.Peek() && ReferenceEquals(_virtual, rows) && index < _listed.Count)
+                    {
+                        _ = rows.FocusIndex(index);
+                    }
+                });
             }
         }
 

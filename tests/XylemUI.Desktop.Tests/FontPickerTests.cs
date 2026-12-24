@@ -336,6 +336,7 @@ public sealed class FontPickerTests
     public async Task FontsChanged_ListsTheFamiliesAgain_AlsoWhileOpen()
     {
         Signal<string?> value = Signal.Create<string?>("Verdana");
+
         // The app disposes the fonts it was given.
         var fonts = new ListedFonts(Few);
         await using Picker picker = await Picker.StartAsync(value, Few, "ja", fonts: fonts);
@@ -344,7 +345,8 @@ public sealed class FontPickerTests
         fonts.RaiseFontsChanged();
         _ = picker.App.PumpAndSettle();
         picker.Open();
-        (string[] Rows, string? Box) closed = (picker.RowNames(), picker.BoxName());
+        string[] closed = picker.RowNames();
+        string? box = picker.BoxName();
 
         _ = picker.App.Keyboard.Press(Key.Down);
         _ = picker.App.Keyboard.Press(Key.Down);
@@ -354,7 +356,8 @@ public sealed class FontPickerTests
         fonts.RaiseFontsChanged();
         _ = picker.App.PumpAndSettle();
 
-        Assert.Equal((["Arial", "Calibri", "consolas", "メイリオ", "ＭＳ ゴシック"], "Verdana"), closed);
+        Assert.Equal(["Arial", "Calibri", "consolas", "メイリオ", "ＭＳ ゴシック"], closed);
+        Assert.Equal("Verdana", box);
         Assert.Equal("consolas", before);
         Assert.Equal(["Bahnschrift", "Calibri", "consolas", "メイリオ", "ＭＳ ゴシック"], picker.RowNames());
         Assert.Equal((1, "consolas"), (picker.App.Popups.Count, picker.FocusedName()));
