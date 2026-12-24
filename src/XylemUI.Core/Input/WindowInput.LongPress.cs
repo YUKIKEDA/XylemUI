@@ -5,13 +5,13 @@ namespace XylemUI;
 // The long press of a touch or a pen (row I2, design §7, "Gestures"): a press of the left button held within the touch slop for 500
 // ms gives the node pressed a LongPress at the press's point; its later moves give LongPressMove and its release LongPressEnd, with
 // the offset from the press, and the press gives no click. The mouse gives none (Avalonia's IsHoldWithMouseEnabled, false by
-// default). A drag source's press arms its drag instead (row DD1). One long press at a time in a window.
+// default). Only a press under a handler of a long press waits for one; on a drag source, it waits 500 ms more than the drag (row
+// DD1). One long press at a time in a window.
 internal sealed partial class WindowInput
 {
     private readonly LongPressArm _longPress = new();
 
-    // After the route of a press: a touch's or a pen's press of the left button on a node arms the long press, unless the press
-    // armed a drag, or neither the node nor an ancestor handles a long press: such a press clicks however long it is held (Flutter's
+    // After the route of a press: a touch's or a pen's press of the left button on a node arms the long press, unless neither the node nor an ancestor handles a long press: such a press clicks however long it is held (Flutter's
     // tap has no time limit; only a long press recognizer that wins takes it, gestures/long_press.dart lines 641 to 646).
     private void ArmLongPress(PointerState pointer, in PointerInput input, NodeHandle target)
     {
@@ -20,7 +20,6 @@ internal sealed partial class WindowInput
             || input.Button != PointerButton.Left
             || target.IsNone
             || _longPress.Active
-            || (_arm.Active && _arm.PointerId == input.PointerId)
             || !HandlesLongPress(target)
         )
         {
@@ -33,19 +32,18 @@ internal sealed partial class WindowInput
         _longPress.Target = target;
         _longPress.DownAt = new Vector2(input.X, input.Y);
         _longPress.Ui = SynchronizationContext.Current;
-        _longPress.DueAt = _tree.Time.GetElapsedTime(0) + LongPressDelay;
+        // A press that armed a drag starts it at 500 ms, and is a long press 500 ms after, if it has not moved past the slop: the
+        // long press then cancels the drag (design §7, "Gestures", decision 13; WinUI's ContextMenuProcessor waits a timer of its own
+        // over a part that drags).
+        TimeSpan delay = _arm.Active && _arm.PointerId == input.PointerId ? LongPressDelay + LongPressDelay : LongPressDelay;
+        _longPress.DueAt = _tree.Time.GetElapsedTime(0) + delay;
         if (_longPress.Timer is null)
         {
-            _longPress.Timer = _tree.Time.CreateTimer(
-                static state => ((WindowInput)state!).HoldTimerTick(),
-                this,
-                LongPressDelay,
-                Timeout.InfiniteTimeSpan
-            );
+            _longPress.Timer = _tree.Time.CreateTimer(static state => ((WindowInput)state!).HoldTimerTick(), this, delay, Timeout.InfiniteTimeSpan);
         }
         else
         {
-            _ = _longPress.Timer.Change(LongPressDelay, Timeout.InfiniteTimeSpan);
+            _ = _longPress.Timer.Change(delay, Timeout.InfiniteTimeSpan);
         }
     }
 
@@ -160,6 +158,8 @@ internal sealed partial class WindowInput
         _longPress.Fired = true;
         pointer.ClickOrigin = default;
         PointerInput at = pointer.Last with { X = (int)_longPress.DownAt.X, Y = (int)_longPress.DownAt.Y, Delta = default };
+        // The drag the press started gives way to the long press, with no drop.
+        CancelDrag(_longPress.PointerId);
         int popups = _tree.Popups.Count;
         ReactiveRuntime.EnterBatch();
         try
