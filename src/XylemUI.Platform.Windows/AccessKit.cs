@@ -691,6 +691,11 @@ internal static unsafe partial class AccessKit
     [LibraryImport(Library, EntryPoint = "accesskit_tree_update_with_capacity_and_focus")]
     public static partial nint TreeUpdateWithCapacityAndFocus(nuint capacity, ulong focus);
 
+    /// <summary>Frees a tree update that no adapter took, as the tests' (<c>accesskit_tree_update_free</c>).</summary>
+    /// <param name="update">The update.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_tree_update_free")]
+    public static partial void TreeUpdateFree(nint update);
+
     /// <summary>Puts a node into a tree update, which then owns it (<c>accesskit_tree_update_push_node</c>).</summary>
     /// <param name="update">The update.</param>
     /// <param name="id">The node's id.</param>
