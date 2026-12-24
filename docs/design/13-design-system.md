@@ -6222,7 +6222,7 @@ WinUI 3 Gallery に相当するショーケースアプリ `samples/XylemUI.Gall
   - `samples/Todo` の消すボタン: 上の「一覧の行の小さなボタン」
   - 見えるスクロールバー: 行 B10 の部品を、その組のページで見せる
   - 列の幅をドラッグで変えるスプリッター（P02f の Grill、Issue #645）: 行 B3 の 1 巡目の 10 で、`GridSplitter` は作らず、入れ子の `SplitView` で分けると決まった（§13.1 の SplitView の「Grid の列と行の間の区切り」）。Gallery は `SplitView` のページで見せる。行 G1 の文も、この決定に合わせて直した
-  - 部品の文言の未訳の一覧（作り手の選択、提案 12。使う人には見えない。行 LC4）: Gallery は `[assembly: MessageLocales("ja")]` で日本語を宣言する（英語は Primitives の元の辞書の言語なので宣言しない。`samples/Buttons/Program.cs` 10 行目と同じ形）（§4.11「実装の 4 つ目が置いた形」）。提案（オーナーの確認待ち）、提案 12: Gallery の E2E で、`PrimitiveStrings.UntranslatedFor(Locale.Parse("ja"))` が空であることを確かめる。空でなければ、足りない訳の名前を出して失敗する
+  - 部品の文言の未訳の一覧（作り手の選択、提案 12。使う人には見えない。行 LC4）: Gallery は `[assembly: MessageLocales("ja")]` で日本語を宣言する（英語は Primitives の元の辞書の言語なので宣言しない。`samples/Buttons/Program.cs` 10 行目と同じ形）（§4.11「実装の 4 つ目が置いた形」）。作り手の選択（提案 12）: Gallery の E2E で、`PrimitiveStrings.UntranslatedFor(Locale.Parse("ja"))` が空であることを確かめる。空でなければ、足りない訳の名前を出して失敗する
   - I1c のタッチパッドとタッチの実機での確認: Gallery が揃った後に、07-input.md の I1c の「実機で確かめること」の 6 点を、オーナーの実機で確かめる。オーナーの機械にはタッチパッドが無い（同じ所）ので、どの機械で確かめるかは、その時にオーナーに聞く
   - タイトルバーを使うページ: 行 TB1 の手での確認の後に仕上げる（Issue #1795 の終わりの条件）
   - Gallery の E2E を CI へ: 上の「CI」
