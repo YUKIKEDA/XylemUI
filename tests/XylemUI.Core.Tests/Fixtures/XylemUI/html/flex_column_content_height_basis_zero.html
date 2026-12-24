@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A content-sized column takes the content of an item with a zero basis
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: flex; flex-direction: row; align-items: flex-start; width: 100px; height: 300px;">
+  <div style="display: flex; flex-direction: column;">
+    <div style="flex: 1 1 0px;">
+      <div style="width: 10px; height: 100px; flex-shrink: 0;"></div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
