@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A content-sized column with an item of a zero basis and no minimum height
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: flex; flex-direction: row; align-items: flex-start; width: 100px; height: 300px;">
+  <div style="display: flex; flex-direction: column;">
+    <div style="flex: 1 1 0px; min-height: 0;">
+      <div style="width: 10px; height: 100px; flex-shrink: 0;"></div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

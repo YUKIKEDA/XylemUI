@@ -50,6 +50,16 @@ internal struct InheritedTextStyle
     public TextAlignment Alignment;
 
     /// <summary>
+    /// Where the text is trimmed (design §4.13).
+    /// </summary>
+    public TextTrimming Trimming;
+
+    /// <summary>
+    /// The most lines a trimmed text shows, 1 or more: one value with <see cref="Trimming"/>.
+    /// </summary>
+    public int TrimLines;
+
+    /// <summary>
     /// Sets the fields a nearer style sets to its values: the nearer container wins.
     /// </summary>
     /// <param name="nearer">The nearer style.</param>
@@ -77,7 +87,8 @@ internal struct InheritedTextStyle
             && ((fields & TextStyleFields.Stretch) == 0 || Stretch == other.Stretch)
             && ((fields & TextStyleFields.Size) == 0 || Size == other.Size)
             && ((fields & TextStyleFields.LineHeight) == 0 || LineHeight == other.LineHeight)
-            && ((fields & TextStyleFields.Alignment) == 0 || Alignment == other.Alignment);
+            && ((fields & TextStyleFields.Alignment) == 0 || Alignment == other.Alignment)
+            && ((fields & TextStyleFields.Trimming) == 0 || (Trimming == other.Trimming && TrimLines == other.TrimLines));
     }
 
     /// <summary>
@@ -143,6 +154,20 @@ internal struct InheritedTextStyle
         : (Fields & TextStyleFields.Alignment) != 0 ? Alignment
         : TextAlignment.Start;
 
+    /// <summary>
+    /// Returns how a text leaf is trimmed under this style (design §4.13, "Inheritance"): its own value when it set one, else this
+    /// style's when it sets one, else <see cref="TextTrimming.None"/> on one line.
+    /// </summary>
+    /// <param name="own">The fields the leaf set itself.</param>
+    /// <param name="trimming">The leaf's trimming now, which is its own when <paramref name="own"/> has
+    /// <see cref="TextStyleFields.Trimming"/>.</param>
+    /// <param name="lines">The leaf's most lines now, with <paramref name="trimming"/>.</param>
+    /// <returns>The trimming and the most lines.</returns>
+    public readonly (TextTrimming Trimming, int Lines) ResolveTrimming(TextStyleFields own, TextTrimming trimming, int lines) =>
+        (own & TextStyleFields.Trimming) != 0 ? (trimming, lines)
+        : (Fields & TextStyleFields.Trimming) != 0 ? (Trimming, TrimLines)
+        : (TextTrimming.None, 1);
+
     // Copies the given fields of another style.
     private void Take(in InheritedTextStyle other, TextStyleFields fields)
     {
@@ -179,6 +204,12 @@ internal struct InheritedTextStyle
         if ((fields & TextStyleFields.Alignment) != 0)
         {
             Alignment = other.Alignment;
+        }
+
+        if ((fields & TextStyleFields.Trimming) != 0)
+        {
+            Trimming = other.Trimming;
+            TrimLines = other.TrimLines;
         }
 
         Fields |= fields;
