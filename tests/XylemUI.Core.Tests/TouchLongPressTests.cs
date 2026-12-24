@@ -114,10 +114,12 @@ public sealed class TouchLongPressTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Touch it at (40, 40); advance 500 ms; move to (100, 40), then to (100, 70); lift at (100, 70).
-    /// - Touch it at (40, 40); advance 500 ms; the capture is lost; advance 500 ms.
+    /// - Touch it at (40, 40); advance 500 ms; the capture is lost; lift the touch.
+    /// - Touch it at (40, 40); advance 300 ms; the capture is lost; advance 500 ms.
     ///
     /// Expected:
-    /// - "long", "move 30 0", "move 30 15", "end 30 15"; then "long" and nothing more.
+    /// - "long", "move 30 0", "move 30 15", "end 30 15"; then "long" and nothing more: no end after the lost capture, and no
+    ///   long press for the press whose capture was lost first.
     /// </remarks>
     [Fact]
     public void MovesAfterALongPress_GiveTheOffset_UntilTheRelease() =>
@@ -143,6 +145,11 @@ public sealed class TouchLongPressTests(UiThreadFixture ui)
 
             scene.Down(PointerType.Touch, 40, 40);
             scene.Time.Advance(TimeSpan.FromMilliseconds(500));
+            scene.Send(Scene.Make(PointerInputKind.CaptureLost, PointerType.Touch, 40, 40, PointerButton.None, PointerButtons.None));
+            scene.Up(PointerType.Touch, 40, 40);
+
+            scene.Down(PointerType.Touch, 40, 40);
+            scene.Time.Advance(TimeSpan.FromMilliseconds(300));
             scene.Send(Scene.Make(PointerInputKind.CaptureLost, PointerType.Touch, 40, 40, PointerButton.None, PointerButtons.None));
             scene.Time.Advance(TimeSpan.FromMilliseconds(500));
 

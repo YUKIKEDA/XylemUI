@@ -413,6 +413,59 @@ public sealed class MenuTests
     }
 
     /// <summary>
+    /// A touch's long press of a context menu's node opens the menu at the press's point, and the release of that touch chooses no
+    /// item; a touch lifted before the 500 ms opens nothing (design §7, "Gestures", decision 5).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column: a 100 px spacer, then a 300 × 50 target at (0, 100) with a context menu of one item that counts its choices.
+    ///
+    /// Steps:
+    /// - Touch the target at (50, 110); advance 300 ms; lift the touch; settle; count the menus opened.
+    /// - Touch it at (50, 110); advance 500 ms; settle; read the item's center; lift the touch over the item; settle.
+    ///
+    /// Expected:
+    /// - No menu after the short touch. After the long press, one menu, with the item's center at (150, 125), and no choice.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ContextMenu_OpensOnATouchsLongPress_AndItsReleaseChoosesNothing()
+    {
+        Element item = default;
+        int opened = 0;
+        int chosen = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Box().Height(100),
+                Box()
+                    .Width(300)
+                    .Height(50)
+                    .ContextMenu(() =>
+                    {
+                        opened++;
+                        return item = MenuItem(Box().Width(200).Height(30), () => chosen++);
+                    })
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        Touch(app, PointerInputKind.Down, 50, 110);
+        app.Time.Advance(TimeSpan.FromMilliseconds(300));
+        Touch(app, PointerInputKind.Up, 50, 110);
+        _ = app.PumpAndSettle();
+        int afterShort = opened;
+
+        Touch(app, PointerInputKind.Down, 50, 110);
+        app.Time.Advance(TimeSpan.FromMilliseconds(500));
+        _ = app.PumpAndSettle();
+        (int X, int Y) center = app.CenterOf(item);
+        Touch(app, PointerInputKind.Up, center.X, center.Y);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((0, 1, (150, 125), 0), (afterShort, opened, center, chosen));
+    }
+
+    /// <summary>
     /// A context menu asked for again while it is open closes and opens once more at the new place.
     /// </summary>
     /// <remarks>
@@ -604,4 +657,23 @@ public sealed class MenuTests
 
         return Column(items);
     }
+
+    // A touch of number 1 at a point of the window, in its own pixels.
+    private static void Touch(HeadlessApp app, PointerInputKind kind, int x, int y) =>
+        app.Input.Handle(
+            new PointerInput(
+                kind,
+                x,
+                y,
+                PointerButton.Left,
+                kind == PointerInputKind.Down ? PointerButtons.Left : PointerButtons.None,
+                KeyModifiers.None,
+                1,
+                app.Time.Elapsed,
+                PointerType.Touch,
+                PointerId: 1,
+                IsPrimary: true,
+                Pressure: kind == PointerInputKind.Down ? 0.5f : 0
+            )
+        );
 }
