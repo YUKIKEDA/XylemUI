@@ -30,6 +30,12 @@ internal struct FlexBaseMemo
     public bool MinContentMain;
 
     /// <summary>
+    /// The container's cross size is definite: an item with an aspect ratio takes its base from it then (CSS Flexbox §9.2.3 B;
+    /// Issue #1171).
+    /// </summary>
+    public bool DefiniteCross;
+
+    /// <summary>
     /// The kind of the container's cross space.
     /// </summary>
     public AvailableSpaceKind CrossKind;
