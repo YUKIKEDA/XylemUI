@@ -21,8 +21,8 @@ public static partial class Fluent
     /// the compact strip an item keeps its height and shows its icon alone, and a heading keeps its height and shows nothing. In the
     /// band at the top the mark is a bar of 16 by 3 at the item's bottom, which stretches from the item selected before to the new
     /// one and shrinks there over 600 ms, as WinUI's does, unless the OS asks for less motion. The children in a flyout and the
-    /// "More" menu lie on the surface of <see cref="MenuList"/>, in the colors of <see cref="MenuItem"/>. In high contrast the
-    /// selected item is Highlight with HighlightText, with its mark inside it.
+    /// "More" menu lie on the surface of <see cref="MenuList"/>, in the colors of <see cref="MenuItem(Element, Action, bool)"/>.
+    /// In high contrast the selected item is Highlight with HighlightText, with its mark inside it.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key, which tells the items apart in the whole tree.</typeparam>
