@@ -509,7 +509,7 @@ internal static partial class LayoutEngine
             // CSS Flexbox §4.5: an automatic minimum is the content's min-content size, no larger than the specified size; 0 along
             // an axis the item scrolls (Taffy's maybe_into_automatic_min_size).
             float styleMinMain = item.Min.Main(row);
-            if (float.IsNaN(styleMinMain) && item.MainScrolls)
+            if (float.IsNaN(styleMinMain) && (item.MainScrolls || (row && IsTrimmedText(tree, item.Node))))
             {
                 styleMinMain = 0;
             }
