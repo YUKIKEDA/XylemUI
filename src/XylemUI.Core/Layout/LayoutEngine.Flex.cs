@@ -721,7 +721,34 @@ internal static partial class LayoutEngine
 
             // A wrapping row is at least as large as its largest item (Chrome; matters with negative margins).
             bool floorByLargest = constants.Wrap && row;
-            if (mainSpace.IsDefinite || (mainSpace.Kind == AvailableSpaceKind.MinContent && constants.Wrap))
+
+            if (mainSpace.IsDefinite && !constants.Wrap)
+            {
+                // One line in a definite space, as Chrome sizes it (Issue #1716). A row fits its content to the space (CSS Sizing
+                // §5.1, fit-content: the max-content size, at most the space and at least the min-content size), from the items'
+                // contributions, which their minimums and maximums bound. A column is as long as its items' hypothetical sizes: an
+                // item with a zero basis and no minimum adds nothing, though its content is longer (PR #1746's review). The space is
+                // the inner one: the insets are added after the content is fitted to it.
+                float most;
+                if (row)
+                {
+                    AvailableSpace cross = available.Cross(row);
+                    most = LineContribution(tree, items, AvailableSize.FromAxes(row, AvailableSpace.MaxContent, cross), in constants);
+                    float least = LineContribution(tree, items, AvailableSize.FromAxes(row, AvailableSpace.MinContent, cross), in constants);
+                    most = Math.Min(most, Math.Max(least, mainSpace.Value));
+                }
+                else
+                {
+                    most = GapSum(constants.GapMain, items.Length);
+                    foreach (ref FlexItem item in items)
+                    {
+                        most += item.HypotheticalOuterMain;
+                    }
+                }
+
+                outerMain = most + insetMain;
+            }
+            else if (mainSpace.IsDefinite || (mainSpace.Kind == AvailableSpaceKind.MinContent && constants.Wrap))
             {
                 foreach (ref FlexLine line in lines)
                 {
@@ -740,13 +767,13 @@ internal static partial class LayoutEngine
                     longest = Math.Max(longest, floorByLargest ? Math.Max(largest, sum) : sum);
                 }
 
-                outerMain = longest + insetMain;
-
-                // Several lines fill the space they wrapped at.
+                // Several lines fill the space they wrapped at, which is the inner one (PR #1746's review).
                 if (mainSpace.IsDefinite && lines.Length > 1)
                 {
-                    outerMain = Math.Max(outerMain, mainSpace.Value);
+                    longest = Math.Max(longest, mainSpace.Value);
                 }
+
+                outerMain = longest + insetMain;
             }
             else
             {
@@ -772,6 +799,19 @@ internal static partial class LayoutEngine
         outerMain = Math.Max(Maybe.Clamp(outerMain, constants.Min.Main(row), constants.Max.Main(row)), insetMain - constants.GutterMain);
         constants.ContainerMain = outerMain;
         constants.InnerContainerMain = Math.Max(outerMain - insetMain, 0);
+    }
+
+    // The length the items of a line that does not wrap add to their container under the space given: their contributions and the
+    // gaps between them.
+    private static float LineContribution(UiTree tree, Span<FlexItem> items, AvailableSize available, in FlexConstants constants)
+    {
+        float sum = GapSum(constants.GapMain, items.Length);
+        foreach (ref FlexItem item in items)
+        {
+            sum += ContentContribution(tree, ref item, available, in constants);
+        }
+
+        return sum;
     }
 
     // The size an item adds to its container's min- or max-content size: its content contribution clamped by its sizes and its
