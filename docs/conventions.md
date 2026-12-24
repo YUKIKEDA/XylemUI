@@ -16,7 +16,7 @@ BannedSymbols.txt            エンジン側で禁止する API（実時間・�
 .csharpierrc.json            フォーマッタ（CSharpier）の設定
 .config/dotnet-tools.json    ローカルツール（CSharpier）
 build.ps1                    ローカルのゲート（CI も同じスクリプトを実行する）
-tools/                       リポジトリの生成器（`tools/UnicodeTableGen`・`tools/LanguageSubtagGen`・`tools/CldrTableGen`）と道具（`tools/FluentIconsTool`・`tools/FlutterArbImport`）
+tools/                       リポジトリの生成器（`tools/UnicodeTableGen`・`tools/LanguageSubtagGen`・`tools/CldrTableGen`・`tools/EmojiTableGen`）と道具（`tools/FluentIconsTool`・`tools/FlutterArbImport`）
 docs/                        設計・判断・ロードマップ・規約（本書）
 .cursor/rules/               エージェント向けの規約
 .agents/skills/              スキル（.claude/skills/ からジャンクションで参照）
@@ -42,6 +42,7 @@ docs/                        設計・判断・ロードマップ・規約（本
 | `tools/UnicodeTableGen` | Unicode の表の生成器（設計書 §4.1、§8.13）。`vendor/versions.lock` の `unicode-ucd` のバージョンと SHA-256 で UCD を取り、`src/XylemUI.Text/Unicode/UnicodeData.g.cs` を出力し、適合のテストのファイルを `tests/XylemUI.Text.Tests/Unicode/` に写す。ラテン文字を ASCII の英字に読み替える表 `src/XylemUI.Primitives/LatinLetters.g.cs` も出力する（設計書 §13.1 の「あいまい検索」）。出力はリポジトリに入れ、ゲートは生成器を動かさない |
 | `tools/LanguageSubtagGen` | `Locale` の読み替えの表の生成器（設計書 §4.11「ロケール」、行 LC1）。落とした IANA の Language Subtag Registry のパスを受け、廃止された言語と地域、古い形のタグ、冗長なタグの置き換え先と、拡張言語の前置きから `src/XylemUI.Core/Localization/LocaleSubtags.g.cs` を出力する。登録簿の File-Date を出力に書く。出力はリポジトリに入れ、ゲートは生成器を動かさない |
 | `tools/CldrTableGen` | CLDR の表の生成器（設計書 §4.11「書式」、行 LC2）。`vendor/versions.lock` の cldr-json のバージョンと SHA-256 で json-full の zip を取り、ロケールごとの複数形・数値・日付の表と入口（`CldrLocales`）、likelySubtags の表を `src/XylemUI.Core/Localization/Cldr/` に出力する。出力はリポジトリに入れ、ゲートは生成器を動かさない |
+| `tools/EmojiTableGen` | 絵文字の選択の表の生成器（設計書 §13.1「絵文字の選択」、行 B8）。`vendor/versions.lock` の emoji-test と cldr-json のバージョンと SHA-256 で一覧と json-full の zip を取り、絵文字の表と英語の名前を `src/XylemUI.Primitives/Emoji/` に、ほかの言語の名前を `src/XylemUI.Primitives.Translations/Emoji/` に出力する。`LICENSE-Unicode.txt` も両方のプロジェクトに書く。`emoji-test.txt` か CLDR の版を上げた時と、`XylemUI.Primitives.Translations` の `l10n` に言語を足した時に動かす。出力はリポジトリに入れ、ゲートは生成器を動かさない |
 | `tools/FlutterArbImport` | 部品の文言の訳の取り込み（設計書 §4.11「部品の文言」の「取り込みの道具」、行 LC4）。`tools/FlutterArbImport/flutter-l10n.lock` が固定した Flutter 3.47.8 の ARB を SHA-256 で確かめて読み、雛形が `x-xylem-flutter` で示した鍵の訳を、鍵の名前の順に `src/XylemUI.Primitives.Translations/l10n/` に、Flutter の `LICENSE` を `LICENSE-Flutter.txt` に書く。手で書いた鍵は残す。未翻訳の一覧は書かない（生成器が求める）。出力はリポジトリに入れ、ゲートは道具を動かさない |
 | `samples/HelloText` | テキストをシェーピングしてラスタライズするコンソールのサンプル。`--auto` で S8a の検査と計測をして終了する。`--atlas-sizing` はアトラスの大きさを決める測定（S8b）（`PublishAot`。フォントは埋め込みリソース） |
 | `benchmarks/XylemUI.E2E` | End-to-end の計測（M1a、`docs/benchmarks/m1-baseline.md`）。起動・アイドル・フレーム・入力の代理指標・テキスト込みのリサイズ・Scope の cleanup（ADR 0001）など。`external` は他のフレームワークのアプリを、`app-startup` は部品の API のアプリ（`samples/Counter`）の起動を、プロセスの外から測る（`PublishAot`、記録するがゲートにしない） |
