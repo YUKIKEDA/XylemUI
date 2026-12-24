@@ -498,20 +498,52 @@ public sealed unsafe class GroupRenderTests(UiThreadFixture ui)
             renderer.LayerCapacityBytes = 6 * 64 * 64 * 4;
             var made = new StrongBox<int>();
             CountTextures(renderer, made);
-            var lists = new DisplayList[4];
-            for (int i = 0; i < lists.Length; i++)
-            {
-                // Two rectangles that overlap, so that the group needs a layer; each list's is a step wider than the one before.
-                lists[i] = new DisplayList();
-                lists[i].PushOpacity(0.5f);
-                lists[i].FillRect(0, 0, (i * 64) + 60, 30, Ink);
-                lists[i].FillRect(10, 10, 30, 30, Paper);
-                lists[i].Pop();
-            }
+            DisplayList[] lists = OverlappingGroups();
 
             for (int frame = 1; frame <= 10; frame++)
             {
                 renderer.Draw(lists, Clear);
+                Assert.Equal((3, frame), (made.Value, renderer.LayersRefused));
+            }
+        });
+
+    /// <summary>
+    /// The pictures drawn before a frame's lists share its layers' frame: they and the frame's list make their layers once, and a
+    /// texture used by a picture is not released for the list after it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen WARP renderer of 256 x 256 whose pool holds six times 64 x 64, and four lists, each with a group that needs a
+    ///   layer, of 1, 2, 3, and 4 times 64 x 64.
+    ///
+    /// Steps:
+    /// - Capture the first three into an image and draw the fourth, as one frame, ten times, counting the layers' textures made.
+    ///
+    /// Expected:
+    /// - Three textures are made in all, in the first frame; one layer is refused in each frame.
+    /// </remarks>
+    [Fact]
+    public void Layers_OfThePicturesOfOneFrame_AreNotMadeAgain() =>
+        ui.Invoke(() =>
+        {
+            using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(256, 256);
+            renderer.LayerCapacityBytes = 6 * 64 * 64 * 4;
+            var made = new StrongBox<int>();
+            CountTextures(renderer, made);
+            var cache = new TextureCache();
+            ImageHandle image = cache.Reserve(256, 256);
+            using var rasterizer = new DirectWriteGlyphRasterizer();
+            using var atlas = new GlyphAtlas(rasterizer);
+            DisplayList[] lists = OverlappingGroups();
+
+            for (int frame = 1; frame <= 10; frame++)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    renderer.CaptureInto(lists[i], image, Clear, atlas, cache);
+                }
+
+                renderer.Draw([lists[3]], Clear, atlas, cache);
                 Assert.Equal((3, frame), (made.Value, renderer.LayersRefused));
             }
         });
@@ -643,6 +675,23 @@ public sealed unsafe class GroupRenderTests(UiThreadFixture ui)
 
     // Premultiplied `top` over `bottom`.
     private static Vector4 Over(Vector4 top, Vector4 bottom) => top + (bottom * (1 - top.W));
+
+    // Four lists, each with a group that needs a layer, of 1, 2, 3, and 4 times 64 x 64.
+    private static DisplayList[] OverlappingGroups()
+    {
+        var lists = new DisplayList[4];
+        for (int i = 0; i < lists.Length; i++)
+        {
+            // Two rectangles that overlap, so that the group needs a layer; each list's is a step wider than the one before.
+            lists[i] = new DisplayList();
+            lists[i].PushOpacity(0.5f);
+            lists[i].FillRect(0, 0, (i * 64) + 60, 30, Ink);
+            lists[i].FillRect(10, 10, 30, 30, Paper);
+            lists[i].Pop();
+        }
+
+        return lists;
+    }
 
     // Counts the layer textures the device makes.
     private static unsafe void CountTextures(D3D11Renderer renderer, StrongBox<int> made) =>

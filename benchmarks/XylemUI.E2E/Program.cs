@@ -164,6 +164,9 @@
 //   tile-clip [--first-unclipped]  no window: 100 dark Fluent tiles with pictures on the hardware's device, with and without the
 //                              rounded clip of their corners, alternating every 60 frames: the build stage, the draw, the GPU time,
 //                              the bytes, and the layers (row B4's 13a, TileClipCost.cs)
+//   box-frame                  no window: 1,000 boxes with hit regions on the hardware's device, plain, clipping, with a transition at
+//                              rest, and rotated, alternating every 60 frames: the draw stage, the draw, the GPU time, and the bytes
+//                              (Issue #1189, BoxFrameCost.cs)
 //   page-stack                 ten pages of 1,001 nodes: the frames of going on to a new page and of Alt+Left back, their stages and
 //                              bytes (row NS1, PageStackCost.cs)
 //   select                     a 10-option select over the todo sample: the frame that opens it, and its key and hover frames (row P02d2)
@@ -476,6 +479,7 @@ return SceneErrors.Finish(
         : TabsCost.Run(),
         "tab-overview" => TabOverviewCost.Run(),
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
+        "box-frame" => BoxFrameCost.Run(),
         "page-stack" => PageStackCost.Run(),
         "slider" => SliderCost.Run(),
         "number-box" => NumberBoxCost.Run(),
