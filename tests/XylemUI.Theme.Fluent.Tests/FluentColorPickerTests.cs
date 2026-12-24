@@ -210,7 +210,7 @@ public sealed class FluentColorPickerTests
                                     Signal.Create(new HsvColor(30, 0.6f, 0.7f, 0.5f)),
                                     new ColorPickerOptions { IncludeAlpha = true }
                                 ),
-                                Fluent.ColorSlider(Signal.Create(new HsvColor(120, 1, 1)), ColorChannel.Hue).Disabled(true)
+                                Fluent.ColorSlider(Signal.Create(new HsvColor(120, 1, 1)), HsvChannel.Hue).Disabled(true)
                             )
                             .Gap(8)
                     )
@@ -393,11 +393,7 @@ public sealed class FluentColorPickerTests
         Element picker = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
-                picker = Column(
-                    Row(Fluent.ColorArea(color)),
-                    Fluent.ColorSlider(color, ColorChannel.Hue),
-                    Fluent.ColorSlider(color, ColorChannel.Alpha)
-                ),
+                picker = Column(Row(Fluent.ColorArea(color)), Fluent.ColorSlider(color, HsvChannel.Hue), Fluent.ColorSlider(color, HsvChannel.Alpha)),
             Options(Light)
         );
         _ = app.PumpAndSettle();

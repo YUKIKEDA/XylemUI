@@ -222,6 +222,7 @@ public static partial class Primitive
                 );
                 made = menuPanel.Node;
                 tree.SetPartAccessibility(made, Roles.Menu);
+                TrackPlaces(tree, made);
                 return menuPanel
                     .PartKeyContext(PrimitiveKeyBindings.MenuContext)
                     .On(KeyEventKind.Down, EventPhase.Bubble, PanelKeys)

@@ -244,6 +244,7 @@ internal sealed partial class UiTree
                     orderChanged = true;
                     PublishItems(node);
                     MoveFocusOutOfHidden(node);
+                    ItemsChanged(node);
                 }
 
                 state.Publish();

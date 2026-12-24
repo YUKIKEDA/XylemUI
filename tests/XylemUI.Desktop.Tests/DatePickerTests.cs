@@ -403,6 +403,56 @@ public sealed class DatePickerTests
     }
 
     /// <summary>
+    /// A column's active descendant is its selected row, which assistive technology reads while the column has the focus: when the
+    /// popup opens, when a key or the wheel turns the column, also past the loop's end, and when a key moves to the next column. Each
+    /// column has its own (design §13.1, "DatePicker と TimePicker", the accessibility).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 2000-12-04, open, the month column focused.
+    ///
+    /// Steps:
+    /// - Read the name of the focused column's active descendant, and whether it is selected; press Down, then Home; wheel a notch up
+    ///   over the column; press Right; press Down; read it after each. Read the month column's.
+    ///
+    /// Expected:
+    /// - December, January, January, December, 4, 5, each selected; the month column's is December.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ActiveDescendant_IsTheSelectedRow()
+    {
+        await using Scene scene = await Scene.StartAsync(() => DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 12, 4))));
+        scene.Open();
+        (string?, bool) Active(Element column)
+        {
+            Element row = scene.App.AccessibilityOf(column).ActiveDescendant;
+            AccessibilityInfo? info = row.IsNone ? null : scene.App.Tree.PartAccessibilityOf(row.Node);
+            return (info?.Name, ((info?.States ?? default) & SemanticsStates.Selected) != 0);
+        }
+
+        Element Focused() => new(scene.App.Tree, scene.App.Tree.Focus.Focused);
+        var read = new List<(string?, bool)> { Active(Focused()) };
+        void Press(Key key)
+        {
+            _ = scene.App.Keyboard.Press(key);
+            _ = scene.App.PumpAndSettle();
+            read.Add(Active(Focused()));
+        }
+
+        Press(Key.Down);
+        Press(Key.Home);
+        (int x, int y) = scene.App.CenterOf(scene.Columns()[0]);
+        scene.Wheel(x, y, -100);
+        read.Add(Active(Focused()));
+        Press(Key.Right);
+        Press(Key.Down);
+
+        Assert.Equal([("December", true), ("January", true), ("January", true), ("December", true), ("4", true), ("5", true)], read);
+        Assert.Equal(("December", true), Active(scene.Columns()[0]));
+    }
+
+    /// <summary>
     /// The options: the month's skeleton, columns hidden (a hidden day keeps the day opened with, or the month's last), and the
     /// errors of the options.
     /// </summary>

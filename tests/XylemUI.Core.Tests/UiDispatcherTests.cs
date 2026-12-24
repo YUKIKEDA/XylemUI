@@ -38,9 +38,7 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
             try
             {
                 onUiThread = UiDispatcher.Current;
-                var worker = new Thread(() => onWorker = UiDispatcher.Current);
-                worker.Start();
-                worker.Join();
+                TestThread.Start(() => onWorker = UiDispatcher.Current).Join();
             }
             finally
             {

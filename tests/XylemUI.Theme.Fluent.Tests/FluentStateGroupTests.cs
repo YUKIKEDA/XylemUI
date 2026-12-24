@@ -456,6 +456,60 @@ public sealed class FluentStateGroupTests
     }
 
     /// <summary>
+    /// The icon of a breadcrumb bar's item follows the item's hover and press as the subtle button's does, and the current item's
+    /// keeps its color (react-breadcrumb's useBreadcrumbButton.ts lines 28 to 33).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app with WARP of a bar of "Home" and "Music", each a row of the icon Home20Regular and the text; the OS in the
+    ///   appearance of the case.
+    ///
+    /// Steps:
+    /// - Read the color of Home's icon; move the pointer over Home's text; pump; read it. Press; pump; read it. Release. The same
+    ///   with Music.
+    ///
+    /// Expected:
+    /// - Home's icon: colorNeutralForeground2BrandHover and BrandPressed, Highlight for both in high contrast, and
+    ///   colorNeutralForeground2 at rest. Music's: colorNeutralForeground2 each time.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light)]
+    [InlineData(ThemeVariant.HighContrast)]
+    public async Task BreadcrumbIcon_FollowsTheItem(ThemeVariant variant)
+    {
+        FluentColors c = FluentTheme.Create(variant, Density.Standard, null, variant == ThemeVariant.HighContrast ? DarkContrast : null).Colors;
+        var icons = new Dictionary<string, Element>();
+        var texts = new Dictionary<string, Element>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Fluent.BreadcrumbBar(
+                    Signal.Create<IReadOnlyList<string>>(["Home", "Music"]),
+                    look =>
+                        Row(
+                            First(icons, look.Item.Get(), Primitive.Icon(FluentIcons.Home20Regular)),
+                            First(texts, look.Item.Get(), Elements.Text(() => look.Item.Get()))
+                        ),
+                    static (_, _) => { }
+                ),
+            Warp(variant == ThemeVariant.Light ? Light : HighContrast)
+        );
+        _ = app.PumpAndSettle();
+        (NodeHandle home, NodeHandle music) = (icons["Home"].Node, icons["Music"].Node);
+
+        Color[] seen = Sequence(app, texts["Home"].Node, () => GlyphIn(app, home));
+        Color[] current = Sequence(app, texts["Music"].Node, () => GlyphIn(app, music));
+
+        Color[] brand =
+            variant == ThemeVariant.Light
+                ? [c.ColorNeutralForeground2BrandHover, c.ColorNeutralForeground2BrandPressed, c.ColorNeutralForeground2]
+                : [DarkContrast.Highlight, DarkContrast.Highlight, c.ColorNeutralForeground2];
+        Assert.Equal(brand, seen);
+        Assert.Equal([c.ColorNeutralForeground2, c.ColorNeutralForeground2, c.ColorNeutralForeground2], current);
+    }
+
+    /// <summary>
     /// The parts whose children follow their state match their goldens while hovered and while pressed, in light, dark, and high
     /// contrast (WARP): the check box, the radio, the switch, and the slider; the selected tab's icon; the document tab's close
     /// button; the compound buttons of the five appearances; and the subtle button's icon.
