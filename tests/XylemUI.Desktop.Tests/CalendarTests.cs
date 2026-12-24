@@ -1043,10 +1043,11 @@ public sealed class CalendarTests
     ///   last shown as today.
     ///
     /// Steps:
-    /// - Read the days shown as today; pump 23 hours of the clock, read them; pump 2 hours more, read them.
+    /// - Read the days shown as today and whether a frame is asked for; advance the clock 23 hours and read them; pump 2 hours more and
+    ///   read the days.
     ///
     /// Expected:
-    /// - 01-01; 01-01; 01-02.
+    /// - 01-01, no frame asked for; 01-01, no frame asked for; 01-02.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -1067,9 +1068,9 @@ public sealed class CalendarTests
 
         DateOnly[] Read() => [.. today.Where(p => p.Value).Select(p => p.Key)];
 
-        DateOnly[] before = Read();
-        scene.App.Pump(TimeSpan.FromHours(23));
-        DateOnly[] late = Read();
+        (DateOnly[] before, bool beforeFrame) = (Read(), scene.App.FramePending);
+        scene.App.Time.Advance(TimeSpan.FromHours(23));
+        (DateOnly[] late, bool lateFrame) = (Read(), scene.App.FramePending);
         scene.App.Pump(TimeSpan.FromHours(2));
         DateOnly[] next = Read();
 
@@ -1078,6 +1079,7 @@ public sealed class CalendarTests
 
         Assert.Equal([Today], before);
         Assert.Equal([Today], late);
+        Assert.Equal((false, false), (beforeFrame, lateFrame));
         Assert.Equal([new DateOnly(2000, 1, 2)], next);
         Assert.Equal(0, scene.App.Time.PendingTimers);
     }
@@ -1434,6 +1436,253 @@ public sealed class CalendarTests
 
         Assert.Equal(("March 2000", "June 2000", "January 2000"), (march, late, early));
         Assert.Equal(new DateOnly(2000, 2, 1), month.Peek());
+    }
+
+    /// <summary>
+    /// In a range, Shift with Up and Down reaches a week away on either side of the start, and Shift+Space ends the range at the
+    /// focused day, as Shift+Enter does (design §13.1, "格子のキー").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A calendar of a range with nothing chosen; 2000-01-12 focused.
+    ///
+    /// Steps:
+    /// - Press Enter, Shift+Down, Shift+Up, Shift+Up, Right twice, and Shift+Space; read the range after each key.
+    ///
+    /// Expected:
+    /// - 12-12, 12-19, 12-12, 5-12, 5-12, 5-12, and 7-12: the arrows alone leave the range, and Shift+Space ends it at the 7th.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Range_ShiftUpDownAndSpace_ReachFromTheStart()
+    {
+        Signal<DateRange?> value = Signal.Create<DateRange?>(null);
+        await using Scene scene = await Scene.StartAsync(() => Calendar(value));
+        _ = scene.App.Focus(scene.Day(new DateOnly(2000, 1, 12)));
+        List<string> seen = [];
+        void Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
+        {
+            _ = scene.App.Keyboard.Press(key, modifiers);
+            _ = scene.App.PumpAndSettle();
+            seen.Add(value.Peek() is { } r ? $"{r.Start.Day}-{r.End.Day}" : "none");
+        }
+
+        Press(Key.Enter);
+        Press(Key.Down, KeyModifiers.Shift);
+        Press(Key.Up, KeyModifiers.Shift);
+        Press(Key.Up, KeyModifiers.Shift);
+        Press(Key.Right);
+        Press(Key.Right);
+        Press(Key.Space, KeyModifiers.Shift);
+
+        Assert.Equal(["12-12", "12-19", "12-12", "5-12", "5-12", "5-12", "7-12"], seen);
+    }
+
+    /// <summary>
+    /// In a calendar of one day, Shift with an arrow, Home, or End moves the focus alone, as the key without it, and Shift with Enter
+    /// or Space chooses the day; Control+Down in the month view does nothing, for there is no view below it (design §13.1,
+    /// "格子のキー").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A calendar with 2000-01-12 chosen and focused.
+    ///
+    /// Steps:
+    /// - Press Shift with Right, Left, Down, Up, Home, and End, then Control+Down; read the focused day and the value after each, and
+    ///   the grid's name at the end. Press Shift+Enter; Shift+Right and Shift+Space; read the value after each.
+    ///
+    /// Expected:
+    /// - 13, 12, 19, 12, 9, 15, and 15, the value 2000-01-12 throughout and the grid still January 2000; then 2000-01-15 and 2000-01-16.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Single_ShiftedKeys_AreTheKeysWithoutIt_AndNoViewIsBelowTheMonth()
+    {
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(new DateOnly(2000, 1, 12));
+        await using Scene scene = await Scene.StartAsync(() => Calendar(value));
+        _ = scene.App.Focus(scene.Day(new DateOnly(2000, 1, 12)));
+        List<(int Focused, int? Chosen)> seen = [];
+        void Press(Key key, KeyModifiers modifiers)
+        {
+            _ = scene.App.Keyboard.Press(key, modifiers);
+            _ = scene.App.PumpAndSettle();
+            seen.Add((scene.FocusedDate().Day, value.Peek()?.Day));
+        }
+
+        foreach (Key key in (Key[])[Key.Right, Key.Left, Key.Down, Key.Up, Key.Home, Key.End])
+        {
+            Press(key, KeyModifiers.Shift);
+        }
+
+        Press(Key.Down, KeyModifiers.Control);
+        string? grid = scene.App.AccessibilityOf(scene.Grid()).Name;
+        _ = scene.App.Keyboard.Press(Key.Enter, KeyModifiers.Shift);
+        DateOnly? entered = value.Peek();
+        _ = scene.App.Keyboard.Press(Key.Right, KeyModifiers.Shift);
+        _ = scene.App.Keyboard.Press(Key.Space, KeyModifiers.Shift);
+
+        Assert.Equal([(13, 12), (12, 12), (19, 12), (12, 12), (9, 12), (15, 12), (15, 12)], seen);
+        Assert.Equal("January 2000", grid);
+        Assert.Equal((new DateOnly(2000, 1, 15), new DateOnly(2000, 1, 16)), (entered, value.Peek()));
+    }
+
+    /// <summary>
+    /// The year and the decade view's grids are one stop of Tab each, entered at the cell of the day chosen, and Space and
+    /// Control+Down go to the view below (design §13.1, "格子のキー").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A calendar with 2000-03-20 chosen and focused, between two focusable boxes.
+    ///
+    /// Steps:
+    /// - Press Control+Up. Press Right, Tab, and Shift+Tab; read the focus after each. Move the focus to the box before and press Tab
+    ///   until a cell has it; read the cell. Press Control+Up and do the same.
+    /// - Press Space, then Control+Down; read the focused cell after each. Press Control+Up and Space; read it.
+    ///
+    /// Expected:
+    /// - Year view: April 2000, the box after, March 2000; March 2000 from before. Decade view: 2001, the box after, 2000; 2000 from
+    ///   before.
+    /// - March 2000 in the year view, then 2000-03-20 in the month view; 2000-03-20 again.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task YearAndDecadeViews_AreOneTabStop_AndSpaceAndControlDownGoBelow()
+    {
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(new DateOnly(2000, 3, 20));
+        await using Scene scene = await Scene.StartAsync(() => Calendar(value));
+        _ = scene.App.Focus(scene.Day(new DateOnly(2000, 3, 20)));
+        List<string?> seen = [];
+        void Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
+        {
+            _ = scene.App.Keyboard.Press(key, modifiers);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        void Read() => seen.Add(scene.App.Tree.Focus.Focused == scene.After.Node ? "after" : scene.FocusedName());
+        void Stops()
+        {
+            Press(Key.Up, KeyModifiers.Control);
+            Press(Key.Right);
+            Read();
+            Press(Key.Tab);
+            Read();
+            Press(Key.Tab, KeyModifiers.Shift);
+            Read();
+            _ = scene.App.Focus(scene.Before);
+            for (int i = 0; i < 4; i++)
+            {
+                Press(Key.Tab);
+                if (scene.App.AccessibilityOf(new Element(scene.App.Tree, scene.App.Tree.Focus.Focused)).Role == SemanticsRole.GridCell)
+                {
+                    break;
+                }
+            }
+
+            Read();
+        }
+
+        Stops();
+        Stops();
+        Press(Key.Space);
+        Read();
+        Press(Key.Down, KeyModifiers.Control);
+        DateOnly below = scene.FocusedDate();
+        Press(Key.Up, KeyModifiers.Control);
+        Press(Key.Space);
+
+        Assert.Equal(["April 2000", "after", "March 2000", "March 2000", "2001", "after", "2000", "2000", "March 2000"], seen);
+        Assert.Equal((new DateOnly(2000, 3, 20), new DateOnly(2000, 3, 20)), (below, scene.FocusedDate()));
+    }
+
+    /// <summary>
+    /// The buttons of the head move the period shown by a month, a year, or a decade in the three views, named for it, and the title,
+    /// which goes to the view above, is disabled in the decade view (design §13.1, "表示").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A calendar with nothing chosen, showing January 2000.
+    ///
+    /// Steps:
+    /// - In each view, click Previous, then Next; read the buttons' names and the grid's name after each click. Click the title to go
+    ///   to the next view, and in the decade view read whether it is disabled.
+    ///
+    /// Expected:
+    /// - Previous month and Next month: December 1999, January 2000. Previous year and Next year: 1999, 2000. Previous decade and Next
+    ///   decade: 1990 – 1999, 2000 – 2009. The title is enabled in the first two views and disabled in the third.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HeadButtons_MoveAMonthAYearOrADecade()
+    {
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
+        await using Scene scene = await Scene.StartAsync(() => Calendar(value));
+        List<(string? Previous, string? Next, string? Before, string? After, bool TitleOff)> seen = [];
+        for (int view = 0; view < 3; view++)
+        {
+            string? Click(Element button)
+            {
+                scene.App.Pointer.Click(button);
+                _ = scene.App.PumpAndSettle();
+                return scene.App.AccessibilityOf(view == 0 ? scene.Grid() : scene.PeriodGrid()).Name;
+            }
+
+            string? previous = scene.App.AccessibilityOf(scene.Previous()).Name;
+            string? next = scene.App.AccessibilityOf(scene.Next()).Name;
+            string? before = Click(scene.Previous());
+            string? after = Click(scene.Next());
+            seen.Add((previous, next, before, after, scene.App.AccessibilityOf(scene.Title()).IsDisabled));
+            _ = Click(scene.Title());
+        }
+
+        DateFormatter years = DateFormatter.FromSkeleton(CldrLocales.En, "y", use24HourFormat: false);
+        string Decade(int start) => years.OfRange(new DateOnly(start, 1, 1), new DateOnly(start + 9, 1, 1)).ToString();
+        Assert.Equal(
+            [
+                ("Previous month", "Next month", "December 1999", "January 2000", false),
+                ("Previous year", "Next year", "1999", "2000", false),
+                ("Previous decade", "Next decade", Decade(1990), Decade(2000), true),
+            ],
+            seen
+        );
+    }
+
+    /// <summary>
+    /// Without Min and Max, the days that can be chosen run from a hundred years before today to a hundred years after it (design
+    /// §13.1, PR #1003's question 2).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A calendar with no limits whose shown month is the app's; today is 2000-01-01.
+    ///
+    /// Steps:
+    /// - Show 1899-12, which is before the range; read the grid's name, whether Previous is disabled, and whether 1900-01-01 is.
+    /// - Show 2100-02, which is after it; read the grid's name, whether Next is disabled, and whether 2100-01-01 and 2100-01-02 are.
+    ///
+    /// Expected:
+    /// - January 1900, Previous disabled, 1900-01-01 enabled; January 2100, Next disabled, 2100-01-01 enabled and 2100-01-02 disabled.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DefaultLimits_AreAHundredYearsAroundToday()
+    {
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
+        Signal<DateOnly> display = Signal.Create(new DateOnly(1899, 12, 1));
+        await using Scene scene = await Scene.StartAsync(() => Calendar(value, new CalendarOptions { DisplayMonth = display }));
+        bool Off(Element element) => scene.App.AccessibilityOf(element).IsDisabled;
+        string? Shown() => scene.App.AccessibilityOf(scene.Grid()).Name;
+
+        (string?, bool, bool) first = (Shown(), Off(scene.Previous()), Off(scene.Day(new DateOnly(1900, 1, 1))));
+        display.Set(new DateOnly(2100, 2, 1));
+        _ = scene.App.PumpAndSettle();
+        (string?, bool, bool, bool) last = (
+            Shown(),
+            Off(scene.Next()),
+            Off(scene.Day(new DateOnly(2100, 1, 1))),
+            Off(scene.Day(new DateOnly(2100, 1, 2)))
+        );
+
+        Assert.Equal(("January 1900", true, false), first);
+        Assert.Equal(("January 2100", true, false, true), last);
     }
 
     /// <summary>
