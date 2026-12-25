@@ -116,8 +116,11 @@ internal sealed class AccessibilityTree(UiTree tree)
     private readonly HashSet<NodeHandle> _ownersChanged = [];
 
     // The nodes an update took from one node's children and that may go under another's, with no parent until then: a node that changes
-    // its owner keeps its id, whichever owner the update reaches first.
+    // its owner, or is in a content that moved, keeps its id, whichever of the two parents the update reaches first.
     private readonly List<AccessibilityNode> _moving = [];
+
+    // Whether a movable content was placed since the last update (design §2.7, "移せる中身").
+    private bool _contentPlaced;
 
     private Action<NodeHandle>? _ownerChanged;
 
@@ -610,6 +613,12 @@ internal sealed class AccessibilityTree(UiTree tree)
     }
 
     /// <summary>
+    /// Notes that a movable content was put in a place, once the tree is made: the next update keeps the ids of its nodes. The callers
+    /// mark the children of both places.
+    /// </summary>
+    public void ContentPlaced() => _contentPlaced = true;
+
+    /// <summary>
     /// Returns the node of the accessibility tree that stands for a node of the UI tree, or <see langword="null"/>.
     /// </summary>
     /// <param name="node">The node of the UI tree.</param>
@@ -772,9 +781,10 @@ internal sealed class AccessibilityTree(UiTree tree)
             }
         }
 
-        // A node taken from a node's children that no other node took leaves the tree.
-        foreach (AccessibilityNode node in _moving)
+        // A node taken from a node's children that no other node took leaves the tree. Taking it out may add nodes below it to the list.
+        for (int i = 0; i < _moving.Count; i++)
         {
+            AccessibilityNode node = _moving[i];
             if (node.Parent is null && _byId.ContainsKey(node.Id.Value))
             {
                 RemoveTree(node);
@@ -782,6 +792,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         }
 
         _moving.Clear();
+        _contentPlaced = false;
         foreach (AccessibilityNode node in _work)
         {
             node.QueuedWhole = false;
@@ -1016,9 +1027,10 @@ internal sealed class AccessibilityTree(UiTree tree)
             CollectionsMarshal.AsSpan(_found).CopyTo(children);
             foreach (NodeHandle child in children)
             {
-                // A node owned that was under the node above it until its owner's node was made comes over with its subtree.
+                // A node owned that was under the node above it until its owner's node was made comes over with its subtree, and so does
+                // a node of a content that moved here.
                 node.Children.Add(
-                    _owned.Count > 0 && _nodes.TryGetValue(child, out AccessibilityNode? existing) ? Adopt(existing, node) : Make(child, node)
+                    KeepsMoved && _nodes.TryGetValue(child, out AccessibilityNode? existing) ? Adopt(existing, node) : Make(child, node)
                 );
             }
         }
@@ -1063,7 +1075,7 @@ internal sealed class AccessibilityTree(UiTree tree)
                         continue;
                     }
 
-                    if (_owned.Count > 0 && MayMove(old.Node))
+                    if (KeepsMoved && MayMove(old.Node))
                     {
                         old.Parent = null;
                         _moving.Add(old);
@@ -1693,7 +1705,16 @@ internal sealed class AccessibilityTree(UiTree tree)
     {
         foreach (AccessibilityNode child in node.Children)
         {
-            RemoveTree(child);
+            // A content may have moved out of what goes away, and its new place may be read later in this update.
+            if (_contentPlaced && MayMove(child.Node))
+            {
+                child.Parent = null;
+                _moving.Add(child);
+            }
+            else
+            {
+                RemoveTree(child);
+            }
         }
 
         foreach (AccessibilityNode link in node.Links)
@@ -3434,6 +3455,9 @@ internal sealed class AccessibilityTree(UiTree tree)
         return Shown(owner, node, follow: true) ? owner : default;
     }
 
+    // Whether a node taken from a node's children may go under another node in this update.
+    private bool KeepsMoved => _contentPlaced || _owned.Count > 0;
+
     // Whether a node taken from a node's children still has a node of its own, wherever it goes. A node with no role now gives its
     // children to the node above, and so leaves the tree at once: its own update would take them back. A text that a role above folds
     // into its name does the same, so a text goes on only when nothing is below it.
@@ -3632,6 +3656,10 @@ internal sealed class AccessibilityTree(UiTree tree)
         {
             _ = previous.Children.Remove(existing);
             Changed(previous);
+            if (previous.JoinsNames)
+            {
+                QueueJoin(previous);
+            }
         }
 
         existing.Parent = node;

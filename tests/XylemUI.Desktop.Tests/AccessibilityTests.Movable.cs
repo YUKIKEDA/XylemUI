@@ -60,4 +60,54 @@ public sealed partial class AccessibilityTests
             Assert.Equal(parent, tree.Find(run.Node)?.Parent?.Name);
         }
     }
+
+    /// <summary>
+    /// A content keeps the ids of its nodes when what held its old place goes away in the same frame, and when its new place is under a
+    /// node made in that frame; its disabled state is that of the new place.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Show whose parts are the groups "first" and "second", each with a place of one content; the second is disabled. The content is
+    ///   a group "panel" with a button "run" in it. The tree made.
+    ///
+    /// Steps:
+    /// - Switch the Show, and back. After each, settle, and compare the tree with one made from scratch.
+    ///
+    /// Expected:
+    /// - The panel is under the part's group, and the panel and the button have the ids they had at first. The trees are the same.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task MovableContent_OutOfAGroupThatGoesAway_KeepsItsIds()
+    {
+        var first = Signal.Create(true);
+        Element panel = default;
+        Element run = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            var content = MovableContent.Create(() =>
+                panel = Column(run = Box().Width(20).Height(20).Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "run" }))
+                    .Accessible(new AccessibilityInfo { Role = SemanticsRole.Group, Name = "panel" })
+            );
+            Element Part(string name) => Column(content.Place()).Accessible(new AccessibilityInfo { Role = SemanticsRole.Group, Name = name });
+            return Column(Show(first, () => Part("first"), () => Part("second").Disabled(true)));
+        });
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        (AccessibilityNodeId, AccessibilityNodeId) ids = (tree.Find(panel.Node)!.Id, tree.Find(run.Node)!.Id);
+
+        first.Set(false);
+        Check("second");
+        first.Set(true);
+        Check("first");
+
+        void Check(string parent)
+        {
+            _ = app.PumpAndSettle();
+            AssertEachNodeOnce(tree);
+            AssertSameAsATreeMadeFromScratch(app);
+            Assert.Equal(parent, tree.Find(panel.Node)!.Parent!.Name);
+            Assert.Equal(ids, (tree.Find(panel.Node)!.Id, tree.Find(run.Node)!.Id));
+        }
+    }
 }
