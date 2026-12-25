@@ -25,6 +25,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
 
     private readonly WindowCore _core;
     private readonly Win32FrameScheduler? _frames;
+    private readonly Win32Graphics? _graphics;
     private TsfTextInput? _textInput;
     private Win32Accessibility? _accessibility;
     private bool _disposed;
@@ -99,6 +100,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         bool mica = backdrop == WindowBackdrop.Mica && ReadsSystemBackdrop();
 
         _core = core;
+        _graphics = graphics;
         Title = title;
         TitleBar = titleBar;
         try
@@ -116,11 +118,12 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
             (int pixelWidth, int pixelHeight) = Window.ClientSize;
             Renderer = graphics is null
                 ? D3D11Renderer.Create(Window.Handle, pixelWidth, pixelHeight, useWarp: true, composed: Window.UsesMica)
-                : graphics.CreateRenderer(Window.Handle, pixelWidth, pixelHeight, composed: Window.UsesMica);
+                : graphics.CreateRenderer(this, Window.Handle, pixelWidth, pixelHeight, composed: Window.UsesMica);
 
             // A composition swap chain that could not be made leaves the window opaque: no Mica, and the theme's color (design
-            // §6.0.2, "寿命").
-            UsesMica = Renderer.IsComposed;
+            // §6.0.2, "寿命"). A renderer made while the device is lost has no swap chain yet: the window keeps the Mica it asked for
+            // until the renderer is made again, which tells (DeviceRecreated).
+            UsesMica = Renderer.IsLost ? Window.UsesMica : Renderer.IsComposed;
             if (Window.UsesMica && !UsesMica)
             {
                 Window.StopMica();
@@ -176,7 +179,11 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     public TitleBarKind TitleBar { get; }
 
     /// <inheritdoc/>
-    public bool UsesMica { get; }
+    /// <remarks>
+    /// Read again when the renderer is made again after a loss of the device: a composition swap chain that could not be made then
+    /// leaves the window opaque (design §5.0.2, "作り直す形").
+    /// </remarks>
+    public bool UsesMica { get; private set; }
 
     /// <summary>
     /// Gets or sets what tells whether Windows draws the system backdrop: build 22621 or later. A test seam: the tests set one that
@@ -335,8 +342,40 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         {
             // The frame clock is the swap chain's object, which the renderer closes: the loop stops waiting for it first.
             _frames?.Dispose();
-            Renderer?.Dispose();
+            if (Renderer is not null)
+            {
+                _graphics?.Forget(Renderer);
+                Renderer.Dispose();
+            }
         }
+    }
+
+    /// <summary>
+    /// Takes the frame clock off the renderer's waitable object, which the renderer closes next, and has the window's frames wait
+    /// for the renderer to be made again (design §5.0.2, "作り直しの時と回数"): the device was lost.
+    /// </summary>
+    internal void DeviceLost()
+    {
+        _frames?.SetFrameClock(default);
+        _core.Frames.TargetLost();
+    }
+
+    /// <summary>
+    /// Gives the frame clock the new swap chain's waitable object, falls back to the opaque window when the composition swap chain
+    /// could not be made again, and has the window draw everything again (design §5.0.2, "作り直す形", step 3, "描き直し").
+    /// </summary>
+    internal void DeviceRecreated()
+    {
+        _frames?.SetFrameClock((HANDLE)Renderer.FrameLatencyWaitableObject, Renderer.TryReadLastRefresh, Renderer.RefreshRate);
+        bool mica = UsesMica;
+        UsesMica = Renderer.IsComposed;
+        if (mica && !UsesMica)
+        {
+            Window.StopMica();
+            _core.Surface.StopMica();
+        }
+
+        _core.Frames.TargetRecreated();
     }
 
     private static bool IsMicaBuild() => OperatingSystem.IsWindowsVersionAtLeast(10, 0, MicaBuild);
