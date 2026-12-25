@@ -1,6 +1,8 @@
+using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
+using static XylemUI.Primitives.Primitive;
 
 namespace XylemUI.Desktop.Tests;
 
@@ -224,5 +226,74 @@ public sealed class HotReloadTests
 
         Assert.Equal(1, runs);
         Assert.Equal(0, HotReload.RebuildCount);
+    }
+
+    /// <summary>
+    /// A validation the app holds outside the root goes to the rebuilt field: the old field gives it up, the new one takes it, and
+    /// nothing is reported.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A <c>FieldValidation</c> made outside the window; a headless window whose root is a field with a text field
+    ///   and that validation.
+    ///
+    /// Steps:
+    /// - Rebuild; pump; rebuild again; pump.
+    ///
+    /// Expected:
+    /// - Each time, no exception is reported, and the validation's field is one whose node is in the window's tree.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HeldValidation_GoesToTheRebuiltField()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        Signal<string> name = Signal.Create(string.Empty);
+        var validation = new FieldValidation<string>(name, static v => v.Length == 0 ? "Required" : null);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Field(Elements.Text("Name"), () => TextField(name), new FieldOptions { Validation = validation })
+        );
+
+        for (int round = 0; round < 2; round++)
+        {
+            HotReload.RebuildAll();
+            _ = app.PumpAndSettle();
+
+            Assert.Empty(app.TakeExceptions());
+            FieldEntry field = Assert.IsType<FieldEntry>(validation.Field);
+            Assert.True(field.Tree.Nodes.IsAlive(field.Target));
+        }
+    }
+
+    /// <summary>
+    /// A text editing the app holds outside the root goes to the rebuilt text field, and nothing is reported.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A <c>TextEditing</c> made outside the window; a headless window whose root is a text field with it.
+    ///
+    /// Steps:
+    /// - Rebuild; pump; rebuild again; pump.
+    ///
+    /// Expected:
+    /// - Each time, no exception is reported, and the editing's field is a node of the window's tree.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HeldTextEditing_GoesToTheRebuiltField()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        Signal<string> text = Signal.Create(string.Empty);
+        var editing = new TextEditing();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => TextField(text, new TextFieldOptions { Editing = editing }));
+
+        for (int round = 0; round < 2; round++)
+        {
+            HotReload.RebuildAll();
+            _ = app.PumpAndSettle();
+
+            Assert.Empty(app.TakeExceptions());
+            Assert.True(app.Tree.Nodes.IsAlive(editing.Field));
+        }
     }
 }
