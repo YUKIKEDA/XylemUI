@@ -80,6 +80,27 @@ public sealed record AutoCompleteOptions<T>
     public ScrollBarOptions? ScrollBars { get; init; }
 
     /// <summary>
+    /// Gets the text of the row the open list shows while no candidate matches and nothing loads (design §13.1, "文字の入力の組", "合う候補が
+    /// 無い時"): a row that cannot be chosen and that the arrow keys pass, read politely as it shows; <see langword="null"/>, the
+    /// default, for the strings' "No results found"; an empty text shows no row, and the list hides as it does with no candidate.
+    /// </summary>
+    public string? NoResultsText { get; init; }
+
+    /// <summary>
+    /// Gets whether the app loads the candidates (design §13.1, "文字の入力の組", "読み込み中"): while it is <see langword="true"/> and no
+    /// candidate matches, the open list shows the loading row in place of "No results found", 400 ms after that began; the
+    /// candidates it shows while a load begins stay. <see langword="null"/>, the default, for a field that never loads.
+    /// </summary>
+    public IReadOnlySignal<bool>? Loading { get; init; }
+
+    /// <summary>
+    /// Gets the text of the loading row (<see cref="Loading"/>): a row that cannot be chosen and that the arrow keys pass, not read as
+    /// it shows; <see langword="null"/>, the default, for the strings' "Loading…"; an empty text shows no row, and the list stays
+    /// hidden while it loads.
+    /// </summary>
+    public string? LoadingText { get; init; }
+
+    /// <summary>
     /// Gets the look of the open button: it takes the button and returns what shows it; <see langword="null"/>, the default, shows
     /// the button as it is. Read only while <see cref="DropDownButton"/> is <see langword="true"/>.
     /// </summary>
@@ -95,6 +116,12 @@ public sealed record AutoCompleteOptions<T>
     /// Gets what a theme runs to give the field its look (<see cref="TextFieldOptions"/>); <see langword="null"/> for none.
     /// </summary>
     internal TextFieldDress? Dress { get; init; }
+
+    /// <summary>
+    /// Gets what gives a theme's look to the row of <see cref="NoResultsText"/> or <see cref="LoadingText"/>: it takes the row's text
+    /// and returns the row; <see langword="null"/> shows the text as it is.
+    /// </summary>
+    internal Func<Element, Element>? StatusLook { get; init; }
 
     /// <summary>
     /// Gets what makes the content of the open button; <see langword="null"/> for the part's own mark. A theme gives its icon here.
