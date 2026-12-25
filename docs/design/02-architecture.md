@@ -1462,6 +1462,7 @@ public interface IFrameScheduler
   - 隠した: `WM_WINDOWPOSCHANGED`（0x0047）の `lParam` が指す `WINDOWPOS` の `flags` に、`SWP_HIDEWINDOW`（0x0080）があれば立て、`SWP_SHOWWINDOW`（0x0040）があれば下ろす
   - 最小化している: 同じメッセージの中で読んだ `IsIconic(hwnd)` の値
   - 最小化したまま表示した窓は、最小化が続くので止まったままである。窓を壊すと、状態は `WindowFrames` と一緒に終わる（窓の核 `WindowCore` は、窓が閉じたら木の `FrameNeeded` を外し、`CancelFrame` を呼ぶ。§6.0。行 PL1 の前は `DesktopWindow` が `Closed` で行っていた）
+- **例外（開発者ツールの `screenshot`、§12.6）:** 隠した窓と最小化した窓も、写しを頼まれた時だけ、1 フレームを走らせて描く。Present はしない
 - **一度も表示していない窓:** フレームを回す。隠したことは知らせで読むので、知らせが来るまでは「見えている」である。テストとベンチマークの窓は、表示しないまま描く（表示するのは `XylemApp.Run` だけ）。Flutter の runner も、最初のフレームを描いてから窓を表示する（`packages/flutter_tools/templates/app/windows.tmpl/runner/flutter_window.cpp` 30〜37 行目）
 - **読む時（メッセージの順序）:** `WM_WINDOWPOSCHANGED` を `DefWindowProc` に渡す前に読み、`WindowFrames` に渡す。`DefWindowProc` は、このメッセージの中から `WM_SIZE` を送る。元に戻すときは、先に「見えている」になっているので、`WM_SIZE` の同期の描画（§2.11.1）がそのまま走る。最小化のときは先に止まり、後から来る `WM_SIZE`（`SIZE_MINIMIZED`）は元から描かない。`WM_WINDOWPOSCHANGED` の中で `IsIconic` が新しい状態を返すことは、3b の本物の窓のテストで確かめる
 - **止まっている間の、フレームを動かす呼び出し:** `WindowFrames` の入口は 3 つで、どれもスケジューラに頼まず、Present しない

@@ -41,6 +41,20 @@ internal interface IRenderTarget
     SurfaceHost SurfaceHost => NoSurfaceHost.Instance;
 
     /// <summary>
+    /// Copies what <see cref="Draw"/> drew last into memory and waits for it: called after it and before <see cref="Present"/>, for
+    /// the developer tools' screenshot (design §12.6). A target that draws nothing, as the tests' doubles, has nothing to copy.
+    /// </summary>
+    /// <param name="width">The width, in physical pixels; 0 with no copy.</param>
+    /// <param name="height">The height, in physical pixels; 0 with no copy.</param>
+    /// <returns>The colors from the top left, row by row, their alpha premultiplied; <see langword="null"/> for none.</returns>
+    Color[]? ReadBack(out int width, out int height)
+    {
+        width = 0;
+        height = 0;
+        return null;
+    }
+
+    /// <summary>
     /// Gets a value indicating whether the last <see cref="Draw"/> drew nothing because the target could not hold the frame: a GPU
     /// buffer over its limit, or one that could not grow (design §5.0.2, "インスタンスのバッファの上限"). The frame is then not
     /// presented, and the window keeps its last picture. A target that always draws returns <see langword="false"/>.
