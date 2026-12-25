@@ -3503,13 +3503,15 @@ internal sealed class AccessibilityTree(UiTree tree)
     }
 
     // The nodes a part of a node's outline held before this update, and those of the same list under them, that are not collected yet.
-    private static void CollectOld(AccessibilityNode node, bool own, OutlineScratch scratch)
+    private void CollectOld(AccessibilityNode node, bool own, OutlineScratch scratch)
     {
         int end = own ? node.OwnOutlineCount : node.OutlineCount;
         for (int i = own ? 0 : node.OwnOutlineCount; i < end; i++)
         {
             AccessibilityNode item = node.Outline[i];
-            if (scratch.Seen.Add(item))
+
+            // Only an owner makes a node reachable from two places, so a list with none pays for no set.
+            if (!_hadOwned || scratch.Seen.Add(item))
             {
                 scratch.Old.Add(item);
                 CollectOld(item, own: false, scratch);
@@ -4914,7 +4916,7 @@ internal sealed class AccessibilityTree(UiTree tree)
 
         public List<AccessibilityNode> Old { get; } = [];
 
-        // The nodes in Old, each of them once.
+        // The nodes in Old, each of them once; empty while no node has named an owner.
         public HashSet<AccessibilityNode> Seen { get; } = [];
 
         // How many nodes each parent's outline has so far.

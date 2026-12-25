@@ -10,8 +10,9 @@ namespace TextInput;
 /// in a form field, a number box in the percent format, and a password field, with a line of text that says the values, so that what
 /// a screen reader reads can be compared; then the token field of the fifth (PR #1499), with the chips Apple and Banana, and the
 /// one-time code field of the fourth (PR #1507), whose description is the count of the characters left (question 76). Last, the two
-/// selects of row B2b that search a tree, whose text for a search with no match is read as it appears (Issue #1742). The fields are
-/// plain boxes: the parts have no look of their own.
+/// selects of row B2b that search a tree, whose text for a search with no match is read as it appears (Issue #1742), and two
+/// auto-complete fields of fruits, whose "No results found" is read as it appears and whose loading row is not (Issue #1776): Fruit
+/// never loads, and Food always does. The fields are plain boxes: the parts have no look of their own.
 /// </summary>
 public static class TextInputApp
 {
@@ -22,7 +23,7 @@ public static class TextInputApp
     private static readonly Place[] Places = [new("Japan", [new("Tokyo", []), new("Osaka", [])]), new("France", [new("Paris", [])])];
 
     /// <summary>
-    /// Makes the root: the line of the values, then the seven fields, each with its label.
+    /// Makes the root: the line of the values, then the nine fields, each with its label.
     /// </summary>
     /// <returns>The column.</returns>
     public static Element Root()
@@ -35,6 +36,8 @@ public static class TextInputApp
         var code = Signal.Create(string.Empty);
         var home = Signal.Create("Tokyo");
         var trip = Signal.Create<IReadOnlyList<string>>(["France", "Paris"]);
+        var fruit = Signal.Create(string.Empty);
+        var food = Signal.Create(string.Empty);
 
         return Column(
                 Text(
@@ -90,12 +93,29 @@ public static class TextInputApp
                             new CascaderOptions<Place> { Search = true, Panel = List }
                         )
                     )
-                )
+                ),
+                Field(Text("Fruit"), () => Framed(FruitField(fruit, null))),
+                Field(Text("Food"), () => Framed(FruitField(food, Signal.Create(true))))
             )
             .Padding(24)
             .Gap(12)
             .AlignItems(AlignItems.FlexStart);
     }
+
+    // An auto-complete field of the fruits filtered by their start, which loads while the signal says so.
+    private static Element FruitField(Signal<string> text, IReadOnlySignal<bool>? loading) =>
+        AutoComplete(
+            text,
+            Signal.Create<IReadOnlyList<string>>(FruitNames),
+            static fruit => Text(fruit.Get).Padding(4),
+            static fruit => fruit,
+            new AutoCompleteOptions<string>
+            {
+                Filter = static (typed, fruit) => fruit.StartsWith(typed, StringComparison.OrdinalIgnoreCase),
+                Loading = loading,
+                Panel = List,
+            }
+        );
 
     // A field 240 wide with a thin border, so that it can be seen.
     private static Element Framed(Element field) => field.Width(240).Padding(4).Border(1, Edge);

@@ -1,0 +1,583 @@
+using System.Runtime.ExceptionServices;
+
+namespace XylemUI;
+
+/// <summary>
+/// The part of an app that its windows share and that does not depend on the OS (design §6.0.1, "置き場所"): the app's root scope,
+/// which the root scope of every top-level window belongs to, wherever the window was opened from; the list of the windows; the rules
+/// of closing them and of ending the app; and the handlers of actions that hold for every window.
+/// </summary>
+/// <remarks>
+/// It belongs to the UI thread. <c>XylemApp.Run</c> and the headless app make it before the first window, and dispose it after the
+/// loop and before the host.
+/// </remarks>
+internal sealed class AppCore : IDisposable
+{
+    private readonly AppCore? _previous;
+    private readonly IAppHost? _host;
+    private readonly bool _quitsWithLastWindow;
+    private readonly List<WindowHandle> _windows = [];
+
+    // The cores of the windows that closed inside a batch, an effect, or a frame: their OS windows go after it, or with the app.
+    private readonly Queue<WindowCore> _toDestroy = new();
+    private Signal<int>? _actionsEpoch;
+    private int _actionsEpochValue;
+    private int _question;
+    private int _opening;
+    private int _closing;
+    private bool _starting;
+    private bool _opened;
+    private bool _quitting;
+    private bool _quitWaits;
+    private bool _disposed;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="AppCore"/> class: makes the app's root scope, with no parent also when a scope is
+    /// current, and sets the app as <see cref="Current"/>.
+    /// </summary>
+    /// <param name="scopeName">The owner the root scope is tracked under (<see cref="ScopeTracker"/>).</param>
+    /// <param name="host">What opens the windows and ends the loop; <see langword="null"/> in a test or a benchmark that opens its
+    /// windows itself.</param>
+    /// <param name="mode">When the app ends by itself.</param>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or a computed value is
+    /// computing.</exception>
+    [UiThreadOnly]
+    public AppCore(string scopeName, IAppHost? host = null, QuitMode mode = QuitMode.Default)
+    {
+        ArgumentNullException.ThrowIfNull(scopeName);
+        UiThread.VerifyAccess();
+        _host = host;
+        _quitsWithLastWindow = mode == QuitMode.LastWindowClosed || (mode == QuitMode.Default && !OperatingSystem.IsMacOS());
+        RootScope = Scope.CreateUnder(default, static () => { }, scopeName);
+        _previous = Current;
+        Current = this;
+    }
+
+    /// <summary>
+    /// Gets the app that runs on the UI thread; <see langword="null"/> when none does, as in a test or a benchmark that makes a
+    /// window core itself.
+    /// </summary>
+    public static AppCore? Current { get; private set; }
+
+    /// <summary>
+    /// Gets the app's root scope, the parent of the root scope of each top-level window.
+    /// </summary>
+    public ScopeHandle RootScope { get; }
+
+    /// <summary>
+    /// Gets the top-level windows that are open, in the order they opened.
+    /// </summary>
+    public IReadOnlyList<WindowHandle> Windows => _windows;
+
+    /// <summary>
+    /// Gets a value indicating whether a window opens now: the app has no handle of it yet.
+    /// </summary>
+    public bool IsOpening => _opening > 0;
+
+    /// <summary>
+    /// Gets the app's exit code; <see langword="null"/> while the app has not ended.
+    /// </summary>
+    public int? ExitCode { get; private set; }
+
+    /// <summary>
+    /// Gets the handlers of actions that hold for every window, in the order they were added (design §6.0.1, "アプリの動作"). A change
+    /// makes another array, so a dispatch goes on over the one it began with.
+    /// </summary>
+    public ActionHandlerEntry[] Actions { get; private set; } = [];
+
+    /// <summary>
+    /// Gets a value indicating whether the reactive flow, a frame, or the synchronous resize path runs: a call to the OS that tells
+    /// the app's windows of a change inside itself waits for its end (<see cref="Post"/>).
+    /// </summary>
+    internal static bool IsInFlow => ReactiveRuntime.IsInFlow || WindowFrames.IsRunning || SynchronousRenderGuard.IsActive;
+
+    /// <summary>
+    /// Runs a callback on the UI thread after what runs on it now.
+    /// </summary>
+    /// <param name="callback">The callback.</param>
+    [UiThreadOnly]
+    internal void Post(Action callback) => _host!.Post(callback);
+
+    /// <summary>
+    /// Returns the app that runs.
+    /// </summary>
+    /// <param name="member">The member of <c>XylemApp</c> that was called.</param>
+    /// <returns>The app.</returns>
+    /// <exception cref="InvalidOperationException">No app runs, or the calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static AppCore Require(string member)
+    {
+        UiThread.VerifyAccess();
+        return Current
+            ?? throw new InvalidOperationException(
+                "XylemApp." + member + " is called while the app runs: in the start function of XylemApp.Run, or later until Run returns."
+            );
+    }
+
+    /// <summary>
+    /// Checks a quit mode an app gave.
+    /// </summary>
+    /// <param name="mode">The mode.</param>
+    /// <param name="parameter">The parameter of the caller that holds it.</param>
+    /// <exception cref="ArgumentException"><paramref name="mode"/> is none of the values of <see cref="QuitMode"/>.</exception>
+    public static void Verify(QuitMode mode, string parameter)
+    {
+        if (mode > QuitMode.Explicit)
+        {
+            throw new ArgumentException("The quit mode is none of the values of QuitMode.", parameter);
+        }
+    }
+
+    /// <summary>
+    /// Runs the app's start function in the root scope, before the loop: the only time <see cref="Provide"/> can be called. An app
+    /// that opened windows in it and closed them all ends as it does later; one that opened none goes on until <see cref="Quit"/>.
+    /// </summary>
+    /// <param name="start">The function, which opens the first windows.</param>
+    [UiThreadOnly]
+    public void Start(Action start)
+    {
+        _starting = true;
+        try
+        {
+            _ = Scope.Run(RootScope, start);
+        }
+        finally
+        {
+            _starting = false;
+        }
+
+        EndWithLastWindow();
+    }
+
+    /// <summary>
+    /// Gives a value to every window of the app (design §6.0.1, "アプリの根に値を置く口").
+    /// </summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <param name="key">The context.</param>
+    /// <param name="value">The value.</param>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, the start function does not run, or it opened
+    /// a window already.</exception>
+    [UiThreadOnly]
+    public void Provide<T>(Context<T> key, T value)
+    {
+        UiThread.VerifyAccess();
+        ArgumentNullException.ThrowIfNull(key);
+        if (!_starting || _opened)
+        {
+            throw new InvalidOperationException(
+                "XylemApp.Provide is called in the start function of XylemApp.Run, before the first window opens: a window reads the values the app had when it opened."
+            );
+        }
+
+        key.ProvideIn(RootScope.Value, value);
+    }
+
+    /// <summary>
+    /// Opens a top-level window. It runs outside the scope and the effect that call it: the window belongs to the app, and what its
+    /// root function reads is not the effect's.
+    /// </summary>
+    /// <param name="root">The root function.</param>
+    /// <param name="options">The window; <see langword="null"/> for the defaults.</param>
+    /// <returns>The window; closed already when it closed, or the app ended, while it opened.</returns>
+    /// <exception cref="InvalidOperationException">The app ended, a computed value is computing, or the window, its renderer, or the
+    /// root wrapper failed.</exception>
+    [UiThreadOnly]
+    public WindowHandle OpenWindow(Func<Element> root, WindowOptions? options)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        if (_host is null || ExitCode is not null || _disposed)
+        {
+            throw new InvalidOperationException("The app has ended: it opens no window.");
+        }
+
+        _opened = true;
+        _opening++;
+        WindowHandle handle;
+        try
+        {
+            WindowCore core = null!;
+            Scope.RunOutside(() => core = _host.OpenWindow(root, options));
+            handle = Add(core);
+        }
+        finally
+        {
+            _opening--;
+
+            // The window failed to open after the last one closed.
+            EndWithLastWindow();
+        }
+
+        if (ExitCode is not null && handle.IsOpen)
+        {
+            CloseNow(handle);
+        }
+
+        return handle;
+    }
+
+    /// <summary>
+    /// Asks a window whether it may close, and closes it when it may (design §6.0.1, "閉じる順と取り消し").
+    /// </summary>
+    /// <param name="handle">The window.</param>
+    /// <param name="reason">Why it closes.</param>
+    [UiThreadOnly]
+    public void Close(WindowHandle handle, WindowCloseReason reason)
+    {
+        if (!handle.IsOpen || handle.IsAsking || !handle.Ask(reason))
+        {
+            return;
+        }
+
+        // A handler may have ended the app, which closed the window.
+        if (handle.IsOpen)
+        {
+            CloseNow(handle);
+        }
+    }
+
+    /// <summary>
+    /// Asks every window, in the order they opened, whether the app may end; when none keeps it open, closes them in the reverse
+    /// order, disposes the app's root, and ends the loop (design §6.0.1, "アプリが終わる時").
+    /// </summary>
+    /// <param name="exitCode">The app's exit code.</param>
+    /// <returns><see langword="true"/> when the app ends; <see langword="false"/> when a window keeps it open, or when a window is
+    /// being asked already.</returns>
+    /// <exception cref="AggregateException">One or more cleanups or handlers of <see cref="WindowHandle.Closed"/> threw; the app
+    /// ends.</exception>
+    [UiThreadOnly]
+    public bool Quit(int exitCode)
+    {
+        if (ExitCode is not null)
+        {
+            return true;
+        }
+
+        if (_quitting || IsAskingAny())
+        {
+            return false;
+        }
+
+        if (!AskAll(WindowCloseReason.AppQuit))
+        {
+            // The handlers may have closed the windows themselves.
+            EndWithLastWindow();
+            return ExitCode is not null;
+        }
+
+        // Set first: the last window that closes ends nothing, and a handler of Closed opens none.
+        ExitCode = exitCode;
+        List<Exception>? errors = null;
+        while (_windows.Count > 0)
+        {
+            Try(() => CloseNow(_windows[^1]), ref errors);
+        }
+
+        // A window that is opening, and the start function, run under the root: it goes after them, with the app.
+        if (!_starting && _opening == 0)
+        {
+            Try(() => Scope.Dispose(RootScope), ref errors);
+        }
+
+        EndLoop();
+        if (errors is not null)
+        {
+            throw new AggregateException("Cleanups or handlers of Closed threw while the app ended.", errors);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Adds a handler of an action for every window (design §6.0.1, "アプリの動作"): it runs when no node of the active window's route
+    /// took the action. It belongs to the current scope.
+    /// </summary>
+    /// <typeparam name="TAction">The type of the action.</typeparam>
+    /// <param name="handler">The handler.</param>
+    /// <param name="can">What answers whether the handler can take an action now; <see langword="null"/> when it always can.</param>
+    [UiThreadOnly]
+    public void AddActionHandler<TAction>(ActionHandler<TAction> handler, Func<TAction, bool>? can)
+        where TAction : class, IAction
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+
+        // As UiTree.AddActionHandler: a handler of a part's action brings the part's group, its actions and default rows (design §7,
+        // "アプリが受ける部品の動作").
+        TAction.RegisterGroup();
+        var entry = new ActionHandlerEntry<TAction>(EventPhase.Bubble, handler, Scope.CurrentRef, derived: false, can);
+        if (!entry.Scope.IsNone)
+        {
+            Scope.OnCleanup(() => RemoveActionHandler(entry));
+        }
+
+        Actions = [.. Actions, entry];
+        ActionsChanged();
+    }
+
+    /// <summary>
+    /// Reads the count of the changes of <see cref="Actions"/>, so that the reading computation runs again after the next one.
+    /// </summary>
+    public void TrackActions() => _ = (_actionsEpoch ??= Signal.Create(0)).Get();
+
+    /// <summary>
+    /// Disposes the app's root scope, with the root scopes of the windows still open, then the windows, and sets <see cref="Current"/>
+    /// back to the app before it that still runs. A second call does nothing.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    /// <exception cref="AggregateException">One or more cleanups threw; every cleanup still ran.</exception>
+    [UiThreadOnly]
+    public void Dispose()
+    {
+        UiThread.VerifyAccess();
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+
+        // Two headless apps of a test may end in the order they were made: the one that still runs stays, and one that ended does not
+        // come back.
+        AppCore? current = Current;
+        while (current is { _disposed: true })
+        {
+            current = current._previous;
+        }
+
+        Current = current;
+
+        // The loop has ended: a quit now would end the next one.
+        _quitWaits = false;
+
+        // What a cleanup closes is destroyed below, after the root it belongs to (CloseNow).
+        _closing++;
+        List<Exception>? errors = null;
+        Try(() => Scope.Dispose(RootScope), ref errors);
+
+        // The loop can end with windows open (the host's own quit, or a start function that threw after it opened one).
+        while (_windows.Count > 0)
+        {
+            WindowHandle window = _windows[^1];
+            _windows.RemoveAt(_windows.Count - 1);
+            window.SetClosed();
+            Try(window.Core.Dispose, ref errors);
+        }
+
+        Try(DestroyClosed, ref errors);
+        if (errors is [var only])
+        {
+            ExceptionDispatchInfo.Throw(only);
+        }
+
+        if (errors is not null)
+        {
+            throw new AggregateException("Cleanups threw while the app ended.", errors);
+        }
+    }
+
+    private static void Try(Action action, ref List<Exception>? errors)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception exception) when (exception is not InvariantViolationException)
+        {
+            (errors ??= []).Add(exception);
+        }
+    }
+
+    private WindowHandle Add(WindowCore core)
+    {
+        var handle = new WindowHandle(this, core);
+        core.Handle = handle;
+        if (core.IsClosed)
+        {
+            // The OS's window went while the host opened it, before anything listened (Issue #1180).
+            handle.SetClosed();
+            DestroyLater(core);
+            return handle;
+        }
+
+        core.Closed += (_, _) => OnClosed(handle);
+        _windows.Add(handle);
+        if (core.CloseWaits)
+        {
+            // From the queue, as a request that comes just after the window opened: the caller can listen to Closing first.
+            Post(handle.CloseByUser);
+        }
+
+        return handle;
+    }
+
+    // Disposes the window's root and tells Closed on the spot, then destroys the OS's window: at once outside the reactive flow and a
+    // frame, else after it, since the OS activates another window while it destroys the active one, and that window's focus
+    // handlers would run in the middle of the flow (design §6.0.1, "反応の流れの中で閉じる時").
+    private void CloseNow(WindowHandle handle)
+    {
+        WindowCore core = handle.Core;
+        bool inFlow = IsInFlow;
+        _windows.Remove(handle);
+        handle.SetClosed();
+        _toDestroy.Enqueue(core);
+        _closing++;
+        try
+        {
+            core.WindowClosed();
+        }
+        finally
+        {
+            _closing--;
+            EndWithLastWindow();
+
+            // Not for a window that a cleanup or a handler of Closed closes: the root of the one that is closing is not gone yet, and
+            // the outermost close destroys both.
+            if (_closing == 0)
+            {
+                if (inFlow)
+                {
+                    _host!.Post(DestroyClosed);
+                }
+                else
+                {
+                    DestroyClosed();
+                }
+            }
+        }
+    }
+
+    // For a window the OS destroyed itself, inside whose message or call this runs: its renderer and atlas go after it.
+    private void DestroyLater(WindowCore core)
+    {
+        _toDestroy.Enqueue(core);
+        _host?.Post(DestroyClosed);
+    }
+
+    private void DestroyClosed()
+    {
+        try
+        {
+            while (_toDestroy.TryDequeue(out WindowCore? core))
+            {
+                core.Dispose();
+            }
+        }
+        finally
+        {
+            if (_quitWaits)
+            {
+                _quitWaits = false;
+                _host!.Quit(ExitCode!.Value);
+            }
+        }
+    }
+
+    // Ends the host's loop, after the OS's windows of the closed ones went: what runs messages while Windows destroys a window could
+    // take the loop's quit message, and the loop would wait for ever (design §6.0.1, "アプリが終わる時").
+    private void EndLoop()
+    {
+        if (_toDestroy.Count == 0)
+        {
+            _host?.Quit(ExitCode!.Value);
+        }
+        else
+        {
+            _quitWaits = true;
+        }
+    }
+
+    // The core disposed the root: for CloseNow, and for a window that something else destroyed, which is not asked.
+    private void OnClosed(WindowHandle handle)
+    {
+        if (_windows.Remove(handle))
+        {
+            DestroyLater(handle.Core);
+        }
+
+        handle.SetClosed();
+        try
+        {
+            handle.RaiseClosed();
+        }
+        finally
+        {
+            EndWithLastWindow();
+        }
+    }
+
+    // After the handlers of Closed, one of which may open the next window. Not while a window closes or opens or the start function
+    // runs, any of which may open one, nor while Quit asks, which ends the app with its own code.
+    private void EndWithLastWindow()
+    {
+        if (
+            _quitsWithLastWindow
+            && _opened
+            && _windows.Count == 0
+            && _opening + _closing == 0
+            && !_starting
+            && !_quitting
+            && ExitCode is null
+            && !_disposed
+        )
+        {
+            ExitCode = 0;
+            EndLoop();
+        }
+    }
+
+    // Asks every window in the order they opened, also after one cancelled. A handler may open and close windows: each one open is
+    // asked once, also one that opened meanwhile. Returns whether none cancelled.
+    private bool AskAll(WindowCloseReason reason)
+    {
+        int question = ++_question;
+        bool agreed = true;
+        _quitting = true;
+        try
+        {
+            while (NextToAsk(question) is { } window)
+            {
+                window.AskedBy = question;
+                agreed &= window.Ask(reason);
+            }
+        }
+        finally
+        {
+            _quitting = false;
+        }
+
+        return agreed;
+    }
+
+    private bool IsAskingAny()
+    {
+        foreach (WindowHandle window in _windows)
+        {
+            if (window.IsAsking)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private WindowHandle? NextToAsk(int question)
+    {
+        foreach (WindowHandle window in _windows)
+        {
+            if (window.AskedBy != question)
+            {
+                return window;
+            }
+        }
+
+        return null;
+    }
+
+    private void RemoveActionHandler(ActionHandlerEntry entry)
+    {
+        Actions = Array.FindAll(Actions, other => other != entry);
+        ActionsChanged();
+    }
+
+    private void ActionsChanged() => _actionsEpoch?.Set(unchecked(++_actionsEpochValue));
+}
