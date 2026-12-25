@@ -18,6 +18,9 @@ internal sealed class FocusManager
     // A handler that keeps moving the focus from the focus events is not followed past a few moves (as the window's rehit).
     private const int PendingMoves = 4;
 
+    // The most frames one focus passes through to its field (UiTree.SetFocusTarget): a part's frame in another part's frame.
+    private const int MaxFocusTargets = 4;
+
     // The scopes of the open popups, the first pushed first, over the window's scope.
     private readonly List<FocusScope> _scopes = [];
 
@@ -414,12 +417,17 @@ internal sealed class FocusManager
     /// focus when it is active again. A move asked for while the focus events are sent waits for them to end.
     /// </summary>
     /// <param name="node">The node.</param>
-    /// <returns>Whether the node can take the focus; nothing changes when it cannot.</returns>
+    /// <returns>Whether the node, or the node it passes the focus to, can take the focus; nothing changes when neither can.</returns>
     public bool Focus(NodeHandle node)
     {
-        if (!CanFocus(node))
+        // A part's frame passes the focus to its field (design §7.1, "`Element.Focus()` と `IsFocused()`"), through a frame inside a
+        // frame too; the node a target names is checked as any other, so a disabled field or one outside the modal scope takes none.
+        for (int hops = 0; !CanFocus(node); hops++)
         {
-            return false;
+            if (hops == MaxFocusTargets || !Tree.TryGetFocusTarget(node, out node))
+            {
+                return false;
+            }
         }
 
         Request(node);
@@ -494,7 +502,8 @@ internal sealed class FocusManager
 
     /// <summary>
     /// Asks the next frame to scroll a node into view, whether it has the focus or not, as <see cref="RevealPending"/> scrolls the
-    /// focused node: assistive technology's ScrollIntoView (design §4.4.1, "States and actions").
+    /// focused node: assistive technology's ScrollIntoView (design §4.4.1, "States and actions"). A list whose position is a value
+    /// (<see cref="IVirtualHost.PositionIsValue"/>) does not scroll for a row.
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="center">Whether a node larger than a viewport shows its center there by the least move, and not its start: the
@@ -550,6 +559,16 @@ internal sealed class FocusManager
             Overflow x = layout.Style.OverflowX;
             Overflow y = layout.Style.OverflowY;
             Vector2 origin = new(layout.Rect.X, layout.Rect.Y);
+
+            // A row of a rolling column: scrolling the column would choose another value, so the column stays and is itself brought
+            // into view by the containers around it. A screen reader that walks the rows past the ends asked for each of them, and the
+            // year went from 2000 to 1990 (Issue #1934). The developer tools press the row next, which chooses it (center).
+            if (!center && Tree.VirtualHostOf(parent) is { PositionIsValue: true })
+            {
+                start = origin;
+                size = new Vector2(layout.Rect.Width, layout.Rect.Height);
+                continue;
+            }
 
             // A pinned child does not move with its container's content: the container is not scrolled for it (design §13.1).
             if ((x >= Overflow.Hidden || y >= Overflow.Hidden) && !Tree.Nodes.GetRef(below).Layout.Style.Pinned)
