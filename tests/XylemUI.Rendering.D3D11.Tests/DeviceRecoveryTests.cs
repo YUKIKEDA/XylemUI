@@ -520,6 +520,40 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
             Assert.False(renderer.MeasuresFrames);
         });
 
+    /// <summary>
+    /// A frame read back for the developer tools that finds the loss gives no picture and starts the recovery, and none is given while
+    /// the device is lost.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen renderer of the shared device on WARP, with a test clock, that drew a frame.
+    ///
+    /// Steps:
+    /// - Make the next checked call fail, and read the frame back; read again. Advance the clock by 350 ms, draw, and read.
+    ///
+    /// Expected:
+    /// - No picture twice, and the renderer is lost. Made again, the picture of the frame.
+    /// </remarks>
+    [Fact]
+    public void ReadBack_FindsTheLoss_AndGivesNoPicture() =>
+        ui.Invoke(() =>
+        {
+            var time = new TestTime();
+            using var device = new D3D11SharedDevice(useWarp: true, time);
+            using D3D11Renderer renderer = device.CreateRenderer(0, 64, 48, composed: false);
+            IRenderTarget target = renderer;
+            Color[] before = DrawAndRead(device, renderer, Red);
+
+            DeviceLossFaults.FailNextCall();
+            Assert.Null(target.ReadBack(out _, out _));
+            Assert.True(renderer.IsLost);
+            Assert.Null(target.ReadBack(out _, out _));
+            time.Advance(TimeSpan.FromMilliseconds(350));
+
+            _ = DrawAndRead(device, renderer, Red);
+            Assert.Equal(before, target.ReadBack(out _, out _));
+        });
+
     private static void Lose(D3D11Renderer renderer, int reason)
     {
         DeviceLossFaults.FailNextCall(DXGI.DXGI_ERROR_DEVICE_REMOVED, reason);

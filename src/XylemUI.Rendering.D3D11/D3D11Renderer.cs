@@ -1035,7 +1035,21 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     {
         width = Width;
         height = Height;
-        return CaptureFrame();
+        if (_lost)
+        {
+            return null;
+        }
+
+        // A loss found here has the shared device make the renderers again, as one found in a draw does.
+        try
+        {
+            return CaptureFrame();
+        }
+        catch (GpuDeviceLostException lost) when (_shared is not null)
+        {
+            _shared.DeviceLost(lost);
+            return null;
+        }
     }
 
     /// <summary>

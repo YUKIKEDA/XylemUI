@@ -7,17 +7,44 @@ namespace XylemUI.DevToolsTests;
 internal sealed class FakeRenderer(List<string> log, bool drops = false) : HeadlessRenderer
 {
     private bool _drops = drops;
+    private bool _isLost;
+    private Action? _lost;
+    private Action? _recreated;
 
     internal override IRenderTarget Target => field ??= new FakeTarget(this, log);
+
+    // The call, "draw" or "read", that finds the GPU device lost; null for none.
+    public string? LosesAt { get; set; }
+
+    // The device is made again.
+    public void MakeAgain()
+    {
+        _isLost = false;
+        _recreated!();
+    }
 
     // Whether each draw is dropped, as a renderer drops a frame a GPU buffer cannot hold.
     public void SetDrops(bool value) => _drops = value;
 
     internal override IGlyphRasterizer CreateRasterizer() => new NoGlyphs();
 
+    internal override void Connect(TimeProvider time, Action lost, Action recreated) => (_lost, _recreated) = (lost, recreated);
+
     internal override void Resize(int width, int height) { }
 
     internal override Color[] Capture(out int width, out int height) => throw new NotSupportedException();
+
+    private bool Loses(string call)
+    {
+        if (LosesAt == call)
+        {
+            LosesAt = null;
+            _isLost = true;
+            _lost!();
+        }
+
+        return _isLost;
+    }
 
     private sealed class FakeTarget(FakeRenderer owner, List<string> log) : IRenderTarget
     {
@@ -30,6 +57,11 @@ internal sealed class FakeRenderer(List<string> log, bool drops = false) : Headl
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images)
         {
             log.Add("draw");
+            if (owner.Loses("draw"))
+            {
+                return;
+            }
+
             if (_measures)
             {
                 _times.Add(owner._drops ? 1 : 3);
@@ -40,6 +72,11 @@ internal sealed class FakeRenderer(List<string> log, bool drops = false) : Headl
         {
             log.Add("read");
             (width, height) = (2, 1);
+            if (owner.Loses("read"))
+            {
+                return null;
+            }
+
             return [new Color(1, 2, 3, 255), new Color(64, 32, 0, 128)];
         }
 

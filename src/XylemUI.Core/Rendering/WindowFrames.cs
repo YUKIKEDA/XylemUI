@@ -1000,6 +1000,12 @@ internal sealed partial class WindowFrames
 
         _tree.MarkRootsToBuild();
         RequestFrame();
+
+        // A picture asked for while the target was lost: a hidden window runs no other frame (CaptureNextFrame).
+        if (DevToolsSupport.IsSupported && !_visible && _capture is not null)
+        {
+            RunFrame();
+        }
     }
 
     /// <summary>
@@ -1032,7 +1038,19 @@ internal sealed partial class WindowFrames
         }
         else
         {
-            Color[]? pixels = _target.ReadBack(out int width, out int height);
+            (Color[]? pixels, int width, int height) = (null, 0, 0);
+            if (!_targetLost)
+            {
+                pixels = _target.ReadBack(out width, out height);
+            }
+
+            if (_targetLost)
+            {
+                // The draw or the read found the GPU device lost: the first frame of the target made again gives the picture.
+                _capture = captured;
+                return _visible;
+            }
+
             _log?.NoteCapture();
             captured(pixels, width, height);
         }
