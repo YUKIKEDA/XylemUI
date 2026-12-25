@@ -75,6 +75,9 @@ internal static class FluentRowCost
         private readonly WindowFrames _frames;
         private readonly NodeHandle _root;
         private readonly Signal<FluentTheme> _theme = Signal.Create(FluentTheme.Create(ThemeVariant.Light, Density.Standard, null));
+
+        // The locale a window provides, which the lists' scroll bars read for their strings.
+        private readonly Signal<LocaleData> _locale = Signal.Create(CldrLocales.En);
         private readonly IReadOnlySignal<IReadOnlyList<int>> _items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, Items)]);
 
         public RowScene()
@@ -143,7 +146,7 @@ internal static class FluentRowCost
             {
                 ScopeHandle scope = Scope.Create(() =>
                 {
-                    part = FluentTheme.Current.Provide(_theme, () => make(_items, selection)).Node;
+                    part = Localization.Provide(_locale, () => FluentTheme.Current.Provide(_theme, () => make(_items, selection))).Node;
                     _tree.AppendChild(_root, part);
                 });
                 return (scope, part);
