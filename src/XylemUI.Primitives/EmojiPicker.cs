@@ -84,7 +84,7 @@ public static partial class Primitive
                 new ListBoxOptions<int, int> { OnInvoke = Invoke, ScrollBars = _dress?.ScrollBars }
             );
             Element grid = WithTones(_grid.Tiled(new TileLayout { MinTileExtent = CellSize, TileExtent = CellSize }).Build());
-            _tree.SetStyle(grid.Node, _tree.Nodes.GetRef(grid.Node).Layout.Style with { FlexGrow = 1, MinHeight = Length.Px(0) });
+            _ = grid.FlexGrow(1).MinHeight(0);
 
             // The text shown while nothing matches, which assistive technology reads politely as it appears, as a property grid's.
             Element empty = Elements.Text(() => _noMatch.Get() ? _strings.Get().NoResultsFound : string.Empty);

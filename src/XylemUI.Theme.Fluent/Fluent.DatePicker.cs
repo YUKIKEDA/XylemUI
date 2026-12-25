@@ -166,7 +166,7 @@ public static partial class Fluent
         // Without a value the texts are the columns' names, in the Input's placeholder color (the owner's decision, Issue #1002).
         public Element DateField(Element texts, IReadOnlySignal<bool> empty)
         {
-            Element frame = Elements.Row(ThemeLayout.Grow(texts)).MinWidth(_width);
+            Element frame = Elements.Row(texts.FlexGrow(1).MinWidth(0)).MinWidth(_width);
             _frame = frame;
             var dress = new InputDress(
                 _theme,
@@ -257,7 +257,7 @@ public static partial class Fluent
         // 291 and 292), and the focus ring of a Fluent control.
         private void Column(PickerPart part, int index, Element column)
         {
-            _ = ThemeLayout.Share(column, WeightOf(part)).Height(Rows * RowHeight);
+            _ = column.Flex(WeightOf(part)).MinWidth(0).Height(Rows * RowHeight);
             if (index > 0)
             {
                 _ = column.Border(new BorderWidths(1, 0, 0, 0), default(Color));
@@ -278,7 +278,7 @@ public static partial class Fluent
         private Element Item(PickerPart part, Element text, bool chosen)
         {
             // The row fills its column, as the chosen look does, so that a plain row's text is placed and hovered across the column.
-            Element row = ThemeLayout.Grow(Elements.Row(text)).Height(RowHeight).AlignItems(AlignItems.Center);
+            Element row = Elements.Row(text).FlexGrow(1).MinWidth(0).Height(RowHeight).AlignItems(AlignItems.Center);
             _ =
                 part == PickerPart.Month
                     ? row.JustifyContent(JustifyContent.FlexStart).Padding(MonthIndent, 0, 0, 0)

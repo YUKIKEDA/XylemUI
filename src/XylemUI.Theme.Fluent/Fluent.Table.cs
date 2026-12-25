@@ -176,7 +176,7 @@ public static partial class Fluent
         // with the borderless style (BR lines 244 to 246). The rows' and the headers' text is body1 (BR lines 178 and 180).
         public Element Frame(Element table)
         {
-            _ = ThemeLayout.Grow(table);
+            _ = table.FlexGrow(1).MinWidth(0);
             Element frame = Elements.Column(table).CornerRadius(4).Overflow(Overflow.Clip, Overflow.Clip);
             _ = Effect.Create(() =>
             {
@@ -246,7 +246,7 @@ public static partial class Fluent
             Element cell = look.Lead is { } lead ? Elements.Row(lead, content).AlignItems(AlignItems.Stretch) : content;
             if (look.Lead is not null)
             {
-                _ = ThemeLayout.Grow(content);
+                _ = content.FlexGrow(1).MinWidth(0);
             }
 
             if (!VerticalLines)
@@ -273,7 +273,7 @@ public static partial class Fluent
             // The header row's line below is always drawn, and its pixel comes out of the header's height and padding below.
             float padding = Metrics.Padding;
             Element content = Elements.Row(look.Content).AlignItems(AlignItems.Center).Padding(12, padding, 12, padding - 1);
-            _ = ThemeLayout.Grow(content);
+            _ = content.FlexGrow(1).MinWidth(0);
             Element separator = Elements.Box().Width(1).Absolute(null, 0, 0, 0).HitTestVisible(false);
             Element ring = Elements.Box().Absolute(0, 0, 0, 0).CornerRadius(4).HitTestVisible(false);
             Element line = Elements.Box().Width(1).Absolute(null, 0, 0, 0).HitTestVisible(false);
