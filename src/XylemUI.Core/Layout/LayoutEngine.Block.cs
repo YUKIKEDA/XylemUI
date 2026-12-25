@@ -7,8 +7,22 @@ internal static partial class LayoutEngine
     // their margins always add up. The block's first baseline is its first child's that has one, read when a parent asks for
     // it (ReadBaseline). A scrollbar's room (Overflow.Scroll) is taken inside the padding, at the right and the bottom of the
     // content box (Taffy's block.rs, the scrollbar gutter); the floor of the size is the padding and border alone.
-    private static Size ComputeBlock(UiTree tree, in LayoutStyle style, BlockProps props, NodeHandle firstChild, in LayoutInput input, bool commit)
+    // A measuring run asked for the baseline (wantsBaseline) measures the children it would lay out and gives the first baseline
+    // of the first child in the flow that has one, from the block's top, as ReadContentBaseline reads it from the laid-out
+    // children (Issue #1161); otherwise measuredBaseline is BaselineNotMeasured.
+    private static Size ComputeBlock(
+        UiTree tree,
+        in LayoutStyle style,
+        BlockProps props,
+        NodeHandle firstChild,
+        in LayoutInput input,
+        bool commit,
+        bool wantsBaseline,
+        out float measuredBaseline
+    )
     {
+        measuredBaseline = BaselineNotMeasured;
+        bool measuresBaseline = !commit && wantsBaseline && input.Axis != RequestedAxis.Horizontal;
         OptionalSize parent = input.ParentSize;
         Edges paddingBorder = PaddingBorder(in style, parent.Width);
         Size inset = paddingBorder.Sum();
@@ -28,7 +42,7 @@ internal static partial class LayoutEngine
 
         OptionalSize known = given.Or(MinMaxDefinite(min, max)).Or(clampedStyleSize).AtLeast(inset);
 
-        if (!commit)
+        if (!commit && !measuresBaseline)
         {
             if (known.IsComplete)
             {
@@ -53,7 +67,7 @@ internal static partial class LayoutEngine
             outerWidth = Math.Max(Maybe.Clamp(intrinsic, min.Width, max.Width), inset.Width);
         }
 
-        if (!commit)
+        if (!commit && !measuresBaseline)
         {
             if (!float.IsNaN(known.Height))
             {
@@ -83,18 +97,20 @@ internal static partial class LayoutEngine
             percentHeight,
             resolvedInset,
             commit,
-            out bool anyOutOfFlow
+            measuresBaseline,
+            out bool anyOutOfFlow,
+            out float childrenBaseline
         );
 
         float outerHeight = Math.Max(Maybe.Or(known.Height, Maybe.Clamp(contentHeight, min.Height, max.Height)), inset.Height);
 
         // `align-content` moves the children, taken as one subject, in the free height (CSS Box Alignment §5.1).
         float offset = 0;
-        if (commit && props.AlignContent.Keyword != AlignContentKeyword.Normal)
+        if ((commit || measuresBaseline) && props.AlignContent.Keyword != AlignContentKeyword.Normal)
         {
             float freeSpace = outerHeight - contentHeight;
             offset = AlignmentOffset(freeSpace, 1, 0, AlignmentFallback(freeSpace, 1, props.AlignContent), reversed: false, isFirst: true);
-            if (offset != 0)
+            if (commit && offset != 0)
             {
                 for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
                 {
@@ -106,6 +122,11 @@ internal static partial class LayoutEngine
                     }
                 }
             }
+        }
+
+        if (measuresBaseline)
+        {
+            measuredBaseline = childrenBaseline + offset;
         }
 
         if (commit && anyOutOfFlow)
@@ -194,10 +215,13 @@ internal static partial class LayoutEngine
         float percentHeight,
         Edges inset,
         bool commit,
-        out bool anyOutOfFlow
+        bool measuresBaseline,
+        out bool anyOutOfFlow,
+        out float baseline
     )
     {
         anyOutOfFlow = false;
+        baseline = float.NaN;
         float innerWidth = Math.Max(0, outerWidth - inset.Horizontal);
         var parentSize = new OptionalSize(innerWidth, percentHeight - inset.Vertical);
         float y = inset.Top;
@@ -293,7 +317,20 @@ internal static partial class LayoutEngine
                 RequestedAxis.Both,
                 KnownHeightIsContentSize: heightFromContent
             );
-            Size laidOut = LayoutChild(tree, child, in input, commit);
+
+            // Until a child gives one, a measuring run asked for the baseline measures the child's too; a relative shift does not
+            // move the block's baseline.
+            Size laidOut;
+            if (measuresBaseline && float.IsNaN(baseline))
+            {
+                laidOut = MeasureBaseline(tree, child, in input, out float childBaseline);
+                baseline = y + margin.Top + childBaseline;
+            }
+            else
+            {
+                laidOut = LayoutChild(tree, child, in input, commit);
+            }
+
             if (commit)
             {
                 int autoMargins = (autoLeft ? 1 : 0) + (autoRight ? 1 : 0);
