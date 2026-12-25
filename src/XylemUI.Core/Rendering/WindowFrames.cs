@@ -37,6 +37,9 @@ internal sealed partial class WindowFrames
     private readonly GlyphAtlas _atlas;
     private readonly IFrameScheduler _scheduler;
     private readonly Action _runFrame;
+
+    // The frames that run now, of every window of the UI thread.
+    private static int _running;
     private readonly TimeProvider _time;
     private static readonly Color RootText = Color.FromRgb(0x000000);
 
@@ -84,6 +87,7 @@ internal sealed partial class WindowFrames
     // Whether the window is neither hidden nor minimized, and whether a frame was asked for while it was (design §2.11, "Frames of
     // hidden and minimized windows").
     private bool _visible = true;
+    private bool _closed;
     private bool _frameWanted;
 
     // What takes the picture of the next frame that draws (CaptureNextFrame); null but for the developer tools' screenshot.
@@ -169,6 +173,17 @@ internal sealed partial class WindowFrames
     /// closed once no window that draws has this set (<see cref="FontChanges"/>).
     /// </summary>
     internal bool FontsPending { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether a frame of any window runs: the frames share the work arrays of the text, so another window's
+    /// frame does not run inside one (design §6.0.1, "フレームの中の OpenWindow").
+    /// </summary>
+    internal static bool IsRunning => _running > 0;
+
+    /// <summary>
+    /// Gets or sets what runs once after the next frame of the window: a host shows a window whose first frame had to wait.
+    /// </summary>
+    internal Action? AfterFrame { get; set; }
 
     /// <summary>
     /// Gets the window's tree.
@@ -286,6 +301,25 @@ internal sealed partial class WindowFrames
             return;
         }
 
+        _running++;
+        try
+        {
+            RunStages();
+        }
+        finally
+        {
+            _running--;
+        }
+
+        if (AfterFrame is { } after)
+        {
+            AfterFrame = null;
+            after();
+        }
+    }
+
+    private void RunStages()
+    {
         IsFrameRequested = false;
         FrameTime = _time.GetElapsedTime(0);
 
@@ -332,6 +366,12 @@ internal sealed partial class WindowFrames
         // moves the rows that show. An effect that reads them and changes the tree is laid out again in this frame, up to MaxLayoutPasses passes;
         // the requests after the last, and any other work an effect asks for, ask for the next frame.
         layout |= Settle(layout, popups, ref mainLayout);
+
+        // An effect of this frame closed the window. A hidden window's frame goes on: it is a picture's (CaptureNextFrame).
+        if (_closed)
+        {
+            return;
+        }
 
         // With the ranges written: a position it changes is a paint update of this frame (design §7, "Bring into view"), and a fling
         // that goes on asks for the next frame (design §7, "Touch and pen").
@@ -431,11 +471,21 @@ internal sealed partial class WindowFrames
             _resizing = true;
         }
 
+        SetSize(size, scale);
+        RunFrame();
+    }
+
+    /// <summary>
+    /// Gives the window's new size to the tree, whose next frame lays it out: the part of <see cref="Resize"/> before its frame.
+    /// </summary>
+    /// <param name="size">The client size, in logical pixels.</param>
+    /// <param name="scale">The window's scale, from logical to physical pixels.</param>
+    internal void SetSize(Size size, float scale)
+    {
         _scale = scale;
         _tree.Scale = scale;
         Invalidation.NotifyWindowResized(_tree, _root, size);
         _tree.Popups.ResizeAll(size);
-        RunFrame();
     }
 
     /// <summary>
@@ -462,6 +512,19 @@ internal sealed partial class WindowFrames
             _frameWanted = false;
             RequestFrame();
         }
+    }
+
+    /// <summary>
+    /// Tells the frames that the window closed: no frame runs from here on, a frame running stops after its layout, and whoever waits
+    /// for a picture (<see cref="CaptureNextFrame"/>) is told that there is none.
+    /// </summary>
+    internal void Close()
+    {
+        _closed = true;
+        SetVisible(false);
+        FrameCaptured? captured = _capture;
+        _capture = null;
+        captured?.Invoke(null, 0, 0);
     }
 
     /// <summary>
