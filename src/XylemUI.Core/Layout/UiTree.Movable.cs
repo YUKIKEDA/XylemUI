@@ -7,7 +7,8 @@ internal sealed partial class UiTree
 {
     // The content shown in each place's box, and the contents whose place changed since the last frame's end.
     private readonly Dictionary<NodeHandle, MovableContent> _places = [];
-    private readonly List<MovableContent> _movedContents = [];
+    private List<MovableContent> _movedContents = [];
+    private List<MovableContent> _settling = [];
     private int _arrivals;
 
     /// <summary>
@@ -199,10 +200,15 @@ internal sealed partial class UiTree
             return;
         }
 
-        // A reader told here may place a content, which the next layout takes.
-        MovableContent[] contents = [.. _movedContents];
-        foreach (MovableContent content in contents)
+        // From the last: a reader told here may place or dispose a content, and none is left out when the list gets shorter.
+        for (int i = _movedContents.Count - 1; i >= 0; i--)
         {
+            if (i >= _movedContents.Count)
+            {
+                continue;
+            }
+
+            MovableContent content = _movedContents[i];
             NodeHandle box = content.Box;
             if (!content.Arriving || !Nodes.GetRef(box).IsAttached)
             {
@@ -245,16 +251,18 @@ internal sealed partial class UiTree
             return;
         }
 
-        MovableContent[] contents = [.. _movedContents];
-        _movedContents.Clear();
-        foreach (MovableContent content in contents)
+        // Swapped, for a frame that moves a content allocates nothing here; a content noted while these end waits for the next frame.
+        (_settling, _movedContents) = (_movedContents, _settling);
+        foreach (MovableContent content in _settling)
         {
             content.IsNoted = false;
         }
 
-        foreach (MovableContent content in contents)
+        for (int i = 0; i < _settling.Count; i++)
         {
-            content.Settle();
+            _settling[i].Settle();
         }
+
+        _settling.Clear();
     }
 }
