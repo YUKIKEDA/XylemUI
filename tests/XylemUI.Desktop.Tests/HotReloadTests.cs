@@ -374,4 +374,109 @@ public sealed class HotReloadTests
         var child = Signal.Create(0);
         return child;
     }
+
+    /// <summary>
+    /// A root function that throws in a rebuild keeps the screen that was: the old tree stays and works, the exception is reported
+    /// once, and the next rebuild that does not throw makes the root again with the signals' values (design §2.13, "作り直しで例外が
+    /// 出た時").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A headless window whose root makes a signal, set to 5, and a text of its value; at version 1 the root throws
+    ///   after it made the signal.
+    ///
+    /// Steps:
+    /// - Set the version to 1; rebuild; pump. Set the signal to 6; pump.
+    /// - Set the version to 2; rebuild; pump.
+    ///
+    /// Expected:
+    /// - After the first rebuild: one report, of the source Build, with the root's exception; the text "count 5", then "count 6", is in
+    ///   the tree, and no error node.
+    /// - After the second: no report; the root's third signal is the first, holding 6.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RootThatThrows_KeepsTheOldScreen_UntilAnEditThatWorks()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        int version = 0;
+        var made = new List<Signal<int>>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            var count = Signal.Create(0);
+            made.Add(count);
+            if (version == 1)
+            {
+                throw new InvalidOperationException("The edit's root throws.");
+            }
+
+            return Elements.Text(() => "count " + count.Get());
+        });
+        made[0].Set(5);
+        _ = app.PumpAndSettle();
+
+        version = 1;
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+        ErrorReport report = Assert.Single(app.TakeExceptions());
+        _ = app.Find("count 5");
+        made[0].Set(6);
+        _ = app.PumpAndSettle();
+        _ = app.Find("count 6");
+
+        version = 2;
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(ExceptionSource.Build, report.Source);
+        Assert.Equal("The edit's root throws.", report.Exception.Message);
+        Assert.Empty(app.TakeExceptions());
+        Assert.Equal(3, made.Count);
+        Assert.Same(made[0], made[2]);
+        Assert.Equal(6, made[2].Peek());
+        _ = app.Find("count 6");
+    }
+
+    /// <summary>
+    /// A part inside the root that throws in a rebuild becomes the error node in its place, as outside a rebuild; the rest of the
+    /// root is made again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A headless window whose root is a column of a text "root" and a part of <c>Show</c> that, at version 1,
+    ///   throws.
+    ///
+    /// Steps:
+    /// - Set the version to 1; rebuild; pump.
+    ///
+    /// Expected:
+    /// - The root ran twice; one report, of the source Build, with the part's exception; the text "root" is in the tree.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PartThatThrows_IsAnErrorNode_AndTheRootIsMadeAgain()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        int version = 0;
+        int runs = 0;
+        Signal<bool> shown = Signal.Create(true);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            runs++;
+            return Column(
+                Elements.Text("root"),
+                Show(shown, () => version == 1 ? throw new InvalidOperationException("The edit's part throws.") : Elements.Text("part"))
+            );
+        });
+
+        version = 1;
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(2, runs);
+        ErrorReport report = Assert.Single(app.TakeExceptions());
+        Assert.Equal(ExceptionSource.Build, report.Source);
+        Assert.Equal("The edit's part throws.", report.Exception.Message);
+        _ = app.Find("root");
+    }
 }

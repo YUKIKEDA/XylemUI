@@ -28,6 +28,10 @@ internal static class HotReloadKeys
     private static readonly Dictionary<ScopeRef, KeyedScope> Scopes = [];
     private static Dictionary<SignalKey, Kept> _live = [];
     private static Dictionary<SignalKey, Kept>? _previous;
+
+    // The live table as it was when the rebuild began, for a rebuild that fails and keeps the trees that were (design §2.13, "作り直しで
+    // 例外が出た時").
+    private static Dictionary<SignalKey, Kept>? _saved;
     private static Mark _next;
     private static int _windows;
     private static int _trees;
@@ -72,6 +76,7 @@ internal static class HotReloadKeys
         Scopes.Clear();
         _live.Clear();
         _previous = null;
+        _saved = null;
         _trees = 0;
         _next = default;
     }
@@ -171,6 +176,7 @@ internal static class HotReloadKeys
     /// </summary>
     internal static void BeginRebuild()
     {
+        _saved = new Dictionary<SignalKey, Kept>(_live);
         _previous = _live;
         _live = [];
         _trees++;
@@ -188,7 +194,28 @@ internal static class HotReloadKeys
     /// <summary>
     /// Ends a rebuild: the signals of the tree before that no call took are dropped.
     /// </summary>
-    internal static void EndRebuild() => _previous = null;
+    internal static void EndRebuild()
+    {
+        _previous = null;
+        _saved = null;
+    }
+
+    /// <summary>
+    /// Ends a rebuild that failed: the live table is the one before it, whose trees stay. The caller disposes the new trees' scopes
+    /// after this, and their signals, taken from the old trees, stay in the table under the old trees' scopes.
+    /// </summary>
+    internal static void AbortRebuild()
+    {
+        _live = _saved!;
+        _previous = null;
+        _saved = null;
+    }
+
+    /// <summary>
+    /// Gets whether a rebuild is making new trees: the root function's exception then fails the rebuild, instead of becoming the
+    /// root's error node (design §2.13, "作り直しで例外が出た時"). Always <see langword="false"/> under NativeAOT.
+    /// </summary>
+    internal static bool IsRebuilding => KeptSignals.IsActive && _previous is not null;
 
     /// <summary>
     /// Finds the key of a call in the current scope, counts it, and takes the signal the tree before a rebuild made at that key.

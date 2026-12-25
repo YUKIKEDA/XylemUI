@@ -85,36 +85,62 @@ internal static class HotReload
 
         // A copy: a root that closes its own window while it is made again changes the list.
         WindowCore[] open = [.. Windows];
-        var rebuilt = new List<WindowCore>(open.Length);
+        var made = new List<(WindowCore Window, ScopeHandle Scope, NodeHandle Content)>(open.Length);
         HotReloadKeys.BeginRebuild();
+        bool aborted = false;
         try
         {
-            // Each window in a batch of its own, with its tree as the current one (WindowCore.RebuildRoot).
-            foreach (WindowCore window in open)
+            // Every new root first, each window in a batch of its own with its tree as the current one; the old roots stay until all are
+            // made, so that one that throws keeps every window as it was (design §2.13, "作り直しで例外が出た時").
+            WindowCore? making = null;
+            try
             {
-                if (window.RebuildRoot())
+                foreach (WindowCore window in open)
                 {
-                    rebuilt.Add(window);
+                    if (window.CanRebuild)
+                    {
+                        making = window;
+                        ScopeHandle scope = window.MakeRebuiltRoot(out NodeHandle content);
+                        made.Add((window, scope, content));
+                    }
                 }
+            }
+            catch (Exception exception) when (exception is not InvariantViolationException)
+            {
+                aborted = true;
+                HotReloadKeys.AbortRebuild();
+                foreach ((WindowCore window, ScopeHandle scope, _) in made)
+                {
+                    window.DropRebuiltRoot(scope);
+                }
+
+                ErrorReporting.Report(exception, ExceptionSource.Build, making!.ScopeName);
+                return;
+            }
+
+            foreach ((WindowCore window, ScopeHandle scope, NodeHandle content) in made)
+            {
+                window.SwapRebuiltRoot(scope, content);
             }
 
             // Laid out before the rebuild ends: a virtualized list makes its rows in the layout pass, and they take their signals
             // there (design §2.13, the table of scope keys, "VirtualFor の行").
-            foreach (WindowCore window in rebuilt)
+            foreach ((WindowCore window, _, _) in made)
             {
                 window.LayOutRebuiltRoot();
             }
         }
         finally
         {
-            HotReloadKeys.EndRebuild();
+            if (!aborted)
+            {
+                HotReloadKeys.EndRebuild();
+            }
+
             RebuildCount++;
         }
     }
 
-    /// <summary>
-    /// Forgets the windows, for the tests.
-    /// </summary>
     internal static void Clear()
     {
         Windows.Clear();
