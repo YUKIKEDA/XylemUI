@@ -2693,6 +2693,17 @@ Rejected:
   - WinUI の計算のまま、`PaneFooter` の高さを引かない（合計がペインの高さを超え、届かない項目ができる）
   - `ScrollBars` を公開しない
 
+Decision（PipsPager と PagerControl とステータスバーの Fluent の見た目、行 B5 の実装の 9b。2026-12-22 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7950336670 と https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7955396904 ）:
+  今のページの点は既定で文字の色にし、引数でブランドの色に替えられる。ハイコントラストの点は WinUI の形（選んだ点・ホバー・押下は、枠を Highlight で塗って点を HighlightText にする）。ステータスバーは地の色つきで小さい文字。選択欄は、単独の部品 `Fluent.Select` として先に作る。
+
+Rejected:
+  - 点の色を選ぶ型の名前を `PipsPagerColor` にする（Fluent v9 の CarouselNav は `appearance` と呼ぶ。2026-12-23 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7959799728 ）
+  - 今のページの点を、文字の色だけ、またはブランドの色だけにする
+  - ハイコントラストの点の色を変えず、幅と濃さだけで選択を示す（Fluent v9 に近い形）
+  - ハイコントラストで、枠を塗らずに点だけを強調色にする
+  - ステータスバーに地の色を付けない、または本文の文字（body1、高さ 29）にする
+  - 選択欄を PagerControl の中だけに作る
+
 ## メニューとツールバーの組の細部（行 B8）
 
 Decision（設計の PR #1327 の問い 1〜12。2026-12-13 にオーナーがすべて推奨のとおりに選んだ。記録は https://github.com/YUKIKEDA/XylemUI/pull/1327#issuecomment-7665148883 ）:
