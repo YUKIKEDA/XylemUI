@@ -135,7 +135,7 @@ public sealed record DevToolsOptions
 }
 ```
 
-- **提案（オーナーの確認待ち）:** 設定の型の名前 `DevToolsOptions`。2 つの項目の名前 `OpenKey`・`AllowConnections` は決定（[Issue #171 のコメント 7996498192](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7996498192)）。F12 と、それを変えられることは決まっている（[2 巡目の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7991008783)）
+- **設定の名前:** 型は `DevToolsOptions`（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8017933693)）。2 つの項目の名前 `OpenKey`・`AllowConnections` は決定（[Issue #171 のコメント 7996498192](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7996498192)）。F12 と、それを変えられることは決まっている（[2 巡目の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7991008783)）。`OpenKey` は、開く画面と一緒に行 DT4 で入れる
 - **つなげるかの既定（[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224) でオーナーが決定）:** `DevTools.Enable()` だけの開発中のアプリに、端末と AI の道具がつなげる。つなげるのは、同じ PC の同じ利用者だけである
 - 公開の型はこの 2 つだけで、木、フレーム、記録の型は internal である。アプリのコードが読む口ではないので、公開の契約にしない
 - `Enable` は UI スレッドになるスレッドで呼ぶ。2 回目の呼び出しと、`XylemApp.Run` が始まった後の呼び出しは `InvalidOperationException` を投げる（途中から始めると、先に作った部品に作った場所が無い）
@@ -145,7 +145,7 @@ public sealed record DevToolsOptions
 #### 普通の発行から外す
 
 - Core に機能のスイッチ `XylemUI.DevTools.IsSupported`（`[FeatureSwitchDefinition]`）を置く。Core の `buildTransitive` の targets が、発行の時に false の定数にし、ILC が、調べる層を呼ぶ枝と `XylemUI.DevTools` の中身を落とす。`XylemUIRecordValueTextSupport`（§0.1「record の文字」）と同じ仕組みである（作り手の選択）
-- **作り手の選択（今ある `XylemUIRecordValueTextSupport` と同じ形）:** アプリが道具を残すには、発行に `XylemUIDevToolsSupport` を true で渡す（`dotnet publish -p:XylemUIDevToolsSupport=true`）。配る物に近い NativeAOT で時間を測るためである。頼んだ発行だけに残すことは決まっている（[1 巡目の問い 2](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7990885083)）。設定の名前は、今ある `XylemUIRecordValueTextSupport` にそろえた
+- **道具を残す発行（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8017937045)）:** アプリが道具を残すには、発行に `XylemUIDevToolsSupport` を true で渡す（`dotnet publish -p:XylemUIDevToolsSupport=true`）。配る物に近い NativeAOT で時間を測るためである。頼んだ発行だけに残すことは決まっている（[1 巡目の問い 2](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7990885083)）。設定の名前は、今ある `XylemUIRecordValueTextSupport` にそろえた
 - スイッチが false の時の `DevTools.Enable` は何もしない。1 行をアプリに書いたままで発行できる
 - JIT の発行（`PublishAot` でない `dotnet publish`）も配れる形なので、発行の runtimeconfig で同じスイッチを false にする。入力を受ける口が、配った物に残らないようにするためである。落とせるのは動きだけで、大きさは減らない
 
@@ -154,7 +154,7 @@ public sealed record DevToolsOptions
 Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置く。道具を入れない開発中の実行では、口は null で、段の境ごとに null かどうかを見るだけである。
 
 - **いつも記録する物（道具を入れた時）:** 窓ごとに、フレームの合計。1 フレームに 1 つの struct で、番号、始まりの時刻、§2.10 の段ごとの時間（materialization と layout、layout の後の書き込み、a11y の木、表示リスト、グリフ、GPU への発行、Present）、UI スレッドの割り当てのバイト数、layout の回数、描いたかを持つ。長さを固定した輪の配列に置き、フレームの間は割り当てない。残す長さは 600 フレーム（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7999130195)）。カクついた後に開いても、直前の 10 秒（60 Hz。144 Hz なら約 4 秒）が残る
-  - **画面の更新間隔:** 窓が今ある画面の間隔も、フレームごとに持つ。窓を別の画面へ動かすと変わるからである。公開の型 `IFrameScheduler` に、読むだけのプロパティ `RefreshInterval`（`TimeSpan?`、既定は `null`）を足し、Windows では `Win32FrameScheduler` が持つ値を返す（**提案、オーナーの確認待ち**）。`FramePresented` と同じく既定の実装を持つので、今ある実装は書き換えずに動く。`null` の時は「遅い」の印を付けない
+  - **画面の更新間隔:** 窓が今ある画面の間隔も、フレームごとに持つ。窓を別の画面へ動かすと変わるからである。公開の型 `IFrameScheduler` に、読むだけのプロパティ `RefreshInterval`（`TimeSpan?`、既定は `null`）を足し、Windows では `Win32FrameScheduler` が持つ値を返す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1801#issuecomment-8018378270)）。`FramePresented` と同じく既定の実装を持つので、今ある実装は書き換えずに動く。`null` の時は「遅い」の印を付けない
 - **フレームの外で画面を止めた時間（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7998927014)）:** UI スレッドがフレームの外で走らせたアプリの処理も記録する。クリックの処理が 200 ms かかると、画面は 200 ms 止まるが、フレームの段には何も出ないからである
   - **測る場所:** OS とループが XylemUI を呼ぶ入口である。1 回の呼び出しを 1 つの単位とし、その中で走る handler、Effect、`SynchronousRenderGuard` が後へ回した callback をすべて含む。単位の中でもう 1 つの入口に入った時は、外側の 1 つだけを数え、フレームの中で入った時は数えない。アプリの handler を 1 つずつ測らないのは、handler を足した時に測り忘れるからである。入口は次の表がすべてで、Windows の `UnmanagedCallersOnly` の関数と、ループが直に呼ぶ関数を数え上げた
 
@@ -201,12 +201,20 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
 #### 外からの口
 
 - **口:** 同じ利用者だけがつなげる OS の口。入力を送れるので、口を開けた人はアプリを操作できるからである。TCP のポートは使わない
-  - .NET の `NamedPipeServerStream` に `PipeOptions.CurrentUserOnly` を付けて使う。Windows では名前付きパイプ、Linux と macOS では Unix ドメインソケットになり、相手の利用者を .NET が確かめる（.NET 10.0.0 の `src/libraries/System.IO.Pipes/src/System/IO/Pipes/` の `NamedPipeServerStream.Unix.cs` 107〜119 行目、`NamedPipeServerStream.Windows.cs` 102〜123 行目）。つなぐ側にも同じ印を付け、別の利用者が同じ名前で開けた口にはつながない（`NamedPipeClientStream.Windows.cs` 204〜215 行目）
-  - Windows の名前付きパイプは、ほかの機械からもつなげる。.NET の印は利用者だけを見るので、つながった相手の機械を `GetNamedPipeClientComputerName` で確かめ、ほかの機械なら閉じる
+  - Linux と macOS では Unix ドメインソケットになる。.NET の `NamedPipeServerStream` に `PipeOptions.CurrentUserOnly` を付け、相手の利用者を .NET が確かめる（.NET 10.0.0 の `src/libraries/System.IO.Pipes/src/System/IO/Pipes/` の `NamedPipeServerStream.Unix.cs` 107〜119 行目）
+  - Windows では名前付きパイプを自分で作り、持ち主と許可の一覧を、利用者の SID だけにする。.NET の `CurrentUserOnly` は使わない。.NET は `WindowsIdentity.User` ではなく `Owner` に許し（同じフォルダーの `NamedPipeServerStream.Windows.cs` 102〜123 行目）、管理者として動くアプリでは `Owner` が Administrators の組になるので、ほかの管理者もつなげてしまう
+  - つなぐ側も、口の持ち主が自分の SID かを自分で確かめ、別の利用者が同じ名前で開けた口にはつながない。.NET の印は、つなぐ側でも `Owner` と比べる（`NamedPipeClientStream.Windows.cs` 204〜215 行目）
+  - **管理者として動くアプリ（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8019754973)）:** 同じ利用者でも、管理者として動いていないプログラムはつなげない。口に、アプリの整合性レベルの印を付け、低いレベルからの読み書きを Windows に断らせる。印の無い物は「中」として扱われ（[Mandatory Integrity Control](https://learn.microsoft.com/windows/win32/secauthz/mandatory-integrity-control)）、普通のプログラムも「中」なので、印が無いと、口を通して管理者のアプリを操作できるおそれがある。普通に動くアプリには、管理者の端末からもつなげる。断られた時、端末と AI の道具は、アプリが管理者として動いているなら端末も管理者として開くよう、誤りの文で伝える
+  - Windows の名前付きパイプは、ほかの機械からもつなげる。許可の一覧は利用者だけを見るので、つながった相手の機械を `GetNamedPipeClientComputerName` で確かめ、ほかの機械なら閉じる
   - 名前は `xylemui-devtools-<プロセスの番号>`。`apps` は、この名前の口を探し、答えた物だけを並べる。落ちたアプリが残した口は、つながらないので出ない
 - **話し方:** 1 行に 1 つの JSON（UTF-8）で、頼みと答えを番号で結ぶ。書くのは `Utf8JsonWriter`、読むのは `Utf8JsonReader` で、リフレクションを使わない（作り手の選択。§0 の NativeAOT）
-  - つなぐと、アプリが先に、話し方の版、XylemUI の版、アプリの名前、窓の一覧、使える命令の一覧を送る
-  - 知らない命令、壊れた JSON、1 MiB を超える 1 行には、誤りの答えを返す。長すぎる行の後は、口を閉じる。1 MiB は**提案（オーナーの確認待ち）** で、長い文字を打つ頼みには足り、壊れた相手がメモリを使い切る前に止まる大きさとして選んだ
+  - つなぐと、アプリが先に、話し方の版、XylemUI の版、アプリの名前、プロセスの番号、窓の一覧、使える命令の一覧を送る（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8018050810)）
+  - 知らない命令、壊れた JSON、1 MiB を超える 1 行には、誤りの答えを返す。長すぎる行の後は、口を閉じる。1 MiB は[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8018048904)した。長い文字を打つ頼みには足り、壊れた相手がメモリを使い切る前に止まる大きさとして選んだ
+  - 頼みは `{"id":1,"command":"find","key":"保存"}`、答えは `{"id":1,"result":…}` か `{"id":1,"error":{"code":"not_found","message":"…"}}` である（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8016084847)）
+  - 命令に無い欄は誤りにする（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8016085299)）。書き間違いに、別の答えを返さないためである
+  - 誤りの種類は `bad_json`、`bad_request`、`unknown_command`、`line_too_long`、`not_found`、`ambiguous`、`failed` の 7 つで、名前で返す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8017939831)）。つなぐ側のプログラムが、説明の文を読まずに分けて扱えるようにするためである
+  - ノードの番号は、番号と世代をつないだ文字（例: `42.7`）で渡す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8017940896)）。消えたノードの番号を、後で別のノードが使っても、取り違えないためである
+  - **答えの中身:** 木は平らな一覧で返す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8017938117)）。 `tree`・`find_all`・`find_by_role` は `{"window":1,"nodes":[…]}`、`find` は `{"window":1,"node":{…}}` を返す。ノードは番号 `id` と箱 `box` を持ち、あれば `parent`・`text`・`testId`・`role`・`name`・`hidden` も持つ。1 つのノードの番号で `tree` を頼むと、そのノードに `layout` と `look` が加わる。無い値は欄ごと書かない。木を入れ子にせず親の番号で表すのは、深い木でも、1 つのノードをそのまま取り出せるようにするためである
   - 命令は後から足せる。頼みに答える形のほかに、アプリから知らせる形（例: 作り直しが終わった）の場所を空けておく。行 H1 と DT5 が使う
 - **走る所:** 読み書きは口のスレッドで行い、命令は UI スレッドのキュー（§2.12）に入れて、フレームとフレームの間に走らせる。1 つの命令は 1 つのバッチである。フレームの途中の木は見えない
 
@@ -227,7 +235,7 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
 
 - 入力は、窓の核の `WindowInput` に渡す。`XylemUI.Testing` と同じ入口で、当たり判定、モーダルの遮り、フォーカスの規則も同じである。OS の入力は作らないので、ほかのアプリには届かず、窓が前に無くても動く。非活性の窓では、窓が覚えているフォーカスのノードにキーを配る
 - `click` は、ノードの真ん中に別の物が重なっている時、押さずに、重なっている物を答える
-- `find_by_role` は支援技術と同じ木（§4.4.1）を読む。支援技術が動いていない窓では、最初の 1 回がその木を作り、後のフレームに a11y の段の時間が加わる。フレームの時間を測る時は、先に使わない
+- 役と名前は、支援技術と同じ木（§4.4.1）から読む。支援技術が動いていない窓では、木を見る命令（`tree`、`find`、`find_all`、`find_by_role`）の最初の 1 回がその木を作り、後のフレームに a11y の段の時間が加わる。フレームの時間を測る時は、先に使わない
 - 入力の命令は、起きたフレームが終わり、次のフレームの頼みが無くなるか 1 秒（**提案、オーナーの確認待ち**）たつまで待ってから答える。続けて `find` を呼んでも、前の木を見ない
 - **`click`（[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224) でオーナーが決定）:** 2 巡目で選んだ名前の一覧には無かったが、足す。テストの `Press` はキーを押す命令なので、ボタンをポインタで押す命令が要る。名前は、テストの `Pointer.Click` にそろえた
 - `screenshot` は、最後に描いたフレームを写す。PNG の書き手（`PngWriter`）は、Core の `Inspection` にあり、`XylemUI.Testing` と同じ物を使う。描かない窓（隠れている窓）では、誤りを返す
@@ -323,7 +331,7 @@ xylemui-devtools mcp
 #### テスト（文ごと）
 
 - **入れ方（DT1）:** `Enable` の 2 回目と、`Run` の後の呼び出しが例外になる。`AllowConnections` が false なら口が無い。スイッチが false の発行の exe を動かし、`Enable` を呼んでも口が開かない。JIT の発行でも同じ
-- **口（DT1）:** 自分の利用者でつながる。知らない命令、壊れた JSON、1 MiB を超える行に、誤りが返り、アプリは動き続ける。ほかの機械の名前を返す偽の口で、閉じることを確かめる。つないだまま相手が落ちても、アプリは動き続け、次の相手がつながる。落ちたアプリの口は `apps` に出ない。別の利用者を断ることは、CI で 2 人目の利用者を作れるかを DT1 で確かめ、作れなければ `CurrentUserOnly` の印が付いていることを確かめる
+- **口（DT1）:** 自分の利用者でつながる。知らない命令、壊れた JSON、1 MiB を超える行に、誤りが返り、アプリは動き続ける。ほかの機械の名前を返す偽の口で、閉じることを確かめる。つないだまま相手が落ちても、アプリは動き続け、次の相手がつながる。落ちたアプリの口は `apps` に出ない。別の利用者を断ることは、CI で 2 人目の利用者を作れるかを DT1 で確かめ、作れなければ、Windows では口の持ち主、許可の一覧、整合性レベルの印を、ほかの OS では `CurrentUserOnly` の印を確かめる。Windows では、低い整合性レベルのプログラムを断ることも確かめる
 - **命令（DT1）:** 1 つの木に、`XylemUI.Testing` の口と道具の命令を並べて当て、同じ結果になる（`find`・`find_all`・`find_by_role`・`click`・`press`・`type`）。モーダルの後ろのボタンは `click` で押せない。重なった物がある時の `click` は、押さずにその物を答える。`click` の後の `find` が新しい木を見る。フレームの途中に命令が走らない
 - **端末（DT1）:** 副命令ごとに、文字と `--json` の出力、終わりの番号（0〜3 のそれぞれ）を確かめる。アプリが 0、1、2 つの時と、同じ名前が 2 つの時に、相手の決まり方を確かめる。環境変数と `--app` の両方がある時は `--app` が勝つ。消えたノードの番号は 1 で終わる。`mcp` の答えが `--json` と同じ中身になる
 - **フレーム（DT2）:** 段の時間の和が、フレームの時間を超えない。600 を超えると古い物から消える。動くフレーム 1,000 回で、道具を入れても割り当てが 0 バイト。GPU の時間が無いフレームは「無し」と出る。頼みを終えると、記録が止まる。30 ms かかるクリックの処理が、次のフレームの「外」に種類付きで出て、60 Hz では「遅い」になる。フレームを頼まない 30 ms の仕事も、長い処理の一覧に出る。小さい仕事が合計で更新間隔を超えても、1 つずつが短ければ「遅い」にならない。処理の中で走ったフレームの時間は、外の時間に入らない。道具の `tree` と `find` を 30 ms かかる木で呼んでも、外の処理に出ない。道具の `click` が走らせた 30 ms の handler は `pointer` で出る。`screenshot` のフレームは、まとめに入らない。UIA の操作、OS からの drop、窓を閉じる時の callback が、それぞれの種類で出る。`DoDragDrop` を待つ時間は出ず、その間の drop の handler は出る。Windows の `UnmanagedCallersOnly` の関数は、単位を開くか、開かない物の一覧にあるかのどちらかで、どちらでもない関数があるとテストが落ちる。更新間隔が 6.9 ms の画面では、10 ms のフレームに印が付き、60 Hz では付かない。間隔を知らない時は印が無い。既定の答えは 5 枚まで、`--last 3` は 3 枚、`--top 1` は 1 個を出す。自分だけの時間に、子の時間が入らない

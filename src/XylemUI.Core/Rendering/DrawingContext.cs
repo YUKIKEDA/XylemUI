@@ -55,6 +55,11 @@ public readonly ref struct DrawingContext
 
         TextContext context = _frames?.Tree.Text
             ?? throw new InvalidOperationException("The window's tree has no text tools to lay the text out with.");
+        if (layout.Placed is { } placed && !LayoutEngine.IsShaped(layout.Leaf))
+        {
+            placed.Forget();
+        }
+
         Size size = LayoutEngine.LayOutText(context, layout.Leaf, maxWidth);
         layout.Laid = true;
         return size;
@@ -92,13 +97,14 @@ public readonly ref struct DrawingContext
             throw new InvalidOperationException("The text is laid out with LayoutText before it is drawn.");
         }
 
-        // The alignment may have changed since, which needs no other layout (TextLayout.SetAlignment).
+        // The alignment may have changed since, which needs no other layout (TextLayout.SetAlignment). The places kept for a text of
+        // one line stay right: its line is the last, which is never widened.
         if (_frames.Tree.Text is { } context)
         {
             LayoutEngine.JustifyLines(context, layout.Leaf);
         }
 
-        _frames.DrawLaidText(layout.Leaf, x, y, color);
+        _frames.DrawLaidText(layout, x, y, color);
     }
 
     /// <summary>
