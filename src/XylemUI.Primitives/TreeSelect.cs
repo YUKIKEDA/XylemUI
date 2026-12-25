@@ -539,7 +539,8 @@ public static partial class Primitive
             }
         }
 
-        // The popup closed: the field takes its own keys again, and the search empties (rc-select clears it when it closes).
+        // The popup closed: the field takes its own keys again, and the search empties, of one and of many alike
+        // (rc-select keeps the search of many until the select loses the focus).
         private void Closed()
         {
             if (Searches)
