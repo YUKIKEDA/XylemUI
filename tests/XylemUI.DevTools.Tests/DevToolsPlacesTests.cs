@@ -47,37 +47,33 @@ public sealed class DevToolsPlacesTests : IDisposable
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A box "old" and, on another line, a box "new", each made while its signal is set; only that of "old" is.
+    /// - A box "old" and a box "c", made by two functions while a signal of its own is set; only that of "old" is.
     ///
     /// Steps:
-    /// - Take "old" away and run the frames; then make "new" and run them.
+    /// - Take "old" away and run the frames; then make "c" and run them.
     ///
     /// Expected:
-    /// - "new" is in the slot of "old", and has its own line.
+    /// - "c" is in the slot of "old", and has its own line.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task NodeInAFreedSlot_HasItsOwnLine()
     {
-        int before = 0;
-        int after = 0;
         var isOld = Signal.Create(true);
         var isNew = Signal.Create(false);
-        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            Column(Show(isOld, () => Box().TestId(Here("old", out before))), Show(isNew, () => Box().TestId(Here("new", out after))))
-        );
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(Show(isOld, () => Part("old")), Show(isNew, () => Part(10))));
         var old = app.Find("old").Node;
-        Assert.Equal(before, app.Core.Tree.PlaceOf(old)?.Line);
+        Assert.Equal(TextLine, app.Core.Tree.PlaceOf(old)?.Line);
 
         isOld.Set(false);
         _ = app.PumpAndSettle();
         isNew.Set(true);
         _ = app.PumpAndSettle();
-        var made = app.Find("new").Node;
+        var made = app.Find("c").Node;
 
         Assert.Equal(old.Index, made.Index);
-        Assert.NotEqual(before, after);
-        Assert.Equal(after, app.Core.Tree.PlaceOf(made)?.Line);
+        Assert.NotEqual(TextLine, NumberLine);
+        Assert.Equal(NumberLine, app.Core.Tree.PlaceOf(made)?.Line);
     }
 
     /// <summary>
