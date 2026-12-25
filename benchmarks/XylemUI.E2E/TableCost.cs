@@ -96,8 +96,8 @@ internal static partial class TableCost
         foreach ((Form form, string name) in new[] { (Form.Grid, "readonly"), (Form.GridBare, "readonly_bare") })
         {
             using var scene = new TableScene(form);
-            scene.Write(report, name + "_across", Motion.Across);
-            scene.Write(report, name + "_down", Motion.Down);
+            scene.Write(report, name + "_across", Motion.Across, GridWarm, GridSamples, GridFrames);
+            scene.Write(report, name + "_down", Motion.Down, GridWarm, GridSamples, GridFrames);
         }
 
         WriteEditable(report);
@@ -105,6 +105,12 @@ internal static partial class TableCost
     }
 
     static partial void WriteEditable(Report report);
+
+    // The data grid's frames per motion, fewer than the table's so that one process takes 10 to 20 s: the warm-up, the timed samples
+    // whose median is the p50, and the frames counted for the bytes and the cells made.
+    private const int GridWarm = 60;
+    private const int GridSamples = 61;
+    private const int GridFrames = 200;
 
     // The text of a grid's cell: one of 100 texts made once, so that a cell's text allocates nothing.
     private static readonly string[] Texts = [.. Enumerable.Range(0, 100).Select(static i => "c" + i)];
@@ -193,8 +199,9 @@ internal static partial class TableCost
             Frame();
         }
 
-        // Times the stages over the samples, then counts the bytes, the cells made, and the layouts asked again of 1,000 frames.
-        public void Write(Report report, string name, Motion motion)
+        // Times the stages over the samples, then counts the bytes, the cells made, and the layouts asked again of the frames (1,000 by
+        // default).
+        public void Write(Report report, string name, Motion motion, int warm = 400, int samples = Samples, int frames = Frames)
         {
             _step = 0;
             if (motion == Motion.Drag)
@@ -204,15 +211,15 @@ internal static partial class TableCost
                 Frame();
             }
 
-            for (int i = 0; i < 400; i++)
+            for (int i = 0; i < warm; i++)
             {
                 _ = Step(motion, out _, out _, out _);
             }
 
-            var input = new double[Samples];
-            var layout = new double[Samples];
-            var draw = new double[Samples];
-            for (int i = 0; i < Samples; i++)
+            var input = new double[samples];
+            var layout = new double[samples];
+            var draw = new double[samples];
+            for (int i = 0; i < samples; i++)
             {
                 _ = Step(motion, out input[i], out layout[i], out draw[i]);
             }
@@ -229,7 +236,7 @@ internal static partial class TableCost
             int quiet = 0;
             long quietBytes = 0;
             var bytes = default(StageBytes);
-            for (int i = 0; i < Frames; i++)
+            for (int i = 0; i < frames; i++)
             {
                 int before = _made;
                 StageBytes step = Step(motion, out _, out _, out _);
@@ -242,9 +249,9 @@ internal static partial class TableCost
                 }
             }
 
-            report.Number(name + "_input_bytes_per_frame", (double)bytes.Input / Frames);
-            report.Number(name + "_layout_bytes_per_frame", (double)bytes.Layout / Frames);
-            report.Number(name + "_frame_bytes_per_frame", (double)bytes.Frame / Frames);
+            report.Number(name + "_input_bytes_per_frame", (double)bytes.Input / frames);
+            report.Number(name + "_layout_bytes_per_frame", (double)bytes.Layout / frames);
+            report.Number(name + "_frame_bytes_per_frame", (double)bytes.Frame / frames);
             report.Number(name + "_cells_made", _made - made);
             report.Number(name + "_frames_laid_out_again", extraPasses);
             report.Number(name + "_frames_making_nothing", quiet);

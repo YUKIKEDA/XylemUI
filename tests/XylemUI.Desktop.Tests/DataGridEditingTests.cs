@@ -1,15 +1,17 @@
+using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 
-namespace XylemUI.Primitives.Tests;
+namespace XylemUI.Desktop.Tests;
 
 // The editing of a data grid's cells (row DG1, design §13.1, "編集できる表", "編集の公開の形", "編集の始め方", and "編集の終わり方")
 // over a headless window of 800 × 600. The grid is 400 × 300 between two focusable 50 × 20 boxes; its rows are "r0" to "r49", 20
 // high, under headers 20 high. Column 0 ("Name") and column 2 ("Note") are typed columns of text that edit, column 1 only shows its
 // cells, and each column is 100 wide. The app keeps the values in a dictionary, which the commit functions write; column 2 refuses
-// an empty text with the reason "Required".
+// an empty text with the reason "Required". The cells and editors hold text, so the tests are here and not in XylemUI.Primitives.Tests,
+// which CI runs on Linux and macOS without HarfBuzz (testing rule).
 public sealed class DataGridEditingTests
 {
     /// <summary>
@@ -558,7 +560,12 @@ public sealed class DataGridEditingTests
                 columns =
                 [
                     .. columns,
-                    new DataGridColumn<string, int, string>(3, () => Box().Height(20), row => scene.Values[(row, 3)], Signal.Create(ColumnWidth.Fixed(100)))
+                    new DataGridColumn<string, int, string>(
+                        3,
+                        () => Box().Height(20),
+                        row => scene.Values[(row, 3)],
+                        Signal.Create(ColumnWidth.Fixed(100))
+                    )
                     {
                         Commit = (row, value) =>
                         {

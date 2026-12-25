@@ -13,8 +13,8 @@ internal static partial class TableCost
         foreach ((Form form, string name) in new[] { (Form.GridEdit, "editable"), (Form.GridEditBare, "editable_bare") })
         {
             using var scene = new TableScene(form);
-            scene.Write(report, name + "_across", Motion.Across);
-            scene.Write(report, name + "_down", Motion.Down);
+            scene.Write(report, name + "_across", Motion.Across, GridWarm, GridSamples, GridFrames);
+            scene.Write(report, name + "_down", Motion.Down, GridWarm, GridSamples, GridFrames);
         }
     }
 

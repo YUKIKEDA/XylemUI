@@ -479,3 +479,8 @@ ctrl-home | ListBox && datagrid | list::SelectFirst Extend=False,Keep=False
 ctrl-end | ListBox && datagrid | list::SelectLast Extend=False,Keep=False
 ctrl-shift-home | ListBox && datagrid | list::SelectFirst Extend=True,Keep=False
 ctrl-shift-end | ListBox && datagrid | list::SelectLast Extend=True,Keep=False
+f2 | ListBox && datagrid | datagrid::Edit
+enter | DataGridEdit | datagrid::CommitDown
+tab | DataGridEdit | datagrid::CommitNext
+shift-tab | DataGridEdit | datagrid::CommitPrevious
+escape | DataGridEdit | datagrid::CancelEdit
