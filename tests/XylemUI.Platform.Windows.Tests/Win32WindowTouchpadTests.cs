@@ -170,6 +170,117 @@ public sealed unsafe class Win32WindowTouchpadTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A pan whose scale passes 5 % either way from the start's becomes a pinch: the pan's updates until then, a pinch's start at
+    /// the cursor with the scale, updates moved by the pan's translation since, and the pinch's end before the pan's (row I2,
+    /// design §7, "Gestures", "Touchpad pinch"; Flutter's <c>direct_manipulation.cc</c> line 145).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window, at its scale s, with a fake viewport whose content starts at 0 and the scale 2.
+    ///
+    /// Steps:
+    /// - READY to RUNNING; transforms (0, −10 s) at 2.08, (4 s, −10 s) at 2.12, (4 s, −10 s) at 2.12 again, and (10 s, −13 s) at
+    ///   1.6; RUNNING to READY; update the gestures.
+    ///
+    /// Expected:
+    /// - A pan's start, an update of (0, −10), a pinch's start with the scale 1.06 at the pan's position, a pinch's update with 0.8
+    ///   moved by (6 s, −3 s) physical pixels, the pinch's end with 0.8 where the update was, and the pan's end; nothing for the
+    ///   transform that did not change. All have the pan's number.
+    /// </remarks>
+    [Fact]
+    public void ScalePastTheThreshold_MakesAPinchInsideThePan() =>
+        ui.Invoke(() =>
+        {
+            using var window = new Win32Window("touchpad", 200, 100);
+            float s = window.ScaleFactor;
+            window.UseTouchpadViewport(new FakeViewport { Scale = 2 });
+            var inputs = new List<PointerInput>();
+            window.PointerInputReceived = (in PointerInput input) => inputs.Add(input);
+
+            window.TouchpadStatusChanged(Running, Ready);
+            window.TouchpadContentUpdated(0, -10 * s, 2.08f);
+            window.TouchpadContentUpdated(4 * s, -10 * s, 2.12f);
+            window.TouchpadContentUpdated(4 * s, -10 * s, 2.12f);
+            window.TouchpadContentUpdated(10 * s, -13 * s, 1.6f);
+            window.TouchpadStatusChanged(Ready, Running);
+            _ = ((IPointerPlatform)window).UpdateGestures(TimeSpan.Zero);
+
+            Assert.Equal(
+                [
+                    PointerInputKind.PanStart,
+                    PointerInputKind.PanUpdate,
+                    PointerInputKind.PinchStart,
+                    PointerInputKind.PinchUpdate,
+                    PointerInputKind.PinchEnd,
+                    PointerInputKind.PanEnd,
+                ],
+                inputs.Select(static i => i.Kind)
+            );
+            Assert.Equal(new Vector2(0, -10), inputs[1].Delta);
+            Assert.Equal(1.06f, inputs[2].Delta.X, 4);
+            Assert.Equal((0.8f, 0.8f), (inputs[3].Delta.X, inputs[4].Delta.X));
+            Assert.All(inputs.Skip(2).Take(3), static i => Assert.Equal(0, i.Delta.Y));
+            Assert.Equal((inputs[0].X, inputs[0].Y), (inputs[2].X, inputs[2].Y));
+            Assert.Equal(((int)MathF.Round(inputs[2].X + (6 * s)), (int)MathF.Round(inputs[2].Y - (3 * s))), (inputs[3].X, inputs[3].Y));
+            Assert.Equal((inputs[3].X, inputs[3].Y), (inputs[4].X, inputs[4].Y));
+            Assert.All(inputs, i => Assert.Equal((PointerType.Touchpad, inputs[0].PointerId), (i.PointerType, i.PointerId)));
+        });
+
+    /// <summary>
+    /// A pan that shrinks past 5 % also becomes a pinch, and one that stays within 5 % stays a pan; the content's going back after
+    /// the OS's inertia ends only once its scale reads 1 again, as well as its translation 0.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The gestures of a fake viewport whose content starts at 0 and the scale 1.
+    ///
+    /// Steps:
+    /// - READY to RUNNING; transforms (0, −5) at 1.04 and 0.96; then (0, −5) at 0.94; RUNNING to INERTIA; INERTIA to READY; check
+    ///   the reset with the content at the scale 0.94, then at 1.
+    ///
+    /// Expected:
+    /// - The start and an update; then a pinch's start; then the pinch's end and the pan's end.
+    /// - The gestures poll while the scale reads 0.94 and stop at 1.
+    /// </remarks>
+    [Fact]
+    public void ScaleWithinTheThreshold_StaysAPan_AndTheResetWaitsForTheScale()
+    {
+        var viewport = new FakeViewport();
+        var gestures = new TouchpadGestures(viewport);
+        var kinds = new List<TouchpadPanKind>();
+
+        gestures.OnStatusChanged(Running, Ready);
+        gestures.OnContentUpdated(0, -5, 1.04f);
+        gestures.OnContentUpdated(0, -5, 0.96f);
+        Drain();
+        int pan = kinds.Count;
+        gestures.OnContentUpdated(0, -5, 0.94f);
+        gestures.OnStatusChanged(Inertia, Running);
+        gestures.OnStatusChanged(Ready, Inertia);
+        Drain();
+        viewport.Scale = 0.94f;
+        gestures.CheckReset();
+        bool away = gestures.Polling;
+        viewport.Scale = 1;
+        gestures.CheckReset();
+
+        Assert.Equal(2, pan);
+        Assert.Equal(
+            [TouchpadPanKind.Start, TouchpadPanKind.Update, TouchpadPanKind.PinchStart, TouchpadPanKind.PinchEnd, TouchpadPanKind.End],
+            kinds
+        );
+        Assert.Equal((true, false), (away, gestures.Polling));
+
+        void Drain()
+        {
+            while (gestures.TryDequeue(out TouchpadPanKind kind, out _, out _, out _))
+            {
+                kinds.Add(kind);
+            }
+        }
+    }
+
+    /// <summary>
     /// The frames poll the viewport from an interaction's begin to its end: the begin asks for one frame, and updating the gestures
     /// says to go on until the end; a reset whose status does not come ends once the content reads 0 again.
     /// </summary>
@@ -396,13 +507,15 @@ public sealed unsafe class Win32WindowTouchpadTests(UiThreadFixture ui)
 
         public (float X, float Y) Translation { get; set; }
 
+        public float Scale { get; set; } = 1;
+
         public void SetContact(uint pointerId) => Contacts.Add(pointerId);
 
         public void Update() => Updates++;
 
         public void Resize(int width, int height) { }
 
-        public (float X, float Y) ReadTranslation() => Translation;
+        public (float X, float Y, float Scale) ReadTransform() => (Translation.X, Translation.Y, Scale);
 
         public void Reset() => Resets++;
 

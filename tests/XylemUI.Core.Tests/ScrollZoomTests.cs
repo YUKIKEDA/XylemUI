@@ -113,6 +113,158 @@ public sealed class ScrollZoomTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A touchpad's pinch zooms the box under the pan about the cursor moved by the pan, as a touches' pinch does, and the box gets
+    /// a pinch's events with the touchpad's scale and no turn, between the pan's start and end (decisions 4 and 12; design §7,
+    /// "Gestures", "Touchpad pinch").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The container zooms from 0.5 to 4; its pan and pinch events are logged.
+    ///
+    /// Steps:
+    /// - A pan starts at (110, 50) and moves by (0, −5), under the slop. The pinch starts there at 1.2 at 10 ms, moves to (100, 50)
+    ///   at 1.4 at 20 ms, and ends there 200 ms later; the pan ends.
+    ///
+    /// Expected:
+    /// - After the start, the factor 1.2 and the position (22, 10); after the move, 1.4 and (54, 20), as the touches' pinch of
+    ///   <see cref="Pinch_ZoomsAboutTheCenter_AndTheContentFollowsIt"/>; the factor does not flow after the late end.
+    /// - The log: the pan's start and update, the pinch's start at 1.2, update at 1.4, and end at 1.4, each turned 0, and the pan's
+    ///   end; all of the touchpad.
+    /// </remarks>
+    [Fact]
+    public void TouchpadPinch_ZoomsAboutTheCursorMovedByThePan_WithAPinchsEvents() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene(zooms: true);
+            List<string> log = scene.LogGestures();
+            scene.Draw();
+
+            scene.Touchpad(PointerInputKind.PanStart, 110, 50, default);
+            scene.Touchpad(PointerInputKind.PanUpdate, 110, 50, new Vector2(0, -5), 5);
+            scene.Touchpad(PointerInputKind.PinchStart, 110, 50, new Vector2(1.2f, 0), 10);
+            string start = scene.Zoom();
+            scene.Touchpad(PointerInputKind.PinchUpdate, 100, 50, new Vector2(1.4f, 0), 20);
+            scene.Touchpad(PointerInputKind.PinchEnd, 100, 50, new Vector2(1.4f, 0), 220);
+            scene.Touchpad(PointerInputKind.PanEnd, 110, 50, default, 220);
+            scene.RunFrames();
+
+            Assert.Equal("1.2 22 10, 1.4 54 20", $"{start}, {scene.Zoom()}");
+            Assert.Equal(
+                [
+                    "panstart 1 0 Touchpad",
+                    "panupdate 1 0 Touchpad",
+                    "pinchstart 1.2 0 Touchpad",
+                    "pinchupdate 1.4 0 Touchpad",
+                    "pinchend 1.4 0 Touchpad",
+                    "panend 1 0 Touchpad",
+                ],
+                log
+            );
+        });
+
+    /// <summary>
+    /// The first threshold passed decides a touchpad's pinch as a touches' (decisions 1 and 12): a pan the box that zooms took
+    /// gives way to the pinch with no fling; a pan a box that does not zoom took goes on scrolling it with the pinch's moves, and
+    /// no pinch event comes; a pan nothing took gives a pinch's events on a box that does not zoom, and its factor stays 1.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A container that zooms from 0.5 to 4, and two scenes whose containers do not zoom; their events are logged.
+    ///
+    /// Steps:
+    /// - On the first: a pan at (110, 50) by (0, −30) at 16 ms, which takes it, and (0, −10) at 32 ms; the pinch starts at 1.2 at
+    ///   40 ms and ends at 48 ms, and the pan ends; frames run.
+    /// - On the second: the same pan; the pinch starts at 1.2, moves to (110, 45) at 1.4, and ends; the pan ends at 300 ms.
+    /// - On the third: a pan by (0, −5); the pinch starts at 1.2 and ends; the pan ends.
+    ///
+    /// Expected:
+    /// - The first: the factor 1.2 and the position (22, 22) after the pinch's start (the content's (110, 60) under (110, 50)), the
+    ///   same after the frames.
+    /// - The second: the factor 1 and the position (0, 15); its log has three pan updates and no pinch event.
+    /// - The third: the factor 1; its log has the pinch's start and end.
+    /// </remarks>
+    [Fact]
+    public void TouchpadPinch_TheFirstThresholdDecides() =>
+        ui.Invoke(() =>
+        {
+            var zooms = new Scene(zooms: true);
+            zooms.Draw();
+            Taken(zooms);
+            zooms.Touchpad(PointerInputKind.PinchStart, 110, 50, new Vector2(1.2f, 0), 40);
+            string pinched = zooms.Zoom();
+            zooms.Touchpad(PointerInputKind.PinchEnd, 110, 50, new Vector2(1.2f, 0), 48);
+            zooms.Touchpad(PointerInputKind.PanEnd, 110, 50, default, 48);
+            zooms.RunFrames();
+
+            var scrolls = new Scene(zooms: false);
+            List<string> scrolled = scrolls.LogGestures();
+            scrolls.Draw();
+            Taken(scrolls);
+            scrolls.Touchpad(PointerInputKind.PinchStart, 110, 50, new Vector2(1.2f, 0), 40);
+            scrolls.Touchpad(PointerInputKind.PinchUpdate, 110, 45, new Vector2(1.4f, 0), 48);
+            scrolls.Touchpad(PointerInputKind.PinchEnd, 110, 45, new Vector2(1.4f, 0), 300);
+            scrolls.Touchpad(PointerInputKind.PanEnd, 110, 50, default, 300);
+
+            var free = new Scene(zooms: false);
+            List<string> freed = free.LogGestures();
+            free.Draw();
+            free.Touchpad(PointerInputKind.PanStart, 110, 50, default);
+            free.Touchpad(PointerInputKind.PanUpdate, 110, 50, new Vector2(0, -5), 16);
+            free.Touchpad(PointerInputKind.PinchStart, 110, 50, new Vector2(1.2f, 0), 32);
+            free.Touchpad(PointerInputKind.PinchEnd, 110, 50, new Vector2(1.2f, 0), 40);
+            free.Touchpad(PointerInputKind.PanEnd, 110, 50, default, 40);
+
+            Assert.Equal(("1.2 22 22", "1.2 22 22"), (pinched, zooms.Zoom()));
+            Assert.Equal("1 0 15", scrolls.Zoom());
+            Assert.Equal(3, scrolled.Count(static e => e.StartsWith("panupdate", StringComparison.Ordinal)));
+            Assert.DoesNotContain(scrolled, static e => e.StartsWith("pinch", StringComparison.Ordinal));
+            Assert.Equal(1, free.State.ZoomValue);
+            Assert.Equal(
+                ["pinchstart 1.2 0 Touchpad", "pinchend 1.2 0 Touchpad"],
+                freed.Where(static e => e.StartsWith("pinch", StringComparison.Ordinal))
+            );
+
+            static void Taken(Scene scene)
+            {
+                scene.Touchpad(PointerInputKind.PanStart, 110, 50, default);
+                scene.Touchpad(PointerInputKind.PanUpdate, 110, 50, new Vector2(0, -30), 16);
+                scene.Touchpad(PointerInputKind.PanUpdate, 110, 50, new Vector2(0, -10), 32);
+            }
+        });
+
+    /// <summary>
+    /// A touchpad's pan that starts inside the box whose factor flows stops the flow, as a touch's press does (Flutter's
+    /// <c>_onScaleStart</c>, <c>interactive_viewer.dart</c> line 712).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The container zooms from 0.5 to 4.
+    ///
+    /// Steps:
+    /// - The touches' pinch of <see cref="PinchReleasedAtSpeed_LetsTheFactorFlowOn"/> ends at speed; one frame runs; a touchpad's
+    ///   pan starts at (110, 50); frames run.
+    ///
+    /// Expected:
+    /// - The factor after the frames is the one after the first frame.
+    /// </remarks>
+    [Fact]
+    public void TouchpadPan_StopsTheFactorsFlow() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene(zooms: true);
+            scene.Draw();
+            scene.Pinch();
+            scene.Touch(PointerInputKind.Up, 2, 190, 50, 30);
+            scene.Time.Advance(TimeSpan.FromMilliseconds(16));
+            scene.Scheduler.Run();
+            float flowing = scene.State.ZoomValue;
+            scene.Touchpad(PointerInputKind.PanStart, 110, 50, default, 50);
+            scene.RunFrames();
+
+            Assert.Equal(flowing, scene.State.ZoomValue);
+        });
+
+    /// <summary>
     /// The wheel with Ctrl over the container zooms it by e^(-Δy / 200) about the pointer, and scrolls nothing (decision 6); the
     /// wheel without Ctrl scrolls; a container that does not zoom scrolls with Ctrl too.
     /// </summary>
@@ -508,6 +660,56 @@ public sealed class ScrollZoomTests(UiThreadFixture ui)
                     delta
                 )
             );
+
+        public void Touchpad(PointerInputKind kind, int x, int y, Vector2 delta, int milliseconds = 0) =>
+            Input.Handle(
+                new PointerInput(
+                    kind,
+                    x,
+                    y,
+                    PointerButton.None,
+                    PointerButtons.None,
+                    KeyModifiers.None,
+                    0,
+                    TimeSpan.FromMilliseconds(milliseconds),
+                    PointerType.Touchpad,
+                    Delta: delta,
+                    PointerId: 3
+                )
+            );
+
+        // The container's pan and pinch events in the bubble, each with its kind, its scale, and its turn.
+        public List<string> LogGestures()
+        {
+            var log = new List<string>();
+            foreach (
+                PointerEventKind kind in new[]
+                {
+                    PointerEventKind.PanStart,
+                    PointerEventKind.PanUpdate,
+                    PointerEventKind.PanEnd,
+                    PointerEventKind.PinchStart,
+                    PointerEventKind.PinchUpdate,
+                    PointerEventKind.PinchEnd,
+                }
+            )
+            {
+                Tree.AddPointerHandler(Container, kind, EventPhase.Bubble, (in PointerEvent e) =>
+                    log.Add($"{e.Kind.ToString().ToLowerInvariant()} {e.PinchScale:0.##} {e.PinchRotation:0.##} {e.PointerType}")
+                );
+            }
+
+            return log;
+        }
+
+        public void RunFrames()
+        {
+            for (int i = 0; i < 20 && Scheduler.Pending; i++)
+            {
+                Time.Advance(TimeSpan.FromMilliseconds(16));
+                Scheduler.Run();
+            }
+        }
 
         // Touches 1 and 2 press at (50, 50) and (150, 50); 2 moves to (170, 50) at 10 ms, 1 to (30, 50) at 20 ms, 2 to (190, 50) at
         // 30 ms: the scale 1.2, 1.4, and 1.6.

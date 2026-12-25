@@ -26,6 +26,8 @@ internal sealed partial class WindowInput
         pointer.Last = input;
         pointer.Hit = HitAt(input);
         pointer.PanTotal = Vector2.Zero;
+        pointer.PinchScrolls = false;
+        StopZoomFlingUnder(pointer);
         VelocityTracker tracker = pointer.Tracker ??= new VelocityTracker();
         tracker.Reset();
         tracker.Add(input.Timestamp, 0, 0);

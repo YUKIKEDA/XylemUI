@@ -27,7 +27,8 @@ internal sealed partial class WindowInput
             StopZoomFlingUnder(pointer);
         }
 
-        if (pointer.Type != PointerType.Touch || input.Button != PointerButton.Left || !pointer.Pressing || pointer.InPinch)
+        // Touches do not join a touchpad's pinch (WindowInput.TouchpadPinch.cs): one pinch at a time.
+        if (pointer.Type != PointerType.Touch || input.Button != PointerButton.Left || !pointer.Pressing || pointer.InPinch || _pinch.Touchpad >= 0)
         {
             return;
         }
@@ -110,6 +111,12 @@ internal sealed partial class WindowInput
 
         pointer.InPinch = false;
         _pinch.Remove(input.PointerId);
+        // A touchpad's pinch has no touches: one that lifts during it changes nothing of it.
+        if (_pinch.Touchpad >= 0)
+        {
+            return;
+        }
+
         if (_pinch.Count >= 2)
         {
             Reconfigure();
@@ -337,6 +344,9 @@ internal sealed partial class WindowInput
         // The last center, in logical pixels from the start of the box's viewport, and the pinch's scale over time.
         public Vector2 ZoomCenter;
         public VelocityTracker ScaleTracker = new();
+
+        // The number of the touchpad whose pinch runs, -1 when none does: the pinch is then the touchpad's, and has no touches.
+        public int Touchpad = -1;
 
         public int Count { get; private set; }
 
