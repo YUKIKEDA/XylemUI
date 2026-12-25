@@ -17,11 +17,6 @@ namespace XylemUI.Platform.Windows;
 /// </remarks>
 internal sealed unsafe class Win32SessionWindow : IDisposable
 {
-    // How long an answer stands for the windows that receive the same query after the first: Windows waits 5 seconds for an app's
-    // answer (Microsoft Learn, "Shutdown Changes for Windows Vista"), so a query that comes later is another, also when Windows
-    // sent no WM_ENDSESSION after the app refused.
-    private const long AnswerLifetime = 5000;
-
     /// <summary>The message the tray icons' callbacks come as (<c>uCallbackMessage</c>, design §6.0.3, "トレイ").</summary>
     public const uint TrayMessage = WM.WM_APP + 1;
 
@@ -30,10 +25,7 @@ internal sealed unsafe class Win32SessionWindow : IDisposable
     [ThreadStatic]
     private static Win32SessionWindow? _current;
 
-    private readonly Func<ISessionEnd?> _sessionEnd;
-    private HWND _blocked;
-    private bool? _answer;
-    private long _answeredAt;
+    private readonly Win32SessionAnswer _answer;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Win32SessionWindow"/> class: registers its class and makes the window on the
@@ -47,7 +39,7 @@ internal sealed unsafe class Win32SessionWindow : IDisposable
     public Win32SessionWindow(Func<ISessionEnd?>? sessionEnd = null)
     {
         UiThread.VerifyAccess();
-        _sessionEnd = sessionEnd ?? (static () => null);
+        _answer = new Win32SessionAnswer(sessionEnd ?? (static () => null), TimeProvider.System, Win32SessionAnswer.Win32Reasons.Instance);
         HINSTANCE instance = GetModuleHandleW(null);
         fixed (char* name = ClassName)
         {
@@ -130,11 +122,11 @@ internal sealed unsafe class Win32SessionWindow : IDisposable
 
         if (message == WM.WM_QUERYENDSESSION)
         {
-            result = window.Query((uint)(nint)lParam) ? 1 : 0;
+            result = window._answer.Query((uint)(nint)lParam, window.Hwnd) ? 1 : 0;
         }
         else
         {
-            window.End(wParam != 0);
+            window._answer.End(wParam != 0);
         }
 
         return true;
@@ -147,10 +139,7 @@ internal sealed unsafe class Win32SessionWindow : IDisposable
     /// <param name="hwnd">The window.</param>
     public static void WindowDestroyed(HWND hwnd)
     {
-        if (_current is { } window && window._blocked == hwnd)
-        {
-            window.Unblock();
-        }
+        _current?._answer.WindowDestroyed(hwnd);
     }
 
     /// <summary>Removes the reason and destroys the window. A second call does nothing.</summary>
@@ -164,7 +153,7 @@ internal sealed unsafe class Win32SessionWindow : IDisposable
             return;
         }
 
-        Unblock();
+        _answer.Unblock();
         if (_current == this)
         {
             _current = null;
@@ -210,72 +199,5 @@ internal sealed unsafe class Win32SessionWindow : IDisposable
         }
 
         return DefWindowProcW(hwnd, message, wParam, lParam);
-    }
-
-    // Asks the app's windows once per query (design §6.0.3, "聞く順"). A forced end (ENDSESSION_CRITICAL) asks none, and a handler
-    // that throws lets the session end: an app cannot rely on stopping it (Microsoft Learn, "Shutdown Changes for Windows Vista").
-    private bool Query(uint endSession)
-    {
-        long now = Environment.TickCount64;
-        if (_answer is { } answer && now - _answeredAt < AnswerLifetime)
-        {
-            return answer;
-        }
-
-        Unblock();
-        bool agreed = true;
-        try
-        {
-            if ((endSession & ENDSESSION_CRITICAL) == 0 && _sessionEnd() is { } sessionEnd)
-            {
-                agreed = sessionEnd.Query(out IPlatformWindow? blocker, out string? reason);
-                if (!agreed && reason is not null)
-                {
-                    Block(blocker is Win32PlatformWindow { Window.Hwnd: var blockerHwnd } ? blockerHwnd : Hwnd, reason);
-                }
-            }
-        }
-        catch (Exception exception)
-        {
-            ErrorReporting.Report(exception, ExceptionSource.Window);
-            agreed = true;
-        }
-
-        _answer = agreed;
-        _answeredAt = now;
-        return agreed;
-    }
-
-    // WM_ENDSESSION: true when the session ends, which may happen at any time after this returns (Microsoft Learn, WM_ENDSESSION).
-    private void End(bool ending)
-    {
-        _answer = null;
-        Unblock();
-        if (ending)
-        {
-            _sessionEnd()?.End();
-        }
-    }
-
-    // ShutdownBlockReasonCreate must be called on the thread that made the window, and Windows cuts a long text at
-    // MAX_STR_BLOCKREASON characters when it shows it (design §6.0.3, "止める理由").
-    private void Block(HWND hwnd, string reason)
-    {
-        fixed (char* text = reason)
-        {
-            if (ShutdownBlockReasonCreate(hwnd, text) != BOOL.FALSE)
-            {
-                _blocked = hwnd;
-            }
-        }
-    }
-
-    private void Unblock()
-    {
-        if (_blocked != HWND.NULL)
-        {
-            _ = ShutdownBlockReasonDestroy(_blocked);
-            _blocked = HWND.NULL;
-        }
     }
 }
