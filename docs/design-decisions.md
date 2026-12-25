@@ -462,6 +462,9 @@ Rejected:
   - ぼかしの大きさに上限を付ける（問い 10。上限を超えた値の見た目が、書いた値と変わる）
   - 受け継いだ影と内側の影を重ねる（問い 11。内側の文字だけ影を変えることができない）
   - 絵文字の影を絵文字の色のまま描く（問い 12。影が、ぼけた絵文字に見える）
+  - 影にも、文字の色に合わせたガンマとコントラストの補正を掛ける（[問い 13](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8016084403)。黒地の白い影は、ぼかすほど濃さの合計が増える。20 px の 1 行を CPU で計算すると、ぼかし 2 で 1.56 倍になった）
+  - 影の数が違う並びの間の遷移で、足りない側の影の位置とぼかしを 0 から広げる（[問い 14](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8066329677)。Flutter 3.50.4 の形、`engine/src/flutter/lib/ui/painting.dart` 8747〜8749・8795〜8813 行目。増える影が文字の下から広がり、途中の段ごとにぼかしの絵が要る）
+  - 描く関数の影を `DrawText` の引数で渡す（[問い 15](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8066410393)。同じ `TextLayout` を場所ごとに違う影で描けるが、影を付ける時は色も必ず書くことになる。Flutter と Skia の段落は、どちらも書式に書く）
   - 波線を、範囲のスタイルの行の中で専用の命令にする（行 R5 の曲線と同じ物を 2 度作る）、円弧をつないで描く（Flutter の 2 次ベジェと形が違う）
   - 文字の影を、範囲のスタイルの行の中で層とぼかしで描く（ぼかし方は行 T14 で別に決めた。下の「文字の影」）
   - リンクの a11y を `SemanticsTree` の行まで出さない（P02g の UIA の provider が、テキストのノードの子の部分として出せる）
@@ -5134,6 +5137,17 @@ Reason:
   CSS のブロックの子とグリッドの項目は、伸ばした大きさを自分の min と max に収める。決める前の XylemUI では、行の種類によって効いたり効かなかったりした（Box と縦の Flex は幅を効かせ、横の Flex は効かせなかった）。
 Rejected:
   - Flutter の形にする。`SliverList` は交差軸を固定した制約（tight）で子を layout し（Flutter 3.47.8 の `rendering/sliver_list.dart` 55 行目の `asBoxConstraints`、`rendering/sliver.dart` 488〜502 行目で、交差軸の最小と最大がどちらも交差軸の長さ）、子は自分の幅を選べない。XylemUI の行は CSS の style を持ち、ほかの所では min と max が効くので、一覧の中だけ効かないと予測しにくい
+
+---
+
+## 測るだけの実行の baseline（Issue #1161）
+
+Decision（内部の選択。アプリから見える違いは無い。オーナーに聞いた決定ではない）:
+  測るだけの実行が、大きさと一緒に最初の baseline を返し、計測のキャッシュの項目に持つ（設計 §3.2「測るだけの実行の baseline」、やり方 A）。
+Reason:
+  baseline を読むために子を本番の layout にすると、測るだけの実行が子の位置と dirty の印を変える。項目の空いた 4 バイトに置けるので、メモリは増えない。
+Rejected:
+  - B: 今のまま子を本番の layout にし、その後で子の位置と dirty の印を元に戻す。戻す値を子ごとに持つ必要があり、子の子も本番の layout で動くので、戻す範囲が木の深さに比例する
 
 ---
 
