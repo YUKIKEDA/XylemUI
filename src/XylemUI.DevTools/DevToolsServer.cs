@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.IO.Pipes;
+using System.Numerics;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
@@ -231,15 +232,28 @@ internal sealed class DevToolsServer : IDisposable
     // batch: each input is a batch of its own.
     private async Task<ReadOnlyMemory<byte>> InputAsync(DevToolsRequest request, CancellationToken stop)
     {
-        (InspectedWindow window, Action<Utf8JsonWriter> fields) = await OnUiAsync(
+        (InspectedWindow window, Action<Utf8JsonWriter>? fields, (NodeHandle, Vector2) target) = await OnUiAsync<(
+            InspectedWindow,
+            Action<Utf8JsonWriter>?,
+            (NodeHandle, Vector2)
+        )>(
             () =>
             {
                 InspectedWindow found = _commands.WindowOf(request);
-                return (found, DevToolsInput.Run(found, request));
+                return DevToolsInput.ScrollsFirst(found, request, out (NodeHandle, Vector2) away)
+                    ? (found, null, away)
+                    : (found, DevToolsInput.Run(found, request), away);
             },
             stop,
             batched: false
         );
+        if (fields is null)
+        {
+            // The frame that scrolls, and those of what the scroll changed.
+            _ = await SettleAsync(window, stop);
+            fields = await OnUiAsync(() => DevToolsInput.PressScrolled(window, target), stop, batched: false);
+        }
+
         bool settled = await SettleAsync(window, stop);
         return Result(request, json =>
         {
@@ -276,6 +290,7 @@ internal sealed class DevToolsServer : IDisposable
         }
     }
 
+    // Out of a batch: a window that does not show runs its frame inside the call, whose effects run between its layout passes.
     private async Task<ReadOnlyMemory<byte>> ScreenshotAsync(DevToolsRequest request, CancellationToken stop)
     {
         var taken = new TaskCompletionSource<Screenshot>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -283,11 +298,6 @@ internal sealed class DevToolsServer : IDisposable
             () =>
             {
                 InspectedWindow window = _commands.WindowOf(request);
-                if (!window.Core.Frames.IsVisible)
-                {
-                    throw new DevToolsException(DevToolsError.NotShown, "The window is hidden or minimized, and draws nothing.");
-                }
-
                 window.Core.Frames.CaptureNextFrame(
                     (pixels, width, height) =>
                     {
@@ -303,7 +313,8 @@ internal sealed class DevToolsServer : IDisposable
                 );
                 return true;
             },
-            stop
+            stop,
+            batched: false
         );
         Screenshot screenshot;
         try
