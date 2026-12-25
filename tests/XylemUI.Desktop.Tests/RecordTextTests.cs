@@ -22,5 +22,5 @@ public sealed class RecordTextTests
     ///   the switch off is the type's name, and RecordText.IsEnabled has its FeatureSwitchDefinition.
     /// </remarks>
     [Fact]
-    public void EveryRecord_WritesItsValuesOrItsName() => RecordTextChecks.Check(typeof(WindowOptions).Assembly, []);
+    public void EveryRecord_WritesItsValuesOrItsName() => RecordTextChecks.Check(typeof(XylemApp).Assembly, []);
 }
