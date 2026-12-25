@@ -1,8 +1,10 @@
+using XylemUI.Primitives;
 using XylemUI.Text;
 
-namespace XylemUI.Primitives.Tests;
+namespace XylemUI.Desktop.Tests;
 
 // One line of a code field as it is drawn (row DV3, design §13.1, "文書とコードの表示"): its tabs, its cut, and the positions of both.
+// Its language is made by HarfBuzz, which the Linux and macOS runs do not have (testing.mdc).
 public sealed class CodeLineTests
 {
     /// <summary>
