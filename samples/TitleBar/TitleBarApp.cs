@@ -21,11 +21,13 @@ public static class TitleBarApp
         var search = Signal.Create(string.Empty);
 
         // The field is a part the bar holds that takes presses and the focus, so the window's hit test leaves it to the tree.
-        Element field = Primitive.TextField(search, new TextFieldOptions { Placeholder = "Search" }).Width(200).Padding(8, 2);
+        Element field = Primitive.TextField(search, new TextFieldOptions { Placeholder = "Search" }).Width(200).MinWidth(200).Padding(8, 2);
 
-        // The bar holds a search box besides the title, so it takes WinUI's expanded height (design §13.2, "大きさ").
+        // The bar holds a search box besides the title, so it takes WinUI's expanded height (design §13.2, "大きさ"). The row
+        // around the title may shrink below its content (MinWidth 0), and the field keeps its 200, so that in a narrow window the
+        // title gives up the room and the bar cuts it with an ellipsis (design §13.2, "題を切ること").
         Element bar = Fluent.TitleBar(
-            Row(Text(controls.Title).Padding(12, 0), field).AlignItems(AlignItems.Center).Gap(16),
+            Row(Text(controls.Title).Padding(12, 0), field).AlignItems(AlignItems.Center).Gap(16).MinWidth(0),
             new TitleBarStyle { Height = TitleBarHeight.Expanded }
         );
         Element state = Text(

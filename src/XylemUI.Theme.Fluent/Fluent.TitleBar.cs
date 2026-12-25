@@ -50,6 +50,12 @@ public static partial class Fluent
             .MinWidth(0)
             .HeightFraction(1)
             .Overflow(Overflow.Clip, Overflow.Visible);
+
+        // The content's text is cut with an ellipsis at its end where the bar is too narrow for it (design §13.2, "題を切ること",
+        // decided in Issue #1105; WinUI's TitleBar trims its title and subtitle with CharacterEllipsis, TitleBar.xaml lines 241 and
+        // 256): the text inherits it from the content's box, so the content's own TextTrimming wins, and a text field keeps None.
+        // No tooltip shows the whole text; the accessibility tree reads it.
+        _ = title.TextTrimming(TextTrimming.End);
         Element minimize = TitleBarButton(WindowControlArea.Minimize, Primitive.Icon(FluentIcons.Subtract16Regular, TitleBarGlyphSize));
         Element maximize = TitleBarButton(
             WindowControlArea.Maximize,

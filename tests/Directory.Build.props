@@ -35,10 +35,10 @@
   <ItemGroup>
     <Compile Include="$(MSBuildThisFileDirectory)Shared/RecordTextChecks.cs" Link="RecordTextChecks.cs" />
   </ItemGroup>
-  <!-- The collection those checks run in, for the test projects of the seven shipped assemblies only: each has a test in it, and
+  <!-- The collection those checks run in, for the test projects of the eight shipped assemblies only: each has a test in it, and
        xUnit reports a collection definition no test uses (xUnit1073). -->
   <PropertyGroup>
-    <XylemUIRecordTextTests>;XylemUI.Core.Tests;XylemUI.Text.Tests;XylemUI.Imaging.Tests;XylemUI.Primitives.Tests;XylemUI.Desktop.Tests;XylemUI.Platform.Windows.Tests;XylemUI.Theme.Fluent.Tests;</XylemUIRecordTextTests>
+    <XylemUIRecordTextTests>;XylemUI.Core.Tests;XylemUI.Text.Tests;XylemUI.Imaging.Tests;XylemUI.Primitives.Tests;XylemUI.Desktop.Tests;XylemUI.DevTools.Tests;XylemUI.Platform.Windows.Tests;XylemUI.Theme.Fluent.Tests;</XylemUIRecordTextTests>
   </PropertyGroup>
   <ItemGroup Condition="$(XylemUIRecordTextTests.Contains(';$(MSBuildProjectName);'))">
     <Compile Include="$(MSBuildThisFileDirectory)Shared/RecordTextGroup.cs" Link="RecordTextGroup.cs" />
