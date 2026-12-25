@@ -473,13 +473,13 @@ public sealed class FluentTableTests
     }
 
     /// <summary>
-    /// A table or tree table in a frame of a fixed height makes only the rows and the columns it shows, and a scroll makes only the
-    /// ones that come in (Issue #1883).
+    /// A table, tree table, or data grid in a frame of a fixed height makes only the rows and the columns it shows, and a scroll
+    /// makes only the ones that come in (Issue #1883).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The Fluent table, or the tree table, of 10,000 rows (roots without children) and 100 columns 100 wide, 400 by 600 in a window
-    ///   of 500 by 700; each cell made counted.
+    /// - The Fluent table, tree table, or data grid, of 10,000 rows (roots without children) and 100 columns 100 wide, 400 by 600
+    ///   in a window of 500 by 700; each cell made counted.
     ///
     /// Steps:
     /// - Settle; scroll across by 3 pixels 30 times, settling each time; then down by 3 pixels 30 times.
@@ -489,12 +489,13 @@ public sealed class FluentTableTests
     ///   and those around them. A table that grows to all its rows' height makes 10,000 rows (70,000 cells).
     /// - At most 100 cells are made by each scroll: the column or the rows that come in, not a cell in every row.
     /// </remarks>
-    /// <param name="tree">Whether the part is the tree table.</param>
+    /// <param name="part">The part: table, tree, or grid.</param>
     /// <returns>A task that completes when the test ends.</returns>
     [UiTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task FixedHeightFrame_MakesOnlyTheRowsAndColumnsItShows(bool tree)
+    [InlineData("table")]
+    [InlineData("tree")]
+    [InlineData("grid")]
+    public async Task FixedHeightFrame_MakesOnlyTheRowsAndColumnsItShows(string part)
     {
         int made = 0;
         NodeHandle cell = default;
@@ -520,7 +521,7 @@ public sealed class FluentTableTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
                 (
-                    tree
+                    part == "tree"
                         ? Fluent.TreeTable(
                             rows,
                             static i => i,
@@ -531,7 +532,8 @@ public sealed class FluentTableTests
                             selection,
                             static i => $"r{i}"
                         )
-                        : Fluent.Table(rows, static i => i, columns, selection)
+                    : part == "grid" ? Fluent.DataGrid(rows, static i => i, columns, selection)
+                    : Fluent.Table(rows, static i => i, columns, selection)
                 )
                     .Width(400)
                     .Height(600),
