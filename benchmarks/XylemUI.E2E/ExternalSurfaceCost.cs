@@ -41,7 +41,15 @@ internal static unsafe class ExternalSurfaceCost
         SynchronizationContext.SetSynchronizationContext(context);
         _ = timeBeginPeriod(1);
         int count = form == "plots" ? 12 : 1;
-        using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(form == "plots" ? width * 4 : width + 600, height * 3, useWarp: false);
+
+        // As large as what is shown, as a window is: 4 columns of 3 plots, or the widest size of a picture that grows by up to 500.
+        (int across, int down) = form switch
+        {
+            "plots" => (width * 4, height * 3),
+            "resize" => (width + 500, height),
+            _ => (width, height),
+        };
+        using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(across, down, useWarp: false);
         using var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer());
         var tree = new UiTree();
         NodeHandle root = tree.CreateNode(new LayoutStyle());
@@ -77,7 +85,7 @@ internal static unsafe class ExternalSurfaceCost
                         long start = Stopwatch.GetTimestamp();
                         if (form == "resize")
                         {
-                            plot.Resize(surfaces[0].SizeNow.Width);
+                            plot.Resize(surfaces[0].SizeNow.Width, height);
                         }
 
                         plot.Draw(frameNumber);
@@ -226,7 +234,7 @@ internal static unsafe class ExternalSurfaceCost
     }
 
     // The number whose low 16 bits are in the color, the newest one drawn or one shortly before it.
-    private static long Newest(Color pixel, long newest)
+    internal static long Newest(Color pixel, long newest)
     {
         long number = (newest & ~0xFFFFL) | (long)pixel.R | ((long)pixel.G << 8);
         return number > newest ? number - 0x10000 : number;
@@ -256,19 +264,19 @@ internal static unsafe class ExternalSurfaceCost
     }
 
     // One surface's three textures, which the app goes round.
-    private sealed class Plot
+    internal sealed class Plot
     {
         private readonly AppDevice _app;
         private readonly ExternalSurface _surface;
         private readonly AppTexture[] _textures = new AppTexture[3];
-        private readonly int _height;
+        private int _height;
         private int _width;
         private int _next;
 
         public Plot(AppDevice app, ExternalSurface surface, int width, int height)
         {
-            (_app, _surface, _height) = (app, surface, height);
-            Resize(width);
+            (_app, _surface) = (app, surface);
+            Resize(width, height);
         }
 
         // When the drawing of each picture began.
@@ -280,18 +288,21 @@ internal static unsafe class ExternalSurfaceCost
 
         public List<double> Imports { get; } = [];
 
-        public void Resize(int width)
+        // Whether there is a size to draw at, which a surface that is not laid out yet does not have.
+        public bool HasSize => _width > 0;
+
+        public void Resize(int width, int height)
         {
-            if (width == _width || width == 0)
+            if ((width == _width && height == _height) || width == 0 || height == 0)
             {
                 return;
             }
 
-            _width = width;
+            (_width, _height) = (width, height);
             for (int i = 0; i < _textures.Length; i++)
             {
                 _textures[i]?.Release();
-                _textures[i] = new AppTexture(_app, _surface, width, _height, Imports);
+                _textures[i] = new AppTexture(_app, _surface, width, height, Imports);
             }
         }
 
@@ -371,7 +382,7 @@ internal static unsafe class ExternalSurfaceCost
     }
 
     // The app's device, and a shader that covers a texture and loops, which sets how long the GPU takes.
-    private sealed class AppDevice
+    internal sealed class AppDevice
     {
         private const string Hlsl = """
             cbuffer C : register(b0) { uint Loops; uint Number; float2 Pad; };
