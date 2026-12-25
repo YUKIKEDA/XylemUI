@@ -1,8 +1,8 @@
 # Measures the widget windows of row M1b (Issue #1769) in the apps built by build.ps1: XylemUI, Avalonia, Flutter, and GPUI, each
 # with --buttons (1,000 buttons) and --texts (10,000 Japanese text leaves), in the same window and by the same definitions
 # (.cursor/rules/bench.mdc). Three parts, each in rounds that interleave the apps and change which runs first:
-#   size     each window's client area, read once from the OS; a window that is not 1,860 x 980 stops the script, since every
-#            figure after it would compare windows of different sizes
+#   size     each window's client area and DPI, read once from the OS; a window whose client area is not 1,860 x 980 at 96 DPI
+#            scaled by its DPI stops the script, since every figure after it would compare windows of different sizes
 #   external startup to the marker on the screen, idle CPU and memory (XylemUI.E2E external, M1a's definitions)
 #   keys     input to display (XylemUI.E2E input-latency): the space key (the marker alone), T in --buttons (the theme switch),
 #            and C in --texts (every text changed); the scene's key switches the marker in the same handler as its change
@@ -14,7 +14,8 @@
 # window would open less than 20 s before that time, of the next day when it is earlier than the start, so that a run keeps to
 # the window of time it was given.
 # The key runs click once on each app's window and send it keys: nobody uses the machine while they run. Run it at a monitor
-# at 100 %: the sizes are logical pixels, and Flutter's runner adds its frame at 96 DPI (build.ps1).
+# at any scale: each app fills the same number of pixels, and every line of the results carries the scale (dpi / 96), so the
+# figures say which scale they are for. The owner's monitor runs at 125 % (2026-12-25).
 param(
     [Parameter(Mandatory = $true)][string]$Built,
     [Parameter(Mandatory = $true)][string]$PresentMon,
@@ -57,6 +58,8 @@ public struct Point { public int X, Y; }
 public static extern bool ClientToScreen(System.IntPtr window, ref Point point);
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern bool SetForegroundWindow(System.IntPtr window);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern uint GetDpiForWindow(System.IntPtr window);
 '@
 # Per-monitor aware v2, so that the client area reads in the monitor's pixels, not scaled to 96 DPI.
 [void][Widgets.Native]::SetProcessDpiAwarenessContext([IntPtr]-4)
@@ -83,6 +86,7 @@ function Read-ClientSize([string]$App, [string]$Arguments, [string]$Picture) {
         [void][Widgets.Native]::GetClientRect($process.MainWindowHandle, [ref]$rect)
         $width = $rect.Right - $rect.Left
         $height = $rect.Bottom - $rect.Top
+        $dpi = [Widgets.Native]::GetDpiForWindow($process.MainWindowHandle)
         if ($Picture) {
             # The scene has drawn by now in every app (10,000 texts take well under 3 s); the window is brought to the front first.
             [void][Widgets.Native]::SetForegroundWindow($process.MainWindowHandle)
@@ -101,7 +105,7 @@ function Read-ClientSize([string]$App, [string]$Arguments, [string]$Picture) {
             }
         }
 
-        return @($width, $height, $took)
+        return @($width, $height, $took, $dpi)
     }
     finally {
         if (-not $process.HasExited) { $process.Kill() }
@@ -120,6 +124,12 @@ if ($Check) {
     $pictures = New-Item -ItemType Directory -Force (Join-Path $Built 'check')
 }
 
+# Puts the scale the size part read into a line XylemUI.E2E wrote, first.
+function Add-Scale($Lines) {
+    return @($Lines | ForEach-Object { if ("$_".StartsWith('{')) { '{"scale":' + $script:scale + ',' + "$_".Substring(1) } else { $_ } })
+}
+
+$script:scale = $null
 $wrongSizes = @()
 $shell = New-Object -ComObject Shell.Application
 $shell.MinimizeAll()
@@ -128,11 +138,16 @@ try {
         foreach ($app in $apps) {
             $picture = if ($Check) { Join-Path $pictures "$($app.Name)$($scene.Flag).png" } else { $null }
             $size = Read-ClientSize $app.App ($app.Prefix + $scene.Flag) $picture
-            $line = [ordered]@{ scenario = 'widgets-size'; name = $app.Name; scene = $scene.Flag; width = $size[0]; height = $size[1]; shown_s = $size[2] } | ConvertTo-Json -Compress
+            $dpi = [int]$size[3]
+            if ($null -eq $script:scale) { $script:scale = $dpi / 96 }
+            $line = [ordered]@{ scenario = 'widgets-size'; name = $app.Name; scene = $scene.Flag; width = $size[0]; height = $size[1]; dpi = $dpi; scale = $dpi / 96; shown_s = $size[2] } | ConvertTo-Json -Compress
             $line | Add-Content -Path $results -Encoding utf8
             Write-Host $line
-            if ($size[0] -ne 1860 -or $size[1] -ne 980) {
-                $wrong = "$($app.Name) $($scene.Flag) has a client area of $($size[0]) x $($size[1]), not 1860 x 980."
+            # The client area at 96 DPI scaled as Windows scales it (MulDiv rounds to the nearest pixel).
+            $wantWidth = [math]::Floor((1860 * $dpi + 48) / 96)
+            $wantHeight = [math]::Floor((980 * $dpi + 48) / 96)
+            if ($size[0] -ne $wantWidth -or $size[1] -ne $wantHeight -or $dpi / 96 -ne $script:scale) {
+                $wrong = "$($app.Name) $($scene.Flag) has a client area of $($size[0]) x $($size[1]) at $dpi DPI, not $wantWidth x $wantHeight at the first window's scale $($script:scale)."
                 # -Check reads every window before it stops, so that one short check shows all of them.
                 if (-not $Check) { throw $wrong }
                 $wrongSizes += $wrong
@@ -153,7 +168,7 @@ try {
                 Write-Host "==> round $round, $($app.Name) $($scene.Flag) external"
                 $line = & $e2e external --presentmon $PresentMon --app $app.App --name "$($app.Name) $($scene.Flag)" --runs 1 --app-args $arguments @($app.Frames)
                 if ($LASTEXITCODE -ne 0) { throw "external failed for $($app.Name) $($scene.Flag) with exit code $LASTEXITCODE." }
-                $line | Add-Content -Path $results -Encoding utf8
+                Add-Scale $line | Add-Content -Path $results -Encoding utf8
             }
 
             foreach ($key in $scene.Keys) {
@@ -163,7 +178,7 @@ try {
                     Write-Host "==> round $round, $($app.Name) $($scene.Flag) key $key"
                     $line = & $e2e input-latency --presentmon $PresentMon --app $app.App --name "$($app.Name) $($scene.Flag)" --presses $Presses --key $key --app-args $arguments
                     if ($LASTEXITCODE -ne 0) { throw "input-latency failed for $($app.Name) $($scene.Flag) $key with exit code $LASTEXITCODE." }
-                    $line | Add-Content -Path $results -Encoding utf8
+                    Add-Scale $line | Add-Content -Path $results -Encoding utf8
                 }
             }
         }
