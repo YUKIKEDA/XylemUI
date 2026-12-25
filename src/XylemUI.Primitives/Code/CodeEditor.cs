@@ -530,7 +530,8 @@ internal sealed class CodeEditor
         ReadOnlySpan<char> text = Read(from, Math.Max(from, to));
         if (from > start)
         {
-            int space = text[..(offset - from)].IndexOf(' ');
+            // Only a space in the far half: from after one next to the position, there would be nothing left before it to read.
+            int space = text[..((offset - from) / 2)].IndexOf(' ');
             int skip =
                 space >= 0 ? space + 1
                 : char.IsLowSurrogate(text[0]) ? 1
