@@ -54,6 +54,17 @@ internal static unsafe class UiaPart
                 _ = host.Window.PumpUntil(static () => false, TimeSpan.FromSeconds(1));
                 host.Window.OnTab = null;
                 Console.WriteLine($"tabin foreground={foreground} sent={foreground}");
+
+                // The page's own focus, which UIA does not show (WinUI 3's UIA focus stays on its bridge too): the element that has
+                // it, its text, and whether the page's document has the focus. A second Tab goes on inside the page.
+                ReportActive(host, "tabin_active");
+
+                if (foreground && host.Window.Activate())
+                {
+                    SendTab();
+                    _ = host.Window.PumpUntil(static () => false, TimeSpan.FromSeconds(1));
+                    ReportActive(host, "tabin_active_second");
+                }
             }
             else if (Environment.GetEnvironmentVariable("NV0_FOCUS") == "1")
             {
@@ -113,6 +124,15 @@ internal static unsafe class UiaPart
             OverrideHost.Detach(host.Window);
             AccessKitTree.Detach(host.Window);
         }
+    }
+
+    private const string ActiveScript =
+        "(() => { const e = document.activeElement; return (e ? e.tagName + '|' + (e.getAttribute('aria-label') || e.textContent || '') : 'none') + '|hasFocus=' + document.hasFocus(); })()";
+
+    private static void ReportActive(WebViewHost host, string name)
+    {
+        string? active = host.View.Run(ActiveScript, TimeSpan.FromSeconds(5));
+        Console.WriteLine($"{name} {active ?? "null"}");
     }
 
     private static void SendTab()
