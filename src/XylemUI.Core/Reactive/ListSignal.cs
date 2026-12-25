@@ -457,13 +457,13 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
 
     // The rows that the listeners change before the readers are marked have this write as their reason too, when the developer tools
     // record the reasons.
-    private static bool HoldWrite() => ReactiveRuntime.Changes is { } log && DevToolsSupport.IsSupported && log.Hold();
+    private static bool HoldWrite() => ChangeLog.Current is { } log && DevToolsSupport.IsSupported && log.Hold();
 
     private static void ReleaseWrite(bool held)
     {
         if (held && DevToolsSupport.IsSupported)
         {
-            ReactiveRuntime.Changes?.Release(held);
+            ChangeLog.Current?.Release(held);
         }
     }
 

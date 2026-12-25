@@ -35,12 +35,6 @@ public static class ReactiveRuntime
     internal static Computation? Current { get; set; }
 
     /// <summary>
-    /// Gets or sets the recording of why nodes are drawn again, while the developer tools ask for it (design §12.6);
-    /// <see langword="null"/> for none.
-    /// </summary>
-    internal static ChangeLog? Changes { get; set; }
-
-    /// <summary>
     /// Gets the number of stabilization cycles run so far. Tests use it to see in which cycle an effect ran.
     /// </summary>
     internal static ulong CycleCount { get; private set; }

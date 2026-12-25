@@ -283,9 +283,9 @@ public sealed class DevToolsInvalidationsTests
 
         Assert.Equal("failed", await second.ErrorOfAsync(Start));
         Assert.Equal("failed", await second.ErrorOfAsync(Stop));
-        Assert.NotNull(ReactiveRuntime.Changes);
+        Assert.NotNull(ChangeLog.Current);
         await first.DisposeAsync();
-        while (ReactiveRuntime.Changes is not null)
+        while (ChangeLog.Current is not null)
         {
             await Task.Delay(1, TestContext.Current.CancellationToken);
         }
@@ -318,7 +318,7 @@ public sealed class DevToolsInvalidationsTests
 
         color.Set(Blue);
         await clock.PassAsync();
-        while (ReactiveRuntime.Changes is not null)
+        while (ChangeLog.Current is not null)
         {
             await Task.Delay(1, TestContext.Current.CancellationToken);
         }
@@ -357,7 +357,7 @@ public sealed class DevToolsInvalidationsTests
         var cli = new Cli(FakeApp.Finder(tools.Name), output, errors, TimeProvider.System, folder, null);
 
         Task<int> run = cli.RunAsync(["invalidations", "--for", "1"], TestContext.Current.CancellationToken);
-        while (ReactiveRuntime.Changes is null && !run.IsCompleted)
+        while (ChangeLog.Current is null && !run.IsCompleted)
         {
             await Task.Delay(1, TestContext.Current.CancellationToken);
         }

@@ -132,7 +132,7 @@ internal sealed class AnimationClock(UiTree tree)
         }
 
         Ticking = true;
-        ChangeLog? log = DevToolsSupport.IsSupported ? ReactiveRuntime.Changes : null;
+        ChangeLog? log = DevToolsSupport.IsSupported ? ChangeLog.Current : null;
         ChangeSource before = log?.Enter(ChangeSource.Animation) ?? ChangeSource.None;
         try
         {

@@ -86,7 +86,7 @@ public sealed class Effect : Computation, IDisposable
     /// </summary>
     internal void StopForDispose()
     {
-        if (ReactiveRuntime.Changes is { } log && DevToolsSupport.IsSupported)
+        if (ChangeLog.Current is { } log && DevToolsSupport.IsSupported)
         {
             log.Forget(this);
         }
@@ -109,7 +109,7 @@ public sealed class Effect : Computation, IDisposable
     /// <inheritdoc />
     internal override void MarkDirty()
     {
-        if (ReactiveRuntime.Changes is { } log && DevToolsSupport.IsSupported && !IsDisposed)
+        if (ChangeLog.Current is { } log && DevToolsSupport.IsSupported && !IsDisposed)
         {
             log.Reach(this);
         }
@@ -142,7 +142,7 @@ public sealed class Effect : Computation, IDisposable
             return;
         }
 
-        if (ReactiveRuntime.Changes is { } log && DevToolsSupport.IsSupported)
+        if (ChangeLog.Current is { } log && DevToolsSupport.IsSupported)
         {
             RunRecorded(log);
         }

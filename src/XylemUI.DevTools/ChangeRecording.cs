@@ -36,7 +36,7 @@ internal sealed class ChangeRecording(InspectedWindow window, TimeProvider time)
     /// </summary>
     /// <exception cref="DevToolsException">Another recording goes on.</exception>
     public void Start() =>
-        ReactiveRuntime.Changes = ReactiveRuntime.Changes is null
+        ChangeLog.Current = ChangeLog.Current is null
             ? Log
             : throw new DevToolsException(DevToolsError.Failed, "The app is being recorded for another request.");
 
@@ -46,9 +46,9 @@ internal sealed class ChangeRecording(InspectedWindow window, TimeProvider time)
     /// <param name="atLimit">Whether it ends by itself.</param>
     public void Stop(bool atLimit = false)
     {
-        if (ReactiveRuntime.Changes == Log)
+        if (ChangeLog.Current == Log)
         {
-            ReactiveRuntime.Changes = null;
+            ChangeLog.Current = null;
             _length = Length;
             ReachedLimit = atLimit;
         }

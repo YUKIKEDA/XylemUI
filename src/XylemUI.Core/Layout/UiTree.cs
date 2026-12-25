@@ -28,8 +28,8 @@ internal sealed partial class UiTree
     private MeasureCache[] _measures = new MeasureCache[256];
     private OverflowMemo[] _overflows = new OverflowMemo[256];
 
-    // The line of the app that made each node, by its slot; empty without the developer tools.
-    private ChangePlace?[] _places = [];
+    // The line of the app that made each node, by its slot; null when no lines are kept, as without the developer tools.
+    private ChangePlace?[]? _places;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="UiTree"/> class.
@@ -52,6 +52,10 @@ internal sealed partial class UiTree
         Animations = new AnimationClock(this);
         Popups = new OverlayPopupHost(this);
         CachedImages = new WindowImageCache(Images, this);
+        if (DevToolsSupport.IsSupported && AppCode.RecordsNodes)
+        {
+            _places = [];
+        }
     }
 
     /// <summary>
@@ -1647,7 +1651,7 @@ internal sealed partial class UiTree
 
         // A slot used again would keep the freed node's edges as known (design §3.4.1).
         _overflows[handle.Index] = default;
-        if (DevToolsSupport.IsSupported && AppCode.RecordsNodes)
+        if (_places is not null && DevToolsSupport.IsSupported)
         {
             KeepPlace(handle);
         }
@@ -1660,12 +1664,12 @@ internal sealed partial class UiTree
     /// </summary>
     /// <param name="node">The node, which is alive.</param>
     /// <returns>The line, or <see langword="null"/> when XylemUI made it by itself, or the tools do not run.</returns>
-    internal ChangePlace? PlaceOf(NodeHandle node) => node.Index < _places.Length ? _places[node.Index] : null;
+    internal ChangePlace? PlaceOf(NodeHandle node) => _places is { } places && node.Index < places.Length ? places[node.Index] : null;
 
     // By the slot alone: the node that takes a freed one writes its own place over the last.
     private void KeepPlace(NodeHandle node)
     {
-        if (node.Index >= _places.Length)
+        if (node.Index >= _places!.Length)
         {
             Array.Resize(ref _places, Math.Max(_places.Length * 2, node.Index + 1));
         }

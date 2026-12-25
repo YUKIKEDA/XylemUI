@@ -236,7 +236,7 @@ public sealed class ScrollState : IScrollable
             return false;
         }
 
-        ChangeLog? log = DevToolsSupport.IsSupported ? ReactiveRuntime.Changes : null;
+        ChangeLog? log = DevToolsSupport.IsSupported ? ChangeLog.Current : null;
         ChangeSource before = log?.Enter(ChangeSource.Scroll) ?? ChangeSource.None;
         try
         {

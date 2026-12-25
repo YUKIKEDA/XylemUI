@@ -48,6 +48,12 @@ internal sealed class ChangeLog(UiTree tree, FrameLog? frames)
     private ChangeSource _source;
 
     /// <summary>
+    /// Gets or sets the recording that runs; <see langword="null"/> for none. Here, in a class with no static constructor: a publish
+    /// without the developer tools then leaves out the reads before their switch too.
+    /// </summary>
+    internal static ChangeLog? Current { get; set; }
+
+    /// <summary>
     /// Gets the window's tree.
     /// </summary>
     internal UiTree Tree { get; } = tree;

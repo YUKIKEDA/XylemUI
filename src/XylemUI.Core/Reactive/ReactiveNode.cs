@@ -55,7 +55,7 @@ public abstract class ReactiveNode
     /// </summary>
     private protected void MarkReadersOfWrite()
     {
-        if (ReactiveRuntime.Changes is { } log && DevToolsSupport.IsSupported)
+        if (ChangeLog.Current is { } log && DevToolsSupport.IsSupported)
         {
             log.BeginWrite();
             MarkObserversDirty();

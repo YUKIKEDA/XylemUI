@@ -157,7 +157,7 @@ public sealed class Computed<T> : Computation, IReadOnlySignal<T>, IDisposable
     {
         // One that is dirty has marked its readers already. A recording of the developer tools goes on to them once a write, to tell them
         // of this one too.
-        bool passes = ReactiveRuntime.Changes is { } log && DevToolsSupport.IsSupported && log.Pass(this);
+        bool passes = ChangeLog.Current is { } log && DevToolsSupport.IsSupported && log.Pass(this);
         if (IsDisposed || (Status == ComputationStatus.Dirty && !passes))
         {
             return;

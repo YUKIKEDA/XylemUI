@@ -41,7 +41,7 @@ internal static class Invalidation
     /// <param name="kind">The kind of change.</param>
     public static void Invalidate(UiTree tree, NodeHandle node, ChangeKind kind)
     {
-        if (ReactiveRuntime.Changes is { } log && DevToolsSupport.IsSupported)
+        if (ChangeLog.Current is { } log && DevToolsSupport.IsSupported)
         {
             log.Add(tree, node, ChangeLog.NameOf(kind));
         }
@@ -151,7 +151,7 @@ internal static class Invalidation
     /// <param name="flags">The stages the change needs.</param>
     public static void MarkDirty(UiTree tree, NodeHandle origin, DirtyFlags flags)
     {
-        if (ReactiveRuntime.Changes is { } log && DevToolsSupport.IsSupported)
+        if (ChangeLog.Current is { } log && DevToolsSupport.IsSupported)
         {
             log.Add(tree, origin, ChangeLog.LayoutChange);
         }
@@ -188,7 +188,7 @@ internal static class Invalidation
             tree.Accessibility.MarkChildren(parent);
         }
 
-        if (ReactiveRuntime.Changes is { } log && DevToolsSupport.IsSupported)
+        if (ChangeLog.Current is { } log && DevToolsSupport.IsSupported)
         {
             log.Add(tree, parent, ChangeLog.ChildrenChange);
         }
@@ -205,7 +205,7 @@ internal static class Invalidation
     /// <param name="flags">The stages the change needs.</param>
     internal static void MarkStages(UiTree tree, NodeHandle origin, DirtyFlags flags)
     {
-        if (ReactiveRuntime.Changes is { } log && DevToolsSupport.IsSupported)
+        if (ChangeLog.Current is { } log && DevToolsSupport.IsSupported)
         {
             log.Add(tree, origin, ChangeLog.LayoutChange);
         }

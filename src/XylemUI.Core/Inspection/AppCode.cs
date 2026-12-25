@@ -43,7 +43,7 @@ internal static class AppCode
     private static readonly Dictionary<(string Method, int Offset), ChangePlace> Known = [];
 
     /// <summary>
-    /// Gets or sets a value indicating whether each node of a tree keeps the line that made it (<see cref="UiTree.PlaceOf"/>). The
+    /// Gets or sets a value indicating whether the nodes of the trees made from here on keep the line that made them (<see cref="UiTree.PlaceOf"/>). The
     /// tools set it before the app makes its first node.
     /// </summary>
     internal static bool RecordsNodes { get; set; }
