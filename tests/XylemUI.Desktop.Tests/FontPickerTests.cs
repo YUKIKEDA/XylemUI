@@ -324,12 +324,13 @@ public sealed class FontPickerTests
     ///
     /// Steps:
     /// - Closed: take Verdana out, add Calibri, and raise the change; open the list and read its rows and the box's name.
-    /// - Open: press Down to consolas; add Bahnschrift and take Arial out, and raise the change; read the rows, the open lists, and
-    ///   the focused row.
+    /// - Open: press Down to consolas, the third row; add Bahnschrift and Cambria and take Arial out, and raise the change, which
+    ///   moves consolas to the fourth row; read the rows, the open lists, and the focused row.
     ///
     /// Expected:
     /// - After the first change: Arial, Calibri, consolas, メイリオ, ＭＳ ゴシック; the box still Verdana.
-    /// - After the second: Bahnschrift, Calibri, consolas, メイリオ, ＭＳ ゴシック, one list open, and the focus on consolas.
+    /// - After the second: Bahnschrift, Calibri, Cambria, consolas, メイリオ, ＭＳ ゴシック, one list open, and the focus on consolas, not
+    ///   on Cambria, the third row.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -352,14 +353,19 @@ public sealed class FontPickerTests
         _ = picker.App.Keyboard.Press(Key.Down);
         _ = picker.App.PumpAndSettle();
         string? before = picker.FocusedName();
-        fonts.Families = [.. fonts.Families.Where(family => family.Name != "Arial"), new("Bahnschrift", "Bahnschrift", false)];
+        fonts.Families =
+        [
+            .. fonts.Families.Where(family => family.Name != "Arial"),
+            new("Bahnschrift", "Bahnschrift", false),
+            new("Cambria", "Cambria", false),
+        ];
         fonts.RaiseFontsChanged();
         _ = picker.App.PumpAndSettle();
 
         Assert.Equal(["Arial", "Calibri", "consolas", "メイリオ", "ＭＳ ゴシック"], closed);
         Assert.Equal("Verdana", box);
         Assert.Equal("consolas", before);
-        Assert.Equal(["Bahnschrift", "Calibri", "consolas", "メイリオ", "ＭＳ ゴシック"], picker.RowNames());
+        Assert.Equal(["Bahnschrift", "Calibri", "Cambria", "consolas", "メイリオ", "ＭＳ ゴシック"], picker.RowNames());
         Assert.Equal((1, "consolas"), (picker.App.Popups.Count, picker.FocusedName()));
     }
 
