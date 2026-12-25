@@ -20,7 +20,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     private static readonly Func<Key, Rune> UsKeys = static key => UsKeyboard.UnnamedCharOf(key);
 
     private readonly HeadlessOptions _options;
-    private readonly TestFontProvider _fonts = new();
+    private readonly IFontProvider _fonts;
     private readonly TextContext _text;
 
     // The atlas's one rasterizer, which the atlas leaves to the app that made it (GlyphAtlas.Dispose).
@@ -46,6 +46,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     {
         _options = options;
         _dispatcher = HeadlessSession.Dispatcher;
+        _fonts = options.Fonts?.Invoke() ?? new TestFontProvider();
         _text = new TextContext(_fonts);
         _settings = new HeadlessSettings(options);
         _renderer = options.Renderer?.Invoke();
@@ -92,7 +93,7 @@ public sealed class HeadlessApp : IAsyncDisposable
             (_rasterizer as IDisposable)?.Dispose();
             _renderer?.Dispose();
             _text.Dispose();
-            _fonts.Dispose();
+            (_fonts as IDisposable)?.Dispose();
             throw;
         }
 
@@ -1006,7 +1007,7 @@ public sealed class HeadlessApp : IAsyncDisposable
             (_rasterizer as IDisposable)?.Dispose();
             _renderer?.Dispose();
             _text.Dispose();
-            _fonts.Dispose();
+            (_fonts as IDisposable)?.Dispose();
         }
     }
 }

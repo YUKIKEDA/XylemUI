@@ -57,6 +57,7 @@ internal static class PrimitiveGroups
     private const int FlipViewRows = 37;
     private const int TabOverviewRows = 38;
     private const int ShortcutInputRows = 39;
+    private const int DataGridRows = 40;
 
     private static readonly Lock Gate = new();
 
@@ -96,6 +97,7 @@ internal static class PrimitiveGroups
     private static bool _flipView;
     private static bool _tabOverview;
     private static bool _shortcutInput;
+    private static bool _dataGrid;
 
     private static bool _breadcrumbBarActions;
     private static bool _calendarActions;
@@ -104,6 +106,7 @@ internal static class PrimitiveGroups
     private static bool _colorAreaActions;
     private static bool _commandBarActions;
     private static bool _commandBarFlyoutActions;
+    private static bool _dataGridActions;
     private static bool _dialogActions;
     private static bool _dropDownButtonActions;
     private static bool _editableLabelActions;
@@ -176,6 +179,7 @@ internal static class PrimitiveGroups
         FlipView();
         TabOverview();
         ShortcutInput();
+        DataGrid();
     }
 
     /// <summary>
@@ -227,6 +231,7 @@ internal static class PrimitiveGroups
             (FlipViewRows, PrimitiveKeyBindings.AddFlipView),
             (TabOverviewRows, PrimitiveKeyBindings.AddTabOverview),
             (ShortcutInputRows, PrimitiveKeyBindings.AddShortcutInput),
+            (DataGridRows, PrimitiveKeyBindings.AddDataGrid),
         ];
         if (reverse)
         {
@@ -638,6 +643,26 @@ internal static class PrimitiveGroups
     }
 
     /// <summary>
+    /// Registers the group of the actions of <c>DataGrid</c> once a process: its rows are a list's too, and its Control with Home and
+    /// End are the list's actions, so it registers the list's group with its own.
+    /// </summary>
+    internal static void DataGrid()
+    {
+        if (!Volatile.Read(ref _dataGrid))
+        {
+            Register(ref _dataGrid, static () =>
+            {
+                ListActions();
+                TreeActions();
+                ColumnViewActions();
+                DataGridActions();
+                Rows(ListBoxRows, PrimitiveKeyBindings.AddListBox);
+                Rows(DataGridRows, PrimitiveKeyBindings.AddDataGrid);
+            });
+        }
+    }
+
+    /// <summary>
     /// Registers the group of the actions of <c>TabStrip</c> once a process.
     /// </summary>
     internal static void TabStrip()
@@ -842,6 +867,8 @@ internal static class PrimitiveGroups
     private static void ColumnViewActions() => Table(ref _columnViewActions, XylemUI_PrimitivesActions.RegisterColumnViewActions);
 
     private static void ColorAreaActions() => Table(ref _colorAreaActions, XylemUI_PrimitivesActions.RegisterColorAreaActions);
+
+    private static void DataGridActions() => Table(ref _dataGridActions, XylemUI_PrimitivesActions.RegisterDataGridActions);
 
     private static void CommandBarActions() => Table(ref _commandBarActions, XylemUI_PrimitivesActions.RegisterCommandBarActions);
 
