@@ -313,16 +313,26 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     public Vector2 ChildOffset { get; set; }
 
     /// <summary>
-    /// Gets or sets how a box that zooms scales its children (design §7, "Gestures"): 1 for any other node.
+    /// Gets or sets how a box that zooms scales its children (design §7, "Gestures"): 1 for any other node. It is on the side object,
+    /// as few boxes zoom.
     /// </summary>
-    public float ChildScale { get; set; } = 1;
+    public float ChildScale
+    {
+        get => More?.ChildScale ?? 1;
+        set => SetChildScale(value);
+    }
 
     /// <summary>
     /// Gets or sets how far a box that zooms moves its children besides its scroll position: the start of its padding box times one
     /// less the factor, plus the room the smaller content leaves. A child's point p is at p × <see cref="ChildScale"/> +
-    /// <see cref="ChildShift"/> + <see cref="ChildOffset"/> in the node's border box; zero for a node that does not zoom.
+    /// <see cref="ChildShift"/> + <see cref="ChildOffset"/> in the node's border box; zero for a node that does not zoom. It is on the
+    /// side object, as <see cref="ChildScale"/>.
     /// </summary>
-    public Vector2 ChildShift { get; set; }
+    public Vector2 ChildShift
+    {
+        get => More?.ChildShift ?? default;
+        set => SetChildShift(value);
+    }
 
     /// <summary>
     /// Gets or sets the largest scroll position of a box that scrolls, or zero for a node that does not.
@@ -787,6 +797,22 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
         }
     }
 
+    private void SetChildScale(float value)
+    {
+        if (More is not null || value != 1)
+        {
+            MoreOf().ChildScale = value;
+        }
+    }
+
+    private void SetChildShift(Vector2 value)
+    {
+        if (More is not null || value != default)
+        {
+            MoreOf().ChildShift = value;
+        }
+    }
+
     private void SetLive(SemanticsLive value)
     {
         if (More is not null || value != SemanticsLive.Inherit)
@@ -893,8 +919,8 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
 }
 
 /// <summary>
-/// The values row AX1 added to a node of the accessibility tree (design §4.4.1, "The shape AX1 adds"), apart from the node, so that a
-/// node that takes none of them is the size it was before: see <see cref="AccessibilityNode.More"/>. Each value's default is "none".
+/// The values row AX1 added to a node of the accessibility tree (design §4.4.1, "The shape AX1 adds"), and the zoom's of row I2, apart
+/// from the node, so that a node that takes none of them is the size it was before: see <see cref="AccessibilityNode.More"/>. Each value's default is "none".
 /// </summary>
 internal sealed class AccessibilityNodeMore
 {
@@ -902,6 +928,16 @@ internal sealed class AccessibilityNodeMore
     /// Gets or sets the level, from 0; -1 for none.
     /// </summary>
     public int Level { get; set; } = -1;
+
+    /// <summary>
+    /// Gets or sets how a box that zooms scales its children; 1 for none.
+    /// </summary>
+    public float ChildScale { get; set; } = 1;
+
+    /// <summary>
+    /// Gets or sets how far a box that zooms moves its children besides its scroll position; zero for none.
+    /// </summary>
+    public Vector2 ChildShift { get; set; }
 
     /// <summary>
     /// Gets or sets the live setting written; <see cref="SemanticsLive.Inherit"/> for none.
