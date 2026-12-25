@@ -3148,9 +3148,9 @@ public sealed record TabOverviewOptions<T>
   | 選んだ印 | 幅 4、高さ 20 | Fluent v9 の `sharedNavStyles.styles.ts` 12〜13 行目 |
   | 上の形の区切り、見出しの余白 | 幅 1・高さ 24・余白 3,0,4,0、見出しの左右の余白 12 | Fluent v9 に上の形が無く、WinUI の `NavigationView/NavigationView.xaml` 589〜595 行目と `NavigationView_themeresources.xaml` 224・230・249 行目（設計の 3 つ目の PR #1352 の問い 6 で決定） |
   | PipsPager の点 | 8 × 8、選んだ点は幅 16 | Fluent v9 の Carousel の点（`react-carousel/library/src/components/CarouselNavButton/useCarouselNavButtonStyles.styles.ts` 20〜21 行目の `spacingHorizontalS`・`spacingVerticalS`、66・75 行目の `spacingHorizontalL`） |
-  | PagerControl | WinUI の値 | WinUI の `PagerControl` の themeresources（行は実装の PR の前にこの表へ書く） |
+  | PagerControl | 下の「PagerControl の見た目」 | WinUI の `PagerControl` |
   | BreadcrumbBar | 下の「BreadcrumbBar の見た目」 | Fluent v9 の `react-breadcrumb` |
-  | ステータスバー | Fluent 2 のトークン | 線、余白、文字の大きさのトークンから組み、どのトークンから作ったかを書く |
+  | ステータスバー | 下の「ステータスバーの見た目」 | Fluent 2 のトークン |
 
   - **NavigationView の見た目（実装の 9a。問い 1〜12 は 2026-12-22 にオーナーが決定。1〜8 は [Issue #1258 のコメント 7947844816](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7947844816)、9〜12 は [同 7948040131](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7948040131)）:** 下の行番号は、fluentui f9720c35 の `react-nav/library/src/components/sharedNavStyles.styles.ts`（S）と、microsoft-ui-xaml 3f2cbed9 の `NavigationView/NavigationView_themeresources.xaml`（N）である
 
@@ -3215,6 +3215,34 @@ public sealed record TabOverviewOptions<T>
     - ハイコントラストで重ねた項目と押している項目は、subtle のボタンと同じく、地を HighlightText、文字と太さ 1 の枠を Highlight にする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7957714676)、2026-12-23）。枠は左右の余白の内側に入れ、項目の幅は変えない。WinUI は文字の色だけを Highlight に変える（`BreadcrumbBar_themeresources.xaml` 72〜73 行目）
     - 山形の色は colorNeutralForeground1 である。区切りは色を持たず（`useBreadcrumbDividerStyles.styles.ts` 14〜28 行目）、FluentProvider の文字の色を継ぐので、継承から導いた値である
     - 「…」の一覧は `Fluent.MenuList` と `MenuItem` と同じ見た目にする（問い 8）
+  - **PipsPager の見た目（実装の 9b。色は [Issue #1258 のコメント 7950336670](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7950336670)、ハイコントラストは [同 7955396904](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7955396904) で決定）:** 点は fluentui f9720c35 の `react-carousel/library/src/components/CarouselNavButton/useCarouselNavButtonStyles.styles.ts`、前後のボタンは Fluent v9 に無いので microsoft-ui-xaml 3f2cbed9 の `PipsPager/PipsPager_themeresources.xaml` の値である
+
+    | 値 | 数 | 写す元 |
+    | --- | --- | --- |
+    | 点を囲む枠 | 24 × 24、角は borderRadiusMedium | Fluent v9 の点 8 と余白 8 |
+    | 点 | 8 × 8 の丸、colorNeutralForeground1。不透明度 0.6、ホバー 0.75、押下 1 | 同 20〜21 行目 |
+    | 選んだ点 | 並びの向きに 16、幅の向きに 8。不透明度 1、ホバー 0.75、押下 0.65 | 同 66・75 行目 |
+    | 選んだ点の色 | 既定は文字の色。`PipsPagerAppearance.Brand` は colorCompoundBrandBackground とその Hover・Pressed | 決定（型の名前は [7959799728](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7959799728)。Fluent v9 の `CarouselNav.types.ts` 17 行目も `appearance` と呼ぶ） |
+    | 前後のボタン | 24 × 24、字形 8、押下で 0.875 倍。色は点と同じ | WinUI |
+
+    - 選んだ点は枠の中で伸びるので、選択が変わってもほかの点は動かない
+    - **ハイコントラスト:** ふだんの点は ButtonFace の上の ButtonText、選んだ点・ホバー・押下は枠を Highlight で塗って点を HighlightText にする。使えない点は ButtonFace の上の GrayText である。前後のボタンは、ホバーと押下で字形と枠線が Highlight になり、地は変わらない。塗る枠は上の 24 × 24 で、WinUI の点の枠（横の並びで 12 × 24、縦で 24 × 12。同 94〜97 行目）より広い（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1610#issuecomment-7973581658)、2026-12-23）。Fluent v9 の選んだ点は長さ 16 なので、幅 12 の枠からはみ出す
+  - **PagerControl の見た目（実装の 9b）:** Fluent v9 に無いので、寸法は microsoft-ui-xaml 3f2cbed9 の `PagerControl/PagerControl.xaml`（X）と `PagerControl_themeresources.xaml`（R）から、色は Fluent の subtle のボタンから取る
+
+    | 値 | 数 | 写す元 |
+    | --- | --- | --- |
+    | 端と前後のボタン | 40 × 40、地は透明 | R 40〜85 行目 |
+    | そのアイコン | 20（Fluent の `Previous`・`ChevronLeft`・`ChevronRight`・`Next`） | WinUI より Fluent v9 の値を先に使う決まりによる。Fluent v9 の CarouselButton は、山形を subtle のボタンの既定の大きさ（medium）に入れる（`react-carousel/library/src/components/CarouselButton/useCarouselButton.tsx` 99〜117 行目、fluentui f9720c35）。medium のボタンのアイコンは 20（`useButtonStyles.styles.ts` 126〜136 行目）。X 146・147・171・172 行目は大きさを書いていない |
+    | 省略記号 | Fluent の `MoreHorizontal` を大きさ 20、colorNeutralForeground2、幅は最小 32 の中央。色は決定（[7973581658](https://github.com/YUKIKEDA/XylemUI/pull/1610#issuecomment-7973581658)） | X は `SymbolIcon` の More を使う（`PagerControl.cpp` 734〜738 行目）。大きさと色は書いていない |
+    | 番号のボタン | 最小 32 × 20、間 5 | R 86 行目から |
+    | 番号のボタンの余白 | 11,5,11,6 | `CommonStyles/Button_themeresources.xaml` 152〜168 行目。R のスタイルは余白を書いていない。書いていない値を既定のボタンのスタイルから取るのは、WinUI の仕組みの理解によるもので、ソースで読んだものではない |
+    | 選んだ印 | 高さ 2、角 1、ボタンの下の辺に幅いっぱい。colorCompoundBrandBackground。文字の色と太さは変えない | X 163 行目、`PagerControl.cpp` 692〜733 行目 |
+    | 文字 | body1 | R は書いていない |
+    | ページの欄 | `Fluent.NumberBox`。10 ページ未満は `Fluent.Select`（#1580）で、最小の幅は 64（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1610#issuecomment-7973706189)、2026-12-23） | X 154 行目は欄に幅を書いていないので、既定の `ComboBoxThemeMinWidth` の 64 になる（`controls/dev/ComboBox/ComboBox_themeresources.xaml` 321・571 行目）。Fluent v9 の Dropdown の最小は 250（`useDropdownStyles.styles.ts` 26 行目） |
+
+    - **印の動き:** 印は、前のボタンの位置と幅から選んだボタンの位置と幅へ、300 ms（durationSlow、curveDecelerateMax）で滑る。時間と曲線は決めてある（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1610#issuecomment-7973581658)、2026-12-23）。`Fluent.TabStrip` の選んだ印（行 B3 の Q2）と同じ、Fluent v9 の値である（`useTabAnimatedIndicator.styles.ts` 23〜34 行目）。WinUI は印を `RepositionThemeTransition` で動かすが、時間も曲線もソースに書いていない。番号の並びが入れ替わってボタンが動いた時も、印は描いてあった所から動く（選んだボタンが、そのフレームの layout の箱から描く）。OS が動きを減らす設定の時は、すぐに移る
+    - アプリが `PageButton` で番号のボタンを作る時は、選んだことを見せるのもアプリである。テーマの印は付かない
+  - **ステータスバーの見た目（実装の 9b。[Issue #1258 のコメント 7950336670](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7950336670) で決定）:** 上の辺だけに strokeWidthThin（1）の colorNeutralStroke2 の線を引き、地は colorNeutralBackground3、文字は caption1 の colorNeutralForeground2、余白は左右 spacingHorizontalM（12）、上下 spacingVerticalXS（4）である。文字 1 行で高さ 25 になる
   - WinUI の値だけにする形（開いたペイン 320、`NavigationView.idl` 195〜200 行目。点 12 × 24、`PipsPager_themeresources.xaml` 92〜97 行目）は、行 B1 で写した Fluent v9 のボタンや文字の欄と寸法がそろわない（Q22）
 
 - **測ること（実装の PR。`bench` の規則のとおり、NativeAOT の Release で交互に 3 回以上、各側の最良。段ごとの時間と割り当てを書く）:** 場面は `XylemUI.E2E` に `navigation`・`overflow`・`breadcrumb`・`pager` を作る
@@ -3225,7 +3253,7 @@ public sealed record TabOverviewOptions<T>
   5. **定常のフレームの割り当て 0:** NavigationView の矢印、選択の変化（作り済みの中身へ）、開閉、上の形のあふれ、BreadcrumbBar の左右と幅の変化、PipsPager と PagerControl の矢印と選択のフレーム
   6. **初めて選ぶ項目:** 中身を作る時間と割り当ての数と大きさ（0 にはならないので値を書く）
   7. **中身のスワイプ（Q26）:** 設計の 3 つ目の PR で、Stack が隣のページを描きながら指に付いて動くフレームの時間と割り当て（隠したページの Scope を戻す費用を含む）を測り、入れるかをオーナーに聞く。設計の 3 つ目の PR で試作して測った（`docs/benchmarks/b5-swipe.md`）。指に付いて動くフレームは 344〜398 µs で割り当ては 0、スワイプで新しく増える費用は 2 つ目のページを描く分だけだった。PR #1352 の問い 4 で入れると決めた（2026-12-13）
-  8. **1,000 個の Fluent の部品を作る費用（`theme-follow` を広げる）:** BreadcrumbBar と PipsPager を 1,000 個ずつ作る時間と割り当てと、生きている Scope。BreadcrumbBar は、実装の 9a（PR #1587）が測った（`docs/benchmarks/b5-fluent-navigation.md`）
+  8. **1,000 個の Fluent の部品を作る費用（`theme-follow` を広げる）:** BreadcrumbBar と PipsPager を 1,000 個ずつ作る時間と割り当てと、生きている Scope。BreadcrumbBar は実装の 9a（PR #1587）が、PipsPager は 9b（PR #1610）が測った（`docs/benchmarks/b5-fluent-navigation.md`）
   9. **NativeAOT の実行ファイルの増分:** B5 の部品を使う sample の前後（ILC の map で内訳）。NavigationView の分は、実装の 9a が測った（同じ記録）
   10. **スクロールの範囲を繰り返しに入れる費用（PR の問い 4）:** すべてのスクロールの箱と `VirtualListState` の範囲が同じフレームの繰り返しに入るので、既存の `layout` の場面の `scroll_change`・`scroll_publish`・`scroll_resize`・`scroll_resize_publish`（`docs/benchmarks/v2-scroll.md` と `v3b-scroll-range.md`。`PublishScrollRanges` は v2 の記録で 106.3〜117.3 µs）を、Core の実装の 1 つ目の前と後で交互に測る。範囲を読む Effect が木を変えないフレームで、時間が増えず割り当てが 0 のままであること
   11. **TabOverview（Q29〜Q32）:** 20 タブと 50 タブ、100・150・200 %。開いてから全部の絵を描き終えるまでの各フレームの段ごとの時間（隠したタブの layout、表示リストを作る、枠に描く、GPU）と、その中の絵を描く時間が、問い G の規則のとおり、和が約 4 ms に達した枚で止まること（約 4 ms に最後の 1 枚を足した長さを超えないこと。Q30・問い G）。描き終えた後の一覧のフレームの時間と割り当て 0（Q32。#1259 は CPU 3〜5 µs、GPU 0.06〜0.18 ms）と、選んだタブを描き直すフレームの時間と割り当て 0（問い A）。開いている間に窓の大きさを変えた後、描き直し終えるまでの各フレームの時間（問い E）。一覧を閉じた後に、絵のテクスチャが 0 枚に戻り、開閉を繰り返しても、GPU のメモリが 1 回分の絵の量で止まること（Q29、[実装の問い 9](https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947158083)。20 タブで 60 回の開閉では、100・150・200 % で 25・44・75 MB。ドライバが放したテクスチャのメモリを持ち続けるので、開く前には戻らない）
