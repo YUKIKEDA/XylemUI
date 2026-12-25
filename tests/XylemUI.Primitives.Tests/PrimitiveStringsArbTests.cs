@@ -227,6 +227,12 @@ public sealed class PrimitiveStringsArbTests
         "scheduleRangeLabel",
         "scheduleCountLabel",
         "scheduleMoreLabel",
+        "scheduleTodayLabel",
+        "schedulePreviousLabel",
+        "scheduleNextLabel",
+        "scheduleWeekLabel",
+        "scheduleWorkWeekLabel",
+        "scheduleDaysLabel",
     ];
 
     /// <summary>

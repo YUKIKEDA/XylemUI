@@ -408,5 +408,17 @@
   "scheduleMoreLabel": "+{count} more",
   "@scheduleMoreLabel": {"description": "The button of a day of a schedule that opens the appointments its all-day row has no room for (design §13.1, \"予定表\"); English and Japanese only.", "placeholders": {"count": {"type": "int"}}},
   "autoCompleteLoading": "Loading…",
-  "@autoCompleteLoading": {"description": "The text of the row an auto-complete field's open list shows while the app loads its candidates and none matches (design §13.1, \"文字の入力の組\", \"読み込み中\"); MUI's Autocomplete's loadingText \"Loading…\"; English and Japanese only, as Flutter has no text of the same meaning."}
+  "@autoCompleteLoading": {"description": "The text of the row an auto-complete field's open list shows while the app loads its candidates and none matches (design §13.1, \"文字の入力の組\", \"読み込み中\"); MUI's Autocomplete's loadingText \"Loading…\"; English and Japanese only, as Flutter has no text of the same meaning."},
+  "scheduleTodayLabel": "Today",
+  "@scheduleTodayLabel": {"description": "The button of the bar over a schedule that shows today (design §13.1, \"予定表\"); English and Japanese only."},
+  "schedulePreviousLabel": "Previous",
+  "@schedulePreviousLabel": {"description": "The name and the tooltip of the button of the bar over a schedule that shows the days before (design §13.1, \"予定表\"); English and Japanese only."},
+  "scheduleNextLabel": "Next",
+  "@scheduleNextLabel": {"description": "The name and the tooltip of the button of the bar over a schedule that shows the days after (design §13.1, \"予定表\"); English and Japanese only."},
+  "scheduleWeekLabel": "Week",
+  "@scheduleWeekLabel": {"description": "The choice of the week in the bar over a schedule (design §13.1, \"予定表\"); English and Japanese only."},
+  "scheduleWorkWeekLabel": "Work week",
+  "@scheduleWorkWeekLabel": {"description": "The choice of the week without its weekend in the bar over a schedule (design §13.1, \"予定表\"); English and Japanese only."},
+  "scheduleDaysLabel": "{count, plural, =1 {Day} other {# days}}",
+  "@scheduleDaysLabel": {"description": "The choice of a number of days in the bar over a schedule (design §13.1, \"予定表\"); English and Japanese only.", "placeholders": {"count": {"type": "int"}}}
 }

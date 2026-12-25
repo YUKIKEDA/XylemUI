@@ -1,0 +1,216 @@
+using XylemUI.Primitives;
+using XylemUI.Testing;
+using XylemUI.Testing.D3D11;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Theme.Fluent.Tests.FluentHeadless;
+
+namespace XylemUI.Theme.Fluent.Tests;
+
+// The Fluent schedule of row SC2 (design §13.1, "予定表", "Fluent の見た目"): its bar, and its looks in each variant. The clock starts
+// at Saturday 2000-01-01 00:00 in UTC (TestTime.Start), and the locale is "en".
+public sealed class FluentScheduleTests
+{
+    private static readonly HighContrastColors Black = new(
+        Window: Color.FromRgb(0x000000),
+        WindowText: Color.FromRgb(0xFFFFFF),
+        Hotlight: Color.FromRgb(0x75E9FC),
+        GrayText: Color.FromRgb(0xA6A6A6),
+        Highlight: Color.FromRgb(0x8EE3F0),
+        HighlightText: Color.FromRgb(0x263B50),
+        ButtonFace: Color.FromRgb(0x000000),
+        ButtonText: Color.FromRgb(0xFFFFFF)
+    );
+
+    private static readonly DateOnly Monday = new(2000, 1, 3);
+
+    /// <summary>
+    /// The bar's buttons move the days by the view and back to today, its heading names the days, and its choice sets the view and
+    /// follows it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A schedule of the week of Monday 2000-01-03, with the app's signals of the view and the date.
+    ///
+    /// Steps:
+    /// - Press the button of the days after, choose Day, press the button of the days after, then Today; write the week without its
+    ///   weekend to the view.
+    ///
+    /// Expected:
+    /// - The heading January 2 to 8, then 9 to 15, then January 10, January 11, and January 1; Work week chosen.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Bar_MovesTheDays_AndChoosesTheView()
+    {
+        Signal<ScheduleView> view = Signal.Create(ScheduleView.Week);
+        Signal<DateOnly> date = Signal.Create(Monday);
+        var options = new ScheduleOptions<string> { View = view, Date = date };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Fluent.Schedule(static _ => [], options).Width(800).Height(500),
+            Options(Light) with
+            {
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        _ = app.PumpAndSettle();
+        List<string> headings = [];
+        void Read()
+        {
+            _ = app.PumpAndSettle();
+            headings.Add(
+                app.FindByRole(SemanticsRole.Text)
+                    .Select(e => app.AccessibilityOf(e).Name!)
+                    .First(static name => name.StartsWith("January", StringComparison.Ordinal))
+            );
+        }
+
+        void Press(SemanticsRole role, string name) => app.Pointer.Click(Assert.Single(app.FindByRole(role, name)));
+
+        Read();
+        Press(SemanticsRole.Button, "Next");
+        Read();
+        Press(SemanticsRole.RadioButton, "Day");
+        Read();
+        Press(SemanticsRole.Button, "Next");
+        Read();
+        Press(SemanticsRole.Button, "Today");
+        Read();
+        view.Set(ScheduleView.WorkWeek);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(
+            ["January 2\u2009\u2013\u20098, 2000", "January 9\u2009\u2013\u200915, 2000", "January 10, 2000", "January 11, 2000", "January 1, 2000"],
+            headings
+        );
+        Assert.True((app.AccessibilityOf(app.FindByRole(SemanticsRole.RadioButton, "Work week")[0]).States & SemanticsStates.Checked) != 0);
+
+        // The tooltips of the buttons pressed.
+        app.Pointer.Move(0, 0);
+        _ = app.PumpAndSettle();
+    }
+
+    /// <summary>
+    /// Without the bar, the schedule alone shows; with one view, the bar has no choice.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two schedules: one whose style shows no bar, one whose style has the week alone.
+    ///
+    /// Steps:
+    /// - Count the buttons and the radio buttons of each.
+    ///
+    /// Expected:
+    /// - No button; three buttons and no radio button.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Style_ShowsNoBar_OrNoChoice()
+    {
+        static async Task<(int Buttons, int Radios)> Count(ScheduleStyle style)
+        {
+            await using HeadlessApp app = await HeadlessApp.StartAsync(
+                () => Fluent.Schedule<string>(static _ => [], style: style).Width(800).Height(500),
+                Options(Light) with
+                {
+                    SupportedLocales = [CldrLocales.En],
+                }
+            );
+            _ = app.PumpAndSettle();
+            return (app.FindByRole(SemanticsRole.Button).Count, app.FindByRole(SemanticsRole.RadioButton).Count);
+        }
+
+        Assert.Equal((0, 0), await Count(new ScheduleStyle { ShowBar = false }));
+        Assert.Equal((3, 0), await Count(new ScheduleStyle { Views = [ScheduleView.Week] }));
+    }
+
+    /// <summary>
+    /// A week in each variant.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - WARP; a schedule in a window of 960 by 640 at Wednesday 2000-01-05 10:20: appointments of three categories and of none, two
+    ///   that overlap, one that repeats, a short one, one over midnight, and all-day ones of which one is of three days and one day
+    ///   has more than five.
+    ///
+    /// Steps:
+    /// - Select the review of Wednesday; settle.
+    ///
+    /// Expected:
+    /// - The frame matches the golden.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, "fluent-schedule-light.png")]
+    [InlineData(ThemeVariant.Dark, "fluent-schedule-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, "fluent-schedule-high-contrast.png")]
+    public async Task Schedule_EachVariant_MatchesItsGolden(ThemeVariant variant, string golden)
+    {
+        IReadOnlyList<Appointment<string>> data = Week();
+        Signal<Appointment<string>?> selected = Signal.Create<Appointment<string>?>(null);
+        Signal<bool> shown = Signal.Create(false);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Elements.Show(shown, () => Fluent.Schedule(_ => data, new ScheduleOptions<string> { Selected = selected }).Width(960).Height(640)),
+            Options(
+                variant switch
+                {
+                    ThemeVariant.Light => Light,
+                    ThemeVariant.Dark => Dark,
+                    _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
+                }
+            ) with
+            {
+                Width = 960,
+                Height = 640,
+                Renderer = () => new WarpRenderer(),
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        app.Time.Advance(new DateTimeOffset(2000, 1, 5, 10, 20, 0, TimeSpan.Zero) - app.Time.GetUtcNow());
+        shown.Set(true);
+        selected.Set(data[0]);
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync(golden);
+    }
+
+    private static IReadOnlyList<Appointment<string>> Week()
+    {
+        var work = new AppointmentCategory("Work", Color.FromRgb(0x0F6CBD));
+        var home = new AppointmentCategory("Home", Color.FromRgb(0x107C10));
+        var travel = new AppointmentCategory("Travel", Color.FromRgb(0xCA5010));
+        static Appointment<string> At(string title, int day, double from, double to, AppointmentCategory? category = null)
+        {
+            DateTime midnight = Monday.AddDays(day).ToDateTime(TimeOnly.MinValue);
+            return new Appointment<string>(title, title, midnight.AddHours(from), midnight.AddHours(to)) { Category = category };
+        }
+
+        static Appointment<string> AllDay(string title, int from, int to, AppointmentCategory? category = null) =>
+            At(title, from, 0, (to - from) * 24, category) with
+            {
+                AllDay = true,
+            };
+
+        return
+        [
+            At("Design review", 2, 9, 11, work),
+            At("Call with Aiko", 2, 10, 11.5, home),
+            At("Lunch", 2, 12, 13),
+            At("Weekly plan", 0, 9, 10, work) with
+            {
+                Repeats = true,
+            },
+            At("Stand-up", 1, 9, 9.5, work) with
+            {
+                Repeats = true,
+            },
+            At("Dentist", 1, 14, 15.25, home),
+            At("Night train", 3, 17.5, 30, travel),
+            At("Writing", 4, 8, 12),
+            AllDay("Conference in Kyoto", 2, 5, travel),
+            AllDay("Release", 0, 1, work),
+            .. Enumerable.Range(1, 6).Select(static i => AllDay($"Task {i}", 4, 5)),
+        ];
+    }
+}
