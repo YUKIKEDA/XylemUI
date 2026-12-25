@@ -363,6 +363,51 @@ public static class Elements
     }
 
     /// <summary>
+    /// Makes a window of its own, owned by the window this element is in, open while the signal is true (design §6.0.1, "`Window` の
+    /// 要素"): a floating panel, say. It stays above its owner, hides when the owner is minimized, and closes with it.
+    /// <paramref name="render"/> runs each time the window opens, in a scope under the current one, so it sees the values provided
+    /// here, the locale and the OS's appearance among them; the window has its own focus, frames, and accessibility tree. A key goes no
+    /// further than the window's root and the app's own handlers.
+    /// </summary>
+    /// <remarks>
+    /// False in the signal, or the disposal of the current scope, closes the window and the windows it owns, and asks none of them. A
+    /// window the user closes asks <see cref="OwnedWindowOptions.Closing"/> first, then writes false to the signal. When the owner
+    /// closes, or the app quits, the owned windows are asked before their owner, and one that cancels keeps them all open. The window
+    /// opens after its owner has opened, and comes to the screen after the batch or the effect that wrote true.
+    /// </remarks>
+    /// <param name="isOpen">Whether the window is open.</param>
+    /// <param name="render">The root function: makes the window's content with <see cref="Elements"/> and returns it.</param>
+    /// <param name="options">The window; <see langword="null"/> for the defaults of <see cref="OwnedWindowOptions"/>.</param>
+    /// <returns>A node of no size, out of its parent's flow, which stands for the window in its owner's tree.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, the window belongs to no app, or there is no
+    /// current scope.</exception>
+    /// <exception cref="ArgumentException">The options are none a window can have: the size is not a positive number, or the title bar,
+    /// the backdrop, or the state is none of the values of its type.</exception>
+    [UiThreadOnly]
+    public static Element Window(Signal<bool> isOpen, Func<Element> render, OwnedWindowOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(isOpen);
+        ArgumentNullException.ThrowIfNull(render);
+        options ??= new OwnedWindowOptions();
+        options.ToWindowOptions().Verify(nameof(options));
+        if (CurrentTree().Window is not { } owner || AppCore.Current is null)
+        {
+            throw new InvalidOperationException("Window is made in a window of an app that runs (XylemApp.Run): it is opened by the app.");
+        }
+
+        Element anchor = Own(
+            new LayoutStyle
+            {
+                Position = Position.Absolute,
+                Width = Length.Px(0),
+                Height = Length.Px(0),
+            }
+        );
+        OwnedWindow.Create(owner, isOpen, render, options);
+        return anchor;
+    }
+
+    /// <summary>
     /// Returns the tree whose root function runs now.
     /// </summary>
     /// <returns>The current tree.</returns>

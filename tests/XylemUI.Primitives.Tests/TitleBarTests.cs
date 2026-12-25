@@ -403,7 +403,7 @@ public sealed class TitleBarTests
     private static Element Button(WindowControlArea area) => TitleBarButton(area, Box().Width(10).Height(10)).Width(40).Height(30).Padding(15, 10);
 
     // The close button closes the window, unless a handler cancels.
-    private static void KeepOpen(HeadlessApp app) => app.Windows[0].Handle.Closing += (_, question) => question.Cancel = true;
+    private static void KeepOpen(HeadlessApp app) => app.Windows[0].Handle!.Closing += (_, question) => question.Cancel = true;
 
     private static bool IsClickable(HeadlessApp app, Element element) =>
         (app.Tree.Accessibility.Find(element.Node)!.States & AccessibilityStates.Clickable) != 0;

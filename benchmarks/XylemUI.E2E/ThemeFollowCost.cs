@@ -866,6 +866,8 @@ internal static class ThemeFollowCost
 
         public void Activate() { }
 
+        public void SetEnabled(bool enabled) { }
+
         public void RequestClose() { }
 
         public void Minimize() { }

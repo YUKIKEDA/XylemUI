@@ -1,0 +1,199 @@
+namespace XylemUI;
+
+/// <summary>
+/// What an <see cref="Elements.Window"/> keeps (design §6.0.1, "`Window` の要素"): while its signal is true, a window owned by the
+/// window its anchor is in, whose root scope is under the block's. When the signal turns false, or the block's scope is disposed, the
+/// window closes and is not asked; when the user closes it, it writes false to the signal.
+/// </summary>
+internal sealed class OwnedWindow
+{
+    private readonly Signal<bool> _isOpen;
+
+    // The scope Window was called in, which the app's callbacks run in.
+    private readonly ScopeRef _opener;
+    private WindowHandle? _handle;
+
+    // The window waits until its owner has opened and shows.
+    private bool _waits;
+    private bool _disabledOwner;
+
+    private OwnedWindow(WindowCore owner, Signal<bool> isOpen, Func<Element> render, OwnedWindowOptions options, ScopeRef opener, ScopeRef scope)
+    {
+        Owner = owner;
+        _isOpen = isOpen;
+        Render = render;
+        Options = options;
+        _opener = opener;
+        Scope = scope;
+    }
+
+    /// <summary>
+    /// Gets the core of the window that owns this one.
+    /// </summary>
+    public WindowCore Owner { get; }
+
+    /// <summary>
+    /// Gets the root function.
+    /// </summary>
+    public Func<Element> Render { get; }
+
+    /// <summary>
+    /// Gets the options.
+    /// </summary>
+    public OwnedWindowOptions Options { get; }
+
+    /// <summary>
+    /// Gets the block's scope, the parent of the window's root scope.
+    /// </summary>
+    public ScopeRef Scope { get; }
+
+    /// <summary>
+    /// Makes a block in a scope of its own under the current one, which opens the window while the signal is true.
+    /// </summary>
+    /// <param name="owner">The core of the window that owns the window.</param>
+    /// <param name="isOpen">Whether the window is open.</param>
+    /// <param name="render">The root function.</param>
+    /// <param name="options">The window.</param>
+    public static void Create(WindowCore owner, Signal<bool> isOpen, Func<Element> render, OwnedWindowOptions options)
+    {
+        ScopeRef opener = XylemUI.Scope.CurrentRef;
+        _ = XylemUI.Scope.Create(
+            () =>
+            {
+                var window = new OwnedWindow(owner, isOpen, render, options, opener, XylemUI.Scope.CurrentRef);
+                XylemUI.Scope.OnCleanup(window.CloseWithoutAsking);
+
+                // Before the window opens, whose first state is the signal's value then.
+                if (options.State is { } state)
+                {
+                    _ = Effect.Create(() =>
+                    {
+                        // Read also while no window is open, so that the effect follows the signal.
+                        WindowState wanted = state.Get();
+                        window._handle?.SetState(wanted);
+                    });
+                }
+
+                _ = Effect.Create(() => window.Change(isOpen.Get()));
+            },
+            "Window"
+        );
+    }
+
+    /// <summary>
+    /// Asks <see cref="OwnedWindowOptions.Closing"/>.
+    /// </summary>
+    /// <param name="question">The question.</param>
+    public void Ask(WindowClosingEventArgs question)
+    {
+        if (Options.Closing is { } closing)
+        {
+            RunInOpener(() => closing(question));
+        }
+    }
+
+    /// <summary>
+    /// Takes that the window's placement changed: writes a new state to the signal, and tells
+    /// <see cref="OwnedWindowOptions.PlacementChanged"/>.
+    /// </summary>
+    /// <param name="handle">The window.</param>
+    /// <param name="stateChanged">Whether the state changed too.</param>
+    public void PlacementChanged(WindowHandle handle, bool stateChanged)
+    {
+        if (stateChanged)
+        {
+            // The effect that the write runs asks for the state the window has, which does nothing.
+            Options.State?.Set(handle.Placement.State);
+        }
+
+        if (Options.PlacementChanged is { } changed && handle.IsOpen)
+        {
+            WindowPlacement placement = handle.Placement;
+            RunInOpener(() => changed(placement));
+        }
+    }
+
+    /// <summary>
+    /// Shows the window; a modal one takes the input from its owner first. It is not called in the reactive flow, as both make the OS
+    /// call the app's windows back.
+    /// </summary>
+    /// <param name="show">What shows the window.</param>
+    public void Show(Action show)
+    {
+        if (Options.IsModal && !_disabledOwner)
+        {
+            _disabledOwner = true;
+            Owner.AddModal();
+        }
+
+        show();
+    }
+
+    /// <summary>
+    /// Takes that the window closed: a modal one gives its owner the input back before the OS's window goes, so that the OS activates
+    /// the owner and not another app's window.
+    /// </summary>
+    public void Closed()
+    {
+        if (_disabledOwner)
+        {
+            _disabledOwner = false;
+            Owner.RemoveModal();
+        }
+    }
+
+    /// <summary>
+    /// Writes to the signal that the user, or the OS, closed the window.
+    /// </summary>
+    public void WriteClosed() => _isOpen.Set(false);
+
+    private void Change(bool open)
+    {
+        if (!open)
+        {
+            CloseWithoutAsking();
+        }
+        else if (_handle is not { IsOpen: true } && !_waits)
+        {
+            _waits = true;
+            Owner.WhenOwns(Open);
+        }
+    }
+
+    private void Open()
+    {
+        if (!_waits)
+        {
+            return;
+        }
+
+        _waits = false;
+        _handle = Owner.Handle!.App.OpenOwnedWindow(this);
+
+        // The root function may have written to the signals, whose effects had no window yet.
+        if (_handle is { IsOpen: true } handle)
+        {
+            if (!_isOpen.Peek())
+            {
+                CloseWithoutAsking();
+            }
+            else if (Options.State?.Peek() is { } state && state != handle.Placement.State)
+            {
+                handle.SetState(state);
+            }
+        }
+    }
+
+    // The app decided it already, so nobody is asked (design §6.0.1, "Signal で閉じる時").
+    private void CloseWithoutAsking()
+    {
+        _waits = false;
+        if (_handle is { IsOpen: true } handle)
+        {
+            // What the cleanups read is not the effect's.
+            XylemUI.Scope.RunOutside(() => handle.App.CloseOwnedWindow(handle));
+        }
+    }
+
+    private void RunInOpener(Action callback) => XylemUI.Scope.RunOutside(() => _ = XylemUI.Scope.Run(new ScopeHandle(_opener), callback));
+}

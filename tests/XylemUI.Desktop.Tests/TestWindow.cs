@@ -151,7 +151,7 @@ internal sealed class TestHost(bool useWarp, Func<IRenderTarget, IRenderTarget>?
         return Task.FromResult(true);
     }
 
-    public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec)
+    public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec, IPlatformWindow? owner = null)
     {
         Window = new Win32PlatformWindow(
             core,

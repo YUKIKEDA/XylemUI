@@ -2051,6 +2051,8 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
         public void Activate() => Requests.Add("activate");
 
+        public void SetEnabled(bool enabled) { }
+
         public void RequestClose() => Requests.Add("close");
 
         public void Minimize() => Requests.Add("minimize");

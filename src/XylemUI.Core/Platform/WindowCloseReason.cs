@@ -11,6 +11,9 @@ public enum WindowCloseReason : byte
     /// <summary>The app's code closed it (<see cref="WindowHandle.Close"/>).</summary>
     Code,
 
+    /// <summary>The window that owns it closes, by the user or by the app's code.</summary>
+    OwnerClosing,
+
     /// <summary>The app ends (<c>XylemApp.Quit</c>).</summary>
     AppQuit,
 }

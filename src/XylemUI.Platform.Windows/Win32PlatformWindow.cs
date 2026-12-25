@@ -58,6 +58,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     /// <param name="position">The window's corner, in physical pixels of the virtual screen; <see langword="null"/> for where
     /// Windows puts it.</param>
     /// <param name="state">How the window is shown at first.</param>
+    /// <param name="owner">The window that owns the window; <see langword="null"/> for a top-level one.</param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the renderer could not be
     /// made.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="titleBar"/> is neither <see cref="TitleBarKind.System"/> nor
@@ -75,7 +76,8 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         WindowBackdrop backdrop = WindowBackdrop.Solid,
         Win32Graphics? graphics = null,
         ScreenPoint? position = null,
-        WindowState state = WindowState.Normal
+        WindowState state = WindowState.Normal,
+        Win32Window? owner = null
     )
     {
         ArgumentNullException.ThrowIfNull(core);
@@ -103,7 +105,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         TitleBar = titleBar;
         try
         {
-            Window = new Win32Window(title, width, height, titleBar, mica, position, state);
+            Window = new Win32Window(title, width, height, titleBar, mica, position, state, owner);
             Window.SettingsMessageReceived = settings.ReadAgain;
 
             // The settings were read when the app was made; a message that came before the window existed reached no window.
@@ -281,6 +283,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
 
     /// <inheritdoc/>
     public void SetState(WindowState state) => Window.SetState(state);
+
+    /// <inheritdoc/>
+    public void SetEnabled(bool enabled) => Window.SetEnabled(enabled);
 
     /// <inheritdoc/>
     public void RequestClose() => Window.RequestClose();

@@ -163,7 +163,7 @@ internal sealed class Win32PlatformApp : IPlatformApp
     /// with <see cref="WindowBackdrop.Mica"/> shows the OS's material from build 22621 on (design §6.0.2, "Mica の描き方").
     /// </remarks>
     [UiThreadOnly]
-    public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec)
+    public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec, IPlatformWindow? owner = null)
     {
         UiThread.VerifyAccess();
         ArgumentNullException.ThrowIfNull(spec);
@@ -179,7 +179,8 @@ internal sealed class Win32PlatformApp : IPlatformApp
             backdrop: spec.Backdrop,
             graphics: _graphics,
             position: spec.Position,
-            state: spec.State
+            state: spec.State,
+            owner: (owner as Win32PlatformWindow)?.Window
         );
     }
 

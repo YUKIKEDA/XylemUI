@@ -33,7 +33,7 @@ public sealed class WindowPlacementTests
         var size = new LayoutSizeState();
         HeadlessWindow window = app.OpenWindow(() => Box().HeightFraction(1).LayoutSize(size), Placed);
         int raised = 0;
-        window.Handle.PlacementChanged += (_, _) => raised++;
+        window.Handle!.PlacementChanged += (_, _) => raised++;
         (WindowState State, int Raised, Size Size)[] steps =
         [
             (WindowState.Normal, 0, new Size(300, 200)),
@@ -49,10 +49,10 @@ public sealed class WindowPlacementTests
 
         foreach ((WindowState state, int expected, Size box) in steps)
         {
-            window.Handle.SetState(state);
+            window.Handle!.SetState(state);
             _ = app.PumpAndSettle();
 
-            Assert.Equal(new WindowPlacement(new ScreenPoint(40, 30), 300, 200, state), window.Handle.Placement);
+            Assert.Equal(new WindowPlacement(new ScreenPoint(40, 30), 300, 200, state), window.Handle!.Placement);
             Assert.Equal(expected, raised);
             Assert.Equal(box, size.Size.Get());
         }
@@ -83,18 +83,18 @@ public sealed class WindowPlacementTests
     {
         await using HeadlessApp app = await HeadlessApp.StartAsync(Box);
         HeadlessWindow window = app.OpenWindow(Box, Placed with { State = state });
-        WindowPlacement opened = window.Handle.Placement;
+        WindowPlacement opened = window.Handle!.Placement;
         bool active = window.IsActive;
-        window.Handle.SetState(WindowState.Normal);
-        WindowPlacement normal = window.Handle.Placement;
-        window.Handle.Close();
+        window.Handle!.SetState(WindowState.Normal);
+        WindowPlacement normal = window.Handle!.Placement;
+        window.Handle!.Close();
 
         Assert.Equal(new WindowPlacement(new ScreenPoint(40, 30), 300, 200, state), opened);
         Assert.Equal(state != WindowState.Minimized, active);
         Assert.Equal(opened with { State = WindowState.Normal }, normal);
-        Assert.Equal(normal, window.Handle.Placement);
-        window.Handle.SetState(WindowState.Maximized);
-        Assert.Equal(normal, window.Handle.Placement);
+        Assert.Equal(normal, window.Handle!.Placement);
+        window.Handle!.SetState(WindowState.Maximized);
+        Assert.Equal(normal, window.Handle!.Placement);
     }
 
     /// <summary>
@@ -117,7 +117,7 @@ public sealed class WindowPlacementTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(Box);
         HeadlessWindow window = app.OpenWindow(Box, Placed);
         var seen = new List<WindowPlacement>();
-        window.Handle.PlacementChanged += (_, _) => seen.Add(window.Handle.Placement);
+        window.Handle!.PlacementChanged += (_, _) => seen.Add(window.Handle!.Placement);
         var moved = new WindowPlacement(new ScreenPoint(-10, 5), 320, 240, WindowState.Maximized);
 
         window.MoveTo(moved);
@@ -286,7 +286,7 @@ public sealed class WindowPlacementTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(Box);
         HeadlessWindow window = app.Windows[0];
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => window.Handle.SetState((WindowState)4));
+        Assert.Throws<ArgumentOutOfRangeException>(() => window.Handle!.SetState((WindowState)4));
         Assert.Throws<ArgumentException>(() => app.OpenWindow(Box, new WindowOptions { State = (WindowState)4 }));
         Assert.Throws<ArgumentException>(() => window.MoveTo(new WindowPlacement(default, 0, 10, WindowState.Normal)));
         _ = Assert.Single(app.Windows);

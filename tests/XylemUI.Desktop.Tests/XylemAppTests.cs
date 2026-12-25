@@ -497,6 +497,8 @@ public sealed class XylemAppTests(UiThreadFixture ui)
 
         public void Activate() => inner.Activate();
 
+        public void SetEnabled(bool enabled) => inner.SetEnabled(enabled);
+
         public void RequestClose() => inner.RequestClose();
 
         public void Minimize() => inner.Minimize();

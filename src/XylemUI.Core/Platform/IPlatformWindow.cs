@@ -130,6 +130,13 @@ internal interface IPlatformWindow : IDisposable
     void SetState(WindowState state);
 
     /// <summary>
+    /// Sets whether the window takes the pointer and the keyboard, which it does from the start: its owner does not while a modal
+    /// window is open (design §6.0.1, "モーダルの持ち主のある窓"). After the window closed it does nothing.
+    /// </summary>
+    /// <param name="enabled">Whether it does.</param>
+    void SetEnabled(bool enabled);
+
+    /// <summary>
     /// Asks the window to close, as its close button does.
     /// </summary>
     void RequestClose();

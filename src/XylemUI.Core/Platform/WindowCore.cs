@@ -30,8 +30,14 @@ internal sealed class WindowCore : IDisposable
     private WindowAppearance? _appearance;
     private Signal<bool>? _motion;
     private ScopeHandle _rootScope;
+    private bool _mounted;
     private bool _firstFrameWaits;
+    private bool _shown;
     private bool _disposed;
+
+    // The windows this one owns that wait to open (WhenOwns), and how many open modal ones it has.
+    private List<Action>? _waiting;
+    private int _modals;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WindowCore"/> class: makes the tree and its root node.
@@ -61,7 +67,7 @@ internal sealed class WindowCore : IDisposable
         _supportedLocales = supportedLocales;
         _resolveLocale = resolveLocale;
         _launcher = launcher;
-        Tree = new UiTree(text) { Clipboard = clipboard };
+        Tree = new UiTree(text) { Clipboard = clipboard, Window = this };
         RootNode = Tree.CreateNode(new LayoutStyle());
         Tree.WindowRoot = RootNode;
     }
@@ -76,6 +82,12 @@ internal sealed class WindowCore : IDisposable
     /// opens, and for a window that belongs to no app.
     /// </summary>
     public WindowHandle? Handle { get; set; }
+
+    /// <summary>
+    /// Gets what declared the window, for one that another window owns (<see cref="Elements.Window"/>); <see langword="null"/> for a
+    /// top-level one.
+    /// </summary>
+    public OwnedWindow? Owned { get; init; }
 
     /// <summary>
     /// Gets a value indicating whether the OS window closed (<see cref="WindowClosed"/>), which it can also do while it opens.
@@ -204,7 +216,9 @@ internal sealed class WindowCore : IDisposable
     /// Runs the root function once, in a new scope that becomes the root scope, with the tree as the current tree and, around it,
     /// the resolved locale, its tables, the OS's 24-hour form (design §4.11, "Distribution"), the OS's appearance, the window's
     /// <see cref="Surface"/>, and the window's <see cref="Controls"/> provided, and inside them the root wrapper when there is one (design §13.2, "根で置くもの");
-    /// appends the node it returned to the root node; then runs the first frame at the window's size. It is called after
+    /// appends the node it returned to the root node; then runs the first frame at the window's size. A window that another one owns
+    /// (<see cref="Owned"/>) has the scope it was declared in above its root scope, and takes from there what is the app's or the
+    /// opener's: the locale, its tables, the 24-hour form, the appearance, the reduced motion, and the launcher. Mount is called after
     /// <see cref="Connect"/>. The locale is resolved against the OS's languages of the settings at this time, and the 24-hour
     /// form is the settings' at this time.
     /// </summary>
@@ -247,48 +261,39 @@ internal sealed class WindowCore : IDisposable
             ThrowHelper.ThrowWindowCoreNotConnected();
         }
 
-        if (_locale is not null)
+        if (_mounted)
         {
             ThrowHelper.ThrowWindowCoreMountedTwice();
         }
 
-        var windowAppearance = new WindowAppearance(WindowAppearance.Check(appearance, nameof(appearance)));
-        var locale = new WindowLocale(_supportedLocales, _resolveLocale, _settings.UiLanguages, _settings.Use24HourFormat);
-        _locale = locale;
-        _appearance = windowAppearance;
-        Signal<bool> motion = Signal.Create(_settings.ReducesMotion);
-        _motion = motion;
+        appearance = WindowAppearance.Check(appearance, nameof(appearance));
+        _mounted = true;
         Func<Element> guarded = () => BuildRoot(root, scopeName);
         Func<Element> wrapped = wrapper is null ? guarded : () => Wrap(wrapper, guarded);
-        ILauncher? launcher = _launcher;
-        Func<Element> body = launcher is null ? wrapped : () => Launcher.Current.Provide(launcher, wrapped);
+        Func<Element> provided = Owned is null ? ProvideForApp(wrapped, appearance) : () => ProvideForOwned(wrapped);
         UiTree? previous = UiTree.Current;
         UiTree.Current = Tree;
         try
         {
             // The root's scope is keyed by the window's serial number (design §2.13, the table of scope keys).
-            if (KeptSignals.IsActive)
+            // An owned window's scope is keyed as the scopes around its element are.
+            if (KeptSignals.IsActive && Owned is null)
             {
                 HotReloadKeys.NextIsWindow(HotReloadKeys.TakeWindowSerial());
             }
 
             // Under the app's root wherever the window was opened from: under a button's handler, the window would go when the part
-            // that has the button is made again (design §6.0.1, "Scope の持ち主とアプリの根").
+            // that has the button is made again (design §6.0.1, "Scope の持ち主とアプリの根"). An owned window belongs to the scope it
+            // was declared in, and goes with it.
             // One batch around the scope: each signal the root writes would otherwise run every effect made before it, which grows
             // with the square of the parts (Issue #1614). A root that throws has its scope disposed before the batch ends, so none of
             // its effects runs again.
             ReactiveRuntime.Batch(() =>
                 _rootScope = Scope.CreateUnder(
-                    AppCore.Current?.RootScope.Value ?? default,
+                    Owned?.Scope ?? AppCore.Current?.RootScope.Value ?? default,
                     () =>
                     {
-                        Element content = locale.Provide(Tree, () =>
-                            windowAppearance.Provide(() =>
-                                WindowSurface.Current.Provide(Surface, () =>
-                                    WindowControls.Current.Provide(Controls, () => SystemMotion.IsReduced.Provide(motion, body))
-                                )
-                            )
-                        );
+                        Element content = provided();
                         if (!ReferenceEquals(content.Tree, Tree))
                         {
                             throw new InvalidOperationException("The wrapper must return a node of the window's tree.");
@@ -335,23 +340,83 @@ internal sealed class WindowCore : IDisposable
 
     /// <summary>
     /// Runs what the host does once the first frame is drawn, as showing the window: now, or after that frame when
-    /// <see cref="Mount"/> left it to the loop. It does nothing when the window closed while it opened.
+    /// <see cref="Mount"/> left it to the loop. A window that another one owns is opened by an effect, and is shown after the reactive
+    /// flow: the OS tells the owner inside the call that it is not active any more. It does nothing when the window closed meanwhile.
     /// </summary>
     /// <param name="action">What the host does.</param>
     public void AfterFirstFrame(Action action)
     {
-        if (IsClosed)
+        if (_firstFrameWaits && !IsClosed)
+        {
+            Frames.AfterFrame = () => Show(action);
+        }
+        else
+        {
+            Show(action);
+        }
+    }
+
+    /// <summary>
+    /// Opens a window that this one owns: now, or once this one has its handle and shows, so that the owned window does not come before
+    /// its owner. It does nothing when this window closes before that.
+    /// </summary>
+    /// <param name="open">What opens the owned window.</param>
+    public void WhenOwns(Action open)
+    {
+        if (_shown && Handle is not null)
+        {
+            open();
+        }
+        else if (!IsClosed)
+        {
+            (_waiting ??= []).Add(open);
+        }
+    }
+
+    /// <summary>
+    /// Opens the owned windows that waited, when the window has its handle and shows. What one throws has no caller to go to.
+    /// </summary>
+    public void OpenWaiting()
+    {
+        if (!_shown || Handle is null || _waiting is not { } waiting)
         {
             return;
         }
 
-        if (_firstFrameWaits)
+        _waiting = null;
+        foreach (Action open in waiting)
         {
-            Frames.AfterFrame = action;
+            try
+            {
+                open();
+            }
+            catch (Exception exception) when (exception is not InvariantViolationException)
+            {
+                ErrorReporting.Report(exception, ExceptionSource.Window);
+            }
         }
-        else
+    }
+
+    /// <summary>
+    /// Counts a modal window that this one owns, or a dialog of the OS: the window takes no input while there is one (design §6.0.3,
+    /// "持ち主を使えなくすること"). It is not called in the reactive flow.
+    /// </summary>
+    public void AddModal()
+    {
+        if (_modals++ == 0 && !IsClosed)
         {
-            action();
+            Window.SetEnabled(false);
+        }
+    }
+
+    /// <summary>
+    /// Takes one of <see cref="AddModal"/> away; the window takes input again after the last one.
+    /// </summary>
+    public void RemoveModal()
+    {
+        if (--_modals == 0 && !IsClosed)
+        {
+            Window.SetEnabled(true);
         }
     }
 
@@ -510,6 +575,55 @@ internal sealed class WindowCore : IDisposable
         _window?.Dispose();
         _atlas?.Dispose();
     }
+
+    private void Show(Action action)
+    {
+        if (IsClosed)
+        {
+            return;
+        }
+
+        if (Owned is not { } owned)
+        {
+            action();
+        }
+        else if (AppCore.IsInFlow)
+        {
+            AppCore.Current!.Post(() => Show(action));
+            return;
+        }
+        else
+        {
+            owned.Show(action);
+        }
+
+        _shown = true;
+        OpenWaiting();
+    }
+
+    // The values at the root of a top-level window (design §2.13, §4.11, §13.2).
+    private Func<Element> ProvideForApp(Func<Element> wrapped, SystemAppearance appearance)
+    {
+        var windowAppearance = new WindowAppearance(appearance);
+        var locale = new WindowLocale(_supportedLocales, _resolveLocale, _settings.UiLanguages, _settings.Use24HourFormat);
+        _locale = locale;
+        _appearance = windowAppearance;
+        Signal<bool> motion = Signal.Create(_settings.ReducesMotion);
+        _motion = motion;
+        ILauncher? launcher = _launcher;
+        Func<Element> body = launcher is null ? wrapped : () => Launcher.Current.Provide(launcher, wrapped);
+        return () => locale.Provide(Tree, () => windowAppearance.Provide(() => ProvideWindow(() => SystemMotion.IsReduced.Provide(motion, body))));
+    }
+
+    // Only the window's own values (design §6.0.1, MW1-a): the rest comes from the scope it was declared in, the locale of a subtree
+    // among them, as a popup's content has it.
+    private Element ProvideForOwned(Func<Element> wrapped)
+    {
+        Tree.LocaleScope = Scope.Current;
+        return ProvideWindow(wrapped);
+    }
+
+    private Element ProvideWindow(Func<Element> body) => WindowSurface.Current.Provide(Surface, () => WindowControls.Current.Provide(Controls, body));
 
     // Runs the root function. One that throws, or that returns no node of the window's tree with no parent, is reported, and the error
     // node is the root content (design §2.2.2, question 5).

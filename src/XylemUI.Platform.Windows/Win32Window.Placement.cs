@@ -180,6 +180,47 @@ public sealed unsafe partial class Win32Window
         return (info.rcWork.left - info.rcMonitor.left, info.rcWork.top - info.rcMonitor.top);
     }
 
+    private XylemUI.ScreenPoint WorkAreaCorner()
+    {
+        RECT work = MonitorInfo(MonitorFromWindow(_hwnd, MONITOR.MONITOR_DEFAULTTONEAREST)).rcWork;
+        return new XylemUI.ScreenPoint(work.left, work.top);
+    }
+
+    // The corner that centers the window on its owner as the owner is on the screen, or, minimized, as it returns.
+    private XylemUI.ScreenPoint? CenterOn(Win32Window? owner)
+    {
+        if (owner is null)
+        {
+            return null;
+        }
+
+        RECT around;
+        if (IsIconic(owner._hwnd) != BOOL.FALSE)
+        {
+            around = owner.ReadPlacement().rcNormalPosition;
+            (int x, int y) = owner.WorkAreaOffset();
+            _ = OffsetRect(&around, x, y);
+        }
+        else if (GetWindowRect(owner._hwnd, &around) == BOOL.FALSE)
+        {
+            throw new Win32Exception(Marshal.GetLastSystemError());
+        }
+
+        RECT window;
+        if (GetWindowRect(_hwnd, &window) == BOOL.FALSE)
+        {
+            throw new Win32Exception(Marshal.GetLastSystemError());
+        }
+
+        RECT work = MonitorInfo(MonitorFromWindow(owner._hwnd, MONITOR.MONITOR_DEFAULTTONEAREST)).rcWork;
+        return WindowCentering.Corner(
+            new Rect(around.left, around.top, around.right - around.left, around.bottom - around.top),
+            window.right - window.left,
+            window.bottom - window.top,
+            new Rect(work.left, work.top, work.right - work.left, work.bottom - work.top)
+        );
+    }
+
     private WINDOWPLACEMENT ReadPlacement()
     {
         WINDOWPLACEMENT placement = default;

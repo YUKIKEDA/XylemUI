@@ -168,7 +168,7 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
             return new FakeGlyphs(this);
         }
 
-        public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec)
+        public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec, IPlatformWindow? owner = null)
         {
             ThrowAt(Step.Open);
             var window = new FakeWindow(this, spec);
@@ -240,6 +240,8 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
         public void Detach() { }
 
         public void Activate() { }
+
+        public void SetEnabled(bool enabled) { }
 
         public void RequestClose() { }
 
