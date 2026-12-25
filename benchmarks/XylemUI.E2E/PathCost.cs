@@ -112,7 +112,7 @@ internal static unsafe class PathCost
             Guid device = IID.IID_IDXGIDevice;
             string driver =
                 adapter.Get()->CheckInterfaceSupport(&device, &version) >= 0
-                    ? $"{version.QuadPart >> 48 & 0xFFFF}.{version.QuadPart >> 32 & 0xFFFF}.{version.QuadPart >> 16 & 0xFFFF}.{version.QuadPart & 0xFFFF}"
+                    ? $"{(version.QuadPart >> 48) & 0xFFFF}.{(version.QuadPart >> 32) & 0xFFFF}.{(version.QuadPart >> 16) & 0xFFFF}.{version.QuadPart & 0xFFFF}"
                     : "unknown";
             Console.WriteLine(
                 $"gpu {count}: {name}, driver {driver}, own memory {(long)description.DedicatedVideoMemory >> 20} MiB, shared memory {(long)description.SharedSystemMemory >> 20} MiB"
@@ -247,8 +247,8 @@ internal static unsafe class PathCost
                 case "none" or "links":
                     for (int i = 0; i < Links; i++)
                     {
-                        float x = i % 25 * 74;
-                        float y = i / 25 * 56;
+                        float x = (i % 25) * 74;
+                        float y = (i / 25) * 56;
                         if (_paths.Length > 0)
                         {
                             list.PushTransform(Matrix3x2.CreateTranslation(x + 10.5f, y + 10.5f));
@@ -261,10 +261,10 @@ internal static unsafe class PathCost
 
                     break;
                 case "icons" or "icons-moving":
-                    float moved = _scene == "icons" ? 0 : frame % 97 * 0.37f;
+                    float moved = _scene == "icons" ? 0 : (frame % 97) * 0.37f;
                     for (int i = 0; i < Icons; i++)
                     {
-                        list.PushTransform(Matrix3x2.CreateTranslation(20.3f + (i % 20 * 40) + moved, 20.6f + (i / 20 * 40)));
+                        list.PushTransform(Matrix3x2.CreateTranslation(20.3f + ((i % 20) * 40) + moved, 20.6f + ((i / 20) * 40)));
                         list.FillPath(_paths[i], Ink);
                         list.Pop();
                     }

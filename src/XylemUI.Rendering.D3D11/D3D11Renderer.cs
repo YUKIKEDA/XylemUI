@@ -578,11 +578,21 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <param name="width">The width, in physical pixels.</param>
     /// <param name="height">The height, in physical pixels.</param>
     /// <param name="useWarp">Whether the device is WARP, not the hardware's.</param>
-    /// <param name="adapter">The GPU of a benchmark that measures one of several, or null for the system's choice.</param>
     /// <returns>The renderer.</returns>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or Direct3D could not create the device,
     /// the texture, or the shaders.</exception>
-    internal static D3D11Renderer CreateOffscreen(int width, int height, bool useWarp = true, IDXGIAdapter* adapter = null)
+    internal static D3D11Renderer CreateOffscreen(int width, int height, bool useWarp = true) =>
+        CreateOffscreen(width, height, useWarp, adapter: null);
+
+    /// <summary>
+    /// As <see cref="CreateOffscreen(int, int, bool)"/>, on one of several GPUs: a benchmark's.
+    /// </summary>
+    /// <param name="width">The width, in physical pixels.</param>
+    /// <param name="height">The height, in physical pixels.</param>
+    /// <param name="useWarp">Whether the device is WARP, not the hardware's.</param>
+    /// <param name="adapter">The GPU, or null for the system's choice.</param>
+    /// <returns>The renderer.</returns>
+    internal static D3D11Renderer CreateOffscreen(int width, int height, bool useWarp, IDXGIAdapter* adapter)
     {
         UiThread.VerifyAccess();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);

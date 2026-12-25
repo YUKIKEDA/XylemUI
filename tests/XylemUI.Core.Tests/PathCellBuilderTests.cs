@@ -135,7 +135,7 @@ public class PathCellBuilderTests
         int made = builder.BuildCount;
         for (int i = 0; i < 20; i++)
         {
-            list.Reset(1 + (i % 2 * 2));
+            list.Reset(1 + ((i % 2) * 2));
             list.FillPath(path, Color.FromRgb(0));
             builder.BeginFrame();
             builder.Prepare(list);

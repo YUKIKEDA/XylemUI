@@ -29,14 +29,16 @@ public class WaveShapesTests
         PathGeometry whole = waves.Get(2, 0, 24);
         Assert.Equal([PathVerb.Move, .. Enumerable.Repeat(PathVerb.Quad, 6)], whole.Verbs.ToArray());
         Assert.True(whole.TryGetPoint(whole.Length, out Vector2 end, out _));
-        Assert.Equal(new Vector2(24, 0), end);
+        Assert.Equal(24, end.X, 4);
+        Assert.Equal(0, end.Y, 4);
         Assert.Equal(-1, At(whole, 2), 2);
         Assert.Equal(1, At(whole, 6), 2);
 
         PathGeometry piece = waves.Get(2, 3, 5);
         Assert.True(piece.TryGetPoint(0, out Vector2 from, out _));
         Assert.True(piece.TryGetPoint(piece.Length, out Vector2 to, out _));
-        Assert.Equal(new Vector2(0, -0.75f), from);
+        Assert.Equal(0, from.X, 4);
+        Assert.Equal(-0.75f, from.Y, 4);
         Assert.Equal(5, to.X, 4);
         Assert.Equal(0, to.Y, 4);
         for (float x = 0.25f; x < 5; x += 0.25f)

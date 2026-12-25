@@ -212,6 +212,11 @@ public sealed class PathBuilder
         double centerY = -toCenter * unitX;
         double start = Math.Atan2(unitY - centerY, unitX - centerX);
         double sweep = Math.Atan2(-unitY - centerY, -unitX - centerX) - start;
+        if (largeArc && Math.Abs(sweep) < 1e-7)
+        {
+            // The ends are too near each other for the radius to be told apart: the longer way is the whole ellipse.
+            sweep = clockwise ? Math.Tau : -Math.Tau;
+        }
         if (clockwise && sweep < 0)
         {
             sweep += Math.Tau;

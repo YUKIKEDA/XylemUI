@@ -261,9 +261,9 @@ public sealed class PathRenderTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             var gradient = GradientBrush.Linear(90, [new(0, Color.FromRgb(0xE02020)), new(1, Color.FromRgb(0x2040E0))]);
-            PathGeometry path = Polygons(FillRule.NonZero, [new(20, 30), new(200, 30), new(200, 130), new(20, 130)]);
+            PathGeometry path = Polygons(FillRule.NonZero, (Vector2[])[new(20, 30), new(200, 30), new(200, 130), new(20, 130)]);
 
-            Color[] expected = Draw(list => list.FillRect(20, 30, 180, 100, gradient));
+            Color[] expected = Draw(list => list.FillRect(20, 30, 180, 100, gradient, default(CornerRadii)));
             Color[] actual = Draw(list => list.FillPath(path, gradient));
 
             for (int i = 0; i < expected.Length; i++)
@@ -371,9 +371,9 @@ public sealed class PathRenderTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             var gradient = GradientBrush.Linear(90, [new(0, Color.FromRgb(0xE02020)), new(1, Color.FromRgb(0x2040E0))]);
-            PathGeometry half = Polygons(FillRule.NonZero, [new(20, 30), new(110, 30), new(110, 130), new(20, 130)]);
+            PathGeometry half = Polygons(FillRule.NonZero, (Vector2[])[new(20, 30), new(110, 30), new(110, 130), new(20, 130)]);
 
-            Color[] expected = Draw(list => list.FillRect(20, 30, 180, 100, gradient));
+            Color[] expected = Draw(list => list.FillRect(20, 30, 180, 100, gradient, default(CornerRadii)));
             Color[] actual = Draw(list => list.FillPath(half, gradient, new Rect(20, 30, 180, 100), isAliased: false));
 
             for (int i = 0; i < expected.Length; i++)
