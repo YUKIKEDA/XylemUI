@@ -232,10 +232,19 @@ internal static class Graphemes
     /// </summary>
     internal struct Runs
     {
+        /// <summary>The start of the run of regional indicators.</summary>
         public int RegionalFrom;
+
+        /// <summary>The end of the run of regional indicators: the position the run was read back from.</summary>
         public int RegionalTo;
+
+        /// <summary>The start of the run of InCB Extend.</summary>
         public int ExtendFrom;
+
+        /// <summary>The end of the run of InCB Extend: the position the run was read back from.</summary>
         public int ExtendTo;
+
+        /// <summary>Whether an InCB linker is just before the run of InCB Extend.</summary>
         public bool Linker;
     }
 
