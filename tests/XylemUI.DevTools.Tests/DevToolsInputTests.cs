@@ -75,10 +75,7 @@ public sealed class DevToolsInputTests
     {
         (int first, int second) = (0, 0);
         var options = new HeadlessOptions { Renderer = () => new FakeRenderer([]) };
-        await using HeadlessApp app = await HeadlessApp.StartAsync(
-            () => Box().Width(40).Height(20).TestId("target").OnClick(() => first++),
-            options
-        );
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box().Width(40).Height(20).TestId("target").OnClick(() => first++), options);
         _ = app.OpenWindow(() => Box().Width(60).Height(20).TestId("target").OnClick(() => second++));
         _ = app.PumpAndSettle();
         using var tools = new Tools(app, frames: new ManualClock());

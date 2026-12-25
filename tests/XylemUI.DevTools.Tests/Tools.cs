@@ -24,13 +24,7 @@ internal sealed class Tools : IDisposable
         }
 
         InspectedWindow[] windows = [.. app.Windows.Select((window, index) => new InspectedWindow(index + 1, "Headless", window.Core))];
-        _server = new DevToolsServer(
-            Name,
-            HeadlessSession.Dispatcher,
-            () => Array.FindAll(windows, window => !window.Core.IsClosed),
-            isLocal,
-            time
-        );
+        _server = new DevToolsServer(Name, HeadlessSession.Dispatcher, () => Array.FindAll(windows, window => !window.Core.IsClosed), isLocal, time);
         _server.Start();
     }
 

@@ -71,8 +71,7 @@ internal sealed class AppConnection : IAsyncDisposable
                 return new AppConnection(pipe, reader, info, time);
             }
         }
-        catch (Exception exception)
-            when (exception is IOException or OperationCanceledException && !cancellation.IsCancellationRequested)
+        catch (Exception exception) when (exception is IOException or OperationCanceledException && !cancellation.IsCancellationRequested)
         {
             // Nobody is there.
         }
