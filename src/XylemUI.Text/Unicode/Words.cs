@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Text;
 
 namespace XylemUI.Text.Unicode;
 
@@ -223,4 +224,23 @@ internal static class Words
 
     // MidNum | MidNumLetQ.
     private static bool IsMidNumber(WordBreak word) => word is WordBreak.MidNum or WordBreak.MidNumLet or WordBreak.Single_Quote;
+
+    /// <summary>
+    /// Returns whether a segment between two word boundaries is spaces and punctuation alone: a segment that a move by word passes
+    /// over, as Flutter's <c>moveByWordBoundary</c> does (<c>text_painter.dart</c> lines 228 to 268).
+    /// </summary>
+    /// <param name="segment">The segment, in UTF-16.</param>
+    /// <returns><see langword="true"/> when no code point of it is other than a space or punctuation.</returns>
+    public static bool IsSpaceOrPunctuation(ReadOnlySpan<char> segment)
+    {
+        foreach (Rune rune in segment.EnumerateRunes())
+        {
+            if (!Rune.IsWhiteSpace(rune) && !Rune.IsPunctuation(rune))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }

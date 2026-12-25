@@ -142,6 +142,9 @@
 //   form                       100 labelled text fields as fields of a form with a validation, and as plain rows: making them,
 //                              a keystroke that runs a validation, and FormState.Validate (row B9, FormCost.cs); with --accesskit,
 //                              the keystrokes' accessibility stage in a hidden window's tree; with --a11y-tree, in the tree alone
+//   textruns [--lines N] [--samples N] [--a11y-tree]  a focused field of 10,000 lines: the accessibility stage after a caret move, a
+//                              character, Enter, and a scroll, in a hidden window's tree; with --a11y-tree, in the tree alone (row
+//                              P02g2, TextRunCost.cs)
 //   dragdrop                   a drag over the todo sample's rows: the frame of each move that changes the drop target (row DD1)
 //   hovercard                  a hover card over the todo sample: a move over its anchor and over it, with it open (row B7)
 //   tooltip [fluent]           a tooltip over the todo sample: the frame that shows it, with its bytes, and a move with it shown
@@ -162,6 +165,8 @@
 //   candidates                 a field with a candidate list of 1,000 and one without: a keystroke's frame, the keys that move the
 //                              selected candidate, a composition's update, and the frames that open and close the list (row PP1,
 //                              CandidateCost.cs)
+//   font-picker [--pages]      the Fluent font picker over the machine's fonts: the first open and one a row at a time to the end (or a
+//                              page at a time): the time of the frames that open a font, the bytes, and the memory after the end
 //   mention-token              the @ field and the token field over 1,000 candidates: a keystroke with 10 atomic ranges, a word that
 //                              filters the list, a keystroke in the token field, and the frames that add and remove a chip (row B9,
 //                              MentionTokenCost.cs)
@@ -467,6 +472,7 @@ return SceneErrors.Finish(
             focusableBox: Option("--focusable-box", 0),
             drawn: Option("--drawn", 0)
         ),
+        "textruns" => TextRunCost.Run(lines: Option("--lines", 10_000), samples: Option("--samples", 101), treeOnly: args.Contains("--a11y-tree")),
         "menu" => MenuCost.Run(),
         "listbox" => ListBoxCost.Run(accessibility: args.Contains("--a11y")),
         "tree" => args.Length > 1 ? TreeCost.Run(args[1], Number(2, 1)) : TreeCost.Run(),
@@ -502,6 +508,7 @@ return SceneErrors.Finish(
         "teaching-tip" => TeachingTipCost.Run(),
         "progress-ring" => ProgressRingCost.Run(ringFirst: args.Contains("--ring-first")),
         "candidates" => CandidateCost.Run(),
+        "font-picker" => FontPickerCost.Run(pages: args.Contains("--pages")),
         "mention-token" => MentionTokenCost.Run(),
         "button-press" => ButtonPressCost.Run(),
         "segmented-arrow" => SegmentedArrowCost.Run(),

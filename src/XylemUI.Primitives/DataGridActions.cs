@@ -1,0 +1,87 @@
+namespace XylemUI.Primitives;
+
+/// <summary>
+/// An action of a data grid's rows (design §13.1, "編集できる表", "今のセルのキー"; §7, "The default keys and actions"): the base type
+/// of the part's actions, so that the grid has one handler for them all. They move the current cell along its row and leave the
+/// selection as it is; the moves among the rows are the list's (<see cref="ListActions"/>), which take the current column along.
+/// </summary>
+public abstract class DataGridAction : IAction
+{
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.DataGrid();
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="DataGridAction"/> class.
+    /// </summary>
+    private protected DataGridAction() { }
+
+    /// <summary>
+    /// Gets what the grid does.
+    /// </summary>
+    internal abstract DataGridStep Step { get; }
+}
+
+/// <summary>
+/// What a <see cref="DataGridAction"/> does.
+/// </summary>
+internal enum DataGridStep
+{
+    /// <summary>To the cell of the column before.</summary>
+    Previous,
+
+    /// <summary>To the cell of the column after.</summary>
+    Next,
+
+    /// <summary>To the cell of the first column.</summary>
+    First,
+
+    /// <summary>To the cell of the last column.</summary>
+    Last,
+}
+
+/// <summary>
+/// The actions of a data grid's rows (design §13.1, "編集できる表", "今のセルのキー"; §7, "The default keys and actions"), from the
+/// focused row.
+/// </summary>
+public static class DataGridActions
+{
+    /// <summary>
+    /// Moves the current cell to the column before in its row, and stays at the first; the default of the left arrow.
+    /// </summary>
+    [Action("datagrid::PreviousCell")]
+    public sealed class PreviousCell : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.Previous;
+    }
+
+    /// <summary>
+    /// Moves the current cell to the column after in its row, and stays at the last; the default of the right arrow.
+    /// </summary>
+    [Action("datagrid::NextCell")]
+    public sealed class NextCell : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.Next;
+    }
+
+    /// <summary>
+    /// Moves the current cell to the first column of its row; the default of Home and of Control and the left arrow.
+    /// </summary>
+    [Action("datagrid::FirstCell")]
+    public sealed class FirstCell : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.First;
+    }
+
+    /// <summary>
+    /// Moves the current cell to the last column of its row; the default of End and of Control and the right arrow.
+    /// </summary>
+    [Action("datagrid::LastCell")]
+    public sealed class LastCell : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.Last;
+    }
+}

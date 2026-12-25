@@ -123,6 +123,16 @@ internal static class Probe
                     new SelectionModel<string>()
                 )
             ),
+            ["DataGrid"] = ("datagrid", static () =>
+                DataGrid(
+                    Items(),
+                    static s => s,
+                    Signal.Create<IReadOnlyList<TableColumn<string, string>>>([
+                        new TableColumn<string, string>("a", static () => Box(), static _ => Box(), Signal.Create(ColumnWidth.Fit)),
+                    ]),
+                    new SelectionModel<string>()
+                )
+            ),
             ["TabStrip"] = ("tabstrip", static () => TabStrip(Items(), static s => s, Signal.Create("a"), static _ => Box())),
             ["Tabs"] = ("tabs", static () => Tabs(Items(), static s => s, Signal.Create("a"), static _ => Box(), static _ => Box())),
             ["SplitView"] = ("splitter", static () =>
@@ -152,8 +162,8 @@ internal static class Probe
 
     /// <summary>
     /// Gets the contexts of the rows that name a part's actions but come with another part's group, and not with the part's: the
-    /// candidates of a text field, the list of a select, the columns of a rolling picker, a number box, a swatch picker, and the
-    /// open tree of a tree select.
+    /// candidates of a text field, the list of a select, the columns of a rolling picker, a number box, a swatch picker, the
+    /// open tree of a tree select, and a data grid's rows.
     /// </summary>
     public static Dictionary<string, string[]> Elsewhere { get; } =
         new()
@@ -161,7 +171,7 @@ internal static class Probe
             ["Menu"] = ["TextField && candidates", "SelectList", "PickerColumn"],
             ["Select"] = ["TextField && candidates"],
             ["TreeSelect"] = ["TextField && candidates"],
-            ["ListBox"] = ["TreeSelectSearch && TreeSelectOpen"],
+            ["ListBox"] = ["TreeSelectSearch && TreeSelectOpen", "ListBox && datagrid"],
             ["Tree"] = ["TreeSelectSearch && TreeSelectOpen"],
             ["MenuBar"] = ["PickerColumn"],
             ["Slider"] = ["NumberBox", "DateTimeField"],
