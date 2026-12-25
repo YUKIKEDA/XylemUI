@@ -377,9 +377,7 @@ internal sealed partial class WindowInput
     // drag. A press's node then gets a cancel and no click, and the container takes the capture.
     private bool TakeScroll(NodeHandle node, PointerState pointer, in PointerInput input, float dx, float dy, bool cancelPress)
     {
-        ref readonly LayoutStyle style = ref _tree.Nodes.GetRef(node).Layout.Style;
-        bool horizontal = style.OverflowX == Overflow.Scroll;
-        bool vertical = style.OverflowY == Overflow.Scroll;
+        (bool horizontal, bool vertical) = _tree.ScrollAxesOf(node);
         if ((!horizontal && !vertical) || FindDrag(node) is not null)
         {
             return false;

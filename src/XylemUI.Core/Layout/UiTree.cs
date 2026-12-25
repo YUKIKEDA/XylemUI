@@ -1085,6 +1085,27 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Returns the axes the wheel, a drag, and the keys move a scroll container along: those that scroll (<see cref="Overflow.Scroll"/>),
+    /// and, while a box that zooms shows its content at a factor other than 1, an axis the zoomed content overflows too (design §7,
+    /// "Gestures", the box's zoom).
+    /// </summary>
+    /// <param name="node">A live node.</param>
+    /// <returns>Whether it moves horizontally, and vertically.</returns>
+    internal (bool X, bool Y) ScrollAxesOf(NodeHandle node)
+    {
+        ref readonly LayoutStyle style = ref Nodes.GetRef(node).Layout.Style;
+        bool x = style.OverflowX == Overflow.Scroll;
+        bool y = style.OverflowY == Overflow.Scroll;
+        if ((x == y) || _zooms.Count == 0 || !_zooms.ContainsKey(node) || ScrollStateOf(node) is not { ZoomValue: not 1 } state)
+        {
+            return (x, y);
+        }
+
+        Vector2 max = state.MaxOffsetValue;
+        return (x || max.X > 0, y || max.Y > 0);
+    }
+
+    /// <summary>
     /// Gets a value indicating whether a scroll container of the tree zooms.
     /// </summary>
     internal bool HasZoom => _zooms.Count > 0;

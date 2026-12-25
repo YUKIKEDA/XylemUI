@@ -326,9 +326,53 @@ public sealed class ScrollZoomTests(UiThreadFixture ui)
             _ = Assert.IsType<NotSupportedException>(zoomOnList);
         });
 
+    /// <summary>
+    /// A box that scrolls only vertically moves horizontally too while its zoomed content overflows it across: the wheel across, a
+    /// touch's drag, and the keys move it, and not at a factor of 1 (owner's answer on PR #1917).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The container scrolls only vertically, and zooms from 0.5 to 4; its content is 200 x 400, as wide as it.
+    ///
+    /// Steps:
+    /// - Zoom to 2 about the start. A wheel of 30 across. A touch presses at (100, 50), moves to (80, 50) and (60, 50), and lifts.
+    ///   A step of a line right from the item. Zoom back to 1 about the start; a wheel of 30 across.
+    ///
+    /// Expected:
+    /// - The range across 200. The position across 30 after the wheel, more after the drag, more again after the key; the position
+    ///   down 0 all along. At 1, the position across 0, and the wheel leaves it there.
+    /// </remarks>
+    [Fact]
+    public void ZoomedContent_MovesAcross_InABoxThatScrollsOnlyDown() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene(zooms: true, vertical: true);
+            scene.Draw();
+            scene.State.ZoomTo(2, Vector2.Zero);
+            float range = scene.State.MaxOffsetValue.X;
+
+            scene.Wheel(50, 50, new Vector2(30, 0));
+            float wheeled = scene.State.OffsetValue.X;
+            scene.Touch(PointerInputKind.Down, 1, 100, 50);
+            scene.Touch(PointerInputKind.Move, 1, 80, 50, 10);
+            scene.Touch(PointerInputKind.Move, 1, 60, 50, 20);
+            scene.Touch(PointerInputKind.Up, 1, 60, 50, 500);
+            float dragged = scene.State.OffsetValue.X;
+            _ = scene.Input.ScrollFrom(scene.Item, ScrollStep.LineRight);
+            float keyed = scene.State.OffsetValue.X;
+            float down = scene.State.OffsetValue.Y;
+            scene.State.ZoomTo(1, Vector2.Zero);
+            scene.Wheel(50, 50, new Vector2(30, 0));
+
+            Assert.Equal((200f, 30f, 0f), (range, wheeled, down));
+            Assert.True(dragged > wheeled, $"The drag left the position across at {dragged}.");
+            Assert.True(keyed > dragged, $"The key left the position across at {keyed}.");
+            Assert.Equal(0f, scene.State.OffsetValue.X);
+        });
+
     private sealed class Scene
     {
-        public Scene(bool zooms, float minimum = 0.5f, float maximum = 4)
+        public Scene(bool zooms, float minimum = 0.5f, float maximum = 4, bool vertical = false)
         {
             Tree = new UiTree();
             Root = Tree.CreateNode(new LayoutStyle());
@@ -339,7 +383,7 @@ public sealed class ScrollZoomTests(UiThreadFixture ui)
                 {
                     Width = Length.Px(200),
                     Height = Length.Px(100),
-                    OverflowX = Overflow.Scroll,
+                    OverflowX = vertical ? Overflow.Visible : Overflow.Scroll,
                     OverflowY = Overflow.Scroll,
                 }
             );
@@ -348,9 +392,9 @@ public sealed class ScrollZoomTests(UiThreadFixture ui)
                 Container,
                 new LayoutStyle
                 {
-                    Width = Length.Px(400),
+                    Width = Length.Px(vertical ? 200 : 400),
                     Height = Length.Px(400),
-                    MinWidth = Length.Px(400),
+                    MinWidth = Length.Px(vertical ? 200 : 400),
                 }
             );
             Item = Box(
@@ -446,6 +490,22 @@ public sealed class ScrollZoomTests(UiThreadFixture ui)
                     TimeSpan.Zero,
                     PointerType.Mouse,
                     new Vector2(0, delta)
+                )
+            );
+
+        public void Wheel(int x, int y, Vector2 delta) =>
+            Input.Handle(
+                new PointerInput(
+                    PointerInputKind.Wheel,
+                    x,
+                    y,
+                    PointerButton.None,
+                    PointerButtons.None,
+                    KeyModifiers.None,
+                    0,
+                    TimeSpan.Zero,
+                    PointerType.Mouse,
+                    delta
                 )
             );
 

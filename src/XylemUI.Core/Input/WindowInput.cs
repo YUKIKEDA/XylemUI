@@ -1519,9 +1519,7 @@ internal sealed partial class WindowInput
             return delta;
         }
 
-        ref readonly LayoutStyle style = ref _tree.Nodes.GetRef(node).Layout.Style;
-        bool horizontal = style.OverflowX == Overflow.Scroll;
-        bool vertical = style.OverflowY == Overflow.Scroll;
+        (bool horizontal, bool vertical) = _tree.ScrollAxesOf(node);
         if (!horizontal && !vertical)
         {
             return delta;
@@ -1685,9 +1683,7 @@ internal sealed partial class WindowInput
             return false;
         }
 
-        ref readonly LayoutStyle style = ref n.Layout.Style;
-        bool horizontal = style.OverflowX == Overflow.Scroll;
-        bool vertical = style.OverflowY == Overflow.Scroll;
+        (bool horizontal, bool vertical) = _tree.ScrollAxesOf(node);
         if (!horizontal && !vertical)
         {
             return false;
@@ -1726,12 +1722,9 @@ internal sealed partial class WindowInput
             return false;
         }
 
-        ref readonly LayoutStyle style = ref _tree.Nodes.GetRef(node).Layout.Style;
+        (bool horizontal, bool vertical) = _tree.ScrollAxesOf(node);
         Vector2 current = _tree.ScrollOffsetOf(node);
-        Vector2 delta = new(
-            style.OverflowX == Overflow.Scroll ? offset.X - current.X : 0,
-            style.OverflowY == Overflow.Scroll ? offset.Y - current.Y : 0
-        );
+        Vector2 delta = new(horizontal ? offset.X - current.X : 0, vertical ? offset.Y - current.Y : 0);
         StopFling(node);
         return delta != default && ScrollBy(node, delta, ScrollSource.App);
     }
