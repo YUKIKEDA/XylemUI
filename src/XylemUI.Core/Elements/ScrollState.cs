@@ -53,7 +53,8 @@ public sealed class ScrollState : IScrollable
 
     /// <summary>
     /// Gets how far the zoomed content is moved right and down from the start of the viewport on each axis: half the room left when
-    /// the zoomed content is smaller than the viewport (the middle, decision 18), else 0.
+    /// the zoomed content is smaller than the viewport (the middle, decision 18), else 0. The room is the viewport, or the content
+    /// at a factor of 1 when that is smaller.
     /// </summary>
     internal Vector2 ZoomShift
     {
@@ -65,8 +66,11 @@ public sealed class ScrollState : IScrollable
                 return Vector2.Zero;
             }
 
+            // A content smaller than the viewport at 1 shrinks toward the middle of its own room, so that the factor 1 puts it where
+            // the layout did.
             Size viewport = _viewport.Peek();
-            return Vector2.Max(Vector2.Zero, (new Vector2(viewport.Width, viewport.Height) - (_extent * zoom)) * 0.5f);
+            Vector2 room = Vector2.Min(new Vector2(viewport.Width, viewport.Height), _extent);
+            return Vector2.Max(Vector2.Zero, (room - (_extent * zoom)) * 0.5f);
         }
     }
 
@@ -142,13 +146,6 @@ public sealed class ScrollState : IScrollable
     [UiThreadOnly]
     void IScrollable.ScrollTo(Vector2 offset, ScrollSource source) => MoveTo(offset, source);
 
-    /// <summary>
-    /// Scrolls to a position as <see cref="ScrollTo"/> does, telling <see cref="Scrolled"/> what moved it: a scroll bar
-    /// of the Primitives writes <see cref="ScrollSource.ScrollBar"/> through <see cref="IScrollable.ScrollTo"/>.
-    /// </summary>
-    /// <param name="offset">The position, in logical pixels.</param>
-    /// <param name="source">What moved it.</param>
-    /// <exception cref="ArgumentOutOfRangeException">A coordinate is not a number.</exception>
     /// <summary>
     /// Zooms the content to a factor at once, with no animation (decision 19), kept from the box's minimum to its maximum, so that
     /// the point of the content under <paramref name="center"/> stays under it; the position is kept in the new range.
@@ -249,6 +246,13 @@ public sealed class ScrollState : IScrollable
         }
     }
 
+    /// <summary>
+    /// Scrolls to a position as <see cref="ScrollTo"/> does, telling <see cref="Scrolled"/> what moved it: a scroll bar
+    /// of the Primitives writes <see cref="ScrollSource.ScrollBar"/> through <see cref="IScrollable.ScrollTo"/>.
+    /// </summary>
+    /// <param name="offset">The position, in logical pixels.</param>
+    /// <param name="source">What moved it.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A coordinate is not a number.</exception>
     [UiThreadOnly]
     internal void MoveTo(Vector2 offset, ScrollSource source)
     {
@@ -389,11 +393,13 @@ public sealed class ScrollState : IScrollable
     /// </summary>
     /// <param name="maxOffset">The largest position.</param>
     /// <param name="viewport">The viewport.</param>
-    internal void Publish(Vector2 maxOffset, Size viewport)
+    /// <param name="extent">The size of the content at a factor of 1, from the start of the viewport to the end of its overflow;
+    /// for a box that zooms only, the largest position plus the viewport for another.</param>
+    internal void Publish(Vector2 maxOffset, Size viewport, Vector2 extent)
     {
         _hasRange = true;
         _layoutMax = maxOffset;
-        _extent = maxOffset + new Vector2(viewport.Width, viewport.Height);
+        _extent = extent;
         _viewport.Set(viewport);
         PublishZoomedRange();
     }

@@ -1220,7 +1220,8 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         || (node.Role == SemanticsRole.ComboBox && (node.States & AccessibilityStates.Editable) != 0);
 
     // The node's transform moves to its origin in its parent's coordinates, plus its children's offset (minus its scroll position),
-    // and scales by a zoom, which also moves its own bounds: the bounds take the offset and the scale back. The window's node scales by the window's DPI.
+    // and scales by a zoom, which also moves its own bounds: the bounds take the offset and the scale back. The window's node scales
+    // by the window's DPI.
     private void SetPlace(nint made, AccessibilityNode node)
     {
         Rect bounds = node.Bounds;

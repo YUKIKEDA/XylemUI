@@ -1374,11 +1374,16 @@ internal sealed partial class UiTree
     }
 
     // Writes the range a laid-out node's last layout gave it to its state: the largest position, and the viewport (the padding box
-    // less the scrollbars' room).
+    // less the scrollbars' room). A box that zooms also gets its content's size, which a content smaller than the viewport makes
+    // other than the two together; another box needs none, and walks no overflow again.
     private void PublishScrollRange(NodeHandle node, ScrollState state)
     {
-        Size max = MaxScrollOffsetOf(node);
-        state.Publish(new Vector2(max.Width, max.Height), ViewportOf(node));
+        Vector2 reach = ScrollReachOf(node);
+        Vector2 max = Vector2.Max(Vector2.Zero, reach);
+        Size viewport = ViewportOf(node);
+        Vector2 size = new(viewport.Width, viewport.Height);
+        Vector2 extent = _zooms.Count > 0 && _zooms.ContainsKey(node) ? Vector2.Max(Vector2.Zero, reach + size) : max + size;
+        state.Publish(max, viewport, extent);
     }
 
     /// <summary>
@@ -1424,15 +1429,22 @@ internal sealed partial class UiTree
     /// <returns>The largest position on each axis.</returns>
     internal Size MaxScrollOffsetOf(NodeHandle node)
     {
+        Vector2 reach = ScrollReachOf(node);
+        return new Size(Math.Max(0, reach.X), Math.Max(0, reach.Y));
+    }
+
+    // The end of a node's scrollable overflow less its viewport's end: the largest position, before it is kept at 0 or more.
+    private Vector2 ScrollReachOf(NodeHandle node)
+    {
         (float right, float bottom) = LayoutEngine.ScrollableOverflowOf(this, node);
         ref readonly LayoutState layout = ref Nodes.GetRef(node).Layout;
         Size gutter = layout.Style.ScrollbarGutter;
         Rect rect = layout.Rect;
         Edges border = layout.Border;
         float trailing = gutter.Width - layout.Style.ScrollbarGutterLeft;
-        return new Size(
-            Math.Max(0, right + Math.Min(trailing, rect.Width) - rect.Width + border.Left + border.Right),
-            Math.Max(0, bottom + Math.Min(gutter.Height, rect.Height) - rect.Height + border.Top + border.Bottom)
+        return new Vector2(
+            right + Math.Min(trailing, rect.Width) - rect.Width + border.Left + border.Right,
+            bottom + Math.Min(gutter.Height, rect.Height) - rect.Height + border.Top + border.Bottom
         );
     }
 

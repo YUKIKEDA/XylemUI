@@ -2928,12 +2928,38 @@ internal sealed class AccessibilityTree(UiTree tree)
     // as XylemUI gives AccessKit no transform of a node). A popup's root has no parent, and its box is in the window's
     // coordinates.
     // A node owned, whose parent's node of the UI tree is not above it, is placed from where it is in the window (OwnedBoundsOf).
+    // A node in a pinned child of its parent's scroll container (LayoutStyle.Pinned) is not scrolled or zoomed, which the parent's
+    // children's offset and scale would do: its box is taken back from them.
     private Rect BoundsOf(AccessibilityNode node)
     {
         NodeHandle stop = node.Parent?.Node ?? default;
-        return _owned.Count > 0 && node.Parent is { } parent && !stop.IsNone && tree.Nodes.IsAlive(stop) && !tree.IsInSubtree(node.Node, stop)
-            ? OwnedBoundsOf(node.Node, parent)
-            : BoundsIn(node.Node, stop);
+        if (_owned.Count > 0 && node.Parent is { } parent && !stop.IsNone && tree.Nodes.IsAlive(stop) && !tree.IsInSubtree(node.Node, stop))
+        {
+            return OwnedBoundsOf(node.Node, parent);
+        }
+
+        Rect bounds = BoundsIn(node.Node, stop);
+        return node.Parent is { } scroller && InPinnedChild(node.Node, stop) ? Unscrolled(bounds, scroller) : bounds;
+    }
+
+    // Whether a node is in a pinned child of a scroll container, or is one, below which the node's parent's node is that container.
+    private bool InPinnedChild(NodeHandle node, NodeHandle container)
+    {
+        if (container.IsNone || !tree.Nodes.IsAlive(container) || !tree.Nodes.GetRef(container).Layout.Style.IsScrollContainer)
+        {
+            return false;
+        }
+
+        for (NodeHandle at = node; !at.IsNone; at = tree.Nodes.GetRef(at).Parent)
+        {
+            ref UiNode n = ref tree.Nodes.GetRef(at);
+            if (n.Parent == container)
+            {
+                return n.Layout.Style.Pinned;
+            }
+        }
+
+        return false;
     }
 
     // The box of a node that an owner holds, in the owner's coordinates: its place in the window, every scroll position above it

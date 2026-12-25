@@ -1,7 +1,6 @@
 using System.Numerics;
 using XylemUI.Testing;
 using XylemUI.Text;
-using static XylemUI.Elements;
 using static XylemUI.Tests.FrameDoubles;
 using static XylemUI.Tests.LayoutTestTree;
 
@@ -11,7 +10,7 @@ namespace XylemUI.Tests;
 // zoomed content, the content smaller than the viewport in its middle, the draw and the hit test of the scaled content, a pinch
 // that zooms about the touches' center, the wheel with Ctrl about the pointer, and the keys' table of factors. The window is
 // 200 x 100 at a scale of 1, so that physical and logical pixels are the same; the container fills it, and its content is
-// 400 x 400 with a 20 x 20 item at (100, 100).
+// 400 x 400 with a 20 x 20 item at (100, 40).
 [Collection(UiThreadGroup.Name)]
 public sealed class ScrollZoomTests(UiThreadFixture ui)
 {
@@ -26,10 +25,10 @@ public sealed class ScrollZoomTests(UiThreadFixture ui)
     /// - The container zooms from 0.5 to 4.
     ///
     /// Steps:
-    /// - Zoom to 2; draw. Click at (105, 45), just above where the item is drawn, then at (110, 60).
+    /// - Zoom to 2; draw. Click at (105, 25), just above where the item is drawn, then at (110, 40).
     ///
     /// Expected:
-    /// - The factor 2, the position (100, 50), and the range (600, 700). The item's box in the window is (100, 50, 40, 40); one
+    /// - The factor 2, the position (100, 50), and the range (600, 700). The item's box in the window is (100, 30, 40, 40); one
     ///   click, the second.
     /// </remarks>
     [Fact]
@@ -42,15 +41,15 @@ public sealed class ScrollZoomTests(UiThreadFixture ui)
 
             scene.State.ZoomTo(2);
             scene.Draw();
-            scene.Click(105, 45);
+            scene.Click(105, 25);
             int above = clicks;
-            scene.Click(110, 60);
+            scene.Click(110, 40);
 
             Assert.Equal(
                 "2 100 50 600 700",
                 $"{scene.State.ZoomValue} {scene.State.OffsetValue.X} {scene.State.OffsetValue.Y} {scene.State.MaxOffsetValue.X} {scene.State.MaxOffsetValue.Y}"
             );
-            Assert.Equal(new Rect(100, 50, 40, 40), scene.Tree.WindowBoxOf(scene.Item));
+            Assert.Equal(new Rect(100, 30, 40, 40), scene.Tree.WindowBoxOf(scene.Item));
             Assert.Equal("0 1", $"{above} {clicks}");
         });
 
@@ -66,7 +65,7 @@ public sealed class ScrollZoomTests(UiThreadFixture ui)
     ///
     /// Expected:
     /// - The content is 100 x 100: 50 from the left in the 200 wide viewport, and at the top of the 100 high one. The range is
-    ///   (0, 0), and the item's box is (75, 25, 5, 5).
+    ///   (0, 0), and the item's box is (75, 10, 5, 5).
     /// </remarks>
     [Fact]
     public void ZoomedOutContent_StaysInTheMiddle() =>
@@ -78,7 +77,7 @@ public sealed class ScrollZoomTests(UiThreadFixture ui)
             scene.Draw();
 
             Assert.Equal(Vector2.Zero, scene.State.MaxOffsetValue);
-            Assert.Equal(new Rect(75, 25, 5, 5), scene.Tree.WindowBoxOf(scene.Item));
+            Assert.Equal(new Rect(75, 10, 5, 5), scene.Tree.WindowBoxOf(scene.Item));
         });
 
     /// <summary>
@@ -306,13 +305,14 @@ public sealed class ScrollZoomTests(UiThreadFixture ui)
             {
                 ScopeHandle scope = Scope.Create(() =>
                 {
-                    Element zoomed = Box().Width(200).Height(100).Overflow(Overflow.Visible, Overflow.Scroll).Zoom(0.5f, 4);
-                    listOnZoom = Record.Exception(() => zoomed.VirtualFor(items, static i => i, _ => Box().Height(20)));
-                    Element list = Box()
+                    Element zoomed = Elements.Box().Width(200).Height(100).Overflow(Overflow.Visible, Overflow.Scroll).Zoom(0.5f, 4);
+                    listOnZoom = Record.Exception(() => zoomed.VirtualFor(items, static i => i, _ => Elements.Box().Height(20)));
+                    Element list = Elements
+                        .Box()
                         .Width(200)
                         .Height(100)
                         .Overflow(Overflow.Visible, Overflow.Scroll)
-                        .VirtualFor(items, static i => i, _ => Box().Height(20));
+                        .VirtualFor(items, static i => i, _ => Elements.Box().Height(20));
                     zoomOnList = Record.Exception(() => list.Zoom(0.5f, 4));
                 });
                 Scope.Dispose(scope);
@@ -361,7 +361,7 @@ public sealed class ScrollZoomTests(UiThreadFixture ui)
                     Position = Position.Absolute,
                     Inset = new EdgeInsets<LengthPercentageAuto>(
                         LengthPercentageAuto.Px(100),
-                        LengthPercentageAuto.Px(100),
+                        LengthPercentageAuto.Px(40),
                         LengthPercentageAuto.Auto,
                         LengthPercentageAuto.Auto
                     ),

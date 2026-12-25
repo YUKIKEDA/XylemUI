@@ -290,16 +290,12 @@ public static class CoreKeyBindings
         _ = keymap.Bind("end", new ScrollActions.ToEnd(), WindowContext);
 
         // Chromium's keys (chrome/browser/ui/accelerator_table.cc lines 105 to 110 and 203 to 205), the command key on macOS.
-        foreach (string key in (ReadOnlySpan<string>)["secondary-=", "secondary-+", "secondary-add"])
-        {
-            _ = keymap.Bind(key, new ScrollActions.ZoomIn(), WindowContext);
-        }
-
-        foreach (string key in (ReadOnlySpan<string>)["secondary--", "secondary-_", "secondary-subtract"])
-        {
-            _ = keymap.Bind(key, new ScrollActions.ZoomOut(), WindowContext);
-        }
-
+        _ = keymap.Bind("secondary-=", new ScrollActions.ZoomIn(), WindowContext);
+        _ = keymap.Bind("secondary-+", new ScrollActions.ZoomIn(), WindowContext);
+        _ = keymap.Bind("secondary-add", new ScrollActions.ZoomIn(), WindowContext);
+        _ = keymap.Bind("secondary--", new ScrollActions.ZoomOut(), WindowContext);
+        _ = keymap.Bind("secondary-_", new ScrollActions.ZoomOut(), WindowContext);
+        _ = keymap.Bind("secondary-subtract", new ScrollActions.ZoomOut(), WindowContext);
         _ = keymap.Bind("secondary-0", new ScrollActions.ZoomReset(), WindowContext);
         _ = keymap.Bind("secondary-numpad0", new ScrollActions.ZoomReset(), WindowContext);
     }

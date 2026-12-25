@@ -65,4 +65,39 @@ public sealed partial class KeyFocusTests
 
             Assert.Equal("1.1 1.25 1.5 1 0.9 0.8 0.75 1 False", $"{string.Join(" ", log)} {plain}");
         });
+
+    /// <summary>
+    /// The focus brings a node into view in a box that zooms by where the box shows it, zoomed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scroll container 200 x 100 with content 1,000 high that zooms from 0.5 to 4, at 2 about its start; a focusable 20 x 20
+    ///   leaf at (0, 80) of the content, shown at (0, 160, 40, 40), below the viewport.
+    ///
+    /// Steps:
+    /// - Focus the leaf; draw.
+    ///
+    /// Expected:
+    /// - The leaf's box in the window is 40 x 40, from 0 to 100 on y.
+    /// </remarks>
+    [Fact]
+    public void Focus_InABoxThatZooms_RevealsTheZoomedNode() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            (NodeHandle zooms, NodeHandle content) = scene.Scroller(scene.Root, 0, 0, 200, 100, 1_000);
+            NodeHandle leaf = scene.Focusable(content, 0, 80, 20, 20);
+            scene.Tree.SetZoom(zooms, 0.5f, 4);
+            scene.Start();
+            scene.Draw();
+            scene.Tree.ScrollStateFor(zooms).ZoomTo(2, System.Numerics.Vector2.Zero);
+            scene.Draw();
+
+            Assert.True(scene.Tree.Focus.Focus(leaf));
+            scene.Draw();
+
+            Rect box = scene.Tree.WindowBoxOf(leaf);
+            Assert.Equal((40f, 40f), (box.Width, box.Height));
+            Assert.InRange(box.Y, 0, 60);
+        });
 }
