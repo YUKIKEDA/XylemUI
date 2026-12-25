@@ -292,7 +292,7 @@ internal static partial class LayoutEngine
         {
             // The limits are copied out of the style first: no ref into the arena is held across the measuring runs (design §2.5).
             KeywordLimits limits = KeywordLimits.Of(in style);
-            OptionalSize size = StyleSize(in style, parent);
+            OptionalSize size = StyleSize(tree, in style, parent);
             Size stretch = horizontal ? new Size(float.NaN, cross) : new Size(cross, float.NaN);
             ResolveKeywordLimits(tree, child, limits, size, parent, stretch, contentHeights: false, ref min, ref max);
         }
