@@ -2136,6 +2136,11 @@ public static Element GroupFocusVisible(this Element e, StateGroup group, PaintS
   - 割り当て: 見た目の setter は、ほかの状態の見た目と同じく、同じ値なら何もせず、2 回目からは割り当てない。状態が変わるフレームは割り当てない（§11.3 の Zero-Alloc の場面 2「ホバーの出入り」に、グループの見た目を持つ子を入れる）
   - 測ること（実装の 1 つ目の PR）: main と比べた `frames --tree`（1,000 の箱）の描く段、グループのホバーの変化 1 回の時間（今のホバーの変化は 0.189 µs、行 K1a）、グループのホバーのフレームの Zero-Alloc、`UiNode`・`PseudoStyles`・`NodeInput` の大きさ（`WindowInputTests.Sizes_NodeAndLooks_StayWithinTheirBounds`）
 - **描く関数:** 描く関数（`DrawFunc`）にグループの状態を渡す公開の口は足さない。Fluent の Checkbox の印と Slider の進みのように、テーマが描く関数で描くものは、Primitives の中で根の状態を読む（`Primitive.StatesOf`。問い 17、[PR #1517 のコメント 7905283092](https://github.com/YUKIKEDA/XylemUI/pull/1517#issuecomment-7905283092)）
+- **状態の間だけ見せる（行 G1、Issue #1795。決定（[§13.3 の提案 9](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8016729746)））:** `PaintStyle` に `Visibility?` を足し、状態の見た目（`.Hovered` など）とグループの見た目（`.GroupHovered` など）に書けるようにする。その状態の間、ノードの `Visibility`（`.Visibility` で書いた値）を置き換える。見えない間の意味は今の `Visibility.Hidden` と同じで、場所を取ったまま、描かず、当たらず、フォーカスを取らず、a11y の木に出ない。ただし、`GroupFocusWithin` か `Focused` の見た目で見せるノードは、見えない間も Tab の順に残す（決定（[Issue #1795 のコメント 8014500308](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8014500308)）。次の行から Shift+Tab で戻った時に飛ばさないため。Fluent v9 の表の行のボタンも、`opacity` を 0 にするだけで隠し、行の `focus-within` で見せる）。一覧の行のボタンは、`.Visibility(Visibility.Hidden)` で始め、行の印の `GroupHovered` と `GroupFocusWithin` に `new PaintStyle { Visibility = Visibility.Visible }` を書く。Z の `visible_on_hover` も、`invisible()` で始めて `group_hover` で `visible()` にする（zed v1.25.3 の `crates/ui/src/traits/visible_on_hover.rs` 12〜16 行目）
+  - ノードに直接書いた状態の見た目の `Visibility` は、ホバーのように当たりで立つ状態には効かない（見えない間は当たらないので、状態が立たない）。そのため、意味があるのはグループの見た目と、フォーカスや選択のように当たり以外で立つ状態である。この形を受け付けるのは、規則を 1 つにして、ほかの欄と同じに書けるようにするためである
+  - フレームの経路: 見た目の `Visibility` は、描く段では読まない。状態が替わって重ねる見た目の `Visibility` の結果が替わった時に、`SetVisibility` と同じ道（`src/XylemUI.Core/Layout/UiTree.cs` 3680〜3708 行目。`NodeInput.Invisible` を書き、Paint に印し、フォーカスの順を作り直し、a11y の木に印する）を通す。グループの見た目の `Visibility` を持つ子は、印の数（上の「フレームの経路」の数）と同じく数え、0 の間は状態の変化で何も歩かない。ノードの元の `Visibility` は別に持ち、見た目が外れた時に戻す
+  - 割り当て: 状態が替わるフレームは割り当てない。§11.3 の Zero-Alloc の場面 2「ホバーの出入り」に、グループの見た目で見せるボタンを入れる
+  - 測ること（実装の PR）: 1,000 行の一覧で行のホバーが替わる 1 回の時間と、そのフレームの割り当て。a11y の木の更新を含む
 - **使う所（問い 9・10・13・19）:** Fluent のテーマ（§13.1「タブの組」の 7a の D3、§13.1 の PR #1143 の問い 4）。
   - 選ばれた下線のタブのアイコン: タブの箱に鍵を 1 つ付け、自分の色を持たないアイコンに、グループの Hovered と Pressed の `Foreground` を `colorCompoundBrandForeground1Hover`・`Pressed` で書く（`useTabStyles.styles.ts` 158〜167 行目）。円の形のタブは、アイコンが色を受け継ぐ（同 184〜186 行目）ので書かない
   - ハイコントラストの文書のタブの閉じるボタン: グループの Hovered と Pressed を、背景が透明、字が `HighlightText` で書く（`TabView.xaml` 320〜321・330〜331 行目、`controls/dev/TabView/TabView_themeresources.xaml` 206〜207・213〜214 行目）。明と暗では、WinUI の値がホバーと押下で休みの時と同じ（同 47〜60・125〜138 行目）なので書かない
@@ -2209,6 +2214,17 @@ static Element Preview()
     | ほか（配列の要素、条件の式の中など） | そのメンバーの中で、名前の無い呼び出しを、ソースの順に数えた番号 | `Counter.Root/#1:int` |
 
     最後の行だけは、前に名前の無い呼び出しを足すと番号がずれる。ずれても、値の型が違えば初めの値で作り直す。型が同じなら、別の値が入ることがある。
+
+    表に無い書き方は、行 H1a の実装で次のように決めた（実装者の選択）。
+    - 値の型は、返す Signal の型全体で書く（`XylemUI.Signal<int>`、`XylemUI.ListSignal<Demo.Item, string>`）。`Signal.Create` と `Signal.CreateList` の呼び出しが、同じ名前でも別のキーになる。
+    - 呼び出しを囲む括弧は越えて見る（`(_f ??= Signal.Create(0))` は `_f`）。
+    - 条件の式（`?:`）の中と、配列やコレクションの要素は、表の最後の行（番号）にする。
+    - ラムダの式の本体（`() => Signal.Create(0)`）は、`return` にする。
+    - コンストラクターの引数は、メソッドの名前の代わりに型の名前を使う（`new Holder(Signal.Create(0))` は `Holder.value`）。
+    - プロパティのアクセサーの中の呼び出しは、プロパティの名前をメンバーにする。
+    - 初期化子の中でも、初期化子そのものでない呼び出し（`_f = new Holder(Signal.Create(0))` の引数）は、そのフィールドをメンバーにして、表の行で名前を決める。
+    - 同じキーになる呼び出し（1 つのメソッドの 2 つのラムダの、同じ名前と型の変数）は、1 つのインターセプターにまとめる。動きは回数で分かれる。
+    - `For`・`VirtualFor`・回る列が、行に渡す項目と番号の Signal は、キーを付けずに作る（`Signal.Create` を通さない）。項目と番号は、行の状態でなく、作り直した木の今の値である。キーを付けると、行の Scope より前に、行を持つ Scope の中で作るので、回数で前の木の別の行の Signal を受け取り、並べ替えた後の行が前の項目を読む（行 H1a のテストで見つけた）。
   - **Scope のキー（内部の選択）:** Scope のキーは、親の Scope のキーに、その Scope を作った物の印を足したものである。
 
     | Scope | 足す印 | 並べ替えた時 |
@@ -2216,13 +2232,18 @@ static Element Preview()
     | 窓の根 | 窓を開いた時に振る通し番号。アプリの中で 1 から数え、閉じた窓の番号は使い直さない。窓の一覧（行 MW1）の中の位置は使わない | 前の窓を閉じても、後ろの窓の番号は変わらない。一覧の位置にすると、閉じた窓より後ろの窓の位置が 1 つずつ前にずれ、別の窓の Signal を受け取る |
     | `Show` の分かれ（`render` と `fallback`） | 親の中で、その種類の Scope を作った何番目か、と分かれ | 前に `Show` を足すとずれる。ずれた Scope の Signal は、呼び出しの名前が合う物だけが前の値を受け取る |
     | `For` の行 | `For` の何番目かと、行の項目のキー（`For` と `ListSignal` が持つ `key` の値。`Equals` で比べる） | 並べ替えても、項目のキーで同じ行の Signal を受け取る。消えた項目の行の Signal は捨てる |
+    | `VirtualFor` の行 | `VirtualFor` の何番目かと、行の項目のキー。回る一覧（`Loop`）の行は、項目のキーと、項目を繰り返した何周目か（回る一覧の輪は項目を丸ごと繰り返して持つ） | `For` と同じ。スクロールして作り直しても、見えている行は項目のキーで同じ行の Signal を受け取る。見えなくなって捨てた行の Signal は捨てる |
     | `Popup` の中身、ほかの部品が作る Scope | 親の中で、その種類の Scope を作った何番目か | `Show` と同じ |
     | Effect の Scope | 持たない（Effect は作り直すので、中で作った Signal は残さない） | — |
+
+    `VirtualFor` の行は、オーナーの答え「一覧の行は項目のキーで探し、ほかは並びの順で探す」（問い 6、[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7996810103)）から決まる。並びの順にすると、スクロールした一覧の行の状態が、作り直した後に別の項目へ移る。
+
+    「何番目か」は、上の表の「親」を、キーを持ついちばん近い上の Scope とし（Effect の Scope は越える）、その下で同じ種類の生きている Scope が持っていない、いちばん小さい番号にする（実装者の選択、行 H1a）。順に作れば 0、1、2 になり、閉じて開き直したポップアップは前の番号に戻る。種類は、Scope を作った物の名前（`Scope.Create` の `owner`）である。
 
     Compose も、関数の中のグループを、関数の始まりからのソースの位置で見分ける（`ComposableFunctionBodyTransformer.kt` 2002〜2023 行目）。前にグループを足すと位置がずれるのは、Compose も同じである。
   - **Scope の外の Signal:** 窓の根の関数の外（`XylemApp.Run` の `start` や、静的なフィールド）で作った Signal は、作り直しで作り直されないので、そのまま残る。Scope の外で作り直しの間に呼ばれた `Signal.Create` は、前の Signal を探さずに新しく作る。
   - **キーを付ける所（2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7994084724)）:** アプリのコードだけでなく、XylemUI の部品の中の `Signal.Create`（例: AutoComplete の候補の一覧の `_open`、`src/XylemUI.Primitives/AutoComplete.cs` 161 行目）にもキーを付け、部品が中に持つ状態も残す。Flutter は、アプリとライブラリのウィジェットを区別せず、どの `State` も型と位置で残す（`Widget.canUpdate`、`framework.dart` 382〜384 行目）。
-  - **生成器が書く物（内部の選択。部品の中の状態を残す決定から決まる）:** XylemUI の生成器が、`Signal.Create`・`Signal.CreateList` の呼び出しごとに `[InterceptsLocation]` を書き、キーを渡して前の Signal を探す関数へ呼び替える。部品のパッケージは Release でビルドするので、インターセプターはどの構成でも書く。その本体は `if (MetadataUpdater.IsSupported)` で囲み、外では今の `Signal.Create` を呼ぶ。NativeAOT ではこの枝の中身とキーの文字列が exe に残らない（Issue #1752 のスパイク `HotReloadAot1752`）。Scope のキーと回数は、Scope の横の表に持ち、この表も `IsSupported` の時だけ作る。
+  - **生成器が書く物（内部の選択。部品の中の状態を残す決定から決まる）:** XylemUI の生成器が、`Signal.Create`・`Signal.CreateList` の呼び出しごとに `[InterceptsLocation]` を書き、キーを渡して前の Signal を探す関数へ呼び替える。部品のパッケージは Release でビルドするので、インターセプターはどの構成でも書く。その本体は `KeptSignals.IsActive` で分け、偽の枝では今の `Signal.Create` を呼ぶ（行 H1a の実装で、Grill の時の `MetadataUpdater.IsSupported` から変えた。作り手の選択）。`KeptSignals` は、生成したコードがアプリと部品のアセンブリから呼ぶので公開の型にし、エディターの候補には出さない（`EditorBrowsable(Never)`）。`IsActive` は、初めは `MetadataUpdater.IsSupported` の値を持つ。`MetadataUpdater.IsSupported` を直に使わないのは、テストが `dotnet watch` の外で切り替えるためである。NativeAOT の発行では、`XylemUI.Core.targets` が機能スイッチ `XylemUI.HotReload.IsSupported` を false にし、ILC が `IsActive` を定数の false に畳む（`[FeatureSwitchDefinition]`、記録の値の文字と同じ仕組み）。NativeAOT ではこの枝の中身とキーの文字列が exe に残らない（Issue #1752 のスパイク `HotReloadAot1752`）。Scope のキーと回数は、Scope の横の表に持ち、この表も `IsActive` の時だけ作る。
   - インターセプターのメソッドの名前は、キーから作る（内部の選択）。リストの順番から作ると、書き換えていないメソッドの IL が前と同じ名前を呼び続けるので、別の場所の Signal を受け取る（スパイクで、前に Signal を 1 つ足すと、書き換えていない `Child()` が別の関数の Signal を受け取った。[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7993572659)）。
   - スパイクでは、次の書き換えで `dotnet watch` が差分を当て、Signal が残った: ラムダの書き換え、呼び出しの上の行の書き換え、前への Signal の追加、`Show` に渡したラムダの中の Signal。変数の名前と型を変えた Signal だけが、初めの値で作り直された。
 - **合わない Signal（問い 3）:** 変数の名前か型が変わった Signal だけを、初めの値で作り直す。同じ関数のほかの Signal は残す。React は、シグネチャが変わると部品の状態をすべて捨てる（`ReactFreshRuntime.js` 145〜176 行目）。React のフックは順番でつながっているが、XylemUI の Signal は互いに独立した値である。前の木にあって、作り直した木に無い Signal は捨てる。
@@ -2234,7 +2255,7 @@ static Element Preview()
   - 静的なフィールドの初期化子と、静的コンストラクターの書き換え（`AbstractEditAndContinueAnalyzer.cs` 4134〜4148 行目）。
   - スパイクでは、`const` の値の書き換えと、メッセージの ARB への新しいキーの追加も、起動し直しになった。ARB の既存の値の書き換えは、生成された型の差分として当たった。
 - **テーマの値（内部の選択）:** Fluent のテーマの大きさと色は、`const` と `static readonly` をやめ、式の本体のプロパティ（`public static float Height => 44;`）で書く。`const` や静的な初期化子の書き換えは起動し直しになるが、プロパティの書き換えはメソッドの書き換えとして当たり、作り直しで新しい値を読む（スパイクの #20・21）。NativeAOT の Release では、定数を返すプロパティの getter は呼び出し元にインライン化され、exe にメソッドとして残らない（Issue #1752 のスパイク `HotReloadAot1752` の map ファイル）。アプリから見える振る舞いは変わらない。
-- **発行した exe:** ホットリロードのコードは、すべて `MetadataUpdater.IsSupported` で囲む。この値は、NativeAOT では常に false である（dotnet/runtime の nativeaot の `MetadataUpdater.cs` 15〜16 行目）。SDK は Debug 以外でこの機能を切る（dotnet/sdk の `Microsoft.NET.Sdk.targets` 156〜157 行目）。その時、トリマーは `MetadataUpdateHandlerAttribute` を取り除く（`ILLink.LinkAttributes.Shared.xml` 45〜48 行目）。スパイクで Release の NativeAOT として発行すると、`IsSupported` の枝の中身とハンドラーは exe に残らなかった。Release でもインターセプターは書く（部品のパッケージのため）。その本体は、`IsSupported` の外の枝で今の `Signal.Create` を呼ぶだけである。NativeAOT では `IsSupported` が定数の false に畳まれるので、インターセプターは `Signal.Create` の 1 回の呼び出しになる見込みである。スパイクは枝の中身が消えることだけを確かめたので、インターセプターごと畳まれることと、`Signal.Create` の速さが変わらないことは、行 H1a の終わりの条件で、発行した exe の地図のファイルとベンチで確かめる。
+- **発行した exe:** ホットリロードのコードは、すべて `MetadataUpdater.IsSupported` か、それを初めの値にする `KeptSignals.IsActive`（上の「生成器が書く物」）で囲む。この値は、NativeAOT では常に false である（dotnet/runtime の nativeaot の `MetadataUpdater.cs` 15〜16 行目）。SDK は Debug 以外でこの機能を切る（dotnet/sdk の `Microsoft.NET.Sdk.targets` 156〜157 行目）。その時、トリマーは `MetadataUpdateHandlerAttribute` を取り除く（`ILLink.LinkAttributes.Shared.xml` 45〜48 行目）。スパイクで Release の NativeAOT として発行すると、`IsSupported` の枝の中身とハンドラーは exe に残らなかった。Release でもインターセプターは書く（部品のパッケージのため）。その本体は、`IsActive` の偽の枝で今の `Signal.Create` を呼ぶだけである。NativeAOT では `IsActive` が定数の false に畳まれる。ただし、それだけではインターセプターは小さなメソッドとして呼ぶ所ごとに残る（行 H1a で、samples/Buttons の exe が 30 個のメソッドの分、2,560 バイト大きくなった）。そこで生成器は、インターセプターに `MethodImplOptions.AggressiveInlining` を付ける。その時、呼ぶ所は `Signal.Create` の 1 回の呼び出しになり、exe の大きさと `.text` は付ける前と同じだった（地図のファイルにもインターセプターは残らない）。`Signal.Create` の速さが変わらないことは、行 H1a のベンチで確かめる。
 - **実装の PR:** 5 つに分ける（roadmap の H1a〜H1e）。実装の 1 つ目は生成器とインターセプター、2 つ目は窓の根から作り直す更新のハンドラー、3 つ目はフォーカス・キャレット・スクロールを残すこと、4 つ目はテーマの値のプロパティ、5 つ目は作り直しの途中の例外で前の画面を残すことである。1 つ目、2 つ目の順に入れ、3 つ目と 5 つ目は 2 つ目の後に入れる。4 つ目は 2 つ目と並べて入れられる
 - **ほかのフレームワーク:** Avalonia 12.1.4（Avalonia.Base、Avalonia.Controls、Skia、Windows）と GPUI（zed の crates/gpui）には、ホットリロードの仕組みが無い（`MetadataUpdateHandler`、`subsecond`、`hot_reload` を検索して 0 件）。Compose のホットリロードは、中身を捨ててから作り直すので、`remember` の状態は残らない（androidx-main の `Recomposer.kt` 459〜464・471〜489 行目）。
 - **道具:** 動いているアプリの木とフレームを見る道具は §12.6 にある。

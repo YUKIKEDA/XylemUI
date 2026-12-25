@@ -430,13 +430,25 @@ public sealed class HeadlessApp : IAsyncDisposable
     }
 
     /// <summary>
+    /// Gets or sets what makes the bridge of an app's accessibility tree when <see cref="AccessibilityTree"/> starts it and it has none:
+    /// the repository's tests check each update there. <see langword="null"/>, no bridge, in an app's tests.
+    /// </summary>
+    internal static Func<AccessibilityTree, IAccessibilityBridge>? MakeBridge { get; set; }
+
+    /// <summary>
     /// Gets the accessibility tree, made and brought up to date with the frame drawn last.
     /// </summary>
     /// <returns>The tree.</returns>
     internal AccessibilityTree AccessibilityTree()
     {
         AccessibilityTree accessibility = Tree.Accessibility;
+        bool made = !accessibility.IsActive;
         accessibility.Start();
+        if (made && accessibility.Bridge is null)
+        {
+            accessibility.Bridge = MakeBridge?.Invoke(accessibility);
+        }
+
         accessibility.Update();
         return accessibility;
     }

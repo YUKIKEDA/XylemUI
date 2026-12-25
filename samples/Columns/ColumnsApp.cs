@@ -9,7 +9,8 @@ namespace Columns;
 /// The app of the real-machine check of row B10's scroll bars on the column view (design §13.1, "棒を付ける部品"): a column view of
 /// folders whose path shows five columns, wider than the view, so that the box that scrolls across has its horizontal bar and each
 /// column its vertical bar, drawn by Fluent and always shown, in the Fluent look of row B4's 13d, with a line of text that says the
-/// path, so that what a screen reader reads can be compared.
+/// path, so that what a screen reader reads can be compared; and, after it, a Fluent cascader of the same folders (row B2b), whose
+/// box and open columns a screen reader reads too.
 /// </summary>
 public static class ColumnsApp
 {
@@ -27,15 +28,17 @@ public static class ColumnsApp
     };
 
     /// <summary>
-    /// Makes the root: the line of the path, then the column view.
+    /// Makes the root: the line of the path, the column view, then the cascader of the value Music / Albums.
     /// </summary>
     /// <returns>The column.</returns>
     public static Element Root()
     {
         var path = Signal.Create<IReadOnlyList<string>>(["Documents", "Work", "Reports", "2026"]);
-        return Column(Text((ref text) => text.Write($"path {string.Join(" / ", path.Get())}")), Tree(path).Width(560).Height(280))
+        var chosen = Signal.Create<IReadOnlyList<string>>(["Music", "Albums"]);
+        return Column(Text((ref text) => text.Write($"path {string.Join(" / ", path.Get())}")), Tree(path).Width(560).Height(280), Cascader(chosen))
             .Padding(24)
-            .Gap(12);
+            .Gap(12)
+            .AlignItems(AlignItems.Start);
     }
 
     /// <summary>
@@ -54,5 +57,21 @@ public static class ColumnsApp
             s => s,
             look => Text(() => look.Item.Get()),
             new ColumnViewOptions<string> { ScrollBars = Fluent.ScrollBarOptions(ScrollBarVisibility.Always) }
+        );
+
+    /// <summary>
+    /// Makes the Fluent cascader over the folders, with the path chosen: each row the folder's name.
+    /// </summary>
+    /// <param name="chosen">The path chosen.</param>
+    /// <returns>The cascader's box.</returns>
+    public static Element Cascader(Signal<IReadOnlyList<string>> chosen) =>
+        Fluent.Cascader(
+            Signal.Create<IReadOnlyList<string>>(Roots),
+            s => s,
+            s => Signal.Create<IReadOnlyList<string>>(Folders.TryGetValue(s, out string[]? kids) ? kids : []),
+            Folders.ContainsKey,
+            chosen,
+            s => s,
+            look => Text(() => look.Item.Get())
         );
 }
