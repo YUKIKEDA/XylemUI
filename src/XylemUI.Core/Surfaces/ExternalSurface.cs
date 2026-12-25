@@ -80,9 +80,19 @@ public sealed class ExternalSurface : IDisposable
         _context = SynchronizationContext.Current;
         lock (Gate)
         {
-            _host = Targets[^1].SurfaceHost;
-            _host.Surfaces.Add(this);
-            _luid = _host.AdapterLuid;
+            if (Targets[^1].SurfaceHost is { } host)
+            {
+                _host = host;
+                _host.Surfaces.Add(this);
+                _luid = _host.AdapterLuid;
+            }
+            else
+            {
+                // Made while the device is lost: it is told Lost with the others, once there is an adapter.
+                _host = NoSurfaceHost.Instance;
+                (_lost, _forgiving) = (true, true);
+            }
+
             Live.Add(this);
         }
     }
@@ -96,8 +106,9 @@ public sealed class ExternalSurface : IDisposable
 
     /// <summary>
     /// Gets the identifier (LUID) of the display adapter XylemUI draws with, the high part in the upper 32 bits: the app makes its
-    /// device on it, as a texture of another adapter cannot be shown. It is 0 in a headless test that draws nothing,
-    /// where the app makes no device: its updates are done with at once.
+    /// device on it, as a texture of another adapter cannot be shown. It is 0 in a headless test that draws nothing, and on a
+    /// surface made while the GPU device is lost, until <see cref="Lost"/>: the app makes no device then, and its updates are done
+    /// with at once.
     /// </summary>
     public long AdapterLuid => Volatile.Read(ref _luid);
 
@@ -482,7 +493,7 @@ public sealed class ExternalSurface : IDisposable
 
     /// <summary>
     /// The GPU device was lost (design §5.0.5, "喪失の間の取り込み"): nothing is shown, the images are lost, and what comes is dropped
-    /// until <see cref="Restore"/>. Row R1 of the roadmap calls both in an app's windows (Issue #1583); the tests alone do before it.
+    /// until <see cref="Restore"/>. The renderers' shared device calls both (design §5.0.2).
     /// </summary>
     internal static void LoseAll()
     {
@@ -514,8 +525,9 @@ public sealed class ExternalSurface : IDisposable
     /// The renderer was made again after <see cref="LoseAll"/>: every surface is for its adapter first, then <see cref="Lost"/> is
     /// raised on each.
     /// </summary>
-    /// <param name="target">The new renderer.</param>
-    internal static void Restore(IRenderTarget target)
+    /// <param name="create">Returns what copies the pictures for the new renderer; it is called when a surface was lost, with the gate
+    /// held.</param>
+    internal static void Restore(Func<SurfaceHost> create)
     {
         UiThread.VerifyAccess();
         ExternalSurface[] surfaces;
@@ -527,7 +539,7 @@ public sealed class ExternalSurface : IDisposable
                 return;
             }
 
-            SurfaceHost host = target.SurfaceHost;
+            SurfaceHost host = create();
             foreach (ExternalSurface surface in surfaces)
             {
                 surface._host = host;

@@ -101,7 +101,7 @@ internal sealed class HeadlessTarget(HeadlessRenderer? renderer) : IRenderTarget
         renderer?.Target.CaptureInto(list, image, clearColor, atlas, images);
 
     /// <inheritdoc/>
-    public SurfaceHost SurfaceHost => renderer?.Target.SurfaceHost ?? NoSurfaceHost.Instance;
+    public SurfaceHost? SurfaceHost => renderer is null ? NoSurfaceHost.Instance : renderer.Target.SurfaceHost;
 
     /// <inheritdoc/>
     public Color[]? ReadBack(out int width, out int height)

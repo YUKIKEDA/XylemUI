@@ -1,3 +1,4 @@
+using XylemUI.Rendering.D3D11;
 using XylemUI.Testing.D3D11;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
@@ -349,6 +350,126 @@ public sealed class ExternalSurfacePixelTests
         shown.AssertPixels(next, ExternalImageFormat.Bgra8, Width);
     }
 
+    /// <summary>
+    /// After a loss of the GPU device the app is told once, with the adapter to make its textures on, and its new picture shows; of
+    /// the renderers' device, or of the one that copies the pictures alone, when the renderers stay (design §5.0.5, "GPU の喪失").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - As above, with a picture shown, and a handler of Lost that counts and notes the adapter.
+    ///
+    /// Steps:
+    /// - Lose the renderers' device by its event, or the copies' device with the next picture. Read the image and the frame, and make a
+    ///   second surface. Advance the clock by 350 ms. Give a picture of a new texture and pump.
+    ///
+    /// Expected:
+    /// - The image is lost, and the surface shows nothing. The second surface has adapter 0 when the renderers' device is the one lost.
+    ///   After 350 ms Lost came once on each, with an adapter that is not 0. The new picture shows. The renderers' device was made
+    ///   again only when it was the one lost.
+    /// </remarks>
+    /// <param name="renderers">Whether the renderers' device is lost.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ALostDevice_IsToldOnce_AndANewPictureShows(bool renderers)
+    {
+        await using Shown shown = await Shown.StartAsync();
+        D3D11SharedDevice device = shown.Warp.Device!;
+        var told = new List<long>();
+        shown.Surface.Lost += () => told.Add(shown.Surface.AdapterLuid);
+        using var old = new AppPicture(shown.Surface.AdapterLuid, Width, Height);
+        using ExternalImage lost = old.ImportInto(shown.Surface);
+        old.DrawFrame(Pixels(Width, Height, 1));
+        _ = shown.Surface.Update(lost, 1, 0);
+        shown.App.Pump(TimeSpan.Zero);
+        shown.AssertPixels(Pixels(Width, Height, 1), ExternalImageFormat.Bgra8);
+
+        if (renderers)
+        {
+            DeviceLossFaults.RingLossEvent(device);
+            device.LossEventSignaled();
+        }
+        else
+        {
+            DeviceLossFaults.FailNextCopies();
+            old.DrawFrame(Pixels(Width, Height, 2));
+            _ = shown.Surface.Update(lost, 1, 0);
+            shown.App.Pump(TimeSpan.Zero);
+            shown.App.Pump(TimeSpan.Zero);
+            Assert.Equal(Color.FromRgb(0xFFFFFF), shown.App.Capture(out _, out _)[0]);
+        }
+
+        using var second = new ExternalSurface();
+        second.Lost += () => told.Add(second.AdapterLuid);
+        Assert.Equal((true, renderers, 2L - (renderers ? 1 : 0)), (lost.IsLost, second.AdapterLuid == 0, shown.Surface.CompletedUpdate));
+        Assert.Empty(told);
+        shown.App.Time.Advance(D3D11SharedDevice.FirstWait);
+
+        // A surface made while the renderers' device stayed has a new copying device already, and lost nothing.
+        Assert.Equal(renderers ? 2 : 1, told.Count);
+        Assert.DoesNotContain(0L, told);
+        Assert.Equal(renderers ? 1 : 0, device.Recoveries);
+        using var picture = new AppPicture(shown.Surface.AdapterLuid, Width, Height);
+        using ExternalImage image = picture.ImportInto(shown.Surface);
+        picture.DrawFrame(Pixels(Width, Height, 3));
+        _ = shown.Surface.Update(image, 1, 0);
+        shown.App.Pump(TimeSpan.Zero);
+        shown.AssertPixels(Pixels(Width, Height, 3), ExternalImageFormat.Bgra8);
+        Assert.Equal(renderers ? 2 : 1, told.Count);
+    }
+
+    /// <summary>
+    /// A device of the copies that is lost again and again is not made for ever: the sixth loss in a run is reported, and the surfaces
+    /// stay lost, while the window goes on, until the renderers' device is made again (design §5.0.5, "GPU の喪失").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - As above; the reports are recorded, and Lost is counted.
+    ///
+    /// Steps:
+    /// - Six times: lose the copies' device with a picture, and advance the clock by 350 ms. Then lose the renderers' device, and
+    ///   advance by as much.
+    ///
+    /// Expected:
+    /// - Lost came five times after the six, with one report, of a lost device. It came once more after the renderers' loss.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CopiesLostInARun_StopAtTheSixth()
+    {
+        await using Shown shown = await Shown.StartAsync();
+        D3D11SharedDevice device = shown.Warp.Device!;
+        int told = 0;
+        shown.Surface.Lost += () => told++;
+        var reports = new List<ErrorReport>();
+        Action<ErrorReport> handler = ErrorReporting.Handler;
+        ErrorReporting.Handler = reports.Add;
+        try
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                Assert.Equal((i, 0), (told, reports.Count));
+                DeviceLossFaults.FailNextCopies();
+                _ = shown.Surface.UpdatePixels(Pixels(Width, Height, i), Width, Height, Width * 4, ExternalImageFormat.Bgra8);
+                shown.App.Pump(TimeSpan.Zero);
+                shown.App.Pump(TimeSpan.Zero);
+                shown.App.Time.Advance(D3D11SharedDevice.FirstWait);
+            }
+
+            Assert.Equal(5, told);
+            _ = Assert.IsType<GpuDeviceLostException>(Assert.Single(reports).Exception);
+            DeviceLossFaults.RingLossEvent(device);
+            device.LossEventSignaled();
+            shown.App.Time.Advance(D3D11SharedDevice.FirstWait);
+            Assert.Equal((6, 1), (told, reports.Count));
+        }
+        finally
+        {
+            ErrorReporting.Handler = handler;
+        }
+    }
+
     private static Element View(ExternalSurface surface) => ExternalSurfaceView(surface).Width(Width).Height(Height);
 
     // Premultiplied pixels that differ from their neighbors and from seed to seed: opaque above, half transparent below.
@@ -370,15 +491,18 @@ public sealed class ExternalSurfacePixelTests
     // A headless app on WARP that shows a surface at its top left.
     private sealed class Shown : IAsyncDisposable
     {
-        private Shown(HeadlessApp app, ExternalSurface surface) => (App, Surface) = (app, surface);
+        private Shown(HeadlessApp app, ExternalSurface surface, WarpRenderer warp) => (App, Surface, Warp) = (app, surface, warp);
 
         public HeadlessApp App { get; }
 
         public ExternalSurface Surface { get; }
 
+        public WarpRenderer Warp { get; }
+
         public static async Task<Shown> StartAsync(Func<ExternalSurface, Element>? root = null)
         {
             ExternalSurface surface = null!;
+            WarpRenderer warp = null!;
             HeadlessApp app = await HeadlessApp.StartAsync(
                 () =>
                 {
@@ -390,10 +514,10 @@ public sealed class ExternalSurfacePixelTests
                 {
                     Width = 40,
                     Height = 30,
-                    Renderer = () => new WarpRenderer(),
+                    Renderer = () => warp = new WarpRenderer(),
                 }
             );
-            return new Shown(app, surface);
+            return new Shown(app, surface, warp);
         }
 
         // The pixels at the top, `left` from the left edge, against the picture's over white.

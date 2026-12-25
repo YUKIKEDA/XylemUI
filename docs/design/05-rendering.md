@@ -1073,6 +1073,9 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
   3. ホストが、新しい待機オブジェクトで `SetFrameClock` を呼び直す。`TextRendering` はレンダラが覚えた値を使うので、ホストは渡し直さない。
 - Mica の窓で合成のスワップチェーンを作れなかった時は（決定、[コメント 7958598921](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7958598921)）、今の作る時と同じく、不透明のスワップチェーンで作り直し、ホストがテーマの色で描く（§6.0.2「寿命」）。ホストは、作り直した後に `IsComposed` を読み直し、窓の `UsesMica` を合わせる。
 - （提案）行 MW1 の後は、デバイスと共有の物を持つ `D3D11DeviceResources` を 1 度だけ作り直し、各窓のレンダラは、作り直した物を借り直してから 2 の自分の分を作る（§6.0.1「デバイス、アトラス、資源」）。
+- （提案。PR #1659 のレビュー）デバイスを失った時と作り直した時に、ホストへ知らせる処理は窓ごとに走らせる。1 つの窓の処理が例外を投げても、`ErrorReporting` に渡して（`ExceptionSource.Window`）、残りの窓に知らせ続ける。代わりの案の、例外をそのまま `Run` まで投げる形では、後の窓が `TargetRecreated` を受けず、描かれないまま残る。
+  - 画像の読み込み中の中身（アプリのコード）は、作り直しの中で走る（下の「画像」）。これが投げた例外は、その画像だけで `ErrorReporting` に渡す。出どころは、元が変わった時の部品と同じ `ExceptionSource.Effect` で、誤りのノードは置かない（§2.2.2 の問い E9）。その画像は中身を出さずにデコードを待ち、ほかの画像と窓の描き直しは続ける。
+- （提案）失った間に Mica で開いた窓は、レンダラがまだスワップチェーンを持たないので、Mica のままにしておく。作り直した後に `IsComposed` を読み、合成のスワップチェーンを作れなかった時だけ、上の不透明の窓に替える。
 
 **シェーダ（作り手の選択。復帰が速くなるだけで、見える振る舞いは変わらない）:**
 
@@ -1119,7 +1122,7 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
     - 読み込み中も、layout の入力を何も変えない。`ImageBlock` の節は葉のままで、`Measure` は前の画像の自然な大きさ（`_width`・`_height`）を返し続ける。画像がくれた比（`_ratioSet`）も外さない。style は変えない。
     - そのため、箱の大きさは、画像を出していた時と同じ計算で決まる。アプリが決めた幅や高さ、padding と border、`FlexGrow` と `FlexShrink`、stretch、自動の最小、容器の幅が変わった時の動きのどれも、画像を出している時と同じになる。読み込み中に容器の幅が変わっても、画像を出している時と同じく付いていく。
     - `Loading` の中身は、layout の流れに入らない子として置く。`Position.Absolute` で `Inset` を 4 辺とも 0 にした箱に包み、`ImageBlock` の節の子にする。
-    - layout の側では、`Compute` が葉として計る節の条件を、「子が無い」から「流れに入る子が無く、計る関数を持つ」に広げる。その節は今の葉と同じく `ComputeLeaf` で大きさを決め、その後に、流れに入らない子を、ブロックと同じく `LayOutBlockOutOfFlowChildren` の形で箱に合わせて置く（`LayoutEngine.Positioned.cs` 107 行目）。今、計る関数を持つ節で子を持つのは Viewbox だけで、その子は流れに入るので、Viewbox の動きは変わらない。
+    - layout の側では、`Compute` が葉として計る節の条件を、「子が無い」から「流れに入る子が無く、計る関数を持つ」に広げる。その節は今の葉と同じく `ComputeLeaf` で大きさを決め、その後に、流れに入らない子を、ブロックと同じく `LayOutBlockOutOfFlowChildren` の形で箱に合わせて置く（`LayoutEngine.Positioned.cs` 107 行目）。計る関数を持ち、流れに入る子も持つ節は、今までどおり葉ではない。Viewbox の子と、`ImageBlock` が最初の読み込みや失敗の時に子に置く `Loading`・`Error` の中身がそれで、子の大きさが箱の大きさになる今の動きは変わらない（PR #1588 のレビューの指摘）。作り直しの読み込みの間だけ、`ImageBlock` は `Loading` の中身を流れに入らない箱（`Position.Absolute`、四辺 0）に包んで置くので、その節は葉になり、前の画像の大きさを保つ。
     - `Loading` の中身が箱より大きい時は、箱を広げずにはみ出す。初めの読み込みでは、箱が中身の大きさになるので、ここだけが初めの読み込みと違う。
     - デコードが済んで `Show` が画像を出したら、包みの子を外す。同じ元を同じデコードの大きさで読むので、自然な大きさは前と同じになり、layout は動かない。
     - デコードし直した画像の大きさが前と違う時（ファイルが変わった時）は、初めの読み込みと同じく、出した時に layout が動く。失敗して `Error` の中身を出す時は、初めの読み込みの失敗と同じく、自然な大きさと比を外す（今の `LetGo`）。
@@ -1207,6 +1210,21 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
   - 20 回戻した後に、private bytes とデバッグ層の生きた物（`ReportLiveDeviceObjects`）が増え続けないこと。
   - バイトコードを持つ分のメモリ。
   - 公開の大きさ。
+
+**行 R1 の実装の 1 つ目（Issue #1583）:**
+
+- 入れたもの:
+  - 見つけて作り直す 1 か所は `D3D11SharedDevice`（Rendering.D3D11）である。窓のホストの `Win32Graphics` と、テストの `WarpRenderer` がこれを持つ。
+  - レンダラの中身の入れ替え（`D3D11Renderer.ReleaseDevice`・`Rebuild`）、失った間のレンダラ、シェーダのバイトコードの保持、喪失のイベントとアダプターの知らせのループでの待ち、0.35 秒・0.1 秒・5 回・WARP・10 秒の数え方・`Run` の例外での終わり、ハードウェアへの戻りを入れた。
+  - Core の `WindowFrames.TargetLost`・`TargetRecreated` を入れた。画像のデコードのし直しと、読み込み中の中身を流れの外に置くこと、木の絵の作り直し、全体の描き直しも入れた。
+  - layout の葉の条件も変えた。
+  - テストの口は `DeviceLossFaults` と `RendererCreationFaults` である。ハードウェアの代わりには、ハードウェアと名乗る WARP のデバイスを使う（`D3D11DeviceResources.CreateWarpAsHardware`）。
+  - 窓のホストの側のテスト（CI の窓）: ループの待ちが喪失のイベントを見つけること、失った間はフレームを回さないこと、戻った後に 1 度だけ描くこと、失った間に Mica で開いた窓が Mica のまま戻ること（`DeviceRecoveryWindowTests`）。
+  - 測る口: E2E の場面 `device-recovery`（窓を使わない）と、`D3D11SharedDevice` の試しの時刻の印。結果はこの PR に足す。
+- 同じ行の次の PR に回すもの:
+  - 上の「測ること」のうち、デバッグ層の生きた物（`ReportLiveDeviceObjects`）。
+  - 本物の喪失の spike。
+  - 画素のテストのうち、アニメーション・ポップアップ・TabOverview の場面。
 
 **比べた実装（上に引いたほか）:**
 
@@ -1548,7 +1566,7 @@ public readonly record struct GlyphBox(int Left, int Top, int Width, int Height,
 - **XylemUI のデバイスは貸さない。** 代わりに、レンダラのアダプタの識別子（LUID）を公開する。アプリは、同じアダプタの上に自分のデバイスを作る。Flutter の公開 API と同じ形である。デバイスを貸すと、D3D11 のデバイスという GPU の型がレンダラの外の公開 API に出て（§5.0「DisplayListの原則」は、描画の命令が GPU 概念を持たないと定める。同じ線をアプリとの境界にも引く）、デバイスを作り直すたび（行 R1）にアプリの資源もすべて無効になる。共有ハンドルの経路の費用は行 XS1 の spike で測り、§11.3 の予算に収まらなければ、この点を諮り直す。
 - **同期:** 同期も、ハンドルと同じく種別つきにする。v1.0 の Windows の実装が受ける種別は、キー付きミューテックスだけである（`D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX`）。同期なしの共有テクスチャは受けない。D3D12 と Vulkan で描くアプリは、キー付きミューテックスを持てない（D3D12 の資源は NT ハンドルで D3D11 と共有できるが、同期は共有のフェンスである。Vulkan は外部メモリとセマフォ）。共有のフェンスの種別は、公開 API を壊さずに後の行で足せる形にしておく。Avalonia も、同期の種類を列挙で持つ（上の 71〜88 行目の `KeyedMutex`・`Semaphores`・`TimelineSemaphores`）。それまで、D3D12 と Vulkan のアプリは、D3D11 のテクスチャへ写すか、CPU の画素バッファで渡す（PR #804 のレビュー）。Windows 8 以降は NT ハンドルとの組み合わせが推奨で、作ったデバイスも開いたデバイスも、描画の命令の前に `AcquireSync` を、後に `ReleaseSync` を呼ぶ（Microsoft Learn の `D3D11_RESOURCE_MISC_FLAG`）。共有できるのは、ミップマップの無い 2D のテクスチャだけである（同）。
 - **写し取るか、直に読むか（[2026-12-24 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1792#issuecomment-8013755154)）:** 写し取る。写すのは UI のフレームの中ではなく、XylemUI の裏のスレッドで、UI には写し終えた絵だけを渡す。アプリの描画が遅くても、UI のフレームは待たない。詳しくは、下の「公開の形」の「UI のフレームを守る写し」に書く。
-- **デバイス消失:** 「取り込んだテクスチャが無効になった」という通知（`Lost`、下の「公開の形」）を持つ。通知は UI スレッドで届き、アプリはハンドルを出し直す。それまでサーフェスは何も描かない。行 XS1 では、通知の型と、出し直しで元に戻ることをテストで確かめる。実際の消失の経路は、行 R1 でつなぐ（§5.0.2「デバイスの喪失からの復帰」の「アプリへの知らせ」）。
+- **デバイス消失:** 「取り込んだテクスチャが無効になった」という通知（`Lost`、下の「公開の形」）を持つ。通知は UI スレッドで届き、アプリはハンドルを出し直す。それまでサーフェスは何も描かない。行 XS1 では、通知の型と、出し直しで元に戻ることをテストで確かめる。実際の消失の経路は、`D3D11SharedDevice` が呼ぶ（下の「GPU の喪失のつなぎ」）。
 - **UI のフレームに合わせて描く口:** 「次のフレームの始めに UI スレッドで呼ぶ」という登録の口を、公開で足す。登録がある間だけ、フレームの時計が回る。アニメーションの時計（§2.14）の上に置く。サーフェスに限らず、アプリが自分でアニメーションを進める用途にも使う。型は `FrameCallback` である（下の「公開の形」）。
 
 **公開の形（行 XS1、[オーナーの決定 6 件](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7992584463)、Issue #1754）:**
@@ -1560,6 +1578,10 @@ public readonly record struct GlyphBox(int Left, int Top, int Width, int Height,
 - **閉じた後の取り込み（[2026-12-24 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8022708864)）:** `ExternalSurface` を `Dispose` した後の `Import` は、例外にせず、使えない `ExternalImage`（`IsLost` は true）を返す。閉じた後の「更新」を捨てる決定（下の「持ち主を閉じた後」）と同じ理由で、描くスレッドが閉じた事をまだ知らないことがあるためである。
 - **ハンドルの持ち主（内部の選択）:** `Import` は、呼ばれたスレッドでハンドルを開き終えてから戻る。そのため、アプリは戻った後にすぐ、自分のハンドルを閉じてよい。XylemUI は、渡されたハンドルを閉じない。
 - **GPU の喪失:** デバイスの作り直しが済んだ後に、UI スレッドで `Lost` の関数を 1 回呼ぶ。アプリはその場でテクスチャを作り直して取り込める。`ExternalSurface` が 2 つ以上ある時は、全部の `AdapterLuid` を新しい値に替えてから、`Lost` を順に呼ぶ（内部の選択）。1 つのデバイスで何枚もの絵を描くアプリは、最初の `Lost` でデバイスを作り直し、残りの `Lost` ではそのデバイスを使える。引数は無い。`AdapterLuid` は、呼ぶ前に新しい値に替わっているので、作り直す時も、最初に作る時と同じ所を読む（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998165609)。Avalonia 12.1.4 の `OnOpenGlLost()` も引数を持たない、`src/Avalonia.OpenGL/Controls/OpenGlControlBase.cs` 294 行目）。失われてから取り込み直すまでに来た「更新」は、例外にせず捨てる。喪失はアプリの間違いではなく、例外にすると、受け忘れたアプリが描くスレッドで落ちるためである。
+- **GPU の喪失のつなぎ（内部の選択。行 R1 の #1659 の後に、PR #1881 で入れた）:**
+  - レンダラのデバイスを失った時は、全部のレンダラがデバイスを放した後に `ExternalSurface.LoseAll` を、作り直して窓に知らせた後に `ExternalSurface.Restore` を、窓の数によらず 1 回ずつ呼ぶ。WARP からハードウェアへ戻る時も同じである
+  - 写しのデバイス（`SurfaceRelay`）だけを失った時は、窓はそのまま動かし、サーフェスだけを失わせて、0.35 秒後に新しい写しのデバイスで戻す。レンダラのデバイスも失われていれば、上の道に入る。10 秒以内に続いて 5 回を超えたら、例外を `ErrorReporting` に知らせ、レンダラのデバイスを次に作り直すまで、サーフェスは何も描かない。アプリは終わらせない
+  - 失われている間に作った `ExternalSurface` は、`AdapterLuid` が 0 で、作り直した後に、ほかと同じく `Lost` を受ける
 - **喪失の間の取り込み（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8000150515)）:** 失われてから、作り直した後の最初の取り込みが成功するまで、`Import` は、開けなくても例外を投げない。使えない `ExternalImage` を返し、その `IsLost` は true になる。その物の「更新」は捨て、使い終えた番号には数える。アプリは `Lost` を受けて取り込み直す。
   - この間、アプリの描くスレッドは、喪失をまだ知らずに、前のアダプターの上のテクスチャを取り込むことがある。開く呼び出しの失敗からは、喪失と行き違ったのか、アプリがアダプターを間違えたのかを見分けられない。そこで、期間で分ける。喪失の無い時と、作り直した後に 1 度成功してからは、開けない物を理由付きの例外にする（下の「違うアダプター」）。
   - `AdapterLuid` は、作り直しが済んだ時に、`Lost` を呼ぶ前に替わる。失われている間は、前の値のままである。
@@ -1667,6 +1689,13 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
 6. **汎用の口:** HWND を持つほかのネイティブ部品（地図の SDK など）を置く口は、今は公開しない。置く仕組みは内部に持ち、要る時に行を足して公開する。
 7. **ローダー:** 公式の静的ライブラリ `WebView2LoaderStatic.lib`（パッケージ `Microsoft.Web.WebView2` 1.0.3912.50 の `build/native/x64` にある名前。EDGE の文書は `WebView2Loader.lib` と書く）を、`XylemUI.WebView` に静的にリンクする。配る物は exe 1 つのままである（EDGE `how-to/static.md` 11〜38 行目、`concepts/distribution.md` 341〜350 行目）。NativeAOT の発行では、AccessKit（`XylemUI.Platform.Windows.targets`）と画像の復号（`XylemUI.Imaging.targets`）と同じく、`DirectPInvoke` と `NativeLibrary` でこの静的ライブラリを exe に入れ、ローダーの関数を直に呼ぶ。JIT で走らせる時（`dotnet run`、デバッグ）は、パッケージの `WebView2Loader.dll` を exe の横に置いて使い、発行物からは外す。どちらもパッケージの targets が決め、アプリは何も書かない。ランタイムを探す処理を自分で書く形は、上の公式の静的ライブラリがあるので採らない（`docs/design-decisions.md`「ネイティブの部品の置き方（行 D12）」の「ローダーを C# で書き直す」）。
 8. **a11y:** 頁の中身を、読み上げソフトに WebView のノードの下で伝えるため、AccessKit に変更を出す（下の「AccessKit と UIA」）。XylemUI の中で AccessKit の根を包む形は採らない。上流は外の人のプルリクエストを受けないので、行 AX2 と同じく、オーナーが書く issue とコメントで出し、今はフォークしない（§4.4.1「行 AX2 まで待つもの」、決定（Issue #912））。
+   - **前提の訂正（2026-12-25、行 NV0 の測り。[Issue #1808 の結果](https://github.com/YUKIKEDA/XylemUI/issues/1808#issuecomment-8068898195)）:** 1 の置き方を選んだ時は、provider を WebView のノードの下に置けば、頁の中身が窓の UIA の木に入る、という前提だった。測ると、そうならなかった。WinUI 3 の `WebView2` は、`GetOverrideProviderForHwnd` から WebView の provider を返す作り（下の表）だが、その窓の木の `Microsoft.UI.Xaml.Controls.WebView2` の要素は子を持たず、頁の中身はブラウザーのプロセスの最上位の `Chrome_WidgetWin_1` の下に、窓と別の最上位の要素として出た。XylemUI の試作も同じ形で出た。NVDA は、この形でも頁のボタンと入力欄を読んだ（[同 8065585970](https://github.com/YUKIKEDA/XylemUI/issues/1808#issuecomment-8065585970)）。この 8 の変更で頁がノードの下に入るかは、WinUI 3 でも成り立っていないので、確かめられていない。
+
+**決定（2026-12-25 にオーナーが決定、[Issue #1808 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1808#issuecomment-8068834557)）:**
+
+12. **前提が成り立たなかった後の置き方:** 1 の visual の形のままにする。WinUI 3 と同じ形で、同じ限界である。ナレーターは、この形の頁を読む（2026-12-26 にオーナーが手で確かめた、[PR #1925 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1925#issuecomment-8069781616)）。頁のボタンと入力欄は、Tab で順に読まれ、ナレーターの枠も正しい場所に出た。NVDA も読む。そのため、この決定はそのまま保つ。Tab で頁の外へ出られるか（頁の中の `document.activeElement`）は、行 NV0 の次の窓の時間に確かめる。同じ確かめで、次の 2 つが分かった。どちらも、XylemUI の WebView の部品を作る時に守る。
+    - **窓へ戻った時のフォーカス:** 題の帯をクリックして窓を前に出すと、その後の Tab で何も動かず、ナレーターも何も読まなかった。窓を始めた時は読まれた。試しの道具は、始めた時に 1 度だけ `ICoreWebView2Controller::MoveFocus(PROGRAMMATIC)` を呼び、窓の手続きは `WM_SETFOCUS` と `WM_ACTIVATE` を扱わない（`benchmarks/NativeViews/Window.cs` の `WndProc`）。visual の形の頁は自分の窓を持たないので、窓がフォーカスを受けても、頁へは届かない。XylemUI は、窓が `WM_SETFOCUS` を受けた時、フォーカスのあるノードが WebView なら、`MoveFocus(PROGRAMMATIC)` で頁へ渡す。
+    - **閉じる順:** 窓を × で閉じると、試しの道具は `put_RootVisualTarget failed: 0x8007139F`（`ERROR_INVALID_STATE`）で終わった。道具は、窓を壊した後に、`put_RootVisualTarget(null)` から後始末を始める（`benchmarks/NativeViews/WebViewHost.cs` の `Dispose`）。親の窓が壊れた時に WebView2 の controller が先に閉じた、と見ている（まだ確かめていない。次の窓の時間に、閉じる時の controller の状態を書き出す）。XylemUI は、`WM_CLOSE` か `WM_DESTROY` の前に、controller の `Close` を呼び、その後に visual を外す。
 
 **決定（2026-12-23 にオーナーが決定。9 は [Issue #172 のパッケージの記録](https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7996765487)、10 は [Issue #172 の入力から画面までの記録](https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7996808806)）:**
 
@@ -1719,7 +1748,7 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
 - **a11y:** `ICoreWebView2CompositionController2::AutomationProvider`（`icorewebview2compositioncontroller2.md` 41〜48 行目）と `ICoreWebView2Environment4::GetAutomationProviderForWindow`。後者の説明は、ホストが `IRawElementProviderHwndOverride` を実装し、`GetOverrideProviderForHwnd` の中で HWND を渡すことを求める（`icorewebview2environment4.md` 41〜50 行目）。
 - **背景:** `DefaultBackgroundColor` の不透明度は 0 か 255 だけ（`icorewebview2controller2.md` 43〜60 行目）。
 
-**AccessKit と UIA:** AK の `node.rs` の `GetEmbeddedFragmentRoots` はいつも null を返し（1125〜1127 行目）、`#[implement]` の一覧（790 行目から）に `IRawElementProviderHwndOverride` は無い。`HostRawElementProvider` は根だけが `UiaHostProviderFromHwnd(窓)` を返す（1061〜1069 行目）。根の provider は外に出ない（`adapter.rs` 618〜626 行目の private の型が `UiaReturnRawElementProvider` を呼ぶ）。Microsoft Learn の「Server-Side UI Automation Provider Implementation」は、窓の既定の provider が子の窓を親の窓の子として扱い、特定の節の下に置くには、その節の `HostRawElementProvider` と、fragment の根の `GetOverrideProviderForHwnd` が要ると書く。今の AccessKit のままでは、頁の中身は WebView のノードの下でなく、窓の直下に AccessKit の木と並んで出る見込みである。行 NV0 で、窓と NVDA で見え方を測り（Issue #912 の決定）、その結果から AccessKit に出す変更の文を書く。
+**AccessKit と UIA:** AK の `node.rs` の `GetEmbeddedFragmentRoots` はいつも null を返し（1125〜1127 行目）、`#[implement]` の一覧（790 行目から）に `IRawElementProviderHwndOverride` は無い。`HostRawElementProvider` は根だけが `UiaHostProviderFromHwnd(窓)` を返す（1061〜1069 行目）。根の provider は外に出ない（`adapter.rs` 618〜626 行目の private の型が `UiaReturnRawElementProvider` を呼ぶ）。Microsoft Learn の「Server-Side UI Automation Provider Implementation」は、窓の既定の provider が子の窓を親の窓の子として扱い、特定の節の下に置くには、その節の `HostRawElementProvider` と、fragment の根の `GetOverrideProviderForHwnd` が要ると書く。今の AccessKit のままでは、頁の中身は WebView のノードの下でなく、窓の直下に AccessKit の木と並んで出る見込みだった。行 NV0 で測ると、頁の中身は窓の木に入らず、ブラウザーのプロセスの最上位の要素として、窓の外に出た。WinUI 3 も同じだった（上の決定 8 の「前提の訂正」）。
 
 **決定（2026-12-23 にオーナーが決定、[Issue #172 の COM の呼び方の記録](https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7999008541)）:**
 

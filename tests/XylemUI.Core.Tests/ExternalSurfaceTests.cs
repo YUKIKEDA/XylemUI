@@ -339,7 +339,7 @@ public sealed class ExternalSurfaceTests(UiThreadFixture ui)
             Assert.Equal([1], scene.Host.Released);
 
             var host = new FakeHost(7);
-            ExternalSurface.Restore(new Target(host));
+            ExternalSurface.Restore(() => host);
             Assert.Equal([(7L, 7L), (7L, 7L)], seen);
             host.Refuses = true;
             Assert.True(surface.Import(Handle, 40, 20, Bgra).IsLost);
