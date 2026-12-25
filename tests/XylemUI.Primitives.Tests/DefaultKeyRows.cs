@@ -1,7 +1,8 @@
 namespace XylemUI.Primitives.Tests;
 
 /// <summary>
-/// The lines of <c>DefaultKeyRows.txt</c>, the default rows without the groups (main's commit f7dc0c88). The fixture
+/// The lines of <c>DefaultKeyRows.txt</c>, the default rows without the groups (main's commit f7dc0c88, and the rows added since
+/// at their places). The fixture
 /// XylemUI.Fixtures.PartGroups links this file.
 /// </summary>
 internal static class DefaultKeyRows

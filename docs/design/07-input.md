@@ -401,6 +401,7 @@ PinchStart, PinchUpdate, PinchEnd,
   - 提案（オーナーの確認待ち）: 指が増えたり減ったりしたら、Flutter と同じく、始まりの中心・広がり・線を今の値にして倍率と角度を数え直す。PinchEnd と PinchStart は配り直さず、PinchScale と PinchRotation は前の累計に続けて積む
   - 指が 1 本になったらピンチを終え、残った指でそのままスクロールを続ける（決定 20、[#1803 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1803#issuecomment-8066836260) でオーナーが決定、2026-12-25）
   - 提案（オーナーの確認待ち）: 長押しを待っている間に 2 本目の指が下りても、それだけでは長押しを取り消さない。ピンチが始まった時に取り消す。Flutter の長押しの認識器は最初の指だけを見て（`gestures/recognizer.dart` 721〜741 行目）、スケールの認識器が受け入れた時に、その指のアリーナを取られて負ける（`scale.dart` 748〜749 行目、`recognizer.dart` 464〜470 行目）
+  - 提案（オーナーの確認待ち）: 閾値を超えても、配る先とその祖先に、ピンチのイベント（PinchStart・PinchUpdate・PinchEnd）のハンドラも、拡大できる箱も無い時は、ピンチを始めない。それぞれの指は、自分の押下のまま続く。2 つのボタンを 2 本の指で押した時と同じである。長押しと同じ待ち方で、Flutter のスケールの認識器も、コールバックを渡したウィジェットにだけある
   - 提案（オーナーの確認待ち）: ピンチを配る先は、両方の指のヒットテストの結果に共通する、いちばん深い祖先である。ピンチが始まったら、その指の押下を受けていたノードに Cancel を配る（I1b のドラッグがスクロールに変わる時と同じ）
   - 倍率は、PinchStart の時の広がりに対する今の広がりの比である。角度は、最初に下りた 2 本の指を結ぶ線の、PinchStart の時からの回転である（Flutter の `scale.dart` 487〜510 行目）。提案（オーナーの確認待ち）: 角度は度で、時計回りを正にする（ペンの傾きとひねりも度である）。Avalonia の `PinchEventArgs` も角度とその差を持つ（`PinchGestureRecognizer.cs` 43〜46 行目）。GTK には `GtkGestureRotate` がある（`gtkgesturerotate.c` 22〜27 行目）
   - スクロールする箱は、角度を使わない（決定 8）。Flutter の `InteractiveViewer` も回さない

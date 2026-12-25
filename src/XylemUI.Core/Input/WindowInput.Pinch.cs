@@ -181,6 +181,15 @@ internal sealed partial class WindowInput
             first = false;
         }
 
+        // A pinch is only for a node that takes one: with no handler of a pinch's events and no box that zooms at or above the
+        // node, the touches stay their own presses, as two touches on two buttons (Flutter's scale recognizer is only there for a
+        // widget that gives it a callback).
+        if (!HandlesPinch(target))
+        {
+            _pinch.Phase = PinchPhase.Scroll;
+            return;
+        }
+
         _pinch.Phase = PinchPhase.Active;
         Count(center, spread);
         for (int i = 0; i < _pinch.Count; i++)
@@ -204,6 +213,31 @@ internal sealed partial class WindowInput
             StartPinchZoom(center, input.Timestamp);
             RoutePinch(PointerEventKind.PinchStart, center, input);
         }
+    }
+
+    // Whether the node or an ancestor has a handler of a pinch's events, or zooms.
+    private bool HandlesPinch(NodeHandle target)
+    {
+        for (NodeHandle node = target; !node.IsNone && _tree.Nodes.IsAlive(node); node = _tree.Nodes.GetRef(node).Parent)
+        {
+            if (_tree.ZoomRangeOf(node) is not null)
+            {
+                return true;
+            }
+
+            if (_tree.Nodes.GetRef(node).Input is { } input)
+            {
+                foreach (HandlerEntry entry in input.Handlers)
+                {
+                    if (entry.Kind is PointerEventKind.PinchStart or PointerEventKind.PinchUpdate or PointerEventKind.PinchEnd)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     // The deepest node that is the first or an ancestor of it and the second or an ancestor of it; none when either is none.
@@ -306,7 +340,7 @@ internal sealed partial class WindowInput
         // Two or more press, and neither threshold was passed yet.
         Possible,
 
-        // The touches scroll: their center moved first, or the second joined a drag.
+        // The touches scroll: their center moved first, the second joined a drag, or no node took the pinch.
         Scroll,
 
         // A pinch runs.
