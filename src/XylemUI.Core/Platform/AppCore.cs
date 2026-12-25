@@ -299,6 +299,10 @@ internal sealed class AppCore : IDisposable
         where TAction : class, IAction
     {
         ArgumentNullException.ThrowIfNull(handler);
+
+        // As UiTree.AddActionHandler: a handler of a part's action brings the part's group, its actions and default rows (design §7,
+        // "アプリが受ける部品の動作").
+        TAction.RegisterGroup();
         var entry = new ActionHandlerEntry<TAction>(EventPhase.Bubble, handler, Scope.CurrentRef, derived: false, can);
         if (!entry.Scope.IsNone)
         {

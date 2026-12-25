@@ -749,6 +749,33 @@ public sealed class AppWindowsTests
     }
 
     /// <summary>
+    /// A handler of the app for a part's action registers the part's group of default rows and actions, as a node's handler does
+    /// (design §7, "アプリが受ける部品の動作").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app, and an action whose group counts its registrations, as the actions of a part register theirs.
+    ///
+    /// Steps:
+    /// - Read the count; add a handler of the action with <c>XylemApp.OnAction</c>.
+    ///
+    /// Expected:
+    /// - No registration before the handler, and one with it.
+    /// </remarks>
+    /// <returns>The test's task.</returns>
+    [UiFact]
+    public async Task OnAction_OfAPartsAction_RegistersThePartsGroup()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(Box);
+
+        int before = Grouped.Registrations;
+        XylemApp.OnAction((in ActionEvent<Grouped> _) => { });
+
+        Assert.Equal(0, before);
+        Assert.Equal(1, Grouped.Registrations);
+    }
+
+    /// <summary>
     /// Each window of the app is wrapped by the root wrapper and has its own surface.
     /// </summary>
     /// <remarks>
@@ -848,4 +875,11 @@ public sealed class AppWindowsTests
     }
 
     private sealed class Ping : IAction;
+
+    private sealed class Grouped : IAction
+    {
+        public static int Registrations { get; private set; }
+
+        static void IAction.RegisterGroup() => Registrations++;
+    }
 }
