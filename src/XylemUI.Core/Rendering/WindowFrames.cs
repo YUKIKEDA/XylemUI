@@ -1516,7 +1516,7 @@ internal sealed partial class WindowFrames
     {
         TextLeaf text = layout.Leaf;
         bool under = HasShadows(text) && DrawUnderText(text, x, y);
-        if (text.LineBreaks is not { Committed: >= 0 } cache || text.Selection is not null || text.Ranges is not null)
+        if (text.LineBreaks is not { Committed: >= 0 } cache || text.Selection is { IsEmpty: false } || text.Ranges is not null)
         {
             DrawText(text, x, y, color, under);
             return;

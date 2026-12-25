@@ -225,12 +225,18 @@ internal sealed class TextLeaf
     /// <summary>
     /// Gets or sets the leaf's own shadows for its text (design §4.8, row T14); <see langword="null"/> for those its ancestors resolve
     /// (<see cref="NodeVisual.TextShadows"/>). Like <see cref="Color"/>, they are the last written, and no part of <see cref="Style"/>.
+    /// They are kept in <see cref="Selection"/>, so that a leaf with neither shadows nor a selection does not grow (design §3.2,
+    /// "Memory").
     /// </summary>
-    public TextShadows? Shadows { get; set; }
+    public TextShadows? Shadows
+    {
+        get => Selection?.Shadows;
+        set => KeepShadows(value);
+    }
 
     /// <summary>
     /// Gets or sets the selection the leaf draws (design §4.10, "Drawing"); <see langword="null"/> until the leaf is first
-    /// selected. It is no part of <see cref="Style"/>: the layout does not read it.
+    /// selected or has <see cref="Shadows"/> of its own, with which it may be empty. It is no part of <see cref="Style"/>: the layout does not read it.
     /// </summary>
     public LeafSelection? Selection { get; set; }
 
@@ -370,6 +376,16 @@ internal sealed class TextLeaf
         Style = style;
         DropCaches();
         return true;
+    }
+
+    // A leaf without shadows and without a selection makes no record for no shadows.
+    private void KeepShadows(TextShadows? shadows)
+    {
+        if (shadows is not null || Selection is not null)
+        {
+            Selection ??= new LeafSelection();
+            Selection.Shadows = shadows;
+        }
     }
 
     /// <summary>

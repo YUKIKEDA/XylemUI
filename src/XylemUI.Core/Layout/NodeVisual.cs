@@ -16,6 +16,7 @@ internal sealed class NodeVisual
     private float _opacity = 1;
     private Matrix3x2? _transform;
     private NodeClipOut? _clipOut;
+    private NodeRareLook? _rare;
 
     /// <summary>
     /// Gets or sets the shadow under the box; <see langword="null"/> for none.
@@ -58,7 +59,11 @@ internal sealed class NodeVisual
     /// Gets or sets the shadows the text leaves of the subtree take when they have none of their own; <see langword="null"/> takes the
     /// parent's (design §4.8, row T14).
     /// </summary>
-    public TextShadows? TextShadows { get; internal set; }
+    public TextShadows? TextShadows
+    {
+        get => _rare?.TextShadows;
+        internal set => SetRare(DrawnSize, value);
+    }
 
     /// <summary>
     /// Gets or sets the opacity of the node and its subtree, from 0 to 1.
@@ -100,7 +105,11 @@ internal sealed class NodeVisual
     /// left (design §5.0, "The drawn size", row R14); <see langword="null"/> for none. The layout, and the children's places in it,
     /// do not change.
     /// </summary>
-    public NodeDrawnSize? DrawnSize { get; internal set; }
+    public NodeDrawnSize? DrawnSize
+    {
+        get => _rare?.DrawnSize;
+        internal set => SetRare(value, TextShadows);
+    }
 
     /// <summary>
     /// Gets or sets the looks of the node's pseudo-states; <see langword="null"/> for none.
@@ -135,6 +144,18 @@ internal sealed class NodeVisual
     /// </summary>
     internal float PresenceScale { get; set; } = 1;
 
+    // The record of the two is made for the first of them, and stays.
+    private void SetRare(NodeDrawnSize? drawnSize, TextShadows? textShadows)
+    {
+        if (_rare is null && drawnSize is null && textShadows is null)
+        {
+            return;
+        }
+
+        _rare ??= new NodeRareLook();
+        (_rare.DrawnSize, _rare.TextShadows) = (drawnSize, textShadows);
+    }
+
     private void SetScope(float opacity, Matrix3x2? transform, NodeClipOut? clipOut)
     {
         _opacity = opacity;
@@ -142,6 +163,23 @@ internal sealed class NodeVisual
         _clipOut = clipOut;
         Scoped = opacity != 1 || transform is not null || clipOut is not null;
     }
+}
+
+/// <summary>
+/// The parts of a node's look that few nodes have, so that the look of the others does not grow by them (design §5.0, "The look of a
+/// box is one reference").
+/// </summary>
+internal sealed class NodeRareLook
+{
+    /// <summary>
+    /// Gets or sets the drawn size (<see cref="NodeVisual.DrawnSize"/>).
+    /// </summary>
+    public NodeDrawnSize? DrawnSize { get; set; }
+
+    /// <summary>
+    /// Gets or sets the shadows of the subtree's text (<see cref="NodeVisual.TextShadows"/>).
+    /// </summary>
+    public TextShadows? TextShadows { get; set; }
 }
 
 /// <summary>
