@@ -7,17 +7,17 @@ namespace XylemUI.Testing;
 /// </summary>
 public sealed class HeadlessIme : ITextInputPlatform
 {
-    private readonly HeadlessApp _app;
+    private readonly HeadlessWindow _window;
     private readonly List<(int Start, int OldEnd, int NewEnd)> _textChanges = [];
     private ITextInputClient? _client;
     private string _replaced = string.Empty;
     private TextSelection _selected;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="HeadlessIme"/> class for an app's window.
+    /// Initializes a new instance of the <see cref="HeadlessIme"/> class for a window.
     /// </summary>
-    /// <param name="app">The app.</param>
-    internal HeadlessIme(HeadlessApp app) => _app = app;
+    /// <param name="window">The window.</param>
+    internal HeadlessIme(HeadlessWindow window) => _window = window;
 
     /// <summary>
     /// Gets a value indicating whether a node that takes text has the focus, so that the input method is on.
@@ -89,7 +89,7 @@ public sealed class HeadlessIme : ITextInputPlatform
         }
 
         client.Compose(start, end, text, cursor, clauses);
-        _ = _app.DrainQueue();
+        _ = _window.DrainQueue();
         return this;
     }
 
@@ -115,7 +115,7 @@ public sealed class HeadlessIme : ITextInputPlatform
             client.Replace(client.Selection.Start, client.Selection.End, text);
         }
 
-        _ = _app.DrainQueue();
+        _ = _window.DrainQueue();
         return this;
     }
 
@@ -137,7 +137,7 @@ public sealed class HeadlessIme : ITextInputPlatform
             client.EndComposition();
         }
 
-        _ = _app.DrainQueue();
+        _ = _window.DrainQueue();
         return this;
     }
 
@@ -151,7 +151,7 @@ public sealed class HeadlessIme : ITextInputPlatform
     [UiThreadOnly]
     public Rect? BoundsOf(int start, int end)
     {
-        _app.VerifyRunning();
+        _window.VerifyOpen();
         ITextInputClient client = _client ?? throw new InvalidOperationException("No node that takes text has the focus.");
         return client.BoundsOf(start, end, out Rect bounds) ? bounds : null;
     }
@@ -222,7 +222,7 @@ public sealed class HeadlessIme : ITextInputPlatform
     // The focused client, which an input method may write: one that is not read-only and does not hide its text.
     private ITextInputClient Writable()
     {
-        _app.VerifyRunning();
+        _window.VerifyOpen();
         ITextInputClient client = _client ?? throw new InvalidOperationException("No node that takes text has the focus.");
         if (client.ReadOnly || client.Kind == TextInputKind.Password)
         {

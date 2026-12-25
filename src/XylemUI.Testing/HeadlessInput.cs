@@ -9,16 +9,16 @@ namespace XylemUI.Testing;
 /// </summary>
 public sealed class HeadlessPointer
 {
-    private readonly HeadlessApp _app;
+    private readonly HeadlessWindow _window;
     private PointerButtons _buttons;
     private int _x;
     private int _y;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="HeadlessPointer"/> class for an app's window.
+    /// Initializes a new instance of the <see cref="HeadlessPointer"/> class for a window.
     /// </summary>
-    /// <param name="app">The app.</param>
-    internal HeadlessPointer(HeadlessApp app) => _app = app;
+    /// <param name="window">The window.</param>
+    internal HeadlessPointer(HeadlessWindow window) => _window = window;
 
     /// <summary>
     /// Gets where the pointer is, in the window's physical pixels.
@@ -43,7 +43,7 @@ public sealed class HeadlessPointer
     [UiThreadOnly]
     public void Click(Element element, PointerButton button, KeyModifiers modifiers = KeyModifiers.None)
     {
-        (int x, int y) = _app.CenterOf(element);
+        (int x, int y) = _window.CenterOf(element);
         Click(x, y, button, modifiers);
     }
 
@@ -116,10 +116,10 @@ public sealed class HeadlessPointer
 
     private void Send(PointerInputKind kind, PointerButton button, KeyModifiers modifiers, int clickCount)
     {
-        _app.VerifyRunning();
-        var input = new PointerInput(kind, _x, _y, button, _buttons, modifiers, clickCount, _app.Time.Elapsed, PointerType.Mouse);
-        _app.Input.Handle(input);
-        _ = _app.DrainQueue();
+        _window.VerifyOpen();
+        var input = new PointerInput(kind, _x, _y, button, _buttons, modifiers, clickCount, _window.Time.Elapsed, PointerType.Mouse);
+        _window.Input.Handle(input);
+        _ = _window.DrainQueue();
     }
 }
 
@@ -130,13 +130,13 @@ public sealed class HeadlessPointer
 /// </summary>
 public sealed class HeadlessKeyboard
 {
-    private readonly HeadlessApp _app;
+    private readonly HeadlessWindow _window;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="HeadlessKeyboard"/> class for an app's window.
+    /// Initializes a new instance of the <see cref="HeadlessKeyboard"/> class for a window.
     /// </summary>
-    /// <param name="app">The app.</param>
-    internal HeadlessKeyboard(HeadlessApp app) => _app = app;
+    /// <param name="window">The window.</param>
+    internal HeadlessKeyboard(HeadlessWindow window) => _window = window;
 
     /// <summary>
     /// Presses a key and releases it. A letter, a digit, the space bar, the plus and the minus key, and the keypad's add and subtract
@@ -183,7 +183,7 @@ public sealed class HeadlessKeyboard
     public bool Type(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        _app.VerifyRunning();
+        _window.VerifyOpen();
         bool handled = true;
         foreach (Rune rune in text.EnumerateRunes())
         {
@@ -192,8 +192,8 @@ public sealed class HeadlessKeyboard
                 continue;
             }
 
-            handled &= _app.Input.Handle(new TextInput(rune.ToString(), _app.Time.Elapsed));
-            _ = _app.DrainQueue();
+            handled &= _window.Input.Handle(new TextInput(rune.ToString(), _window.Time.Elapsed));
+            _ = _window.DrainQueue();
         }
 
         return handled;
@@ -201,10 +201,10 @@ public sealed class HeadlessKeyboard
 
     private bool Send(KeyEventKind kind, Key key, KeyModifiers modifiers, bool isRepeat)
     {
-        _app.VerifyRunning();
-        KeyInput input = UsKeyboard.MakeKey(kind, key, modifiers, isRepeat, _app.Time.Elapsed);
-        bool handled = _app.Input.Handle(input);
-        _ = _app.DrainQueue();
+        _window.VerifyOpen();
+        KeyInput input = UsKeyboard.MakeKey(kind, key, modifiers, isRepeat, _window.Time.Elapsed);
+        bool handled = _window.Input.Handle(input);
+        _ = _window.DrainQueue();
         return handled;
     }
 }
