@@ -68,20 +68,20 @@ public sealed class CodeFieldTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A code field holding "  nnn", "n", "nnnnn" on lines, with the focus and the caret at the start.
+    /// - A code field holding "  nnn", "n", "  nnnnn" on lines, with the focus and the caret at the start.
     ///
     /// Steps:
     /// - End, Down, Down, type "1"; Home, type "2"; Control+Home, Home, type "3"; Control+C; Control+End, Enter, type "4".
     ///
     /// Expected:
-    /// - "  3nnn", "n", "2nnnnn1", "4": Down from the end of the first line goes to the end of the second and of the third, and Home
-    ///   from the line's start goes to its first character. The clipboard holds the first line with its line break.
+    /// - "  3nnn", "n", "  2nnn1nn", "  4": Down from the end of the first line goes to the end of the second, and in the third to where
+    ///   the first ended; Home from the line's start goes to its first character. The clipboard holds the first line with its line break.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task Keys_WorkOnTheLines()
     {
-        await using Field field = await Field.StartAsync("  nnn\nn\nnnnnn");
+        await using Field field = await Field.StartAsync("  nnn\nn\n  nnnnn");
         HeadlessKeyboard keys = field.App.Keyboard;
 
         _ = keys.Press(Key.End);
@@ -99,7 +99,7 @@ public sealed class CodeFieldTests
         _ = keys.Type("4");
         _ = field.App.PumpAndSettle();
 
-        Assert.Equal("  3nnn\nn\n2nnnnn1\n4", field.Text);
+        Assert.Equal("  3nnn\nn\n  2nnn1nn\n  4", field.Text);
         Assert.Equal("  3nnn\n", field.App.Clipboard.Text);
     }
 
@@ -171,16 +171,16 @@ public sealed class CodeFieldTests
         await using Field field = await Field.StartAsync(string.Join('\n', Enumerable.Repeat("nnn nnn", 1_000)));
         field.App.Tree.ScrollStateOf(field.Element.Node)!.ScrollTo(new Vector2(0, 500 * LineHeight));
         _ = field.App.PumpAndSettle();
-        const float Text = 7 * N;
+        float text = 7 * field.App.Tree.TextWidth(field.Element.Node, "0", TextLanguage.FromTag("en"));
 
-        field.Press(Text + (2.2f * N), 2.5f * LineHeight);
+        field.Press(text + (2.2f * N), 2.5f * LineHeight);
         field.App.Pointer.Up();
         _ = field.App.Keyboard.Type("1");
-        field.Press(Text + (5 * N), 3.5f * LineHeight, clicks: 2);
+        field.Press(text + (5 * N), 3.5f * LineHeight, clicks: 2);
         field.App.Pointer.Up();
         _ = field.App.Keyboard.Type("2");
-        field.Press(Text, 4.5f * LineHeight);
-        field.App.Pointer.Move((int)(Text + (1.1f * N)), (int)(5.5f * LineHeight));
+        field.Press(text, 4.5f * LineHeight);
+        field.App.Pointer.Move((int)(text + (1.1f * N)), (int)(5.5f * LineHeight));
         field.App.Pointer.Up();
         _ = field.App.Keyboard.Press(Key.Back);
         _ = field.App.PumpAndSettle();
@@ -439,6 +439,7 @@ public sealed class CodeFieldTests
 
         _ = PerformanceAssert.DoesNotAllocate(1_000, Draw);
         _ = PerformanceAssert.DoesNotAllocate(1_000, Scroll);
+        _ = field.App.PumpAndSettle();
     }
 
     // Tells "if" and "for" as keywords and digits as numbers, and throws at "!".
