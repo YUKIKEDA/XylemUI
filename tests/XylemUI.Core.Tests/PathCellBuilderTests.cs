@@ -55,6 +55,71 @@ public class PathCellBuilderTests
     }
 
     /// <summary>
+    /// Dashed lines, ellipses, and arcs that are drawn as paths keep their cells while they do not change, also when they move.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None.
+    ///
+    /// Steps:
+    /// - Draw a line with a pattern of four lengths, ten ellipses of different sizes with dashes, and an arc with the pattern; prepare the
+    ///   frame. Do it again twice, the second time 7.3 to the right.
+    /// - Then make every ellipse larger in each of 20 frames, and measure the last ten.
+    ///
+    /// Expected:
+    /// - The first frame computes 12 shapes; the next two compute none and allocate nothing.
+    /// - A frame whose ellipses change computes those ten, and allocates nothing once it has run a few times.
+    /// </remarks>
+    [Fact]
+    public void Prepare_DashedCurves_AreKeptWhileTheyDoNotChange()
+    {
+        var pattern = new Dash(new DashPattern(6, 2, 1, 2));
+        var builder = new PathCellBuilder();
+        var list = new DisplayList();
+        Frame(0, 0);
+        Assert.Equal(12, builder.BuildCount);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Frame(0, 0);
+        Frame(7.3f, 0);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(12, builder.BuildCount);
+
+        for (int i = 1; i <= 10; i++)
+        {
+            Frame(0, 1);
+            Frame(0, 0);
+        }
+
+        int made = builder.BuildCount;
+        before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 1; i <= 5; i++)
+        {
+            Frame(0, 1);
+            Frame(0, 0);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(100, builder.BuildCount - made);
+
+        void Frame(float x, float larger)
+        {
+            list.Reset(1);
+            list.PushTransform(Matrix3x2.CreateTranslation(x, 0));
+            list.DrawLine(0, 0, 100, 30, new Stroke(Color.FromRgb(0), 3, Dash: pattern));
+            for (int i = 0; i < 10; i++)
+            {
+                list.DrawEllipse(50, 50, 20 + i + larger, 40, new Stroke(Color.FromRgb(0), 2, Dash: new Dash(5, 3)));
+            }
+
+            list.DrawArc(50, 50, 30, 20, 200, new Stroke(Color.FromRgb(0), 2, Dash: pattern));
+            list.Pop();
+            builder.BeginFrame();
+            builder.Prepare(list);
+        }
+    }
+
+    /// <summary>
     /// A shape written again in each frame writes over its own cells: once they have grown, a frame allocates nothing.
     /// </summary>
     /// <remarks>

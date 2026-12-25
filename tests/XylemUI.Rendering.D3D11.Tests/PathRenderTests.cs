@@ -414,6 +414,342 @@ public sealed class PathRenderTests(UiThreadFixture ui)
             }
         });
 
+    /// <summary>
+    /// Two contours, one inside the other, follow the rule and their directions: a hole, or none. Edges less than a pixel apart are right
+    /// too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - Fill an ellipse of radii 90 and 60 with one inside it that is 0.6 smaller, and one of radii 30 and 20; the two inner ones run the
+    ///   way of the outer one, or the other way.
+    ///
+    /// Expected:
+    /// - Each pixel is the reference's share for the rule, within 18 of 255.
+    /// - Between the inner ellipses the shape is empty with EvenOdd, and with NonZero when they run the other way; it is full otherwise.
+    /// </remarks>
+    /// <param name="fillRule">The rule.</param>
+    /// <param name="isReversed">Whether the inner contours run the other way.</param>
+    [Theory]
+    [InlineData(FillRule.NonZero, false)]
+    [InlineData(FillRule.NonZero, true)]
+    [InlineData(FillRule.EvenOdd, false)]
+    [InlineData(FillRule.EvenOdd, true)]
+    public void Fill_ContoursInside_FollowTheRuleAndTheirDirections(FillRule fillRule, bool isReversed) =>
+        ui.Invoke(() =>
+        {
+            float sweep = isReversed ? -360 : 360;
+            PathGeometry path = new PathBuilder()
+                .ArcAround(120, 80, 90, 60, 0, 360)
+                .Close()
+                .ArcAround(120, 80, 89.4f, 59.4f, 0, sweep)
+                .Close()
+                .ArcAround(120, 80, 30, 20, 0, 360)
+                .Close()
+                .Build(fillRule);
+            var center = new Vector2(120, 80);
+            PathReference reference = new PathReference(fillRule)
+                .Ellipse(center, new Vector2(90, 60))
+                .Ellipse(center, new Vector2(89.4f, 59.4f), isReversed)
+                .Ellipse(center, new Vector2(30, 20));
+
+            Color[] pixels = Compare(list => list.FillPath(path, White), reference, Overlapping);
+
+            Assert.Equal(fillRule == FillRule.EvenOdd || isReversed ? Black : White, pixels[(80 * Width) + 70]);
+            Assert.Equal(White, pixels[(80 * Width) + 120]);
+        });
+
+    /// <summary>
+    /// An arc of a path about a center is the arc <see cref="DisplayList.DrawArc"/> draws.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - Draw an arc of radius 60 and width 7 from 30 degrees with the case's sweep and round ends, as a path and by DrawArc.
+    ///
+    /// Expected:
+    /// - Each pixel of the two is within 13 of 255: 11 for what the curves' shader is from the true share, and 2 for the path.
+    /// </remarks>
+    /// <param name="sweep">The sweep, in degrees.</param>
+    [Theory]
+    [InlineData(100)]
+    [InlineData(-250)]
+    [InlineData(400)]
+    public void Draw_ArcAroundACenter_IsThatOfDrawArc(float sweep) =>
+        ui.Invoke(() =>
+        {
+            PathGeometry path = new PathBuilder().ArcAround(120, 80, 60, 60, 30, sweep).Build();
+            var stroke = new Stroke(White, 7, LineCap.Round);
+
+            Color[] expected = Draw(list => list.DrawArc(120, 80, 60, 30, sweep, stroke));
+            Color[] actual = Draw(list => list.DrawPath(path, stroke));
+
+            for (int i = 0; i < expected.Length; i++)
+            {
+                Assert.True(Difference(expected[i], actual[i]) <= 13, $"pixel ({i % Width}, {i / Width}): {expected[i]} and {actual[i]}");
+            }
+        });
+
+    /// <summary>
+    /// A corner is pointed up to the miter limit and cut past it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - Draw a corner whose point is 2 widths long (60 degrees between its sides) with the limit 2.01, and with 1.99; the line is 16 wide.
+    ///
+    /// Expected:
+    /// - Each pixel is the share of the two sides and the point, or of the two sides and the triangle that cuts the corner, within 18 of
+    ///   255.
+    /// </remarks>
+    /// <param name="limit">The limit.</param>
+    [Theory]
+    [InlineData(2.01f)]
+    [InlineData(1.99f)]
+    public void Draw_Corner_IsPointedUpToTheLimit(float limit) =>
+        ui.Invoke(() =>
+        {
+            var corner = new Vector2(180, 80);
+            Vector2 up = corner + (130 * new Vector2(-MathF.Sqrt(0.75f), -0.5f));
+            Vector2 down = corner + (130 * new Vector2(-MathF.Sqrt(0.75f), 0.5f));
+            PathGeometry path = new PathBuilder().MoveTo(up.X, up.Y).LineTo(corner.X, corner.Y).LineTo(down.X, down.Y).Build();
+
+            // The sides away from the other side of the corner, 8 from the middle.
+            var above = new Vector2(4, -8 * MathF.Sqrt(0.75f));
+            var below = new Vector2(4, 8 * MathF.Sqrt(0.75f));
+            Vector2[] tip =
+                limit > 2 ? [corner + above, corner + new Vector2(16, 0), corner + below, corner] : [corner + above, corner + below, corner];
+
+            _ = Compare(
+                list => list.DrawPath(path, new Stroke(White, 16, MiterLimit: limit)),
+                new PathReference()
+                    .Polygon(up - above, up + above, corner + above, corner - above)
+                    .Polygon(corner - below, corner + below, down + below, down - below)
+                    .Polygon(tip),
+                Overlapping
+            );
+        });
+
+    /// <summary>
+    /// A pattern of an odd number of lengths is taken twice, starts at the offset, starts again with each contour, and goes around a corner
+    /// in one dash.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - Draw a corner of two lines 40 long and a line 40 long, 4 wide, with the lengths 10, 5, 3 and the offset 4. The lines are 0.3 and
+    ///   0.6 off the pixels.
+    ///
+    /// Expected:
+    /// - The dashes along each contour are at 0 to 6, 11 to 14, 24 to 29, 32 to 42, 47 to 50, 60 to 65, and 68 to 78, within 2 of 255.
+    /// </remarks>
+    [Fact]
+    public void Draw_DashesOfThreeLengths_AreCountedAlongEachContour() =>
+        ui.Invoke(() =>
+        {
+            var at = new Vector2(20.3f, 20.6f);
+            PathGeometry path = new PathBuilder()
+                .MoveTo(at.X, at.Y)
+                .LineTo(at.X + 40, at.Y)
+                .LineTo(at.X + 40, at.Y + 40)
+                .MoveTo(at.X, at.Y + 80)
+                .LineTo(at.X + 40, at.Y + 80)
+                .Build();
+            var reference = new PathReference();
+            void Box(float left, float top, float right, float bottom) =>
+                reference.Polygon(
+                    at + new Vector2(left, top),
+                    at + new Vector2(right, top),
+                    at + new Vector2(right, bottom),
+                    at + new Vector2(left, bottom)
+                );
+            foreach (float row in (float[])[0, 80])
+            {
+                Box(0, row - 2, 6, row + 2);
+                Box(11, row - 2, 14, row + 2);
+                Box(24, row - 2, 29, row + 2);
+            }
+
+            Box(32, 78, 40, 82);
+            Box(32, -2, 42, 2);
+            Box(38, 7, 42, 10);
+            Box(38, 20, 42, 25);
+            Box(38, 28, 42, 38);
+
+            _ = Compare(list => list.DrawPath(path, new Stroke(White, 4, Dash: new Dash(new DashPattern(10, 5, 3), 4))), reference, Alone);
+        });
+
+    /// <summary>
+    /// An ellipse with two radii takes dashes, whose lengths are along it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - Draw the ellipse of radii 100 and 50, 4 wide, with dashes of 9 and 6; add the shares of all the pixels.
+    ///
+    /// Expected:
+    /// - The sum is 4 times the length of the dashes along the ellipse, within 1 in 100.
+    /// </remarks>
+    [Fact]
+    public void DrawEllipse_DashesOnTwoRadii_AreAsLongAsGiven() =>
+        ui.Invoke(() =>
+        {
+            Color[] pixels = Draw(list => list.DrawEllipse(120, 80, 100, 50, new Stroke(White, 4, Dash: new Dash(9, 6))));
+
+            double around = 0;
+            for (int i = 0; i < 100_000; i++)
+            {
+                (double sin, double cos) = Math.SinCos(Math.Tau * i / 100_000);
+                around += Math.Sqrt((100 * sin * 100 * sin) + (50 * cos * 50 * cos)) * Math.Tau / 100_000;
+            }
+
+            double dashes = (Math.Floor(around / 15) * 9) + Math.Min(around % 15, 9);
+            Assert.InRange(pixels.Sum(pixel => pixel.R / 255.0) / (4 * dashes), 0.99, 1.01);
+        });
+
+    /// <summary>
+    /// A wavy line goes a half of its thickness up and down around its middle, four thicknesses a wave.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - Draw a wave of thickness 5, 160 long, moved to (30.2, 60.7).
+    ///
+    /// Expected:
+    /// - Each pixel is the share of the band 5 wide around the curves whose control points are 5 above and below, within 18 of 255.
+    /// </remarks>
+    [Fact]
+    public void Draw_WavyLine_IsTheBandAroundItsCurves() =>
+        ui.Invoke(() =>
+        {
+            PathGeometry wave = new WaveShapes().Get(5, 0, 160);
+            var reference = new PathReference();
+            for (int half = 0; half < 16; half++)
+            {
+                float side = (half & 1) == 0 ? -5 : 5;
+                (Vector2 High, Vector2 Low) At(float t)
+                {
+                    var normal = Vector2.Normalize(new Vector2(-side * 2 * (1 - (2 * t)), 10));
+                    Vector2 middle = new Vector2(30.2f, 60.7f) + new Vector2((half + t) * 10, side * 2 * t * (1 - t));
+                    return (middle - (2.5f * normal), middle + (2.5f * normal));
+                }
+
+                for (int i = 0; i < 64; i++)
+                {
+                    (Vector2 a, Vector2 b) = At(i / 64f);
+                    (Vector2 c, Vector2 d) = At((i + 1) / 64f);
+                    _ = reference.Polygon(a, c, d, b);
+                }
+            }
+
+            _ = Compare(
+                list =>
+                {
+                    list.PushTransform(Matrix3x2.CreateTranslation(30.2f, 60.7f));
+                    list.DrawPath(wave, new Stroke(White, 5));
+                    list.Pop();
+                },
+                reference,
+                Overlapping
+            );
+        });
+
+    /// <summary>
+    /// Frames of paths allocate nothing once the arrays have grown: one that does not change, one written again in each frame, and dashed
+    /// ellipses.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list.
+    ///
+    /// Steps:
+    /// - 20 frames to warm up, then 60 frames: write a wave of 1,000 points that moves with a period of 10 frames, draw it, the star, and
+    ///   an ellipse with dashes. Measure the bytes allocated on this thread.
+    ///
+    /// Expected:
+    /// - 0 bytes.
+    /// </remarks>
+    [Fact]
+    public void SteadyState_Paths_AllocateNothing() =>
+        ui.Invoke(() =>
+        {
+            using var renderer = D3D11Renderer.CreateOffscreen(Width, Height);
+            var list = new DisplayList();
+            PathGeometry star = Polygons(FillRule.NonZero, Star);
+            var wave = new PathGeometry();
+            var builder = new PathBuilder();
+            void Frame(int frame)
+            {
+                builder.Reset();
+                for (int i = 0; i < 1000; i++)
+                {
+                    float x = i * 0.24f;
+                    float y = 80 + (40 * MathF.Sin((x / 9) + (((frame % 10) + 10) % 10 * MathF.Tau / 10)));
+                    _ = i == 0 ? builder.MoveTo(x, y) : builder.LineTo(x, y);
+                }
+
+                builder.BuildInto(wave);
+                list.Reset();
+                list.FillPath(star, White);
+                list.DrawPath(wave, new Stroke(White, 1.5f));
+                list.DrawEllipse(120, 80, 100, 50, new Stroke(White, 4, Dash: new Dash(9, 6)));
+                renderer.Draw(list, Black);
+            }
+
+            for (int i = 0; i < 20; i++)
+            {
+                Frame(i);
+            }
+
+            PerformanceAssert.DoesNotAllocate(60, Frame);
+        });
+
+    /// <summary>
+    /// A frame without paths is drawn as before paths, also by a renderer that has drawn one.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two WARP renderers and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - Draw a rectangle, a rounded one, and a line with one renderer; draw a path and then the same three with the other.
+    ///
+    /// Expected:
+    /// - Both frames have the same pixels and the same number of draws.
+    /// </remarks>
+    [Fact]
+    public void Draw_WithoutPaths_IsTheSameAfterAPath() =>
+        ui.Invoke(() =>
+        {
+            using var plain = D3D11Renderer.CreateOffscreen(Width, Height);
+            using var used = D3D11Renderer.CreateOffscreen(Width, Height);
+            var list = new DisplayList();
+            list.FillPath(Polygons(FillRule.NonZero, Star), White);
+            used.Draw(list, Black);
+            list.Reset();
+            list.FillRect(10, 10, 50, 40, White);
+            list.FillRect(80, 10, 50, 40, White, new CornerRadii(8));
+            list.DrawLine(10, 80, 200, 140, new Stroke(White, 3));
+
+            plain.Draw(list, Black);
+            used.Draw(list, Black);
+
+            Assert.Equal(plain.LastDrawCount, used.LastDrawCount);
+            Assert.Equal(Read(plain), Read(used));
+        });
+
     private static PathGeometry Polygons(FillRule fillRule, params Vector2[][] polygons)
     {
         var builder = new PathBuilder();
@@ -454,12 +790,17 @@ public sealed class PathRenderTests(UiThreadFixture ui)
         return pixels;
     }
 
-    private static unsafe Color[] Draw(Action<DisplayList> write)
+    private static Color[] Draw(Action<DisplayList> write)
     {
         using var renderer = D3D11Renderer.CreateOffscreen(Width, Height);
         var list = new DisplayList();
         write(list);
         renderer.Draw(list, Black);
+        return Read(renderer);
+    }
+
+    private static unsafe Color[] Read(D3D11Renderer renderer)
+    {
         ID3D11Texture2D* capture = renderer.CaptureBackBuffer();
         try
         {

@@ -571,6 +571,7 @@ internal sealed partial class WindowFrames
     {
         list.Reset(_scale);
         list.Build = ++Builds;
+        _waves.BeginFrame();
         _building = list;
         IsBuilding = true;
         try

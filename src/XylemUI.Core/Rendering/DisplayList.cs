@@ -197,6 +197,7 @@ public sealed partial class DisplayList
         _usedHitPaths = 0;
         _usedVerbs = 0;
         _usedPoints = 0;
+        _curves?.BeginFrame();
         _textPaintCount = 0;
         _brushedRuns = 0;
         _groupDepth = 0;
@@ -582,8 +583,7 @@ public sealed partial class DisplayList
 
         if (dash.Pattern is not null)
         {
-            BeginCurvePath().MoveTo(x1, y1).LineTo(x2, y2);
-            EndCurvePath(stroke, new Vector2(MathF.Min(x1, x2), MathF.Min(y1, y2)), new Vector2(MathF.Max(x1, x2), MathF.Max(y1, y2)));
+            DrawLinePath(new Vector2(x1, y1), new Vector2(x2, y2), stroke);
             return;
         }
 

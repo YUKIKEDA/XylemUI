@@ -48,28 +48,60 @@ public class WaveShapesTests
     }
 
     /// <summary>
-    /// The same piece of a wave is the same shape, also a whole number of waves later, and the shapes kept are bounded.
+    /// The same piece of a wave is the same shape, also a whole number of waves later and in the next frame, however many there are; what
+    /// a frame does not draw is let go.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - None.
     ///
     /// Steps:
-    /// - Get a piece at 3, and at 3 + 16 with the same length; then 1,000 pieces of other lengths.
+    /// - Get a piece at 3, and at 3 + 16 with the same length.
+    /// - In each of two frames get 1,000 pieces of other lengths; then in one frame only one of them, and start another frame.
+    /// - Then get pieces of a new length in each of 40 frames, and measure the last 20.
     ///
     /// Expected:
-    /// - One shape for the first two; never more than <see cref="WaveShapes.Most"/> kept.
+    /// - One shape for the first two.
+    /// - The second frame gets the 1,000 shapes of the first, and allocates nothing.
+    /// - One shape is kept at the end, and frames with a new shape each allocate nothing, as they write over one let go.
     /// </remarks>
     [Fact]
-    public void Get_TheSamePiece_IsKept()
+    public void Get_TheSamePiece_IsKeptWhileItIsDrawn()
     {
         var waves = new WaveShapes();
         Assert.Same(waves.Get(2, 3, 5), waves.Get(2, 19, 5));
-        for (int i = 1; i <= 1000; i++)
+
+        waves.BeginFrame();
+        var shapes = new PathGeometry[1000];
+        for (int i = 0; i < shapes.Length; i++)
         {
-            _ = waves.Get(2, 0, i);
-            Assert.InRange(waves.Count, 1, WaveShapes.Most);
+            shapes[i] = waves.Get(2, 0, i + 1);
         }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        waves.BeginFrame();
+        int same = 0;
+        for (int i = 0; i < shapes.Length; i++)
+        {
+            same += ReferenceEquals(shapes[i], waves.Get(2, 0, i + 1)) ? 1 : 0;
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(shapes.Length, same);
+
+        waves.BeginFrame();
+        Assert.Same(shapes[6], waves.Get(2, 0, 7));
+        waves.BeginFrame();
+        Assert.Equal(1, waves.Count);
+
+        for (int i = 0; i < 40; i++)
+        {
+            before = i == 20 ? GC.GetAllocatedBytesForCurrentThread() : before;
+            waves.BeginFrame();
+            _ = waves.Get(2, 0, 100 - i);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
 
     // The height of a shape at a place from its left.

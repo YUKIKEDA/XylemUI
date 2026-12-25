@@ -14,11 +14,11 @@ public sealed partial class DisplayList
     private int _usedVerbs;
     private int _usedPoints;
 
-    // The lines of a hit region's path that was written again after the frame; and the builder and shape of a line, an ellipse, or an
-    // arc that is drawn as a path.
+    // The lines of a hit region's path that was written again after the frame; and the builder and the shapes of the lines, the ellipses,
+    // and the arcs that are drawn as paths, from their centers: the same in the next frame, they are not computed again.
     private PathLines? _staleLines;
     private PathBuilder? _curveBuilder;
-    private PathGeometry? _curvePath;
+    private KeptShapes<CurveShape>? _curves;
 
     /// <summary>
     /// Gets the record of each path command.
@@ -243,32 +243,58 @@ public sealed partial class DisplayList
             : lines.FillContains(local, record.FillRule);
     }
 
-    // A line, an ellipse, or an arc with dashes that the curves' shader does not draw: more than two lengths, or an ellipse's.
-    private PathBuilder BeginCurvePath()
+    // Lines, ellipses, and arcs with dashes that the curves' shader does not draw: more than two lengths, or an ellipse's.
+    private void DrawLinePath(Vector2 from, Vector2 to, in Stroke stroke)
     {
-        _curveBuilder ??= new PathBuilder();
-        _curveBuilder.Reset();
-        return _curveBuilder;
+        Vector2 half = (to - from) / 2;
+        var shape = new CurveShape(half, 0, 0, IsLine: true);
+        if (!TryGetCurve(shape, out PathGeometry path))
+        {
+            _curveBuilder!.MoveTo(-half.X, -half.Y).LineTo(half.X, half.Y).BuildInto(path);
+            _curves!.Add(shape, path);
+        }
+
+        DrawCurve(path, (from + to) / 2, Vector2.Abs(half), stroke);
     }
 
     private void DrawArcPath(float centerX, float centerY, float radiusX, float radiusY, float startAngle, float sweepAngle, in Stroke stroke)
     {
-        PathBuilder builder = BeginCurvePath().ArcAround(centerX, centerY, radiusX, radiusY, startAngle, sweepAngle);
-        if (MathF.Abs(sweepAngle) >= 360)
+        var radii = new Vector2(radiusX, radiusY);
+        var shape = new CurveShape(radii, startAngle, sweepAngle, IsLine: false);
+        if (!TryGetCurve(shape, out PathGeometry path))
         {
-            builder.Close();
+            _ = _curveBuilder!.ArcAround(0, 0, radiusX, radiusY, startAngle, sweepAngle);
+            if (MathF.Abs(sweepAngle) >= 360)
+            {
+                _curveBuilder.Close();
+            }
+
+            _curveBuilder.BuildInto(path);
+            _curves!.Add(shape, path);
         }
 
-        var center = new Vector2(centerX, centerY);
-        var radii = new Vector2(radiusX, radiusY);
-        EndCurvePath(stroke, center - radii, center + radii);
+        DrawCurve(path, new Vector2(centerX, centerY), radii, stroke);
     }
 
-    // The box is the shape's own, for the gradient: a whole circle's for an arc, as without dashes.
-    private void EndCurvePath(in Stroke stroke, Vector2 low, Vector2 high)
+    // The shape the frame before drew, or one to write with the builder, which is then empty.
+    private bool TryGetCurve(in CurveShape shape, out PathGeometry path)
     {
-        _curvePath ??= new PathGeometry();
-        _curveBuilder!.BuildInto(_curvePath);
-        AppendPath(_curvePath, stroke.Paint, stroke, isStroke: true, low, high, stroke.Width / 2);
+        _curves ??= new KeptShapes<CurveShape>();
+        _curveBuilder ??= new PathBuilder();
+        _curveBuilder.Reset();
+        return _curves.TryGet(shape, out path);
     }
+
+    // Draws a shape about its center. The box is the shape's own, for the gradient: a whole circle's for an arc, as without dashes.
+    private void DrawCurve(PathGeometry path, Vector2 center, Vector2 half, in Stroke stroke)
+    {
+        Vector2 shift = _shift;
+        _shift += center * Scale;
+        AppendPath(path, stroke.Paint, stroke, isStroke: true, -half, half, stroke.Width / 2);
+        _shift = shift;
+    }
+
+    // What the shape of a line, an ellipse, or an arc is made from: half the way from a line's start to its end, or the
+    // radii and the angles.
+    private readonly record struct CurveShape(Vector2 Half, float Start, float Sweep, bool IsLine);
 }

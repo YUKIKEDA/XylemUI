@@ -5,22 +5,22 @@ namespace XylemUI;
 /// <summary>
 /// The shapes of wavy lines under text (design §5.0, "Paths — wavy lines"): each half wave is a curve of the second degree, twice the
 /// thickness long, whose control point is a thickness above or below the line, as SkParagraph draws them (<c>Decorations.cpp</c> lines 215
-/// to 242). A shape is kept for the next frame, so a wavy line that only moves is not computed again.
+/// to 242). The shapes of a frame are kept for the next one, however many they are, so a wavy line that only moves is not computed again.
 /// </summary>
 internal sealed class WaveShapes
 {
-    /// <summary>
-    /// How many shapes are kept: more pieces of wavy lines than a page of text shows. All are let go when there are more.
-    /// </summary>
-    internal const int Most = 256;
-
-    private readonly Dictionary<(float Thickness, float Phase, float Length), PathGeometry> _shapes = [];
+    private readonly KeptShapes<(float Thickness, float Phase, float Length)> _shapes = new();
     private readonly PathBuilder _builder = new();
 
     /// <summary>
     /// Gets the number of the shapes kept, for tests.
     /// </summary>
     internal int Count => _shapes.Count;
+
+    /// <summary>
+    /// Starts a frame: lets go the shapes the last one did not draw.
+    /// </summary>
+    internal void BeginFrame() => _shapes.BeginFrame();
 
     /// <summary>
     /// Returns the middle of a piece of a wavy line, from (0, y) to the right; the line itself is at 0.
@@ -34,14 +34,9 @@ internal sealed class WaveShapes
         float half = 2 * thickness;
         float phase = start % (2 * half);
         var key = (thickness, phase, length);
-        if (_shapes.TryGetValue(key, out PathGeometry? shape))
+        if (_shapes.TryGet(key, out PathGeometry shape))
         {
             return shape;
-        }
-
-        if (_shapes.Count == Most)
-        {
-            _shapes.Clear();
         }
 
         _builder.Reset();
@@ -71,7 +66,7 @@ internal sealed class WaveShapes
             _ = _builder.QuadTo(control.X, control.Y, to.X, to.Y);
         }
 
-        shape = _builder.Build();
+        _builder.BuildInto(shape);
         _shapes.Add(key, shape);
         return shape;
     }
