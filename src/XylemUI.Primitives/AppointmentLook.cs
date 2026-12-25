@@ -4,7 +4,8 @@ namespace XylemUI.Primitives;
 
 /// <summary>
 /// What the function that makes the content of an appointment sees of it (design §13.1, "予定表"). The schedule places the content in a
-/// box that takes the focus, the press, and the pseudo-state <c>Selected</c>, and the content fills that box. An appointment over midnight is shown once a day.
+/// box that takes the focus, the press, and the pseudo-state <c>Selected</c>, and the content fills that box. An
+/// appointment over midnight is shown once a day.
 /// </summary>
 /// <typeparam name="TKey">The type of the appointment's key.</typeparam>
 /// <param name="Appointment">The appointment, written again when the app gives another of the same key.</param>

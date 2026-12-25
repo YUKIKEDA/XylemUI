@@ -138,7 +138,7 @@ public sealed class ScheduleTests
         Element content = default;
         await using Scene scene = await Scene.StartAsync([At("a", 9, 11)], At(Monday) with { Appointment = _ => content = Elements.Box() });
 
-        Rect drawn = scene.App.DrawnRectOf(content);
+        Rect drawn = scene.App.Tree.DrawnRectOf(content.Node);
 
         Assert.Equal(100, drawn.Width, 0.01f);
         Assert.Equal(96, drawn.Height, 0.01f);
