@@ -95,6 +95,22 @@ public sealed record SelectOptions<T>
     /// Gets what a theme runs to make each row of the list; <see langword="null"/> for the option's look itself.
     /// </summary>
     internal SelectRowDress? Row { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the list makes only the rows in and around its viewport: for a list of hundreds of options,
+    /// each costly to make (a font picker's). Such a list is as wide as the box, since the rows not made have no known width.
+    /// </summary>
+    internal bool IsVirtual { get; init; }
+
+    /// <summary>
+    /// Gets what tells whether an option is the value; <see langword="null"/> for the type's own equality.
+    /// </summary>
+    internal IEqualityComparer<T>? Comparer { get; init; }
+
+    /// <summary>
+    /// Gets what makes the look of the value in the box; <see langword="null"/> for the look of its option.
+    /// </summary>
+    internal Func<T, Element>? BoxItem { get; init; }
 }
 
 /// <content>
@@ -174,6 +190,10 @@ public static partial class Primitive
         private PopupBlock _block = null!;
         private NodeHandle _list;
         private NodeHandle[] _rows = [];
+
+        // The state of a virtual list, and the index of each row it has made; null in a list that makes every row (_rows).
+        private VirtualListState? _virtual;
+        private Dictionary<NodeHandle, int>? _madeAt;
         private long _typedAt;
 
         // The options the list opened with, which it keeps until it closes.
@@ -187,7 +207,8 @@ public static partial class Primitive
             // The box's one row is keyed by the value: a new value makes the look again, and the same value keeps it.
             // While the placeholder shows, there is no row.
             IReadOnlySignal<IReadOnlyList<T>> shown = Computed.Create<IReadOnlyList<T>>(() => ShowsPlaceholder() ? [] : [value.Get()]);
-            Element box = Box().For(shown, v => (object?)v ?? NullValue, v => item(v.Get()));
+            Func<T, Element> look = settings.BoxItem ?? item;
+            Element box = Box().For(shown, v => (object?)v ?? NullValue, v => look(v.Get()));
             Element hint = default;
             if (settings.Placeholder is { } placeholder)
             {
@@ -253,32 +274,24 @@ public static partial class Primitive
         private Element List()
         {
             _listed = Untracked(source);
-            _rows = new NodeHandle[_listed.Count];
-            var rows = new Element[_listed.Count];
-            for (int i = 0; i < rows.Length; i++)
-            {
-                int index = i;
-                bool chosen = EqualityComparer<T>.Default.Equals(_listed[i], value.Peek());
-                bool enabled = Enabled(i);
-                Element look = item(_listed[i]);
-                Element row = (settings.Row?.Invoke(look, chosen, enabled) ?? look).Focusable().Disabled(!enabled);
-                row = row.OnClick(() => Choose(index)).On(PointerEventKind.Enter, EventPhase.Bubble, RowEnter);
-                _rows[i] = row.Node;
-                rows[i] = row;
-                _tree.SetPartAccessibility(row.Node, chosen ? Roles.SelectedListBoxItem : Roles.ListBoxItem);
-                _tree.SetAccessibilityPlace(row.Node, i + 1, count: 0);
-            }
-
-            Element list = ScrollView(Column(rows)).ScrollBars(settings.ScrollBars);
+            Element list = (settings.IsVirtual ? VirtualRows() : AllRows()).ScrollBars(settings.ScrollBars);
             _list = list.Node;
             _tree.SetPartAccessibility(list.Node, Roles.ListBox);
-            _tree.SetAccessibilityPlace(list.Node, place: 0, rows.Length);
+
+            // A virtual list tells the places of its rows and their number itself.
+            if (!settings.IsVirtual)
+            {
+                _tree.SetAccessibilityPlace(list.Node, place: 0, _listed.Count);
+            }
+
             float width = _tree.Nodes.GetRef(_box).Layout.Rect.Width;
+            LayoutStyle style = _tree.Nodes.GetRef(list.Node).Layout.Style;
             _tree.SetStyle(
                 list.Node,
-                _tree.Nodes.GetRef(list.Node).Layout.Style with
+                style with
                 {
                     MinWidth = Length.Px(width),
+                    MaxWidth = settings.IsVirtual ? Length.Px(width) : style.MaxWidth,
                     MaxHeight = Length.Px(settings.MaxDropDownHeight),
                 }
             );
@@ -287,6 +300,61 @@ public static partial class Primitive
                 .OnActionsOf<SelectAction>(ListAction)
                 .OnTextInput(EventPhase.Bubble, Typed);
             return settings.Panel?.Invoke(list) ?? list;
+        }
+
+        // A row for each option, in a column that scrolls.
+        private Element AllRows()
+        {
+            _rows = new NodeHandle[_listed.Count];
+            var rows = new Element[_listed.Count];
+            for (int i = 0; i < rows.Length; i++)
+            {
+                rows[i] = MakeRow(i);
+                _rows[i] = rows[i].Node;
+                _tree.SetAccessibilityPlace(_rows[i], i + 1, count: 0);
+            }
+
+            return ScrollView(Column(rows));
+        }
+
+        // The rows in and around the viewport, by their indices, which stay while the list is open: its options do.
+        private Element VirtualRows()
+        {
+            var indices = new int[_listed.Count];
+            for (int i = 0; i < indices.Length; i++)
+            {
+                indices[i] = i;
+            }
+
+            var made = new Dictionary<NodeHandle, int>();
+            (_madeAt, _virtual) = (made, new VirtualListState());
+            return Box()
+                .Overflow(XylemUI.Overflow.Visible, XylemUI.Overflow.Scroll)
+                .VirtualFor(
+                    Signal.Create<IReadOnlyList<int>>(indices),
+                    static index => index,
+                    index =>
+                    {
+                        int at = index.Get();
+                        Element row = MakeRow(at);
+                        NodeHandle node = row.Node;
+                        made[node] = at;
+                        Scope.OnCleanup(() => _ = made.Remove(node));
+                        return row;
+                    },
+                    _virtual
+                );
+        }
+
+        // The row of an option: its look, which takes the focus and chooses the option at a press.
+        private Element MakeRow(int index)
+        {
+            bool chosen = Same(_listed[index], value.Peek());
+            bool enabled = Enabled(index);
+            Element look = item(_listed[index]);
+            Element row = (settings.Row?.Invoke(look, chosen, enabled) ?? look).Focusable().Disabled(!enabled);
+            _tree.SetPartAccessibility(row.Node, chosen ? Roles.SelectedListBoxItem : Roles.ListBoxItem);
+            return row.OnClick(() => Choose(index)).On(PointerEventKind.Enter, EventPhase.Bubble, RowEnter);
         }
 
         // Reads a signal without making the running computation depend on it.
@@ -361,7 +429,7 @@ public static partial class Primitive
         // The list's moves and its choice, from its focused row, which are a menu's actions: the moves stop at the ends.
         private void ListMenuAction(in ActionEvent<MenuAction> e)
         {
-            int at = Array.IndexOf(_rows, _tree.Focus.Focused);
+            int at = FocusedRow();
             switch (e.Action.Step)
             {
                 case MenuStep.SelectPrevious:
@@ -396,7 +464,7 @@ public static partial class Primitive
             switch (e.Action.Step)
             {
                 case SelectStep.PageUp or SelectStep.PageDown:
-                    FocusRow(Page(Array.IndexOf(_rows, _tree.Focus.Focused), e.Action.Step == SelectStep.PageDown ? 1 : -1));
+                    FocusRow(Page(FocusedRow(), e.Action.Step == SelectStep.PageDown ? 1 : -1));
                     break;
                 case SelectStep.CloseAndFocusNext or SelectStep.CloseAndFocusPrevious:
                     _block.Dismiss();
@@ -426,6 +494,13 @@ public static partial class Primitive
             value.Set(chosen);
         }
 
+        // The index of the option whose row has the focus, or -1.
+        private int FocusedRow()
+        {
+            NodeHandle focused = _tree.Focus.Focused;
+            return _madeAt is { } made ? made.GetValueOrDefault(focused, -1) : Array.IndexOf(_rows, focused);
+        }
+
         // The value's row takes the focus, else the first that can be chosen, else the list itself, so that the list's keys work and
         // none goes to the nodes behind it (Issue #1191).
         private void FocusOpened()
@@ -444,7 +519,14 @@ public static partial class Primitive
 
         private void FocusRow(int index)
         {
-            if (index >= 0 && index < _rows.Length)
+            if (_virtual is { } rows)
+            {
+                if (index >= 0 && index < _listed.Count)
+                {
+                    _ = rows.FocusIndex(index);
+                }
+            }
+            else if (index >= 0 && index < _rows.Length)
             {
                 _ = _tree.Focus.Focus(_rows[index]);
             }
@@ -469,7 +551,7 @@ public static partial class Primitive
 
             _typedAt = now;
             _ = _typed.Append(e.Text);
-            int from = IsOpen ? Array.IndexOf(_rows, _tree.Focus.Focused) : IndexOf(value.Peek());
+            int from = IsOpen ? FocusedRow() : IndexOf(value.Peek());
             int found = Find(textOf, from);
             if (found < 0)
             {
@@ -513,9 +595,7 @@ public static partial class Primitive
                 return Next(-1, 1);
             }
 
-            float row = Math.Max(1, _tree.Nodes.GetRef(_rows[at]).Layout.Rect.Height);
-            int perPage = Math.Max(1, (int)(_tree.Nodes.GetRef(_list).Layout.Rect.Height / row));
-            int target = Math.Clamp(at + (step * perPage), 0, Options.Count - 1);
+            int target = Math.Clamp(at + (step * RowsOfAPage(at, step)), 0, Options.Count - 1);
             if (Enabled(target))
             {
                 return target;
@@ -523,6 +603,30 @@ public static partial class Primitive
 
             int toward = Next(target, step);
             return toward >= 0 ? toward : Next(target, -step);
+        }
+
+        // How many rows on a page is from a row, at least 1: those that fit in the list's viewport, by the row's height, or, in a
+        // virtual list, whose rows not made have no height yet, by the rows' positions.
+        private int RowsOfAPage(int at, int step)
+        {
+            float viewport = _tree.Nodes.GetRef(_list).Layout.Rect.Height;
+            if (_virtual is { } rows)
+            {
+                float target = rows.PositionOf(at) + (step * viewport);
+                int found = rows.IndexAt(target);
+
+                // Above, the row at that position fits only when it starts there: one that starts before it is cut, so a page up goes to
+                // the row after it, and moves by as many rows as a page down. Half a pixel is for positions that are sums of heights.
+                if (step < 0 && rows.PositionOf(found) + 0.5f < target)
+                {
+                    found++;
+                }
+
+                return Math.Max(1, Math.Abs(found - at));
+            }
+
+            float row = Math.Max(1, _tree.Nodes.GetRef(_rows[at]).Layout.Rect.Height);
+            return Math.Max(1, (int)(viewport / row));
         }
 
         // The next enabled option from an index in a direction, or -1 past the end.
@@ -541,12 +645,13 @@ public static partial class Primitive
 
         private bool Enabled(int index) => settings.Enabled?.Invoke(Options[index]) ?? true;
 
+        private bool Same(T option, T current) => settings.Comparer?.Equals(option, current) ?? EqualityComparer<T>.Default.Equals(option, current);
+
         private int IndexOf(T current)
         {
-            EqualityComparer<T> comparer = EqualityComparer<T>.Default;
             for (int i = 0; i < Options.Count; i++)
             {
-                if (comparer.Equals(Options[i], current))
+                if (Same(Options[i], current))
                 {
                     return i;
                 }

@@ -18,6 +18,7 @@ public sealed record CommandPaletteOptions
         "columnview",
         "commandbar",
         "commandbarflyout",
+        "datagrid",
         "dialog",
         "dropdown",
         "editablelabel",
