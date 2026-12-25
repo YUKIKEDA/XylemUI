@@ -47,7 +47,7 @@ internal static class ScrollFrameCost
                     var boxes = new Element[Boxes];
                     for (int i = 0; i < Boxes; i++)
                     {
-                        boxes[i] = Box().Height(10).Width(400).Background(new Paint(Color.FromRgb(0x808080 + i)));
+                        boxes[i] = Box().Height(10).Width(400).Background(new Paint(Color.FromRgb(0x808080u + (uint)i)));
                     }
 
                     Element box = Box(Column(boxes)).Width(400).Height(300).Overflow(Overflow.Visible, Overflow.Scroll);
@@ -71,7 +71,7 @@ internal static class ScrollFrameCost
             var frames = new double[samples];
             for (int i = -50; i < samples; i++)
             {
-                _ = _state.SetOffset(new Vector2(0, (i + 50) * 3 % 1_000));
+                _ = _state.SetOffset(new Vector2(0, ((i + 50) * 3) % 1_000));
                 _time.Now += TimeSpan.FromMilliseconds(16);
                 long start = Stopwatch.GetTimestamp();
                 _frames.RunFrame();
