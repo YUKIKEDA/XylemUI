@@ -221,11 +221,14 @@ internal static class GlyphResolve
 
     // Writing the 1,000 rectangles of the frames scene, with nothing drawn: nanoseconds per rectangle, the median of 21 samples of
     // 1,000 frames, at the scale given (row W1). With `grouped`, every 10 rectangles are a group of opacity 0.8, so that the
-    // difference is a child's cost of the overlap check with its group's push and pop shared by its 10 children (row R4c).
-    public static int FillRectCost(float scale, bool grouped = false)
+    // difference is a child's cost of the overlap check with its group's push and pop shared by its 10 children (row R4c). With `bordered`,
+    // each rectangle has a border of 1, whose thickness is put on whole pixels (row W3).
+    public static int FillRectCost(float scale, bool grouped = false, bool bordered = false)
     {
         using var report = new Report("fill-rect");
         report.Text("grouped", grouped ? "yes" : "no");
+        report.Text("bordered", bordered ? "yes" : "no");
+        var border = new Border(new BorderWidths(1), Color.FromRgb(0x202020));
         var list = new DisplayList();
         void Frame(int frame)
         {
@@ -240,7 +243,16 @@ internal static class GlyphResolve
                     list.PushOpacity(0.8f);
                 }
 
-                list.FillRect(x, y, 16, 16, (i & 1) == 0 ? Color.FromRgb(0xCC3333) : Color.FromRgb(0x33AA66));
+                Color color = (i & 1) == 0 ? Color.FromRgb(0xCC3333) : Color.FromRgb(0x33AA66);
+                if (bordered)
+                {
+                    list.FillRect(x, y, 16, 16, color, default, border);
+                }
+                else
+                {
+                    list.FillRect(x, y, 16, 16, color);
+                }
+
                 if (grouped && i % 10 == 9)
                 {
                     list.Pop();
