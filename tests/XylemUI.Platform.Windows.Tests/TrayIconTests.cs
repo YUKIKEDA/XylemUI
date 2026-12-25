@@ -63,7 +63,7 @@ public sealed class TrayIconTests
 
     /// <summary>
     /// The list gives each icon an ID from 1, adds again after <c>TaskbarCreated</c> every icon, the one the notification area did
-    /// not take included, keeps a change for an icon that is not held, and deletes only the icons that are held (design §6.0.3,
+    /// not take included, keeps a change for an icon that is not held, and deletes each icon at its removal (design §6.0.3,
     /// "Win32" and "DPI とハイコントラスト").
     /// </summary>
     /// <remarks>
@@ -101,6 +101,48 @@ public sealed class TrayIconTests
             area.Calls
         );
         Assert.Equal(0, list.Count);
+    }
+
+    /// <summary>
+    /// An icon whose <c>NIM_ADD</c>, <c>NIM_MODIFY</c>, or add after <c>TaskbarCreated</c> failed is still deleted when it is removed:
+    /// a call that fails may have left the icon in the notification area, and a delete of an icon that is not there does nothing. A
+    /// failed change leaves the icon held, with the change kept for the next add (design §6.0.3, "Win32").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A notification area that records its calls, refuses the first icon's first add, the second icon's first change, and the
+    ///   third icon's second add.
+    ///
+    /// Steps:
+    /// - Add three icons; change the second one's tooltip and read whether it is held; send <c>TaskbarCreated</c> at side 16; remove
+    ///   the three.
+    ///
+    /// Expected:
+    /// - The second icon is held after the failed change, and <c>TaskbarCreated</c> adds it with the changed tooltip.
+    /// - The removes delete 1, 2, and 3.
+    /// </remarks>
+    [Fact]
+    public void Remove_DeletesAnIconWhoseAddOrChangeFailed()
+    {
+        var area = new RecordingArea { RefuseNext = [1], RefuseModify = [2] };
+        var list = new TrayIconList(area);
+
+        ushort first = list.Add(Picture, 16, "First");
+        ushort second = list.Add(Picture, 16, "Second");
+        ushort third = list.Add(Picture, 16, "Third");
+        list.Change(second, null, 16, "Second, changed");
+        bool heldAfterChange = list.IsHeld(second);
+        area.RefuseNext.Add(third);
+        list.TaskbarCreated(16);
+        bool readded = area.Calls.Contains("add 2 16 1024 Second, changed");
+        area.Calls.Clear();
+        list.Remove(first);
+        list.Remove(second);
+        list.Remove(third);
+
+        Assert.True(heldAfterChange);
+        Assert.True(readded);
+        Assert.Equal(["delete 1", "delete 2", "delete 3"], area.Calls);
     }
 
     /// <summary>
@@ -180,6 +222,8 @@ public sealed class TrayIconTests
 
         public HashSet<ushort> RefuseNext { get; init; } = [];
 
+        public HashSet<ushort> RefuseModify { get; init; } = [];
+
         public bool Add(ushort id, int side, byte[] pixels, string toolTip)
         {
             Calls.Add($"add {id} {side} {pixels.Length} {toolTip}");
@@ -189,7 +233,7 @@ public sealed class TrayIconTests
         public bool Modify(ushort id, int side, byte[] pixels, string toolTip)
         {
             Calls.Add($"modify {id} {side} {toolTip}");
-            return true;
+            return !RefuseModify.Remove(id);
         }
 
         public void Delete(ushort id) => Calls.Add($"delete {id}");

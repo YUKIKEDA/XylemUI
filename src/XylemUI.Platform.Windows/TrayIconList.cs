@@ -32,7 +32,9 @@ internal interface INotifyArea
 /// own, counted from 1 in the app; version 4 keeps an icon's ID to 16 bits (Microsoft Learn, <c>NOTIFYICONDATAW</c>), so an ID is
 /// not used again while its icon is there. When Explorer makes the taskbar again, and on Windows 10 when the primary monitor's DPI
 /// changes, it sends <c>TaskbarCreated</c>, after which every icon added before is gone and is added again (Microsoft Learn, "The
-/// Taskbar"). An icon that the notification area did not take is kept and added at the next <c>TaskbarCreated</c>.
+/// Taskbar"). An icon that the notification area did not take is kept and added at the next <c>TaskbarCreated</c>. A call that
+/// fails may still have left the icon there, so a removed icon is always deleted; a delete of an icon that is not there does
+/// nothing.
 /// </summary>
 /// <param name="area">The notification area.</param>
 internal sealed class TrayIconList(INotifyArea area)
@@ -84,8 +86,8 @@ internal sealed class TrayIconList(INotifyArea area)
     public bool IsHeld(ushort id) => _icons.TryGetValue(id, out Entry? entry) && entry.Held;
 
     /// <summary>
-    /// Changes an icon's picture or tooltip. An icon the notification area does not hold keeps the change for the next time it
-    /// is added.
+    /// Changes an icon's picture or tooltip. An icon the notification area does not hold, or whose change it refused, keeps the
+    /// change for the next time it is added; a refused change leaves the icon held, as it was.
     /// </summary>
     /// <param name="id">The icon's ID.</param>
     /// <param name="picture">What makes the icon's pixels now; null keeps the one it has.</param>
@@ -98,15 +100,15 @@ internal sealed class TrayIconList(INotifyArea area)
         entry.ToolTip = Cut(toolTip);
         if (entry.Held)
         {
-            entry.Held = area.Modify(id, side, entry.Picture(side), entry.ToolTip);
+            _ = area.Modify(id, side, entry.Picture(side), entry.ToolTip);
         }
     }
 
-    /// <summary>Removes an icon; an ID that is not there does nothing.</summary>
+    /// <summary>Removes an icon, held or not; an ID that is not there does nothing.</summary>
     /// <param name="id">The icon's ID.</param>
     public void Remove(ushort id)
     {
-        if (_icons.Remove(id, out Entry? entry) && entry.Held)
+        if (_icons.Remove(id))
         {
             area.Delete(id);
         }
