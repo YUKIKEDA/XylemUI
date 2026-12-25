@@ -10,6 +10,10 @@ namespace XylemUI;
 /// <param name="Known">The known sizes.</param>
 /// <param name="KnownWidthIsDefinite">Whether the known width is definite; <see langword="true"/> when the width is not known.</param>
 /// <param name="KnownHeightIsDefinite">The same, for the height.</param>
+/// <param name="KnownHeightIsContentSize">
+/// Whether the known height came from the node's own content; <see langword="false"/> when the height is not known. Next to the
+/// other flags, in their padding, so that the key and the measurement cache keep their sizes.
+/// </param>
 /// <param name="Parent">The parent size, on the axes where the node's own style uses a percentage of it; NaN elsewhere.</param>
 /// <param name="Available">The available space, on the axes whose size is not known; a fixed value elsewhere.</param>
 /// <param name="SizingMode">Whether the node's size styles applied.</param>
@@ -20,6 +24,7 @@ internal readonly record struct LayoutCacheKey(
     OptionalSize Known,
     bool KnownWidthIsDefinite,
     bool KnownHeightIsDefinite,
+    bool KnownHeightIsContentSize,
     OptionalSize Parent,
     AvailableSize Available,
     SizingMode SizingMode,
@@ -42,8 +47,9 @@ internal readonly record struct LayoutCacheKey(
 
     /// <summary>
     /// Returns the key of <paramref name="input"/> for <paramref name="node"/>. The available space of an axis whose size is
-    /// known does not change the result (Taffy keys the same way), and neither does the parent size on an axis where the node
-    /// uses no percentage of it (design §3.2).
+    /// known and definite does not change the result (Taffy keys the same way), and neither does the parent size on an axis where
+    /// the node uses no percentage of it (design §3.2). A known size that is not definite keeps the space: a flex container reads
+    /// whether its cross space is definite then (Issue #1171).
     /// </summary>
     /// <param name="node">The node the input is for.</param>
     /// <param name="input">The layout input.</param>
@@ -53,15 +59,18 @@ internal readonly record struct LayoutCacheKey(
         OptionalSize known = input.KnownDimensions;
         bool knownWidth = !float.IsNaN(known.Width);
         bool knownHeight = !float.IsNaN(known.Height);
+        bool spaceWidth = !knownWidth || !input.KnownWidthIsDefinite;
+        bool spaceHeight = !knownHeight || !input.KnownHeightIsDefinite;
         return new(
             known,
             !knownWidth || input.KnownWidthIsDefinite,
             !knownHeight || input.KnownHeightIsDefinite,
+            knownHeight && input.KnownHeightIsContentSize,
             new OptionalSize(
                 node.Layout.UsesPercentOfParentWidth ? input.ParentSize.Width : float.NaN,
                 node.Layout.UsesPercentOfParentHeight ? input.ParentSize.Height : float.NaN
             ),
-            new AvailableSize(knownWidth ? default : input.Available.Width, knownHeight ? default : input.Available.Height),
+            new AvailableSize(spaceWidth ? input.Available.Width : default, spaceHeight ? input.Available.Height : default),
             input.SizingMode,
             node.Versions.LayoutStyle,
             node.Versions.Children,
@@ -97,6 +106,7 @@ internal readonly record struct LayoutCacheKey(
         && Same(Parent.Height, other.Parent.Height)
         && KnownWidthIsDefinite == other.KnownWidthIsDefinite
         && KnownHeightIsDefinite == other.KnownHeightIsDefinite
+        && KnownHeightIsContentSize == other.KnownHeightIsContentSize
         && SizingMode == other.SizingMode;
 
     /// <summary>
@@ -116,12 +126,19 @@ internal readonly record struct LayoutCacheKey(
             && ChildStructureVersion == node.Versions.Children
             && Same(Known.Width, known.Width)
             && Same(Known.Height, known.Height)
-            && (knownWidth || (Available.Width.Kind == input.Available.Width.Kind && Available.Width.Value == input.Available.Width.Value))
-            && (knownHeight || (Available.Height.Kind == input.Available.Height.Kind && Available.Height.Value == input.Available.Height.Value))
+            && (
+                (knownWidth && input.KnownWidthIsDefinite)
+                || (Available.Width.Kind == input.Available.Width.Kind && Available.Width.Value == input.Available.Width.Value)
+            )
+            && (
+                (knownHeight && input.KnownHeightIsDefinite)
+                || (Available.Height.Kind == input.Available.Height.Kind && Available.Height.Value == input.Available.Height.Value)
+            )
             && (!node.Layout.UsesPercentOfParentWidth || Same(Parent.Width, input.ParentSize.Width))
             && (!node.Layout.UsesPercentOfParentHeight || Same(Parent.Height, input.ParentSize.Height))
             && KnownWidthIsDefinite == (!knownWidth || input.KnownWidthIsDefinite)
             && KnownHeightIsDefinite == (!knownHeight || input.KnownHeightIsDefinite)
+            && KnownHeightIsContentSize == (knownHeight && input.KnownHeightIsContentSize)
             && SizingMode == input.SizingMode;
     }
 

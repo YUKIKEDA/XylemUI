@@ -87,9 +87,10 @@ public static partial class Primitive
     /// <summary>
     /// Makes a color's hex field (design §13.1, "選ぶ組の残り", "色の選択"): a <see cref="TextField"/> that shows the color as
     /// <c>#RRGGBB</c>, or <c>#RRGGBBAA</c> with <see cref="ColorHexFieldOptions.IncludeAlpha"/>. Enter and the focus leaving the
-    /// field read the text: 3 or 6 hexadecimal digits in either case, with or without the <c>#</c>, which keep the color's alpha, and
-    /// with <see cref="ColorHexFieldOptions.IncludeAlpha"/> also 4 or 8, the alpha last; 3 and 4 digits are each doubled. Text it
-    /// cannot read goes back to the color's. A gray keeps the color's hue.
+    /// field read the text: 3, 4, 6, or 8 hexadecimal digits, with or without the <c>#</c>, the alpha last; 3 and 4 digits are each
+    /// doubled. 3 and 6 digits keep the color's alpha; so do 4 and 8 without <see cref="ColorHexFieldOptions.IncludeAlpha"/>, whose
+    /// alpha digits the field drops, as it shows no alpha. Text it cannot read goes back to the color's. A gray keeps the color's
+    /// hue.
     /// </summary>
     /// <param name="color">The color, written both ways.</param>
     /// <param name="options">What the field writes; the defaults when <see langword="null"/>.</param>
@@ -623,12 +624,12 @@ public static partial class Primitive
         {
             HsvColor current = _color.Peek();
 
-            // A field that writes no alpha reads no alpha's digits, which would set an alpha it does not show.
-            if (TryParseHex(_text.Peek(), out Color read, out bool hasAlpha) && (_alpha || !hasAlpha))
+            if (TryParseHex(_text.Peek(), out Color read, out bool hasAlpha))
             {
-                // Digits without the alpha keep the color's.
+                // Digits without the alpha keep the color's; so does a field that writes no alpha, which drops the alpha's digits
+                // rather than set an alpha it does not show (Issue #1595's decision).
                 HsvColor next = HsvColor.FromColor(read, current.Hue);
-                next = new HsvColor(next.Hue, next.Saturation, next.Value, hasAlpha ? next.Alpha : current.Alpha);
+                next = new HsvColor(next.Hue, next.Saturation, next.Value, hasAlpha && _alpha ? next.Alpha : current.Alpha);
                 if (next.ToColor() != current.ToColor())
                 {
                     _color.Set(next);

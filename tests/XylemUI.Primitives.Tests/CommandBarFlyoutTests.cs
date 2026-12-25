@@ -668,7 +668,7 @@ public sealed class CommandBarFlyoutTests
     ///
     /// Expected:
     /// - Toolbar, horizontal; Button "a"; Separator; Button checkable and checked; Button "More"; Menu; MenuItem; MenuItemCheckBox
-    ///   with no Checked.
+    ///   with no Checked; the menu has 2 items, "s" the first and "u" the second: the primary items the bar shows are not counted.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -696,6 +696,7 @@ public sealed class CommandBarFlyoutTests
         Assert.True(more.IsExpanded);
         Assert.Equal(SemanticsRole.Menu, list.Role);
         Assert.Equal(SemanticsRole.MenuItem, s.Role);
+        Assert.Equal((2, 1, 2), (list.SizeOfSet, s.PositionInSet, u.PositionInSet));
         Assert.Equal((SemanticsRole.MenuItemCheckBox, SemanticsStates.None), (u.Role, u.States & SemanticsStates.Checked));
     }
 

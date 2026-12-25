@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using TerraFX.Interop.DirectX;
@@ -8,7 +10,8 @@ namespace XylemUI.Rendering.D3D11;
 /// <summary>
 /// A dynamic buffer of rows of four floats that the pixel shader reads as <c>Buffer&lt;float4&gt;</c> (roadmap row R4): the
 /// values of the shapes and the stops of the gradients. A typed buffer, unlike a structured one, is read by pixel shaders at
-/// feature level 10.0. It grows to twice its rows when a frame needs more, and its view is made again.
+/// feature level 10.0. A frame reserves its rows first (<see cref="Reserve"/>): the buffer grows to twice its rows, up to the
+/// renderer's limit, and its view is made again.
 /// </summary>
 internal unsafe struct RowBuffer : IDisposable
 {
@@ -36,17 +39,36 @@ internal unsafe struct RowBuffer : IDisposable
     }
 
     /// <summary>
-    /// Maps the buffer for this frame, growing it first when it holds fewer rows than asked for.
+    /// Grows the buffer before a frame writes it when it holds fewer rows than the frame needs: to twice its rows, at least the
+    /// frame's and at most what the limit holds. The old buffer is kept until the new one is made, so a buffer that cannot grow
+    /// keeps its rows.
     /// </summary>
-    /// <param name="device">The device, to grow the buffer.</param>
-    /// <param name="context">The immediate context.</param>
+    /// <param name="device">The device.</param>
     /// <param name="rows">The rows the frame writes.</param>
-    /// <returns>The rows, to write before <see cref="Unmap"/>.</returns>
-    public Span<Vector4> Map(ID3D11Device* device, ID3D11DeviceContext* context, int rows)
+    /// <param name="limit">The most bytes the buffer may hold.</param>
+    /// <param name="name">The buffer's name, for the exception.</param>
+    /// <exception cref="FrameTooLargeException">The rows are over the limit, or the buffer could not grow (<c>E_OUTOFMEMORY</c>).</exception>
+    /// <exception cref="GpuDeviceLostException">The device was lost.</exception>
+    public void Reserve(ID3D11Device* device, int rows, long limit, string name)
     {
         if (rows > _rows)
         {
-            Grow(device, rows);
+            Grow(device, rows, limit, name);
+        }
+    }
+
+    /// <summary>
+    /// Maps the buffer for this frame, which reserved its rows (<see cref="Reserve"/>).
+    /// </summary>
+    /// <param name="context">The immediate context.</param>
+    /// <param name="rows">The rows the frame writes.</param>
+    /// <returns>The rows, to write before <see cref="Unmap"/>.</returns>
+    /// <exception cref="InvalidOperationException">The frame did not reserve the rows.</exception>
+    public Span<Vector4> Map(ID3D11DeviceContext* context, int rows)
+    {
+        if (rows > _rows)
+        {
+            ThrowNotReserved(rows);
         }
 
         D3D11_MAPPED_SUBRESOURCE mapped;
@@ -92,14 +114,43 @@ internal unsafe struct RowBuffer : IDisposable
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private void Grow(ID3D11Device* device, int rows)
+    private void Grow(ID3D11Device* device, int rows, long limit, string name)
     {
-        int grown = Math.Max(rows, _rows * 2);
-        Dispose();
-        Allocate(device, grown);
+        long bytes = (long)rows * sizeof(Vector4);
+        if (bytes > limit)
+        {
+            throw new FrameTooLargeException(name, bytes, limit);
+        }
+
+        int grown = (int)Math.Min(Math.Max(rows, (long)_rows * 2), limit / sizeof(Vector4));
+        try
+        {
+            Make(device, grown, out ID3D11Buffer* buffer, out ID3D11ShaderResourceView* view);
+            Dispose();
+            _buffer = buffer;
+            _view = view;
+            _rows = grown;
+        }
+        catch (InvalidOperationException exception) when (exception.HResult == E.E_OUTOFMEMORY)
+        {
+            throw new FrameTooLargeException(name, (long)grown * sizeof(Vector4), exception);
+        }
     }
 
     private void Allocate(ID3D11Device* device, int rows)
+    {
+        Make(device, rows, out ID3D11Buffer* buffer, out ID3D11ShaderResourceView* view);
+        _buffer = buffer;
+        _view = view;
+        _rows = rows;
+    }
+
+    [DoesNotReturn]
+    [StackTraceHidden]
+    private static void ThrowNotReserved(int rows) => throw new InvalidOperationException($"The frame maps {rows} rows that it did not reserve.");
+
+    // The buffer and its view, or neither: a view that cannot be made releases the buffer.
+    private static void Make(ID3D11Device* device, int rows, out ID3D11Buffer* made, out ID3D11ShaderResourceView* madeView)
     {
         var description = new D3D11_BUFFER_DESC
         {
@@ -108,7 +159,7 @@ internal unsafe struct RowBuffer : IDisposable
             BindFlags = (uint)D3D11_BIND_FLAG.D3D11_BIND_SHADER_RESOURCE,
             CPUAccessFlags = (uint)D3D11_CPU_ACCESS_FLAG.D3D11_CPU_ACCESS_WRITE,
         };
-        BufferCreationFaults.ThrowIfAsked();
+        CreationFaults.ThrowIfAsked(FaultedObject.Buffer);
         ID3D11Buffer* buffer;
         HResults.ThrowIfFailed(device->CreateBuffer(&description, null, &buffer), "ID3D11Device::CreateBuffer");
         var view = new D3D11_SHADER_RESOURCE_VIEW_DESC
@@ -126,8 +177,7 @@ internal unsafe struct RowBuffer : IDisposable
             HResults.ThrowIfFailed(result, "ID3D11Device::CreateShaderResourceView");
         }
 
-        _buffer = buffer;
-        _view = created;
-        _rows = rows;
+        made = buffer;
+        madeView = created;
     }
 }
