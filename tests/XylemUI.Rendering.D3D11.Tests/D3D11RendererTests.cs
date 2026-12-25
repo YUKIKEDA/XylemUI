@@ -666,7 +666,7 @@ public sealed unsafe class D3D11RendererTests(UiThreadFixture ui)
             {
                 try
                 {
-                    D3D11Renderer.StartAndWaitForStatedShaders((ID3D11Device*)made, fault);
+                    StatedShaders.Start((ID3D11Device*)made, fault).Wait();
                 }
                 catch (DllNotFoundException exception)
                 {
