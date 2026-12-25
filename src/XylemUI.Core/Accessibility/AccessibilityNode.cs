@@ -213,12 +213,7 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     /// </summary>
     public string? Name
     {
-        get =>
-            _name is char[] built
-                ? LengthOf(built) < 0
-                    ? null
-                    : (string)(_name = new string(built, 2, LengthOf(built)))
-                : (string?)_name;
+        get => _name is char[] built ? BuiltName(built) : (string?)_name;
         set => _name = value;
     }
 
@@ -321,6 +316,9 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
 
     // The length of a built name, in the first two chars of its buffer: -1 for a buffer kept by Renew that holds no name.
     private static int LengthOf(char[] built) => built[0] | (built[1] << 16);
+
+    // A built name made a string, which the node then holds in place of the buffer; none for a buffer that holds no name.
+    private string? BuiltName(char[] built) => LengthOf(built) < 0 ? null : (string)(_name = new string(built, 2, LengthOf(built)));
 
     /// <summary>
     /// Gets or sets the node's description.
