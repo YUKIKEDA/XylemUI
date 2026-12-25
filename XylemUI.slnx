@@ -28,6 +28,7 @@
     <Project Path="samples/Dialogs/Dialogs.csproj" />
     <Project Path="samples/Calendar/Calendar.csproj" />
     <Project Path="samples/TreeList/TreeList.csproj" />
+    <Project Path="samples/DataGrid/DataGrid.csproj" />
     <Project Path="samples/Table/Table.csproj" />
     <Project Path="samples/PropertyGrid/PropertyGrid.csproj" />
     <Project Path="samples/TitleBar/TitleBar.csproj" />
@@ -37,6 +38,7 @@
     <Project Path="src/XylemUI.Analyzers/XylemUI.Analyzers.csproj" />
     <Project Path="src/XylemUI.Core/XylemUI.Core.csproj" />
     <Project Path="src/XylemUI.Desktop/XylemUI.Desktop.csproj" />
+    <Project Path="src/XylemUI.DevTools/XylemUI.DevTools.csproj" />
     <Project Path="src/XylemUI.Generators/XylemUI.Generators.csproj" />
     <Project Path="src/XylemUI.Imaging/XylemUI.Imaging.csproj" />
     <Project Path="src/XylemUI.Platform.Windows/XylemUI.Platform.Windows.csproj" />
@@ -59,12 +61,14 @@
     <Project Path="tools/UnicodeTableGen/UnicodeTableGen.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Fixtures/XylemUI.Fixtures.DevToolsPublish/XylemUI.Fixtures.DevToolsPublish.csproj" />
     <Project Path="tests/Fixtures/XylemUI.Fixtures.MessageTranslations/XylemUI.Fixtures.MessageTranslations.csproj" />
     <Project Path="tests/Fixtures/XylemUI.Fixtures.Messages/XylemUI.Fixtures.Messages.csproj" />
     <Project Path="tests/Fixtures/XylemUI.Fixtures.PartGroups/XylemUI.Fixtures.PartGroups.csproj" />
     <Project Path="tests/XylemUI.Analyzers.Tests/XylemUI.Analyzers.Tests.csproj" />
     <Project Path="tests/XylemUI.Core.Tests/XylemUI.Core.Tests.csproj" />
     <Project Path="tests/XylemUI.Desktop.Tests/XylemUI.Desktop.Tests.csproj" />
+    <Project Path="tests/XylemUI.DevTools.Tests/XylemUI.DevTools.Tests.csproj" />
     <Project Path="tests/XylemUI.Generators.Tests/XylemUI.Generators.Tests.csproj" />
     <Project Path="tests/XylemUI.Imaging.Tests/XylemUI.Imaging.Tests.csproj" />
     <Project Path="tests/XylemUI.Platform.Windows.Tests/XylemUI.Platform.Windows.Tests.csproj" />

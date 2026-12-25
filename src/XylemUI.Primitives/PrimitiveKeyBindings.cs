@@ -192,6 +192,13 @@ public static class PrimitiveKeyBindings
     public const string TableContext = "Table";
 
     /// <summary>
+    /// The name a data grid's rows add to <see cref="ListBoxContext"/> (design §13.1, "編集できる表", "今のセルのキー"): their rows take
+    /// the list's keys, the left and the right arrows, Home, and End move the current cell along its row, and Control with Home and
+    /// End move to the first and the last row.
+    /// </summary>
+    public const string DataGridContext = "datagrid";
+
+    /// <summary>
     /// The context of a table's header row, whose cells take the focus: the left and the right arrows, Home, and End move among them,
     /// and Alt and the arrows change the focused column's width. While a header changes a width from the keyboard, the row also has
     /// <see cref="ResizingContext"/>.
@@ -921,6 +928,33 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("shift-right", new TableActions.WidenColumn { Large = true }, Resizing);
         _ = keymap.Bind("enter", new TableActions.CommitResize(), Resizing);
         _ = keymap.Bind("escape", new TableActions.CancelResize(), Resizing);
+    }
+
+    /// <summary>
+    /// A data grid's rows (design §13.1, "編集できる表", "今のセルのキー"; the owner's decision on Issue #1822's comment 8015293964):
+    /// the left and the right arrows move the current cell along its row and leave the selection; Home and End, with Shift or not,
+    /// and Control with the arrows across move it to the row's first and last cells, as WCT's DataGrid does (<c>DataGrid.cs</c> lines
+    /// 7181, 7051, and 7516); Control with Home and End move to the first and the last row, as the list's Home and End do, and with
+    /// Shift select the range there. The grid's current column goes with these to the first and the last.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddDataGrid(Keymap keymap)
+    {
+        const string Grid = ListBoxContext + " && " + DataGridContext;
+        _ = keymap.Bind("left", new DataGridActions.PreviousCell(), Grid);
+        _ = keymap.Bind("right", new DataGridActions.NextCell(), Grid);
+        foreach (string prefix in new[] { string.Empty, "shift-" })
+        {
+            _ = keymap.Bind(prefix + "home", new DataGridActions.FirstCell(), Grid);
+            _ = keymap.Bind(prefix + "end", new DataGridActions.LastCell(), Grid);
+        }
+
+        _ = keymap.Bind("ctrl-left", new DataGridActions.FirstCell(), Grid);
+        _ = keymap.Bind("ctrl-right", new DataGridActions.LastCell(), Grid);
+        _ = keymap.Bind("ctrl-home", new ListActions.SelectFirst(), Grid);
+        _ = keymap.Bind("ctrl-end", new ListActions.SelectLast(), Grid);
+        _ = keymap.Bind("ctrl-shift-home", new ListActions.SelectFirst { Extend = true }, Grid);
+        _ = keymap.Bind("ctrl-shift-end", new ListActions.SelectLast { Extend = true }, Grid);
     }
 
     /// <summary>
