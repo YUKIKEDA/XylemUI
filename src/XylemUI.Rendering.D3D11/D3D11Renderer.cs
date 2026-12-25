@@ -1348,10 +1348,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         ArgumentOutOfRangeException.ThrowIfNegative(y);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(x, Width);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(y, Height);
-        ID3D11Texture2D* staging = CaptureBackBuffer();
+
+        // The pixel alone, so that a scene that ends each frame with it does not time a copy of the whole back buffer.
+        ID3D11Texture2D* staging = CaptureBackBuffer(new D3D11_BOX(x, y, 0, x + 1, y + 1, 1));
         try
         {
-            return ReadCapturedPixel(staging, x, y);
+            return ReadCapturedPixel(staging, 0, 0);
         }
         finally
         {
@@ -1364,8 +1366,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <see cref="ReadCapturedPixel"/> later, a test sees what the draws recorded before the capture produced, even when later
     /// work changed what they read.
     /// </summary>
-    /// <returns>The staging texture.</returns>
-    internal ID3D11Texture2D* CaptureBackBuffer()
+    /// <param name="part">The part to copy; the whole back buffer when <see langword="null"/>.</param>
+    /// <returns>The staging texture, of the part's size.</returns>
+    internal ID3D11Texture2D* CaptureBackBuffer(D3D11_BOX? part = null)
     {
         ID3D11Texture2D* backBuffer = BackBuffer();
         D3D11_TEXTURE2D_DESC description;
@@ -1374,11 +1377,13 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         description.BindFlags = 0;
         description.CPUAccessFlags = (uint)D3D11_CPU_ACCESS_FLAG.D3D11_CPU_ACCESS_READ;
         description.MiscFlags = 0;
+        D3D11_BOX box = part ?? new D3D11_BOX(0, 0, 0, (int)description.Width, (int)description.Height, 1);
+        (description.Width, description.Height) = ((uint)(box.right - box.left), (uint)(box.bottom - box.top));
         try
         {
             ID3D11Texture2D* staging;
             HResults.ThrowIfFailed(_device->CreateTexture2D(&description, null, &staging), "ID3D11Device::CreateTexture2D");
-            _context->CopyResource((ID3D11Resource*)staging, (ID3D11Resource*)backBuffer);
+            _context->CopySubresourceRegion((ID3D11Resource*)staging, 0, 0, 0, 0, (ID3D11Resource*)backBuffer, 0, &box);
             return staging;
         }
         finally

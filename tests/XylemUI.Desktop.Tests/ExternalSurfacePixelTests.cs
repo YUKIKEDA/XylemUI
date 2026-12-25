@@ -47,7 +47,7 @@ public sealed class ExternalSurfacePixelTests
             shown.App.Pump(TimeSpan.Zero);
 
             shown.AssertPixels(pixels, format);
-            Assert.Equal(seed, shown.Surface.CompletedFrame);
+            Assert.Equal(seed, shown.Surface.CompletedUpdate);
             Assert.True(picture.Take(0));
             picture.Give(0);
         }
@@ -124,7 +124,7 @@ public sealed class ExternalSurfacePixelTests
             shown.App.Pump(TimeSpan.Zero);
 
             shown.AssertPixels(Pixels(Width, Height, 29), ExternalImageFormat.Bgra8);
-            Assert.Equal(30, surface.CompletedFrame);
+            Assert.Equal(30, surface.CompletedUpdate);
             Assert.All(pictures, static picture => Assert.True(picture.Take(0)));
         }
         finally
@@ -174,7 +174,7 @@ public sealed class ExternalSurfacePixelTests
 
         shown.AssertPixels(new byte[Width * Height * 4], ExternalImageFormat.Bgra8);
         shown.AssertPixels(second, ExternalImageFormat.Bgra8, Width);
-        Assert.Equal((0L, 1L), (shown.Surface.CompletedFrame, other.CompletedFrame));
+        Assert.Equal((0L, 1L), (shown.Surface.CompletedUpdate, other.CompletedUpdate));
 
         held.Give(1);
         shown.App.Pump(TimeSpan.Zero);
@@ -293,7 +293,7 @@ public sealed class ExternalSurfacePixelTests
         _ = shown.Surface.Update(endedImage, 1, 0);
         shown.App.Pump(TimeSpan.Zero);
         shown.AssertPixels(pixels, ExternalImageFormat.Bgra8);
-        Assert.Equal(2, shown.Surface.CompletedFrame);
+        Assert.Equal(2, shown.Surface.CompletedUpdate);
 
         byte[] next = Pixels(Width, Height, 8);
         picture.DrawFrame(next);
@@ -301,7 +301,7 @@ public sealed class ExternalSurfacePixelTests
         _ = shown.Surface.Update(image, 1, 0);
         shown.App.Pump(TimeSpan.Zero);
         shown.AssertPixels(next, ExternalImageFormat.Bgra8);
-        Assert.Equal(4, shown.Surface.CompletedFrame);
+        Assert.Equal(4, shown.Surface.CompletedUpdate);
     }
 
     /// <summary>

@@ -41,10 +41,10 @@ public sealed class ExternalSurfaceTests(UiThreadFixture ui)
             first.Dispose();
             long two = surface.Update(second, 1, 0);
 
-            Assert.Equal((1L, 2L, 0L), (one, two, surface.CompletedFrame));
+            Assert.Equal((1L, 2L, 0L), (one, two, surface.CompletedUpdate));
             Assert.Equal([0, 0], scene.Host.Released);
             scene.Host.Copy();
-            Assert.Equal(2, surface.CompletedFrame);
+            Assert.Equal(2, surface.CompletedUpdate);
             Assert.Equal([1, 0], scene.Host.Released);
             second.Dispose();
             Assert.Equal([1, 1], scene.Host.Released);
@@ -85,7 +85,7 @@ public sealed class ExternalSurfaceTests(UiThreadFixture ui)
             Assert.Equal([0, 1, 1], scene.Host.Released);
             _ = surface.Update(image, 0, 0);
             long last = surface.UpdatePixels(new byte[8 * 4 * 4], 8, 4, 32, Bgra);
-            Assert.Equal((3L, 3L), (last, surface.CompletedFrame));
+            Assert.Equal((3L, 3L), (last, surface.CompletedUpdate));
             Assert.True(surface.Import(Handle, 8, 4, Bgra).IsLost);
         });
 
@@ -333,7 +333,7 @@ public sealed class ExternalSurfaceTests(UiThreadFixture ui)
             Assert.True(surface.Import(Handle, 40, 20, Bgra).IsLost);
             Assert.Null(surface.Shown);
             Assert.True(old.IsLost);
-            Assert.Equal((3L, 3L), (dropped, surface.CompletedFrame));
+            Assert.Equal((3L, 3L), (dropped, surface.CompletedUpdate));
             Assert.Equal(1, scene.Host.Closes);
             old.Dispose();
             Assert.Equal([1], scene.Host.Released);
@@ -480,7 +480,7 @@ public sealed class ExternalSurfaceTests(UiThreadFixture ui)
                 Assert.False(image.IsLost);
                 Assert.Equal(1, surface.Update(image, 0, 0));
                 Assert.Equal(2, surface.UpdatePixels(new byte[128], 8, 4, 32, Bgra));
-                Assert.Equal((2L, 0L), (surface.CompletedFrame, surface.AdapterLuid));
+                Assert.Equal((2L, 0L), (surface.CompletedUpdate, surface.AdapterLuid));
             }
             finally
             {

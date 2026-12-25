@@ -11,7 +11,7 @@ namespace XylemUI;
 /// <remarks>
 /// <para>
 /// It is made on the UI thread. <see cref="Import"/>, <see cref="Update"/>, <see cref="UpdatePixels"/>, <see cref="AdapterLuid"/>,
-/// <see cref="IsShownNow"/>, <see cref="SizeNow"/>, and <see cref="CompletedFrame"/> can be used on any thread, so that a thread of the
+/// <see cref="IsShownNow"/>, <see cref="SizeNow"/>, and <see cref="CompletedUpdate"/> can be used on any thread, so that a thread of the
 /// app draws the pictures; the rest is for the UI thread. The app disposes the surface when it no longer needs it, and stops drawing
 /// first: the keys of the textures given after that do not come back.
 /// </para>
@@ -68,6 +68,7 @@ public sealed class ExternalSurface : IDisposable
     /// Initializes a new instance of the <see cref="ExternalSurface"/> class, for the display adapter XylemUI draws with.
     /// </summary>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or no window is open.</exception>
+    [UiThreadOnly]
     public ExternalSurface()
     {
         UiThread.VerifyAccess();
@@ -95,7 +96,8 @@ public sealed class ExternalSurface : IDisposable
 
     /// <summary>
     /// Gets the identifier (LUID) of the display adapter XylemUI draws with, the high part in the upper 32 bits: the app makes its
-    /// device on it, as a texture of another adapter cannot be shown. It is 0 in a headless test that draws nothing.
+    /// device on it, as a texture of another adapter cannot be shown. It is 0 in a headless test that draws nothing,
+    /// where the app makes no device: its updates are done with at once.
     /// </summary>
     public long AdapterLuid => Volatile.Read(ref _luid);
 
@@ -134,7 +136,7 @@ public sealed class ExternalSurface : IDisposable
     /// Gets the number of the last update XylemUI is done with (<see cref="Update"/>): it does not use the pictures given up to it
     /// any more. An update that was never shown, as a newer one came, counts too.
     /// </summary>
-    public long CompletedFrame => Volatile.Read(ref _completed);
+    public long CompletedUpdate => Volatile.Read(ref _completed);
 
     /// <summary>
     /// Gets the picture shown now; <see langword="null"/> before the first one, and after the device was lost. The UI
@@ -248,7 +250,7 @@ public sealed class ExternalSurface : IDisposable
     /// <param name="image">The texture.</param>
     /// <param name="acquireKey">The key the app released the mutex with.</param>
     /// <param name="releaseKey">The key the app will acquire the mutex with to draw into the texture again.</param>
-    /// <returns>The number of the update, one more than the last, which <see cref="CompletedFrame"/> reaches.</returns>
+    /// <returns>The number of the update, one more than the last, which <see cref="CompletedUpdate"/> reaches.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="image"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="image"/> was imported into another surface.</exception>
     /// <exception cref="ObjectDisposedException"><paramref name="image"/> was disposed.</exception>
