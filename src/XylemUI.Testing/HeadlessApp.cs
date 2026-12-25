@@ -322,6 +322,11 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Gets the window's core, for the tests of the developer tools, which join a window by it (design §12.6).
+    /// </summary>
+    internal WindowCore Core => _main.Core;
+
     /// <inheritdoc cref="HeadlessWindow.Tree"/>
     internal UiTree Tree => _main.Tree;
 

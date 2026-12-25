@@ -624,6 +624,113 @@ public sealed class FluentTitleBarTests
     }
 
     /// <summary>
+    /// In a bar too narrow for it, the content's text is cut with an ellipsis at its end and no tooltip shows it whole; a text that
+    /// sets its own trimming keeps it, and a search field's text is not trimmed (design §13.2, "題を切ること").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Wrapped apps of 240 × 100, light, each a column of the bar, whose content is a text "A long window title for the bar";
+    ///   the same text that sets TextTrimming None; or a row of that text and a search field of 60 holding "Find", the row's
+    ///   least width 0.
+    ///
+    /// Steps:
+    /// - Pump; read the texts' trimming and whether they were trimmed, and the field's text. In the first, rest the mouse on the
+    ///   title; read the popups.
+    ///
+    /// Expected:
+    /// - The title is trimmed at End, no wider than the 102 the buttons leave, and shows no popup. The text with None is not
+    ///   trimmed. In the row, the title is trimmed and the field's text is None and not trimmed.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task NarrowBar_CutsTheContentsText_UnlessItSetsItsOwn_AndNotASearchField()
+    {
+        const string Title = "A long window title for the bar";
+        Element trimmed = default;
+        await using (HeadlessApp app = await HeadlessApp.StartAsync(() => Column(Fluent.TitleBar(trimmed = Elements.Text(Title))), Narrow()))
+        {
+            _ = app.PumpAndSettle();
+            TextLeaf leaf = app.Tree.Nodes.GetRef(trimmed.Node).Text!;
+            Assert.Equal((TextTrimming.End, true), (leaf.Trimming, leaf.IsTrimmed));
+            Assert.InRange(app.Tree.GetRect(trimmed.Node).Width, 0, 102.01f);
+            app.Pointer.Move(40, 16);
+            app.Pump(TimeSpan.FromMilliseconds(16));
+            app.Pump(TimeSpan.FromMilliseconds(400));
+            _ = app.PumpAndSettle();
+            Assert.Empty(app.Popups);
+        }
+
+        Element own = default;
+        await using (
+            HeadlessApp app = await HeadlessApp.StartAsync(
+                () => Column(Fluent.TitleBar(own = Elements.Text(Title).TextTrimming(TextTrimming.None))),
+                Narrow()
+            )
+        )
+        {
+            _ = app.PumpAndSettle();
+            TextLeaf leaf = app.Tree.Nodes.GetRef(own.Node).Text!;
+            Assert.Equal((TextTrimming.None, false), (leaf.Trimming, leaf.IsTrimmed));
+        }
+
+        Element title = default;
+        Element field = default;
+        await using (
+            HeadlessApp app = await HeadlessApp.StartAsync(
+                () =>
+                    Column(
+                        Fluent.TitleBar(
+                            Row(title = Elements.Text(Title), field = Primitive.TextField(Signal.Create("Find")).Width(60).MinWidth(60)).MinWidth(0)
+                        )
+                    ),
+                Narrow()
+            )
+        )
+        {
+            _ = app.PumpAndSettle();
+            TextLeaf leaf = app.Tree.Nodes.GetRef(title.Node).Text!;
+            TextLeaf fieldText = FieldLeaf(app, field);
+            Assert.True(leaf.IsTrimmed);
+            Assert.Equal((TextTrimming.None, false), (fieldText.Trimming, fieldText.IsTrimmed));
+        }
+
+        static HeadlessOptions Narrow() => Options(Light) with { Width = 240, Height = 100, TitleBar = TitleBarKind.Custom };
+    }
+
+    /// <summary>
+    /// A narrow bar matches its golden (WARP): the title cut with an ellipsis before the buttons.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of 220 × 40 with WARP, light, of the bar, whose content is a text "XylemUI window title" padded 12 at its
+    ///   left.
+    ///
+    /// Steps:
+    /// - Pump; compare the frame with the golden.
+    ///
+    /// Expected:
+    /// - The frame matches fluent-titlebar-light-narrow.png.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task NarrowBar_MatchesItsGolden()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(Fluent.TitleBar(Elements.Text("XylemUI window title").Padding(12, 0))),
+            Options(Light) with
+            {
+                Width = 220,
+                Height = 40,
+                TitleBar = TitleBarKind.Custom,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync("fluent-titlebar-light-narrow.png");
+    }
+
+    /// <summary>
     /// The expanded bar is drawn as the compact one, 48 high (Issue #995): the content in the bar's middle and the buttons as high
     /// as the bar, in light, dark, and high contrast, with the minimize button hovered.
     /// </summary>
@@ -674,6 +781,10 @@ public sealed class FluentTitleBarTests
         };
         await app.MatchesGoldenAsync($"fluent-titlebar-{name}-expanded.png");
     }
+
+    // The text leaf a text field shows its value in: the field's box holds the leaf's box, which holds the leaf.
+    private static TextLeaf FieldLeaf(HeadlessApp app, Element field) =>
+        app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(field.Node).FirstChild).FirstChild).Text!;
 
     // The bar's node and the three buttons, the last three children of the bar's row.
     private static Element[] Buttons(HeadlessApp app, Element bar)
