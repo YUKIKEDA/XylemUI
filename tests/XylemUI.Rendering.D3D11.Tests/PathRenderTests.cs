@@ -696,7 +696,7 @@ public sealed class PathRenderTests(UiThreadFixture ui)
                 for (int i = 0; i < 1000; i++)
                 {
                     float x = i * 0.24f;
-                    float y = 80 + (40 * MathF.Sin((x / 9) + (((frame % 10) + 10) % 10 * MathF.Tau / 10)));
+                    float y = 80 + (40 * MathF.Sin((x / 9) + ((((frame % 10) + 10) % 10) * MathF.Tau / 10)));
                     _ = i == 0 ? builder.MoveTo(x, y) : builder.LineTo(x, y);
                 }
 
