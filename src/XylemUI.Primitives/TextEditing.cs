@@ -14,6 +14,9 @@ public sealed class TextEditing
 {
     private readonly Signal<TextEditingValue> _value = Signal.Create(new TextEditingValue(string.Empty, null));
     private readonly List<AtomicRange> _ranges = [];
+
+    // The tree whose field holds it, for a hot reload's rebuild (HotReloadKeys.TreeNumber).
+    private int _heldIn;
     private readonly ReadOnlyCollection<AtomicRange> _rangeView;
     private readonly Signal<IReadOnlyList<AtomicRange>> _rangeSignal;
 
@@ -140,16 +143,18 @@ public sealed class TextEditing
     /// </summary>
     /// <param name="field">The field's node.</param>
     /// <param name="text">The field's text signal.</param>
-    /// <exception cref="InvalidOperationException">Another field took it already.</exception>
+    /// <exception cref="InvalidOperationException">Another field took it already: a field of the same tree, or of the tree before when
+    /// no hot reload's rebuild runs (design §2.13, "窓の外でアプリが持つ物").</exception>
     internal void Bind(Handle<UiNode> field, Signal<string> text)
     {
-        if (Text is not null)
+        if (Text is not null && !HotReloadKeys.TakesOver(_heldIn))
         {
             throw new InvalidOperationException("A TextEditing is given to one text field only; make one for each field.");
         }
 
         Text = text;
         Field = field;
+        _heldIn = HotReloadKeys.TreeNumber;
     }
 
     /// <summary>

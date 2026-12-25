@@ -296,4 +296,82 @@ public sealed class HotReloadTests
             Assert.True(app.Tree.Nodes.IsAlive(editing.Field));
         }
     }
+
+    /// <summary>
+    /// The kinds of edit of the row's end condition, each as the code after it runs: a changed lambda, a signal made in a child
+    /// function, a signal added before another, and a signal whose type changed. The signals keep their values, and only the one whose
+    /// type changed starts from its first value.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A headless window whose root, by a version the test sets, returns a box or a column (the lambda's body),
+    ///   makes the signal <c>count</c> after, at version 1, a new signal <c>added</c>, calls a child function that makes the signal
+    ///   <c>child</c>, and makes the signal <c>typed</c> as an <see cref="int"/> or, at version 1, as a <see cref="string"/>. <c>count</c>,
+    ///   <c>child</c> and <c>typed</c> are set at version 0.
+    ///
+    /// Steps:
+    /// - Set the version to 1; rebuild; pump.
+    ///
+    /// Expected:
+    /// - <c>count</c> and <c>child</c> are the same signals with their values; <c>added</c> holds its first value; <c>typed</c> is a
+    ///   new signal holding its first value; no exception is reported.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task EditKinds_KeepTheSignals_AndATypeChangeStartsAgain()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        int version = 0;
+        var counts = new List<Signal<int>>();
+        var children = new List<Signal<int>>();
+        var fresh = new List<Signal<int>>();
+        var typedInts = new List<Signal<int>>();
+        var typedStrings = new List<Signal<string>>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            if (version == 1)
+            {
+                var added = Signal.Create(7);
+                fresh.Add(added);
+            }
+
+            var count = Signal.Create(0);
+            counts.Add(count);
+            children.Add(Child());
+            if (version == 0)
+            {
+                var typed = Signal.Create(1);
+                typedInts.Add(typed);
+            }
+            else
+            {
+                var typed = Signal.Create("first");
+                typedStrings.Add(typed);
+            }
+
+            return version == 0 ? Box() : Column();
+        });
+        counts[0].Set(5);
+        children[0].Set(6);
+        typedInts[0].Set(8);
+
+        version = 1;
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+
+        Assert.Same(counts[0], counts[1]);
+        Assert.Equal(5, counts[1].Peek());
+        Assert.Same(children[0], children[1]);
+        Assert.Equal(6, children[1].Peek());
+        Assert.Equal(7, Assert.Single(fresh).Peek());
+        Assert.Equal("first", Assert.Single(typedStrings).Peek());
+        Assert.Empty(app.TakeExceptions());
+    }
+
+    // A child function of the root, as a part's function: its signal is keyed in the root's scope by its own call.
+    private static Signal<int> Child()
+    {
+        var child = Signal.Create(0);
+        return child;
+    }
 }

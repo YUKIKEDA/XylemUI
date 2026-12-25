@@ -1910,7 +1910,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
     // The app tier's settings, whose values the test sets and whose notices the test tells, marked as the test says: a host tells a
     // change only, which Change* do.
     // A value whose error is set throws it when read, as a setter of the tree that throws would.
-    private sealed class FakeSettings : IPlatformSettings
+    internal sealed class FakeSettings : IPlatformSettings
     {
         private TextEditingSettings _textEditing = TextEditingSettings.Default;
         private IReadOnlyList<string> _uiLanguages = [];
@@ -1966,7 +1966,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
     // A window tier whose target and scheduler count, whose values the test sets, and that records the operations it is asked for
     // and its disposal.
-    private sealed class FakeWindow(List<string>? disposals = null) : IPlatformWindow
+    internal sealed class FakeWindow(List<string>? disposals = null) : IPlatformWindow
     {
         public List<string> Disposals { get; } = disposals ?? [];
 
