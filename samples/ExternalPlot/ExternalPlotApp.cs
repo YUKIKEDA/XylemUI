@@ -35,16 +35,18 @@ public static class ExternalPlotApp
     public static double ValueAt(double x) => Math.Sin(x) + (0.5 * Math.Sin((3 * x) + 1));
 
     /// <summary>
-    /// Makes the root: the range in words, the plot, and a button over the plot's corner.
+    /// Makes the root: the range in words, the plot with a ring while it has the focus, and a button over the plot's corner.
     /// </summary>
     /// <returns>The root.</returns>
     public static Element Root()
     {
         Signal<PlotRange> range = Signal.Create(Start);
+        Element plot = Plot(range).FlexGrow(1);
         return Column(
                 Text(() => Words(range.Get())).Foreground(Color.FromRgb(0xFFFFFF)).Padding(8),
                 Row(
-                        Plot(range).FlexGrow(1),
+                        plot,
+                        Show(plot.IsFocused(), Ring),
                         Button("Reset", () => range.Set(Start))
                             .Padding(8, 4)
                             .Background(Color.FromRgb(0x3A3A3A))
@@ -58,6 +60,9 @@ public static class ExternalPlotApp
             .HeightFraction(1)
             .Background(Color.FromRgb(0x2B2B2B));
     }
+
+    // Over the plot, whose picture fills its box; the pointer goes through it.
+    private static Element Ring() => Box().Absolute(0, 0, 0, 0).Border(2, Color.FromRgb(0xFFFFFF)).HitTestVisible(false);
 
     private static string Words(PlotRange range) =>
         string.Create(

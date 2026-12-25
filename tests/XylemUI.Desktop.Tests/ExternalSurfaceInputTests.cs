@@ -139,12 +139,12 @@ public sealed class ExternalSurfaceInputTests
         );
 
         app.Pointer.Move(50, 30);
-        Turn(app, 30);
+        app.Pointer.Wheel(new Vector2(0, 30));
         _ = app.PumpAndSettle();
         Assert.Equal(0, scroll.Offset.Get().Y);
 
         takes = false;
-        Turn(app, 30);
+        app.Pointer.Wheel(new Vector2(0, 30));
         _ = app.PumpAndSettle();
         Assert.Equal([30, 30], turned);
         Assert.True(scroll.Offset.Get().Y > 0);
@@ -200,26 +200,5 @@ public sealed class ExternalSurfaceInputTests
         var surface = new ExternalSurface();
         Scope.OnCleanup(surface.Dispose);
         return surface;
-    }
-
-    // The mouse's wheel where the pointer is, down by some logical pixels.
-    private static void Turn(HeadlessApp app, float down)
-    {
-        (int x, int y) = app.Pointer.Position;
-        app.Input.Handle(
-            new PointerInput(
-                PointerInputKind.Wheel,
-                x,
-                y,
-                PointerButton.None,
-                PointerButtons.None,
-                KeyModifiers.None,
-                0,
-                app.Time.Elapsed,
-                PointerType.Mouse,
-                new Vector2(0, down)
-            )
-        );
-        _ = app.DrainQueue();
     }
 }

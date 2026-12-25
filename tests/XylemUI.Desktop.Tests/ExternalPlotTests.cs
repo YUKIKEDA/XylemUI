@@ -1,3 +1,4 @@
+using System.Numerics;
 using ExternalPlot;
 using XylemUI.Testing.D3D11;
 using XylemUI.Testing.XUnit;
@@ -17,10 +18,13 @@ public sealed class ExternalPlotTests
     /// - The sample in a headless app of 320 x 240 on WARP.
     ///
     /// Steps:
-    /// - Drag the plot by a quarter of its width to the right; press Left, which moves by a tenth; click "Reset". Settle after each.
+    /// - Drag the plot by a quarter of its width to the right; press Left, which moves by a tenth; drag
+    ///   back by a quarter; click "Reset"; turn the wheel up by a notch at a quarter of the width. Settle after
+    ///   each.
     ///
     /// Expected:
-    /// - The curve is drawn for x from 0, then from -5, then from -7, then from 0 again, 20 wide each time.
+    /// - The curve is drawn for x from 0, then from -5, then from -7, then from -2, then from 0 again, 20 wide each
+    ///   time; then nearer, with the point under the pointer where it was.
     /// </remarks>
     /// <param name="scale">The window's scale.</param>
     /// <returns>A task that completes when the test ends.</returns>
@@ -33,20 +37,36 @@ public sealed class ExternalPlotTests
         AssertCurve(app, 0);
 
         int quarter = (int)(320 * scale / 4);
-        app.Pointer.Move(quarter, (int)(120 * scale));
-        app.Pointer.Down();
-        app.Pointer.Move(2 * quarter, (int)(120 * scale));
-        app.Pointer.Up();
-        _ = app.PumpAndSettle();
+        Drag(quarter, 2 * quarter);
         AssertCurve(app, -5);
 
         _ = app.Keyboard.Press(Key.Left);
         _ = app.PumpAndSettle();
         AssertCurve(app, -7);
 
+        Drag(2 * quarter, quarter);
+        AssertCurve(app, -2);
+
         app.Pointer.Click(app.Find("Reset"));
         _ = app.PumpAndSettle();
         AssertCurve(app, 0);
+
+        app.Pointer.Move(quarter, (int)(120 * scale));
+        app.Pointer.Wheel(new Vector2(0, -100));
+        _ = app.PumpAndSettle();
+        double part = Math.Pow(1.002, -100);
+        int bottom = (int)(240 * scale);
+        int top = Top(app, bottom);
+        AssertCurve(app, ExternalPlotApp.Start.Zoomed(part, 0.25, ((120 * scale) - top) / (bottom - top)));
+
+        void Drag(int from, int to)
+        {
+            app.Pointer.Move(from, (int)(120 * scale));
+            app.Pointer.Down();
+            app.Pointer.Move(to, (int)(120 * scale));
+            app.Pointer.Up();
+            _ = app.PumpAndSettle();
+        }
     }
 
     /// <summary>
@@ -107,18 +127,24 @@ public sealed class ExternalPlotTests
         return app;
     }
 
-    // Reads the plot's pixels where the function is, for a range that starts at an x and has the sample's first width and heights.
-    private static void AssertCurve(HeadlessApp app, double left)
+    // The plot's top in a frame of a height, in physical pixels: the plot fills the window under the text.
+    private static int Top(HeadlessApp app, int height) =>
+        height - (int)MathF.Round(app.Tree.Nodes.GetRef(app.FindByRole(SemanticsRole.Pane)[0].Node).Layout.Rect.Height * app.Tree.Scale);
+
+    // Reads the plot's pixels where the function is, for a range, or for the first one from another x.
+    private static void AssertCurve(HeadlessApp app, double left) => AssertCurve(app, ExternalPlotApp.Start with { Left = left });
+
+    private static void AssertCurve(HeadlessApp app, PlotRange range)
     {
         Color[] frame = app.Capture(out int width, out int height);
-        Element plot = app.FindByRole(SemanticsRole.Pane)[0];
-        int top = height - (int)MathF.Round(app.Tree.Nodes.GetRef(plot.Node).Layout.Rect.Height * app.Tree.Scale);
-        PlotRange start = ExternalPlotApp.Start;
+        int top = Top(app, height);
         int checkedColumns = 0;
-        for (int x = 0; x < width; x += 7)
+
+        // Not the first pixels: the ring of the focus is there.
+        for (int x = 7; x < width; x += 7)
         {
-            double at = left + ((x + 0.5) * start.Width / width);
-            double y = (start.Bottom + start.Height - ExternalPlotApp.ValueAt(at)) / start.Height * (height - top);
+            double at = range.Left + ((x + 0.5) * range.Width / width);
+            double y = (range.Bottom + range.Height - ExternalPlotApp.ValueAt(at)) / range.Height * (height - top);
 
             // The button covers the top right corner.
             if (x > width / 2 && y < 60 * app.Tree.Scale)
@@ -128,9 +154,9 @@ public sealed class ExternalPlotTests
 
             checkedColumns++;
             Color on = frame[((top + (int)y) * width) + x];
-            Assert.True(Near(on, ExternalPlotApp.Curve), $"column {x}: {on} at the curve, left {left}");
+            Assert.True(Near(on, ExternalPlotApp.Curve), $"column {x}: {on} at the curve, {range}");
             Color off = frame[((top + (((int)y + ((height - top) / 2)) % (height - top))) * width) + x];
-            Assert.False(Near(off, ExternalPlotApp.Curve), $"column {x}: {off} away from the curve, left {left}");
+            Assert.False(Near(off, ExternalPlotApp.Curve), $"column {x}: {off} away from the curve, {range}");
         }
 
         Assert.True(checkedColumns > 20);
