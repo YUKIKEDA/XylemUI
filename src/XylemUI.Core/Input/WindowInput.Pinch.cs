@@ -111,6 +111,7 @@ internal sealed partial class WindowInput
 
         pointer.InPinch = false;
         _pinch.Remove(input.PointerId);
+
         // A touchpad's pinch has no touches: one that lifts during it changes nothing of it.
         if (_pinch.Touchpad >= 0)
         {
