@@ -21,6 +21,8 @@ internal sealed record GallerySample(Func<GalleryStrings, string> Title, Func<El
 /// <param name="Name">The name, such as <c>Button</c>, also the key the settings keep for favorites and recent pages.</param>
 /// <param name="Api">The method that makes the control, as the code writes it.</param>
 /// <param name="Description">The line of description in the Gallery's language.</param>
+/// <param name="ControlPath">The path, from the repository's root, of the file that declares <paramref name="Api"/>: a table the
+/// tests compare with the repository's files, so that a moved file fails a test rather than the link.</param>
 /// <param name="Samples">The samples, in the page's order.</param>
 internal sealed record GalleryPart(string Name, string Api, Func<GalleryStrings, string> Description, IReadOnlyList<GallerySample> Samples)
 {
@@ -33,7 +35,14 @@ internal sealed record GalleryPart(string Name, string Api, Func<GalleryStrings,
     /// <summary>
     /// Gets the address of that file on GitHub's main branch.
     /// </summary>
-    public Uri SourceUri => new("https://github.com/YUKIKEDA/XylemUI/blob/main/" + SourcePath);
+    public Uri SourceUri => OnGitHub(SourcePath);
+
+    /// <summary>
+    /// Gets the address of the control's own file on GitHub's main branch (Issue #1795, the answer to question 5 on PR #1921).
+    /// </summary>
+    public Uri ControlUri => OnGitHub(ControlPath);
+
+    private static Uri OnGitHub(string path) => new("https://github.com/YUKIKEDA/XylemUI/blob/main/" + path);
 }
 
 /// <summary>
@@ -58,6 +67,9 @@ internal sealed record GalleryGroup(
 /// </summary>
 internal static class GalleryCatalog
 {
+    // The file that declares the theme's buttons.
+    private const string FluentButtons = "src/XylemUI.Theme.Fluent/Fluent.cs";
+
     /// <summary>
     /// Gets the groups, in the order of the design's table.
     /// </summary>
@@ -178,7 +190,7 @@ internal static class GalleryCatalog
     public static GalleryGroup GroupOf(GalleryPart part) => Groups.First(g => g.Parts.Contains(part));
 
     private static GalleryPart Part(string name, string api, Func<GalleryStrings, string> description, params GallerySample[] samples) =>
-        new(name, api, description, samples);
+        new(name, api, description, FluentButtons, samples);
 
     private static GallerySample Sample(Func<GalleryStrings, string> title, Func<Element> make, string file, string method) =>
         new(title, make, file, method);

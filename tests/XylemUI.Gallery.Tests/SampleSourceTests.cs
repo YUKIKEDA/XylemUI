@@ -38,25 +38,36 @@ public sealed class SampleSourceTests
     }
 
     /// <summary>
-    /// The file each control's page links to is in the repository, and the link is that file on GitHub's main branch.
+    /// The two files each control's page links to are in the repository: the file of its samples, and the control's own file,
+    /// which declares its method; each link is its file on GitHub's main branch.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - The controls of the catalog.
     ///
     /// Steps:
-    /// - Read each control's source path and address.
+    /// - Read each control's two paths and addresses; read the control's file.
     ///
     /// Expected:
-    /// - The path names a file under the repository's root; the address is https://github.com/YUKIKEDA/XylemUI/blob/main/ and the path.
+    /// - Each path names a file under the repository's root; each address is https://github.com/YUKIKEDA/XylemUI/blob/main/ and the
+    ///   path; the control's file holds "public static Element " and the name after "Fluent.", then "(" or "&lt;".
     /// </remarks>
     [Fact]
-    public void SourcePath_EachControl_IsAFileOfTheRepository()
+    public void SourcePaths_EachControl_AreFilesOfTheRepository()
     {
         foreach (GalleryPart part in GalleryCatalog.Parts)
         {
             Assert.True(File.Exists(Path.Combine(RepositoryRoot(), part.SourcePath)), part.SourcePath);
             Assert.Equal("https://github.com/YUKIKEDA/XylemUI/blob/main/" + part.SourcePath, part.SourceUri.ToString());
+            string control = Path.Combine(RepositoryRoot(), part.ControlPath);
+            Assert.True(File.Exists(control), part.ControlPath);
+            string declaration = "public static Element " + part.Api["Fluent.".Length..];
+            string text = File.ReadAllText(control);
+            Assert.True(
+                text.Contains(declaration + "(", StringComparison.Ordinal) || text.Contains(declaration + "<", StringComparison.Ordinal),
+                part.Api
+            );
+            Assert.Equal("https://github.com/YUKIKEDA/XylemUI/blob/main/" + part.ControlPath, part.ControlUri.ToString());
         }
     }
 

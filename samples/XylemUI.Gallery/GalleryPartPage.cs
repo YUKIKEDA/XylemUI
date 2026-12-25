@@ -41,7 +41,7 @@ internal static class GalleryPartPage
         return GalleryPages.Page(cards);
     }
 
-    // The name in Title3, the line of description, then a row of the API's name, the link to the samples' code on GitHub, the button
+    // The name in Title3, the line of description, then a row of the API's name, the links to the code on GitHub, the button
     // of the samples' theme, and the favorite star (WG's PageHeader).
     private static Element Header(GallerySettings settings, GalleryPart part, Action toggle)
     {
@@ -71,7 +71,11 @@ internal static class GalleryPartPage
                         GalleryPages
                             .Styled(Text(part.Api), static t => t.Caption1)
                             .Foreground(Computed.Create(() => theme.Get().Colors.ColorNeutralForeground2)),
-                        Fluent.HyperlinkButton(Text(() => strings.Get().SourceOnGitHub), part.SourceUri),
+                        // Both the control's own code and the page's samples, as WG's Source menu links "Control source code"
+                        // and the sample page (Issue #1795, the answer to question 5 on PR #1921).
+                        // 提案（オーナーの確認待ち）: two links side by side, not WG's drop-down menu.
+                        Fluent.HyperlinkButton(Text(() => strings.Get().ControlSource), part.ControlUri),
+                        Fluent.HyperlinkButton(Text(() => strings.Get().SampleSource), part.SourceUri),
                         Box().FlexGrow(1),
                         GalleryPages.Localized(s => Fluent.IconButton(FluentIcons.DarkTheme20Regular, s.ToggleTheme, toggle).TestId("part-theme")),
                         star
