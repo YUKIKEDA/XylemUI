@@ -35,9 +35,9 @@ public sealed class DevToolsPlacesTests : IDisposable
 
         Dictionary<string, JsonElement> places = await PlacesAsync(app);
 
-        Assert.Equal((line, "DevToolsPlacesTests.Tree_HasTheLineThatMadeANode"), LineOf(places["a"]));
-        Assert.Equal((TextLine, "DevToolsPlacesTests.Part"), LineOf(places["b"]));
-        Assert.Equal((NumberLine, "DevToolsPlacesTests.Part"), LineOf(places["c"]));
+        Assert.Equal((line, "XylemUI.DevToolsTests.DevToolsPlacesTests.Tree_HasTheLineThatMadeANode"), LineOf(places["a"]));
+        Assert.Equal((TextLine, "XylemUI.DevToolsTests.DevToolsPlacesTests.Part"), LineOf(places["b"]));
+        Assert.Equal((NumberLine, "XylemUI.DevToolsTests.DevToolsPlacesTests.Part"), LineOf(places["c"]));
         Assert.True(Path.IsPathFullyQualified(places["b"].GetProperty("file").GetString()!));
         Assert.EndsWith("DevToolsPlacesTests.cs", places["b"].GetProperty("file").GetString(), StringComparison.Ordinal);
     }
@@ -47,10 +47,10 @@ public sealed class DevToolsPlacesTests : IDisposable
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A box "old" that a signal replaces with a box "new", made on another line.
+    /// - A box "old" and, on another line, a box "new", each made while its signal is set; only that of "old" is.
     ///
     /// Steps:
-    /// - Set the signal, run the frames, and ask for the tree.
+    /// - Take "old" away and run the frames; then make "new" and run them.
     ///
     /// Expected:
     /// - "new" is in the slot of "old", and has its own line.
@@ -61,13 +61,16 @@ public sealed class DevToolsPlacesTests : IDisposable
     {
         int before = 0;
         int after = 0;
+        var isOld = Signal.Create(true);
         var isNew = Signal.Create(false);
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            Column(Show(isNew, () => Box().TestId(Here("new", out after)), () => Box().TestId(Here("old", out before))))
+            Column(Show(isOld, () => Box().TestId(Here("old", out before))), Show(isNew, () => Box().TestId(Here("new", out after))))
         );
         var old = app.Find("old").Node;
         Assert.Equal(before, app.Core.Tree.PlaceOf(old)?.Line);
 
+        isOld.Set(false);
+        _ = app.PumpAndSettle();
         isNew.Set(true);
         _ = app.PumpAndSettle();
         var made = app.Find("new").Node;

@@ -1647,7 +1647,7 @@ internal sealed partial class UiTree
 
         // A slot used again would keep the freed node's edges as known (design §3.4.1).
         _overflows[handle.Index] = default;
-        if (AppCode.RecordsNodes && DevToolsSupport.IsSupported)
+        if (DevToolsSupport.IsSupported && AppCode.RecordsNodes)
         {
             KeepPlace(handle);
         }
