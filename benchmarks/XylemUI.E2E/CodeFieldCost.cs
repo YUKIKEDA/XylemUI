@@ -172,9 +172,9 @@ internal static class CodeFieldCost
             // The caret goes to the middle by a press on the text scrolled there.
             ScrollTo(lines / 2);
             Settle();
-            _ = _input.Handle(Pointer(PointerInputKind.Move, PointerButtons.None));
-            _ = _input.Handle(Pointer(PointerInputKind.Down, PointerButtons.Left));
-            _ = _input.Handle(Pointer(PointerInputKind.Up, PointerButtons.None));
+            _input.Handle(Pointer(PointerInputKind.Move, PointerButtons.None));
+            _input.Handle(Pointer(PointerInputKind.Down, PointerButtons.Left));
+            _input.Handle(Pointer(PointerInputKind.Up, PointerButtons.None));
             Settle();
         }
 
@@ -218,10 +218,12 @@ internal static class CodeFieldCost
         // The frames due and what the tokenizer read on the pool, until neither is left at once.
         public void Settle()
         {
-            do
+            bool more = true;
+            while (more)
             {
                 _scheduler.Run();
-            } while (_posts.Run() || _scheduler.Due);
+                more = _posts.Run() || _scheduler.Due;
+            }
         }
 
         public void Dispose()

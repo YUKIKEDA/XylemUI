@@ -410,7 +410,7 @@ public static partial class Primitive
             return found;
         }
 
-        private CodeLine NewLine() => new(DefaultTextStyle(_tree.DefaultTextLanguage(out _, out _)));
+        private CodeLine NewLine() => new(Ruler.Style);
 
         private void Widen(int line, float width)
         {
