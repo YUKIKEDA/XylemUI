@@ -479,3 +479,9 @@ ctrl-home | ListBox && datagrid | list::SelectFirst Extend=False,Keep=False
 ctrl-end | ListBox && datagrid | list::SelectLast Extend=False,Keep=False
 ctrl-shift-home | ListBox && datagrid | list::SelectFirst Extend=True,Keep=False
 ctrl-shift-end | ListBox && datagrid | list::SelectLast Extend=True,Keep=False
+tab | TextField && CodeField | code::Indent
+shift-tab | TextField && CodeField | code::Outdent
+ctrl-m | TextField && CodeField | code::ToggleTabMovesFocus
+ctrl-g | CodeField | code::GoToLine
+enter | GoToLineBar | code::ConfirmLine
+escape | GoToLineBar | code::CloseGoToLine
