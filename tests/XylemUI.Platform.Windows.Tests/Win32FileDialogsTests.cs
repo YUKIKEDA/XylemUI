@@ -247,9 +247,9 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// A token cancelled while the save dialog's question whether to replace a file is open closes the dialog and the question: the
-    /// task completes without a choice, and the dialog's thread has no window left (design §6.0.3, "取り消し": whether
-    /// <c>IFileDialog::Close</c> also closes a window the dialog opened is read by this test).
+    /// A token cancelled while the save dialog's question whether to replace a file is open answers the question No and closes the
+    /// dialog: the task completes without a choice, the file is not replaced, and the dialog's thread has no window left (design
+    /// §6.0.3, "取り消し": the box in front gets its safe answer, never Yes).
     /// </summary>
     /// <remarks>
     /// Preconditions:

@@ -263,15 +263,15 @@ internal sealed unsafe class Win32FileDialog
 
         // A Close that succeeded can leave the dialog open on a runner of GitHub Actions (run 51295729095 of PR #1641: S_OK every
         // 100 ms for 10 s, long after the first folder, the window visible and enabled, nothing in front of it). From the second
-        // such Close, the dialog is cancelled as the user's Cancel or Esc is: a WM_COMMAND of IDCANCEL to its window, or WM_CLOSE to
-        // the window in front of it (the question whether to replace a file) first.
+        // such Close, the dialog is cancelled as the user's Cancel or Esc is: a WM_COMMAND of IDCANCEL to its window, or the safe
+        // answer to the window in front of it (the question whether to replace a file) first.
         if (result.SUCCEEDED && dialog._repeats >= CancelAfterRepeats)
         {
             dialog.PostCancel();
         }
     }
 
-    // Posts the cancel to the dialog's window (IOleWindow), or to the enabled window it owns, in front of it.
+    // Posts the cancel to the dialog's window (IOleWindow), or answers the enabled window it owns, in front of it (AnswerInFront).
     private void PostCancel()
     {
         IOleWindow* ole = null;
@@ -294,8 +294,7 @@ internal sealed unsafe class Win32FileDialog
             HWND front = GetWindow(window, GW_ENABLEDPOPUP);
             if (front != HWND.NULL && front != window)
             {
-                _ = PostMessageW(front, WM.WM_CLOSE, 0, 0);
-                CancelPosted?.Invoke("WM_CLOSE to the window in front");
+                CancelPosted?.Invoke(AnswerInFront(front));
             }
             else
             {
@@ -307,6 +306,38 @@ internal sealed unsafe class Win32FileDialog
         {
             _ = ole->Release();
         }
+    }
+
+    // Answers the window the dialog opened in front of itself with its safe answer, never Yes, so that a cancelled dialog writes
+    // nothing: a question whether to replace a file, or to create one, is answered No; a box that only says a name or a path is wrong
+    // is answered OK, which goes back to the dialog that is cancelled next. A box that asks Yes or No has no Cancel and disables its
+    // close, so it ignores WM_CLOSE and Esc (CI job 160112326608 of PR #1641: WM_CLOSE every 100 ms for 10 s, the question still
+    // open); a box of this thread is ended as its button would end it (EndDialog, which Microsoft Learn says ends a modal dialog box
+    // at any time). The answer is the box's Cancel, else its No, else its OK when it has no Yes; a box with none of these buttons as
+    // windows (a task dialog draws its own) is ended with Cancel, which is not Yes either. A window of another thread gets WM_CLOSE.
+    private static string AnswerInFront(HWND front)
+    {
+        char* name = stackalloc char[8];
+        int length = GetClassNameW(front, name, 8);
+        bool dialogBox = new ReadOnlySpan<char>(name, length).SequenceEqual("#32770");
+        if (!dialogBox || GetWindowThreadProcessId(front, null) != GetCurrentThreadId())
+        {
+            _ = PostMessageW(front, WM.WM_CLOSE, 0, 0);
+            return "WM_CLOSE to the window in front";
+        }
+
+        int answer =
+            GetDlgItem(front, IDCANCEL) != HWND.NULL ? IDCANCEL
+            : GetDlgItem(front, IDNO) != HWND.NULL ? IDNO
+            : GetDlgItem(front, IDOK) != HWND.NULL && GetDlgItem(front, IDYES) == HWND.NULL ? IDOK
+            : IDCANCEL;
+        _ = EndDialog(front, answer);
+        return answer switch
+        {
+            IDNO => "No to the box in front",
+            IDOK => "OK to the box in front",
+            _ => "Cancel to the box in front",
+        };
     }
 
     /// <summary>
