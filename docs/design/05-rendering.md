@@ -1669,7 +1669,9 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
 
 **決定（2026-12-25 にオーナーが決定、[Issue #1808 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1808#issuecomment-8068834557)）:**
 
-12. **前提が成り立たなかった後の置き方:** 1 の visual の形のままにする。WinUI 3 と同じ形で、同じ限界である。ナレーターが頁を読めない時は、改めて伺う。行 NV0 の次の窓の時間に、Tab で頁に入れるか（頁の中の `document.activeElement`）と、ナレーターが頁のボタンと入力欄を読むかを確かめる。
+12. **前提が成り立たなかった後の置き方:** 1 の visual の形のままにする。WinUI 3 と同じ形で、同じ限界である。ナレーターは、この形の頁を読む（2026-12-26 にオーナーが手で確かめた、[PR #1925 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1925#issuecomment-8069781616)）。頁のボタンと入力欄は、Tab で順に読まれ、ナレーターの枠も正しい場所に出た。NVDA も読む。そのため、この決定はそのまま保つ。Tab で頁の外へ出られるか（頁の中の `document.activeElement`）は、行 NV0 の次の窓の時間に確かめる。同じ確かめで、次の 2 つが分かった。どちらも、XylemUI の WebView の部品を作る時に守る。
+    - **窓へ戻った時のフォーカス:** 題の帯をクリックして窓を前に出すと、その後の Tab で何も動かず、ナレーターも何も読まなかった。窓を始めた時は読まれた。試しの道具は、始めた時に 1 度だけ `ICoreWebView2Controller::MoveFocus(PROGRAMMATIC)` を呼び、窓の手続きは `WM_SETFOCUS` と `WM_ACTIVATE` を扱わない（`benchmarks/NativeViews/Window.cs` の `WndProc`）。visual の形の頁は自分の窓を持たないので、窓がフォーカスを受けても、頁へは届かない。XylemUI は、窓が `WM_SETFOCUS` を受けた時、フォーカスのあるノードが WebView なら、`MoveFocus(PROGRAMMATIC)` で頁へ渡す。
+    - **閉じる順:** 窓を × で閉じると、試しの道具は `put_RootVisualTarget failed: 0x8007139F`（`ERROR_INVALID_STATE`）で終わった。道具は、窓を壊した後に、`put_RootVisualTarget(null)` から後始末を始める（`benchmarks/NativeViews/WebViewHost.cs` の `Dispose`）。親の窓が壊れた時、WebView2 の controller は、もう閉じている。XylemUI は、`WM_CLOSE` か `WM_DESTROY` の前に、controller の `Close` を呼び、その後に visual を外す。
 
 **決定（2026-12-23 にオーナーが決定。9 は [Issue #172 のパッケージの記録](https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7996765487)、10 は [Issue #172 の入力から画面までの記録](https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7996808806)）:**
 
