@@ -82,12 +82,12 @@ public sealed partial class MessagesGeneratorTests
         Assert.Contains("public virtual string Greeting(string name)", source, StringComparison.Ordinal);
         Assert.Contains("public virtual void Greeting(ref global::XylemUI.NodeTextWriter writer, string name)", source, StringComparison.Ordinal);
         Assert.Equal(
-            "public class AppStringsEn : AppStrings; protected internal AppStringsEn(global::XylemUI.LocaleData tables) : base(tables)",
+            "public partial class AppStringsEn : AppStrings; protected internal AppStringsEn(global::XylemUI.LocaleData tables) : base(tables)",
             Shape(result.Sources["Demo.AppStrings.En.g.cs"], "AppStringsEn")
         );
         string ja = result.Sources["Demo.AppStrings.Ja.g.cs"];
         Assert.Equal(
-            "public class AppStringsJa : AppStrings; protected AppStringsJa(global::XylemUI.LocaleData tables) : base(tables)",
+            "public partial class AppStringsJa : AppStrings; protected AppStringsJa(global::XylemUI.LocaleData tables) : base(tables)",
             Shape(ja, "AppStringsJa")
         );
         Assert.Contains("public override string Title => \"設定\";", ja, StringComparison.Ordinal);
@@ -1523,10 +1523,10 @@ public sealed partial class MessagesGeneratorTests
         string constructor = hours
             ? "(global::XylemUI.LocaleData tables, bool use24HourFormat) : base(tables, use24HourFormat)"
             : "(global::XylemUI.LocaleData tables) : base(tables)";
-        Assert.Equal("public class AppStringsJa : AppStrings; protected AppStringsJa" + constructor, Shape(ja, "AppStringsJa"));
-        Assert.Equal("public class AppStringsEn : AppStrings; protected internal AppStringsEn" + constructor, Shape(en, "AppStringsEn"));
-        Assert.Equal("public class AppStringsZh : AppStrings; protected AppStringsZh" + constructor, Shape(zh, "AppStringsZh"));
-        Assert.Equal("public class AppStringsZhTW : AppStringsZh; protected AppStringsZhTW" + constructor, Shape(zhTW, "AppStringsZhTW"));
+        Assert.Equal("public partial class AppStringsJa : AppStrings; protected AppStringsJa" + constructor, Shape(ja, "AppStringsJa"));
+        Assert.Equal("public partial class AppStringsEn : AppStrings; protected internal AppStringsEn" + constructor, Shape(en, "AppStringsEn"));
+        Assert.Equal("public partial class AppStringsZh : AppStrings; protected AppStringsZh" + constructor, Shape(zh, "AppStringsZh"));
+        Assert.Equal("public partial class AppStringsZhTW : AppStringsZh; protected AppStringsZhTW" + constructor, Shape(zhTW, "AppStringsZhTW"));
     }
 
     /// <summary>
@@ -1559,7 +1559,7 @@ public sealed partial class MessagesGeneratorTests
         Assert.DoesNotContain("Use24HourFormat", source, StringComparison.Ordinal);
         Assert.DoesNotContain("format0", source, StringComparison.Ordinal);
         Assert.Equal(
-            "public class AppStringsJa : AppStrings; protected AppStringsJa(global::XylemUI.LocaleData tables) : base(tables)",
+            "public partial class AppStringsJa : AppStrings; protected AppStringsJa(global::XylemUI.LocaleData tables) : base(tables)",
             Shape(result.Sources["Demo.AppStrings.Ja.g.cs"], "AppStringsJa")
         );
     }
@@ -1594,7 +1594,7 @@ public sealed partial class MessagesGeneratorTests
         Assert.Contains("this.format0 = global::XylemUI.DateFormatter.FromSkeleton(tables, \"yMd\", false);", source, StringComparison.Ordinal);
         string ja = result.Sources["Demo.AppStrings.Ja.g.cs"];
         Assert.Equal(
-            "public class AppStringsJa : AppStrings; protected AppStringsJa(global::XylemUI.LocaleData tables, bool use24HourFormat) : base(tables, use24HourFormat)",
+            "public partial class AppStringsJa : AppStrings; protected AppStringsJa(global::XylemUI.LocaleData tables, bool use24HourFormat) : base(tables, use24HourFormat)",
             Shape(ja, "AppStringsJa")
         );
         Assert.Contains("own0 = global::XylemUI.DateFormatter.FromSkeleton(tables, \"jm\", use24HourFormat);", ja, StringComparison.Ordinal);
@@ -2652,7 +2652,7 @@ public sealed partial class MessagesGeneratorTests
 
     private static Result Run(string source, params (string Name, string Text)[] files) => Run(source, Project, "Demo", files);
 
-    // The declaration of a locale's class and its constructor, on one line: "public class X : P; protected X(...) : base(...)".
+    // The declaration of a locale's class and its constructor, on one line: "public partial class X : P; protected X(...) : base(...)".
     private static string Shape(string source, string name)
     {
         string[] lines = source.Split('\n');

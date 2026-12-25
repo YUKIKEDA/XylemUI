@@ -155,14 +155,15 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - On a row: width 40, height 30, padding 4 and 2, gap 6, a border of 1 in red, the blue background, corner radius 3, opacity
-    ///   0.5, the hand cursor, and the pointer blocked. Then call gap and language on a box, and the seven text style setters on it:
-    ///   size 12, weight 600, italic, condensed, the family "Serif", a line height of 18, and the alignment End.
+    ///   0.5, the hand cursor, and the pointer blocked. Then call gap and language on a box, and the eight text style setters on it:
+    ///   size 12, weight 600, italic, condensed, the family "Serif", a line height of 18, the alignment End, and the trimming End on
+    ///   2 lines.
     ///
     /// Expected:
     /// - The chain returns the row each time; the style has the sizes, the padding, the gap, and the border; the look has the
     ///   background, the border's paint, the radii, and the opacity; the input has the cursor and blocks the pointer. Gap and
     ///   language on the box throw <see cref="InvalidOperationException"/>. The text style setters return the box, and the box
-    ///   holds the seven fields with those values (a line height in pixels); its layout style is the one it had.
+    ///   holds the eight fields with those values (a line height in pixels); its layout style is the one it had.
     /// </remarks>
     [Fact]
     public void Chain_WritesTheNode_AndReturnsTheSameElement() =>
@@ -210,7 +211,8 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
                     .FontStretch(FontStretch.Condensed)
                     .FontFamily("Serif")
                     .LineHeight(18)
-                    .TextAlignment(TextAlignment.End);
+                    .TextAlignment(TextAlignment.End)
+                    .TextTrimming(TextTrimming.End, 2);
                 Assert.Equal(box, styled);
                 InheritedTextStyle held = scene.Tree.HeldTextStyleOf(box.Node);
                 Assert.Equal(TextStyleFields.All, held.Fields);
@@ -218,6 +220,7 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
                     ("Serif", 600, FontSlant.Italic, FontStretch.Condensed, 12f, 18f, TextAlignment.End),
                     (held.Family, held.Weight.Value, held.Slant, held.Stretch, held.Size, held.LineHeight, held.Alignment)
                 );
+                Assert.Equal((TextTrimming.End, 2), (held.Trimming, held.TrimLines));
                 Assert.Equal(boxStyle, scene.Tree.Nodes.GetRef(box.Node).Layout.Style);
                 return Column(row, box);
             });

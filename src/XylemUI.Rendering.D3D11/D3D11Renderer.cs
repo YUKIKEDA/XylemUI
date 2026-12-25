@@ -57,6 +57,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // The rows of one command in the shape buffer, and the kinds QuadShaders' ShapeColor tells apart (row R4). Brushed text's rows
     // have the kind of text, which only the text shaders read.
     private const int ShapeRows = 6;
+
+    // The most bytes of a buffer that grows with a frame, by default (GPUI's MAX_INSTANCE_BUFFER_SIZE, directx_renderer.rs 30).
+    private const long MaxBufferBytes = 256L * 1024 * 1024;
     private const float ShapeKind = 1;
     private const float OuterShadowKind = 2;
     private const float InsetShadowKind = 3;
@@ -89,6 +92,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
     private static readonly Color Opaque = Color.FromRgb(0xFFFFFF);
 
+    // The place the captures' drops are reported at, apart from the draws': a capture that keeps failing while the frames fit is
+    // reported once, and a fitting capture clears its own record only.
+    private readonly object _captureReports = new();
     private readonly ID3D11Device* _device;
     private readonly ID3D11DeviceContext* _context;
     private readonly IDXGISwapChain2* _swapChain;
@@ -159,6 +165,15 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private ID3D11Buffer* _instances;
     private ID3D11Buffer* _stateStream;
     private int _instanceCapacity;
+
+    // Whether the last draw was dropped because a buffer could not hold it, and whether a drop was reported since a frame last fit
+    // (design §5.0.2, "インスタンスのバッファの上限").
+    private bool _dropped;
+    private bool _dropReported;
+
+    // Whether a capture's drop was reported since a capture last fit: the captures report apart from the draws (_captureReports).
+    private bool _captureDropReported;
+    private bool _droppedCapture;
     private RowBuffer _stateRows;
 
     // The scopes open while the instances are written (row R4d): whether each is a state, and for a state the state and the text
@@ -491,6 +506,29 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     internal int PictureFlushes { get; private set; }
 
     /// <summary>
+    /// Gets or sets the most bytes each GPU buffer that grows with a frame may hold: the instances, the state stream, and the rows of
+    /// the states, the shapes, and the brushes. 256 MB, as GPUI's; the tests set a lower one (design §5.0.2, "インスタンスのバッファの上限").
+    /// </summary>
+    internal long BufferLimit { get; set; } = MaxBufferBytes;
+
+    /// <summary>
+    /// Gets the number of draws and captures that were dropped because a buffer could not hold them.
+    /// </summary>
+    internal int DroppedFrames { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the last <see cref="Draw(ReadOnlySpan{DisplayList}, Color, GlyphAtlas?, TextureCache?)"/>
+    /// drew nothing because a buffer could not hold the frame: <see cref="Present"/> then shows nothing new.
+    /// </summary>
+    internal bool DroppedLastDraw => _dropped;
+
+    /// <summary>
+    /// Gets a value indicating whether the last <see cref="CaptureInto"/> drew nothing because a buffer could not hold the list: the
+    /// image keeps the picture it showed.
+    /// </summary>
+    internal bool DroppedLastCapture => _droppedCapture;
+
+    /// <summary>
     /// Creates a renderer for the client area of <paramref name="window"/>.
     /// </summary>
     /// <param name="window">The window handle (<c>HWND</c>).</param>
@@ -722,6 +760,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         Draw(lists, clearColor, atlas, images);
 
     /// <inheritdoc/>
+    bool IRenderTarget.DroppedLastDraw => _dropped;
+
+    /// <inheritdoc/>
+    bool IRenderTarget.DroppedLastCapture => _droppedCapture;
+
+    /// <inheritdoc/>
     void IRenderTarget.CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
         CaptureInto(list, image, clearColor, atlas, images);
 
@@ -797,7 +841,26 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             }
         }
 
+        _dropped = false;
         BeginGpuWork(atlas, images);
+        try
+        {
+            foreach (DisplayList list in lists)
+            {
+                Reserve(list);
+            }
+        }
+        catch (FrameTooLargeException exception)
+        {
+            // Nothing is cleared or presented, so the window keeps its last picture; the next frame draws all the lists again.
+            _dropped = true;
+            _gpuTimer?.End();
+            _measuring = false;
+            Drop(exception, this, ref _dropReported);
+            return;
+        }
+
+        Fit(this, ref _dropReported);
         _root = _renderTarget;
         _rootSize = new Vector4(0, 0, Width, Height);
         StartRoot(clearColor);
@@ -839,6 +902,20 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         UiThread.VerifyAccess();
         images.GetSize(image, out int width, out int height);
         BeginGpuWork(atlas, images);
+        _droppedCapture = false;
+        try
+        {
+            Reserve(list);
+        }
+        catch (FrameTooLargeException exception)
+        {
+            // The image is not cleared: it keeps the picture it showed, and the frame's draw goes on.
+            _droppedCapture = true;
+            Drop(exception, _captureReports, ref _captureDropReported);
+            return;
+        }
+
+        Fit(_captureReports, ref _captureDropReported);
         ref ImageTexture texture = ref _images[image.Index];
         if (texture.View is null || texture.Generation != image.Generation)
         {
@@ -859,6 +936,25 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         WriteTargetConstants();
         _context->OMSetRenderTargets(0, null, null);
         ImageCaptures++;
+    }
+
+    // A draw or a capture that a buffer could not hold: it is reported once until one fits, so that a scene over the limit does not
+    // report each frame (design §5.0.2, "インスタンスのバッファの上限").
+    private void Drop(FrameTooLargeException exception, object place, ref bool reported)
+    {
+        DroppedFrames++;
+        reported = true;
+        ErrorReporting.Report(exception, ExceptionSource.Window, owner: null, target: place);
+    }
+
+    // A draw or a capture that every buffer held: its next drop is reported again.
+    private static void Fit(object place, ref bool reported)
+    {
+        if (reported)
+        {
+            reported = false;
+            ErrorReporting.Succeeded(ExceptionSource.Window, place);
+        }
     }
 
     // Before the frame's first GPU work, a capture's or the draw's, the GPU time starts: it covers all of the frame's GPU work that
@@ -910,13 +1006,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // One list over the back buffer: its instances written, and its draws recorded. Returns the number of draw calls.
     private int DrawList(DisplayList list)
     {
-        // A glyph run is one command and one instance per glyph, so this bounds the instances.
+        // The buffers were grown for the list before the target was cleared (Reserve).
         int bound = list.CommandCount + list.GlyphCount;
-        if (bound > _instanceCapacity)
-        {
-            GrowInstances(bound);
-        }
-
         int draws = bound > 0 ? WriteInstances(list, bound) : 0;
         int drawCalls = 0;
         foreach (DrawRange range in _draws.AsSpan(0, draws))
@@ -1079,8 +1170,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     {
         UiThread.VerifyAccess();
 
-        // An offscreen renderer's frame is in its texture already; nothing shows it.
-        if (_swapChain is null)
+        // An offscreen renderer's frame is in its texture already; nothing shows it. A dropped draw shows nothing new.
+        if (_swapChain is null || _dropped)
         {
             return;
         }
@@ -1932,10 +2023,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             Span<StateRef> stream = TMode.States && list.StateCount > 0 ? MapStream(bound) : default;
 
             // A state's rows, and those of a copy of it for each layer that starts in it (the children's, without its clips).
-            Span<Vector4> stateRows =
-                TMode.States && list.StateCount > 0
-                    ? _stateRows.Map(_device, _context, (list.StateCount + list.GroupCount + 1) * StateRows)
-                    : default;
+            Span<Vector4> stateRows = TMode.States && list.StateCount > 0 ? _stateRows.Map(_context, StateRowsOf(list)) : default;
 
             // The empty state after the others, for a shape outside every state that a state's draw takes in (AddToStated).
             _empty = list.StateCount + list.GroupCount;
@@ -1945,10 +2033,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             }
 
             DisplayListReader reader = list.GetReader();
-            Span<Vector4> shapes = list.ShapeCount > 0 ? _shapeRows.Map(_device, _context, list.ShapeCount * ShapeRows) : default;
+            Span<Vector4> shapes = list.ShapeCount > 0 ? _shapeRows.Map(_context, list.ShapeCount * ShapeRows) : default;
             if (reader.Brushes.Length > 0)
             {
-                WriteBrushes(reader.Brushes);
+                WriteBrushes(reader.Brushes, list.BrushRowCount);
             }
 
             int i = 0;
@@ -2565,20 +2653,14 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
     // Each brush's rows, as QuadShaders' GradientColor reads them: the kind, the color space, the number of stops, and the angle
     // in radians; the center and the radius; then each stop's color, premultiplied in the brush's color space, and its offset.
-    private void WriteBrushes(ReadOnlySpan<GradientBrush> brushes)
+    private void WriteBrushes(ReadOnlySpan<GradientBrush> brushes, int rows)
     {
-        int rows = 0;
-        foreach (GradientBrush brush in brushes)
-        {
-            rows += 2 + (2 * brush.Stops.Length);
-        }
-
         if (_brushStarts.Length < brushes.Length)
         {
             Array.Resize(ref _brushStarts, Math.Max(brushes.Length, _brushStarts.Length * 2));
         }
 
-        Span<Vector4> destination = _brushRows.Map(_device, _context, rows);
+        Span<Vector4> destination = _brushRows.Map(_context, rows);
         int row = 0;
         for (int b = 0; b < brushes.Length; b++)
         {
@@ -2957,19 +3039,68 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void GrowInstances(int needed)
     {
-        // Each buffer is let go before the next is made, and its field cleared, so that a failure to make one (a device lost, out of
-        // memory) leaves no released buffer for Dispose or the next grow to release again (Issue #1157). The capacity is 0 until
-        // both are made, so that the next draw grows them again.
-        int capacity = Math.Max(needed, _instanceCapacity * 2);
-        _instanceCapacity = 0;
-        Release((IUnknown*)_instances);
-        _instances = null;
-        Release((IUnknown*)_stateStream);
-        _stateStream = null;
-        _instances = CreateBuffer(_device, capacity * sizeof(QuadInstance), D3D11_BIND_FLAG.D3D11_BIND_VERTEX_BUFFER);
-        _stateStream = CreateBuffer(_device, capacity * sizeof(StateRef), D3D11_BIND_FLAG.D3D11_BIND_VERTEX_BUFFER);
-        _instanceCapacity = capacity;
+        long bytes = (long)needed * sizeof(QuadInstance);
+        if (bytes > BufferLimit)
+        {
+            throw new FrameTooLargeException("instance", bytes, BufferLimit);
+        }
+
+        // The state stream has an entry per instance and is smaller, so the instances' limit bounds both. The new buffers are made
+        // before the old ones are let go: a failure to make one (out of memory, a device lost) releases only what it made and keeps
+        // the fields as they were, so no buffer is released twice (Issue #1157).
+        int capacity = (int)Math.Min(Math.Max(needed, (long)_instanceCapacity * 2), BufferLimit / sizeof(QuadInstance));
+        ID3D11Buffer* instances = null;
+        try
+        {
+            instances = CreateBuffer(_device, capacity * sizeof(QuadInstance), D3D11_BIND_FLAG.D3D11_BIND_VERTEX_BUFFER);
+            ID3D11Buffer* stream = CreateBuffer(_device, capacity * sizeof(StateRef), D3D11_BIND_FLAG.D3D11_BIND_VERTEX_BUFFER);
+            Release((IUnknown*)_instances);
+            Release((IUnknown*)_stateStream);
+            _instances = instances;
+            _stateStream = stream;
+            _instanceCapacity = capacity;
+        }
+        catch (InvalidOperationException exception) when (exception.HResult == E.E_OUTOFMEMORY)
+        {
+            // The old buffers stay, so the next frame that fits draws, and a larger one tries to grow again.
+            Release((IUnknown*)instances);
+            throw new FrameTooLargeException("instance", (long)capacity * sizeof(QuadInstance), exception);
+        }
+        catch
+        {
+            Release((IUnknown*)instances);
+            throw;
+        }
     }
+
+    // Grows every buffer a list writes before the target is cleared: one that cannot grow leaves the target as it was and no buffer
+    // mapped. A glyph run is one command and one instance per glyph, so the commands and the glyphs bound the instances.
+    private void Reserve(DisplayList list)
+    {
+        int bound = list.CommandCount + list.GlyphCount;
+        if (bound > _instanceCapacity)
+        {
+            GrowInstances(bound);
+        }
+
+        if (list.StateCount > 0)
+        {
+            _stateRows.Reserve(_device, StateRowsOf(list), BufferLimit, "state");
+        }
+
+        if (list.ShapeCount > 0)
+        {
+            _shapeRows.Reserve(_device, list.ShapeCount * ShapeRows, BufferLimit, "shape");
+        }
+
+        if (list.BrushRowCount > 0)
+        {
+            _brushRows.Reserve(_device, list.BrushRowCount, BufferLimit, "brush");
+        }
+    }
+
+    // A state's rows, and those of a copy of it for each layer that starts in it, and the empty state after them.
+    private static int StateRowsOf(DisplayList list) => (list.StateCount + list.GroupCount + 1) * StateRows;
 
     // The pixel shader of a draw: the rectangles', shapes', and grayscale and color glyphs'; ClearType glyphs'; lines', ellipses',
     // and arcs'; the two for glyphs with a gradient; a layer's composite; the variants (Faded) that multiply a gradient by the
