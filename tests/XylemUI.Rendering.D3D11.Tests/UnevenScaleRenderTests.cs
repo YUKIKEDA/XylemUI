@@ -127,7 +127,10 @@ public sealed class UnevenScaleRenderTests(UiThreadFixture ui)
                 (worst, at) = difference > worst ? (difference, i) : (worst, at);
             }
 
-            Assert.True(worst <= (shape == Shape.Sector ? 26 : 12), $"pixel ({at % Width}, {at / Width}) is {pixels[at].R}, {worst} from the reference");
+            Assert.True(
+                worst <= (shape == Shape.Sector ? 26 : 12),
+                $"pixel ({at % Width}, {at / Width}) is {pixels[at].R}, {worst} from the reference"
+            );
         });
 
     /// <summary>
