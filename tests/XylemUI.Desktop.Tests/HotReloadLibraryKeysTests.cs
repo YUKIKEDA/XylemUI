@@ -1,12 +1,13 @@
 using XylemUI.Testing.XUnit;
 using static XylemUI.Primitives.Primitive;
 
-namespace XylemUI.Primitives.Tests;
+namespace XylemUI.Desktop.Tests;
 
 // The calls of Signal.Create in XylemUI.Primitives carry the keys of a hot reload (design §2.13, row H1a): the library is built
-// with XylemUI's generator, as an app is.
+// with XylemUI's generator, as an app is. The test is here, not in XylemUI.Primitives.Tests, because its headless app shapes text
+// (the locale's language and the access text), which needs HarfBuzz; that project's tests on Linux have none.
 [Collection(HotReloadGroup.Name)]
-public sealed class HotReloadKeysTests
+public sealed class HotReloadLibraryKeysTests
 {
     /// <summary>
     /// A part of the library records its signal under the call name the generator gave it.

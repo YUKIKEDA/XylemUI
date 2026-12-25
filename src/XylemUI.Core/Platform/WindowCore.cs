@@ -28,6 +28,7 @@ internal sealed class WindowCore : IDisposable
     private IFrameScheduler? _scheduler;
     private WindowLocale? _locale;
     private WindowAppearance? _appearance;
+    private Signal<bool>? _motion;
     private ScopeHandle _rootScope;
     private Func<Element>? _body;
     private string _scopeName = string.Empty;
@@ -230,6 +231,8 @@ internal sealed class WindowCore : IDisposable
         var locale = new WindowLocale(_supportedLocales, _resolveLocale, _settings.UiLanguages, _settings.Use24HourFormat);
         _locale = locale;
         _appearance = windowAppearance;
+        Signal<bool> motion = Signal.Create(_settings.ReducesMotion);
+        _motion = motion;
         Func<Element> guarded = () => BuildRoot(root, scopeName);
         Func<Element> wrapped = wrapper is null ? guarded : () => Wrap(wrapper, guarded);
         ILauncher? launcher = _launcher;
@@ -446,6 +449,7 @@ internal sealed class WindowCore : IDisposable
     {
         WindowLocale locale = _locale!;
         WindowAppearance windowAppearance = _appearance!;
+        Signal<bool> motion = _motion!;
         Func<Element> body = _body!;
         NodeHandle made = default;
         if (KeptSignals.IsActive)
@@ -457,7 +461,9 @@ internal sealed class WindowCore : IDisposable
             () =>
             {
                 Element element = locale.Provide(Tree, () =>
-                    windowAppearance.Provide(() => WindowSurface.Current.Provide(Surface, () => WindowControls.Current.Provide(Controls, body)))
+                    windowAppearance.Provide(() =>
+                        WindowSurface.Current.Provide(Surface, () => WindowControls.Current.Provide(Controls, () => SystemMotion.IsReduced.Provide(motion, body)))
+                    )
                 );
                 if (!ReferenceEquals(element.Tree, Tree))
                 {
@@ -552,6 +558,7 @@ internal sealed class WindowCore : IDisposable
             try
             {
                 Tree.Animations.ReduceMotion = _settings.ReducesMotion;
+                _motion?.Set(_settings.ReducesMotion);
             }
             catch (Exception motionError)
             {
