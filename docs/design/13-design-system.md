@@ -6361,7 +6361,7 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 - 予定の上では、上下で同じ日の前と次の予定、左右で前と次の日のいちばん近い時刻の予定へ動く。Enter で開き、Delete で消す。新しい Outlook も Delete で消す（同じページ）
 - **予定をキーで動かす（決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069313161)）:** 専用のキーを持たない。Enter で入力の画面を開いて時刻を打つ。Outlook のキーの一覧と FullCalendar のソースに、予定を動かすキーは見つからなかった
 - PageUp と PageDown は前と次の範囲へ動く
-- 日ごとの予定の並びは役 List、予定は ListItem にする。List の名前は日付と件数、ListItem の名前は題名、始まりと終わり、分類、繰り返しである。FullCalendar も、日のマスの中に予定の一覧を置く（`timegrid/components/TimeGridCol.tsx` 146・251 行目）。時刻のマスは、フォーカスのある 1 つだけを a11y の木に出し、名前は日付と時刻にする。部品の全体は Grid で、名前は見えている日の範囲である。範囲が変わると、Calendar の月の名前と同じく読ませる。月の格子も Calendar と同じ Grid にする
+- 日ごとの予定の並びは役 List、予定は ListItem にする。List の名前は日付と件数、ListItem の名前は題名、始まりと終わり、分類、繰り返しである。FullCalendar も、日のマスの中に予定の一覧を置く（`timegrid/components/TimeGridCol.tsx` 146・251 行目）。時刻のマスは、フォーカスのある 1 つだけを a11y の木に出し、名前は日付と時刻にする。部品の全体は Grid で、名前は見えている日の範囲である。範囲が変わった時は、範囲を見せる文字の節（`Fluent.Schedule` の帯の見出し。役 Text で、子を持たない）を polite のライブリージョンにして、1 回読ませる。Grid にはライブの設定を付けない。付けると、ナレーターが、その下の予定を全部読む（§4.4.1「どの節に付けるか」、Issue #1933）。帯の無い `Primitive.Schedule` と `ShowBar = false` では、範囲の変化だけでは何も読まない。アプリが、範囲を見せる文字に自分で polite を付ける。XML ドキュメントにそう書く。月の格子も Calendar と同じ Grid にする
 - 予定は、フォーカスが来た時にも選ぶ。Tab で止まる予定は、選んだ予定、無ければ最初の予定である。予定から PageUp と PageDown で移ると、その予定の箱は消えるので、フォーカスは同じ時刻のマスへ移す
 - ドラッグの間、置き先の時刻は読み上げない。置いた後と断った後に 1 回知らせる
 

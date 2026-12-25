@@ -12,7 +12,9 @@ public static partial class Fluent
     /// drawn with Fluent's tokens, under a bar with a button that shows today, buttons that show the days before and after, the
     /// days' heading, and the choice of the view. An appointment is drawn on a light tint of its category's color with a line of
     /// that color at its start, or of the theme's brand color without a category; in high contrast, with a border and the colors of
-    /// the text alone. The options' own values win.
+    /// the text alone. The options' own values win. The heading is read out as the days change; without the bar
+    /// (<see cref="ScheduleStyle.ShowBar"/>), the app shows the days in a text that is read, as
+    /// <see cref="Primitive.Schedule{TKey}(Func{DateRange, IReadOnlyList{Appointment{TKey}}}, ScheduleOptions{TKey}?)"/> says.
     /// </summary>
     /// <typeparam name="TKey">The type of the appointments' keys.</typeparam>
     /// <param name="appointments">Returns the appointments that touch a range of days, both ends included; called again when the
@@ -75,8 +77,10 @@ public static partial class Fluent
         Element today = Button(Elements.Text(() => strings.Get().ScheduleTodayLabel), () => date.Set(clock()));
         Element before = ScheduleArrow(theme, FluentIcons.ChevronLeft20Regular, () => strings.Get().SchedulePreviousLabel, () => Move(-1));
         Element after = ScheduleArrow(theme, FluentIcons.ChevronRight20Regular, () => strings.Get().ScheduleNextLabel, () => Move(1));
-        Element heading = Elements
-            .Text(() =>
+
+        // The one live region: the grid below has the same name, and is none (Primitive.Schedule).
+        Element heading = LiveText
+            .Polite(() =>
             {
                 IReadOnlyList<DateOnly> dates = Primitive.ScheduleDates(view.Get(), date.Get(), firstDay, locale.Get());
                 var format = DateFormatter.FromSkeleton(locale.Get(), "yMMMMd", use24HourFormat: false);
