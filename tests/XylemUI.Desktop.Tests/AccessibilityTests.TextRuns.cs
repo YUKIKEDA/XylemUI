@@ -467,6 +467,41 @@ public sealed partial class AccessibilityTests
     }
 
     /// <summary>
+    /// A group whose last runs are deleted ends at the last run it has left, when the run after them, the first of the next group, stays
+    /// as it was (review of PR #1907).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of many lines, 300 px wide, holding 300 lines of one run each, focused; the tree made, with groups at 0, 100, and 200.
+    ///
+    /// Steps:
+    /// - Delete lines 90 to 99, the last ten of the first group, from the start of line 90 to the start of line 100.
+    ///
+    /// Expected:
+    /// - The groups start at 0, 90, and 190, and each one's box goes from the top of its first run to the bottom of its last.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DeletedLinesAtTheEndOfAGroup_ShortenItsBox()
+    {
+        string text = string.Join('\n', Enumerable.Range(0, 300).Select(i => $"line {i:D3}"));
+        Element field = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            field = TextField(Signal.Create(text), new TextFieldOptions { Multiline = true, MaxLines = 8 }).Width(300)
+        );
+        _ = app.PumpAndSettle();
+        Assert.Equal([0, 100, 200], CheckRuns(app, field, "made").Groups.Select(group => group.TextRunIndex));
+        Assert.True(app.Focus(field));
+
+        // Every line is 8 characters and its break.
+        app.Tree.TextInputClientOf(field.Node)!.Select(new TextSelection(90 * 9, 100 * 9));
+        _ = app.Keyboard.Press(Key.Back);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal([0, 90, 190], CheckRuns(app, field, "deleted").Groups.Select(group => group.TextRunIndex));
+    }
+
+    /// <summary>
     /// Every update of fields that come, go, and change their text gives AccessKit only nodes it can place, and so does the whole tree.
     /// </summary>
     /// <remarks>
@@ -580,6 +615,12 @@ public sealed partial class AccessibilityTests
             Assert.Equal(g == 0, runs.Groups[g].TextRunIndex == 0);
             Assert.InRange(runs.EndOf(g) - runs.Groups[g].TextRunIndex, 1, 2 * AccessibilityTextRuns.GroupSize);
             Assert.Same(runs.Groups[g], tree.Find(runs.Groups[g].Id));
+
+            // Its box goes from the top of its first run to the bottom of its last.
+            Rect top = whole[runs.Groups[g].TextRunIndex].Bounds;
+            Rect bottom = whole[runs.EndOf(g) - 1].Bounds;
+            Rect box = runs.Groups[g].Bounds;
+            Assert.Equal((step, g, top.Y, bottom.Y + bottom.Height), (step, g, box.Y, box.Y + box.Height));
         }
 
         return runs;
