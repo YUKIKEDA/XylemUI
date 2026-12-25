@@ -32,7 +32,7 @@ internal sealed class CodeTokens(TextBuffer buffer, LineTokenizer tokenizer, Tok
     private readonly TokenList _tokens = new();
 
     // The states the lines end in. The first _done are known. When _done < _former, those from _dirty to _former are what they were
-    // before the edits, and hold if the line before them ends as it did.
+    // before the edits, and hold if the line before them ends as _ends has it.
     private object?[] _ends = [];
     private int _done;
     private int _dirty;
@@ -157,6 +157,17 @@ internal sealed class CodeTokens(TextBuffer buffer, LineTokenizer tokenizer, Tok
         }
 
         _reading = true;
+        ReadPart(ui);
+    }
+
+    /// <summary>
+    /// Takes no more parts read on the pool.
+    /// </summary>
+    public void Stop() => _stopped = true;
+
+    // Apart from Continue, which each frame calls: what the work holds is allocated where the method starts.
+    private void ReadPart(SynchronizationContext ui)
+    {
         var part = new Part(buffer.Snapshot(), tokenizer, _version, _done, _done > 0 ? _ends[_done - 1] : null);
         Worker(() =>
         {
@@ -164,11 +175,6 @@ internal sealed class CodeTokens(TextBuffer buffer, LineTokenizer tokenizer, Tok
             ui.Post(_ => Take(part), null);
         });
     }
-
-    /// <summary>
-    /// Takes no more parts read on the pool.
-    /// </summary>
-    public void Stop() => _stopped = true;
 
     // Reads one line and takes the state it ends in. Returns the line.
     private ReadOnlySpan<char> Read(int line)
@@ -202,6 +208,12 @@ internal sealed class CodeTokens(TextBuffer buffer, LineTokenizer tokenizer, Tok
         Fit(line + 1);
         _ends[line] = end;
         _done = same ? _former : line + 1;
+        if (!same && line >= _dirty - 1)
+        {
+            // The line after was read from the state this one had before, which is gone: its own is the next to compare.
+            _dirty = line + 2;
+        }
+
         if (_done >= _former)
         {
             _former = _done;

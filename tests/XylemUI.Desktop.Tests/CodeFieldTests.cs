@@ -49,6 +49,7 @@ public sealed class CodeFieldTests
             _ = field.App.Keyboard.Press(Key.M, KeyModifiers.Control);
             _ = field.App.Keyboard.Press(Key.Tab);
 
+            _ = field.App.PumpAndSettle();
             Assert.Equal("    n", indented);
             Assert.Equal("n", outdented);
             Assert.Equal(("n", field.Other.Node), moved);
@@ -58,6 +59,7 @@ public sealed class CodeFieldTests
         await using Field readOnly = await Field.StartAsync("n", new CodeFieldOptions { ReadOnly = true });
         _ = readOnly.App.Keyboard.Press(Key.Tab);
         Assert.Equal(("n", readOnly.Other.Node), (readOnly.Text, readOnly.App.Tree.Focus.Focused));
+        _ = readOnly.App.PumpAndSettle();
     }
 
     /// <summary>
@@ -95,6 +97,7 @@ public sealed class CodeFieldTests
         _ = keys.Press(Key.End, KeyModifiers.Control);
         _ = keys.Press(Key.Enter);
         _ = keys.Type("4");
+        _ = field.App.PumpAndSettle();
 
         Assert.Equal("  3nnn\nn\n2nnnnn1\n4", field.Text);
         Assert.Equal("  3nnn\n", field.App.Clipboard.Text);
@@ -180,6 +183,7 @@ public sealed class CodeFieldTests
         field.App.Pointer.Move((int)(Text + (1.1f * N)), (int)(5.5f * LineHeight));
         field.App.Pointer.Up();
         _ = field.App.Keyboard.Press(Key.Back);
+        _ = field.App.PumpAndSettle();
 
         string[] lines = field.Text.Split('\n');
         Assert.Equal(["nnn nnn", "nn1n nnn", "nnn 2", "nn nnn", "nnn nnn"], lines[501..506]);
@@ -280,6 +284,7 @@ public sealed class CodeFieldTests
         string undone = field.Text;
         ime.ClearChanges();
         field.Buffer.Replace(0, 0, "n");
+        _ = field.App.PumpAndSettle();
 
         Assert.Equal(("nn\nknn", true), composing);
         Assert.Equal(("nn\n蚊nn", false), committed);
