@@ -462,6 +462,9 @@ Rejected:
   - ぼかしの大きさに上限を付ける（問い 10。上限を超えた値の見た目が、書いた値と変わる）
   - 受け継いだ影と内側の影を重ねる（問い 11。内側の文字だけ影を変えることができない）
   - 絵文字の影を絵文字の色のまま描く（問い 12。影が、ぼけた絵文字に見える）
+  - 影にも、文字の色に合わせたガンマとコントラストの補正を掛ける（[問い 13](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8016084403)。黒地の白い影は、ぼかすほど濃さの合計が増える。20 px の 1 行を CPU で計算すると、ぼかし 2 で 1.56 倍になった）
+  - 影の数が違う並びの間の遷移で、足りない側の影の位置とぼかしを 0 から広げる（[問い 14](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8066329677)。Flutter 3.50.4 の形、`engine/src/flutter/lib/ui/painting.dart` 8747〜8749・8795〜8813 行目。増える影が文字の下から広がり、途中の段ごとにぼかしの絵が要る）
+  - 描く関数の影を `DrawText` の引数で渡す（[問い 15](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8066410393)。同じ `TextLayout` を場所ごとに違う影で描けるが、影を付ける時は色も必ず書くことになる。Flutter と Skia の段落は、どちらも書式に書く）
   - 波線を、範囲のスタイルの行の中で専用の命令にする（行 R5 の曲線と同じ物を 2 度作る）、円弧をつないで描く（Flutter の 2 次ベジェと形が違う）
   - 文字の影を、範囲のスタイルの行の中で層とぼかしで描く（ぼかし方は行 T14 で別に決めた。下の「文字の影」）
   - リンクの a11y を `SemanticsTree` の行まで出さない（P02g の UIA の provider が、テキストのノードの子の部分として出せる）
@@ -2691,6 +2694,17 @@ Rejected:
   - 線に高さを取らせる（線を出したことで収まらなくなり、消すと収まる高さができる）
   - WinUI の計算のまま、`PaneFooter` の高さを引かない（合計がペインの高さを超え、届かない項目ができる）
   - `ScrollBars` を公開しない
+
+Decision（PipsPager と PagerControl とステータスバーの Fluent の見た目、行 B5 の実装の 9b。2026-12-22 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7950336670 と https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7955396904 ）:
+  今のページの点は既定で文字の色にし、引数でブランドの色に替えられる。ハイコントラストの点は WinUI の形（選んだ点・ホバー・押下は、枠を Highlight で塗って点を HighlightText にする）。ステータスバーは地の色つきで小さい文字。選択欄は、単独の部品 `Fluent.Select` として先に作る。
+
+Rejected:
+  - 点の色を選ぶ型の名前を `PipsPagerColor` にする（Fluent v9 の CarouselNav は `appearance` と呼ぶ。2026-12-23 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7959799728 ）
+  - 今のページの点を、文字の色だけ、またはブランドの色だけにする
+  - ハイコントラストの点の色を変えず、幅と濃さだけで選択を示す（Fluent v9 に近い形）
+  - ハイコントラストで、枠を塗らずに点だけを強調色にする
+  - ステータスバーに地の色を付けない、または本文の文字（body1、高さ 29）にする
+  - 選択欄を PagerControl の中だけに作る
 
 ## メニューとツールバーの組の細部（行 B8）
 
@@ -5019,6 +5033,18 @@ Rejected:
   - まだ作っていない部品の動作を `TryCreate` で作ろうとした時に、例外を投げる。パレットが開くたびに、まだ作っていない部品の名前の数だけ例外を受ける
   - 組を見つけるメソッド `IAction.RegisterGroup` を公開にする（PR #1644 の最初の形。IntelliSense から隠すだけ）。呼ぶのは Core だけで、実装するのは Core の内部を見られる Primitives だけなので、`internal static virtual` で足りる。公開にすると、アプリから見える API が 1 つ増え、アプリの動作の型が実装しても何の意味も持たない
 
+## ツリーの選べない節のチェック（行 B4、Issue #1095）
+
+Decision（2026-12-23 にオーナーが決定。[Issue #1095 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7978198125)）:
+  ツリーのチェックをつなぐ時（`LinkChecks`）、親を切り替えても、選べない節（`IsEnabled` が `false`）のチェックは変えない。選べない節の下にも届かない。親の状態は選べる子だけで数え、選べない節と、読んだ子がすべて選べない節は、その節のキーが集合にあるかで決める。`IsEnabled` がシグナルを読む時は、読んだ節ごとに子の値を追い、変わったらチェックの状態を計算し直す。開いたことのある節を開き閉じしても、読み直さない。ツリーから選ぶ Select（#1606）と同じ規則である。
+
+Reason:
+  Ant Design の Tree と TreeSelect は、選べない子を飛ばす（rc-tree v5.13.1 の `src/utils/conductUtil.ts`。付ける時は 47〜53 行目、外す時は 119〜131 行目、親の状態は 58〜89・135〜162 行目）。選べないと示した節が、親の操作で変わってしまうことがない。
+
+Rejected:
+  - 選べない子も親と一緒に変える（WinUI の TreeView。`ViewModel.cpp` 1111〜1135 行目の `UpdateSelectionStateOfDescendants` が子孫をすべて変え、1158 行目からの `SelectionStateBasedOnChildren` がすべての子を数える。つなぐ計算をする `TreeViewNode` に、選べるかの印が無い（`TreeView.idl` 26〜44 行目））。選べないと示した節のチェックが、利用者の操作で変わる
+  - `IsEnabled` の変化を、ツリー全体で 1 つの Effect が、読んだすべての節を回って追う（#1646 の最初の形）。開き閉じのたびに、読んだ全部の節の `IsEnabled` を呼ぶ
+
 ## アプリのメニューのデータ（行 B8 の実装の 6 つ目、Issue #1324）
 
 Decision（提案（オーナーの確認待ち）、PR #1645。設計書 §13.1「アプリのメニューのデータ」）:
@@ -5111,6 +5137,17 @@ Reason:
   CSS のブロックの子とグリッドの項目は、伸ばした大きさを自分の min と max に収める。決める前の XylemUI では、行の種類によって効いたり効かなかったりした（Box と縦の Flex は幅を効かせ、横の Flex は効かせなかった）。
 Rejected:
   - Flutter の形にする。`SliverList` は交差軸を固定した制約（tight）で子を layout し（Flutter 3.47.8 の `rendering/sliver_list.dart` 55 行目の `asBoxConstraints`、`rendering/sliver.dart` 488〜502 行目で、交差軸の最小と最大がどちらも交差軸の長さ）、子は自分の幅を選べない。XylemUI の行は CSS の style を持ち、ほかの所では min と max が効くので、一覧の中だけ効かないと予測しにくい
+
+---
+
+## 測るだけの実行の baseline（Issue #1161）
+
+Decision（内部の選択。アプリから見える違いは無い。オーナーに聞いた決定ではない）:
+  測るだけの実行が、大きさと一緒に最初の baseline を返し、計測のキャッシュの項目に持つ（設計 §3.2「測るだけの実行の baseline」、やり方 A）。
+Reason:
+  baseline を読むために子を本番の layout にすると、測るだけの実行が子の位置と dirty の印を変える。項目の空いた 4 バイトに置けるので、メモリは増えない。
+Rejected:
+  - B: 今のまま子を本番の layout にし、その後で子の位置と dirty の印を元に戻す。戻す値を子ごとに持つ必要があり、子の子も本番の layout で動くので、戻す範囲が木の深さに比例する
 
 ---
 

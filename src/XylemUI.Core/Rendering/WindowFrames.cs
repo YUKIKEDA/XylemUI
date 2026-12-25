@@ -1420,11 +1420,62 @@ internal sealed partial class WindowFrames
     /// <summary>
     /// Draws the lines a text layout committed, from its box's top left (<see cref="DrawingContext.DrawText(TextLayout, float, float)"/>).
     /// </summary>
-    /// <param name="text">The text leaf whose layout committed its lines.</param>
+    /// <param name="layout">The text, whose layout committed its lines.</param>
     /// <param name="x">The left edge of the box, in logical pixels.</param>
     /// <param name="y">The top edge of the box, in logical pixels.</param>
     /// <param name="color">The color of the text.</param>
-    internal void DrawLaidText(TextLeaf text, float x, float y, Color color) => DrawText(text, x, y, color);
+    /// <remarks>
+    /// A text of one line keeps where it was drawn, so that a frame that draws it there again does not ask the atlas for its glyphs
+    /// (design §5.0.3, "The places a text layout keeps").
+    /// </remarks>
+    internal void DrawLaidText(TextLayout layout, float x, float y, Color color)
+    {
+        TextLeaf text = layout.Leaf;
+        if (text.LineBreaks is not { Committed: >= 0 } cache || text.Selection is not null || text.Ranges is not null)
+        {
+            DrawText(text, x, y, color);
+            return;
+        }
+
+        LineBreakEntry entry = cache[cache.Committed];
+        PlacedLine? placed = layout.Placed;
+        GlyphCoverage coverage = _textRendering.Coverage;
+        bool aliased = _textRendering.IsAliased;
+        if (
+            placed?.Atlas is not null
+            && placed.BreakWidth == entry.Width
+            && _building.TryDrawPlaced(placed, _atlas, x + text.LineLeft(placed.LineWidth), y + placed.Baseline, color, coverage, aliased)
+        )
+        {
+            return;
+        }
+
+        ReadOnlySpan<LaidLine> lines = entry.Layout.Lines;
+        if (text.Shaped?.Result is not { } result || lines.Length != 1)
+        {
+            placed?.Forget();
+            DrawText(text, x, y, color);
+            return;
+        }
+
+        LaidLine line = lines[0];
+        placed ??= layout.Placed = new PlacedLine();
+        placed.BreakWidth = entry.Width;
+        placed.LineWidth = line.Width;
+        placed.Baseline = LayoutEngine.TextLine(text, result, line.Span).Baseline;
+        _building.DrawLineAndKeep(
+            placed,
+            entry.Layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount),
+            result.Runs,
+            result.Styles,
+            _atlas,
+            x + text.LineLeft(line.Width),
+            y + placed.Baseline,
+            color,
+            coverage,
+            aliased
+        );
+    }
 
     // The lines of the width the layout committed, from the content box's top left, each at its baseline and its left edge.
     private void DrawText(TextLeaf text, float left, float y, Color color)

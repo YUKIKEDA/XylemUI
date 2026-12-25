@@ -4,6 +4,27 @@ using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.Primitives;
 
+/// <summary>
+/// What a theme lays on the parts a pager control makes itself (design §13.1, "The navigation group", "PagerControl").
+/// </summary>
+internal sealed class PagerControlDress
+{
+    /// <summary>Gets what takes a button that goes to an end or a page next to the selected one, and its content.</summary>
+    public required Action<Element, Element> Edge { get; init; }
+
+    /// <summary>Gets what makes the number box of the page, in place of the primitive's.</summary>
+    public required Func<Signal<double?>, NumberBoxOptions, Element> NumberBox { get; init; }
+
+    /// <summary>Gets what makes the select of the page from its value, its pages, and what draws a page, in place of the primitive's.</summary>
+    public required Func<Signal<int>, IReadOnlySignal<IReadOnlyList<int>>, Func<int, Element>, Element> Select { get; init; }
+
+    /// <summary>Gets what takes the text "Page [field] of N".</summary>
+    public required Action<Element> Text { get; init; }
+
+    /// <summary>Gets what takes the row of page buttons.</summary>
+    public required Action<Element> Panel { get; init; }
+}
+
 /// <content>
 /// The pager control (design §13.1, "The navigation group", "PagerControl").
 /// </content>
@@ -52,7 +73,20 @@ public static partial class Primitive
     /// <returns>The pager.</returns>
     /// <exception cref="ArgumentOutOfRangeException">A value of <paramref name="options"/> is not one of its type's.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    public static Element PagerControl(IReadOnlySignal<int> pageCount, Signal<int> selected, PagerControlOptions? options = null)
+    public static Element PagerControl(IReadOnlySignal<int> pageCount, Signal<int> selected, PagerControlOptions? options = null) =>
+        PagerControl(pageCount, selected, options, dress: null);
+
+    /// <summary>
+    /// Makes a pager control whose own parts <paramref name="dress"/> lays a look on.
+    /// </summary>
+    /// <param name="pageCount">The number of pages; -1 when it is not known.</param>
+    /// <param name="selected">The selected page.</param>
+    /// <param name="options">The settings; the defaults when <see langword="null"/>.</param>
+    /// <param name="dress">What a theme lays on the pager's own parts; <see langword="null"/> for none.</param>
+    /// <returns>The pager.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A value of <paramref name="options"/> is not one of its type's.</exception>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    internal static Element PagerControl(IReadOnlySignal<int> pageCount, Signal<int> selected, PagerControlOptions? options, PagerControlDress? dress)
     {
         ArgumentNullException.ThrowIfNull(pageCount);
         ArgumentNullException.ThrowIfNull(selected);
@@ -77,7 +111,7 @@ public static partial class Primitive
         RequireScope(nameof(PagerControl));
         UiTree tree = UiTree.Current
             ?? throw new InvalidOperationException("PagerControl is made while a window's root function runs; no tree is current.");
-        return new PagerControlState(tree, pageCount, selected, options).Build();
+        return new PagerControlState(tree, pageCount, selected, options, dress).Build();
     }
 
     /// <summary>
@@ -162,7 +196,14 @@ public static partial class Primitive
     /// <param name="pageCount">The number of pages, or -1.</param>
     /// <param name="selected">The selected page.</param>
     /// <param name="options">The settings.</param>
-    private sealed class PagerControlState(UiTree tree, IReadOnlySignal<int> pageCount, Signal<int> selected, PagerControlOptions options)
+    /// <param name="dress">What a theme lays on the pager's own parts.</param>
+    private sealed class PagerControlState(
+        UiTree tree,
+        IReadOnlySignal<int> pageCount,
+        Signal<int> selected,
+        PagerControlOptions options,
+        PagerControlDress? dress
+    )
     {
         private readonly IReadOnlySignal<PrimitiveStrings> _strings = PrimitiveStrings.Use();
 
@@ -264,7 +305,7 @@ public static partial class Primitive
             _ = new Element(tree, FirstFocusable(tree, field.Node)).Accessible(
                 Computed.Create(() => new AccessibilityInfo { Name = strings.Get().PagerPageLabel })
             );
-            return Elements.Text(
+            Element sentence = Elements.Text(
                 (ref NodeTextWriter text) =>
                 {
                     PrimitiveStrings now = strings.Get();
@@ -279,6 +320,8 @@ public static partial class Primitive
                     }
                 }
             );
+            dress?.Text(sentence);
+            return sentence;
         }
 
         // A select of the pages, from 1, which follows the number of pages (WinUI's UpdateTemplateSettingElementLists and
@@ -305,7 +348,9 @@ public static partial class Primitive
             });
             Signal<int> page = Signal.Create(Untracked(selected) + 1);
             Bind(page);
-            return Select(page, numbers, static n => Elements.Text(n.ToString(CultureInfo.InvariantCulture)));
+            return dress?.Select(page, numbers, Number) ?? Select(page, numbers, Number);
+
+            static Element Number(int page) => Elements.Text(page.ToString(CultureInfo.InvariantCulture));
         }
 
         // A number box of the page, from 1 to the number of pages, or with no top while it is not known, whose top follows the number
@@ -316,17 +361,15 @@ public static partial class Primitive
             IReadOnlySignal<int> total = pageCount;
             Signal<double?> page = Signal.Create<double?>(Untracked(selected) + 1);
             Bind(page);
-            return NumberBox(
-                page,
-                new NumberBoxOptions
-                {
-                    Range = Computed.Create(() =>
-                        total.Get() is var pages and >= 0 ? new NumberBoxRange(1, Math.Max(1, pages)) : new NumberBoxRange(1, null)
-                    ),
-                    Step = 1,
-                    LargeStep = 5,
-                }
-            );
+            var settings = new NumberBoxOptions
+            {
+                Range = Computed.Create(() =>
+                    total.Get() is var pages and >= 0 ? new NumberBoxRange(1, Math.Max(1, pages)) : new NumberBoxRange(1, null)
+                ),
+                Step = 1,
+                LargeStep = 5,
+            };
+            return dress?.NumberBox(page, settings) ?? NumberBox(page, settings);
         }
 
         // Writes the selected page into a select's value, from 1, and the value back into the selected page.
@@ -382,6 +425,7 @@ public static partial class Primitive
             _panel = Computed.Create(() => EntriesFor(pageCount.Get(), selected.Get()));
             Computed<int[]> panel = _panel;
             Element list = Row().For(panel, static e => e, PanelEntry);
+            dress?.Panel(list);
             NodeHandle node = list.Node;
             _ = Effect.Create(() => tree.SetPartAccessibility(node, ListInfo(pageCount.Get(), _strings.Get())));
             _ = Effect.Create(ShowStops);
@@ -532,7 +576,9 @@ public static partial class Primitive
                 Edge.Next => (options.NextIcon, "›"),
                 _ => (options.LastIcon, "»"),
             };
-            Element button = Box(icon?.Invoke() ?? Elements.Text(glyph));
+            Element content = icon?.Invoke() ?? Elements.Text(glyph);
+            Element button = Box(content);
+            dress?.Edge(button, content);
             NodeHandle node = button.Node;
             IReadOnlySignal<PrimitiveStrings> strings = _strings;
             Computed<string> name = Computed.Create(() =>
