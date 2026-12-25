@@ -244,11 +244,14 @@ internal sealed class WindowCore : IDisposable
                 HotReloadKeys.NextIsWindow(HotReloadKeys.TakeWindowSerial());
             }
 
+            // Under the app's root wherever the window was opened from: under a button's handler, the window would go when the part
+            // that has the button is made again (design §6.0.1, "Scope の持ち主とアプリの根").
             // One batch around the scope: each signal the root writes would otherwise run every effect made before it, which grows
             // with the square of the parts (Issue #1614). A root that throws has its scope disposed before the batch ends, so none of
             // its effects runs again.
             ReactiveRuntime.Batch(() =>
-                _rootScope = Scope.Create(
+                _rootScope = Scope.CreateUnder(
+                    AppCore.Current?.RootScope.Value ?? default,
                     () =>
                     {
                         Element content = locale.Provide(Tree, () =>

@@ -675,6 +675,13 @@ Rejected:
   - OS から呼ばれる COM を source-generated COM（`[GeneratedComClass]`、`StrategyBasedComWrappers`）で書く（インターフェースの属性をリフレクションで読み、NativeAOT のリフレクションの実行時がリンクされて、実行ファイルが 0.43 MB 増えた。F1、Issue #150）
   - Windows の DPI 認識を、アプリのマニフェストだけで宣言する（GPUI。XylemUI はライブラリなので、アプリの .csproj の設定次第になる。`Win32Window` が最初のウィンドウの前に `SetProcessDpiAwarenessContext` を呼ぶ。W1 の Grill、Issue #231）
   - 表示リストが画素の座標を受け取り、倍率を掛けるのは作る側に任せる（倍率を掛ける場所が呼び出しごとに散る。§6.1.1 の「表示リストで画素に合わせる」と合わない。W1 の Grill）
+  - 2 つの画素のちょうど中間の辺を、偶数の画素へ丸める（W1 の形で、Avalonia 12.1.4 の `LayoutHelper.RoundLayoutValue` も同じ。画素で割り切れる箱も、置く場所で大きさが変わる。150 % で幅 2 の箱が 2・3・4 画素のどれかになる）、ゼロに近い方へ丸める（GPUI v1.25.3 の `round_half_toward_zero`。WinUI、Chromium と 1 画素ずれ、0 をまたぐ箱の大きさが変わる）、ゼロから遠い方へ丸める（0 をまたぐ箱の大きさが変わる。箱の辺に使う実装は、比べた中に無い）。行 W2、2026-12-23 にオーナーが決定、[Issue #247](https://github.com/YUKIKEDA/XylemUI/issues/247)
+  - 中間を大きい方へ丸める計算を、`Floor(x + 0.5f)` にする（命令は 2 つ減るが、2²³ を超える奇数で 1 画素ずれる。行 W2）
+  - 中間のすぐ下の値を、許す幅なしで丸める（WinUI と GPUI の形。125 % で、float の最後の桁だけが違う 56.5 と 56.499996 が別の画素になり、スクロールする間に文字が箱に対して 1 画素行き来する。行 W2）
+  - 1.5 画素の枠を 1 画素で描く（GPUI は中間をゼロに近い方へ、Chromium は切り捨てる。Issue #247 で決めた辺の丸めと、WinUI と違う）。行 W3、2026-12-23 にオーナーが決定、[Issue #1779](https://github.com/YUKIKEDA/XylemUI/issues/1779)
+  - 線の太さをそろえるために、レイアウトの全部の大きさを画素に合わせる（GPUI は書いた長さを、WinUI は測った大きさを丸める。すべての配置が倍率で変わる。線の部品で太さを丸めれば、線はそろう。行 W3、同じ決定）
+  - 枠は描く太さだけを丸め、中身は丸めない太さの内側に置く（150 % では、枠に接して地を塗る子が、置く場所の半分で枠の 1 画素を隠す。WinUI・Avalonia・GPUI は中身も丸めた枠の内側に置く）、太さ 0.4 の枠や線を 0 画素にする（WinUI と Avalonia。線が消える）。行 W3、[Issue #1779 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1779#issuecomment-7995337379)
+  - 区切り線の太さだけを描く時に丸め、レイアウトでは論理座標のままの場所を取る（太さ 1 の線の箱は、150 % では置く場所の半分で 1 画素の場所しか持たない。2 画素の線は前か後の兄弟に重なり、切り抜きの端では 1 画素になる。どの辺にそろえても消えない。行 W3、2026-12-23 にオーナーが決定、[Issue #1779 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1779#issuecomment-7996809476)）
 
 ---
 
@@ -5031,6 +5038,18 @@ Rejected:
   - `text` の組だけを、モジュール初期化子で全部の時と同じく登録する。どのアプリにも入り、ほかの組には同じ問題が残る
   - まだ作っていない部品の動作を `TryCreate` で作ろうとした時に、例外を投げる。パレットが開くたびに、まだ作っていない部品の名前の数だけ例外を受ける
   - 組を見つけるメソッド `IAction.RegisterGroup` を公開にする（PR #1644 の最初の形。IntelliSense から隠すだけ）。呼ぶのは Core だけで、実装するのは Core の内部を見られる Primitives だけなので、`internal static virtual` で足りる。公開にすると、アプリから見える API が 1 つ増え、アプリの動作の型が実装しても何の意味も持たない
+
+## ツリーの選べない節のチェック（行 B4、Issue #1095）
+
+Decision（2026-12-23 にオーナーが決定。[Issue #1095 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7978198125)）:
+  ツリーのチェックをつなぐ時（`LinkChecks`）、親を切り替えても、選べない節（`IsEnabled` が `false`）のチェックは変えない。選べない節の下にも届かない。親の状態は選べる子だけで数え、選べない節と、読んだ子がすべて選べない節は、その節のキーが集合にあるかで決める。`IsEnabled` がシグナルを読む時は、読んだ節ごとに子の値を追い、変わったらチェックの状態を計算し直す。開いたことのある節を開き閉じしても、読み直さない。ツリーから選ぶ Select（#1606）と同じ規則である。
+
+Reason:
+  Ant Design の Tree と TreeSelect は、選べない子を飛ばす（rc-tree v5.13.1 の `src/utils/conductUtil.ts`。付ける時は 47〜53 行目、外す時は 119〜131 行目、親の状態は 58〜89・135〜162 行目）。選べないと示した節が、親の操作で変わってしまうことがない。
+
+Rejected:
+  - 選べない子も親と一緒に変える（WinUI の TreeView。`ViewModel.cpp` 1111〜1135 行目の `UpdateSelectionStateOfDescendants` が子孫をすべて変え、1158 行目からの `SelectionStateBasedOnChildren` がすべての子を数える。つなぐ計算をする `TreeViewNode` に、選べるかの印が無い（`TreeView.idl` 26〜44 行目））。選べないと示した節のチェックが、利用者の操作で変わる
+  - `IsEnabled` の変化を、ツリー全体で 1 つの Effect が、読んだすべての節を回って追う（#1646 の最初の形）。開き閉じのたびに、読んだ全部の節の `IsEnabled` を呼ぶ
 
 ## アプリのメニューのデータ（行 B8 の実装の 6 つ目、Issue #1324）
 
