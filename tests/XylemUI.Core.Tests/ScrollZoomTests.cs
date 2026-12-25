@@ -172,14 +172,14 @@ public sealed class ScrollZoomTests(UiThreadFixture ui)
     /// - A container that zooms from 0.5 to 4, and two scenes whose containers do not zoom; their events are logged.
     ///
     /// Steps:
-    /// - On the first: a pan at (110, 50) by (0, −30) at 16 ms, which takes it, and (0, −10) at 32 ms; the pinch starts at 1.2 at
-    ///   40 ms and ends at 48 ms, and the pan ends; frames run.
+    /// - On the first: a pan at (110, 50) by (0, −20) every 8 ms to 32 ms, fast enough to fling, which takes it at the first; the
+    ///   pinch starts at 1.2 at 36 ms and ends at 40 ms, and the pan ends; frames run.
     /// - On the second: the same pan; the pinch starts at 1.2, moves to (110, 45) at 1.4, and ends; the pan ends at 300 ms.
     /// - On the third: a pan by (0, −5); the pinch starts at 1.2 and ends; the pan ends.
     ///
     /// Expected:
-    /// - The first: the factor 1.2 and the position (22, 22) after the pinch's start (the content's (110, 60) under (110, 50)), the
-    ///   same after the frames.
+    /// - The first: the factor 1.2 and the position (22, 82) after the pinch's start (the content's (110, 110) under (110, 50)),
+    ///   the same after the frames: the pan's end flings nothing, since the pinch ended its drag.
     /// - The second: the factor 1 and the position (0, 15); its log has three pan updates and no pinch event.
     /// - The third: the factor 1; its log has the pinch's start and end.
     /// </remarks>
@@ -189,11 +189,16 @@ public sealed class ScrollZoomTests(UiThreadFixture ui)
         {
             var zooms = new Scene(zooms: true);
             zooms.Draw();
-            Taken(zooms);
-            zooms.Touchpad(PointerInputKind.PinchStart, 110, 50, new Vector2(1.2f, 0), 40);
+            zooms.Touchpad(PointerInputKind.PanStart, 110, 50, default);
+            for (int ms = 8; ms <= 32; ms += 8)
+            {
+                zooms.Touchpad(PointerInputKind.PanUpdate, 110, 50, new Vector2(0, -20), ms);
+            }
+
+            zooms.Touchpad(PointerInputKind.PinchStart, 110, 50, new Vector2(1.2f, 0), 36);
             string pinched = zooms.Zoom();
-            zooms.Touchpad(PointerInputKind.PinchEnd, 110, 50, new Vector2(1.2f, 0), 48);
-            zooms.Touchpad(PointerInputKind.PanEnd, 110, 50, default, 48);
+            zooms.Touchpad(PointerInputKind.PinchEnd, 110, 50, new Vector2(1.2f, 0), 40);
+            zooms.Touchpad(PointerInputKind.PanEnd, 110, 50, default, 40);
             zooms.RunFrames();
 
             var scrolls = new Scene(zooms: false);
@@ -214,7 +219,7 @@ public sealed class ScrollZoomTests(UiThreadFixture ui)
             free.Touchpad(PointerInputKind.PinchEnd, 110, 50, new Vector2(1.2f, 0), 40);
             free.Touchpad(PointerInputKind.PanEnd, 110, 50, default, 40);
 
-            Assert.Equal(("1.2 22 22", "1.2 22 22"), (pinched, zooms.Zoom()));
+            Assert.Equal(("1.2 22 82", "1.2 22 82"), (pinched, zooms.Zoom()));
             Assert.Equal("1 0 15", scrolls.Zoom());
             Assert.Equal(3, scrolled.Count(static e => e.StartsWith("panupdate", StringComparison.Ordinal)));
             Assert.DoesNotContain(scrolled, static e => e.StartsWith("pinch", StringComparison.Ordinal));
