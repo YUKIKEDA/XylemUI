@@ -16,7 +16,8 @@ internal sealed class AppConnection : IAsyncDisposable
     /// </summary>
     public const int ProtocolVersion = 1;
 
-    // How long a probe waits for an app that is there: it accepts and greets off its UI thread, so a busy app answers too.
+    // How long a probe waits for an app that is there, to let it in and then to greet: it does both off its UI thread, so a busy app
+    // answers too.
     private static readonly TimeSpan ConnectLimit = TimeSpan.FromSeconds(1);
 
     // Longer than any command takes, and short enough to end when the app hangs.
@@ -58,22 +59,24 @@ internal sealed class AppConnection : IAsyncDisposable
         PipeOptions check = OperatingSystem.IsWindows() ? PipeOptions.None : PipeOptions.CurrentUserOnly;
         var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous | check);
         var reader = new StreamReader(pipe, Encoding.UTF8);
+        using var limit = new CancellationTokenSource(ConnectLimit, time);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(limit.Token, cancellation);
         try
         {
-            await pipe.ConnectAsync(ConnectLimit, cancellation);
-            string? line = IsOfUser(pipe, user)
-                ? await reader.ReadLineAsync(cancellation).AsTask().WaitAsync(ConnectLimit, time, cancellation)
-                : null;
+            await pipe.ConnectAsync(stop.Token);
+            limit.CancelAfter(ConnectLimit);
+            string? line = IsOfUser(pipe, user) ? await reader.ReadLineAsync(stop.Token) : null;
             if (line is not null && AppInfo.Read(line) is { } info)
             {
                 return new AppConnection(pipe, reader, info, time);
             }
         }
-        catch (Exception exception) when (exception is IOException or TimeoutException)
+        catch (Exception exception)
+            when (exception is IOException or OperationCanceledException && !cancellation.IsCancellationRequested)
         {
             // Nobody is there.
         }
-        catch (UnauthorizedAccessException)
+        catch
         {
             reader.Dispose();
             throw;

@@ -31,7 +31,8 @@ internal sealed class FakeApp : IAsyncDisposable
 
     public static string NewPrefix() => "xylemui-test-" + Guid.NewGuid().ToString("N")[..12] + "-";
 
-    public static AppFinder Finder(string prefix) => new(TimeProvider.System, prefix);
+    // On a clock that never passes, a slow machine loses no app. A test where nobody answers gives its own, and ends the wait.
+    public static AppFinder Finder(string prefix, HeldClock? clock = null) => new(clock ?? new HeldClock(), prefix);
 
     // As DevToolsServer opens it: the tool answers to a pipe of the user only.
     public static NamedPipeServerStream OpenPipe(string name) =>

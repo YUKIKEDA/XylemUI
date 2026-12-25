@@ -107,10 +107,10 @@ public sealed class AppFinderTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Two apps, and a pipe of the same prefix that is never accepted.
+    /// - Two apps, and a pipe of the same prefix that is never accepted, on a clock that the test holds.
     ///
     /// Steps:
-    /// - List the apps; end them and list again.
+    /// - List the apps, and let the clock pass when only the wait for the silent pipe is left; end them and list again.
     ///
     /// Expected:
     /// - The two, with their names and windows; then none.
@@ -120,18 +120,58 @@ public sealed class AppFinderTests
     public async Task List_HasTheAppsThatAnswer()
     {
         string prefix = FakeApp.NewPrefix();
-        AppFinder finder = FakeApp.Finder(prefix);
+        var clock = new HeldClock();
+        AppFinder finder = FakeApp.Finder(prefix, clock);
         await using var silent = FakeApp.OpenPipe(prefix + "5");
         await using (new FakeApp(prefix, 200, "Todo"))
         await using (new FakeApp(prefix, 30, "Counter"))
         {
-            IReadOnlyList<AppInfo> apps = await finder.ListAsync(TestContext.Current.CancellationToken);
+            IReadOnlyList<AppInfo> apps = await ListAsync();
 
             Assert.Equal([(30, "Counter"), (200, "Todo")], apps.Select(app => (app.Process, app.Name)));
             Assert.Equal(new AppWindow(1, "Main"), Assert.Single(apps[0].Windows));
         }
 
-        Assert.Empty(await finder.ListAsync(TestContext.Current.CancellationToken));
+        Assert.Empty(await ListAsync());
+
+        async Task<IReadOnlyList<AppInfo>> ListAsync()
+        {
+            CancellationToken stop = TestContext.Current.CancellationToken;
+            Task<IReadOnlyList<AppInfo>> list = finder.ListAsync(stop);
+            while (clock.Waiting > 1)
+            {
+                await Task.Delay(1, stop);
+            }
+
+            clock.Pass();
+            return await list;
+        }
+    }
+
+    /// <summary>
+    /// The wait for a pipe that takes no connection is as long as the clock given to it says, not the machine's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - No pipe of the name; a clock that the test holds.
+    ///
+    /// Steps:
+    /// - Connect; let the clock pass.
+    ///
+    /// Expected:
+    /// - One wait on the clock; then no connection, and no wait left.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [Fact]
+    public async Task Open_WaitsByTheClockItIsGiven()
+    {
+        var clock = new HeldClock();
+        Task<AppConnection?> open = AppConnection.TryOpenAsync(FakeApp.NewPrefix() + "10", clock, TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, clock.Waiting);
+        clock.Pass();
+        Assert.Null(await open);
+        Assert.Equal(0, clock.Waiting);
     }
 
     /// <summary>
@@ -140,7 +180,7 @@ public sealed class AppFinderTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Windows; an app whose pipe belongs to the user of the test.
+    /// - Windows; an app whose pipe belongs to the user of the test. The clock never passes, so only the owner can refuse.
     ///
     /// Steps:
     /// - Connect as the tool of LocalSystem, whose app it is not; connect as the user's own tool.
@@ -157,10 +197,11 @@ public sealed class AppFinderTests
         string prefix = FakeApp.NewPrefix();
         await using var app = new FakeApp(prefix, 10, "Todo");
         CancellationToken stop = TestContext.Current.CancellationToken;
+        var clock = new HeldClock();
 
-        Assert.Null(await AppConnection.TryOpenAsync(prefix + "10", TimeProvider.System, stop, LocalSystem));
+        Assert.Null(await AppConnection.TryOpenAsync(prefix + "10", clock, stop, LocalSystem));
         Assert.Empty(app.Requests);
-        await using AppConnection? own = await AppConnection.TryOpenAsync(prefix + "10", TimeProvider.System, stop);
+        await using AppConnection? own = await AppConnection.TryOpenAsync(prefix + "10", clock, stop);
         Assert.NotNull(own);
     }
 }
