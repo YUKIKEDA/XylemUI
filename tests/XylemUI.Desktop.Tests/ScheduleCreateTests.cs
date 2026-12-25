@@ -39,8 +39,8 @@ public sealed class ScheduleCreateTests
         scene.Drag(nine, (nine.X + 100, nine.Y - 48));
 
         Assert.Equal(
-            [At("", 9, 11, 1), At("", 9, 11, 1), At("", 9, 32.5, 1)],
-            asked.Select(static request => new Appointment<string>("", request.Draft.Title, request.Draft.Start, request.Draft.End))
+            [At(string.Empty, 9, 11, 1), At(string.Empty, 9, 11, 1), At(string.Empty, 9, 32.5, 1)],
+            asked.Select(static request => new Appointment<string>(string.Empty, request.Draft.Title, request.Draft.Start, request.Draft.End))
         );
         Assert.All(asked, static request => Assert.Equal((null, false, null), (request.Existing, request.Draft.AllDay, request.Draft.Category)));
         Assert.Empty(scene.Changes);
@@ -76,7 +76,7 @@ public sealed class ScheduleCreateTests
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal(
-            [new AppointmentDraft("", Day(2), Day(5), true, null), new AppointmentDraft("", Day(3), Day(4), true, null)],
+            [new AppointmentDraft(string.Empty, Day(2), Day(5), true, null), new AppointmentDraft(string.Empty, Day(3), Day(4), true, null)],
             asked.Select(static request => request.Draft)
         );
     }
@@ -161,8 +161,8 @@ public sealed class ScheduleCreateTests
 
         Assert.Equal(2, one);
         var existing = new AppointmentRequest<string>(a, new AppointmentDraft("a", a.Start, a.End, false, null));
-        Appointment<string> slot = At("", 9, 9.5, 1);
-        var created = new AppointmentRequest<string>(null, new AppointmentDraft("", slot.Start, slot.End, false, null));
+        Appointment<string> slot = At(string.Empty, 9, 9.5, 1);
+        var created = new AppointmentRequest<string>(null, new AppointmentDraft(string.Empty, slot.Start, slot.End, false, null));
         Assert.Equal([existing, existing, created, created], asked);
     }
 
@@ -209,8 +209,8 @@ public sealed class ScheduleCreateTests
         Assert.Contains("January 3, 2000", days, StringComparison.Ordinal);
         Assert.Contains("January 4, 2000", days, StringComparison.Ordinal);
         Assert.Equal(
-            [At("", 6, 7.5), At("", 7, 7.5, 1)],
-            asked.Select(static request => new Appointment<string>("", "", request.Draft.Start, request.Draft.End))
+            [At(string.Empty, 6, 7.5), At(string.Empty, 7, 7.5, 1)],
+            asked.Select(static request => new Appointment<string>(string.Empty, string.Empty, request.Draft.Start, request.Draft.End))
         );
     }
 

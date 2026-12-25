@@ -34,15 +34,18 @@ public static partial class Primitive
                 (_traced.Get() ?? _stretched.Get()) is { } at && at.AllDay == allDay ? at : (ScheduleRange?)null
             );
             Element layer = Elements
-                .Row(
-                    Elements.Show(Computed.Create(() => range.Get() is not null), () =>
-                        allDay ? RangeBar(range) : Elements.Row().For(_dates, static date => date, date => RangeDay(range, date.Get()))
-                    )
-                )
+                .Row(Elements.Show(Computed.Create(() => range.Get() is not null), () => allDay ? RangeBar(range) : RangeDays(range)))
                 .HitTestVisible(false);
             Fill(layer.Node);
             _tree.SetPartAccessibility(layer.Node, new AccessibilityInfo { Excluded = true });
             return layer;
+        }
+
+        private Element RangeDays(Computed<ScheduleRange?> range)
+        {
+            Element days = Elements.Row().For(_dates, static date => date, date => RangeDay(range, date.Get()));
+            Fill(days.Node);
+            return days;
         }
 
         private Element RangeDay(Computed<ScheduleRange?> range, DateOnly date)
