@@ -71,7 +71,7 @@ public static partial class Fluent
             {
                 ColumnWidth = given.ColumnWidth ?? ColumnWidth,
                 ScrollBars = given.ScrollBars ?? ScrollBarOptions(),
-                DressColumn = Dress,
+                DressColumn = (column, _) => Dress(column),
             };
         }
 
