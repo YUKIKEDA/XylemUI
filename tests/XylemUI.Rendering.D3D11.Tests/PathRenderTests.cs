@@ -775,10 +775,16 @@ public sealed class PathRenderTests(UiThreadFixture ui)
         Color[] pixels = Draw(write);
         float[] shares = reference.Coverage(Width, Height);
         var differences = new List<float>();
+        int worst = 0;
+        float largest = 0;
         for (int i = 0; i < pixels.Length; i++)
         {
             float difference = Math.Abs(pixels[i].R - (shares[i] * 255));
-            Assert.True(difference <= tolerance + 0.5f, $"pixel ({i % Width}, {i / Width}): expected {shares[i] * 255}, got {pixels[i].R}");
+            if (difference > largest)
+            {
+                (worst, largest) = (i, difference);
+            }
+
             if (shares[i] is > 0.001f and < 0.999f)
             {
                 differences.Add(difference);
@@ -786,7 +792,12 @@ public sealed class PathRenderTests(UiThreadFixture ui)
         }
 
         differences.Sort();
-        Assert.True(differences.Count > 0 && differences[differences.Count * 95 / 100] <= 9.7f);
+        Assert.NotEmpty(differences);
+        float most = differences[differences.Count * 95 / 100];
+        Assert.True(
+            largest <= tolerance + 0.5f && most <= 9.7f,
+            $"95 % are within {most}; pixel ({worst % Width}, {worst / Width}): expected {shares[worst] * 255}, got {pixels[worst].R}"
+        );
         return pixels;
     }
 

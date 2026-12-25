@@ -672,11 +672,18 @@ internal static class QuadShaders
             #ifdef PATH
             // The integral of clamp(v, 0, 1) from 0 to u.
             float PathStep(float u) { return u <= 0 ? 0 : (u < 1 ? u * u * 0.5 : u - 0.5); }
-            // One point in each of 32 rows and columns of a pixel: the rows in order, the columns in the order of reversed bits.
+            // One point in each of 32 rows and columns of a pixel: the rows in order, the columns in the order a search found to count a straight
+            // edge and a thin band nearest to their areas at every angle (design, "How a path is drawn"). In sixteenths, less a quarter.
             static const float4 PathColumns[8] =
             {
-                float4(0, 8, 4, 12), float4(2, 10, 6, 14), float4(1, 9, 5, 13), float4(3, 11, 7, 15),
-                float4(0.5, 8.5, 4.5, 12.5), float4(2.5, 10.5, 6.5, 14.5), float4(1.5, 9.5, 5.5, 13.5), float4(3.5, 11.5, 7.5, 15.5),
+                float4(6, 0, 10, 4),
+                float4(13, 15.5, 9, 3),
+                float4(6.5, 12.5, 1.5, 10.5),
+                float4(13.5, 8, 2.5, 5.5),
+                float4(11.5, 1, 15, 7),
+                float4(3.5, 9.5, 12, 5),
+                float4(14.5, 0.5, 7.5, 2),
+                float4(11, 4.5, 14, 8.5),
             };
             // An edge of the cell in the pixel's coordinates, and whether it starts or ends on the left side the cell's turns are counted
             // from: PathCells cuts edges exactly there.
@@ -703,7 +710,7 @@ internal static class QuadShaders
             // The share of a pixel inside the path, from the edges of its cell. The mean of the turns around the points of the pixel is a sum
             // of areas, exact for straight edges, and is the share while the turns stay in 0 and 1, or in 0 and -1. That is so when no row
             // of the pixel crosses two edges and the turns around its corners are such; other pixels count 32 points, and use the count
-            // when the turns around these are not (design, "How a path is drawn").
+            // when the turns around these are not, corrected by the sum (design, "How a path is drawn").
             float PathCoverage(float2 corner, float2 unit, float left, uint start, uint count, int turns, bool evenOdd, bool aliased)
             {
                 float sum = turns;
@@ -772,16 +779,29 @@ internal static class QuadShaders
                     int4 lowest = 0;
                     int4 highest = 0;
                     float inside = 0;
+                    float3 moments = 0;
                     [unroll]
                     for (k = 0; k < 8; k++)
                     {
                         lowest = min(lowest, around[k]);
                         highest = max(highest, around[k]);
-                        inside += dot(float4(evenOdd ? (around[k] & 1) != 0 : around[k] != 0), 1);
+                        float4 within = float4(evenOdd ? (around[k] & 1) != 0 : around[k] != 0);
+                        float4 turning = float4(around[k]);
+                        inside += dot(within, 1);
+                        moments += float3(dot(turning, 1), dot(turning, turning), dot(turning, within));
                     }
                     least = min(min(lowest.x, lowest.y), min(lowest.z, lowest.w));
                     most = max(max(highest.x, highest.y), max(highest.z, highest.w));
-                    if (most - least > 1) { share = inside / 32; }
+                    if (most - least > 1)
+                    {
+                        // The points' mean of the turns is off from the exact sum by a known amount; what the shares owe of it is the
+                        // slope of a line through the points' (turns, inside). Points that all have the same turns have no line, and are right.
+                        moments /= 32;
+                        inside /= 32;
+                        float spread = moments.y - moments.x * moments.x;
+                        float slope = spread > 0.001 ? (moments.z - moments.x * inside) / spread : 0;
+                        share = saturate(inside + slope * (sum - moments.x));
+                    }
                 }
                 return share;
             }

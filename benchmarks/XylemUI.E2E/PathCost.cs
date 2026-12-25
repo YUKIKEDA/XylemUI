@@ -19,7 +19,8 @@ namespace XylemUI.E2E;
 //   none                     500 boxes and no path
 // A frame is timed in three parts: the points (the app's work), the list (the commands), and the draw (the renderer's CPU work, with the
 // cells of the shapes that changed); the GPU's time is from its own clock. With each the median and the 95th percentile, the bytes a
-// frame allocates, and the bytes of the cells kept.
+// frame allocates, and the bytes of the cells kept. Before the frames, the draw of the first path of the process is timed, which compiles
+// the paths' shaders, and that of the first one in a clip; each is drawn again, to tell what the compiling was.
 // `paths machine` writes what the figures of another computer need: its GPUs in their order, each with its driver, whether it runs on its
 // battery, its processor, and its screens. --adapter takes one of those GPUs. Neither writes a name of the computer, of its user, or a path.
 internal static unsafe class PathCost
@@ -45,8 +46,9 @@ internal static unsafe class PathCost
 
         using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(1920, 1200, warp, (IDXGIAdapter*)gpu1.Get());
         renderer.StartMeasuringFrames();
-        var shapes = new Shapes(scene);
         var list = new DisplayList();
+        TimeFirstPaths(report, renderer, list);
+        var shapes = new Shapes(scene);
         List<double> points = [];
         List<double> writes = [];
         List<double> draws = [];
@@ -93,6 +95,47 @@ internal static unsafe class PathCost
         report.Number("edges", (long)PathCellBuilder.Shared.EdgeCount);
         report.Number("kept_bytes", PathCellBuilder.Shared.Bytes);
         return 0;
+    }
+
+    // The first frame draws a rectangle in a clip and no path, so that the shaders of the other commands are there.
+    private static void TimeFirstPaths(Report report, D3D11Renderer renderer, DisplayList list)
+    {
+        PathGeometry triangle = PathGeometry.Parse("M0 0L16 0L0 16Z");
+        _ = Draw(path: false, clipped: true);
+        report.Number("first_path_ms", Draw(path: true, clipped: false));
+        report.Number("second_path_ms", Draw(path: true, clipped: false));
+        report.Number("first_path_in_clip_ms", Draw(path: true, clipped: true));
+        report.Number("second_path_in_clip_ms", Draw(path: true, clipped: true));
+
+        double Draw(bool path, bool clipped)
+        {
+            list.Reset(1);
+            if (clipped)
+            {
+                list.PushClip(0, 0, 12, 12, default);
+            }
+
+            list.FillRect(0, 0, 16, 16, Color.FromRgb(0x404040));
+            if (path)
+            {
+                list.FillPath(triangle, Color.FromRgb(0xCC3333));
+            }
+
+            if (clipped)
+            {
+                list.Pop();
+            }
+
+            long start = Stopwatch.GetTimestamp();
+            renderer.Draw(list, Color.FromRgb(0x202020));
+            double time = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+
+            // Waits for the GPU, so that the next draw starts on an idle one, and takes the frame's times off the queue.
+            _ = renderer.ReadPixel(0, 0);
+            while (renderer.TryReadGpuMilliseconds(out _)) { }
+
+            return time;
+        }
     }
 
     // Writes the computer's parts, and returns the number of its GPUs.

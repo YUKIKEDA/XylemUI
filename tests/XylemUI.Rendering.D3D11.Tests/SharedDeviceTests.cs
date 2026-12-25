@@ -18,15 +18,15 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
 
     /// <summary>
     /// A second renderer on the device of the first calls <c>D3DCompile</c> 0 times, also when it draws a command in a state, whose
-    /// shader is compiled with the device's resources, and paths, whose shaders are compiled when the first renderer draws one.
+    /// shader is compiled with the device's resources, and paths, whose shaders are compiled for the first path or after the first frame.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - The resources of a WARP device; their shaders and those of the tests before are made, so that no thread compiles.
     ///
     /// Steps:
-    /// - Create a renderer that borrows them and draw a rectangle and a path inside a clip, and a path outside. Read the number of compiles. Create a second one,
-    ///   draw the same, and read it again.
+    /// - Create a renderer that borrows them, and draw a rectangle and a path inside a clip, and a path outside. Read the number of
+    ///   compiles. Create a second one, draw the same, and read it again.
     ///
     /// Expected:
     /// - The number is above 0 and did not change. Both renderers drew on the resources' device and drew the rectangle.
@@ -191,10 +191,11 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A Windows host whose windows draw on WARP, with one hidden window; the threads that compile shaders ended.
+    /// - A Windows host whose windows draw on WARP, with one hidden window; the threads that compile shaders ended. The window drew
+    ///   paths, whose shaders are compiled by the first path of the device.
     ///
     /// Steps:
-    /// - Open a second hidden window, and draw a rectangle in each.
+    /// - Open a second hidden window, and draw rectangles and paths in it.
     ///
     /// Expected:
     /// - The two renderers hold the same device, and <c>D3DCompile</c> ran no more times than before the second. Each drew.
@@ -208,12 +209,12 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
             using IPlatformWindow first = app.OpenWindow(firstCore, Hidden("first"));
             D3D11Renderer firstRenderer = ((Win32PlatformWindow)first).Renderer;
             Assert.True(SpinWait.SpinUntil(static () => StatedShaders.Compiling == 0, TimeSpan.FromSeconds(30)), "A thread still compiles a shader.");
+            Draw(firstRenderer, Red, x: 0);
             int compiles = ShaderCompiler.Compiles;
 
             using var secondCore = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             using IPlatformWindow second = app.OpenWindow(secondCore, Hidden("second"));
             D3D11Renderer secondRenderer = ((Win32PlatformWindow)second).Renderer;
-            Draw(firstRenderer, Red, x: 0);
             Draw(secondRenderer, Blue, x: 0);
 
             Assert.True(compiles > 0);
