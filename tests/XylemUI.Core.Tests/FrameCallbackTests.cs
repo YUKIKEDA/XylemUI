@@ -281,6 +281,7 @@ public sealed class FrameCallbackTests(UiThreadFixture ui)
                 scene.Frame(16);
             }
 
+            PerformanceAssert.EndBackgroundGc();
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 100; i++)
             {

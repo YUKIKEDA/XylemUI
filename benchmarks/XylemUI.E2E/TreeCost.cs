@@ -30,6 +30,9 @@ namespace XylemUI.E2E;
 //      In a tree of 100 closed roots whose first has 100 children of 99 children each (10,000 nodes below it), tree::ExpandSubtree
 //      on it (bound to Control+E in the scene), which opens it and its 100 children, and tree::CollapseAll (Control+W), by turns
 //      (expand_subtree, collapse_all).
+//      The tree of 1,000 closed roots whose first has 10,000 children with linked checks and a function of the nodes that can be
+//      chosen, which the tree follows: Right on the first, and Left, by turns (open_10k_enabled, close_10k_enabled; #1646), and the
+//      first Right in 20 trees of their own, which reads the 10,000 children (first_open_10k_enabled).
 //   3. The checks (measure 5; 100 roots whose first, open, has 10,000 children, with linked checks): Space on the parent, which
 //      checks or clears it and its 10,000 children by turns (check_parent); Space on its first child while nothing else is checked
 //      (check_child), and while the parent and all its children are (check_child_full: the press clears the child and the parent,
@@ -52,9 +55,12 @@ internal static class TreeCost
     private const int HeavyWarm = 20;
     private const float RowHeight = 20;
 
-    // For a profile: the one part to run (keys, scale, big, series, subtree, checks, unlinked, or chain), and how many times the steps.
+    // For a profile: the one part to run (keys, scale, big, enabled, series, subtree, checks, unlinked, chain, or nodes), and how many times the steps.
     private static string? _part;
     private static int _repeat = 1;
+
+    // The calls of the function of the nodes that can be chosen, which the enabled part counts per step (#1646).
+    private static long _enabledCalls;
 
     private static int Steps => 1_000 * _repeat;
 
@@ -90,6 +96,28 @@ internal static class TreeCost
             double rowBytes = MakeRowBytes(report, scene, "big_");
             Turns(report, scene, "open_10k", Key.Right, "close_10k", Key.Left, HeavySteps, HeavyWarm, rowBytes, expectFocus: 0);
             scene.CheckOpen(0);
+        }
+
+        if (Part("enabled"))
+        {
+            // The tree of "big" with linked checks and a function of the nodes that can be chosen (#1646).
+            using var scene = new TreeScene(wideRoots, big, open: [], checks: true, enabled: CountedEnabled);
+            double rowBytes = MakeRowBytes(report, scene, "enabled_");
+            Turns(
+                report,
+                scene,
+                "open_10k_enabled",
+                Key.Right,
+                "close_10k_enabled",
+                Key.Left,
+                HeavySteps,
+                HeavyWarm,
+                rowBytes,
+                expectFocus: 0,
+                countsEnabled: true
+            );
+            scene.CheckOpen(0);
+            FirstOpens(report, wideRoots, big, rowBytes);
         }
 
         if (Part("series"))
@@ -436,9 +464,11 @@ internal static class TreeCost
         int warm,
         double rowBytes,
         int expectFocus,
-        KeyModifiers modifiers = KeyModifiers.None
+        KeyModifiers modifiers = KeyModifiers.None,
+        bool countsEnabled = false
     )
     {
+        long[] calls = new long[2];
         scene.Key(Key.Home, KeyModifiers.None);
         scene.ScrollTo(0);
         scene.Settle();
@@ -447,19 +477,58 @@ internal static class TreeCost
         for (int i = -warm; two.Inside.Count + two.Made.Count < count; i++)
         {
             bool forward = (i & 1) == 0;
+            long before = _enabledCalls;
             Stage stage = scene.Step(() => scene.Key(forward ? firstKey : secondKey, modifiers));
             if (i >= 0)
             {
                 (forward ? one : two).Add(stage);
+                calls[forward ? 0 : 1] += _enabledCalls - before;
             }
         }
 
         scene.CheckFocus(expectFocus, selected: 1);
-        foreach ((string name, Tally tally) in new[] { (first, one), (second, two) })
+        foreach ((string name, Tally tally, long called) in new[] { (first, one, calls[0]), (second, two, calls[1]) })
         {
             tally.Inside.Write(report, name);
             tally.Made.Write(report, name + "_making", rowBytes);
+            if (countsEnabled)
+            {
+                report.Number(name + "_is_enabled_calls", (double)called / (tally.Inside.Count + tally.Made.Count));
+            }
         }
+    }
+
+    // All nodes can be chosen but one, which is never read; each call is counted.
+    private static bool CountedEnabled(int k)
+    {
+        _enabledCalls++;
+        return k != 100_005;
+    }
+
+    // The first open of the root with 10,000 children, each in a scene of its own with linked checks and a function of the nodes that
+    // can be chosen: the step that reads the children (first_open_10k_enabled).
+    private static void FirstOpens(Report report, int[] roots, Dictionary<int, int[]> children, double rowBytes)
+    {
+        int count = 20 * _repeat;
+        var tally = new Tally(count);
+        long calls = 0;
+        for (int i = -3; i < count; i++)
+        {
+            using var scene = new TreeScene(roots, children, open: [], checks: true, enabled: CountedEnabled);
+            scene.Key(Key.Home, KeyModifiers.None);
+            scene.Settle();
+            long before = _enabledCalls;
+            Stage stage = scene.Step(() => scene.Key(Key.Right, KeyModifiers.None));
+            if (i >= 0)
+            {
+                tally.Add(stage);
+                calls += _enabledCalls - before;
+            }
+        }
+
+        tally.Inside.Write(report, "first_open_10k_enabled");
+        report.Number("first_open_10k_enabled_is_enabled_calls", (double)calls / count);
+        tally.Made.Write(report, "first_open_10k_enabled_making", rowBytes);
     }
 
     // Space on a row by turns: the row is the downs-th below the first; after an odd number the set holds the keys given.
@@ -687,7 +756,8 @@ internal static class TreeCost
             bool checks = false,
             bool linked = true,
             bool sticky = false,
-            Func<int, IReadOnlySignal<IReadOnlyList<int>>?>? listOf = null
+            Func<int, IReadOnlySignal<IReadOnlyList<int>>?>? listOf = null,
+            Func<int, bool>? enabled = null
         )
         {
             foreach ((int k, int[] list) in children)
@@ -714,6 +784,7 @@ internal static class TreeCost
                             Checked = _checked,
                             LinkChecks = linked,
                             StickyAncestors = sticky,
+                            IsEnabled = enabled,
                         };
                         _box = Tree(
                                 Signal.Create<IReadOnlyList<int>>(roots),
