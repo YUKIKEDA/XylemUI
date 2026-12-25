@@ -176,6 +176,7 @@ public sealed class ColorTests
             .. "icc!"u8,
         ];
 
+        PerformanceAssert.EndBackgroundGc();
         long before = GC.GetAllocatedBytesForCurrentThread();
         ColorInfo color = ColorReader.Read(webp, ImageFormat.WebP);
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;

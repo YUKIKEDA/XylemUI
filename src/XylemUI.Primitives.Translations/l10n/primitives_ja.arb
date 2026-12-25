@@ -87,6 +87,8 @@
   "@dialogLabel": {"x-xylem-flutter": "material"},
   "drawerLabel": "ナビゲーション メニュー",
   "@drawerLabel": {"x-xylem-flutter": "material"},
+  "emojiPickerRecentLabel": "最近使ったもの",
+  "emojiPickerSearchHint": "絵文字を検索",
   "fieldRequiredError": "この項目は必須です。",
   "firstPageTooltip": "最初のページ",
   "@firstPageTooltip": {"x-xylem-flutter": "material"},

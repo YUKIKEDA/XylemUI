@@ -7,6 +7,23 @@
     neither the build's runtimeconfig.json nor a JIT run. An app that keeps the value text under NativeAOT sets
     XylemUIRecordValueTextSupport to true.
   -->
+  <!--
+    The generator that comes with the package intercepts each call of Signal.Create and Signal.CreateList (design §2.13,
+    "ホットリロード", row H1a), and the compiler takes interceptors only from the namespaces listed here.
+  -->
+  <PropertyGroup>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);XylemUI.Generated</InterceptorsNamespaces>
+  </PropertyGroup>
+  <!--
+    A NativeAOT publish turns the switch of the signals a hot reload keeps off, as it does the records' value text, so that ILC
+    takes KeptSignals.IsActive as false and leaves out the interceptors' other branch, the keys' text, and the tables. A NativeAOT
+    app cannot apply updates anyway (MetadataUpdater.IsSupported is false there).
+  -->
+  <Target Name="XylemUITurnOffKeptSignals" BeforeTargets="PrepareForILLink" Condition="'$(PublishAot)' == 'true'">
+    <ItemGroup>
+      <RuntimeHostConfigurationOption Include="XylemUI.HotReload.IsSupported" Value="false" Trim="true" />
+    </ItemGroup>
+  </Target>
   <Target
     Name="XylemUITurnOffRecordValueText"
     BeforeTargets="PrepareForILLink"
@@ -14,6 +31,65 @@
   >
     <ItemGroup>
       <RuntimeHostConfigurationOption Include="XylemUI.RecordValueText.IsSupported" Value="false" Trim="true" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    A publish turns the developer tools' switch off (design §12.6, "普通の発行から外す"): an app keeps the line DevTools.Enable() in its
+    Main, and what it ships neither inspects itself nor takes input from another program. Under NativeAOT the item becomes one of ILC's
+    feature settings, and ILC leaves the tools out. It is added while the publish lists its files or, if that comes first, before
+    PrepareForILLink, so the build's own runtimeconfig.json, which a run from the IDE or dotnet run reads, does not have it. An app
+    that keeps the tools in a publish sets XylemUIDevToolsSupport to true.
+  -->
+  <Target
+    Name="XylemUITurnOffDevTools"
+    AfterTargets="ComputeResolvedFilesToPublishList"
+    BeforeTargets="PrepareForILLink"
+    Condition="'$(XylemUIDevToolsSupport)' != 'true'"
+  >
+    <ItemGroup>
+      <RuntimeHostConfigurationOption Include="XylemUI.DevTools.IsSupported" Value="false" Trim="true" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    A publish without NativeAOT copies the build's runtimeconfig.json, so it gets one of its own, made by the SDK's task as the SDK
+    makes the build's (Microsoft.NET.Sdk.targets, GenerateBuildRuntimeConfigurationFiles), with the switch above in it.
+  -->
+  <Target
+    Name="XylemUIWritePublishRuntimeConfig"
+    AfterTargets="XylemUITurnOffDevTools"
+    DependsOnTargets="ComputeResolvedFilesToPublishList"
+    Condition="'$(XylemUIDevToolsSupport)' != 'true' and '$(PublishAot)' != 'true' and '$(GenerateRuntimeConfigurationFiles)' == 'true'"
+  >
+    <PropertyGroup>
+      <_XylemUIPublishRuntimeConfig>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'xylemui-publish', '$(ProjectRuntimeConfigFileName)'))</_XylemUIPublishRuntimeConfig>
+    </PropertyGroup>
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(_XylemUIPublishRuntimeConfig)'))" />
+    <GenerateRuntimeConfigurationFiles
+      AssetsFilePath="$(ProjectAssetsFile)"
+      TargetFramework="$(TargetFramework)"
+      TargetFrameworkMoniker="$(TargetFrameworkMoniker)"
+      RuntimeConfigPath="$(_XylemUIPublishRuntimeConfig)"
+      RuntimeIdentifier="$(RuntimeIdentifier)"
+      PlatformLibraryName="$(MicrosoftNETPlatformLibrary)"
+      RuntimeFrameworks="@(RuntimeFramework)"
+      RollForward="$(RollForward)"
+      UserRuntimeConfig="$(UserRuntimeConfig)"
+      HostConfigurationOptions="@(RuntimeHostConfigurationOption)"
+      AdditionalProbingPaths="@(AdditionalProbingPath)"
+      IsSelfContained="$(SelfContained)"
+      WriteIncludedFrameworks="$(SelfContained)"
+      GenerateRuntimeConfigDevFile="false"
+      AlwaysIncludeCoreFramework="$(AlwaysIncludeCoreFrameworkInRuntimeConfig)"
+    />
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="$(ProjectRuntimeConfigFilePath)" />
+      <ResolvedFileToPublish Include="$(_XylemUIPublishRuntimeConfig)">
+        <RelativePath>$(ProjectRuntimeConfigFileName)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+      <FileWrites Include="$(_XylemUIPublishRuntimeConfig)" />
     </ItemGroup>
   </Target>
 </Project>
