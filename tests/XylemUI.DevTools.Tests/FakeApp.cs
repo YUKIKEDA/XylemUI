@@ -29,6 +29,9 @@ internal sealed class FakeApp : IAsyncDisposable
     // The requests, in the order they came.
     public List<JsonElement> Requests { get; } = [];
 
+    // What it does now, for a test that waited in vain.
+    public string Doing { get; private set; } = "starts";
+
     public static string NewPrefix() => "xylemui-test-" + Guid.NewGuid().ToString("N")[..12] + "-";
 
     // On a clock that never passes, a slow machine loses no app. A test where nobody answers gives its own, and ends the wait.
@@ -64,6 +67,7 @@ internal sealed class FakeApp : IAsyncDisposable
                 next = null;
                 try
                 {
+                    Doing = "waits for a connection";
                     await current.WaitForConnectionAsync(_stop.Token);
 
                     // Before this one closes, as the app does: the pipe is there at any time.
@@ -88,7 +92,9 @@ internal sealed class FakeApp : IAsyncDisposable
 
     private async Task AnswerAsync(NamedPipeServerStream pipe)
     {
+        Doing = "greets";
         await pipe.WriteAsync(Encoding.UTF8.GetBytes(_greeting + "\n"), _stop.Token);
+        Doing = "waits for a request, or for the tool to leave";
         using var reader = new StreamReader(pipe, Encoding.UTF8, leaveOpen: true);
         while (await reader.ReadLineAsync(_stop.Token) is { } line)
         {

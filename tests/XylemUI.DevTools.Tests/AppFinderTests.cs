@@ -126,13 +126,13 @@ public sealed class AppFinderTests
         await using (new FakeApp(prefix, 200, "Todo"))
         await using (new FakeApp(prefix, 30, "Counter"))
         {
-            IReadOnlyList<AppInfo> apps = await ListAsync();
+            IReadOnlyList<AppInfo> apps = await Step.EndsAsync("the list of the two apps", ListAsync());
 
             Assert.Equal([(30, "Counter"), (200, "Todo")], apps.Select(app => (app.Process, app.Name)));
             Assert.Equal(new AppWindow(1, "Main"), Assert.Single(apps[0].Windows));
         }
 
-        Assert.Empty(await ListAsync());
+        Assert.Empty(await Step.EndsAsync("the list without the apps", ListAsync()));
 
         async Task<IReadOnlyList<AppInfo>> ListAsync()
         {
@@ -170,7 +170,7 @@ public sealed class AppFinderTests
 
         Assert.Equal(1, clock.Waiting);
         clock.Pass();
-        Assert.Null(await open);
+        Assert.Null(await Step.EndsAsync("the connection", open));
         Assert.Equal(0, clock.Waiting);
     }
 
@@ -199,9 +199,9 @@ public sealed class AppFinderTests
         CancellationToken stop = TestContext.Current.CancellationToken;
         var clock = new HeldClock();
 
-        Assert.Null(await AppConnection.TryOpenAsync(prefix + "10", clock, stop, LocalSystem));
+        Assert.Null(await Step.EndsAsync("the other user's connection", AppConnection.TryOpenAsync(prefix + "10", clock, stop, LocalSystem), app));
         Assert.Empty(app.Requests);
-        await using AppConnection? own = await AppConnection.TryOpenAsync(prefix + "10", clock, stop);
+        await using AppConnection? own = await Step.EndsAsync("the user's connection", AppConnection.TryOpenAsync(prefix + "10", clock, stop), app);
         Assert.NotNull(own);
     }
 }
