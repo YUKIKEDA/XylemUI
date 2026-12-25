@@ -267,8 +267,9 @@ internal sealed partial class WindowFrames
     public void RunFrame()
     {
         // A callback the scheduler held when the window was hidden, or a frame the window's timer runs during a drag: nothing runs,
-        // not even the clock is read, and the frame is run when the window is back.
-        if (!_visible)
+        // not even the clock is read, and the frame is run when the window is back. The frame of a picture the developer tools ask for
+        // runs, and is not presented (CaptureNextFrame).
+        if (!_visible && !(DevToolsSupport.IsSupported && _capture is not null))
         {
             _frameWanted = true;
             return;
@@ -376,9 +377,9 @@ internal sealed partial class WindowFrames
         }
 
         // Before the present, after which the back buffer has no defined content. A publish without the developer tools leaves it out.
-        if (DevToolsSupport.IsSupported && _capture is not null)
+        if (DevToolsSupport.IsSupported && _capture is not null && !ReadCapture())
         {
-            ReadCapture();
+            return;
         }
 
         // A frame the target could not hold (a GPU buffer over its limit) is not presented: the window keeps its last picture, and
@@ -828,19 +829,24 @@ internal sealed partial class WindowFrames
 
     /// <summary>
     /// Asks for a frame that builds and draws the window and its popups again, and gives its picture before it is presented: the
-    /// developer tools' screenshot (design §12.6). A window that is hidden gives it when it shows again.
+    /// developer tools' screenshot (design §12.6). A window that is hidden or minimized runs the frame at once, inside the call, and
+    /// does not present it: its tree and its target keep the size they had when it showed, which it has again when it is restored, as a
+    /// size message of the minimizing changes neither.
     /// </summary>
     /// <param name="captured">Takes the picture, on the UI thread, inside the frame.</param>
     internal void CaptureNextFrame(FrameCaptured captured)
     {
         _capture += captured;
         _tree.MarkRootsToBuild();
-        _tree.NoteWork();
+        if (!_visible)
+        {
+            RunFrame();
+        }
     }
 
-    // Out of line: a frame draws without it.
+    // Returns whether the frame goes on to its present: not while the window does not show. Out of line: a frame draws without it.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private void ReadCapture()
+    private bool ReadCapture()
     {
         FrameCaptured captured = _capture!;
         _capture = null;
@@ -848,11 +854,20 @@ internal sealed partial class WindowFrames
         {
             // The target could not hold the frame, and may hold no later one either: whoever asked is told now that there is no picture.
             captured(null, 0, 0);
-            return;
+        }
+        else
+        {
+            Color[]? pixels = _target.ReadBack(out int width, out int height);
+            captured(pixels, width, height);
         }
 
-        Color[]? pixels = _target.ReadBack(out int width, out int height);
-        captured(pixels, width, height);
+        if (!_visible)
+        {
+            // The frame took the tree's changes, and nobody saw them: the window draws all of it again when it shows.
+            _tree.MarkRootsToBuild();
+        }
+
+        return _visible;
     }
 
     /// <summary>
