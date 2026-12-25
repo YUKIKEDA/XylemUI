@@ -1,0 +1,232 @@
+namespace XylemUI.Primitives;
+
+/// <summary>
+/// The places of the appointments of a schedule in the days it shows (design §13.1, "予定表", "日と週の格子"): the ones of whole days and of
+/// 24 hours or more in rows of their own, and the others in the grid of the hours, the ones that overlap side by side in equal widths.
+/// </summary>
+/// <typeparam name="TKey">The type of an appointment's key.</typeparam>
+internal sealed class ScheduleLayout<TKey>
+    where TKey : notnull
+{
+    private const int DayMinutes = 24 * 60;
+
+    private ScheduleLayout(IReadOnlyList<DateOnly> dates, ScheduleSegment<TKey>[] allDay, int allDayRows, ScheduleSegment<TKey>[][] timed) =>
+        (Dates, AllDay, AllDayRows, Timed) = (dates, allDay, allDayRows, timed);
+
+    /// <summary>
+    /// Gets the days shown, in their order.
+    /// </summary>
+    public IReadOnlyList<DateOnly> Dates { get; }
+
+    /// <summary>
+    /// Gets the boxes of the all-day row, by their first day.
+    /// </summary>
+    public ScheduleSegment<TKey>[] AllDay { get; }
+
+    /// <summary>
+    /// Gets how many rows the boxes of the all-day row take.
+    /// </summary>
+    public int AllDayRows { get; }
+
+    /// <summary>
+    /// Gets each day's boxes in the grid of the hours, by their start.
+    /// </summary>
+    public ScheduleSegment<TKey>[][] Timed { get; }
+
+    /// <summary>
+    /// Places the appointments.
+    /// </summary>
+    /// <param name="appointments">The appointments; one outside the days is left out.</param>
+    /// <param name="dates">The days shown, in their order, at least one.</param>
+    /// <param name="leastMinutes">The least minutes a box covers, so that a short appointment can be read and pressed.</param>
+    /// <returns>The places.</returns>
+    /// <exception cref="ArgumentException">Two appointments have one key, or one ends before it starts.</exception>
+    public static ScheduleLayout<TKey> Create(IReadOnlyList<Appointment<TKey>> appointments, IReadOnlyList<DateOnly> dates, int leastMinutes)
+    {
+        var keys = new HashSet<TKey>(appointments.Count);
+        var allDay = new List<ScheduleSegment<TKey>>();
+        var timed = new List<ScheduleSegment<TKey>>[dates.Count];
+        for (int day = 0; day < timed.Length; day++)
+        {
+            timed[day] = [];
+        }
+
+        foreach (Appointment<TKey> appointment in appointments)
+        {
+            Check(appointment, keys);
+            if (appointment.AllDay || appointment.End - appointment.Start >= TimeSpan.FromDays(1))
+            {
+                AddDays(allDay, appointment, dates);
+                continue;
+            }
+
+            for (int day = 0; day < timed.Length; day++)
+            {
+                AddHours(timed[day], appointment, dates[day], day, leastMinutes);
+            }
+        }
+
+        var columns = new ScheduleSegment<TKey>[timed.Length][];
+        for (int day = 0; day < timed.Length; day++)
+        {
+            columns[day] = InOrder(timed[day]);
+            ShareColumns(columns[day]);
+        }
+
+        ScheduleSegment<TKey>[] rows = InOrder(allDay);
+        return new ScheduleLayout<TKey>(dates, rows, StackRows(rows), columns);
+    }
+
+    private static void Check(Appointment<TKey> appointment, HashSet<TKey> keys)
+    {
+        if (!keys.Add(appointment.Key))
+        {
+            throw new ArgumentException($"Two appointments of a schedule have the key {appointment.Key}.");
+        }
+
+        bool ends = appointment.AllDay ? appointment.End.Date >= appointment.Start.Date : appointment.End >= appointment.Start;
+        if (!ends)
+        {
+            throw new ArgumentException($"The appointment of the key {appointment.Key} ends before it starts.");
+        }
+    }
+
+    // The box of an appointment of whole days, from the first day shown that it covers to the last.
+    private static void AddDays(List<ScheduleSegment<TKey>> segments, Appointment<TKey> appointment, IReadOnlyList<DateOnly> dates)
+    {
+        var from = DateOnly.FromDateTime(appointment.Start);
+        var last = DateOnly.FromDateTime(appointment.End);
+        if (last > from && (appointment.AllDay || appointment.End.TimeOfDay == TimeSpan.Zero))
+        {
+            last = last.AddDays(-1);
+        }
+
+        int first = -1;
+        int end = -1;
+        for (int day = 0; day < dates.Count; day++)
+        {
+            if (dates[day] >= from && dates[day] <= last)
+            {
+                first = first < 0 ? day : first;
+                end = day;
+            }
+        }
+
+        if (first >= 0)
+        {
+            segments.Add(
+                new ScheduleSegment<TKey>(appointment, first, end - first + 1, 0, 0, 0, 1, from < dates[first], last > dates[end])
+            );
+        }
+    }
+
+    // The box of the part of an appointment in one day.
+    private static void AddHours(List<ScheduleSegment<TKey>> segments, Appointment<TKey> appointment, DateOnly date, int day, int least)
+    {
+        // Counted from the day's midnight and not to the next one, which the last day of DateTime does not have.
+        DateTime midnight = date.ToDateTime(TimeOnly.MinValue);
+        double start = (appointment.Start - midnight).TotalMinutes;
+        double end = (appointment.End - midnight).TotalMinutes;
+        bool isPoint = start == end;
+        if (start >= DayMinutes || (isPoint ? start < 0 : end <= 0))
+        {
+            return;
+        }
+
+        float from = (float)Math.Max(start, 0);
+        float to = (float)Math.Min(Math.Max(end, from + least), DayMinutes);
+        from = Math.Max(0, Math.Min(from, to - least));
+        segments.Add(new ScheduleSegment<TKey>(appointment, day, 1, from, to, 0, 1, start < 0, end > DayMinutes));
+    }
+
+    // The earlier start first, then the longer, then the order the app gave them in.
+    private static ScheduleSegment<TKey>[] InOrder(List<ScheduleSegment<TKey>> segments)
+    {
+        ScheduleSegment<TKey>[] ordered = [.. segments];
+        int[] index = new int[ordered.Length];
+        for (int i = 0; i < index.Length; i++)
+        {
+            index[i] = i;
+        }
+
+        Array.Sort(
+            index,
+            (a, b) =>
+            {
+                (ScheduleSegment<TKey> x, ScheduleSegment<TKey> y) = (segments[a], segments[b]);
+                int order = x.Day.CompareTo(y.Day);
+                order = order != 0 ? order : x.Start.CompareTo(y.Start);
+                order = order != 0 ? order : y.Days.CompareTo(x.Days);
+                order = order != 0 ? order : y.End.CompareTo(x.End);
+                return order != 0 ? order : a.CompareTo(b);
+            }
+        );
+        for (int i = 0; i < index.Length; i++)
+        {
+            ordered[i] = segments[index[i]];
+        }
+
+        return ordered;
+    }
+
+    // Puts each box in the first column that is free at its start, and gives the boxes that overlap in a chain the columns the
+    // chain needs: the most that overlap at one time.
+    private static void ShareColumns(ScheduleSegment<TKey>[] segments)
+    {
+        var ends = new List<float>();
+        int first = 0;
+        float chainEnd = 0;
+        for (int i = 0; i < segments.Length; i++)
+        {
+            ScheduleSegment<TKey> segment = segments[i];
+            if (segment.Start >= chainEnd)
+            {
+                Share(segments, first, i, ends.Count);
+                ends.Clear();
+                first = i;
+            }
+
+            int lane = ends.FindIndex(end => end <= segment.Start);
+            if (lane < 0)
+            {
+                lane = ends.Count;
+                ends.Add(segment.End);
+            }
+
+            ends[lane] = segment.End;
+            segments[i] = segment with { Lane = lane };
+            chainEnd = Math.Max(chainEnd, segment.End);
+        }
+
+        Share(segments, first, segments.Length, ends.Count);
+    }
+
+    private static void Share(ScheduleSegment<TKey>[] segments, int first, int end, int lanes)
+    {
+        for (int i = first; i < end; i++)
+        {
+            segments[i] = segments[i] with { Lanes = lanes };
+        }
+    }
+
+    // Puts each box of the all-day row in the first row that is free from its first day on; returns how many rows there are.
+    private static int StackRows(ScheduleSegment<TKey>[] segments)
+    {
+        var ends = new List<int>();
+        for (int i = 0; i < segments.Length; i++)
+        {
+            ScheduleSegment<TKey> segment = segments[i];
+            int row = ends.FindIndex(end => end <= segment.Day);
+            if (row < 0)
+            {
+                row = ends.Count;
+                ends.Add(0);
+            }
+
+            ends[row] = segment.Day + segment.Days;
+            segments[i] = segment with { Lane = row };
+        }
+
+        return ends.Count;
+    }
+}

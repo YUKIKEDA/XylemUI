@@ -1,0 +1,99 @@
+using XylemUI.RecordTextSwitches.Primitives;
+
+namespace XylemUI.Primitives;
+
+/// <summary>
+/// The days a schedule shows, its selection, its hours, and the looks of its parts (design §13.1, "予定表"). A look of
+/// <see langword="null"/> is the primitive's own: a text with no background.
+/// </summary>
+/// <typeparam name="TKey">The type of an appointment's key.</typeparam>
+public sealed record ScheduleOptions<TKey>
+    where TKey : notnull
+{
+    /// <summary>
+    /// Gets the signal of the view, which the schedule reads; <see langword="null"/>, the default, shows the week.
+    /// </summary>
+    public Signal<ScheduleView>? View { get; init; }
+
+    /// <summary>
+    /// Gets the signal of a date in the days shown, written both ways: a view of a number of days starts at it, a week holds it.
+    /// <see langword="null"/>, the default, lets the schedule keep it, today at first.
+    /// </summary>
+    public Signal<DateOnly>? Date { get; init; }
+
+    /// <summary>
+    /// Gets the signal of the selected appointment, <see langword="null"/> for none, written both ways and compared by its key;
+    /// <see langword="null"/>, the default, lets the schedule keep it.
+    /// </summary>
+    public Signal<Appointment<TKey>?>? Selected { get; init; }
+
+    /// <summary>
+    /// Gets the first day of the week; <see langword="null"/>, the default, is the locale's (<see cref="LocaleData.FirstDayOfWeek"/>).
+    /// </summary>
+    public DayOfWeek? FirstDayOfWeek { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether a line shows the time it is now; <see langword="true"/> by default.
+    /// </summary>
+    public bool ShowNow { get; init; } = true;
+
+    /// <summary>
+    /// Gets the time at the top of the grid of the hours when the schedule opens; 6:00 by default. The days before and after keep
+    /// the position the user scrolled to.
+    /// </summary>
+    public TimeOnly InitialTime { get; init; } = new(6, 0);
+
+    /// <summary>
+    /// Gets the minutes of a slot, which the keys move by and a press falls into: 5, 10, 15, 20, 30, the default, or 60.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is another number.</exception>
+    public int SlotMinutes
+    {
+        get;
+        init =>
+            field = value is 5 or 10 or 15 or 20 or 30 or 60
+                ? value
+                : throw new ArgumentOutOfRangeException(nameof(SlotMinutes), value, "The slot of a schedule is 5, 10, 15, 20, 30, or 60 minutes.");
+    } = 30;
+
+    /// <summary>
+    /// Gets the height of an hour, in logical pixels; 48 by default.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a finite number above 0.</exception>
+    public float HourHeight
+    {
+        get;
+        init =>
+            field = float.IsFinite(value) && value > 0
+                ? value
+                : throw new ArgumentOutOfRangeException(nameof(HourHeight), value, "The height of an hour is a finite number above 0.");
+    } = 48;
+
+    /// <summary>
+    /// Gets the content of an appointment's box; <see langword="null"/>, the default, is its title.
+    /// </summary>
+    public Func<AppointmentLook<TKey>, Element>? Appointment { get; init; }
+
+    /// <summary>
+    /// Gets the content of the head of a day's column from the day and whether it is today; <see langword="null"/>, the default, is
+    /// the short date with its weekday.
+    /// </summary>
+    public Func<DateOnly, IReadOnlySignal<bool>, Element>? DayHeader { get; init; }
+
+    /// <summary>
+    /// Gets the content of an hour's label, whose top is at the hour; <see langword="null"/>, the default, is the time.
+    /// </summary>
+    public Func<TimeOnly, Element>? TimeLabel { get; init; }
+
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "ScheduleOptions";
+        }
+
+        var text = RecordText.Begin("ScheduleOptions");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
