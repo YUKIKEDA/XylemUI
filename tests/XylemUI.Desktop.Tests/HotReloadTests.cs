@@ -352,6 +352,75 @@ public sealed class HotReloadTests
     }
 
     /// <summary>
+    /// When the rebuilt root throws after its nodes took the states the app holds, each state is the old node's again: the scroll, the
+    /// layout size, the trimmed text, the overflow of a row and of its item, and the virtualized list (design §2.13, "作り直しで例外が
+    /// 出た時").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A <c>ScrollState</c>, a <c>LayoutSizeState</c>, a <c>TextTrimmedState</c>, an <c>OverflowState</c>, an
+    ///   <c>OverflowItemState</c> and a <c>VirtualListState</c> made outside the window; a headless window whose root is a column of a
+    ///   scroll view with the scroll and size states, a text with the trimmed state, a row with the overflow state around a box with
+    ///   the item state, and a virtualized list of 50 rows with the list state. At version 1 the root throws after it made them. The
+    ///   scroll view is scrolled by 40 px.
+    ///
+    /// Steps:
+    /// - Note each state's node and the list state's host. Set the version to 1; rebuild; pump.
+    ///
+    /// Expected:
+    /// - One report; each state's node is the one noted and alive; the list state's host is the one noted; the scroll view's position is
+    ///   40 px.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RootThatThrows_GivesTheHeldStatesBackToTheOldNodes()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        int version = 0;
+        var scroll = new ScrollState();
+        var size = new LayoutSizeState();
+        var trimmed = new TextTrimmedState();
+        var overflow = new OverflowState();
+        var item = new OverflowItemState();
+        var list = new VirtualListState();
+        IReadOnlyList<int> numbers = [.. Enumerable.Range(0, 50)];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Element root = Column(
+                ScrollView(Box().Height(400), scroll).Height(100).LayoutSize(size),
+                Elements.Text("a text that is too long for its box").Width(40).TextTrimmed(trimmed),
+                Row(Box().Width(300).Height(10).OverflowItem(item)).Width(100).OverflowItems(overflow),
+                Box()
+                    .Height(100)
+                    .Overflow(Overflow.Visible, Overflow.Scroll)
+                    .VirtualFor(new Signal<IReadOnlyList<int>>(numbers, null), static i => i, static i => Box().Height(20), list)
+            );
+            if (version == 1)
+            {
+                throw new InvalidOperationException("The edit's root throws.");
+            }
+
+            return root;
+        });
+        scroll.ScrollTo(new System.Numerics.Vector2(0, 40));
+        _ = app.PumpAndSettle();
+        NodeHandle[] before = [scroll.Node, size.Node, trimmed.Node, overflow.Node, item.Node];
+        object? host = list.Host;
+
+        version = 1;
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+
+        _ = Assert.Single(app.TakeExceptions());
+        NodeHandle[] after = [scroll.Node, size.Node, trimmed.Node, overflow.Node, item.Node];
+        Assert.Equal(before, after);
+        Assert.All(after, node => Assert.True(app.Tree.Nodes.IsAlive(node)));
+        Assert.NotNull(host);
+        Assert.Same(host, list.Host);
+        Assert.Equal(40, app.Tree.ScrollOffsetOf(scroll.Node).Y);
+    }
+
+    /// <summary>
     /// The kinds of edit of the row's end condition, each as the code after it runs: a changed lambda, a signal made in a child
     /// function, a signal added before another, and a signal whose type changed. The signals keep their values, and only the one whose
     /// type changed starts from its first value.
