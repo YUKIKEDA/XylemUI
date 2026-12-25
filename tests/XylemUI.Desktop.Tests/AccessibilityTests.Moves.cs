@@ -881,19 +881,21 @@ public sealed partial class AccessibilityTests
     }
 
     /// <summary>
-    /// A box that holds an owner takes the nodes owned back when it is put under another parent, and lets them go when that parent is
-    /// left out of the tree, which marks the parent alone: the nodes around the owner are those it has now, not those it had.
+    /// A box that holds an owner takes the nodes owned back when it is put under another parent, and a move of that parent alone, which
+    /// marks nothing else, gives the nodes owned their boxes again: the nodes around the owner are those it has now, not those it had.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - Boxes "a" and "b"; in a, a box that holds a group "owner"; a button "x" the group owns; a text after them; the tree made.
     ///
     /// Steps:
-    /// - Take the box out of a; settle; change the text; settle. Put the box into b; settle; read x's parent. Leave b out
-    ///   (AccessibilityInfo.Excluded), which moves no box; settle; read it again. Compare the tree with one made from scratch each time.
+    /// - Take the box out of a; settle; change the text; settle. Put the box into b; settle; read x's parent. Move b by a
+    ///   transform; settle; read x's box. Leave b out (AccessibilityInfo.Excluded); settle; read x's parent. Compare the tree with one made
+    ///   from scratch each time.
     ///
     /// Expected:
-    /// - x under the owner, then under the window; the trees the same.
+    /// - x under the owner, its box 30 to the left of where it was in the owner's coordinates, then under the window; the trees the
+    ///   same.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -925,6 +927,11 @@ public sealed partial class AccessibilityTests
         app.Tree.AppendChild(b.Node, box.Node);
         Settle();
         Assert.Same(tree.Find(owner.Node), tree.Find(x.Node)!.Parent);
+
+        Rect before = tree.Find(x.Node)!.Bounds;
+        app.Tree.SetTransform(b.Node, Matrix3x2.CreateTranslation(30, 0));
+        Settle();
+        Assert.Equal(before with { X = before.X - 30 }, tree.Find(x.Node)!.Bounds);
 
         app.Tree.SetAccessibility(b.Node, new AccessibilityInfo { Excluded = true });
         Settle();
