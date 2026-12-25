@@ -269,6 +269,25 @@ internal static class Graphemes
 
         /// <summary>Whether an InCB linker is just before the run of InCB Extend.</summary>
         public bool Linker;
+
+        /// <summary>
+        /// Keeps the runs for a text that an edit changed from a position on: a run holds the code points before its end and the one
+        /// before its start, so the part of it before the first change still holds, and a run that starts after the change is
+        /// forgotten. A held Backspace keeps the runs it found (Issue #1772).
+        /// </summary>
+        /// <param name="text">The text after the edit.</param>
+        /// <param name="same">How many UTF-16 units at the text's start the edit left as they were.</param>
+        public void Cut(ReadOnlySpan<char> text, int same)
+        {
+            // A change in the low half of a surrogate pair changes the code point its high half starts.
+            if (same > 0 && same <= text.Length && char.IsHighSurrogate(text[same - 1]))
+            {
+                same--;
+            }
+
+            (RegionalFrom, RegionalTo) = RegionalFrom <= same ? (RegionalFrom, Math.Min(RegionalTo, same)) : (0, 0);
+            (ExtendFrom, ExtendTo, Linker) = ExtendFrom <= same ? (ExtendFrom, Math.Min(ExtendTo, same), Linker) : (0, 0, false);
+        }
     }
 
     // The start of the code point that ends at `index`.

@@ -545,12 +545,17 @@ internal sealed class TextEditor(bool multiline)
     // Whether a position is a boundary of clusters, with the same runs: Snap asks it at each caret a walk puts, back or forward.
     private bool IsCluster(int offset) => Graphemes.IsBoundary(Text, offset, ref RunsOfText());
 
-    // The runs the calls on the text found; a new text forgets them.
+    // The runs the calls on the text found. Every edit path (typing, Backspace and Delete by cluster or by word, a paste, the input
+    // method's composition, undo, the app's write) makes a new text, and leaves the text before its start as it was: the runs are
+    // cut at the first change, so a held Backspace over flags reads the run once (Issue #1772). The comparison is vectorized and
+    // reads no more than the edit's copy of the text.
     private ref Graphemes.Runs RunsOfText()
     {
         if (!ReferenceEquals(_runsText, Text))
         {
-            (_runsText, _runs) = (Text, default);
+            int same = _runsText is null ? 0 : _runsText.AsSpan().CommonPrefixLength(Text);
+            _runs.Cut(Text, same);
+            _runsText = Text;
         }
 
         return ref _runs;

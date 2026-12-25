@@ -64,6 +64,48 @@ public sealed class TextEditorTests
     }
 
     /// <summary>
+    /// An edit inside a run of flags changes how the regional indicators after it pair: the runs kept from before the edit hold only up
+    /// to its start, so a walk back after it stops where a fresh reading of the new text does (Issue #1772).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 20 regional indicators (U+1F1EF and U+1F1F5 in turn, 10 flags), walked back by cluster from the end to 0 to keep the runs.
+    ///
+    /// Steps:
+    /// - Delete the tenth indicator (code units 18 to 20); walk back by cluster from the end to 0 again.
+    ///
+    /// Expected:
+    /// - The walk stops at 36 (the last indicator stands alone now), then every 4 code units to 0: the stops of
+    ///   <c>Graphemes.PreviousBoundary</c> on the new text with no runs kept.
+    /// </remarks>
+    [Fact]
+    public void Character_BackAfterAnEditInsideARunOfFlags_StopsWhereTheNewTextBreaks()
+    {
+        string text = string.Concat(Enumerable.Repeat("\U0001F1EF\U0001F1F5", 10));
+        var editor = new TextEditor(multiline: false);
+        editor.Reset(text);
+        for (int at = text.Length; at > 0; )
+        {
+            at = editor.Character(at, forward: false);
+        }
+
+        Assert.True(editor.ReplaceRange(18, 20, string.Empty, Start));
+        string edited = editor.Text;
+        var stops = new List<int>();
+        var fresh = new List<int>();
+        for (int at = edited.Length; at > 0; )
+        {
+            fresh.Add(Graphemes.PreviousBoundary(edited, at));
+            at = editor.Character(at, forward: false);
+            stops.Add(at);
+        }
+
+        Assert.Equal(38, edited.Length);
+        Assert.Equal(fresh, stops);
+        Assert.Equal([36, 32, 28, 24, 20, 16, 12, 8, 4, 0], stops);
+    }
+
+    /// <summary>
     /// A move by character goes by grapheme cluster: over a surrogate pair and a combining mark as one; a selection's end is moved to
     /// a cluster's start.
     /// </summary>
