@@ -423,9 +423,9 @@ public static partial class Primitive
                 _ = ClearStretch();
 
                 // The keys go to what has the focus, Escape for the trace included. The slot takes it where it is, with no scroll.
+                _slotDate.Set(_from.Date);
                 if (!_from.IsDay)
                 {
-                    _slotDate.Set(_from.Date);
                     _slotIndex.Set(_from.Minute / _options.SlotMinutes);
                 }
 

@@ -422,6 +422,12 @@ public static partial class Primitive
             _slot = slot.Node;
             Tell(slot, SchedulePart.Slot);
             _ = Effect.Create(ShowSlot);
+            if (Opens)
+            {
+                // The slot has the focus during a trace, whose times show where it is.
+                _ = Effect.Create(() => _tree.SetOpacity(slot.Node, _traced.Get() is null ? 1 : 0));
+            }
+
             Element days = Row(columns);
             AddLayers(days, allDay: false);
             _tree.AppendChild(days.Node, slot.Node);
