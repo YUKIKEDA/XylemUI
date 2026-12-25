@@ -75,7 +75,7 @@ internal interface IPlatformWindow : IDisposable
     IRenderTarget Target { get; }
 
     /// <summary>
-    /// Gets the frame scheduler of the window. A Windows window returns the loop's one (design §2.11).
+    /// Gets the frame scheduler of the window. Each window has its own (design §2.11; §6.0.1, "フレームの段").
     /// </summary>
     IFrameScheduler FrameScheduler { get; }
 

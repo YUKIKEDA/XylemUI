@@ -52,10 +52,10 @@ public sealed class DisplayListTests
     ///   pixel.
     ///
     /// Expected:
-    /// - The rectangle is (5,000,001, 0, 2, 1), as MathF.Round gives.
+    /// - The rectangle is (5,000,001, 0, 2, 1): a whole number stays.
     /// </remarks>
     [Fact]
-    public void FillRect_PastTwoToTheTwentySecond_RoundsAsMathFRound()
+    public void FillRect_PastTwoToTheTwentySecond_KeepsAWholePixel()
     {
         var list = new DisplayList();
 
@@ -67,31 +67,96 @@ public sealed class DisplayListTests
     }
 
     /// <summary>
-    /// The rounding of the rectangles' edges (SSE4.1's ROUNDSS where the CPU has it) gives what MathF.Round, its scalar path, gives.
+    /// The rounding of the edges is floor(x + ½), with a value at most 1/256 under the middle of two pixels taken as the middle, on
+    /// a CPU with SSE4.1 and on one without it (Issue #247).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - None.
     ///
     /// Steps:
-    /// - Round the halves from −1,000.5 to 1,000.5, values a little above and below them, ±0, and values past 2^22 and 2^24.
+    /// - Round, with SSE4.1's instructions where the CPU has them and with MathF, the halves and whole numbers from −1,000.5 to
+    ///   1,000.5 and around ±2^21, ±2^22, ±2^23, and ±2^24, the float next to each on both sides, ±0, and ±1e30.
     ///
     /// Expected:
-    /// - Each is MathF.Round of the same value, ties to even, bit for bit.
+    /// - Each is floor(x + ½ + 1/256) computed in double, where the sum is exact: 2.5 is 3, −2.5 is −2, and −0.5 is 0; 56.499996, which
+    ///   is 56.5 summed another way, is 57 as 56.5 is, and −1.5000001 is −1 as −1.5 is; 56.49 is 56; and 8,388,609, whose sum with
+    ///   ½ is 8,388,610 in float, stays.
     /// </remarks>
     [Fact]
-    public void RoundToPixel_IsMathFRound()
+    public void RoundToPixel_IsTheFloorOfTheValuePlusHalf_WithATolerance()
     {
-        var values = new List<float> { 0f, -0f, 4_194_303.5f, 4_194_305f, 5_000_001f, 16_777_217f, -5_000_001f, 1e30f, -1e30f };
-        for (int i = -2_001; i <= 2_001; i++)
+        var values = new List<float> { 0f, -0f, 1e30f, -1e30f };
+        foreach (int middle in new[] { 0, 1 << 21, -(1 << 21), 1 << 22, -(1 << 22), 1 << 23, -(1 << 23), 1 << 24, -(1 << 24) })
         {
-            float half = i / 2f;
-            values.AddRange([half, MathF.BitIncrement(half), MathF.BitDecrement(half)]);
+            for (int i = -2_001; i <= 2_001; i++)
+            {
+                float half = (float)(middle + (i / 2.0));
+                values.AddRange([half, MathF.BitIncrement(half), MathF.BitDecrement(half)]);
+            }
         }
 
         Assert.All(values, value =>
-            Assert.Equal(BitConverter.SingleToInt32Bits(MathF.Round(value)), BitConverter.SingleToInt32Bits(DisplayList.RoundToPixel(value)))
+        {
+            float expected = (float)Math.Floor(value + 0.5 + (1 / 256.0));
+            Assert.Equal(expected, DisplayList.RoundToPixel(value));
+            Assert.Equal(expected, DisplayList.RoundToPixelScalar(value));
+        });
+        Assert.Equal(
+            [3f, -2f, 0f, 57f, 57f, -1f, 56f, 8_388_609f],
+            new[] { 2.5f, -2.5f, -0.5f, 56.5f, 56.499996f, -1.5000001f, 56.49f, 8_388_609f }.Select(DisplayList.RoundToPixel)
         );
+    }
+
+    /// <summary>
+    /// A box whose size is a whole number of pixels is drawn at that size wherever it lies, also across 0 (Issue #247): with ties to
+    /// even, a box 2 wide was 2, 3, or 4 pixels wide at 150 %.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A display list reset at scale 1.5, where every odd coordinate is halfway between two pixels.
+    ///
+    /// Steps:
+    /// - At each x from −9 to 9, fill, fill with rounded corners, shadow, and draw an image at (x, x, 2, 2); write a hit region
+    ///   there, and push a rounded clip and a rounded clip-out there with a rectangle inside.
+    ///
+    /// Expected:
+    /// - Each is 3 × 3 pixels, and its left and top edges are floor(1.5x + ½).
+    /// </remarks>
+    [Fact]
+    public void Edges_BoxOfWholePixels_KeepsItsSizeEverywhere()
+    {
+        var list = new DisplayList();
+        var radii = new CornerRadii(0.5f);
+        for (int x = -9; x <= 9; x++)
+        {
+            list.Reset(1.5f);
+            list.FillRect(x, x, 2, 2, Red);
+            list.FillRect(x, x, 2, 2, Red, radii);
+            list.DrawShadow(x, x, 2, 2, radii, new BoxShadow(Red, default, 4));
+            list.DrawImage(x, x, 2, 2, new ImageHandle(3, 2), new Vector4(0, 0, 4, 4));
+            list.HitRegion(default, x, x, 2, 2, radii);
+            list.PushClip(x, x, 2, 2, radii);
+            list.FillRect(x, x, 2, 2, Red);
+            list.Pop();
+            list.PushClipOut(x, x, 2, 2, radii);
+            list.FillRect(x, x, 2, 2, Red);
+            list.Pop();
+
+            float near = (float)Math.Floor((x * 1.5) + 0.5);
+            float[] box = [near, near, 3, 3];
+            Assert.Equal(6 * 4, list.Rects.Length);
+            for (int i = 0; i < 6; i++)
+            {
+                Assert.Equal(box, list.Rects.Slice(i * 4, 4).ToArray());
+            }
+
+            HitTestEntry hit = Assert.Single(list.HitEntries.ToArray());
+            Assert.Equal((near, near, near + 3, near + 3), (hit.Left, hit.Top, hit.Right, hit.Bottom));
+            ClipCommand[] clips = list.Clips.ToArray();
+            Assert.Equal(2, clips.Length);
+            Assert.All(clips, clip => Assert.Equal((near, near, 3f, 3f), (clip.X, clip.Y, clip.Width, clip.Height)));
+        }
     }
 
     /// <summary>
