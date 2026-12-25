@@ -497,6 +497,9 @@ internal sealed partial class WindowInput : IExternalDropTarget
         Disarm();
         _arm.Timer?.Dispose();
         _arm.Timer = null;
+        DisarmLongPress();
+        _longPress.Timer?.Dispose();
+        _longPress.Timer = null;
         ClearPendingKeys();
         _pendingTimer?.Dispose();
         _pendingTimer = null;
