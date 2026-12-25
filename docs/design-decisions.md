@@ -675,6 +675,9 @@ Rejected:
   - OS から呼ばれる COM を source-generated COM（`[GeneratedComClass]`、`StrategyBasedComWrappers`）で書く（インターフェースの属性をリフレクションで読み、NativeAOT のリフレクションの実行時がリンクされて、実行ファイルが 0.43 MB 増えた。F1、Issue #150）
   - Windows の DPI 認識を、アプリのマニフェストだけで宣言する（GPUI。XylemUI はライブラリなので、アプリの .csproj の設定次第になる。`Win32Window` が最初のウィンドウの前に `SetProcessDpiAwarenessContext` を呼ぶ。W1 の Grill、Issue #231）
   - 表示リストが画素の座標を受け取り、倍率を掛けるのは作る側に任せる（倍率を掛ける場所が呼び出しごとに散る。§6.1.1 の「表示リストで画素に合わせる」と合わない。W1 の Grill）
+  - 2 つの画素のちょうど中間の辺を、偶数の画素へ丸める（W1 の形で、Avalonia 12.1.4 の `LayoutHelper.RoundLayoutValue` も同じ。画素で割り切れる箱も、置く場所で大きさが変わる。150 % で幅 2 の箱が 2・3・4 画素のどれかになる）、ゼロに近い方へ丸める（GPUI v1.25.3 の `round_half_toward_zero`。WinUI、Chromium と 1 画素ずれ、0 をまたぐ箱の大きさが変わる）、ゼロから遠い方へ丸める（0 をまたぐ箱の大きさが変わる。箱の辺に使う実装は、比べた中に無い）。行 W2、2026-12-23 にオーナーが決定、[Issue #247](https://github.com/YUKIKEDA/XylemUI/issues/247)
+  - 中間を大きい方へ丸める計算を、`Floor(x + 0.5f)` にする（命令は 2 つ減るが、2²³ を超える奇数で 1 画素ずれる。行 W2）
+  - 中間のすぐ下の値を、許す幅なしで丸める（WinUI と GPUI の形。125 % で、float の最後の桁だけが違う 56.5 と 56.499996 が別の画素になり、スクロールする間に文字が箱に対して 1 画素行き来する。行 W2）
 
 ---
 
