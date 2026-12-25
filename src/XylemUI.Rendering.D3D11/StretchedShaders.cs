@@ -4,7 +4,8 @@ namespace XylemUI.Rendering.D3D11;
 
 /// <summary>
 /// The shaders of stretched glyphs (<see cref="StretchedGlyph"/>, design §5.0.3, "Text whose scale moves"; the shadows of text,
-/// roadmap row T14). They are compiled at the first frame that draws one, so that an app without them compiles nothing more.
+/// roadmap row T14). They are compiled at the first frame that draws one, so that an app without them compiles nothing more, and
+/// the renderers of a device share them.
 /// </summary>
 /// <remarks>
 /// The image is read between its four nearest texels, and the place read is kept from the middle of its first texel to the middle of
@@ -78,7 +79,7 @@ internal sealed unsafe class StretchedShaders : IDisposable
     {
         if (_vertex is null)
         {
-            _vertex = D3D11Renderer.CreateStretchedVertexShader(device, "VSStretched\0"u8, WithSource());
+            _vertex = ShaderCompiler.CreateVertexShader(device, "VSStretched\0"u8, WithSource());
         }
 
         return _vertex;
@@ -100,7 +101,7 @@ internal sealed unsafe class StretchedShaders : IDisposable
 
         if (shader is null)
         {
-            shader = D3D11Renderer.CreatePixelShader(device, "PSStretched\0"u8, stated: stated, source: WithSource());
+            shader = ShaderCompiler.CreatePixelShader(device, "PSStretched\0"u8, stated: stated, source: WithSource());
         }
 
         return shader;

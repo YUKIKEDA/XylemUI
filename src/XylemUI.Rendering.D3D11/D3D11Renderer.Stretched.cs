@@ -6,7 +6,8 @@ namespace XylemUI.Rendering.D3D11;
 // The runs of stretched glyphs (StretchedGlyph, design §5.0.3; the shadows of text, roadmap row T14).
 public sealed unsafe partial class D3D11Renderer
 {
-    private readonly StretchedShaders _stretched = new();
+    // The device's, shared by its renderers (D3D11DeviceResources).
+    private readonly StretchedShaders _stretched;
 
     // The vertex shader of a draw, with its input layout: outside states, in one, or a stretched glyph's outside states. Inside a
     // state, a stretched glyph's quad is a state's.
@@ -72,30 +73,5 @@ public sealed unsafe partial class D3D11Renderer
         }
 
         return i;
-    }
-
-    /// <summary>
-    /// Makes the vertex shader of stretched glyphs, which <see cref="StretchedShaders"/> keeps.
-    /// </summary>
-    /// <param name="device">The device.</param>
-    /// <param name="entry">The entry point, NUL-terminated.</param>
-    /// <param name="source">The HLSL source.</param>
-    /// <returns>The shader.</returns>
-    internal static ID3D11VertexShader* CreateStretchedVertexShader(ID3D11Device* device, ReadOnlySpan<byte> entry, ReadOnlySpan<byte> source)
-    {
-        ID3DBlob* code = Compile(entry, QuadShaders.VertexTarget, source: source);
-        try
-        {
-            ID3D11VertexShader* shader;
-            HResults.ThrowIfFailed(
-                device->CreateVertexShader(code->GetBufferPointer(), code->GetBufferSize(), null, &shader),
-                "ID3D11Device::CreateVertexShader"
-            );
-            return shader;
-        }
-        finally
-        {
-            _ = code->Release();
-        }
     }
 }

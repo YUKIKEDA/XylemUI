@@ -53,6 +53,9 @@ internal sealed class TestWindow : IDisposable
 
     public WindowFrames Frames => Core.Frames;
 
+    // The window's frame scheduler, one of those the loop waits for (design §6.0.1).
+    public Win32FrameScheduler Scheduler => Host.Window!.Frames;
+
     public WindowInput Input => Core.Input;
 
     public ScopeHandle RootScope => Core.RootScope;
@@ -73,8 +76,8 @@ internal sealed class TestWindow : IDisposable
     }
 }
 
-// A host for the tests' windows: it opens the Windows host's window (Win32PlatformWindow) on WARP with no check for a second one,
-// and sets no dispatcher, synchronization context, or OLE, as the tests opened windows before row PL1 (design §6.0, "4a の形";
+// A host for the tests' windows: it opens the Windows host's window (Win32PlatformWindow) on WARP when asked, on one
+// device as the Windows host does, and sets no dispatcher, synchronization context, or OLE, as the tests opened windows before row PL1 (design §6.0, "4a の形";
 // Issue #928). Its settings are the Windows host's, read when it is made: a test that sets their readers sets them before. Its fonts
 // are DirectWrite's, made with it and disposed with it, and its rasterizers DirectWrite's, as the Windows host's. It records the
 // codes it is asked to quit with, quitting the message loop with each as the Windows host does, and the URIs it is asked to open,
@@ -85,6 +88,7 @@ internal sealed class TestHost(bool useWarp, Func<IRenderTarget, IRenderTarget>?
 {
     private readonly Win32PlatformSettings _settings = new();
     private readonly DirectWriteFontProvider _fonts = new();
+    private readonly Win32Graphics _graphics = new(useWarp);
 
     public List<int> Quits { get; } = [];
 
@@ -147,18 +151,18 @@ internal sealed class TestHost(bool useWarp, Func<IRenderTarget, IRenderTarget>?
         return Task.FromResult(true);
     }
 
-    public IPlatformWindow OpenWindow(WindowCore core, string title, float width, float height, TitleBarKind titleBar, WindowBackdrop backdrop)
+    public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec)
     {
         Window = new Win32PlatformWindow(
             core,
             _settings,
-            title,
-            width,
-            height,
-            useWarp,
+            spec.Title,
+            spec.Width,
+            spec.Height,
             wrapTarget: wrapTarget,
-            titleBar: titleBar,
-            backdrop: backdrop
+            titleBar: spec.TitleBar,
+            backdrop: spec.Backdrop,
+            graphics: _graphics
         );
         Window.Window.MessageHook = messageHook;
         return WrapWindow is null ? Window : WrapWindow(Window);
@@ -174,9 +178,11 @@ internal sealed class TestHost(bool useWarp, Func<IRenderTarget, IRenderTarget>?
 
     public void Wake() => Win32MessageLoop.Wake();
 
-    // In Win32PlatformApp.Dispose's order: the settings remove their AutoHideScrollBarsChanged handler, then the fonts go.
+    // In Win32PlatformApp.Dispose's order: the device, then the settings, which remove their AutoHideScrollBarsChanged handler, then
+    // the fonts.
     public void Dispose()
     {
+        _graphics.Dispose();
         _settings.Dispose();
         _fonts.Dispose();
     }
