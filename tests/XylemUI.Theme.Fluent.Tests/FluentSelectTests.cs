@@ -16,7 +16,7 @@ public sealed class FluentSelectTests
     private static readonly string[] Fruits = ["apple", "banana", "cherry", "date"];
 
     // Windows' black high-contrast theme, for the golden images, as the text inputs' goldens take it.
-    private static readonly HighContrastColors Black = new(
+    internal static readonly HighContrastColors Black = new(
         Window: Color.FromRgb(0x000000),
         WindowText: Color.FromRgb(0xFFFFFF),
         Hotlight: Color.FromRgb(0x75E9FC),
@@ -900,7 +900,7 @@ public sealed class FluentSelectTests
     }
 
     // The text nodes under a node that are shown.
-    private static List<NodeHandle> Texts(HeadlessApp app, NodeHandle node)
+    internal static List<NodeHandle> Texts(HeadlessApp app, NodeHandle node)
     {
         var found = new List<NodeHandle>();
         void Walk(NodeHandle at)
@@ -925,7 +925,7 @@ public sealed class FluentSelectTests
         return found;
     }
 
-    private static string TextOf(HeadlessApp app, NodeHandle node) => app.Tree.Nodes.GetRef(node).Text!.Text.ToString();
+    internal static string TextOf(HeadlessApp app, NodeHandle node) => app.Tree.Nodes.GetRef(node).Text!.Text.ToString();
 
     private static Edges PaddingOf(HeadlessApp app, NodeHandle node) => EdgeInsets.ResolveOrZero(app.Tree.Nodes.GetRef(node).Layout.Style.Padding, 0);
 
