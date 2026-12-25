@@ -462,7 +462,7 @@ public sealed partial class AccessibilityTests
         int[] Starts()
         {
             _ = app.PumpAndSettle();
-            return [.. CheckRuns(app, field, "").Groups.Select(group => group.TextRunIndex)];
+            return [.. CheckRuns(app, field, string.Empty).Groups.Select(group => group.TextRunIndex)];
         }
     }
 
