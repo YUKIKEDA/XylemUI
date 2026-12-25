@@ -804,6 +804,79 @@ public sealed class ImeTests
         Assert.Equal(before.Y + 20, after.Y, 3);
     }
 
+    /// <summary>
+    /// The bounds the input method reads follow the field as the frame draws it: a field pinned in a scroll container stays where
+    /// it is when the container scrolls, and a field in a box that zooms is moved and scaled with the content (row I2, design §7,
+    /// "Gestures"; PR #1917's review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box 400 x 100 that scrolls down over 1,000, zooms from 0.5 to 4, and holds a field 300 wide pinned at its top left
+    ///   holding "abc", with the focus, and a second field 300 wide not pinned at the content's (0, 40).
+    ///
+    /// Steps:
+    /// - Read the bounds of the first field's text from 0 to 2; scroll the box to 50 and read them again.
+    /// - Scroll back to 0, zoom the box to 2 about its start, and ask the second field's client for the position under the window's
+    ///   point where its third character is drawn.
+    ///
+    /// Expected:
+    /// - The bounds after the scroll are those before.
+    /// - The position is 2, as at the factor 1 under the same point of the content.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Bounds_FollowAPinnedField_AndAZoomedOne()
+    {
+        Element pinned = default;
+        Element moving = default;
+        Element box = default;
+        var state = new ScrollState();
+        HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                pinned = TextField(Signal.Create("abc")).Width(300).Pinned(left: 0, top: 0);
+                moving = TextField(Signal.Create("abc")).Width(300).Absolute(left: 0, top: 40);
+                box = Column(pinned, moving, Box().Width(10).Height(1000))
+                    .Width(400)
+                    .Height(100)
+                    .Overflow(Overflow.Visible, Overflow.Scroll)
+                    .ScrollState(state)
+                    .Zoom(0.5f, 4);
+                return box;
+            },
+            new HeadlessOptions
+            {
+                Width = 400,
+                Height = 200,
+                CaretBlink = false,
+            }
+        );
+        await using (app)
+        {
+            _ = app.PumpAndSettle();
+            Assert.True(app.Focus(pinned));
+            _ = app.PumpAndSettle();
+            ITextInputClient pinnedClient = app.Tree.TextInputClientOf(pinned.Node)!;
+            ITextInputClient movingClient = app.Tree.TextInputClientOf(moving.Node)!;
+            Assert.True(movingClient.PositionAt(new Vector2(0, 45), out _));
+            int third = Enumerable.Range(0, 300).First(x => movingClient.PositionAt(new Vector2(x, 45), out int at) && at == 2);
+
+            Assert.True(pinnedClient.BoundsOf(0, 2, out Rect before));
+            state.ScrollTo(new Vector2(0, 50));
+            _ = app.PumpAndSettle();
+            Assert.True(pinnedClient.BoundsOf(0, 2, out Rect after));
+            state.ScrollTo(Vector2.Zero);
+            state.ZoomTo(2, Vector2.Zero);
+            _ = app.PumpAndSettle();
+            Assert.True(movingClient.PositionAt(new Vector2((third * 2) + 1, 90), out int zoomed));
+
+            Assert.Equal(before, after);
+            Assert.Equal(2, zoomed);
+            app.Tree.Focus.Lose(pinned.Node);
+            _ = app.PumpAndSettle();
+        }
+    }
+
     // A field in a headless app, with the focus, a focusable box beside it when asked, and a box 10 high above it when asked.
     private sealed class Field : IAsyncDisposable
     {

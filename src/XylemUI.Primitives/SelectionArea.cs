@@ -294,14 +294,15 @@ public static partial class Primitive
         {
             NodeHandle node = _leaves[_focus.Leaf];
             TextLeaf leaf = _tree.Nodes.GetRef(node).Text!;
-            Vector2 origin = WindowOrigin(_tree, node) + new Vector2(leaf.PaddingBorder.Left, leaf.PaddingBorder.Top);
+            float scale = WindowScale(_tree, node);
+            Vector2 origin = WindowOrigin(_tree, node) + (new Vector2(leaf.PaddingBorder.Left, leaf.PaddingBorder.Top) * scale);
             if (leaf.LineBreaks is not { Committed: >= 0 })
             {
                 return origin;
             }
 
             Rect caret = TextCaret.CaretGeometry(leaf, _focus.Offset, Affinity.Downstream).Rect;
-            return origin + new Vector2(caret.X, caret.Y + caret.Height);
+            return origin + (new Vector2(caret.X, caret.Y + caret.Height) * scale);
         }
 
         // Inside the window, the area that loses the focus loses its selection, but to its own context menu, whose keys go on to the
