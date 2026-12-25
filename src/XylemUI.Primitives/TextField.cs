@@ -225,8 +225,7 @@ public static partial class Primitive
             if (options.Editing is { } editing)
             {
                 editing.Bind(_field, text);
-                _editor.Ranges = editing.Ranges;
-                _editor.RangesChanged = editing.RangesChanged;
+                Scope.OnCleanup(() => editing.Unbind(_field));
                 editing.Inserter = InsertAtomic;
                 editing.ForgetUndo = _editor.ForgetUndo;
             }
@@ -260,6 +259,13 @@ public static partial class Primitive
                     }
                 }
             });
+            if (options.Editing is { } kept)
+            {
+                // After the field took its first text, whose reset would take away the ranges a field before it left.
+                _editor.Ranges = kept.Ranges;
+                _editor.RangesChanged = kept.RangesChanged;
+            }
+
             if (options.Selection is { } shared)
             {
                 _ = Effect.Create(() =>
@@ -978,8 +984,9 @@ public static partial class Primitive
             }
 
             // A field of one line selects all when it takes the focus (Flutter's selectAllOnFocus on the desktop); a press then puts
-            // the caret where it is. The focus its own context menu gives back keeps the selection the menu's command works on.
-            if (!options.Multiline && _menu is not { IsOpen: true })
+            // the caret where it is. The focus its own context menu gives back keeps the selection the menu's command works on,
+            // and the window becoming active again keeps the caret and the selection the user left (Flutter's _justResumed).
+            if (!options.Multiline && !e.IsWindowReturn && _menu is not { IsOpen: true })
             {
                 _editor.SelectAll();
             }

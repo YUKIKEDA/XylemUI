@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using TerraFX.Interop.Windows;
 using static TerraFX.Interop.Windows.Windows;
@@ -9,8 +10,8 @@ namespace XylemUI.Platform.Windows;
 /// Runs the Win32 message loop of the UI thread (design §2.11).
 /// </summary>
 /// <remarks>
-/// While a frame is requested, the loop waits on the message queue and the frame clock together with
-/// <c>MsgWaitForMultipleObjectsEx</c>, and wakes for whichever comes first. With no frame requested it waits on the message queue
+/// While a frame is requested, the loop waits on the message queue and the frame clocks of the windows that asked together with
+/// <c>MsgWaitForMultipleObjectsEx</c> (<see cref="Win32FrameClocks"/>), and wakes for whichever comes first. With no frame requested it waits on the message queue
 /// alone and uses no CPU. <see cref="Wake"/> wakes it from any thread.
 /// </remarks>
 public static unsafe class Win32MessageLoop
@@ -19,31 +20,38 @@ public static unsafe class Win32MessageLoop
     private const uint WmQuit = WM.WM_QUIT;
     private const uint WmNull = WM.WM_NULL;
 
+    private static Win32FrameClocks? _clocks;
     private static Win32FrameScheduler? _frameScheduler;
     private static UiDispatcher? _dispatcher;
     private static nint _wakeWindow;
+    private static Exception? _ending;
 
     /// <summary>
-    /// Gets the frame scheduler of the UI thread. Its callbacks run inside <see cref="Run"/>.
+    /// Gets the loop's own frame scheduler, for a caller that opens its window and renderer itself. Its callbacks run inside
+    /// <see cref="Run"/>. A window of the Windows host has a scheduler of its own (design §6.0.1, "フレームの段").
     /// </summary>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     [UiThreadOnly]
     public static IFrameScheduler FrameScheduler => GetFrameScheduler();
 
     /// <summary>
-    /// Runs the frame waiting, if any: a window's timer calls it while an OS loop that is not the message loop runs (OLE's
-    /// <c>DoDragDrop</c>, design §2.11.1).
+    /// Makes the scheduler of a new window of the host, which the loop waits for until it is disposed.
     /// </summary>
-    internal static void RunPendingFrame()
-    {
-        if (_frameScheduler is { HasPendingFrame: true } frames)
-        {
-            frames.RunFrame();
-        }
-    }
+    /// <returns>The scheduler.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    /// <exception cref="Win32Exception">The system could not make the scheduler's timers.</exception>
+    [UiThreadOnly]
+    internal static Win32FrameScheduler AddFrameScheduler() => GetClocks().Add();
 
     /// <summary>
-    /// Uses a swap chain's frame latency waitable object as the frame clock (design §2.11), or goes back to the built-in timer.
+    /// Runs the frame of every window that waits for one: a window's timer calls it while an OS loop that is not the message loop runs (OLE's
+    /// <c>DoDragDrop</c>, design §2.11.1).
+    /// </summary>
+    /// <param name="except">The scheduler of the window whose frames do not run; <see langword="null"/> for none.</param>
+    internal static void RunPendingFrames(Win32FrameScheduler? except = null) => _clocks?.RunPendingFrames(except);
+
+    /// <summary>
+    /// Uses a swap chain's frame latency waitable object as the clock of <see cref="FrameScheduler"/> (design §2.11), or goes back to the built-in timer.
     /// </summary>
     /// <param name="waitableObject">
     /// The handle a renderer gives (for D3D11, <c>IDXGISwapChain2::GetFrameLatencyWaitableObject</c>); zero for the timer. The
@@ -54,7 +62,7 @@ public static unsafe class Win32MessageLoop
     public static void SetFrameClock(nint waitableObject) => GetFrameScheduler().SetFrameClock((HANDLE)waitableObject);
 
     /// <summary>
-    /// Uses a swap chain's frame latency waitable object as the frame clock, with a reader of the swap chain's last displayed
+    /// Uses a swap chain's frame latency waitable object as the clock of <see cref="FrameScheduler"/>, with a reader of the swap chain's last displayed
     /// refresh: each frame then starts a margin before the next refresh, so that the input that comes meanwhile is in it
     /// (design §2.11, "Frames that start late").
     /// </summary>
@@ -70,9 +78,14 @@ public static unsafe class Win32MessageLoop
         GetFrameScheduler().SetFrameClock((HANDLE)waitableObject, lastRefresh, refreshRate);
 
     /// <summary>
-    /// Gets the loop's frame scheduler as its own type, for the benchmarks' counts.
+    /// Gets <see cref="FrameScheduler"/> as its own type, for the benchmarks' counts.
     /// </summary>
     internal static Win32FrameScheduler Frames => GetFrameScheduler();
+
+    /// <summary>
+    /// Gets the schedulers the loop waits for, for the tests.
+    /// </summary>
+    internal static Win32FrameClocks Clocks => GetClocks();
 
     /// <summary>
     /// Gets the UI thread's queue as its own type, for the host: <see cref="Run"/> drains it when it starts and once per iteration,
@@ -113,7 +126,7 @@ public static unsafe class Win32MessageLoop
     {
         UiThread.VerifyAccess();
         EnsureWakeWindow();
-        Win32FrameScheduler frames = GetFrameScheduler();
+        Win32FrameClocks clocks = GetClocks();
         UiDispatcher dispatcher = GetDispatcher();
         SynchronizationContext? previousContext = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(dispatcher.SynchronizationContext);
@@ -122,9 +135,10 @@ public static unsafe class Win32MessageLoop
         // do, drains the queue too: it is open for as long as the loop runs.
         bool wasClosed = dispatcher.IsClosed;
         dispatcher.Open();
+        int exitCode;
         try
         {
-            return RunLoop(frames, dispatcher);
+            exitCode = RunLoop(clocks, dispatcher);
         }
         finally
         {
@@ -135,9 +149,31 @@ public static unsafe class Win32MessageLoop
 
             SynchronizationContext.SetSynchronizationContext(previousContext);
         }
+
+        // The device could not be made again after a loss (design §5.0.2, "作り直しの時と回数", 4): the run ends with its exception.
+        if (_ending is { } ending)
+        {
+            _ending = null;
+            ExceptionDispatchInfo.Throw(ending);
+        }
+
+        return exitCode;
     }
 
-    private static int RunLoop(Win32FrameScheduler frames, UiDispatcher dispatcher)
+    /// <summary>
+    /// Makes <see cref="Run"/> end by throwing <paramref name="exception"/>, once the messages already in the queue are handled.
+    /// </summary>
+    /// <param name="exception">The exception.</param>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    internal static void End(Exception exception)
+    {
+        UiThread.VerifyAccess();
+        _ending ??= exception;
+        PostQuitMessage(1);
+    }
+
+    private static int RunLoop(Win32FrameClocks clocks, UiDispatcher dispatcher)
     {
         MSG message;
         while (true)
@@ -165,30 +201,7 @@ public static unsafe class Win32MessageLoop
 
             IterationHook?.Invoke();
 
-            HANDLE frameClock = frames.WaitHandle;
-            uint handleCount = frames.HasPendingFrame ? 1u : 0u;
-            uint result = MsgWaitForMultipleObjectsEx(
-                handleCount,
-                handleCount == 0 ? null : &frameClock,
-                handleCount == 0 ? INFINITE : frames.WaitTimeoutMilliseconds,
-                (uint)QS.QS_ALLINPUT,
-                (uint)MWMO.MWMO_INPUTAVAILABLE
-            );
-
-            if (result == WAIT.WAIT_FAILED)
-            {
-                throw new Win32Exception(Marshal.GetLastSystemError());
-            }
-
-            // A timeout runs the frame too: a swap chain's object stays unsignaled after a frame that did not present. The result
-            // goes with it, so that the benchmarks can count the frames run on the timeout.
-            if (handleCount == 1 && (result == WAIT.WAIT_OBJECT_0 || result == WAIT.WAIT_TIMEOUT))
-            {
-                frames.RunFrame(result);
-            }
-
-            // WAIT_OBJECT_0 + handleCount means input is available; the next iteration handles it.
-            LastWaitEndedOnInput = result == WAIT.WAIT_OBJECT_0 + handleCount;
+            LastWaitEndedOnInput = clocks.Wait();
         }
     }
 
@@ -238,10 +251,16 @@ public static unsafe class Win32MessageLoop
         return _dispatcher;
     }
 
+    private static Win32FrameClocks GetClocks()
+    {
+        UiThread.VerifyAccess();
+        return _clocks ??= new Win32FrameClocks();
+    }
+
     private static Win32FrameScheduler GetFrameScheduler()
     {
         UiThread.VerifyAccess();
-        return _frameScheduler ??= new Win32FrameScheduler();
+        return _frameScheduler ??= GetClocks().Add();
     }
 
     /// <summary>
