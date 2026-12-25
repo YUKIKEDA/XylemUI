@@ -753,7 +753,9 @@ public static partial class Primitive
             if (e.TargetNode == _field)
             {
                 _goTo.Set(false);
-                Moved(reveal: _tree.Focus.LastInputWasKeyboard);
+
+                // The window becoming active again is no entry: the field stays where the user left it.
+                Moved(reveal: !e.IsWindowReturn && _tree.Focus.LastInputWasKeyboard);
             }
         }
 

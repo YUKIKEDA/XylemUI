@@ -150,6 +150,50 @@ public sealed class CodeFieldTests
     }
 
     /// <summary>
+    /// A window that becomes active again leaves the field where it was scrolled and its selection as it was, also when the last input
+    /// was a key; entering the field with the keyboard brings the caret into view.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A code field 200 high over 1,000 lines of "n", its first "n" selected with Shift+Right, then scrolled by 500 lines.
+    ///
+    /// Steps:
+    /// - Make the window not active and active again; settle. Control+M, Tab, Shift+Tab; settle.
+    ///
+    /// Expected:
+    /// - The field is still scrolled by 500 lines, and copying gives "n"; entered with Shift+Tab, it is at the top.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task WindowActiveAgain_KeepsTheScrollAndTheSelection()
+    {
+        await using Field field = await Field.StartAsync(string.Join('\n', Enumerable.Repeat("n", 1_000)));
+        HeadlessKeyboard keys = field.App.Keyboard;
+        _ = keys.Press(Key.Right, KeyModifiers.Shift);
+        _ = field.App.PumpAndSettle();
+        field.App.Tree.ScrollStateOf(field.Element.Node)!.ScrollTo(new Vector2(0, 500 * LineHeight));
+        _ = field.App.PumpAndSettle();
+        Vector2 left = field.ScrollOffset;
+
+        field.App.SetActive(false);
+        _ = field.App.PumpAndSettle();
+        field.App.SetActive(true);
+        _ = field.App.PumpAndSettle();
+        Vector2 back = field.ScrollOffset;
+        _ = keys.Press(Key.C, KeyModifiers.Control);
+        string? copied = field.App.Clipboard.Text;
+        _ = keys.Press(Key.M, KeyModifiers.Control);
+        _ = keys.Press(Key.Tab);
+        _ = keys.Press(Key.Tab, KeyModifiers.Shift);
+        _ = field.App.PumpAndSettle();
+
+        Assert.Equal(new Vector2(0, 500 * LineHeight), left);
+        Assert.Equal(left, back);
+        Assert.Equal("n", copied);
+        Assert.Equal((field.Element.Node, Vector2.Zero), (field.App.Tree.Focus.Focused, field.ScrollOffset));
+    }
+
+    /// <summary>
     /// A press puts the caret at the nearest place in the line under it, on a scrolled field and through the line numbers' room; a
     /// double press selects the word and a drag extends the selection.
     /// </summary>
