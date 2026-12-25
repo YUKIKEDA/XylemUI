@@ -104,6 +104,14 @@ internal sealed class HeadlessTarget(IRenderTarget? inner) : IRenderTarget
     public SurfaceHost SurfaceHost => inner?.SurfaceHost ?? NoSurfaceHost.Instance;
 
     /// <inheritdoc/>
+    public Color[]? ReadBack(out int width, out int height)
+    {
+        width = 0;
+        height = 0;
+        return inner?.ReadBack(out width, out height);
+    }
+
+    /// <inheritdoc/>
     public bool DroppedLastDraw => inner?.DroppedLastDraw ?? false;
 
     /// <inheritdoc/>

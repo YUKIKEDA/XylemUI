@@ -49,7 +49,7 @@ internal static unsafe class EventLatency
         UiThread.Initialize();
         using var scene = new Scene("XylemUI E2E event latency");
         scene.Renderer.StartMeasuringFrames();
-        Win32MessageLoop.SetFrameClock(scene.Renderer.FrameLatencyWaitableObject, scene.Renderer.TryReadLastRefresh, scene.Renderer.RefreshRate);
+        scene.StartFrameClock();
         var toPresent = new List<double>(samples);
         var toDisplay = new List<double>(samples);
         var toRead = new List<double>(samples);
@@ -74,7 +74,7 @@ internal static unsafe class EventLatency
 
             // A callback that presents says so, or the next frame waits on the 16 ms timer in place of the swap chain (design §2.11,
             // docs/benchmarks/q2-frames-clock.md).
-            Win32MessageLoop.FrameScheduler.FramePresented();
+            scene.Frames.FramePresented();
             toPresent.Add(Stopwatch.GetElapsedTime(posted).TotalMilliseconds);
             waitingForDisplay = true;
 
@@ -90,7 +90,7 @@ internal static unsafe class EventLatency
         {
             if (value.Get() > 0)
             {
-                Win32MessageLoop.FrameScheduler.RequestFrame(step);
+                scene.Frames.RequestFrame(step);
             }
         });
         UiDispatcher dispatcher = Win32MessageLoop.Dispatcher;
@@ -128,11 +128,11 @@ internal static unsafe class EventLatency
                 }
             });
             UiMessage.On<Tail>(_ =>
-                Win32MessageLoop.FrameScheduler.RequestFrame(() =>
+                scene.Frames.RequestFrame(() =>
                 {
                     scene.Build(frame++);
                     scene.Renderer.Render(scene.List, scene.Clear, scene.Atlas);
-                    Win32MessageLoop.FrameScheduler.FramePresented();
+                    scene.Frames.FramePresented();
                 })
             );
             UiMessage.On<Done>(_ => Win32MessageLoop.Quit());
@@ -213,7 +213,7 @@ internal static unsafe class EventLatency
             }
 
             Scope.Dispose(receivers);
-            Win32MessageLoop.SetFrameClock(0);
+            Scene.StopFrameClock();
 
             using var report = new Report("event-latency");
             report.Series("post_to_present_call_ms", toPresent);

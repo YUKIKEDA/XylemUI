@@ -1,0 +1,384 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using TerraFX.Interop.DirectX;
+using TerraFX.Interop.Windows;
+using XylemUI.Platform.Windows;
+
+namespace XylemUI.Rendering.D3D11.Tests;
+
+// The device that the renderers of a process's windows borrow (row MW1, design §6.0.1, "デバイスの共有の物"): the second compiles
+// nothing, each draws its own frame, and one that goes takes nothing of the others' and leaves nothing behind. Offscreen on WARP, but
+// for the test of the swap chain, which needs a window.
+[Collection(UiThreadGroup.Name)]
+[Trait("Category", "Gpu")]
+public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
+{
+    private static readonly Color Clear = Color.FromRgb(0x2A2A2A);
+    private static readonly Color Red = Color.FromRgb(0xCC2020);
+    private static readonly Color Blue = Color.FromRgb(0x2040CC);
+
+    /// <summary>
+    /// A second renderer on the device of the first calls <c>D3DCompile</c> 0 times, also when it draws a command in a state, whose
+    /// shader is compiled with the device's resources.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The resources of a WARP device; their shaders and those of the tests before are made, so that no thread compiles.
+    ///
+    /// Steps:
+    /// - Create a renderer that borrows them and draw a rectangle inside a clip. Read the number of compiles. Create a second one,
+    ///   draw the same, and read it again.
+    ///
+    /// Expected:
+    /// - The number is above 0 and did not change. Both renderers drew on the resources' device and drew the rectangle.
+    /// </remarks>
+    [Fact]
+    public void SecondRenderer_OnTheSameDevice_CompilesNothing() =>
+        ui.Invoke(() =>
+        {
+            using D3D11DeviceResources shared = Resources();
+            using var first = D3D11Renderer.Create(shared, 0, 64, 32, composed: false);
+            Draw(first, Red, x: 0);
+            int compiles = ShaderCompiler.Compiles;
+
+            using var second = D3D11Renderer.Create(shared, 0, 48, 40, composed: false);
+            Draw(second, Blue, x: 8);
+
+            Assert.True(compiles > 0);
+            Assert.Equal(compiles, ShaderCompiler.Compiles);
+            Assert.Equal((Red, Clear), (first.ReadPixel(4, 4), first.ReadPixel(40, 4)));
+            Assert.Equal((Clear, Blue), (second.ReadPixel(4, 4), second.ReadPixel(12, 4)));
+        });
+
+    /// <summary>
+    /// Two renderers that draw in turns on one device draw what each draws alone: no target, clip, or blend state of one stays for
+    /// the other.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two renderers of different sizes on one WARP device, and one of each size on a device of its own.
+    ///
+    /// Steps:
+    /// - Draw three frames in turns: the first renderer's with a rectangle in a clip and an opacity group, the second's with a plain
+    ///   rectangle. Draw the same frames on the renderers of their own devices. Read every frame back.
+    ///
+    /// Expected:
+    /// - The frames are equal, pixel by pixel.
+    /// </remarks>
+    [Fact]
+    public void Renderers_DrawingInTurns_DrawAsEachDoesAlone() =>
+        ui.Invoke(() =>
+        {
+            using D3D11DeviceResources shared = Resources();
+            using var first = D3D11Renderer.Create(shared, 0, 64, 32, composed: false);
+            using var second = D3D11Renderer.Create(shared, 0, 48, 40, composed: false);
+            using var firstAlone = D3D11Renderer.CreateOffscreen(64, 32);
+            using var secondAlone = D3D11Renderer.CreateOffscreen(48, 40);
+            for (int turn = 0; turn < 3; turn++)
+            {
+                DisplayList stated = Stated(Red, turn * 4);
+                var plain = new DisplayList();
+                plain.FillRect(turn, turn, 30, 30, Blue);
+
+                first.Draw(stated, Clear);
+                second.Draw(plain, Clear);
+                firstAlone.Draw(stated, Clear);
+                secondAlone.Draw(plain, Clear);
+
+                Assert.Equal(firstAlone.CaptureFrame(), first.CaptureFrame());
+                Assert.Equal(secondAlone.CaptureFrame(), second.CaptureFrame());
+            }
+        });
+
+    /// <summary>
+    /// Disposing a renderer that borrows the device leaves the others drawing, the commands in a state included, and one made after
+    /// it too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two renderers on one WARP device that drew nothing yet.
+    ///
+    /// Steps:
+    /// - Dispose the first. Draw a rectangle inside a clip with the second. Create a third on the device and draw with it.
+    ///
+    /// Expected:
+    /// - The second's and the third's frames have the rectangle.
+    /// </remarks>
+    [Fact]
+    public void Dispose_OfABorrower_LeavesTheSharedObjectsToTheOthers() =>
+        ui.Invoke(() =>
+        {
+            using D3D11DeviceResources shared = Resources();
+            var first = D3D11Renderer.Create(shared, 0, 64, 32, composed: false);
+            using var second = D3D11Renderer.Create(shared, 0, 64, 32, composed: false);
+            first.Dispose();
+            Draw(second, Red, x: 0);
+            using var third = D3D11Renderer.Create(shared, 0, 64, 32, composed: false);
+            Draw(third, Blue, x: 0);
+
+            Assert.Equal(Red, second.ReadPixel(4, 4));
+            Assert.Equal(Blue, third.ReadPixel(4, 4));
+        });
+
+    /// <summary>
+    /// Renderers made, drawn with, and disposed one after another on one device leave no object of the device alive: each live
+    /// object holds a reference to the device, and the number of those does not grow.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The resources of a WARP device, with every shader made.
+    ///
+    /// Steps:
+    /// - Create an offscreen renderer that borrows them, draw a rectangle in a clip and an opacity group, and dispose it. Read the
+    ///   device's reference count. Do the same 20 times more and read it again.
+    ///
+    /// Expected:
+    /// - The two counts are equal.
+    /// </remarks>
+    [Fact]
+    public void OpeningAndClosingManyTimes_LeavesNoObjectAlive() =>
+        ui.Invoke(() =>
+        {
+            using D3D11DeviceResources shared = Resources();
+            OpenAndClose(shared);
+            uint once = References(shared);
+            for (int i = 0; i < 20; i++)
+            {
+                OpenAndClose(shared);
+            }
+
+            Assert.Equal(once, References(shared));
+        });
+
+    /// <summary>
+    /// A window whose renderer was disposed can get a new swap chain on the same device at once, 20 times: the old one is destroyed
+    /// with the renderer, not when the device next flushes (Microsoft's page of <c>ID3D11DeviceContext::Flush</c>, "Deferred
+    /// Destruction Issues with Flip Presentation Swap Chains").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window, and the resources of a WARP device.
+    ///
+    /// Steps:
+    /// - 20 times: create a renderer for the window that borrows them, draw, present, and dispose it.
+    ///
+    /// Expected:
+    /// - Every creation succeeds, and the device's reference count is the same after the first and after the last.
+    /// </remarks>
+    [Fact]
+    public void Dispose_DestroysTheSwapChain_SoTheWindowGetsAnotherAtOnce() =>
+        ui.Invoke(() =>
+        {
+            using var window = new Win32Window("shared device", 200, 100);
+            (int width, int height) = window.ClientSize;
+            using D3D11DeviceResources shared = Resources();
+            uint once = 0;
+            for (int i = 0; i < 20; i++)
+            {
+                using (var renderer = D3D11Renderer.Create(shared, window.Handle, width, height, composed: false))
+                {
+                    Draw(renderer, Red, x: 0);
+                    renderer.Present();
+                }
+
+                once = i == 0 ? References(shared) : once;
+            }
+
+            Assert.Equal(once, References(shared));
+        });
+
+    /// <summary>
+    /// The Windows host makes one device for its windows: the second window it opens draws on the first one's, and compiles nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Windows host whose windows draw on WARP, with one hidden window; the threads that compile shaders ended.
+    ///
+    /// Steps:
+    /// - Open a second hidden window, and draw a rectangle in each.
+    ///
+    /// Expected:
+    /// - The two renderers hold the same device, and <c>D3DCompile</c> ran no more times than before the second. Each drew.
+    /// </remarks>
+    [Fact]
+    public void WindowsOfAHost_DrawOnOneDevice() =>
+        ui.Invoke(() =>
+        {
+            using var app = new Win32PlatformApp { UseWarp = true };
+            using var firstCore = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+            using IPlatformWindow first = app.OpenWindow(firstCore, Hidden("first"));
+            D3D11Renderer firstRenderer = ((Win32PlatformWindow)first).Renderer;
+            Assert.True(SpinWait.SpinUntil(static () => StatedShaders.Compiling == 0, TimeSpan.FromSeconds(30)), "A thread still compiles a shader.");
+            int compiles = ShaderCompiler.Compiles;
+
+            using var secondCore = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+            using IPlatformWindow second = app.OpenWindow(secondCore, Hidden("second"));
+            D3D11Renderer secondRenderer = ((Win32PlatformWindow)second).Renderer;
+            Draw(firstRenderer, Red, x: 0);
+            Draw(secondRenderer, Blue, x: 0);
+
+            Assert.True(compiles > 0);
+            Assert.Equal(compiles, ShaderCompiler.Compiles);
+            Assert.NotSame(firstRenderer, secondRenderer);
+            Assert.Equal((nint)DeviceOf(firstRenderer), (nint)DeviceOf(secondRenderer));
+
+            static WindowSpec Hidden(string title) =>
+                new()
+                {
+                    Title = title,
+                    Width = 200,
+                    Height = 100,
+                };
+        });
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_device")]
+    private static extern ref ID3D11Device* DeviceOf(D3D11Renderer renderer);
+
+    /// <summary>
+    /// A renderer that cannot be made on a device others use throws, is not made on WARP in place of the device, and leaves no object
+    /// of the device alive; the others go on (design §5.0.2, "作る時の WARP への切り替え").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A renderer on the resources of a WARP device; the creation hook makes the next renderer on WARP fail.
+    ///
+    /// Steps:
+    /// - Read the device's reference count, and create a second renderer. Read the count again, draw with the first, and create a
+    ///   third.
+    ///
+    /// Expected:
+    /// - The second throws <see cref="InvalidOperationException"/> and the two counts are equal. The first and the third draw.
+    /// </remarks>
+    [Fact]
+    public void Create_ThatFails_LeavesTheOthersAndNoObjectAlive() =>
+        ui.Invoke(() =>
+        {
+            using D3D11DeviceResources shared = Resources();
+            OpenAndClose(shared);
+            using var first = D3D11Renderer.Create(shared, 0, 64, 32, composed: false);
+            uint before = References(shared);
+            RendererCreationFaults.Fail(hardware: 0, warp: 1);
+            try
+            {
+                _ = Assert.Throws<InvalidOperationException>(() => D3D11Renderer.Create(shared, 0, 64, 32, composed: false));
+            }
+            finally
+            {
+                RendererCreationFaults.Fail(0, 0);
+            }
+
+            Assert.Equal(before, References(shared));
+            Draw(first, Red, x: 0);
+            using var third = D3D11Renderer.Create(shared, 0, 64, 32, composed: false);
+            Draw(third, Blue, x: 0);
+            Assert.Equal((Red, Blue), (first.ReadPixel(4, 4), third.ReadPixel(4, 4)));
+        });
+
+    /// <summary>
+    /// The renderers of two windows on one device show the same external surface, whose copies come from a device of their own
+    /// (design §5.0.5, "2 つの場所", "裏のスレッドとデバイス"), and leave nothing of them on the shared one.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two renderers on the resources of a WARP device, and a surface that both draw at 16 x 16.
+    ///
+    /// Steps:
+    /// - Read the device's reference count before the renderers are made. Give a red picture and draw with both; give a blue one and
+    ///   draw with both. Dispose the first renderer, give a red one, and draw with the second. Dispose all and read the count again.
+    ///
+    /// Expected:
+    /// - Each frame has the picture's color where the surface is. The two counts are equal.
+    /// </remarks>
+    [Fact]
+    public void Renderers_OnTheSameDevice_ShowOneExternalSurface() =>
+        ui.Invoke(() =>
+        {
+            using D3D11DeviceResources shared = Resources();
+            OpenAndClose(shared);
+            uint before = References(shared);
+            var first = D3D11Renderer.Create(shared, 0, 64, 32, composed: false);
+            var second = D3D11Renderer.Create(shared, 0, 48, 40, composed: false);
+            ExternalSurface.AddTarget(second);
+            var tree = new UiTree();
+            UiTree.Current = tree;
+            ExternalSurface surface = null!;
+            ScopeHandle scope = Scope.Create(
+                () =>
+                {
+                    surface = new ExternalSurface();
+                    Scope.OnCleanup(surface.Dispose);
+                    _ = Elements.ExternalSurfaceView(surface);
+                },
+                nameof(SharedDeviceTests)
+            );
+            UiTree.Current = null;
+            var list = new DisplayList();
+            list.DrawSurface(8, 8, 16, 16, surface, new Vector4(0, 0, 16, 16));
+
+            foreach (Color color in new[] { Red, Blue })
+            {
+                Give(color);
+                first.Draw(list, Clear);
+                second.Draw(list, Clear);
+                Assert.Equal((color, Clear), (first.ReadPixel(12, 12), first.ReadPixel(30, 12)));
+                Assert.Equal((color, Clear), (second.ReadPixel(12, 12), second.ReadPixel(30, 12)));
+            }
+
+            first.Dispose();
+            Give(Red);
+            second.Draw(list, Clear);
+            Assert.Equal(Red, second.ReadPixel(12, 12));
+
+            Scope.Dispose(scope);
+            ExternalSurface.RemoveTarget(second);
+            second.Dispose();
+            Assert.Equal(before, References(shared));
+
+            void Give(Color color)
+            {
+                byte[] pixels = [.. Enumerable.Repeat((byte[])[color.B, color.G, color.R, 255], 16 * 16).SelectMany(static pixel => pixel)];
+                _ = surface.UpdatePixels(pixels, 16, 16, 64, ExternalImageFormat.Bgra8);
+                ExternalSurface.WaitForCopies();
+                Assert.True(ExternalSurface.ShowNewest(tree.Surfaces));
+            }
+        });
+
+    private static D3D11DeviceResources Resources()
+    {
+        var resources = D3D11DeviceResources.CreateOn(D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_WARP, featureLevel10: false);
+
+        // The threads of the tests before may still compile for a renderer that is gone.
+        resources.Stated!.Wait();
+        Assert.True(SpinWait.SpinUntil(static () => StatedShaders.Compiling == 0, TimeSpan.FromSeconds(30)), "A thread still compiles a shader.");
+        return resources;
+    }
+
+    private static uint References(D3D11DeviceResources shared)
+    {
+        _ = shared.Device->AddRef();
+        return shared.Device->Release();
+    }
+
+    private static void OpenAndClose(D3D11DeviceResources shared)
+    {
+        using var renderer = D3D11Renderer.Create(shared, 0, 64, 32, composed: false);
+        Draw(renderer, Red, x: 0);
+        renderer.Present();
+    }
+
+    private static void Draw(D3D11Renderer renderer, Color color, float x) => renderer.Draw(Stated(color, x), Clear);
+
+    // A 16 x 16 rectangle at (x, 0), cut by a clip of its size, and a group at half the opacity of two rectangles.
+    private static DisplayList Stated(Color color, float x)
+    {
+        var list = new DisplayList();
+        list.PushClip(x, 0, 16, 16, default);
+        list.FillRect(x, 0, 32, 32, color);
+        list.Pop();
+        list.PushOpacity(0.5f);
+        list.FillRect(x, 20, 16, 8, color);
+        list.FillRect(x + 4, 20, 4, 8, color);
+        list.Pop();
+        return list;
+    }
+}
