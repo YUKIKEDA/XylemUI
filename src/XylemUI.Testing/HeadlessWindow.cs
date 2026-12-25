@@ -48,6 +48,7 @@ public sealed class HeadlessWindow
         // A renderer that fails to size, or a part made after it that throws, does not leave its device behind (PR #469's review).
         try
         {
+            _renderer?.Connect(app.Time, () => _core!.Frames.TargetLost(), () => _core!.Frames.TargetRecreated());
             float scale = app.Options.Scale;
             _scheduler.RefreshInterval = app.Options.FrameInterval;
             _target = new HeadlessTarget(_renderer);
