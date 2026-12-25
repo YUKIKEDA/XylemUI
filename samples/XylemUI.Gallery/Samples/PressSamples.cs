@@ -61,7 +61,13 @@ internal static class PressSamples
     /// <returns>The sample.</returns>
     public static Element Compound()
     {
-        return Fluent.CompoundButton(Text("New message"), "Write to your team", static () => { }, ButtonAppearance.Primary, icon: FluentIcons.Mail20Regular);
+        return Fluent.CompoundButton(
+            Text("New message"),
+            "Write to your team",
+            static () => { },
+            ButtonAppearance.Primary,
+            icon: FluentIcons.Mail20Regular
+        );
     }
 
     /// <summary>

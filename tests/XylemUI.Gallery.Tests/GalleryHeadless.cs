@@ -65,8 +65,7 @@ internal static class GalleryHeadless
     public static string Describe(HeadlessApp app) =>
         string.Join(
             "; ",
-            Enum.GetValues<SemanticsRole>()
-                .SelectMany(role => app.FindByRole(role).Select(e => $"{role} '{app.AccessibilityOf(e).Name}'"))
+            Enum.GetValues<SemanticsRole>().SelectMany(role => app.FindByRole(role).Select(e => $"{role} '{app.AccessibilityOf(e).Name}'"))
         );
 }
 

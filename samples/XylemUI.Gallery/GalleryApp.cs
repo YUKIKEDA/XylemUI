@@ -102,17 +102,13 @@ internal static class GalleryApp
         return Column(bar, view)
             .WidthFraction(1)
             .HeightFraction(1)
-            .On(
-                KeyEventKind.Down,
-                EventPhase.Capture,
-                (in KeyEvent e) =>
+            .On(KeyEventKind.Down, EventPhase.Capture, (in KeyEvent e) =>
+            {
+                if (e.Key == Key.F && e.Modifiers == KeyModifiers.Control && search.Focus())
                 {
-                    if (e.Key == Key.F && e.Modifiers == KeyModifiers.Control && search.Focus())
-                    {
-                        e.StopPropagation();
-                    }
+                    e.StopPropagation();
                 }
-            );
+            });
     }
 
     // The theme of the window: light or dark as the settings say, or the OS's, which is also the one while the OS is in high
@@ -141,7 +137,10 @@ internal static class GalleryApp
     {
         WindowControls controls = WindowControls.Current.Use();
         return Fluent.TitleBar(
-            Row(Text(controls.Title).Padding(12, 0).FlexShrink(0), Row(search.Build().FlexGrow(1).MaxWidth(580)).FlexGrow(1).JustifyContent(JustifyContent.Center))
+            Row(
+                    Text(controls.Title).Padding(12, 0).FlexShrink(0),
+                    Row(search.Build().FlexGrow(1).MaxWidth(580)).FlexGrow(1).JustifyContent(JustifyContent.Center)
+                )
                 .AlignItems(AlignItems.Center)
                 .Gap(16)
                 .MinWidth(0)

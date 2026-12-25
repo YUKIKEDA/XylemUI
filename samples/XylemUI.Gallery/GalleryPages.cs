@@ -97,10 +97,9 @@ internal static class GalleryPages
                     Fluent.SettingsCard(
                         Text(() => strings.Get().SettingsTheme),
                         () =>
-                            Fluent.Select(
-                                    settings.Theme,
-                                    [GalleryTheme.Light, GalleryTheme.Dark, GalleryTheme.System],
-                                    t => Text(() => ThemeLabel(t, strings.Get()))
+                            Fluent
+                                .Select(settings.Theme, [GalleryTheme.Light, GalleryTheme.Dark, GalleryTheme.System], t =>
+                                    Text(() => ThemeLabel(t, strings.Get()))
                                 )
                                 .TestId("settings-theme"),
                         new SettingsCardOptions { Description = Text(() => strings.Get().SettingsThemeDescription) }
@@ -108,10 +107,9 @@ internal static class GalleryPages
                     Fluent.SettingsCard(
                         Text(() => strings.Get().SettingsLanguage),
                         () =>
-                            Fluent.Select(
-                                    settings.Language,
-                                    [GalleryLanguage.Japanese, GalleryLanguage.English, GalleryLanguage.System],
-                                    l => Text(() => LanguageLabel(l, strings.Get()))
+                            Fluent
+                                .Select(settings.Language, [GalleryLanguage.Japanese, GalleryLanguage.English, GalleryLanguage.System], l =>
+                                    Text(() => LanguageLabel(l, strings.Get()))
                                 )
                                 .TestId("settings-language"),
                         new SettingsCardOptions { Description = Text(() => strings.Get().SettingsLanguageDescription) }
@@ -133,10 +131,7 @@ internal static class GalleryPages
             Show(
                 any,
                 () =>
-                    Column(
-                            Styled(Text(() => strings.Get().SearchResults(nav.Query.Get() ?? string.Empty)), static t => t.Title3),
-                            Tiles(nav, parts)
-                        )
+                    Column(Styled(Text(() => strings.Get().SearchResults(nav.Query.Get() ?? string.Empty)), static t => t.Title3), Tiles(nav, parts))
                         .Gap(16),
                 () =>
                     Column(
@@ -196,7 +191,9 @@ internal static class GalleryPages
             g =>
             {
                 GalleryGroup group = g.Get();
-                return Localized(s => Fluent.CompoundButton(Text(group.Name(s)), s.PartCount(group.Parts.Count), () => nav.Open(group.Key), icon: group.Icon));
+                return Localized(s =>
+                    Fluent.CompoundButton(Text(group.Name(s)), s.PartCount(group.Parts.Count), () => nav.Open(group.Key), icon: group.Icon)
+                );
             }
         );
     }

@@ -251,7 +251,10 @@ public sealed class GalleryPageTests
     public async Task Theme_ChangedInTheSettings_IsTheWindowsUnlessTheOsIsInHighContrast()
     {
         using var folder = new TemporaryFolder();
-        (HeadlessApp app, GalleryNavigation nav, IReadOnlySignal<FluentTheme> theme, _) = await StartAsync(GallerySettings.Load(folder.Path), Options());
+        (HeadlessApp app, GalleryNavigation nav, IReadOnlySignal<FluentTheme> theme, _) = await StartAsync(
+            GallerySettings.Load(folder.Path),
+            Options()
+        );
         await using HeadlessApp owned = app;
         nav.Open(GalleryApp.SettingsKey);
         _ = app.PumpAndSettle();

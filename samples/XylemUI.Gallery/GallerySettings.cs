@@ -52,18 +52,22 @@ internal sealed class GallerySettings
     private GallerySettings(string? folder, SettingsFile file)
     {
         _folder = folder;
-        Theme = Signal.Create(file.Theme switch
-        {
-            "light" => GalleryTheme.Light,
-            "dark" => GalleryTheme.Dark,
-            _ => GalleryTheme.System,
-        });
-        Language = Signal.Create(file.Language switch
-        {
-            "ja" => GalleryLanguage.Japanese,
-            "en" => GalleryLanguage.English,
-            _ => GalleryLanguage.System,
-        });
+        Theme = Signal.Create(
+            file.Theme switch
+            {
+                "light" => GalleryTheme.Light,
+                "dark" => GalleryTheme.Dark,
+                _ => GalleryTheme.System,
+            }
+        );
+        Language = Signal.Create(
+            file.Language switch
+            {
+                "ja" => GalleryLanguage.Japanese,
+                "en" => GalleryLanguage.English,
+                _ => GalleryLanguage.System,
+            }
+        );
         Favorites = Signal.Create<IReadOnlyList<string>>(Known(file.Favorites, int.MaxValue));
         Recent = Signal.Create<IReadOnlyList<string>>(Known(file.Recent, RecentCount));
     }

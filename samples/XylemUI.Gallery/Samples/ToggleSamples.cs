@@ -17,9 +17,7 @@ internal static class ToggleSamples
     public static Element Toggle()
     {
         var isOn = Signal.Create(false);
-        return Row(Fluent.ToggleButton(Text("Toggle button"), isOn), Text(() => isOn.Get() ? "On" : "Off"))
-            .Gap(16)
-            .AlignItems(AlignItems.Center);
+        return Row(Fluent.ToggleButton(Text("Toggle button"), isOn), Text(() => isOn.Get() ? "On" : "Off")).Gap(16).AlignItems(AlignItems.Center);
     }
 
     /// <summary>
@@ -29,7 +27,10 @@ internal static class ToggleSamples
     public static Element SingleSegment()
     {
         var view = Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "Week" });
-        return Column(Fluent.SegmentedButton(view, ["Day", "Week", "Month"], static name => Text(name)), Text(() => "View: " + string.Join(", ", view.Get())))
+        return Column(
+                Fluent.SegmentedButton(view, ["Day", "Week", "Month"], static name => Text(name)),
+                Text(() => "View: " + string.Join(", ", view.Get()))
+            )
             .Gap(12)
             .AlignItems(AlignItems.Start);
     }
@@ -64,15 +65,11 @@ internal static class ToggleSamples
         var open = Signal.Create(false);
         var weight = Signal.Create("Bold");
         return Row(
-                Fluent.ToggleSplitButton(
-                    Text("Bold"),
-                    bold,
-                    open,
-                    () =>
-                        Fluent.MenuList(
-                            Fluent.MenuItem(Text("Bold"), () => weight.Set("Bold")),
-                            Fluent.MenuItem(Text("Heavy"), () => weight.Set("Heavy"))
-                        )
+                Fluent.ToggleSplitButton(Text("Bold"), bold, open, () =>
+                    Fluent.MenuList(
+                        Fluent.MenuItem(Text("Bold"), () => weight.Set("Bold")),
+                        Fluent.MenuItem(Text("Heavy"), () => weight.Set("Heavy"))
+                    )
                 ),
                 Text(() => (bold.Get() ? "On" : "Off") + ", " + weight.Get())
             )

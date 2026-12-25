@@ -22,12 +22,7 @@ internal sealed record GallerySample(Func<GalleryStrings, string> Title, Func<El
 /// <param name="Api">The method that makes the control, as the code writes it.</param>
 /// <param name="Description">The line of description in the Gallery's language.</param>
 /// <param name="Samples">The samples, in the page's order.</param>
-internal sealed record GalleryPart(
-    string Name,
-    string Api,
-    Func<GalleryStrings, string> Description,
-    IReadOnlyList<GallerySample> Samples
-)
+internal sealed record GalleryPart(string Name, string Api, Func<GalleryStrings, string> Description, IReadOnlyList<GallerySample> Samples)
 {
     /// <summary>
     /// Gets the path, from the repository's root, of the file of the page's samples, which the page header links to (Issue #1795,
@@ -123,7 +118,12 @@ internal static class GalleryCatalog
                     "Fluent.SegmentedButton",
                     static s => s.SegmentedButtonDescription,
                     Sample(static s => s.SampleSingleSegment, ToggleSamples.SingleSegment, "ToggleSamples.cs", nameof(ToggleSamples.SingleSegment)),
-                    Sample(static s => s.SampleMultipleSegments, ToggleSamples.MultipleSegments, "ToggleSamples.cs", nameof(ToggleSamples.MultipleSegments))
+                    Sample(
+                        static s => s.SampleMultipleSegments,
+                        ToggleSamples.MultipleSegments,
+                        "ToggleSamples.cs",
+                        nameof(ToggleSamples.MultipleSegments)
+                    )
                 ),
                 Part(
                     "ButtonGroup",

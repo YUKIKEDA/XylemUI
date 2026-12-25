@@ -14,8 +14,7 @@ internal static class SampleSource
     /// <exception cref="InvalidOperationException">The file is not in the assembly, or holds no block body of that method.</exception>
     public static string Of(GallerySample sample)
     {
-        using Stream stream =
-            typeof(SampleSource).Assembly.GetManifestResourceStream("Samples/" + sample.File)
+        using Stream stream = typeof(SampleSource).Assembly.GetManifestResourceStream("Samples/" + sample.File)
             ?? throw new InvalidOperationException($"The sample file {sample.File} is not in the Gallery's assembly.");
         using var reader = new StreamReader(stream);
         string[] lines = reader.ReadToEnd().ReplaceLineEndings("\n").Split('\n');

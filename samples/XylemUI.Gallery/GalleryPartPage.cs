@@ -50,7 +50,8 @@ internal static class GalleryPartPage
         var favorite = Signal.Create(settings.Favorites.Get().Contains(part.Name));
         _ = Effect.Create(() => settings.SetFavorite(part.Name, favorite.Get()));
         Element star = Fluent.Tooltip(
-            Fluent.ToggleButton(
+            Fluent
+                .ToggleButton(
                     GalleryPages.Localized(s =>
                         Show(
                             favorite,
@@ -112,6 +113,5 @@ internal static class GalleryPartPage
             .AlignItems(AlignItems.Start);
     }
 
-    private static Element Code(GallerySample sample) =>
-        Text(SampleSource.Of(sample)).FontFamily("Consolas").FontSize(13).LineHeight(20).Padding(12);
+    private static Element Code(GallerySample sample) => Text(SampleSource.Of(sample)).FontFamily("Consolas").FontSize(13).LineHeight(20).Padding(12);
 }

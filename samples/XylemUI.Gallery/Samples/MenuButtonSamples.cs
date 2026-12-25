@@ -18,15 +18,12 @@ internal static class MenuButtonSamples
         var open = Signal.Create(false);
         var sort = Signal.Create("Name");
         return Row(
-                Fluent.DropDownButton(
-                    Text("Sort"),
-                    open,
-                    () =>
-                        Fluent.MenuList(
-                            Fluent.MenuItem(Text("Name"), () => sort.Set("Name")),
-                            Fluent.MenuItem(Text("Date"), () => sort.Set("Date")),
-                            Fluent.MenuItem(Text("Size"), () => sort.Set("Size"))
-                        )
+                Fluent.DropDownButton(Text("Sort"), open, () =>
+                    Fluent.MenuList(
+                        Fluent.MenuItem(Text("Name"), () => sort.Set("Name")),
+                        Fluent.MenuItem(Text("Date"), () => sort.Set("Date")),
+                        Fluent.MenuItem(Text("Size"), () => sort.Set("Size"))
+                    )
                 ),
                 Text(() => "Sorted by " + sort.Get())
             )
