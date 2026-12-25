@@ -589,7 +589,8 @@ return SceneErrors.Finish(
         "dpi-awareness" => DpiAwareness.Run(),
         "fill-rect" => GlyphResolve.FillRectCost(
             args.Length > 1 && !args[1].StartsWith("--", StringComparison.Ordinal) ? float.Parse(args[1], CultureInfo.InvariantCulture) : 1,
-            grouped: args.Contains("--grouped")
+            grouped: args.Contains("--grouped"),
+            bordered: args.Contains("--bordered")
         ),
         "hit-region" => HitCost.Run(),
         "nchittest" => StaThread.Run(() => NcHitTestCost.Run(Option("--calls", 10_000), args.Contains("--warp"), args.Contains("--fluent"))),

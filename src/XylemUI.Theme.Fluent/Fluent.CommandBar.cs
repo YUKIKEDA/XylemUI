@@ -168,6 +168,7 @@ public static partial class Fluent
         // The divider runs across the bar: a vertical line in a row, a horizontal one in a column, 12 from the items on each side of
         // its root either way.
         Element line = vertical ? Elements.Box().MinWidth(20) : Elements.Box().MinHeight(20);
+        _ = line.PixelThickness(vertical ? LineAxis.Height : LineAxis.Width);
         Element root = Elements.Box(line).Padding(12, 0);
         _ = Effect.Create(() =>
         {

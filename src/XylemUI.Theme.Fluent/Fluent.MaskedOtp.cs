@@ -126,6 +126,7 @@ public static partial class Fluent
                 float inner = side - (2 * stroke);
                 _ = caret
                     .Width(stroke)
+                    .PixelThickness(LineAxis.Width)
                     .Height(style.FontSize)
                     .Absolute(MathF.Floor((inner - stroke) / 2), MathF.Floor((inner - style.FontSize) / 2))
                     .Background(c.ColorNeutralForeground1);

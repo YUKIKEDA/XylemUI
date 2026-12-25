@@ -274,9 +274,9 @@ public static partial class Fluent
             float padding = Metrics.Padding;
             Element content = Elements.Row(look.Content).AlignItems(AlignItems.Center).Padding(12, padding, 12, padding - 1);
             _ = ThemeLayout.Grow(content);
-            Element separator = Elements.Box().Width(1).Absolute(null, 0, 0, 0).HitTestVisible(false);
+            Element separator = Elements.Box().Width(1).PixelThickness(LineAxis.Width).Absolute(null, 0, 0, 0).HitTestVisible(false);
             Element ring = Elements.Box().Absolute(0, 0, 0, 0).CornerRadius(4).HitTestVisible(false);
-            Element line = Elements.Box().Width(1).Absolute(null, 0, 0, 0).HitTestVisible(false);
+            Element line = Elements.Box().Width(1).PixelThickness(LineAxis.Width).Absolute(null, 0, 0, 0).HitTestVisible(false);
             _ = ThemeLayout.Append(look.Grip, line).StateGroup(GripGroup);
             Element root = Elements.Row(content, separator, ring, look.Grip).MinHeight(Metrics.Height - 1).StateGroup(HeaderGroup);
             IReadOnlySignal<bool> isLast = look.IsLast;

@@ -46,7 +46,7 @@ internal static partial class LayoutEngine
     // same frame and marks no layout; an equal one changes nothing.
     private static void PlaceViewboxChild(UiTree tree, in LayoutStyle style, ImageFit fit, NodeHandle child, Size size, float parentWidth)
     {
-        Edges paddingBorder = PaddingBorder(in style, parentWidth);
+        Edges paddingBorder = PaddingBorder(tree, in style, parentWidth);
         float width = Math.Max(0, size.Width - paddingBorder.Horizontal);
         float height = Math.Max(0, size.Height - paddingBorder.Vertical);
         Size natural = LayoutChild(tree, child, in ViewboxChildInput, commit: true);

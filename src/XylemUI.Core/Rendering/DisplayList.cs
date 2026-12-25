@@ -454,6 +454,112 @@ public sealed partial class DisplayList
         FillShape<Outside>(x, y, width, height, fill, radii, border);
     }
 
+    /// <summary>
+    /// Appends a straight line as a filled rectangle whose thickness is a whole number of physical pixels, given in logical pixels
+    /// (design §6.1.1): the nearest number, a half going to the greater one, and at least one. The line is then as thick at every place,
+    /// where <see cref="FillRect(float, float, float, float, in Paint, in CornerRadii, Border?)"/> rounds each edge alone and draws a
+    /// line of 1 with 1 or 2 pixels at 150 %. Inside a transform that does more than move by whole pixels, the line is drawn as given.
+    /// </summary>
+    /// <param name="x">The left edge, in logical pixels.</param>
+    /// <param name="y">The top edge.</param>
+    /// <param name="width">The width.</param>
+    /// <param name="height">The height.</param>
+    /// <param name="axis">The side that is the thickness: <see cref="LineAxis.Height"/> for a horizontal line. With
+    /// <see cref="LineAxis.None"/> the rectangle is drawn as it is given.</param>
+    /// <param name="fill">The paint of the line.</param>
+    /// <param name="radii">The radius of each corner. When only the corners on the edge that stays have one, and it is greater than the
+    /// thickness, the line is that edge of a box with those corners, as the line along the bottom of a rounded field.</param>
+    /// <param name="fromEnd"><see langword="true"/> to keep the bottom of a horizontal line, or the right of a vertical one, on its
+    /// nearest pixel and thicken the line back from it; <see langword="false"/> to keep the top or the left.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="axis"/> is not a value of its enum.</exception>
+    public void FillLine(
+        float x,
+        float y,
+        float width,
+        float height,
+        LineAxis axis,
+        in Paint fill,
+        in CornerRadii radii = default,
+        bool fromEnd = false
+    )
+    {
+        if (axis > LineAxis.Height)
+        {
+            throw new ArgumentOutOfRangeException(nameof(axis), axis, "The axis is not a value of LineAxis.");
+        }
+
+        if (axis == LineAxis.None)
+        {
+            FillRect(x, y, width, height, fill, radii);
+            return;
+        }
+
+        Rect line = LineBox(axis, new Rect(x, y, width, height), fromEnd);
+        bool vertical = axis == LineAxis.Width;
+        (float kept, float other) = (vertical, fromEnd) switch
+        {
+            (false, false) => (MathF.Max(radii.TopLeft, radii.TopRight), MathF.Max(radii.BottomLeft, radii.BottomRight)),
+            (false, true) => (MathF.Max(radii.BottomLeft, radii.BottomRight), MathF.Max(radii.TopLeft, radii.TopRight)),
+            (true, false) => (MathF.Max(radii.TopLeft, radii.BottomLeft), MathF.Max(radii.TopRight, radii.BottomRight)),
+            (true, true) => (MathF.Max(radii.TopRight, radii.BottomRight), MathF.Max(radii.TopLeft, radii.BottomLeft)),
+        };
+        float over = kept - (vertical ? line.Width : line.Height);
+        if (over <= 0 || other > 0)
+        {
+            FillRect(line.X, line.Y, line.Width, line.Height, fill, radii);
+            return;
+        }
+
+        // A box as deep as the corners, cut to the line: a rectangle of the line's own thickness would shrink the corners to fit it.
+        Rect deep = vertical
+            ? line with
+            {
+                X = fromEnd ? line.X - over : line.X,
+                Width = kept,
+            }
+            : line with
+            {
+                Y = fromEnd ? line.Y - over : line.Y,
+                Height = kept,
+            };
+        PushClip(line.X, line.Y, line.Width, line.Height, default);
+        FillRect(deep.X, deep.Y, deep.Width, deep.Height, fill, radii);
+        Pop();
+    }
+
+    /// <summary>
+    /// Returns a line's box with a whole number of pixels of thickness, measured from the edge that stays (design §6.1.1).
+    /// <see cref="FillRect(float, float, float, float, Color)"/> leaves both edges where they are put here.
+    /// </summary>
+    /// <param name="axis">The side that is the thickness, not <see cref="LineAxis.None"/>.</param>
+    /// <param name="box">The box, in logical pixels.</param>
+    /// <param name="fromEnd"><see langword="true"/> when the right or the bottom edge stays. A line held at the end of its box has no
+    /// other edge without a rounding error.</param>
+    /// <returns>The box, or <paramref name="box"/> as it is where the scopes do not keep edges on pixels.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal Rect LineBox(LineAxis axis, Rect box, bool fromEnd)
+    {
+        if (!_snap)
+        {
+            return box;
+        }
+
+        (float start, float size) = axis == LineAxis.Width ? (box.X, box.Width) : (box.Y, box.Height);
+        float pixels = PixelThickness.Round(size * Scale);
+        float first = fromEnd ? RoundToPixel((start + size) * Scale) - pixels : RoundToPixel(start * Scale);
+        return axis == LineAxis.Width
+            ? box with
+            {
+                X = first / Scale,
+                Width = pixels / Scale,
+            }
+            : box with
+            {
+                Y = first / Scale,
+                Height = pixels / Scale,
+            };
+    }
+
     // The rounded rectangle, written by the path for no scope or for one: a copy of each, so that outside every scope the one check is
     // FillRect's own (row R4d).
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -475,7 +581,18 @@ public sealed partial class DisplayList
         if (border is { } edges)
         {
             BorderWidths widths = edges.Widths;
-            record.BorderWidths = new BorderWidths(widths.Left * scale, widths.Top * scale, widths.Right * scale, widths.Bottom * scale);
+            var physical = new BorderWidths(widths.Left * scale, widths.Top * scale, widths.Right * scale, widths.Bottom * scale);
+
+            // Whole pixels, where the edges are on pixels too, so that the inner edge is as sharp as the outer (row W3, design §6.1.1).
+            record.BorderWidths =
+                TScope.In && !_snap
+                    ? physical
+                    : new BorderWidths(
+                        PixelThickness.Round(physical.Left),
+                        PixelThickness.Round(physical.Top),
+                        PixelThickness.Round(physical.Right),
+                        PixelThickness.Round(physical.Bottom)
+                    );
             record.BorderColor = edges.Paint.Color.Packed;
             record.BorderBrush = BrushIndex(edges.Paint.Gradient);
         }

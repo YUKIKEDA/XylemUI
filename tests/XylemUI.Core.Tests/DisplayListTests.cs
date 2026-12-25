@@ -160,8 +160,8 @@ public sealed class DisplayListTests
     }
 
     /// <summary>
-    /// A rounded rectangle is written with its edges on pixels and its radii and border widths times the scale; a solid one with
-    /// no radius and no border is written as a solid rectangle.
+    /// A rounded rectangle is written with its edges on pixels, its radii times the scale, and its border widths rounded to
+    /// whole pixels; a solid one with no radius and no border is written as a solid rectangle.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -172,7 +172,7 @@ public sealed class DisplayListTests
     ///   radius and no border; read both back.
     ///
     /// Expected:
-    /// - A Shape of (1, 1, 12, 12), red, no fill brush, radii 1.25, 2.5, 3.75, 5, widths 1.25, 2.5, 3.75, 5, a blue border, no border
+    /// - A Shape of (1, 1, 12, 12), red, no fill brush, radii 1.25, 2.5, 3.75, 5, widths 1, 3, 4, 5, a blue border, no border
     ///   brush; then a FillRect of (25, 0, 10, 10).
     /// </remarks>
     [Fact]
@@ -188,7 +188,7 @@ public sealed class DisplayListTests
         Assert.True(reader.TryNext(out CommandTag first));
         Assert.Equal(CommandTag.Shape, first);
         Assert.Equal(
-            new ShapeCommand(1, 1, 12, 12, Red, -1, new CornerRadii(1.25f, 2.5f, 3.75f, 5), new BorderWidths(1.25f, 2.5f, 3.75f, 5), Blue, -1),
+            new ShapeCommand(1, 1, 12, 12, Red, -1, new CornerRadii(1.25f, 2.5f, 3.75f, 5), new BorderWidths(1, 3, 4, 5), Blue, -1),
             reader.ReadShape()
         );
         Assert.True(reader.TryNext(out CommandTag second));

@@ -163,7 +163,7 @@ public static partial class Fluent
     public static Element MenuSeparator()
     {
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
-        Element separator = Primitive.MenuSeparator().Margin(-5, 4, -5, 4);
+        Element separator = Primitive.MenuSeparator().Margin(-5, 4, -5, 4).PixelThickness(LineAxis.Height);
 
         // The height is compared with the one the part wrote last, not with the node's: the separator is the element the app
         // receives, so a height the app chained on it stays at a light and dark switch (PR #1573's review).

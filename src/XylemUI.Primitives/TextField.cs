@@ -897,7 +897,7 @@ public static partial class Primitive
 
             if (_caretShown)
             {
-                context.FillRect(bounds.X + x, bounds.Y + y, width, caret.Height, options.CaretColor ?? Foreground());
+                context.FillLine(bounds.X + x, bounds.Y + y, width, caret.Height, LineAxis.Width, options.CaretColor ?? Foreground());
             }
         }
 

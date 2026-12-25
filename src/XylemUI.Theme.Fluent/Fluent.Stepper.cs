@@ -152,12 +152,12 @@ public static partial class Fluent
             if (_vertical)
             {
                 _ = Step.Margin(0, 0, 0, margin);
-                _ = _line.Width(stroke).Height(length).Absolute(left: across, bottom: -(gap + LineLength));
+                _ = _line.Width(stroke).PixelThickness(LineAxis.Width).Height(length).Absolute(left: across, bottom: -(gap + LineLength));
             }
             else
             {
                 _ = Step.Margin(0, 0, margin, 0);
-                _ = _line.Width(length).Height(stroke).Absolute(top: across, right: -(gap + LineLength));
+                _ = _line.Width(length).Height(stroke).PixelThickness(LineAxis.Height).Absolute(top: across, right: -(gap + LineLength));
             }
         }
     }

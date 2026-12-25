@@ -679,13 +679,12 @@ internal sealed class InputDress
         }
 
         float thick = theme.Sizes.StrokeWidths.StrokeWidthThick;
-        float high = Math.Max(thick, radius);
         Color line = pressed && _focused ? c.ColorCompoundBrandStrokePressed : c.ColorCompoundBrandStroke;
         float middle = box.X + (box.Width / 2);
         using (context.PushTransform(Matrix3x2.CreateScale(grown, 1, new Vector2(middle, 0))))
-        using (context.PushClip(box.X, box.Y + box.Height - thick, box.Width, thick, default))
         {
-            context.FillRect(box.X, box.Y + box.Height - high, box.Width, high, new Paint(line), new CornerRadii(0, 0, radius, radius));
+            var corners = new CornerRadii(0, 0, radius, radius);
+            context.FillLine(box.X, box.Y + box.Height - thick, box.Width, thick, LineAxis.Height, line, corners, fromEnd: true);
         }
     }
 

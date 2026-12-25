@@ -661,12 +661,11 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         }
         else
         {
-            // The rectangle is in the box's border box; an absolute position starts at its padding box. A percentage of a border
-            // resolves against the width of the box's parent, as the layout resolves it.
+            // The rectangle is in the box's border box; an absolute position starts at its padding box, inside the border
+            // the layout gave whole pixels (row W3).
             ref UiNode box = ref _tree.Nodes.GetRef(_box);
-            float basis = box.Parent.IsNone ? 0 : _tree.Nodes.GetRef(box.Parent).Layout.Rect.Width;
-            float left = r.X - box.Layout.Style.Border.Left.ResolveOrZero(basis) - box.Layout.Style.ScrollbarGutterLeft;
-            float top = r.Y - box.Layout.Style.Border.Top.ResolveOrZero(basis);
+            float left = r.X - box.Layout.Border.Left - box.Layout.Style.ScrollbarGutterLeft;
+            float top = r.Y - box.Layout.Border.Top;
             placed = style with
             {
                 Hidden = false,

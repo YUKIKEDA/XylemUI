@@ -41,6 +41,29 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Marks the node as a straight line whose width or height, given in logical pixels, is its thickness (design §6.1.1): the line
+    /// takes and is drawn with the nearest whole number of physical pixels, a half going to the greater one, and at least one. A line
+    /// of 1 is then 1 pixel at 100 % and 125 %, and 2 pixels at 150 % and 175 %, at every place. Without the mark, only the edges of
+    /// a thin box go on pixels, and at 125 % or 150 % its thickness differs from place to place.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="axis">The side that is the thickness: <see cref="LineAxis.Height"/> for a horizontal line. A size other than a
+    /// number of logical pixels is left as it is.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="axis"/> is not a value of its enum.</exception>
+    [UiThreadOnly]
+    public static Element PixelThickness(this Element element, LineAxis axis)
+    {
+        if (axis > LineAxis.Height)
+        {
+            throw new ArgumentOutOfRangeException(nameof(axis), axis, "The axis is not a value of LineAxis.");
+        }
+
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Line == axis ? element : Write(element, tree, style with { Line = axis });
+    }
+
+    /// <summary>
     /// Sets the width of the node's border box as a fraction of the width of its parent's content box, as a CSS percentage
     /// width does (design §2.13, "The component API"): 1 is the parent's whole width, and the width follows when the parent's
     /// changes.

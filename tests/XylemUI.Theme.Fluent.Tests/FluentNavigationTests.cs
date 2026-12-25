@@ -105,6 +105,66 @@ public sealed class FluentNavigationTests
     }
 
     /// <summary>
+    /// The separator between the items takes a whole number of pixels in each form of the view (row W3).
+    /// </summary>
+    /// <param name="mode">The view's form.</param>
+    /// <param name="open">Whether the pane is open.</param>
+    /// <param name="scale">The screen's scale.</param>
+    /// <param name="pixels">The separator's pixels.</param>
+    /// <remarks>
+    /// Preconditions:
+    /// - The view in one form, at 125 % or 150 %, whose third item is a separator.
+    ///
+    /// Steps:
+    /// - Pump; find the boxes without children that are between 0 and 3 thick and 20 or more long.
+    ///
+    /// Expected:
+    /// - The separator is among them, across the form's axis: 1 pixel thick at 125 % and 2 at 150 %.
+    /// </remarks>
+    [UiTheory]
+    [InlineData(NavigationViewMode.Left, true, 1.25f, 1)]
+    [InlineData(NavigationViewMode.Left, true, 1.5f, 2)]
+    [InlineData(NavigationViewMode.Left, false, 1.25f, 1)]
+    [InlineData(NavigationViewMode.Left, false, 1.5f, 2)]
+    [InlineData(NavigationViewMode.Top, true, 1.25f, 1)]
+    [InlineData(NavigationViewMode.Top, true, 1.5f, 2)]
+    public async Task Separator_IsWholePixelsThick(NavigationViewMode mode, bool open, float scale, int pixels)
+    {
+        await using Scene scene = await Scene.StartAsync(mode, scale: scale);
+        scene.PaneOpen.Set(open);
+        _ = scene.App.PumpAndSettle();
+
+        UiTree tree = scene.App.Tree;
+        var lines = new List<Rect>();
+        NodeHandle top = scene.Of("Home").Item;
+        while (!tree.Nodes.GetRef(top).Parent.IsNone)
+        {
+            top = tree.Nodes.GetRef(top).Parent;
+        }
+
+        Find(top);
+        bool vertical = mode == NavigationViewMode.Top;
+        Assert.Contains(lines, line => vertical == line.Height > line.Width);
+        Assert.All(lines.Where(line => vertical == line.Height > line.Width), line => Near(pixels, (vertical ? line.Width : line.Height) * scale));
+
+        void Find(NodeHandle node)
+        {
+            NodeHandle child = tree.Nodes.GetRef(node).FirstChild;
+            Rect rect = tree.Nodes.GetRef(node).Layout.Rect;
+            float thin = Math.Min(rect.Width, rect.Height);
+            if (child.IsNone && thin > 0 && thin < 3 && Math.Max(rect.Width, rect.Height) >= 20)
+            {
+                lines.Add(rect);
+            }
+
+            for (; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+            {
+                Find(child);
+            }
+        }
+    }
+
+    /// <summary>
     /// In high contrast the selected item is Highlight with HighlightText, and its mark lies inside it.
     /// </summary>
     /// <remarks>
@@ -694,7 +754,8 @@ public sealed class FluentNavigationTests
             Signal<FluentTheme>? theme = null,
             bool golden = false,
             string? disabled = null,
-            float width = 1100
+            float width = 1100,
+            float scale = 1
         )
         {
             var scene = new Scene { Selected = Signal.Create<string?>(selected) };
@@ -749,6 +810,7 @@ public sealed class FluentNavigationTests
                     Width = golden ? 480 : 1200,
                     Height = golden ? 440 : 600,
                     ReduceMotion = reduceMotion,
+                    Scale = scale,
                     Renderer = golden ? () => new WarpRenderer() : null,
                 }
             );

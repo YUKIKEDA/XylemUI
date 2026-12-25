@@ -73,10 +73,10 @@ internal static partial class LayoutEngine
         // What the item's style gives, read before its layout: no ref into the arena is held across a measurement (design §2.5),
         // and the style is not copied, as it was 6 % of the grid scene in each item's state (PR #650).
         ref readonly LayoutStyle s = ref StyleOf(tree, in item);
-        Size paddingBorder = PaddingBorder(in s, area.Width).Sum();
+        Size paddingBorder = PaddingBorder(tree, in s, area.Width).Sum();
         float ratio = s.HasAspectRatio ? s.AspectRatio : float.NaN;
-        Length widthStyle = s.Width;
-        Length heightStyle = s.Height;
+        Length widthStyle = s.WidthAt(tree.Scale);
+        Length heightStyle = s.HeightAt(tree.Scale);
         OptionalSize inherent = WithAspectRatio(new OptionalSize(widthStyle.Resolve(area.Width), heightStyle.Resolve(area.Height)), ratio);
         OptionalSize min = WithAspectRatio(
             new OptionalSize(

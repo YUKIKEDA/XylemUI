@@ -190,9 +190,36 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Gets or sets the window's scale, from logical to physical pixels, which the window's frames set at each resize; 1 before. A
-    /// scroll bar's step on a snapping container reads it for the snap's slack of one physical pixel (design §3.4.1, "スナップ").
+    /// scroll bar's step on a snapping container reads it for the snap's slack of one physical pixel (design §3.4.1, "スナップ"), and
+    /// the layout gives borders and lines whole physical pixels by it (row W3, design §6.1.1): another scale marks each node that has
+    /// one for layout, since the logical size alone may stay the same on a move to another monitor.
     /// </summary>
-    internal float Scale { get; set; } = 1;
+    internal float Scale
+    {
+        get;
+        set
+        {
+            if (field == value)
+            {
+                return;
+            }
+
+            field = value;
+            for (int i = 0; i < Nodes.SlotCount; i++)
+            {
+                if (!Nodes.TryGetHandleAt(i, out NodeHandle node))
+                {
+                    continue;
+                }
+
+                LayoutStyle style = Nodes.GetRef(node).Layout.Style;
+                if (style.Line != LineAxis.None || style.Border != default)
+                {
+                    SetStyle(node, style);
+                }
+            }
+        }
+    } = 1;
 
     /// <summary>
     /// Gets or sets how long the OS shows a notification, which a toast reads when it shows (design §13.1, "Toast"): the window core
@@ -1613,12 +1640,13 @@ internal sealed partial class UiTree
                 Style = style,
                 UsesPercentOfParentWidth = style.UsesPercentOfParentWidth,
                 UsesPercentOfParentHeight = style.UsesPercentOfParentHeight,
-                HasBox = LayoutEngine.TryResolveBox(in style, out ResolvedBox box),
+                HasBox = LayoutEngine.TryResolveBox(this, in style, out ResolvedBox box),
                 HasInset = style.Inset != default,
                 HasKeywordLimits = style.HasSizingKeywordLimit,
                 IsBare = style.IsBare,
                 IsPlainGridItem = style.IsPlainGridItem,
                 IsSubgrid = style.IsSubgrid,
+                Line = style.Line,
                 Measure = measure,
                 IntrinsicWidths = intrinsicWidths,
                 FirstBaseline = float.NaN,
@@ -3486,7 +3514,8 @@ internal sealed partial class UiTree
         changed.Layout.Style = style;
         changed.Layout.UsesPercentOfParentWidth = style.UsesPercentOfParentWidth;
         changed.Layout.UsesPercentOfParentHeight = style.UsesPercentOfParentHeight;
-        changed.Layout.HasBox = LayoutEngine.TryResolveBox(in style, out MeasuresOf(node).Box);
+        changed.Layout.HasBox = LayoutEngine.TryResolveBox(this, in style, out MeasuresOf(node).Box);
+        changed.Layout.Line = style.Line;
         changed.Layout.HasInset = style.Inset != default;
         changed.Layout.HasKeywordLimits = style.HasSizingKeywordLimit;
         changed.Layout.IsBare = style.IsBare;

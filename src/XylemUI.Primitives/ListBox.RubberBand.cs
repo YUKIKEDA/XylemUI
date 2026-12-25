@@ -177,7 +177,7 @@ public static partial class Primitive
         {
             ref UiNode box = ref _tree.Nodes.GetRef(_box);
             float basis = box.Parent.IsNone ? 0 : _tree.Nodes.GetRef(box.Parent).Layout.Rect.Width;
-            Edges border = EdgeInsets.ResolveOrZero(box.Layout.Style.Border, basis);
+            Edges border = box.Layout.Border;
             Edges padding = EdgeInsets.ResolveOrZero(box.Layout.Style.Padding, basis);
             Rect rect = box.Layout.Rect;
             bool horizontal = host.Horizontal;

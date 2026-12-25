@@ -631,7 +631,7 @@ public static partial class Fluent
         // The line between the pane's two lists while they do not fit: the look of the divider among the items, over the pane's width.
         private static Element FooterLine(IReadOnlySignal<FluentTheme> theme)
         {
-            Element line = Elements.Box();
+            Element line = Elements.Box().PixelThickness(LineAxis.Height);
             _ = Effect.Create(() =>
             {
                 FluentTheme t = theme.Get();
@@ -657,19 +657,19 @@ public static partial class Fluent
                 switch (placement.Get())
                 {
                     case NavigationItemPlacement.TopBand:
-                        _ = line.Width(stroke).Height(24);
+                        _ = line.Width(stroke).Height(24).PixelThickness(LineAxis.Width);
                         _ = box.Padding(3, (BandHeight - 24) / 2, 4, (BandHeight - 24) / 2);
                         break;
                     case NavigationItemPlacement.OpenPane:
-                        _ = line.Height(stroke);
+                        _ = line.Height(stroke).PixelThickness(LineAxis.Height);
                         _ = box.Padding(s.SpacingHorizontalMNudge, gap, s.SpacingHorizontalXS, gap + s.SpacingVerticalXXS);
                         break;
                     case NavigationItemPlacement.CompactPane:
-                        _ = line.Height(stroke);
+                        _ = line.Height(stroke).PixelThickness(LineAxis.Height);
                         _ = box.Padding(gap, gap, gap, gap + s.SpacingVerticalXXS);
                         break;
                     default:
-                        _ = line.Height(stroke);
+                        _ = line.Height(stroke).PixelThickness(LineAxis.Height);
                         _ = box.Padding(0, gap);
                         break;
                 }
@@ -744,7 +744,7 @@ public static partial class Fluent
             if (at == NavigationItemPlacement.TopBand)
             {
                 _ = holder.Absolute(left: 0, right: 0, bottom: 4).JustifyContent(JustifyContent.Center);
-                _ = bar.Width(BarLength).Height(3).CornerRadius(2);
+                _ = bar.Width(BarLength).Height(3).PixelThickness(LineAxis.Height).CornerRadius(2);
                 return;
             }
 
@@ -753,7 +753,7 @@ public static partial class Fluent
             // question 10, Issue #1258, comment 7948040131).
             float start = at == NavigationItemPlacement.OpenPane && !hc ? t.Spacing.SpacingHorizontalMNudge - 16 : 0;
             _ = holder.Absolute(left: start, top: 0, bottom: 0).AlignItems(AlignItems.Center);
-            _ = bar.Width(4).Height(20).CornerRadius(t.Radii.BorderRadiusCircular);
+            _ = bar.Width(4).Height(20).PixelThickness(LineAxis.None).CornerRadius(t.Radii.BorderRadiusCircular);
         }
 
         /// <summary>
