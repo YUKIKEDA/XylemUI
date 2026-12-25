@@ -52,7 +52,7 @@ namespace XylemUI.Rendering.D3D11;
 /// drawn with its texture bound, so the draws split at each image, and sampled between its mipmaps (trilinear).
 /// </para>
 /// </remarks>
-public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
+public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 {
     // The rows of one command in the shape buffer, and the kinds QuadShaders' ShapeColor tells apart (row R4). Brushed text's rows
     // have the kind of text, which only the text shaders read.
@@ -726,6 +726,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _statedShaders?.Abandon();
 
         _layers.Dispose();
+        _stretched.Dispose();
         Release((IUnknown*)_fadedTextPixelShader);
         Release((IUnknown*)_fadedCurvePixelShader);
         Release((IUnknown*)_fadedPixelShader);
@@ -830,7 +831,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         foreach (DisplayList list in lists)
         {
             ArgumentNullException.ThrowIfNull(list, nameof(lists));
-            if (atlas is null && list.GlyphCount > 0)
+            if (atlas is null && list.GlyphCount + list.StretchedGlyphCount > 0)
             {
                 throw new ArgumentException("The display list has glyph runs; pass the glyph atlas they were written from.", nameof(atlas));
             }
@@ -1007,7 +1008,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private int DrawList(DisplayList list)
     {
         // The buffers were grown for the list before the target was cleared (Reserve).
-        int bound = list.CommandCount + list.GlyphCount;
+        int bound = list.CommandCount + list.GlyphCount + list.StretchedGlyphCount;
         int draws = bound > 0 ? WriteInstances(list, bound) : 0;
         int drawCalls = 0;
         foreach (DrawRange range in _draws.AsSpan(0, draws))
@@ -1057,7 +1058,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             _context->IASetVertexBuffers(1, 1, &stream, &streamStride, &offset);
         }
 
-        bool statedBound = false;
+        var vertexBound = VertexKind.Plain;
         int targets = 0;
         float* transparent = stackalloc float[4];
         foreach (DrawRange draw in _draws.AsSpan(0, draws))
@@ -1090,16 +1091,15 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 continue;
             }
 
-            if (draw.Stated != statedBound)
+            if (VertexOf(draw) != vertexBound)
             {
-                statedBound = draw.Stated;
-                StatedShaders? stated = statedBound ? Stated() : null;
-                _context->IASetInputLayout(statedBound ? stated!.Layout : _inputLayout);
-                _context->VSSetShader(statedBound ? stated!.Vertex : _vertexShader, null, 0);
+                vertexBound = VertexOf(draw);
+                BindVertex(vertexBound);
             }
 
             ID3D11PixelShader* shader =
-                draw.Pixel == PixelKind.Image ? (draw.Stated ? Stated().Pixel(PixelKind.Image) : Stated().PlainImage)
+                draw.Pixel == PixelKind.Stretched ? _stretched.Pixel(_device, draw.Stated)
+                : draw.Pixel == PixelKind.Image ? (draw.Stated ? Stated().Pixel(PixelKind.Image) : Stated().PlainImage)
                 : draw.Stated ? _statedShaders!.Pixel(draw.Pixel)
                 : draw.Pixel switch
                 {
@@ -1616,11 +1616,17 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
     }
 
-    // Compiles an entry point of QuadShaders; `faded` defines FADED, for the variants of the groups that give their opacity to their
+    // Compiles an entry point of QuadShaders, or of `source`; `faded` defines FADED, for the variants of the groups that give their opacity to their
     // children (row R4c), and `stated` defines STATED and the rows of a state, for the commands inside a clip or a transform (R4d).
-    private static ID3DBlob* Compile(ReadOnlySpan<byte> entry, ReadOnlySpan<byte> target, bool faded = false, bool stated = false)
+    private static ID3DBlob* Compile(
+        ReadOnlySpan<byte> entry,
+        ReadOnlySpan<byte> target,
+        bool faded = false,
+        bool stated = false,
+        ReadOnlySpan<byte> source = default
+    )
     {
-        ReadOnlySpan<byte> source = QuadShaders.Source;
+        source = source.IsEmpty ? QuadShaders.Source : source;
         ReadOnlySpan<byte> fadedName = "FADED\0"u8;
         ReadOnlySpan<byte> statedName = "STATED\0"u8;
         ReadOnlySpan<byte> rowsName = "STATE_ROWS\0"u8;
@@ -1846,9 +1852,15 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
     private static bool IsFaded(PixelKind kind) => kind is PixelKind.Faded or PixelKind.CurveFaded or PixelKind.TextFaded;
 
-    private static ID3D11PixelShader* CreatePixelShader(ID3D11Device* device, ReadOnlySpan<byte> entry, bool faded = false, bool stated = false)
+    internal static ID3D11PixelShader* CreatePixelShader(
+        ID3D11Device* device,
+        ReadOnlySpan<byte> entry,
+        bool faded = false,
+        bool stated = false,
+        ReadOnlySpan<byte> source = default
+    )
     {
-        ID3DBlob* code = Compile(entry, QuadShaders.PixelTarget, faded, stated);
+        ID3DBlob* code = Compile(entry, QuadShaders.PixelTarget, faded, stated, source);
         try
         {
             ID3D11PixelShader* shader;
@@ -2134,11 +2146,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                     );
                     continue;
                 }
-                else if (TMode.Scoped ? tag <= CommandTag.Sector : tag != CommandTag.Image)
+                else if (tag <= CommandTag.Sector)
                 {
-                    // Without groups every tag left but an image is a curve, so a curve is compared once more than before images,
-                    // and the command goes straight to WriteCurve: a local copy of it cost a Memmove per curve (R4c profile of the
-                    // curves scene).
+                    // Every tag up to Sector left here is a curve. Without groups the command goes straight to WriteCurve: a local
+                    // copy of it cost a Memmove per curve (R4c profile of the curves scene).
                     if (TMode.Scoped)
                     {
                         CurveCommand command = Moved(tag, reader.ReadCurve(), at);
@@ -2159,6 +2170,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 {
                     draws = WriteImage<TMode>(ref reader, destination, i, shapes, shape, draws, alpha, at, stream, state);
                     shape += ShapeRows;
+                }
+                else if (tag == CommandTag.StretchedGlyphs)
+                {
+                    i = WriteStretched<TMode>(ref reader, destination, i, ref draws, alpha, at, stream, state, textScale);
+                    continue;
                 }
                 else if (TMode.Scoped && tag == CommandTag.PushOpacity)
                 {
@@ -2636,6 +2652,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             case CommandTag.Image:
                 _ = reader.ReadImage();
                 break;
+            case CommandTag.StretchedGlyphs:
+                _ = reader.ReadStretchedGlyphs(out _);
+                break;
             default:
                 _ = reader.ReadCurve();
                 break;
@@ -3074,10 +3093,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     }
 
     // Grows every buffer a list writes before the target is cleared: one that cannot grow leaves the target as it was and no buffer
-    // mapped. A glyph run is one command and one instance per glyph, so the commands and the glyphs bound the instances.
+    // mapped. A run of glyphs is one command and one instance per glyph, so the commands and the glyphs bound the
+    // instances.
     private void Reserve(DisplayList list)
     {
-        int bound = list.CommandCount + list.GlyphCount;
+        int bound = list.CommandCount + list.GlyphCount + list.StretchedGlyphCount;
         if (bound > _instanceCapacity)
         {
             GrowInstances(bound);
@@ -3119,6 +3139,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         CurveFaded,
         TextFaded,
         Image,
+
+        // Past PixelKinds: its shaders are apart (StretchedShaders).
+        Stretched,
     }
 
     // A range of the instance buffer drawn with one pixel shader and one blend state; or the start of a layer, which makes the

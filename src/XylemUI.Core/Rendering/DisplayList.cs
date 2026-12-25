@@ -157,7 +157,7 @@ public sealed partial class DisplayList
     /// Gets a value indicating whether <see cref="DrawText(ReadOnlySpan{ShapedGlyph}, Font, float, GlyphAtlas, float, float, Color, GlyphCoverage, bool)"/> left room for glyphs that <see cref="ResolveGlyphs"/> has not filled
     /// yet. Such a list cannot be read.
     /// </summary>
-    public bool HasPendingGlyphs => _pendingCount > 0;
+    public bool HasPendingGlyphs => _pendingCount + _pendingShadows > 0;
 
     /// <summary>
     /// Gets the scale of the frame: the window's <c>ScaleFactor</c>, by which the logical pixels the list is given are multiplied
@@ -188,6 +188,9 @@ public sealed partial class DisplayList
         _usedColors = 0;
         _usedRuns = 0;
         _pendingCount = 0;
+        _stretchedCount = 0;
+        _stretchedRuns = 0;
+        _pendingShadows = 0;
         _usedShapes = 0;
         _brushCount = 0;
         _brushRows = 0;
@@ -1068,11 +1071,19 @@ public sealed partial class DisplayList
     public void ResolveGlyphs(GlyphAtlas atlas)
     {
         ArgumentNullException.ThrowIfNull(atlas);
-        if (_pendingCount == 0)
+        if (_pendingCount > 0)
         {
-            return;
+            ResolveText(atlas);
         }
 
+        if (_pendingShadows > 0)
+        {
+            ResolveShadows(atlas);
+        }
+    }
+
+    private void ResolveText(GlyphAtlas atlas)
+    {
         int requests = _resolve.RequestIndex.Count;
         if (_resolve.Resolved.Length < requests)
         {
@@ -1092,7 +1103,7 @@ public sealed partial class DisplayList
     /// <returns>The reader. It must not outlive the next write.</returns>
     public DisplayListReader GetReader()
     {
-        if (_pendingCount > 0)
+        if (HasPendingGlyphs)
         {
             Invariant.Fail("The display list has glyphs left for ResolveGlyphs; resolve them before reading the list.");
         }
@@ -1240,22 +1251,7 @@ public sealed partial class DisplayList
             CommandTag tag = _commands[c];
             if (tag != CommandTag.GlyphRun)
             {
-                if (tag is CommandTag.PushOpacity or CommandTag.PushState)
-                {
-                    // A group by its record, a state as -2 less its record (row R4d).
-                    ScopeStreams scopes = _scopes!;
-                    if (open == scopes.Open.Length)
-                    {
-                        Array.Resize(ref scopes.Open, scopes.Open.Length * 2);
-                    }
-
-                    scopes.Open[open++] = tag == CommandTag.PushOpacity ? groupRecord++ : -2 - stateRecord++;
-                }
-                else if (tag == CommandTag.Pop)
-                {
-                    open--;
-                }
-
+                TrackScopes(tag, ref open, ref groupRecord, ref stateRecord);
                 _resolve.NextCommands[commands++] = tag;
                 _resolve.NextColors[colors++] = _colors[color++];
                 continue;
@@ -1284,7 +1280,7 @@ public sealed partial class DisplayList
                     instance = Place(resolved, room.Position, room.Pixel, room.Row);
                     if (open > 0)
                     {
-                        Widen(open, instance);
+                        Widen(open, new Vector4(instance.X, instance.Y, instance.X + instance.Width, instance.Y + instance.Height));
                     }
                 }
                 else
@@ -1322,8 +1318,29 @@ public sealed partial class DisplayList
         GlyphCount = glyphs;
     }
 
-    // Adds a glyph that ResolveGlyphs placed to the bounds of the `open` groups around it, through the innermost state around it.
-    private void Widen(int open, in GlyphInstance glyph)
+    // Keeps the scopes open while the commands are walked, innermost last: a group by its record, a state as -2 less its record (row
+    // R4d).
+    private void TrackScopes(CommandTag tag, ref int open, ref int groupRecord, ref int stateRecord)
+    {
+        if (tag is CommandTag.PushOpacity or CommandTag.PushState)
+        {
+            ScopeStreams scopes = _scopes!;
+            if (open == scopes.Open.Length)
+            {
+                Array.Resize(ref scopes.Open, scopes.Open.Length * 2);
+            }
+
+            scopes.Open[open++] = tag == CommandTag.PushOpacity ? groupRecord++ : -2 - stateRecord++;
+        }
+        else if (tag == CommandTag.Pop)
+        {
+            open--;
+        }
+    }
+
+    // Adds a glyph that ResolveGlyphs placed, given its left, top, right, and bottom, to the bounds of the `open` groups around it,
+    // through the innermost state around it.
+    private void Widen(int open, in Vector4 glyph)
     {
         ScopeStreams scopes = _scopes!;
         ReadOnlySpan<int> scopesOpen = scopes.Open.AsSpan(0, open);
