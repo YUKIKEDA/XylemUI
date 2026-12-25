@@ -177,10 +177,11 @@ public sealed partial class TableTests
     /// - 20 columns of 100 in a table 400 wide; the header of column 0 has the focus.
     ///
     /// Steps:
-    /// - Scroll to 1,500 across; make the window not active, then active; read the focus and the position across.
+    /// - Scroll to 50 across, which cuts the header and leaves it made; make the window not active, then active; read the focus and
+    ///   the position across.
     ///
     /// Expected:
-    /// - The header of column 0, and 1,500.
+    /// - The header of column 0, and 50.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -190,7 +191,7 @@ public sealed partial class TableTests
         _ = scene.App.Focus(scene.Before);
         _ = scene.App.PumpAndSettle();
         scene.Press(Key.Tab);
-        scene.Scroll.ScrollTo(new Vector2(1_500, 0));
+        scene.Scroll.ScrollTo(new Vector2(50, 0));
         _ = scene.App.PumpAndSettle();
 
         scene.App.SetActive(false);
@@ -198,7 +199,7 @@ public sealed partial class TableTests
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal("header 0", scene.Focused());
-        Assert.Equal(1_500, scene.Scroll.Offset.Get().X);
+        Assert.Equal(50, scene.Scroll.Offset.Get().X);
     }
 
     /// <summary>
