@@ -10,16 +10,6 @@ namespace XylemUI.DevToolsCli;
 /// <param name="Fields">The fields of its request.</param>
 internal sealed record AppCommand(string Name, string Usage, string Description, bool IsReadOnly, IReadOnlyList<CommandField> Fields)
 {
-    // The two fields come before the table, whose initializer reads them.
-    private static readonly CommandField Window = new(
-        "window",
-        FieldKind.Count,
-        FieldPlace.Option,
-        "The number of the window, as the command apps lists it; the first open window when not given."
-    );
-
-    private static readonly CommandField Key = new("key", FieldKind.Text, FieldPlace.Argument, "The test ID or the text of the node.", true);
-
     /// <summary>
     /// The command that begins a recording of the reasons; for an agent, whose connection stays open until <see cref="StopInvalidations"/>.
     /// </summary>
@@ -29,6 +19,16 @@ internal sealed record AppCommand(string Name, string Usage, string Description,
     /// The command that ends the recording and gives what it has.
     /// </summary>
     public const string StopInvalidations = "invalidations_stop";
+
+    // The two fields come before the table, whose initializer reads them.
+    private static readonly CommandField Window = new(
+        "window",
+        FieldKind.Count,
+        FieldPlace.Option,
+        "The number of the window, as the command apps lists it; the first open window when not given."
+    );
+
+    private static readonly CommandField Key = new("key", FieldKind.Text, FieldPlace.Argument, "The test ID or the text of the node.", true);
 
     /// <summary>
     /// Gets the commands that a running app answers, each of which is a tool of an agent.

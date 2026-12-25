@@ -36,7 +36,7 @@ internal static class InvalidationsFormat
             text.AppendLine("Nothing was drawn again.");
         }
 
-        if (result.GetProperty("dropped").GetInt64() is > 0 and long dropped)
+        if (result.GetProperty("dropped").GetInt64() is > 0 and var dropped)
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"Only the last changes are here; {dropped} before them were dropped.");
         }

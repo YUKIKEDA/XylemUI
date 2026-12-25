@@ -60,12 +60,29 @@ internal sealed class FakeApp : IAsyncDisposable
         {
             while (true)
             {
-                await next.WaitForConnectionAsync(_stop.Token);
+                bool connected = true;
+                try
+                {
+                    await next.WaitForConnectionAsync(_stop.Token);
+                }
+                catch (IOException)
+                {
+                    // The tool left before it was let in.
+                    connected = false;
+                }
+
                 NamedPipeServerStream current = next;
 
                 // Before this one closes, as the app does: the pipe is there at any time.
                 next = OpenPipe(_pipeName);
-                answering.Add(ServeOneAsync(current));
+                if (connected)
+                {
+                    answering.Add(ServeOneAsync(current));
+                }
+                else
+                {
+                    await current.DisposeAsync();
+                }
             }
         }
         catch (OperationCanceledException)
