@@ -34,7 +34,8 @@ public sealed record OwnedWindowOptions(string Title = "", float Width = 400, fl
 
     /// <summary>
     /// Gets where the window opens: the corner of the window, not of its client area, on the virtual screen, in physical pixels.
-    /// <see langword="null"/>, the default, centers it on its owner, inside the work area of the owner's monitor where it fits.
+    /// <see langword="null"/>, the default, centers it on its owner, inside the work area of the owner's monitor where it fits,
+    /// and on that work area while the owner is minimized.
     /// </summary>
     public ScreenPoint? Position { get; init; }
 

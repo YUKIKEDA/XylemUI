@@ -126,7 +126,16 @@ internal sealed class OwnedWindow
             Owner.AddModal();
         }
 
-        show();
+        try
+        {
+            show();
+        }
+        catch
+        {
+            // The window closes: its owner takes input again.
+            Closed();
+            throw;
+        }
     }
 
     /// <summary>
@@ -168,7 +177,17 @@ internal sealed class OwnedWindow
         }
 
         _waits = false;
-        _handle = Owner.Handle!.App.OpenOwnedWindow(this);
+        try
+        {
+            _handle = Owner.Handle!.App.OpenOwnedWindow(this);
+        }
+        catch (Exception exception) when (exception is not InvariantViolationException)
+        {
+            // No call of the app's waits for the window. The signal stays true, which is what the app wrote; false and then true
+            // open the window again.
+            ErrorReporting.Report(exception, ExceptionSource.Window, XylemUI.Scope.NameOf(Scope));
+            return;
+        }
 
         // The root function may have written to the signals, whose effects had no window yet.
         if (_handle is { IsOpen: true } handle)

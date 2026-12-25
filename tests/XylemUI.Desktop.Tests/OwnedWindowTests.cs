@@ -483,6 +483,95 @@ public sealed class OwnedWindowTests
     }
 
     /// <summary>
+    /// The owner that is minimized has no place on the screen, so the window opens in the middle of the work area.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A screen of 1,000 × 800; the main window is 300 × 200 at (10, 20), and minimized.
+    ///
+    /// Steps:
+    /// - Open a window of 100 × 50 with no position, and one of 1,200 × 50.
+    ///
+    /// Expected:
+    /// - The corners are (450, 375) and (-100, 375): the second is longer than the screen, and stays centered.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task NoPosition_MinimizedOwner_CentersOnTheScreen()
+    {
+        Signal<bool> open = Signal.Create(false);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    Window(open, Box, new OwnedWindowOptions(Width: 100, Height: 50)),
+                    Window(open, Box, new OwnedWindowOptions(Width: 1200, Height: 50))
+                ),
+            new HeadlessOptions
+            {
+                Width = 300,
+                Height = 200,
+                Screen = new Rect(0, 0, 1000, 800),
+            }
+        );
+        app.Windows[0].MoveTo(new WindowPlacement(new ScreenPoint(10, 20), 300, 200, WindowState.Minimized));
+
+        open.Set(true);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal([new ScreenPoint(450, 375), new ScreenPoint(-100, 375)], app.Windows.Skip(1).Select(window => window.Placement.Position));
+    }
+
+    /// <summary>
+    /// A window that cannot open is reported and leaves the signal true and its owner open; false and then true open it again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app whose root wrapper throws while a flag is set, with a Window element whose signal is false.
+    ///
+    /// Steps:
+    /// - Set the flag; write true; settle. Clear the flag; settle; write false, then true; settle.
+    ///
+    /// Expected:
+    /// - Flag set: one report, of the wrapper's exception and <see cref="ExceptionSource.Window"/>; the signal is true, and the owner is
+    ///   the only window and is active.
+    /// - Flag cleared: nothing opens by itself; after false and true the window is open, with no report.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task WindowThatCannotOpen_IsReported_AndLeavesTheSignalTrue()
+    {
+        Signal<bool> open = Signal.Create(false);
+        var failure = new InvalidOperationException("The wrapper failed.");
+        bool fails = false;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Window(open, Box),
+            new HeadlessOptions { RootWrapper = root => fails ? throw failure : root() }
+        );
+
+        fails = true;
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        ErrorReport report = Assert.Single(app.TakeExceptions());
+
+        Assert.Same(failure, report.Exception);
+        Assert.Equal(ExceptionSource.Window, report.Source);
+        Assert.True(open.Get());
+        Assert.True(Assert.Single(app.Windows).IsActive);
+        app.AssertNoLeakedScopes();
+
+        fails = false;
+        _ = app.PumpAndSettle();
+        _ = Assert.Single(app.Windows);
+
+        open.Set(false);
+        open.Set(true);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(2, app.Windows.Count);
+        Assert.Empty(app.TakeExceptions());
+    }
+
+    /// <summary>
     /// The state's signal goes both ways: its value when the window opens is the first state, the app's writes change the window, and
     /// the user's change is written back once and applied no second time.
     /// </summary>

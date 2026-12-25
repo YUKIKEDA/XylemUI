@@ -7,9 +7,10 @@ internal static class WindowCentering
 {
     /// <summary>
     /// Returns the corner that centers a window on its owner, moved into the work area on an axis the window fits in, as Avalonia's
-    /// <c>CenterOwner</c> does.
+    /// <c>CenterOwner</c> does. On an axis longer than the work area the window stays centered, where WPF puts it at the area's start.
     /// </summary>
-    /// <param name="owner">The owner's rectangle, in physical pixels of the virtual screen, as all the values here.</param>
+    /// <param name="owner">The owner's rectangle, in physical pixels of the virtual screen, as all the values here; the work area for a
+    /// minimized owner, which has no place on the screen.</param>
     /// <param name="width">The window's width.</param>
     /// <param name="height">The window's height.</param>
     /// <param name="workArea">The work area of the owner's monitor.</param>

@@ -222,11 +222,15 @@ internal sealed class HeadlessPlatformWindow(
     /// <inheritdoc/>
     public void SetEnabled(bool enabled) => IsEnabled = enabled;
 
-    // The corner of a window centered on this one, by its placement: a headless window has no frame.
+    // The corner of a window centered on this one, by its placement, as a headless window has no frame; on the screen while this one is
+    // minimized.
     private ScreenPoint Center(int width, int height)
     {
         WindowPlacement placement = Placement;
-        var around = new Rect(placement.Position.X, placement.Position.Y, placement.Width * scale, placement.Height * scale);
+        Rect around =
+            _state == WindowState.Minimized
+                ? screen
+                : new Rect(placement.Position.X, placement.Position.Y, placement.Width * scale, placement.Height * scale);
         return WindowCentering.Corner(around, width, height, screen);
     }
 

@@ -115,6 +115,90 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
             }
         });
 
+    /// <summary>
+    /// A window that another one owns, whose creation throws at any step, is reported and leaves nothing registered; a modal one
+    /// leaves its owner taking input, and the signal, which stays true, opens it again after a false.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app on the fake host with one window, whose root holds a modal Window element whose signal is false. The scope tracker is
+    ///   on, and the reports are collected.
+    ///
+    /// Steps:
+    /// - Make <paramref name="step"/> throw; write true; run what was posted. Read what is registered, before and after.
+    /// - Let every step pass; write false, then true; run what was posted.
+    ///
+    /// Expected:
+    /// - One report, of the step's exception and <see cref="ExceptionSource.Window"/>. What was read did not change, the signal is
+    ///   true, and the owner takes input.
+    /// - Then the window is open, and its owner takes no input.
+    /// </remarks>
+    /// <param name="step">The step that throws.</param>
+    [Theory]
+    [InlineData(Step.Open)]
+    [InlineData(Step.Rasterizer)]
+    [InlineData(Step.Attach)]
+    [InlineData(Step.Wrapper)]
+    [InlineData(Step.Draw)]
+    [InlineData(Step.RootMounted)]
+    [InlineData(Step.Show)]
+    public void OwnedWindow_WhoseCreationThrows_IsReported_AndLeavesNothingRegistered(Step step) =>
+        ui.Invoke(() =>
+        {
+            bool tracked = ScopeTracker.IsEnabled;
+            Action<ErrorReport> handler = ErrorReporting.Handler;
+            var reports = new List<ErrorReport>();
+            ScopeTracker.IsEnabled = true;
+            ErrorReporting.Handler = reports.Add;
+            try
+            {
+                using var host = new FakeHost();
+                using var text = new TextContext(host.Fonts);
+                var fakeApp = new FakeAppHost(host, text);
+                using var app = new AppCore("OpenWindowFailureTests", fakeApp);
+                Signal<bool> open = Signal.Create(false);
+                WindowHandle owner = app.OpenWindow(
+                    () => Window(open, Box, new OwnedWindowOptions { IsModal = true }),
+                    new WindowOptions("fake", 320, 200)
+                );
+                (int, int, int, int) before = Registered(host);
+
+                host.Fails = step;
+                TestRootWrapper.Inner = step == Step.Wrapper ? static _ => throw new StepException(Step.Wrapper) : null;
+                try
+                {
+                    open.Set(true);
+                    fakeApp.RunPosted();
+                }
+                finally
+                {
+                    TestRootWrapper.Inner = null;
+                    host.Fails = null;
+                }
+
+                ErrorReport report = Assert.Single(reports);
+                Assert.Equal(step, Assert.IsType<StepException>(report.Exception).Step);
+                Assert.Equal(ExceptionSource.Window, report.Source);
+                Assert.Equal(before, Registered(host));
+                Assert.Empty(owner.Owns);
+                Assert.True(open.Get());
+                Assert.True(host.Windows[0].IsEnabled);
+
+                open.Set(false);
+                open.Set(true);
+                fakeApp.RunPosted();
+
+                _ = Assert.Single(owner.Owns);
+                Assert.False(host.Windows[0].IsEnabled);
+                _ = Assert.Single(reports);
+            }
+            finally
+            {
+                ErrorReporting.Handler = handler;
+                ScopeTracker.IsEnabled = tracked;
+            }
+        });
+
     private static WindowCore Open(FakeHost host, TextContext text) =>
         XylemApp.OpenWindow(host, text, Box, new WindowOptions("fake", 320, 200), show: true);
 
@@ -129,6 +213,27 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
     private sealed class StepException(Step step) : Exception("The step " + step + " failed.")
     {
         public Step Step { get; } = step;
+    }
+
+    // Opens the windows of an app on the fake host, and keeps what is posted until the test runs it.
+    private sealed class FakeAppHost(FakeHost host, TextContext text) : IAppHost
+    {
+        private readonly Queue<Action> _posted = new();
+
+        public WindowCore OpenWindow(Func<Element> root, WindowOptions? options, OwnedWindow? owned) =>
+            XylemApp.OpenWindow(host, text, root, options ?? new WindowOptions(), show: true, owned);
+
+        public void Quit(int exitCode) { }
+
+        public void Post(Action callback) => _posted.Enqueue(callback);
+
+        public void RunPosted()
+        {
+            while (_posted.TryDequeue(out Action? callback))
+            {
+                callback();
+            }
+        }
     }
 
     // A host that opens fake windows, and throws at the step the test names.
@@ -241,7 +346,9 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public void Activate() { }
 
-        public void SetEnabled(bool enabled) { }
+        public bool IsEnabled { get; private set; } = true;
+
+        public void SetEnabled(bool enabled) => IsEnabled = enabled;
 
         public void RequestClose() { }
 

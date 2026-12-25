@@ -374,7 +374,7 @@ internal sealed class WindowCore : IDisposable
     }
 
     /// <summary>
-    /// Opens the owned windows that waited, when the window has its handle and shows. What one throws has no caller to go to.
+    /// Opens the owned windows that waited, when the window has its handle and shows.
     /// </summary>
     public void OpenWaiting()
     {
@@ -386,14 +386,7 @@ internal sealed class WindowCore : IDisposable
         _waiting = null;
         foreach (Action open in waiting)
         {
-            try
-            {
-                open();
-            }
-            catch (Exception exception) when (exception is not InvariantViolationException)
-            {
-                ErrorReporting.Report(exception, ExceptionSource.Window);
-            }
+            open();
         }
     }
 
@@ -589,7 +582,7 @@ internal sealed class WindowCore : IDisposable
         }
         else if (AppCore.IsInFlow)
         {
-            AppCore.Current!.Post(() => Show(action));
+            AppCore.Current!.Post(() => ShowLater(action));
             return;
         }
         else
@@ -599,6 +592,24 @@ internal sealed class WindowCore : IDisposable
 
         _shown = true;
         OpenWaiting();
+    }
+
+    // Shows an owned window after the flow that opened it. One that cannot show closes, as nothing of it is on the screen; its signal
+    // stays true, as when it cannot open.
+    private void ShowLater(Action action)
+    {
+        try
+        {
+            Show(action);
+        }
+        catch (Exception exception) when (exception is not InvariantViolationException)
+        {
+            ErrorReporting.Report(exception, ExceptionSource.Window);
+            if (Handle is { IsOpen: true } handle)
+            {
+                handle.App.CloseOwnedWindow(handle);
+            }
+        }
     }
 
     // The values at the root of a top-level window (design §2.13, §4.11, §13.2).

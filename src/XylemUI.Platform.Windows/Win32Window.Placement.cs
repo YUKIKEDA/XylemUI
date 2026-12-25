@@ -186,7 +186,8 @@ public sealed unsafe partial class Win32Window
         return new XylemUI.ScreenPoint(work.left, work.top);
     }
 
-    // The corner that centers the window on its owner as the owner is on the screen, or, minimized, as it returns.
+    // The corner that centers the window on its owner; on the work area of the owner's monitor while the owner is minimized, as
+    // Avalonia and WPF do.
     private XylemUI.ScreenPoint? CenterOn(Win32Window? owner)
     {
         if (owner is null)
@@ -194,14 +195,10 @@ public sealed unsafe partial class Win32Window
             return null;
         }
 
-        RECT around;
-        if (IsIconic(owner._hwnd) != BOOL.FALSE)
-        {
-            around = owner.ReadPlacement().rcNormalPosition;
-            (int x, int y) = owner.WorkAreaOffset();
-            _ = OffsetRect(&around, x, y);
-        }
-        else if (GetWindowRect(owner._hwnd, &around) == BOOL.FALSE)
+        // The monitor of a minimized window is the one it was on before (Microsoft's page of MonitorFromWindow).
+        RECT work = MonitorInfo(MonitorFromWindow(owner._hwnd, MONITOR.MONITOR_DEFAULTTONEAREST)).rcWork;
+        RECT around = work;
+        if (IsIconic(owner._hwnd) == BOOL.FALSE && GetWindowRect(owner._hwnd, &around) == BOOL.FALSE)
         {
             throw new Win32Exception(Marshal.GetLastSystemError());
         }
@@ -212,7 +209,6 @@ public sealed unsafe partial class Win32Window
             throw new Win32Exception(Marshal.GetLastSystemError());
         }
 
-        RECT work = MonitorInfo(MonitorFromWindow(owner._hwnd, MONITOR.MONITOR_DEFAULTTONEAREST)).rcWork;
         return WindowCentering.Corner(
             new Rect(around.left, around.top, around.right - around.left, around.bottom - around.top),
             window.right - window.left,
