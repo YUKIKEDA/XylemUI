@@ -33,6 +33,11 @@ internal sealed class WindowImageCache
 
     // The animations a frame drew, which ask for their next frames when the frame ends.
     private readonly List<ImagePlayback> _drawn = [];
+
+    // StartDecode, which the first read (Acquire) sets and the reload after a device loss calls through: only an app whose
+    // elements read an image holds the decoder in its binary.
+    private Action<ImageEntry, SynchronizationContext?>? _startDecode;
+
     private ImageEntry? _oldest;
     private ImageEntry? _newest;
 
@@ -269,17 +274,30 @@ internal sealed class WindowImageCache
         entry = new ImageEntry(key) { Elements = 1, Indexed = true };
         _index.Add(key, entry);
         Decodes++;
+        _startDecode ??= StartDecode;
+        if (context is not null)
+        {
+            Wait(entry, block);
+        }
+
+        StartDecode(entry, context);
+        return entry;
+    }
+
+    // Decodes the entry's source: here where no loop runs (context null), or on the decode queue, whose result Complete takes on
+    // the UI thread.
+    private void StartDecode(ImageEntry entry, SynchronizationContext? context)
+    {
+        ImageKey key = entry.Key;
         if (context is null)
         {
             Finish(entry, ImageDecodeQueue.Decode(key.Source, key.Width, key.Height), null);
-            return entry;
+            return;
         }
 
-        Wait(entry, block);
         var request = new ImageRequest(key.Source, key.Width, key.Height, context, _complete) { Entry = entry };
         entry.Request = request;
         ImageDecodeQueue.Enqueue(request);
-        return entry;
     }
 
     /// <summary>
@@ -788,17 +806,12 @@ internal sealed class WindowImageCache
             block.Reload();
         }
 
-        ImageKey key = entry.Key;
+        // Through the delegate: Acquire, which made the entry, set it.
+        _startDecode!(entry, context);
         if (context is null)
         {
-            Finish(entry, ImageDecodeQueue.Decode(key.Source, key.Width, key.Height), null);
             CompleteWaiting(entry);
-            return;
         }
-
-        var request = new ImageRequest(key.Source, key.Width, key.Height, context, _complete) { Entry = entry };
-        entry.Request = request;
-        ImageDecodeQueue.Enqueue(request);
     }
 
     // Empties the entry's list of the blocks that show it, into `blocks` when given, and returns the first block's context.
