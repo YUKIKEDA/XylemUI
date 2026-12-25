@@ -159,7 +159,9 @@ public sealed unsafe class CreationFaultTests(UiThreadFixture ui)
         CreationFaults.Fail(FaultedObject.InputLayout, after: 0);
         try
         {
-            _ = Assert.Throws<InvalidOperationException>(() => D3D11Renderer.CreateStatedVertexShader((ID3D11Device*)device, out _));
+            _ = Assert.Throws<InvalidOperationException>(() =>
+                ShaderCompiler.CreateStatedVertexShader((ID3D11Device*)device, QuadShaders.StatedVertexEntry, out _)
+            );
         }
         finally
         {
