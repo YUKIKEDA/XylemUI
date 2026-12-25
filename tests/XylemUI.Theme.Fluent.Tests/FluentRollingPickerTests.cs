@@ -695,6 +695,49 @@ public sealed class FluentRollingPickerTests
     }
 
     /// <summary>
+    /// Assistive technology that walks up the year column of nine rows and asks for each to be brought into view leaves the year in
+    /// the middle: Narrator's walk of ten rows turned 2000 to 1990 (design §3.4, "行を使い回す列"; Issue #1934).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Fluent date picker of 2000-01-10 in "en", open.
+    ///
+    /// Steps:
+    /// - Ten times, note the name of the year column's first row and bring the row into view; settle each time. Read the chosen row.
+    ///
+    /// Expected:
+    /// - Ten times 1995, the row before those that show, and 2000 chosen.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task YearRowsBroughtIntoView_KeepTheYear()
+    {
+        Element picker = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Row(picker = Fluent.DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 1, 10)))),
+            English(Light) with
+            {
+                Height = 600,
+            }
+        );
+        _ = app.PumpAndSettle();
+        Open(app, picker);
+        Element column = app.FindByRole(SemanticsRole.ListBox)[2];
+
+        var walked = new List<string?>();
+        for (int i = 0; i < 10; i++)
+        {
+            NodeHandle row = First(app, column.Node);
+            walked.Add(app.Tree.PartAccessibilityOf(row)?.Name);
+            app.Tree.Focus.BringIntoView(row);
+            _ = app.PumpAndSettle();
+        }
+
+        string? chosen = app.Tree.PartAccessibilityOf(Chosen(app, column))?.Name;
+        Assert.Equal((string.Join(' ', Enumerable.Repeat("1995", 10)), "2000"), (string.Join(' ', walked), chosen));
+    }
+
+    /// <summary>
     /// A row of the popup's columns off the band takes the subtle press while the pointer is down on it, and its rest look again after
     /// the press; the row on the band keeps its look while pressed.
     /// </summary>
