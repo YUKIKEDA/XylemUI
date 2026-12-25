@@ -266,7 +266,7 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
 
 コマンドの名前 `xylemui-devtools` は決まっている（[名前の 3 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7992259218)）。出力の既定と、アプリが 2 つ以上ある時の動きも、[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224) でオーナーが決めた。この節で「決定」と書いていない物は、**提案（オーナーの確認待ち）** である。
 
-- **配り方:** .NET tool。パッケージの名前は `XylemUI.DevTools.Cli`。端末と MCP の両方が入るので、`Mcp` とは付けない。アプリの依存には入らない
+- **配り方:** .NET tool。パッケージの名前は `XylemUI.DevTools.Cli`（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1900#issuecomment-8068936863)）。端末と MCP の両方が入るので、`Mcp` とは付けない。アプリの依存には入らない
 - **形:** 上の表の命令が、同じつづりの副命令になる。`mcp` は、標準入出力の MCP のサーバーを始める。端末でも MCP でも、名前が 1 つで済む
 
 ```text
