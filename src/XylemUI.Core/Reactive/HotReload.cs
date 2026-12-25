@@ -141,6 +141,9 @@ internal static class HotReload
         }
     }
 
+    /// <summary>
+    /// Forgets the windows, for the tests.
+    /// </summary>
     internal static void Clear()
     {
         Windows.Clear();

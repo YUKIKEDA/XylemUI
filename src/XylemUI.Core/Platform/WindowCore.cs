@@ -400,7 +400,7 @@ internal sealed class WindowCore : IDisposable
     }
 
     /// <summary>
-    /// Gets whether a hot reload makes the root again: a window with no root, or closed, is not rebuilt.
+    /// Gets a value indicating whether a hot reload makes the root again: a window with no root, or closed, is not rebuilt.
     /// </summary>
     internal bool CanRebuild => !_disposed && _body is not null && !_rootScope.IsNone && Scope.IsAlive(_rootScope);
 

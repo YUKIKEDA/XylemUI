@@ -212,7 +212,7 @@ internal static class HotReloadKeys
     }
 
     /// <summary>
-    /// Gets whether a rebuild is making new trees: the root function's exception then fails the rebuild, instead of becoming the
+    /// Gets a value indicating whether a rebuild is making new trees: the root function's exception then fails the rebuild, instead of becoming the
     /// root's error node (design §2.13, "作り直しで例外が出た時"). Always <see langword="false"/> under NativeAOT.
     /// </summary>
     internal static bool IsRebuilding => KeptSignals.IsActive && _previous is not null;
