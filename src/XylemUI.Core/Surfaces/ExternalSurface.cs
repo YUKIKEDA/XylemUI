@@ -482,7 +482,7 @@ public sealed class ExternalSurface : IDisposable
 
     /// <summary>
     /// The GPU device was lost (design §5.0.5, "喪失の間の取り込み"): nothing is shown, the images are lost, and what comes is dropped
-    /// until <see cref="Restore"/>.
+    /// until <see cref="Restore"/>. Row R1 of the roadmap calls both in an app's windows (Issue #1583); the tests alone do before it.
     /// </summary>
     internal static void LoseAll()
     {
