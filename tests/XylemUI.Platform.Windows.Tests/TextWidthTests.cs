@@ -82,6 +82,7 @@ public sealed class TextWidthTests(UiThreadFixture ui)
                 _ = tree.TextWidth(row, text, Japanese);
             }
 
+            PerformanceAssert.EndBackgroundGc();
             long before = GC.GetAllocatedBytesForCurrentThread();
             foreach (string text in texts)
             {
@@ -128,6 +129,7 @@ public sealed class TextWidthTests(UiThreadFixture ui)
             texts[899] = "東京都千代田区丸の内一丁目 Marunouchi";
             _ = tree.WidestText(row, texts, texts.Length, TextAt, Japanese, float.PositiveInfinity);
             int measured = tree.TextsMeasured;
+            PerformanceAssert.EndBackgroundGc();
             long before = GC.GetAllocatedBytesForCurrentThread();
             float widest = tree.WidestText(row, texts, texts.Length, TextAt, Japanese, float.PositiveInfinity);
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;

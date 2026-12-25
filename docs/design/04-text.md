@@ -1119,7 +1119,7 @@ Text((ref NodeTextWriter w) =>
 
 #### 文字の影（行 T14、Issue #1799）
 
-文字と装飾の線の後ろに、ぼかした影を描く。オーナーが 2026-12-23 に問い 1〜12 を決めた。退けた案は `docs/design-decisions.md` の「文字の影」に書いた。比べた上流は、Chromium `c2942dd7`、Flutter `737ba8f8`、Skia `fae1d2bd`、WinUI `3f2cbed9`、Avalonia `2d79ba5`、zed `8dd255c`、CSS Text Decoration 3 である。Avalonia の効果（`DropShadowEffect`）は部品の絵の全体に影を 1 つ付け、GPUI の `TextStyle` は影を持たない。
+文字と装飾の線の後ろに、ぼかした影を描く。オーナーが 2026-12-23 に問い 1〜12 を、12-24 と 12-25 に問い 13〜15 を決めた。退けた案は `docs/design-decisions.md` の「文字の影」に書いた。比べた上流は、Chromium `c2942dd7`、Flutter `737ba8f8`、Skia `fae1d2bd`、WinUI `3f2cbed9`、Avalonia `2d79ba5`、zed `8dd255c`、CSS Text Decoration 3 である。Avalonia の効果（`DropShadowEffect`）は部品の絵の全体に影を 1 つ付け、GPUI の `TextStyle` は影を持たない。
 
 ```csharp
 public readonly record struct TextShadow(Color Color, Vector2 Offset, float BlurRadius);
@@ -1131,6 +1131,9 @@ public sealed class TextShadows
     public static TextShadows None { get; }          // 空の並び。受け継いだ影を消す
     public static TextShadows Create(ReadOnlySpan<TextShadow> shadows);
 }
+
+// 文字の書式（公開）。Shadows を足す
+public readonly record struct TextStyle(FontRequest Font, float Size, TextLanguage Language, float LineHeight, Color? Color = null, TextShadows? Shadows = null);
 
 // SpanStyle.Shadow は Shadows に変わる（互換の無い変更）
 TextShadows? Shadows = null
@@ -1149,13 +1152,13 @@ private static readonly TextShadows Glow = [new(Colors.Blue, Vector2.Zero, 8), n
 - **書ける所（決定（[問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999563026)））:** 範囲（`SpanStyle`）、文字の部品、容器に書け、`Foreground` と同じ順で受け継ぐ。リンクのホバー中のスタイルと、状態の `PaintStyle` にも書ける。CSS の `text-shadow`（`css_properties.json5` 6612〜6615 行目）も Flutter の `TextStyle.shadows` も受け継ぐ
   - null は「書いていない」で、外側の影を受け継ぐ。空の並び（`None`、`[]`）は「影を付けない」で、受け継いだ影を消す（決定（[問い 11](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8000694225)））
   - 内側で書いた並びは、外側の並びを置き換え、足し合わせない。CSS と同じである（決定（[問い 11](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8000694225)））
-  - 描く関数では、`DrawText` で `TextLayout` を描く時に、色と一緒に渡す（提案（オーナーの確認待ち））
+  - 描く関数で描く文字の影は、文字の書式 `TextStyle` の `Shadows` に書く（決定（[問い 15](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8066410393)））。`TextLayout` に渡す書式で、`DrawText` の形は変えない。`DrawText` は、色を渡す形でも書式の影を描く。null なら描くノードの影を使い、`None` なら付けない。Flutter の `TextStyle.shadows` と Skia の段落の `TextStyle::addShadow`（`TextStyle.h` 233 行目）も書式に書き、描く関数は影の引数を持たない。影は字形の位置を動かさないので、レイアウトの鍵の `TextStyleKey` には、色と同じく影を入れない
 - **重なりの順（決定（[問い 9](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999896479)））:** 先に書いた影を上に描く。CSS と同じ順で、Flutter の逆である（Chromium の `text_painter.cc` 83〜103 行目、SkParagraph の `TextLine.cpp` 447〜475 行目）。葉の中では、背景、影、文字、装飾の線の順に描く。葉のすべての影を先に描くので、影が隣の文字の上に載ることは無い
 - **ぼかし方（決定（[問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999551361)））:** 字形を 1 つずつぼかす。ぼかした字形の絵をアトラスに置き、影の色を掛けて、文字と同じ形の命令で描く。層は要らない。Skia も字形ごとにぼかす（`SkScalerContext.cpp` 748〜756 行目）
   - 隣り合う字の影が重なる所は、並びの全体をぼかした時より少し薄くなる。濃さ 50 % どうしが重なると、100 % でなく 75 % になる
   - `BlurRadius` は `BoxShadow` と同じく、ガウス分布の標準偏差 σ の 2 倍である（CSS の定め。作り手の選択）。負の値と NaN は例外にする（作り手の選択。Flutter も 0 以上を求める）。0 はぼかさず、文字の絵をそのまま影の色で描く
   - 影の絵は、ClearType の窓でも白黒の濃淡（`Gray`）で作る。色のグリフ（絵文字）の影は、形を影の色 1 つで塗る（決定（[問い 12](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8000695653)））
-  - 影の絵には、文字の色に合わせたガンマとコントラストの補正を掛けない。Skia も、ぼかした文字の絵を補正しない（`SkScalerContext.cpp` 69〜74 行目）。ぼかし 0 の影も補正しない。0 の時だけ補正すると、ぼかしを動かす時に濃さが 0 の所で跳ぶからである（提案（オーナーの確認待ち））
+  - 影の絵には、文字の色に合わせたガンマとコントラストの補正を掛けない。Skia も、ぼかした文字の絵を補正しない（`SkScalerContext.cpp` 69〜74 行目）。ぼかし 0 の影も補正しない。0 の時だけ補正すると、ぼかしを動かす時に濃さが 0 の所で跳ぶからである（決定（[問い 13](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8016084403)））。補正すると、黒地の白い影は、ぼかすほど濃さの合計が増える。20 px の 1 行を CPU で計算すると、補正しない時の 1.16 倍（ぼかし 0）、1.32 倍（1）、1.56 倍（2）である（ガンマ 1.8、コントラスト 1.0）
 - **大きさの上限は無い（決定（[問い 10](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999900773)））:** 大きいぼかしは、縮めた絵で持ち、描く時に伸ばす。縮める割合 $1/k$ は、縮めた後の σ が 2 画素以上に残る最も小さい絵から決める。それでも 254 画素に収まらない時は、収まるまで $k$ を 2 倍にする。$g$ は字形の辺、$\sigma$ は物理画素の標準偏差である
 
 $$
@@ -1168,17 +1171,43 @@ $$
 - **装飾の線（決定（[問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999558309)））:** 下線・上線・取り消し線にも影を付ける（Chromium の `text_decoration_painter.cc` 161・237 行目）。線の影は、箱の影と同じシェーダの式（§5.0「形・塗り・影の API」）で描く。破線と点線は、線の 1 つ 1 つの影を描く。字形と重なる所を空けた線は、影も同じ所を空ける。範囲の背景と、変換中の下線には付けない（作り手の選択。CSS も背景には付けず、変換中の下線は IME の印だからである）
 - **ハイコントラスト（決定（[問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999886830)））:** 窓がハイコントラストの間（`SystemAppearance.HighContrast`）は、どの影も描かない。アプリは何も書かなくてよく、書いた値も変わらない。Chromium の強制の配色（`style_adjuster.cc` 1144〜1151 行目）と CSS Color Adjust 1 §3.1 も影を消す
 - **選択した文字（決定（[問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999889309)））:** 選択した文字の影は描かない。描く順は、選択していない文字の影、選択の背景、文字である。隣の文字の影が選択の範囲に入った分は、選択の背景の下になる
-- **遷移（決定（[問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999891209)））:** 文字の部品と容器の影は、`.Transition(NodeProperties.TextShadows, …)` で、色・位置・ぼかしを動かす。書いた順に組にして混ぜる。数が違う時は、足りない側を見えない影で埋める。見えない影は、相手と同じ位置とぼかしで、色のアルファだけが 0 の影とする（提案（オーナーの確認待ち）。背景の遷移と同じ形で、ぼかしの絵が増えない）。範囲の影は、範囲の色と同じく遷移しない
-  - ぼかしを動かす間は、段ごとに新しい絵が要る。σ を段に丸めてキーに入れ、絵の数を抑える。段の幅は試作の数字で決める
+- **遷移（決定（[問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999891209)））:** 文字の部品と容器の影は、`.Transition(NodeProperties.TextShadows, …)` で、色・位置・ぼかしを動かす。書いた順に組にして混ぜる。数が違う時は、足りない側を見えない影で埋める。見えない影は、相手と同じ位置とぼかしで、色のアルファだけが 0 の影とする。増える影は、その場所で濃くなる（決定（[問い 14](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8066329677)）。背景の遷移と同じ形で、ぼかしの絵が増えない）。範囲の影は、範囲の色と同じく遷移しない
+  - ぼかしを動かす間は、段ごとに新しい絵が要る。σ を段に丸めてキーに入れ、絵の数を抑える（段の幅は下の「影の絵の作り方」）
 - **行 R5 との関係:** 文字の影は字形の絵のぼかしで済み、層をぼかす仕組みを使わない。行 R5 のパスの形の影とは共有しない。R5 のぼかし方は R5 の Grill で決める
 - **持ち方と費用（作り手の選択）:** `NodeVisual`、`PaintStyle`、`PaintRun` は、並びへの参照を 1 つ持つ。描く段は、`Foreground` と同じく、解いた影を木を下りながら渡す。縮めた絵は、伸ばして描くグリフの命令で描く。大きさ、位置、読み方は、行 R13 の設計（§5.0.3「拡大が動く文字」の「伸ばして描くグリフの命令」、PR #1824）が決める。行 T3 の絵文字も同じ命令を使う。縮めない影は、今の文字の命令で描く。影を書いていない文字の命令と描く時間は、今と変わらない。影だけの変更は描画の印だけを付け、レイアウトもシェーピングもし直さない。割り当ては 0 である
-- **実装の前に試作で測ること:**
-  - ぼかしを動かす間の 1 フレームの費用。1 画面の字の絵を、新しいぼかしで作り直す時間で見る
-  - 縮めた絵を伸ばした時の、縮めない絵との差。画素ごとの差の最大で見る
-  - 伸ばして描くグリフの命令の費用。命令の種類が 1 つ増える分と、種類が替わる所で描画を分ける分を、書く段と描く段の時間で見る
-  - 影の絵の数と面積（ぼかし 2〜80、¼ 画素の 4 段と 1 段）。影の置き場所を ¼ 画素に合わせるかは、この数字で決める
-  - 初めの 2 つのどちらかが悪ければ、問い 7 か問い 10 の決定を、数字と一緒にオーナーに聞き直す
-- **実装の PR で測ること:** 影の無い本文の描く段と GPU の時間が main と見分けられないこと、影のある本文の描く段と GPU の時間、影の絵がアトラスに占める面積、実行ファイルの大きさ
+- **影の絵の作り方（作り手の選択。下の試作の数字で決めた）:**
+  - **σ が 4 画素より小さい影（$k = 1$）:** 縮めない絵を、文字と同じ ¼ 画素の 4 段で持ち、今の文字の命令で描く。影の位置も文字と同じ段に合わせる。1 枚の絵をずらして描く形は、小さいぼかしで形が崩れるので取らない（下の「絵の差」）
+  - **σ が 4 画素以上の影（$k \ge 2$）:** 1 字に縮めた絵を 1 枚だけ持ち、伸ばして描くグリフの命令で、端数の位置にそのまま置く
+  - **σ の段:** σ を、2 倍ごとに等比の 8 段に丸めて絵のキーに入れる。σ が 1 画素より小さい所は、段が限り無く細かくなるので、1/16 画素ごとに丸める
+  - **伸ばす時のぼけ:** 縮めた絵を線形に読んで伸ばすと、絵はさらに少しぼける。その分散 $k^2/6$ を、絵を作る時の σ² から引く
+  - **ぼかす計算:** 縦と横に分けたガウスのぼかしを、`Vector<float>` で何画素かずつ計算する
+- **試作の数字（Issue #1799、マージしない枝 `spike/1799-text-shadow`）:** NativeAOT、Release、排他の gate、Core i5-13400F、RTX 3060 Ti で測った
+  - **ぼかしを動かす間の 1 フレーム:** 日本語の本文 1 画面（約 7,000 字）の影の絵を、すべて新しいぼかしで作り直す時間である。各回の中央値の、3 回の範囲を書く（75d62e74）
+
+    | ぼかし（σ の 2 倍） | 絵 | 既定のフォント 14 px | 既定のフォント 28 px | MS Gothic 14 px | MS Gothic 28 px |
+    |---:|---|---:|---:|---:|---:|
+    | 4 | ¼ 画素の 4 段 | 1.7 ms | 3.2〜3.5 ms | 0.5 ms | 1.1 ms |
+    | 7.9 | ¼ 画素の 4 段 | 5.0 ms | 7.8〜8.1 ms | 1.4 ms | 2.6〜2.9 ms |
+    | 8 | 1 字に 1 枚、縮める | 0.3〜0.4 ms | 0.6 ms | 0.3 ms | 0.6 ms |
+    | 15.9 | 1 字に 1 枚、縮める | 0.9〜1.0 ms | 1.5 ms | 1.0 ms | 1.5〜1.6 ms |
+    | 80 | 1 字に 1 枚、縮める | 0.3 ms | 0.4 ms | 0.3 ms | 0.4〜0.5 ms |
+
+    最も重いのは、縮め始める直前（ぼかし 7.9）の 8.1 ms で、60 Hz の 1 フレーム（16.7 ms）に収まる。問い 7 の決定（ぼかしを動かす）は変えない。`Vector<float>` を使わない素朴な計算では、縮めないぼかし 8 で約 19 ms（14 px）と約 28 ms（28 px）かかり、収まらなかった。2 つの計算の結果の差は、255 段の 0.5 以下である
+  - **絵の差:** CPU で計算し、縮めずにその位置で作った絵と、画素ごとの差の最大（255 段）で比べた
+
+    | 形 | 差の最大 |
+    |---|---:|
+    | 縮めて伸ばした絵、伸ばす時のぼけを引かない | 6.9 |
+    | 同、引く | 5.4 |
+    | 1 枚の絵を端数の位置へずらす、σ = 1 | 38.7 |
+    | 同、σ = 2 | 17.6 |
+    | 同、σ ≥ 4 | 8.6 |
+    | σ を 2 倍ごとに 8 段へ丸める | 6.8 |
+
+    縮めた絵の差は 255 段の 3 % より小さいので、問い 10 の決定（大きさの上限を置かず、縮めた絵を使う）は変えない
+  - **絵の数と面積:** 絵は、既定のフォントの 14 px で、¼ 画素の 4 段だと 337 枚、1 字に 1 枚だと 93 枚である。MS Gothic は字の幅がそろっているので、どちらも 93〜94 枚である。縮めた絵の面積の合計は、ぼかし 8〜80 で 2.3 万〜6.3 万画素（1 字に 1 枚、14 px と 28 px）で、1,024 画素四方のアトラスの 1 ページの 6 % までに収まる。縮めない ¼ 画素の絵は、ぼかし 8 の大きさでも 48 万〜69 万画素である
+  - **伸ばして描くグリフの命令:** 命令の種類を 1 つ増やしても、種類を使わない本文の時間は変わらない（GPU 12.3 µs と 12.1 µs、描く段 7.7 µs と 7.8 µs）。種類が行ごとに替わり、描画が 2 回から 80 回に分かれても、描く段は 13.7 µs から 16.1 µs に増えるだけである。2,947 字の影を伸ばして描く GPU の時間は 0.13〜0.14 ms で、同じ面積を今の命令で描く 0.16 ms より長くない（d10be6d7 と 2ad2c471、5 回ずつの p50 の中央値）
+- **実装の PR で測ること:** ぼかしを動かす間のフレームの全体の時間と、アトラスのページの増え方と追い出し、影の無い本文の描く段と GPU の時間が main と見分けられないこと、影のある本文の描く段と GPU の時間、影の絵がアトラスに占める面積、実行ファイルの大きさ
 - **確かめ方:**
   - 第 2 層（Core）: 命令の順（背景、影、選択の背景、文字、装飾の線）、影の重なりの順、受け継ぎと `None`、範囲と状態の影、選択した文字とハイコントラストで影が出ないこと、線の影、遷移の途中の値と数の違う並び、影だけの変更でレイアウトが走らないこと、割り当て 0 を確かめる
   - 第 3 層（GPU、WARP）: ぼかし 0・小さいぼかし・縮めた絵のぼかしを、CPU で求めたガウスのぼかしと画素で比べる
@@ -2476,7 +2505,7 @@ public static Element TextTrimmed(this Element e, TextTrimmedState state);   // 
   - 文字は整形し直さず、整形の結果を切り分ける（Avalonia と同じ）。幅の変わらないフレームは、キャッシュが当たり、割り当ては 0 である（割り当て 0 のテスト）
   - **測ること:** §11.3 の 10,101 個の文字の葉のリサイズ（`resize-text`）を main と並べて測り、既定（None）の葉で見分けられないことと、すべての葉を End にした時の時間を報告する。描く段の時間も同じ場面で報告する。葉の大きさの増え方は、実装の PR が §3.2「メモリ」に書く
 - **描く関数（決定、[実装の問いの決定](https://github.com/YUKIKEDA/XylemUI/issues/1105#issuecomment-7952058990) の問い 3）:** `TextLayout` に `SetTrimming(TextTrimming trimming, int maxLines)` と `bool IsTrimmed { get; }` を足す。切る幅は `LayoutText` に渡した最大の幅で、`IsTrimmed` は `LayoutText` の後に読む。向きは §4.12 の `SetAlignment` だけが決める（Flutter の `TextPainter` も、`textDirection` は 1 つで、`ellipsis` と `maxLines` は別のプロパティ）
-- **使う部品（決定、問い 8）:** タイトルバーの題と、文書のタブのラベルである。どちらも、今の切り抜きの箱（`Overflow(Clip)` と `MinWidth(0)`）の中の文字に、`TextTrimming(TextTrimming.End)` を書く。この 2 つの部品が全文の吹き出しを出すかは、部品の PR で問う。WinUI のタブは、見出しが文字列なら、切れていなくても吹き出しを出す（`controls/dev/TabView/TabViewItem.cpp` 348〜375 行目）。ほかの部品は、それぞれの行に書く
+- **使う部品（決定、問い 8）:** タイトルバーの題と、文書のタブのラベルである。どちらも、今の切り抜きの箱（`Overflow(Clip)` と `MinWidth(0)`）の中の文字に、`TextTrimming(TextTrimming.End)` を書く。全文の吹き出しは、タイトルバーは出さず、文書のタブは切れている間だけ出す（[Issue #1105 のコメント 7954765059](https://github.com/YUKIKEDA/XylemUI/issues/1105#issuecomment-7954765059) で決定。§13.1「文書のタブの名前を切ること」、§13.2「題を切ること」）。WinUI のタイトルバーは出さず（`controls/dev/TitleBar/TitleBar.xaml` 241・256 行目）、タブは見出しが文字列なら、切れていなくても出す（`controls/dev/TabView/TabViewItem.cpp` 348〜380 行目）。`Primitive.Icon` は自分で None を書き、受け継いだ切り方で切られず、縮まない。ほかの部品は、それぞれの行に書く
 - **PR の分け方（Issue #1105）:** 設計の PR（この節）、Core と Text の実装の PR、部品（Primitives と Fluent のタイトルバーと文書のタブ）の PR の 3 つである
 - **確かめ方（第 2 層、Core と Text）:** 同梱のフォントで、End・Start・Middle の 3 つと 2 つの向きのそれぞれについて、次のことを確かめる
   - 残す書記素の数と記号の位置（1 行、2 行と 3 行の End、強制改行の後に続きがある行、収まる行、絵文字の ZWJ の並びと結合文字、インラインオブジェクト、記号しか入らない幅、記号も入らない幅）
