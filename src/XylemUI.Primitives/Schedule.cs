@@ -1,0 +1,880 @@
+using static XylemUI.Elements;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+
+namespace XylemUI.Primitives;
+
+/// <content>
+/// The schedule (design §13.1, "予定表").
+/// </content>
+public static partial class Primitive
+{
+    // The width of the column of the hours' labels, and the height of a line of the all-day row, which the theme sets.
+    private static readonly ScheduleDress NoScheduleDress = new();
+
+    /// <summary>
+    /// Makes a schedule (design §13.1, "予定表"): the heads of the days, a row of the all-day appointments, and a grid of the hours
+    /// that scrolls, with the appointments of a day side by side where they overlap. A press selects an appointment, or moves the
+    /// slot to a free time; the arrows move from the slot or the appointment that has the focus, and Page Up and Page Down show the
+    /// days before and after. Tab stops at one appointment and at the slot. Give it a height: the grid of the hours takes what the
+    /// heads and the all-day row leave.
+    /// </summary>
+    /// <typeparam name="TKey">The type of an appointment's key.</typeparam>
+    /// <param name="appointments">Returns the appointments of the days shown, the first and the last included; those outside are left
+    /// out. It is called again when the days change, and when a signal it read changes.</param>
+    /// <param name="options">The days, the selection, the hours, and the looks; the defaults when <see langword="null"/>.</param>
+    /// <returns>The schedule.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    /// <exception cref="ArgumentException">Two appointments have one key, or one ends before it starts.</exception>
+    public static Element Schedule<TKey>(Func<DateRange, IReadOnlyList<Appointment<TKey>>> appointments, ScheduleOptions<TKey>? options = null)
+        where TKey : notnull => Schedule(appointments, options, NoScheduleDress);
+
+    /// <summary>
+    /// Makes a schedule with the sizes of a theme, and gives the theme the nodes of its parts.
+    /// </summary>
+    /// <typeparam name="TKey">The type of an appointment's key.</typeparam>
+    /// <param name="appointments">Returns the appointments of the days shown.</param>
+    /// <param name="options">The settings; <see langword="null"/> for the defaults.</param>
+    /// <param name="dress">What the theme gives.</param>
+    /// <returns>The schedule.</returns>
+    internal static Element Schedule<TKey>(
+        Func<DateRange, IReadOnlyList<Appointment<TKey>>> appointments,
+        ScheduleOptions<TKey>? options,
+        ScheduleDress dress
+    )
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(appointments);
+        RequireScope(nameof(Schedule));
+        return new ScheduleState<TKey>(appointments, options ?? new ScheduleOptions<TKey>(), dress).Build();
+    }
+
+    // Whether a day is of the locale's weekend.
+    private static bool IsWeekend(DayOfWeek day, LocaleData locale)
+    {
+        int from = (int)locale.WeekendStart;
+        int length = (((int)locale.WeekendEnd - from + 7) % 7) + 1;
+        return (((int)day - from + 7) % 7) < length;
+    }
+
+    // The time from now to the next midnight on a clock, a second when the clock or the zone moved past it.
+    private static TimeSpan UntilMidnight(TimeProvider time)
+    {
+        DateTimeOffset now = time.GetLocalNow();
+        DateTime midnight = now.Date.AddDays(1);
+        TimeSpan offset = time.LocalTimeZone.GetUtcOffset(midnight);
+        TimeSpan wait = new DateTimeOffset(midnight, offset) - now;
+        return wait > TimeSpan.Zero ? wait : TimeSpan.FromSeconds(1);
+    }
+
+    // One schedule: the days shown, the places of their appointments, the slot, and the clock.
+    private sealed class ScheduleState<TKey>
+        where TKey : notnull
+    {
+        private const int DayMinutes = 24 * 60;
+
+        // The lines of the all-day row before the button of the others (the owner's answer, Issue #1915's comment 8069313825).
+        private const int AllDayLines = 5;
+
+        // The least minutes a box covers when a slot is longer: 12 pixels at the default height of an hour.
+        private const int LeastMinutes = 15;
+
+        private static readonly EqualityComparer<TKey> Keys = EqualityComparer<TKey>.Default;
+
+        // The same days, told by their values, so that a write that shows the same days makes nothing again.
+        private static readonly EqualityComparer<IReadOnlyList<DateOnly>> SameDates = EqualityComparer<IReadOnlyList<DateOnly>>.Create(
+            static (a, b) => ReferenceEquals(a, b) || (a is not null && b is not null && a.SequenceEqual(b)),
+            static dates => dates.Count
+        );
+
+        private readonly Func<DateRange, IReadOnlyList<Appointment<TKey>>> _appointments;
+        private readonly ScheduleOptions<TKey> _options;
+        private readonly ScheduleDress _dress;
+        private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
+        private readonly UiTree _tree;
+        private readonly IReadOnlySignal<LocaleData> _locale = Localization.Data.Use();
+        private readonly IReadOnlySignal<PrimitiveStrings> _strings = PrimitiveStrings.Use();
+        private readonly IReadOnlySignal<bool>? _use24;
+        private readonly Signal<ScheduleView> _view;
+        private readonly Signal<DateOnly> _date;
+        private readonly Signal<Appointment<TKey>?> _selected;
+        private readonly Signal<DateOnly> _today;
+        private readonly Signal<int> _minute;
+
+        // The slot the keys are on. Its day may be outside the days shown, after the app shows others: SlotDay is the one drawn.
+        private readonly Signal<DateOnly> _slotDate;
+        private readonly Signal<int> _slotIndex;
+        private readonly Computed<IReadOnlyList<DateOnly>> _dates;
+        private readonly Computed<ScheduleLayout<TKey>> _layout;
+
+        // The boxes made, by their nodes.
+        private readonly Dictionary<NodeHandle, IReadOnlySignal<ScheduleSegment<TKey>>> _boxes = [];
+
+        private NodeHandle _root;
+        private NodeHandle _days;
+        private NodeHandle _slot;
+        private NodeHandle _stop;
+        private ITimer? _clock;
+        private bool _disposed;
+
+        // The day the keys are on in a box of many days.
+        private DateOnly _activeDate;
+
+        public ScheduleState(Func<DateRange, IReadOnlyList<Appointment<TKey>>> appointments, ScheduleOptions<TKey> options, ScheduleDress dress)
+        {
+            (_appointments, _options, _dress) = (appointments, options, dress);
+            _tree = UiTree.Current!;
+            _use24 = Localization.Use24HourFormat.TryUse(out IReadOnlySignal<bool>? use24) ? use24 : null;
+            DateTime now = _tree.Time.GetLocalNow().DateTime;
+            _today = Signal.Create(DateOnly.FromDateTime(now));
+            _minute = Signal.Create(MinuteOf(now));
+            _view = options.View ?? Signal.Create(ScheduleView.Week);
+            _date = options.Date ?? Signal.Create(_today.Peek());
+            _selected = options.Selected ?? Signal.Create<Appointment<TKey>?>(null);
+            _slotDate = Signal.Create(_today.Peek());
+            _slotIndex = Signal.Create(MinuteOf(options.InitialTime) / options.SlotMinutes);
+            _dates = Computed.Create(DatesShown, SameDates);
+            _layout = Computed.Create(Place);
+        }
+
+        private bool Use24 => _use24?.Get() ?? false;
+
+        public Element Build()
+        {
+            // The first call throws the app's mistake to the caller; a later one goes to ErrorReporting.
+            _ = _layout.Get();
+            Element header = Header();
+            Element allDay = AllDayRow();
+            Element body = Body();
+            Element root = Column(header, allDay, body);
+            _root = root.Node;
+            _ = Effect.Create(DescribeRoot);
+            _ = Effect.Create(SyncStop);
+            StartClock();
+            return root.PartKeyContext(PrimitiveKeyBindings.ScheduleContext)
+                .OnActionsOf<ScheduleAction>(Act)
+                .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn);
+        }
+
+        private static int MinuteOf(DateTime time) => (time.Hour * 60) + time.Minute;
+
+        private static int MinuteOf(TimeOnly time) => (time.Hour * 60) + time.Minute;
+
+        private static DateOnly DayOf(int number) =>
+            DateOnly.FromDayNumber(Math.Clamp(number, DateOnly.MinValue.DayNumber, DateOnly.MaxValue.DayNumber));
+
+        // The days of the view, in their order (design §13.1, "予定表", "表示").
+        private IReadOnlyList<DateOnly> DatesShown()
+        {
+            ScheduleView view = _view.Get();
+            DateOnly date = _date.Get();
+            LocaleData locale = _locale.Get();
+            int count = view.Step;
+            int first = date.DayNumber;
+            if (view.IsWeek)
+            {
+                first -= ((int)date.DayOfWeek - (int)(_options.FirstDayOfWeek ?? locale.FirstDayOfWeek) + 7) % 7;
+            }
+
+            first = Math.Clamp(first, DateOnly.MinValue.DayNumber, DateOnly.MaxValue.DayNumber - count + 1);
+            var dates = new List<DateOnly>(count);
+            for (int i = 0; i < count; i++)
+            {
+                var day = DateOnly.FromDayNumber(first + i);
+                if (!view.SkipsWeekend || !IsWeekend(day.DayOfWeek, locale))
+                {
+                    dates.Add(day);
+                }
+            }
+
+            return dates;
+        }
+
+        private ScheduleLayout<TKey> Place()
+        {
+            IReadOnlyList<DateOnly> dates = _dates.Get();
+            IReadOnlyList<Appointment<TKey>> appointments = _appointments(new DateRange(dates[0], dates[^1]));
+            return ScheduleLayout<TKey>.Create(appointments, dates, Math.Min(_options.SlotMinutes, LeastMinutes));
+        }
+
+        private static int IndexOf(IReadOnlyList<DateOnly> dates, DateOnly date)
+        {
+            for (int i = 0; i < dates.Count; i++)
+            {
+                if (dates[i] == date)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        private void Tell(Element node, SchedulePart part) => _dress.Part?.Invoke(node, part);
+
+        // A part of the width of a day: every row of the days shares its width in the same way, so that their columns line up.
+        private static Element OneDay(Element day) => day.FlexGrow(1).FlexBasis(0).MinWidth(0);
+
+        private Element Header()
+        {
+            Element days = Row().FlexGrow(1).For(_dates, static date => date, date => DayHeader(date.Get()));
+            Element header = Row(Box().Width(_dress.AxisWidth), days);
+            Tell(header, SchedulePart.Header);
+            return header;
+        }
+
+        private Element DayHeader(DateOnly date)
+        {
+            Computed<bool> isToday = Computed.Create(() => _today.Get() == date);
+            Element content = _options.DayHeader?.Invoke(date, isToday) ?? Elements.Text(() => Format("MMMEd", date));
+            Element head = OneDay(Box(content));
+            Tell(head, SchedulePart.DayHeader);
+            _ = Effect.Create(() =>
+            {
+                PrimitiveStrings strings = _strings.Get();
+                string name = Format("yMMMMEEEEd", date);
+                name = isToday.Get() ? strings.CalendarDayLabel(name, strings.CurrentDateLabel) : name;
+                _tree.SetPartAccessibility(head.Node, Roles.ColumnHeader with { Name = name, Live = SemanticsLive.Off });
+            });
+            return head;
+        }
+
+        private string Format(string skeleton, DateOnly date) =>
+            DateFormatter.FromSkeleton(_locale.Get(), skeleton, use24HourFormat: false).Of(date).ToString();
+
+        // The row of the appointments of whole days: at least one line, at most AllDayLines and the line of the buttons that open the
+        // others.
+        private Element AllDayRow()
+        {
+            Element label = Box(Elements.Text(() => _strings.Get().ScheduleAllDayLabel)).Width(_dress.AxisWidth);
+            Tell(label, SchedulePart.AllDayLabel);
+            _tree.SetPartAccessibility(label.Node, new AccessibilityInfo { Excluded = true });
+            Computed<IReadOnlyList<ScheduleSegment<TKey>>> shown = Computed.Create<IReadOnlyList<ScheduleSegment<TKey>>>(() =>
+                [.. _layout.Get().AllDay.Where(static segment => segment.Lane < AllDayLines)]
+            );
+            Element bars = Box().For(shown, static segment => segment.Appointment.Key, segment => AppointmentBox(segment, allDay: true));
+            Fill(bars.Node);
+            _ = Effect.Create(() =>
+                _tree.SetPartAccessibility(
+                    bars.Node,
+                    new AccessibilityInfo
+                    {
+                        Role = SemanticsRole.List,
+                        Name = _strings.Get().ScheduleAllDayLabel,
+                        Live = SemanticsLive.Off,
+                    }
+                )
+            );
+            Element more = Row().For(_dates, static date => date, date => MoreButton(date.Get()));
+            Fill(more.Node);
+            Element area = Box(Row(more, bars)).FlexGrow(1);
+            _ = Effect.Create(() =>
+            {
+                int rows = _layout.Get().AllDayRows;
+                _ = area.Height((rows > AllDayLines ? AllDayLines + 1 : Math.Max(rows, 1)) * _dress.AllDayHeight);
+            });
+            Element row = Row(label, area);
+            Tell(row, SchedulePart.AllDayRow);
+            return row;
+        }
+
+        // The place under the last line of a day, with the button that opens the appointments that have no line.
+        private Element MoreButton(DateOnly date)
+        {
+            Computed<int> hidden = Computed.Create(() => HiddenOn(date).Count);
+            Element day = OneDay(Box(Show(Computed.Create(() => hidden.Get() > 0), () => More(date, hidden))));
+            return day.Padding(0, AllDayLines * _dress.AllDayHeight, 0, 0);
+        }
+
+        private Element More(DateOnly date, IReadOnlySignal<int> hidden)
+        {
+            Signal<bool> open = Signal.Create(false);
+            Element text = Elements.Text(() => _strings.Get().ScheduleMoreLabel(hidden.Get()));
+            Element button = (_dress.More?.Invoke(text) ?? Box(text)).Height(_dress.AllDayHeight).Focusable().OnClick(() => open.Set(true));
+            _tree.SetPartAccessibility(button.Node, Roles.Button);
+            return WithButtonKeys(button, acceptsEnter: true).Flyout(open, () => HiddenList(date));
+        }
+
+        private IReadOnlyList<ScheduleSegment<TKey>> HiddenOn(DateOnly date)
+        {
+            ScheduleLayout<TKey> layout = _layout.Get();
+            int day = IndexOf(layout.Dates, date);
+            return [.. layout.AllDay.Where(segment => segment.Lane >= AllDayLines && Covers(segment, day))];
+        }
+
+        // The popup of a day: every appointment of whole days, as the day of a month's "more" shows all of them.
+        private Element HiddenList(DateOnly date)
+        {
+            Computed<IReadOnlyList<ScheduleSegment<TKey>>> all = Computed.Create<IReadOnlyList<ScheduleSegment<TKey>>>(() =>
+            {
+                ScheduleLayout<TKey> layout = _layout.Get();
+                int day = IndexOf(layout.Dates, date);
+                return [.. layout.AllDay.Where(segment => Covers(segment, day))];
+            });
+            Element list = Column().For(all, static segment => segment.Appointment.Key, HiddenItem);
+            _tree.SetPartAccessibility(
+                list.Node,
+                new AccessibilityInfo
+                {
+                    Role = SemanticsRole.List,
+                    Name = Format("yMMMMEEEEd", date),
+                    Live = SemanticsLive.Off,
+                }
+            );
+            return _dress.Popup?.Invoke(list) ?? list;
+        }
+
+        private Element HiddenItem(IReadOnlySignal<ScheduleSegment<TKey>> segment)
+        {
+            Element item = Content(segment, allDay: true, out _);
+            return WithButtonKeys(item.Height(_dress.AllDayHeight).OnClick(() => _selected.Set(segment.Peek().Appointment)), acceptsEnter: true);
+        }
+
+        private static bool Covers(in ScheduleSegment<TKey> segment, int day) => day >= segment.Day && day < segment.Day + segment.Days;
+
+        private Element Body()
+        {
+            float height = 24 * _options.HourHeight;
+            var labels = new Element[24];
+            for (int hour = 0; hour < labels.Length; hour++)
+            {
+                var time = new TimeOnly(hour, 0);
+                Element content = _options.TimeLabel?.Invoke(time)
+                    ?? Elements.Text(() => DateFormatter.FromSkeleton(_locale.Get(), "j", Use24).Of(time).ToString());
+                labels[hour] = Box(content).Height(_options.HourHeight);
+            }
+
+            Element axis = Column(labels).Width(_dress.AxisWidth);
+            _tree.SetPartAccessibility(axis.Node, new AccessibilityInfo { Excluded = true });
+            Element columns = Row().For(_dates, static date => date, date => DayColumn(date.Get()));
+            Fill(columns.Node);
+
+            // Over the columns, so that its focus ring shows on an appointment too; the pointer goes through it.
+            Element slot = Box().Focusable().HitTestVisible(false);
+            _slot = slot.Node;
+            Tell(slot, SchedulePart.Slot);
+            _ = Effect.Create(ShowSlot);
+            Element days = Row(columns, slot).FlexGrow(1).Height(height).On(PointerEventKind.Click, EventPhase.Bubble, PressTime);
+            _days = days.Node;
+            Tell(days, SchedulePart.Days);
+            var scroll = new ScrollState();
+            scroll.ScrollTo(new Vector2(0, MinuteOf(_options.InitialTime) * _options.HourHeight / 60));
+            Element body = ScrollView(Row(axis, days), scroll).FlexGrow(1).FlexShrink(1).FlexBasis(0);
+            Tell(body, SchedulePart.Body);
+            return body;
+        }
+
+        // A day's column: its appointments, a list named by the day and how many they are, and the line of now while it is today.
+        private Element DayColumn(DateOnly date)
+        {
+            Computed<IReadOnlyList<ScheduleSegment<TKey>>> segments = Computed.Create<IReadOnlyList<ScheduleSegment<TKey>>>(() =>
+            {
+                ScheduleLayout<TKey> layout = _layout.Get();
+                int day = IndexOf(layout.Dates, date);
+                return day < 0 ? [] : layout.Timed[day];
+            });
+            Element list = Box().For(segments, static segment => segment.Appointment.Key, segment => AppointmentBox(segment, allDay: false));
+            Fill(list.Node);
+            _ = Effect.Create(() =>
+            {
+                PrimitiveStrings strings = _strings.Get();
+                string name = strings.CalendarDayLabel(Format("yMMMMEEEEd", date), strings.ScheduleCountLabel(segments.Get().Count));
+                _tree.SetPartAccessibility(
+                    list.Node,
+                    new AccessibilityInfo
+                    {
+                        Role = SemanticsRole.List,
+                        Name = name,
+                        Live = SemanticsLive.Off,
+                    }
+                );
+            });
+            Element now = Box().HitTestVisible(false);
+            _tree.SetPartAccessibility(now.Node, new AccessibilityInfo { Excluded = true });
+            Tell(now, SchedulePart.Now);
+            _ = Effect.Create(() =>
+            {
+                bool shown = _options.ShowNow && _today.Get() == date;
+                _tree.SetVisibility(now.Node, shown ? Visibility.Visible : Visibility.Hidden);
+                if (shown)
+                {
+                    SetPlace(now.Node, 0, (float)_minute.Get() / DayMinutes, 1, 0);
+                }
+            });
+            Element column = OneDay(Row(list, now));
+            Tell(column, SchedulePart.Day);
+            return column;
+        }
+
+        // An appointment's box at its place, which takes the focus and the press.
+        private Element AppointmentBox(IReadOnlySignal<ScheduleSegment<TKey>> segment, bool allDay)
+        {
+            Element box = Content(segment, allDay, out Computed<bool> isSelected).TabStop(false);
+            NodeHandle node = box.Node;
+            _boxes.Add(node, segment);
+            Scope.OnCleanup(() => _boxes.Remove(node));
+            _ = Effect.Create(() =>
+            {
+                ScheduleSegment<TKey> at = segment.Get();
+                if (allDay)
+                {
+                    float days = _dates.Get().Count;
+                    var inset = new EdgeInsets<LengthPercentageAuto>(
+                        LengthPercentageAuto.Percent(at.Day / days),
+                        LengthPercentageAuto.Px(at.Lane * _dress.AllDayHeight),
+                        LengthPercentageAuto.Auto,
+                        LengthPercentageAuto.Auto
+                    );
+                    SetPlace(node, inset, Length.Percent(at.Days / days), Length.Px(_dress.AllDayHeight));
+                }
+                else
+                {
+                    float width = 1f / at.Lanes;
+                    SetPlace(node, at.Lane * width, at.Start / DayMinutes, width, (at.End - at.Start) / DayMinutes);
+                }
+            });
+            _ = Effect.Create(() => _tree.SetPseudoState(node, PseudoState.Selected, isSelected.Get()));
+            return box.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
+            {
+                e.StopPropagation();
+                _ = _tree.Focus.Focus(node);
+                _selected.Set(segment.Peek().Appointment);
+            });
+        }
+
+        // An appointment's look in a box that takes the focus and has its name.
+        private Element Content(IReadOnlySignal<ScheduleSegment<TKey>> segment, bool allDay, out Computed<bool> selected)
+        {
+            Computed<Appointment<TKey>> appointment = Computed.Create(() => segment.Get().Appointment);
+            Computed<bool> isSelected = Computed.Create(() =>
+                _selected.Get() is { } chosen && Keys.Equals(chosen.Key, segment.Get().Appointment.Key)
+            );
+            selected = isSelected;
+            Element content = _options.Appointment?.Invoke(
+                new AppointmentLook<TKey>(
+                    appointment,
+                    isSelected,
+                    allDay,
+                    Computed.Create(() => segment.Get().ContinuesBefore),
+                    Computed.Create(() => segment.Get().ContinuesAfter)
+                )
+            )
+                ?? Elements.Text(() => TitleOf(appointment.Get()));
+            Element box = Box(content).Focusable();
+            Tell(box, SchedulePart.Appointment);
+            _ = Effect.Create(() =>
+                _tree.SetPartAccessibility(
+                    box.Node,
+                    new AccessibilityInfo
+                    {
+                        Role = SemanticsRole.ListItem,
+                        Name = NameOf(appointment.Get()),
+                        States = isSelected.Get() ? SemanticsStates.Selectable | SemanticsStates.Selected : SemanticsStates.Selectable,
+                    }
+                )
+            );
+            return box;
+        }
+
+        private string TitleOf(Appointment<TKey> appointment) =>
+            appointment.Title.Length > 0 ? appointment.Title : _strings.Get().ScheduleNoTitleLabel;
+
+        // The title, the times, the category, and whether it repeats (design §13.1, "予定表", "キーと a11y").
+        private string NameOf(Appointment<TKey> appointment)
+        {
+            PrimitiveStrings strings = _strings.Get();
+            string name = strings.CalendarDayLabel(TitleOf(appointment), TimesOf(appointment));
+            if (appointment.Category is { } category)
+            {
+                name = strings.CalendarDayLabel(name, category.Name);
+            }
+
+            return appointment.Repeats ? strings.CalendarDayLabel(name, strings.ScheduleRepeatsLabel) : name;
+        }
+
+        private string TimesOf(Appointment<TKey> appointment)
+        {
+            LocaleData locale = _locale.Get();
+            (DateTime start, DateTime end) = (appointment.Start, appointment.End);
+            if (appointment.AllDay)
+            {
+                var first = DateOnly.FromDateTime(start);
+                var last = DateOnly.FromDateTime(end);
+                last = last > first ? last.AddDays(-1) : last;
+                var format = DateFormatter.FromSkeleton(locale, "yMMMMd", use24HourFormat: false);
+                return _strings
+                    .Get()
+                    .CalendarDayLabel(
+                        _strings.Get().ScheduleAllDayLabel,
+                        first == last ? format.Of(first).ToString() : format.OfRange(first, last).ToString()
+                    );
+            }
+
+            if (start.Date == end.Date)
+            {
+                return DateFormatter.FromSkeleton(locale, "jm", Use24).OfRange(start, end).ToString();
+            }
+
+            var both = DateFormatter.FromSkeletons(locale, "yMMMMd", "jm", Use24);
+            return _strings.Get().ScheduleRangeLabel(both.Format(start), both.Format(end));
+        }
+
+        // Fills the parent, whatever else is in it.
+        private void Fill(NodeHandle node) => SetPlace(node, 0, 0, 1, 1);
+
+        // Puts a node at fractions of its parent.
+        private void SetPlace(NodeHandle node, float left, float top, float width, float height) =>
+            SetPlace(
+                node,
+                new EdgeInsets<LengthPercentageAuto>(
+                    LengthPercentageAuto.Percent(left),
+                    LengthPercentageAuto.Percent(top),
+                    LengthPercentageAuto.Auto,
+                    LengthPercentageAuto.Auto
+                ),
+                Length.Percent(width),
+                Length.Percent(height)
+            );
+
+        private void SetPlace(NodeHandle node, EdgeInsets<LengthPercentageAuto> inset, Length width, Length height)
+        {
+            LayoutStyle style = _tree.Nodes.GetRef(node).Layout.Style;
+            _tree.SetStyle(node, style with { Position = Position.Absolute, Inset = inset, Width = width, Height = height });
+        }
+
+        // The schedule is a grid named by the days shown, and its name is read as they change, as a calendar's month is.
+        private void DescribeRoot()
+        {
+            IReadOnlyList<DateOnly> dates = _dates.Get();
+            string name =
+                dates.Count == 1
+                    ? Format("yMMMMEEEEd", dates[0])
+                    : DateFormatter.FromSkeleton(_locale.Get(), "yMMMMd", use24HourFormat: false).OfRange(dates[0], dates[^1]).ToString();
+            _tree.SetPartAccessibility(
+                _root,
+                new AccessibilityInfo
+                {
+                    Role = SemanticsRole.Grid,
+                    Name = name,
+                    Live = SemanticsLive.Polite,
+                }
+            );
+        }
+
+        // The index of the slot's day: its own, else today, else the first day.
+        private int SlotDay(IReadOnlyList<DateOnly> dates)
+        {
+            int day = IndexOf(dates, _slotDate.Get());
+            day = day >= 0 ? day : IndexOf(dates, _today.Get());
+            return Math.Max(day, 0);
+        }
+
+        // Puts the slot at its time and names it. The slot stands for another time each time it moves, so its node of the
+        // accessibility tree is a new one, as a calendar's cell that shows another day.
+        private void ShowSlot()
+        {
+            IReadOnlyList<DateOnly> dates = _dates.Get();
+            int day = SlotDay(dates);
+            int minutes = _slotIndex.Get() * _options.SlotMinutes;
+            float width = 1f / dates.Count;
+            SetPlace(_slot, day * width, (float)minutes / DayMinutes, width, (float)_options.SlotMinutes / DayMinutes);
+            string time = DateFormatter.FromSkeleton(_locale.Get(), "jm", Use24).Of(new TimeOnly(minutes / 60, minutes % 60)).ToString();
+            _tree.RenewAccessibility(_slot);
+            _tree.SetPartAccessibility(
+                _slot,
+                new AccessibilityInfo
+                {
+                    Role = SemanticsRole.GridCell,
+                    Name = _strings.Get().CalendarDayLabel(time, Format("yMMMMEEEEd", dates[day])),
+                    Live = SemanticsLive.Off,
+                }
+            );
+        }
+
+        // A press on a free time moves the slot there and leaves no appointment selected.
+        private void PressTime(in PointerEvent e)
+        {
+            Rect rect = _tree.GetRect(_days);
+            IReadOnlyList<DateOnly> dates = _dates.Get();
+            int day = Math.Clamp((int)(e.LocalPosition.X / rect.Width * dates.Count), 0, dates.Count - 1);
+            int slots = DayMinutes / _options.SlotMinutes;
+            int slot = Math.Clamp((int)(e.LocalPosition.Y / rect.Height * slots), 0, slots - 1);
+            _selected.Set(null);
+            FocusSlot(dates[day], slot);
+        }
+
+        private void FocusSlot(DateOnly date, int slot)
+        {
+            _slotDate.Set(date);
+            _slotIndex.Set(slot);
+            _ = _tree.Focus.Focus(_slot);
+            _tree.Focus.BringIntoView(_slot);
+        }
+
+        private void FocusIn(in FocusEvent e)
+        {
+            if (_boxes.TryGetValue(e.TargetNode, out IReadOnlySignal<ScheduleSegment<TKey>>? segment))
+            {
+                ScheduleSegment<TKey> at = segment.Peek();
+                int day = IndexOf(_dates.Get(), _activeDate);
+                _activeDate = Covers(at, day) ? _activeDate : _dates.Get()[at.Day];
+                _selected.Set(at.Appointment);
+                SetStop(e.TargetNode);
+            }
+        }
+
+        // The one appointment that Tab stops at: the one that has the focus, else the selected one, else the first.
+        private void SyncStop()
+        {
+            ScheduleLayout<TKey> layout = _layout.Get();
+            Appointment<TKey>? selected = _selected.Get();
+            NodeHandle focused = _tree.Focus.Focused;
+            if (_boxes.ContainsKey(focused))
+            {
+                SetStop(focused);
+                return;
+            }
+
+            NodeHandle first = default;
+            (bool Timed, int Day, int Order) firstAt = default;
+            foreach ((NodeHandle node, IReadOnlySignal<ScheduleSegment<TKey>> segment) in _boxes)
+            {
+                ScheduleSegment<TKey> at = segment.Peek();
+                if (selected is not null && Keys.Equals(at.Appointment.Key, selected.Key))
+                {
+                    SetStop(node);
+                    return;
+                }
+
+                bool timed = Array.IndexOf(layout.AllDay, at) < 0;
+                (bool, int, int) place = (timed, at.Day, (int)at.Start);
+                if (first.IsNone || place.CompareTo(firstAt) < 0)
+                {
+                    (first, firstAt) = (node, place);
+                }
+            }
+
+            SetStop(first);
+        }
+
+        private void SetStop(NodeHandle node)
+        {
+            if (_stop != node && _boxes.ContainsKey(_stop))
+            {
+                _tree.SetTabStop(_stop, false);
+            }
+
+            _stop = node;
+            if (!node.IsNone)
+            {
+                _tree.SetTabStop(node, true);
+            }
+        }
+
+        private void Act(in ActionEvent<ScheduleAction> e)
+        {
+            ScheduleStep step = e.Action.Step;
+            if (e.TargetNode == _slot)
+            {
+                MoveSlot(step);
+            }
+            else if (_boxes.TryGetValue(e.TargetNode, out IReadOnlySignal<ScheduleSegment<TKey>>? segment))
+            {
+                if (step is ScheduleStep.PreviousPage or ScheduleStep.NextPage)
+                {
+                    // The appointment's box goes with its days: the focus goes to its start.
+                    ScheduleSegment<TKey> at = segment.Peek();
+                    FocusSlot(_activeDate, at.End > 0 ? (int)at.Start / _options.SlotMinutes : _slotIndex.Peek());
+                    MoveSlot(step);
+                }
+                else
+                {
+                    MoveAppointment(segment.Peek(), step);
+                }
+            }
+            else
+            {
+                e.Propagate();
+            }
+        }
+
+        // Moves the slot; past the days shown, the schedule shows the days of the day it reaches.
+        private void MoveSlot(ScheduleStep step)
+        {
+            IReadOnlyList<DateOnly> dates = _dates.Get();
+            DateOnly from = dates[SlotDay(dates)];
+            int slot = _slotIndex.Peek();
+            ScheduleView view = _view.Peek();
+            int sign = step is ScheduleStep.Previous or ScheduleStep.PreviousPage ? -1 : 1;
+            switch (step)
+            {
+                case ScheduleStep.Up:
+                case ScheduleStep.Down:
+                    int last = (DayMinutes / _options.SlotMinutes) - 1;
+                    FocusSlot(from, Math.Clamp(step == ScheduleStep.Up ? slot - 1 : slot + 1, 0, last));
+                    return;
+                case ScheduleStep.PreviousPage:
+                case ScheduleStep.NextPage:
+                    _date.Set(DayOf(_date.Peek().DayNumber + (sign * view.Step)));
+                    FocusSlot(DayOf(from.DayNumber + (sign * view.Step)), slot);
+                    return;
+                default:
+                    DateOnly to = DayOf(from.DayNumber + sign);
+                    while (view.SkipsWeekend && IsWeekend(to.DayOfWeek, _locale.Peek()) && to != DayOf(to.DayNumber + sign))
+                    {
+                        to = DayOf(to.DayNumber + sign);
+                    }
+
+                    if (IndexOf(dates, to) < 0)
+                    {
+                        _date.Set(view.IsWeek ? to : DayOf(_date.Peek().DayNumber + (sign * view.Step)));
+                    }
+
+                    FocusSlot(to, slot);
+                    return;
+            }
+        }
+
+        // The boxes of a day in the order the keys go through them: the all-day row, then by their start.
+        private static List<ScheduleSegment<TKey>> OrderOf(ScheduleLayout<TKey> layout, int day)
+        {
+            var order = new List<ScheduleSegment<TKey>>();
+            foreach (ScheduleSegment<TKey> segment in layout.AllDay)
+            {
+                if (segment.Lane < AllDayLines && Covers(segment, day))
+                {
+                    order.Add(segment);
+                }
+            }
+
+            order.Sort(static (a, b) => a.Lane.CompareTo(b.Lane));
+            order.AddRange(layout.Timed[day]);
+            return order;
+        }
+
+        private void MoveAppointment(ScheduleSegment<TKey> from, ScheduleStep step)
+        {
+            ScheduleLayout<TKey> layout = _layout.Get();
+            int day = Math.Max(IndexOf(layout.Dates, _activeDate), 0);
+            if (step is ScheduleStep.Up or ScheduleStep.Down)
+            {
+                List<ScheduleSegment<TKey>> order = OrderOf(layout, day);
+                int at = order.IndexOf(from) + (step == ScheduleStep.Down ? 1 : -1);
+                if (at >= 0 && at < order.Count)
+                {
+                    FocusBox(order[at], layout.Dates[day]);
+                }
+
+                return;
+            }
+
+            int sign = step == ScheduleStep.Next ? 1 : -1;
+            for (int next = day + sign; next >= 0 && next < layout.Dates.Count; next += sign)
+            {
+                if (Nearest(OrderOf(layout, next), from) is { } to)
+                {
+                    FocusBox(to, layout.Dates[next]);
+                    return;
+                }
+            }
+        }
+
+        // The box of a day nearest to another: of the all-day row for one of that row, else by the start.
+        private static ScheduleSegment<TKey>? Nearest(List<ScheduleSegment<TKey>> order, ScheduleSegment<TKey> from)
+        {
+            ScheduleSegment<TKey>? nearest = null;
+            float least = float.MaxValue;
+            foreach (ScheduleSegment<TKey> segment in order)
+            {
+                bool sameRow = segment.End > 0 == from.End > 0;
+                float distance = sameRow ? Math.Abs(segment.Start - from.Start) : DayMinutes + segment.Start;
+                if (segment != from && distance < least)
+                {
+                    (nearest, least) = (segment, distance);
+                }
+            }
+
+            return nearest;
+        }
+
+        private void FocusBox(ScheduleSegment<TKey> segment, DateOnly date)
+        {
+            foreach ((NodeHandle node, IReadOnlySignal<ScheduleSegment<TKey>> at) in _boxes)
+            {
+                if (at.Peek() == segment)
+                {
+                    _activeDate = date;
+                    _ = _tree.Focus.Focus(node);
+                    return;
+                }
+            }
+        }
+
+        // The clock wakes at the next minute while the line of now is shown, else at the next midnight; between, it runs no frame.
+        private void StartClock()
+        {
+            // Without a SynchronizationContext the timer's thread would write the signals (as the calendar's).
+            if (_tree.WatchesMidnight && _ui is not null)
+            {
+                Scope.OnCleanup(() =>
+                {
+                    _disposed = true;
+                    _clock?.Dispose();
+                });
+                _clock = _tree.Time.CreateTimer(
+                    static state => ((ScheduleState<TKey>)state!).Tick(),
+                    this,
+                    Timeout.InfiniteTimeSpan,
+                    Timeout.InfiniteTimeSpan
+                );
+                _ = Effect.Create(() =>
+                {
+                    _ = _dates.Get();
+                    ReadClock();
+                });
+            }
+
+            if (WindowControls.Current.TryUse(out WindowControls? controls))
+            {
+                // A window that becomes active reads the time again: the clock or the time zone may have moved meanwhile.
+                IReadOnlySignal<bool> active = controls.IsActive;
+                _ = Effect.Create(() =>
+                {
+                    if (active.Get())
+                    {
+                        ReadClock();
+                    }
+                });
+            }
+        }
+
+        // The timer may fire on another thread: its work runs on the UI thread.
+        private void Tick()
+        {
+            if (SynchronizationContext.Current != _ui)
+            {
+                _ui!.Post(static state => ((ScheduleState<TKey>)state!).ReadClock(), this);
+                return;
+            }
+
+            ReadClock();
+        }
+
+        private void ReadClock()
+        {
+            // A tick posted before the scope ended runs after it.
+            if (_disposed)
+            {
+                return;
+            }
+
+            TimeProvider time = _tree.Time;
+            DateTime now = time.GetLocalNow().DateTime;
+            var today = DateOnly.FromDateTime(now);
+            _today.Set(today);
+            _minute.Set(MinuteOf(now));
+            bool shown = _options.ShowNow && IndexOf(_dates.Get(), today) >= 0;
+            TimeSpan wait = shown ? TimeSpan.FromTicks(TimeSpan.TicksPerMinute - (now.Ticks % TimeSpan.TicksPerMinute)) : UntilMidnight(time);
+            _ = _clock?.Change(wait, Timeout.InfiniteTimeSpan);
+        }
+    }
+}

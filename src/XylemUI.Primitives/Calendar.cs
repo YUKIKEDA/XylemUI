@@ -632,13 +632,6 @@ public static partial class Primitive
             return bits;
         }
 
-        private static bool IsWeekend(DayOfWeek day, LocaleData locale)
-        {
-            int from = (int)locale.WeekendStart;
-            int length = (((int)locale.WeekendEnd - from + 7) % 7) + 1;
-            return (((int)day - from + 7) % 7) < length;
-        }
-
         // Whether a day is chosen, and where it stands in the range chosen. It reads the signal, so that the pass runs again when it
         // changes.
         private CalendarDayState.Flags Chosen(DateOnly date)
@@ -1458,17 +1451,12 @@ public static partial class Primitive
                 _disposed = true;
                 _midnight?.Dispose();
             });
-            _midnight = _tree.Time.CreateTimer(static state => ((CalendarState)state!).Tick(), this, UntilMidnight(), Timeout.InfiniteTimeSpan);
-        }
-
-        private TimeSpan UntilMidnight()
-        {
-            TimeProvider time = _tree.Time;
-            DateTimeOffset now = time.GetLocalNow();
-            DateTime midnight = now.Date.AddDays(1);
-            TimeSpan offset = time.LocalTimeZone.GetUtcOffset(midnight);
-            TimeSpan wait = new DateTimeOffset(midnight, offset) - now;
-            return wait > TimeSpan.Zero ? wait : TimeSpan.FromSeconds(1);
+            _midnight = _tree.Time.CreateTimer(
+                static state => ((CalendarState)state!).Tick(),
+                this,
+                UntilMidnight(_tree.Time),
+                Timeout.InfiniteTimeSpan
+            );
         }
 
         // The timer may fire on another thread: its work runs on the UI thread.
@@ -1492,7 +1480,7 @@ public static partial class Primitive
             }
 
             ReadToday();
-            _ = _midnight?.Change(UntilMidnight(), Timeout.InfiniteTimeSpan);
+            _ = _midnight?.Change(UntilMidnight(_tree.Time), Timeout.InfiniteTimeSpan);
         }
 
         private void ReadToday() => _today.Set(Today());

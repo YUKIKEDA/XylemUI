@@ -64,9 +64,10 @@ public sealed record ScheduleOptions<TKey>
     {
         get;
         init =>
-            field = float.IsFinite(value) && value > 0
-                ? value
-                : throw new ArgumentOutOfRangeException(nameof(HourHeight), value, "The height of an hour is a finite number above 0.");
+            field =
+                float.IsFinite(value) && value > 0
+                    ? value
+                    : throw new ArgumentOutOfRangeException(nameof(HourHeight), value, "The height of an hour is a finite number above 0.");
     } = 48;
 
     /// <summary>

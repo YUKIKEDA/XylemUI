@@ -394,5 +394,17 @@
   "transferCheckedCountLabel": "{checked}/{count} {count, plural, one {item} other {items}}",
   "@transferCheckedCountLabel": {"description": "The count in a Fluent transfer list's header while some of its items are checked: the number checked and the number the list shows (design §13.1, \"選ぶ組の残り\", \"Transfer の見た目\"); Ant Design's \"3/10 items\" (components/transfer/list.tsx lines 285 to 290, the unit by the number shown); English and Japanese only.", "placeholders": {"checked": {"type": "int"}, "count": {"type": "int"}}},
   "transferEmptyLabel": "No items",
-  "@transferEmptyLabel": {"description": "The text a Fluent transfer list shows while it shows no item (design §13.1, \"選ぶ組の残り\", \"Transfer の見た目\"); Ant Design shows its Empty there (components/transfer/ListBody.tsx); English and Japanese only."}
+  "@transferEmptyLabel": {"description": "The text a Fluent transfer list shows while it shows no item (design §13.1, \"選ぶ組の残り\", \"Transfer の見た目\"); Ant Design shows its Empty there (components/transfer/ListBody.tsx); English and Japanese only."},
+  "scheduleAllDayLabel": "All day",
+  "@scheduleAllDayLabel": {"description": "The label of the row of the all-day appointments of a schedule, shown and read by assistive technology (design §13.1, \"予定表\"); English and Japanese only."},
+  "scheduleNoTitleLabel": "(No title)",
+  "@scheduleNoTitleLabel": {"description": "The text of an appointment of a schedule whose title is empty (design §13.1, \"予定表\"); English and Japanese only."},
+  "scheduleRepeatsLabel": "Repeats",
+  "@scheduleRepeatsLabel": {"description": "What assistive technology reads of an appointment of a schedule that repeats (design §13.1, \"予定表\"); English and Japanese only."},
+  "scheduleRangeLabel": "{start} to {end}",
+  "@scheduleRangeLabel": {"description": "The start and the end of an appointment of a schedule that ends on another day, which assistive technology reads (design §13.1, \"予定表\"); English and Japanese only.", "placeholders": {"start": {"type": "String"}, "end": {"type": "String"}}},
+  "scheduleCountLabel": "{count, plural, =0 {No appointments} one {# appointment} other {# appointments}}",
+  "@scheduleCountLabel": {"description": "How many appointments a day of a schedule has, which assistive technology reads with the date (design §13.1, \"予定表\"); English and Japanese only.", "placeholders": {"count": {"type": "int"}}},
+  "scheduleMoreLabel": "+{count} more",
+  "@scheduleMoreLabel": {"description": "The button of a day of a schedule that opens the appointments its all-day row has no room for (design §13.1, \"予定表\"); English and Japanese only.", "placeholders": {"count": {"type": "int"}}}
 }

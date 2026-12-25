@@ -114,9 +114,7 @@ internal sealed class ScheduleLayout<TKey>
 
         if (first >= 0)
         {
-            segments.Add(
-                new ScheduleSegment<TKey>(appointment, first, end - first + 1, 0, 0, 0, 1, from < dates[first], last > dates[end])
-            );
+            segments.Add(new ScheduleSegment<TKey>(appointment, first, end - first + 1, 0, 0, 0, 1, from < dates[first], last > dates[end]));
         }
     }
 
@@ -149,18 +147,15 @@ internal sealed class ScheduleLayout<TKey>
             index[i] = i;
         }
 
-        Array.Sort(
-            index,
-            (a, b) =>
-            {
-                (ScheduleSegment<TKey> x, ScheduleSegment<TKey> y) = (segments[a], segments[b]);
-                int order = x.Day.CompareTo(y.Day);
-                order = order != 0 ? order : x.Start.CompareTo(y.Start);
-                order = order != 0 ? order : y.Days.CompareTo(x.Days);
-                order = order != 0 ? order : y.End.CompareTo(x.End);
-                return order != 0 ? order : a.CompareTo(b);
-            }
-        );
+        Array.Sort(index, (a, b) =>
+        {
+            (ScheduleSegment<TKey> x, ScheduleSegment<TKey> y) = (segments[a], segments[b]);
+            int order = x.Day.CompareTo(y.Day);
+            order = order != 0 ? order : x.Start.CompareTo(y.Start);
+            order = order != 0 ? order : y.Days.CompareTo(x.Days);
+            order = order != 0 ? order : y.End.CompareTo(x.End);
+            return order != 0 ? order : a.CompareTo(b);
+        });
         for (int i = 0; i < index.Length; i++)
         {
             ordered[i] = segments[index[i]];
