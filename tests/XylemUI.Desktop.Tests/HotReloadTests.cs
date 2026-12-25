@@ -537,35 +537,51 @@ public sealed class HotReloadTests
     }
 
     /// <summary>
-    /// The focus in a row of a list goes back to the row of the same item when the edit moved it to another place.
+    /// The focus in a row of a list goes back to the row of the same item, when the edit kept the order and when it moved the row to
+    /// another place; for rows of buttons, as apps write them, and of boxes that take the focus.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Signals are kept. A headless window whose root is a column with a row of a box that takes the focus for each of "a", "b",
-    ///   "c", in that order at version 0 and as "b", "c", "a" at version 1, from a signal that is not kept. The box of "b" has the
-    ///   focus.
+    /// - Signals are kept. A headless window whose root is a column with a row for each of "a", "b", "c", in that order at version 0
+    ///   and, when the case reorders, as "b", "c", "a" at version 1, from a signal that is not kept. A row is a button with the
+    ///   item's text, or a box that takes the focus, with the item as its test ID. The row of "b" has the focus.
     ///
     /// Steps:
     /// - Set the version to 1; rebuild; pump.
     ///
     /// Expected:
-    /// - The focused node is the new box of "b", the first row now; a failure writes the focused node's place.
+    /// - The focused node is the new row of "b": the first row when the case reorders, the second otherwise. A failure writes the
+    ///   focused node's place from the window's root.
     /// </remarks>
+    /// <param name="buttons">Whether the rows are buttons.</param>
+    /// <param name="reorder">Whether the edit moves the rows.</param>
     /// <returns>A task that completes when the test ends.</returns>
-    [UiFact]
-    public async Task Rebuild_PutsTheFocusBackInTheRowOfTheSameItem()
+    [UiTheory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task Rebuild_PutsTheFocusBackInTheRowOfTheSameItem(bool buttons, bool reorder)
     {
         using IDisposable keep = HotReloadGroup.KeepSignals();
         int version = 0;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
         {
-            IReadOnlyList<string> order = version == 0 ? ["a", "b", "c"] : ["b", "c", "a"];
+            IReadOnlyList<string> order = version == 1 && reorder ? ["b", "c", "a"] : ["a", "b", "c"];
+
             // Not a kept signal: the edit's order is what the rebuilt list shows.
             var items = new Signal<IReadOnlyList<string>>(order, null);
-            return Column().For(items, static item => item, static item => Box().Width(50).Height(20).Focusable().TestId(item.Get()));
+            return Column()
+                .For(
+                    items,
+                    static item => item,
+                    item =>
+                        buttons ? Button(item.Get(), static () => { }).TestId(item.Get()) : Box().Width(50).Height(20).Focusable().TestId(item.Get())
+                );
         });
         Assert.True(app.Focus(app.Find("b")));
         _ = app.PumpAndSettle();
+        Assert.Equal(app.Find("b").Node, app.Tree.Focus.Focused);
 
         version = 1;
         HotReload.RebuildAll();
@@ -578,7 +594,8 @@ public sealed class HotReloadTests
             b.Node == focused,
             $"The focus is on {focused}, at [{string.Join(", ", now.Focus ?? [])}] from the window's root; the row of b is {b.Node}."
         );
-        Assert.Equal(b.Node, app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(b.Node).Parent).FirstChild);
+        NodeHandle firstRow = app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(b.Node).Parent).FirstChild;
+        Assert.Equal(reorder, firstRow == b.Node);
     }
 
     /// <summary>
