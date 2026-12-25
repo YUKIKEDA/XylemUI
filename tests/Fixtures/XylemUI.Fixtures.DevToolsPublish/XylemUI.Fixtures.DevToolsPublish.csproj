@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The probe of what a publish does to the developer tools (design §12.6, "普通の発行から外す"): enables them, tells them that an app
+    starts, with no window, and says whether the pipe of its process can be opened by a program. XylemUI.DevTools.Tests publishes
+    it for the JIT twice, as an app is published and with XylemUIDevToolsSupport, and runs both. A NativeAOT
+    publish, with ProbeAot=true, is run by hand (it needs the C++ linker).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>XylemUI.Fixtures</RootNamespace>
+    <PublishAot Condition="'$(ProbeAot)' == 'true'">true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\XylemUI.DevTools\XylemUI.DevTools.csproj" />
+    <ProjectReference Include="..\..\..\src\XylemUI.Testing\XylemUI.Testing.csproj" />
+  </ItemGroup>
+  <!-- What an app gets from the package. -->
+  <Import Project="..\..\..\src\XylemUI.Core\XylemUI.Core.targets" />
+</Project>
