@@ -541,14 +541,15 @@ public sealed class HotReloadTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Signals are kept. A headless window whose root is a column with a row of a button for each of "a", "b", "c", in that order
-    ///   at version 0 and as "b", "c", "a" at version 1. The button of "b" has the focus.
+    /// - Signals are kept. A headless window whose root is a column with a row of a box that takes the focus for each of "a", "b",
+    ///   "c", in that order at version 0 and as "b", "c", "a" at version 1, from a signal that is not kept. The box of "b" has the
+    ///   focus.
     ///
     /// Steps:
     /// - Set the version to 1; rebuild; pump.
     ///
     /// Expected:
-    /// - The focused node is the new button of "b", the first row now.
+    /// - The focused node is the new box of "b", the first row now; a failure writes the focused node's place.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -559,8 +560,9 @@ public sealed class HotReloadTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
         {
             IReadOnlyList<string> order = version == 0 ? ["a", "b", "c"] : ["b", "c", "a"];
-            Signal<IReadOnlyList<string>> items = Signal.Create(order);
-            return Column().For(items, static item => item, static item => Button(item.Get(), static () => { }).TestId(item.Get()));
+            // Not a kept signal: the edit's order is what the rebuilt list shows.
+            var items = new Signal<IReadOnlyList<string>>(order, null);
+            return Column().For(items, static item => item, static item => Box().Width(50).Height(20).Focusable().TestId(item.Get()));
         });
         Assert.True(app.Focus(app.Find("b")));
         _ = app.PumpAndSettle();
@@ -570,7 +572,12 @@ public sealed class HotReloadTests
         _ = app.PumpAndSettle();
 
         Element b = app.Find("b");
-        Assert.Equal(b.Node, app.Tree.Focus.Focused);
+        NodeHandle focused = app.Tree.Focus.Focused;
+        HotReloadPlaces.Saved now = HotReloadPlaces.Save(app.Tree, app.Tree.Nodes.GetRef(app.Tree.WindowRoot).FirstChild);
+        Assert.True(
+            b.Node == focused,
+            $"The focus is on {focused}, at [{string.Join(", ", now.Focus ?? [])}] from the window's root; the row of b is {b.Node}."
+        );
         Assert.Equal(b.Node, app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(b.Node).Parent).FirstChild);
     }
 
