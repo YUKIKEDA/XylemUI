@@ -98,6 +98,9 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
     private TKey? _anchorKey;
     private bool _hasAnchorKey;
     private float _shift;
+
+    // Whether the anchor is the first row and the shift a position given before any length was known (SyncAnchor).
+    private bool _anchorUnmeasured;
     private float _lastOffset;
 
     // A move by index waiting for its row to be measured: its item's key, kept by key as the anchor is, so that a change of the
@@ -264,6 +267,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
                 _ = Scope.Create(() => block._rowsOwner = Scope.CurrentRef, "VirtualFor rows");
                 _ = Scope.Create(() => Scope.OnCleanup(block.Teardown), "VirtualFor teardown");
                 block._count = items.Count;
+                block.NoteItems(0, []);
                 block._spliceLengths.Reset(block._count);
                 block._tiles?.Reset(block._count, options.Tiles!.FullLine, default);
                 items.AddListener(block);
@@ -276,6 +280,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
     // Takes the state, whose end the last list may have written.
     private void Bind()
     {
+        _state.Host?.Leave();
         _state.Host = this;
         _maker = Scope.NameOf(Scope.CurrentRef);
         Start();
@@ -504,7 +509,19 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         SyncAnchor();
         if (_following || _toEnd)
         {
+            StartWherePlaced();
+        }
+
+        if (_following || _toEnd)
+        {
             PlaceEnd();
+        }
+
+        if (_anchorUnmeasured && EstimateKnown)
+        {
+            // The position given before any length was known has its row now, which the anchor keeps in place from here on.
+            _anchorUnmeasured = false;
+            PlaceAt(AnchorOffset());
         }
 
         bool changed = _changed;
@@ -728,6 +745,13 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         _hasPending = !measured;
         _pendingKey = KeyAt(index);
         _pendingAlign = align;
+        if (_hasPending)
+        {
+            // A row that is not laid out is where the app wants the list, also when the position does not move for it: before the first
+            // layout, whose lengths are not known. Shown at the end, it makes the list follow again (FollowAtEnd).
+            StopAtEnd();
+        }
+
         float offset = AnchorOffset();
         _movingByIndex = true;
         try
@@ -864,6 +888,16 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
     // Puts the anchor where an alignment puts a row: the row at the position the alignment gives, and how far into it.
     private void PlaceIndex(int index, ScrollAlign align)
     {
+        if (!EstimateKnown)
+        {
+            // No row has a length yet: the row itself, which is measured first and placed again (AfterLayout).
+            _anchor = index;
+            _shift = 0;
+            _anchorUnmeasured = false;
+            SetAnchorKey();
+            return;
+        }
+
         float start = PositionOf(index);
         float length = LengthOf(index);
         float view = ViewportLength();
@@ -887,9 +921,14 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             ScrollAlign.Center => start - ((view - length) / 2),
             _ => start + length - view,
         };
-        target = Math.Max(0, target);
-        _anchor = IndexAt(target);
-        _shift = target - PositionOf(_anchor);
+        PlaceAt(Math.Max(0, target));
+    }
+
+    // Puts the anchor on the row at a position, and how far into it.
+    private void PlaceAt(float offset)
+    {
+        _anchor = IndexAt(offset);
+        _shift = offset - PositionOf(_anchor);
         SetAnchorKey();
     }
 
@@ -1392,9 +1431,17 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             return;
         }
 
-        _anchor = IndexAt(offset);
-        _shift = offset - PositionOf(_anchor);
-        SetAnchorKey();
+        if (!EstimateKnown)
+        {
+            // The first row is measured first, and the position kept until a row is at it (Materialize).
+            _anchor = 0;
+            _shift = offset;
+            _anchorUnmeasured = true;
+            SetAnchorKey();
+            return;
+        }
+
+        PlaceAt(offset);
     }
 
     private void SetAnchorKey()
@@ -1889,6 +1936,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         // The state can outlive the list, and can be another list's already (Issue #1168).
         if (ReferenceEquals(_state.Host, this))
         {
+            Leave();
             _state.Host = null;
             _state.SetEnd(false, 0);
         }

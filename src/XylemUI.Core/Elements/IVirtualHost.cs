@@ -172,6 +172,12 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     void ScrollToEnd();
 
     /// <summary>
+    /// Leaves what the next list of the state goes on from (<see cref="VirtualListState.Left"/>): the list goes away, or another list
+    /// takes its state.
+    /// </summary>
+    void Leave();
+
+    /// <summary>
     /// Takes a move of the box's scroll state by an input or the app, as it happens: a list that follows its end stops, or follows
     /// again (design §3.4, "下にそろえる一覧"). A position a layout writes is no move.
     /// </summary>

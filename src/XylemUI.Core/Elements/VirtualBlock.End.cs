@@ -25,6 +25,12 @@ internal sealed partial class VirtualBlock<T, TKey>
     private bool _following;
     private bool _toEnd;
 
+    // The keys of the list before this one of the same state, which stopped (Leave), until this one has its first items.
+    private Dictionary<TKey, int>? _before;
+
+    // Whether the app gave the position the list starts at.
+    private bool _startPlaced;
+
     // The item whose row had the focus last, where Tab enters a list with BottomAligned again.
     private TKey? _focusedKey;
     private bool _hasFocusedKey;
@@ -117,6 +123,7 @@ internal sealed partial class VirtualBlock<T, TKey>
         }
 
         _state.Scroll.NoteIndexMove();
+        _ = _state.Scroll.TakePlaced();
         _hasPending = false;
         PlaceEnd();
         float offset = Math.Max(0, AnchorOffset());
@@ -151,15 +158,82 @@ internal sealed partial class VirtualBlock<T, TKey>
         SetFollowing(after > before && _tree.Nodes.IsAlive(_box) && _tree.Nodes.GetRef(_box).Layout.WasLaidOut && after >= end - EndSlack);
     }
 
-    // A new list starts at its end, unless the app gave the state a position before (ScrollState.ScrollTo).
+    /// <inheritdoc/>
+    public void Leave()
+    {
+        if (!KnowsEnd)
+        {
+            _state.Left = null;
+            return;
+        }
+
+        // Only a list that stopped has to know which items were there: one at its end starts at the end of any items.
+        bool atEnd = _following || _toEnd;
+        _state.Left = new EndLeft(atEnd, atEnd ? null : _below, atEnd ? null : KeysNow(), _focusedKey, _hasFocusedKey);
+        _below = null;
+    }
+
+    private Dictionary<TKey, int> KeysNow()
+    {
+        if (_list is null)
+        {
+            return _indexOf;
+        }
+
+        var keys = new Dictionary<TKey, int>(_count);
+        for (int i = 0; i < _count; i++)
+        {
+            keys[KeyAt(i)] = i;
+        }
+
+        return keys;
+    }
+
+    // A new list starts at its end, unless the app gave the state a position before (ScrollState.ScrollTo). One made with the state of
+    // a list before it goes on as that one was: at its end, or where it stopped, with the items that came below.
     private void Start()
     {
-        StartAtEnd();
-        if (OffsetOnAxis(_state.Scroll.OffsetValue) != 0)
+        var left = _state.Left as EndLeft;
+        _state.Left = null;
+        if (!KnowsEnd)
         {
-            _toEnd = false;
-            SetFollowing(false);
+            _state.SetEnd(false, 0);
+            return;
         }
+
+        if (left is not null)
+        {
+            (_focusedKey, _hasFocusedKey) = (left.FocusedKey, left.HasFocusedKey);
+        }
+
+        bool atEnd = left?.AtEnd ?? (OffsetOnAxis(_state.Scroll.OffsetValue) == 0);
+        _startPlaced = _state.Scroll.TakePlaced();
+        if (_startPlaced || !atEnd)
+        {
+            _below = left?.Below;
+            _before = left?.Keys;
+            StopAtEnd();
+        }
+        else
+        {
+            StartAtEnd();
+        }
+    }
+
+    // Before the first layout, a position the app gave is where the list starts, also the one the state had (ScrollState.TakePlaced).
+    private void StartWherePlaced()
+    {
+        if (_state.Scroll.TakePlaced())
+        {
+            StopAtEnd();
+        }
+    }
+
+    // The list does not go to its end, nor follow it.
+    private void StopAtEnd()
+    {
+        _toEnd = false;
+        SetFollowing(false);
     }
 
     // The state of a new list, and of one whose items all changed: at its end.
@@ -235,11 +309,18 @@ internal sealed partial class VirtualBlock<T, TKey>
     }
 
     // The items that came below in a whole new list of items (Reconcile), whose keys are the current ones: those after the last item
-    // that was there before. A list with none of the items before starts again.
+    // that was there before. A list with none of the items before starts again. The first items of a list are compared with those of the
+    // list before it with the same state, if that one stopped.
     private void NoteItems(int countBefore, Dictionary<TKey, int> indexBefore)
     {
         if (countBefore == 0)
         {
+            if (_before is { Count: > 0 } before)
+            {
+                _before = null;
+                NoteItems(before.Count, before);
+            }
+
             return;
         }
 
@@ -251,22 +332,18 @@ internal sealed partial class VirtualBlock<T, TKey>
 
         if (stays < 0)
         {
+            if (_startPlaced)
+            {
+                _startPlaced = false;
+                ForgetGone();
+                return;
+            }
+
             StartAtEnd();
         }
         else if (_options.FollowEnd && !_following)
         {
-            if (_below is not null)
-            {
-                // A set gives up an item while it is walked.
-                foreach (TKey key in _below)
-                {
-                    if (!_indexOf.ContainsKey(key))
-                    {
-                        _ = _below.Remove(key);
-                    }
-                }
-            }
-
+            ForgetGone();
             CountAfter(stays);
         }
     }
@@ -352,5 +429,38 @@ internal sealed partial class VirtualBlock<T, TKey>
 
         _batchCame?.Clear();
         _batchWent?.Clear();
+    }
+
+    // Takes the items that are no longer in the list out of those that came below: a set gives up an item while it is walked.
+    private void ForgetGone()
+    {
+        if (_below is not { Count: > 0 })
+        {
+            return;
+        }
+
+        foreach (TKey key in _below)
+        {
+            if (IndexOfKey(key) < 0)
+            {
+                _ = _below.Remove(key);
+            }
+        }
+
+        _state.SetEnd(_following, _below.Count);
+    }
+
+    // What a list leaves in its state for the next one of the same keys (Leave).
+    private sealed class EndLeft(bool atEnd, HashSet<TKey>? below, Dictionary<TKey, int>? keys, TKey? focusedKey, bool hasFocusedKey)
+    {
+        public bool AtEnd => atEnd;
+
+        public HashSet<TKey>? Below => below;
+
+        public Dictionary<TKey, int>? Keys => keys;
+
+        public TKey? FocusedKey => focusedKey;
+
+        public bool HasFocusedKey => hasFocusedKey;
     }
 }

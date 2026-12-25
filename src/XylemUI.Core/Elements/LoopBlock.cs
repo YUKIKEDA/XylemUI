@@ -314,6 +314,9 @@ internal sealed class LoopBlock : IVirtualHost
     public void ScrollMoved(Vector2 from, Vector2 to) { }
 
     /// <inheritdoc/>
+    public void Leave() { }
+
+    /// <inheritdoc/>
     public bool EntersAtEnd => false;
 
     /// <inheritdoc/>

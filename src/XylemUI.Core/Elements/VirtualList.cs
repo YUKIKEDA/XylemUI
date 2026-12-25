@@ -361,6 +361,12 @@ public sealed class VirtualListState
     internal IVirtualHost? Host { get; set; }
 
     /// <summary>
+    /// Gets or sets what the state's last list left of its end, which a list of the same keys made with the state goes on from (design
+    /// §3.4, "下にそろえる一覧"); its type is the block's own.
+    /// </summary>
+    internal object? Left { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether columns follow the state (<see cref="VirtualColumns"/>), which a grid of tiles does not
     /// take.
     /// </summary>

@@ -525,6 +525,175 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A list made again with the state of the one before it goes on as that one was: it follows its end, or stays where it stopped with
+    /// the number of the items that came below, also at the very start.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list of 20 items with BottomAligned and FollowEnd, drawn once, at 700.
+    ///
+    /// Steps:
+    /// - Unless <paramref name="stop"/> is -1, scroll to it and run a frame; add an item and run a frame.
+    /// - Make the list again with the same state and run a frame; then add an item and run a frame.
+    ///
+    /// Expected:
+    /// - A list that followed is at its end and follows, before and after the second item, and counts none below. One that stopped is
+    ///   where it stopped, does not follow, and counts 1 below, then 2.
+    /// </remarks>
+    /// <param name="stop">Where the list stops, or -1.</param>
+    /// <param name="newFirst">Whether the new list is made before the old one goes.</param>
+    /// <param name="splices">Whether the items are a list signal.</param>
+    [Theory]
+    [InlineData(-1f, false, true)]
+    [InlineData(-1f, true, false)]
+    [InlineData(300f, false, false)]
+    [InlineData(300f, true, true)]
+    [InlineData(0f, false, true)]
+    [InlineData(0f, true, false)]
+    public void MadeAgain_WithTheSameState_GoesOnAsItWas(float stop, bool newFirst, bool splices) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(Chat, splices, 20);
+            if (stop >= 0)
+            {
+                scene.List.Scroll.ScrollTo(new Vector2(0, stop));
+                scene.Settle();
+            }
+
+            scene.Set([.. scene.Items, 20]);
+
+            scene.Remake(newFirst);
+            scene.Settle();
+            (float, bool, int) again = (scene.Offset, scene.List.IsFollowing.Get(), scene.List.AddedBelow.Get());
+            scene.Set([.. scene.Items, 21]);
+            (float, bool, int) added = (scene.Offset, scene.List.IsFollowing.Get(), scene.List.AddedBelow.Get());
+
+            Assert.Equal(stop < 0 ? (740, true, 0) : (stop, false, 1), again);
+            Assert.Equal(stop < 0 ? (780, true, 0) : (stop, false, 2), added);
+        });
+
+    /// <summary>
+    /// The items change while the list is away: a list that followed is at the new end when it is made again; one that stopped stays, and
+    /// counts the items that came, not one that went. With none of the items before, it is at its end and follows, as a list that is there.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list of 20 items with BottomAligned and FollowEnd, drawn once, at 700; stopped at 300 when <paramref name="stop"/> is true.
+    ///   Item 20 comes, and a frame runs.
+    ///
+    /// Steps:
+    /// - Take the list away; put items 21 and 22 in place of item 20, or 22 other items in place of all; make the list again with the same
+    ///   state, and run a frame.
+    ///
+    /// Expected:
+    /// - One that stopped is at 300 and counts 2 items below. One that followed, and any with other items, is at its end, 780, and follows.
+    /// </remarks>
+    /// <param name="stop">Whether the list stopped.</param>
+    /// <param name="others">Whether all the items are others.</param>
+    /// <param name="splices">Whether the items are a list signal.</param>
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public void MadeAgain_AfterTheItemsChanged_GoesOnWithThem(bool stop, bool others, bool splices) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(Chat, splices, 20);
+            if (stop)
+            {
+                scene.List.Scroll.ScrollTo(new Vector2(0, 300));
+                scene.Settle();
+            }
+
+            int[] items = [.. scene.Items];
+            scene.Set([.. items, 20]);
+            scene.Remake(newFirst: false, () => scene.Put(others ? [.. Enumerable.Range(100, 22)] : [.. items, 21, 22]));
+            scene.Settle();
+
+            Assert.Equal(
+                stop && !others ? (300f, false, 2) : (780f, true, 0),
+                (scene.Offset, scene.List.IsFollowing.Get(), scene.List.AddedBelow.Get())
+            );
+        });
+
+    /// <summary>
+    /// A position the app gives before the first layout is where the list starts, not its end, whether or not it moves the position:
+    /// an item by its index, or the start; and a ScrollToEnd after it wins.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 20 items, rows of 40 with no estimate given, BottomAligned and FollowEnd, BottomAligned alone, or neither.
+    ///
+    /// Steps:
+    /// - Make the list; before its first frame, scroll as <paramref name="how"/> says; run frames until it rests.
+    ///
+    /// Expected:
+    /// - The list is at <paramref name="offset"/>, and follows only when that is its end and it has FollowEnd. An item added at the end moves only a list that follows.
+    /// </remarks>
+    /// <param name="how">The app's calls before the first layout.</param>
+    /// <param name="offset">Where the list starts.</param>
+    /// <param name="list">The options: "chat" both, "bottom" the first, "plain" neither.</param>
+    [Theory]
+    [InlineData("index 0", 0f, "chat")]
+    [InlineData("index 5", 200f, "chat")]
+    [InlineData("index 0", 0f, "bottom")]
+    [InlineData("index 5", 200f, "bottom")]
+    [InlineData("index 19", 700f, "chat")]
+    [InlineData("start", 0f, "chat")]
+    [InlineData("start before the list", 0f, "chat")]
+    [InlineData("start", 0f, "bottom")]
+    [InlineData("start, end", 700f, "chat")]
+    [InlineData("nothing", 700f, "chat")]
+    [InlineData("nothing", 0f, "plain")]
+    [InlineData("at 300", 300f, "chat")]
+    [InlineData("at 300", 300f, "plain")]
+    [InlineData("index 0", 0f, "plain")]
+    [InlineData("index 5", 200f, "plain")]
+    [InlineData("index 19", 700f, "plain")]
+    public void APositionBeforeTheFirstLayout_IsWhereTheListStarts(string how, float offset, string list) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(
+                list == "chat" ? Chat
+                    : list == "bottom" ? Bottom
+                    : new VirtualOptions(),
+                splices: true,
+                20,
+                first: how == "start before the list" ? static state => state.Scroll.ScrollTo(Vector2.Zero) : null,
+                made: state =>
+                {
+                    if (how.StartsWith("index ", StringComparison.Ordinal))
+                    {
+                        state.ScrollToIndex(int.Parse(how[6..], System.Globalization.CultureInfo.InvariantCulture), ScrollAlign.Top);
+                    }
+                    else if (how == "at 300")
+                    {
+                        state.Scroll.ScrollTo(new Vector2(0, 300));
+                    }
+                    else if (how is "start" or "start, end")
+                    {
+                        state.Scroll.ScrollTo(Vector2.Zero);
+                        if (how == "start, end")
+                        {
+                            state.ScrollToEnd();
+                        }
+                    }
+                }
+            );
+            scene.Settle();
+
+            Assert.Equal(offset, scene.Offset, 0.01f);
+            Assert.Equal(offset == 700, scene.List.Scroll.OffsetValue == scene.List.Scroll.MaxOffset.Get());
+            Assert.Equal(list == "chat" && offset == 700, scene.List.IsFollowing.Get());
+
+            scene.Set([.. scene.Items, 20]);
+            Assert.Equal(list == "chat" && offset == 700 ? 740 : offset, scene.Offset, 0.01f);
+        });
+
+    /// <summary>
     /// The two options go with a list of rows that go down only: any other is refused when it is made, with the names of both options.
     /// </summary>
     /// <remarks>
@@ -685,8 +854,11 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
         private readonly Dictionary<int, NodeHandle> _rows = [];
         private readonly Dictionary<int, Signal<float>> _heights = [];
         private readonly ScopeHandle _scope;
+        private readonly Action _make;
         private readonly ListSignal<int, int>? _list;
         private readonly Signal<IReadOnlyList<int>>? _items;
+        private ScopeHandle _listScope;
+        private Element _column;
         private Element _box;
 
         public Scene(
@@ -696,9 +868,12 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
             Func<int, float>? height = null,
             float padding = 0,
             Func<int, bool>? focusable = null,
-            bool horizontal = false
+            bool horizontal = false,
+            Action<VirtualListState>? first = null,
+            Action<VirtualListState>? made = null
         )
         {
+            first?.Invoke(List);
             Items = [.. Enumerable.Range(0, count)];
             NodeHandle root = Tree.CreateNode(new LayoutStyle());
             Runner = new WindowFrames(Tree, root, new CountingTarget(), _atlas, Scheduler, Color.FromRgb(0x808080), time: Time);
@@ -719,15 +894,10 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
             {
                 _scope = Scope.Create(() =>
                 {
-                    Element box = Box()
-                        .Overflow(horizontal ? Overflow.Scroll : Overflow.Visible, horizontal ? Overflow.Visible : Overflow.Scroll)
-                        .Width(200)
-                        .Height(100)
-                        .Padding(padding);
-                    _box = _list is not null ? box.VirtualFor(_list, Row, List, options) : box.VirtualFor(_items!, static i => i, Row, List, options);
                     Element before = Box().Focusable();
                     Before = before.Node;
-                    Tree.AppendChild(root, Column(before, _box).Node);
+                    _column = Column(before);
+                    Tree.AppendChild(root, _column.Node);
                 });
             }
             finally
@@ -735,6 +905,18 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
                 UiTree.Current = null;
             }
 
+            _make = () =>
+            {
+                Element box = Box()
+                    .Overflow(horizontal ? Overflow.Scroll : Overflow.Visible, horizontal ? Overflow.Visible : Overflow.Scroll)
+                    .Width(200)
+                    .Height(100)
+                    .Padding(padding);
+                _box = _list is not null ? box.VirtualFor(_list, Row, List, options) : box.VirtualFor(_items!, static i => i, Row, List, options);
+                Tree.AppendChild(_column.Node, _box.Node);
+            };
+            _listScope = In(_make);
+            made?.Invoke(List);
             Runner.Resize(new Size(400, 300), 1);
 
             Element Row(IReadOnlySignal<int> item)
@@ -794,8 +976,43 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
             return [.. children];
         }
 
+        // Takes the list away and makes it again with the same state, the new one before the old one goes or after.
+        public void Remake(bool newFirst, Action? away = null)
+        {
+            ScopeHandle old = _listScope;
+            if (newFirst)
+            {
+                _listScope = In(_make);
+                Scope.Dispose(old);
+                return;
+            }
+
+            Scope.Dispose(old);
+            away?.Invoke();
+            _listScope = In(_make);
+        }
+
+        private ScopeHandle In(Action make)
+        {
+            UiTree.Current = Tree;
+            try
+            {
+                return Scope.Create(make);
+            }
+            finally
+            {
+                UiTree.Current = null;
+            }
+        }
+
         // Sets the items, for a list signal as the splices of one batch that make its items these, and runs a frame.
         public void Set(int[] items)
+        {
+            Put(items);
+            Frames(1);
+        }
+
+        public void Put(int[] items)
         {
             Items = items;
             if (_list is not null)
@@ -806,8 +1023,6 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
             {
                 _items!.Set(items);
             }
-
-            Frames(1);
         }
 
         public void Grow(int item, float height)
@@ -878,6 +1093,7 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
         {
             if (Scope.IsAlive(_scope))
             {
+                Scope.Dispose(_listScope);
                 Scope.Dispose(_scope);
             }
 
