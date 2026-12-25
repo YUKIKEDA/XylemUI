@@ -13,23 +13,28 @@ public sealed class ScaleMotionAtlasTests
 {
     private const string Words = "Kat Larrson 日本語";
 
+    // The step of the phase of a scale that does not come back: (sqrt(5) - 1) / 2, the pinch scenario's irrational step.
+    private const double Phase = 0.6180339887498949;
+
     /// <summary>
-    /// 40,000 frames of a text leaf whose scale's transition is turned before it ends, so that its scale is new in almost every
-    /// frame, keep the atlas bounded: the glyphs are rasterized at the steps, the space (a glyph of size 0) included, and nothing is
-    /// evicted.
+    /// 40,000 frames of a text leaf whose scale is new in every frame keep the atlas bounded: the glyphs are rasterized at the steps,
+    /// the space (a glyph of size 0) included, and nothing is evicted.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - An app of 200 x 60, headless or with WARP, of a box with a transition of its transform of 500 ms over the text
-    ///   "Kat Larrson 日本語" at 14; settled.
+    /// - An app of 200 x 60, headless or with WARP, of a box over the text "Kat Larrson 日本語" at 14; settled.
     ///
     /// Steps:
-    /// - 40,000 frames of 16 ms; every 23 frames (368 ms, before the transition ends), set the box's scale to the other of 0.875 and 1.
-    ///   Read the box's scale in each frame, and the atlas's counts after frame 1,000 and after the last; write them to the output.
+    /// - 40,000 frames of 16 ms; before each, set the box's scale to 0.875 + 0.125 frac(i (sqrt(5) - 1) / 2) for frame i, a phase moved
+    ///   by an irrational step, so that no two frames have the same scale. (A transition turned at a fixed period does not do this:
+    ///   under the fake clock its curve repeats with the period, 2 different scales headless and 278 on WARP over 40,000 frames.)
+    ///   Read the atlas's counts after frame 1,000 and after the last, write them to the output, and settle (which draws the text once
+    ///   at its last scale, after the counts).
     ///
     /// Expected:
-    /// - More than 39,000 different scales; the glyphs rasterized, the glyphs cached with no plot (the space's), and the atlas pages
-    ///   the same after the last frame as after frame 1,000; nothing evicted.
+    /// - 40,000 different scales set, and on WARP as many drawn (the box's transform in the frame's list); the glyphs rasterized, the
+    ///   glyphs cached with no plot (the space's), and the atlas pages the same after the last frame as after frame 1,000; nothing
+    ///   evicted.
     /// </remarks>
     /// <param name="warp">Whether the app draws on WARP, with DirectWrite's rasterizer; else headless, whose glyphs have no size.</param>
     /// <returns>A task that completes when the test ends.</returns>
@@ -42,7 +47,7 @@ public sealed class ScaleMotionAtlasTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
             {
-                box = Box(Elements.Text(Words).FontSize(14)).Transition(NodeProperties.Transform, TimeSpan.FromMilliseconds(500));
+                box = Box(Elements.Text(Words).FontSize(14));
                 return Column(box);
             },
             new HeadlessOptions
@@ -56,6 +61,7 @@ public sealed class ScaleMotionAtlasTests
         int settled = app.Atlas.RasterizeCount;
         (int Rasterized, int Plotless, int Pages) early = default;
         var scales = new HashSet<float>();
+        var drawn = new HashSet<float>();
         const int Frames = 40_000;
         for (int i = 0; i < Frames; i++)
         {
@@ -64,31 +70,34 @@ public sealed class ScaleMotionAtlasTests
                 early = (app.Atlas.RasterizeCount, app.Atlas.PlotlessCount, Pages(app));
             }
 
-            if (i % 23 == 0)
-            {
-                app.Tree.SetTransform(box.Node, Matrix3x2.CreateScale((i / 23) % 2 == 0 ? 0.875f : 1f));
-            }
-
+            float scale = 0.875f + (0.125f * (float)((i * Phase) % 1));
+            _ = scales.Add(scale);
+            app.Tree.SetTransform(box.Node, Matrix3x2.CreateScale(scale));
             app.Pump(TimeSpan.FromMilliseconds(16));
-            float scale = 1;
             foreach (StateRecord state in app.Frames.List.States)
             {
                 if (state.Transform.M11 != 1)
                 {
-                    scale = state.Transform.M11;
+                    _ = drawn.Add(state.Transform.M11);
                 }
             }
-
-            _ = scales.Add(scale);
         }
 
         (int Rasterized, int Plotless, int Pages) end = (app.Atlas.RasterizeCount, app.Atlas.PlotlessCount, Pages(app));
+
+        // Settled, the text is drawn once at its last scale, its own size: 14 glyphs more, which the counts above leave out.
+        _ = app.PumpAndSettle();
         TestContext.Current.TestOutputHelper?.WriteLine(
-            $"warp {warp}: {scales.Count} scales; rasterized {settled} settled, {early.Rasterized} at frame 1,000, {end.Rasterized} at the end; "
+            $"warp {warp}: {scales.Count} scales set, {drawn.Count} drawn; rasterized {settled} settled, {early.Rasterized} at frame 1,000, {end.Rasterized} at the end; "
                 + $"plotless {early.Plotless} and {end.Plotless}; pages {early.Pages} and {end.Pages}; evicted {app.Atlas.EvictionCount}"
         );
 
-        Assert.True(scales.Count > 39_000, $"{scales.Count} scales");
+        Assert.Equal(Frames, scales.Count);
+        if (warp)
+        {
+            Assert.Equal(Frames, drawn.Count);
+        }
+
         Assert.Equal(early, end);
         Assert.Equal(0, app.Atlas.EvictionCount);
     }
@@ -99,8 +108,9 @@ public sealed class ScaleMotionAtlasTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - An app of 420 x 140 with WARP, of two rows of two boxes of the text "Kat Larrson 日本語" at 14: the left box of each row
-    ///   starts at 0.85 (the first row) or 1.25 (the second), the right one at 0.9 or 1.3; settled.
+    /// - An app of 420 x 180 with WARP, of two rows of two boxes of 140 x 40 holding the text "Kat Larrson 日本語" at 14, 50 apart
+    ///   and 30 from the edges, so that a box scaled about its center to 1.3 stays in the window and clear of its neighbor: the left
+    ///   box of each row starts at 0.85 (the first row) or 1.25 (the second), the right one at 0.9 or 1.3; settled.
     ///
     /// Steps:
     /// - Set the left boxes' scales to 0.9 and 1.3 and pump 16 ms; compare with the golden of the moving text; settle; compare with
@@ -117,14 +127,14 @@ public sealed class ScaleMotionAtlasTests
         Element fast = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
-                Column(Row(slow = Scaled(0.85f), Scaled(0.9f)).Gap(10), Row(fast = Scaled(1.25f), Scaled(1.3f)).Gap(10))
-                    .Gap(10)
-                    .Padding(10)
+                Column(Row(slow = Scaled(0.85f), Scaled(0.9f)).Gap(50), Row(fast = Scaled(1.25f), Scaled(1.3f)).Gap(50))
+                    .Gap(30)
+                    .Padding(30)
                     .Background(Color.FromRgb(0xFFFFFF)),
             new HeadlessOptions
             {
                 Width = 420,
-                Height = 140,
+                Height = 180,
                 Renderer = () => new WarpRenderer(),
             }
         );
@@ -143,5 +153,5 @@ public sealed class ScaleMotionAtlasTests
     private static int Pages(HeadlessApp app) => app.Atlas.GetPageCount(GlyphCoverage.Gray) + app.Atlas.GetPageCount(GlyphCoverage.Rgb);
 
     private static Element Scaled(float scale) =>
-        Box(Elements.Text(Words).FontSize(14).Foreground(Color.FromRgb(0x202020))).Width(190).Height(50).Transform(Matrix3x2.CreateScale(scale));
+        Box(Elements.Text(Words).FontSize(14).Foreground(Color.FromRgb(0x202020))).Width(140).Height(40).Transform(Matrix3x2.CreateScale(scale));
 }
