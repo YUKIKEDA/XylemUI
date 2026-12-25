@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace XylemUI.Core.Tests;
 
@@ -51,6 +52,69 @@ public class PathCellBuilderTests
             builder.BeginFrame();
             builder.Prepare(list);
             Assert.True(builder.CellCount > 0 && builder.EdgeCount > 0);
+        }
+    }
+
+    /// <summary>
+    /// A list keeps alive only the paths of its last frames: one that draws no path any more lets an app's paths, the shapes of dashed
+    /// curves, and the paths of hit regions go.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A frame with 100 paths, filled and as hit regions, and 100 ellipses with dashes of different sizes. The test holds the paths and
+    ///   the shapes only weakly.
+    ///
+    /// Steps:
+    /// - Reset the list twice, as two frames without paths do, prepare each, and collect the garbage.
+    ///
+    /// Expected:
+    /// - None of the paths and shapes is alive.
+    /// </remarks>
+    [Fact]
+    public void Reset_WithoutPaths_FreesThoseOfTheFramesBefore()
+    {
+        var builder = new PathCellBuilder();
+        var list = new DisplayList();
+        List<WeakReference> paths = Draw(list, builder);
+        for (int i = 0; i < 2; i++)
+        {
+            list.Reset(1);
+            builder.BeginFrame();
+            builder.Prepare(list);
+        }
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.Equal(300, paths.Count);
+        Assert.DoesNotContain(paths, static path => path.IsAlive);
+        GC.KeepAlive(list);
+        GC.KeepAlive(builder);
+
+        // Not inlined, so that no local of the test holds a path.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static List<WeakReference> Draw(DisplayList list, PathCellBuilder builder)
+        {
+            var paths = new List<WeakReference>();
+            list.Reset(1);
+            for (int i = 0; i < 100; i++)
+            {
+                PathGeometry hit = PathGeometry.Parse("M0 0L20 0L0 20Z");
+                paths.Add(new WeakReference(hit));
+                list.HitRegion(new NodeHandle(3, 1), hit);
+                list.FillPath(PathGeometry.Parse("M0 0L10 0L0 10Z"), Color.FromRgb(0));
+                list.DrawEllipse(50, 50, 20 + i, 40, new Stroke(Color.FromRgb(0), 2, Dash: new Dash(5, 3)));
+            }
+
+            builder.BeginFrame();
+            builder.Prepare(list);
+            foreach (ref readonly PathRecord record in list.Paths)
+            {
+                paths.Add(new WeakReference(record.Path));
+            }
+
+            return paths;
         }
     }
 

@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace XylemUI.Core.Tests;
 
@@ -102,6 +103,49 @@ public class WaveShapesTests
         }
 
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    /// <summary>
+    /// The shapes of the last frame are all that is kept: frames without wavy lines let the memory of the others go.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A frame with 1,000 pieces of different lengths, held only weakly by the test.
+    ///
+    /// Steps:
+    /// - Start two frames that draw none, and collect the garbage.
+    ///
+    /// Expected:
+    /// - No shape is kept, and none of the 1,000 is alive.
+    /// </remarks>
+    [Fact]
+    public void BeginFrame_WithoutWaves_FreesTheShapes()
+    {
+        var waves = new WaveShapes();
+        WeakReference[] shapes = Draw(waves);
+        waves.BeginFrame();
+        waves.BeginFrame();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.Equal(0, waves.Count);
+        Assert.DoesNotContain(shapes, static shape => shape.IsAlive);
+        GC.KeepAlive(waves);
+
+        // Not inlined, so that no local of the test holds a shape.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference[] Draw(WaveShapes waves)
+        {
+            waves.BeginFrame();
+            var shapes = new WeakReference[1000];
+            for (int i = 0; i < shapes.Length; i++)
+            {
+                shapes[i] = new WeakReference(waves.Get(2, 0, i + 1));
+            }
+
+            return shapes;
+        }
     }
 
     // The height of a shape at a place from its left.

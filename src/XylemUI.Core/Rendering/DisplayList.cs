@@ -193,6 +193,10 @@ public sealed partial class DisplayList
         _brushRows = 0;
         _usedCurves = 0;
         _usedImages = 0;
+
+        // The records hold the paths themselves: a list drawn without paths afterwards keeps none of them alive.
+        Array.Clear(_paths, 0, _usedPaths);
+        Array.Clear(_hitPaths, 0, _usedHitPaths);
         _usedPaths = 0;
         _usedHitPaths = 0;
         _usedVerbs = 0;
