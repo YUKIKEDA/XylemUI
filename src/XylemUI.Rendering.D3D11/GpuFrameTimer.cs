@@ -21,7 +21,6 @@ internal sealed unsafe class GpuFrameTimer : IDisposable
     private readonly nint[] _start = new nint[Slots];
     private readonly nint[] _end = new nint[Slots];
     private readonly int[] _numbers = new int[Slots];
-    private int _begun;
     private int _oldest;
     private int _pending;
     private bool _open;
@@ -61,9 +60,9 @@ internal sealed unsafe class GpuFrameTimer : IDisposable
     /// <summary>
     /// Opens the measurement of a frame, before its first command.
     /// </summary>
-    public void Begin()
+    /// <param name="number">The number that <see cref="TryRead(out int, out double)"/> tells the frame by.</param>
+    public void Begin(int number)
     {
-        int number = _begun++;
         if (_pending == Slots)
         {
             Skipped++;
@@ -104,7 +103,7 @@ internal sealed unsafe class GpuFrameTimer : IDisposable
     /// <summary>
     /// Returns the GPU time of the oldest measured frame, if the GPU has finished it, and which frame it was.
     /// </summary>
-    /// <param name="number">The number of <see cref="Begin"/> calls before the frame's own, those not measured included.</param>
+    /// <param name="number">The number that <see cref="Begin"/> was given.</param>
     /// <param name="milliseconds">The time from the frame's first command to its last, on the GPU.</param>
     /// <returns><see langword="false"/> when no measured frame is finished yet.</returns>
     public bool TryRead(out int number, out double milliseconds)

@@ -475,6 +475,51 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
             });
         });
 
+    /// <summary>
+    /// The GPU's times go on over a loss with the number of their draw, the dropped one counted too, and a renderer made again after
+    /// the measuring stopped does not start it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen renderer of the shared device on WARP, with a test clock, that measures and drew two frames.
+    ///
+    /// Steps:
+    /// - Lose the device in the third frame, and draw a fourth while it is lost. Advance the clock by 350 ms. Draw a fifth, read it
+    ///   back, and wait for its time. Stop measuring, lose the device in a frame, and advance the clock by 350 ms.
+    ///
+    /// Expected:
+    /// - The first time after the loss is that of draw 4, from 0. After the stop, the renderer made again measures nothing.
+    /// </remarks>
+    [Fact]
+    public void MeasureGpu_GoesOnOverALoss_UntilItIsStopped() =>
+        ui.Invoke(() =>
+        {
+            var time = new TestTime();
+            using var device = new D3D11SharedDevice(useWarp: true, time);
+            using D3D11Renderer renderer = device.CreateRenderer(0, 64, 48, composed: false);
+            IRenderTarget target = renderer;
+            target.MeasureGpu(true);
+            _ = DrawAndRead(device, renderer, Red);
+            _ = DrawAndRead(device, renderer, Red);
+
+            Lose(renderer, DXGI.DXGI_ERROR_DEVICE_HUNG);
+            renderer.Draw(Frame(Red), Clear);
+            time.Advance(TimeSpan.FromMilliseconds(350));
+            Assert.False(renderer.IsLost);
+            _ = DrawAndRead(device, renderer, Red);
+            int draw = -1;
+            Assert.True(SpinWait.SpinUntil(() => target.TryReadGpu(out draw, out _), TimeSpan.FromSeconds(10)));
+
+            Assert.Equal(4, draw);
+
+            target.MeasureGpu(false);
+            Lose(renderer, DXGI.DXGI_ERROR_DEVICE_HUNG);
+            time.Advance(TimeSpan.FromMilliseconds(350));
+
+            Assert.False(renderer.IsLost);
+            Assert.False(renderer.MeasuresFrames);
+        });
+
     private static void Lose(D3D11Renderer renderer, int reason)
     {
         DeviceLossFaults.FailNextCall(DXGI.DXGI_ERROR_DEVICE_REMOVED, reason);
