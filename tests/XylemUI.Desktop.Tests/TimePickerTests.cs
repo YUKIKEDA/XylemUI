@@ -197,10 +197,11 @@ public sealed class TimePickerTests
     /// - A picker of 10:30, open: the columns of the hour, the minute, and AM and PM.
     ///
     /// Steps:
-    /// - In each column, ten times, bring the first row into view, then the last; settle each time. Read the columns' chosen rows.
+    /// - In each column, ten times, bring the first row into view, then ten times the last; settle each time. Read the
+    ///   columns' chosen rows after each ten.
     ///
     /// Expected:
-    /// - 10, 30, AM.
+    /// - 10, 30, AM, each time.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -210,17 +211,25 @@ public sealed class TimePickerTests
         await using Scene scene = await Scene.StartAsync(() => TimePicker(value));
         scene.Open(scene.App.FindByRole(SemanticsRole.Group)[0]);
 
+        // Read after each walk: a walk down would take back what a walk up turned.
+        var read = new List<string?[]>();
         foreach (Element column in scene.Columns())
         {
-            for (int i = 0; i < 20; i++)
+            foreach (bool last in new[] { false, true })
             {
-                NodeHandle row = i < 10 ? scene.App.Tree.Nodes.GetRef(column.Node).FirstChild : scene.App.Tree.Nodes.GetRef(column.Node).LastChild;
-                scene.App.Tree.Focus.BringIntoView(row);
-                _ = scene.App.PumpAndSettle();
+                for (int i = 0; i < 10; i++)
+                {
+                    NodeHandle row = last ? scene.App.Tree.Nodes.GetRef(column.Node).LastChild : scene.App.Tree.Nodes.GetRef(column.Node).FirstChild;
+                    scene.App.Tree.Focus.BringIntoView(row);
+                    _ = scene.App.PumpAndSettle();
+                }
+
+                read.Add(scene.Chosen());
             }
         }
 
-        Assert.Equal(["10", "30", "AM"], scene.Chosen());
+        Assert.Equal(6, read.Count);
+        Assert.All(read, static chosen => Assert.Equal(["10", "30", "AM"], chosen));
     }
 
     /// <summary>
