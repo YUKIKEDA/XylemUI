@@ -4,10 +4,9 @@ namespace XylemUI.Platform.Windows;
 
 /// <summary>
 /// The app tier of the Windows host (design §6.0): the UI thread's message loop, its dispatcher, OLE, DirectWrite's fonts and glyph
-/// rasterizers, the OS's settings, the clipboard, the URI launcher, and the window it opens (<see cref="Win32PlatformWindow"/>), one at
-/// a time until row MW1. Making it initializes OLE on the UI thread, and sets the loop's dispatcher as <see cref="UiDispatcher.Current"/>
+/// rasterizers, the OS's settings, the clipboard, the URI launcher, the Direct3D device, and the windows it opens (<see cref="Win32PlatformWindow"/>). Making it initializes OLE on the UI thread, and sets the loop's dispatcher as <see cref="UiDispatcher.Current"/>
 /// and as the thread's synchronization context, and its writer of the standard error as <see cref="ErrorReporting.StandardError"/>;
-/// disposing it puts back the dispatcher, the context, and the writer it replaced, disposes the settings, uninitializes OLE, and
+/// disposing it releases the device, puts back the dispatcher, the context, and the writer it replaced, disposes the settings, uninitializes OLE, and
 /// disposes the fonts.
 /// </summary>
 /// <remarks>
@@ -21,7 +20,7 @@ internal sealed class Win32PlatformApp : IPlatformApp
     private readonly Action<string>? _previousStandardError;
     private readonly Win32PlatformSettings _settings;
     private readonly DirectWriteFontProvider _fonts;
-    private Win32PlatformWindow? _window;
+    private Win32Graphics? _graphics;
     private bool _disposed;
 
     /// <summary>
@@ -159,23 +158,28 @@ internal sealed class Win32PlatformApp : IPlatformApp
 
     /// <inheritdoc />
     /// <remarks>
-    /// The loop's scheduler holds one frame clock, which a second window would take from the first (design §6.0, "The frame clock
-    /// and the scheduler"), so a window counts as open until it is disposed, when it gives the clock back. A window whose tree draws
-    /// its title bar (<see cref="TitleBarKind.Custom"/>) keeps its style, has no top edge, and answers the OS's hit test with the
-    /// tree's window control areas (design §6.0.2). A window opened with <see cref="WindowBackdrop.Mica"/> shows the OS's material
-    /// from build 22621 on (design §6.0.2, "Mica の描き方").
+    /// Each window has its frame clock and its swap chain, and all of them draw on one device, which the first window's renderer
+    /// makes (<see cref="Win32Graphics"/>). A window whose tree draws its title bar (<see cref="TitleBarKind.Custom"/>) keeps its
+    /// style, has no top edge, and answers the OS's hit test with the tree's window control areas (design §6.0.2). A window opened
+    /// with <see cref="WindowBackdrop.Mica"/> shows the OS's material from build 22621 on (design §6.0.2, "Mica の描き方").
     /// </remarks>
     [UiThreadOnly]
-    public IPlatformWindow OpenWindow(WindowCore core, string title, float width, float height, TitleBarKind titleBar, WindowBackdrop backdrop)
+    public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec)
     {
         UiThread.VerifyAccess();
-        if (_window is not null)
-        {
-            throw new InvalidOperationException("A window of the app is open: a second window comes with row MW1 (design §6.0).");
-        }
-
-        _window = new Win32PlatformWindow(core, _settings, title, width, height, UseWarp, () => _window = null, WrapTarget, titleBar, backdrop);
-        return _window;
+        ArgumentNullException.ThrowIfNull(spec);
+        _graphics ??= new Win32Graphics(UseWarp);
+        return new Win32PlatformWindow(
+            core,
+            _settings,
+            spec.Title,
+            spec.Width,
+            spec.Height,
+            wrapTarget: WrapTarget,
+            titleBar: spec.TitleBar,
+            backdrop: spec.Backdrop,
+            graphics: _graphics
+        );
     }
 
     /// <inheritdoc />
@@ -193,7 +197,7 @@ internal sealed class Win32PlatformApp : IPlatformApp
     public void Wake() => Win32MessageLoop.Wake();
 
     /// <summary>
-    /// Puts back the dispatcher and the synchronization context that the constructor replaced, disposes the settings, uninitializes
+    /// Releases the device, puts back the dispatcher and the synchronization context that the constructor replaced, disposes the settings, uninitializes
     /// OLE, and disposes the fonts. A second call on the UI thread does nothing. A call off the UI thread throws and changes nothing (design §6.0).
     /// </summary>
     /// <remarks>
@@ -213,6 +217,9 @@ internal sealed class Win32PlatformApp : IPlatformApp
         }
 
         _disposed = true;
+
+        // The windows and their renderers are gone by now (design §6.0, "The order of creation", step 8).
+        _graphics?.Dispose();
 
         // The headless tests run a real window's loop inside work of their own UI thread, whose queue they post to afterwards.
         SynchronizationContext.SetSynchronizationContext(_previousContext);

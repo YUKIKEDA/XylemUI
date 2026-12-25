@@ -185,6 +185,97 @@ public sealed class SystemFontChangeTests(UiThreadFixture ui) : IDisposable
             Assert.Equal(24.4f, layout.Leaf.ContentWidth, 3);
         });
 
+    /// <summary>
+    /// A text layout the app keeps, drawn from the places it kept in the atlas, is drawn with the new font in the frame after the
+    /// change, as a layout made anew is, and not from the places of the retired font's glyphs (rows T21 and R12 together).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window whose draw function lays a kept layout of "nn" out in its first call only, and lays out a new layout of the same
+    ///   text in every call, and draws both at one place. The text resolves to the test font, which the change retires, and then
+    ///   to another font.
+    ///
+    /// Steps:
+    /// - Draw 3 frames, so that the kept layout keeps its places. Switch the font and raise the change; run the frame; draw once
+    ///   more.
+    ///
+    /// Expected:
+    /// - Before the change the kept layout holds its places. After it, in both frames, the kept layout's run is the new layout's,
+    ///   quad for quad, and not the run before the change; the retired font is closed.
+    /// </remarks>
+    [Fact]
+    public void Change_KeptPlacedLayout_DrawsTheNewFont_NotTheRetiredGlyphs() =>
+        ui.Invoke(() =>
+        {
+            var retired = TestFont.Open();
+            using var other = new Font(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fonts", "XylemUITestApp-Regular.ttf")));
+            using var fonts = new SwitchingFonts(retired, other);
+            using var scene = new TextScene(fonts);
+            scene.Text.FontChanges.Attach(scene.Window);
+            var style = new TextStyle(FontRequest.Default, 20, TestFont.Japanese, float.NaN);
+            var kept = new TextLayout("nn", style);
+            bool laid = false;
+            scene.Mount(() =>
+                Box()
+                    .Width(200)
+                    .Height(100)
+                    .Draw(
+                        (DrawingContext context, Rect box) =>
+                        {
+                            if (!laid)
+                            {
+                                _ = context.LayoutText(kept, float.PositiveInfinity);
+                                laid = true;
+                            }
+
+                            var anew = new TextLayout("nn", style);
+                            _ = context.LayoutText(anew, float.PositiveInfinity);
+                            context.DrawText(kept, 10, 10, Color.FromRgb(0x000000));
+                            context.DrawText(anew, 10, 10, Color.FromRgb(0x000000));
+                        }
+                    )
+            );
+            Redraw(scene);
+            Redraw(scene);
+            bool placed = kept.Placed?.Atlas is not null;
+            GlyphInstance[][] before = Runs(scene);
+
+            fonts.Switch();
+            scene.Scheduler.Run();
+            GlyphInstance[][] changed = Runs(scene);
+            Redraw(scene);
+            GlyphInstance[][] after = Runs(scene);
+
+            Assert.True(placed);
+            Assert.Equal(before[1], before[0]);
+            Assert.Equal(changed[1], changed[0]);
+            Assert.NotEqual(before[0], changed[0]);
+            Assert.Equal(after[1], after[0]);
+            Assert.True(retired.IsDisposed);
+        });
+
+    private static void Redraw(TextScene scene)
+    {
+        // A frame with nothing marked draws nothing.
+        scene.Tree.MarkRootsToBuild();
+        scene.Window.RequestFrame();
+        scene.Draw();
+    }
+
+    // The glyph runs of the window's list, in the order drawn.
+    private static GlyphInstance[][] Runs(TextScene scene)
+    {
+        var runs = new List<GlyphInstance[]>();
+        int from = 0;
+        foreach (int length in scene.Window.List.RunLengths)
+        {
+            runs.Add(scene.Window.List.Glyphs.Slice(from, length).ToArray());
+            from += length;
+        }
+
+        return [.. runs];
+    }
+
     // A second window of the same text tools, drawn once with an empty tree of its own.
     private static WindowFrames SecondWindow(TextScene first, GlyphAtlas atlas)
     {
@@ -193,6 +284,48 @@ public sealed class SystemFontChangeTests(UiThreadFixture ui) : IDisposable
         var frames = new WindowFrames(tree, root, new NoTarget(), atlas, new TextScene.Frames(), Color.FromRgb(0xFFFFFF));
         frames.Resize(new Size(100, 100), 1);
         return frames;
+    }
+
+    // A font all text resolves to until the test switches to another, which retires the first and raises the change.
+    private sealed class SwitchingFonts(Font first, Font second) : IFontProvider, IRetiringFontProvider, IDisposable
+    {
+        private readonly TestFontProvider _first = new(first);
+        private readonly TestFontProvider _second = new(second);
+        private readonly List<Font> _retired = [];
+        private bool _switched;
+
+        public event Action? FontsChanged;
+
+        IReadOnlyCollection<Font> IRetiringFontProvider.Retired => _retired;
+
+        public FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request) =>
+            (_switched ? _second : _first).ResolveFont(text, start, language, request);
+
+        public IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language) => _first.FontFamilies(language);
+
+        public void Switch()
+        {
+            _switched = true;
+            _retired.Add(first);
+            FontsChanged?.Invoke();
+        }
+
+        public void CloseRetired()
+        {
+            foreach (Font font in _retired)
+            {
+                font.Dispose();
+            }
+
+            _retired.Clear();
+        }
+
+        public void Dispose()
+        {
+            _first.Dispose();
+            _second.Dispose();
+            first.Dispose();
+        }
     }
 
     // The test font, a change raised by the test, and the fonts it retires at the change, which the test gives.

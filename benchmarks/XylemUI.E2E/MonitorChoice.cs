@@ -43,14 +43,21 @@ internal static unsafe class MonitorChoice
 
     // Moves a window to 40 x 40 pixels inside the chosen monitor's work area, keeping its size. Called before the window is shown,
     // it costs no repaint: moving the shown window took about 3 ms and made the startup scene's launch to display 5 to 8 ms later.
-    public static void Place(nint window)
+    // `index` puts a window to the right of `index` others of its size, 20 pixels apart, so that none covers another.
+    public static void Place(nint window, int index = 0)
     {
         Choice choice = Get();
+        RECT bounds = default;
+        if (index > 0 && GetWindowRect((HWND)window, &bounds) == BOOL.FALSE)
+        {
+            throw new InvalidOperationException($"GetWindowRect failed for the window 0x{window:X} (error {GetLastError()}).");
+        }
+
         if (
             SetWindowPos(
                 (HWND)window,
                 HWND.NULL,
-                choice.WorkLeft + 40,
+                choice.WorkLeft + 40 + (index * (bounds.right - bounds.left + 20)),
                 choice.WorkTop + 40,
                 0,
                 0,

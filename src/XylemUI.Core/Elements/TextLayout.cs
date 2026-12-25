@@ -33,6 +33,9 @@ public sealed class TextLayout
     /// </summary>
     internal bool Laid { get; set; }
 
+    /// <summary>Gets or sets where the text was drawn last, or <see langword="null"/> before it is drawn.</summary>
+    internal PlacedLine? Placed { get; set; }
+
     /// <summary>
     /// Gets or sets the width <c>DrawingContext.LayoutText</c> last broke the lines at: a change of the fonts since lays the text
     /// out again at it before it is drawn (design §4.5, "フォントを持つ物と、閉じた後も安全な形").

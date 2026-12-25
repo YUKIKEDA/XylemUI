@@ -409,29 +409,38 @@ public sealed class EmojiPickerTests
     }
 
     /// <summary>
-    /// The first frame of a picker 400 wide and 500 high fills the grid to its lower edge, at a scale of 100 % and of 200 %, though it
-    /// lists the first emoji alone; so does the end of that list, scrolled to before the rest is listed.
+    /// The first frame of a picker fills the grid to its lower edge at every size and scale, though it lists the first emoji alone, and
+    /// makes few rows past it; the end of that list, scrolled to before the rest is listed, fills it too.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A picker of 400 by 500, with fonts it has not checked.
+    /// - A picker of the case's size, with fonts it has not checked.
     ///
     /// Steps:
     /// - Draw one frame; read the lower edge of the grid and of its last cell. Scroll to the end, and read them again after a frame.
     ///
     /// Expected:
-    /// - The last cell reaches the grid's lower edge or goes past it, both times.
+    /// - The last cell reaches the grid's lower edge or goes past it, both times; by less than three rows of 40 the first time,
+    ///   for the headings and the row a group ends in.
     /// </remarks>
+    /// <param name="width">The picker's width.</param>
+    /// <param name="height">The picker's height.</param>
     /// <param name="scale">The window's scale.</param>
     /// <returns>A task that completes when the test ends.</returns>
     [UiTheory]
-    [InlineData(1)]
-    [InlineData(2)]
-    public async Task FirstFrame_HasNoEmptyRow(float scale)
+    [InlineData(400, 500, 1)]
+    [InlineData(400, 500, 2)]
+    [InlineData(400, 700, 1)]
+    [InlineData(600, 500, 1)]
+    [InlineData(600, 500, 2)]
+    [InlineData(800, 500, 1)]
+    [InlineData(800, 500, 2)]
+    [InlineData(1200, 900, 1)]
+    public async Task FirstFrame_HasNoEmptyRow(float width, float height, float scale)
     {
-        await using Scene scene = await Scene.StartAsync(settle: false, scale: scale);
+        await using Scene scene = await Scene.StartAsync(settle: false, width: width, height: height, scale: scale);
 
-        Assert.InRange(scene.EmptyBelow(), float.NegativeInfinity, 0);
+        Assert.InRange(scene.EmptyBelow(), -120, 0);
         ScrollState grid = scene.Grid();
         grid.ScrollTo(grid.MaxOffset.Get());
         scene.App.Pump(TimeSpan.FromMilliseconds(16));
@@ -614,10 +623,11 @@ public sealed class EmojiPickerTests
     /// - DirectWrite's font provider.
     ///
     /// Steps:
-    /// - Read the list's answers for the grinning face and Japan's flag; read them again and count the allocated bytes.
+    /// - Read the list's answers for the grinning face and Japan's flag; read the list again 10 times, in the
+    ///   windows of <c>PerformanceAssert.DoesNotAllocate</c>.
     ///
     /// Expected:
-    /// - Drawn and not drawn; 0 bytes the second time.
+    /// - Drawn and not drawn; the later reads allocate nothing.
     /// </remarks>
     [Fact]
     public void Drawn_LeavesOutCountryFlagsOnWindows()
@@ -630,12 +640,9 @@ public sealed class EmojiPickerTests
 
         ReadOnlySpan<bool> drawn = EmojiFonts.Drawn(context, language, EmojiTable.Count);
         (bool, bool) answers = (drawn[face], drawn[flag]);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        _ = EmojiFonts.Drawn(context, language, EmojiTable.Count);
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.Equal((true, false), answers);
-        Assert.Equal(0, bytes);
+        PerformanceAssert.DoesNotAllocate(10, _ => EmojiFonts.Drawn(context, language, EmojiTable.Count));
     }
 
     // A window with a picker of 400 by 500.

@@ -29,6 +29,9 @@
 //                              without it every 60 frames, row B11;
 //                              --resizes N presents N frames on the synchronous resize path first, as a resize drag does, row R3;
 //                              --resizes-late N presents N of them after frame 300 while a frame waits for its late start)
+//                              (--tree --windows N opens N windows of one host side by side, each with the tree scene, all of
+//                              them moving: the time to open each, the shaders each compiled, each one's intervals and missed
+//                              frames, and the bytes the loop allocated, row MW1, SeveralWindows.cs)
 //                              (with --tree the window is the Windows host's and the tree its window core's, on a thread in COM's
 //                              single-threaded apartment, row PL1; with --mica the window shows Mica behind a composition swap
 //                              chain, row TB1, and the report's swap_chain says which it got; the report adds host, presents, frames_not_presented,
@@ -229,10 +232,10 @@
 //   commandbar-flyout          no window: Fluent.CommandBarFlyout of 5 primary and 6 secondary items over 1,000 buttons: the
 //                              stages of the frame that opens it standard and transient, the bytes of its motion, and the time and
 //                              bytes of Down, Right and Left, and Enter on "More" (row B8, CommandBarFlyoutCost.cs)
-//   emoji-picker               no window: Primitive.EmojiPicker with DirectWrite's fonts: the frame that shows it with and without
+//   emoji-picker [w h]         no window: Primitive.EmojiPicker with DirectWrite's fonts: the frame that shows it with and without
 //                              the check of which emoji the fonts draw, and the time and bytes of the frames of a scroll through
 //                              the list and of typing in the search field (row B8, EmojiPickerCost.cs)
-//   emoji-picker-once          no window: the first show of the picker in the process, once
+//   emoji-picker-once [w h]    no window: the first show of the picker in the process, once
 //   viewbox                    a viewbox the window's width stretches, over 1,012 nodes of rows of text and boxes: the input,
 //                              layout, and frame stages of a resize, its bytes, and the layouts under the viewbox (row B3)
 //   height-factor [factor|height]  a settings screen of 3,122 nodes whose one section opens by its height factor through a signal
@@ -261,7 +264,8 @@
 //   navigation --count <n>     n items, each selected for the first time, for a trace that counts their objects (row B5)
 //   navigation-fluent          no window: Fluent.NavigationView of 10 items with icons, in the top and the left form: the input or
 //                              tick, layout, and frame stages and the bytes of a repaint, of a selection, and of the frames of the
-//                              bar's slide and of the mark's fade (row B5, FluentNavigationCost.cs)
+//                              bar's slide and of the mark's fade, and the same of Fluent.PagerControl's bar over 7 page buttons (row
+//                              B5, FluentNavigationCost.cs)
 //   overflow                   no window: a toolbar of 20 commands that hides those that do not fit, in the Core mechanism (a) and in
 //                              the trial that writes the first that does not fit to a signal and lays out again (b): the input,
 //                              layout, second layout, and frame stages of resizes that hide and show commands and that keep them,
@@ -322,7 +326,11 @@
 //   app [--static] [--period ms]  the scene as an app, animated (at most one frame per period) or drawn once, for `external`;
 //                              the space key switches its marker's color (for `input-latency`); --tree draws it from a UI tree with
 //                              WindowFrames, the path of an app (row R3), in a window of the Windows host (row PL1); --mica
-//                              with --tree shows Mica behind it (row TB1)
+//                              with --tree shows Mica behind it (row TB1); --beside with --tree opens a second window of the
+//                              host whose scene moves all the time, to the right (row MW1)
+//   atlas-windows N [frames]   no window: N copies of the todo sample's window, each with a tree, an atlas, and an offscreen
+//                              renderer on one device: their memory, and the time of a Draw that sends 20 new glyphs (row MW1,
+//                              AtlasCost.cs)
 //   actions                    an action made by its name from the generated table, and the cost of dispatching it through
 //                              chains of boxes 1 and 50 deep (row KM1a, ActionCost.cs)
 //   keymap                     a key through the chain of 50 boxes with no row in the keymap, with 200 rows it does not match,
@@ -430,10 +438,15 @@ int RunApp()
             isStatic: args.Contains("--static"),
             period: Option("--period", 0),
             tree: args.Contains("--tree"),
-            mica: args.Contains("--mica")
+            mica: args.Contains("--mica"),
+            beside: args.Contains("--beside")
         );
 
-    return args.Contains("--tree") ? StaThread.Run(Run) : Run();
+    // The window beside it is the Windows host's, and so is the measured one then.
+    return args.Contains("--beside") && !args.Contains("--tree")
+            ? throw new ArgumentException("--beside opens a second window of the host: give --tree.")
+        : args.Contains("--tree") ? StaThread.Run(Run)
+        : Run();
 }
 
 return SceneErrors.Finish(
@@ -443,6 +456,9 @@ return SceneErrors.Finish(
         "startup-child" => Startup.Child(idle: args.Contains("--idle"), gray: args.Contains("--gray"), scopes: Scopes()),
         "idle" => Startup.Idle(Number(1, 3), gray: args.Contains("--gray")),
         "startup-check" => Startup.Check(Number(1, 5)),
+        "frames" when Option("--windows", 0) is int windows and > 0 => StaThread.Run(() =>
+            SeveralWindows.Run(Number(1, 600), windows, warp: args.Contains("--warp"))
+        ),
         "frames" => RunFrames(wmSize: false),
         "wm-size" => RunFrames(wmSize: true),
         "image-upload" => ImageUpload.Run(Number(1, 20)),
@@ -537,8 +553,8 @@ return SceneErrors.Finish(
         "card-hover" => CardHoverCost.Run(),
         "fluent-dialog" => FluentDialogCost.Run(),
         "commandbar-flyout" => CommandBarFlyoutCost.Run(),
-        "emoji-picker" => EmojiPickerCost.Run(),
-        "emoji-picker-once" => EmojiPickerCost.Once(),
+        "emoji-picker" => EmojiPickerCost.Run(Number(1, 400), Number(2, 500)),
+        "emoji-picker-once" => EmojiPickerCost.Once(Number(1, 400), Number(2, 500)),
         "viewbox" => ViewboxCost.Run(),
         "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
         "expander" => ExpanderCost.Run(),
@@ -614,6 +630,7 @@ return SceneErrors.Finish(
         ),
         "text-capture" => TextCapture.Run(args[1], args[2], string.Join(' ', args.Skip(3))),
         "app" => RunApp(),
+        "atlas-windows" => AtlasCost.Run(Number(1, 2), Number(2, 200)),
         "external" => External.Run(args),
         "app-startup" => AppStartup.Run(args),
         "input-latency" => InputLatency.Run(args),

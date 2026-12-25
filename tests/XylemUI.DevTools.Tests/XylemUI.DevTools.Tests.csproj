@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>XylemUI.DevToolsTests</RootNamespace>
+    <!-- The generated marshalling of LibraryImport, for the rights of the pipe on Windows. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\XylemUI.DevTools\XylemUI.DevTools.csproj" />
+    <ProjectReference Include="..\..\src\XylemUI.Testing.XUnit\XylemUI.Testing.XUnit.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <!-- PublishTests runs this program as an app's publish leaves it: built here, published below. -->
+  <ItemGroup>
+    <ProjectReference
+      Include="..\Fixtures\XylemUI.Fixtures.DevToolsPublish\XylemUI.Fixtures.DevToolsPublish.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+    />
+  </ItemGroup>
+  <Target Name="PublishDevToolsProbe" AfterTargets="Build">
+    <PropertyGroup>
+      <_Probe>$(MSBuildProjectDirectory)\..\Fixtures\XylemUI.Fixtures.DevToolsPublish\XylemUI.Fixtures.DevToolsPublish.csproj</_Probe>
+      <_ProbeOut>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutDir)', 'published'))</_ProbeOut>
+    </PropertyGroup>
+    <!-- One after the other: both use the program's one obj folder. NoBuild: the reference above has built it. -->
+    <MSBuild Projects="$(_Probe)" Targets="Publish" Properties="NoBuild=true;PublishDir=$(_ProbeOut)default\" />
+    <MSBuild Projects="$(_Probe)" Targets="Publish" Properties="NoBuild=true;PublishDir=$(_ProbeOut)kept\;XylemUIDevToolsSupport=true" />
+  </Target>
+</Project>
