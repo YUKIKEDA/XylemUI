@@ -28,15 +28,17 @@ public sealed record TreeOptions<T, TKey>
     /// it, each row's look gets the node's check, a node the look marks with <see cref="Primitive.TreeCheck"/> is the row's check box,
     /// and Space toggles the focused row's check (Control and Space still select). The tree writes a new set at each toggle,
     /// with the comparer of the set it copies when that is a <see cref="HashSet{T}"/>. While
-    /// <see cref="LinkChecks"/> is set, a node with children the tree has read is checked when all of them are, unchecked when none
-    /// is and none is mixed, and mixed otherwise; its key is in the set when it is checked. A node's children read for the first time
-    /// while its key is in the set are added to it.
+    /// <see cref="LinkChecks"/> is set, a node that can be chosen (<see cref="IsEnabled"/>) with children read that can is checked
+    /// when all of those are, unchecked when none is and none is mixed, and mixed otherwise; its key is in the set when it is checked.
+    /// A node that cannot be chosen, and one whose children read all cannot, has its own key's check. A node's children read for the
+    /// first time while its key is in the set are added to it, those that can be chosen, under a node that can.
     /// </summary>
     public Signal<IReadOnlySet<TKey>>? Checked { get; init; }
 
     /// <summary>
     /// Gets a value indicating whether a node's check and its descendants' go together (design §13.1, round 1's question 13): a toggle
-    /// sets the node and every node below it that the tree has read, and the ancestors follow; <see langword="true"/> by default.
+    /// sets the node and every node below it that the tree has read and that can be chosen, through nodes that can, and the ancestors
+    /// follow; a node that cannot be chosen keeps its check (Ant Design's tree); <see langword="true"/> by default.
     /// Without it, each node's check is its key's in <see cref="Checked"/>, and is never mixed.
     /// </summary>
     public bool LinkChecks { get; init; } = true;
@@ -50,7 +52,8 @@ public sealed record TreeOptions<T, TKey>
 
     /// <summary>
     /// Gets whether an item can be chosen; <see langword="null"/>, the default, lets every item be chosen. A row that cannot is
-    /// disabled, and the keys pass over it.
+    /// disabled, and the keys pass over it. With linked checks, a change of what the function returns for a node read, when it reads a
+    /// signal, works the nodes' checks out again; the set of <see cref="Checked"/> is not written.
     /// </summary>
     public Func<T, bool>? IsEnabled { get; init; }
 

@@ -80,9 +80,15 @@ public static class XylemApp
                 }
 
                 using var text = new TextContext(app.Fonts);
+
+                // The app's root scope comes before the first window, whose root belongs to it, and goes after the loop and before the
+                // window core; when the window throws, after the core (design §6.0.1, "Scope の持ち主とアプリの根").
+                using var appCore = new AppCore("XylemApp.Run");
                 using WindowCore core = OpenWindow(app, text, root, options ?? new WindowOptions(), show: true);
                 Open(core, app);
-                return app.Run();
+                int exitCode = app.Run();
+                appCore.Dispose();
+                return exitCode;
             }
             finally
             {
@@ -151,7 +157,17 @@ public static class XylemApp
         var core = new WindowCore(text, app.Settings, app.Clipboard, new PlatformLauncher(app), options.SupportedLocales, options.ResolveLocale);
         try
         {
-            IPlatformWindow window = app.OpenWindow(core, options.Title, options.Width, options.Height, options.TitleBar, options.Backdrop);
+            IPlatformWindow window = app.OpenWindow(
+                core,
+                new WindowSpec
+                {
+                    Title = options.Title,
+                    Width = options.Width,
+                    Height = options.Height,
+                    TitleBar = options.TitleBar,
+                    Backdrop = options.Backdrop,
+                }
+            );
             GlyphAtlas atlas;
             try
             {
