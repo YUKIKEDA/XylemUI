@@ -6,12 +6,14 @@ using static XylemUI.Elements;
 namespace Selection;
 
 /// <summary>
-/// The app of the real-machine check of row B2a (design §13.1, "選ぶ組"): one of each Fluent part of the row, and a line of text
-/// that says each value, so that what a screen reader reads and what each key does can be compared. At the end, row B2b's tree
-/// select of many (§13.1, "選ぶ組の残り"), whose folder Archive cannot be chosen.
+/// The app of the real-machine check of rows B2a and B2b (design §13.1, "選ぶ組"): one of each Fluent part of the rows, and a line of text
+/// that says each value, so that what a screen reader reads and what each key does can be compared. Row B2b's parts are the font
+/// picker, the transfer, and at the end the tree select of many (§13.1, "選ぶ組の残り"), whose folder Archive cannot be chosen.
 /// </summary>
 public static class SelectionApp
 {
+    private static readonly string[] TransferFruits = ["Apple", "Banana", "Cherry", "Date", "Elderberry"];
+
     private static readonly Color[] Colors =
     [
         Color.FromRgb(0xD13438),
@@ -45,6 +47,12 @@ public static class SelectionApp
         var rating = Signal.Create<double?>(3);
         var color = Signal.Create<Color?>(Colors[2]);
         var angle = Signal.Create(25.0);
+        var font = Signal.Create<string?>("Consolas");
+
+        // Three families that every Windows has, so that the places a screen reader reads are the same on each: one with a sample.
+        var fonts = new FontPickerOptions { Filter = static family => family.Name is "Arial" or "Consolas" or "Symbol" };
+
+        var chosen = Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "Date" });
         var folders = Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "2026" });
 
         // Two selects the app names, one with nothing chosen: the name and what the box shows are both read (Issue #1660).
@@ -59,8 +67,8 @@ public static class SelectionApp
                             $"wrap {(wrap.Get() ? "on" : "off")}, all {(mixed.Get() is { } all ? (all ? "on" : "off") : "mixed")}, size {size.Get()}; "
                         );
                         SliderRange range = price.Get();
-                        text.Write($"volume {volume.Get()}, price {range.Start}-{range.End}, rating {rating.Get() ?? 0}, dial {angle.Get()}; ");
-                        text.Write($"folders {string.Join(' ', folders.Get().Order(StringComparer.Ordinal))}");
+                        text.Write($"volume {volume.Get()}, price {range.Start}-{range.End}, rating {rating.Get() ?? 0}, dial {angle.Get()}, ");
+                        text.Write($"font {font.Get()}; folders {string.Join(' ', folders.Get().Order(StringComparer.Ordinal))}");
                     }
                 ),
                 Fluent.Checkbox(Text("Wrap lines"), wrap),
@@ -93,6 +101,24 @@ public static class SelectionApp
                             .Accessible(new AccessibilityInfo { Name = "Drink" })
                     )
                     .Gap(12),
+                Fluent.FontPicker(font, fonts).Accessible(new AccessibilityInfo { Name = "Font" }),
+                Fluent
+                    .Transfer(
+                        Signal.Create<IReadOnlyList<string>>(TransferFruits),
+                        static s => s,
+                        chosen,
+                        static s => s,
+                        static look => Text(() => look.Item.Get()),
+                        new TransferOptions<string>
+                        {
+                            Search = true,
+                            IsEnabled = static s => s != "Cherry",
+                            SourceTitle = Text("Available"),
+                            TargetTitle = Text("Chosen"),
+                        }
+                    )
+                    .Width(512)
+                    .Height(240),
                 Fluent
                     .TreeMultiSelect(
                         Signal.Create<IReadOnlyList<Folder>>(Folders),

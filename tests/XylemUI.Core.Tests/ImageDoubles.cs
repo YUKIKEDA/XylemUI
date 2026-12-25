@@ -108,6 +108,13 @@ internal static class ImageDoubles
             }
         }
 
+        // Runs the oldest post alone: RunAll also runs what that post's own change posts, when a worker is quick enough.
+        public void RunOne()
+        {
+            Assert.True(_posted.TryDequeue(out (SendOrPostCallback Callback, object? State) post));
+            post.Callback(post.State);
+        }
+
         // Waits until no decode is in flight, then runs what the decodes posted.
         public void Settle()
         {

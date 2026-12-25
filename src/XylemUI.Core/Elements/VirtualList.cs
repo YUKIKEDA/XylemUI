@@ -67,6 +67,15 @@ public sealed record VirtualOptions
     internal int ViewportRows { get; init; }
 
     /// <summary>
+    /// Gets or initializes what runs after the rows took their places, which makes a list with <see cref="ViewportRows"/> reuse its rows
+    /// (design §3.4, "行を使い回す列"; row B14): it makes those that show and one on either side, and a row that leaves them takes the
+    /// item at the other end through its signal. With <see langword="null"/>, the default, the list has a row for each item. A row's look
+    /// then follows its signal and keeps nothing of an item. It runs in the stage that makes the rows, before the layout, when a row was
+    /// made or moved. The columns of a date and a time picker reuse their rows.
+    /// </summary>
+    internal Action? RowsReused { get; init; }
+
+    /// <summary>
     /// Gets or initializes a value indicating whether every row takes the box's content box's length along the axis, as a page of
     /// a FlipView does (design §13.1, "FlipView"): the rows follow the box's length when it changes, are not measured, and until a
     /// layout gave the length the list makes the anchor's row alone. It takes the place of <see cref="FixedExtent"/>.
@@ -234,7 +243,7 @@ public sealed class VirtualListState
     /// <param name="align">Where the row goes in the viewport; <see cref="ScrollAlign.Nearest"/> moves the least, and not at all
     /// when the row shows whole.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not an index of the items.</exception>
-    /// <exception cref="InvalidOperationException">The state is not the state of a list.</exception>
+    /// <exception cref="InvalidOperationException">The state is not the state of a list, or its list went away.</exception>
     [UiThreadOnly]
     public void ScrollToIndex(int index, ScrollAlign align = ScrollAlign.Nearest)
     {
@@ -257,7 +266,7 @@ public sealed class VirtualListState
     /// <param name="align">Where the row goes in the viewport.</param>
     /// <returns>Whether a node of the row took the focus.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not an index of the items.</exception>
-    /// <exception cref="InvalidOperationException">The state is not the state of a list.</exception>
+    /// <exception cref="InvalidOperationException">The state is not the state of a list, or its list went away.</exception>
     public bool FocusIndex(int index, ScrollAlign align = ScrollAlign.Nearest) => HostOrThrow().FocusIndex(index, align);
 
     /// <summary>
@@ -268,7 +277,7 @@ public sealed class VirtualListState
     /// <param name="index">The item's index, from 0 to the number of items; the number gives the end of the last row.</param>
     /// <returns>The position.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is out of that range.</exception>
-    /// <exception cref="InvalidOperationException">The state is not the state of a list.</exception>
+    /// <exception cref="InvalidOperationException">The state is not the state of a list, or its list went away.</exception>
     public float PositionOf(int index)
     {
         IVirtualHost host = HostOrThrow();
@@ -288,7 +297,7 @@ public sealed class VirtualListState
     /// <param name="position">The position.</param>
     /// <returns>The index.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="position"/> is not a finite number.</exception>
-    /// <exception cref="InvalidOperationException">The state is not the state of a list.</exception>
+    /// <exception cref="InvalidOperationException">The state is not the state of a list, or its list went away.</exception>
     public int IndexAt(float position)
     {
         IVirtualHost host = HostOrThrow();

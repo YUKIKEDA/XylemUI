@@ -2,8 +2,8 @@ namespace XylemUI;
 
 /// <summary>
 /// The fields of a text style that a container gives the text leaves below it, one bit each (design §3.2, "The text style a
-/// container gives"): the four of the font, the size, the line height, and the alignment of the lines (design §4.12). The color and
-/// the language are not among them.
+/// container gives"): the four of the font, the size, the line height, the alignment of the lines (design §4.12), and the trimming
+/// (design §4.13). The color and the language are not among them.
 /// </summary>
 [Flags]
 internal enum TextStyleFields : byte
@@ -49,7 +49,13 @@ internal enum TextStyleFields : byte
     Alignment = 1 << 6,
 
     /// <summary>
+    /// How the text is trimmed and the most lines it shows (design §4.13), one value, which is no part of the key the layout measures
+    /// by either.
+    /// </summary>
+    Trimming = 1 << 7,
+
+    /// <summary>
     /// Every field.
     /// </summary>
-    All = Family | Weight | Slant | Stretch | Size | LineHeight | Alignment,
+    All = Family | Weight | Slant | Stretch | Size | LineHeight | Alignment | Trimming,
 }

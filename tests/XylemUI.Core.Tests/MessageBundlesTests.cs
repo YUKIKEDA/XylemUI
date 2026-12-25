@@ -198,7 +198,7 @@ public sealed class MessageBundlesTests
         using var start = new Barrier(tags.Length + 1);
         int adding = tags.Length;
         bool seenOther = false;
-        Thread reader = new(() =>
+        var reader = TestThread.Start(() =>
         {
             start.SignalAndWait();
             while (Volatile.Read(ref adding) > 0)
@@ -207,23 +207,25 @@ public sealed class MessageBundlesTests
                 seenOther |= found is not null && !ReferenceEquals(found, bundles[1]);
             }
         });
-        Thread[] writers =
+        TestThread[] writers =
         [
-            .. bundles.Select(bundle => new Thread(() =>
-            {
-                start.SignalAndWait();
-                MessageBundles.Add(bundle);
-                _ = Interlocked.Decrement(ref adding);
-            })),
+            .. bundles.Select(bundle =>
+                TestThread.Start(() =>
+                {
+                    start.SignalAndWait();
+                    try
+                    {
+                        MessageBundles.Add(bundle);
+                    }
+                    finally
+                    {
+                        _ = Interlocked.Decrement(ref adding);
+                    }
+                })
+            ),
         ];
 
-        reader.Start();
-        foreach (Thread writer in writers)
-        {
-            writer.Start();
-        }
-
-        foreach (Thread writer in writers)
+        foreach (TestThread writer in writers)
         {
             writer.Join();
         }

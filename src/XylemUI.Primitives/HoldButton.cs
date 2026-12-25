@@ -128,6 +128,7 @@ public static partial class Primitive
                 .On(PointerEventKind.Cancel, EventPhase.Bubble, PointerUp)
                 .On(PointerEventKind.Leave, EventPhase.Bubble, PointerLeave)
                 .On(PointerEventKind.Click, EventPhase.Bubble, Click)
+                .On(PointerEventKind.LongPress, EventPhase.Bubble, KeepThePress)
                 .On(KeyEventKind.Down, EventPhase.Bubble, KeyDown)
                 .On(KeyEventKind.Up, EventPhase.Bubble, KeyUp)
                 .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
@@ -165,6 +166,10 @@ public static partial class Primitive
             _progress?.Set(Math.Max(held.Ticks, 0) / (double)_delay.Ticks);
             return true;
         }
+
+        // A touch's or a pen's long press of the button is its hold: it goes no further, so that a context menu around the button
+        // does not open and take the press (design §7, "Gestures", decision 17).
+        private static void KeepThePress(in PointerEvent e) => e.StopPropagation();
 
         private void PointerDown(in PointerEvent e)
         {

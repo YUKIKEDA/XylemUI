@@ -296,9 +296,11 @@ public sealed partial class DisplayList
         if (_scopeDepth == scopes.Kinds.Length)
         {
             Array.Resize(ref scopes.Kinds, scopes.Kinds.Length * 2);
+            Array.Resize(ref scopes.Pushes, scopes.Kinds.Length);
             GrowthCount++;
         }
 
+        scopes.Pushes[_scopeDepth] = ++_pushes;
         scopes.Kinds[_scopeDepth++] = kind;
     }
 

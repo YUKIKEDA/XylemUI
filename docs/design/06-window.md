@@ -53,7 +53,7 @@ OS ごとの機能（窓、ループ、フレームの時計、描画、文字�
 - **OS からの知らせ:** ホストが sealed の `WindowCore` にデリゲートを 1 回だけ結ぶ。知らせのインターフェースは作らない
 - **OS の設定の知らせ:** イベントは 1 つで、変わった値の印（`PlatformSettingsChanges`）を付ける
 - **ラスタライザの工場:** `IPlatformApp` に置く
-- **2 つ目の窓:** 窓が開いている間の 2 つ目の `OpenWindow` は、行 MW1 を名指しした `InvalidOperationException` を投げる。行 MW1 の実装の 1 つ目の PR で、投げるのをやめる（§6.0.1「変わる契約」）
+- **2 つ目の窓:** 窓が開いている間の 2 つ目の `OpenWindow` は、行 MW1 を名指しした `InvalidOperationException` を投げる。行 MW1 の実装の 1 つ目の PR で、投げるのをやめた（§6.0.1「変わる契約」）
 - **ヘッドレス:** `HeadlessApp` はヘッドレスの部品を `IPlatformWindow` にまとめて窓の核に渡す。ループはヘッドレスのまま
 - **`UiDispatcher.Current`:** 型は `IUiDispatcher` で（PR #883 のレビューの後、Issue #877 の Grill でオーナーが決定。Issue #877 では `UiDispatcher` と決めていたのを改めた）、ホストを捨てたら前の値に戻す（§2.12）
 - **`Win32MessageLoop`:** 静的のまま残す。公開のメンバーから外すのは `Dispatcher` だけで、ほかは行 C0 まで残す
@@ -71,7 +71,7 @@ OS ごとの機能（窓、ループ、フレームの時計、描画、文字�
   6. フォントの提供者を UI スレッドに 1 つにすること（`IPlatformApp.Fonts`）と、グリフのラスタライザの工場（`IPlatformApp.CreateRasterizer`）（ラスタライザの工場をこの PR に入れるのは PR #926 でオーナーが決定）
   7. `XylemUI.Desktop` と Windows のホストを `net10.0` にし、ホストを RID で選ぶこと。この PR は次も行う
      - `XylemUI.Platform.Windows.csproj` から `<InternalsVisibleTo Include="XylemUI.Desktop" />` を外し、`XylemUI.Desktop.csproj` から Platform.Windows への `ProjectReference` を外す（Rendering.D3D11 への `ProjectReference` は、Desktop のコードが D3D11 の型を使わなくなった 4a で外した。PR #937 のレビュー）
-     - Rendering.D3D11 から Platform.Windows への `InternalsVisibleTo` は足さない。ホストが使う `D3D11Renderer` のメンバー（`Create`・`Resize`・`TextRendering`・`FrameLatencyWaitableObject`・`TryReadLastRefresh`・`RefreshRate`・`Dispose`）はどれも public で、`IRenderTarget` は Core の型で、Platform.Windows には Core の `InternalsVisibleTo` がある
+     - Rendering.D3D11 から Platform.Windows への `InternalsVisibleTo` は足さない。ホストが使う `D3D11Renderer` のメンバー（`Create`・`Resize`・`TextRendering`・`FrameLatencyWaitableObject`・`TryReadLastRefresh`・`RefreshRate`・`Dispose`）はどれも public で、`IRenderTarget` は Core の型で、Platform.Windows には Core の `InternalsVisibleTo` がある。行 MW1 の 1 つ目の PR が、internal の `D3D11DeviceResources` を使うために足した（§6.0.1「デバイスの共有の物」）
      - Platform.Windows と Rendering.D3D11 に `[assembly: SupportedOSPlatform("windows10.0.22000")]` を付け（版は §1 の最も古い Windows。Issue #897 でオーナーが決定）、CA1416 で、ほかの OS から Windows の API に届く呼び出しが無いことを確かめる。NU1201 も確かめる
 
 **4a の形（Issue #928 でオーナーが決定）:**
@@ -81,8 +81,8 @@ OS ごとの機能（窓、ループ、フレームの時計、描画、文字�
 - **PR 5 までの OS の設定（PR 5、Issue #945 で替えた）:** 4a と行 LC2 の実装の 3 つ目では、設定はまだ窓ごとの値（`Win32Window` の `ReducesMotion`・`TextEditing`・`UiLanguages`・`Use24HourFormat`）で、`Win32PlatformWindow.Attach` が今の値を木に渡し、変わった知らせを窓の核（`SetSystemLocales`・`SetUse24HourFormat`）につないでいた。最初の `Mount` に渡す OS の言語と 24 時間表示は、具体のホストの internal のメンバー（`Win32PlatformApp.UiLanguages`・`Use24HourFormat`。開いている窓が読んだ値）から読んでいた。PR 5 で、アプリの段の 1 つのオブジェクト（`IPlatformSettings`。Windows は `Win32PlatformSettings`）に替え、これらの値、知らせ、つなぎ、internal のメンバー、窓の核の 2 つのメソッド、`Mount` の 2 つの引数を外した。今の形は下の「機能ごとの置き場所」の「OS の設定」である
 - **窓の核の寿命:** 窓の核は `Connect` から窓とアトラスを持ち（`Connect` が引数の null を確かめた後に投げた時も持つ）、自分の `Dispose` で、フレームを取り消し、根を捨て、窓、アトラスの順に捨てる。`WindowClosed` はフレームを取り消し、根を捨て、`Closed` を上げる。`DisposeRoot` はフレームを取り消さない。`HeadlessApp.AssertNoLeakedScopes` は根を捨てた後に、残ったフレームを回すためである
 - **`Connect` と `Mount` は 1 回ずつ:** `Mount` は `Connect` の後に呼ぶ。2 回目の呼び出し（1 回目が始まった後に投げた時も）と、`Connect` の前の `Mount` は `InvalidOperationException` を投げ、窓もアトラスも受け取らず、根の関数も呼ばない。2 回目を通すと、設定の知らせを 2 度たどり、1 つ目の窓と根の Scope を誰も捨てなくなる（PR #948 のレビュー）。`Connect` は引数の null を、`Mount` は外観を確かめた後に始まり、確かめで投げた時はやり直せる
-- **開いている窓の数え方:** 2 つ目の `OpenWindow` を投げる間の「開いている」は、窓を捨てるまでを言う。時計をタイマーに戻すのは窓の `Dispose` だからである（Issue #928 でオーナーが決定）
-- **本物の窓のテスト:** `XylemApp.Run` と同じ作る順（`XylemApp.OpenWindow`）を通す。テストのホスト（`XylemUI.Desktop.Tests` の `TestHost`）は Windows の窓（`Win32PlatformWindow`）を WARP で開き、2 つ目の窓を確かめず、ディスパッチャ、`SynchronizationContext`、OLE を置かない（行 PL1 の前の `DesktopWindow` と同じ。Issue #928 でオーナーが決定）。フォントの提供者はテストのホストが持ち、テストの窓（`TestWindow`）がホストを持って、`TextContext` の後に捨てる（Issue #959）
+- **開いている窓の数え方:** 2 つ目の `OpenWindow` を投げる間の「開いている」は、窓を捨てるまでを言う。時計をタイマーに戻すのは窓の `Dispose` だからである（Issue #928 でオーナーが決定）。行 MW1 の 1 つ目の PR で投げるのをやめ、この数え方は無くなった
+- **本物の窓のテスト:** `XylemApp.Run` と同じ作る順（`XylemApp.OpenWindow`）を通す。テストのホスト（`XylemUI.Desktop.Tests` の `TestHost`）は Windows の窓（`Win32PlatformWindow`）を WARP で開き、ディスパッチャ、`SynchronizationContext`、OLE を置かない（行 PL1 の前の `DesktopWindow` と同じ。Issue #928 でオーナーが決定）。フォントの提供者はテストのホストが持ち、テストの窓（`TestWindow`）がホストを持って、`TextContext` の後に捨てる（Issue #959）
 
 ```csharp
 // XylemUI.Core（src/XylemUI.Core/Platform/、internal。ホストには InternalsVisibleTo で見せる）
@@ -105,7 +105,7 @@ internal interface IPlatformApp : IDisposable
     // IPlatformWindow.Show で見せる（Issue #907）。窓が開いている間にもう 1 つ開くと InvalidOperationException（2 つ目の窓は行 MW1）
     // titleBar（実装の PR 1）と backdrop（PR 4）は行 TB1 で足す（§6.0.2）。窓を作る時に決まり、開いた後は変わらない。行 MW1 の WindowSpec がこの 2 つも持つ
     // 型 TitleBarKind と WindowBackdrop は §6.0.2 の決定（PR #1012 の問い 1・2）
-    IPlatformWindow OpenWindow(WindowCore core, string title, float width, float height, TitleBarKind titleBar, WindowBackdrop backdrop);
+    IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec);   // WindowSpec は §6.0.1「変わる契約」
 
     int Run();                                // Quit まで、OS のメッセージ・取り出し・フレームを回す。戻り値は Quit の値
     void Quit(int exitCode);                  // UI スレッドから
@@ -163,8 +163,8 @@ internal interface IPlatformWindow : IDisposable
 
     // 行 TB1 で足す（§6.0.2「変わる契約」）。窓の核が Connect で 1 回読み、WindowControls と WindowSurface に渡す
     // どの欄も §6.0.2 の決定（PR #1012 の問い 1・2・9・10・11）。UsesMica は実装の PR 4、ほかは PR 1
-    string Title { get; }                 // OpenWindow の title
-    TitleBarKind TitleBar { get; }        // OpenWindow の titleBar
+    string Title { get; }                 // WindowSpec.Title
+    TitleBarKind TitleBar { get; }        // WindowSpec.TitleBar
     bool UsesMica { get; }                // backdrop が Mica で、OS が Mica を描ける（22621 から）。描けなければ false
     bool IsMaximized { get; }             // 今、最大化しているか。変わった時はホストが WindowCore.SetMaximized を呼ぶ
     void Minimize();                      // 決定（PR #1012 の問い 10）: WM_SYSCOMMAND の SC_MINIMIZE を積む（§6.0.2「窓の操作」）
@@ -234,7 +234,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow { }  // Win32Window�
 
 - **窓とその知らせ（ウィンドウの段）:** `IPlatformWindow`。Windows では `Win32PlatformWindow`（sealed）が `Win32Window` を持つ。OS の知らせ（ポインタ、キー、文字、活性化、可視性、タッチパッドの `GestureFrameNeeded`、OS からのドロップ、閉じた）は、`Attach` でホストが窓の核の `Input`・`Frames`・`WindowClosed` にデリゲートを 1 回だけ結んで渡す。行 PL1 の前の `DesktopWindow` の結び方を、4a でそのままホストに移した形で、知らせ 1 つの呼び出しは、その前と同じ 1 回である。知らせの型（`PointerInput`・`KeyInput`・`TextInput`）は Core の internal の型のままである。窓の核は sealed のクラスとして直に呼び、知らせのインターフェースは作らない
 - **ループ、ディスパッチャ、アプリの寿命（アプリの段）:** `IPlatformApp` の `Run`・`Quit`・`Wake`・`Dispatcher`。Windows では `Win32PlatformApp`（sealed）が今の `Win32MessageLoop`（静的。UI スレッドはプロセスに 1 つなので、ループごとの実装になる）を呼ぶ。OLE の初期化（§7「タッチとペン」の「COM の初期化」）は `XylemApp.Run` から `Win32PlatformApp` に移し、作る時に呼び、捨てる時に戻す。コールバックの例外は、Windows のホストが Core の `ErrorReporting` に渡す（行 ER1 で `Win32MessageLoop.CallbackExceptionHandler` を消した。§2.2.2「未処理の例外の行き先」）。最後の窓を閉じたらループを終える数え方は OS によらないので `XylemApp` に残し、`Quit` だけを契約で呼ぶ。行 MW1 で、数え方は Core の `AppCore` に移り、終わり方のモードに従う（§6.0.1「アプリが終わる時」）
-- **フレームの時計とスケジューラ（契約はウィンドウの段、Windows の実装はループごと）:** `IPlatformWindow.FrameScheduler`。Windows の窓は、ループの 1 つの `Win32FrameScheduler` を返す。スワップチェーンの待機オブジェクトを時計にする `Win32MessageLoop.SetFrameClock`（§2.11 の S7 と「遅く描き始めるフレーム」）は、ホストがレンダラを作った所で呼び、窓を捨てる時に、レンダラが待機オブジェクトを閉じる前に 0 に戻す。窓の核と `XylemUI.Desktop` は時計を見ない。今のスケジューラは時計を 1 つしか持たず、2 つ目の窓が開くと前の窓の時計を置き換えるので、窓が開いている間の 2 つ目の `OpenWindow` は投げる（上の「形の決まったこと」）。窓ごとの予約は行 MW1 で入れる（§6.0.1「フレームの段」）
+- **フレームの時計とスケジューラ（ウィンドウの段）:** `IPlatformWindow.FrameScheduler`。Windows の窓は、自分の `Win32FrameScheduler` を返す。ループは、すべての窓のスケジューラを `Win32FrameClocks` に集めて 1 回で待つ（§6.0.1「フレームの段」、行 MW1 の 1 つ目の PR）。スワップチェーンの待機オブジェクトを時計にする `Win32FrameScheduler.SetFrameClock`（§2.11 の S7 と「遅く描き始めるフレーム」）は、ホストがレンダラを作った所で呼ぶ。窓を捨てる時は、レンダラが待機オブジェクトを閉じる前に、スケジューラを `Win32FrameClocks` から外す。窓の核と `XylemUI.Desktop` は時計を見ない。`Win32MessageLoop.FrameScheduler` と `Win32MessageLoop.SetFrameClock` は、窓とレンダラを自分で作る物（`HelloWindow` のサンプル、レンダラのテスト、ベンチマークの直接の場面）のための、ループの自分のスケジューラである
 - **レンダラ、Present、同期のリサイズ（ウィンドウの段。ホストの中で組にする）:** 窓の核が見るのは `IRenderTarget`（`Draw`・`Present`）だけである。ホストが `D3D11Renderer` を作り（隠した窓の大きさで。窓を見せるのは最初のフレームの後、下の「作る順」）、窓のモニタの文字の描き方を渡す。`WM_SIZE` の同期の描画では、ホストがレンダラの大きさを変えてから、物理画素の大きさを倍率で割り、窓の核の `Resize(size, scale)` を呼ぶ（§2.11.1）。割る所はホスト（`Win32PlatformWindow` の `Render`。行 PL1 の前の `DesktopWindow.Render` と同じ）にあり、窓の核は `Win32Window.ScaleFactor` を読まない。`HeadlessApp` は今と同じく論理画素の大きさをそのまま渡す。ガード（`SynchronousRenderGuard`）に入るのは今どおり `Win32Window` である
 - **グリフのラスタライザとアトラス（アプリの段）:** `IPlatformApp.CreateRasterizer`。呼ぶたびに新しいラスタライザを返す。`XylemApp.OpenWindow` はこれを窓のアトラスに渡し、アトラスは UI スレッドで自分とワーカーの分を作り、自分の `Dispose` で捨てる。`HeadlessApp` はレンダラが作った 1 つをアトラスに渡し、アトラスはそれを捨てないので、アプリがアトラスの後、レンダラの前に捨てる（6 つ目の実装の PR、Issue #959）。アトラスは OS によらない CPU のページで、レンダラが `DirtyRegions` を読んで送る（§5.0.3）ので、契約は要らない。アトラスは今と同じく窓ごとに 1 つで、窓の核が持つ。複数のレンダラでの共有は、行 MW1 が行 P10 から引き取り、Todo の sample を 2 つと 4 つ開いて測ってから決める（§6.0.1「デバイス、アトラス、資源」）
 - **フォントの提供者（アプリの段）:** `IPlatformApp.Fonts`。`XylemApp.Run` が UI スレッドに 1 つの `TextContext` を作って窓の核に渡し、ループを抜けたら捨てる。提供者はホストが作る時に作り、捨てる時に捨てる（Windows は `Win32PlatformApp` の `DirectWriteFontProvider`。OLE を初期化する前に作るので、作れなければ何も戻さなくてよい）。`TextContext` はホストより先に捨てるので、捨てた提供者を読む物は残らない。4a（Issue #928）から 5 つ目の実装の PR までの `XylemApp.Run` は、`DirectWriteFontProvider` を 1 回の走りに 1 つ直に作り、それで `TextContext` を作って、ループを抜けたら窓の核の後に捨てていた（行 PL1 の前は、`DesktopWindow` が窓ごとに作っていた）。提供者を `IPlatformApp.Fonts` から引くのは 6 つ目の実装の PR（Issue #959）からである。窓が 1 つの間は、振る舞いは変わらない
@@ -629,7 +629,7 @@ sequenceDiagram
 
 #### フレームの段（ループ 1 つで窓がいくつも）
 
-- **契約:** スケジューラの契約は窓ごと（`IPlatformWindow.FrameScheduler`）、Windows の実装はループごと（行 PL1、§2.11「スケジューラの単位」）。行 MW1 は、Windows の 1 つの `Win32FrameScheduler` の中に、窓ごとの項目（保留のコールバック、時計の待機オブジェクト、最後のフレームが Present したか、余った合図の数、遅く描き始めるためのタイマー）を持たせる。今は 1 つずつしか持たないので、2 つ目の窓の `RequestFrame` が前の窓のコールバックを置き換え、片方を閉じると時計が両方で止まる
+- **契約:** スケジューラの契約は窓ごと（`IPlatformWindow.FrameScheduler`）、Windows の実装はループごと（行 PL1、§2.11「スケジューラの単位」）。行 MW1 は、窓ごとの項目（保留のコールバック、時計の待機オブジェクト、最後のフレームが Present したか、余った合図の数、遅く描き始めるためのタイマー）を持つ。`Win32FrameScheduler` がその窓 1 つの項目で、ループの `Win32FrameClocks` が項目を束ね、待つ物を集め、結果を渡す。行 MW1 の前は、ループに `Win32FrameScheduler` が 1 つで、項目を 1 つずつしか持たないので、2 つ目の窓の `RequestFrame` が前の窓のコールバックを置き換え、片方を閉じると時計が両方で止まる
 - **時計（MW1-d、PR #921 でオーナーが決定）:** 窓ごとに自分のスワップチェーンの待機オブジェクトを時計にする。ループは、フレームを頼んでいる窓の待機オブジェクト（遅く描き始める待ちの間はその窓のタイマー、Present しなかった後は S3 のタイマー）を、メッセージと一緒に 1 回の `MsgWaitForMultipleObjectsEx` で待つ。窓 1 つが同時に待つ物は 1 つなので、待つ物の数は頼んでいる窓の数と同じである
   - 理由: §2.11 の「遅く描き始めるフレーム」は、窓のスワップチェーンのフレーム統計から次のリフレッシュを求め、主ディスプレイの時刻を返す DWM の `DwmGetCompositionTimingInfo` を、60 Hz のパネルの上の窓と合わないとして退けた。リフレッシュレートの違う 2 つのモニタに窓を置くと、1 つの時計では片方の窓の測った契約（Present から表示まで、取りこぼし、入力から表示まで）が守れない
   - 比べた 3 つは、どれも 1 つの時計ですべての窓を回す。GPUI は vsync のスレッド 1 つが `DwmFlush` で待ち（`crates/gpui_windows/src/vsync.rs` 30〜59 行目）、リフレッシュのたびにすべての窓を無効にする（`crates/gpui_windows/src/platform.rs` 437〜493 行目）。Flutter 3.47.8 の Windows のエンジンは vsync の待ちを 1 つ持ち（`engine/src/flutter/shell/platform/windows/flutter_windows_engine.cc` 415〜418・717〜723 行目）、1 回の `drawFrame` がすべての描画のビューを描く（`packages/flutter/lib/src/rendering/binding.dart` 691〜702 行目）。Avalonia は描く時計を 1 つ持ち（`src/Windows/Avalonia.Win32/Win32Platform.cs` 88 行目）、描くループと Compositor もプロセスに 1 つである（同 99・137〜138 行目）。ここが窓ごとに分けるのは、上の理由で、測った契約がスワップチェーンごとだからである
@@ -645,12 +645,13 @@ sequenceDiagram
 
 #### デバイス、アトラス、資源
 
-- **デバイス:** Windows のホストのアプリの段（`Win32PlatformApp`）が、D3D11 のデバイスと即時のコンテキストを 1 組持ち、窓ごとのレンダラはそれを借りてスワップチェーンを作る。作る時は最初の窓を開く時（`XylemApp.Run` の中）で、捨てる時は最後の窓とループの後である。WARP への切り替え（§5.0）はデバイスを作る時の 1 回で、全部の窓が同じアダプタで描く。GPUI も DirectX のデバイスをプラットフォームに 1 つ持ち（`crates/gpui_windows/src/platform.rs` 100・413〜420 行目）、全部の窓に渡す（319 行目）。Flutter はエンジンに `egl::Manager` を 1 つ持つ（`flutter_windows_engine.h` 461 行目）。即時のコンテキストは UI スレッドだけが使うので、鍵は要らない。`D3D11Renderer.Render` は、毎フレーム、使う状態を全部結び直すので、2 つのレンダラが 1 つのコンテキストを交互に使っても、前の窓の状態は残らない
+- **デバイス:** Windows のホストのアプリの段（`Win32PlatformApp`）が、D3D11 のデバイスと即時のコンテキストを 1 組持ち、窓ごとのレンダラはそれを借りてスワップチェーンを作る。作る時は最初の窓を開く時（`XylemApp.Run` の中）で、捨てる時は最後の窓とループの後である。WARP への切り替え（§5.0）はデバイスを作る時の 1 回で、全部の窓が同じアダプタで描く。2 つ目からの窓のレンダラを作れない時は、WARP に変えず、`OpenWindow` が投げる（§5.0.2「作る時の WARP への切り替え」、PR #1652 でオーナーが決定）。GPUI も DirectX のデバイスをプラットフォームに 1 つ持ち（`crates/gpui_windows/src/platform.rs` 100・413〜420 行目）、全部の窓に渡す（319 行目）。Flutter はエンジンに `egl::Manager` を 1 つ持つ（`flutter_windows_engine.h` 461 行目）。即時のコンテキストは UI スレッドだけが使うので、鍵は要らない。`D3D11Renderer.Render` は、毎フレーム、使う状態を全部結び直すので、2 つのレンダラが 1 つのコンテキストを交互に使っても、前の窓の状態は残らない
 - **デバイスの共有の物（シェーダと状態）:** デバイスを借りるだけでは、2 つ目の窓でもコンパイルが走る。今の `D3D11Renderer` は、作るたびに頂点シェーダと入力の並び（`CreateVertexShader`）、9 つのピクセルシェーダ（`CreatePixelShader`。中で `D3DCompile`）、変種のシェーダの裏のコンパイル（`StatedShaders.Start`）、サンプラー、2 つのブレンドの状態を作り、レンダラの欄に持つ（`src/XylemUI.Rendering.D3D11/D3D11Renderer.cs` 181〜198 行目）。2 つ目の窓を開く時に、もう 1 度約 0.6 秒（行 C0 までの実行時のコンパイル、§2.13「ウィンドウ」）を払わないことが要件なので、これらを、Rendering.D3D11 の internal sealed の `D3D11DeviceResources` に移す
   - 持つ物: デバイスと即時のコンテキスト、頂点シェーダと入力の並び、9 つのピクセルシェーダ、`StatedShaders`、トリリニアのサンプラー、通常と ClearType のブレンドの状態。どれも作った後に変えない物である
   - レンダラに残す物: スワップチェーン、描き先、`_targetConstants`、インスタンスと行のバッファ（`RowBuffer`）、層の pool、画像のテクスチャ、オフスクリーンのテクスチャ。窓の大きさか中身で変わる物である
   - 持ち主: `Win32PlatformApp` が最初の窓を開く時に作り、最後のレンダラを捨てた後、ループの後に捨てる。レンダラは借りるだけで、解放しない。テストとベンチマークがレンダラだけを作る形（`D3D11Renderer.Create` に共有の物を渡さない）は、レンダラが自分の `D3D11DeviceResources` を作って持ち、捨てる時に一緒に捨てる
-  - 見せ方: `D3D11DeviceResources` は Rendering.D3D11 の internal の型で、持ち主の `Win32PlatformApp` は Platform.Windows にある。今の `XylemUI.Rendering.D3D11.csproj` の `InternalsVisibleTo` は、`XylemUI.Rendering.D3D11.Tests`・`XylemUI.E2E`・`XylemUI.Desktop.Tests`・`XylemUI.Testing.D3D11` の 4 つで、Platform.Windows は無い（18〜24 行目）。そこで、`<InternalsVisibleTo Include="XylemUI.Platform.Windows" />` を足し、`D3D11DeviceResources.Create(bool useWarp)` と、それを受ける internal の多重定義 `D3D11Renderer.Create(D3D11DeviceResources shared, nint window, int width, int height)` を足す。公開の `D3D11Renderer.Create(nint window, int width, int height, bool useWarp = false)`（368 行目）は、公開のメンバーの引数に internal の型を置けないので、そのまま残し、自分の共有の物を作る形になる。§6.0 は行 PL1 の 7 つ目の PR について「Rendering.D3D11 から Platform.Windows への `InternalsVisibleTo` は足さない」と書く。理由は、その時ホストが使う `D3D11Renderer` のメンバーがどれも public だからである。行 MW1 の 1 つ目の PR は、internal の `D3D11DeviceResources` を使うので、これを足す。§6.0 のその文は PL1 の 7 つ目の PR の範囲の話で、MW1 の 1 つ目の PR が足した時に「行 MW1 で足した」と書き足す
+  - 見せ方: `D3D11DeviceResources` は Rendering.D3D11 の internal の型で、持ち主の `Win32PlatformApp` は Platform.Windows にある。今の `XylemUI.Rendering.D3D11.csproj` の `InternalsVisibleTo` は、`XylemUI.Rendering.D3D11.Tests`・`XylemUI.E2E`・`XylemUI.Desktop.Tests`・`XylemUI.Testing.D3D11` の 4 つで、Platform.Windows は無い（18〜24 行目）。そこで、`<InternalsVisibleTo Include="XylemUI.Platform.Windows" />` を足し、internal の `D3D11Renderer.CreateFirst(…, out D3D11DeviceResources)` と `D3D11Renderer.Create(D3D11DeviceResources shared, nint window, int width, int height, bool composed)` を足す。最初の窓は `CreateFirst` で開き、共有の物とその窓のレンダラを一緒に作る。ハードウェアで作れなければ、どちらも放して WARP で作り直すためである（§5.0.2）。2 つ目からの窓は `Create` で共有の物を借りる。`Win32PlatformApp` では `Win32Graphics` がこの 2 つを選ぶ。公開の `D3D11Renderer.Create(nint window, int width, int height, bool useWarp = false)`（368 行目）は、公開のメンバーの引数に internal の型を置けないので、そのまま残し、自分の共有の物を作る形になる。§6.0 は行 PL1 の 7 つ目の PR について「Rendering.D3D11 から Platform.Windows への `InternalsVisibleTo` は足さない」と書く。理由は、その時ホストが使う `D3D11Renderer` のメンバーがどれも public だからである。行 MW1 の 1 つ目の PR は、internal の `D3D11DeviceResources` を使うので、これを足す。§6.0 のその文は PL1 の 7 つ目の PR の範囲の話で、MW1 の 1 つ目の PR が足した時に「行 MW1 で足した」と書き足す
+  - 借りるレンダラを捨てる時: 自分の物を放した後、即時のコンテキストの `ClearState` と `Flush` を呼ぶ。D3D11 は物を遅れて壊すので、`Flush` しないと、放したスワップチェーンがデバイスの次の `Flush` まで残る。フリップのスワップチェーンは HWND に 1 つしか付かないので、残ると同じ窓に作り直せない（Microsoft の `ID3D11DeviceContext::Flush` の頁の「Deferred Destruction Issues with Flip Presentation Swap Chains」）。行 MW1 の前は、デバイスも一緒に捨てていた。テストで、開いて閉じるのを繰り返しても、生きている物の数が増えないことを確かめる
   - `StatedShaders` を止める者: `StatedShaders` は変種のシェーダを裏のスレッドで作り、今はレンダラの `Dispose` が `Abandon` で止める（`D3D11Renderer.cs` 520 行目、2634〜2641 行目）。共有にした後は、`D3D11DeviceResources` の `Dispose` が `Abandon` を呼び、レンダラの `Dispose` は呼ばない。レンダラが 1 つ閉じても、ほかの窓の変種のシェーダは作り続ける。自分の共有の物を持つレンダラ（上のテストとベンチマークの形）は、捨てる時にその共有の物を捨てるので、今と同じく `Abandon` が走る
   - デバイスの喪失（行 R1）: 共有の物はどれもデバイスの子なので、デバイスと一緒に 1 度作り直し（古い `StatedShaders` は `Abandon` する）、各レンダラは作り直した物を借り直す
   - 確かめ方: 2 つ目の窓を開く時間（下の「測ること」）に、`D3DCompile` の呼び出しが 0 回であることを、レンダラを 2 つ作るテストで数える
@@ -693,11 +694,11 @@ sequenceDiagram
 
 行 MW1 の実装の PR が、行 PL1 で入れた契約（§6.0 のコード）を次のように変える。どれも internal で、行 PL1 の 7 つの PR の後に入れる。行 PL1 の PR は変えない（PL1 は Windows の振る舞いを変えない約束で、2 つ目の `OpenWindow` を投げるまま終える）。
 
-- `IPlatformApp.OpenWindow(WindowCore core, WindowSpec spec, IPlatformWindow? owner)`: 窓が開いている間の 2 つ目を投げるのをやめる。窓は今どおり隠して作り、`IPlatformWindow.Show` で見せる（Issue #907 で `show` の引数を外した）。`WindowSpec` は題・論理画素の大きさ・位置（null なら一番上の窓は OS の既定、持ち主のある窓は持ち主の中央）・状態と、行 TB1 のタイトルバーと背景（§6.0.2、PR #1012 の問い 1・2 で決定。行 TB1 が先に入るので（問い 24）、その時の `OpenWindow` の 2 つの引数）を持つ internal の値で、`WindowOptions` と `OwnedWindowOptions` から作る。`owner` が null でなければ、持ち主のある窓として作る（Win32 は持ち主の HWND を親に渡す）。行 MW1 の 1 つ目の PR
+- `IPlatformApp.OpenWindow(WindowCore core, WindowSpec spec, IPlatformWindow? owner)`: 窓が開いている間の 2 つ目を投げるのをやめる。窓は今どおり隠して作り、`IPlatformWindow.Show` で見せる（Issue #907 で `show` の引数を外した）。`WindowSpec` は題・論理画素の大きさ・位置（null なら一番上の窓は OS の既定、持ち主のある窓は持ち主の中央）・状態と、行 TB1 のタイトルバーと背景（§6.0.2、PR #1012 の問い 1・2 で決定。行 TB1 が先に入るので（問い 24）、その時の `OpenWindow` の 2 つの引数）を持つ internal の値で、`WindowOptions` と `OwnedWindowOptions` から作る。`owner` が null でなければ、持ち主のある窓として作る（Win32 は持ち主の HWND を親に渡す）。行 MW1 の 1 つ目の PR。1 つ目の PR の `WindowSpec` は題・大きさ・タイトルバー・背景だけを持ち、引数の `owner` も無い。位置と状態は、それを使う 2 つ目の PR が、`owner` は 3 つ目の PR が足す（使われない口を先に置かない）
 - `IPlatformApp.WindowAt(Vector2 screenPoint)`（物理画素の画面の座標）: その点の一番上のアプリの窓の核を返し、無ければ null。Win32 は `WindowFromPoint` と `GetAncestor(GA_ROOT)` で引き、自分の窓の表で窓の核に直す。4 つ目の PR
 - `IPlatformWindow` に `Activate()`、`Destroy()`、`ClientToScreen(Vector2)`・`ScreenToClient(Vector2)`（物理画素）を足す。`RequestClose()` は、今どおり利用者の閉じる操作と同じ要求（`WM_CLOSE`）を出す。`Activate` と `Destroy` は 2 つ目の PR、座標の 2 つは 4 つ目の PR
 - `WindowCore` に `CloseRequested()`（ホストが `WM_CLOSE` で呼ぶ）を足し、`AppCore` に窓を登録する入口を足す。2 つ目の PR
-- Windows のホストの中: `Win32FrameScheduler` を窓ごとの項目に、`Win32MessageLoop.SetFrameClock` を窓を指す形にし、ループが待つ物を窓ごとに集め、窓ごとの期限の最も早いものをタイムアウトにする。シェーダと状態を `D3D11DeviceResources` に移し、`D3D11Renderer.Create` にそれを渡す（上の「デバイスの共有の物」）。1 つ目の PR
+- Windows のホストの中: `Win32FrameScheduler` を窓ごとの項目にし、時計は窓のスケジューラの `SetFrameClock` で渡し、`Win32FrameClocks` がループの待つ物を窓ごとに集め、窓ごとの期限の最も早いものをタイムアウトにする。シェーダと状態を `D3D11DeviceResources` に移し、`D3D11Renderer.Create` にそれを渡す（上の「デバイスの共有の物」）。1 つ目の PR
 - 変えないもの: `IPlatformSettings`（アプリの段に 1 つのまま）、`IClipboardBackend`（アプリの段に 1 つのまま。持ち主は窓の数によって変わらず、§6.0 が名指す窓である。今はループのメッセージ専用の窓で、行 PL1 の PR 4a（Issue #928）が、クリップボードだけのメッセージ専用の窓に移す。どちらの PR が先に入っても、行 MW1 は持ち主に触れない）、`IAccessibilityBridge`（窓ごと）、`ITextInputPlatform`（窓ごと）
 - TSF: `TsfTextInput` は窓ごとに `ITfThreadMgr` を作って活性化する。同じスレッドで 2 回活性化した時の振る舞いは確かめていない（`a11y-multiwindow.md` の MW-Q9 の記録）。2 つ目の PR の本物の窓のテストで、欄を持つ窓を 2 つ開き、両方で IME の変換が確定することを確かめる
 
@@ -780,7 +781,7 @@ public sealed class HeadlessWindow
 
 #### 実装の PR
 
-行 MW1 の実装は次の 5 つに分け、この順に入れる。行 PL1 の 7 つの PR の後で、行 G1 の後に始める（行 MW1 の文）。どの PR も単独で入れられ、公開の機能を半分だけ出さない。
+行 MW1 の実装は次の 5 つに分け、この順に入れる。行 PL1 の 7 つの PR の後で、1 つ目と 2 つ目は今、3 つ目から 5 つ目は行 G1 の後に始める（オーナーが決定、Issue #1630。行 D6 の OS の終了・トレイ・通知が、2 つ目の PR を待つため）。どの PR も単独で入れられ、公開の機能を半分だけ出さない。
 
 1. **ループの中の窓ごとのフレームと、プロセスに 1 つのデバイス（公開の API は変えない）:** `Win32FrameScheduler` の窓ごとの項目と、ループが待つ物を集めること、窓ごとのタイマーと期限、`Win32PlatformApp` のデバイスと `D3D11DeviceResources` をレンダラが借りること、`AppCore` とアプリの根の Scope（`AppCore.Current` の置き換えと戻し）、`IPlatformApp.OpenWindow` の 2 つ目を投げるのをやめること。テスト: 本物の窓（`XylemUI.Platform.Windows.Tests`、テストから internal の口で窓を 2 つ開く）で、2 つの窓が両方フレームを受けること、片方を閉じてももう片方の時計が動き続けること、2 つのレンダラが 1 つのデバイスを使い、2 つ目で `D3DCompile` が 0 回であること、Present しない窓の 50 ms の期限が、ほかの窓が動いていても期限どおりに回ること。スケジューラの層のテストで、62 の窓が頼んでいても 2 回の待ちのうちに全部が回ること（窓に使える待つ物は 61、行 R1 の 2 つのイベントの後）。層 2 で、`AppCore` のアプリの根と窓の根の親子。測る: 1 つの窓が main と変わらないこと、2 つ目の窓を開く時間、2 つの窓のフレームの間隔、アトラスの測定（決定はオーナー）
 2. **一番上の窓の公開の API とヘッドレス:** `XylemApp.OpenWindow`・`Windows`・`Run` の 2 つ目の形・`Quit`・`Provide`・`OnAction`、`WindowHandle`、`WindowOptions` の Core への移動と位置・状態（全画面の入り方と出方、`WindowHandle.Placement` と `PlacementChanged`、`HeadlessWindow.Placement` と `MoveTo`、`HeadlessOptions.Screen`、`WindowHandle.SetState`）、`AppOptions` と `QuitMode`、`WM_CLOSE` から `Closing` への道、`Activate`、`HeadlessApp.Windows`・`OpenWindow`・`ExitCode`・`HeadlessWindow`。テスト: 上の「ヘッドレス」のうち持ち主のある窓とドラッグを除くもの、本物の窓で `WM_CLOSE` の取り消し、2 つの窓の IME の確かめ。サンプル: Todo に「新しい窓」の動作を足す
@@ -814,7 +815,7 @@ public sealed class HeadlessWindow
 1. **当たり判定:** `WM_NCHITTEST` のたびに、メッセージの点で最後の表示リストを試す。スパイクでは、`WM_NCHITTEST` は窓の上でマウスを動かす間に、40 秒の平均 15.0 回/秒、最大の秒で 109 回（1 つのマウスの 1 回の走らせ方。マウスの報告の速さは記録していない）で、10,101 個の当たりの一覧を後ろから試す答えは、実際のメッセージの中で p50 10.6 µs、p99 25.9 µs、最大 72.8 µs、割り当て 0 B だった。答えの数 580 回は、598 回の `WM_NCHITTEST` から、上の帯で答えた 12 回とクライアントの外で `DefWindowProc` に渡した 6 回を引いた数で、p99 はその上位 1%（約 6 回）から出た値である。109 回/秒は観測した最大で、最悪の場合ではない。1,000 Hz のマウスの動きがまとまらずに届くとした上限でも、p50 で 1 秒の 1.06% である（スパイクの記録の「1. 秒あたりの `WM_NCHITTEST`」と「2. 1 回の答えの時間と割り当て」）。1 回の答えの最大が 60 Hz の 1 フレームの 1% 未満（167 µs 未満）、という基準は、数を見た後に置き、オーナーが PR #1010 で確かめた（記録の「設計への意味」）
 2. **右クリックのメニュー:** 棒（`HTCAPTION`）の右クリックでは、ホストが自分でシステムメニューを出す（`GetSystemMenu`、`TrackPopupMenu`、`WM_SYSCOMMAND`）。スパイクでは、`WM_NCRBUTTONUP` が届いても `DefWindowProc` はメニューを出さず、窓が自分で `GetSystemMenu` と `TrackPopupMenu` を呼ぶと出た。1 巡目の 5 のうち、右クリックだけをこれで改めた
 3. **ボタンの入力:** ボタンの上のマウス・タッチ・ペンは、木のポインタの入力に作り直し、部品のクリックで働かせる。閉じるは `WM_CLOSE` を通り、行 MW1 の閉じる問い（§6.0.1「閉じる順と取り消し」）を通る
-4. **Mica:** Mica の窓は、DirectComposition の premultiplied のスワップチェーンで描く。ほかの窓は今の不透明のスワップチェーンのままにする。すべての窓を DirectComposition に移すかは、実装の PR 4（PR #1082）が測った後に、移さないと決めた（下の「すべての窓を DirectComposition にするか」、決定（Issue #995 の問い 6）、2026-12-06）。22621 より前の Windows では単色にする（§1、§13.2）。スパイクでは、GDI の窓で Mica の素材は出たが、透明度を持たない GDI の文字とボタンはその上で読めなかった（スパイクの記録の「7. Mica（GDI で描いた窓）」）
+4. **Mica:** Mica の窓は、DirectComposition の premultiplied のスワップチェーンで描く。ほかの窓は今の不透明のスワップチェーンのままにする。すべての窓を DirectComposition に移すかは、実装の PR 4（PR #1082）が測った後に、移さないと決めた（下の「すべての窓を DirectComposition にするか」、決定（Issue #995 の問い 6）、2026-12-06）。例外は、WebView を初めて置いた窓だけである（§5.0.6）。22621 より前の Windows では単色にする（§1、§13.2）。スパイクでは、GDI の窓で Mica の素材は出たが、透明度を持たない GDI の文字とボタンはその上で読めなかった（スパイクの記録の「7. Mica（GDI で描いた窓）」）
 5. **a11y:** 棒は役 `TitleBar`（`main` にある値。行 AX1 の PR #896 が §4.4.1 で足した）、名前は窓の題。ボタンの名前は行 LC4 の辞書から読み、最大化のボタンは最大化の間「元に戻す」に名前を変える。ボタンは Tab で止まらない
 6. **大きさと状態:** 棒の高さは部品のレイアウトで決まる。上のリサイズの帯の厚さは、窓の DPI で読む（GPUI の形）。非活性の色はテーマのトークンで決める。全画面の間は OS の既定の扱いに戻す。右から左の並びは行 P03b で決める
 7. **スパイクで流していない項目:** 4（150% の `DWMWA_CAPTION_BUTTON_BOUNDS`）、5（縁と角の見た目）、9（`HTCAPTION` を押したまま止めた時の止まり）、10（タッチとペン）は、実装の PR の確かめに回す（下の「確かめ方」）
@@ -894,6 +895,7 @@ public static class ElementExtensions
 - **当たるノード:** 今のポインタの当たり（`WindowInput.HitAt`、`src/XylemUI.Core/Input/WindowInput.cs` 1512〜1526 行目）と同じものを使う。開いたポップアップの一覧を前から試し（`HitPopups`）、無ければ窓の表示リストを後ろから試し（`DisplayList.HitTestAt`、`src/XylemUI.Core/Rendering/DisplayList.Hits.cs` 100〜112 行目）、使えない（disabled）ノードは使えるいちばん近い祖先にする。使えない最大化のボタンの点は、祖先の棒の `Drag` に当たる
 - **歩き方（1 巡目の 3）:** 当たったノードから親へ歩く。ノードに印があれば、その印を返す。印が無く、操作できるノードなら null（クライアント領域）を返す。根を過ぎたら null を返す。ポップアップの中の点は、ポップアップの根で歩きが終わるので、印が無ければクライアント領域になる
 - **モーダルのポップアップ（決定（PR #1012 の問い 25））:** モーダルのポップアップの根は窓全体のヒット領域を書き（`BlocksPointer`、§7.3「閉じ方」）、手前から試されるので、上の歩きのままでは、モーダルが開いている間は棒の点がすべてポップアップの根に当たり、クライアント領域になる。窓を動かすこと、最小化、最大化、閉じるが、モーダルを閉じるまで効かない。そこで、当たったのがモーダルの根そのもので、しかも点が内容の箱の外（背景）にある時だけ、窓の表示リストを後ろから試し直し、当たったノードからの歩きで印（`Drag`・`Minimize`・`Maximize`・`Close`）が見つかればそれを返し、見つからなければ null を返すことである。理由は、OS のタイトルバーの窓では、窓の中のモーダル（§7.3 の、同じ窓の中に重ねるダイアログ）が開いていても、OS の棒で窓を動かし、最小化し、閉じられるためで、自前のタイトルバーの窓もそれに合わせる。閉じるは `WM_CLOSE` を通るので、行 MW1 からはアプリが `Closing` で取り消せる。この形では、ボタンの上の入力（下の「クライアント領域でない所の入力」）を木に渡す時も、モーダルの背景を越えてボタンに当てる必要があり、§7.3 の「後ろへの押下をすべて遮る」の例外になる。`Drag` だけを通す形（`HTCAPTION` は木に入力を渡さないので、§7.3 の規則を変えない）と、今の歩きのまま遮る形は採らない（`docs/design-decisions.md`「タイトルバー（行 TB1）」）。Avalonia の `ShowDialog` は持ち主の窓を OS の側で使えなくする（§7.3）が、それは別の窓のダイアログの場合で、窓の中のモーダルの時の Avalonia・GPUI の棒の振る舞いは確かめていない。WinUI の `ContentDialog` は、背景（smoke layer）を出している間、自前のタイトルバーのドラッグを止め、キャプションのボタンは残す（microsoft-ui-xaml `061fb6b0` の `dxaml/xcp/dxaml/lib/ContentDialog_Partial.cpp` 1052・1127・1438 行目）。これを確かめた上で、OS のタイトルバーの窓と同じく背景の上でもドラッグを効かせる形を保つ（決定（PR #1107 の問い 11、PR #1012 の問い 25 の問い直し、2026-12-06、[コメント](https://github.com/YUKIKEDA/XylemUI/pull/1107#issuecomment-7459174910)））
+  - 支援技術（Issue #1747 でオーナーが決定）: モーダルの間、窓の中身は支援技術に見せないが、最小化・最大化・閉じるのボタンは見せて、押せる（§4.4.1「モーダルの後ろ」）
   - ダイアログの面（決定（PR #1066 のレビューの O3）、2026-12-05、[コメント](https://github.com/YUKIKEDA/XylemUI/pull/1066#issuecomment-7437506880)）: 内容の箱の中の点は、面が自分の当たりを持たなくても押下を止め、null を返す。窓を埋めるモーダル（`PopupPlacement.Fill`）では、内容を入れる箱が押下を受けない（§7.3「ヒットテスト」）ので、ハンドラも `BlocksPointer` も無い面の上の点は根に当たり、背景と区別できない。根に当たったことだけで背景とみなすと、見えている面の押下が棒の下でドラッグ・最小化・閉じるになる。内容の箱は、レイアウトの矩形（内容を入れる箱の根の中の位置と、内容のその中の位置）を物理画素に直して比べる。OS のタイトルバーの窓では、ダイアログの面は OS の棒に重ならないので、面の上の押下が窓を動かすことは起きない。面の矩形を使わず、根に当たれば通す形は採らない（`docs/design-decisions.md`「タイトルバー（行 TB1）」）
   - 行 B7 の `Dialog`（決定（PR #1107 の問い 5、[PR #1107 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1107#issuecomment-7459069406)））: 背景がポップアップの最初の子で窓全体を覆うので、内容の箱として面（`PopupBlock.Surface`、§13.1「ダイアログとフライアウトの組」の「実装の 1 つ目で決めた細部」）を使う
 - **操作できるノード（決定（PR #1012 の問い 3））:** ポインタのハンドラのうち押下の種類（`PointerEventKind.Down`・`Up`・`Click`）を持つノードと、フォーカスを取るノード（`NodeInput.Focusable`）にする。ホバーだけのハンドラ（`Enter`・`Leave`・`Move`）、ホイールとタッチパッドのパン、カーソル、遮り（`BlocksPointer`）は、操作に数えない。題の文字にカーソルやホバーの見た目を付けても、窓を動かせるようにするためである。ハンドラの配列を前から見るだけで、割り当ては無い。Avalonia は入力を通す役をアプリが付け、GPUI は押下を木が使ったかで決めるので、どちらにもこの判定は無い
@@ -990,7 +992,7 @@ public sealed class WindowControls
 - **上がる条件:** Microsoft Learn の「For best performance, use DXGI flip model」と DirectX の devblog「DXGI flip model」は、DirectFlip と Independent Flip に上がる条件を hwnd のスワップチェーンについてだけ書く。`CreateSwapChainForComposition` のスワップチェーンが上がる条件は、どの頁にも無い（2026-12-06 に読んだ）。上の 2 行目は、条件を揃えて測っても上がらなかったことを示す
 - **遅く描き始める形:** §2.11「遅く描き始めるフレーム」は、Mica の窓でほとんど働かない。`IDXGISwapChain::GetFrameStatistics` が 600 フレームのうち 0〜66 回しか答えず、遅く描き始めたフレームは 42〜176 回だった（不透明の窓は 571〜591 回）。遅く描き始める時刻を合わせる時計を、ほかに 3 つ試した。`DwmGetCompositionTimingInfo`（主ディスプレイの時計）、窓のある出力で `IDXGIOutput::WaitForVBlank` を待つスレッド、`IDCompositionDevice::GetFrameStatistics`（合成器の時計）である。どれも、ほぼ毎フレーム遅く描き始め、中央値は 16.5〜20.3 ms に下がった。しかし、`frames 600` の取りこぼしは回によって 1〜232 回とばらつき、4 割近いフレームが合成に間に合わない回があった。`input-latency` の p95 は、どの回も 51.7〜54.2 ms に悪化した。余裕を 4 ms から 12 ms まで広げても、取りこぼしは減らなかった。時計を窓のある出力のものにしても変わらなかったので、主ディスプレイ（この機械では 59 Hz の仮想モニタ）との周期のずれは原因ではない。DWM が合成を始める位相が起動ごとに変わる、と見ているが、確かめていない。窓のある出力の `IDXGIOutput::GetFrameStatistics` は、窓のモードでは答えなかった。コンポジションのスワップチェーンの `GetContainingOutput` も失敗した。なので Mica の窓は、今の形（スワップチェーンの統計が答えた時だけ遅く描き始める）のままにする。新しい時計は不透明の窓を変えなかった（`WaitForVBlank` の時計で 13.4〜14.1 ms、p95 20.7〜20.9 ms）
 - **§11.3 との関係（決定（Issue #995 の問い 7）、2026-12-06、[Issue #995 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/995#issuecomment-7449465747)）:** Mica を選んだ窓は、§11.3 の Input-to-photon の目標の対象から外す。見た目と引き換えにする。既定の窓は `Solid`（不透明、Independent Flip）のままである
-- **すべての窓を DirectComposition にするか（2 巡目の 4。決める場所は決定（PR #1012 の問い 13））:** 移さない。DirectComposition は Mica を選んだ窓だけで使う（決定（Issue #995 の問い 6）、2026-12-06、同じコメント）。理由は上の「遅れ」の 2 行目である。不透明の窓を DirectComposition で描くと、入力から画面までが p50 で約 11.5 ms 延び、§11.3 の目標（中央値 20.0 ms 以下、p95 33.3 ms 以下）を外れる。比べたもののうち、Avalonia 12.1.4 と GPUI は、既定ですべての窓を合成で描く。Avalonia の `Win32PlatformOptions.CompositionMode` の既定は、WinUI Composition、DirectComposition、リダイレクトの面の順である（`src/Windows/Avalonia.Win32/Win32PlatformOptions.cs` 132〜135 行目）。GPUI（zed v1.25.3）は、環境変数 `ZED_DISABLE_DIRECT_COMPOSITION` の時だけ DirectComposition をやめる（`crates/gpui_windows/src/platform.rs` 249〜250 行目、`directx_renderer.rs` 135・174 行目の分かれ道）。Flutter の Windows の組み込みは、hwnd に結んだ EGL（ANGLE）の面に描く（flutter/flutter `f1b05b4` の `engine/src/flutter/shell/platform/windows/egl/manager.cc` 427・449〜450 行目の `Manager::CreateWindowSurface` が、`eglCreateWindowSurface` に hwnd を渡す。このファイルと `window_surface.cc` に DirectComposition は無い。ANGLE の中で DirectComposition を使うかは、この 2 つのファイルからは分からない）
+- **すべての窓を DirectComposition にするか（2 巡目の 4。決める場所は決定（PR #1012 の問い 13））:** 移さない。DirectComposition は Mica を選んだ窓だけで使う（決定（Issue #995 の問い 6）、2026-12-06、同じコメント）。例外は 1 つだけで、WebView を初めて置いた窓は、その時に自動で DirectComposition に移す（§5.0.6、2026-12-23 にオーナーが決定、[Issue #172 の記録](https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7993550979)）。その窓は、下の値のとおり §11.3 の入力から画面までの目標を外れるので、Mica の窓と同じく目標の対象から外す（§5.0.6 の決定 10、2026-12-23 にオーナーが決定、[Issue #172 の入力から画面までの記録](https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7996808806)）。移さない理由は上の「遅れ」の 2 行目である。不透明の窓を DirectComposition で描くと、入力から画面までが p50 で約 11.5 ms 延び、§11.3 の目標（中央値 20.0 ms 以下、p95 33.3 ms 以下）を外れる。比べたもののうち、Avalonia 12.1.4 と GPUI は、既定ですべての窓を合成で描く。Avalonia の `Win32PlatformOptions.CompositionMode` の既定は、WinUI Composition、DirectComposition、リダイレクトの面の順である（`src/Windows/Avalonia.Win32/Win32PlatformOptions.cs` 132〜135 行目）。GPUI（zed v1.25.3）は、環境変数 `ZED_DISABLE_DIRECT_COMPOSITION` の時だけ DirectComposition をやめる（`crates/gpui_windows/src/platform.rs` 249〜250 行目、`directx_renderer.rs` 135・174 行目の分かれ道）。Flutter の Windows の組み込みは、hwnd に結んだ EGL（ANGLE）の面に描く（flutter/flutter `f1b05b4` の `engine/src/flutter/shell/platform/windows/egl/manager.cc` 427・449〜450 行目の `Manager::CreateWindowSurface` が、`eglCreateWindowSurface` に hwnd を渡す。このファイルと `window_surface.cc` に DirectComposition は無い。ANGLE の中で DirectComposition を使うかは、この 2 つのファイルからは分からない）
 
 #### a11y（2 巡目の 5）
 
@@ -1207,8 +1209,8 @@ public sealed record TrayIconOptions(ImageSource Icon, string ToolTip)
 public sealed class TrayIcon
 {
     [UiThreadOnly] public bool IsAdded { get; }                                                   // 提案（オーナーの確認待ち）
-    [UiThreadOnly] public void SetIcon(ImageSource icon, ImageSource? highContrastIcon = null);   // 提案（オーナーの確認待ち）
-    [UiThreadOnly] public void SetToolTip(string toolTip);                                        // 提案（オーナーの確認待ち）
+    [UiThreadOnly] public void SetIcon(ImageSource icon, ImageSource? highContrastIcon = null);   // 決定、[Issue #164 のコメント 7996495756](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7996495756)
+    [UiThreadOnly] public void SetToolTip(string toolTip);                                        // 決定、[Issue #164 のコメント 7996495756](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7996495756)
     [UiThreadOnly] public void Remove();   // 2 回目は何もしない
 }
 ```
@@ -1235,10 +1237,10 @@ public sealed record AppOptions
 public static class XylemApp
 {
     [UiThreadOnly] public static bool ShowNotification(AppNotification notification);   // 出せなければ false（下の「権限の高いプロセス」）
-    [UiThreadOnly] public static void RemoveNotificationRegistration();                // 問い 8。HKCU の登録を消す。残っている通知も消すのは提案（オーナーの確認待ち）
+    [UiThreadOnly] public static void RemoveNotificationRegistration();                // 問い 8。HKCU の登録を消す。残っている通知も消すのは提案（オーナーの確認待ち）。上流の部品に同じ形は見つけていない
 }
 
-// 型の形（AppNotification と NotificationActivation）は提案（オーナーの確認待ち）
+// 型の名前（AppNotification と NotificationActivation）は決定、[Issue #164 のコメント 7996496481](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7996496481)。型の中の項目は提案（オーナーの確認待ち）
 public sealed record AppNotification(string Title, string Body)
 {
     public string Arguments { get; init; } = "";   // 押された時に NotificationActivated へ渡す文字列
@@ -1329,7 +1331,7 @@ internal sealed class LinuxPlatform : IPlatformApp   // §6.0。窓ごとの部�
 
 **ピクセルスナップ:** 分数スケールでは論理 float 矩形をそのまま GPU へ出すと 1px ボーダーの滲みや隣接コンテナ間の隙間（seam）が出る。責務は次で固定する。
 
-1. Layout 層: 論理ピクセル（float）のまま計算し、丸めない。
+1. Layout 層: 論理ピクセル（float）のまま計算し、丸めない（枠と区切り線の太さだけは、下の「枠と区切り線の太さ」のとおり丸める）。
 2. DisplayList / Renderer 層: 頂点を GPU バッファへ詰める直前（または SDF 内）で `round(logicalPos * scaleFactor) / scaleFactor` を適用する。
 3. テキスト: 行頭 X だけスナップし、文字の Advance はスナップしない。グリフの横の位置は ¼ 画素に丸め（サブピクセル位置、§5.0.3）、ベースラインは整数の画素に置く。
 
@@ -1341,9 +1343,26 @@ internal sealed class LinuxPlatform : IPlatformApp   // §6.0。窓ごとの部�
   - 矩形の辺は、logical × scale に最も近い画素に置く。上の 2 の「頂点を詰める直前に画素へ合わせる」は、表示リストに書くときに行う
   - **ちょうど中間（行 W2、2026-12-23 にオーナーが決定、[Issue #247](https://github.com/YUKIKEDA/XylemUI/issues/247)）:** 2 つの画素のちょうど中間に来た辺は、大きい方の画素に置く（$\lfloor x + 0.5 \rfloor$。262.5 は 263、−1.5 は −1）。WinUI のレイアウトの丸め（`XcpRound`）と Chromium の `LayoutUnit::Round` と同じである。整数の移動を足しても丸めの結果が変わらないので、画素で割り切れる大きさの箱は、0 をまたぐ所も含めて、どこに置いても同じ大きさになる
     - **使う所:** 矩形・図形・影・画像の辺、クリップとヒット領域の辺、文字の行の縦の位置、物理画素で渡したグリフの移動量、ウィンドウを作るときのクライアント領域の大きさ。箱は丸めてから移動を足し、文字の行は移動を足してから丸めるので、順によらない丸めでないと、1 画素のスクロールで文字と箱がずれる
-    - **使わない所:** グリフの横の位置（上の 3 の ¼ 画素）と、色のグリフ・白黒のグリフの横の位置は、GPUI と同じくゼロに近い方にする（§5.0.3）。拡大縮小した絵のグリフの箱は、ゼロから遠い方にする（§5.0.3）。枠の太さと線の座標は丸めない
-    - **中間のすぐ下（行 W2）:** 中間より 1/256 画素以内だけ小さい値も、中間として大きい方へ置く。125 % では 0.4 の奇数倍がどれも中間に来るが、同じ位置でも、足す順によって float の最後の桁が違う（文字のベースライン 45.2 は 56.5 画素で、フォントの上の高さを別に計算すると 56.499996 になる）。スクロールの移動を足すとその桁が丸められるので、許す幅が無いと、文字が箱に対して 1 画素ずれ、スクロールする間に行き来する。WinUI（`uielement.cpp` 4886〜4920 行目）は double で掛けてから、GPUI v1.25.3（`crates/gpui/src/util.rs` 128〜132 行目）は float のまま丸め、どちらも許す幅を持たない。Avalonia 12.1.4 は、切り上げの時だけ小数 8 桁に丸めてこの誤差を消す（`LayoutHelper.RoundLayoutValueUp`）
+    - **使わない所:** グリフの横の位置（上の 3 の ¼ 画素）と、色のグリフ・白黒のグリフの横の位置は、GPUI と同じくゼロに近い方にする（§5.0.3）。拡大縮小した絵のグリフの箱は、ゼロから遠い方にする（§5.0.3）。枠と区切り線の太さは、次の項目のとおり別に丸める。`DrawLine` などの線（R4b）の座標と太さは丸めない
+    - **中間のすぐ下（行 W2。2026-12-24 にオーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1777#issuecomment-8014212664)）:** 中間より 1/256 画素以内だけ小さい値も、中間として大きい方へ置く。125 % では 0.4 の奇数倍がどれも中間に来るが、同じ位置でも、足す順によって float の最後の桁が違う（文字のベースライン 45.2 は 56.5 画素で、フォントの上の高さを別に計算すると 56.499996 になる）。スクロールの移動を足すとその桁が丸められるので、許す幅が無いと、文字が箱に対して 1 画素ずれ、スクロールする間に行き来する。WinUI（`uielement.cpp` 4886〜4920 行目）は double で掛けてから、GPUI v1.25.3（`crates/gpui/src/util.rs` 128〜132 行目）は float のまま丸め、どちらも許す幅を持たない。Avalonia 12.1.4 は、切り上げの時だけ小数 8 桁に丸めてこの誤差を消す（`LayoutHelper.RoundLayoutValueUp`）
     - **計算:** $\lceil \lfloor 2x + 1/128 \rfloor / 2 \rceil$ で求める（SSE4.1 の `ROUNDSS` 2 つ。無ければ `MathF.Floor` と `MathF.Ceiling`）。整数とちょうど中間は、どの大きさの値でも正しい。float で 0.5 を足すと、2²³ を超える奇数が 1 画素ずれる。float の桁は大きい値ほど粗いので、許す幅は 65,536 画素から先で桁 1 つ分になり、131,072 画素から先では無くなる
+  - **枠と区切り線の太さ（行 W3、[Issue #1779](https://github.com/YUKIKEDA/XylemUI/issues/1779)）:** 辺の位置だけを丸めると、1 論理画素の線は 150 % で 1.5 画素になり、`FillRect` の線は場所によって 1 画素か 2 画素に、枠は内側の縁が半分の濃さになる。太さは、位置とは別に整数の画素へ丸める
+    - **丸め方（2026-12-23 にオーナーが決定）:** 辺と同じ $\lfloor x + 0.5 \rfloor$ にする。太さ 1 は、125 % で 1 画素、150 % と 175 % で 2 画素になる。WinUI の `CBorder::GetLayoutRoundedThickness`（`Border.cpp` 392〜411 行目）と同じである。Avalonia は中間を偶数へ（150 % で 2）、GPUI はゼロに近い方へ（1）、Chromium は切り捨てる（1）
+    - **最小（2026-12-23 にオーナーが決定、[Issue #1779 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1779#issuecomment-7995337379)）:** 0 より大きい太さは、1 画素より細くしない。GPUI（`round_stroke_to_device_pixel`）と Chromium（`ClampLineWidth`）と同じである。WinUI と Avalonia は 0 にする
+    - **枠を描く:** `DisplayList` が `ShapeRecord.BorderWidths` を書く時に丸める。変換の条件は辺と同じで、変換が物理座標で整数の平行移動のときだけ丸める
+    - **枠の内側（2026-12-23 にオーナーが決定、[Issue #1779 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1779#issuecomment-7995337379)）:** レイアウトも、丸めた太さで中身を置く（`LayoutState.Border` に、丸めた画素の数を倍率で割った値を残す）。枠は子より先に描くので、1.5 画素の内側に置いた子の地は、150 % では置く場所の半分で、2 画素の枠の 1 画素を隠す。整数の画素だけ内側に置けば、丸めた辺もちょうどその画素の数だけ内側に来て、隠れない。WinUI（同じファイルの 343〜374 行目）・Avalonia（`LayoutHelper.cs` 37〜79 行目）・GPUI（`taffy.rs` 416〜432 行目）も、丸めた枠でレイアウトする。上の 1 の「レイアウトは丸めない」の例外は、これと、次の区切り線の太さの 2 つだけである。丸めた画素の数を倍率で割った値は、float では割り切れない（2 ÷ 1.5 など）。誤差で辺がちょうど中間のすぐ下に落ちても、上の「中間のすぐ下」の許す幅が中間として扱うので、太さの側で足し引きしない（125〜250 % の 5 つの倍率で、¼ 刻みの論理座標 0〜1,999.75 を計算して、ずれは 0 件。許す幅が無いと、右と下で 175 % などにずれが出た）
+    - **区切り線（2026-12-23 にオーナーが決定、[Issue #1779 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1779#issuecomment-7996809476)）:** 線の部品が太さを丸め、レイアウトでも、描く太さと同じ画素の分の場所を取る。太さ 1 の線は、150 % で 2 画素（論理座標で約 1.33）、125 % で 1 画素（0.8）を取る。線の後の部品は、150 % で線 1 本につき 0.5 画素だけ後ろへ、125 % で 0.25 画素だけ前へずれる。箱と線の太さが同じなので、線は切り抜きの端でも、地を塗る兄弟の間でも細くならず、兄弟に重ならない。GPUI（書いた長さを丸める。`taffy.rs` 291〜298 行目）と WinUI（測った大きさを丸める。`framework.cpp` 1828〜1832 行目）でも、線は丸めた太さの分の場所を取る。ほかの部品の大きさと、アプリが自分で描く細い矩形は丸めない
+    - **線を箱の中に置く所（提案）:** 描く段は、線の箱の終わりの辺（横の線は下、縦の線は右）を丸めた画素から、太さの画素の分だけ手前へ描く。同じ許す幅があるので、兄弟と並ぶ線の始まりは、丸めた箱の始まりと同じ画素になる。終わりの辺を基準にするのは、`Absolute` で終わりの辺に付けた線（表の見出しの区切りなど）では、終わりの辺だけが誤差の無い値だからである
+    - **太さをレイアウトに渡す形（提案）:** `LayoutStyle` に、線の印と、太さの軸（幅か高さ）を 1 バイトのビットで持つ。`Width`・`Height` は書いた論理の値（1）のまま残し、layout がその軸の px の大きさを解く時に、木の倍率（`UiTree.Scale`）で丸めた値に変える。アプリが後から高さを書いた線（メニューの区切りなど）は、その値を同じように丸める。枠の太さも、`EdgeInsets` を解く所で同じ倍率を使う。印も枠も無いノードは、ビットか 0 を見るだけにする
+    - **倍率が変わった時（提案）:** 別のモニタへ動かした窓は、論理の大きさが同じでも、layout をやり直す。`WindowFrames.Resize` は、渡された倍率が前と違う時に、木のノードを一度たどり、線の印か枠を持つノードを、layout を変えた時と同じ印（`Invalidation.MarkDirty`）で汚してから、フレームを走らせる。印は祖先の境界まで上がるので、古い太さで取っておいた結果は使われない。根だけを汚すと、入力の同じ子は取っておいた結果を返し、前の倍率の太さが残る。ポップアップの根も同じ木にあるので、一緒に直る。作っていない仮想の行は、覚えた高さのまま残り、次に作った時の測り直しで直る。提案された RECT が同じ画素の大きさで `WM_SIZE` が来ない時は、ホストが `Resize` を呼ぶ。たどる費用は、倍率が変わった時の 1 回だけである
+    - **描く口（提案）:** 描く段は、線の印を持つノードの背景の矩形を、上の形で描く。`Background` と状態の見た目、色の遷移はそのまま使える。描く関数の中で線を描く部品には、基準の辺と太さを受け取り、丸めた太さで描く internal の関数を `DrawingContext` に足す。印の無いノードの描く段の費用は変えない
+    - **使う部品（提案）:** 太さ 3 以下のまっすぐな塗りの矩形を、線の部品とする。`src/XylemUI.Theme.Fluent` と `src/XylemUI.Primitives` の描く関数（`FillRect`・`DrawLine`・`DrawArc`）と、幅か高さが 4 以下の箱を検索して分けた
+      - 自分の箱が線である部品（印を付け、レイアウトで丸めた太さの分の場所を取る）: `Fluent.Divider`（中身なし）、メニューと `CommandBar` の区切り、`ListBox` のグループの見出しの線、文書のタブの線と区切り、表の見出しの区切りと列幅を変える線、`SplitView` の線（太さ 1 と 2）、`Stepper` の段をつなぐ線、`ListBox` と `Tree` の選択の棒（太さ 3）、太さ 2 の `ProgressBar` と `Meter`、ワンタイムコードの欄のカーソル。`SplitView` の太い線（2）は、細い線（1）の両側へのはみ出しを、丸めた太さの差から整数の画素で決める
+      - 大きい箱の中に線を描く部品（描く太さだけを丸める。線は箱の中に収まるので、場所は変えない）: `Fluent.Divider`（中身つき）、`SplitButton` の間の線、`Timeline` の線、`Slider` の目盛り（レールの中の切れ目と外の線）、`Tabs` の選択の線、入力欄のフォーカスの線、押し続けるボタンの進みの棒（太さ 2）、文字の欄のカーソル。カーソルは、文字の始まりで切り抜かれないように、始まりの辺にそろえる
+      - 枠として丸める物: 表の見出しの下の線、`Avatar` の輪、`Expander` のボタンの枠など、`Border` で描く線。入力欄の下の線も、下だけの `Border` である
+      - 対象外: `Slider` のレールと太さ 4 の `ProgressBar`（25 % 刻みの倍率では、太さが整数の画素になる）、スクロールバーのつまみと地（太さが動きの途中で変わる）、スクロールバーの上の印（長さが示す範囲を表す）、色のスライダーのレールと市松模様・`Skeleton`（線でない）、`ProgressRing` と `Dial` の円弧と目盛り（向きが画素の並びに沿わない）、アイコンと印の図形
+    - **内側の輪（提案）:** `InnerRing` は、1 つ目の輪の外の縁から測った縁の位置を丸める。1 つ目の太さは `Width` を丸めた値、2 つ目は、2 つの和を丸めた値から 1 つ目を引いた値にする。色の見本の輪（1.5 と 1.5、2.5 と 2.5）は 100 % で 2 と 1、3 と 2 画素になり、合計は Fluent の 3 と 5 のまま変わらず、4 辺の太さがそろう。2 つ目の箱も、丸めた太さだけ内側に置く
+    - **確かめ方:** 100・125・150・175・200 % で、太さ 0.4・1・1.5・2 の枠、線、輪を、整数の論理座標 0〜19 に置き、画素の太さがどこでも同じで、枠の縁に半分の濃さの画素が無いことを読み戻しで確かめる。枠に接して地を塗る子、線の前と後の地を塗る兄弟、スクロールする部品の最初の子の線も、同じように確かめる。倍率を 100 % から 150 % へ、論理の大きさを変えずに変え、深い所の線と枠、開いたポップアップの線の太さと、後の兄弟の位置が変わることを確かめる。枠のある矩形と無い矩形の書き込み、`frames` の表示リストの段、L1a のレイアウトの時間を、前と後で測る
   - `DrawText` は、文字の大きさ × 倍率を `GlyphKey.PixelSize` にする。行頭とペンの位置も倍率を掛けてから、上の 3 のとおりに丸める。返す送り幅は、呼び出し側のレイアウトが論理座標で足すので、論理座標の幅である（PR #232 のレビュー）
 - **`WM_DPICHANGED`:** 次の順に扱う。アプリには `ScaleChanged` のイベントで知らせる。
   1. `ScaleFactor` を新しい値にする

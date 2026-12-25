@@ -330,13 +330,59 @@ internal static partial class LayoutEngine
         if (!commit)
         {
             LayoutCacheKey key = LayoutCacheKey.Of(in node, in input);
-            if (tree.MeasuresOf(handle).TryGet(in key, input.Axis, out Size measured))
+            if (tree.MeasuresOf(handle).TryGet(in key, input.Axis, out Size measured, out _))
             {
                 return measured;
             }
         }
 
         return Compute(tree, handle, in input, commit);
+    }
+
+    // The baseline of a measurement whose run was not asked for it: a real baseline is finite, and none is NaN.
+    private const float BaselineNotMeasured = float.PositiveInfinity;
+
+    // Measures a child, as LayoutChild does for both axes, and returns the first baseline ReadBaseline would read after a layout
+    // with the same input, or NaN when it has none, without laying the child out (Issue #1161): a measuring run of its parent
+    // leaves its position and its dirty flags as they were. A clean child laid out with the same input reads its layout; another
+    // reads its measure cache, which a run asked for the baseline fills. The child records the read as a measurement's.
+    private static Size MeasureBaseline(UiTree tree, NodeHandle handle, in LayoutInput input, out float baseline)
+    {
+        ref UiNode node = ref tree.Nodes.GetRef(handle);
+        if (!node.Parent.IsNone)
+        {
+            node.Layout.ContentReadGeneration = tree.Nodes.GetRef(node.Parent).Layout.CacheGeneration;
+        }
+
+        if (
+            !node.Layout.IsSubgrid
+            && ((node.Dirty.SelfDirty | node.Dirty.SubtreeDirty) & DirtyFlags.Layout) == 0
+            && node.Layout.WasLaidOut
+            && node.Layout.CachedKey.MatchesInput(in node, in input)
+        )
+        {
+            Size laid = new(node.Layout.Rect.Width, node.Layout.Rect.Height);
+            baseline = ReadBaseline(tree, handle);
+            return laid;
+        }
+
+        LayoutCacheKey key = LayoutCacheKey.Of(in node, in input);
+        if (tree.MeasuresOf(handle).TryGet(in key, input.Axis, out Size measured, out baseline) && baseline != BaselineNotMeasured)
+        {
+            return measured;
+        }
+
+        Size size = Compute(tree, handle, in input, commit: false, wantsBaseline: true, out baseline);
+        if (baseline != BaselineNotMeasured)
+        {
+            return size;
+        }
+
+        // A subgrid, or a grid with a subgrid item, does not find its baseline in a measuring run: it is laid out, as before Issue
+        // #1161. Every other algorithm gives one when asked.
+        size = LayoutChild(tree, handle, in input, commit: true);
+        baseline = ReadBaseline(tree, handle);
+        return size;
     }
 
     // Reads a laid-out child's first baseline, from the top of its border box, or NaN when it has none. The parent's result
@@ -421,8 +467,17 @@ internal static partial class LayoutEngine
         return horizontal ? size.Width : size.Height;
     }
 
-    private static Size Compute(UiTree tree, NodeHandle handle, in LayoutInput input, bool commit)
+    private static Size Compute(UiTree tree, NodeHandle handle, in LayoutInput input, bool commit) =>
+        Compute(tree, handle, in input, commit, wantsBaseline: false, out _);
+
+    // A measuring run that wantsBaseline also finds the first baseline of a container, which it otherwise leaves unmeasured
+    // (BaselineNotMeasured): the step costs a flex container the line alignment and a measurement of its baseline item, so only a
+    // parent that reads the baseline pays it (Issue #1161). measuredBaseline is what ReadBaseline would read after a layout with
+    // the same input: NaN for none.
+    private static Size Compute(UiTree tree, NodeHandle handle, in LayoutInput input, bool commit, bool wantsBaseline, out float measuredBaseline)
     {
+        measuredBaseline = BaselineNotMeasured;
+
         // Copy what the algorithm needs; the ref is taken again after the recursion (design §2.5).
         ref UiNode before = ref tree.Nodes.GetRef(handle);
         ulong epochBefore = before.Dirty.Epoch;
@@ -439,6 +494,7 @@ internal static partial class LayoutEngine
                 HideSubtree(tree, handle);
             }
 
+            measuredBaseline = float.NaN;
             return default;
         }
 
@@ -459,13 +515,21 @@ internal static partial class LayoutEngine
         NodeHandle baselineChild;
         Size size =
             style.HeightFactor != 1 && input.Axis != RequestedAxis.Horizontal && HeightFromContent(in style, in input)
-                ? ComputeScaled(tree, handle, in style, measure, text, firstChild, in input, commit, out baseline, out baselineChild)
-                : Dispatch(tree, handle, in style, measure, text, firstChild, in input, commit, out baseline, out baselineChild);
+                ? ComputeScaled(tree, handle, in style, measure, text, firstChild, in input, commit, wantsBaseline, out baseline, out baselineChild)
+                : Dispatch(tree, handle, in style, measure, text, firstChild, in input, commit, wantsBaseline, out baseline, out baselineChild);
 
         ref UiNode n = ref tree.Nodes.GetRef(handle);
         if (!commit)
         {
-            if (tree.MeasuresOf(handle).Store(LayoutCacheKey.Of(in n, in input), input.Axis, size))
+            // A measuring run's baseline is the node's own (a leaf's), the one its algorithm found for wantsBaseline, or
+            // BaselineNotMeasured; a box that scrolls vertically keeps it inside its border box, as ReadBaseline does.
+            measuredBaseline = baseline;
+            if (style.OverflowY >= Overflow.Hidden && measuredBaseline != BaselineNotMeasured && input.Axis != RequestedAxis.Horizontal)
+            {
+                measuredBaseline = Math.Max(Math.Min(Maybe.Or(measuredBaseline, size.Height), size.Height), 0);
+            }
+
+            if (tree.MeasuresOf(handle).Store(LayoutCacheKey.Of(in n, in input), input.Axis, size, measuredBaseline))
             {
                 NoteOverwrite(tree, handle);
             }
@@ -527,12 +591,13 @@ internal static partial class LayoutEngine
         NodeHandle firstChild,
         in LayoutInput input,
         bool commit,
+        bool wantsBaseline,
         out float baseline,
         out NodeHandle baselineChild
     )
     {
         LayoutInput unscaled = input with { KnownDimensions = input.KnownDimensions with { Height = float.NaN } };
-        Size size = Dispatch(tree, handle, in style, measure, text, firstChild, in unscaled, commit, out baseline, out baselineChild);
+        Size size = Dispatch(tree, handle, in style, measure, text, firstChild, in unscaled, commit, wantsBaseline, out baseline, out baselineChild);
 
         // The node's own limits and a height the parent gave win over the factor, as Flutter constrains the scaled height
         // (shifted_box.dart, lines 483 to 489).
@@ -550,6 +615,7 @@ internal static partial class LayoutEngine
         NodeHandle firstChild,
         in LayoutInput input,
         bool commit,
+        bool wantsBaseline,
         out float baseline,
         out NodeHandle baselineChild
     )
@@ -565,20 +631,22 @@ internal static partial class LayoutEngine
         else if (firstChild.IsNone || text is not null)
         {
             // A text node's children are its inline objects, which its lines place (design §4.8).
-            size = ComputeLeaf(tree, handle, in style, measure, text, in input, commit, out baseline);
+            size = ComputeLeaf(tree, handle, in style, measure, text, in input, commit, wantsBaseline, out baseline);
         }
         else if (style.Algorithm is LayoutAlgorithm.Flex flex)
         {
-            size = ComputeFlex(tree, in style, flex.Props, firstChild, in input, commit, out baselineChild);
+            size = ComputeFlex(tree, in style, flex.Props, firstChild, in input, commit, wantsBaseline, out baselineChild, out baseline);
         }
         else if (style.Algorithm is LayoutAlgorithm.Grid grid)
         {
-            size = ComputeGrid(tree, in style, grid.Props, firstChild, in input, commit, out baselineChild);
+            size = ComputeGrid(tree, in style, grid.Props, firstChild, in input, commit, wantsBaseline, out baselineChild, out float gridBaseline);
+            baseline = commit ? float.NaN : gridBaseline;
         }
         else if (style.Algorithm is LayoutAlgorithm.Block blockLayout)
         {
-            size = ComputeBlock(tree, in style, blockLayout.Props, firstChild, in input, commit);
+            size = ComputeBlock(tree, in style, blockLayout.Props, firstChild, in input, commit, wantsBaseline, out float blockBaseline);
             baselineChild = firstChild;
+            baseline = commit ? float.NaN : blockBaseline;
         }
         else if (style.Algorithm is LayoutAlgorithm.Cells cells)
         {
@@ -596,7 +664,7 @@ internal static partial class LayoutEngine
             }
 
             ImageFit fit = viewbox.Fit;
-            size = ComputeLeaf(tree, handle, in style, measure, null, in input, commit, out baseline);
+            size = ComputeLeaf(tree, handle, in style, measure, null, in input, commit, wantsBaseline, out baseline);
             if (commit)
             {
                 PlaceViewboxChild(tree, in style, fit, firstChild, size, input.ParentSize.Width);
