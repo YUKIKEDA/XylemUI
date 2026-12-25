@@ -26,6 +26,7 @@ public static partial class Primitive
         private readonly Signal<bool> _refused = Signal.Create(false);
         private readonly Signal<bool> _touched = Signal.Create(false);
         private readonly Signal<int> _landing = Signal.Create(0);
+        private readonly Signal<int> _boxed = Signal.Create(0);
         private readonly Signal<string> _reason = Signal.Create(string.Empty);
         private readonly Signal<bool> _reasonOpen = Signal.Create(false);
         private readonly Signal<ScheduleSegment<TKey>>[] _targets = new Signal<ScheduleSegment<TKey>>[TargetParts];
@@ -47,7 +48,7 @@ public static partial class Primitive
         private int _pointerId;
         private WindowInput? _input;
         private DragScroller? _scroller;
-        private Appointment<TKey>? _landed;
+        private AppointmentChange<TKey>? _landed;
 
         // The days shown when the layout was last read.
         private IReadOnlyList<DateOnly>? _shown;
@@ -67,6 +68,7 @@ public static partial class Primitive
 
             _ = Effect.Create(FollowDays);
             _ = Effect.Create(Land);
+            _ = Effect.Create(FocusLanded);
             if (WindowControls.Current.TryUse(out WindowControls? controls))
             {
                 IReadOnlySignal<bool> active = controls.IsActive;
@@ -608,7 +610,8 @@ public static partial class Primitive
                 return;
             }
 
-            _landed = change.After;
+            _landed = change;
+            FocusAppointment(change.Before.Key);
             _landing.Set(_landing.Peek() + 1);
         }
 
@@ -661,8 +664,8 @@ public static partial class Primitive
             );
         }
 
-        // Once the app's data has the change: the focus goes with the appointment, whose box is another in another day, and assistive
-        // technology reads it anew with its new times.
+        // Once the app's data has the change, which may come after the release. The days make their boxes after this effect, so what needs
+        // the appointment's box waits for the next one.
         private void Land()
         {
             _ = _landing.Get();
@@ -672,25 +675,59 @@ public static partial class Primitive
                 return;
             }
 
+            Appointment<TKey>? now = InLayout(layout, landed.Before.Key);
+            if (now is null)
+            {
+                _landed = null;
+            }
+            else if (now != landed.Before)
+            {
+                _boxed.Set(_boxed.Peek() + 1);
+            }
+        }
+
+        // The focus goes with the appointment changed, whose box is another in another day, and assistive technology reads it anew with
+        // its new times. A focus that has gone elsewhere stays there.
+        private void FocusLanded()
+        {
+            _ = _boxed.Get();
+            if (_landed is not { } landed)
+            {
+                return;
+            }
+
             _landed = null;
+            NodeHandle focused = _tree.Focus.Focused;
+            if (_boxes.TryGetValue(focused, out ScheduleSegment<TKey> at) && Keys.Equals(at.Appointment.Key, landed.Before.Key))
+            {
+                _activeDate = _shown![at.Day];
+                _tree.RenewAccessibility(focused);
+                _selected.Set(at.Appointment);
+            }
+            else if (!_tree.Nodes.IsAlive(focused))
+            {
+                FocusAppointment(landed.Before.Key);
+            }
+        }
+
+        // Gives the focus to an appointment, unless one of its boxes has it.
+        private void FocusAppointment(TKey key)
+        {
+            NodeHandle first = default;
             foreach ((NodeHandle node, ScheduleSegment<TKey> at) in _boxes)
             {
-                if (Keys.Equals(at.Appointment.Key, landed.Key))
+                if (Keys.Equals(at.Appointment.Key, key))
                 {
-                    _activeDate = layout.Dates[at.Day];
                     if (_tree.Focus.Focused == node)
                     {
-                        _tree.RenewAccessibility(node);
-                        _selected.Set(at.Appointment);
-                    }
-                    else
-                    {
-                        _ = _tree.Focus.Focus(node);
+                        return;
                     }
 
-                    return;
+                    first = first.IsNone ? node : first;
                 }
             }
+
+            _ = _tree.Focus.Focus(first);
         }
 
         // The drag ends with no change when the days change or when the app no longer gives its appointment; when the app gives it with

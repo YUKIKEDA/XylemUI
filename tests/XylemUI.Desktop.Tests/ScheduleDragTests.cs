@@ -85,6 +85,55 @@ public sealed class ScheduleDragTests
     }
 
     /// <summary>
+    /// The focus goes with the appointment to its new day when the app changes its data only later, and stays where the user has put it
+    /// in the meantime.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - a and b on Monday; an app that takes every change and does not change its data yet.
+    ///
+    /// Steps:
+    /// - Drag a to Tuesday; focus b in the second case; give the data with a on Tuesday.
+    ///
+    /// Expected:
+    /// - a's old box has the focus before the data changes. After it, a's new box has it, or b in the second case.
+    /// </remarks>
+    /// <param name="moves">Whether the focus goes to b before the data changes.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LateChange_KeepsTheFocus(bool moves)
+    {
+        AppointmentChange<string>? asked = null;
+        await using ScheduleScene scene = await ScheduleScene.StartAsync([At("a", 9, 10), At("b", 11, 12)], options =>
+            options with
+            {
+                Change = change =>
+                {
+                    asked = change;
+                    return null;
+                },
+            }
+        );
+        (int x, int y) = scene.Middle("a");
+
+        scene.Drag((x, y), (x + 100, y));
+        bool kept = scene.App.Tree.Focus.Focused == scene.Box("a").Node;
+        if (moves)
+        {
+            _ = scene.App.Tree.Focus.Focus(scene.Box("b").Node);
+        }
+
+        scene.Data.Set([asked!.Value.After, At("b", 11, 12)]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.True(kept);
+        Assert.Equal(At("a", 9, 10, 1), asked.Value.After);
+        Assert.Equal(scene.Box(moves ? "b" : "a").Node, scene.App.Tree.Focus.Focused);
+    }
+
+    /// <summary>
     /// A drag of an edge changes the start or the end, under the resize cursor, which the edge shows before the press too.
     /// </summary>
     /// <remarks>
