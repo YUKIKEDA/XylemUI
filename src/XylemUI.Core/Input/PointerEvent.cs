@@ -151,6 +151,13 @@ public readonly struct PointerEvent
     public Vector2 PanDelta => Kind == PointerEventKind.PanUpdate ? _delta : default;
 
     /// <summary>
+    /// Gets how far a touch or a pen moved from the point of its long press, for a <see cref="PointerEventKind.LongPressMove"/> and
+    /// a <see cref="PointerEventKind.LongPressEnd"/>, in logical pixels: positive to the right and down. Zero for the other kinds
+    /// (row I2, design §7, "Gestures").
+    /// </summary>
+    public Vector2 LongPressOffset => Kind is PointerEventKind.LongPressMove or PointerEventKind.LongPressEnd ? _delta : default;
+
+    /// <summary>
     /// Gets the pointer's number (design §7, "Touch and pen"): 0 for the mouse; 1 and up for touches and pens, each its own while
     /// it is present, so that several fingers tell apart.
     /// </summary>
@@ -303,6 +310,27 @@ public enum PointerEventKind : byte
     /// The fingers left the touchpad: a container that took the pan flings with the pan's velocity.
     /// </summary>
     PanEnd,
+
+    /// <summary>
+    /// A touch or a pen held its press of the node within 18 logical pixels for 500 ms (row I2, design §7, "Gestures"). Routed to
+    /// the node pressed, at the point of the press; the press then gives no <see cref="Click"/>. A press waits for one only when
+    /// the node or an ancestor handles one of the three long-press kinds; elsewhere a slow press still clicks. On a drag source the
+    /// wait is 500 ms more, after the drag started, and the long press cancels the drag. The mouse gives none.
+    /// </summary>
+    LongPress,
+
+    /// <summary>
+    /// The pointer of a long press moved (<see cref="PointerEvent.LongPressOffset"/> from the press). Routed to the node of the
+    /// long press, after the <see cref="Move"/>, until the release. A long press that opened a popup (a context menu) gives none:
+    /// the finger is over the popup then.
+    /// </summary>
+    LongPressMove,
+
+    /// <summary>
+    /// The pointer of a long press was released (<see cref="PointerEvent.LongPressOffset"/> from the press). Routed to the node of
+    /// the long press, after the <see cref="Up"/>. A lost capture gives the <see cref="Cancel"/> instead.
+    /// </summary>
+    LongPressEnd,
 }
 
 /// <summary>

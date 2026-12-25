@@ -368,14 +368,14 @@ public void ZoomTo(float factor, Vector2? center = null);  // 下限と上限に
 PinchStart, PinchUpdate, PinchEnd,
 ```
 
-- **名前:** 上のイベント・欄・修飾子・命令の名前は、提案（オーナーの確認待ち）である。`.Zoom(下限, 上限)` の形と、倍率を `ScrollState` が持つことは決定 9 である
+- **名前:** 長押しの名前（`LongPress`・`LongPressMove`・`LongPressEnd`・`LongPressOffset`）は、オーナーが決めた（[#1803 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1803#issuecomment-8017902404)、2026-12-24。Flutter 3.50.4 の `gesture_detector.dart` 559・585・615 行目の `onLongPress`・`onLongPressMoveUpdate`・`onLongPressEnd` と同じ組）。ほかのイベント・欄・修飾子・命令の名前は、提案（オーナーの確認待ち）である。`.Zoom(下限, 上限)` の形と、倍率を `ScrollState` が持つことは決定 9 である
 - **長押し（決定 3・5・7）:** 認め方は、DD1 のドラッグ元の長押しと同じ数にする（`WindowInput.DragDrop.cs` 16〜17 行目の 500 ms）
   - タッチかペンで押し、18 論理画素（I1b の閾値）を超えて動かずに 500 ms たったら、押したノードへ LongPress を capture と bubble で配る。Flutter の `kLongPressTimeout` は 500 ms である（`gestures/constants.dart` 29 行目）。マウスでは出さない。Avalonia の `IsHoldWithMouseEnabled` の既定は false である（`InputElement.Gestures.cs` 20 行目）
   - 長押しを待つのは、押したノードかその祖先に、LongPress・LongPressMove・LongPressEnd のどれかのハンドラがある時だけである（`ContextMenu` も LongPress のハンドラを付ける）。どれも無い押下は長押しにならず、500 ms より長く押してから離しても、今のとおり Click を出す。Flutter のタップの認識器は、押している時間に上限を持たない（`gestures/tap.dart` 212 行目の `kPressTimeout` は TapDown を送るまでの時間で、Up は 378〜385 行目で、アリーナに勝っていれば時間によらず送る）。タップが負けるのは、長押しの認識器が期限で勝った時だけである（`gestures/long_press.dart` 641〜646 行目）。長押しの認識器は、`onLongPress` などを渡したウィジェットだけがアリーナに入れる
   - 長押しが成立した押下は、Click を出さない。18 を超えて動いた押下は長押しにならず、I1b のとおりスクロールする箱がドラッグを取りうる
   - 成立した後の動きは、指を離すまで LongPressMove で配る。動ける距離に上限は付けない。配る先は、LongPress を受けたノードである。Flutter は、成立の後の動きを `onLongPressMoveUpdate` で送り（`gestures/long_press.dart` 682〜684・783〜795 行目）、既定では動ける距離に上限が無い（268〜272 行目）。Avalonia は、Holding の後に 4 px を超えて動くと Canceled を出す（`Gestures.cs` 160〜182 行目）。GTK は、ドラッグの閾値を超えると長押しを終える（`gtkgesturelongpress.c` 167〜177 行目）
   - 離したら LongPressEnd を配る。capture を失ったら、今の Cancel を配る
-  - 提案（オーナーの確認待ち）: 長押しの後の動きは、ふつうの Move としても配る。今の Move のハンドラ（ドラッグ元の動きなど）が、そのまま動くためである
+  - 長押しの後の動きは、ふつうの Move としても配る（[#1803 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1803#issuecomment-8017899618) でオーナーが決定、2026-12-24）。今の Move のハンドラ（ドラッグ元の動きなど）が、そのまま動くためである
 - **長押しで開くメニュー（決定 5・13）:** `ContextMenu` を付けたノードは、タッチかペンの LongPress で、押した点にメニューを開く。今は、右ボタンの Up と、Shift+F10 とアプリケーションキーで開く（`Menu.cs` 155〜174 行目）
   - WinUI は、Holding の Started で `ContextRequested` を出す（`InputServices.cpp` 2431〜2459 行目）。ドラッグできる物とパンできる物の上では、500 ms のタイマーの後に出す（`ContextMenuProcessor.cpp` 21・78〜111 行目）。右タップで出すのはマウスとペンだけである（`InputServices.cpp` 2473〜2479 行目）。Avalonia の `Control` は、マウスの右ボタンの Up とキーでだけ開く（`Control.cs` 467〜478 行目）
   - ドラッグ元（DD1）の上では、500 ms でドラッグが始まる今の動きを変えない。ドラッグ元に `ContextMenu` も付いている時は、ドラッグを始めた後、指が 18 を超えて動かずにさらに 500 ms たったら、ドラッグを取り消してメニューを開く（決定 13）。WinUI の待ち方に合わせる
@@ -383,7 +383,7 @@ PinchStart, PinchUpdate, PinchEnd,
     - Tooltip だけのノードでは、今のまま、500 ms で Tooltip が出て、離すと Click も出す（ほかに LongPress のハンドラが無いので、上のとおり長押しにならない）
     - Tooltip と `ContextMenu` の両方がかかる押下では（[#1817 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1817#issuecomment-8014252686) でオーナーが決定）、500 ms でメニューを開き、Tooltip は出さない。メニューは窓のキャプチャを取り、押下を受けていたノードに Cancel が届く。Tooltip は Cancel で隠れる（§13.1「フォーカスとタッチ」）。WinUI も、持ち主の PointerCaptureLost と PointerCanceled で Tooltip を閉じる（`ToolTipService_Partial.cpp` 186〜201 行目）。Flutter では、長押しの認識器どうしがアリーナで競い、先に期限が来た 1 つだけが勝つ（`long_press.dart` 641〜646 行目、`material/tooltip.dart` の `RawTooltip` は `widgets/raw_tooltip.dart` 643〜650 行目で自分の認識器を入れる）
     - HoldButton は（[#1817 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1817#issuecomment-8014253274) でオーナーが決定）、LongPress を bubble で止める（`StopPropagation`）。HoldButton を中に持つノードに `ContextMenu` があっても、HoldButton の上の押下では 500 ms でメニューを開かず、3000 ms まで押し続けを数える。HoldButton は押し続けること自体が操作なので、途中でメニューが開くと働かせられない。Flutter のアリーナでも、内側のウィジェットの認識器が先に入り、先に期限が来て勝つ。押下は、ヒットテストの経路の順に配られ（`gestures/binding.dart` 506〜508 行目）、経路の最初は最も内側である（`gestures/hit_test.dart` 144 行目）
-  - 提案（オーナーの確認待ち）: メニューを開いた長押しは、その後の LongPressMove と LongPressEnd を配らない。指はメニューの上に移り、離した時にメニューの項目を押さない（開いた時の指の Up は、項目の Click にしない）
+  - 長押しでメニューを開いた指は、項目の上へ滑らせて離しても、項目を選ばない（[#1803 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1803#issuecomment-8017900944) でオーナーが決定、2026-12-24）。開いた時の指の Up は、項目の Click にしない。ここから導いて、メニューを開いた長押しは、その後の LongPressMove と LongPressEnd も配らない。指はメニューの上に移っているので、押したノードの長押しは、メニューを開いた時に終わっている
 - **ピンチと、スクロールとの取り合い（決定 1・4・8・12）:** 画面のピンチは、Core がタッチの入力から認める。Flutter のスケールの認識器と同じ量を使う
   - 指の中心は、押しているタッチの位置の平均である。広がりは、各指の中心からの距離の平均である。Flutter は、広がりの変化が `kScaleSlop`（18、`constants.dart` 80 行目）を超えたか、中心の動きが閾値を超えたか、倍率が 1.05 を超えたかで決める（`scale.dart` 743〜749 行目）
   - 2 本目の指が下りた時、どちらの閾値もまだ超えていなければ、先に超えた方にする（決定 1。操作の始まりだけに使う）。広がりの変化が 18 を超えたか、倍率が 1.05 を超えたら、ピンチにする。中心が 18（I1b の閾値）を超えて動いたら、今のスクロールにする
@@ -407,7 +407,8 @@ PinchStart, PinchUpdate, PinchEnd,
   - 中の文字は、変換の拡大率の大きさでアトラスに描き直すので、ぼけない（§5.0 の「変換の中のグリフ」）。拡大率が毎フレーム変わる間は、フレームごとに新しいグリフを描く。その費用は下の「測ること」で測る
 - **Ctrl のホイール（決定 6）:** 拡大できる箱の上で、Ctrl を押しながらのホイールは、ポインタの下の点を中心に拡大する。ほかのホイールは、今のままスクロールする。WinUI は、ホイールで拡大するかを `ZoomMode` に従わせる（`ScrollPresenter.cpp` 2773 行目。Ctrl を見るのは OS の `InteractionTracker` の中で、ソースは読めない）。Flutter の `InteractiveViewer` は、Ctrl が無くてもホイールの縦の量をそのまま拡大に使う（`interactive_viewer.dart` 930〜936 行目）
   - 提案（オーナーの確認待ち）: 倍率の変化は、Flutter と同じ $e^{-\Delta y / 200}$ にする（$\Delta y$ はホイールの縦の量、論理画素。200 は `kDefaultMouseScrollToScaleFactor`、`scale.dart` 24 行目）
-  - 提案（オーナーの確認待ち）: Ctrl のホイールは、経路でいちばん内側の、拡大できる箱が取る。拡大できる箱が経路に無ければ、今のホイールとしてスクロールする
+  - 提案（オーナーの確認待ち）: Ctrl のホイールは、経路でいちばん内側の、拡大できる箱が取る
+  - 拡大できる箱が経路に無ければ、Ctrl が無い時と同じ、今のホイールとしてスクロールする（[#1817 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1817#issuecomment-8014611386) でオーナーが決定）。Avalonia 12.1.4 の `ScrollContentPresenter.cs` 764〜766 行目も、ホイールで見る修飾キーは Shift だけである
 - **キーボード（決定 10・15）:** フォーカスが拡大できる箱の中にある時、Ctrl+プラスで拡大し、Ctrl+マイナスで縮小し、Ctrl+0 で倍率 1 に戻す。中心は箱の中心である。WinUI の `ScrollView` のキーはスクロールだけを扱い（`ScrollView.cpp` 2285〜2386 行目）、Flutter の `InteractiveViewer` にもキーの扱いは無い。キーは KM2 の既定のキーと動作の表の行にし、アプリが置き換えられるようにする
   - 1 回ごとに、決まった段の表で次の段へ上げ下げする（決定 15）。表は Chromium と同じ 0.25・1/3・0.5・2/3・0.75・0.8・0.9・1・1.1・1.25・1.5・1.75・2・2.5・3・4・5 である（`third_party/blink/common/page/page_zoom.cc` 13〜15 行目）。箱の下限と上限の外の段は使わない
   - 提案（オーナーの確認待ち）: 今の倍率が段と段の間にある時（ピンチの後など）は、上げる時はすぐ上の段へ、下げる時はすぐ下の段へ動かす。いちばん上の段より上で上げる時と、いちばん下の段より下で下げる時は、上限か下限へ動かす
