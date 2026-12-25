@@ -278,10 +278,9 @@ internal sealed partial class UiTree
     // long as before (docs/benchmarks/p02g.md).
     private readonly AccessibilityTables _a11y = new();
 
-    // The language and the direction of each locale that text was made under, and the last one asked for.
-    private Dictionary<IReadOnlySignal<Locale>, LocaleText>? _localeLanguages;
-    private IReadOnlySignal<Locale>? _lastLocale;
-    private LocaleText _lastLanguage;
+    // The leaves of each locale that text was made under, with its language and its direction, and the last one asked for.
+    private Dictionary<IReadOnlySignal<Locale>, LocaleLeaves>? _localeLeaves;
+    private LocaleLeaves? _lastLocale;
 
     /// <summary>
     /// Gets or sets the scope the effects that shape the text of the default language again are made in: the window's root
@@ -301,28 +300,68 @@ internal sealed partial class UiTree
     /// <returns>The language.</returns>
     internal TextLanguage DefaultTextLanguage(out IReadOnlySignal<Locale>? source, out bool rightToLeft)
     {
-        if (!Localization.Locale.TryUseInside(out source))
+        TextLanguage language = LeafTextLanguage(out LocaleLeaves? leaves, out rightToLeft);
+        source = leaves?.Source;
+        return language;
+    }
+
+    /// <summary>
+    /// Returns the language of a text leaf that sets none, as <see cref="DefaultTextLanguage"/>, with the leaves of its locale, which
+    /// <see cref="RememberLocale"/> adds the leaf to once it is made.
+    /// </summary>
+    /// <param name="leaves">The leaves of the locale the language came from; <see langword="null"/> where none is provided.</param>
+    /// <param name="rightToLeft">Whether the locale's text runs right to left.</param>
+    /// <returns>The language.</returns>
+    internal TextLanguage LeafTextLanguage(out LocaleLeaves? leaves, out bool rightToLeft)
+    {
+        if (!Localization.Locale.TryUseInside(out IReadOnlySignal<Locale>? source))
         {
-            source = null;
+            leaves = null;
             rightToLeft = false;
             return TextLanguage.FromTag("und");
         }
 
         // A window's texts nearly all have the window's locale: the last one asked for is kept beside the table.
-        if (!ReferenceEquals(source, _lastLocale))
+        if (_lastLocale is { } last && ReferenceEquals(source, last.Source))
         {
-            _localeLanguages ??= [];
-            if (!_localeLanguages.TryGetValue(source, out LocaleText known))
+            leaves = last;
+        }
+        else
+        {
+            _localeLeaves ??= [];
+            if (!_localeLeaves.TryGetValue(source, out leaves))
             {
-                WatchLocale(source);
-                known = _localeLanguages[source];
+                leaves = WatchLocale(source);
             }
 
-            (_lastLocale, _lastLanguage) = (source, known);
+            _lastLocale = leaves;
         }
 
-        rightToLeft = _lastLanguage.RightToLeft;
-        return _lastLanguage.Language;
+        rightToLeft = leaves.Text.RightToLeft;
+        return leaves.Text.Language;
+    }
+
+    /// <summary>
+    /// Gets the number of locales that text of the default language was made under and that a leaf still remembers: one effect each.
+    /// </summary>
+    internal int LocaleCount => _localeLeaves?.Count ?? 0;
+
+    /// <summary>
+    /// Adds a text leaf to the leaves of the locale it was made under, which a change of the locale walks (design §4.11, "Shaping
+    /// again"); none where no locale is provided.
+    /// </summary>
+    /// <param name="node">The text leaf.</param>
+    /// <param name="leaves">The leaves <see cref="LeafTextLanguage"/> gave.</param>
+    internal void RememberLocale(NodeHandle node, LocaleLeaves? leaves)
+    {
+        if (leaves is null)
+        {
+            return;
+        }
+
+        TextLeaf leaf = Nodes.GetRef(node).Text!;
+        leaf.LocaleLeaves = leaves;
+        leaf.LocaleIndex = leaves.Add(node);
     }
 
     /// <summary>
@@ -1783,58 +1822,84 @@ internal sealed partial class UiTree
         MeasureTextAgainCore();
     }
 
-    // One effect for each locale that text of the default language was made under: it keeps the locale's language, and gives it
-    // to the leaves made under that locale when it changes. It reads the locale itself, so the effect that makes a text (a row
-    // of a list) does not run again for a change of the locale.
-    private void WatchLocale(IReadOnlySignal<Locale> source)
+    // One effect for each locale that text of the default language was made under, in a scope of its own: it keeps the locale's
+    // language, and gives it to the leaves made under that locale when it changes. It reads the locale itself, so the effect that
+    // makes a text (a row of a list) does not run again for a change of the locale. The scope is under the window's root scope, or,
+    // in a tree with no window, under the scope of the text; it goes when the locale's last leaf is freed, or with the scope above
+    // it, and the entry with it (Flutter's InheritedElement, which drops a dependent that goes: framework.dart line 6398).
+    private LocaleLeaves WatchLocale(IReadOnlySignal<Locale> source)
     {
+        var leaves = new LocaleLeaves(source);
+        _localeLeaves![source] = leaves;
         void Watch()
         {
-            // The entry goes with the scope that owns the effect: in a tree with no window that is the scope of the text, and
-            // text made later under the same locale then makes the effect again.
-            Scope.OnCleanup(() =>
-            {
-                _ = _localeLanguages!.Remove(source);
-                if (ReferenceEquals(source, _lastLocale))
-                {
-                    _lastLocale = null;
-                }
-            });
+            Scope.OnCleanup(() => DropLocale(leaves));
             _ = Effect.Create(() =>
             {
                 Locale locale = source.Get();
                 var text = new LocaleText(TextLanguage.FromTag(locale.ToLanguageTag()), Localization.DirectionOf(locale) == Direction.Rtl);
-                bool known = _localeLanguages!.TryGetValue(source, out LocaleText before);
-                _localeLanguages[source] = text;
-                if (ReferenceEquals(source, _lastLocale))
-                {
-                    _lastLanguage = text;
-                }
-
+                LocaleText before = leaves.Text;
+                bool known = leaves.Known;
+                leaves.Text = text;
+                leaves.Known = true;
                 if (known && (before.Language != text.Language || before.RightToLeft != text.RightToLeft))
                 {
-                    ShapeDefaultTextAgain(source, text);
+                    ShapeDefaultTextAgain(leaves, text);
                 }
             });
         }
 
-        if (!Scope.Run(LocaleScope, Watch))
+        leaves.Scope = Scope.CreateUnder(Scope.IsAlive(LocaleScope) ? LocaleScope.Value : Scope.CurrentRef, Watch, nameof(WatchLocale));
+        return leaves;
+    }
+
+    // The locale's scope went: its entry goes, and text made later under the same locale makes the effect again. A leaf left (in a
+    // tree with no window, made in another scope) keeps its language and is shaped again no more, as before row LC5.
+    private void DropLocale(LocaleLeaves leaves)
+    {
+        leaves.Dropped = true;
+        if (_localeLeaves is { } table && table.TryGetValue(leaves.Source, out LocaleLeaves? kept) && ReferenceEquals(kept, leaves))
         {
-            Watch();
+            _ = table.Remove(leaves.Source);
+        }
+
+        if (ReferenceEquals(_lastLocale, leaves))
+        {
+            _lastLocale = null;
+        }
+    }
+
+    // A text leaf is freed: it leaves its locale's leaves, the last one moving into its place, and the last leaf's going disposes the
+    // locale's scope.
+    private void ForgetLocale(TextLeaf leaf)
+    {
+        LocaleLeaves leaves = leaf.LocaleLeaves!;
+        leaf.LocaleLeaves = null;
+        if (leaves.Dropped)
+        {
+            return;
+        }
+
+        NodeHandle moved = leaves.RemoveAt(leaf.LocaleIndex);
+        if (!moved.IsNone)
+        {
+            Nodes.GetRef(moved).Text!.LocaleIndex = leaf.LocaleIndex;
+        }
+
+        if (leaves.Count == 0)
+        {
+            Scope.Dispose(leaves.Scope);
         }
     }
 
     // Gives the leaves made under a locale its new language, unless they have their own, and its direction (design §4.12, "The
-    // direction of writing"), which a leaf of its own language follows too.
-    private void ShapeDefaultTextAgain(IReadOnlySignal<Locale> source, LocaleText text)
+    // direction of writing"), which a leaf of its own language follows too: so a leaf given a language stays among the leaves.
+    private void ShapeDefaultTextAgain(LocaleLeaves leaves, LocaleText text)
     {
-        for (int index = 0; index < Nodes.SlotCount; index++)
+        for (int index = 0; index < leaves.Count; index++)
         {
-            if (!Nodes.TryGetHandleAt(index, out NodeHandle node) || Nodes.GetRef(node).Text is not { } leaf || !ReferenceEquals(leaf.Locale, source))
-            {
-                continue;
-            }
-
+            NodeHandle node = leaves[index];
+            TextLeaf leaf = Nodes.GetRef(node).Text!;
             bool shaped = !leaf.OwnLanguage && leaf.SetStyle(leaf.Style with { Language = text.Language });
             bool placed = leaf.SetPlacement(leaf.Alignment, text.RightToLeft);
             if (shaped || placed)
@@ -1844,11 +1909,103 @@ internal sealed partial class UiTree
         }
     }
 
-    // The language of a locale's text and whether it runs right to left.
-    private readonly struct LocaleText(TextLanguage language, bool rightToLeft)
+    /// <summary>
+    /// The text leaves made under a locale that sets no language of their own, with the locale's language and direction, and the
+    /// scope of the effect that gives them a new one (design §4.11, "Shaping again"): Flutter's list of an InheritedElement's
+    /// dependents (<c>framework.dart</c> line 6269), which a change tells alone (line 6427).
+    /// </summary>
+    /// <param name="source">The locale.</param>
+    internal sealed class LocaleLeaves(IReadOnlySignal<Locale> source)
     {
+        private NodeHandle[] _nodes = [];
+
+        /// <summary>
+        /// Gets the locale.
+        /// </summary>
+        public IReadOnlySignal<Locale> Source { get; } = source;
+
+        /// <summary>
+        /// Gets or sets the locale's language and direction.
+        /// </summary>
+        public LocaleText Text { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether <see cref="Text"/> was read from the locale.
+        /// </summary>
+        public bool Known { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the locale's scope went, so that the leaves left are walked no more.
+        /// </summary>
+        public bool Dropped { get; set; }
+
+        /// <summary>
+        /// Gets or sets the scope of the locale's effect.
+        /// </summary>
+        public ScopeHandle Scope { get; set; }
+
+        /// <summary>
+        /// Gets the number of leaves.
+        /// </summary>
+        public int Count { get; private set; }
+
+        /// <summary>
+        /// Gets a leaf.
+        /// </summary>
+        /// <param name="index">The leaf's place, below <see cref="Count"/>.</param>
+        public NodeHandle this[int index] => _nodes[index];
+
+        /// <summary>
+        /// Adds a leaf.
+        /// </summary>
+        /// <param name="node">The leaf.</param>
+        /// <returns>Its place.</returns>
+        public int Add(NodeHandle node)
+        {
+            if (Count == _nodes.Length)
+            {
+                Array.Resize(ref _nodes, Math.Max(4, Count * 2));
+            }
+
+            _nodes[Count] = node;
+            return Count++;
+        }
+
+        /// <summary>
+        /// Removes the leaf at a place, moving the last one into it.
+        /// </summary>
+        /// <param name="index">The place.</param>
+        /// <returns>The leaf moved, or none when the last one was removed.</returns>
+        public NodeHandle RemoveAt(int index)
+        {
+            int last = --Count;
+            NodeHandle moved = _nodes[last];
+            _nodes[last] = default;
+            if (index == last)
+            {
+                return default;
+            }
+
+            _nodes[index] = moved;
+            return moved;
+        }
+    }
+
+    /// <summary>
+    /// The language of a locale's text and whether it runs right to left.
+    /// </summary>
+    /// <param name="language">The language.</param>
+    /// <param name="rightToLeft">Whether the text runs right to left.</param>
+    internal readonly struct LocaleText(TextLanguage language, bool rightToLeft)
+    {
+        /// <summary>
+        /// Gets the language.
+        /// </summary>
         public TextLanguage Language { get; } = language;
 
+        /// <summary>
+        /// Gets a value indicating whether the text runs right to left.
+        /// </summary>
         public bool RightToLeft { get; } = rightToLeft;
     }
 
@@ -4099,6 +4256,11 @@ internal sealed partial class UiTree
         if (_keepAlive.Count > 0)
         {
             _ = _keepAlive.Remove(node);
+        }
+
+        if (Nodes.GetRef(node).Text is { LocaleLeaves: not null } localized)
+        {
+            ForgetLocale(localized);
         }
 
         if (LinkLeaves > 0 && Nodes.GetRef(node).Text?.Ranges?.HasLinks == true)
