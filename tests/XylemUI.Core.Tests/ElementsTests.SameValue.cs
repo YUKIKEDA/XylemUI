@@ -81,6 +81,7 @@ public sealed partial class ElementsTests
             ulong version = scene.Tree.Nodes.GetRef(node.Node).Versions.LayoutStyle;
             Set(name, node);
 
+            PerformanceAssert.EndBackgroundGc();
             long before = GC.GetAllocatedBytesForCurrentThread();
             Set(name, node);
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
