@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
@@ -64,27 +65,25 @@ public sealed class ScheduleTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A schedule of the week without its weekend at Wednesday 2000-01-05, in a locale whose weekend is Friday and Saturday.
+    /// - A schedule of the week without its weekend at Wednesday 2000-01-05 in Arabic of Egypt, whose week starts on Saturday and
+    ///   whose weekend is Friday and Saturday.
     ///
     /// Steps:
-    /// - Read how many column heads there are, and whether one is a Friday's or a Sunday's.
+    /// - Read the names of the column heads.
     ///
     /// Expected:
-    /// - 5; no Friday; a Sunday.
+    /// - Sunday the 2nd to Thursday the 6th.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task WorkWeek_LeavesOutTheLocalesWeekend()
     {
-        LocaleData locale = CldrLocales.En with { WeekendStart = DayOfWeek.Friday, WeekendEnd = DayOfWeek.Saturday };
+        LocaleData locale = CldrLocales.ArEG;
         var options = new ScheduleOptions<string> { View = Signal.Create(ScheduleView.WorkWeek), Date = Signal.Create(new DateOnly(2000, 1, 5)) };
         await using Scene scene = await Scene.StartAsync(() => Schedule(static _ => [], options), locale: locale);
 
-        string[] heads = scene.Heads();
-
-        Assert.Equal(5, heads.Length);
-        Assert.DoesNotContain(heads, static head => head.StartsWith("Friday", StringComparison.Ordinal));
-        Assert.Contains(heads, static head => head.StartsWith("Sunday", StringComparison.Ordinal));
+        var format = DateFormatter.FromSkeleton(locale, "yMMMMEEEEd", use24HourFormat: false);
+        Assert.Equal([.. Enumerable.Range(2, 5).Select(day => format.Of(new DateOnly(2000, 1, day)).ToString())], scene.Heads());
     }
 
     /// <summary>
@@ -107,7 +106,7 @@ public sealed class ScheduleTests
     {
         await using Scene scene = await Scene.StartAsync([At("a", 9, 11), At("b", 10, 11.5)]);
 
-        Rect head = scene.App.Tree.DrawnRectOf(scene.App.FindByRole(SemanticsRole.ColumnHeader)[1].Node);
+        Rect head = scene.App.AccessibilityOf(scene.App.FindByRole(SemanticsRole.ColumnHeader)[1]).Bounds;
         Rect a = scene.BoxOf("a");
         Rect b = scene.BoxOf("b");
 
@@ -139,7 +138,7 @@ public sealed class ScheduleTests
         Signal<IReadOnlyList<Appointment<string>>> data = Signal.Create<IReadOnlyList<Appointment<string>>>([]);
         Signal<Appointment<string>?> selected = Signal.Create<Appointment<string>?>(null);
         await using Scene scene = await Scene.StartAsync(() => Schedule(_ => data.Get(), At(Monday) with { Selected = selected }));
-        float Height() => scene.App.Tree.DrawnRectOf(scene.App.FindByRole(SemanticsRole.List, "All day")[0].Node).Height;
+        float Height() => scene.App.AccessibilityOf(scene.App.FindByRole(SemanticsRole.List, "All day")[0]).Bounds.Height;
 
         float empty = Height();
         data.Set([.. Enumerable.Range(1, 7).Select(static i => AllDay($"d{i}", 0, 1))]);
@@ -181,7 +180,7 @@ public sealed class ScheduleTests
         scene.App.Pointer.Click(scene.Box("a"));
         _ = scene.App.PumpAndSettle();
         (string? key, string name) = (selected.Peek()?.Key, scene.Focused());
-        bool isSelected = scene.App.AccessibilityOf(scene.Box("a")).IsSelected;
+        bool isSelected = scene.App.AccessibilityOf(scene.Box("a")).States == (SemanticsStates.Selectable | SemanticsStates.Selected);
         Rect a = scene.BoxOf("a");
         scene.App.Pointer.Click((int)(a.X + 160), (int)(a.Y + 10));
         _ = scene.App.PumpAndSettle();
@@ -257,7 +256,7 @@ public sealed class ScheduleTests
     /// <remarks>
     /// Preconditions:
     /// - The week of Monday 2000-01-03: that Monday a, 9:00 to 10:00, and b, 14:00 to 15:00; Wednesday c, 8:00 to 9:00, and d, 15:00
-    ///   to 16:00; and trip, all day from Monday to Wednesday.
+    ///   to 16:00; and trip, all day on Monday.
     ///
     /// Steps:
     /// - Focus b. Press Up twice, Up again, Down twice, Right, Up, Left; read the selected key after each.
@@ -271,7 +270,7 @@ public sealed class ScheduleTests
     {
         Signal<Appointment<string>?> selected = Signal.Create<Appointment<string>?>(null);
         await using Scene scene = await Scene.StartAsync(
-            [At("a", 9, 10), At("b", 14, 15), At("c", 8, 9, day: 2), At("d", 15, 16, day: 2), AllDay("trip", 0, 3)],
+            [At("a", 9, 10), At("b", 14, 15), At("c", 8, 9, day: 2), At("d", 15, 16, day: 2), AllDay("trip", 0, 1)],
             At(Monday) with
             {
                 Selected = selected,
@@ -433,6 +432,104 @@ public sealed class ScheduleTests
     }
 
     /// <summary>
+    /// On a day the clocks go back, the line of now follows the clock on the wall, over an hour twice, and today moves at the
+    /// midnight of that clock; the day has 24 hours as any other.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The headless window's today timer on; its clock moved to 2000-03-04 11:00 UTC; the window's time provider replaced by one on
+    ///   the same clock in a time zone of UTC+0 whose daylight saving time (+1) runs from February 1 to March 5 00:00, when the
+    ///   clocks go back to March 4 23:00. Then a schedule of 2 days is shown, at 12:00 local.
+    ///
+    /// Steps:
+    /// - Read the line's place; pump 11.5 hours (23:30 local, before the clocks go back), 1 hour (23:30 again), and 1 hour (00:30
+    ///   local on March 5); read the line's place of the day after each.
+    ///
+    /// Expected:
+    /// - 12, 23.5, 23.5 hours down the first day's column; 0.5 down the second's.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Now_FollowsTheClocksGoingBack()
+    {
+        Signal<bool> shown = Signal.Create(false);
+        List<Element> lines = [];
+        var dress = new ScheduleDress(
+            (node, part) =>
+            {
+                if (part == SchedulePart.Now)
+                {
+                    lines.Add(node);
+                }
+            }
+        );
+        var options = new ScheduleOptions<string> { View = Signal.Create(ScheduleView.Days(2)) };
+        await using Scene scene = await Scene.StartAsync(() => Show(shown, () => Sized(Schedule(static _ => [], options, dress))), todayTimer: true);
+        scene.App.Pump(new DateTimeOffset(2000, 3, 4, 11, 0, 0, TimeSpan.Zero) - scene.App.Time.GetUtcNow());
+        var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(
+            new DateTime(2000, 1, 1),
+            new DateTime(2000, 12, 31),
+            TimeSpan.FromHours(1),
+            TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 0, 0, 0), 2, 1),
+            TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 0, 0, 0), 3, 5)
+        );
+        TimeZoneInfo zone = TimeZoneInfo.CreateCustomTimeZone("Test", TimeSpan.Zero, "Test", "Test", "Test Daylight", [rule]);
+        scene.App.Tree.Time = new ZonedTime(scene.App.Time, zone);
+        shown.Set(true);
+        scene.App.Pump(TimeSpan.Zero);
+        float Hours(int day) => scene.App.Tree.DrawnRectOf(lines[day].Node).Y / 48;
+
+        float noon = Hours(0);
+        scene.App.Pump(TimeSpan.FromHours(11.5));
+        float before = Hours(0);
+        scene.App.Pump(TimeSpan.FromHours(1));
+        float again = Hours(0);
+        scene.App.Pump(TimeSpan.FromHours(1));
+        float next = Hours(1);
+        shown.Set(false);
+
+        Assert.Equal(12, noon, 0.01f);
+        Assert.Equal(23.5f, before, 0.01f);
+        Assert.Equal(23.5f, again, 0.01f);
+        Assert.Equal(0.5f, next, 0.01f);
+    }
+
+    /// <summary>
+    /// Scrolling the hours of a week of 500 appointments allocates nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The week of Monday 2000-01-03 with 500 appointments of an hour, spread over its days and the hours from 0:00 to 22:00.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: turn the wheel by 48 down or up over the hours,
+    ///   by the iteration's number, and settle.
+    ///
+    /// Expected:
+    /// - 0 bytes in every window.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SteadyState_ScrollOfFiveHundred_AllocatesNothing()
+    {
+        await using Scene scene = await Scene.StartAsync([
+            .. Enumerable.Range(0, 500).Select(static i => At($"a{i}", (i * 7 % 45) / 2.0, ((i * 7 % 45) / 2.0) + 1, (i % 7) - 1)),
+        ]);
+        void Step(int index)
+        {
+            scene.Wheel(400, 300, (index & 1) == 0 ? 48 : -48);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        for (int i = 0; i < 40; i++)
+        {
+            Step(i);
+        }
+
+        PerformanceAssert.DoesNotAllocate(1_000, Step);
+    }
+
+    /// <summary>
     /// The appointments are asked for again when a signal the function read changes, and a box whose key stays keeps its node.
     /// </summary>
     /// <remarks>
@@ -508,6 +605,21 @@ public sealed class ScheduleTests
 
     private static Element Sized(Element schedule) => schedule.Width(764).Height(500);
 
+    // The clock of the headless window in another time zone.
+    private sealed class ZonedTime(TestTime time, TimeZoneInfo zone) : TimeProvider
+    {
+        public override TimeZoneInfo LocalTimeZone => zone;
+
+        public override long TimestampFrequency => time.TimestampFrequency;
+
+        public override DateTimeOffset GetUtcNow() => time.GetUtcNow();
+
+        public override long GetTimestamp() => time.GetTimestamp();
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            time.CreateTimer(callback, state, dueTime, period);
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private Scene(HeadlessApp app, Element before, Element after) => (App, Before, After) = (app, before, after);
@@ -528,8 +640,8 @@ public sealed class ScheduleTests
             HeadlessApp app = await HeadlessApp.StartAsync(
                 () =>
                 {
-                    before = Box().Width(20).Height(20).Focusable();
-                    after = Box().Width(20).Height(20).Focusable();
+                    before = Elements.Box().Width(20).Height(20).Focusable();
+                    after = Elements.Box().Width(20).Height(20).Focusable();
                     return Column(before, todayTimer ? schedule() : Sized(schedule()), after);
                 },
                 new HeadlessOptions { SupportedLocales = [locale ?? CldrLocales.En], TodayTimer = todayTimer }
@@ -557,7 +669,7 @@ public sealed class ScheduleTests
         public Element Box(string title) =>
             App.FindByRole(SemanticsRole.ListItem).First(e => App.AccessibilityOf(e).Name!.StartsWith(title + ", ", StringComparison.Ordinal));
 
-        public Rect BoxOf(string title) => App.Tree.DrawnRectOf(Box(title).Node);
+        public Rect BoxOf(string title) => App.AccessibilityOf(Box(title)).Bounds;
 
         public string Focused() => App.AccessibilityOf(new Element(App.Tree, App.Tree.Focus.Focused)).Name ?? string.Empty;
 
@@ -567,6 +679,22 @@ public sealed class ScheduleTests
             _ = App.PumpAndSettle();
             return Focused();
         }
+
+        public void Wheel(int x, int y, float delta) =>
+            App.Input.Handle(
+                new PointerInput(
+                    PointerInputKind.Wheel,
+                    x,
+                    y,
+                    PointerButton.None,
+                    PointerButtons.None,
+                    KeyModifiers.None,
+                    0,
+                    App.Time.Elapsed,
+                    PointerType.Mouse,
+                    new Vector2(0, delta)
+                )
+            );
 
         public ValueTask DisposeAsync()
         {

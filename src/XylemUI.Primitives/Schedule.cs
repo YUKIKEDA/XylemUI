@@ -1,3 +1,4 @@
+using System.Numerics;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
@@ -47,6 +48,41 @@ public static partial class Primitive
         RequireScope(nameof(Schedule));
         return new ScheduleState<TKey>(appointments, options ?? new ScheduleOptions<TKey>(), dress).Build();
     }
+
+    /// <summary>
+    /// Returns the days a view shows of a date, in their order (design §13.1, "予定表", "表示").
+    /// </summary>
+    /// <param name="view">The view.</param>
+    /// <param name="date">The date, which is one of the days, but for a weekend's in the week without it.</param>
+    /// <param name="firstDay">The first day of a week; <see langword="null"/> for the locale's.</param>
+    /// <param name="locale">The locale.</param>
+    /// <returns>The days, at least one.</returns>
+    internal static IReadOnlyList<DateOnly> ScheduleDates(ScheduleView view, DateOnly date, DayOfWeek? firstDay, LocaleData locale)
+    {
+        int count = view.Step;
+        int first = view.IsWeek ? date.DayNumber - (((int)date.DayOfWeek - (int)(firstDay ?? locale.FirstDayOfWeek) + 7) % 7) : date.DayNumber;
+        first = Math.Clamp(first, DateOnly.MinValue.DayNumber, DateOnly.MaxValue.DayNumber - count + 1);
+        var dates = new List<DateOnly>(count);
+        for (int i = 0; i < count; i++)
+        {
+            var day = DateOnly.FromDayNumber(first + i);
+            if (!view.SkipsWeekend || !IsWeekend(day.DayOfWeek, locale))
+            {
+                dates.Add(day);
+            }
+        }
+
+        return dates;
+    }
+
+    /// <summary>
+    /// Returns the date some days from another, the first or the last there is when it would lie past it.
+    /// </summary>
+    /// <param name="from">The date.</param>
+    /// <param name="days">The days to add.</param>
+    /// <returns>The date reached.</returns>
+    internal static DateOnly ScheduleDate(DateOnly from, int days) =>
+        DateOnly.FromDayNumber(Math.Clamp(from.DayNumber + days, DateOnly.MinValue.DayNumber, DateOnly.MaxValue.DayNumber));
 
     // Whether a day is of the locale's weekend.
     private static bool IsWeekend(DayOfWeek day, LocaleData locale)
@@ -106,8 +142,8 @@ public static partial class Primitive
         private readonly Computed<IReadOnlyList<DateOnly>> _dates;
         private readonly Computed<ScheduleLayout<TKey>> _layout;
 
-        // The boxes made, by their nodes.
-        private readonly Dictionary<NodeHandle, IReadOnlySignal<ScheduleSegment<TKey>>> _boxes = [];
+        // The boxes made and what each shows, by their nodes.
+        private readonly Dictionary<NodeHandle, ScheduleSegment<TKey>> _boxes = [];
 
         private NodeHandle _root;
         private NodeHandle _days;
@@ -159,35 +195,7 @@ public static partial class Primitive
 
         private static int MinuteOf(TimeOnly time) => (time.Hour * 60) + time.Minute;
 
-        private static DateOnly DayOf(int number) =>
-            DateOnly.FromDayNumber(Math.Clamp(number, DateOnly.MinValue.DayNumber, DateOnly.MaxValue.DayNumber));
-
-        // The days of the view, in their order (design §13.1, "予定表", "表示").
-        private IReadOnlyList<DateOnly> DatesShown()
-        {
-            ScheduleView view = _view.Get();
-            DateOnly date = _date.Get();
-            LocaleData locale = _locale.Get();
-            int count = view.Step;
-            int first = date.DayNumber;
-            if (view.IsWeek)
-            {
-                first -= ((int)date.DayOfWeek - (int)(_options.FirstDayOfWeek ?? locale.FirstDayOfWeek) + 7) % 7;
-            }
-
-            first = Math.Clamp(first, DateOnly.MinValue.DayNumber, DateOnly.MaxValue.DayNumber - count + 1);
-            var dates = new List<DateOnly>(count);
-            for (int i = 0; i < count; i++)
-            {
-                var day = DateOnly.FromDayNumber(first + i);
-                if (!view.SkipsWeekend || !IsWeekend(day.DayOfWeek, locale))
-                {
-                    dates.Add(day);
-                }
-            }
-
-            return dates;
-        }
+        private IReadOnlyList<DateOnly> DatesShown() => ScheduleDates(_view.Get(), _date.Get(), _options.FirstDayOfWeek, _locale.Get());
 
         private ScheduleLayout<TKey> Place()
         {
@@ -217,7 +225,7 @@ public static partial class Primitive
         private Element Header()
         {
             Element days = Row().FlexGrow(1).For(_dates, static date => date, date => DayHeader(date.Get()));
-            Element header = Row(Box().Width(_dress.AxisWidth), days);
+            Element header = Row(Box().Width(_dress.AxisWidth).FlexShrink(0), days);
             Tell(header, SchedulePart.Header);
             return header;
         }
@@ -245,7 +253,7 @@ public static partial class Primitive
         // others.
         private Element AllDayRow()
         {
-            Element label = Box(Elements.Text(() => _strings.Get().ScheduleAllDayLabel)).Width(_dress.AxisWidth);
+            Element label = Box(Elements.Text(() => _strings.Get().ScheduleAllDayLabel)).Width(_dress.AxisWidth).FlexShrink(0);
             Tell(label, SchedulePart.AllDayLabel);
             _tree.SetPartAccessibility(label.Node, new AccessibilityInfo { Excluded = true });
             Computed<IReadOnlyList<ScheduleSegment<TKey>>> shown = Computed.Create<IReadOnlyList<ScheduleSegment<TKey>>>(() =>
@@ -266,7 +274,7 @@ public static partial class Primitive
             );
             Element more = Row().For(_dates, static date => date, date => MoreButton(date.Get()));
             Fill(more.Node);
-            Element area = Box(Row(more, bars)).FlexGrow(1);
+            Element area = Row(more, bars).FlexGrow(1);
             _ = Effect.Create(() =>
             {
                 int rows = _layout.Get().AllDayRows;
@@ -285,7 +293,7 @@ public static partial class Primitive
             return day.Padding(0, AllDayLines * _dress.AllDayHeight, 0, 0);
         }
 
-        private Element More(DateOnly date, IReadOnlySignal<int> hidden)
+        private Element More(DateOnly date, Computed<int> hidden)
         {
             Signal<bool> open = Signal.Create(false);
             Element text = Elements.Text(() => _strings.Get().ScheduleMoreLabel(hidden.Get()));
@@ -326,7 +334,7 @@ public static partial class Primitive
         private Element HiddenItem(IReadOnlySignal<ScheduleSegment<TKey>> segment)
         {
             Element item = Content(segment, allDay: true, out _);
-            return WithButtonKeys(item.Height(_dress.AllDayHeight).OnClick(() => _selected.Set(segment.Peek().Appointment)), acceptsEnter: true);
+            return WithButtonKeys(item.Height(_dress.AllDayHeight).OnClick(() => _selected.Set(segment.Get().Appointment)), acceptsEnter: true);
         }
 
         private static bool Covers(in ScheduleSegment<TKey> segment, int day) => day >= segment.Day && day < segment.Day + segment.Days;
@@ -343,7 +351,7 @@ public static partial class Primitive
                 labels[hour] = Box(content).Height(_options.HourHeight);
             }
 
-            Element axis = Column(labels).Width(_dress.AxisWidth);
+            Element axis = Column(labels).Width(_dress.AxisWidth).FlexShrink(0);
             _tree.SetPartAccessibility(axis.Node, new AccessibilityInfo { Excluded = true });
             Element columns = Row().For(_dates, static date => date, date => DayColumn(date.Get()));
             Fill(columns.Node);
@@ -410,11 +418,11 @@ public static partial class Primitive
         {
             Element box = Content(segment, allDay, out Computed<bool> isSelected).TabStop(false);
             NodeHandle node = box.Node;
-            _boxes.Add(node, segment);
             Scope.OnCleanup(() => _boxes.Remove(node));
             _ = Effect.Create(() =>
             {
                 ScheduleSegment<TKey> at = segment.Get();
+                _boxes[node] = at;
                 if (allDay)
                 {
                     float days = _dates.Get().Count;
@@ -437,7 +445,7 @@ public static partial class Primitive
             {
                 e.StopPropagation();
                 _ = _tree.Focus.Focus(node);
-                _selected.Set(segment.Peek().Appointment);
+                _selected.Set(segment.Get().Appointment);
             });
         }
 
@@ -612,9 +620,8 @@ public static partial class Primitive
 
         private void FocusIn(in FocusEvent e)
         {
-            if (_boxes.TryGetValue(e.TargetNode, out IReadOnlySignal<ScheduleSegment<TKey>>? segment))
+            if (_boxes.TryGetValue(e.TargetNode, out ScheduleSegment<TKey> at))
             {
-                ScheduleSegment<TKey> at = segment.Peek();
                 int day = IndexOf(_dates.Get(), _activeDate);
                 _activeDate = Covers(at, day) ? _activeDate : _dates.Get()[at.Day];
                 _selected.Set(at.Appointment);
@@ -636,9 +643,8 @@ public static partial class Primitive
 
             NodeHandle first = default;
             (bool Timed, int Day, int Order) firstAt = default;
-            foreach ((NodeHandle node, IReadOnlySignal<ScheduleSegment<TKey>> segment) in _boxes)
+            foreach ((NodeHandle node, ScheduleSegment<TKey> at) in _boxes)
             {
-                ScheduleSegment<TKey> at = segment.Peek();
                 if (selected is not null && Keys.Equals(at.Appointment.Key, selected.Key))
                 {
                     SetStop(node);
@@ -677,18 +683,17 @@ public static partial class Primitive
             {
                 MoveSlot(step);
             }
-            else if (_boxes.TryGetValue(e.TargetNode, out IReadOnlySignal<ScheduleSegment<TKey>>? segment))
+            else if (_boxes.TryGetValue(e.TargetNode, out ScheduleSegment<TKey> at))
             {
                 if (step is ScheduleStep.PreviousPage or ScheduleStep.NextPage)
                 {
                     // The appointment's box goes with its days: the focus goes to its start.
-                    ScheduleSegment<TKey> at = segment.Peek();
                     FocusSlot(_activeDate, at.End > 0 ? (int)at.Start / _options.SlotMinutes : _slotIndex.Peek());
                     MoveSlot(step);
                 }
                 else
                 {
-                    MoveAppointment(segment.Peek(), step);
+                    MoveAppointment(at, step);
                 }
             }
             else
@@ -714,19 +719,19 @@ public static partial class Primitive
                     return;
                 case ScheduleStep.PreviousPage:
                 case ScheduleStep.NextPage:
-                    _date.Set(DayOf(_date.Peek().DayNumber + (sign * view.Step)));
-                    FocusSlot(DayOf(from.DayNumber + (sign * view.Step)), slot);
+                    _date.Set(ScheduleDate(_date.Peek(), sign * view.Step));
+                    FocusSlot(ScheduleDate(from, sign * view.Step), slot);
                     return;
                 default:
-                    DateOnly to = DayOf(from.DayNumber + sign);
-                    while (view.SkipsWeekend && IsWeekend(to.DayOfWeek, _locale.Peek()) && to != DayOf(to.DayNumber + sign))
+                    DateOnly to = ScheduleDate(from, sign);
+                    while (view.SkipsWeekend && IsWeekend(to.DayOfWeek, _locale.Get()) && to != ScheduleDate(to, sign))
                     {
-                        to = DayOf(to.DayNumber + sign);
+                        to = ScheduleDate(to, sign);
                     }
 
                     if (IndexOf(dates, to) < 0)
                     {
-                        _date.Set(view.IsWeek ? to : DayOf(_date.Peek().DayNumber + (sign * view.Step)));
+                        _date.Set(view.IsWeek ? to : ScheduleDate(_date.Peek(), sign * view.Step));
                     }
 
                     FocusSlot(to, slot);
@@ -798,9 +803,9 @@ public static partial class Primitive
 
         private void FocusBox(ScheduleSegment<TKey> segment, DateOnly date)
         {
-            foreach ((NodeHandle node, IReadOnlySignal<ScheduleSegment<TKey>> at) in _boxes)
+            foreach ((NodeHandle node, ScheduleSegment<TKey> at) in _boxes)
             {
-                if (at.Peek() == segment)
+                if (at == segment)
                 {
                     _activeDate = date;
                     _ = _tree.Focus.Focus(node);
