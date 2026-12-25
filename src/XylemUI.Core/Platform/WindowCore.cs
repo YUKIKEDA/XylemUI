@@ -581,6 +581,10 @@ internal sealed class WindowCore : IDisposable
             ReactiveRuntime.Batch(() => HotReloadPlaces.RestoreScrolls(Tree, Tree.Nodes.GetRef(RootNode).FirstChild, saved));
             Frames.RunFrame();
             ReactiveRuntime.Batch(() => HotReloadPlaces.RestoreFocusAndStates(Tree, Tree.Nodes.GetRef(RootNode).FirstChild, saved));
+
+            // The frame in which the focus and the caret bring their nodes into view; then the positions as they were.
+            Frames.RunFrame();
+            ReactiveRuntime.Batch(() => HotReloadPlaces.RestoreScrolls(Tree, Tree.Nodes.GetRef(RootNode).FirstChild, saved));
         }
         finally
         {

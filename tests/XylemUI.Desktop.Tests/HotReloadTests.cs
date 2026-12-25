@@ -543,7 +543,8 @@ public sealed class HotReloadTests
     /// <remarks>
     /// Preconditions:
     /// - Signals are kept. A headless window whose root is a column with a row for each of "a", "b", "c", in that order at version 0
-    ///   and, when the case reorders, as "b", "c", "a" at version 1, from a signal that is not kept. A row is a button with the
+    ///   and, when the case reorders, as "b", "c", "a" at version 1, from a signal that is not kept, or from a kept one made in the
+    ///   root (which keeps the first order; the case does not reorder then). A row is a button with the
     ///   item's text, or a box that takes the focus, with the item as its test ID. The row of "b" has the focus.
     ///
     /// Steps:
@@ -555,13 +556,16 @@ public sealed class HotReloadTests
     /// </remarks>
     /// <param name="buttons">Whether the rows are buttons.</param>
     /// <param name="reorder">Whether the edit moves the rows.</param>
+    /// <param name="kept">Whether the rows' list is a kept signal, made by <c>Signal.Create</c> in the root, which keeps its order.</param>
     /// <returns>A task that completes when the test ends.</returns>
     [UiTheory]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    public async Task Rebuild_PutsTheFocusBackInTheRowOfTheSameItem(bool buttons, bool reorder)
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, false, true)]
+    public async Task Rebuild_PutsTheFocusBackInTheRowOfTheSameItem(bool buttons, bool reorder, bool kept)
     {
         using IDisposable keep = HotReloadGroup.KeepSignals();
         int version = 0;
@@ -569,8 +573,8 @@ public sealed class HotReloadTests
         {
             IReadOnlyList<string> order = version == 1 && reorder ? ["b", "c", "a"] : ["a", "b", "c"];
 
-            // Not a kept signal: the edit's order is what the rebuilt list shows.
-            var items = new Signal<IReadOnlyList<string>>(order, null);
+            // A kept signal, as an app makes it in its root, keeps the order it had; one that is not kept has the edit's order.
+            Signal<IReadOnlyList<string>> items = kept ? Signal.Create(order) : new Signal<IReadOnlyList<string>>(order, null);
             return Column()
                 .For(
                     items,

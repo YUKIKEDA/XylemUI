@@ -109,8 +109,9 @@ internal static class HotReloadPlaces
 
     /// <summary>
     /// Puts the focus and the nodes' own state back at their places under the rebuilt root's node, after the frame that followed
-    /// <see cref="RestoreScrolls"/>; then the scroll positions again, so that a focus or a caret that brings its node into view does
-    /// not move them. A place that has no node, or a node of another kind, is left as the rebuild made it.
+    /// <see cref="RestoreScrolls"/>. The caller runs a frame after it, in which a focus or a caret brings its node into view, and puts
+    /// the scroll positions back again after that frame. A place that has no node, or a node of another kind, is left as the rebuild
+    /// made it.
     /// </summary>
     /// <param name="tree">The window's tree.</param>
     /// <param name="root">The rebuilt root's node.</param>
@@ -137,8 +138,6 @@ internal static class HotReloadPlaces
                 }
             }
         }
-
-        RestoreScrolls(tree, root, saved);
     }
 
     // The steps from the root's node down to the node: a row's node by its item's key, any other node by its order under its parent.
