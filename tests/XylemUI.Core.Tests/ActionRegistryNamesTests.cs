@@ -1,8 +1,12 @@
 using XylemUI.Testing;
+using XylemUI.TestSupport;
 
 namespace XylemUI.Tests;
 
-// The names of the registry read beside other threads in it (Issue #1781): a read of the made list takes no lock.
+// The names of the registry read beside other threads in it (Issue #1781): a read of the made list takes no lock. The tests
+// start the other threads themselves and run beside no other test of the project (Issue #1891): a name that another class's
+// test or a loading assembly registers would make the list again, so that a read waits for the lock or allocates.
+[Collection(ActionNamesGroup.Name)]
 public sealed class ActionRegistryNamesTests
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
