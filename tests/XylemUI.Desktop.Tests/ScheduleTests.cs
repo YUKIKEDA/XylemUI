@@ -373,18 +373,18 @@ public sealed class ScheduleTests
 
     /// <summary>
     /// Assistive technology reads a grid named by the days, a list for each day named by the date and its count, and each
-    /// appointment's title, times, category, and repetition.
+    /// appointment's title, times, category, and repetition, with its place in its list.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The week of Monday 2000-01-03: that Monday "Review", 9:00 to 10:00, of the category Work, that repeats; an empty title from
-    ///   22:00 on Tuesday to 2:00 on Wednesday; and "Trip", all day from Thursday to Friday.
+    /// - The week of Monday 2000-01-03: that Monday "Review", 9:00 to 10:00, of the category Work, that repeats, and
+    ///   "Late", 12:00 to 13:00; an empty title from 22:00 on Tuesday to 2:00 on Wednesday; and "Trip", all day from Thursday to Friday.
     ///
     /// Steps:
-    /// - Read the grid's name, the names of the lists, and the names of the list items.
+    /// - Read the grid's name, the names of the lists, the names of the list items, and their places and counts.
     ///
     /// Expected:
-    /// - The names below, the night's appointment twice, once a day.
+    /// - The names below, the night's appointment twice, once a day. Late is the second of two; the others are the first of one.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -392,23 +392,26 @@ public sealed class ScheduleTests
     {
         Appointment<string> review = At("Review", 9, 10) with { Category = new AppointmentCategory("Work", Color.FromRgb(0x0F6CBD)), Repeats = true };
         Appointment<string> night = At("n", 22, 26, day: 1) with { Title = string.Empty };
-        await using Scene scene = await Scene.StartAsync([review, night, AllDay("Trip", 3, 5)]);
+        await using Scene scene = await Scene.StartAsync([review, At("Late", 12, 13), night, AllDay("Trip", 3, 5)]);
 
         string[] Names(SemanticsRole role) => [.. scene.App.FindByRole(role).Select(e => scene.App.AccessibilityOf(e).Name!)];
         string[] lists = Names(SemanticsRole.List);
         string[] items = Names(SemanticsRole.ListItem);
 
         Assert.Equal("January 2\u2009\u2013\u20098, 2000", Assert.Single(Names(SemanticsRole.Grid)));
-        Assert.Equal(["All day", "Sunday, January 2, 2000, No appointments", "Monday, January 3, 2000, 1 appointment"], lists[..3]);
+        Assert.Equal(["All day", "Sunday, January 2, 2000, No appointments", "Monday, January 3, 2000, 2 appointments"], lists[..3]);
         Assert.Equal(
             [
                 "Trip, All day, January 6\u2009\u2013\u20097, 2000",
                 "Review, 9:00\u2009\u2013\u200910:00\u202fAM, Work, Repeats",
+                "Late, 12:00\u2009\u2013\u20091:00\u202fPM",
                 "(No title), January 4, 2000 at 10:00\u202fPM to January 5, 2000 at 2:00\u202fAM",
                 "(No title), January 4, 2000 at 10:00\u202fPM to January 5, 2000 at 2:00\u202fAM",
             ],
             items
         );
+        Assert.Equal([1, 1, 2, 1, 1], scene.App.FindByRole(SemanticsRole.ListItem).Select(e => scene.App.AccessibilityOf(e).PositionInSet));
+        Assert.Equal([1, 0, 2, 1], scene.App.FindByRole(SemanticsRole.List).Take(4).Select(e => scene.App.AccessibilityOf(e).SizeOfSet));
     }
 
     /// <summary>
