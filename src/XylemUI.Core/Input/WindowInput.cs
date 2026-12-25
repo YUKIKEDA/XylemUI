@@ -82,6 +82,7 @@ internal sealed partial class WindowInput
         frames.Input = this;
         tree.Popups.ModalOpened = ReleaseCapturesBehind;
         tree.HoldsPointer = HoldsPointerIn;
+        tree.ForgetPress = ForgetPressIn;
         tree.Actions.Fallback = RunCoreAction;
         tree.Focus.KeyCaptureChanged = ForgetKeys;
         tree.Actions.FallbackCan = CanRunCoreAction;
@@ -770,6 +771,19 @@ internal sealed partial class WindowInput
         }
 
         return _dragSession is { } drag && _tree.Nodes.IsAlive(drag.Source) && _tree.IsInSubtree(drag.Source, node);
+    }
+
+    // A press on the node or in its subtree shows no more and makes no click at its release; the pointer keeps its capture.
+    private void ForgetPressIn(NodeHandle node)
+    {
+        foreach (PointerState pointer in _pointers)
+        {
+            if (!pointer.ClickOrigin.IsNone && _tree.Nodes.IsAlive(pointer.ClickOrigin) && _tree.IsInSubtree(pointer.ClickOrigin, node))
+            {
+                pointer.ClickOrigin = default;
+                ClearPressed(pointer);
+            }
+        }
     }
 
     // The node a routed event starts from: the capture's while there is one, the node hit otherwise.

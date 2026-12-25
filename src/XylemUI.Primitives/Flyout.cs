@@ -253,6 +253,18 @@ public static partial class Primitive
         return anchor;
     }
 
+    /// <summary>
+    /// Makes one flyout for many anchors (<see cref="Flyout(Element, Signal{bool}, Func{Element}, FlyoutOptions?)"/>), such as the
+    /// cells of a virtualized list: <see cref="PopupBlock.AddAnchor"/> marks each, and <see cref="PopupBlock.OpenAt"/> opens the flyout
+    /// against one, which names it.
+    /// </summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="isOpen">Whether the flyout is open.</param>
+    /// <param name="content">The flyout's content, made each time it opens; it reads the anchor from <see cref="PopupBlock.Anchor"/>.</param>
+    /// <returns>The flyout's block.</returns>
+    private static PopupBlock SharedFlyout(UiTree tree, Signal<bool> isOpen, Func<Element> content) =>
+        OpenFlyout(tree, default, default, isOpen, content, PopupPlacement.Below, motion: null);
+
     // A flyout's popup: the content in a box that is the dialog's root (its role, its name from its title or else from namedBy, its
     // description, its row's Enter), in a popup that takes the press outside it (design §13.1, "Closing": Avalonia's flyout passes
     // no press on, Popup.cs line 101). Esc closes it whatever its row holds, as the table of "Closing" says. With no title and no
@@ -302,7 +314,7 @@ public static partial class Primitive
             isOpen,
             () =>
             {
-                var root = new DialogRoot(tree) { EscDismisses = true, NamedBy = namedBy };
+                var root = new DialogRoot(tree) { EscDismisses = true, NamedBy = anchor.IsNone ? PopupBlock.Building!.Anchor : namedBy };
                 Element surface = Box(DialogRoot.Key.Provide(root, content)).OnActionsOf<DialogAction>(root.Handle, root.Can);
                 root.Attach(surface.Node);
                 NodeHandle node = surface.Node;

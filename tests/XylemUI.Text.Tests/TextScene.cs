@@ -14,9 +14,12 @@ internal sealed class TextScene : IDisposable
 
     // The atlas, when given, is the scene's to dispose; the clock, when given, is the tree's.
     public TextScene(Font font, GlyphAtlas? atlas = null, TimeProvider? time = null)
+        : this(new TestFontProvider(font), atlas, time) { }
+
+    public TextScene(IFontProvider fonts, GlyphAtlas? atlas = null, TimeProvider? time = null)
     {
         _atlas = atlas ?? new GlyphAtlas(new TestRasterizer());
-        _text = new TextContext(new TestFontProvider(font));
+        _text = new TextContext(fonts);
         Tree = new UiTree(_text);
         _root = Tree.CreateNode(new LayoutStyle());
         _frames = new WindowFrames(Tree, _root, new NoTarget(), _atlas, Scheduler, Color.FromRgb(0xFFFFFF), time: time);
