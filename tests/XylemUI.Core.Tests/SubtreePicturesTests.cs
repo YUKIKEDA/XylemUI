@@ -150,6 +150,42 @@ public sealed class SubtreePicturesTests(UiThreadFixture ui)
             Assert.Equal(4, asked);
         });
 
+    /// <summary>
+    /// A picture drawn again uses the shape of a dashed ellipse that it drew before.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box that draws an ellipse with dashes, in a picture.
+    ///
+    /// Steps:
+    /// - Draw the picture in three frames.
+    ///
+    /// Expected:
+    /// - The three lists hold the same object, and it was not written again.
+    /// </remarks>
+    [Fact]
+    public void Capture_Again_KeepsTheShapesOfDashedCurves() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(new LayoutStyle());
+            NodeHandle box = Box(tree, root, Fixed(50, 20));
+            var dashed = new Stroke(new Paint(Red), 2, Dash: new Dash(5, 3));
+            tree.SetDraw(box, (context, _) => context.DrawEllipse(25, 10, 20, 8, dashed));
+            var target = new CapturingTarget();
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            var frames = new WindowFrames(tree, root, target, atlas, new CountingScheduler(), Gray);
+            ImageHandle image = tree.Images.Reserve(50, 20);
+            tree.Pictures.Add(new Pictures(due: f => f.Capture(box, image, 1)));
+
+            frames.Resize(new Size(200, 100), 1);
+            frames.RunFrame();
+            frames.RunFrame();
+
+            Assert.Equal(3, target.Paths.Count);
+            Assert.All(target.Paths, path => Assert.Equal(target.Paths[0], path));
+        });
+
     private sealed class Pictures(Action<WindowFrames> due, Action<WindowFrames>? live = null) : ISubtreePictures
     {
         public void DrawDue(WindowFrames frames) => due(frames);
@@ -163,6 +199,9 @@ public sealed class SubtreePicturesTests(UiThreadFixture ui)
 
         public List<(ImageHandle Image, Color Clear, int Commands, float Scale)> Captures { get; } = [];
 
+        // The paths of the captures, each as it was written when it was captured.
+        public List<(PathGeometry Path, int Version)> Paths { get; } = [];
+
         // The rectangle the last capture starts with, in pixels.
         public FillRectCommand FirstRect { get; private set; }
 
@@ -171,6 +210,11 @@ public sealed class SubtreePicturesTests(UiThreadFixture ui)
         public void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images)
         {
             Captures.Add((image, clearColor, list.CommandCount, list.Scale));
+            foreach (ref readonly PathRecord record in list.Paths)
+            {
+                Paths.Add((record.Path, record.Version));
+            }
+
             DisplayListReader reader = list.GetReader();
             if (reader.TryNext(out CommandTag tag) && tag == CommandTag.FillRect)
             {
