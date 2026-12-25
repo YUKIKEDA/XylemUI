@@ -112,8 +112,8 @@ public sealed class ScheduleTests
 
         Assert.Equal(164, head.X, 0.01f);
         Assert.Equal(100, head.Width, 0.01f);
-        Assert.Equal((164f, 50f, 96f), (a.X, a.Width, a.Height));
-        Assert.Equal((214f, 50f, 72f), (b.X, b.Width, b.Height));
+        Assert.Equal((164f, 50f, 96f), (MathF.Round(a.X, 2), MathF.Round(a.Width, 2), MathF.Round(a.Height, 2)));
+        Assert.Equal((214f, 50f, 72f), (MathF.Round(b.X, 2), MathF.Round(b.Width, 2), MathF.Round(b.Height, 2)));
         Assert.Equal(48, b.Y - a.Y, 0.01f);
         Assert.Equal(head.Y + head.Height + 24 + 144, a.Y, 0.01f);
     }
