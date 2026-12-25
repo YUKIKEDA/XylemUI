@@ -1730,18 +1730,18 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
 
 11. **COM の呼び方:** WebView2 の COM は、使うメソッドだけを自分たちで宣言して呼ぶ。呼ぶ側は、TerraFX の D3D11 と同じく、vtable の位置から関数ポインター（`delegate* unmanaged`）を取って呼ぶ。WebView2 が呼び返す handler（`ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler` など）は、`XylemUI.Platform.Windows` の `TextAnalysisSource` と同じく、最初の欄が `[UnmanagedCallersOnly]` の関数の vtable を指すネイティブの構造体にする（`.cursor/rules/interop.mdc` 23 行目）。source-generated COM（`[GeneratedComInterface]`、`[GeneratedComClass]`）と、NuGet の .NET の包み（`Microsoft.Web.WebView2.Core`）は使わない（`docs/design-decisions.md`「ネイティブの部品の置き方（行 D12）」）。行 NV0 の確かめ（2026-12-23）で、包みを使う小さな exe は NativeAOT で発行できたが、ILC が包みの中に IL2104（トリムの警告）、IL3000（`CoreWebView2Environment.GetAssemblyLocationDirectory` が `Assembly.Location` を読む）、IL3002 を 2 件（`GetAssemblyCodeBaseDirectory` が `Assembly.CodeBase` を読む）出した。走らせると、環境を作る最初の呼び出しが `System.NotSupportedException`（「COM Interop requires ComWrapper instance registered for marshalling.」）を投げ、1.6 秒で終わった。包みは昔の COM の呼び方（`[ComImport]`）で書かれていて、NativeAOT はその呼び出し口を作らない。包みを動かすには、`ComWrappers.RegisterForMarshalling` に渡す COM ラッパーを自分たちで書く必要がある。このラッパーは、包みが型を変える先のインターフェイスをすべて実装し、包みがネイティブへ渡す handler ごとに vtable を作る。包み 1.0.3912.50 のメタデータには `ICoreWebView2` で始まる名前が 443 個あり、そのうち handler が 89 個ある。行 NV0 の試作は、決めた形と同じく関数ポインターと `[UnmanagedCallersOnly]` の handler で書いてあり（source-generated COM は使っていない）、宣言したのは 7 つのインターフェイス（`ICoreWebView2`、`Controller`、`CompositionController` と `2`、`Environment3` と `4`、`WebMessageReceivedEventArgs`）で、vtable を呼ぶ所は 23 か所、宣言の書類は 429 行だった。上の ILC の警告と例外は、包みを使う別の小さな exe のもので、試作の宣言から出た物ではない。Microsoft の公式の NativeAOT の対応は、検索では見つからなかった。WebView2Feedback の issue の一覧は読んでいない。Avalonia の WebView も、包みを使わず、WebView2 の COM を直に呼ぶ（avalonia-docs の「native browser interop」は、2 つのアダプターがどちらも classic COM interop で動くと書き、宣言の元として WebView2 の IDL を指す）。
 
-**作りの形（提案（オーナーの確認待ち））:**
+**作りの形（決定の印の無い項は、提案（オーナーの確認待ち））:**
 
 - WebView の公開 API は UI スレッドだけで呼べる（§2.12）。WebView2 の知らせは UI スレッドに届く。
-- 窓が最後の WebView を外しても、閉じるまで DirectComposition のままにする（2 度目の切り替えのちらつきを避ける）。
-- 任意の形の切り抜き（行 R5 の `PushClip(PathGeometry)`）は DirectComposition の visual に無いので、WebView には、その形を囲む角の丸い矩形で切る。
-- WebView にフォーカスがある間、アプリのキーマップに無いキーと、窓の既定の動作（§7）は頁に渡す。メニューバーに入る Alt と F10（§7「Alt とメニューのキー」）は、キーマップと同じに XylemUI が受ける。
+- 窓が最後の WebView を外しても、閉じるまで DirectComposition のままにする（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1809#issuecomment-8072544878)）。2 度目の切り替えを避ける。
+- 任意の形の切り抜き（行 R5 の `PushClip(PathGeometry)`）は DirectComposition の visual に無いので、WebView には、その形を囲む角の丸い矩形で切る（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1809#issuecomment-8072545351)）。
+- WebView にフォーカスがある間、アプリのキーマップに無いキーと、窓の既定の動作（§7）は頁に渡す。メニューバーに入る Alt と F10（§7「Alt とメニューのキー」）は、キーマップと同じに XylemUI が受ける（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1809#issuecomment-8072544357)）。メニューバーの無い窓では、頁に渡す。
 - `HWND_MESSAGE` の窓は使わない（REF `icorewebview2environment3.md` 51 行目）。
 - ランタイム（Evergreen）は Windows 11 に入っている（EDGE `concepts/distribution.md` 65 行目）。入っていない PC では、部品が「入っていない」と知らせ、アプリが案内を出せるようにする。
 
 **行 NV1 の作り（Issue #1809）:**
 
-この項で「提案（オーナーの確認待ち）」と書く物は、まだ決まっていない。公開の口は作らない（決定 6）。型の名前は仮である。
+公開の口は作らない（決定 6）。型の名前は仮である。
 
 - **層:** 窓の DirectComposition の木は、根の visual の下に、奥から順に次の物を並べる。
   1. 主の木の絵（1 枚目のスワップチェーン）
@@ -1759,11 +1759,11 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
   - DirectComposition の装置は、`DCompositionCreateDevice3` に null を渡して作り、D3D11 のデバイスに結び付けない。GPU のデバイスを失っても visual の木とネイティブの部品は残り、スワップチェーンだけを作り直してつなぎ直せる見込みである（PR 1 で、デバイスを失わせるテストで確かめる）。
   - 移せない時（DirectComposition の装置や的を作れない時）は、窓は前の描き方のまま続け、部品には置けなかったことを知らせる。人にどう見せるかは行 WV1 で決める。
   - 不透明の窓では、主の木の文字は移した後も同じ描き方（§5.0.3「ClearType」）にする。スワップチェーンの `AlphaMode` を `IGNORE` にできるかと、移す前後で画素が同じかを、PR 1 で確かめる。ポップアップの層は透明なので、背景が不透明であることを求める §5.0.3 の条件から、その文字は ClearType でなくグレーになる。
-  - 最後の部品を外しても、窓を閉じるまで元に戻さない（提案（オーナーの確認待ち）。案 A（推奨）: 戻さない。2 度目の切り替えと、置き直した時の切り替えが要らない。案 B: 戻す。入力から画面までの遅れ（決定 10）が元に戻る）。
+  - 最後の部品を外しても、窓を閉じるまで元に戻さない（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1809#issuecomment-8072544878)）。2 度目の切り替えと、置き直した時の切り替えが要らない。入力から画面までの遅れ（決定 10）は、窓を閉じるまで残る。
 - **位置・切り抜き・変形・不透明度:** 部品のノードは、表示リストに、自分の箱と、その時の状態（変形、切り抜き、不透明度の組。当たり判定の領域と同じ物）を 1 件書く。リストを作り直したフレームの後に、前のフレームの値と比べ、変わった物だけを visual に写す。
   - 不透明度は、祖先の値を掛けた 1 つの値にする。1 つの部品だけに効くので、掛けても結果は同じである。
   - 切り抜きは、軸にそろった矩形どうしは 1 つにまとめる。角の丸い物と、回転の内側の物は、入れ子の visual に 1 つずつ持たせる。visual は部品ごとに使い回し、切り抜きの段が前より深くなった時だけ足す。
-  - 任意の形の切り抜き（行 R5）は、その形を囲む角の丸い矩形で切る（上の「作りの形」。提案（オーナーの確認待ち）。案 A（推奨）: 囲む矩形で切る。案 B: 切らない）。
+  - 任意の形の切り抜き（行 R5）は、その形を囲む角の丸い矩形で切る（上の「作りの形」の決定）。
   - 行 NV0 の試作では、部品が窓の絵の下に入っていて、不透明度と角の丸みが効くかを確かめられなかった。直した試作の結果を見てから、PR 2 を始める。効かない時は、オーナーに改めて伺う（上の「オーナーに改めて伺うこと」）。
 - **スクロールの間の遅れ（未決）:** 窓の絵は `Present` で、visual の位置は `Commit` で出る。2 つは別の呼び出しなので、頁が窓の絵より 1 フレーム遅れるか、先に動くことがありうる。行 NV0 では測っていない。
   - PR 2 で、知らせた窓の時間に測る。WebView2 を使わず、一色の visual を部品として置く。窓の絵には、部品の箱の左と上の縁に接する線を描く。箱を毎フレーム同じ量だけ動かし、窓の取り込み（Windows.Graphics.Capture、行 NV0 の `Capture`）で、合成された絵ごとに、線と visual の縁の間の画素の数を読む。
@@ -1773,9 +1773,9 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
   - **部品の下に隠れた兄弟（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1809#issuecomment-8072502990)）:** 見えている部品に渡す。木の中で部品より後に描く兄弟は、部品の下に隠れる（決定 2）。今の当たり判定は木の順なので、そのままでは隠れた兄弟に当たる。そこで当たり判定は、画面で重なる順に、層ごとに上から調べる。同じ層の中では、まず部品の領域を後に描いた物から、次に XylemUI の領域を今と同じ順で調べる。頁を持つポップアップがあれば、その層を先に調べる。部品を置かない窓では、今の 1 回の走査のままである。Avalonia のネイティブの部品は、いつも Avalonia の絵の上に出て、上に部品を置けない（avalonia-docs@bcad93e の `docs/app-development/native-interop.md` 101〜105 行目。クリックがどちらに届くかは書いていない）
   - **ホイール（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1809#issuecomment-8072503432)）:** 頁の上で回したホイールは、頁がもう端まで来ていても、外側の領域をスクロールしない。WinUI 3 は、ポインタの知らせをどれも `Handled` にする。コードの説明は、押した時と離した時に、祖先の ScrollViewer などがフォーカスを取るのを防ぐためと書く（MUX `WebView2.cpp` 1203〜1204 行目）。ホイールも同じ関数を通る（同 381〜397 行目の `HandlePointerWheelChanged` が `OnXamlPointerMessage` を呼ぶ）ので、外側はスクロールしない、と読める
 - **フォーカスとキー:** 部品は、フォーカスの順（§7.1）に 1 つのノードとして入る。
-  - Tab の出入りは §7.1 の形にする（提案（オーナーの確認待ち）。案 A（推奨）: 頁から外へ出る。案 B: 頁の中で回る）。WinUI 3 は、次か前の要素があればそこへ移し、無ければ頁の反対の端に入れ直す（MUX `WebView2.cpp` 632〜694 行目）。行 NV0 では、頁の最後の欄で Tab を押すと、WebView2 が `MoveFocusRequested`（理由 1、次へ）を知らせた
+  - Tab の出入りは §7.1 の形にし、頁の最後の要素から頁の外へ出る（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1809#issuecomment-8072543930)）。外にフォーカスを受ける物が無い時だけ、頁の反対の端に入れ直す。WinUI 3 は、次か前の要素があればそこへ移し、無ければ頁の反対の端に入れ直す（MUX `WebView2.cpp` 632〜694 行目）。行 NV0 では、頁の最後の欄で Tab を押すと、WebView2 が `MoveFocusRequested`（理由 1、次へ）を知らせた
   - 窓が `WM_SETFOCUS` を受けた時に頁へ渡すことと、窓を壊す前に部品を閉じることは、決定 12 の 2 つのとおりにする
-  - Alt と F10 は XylemUI が受け、メニューバーに入る（提案（オーナーの確認待ち）。案 A（推奨）: XylemUI が受ける。案 B: 頁に渡す）
+  - Alt と F10 は XylemUI が受け、メニューバーに入る（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1809#issuecomment-8072544357)）。メニューバーの無い窓では、頁に渡す
 - **部品を置かない窓の費用:** 描き方も、スワップチェーンも変わらない。足すのは、フレームごとに「部品があるか」を 1 度見ることだけで、ノードごとの処理は増やさない。PR 1 で、同じ場面の前後の時間と割り当てを測る。
 
 **行 NV1 を分ける PR:** 1〜5 は内部の口だけを足す。WebView2 は使わず、一色の visual か、受けた物を記録するだけの部品で確かめる。
