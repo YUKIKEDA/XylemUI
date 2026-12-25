@@ -150,8 +150,10 @@ public sealed class HeadlessAppAppearanceTests
         app.SetSystemAppearance(default);
         bool off = app.Frames.HighContrast;
         app.SetSystemAppearance(contrast);
+        bool on = app.Frames.HighContrast;
+        _ = app.PumpAndSettle();
 
-        Assert.Equal((true, false, true), (atStart, off, app.Frames.HighContrast));
+        Assert.Equal((true, false, true), (atStart, off, on));
     }
 
     /// <summary>

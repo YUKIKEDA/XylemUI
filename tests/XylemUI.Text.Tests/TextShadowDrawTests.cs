@@ -563,7 +563,7 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A column with a text with a red shadow; drawn.
+    /// - A column with a text with a red shadow; drawn, with the frame its mount asked for, so that none is asked for.
     ///
     /// Steps:
     /// - Give the text a list equal to its own, and read whether a frame is asked for; give it a green one; read the text's shaped result;
@@ -597,8 +597,10 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
                         )
                 )
             );
+            scene.Draw();
             ShapingResult? shaped = scene.Leaf(text).Shaped!.Result;
 
+            bool pendingBefore = scene.Scheduler.Pending;
             _ = text.TextShadows([.. RedShadow]);
             bool pending = scene.Scheduler.Pending;
             _ = text.TextShadows(GreenShadow);
@@ -608,7 +610,7 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
             _ = column.TextShadows(BlueShadow);
             scene.Draw();
 
-            Assert.False(pending);
+            Assert.Equal((false, false), (pendingBefore, pending));
             Assert.Equal([Green], changed);
             Assert.Equal([Green], Shadows(scene));
             Assert.Same(shaped, scene.Leaf(text).Shaped!.Result);
@@ -804,7 +806,14 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
                     float grown = 2 * box.Spread;
                     items.Add(new Item(tag, box.Color, 0, x, y, x + box.Width + grown, y + box.Height + grown, box.Sigma));
                     break;
+                case CommandTag.PushOpacity:
+                    _ = reader.ReadGroup();
+                    break;
+                case CommandTag.Pop:
+                    reader.ReadPop();
+                    break;
                 default:
+                    Assert.Fail($"The scene drew a {tag}.");
                     break;
             }
         }
