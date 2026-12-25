@@ -67,13 +67,13 @@ internal sealed unsafe class StatedShaders
     public static StatedShaders Start(ID3D11Device* device) => Start(device, fault: null);
 
     /// <summary>
-    /// Starts the threads as <see cref="Start(ID3D11Device*)"/> does, with the exception the thread of the first pixel shader throws
-    /// in place of making it (a test hook, Issue #1172).
+    /// As <see cref="Start(ID3D11Device*)"/>, with the test hook for a thread that fails with an exception that is neither the
+    /// compiler's nor the device's, as <see cref="DllNotFoundException"/> (Issue #1172).
     /// </summary>
     /// <param name="device">The device; the threads hold a reference to it.</param>
-    /// <param name="fault">The exception to throw, or null to make every shader.</param>
+    /// <param name="fault">The exception the thread of the first pixel shader throws in place of making it, or null for none.</param>
     /// <returns>The shaders, still being made.</returns>
-    public static StatedShaders Start(ID3D11Device* device, Exception? fault)
+    internal static StatedShaders Start(ID3D11Device* device, Exception? fault)
     {
         var shaders = new StatedShaders { _device = device, _fault = fault };
         _ = device->AddRef();

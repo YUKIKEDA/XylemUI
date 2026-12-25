@@ -14,7 +14,7 @@ public sealed class PartGroupsProbeTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The probe <c>XylemUI.Fixtures.PartGroups</c>, built, with its table of the 36 parts and the app's node, each with the
+    /// - The probe <c>XylemUI.Fixtures.PartGroups</c>, built, with its table of the parts and the app's node, each with the
     ///   prefix of its group's action names, and <c>DefaultKeyRows.txt</c>.
     ///
     /// Steps:
