@@ -22,7 +22,8 @@ public sealed class TextFieldActivationTests
     ///   active, then active; read the selection; type "X".
     ///
     /// Expected:
-    /// - Tab selects 0 to 6 in the field of one line, and leaves the caret at 0 in the other. After the return, the caret at 2 or the
+    /// - Tab selects 0 to 6 in the field of one line, and leaves the caret at 6, the end of the text it was made with,
+    ///   in the other. After the return, the caret at 2 or the
     ///   selection 2 to 4; the text "abXcdef" or "abXef".
     /// </remarks>
     /// <param name="multiline">Whether the field takes several lines.</param>
@@ -54,7 +55,7 @@ public sealed class TextFieldActivationTests
         TextSelection returned = scene.Selection;
         scene.App.Keyboard.Type("X");
 
-        Assert.Equal(multiline ? TextSelection.Collapsed(0) : new TextSelection(0, 6), entered);
+        Assert.Equal(new TextSelection(multiline ? 6 : 0, 6), entered);
         Assert.Equal(new TextSelection(2, extend ? 4 : 2), returned);
         Assert.Equal(written, text.Get());
     }
@@ -72,7 +73,8 @@ public sealed class TextFieldActivationTests
     ///   second alone, then with the third alone.
     ///
     /// Expected:
-    /// - The caret at 2 in the first; all of the second, 0 to 6; the caret at 0 in the third, which entering does not change.
+    /// - The caret at 2 in the first; all of the second, 0 to 6; the caret at 5 in the third, the end of
+    ///   the text it was made with, which entering does not change.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -101,7 +103,7 @@ public sealed class TextFieldActivationTests
 
         Assert.Equal(TextSelection.Collapsed(2), back);
         Assert.Equal(new TextSelection(0, 6), moved);
-        Assert.Equal(TextSelection.Collapsed(0), scene.Selection);
+        Assert.Equal(TextSelection.Collapsed(5), scene.Selection);
     }
 
     /// <summary>
