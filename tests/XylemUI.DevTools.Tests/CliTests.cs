@@ -52,6 +52,7 @@ public sealed class CliTests
         "Pressed 1,2, where nothing takes the pointer. The window still draws after 1 second."
     )]
     [InlineData("click|2.1", """{"window":1,"x":1,"y":2,"hit":"2.1","disabled":true,"settled":true}""", "Pressed 1,2, node 2.1, which is disabled.")]
+    [InlineData("click|2.1", """{"window":1,"x":1,"y":2,"hit":"2.1","scrolled":true,"settled":true}""", "Scrolled, then pressed 1,2, node 2.1.")]
     [InlineData("press|ctrl-s", """{"window":1,"handled":true,"settled":true}""", "The app took it.")]
     [InlineData("type|a", """{"window":1,"handled":false,"settled":true}""", "Nothing in the app took it.")]
     public async Task Run_WritesTheResult(string line, string result, string text)
