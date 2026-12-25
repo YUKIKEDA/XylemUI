@@ -158,6 +158,11 @@ public static partial class Primitive
         private readonly Computed<IReadOnlyList<DateOnly>> _dates;
         private readonly Computed<ScheduleLayout<TKey>> _layout;
 
+        // The formats of the appointments' times and days. A format reads its locale's patterns of a range at its first one, so the
+        // appointments share it.
+        private readonly Computed<DateFormatter> _timeFormat;
+        private readonly Computed<DateFormatter> _dayFormat;
+
         // The boxes made and what each shows, by their nodes.
         private readonly Dictionary<NodeHandle, ScheduleSegment<TKey>> _boxes = [];
 
@@ -186,6 +191,8 @@ public static partial class Primitive
             _slotIndex = Signal.Create(MinuteOf(options.InitialTime) / options.SlotMinutes);
             _dates = Computed.Create(DatesShown, SameDates);
             _layout = Computed.Create(Place);
+            _timeFormat = Computed.Create(() => DateFormatter.FromSkeleton(_locale.Get(), "jm", Use24));
+            _dayFormat = Computed.Create(() => DateFormatter.FromSkeleton(_locale.Get(), "yMMMMd", use24HourFormat: false));
         }
 
         private bool Use24 => _use24?.Get() ?? false;
@@ -541,14 +548,13 @@ public static partial class Primitive
 
         private string TimesOf(Appointment<TKey> appointment)
         {
-            LocaleData locale = _locale.Get();
             (DateTime start, DateTime end) = (appointment.Start, appointment.End);
             if (appointment.AllDay)
             {
                 var first = DateOnly.FromDateTime(start);
                 var last = DateOnly.FromDateTime(end);
                 last = last > first ? last.AddDays(-1) : last;
-                var format = DateFormatter.FromSkeleton(locale, "yMMMMd", use24HourFormat: false);
+                DateFormatter format = _dayFormat.Get();
                 return _strings
                     .Get()
                     .CalendarDayLabel(
@@ -559,10 +565,10 @@ public static partial class Primitive
 
             if (start.Date == end.Date)
             {
-                return DateFormatter.FromSkeleton(locale, "jm", Use24).OfRange(start, end).ToString();
+                return _timeFormat.Get().OfRange(start, end).ToString();
             }
 
-            var both = DateFormatter.FromSkeletons(locale, "yMMMMd", "jm", Use24);
+            var both = DateFormatter.FromSkeletons(_locale.Get(), "yMMMMd", "jm", Use24);
             return _strings.Get().ScheduleRangeLabel(both.Format(start), both.Format(end));
         }
 
@@ -594,10 +600,7 @@ public static partial class Primitive
         private void DescribeRoot()
         {
             IReadOnlyList<DateOnly> dates = _dates.Get();
-            string name =
-                dates.Count == 1
-                    ? Format("yMMMMEEEEd", dates[0])
-                    : DateFormatter.FromSkeleton(_locale.Get(), "yMMMMd", use24HourFormat: false).OfRange(dates[0], dates[^1]).ToString();
+            string name = dates.Count == 1 ? Format("yMMMMEEEEd", dates[0]) : _dayFormat.Get().OfRange(dates[0], dates[^1]).ToString();
             _tree.SetPartAccessibility(_root, new AccessibilityInfo { Role = SemanticsRole.Grid, Name = name });
         }
 
@@ -618,7 +621,7 @@ public static partial class Primitive
             int minutes = _slotIndex.Get() * _options.SlotMinutes;
             float width = 1f / dates.Count;
             SetPlace(_slot, day * width, (float)minutes / DayMinutes, width, (float)_options.SlotMinutes / DayMinutes);
-            string time = DateFormatter.FromSkeleton(_locale.Get(), "jm", Use24).Of(new TimeOnly(minutes / 60, minutes % 60)).ToString();
+            string time = _timeFormat.Get().Of(new TimeOnly(minutes / 60, minutes % 60)).ToString();
             _tree.RenewAccessibility(_slot);
             _tree.SetPartAccessibility(
                 _slot,
