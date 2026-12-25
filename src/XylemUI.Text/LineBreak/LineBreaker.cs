@@ -64,9 +64,11 @@ internal sealed class LineBreaker
 
         TakeUnits(text);
         int breaks = 0;
+        int regional = 0;
         for (int i = 1; i < _count; i++)
         {
-            Decision decision = Decide(i);
+            regional = _classes[i - 1] == RI ? regional + 1 : 0;
+            Decision decision = Decide(i, regional);
             if (decision != Decision.None)
             {
                 if (breaks == _breaks.Length)
@@ -159,7 +161,9 @@ internal sealed class LineBreaker
     }
 
     // The rules LB4 to LB31, in order, at the boundary before unit `i`, between `a` (unit i - 1) and `b` (unit i).
-    private Decision Decide(int i)
+    // `regional` is the number of regional indicators that end the units before `i`, counted as Find goes, so that a run of them
+    // is not walked again at each of its units (Issue #1190).
+    private Decision Decide(int i, int regional)
     {
         LineBreakClass a = _classes[i - 1];
         LineBreakClass b = _classes[i];
@@ -352,18 +356,9 @@ internal sealed class LineBreaker
         }
 
         // LB30a: sot (RI RI)* RI × RI, [^RI] (RI RI)* RI × RI
-        if (a == RI && b == RI)
+        if (a == RI && b == RI && regional % 2 == 1)
         {
-            int run = 0;
-            for (int k = i - 1; k >= 0 && _classes[k] == RI; k--)
-            {
-                run++;
-            }
-
-            if (run % 2 == 1)
-            {
-                return Decision.None;
-            }
+            return Decision.None;
         }
 
         // LB30b: EB × EM, [\p{Extended_Pictographic}&\p{Cn}] × EM

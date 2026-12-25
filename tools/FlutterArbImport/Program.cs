@@ -173,16 +173,7 @@ static async Task<byte[]> Download(HttpClient client, string cache, string commi
 
     var url = new Uri("https://raw.githubusercontent.com/flutter/flutter/" + commit + "/" + path);
     Console.WriteLine("download " + url);
-    byte[] bytes;
-    try
-    {
-        bytes = await client.GetByteArrayAsync(url);
-    }
-    catch (HttpRequestException exception)
-    {
-        throw new InvalidDataException("The download of " + url + " failed: " + exception.Message, exception);
-    }
-
+    byte[] bytes = await RetryingDownload.Get(client, url, Task.Delay, Console.Out);
     if (PinList.Matches(sha256, bytes))
     {
         await File.WriteAllBytesAsync(file, bytes);

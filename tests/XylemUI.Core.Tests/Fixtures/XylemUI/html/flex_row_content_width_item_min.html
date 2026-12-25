@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A content-sized row in a definite space takes its item's minimum width
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: flex; flex-direction: column; align-items: flex-start; width: 300px; height: 100px;">
+  <div style="display: flex;">
+    <div style="min-width: 80px;">
+      <div style="width: 30px; height: 10px;"></div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

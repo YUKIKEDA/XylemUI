@@ -284,8 +284,9 @@ public static partial class Primitive
             _focusLater = default!;
         }
 
-        // Scrolls the box across as little as shows the whole column, its start when it is wider than the viewport.
-        private void RevealColumn(int index)
+        // Scrolls the box across as little as shows the whole column, its start when it is wider than the viewport; a data grid's
+        // current cell scrolls its column into view too (DataGridState).
+        public void RevealColumn(int index)
         {
             if (index >= _cells.CountValue)
             {
