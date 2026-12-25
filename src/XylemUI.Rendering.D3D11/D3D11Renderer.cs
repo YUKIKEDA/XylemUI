@@ -1852,6 +1852,15 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
     private static bool IsFaded(PixelKind kind) => kind is PixelKind.Faded or PixelKind.CurveFaded or PixelKind.TextFaded;
 
+    /// <summary>
+    /// Compiles a pixel shader and makes it.
+    /// </summary>
+    /// <param name="device">The device.</param>
+    /// <param name="entry">The entry point, NUL-terminated.</param>
+    /// <param name="faded">Whether the shader fades its output by a layer's opacity (<c>FADED</c>).</param>
+    /// <param name="stated">Whether the quad is drawn inside a state (<c>STATED</c>).</param>
+    /// <param name="source">The HLSL source; empty for <see cref="QuadShaders.Source"/>.</param>
+    /// <returns>The shader.</returns>
     internal static ID3D11PixelShader* CreatePixelShader(
         ID3D11Device* device,
         ReadOnlySpan<byte> entry,
