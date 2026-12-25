@@ -186,20 +186,22 @@ public sealed class TextFieldActivationTests
         Assert.Equal(TextSelection.Collapsed(2), scene.Selection);
     }
 
+    private static Element Candidate(IReadOnlySignal<string> text) => Box(Elements.Text(() => text.Get())).Height(20);
+
     private static Element Make(string part)
     {
         Signal<IReadOnlyList<string>> items = Signal.Create<IReadOnlyList<string>>(["abcd", "bcde"]);
         return part switch
         {
             "number" => NumberBox(Signal.Create<double?>(1234)),
-            "autoComplete" => AutoComplete(Signal.Create("abcd"), items, static c => Elements.Text(c), static c => c),
+            "autoComplete" => AutoComplete(Signal.Create("abcd"), items, Candidate, static c => c),
             "masked" => MaskedTextBox("0000", Signal.Create("1234")),
             "password" => PasswordField(Signal.Create("abcd")),
             "search" => SearchField(Signal.Create("abcd")),
             "token" => TokenField(
                 Signal.Create<IReadOnlyList<string>>([]),
                 items,
-                static c => Elements.Text(c),
+                Candidate,
                 static c => c,
                 new TokenFieldOptions<string> { NameOf = static c => c }
             ),
