@@ -144,6 +144,60 @@ public sealed class FileDialogTests
     }
 
     /// <summary>
+    /// Two windows open their dialogs at the same time, each in its own queue: neither waits for the other's, and a window that
+    /// closes closes its own dialog and leaves the other's open (design §6.0.3, "2 つ目", decided in question 10, and "持ち主の窓が閉じる時").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app with a second window; both roots read <see cref="FileDialogs.Current"/>.
+    ///
+    /// Steps:
+    /// - Open a file in the first window and save one in the second, and pump.
+    /// - Close the second window; choose <see cref="Report"/> in the request left, and pump.
+    ///
+    /// Expected:
+    /// - Both requests are recorded before either is answered, the open one and then the save one.
+    /// - Closing the second window ends its task with null and leaves only the first window's request; the first task returns
+    ///   <see cref="Report"/>.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DialogsOfTwoWindows_OpenTogether_AndAClosedWindowClosesOnlyItsOwn()
+    {
+        IFileDialogs? first = null;
+        IFileDialogs? second = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            first = FileDialogs.Current.Use();
+            return Box();
+        });
+        HeadlessWindow window = app.OpenWindow(() =>
+        {
+            second = FileDialogs.Current.Use();
+            return Box();
+        });
+        _ = app.PumpAndSettle();
+
+        Task<string?> opened = first!.OpenFileAsync();
+        Task<string?> saved = second!.SaveFileAsync();
+        _ = app.PumpAndSettle();
+        FileDialogKind[] kinds = [.. app.FileDialogs.Requests.Select(request => request.Kind)];
+        window.Close();
+        _ = app.PumpAndSettle();
+        bool closedEnded = saved.IsCompleted;
+        string? fromClosed = closedEnded ? await saved : Report;
+        HeadlessFileDialogRequest left = Assert.Single(app.FileDialogs.Requests);
+        left.Choose(Report);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal([FileDialogKind.OpenFile, FileDialogKind.SaveFile], kinds);
+        Assert.True(closedEnded);
+        Assert.Null(fromClosed);
+        Assert.Equal(FileDialogKind.OpenFile, left.Kind);
+        Assert.Equal(Report, await opened);
+    }
+
+    /// <summary>
     /// The app's token ends the call with <see cref="OperationCanceledException"/>: a token cancelled before the call opens nothing,
     /// one cancelled while the dialog waits for another keeps it from opening, and one cancelled while it is open closes it; the
     /// dialog it waited for is not touched (design §6.0.3, "取り消し", decided in questions 6 and 9).
