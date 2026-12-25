@@ -1214,29 +1214,29 @@ public static partial class Primitive
 
 検索の結果の行の見た目は、アプリが `ResultRow` で作れる。渡さない時は、つないだ文字だけを出す（決定（15）、[Issue #1595 のコメント 7973406246](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973406246)）。`CascaderResultLook<T>` は、道筋の項目、つないだ文字、値の道筋かどうか、選べるかどうかを持つ。Cascader の型・引数・選択肢の名前と形は、ほかは作り手の選択で、一覧の `…Look` の名付けと Primitives の options の形に従う。
 
-**多段の Select の Fluent の見た目（実装の 6 つ目。値は提案（オーナーの確認待ち）。列の高さと幅は決定）**
+**多段の Select の Fluent の見た目（実装の 6 つ目。印は行ごとに付ける。箱・一覧の面・検索の欄・列の行は、箱が Select なので Select から導いた）**
 
 Fluent v9 にも WinUI にも、多段の Select はない。そこで、開く列は、v9 の段をたどって開くメニュー（Menu の submenu）の値で描く。箱と一覧の面と項目は、Fluent の Select と同じにする。読んだのは microsoft/fluentui のコミット `f9720c35` である。M は `react-menu/library/src/components/MenuItem/useMenuItemStyles.styles.ts`、MI は同じフォルダの `useMenuItem.tsx`、P は `MenuPopover/useMenuPopoverStyles.styles.ts`、DV は `react-divider/library/src/components/Divider/useDividerStyles.styles.ts` である。
 
 | 部分 | 値 | 出典 |
 | --- | --- | --- |
-| 箱 | Fluent の Select の箱（最小の幅 250、ChevronDown、開いている間もフォーカスの線。使えない間は、道筋の文字と ChevronDown を colorNeutralForegroundDisabled で描く。ChevronDown は色を子に渡す箱に入れる（Issue #1658）） | `Fluent.Select`（設計の「Fluent の Select」） |
-| 一覧の面 | Select の一覧の面（Listbox の面）。箱より狭くしない | 同上 |
-| 検索の欄 | `Fluent.SearchField` | 同上 |
-| 列の行 | Select の一覧の項目（Option）の形 | `Fluent.Select` の `SelectRow` |
-| 子のある項目の印 | 行の終わりに ChevronRight（右から左の言語では ChevronLeft）、20 × 20、色は文字と同じ | MI 16・17・28 行目、M 121〜129 行目 |
-| 値の印 | 値の道筋の最後の項目の前にだけ、Select と同じチェックの印 | `Fluent.Select` の `SelectRow` |
-| 開いている道筋の項目 | ツリーの選んだ行の地と、始めの端の 3 × 16 のブランド色の棒 | `Fluent.Tree`（Issue #1095 のコメント 7947455628 の、一覧とツリーの決定） |
-| 列の間の線 | 2 列目からの始めの端に、strokeWidthThin の colorNeutralStroke2 | DV 96・198 行目 |
+| 箱（導いた） | Fluent の Select の箱（最小の幅 250、ChevronDown、開いている間もフォーカスの線。使えない間は、道筋の文字と ChevronDown を colorNeutralForegroundDisabled で描く。ChevronDown は色を子に渡す箱に入れる（Issue #1658））。Select と違い、入らない道筋の文字は終わりを「…」で切る（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1877#issuecomment-8065764921)、下の「「…」で切ること」） | `Fluent.Select`（設計の「Fluent の Select」） |
+| 一覧の面（導いた） | Select の一覧の面（Listbox の面）。箱より狭くしない | 同上 |
+| 検索の欄（導いた） | `Fluent.SearchField` | 同上 |
+| 列の行（導いた） | Select の一覧の項目（Option）の形 | `Fluent.Select` の `SelectRow` |
+| 子のある項目の印（導いた） | 行の終わりに ChevronRight（右から左の言語では ChevronLeft）、20 × 20、色は文字と同じ | v9 のメニューの、子のメニューを開く項目の印をそのまま使う。MI 16・17・28 行目、M 121〜129 行目 |
+| 値の印（決定） | 値の道筋の最後の項目の前にだけ、Select と同じチェックの印 | `Fluent.Select` の `SelectRow`。[PR #1680 のコメント 8020561291](https://github.com/YUKIKEDA/XylemUI/pull/1680#issuecomment-8020561291)（明るい・暗い・ハイコントラストの絵を見て決めた。v9 の Option はチェックの印の場所を既定で持つ） |
+| 開いている道筋の項目（決定） | ツリーの選んだ行の地と、始めの端の 3 × 16 のブランド色の棒 | `Fluent.Tree`（Issue #1095 のコメント 7947455628 の、一覧とツリーの決定）。[PR #1680 のコメント 8019474516](https://github.com/YUKIKEDA/XylemUI/pull/1680#issuecomment-8019474516)（明るい・暗い・ハイコントラストの絵を見て決めた） |
+| 列の間の線（決定） | 2 列目からの始めの端に、strokeWidthThin の colorNeutralStroke2 | DV 96・198 行目。[PR #1680 のコメント 8020560767](https://github.com/YUKIKEDA/XylemUI/pull/1680#issuecomment-8020560767)（絵 3 枚を見て決めた。Ant Design 5.27.0 も列の境に lineWidth の線を引く） |
 | 列の幅（決定） | 列の中のいちばん広い文字に、行の余白と印を足した幅。最小 138、最大 300。幅を変えるつまみは出さない | P 18・19 行目。[Issue #1595 のコメント 7977716027](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7977716027) |
 | 列の高さ（決定） | 180。窓が低い時は、Select の一覧と同じく窓の高さの 80 % から面の余白を引いた高さまで | Ant v5.29.3 の `cascader/style/columns.ts` 56 行目の `dropdownHeight`。[Issue #1595 のコメント 7977640107](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7977640107) |
-| 検索の結果の行 | Option の形で、打った文字と合う所を body1Strong の太さ（fontWeightSemibold）にする | コマンドパレットの「太くする」の決定 |
-| 「結果がありません」 | Option と同じ余白で、colorNeutralForeground3 | v9 の Combobox には、空の時の形がない |
+| 検索の結果の行（決定） | Option の形で、打った文字と合う所を body1Strong の太さ（fontWeightSemibold）にする | コマンドパレットの「太くする」の決定。[PR #1680 のコメント 8019475053](https://github.com/YUKIKEDA/XylemUI/pull/1680#issuecomment-8019475053)（Ant Design 5.27.0 は合う所を colorHighlight の赤にする） |
+| 「結果がありません」（導いた） | Option と同じ余白で、colorNeutralForeground3（ハイコントラストでは WindowText） | 候補の一覧の同じ行の色の決定（[PR #1861 のコメント 8017207972](https://github.com/YUKIKEDA/XylemUI/pull/1861#issuecomment-8017207972)）。同じ種類の一覧の同じ言葉は、同じ見た目にする。横の余白は、その一覧の行の余白なので、文字は行の文字と同じ所から始まる。v9 には、使えない Option（`useComboboxFilter.tsx` 72 行目）のほかに空の時の形がない |
 
 - **道筋の項目を、メニューの開いた項目の色にしない理由:** v9 のメニューは、子のメニューを開いた項目の地を、ホバーと同じ colorNeutralBackground1Hover にする（M 156〜158 行目）。ハイコントラストでは、Hover・Pressed・Selected の 3 つがすべて Highlight になる（`src/XylemUI.Theme.Fluent/FluentTokens.g.cs` 1936〜1938 行目）。そのため、地の色だけでは、道筋とホバーとフォーカスを見分けられない。v9 のメニューは、開いた項目のアイコンをブランド色にして見分ける（M 160〜167 行目）が、多段の Select の行にはアイコンがない。ツリーの選んだ行の形なら、棒の有無とフォーカスのリングで、3 つのテーマのどれでも見分けられる。ColumnView はツリーとして伝わる部品なので、見た目もツリーと合う。
 - **文字の幅の測り方:** 列の幅は、項目の文字（`textOf`）を、列の表示の箱の文字の書式で 1 つずつ測って決める。見える行だけを作る一覧なので、作っていない行の幅は、行からは分からないからである。測るのは Core の internal の `UiTree.TextWidth` で、文字の節が最大内容の幅を測るのと同じ道（同じ整形、フォントの代わり、丸め）を通る。測った文字の結果は残さず（残すのは、下の見積もりの、文字ごとの送り幅だけ）、絵も描かず、配列が育った後は割り当てがない。測るのは列を作る時と、項目・言語・テーマが変わった時だけで、スクロールやフォーカスの移動では測らない。1 つの文字が最大の 300 に届いた所で、測るのをやめる。行の中身をアプリが替えた時も、幅は `textOf` の文字で決める。
-- **多い項目の列（提案（オーナーの確認待ち））:** 項目が 500 件（`UiTree.MeasuredWhole`）までの列は、すべての文字を測る。それより多い列は、まずすべての文字の幅を見積もり、見積もりで広い順の 64 件（`UiTree.MeasuredOfEstimated`）だけを測る。見積もりは Core の internal の `UiTree.TextEstimate` で行う。整形はせず、文字ごとに、その文字を描くフォント（列のフォント、そのフォントに無い文字はフォントの代わり）の文字の表が与える送り幅を足す。送り幅は文字ごとに 1 度だけ読み、フォントと言語が同じ間は残す。見積もりに入らないのは、カーニング、合字、フォントの代わりがまとめる文字の組だけである。そのため、本当にいちばん広い文字が 64 件から漏れるのは、それらで順位が 64 位より下に入れ替わる時に限られる。漏れた時は、その行だけが切れる。上限の 500 は、すべてを測っても 1 フレームに十分収まる数として、下の NativeAOT の表から選んだ。
-- **測った時間（提案の数字）:** `benchmarks/XylemUI.E2E/CascaderFitCost.cs`（`cascader-fit`）で、列の幅を決めるのにかかる時間と割り当てを、NativeAOT の Release で、静かな PC（走らせる前の CPU の負荷 1〜22 %）で 15 回測った（コミット 8466e6e4、DirectWrite、14 px・行の高さ 20、文字は「Item N 市区町村」、1 回は 31 回の中央値と最大）。割り当ては、どれも 0 バイトだった。すべてを測る時、1 件あたり約 4〜6 µs である（500 件の中央値 2.0〜2.9 ms を 500 で割った計算）。500 件は、15 回の最大の 4.1 ms でも 1 フレーム（16.7 ms）の 4 分の 1 ほどなので、すべてを測る上限を 500 にした。
+- **多い項目の列（作り手の選択。数は下の「測った時間」から選んだ）:** 項目が 500 件（`UiTree.MeasuredWhole`）までの列は、すべての文字を測る。それより多い列は、まずすべての文字の幅を見積もり、見積もりで広い順の 64 件（`UiTree.MeasuredOfEstimated`）だけを測る。見積もりは Core の internal の `UiTree.TextEstimate` で行う。整形はせず、文字ごとに、その文字を描くフォント（列のフォント、そのフォントに無い文字はフォントの代わり）の文字の表が与える送り幅を足す。送り幅は文字ごとに 1 度だけ読み、フォントと言語が同じ間は残す。見積もりに入らないのは、カーニング、合字、フォントの代わりがまとめる文字の組だけである。そのため、本当にいちばん広い文字が 64 件から漏れるのは、それらで順位が 64 位より下に入れ替わる時に限られる。漏れた時は、その行だけが切れる。上限の 500 は、すべてを測っても 1 フレームに十分収まる数として、下の NativeAOT の表から選んだ。
+- **測った時間（作り手の選択の根拠）:** `benchmarks/XylemUI.E2E/CascaderFitCost.cs`（`cascader-fit`）で、列の幅を決めるのにかかる時間と割り当てを、NativeAOT の Release で、静かな PC（走らせる前の CPU の負荷 1〜22 %）で 15 回測った（コミット 8466e6e4、DirectWrite、14 px・行の高さ 20、文字は「Item N 市区町村」、1 回は 31 回の中央値と最大）。割り当ては、どれも 0 バイトだった。すべてを測る時、1 件あたり約 4〜6 µs である（500 件の中央値 2.0〜2.9 ms を 500 で割った計算）。500 件は、15 回の最大の 4.1 ms でも 1 フレーム（16.7 ms）の 4 分の 1 ほどなので、すべてを測る上限を 500 にした。
 
   | 件数 | 測り方 | 中央値 | 15 回の最大 | 幅 |
   | --- | --- | --- | --- | --- |
@@ -1248,7 +1248,7 @@ Fluent v9 にも WinUI にも、多段の Select はない。そこで、開く�
   | 10,000（最初の文字が 300 に届く） | 見積もり＋1 件 | 0.49〜0.85 ms | 0.90 ms | 300 |
 
   1,000 と 10,000 の幅は、同じ文字をすべて測った JIT の計測と同じだった。以前の 3 回の最大の 25.6 ms と 15.7 ms は、ほかの計測と重なった回の、それぞれ 1 回だけの値だった。同じ exe を混んだ PC で 5 回走らせると、大きい値の出る場面と番目は回ごとに違い、割り当てはどれも 0 バイトだった。静かな PC の 15 回では、上の表のとおり、どの場面の最大も 4.1 ms 以下だった。ほかのプロセスに CPU を取られたことが原因と見られるが、その 2 つの値そのものは追っていないので、確かめてはいない。すべてを測る形（B）では、10,000 件は JIT で中央値 110 ms だった。
-- **「…」で切ること:** 300 を超える文字は、行の幅で切り取る。文字を「…」で切る機能（PR #1576、行 T17）が main に入ったら、「…」で切る形に替える。読み上げは、切った後も全文を読む。
+- **「…」で切ること（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1877#issuecomment-8065600658)）:** 列の幅（最大 300）に入らない行の文字と、検索の結果の行の文字は、終わりを「…」で切る（§4.13 の `TextTrimming.End`、1 行）。行の中身の箱に付けるので、アプリが渡した行の中の文字の節も切れる。文字でない中身は、今のとおり行の幅で切り取る。読み上げは、切った後も全文を読む（§4.13「読み上げ」）。箱の道筋の文字も、入らない時は終わりを「…」で切る（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1877#issuecomment-8065764921)）。Fluent の Select の箱は、今のとおり切り取るだけである。Fluent v9 の Dropdown のボタンも、`text-overflow` を付けない（microsoft/fluentui `f9720c35` の `react-combobox/library/src/components/Dropdown/useDropdownStyles.styles.ts` 100〜117 行目）。Ant Design 5.27.0 の Cascader は、列の項目に「…」の指定を付ける（`components/cascader/style/columns.ts` 68 行目の `textEllipsis`）。ただし、同じ項目は `display: flex` なので（69 行目）、実際に「…」が出るかは確かめていない。Fluent v9 の Dropdown のボタンは `text-overflow` を付けず、値を「…」で切らない（microsoft/fluentui `f9720c35` の `react-combobox/library/src/components/Dropdown/useDropdownStyles.styles.ts` 100〜117 行目）
 
 **2 つの一覧の間で移す部品（Transfer）**
 
