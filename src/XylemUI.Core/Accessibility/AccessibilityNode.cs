@@ -182,14 +182,15 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
 
     // The node's name (design §4.4.1, "The buffer of a name"): a string, the one the app or a part gave or a built name made a string
     // when it was read; or a char[], a name the tree built from text (the content's, the labels', the children's), its length in the
-    // first two chars and its text after them. The buffer is reused and grows only when a name needs more, so that a name that
-    // changes makes no string. One field, so that the node is no larger for the buffer, and a built name takes what its string took.
+    // first two chars and its text after them, or, kept by Renew, none (the length -1). The buffer is reused and grows only when a
+    // name needs more, so that a name that changes makes no string. One field, so that the node is no larger for the buffer, and a
+    // built name takes what its string took.
     private object? _name;
 
     /// <summary>
     /// Gets the node's id.
     /// </summary>
-    public AccessibilityNodeId Id { get; } = id;
+    public AccessibilityNodeId Id { get; private set; } = id;
 
     /// <summary>
     /// Gets the node of the UI tree it stands for.
@@ -212,14 +213,19 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     /// </summary>
     public string? Name
     {
-        get => _name is char[] built ? (string)(_name = new string(built, 2, LengthOf(built))) : (string?)_name;
+        get =>
+            _name is char[] built
+                ? LengthOf(built) < 0
+                    ? null
+                    : (string)(_name = new string(built, 2, LengthOf(built)))
+                : (string?)_name;
         set => _name = value;
     }
 
     /// <summary>
     /// Gets a value indicating whether the node has a name, an empty one included.
     /// </summary>
-    internal bool HasName => _name is not null;
+    internal bool HasName => _name is string || (_name is char[] built && LengthOf(built) >= 0);
 
     /// <summary>
     /// Gets the node's name when it is a string, given or made when it was read; <see langword="null"/> for a name in the buffer and
@@ -230,7 +236,8 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     /// <summary>
     /// Gets the node's name with no string made; empty when it has none (<see cref="HasName"/> tells the two apart).
     /// </summary>
-    internal ReadOnlySpan<char> NameText => _name is char[] built ? built.AsSpan(2, LengthOf(built)) : (string?)_name;
+    internal ReadOnlySpan<char> NameText =>
+        _name is char[] built ? (LengthOf(built) < 0 ? default : built.AsSpan(2, LengthOf(built))) : (string?)_name;
 
     /// <summary>
     /// Returns whether the node's name is <paramref name="name"/>: both none, or the same text.
@@ -264,7 +271,55 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
         _name = built;
     }
 
-    // The length of a built name, in the first two chars of its buffer.
+    /// <summary>
+    /// Makes the node a new node for the same node of the UI tree, under <paramref name="id"/>: it holds nothing it held, as when it
+    /// was made, but keeps its lists of children and links, emptied, and its name's buffer, holding no name, so that a node shown
+    /// again after it was hidden makes nothing (design §4.4.1, "A hidden node").
+    /// </summary>
+    /// <param name="id">The new id.</param>
+    internal void Renew(AccessibilityNodeId id)
+    {
+        Id = id;
+        _range = null;
+        if (_name is char[] built)
+        {
+            (built[0], built[1]) = (char.MaxValue, char.MaxValue);
+        }
+        else
+        {
+            _name = null;
+        }
+
+        Parent = null;
+        Role = default;
+        Description = null;
+        Value = null;
+        Placeholder = null;
+        Url = null;
+        States = default;
+        Bounds = default;
+        ChildOffset = default;
+        ScrollRange = default;
+        PositionInSet = -1;
+        SizeOfSet = -1;
+        LinkIndex = -1;
+        Links.Clear();
+        AutomationId = null;
+        Children.Clear();
+        More = null;
+        RowIndex = -1;
+        InOutline = false;
+        PlaceFromList = false;
+        CountFromList = false;
+        Stamp = 0;
+        Depth = 0;
+        QueuedWhole = false;
+        PartHead = -1;
+        JoinsNames = false;
+        JoinQueued = false;
+    }
+
+    // The length of a built name, in the first two chars of its buffer: -1 for a buffer kept by Renew that holds no name.
     private static int LengthOf(char[] built) => built[0] | (built[1] << 16);
 
     /// <summary>

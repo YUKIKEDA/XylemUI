@@ -293,6 +293,118 @@ public sealed partial class AccessibilityTests
     }
 
     /// <summary>
+    /// A node hidden keeps its accessibility node, taken out of the tree, and is made again in it under a new id when it is shown;
+    /// the node kept goes when its node is freed (design §4.4.1, "A hidden node"; Issue #1279).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a button "b0" and, while a signal is true, a box whose visibility is a signal, holding a button "x"; a bridge
+    ///   that records what it is handed; the tree made.
+    ///
+    /// Steps:
+    /// - Read the node of "x" and its id; clear the record. Hide the box; settle; read the record, the node of "x", and the number of
+    ///   nodes kept. Clear the record; show the box; settle; read the record and the node of "x". Hide the box; settle; set the
+    ///   signal false, which frees the box and "x"; settle; read the number of nodes kept.
+    ///
+    /// Expected:
+    /// - Hidden: the old id removed and the parent of "x" updated; "x" has no node; one node kept.
+    /// - Shown: the same object under a new id, added, named "x", its parent's second child; the parent updated; no node kept.
+    /// - Freed while hidden: no node kept.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HideAndShow_MakesTheKeptNodeAgainUnderANewId_AndFreeingDropsIt()
+    {
+        var present = Signal.Create(true);
+        var visibility = Signal.Create(Visibility.Visible);
+        Element shown = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(Button("b0", () => { }), Show(present, () => Box(shown = Button("x", () => { })).Visibility(visibility)))
+        );
+        _ = app.PumpAndSettle();
+        var bridge = new Recorder();
+        app.Tree.Accessibility.Bridge = bridge;
+        AccessibilityTree accessibility = app.AccessibilityTree();
+        AccessibilityNode before = accessibility.Find(shown.Node)!;
+        AccessibilityNodeId old = before.Id;
+        AccessibilityNodeId parent = before.Parent!.Id;
+        bridge.Changes.Clear();
+
+        visibility.Set(Visibility.Hidden);
+        _ = app.PumpAndSettle();
+        List<AccessibilityChange> hidden = [.. bridge.Changes];
+        AccessibilityNode? whileHidden = accessibility.Find(shown.Node);
+        int keptWhileHidden = accessibility.HiddenCount;
+        bridge.Changes.Clear();
+        visibility.Set(Visibility.Visible);
+        _ = app.PumpAndSettle();
+        List<AccessibilityChange> again = [.. bridge.Changes];
+        AccessibilityNode made = accessibility.Find(shown.Node)!;
+        int keptWhileShown = accessibility.HiddenCount;
+        visibility.Set(Visibility.Hidden);
+        _ = app.PumpAndSettle();
+        present.Set(false);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(
+            [new AccessibilityChange(old, AccessibilityChangeKind.Removed), new AccessibilityChange(parent, AccessibilityChangeKind.Updated)],
+            hidden
+        );
+        Assert.Null(whileHidden);
+        Assert.Equal(1, keptWhileHidden);
+        Assert.Same(before, made);
+        Assert.NotEqual(old, made.Id);
+        Assert.Equal(
+            [new AccessibilityChange(made.Id, AccessibilityChangeKind.Added), new AccessibilityChange(parent, AccessibilityChangeKind.Updated)],
+            again
+        );
+        Assert.Equal("x", made.Name);
+        Assert.Same(made, accessibility.Find(parent)!.Children[1]);
+        Assert.Equal(0, keptWhileShown);
+        Assert.Equal(0, accessibility.HiddenCount);
+    }
+
+    /// <summary>
+    /// Hiding and showing buttons, with the tree made, allocates nothing in the steady state: each node shown again is the one kept
+    /// while it was hidden (design §4.4.1, "A hidden node"; Issue #1279).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a button "b0" and a box whose visibility is a signal, holding two buttons "x" and a text button built from a
+    ///   text whose name the tree folds from it; the tree made; warmed up with 20 iterations.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: on an even index set the signal to Hidden; on
+    ///   an odd one set it to Visible; settle.
+    ///
+    /// Expected:
+    /// - 0 bytes in every window.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SteadyState_HideAndShowWithTheTree_AllocatesNothing()
+    {
+        var visibility = Signal.Create(Visibility.Visible);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(Button("b0", () => { }), Box(Column(Button("x", () => { }), Button(Elements.Text("folded"), () => { }))).Visibility(visibility))
+        );
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        void Step(int index)
+        {
+            visibility.Set(index % 2 == 0 ? Visibility.Hidden : Visibility.Visible);
+            _ = app.PumpAndSettle();
+        }
+
+        for (int i = 0; i < 20; i++)
+        {
+            Step(i);
+        }
+
+        PerformanceAssert.DoesNotAllocate(1_000, Step);
+    }
+
+    /// <summary>
     /// A scroll moves only the scroll viewer's offset for its children: the children's boxes in its coordinates stay, and the box
     /// assistive technology reads in the window moves.
     /// </summary>
