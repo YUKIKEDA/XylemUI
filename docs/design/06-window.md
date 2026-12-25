@@ -1332,7 +1332,7 @@ internal sealed class LinuxPlatform : IPlatformApp   // §6.0。窓ごとの部�
 **ピクセルスナップ:** 分数スケールでは論理 float 矩形をそのまま GPU へ出すと 1px ボーダーの滲みや隣接コンテナ間の隙間（seam）が出る。責務は次で固定する。
 
 1. Layout 層: 論理ピクセル（float）のまま計算し、丸めない。
-2. DisplayList / Renderer 層: 頂点を GPU バッファへ詰める直前（または SDF 内）で `MathF.Round(logicalPos * scaleFactor) / scaleFactor` を適用する。
+2. DisplayList / Renderer 層: 頂点を GPU バッファへ詰める直前（または SDF 内）で `round(logicalPos * scaleFactor) / scaleFactor` を適用する。
 3. テキスト: 行頭 X だけスナップし、文字の Advance はスナップしない。グリフの横の位置は ¼ 画素に丸め（サブピクセル位置、§5.0.3）、ベースラインは整数の画素に置く。
 
 **Windows の表示の倍率（W1 の Grill でオーナーが決定、Issue #231）:** Flutter・Avalonia・GPUI の Windows の実装を読んで決めた（Issue #231 に行番号）。
@@ -1340,7 +1340,12 @@ internal sealed class LinuxPlatform : IPlatformApp   // §6.0。窓ごとの部�
 - **宣言:** `Win32Window` が最初のウィンドウクラスを登録するとき（最初のウィンドウを作る前）に `SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)` を呼ぶ。アプリは何もしなくてよい（Avalonia はプラットフォームの初期化で呼ぶ。XylemUI の Windows 層でウィンドウより前に必ず通る所は、最初のウィンドウの前である）。初めは `UiThread.Initialize` で呼ぶと書いたが、`UiThread` は OS の型を参照しない Core にあるので、呼ぶ場所を直した（W1 の Q6・Q7 でオーナー決定）。プロセスの DPI の認識は、プロセスが DPI を一度読むと変えられなくなるので、最初のウィンドウより前に DPI を読む API を呼ばない。ウィンドウより前に作れる XylemUI の型（`DirectWriteFontProvider`、`DirectWriteGlyphRasterizer`）が DPI を読まないことは、新しいプロセスで確かめる（PR #232 のレビュー）。アプリのマニフェストで既に宣言されていれば、呼び出しは失敗し、宣言のとおりになる。対象の Windows 11（§1）では、PerMonitorV2 がいつも使える（Windows 10 1703 から使える）。マニフェストだけで宣言する形（GPUI。Flutter はアプリのひな形に任せる）は採らない。XylemUI はライブラリなので、マニフェストはアプリの .csproj の設定次第になるためである
 - **倍率:** ウィンドウごとの `ScaleFactor` は `GetDpiForWindow / 96` の float で、丸めない（3 つとも同じ）。ウィンドウを作ったときと `WM_DPICHANGED` で読む
 - **表示リストの座標:** `DisplayList` は論理座標で受け取り、書くときにフレームの倍率（`Reset(scale)` で渡す）を掛けて画素に合わせる。表示リストの中身とレンダラは画素のままである（GPUI がシーンを作るときに CPU で倍率を掛けて画素に合わせるのと同じ、`window.rs` 3219〜3234 行目）。
-  - 矩形の辺は `MathF.Round(logical × scale)` の画素に置く。上の 2 の「頂点を詰める直前に画素へ合わせる」は、表示リストに書くときに行う
+  - 矩形の辺は、logical × scale に最も近い画素に置く。上の 2 の「頂点を詰める直前に画素へ合わせる」は、表示リストに書くときに行う
+  - **ちょうど中間（行 W2、2026-12-23 にオーナーが決定、[Issue #247](https://github.com/YUKIKEDA/XylemUI/issues/247)）:** 2 つの画素のちょうど中間に来た辺は、大きい方の画素に置く（$\lfloor x + 0.5 \rfloor$。262.5 は 263、−1.5 は −1）。WinUI のレイアウトの丸め（`XcpRound`）と Chromium の `LayoutUnit::Round` と同じである。整数の移動を足しても丸めの結果が変わらないので、画素で割り切れる大きさの箱は、0 をまたぐ所も含めて、どこに置いても同じ大きさになる
+    - **使う所:** 矩形・図形・影・画像の辺、クリップとヒット領域の辺、文字の行の縦の位置、物理画素で渡したグリフの移動量、ウィンドウを作るときのクライアント領域の大きさ。箱は丸めてから移動を足し、文字の行は移動を足してから丸めるので、順によらない丸めでないと、1 画素のスクロールで文字と箱がずれる
+    - **使わない所:** グリフの横の位置（上の 3 の ¼ 画素）と、色のグリフ・白黒のグリフの横の位置は、GPUI と同じくゼロに近い方にする（§5.0.3）。拡大縮小した絵のグリフの箱は、ゼロから遠い方にする（§5.0.3）。枠の太さと線の座標は丸めない
+    - **中間のすぐ下（行 W2。2026-12-24 にオーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1777#issuecomment-8014212664)）:** 中間より 1/256 画素以内だけ小さい値も、中間として大きい方へ置く。125 % では 0.4 の奇数倍がどれも中間に来るが、同じ位置でも、足す順によって float の最後の桁が違う（文字のベースライン 45.2 は 56.5 画素で、フォントの上の高さを別に計算すると 56.499996 になる）。スクロールの移動を足すとその桁が丸められるので、許す幅が無いと、文字が箱に対して 1 画素ずれ、スクロールする間に行き来する。WinUI（`uielement.cpp` 4886〜4920 行目）は double で掛けてから、GPUI v1.25.3（`crates/gpui/src/util.rs` 128〜132 行目）は float のまま丸め、どちらも許す幅を持たない。Avalonia 12.1.4 は、切り上げの時だけ小数 8 桁に丸めてこの誤差を消す（`LayoutHelper.RoundLayoutValueUp`）
+    - **計算:** $\lceil \lfloor 2x + 1/128 \rfloor / 2 \rceil$ で求める（SSE4.1 の `ROUNDSS` 2 つ。無ければ `MathF.Floor` と `MathF.Ceiling`）。整数とちょうど中間は、どの大きさの値でも正しい。float で 0.5 を足すと、2²³ を超える奇数が 1 画素ずれる。float の桁は大きい値ほど粗いので、許す幅は 65,536 画素から先で桁 1 つ分になり、131,072 画素から先では無くなる
   - `DrawText` は、文字の大きさ × 倍率を `GlyphKey.PixelSize` にする。行頭とペンの位置も倍率を掛けてから、上の 3 のとおりに丸める。返す送り幅は、呼び出し側のレイアウトが論理座標で足すので、論理座標の幅である（PR #232 のレビュー）
 - **`WM_DPICHANGED`:** 次の順に扱う。アプリには `ScaleChanged` のイベントで知らせる。
   1. `ScaleFactor` を新しい値にする
