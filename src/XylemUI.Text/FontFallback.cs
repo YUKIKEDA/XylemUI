@@ -203,11 +203,13 @@ public static class FontFallback
                 throw new InvalidOperationException($"The font provider matched {match.Length} characters at {start} of {text.Length}.");
             }
 
-            // Checked at the run's end alone, not by walking the run: most texts are one run, which ends at the text's end.
+            // Checked at the run's end alone, not by walking the run: most texts are one run, which ends at the text's end. A run that
+            // ends inside a cluster goes on to the cluster's end, found by walking the cluster forward from its start once, so that a
+            // long cluster is not read again at each of its code points (Issue #1190).
             int stop = Math.Min(end, start + match.Length);
-            while (stop < end && !Unicode.Graphemes.IsBoundary(text, stop))
+            if (stop < end && !Unicode.Graphemes.IsBoundary(text, stop))
             {
-                stop += char.IsHighSurrogate(text[stop]) && stop + 1 < end && char.IsLowSurrogate(text[stop + 1]) ? 2 : 1;
+                stop = Math.Min(end, Unicode.Graphemes.NextBoundary(text, Unicode.Graphemes.PreviousBoundary(text, stop)));
             }
 
             Add(runs, first, new FontRun(match.Font!, offset + start, stop - start, match.Scale));
