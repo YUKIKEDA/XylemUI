@@ -164,7 +164,27 @@ public static partial class Fluent
             Element label = _label(look);
 
             // The label's box clips and does not scroll, so that it is no scroll viewer and the tab takes its name from the label.
-            Element content = Row(label).AlignItems(AlignItems.Center).Overflow(Overflow.Clip, Overflow.Visible).MinWidth(0);
+            // The label's text is cut with an ellipsis at its end where the tab is too narrow for it (design §13.1, "文書のタブの名前を
+            // 切ること", decided in Issue #1105): the text inherits it from the box, so the label's own TextTrimming wins. The label
+            // may shrink below its content to make room for it; its icons and the close button keep their widths.
+            _ = label.MinWidth(0);
+            Element content = Row(label)
+                .AlignItems(AlignItems.Center)
+                .Overflow(Overflow.Clip, Overflow.Visible)
+                .MinWidth(0)
+                .TextTrimming(TextTrimming.End);
+            if (!Primitive.HasTooltipUnder(label))
+            {
+                // While the name is trimmed, a tooltip over the label shows it whole; WinUI's TabViewItem shows the header always
+                // (TabViewItem.cpp lines 348 to 380). A label with a tooltip of the app's own keeps that one alone. The tooltip's
+                // content is made only when it shows.
+                var trimmed = new TextTrimmedState();
+                _ = content.TextTrimmed(trimmed);
+                _ = Primitive.TooltipFrame.Provide(TooltipFrame, () =>
+                    Primitive.Tooltip(content, () => Elements.Text(Primitive.TextUnder(label)), null, trimmed.IsTrimmed)
+                );
+            }
+
             Element outline = Box().Absolute(0, 0, 0, DocumentTabSizes.Foot + 1).HitTestVisible(false);
             DocumentTabFoot start = FootPart(true);
             DocumentTabFoot end = FootPart(false);

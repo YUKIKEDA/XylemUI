@@ -12,7 +12,7 @@ public static partial class Fluent
     /// its buttons and toggles the medium subtle buttons of <see cref="Button"/> and
     /// <see cref="ToggleButton"/>, the label placed by <paramref name="labelPosition"/>; its separators a line of strokeWidthThin in
     /// colorNeutralStroke2 with 12 on each side; its "More" button a subtle button holding MoreHorizontal20Filled, as Fluent v9's
-    /// overflowing toolbar shows; and its "More" menu the panel and the items of <see cref="MenuList"/> and <see cref="MenuItem"/>,
+    /// overflowing toolbar shows; and its "More" menu the panel and the items of <see cref="MenuList"/> and <see cref="MenuItem(Element, Action, bool)"/>,
     /// the toggles with the checkmark of <see cref="MenuCheckboxItem(Signal{bool}, Element, bool)"/>. The icons are the items' own,
     /// at the size they make them.
     /// </summary>

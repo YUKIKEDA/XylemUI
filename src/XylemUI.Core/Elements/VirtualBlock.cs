@@ -479,6 +479,12 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     public float ContentLength() => _tiles?.ContentLength() ?? (_count == 0 ? 0 : PositionOf(_count) - _gap);
 
     /// <inheritdoc/>
+    public bool SizedByContent { get; set; }
+
+    /// <inheritdoc/>
+    public bool LengthChanged { get; set; }
+
+    /// <inheritdoc/>
     public float ScrollableEnd() => _paddingStart + ContentLength() + _paddingEnd;
 
     /// <inheritdoc/>
@@ -743,6 +749,21 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
 
     /// <inheritdoc/>
     public bool FocusIndex(int index, ScrollAlign align)
+    {
+        // In a batch: an effect that reads the offset, or a handler of the focus, can change the items, which waits until the row is
+        // made and has the focus (Issue #1168).
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            return FocusRow(index, align);
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
+    }
+
+    private bool FocusRow(int index, ScrollAlign align)
     {
         ScrollToIndex(index, align);
         if (!Scope.IsAlive(_rowsOwner))
@@ -1407,7 +1428,9 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     private void Make(int index)
     {
         T item = ItemAt(index);
-        Signal<T> value = Signal.Create(item);
+
+        // The row's item and place are the block's, not state of the row: made with no key, they are never kept by a hot reload.
+        Signal<T> value = new(item, null);
         Element element = default;
         UiTree? previousTree = UiTree.Current;
         if (!Scope.TryEnter(_rowsOwner, out ScopeRef previousScope))
@@ -1421,6 +1444,11 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         ScopeHandle scope;
         Signal<int>? asked = null;
         VirtualRowIndex.Making outer = VirtualRowIndex.Begin(index);
+        if (KeptSignals.IsActive)
+        {
+            HotReloadKeys.NextIsRow("VirtualFor row", _key(item), 0);
+        }
+
         try
         {
             scope = Scope.Create(
@@ -1836,6 +1864,13 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     private void Teardown()
     {
         _list?.RemoveListener(this);
+
+        // The state can outlive the list, and can be another list's already (Issue #1168).
+        if (ReferenceEquals(_state.Host, this))
+        {
+            _state.Host = null;
+        }
+
         if (!_tree.Nodes.IsAlive(_box))
         {
             return;

@@ -234,26 +234,30 @@ public sealed class FluentTreeSelectTests
     }
 
     /// <summary>
-    /// The text a search finds nothing with is Body1 in colorNeutralForeground2.
+    /// The text a search finds nothing with is Body1 in colorNeutralForeground3, WindowText in high contrast.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A wrapped app, light, of a Fluent tree select of one with a search.
+    /// - A wrapped app of the variant, of a Fluent tree select of one with a search.
     ///
     /// Steps:
     /// - Focus the field, type "zzz", and read the text's size, height, and color.
     ///
     /// Expected:
-    /// - 14 on 20, colorNeutralForeground2.
+    /// - 14 on 20, colorNeutralForeground3.
     /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
     /// <returns>A task that completes when the test ends.</returns>
-    [UiFact]
-    public async Task Search_TheTextOfNoResult_IsBody1InForeground2()
+    [UiTheory]
+    [InlineData(ThemeVariant.Light)]
+    [InlineData(ThemeVariant.HighContrast)]
+    public async Task Search_TheTextOfNoResult_IsBody1InForeground3(ThemeVariant variant)
     {
-        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        SystemAppearance os = variant == ThemeVariant.Light ? Light : new SystemAppearance(ColorScheme.Dark, true, null, Black);
+        FluentColors c = FluentTheme.Create(variant, Density.Standard, null, variant == ThemeVariant.HighContrast ? Black : null).Colors;
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () => Left(One(Signal.Create("a1"), Data, new TreeSelectOptions<Node, string> { Search = true })),
-            Options(Light)
+            Options(os)
         );
         _ = app.PumpAndSettle();
         _ = app.Focus(app.FindByRole(SemanticsRole.ComboBox)[0]);
@@ -263,7 +267,7 @@ public sealed class FluentTreeSelectTests
         TextStyle style = app.Tree.TextStyleOf(text);
 
         Assert.Equal(
-            (14f, 20f, c.ColorNeutralForeground2),
+            (14f, 20f, c.ColorNeutralForeground3),
             (style.Size, app.Tree.GetRect(text).Height - 12, app.Tree.Nodes.GetRef(text).Text!.Color)
         );
     }

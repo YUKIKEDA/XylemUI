@@ -208,6 +208,7 @@ public static partial class Primitive
             Element picker = columns > 0 ? Grid([Track.Repeat(columns, Track.Auto)], [], elements) : Row(elements);
             _tree.SetPartAccessibility(picker.Node, Roles.RadioGroup(SemanticsOrientation.None));
             _ = Effect.Create(Show);
+            TrackPlaces(_tree, picker.Node);
             return picker
                 .PartKeyContext(PrimitiveKeyBindings.SwatchPickerContext)
                 .OnActionsOf<RadioGroupAction>(Act)

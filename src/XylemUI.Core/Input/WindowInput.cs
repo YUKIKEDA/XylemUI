@@ -82,6 +82,7 @@ internal sealed partial class WindowInput
         frames.Input = this;
         tree.Popups.ModalOpened = ReleaseCapturesBehind;
         tree.HoldsPointer = HoldsPointerIn;
+        tree.ForgetPress = ForgetPressIn;
         tree.Actions.Fallback = RunCoreAction;
         tree.Focus.KeyCaptureChanged = ForgetKeys;
         tree.Actions.FallbackCan = CanRunCoreAction;
@@ -767,6 +768,19 @@ internal sealed partial class WindowInput
         }
 
         return _dragSession is { } drag && _tree.Nodes.IsAlive(drag.Source) && _tree.IsInSubtree(drag.Source, node);
+    }
+
+    // A press on the node or in its subtree shows no more and makes no click at its release; the pointer keeps its capture.
+    private void ForgetPressIn(NodeHandle node)
+    {
+        foreach (PointerState pointer in _pointers)
+        {
+            if (!pointer.ClickOrigin.IsNone && _tree.Nodes.IsAlive(pointer.ClickOrigin) && _tree.IsInSubtree(pointer.ClickOrigin, node))
+            {
+                pointer.ClickOrigin = default;
+                ClearPressed(pointer);
+            }
+        }
     }
 
     // The node a routed event starts from: the capture's while there is one, the node hit otherwise.
@@ -1780,7 +1794,8 @@ internal sealed partial class WindowInput
     }
 
     // The popup whose list holds the point, the front popup first, and the front node of its list there; null and none when no
-    // popup's region holds it. A popup that leaves takes no pointer, and one not yet drawn has no list. The pointer's hit test and
+    // popup's region holds it. A popup that leaves takes no pointer, and one not yet drawn has no list: a modal one's root is hit
+    // everywhere then, and another one nowhere. The pointer's hit test and
     // the OS's (HitTestWindowControl) share it, so that both find the same popup.
     private PopupHandle? FrontPopupAt(int x, int y, out NodeHandle hit)
     {
@@ -1788,8 +1803,21 @@ internal sealed partial class WindowInput
         for (int i = open.Count - 1; i >= 0; i--)
         {
             PopupHandle popup = open[i];
-            if (popup.Closing || popup.List.Build == 0)
+            if (popup.Closing)
             {
+                continue;
+            }
+
+            if (popup.List.Build == 0)
+            {
+                // A modal popup takes the pointer from the moment it opens (design §7.3, "Closing"): with no list yet to say where
+                // its content is, its root takes every point.
+                if (popup.Options.IsModal)
+                {
+                    hit = popup.Root;
+                    return popup;
+                }
+
                 continue;
             }
 

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using XylemUI.RecordTextSwitches.PlatformWindows;
 
 namespace XylemUI.Platform.Windows;
 
@@ -34,6 +35,9 @@ internal static unsafe partial class AccessKit
     /// <summary><c>ACCESSKIT_ROLE_MENU_ITEM</c>.</summary>
     public const byte RoleMenuItem = 11;
 
+    /// <summary><c>ACCESSKIT_ROLE_GENERIC_CONTAINER</c>: left out of what assistive technology sees, its children are not.</summary>
+    public const byte RoleGenericContainer = 14;
+
     /// <summary><c>ACCESSKIT_ROLE_CHECK_BOX</c>.</summary>
     public const byte RoleCheckBox = 15;
 
@@ -42,6 +46,9 @@ internal static unsafe partial class AccessKit
 
     /// <summary><c>ACCESSKIT_ROLE_TEXT_INPUT</c>.</summary>
     public const byte RoleTextInput = 17;
+
+    /// <summary><c>ACCESSKIT_ROLE_TEXT_RUN</c>.</summary>
+    public const byte RoleTextRun = 1;
 
     /// <summary><c>ACCESSKIT_ROLE_BUTTON</c>.</summary>
     public const byte RoleButton = 18;
@@ -260,6 +267,9 @@ internal static unsafe partial class AccessKit
     /// <summary><c>ACCESSKIT_ACTION_SET_VALUE</c>.</summary>
     public const byte ActionSetValue = 20;
 
+    /// <summary><c>ACCESSKIT_ACTION_SET_TEXT_SELECTION</c>.</summary>
+    public const byte ActionSetTextSelection = 18;
+
     /// <summary><c>ACCESSKIT_ACTION_DATA_VALUE</c> (accesskit.h line 1011): the data is a text.</summary>
     public const int ActionDataValue = 1;
 
@@ -271,6 +281,9 @@ internal static unsafe partial class AccessKit
 
     /// <summary><c>ACCESSKIT_ACTION_DATA_SET_SCROLL_OFFSET</c> (accesskit.h line 1021): the data is a point.</summary>
     public const int ActionDataSetScrollOffset = 6;
+
+    /// <summary><c>ACCESSKIT_ACTION_DATA_SET_TEXT_SELECTION</c>: the union holds a text selection.</summary>
+    public const int ActionDataSetTextSelection = 7;
 
     /// <summary><c>ACCESSKIT_SCROLL_UNIT_PAGE</c> (accesskit.h line 526); <c>ITEM</c> is 0.</summary>
     public const byte ScrollUnitPage = 1;
@@ -355,6 +368,92 @@ internal static unsafe partial class AccessKit
     /// <param name="length">Its length in bytes.</param>
     [LibraryImport(Library, EntryPoint = "accesskit_node_set_value_with_length")]
     public static partial void NodeSetValue(nint node, byte* value, nuint length);
+
+    /// <summary>Sets the UTF-8 length of each character of a text run (<c>accesskit_node_set_character_lengths</c>).</summary>
+    /// <param name="node">The run's node.</param>
+    /// <param name="length">The number of characters.</param>
+    /// <param name="values">One length in bytes for each character.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_character_lengths")]
+    public static partial void NodeSetCharacterLengths(nint node, nuint length, byte* values);
+
+    /// <summary>Sets the characters of a text run at which a word starts (<c>accesskit_node_set_word_starts</c>).</summary>
+    /// <param name="node">The run's node.</param>
+    /// <param name="length">The number of word starts.</param>
+    /// <param name="values">The characters' indices in the run, in order.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_word_starts")]
+    public static partial void NodeSetWordStarts(nint node, nuint length, byte* values);
+
+    /// <summary>
+    /// Sets where each character of a text run starts along its line, from the run's box (<c>accesskit_node_set_character_positions</c>).
+    /// </summary>
+    /// <param name="node">The run's node.</param>
+    /// <param name="length">The number of characters.</param>
+    /// <param name="values">One position for each character.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_character_positions")]
+    public static partial void NodeSetCharacterPositions(nint node, nuint length, float* values);
+
+    /// <summary>Sets the width of each character of a text run (<c>accesskit_node_set_character_widths</c>).</summary>
+    /// <param name="node">The run's node.</param>
+    /// <param name="length">The number of characters.</param>
+    /// <param name="values">One width for each character.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_character_widths")]
+    public static partial void NodeSetCharacterWidths(nint node, nuint length, float* values);
+
+    /// <summary>Sets the run that continues a run's line after it (<c>accesskit_node_set_next_on_line</c>).</summary>
+    /// <param name="node">The run's node.</param>
+    /// <param name="value">The next run's id.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_next_on_line")]
+    public static partial void NodeSetNextOnLine(nint node, ulong value);
+
+    /// <summary>Sets the run that a run continues the line of (<c>accesskit_node_set_previous_on_line</c>).</summary>
+    /// <param name="node">The run's node.</param>
+    /// <param name="value">The previous run's id.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_previous_on_line")]
+    public static partial void NodeSetPreviousOnLine(nint node, ulong value);
+
+    /// <summary>Sets the selection in a text field's runs (<c>accesskit_node_set_text_selection</c>).</summary>
+    /// <param name="node">The field's node.</param>
+    /// <param name="value">The selection's anchor and focus.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_text_selection")]
+    public static partial void NodeSetTextSelection(nint node, TextSelection value);
+
+    /// <summary>A place in a text run (<c>accesskit_text_position</c>).</summary>
+    /// <param name="Node">The run's node id.</param>
+    /// <param name="CharacterIndex">The character's index in the run; the run's character count is after its last.</param>
+    [StructLayout(LayoutKind.Sequential)]
+    public readonly record struct TextPosition(ulong Node, nuint CharacterIndex)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "TextPosition";
+            }
+
+            var text = RecordText.Begin("TextPosition");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
+
+    /// <summary>A selection in text runs (<c>accesskit_text_selection</c>).</summary>
+    /// <param name="Anchor">Where the selection started.</param>
+    /// <param name="Focus">Where it ends, at the caret.</param>
+    [StructLayout(LayoutKind.Sequential)]
+    public readonly record struct TextSelection(TextPosition Anchor, TextPosition Focus)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "TextSelection";
+            }
+
+            var text = RecordText.Begin("TextSelection");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 
     /// <summary>
     /// Sets the text a text input shows while it is empty (<c>accesskit_node_set_placeholder_with_length</c>); the Windows adapter
@@ -454,6 +553,11 @@ internal static unsafe partial class AccessKit
     /// <param name="node">The node.</param>
     [LibraryImport(Library, EntryPoint = "accesskit_node_set_busy")]
     public static partial void NodeSetBusy(nint node);
+
+    /// <summary>Leaves a node out with its subtree (<c>accesskit_node_set_hidden</c>).</summary>
+    /// <param name="node">The node.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_hidden")]
+    public static partial void NodeSetHidden(nint node);
 
     /// <summary>Marks a dialog modal (<c>accesskit_node_set_modal</c>).</summary>
     /// <param name="node">The node.</param>
@@ -682,6 +786,11 @@ internal static unsafe partial class AccessKit
     /// <returns>The update, which the adapter then owns.</returns>
     [LibraryImport(Library, EntryPoint = "accesskit_tree_update_with_capacity_and_focus")]
     public static partial nint TreeUpdateWithCapacityAndFocus(nuint capacity, ulong focus);
+
+    /// <summary>Frees a tree update that no adapter took, as the tests' (<c>accesskit_tree_update_free</c>).</summary>
+    /// <param name="update">The update.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_tree_update_free")]
+    public static partial void TreeUpdateFree(nint update);
 
     /// <summary>Puts a node into a tree update, which then owns it (<c>accesskit_tree_update_push_node</c>).</summary>
     /// <param name="update">The update.</param>
@@ -1183,6 +1292,10 @@ internal static unsafe partial class AccessKit
         /// <summary>The y of the point, for <see cref="ActionDataSetScrollOffset"/>.</summary>
         [FieldOffset(8)]
         public double Y;
+
+        /// <summary>The selection, for <see cref="ActionDataSetTextSelection"/>.</summary>
+        [FieldOffset(0)]
+        public TextSelection Selection;
     }
 
     /// <summary>An answer that may be absent (<c>accesskit_opt_lresult</c>: a one-byte bool, then the <c>LRESULT</c>).</summary>

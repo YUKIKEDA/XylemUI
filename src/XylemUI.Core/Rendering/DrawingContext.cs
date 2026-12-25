@@ -55,6 +55,11 @@ public readonly ref struct DrawingContext
 
         TextContext context = _frames?.Tree.Text
             ?? throw new InvalidOperationException("The window's tree has no text tools to lay the text out with.");
+        if (layout.Placed is { } placed && !LayoutEngine.IsShaped(layout.Leaf))
+        {
+            placed.Forget();
+        }
+
         Size size = LayoutEngine.LayOutText(context, layout.Leaf, maxWidth);
         layout.Laid = true;
         return size;
@@ -92,7 +97,7 @@ public readonly ref struct DrawingContext
             throw new InvalidOperationException("The text is laid out with LayoutText before it is drawn.");
         }
 
-        _frames.DrawLaidText(layout.Leaf, x, y, color);
+        _frames.DrawLaidText(layout, x, y, color);
     }
 
     /// <summary>

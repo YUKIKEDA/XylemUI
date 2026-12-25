@@ -65,6 +65,7 @@ public sealed partial class DisplayList
     private long _brushFrame;
     private int _usedShapes;
     private int _brushCount;
+    private int _brushRows;
     private int _usedCurves;
 
     // The opacity groups (row R4c): how many are pushed and not popped (alpha 1 included), how many of those are recorded (alpha
@@ -77,6 +78,9 @@ public sealed partial class DisplayList
     // The scopes of every kind pushed and not popped, and the clips and transforms among them (row R4d): how many are pushed, and
     // how many state and clip records the frame wrote.
     private int _scopeDepth;
+
+    // The pushes over the list's life, not reset with it: the number of the next push (InnermostPush).
+    private int _pushes;
     private int _stateDepth;
     private int _stateRecords;
     private int _clipRecords;
@@ -189,6 +193,7 @@ public sealed partial class DisplayList
         _pendingCount = 0;
         _usedShapes = 0;
         _brushCount = 0;
+        _brushRows = 0;
         _usedCurves = 0;
         _usedImages = 0;
         _textPaintCount = 0;
@@ -273,6 +278,12 @@ public sealed partial class DisplayList
     /// Gets the number of scopes pushed and not popped.
     /// </summary>
     internal int ScopeDepth => _scopeDepth;
+
+    /// <summary>
+    /// Gets the number of the innermost open scope's push, counted over the list's life, or 0 when no scope is open: a
+    /// <see cref="DrawingScope"/> ends only the push it was returned by (Issue #1172).
+    /// </summary>
+    internal int InnermostPush => _scopeDepth == 0 ? 0 : _scopes!.Pushes[_scopeDepth - 1];
 
     /// <summary>
     /// Ends scopes until <paramref name="depth"/> are open: those a draw function pushed and did not pop, after it threw or forgot
@@ -1247,6 +1258,12 @@ public sealed partial class DisplayList
     /// <summary>Gets the record of each Shape and Shadow command.</summary>
     internal ReadOnlySpan<ShapeRecord> Shapes => _shapeStreams is null ? default : _shapeStreams.Records.AsSpan(0, _usedShapes);
 
+    /// <summary>
+    /// Gets the rows the renderer writes for <see cref="Brushes"/>: 2 for each brush and 2 for each of its stops, counted as the
+    /// brushes are added, so that the renderer grows its buffer without walking them.
+    /// </summary>
+    internal int BrushRowCount => _brushRows;
+
     /// <summary>Gets the gradients of the list, in the order of their first use.</summary>
     internal ReadOnlySpan<GradientBrush> Brushes => _shapeStreams is null ? default : _shapeStreams.Brushes.AsSpan(0, _brushCount);
 
@@ -1721,6 +1738,7 @@ public sealed partial class DisplayList
         brush.ListFrame = _brushFrame;
         brush.ListIndex = _brushCount;
         streams.Brushes[_brushCount] = brush;
+        _brushRows += 2 + (2 * brush.Stops.Length);
         return _brushCount++;
     }
 
@@ -1852,6 +1870,9 @@ public sealed partial class DisplayList
     private sealed class ScopeStreams
     {
         public ScopeKind[] Kinds = new ScopeKind[8];
+
+        // The number of each open scope's push, by depth: DrawingScope tells a later push at the same depth from its own.
+        public int[] Pushes = new int[8];
         public GroupFrame[] Frames = new GroupFrame[8];
         public GroupRecord[] Records = new GroupRecord[16];
         public StateFrame[] StateFrames = new StateFrame[8];

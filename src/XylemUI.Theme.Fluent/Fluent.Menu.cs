@@ -11,7 +11,7 @@ public static partial class Fluent
     /// shadow16, and a width of 138 to 300, holding the items in a column 2 apart. Pass it as the panel of
     /// <see cref="Primitive.Menu"/>, <see cref="Primitive.ContextMenu"/>, or <see cref="Primitive.SubmenuItem"/>.
     /// </summary>
-    /// <param name="items">The items: nodes of the current tree with no parent, such as <see cref="MenuItem"/>.</param>
+    /// <param name="items">The items: nodes of the current tree with no parent, such as <see cref="MenuItem(Element, Action, bool)"/>.</param>
     /// <returns>The panel.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="items"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
@@ -34,21 +34,26 @@ public static partial class Fluent
         _ = Effect.Create(() =>
         {
             FluentTheme t = theme.Get();
-            FluentColors c = t.Colors;
-            FluentTextStyle body = t.Typography.Body1;
-            float radius = t.Radii.BorderRadiusMedium;
-            _ = wrap.CornerRadius(radius).Shadow(t.Shadows.Shadow16.Ambient);
-            _ = surface
-                .Background(c.ColorNeutralBackground1)
-                .Foreground(c.ColorNeutralForeground1)
-                .BorderPaint(c.ColorTransparentStroke)
-                .CornerRadius(radius)
-                .Shadow(t.Shadows.Shadow16.Key)
-                .FontWeight(body.Weight)
-                .FontSize(body.FontSize)
-                .LineHeight(body.LineHeight);
+            _ = wrap.CornerRadius(t.Radii.BorderRadiusMedium).Shadow(t.Shadows.Shadow16.Ambient);
+            PaintMenu(t, surface);
         });
         return wrap;
+    }
+
+    // The colors, the corners, the key shadow, and the text of a menu's surface.
+    private static void PaintMenu(FluentTheme t, Element surface)
+    {
+        FluentColors c = t.Colors;
+        FluentTextStyle body = t.Typography.Body1;
+        _ = surface
+            .Background(c.ColorNeutralBackground1)
+            .Foreground(c.ColorNeutralForeground1)
+            .BorderPaint(c.ColorTransparentStroke)
+            .CornerRadius(t.Radii.BorderRadiusMedium)
+            .Shadow(t.Shadows.Shadow16.Key)
+            .FontWeight(body.Weight)
+            .FontSize(body.FontSize)
+            .LineHeight(body.LineHeight);
     }
 
     /// <summary>
@@ -73,7 +78,7 @@ public static partial class Fluent
 
     /// <summary>
     /// Makes a menu's check item (<see cref="Primitive.MenuCheckboxItem(Signal{bool}, Element, bool)"/>) drawn as Fluent v9's: the
-    /// look of <see cref="MenuItem"/>, with a checkmark of 16 before the content that shows while the value is true and keeps its
+    /// look of <see cref="MenuItem(Element, Action, bool)"/>, with a checkmark of 16 before the content that shows while the value is true and keeps its
     /// place while it is false.
     /// </summary>
     /// <param name="value">The value the item shows and turns over.</param>
@@ -206,11 +211,16 @@ public static partial class Fluent
     // top (useMenuItemStyles.styles.ts, the checkmark's marginTop), hidden but keeping its place while unchecked.
     private static Element Checkmark() => Primitive.Icon(FluentIcons.Checkmark16Filled, 16).Width(16).Height(16).Margin(0, 2, 0, 0).Opacity(0);
 
+    // The mark of every item, whose state the parts in an item follow: a submenu's chevron and an action's keys (Fluent.MenuBar).
+    // The walk from a part ends at its popup's root, so the nearest item is the part's own.
+    private static readonly StateGroup MenuItemGroup = new();
+
     // An item's row, as wide as the item: the checkmark, when it has one, and the content with 2 on each side, 4 apart
-    // (useMenuItemStyles.styles.ts, the root's gap and the content's padding).
+    // (useMenuItemStyles.styles.ts, the root's gap and the content's padding). The content takes the rest of the row (the content's
+    // flexGrow 1), so that an action entry's keys end at the item's end.
     private static Element ItemContent(Element? mark, Element content)
     {
-        Element box = Elements.Box(content).Padding(2, 0);
+        Element box = Elements.Box(content).Padding(2, 0).FlexGrow(1);
         Element row = mark is { } m ? Elements.Row(m, box) : Elements.Row(box);
         return row.Gap(4).AlignItems(AlignItems.FlexStart);
     }
@@ -219,7 +229,7 @@ public static partial class Fluent
     // each theme, so that the effect allocates nothing when the theme changes.
     private static void DressItem(IReadOnlySignal<FluentTheme> theme, Element item)
     {
-        _ = item.MinHeight(32).MaxWidth(290).Padding(6);
+        _ = item.MinHeight(32).MaxWidth(290).Padding(6).StateGroup(MenuItemGroup);
         _ = Effect.Create(() =>
         {
             FluentTheme t = theme.Get();

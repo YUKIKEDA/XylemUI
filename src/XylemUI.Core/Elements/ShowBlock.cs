@@ -129,15 +129,25 @@ internal sealed class ShowBlock
         _presence!.Run(0);
     }
 
-    // The part that left gives way to the part of the condition's last truth, which enters from nothing.
+    // The part that left gives way to the part of the condition's last truth, which enters from nothing. A frame runs this outside
+    // any batch, and a part that took the focus again while it left loses it here: what a handler of the focus-out sets, the
+    // condition too, waits until the parts are exchanged (Issue #1168).
     private void Swap()
     {
-        _leaving = false;
-        Show(_target);
-        if (Node != _placeholder)
+        ReactiveRuntime.EnterBatch();
+        try
         {
-            _presence!.Start(0);
-            _presence.Run(1);
+            _leaving = false;
+            Show(_target);
+            if (Node != _placeholder)
+            {
+                _presence!.Start(0);
+                _presence.Run(1);
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
         }
     }
 
@@ -169,7 +179,7 @@ internal sealed class ShowBlock
 
         _hasPart = true;
         Func<Element>? part = shown ? _render : _fallback;
-        (NodeHandle next, ScopeHandle nextPart) = part is null ? (Placeholder(), default) : Build(part);
+        (NodeHandle next, ScopeHandle nextPart) = part is null ? (Placeholder(), default) : Build(part, !shown);
         if (!first)
         {
             _tree.Focus.Lose(old);
@@ -194,7 +204,7 @@ internal sealed class ShowBlock
     // Makes a part in a new scope under the block's own, with the tree as the current one, and with no effect reading what the part
     // reads: the part's own effects follow its signals. A part that throws, or that returns a node that cannot be put in the
     // block's place, is reported, and the error node takes its place (design §2.2.2, question 5).
-    private (NodeHandle Node, ScopeHandle Scope) Build(Func<Element> part)
+    private (NodeHandle Node, ScopeHandle Scope) Build(Func<Element> part, bool fallback)
     {
         Element element = default;
         ScopeHandle made = default;
@@ -207,6 +217,11 @@ internal sealed class ShowBlock
 
         UiTree.Current = _tree;
         ReactiveRuntime.Current = null;
+        if (KeptSignals.IsActive)
+        {
+            HotReloadKeys.NextIsShowPart(fallback);
+        }
+
         try
         {
             made = Scope.Create(

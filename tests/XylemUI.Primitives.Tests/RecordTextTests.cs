@@ -16,7 +16,7 @@ public sealed class RecordTextTests
     ///   SwatchPickerOptions, DialogButton, DialogRequest, CandidateListOptions,
     ///   AutoCompleteOptions, MentionFieldOptions, TokenFieldOptions, ListRowLook, ListBoxOptions, MoveTarget, TabStripOptions, TabLook, TreeRowLook, TreeOptions,
     ///   TreeSelectOptions, ColumnViewOptions, TableColumn, TableOptions, TableRowLook, ColumnChoice, FlipViewOptions, TabOverviewOptions,
-    ///   TabCardLook, CascaderOptions, CascaderResultLook, and TransferOptions.
+    ///   TabCardLook, CascaderOptions, CascaderResultLook, TransferOptions, DataGridCellKey, and DataGridOptions.
     ///
     /// Steps:
     /// - Run <see cref="RecordTextChecks.Check"/> on it.
@@ -50,6 +50,7 @@ public sealed class RecordTextTests
                 typeof(NavigationItemLook<int>),
                 typeof(NavigationViewOptions<int, int>),
                 typeof(BreadcrumbItemLook<int>),
+                typeof(BreadcrumbBarDress<int>),
                 typeof(ColumnViewOptions<int>),
                 typeof(StepperOptions<int>),
                 typeof(StepLook<int>),
@@ -63,6 +64,8 @@ public sealed class RecordTextTests
                 typeof(CascaderOptions<int>),
                 typeof(CascaderResultLook<int>),
                 typeof(TransferOptions<int>),
+                typeof(DataGridCellKey<int, int>),
+                typeof(DataGridOptions<int, int, int>),
             ]
         );
 }

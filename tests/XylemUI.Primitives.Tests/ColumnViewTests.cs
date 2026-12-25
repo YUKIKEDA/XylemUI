@@ -107,6 +107,62 @@ public sealed class ColumnViewTests
     }
 
     /// <summary>
+    /// A row's IsPathEnd is true while its node is the path's last alone, and follows the path; a column is 220 wide when neither the
+    /// app nor a theme gives its width (design §13.1, "列で階層を見せる一覧の値").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Roots a and b, a holding a.x, a.x holding a.x.1; the path a, x; the options with no width.
+    ///
+    /// Steps:
+    /// - Settle; read the rows' IsPathEnd and the second column's start; write the path a.
+    ///
+    /// Expected:
+    /// - a false, b false, a.x true, a.x.1 false; the second column at x 220; after the write, a true and a.x false.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task IsPathEnd_IsTheLastNodesAlone_AndTheWidthDefaultsTo220()
+    {
+        var children = new Dictionary<string, Signal<IReadOnlyList<string>>>
+        {
+            ["a"] = Signal.Create<IReadOnlyList<string>>(["a.x"]),
+            ["a.x"] = Signal.Create<IReadOnlyList<string>>(["a.x.1"]),
+        };
+        var path = Signal.Create<IReadOnlyList<string>>(["a", "x"]);
+        var ends = new Dictionary<string, IReadOnlySignal<bool>>();
+        var rows = new Dictionary<string, Element>();
+        static string Last(string item) => item[(item.LastIndexOf('.') + 1)..];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            ColumnView(
+                    Signal.Create<IReadOnlyList<string>>(["a", "b"]),
+                    Last,
+                    s => children.TryGetValue(s, out Signal<IReadOnlyList<string>>? kids) ? kids : Signal.Create<IReadOnlyList<string>>([]),
+                    children.ContainsKey,
+                    path,
+                    Last,
+                    look =>
+                    {
+                        ends[look.Item.Get()] = look.IsPathEnd!;
+                        return rows[look.Item.Get()] = Box().Width(20).Height(20);
+                    }
+                )
+                .Width(800)
+                .Height(200)
+        );
+        _ = app.PumpAndSettle();
+        bool[] before = [ends["a"].Get(), ends["b"].Get(), ends["a.x"].Get(), ends["a.x.1"].Get()];
+        float second = app.Frames.WindowBox(rows["a.x"].Node).X - app.Frames.WindowBox(rows["a"].Node).X;
+
+        path.Set(["a"]);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal([false, false, true, false], before);
+        Assert.Equal(220f, second);
+        Assert.Equal((true, false), (ends["a"].Get(), ends["a.x"].Get()));
+    }
+
+    /// <summary>
     /// The arrows along a column select the node reached and show its children after it; the right arrow moves to the first child and
     /// adds it to the path; the left arrow moves to the parent and takes the child off the path; the right arrow on a node with no
     /// children does nothing (the answer to question 44 asked on Issue #1323, (a)).
@@ -900,17 +956,18 @@ public sealed class ColumnViewTests
     }
 
     /// <summary>
-    /// The options' width must be a finite number above 0, and their text names the width.
+    /// The options' width must be null or a finite number above 0, and is null by default (design §13.1, "列で階層を見せる一覧の値":
+    /// null is a theme's width, or 220 without one).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - None.
     ///
     /// Steps:
-    /// - Make options with 0, NaN, and infinity; read the text of the defaults.
+    /// - Make options with 0, NaN, and infinity; read the defaults' width.
     ///
     /// Expected:
-    /// - Each throws ArgumentOutOfRangeException; the text holds 220.
+    /// - Each throws ArgumentOutOfRangeException; the defaults' width is null.
     /// </remarks>
     [Fact]
     public void Options_WidthNotAboveZeroOrNotFinite_Throws()
@@ -918,7 +975,7 @@ public sealed class ColumnViewTests
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ColumnViewOptions<string> { ColumnWidth = 0 });
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ColumnViewOptions<string> { ColumnWidth = float.NaN });
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ColumnViewOptions<string> { ColumnWidth = float.PositiveInfinity });
-        Assert.Equal(220, new ColumnViewOptions<string>().ColumnWidth);
+        Assert.Null(new ColumnViewOptions<string>().ColumnWidth);
     }
 
     private sealed class Scene : IAsyncDisposable

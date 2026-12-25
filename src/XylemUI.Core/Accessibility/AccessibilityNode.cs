@@ -630,6 +630,42 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     }
 
     /// <summary>
+    /// Gets or sets the text runs of a text field's node (design §4.4.1, "The shape P02g2 adds"); <see langword="null"/> for a node
+    /// with none.
+    /// </summary>
+    internal AccessibilityTextRuns? TextRuns
+    {
+        get => More?.TextRuns;
+        set => SetTextRuns(value);
+    }
+
+    /// <summary>
+    /// Gets the number of the nodes under this one in an update for the platform (<see cref="SentAt"/>).
+    /// </summary>
+    internal int SentCount =>
+        TextPart == TextRunPart.Container && Parent?.TextRuns is { } runs
+            ? runs.Nodes.Count
+            : Children.Count + Links.Count + SyntheticCount + OutlineCount + (TextRuns is null ? 0 : 1);
+
+    /// <summary>
+    /// Gets or sets which part of a field's text runs the node is: its container, or a run of it (<see cref="TextRunIndex"/>).
+    /// </summary>
+    internal TextRunPart TextPart
+    {
+        get => More?.TextPart ?? TextRunPart.None;
+        set => SetTextPart(value);
+    }
+
+    /// <summary>
+    /// Gets or sets the index of a run's node in its field's runs (<see cref="AccessibilityTextRuns.Nodes"/>).
+    /// </summary>
+    internal int TextRunIndex
+    {
+        get => More?.TextRunIndex ?? 0;
+        set => MoreOf().TextRunIndex = value;
+    }
+
+    /// <summary>
     /// Writes the ids of the nodes of a relation; returns whether they changed.
     /// </summary>
     /// <param name="kind">The relation.</param>
@@ -669,6 +705,57 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
         list.Clear();
         list.AddRange(ids);
         return true;
+    }
+
+    /// <summary>
+    /// Gets a node under this one in an update for the platform: the children, the link nodes, the nodes a draw function adds, a
+    /// virtualized list's items, and a text field's container of runs, in this order; under that container, the runs. The ids a node is
+    /// sent with and the nodes of a whole tree both come from here: AccessKit ends the process at an id whose node it never got.
+    /// </summary>
+    /// <param name="index">The node's index, less than <see cref="SentCount"/>.</param>
+    /// <returns>The node.</returns>
+    internal AccessibilityNode SentAt(int index)
+    {
+        if (TextPart == TextRunPart.Container && Parent?.TextRuns is { } runs)
+        {
+            return runs.Nodes[index];
+        }
+
+        if (index < Children.Count)
+        {
+            return Children[index];
+        }
+
+        index -= Children.Count;
+        if (index < Links.Count)
+        {
+            return Links[index];
+        }
+
+        index -= Links.Count;
+        if (index < SyntheticCount)
+        {
+            return Synthetic[index];
+        }
+
+        index -= SyntheticCount;
+        return index < OutlineCount ? Outline[index] : TextRuns!.Container;
+    }
+
+    private void SetTextRuns(AccessibilityTextRuns? value)
+    {
+        if (value is not null || More is not null)
+        {
+            MoreOf().TextRuns = value;
+        }
+    }
+
+    private void SetTextPart(TextRunPart value)
+    {
+        if (value != TextRunPart.None || More is not null)
+        {
+            MoreOf().TextPart = value;
+        }
     }
 
     // The side object, made the first time a value of row AX1 other than its default is written.
@@ -868,6 +955,21 @@ internal sealed class AccessibilityNodeMore
     /// Gets or sets the nodes a draw function added; <see langword="null"/> until it adds one.
     /// </summary>
     public List<AccessibilityNode>? Synthetic { get; set; }
+
+    /// <summary>
+    /// Gets or sets a text field's text runs; <see langword="null"/> for none.
+    /// </summary>
+    public AccessibilityTextRuns? TextRuns { get; set; }
+
+    /// <summary>
+    /// Gets or sets which part of a field's text runs the node is.
+    /// </summary>
+    public TextRunPart TextPart { get; set; }
+
+    /// <summary>
+    /// Gets or sets a run's index in its field's runs.
+    /// </summary>
+    public int TextRunIndex { get; set; }
 
     /// <summary>
     /// Gets or sets the key a draw function gave the node; <see langword="null"/> for another node.

@@ -124,7 +124,7 @@ public static partial class Fluent
         return look.Frame(Primitive.TreeTable(roots, key, children, hasChildren, expanded, columns, selection, textOf, look.Options(options)));
     }
 
-    private sealed class TableLook<T, TKey, TColumnKey>(IReadOnlySignal<FluentTheme> theme, TableStyle? style, Func<T, bool>? hasChildren)
+    private sealed partial class TableLook<T, TKey, TColumnKey>(IReadOnlySignal<FluentTheme> theme, TableStyle? style, Func<T, bool>? hasChildren)
         where TKey : notnull
         where TColumnKey : notnull
     {
@@ -192,7 +192,10 @@ public static partial class Fluent
         // A row (BX lines 276 to 571): at least the density's height, a line of 1 below it with the horizontal lines (BX line 290);
         // its ground behind the cells and the selection's frame over them, both inset; every other row's ground the band's with the
         // banded style, from the second (BW line 2564).
-        private Element Row(TableRowLook<T> look)
+        private Element Row(TableRowLook<T> look) => Row(look, focusRing: true);
+
+        // A data grid's row has no focus ring of its own: its current cell draws the ring (GridCell).
+        private Element Row(TableRowLook<T> look, bool focusRing)
         {
             // WinUI draws the line over the whole row (BX lines 549 to 554) and insets the ground and the frame from the row's edges;
             // here the line is the row's border, inside which the absolute children are placed, so its pixel comes out of the inset.
@@ -222,7 +225,7 @@ public static partial class Fluent
                     .Background(rest)
                     .GroupHovered(RowGroup, selected ? looks.SelectedHovered : looks.Hovered)
                     .GroupPressed(RowGroup, selected ? looks.SelectedPressed : looks.Pressed)
-                    .GroupFocusVisible(RowGroup, looks.Focus);
+                    .GroupFocusVisible(RowGroup, focusRing ? looks.Focus : default);
                 _ = indicator
                     .Border(1, looks.Indicator)
                     .Opacity(selected ? 1 : 0)
