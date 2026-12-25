@@ -2114,6 +2114,9 @@ internal sealed class AccessibilityTree(UiTree tree)
 
             nodes.RemoveRange(at, gone);
             TakeFromGroups(runs, at, gone);
+
+            // The run before those that went may be the last of its group now, whose box then ends at it.
+            first = Math.Min(first, Math.Max(at - 1, 0));
         }
         else if (added > replaced.Length)
         {
