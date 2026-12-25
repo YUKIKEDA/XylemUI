@@ -112,7 +112,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private readonly ID3D11InputLayout* _inputLayout;
 
     private readonly ThreadedShaders _statedShaders;
-    private readonly ThreadedShaders _mixedShaders;
+    private readonly D3D11DeviceResources _shared;
     private readonly ID3D11SamplerState* _trilinear;
     private readonly ID3D11Buffer* _targetConstants;
     private readonly ID3D11BlendState* _blend;
@@ -145,6 +145,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
     private bool _statedReady;
     private bool _mixedReady;
+    private bool _presented;
 
     // Whether the list being drawn has a transition's gradients to add up (WriteMix): its shapes take the shaders with MIXED.
     private bool _mixed;
@@ -219,7 +220,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _fadedCurvePixelShader = shared.FadedCurvePixelShader;
         _fadedTextPixelShader = shared.FadedTextPixelShader;
         _statedShaders = shared.Stated!;
-        _mixedShaders = shared.Mixed!;
+        _shared = shared;
         _trilinear = shared.Trilinear;
         _blend = shared.Blend;
         _clearTypeBlend = shared.ClearTypeBlend;
@@ -1254,6 +1255,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
         HRESULT result = _swapChain->Present(1, 0);
         HResults.ThrowIfFailed(result, "IDXGISwapChain::Present", RemovedReason(result));
+        if (!_presented)
+        {
+            _presented = true;
+            _ = _shared.StartMixed();
+        }
+
         if (_gpuTimer is not null)
         {
             uint count;
@@ -1667,16 +1674,18 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         return _statedShaders;
     }
 
-    // The shaders of the lists with a transition between gradients, waited for as the stated ones are.
+    // The shaders of the lists with a transition between gradients, started here when no frame was presented yet, and waited for as
+    // the stated ones are.
     private ThreadedShaders Mixed()
     {
+        ThreadedShaders mixed = _shared.StartMixed();
         if (!_mixedReady)
         {
-            _mixedShaders.Wait();
+            mixed.Wait();
             _mixedReady = true;
         }
 
-        return _mixedShaders;
+        return mixed;
     }
 
     private static ID3D11Buffer* CreateBuffer(ID3D11Device* device, int bytes, D3D11_BIND_FLAG bind)

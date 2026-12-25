@@ -43,10 +43,6 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             FadedPixelShader = ShaderCompiler.CreatePixelShader(device, QuadShaders.PixelEntry, faded: true);
             FadedCurvePixelShader = ShaderCompiler.CreatePixelShader(device, QuadShaders.CurvePixelEntry, faded: true);
             FadedTextPixelShader = ShaderCompiler.CreatePixelShader(device, QuadShaders.TextPixelEntry, faded: true);
-
-            // After the ones the first frame waits for: a list has a mix only once a transition moves.
-            Mixed = ThreadedShaders.Start(device, fault: null, mixed: true);
-
             Trilinear = CreateTrilinearSampler(device);
             Blend = CreateBlendState(device);
             ClearTypeBlend = CreateClearTypeBlendState(device);
@@ -84,10 +80,10 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     public ThreadedShaders? Stated { get; }
 
     /// <summary>
-    /// Gets the shapes' shaders for the lists with a transition between gradients (row AN2), compiled on threads as
-    /// <see cref="Stated"/> are, and waited for by the first such list.
+    /// Gets the shapes' shaders for the lists with a transition between gradients (row AN2), or <see langword="null"/> before
+    /// <see cref="StartMixed"/>.
     /// </summary>
-    public ThreadedShaders? Mixed { get; }
+    public ThreadedShaders? Mixed { get; private set; }
 
     /// <summary>Gets the pixel shader of <see cref="PixelKind.Main"/>.</summary>
     public ID3D11PixelShader* PixelShader { get; }
@@ -158,6 +154,13 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         );
         return new D3D11DeviceResources(device, context, warp);
     }
+
+    /// <summary>
+    /// Starts the threads that compile <see cref="Mixed"/>, unless they were started. A renderer calls it after its first present, so
+    /// that the threads take no time from the first frame's shaders, or before it to draw a transition.
+    /// </summary>
+    /// <returns>The shaders, which may still be compiling.</returns>
+    public ThreadedShaders StartMixed() => Mixed ??= ThreadedShaders.Start(Device, fault: null, mixed: true);
 
     /// <summary>
     /// Releases the objects, the context, and the device. The threads that still compile shaders are not waited for: they

@@ -233,6 +233,50 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
                 };
         });
 
+    /// <summary>
+    /// The shaders of the transitions between gradients are started by the first present, not with the device, so that the first frame
+    /// shares the processor with no compile it does not wait for (design §5.0.2).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Windows host whose windows draw on WARP, with one hidden window.
+    ///
+    /// Steps:
+    /// - Draw a frame with no gradient, present it, and present another.
+    ///
+    /// Expected:
+    /// - The device has none of the shaders before the first present, and the same ones after both.
+    /// </remarks>
+    [Fact]
+    public void MixedShaders_AreStartedByTheFirstPresent() =>
+        ui.Invoke(() =>
+        {
+            using var app = new Win32PlatformApp { UseWarp = true };
+            using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+            var spec = new WindowSpec
+            {
+                Title = "first",
+                Width = 200,
+                Height = 100,
+            };
+            using IPlatformWindow window = app.OpenWindow(core, spec);
+            D3D11Renderer renderer = ((Win32PlatformWindow)window).Renderer;
+            D3D11DeviceResources shared = SharedOf(renderer);
+            Draw(renderer, Red, x: 0);
+            Assert.Null(shared.Mixed);
+
+            renderer.Present();
+            ThreadedShaders? started = shared.Mixed;
+            Draw(renderer, Blue, x: 0);
+            renderer.Present();
+
+            Assert.NotNull(started);
+            Assert.Same(started, shared.Mixed);
+        });
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_shared")]
+    private static extern ref D3D11DeviceResources SharedOf(D3D11Renderer renderer);
+
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_device")]
     private static extern ref ID3D11Device* DeviceOf(D3D11Renderer renderer);
 
