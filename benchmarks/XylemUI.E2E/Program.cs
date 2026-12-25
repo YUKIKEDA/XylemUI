@@ -183,6 +183,10 @@
 //   box-frame                  no window: 1,000 boxes with hit regions on the hardware's device, plain, clipping, with a transition at
 //                              rest, and rotated, alternating every 60 frames: the draw stage, the draw, the GPU time, and the bytes
 //                              (Issue #1189, BoxFrameCost.cs)
+//   pinch-cost [repeat|repeat-steps|drift|drift-steps] [frames]  no window: frames' --scopes pinch text on the hardware's device
+//                              at 150 %, in frames' scale (repeat) or in one that does not come back (drift), at the scale or at
+//                              the steps of the window's motion: the build, the draw, the GPU time, the glyphs rasterized, the
+//                              evictions, and the bytes (row R13, PinchCost.cs)
 //   page-stack                 ten pages of 1,001 nodes: the frames of going on to a new page and of Alt+Left back, their stages and
 //                              bytes (row NS1, PageStackCost.cs)
 //   select                     a 10-option select over the todo sample: the frame that opens it, and its key and hover frames (row P02d2)
@@ -508,6 +512,7 @@ return SceneErrors.Finish(
         "tab-overview" => TabOverviewCost.Run(),
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "box-frame" => BoxFrameCost.Run(),
+        "pinch-cost" => PinchCost.Run(args.Length > 1 ? args[1] : "drift", Number(2, 1_200)),
         "page-stack" => PageStackCost.Run(),
         "slider" => SliderCost.Run(),
         "number-box" => NumberBoxCost.Run(),
