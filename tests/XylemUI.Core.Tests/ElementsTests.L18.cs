@@ -145,6 +145,7 @@ public sealed partial class ElementsTests
             _ = box.FlexGrow(1).FlexShrink(1).FlexBasis(null);
             _ = flex.Flex(2);
 
+            PerformanceAssert.EndBackgroundGc();
             long before = GC.GetAllocatedBytesForCurrentThread();
             _ = box.FlexGrow(1).FlexShrink(1).FlexBasis(null);
             _ = flex.Flex(2);

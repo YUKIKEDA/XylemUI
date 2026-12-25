@@ -1503,7 +1503,9 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
     private void Make(int index)
     {
         T item = ItemAt(index);
-        Signal<T> value = Signal.Create(item);
+
+        // The row's item and place are the block's, not state of the row: made with no key, they are never kept by a hot reload.
+        Signal<T> value = new(item, null);
         Element element = default;
         UiTree? previousTree = UiTree.Current;
         if (!Scope.TryEnter(_rowsOwner, out ScopeRef previousScope))
@@ -1517,6 +1519,11 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         ScopeHandle scope;
         Signal<int>? asked = null;
         VirtualRowIndex.Making outer = VirtualRowIndex.Begin(index);
+        if (KeptSignals.IsActive)
+        {
+            HotReloadKeys.NextIsRow("VirtualFor row", _key(item), 0);
+        }
+
         try
         {
             scope = Scope.Create(

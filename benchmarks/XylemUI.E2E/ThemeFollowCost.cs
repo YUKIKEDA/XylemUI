@@ -61,6 +61,8 @@ namespace XylemUI.E2E;
 // - breadcrumb_: row B5's bar (design §13.1, "ナビゲーションの組", "測ること" 8), measured as the toggle buttons: 1,000
 //   Fluent.BreadcrumbBars 160 wide, each with a signal of its own of three items, "A", "B", and the number, which is the current page.
 //   Every tenth is disabled, as the buttons.
+// - pips_: row B5's Fluent.PipsPager, measured as the breadcrumb bars: 1,000 of five pages with the two buttons,
+//   each with a selected page of its own. Every tenth is disabled, as the buttons.
 internal static class ThemeFollowCost
 {
     private const int Samples = 31;
@@ -87,6 +89,7 @@ internal static class ThemeFollowCost
         ButtonKind.Expander,
         ButtonKind.GroupBox,
         ButtonKind.Breadcrumb,
+        ButtonKind.Pips,
     ];
 
     public static int Run()
@@ -200,7 +203,8 @@ internal static class ThemeFollowCost
                     ButtonKind.Slider => "slider_",
                     ButtonKind.Expander => "expander_",
                     ButtonKind.GroupBox => "groupbox_",
-                    _ => "breadcrumb_",
+                    ButtonKind.Breadcrumb => "breadcrumb_",
+                    _ => "pips_",
                 }
             );
         }
@@ -372,6 +376,7 @@ internal static class ThemeFollowCost
         private readonly Action _askForApp;
         private readonly Action _askForNone;
         private readonly Func<Element> _popup = static () => Elements.Box();
+        private readonly Signal<int> _five = Signal.Create(5);
         private ScopeHandle _owner;
         private ScopeHandle _scope;
         private IReadOnlySignal<FluentTheme>? _theme;
@@ -720,7 +725,7 @@ internal static class ThemeFollowCost
         private Element MakeButton(int index)
         {
             ButtonAppearance appearance = index % 5 == 4 ? ButtonAppearance.Primary : ButtonAppearance.Standard;
-            Element label = Kind is ButtonKind.Slider or ButtonKind.Breadcrumb ? default : Elements.Text(Labels[index]);
+            Element label = Kind is ButtonKind.Slider or ButtonKind.Breadcrumb or ButtonKind.Pips ? default : Elements.Text(Labels[index]);
             Element button = Kind switch
             {
                 ButtonKind.Toggle => Fluent.ToggleButton(label, Signal.Create(index % 2 == 0), appearance: appearance),
@@ -736,6 +741,7 @@ internal static class ThemeFollowCost
                         static (_, _) => { }
                     )
                     .Width(160),
+                ButtonKind.Pips => Fluent.PipsPager(_five, Signal.Create(index % 5)),
                 _ => Fluent.Button(label, static () => { }, appearance),
             };
             if (index % 10 == 9)
@@ -918,7 +924,8 @@ internal static class ThemeFollowCost
     // The parts a build makes: Fluent.Button, Fluent.ToggleButton (every other one on), Fluent.SplitButton (with an empty popup that
     // is never opened), Fluent.Checkbox (every other one checked, over the same label), or Fluent.Slider (0 to 100 at the index
     // modulo 101, 96 wide, with no label), a closed Fluent.Expander (160 wide, the label as the header), a Fluent.GroupBox (160
-    // wide, the label as the header, an empty box as the content), or a Fluent.BreadcrumbBar (160 wide, of three items).
+    // wide, the label as the header, an empty box as the content), a Fluent.BreadcrumbBar (160 wide, of three items), or a
+    // Fluent.PipsPager (of five pages).
     private enum ButtonKind
     {
         Button,
@@ -929,5 +936,6 @@ internal static class ThemeFollowCost
         Expander,
         GroupBox,
         Breadcrumb,
+        Pips,
     }
 }

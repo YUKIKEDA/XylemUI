@@ -334,7 +334,7 @@ v1: UiTree（§2.5） → ノードの上の AccessibilityInfo → 支援技術�
   - Window → `Window`、Dialog → `Dialog`（Window）、Group → `Group`、ScrollViewer → `ScrollView`（Pane）、Separator → `Splitter`（Separator）
   - Text → `Label`（Text）、Hyperlink → `Link`、Image → `Image`
   - Button → `Button`、CheckBox → `CheckBox`、RadioButton → `RadioButton`、ComboBox → `ComboBox`、Slider → `Slider`、ProgressBar → `ProgressIndicator`（ProgressBar）
-  - Edit → `TextInput`（Edit）。複数行の欄は `MultilineTextInput`、パスワードの欄は `PasswordInput` にする。どちらも同じ Edit で出る。欄の種類は、部品が内部の状態（`AccessibilityStates.Multiline`・`Password`）として節に書く（#633 の実装）。パスワードの欄は、部品が値を書かない。アプリが `AccessibilityInfo.Value` で値を与えた時は、AccessKit が UIA に出す値を伏せる。同じ文字だけの値（伏せ字）はそのまま出し、ほかは文字の数だけ `•`（U+2022）にする（accesskit_consumer 0.39.2 の `write_password_value`、上流 #841。0.23.1 までは与えた値がそのまま出た。Issue #913）
+  - Edit → `TextInput`（Edit）。複数行の欄は `MultilineTextInput`、パスワードの欄は `PasswordInput` にする。どちらも同じ Edit で出る。欄の種類は、部品が内部の状態（`AccessibilityStates.Multiline`・`Password`）として節に書く（#633 の実装）。パスワードの欄は、部品が値を書かない。アプリが `AccessibilityInfo.Value` で値を与えた時は、AccessKit が UIA に出す値を伏せる。同じ文字だけの値（伏せ字）はそのまま出し、ほかは文字の数だけ `•`（U+2022）にする（accesskit_consumer 0.39.2 の `write_password_value`、上流 #841。0.23.1 までは与えた値がそのまま出た。Issue #913）。ただし AccessKit は、欄の run が伏せ字だけか空なら、値をそのまま出す。run を持つ欄（行 P02g2）のために、`Win32Accessibility` が同じ規則で先に伏せて渡す。アプリが値を与えない時は、AccessKit が run の伏せ字を値として出す（空の欄は空の値）
   - List → `List`、ListItem → `ListItem`。Select の一覧と選択肢は、行 AX1 から公開の役 ListBox・ListBoxItem で `ListBox`・`ListBoxOption` にする。UIA の制御の種類は同じ List と ListItem だが、UIA の Selection はこちらにしか付かない（「選択」、Issue #637）
   - 行 AX1 で足す役の対応は、下の「AX1 で足す形」の役の表に書く
   - Menu → `Menu`、MenuBar → `MenuBar`、MenuItem → `MenuItem`、Tab → `TabList`（Tab）、TabItem → `Tab`（TabItem）、ToolTip → `Tooltip`
@@ -367,23 +367,26 @@ v1: UiTree（§2.5） → ノードの上の AccessibilityInfo → 支援技術�
 - **付ける対象（問い 1）:** 入力欄と、すべての文字の葉に付ける。入力欄を先に作る。文字の葉は、下の「文字の葉の費用」を測ってから続け、費用が大きければオーナーにもう一度聞く。比べたものでは、WinUI が文字だけの `TextBlock` にも付け、AccessKit も Label と Document を受ける。Avalonia の欄は値だけを出す。GPUI の部品が付けるかは、読んでいない（上の「比べたもの」）。
 - **名前にたたまれる文字の葉（オーナーが決定、[Issue #1594 の 4 つ目の記録](https://github.com/YUKIKEDA/XylemUI/issues/1594#issuecomment-7959463204)）:** Button・ListItem・MenuItem など、中身の文字から名前を作る役の下の文字の葉は、今も自分の節を持たない（上の「名前のたたみ」）。AccessKit が文字の範囲を出すのは、入力欄と Label・Document・Terminal の役の節だけである（`text.rs` 1402〜1406 行目）。そのため、Button の節に run を足しても TextPattern は出ない。たたまれる葉には run を付けず、文字はこれまでどおり役の名前として読ませる。「すべての文字の葉」は、自分の Text（Label）の節を持つ葉を指す。
 - **文字の葉の費用の見積もり（コードを読んだもの。測ってはいない）:** Text の節 1 つにつき、見た目の行の数だけ TextRun の節が増える。1 行の葉なら節の数が 2 倍になる。AccessKit の側に載るのは、1 文字あたり約 9 B（長さ 1、単語の始まり約 0.2、位置と幅 8）と UTF-8 の文字である。20 文字の葉 3,000 個（6 万文字）なら、約 0.7 MB を GC の外に持つ。これに、AccessKit の節 1 つあたりの持ち分が加わる（測る）。木を作るのは支援技術がつないだ時だけなので、つないでいない窓の費用は増えない。
-- **1 文字（問い 3）:** `character_lengths` の 1 文字は、欄のキャレットが 1 回で進む単位（書記素のまとまり）にする。絵文字も 1 文字になる。AccessKit は、1 文字を「選べる最小の単位」とし、文字から求めない（`lib.rs` 2337〜2340 行目）。255 バイトを超えるまとまりは、コードポイントの境で分ける（提案（オーナーの確認待ち））。
+- **1 文字（問い 3）:** `character_lengths` の 1 文字は、欄のキャレットが 1 回で進む単位（書記素のまとまり）にする。絵文字も 1 文字になる。AccessKit は、1 文字を「選べる最小の単位」とし、文字から求めない（`lib.rs` 2337〜2340 行目）。255 バイトを超えるまとまりは、コードポイントの境で分け、分けた字が 255 を超える時は、まとまりの途中でも次の run に続けて `next_on_line` でつなぐ（提案（オーナーの確認待ち））。AccessKit は 1 字の長さと字の番号を u8 で持つ（`accesskit/src/lib.rs` 1671 行目）ので、どこかで分けることは避けられず、アプリが選ぶものでもない。そのようなまとまりは、ふつうの文章には出てこない。
 - **単語（問い 4）:** `word_starts` は、欄の Ctrl+←・Ctrl+→（§4.9「キーの命令」）と同じ規則で求める。AccessKit は、欄の動きと合わないと利用者に予想外の結果になる、としている（`lib.rs` 2357〜2384 行目）。
 - **位置と幅（問い 5）:** `character_positions`・`character_widths` を、整形の結果から書く。書かないと、拡大鏡がキャレットを追えず、読み上げの強調も出ない（`lib.rs` 2389〜2424 行目）。
 - **長い文章（問い 6）:** 見えていない行も含めて、全部の行の run を出す。AccessKit の文書の範囲は、木にある run だけから作られる（`text.rs` 1416〜1431 行目）。そのため、見えている行だけを出すと、全文を読む命令が途中で切れる。
-- **パスワードの欄（問い 9）:** run の value に伏せ字（•）を書き、キャレットと選択も出す。本当の文字は run にも値にも出さない。AccessKit は run の文字を伏せない（accesskit_consumer 0.39.1 と accesskit_windows 0.35.1。`PasswordInput` は UIA の IsPassword になるだけ、`node.rs` 727〜728・1324 行目）ので、欄が伏せ字を書く。伏せ字は、キャレットの単位（書記素のまとまり）ごとに 1 つ置く。Flutter は UTF-16 の長さの数だけ並べるが、XylemUI では run の文字の番号とキャレットの位置を同じ単位で数えるため、その数え方はとらない（提案（オーナーの確認待ち））。伏せた欄の `word_starts` は空にする。単語の境を渡すと、伏せた文字の区切りが分かってしまうためである（提案（オーナーの確認待ち））。WinUI の PasswordBox が何を返すかは、確かめていない。
+- **パスワードの欄（問い 9）:** run の value に、欄が画面に描くのと同じ伏せ字（●、U+25CF。§13.1「伏せ字」）を書き、キャレットと選択も出す。本当の文字は run にも値にも出さない。部品が文字を見せている間も同じで、run は伏せ字のまま、文字の位置と幅も出さない（幅から文字が分かるため）。入れ物と run の箱は、文字の葉の箱ではなく欄の箱にし、欄の節のスクロールの位置と範囲は 0 にする。葉は中身の幅まで広がり、欄は打った文字の幅だけ横に動くので、どちらも 1 文字ずつの幅を伝えてしまうためである。幅を決めずに横並び（`Row`）に置いた欄は、見せている文字に合わせて欄そのものの幅が変わるので、欄と親の箱には幅が残る。画面に見える配置なので、そのまま出す（提案（オーナーの確認待ち））。WinUI の PasswordBox も、コードを読む限り、伸ばさない配置で幅が無ければ文字の幅を取る（`TextBoxView.cpp` 1673〜1692 行目、`TextBoxBase.cpp` 4681〜4692 行目）。Flutter の欄は、与えられた幅いっぱいに広がり（`rendering/editable.dart` 2412〜2414 行目と `widgets/editable_text.dart` 857 行目の `forceLine`）、幅の上限が無い時は例外にする（`material/input_decorator.dart` 965 行目）。AccessKit は run の文字を伏せない（accesskit_consumer 0.39.1 と accesskit_windows 0.35.1。`PasswordInput` は UIA の IsPassword になるだけ、`node.rs` 727〜728・1324 行目）ので、欄が伏せ字を書く。伏せ字は、キャレットの単位（書記素のまとまり）ごとに 1 つ置く。Flutter は UTF-16 の長さの数だけ並べるが、XylemUI では run の文字の番号とキャレットの位置を同じ単位で数えるため、その数え方はとらない（提案（オーナーの確認待ち））。伏せた欄の `word_starts` は空にする。単語の境を渡すと、伏せた文字の区切りが分かってしまうためである（提案（オーナーの確認待ち））。WinUI の PasswordBox が何を返すかは、確かめていない。
 - **変換中の文字（問い 10）:** IME で変換中の文字は、画面に描いているとおりに run に含め、キャレットは変換の中の位置に置く（§4.7）。
 - **読み取り専用の欄（問い 11）:** 読み取り専用でも、run と選択を出す。外からの選択の受け方は、問い 12 のとおり。
 - **外からの選択（問い 12）:** 読み上げソフトの Select（AccessKit の `Action::SetTextSelection`、`text.rs` 594〜603 行目）は、欄にフォーカスがある時だけ受け、欄の選択をその範囲にする。読み取り専用の欄でも受ける。フォーカスが無い欄への要求は、何もしない。これは Flutter の `onSetSelection` と同じ形である。選択は編集ではないので、欄の文字は変わらない。範囲を見えるところまで動かす要求は、AccessKit では別の `ScrollIntoView`（`text.rs` 616〜630 行目）で届くので、Select の時には動かさない（提案（オーナーの確認待ち））。複数の選択は AccessKit が受けない（同 606〜609 行目）。
 - **空の欄（問い 13。オーナーが決定、[Issue #1594 の 3 つ目の記録](https://github.com/YUKIKEDA/XylemUI/issues/1594#issuecomment-7959372246)）:** 空の run を 1 つ出し、キャレットを先頭（0）に置く。run が 1 つも無いと TextPattern が出ず（`text.rs` 1402〜1406 行目）、文書の始まりも求められない（同 1416〜1431 行目）。
+- **欄の読み上げ:** 欄が文字の範囲を出すと、NVDA は、フォーカスの来た欄を値ではなく最初の行（選択があれば選択した文字）で読む。空の欄は、役と状態の後に「ブランク」（英語は "blank"）と読まれる。NVDA の決まりで、範囲を出すほかのアプリの欄でも同じになる（NVDA 2026.3.2 の `source/speech/speech.py` の `getObjectSpeech` と `getTextInfoSpeech`）。プレースホルダーは UIA の HelpText で届き、NVDA は説明として「ブランク」の前に読む。AccessKit は、欄の run が空の 1 つだけの時に限ってプレースホルダーを出す（accesskit_consumer 0.39.2 の `node.rs` 833〜850 行目）。run の無い欄はいつも空とみなされ、文字を打った後もプレースホルダーが出ていた。
 - **右から左の文字（問い 14）:** 行 P03 までは、run を左から右のまま書く（§4.13 の「…」の位置と同じ扱い）。
 - **作る時:** a11y の木は、支援技術が初めて求めた時に作る。それまでは何も作らず、費用は `IsActive` を 1 回調べるだけである（`AccessibilityTree.cs` 24〜27 行目、`Win32Accessibility.cs` 12〜13 行目）。run の費用も、読み上げソフトがつないでいる窓でだけかかる。run は、リンクの範囲の子の節と同じく、ノードの無い子の節として作る（`AccessibilityNode` の `LinkIndex`・`SyntheticIndex`。作り手の選択で、読み上げソフトに渡る木の形は同じ）。
 - **割り当て:** キャレットだけが動くフレームと、何も変わらないフレームは、割り当て 0 B にする。run の配列（長さ、単語の始まり、位置と幅）は、使い回す作業用の配列に書いてから AccessKit に写す（C の API は配列を写す）。キャレットの位置から（run, 文字の番号）を引くために、run ごとの UTF-16 の始まりを持つ。
+- **1 文字の編集で作り直す run:** 変わった文字のある段落（改行の次から改行まで）の run だけを作り直し、ほかの run と節には触れない。1 文字を打つ時に作る run の数は、100 行の欄でも 1 万行の欄でも同じになる。run の文字の始まりは、変わった所より後ろの run を 1 つのずれでまとめて動かす。行の高さの合計が変わった時（Enter など）だけ、後ろの run の箱を 1 つずつ書き直す。結果は、全部を作り直した時と最後のビットまで同じにする。フォントの run の文字体系（script）は、HarfBuzz が run の最初の文字から推測する（`hb_buffer_guess_segment_properties`）ので、フォント、大きさ、文字体系のどれかが前と違うフォントの run は、変わった文字から離れた段落も作り直す。変わった所は、前の文字とフォントの run を写しておいて比べて探すので、この比べと写しだけは文字の数に比例する。
 - **run の形（問い 2・7・8。内部の作りなので、spike の数字で作り手が決める）:**
   - 問い 2（run の切り方）: 見た目の行ごとに 1 つの run にする。255 文字を超える行は分けて、`next_on_line` でつなぐ。UIA の「行」の単位は run の境で決まる（`text.rs` 59〜68・115〜131 行目）ので、段落ごとの run では、1 行ずつの読み上げが段落ごとになる。spike はこの比べを測っていない。
   - 問い 8（スクロール）: run を、変形を持つ 1 つの入れ物の節（GenericContainer）の下に置く。入れ物は run でないので飛ばされ、その子の run はたどられる（`text.rs` 932〜938 行目）。spike では、1 行のスクロールが、run の変形を全部書き直す形の 6〜12 ms から、入れ物の節 1 つの 9〜28 µs になった。キャレットの移動も 7〜15 µs から 0.3〜0.5 µs になった。AccessKit は節を丸ごと置き換えるので、入れ物が無いと、キャレットが動くたびに欄の節を 1 万個の子の id ごと送り直すためである。
   - 問い 7（run の id）: 変わらない鍵（段落と、段落の中の行）から作る。Enter の時間は、行の番号から作る形と同じ桁だった（行の番号の id で 3.1〜6.2 ms、鍵の id で 3.2〜3.9 ms）。下の行が 1 行下に動くので、どちらの形でも、下の run を全部送り直すためである。違いは adapter の側にある。行の番号の id では、下の run のすべての文字が変わったことになり、adapter が TextChanged を出す（`adapter.rs` 53〜85 行目）。adapter の側は、窓が要るので測っていない。
-  - Enter の費用: 1 万行の欄の真ん中での Enter は、入れ物を置いても 2.9〜9.1 ms かかった。位置と幅を書いた形は、入れ物なしでだけ測り、4.0〜11.5 ms だった。選んだ形（入れ物を置き、位置と幅も書く）は spike で測っておらず、入力欄の実装の PR で、本物の木で測る。読み上げソフトがつないでいる窓でだけかかる費用だが、1 フレームの 16.7 ms の中で大きい。入力欄の実装の PR で、行をいくつかずつ入れ物の節にまとめ、Enter で送り直す節を減らす形を測る（作り手の選択。測る計画で、アプリからは見えない）。
+  - Enter の費用: 1 万行の欄の真ん中での Enter は、入れ物を置いても 2.9〜9.1 ms かかった。位置と幅を書いた形は、入れ物なしでだけ測り、4.0〜11.5 ms だった。選んだ形（入れ物を置き、位置と幅も書く）は、本物の木で測った（下の「本物の木での時間」）。1 万行で 13.2 ms かかり、読み上げソフトがつないでいる窓でだけかかる費用だが、1 フレームの 16.7 ms の中で大きい。
+  - **行を 100 行ずつまとめる（作り手の選択。アプリからは見えない）:** 欄の run を、入れ物の節の下の 100 行ずつの入れ物の節（GenericContainer）に分けて置く。Enter では、下の行の run の代わりに、下の入れ物の節の位置だけを送り直す。1 万行の Enter が 13.2 ms から 3.8 ms になり、送る節は 5,003 個から 230 個になった。100 行の欄では、まとまりが 1 つなので差が無い。最初の木、キャレット、1 文字、スクロールの時間も、差は回ごとの幅の中である。入れ物は run ではないので、読み上げソフトに見える行は変わらない（上の問い 8）。入力欄の PR（#1618）には入れず、行 P02g2 の次の PR で、文字の葉より先に入れる。
   - spike: ブランチ `spike/p02g2-textruns`（f37ead20、マージしない）。1 万行（1 行 40 文字）の複数行の欄の run を、AccessKit の C の API で作る。作った更新は adapter に渡さずに捨てるので、adapter の側の差分と UIA のイベントは入らない。NativeAOT で、排他の gate で 2 巡測った。キャレット、1 文字、Enter、スクロールは各場面 101 回の平均で、最初の木は各巡 1 回だけの値である。2 巡目は 1 巡目のほぼ 2 倍で揺れたので、上には 2 巡の範囲を書いた。マネージドの割り当ては、どの場面も 0 B だった（AccessKit の側のネイティブの割り当ては数えていない）。
 
 | 形 | 最初の木 | キャレット | 1 文字 | Enter | スクロール 1 行 |
@@ -396,13 +399,26 @@ v1: UiTree（§2.5） → ノードの上の AccessibilityInfo → 支援技術�
   - 測るもの: (1) 木を最初に作る時（最初の `WM_GETOBJECT`）の時間、割り当て、AccessKit が持つメモリ、(2) 何も変わらないフレームの a11y の段の時間と割り当て、(3) 葉 1 つの文字が変わったフレームの段の時間。
   - 葉 1 つで、節が 1 つ以上増える（1 行の葉で 1 つ、折り返した葉は行の数）。変わらないフレームは、印が付かないので仕事が増えない見込みだが、測って確かめる。
   - 数字は、run の無い今の木（E2E の `a11y` の場面）と並べて、オーナーに出す。
-- **PR の分け方（作り手の選択。進め方で、アプリからは見えない）:** 設計（この PR）、入力欄（1 行・複数行・パスワードの run、選択、外からの選択。Core の節と Windows の書き方）、文字の葉の費用の測定、文字の葉の run（費用をオーナーが見てから）の順に出す。
+- **PR の分け方（作り手の選択。進め方で、アプリからは見えない）:** 設計（この PR）、入力欄（1 行・複数行・パスワードの run、選択、外からの選択。Core の節と Windows の書き方）、欄の run を 100 行ずつまとめる変更（上の「行を 100 行ずつまとめる」）、文字の葉の費用の測定、文字の葉の run（費用をオーナーが見てから）の順に出す。
 - **確かめ方:**
   - Core: 欄と葉の run の形（1 文字の単位、単語の始まり、位置と幅、改行、255 文字と 255 バイトの境、空の欄）、パスワードの欄の伏せ字と空の `word_starts`、変換中の文字、選択の (run, 文字の番号)。キャレットだけが動くフレームと、何も変わらないフレームの割り当て 0 B。
   - Core: 外からの選択は、フォーカスのある欄（読み取り専用を含む）では選択を変え、フォーカスの無い欄では何も変えない。
   - Platform: 本物の UIA のクライアントが、欄の TextPattern から文書の範囲、選択、1 文字・1 単語・1 行の移動を読み、伏せた欄から本当の文字が読めない（CI）。
   - 実機: ナレーターと NVDA が、欄のキャレットの位置と選択を読み上げる（Issue #1594 の受け入れ条件）。
-  - 長い文字の欄で、キャレットの移動、1 文字の挿入、改行の時間を測り、ここに書く。
+  - 長い文字の欄で、キャレットの移動、1 文字の挿入、改行の時間を測る。結果は、すぐ下の「本物の木での時間」に書いた。
+
+**本物の木での時間（2026-12-24）:** `benchmarks/XylemUI.E2E` の場面 `textruns`。NativeAOT（win-x64、Release）、排他の gate、Core i5-13400F。「今の形」は PR #1618 の形（30c5972e）、「まとめた形」は 100 行ずつまとめた計測用の形（8099258f、マージしない）で、どちらも PR #1701 の直しを含む。交互に 3 回ずつ走らせ、値は各回の p50（1 万行は標本 41 個、100 行は 101 個。最初の木は各回 1 個）の中央値、かっこは最小と最大である。a11y の木の更新から、AccessKit の Windows の adapter に渡し終わるまでを測る。配置の時間は含まない。
+
+| 行数、形 | 最初の木 | キャレット | 1 文字 | Enter | スクロール 1 行 |
+|---|---|---|---|---|---|
+| 100、今の形 | 0.77 ms（0.68〜1.77） | 64 µs（60〜69） | 126 µs（118〜181） | 228 µs（203〜275） | 12 µs（12〜14） |
+| 100、まとめた形 | 0.70 ms（0.67〜1.84） | 61 µs（55〜64） | 129 µs（127〜129） | 213 µs（193〜235） | 13 µs（13〜13） |
+| 10,000、今の形 | 45.9 ms（42.7〜51.0） | 1.46 ms（1.37〜1.60） | 1.87 ms（1.81〜1.92） | **13.2 ms（13.2〜13.7）** | 1.37 ms（1.34〜1.39） |
+| 10,000、まとめた形 | 43.3 ms（41.9〜45.5） | 1.46 ms（1.39〜1.48） | 2.07 ms（1.83〜2.21） | **3.8 ms（3.5〜3.9）** | 1.37 ms（1.31〜1.48） |
+
+- adapter に渡さず木だけを直す時間は、1 万行で、キャレット 0.07 ms、1 文字 0.29 ms、Enter 0.48 ms、スクロール 0.07 ms だった（今の形）。残りは、AccessKit の節を作って渡す所と、adapter の中である。
+- 1 万行のキャレットとスクロールは、節を 1 つ送るだけで 1.4 ms かかる。ほとんどは、欄の節が持つ値（欄の文字の全部、約 41 万字）のためである。同じ exe で、値を渡す時と渡さない時を比べた（計測用の 85ba30d83、マージしない。交互に 3 回ずつ、各回の標本 41 個の p50 の中央値、かっこは最小と最大）。キャレットは 1.61 ms（1.60〜2.03）が 0.28 ms（0.26〜0.62）に、スクロールは 1.41 ms（1.37〜1.54）が 0.12 ms（0.11〜0.14）に減った。計測の間、PC はほかのビルドで混んでいたが、2 つの形の幅は重ならない。値を UTF-8 に直して AccessKit の節へ写す所は約 0.2 ms で、残りの 1.1〜1.2 ms は AccessKit の adapter の中である。
+- 値を渡すのは変えない。AccessKit の更新は節を丸ごと置き換えるので、変わらない値だけを省くことはできない。値を外すと、UIA の ValuePattern が答える文字が変わる。
 
 **AX1 で足す形（Grill の 5 巡目でオーナーが決定、Issue #872）:** 部品の行（B1〜B12）が使う役・状態・関係・ライブリージョンを、部品の行より前に 1 回でそろえる。公開の列挙型を行ごとに足さない（Grill の 3 巡目、Issue #863）。範囲は、同梱の AccessKit が UIA に運べるものと、運べないものの XylemUI の側の代替までにする。上流の AccessKit の変更が要るものは行 AX2 に送る（下の「行 AX2 まで待つもの」）。型・列挙の値・拡張メソッドの名前は、上の型のとおりとする（Issue #878 の Grill でオーナーが決定）。同梱の版は、accesskit-c 0.23.1 が使う accesskit 0.25.1・accesskit_consumer 0.39.1・accesskit_windows 0.35.1 で、`.repos/accesskit` の tag `accesskit_windows-v0.35.1`（3 つの crate の tag が同じ commit）で読んだ。以下、`node.rs` は accesskit_windows の `adapters/windows/src/node.rs`、`adapter.rs` は同じ crate の `adapters/windows/src/adapter.rs`、consumer は accesskit_consumer の `accesskit_consumer/src/node.rs`、`lib.rs` は accesskit の `accesskit/src/lib.rs`、ヘッダーは accesskit-c 0.23.1 の release の `include/accesskit.h` を指す。同梱の版は後に accesskit-c 0.23.2（accesskit 0.25.2・accesskit_consumer 0.39.2・accesskit_windows 0.35.2、tag `accesskit_windows-v0.35.2`）に上げた（Issue #913）。ヘッダーは 0.23.1 と同じ（SHA-256 が一致）で、ヘッダーの行は変わらない。`node.rs` は 728 行目の 1 行だけが変わり、`adapter.rs` と consumer の `filters.rs`・`tree.rs` は変わらないので、引いた行はそのまま 0.35.2 を指す。consumer の `node.rs` は、586 行目の後に 4 行、709 行目の後に 8 行が入り、847 行目の 1 行が 5 行になり、856 行目の後に 20 行が入る。587 行目から後の行番号は、709 行目までは 4 つ、846 行目までは 12、848〜856 行目は 16、857 行目から後は 36 ずれる（たとえば 744〜746 行目は 0.39.2 では 756〜758 行目）。`lib.rs` は 2116 行目の後に 4 行のドキュメントが入り、それより後の行番号は 4 つずれる。以下の行番号は、どれも上の tag `accesskit_windows-v0.35.1` のものである。
 
@@ -1097,7 +1113,7 @@ Text((ref NodeTextWriter w) =>
 
 #### 文字の影（行 T14、Issue #1799）
 
-文字と装飾の線の後ろに、ぼかした影を描く。オーナーが 2026-12-23 に問い 1〜12 を決めた。退けた案は `docs/design-decisions.md` の「文字の影」に書いた。比べた上流は、Chromium `c2942dd7`、Flutter `737ba8f8`、Skia `fae1d2bd`、WinUI `3f2cbed9`、Avalonia `2d79ba5`、zed `8dd255c`、CSS Text Decoration 3 である。Avalonia の効果（`DropShadowEffect`）は部品の絵の全体に影を 1 つ付け、GPUI の `TextStyle` は影を持たない。
+文字と装飾の線の後ろに、ぼかした影を描く。オーナーが 2026-12-23 に問い 1〜12 を、12-24 と 12-25 に問い 13〜15 を決めた。退けた案は `docs/design-decisions.md` の「文字の影」に書いた。比べた上流は、Chromium `c2942dd7`、Flutter `737ba8f8`、Skia `fae1d2bd`、WinUI `3f2cbed9`、Avalonia `2d79ba5`、zed `8dd255c`、CSS Text Decoration 3 である。Avalonia の効果（`DropShadowEffect`）は部品の絵の全体に影を 1 つ付け、GPUI の `TextStyle` は影を持たない。
 
 ```csharp
 public readonly record struct TextShadow(Color Color, Vector2 Offset, float BlurRadius);
@@ -1109,6 +1125,9 @@ public sealed class TextShadows
     public static TextShadows None { get; }          // 空の並び。受け継いだ影を消す
     public static TextShadows Create(ReadOnlySpan<TextShadow> shadows);
 }
+
+// 文字の書式（公開）。Shadows を足す
+public readonly record struct TextStyle(FontRequest Font, float Size, TextLanguage Language, float LineHeight, Color? Color = null, TextShadows? Shadows = null);
 
 // SpanStyle.Shadow は Shadows に変わる（互換の無い変更）
 TextShadows? Shadows = null
@@ -1127,13 +1146,13 @@ private static readonly TextShadows Glow = [new(Colors.Blue, Vector2.Zero, 8), n
 - **書ける所（決定（[問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999563026)））:** 範囲（`SpanStyle`）、文字の部品、容器に書け、`Foreground` と同じ順で受け継ぐ。リンクのホバー中のスタイルと、状態の `PaintStyle` にも書ける。CSS の `text-shadow`（`css_properties.json5` 6612〜6615 行目）も Flutter の `TextStyle.shadows` も受け継ぐ
   - null は「書いていない」で、外側の影を受け継ぐ。空の並び（`None`、`[]`）は「影を付けない」で、受け継いだ影を消す（決定（[問い 11](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8000694225)））
   - 内側で書いた並びは、外側の並びを置き換え、足し合わせない。CSS と同じである（決定（[問い 11](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8000694225)））
-  - 描く関数では、`DrawText` で `TextLayout` を描く時に、色と一緒に渡す（提案（オーナーの確認待ち））
+  - 描く関数で描く文字の影は、文字の書式 `TextStyle` の `Shadows` に書く（決定（[問い 15](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8066410393)））。`TextLayout` に渡す書式で、`DrawText` の形は変えない。`DrawText` は、色を渡す形でも書式の影を描く。null なら描くノードの影を使い、`None` なら付けない。Flutter の `TextStyle.shadows` と Skia の段落の `TextStyle::addShadow`（`TextStyle.h` 233 行目）も書式に書き、描く関数は影の引数を持たない。影は字形の位置を動かさないので、レイアウトの鍵の `TextStyleKey` には、色と同じく影を入れない
 - **重なりの順（決定（[問い 9](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999896479)））:** 先に書いた影を上に描く。CSS と同じ順で、Flutter の逆である（Chromium の `text_painter.cc` 83〜103 行目、SkParagraph の `TextLine.cpp` 447〜475 行目）。葉の中では、背景、影、文字、装飾の線の順に描く。葉のすべての影を先に描くので、影が隣の文字の上に載ることは無い
 - **ぼかし方（決定（[問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999551361)））:** 字形を 1 つずつぼかす。ぼかした字形の絵をアトラスに置き、影の色を掛けて、文字と同じ形の命令で描く。層は要らない。Skia も字形ごとにぼかす（`SkScalerContext.cpp` 748〜756 行目）
   - 隣り合う字の影が重なる所は、並びの全体をぼかした時より少し薄くなる。濃さ 50 % どうしが重なると、100 % でなく 75 % になる
   - `BlurRadius` は `BoxShadow` と同じく、ガウス分布の標準偏差 σ の 2 倍である（CSS の定め。作り手の選択）。負の値と NaN は例外にする（作り手の選択。Flutter も 0 以上を求める）。0 はぼかさず、文字の絵をそのまま影の色で描く
   - 影の絵は、ClearType の窓でも白黒の濃淡（`Gray`）で作る。色のグリフ（絵文字）の影は、形を影の色 1 つで塗る（決定（[問い 12](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8000695653)））
-  - 影の絵には、文字の色に合わせたガンマとコントラストの補正を掛けない。Skia も、ぼかした文字の絵を補正しない（`SkScalerContext.cpp` 69〜74 行目）。ぼかし 0 の影も補正しない。0 の時だけ補正すると、ぼかしを動かす時に濃さが 0 の所で跳ぶからである（提案（オーナーの確認待ち））
+  - 影の絵には、文字の色に合わせたガンマとコントラストの補正を掛けない。Skia も、ぼかした文字の絵を補正しない（`SkScalerContext.cpp` 69〜74 行目）。ぼかし 0 の影も補正しない。0 の時だけ補正すると、ぼかしを動かす時に濃さが 0 の所で跳ぶからである（決定（[問い 13](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8016084403)））。補正すると、黒地の白い影は、ぼかすほど濃さの合計が増える。20 px の 1 行を CPU で計算すると、補正しない時の 1.16 倍（ぼかし 0）、1.32 倍（1）、1.56 倍（2）である（ガンマ 1.8、コントラスト 1.0）
 - **大きさの上限は無い（決定（[問い 10](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999900773)））:** 大きいぼかしは、縮めた絵で持ち、描く時に伸ばす。縮める割合 $1/k$ は、縮めた後の σ が 2 画素以上に残る最も小さい絵から決める。それでも 254 画素に収まらない時は、収まるまで $k$ を 2 倍にする。$g$ は字形の辺、$\sigma$ は物理画素の標準偏差である
 
 $$
@@ -1146,17 +1165,43 @@ $$
 - **装飾の線（決定（[問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999558309)））:** 下線・上線・取り消し線にも影を付ける（Chromium の `text_decoration_painter.cc` 161・237 行目）。線の影は、箱の影と同じシェーダの式（§5.0「形・塗り・影の API」）で描く。破線と点線は、線の 1 つ 1 つの影を描く。字形と重なる所を空けた線は、影も同じ所を空ける。範囲の背景と、変換中の下線には付けない（作り手の選択。CSS も背景には付けず、変換中の下線は IME の印だからである）
 - **ハイコントラスト（決定（[問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999886830)））:** 窓がハイコントラストの間（`SystemAppearance.HighContrast`）は、どの影も描かない。アプリは何も書かなくてよく、書いた値も変わらない。Chromium の強制の配色（`style_adjuster.cc` 1144〜1151 行目）と CSS Color Adjust 1 §3.1 も影を消す
 - **選択した文字（決定（[問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999889309)））:** 選択した文字の影は描かない。描く順は、選択していない文字の影、選択の背景、文字である。隣の文字の影が選択の範囲に入った分は、選択の背景の下になる
-- **遷移（決定（[問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999891209)））:** 文字の部品と容器の影は、`.Transition(NodeProperties.TextShadows, …)` で、色・位置・ぼかしを動かす。書いた順に組にして混ぜる。数が違う時は、足りない側を見えない影で埋める。見えない影は、相手と同じ位置とぼかしで、色のアルファだけが 0 の影とする（提案（オーナーの確認待ち）。背景の遷移と同じ形で、ぼかしの絵が増えない）。範囲の影は、範囲の色と同じく遷移しない
-  - ぼかしを動かす間は、段ごとに新しい絵が要る。σ を段に丸めてキーに入れ、絵の数を抑える。段の幅は試作の数字で決める
+- **遷移（決定（[問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999891209)））:** 文字の部品と容器の影は、`.Transition(NodeProperties.TextShadows, …)` で、色・位置・ぼかしを動かす。書いた順に組にして混ぜる。数が違う時は、足りない側を見えない影で埋める。見えない影は、相手と同じ位置とぼかしで、色のアルファだけが 0 の影とする。増える影は、その場所で濃くなる（決定（[問い 14](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8066329677)）。背景の遷移と同じ形で、ぼかしの絵が増えない）。範囲の影は、範囲の色と同じく遷移しない
+  - ぼかしを動かす間は、段ごとに新しい絵が要る。σ を段に丸めてキーに入れ、絵の数を抑える（段の幅は下の「影の絵の作り方」）
 - **行 R5 との関係:** 文字の影は字形の絵のぼかしで済み、層をぼかす仕組みを使わない。行 R5 のパスの形の影とは共有しない。R5 のぼかし方は R5 の Grill で決める
 - **持ち方と費用（作り手の選択）:** `NodeVisual`、`PaintStyle`、`PaintRun` は、並びへの参照を 1 つ持つ。描く段は、`Foreground` と同じく、解いた影を木を下りながら渡す。縮めた絵は、伸ばして描くグリフの命令で描く。大きさ、位置、読み方は、行 R13 の設計（§5.0.3「拡大が動く文字」の「伸ばして描くグリフの命令」、PR #1824）が決める。行 T3 の絵文字も同じ命令を使う。縮めない影は、今の文字の命令で描く。影を書いていない文字の命令と描く時間は、今と変わらない。影だけの変更は描画の印だけを付け、レイアウトもシェーピングもし直さない。割り当ては 0 である
-- **実装の前に試作で測ること:**
-  - ぼかしを動かす間の 1 フレームの費用。1 画面の字の絵を、新しいぼかしで作り直す時間で見る
-  - 縮めた絵を伸ばした時の、縮めない絵との差。画素ごとの差の最大で見る
-  - 伸ばして描くグリフの命令の費用。命令の種類が 1 つ増える分と、種類が替わる所で描画を分ける分を、書く段と描く段の時間で見る
-  - 影の絵の数と面積（ぼかし 2〜80、¼ 画素の 4 段と 1 段）。影の置き場所を ¼ 画素に合わせるかは、この数字で決める
-  - 初めの 2 つのどちらかが悪ければ、問い 7 か問い 10 の決定を、数字と一緒にオーナーに聞き直す
-- **実装の PR で測ること:** 影の無い本文の描く段と GPU の時間が main と見分けられないこと、影のある本文の描く段と GPU の時間、影の絵がアトラスに占める面積、実行ファイルの大きさ
+- **影の絵の作り方（作り手の選択。下の試作の数字で決めた）:**
+  - **σ が 4 画素より小さい影（$k = 1$）:** 縮めない絵を、文字と同じ ¼ 画素の 4 段で持ち、今の文字の命令で描く。影の位置も文字と同じ段に合わせる。1 枚の絵をずらして描く形は、小さいぼかしで形が崩れるので取らない（下の「絵の差」）
+  - **σ が 4 画素以上の影（$k \ge 2$）:** 1 字に縮めた絵を 1 枚だけ持ち、伸ばして描くグリフの命令で、端数の位置にそのまま置く
+  - **σ の段:** σ を、2 倍ごとに等比の 8 段に丸めて絵のキーに入れる。σ が 1 画素より小さい所は、段が限り無く細かくなるので、1/16 画素ごとに丸める
+  - **伸ばす時のぼけ:** 縮めた絵を線形に読んで伸ばすと、絵はさらに少しぼける。その分散 $k^2/6$ を、絵を作る時の σ² から引く
+  - **ぼかす計算:** 縦と横に分けたガウスのぼかしを、`Vector<float>` で何画素かずつ計算する
+- **試作の数字（Issue #1799、マージしない枝 `spike/1799-text-shadow`）:** NativeAOT、Release、排他の gate、Core i5-13400F、RTX 3060 Ti で測った
+  - **ぼかしを動かす間の 1 フレーム:** 日本語の本文 1 画面（約 7,000 字）の影の絵を、すべて新しいぼかしで作り直す時間である。各回の中央値の、3 回の範囲を書く（75d62e74）
+
+    | ぼかし（σ の 2 倍） | 絵 | 既定のフォント 14 px | 既定のフォント 28 px | MS Gothic 14 px | MS Gothic 28 px |
+    |---:|---|---:|---:|---:|---:|
+    | 4 | ¼ 画素の 4 段 | 1.7 ms | 3.2〜3.5 ms | 0.5 ms | 1.1 ms |
+    | 7.9 | ¼ 画素の 4 段 | 5.0 ms | 7.8〜8.1 ms | 1.4 ms | 2.6〜2.9 ms |
+    | 8 | 1 字に 1 枚、縮める | 0.3〜0.4 ms | 0.6 ms | 0.3 ms | 0.6 ms |
+    | 15.9 | 1 字に 1 枚、縮める | 0.9〜1.0 ms | 1.5 ms | 1.0 ms | 1.5〜1.6 ms |
+    | 80 | 1 字に 1 枚、縮める | 0.3 ms | 0.4 ms | 0.3 ms | 0.4〜0.5 ms |
+
+    最も重いのは、縮め始める直前（ぼかし 7.9）の 8.1 ms で、60 Hz の 1 フレーム（16.7 ms）に収まる。問い 7 の決定（ぼかしを動かす）は変えない。`Vector<float>` を使わない素朴な計算では、縮めないぼかし 8 で約 19 ms（14 px）と約 28 ms（28 px）かかり、収まらなかった。2 つの計算の結果の差は、255 段の 0.5 以下である
+  - **絵の差:** CPU で計算し、縮めずにその位置で作った絵と、画素ごとの差の最大（255 段）で比べた
+
+    | 形 | 差の最大 |
+    |---|---:|
+    | 縮めて伸ばした絵、伸ばす時のぼけを引かない | 6.9 |
+    | 同、引く | 5.4 |
+    | 1 枚の絵を端数の位置へずらす、σ = 1 | 38.7 |
+    | 同、σ = 2 | 17.6 |
+    | 同、σ ≥ 4 | 8.6 |
+    | σ を 2 倍ごとに 8 段へ丸める | 6.8 |
+
+    縮めた絵の差は 255 段の 3 % より小さいので、問い 10 の決定（大きさの上限を置かず、縮めた絵を使う）は変えない
+  - **絵の数と面積:** 絵は、既定のフォントの 14 px で、¼ 画素の 4 段だと 337 枚、1 字に 1 枚だと 93 枚である。MS Gothic は字の幅がそろっているので、どちらも 93〜94 枚である。縮めた絵の面積の合計は、ぼかし 8〜80 で 2.3 万〜6.3 万画素（1 字に 1 枚、14 px と 28 px）で、1,024 画素四方のアトラスの 1 ページの 6 % までに収まる。縮めない ¼ 画素の絵は、ぼかし 8 の大きさでも 48 万〜69 万画素である
+  - **伸ばして描くグリフの命令:** 命令の種類を 1 つ増やしても、種類を使わない本文の時間は変わらない（GPU 12.3 µs と 12.1 µs、描く段 7.7 µs と 7.8 µs）。種類が行ごとに替わり、描画が 2 回から 80 回に分かれても、描く段は 13.7 µs から 16.1 µs に増えるだけである。2,947 字の影を伸ばして描く GPU の時間は 0.13〜0.14 ms で、同じ面積を今の命令で描く 0.16 ms より長くない（d10be6d7 と 2ad2c471、5 回ずつの p50 の中央値）
+- **実装の PR で測ること:** ぼかしを動かす間のフレームの全体の時間と、アトラスのページの増え方と追い出し、影の無い本文の描く段と GPU の時間が main と見分けられないこと、影のある本文の描く段と GPU の時間、影の絵がアトラスに占める面積、実行ファイルの大きさ
 - **確かめ方:**
   - 第 2 層（Core）: 命令の順（背景、影、選択の背景、文字、装飾の線）、影の重なりの順、受け継ぎと `None`、範囲と状態の影、選択した文字とハイコントラストで影が出ないこと、線の影、遷移の途中の値と数の違う並び、影だけの変更でレイアウトが走らないこと、割り当て 0 を確かめる
   - 第 3 層（GPU、WARP）: ぼかし 0・小さいぼかし・縮めた絵のぼかしを、CPU で求めたガウスのぼかしと画素で比べる
@@ -1636,7 +1681,7 @@ ICU MessageFormat 1 の範囲で、意味も ICU に合わせる。名前付き�
 - **基底のコンストラクター（2026-12-05 にオーナーが決定、[Issue #982](https://github.com/YUKIKEDA/XylemUI/issues/982#issuecomment-7431174001)）:** 基底は `protected AppStrings(LocaleData tables)` で、オブジェクトを作る表を受け、`protected LocaleData Tables { get; }` で子クラスと行 LC4 の上書きのクラスに見せる。`j` を含む書式を持つ辞書だけは、コンストラクターが `protected AppStrings(LocaleData tables, bool use24HourFormat)` になり、`protected bool Use24HourFormat { get; }` も見せる（2026-12-05 にオーナーが決定、PR #1032 の問い 8。下の「実装の 3 つ目が置いた形」の「24 時間表示の口」）。オブジェクトは表ごとなので（上の「1 つのオブジェクトが持つもの」）、`#` と数値と日付を書く表は、作る時に決まる。これも、公開の形の例のコンパイルで見つけた。
 - **名前空間（Issue #982 の Grill の 6 巡目でオーナーが決定）:** 属性の 1 つ目の引数に名前空間を含めて書ける（`[assembly: Messages("MyApp.Strings.AppStrings", ...)]`）。最後の `.` の前が名前空間、後ろがクラスの名前である。含めない時は、プロジェクトの `RootNamespace` にする。生成器は `build_property.RootNamespace` で読む（SDK が既定でコンパイラに見せることは、上の「フォルダの基準」と同じ所で確かめた）。
 - **子クラスの名前（同じ決定）:** 基底の名前の後ろに、ロケールの名前をつなぐ（`AppStringsJa`、`AppStringsZhHant`、`AppStringsPtPT`、`AppStringsEs419`）。ロケールの名前は、`CldrLocales` のプロパティの名前（下の「宣言と参照」の「名前」。タグの副タグをつないだもの）と同じ規則で作る。子クラスは、基底と同じ名前空間に置く。
-  - **公開（Issue #1058 の Grill の問い 13 でオーナーが決定。前は `internal`）:** 子クラスは `public` にし、表を受けるコンストラクターを `protected` にする。翻訳（下の「別のアセンブリの辞書の翻訳」）の子クラスも同じである。雛形のロケールの子クラスだけは、基底の `Use()` が作るので、コンストラクターを `protected internal` にする（決定（[PR #1059 の問い 1](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7434755894)））。理由: 行 LC4 の上書き（下の「部品の文言」の「差し替え」）は基底を継ぐが、基底の本体は雛形の文を返す。`ja` の窓で 1 つの文だけを替えると、`internal` の `PrimitiveStringsJa` を継げないので、ほかの文がすべて英語になる。公開すれば、アプリは `PrimitiveStringsJa` を継いで 1 つの文だけを替えられる。Flutter もロケールのクラスを公開して export している（`packages/flutter_localizations/lib/src/l10n/generated_material_localizations.dart` 22617 行目の `class MaterialLocalizationJa extends GlobalMaterialLocalizations`、`lib/flutter_localizations.dart` 10 行目）。アプリがロケールのクラスを直に参照すれば、そのロケールのクラスは実行ファイルに残る。参照しないロケールは、今のとおり NativeAOT が落とす（下の「生成するコード」）。`internal` と `sealed` をやめると、NativeAOT が仮想の呼び出しを直の呼び出しに替えられる所が減りうる。そこで、行 LC4 の実装の 3 つ目が、この形に変えた後の実行ファイルの大きさを、実装の 2 つ目と同じ方法で測り直し、[`docs/benchmarks/lc4-override-size.md`](../benchmarks/lc4-override-size.md) に書いた。公開と `sealed` をやめたことによる増分は 0 バイトだった（下の「部品の文言」の「実装の 3 つ目が置いた形」）。
+  - **公開（Issue #1058 の Grill の問い 13 でオーナーが決定。前は `internal`）:** 子クラスは `public` にし、表を受けるコンストラクターを `protected` にする。翻訳（下の「別のアセンブリの辞書の翻訳」）の子クラスも同じである。雛形のロケールの子クラスだけは、基底の `Use()` が作るので、コンストラクターを `protected internal` にする（決定（[PR #1059 の問い 1](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7434755894)））。理由: 行 LC4 の上書き（下の「部品の文言」の「差し替え」）は基底を継ぐが、基底の本体は雛形の文を返す。`ja` の窓で 1 つの文だけを替えると、`internal` の `PrimitiveStringsJa` を継げないので、ほかの文がすべて英語になる。公開すれば、アプリは `PrimitiveStringsJa` を継いで 1 つの文だけを替えられる。Flutter もロケールのクラスを公開して export している（`packages/flutter_localizations/lib/src/l10n/generated_material_localizations.dart` 22617 行目の `class MaterialLocalizationJa extends GlobalMaterialLocalizations`、`lib/flutter_localizations.dart` 10 行目）。アプリがロケールのクラスを直に参照すれば、そのロケールのクラスは実行ファイルに残る。参照しないロケールは、今のとおり NativeAOT が落とす（下の「生成するコード」）。`internal` と `sealed` をやめると、NativeAOT が仮想の呼び出しを直の呼び出しに替えられる所が減りうる。そこで、行 LC4 の実装の 3 つ目が、この形に変えた後の実行ファイルの大きさを、実装の 2 つ目と同じ方法で測り直し、[`docs/benchmarks/lc4-override-size.md`](../benchmarks/lc4-override-size.md) に書いた。公開と `sealed` をやめたことによる増分は 0 バイトだった（下の「部品の文言」の「実装の 3 つ目が置いた形」）。。基底と同じく `partial` で書き、辞書を持つアセンブリが、ロケールごとのメンバーを手で足せるようにする（提案。`XylemUI.Primitives.Translations` が絵文字の名前を足す、§13.1「絵文字の選択」）
   - **どのタグから作るか（2026-12-05 にオーナーが決定、[Issue #982](https://github.com/YUKIKEDA/XylemUI/issues/982#issuecomment-7431174001)）:** ARB のロケール（`@@locale` かファイル名から読んだタグ）から作る。`app_zh_TW.arb` の子クラスは `AppStringsZhTW` で、当てた `CldrLocales.ZhHant`（上の「ARB のロケールと `CldrLocales`」）の名前ではない。理由: 翻訳者が書いたタグとクラスの名前が一致し、`zh_TW` と `zh_Hant` の 2 つの ARB が同じ `CldrLocales` に当たっても、クラスの名前がぶつからない。上の決定の例の `AppStringsZhHant` は、ARB が `app_zh_Hant.arb` なら、この読み方でも同じ名前になる。2 つの読み方が違う名前を作るのは、`app_zh_TW.arb` のように、ARB のタグと当てた `CldrLocales` のタグが違う時だけである。
 - **書き手の版を上書きする時（Issue #982 の Grill の 6 巡目でオーナーが決定）:** LC4 の上書きのクラス（下の「部品の文言」の「差し替え」）は、差し込みのあるメッセージを上書きするなら、文字列の版と書き手の版の両方を上書きする。片方だけならビルドのエラー（下の「診断」の XYLEM140）にする。基底の書き手の版が文字列の版を呼ぶ形は、上書きしていない文まで文字列を作るので、雛形のロケールで書き手の版の確保 0（下の「確保とスレッド」の「フレームの経路」）が崩れる。
   - **調べる所（2026-12-05 にオーナーが決定、[Issue #982](https://github.com/YUKIKEDA/XylemUI/issues/982#issuecomment-7431174001)）:** アナライザー（`XylemUI.Analyzers`）が、辞書の基底を継ぐ C# のクラスの上書きを調べる。生成器は基底に `System.CodeDom.Compiler.GeneratedCodeAttribute`（道具の名前は `XylemUI.Generators`）を付け、アナライザーはこの属性で辞書の基底を見つける。属性はメタデータに残るので、別のアセンブリの基底も同じに見つかる。上書きのクラスがロケールのクラス（`PrimitiveStringsJa`）を継ぐ時も、基底の型をたどって辞書の基底を見つけ、同じに調べる（下の「部品の文言」の「ロケールの文を残す」）。行 LC4 の上書きが継ぐ `PrimitiveStrings` は Primitives のアセンブリにあり、アプリのコンパイルから見えるのはそのシンボルと属性だけなので、アプリの生成器が調べても、手がかりはアナライザーと同じである。アプリが書いた C# のコードを調べる診断は、§2.2 の分け方ではアナライザーの番号（100 から）である。
@@ -2454,7 +2499,7 @@ public static Element TextTrimmed(this Element e, TextTrimmedState state);   // 
   - 文字は整形し直さず、整形の結果を切り分ける（Avalonia と同じ）。幅の変わらないフレームは、キャッシュが当たり、割り当ては 0 である（割り当て 0 のテスト）
   - **測ること:** §11.3 の 10,101 個の文字の葉のリサイズ（`resize-text`）を main と並べて測り、既定（None）の葉で見分けられないことと、すべての葉を End にした時の時間を報告する。描く段の時間も同じ場面で報告する。葉の大きさの増え方は、実装の PR が §3.2「メモリ」に書く
 - **描く関数（決定、[実装の問いの決定](https://github.com/YUKIKEDA/XylemUI/issues/1105#issuecomment-7952058990) の問い 3）:** `TextLayout` に `SetTrimming(TextTrimming trimming, int maxLines)` と `bool IsTrimmed { get; }` を足す。切る幅は `LayoutText` に渡した最大の幅で、`IsTrimmed` は `LayoutText` の後に読む。向きは §4.12 の `SetAlignment` だけが決める（Flutter の `TextPainter` も、`textDirection` は 1 つで、`ellipsis` と `maxLines` は別のプロパティ）
-- **使う部品（決定、問い 8）:** タイトルバーの題と、文書のタブのラベルである。どちらも、今の切り抜きの箱（`Overflow(Clip)` と `MinWidth(0)`）の中の文字に、`TextTrimming(TextTrimming.End)` を書く。この 2 つの部品が全文の吹き出しを出すかは、部品の PR で問う。WinUI のタブは、見出しが文字列なら、切れていなくても吹き出しを出す（`controls/dev/TabView/TabViewItem.cpp` 348〜375 行目）。ほかの部品は、それぞれの行に書く
+- **使う部品（決定、問い 8）:** タイトルバーの題と、文書のタブのラベルである。どちらも、今の切り抜きの箱（`Overflow(Clip)` と `MinWidth(0)`）の中の文字に、`TextTrimming(TextTrimming.End)` を書く。全文の吹き出しは、タイトルバーは出さず、文書のタブは切れている間だけ出す（[Issue #1105 のコメント 7954765059](https://github.com/YUKIKEDA/XylemUI/issues/1105#issuecomment-7954765059) で決定。§13.1「文書のタブの名前を切ること」、§13.2「題を切ること」）。WinUI のタイトルバーは出さず（`controls/dev/TitleBar/TitleBar.xaml` 241・256 行目）、タブは見出しが文字列なら、切れていなくても出す（`controls/dev/TabView/TabViewItem.cpp` 348〜380 行目）。`Primitive.Icon` は自分で None を書き、受け継いだ切り方で切られず、縮まない。ほかの部品は、それぞれの行に書く
 - **PR の分け方（Issue #1105）:** 設計の PR（この節）、Core と Text の実装の PR、部品（Primitives と Fluent のタイトルバーと文書のタブ）の PR の 3 つである
 - **確かめ方（第 2 層、Core と Text）:** 同梱のフォントで、End・Start・Middle の 3 つと 2 つの向きのそれぞれについて、次のことを確かめる
   - 残す書記素の数と記号の位置（1 行、2 行と 3 行の End、強制改行の後に続きがある行、収まる行、絵文字の ZWJ の並びと結合文字、インラインオブジェクト、記号しか入らない幅、記号も入らない幅）

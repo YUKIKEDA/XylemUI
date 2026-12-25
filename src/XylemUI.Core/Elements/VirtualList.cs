@@ -85,6 +85,15 @@ public sealed record VirtualOptions
     internal int ViewportRows { get; init; }
 
     /// <summary>
+    /// Gets or initializes what runs after the rows took their places, which makes a list with <see cref="ViewportRows"/> reuse its rows
+    /// (design §3.4, "行を使い回す列"; row B14): it makes those that show and one on either side, and a row that leaves them takes the
+    /// item at the other end through its signal. With <see langword="null"/>, the default, the list has a row for each item. A row's look
+    /// then follows its signal and keeps nothing of an item. It runs in the stage that makes the rows, before the layout, when a row was
+    /// made or moved. The columns of a date and a time picker reuse their rows.
+    /// </summary>
+    internal Action? RowsReused { get; init; }
+
+    /// <summary>
     /// Gets or initializes a value indicating whether every row takes the box's content box's length along the axis, as a page of
     /// a FlipView does (design §13.1, "FlipView"): the rows follow the box's length when it changes, are not measured, and until a
     /// layout gave the length the list makes the anchor's row alone. It takes the place of <see cref="FixedExtent"/>.
