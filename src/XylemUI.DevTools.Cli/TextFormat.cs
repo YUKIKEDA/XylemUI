@@ -54,9 +54,9 @@ internal static class TextFormat
     public static string Of(string command, JsonElement result, string folder) =>
         command switch
         {
-            "tree" => Tree(result.GetProperty("nodes")),
-            "find" => Node(result.GetProperty("node")),
-            "find_all" or "find_by_role" => List(result.GetProperty("nodes")),
+            "tree" => Tree(result.GetProperty("nodes"), folder),
+            "find" => Node(result.GetProperty("node"), folder),
+            "find_all" or "find_by_role" => List(result.GetProperty("nodes"), folder),
             "click" => Click(result) + Rest(result),
             "press" or "type" => (result.GetProperty("handled").GetBoolean() ? "The app took it." : "Nothing in the app took it.") + Rest(result),
             "screenshot" => result.GetProperty("file").GetString()
@@ -71,7 +71,7 @@ internal static class TextFormat
         };
 
     // Each node one level in from its parent. The first node of the window's tree and of each popup's has no parent in the list.
-    private static string Tree(JsonElement nodes)
+    private static string Tree(JsonElement nodes, string folder)
     {
         var levels = new Dictionary<string, int>();
         var text = new StringBuilder();
@@ -80,7 +80,7 @@ internal static class TextFormat
             int level =
                 node.TryGetProperty("parent", out JsonElement parent) && levels.TryGetValue(parent.GetString()!, out int above) ? above + 1 : 0;
             levels[node.GetProperty("id").GetString()!] = level;
-            text.Append(' ', level * 2).Append(Node(node)).AppendLine();
+            text.Append(' ', level * 2).Append(Node(node, folder)).AppendLine();
             foreach (string group in (ReadOnlySpan<string>)["layout", "look"])
             {
                 if (node.TryGetProperty(group, out JsonElement values))
@@ -94,11 +94,11 @@ internal static class TextFormat
         return text.ToString().TrimEnd();
     }
 
-    private static string List(JsonElement nodes) =>
-        nodes.GetArrayLength() == 0 ? "No node." : string.Join(Environment.NewLine, nodes.EnumerateArray().Select(Node));
+    private static string List(JsonElement nodes, string folder) =>
+        nodes.GetArrayLength() == 0 ? "No node." : string.Join(Environment.NewLine, nodes.EnumerateArray().Select(node => Node(node, folder)));
 
-    // 42.7 Button "Save" #save text "Save" at 10,20 80 x 32
-    private static string Node(JsonElement node)
+    // 42.7 Button "Save" #save text "Save" at 10,20 80 x 32 from Views\Editor.cs:41 Editor.Toolbar
+    private static string Node(JsonElement node, string folder)
     {
         var text = new StringBuilder(node.GetProperty("id").GetString());
         if (node.TryGetProperty("role", out JsonElement role))
@@ -124,7 +124,11 @@ internal static class TextFormat
         JsonElement box = node.GetProperty("box");
         text.Append(" at ").Append(Number(box.GetProperty("x"))).Append(',').Append(Number(box.GetProperty("y")));
         text.Append(' ').Append(Number(box.GetProperty("width"))).Append(" x ").Append(Number(box.GetProperty("height")));
-        return text.Append(node.TryGetProperty("hidden", out _) ? " hidden" : string.Empty).ToString();
+        text.Append(node.TryGetProperty("hidden", out _) ? " hidden" : string.Empty);
+        return text.Append(
+                node.TryGetProperty("madeAt", out JsonElement place) ? " from " + InvalidationsFormat.PlaceOf(place, folder) : string.Empty
+            )
+            .ToString();
     }
 
     private static string Click(JsonElement result) =>

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
 namespace XylemUI;
@@ -35,35 +34,6 @@ internal sealed class ChangeLog(UiTree tree, FrameLog? frames)
     /// The name of a change of a node's children: some came, went, or moved.
     /// </summary>
     internal const string ChildrenChange = "children";
-
-    // XylemUI's assemblies, whose code is not the app's. A name and not the prefix: an app may be called XylemUI.Something.
-    private static readonly HashSet<string> Own =
-    [
-        "XylemUI.Core",
-        "XylemUI.Desktop",
-        "XylemUI.DevTools",
-        "XylemUI.Imaging",
-        "XylemUI.Platform.Windows",
-        "XylemUI.Primitives",
-        "XylemUI.Primitives.Translations",
-        "XylemUI.Rendering.D3D11",
-        "XylemUI.Testing",
-        "XylemUI.Testing.D3D11",
-        "XylemUI.Testing.XUnit",
-        "XylemUI.Text",
-        "XylemUI.Theme.Fluent",
-    ];
-
-    // Where the loop, the OS, or a frame begins to run code: what is under it on the stack did not make the change.
-    private static readonly HashSet<(string Type, string Method)> Entries =
-    [
-        ("XylemUI.UiDispatcher", "Drain"),
-        ("XylemUI.WindowFrames", "RunFrame"),
-        ("XylemUI.WindowFrames", "RunStages"),
-        ("XylemUI.WindowInput", "Handle"),
-        ("XylemUI.Platform.Windows.Win32Window", "WindowProcedure"),
-        ("XylemUI.XylemApp", "Run"),
-    ];
 
     private readonly ChangeRecord[] _records = new ChangeRecord[Kept];
     private readonly Dictionary<Effect, List<ChangeCause>> _waiting = [];
@@ -274,47 +244,11 @@ internal sealed class ChangeLog(UiTree tree, FrameLog? frames)
         return cause.Place is null && _running is { } causes ? causes : [cause];
     }
 
-    // The first code of the app on the stack, down to what began to run it. The line is looked up for that frame alone: reading the
-    // symbols of all of them takes most of the time.
-    [MethodImpl(MethodImplOptions.NoInlining)]
     private ChangeCause CauseNow()
     {
         StacksTaken++;
-        var stack = new StackTrace(fNeedFileInfo: false);
-        for (int i = 0; i < stack.FrameCount; i++)
-        {
-            if (stack.GetFrame(i) is not { } frame || DiagnosticMethodInfo.Create(frame) is not { } method)
-            {
-                continue;
-            }
-
-            string type = method.DeclaringTypeName ?? string.Empty;
-            string assembly = method.DeclaringAssemblyName;
-            int comma = assembly.IndexOf(',', StringComparison.Ordinal);
-            assembly = comma < 0 ? assembly : assembly[..comma];
-            if (Own.Contains(assembly))
-            {
-                if (Entries.Contains((type, method.Name)))
-                {
-                    break;
-                }
-
-                continue;
-            }
-
-            if (assembly.StartsWith("System.", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            var line = new StackFrame(i, needFileInfo: true);
-            return new ChangeCause(
-                new ChangePlace(ChangePlace.NameOf(type, method.Name), line.GetFileName(), line.GetFileLineNumber()),
-                ChangeSource.None,
-                WorkKind.None
-            );
-        }
-
-        return new ChangeCause(null, _source, UiWork.CurrentKind);
+        return AppCode.Here() is { } place
+            ? new ChangeCause(place, ChangeSource.None, WorkKind.None)
+            : new ChangeCause(null, _source, UiWork.CurrentKind);
     }
 }

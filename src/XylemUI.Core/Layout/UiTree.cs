@@ -28,6 +28,9 @@ internal sealed partial class UiTree
     private MeasureCache[] _measures = new MeasureCache[256];
     private OverflowMemo[] _overflows = new OverflowMemo[256];
 
+    // The line of the app that made each node, by its slot; empty without the developer tools.
+    private ChangePlace?[] _places = [];
+
     /// <summary>
     /// Initializes a new instance of the <see cref="UiTree"/> class.
     /// </summary>
@@ -1644,7 +1647,30 @@ internal sealed partial class UiTree
 
         // A slot used again would keep the freed node's edges as known (design §3.4.1).
         _overflows[handle.Index] = default;
+        if (AppCode.RecordsNodes && DevToolsSupport.IsSupported)
+        {
+            KeepPlace(handle);
+        }
+
         return handle;
+    }
+
+    /// <summary>
+    /// Returns the line of the app's code that made a node, for the developer tools (design §12.6).
+    /// </summary>
+    /// <param name="node">The node, which is alive.</param>
+    /// <returns>The line, or <see langword="null"/> when XylemUI made it by itself, or the tools do not run.</returns>
+    internal ChangePlace? PlaceOf(NodeHandle node) => node.Index < _places.Length ? _places[node.Index] : null;
+
+    // By the slot alone: the node that takes a freed one writes its own place over the last.
+    private void KeepPlace(NodeHandle node)
+    {
+        if (node.Index >= _places.Length)
+        {
+            Array.Resize(ref _places, Math.Max(_places.Length * 2, node.Index + 1));
+        }
+
+        _places[node.Index] = AppCode.Here();
     }
 
     /// <summary>

@@ -56,6 +56,7 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
 
         _server = server;
         UiWork.Current = _work = new UiWork();
+        AppCode.RecordsNodes = true;
     }
 
     /// <inheritdoc/>
@@ -87,5 +88,6 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
         _server = null;
         UiWork.Current = _work = null;
         ReactiveRuntime.Changes = null;
+        AppCode.RecordsNodes = false;
     }
 }

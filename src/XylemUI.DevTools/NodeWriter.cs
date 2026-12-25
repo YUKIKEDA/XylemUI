@@ -142,6 +142,13 @@ internal sealed class NodeWriter
             _json.WriteBoolean("hidden", true);
         }
 
+        if (_tree.PlaceOf(node) is { } place)
+        {
+            _json.WriteStartObject("madeAt");
+            WritePlace(place, _json);
+            _json.WriteEndObject();
+        }
+
         if (details)
         {
             WriteLayout(n.Layout.Style);
