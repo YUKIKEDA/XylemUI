@@ -73,7 +73,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // The period of a line without dashes: one dash as long as the line, and a gap no frame reaches.
     private const float NoDashGap = 1e9f;
 
-    private const int StateRows = ShaderCompiler.StateRows;
+    private const int StateRows = QuadShaders.StateRows;
 
     // The register of the edges of the paths (QuadShaders' Edges).
     private const uint EdgesRegister = 8;
@@ -96,34 +96,6 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // reported once, and a fitting capture clears its own record only.
     private readonly object _captureReports = new();
 
-    // The device, the context, the shaders, the sampler, and the blend states are the D3D11DeviceResources' the renderer borrows, or
-    // its own (_owned): it releases them only then.
-    private readonly ID3D11Device* _device;
-    private readonly ID3D11DeviceContext* _context;
-    private readonly IDXGISwapChain2* _swapChain;
-    private readonly IDCompositionDevice* _composition;
-    private readonly IDCompositionTarget* _compositionTarget;
-    private readonly IDCompositionVisual* _compositionVisual;
-    private readonly ID3D11VertexShader* _vertexShader;
-    private readonly ID3D11PixelShader* _pixelShader;
-    private readonly ID3D11PixelShader* _clearTypePixelShader;
-    private readonly ID3D11PixelShader* _curvePixelShader;
-    private readonly ID3D11PixelShader* _textPixelShader;
-    private readonly ID3D11PixelShader* _clearTypeTextPixelShader;
-    private readonly ID3D11PixelShader* _layerPixelShader;
-    private readonly ID3D11PixelShader* _fadedPixelShader;
-    private readonly ID3D11PixelShader* _fadedCurvePixelShader;
-    private readonly ID3D11PixelShader* _fadedTextPixelShader;
-
-    private readonly ID3D11InputLayout* _inputLayout;
-
-    private readonly StatedShaders _statedShaders;
-    private readonly PathShaders _pathShaders;
-    private readonly ID3D11SamplerState* _trilinear;
-    private readonly ID3D11Buffer* _targetConstants;
-    private readonly ID3D11BlendState* _blend;
-    private readonly ID3D11BlendState* _clearTypeBlend;
-    private readonly HANDLE _frameLatencyWaitable;
     private readonly AtlasTextures _grayAtlas = new(GlyphCoverage.Gray, DXGI_FORMAT.DXGI_FORMAT_R8_UNORM);
     private readonly AtlasTextures _rgbAtlas = new(GlyphCoverage.Rgb, DXGI_FORMAT.DXGI_FORMAT_R8G8B8A8_UNORM);
     private readonly AtlasTextures _colorAtlas = new(GlyphCoverage.Color, DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM);
@@ -131,8 +103,50 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // The layers of opacity groups (row R4c). 32 MB holds two layers of a 2,560 x 1,440 window.
     private readonly LayerPool _layers = new(32L << 20);
 
+    // The window the renderer draws into (HWND.NULL offscreen), and whether a composition swap chain was asked for: a renderer made
+    // again after a loss makes its swap chain from them (design §5.0.2, "作り直す形").
+    private readonly HWND _window;
+    private readonly bool _composedAsked;
+
+    // The device, the context, the shaders, the sampler, and the blend states are the D3D11DeviceResources' the renderer borrows, or
+    // its own (_owned): it releases them only then. They and the renderer's own objects of the device are made again in the same
+    // renderer after a loss (design §5.0.2, "作り直す形"), so none is readonly; while the device is lost, all are null.
+    private ID3D11Device* _device;
+    private ID3D11DeviceContext* _context;
+    private IDXGISwapChain2* _swapChain;
+    private IDCompositionDevice* _composition;
+    private IDCompositionTarget* _compositionTarget;
+    private IDCompositionVisual* _compositionVisual;
+    private ID3D11VertexShader* _vertexShader;
+    private ID3D11InputLayout* _inputLayout;
+    private ID3D11VertexShader* _statedVertexShader;
+    private ID3D11InputLayout* _statedInputLayout;
+    private ID3D11VertexShader* _pathVertexShader;
+    private ID3D11InputLayout* _pathInputLayout;
+    private ID3D11VertexShader* _statedPathVertexShader;
+    private ID3D11InputLayout* _statedPathInputLayout;
+
+    // D3D11DeviceResources.PixelShaders: one of each kind, and after them those of the commands in a state.
+    private ID3D11PixelShader*[]? _pixelShaders;
+    private ID3D11SamplerState* _trilinear;
+    private ID3D11Buffer* _targetConstants;
+    private ID3D11BlendState* _blend;
+    private ID3D11BlendState* _clearTypeBlend;
+    private HANDLE _frameLatencyWaitable;
+
     // The device's resources the renderer made for itself; null when it borrows a host's.
     private D3D11DeviceResources? _owned;
+
+    // The device that makes the renderer again after a loss (design §5.0.2); null for a renderer that owns its device or borrows
+    // resources nobody recovers, which throws GpuDeviceLostException as before.
+    private D3D11SharedDevice? _shared;
+
+    // Whether the device is lost and the renderer holds nothing of it, until the shared device makes it again (design §5.0.2,
+    // "失った後、作り直すまでのレンダラ").
+    private bool _lost;
+
+    // Whether frames are measured (StartMeasuringFrames): a renderer made again measures them on its new device.
+    private bool _measureFrames;
 
     private TextRenderingParameters _textRendering = TextRenderingParameters.Default;
 
@@ -148,8 +162,6 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private int _lone;
     private int _empty;
     private int _joins;
-
-    private bool _statedReady;
 
     // The texture an offscreen renderer draws into in place of a swap chain's back buffer (design §12.3, row P02a2); null with a
     // swap chain.
@@ -206,82 +218,24 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // before the first frame and without such a swap chain.
     private Color? _background;
 
-    private D3D11Renderer(D3D11DeviceResources shared, HWND window, int width, int height, bool composed = false)
+    private D3D11Renderer(D3D11DeviceResources? shared, HWND window, int width, int height, bool composed = false)
     {
-        // Borrowed: the renderer keeps its own copies of the pointers, so a draw reads them as it reads its other fields.
-        ID3D11Device* device = shared.Device;
-        _device = device;
-        _context = shared.Context;
-        _vertexShader = shared.VertexShader;
-        _inputLayout = shared.InputLayout;
-        _pixelShader = shared.PixelShader;
-        _clearTypePixelShader = shared.ClearTypePixelShader;
-        _curvePixelShader = shared.CurvePixelShader;
-        _textPixelShader = shared.TextPixelShader;
-        _clearTypeTextPixelShader = shared.ClearTypeTextPixelShader;
-        _layerPixelShader = shared.LayerPixelShader;
-        _fadedPixelShader = shared.FadedPixelShader;
-        _fadedCurvePixelShader = shared.FadedCurvePixelShader;
-        _fadedTextPixelShader = shared.FadedTextPixelShader;
-        _statedShaders = shared.Stated!;
-        _trilinear = shared.Trilinear;
-        _pathShaders = shared.Paths;
-        _blend = shared.Blend;
-        _clearTypeBlend = shared.ClearTypeBlend;
-        IsWarp = shared.IsWarp;
-        FeatureLevel = shared.FeatureLevel;
+        _window = window;
+        _composedAsked = composed;
         Width = width;
         Height = height;
+        if (shared is null)
+        {
+            // Made while the device is lost: the shared device makes its objects with the others' (design §5.0.2).
+            _lost = true;
+            return;
+        }
 
         // A failure part way (a swap chain the window already has) releases what was made, so that the window can get a swap chain
         // again.
         try
         {
-            if (window == HWND.NULL)
-            {
-                _offscreen = CreateOffscreenTexture(device, width, height);
-            }
-            else
-            {
-                // A Mica window that cannot have a composition swap chain gets the opaque one, and the host draws the theme's
-                // color (design §6.0.2, "寿命").
-                if (
-                    composed
-                    && TryCreateComposition(
-                        device,
-                        window,
-                        width,
-                        height,
-                        out _composition,
-                        out _compositionTarget,
-                        out _compositionVisual,
-                        out _swapChain
-                    )
-                )
-                {
-                    IsComposed = true;
-                }
-                else
-                {
-                    _swapChain = CreateSwapChain(device, window, width, height);
-                }
-
-                _ = _swapChain->SetMaximumFrameLatency(1);
-                _frameLatencyWaitable = _swapChain->GetFrameLatencyWaitableObject();
-                RefreshRate = ReadRefreshRate(window);
-            }
-
-            CreateRenderTarget();
-            _targetConstants = CreateBuffer(device, 48, D3D11_BIND_FLAG.D3D11_BIND_CONSTANT_BUFFER);
-            WriteTargetConstants();
-            GrowInstances(256);
-            _shapeRows = RowBuffer.Create(device, 64);
-            _brushRows = RowBuffer.Create(device, 64);
-            _stateRows = RowBuffer.Create(device, StateRows * 8);
-
-            // The test hook fails here, after every object was made, so that a test sees all of them released, the window's swap
-            // chain or composition included (design §5.0.2, "確かめ方").
-            RendererCreationFaults.ThrowIfAsked(IsWarp);
+            Build(shared);
         }
         catch
         {
@@ -293,14 +247,14 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <summary>
     /// Gets a value indicating whether the device is the WARP software rasterizer (no hardware device, or asked for).
     /// </summary>
-    public bool IsWarp { get; }
+    public bool IsWarp { get; private set; }
 
     /// <summary>
     /// Gets a value indicating whether the renderer draws into a composition swap chain with premultiplied alpha, the content of a
     /// DirectComposition visual on the window (design §6.0.2, "Mica の描き方"): asked for and made. <see langword="false"/> for
     /// the opaque swap chain, also when the composition one was asked for and could not be made.
     /// </summary>
-    public bool IsComposed { get; }
+    public bool IsComposed { get; private set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether the renderers made from here on refuse a composition swap chain, as if
@@ -327,7 +281,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <summary>
     /// Gets the feature level of the device.
     /// </summary>
-    internal D3D_FEATURE_LEVEL FeatureLevel { get; }
+    internal D3D_FEATURE_LEVEL FeatureLevel { get; private set; }
 
     /// <summary>
     /// Gets the number of draws of the last <see cref="Draw(ReadOnlySpan{DisplayList}, Color, GlyphAtlas?)"/>, for the tests of where the frame is split.
@@ -397,7 +351,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// Gets the refresh rate, in Hz, of the monitor the window was on when the swap chain was made; 60 when it could not be read
     /// or there is no window. The frame clock uses it until it derives the period from the swap chain's statistics.
     /// </summary>
-    public double RefreshRate { get; } = 60;
+    public double RefreshRate { get; private set; } = 60;
 
     /// <summary>
     /// Gets the swap chain's background color as the swap chain reports it, or <see langword="null"/> without a swap chain (an
@@ -629,7 +583,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     }
 
     /// <summary>
-    /// Creates a renderer on a device whose resources it borrows: a window after the first one of a process, which compiles no
+    /// Creates a renderer on a device whose resources it borrows: a window after the first one of a process, which makes no
     /// shader (design §6.0.1, "デバイスの共有の物").
     /// </summary>
     /// <param name="shared">The device's resources; the caller disposes them after the renderer.</param>
@@ -660,6 +614,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <param name="featureLevel10"><see langword="true"/> to ask for feature level 10.0 only.</param>
     /// <param name="composed"><see langword="true"/> for a composition swap chain with premultiplied alpha.</param>
     /// <param name="resources">The device's resources, which the caller disposes after the last renderer that borrows them.</param>
+    /// <param name="hardware">Makes the hardware's device, or gives <see langword="null"/> when there is none; <see langword="null"/>
+    /// for <see cref="D3D11DeviceResources.TryCreateHardware"/>. A test seam, for the fall-back to WARP on a machine with no GPU.</param>
     /// <returns>The renderer.</returns>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or Direct3D could not create the device,
     /// the swap chain, or the shaders, also on WARP.</exception>
@@ -670,7 +626,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         bool useWarp,
         bool featureLevel10,
         bool composed,
-        out D3D11DeviceResources resources
+        out D3D11DeviceResources resources,
+        Func<bool, D3D11DeviceResources?>? hardware = null
     )
     {
         UiThread.VerifyAccess();
@@ -682,21 +639,21 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         // What was made is released first, the hardware's device and the window's swap chain included.
         if (!useWarp)
         {
-            D3D11DeviceResources? hardware = null;
+            D3D11DeviceResources? made = null;
             try
             {
-                hardware = D3D11DeviceResources.TryCreateHardware(featureLevel10);
-                if (hardware is not null)
+                made = hardware is null ? D3D11DeviceResources.TryCreateHardware(featureLevel10) : hardware(featureLevel10);
+                if (made is not null)
                 {
-                    var renderer = new D3D11Renderer(hardware, (HWND)window, width, height, composed);
-                    resources = hardware;
+                    var renderer = new D3D11Renderer(made, (HWND)window, width, height, composed);
+                    resources = made;
                     return renderer;
                 }
             }
             catch (Exception e) when (e is InvalidOperationException or GpuDeviceLostException)
             {
                 // WARP is tried below.
-                hardware?.Dispose();
+                made?.Dispose();
             }
         }
 
@@ -713,6 +670,221 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             throw;
         }
     }
+
+    /// <summary>
+    /// Makes the renderer's objects again on a device made after a loss (design §5.0.2, "作り直す形", step 2): it borrows the new
+    /// resources, then makes its swap chain or texture at its last size, its views, its constants, and its buffers. The atlas's
+    /// textures and the images' are made by the next draw. A failure part way releases what was made and leaves the renderer lost.
+    /// </summary>
+    /// <param name="shared">The new device's resources.</param>
+    /// <exception cref="InvalidOperationException">Direct3D could not make an object.</exception>
+    /// <exception cref="GpuDeviceLostException">The new device was lost.</exception>
+    internal void Rebuild(D3D11DeviceResources shared)
+    {
+        try
+        {
+            Build(shared);
+            _lost = false;
+        }
+        catch
+        {
+            ReleaseDevice();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Lets go of everything of the lost device (design §5.0.2, "作り直す形", step 1): the targets are unbound, the context's state is
+    /// cleared and flushed, so that the window can take a new swap chain, and every object the renderer made is released, in the
+    /// order of <see cref="Dispose"/>. The renderer then holds nothing of the device until <see cref="Rebuild"/>. The host takes the
+    /// frame clock off the waitable object before, as that is closed here. A second call does nothing more.
+    /// </summary>
+    internal void ReleaseDevice()
+    {
+        if (_context is not null)
+        {
+            _context->OMSetRenderTargets(0, null, null);
+            _context->ClearState();
+            _context->Flush();
+        }
+
+        ReleaseOwn();
+        _device = null;
+        _context = null;
+        _vertexShader = null;
+        _inputLayout = null;
+        _statedVertexShader = null;
+        _statedInputLayout = null;
+        _pathVertexShader = null;
+        _pathInputLayout = null;
+        _statedPathVertexShader = null;
+        _statedPathInputLayout = null;
+        _pixelShaders = null;
+        _trilinear = null;
+        _blend = null;
+        _clearTypeBlend = null;
+        _lost = true;
+    }
+
+    // Borrowed: the renderer keeps its own copies of the pointers, so a draw reads them as it reads its other fields.
+    private void Borrow(D3D11DeviceResources shared)
+    {
+        _device = shared.Device;
+        _context = shared.Context;
+        _vertexShader = shared.VertexShader;
+        _inputLayout = shared.InputLayout;
+        _statedVertexShader = shared.StatedVertexShader;
+        _statedInputLayout = shared.StatedInputLayout;
+        _pathVertexShader = shared.PathVertexShader;
+        _pathInputLayout = shared.PathInputLayout;
+        _statedPathVertexShader = shared.StatedPathVertexShader;
+        _statedPathInputLayout = shared.StatedPathInputLayout;
+        _pixelShaders = shared.PixelShaders;
+        _trilinear = shared.Trilinear;
+        _blend = shared.Blend;
+        _clearTypeBlend = shared.ClearTypeBlend;
+        IsWarp = shared.IsWarp;
+        FeatureLevel = shared.FeatureLevel;
+    }
+
+    // The renderer's own objects on the device it borrows, at its size.
+    private void Build(D3D11DeviceResources shared)
+    {
+        Borrow(shared);
+        ID3D11Device* device = _device;
+        IsComposed = false;
+        if (_window == HWND.NULL)
+        {
+            _offscreen = CreateOffscreenTexture(device, Width, Height);
+        }
+        else
+        {
+            // A Mica window that cannot have a composition swap chain gets the opaque one, and the host draws the theme's color
+            // (design §6.0.2, "寿命"), also when it is made again after a loss (design §5.0.2).
+            if (
+                _composedAsked
+                && TryCreateComposition(
+                    device,
+                    _window,
+                    Width,
+                    Height,
+                    out _composition,
+                    out _compositionTarget,
+                    out _compositionVisual,
+                    out _swapChain
+                )
+            )
+            {
+                IsComposed = true;
+            }
+            else
+            {
+                _swapChain = CreateSwapChain(device, _window, Width, Height);
+            }
+
+            _ = _swapChain->SetMaximumFrameLatency(1);
+            _frameLatencyWaitable = _swapChain->GetFrameLatencyWaitableObject();
+            RefreshRate = ReadRefreshRate(_window);
+        }
+
+        CreateRenderTarget();
+        _targetConstants = CreateBuffer(device, 48, D3D11_BIND_FLAG.D3D11_BIND_CONSTANT_BUFFER);
+        WriteTargetConstants();
+        GrowInstances(256);
+        _shapeRows = RowBuffer.Create(device, 64);
+        _brushRows = RowBuffer.Create(device, 64);
+        _stateRows = RowBuffer.Create(device, StateRows * 8);
+        if (_measureFrames)
+        {
+            _gpuTimer = new GpuFrameTimer(device, _context);
+        }
+
+        // The test hook fails here, after every object was made, so that a test sees all of them released, the window's swap
+        // chain or composition included (design §5.0.2, "確かめ方").
+        RendererCreationFaults.ThrowIfAsked(IsWarp);
+    }
+
+    // Releases every object the renderer made on the device, and closes the waitable object; null-safe, so that it works after a
+    // constructor that failed part way, a failed resize, and a second time.
+    private void ReleaseOwn()
+    {
+        _gpuTimer?.Dispose();
+        _gpuTimer = null;
+        _measuring = false;
+        foreach (ref ImageTexture image in _images.AsSpan())
+        {
+            ReleaseImage(ref image);
+        }
+
+        _grayAtlas.Dispose();
+        _rgbAtlas.Dispose();
+        _colorAtlas.Dispose();
+        ComReference.Release((IUnknown*)_instances);
+        _instances = null;
+        ComReference.Release((IUnknown*)_stateStream);
+        _stateStream = null;
+        _instanceCapacity = 0;
+        _shapeRows.Dispose();
+        _stateRows.Dispose();
+        _brushRows.Dispose();
+        _pathEdges.Dispose();
+        ComReference.Release((IUnknown*)_targetConstants);
+        _targetConstants = null;
+        _layers.Dispose();
+        ComReference.Release((IUnknown*)_renderTarget);
+        _renderTarget = null;
+        if (_frameLatencyWaitable != HANDLE.NULL)
+        {
+            _ = CloseHandle(_frameLatencyWaitable);
+            _frameLatencyWaitable = HANDLE.NULL;
+        }
+
+        // DirectComposition's objects after the swap chain they show (design §6.0.2, "寿命"): the visual, the target, then the
+        // device. A renderer made again for the window binds a new target only after this one is let go.
+        ComReference.Release((IUnknown*)_swapChain);
+        _swapChain = null;
+        ComReference.Release((IUnknown*)_compositionVisual);
+        _compositionVisual = null;
+        ComReference.Release((IUnknown*)_compositionTarget);
+        _compositionTarget = null;
+        ComReference.Release((IUnknown*)_composition);
+        _composition = null;
+        ComReference.Release((IUnknown*)_offscreen);
+        _offscreen = null;
+        _background = null;
+        _picturesReleased = false;
+    }
+
+    /// <summary>
+    /// Creates a renderer while the device is lost: it holds nothing of a device, and the shared device makes its objects with the
+    /// other renderers' (design §5.0.2).
+    /// </summary>
+    /// <param name="window">The window handle (<c>HWND</c>); 0 offscreen.</param>
+    /// <param name="width">The width, in physical pixels.</param>
+    /// <param name="height">The height, in physical pixels.</param>
+    /// <param name="composed"><see langword="true"/> for a composition swap chain with premultiplied alpha.</param>
+    /// <returns>The renderer.</returns>
+    internal static D3D11Renderer CreateLost(nint window, int width, int height, bool composed)
+    {
+        UiThread.VerifyAccess();
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        return new D3D11Renderer(null, (HWND)window, width, height, composed);
+    }
+
+    /// <summary>
+    /// Gets or sets the shared device that makes the renderer again after a loss; the shared device sets it when it makes the renderer.
+    /// </summary>
+    internal D3D11SharedDevice? Shared
+    {
+        get => _shared;
+        set => _shared = value;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the device is lost and the renderer holds nothing of it (design §5.0.2).
+    /// </summary>
+    internal bool IsLost => _lost;
 
     /// <summary>
     /// Draws the display list over a cleared back buffer and presents it, synchronized to the display's refresh.
@@ -749,6 +921,26 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             return;
         }
 
+        // A lost renderer keeps the size, which it is made again at (design §5.0.2, "失った後、作り直すまでのレンダラ").
+        if (_lost)
+        {
+            (Width, Height) = (width, height);
+            return;
+        }
+
+        try
+        {
+            ResizeBuffers(width, height);
+        }
+        catch (GpuDeviceLostException lost) when (_shared is not null)
+        {
+            (Width, Height) = (width, height);
+            _shared.DeviceLost(lost);
+        }
+    }
+
+    private void ResizeBuffers(int width, int height)
+    {
         // 1. Every view of a back buffer: unbind it from the context, then release it. ResizeBuffers documents that no view may
         // still be bound; WARP and the hardware tested also accept a bound one (S7), but the contract is the documentation's.
         _context->OMSetRenderTargets(0, null, null);
@@ -787,45 +979,18 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         _disposed = true;
-        _context->ClearState();
-
-        _gpuTimer?.Dispose();
-        foreach (ref ImageTexture image in _images.AsSpan())
+        _shared?.Remove(this);
+        if (_context is not null)
         {
-            ReleaseImage(ref image);
+            _context->ClearState();
         }
 
-        _grayAtlas.Dispose();
-        _rgbAtlas.Dispose();
-        _colorAtlas.Dispose();
-        ComReference.Release((IUnknown*)_instances);
-        ComReference.Release((IUnknown*)_stateStream);
-        _shapeRows.Dispose();
-        _stateRows.Dispose();
-        _brushRows.Dispose();
-        _pathEdges.Dispose();
-        ComReference.Release((IUnknown*)_targetConstants);
-        _layers.Dispose();
-        ComReference.Release((IUnknown*)_renderTarget);
-        _renderTarget = null;
-        if (_frameLatencyWaitable != HANDLE.NULL)
-        {
-            _ = CloseHandle(_frameLatencyWaitable);
-        }
-
-        // DirectComposition's objects after the swap chain they show (design §6.0.2, "寿命"): the visual, the target, then the
-        // device. A renderer made again for the window binds a new target only after this one is let go.
-        ComReference.Release((IUnknown*)_swapChain);
-        ComReference.Release((IUnknown*)_compositionVisual);
-        ComReference.Release((IUnknown*)_compositionTarget);
-        ComReference.Release((IUnknown*)_composition);
-        ComReference.Release((IUnknown*)_offscreen);
-        _offscreen = null;
+        ReleaseOwn();
 
         // Released, the views, buffers, and swap chains of the flip model are destroyed only when the context next flushes
         // (Microsoft's page of ID3D11DeviceContext::Flush, "Deferred Destruction Issues with Flip Presentation Swap Chains"). The
         // device lives on with the other windows, so the flush is made here; a device of the renderer's own goes next.
-        if (_owned is null)
+        if (_owned is null && _context is not null)
         {
             _context->Flush();
         }
@@ -908,6 +1073,26 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     internal void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas? atlas, TextureCache? images)
     {
         UiThread.VerifyAccess();
+
+        // While the device is lost, a frame is dropped (design §5.0.2, "失った後、作り直すまでのレンダラ").
+        if (_lost)
+        {
+            return;
+        }
+
+        // A loss found in the frame drops it, and the shared device makes the renderers again (design §5.0.2, "見つけ方").
+        try
+        {
+            DrawLists(lists, clearColor, atlas, images);
+        }
+        catch (GpuDeviceLostException lost) when (_shared is not null)
+        {
+            _shared.DeviceLost(lost);
+        }
+    }
+
+    private void DrawLists(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas? atlas, TextureCache? images)
+    {
         if (_renderTarget is null)
         {
             ThrowNoRenderTarget();
@@ -986,6 +1171,23 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     internal void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images)
     {
         UiThread.VerifyAccess();
+        if (_lost)
+        {
+            return;
+        }
+
+        try
+        {
+            CaptureList(list, image, clearColor, atlas, images);
+        }
+        catch (GpuDeviceLostException lost) when (_shared is not null)
+        {
+            _shared.DeviceLost(lost);
+        }
+    }
+
+    private void CaptureList(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images)
+    {
         images.GetSize(image, out int width, out int height);
         BeginGpuWork(atlas, images);
         _droppedCapture = false;
@@ -1194,40 +1396,24 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 continue;
             }
 
-            if (draw.Pixel == PixelKind.Path)
+            bool path = draw.Pixel == PixelKind.Path;
+            if (draw.Stated != statedBound || path != pathBound)
             {
-                // A vertex shader of its own, so the next draw of another kind sets its own again.
-                _pathShaders.Set(_context, draw.Stated);
-                _context->OMSetBlendState(_blend, null, uint.MaxValue);
-                _context->DrawInstanced(4, (uint)draw.Count, 0, (uint)draw.Start);
-                pathBound = true;
-                continue;
-            }
-
-            if (draw.Stated != statedBound || pathBound)
-            {
-                pathBound = false;
                 statedBound = draw.Stated;
-                StatedShaders? stated = statedBound ? Stated() : null;
-                _context->IASetInputLayout(statedBound ? stated!.Layout : _inputLayout);
-                _context->VSSetShader(statedBound ? stated!.Vertex : _vertexShader, null, 0);
+                pathBound = path;
+                if (path)
+                {
+                    _context->IASetInputLayout(statedBound ? _statedPathInputLayout : _pathInputLayout);
+                    _context->VSSetShader(statedBound ? _statedPathVertexShader : _pathVertexShader, null, 0);
+                }
+                else
+                {
+                    _context->IASetInputLayout(statedBound ? _statedInputLayout : _inputLayout);
+                    _context->VSSetShader(statedBound ? _statedVertexShader : _vertexShader, null, 0);
+                }
             }
 
-            ID3D11PixelShader* shader =
-                draw.Pixel == PixelKind.Image ? (draw.Stated ? Stated().Pixel(PixelKind.Image) : Stated().PlainImage)
-                : draw.Stated ? _statedShaders.Pixel(draw.Pixel)
-                : draw.Pixel switch
-                {
-                    PixelKind.ClearType => _clearTypePixelShader,
-                    PixelKind.Curve => _curvePixelShader,
-                    PixelKind.Text => _textPixelShader,
-                    PixelKind.ClearTypeText => _clearTypeTextPixelShader,
-                    PixelKind.Layer => _layerPixelShader,
-                    PixelKind.Faded => _fadedPixelShader,
-                    PixelKind.CurveFaded => _fadedCurvePixelShader,
-                    PixelKind.TextFaded => _fadedTextPixelShader,
-                    _ => _pixelShader,
-                };
+            ID3D11PixelShader* shader = _pixelShaders![(int)draw.Pixel + (draw.Stated ? QuadShaderBytecode.PixelKinds : 0)];
             bool clearType = draw.Pixel is PixelKind.ClearType or PixelKind.ClearTypeText;
             _context->PSSetShader(shader, null, 0);
             _context->OMSetBlendState(clearType ? _clearTypeBlend : _blend, null, uint.MaxValue);
@@ -1285,12 +1471,25 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     {
         UiThread.VerifyAccess();
 
-        // An offscreen renderer's frame is in its texture already; nothing shows it. A dropped draw shows nothing new.
+        // An offscreen renderer's frame is in its texture already; nothing shows it. A lost renderer has no swap chain either, and a
+        // dropped draw shows nothing new.
         if (_swapChain is null || _dropped)
         {
             return;
         }
 
+        try
+        {
+            PresentFrame();
+        }
+        catch (GpuDeviceLostException lost) when (_shared is not null)
+        {
+            _shared.DeviceLost(lost);
+        }
+    }
+
+    private void PresentFrame()
+    {
         // The time of the call, only while frames are measured (the frame path makes no call for the measurement otherwise).
         LARGE_INTEGER called = default;
         if (_gpuTimer is not null)
@@ -1316,7 +1515,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// </summary>
     internal void StartMeasuringFrames()
     {
-        if (_gpuTimer is null)
+        _measureFrames = true;
+        if (_gpuTimer is null && !_lost)
         {
             _gpuTimer = new GpuFrameTimer(_device, _context);
             _presents = new (uint, long)[8];
@@ -1449,6 +1649,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <returns>The staging texture.</returns>
     internal ID3D11Texture2D* CaptureBackBuffer()
     {
+        if (_lost)
+        {
+            throw new InvalidOperationException("The device is lost: the renderer has no frame to read until it is made again.");
+        }
+
         ID3D11Texture2D* backBuffer = BackBuffer();
         D3D11_TEXTURE2D_DESC description;
         backBuffer->GetDesc(&description);
@@ -1701,18 +1906,6 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
     }
 
-    // The stated shaders, waiting for the threads that compile them the first time; a failure to compile is thrown here.
-    private StatedShaders Stated()
-    {
-        if (!_statedReady)
-        {
-            _statedShaders.Wait();
-            _statedReady = true;
-        }
-
-        return _statedShaders;
-    }
-
     private static ID3D11Buffer* CreateBuffer(ID3D11Device* device, int bytes, D3D11_BIND_FLAG bind)
     {
         var description = new D3D11_BUFFER_DESC
@@ -1782,7 +1975,19 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     {
         UiThread.VerifyAccess();
         _textRendering = value;
-        WriteTargetConstants();
+        if (_lost)
+        {
+            return;
+        }
+
+        try
+        {
+            WriteTargetConstants();
+        }
+        catch (GpuDeviceLostException lost) when (_shared is not null)
+        {
+            _shared.DeviceLost(lost);
+        }
     }
 
     private void WriteTargetConstants() => WriteTargetConstants(new Vector4(0, 0, Width, Height));

@@ -19,8 +19,8 @@ namespace XylemUI.E2E;
 //   none                     500 boxes and no path
 // A frame is timed in three parts: the points (the app's work), the list (the commands), and the draw (the renderer's CPU work, with the
 // cells of the shapes that changed); the GPU's time is from its own clock. With each the median and the 95th percentile, the bytes a
-// frame allocates, and the bytes of the cells kept. Before the frames, the draw of the first path of the process is timed, which compiles
-// the paths' shaders, and that of the first one in a clip; each is drawn again, to tell what the compiling was.
+// frame allocates, and the bytes of the cells kept. Before the frames, the draw of the first path of the process is timed, for which the
+// driver may finish the paths' shaders, and that of the first one in a clip; each is drawn again, to tell what the first cost more.
 // `paths machine` writes what the figures of another computer need: its GPUs in their order, each with its driver, whether it runs on its
 // battery, its processor, and its screens. --adapter takes one of those GPUs. Neither writes a name of the computer, of its user, or a path.
 internal static unsafe class PathCost

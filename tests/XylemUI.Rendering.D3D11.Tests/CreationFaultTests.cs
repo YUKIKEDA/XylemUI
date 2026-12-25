@@ -160,7 +160,7 @@ public sealed unsafe class CreationFaultTests(UiThreadFixture ui)
         try
         {
             _ = Assert.Throws<InvalidOperationException>(() =>
-                ShaderCompiler.CreateStatedVertexShader((ID3D11Device*)device, QuadShaders.StatedVertexEntry, out _)
+                QuadShaders.CreateStatedVertexShader((ID3D11Device*)device, QuadShaderBytecode.StatedVertex, out _)
             );
         }
         finally

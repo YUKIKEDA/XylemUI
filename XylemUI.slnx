@@ -58,6 +58,7 @@
     <Project Path="tools/FluentTokensTool/FluentTokensTool.csproj" />
     <Project Path="tools/FlutterArbImport/FlutterArbImport.csproj" />
     <Project Path="tools/LanguageSubtagGen/LanguageSubtagGen.csproj" />
+    <Project Path="tools/ShaderGen/ShaderGen.csproj" />
     <Project Path="tools/UnicodeTableGen/UnicodeTableGen.csproj" />
   </Folder>
   <Folder Name="/tests/">

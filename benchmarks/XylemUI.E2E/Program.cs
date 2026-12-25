@@ -30,7 +30,7 @@
 //                              --resizes N presents N frames on the synchronous resize path first, as a resize drag does, row R3;
 //                              --resizes-late N presents N of them after frame 300 while a frame waits for its late start)
 //                              (--tree --windows N opens N windows of one host side by side, each with the tree scene, all of
-//                              them moving: the time to open each, the shaders each compiled, each one's intervals and missed
+//                              them moving: the time to open each, each one's intervals and missed
 //                              frames, and the bytes the loop allocated, row MW1, SeveralWindows.cs)
 //                              (with --tree the window is the Windows host's and the tree its window core's, on a thread in COM's
 //                              single-threaded apartment, row PL1; with --mica the window shows Mica behind a composition swap
@@ -189,6 +189,8 @@
 //   paths [scene] [frames] [--warp] [--adapter n]  no window: the paths of row R5, in one of the scenes of PathCost (line-1000, line-10000, area-10000,
 //                              links, icons, icons-moving, none): the points, the list, the draw, the GPU, and the bytes; paths machine tells the
 //                              GPUs, screens, and processor
+//   device-recovery <jpeg>     the recovery from a lost device, offscreen on WARP and the hardware: its parts, its frames, the
+//                              memory after 31 recoveries, and the shaders' bytecode (row R1, DeviceRecoveryCost.cs)
 //   tile-clip [--first-unclipped]  no window: 100 dark Fluent tiles with pictures on the hardware's device, with and without the
 //                              rounded clip of their corners, alternating every 60 frames: the build stage, the draw, the GPU time,
 //                              the bytes, and the layers (row B4's 13a, TileClipCost.cs)
@@ -235,10 +237,10 @@
 //   commandbar-flyout          no window: Fluent.CommandBarFlyout of 5 primary and 6 secondary items over 1,000 buttons: the
 //                              stages of the frame that opens it standard and transient, the bytes of its motion, and the time and
 //                              bytes of Down, Right and Left, and Enter on "More" (row B8, CommandBarFlyoutCost.cs)
-//   emoji-picker               no window: Primitive.EmojiPicker with DirectWrite's fonts: the frame that shows it with and without
+//   emoji-picker [w h]         no window: Primitive.EmojiPicker with DirectWrite's fonts: the frame that shows it with and without
 //                              the check of which emoji the fonts draw, and the time and bytes of the frames of a scroll through
 //                              the list and of typing in the search field (row B8, EmojiPickerCost.cs)
-//   emoji-picker-once          no window: the first show of the picker in the process, once
+//   emoji-picker-once [w h]    no window: the first show of the picker in the process, once
 //   viewbox                    a viewbox the window's width stretches, over 1,012 nodes of rows of text and boxes: the input,
 //                              layout, and frame stages of a resize, its bytes, and the layouts under the viewbox (row B3)
 //   height-factor [factor|height]  a settings screen of 3,122 nodes whose one section opens by its height factor through a signal
@@ -325,6 +327,9 @@
 //   font-fallback [splits]     the font fallback of a line: the first split, a split again, one match, the bytes (row F1)
 //   dependency-order [sets]    an effect that alternates the order it reads two computed chains of 1, 10, 100
 //   scope-cost                 ADR 0001: four ways to hold cleanups, and scopes rebuilt each frame
+//   startup-draw [runs]        the start with no window: launch to the first frame drawn in a texture on the hardware, and the
+//                              first frame with a clip after it (StartupDraw.cs)
+//   startup-draw-child         the child of startup-draw
 //   startup-child [--idle]     the child of startup and idle
 //   app [--static] [--period ms]  the scene as an app, animated (at most one frame per period) or drawn once, for `external`;
 //                              the space key switches its marker's color (for `input-latency`); --tree draws it from a UI tree with
@@ -457,6 +462,8 @@ return SceneErrors.Finish(
     {
         "startup" => Startup.Launch(Number(1, 10), Scopes()),
         "startup-child" => Startup.Child(idle: args.Contains("--idle"), gray: args.Contains("--gray"), scopes: Scopes()),
+        "startup-draw" => StartupDraw.Launch(Number(1, 10)),
+        "startup-draw-child" => StartupDraw.Child(),
         "idle" => Startup.Idle(Number(1, 3), gray: args.Contains("--gray")),
         "startup-check" => Startup.Check(Number(1, 5)),
         "frames" when Option("--windows", 0) is int windows and > 0 => StaThread.Run(() =>
@@ -464,6 +471,7 @@ return SceneErrors.Finish(
         ),
         "frames" => RunFrames(wmSize: false),
         "wm-size" => RunFrames(wmSize: true),
+        "device-recovery" => DeviceRecoveryCost.Run(args[1]),
         "image-upload" => ImageUpload.Run(Number(1, 20)),
         "image-decode" => ImageCost.Decode(args[1], Number(2, 20)),
         "image-tree" => ImageCost.Tree(Number(1, 600)),
@@ -557,8 +565,8 @@ return SceneErrors.Finish(
         "card-hover" => CardHoverCost.Run(),
         "fluent-dialog" => FluentDialogCost.Run(),
         "commandbar-flyout" => CommandBarFlyoutCost.Run(),
-        "emoji-picker" => EmojiPickerCost.Run(),
-        "emoji-picker-once" => EmojiPickerCost.Once(),
+        "emoji-picker" => EmojiPickerCost.Run(Number(1, 400), Number(2, 500)),
+        "emoji-picker-once" => EmojiPickerCost.Once(Number(1, 400), Number(2, 500)),
         "viewbox" => ViewboxCost.Run(),
         "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
         "expander" => ExpanderCost.Run(),

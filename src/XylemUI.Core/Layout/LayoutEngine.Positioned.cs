@@ -104,6 +104,31 @@ internal static partial class LayoutEngine
     // Lays out the absolutely positioned children of a block and hides its hidden ones, after the flow. The static position is
     // the content box across (aligned by `justify-self`, else the block's `justify-items`) and a line where the child would have
     // started in the flow down (aligned by `align-self`, `normal` by default), moved with the flow by `align-content`.
+    // Whether a child takes part in the flow: one that is neither hidden nor placed by its inset.
+    private static bool HasInFlowChild(UiTree tree, NodeHandle firstChild)
+    {
+        for (NodeHandle child = firstChild; !child.IsNone; )
+        {
+            ref UiNode c = ref tree.Nodes.GetRef(child);
+            if (!c.Layout.Style.Hidden && c.Layout.Style.Position != Position.Absolute)
+            {
+                return true;
+            }
+
+            child = c.NextSibling;
+        }
+
+        return false;
+    }
+
+    // The children of a measured leaf, all out of the flow, placed against its box as a block's are.
+    private static void LayOutLeafOutOfFlowChildren(UiTree tree, NodeHandle firstChild, in LayoutStyle style, Size outerSize, float parentWidth)
+    {
+        Edges inset = WithGutter(PaddingBorder(in style, parentWidth), in style);
+        BlockProps props = style.Algorithm is LayoutAlgorithm.Block block ? block.Props : default;
+        LayOutBlockOutOfFlowChildren(tree, firstChild, in style, props, outerSize, inset, parentWidth, 0);
+    }
+
     private static void LayOutBlockOutOfFlowChildren(
         UiTree tree,
         NodeHandle firstChild,

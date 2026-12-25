@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using TerraFX.Interop.DirectX;
 
 namespace XylemUI.Rendering.D3D11;
@@ -13,13 +14,15 @@ internal static class HResults
     /// Returns a value indicating whether <paramref name="result"/> means the device is gone, so the renderer cannot go on.
     /// </summary>
     /// <param name="result">The <c>HRESULT</c>.</param>
-    /// <returns><see langword="true"/> when the device was removed, reset, or hung, or the driver had an internal error.</returns>
+    /// <returns><see langword="true"/> when the device was removed, reset, or hung, the driver had an internal error, or the
+    /// device is not available now (design §5.0.2, "喪失とみなす結果").</returns>
     public static bool IsDeviceLost(int result) =>
         result
             is DXGI.DXGI_ERROR_DEVICE_REMOVED
                 or DXGI.DXGI_ERROR_DEVICE_RESET
                 or DXGI.DXGI_ERROR_DEVICE_HUNG
-                or DXGI.DXGI_ERROR_DRIVER_INTERNAL_ERROR;
+                or DXGI.DXGI_ERROR_DRIVER_INTERNAL_ERROR
+                or DXGI.DXGI_ERROR_NOT_CURRENTLY_AVAILABLE;
 
     /// <summary>
     /// Throws for a failed result: <see cref="GpuDeviceLostException"/> when the device is gone, otherwise
@@ -32,10 +35,23 @@ internal static class HResults
     /// <exception cref="InvalidOperationException"><paramref name="result"/> is any other failure.</exception>
     public static void ThrowIfFailed(int result, string operation, int removedReason = 0)
     {
-        if (result < 0)
+        // The test hook of a lost device (DeviceLossFaults) is read here: one load and a branch beside the result's.
+        if (result < 0 || DeviceLossFaults.Armed)
         {
-            Throw(result, operation, removedReason);
+            Fail(result, operation, removedReason);
         }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    [StackTraceHidden]
+    private static void Fail(int result, string operation, int removedReason)
+    {
+        if (result >= 0 && !DeviceLossFaults.TryTake(out result, out removedReason))
+        {
+            return;
+        }
+
+        Throw(result, operation, removedReason);
     }
 
     [DoesNotReturn]
