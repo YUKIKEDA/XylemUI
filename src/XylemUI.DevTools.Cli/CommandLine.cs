@@ -216,9 +216,16 @@ internal sealed partial class CommandLine
             throw Wrong(Name, "The command " + Name + " wants its " + missing.Name);
         }
 
-        if (Name == "frames" && Seconds > 0 != _fields.Exists(given => given.Field.Name == "details"))
+        bool isTimed = _fields.Exists(static given => given.Field.Name == "seconds");
+        if (Name == "frames" && isTimed != _fields.Exists(static given => given.Field.Name == "details"))
         {
             throw Wrong(Name, "--details and --for go together");
+        }
+
+        // The app refuses it too, but the wait for its answer would be longer than a wait can be.
+        if (isTimed && Seconds is not (>= 1 and <= 60))
+        {
+            throw Wrong(Name, "--for is from 1 to 60");
         }
 
         if (Name == "click")

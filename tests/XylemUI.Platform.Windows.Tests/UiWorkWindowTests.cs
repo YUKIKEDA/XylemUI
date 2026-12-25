@@ -11,6 +11,9 @@ public sealed unsafe class UiWorkWindowTests(UiThreadFixture ui)
     [ThreadStatic]
     private static List<WorkKind>? _duringMenu;
 
+    [ThreadStatic]
+    private static List<WorkKind>? _duringDrag;
+
     /// <summary>
     /// What a window's message runs is inside a run of the message's kind, and nothing is left running after it, with the system menu's
     /// wait outside every run.
@@ -71,12 +74,74 @@ public sealed unsafe class UiWorkWindowTests(UiThreadFixture ui)
             }
         });
 
+    /// <summary>
+    /// A drag that the OS has is waited for outside every run: the user may hold it for seconds. What follows the drag is in the run of
+    /// the message again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window whose message hook starts a drag of a text at a mouse move; what runs the drag is replaced by one that notes the kind
+    ///   of the run that goes on, and that the drop copied.
+    ///
+    /// Steps:
+    /// - Send a mouse move.
+    ///
+    /// Expected:
+    /// - The pointer's run before the drag, none in it, and the pointer's after it; none at the end.
+    /// </remarks>
+    [Fact]
+    public void Drag_IsWaitedForOutsideEveryRun() =>
+        ui.Invoke(() =>
+        {
+            delegate* managed<IDataObject*, IDropSource*, uint, uint*, int> runner = Win32Window.DragRunner;
+            UiWork? before = UiWork.Current;
+            List<WorkKind> kinds = [];
+            _duringDrag = [];
+            try
+            {
+                using var window = new Win32Window("drag", 300, 200, TitleBarKind.System);
+                Win32Window.DragRunner = &NoteDrag;
+                UiWork.Current = new UiWork();
+                window.MessageHook = (_, message) =>
+                {
+                    if (message != WM.WM_MOUSEMOVE)
+                    {
+                        return false;
+                    }
+
+                    kinds.Add(Running());
+                    Assert.Equal(DragEffects.Copy, window.StartExternalDrag(new ExternalDragData(null, "a"), DragEffects.Copy));
+                    kinds.Add(Running());
+                    return true;
+                };
+
+                _ = SendMessageW(window.Hwnd, WM.WM_MOUSEMOVE, 0, 0);
+
+                Assert.Equal([WorkKind.None], _duringDrag);
+                Assert.Equal([WorkKind.Pointer, WorkKind.Pointer], kinds);
+                Assert.Equal(WorkKind.None, Running());
+            }
+            finally
+            {
+                UiWork.Current = before;
+                Win32Window.DragRunner = runner;
+                _duringDrag = null;
+            }
+        });
+
     // The kind of the run that goes on.
     private static WorkKind Running()
     {
         WorkKind kind = UiWork.Pause();
         UiWork.Resume(kind);
         return kind;
+    }
+
+    private static int NoteDrag(IDataObject* data, IDropSource* source, uint allowed, uint* effect)
+    {
+        _duringDrag!.Add(Running());
+        *effect = allowed;
+        return Ole.DragDropDrop;
     }
 
     private static uint NoteMenu(HMENU menu, int x, int y, HWND hwnd)
