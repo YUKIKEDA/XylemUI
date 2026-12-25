@@ -145,6 +145,13 @@ public static partial class Primitive
         private readonly ListSignal<Entry, RowKey> _rows;
         private readonly Signal<int> _version = Signal.Create(0);
 
+        // Written when a node read can be chosen or not anew, so that the linked checks are worked out again.
+        private readonly Signal<int> _enabledVersion = Signal.Create(0);
+
+        // With linked checks and a function of the items that can be chosen, the effect of each node read that follows its children
+        // (FollowEnabled); kept apart from the nodes, so that a tree without them gives no node a field more.
+        private readonly Dictionary<TreeNode, Effect>? _follows;
+
         // Written when a list of children changes, so that Settle takes the changes of a batch in one pass.
         private readonly Signal<int> _pending = Signal.Create(0);
         private readonly Func<T, IReadOnlySignal<IReadOnlyList<T>>> _children;
@@ -183,9 +190,11 @@ public static partial class Primitive
         // The open nodes' set the nodes follow.
         private IReadOnlySet<TKey> _shownFor;
 
-        // The set and the version the worked-out checks are for, and the stamp a node's worked-out check is valid at.
+        // The set, the version, and the version of the nodes that can be chosen the worked-out checks are for, and the stamp a node's
+        // worked-out check is valid at.
         private IReadOnlySet<TKey>? _checkedFor;
         private int _checkedVersion = -1;
+        private int _checkedEnabled = -1;
         private int _checkStamp;
 
         // The node a change that hid the focused row moves the focus to.
@@ -231,6 +240,7 @@ public static partial class Primitive
             _options = options;
             _checks = options.Checked;
             _link = options.LinkChecks;
+            _follows = _checks is not null && _link && options.IsEnabled is not null ? [] : null;
             _scope = Scope.CurrentRef;
             _shownFor = expanded.Peek();
             _top = new TreeNode(default!, default!)
@@ -330,6 +340,15 @@ public static partial class Primitive
                 try
                 {
                     node.Watch = Effect.Create(() => Watch(node));
+                    if (_follows is not null)
+                    {
+                        bool first = true;
+                        _follows[node] = Effect.Create(() =>
+                        {
+                            FollowEnabled(node, first);
+                            first = false;
+                        });
+                    }
                 }
                 finally
                 {
@@ -377,12 +396,14 @@ public static partial class Primitive
                 return node;
             }
 
-            // A node read under a checked parent takes the check (design §13.1, round 1's question 13).
+            // A node read under a checked parent takes the check (design §13.1, round 1's question 13), when both can be chosen
+            // (rc-tree's conductUtil.ts, lines 47 to 53).
             if (
                 _link
                 && _checks?.Peek() is { } checks
-                && (parent.Inherited || (parent != _top && checks.Contains(parent.Key)))
+                && (parent.Inherited || (parent != _top && checks.Contains(parent.Key) && Enabled(parent)))
                 && !checks.Contains(k)
+                && Enabled(node)
             )
             {
                 node.Inherited = true;
@@ -683,7 +704,7 @@ public static partial class Primitive
                 };
             }
 
-            (node.Item, node.Parent, node.Info) = (item, parent, null);
+            (node.Item, node.Parent, node.Info, node.Known) = (item, parent, null, false);
             if (node.Depth != parent.Depth + 1)
             {
                 SetDepth(node, parent.Depth + 1);
@@ -750,6 +771,11 @@ public static partial class Primitive
         private void Dispose(TreeNode node)
         {
             node.Watch?.Dispose();
+            if (_follows is not null && _follows.Remove(node, out Effect? follow))
+            {
+                follow.Dispose();
+            }
+
             node.Spliced?.RemoveListener(node);
             (node.Watch, node.Spliced) = (null, null);
             if (node.Excluded)
@@ -1275,7 +1301,57 @@ public static partial class Primitive
         {
             IReadOnlySet<TKey> set = _checks!.Get();
             _ = _version.Get();
+            _ = _enabledVersion.Get();
             return _nodeOf.TryGetValue(k, out TreeNode? node) ? StateOf(node, set) : CheckState.Unchecked;
+        }
+
+        // A read node's second effect, with linked checks and a function of the items that can be chosen: reads whether each of its
+        // children can be chosen and keeps it in the child, so that a change of one, when the function reads a signal, works the
+        // checks out again. Each node read has its own, so that opening a node reads its children alone, and opening or closing one
+        // read before reads nothing. The first run, just after the node's Watch made the children in the list's order, finds each
+        // child by its place; a later run finds it by its place when the place still holds its item, and else by its key. A child
+        // this run does not find, made later by Settle, asks the function when the checks first need it (Enabled). A run after the
+        // first also marks the checks, which a change of the list marks anyway.
+        private void FollowEnabled(TreeNode node, bool first)
+        {
+            IReadOnlyList<T> list = node.Source!.Get();
+            List<TreeNode> children = node.Children!;
+            bool aligned = children.Count == list.Count;
+            for (int i = 0; i < list.Count; i++)
+            {
+                T item = list[i];
+                bool disabled = !_options.IsEnabled!(item);
+                if (aligned && EqualityComparer<T>.Default.Equals(children[i].Item, item))
+                {
+                    (children[i].Known, children[i].Disabled) = (true, disabled);
+                }
+                else if (_nodeOf.TryGetValue(KeyOf(item), out TreeNode? child))
+                {
+                    (child.Known, child.Disabled) = (true, disabled);
+                }
+            }
+
+            if (!first)
+            {
+                _enabledVersion.Set(_enabledVersion.Peek() + 1);
+            }
+        }
+
+        // Whether a node can be chosen: with linked checks and a function, the answer the node keeps, asked once when no
+        // FollowEnabled has written it; else the function's.
+        private bool Enabled(TreeNode node)
+        {
+            if (_follows is null)
+            {
+                return _options.IsEnabled?.Invoke(node.Item) ?? true;
+            }
+
+            if (!node.Known)
+            {
+                (node.Known, node.Disabled) = (true, !_options.IsEnabled!(node.Item));
+            }
+
+            return !node.Disabled;
         }
 
         private CheckState StateOf(TreeNode node, IReadOnlySet<TKey> set)
@@ -1285,11 +1361,11 @@ public static partial class Primitive
                 return set.Contains(node.Key) ? CheckState.Checked : CheckState.Unchecked;
             }
 
-            int version = _version.Peek();
-            if (!ReferenceEquals(set, _checkedFor) || version != _checkedVersion)
+            (int version, int enabled) = (_version.Peek(), _enabledVersion.Peek());
+            if (!ReferenceEquals(set, _checkedFor) || version != _checkedVersion || enabled != _checkedEnabled)
             {
                 _checkStamp++;
-                (_checkedFor, _checkedVersion) = (set, version);
+                (_checkedFor, _checkedVersion, _checkedEnabled) = (set, version, enabled);
             }
 
             if (node.CheckStamp == _checkStamp)
@@ -1297,30 +1373,39 @@ public static partial class Primitive
                 return node.Check;
             }
 
+            // A node that cannot be chosen, and one whose children all cannot, has its own key's check; a parent counts the children
+            // that can be chosen (rc-tree v5.13.1's conductUtil.ts, lines 58 to 89).
             bool any = false;
             bool all = true;
-            foreach (TreeNode child in CollectionsMarshal.AsSpan(node.Children!))
+            bool counted = false;
+            if (Enabled(node))
             {
-                if (child.Excluded)
+                foreach (TreeNode child in CollectionsMarshal.AsSpan(node.Children!))
                 {
-                    continue;
-                }
+                    if (child.Excluded || !Enabled(child))
+                    {
+                        continue;
+                    }
 
-                CheckState s = StateOf(child, set);
-                any |= s != CheckState.Unchecked;
-                all &= s == CheckState.Checked;
+                    CheckState s = StateOf(child, set);
+                    counted = true;
+                    any |= s != CheckState.Unchecked;
+                    all &= s == CheckState.Checked;
+                }
             }
 
             CheckState state =
-                all ? CheckState.Checked
+                !counted ? (set.Contains(node.Key) ? CheckState.Checked : CheckState.Unchecked)
+                : all ? CheckState.Checked
                 : any ? CheckState.Mixed
                 : CheckState.Unchecked;
             (node.Check, node.CheckStamp) = (state, _checkStamp);
             return state;
         }
 
-        // Toggles a node's check: with linked checks, the node and every node read below it, and then each ancestor by its children. The
-        // set shares its structure with the one before (question 22).
+        // Toggles a node's check: with linked checks, the node and every node read below it that can be chosen, through nodes that can,
+        // and then each ancestor by its children (rc-tree v5.13.1's conductUtil.ts, lines 47 to 53 and 119 to 131). The set shares its
+        // structure with the one before (question 22).
         private void ToggleCheck(TKey k)
         {
             if (_checks is not null && _options.ToggleCheck is { } toggle)
@@ -1369,7 +1454,7 @@ public static partial class Primitive
             {
                 foreach (TreeNode child in CollectionsMarshal.AsSpan(children))
                 {
-                    if (!child.Excluded)
+                    if (!child.Excluded && Enabled(child))
                     {
                         Mark(child, set, on);
                     }
@@ -1451,6 +1536,12 @@ public static partial class Primitive
             public bool Dirty;
             public bool Excluded;
             public bool Inherited;
+
+            // With linked checks and a function of the items that can be chosen, what the function said of the item, once asked (Known);
+            // the parent's FollowEnabled writes it again when the function's answer can have changed, so that working the checks out
+            // reads a field, not the function, for each node.
+            public bool Known;
+            public bool Disabled;
 
             void IListSpliceListener.Removing(int start, int count) { }
 

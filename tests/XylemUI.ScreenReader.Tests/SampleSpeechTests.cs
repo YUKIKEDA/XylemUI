@@ -1486,7 +1486,7 @@ public sealed class SampleSpeechTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/DataGrid: a primitive data grid of four files with the columns Name, Kind, and Size.
+    /// - samples/DataGrid: the Fluent data grid of four files with the columns Name, Kind, and Size.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:

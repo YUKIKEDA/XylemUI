@@ -462,6 +462,9 @@ Rejected:
   - ぼかしの大きさに上限を付ける（問い 10。上限を超えた値の見た目が、書いた値と変わる）
   - 受け継いだ影と内側の影を重ねる（問い 11。内側の文字だけ影を変えることができない）
   - 絵文字の影を絵文字の色のまま描く（問い 12。影が、ぼけた絵文字に見える）
+  - 影にも、文字の色に合わせたガンマとコントラストの補正を掛ける（[問い 13](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8016084403)。黒地の白い影は、ぼかすほど濃さの合計が増える。20 px の 1 行を CPU で計算すると、ぼかし 2 で 1.56 倍になった）
+  - 影の数が違う並びの間の遷移で、足りない側の影の位置とぼかしを 0 から広げる（[問い 14](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8066329677)。Flutter 3.50.4 の形、`engine/src/flutter/lib/ui/painting.dart` 8747〜8749・8795〜8813 行目。増える影が文字の下から広がり、途中の段ごとにぼかしの絵が要る）
+  - 描く関数の影を `DrawText` の引数で渡す（[問い 15](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8066410393)。同じ `TextLayout` を場所ごとに違う影で描けるが、影を付ける時は色も必ず書くことになる。Flutter と Skia の段落は、どちらも書式に書く）
   - 波線を、範囲のスタイルの行の中で専用の命令にする（行 R5 の曲線と同じ物を 2 度作る）、円弧をつないで描く（Flutter の 2 次ベジェと形が違う）
   - 文字の影を、範囲のスタイルの行の中で層とぼかしで描く（ぼかし方は行 T14 で別に決めた。下の「文字の影」）
   - リンクの a11y を `SemanticsTree` の行まで出さない（P02g の UIA の provider が、テキストのノードの子の部分として出せる）
@@ -672,6 +675,13 @@ Rejected:
   - OS から呼ばれる COM を source-generated COM（`[GeneratedComClass]`、`StrategyBasedComWrappers`）で書く（インターフェースの属性をリフレクションで読み、NativeAOT のリフレクションの実行時がリンクされて、実行ファイルが 0.43 MB 増えた。F1、Issue #150）
   - Windows の DPI 認識を、アプリのマニフェストだけで宣言する（GPUI。XylemUI はライブラリなので、アプリの .csproj の設定次第になる。`Win32Window` が最初のウィンドウの前に `SetProcessDpiAwarenessContext` を呼ぶ。W1 の Grill、Issue #231）
   - 表示リストが画素の座標を受け取り、倍率を掛けるのは作る側に任せる（倍率を掛ける場所が呼び出しごとに散る。§6.1.1 の「表示リストで画素に合わせる」と合わない。W1 の Grill）
+  - 2 つの画素のちょうど中間の辺を、偶数の画素へ丸める（W1 の形で、Avalonia 12.1.4 の `LayoutHelper.RoundLayoutValue` も同じ。画素で割り切れる箱も、置く場所で大きさが変わる。150 % で幅 2 の箱が 2・3・4 画素のどれかになる）、ゼロに近い方へ丸める（GPUI v1.25.3 の `round_half_toward_zero`。WinUI、Chromium と 1 画素ずれ、0 をまたぐ箱の大きさが変わる）、ゼロから遠い方へ丸める（0 をまたぐ箱の大きさが変わる。箱の辺に使う実装は、比べた中に無い）。行 W2、2026-12-23 にオーナーが決定、[Issue #247](https://github.com/YUKIKEDA/XylemUI/issues/247)
+  - 中間を大きい方へ丸める計算を、`Floor(x + 0.5f)` にする（命令は 2 つ減るが、2²³ を超える奇数で 1 画素ずれる。行 W2）
+  - 中間のすぐ下の値を、許す幅なしで丸める（WinUI と GPUI の形。125 % で、float の最後の桁だけが違う 56.5 と 56.499996 が別の画素になり、スクロールする間に文字が箱に対して 1 画素行き来する。行 W2）
+  - 1.5 画素の枠を 1 画素で描く（GPUI は中間をゼロに近い方へ、Chromium は切り捨てる。Issue #247 で決めた辺の丸めと、WinUI と違う）。行 W3、2026-12-23 にオーナーが決定、[Issue #1779](https://github.com/YUKIKEDA/XylemUI/issues/1779)
+  - 線の太さをそろえるために、レイアウトの全部の大きさを画素に合わせる（GPUI は書いた長さを、WinUI は測った大きさを丸める。すべての配置が倍率で変わる。線の部品で太さを丸めれば、線はそろう。行 W3、同じ決定）
+  - 枠は描く太さだけを丸め、中身は丸めない太さの内側に置く（150 % では、枠に接して地を塗る子が、置く場所の半分で枠の 1 画素を隠す。WinUI・Avalonia・GPUI は中身も丸めた枠の内側に置く）、太さ 0.4 の枠や線を 0 画素にする（WinUI と Avalonia。線が消える）。行 W3、[Issue #1779 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1779#issuecomment-7995337379)
+  - 区切り線の太さだけを描く時に丸め、レイアウトでは論理座標のままの場所を取る（太さ 1 の線の箱は、150 % では置く場所の半分で 1 画素の場所しか持たない。2 画素の線は前か後の兄弟に重なり、切り抜きの端では 1 画素になる。どの辺にそろえても消えない。行 W3、2026-12-23 にオーナーが決定、[Issue #1779 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1779#issuecomment-7996809476)）
 
 ---
 
@@ -5028,6 +5038,18 @@ Rejected:
   - まだ作っていない部品の動作を `TryCreate` で作ろうとした時に、例外を投げる。パレットが開くたびに、まだ作っていない部品の名前の数だけ例外を受ける
   - 組を見つけるメソッド `IAction.RegisterGroup` を公開にする（PR #1644 の最初の形。IntelliSense から隠すだけ）。呼ぶのは Core だけで、実装するのは Core の内部を見られる Primitives だけなので、`internal static virtual` で足りる。公開にすると、アプリから見える API が 1 つ増え、アプリの動作の型が実装しても何の意味も持たない
 
+## ツリーの選べない節のチェック（行 B4、Issue #1095）
+
+Decision（2026-12-23 にオーナーが決定。[Issue #1095 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7978198125)）:
+  ツリーのチェックをつなぐ時（`LinkChecks`）、親を切り替えても、選べない節（`IsEnabled` が `false`）のチェックは変えない。選べない節の下にも届かない。親の状態は選べる子だけで数え、選べない節と、読んだ子がすべて選べない節は、その節のキーが集合にあるかで決める。`IsEnabled` がシグナルを読む時は、読んだ節ごとに子の値を追い、変わったらチェックの状態を計算し直す。開いたことのある節を開き閉じしても、読み直さない。ツリーから選ぶ Select（#1606）と同じ規則である。
+
+Reason:
+  Ant Design の Tree と TreeSelect は、選べない子を飛ばす（rc-tree v5.13.1 の `src/utils/conductUtil.ts`。付ける時は 47〜53 行目、外す時は 119〜131 行目、親の状態は 58〜89・135〜162 行目）。選べないと示した節が、親の操作で変わってしまうことがない。
+
+Rejected:
+  - 選べない子も親と一緒に変える（WinUI の TreeView。`ViewModel.cpp` 1111〜1135 行目の `UpdateSelectionStateOfDescendants` が子孫をすべて変え、1158 行目からの `SelectionStateBasedOnChildren` がすべての子を数える。つなぐ計算をする `TreeViewNode` に、選べるかの印が無い（`TreeView.idl` 26〜44 行目））。選べないと示した節のチェックが、利用者の操作で変わる
+  - `IsEnabled` の変化を、ツリー全体で 1 つの Effect が、読んだすべての節を回って追う（#1646 の最初の形）。開き閉じのたびに、読んだ全部の節の `IsEnabled` を呼ぶ
+
 ## アプリのメニューのデータ（行 B8 の実装の 6 つ目、Issue #1324）
 
 Decision（提案（オーナーの確認待ち）、PR #1645。設計書 §13.1「アプリのメニューのデータ」）:
@@ -5120,6 +5142,17 @@ Reason:
   CSS のブロックの子とグリッドの項目は、伸ばした大きさを自分の min と max に収める。決める前の XylemUI では、行の種類によって効いたり効かなかったりした（Box と縦の Flex は幅を効かせ、横の Flex は効かせなかった）。
 Rejected:
   - Flutter の形にする。`SliverList` は交差軸を固定した制約（tight）で子を layout し（Flutter 3.47.8 の `rendering/sliver_list.dart` 55 行目の `asBoxConstraints`、`rendering/sliver.dart` 488〜502 行目で、交差軸の最小と最大がどちらも交差軸の長さ）、子は自分の幅を選べない。XylemUI の行は CSS の style を持ち、ほかの所では min と max が効くので、一覧の中だけ効かないと予測しにくい
+
+---
+
+## 測るだけの実行の baseline（Issue #1161）
+
+Decision（内部の選択。アプリから見える違いは無い。オーナーに聞いた決定ではない）:
+  測るだけの実行が、大きさと一緒に最初の baseline を返し、計測のキャッシュの項目に持つ（設計 §3.2「測るだけの実行の baseline」、やり方 A）。
+Reason:
+  baseline を読むために子を本番の layout にすると、測るだけの実行が子の位置と dirty の印を変える。項目の空いた 4 バイトに置けるので、メモリは増えない。
+Rejected:
+  - B: 今のまま子を本番の layout にし、その後で子の位置と dirty の印を元に戻す。戻す値を子ごとに持つ必要があり、子の子も本番の layout で動くので、戻す範囲が木の深さに比例する
 
 ---
 
