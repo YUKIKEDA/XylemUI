@@ -18,8 +18,8 @@ internal sealed class TextLeaf
     private const int OwnLanguageBit = 1 << 4;
 
     // How the text is trimmed in two bits, and whether the leaf set it itself (design §4.13). The most lines and whether the
-    // committed lines were trimmed are the line cache's, which every measured leaf has: the leaf stays 144 bytes (design §3.2,
-    // "Memory").
+    // committed lines were trimmed are the line cache's, which every measured leaf has, so that they do not make the leaf larger
+    // (design §3.2, "Memory").
     private const int TrimmingShift = 5;
     private const int TrimmingBits = 0b11 << TrimmingShift;
     private const int OwnTrimmingBit = 1 << 7;
@@ -101,7 +101,7 @@ internal sealed class TextLeaf
     /// <summary>
     /// Gets or sets the width the lines are aligned in, in logical pixels (design §4.12, "The width"): the content box's width the
     /// leaf's last layout committed, or the width of the lines' box a draw function's layout returned. It is kept with the lines, in
-    /// <see cref="LineBreakCache.ContentWidth"/>, so that the leaf stays 144 bytes (design §3.2, "Memory"); 0 before the first layout.
+    /// <see cref="LineBreakCache.ContentWidth"/>, so that it does not make the leaf larger (design §3.2, "Memory"); 0 before the first layout.
     /// </summary>
     public float ContentWidth
     {
@@ -462,7 +462,7 @@ internal sealed class ShapedTextCache
     /// <summary>
     /// Gets or sets the number of app font files (<see cref="XylemUI.Text.AppFontSet.Generation"/>) when the caches were last
     /// made: a file registered since may give the leaf's family another font (design §4.5, "App fonts"). It is kept here, not on the
-    /// leaf, so that the leaf stays 144 bytes (design §3.2, "Memory").
+    /// leaf, so that it does not make the leaf larger (design §3.2, "Memory").
     /// </summary>
     public int FontGeneration { get; set; }
 

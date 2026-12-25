@@ -21,6 +21,7 @@ public class TextStyleCompareBenchmarks
     private TextStyle _whole;
     private TextStyleKey _key;
     private Color? _color;
+    private TextShadows? _shadows;
     private TextStyle _written;
 
     // The style written: 0 the one held, 1 the one held in another color, 2 the one held in a bold font, 3 the one held with its
@@ -36,6 +37,7 @@ public class TextStyleCompareBenchmarks
         _whole = held;
         _key = TextStyleKey.Of(in held);
         _color = held.Color;
+        _shadows = held.Shadows;
         _written = Case switch
         {
             0 => held,
@@ -51,7 +53,7 @@ public class TextStyleCompareBenchmarks
     [Benchmark(Baseline = true)]
     public bool WholeRecord() => _written == _whole;
 
-    // 2 when the key changed, 1 when only the color did, 0 when neither did (TextStyleChange's values).
+    // 2 when the key changed, 1 when only the color or the shadows did, 0 when neither did (TextStyleChange's values).
     [Benchmark]
     public int KeyThenColor()
     {
@@ -60,7 +62,7 @@ public class TextStyleCompareBenchmarks
             return 2;
         }
 
-        return _written.Color != _color ? 1 : 0;
+        return _written.Color != _color || !TextShadows.Same(_shadows, _written.Shadows) ? 1 : 0;
     }
 
     // The same values, in KeyThenColor's two checks, with the key's fields read where they are, as OneCompare reads them.
@@ -77,10 +79,10 @@ public class TextStyleCompareBenchmarks
             return 2;
         }
 
-        return _written.Color != _color ? 1 : 0;
+        return _written.Color != _color || !TextShadows.Same(_shadows, _written.Shadows) ? 1 : 0;
     }
 
     // The same values, from src's comparison.
     [Benchmark]
-    public int OneCompare() => (int)TextStyleKey.Compare(in _key, _color, in _written);
+    public int OneCompare() => (int)TextStyleKey.Compare(in _key, _color, _shadows, in _written);
 }

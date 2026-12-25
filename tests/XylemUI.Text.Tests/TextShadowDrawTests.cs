@@ -1,4 +1,5 @@
 using System.Numerics;
+using XylemUI.Text.LineBreak;
 using static XylemUI.Elements;
 
 namespace XylemUI.Text.Tests;
@@ -481,7 +482,7 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
                             .Width(100)
                             .Height(100)
                             .Draw(
-                                (DrawingContext context, Rect _) =>
+                                (DrawingContext context, Rect box) =>
                                 {
                                     foreach (TextLayout layout in (TextLayout[])[plain, green, none])
                                     {
@@ -542,7 +543,7 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
                             .Text("n")
                             .TextShadows(GreenShadow)
                             .Draw(
-                                (DrawingContext context, Rect _) =>
+                                (DrawingContext context, Rect box) =>
                                 {
                                     _ = context.LayoutText(plain, float.PositiveInfinity);
                                     context.DrawText(plain, 0, 30);
@@ -586,7 +587,7 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
                     text = Elements.Text("n").TextShadows(RedShadow),
                     Box()
                         .Draw(
-                            (DrawingContext context, Rect _) =>
+                            (DrawingContext context, Rect box) =>
                             {
                                 layout.SetStyle(Style());
                                 _ = context.LayoutText(layout, float.PositiveInfinity);

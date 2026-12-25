@@ -897,14 +897,14 @@ public sealed class WindowInputTests(UiThreadFixture ui)
     /// - Before each object is allocated, end a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>).
     ///
     /// Expected:
-    /// - The node is at most 592 bytes, a style at most 104, a box look at most 208 (192 before the cut-out's reference, row R11, and
-    ///   200 before the drawn size's, row R14),
-    ///   the state looks at most 344 (with the disabled look, row K1b, and the reference to the open look, row P02d4), and the focus
-    ///   looks at most 328. The rare looks are at
+    /// - The node is at most 592 bytes, a style at most 80 (row T14 packed its paints: 96 before), a box look at most 216 (192 before the
+    ///   cut-out's reference, row R11, 200 before the drawn size's, row R14, and 208 before the text's shadows', row T14),
+    ///   the state looks at most 296 (344 before row T14; with the disabled look, row K1b, and the reference to the open look, row
+    ///   P02d4), and the focus looks at most 328. The rare looks are at
     ///   most 432 (with the checked look, row B1: 224 before; with the selected look's 104 bytes, row B4, design §2.13: 328
     ///   before), and a node's input at most 128 (with the marks of Tab stops and of the focus while disabled, row B1: 112 before;
     ///   the window control's mark, row TB1, fits the padding; the state group's key, row P02d5: 120 before, its count fits the
-    ///   padding). The state looks stay at 344 with row P02d5's group looks' reference and mark: the pressed and the disabled looks
+    ///   padding). The state looks did not grow with row P02d5's group looks' reference and mark: the pressed and the disabled looks
     ///   keep their marks apart from their values. A node's group looks are at most 248. A pointer handler's entry is at most 32
     ///   bytes: the passive mark of row TB1 fits beside its kind and phase.
     /// </remarks>
@@ -912,11 +912,11 @@ public sealed class WindowInputTests(UiThreadFixture ui)
     public void Sizes_NodeAndLooks_StayWithinTheirBounds()
     {
         Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<UiNode>(), 0, 592);
-        Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<PaintStyle>(), 0, 104);
+        Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<PaintStyle>(), 0, 80);
         Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<PointerInput>(), 0, 64);
         Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<HandlerEntry>(), 0, 32);
-        Assert.InRange(Allocated(static () => new NodeVisual()), 0, 208);
-        Assert.InRange(Allocated(static () => new PseudoStyles()), 0, 344);
+        Assert.InRange(Allocated(static () => new NodeVisual()), 0, 216);
+        Assert.InRange(Allocated(static () => new PseudoStyles()), 0, 296);
         Assert.InRange(Allocated(static () => new FocusStyles()), 0, 328);
 
         // The selected look (design §2.13, row B4) adds its PaintStyle? of 104 bytes to the 328 of the rare looks.

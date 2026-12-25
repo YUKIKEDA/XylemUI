@@ -800,7 +800,7 @@ public sealed partial class KeyFocusTests
     /// <summary>
     /// A style keeps its foreground, opacity, transform, and ring as packed values, and each still reads as set or unset: a value set
     /// reads back, one set to <see langword="null"/> reads unset, a ring's second color and its width read back set or unset, two styles with the
-    /// same values are equal, and the style stays 96 bytes, within the 104 of the state looks' bounds (design §13.1, "The two remaining
+    /// same values are equal, and the style stays 80 bytes (96 before row T14), within the state looks' bounds (design §13.1, "The two remaining
     /// parts of focus-visible").
     /// </summary>
     /// <remarks>
@@ -813,7 +813,7 @@ public sealed partial class KeyFocusTests
     ///
     /// Expected:
     /// - Red, 0.5, the scale, and the ring of 1.5 with red inside and no width of its own; the copy reads four unsets and equals an
-    ///   empty style; the ring of the other copy reads no second color; a ring of 2 with red inside 1 wide reads back; the two same styles are equal; the size is at most 96 bytes.
+    ///   empty style; the ring of the other copy reads no second color; a ring of 2 with red inside 1 wide reads back; the two same styles are equal; the size is at most 80 bytes.
     /// </remarks>
     [Fact]
     public void PaintStyle_PackedValues_ReadAsSetOrUnset()
@@ -849,7 +849,7 @@ public sealed partial class KeyFocusTests
             },
             style
         );
-        Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<PaintStyle>(), 0, 96);
+        Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<PaintStyle>(), 0, 80);
     }
 
     // The shapes the last frame drew, in order.
