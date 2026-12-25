@@ -361,7 +361,7 @@ public sealed unsafe partial class Win32Window
         return effect;
     }
 
-    // While OLE's DoDragDrop runs its loop, the timer runs the frame waiting (design §2.11.1).
+    // While OLE's DoDragDrop runs its loop, the timer runs the frames waiting, every window's (design §2.11.1).
     private static bool HandleDragFrameTimer(uint message, WPARAM wParam)
     {
         if (message != WmTimer || (nuint)wParam != DragFrameTimer)
@@ -369,7 +369,7 @@ public sealed unsafe partial class Win32Window
             return false;
         }
 
-        Win32MessageLoop.RunPendingFrame();
+        Win32MessageLoop.RunPendingFrames();
         return true;
     }
 

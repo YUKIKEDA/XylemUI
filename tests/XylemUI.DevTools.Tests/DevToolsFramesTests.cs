@@ -58,6 +58,51 @@ public sealed class DevToolsFramesTests
     }
 
     /// <summary>
+    /// Each window keeps its own frames, and a run of the app's code is written with the frames of the window it led to only.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two windows of a box each, timed by one clock.
+    ///
+    /// Steps:
+    /// - Work of 30 ms that changes the first window's color, and its frame; then change the second window's color, and its frame.
+    ///
+    /// Expected:
+    /// - One frame in each window's record: the first with the 30 ms of "work" before it, the second with nothing.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FramesOfTwoWindows_AreKeptApart()
+    {
+        var clock = new ManualClock();
+        var first = Signal.Create<Paint>(Red);
+        var second = Signal.Create<Paint>(Red);
+        await using HeadlessApp one = await HeadlessApp.StartAsync(() => Box().Width(40).Height(20).Background(first));
+        await using HeadlessApp two = await HeadlessApp.StartAsync(() => Box().Width(40).Height(20).Background(second));
+        using var tools = new Tools(one, frames: clock);
+        var other = new FrameLog(two.Core.Frames, UiWork.Current!);
+        two.Core.Frames.Log = other;
+        UiWork.Current!.Add(other);
+
+        HeadlessSession.Dispatcher.PostCallback(
+            _ =>
+            {
+                clock.Advance(30);
+                first.Set(Blue);
+            },
+            null
+        );
+        _ = one.PumpAndSettle();
+        second.Set(Blue);
+        _ = two.PumpAndSettle();
+
+        FrameLog log = one.Core.Frames.Log!;
+        Assert.Equal((1, 1), (log.Count, other.Count));
+        Assert.Equal((WorkKind.Work, 30f), (log[0].OutsideKind, log[0].OutsideLongest));
+        Assert.Equal((WorkKind.None, 0f), (other[0].OutsideKind, other[0].OutsideLongest));
+    }
+
+    /// <summary>
     /// A long run that asks for no frame is in the list of the long runs, and does not make a later frame slow.
     /// </summary>
     /// <remarks>

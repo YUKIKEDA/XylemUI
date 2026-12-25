@@ -614,10 +614,11 @@ public sealed class EmojiPickerTests
     /// - DirectWrite's font provider.
     ///
     /// Steps:
-    /// - Read the list's answers for the grinning face and Japan's flag; read them again and count the allocated bytes.
+    /// - Read the list's answers for the grinning face and Japan's flag; read the list again 10 times, in the
+    ///   windows of <c>PerformanceAssert.DoesNotAllocate</c>.
     ///
     /// Expected:
-    /// - Drawn and not drawn; 0 bytes the second time.
+    /// - Drawn and not drawn; the later reads allocate nothing.
     /// </remarks>
     [Fact]
     public void Drawn_LeavesOutCountryFlagsOnWindows()
@@ -630,12 +631,9 @@ public sealed class EmojiPickerTests
 
         ReadOnlySpan<bool> drawn = EmojiFonts.Drawn(context, language, EmojiTable.Count);
         (bool, bool) answers = (drawn[face], drawn[flag]);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        _ = EmojiFonts.Drawn(context, language, EmojiTable.Count);
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.Equal((true, false), answers);
-        Assert.Equal(0, bytes);
+        PerformanceAssert.DoesNotAllocate(10, _ => EmojiFonts.Drawn(context, language, EmojiTable.Count));
     }
 
     // A window with a picker of 400 by 500.
