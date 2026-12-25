@@ -114,6 +114,52 @@ public sealed class Win32SessionWindowTests(UiThreadFixture ui)
             Assert.Null(after);
         });
 
+    /// <summary>
+    /// An app's window that receives <c>WM_QUERYENDSESSION</c> passes it to the session window: the app is asked once, the reason
+    /// goes with the app's window that refused, the session window gives the same answer, and <c>WM_ENDSESSION</c> to the app's
+    /// window removes the reason (design §6.0.3, "受ける窓", "止める理由").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden app window on WARP, and a session window on the UI thread whose app refuses with "Unsaved" and names that window.
+    ///
+    /// Steps:
+    /// - Send <c>WM_QUERYENDSESSION</c> to the app's window; read the reasons of both windows. Send it to the session window. Send
+    ///   <c>WM_ENDSESSION</c> with false to the app's window; read its reason.
+    ///
+    /// Expected:
+    /// - Both answers are 0, and the app was asked once.
+    /// - The app's window has the reason "Unsaved" and the session window none; after <c>WM_ENDSESSION</c> the app's window has none.
+    /// </remarks>
+    [Fact]
+    public void AppWindow_PassesTheQuery_AndCarriesTheReason() =>
+        ui.Invoke(() =>
+        {
+            using var settings = new Win32PlatformSettings();
+            using var core = new WindowCore(null, settings, null, null, null, null);
+            using var platform = new Win32PlatformWindow(core, settings, "session", 200, 100);
+            var app = new FakeSessionEnd
+            {
+                Agrees = false,
+                Reason = "Unsaved",
+                Blocker = platform,
+            };
+            using var window = new Win32SessionWindow(() => app);
+            HWND own = platform.Window.Hwnd;
+
+            nint fromApp = SendMessageW(own, WM.WM_QUERYENDSESSION, 0, 0);
+            string? appReason = Reason(own);
+            string? sessionReason = Reason(window.Hwnd);
+            nint fromSession = SendMessageW(window.Hwnd, WM.WM_QUERYENDSESSION, 0, 0);
+            _ = SendMessageW(own, WM.WM_ENDSESSION, 0, 0);
+
+            Assert.Equal((0, 0), (fromApp, fromSession));
+            Assert.Equal(1, app.Queries);
+            Assert.Equal("Unsaved", appReason);
+            Assert.Null(sessionReason);
+            Assert.Null(Reason(own));
+        });
+
     private static int SendEnd(Win32SessionWindow window, bool ending, FakeSessionEnd app)
     {
         int before = app.Ends;
@@ -140,6 +186,8 @@ public sealed class Win32SessionWindowTests(UiThreadFixture ui)
 
         public string? Reason { get; init; }
 
+        public IPlatformWindow? Blocker { get; init; }
+
         public int Queries { get; private set; }
 
         public int Ends { get; private set; }
@@ -147,7 +195,7 @@ public sealed class Win32SessionWindowTests(UiThreadFixture ui)
         public bool Query(out IPlatformWindow? blocker, out string? reason)
         {
             Queries++;
-            blocker = null;
+            blocker = Blocker;
             reason = Agrees ? null : Reason;
             return Agrees;
         }
