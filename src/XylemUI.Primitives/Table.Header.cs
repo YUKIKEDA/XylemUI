@@ -235,7 +235,7 @@ public static partial class Primitive
             {
                 (_headerStop, _hasHeaderStop) = (header.Key, true);
                 ShowHeaderStop();
-                if (IndexOfColumn(header.Key, _columnList) is int at and >= 0)
+                if (!e.IsWindowReturn && IndexOfColumn(header.Key, _columnList) is int at and >= 0)
                 {
                     RevealColumn(at);
                 }
