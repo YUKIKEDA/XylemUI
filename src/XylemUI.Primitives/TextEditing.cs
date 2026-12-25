@@ -14,11 +14,11 @@ public sealed class TextEditing
 {
     private readonly Signal<TextEditingValue> _value = Signal.Create(new TextEditingValue(string.Empty, null));
     private readonly List<AtomicRange> _ranges = [];
+    private readonly ReadOnlyCollection<AtomicRange> _rangeView;
+    private readonly Signal<IReadOnlyList<AtomicRange>> _rangeSignal;
 
     // The tree whose field holds it, for a hot reload's rebuild (HotReloadKeys.TreeNumber).
     private int _heldIn;
-    private readonly ReadOnlyCollection<AtomicRange> _rangeView;
-    private readonly Signal<IReadOnlyList<AtomicRange>> _rangeSignal;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TextEditing"/> class, on the UI thread (design §2.12).
