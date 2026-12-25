@@ -358,14 +358,14 @@ public sealed class AutoCompleteTests
     }
 
     /// <summary>
-    /// When the typed text leaves no candidate, the list is open and hidden, and the first press of the open button or of Alt+Down
-    /// shows every candidate rather than closing the hidden list: Flutter's dropdown menu shows all its entries when its button opens
+    /// When the typed text leaves no candidate and no row shows in their place, the list is open and hidden, and the first press of
+    /// the open button or of Alt+Down shows every candidate rather than closing the hidden list: Flutter's dropdown menu shows all its entries when its button opens
     /// it (material/dropdown_menu.dart, lines 1098 to 1112), WinUI's editable combo box opens on Alt+Down while it shows no list
     /// (ComboBox_Partial.cpp, lines 3098 to 3123), and Fluent v9's expand icon opens the listbox (useCombobox.tsx, lines 145 to 186).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - An editable combo box of four fruits filtered by their start, with the focus.
+    /// - An editable combo box of four fruits filtered by their start, with an empty text for no match, with the focus.
     ///
     /// Steps:
     /// - Type "zz"; read the shown rows. Press Alt+Down; read the shown rows. Press Alt+Up; read the popups. Type "z"; click the
@@ -378,7 +378,14 @@ public sealed class AutoCompleteTests
     [UiFact]
     public async Task NoCandidateLeft_TheFirstPressShowsEveryCandidate()
     {
-        await using Scene scene = await Scene.StartAsync(new AutoCompleteOptions<string> { Filter = ByStart, DropDownButton = true });
+        await using Scene scene = await Scene.StartAsync(
+            new AutoCompleteOptions<string>
+            {
+                Filter = ByStart,
+                DropDownButton = true,
+                NoResultsText = string.Empty,
+            }
+        );
         _ = scene.App.Keyboard.Type("zz");
         _ = scene.App.PumpAndSettle();
         string[] typed = scene.Shown();
@@ -397,6 +404,68 @@ public sealed class AutoCompleteTests
         Assert.Equal(Fruits, byKey);
         Assert.Equal(0, closed);
         Assert.Equal(Fruits, scene.Shown());
+    }
+
+    /// <summary>
+    /// A list that shows "No results found" or "Loading…" in place of the candidates is open and seen, so the open button, F4, and
+    /// Alt+Up close it, as they close a list of candidates (design §13.1, "打てる ComboBox", "開くボタンとキー"; "文字の入力の組", "合う候補が
+    /// 無い時", "読み込み中").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Editable combo boxes of four fruits filtered by their start, with the focus: three that do not load, and one that loads.
+    ///
+    /// Steps:
+    /// - In each of the first three, type "z"; read the texts "No results found"; click the open button, press F4, or press Alt+Up;
+    ///   read the popups. In the last, type "z"; advance 400 ms; read the texts "Loading…"; press F4; read the popups.
+    ///
+    /// Expected:
+    /// - One text and no popup in each.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task StatusRow_TheOpenButtonAndItsKeysCloseTheList()
+    {
+        var after = new List<(int Rows, int Popups)>();
+        foreach (
+            Action<Scene> press in new Action<Scene>[]
+            {
+                s => s.App.Pointer.Click(s.App.FindByRole(SemanticsRole.Button)[0]),
+                s => _ = s.App.Keyboard.Press(Key.F4),
+                s => _ = s.App.Keyboard.Press(Key.Up, KeyModifiers.Alt),
+            }
+        )
+        {
+            await using Scene scene = await Scene.StartAsync(new AutoCompleteOptions<string> { Filter = ByStart, DropDownButton = true });
+            _ = scene.App.Keyboard.Type("z");
+            _ = scene.App.PumpAndSettle();
+            int rows = scene.Read("No results found").Length;
+            press(scene);
+            _ = scene.App.PumpAndSettle();
+            after.Add((rows, scene.App.Popups.Count));
+        }
+
+        Signal<bool> loading = Signal.Create(true);
+        await using (
+            Scene scene = await Scene.StartAsync(
+                new AutoCompleteOptions<string>
+                {
+                    Filter = ByStart,
+                    DropDownButton = true,
+                    Loading = loading,
+                }
+            )
+        )
+        {
+            _ = scene.App.Keyboard.Type("z");
+            scene.App.Pump(TimeSpan.FromMilliseconds(400));
+            int rows = scene.Read("Loading…").Length;
+            _ = scene.App.Keyboard.Press(Key.F4);
+            _ = scene.App.PumpAndSettle();
+            after.Add((rows, scene.App.Popups.Count));
+        }
+
+        Assert.Equal([(1, 0), (1, 0), (1, 0), (1, 0)], after);
     }
 
     /// <summary>

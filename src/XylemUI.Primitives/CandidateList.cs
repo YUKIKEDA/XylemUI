@@ -307,8 +307,6 @@ public static partial class Primitive
             editing.UserEdited = UserEdited;
             Action openAll = OpenAll;
             editing.OpenAll = openAll;
-            Func<bool> showsCandidates = () => IsOpen && _rows.Shown;
-            editing.ShowsCandidates = showsCandidates;
             Scope.OnCleanup(() =>
             {
                 _timer?.Dispose();
@@ -320,11 +318,6 @@ public static partial class Primitive
                 if (editing.OpenAll == openAll)
                 {
                     editing.OpenAll = null;
-                }
-
-                if (editing.ShowsCandidates == showsCandidates)
-                {
-                    editing.ShowsCandidates = null;
                 }
             });
 
