@@ -32,7 +32,8 @@ public enum ExceptionSource : byte
     /// <summary>A receiver of a <see cref="UiMessage"/> (design §2.12).</summary>
     Message,
 
-    /// <summary>Work queued on the UI thread: a callback or a continuation that <see cref="UiDispatcher.Drain"/> runs (design §2.12).</summary>
+    /// <summary>Work queued on the UI thread: a callback or a continuation that <see cref="UiDispatcher.Drain"/> runs (design §2.12),
+    /// or the function of a <see cref="FrameCallback"/>.</summary>
     Dispatch,
 
     /// <summary>A window procedure or a callback of the window's host, caught at the native boundary (design §2.11.1).</summary>

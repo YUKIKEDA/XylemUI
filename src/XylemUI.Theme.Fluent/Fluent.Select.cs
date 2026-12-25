@@ -125,7 +125,7 @@ public static partial class Fluent
             },
             Row = (content, chosen, enabled) => SelectRow(theme, content, chosen, enabled),
             Placement = SelectPlacement,
-            Panel = list => SelectPanel(theme, window, box, list, height, given.Panel),
+            Panel = list => SelectPanel(theme, window, box, list, height, given.IsVirtual, given.Panel),
             ScrollBars = given.ScrollBars ?? ScrollBarOptions(),
         };
     }
@@ -141,10 +141,11 @@ public static partial class Fluent
         Element box,
         Element list,
         float? height,
+        bool matchBox,
         Func<Element, Element>? panel
     )
     {
-        FollowListRoom(theme, windowSize, box, list, height, panel is not null, matchBox: false);
+        FollowListRoom(theme, windowSize, box, list, height, panel is not null, matchBox);
         return panel?.Invoke(list) ?? CandidateLook.Surface(theme, list);
     }
 

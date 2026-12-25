@@ -21,7 +21,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     // What the apps give for the keys' characters, made once so that each app sets the same function.
     private static readonly Func<Key, Rune> UsKeys = static key => UsKeyboard.UnnamedCharOf(key);
 
-    private readonly TestFontProvider _fonts = new();
+    private readonly IFontProvider _fonts;
     private readonly UiDispatcher _dispatcher;
     private readonly AppCore _app;
     private readonly bool _trackerWasEnabled;
@@ -45,6 +45,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     {
         Options = options;
         _dispatcher = HeadlessSession.Dispatcher;
+        _fonts = options.Fonts?.Invoke() ?? new TestFontProvider();
         Text = new TextContext(_fonts);
         Settings = new HeadlessSettings(options);
         Keymap = options.Keymap ?? new Keymap();
@@ -877,7 +878,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             }
 
             Text.Dispose();
-            _fonts.Dispose();
+            (_fonts as IDisposable)?.Dispose();
         }
     }
 }
