@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace XylemUI.HotReloadTests;
 
@@ -9,11 +11,35 @@ namespace XylemUI.HotReloadTests;
 // built and run by dotnet watch in a folder of its own, and the test rewrites its source as a developer does.
 public sealed class WatchTests
 {
+    // The usings that the SDK gives an app with ImplicitUsings, as the watched app's project has.
+    private const string ImplicitUsings = """
+        global using System;
+        global using System.Collections.Generic;
+        global using System.IO;
+        global using System.Linq;
+        global using System.Net.Http;
+        global using System.Threading;
+        global using System.Threading.Tasks;
+        """;
+
     // The first build of the watched app, with the repository's projects already built, and dotnet watch's start.
     private static readonly TimeSpan StartLimit = TimeSpan.FromMinutes(4);
 
     // An edit until the root printed again.
     private static readonly TimeSpan UpdateLimit = TimeSpan.FromMinutes(2);
+
+    // The edits, in the order they are made, of the lines between the markers: a signal added before the others, a signal whose type
+    // changed, a changed lambda, and the child functions.
+    private static readonly (string Name, string Line)[] Edits =
+    [
+        ("added", "        int added = Signal.Create(7).Get();"),
+        ("typed", "        var typed = Signal.Create(\"first\");"),
+        ("label", "        Func<string> label = () => \"second\";"),
+        ("child", "        _ = Mark();"),
+        ("mark", "    private static int Mark() => 2;"),
+    ];
+
+    private static readonly CSharpParseOptions Parse = new(LanguageVersion.Latest);
 
     /// <summary>
     /// Under dotnet watch, one edit of the four kinds of the row's end condition is applied without a restart: a changed lambda, a
@@ -55,13 +81,7 @@ public sealed class WatchTests
             _ = await watch.WaitForAsync("watched: ready", StartLimit, cancel);
             Assert.Contains("label=first count=0 child=0 added=none typed=1 mark=1", first, StringComparison.Ordinal);
 
-            string text = File.ReadAllText(source).ReplaceLineEndings("\n");
-            text = Replace(text, "added", "        int added = Signal.Create(7).Peek();");
-            text = Replace(text, "typed", "        var typed = Signal.Create(\"first\");");
-            text = Replace(text, "label", "        Func<string> label = () => \"second\";");
-            text = Replace(text, "child", "        _ = Mark();");
-            text = Replace(text, "mark", "    private static int Mark() => 2;");
-            File.WriteAllText(source, text);
+            File.WriteAllText(source, Versions(File.ReadAllText(source))[^1]);
 
             string next = await watch.WaitForAsync("watched: root ", UpdateLimit, cancel);
             Assert.True(
@@ -75,6 +95,68 @@ public sealed class WatchTests
         {
             Directory.Delete(folder, recursive: true);
         }
+    }
+
+    /// <summary>
+    /// The watched app's source compiles as it is and after each edit the dotnet watch test makes, against the libraries of this
+    /// build: a wrong edit fails here at once, with the compiler's messages, and not in dotnet watch's build.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The watched app's source, and the assemblies of XylemUI.Testing's output of this build with the runtime's.
+    ///
+    /// Steps:
+    /// - Compile the source, and the source after the first edit, the first two, and so on to all of them.
+    ///
+    /// Expected:
+    /// - Each of the six texts compiles with no error.
+    /// </remarks>
+    [Fact]
+    public void WatchedApp_Compiles_AfterEachEdit()
+    {
+        string source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "WatchedApp", "Program.cs"));
+        List<string> versions = Versions(source);
+        Assert.Equal(Edits.Length + 1, versions.Count);
+        MetadataReference[] references = References();
+        CancellationToken cancel = TestContext.Current.CancellationToken;
+        for (int i = 0; i < versions.Count; i++)
+        {
+            var compilation = CSharpCompilation.Create(
+                "WatchedApp" + i,
+                [
+                    CSharpSyntaxTree.ParseText(versions[i], Parse, cancellationToken: cancel),
+                    CSharpSyntaxTree.ParseText(ImplicitUsings, Parse, cancellationToken: cancel),
+                ],
+                references,
+                new CSharpCompilationOptions(OutputKind.ConsoleApplication, nullableContextOptions: NullableContextOptions.Enable)
+            );
+            Diagnostic[] errors = [.. compilation.GetDiagnostics(cancel).Where(d => d.Severity == DiagnosticSeverity.Error)];
+            string after = i == 0 ? "as it is" : "after the edits up to \"" + Edits[i - 1].Name + "\"";
+            Assert.True(errors.Length == 0, $"The watched app does not compile {after}:\n{string.Join("\n", errors.Select(e => e.ToString()))}");
+        }
+    }
+
+    // The source as it is, then after each edit in turn: the last is what the dotnet watch test writes.
+    private static List<string> Versions(string source)
+    {
+        string text = source.ReplaceLineEndings("\n");
+        List<string> versions = [text];
+        foreach ((string name, string line) in Edits)
+        {
+            text = Replace(text, name, line);
+            versions.Add(text);
+        }
+
+        return versions;
+    }
+
+    // The assemblies the watched app compiles against: the runtime's, and XylemUI.Testing's output with the libraries it references.
+    private static MetadataReference[] References()
+    {
+        string testing = Path.Combine(Metadata("RepositoryRoot"), "src", "XylemUI.Testing", "bin", Metadata("Configuration"), "net10.0");
+        string[] runtime = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator);
+        IEnumerable<string> xylem = Directory.GetFiles(testing, "XylemUI.*.dll");
+        return [.. runtime.Concat(xylem).Select(path => MetadataReference.CreateFromFile(path))];
     }
 
     // Puts the line between "// name: begin" and "// name: end" in place of what is there.
