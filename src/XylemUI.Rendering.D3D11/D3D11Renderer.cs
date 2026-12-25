@@ -1616,8 +1616,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         }
     }
 
-    // Compiles an entry point of QuadShaders, or of `source`; `faded` defines FADED, for the variants of the groups that give their opacity to their
-    // children (row R4c), and `stated` defines STATED and the rows of a state, for the commands inside a clip or a transform (R4d).
+    // Compiles an entry point of QuadShaders, or of `source`; `faded` defines FADED, for the variants of the groups that give their
+    // opacity to their children (row R4c), and `stated` defines STATED and the rows of a state, for the commands inside a clip or a
+    // transform (R4d).
     private static ID3DBlob* Compile(
         ReadOnlySpan<byte> entry,
         ReadOnlySpan<byte> target,
@@ -3102,8 +3103,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     }
 
     // Grows every buffer a list writes before the target is cleared: one that cannot grow leaves the target as it was and no buffer
-    // mapped. A run of glyphs is one command and one instance per glyph, so the commands and the glyphs bound the
-    // instances.
+    // mapped. A run of glyphs is one command and one instance per glyph, so the commands and the glyphs bound the instances.
     private void Reserve(DisplayList list)
     {
         int bound = list.CommandCount + list.GlyphCount + list.StretchedGlyphCount;
