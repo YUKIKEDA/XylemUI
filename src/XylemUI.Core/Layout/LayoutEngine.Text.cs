@@ -339,7 +339,15 @@ internal static partial class LayoutEngine
     // a layout at that size when it aligns by it, as a flex container reads its items' (CalculateChildrenBaselines). Rooms of a new
     // size give the text shaped once their widths and drop the lines broken at the old ones (Flutter's
     // TextPainter.setPlaceholderDimensions); the same sizes keep both. A child that is gone takes no room.
-    private static void MeasureInlines(UiTree tree, NodeHandle handle, TextLeaf leaf, TextRanges ranges, float knownWidth, AvailableSpace width)
+    private static void MeasureInlines(
+        UiTree tree,
+        NodeHandle handle,
+        TextLeaf leaf,
+        TextRanges ranges,
+        float knownWidth,
+        AvailableSpace width,
+        bool commit
+    )
     {
         AvailableSpace space = !float.IsNaN(knownWidth) ? AvailableSpace.Definite(knownWidth) : width;
         float parentWidth = space.IsDefinite ? space.Value : float.NaN;
@@ -368,8 +376,21 @@ internal static partial class LayoutEngine
                 if (inlines[i].Alignment == PlaceholderAlignment.Baseline)
                 {
                     LayoutInput exact = input with { KnownDimensions = new OptionalSize(size.Width, size.Height) };
-                    _ = LayoutChild(tree, child, in exact, commit: true);
-                    baseline = ReadBaseline(tree, child) + margin.Top;
+
+                    // Measuring the text measures the child, which leaves it where it was (Issue #1161); the text's layout lays it
+                    // out, as it places it with the same input.
+                    float childBaseline;
+                    if (commit)
+                    {
+                        _ = LayoutChild(tree, child, in exact, commit: true);
+                        childBaseline = ReadBaseline(tree, child);
+                    }
+                    else
+                    {
+                        _ = MeasureBaseline(tree, child, in exact, out childBaseline);
+                    }
+
+                    baseline = childBaseline + margin.Top;
                 }
 
                 box = new InlineBox(size.Width + margin.Horizontal, size.Height + margin.Vertical, baseline);

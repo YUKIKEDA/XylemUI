@@ -5126,6 +5126,17 @@ Rejected:
 
 ---
 
+## 測るだけの実行の baseline（Issue #1161）
+
+Decision（内部の選択。アプリから見える違いは無い。オーナーに聞いた決定ではない）:
+  測るだけの実行が、大きさと一緒に最初の baseline を返し、計測のキャッシュの項目に持つ（設計 §3.2「測るだけの実行の baseline」、やり方 A）。
+Reason:
+  baseline を読むために子を本番の layout にすると、測るだけの実行が子の位置と dirty の印を変える。項目の空いた 4 バイトに置けるので、メモリは増えない。
+Rejected:
+  - B: 今のまま子を本番の layout にし、その後で子の位置と dirty の印を元に戻す。戻す値を子ごとに持つ必要があり、子の子も本番の layout で動くので、戻す範囲が木の深さに比例する
+
+---
+
 ## ネイティブの部品の置き方（行 D12）
 
 Decision（Issue #172 の Grill。2026-12-23 にオーナーが 8 つとも決定: https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7993550979 ）:
