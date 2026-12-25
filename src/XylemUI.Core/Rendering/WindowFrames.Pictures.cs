@@ -44,8 +44,17 @@ internal sealed partial class WindowFrames
         {
             Color text = InheritedText(_tree.Nodes.GetRef(node).Parent);
 
-            // The scopes the ancestors' looks pushed are not the picture's.
-            list.Reset(scale);
+            // The scopes the ancestors' looks pushed are not the picture's. The pictures of one frame share the list, and are one frame
+            // for its kept shapes: a frame for each let go the shapes of the picture before it, to make them again in the next frame.
+            if (_captured)
+            {
+                list.Clear(scale);
+            }
+            else
+            {
+                list.Reset(scale);
+            }
+
             Rect rect = _tree.Nodes.GetRef(node).Layout.Rect;
             DrawNode(node, -rect.X, -rect.Y, text, hitsOnly: false);
         }
