@@ -408,7 +408,18 @@ internal static partial class LayoutEngine
         OptionalSize min = item.Min;
         OptionalSize max = item.Max;
         var unratioed = limits with { AspectRatio = float.NaN };
-        ResolveKeywordLimits(tree, item.Node, unratioed, item.Size, constants.NodeInnerSize, stretch, heightIsFlexMain: !row, ref min, ref max);
+        ResolveKeywordLimits(
+            tree,
+            item.Node,
+            unratioed,
+            item.Size,
+            constants.NodeInnerSize,
+            stretch,
+            heightIsFlexMain: !row,
+            heightStretched: row && item.IsStretched(row),
+            ref min,
+            ref max
+        );
         if ((row ? limits.MaxHeight : limits.MaxWidth).IsSizingKeyword)
         {
             item.StretchMaxCross = max.Cross(row);

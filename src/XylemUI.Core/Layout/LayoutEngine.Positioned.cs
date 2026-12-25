@@ -275,7 +275,18 @@ internal static partial class LayoutEngine
 
             // From the minimum before its floor of the padding and border, so that the aspect ratio fills an axis left auto.
             OptionalSize styleMin = MinSize(in s, area);
-            ResolveKeywordLimits(tree, child, KeywordLimits.Of(in s), styleSize, area, stretchFit, heightIsFlexMain: false, ref styleMin, ref max);
+            ResolveKeywordLimits(
+                tree,
+                child,
+                KeywordLimits.Of(in s),
+                styleSize,
+                area,
+                stretchFit,
+                heightIsFlexMain: false,
+                heightStretched: float.IsNaN(styleSize.Height) && vertical.IsStretchSized,
+                ref styleMin,
+                ref max
+            );
             min = styleMin.Or(new OptionalSize(paddingBorder.Width, paddingBorder.Height)).AtLeast(paddingBorder);
             known = styleSize.Clamp(min, max);
         }

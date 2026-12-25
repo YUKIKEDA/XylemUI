@@ -262,7 +262,18 @@ internal static partial class LayoutEngine
         OptionalSize styleSize = StyleSize(in style, parent);
         var limits = KeywordLimits.Of(in style);
         var stretch = new Size(input.Available.Width.ToOption(), input.Available.Height.ToOption());
-        ResolveKeywordLimits(tree, root, limits, styleSize, parent, stretch, heightIsFlexMain: false, ref min, ref max);
+        ResolveKeywordLimits(
+            tree,
+            root,
+            limits,
+            styleSize,
+            parent,
+            stretch,
+            heightIsFlexMain: false,
+            heightStretched: style.Height.Kind == LengthKind.Stretch,
+            ref min,
+            ref max
+        );
         Size size = LayoutChild(tree, root, in input, commit: false);
         var known = new OptionalSize(Maybe.Clamp(size.Width, min.Width, max.Width), Maybe.Clamp(size.Height, min.Height, max.Height));
         return input with { KnownDimensions = known };
@@ -1042,8 +1053,10 @@ internal static partial class LayoutEngine
     // The minimum and the maximum that the sizing keywords of a node give it (row L3), in place of the ones its other lengths
     // gave: stretch takes the space the node may stretch into (NaN where unknown), and a content keyword measures the node's
     // content on that axis. In a height it is the content's height (SizingMode.ContentHeight), measured with the node's own height
-    // as the basis of the content's percentages and of a single-line row's line: its known or stretched height, none on a
-    // column's main axis, where the item's height is the flexed one (heightIsFlexMain; Chrome, Issue #1820). A keyword whose space
+    // as the basis of the content's percentages and of a single-line row's line: its known height, or the height it is stretched
+    // to where its parent stretches it (heightStretched), and none on a column's main axis, where the item's height is the
+    // flexed one (heightIsFlexMain). A block leaf's content takes no stretched height, only a known one; a row's takes either
+    // (Chrome, Issue #1820). The space a stretch keyword fills is the parent's, stretched or not. A keyword whose space
     // is unknown is the initial value. A resolved limit goes on through the aspect ratio, as
     // MinSize and MaxSize take a fixed one (Chrome: a minimum width of max-content gives the height its ratio). The limits are
     // copied out of the style first: no ref into the arena is held across the measuring runs (design §2.5).
@@ -1055,17 +1068,18 @@ internal static partial class LayoutEngine
         OptionalSize parentSize,
         Size stretch,
         bool heightIsFlexMain,
+        bool heightStretched,
         ref OptionalSize min,
         ref OptionalSize max
     )
     {
         min = new OptionalSize(
-            KeywordLimit(tree, node, limits.MinWidth, true, known, parentSize, stretch, heightIsFlexMain, min.Width),
-            KeywordLimit(tree, node, limits.MinHeight, false, known, parentSize, stretch, heightIsFlexMain, min.Height)
+            KeywordLimit(tree, node, limits.MinWidth, true, known, parentSize, stretch, heightIsFlexMain, heightStretched, min.Width),
+            KeywordLimit(tree, node, limits.MinHeight, false, known, parentSize, stretch, heightIsFlexMain, heightStretched, min.Height)
         );
         max = new OptionalSize(
-            KeywordLimit(tree, node, limits.MaxWidth, true, known, parentSize, stretch, heightIsFlexMain, max.Width),
-            KeywordLimit(tree, node, limits.MaxHeight, false, known, parentSize, stretch, heightIsFlexMain, max.Height)
+            KeywordLimit(tree, node, limits.MaxWidth, true, known, parentSize, stretch, heightIsFlexMain, heightStretched, max.Width),
+            KeywordLimit(tree, node, limits.MaxHeight, false, known, parentSize, stretch, heightIsFlexMain, heightStretched, max.Height)
         );
         min = WithAspectRatio(min, limits.AspectRatio);
         max = WithAspectRatio(max, limits.AspectRatio);
@@ -1080,6 +1094,7 @@ internal static partial class LayoutEngine
         OptionalSize parentSize,
         Size stretch,
         bool heightIsFlexMain,
+        bool heightStretched,
         float other
     )
     {
@@ -1107,7 +1122,9 @@ internal static partial class LayoutEngine
 
         float width = Maybe.Or(known.Width, stretch.Width);
         var heightSpace = new AvailableSize(float.IsNaN(width) ? AvailableSpace.MaxContent : AvailableSpace.Definite(width), space);
-        float basis = heightIsFlexMain ? float.NaN : Maybe.Or(known.Height, stretch.Height);
+        ref readonly UiNode n = ref tree.Nodes.GetRef(node);
+        bool blockLeaf = (n.FirstChild.IsNone || n.Text is not null) && n.Layout.Style.Algorithm is LayoutAlgorithm.Block;
+        float basis = heightIsFlexMain ? float.NaN : Maybe.Or(known.Height, heightStretched && !blockLeaf ? stretch.Height : float.NaN);
         return MeasureChild(tree, node, known with { Height = basis }, parentSize, heightSpace, SizingMode.ContentHeight, horizontal: false);
     }
 

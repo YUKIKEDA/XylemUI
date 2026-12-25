@@ -121,6 +121,8 @@ internal static partial class LayoutEngine
         {
             var areaSize = new OptionalSize(area.Width, area.Height);
             OptionalSize styleMin = MinSize(in s, areaSize);
+            bool heightStretched =
+                vertical.Keyword == AlignItemsKeyword.Stretch && float.IsNaN(inherent.Height) && !margin.Top.IsAuto && !margin.Bottom.IsAuto;
             ResolveKeywordLimits(
                 tree,
                 item.Node,
@@ -129,6 +131,7 @@ internal static partial class LayoutEngine
                 areaSize,
                 stretch,
                 heightIsFlexMain: false,
+                heightStretched,
                 ref styleMin,
                 ref max
             );

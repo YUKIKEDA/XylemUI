@@ -294,7 +294,7 @@ internal static partial class LayoutEngine
             KeywordLimits limits = KeywordLimits.Of(in style);
             OptionalSize size = StyleSize(in style, parent);
             Size stretch = horizontal ? new Size(float.NaN, cross) : new Size(cross, float.NaN);
-            ResolveKeywordLimits(tree, child, limits, size, parent, stretch, heightIsFlexMain: false, ref min, ref max);
+            ResolveKeywordLimits(tree, child, limits, size, parent, stretch, heightIsFlexMain: false, heightStretched: horizontal, ref min, ref max);
         }
 
         cross = Maybe.Clamp(cross, min.Cross(horizontal), max.Cross(horizontal));

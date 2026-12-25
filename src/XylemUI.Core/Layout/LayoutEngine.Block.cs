@@ -180,6 +180,7 @@ internal static partial class LayoutEngine
                     contentBox,
                     new Size(float.NaN, float.NaN),
                     heightIsFlexMain: false,
+                    heightStretched: false,
                     ref min,
                     ref max
                 );
@@ -272,6 +273,7 @@ internal static partial class LayoutEngine
                     parentSize,
                     stretch,
                     heightIsFlexMain: false,
+                    heightStretched: childStyle.Height.Kind == LengthKind.Stretch,
                     ref min,
                     ref max
                 );
