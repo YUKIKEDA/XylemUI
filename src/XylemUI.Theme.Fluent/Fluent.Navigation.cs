@@ -657,19 +657,19 @@ public static partial class Fluent
                 switch (placement.Get())
                 {
                     case NavigationItemPlacement.TopBand:
-                        _ = line.Width(stroke).Height(24);
+                        _ = line.Width(stroke).Height(24).PixelThickness(LineAxis.Width);
                         _ = box.Padding(3, (BandHeight - 24) / 2, 4, (BandHeight - 24) / 2);
                         break;
                     case NavigationItemPlacement.OpenPane:
-                        _ = line.Height(stroke);
+                        _ = line.Height(stroke).PixelThickness(LineAxis.Height);
                         _ = box.Padding(s.SpacingHorizontalMNudge, gap, s.SpacingHorizontalXS, gap + s.SpacingVerticalXXS);
                         break;
                     case NavigationItemPlacement.CompactPane:
-                        _ = line.Height(stroke);
+                        _ = line.Height(stroke).PixelThickness(LineAxis.Height);
                         _ = box.Padding(gap, gap, gap, gap + s.SpacingVerticalXXS);
                         break;
                     default:
-                        _ = line.Height(stroke);
+                        _ = line.Height(stroke).PixelThickness(LineAxis.Height);
                         _ = box.Padding(0, gap);
                         break;
                 }
