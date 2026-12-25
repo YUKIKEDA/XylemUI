@@ -21,7 +21,6 @@ internal sealed class Win32TrayIcons : IDisposable
     private readonly Win32NotifyArea _area;
     private readonly TrayIconList _list;
     private readonly TrayIconInput _input = new();
-    private readonly Dictionary<ushort, Icon> _shown = [];
     private readonly List<Icon> _icons = [];
 
     /// <summary>
@@ -82,7 +81,20 @@ internal sealed class Win32TrayIcons : IDisposable
     // The side of a small icon for the DPI of the monitor of the hidden window, which is the primary one.
     private int Side() => GetSystemMetricsForDpi(SM.SM_CXSMICON, GetDpiForWindow(_window.Hwnd));
 
-    private Icon? Find(ushort id) => _shown.GetValueOrDefault(id);
+    // An app has a few icons: a search in order costs less than a dictionary, whose instance for ushort keys alone adds kilobytes
+    // to the executable (PR #1912, the NativeAOT map).
+    private Icon? Find(ushort id)
+    {
+        foreach (Icon icon in _icons)
+        {
+            if (icon.ListedAs(id))
+            {
+                return icon;
+            }
+        }
+
+        return null;
+    }
 
     private void OpenMenu(ushort id, int x, int y, bool keyboard)
     {
@@ -134,6 +146,10 @@ internal sealed class Win32TrayIcons : IDisposable
     private sealed class Icon(Win32TrayIcons tray, TrayIcon owner) : IPlatformTrayIcon
     {
         private ushort _id;
+
+        // Whether the list holds the icon under the ID.
+        public bool ListedAs(ushort id) => _listed && _id == id;
+
         private bool _listed;
         private bool _removed;
         private int _decodes;
@@ -160,7 +176,6 @@ internal sealed class Win32TrayIcons : IDisposable
             _ = tray._icons.Remove(this);
             if (_listed)
             {
-                _ = tray._shown.Remove(_id);
                 tray._list.Remove(_id);
             }
         }
@@ -225,7 +240,6 @@ internal sealed class Win32TrayIcons : IDisposable
 
             _id = tray._list.Add(Picture, _side, owner.ToolTip);
             _listed = true;
-            tray._shown[_id] = this;
         }
 
         // The picture for a side: the decoded one, or a transparent square until the one for a new side is decoded.

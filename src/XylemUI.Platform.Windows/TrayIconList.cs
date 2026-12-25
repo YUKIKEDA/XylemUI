@@ -42,7 +42,9 @@ internal sealed class TrayIconList(INotifyArea area)
     /// <summary>The length of the tooltip <c>szTip</c> holds before its terminating null.</summary>
     public const int ToolTipLength = 127;
 
-    private readonly Dictionary<ushort, Entry> _icons = [];
+    // In the order the app added them, searched in order: an app has a few icons, and a dictionary and a sort by ushort keys add
+    // their own generic code to the executable, about 22 KB (PR #1912, the NativeAOT map).
+    private readonly List<Entry> _icons = [];
     private ushort _lastId;
 
     /// <summary>Gets the number of icons the app has, held by the notification area or not.</summary>
@@ -74,8 +76,8 @@ internal sealed class TrayIconList(INotifyArea area)
     {
         ArgumentNullException.ThrowIfNull(picture);
         ushort id = NextId();
-        var entry = new Entry(picture, Cut(toolTip));
-        _icons.Add(id, entry);
+        var entry = new Entry(id, picture, Cut(toolTip));
+        _icons.Add(entry);
         entry.Held = area.Add(id, side, picture(side), entry.ToolTip);
         return id;
     }
@@ -83,7 +85,7 @@ internal sealed class TrayIconList(INotifyArea area)
     /// <summary>Returns whether the notification area holds the icon now.</summary>
     /// <param name="id">The icon's ID.</param>
     /// <returns><see langword="true"/> when the icon was taken and not lost since.</returns>
-    public bool IsHeld(ushort id) => _icons.TryGetValue(id, out Entry? entry) && entry.Held;
+    public bool IsHeld(ushort id) => Find(id) is { Held: true };
 
     /// <summary>
     /// Changes an icon's picture or tooltip. An icon the notification area does not hold, or whose change it refused, keeps the
@@ -95,7 +97,7 @@ internal sealed class TrayIconList(INotifyArea area)
     /// <param name="toolTip">The tooltip.</param>
     public void Change(ushort id, Func<int, byte[]>? picture, int side, string toolTip)
     {
-        Entry entry = _icons[id];
+        Entry entry = Find(id) ?? throw new KeyNotFoundException($"No tray icon has the ID {id}.");
         entry.Picture = picture ?? entry.Picture;
         entry.ToolTip = Cut(toolTip);
         if (entry.Held)
@@ -108,8 +110,9 @@ internal sealed class TrayIconList(INotifyArea area)
     /// <param name="id">The icon's ID.</param>
     public void Remove(ushort id)
     {
-        if (_icons.Remove(id))
+        if (Find(id) is { } entry)
         {
+            _ = _icons.Remove(entry);
             area.Delete(id);
         }
     }
@@ -122,20 +125,19 @@ internal sealed class TrayIconList(INotifyArea area)
     /// <param name="side">The side of the icons' square.</param>
     public void TaskbarCreated(int side)
     {
-        foreach (ushort id in _icons.Keys.Order())
+        foreach (Entry entry in _icons)
         {
-            Entry entry = _icons[id];
-            area.Delete(id);
-            entry.Held = area.Add(id, side, entry.Picture(side), entry.ToolTip);
+            area.Delete(entry.Id);
+            entry.Held = area.Add(entry.Id, side, entry.Picture(side), entry.ToolTip);
         }
     }
 
     /// <summary>Removes every icon, as the app ends.</summary>
     public void RemoveAll()
     {
-        foreach (ushort id in _icons.Keys.Order().ToArray())
+        while (_icons.Count > 0)
         {
-            Remove(id);
+            Remove(_icons[0].Id);
         }
     }
 
@@ -148,7 +150,7 @@ internal sealed class TrayIconList(INotifyArea area)
         }
 
         _lastId = Following(_lastId);
-        while (_icons.ContainsKey(_lastId))
+        while (Find(_lastId) is not null)
         {
             _lastId = Following(_lastId);
         }
@@ -158,8 +160,23 @@ internal sealed class TrayIconList(INotifyArea area)
 
     private static ushort Following(ushort id) => id == ushort.MaxValue ? (ushort)1 : (ushort)(id + 1);
 
-    private sealed class Entry(Func<int, byte[]> picture, string toolTip)
+    private Entry? Find(ushort id)
     {
+        foreach (Entry entry in _icons)
+        {
+            if (entry.Id == id)
+            {
+                return entry;
+            }
+        }
+
+        return null;
+    }
+
+    private sealed class Entry(ushort id, Func<int, byte[]> picture, string toolTip)
+    {
+        public ushort Id { get; } = id;
+
         public Func<int, byte[]> Picture { get; set; } = picture;
 
         public string ToolTip { get; set; } = toolTip;

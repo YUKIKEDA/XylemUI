@@ -15,7 +15,8 @@ namespace XylemUI.Platform.Windows;
 /// <param name="callbackMessage">The message the callbacks come as (<c>uCallbackMessage</c>).</param>
 internal sealed unsafe class Win32NotifyArea(HWND window, uint callbackMessage) : INotifyArea
 {
-    private readonly Dictionary<ushort, HICON> _icons = [];
+    // The handle of each icon given, by ID: a list searched in order, as an app has a few (PR #1912, the NativeAOT map).
+    private readonly List<Handle> _icons = [];
 
     /// <summary>Gets the number of icons the notification area holds.</summary>
     public int Count => _icons.Count;
@@ -127,10 +128,7 @@ internal sealed unsafe class Win32NotifyArea(HWND window, uint callbackMessage) 
             uID = id,
         };
         _ = Shell_NotifyIconW(NIM_DELETE, &data);
-        if (_icons.Remove(id, out HICON icon))
-        {
-            _ = DestroyIcon(icon);
-        }
+        Drop(id);
     }
 
     /// <summary>
@@ -172,11 +170,28 @@ internal sealed unsafe class Win32NotifyArea(HWND window, uint callbackMessage) 
 
     private void Keep(ushort id, HICON icon)
     {
-        if (_icons.Remove(id, out HICON old))
-        {
-            _ = DestroyIcon(old);
-        }
+        Drop(id);
+        _icons.Add(new Handle(id, icon));
+    }
 
-        _icons.Add(id, icon);
+    // Destroys the handle kept for the ID, if there is one.
+    private void Drop(ushort id)
+    {
+        for (int i = 0; i < _icons.Count; i++)
+        {
+            if (_icons[i].Id == id)
+            {
+                _ = DestroyIcon(_icons[i].Icon);
+                _icons.RemoveAt(i);
+                return;
+            }
+        }
+    }
+
+    private sealed class Handle(ushort id, HICON icon)
+    {
+        public ushort Id { get; } = id;
+
+        public HICON Icon { get; } = icon;
     }
 }
