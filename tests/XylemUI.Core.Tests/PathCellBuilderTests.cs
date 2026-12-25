@@ -140,6 +140,9 @@ public class PathCellBuilderTests
         var pattern = new Dash(new DashPattern(6, 2, 1, 2));
         var builder = new PathCellBuilder();
         var list = new DisplayList();
+
+        // The first comparison of two strokes in the process makes the comparers of their values, 88 bytes once.
+        Assert.Equal(new Stroke(default, 3, Dash: pattern), new Stroke(default, 3, Dash: pattern));
         Frame(0, 0);
         Assert.Equal(12, builder.BuildCount);
 
