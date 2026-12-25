@@ -90,6 +90,96 @@ public sealed class FluentScheduleTests
     }
 
     /// <summary>
+    /// The one live region of a schedule is the heading of its bar, which has no node below it, and a change of the days reads it
+    /// alone: Narrator reads every node under a live one, so a live grid was read with all it holds (Issue #1933). Without the bar
+    /// nothing is live.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A schedule of the week of Monday 2000-01-03 with two appointments on that day and one of the whole day, and as many a week
+    ///   later; once with its bar, and once without.
+    ///
+    /// Steps:
+    /// - List the nodes that are live, by a setting of their own or one from the nodes above, with the number of their children;
+    ///   move the date a week on, then show one day, then the month, and
+    ///   list them after each.
+    ///
+    /// Expected:
+    /// - With the bar, one text without children each time: January 2 to 8, January 9 to 15, January 10, and January;
+    ///   without it, none. The
+    ///   grid is named by the days all the same.
+    /// </remarks>
+    /// <param name="bar">Whether the bar shows.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LiveNodes_AreTheHeadingAlone(bool bar)
+    {
+        Signal<ScheduleView> view = Signal.Create(ScheduleView.Week);
+        Signal<DateOnly> date = Signal.Create(Monday);
+        var options = new ScheduleOptions<string> { View = view, Date = date };
+        Appointment<string>[] appointments =
+        [
+            .. new[] { Monday, Monday.AddDays(7) }.SelectMany(static day =>
+                new Appointment<string>[]
+                {
+                    new($"a{day.Day}", "Review", day.ToDateTime(new TimeOnly(9, 0)), day.ToDateTime(new TimeOnly(10, 0))),
+                    new($"b{day.Day}", "Dentist", day.ToDateTime(new TimeOnly(14, 0)), day.ToDateTime(new TimeOnly(15, 0))),
+                    new($"c{day.Day}", "Fair", day.ToDateTime(TimeOnly.MinValue), day.AddDays(1).ToDateTime(TimeOnly.MinValue)) { AllDay = true },
+                }
+            ),
+        ];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Fluent.Schedule(_ => appointments, options, new ScheduleStyle { ShowBar = bar }).Width(800).Height(800),
+            Options(Light) with
+            {
+                Height = 800,
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        List<(SemanticsRole, string?, int)> live = [];
+        List<string?> grids = [];
+        void Read(int items = 3)
+        {
+            _ = app.PumpAndSettle();
+            AddLive(app.AccessibilityTree().Root!, SemanticsLive.Off, live);
+            grids.Add(app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Grid))).Name);
+            Assert.Equal(items, app.FindByRole(SemanticsRole.ListItem).Count);
+        }
+
+        Read();
+        date.Set(Monday.AddDays(7));
+        Read();
+        view.Set(ScheduleView.Days(1));
+        Read();
+        view.Set(ScheduleView.Month);
+        Read(items: 6);
+
+        string[] weeks = ["January 2\u2009\u2013\u20098, 2000", "January 9\u2009\u2013\u200915, 2000"];
+        (SemanticsRole, string?, int)[] headings =
+        [
+            .. weeks.Append("January 10, 2000").Append("January 2000").Select(static name => (SemanticsRole.Text, (string?)name, 0)),
+        ];
+        Assert.Equal(bar ? headings : [], live);
+        Assert.Equal([.. weeks, "Monday, January 10, 2000", "January 2000"], grids);
+
+        static void AddLive(AccessibilityNode node, SemanticsLive above, List<(SemanticsRole, string?, int)> live)
+        {
+            SemanticsLive setting = node.Live == SemanticsLive.Inherit ? above : node.Live;
+            if (setting != SemanticsLive.Off)
+            {
+                live.Add((node.Role, node.Name, node.Children.Count));
+            }
+
+            foreach (AccessibilityNode child in node.Children)
+            {
+                AddLive(child, setting, live);
+            }
+        }
+    }
+
+    /// <summary>
     /// Without the bar, the schedule alone shows; with one view, the bar has no choice.
     /// </summary>
     /// <remarks>

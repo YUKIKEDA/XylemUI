@@ -20,6 +20,12 @@ public static partial class Primitive
     /// days before and after. Tab stops at one appointment and at the slot. Give it a height: the grid of the hours takes what the
     /// heads and the all-day row leave, and the weeks of a month share it equally.
     /// </summary>
+    /// <remarks>
+    /// Assistive technology reads the schedule as a grid named by the days shown, but a change of the days is not read out by itself:
+    /// show the days in a text of its own, as a heading above the schedule, with <see cref="SemanticsLive.Polite"/>
+    /// (<see cref="AccessibilityInfo.Live"/>). Give that setting to no element around the schedule: Narrator would read every
+    /// appointment shown each time the days change.
+    /// </remarks>
     /// <typeparam name="TKey">The type of an appointment's key.</typeparam>
     /// <param name="appointments">Returns the appointments of the days shown, the first and the last included; those outside are left
     /// out. It is called again when the days change, and when a signal it read changes.</param>
@@ -269,7 +275,7 @@ public static partial class Primitive
                 PrimitiveStrings strings = _strings.Get();
                 string name = Format("yMMMMEEEEd", date);
                 name = isToday.Get() ? strings.CalendarDayLabel(name, strings.CurrentDateLabel) : name;
-                _tree.SetPartAccessibility(head.Node, Roles.ColumnHeader with { Name = name, Live = SemanticsLive.Off });
+                _tree.SetPartAccessibility(head.Node, Roles.ColumnHeader with { Name = name });
             });
             return head;
         }
@@ -290,15 +296,7 @@ public static partial class Primitive
             Element bars = Box().For(shown, static segment => segment.Appointment.Key, segment => AppointmentBox(segment, allDay: true));
             Fill(bars.Node);
             _ = Effect.Create(() =>
-                _tree.SetPartAccessibility(
-                    bars.Node,
-                    new AccessibilityInfo
-                    {
-                        Role = SemanticsRole.List,
-                        Name = _strings.Get().ScheduleAllDayLabel,
-                        Live = SemanticsLive.Off,
-                    }
-                )
+                _tree.SetPartAccessibility(bars.Node, new AccessibilityInfo { Role = SemanticsRole.List, Name = _strings.Get().ScheduleAllDayLabel })
             );
             Element more = Row().For(_dates, static date => date, date => MoreButton(date.Get()));
             Fill(more.Node);
@@ -352,15 +350,7 @@ public static partial class Primitive
         private Element PopupList(DateOnly date, IReadOnlySignal<IReadOnlyList<ScheduleSegment<TKey>>> all)
         {
             Element list = Column().For(all, KeyOf, HiddenItem);
-            _tree.SetPartAccessibility(
-                list.Node,
-                new AccessibilityInfo
-                {
-                    Role = SemanticsRole.List,
-                    Name = Format("yMMMMEEEEd", date),
-                    Live = SemanticsLive.Off,
-                }
-            );
+            _tree.SetPartAccessibility(list.Node, new AccessibilityInfo { Role = SemanticsRole.List, Name = Format("yMMMMEEEEd", date) });
             return _dress.Popup?.Invoke(list) ?? list;
         }
 
@@ -422,15 +412,7 @@ public static partial class Primitive
             {
                 PrimitiveStrings strings = _strings.Get();
                 string name = strings.CalendarDayLabel(Format("yMMMMEEEEd", date), strings.ScheduleCountLabel(segments.Get().Count));
-                _tree.SetPartAccessibility(
-                    list.Node,
-                    new AccessibilityInfo
-                    {
-                        Role = SemanticsRole.List,
-                        Name = name,
-                        Live = SemanticsLive.Off,
-                    }
-                );
+                _tree.SetPartAccessibility(list.Node, new AccessibilityInfo { Role = SemanticsRole.List, Name = name });
             });
             Element now = Box().HitTestVisible(false);
             _tree.SetPartAccessibility(now.Node, new AccessibilityInfo { Excluded = true });
@@ -601,20 +583,13 @@ public static partial class Primitive
             _tree.SetStyle(node, style with { Position = Position.Absolute, Inset = inset, Width = width, Height = height });
         }
 
-        // The schedule is a grid named by the days shown, and its name is read as they change, as a calendar's month is.
+        // The schedule is a grid named by the days shown. It is no live region: Narrator reads every node under a live one, here all
+        // the appointments, as its name changes (Issue #1933). A text that shows the days reads them, as the theme's bar does.
         private void DescribeRoot()
         {
             IReadOnlyList<DateOnly> dates = _dates.Get();
             string name = ScheduleTitle(_view.Get(), _date.Get(), dates, _locale.Get(), "yMMMMEEEEd");
-            _tree.SetPartAccessibility(
-                _root,
-                new AccessibilityInfo
-                {
-                    Role = SemanticsRole.Grid,
-                    Name = name,
-                    Live = SemanticsLive.Polite,
-                }
-            );
+            _tree.SetPartAccessibility(_root, new AccessibilityInfo { Role = SemanticsRole.Grid, Name = name });
         }
 
         // The index of the slot's day: its own, else today, else the first day.
@@ -642,7 +617,6 @@ public static partial class Primitive
                 {
                     Role = SemanticsRole.GridCell,
                     Name = _strings.Get().CalendarDayLabel(time, Format("yMMMMEEEEd", dates[day])),
-                    Live = SemanticsLive.Off,
                 }
             );
         }
