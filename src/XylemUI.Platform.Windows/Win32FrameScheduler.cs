@@ -7,9 +7,15 @@ using static TerraFX.Interop.Windows.Windows;
 namespace XylemUI.Platform.Windows;
 
 /// <summary>
-/// The Win32 frame clock that <see cref="Win32MessageLoop"/> waits on together with the message queue (design §2.11).
+/// The frame scheduler of one window, with the Win32 frame clock that <see cref="Win32MessageLoop"/> waits on together with the
+/// message queue and the other windows' (design §2.11; §6.0.1, "フレームの段").
 /// </summary>
 /// <remarks>
+/// <para>
+/// Everything here is the window's own: the callback, the clock, the count of presents, and the two timers. A timer shared by the
+/// windows would run every window every 16 ms while one of them does not present. <see cref="Win32FrameClocks"/> gathers what the
+/// windows wait for.
+/// </para>
 /// <para>
 /// With a swap chain, the clock is its frame latency waitable object (<see cref="SetFrameClock(HANDLE)"/>, S7): it is signaled when the
 /// swap chain can take the next frame, so frames follow the display. Before a swap chain exists, it is a high-resolution
@@ -143,6 +149,7 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
     // statistics count a refresh after that, the next frame waits a period from it (design §2.11, row R9).
     private bool _afterAtOnce;
     private long _atOnceAt;
+    private bool _disposed;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Win32FrameScheduler"/> class with its high-resolution timer as the clock.
@@ -177,8 +184,14 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
         : UsesTimer ? _timer
         : _swapChainClock;
 
-    /// <summary>Gets how long the loop waits on <see cref="WaitHandle"/> before it runs the pending frame anyway.</summary>
-    public uint WaitTimeoutMilliseconds => _lateWaiting || UsesTimer ? INFINITE : SwapChainWaitTimeoutMilliseconds;
+    /// <summary>
+    /// Gets the counter value at which the loop runs the pending frame although <see cref="WaitHandle"/> was not signaled: set when
+    /// the loop starts to wait for the swap chain's object (<see cref="StartWait"/>), 0 without a wait for it. A timer needs none.
+    /// </summary>
+    internal long WaitDeadline { get; private set; }
+
+    /// <summary>Gets the loop's schedulers that this one is of; <see langword="null"/> for one no loop waits for, in the tests.</summary>
+    internal Win32FrameClocks? Clocks { get; init; }
 
     /// <summary>Gets the number of frames run because the wait on the swap chain's object timed out, for the benchmarks.</summary>
     internal long ClockTimeouts { get; private set; }
@@ -240,6 +253,7 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
         UiThread.VerifyAccess();
         StopTimer();
         StopLateStart();
+        WaitDeadline = 0;
         _swapChainClock = waitableObject;
         _lastRefresh = waitableObject == HANDLE.NULL ? null : lastRefresh;
         _nominalPeriod = Stopwatch.Frequency / (refreshRate > 0 ? refreshRate : 60);
@@ -263,6 +277,13 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
     {
         ArgumentNullException.ThrowIfNull(callback);
         UiThread.VerifyAccess();
+
+        // A callback that closed its window can still ask for the next frame: no loop would run it, and the timers are closed.
+        if (_disposed)
+        {
+            return;
+        }
+
         if (_pending is null)
         {
             _requestedFromIdle = !_inCallback;
@@ -280,6 +301,7 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
     {
         UiThread.VerifyAccess();
         _pending = null;
+        WaitDeadline = 0;
         StopTimer();
         StopLateStart();
     }
@@ -328,17 +350,39 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
     }
 
     /// <summary>
-    /// Stops the clock and closes the timers; the second time does nothing.
+    /// Tells the scheduler that the loop waits for its pending frame from <paramref name="now"/> on, if it did not already.
+    /// </summary>
+    /// <param name="now">The counter now.</param>
+    /// <returns>The deadline of the wait (<see cref="WaitDeadline"/>); <see cref="long.MaxValue"/> for a wait on a timer.</returns>
+    internal long StartWait(long now)
+    {
+        if (_lateWaiting || UsesTimer)
+        {
+            WaitDeadline = 0;
+            return long.MaxValue;
+        }
+
+        if (WaitDeadline == 0)
+        {
+            WaitDeadline = now + (SwapChainWaitTimeoutMilliseconds * Stopwatch.Frequency / 1000);
+        }
+
+        return WaitDeadline;
+    }
+
+    /// <summary>
+    /// Drops the pending frame, takes the scheduler out of the loop's wait, and closes the timers. A second call does nothing.
     /// </summary>
     public void Dispose()
     {
-        if (_timer == HANDLE.NULL)
+        if (_disposed)
         {
             return;
         }
 
-        StopTimer();
-        StopLateStart();
+        CancelFrame();
+        _disposed = true;
+        Clocks?.Remove(this);
         _ = CloseHandle(_timer);
         _ = CloseHandle(_lateTimer);
 
@@ -353,6 +397,8 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
     /// <param name="waitResult"><c>WAIT_OBJECT_0</c> when the handle was signaled, <c>WAIT_TIMEOUT</c> when the wait timed out.</param>
     internal void RunFrame(uint waitResult)
     {
+        WaitDeadline = 0;
+
         // The late start's timer came: the signal for this frame was taken when the wait began.
         if (_lateWaiting)
         {
@@ -411,8 +457,9 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
     /// </summary>
     internal void RunFrame()
     {
-        // A frame run while the late start waits (a window's timer in an OS loop, RunPendingFrame) uses the signal that wait took.
+        // A frame run while the late start waits (a window's timer in an OS loop, RunPendingFrames) uses the signal that wait took.
         StopLateStart();
+        WaitDeadline = 0;
         Action? callback = _pending;
         _pending = null;
         if (callback is not null)

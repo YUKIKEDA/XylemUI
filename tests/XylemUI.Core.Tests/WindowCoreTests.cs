@@ -1800,6 +1800,71 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             Assert.Equal(expected, seen);
         });
 
+    /// <summary>
+    /// The root scope of a window belongs to the app's root scope, also when the window is mounted inside another scope, as a window
+    /// opened from a button's handler is; the scope that was current is current again after (design §6.0.1, "Scope の持ち主とアプリの
+    /// 根").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app, and a connected core.
+    ///
+    /// Steps:
+    /// - Mount the core inside a scope of its own that provides a value of a context; the root function reads the context.
+    ///   Read whether that scope is current after the mount. Dispose it, then the app.
+    ///
+    /// Expected:
+    /// - The parent of the window's root scope is the app's. The root function read the context's default, not the opener's
+    ///   value.
+    /// - The opener's scope is current after the mount. The window's root scope is alive after the opener's scope is disposed, and
+    ///   not after the app is.
+    /// </remarks>
+    [Fact]
+    public void Mount_PutsTheRootScopeUnderTheApps_WhereverItIsCalled() =>
+        ui.Invoke(() =>
+        {
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            using var app = new AppCore("WindowCoreTests");
+            var key = new Context<string>("default");
+            (WindowCore core, _) = Connected(atlas);
+            string? read = null;
+            ScopeHandle current = default;
+            ScopeHandle within = default;
+            Element Open()
+            {
+                within = Scope.Current;
+                core.Mount(
+                    () =>
+                    {
+                        read = key.Use();
+                        return Box();
+                    },
+                    null,
+                    default,
+                    "WindowCoreTests",
+                    new Size(200, 100),
+                    1
+                );
+                current = Scope.Current;
+                return default;
+            }
+
+            ScopeHandle opener = Scope.Create(() => _ = key.Provide("opener", Open));
+            ScopeHandle root = core.RootScope;
+            bool underApp = Scope.Get(root.Value).Parent == app.RootScope.Value;
+            Scope.Dispose(opener);
+            bool aliveAfterOpener = Scope.IsAlive(root);
+            app.Dispose();
+            bool aliveAfterApp = Scope.IsAlive(root);
+            core.DisposeRoot();
+
+            Assert.True(underApp);
+            Assert.Equal("default", read);
+            Assert.Equal(within, current);
+            Assert.True(aliveAfterOpener);
+            Assert.False(aliveAfterApp);
+        });
+
     // A core with no text, made with the settings given or settings of its own, and connected to a window that shows, whose target
     // and scheduler count. The atlas is the test's: the core is not disposed here.
     private static (WindowCore Core, FakeWindow Window) Connected(
