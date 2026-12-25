@@ -27,7 +27,7 @@ internal static class SeveralWindows
         {
             for (int i = 0; i < count; i++)
             {
-                if (!SpinWait.SpinUntil(static () => StatedShaders.Compiling == 0, TimeSpan.FromMinutes(1)))
+                if (!SpinWait.SpinUntil(static () => ThreadedShaders.Compiling == 0, TimeSpan.FromMinutes(1)))
                 {
                     throw new TimeoutException("A thread still compiles a shader after a minute.");
                 }
