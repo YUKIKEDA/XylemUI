@@ -19,7 +19,8 @@ namespace XylemUI.E2E;
 // 50 boxes, which a press looks up for a long press's handler, and under a long press's handler, whose timer each press starts and
 // each release stops (row I2, design §7, "Gestures"). A touch's drag moves the wheel's
 // scroll container 1 pixel up and down by turns; a fling's frame moves a container 100,000 high one step of a fling at 8,000 pixels a
-// second; and a frame reads its time from the system's clock (row I1b). The text field's typing, word move, blink, and drag are in
+// second; and a frame reads its time from the system's clock (row I1b). The wheel's container also lets its content zoom, at 1.5:
+// a wheel scrolls it, a wheel with Ctrl zooms it out and in by turns, and a frame steps the factor's flow after a pinch (row I2). The text field's typing, word move, blink, and drag are in
 // TextFieldCost (row P02b). A group's hover change (row P02d5, design §2.13, "親の状態に従う子の見た目") moves between two leaves that
 // are state groups' marks with no look of their own, over their padding, each holding a child with a group hovered look; its control
 // is the same move between leaves with a hovered look of their own. Both count the leaves' enters, so that each move is checked to
@@ -90,6 +91,15 @@ internal static class InputCost
         using (var fling = new WheelScroll(100_000))
         {
             report.Number("us_per_fling_frame_p50", Median(21, fling.TimeFling));
+        }
+
+        // The same container letting its content zoom, at 1.5 (row I2): a wheel that scrolls it, the wheel with Ctrl that zooms it,
+        // and a frame's step of the factor's flow after a pinch.
+        using (var zoomed = new WheelScroll(zoom: true))
+        {
+            report.Number("us_per_wheel_zoom_box_p50", Median(21, zoomed.Time));
+            report.Number("us_per_ctrl_wheel_zoom_p50", Median(21, zoomed.TimeCtrlWheel));
+            report.Number("us_per_zoom_fling_frame_p50", Median(21, zoomed.TimeZoomFling));
         }
 
         report.Number("us_per_frame_time_read_p50", Median(21, TimeFrameClock));
@@ -417,7 +427,10 @@ internal static class InputCost
         private readonly WindowInput _input;
         private readonly ScrollState _state;
 
-        public WheelScroll(float height = 3_000)
+        // The time of the pinches of TimeZoomFling, which goes on from one to the next so that each one's speed is its own.
+        private double _clock;
+
+        public WheelScroll(float height = 3_000, bool zoom = false)
         {
             var tree = new UiTree();
             NodeHandle root = tree.CreateNode(new LayoutStyle { OverflowY = Overflow.Scroll });
@@ -429,20 +442,80 @@ internal static class InputCost
             frames.Resize(new Size(400, 300), 1);
             _input = new WindowInput(tree, frames, new NoPlatform());
             _state = tree.ScrollStateFor(root);
+            if (zoom)
+            {
+                tree.SetZoom(root, 0.5f, 4);
+                _state.ZoomTo(1.5f, System.Numerics.Vector2.Zero);
+            }
         }
 
         // The microseconds of one wheel that moves the position. Wheels as many before, unmeasured.
         public double Time()
         {
-            Turn();
+            Turn(KeyModifiers.None);
             long start = Stopwatch.GetTimestamp();
-            Turn();
+            Turn(KeyModifiers.None);
             double microseconds = Stopwatch.GetElapsedTime(start).TotalMicroseconds / InputCost.Moves;
             if (_state.OffsetValue.Y != 0)
             {
                 throw new InvalidOperationException($"The wheels left the position at {_state.OffsetValue.Y}.");
             }
 
+            return microseconds;
+        }
+
+        // The microseconds of one wheel with Ctrl that zooms the container about (5, 5), out and in by turns, which moves the position
+        // too. Wheels as many before, unmeasured.
+        public double TimeCtrlWheel()
+        {
+            Turn(KeyModifiers.Control);
+            long start = Stopwatch.GetTimestamp();
+            Turn(KeyModifiers.Control);
+            double microseconds = Stopwatch.GetElapsedTime(start).TotalMicroseconds / InputCost.Moves;
+            if (Math.Abs(_state.ZoomValue - 1.5f) > 0.001f)
+            {
+                throw new InvalidOperationException($"The wheels left the factor at {_state.ZoomValue}.");
+            }
+
+            _state.ZoomTo(1.5f, System.Numerics.Vector2.Zero);
+            _state.ScrollTo(default);
+            return microseconds;
+        }
+
+        // The microseconds of one frame's step of the factor's flow after a pinch released at a scale of 20 a second, 0.01 ms apart
+        // so that it does not end. Steps as many before, unmeasured.
+        public double TimeZoomFling()
+        {
+            double t = _clock += 10_000;
+            Finger(PointerInputKind.Down, 1, 100, t);
+            Finger(PointerInputKind.Down, 2, 200, t);
+            Finger(PointerInputKind.Move, 2, 220, t + 10);
+            Finger(PointerInputKind.Move, 1, 80, t + 20);
+            Finger(PointerInputKind.Move, 2, 240, t + 30);
+            Finger(PointerInputKind.Up, 2, 240, t + 30);
+            Finger(PointerInputKind.Leave, 2, 240, t + 30);
+            Finger(PointerInputKind.Up, 1, 80, t + 30);
+            Finger(PointerInputKind.Leave, 1, 80, t + 30);
+            var time = TimeSpan.FromMilliseconds(t + 30);
+            for (int i = 0; i < InputCost.Moves; i++)
+            {
+                time += TimeSpan.FromMilliseconds(0.01);
+                _ = _input.AdvanceFlings(time);
+            }
+
+            long start = Stopwatch.GetTimestamp();
+            for (int i = 0; i < InputCost.Moves; i++)
+            {
+                time += TimeSpan.FromMilliseconds(0.01);
+                if (!_input.AdvanceFlings(time))
+                {
+                    throw new InvalidOperationException("The factor's flow ended.");
+                }
+            }
+
+            double microseconds = Stopwatch.GetElapsedTime(start).TotalMicroseconds / InputCost.Moves;
+            _state.ZoomTo(1.5f, System.Numerics.Vector2.Zero);
+            _state.ScrollTo(default);
             return microseconds;
         }
 
@@ -583,13 +656,37 @@ internal static class InputCost
             );
         }
 
-        private void Turn()
+        private void Turn(KeyModifiers modifiers)
         {
             for (int i = 0; i < InputCost.Moves; i++)
             {
                 var delta = new System.Numerics.Vector2(0, (i & 1) == 0 ? 50 : -50);
-                _input.Handle(new PointerInput(PointerInputKind.Wheel, 5, 5, PointerButton.None, 0, 0, 0, TimeSpan.Zero, PointerType.Mouse, delta));
+                _input.Handle(
+                    new PointerInput(PointerInputKind.Wheel, 5, 5, PointerButton.None, 0, modifiers, 0, TimeSpan.Zero, PointerType.Mouse, delta)
+                );
             }
+        }
+
+        // A touch of a pinch on the container's line y = 150, at x.
+        private void Finger(PointerInputKind kind, int id, int x, double milliseconds)
+        {
+            bool down = kind is PointerInputKind.Down or PointerInputKind.Move;
+            _input.Handle(
+                new PointerInput(
+                    kind,
+                    x,
+                    150,
+                    kind is PointerInputKind.Down or PointerInputKind.Up ? PointerButton.Left : PointerButton.None,
+                    down ? PointerButtons.Left : PointerButtons.None,
+                    0,
+                    kind is PointerInputKind.Down or PointerInputKind.Up ? 1 : 0,
+                    TimeSpan.FromMilliseconds(milliseconds),
+                    PointerType.Touch,
+                    PointerId: id,
+                    IsPrimary: id == 1,
+                    Pressure: down ? 0.5f : 0
+                )
+            );
         }
     }
 

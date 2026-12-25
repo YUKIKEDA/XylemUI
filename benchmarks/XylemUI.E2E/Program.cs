@@ -418,6 +418,7 @@ int RunFrames(bool wmSize)
             noText: args.Contains("--no-text"),
             hover: args.Contains("--hover"),
             scroll: args.Contains("--scroll"),
+            zoom: args.Contains("--zoom"),
             bars: args.Contains("--bars"),
             avatars: Option("--avatars", 0),
             list: Array.IndexOf(args, "--list") is int listAt and >= 0 && listAt + 1 < args.Length ? args[listAt + 1] : string.Empty,
