@@ -127,14 +127,14 @@ internal sealed class HeadlessTarget(HeadlessRenderer? renderer) : IRenderTarget
     }
 
     /// <inheritdoc/>
-    public void MeasureGpu(bool measure) => inner?.MeasureGpu(measure);
+    public void MeasureGpu(bool measure) => renderer?.Target.MeasureGpu(measure);
 
     /// <inheritdoc/>
     public bool TryReadGpu(out int draw, out double milliseconds)
     {
         draw = 0;
         milliseconds = 0;
-        return inner is not null && inner.TryReadGpu(out draw, out milliseconds);
+        return renderer is not null && renderer.Target.TryReadGpu(out draw, out milliseconds);
     }
 }
 
