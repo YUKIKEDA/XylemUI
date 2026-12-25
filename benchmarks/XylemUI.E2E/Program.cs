@@ -593,6 +593,7 @@ return SceneErrors.Finish(
         ),
         "hit-region" => HitCost.Run(),
         "nchittest" => StaThread.Run(() => NcHitTestCost.Run(Option("--calls", 10_000), args.Contains("--warp"), args.Contains("--fluent"))),
+        "push-move" => HitCost.RunMoves(),
         "segment" => SegmentCost.Run(),
         "record-text" => RecordTextScene.Run(),
         "number-format" => NumberFormatCost.Run(Option("--calls", 200_000)),
