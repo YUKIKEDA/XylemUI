@@ -12,24 +12,31 @@ internal static class Program
     private static Signal<int>? _child;
     private static object? _typed;
 
-    public static Task Main() =>
-        HeadlessSession.Run(async () =>
+    // The file the test names, to which each line also goes: it shows what the app did when dotnet watch's output does not.
+    private static readonly string? Log = Environment.GetEnvironmentVariable("XYLEMUI_WATCHED_LOG");
+
+    public static Task Main()
+    {
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Write($"watched: unhandled {e.ExceptionObject}");
+        Write("watched: main");
+        return HeadlessSession.Run(async () =>
         {
             HeadlessApp app = await HeadlessApp.StartAsync(Root);
             _count!.Set(5);
             _child!.Set(6);
             ((Signal<int>)_typed!).Set(8);
-            Console.WriteLine("watched: ready");
+            Write("watched: ready");
             while (true)
             {
                 await Task.Delay(50);
                 _ = app.PumpAndSettle();
                 foreach (ErrorReport report in HeadlessSession.TakeExceptions())
                 {
-                    Console.WriteLine($"watched: reported {report.Exception}");
+                    Write($"watched: reported {report.Exception}");
                 }
             }
         });
+    }
 
     private static Element Root()
     {
@@ -46,7 +53,7 @@ internal static class Program
         // label: begin
         Func<string> label = () => "first";
         // label: end
-        Console.WriteLine($"watched: root label={label()} count={count.Get()} child={_child.Get()} added={added} typed={typed.Get()} mark={Mark()}");
+        Write($"watched: root label={label()} count={count.Get()} child={_child.Get()} added={added} typed={typed.Get()} mark={Mark()}");
         return Box();
     }
 
@@ -56,6 +63,15 @@ internal static class Program
         // child: begin
         // child: end
         return child;
+    }
+
+    private static void Write(string line)
+    {
+        Console.WriteLine(line);
+        if (Log is not null)
+        {
+            File.AppendAllText(Log, line + Environment.NewLine);
+        }
     }
 
     // mark: begin

@@ -88,12 +88,35 @@ public sealed class WatchTests
                 next.Contains("label=second count=5 child=6 added=7 typed=first mark=2", StringComparison.Ordinal),
                 "The root's line after the edit was not the expected one:\n" + watch.Output
             );
+            TestContext.Current.TestOutputHelper?.WriteLine(watch.Written);
             Assert.True(watch.ReadyCount == 1, "The app was started again:\n" + watch.Output);
             Assert.DoesNotContain("watched: reported", watch.Output, StringComparison.Ordinal);
         }
         finally
         {
-            Directory.Delete(folder, recursive: true);
+            Remove(folder);
+        }
+    }
+
+    // The file the watched app writes its lines to.
+    private static string LogOf(string folder) => folder + ".log";
+
+    // The folder and the app's file, once the ended processes let go of them; what is still held is left in the temporary folder, so
+    // that the test's own failure is the one reported.
+    private static void Remove(string folder)
+    {
+        for (int attempt = 0; attempt < 20; attempt++)
+        {
+            try
+            {
+                File.Delete(LogOf(folder));
+                Directory.Delete(folder, recursive: true);
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(500);
+            }
         }
     }
 
@@ -215,6 +238,7 @@ public sealed class WatchTests
     private sealed class Watch : IDisposable
     {
         private readonly Process _process;
+        private readonly string _log;
         private readonly Lock _gate = new();
         private readonly StringBuilder _output = new();
         private readonly List<string> _lines = [];
@@ -230,7 +254,9 @@ public sealed class WatchTests
                 RedirectStandardError = true,
                 UseShellExecute = false,
             };
-            foreach (string argument in new[] { "watch", "run", "--non-interactive" })
+
+            // Verbose: what dotnet watch did after the build, when the app's lines do not come.
+            foreach (string argument in new[] { "watch", "--verbose", "run", "--non-interactive" })
             {
                 start.ArgumentList.Add(argument);
             }
@@ -247,6 +273,10 @@ public sealed class WatchTests
             start.Environment["DOTNET_NOLOGO"] = "1";
             start.Environment["DOTNET_WATCH_SUPPRESS_EMOJIS"] = "1";
             start.Environment["DOTNET_WATCH_SUPPRESS_LAUNCH_BROWSER"] = "1";
+
+            // Beside the folder, not in it: a new file in the folder makes dotnet watch load the projects again.
+            _log = LogOf(folder);
+            start.Environment["XYLEMUI_WATCHED_LOG"] = _log;
             _process = new Process { StartInfo = start };
             _process.OutputDataReceived += (_, e) => Add(e.Data);
             _process.ErrorDataReceived += (_, e) => Add(e.Data);
@@ -265,6 +295,11 @@ public sealed class WatchTests
                 }
             }
         }
+
+        // dotnet watch's output, then what the app wrote to its own file: no file means the app's Main did not run.
+        public string Written =>
+            $"dotnet watch wrote:\n{Output}\n"
+            + (File.Exists(_log) ? $"The app wrote to {_log}:\n{File.ReadAllText(_log)}" : $"The app did not start: {_log} does not exist.");
 
         public int ReadyCount
         {
@@ -300,7 +335,7 @@ public sealed class WatchTests
                             || line.Contains("Fix the error to continue", StringComparison.Ordinal)
                         )
                         {
-                            Assert.Fail($"dotnet watch's build failed while the test waited for \"{prefix}\". dotnet watch wrote:\n{Output}");
+                            Assert.Fail($"dotnet watch's build failed while the test waited for \"{prefix}\". {Written}");
                         }
                     }
                 }
@@ -308,7 +343,7 @@ public sealed class WatchTests
                 TimeSpan left = limit - Stopwatch.GetElapsedTime(start);
                 if (left <= TimeSpan.Zero || _process.HasExited)
                 {
-                    Assert.Fail($"No line starting with \"{prefix}\" within {limit} (exited: {_process.HasExited}). dotnet watch wrote:\n{Output}");
+                    Assert.Fail($"No line starting with \"{prefix}\" within {limit} (exited: {_process.HasExited}). {Written}");
                 }
 
                 _ = await _arrived.WaitAsync(left < TimeSpan.FromSeconds(1) ? left : TimeSpan.FromSeconds(1), cancel);
