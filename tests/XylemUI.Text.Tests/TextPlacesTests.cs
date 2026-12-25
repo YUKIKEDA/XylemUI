@@ -332,7 +332,7 @@ public sealed class TextPlacesTests(UiThreadFixture ui) : IDisposable
     /// <remarks>
     /// Preconditions:
     /// - A box whose draw function draws a kept layout and a new one of the same text at one place, laid out in 70 logical pixels: "n n"
-    ///   takes one line, and "n n n n n n n n" several.
+    ///   takes one line, and "n n nnnn n n nnnn" several of different widths.
     ///
     /// Steps:
     /// - Draw 3 frames with the text at its start, 3 justified, and 3 at its start again.
@@ -345,7 +345,7 @@ public sealed class TextPlacesTests(UiThreadFixture ui) : IDisposable
     /// <param name="moves">Whether justifying moves its glyphs.</param>
     [Theory]
     [InlineData("n n", false)]
-    [InlineData("n n n n n n n n", true)]
+    [InlineData("n n nnnn n n nnnn", true)]
     public void ChangedAlignment_DrawsWhatANewLayoutDraws(string text, bool moves) =>
         ui.Invoke(() =>
         {
