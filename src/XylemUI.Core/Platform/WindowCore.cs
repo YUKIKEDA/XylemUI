@@ -476,7 +476,11 @@ internal sealed class WindowCore : IDisposable
         UiTree.Current = Tree;
         try
         {
-            ReactiveRuntime.Batch(() => HotReloadPlaces.Restore(Tree, Tree.Nodes.GetRef(RootNode).FirstChild, saved));
+            // The scroll first, and a frame that makes the rows of a virtualized list there; then the focus and the caret, which may
+            // be in such a row.
+            ReactiveRuntime.Batch(() => HotReloadPlaces.RestoreScrolls(Tree, Tree.Nodes.GetRef(RootNode).FirstChild, saved));
+            Frames.RunFrame();
+            ReactiveRuntime.Batch(() => HotReloadPlaces.RestoreFocusAndStates(Tree, Tree.Nodes.GetRef(RootNode).FirstChild, saved));
         }
         finally
         {

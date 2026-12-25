@@ -426,6 +426,66 @@ public sealed class HotReloadTests
     }
 
     /// <summary>
+    /// In a virtualized list scrolled down, the focus and the caret of a row that shows go back to that row: it is made at the scroll
+    /// position put back.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A headless window whose root is a list of 100 px high showing, of 100 items, only the rows that show: each
+    ///   row a text field of 20 px high holding "row" and its number. The list is scrolled by 1000 px; the field of row 52 has the
+    ///   focus and the selection from 1 to 2.
+    ///
+    /// Steps:
+    /// - Rebuild; pump.
+    ///
+    /// Expected:
+    /// - The list's position is 1000 px; the focused node is the new field of row 52; its selection is from 1 to 2.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Rebuild_PutsTheFocusAndCaretBack_InAVirtualizedRowScrolledTo()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        var texts = new Signal<string>[100];
+        for (int i = 0; i < texts.Length; i++)
+        {
+            texts[i] = Signal.Create("row" + i);
+        }
+
+        IReadOnlyList<int> numbers = [.. Enumerable.Range(0, 100)];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(200)
+                .Height(100)
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+                .TestId("list")
+                .VirtualFor(
+                    new Signal<IReadOnlyList<int>>(numbers, null),
+                    static i => i,
+                    item => TextField(texts[item.Get()]).Height(20).TestId("field" + item.Get())
+                )
+        );
+        _ = app.PumpAndSettle();
+        app.Tree.ScrollStateOf(app.Find("list").Node)!.ScrollTo(new System.Numerics.Vector2(0, 1000));
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(app.Find("field52")));
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Home);
+        _ = app.Keyboard.Press(Key.Right);
+        _ = app.Keyboard.Press(Key.Right, KeyModifiers.Shift);
+        _ = app.PumpAndSettle();
+        TextSelection before = SelectionOf(app);
+
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(new TextSelection(1, 2), before);
+        Assert.Equal(1000, app.Tree.ScrollOffsetOf(app.Find("list").Node).Y);
+        Assert.Equal(app.Find("field52").Node, app.Tree.Focus.Focused);
+        Assert.Equal(new TextSelection(1, 2), SelectionOf(app));
+    }
+
+    /// <summary>
     /// The focus in a row of a list goes back to the row of the same item when the edit moved it to another place.
     /// </summary>
     /// <remarks>

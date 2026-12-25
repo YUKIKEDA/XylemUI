@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -87,27 +88,39 @@ internal static class HotReloadPlaces
     }
 
     /// <summary>
-    /// Puts the values back at their places under the rebuilt root's node: the focus, then the scroll positions (a focus that brings
-    /// its node into view does not move them), then the nodes' own state. A place that has no node, or a node of another kind, is
-    /// left as the rebuild made it.
+    /// Puts the scroll positions back at their places under the rebuilt root's node, before the frame that makes the rows of a
+    /// virtualized list at them: the focus and the caret of a row that was scrolled to are put back after that frame. A place that
+    /// has no node, or a node that does not scroll, is left as the rebuild made it.
     /// </summary>
     /// <param name="tree">The window's tree.</param>
     /// <param name="root">The rebuilt root's node.</param>
     /// <param name="saved">What <see cref="Save"/> read before the rebuild.</param>
-    internal static void Restore(UiTree tree, NodeHandle root, Saved saved)
+    internal static void RestoreScrolls(UiTree tree, NodeHandle root, Saved saved)
     {
         Dictionary<NodeHandle, Row> rows = Rows.GetOrCreateValue(tree);
-        if (saved.Focus is { } focus && Find(tree, rows, root, focus) is { IsNone: false } focused && tree.Focus.CanFocus(focused))
-        {
-            _ = tree.Focus.Focus(focused);
-        }
-
         foreach ((Step[] place, Vector2 offset) in saved.Scrolls)
         {
             if (Find(tree, rows, root, place) is { IsNone: false } node && tree.ScrollStateOf(node) is { } scroll)
             {
                 scroll.MoveTo(offset, ScrollSource.App);
             }
+        }
+    }
+
+    /// <summary>
+    /// Puts the focus and the nodes' own state back at their places under the rebuilt root's node, after the frame that followed
+    /// <see cref="RestoreScrolls"/>; then the scroll positions again, so that a focus or a caret that brings its node into view does
+    /// not move them. A place that has no node, or a node of another kind, is left as the rebuild made it.
+    /// </summary>
+    /// <param name="tree">The window's tree.</param>
+    /// <param name="root">The rebuilt root's node.</param>
+    /// <param name="saved">What <see cref="Save"/> read before the rebuild.</param>
+    internal static void RestoreFocusAndStates(UiTree tree, NodeHandle root, Saved saved)
+    {
+        Dictionary<NodeHandle, Row> rows = Rows.GetOrCreateValue(tree);
+        if (saved.Focus is { } focus && Find(tree, rows, root, focus) is { IsNone: false } focused && tree.Focus.CanFocus(focused))
+        {
+            _ = tree.Focus.Focus(focused);
         }
 
         if (States.TryGetValue(tree, out Dictionary<NodeHandle, IKeptNodeState>? states))
@@ -124,6 +137,8 @@ internal static class HotReloadPlaces
                 }
             }
         }
+
+        RestoreScrolls(tree, root, saved);
     }
 
     // The steps from the root's node down to the node: a row's node by its item's key, any other node by its order under its parent.
@@ -223,14 +238,40 @@ internal static class HotReloadPlaces
     /// </summary>
     /// <param name="Index">The order under the parent; -1 for a row.</param>
     /// <param name="Row">The row's item.</param>
-    internal readonly record struct Step(int Index, Row Row);
+    internal readonly record struct Step(int Index, Row Row)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Step";
+            }
+
+            var text = RecordText.Begin("Step");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 
     /// <summary>
     /// A row's item: its key and the copy of the items it is in.
     /// </summary>
     /// <param name="Key">The item's key.</param>
     /// <param name="Copy">The copy of the items; 0 outside a ring.</param>
-    internal readonly record struct Row(object? Key, int Copy);
+    internal readonly record struct Row(object? Key, int Copy)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Row";
+            }
+
+            var text = RecordText.Begin("Row");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 }
 
 /// <summary>
