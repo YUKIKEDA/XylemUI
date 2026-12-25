@@ -151,6 +151,48 @@ public sealed class StateVisibilityTests
     }
 
     /// <summary>
+    /// When the window stops being active, the focused button its row's focus-within look shows is hidden with the focus states, and
+    /// keeps the focus, as every focused node does (design §7, "The window's activation"); when the window is active again, it takes
+    /// the states back and is shown.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a focusable box "before" and a row holding a button hidden, with the group focus-within look
+    ///   <c>Visibility = Visible</c>.
+    ///
+    /// Steps:
+    /// - Focus "before"; Tab to the button; settle. Make the window inactive; settle; read the focus and whether the button is hidden.
+    ///   Make it active again; settle; read them again.
+    ///
+    /// Expected:
+    /// - Inactive: the focus on the button, which is hidden. Active: the focus on the button, which is shown.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task GroupFocusWithin_InactiveWindow_HidesTheButton_AndKeepsItsFocus()
+    {
+        var key = new StateGroup();
+        Element before = default;
+        Element button = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(before = FocusableBox(), Row(key, button = Button().GroupFocusWithin(key, Shown)))
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(before);
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+
+        app.SetActive(false);
+        _ = app.PumpAndSettle();
+        (NodeHandle, bool) inactive = (app.Tree.Focus.Focused, Hidden(app, button));
+        app.SetActive(true);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((button.Node, true), inactive);
+        Assert.Equal((button.Node, false), (app.Tree.Focus.Focused, Hidden(app, button)));
+    }
+
+    /// <summary>
     /// A hidden node that its own focused look shows stays in the order of Tab and is shown while focused; a hidden node that only a
     /// hovered look shows is passed over by Tab, and cannot be given the focus.
     /// </summary>

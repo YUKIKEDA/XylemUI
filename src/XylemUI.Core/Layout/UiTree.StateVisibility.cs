@@ -152,8 +152,9 @@ internal sealed partial class UiTree
         ItemsChanged(Nodes.GetRef(node).Parent);
 
         // The focus goes where it goes from a removed node: nowhere, so the keys go to the root and the next Tab starts from the first
-        // node (design §7, "Removed, hidden, or disabled").
-        if (invisible)
+        // node (design §7, "Removed, hidden, or disabled"). A node the focus shows keeps it: it is hidden while it has the focus only
+        // when the window stopped being active, which keeps the focused node (design §7, "The window's activation").
+        if (invisible && !TabsWhileHidden(node))
         {
             Focus.Lose(node);
         }
