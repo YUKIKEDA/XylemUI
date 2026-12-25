@@ -41,8 +41,8 @@ public sealed partial class AccessibilityTests
         AccessibilityTextRuns runs = RunsOf(app, field);
         AccessibilityNode run = Assert.Single(runs.Nodes);
         TextRuns.Run shown = runs.Builder[0];
-        Assert.Equal(Assert.Single(runs.Groups), run.Parent);
-        Assert.Equal(runs.Container, runs.Groups[0].Parent);
+        Assert.Empty(runs.Groups);
+        Assert.Equal(runs.Container, run.Parent);
         Assert.Equal("hello world", Encoding.UTF8.GetString(runs.Builder.Value(shown)));
         Assert.Equal([0, 6], runs.Builder.WordStarts(shown).ToArray());
         Assert.True(run.Bounds.Width > 0);
@@ -365,7 +365,7 @@ public sealed partial class AccessibilityTests
             field = TextField(Signal.Create(text), new TextFieldOptions { Multiline = true, MaxLines = 8 }).Width(150)
         );
         _ = app.PumpAndSettle();
-        AccessibilityTree tree = app.AccessibilityTree();
+        _ = app.AccessibilityTree();
         Assert.True(app.Focus(field));
         _ = app.PumpAndSettle();
         string many = string.Concat(Enumerable.Repeat("line\n", 250));
@@ -404,37 +404,66 @@ public sealed partial class AccessibilityTests
             }
 
             _ = app.PumpAndSettle();
-            AccessibilityTextRuns runs = RunsOf(app, field);
-            var whole = new TextRuns();
-            whole.Build(app.Tree.Nodes.GetRef(client.ShownText).Text!, words: true);
-            Assert.Equal((step, whole.Count, whole.Count), (step, runs.Builder.Count, runs.Nodes.Count));
-            Assert.Equal(whole.Count, runs.Nodes.Select(n => n.Id).Distinct().Count());
-            for (int i = 0; i < whole.Count; i++)
-            {
-                TextRuns.Run a = whole[i];
-                TextRuns.Run b = runs.Builder[i];
-                Assert.Equal((step, i, a.Start, a.End, a.Bounds, a.Hash), (step, i, b.Start, b.End, b.Bounds, b.Hash));
-                AccessibilityNode node = runs.Nodes[i];
-                AccessibilityNode group = node.Parent!;
-                Assert.Equal((step, i, a.Bounds.X, a.Bounds.Width), (step, node.TextRunIndex, node.Bounds.X, node.Bounds.Width));
-                Assert.Equal(a.Bounds.Height, node.Bounds.Height);
-                Assert.Equal(a.Bounds.Y, group.Bounds.Y + node.Bounds.Y, 1 / 16f);
-                Assert.Same(group, runs.Groups[runs.GroupOf(i)]);
-                Assert.Same(node, tree.Find(node.Id));
-            }
-
-            Assert.Equal(0, runs.Groups[0].TextRunIndex);
-            for (int g = 0; g < runs.Groups.Count; g++)
-            {
-                Assert.InRange(runs.EndOf(g) - runs.Groups[g].TextRunIndex, 1, 2 * AccessibilityTextRuns.GroupSize);
-                Assert.Same(runs.Groups[g], tree.Find(runs.Groups[g].Id));
-            }
-
+            AccessibilityTextRuns runs = CheckRuns(app, field, $"step {step}");
             mostGroups = Math.Max(mostGroups, runs.Groups.Count);
             leastGroups = Math.Min(leastGroups, runs.Groups.Count);
         }
 
         Assert.True(leastGroups < mostGroups, "No edit made or took away a group.");
+    }
+
+    /// <summary>
+    /// The runs of a field are its container's own children up to 200 of them; one more puts them in groups of 100, a group that gets
+    /// more than 200 is cut, and every run keeps its place in the field.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of many lines, 300 px wide, holding 190 lines of one run each, focused; the tree made.
+    ///
+    /// Steps:
+    /// - Paste 10 lines at line 180, then 1 more; paste 95 lines at line 90, in the first group; paste 10 at line 185, in its second
+    ///   half; take away all but the first 30 lines.
+    ///
+    /// Expected:
+    /// - No groups at 200 lines; then groups that start at 0, 100, and 200; the first holds 195; then it is cut at 100 and 200; at last
+    ///   one group. After each, every run has its place and its parent.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AFieldThatGrows_PutsItsRunsInGroups()
+    {
+        string text = string.Join('\n', Enumerable.Range(0, 190).Select(i => $"line {i:D3}"));
+        Element field = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            field = TextField(Signal.Create(text), new TextFieldOptions { Multiline = true, MaxLines = 8 }).Width(300)
+        );
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        Assert.True(app.Focus(field));
+        ITextInputClient client = app.Tree.TextInputClientOf(field.Node)!;
+
+        Assert.Empty(Paste(180, 10));
+        Assert.Equal([0, 100, 200], Paste(180, 1));
+        Assert.Equal([0, 195, 295], Paste(90, 95));
+        Assert.Equal([0, 100, 200, 205, 305], Paste(185, 10));
+        client.Select(new TextSelection(30 * 9, client.Length));
+        _ = app.Keyboard.Press(Key.Back);
+        Assert.Equal([0], Starts());
+
+        // Every line is 8 characters and its break.
+        int[] Paste(int line, int count)
+        {
+            client.Select(TextSelection.Collapsed(line * 9));
+            app.Clipboard.SetText(string.Concat(Enumerable.Repeat("new line\n", count)));
+            _ = app.Keyboard.Press(Key.V, KeyModifiers.Control);
+            return Starts();
+        }
+
+        int[] Starts()
+        {
+            _ = app.PumpAndSettle();
+            return [.. CheckRuns(app, field, "").Groups.Select(group => group.TextRunIndex)];
+        }
     }
 
     /// <summary>
@@ -519,6 +548,41 @@ public sealed partial class AccessibilityTests
         }
 
         return (all, containers, runs);
+    }
+
+    // The runs of a field, compared with a new build of its whole text: each run's node has its place, its box, and its parent.
+    private static AccessibilityTextRuns CheckRuns(HeadlessApp app, Element field, string step)
+    {
+        AccessibilityTree tree = app.AccessibilityTree();
+        AccessibilityTextRuns runs = RunsOf(app, field);
+        var whole = new TextRuns();
+        whole.Build(app.Tree.Nodes.GetRef(app.Tree.TextInputClientOf(field.Node)!.ShownText).Text!, words: true);
+        Assert.Equal((step, whole.Count, whole.Count), (step, runs.Builder.Count, runs.Nodes.Count));
+        Assert.Equal(whole.Count, runs.Nodes.Select(n => n.Id).Distinct().Count());
+        bool grouped = runs.Groups.Count > 0;
+        for (int i = 0; i < whole.Count; i++)
+        {
+            TextRuns.Run a = whole[i];
+            TextRuns.Run b = runs.Builder[i];
+            Assert.Equal((step, i, a.Start, a.End, a.Bounds, a.Hash), (step, i, b.Start, b.End, b.Bounds, b.Hash));
+            AccessibilityNode node = runs.Nodes[i];
+            Assert.Equal((step, i, a.Bounds.X, a.Bounds.Width), (step, node.TextRunIndex, node.Bounds.X, node.Bounds.Width));
+            Assert.Equal(a.Bounds.Height, node.Bounds.Height);
+            Assert.Same(grouped ? runs.Groups[runs.GroupOf(i)] : runs.Container, node.Parent);
+            Assert.Equal(a.Bounds.Y, (grouped ? node.Parent!.Bounds.Y : 0) + node.Bounds.Y, 1 / 16f);
+            Assert.Same(runs, node.RunsOfField);
+            Assert.Same(node, tree.Find(node.Id));
+        }
+
+        Assert.True(grouped || whole.Count <= 2 * AccessibilityTextRuns.GroupSize, $"{step}: {whole.Count} runs in no group.");
+        for (int g = 0; g < runs.Groups.Count; g++)
+        {
+            Assert.Equal(g == 0, runs.Groups[g].TextRunIndex == 0);
+            Assert.InRange(runs.EndOf(g) - runs.Groups[g].TextRunIndex, 1, 2 * AccessibilityTextRuns.GroupSize);
+            Assert.Same(runs.Groups[g], tree.Find(runs.Groups[g].Id));
+        }
+
+        return runs;
     }
 
     private static AccessibilityTextRuns RunsOf(HeadlessApp app, Element field) =>

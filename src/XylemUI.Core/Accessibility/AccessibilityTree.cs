@@ -2008,10 +2008,10 @@ internal sealed class AccessibilityTree(UiTree tree)
     }
 
     // The text runs of a text field (design §4.4.1, "The shape P02g2 adds", row P02g2): a container node under the field's node, in
-    // the leaf's box, so that a scroll moves the container alone, groups under it, and one run node for each run of the leaf's text. A
-    // run the same as before keeps its node and its id: the runs the same from the start and from the end are kept, those between are written
-    // again in place, and the rest are added or taken away. Returns whether the field's own node changed: its runs made or taken away,
-    // or its selection.
+    // the leaf's box, so that a scroll moves the container alone, groups under it in a long text, and one run node for each run of the
+    // leaf's text. A run the same as before keeps its node and its id: the runs the same from the start and from the end are kept, those
+    // between are written again in place, and the rest are added or taken away. Returns whether the field's own node changed: its runs
+    // made or taken away, or its selection.
     private bool SyncTextRuns(AccessibilityNode node)
     {
         NodeHandle shown =
@@ -2132,7 +2132,7 @@ internal sealed class AccessibilityTree(UiTree tree)
                 all[i] = run;
             }
 
-            GiveToGroup(runs, at, more);
+            first = Math.Min(first, GiveToGroup(runs, at, more));
         }
 
         // The runs on each side of those written again name a new run as the next or the previous on their line.
@@ -2156,6 +2156,12 @@ internal sealed class AccessibilityTree(UiTree tree)
     private void TakeFromGroups(AccessibilityTextRuns runs, int at, int gone)
     {
         List<AccessibilityNode> groups = runs.Groups;
+        if (groups.Count == 0)
+        {
+            Changed(runs.Container);
+            return;
+        }
+
         int before = runs.Nodes.Count + gone;
         int kept = 0;
         for (int i = 0; i < groups.Count; i++)
@@ -2188,14 +2194,20 @@ internal sealed class AccessibilityTree(UiTree tree)
     }
 
     // Gives new runs, whose nodes are in the list, to the group at their place, and cuts the group in groups of GroupSize when it then
-    // holds more than twice as many.
-    private void GiveToGroup(AccessibilityTextRuns runs, int at, int more)
+    // holds more than twice as many; the container's own runs are cut in the same way, as one group. Returns the first run that has
+    // another parent now.
+    private int GiveToGroup(AccessibilityTextRuns runs, int at, int more)
     {
         List<AccessibilityNode> groups = runs.Groups;
         if (groups.Count == 0)
         {
-            groups.Add(MakeGroup(runs, 0));
             Changed(runs.Container);
+            if (runs.Nodes.Count <= 2 * AccessibilityTextRuns.GroupSize)
+            {
+                return at;
+            }
+
+            groups.Add(MakeGroup(runs, 0));
         }
 
         int holder = runs.GroupOf(at);
@@ -2209,7 +2221,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         int count = runs.EndOf(holder) - start;
         if (count <= 2 * AccessibilityTextRuns.GroupSize)
         {
-            return;
+            return at;
         }
 
         // Room for all the new groups at once, as for the runs.
@@ -2224,6 +2236,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         }
 
         Changed(runs.Container);
+        return start;
     }
 
     private AccessibilityNode MakeGroup(AccessibilityTextRuns runs, int start)
@@ -2240,14 +2253,28 @@ internal sealed class AccessibilityTree(UiTree tree)
         return group;
     }
 
-    // Gives the runs of a range, and the others of their groups, their place and their box in their group. A group's box starts at the
-    // top of its first run, so that the runs of a group that moves as a whole keep theirs.
+    // Gives the runs of a range their place, and their box in their group or in the container. A group's box starts at the top of its
+    // first run, so that the runs of a group that moves as a whole keep theirs. The runs of a group outside the range are looked at
+    // when the group is new or its top moved.
     private void PlaceRuns(AccessibilityTextRuns runs, int first, int last)
     {
         // A box in a group is the difference of two places in the field: in a tall field it comes out up to a float's step off each
         // time the group moves (1/64 px at 200,000 px), which alone does not send the run again.
         const float Step = 1 / 32f;
         TextRuns built = runs.Builder;
+        for (int i = first; i < last && runs.Groups.Count == 0; i++)
+        {
+            AccessibilityNode run = runs.Nodes[i];
+            run.Parent = runs.Container;
+            run.TextRunIndex = i;
+            Rect bounds = built[i].Bounds;
+            if (run.Bounds != bounds)
+            {
+                run.Bounds = bounds;
+                Changed(run);
+            }
+        }
+
         for (int g = runs.GroupOf(first); g < runs.Groups.Count && runs.Groups[g].TextRunIndex < last; g++)
         {
             AccessibilityNode group = runs.Groups[g];
@@ -2255,6 +2282,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             int end = runs.EndOf(g);
             float top = built[start].Bounds.Y;
             Rect bottom = built[end - 1].Bounds;
+            bool whole = runs.Nodes[start].Parent != group || group.Bounds.Y != top;
             var box = new Rect(0, top, runs.Container.Bounds.Width, bottom.Y + bottom.Height - top);
             if (group.Bounds != box)
             {
@@ -2262,7 +2290,7 @@ internal sealed class AccessibilityTree(UiTree tree)
                 Changed(group);
             }
 
-            for (int i = start; i < end; i++)
+            for (int i = whole ? start : Math.Max(start, first); i < (whole ? end : Math.Min(end, last)); i++)
             {
                 AccessibilityNode run = runs.Nodes[i];
                 run.Parent = group;

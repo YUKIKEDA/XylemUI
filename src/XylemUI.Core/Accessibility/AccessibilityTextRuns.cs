@@ -45,18 +45,18 @@ internal readonly record struct TextRunSelection(AccessibilityNodeId Anchor, int
 }
 
 /// <summary>
-/// The text runs of a text field's node (design §4.4.1, "The shape P02g2 adds"): the container node, the groups under it, the run
-/// nodes in the text's order, the runs they show, and the selection. It keeps a copy of the text, its fonts, and the layout's
-/// figures the runs were built from, so that a move of the caret alone builds nothing, and an edit only the runs of the paragraphs
-/// it changed.
+/// The text runs of a text field's node (design §4.4.1, "The shape P02g2 adds"): the container node, the groups under it in a long
+/// text, the run nodes in the text's order, the runs they show, and the selection. It keeps a copy of the text, its fonts, and the
+/// layout's figures the runs were built from, so that a move of the caret alone builds nothing, and an edit only the runs of the
+/// paragraphs it changed.
 /// </summary>
 /// <param name="container">The container's node.</param>
 internal sealed class AccessibilityTextRuns(AccessibilityNode container)
 {
     /// <summary>
-    /// The number of runs a group is made with; one that gets more than twice as many is cut. A line added or taken away above
-    /// sends a node for each group below it and not for each line: in a field of 10,000 lines, Enter in the middle took 3.8 ms with
-    /// groups of this size and 13.2 ms with none (design §4.4.1).
+    /// The number of runs a group is made with; one that gets more than twice as many is cut. A field has no groups until it has more
+    /// than twice as many runs, so that a short one sends no node for them. A line added or taken away above sends a node for each
+    /// group below it and not for each line; design §4.4.1 has the times with groups of this size and with none.
     /// </summary>
     public const int GroupSize = 100;
 
@@ -76,7 +76,7 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
     private Rect _box;
 
     /// <summary>
-    /// Gets the container's node, whose children are the groups.
+    /// Gets the container's node, whose children are the groups, or the runs when there are none.
     /// </summary>
     public AccessibilityNode Container { get; } = container;
 
@@ -86,8 +86,8 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
     public List<AccessibilityNode> Nodes { get; } = [];
 
     /// <summary>
-    /// Gets the groups' nodes, in the text's order: each has one run or more, from its <see cref="AccessibilityNode.TextRunIndex"/> to
-    /// the next group's.
+    /// Gets the groups' nodes, in the text's order; empty while the runs are the container's own children. Each has one run or
+    /// more, from its <see cref="AccessibilityNode.TextRunIndex"/> to the next group's.
     /// </summary>
     public List<AccessibilityNode> Groups { get; } = [];
 

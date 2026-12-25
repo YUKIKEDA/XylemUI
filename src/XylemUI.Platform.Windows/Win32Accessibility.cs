@@ -753,7 +753,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             return;
         }
 
-        if (node.TextPart != TextRunPart.Run || node.Parent?.Parent?.Parent?.TextRuns is not { } runs)
+        if (node.TextPart != TextRunPart.Run || node.RunsOfField is not { } runs)
         {
             return;
         }
