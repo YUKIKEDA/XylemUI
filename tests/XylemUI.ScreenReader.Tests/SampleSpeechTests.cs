@@ -1919,6 +1919,56 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// An auto-complete field's "No results found" is read when it shows, while the focus stays in the field, and not again while
+    /// the next letters match nothing either; its loading row is not read (Issue #1776, design §13.1, "文字の入力の組", "合う候補が無い時",
+    /// "読み込み中").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: after the cascader "Trip", the auto-complete field "Fruit" of Apple, Banana, and Cherry, which never
+    ///   loads, and "Food" of the same fruits, which always loads; no fruit starts with z.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab nine times, to Fruit; type "z" and wait; type "q" and wait.
+    /// - Tab, which closes the list, to Food; type "z" and wait past the loading row's 400 ms.
+    ///
+    /// Expected:
+    /// - Fruit and Food are read as combo boxes. After Fruit's z, one utterance holds "一致する検索結果はありません" ("No results found" in
+    ///   en), and none after its q; after Food's z, none holds "読み込み中" ("Loading").
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_AutoCompleteWithNoMatch_IsReadOnce_AndItsLoadingRowIsNot(string locale)
+    {
+        var keys = new KeySteps();
+        int fruit = keys.Add("tab", 9);
+        int none = keys.Add("z");
+        _ = keys.Add("wait:2500");
+        int still = keys.Add("q");
+        int stillEnd = keys.Add("wait:2500");
+        int food = keys.Add("tab");
+        int loads = keys.Add("z");
+        int loadsEnd = keys.Add("wait:2500");
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        AssertSaidWith(log, fruit, "Fruit", log.InLocale("コンボボックス", "combo box"));
+        AssertSaidWith(log, food, "Food", log.InLocale("コンボボックス", "combo box"));
+        int Said(int first, int last, string text) =>
+            Enumerable.Range(first, last - first + 1).Sum(step => log[step].Count(said => said.Contains(text, StringComparison.Ordinal)));
+        string nothing = log.InLocale("一致する検索結果はありません", "No results found");
+        (int, int, int) said = (Said(none, still - 1, nothing), Said(still, stillEnd, nothing), Said(loads, loadsEnd, log.InLocale("読み込み中", "Loading")));
+        if (said != (1, 0, 0))
+        {
+            log.Fail($"NVDA spoke no match after Fruit's z and q, and the loading row after Food's z, {said} times, not (1, 0, 0).");
+        }
+    }
+
+    /// <summary>
     /// Row B2b's color picker is read part by part: the area with the color's name and its numbers, each slider with its name and its
     /// number, the select of the color model, the hex field, and the number fields.
     /// </summary>

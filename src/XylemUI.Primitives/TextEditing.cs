@@ -77,6 +77,13 @@ public sealed class TextEditing
     internal Action? OpenAll { get; set; }
 
     /// <summary>
+    /// Gets or sets what answers whether the candidate list attached to the field is open and shows candidates, rather than nothing
+    /// or a row in their place (design §13.1, "文字の入力の組", "合う候補が無い時"): an editable combo box's open button closes only such
+    /// a list.
+    /// </summary>
+    internal Func<bool>? ShowsCandidates { get; set; }
+
+    /// <summary>
     /// Gets or sets the field's selection, in the positions of <see cref="Value"/>'s text, which the field writes before that value
     /// at each edit and each move: a <c>@</c> field reads its word from it (design §13.1, "文字の入力の組", "語の見つけ方").
     /// </summary>

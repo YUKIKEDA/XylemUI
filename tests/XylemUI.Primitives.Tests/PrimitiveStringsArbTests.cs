@@ -165,6 +165,7 @@ public sealed class PrimitiveStringsArbTests
         "tabOverviewNotFoundHint",
         "newTabButtonLabel",
         "commandPaletteHint",
+        "autoCompleteLoading",
         "shortcutInputHint",
         "shortcutInputRecording",
         "shortcutInputStopLabel",

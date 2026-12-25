@@ -102,6 +102,32 @@ public sealed record CandidateListOptions<T>(TextEditing Editing)
     internal Func<bool>? Opens { get; init; }
 
     /// <summary>
+    /// Gets the text of the row the list shows in place of the candidates while none is left and nothing loads (design §13.1, "文字の入力の
+    /// 組", "合う候補が無い時"): a row that cannot be chosen, read politely as it shows; <see langword="null"/> shows no row and hides
+    /// the list's content, as with no candidate.
+    /// </summary>
+    internal Func<string>? NoResultsText { get; init; }
+
+    /// <summary>
+    /// Gets whether the app loads the candidates (design §13.1, "文字の入力の組", "読み込み中"); <see langword="null"/> for a list
+    /// that never loads.
+    /// </summary>
+    internal IReadOnlySignal<bool>? Loading { get; init; }
+
+    /// <summary>
+    /// Gets the text of the row the list shows while it loads and no candidate is left, from <see cref="Primitive.LoadingDelay"/> after that
+    /// began; a row that cannot be chosen, which is not read as it shows. <see langword="null"/> shows no row: the content stays
+    /// hidden while it loads.
+    /// </summary>
+    internal Func<string>? LoadingText { get; init; }
+
+    /// <summary>
+    /// Gets what gives a theme's look to the row of <see cref="NoResultsText"/> or <see cref="LoadingText"/>: it takes the row's text
+    /// and returns the row; <see langword="null"/> shows the text as it is.
+    /// </summary>
+    internal Func<Element, Element>? StatusLook { get; init; }
+
+    /// <summary>
     /// Gets a value indicating whether the app gave <see cref="MaxDropDownHeight"/>: a theme gives its own height to a list that has
     /// none (design §13.1, "文字の入力の組", "テーマ", question 60).
     /// </summary>
@@ -174,6 +200,28 @@ public static partial class Primitive
         return field;
     }
 
+    /// <summary>
+    /// How long a list that loads and has no candidate left waits before it shows its loading row (design §13.1, "文字の入力の組",
+    /// "読み込み中"): the tooltip's and the hover card's 400 ms, so that a short load does not make the row flicker.
+    /// </summary>
+    internal static readonly TimeSpan LoadingDelay = TimeSpan.FromMilliseconds(400);
+
+    // What the open list shows in place of its candidates while none is left.
+    private enum CandidateStatus : byte
+    {
+        // The candidates, or nothing: the content is hidden.
+        None,
+
+        // The row that says no candidate matches.
+        NoResults,
+
+        // The list loads, and waits before it shows its loading row: the content is hidden.
+        Waiting,
+
+        // The row that says the list loads.
+        Loading,
+    }
+
     // One candidate list: its popup, the indices of the candidates the filter keeps, the selected one, and the rows it shows.
     private sealed class CandidateListState<T>(
         UiTree tree,
@@ -188,8 +236,16 @@ public static partial class Primitive
         // The name the field's context has while the list shows candidates (design §7.3, "The keys of the second kind").
         private const string Flag = PrimitiveKeyBindings.CandidatesContext;
 
+        // A timer's callback that runs on the UI thread, as one delegate.
+        private static readonly SendOrPostCallback Fire = static state => ((CandidateListState<T>)state!).LoadingElapsed();
+
         private readonly Signal<bool> _open = options.IsOpen ?? Signal.Create(false);
         private readonly List<Signal<T>> _rowItems = [];
+
+        // Whether the rows in place of the candidates show, and the UI thread a timer's callback runs on.
+        private readonly Signal<bool> _noResultsShown = Signal.Create(false);
+        private readonly Signal<bool> _loadingShown = Signal.Create(false);
+        private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
         private PopupBlock _block = null!;
         private KeyContext? _plain;
         private KeyContext _flagged = null!;
@@ -205,6 +261,15 @@ public static partial class Primitive
         // The list was opened with every candidate, and shows them all until the user's next edit (design §13.1, "文字の入力の組",
         // "打てる ComboBox"; Flutter's dropdown_menu.dart, lines 1098 to 1112).
         private bool _all;
+
+        // Whether the content shows: the candidates, or a row in their place.
+        private bool _visible;
+
+        // The wait before the loading row: when it ends, whether it ended, and the window's timer, made at the first wait.
+        private TimeSpan _loadingDue;
+        private bool _waiting;
+        private bool _loadingReady;
+        private ITimer? _timer;
 
         private bool IsOpen => _block.Popup is { Closing: false };
 
@@ -242,8 +307,11 @@ public static partial class Primitive
             editing.UserEdited = UserEdited;
             Action openAll = OpenAll;
             editing.OpenAll = openAll;
+            Func<bool> showsCandidates = () => IsOpen && _rows.Shown;
+            editing.ShowsCandidates = showsCandidates;
             Scope.OnCleanup(() =>
             {
+                _timer?.Dispose();
                 if (editing.UserEdited == UserEdited)
                 {
                     editing.UserEdited = null;
@@ -252,6 +320,11 @@ public static partial class Primitive
                 if (editing.OpenAll == openAll)
                 {
                     editing.OpenAll = null;
+                }
+
+                if (editing.ShowsCandidates == showsCandidates)
+                {
+                    editing.ShowsCandidates = null;
                 }
             });
 
@@ -281,6 +354,19 @@ public static partial class Primitive
                 }
             });
 
+            // The start and the end of a load show or hide the rows in place of the candidates while the list is open.
+            if (options.Loading is { } loading)
+            {
+                _ = Effect.Create(() =>
+                {
+                    _ = loading.Get();
+                    if (IsOpen)
+                    {
+                        Untracked(ShowCount);
+                    }
+                });
+            }
+
             // A list that closes, by itself or by the app, gives the keys back to the field.
             _ = Effect.Create(() =>
             {
@@ -295,9 +381,11 @@ public static partial class Primitive
             AccessibilityInfo own = tree.PartAccessibilityOf(field) ?? Roles.Edit;
             tree.SetPartAccessibility(field, own with { Role = SemanticsRole.ComboBox, PartStates = own.PartStates | AccessibilityStates.Editable });
 
+            // While a row shows in place of the candidates, the list's keys stay the list's and do nothing; Enter chooses only a
+            // selected candidate (design §13.1, "文字の入力の組", "合う候補が無い時", "キー").
             _ = new Element(tree, field)
-                .OnActionsOf<MenuAction>(MenuAct, _ => _rows.Shown)
-                .OnActionsOf<SelectAction>(SelectAct, _ => _rows.Shown)
+                .OnActionsOf<MenuAction>(MenuAct, a => a.Step == MenuStep.Confirm ? _rows.Shown && _rows.Selected >= 0 : _visible)
+                .OnActionsOf<SelectAction>(SelectAct, _ => _visible)
                 .OnAction<CandidatesActions.Close>(CloseAct)
                 .ActiveDescendant(_rows.Active);
         }
@@ -337,13 +425,34 @@ public static partial class Primitive
         private Element List()
         {
             _rowItems.Clear();
-            Element list = _rows.Make(Length.Px(tree.Nodes.GetRef(anchor).Layout.Rect.Width), options.ScrollBars);
-            Element content = options.Panel?.Invoke(list) ?? list;
+            float width = tree.Nodes.GetRef(anchor).Layout.Rect.Width;
+            Element list = _rows.Make(Length.Px(width), options.ScrollBars);
+            Element inner = list;
+            if (options.NoResultsText is not null || options.LoadingText is not null)
+            {
+                // The rows in place of the candidates are as wide as the list: at least as wide as the field.
+                inner = Column(
+                        list,
+                        StatusRow(_noResultsShown, options.NoResultsText, live: true),
+                        StatusRow(_loadingShown, options.LoadingText, live: false)
+                    )
+                    .MinWidth(width);
+            }
+
+            Element content = options.Panel?.Invoke(inner) ?? inner;
             _content = content.Node;
             Refilter(show: false);
             _rows.Follow();
             return content;
         }
+
+        // A row in place of the candidates, while it shows: the text that says nothing matches is read politely as it shows, as the
+        // focus stays in the field (Issue #1742's tree select); the loading row comes and goes as the user types, and is not read.
+        private Element StatusRow(IReadOnlySignal<bool> shown, Func<string>? text, bool live) => text is null ? Box() : Elements.Show(shown, () =>
+                {
+                    Element words = live ? LiveText.Polite(text) : Elements.Text(text);
+                    return options.StatusLook?.Invoke(words) ?? words;
+                });
 
         // Opens the list with every candidate, or shows them all in the list that is open.
         private void OpenAll()
@@ -363,12 +472,13 @@ public static partial class Primitive
         private void Opened(NodeHandle root)
         {
             tree.AddAccessibilityRelation(field, AccessibilityRelation.Controls, _rows.List);
-            Show(_rows.Count > 0);
+            ShowCount();
         }
 
         private void Closed()
         {
             _all = false;
+            StopWaiting();
             tree.RemoveAccessibilityRelation(field, AccessibilityRelation.Controls, _rows.List);
         }
 
@@ -391,31 +501,170 @@ public static partial class Primitive
             _rows.Take(count);
             if (show)
             {
-                Show(_rows.Count > 0);
+                ShowCount();
             }
         }
 
-        // Shows or hides the list's content while the popup stays open (design §13.1, "With no candidate"): the field's Expanded, its
-        // flag, and its active descendant follow.
+        private void ShowCount() => Show(_rows.Count > 0);
+
+        // Shows the candidates, a row in their place, or nothing, while the popup stays open (design §13.1, "With no candidate";
+        // "文字の入力の組", "合う候補が無い時", "読み込み中"): the field's Expanded and its flag follow whether the content shows, and its
+        // active descendant whether the candidates show.
         private void Show(bool shown)
         {
             shown &= IsOpen;
+            CandidateStatus status = IsOpen && !shown ? StatusNow() : CandidateStatus.None;
+            if (status is CandidateStatus.None or CandidateStatus.NoResults)
+            {
+                StopWaiting();
+            }
+
+            bool visible = shown || status is CandidateStatus.NoResults or CandidateStatus.Loading;
+            _visible = visible;
             if (IsOpen && tree.Nodes.IsAlive(_content))
             {
                 LayoutStyle style = tree.Nodes.GetRef(_content).Layout.Style;
-                if (style.Hidden == shown)
+                if (style.Hidden == visible)
                 {
-                    tree.SetStyle(_content, style with { Hidden = !shown });
+                    tree.SetStyle(_content, style with { Hidden = !visible });
                 }
+
+                LayoutStyle rows = tree.Nodes.GetRef(_rows.List).Layout.Style;
+                if (rows.Hidden == shown)
+                {
+                    tree.SetStyle(_rows.List, rows with { Hidden = !shown });
+                }
+            }
+
+            if (_noResultsShown.Peek() != (status == CandidateStatus.NoResults))
+            {
+                _noResultsShown.Set(status == CandidateStatus.NoResults);
+            }
+
+            if (_loadingShown.Peek() != (status == CandidateStatus.Loading))
+            {
+                _loadingShown.Set(status == CandidateStatus.Loading);
             }
 
             if (tree.Nodes.IsAlive(field))
             {
-                tree.SetPseudoState(field, PseudoState.Open, shown);
-                tree.SetPartKeyContext(field, shown ? _flagged : _plain);
+                tree.SetPseudoState(field, PseudoState.Open, visible);
+                tree.SetPartKeyContext(field, visible ? _flagged : _plain);
             }
 
             _rows.Show(shown);
+        }
+
+        // What the open list with no candidate left shows: the loading row once it has loaded for the delay, the wait before it, or
+        // the row that says nothing matches.
+        private CandidateStatus StatusNow()
+        {
+            if (LoadingNow())
+            {
+                if (_loadingReady)
+                {
+                    return options.LoadingText is null ? CandidateStatus.Waiting : CandidateStatus.Loading;
+                }
+
+                Wait();
+                return CandidateStatus.Waiting;
+            }
+
+            return options.NoResultsText is null ? CandidateStatus.None : CandidateStatus.NoResults;
+        }
+
+        // Whether the app loads the candidates, read with no computation recording it: the effect on the load runs the list again.
+        private bool LoadingNow()
+        {
+            if (options.Loading is not { } loading)
+            {
+                return false;
+            }
+
+            Computation? running = ReactiveRuntime.Current;
+            ReactiveRuntime.Current = null;
+            try
+            {
+                return loading.Get();
+            }
+            finally
+            {
+                ReactiveRuntime.Current = running;
+            }
+        }
+
+        // Starts the wait before the loading row, unless it runs: the delay counts from when the list began to load with no
+        // candidate left. A list with no window's timer shows the row at once.
+        private void Wait()
+        {
+            if (_waiting)
+            {
+                return;
+            }
+
+            _waiting = true;
+            _loadingDue = Now + LoadingDelay;
+            if (_ui is null)
+            {
+                _loadingReady = true;
+                return;
+            }
+
+            if (_timer is null)
+            {
+                _timer = tree.Time.CreateTimer(static state => ((CandidateListState<T>)state!).Tick(), this, LoadingDelay, Timeout.InfiniteTimeSpan);
+            }
+            else
+            {
+                _ = _timer.Change(LoadingDelay, Timeout.InfiniteTimeSpan);
+            }
+        }
+
+        // Ends the wait: the candidates came, the load ended, or the list closed. The next wait counts from its own start.
+        private void StopWaiting()
+        {
+            _loadingReady = false;
+            if (_waiting)
+            {
+                _waiting = false;
+                _ = _timer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            }
+        }
+
+        private TimeSpan Now => tree.Time.GetElapsedTime(0);
+
+        // The timer may fire on another thread: its work runs on the UI thread.
+        private void Tick()
+        {
+            if (SynchronizationContext.Current != _ui)
+            {
+                _ui!.Post(Fire, this);
+                return;
+            }
+
+            LoadingElapsed();
+        }
+
+        // A callback posted before this wait started finds time left, and waits for it; at the end, the loading row shows.
+        private void LoadingElapsed()
+        {
+            if (!_waiting)
+            {
+                return;
+            }
+
+            if (TimerWait.Left(_loadingDue, Now) is { } left)
+            {
+                _ = _timer?.Change(left, Timeout.InfiniteTimeSpan);
+                return;
+            }
+
+            _waiting = false;
+            _loadingReady = true;
+            if (IsOpen)
+            {
+                ShowCount();
+            }
         }
 
         // The look of a row, from the signal of the candidate it shows.
@@ -432,7 +681,12 @@ public static partial class Primitive
         {
             if (!_rows.Shown)
             {
-                e.Propagate();
+                // A row in place of the candidates keeps the moves, which have nowhere to go; Enter goes on.
+                if (!_visible || e.Action.Step == MenuStep.Confirm)
+                {
+                    e.Propagate();
+                }
+
                 return;
             }
 
@@ -453,7 +707,7 @@ public static partial class Primitive
         // A page of candidates up or down: as many as the list's viewport shows, stopping at the ends.
         private void SelectAct(in ActionEvent<SelectAction> e)
         {
-            if (!_rows.Shown || !_rows.Page(e.Action.Step))
+            if (!_visible || (_rows.Shown && !_rows.Page(e.Action.Step)))
             {
                 e.Propagate();
             }
@@ -461,7 +715,7 @@ public static partial class Primitive
 
         private void CloseAct(in ActionEvent<CandidatesActions.Close> e)
         {
-            if (!_rows.Shown)
+            if (!_visible)
             {
                 e.Propagate();
                 return;

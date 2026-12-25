@@ -137,7 +137,9 @@ public sealed class FluentCandidatesTests
         _ = app.PumpAndSettle();
 
         NodeHandle surface = Surface(app);
-        NodeHandle list = First(app, surface);
+
+        // The list, first in the column that holds the rows in place of the candidates too.
+        NodeHandle list = First(app, First(app, surface));
         NodeVisual look = VisualOf(app, surface);
         Element[] rows = Shown(app);
         (float, float, float, float)[] borders =
@@ -642,6 +644,125 @@ public sealed class FluentCandidatesTests
         _ = app.PumpAndSettle();
         (int x, int y) = app.CenterOf(Shown(app)[1]);
         app.Pointer.Move(x, y);
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync(golden);
+    }
+
+    /// <summary>
+    /// The auto-complete field's rows in place of the candidates are options that cannot be chosen, of the candidates' shape: no hover
+    /// and no press background, no hand, in colorNeutralForeground3 (design §13.1, "文字の入力の組", "2 つの行の見た目").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app in the light theme of two auto-complete fields of four fruits filtered by their start, 120 wide; the second
+    ///   loads.
+    ///
+    /// Steps:
+    /// - In each, focus the field, press Shift, and type "z" (and settle past the wait in the second); read the look of the option
+    ///   around the text "No results found" or "Loading…", and of its row.
+    ///
+    /// Expected:
+    /// - Each: padding 8, 6, 8, 6, corners 4, colorNeutralForeground3, no hover and no press look, the arrow; a row with a border of
+    ///   1 above and below.
+    /// </remarks>
+    /// <param name="loads">Whether the row is the loading row.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RowInPlaceOfTheCandidates_IsAnOptionThatCannotBeChosen(bool loads)
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    Fluent
+                        .AutoComplete(
+                            Signal.Create(string.Empty),
+                            Signal.Create<IReadOnlyList<string>>(Fruits),
+                            Item,
+                            static s => s,
+                            new AutoCompleteOptions<string> { Filter = ByStart, Loading = loads ? Signal.Create(true) : null }
+                        )
+                        .Width(120)
+                ),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(app.FindByRole(SemanticsRole.ComboBox)[0]);
+        _ = app.Keyboard.Press(Key.LeftShift);
+        _ = app.Keyboard.Type("z");
+        _ = app.PumpAndSettle();
+
+        NodeHandle text = app.FindByRole(SemanticsRole.Text, loads ? "Loading…" : "No results found")[0].Node;
+        NodeHandle option = app.Tree.Nodes.GetRef(text).Parent;
+        NodeHandle row = app.Tree.Nodes.GetRef(option).Parent;
+        NodeVisual visual = VisualOf(app, option);
+        Edges padding = PaddingOf(app, option);
+        Edges border = app.Tree.Nodes.GetRef(row).Layout.Border;
+        Assert.Equal((8f, 6f, 8f, 6f), (padding.Left, padding.Top, padding.Right, padding.Bottom));
+        Assert.Equal((new CornerRadii(4), (Color?)c.ColorNeutralForeground3), (visual.Radii, visual.Foreground));
+        Assert.Null(visual.States?.Hovered);
+        Assert.Null(visual.States?.Pressed);
+        Assert.NotEqual(CursorKind.Hand, app.Tree.Nodes.GetRef(option).Input?.Cursor);
+        Assert.Equal((0f, 1f, 0f, 1f), (border.Left, border.Top, border.Right, border.Bottom));
+    }
+
+    /// <summary>
+    /// The auto-complete field's open list with "No results found" or the loading row, in the light, dark, and high-contrast
+    /// themes, matches its golden.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of 320 by 200 in the locale "en" drawn by WARP, in the variant's appearance, of an editable combo box of four
+    ///   fruits filtered by their start, focused; for the loading row, one that loads.
+    ///
+    /// Steps:
+    /// - Press Shift and type "z"; settle, past the wait of the loading row; compare the frame with the golden.
+    ///
+    /// Expected:
+    /// - The frame matches the golden of the variant and the row.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="loads">Whether the row is the loading row.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, false, "fluent-autocomplete-no-results-light.png")]
+    [InlineData(ThemeVariant.Dark, false, "fluent-autocomplete-no-results-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, false, "fluent-autocomplete-no-results-high-contrast.png")]
+    [InlineData(ThemeVariant.Light, true, "fluent-autocomplete-loading-light.png")]
+    [InlineData(ThemeVariant.Dark, true, "fluent-autocomplete-loading-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, true, "fluent-autocomplete-loading-high-contrast.png")]
+    public async Task AutoCompleteRowInPlaceOfTheCandidates_EachVariant_MatchesItsGolden(ThemeVariant variant, bool loads, string golden)
+    {
+        string[] fruits = ["apple", "apricot", "avocado", "banana"];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                        Fluent.AutoComplete(
+                            Signal.Create(string.Empty),
+                            Signal.Create<IReadOnlyList<string>>(fruits),
+                            Item,
+                            static s => s,
+                            new AutoCompleteOptions<string>
+                            {
+                                Filter = ByStart,
+                                DropDownButton = true,
+                                Placeholder = "Fruit",
+                                Loading = loads ? Signal.Create(true) : null,
+                            }
+                        )
+                    )
+                    .Padding(16)
+                    .Width(240),
+            GoldenOptions(variant, 320, 200)
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(app.FindByRole(SemanticsRole.ComboBox)[0]);
+        _ = app.Keyboard.Press(Key.LeftShift);
+        _ = app.Keyboard.Type("z");
         _ = app.PumpAndSettle();
 
         await app.MatchesGoldenAsync(golden);
