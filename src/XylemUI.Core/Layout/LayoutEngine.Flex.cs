@@ -625,21 +625,23 @@ internal static partial class LayoutEngine
         return true;
     }
 
-    // 9.3.5: one line unless the container wraps against a definite main size; then as many items on each line as fit, at
-    // least one. Under a min-content constraint every item takes its own line; under a max-content constraint, one line.
+    // 9.3.5: one line unless the container wraps against a definite or a known main size; then as many items on each line as
+    // fit, at least one. Under a min-content constraint every item takes its own line; under a max-content constraint, one line.
     private static int CollectFlexLines(in FlexConstants constants, AvailableSize available, Span<FlexItem> items, Span<FlexLine> lines)
     {
         bool row = constants.Row;
         float maxMain = constants.Max.Main(row);
+        bool knownMain = !float.IsNaN(constants.NodeOuterSize.Main(row));
         bool contentSize = constants.KnownMainIsContentSize;
-        if (!constants.Wrap || (!constants.KnownMainSizeIsDefinite && !contentSize) || (contentSize && float.IsNaN(maxMain)))
+        if (!constants.Wrap || (contentSize && float.IsNaN(maxMain)))
         {
             lines[0] = new FlexLine { Start = 0, Count = items.Length };
             return 1;
         }
 
-        // A main size that came from the container's own content does not bound the lines: a column of automatic height breaks at
-        // its maximum, or not at all (CSS Flexbox §9.3; Chrome, Issue #1333).
+        // A known main size wraps the lines even when it is not definite, as a flex item's flexed size (Blink's fixed block size,
+        // Issue #1782), unless it came from the container's own content: a column of automatic height breaks at its maximum, or
+        // not at all (CSS Flexbox §9.3; Chrome, Issue #1333).
         AvailableSpace mainSpace;
         AvailableSpace availableMain = available.Main(row);
         if (contentSize)
@@ -653,9 +655,11 @@ internal static partial class LayoutEngine
             space = constants.HasDefiniteMainSize ? space : Math.Min(space, maxMain);
             mainSpace = AvailableSpace.Definite(Maybe.Max(space, constants.Min.Main(row)));
         }
-        else if (!row && !constants.HasDefiniteMainSize && availableMain.IsDefinite)
+        else if (!row && !knownMain)
         {
-            // A column's automatic main size is its content's, so a definite space from an ancestor does not make it wrap.
+            // A column's automatic main size is its content's, so neither a definite space from an ancestor nor a content
+            // constraint makes it wrap: a block axis has one content size, as when an item's basis or minimum is measured
+            // (Issue #1782).
             mainSpace = AvailableSpace.MaxContent;
         }
         else
@@ -1183,7 +1187,8 @@ internal static partial class LayoutEngine
                         available.Height.OrDefinite(known.Height).Minus(item.Margin.Vertical).AtLeast(0)
                     ),
                     SizingMode.ContentSize,
-                    RequestedAxis.Both
+                    RequestedAxis.Both,
+                    KnownHeightIsContentSize: !IsKnownCrossDefinite(in constants, in item)
                 );
 
                 // A measuring run of the container measures the item, which leaves it where it was (Issue #1161); a layout lays it
@@ -1427,7 +1432,8 @@ internal static partial class LayoutEngine
 
     // The final layout of each item at its target size, placed along the main axis after the items before it (in reverse
     // order for a reversed direction) and across after the lines before it (in reverse order for `wrap-reverse`).
-    // The input of an item's final layout (9.6.16).
+    // The input of an item's final layout (9.6.16). A row's item that is neither stretched nor of a fixed height has the height
+    // of its own content: a wrapping column breaks its lines at its maximum, not at that height (Chrome, Issue #1782).
     private static LayoutInput FinalItemInput(in FlexItem item, Size containerSize, in FlexConstants constants)
     {
         bool row = constants.Row;
@@ -1441,7 +1447,8 @@ internal static partial class LayoutEngine
                 AvailableSpace.Definite(Math.Max(0, containerSize.Height - item.Margin.Vertical))
             ),
             SizingMode.ContentSize,
-            RequestedAxis.Both
+            RequestedAxis.Both,
+            KnownHeightIsContentSize: row && !IsKnownCrossDefinite(in constants, in item)
         );
     }
 
