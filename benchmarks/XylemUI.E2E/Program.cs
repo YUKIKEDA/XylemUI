@@ -166,6 +166,8 @@
 //   candidates                 a field with a candidate list of 1,000 and one without: a keystroke's frame, the keys that move the
 //                              selected candidate, a composition's update, and the frames that open and close the list (row PP1,
 //                              CandidateCost.cs)
+//   font-picker [--pages]      the Fluent font picker over the machine's fonts: the first open and one a row at a time to the end (or a
+//                              page at a time): the time of the frames that open a font, the bytes, and the memory after the end
 //   mention-token              the @ field and the token field over 1,000 candidates: a keystroke with 10 atomic ranges, a word that
 //                              filters the list, a keystroke in the token field, and the frames that add and remove a chip (row B9,
 //                              MentionTokenCost.cs)
@@ -508,6 +510,7 @@ return SceneErrors.Finish(
         "teaching-tip" => TeachingTipCost.Run(),
         "progress-ring" => ProgressRingCost.Run(ringFirst: args.Contains("--ring-first")),
         "candidates" => CandidateCost.Run(),
+        "font-picker" => FontPickerCost.Run(pages: args.Contains("--pages")),
         "mention-token" => MentionTokenCost.Run(),
         "button-press" => ButtonPressCost.Run(),
         "segmented-arrow" => SegmentedArrowCost.Run(),
