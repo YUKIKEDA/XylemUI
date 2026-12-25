@@ -987,8 +987,9 @@ public static partial class Primitive
             }
 
             // A field of one line selects all when it takes the focus (Flutter's selectAllOnFocus on the desktop); a press then puts
-            // the caret where it is. The focus its own context menu gives back keeps the selection the menu's command works on.
-            if (!options.Multiline && _menu is not { IsOpen: true })
+            // the caret where it is. The focus its own context menu gives back keeps the selection the menu's command works on,
+            // and the window becoming active again keeps the caret and the selection the user left (Flutter's _justResumed).
+            if (!options.Multiline && !e.IsWindowReturn && _menu is not { IsOpen: true })
             {
                 _editor.SelectAll();
             }

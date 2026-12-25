@@ -189,6 +189,50 @@ public sealed class TimePickerTests
     }
 
     /// <summary>
+    /// Assistive technology that asks to bring a row of a column into view (UIA's ScrollIntoView) chooses no time, as in the date
+    /// picker (design §3.4, "行を使い回す列"; Issue #1934).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 10:30, open: the columns of the hour, the minute, and AM and PM.
+    ///
+    /// Steps:
+    /// - In each column, ten times, bring the first row into view, then ten times the last; settle each time. Read the
+    ///   columns' chosen rows after each ten.
+    ///
+    /// Expected:
+    /// - 10, 30, AM, each time.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RowsBroughtIntoViewFromOutside_KeepTheValue()
+    {
+        Signal<TimeOnly?> value = Signal.Create<TimeOnly?>(new TimeOnly(10, 30));
+        await using Scene scene = await Scene.StartAsync(() => TimePicker(value));
+        scene.Open(scene.App.FindByRole(SemanticsRole.Group)[0]);
+
+        // Read after each walk: a walk down would take back what a walk up turned.
+        var read = new List<string?[]>();
+        foreach (Element column in scene.Columns())
+        {
+            foreach (bool last in new[] { false, true })
+            {
+                for (int i = 0; i < 10; i++)
+                {
+                    NodeHandle row = last ? scene.App.Tree.Nodes.GetRef(column.Node).LastChild : scene.App.Tree.Nodes.GetRef(column.Node).FirstChild;
+                    scene.App.Tree.Focus.BringIntoView(row);
+                    _ = scene.App.PumpAndSettle();
+                }
+
+                read.Add(scene.Chosen());
+            }
+        }
+
+        Assert.Equal(6, read.Count);
+        Assert.All(read, static chosen => Assert.Equal(["10", "30", "AM"], chosen));
+    }
+
+    /// <summary>
     /// A column turned on and on goes round its positions: near the end of the 100 copies of its items it moves back to the middle,
     /// and each step still shows the next item in another row, also where the rows made are no whole copies of the items (design §3.4,
     /// "行を使い回す列").
