@@ -393,6 +393,7 @@ public sealed class GlyphAtlasTests
     /// Expected:
     /// - After frame 1, 2 pages and no eviction (G4 is on page 1).
     /// - Frame 2 starts with 2 pages (page 1 was used in frame 1); frame 3 starts with 1 page (page 1 was not used in frame 2).
+    ///   The generation stays while pages are only added, and changes when page 1 is dropped.
     /// - Getting G4 in frame 3 rasterizes it again, on page 0 by evicting a plot not used in frame 3.
     /// - Getting G0..G7 in frame 3 (8 glyphs for 4 plots) adds page 1 again, with another id than the dropped one; page 0
     ///   keeps its id.
@@ -412,6 +413,8 @@ public sealed class GlyphAtlasTests
         Assert.Equal(1, g4.Page);
         Assert.Equal((2, 0), (atlas.GetPageCount(GlyphCoverage.Gray), atlas.EvictionCount));
         (long page0, long page1) = (atlas.GetPageId(GlyphCoverage.Gray, 0), atlas.GetPageId(GlyphCoverage.Gray, 1));
+        long generation = atlas.Generation;
+        Assert.Equal(0, generation);
 
         atlas.BeginFrame();
         Assert.Equal(2, atlas.GetPageCount(GlyphCoverage.Gray));
@@ -422,6 +425,7 @@ public sealed class GlyphAtlasTests
 
         atlas.BeginFrame();
         Assert.Equal(1, atlas.GetPageCount(GlyphCoverage.Gray));
+        Assert.Equal(generation + 1, atlas.Generation);
         int rasterized = atlas.RasterizeCount;
         Assert.True(atlas.TryGet(new GlyphKey(font, g[4], 24, 0), out AtlasGlyph again));
         Assert.Equal(rasterized + 1, atlas.RasterizeCount);

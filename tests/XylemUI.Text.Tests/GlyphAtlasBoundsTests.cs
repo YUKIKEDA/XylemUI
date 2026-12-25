@@ -137,6 +137,7 @@ public sealed class GlyphAtlasBoundsTests
         atlas.BeginFrame();
         Fill(atlas, font);
 
+        PerformanceAssert.EndBackgroundGc();
         long before = GC.GetAllocatedBytesForCurrentThread();
         atlas.BeginFrame();
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
