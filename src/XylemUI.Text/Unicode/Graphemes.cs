@@ -125,8 +125,16 @@ internal static class Graphemes
         return 0;
     }
 
-    // IsBoundary, with the runs found for a later position of the same text.
-    private static bool IsBoundary(ReadOnlySpan<char> text, int index, ref Runs runs)
+    /// <summary>
+    /// Returns whether a position of a text is a boundary of grapheme clusters, with the runs an earlier call on the same text found:
+    /// a walk that keeps them, back or forward, reads each run of regional indicators or InCB Extend once for the whole walk
+    /// (Issue #1772).
+    /// </summary>
+    /// <param name="text">The text, in UTF-16.</param>
+    /// <param name="index">The position, from 0 to the text's length.</param>
+    /// <param name="runs">The runs of the earlier calls on this text, which this call updates; a default for a text not read yet.</param>
+    /// <returns><see langword="true"/> when a cluster starts or ends at the position.</returns>
+    internal static bool IsBoundary(ReadOnlySpan<char> text, int index, ref Runs runs)
     {
         if (index == 0 || index == text.Length)
         {
@@ -146,12 +154,19 @@ internal static class Graphemes
         uint next = UnicodeData.Properties(UnicodeData.CodePointAt(text, index, out _));
 
         // The regional indicators that end the text before the position. A run found for a later position holds them when the
-        // position is in it: every regional indicator takes two UTF-16 units.
+        // position is in it: every regional indicator takes two UTF-16 units. A run found for an earlier position goes on to this one
+        // when the walk back reaches its end: its start is then this run's start.
         if (!(runs.RegionalFrom <= index && index <= runs.RegionalTo))
         {
             int k = index;
             while (k > 0)
             {
+                if (k == runs.RegionalTo && k < index)
+                {
+                    k = runs.RegionalFrom;
+                    break;
+                }
+
                 int start = PreviousStart(text, k);
                 if (
                     UnicodeData.Grapheme(UnicodeData.Properties(UnicodeData.CodePointAt(text, start, out _)))
@@ -199,14 +214,22 @@ internal static class Graphemes
         if (!(runs.ExtendFrom <= index && index <= runs.ExtendTo))
         {
             int k = index;
-            runs.Linker = false;
+            bool linker = false;
             while (k > 0)
             {
+                if (k == runs.ExtendTo && k < index)
+                {
+                    // The run found for an earlier position goes on to this one, with the linker before it.
+                    k = runs.ExtendFrom;
+                    linker = runs.Linker;
+                    break;
+                }
+
                 int start = PreviousStart(text, k);
                 IndicConjunctBreak indic = UnicodeData.Indic(UnicodeData.Properties(UnicodeData.CodePointAt(text, start, out _)));
                 if (indic != IndicConjunctBreak.Extend)
                 {
-                    runs.Linker = indic == IndicConjunctBreak.Linker;
+                    linker = indic == IndicConjunctBreak.Linker;
                     break;
                 }
 
@@ -216,7 +239,7 @@ internal static class Graphemes
 #endif
             }
 
-            (runs.ExtendFrom, runs.ExtendTo) = (k, index);
+            (runs.ExtendFrom, runs.ExtendTo, runs.Linker) = (k, index, linker);
         }
 
 #if DEBUG

@@ -26,8 +26,10 @@ internal sealed class TextEditor(bool multiline)
     private TimeSpan _lastEdit;
     private int? _maxLength;
     private TextFormatter? _limit;
-    private string? _backText;
-    private Graphemes.Runs _backRuns;
+
+    // The text the kept runs of the rules looking back were found on, and the runs (Issue #1772).
+    private string? _runsText;
+    private Graphemes.Runs _runs;
 
     /// <summary>
     /// Gets the text.
@@ -537,15 +539,21 @@ internal sealed class TextEditor(bool multiline)
     }
 
     // The boundary before a position, with the runs the last call on the same text found: a walk back (Left held down, Backspace
-    // repeated) over a long run of flags reads the run once, not once a step (Issue #1772). A new text forgets them.
-    private int PreviousCluster(int offset)
+    // repeated) over a long run of flags reads the run once, not once a step (Issue #1772).
+    private int PreviousCluster(int offset) => Graphemes.PreviousBoundary(Text, offset, ref RunsOfText());
+
+    // Whether a position is a boundary of clusters, with the same runs: Snap asks it at each caret a walk puts, back or forward.
+    private bool IsCluster(int offset) => Graphemes.IsBoundary(Text, offset, ref RunsOfText());
+
+    // The runs the calls on the text found; a new text forgets them.
+    private ref Graphemes.Runs RunsOfText()
     {
-        if (!ReferenceEquals(_backText, Text))
+        if (!ReferenceEquals(_runsText, Text))
         {
-            (_backText, _backRuns) = (Text, default);
+            (_runsText, _runs) = (Text, default);
         }
 
-        return Graphemes.PreviousBoundary(Text, offset, ref _backRuns);
+        return ref _runs;
     }
 
     private void SetMaxLength(int? value)
@@ -558,9 +566,9 @@ internal sealed class TextEditor(bool multiline)
     private int Snap(int offset, int side)
     {
         offset = Math.Clamp(offset, 0, Text.Length);
-        if (offset != 0 && offset != Text.Length && !Graphemes.IsBoundary(Text, offset))
+        if (offset != 0 && offset != Text.Length && !IsCluster(offset))
         {
-            offset = Graphemes.PreviousBoundary(Text, offset);
+            offset = PreviousCluster(offset);
         }
 
         if (Ranges is not { Count: > 0 } ranges)
