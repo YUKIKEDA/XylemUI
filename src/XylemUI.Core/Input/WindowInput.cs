@@ -1110,6 +1110,31 @@ internal sealed partial class WindowInput
         return false;
     }
 
+    /// <summary>
+    /// Cancels every press that goes on, as a capture the OS took does: a hot reload's rebuild makes the pressed nodes again, and the
+    /// press cannot go on with them (design §2.13, "フォーカス、キャレット、スクロール").
+    /// </summary>
+    internal void CancelPresses()
+    {
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            for (int i = 0; i < _pointers.Length; i++)
+            {
+                PointerState pointer = _pointers[i];
+                if (pointer.Live && (pointer.Pressing || !CapturedNode(pointer).IsNone))
+                {
+                    ReleaseOsCapture(pointer);
+                    CaptureLost(pointer, pointer.Last);
+                }
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
+    }
+
     // A modal popup opened: a pointer captured by a node behind it loses the capture (design §7.3, "Closing"). A signal's effect opens
     // it, outside the batches of the input, so the cancels run in one of their own.
     private void ReleaseCapturesBehind(NodeHandle modalRoot)

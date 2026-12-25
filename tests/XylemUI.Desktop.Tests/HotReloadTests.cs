@@ -374,4 +374,137 @@ public sealed class HotReloadTests
         var child = Signal.Create(0);
         return child;
     }
+
+    /// <summary>
+    /// A rebuild gives the focus, the caret and selection of a text field, and a scroll position back to the nodes at the same
+    /// places (design §2.13, "フォーカス、キャレット、スクロール").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A headless window whose root is a scroll view of 100 px high around a column of a text field "first", a
+    ///   text field "second" holding "hello", and a box of 400 px. The second field has the focus, the selection from 1 to 3, and
+    ///   the view is scrolled by 40 px.
+    ///
+    /// Steps:
+    /// - Rebuild; pump.
+    ///
+    /// Expected:
+    /// - The focused node is the new second field; its selection is from 1 to 3; the view's position is 40 px; the root ran twice.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Rebuild_PutsTheFocusCaretAndScrollBack()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        Signal<string> first = Signal.Create("first");
+        Signal<string> second = Signal.Create("hello");
+        int runs = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            runs++;
+            return ScrollView(Column(TextField(first), TextField(second).TestId("second"), Box().Height(400))).Height(100).TestId("view");
+        });
+        Assert.True(app.Focus(app.Find("second")));
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Home);
+        _ = app.Keyboard.Press(Key.Right);
+        _ = app.Keyboard.Press(Key.Right, KeyModifiers.Shift);
+        _ = app.Keyboard.Press(Key.Right, KeyModifiers.Shift);
+        app.Tree.ScrollStateOf(app.Find("view").Node)!.ScrollTo(new System.Numerics.Vector2(0, 40));
+        _ = app.PumpAndSettle();
+        TextSelection before = SelectionOf(app);
+
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(2, runs);
+        Assert.Equal(new TextSelection(1, 3), before);
+        Assert.Equal(app.Find("second").Node, app.Tree.Focus.Focused);
+        Assert.Equal(new TextSelection(1, 3), SelectionOf(app));
+        Assert.Equal(40, app.Tree.ScrollOffsetOf(app.Find("view").Node).Y);
+        Assert.Empty(app.TakeExceptions());
+    }
+
+    /// <summary>
+    /// The focus in a row of a list goes back to the row of the same item when the edit moved it to another place.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A headless window whose root is a column with a row of a button for each of "a", "b", "c", in that order
+    ///   at version 0 and as "b", "c", "a" at version 1. The button of "b" has the focus.
+    ///
+    /// Steps:
+    /// - Set the version to 1; rebuild; pump.
+    ///
+    /// Expected:
+    /// - The focused node is the new button of "b", the first row now.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Rebuild_PutsTheFocusBackInTheRowOfTheSameItem()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        int version = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            IReadOnlyList<string> order = version == 0 ? ["a", "b", "c"] : ["b", "c", "a"];
+            Signal<IReadOnlyList<string>> items = Signal.Create(order);
+            return Column().For(items, static item => item, static item => Button(item.Get(), static () => { }).TestId(item.Get()));
+        });
+        Assert.True(app.Focus(app.Find("b")));
+        _ = app.PumpAndSettle();
+
+        version = 1;
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+
+        Element b = app.Find("b");
+        Assert.Equal(b.Node, app.Tree.Focus.Focused);
+        Assert.Equal(b.Node, app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(b.Node).Parent).FirstChild);
+    }
+
+    /// <summary>
+    /// After a rebuild the node under a pointer that did not move is hovered again, and a press that went on is cancelled: its release
+    /// clicks nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A headless window whose root is a button of 100 x 40 at the top left that counts its clicks, and a box
+    ///   of 100 x 40 under it. The pointer is over the box; then over the button, pressed.
+    ///
+    /// Steps:
+    /// - Rebuild with the pointer over the box; pump. Move it to the button and press; rebuild; pump; release.
+    ///
+    /// Expected:
+    /// - After the first rebuild the new box is hovered. After the release the button clicked 0 times.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Rebuild_HoversAgain_AndCancelsThePress()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        int clicks = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(Button("press", () => clicks++).Width(100).Height(40).TestId("button"), Box().Width(100).Height(40).Focusable().TestId("box"))
+        );
+        app.Pointer.Move(50, 60);
+        _ = app.PumpAndSettle();
+
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+        bool hovered = (app.Tree.Nodes.GetRef(app.Find("box").Node).Pseudo & PseudoState.Hovered) != 0;
+        app.Pointer.Move(50, 20);
+        app.Pointer.Down();
+        _ = app.PumpAndSettle();
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.True(hovered);
+        Assert.Equal(0, clicks);
+    }
+
+    // The selection of the focused text field, as its input method reads it.
+    private static TextSelection SelectionOf(HeadlessApp app) => app.Ime.Client!.Selection;
 }

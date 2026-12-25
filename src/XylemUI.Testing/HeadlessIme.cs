@@ -25,6 +25,11 @@ public sealed class HeadlessIme : ITextInputPlatform
     public bool IsAttached => _client is not null;
 
     /// <summary>
+    /// Gets the text input that has the focus, for the tests of the framework; <see langword="null"/> when none is attached.
+    /// </summary>
+    internal ITextInputClient? Client => _client;
+
+    /// <summary>
     /// Gets a value indicating whether a composition is going on.
     /// </summary>
     public bool IsComposing => _client?.Composition is not null;

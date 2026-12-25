@@ -31,7 +31,7 @@ public static partial class Primitive
     }
 
     // One text field: its editor, the nodes that show it, and the caret's blink.
-    private sealed class TextFieldState(Signal<string> text, TextFieldOptions options) : ITextInputClient
+    private sealed class TextFieldState(Signal<string> text, TextFieldOptions options) : ITextInputClient, IKeptNodeState
     {
         private const char Bullet = '●';
 
@@ -207,6 +207,13 @@ public static partial class Primitive
             if (options.Multiline)
             {
                 _ = field.ScrollBars(options.ScrollBars);
+            }
+
+            // A hot reload's rebuild gives the caret and the selection to the field at the same place (design §2.13, "フォーカス、キャレット、
+            // スクロール").
+            if (KeptSignals.IsActive)
+            {
+                HotReloadPlaces.Keep(_tree, _field, this);
             }
 
             // The field that shows the text being composed writes it to the app's TextEditing (design §4.7), and moves its atomic
@@ -1529,6 +1536,16 @@ public static partial class Primitive
         int ITextInputClient.Length => _editor.Text.Length;
 
         TextSelection ITextInputClient.Selection => _editor.Selection;
+
+        object? IKeptNodeState.Save() => _editor.Selection;
+
+        void IKeptNodeState.Restore(object value)
+        {
+            if (value is TextSelection selection)
+            {
+                ((ITextInputClient)this).Select(selection);
+            }
+        }
 
         void ITextInputClient.Select(TextSelection selection)
         {

@@ -447,6 +447,46 @@ internal sealed class WindowCore : IDisposable
     /// </summary>
     internal void LayOutRebuiltRoot() => Frames.RunFrame();
 
+    /// <summary>
+    /// Reads, before a rebuild, what the rebuilt root takes back at the same places (design §2.13, "フォーカス、キャレット、スクロール"):
+    /// the focus, the scroll positions, and the nodes' own state. A press that goes on is cancelled first: its node goes with the old
+    /// root.
+    /// </summary>
+    /// <returns>The values with their places; none for a window with no root.</returns>
+    internal HotReloadPlaces.Saved SavePlaces()
+    {
+        NodeHandle content = Tree.Nodes.GetRef(RootNode).FirstChild;
+        if (_disposed || content.IsNone)
+        {
+            return new HotReloadPlaces.Saved();
+        }
+
+        Input.CancelPresses();
+        return HotReloadPlaces.Save(Tree, content);
+    }
+
+    /// <summary>
+    /// Puts back, after a rebuild's layout, what <see cref="SavePlaces"/> read, runs the frame that shows it, and tests the pointers
+    /// again where they last were, so that the hovered state comes back without a move.
+    /// </summary>
+    /// <param name="saved">What <see cref="SavePlaces"/> read.</param>
+    internal void RestorePlaces(HotReloadPlaces.Saved saved)
+    {
+        UiTree? previous = UiTree.Current;
+        UiTree.Current = Tree;
+        try
+        {
+            ReactiveRuntime.Batch(() => HotReloadPlaces.Restore(Tree, Tree.Nodes.GetRef(RootNode).FirstChild, saved));
+        }
+        finally
+        {
+            UiTree.Current = previous;
+        }
+
+        Frames.RunFrame();
+        Input.Rehit();
+    }
+
     // Makes the root scope: the root function inside the wrapper, the launcher, the surface, the controls, the appearance, and
     // the locale; returns the node the root returned. The caller makes the tree the current one, around the batch it runs in, so that
     // the effects the batch runs at its end see it too.
