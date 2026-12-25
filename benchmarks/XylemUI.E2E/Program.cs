@@ -234,10 +234,10 @@
 //   commandbar-flyout          no window: Fluent.CommandBarFlyout of 5 primary and 6 secondary items over 1,000 buttons: the
 //                              stages of the frame that opens it standard and transient, the bytes of its motion, and the time and
 //                              bytes of Down, Right and Left, and Enter on "More" (row B8, CommandBarFlyoutCost.cs)
-//   emoji-picker               no window: Primitive.EmojiPicker with DirectWrite's fonts: the frame that shows it with and without
+//   emoji-picker [w h]         no window: Primitive.EmojiPicker with DirectWrite's fonts: the frame that shows it with and without
 //                              the check of which emoji the fonts draw, and the time and bytes of the frames of a scroll through
 //                              the list and of typing in the search field (row B8, EmojiPickerCost.cs)
-//   emoji-picker-once          no window: the first show of the picker in the process, once
+//   emoji-picker-once [w h]    no window: the first show of the picker in the process, once
 //   viewbox                    a viewbox the window's width stretches, over 1,012 nodes of rows of text and boxes: the input,
 //                              layout, and frame stages of a resize, its bytes, and the layouts under the viewbox (row B3)
 //   height-factor [factor|height]  a settings screen of 3,122 nodes whose one section opens by its height factor through a signal
@@ -266,7 +266,8 @@
 //   navigation --count <n>     n items, each selected for the first time, for a trace that counts their objects (row B5)
 //   navigation-fluent          no window: Fluent.NavigationView of 10 items with icons, in the top and the left form: the input or
 //                              tick, layout, and frame stages and the bytes of a repaint, of a selection, and of the frames of the
-//                              bar's slide and of the mark's fade (row B5, FluentNavigationCost.cs)
+//                              bar's slide and of the mark's fade, and the same of Fluent.PagerControl's bar over 7 page buttons (row
+//                              B5, FluentNavigationCost.cs)
 //   overflow                   no window: a toolbar of 20 commands that hides those that do not fit, in the Core mechanism (a) and in
 //                              the trial that writes the first that does not fit to a signal and lays out again (b): the input,
 //                              layout, second layout, and frame stages of resizes that hide and show commands and that keep them,
@@ -555,8 +556,8 @@ return SceneErrors.Finish(
         "card-hover" => CardHoverCost.Run(),
         "fluent-dialog" => FluentDialogCost.Run(),
         "commandbar-flyout" => CommandBarFlyoutCost.Run(),
-        "emoji-picker" => EmojiPickerCost.Run(),
-        "emoji-picker-once" => EmojiPickerCost.Once(),
+        "emoji-picker" => EmojiPickerCost.Run(Number(1, 400), Number(2, 500)),
+        "emoji-picker-once" => EmojiPickerCost.Once(Number(1, 400), Number(2, 500)),
         "viewbox" => ViewboxCost.Run(),
         "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
         "expander" => ExpanderCost.Run(),

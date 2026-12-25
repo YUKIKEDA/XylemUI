@@ -31,21 +31,45 @@ internal static partial class LayoutEngine
         NodeHandle firstChild,
         in LayoutInput input,
         bool commit,
-        out NodeHandle baselineItem
+        bool wantsBaseline,
+        out NodeHandle baselineItem,
+        out float measuredBaseline
     )
     {
         // A grid that is no subgrid and has no subgrid item runs the code without the subgrid steps (docs/benchmarks/p02f2.md); one
         // that finds a subgrid item among its children runs again with them.
         if (!props.SubgridColumns && !props.SubgridRows)
         {
-            Size size = ComputeGrid<PlainGrid>(tree, in style, props, firstChild, in input, commit, out baselineItem, out bool hasSubgridItem);
+            Size size = ComputeGrid<PlainGrid>(
+                tree,
+                in style,
+                props,
+                firstChild,
+                in input,
+                commit,
+                wantsBaseline,
+                out baselineItem,
+                out measuredBaseline,
+                out bool hasSubgridItem
+            );
             if (!hasSubgridItem)
             {
                 return size;
             }
         }
 
-        return ComputeGrid<GridWithSubgrids>(tree, in style, props, firstChild, in input, commit, out baselineItem, out _);
+        return ComputeGrid<GridWithSubgrids>(
+            tree,
+            in style,
+            props,
+            firstChild,
+            in input,
+            commit,
+            wantsBaseline,
+            out baselineItem,
+            out measuredBaseline,
+            out _
+        );
     }
 
     // The grid's layout; without TKind.Subgrids, it returns at once with hasSubgridItem true when an item is a subgrid.
@@ -56,12 +80,15 @@ internal static partial class LayoutEngine
         NodeHandle firstChild,
         in LayoutInput input,
         bool commit,
+        bool wantsBaseline,
         out NodeHandle baselineItem,
+        out float measuredBaseline,
         out bool hasSubgridItem
     )
         where TKind : struct, IGridKind
     {
         baselineItem = default;
+        measuredBaseline = BaselineNotMeasured;
         hasSubgridItem = false;
         GridConstants c = GridConstantsOf(in style, props, in input);
 
@@ -104,7 +131,8 @@ internal static partial class LayoutEngine
 
         if (!commit && (!TKind.Subgrids || mode == SubgridMode.Layout))
         {
-            if (c.OuterNodeSize.IsComplete)
+            // A known size is the answer, unless the run is asked for the baseline, which the steps below find.
+            if (c.OuterNodeSize.IsComplete && !(wantsBaseline && !TKind.Subgrids && input.Axis != RequestedAxis.Horizontal))
             {
                 return ToSize(c.OuterNodeSize);
             }
@@ -415,7 +443,12 @@ internal static partial class LayoutEngine
             }
 
             Size contentBox = new(Math.Max(0, borderBox.Width - c.ContentInset.Horizontal), Math.Max(0, borderBox.Height - c.ContentInset.Vertical));
-            if (!commit)
+
+            // A measuring run that is asked for the baseline goes on to the second sizing of the tracks and their alignment, and
+            // measures the baseline item where the layout would place it (Issue #1161); a subgrid's steps share their frames with
+            // the parent's layout, so a subgrid, or a grid with one, leaves its baseline to MeasureBaseline's layout.
+            bool measuresBaseline = !commit && wantsBaseline && !TKind.Subgrids && input.Axis != RequestedAxis.Horizontal;
+            if (!commit && !measuresBaseline)
             {
                 return borderBox;
             }
@@ -469,12 +502,18 @@ internal static partial class LayoutEngine
                 }
             }
 
+            if (measuresBaseline)
+            {
+                measuredBaseline = MeasuredGridBaseline(tree, items[..direct], columns, rows, in c);
+                return borderBox;
+            }
+
             // 9. The size, alignment, and place of each item in its grid area; a hoisted item's subgrid places it.
             foreach (ref GridItemState item in items)
             {
                 if (!TKind.Subgrids || PlacedHere(in item))
                 {
-                    PositionGridItem(tree, ref item, columns, rows, in c);
+                    _ = PositionGridItem(tree, ref item, columns, rows, in c);
                 }
             }
 
@@ -1325,6 +1364,34 @@ internal static partial class LayoutEngine
 
     // The item whose baseline is the grid's (Taffy's grid_container_baseline): in the first row, the first item that aligns by
     // baseline, else the first item.
+    // The first baseline a measuring run finds, from the grid's top: the item GridBaselineItem picks, measured with the input its
+    // layout would get and aligned in its area as PositionGridItem aligns it, its baseline or its bottom edge; NaN with no item.
+    // ReadContentBaseline reads the same from the laid-out item.
+    private static float MeasuredGridBaseline(
+        UiTree tree,
+        Span<GridItemState> items,
+        Span<GridTrackState> columns,
+        Span<GridTrackState> rows,
+        in GridConstants c
+    )
+    {
+        NodeHandle node = GridBaselineItem(items);
+        if (node.IsNone)
+        {
+            return float.NaN;
+        }
+
+        foreach (ref GridItemState item in items)
+        {
+            if (item.Node == node)
+            {
+                return PositionGridItem(tree, ref item, columns, rows, in c, measureOnly: true);
+            }
+        }
+
+        return float.NaN;
+    }
+
     private static NodeHandle GridBaselineItem(Span<GridItemState> items)
     {
         if (items.IsEmpty)

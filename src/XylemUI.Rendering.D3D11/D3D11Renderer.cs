@@ -1003,6 +1003,14 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     void IRenderTarget.CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
         CaptureInto(list, image, clearColor, atlas, images);
 
+    /// <inheritdoc/>
+    Color[]? IRenderTarget.ReadBack(out int width, out int height)
+    {
+        width = Width;
+        height = Height;
+        return CaptureFrame();
+    }
+
     /// <summary>
     /// Uploads the atlas's changes, writes the instances of the display list, and records the draw into the back buffer, without
     /// presenting.
