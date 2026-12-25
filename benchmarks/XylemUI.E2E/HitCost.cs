@@ -129,7 +129,7 @@ internal static class HitCost
         list.Reset(1);
         for (int i = 0; i < Rows * Columns; i++)
         {
-            list.HitRegion(new NodeHandle(i + 1, 1), i % Columns * 8, 32 + (i / Columns * 5), 7, 4, default);
+            list.HitRegion(new NodeHandle(i + 1, 1), (i % Columns) * 8, 32 + ((i / Columns) * 5), 7, 4, default);
         }
     }
 
