@@ -54,7 +54,8 @@ public sealed class WatchTests
     ///   5, 6 and 8 after the first frame.
     ///
     /// Steps:
-    /// - Start <c>dotnet watch run --non-interactive</c> there; wait for the app's ready line.
+    /// - Start <c>dotnet watch --verbose run --non-interactive</c> there; wait for the app's ready line and for dotnet watch's line
+    ///   that it waits for changes.
     /// - Rewrite the source: the lambda's text, the child functions, a signal made before the others with 7, and <c>typed</c> made as
     ///   a string signal of "first". Wait for the root's next line.
     ///
@@ -79,6 +80,10 @@ public sealed class WatchTests
             CancellationToken cancel = TestContext.Current.CancellationToken;
             string first = await watch.WaitForAsync("watched: root ", StartLimit, cancel);
             _ = await watch.WaitForAsync("watched: ready", StartLimit, cancel);
+
+            // dotnet watch starts to watch the files after it launched the app, and the app can be ready first (on Linux): an edit
+            // before that is not seen.
+            await watch.WaitForWatchingAsync(StartLimit, cancel);
             Assert.Contains("label=first count=0 child=0 added=none typed=1 mark=1", first, StringComparison.Ordinal);
 
             File.WriteAllText(source, Versions(File.ReadAllText(source))[^1]);
@@ -309,6 +314,30 @@ public sealed class WatchTests
                 {
                     return _lines.Count(l => l.StartsWith("watched: ready", StringComparison.Ordinal));
                 }
+            }
+        }
+
+        // Until dotnet watch wrote that it waits for changes, before or after the lines read so far; fails as WaitForAsync does.
+        public async Task WaitForWatchingAsync(TimeSpan limit, CancellationToken cancel)
+        {
+            long start = Stopwatch.GetTimestamp();
+            while (true)
+            {
+                lock (_gate)
+                {
+                    if (_lines.Any(l => l.StartsWith("dotnet watch : Waiting for changes", StringComparison.Ordinal)))
+                    {
+                        return;
+                    }
+                }
+
+                TimeSpan left = limit - Stopwatch.GetElapsedTime(start);
+                if (left <= TimeSpan.Zero || _process.HasExited)
+                {
+                    Assert.Fail($"dotnet watch did not wait for changes within {limit} (exited: {_process.HasExited}). {Written}");
+                }
+
+                _ = await _arrived.WaitAsync(left < TimeSpan.FromSeconds(1) ? left : TimeSpan.FromSeconds(1), cancel);
             }
         }
 
