@@ -153,10 +153,16 @@ public static partial class Fluent
 
         private readonly IReadOnlySignal<FluentTheme> _theme;
         private readonly float _hour;
+        private readonly Computed<DateFormatter> _timeFormat;
 
         public ScheduleLook(IReadOnlySignal<FluentTheme> theme, float hour, bool hasOwnLook)
         {
             (_theme, _hour) = (theme, hour);
+            IReadOnlySignal<LocaleData> locale = Localization.Data.Use();
+            IReadOnlySignal<bool>? use24 = Localization.Use24HourFormat.TryUse(out IReadOnlySignal<bool>? given) ? given : null;
+
+            // A format reads its locale's patterns of a range at its first one, so the appointments share it.
+            _timeFormat = Computed.Create(() => DateFormatter.FromSkeleton(locale.Get(), "jm", use24?.Get() ?? false));
             Dress = new ScheduleDress(
                 Part,
                 more: More,
@@ -217,8 +223,6 @@ public static partial class Fluent
             where TKey : notnull
         {
             IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
-            IReadOnlySignal<LocaleData> locale = Localization.Data.Use();
-            IReadOnlySignal<bool>? use24 = Localization.Use24HourFormat.TryUse(out IReadOnlySignal<bool>? given) ? given : null;
             IReadOnlySignal<Appointment<TKey>> appointment = look.Appointment;
             Element title = Elements
                 .Text(() => appointment.Get().Title is { Length: > 0 } text ? text : strings.Get().ScheduleNoTitleLabel)
@@ -236,12 +240,7 @@ public static partial class Fluent
                     face,
                     Elements.Show(tall, () =>
                         Elements
-                            .Text(() =>
-                                DateFormatter
-                                    .FromSkeleton(locale.Get(), "jm", use24?.Get() ?? false)
-                                    .OfRange(appointment.Get().Start, appointment.Get().End)
-                                    .ToString()
-                            )
+                            .Text(() => _timeFormat.Get().OfRange(appointment.Get().Start, appointment.Get().End).ToString())
                             .TextTrimming(TextTrimming.End)
                     )
                 );
