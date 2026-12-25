@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Numerics;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
@@ -200,7 +202,7 @@ public sealed class NavigationViewTests
     ///   300) on the backdrop; read the open state and the dialogs. Set 1,100 and read the open state.
     ///
     /// Expected:
-    /// - Open, one modal dialog, two panes, expanded; closed, no dialog, collapsed; closed, no dialog; closed.
+    /// - Open, one modal dialog, the drawer's pane alone (the strip is behind it), expanded; closed, no dialog, collapsed; closed, no dialog; closed.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -226,7 +228,7 @@ public sealed class NavigationViewTests
 
         Assert.True(opened);
         Assert.True(modal);
-        Assert.Equal(2, panes);
+        Assert.Equal(1, panes);
         Assert.True(openState);
         Assert.Equal((false, 0, (bool?)false), afterEsc);
         Assert.Equal((false, 0), afterBackdrop);
@@ -846,6 +848,213 @@ public sealed class NavigationViewTests
         _ = PerformanceAssert.DoesNotAllocate(1_000, OpenClose);
     }
 
+    /// <summary>
+    /// The look of an item is told where the item lies: the open pane, the strip, or the flyout of the children, in the strip and in
+    /// the drawer too (the owner's answer to question 4, Issue #1258, comment 7947844816).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The left form at 1,100, open, with a flyout's look that wraps the list in a box.
+    ///
+    /// Steps:
+    /// - Read home's place and the heading's. Close the pane and read them. Click docs in the strip; read d1's place. Resize to 800,
+    ///   the compact form, open the pane in the drawer, and read home's place.
+    ///
+    /// Expected:
+    /// - The open pane, twice; the strip, twice, on the same look; the flyout, whose list the app's look wrapped once; the open pane
+    ///   in the drawer.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Placement_TellsPaneStripFlyoutAndDrawer()
+    {
+        int wrapped = 0;
+        await using Scene scene = await Scene.StartAsync(
+            new NavigationViewOptions<string, string>
+            {
+                FlyoutPanel = list =>
+                {
+                    wrapped++;
+                    return Box(list).Padding(4);
+                },
+            }
+        );
+        NavigationItemLook<string> home = scene.Look("home");
+        NavigationItemLook<string> head = scene.Look("head");
+        (NavigationItemPlacement, NavigationItemPlacement) open = (home.Placement.Get(), head.Placement.Get());
+
+        scene.PressToggle();
+        (NavigationItemPlacement, NavigationItemPlacement) closed = (home.Placement.Get(), head.Placement.Get());
+        scene.Click("docs");
+        NavigationItemPlacement child = scene.Look("d1").Placement.Get();
+        int wrappedOnce = wrapped;
+        _ = scene.Keys((Key.Escape, KeyModifiers.None));
+        scene.Resize(800);
+        scene.PressToggle();
+
+        Assert.Equal((NavigationItemPlacement.OpenPane, NavigationItemPlacement.OpenPane), open);
+        Assert.Equal((NavigationItemPlacement.CompactPane, NavigationItemPlacement.CompactPane), closed);
+        Assert.Equal((NavigationItemPlacement.Flyout, 1), (child, wrappedOnce));
+        Assert.Equal(NavigationItemPlacement.OpenPane, scene.Look("home").Placement.Get());
+    }
+
+    /// <summary>
+    /// The pane is as high as the view: the list at the foot lies at its bottom, and a main list that does not fit scrolls above it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A view 500 high below a box of 20, in the form of the case: the left form, the left form with a pane that can be resized, the
+    ///   compact form, or the minimal form with its drawer open. The main list holds 3 or 20 items of 40; the foot's list holds
+    ///   settings, 40 high.
+    ///
+    /// Steps:
+    /// - Read where settings lies. With 20 items, turn the wheel by 100 over the pane and read where the first item lies.
+    ///
+    /// Expected:
+    /// - Settings ends at the view's bottom, 520 (the drawer's at the window's, 600), with 3 items and with 20. The wheel moves the
+    ///   first item up, and leaves settings where it is.
+    /// </remarks>
+    /// <param name="mode">The form.</param>
+    /// <param name="resizable">Whether the pane can be resized.</param>
+    /// <param name="count">The number of items in the main list.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(NavigationViewMode.Left, false, 3)]
+    [InlineData(NavigationViewMode.Left, false, 20)]
+    [InlineData(NavigationViewMode.Left, true, 3)]
+    [InlineData(NavigationViewMode.Left, true, 20)]
+    [InlineData(NavigationViewMode.LeftCompact, false, 20)]
+    [InlineData(NavigationViewMode.LeftMinimal, false, 3)]
+    [InlineData(NavigationViewMode.LeftMinimal, false, 20)]
+    public async Task Pane_FillsTheView_WithTheFootAtItsBottom(NavigationViewMode mode, bool resizable, int count)
+    {
+        await using Scene scene = await Scene.StartAsync(
+            new NavigationViewOptions<string, string> { Mode = mode, Resizable = resizable },
+            roots: [.. Enumerable.Range(0, count).Select(static i => "i" + i.ToString(CultureInfo.InvariantCulture))],
+            fill: true
+        );
+        if (mode == NavigationViewMode.LeftMinimal)
+        {
+            scene.PressToggle();
+        }
+
+        float bottom = mode == NavigationViewMode.LeftMinimal ? 600 : 520;
+        Rect foot = scene.App.Frames.WindowBox(scene.Item("settings").Node);
+        float before = scene.App.Frames.WindowBox(scene.Item("i0").Node).Y;
+        scene.Wheel(20, 300, 100);
+        _ = scene.App.PumpAndSettle();
+        float moved = before - scene.App.Frames.WindowBox(scene.Item("i0").Node).Y;
+
+        Assert.Equal(bottom, foot.Y + foot.Height);
+        Assert.Equal(count == 20, moved > 0);
+        Assert.Equal(foot, scene.App.Frames.WindowBox(scene.Item("settings").Node));
+    }
+
+    /// <summary>
+    /// The two lists of a pane divide its height as WinUI does, and the divider shows while they do not fit.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A view of 1100 x 500 in the left form, whose pane has a button of 40, a footer of the given height, and items of 40. The
+    ///   lists share 460. The divider is 2 high.
+    ///
+    /// Steps:
+    /// - Read the boxes of the two lists' first items, and the opacity of the divider. Turn the wheel to the end of each list.
+    ///
+    /// Expected:
+    /// - The foot starts where the division puts it: under its own height while both fit or it is at most half, after the main list
+    ///   when that is at most half, else at half. The footer counts in the foot's part.
+    /// - The divider is opaque when they do not fit, else transparent.
+    /// - After the wheel the last item of the main list ends at or over the foot's start, and the last of the foot at the view's end.
+    /// </remarks>
+    /// <param name="main">The number of items in the main list.</param>
+    /// <param name="foot">The number of items at the foot.</param>
+    /// <param name="footer">The height of the footer; 0 for none.</param>
+    /// <param name="start">Where the foot starts under the button.</param>
+    /// <param name="divided">Whether the divider shows.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(3, 2, 0, 380, false)]
+    [InlineData(3, 2, 30, 350, false)]
+    [InlineData(20, 2, 0, 380, true)]
+    [InlineData(20, 2, 30, 350, true)]
+    [InlineData(3, 20, 0, 120, true)]
+    [InlineData(3, 20, 30, 120, true)]
+    [InlineData(20, 20, 0, 230, true)]
+    [InlineData(20, 20, 30, 230, true)]
+    [InlineData(0, 20, 0, 0, true)]
+    public async Task Pane_DividesItsHeight_BetweenTheTwoLists(int main, int foot, int footer, int start, bool divided)
+    {
+        Element divider = default;
+        await using Scene scene = await Scene.StartAsync(
+            new NavigationViewOptions<string, string>
+            {
+                Mode = NavigationViewMode.Left,
+                PaneFooter = footer > 0 ? () => Box().Height(footer) : null,
+                FooterSeparator = () => divider = Box().Height(2),
+            },
+            roots: [.. Enumerable.Range(0, main).Select(static i => "i" + i.ToString(CultureInfo.InvariantCulture))],
+            footer: [.. Enumerable.Range(0, foot).Select(static i => "f" + i.ToString(CultureInfo.InvariantCulture))],
+            fill: true
+        );
+        const float Top = 60;
+        Rect first = scene.App.Frames.WindowBox(scene.Item("f0").Node);
+        NodeHandle line = scene.App.Tree.Nodes.GetRef(divider.Node).Parent;
+        float opacity = scene.App.Tree.Nodes.GetRef(line).Visual?.Opacity ?? 1;
+        scene.Wheel(20, (int)Top + 20, 10000);
+        scene.Wheel(20, 510, 10000);
+        _ = scene.App.PumpAndSettle();
+        Rect last = scene.App.Frames.WindowBox(scene.Item("f" + (foot - 1).ToString(CultureInfo.InvariantCulture)).Node);
+
+        Assert.Equal(Top + start + footer, first.Y);
+        Assert.Equal(divided ? 1 : 0, opacity);
+        Assert.Equal(520, last.Y + last.Height);
+        if (main > 0)
+        {
+            Rect end = scene.App.Frames.WindowBox(scene.Item("i" + (main - 1).ToString(CultureInfo.InvariantCulture)).Node);
+            Assert.True(end.Y + end.Height <= Top + start);
+        }
+    }
+
+    /// <summary>
+    /// The arrow keys bring the item they focus into view, in the main list and in the list at the foot.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A view of 500 high in the left form, with 20 items of 40 in the main list and 20 at the foot, so that each list shows 230.
+    ///
+    /// Steps:
+    /// - Focus the first item of a list, press Down 12 times, then Up 12 times.
+    ///
+    /// Expected:
+    /// - After each press the item in focus lies whole in its list's part of the pane.
+    /// </remarks>
+    /// <param name="prefix">The start of the keys of the list's items.</param>
+    /// <param name="top">Where the list's part starts.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("i", 60)]
+    [InlineData("f", 290)]
+    public async Task Arrows_BringTheItemInFocusIntoView_InAScrolledList(string prefix, int top)
+    {
+        await using Scene scene = await Scene.StartAsync(
+            new NavigationViewOptions<string, string> { Mode = NavigationViewMode.Left },
+            roots: [.. Enumerable.Range(0, 20).Select(static i => "i" + i.ToString(CultureInfo.InvariantCulture))],
+            footer: [.. Enumerable.Range(0, 20).Select(static i => "f" + i.ToString(CultureInfo.InvariantCulture))],
+            fill: true
+        );
+        _ = scene.App.Focus(scene.Item(prefix + "0"));
+        for (int i = 1; i <= 24; i++)
+        {
+            _ = scene.App.Keyboard.Press(i <= 12 ? Key.Down : Key.Up);
+            _ = scene.App.PumpAndSettle();
+            int at = i <= 12 ? i : 24 - i;
+            Rect box = scene.App.Frames.WindowBox(scene.Item(prefix + at.ToString(CultureInfo.InvariantCulture)).Node);
+
+            Assert.True(box.Y >= top && box.Y + box.Height <= top + 230, $"Item {at} lies at {box.Y}.");
+        }
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private readonly List<(string Key, Element Node, NavigationItemLook<string> Look)> _items = [];
@@ -880,7 +1089,8 @@ public sealed class NavigationViewTests
             Func<string, string>? key = null,
             string[]? roots = null,
             string[]? footer = null,
-            Dictionary<string, Signal<IReadOnlyList<string>>>? children = null
+            Dictionary<string, Signal<IReadOnlyList<string>>>? children = null,
+            bool fill = false
         )
         {
             var scene = new Scene();
@@ -925,6 +1135,11 @@ public sealed class NavigationViewTests
                         scene.MakeContent,
                         options
                     );
+                    if (fill)
+                    {
+                        _ = view.Height(500);
+                    }
+
                     scene._host = Box(view).Width(width).Height(500);
                     return Column(scene.Before, scene._host);
                 },
@@ -945,6 +1160,8 @@ public sealed class NavigationViewTests
         // The live item of a key made last: a drawer's or a flyout's over the pane's.
         public Element Item(string key) => _items.Last(i => i.Key == key && App.Tree.Nodes.IsAlive(i.Node.Node)).Node;
 
+        public NavigationItemLook<string> Look(string key) => _items.Last(i => i.Key == key && App.Tree.Nodes.IsAlive(i.Node.Node)).Look;
+
         // A click 10 from the item's left, inside the strip too.
         public void Click(string key)
         {
@@ -964,6 +1181,22 @@ public sealed class NavigationViewTests
             App.Pointer.Click(Toggle());
             _ = App.PumpAndSettle();
         }
+
+        public void Wheel(int x, int y, float delta) =>
+            App.Input.Handle(
+                new PointerInput(
+                    PointerInputKind.Wheel,
+                    x,
+                    y,
+                    PointerButton.None,
+                    PointerButtons.None,
+                    KeyModifiers.None,
+                    0,
+                    App.Time.Elapsed,
+                    PointerType.Mouse,
+                    Delta: new Vector2(0, delta)
+                )
+            );
 
         public int Dialogs() => App.FindByRole(SemanticsRole.Dialog).Count;
 

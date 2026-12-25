@@ -16,10 +16,14 @@ internal static partial class LayoutEngine
         TextLeaf? text,
         in LayoutInput input,
         bool commit,
+        bool wantsBaseline,
         out float baseline
     )
     {
-        baseline = float.NaN;
+        // A measuring run gives the baseline only when it is asked for it, measured as the layout measures the content, so that
+        // the two agree (Issue #1161); otherwise its entry keeps none measured.
+        bool measuresLikeALayout = commit || wantsBaseline;
+        baseline = measuresLikeALayout ? float.NaN : BaselineNotMeasured;
         Edges paddingBorder = PaddingBorder(in style, input.ParentSize.Width);
         Size inset = paddingBorder.Sum();
         Size contentInset = inset;
@@ -40,7 +44,7 @@ internal static partial class LayoutEngine
             max = MaxSizeIgnoringAspectRatio(in style, input.ParentSize);
         }
 
-        if (!commit && nodeSize.IsComplete)
+        if (!measuresLikeALayout && nodeSize.IsComplete)
         {
             return ToSize(nodeSize.Clamp(min, max).AtLeast(inset));
         }
@@ -53,11 +57,18 @@ internal static partial class LayoutEngine
         float contentHeight = 0;
         if (measure is not null || text is not null)
         {
-            OptionalSize knownContent = commit ? OptionalSize.None : input.KnownDimensions.Minus(contentInset);
+            // A padding and border wider than the known size leave the content 0, not a negative size (Issue #1171).
+            OptionalSize inside = input.KnownDimensions.Minus(contentInset);
+            OptionalSize knownContent = measuresLikeALayout
+                ? OptionalSize.None
+                : new OptionalSize(Maybe.Max(inside.Width, 0), Maybe.Max(inside.Height, 0));
             MeasureResult measured = MeasureContent(tree, handle, measure, text, knownContent, available, commit);
             content = measured.Size;
             contentHeight = text is { MinLines: > 0 } ? LinesHigh(text, content.Height) : content.Height;
-            baseline = paddingBorder.Top + measured.FirstBaseline;
+            if (measuresLikeALayout)
+            {
+                baseline = paddingBorder.Top + measured.FirstBaseline;
+            }
         }
 
         OptionalSize size = nodeSize.Or(new OptionalSize(content.Width + contentInset.Width, contentHeight + contentInset.Height)).Clamp(min, max);
@@ -231,7 +242,7 @@ internal static partial class LayoutEngine
     // and border. A content constraint stays.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static AvailableSpace ContentSpace(AvailableSpace space, float min, float max, float inset) =>
-        space.IsDefinite ? AvailableSpace.Definite(Maybe.Clamp(space.Value, min, max) - inset) : space;
+        space.IsDefinite ? AvailableSpace.Definite(Math.Max(Maybe.Clamp(space.Value, min, max) - inset, 0)) : space;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Size ToSize(OptionalSize size) => new(size.Width, size.Height);
@@ -252,10 +263,26 @@ internal static partial class LayoutEngine
         {
             if (text?.Ranges is { HasInlines: true } ranges)
             {
-                MeasureInlines(tree, handle, text, ranges, known.Width, available.Width);
+                MeasureInlines(tree, handle, text, ranges, known.Width, available.Width, commit);
             }
 
-            return text is not null ? MeasureText(tree.Text!, text, known, available, commit) : measure!(known, available);
+            if (text is null)
+            {
+                return measure!(known, available);
+            }
+
+            MeasureResult result = MeasureText(tree.Text!, text, known, available, commit);
+
+            // A leaf that neither trims nor was trimmed skips the walk to its committed lines, which the layout of every text leaf
+            // would pay otherwise (the profile in docs/benchmarks/t17-text-trimming.md).
+            if (commit && (text.Trimming != TextTrimming.None || text.IsTrimmed) && CommittedTrimmed(text) != text.IsTrimmed)
+            {
+                // The tree counts the trimmed leaves, and writes its trimmed states again (design §4.13, cause 1).
+                text.IsTrimmed = !text.IsTrimmed;
+                tree.NoteLeafTrimmed(text.IsTrimmed);
+            }
+
+            return result;
         }
         catch (Exception exception) when (exception is not InvariantViolationException and not LeafMeasureException)
         {

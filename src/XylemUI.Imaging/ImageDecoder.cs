@@ -10,8 +10,9 @@ namespace XylemUI.Imaging;
 /// Grill, Q4 and Q5).
 /// </summary>
 /// <remarks>
-/// The bytes are untrusted. An image that is broken, of a form not read, or larger than the caller's limit makes
-/// <see cref="TryDecode"/> return <see langword="false"/> without throwing. The buffers are kept for the next image, so one decoder is
+/// The bytes are untrusted. An image that is broken, of a form not read, larger than the caller's limit, or of a size there is no
+/// memory for makes <see cref="TryDecode"/> and <see cref="TryDecodeTo"/> return <see langword="false"/> without throwing: a file of
+/// a few bytes can claim 2 GB of pixels (design §5.0.4, "Untrusted input"). The buffers are kept for the next image, so one decoder is
 /// used on one thread.
 /// </remarks>
 internal sealed unsafe class ImageDecoder
@@ -52,6 +53,102 @@ internal sealed unsafe class ImageDecoder
     /// <returns><see langword="true"/> when the image was read.</returns>
     public bool TryDecode(ReadOnlySpan<byte> data, int maxSide, out int width, out int height)
     {
+        try
+        {
+            return DecodeWhole(data, maxSide, out width, out height);
+        }
+        catch (OutOfMemoryException)
+        {
+            Format = ImageFormat.None;
+            _pixelLength = 0;
+            width = 0;
+            height = 0;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Reads an image for the image element (design §5.0.4, "Decoding size"): at the size <see cref="TargetSize"/> gives, a JPEG at
+    /// the smallest of libjpeg-turbo's scales (eighths) that is not smaller, then shrunk to the size by the mean over each pixel's
+    /// area (<see cref="BoxResize"/>). An ICO's entry is the one nearest the size's longer side, shrunk too when it is larger; one with
+    /// a side over <paramref name="maxSide"/> is not read.
+    /// </summary>
+    /// <param name="data">The image's bytes.</param>
+    /// <param name="targetWidth">The width asked for, in pixels; 0 for none.</param>
+    /// <param name="targetHeight">The height asked for, in pixels; 0 for none.</param>
+    /// <param name="maxSide">The longest side of the result: the textures' limit.</param>
+    /// <param name="pixels">The pixels, premultiplied BGRA, in an array of their own that the caller keeps; null when not read.</param>
+    /// <param name="width">The result's width, or 0.</param>
+    /// <param name="height">The result's height, or 0.</param>
+    /// <returns><see langword="true"/> when the image was read.</returns>
+    public bool TryDecodeTo(
+        ReadOnlySpan<byte> data,
+        int targetWidth,
+        int targetHeight,
+        int maxSide,
+        out byte[]? pixels,
+        out int width,
+        out int height
+    )
+    {
+        try
+        {
+            return DecodeTo(data, targetWidth, targetHeight, maxSide, out pixels, out width, out height);
+        }
+        catch (OutOfMemoryException)
+        {
+            Format = ImageFormat.None;
+            _pixelLength = 0;
+            pixels = null;
+            width = 0;
+            height = 0;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Returns the size an image is read at for the image element (design §5.0.4, "Decoding size", IM1's Grill, Q17 and Q19): with
+    /// one side asked for, the other keeps the image's ratio (Flutter's <c>instantiateCodec</c>: the height the width's floor, the
+    /// width rounded); with both, both; a side asked for larger than the image's is the image's (no enlarging, Flutter's
+    /// <c>ResizeImagePolicy.exact</c> without <c>allowUpscaling</c>). A size longer than <paramref name="maxSide"/> is shrunk, its
+    /// ratio kept, until its longer side is <paramref name="maxSide"/>.
+    /// </summary>
+    /// <param name="width">The image's width.</param>
+    /// <param name="height">The image's height.</param>
+    /// <param name="targetWidth">The width asked for; 0 for none.</param>
+    /// <param name="targetHeight">The height asked for; 0 for none.</param>
+    /// <param name="maxSide">The longest side.</param>
+    /// <returns>The size, each side at least 1.</returns>
+    public static (int Width, int Height) TargetSize(int width, int height, int targetWidth, int targetHeight, int maxSide)
+    {
+        int tw = targetWidth > 0 ? Math.Min(targetWidth, width) : 0;
+        int th = targetHeight > 0 ? Math.Min(targetHeight, height) : 0;
+        if (tw == 0 && th == 0)
+        {
+            (tw, th) = (width, height);
+        }
+        else if (tw == 0)
+        {
+            tw = (int)Math.Round(th * ((double)width / height), MidpointRounding.AwayFromZero);
+        }
+        else if (th == 0)
+        {
+            th = (int)(tw / ((double)width / height));
+        }
+
+        int longer = Math.Max(tw, th);
+        if (longer > maxSide)
+        {
+            double scale = (double)maxSide / longer;
+            tw = (int)Math.Round(tw * scale, MidpointRounding.AwayFromZero);
+            th = (int)Math.Round(th * scale, MidpointRounding.AwayFromZero);
+        }
+
+        return (Math.Max(1, tw), Math.Max(1, th));
+    }
+
+    private bool DecodeWhole(ReadOnlySpan<byte> data, int maxSide, out int width, out int height)
+    {
         width = 0;
         height = 0;
         Format = ImageFormat.None;
@@ -86,29 +183,7 @@ internal sealed unsafe class ImageDecoder
         return true;
     }
 
-    /// <summary>
-    /// Reads an image for the image element (design §5.0.4, "Decoding size"): at the size <see cref="TargetSize"/> gives, a JPEG at
-    /// the smallest of libjpeg-turbo's scales (eighths) that is not smaller, then shrunk to the size by the mean over each pixel's
-    /// area (<see cref="BoxResize"/>). An ICO's entry is the one nearest the size's longer side, shrunk too when it is larger; one with
-    /// a side over <paramref name="maxSide"/> is not read.
-    /// </summary>
-    /// <param name="data">The image's bytes.</param>
-    /// <param name="targetWidth">The width asked for, in pixels; 0 for none.</param>
-    /// <param name="targetHeight">The height asked for, in pixels; 0 for none.</param>
-    /// <param name="maxSide">The longest side of the result: the textures' limit.</param>
-    /// <param name="pixels">The pixels, premultiplied BGRA, in an array of their own that the caller keeps; null when not read.</param>
-    /// <param name="width">The result's width, or 0.</param>
-    /// <param name="height">The result's height, or 0.</param>
-    /// <returns><see langword="true"/> when the image was read.</returns>
-    public bool TryDecodeTo(
-        ReadOnlySpan<byte> data,
-        int targetWidth,
-        int targetHeight,
-        int maxSide,
-        out byte[]? pixels,
-        out int width,
-        out int height
-    )
+    private bool DecodeTo(ReadOnlySpan<byte> data, int targetWidth, int targetHeight, int maxSide, out byte[]? pixels, out int width, out int height)
     {
         pixels = null;
         width = 0;
@@ -191,47 +266,6 @@ internal sealed unsafe class ImageDecoder
         }
 
         return true;
-    }
-
-    /// <summary>
-    /// Returns the size an image is read at for the image element (design §5.0.4, "Decoding size", IM1's Grill, Q17 and Q19): with
-    /// one side asked for, the other keeps the image's ratio (Flutter's <c>instantiateCodec</c>: the height the width's floor, the
-    /// width rounded); with both, both; a side asked for larger than the image's is the image's (no enlarging, Flutter's
-    /// <c>ResizeImagePolicy.exact</c> without <c>allowUpscaling</c>). A size longer than <paramref name="maxSide"/> is shrunk, its
-    /// ratio kept, until its longer side is <paramref name="maxSide"/>.
-    /// </summary>
-    /// <param name="width">The image's width.</param>
-    /// <param name="height">The image's height.</param>
-    /// <param name="targetWidth">The width asked for; 0 for none.</param>
-    /// <param name="targetHeight">The height asked for; 0 for none.</param>
-    /// <param name="maxSide">The longest side.</param>
-    /// <returns>The size, each side at least 1.</returns>
-    public static (int Width, int Height) TargetSize(int width, int height, int targetWidth, int targetHeight, int maxSide)
-    {
-        int tw = targetWidth > 0 ? Math.Min(targetWidth, width) : 0;
-        int th = targetHeight > 0 ? Math.Min(targetHeight, height) : 0;
-        if (tw == 0 && th == 0)
-        {
-            (tw, th) = (width, height);
-        }
-        else if (tw == 0)
-        {
-            tw = (int)Math.Round(th * ((double)width / height), MidpointRounding.AwayFromZero);
-        }
-        else if (th == 0)
-        {
-            th = (int)(tw / ((double)width / height));
-        }
-
-        int longer = Math.Max(tw, th);
-        if (longer > maxSide)
-        {
-            double scale = (double)maxSide / longer;
-            tw = (int)Math.Round(tw * scale, MidpointRounding.AwayFromZero);
-            th = (int)Math.Round(th * scale, MidpointRounding.AwayFromZero);
-        }
-
-        return (Math.Max(1, tw), Math.Max(1, th));
     }
 
     // The shim's decode of a whole image, a JPEG at `eighths`, into the decoded buffer, its colors converted from `color` to sRGB.
