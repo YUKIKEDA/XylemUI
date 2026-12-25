@@ -239,7 +239,20 @@ public sealed class TextEditing
         Action<TextSelection, string, string, object?>? Inserter,
         Action? ForgetUndo,
         TextSelection Selection
-    );
+    )
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Held";
+            }
+
+            var text = RecordText.Begin("Held");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 }
 
 /// <summary>
