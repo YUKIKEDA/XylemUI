@@ -32,6 +32,10 @@ internal static class HotReloadKeys
     // The live table as it was when the rebuild began, for a rebuild that fails and keeps the trees that were (design §2.13, "作り直しで
     // 例外が出た時").
     private static Dictionary<SignalKey, Kept>? _saved;
+
+    // How to give each state the app holds, which a node of a new tree took from a node of an old one, back to that node, when the
+    // rebuild fails (design §2.13, "作り直しで例外が出た時").
+    private static List<Action>? _moves;
     private static Mark _next;
     private static int _windows;
     private static int _trees;
@@ -77,6 +81,7 @@ internal static class HotReloadKeys
         _live.Clear();
         _previous = null;
         _saved = null;
+        _moves = null;
         _trees = 0;
         _next = default;
     }
@@ -177,6 +182,7 @@ internal static class HotReloadKeys
     internal static void BeginRebuild()
     {
         _saved = new Dictionary<SignalKey, Kept>(_live);
+        _moves = null;
         _previous = _live;
         _live = [];
         _trees++;
@@ -198,6 +204,39 @@ internal static class HotReloadKeys
     {
         _previous = null;
         _saved = null;
+        _moves = null;
+    }
+
+    /// <summary>
+    /// Notes, while a rebuild makes new trees, how to give a state the app holds back to the node of the old tree it left: the
+    /// scroll, a layout size, the overflow, the trimmed text, a virtualized list (design §2.13, "作り直しで例外が出た時").
+    /// </summary>
+    /// <param name="back">Gives the state back, when the node it left is alive.</param>
+    internal static void NoteMove(Action back)
+    {
+        if (IsRebuilding)
+        {
+            (_moves ??= []).Add(back);
+        }
+    }
+
+    /// <summary>
+    /// Gives the states the app holds back to the nodes of the old trees, the last move first, after a failed rebuild disposed the
+    /// new trees.
+    /// </summary>
+    internal static void UndoMoves()
+    {
+        List<Action>? moves = _moves;
+        _moves = null;
+        if (moves is null)
+        {
+            return;
+        }
+
+        for (int i = moves.Count - 1; i >= 0; i--)
+        {
+            moves[i]();
+        }
     }
 
     /// <summary>

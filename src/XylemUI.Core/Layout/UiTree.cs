@@ -971,9 +971,28 @@ internal sealed partial class UiTree
     /// <param name="state">The state.</param>
     internal void SetScrollState(NodeHandle node, ScrollState state)
     {
+        SetScrollStateCore(node, state);
+    }
+
+    // A failed rebuild gives the state back to the node of the old tree, when it is alive (design §2.13, "作り直しで例外が出た時").
+    private void SetScrollStateIfAlive(NodeHandle node, ScrollState state)
+    {
+        if (Nodes.IsAlive(node))
+        {
+            SetScrollStateCore(node, state);
+        }
+    }
+
+    private void SetScrollStateCore(NodeHandle node, ScrollState state)
+    {
         if (state.Tree is { } previousTree && previousTree.Nodes.IsAlive(state.Node))
         {
             _ = previousTree._scrollStates.Remove(state.Node);
+            if (KeptSignals.IsActive && (previousTree != this || state.Node != node))
+            {
+                NodeHandle from = state.Node;
+                HotReloadKeys.NoteMove(() => previousTree.SetScrollStateIfAlive(from, state));
+            }
 
             // The node it leaves is drawn again, at no scroll.
             if (previousTree != this || state.Node != node)
@@ -1018,6 +1037,17 @@ internal sealed partial class UiTree
         if (state.Tree is { } previousTree && previousTree.Nodes.IsAlive(state.Node))
         {
             _ = previousTree._layoutSizeStates.Remove(state.Node);
+            if (KeptSignals.IsActive && (previousTree != this || state.Node != node))
+            {
+                NodeHandle from = state.Node;
+                HotReloadKeys.NoteMove(() =>
+                {
+                    if (previousTree.Nodes.IsAlive(from))
+                    {
+                        previousTree.SetLayoutSizeState(from, state);
+                    }
+                });
+            }
         }
 
         if (_layoutSizeStates.Remove(node, out LayoutSizeState? replaced) && replaced != state)

@@ -114,6 +114,8 @@ internal static class HotReload
                     window.DropRebuiltRoot(scope);
                 }
 
+                ReactiveRuntime.Batch(HotReloadKeys.UndoMoves);
+
                 ErrorReporting.Report(exception, ExceptionSource.Build, making!.ScopeName);
                 return;
             }
