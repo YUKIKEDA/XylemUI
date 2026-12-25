@@ -275,10 +275,18 @@ public static partial class Primitive
             Computed<IReadOnlyList<ScheduleSegment<TKey>>> shown = Computed.Create<IReadOnlyList<ScheduleSegment<TKey>>>(() =>
                 [.. _layout.Get().AllDay.Where(static segment => segment.Lane < AllDayLines)]
             );
-            Element bars = Box().For(shown, static segment => segment.Appointment.Key, segment => AppointmentBox(segment, allDay: true));
+            Element bars = Box().For(shown, static segment => segment.Appointment.Key, segment => AppointmentBox(segment, shown, allDay: true));
             Fill(bars.Node);
             _ = Effect.Create(() =>
-                _tree.SetPartAccessibility(bars.Node, new AccessibilityInfo { Role = SemanticsRole.List, Name = _strings.Get().ScheduleAllDayLabel })
+                _tree.SetPartAccessibility(
+                    bars.Node,
+                    new AccessibilityInfo
+                    {
+                        Role = SemanticsRole.List,
+                        Name = _strings.Get().ScheduleAllDayLabel,
+                        SizeOfSet = shown.Get().Count,
+                    }
+                )
             );
             Element more = Row().For(_dates, static date => date, date => MoreButton(date.Get()));
             Fill(more.Node);
@@ -326,14 +334,24 @@ public static partial class Primitive
                 int day = IndexOf(layout.Dates, date);
                 return [.. layout.AllDay.Where(segment => Covers(segment, day))];
             });
-            Element list = Column().For(all, static segment => segment.Appointment.Key, HiddenItem);
-            _tree.SetPartAccessibility(list.Node, new AccessibilityInfo { Role = SemanticsRole.List, Name = Format("yMMMMEEEEd", date) });
+            Element list = Column().For(all, static segment => segment.Appointment.Key, segment => HiddenItem(segment, all));
+            _ = Effect.Create(() =>
+                _tree.SetPartAccessibility(
+                    list.Node,
+                    new AccessibilityInfo
+                    {
+                        Role = SemanticsRole.List,
+                        Name = Format("yMMMMEEEEd", date),
+                        SizeOfSet = all.Get().Count,
+                    }
+                )
+            );
             return _dress.Popup?.Invoke(list) ?? list;
         }
 
-        private Element HiddenItem(IReadOnlySignal<ScheduleSegment<TKey>> segment)
+        private Element HiddenItem(IReadOnlySignal<ScheduleSegment<TKey>> segment, Computed<IReadOnlyList<ScheduleSegment<TKey>>> list)
         {
-            Element item = Content(segment, allDay: true, out _);
+            Element item = Content(segment, list, allDay: true, out _);
             return WithButtonKeys(item.Height(_dress.AllDayHeight).OnClick(() => _selected.Set(segment.Get().Appointment)), acceptsEnter: true);
         }
 
@@ -380,13 +398,22 @@ public static partial class Primitive
                 int day = IndexOf(layout.Dates, date);
                 return day < 0 ? [] : layout.Timed[day];
             });
-            Element list = Box().For(segments, static segment => segment.Appointment.Key, segment => AppointmentBox(segment, allDay: false));
+            Element list = Box()
+                .For(segments, static segment => segment.Appointment.Key, segment => AppointmentBox(segment, segments, allDay: false));
             Fill(list.Node);
             _ = Effect.Create(() =>
             {
                 PrimitiveStrings strings = _strings.Get();
                 string name = strings.CalendarDayLabel(Format("yMMMMEEEEd", date), strings.ScheduleCountLabel(segments.Get().Count));
-                _tree.SetPartAccessibility(list.Node, new AccessibilityInfo { Role = SemanticsRole.List, Name = name });
+                _tree.SetPartAccessibility(
+                    list.Node,
+                    new AccessibilityInfo
+                    {
+                        Role = SemanticsRole.List,
+                        Name = name,
+                        SizeOfSet = segments.Get().Count,
+                    }
+                );
             });
             Element now = Box().HitTestVisible(false);
             _tree.SetPartAccessibility(now.Node, new AccessibilityInfo { Excluded = true });
@@ -406,9 +433,13 @@ public static partial class Primitive
         }
 
         // An appointment's box at its place, which takes the focus and the press.
-        private Element AppointmentBox(IReadOnlySignal<ScheduleSegment<TKey>> segment, bool allDay)
+        private Element AppointmentBox(
+            IReadOnlySignal<ScheduleSegment<TKey>> segment,
+            Computed<IReadOnlyList<ScheduleSegment<TKey>>> list,
+            bool allDay
+        )
         {
-            Element box = Content(segment, allDay, out Computed<bool> isSelected).TabStop(false);
+            Element box = Content(segment, list, allDay, out Computed<bool> isSelected).TabStop(false);
             NodeHandle node = box.Node;
             Scope.OnCleanup(() => _boxes.Remove(node));
             _ = Effect.Create(() =>
@@ -441,8 +472,13 @@ public static partial class Primitive
             });
         }
 
-        // An appointment's look in a box that takes the focus and has its name.
-        private Element Content(IReadOnlySignal<ScheduleSegment<TKey>> segment, bool allDay, out Computed<bool> selected)
+        // An appointment's look in a box that takes the focus and has its name and its place in the list it is in.
+        private Element Content(
+            IReadOnlySignal<ScheduleSegment<TKey>> segment,
+            Computed<IReadOnlyList<ScheduleSegment<TKey>>> list,
+            bool allDay,
+            out Computed<bool> selected
+        )
         {
             Computed<Appointment<TKey>> appointment = Computed.Create(() => segment.Get().Appointment);
             Computed<bool> isSelected = Computed.Create(() =>
@@ -461,6 +497,17 @@ public static partial class Primitive
                 ?? Elements.Text(() => TitleOf(appointment.Get()));
             Element box = Row(content.FlexGrow(1).MinWidth(0)).Focusable();
             Tell(box, SchedulePart.Appointment);
+            Computed<int> place = Computed.Create(() =>
+            {
+                IReadOnlyList<ScheduleSegment<TKey>> all = list.Get();
+                int at = 0;
+                while (at < all.Count && !Keys.Equals(all[at].Appointment.Key, segment.Get().Appointment.Key))
+                {
+                    at++;
+                }
+
+                return at < all.Count ? at + 1 : 0;
+            });
             _ = Effect.Create(() =>
                 _tree.SetPartAccessibility(
                     box.Node,
@@ -468,6 +515,7 @@ public static partial class Primitive
                     {
                         Role = SemanticsRole.ListItem,
                         Name = NameOf(appointment.Get()),
+                        PositionInSet = place.Get(),
                         States = isSelected.Get() ? SemanticsStates.Selectable | SemanticsStates.Selected : SemanticsStates.Selectable,
                     }
                 )
