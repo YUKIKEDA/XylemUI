@@ -46,10 +46,12 @@ internal sealed class AppConnection : IAsyncDisposable
     /// <param name="pipeName">The pipe's name.</param>
     /// <param name="time">The clock of the waits.</param>
     /// <param name="cancellation">Stops the wait.</param>
+    /// <param name="user">The security identifier, on Windows, of the user whose apps it connects to; the user of this tool when not
+    /// given.</param>
     /// <returns>The connection; <see langword="null"/> when no app of this user answers there, as with what a crashed app left.</returns>
     /// <exception cref="UnauthorizedAccessException">The system refuses: the app is another user's, or it runs as administrator and this
     /// tool does not.</exception>
-    public static async Task<AppConnection?> TryOpenAsync(string pipeName, TimeProvider time, CancellationToken cancellation)
+    public static async Task<AppConnection?> TryOpenAsync(string pipeName, TimeProvider time, CancellationToken cancellation, string? user = null)
     {
         // A pipe that another user opened under the same name gets no request. On Windows .NET's mark for that asks for the owner that
         // Windows gives to what this tool makes, which is not the user when the tool runs as administrator; the pipe is the user's.
@@ -59,7 +61,9 @@ internal sealed class AppConnection : IAsyncDisposable
         try
         {
             await pipe.ConnectAsync(ConnectLimit, cancellation);
-            string? line = IsOfThisUser(pipe) ? await reader.ReadLineAsync(cancellation).AsTask().WaitAsync(ConnectLimit, time, cancellation) : null;
+            string? line = IsOfUser(pipe, user)
+                ? await reader.ReadLineAsync(cancellation).AsTask().WaitAsync(ConnectLimit, time, cancellation)
+                : null;
             if (line is not null && AppInfo.Read(line) is { } info)
             {
                 return new AppConnection(pipe, reader, info, time);
@@ -138,15 +142,15 @@ internal sealed class AppConnection : IAsyncDisposable
         return _pipe.DisposeAsync();
     }
 
-    private static bool IsOfThisUser(NamedPipeClientStream pipe)
+    private static bool IsOfUser(NamedPipeClientStream pipe, string? user)
     {
         if (!OperatingSystem.IsWindows())
         {
             return true;
         }
 
-        using WindowsIdentity user = WindowsIdentity.GetCurrent();
-        return pipe.GetAccessControl().GetOwner(typeof(SecurityIdentifier)) is { } owner && owner == user.User;
+        using WindowsIdentity current = WindowsIdentity.GetCurrent();
+        return pipe.GetAccessControl().GetOwner(typeof(SecurityIdentifier))?.Value is { } owner && owner == (user ?? current.User?.Value);
     }
 
     // An error without a number is one the app could not read the request of; it is this request's, the only one sent.
