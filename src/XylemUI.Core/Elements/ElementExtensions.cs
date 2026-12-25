@@ -978,6 +978,31 @@ public static partial class ElementExtensions
     public static Element Foreground(this Element element, IReadOnlySignal<Color> color) => Bind(element, NodeProperties.Foreground, color);
 
     /// <summary>
+    /// Sets the shadows of text: a text node's own, or, for another node, those the text nodes below it take when they have none of their
+    /// own (design §4.8). They replace the ones around them and are not added to them.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="shadows">
+    /// The shadows, <see cref="XylemUI.TextShadows.None"/> for no shadow, or <see langword="null"/> to take the ones around the node.
+    /// </param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    public static Element TextShadows(this Element element, TextShadows? shadows)
+    {
+        element.TreeOrThrow().SetTextShadows(element.Node, shadows);
+        return element;
+    }
+
+    /// <summary>
+    /// Sets the shadows of text from a signal, written again whenever it changes.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="shadows">The signal.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="InvalidOperationException">There is no current scope to own the effect.</exception>
+    public static Element TextShadows(this Element element, IReadOnlySignal<TextShadows?> shadows) =>
+        Bind(element, NodeProperties.TextShadows, shadows);
+
+    /// <summary>
     /// Sets the opacity of the node and its subtree.
     /// </summary>
     /// <param name="element">The node.</param>

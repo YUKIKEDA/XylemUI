@@ -55,6 +55,12 @@ internal sealed class NodeVisual
     public Color? Foreground { get; internal set; }
 
     /// <summary>
+    /// Gets or sets the shadows the text leaves of the subtree take when they have none of their own; <see langword="null"/> takes the
+    /// parent's (design §4.8, row T14).
+    /// </summary>
+    public TextShadows? TextShadows { get; internal set; }
+
+    /// <summary>
     /// Gets or sets the opacity of the node and its subtree, from 0 to 1.
     /// </summary>
     public float Opacity

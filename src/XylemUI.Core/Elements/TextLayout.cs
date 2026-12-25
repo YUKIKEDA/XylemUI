@@ -110,8 +110,8 @@ public sealed class TextLayout
 
     /// <summary>
     /// Replaces the style; a style equal to the one there changes nothing. A style whose font, size, language, or line height
-    /// differs is laid out again before it is drawn; one whose color alone differs keeps its lines and their caches, and is drawn
-    /// in the new color.
+    /// differs is laid out again before it is drawn; one whose color or shadows alone differ keeps its lines and their caches, and is
+    /// drawn in the new color with the new shadows.
     /// </summary>
     /// <param name="style">The style.</param>
     /// <exception cref="ArgumentOutOfRangeException">The size or the line height is out of its range.</exception>

@@ -16,7 +16,10 @@ namespace XylemUI;
 /// <param name="Color">The color of the text.</param>
 /// <param name="Background">The color behind the text, from the line's top to its bottom.</param>
 /// <param name="Decoration">The lines drawn with the text.</param>
-/// <param name="Shadow">The shadow of the text. It is kept, and drawn from row T14 on.</param>
+/// <param name="Shadows">
+/// The shadows behind the text and its decoration. They replace those of the range around it; <see cref="TextShadows.None"/> takes them
+/// away.
+/// </param>
 public readonly record struct SpanStyle(
     FontRequest? Font = null,
     float? Size = null,
@@ -26,7 +29,7 @@ public readonly record struct SpanStyle(
     Color? Color = null,
     Color? Background = null,
     TextDecoration? Decoration = null,
-    TextShadow? Shadow = null
+    TextShadows? Shadows = null
 )
 {
     /// <inheritdoc/>
@@ -57,7 +60,7 @@ public readonly record struct SpanStyle(
             Color ?? outer.Color,
             Background ?? outer.Background,
             Decoration ?? outer.Decoration,
-            Shadow ?? outer.Shadow
+            Shadows ?? outer.Shadows
         );
 }
 
@@ -202,11 +205,14 @@ public readonly record struct TextDecoration(
 }
 
 /// <summary>
-/// The shadow of a range of text (design §4.8). Kept by the style from row T12 on; drawn from row T14 on.
+/// One shadow of text (design §4.8, row T14), with CSS's <c>text-shadow</c> values: the text's shape in one color, moved and blurred,
+/// behind the text. A text takes them in a <see cref="TextShadows"/>.
 /// </summary>
 /// <param name="Color">The shadow's color.</param>
-/// <param name="Offset">Where it falls from the text, in logical pixels.</param>
-/// <param name="BlurRadius">How far it blurs, in logical pixels.</param>
+/// <param name="Offset">How far right of and below the text it is, in logical pixels.</param>
+/// <param name="BlurRadius">
+/// The blur in logical pixels, 0 or more: twice the standard deviation of the Gaussian, as <see cref="BoxShadow"/>'s.
+/// </param>
 public readonly record struct TextShadow(Color Color, Vector2 Offset, float BlurRadius)
 {
     /// <inheritdoc/>

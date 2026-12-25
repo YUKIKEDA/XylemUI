@@ -5,8 +5,8 @@ namespace XylemUI;
 
 /// <summary>
 /// What a text leaf's shaping and layout read of its style (design §3.2, "Text leaves", row T15): the fields of a
-/// <see cref="TextStyle"/> but its color. Equal keys mean equal layouts, so a change of color alone keeps a leaf's caches; the leaf
-/// keeps its color apart (<see cref="TextLeaf.Color"/>).
+/// <see cref="TextStyle"/> but its color and its shadows. Equal keys mean equal layouts, so a change of these alone keeps a leaf's
+/// caches; the leaf keeps them apart (<see cref="TextLeaf.Color"/>, <see cref="TextLeaf.Shadows"/>).
 /// </summary>
 /// <param name="Font">The font asked for (design §4.5).</param>
 /// <param name="Size">The size in logical pixels per em; finite and greater than 0.</param>
@@ -47,16 +47,17 @@ internal readonly record struct TextStyleKey(FontRequest Font, float Size, TextL
         a.Font == b.Font && a.Size.Equals(b.Size) && a.Language == b.Language && a.LineHeight.Equals(b.LineHeight);
 
     /// <summary>
-    /// Returns what writing a style over a key and a color changes, in one comparison (design §3.2, row T15).
+    /// Returns what writing a style over a key, a color, and shadows changes, in one comparison (design §3.2, row T15).
     /// </summary>
     /// <param name="key">The key there.</param>
     /// <param name="color">The color there; <see langword="null"/> for the color the ancestors resolve.</param>
+    /// <param name="shadows">The shadows there; <see langword="null"/> for those the ancestors resolve.</param>
     /// <param name="style">The style written.</param>
     /// <returns>
-    /// <see cref="TextStyleChange.Layout"/> when a field of the key differs, whatever the color;
-    /// <see cref="TextStyleChange.PaintOnly"/> when only the color differs; otherwise <see cref="TextStyleChange.Same"/>.
+    /// <see cref="TextStyleChange.Layout"/> when a field of the key differs, whatever the rest;
+    /// <see cref="TextStyleChange.PaintOnly"/> when only the color or the shadows differ; otherwise <see cref="TextStyleChange.Same"/>.
     /// </returns>
-    public static TextStyleChange Compare(in TextStyleKey key, Color? color, in TextStyle style)
+    public static TextStyleChange Compare(in TextStyleKey key, Color? color, TextShadows? shadows, in TextStyle style)
     {
         // The fields are compared as the record's equality compares them (EqualityComparer<T>.Default), so NaN sizes and line
         // heights are equal, as they were when the whole style was compared; the font by the record's equality, and the language by
@@ -67,6 +68,6 @@ internal readonly record struct TextStyleKey(FontRequest Font, float Size, TextL
             return TextStyleChange.Layout;
         }
 
-        return color != style.Color ? TextStyleChange.PaintOnly : TextStyleChange.Same;
+        return color != style.Color || !TextShadows.Same(shadows, style.Shadows) ? TextStyleChange.PaintOnly : TextStyleChange.Same;
     }
 }

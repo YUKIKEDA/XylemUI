@@ -54,6 +54,7 @@ internal sealed partial class WindowFrames
             _building = _list;
             _noHitDepth = 0;
             _ringCount = 0;
+            ResetShadows();
             IsBuilding = false;
         }
 
@@ -66,7 +67,8 @@ internal sealed partial class WindowFrames
         return !_target.DroppedLastCapture;
     }
 
-    // The color of text a node gives its children: its look's, in the state it is in, else the one it inherits.
+    // The color of text a node gives its children: its look's, in the state it is in, else the one it inherits. The shadows of text it
+    // gives them are left as the ones the draw is in.
     private Color InheritedText(NodeHandle node)
     {
         if (node.IsNone)
@@ -84,11 +86,17 @@ internal sealed partial class WindowFrames
         PseudoState state = _tree.Nodes.GetRef(node).Pseudo;
         if (visual.States is null && visual.Transitions is null)
         {
+            if (visual.TextShadows is { } shadows)
+            {
+                PushShadows(shadows);
+            }
+
             return visual.Foreground ?? text;
         }
 
         bool hitsOnly = true;
-        for (int pushed = DrawResolved(node, visual, state, default, default, ref text, ref hitsOnly); pushed > 0; pushed--)
+        int pushed = DrawResolved(node, visual, state, default, default, ref text, ref hitsOnly);
+        for (int scopes = pushed % ShadowsPushed; scopes > 0; scopes--)
         {
             _building.Pop();
         }

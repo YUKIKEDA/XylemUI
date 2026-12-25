@@ -59,7 +59,7 @@ internal readonly record struct LayoutRun(
 /// <param name="Color">The color of the text, or <see langword="null"/>.</param>
 /// <param name="Background">The color behind the text, or <see langword="null"/>.</param>
 /// <param name="Decoration">The lines drawn with the text, or <see langword="null"/>.</param>
-/// <param name="Shadow">The shadow of the text, or <see langword="null"/>.</param>
+/// <param name="Shadows">The shadows of the text, or <see langword="null"/>.</param>
 /// <param name="Link">The index of the range's link in <see cref="TextRanges.Links"/>, or -1.</param>
 internal readonly record struct PaintRun(
     int Start,
@@ -67,7 +67,7 @@ internal readonly record struct PaintRun(
     Color? Color,
     Color? Background,
     TextDecoration? Decoration,
-    TextShadow? Shadow,
+    TextShadows? Shadows,
     int Link
 )
 {
@@ -96,7 +96,7 @@ internal readonly record struct PaintRun(
         && Color == style.Color
         && Background == style.Background
         && Decoration == style.Decoration
-        && Shadow == style.Shadow
+        && TextShadows.Same(Shadows, style.Shadows)
         && Link == link;
 }
 
@@ -239,6 +239,12 @@ internal sealed class TextRanges
     public Span<InlineBox> Boxes => _boxes.AsSpan(0, _inlineCount);
 
     /// <summary>
+    /// Gets a value indicating whether a range, or the hovered style of a link, says which shadows its text has: the draw stage looks at
+    /// the ranges for shadows only then.
+    /// </summary>
+    public bool HasShadows { get; private set; }
+
+    /// <summary>
     /// Gets a value indicating whether the text has an inline object.
     /// </summary>
     public bool HasInlines => _inlineCount > 0;
@@ -294,6 +300,7 @@ internal sealed class TextRanges
         _inlineCount = 0;
         HoveredLink = -1;
         HitBuild = 0;
+        HasShadows = false;
     }
 
     /// <summary>
@@ -345,6 +352,7 @@ internal sealed class TextRanges
         }
 
         _links[_linkCount] = link;
+        HasShadows |= link.Hovered.Shadows is not null;
         return _linkCount++;
     }
 
@@ -375,7 +383,8 @@ internal sealed class TextRanges
         else
         {
             Grow(ref _paint, _paintCount);
-            _paint[_paintCount++] = new PaintRun(start, length, style.Color, style.Background, style.Decoration, style.Shadow, link);
+            _paint[_paintCount++] = new PaintRun(start, length, style.Color, style.Background, style.Decoration, style.Shadows, link);
+            HasShadows |= style.Shadows is not null;
         }
     }
 

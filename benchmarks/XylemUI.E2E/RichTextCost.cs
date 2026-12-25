@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Numerics;
 using XylemUI.Platform.Windows;
 using XylemUI.Text;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
@@ -17,13 +18,14 @@ namespace XylemUI.E2E;
 //
 // The ranged leaves have a link with a hovered underline, a bold range, a red range, an underlined range, and a range with a
 // background. "rich-text plain" or "rich-text ranged" runs one tree alone, so that the two can run in turn in processes of their own.
+// "--shadows" gives the column a shadow with a blur radius of 4, which every leaf takes (row T14).
 internal static class RichTextCost
 {
     private const string Sentence = "詳しくはヘルプを読んでください。太字と赤と下線と背景のある文です。";
     private const int Leaves = 100;
     private const int Samples = 400;
 
-    public static int Run(string? only)
+    public static int Run(string? only, bool shadows)
     {
         UiThread.Initialize();
         using var report = new Report("rich-text");
@@ -51,6 +53,11 @@ internal static class RichTextCost
             string name = ranged ? "ranged" : "plain";
             var tree = new UiTree(context);
             NodeHandle root = tree.CreateNode(new LayoutStyle { Algorithm = LayoutAlgorithm.Flex.Column });
+            if (shadows)
+            {
+                tree.SetTextShadows(root, [new TextShadow(Color.FromRgb(0x3060C0), new Vector2(1, 2), 4)]);
+            }
+
             var leaves = new NodeHandle[Leaves];
             for (int i = 0; i < Leaves; i++)
             {

@@ -28,11 +28,13 @@ internal sealed class TextLeaf
     /// <summary>
     /// Initializes a new instance of the <see cref="TextLeaf"/> class, with no text.
     /// </summary>
-    /// <param name="style">The style: its key goes to <see cref="Style"/>, and its color to <see cref="Color"/>.</param>
+    /// <param name="style">The style: its key goes to <see cref="Style"/>, its color to <see cref="Color"/>, and its shadows to
+    /// <see cref="Shadows"/>.</param>
     public TextLeaf(in TextStyle style)
     {
         Style = TextStyleKey.Of(in style);
         Color = style.Color;
+        Shadows = style.Shadows;
     }
 
     /// <summary>
@@ -221,6 +223,12 @@ internal sealed class TextLeaf
     public Color? Color { get; set; }
 
     /// <summary>
+    /// Gets or sets the leaf's own shadows for its text (design §4.8, row T14); <see langword="null"/> for those its ancestors resolve
+    /// (<see cref="NodeVisual.TextShadows"/>). Like <see cref="Color"/>, they are the last written, and no part of <see cref="Style"/>.
+    /// </summary>
+    public TextShadows? Shadows { get; set; }
+
+    /// <summary>
     /// Gets or sets the selection the leaf draws (design §4.10, "Drawing"); <see langword="null"/> until the leaf is first
     /// selected. It is no part of <see cref="Style"/>: the layout does not read it.
     /// </summary>
@@ -365,20 +373,22 @@ internal sealed class TextLeaf
     }
 
     /// <summary>
-    /// Replaces the key of the style and the color with those of a whole style (design §3.2, row T15): a <see langword="null"/>
-    /// color takes the ancestors' again. When the key differs, both caches are dropped; when only the color does, they stay.
+    /// Replaces the key of the style, the color, and the shadows with those of a whole style (design §3.2, row T15): a
+    /// <see langword="null"/> color or shadows take the ancestors' again. When the key differs, both caches are dropped; when only the
+    /// color or the shadows do, they stay.
     /// </summary>
     /// <param name="style">The style.</param>
     /// <returns>What changed.</returns>
     public TextStyleChange SetStyle(in TextStyle style)
     {
-        TextStyleChange change = TextStyleKey.Compare(Style, Color, in style);
+        TextStyleChange change = TextStyleKey.Compare(Style, Color, Shadows, in style);
         if (change == TextStyleChange.Same)
         {
             return change;
         }
 
         Color = style.Color;
+        Shadows = style.Shadows;
         if (change == TextStyleChange.Layout)
         {
             Style = TextStyleKey.Of(in style);
