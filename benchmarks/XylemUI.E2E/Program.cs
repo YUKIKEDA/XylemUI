@@ -571,6 +571,7 @@ return SceneErrors.Finish(
         "breadcrumb" => BreadcrumbCost.Run(),
         "pager" => PagerCost.Run(),
         "animations" => AnimationCost.Run(),
+        "scroll-frames" => ScrollFrameCost.Run(args.Contains("--zoom") ? ScrollFrameZoom.Set : null),
         "transitions" => TransitionCost.Run(),
         "show-motion" => ShowMotionCost.Run(),
         "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
