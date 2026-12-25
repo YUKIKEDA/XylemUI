@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
@@ -271,6 +272,75 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
             using var third = D3D11Renderer.Create(shared, 0, 64, 32, composed: false);
             Draw(third, Blue, x: 0);
             Assert.Equal((Red, Blue), (first.ReadPixel(4, 4), third.ReadPixel(4, 4)));
+        });
+
+    /// <summary>
+    /// The renderers of two windows on one device show the same external surface, whose copies come from a device of their own
+    /// (design §5.0.5, "2 つの場所", "裏のスレッドとデバイス"), and leave nothing of them on the shared one.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two renderers on the resources of a WARP device, and a surface that both draw at 16 x 16.
+    ///
+    /// Steps:
+    /// - Read the device's reference count before the renderers are made. Give a red picture and draw with both; give a blue one and
+    ///   draw with both. Dispose the first renderer, give a red one, and draw with the second. Dispose all and read the count again.
+    ///
+    /// Expected:
+    /// - Each frame has the picture's color where the surface is. The two counts are equal.
+    /// </remarks>
+    [Fact]
+    public void Renderers_OnTheSameDevice_ShowOneExternalSurface() =>
+        ui.Invoke(() =>
+        {
+            using D3D11DeviceResources shared = Resources();
+            OpenAndClose(shared);
+            uint before = References(shared);
+            var first = D3D11Renderer.Create(shared, 0, 64, 32, composed: false);
+            var second = D3D11Renderer.Create(shared, 0, 48, 40, composed: false);
+            ExternalSurface.AddTarget(second);
+            var tree = new UiTree();
+            UiTree.Current = tree;
+            ExternalSurface surface = null!;
+            ScopeHandle scope = Scope.Create(
+                () =>
+                {
+                    surface = new ExternalSurface();
+                    Scope.OnCleanup(surface.Dispose);
+                    _ = Elements.ExternalSurfaceView(surface);
+                },
+                nameof(SharedDeviceTests)
+            );
+            UiTree.Current = null;
+            var list = new DisplayList();
+            list.DrawSurface(8, 8, 16, 16, surface, new Vector4(0, 0, 16, 16));
+
+            foreach (Color color in new[] { Red, Blue })
+            {
+                Give(color);
+                first.Draw(list, Clear);
+                second.Draw(list, Clear);
+                Assert.Equal((color, Clear), (first.ReadPixel(12, 12), first.ReadPixel(30, 12)));
+                Assert.Equal((color, Clear), (second.ReadPixel(12, 12), second.ReadPixel(30, 12)));
+            }
+
+            first.Dispose();
+            Give(Red);
+            second.Draw(list, Clear);
+            Assert.Equal(Red, second.ReadPixel(12, 12));
+
+            Scope.Dispose(scope);
+            ExternalSurface.RemoveTarget(second);
+            second.Dispose();
+            Assert.Equal(before, References(shared));
+
+            void Give(Color color)
+            {
+                byte[] pixels = [.. Enumerable.Repeat((byte[])[color.B, color.G, color.R, 255], 16 * 16).SelectMany(static pixel => pixel)];
+                _ = surface.UpdatePixels(pixels, 16, 16, 64, ExternalImageFormat.Bgra8);
+                ExternalSurface.WaitForCopies();
+                Assert.True(ExternalSurface.ShowNewest(tree.Surfaces));
+            }
         });
 
     private static D3D11DeviceResources Resources()
