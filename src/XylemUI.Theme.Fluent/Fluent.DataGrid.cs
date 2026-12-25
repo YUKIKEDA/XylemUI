@@ -8,7 +8,7 @@ namespace XylemUI.Theme.Fluent;
 public static partial class Fluent
 {
     /// <summary>
-    /// Makes a data grid (<see cref="Primitive.DataGrid{T, TKey, TColumnKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, IReadOnlySignal{IReadOnlyList{TableColumn{T, TColumnKey}}}, SelectionModel{TKey}, DataGridOptions{T, TKey, TColumnKey}?)"/>)
+    /// Makes a data grid (<see cref="Primitive.DataGrid{T, TKey, TColumnKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, IReadOnlySignal{IReadOnlyList{IDataGridColumn{T, TColumnKey}}}, SelectionModel{TKey}, DataGridOptions{T, TKey, TColumnKey}?)"/>)
     /// drawn as the Fluent table (<see cref="Table{T, TKey, TColumnKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, IReadOnlySignal{IReadOnlyList{TableColumn{T, TColumnKey}}}, SelectionModel{TKey}, TableOptions{T, TKey, TColumnKey}?, TableStyle?)"/>),
     /// but for the focus ring: while a row has the focus, after a press as after a key, its current cell draws a ring of 2 in
     /// colorStrokeFocus2 with one of 1 in colorStrokeFocus1 inside it, with the corners 4 and 1 below the cell's top, and the row draws
@@ -33,7 +33,7 @@ public static partial class Fluent
     public static Element DataGrid<T, TKey, TColumnKey>(
         IReadOnlySignal<IReadOnlyList<T>> items,
         Func<T, TKey> key,
-        IReadOnlySignal<IReadOnlyList<TableColumn<T, TColumnKey>>> columns,
+        IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
         SelectionModel<TKey> selection,
         DataGridOptions<T, TKey, TColumnKey>? options = null,
         TableStyle? style = null
@@ -47,7 +47,7 @@ public static partial class Fluent
 
     /// <summary>
     /// Makes a data grid of the items of a list signal
-    /// (<see cref="Primitive.DataGrid{T, TKey, TColumnKey}(ListSignal{T, TKey}, IReadOnlySignal{IReadOnlyList{TableColumn{T, TColumnKey}}}, SelectionModel{TKey}, DataGridOptions{T, TKey, TColumnKey}?)"/>),
+    /// (<see cref="Primitive.DataGrid{T, TKey, TColumnKey}(ListSignal{T, TKey}, IReadOnlySignal{IReadOnlyList{IDataGridColumn{T, TColumnKey}}}, SelectionModel{TKey}, DataGridOptions{T, TKey, TColumnKey}?)"/>),
     /// drawn as the other overload's.
     /// </summary>
     /// <typeparam name="T">The type of a row's item.</typeparam>
@@ -65,7 +65,7 @@ public static partial class Fluent
     [UiThreadOnly]
     public static Element DataGrid<T, TKey, TColumnKey>(
         ListSignal<T, TKey> items,
-        IReadOnlySignal<IReadOnlyList<TableColumn<T, TColumnKey>>> columns,
+        IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
         SelectionModel<TKey> selection,
         DataGridOptions<T, TKey, TColumnKey>? options = null,
         TableStyle? style = null

@@ -5,7 +5,8 @@ namespace XylemUI.Primitives;
 /// <summary>
 /// A column of a table (design §13.1, "Table"; round 3's questions 7 to 9): its stable key, which tells its cells apart in each row
 /// with the row's key, what makes its header and its cells, and its width, which the app keeps outside the rows and the table writes
-/// when the user drags the header's edge or changes the width from the keyboard.
+/// when the user drags the header's edge or changes the width from the keyboard. In a data grid, such a column only shows its cells
+/// (design §13.1, "編集できる表", "編集の公開の形").
 /// </summary>
 /// <typeparam name="T">The type of a row's item.</typeparam>
 /// <typeparam name="TColumnKey">The type of a column's key.</typeparam>
@@ -18,9 +19,16 @@ public sealed record TableColumn<T, TColumnKey>(
     Func<Element> Header,
     Func<IReadOnlySignal<T>, Element> Cell,
     Signal<ColumnWidth> Width
-)
+) : IDataGridColumn<T, TColumnKey>
     where TColumnKey : notnull
 {
+    TableColumn<T, TColumnKey> IDataGridColumn<T, TColumnKey>.Table => this;
+
+    bool IDataGridColumn<T, TColumnKey>.IsEditable => false;
+
+    DataGridEdit IDataGridColumn<T, TColumnKey>.Edit(T item, bool atEnd, Action commit, Action cancel) =>
+        throw new InvalidOperationException("A table's column only shows its cells; a data grid edits a DataGridColumn's.");
+
     /// <inheritdoc/>
     public override string ToString()
     {
