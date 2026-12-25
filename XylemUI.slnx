@@ -28,6 +28,7 @@
     <Project Path="samples/Dialogs/Dialogs.csproj" />
     <Project Path="samples/Calendar/Calendar.csproj" />
     <Project Path="samples/TreeList/TreeList.csproj" />
+    <Project Path="samples/DataGrid/DataGrid.csproj" />
     <Project Path="samples/Table/Table.csproj" />
     <Project Path="samples/PropertyGrid/PropertyGrid.csproj" />
     <Project Path="samples/TitleBar/TitleBar.csproj" />

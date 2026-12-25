@@ -412,8 +412,9 @@ internal sealed class ForBlock<T, TKey>
     // a node the container cannot take, is reported, and the row keeps its place with the error node.
     private void Make(int place, T item)
     {
-        Signal<T> value = Signal.Create(item);
-        Signal<int>? index = _renderIndexed is not null ? Signal.Create(place) : null;
+        // The row's item and place are the block's, not state of the row: made with no key, they are never kept by a hot reload.
+        Signal<T> value = new(item, null);
+        Signal<int>? index = _renderIndexed is not null ? new(place, null) : null;
         Element element = default;
         UiTree? previousTree = UiTree.Current;
         if (!Scope.TryEnter(_rowsOwner, out ScopeRef previousScope))
@@ -423,6 +424,11 @@ internal sealed class ForBlock<T, TKey>
 
         UiTree.Current = _tree;
         ScopeHandle scope;
+        if (KeptSignals.IsActive)
+        {
+            HotReloadKeys.NextIsRow("For row", _key(item), 0);
+        }
+
         try
         {
             scope = Scope.Create(

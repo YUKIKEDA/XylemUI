@@ -199,3 +199,46 @@ if "STAT" in font:
     del font["STAT"]
 font.save(f"{out}/XylemUITestEmoji.ttf")
 ```
+
+## Icon test font
+
+`XylemUITestIcons.ttf` holds four shapes of our own at U+E700 to U+E703 (a square, a triangle, a diamond, and a bar) and no letter, for
+the tests of the font picker (design §13.1, "フォントの選択（FontPicker）", roadmap row B2b): a font of icons alone, whose name is not
+drawn in it. Made with fontTools 4.61.1 (`python make.py XylemUITestIcons.ttf`):
+
+```python
+import sys
+
+from fontTools.fontBuilder import FontBuilder
+from fontTools.pens.ttGlyphPen import TTGlyphPen
+
+FAMILY = "XylemUI Test Icons"
+SHAPES = {
+    0xE700: ("square", [(100, 0), (100, 800), (900, 800), (900, 0)]),
+    0xE701: ("triangle", [(100, 0), (500, 800), (900, 0)]),
+    0xE702: ("diamond", [(100, 400), (500, 800), (900, 400), (500, 0)]),
+    0xE703: ("bar", [(100, 300), (100, 500), (900, 500), (900, 300)]),
+}
+
+def draw(points):
+    pen = TTGlyphPen(None)
+    pen.moveTo(points[0])
+    for point in points[1:]:
+        pen.lineTo(point)
+    pen.closePath()
+    return pen.glyph()
+
+glyphs = {".notdef": TTGlyphPen(None).glyph()} | {name: draw(points) for name, points in SHAPES.values()}
+font = FontBuilder(1000, isTTF=True)
+font.setupGlyphOrder(list(glyphs))
+font.setupCharacterMap({code: name for code, (name, _) in SHAPES.items()})
+font.setupGlyf(glyphs)
+font.setupHorizontalMetrics({name: (1000, 100 if name != ".notdef" else 0) for name in glyphs})
+font.setupHorizontalHeader(ascent=900, descent=-100)
+font.setupNameTable({"familyName": FAMILY, "styleName": "Regular"})
+font.setupOS2(sTypoAscender=900, sTypoDescender=-100, usWinAscent=900, usWinDescent=100)
+font.setupPost()
+font.updateHead(created=0, modified=0)
+font.font.recalcTimestamp = False
+font.save(sys.argv[1])
+```
