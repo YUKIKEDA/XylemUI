@@ -173,10 +173,12 @@ public static partial class Fluent
         }
 
         // The table's frame (BX lines 24 to 28, BR line 62): a line of 1 with the corners 4 around the table, which it clips; none
-        // with the borderless style (BR lines 244 to 246). The rows' and the headers' text is body1 (BR lines 178 and 180).
+        // with the borderless style (BR lines 244 to 246). The rows' and the headers' text is body1 (BR lines 178 and 180). The table
+        // fills the frame and may be lower than its rows (min-height 0), so that its rows' box scrolls within the frame's height and
+        // makes only the rows it shows; without it, the table grows to all its rows' height and the frame only clips them (Issue #1883).
         public Element Frame(Element table)
         {
-            _ = ThemeLayout.Grow(table);
+            _ = ThemeLayout.ShrinkingColumn(ThemeLayout.Grow(table));
             Element frame = Elements.Column(table).CornerRadius(4).Overflow(Overflow.Clip, Overflow.Clip);
             _ = Effect.Create(() =>
             {
