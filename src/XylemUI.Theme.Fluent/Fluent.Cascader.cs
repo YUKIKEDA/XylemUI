@@ -122,9 +122,10 @@ public static partial class Fluent
                 {
                     box = frame;
 
-                    // The select's least width and hand (Fluent.Select.cs), and the path's text cut at its room.
+                    // The select's least width and hand (Fluent.Select.cs), and the path's text cut at its room with an ellipsis
+                    // at its end, as the rows' are (the select's box only clips).
                     _ = frame.MinWidth(SelectWidth).Cursor(CursorKind.Hand);
-                    _ = content.Overflow(Overflow.Clip, Overflow.Visible);
+                    _ = content.Overflow(Overflow.Clip, Overflow.Visible).TextTrimming(TextTrimming.End);
                     dress.Dress(frame, content, default);
                     dress.FocusedWhile(open);
                 },

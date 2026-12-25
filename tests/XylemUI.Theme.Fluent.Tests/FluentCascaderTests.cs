@@ -53,6 +53,61 @@ public sealed class FluentCascaderTests
     }
 
     /// <summary>
+    /// A path wider than the box ends with an ellipsis, and the box is named with the whole path.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of 400 by 120 with WARP in light, of a cascader 250 wide (the app's width) whose value is the fourth root, 80
+    ///   characters long.
+    ///
+    /// Steps:
+    /// - Settle; read the box's text leaf, its width, and its name; compare the frame with the golden.
+    ///
+    /// Expected:
+    /// - The text is trimmed; the box is 250 wide and named with the whole text; the frame matches the golden.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Box_ALongPath_EndsWithAnEllipsis_AndIsReadWhole()
+    {
+        string wide = new('W', 80);
+        await using Scene scene = await Scene.StartAsync(Light, [wide], longRoot: true, width: 400, height: 120, warp: true, boxWidth: 250);
+
+        Assert.True(scene.App.Tree.Nodes.GetRef(scene.TextNode(wide)).Text!.IsTrimmed);
+        Assert.Equal(250, BoxOf(scene.App, scene.Box.Node).Width);
+        Assert.Equal(wide, scene.App.AccessibilityOf(scene.Box).Name);
+        await scene.App.MatchesGoldenAsync("fluent-cascader-box-long-light.png");
+    }
+
+    /// <summary>
+    /// A search result wider than the list ends with an ellipsis, and the reader reads it whole.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a cascader with the search whose fourth root is 80 characters long, opened by a click.
+    ///
+    /// Steps:
+    /// - Type "WW"; read the one result's text leaf and its name.
+    ///
+    /// Expected:
+    /// - One result, named with the whole text; its text is trimmed.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Search_ALongResult_EndsWithAnEllipsis_AndIsReadWhole()
+    {
+        string wide = new('W', 80);
+        await using Scene scene = await Scene.StartAsync(Light, [], search: true, longRoot: true);
+        scene.Open();
+        scene.App.Keyboard.Type("WW");
+        _ = scene.App.PumpAndSettle();
+        IReadOnlyList<Element> results = scene.App.FindByRole(SemanticsRole.ListItem);
+
+        Assert.Equal([wide], results.Select(r => scene.App.AccessibilityOf(r).Name));
+        Assert.True(scene.App.Tree.Nodes.GetRef(scene.TextIn(results[0])).Text!.IsTrimmed);
+    }
+
+    /// <summary>
     /// A column is as wide as its widest text with the row's marks, 138 at least and 300 at most, and has no grip; the width stays
     /// while the keys move in the column; the columns are 180 high.
     /// </summary>
@@ -439,7 +494,8 @@ public sealed class FluentCascaderTests
             bool search = false,
             float width = 800,
             float height = 600,
-            bool warp = false
+            bool warp = false,
+            float? boxWidth = null
         )
         {
             var holder = new Scene(null!, default);
@@ -459,6 +515,11 @@ public sealed class FluentCascaderTests
                         holder.Row,
                         new CascaderOptions<string> { Search = search }
                     );
+                    if (boxWidth is { } given)
+                    {
+                        _ = box.Width(given);
+                    }
+
                     return Column(box).Padding(4).AlignItems(AlignItems.Start);
                 },
                 Options(appearance) with
@@ -573,14 +634,22 @@ public sealed class FluentCascaderTests
             return new RowParts(Parent(App, option), option, parts[0], parts[2], App.Tree.Nodes.GetRef(parts[3]).FirstChild);
         }
 
-        // The ranges of a result's text whose weight is its own: where each starts, its length, and its weight.
-        public (int Start, int Length, int Weight)[] WeightsIn(Element result)
+        // The text leaf of a result: its first descendant that holds text.
+        public NodeHandle TextIn(Element result)
         {
             NodeHandle node = result.Node;
             while (App.Tree.Nodes.GetRef(node).Text is null)
             {
                 node = App.Tree.Nodes.GetRef(node).FirstChild;
             }
+
+            return node;
+        }
+
+        // The ranges of a result's text whose weight is its own: where each starts, its length, and its weight.
+        public (int Start, int Length, int Weight)[] WeightsIn(Element result)
+        {
+            NodeHandle node = TextIn(result);
 
             TextRanges ranges = App.Tree.Nodes.GetRef(node).Text!.Ranges!;
             var weights = new List<(int, int, int)>();

@@ -1220,7 +1220,7 @@ Fluent v9 にも WinUI にも、多段の Select はない。そこで、開く�
 
 | 部分 | 値 | 出典 |
 | --- | --- | --- |
-| 箱（導いた） | Fluent の Select の箱（最小の幅 250、ChevronDown、開いている間もフォーカスの線。使えない間は、道筋の文字と ChevronDown を colorNeutralForegroundDisabled で描く。ChevronDown は色を子に渡す箱に入れる（Issue #1658）） | `Fluent.Select`（設計の「Fluent の Select」） |
+| 箱（導いた） | Fluent の Select の箱（最小の幅 250、ChevronDown、開いている間もフォーカスの線。使えない間は、道筋の文字と ChevronDown を colorNeutralForegroundDisabled で描く。ChevronDown は色を子に渡す箱に入れる（Issue #1658））。Select と違い、入らない道筋の文字は終わりを「…」で切る（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1877#issuecomment-8065764921)、下の「「…」で切ること」） | `Fluent.Select`（設計の「Fluent の Select」） |
 | 一覧の面（導いた） | Select の一覧の面（Listbox の面）。箱より狭くしない | 同上 |
 | 検索の欄（導いた） | `Fluent.SearchField` | 同上 |
 | 列の行（導いた） | Select の一覧の項目（Option）の形 | `Fluent.Select` の `SelectRow` |
@@ -1248,7 +1248,7 @@ Fluent v9 にも WinUI にも、多段の Select はない。そこで、開く�
   | 10,000（最初の文字が 300 に届く） | 見積もり＋1 件 | 0.49〜0.85 ms | 0.90 ms | 300 |
 
   1,000 と 10,000 の幅は、同じ文字をすべて測った JIT の計測と同じだった。以前の 3 回の最大の 25.6 ms と 15.7 ms は、ほかの計測と重なった回の、それぞれ 1 回だけの値だった。同じ exe を混んだ PC で 5 回走らせると、大きい値の出る場面と番目は回ごとに違い、割り当てはどれも 0 バイトだった。静かな PC の 15 回では、上の表のとおり、どの場面の最大も 4.1 ms 以下だった。ほかのプロセスに CPU を取られたことが原因と見られるが、その 2 つの値そのものは追っていないので、確かめてはいない。すべてを測る形（B）では、10,000 件は JIT で中央値 110 ms だった。
-- **「…」で切ること（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1877#issuecomment-8065600658)）:** 列の幅（最大 300）に入らない行の文字と、検索の結果の行の文字は、終わりを「…」で切る（§4.13 の `TextTrimming.End`、1 行）。行の中身の箱に付けるので、アプリが渡した行の中の文字の節も切れる。文字でない中身は、今のとおり行の幅で切り取る。読み上げは、切った後も全文を読む（§4.13「読み上げ」）。箱の道筋の文字は、Fluent の Select の箱と同じく、切り取るだけにする。Ant Design 5.27.0 の Cascader は、列の項目に「…」の指定を付ける（`components/cascader/style/columns.ts` 68 行目の `textEllipsis`）。ただし、同じ項目は `display: flex` なので（69 行目）、実際に「…」が出るかは確かめていない。Fluent v9 の Dropdown のボタンは `text-overflow` を付けず、値を「…」で切らない（microsoft/fluentui `f9720c35` の `react-combobox/library/src/components/Dropdown/useDropdownStyles.styles.ts` 100〜117 行目）
+- **「…」で切ること（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1877#issuecomment-8065600658)）:** 列の幅（最大 300）に入らない行の文字と、検索の結果の行の文字は、終わりを「…」で切る（§4.13 の `TextTrimming.End`、1 行）。行の中身の箱に付けるので、アプリが渡した行の中の文字の節も切れる。文字でない中身は、今のとおり行の幅で切り取る。読み上げは、切った後も全文を読む（§4.13「読み上げ」）。箱の道筋の文字も、入らない時は終わりを「…」で切る（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1877#issuecomment-8065764921)）。Fluent の Select の箱は、今のとおり切り取るだけである。Fluent v9 の Dropdown のボタンも、`text-overflow` を付けない（microsoft/fluentui `f9720c35` の `react-combobox/library/src/components/Dropdown/useDropdownStyles.styles.ts` 100〜117 行目）。Ant Design 5.27.0 の Cascader は、列の項目に「…」の指定を付ける（`components/cascader/style/columns.ts` 68 行目の `textEllipsis`）。ただし、同じ項目は `display: flex` なので（69 行目）、実際に「…」が出るかは確かめていない。Fluent v9 の Dropdown のボタンは `text-overflow` を付けず、値を「…」で切らない（microsoft/fluentui `f9720c35` の `react-combobox/library/src/components/Dropdown/useDropdownStyles.styles.ts` 100〜117 行目）
 
 **2 つの一覧の間で移す部品（Transfer）**
 
