@@ -45,7 +45,8 @@ public static unsafe class Win32MessageLoop
     /// Runs the frame of every window that waits for one: a window's timer calls it while an OS loop that is not the message loop runs (OLE's
     /// <c>DoDragDrop</c>, design §2.11.1).
     /// </summary>
-    internal static void RunPendingFrames() => _clocks?.RunPendingFrames();
+    /// <param name="except">The scheduler of the window whose frames do not run; <see langword="null"/> for none.</param>
+    internal static void RunPendingFrames(Win32FrameScheduler? except = null) => _clocks?.RunPendingFrames(except);
 
     /// <summary>
     /// Uses a swap chain's frame latency waitable object as the clock of <see cref="FrameScheduler"/> (design §2.11), or goes back to the built-in timer.

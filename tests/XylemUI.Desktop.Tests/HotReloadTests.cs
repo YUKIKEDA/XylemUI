@@ -298,6 +298,57 @@ public sealed class HotReloadTests
     }
 
     /// <summary>
+    /// A rebuild makes every open window of the app again, the first and one the app opened later, each with its signals.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A headless app whose first window's root makes a signal, set to 5, and a text of it; a second window, opened
+    ///   by <c>HeadlessApp.OpenWindow</c>, whose root makes another, set to 7, and a text of it. Each root counts its runs.
+    ///
+    /// Steps:
+    /// - Rebuild; pump.
+    ///
+    /// Expected:
+    /// - Each root ran twice; the first window shows "first 5" and the second "second 7"; no exception is reported.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task EveryOpenWindow_IsRebuilt_WithItsSignals()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        int firstRuns = 0;
+        int secondRuns = 0;
+        Signal<int>? first = null;
+        Signal<int>? second = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            firstRuns++;
+            Signal<int> count = Signal.Create(0);
+            first ??= count;
+            return Elements.Text(() => "first " + count.Get());
+        });
+        HeadlessWindow other = app.OpenWindow(() =>
+        {
+            secondRuns++;
+            Signal<int> count = Signal.Create(0);
+            second ??= count;
+            return Elements.Text(() => "second " + count.Get());
+        });
+        first!.Set(5);
+        second!.Set(7);
+        _ = app.PumpAndSettle();
+
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(2, firstRuns);
+        Assert.Equal(2, secondRuns);
+        _ = app.Find("first 5");
+        _ = other.Find("second 7");
+        Assert.Empty(app.TakeExceptions());
+    }
+
+    /// <summary>
     /// The kinds of edit of the row's end condition, each as the code after it runs: a changed lambda, a signal made in a child
     /// function, a signal added before another, and a signal whose type changed. The signals keep their values, and only the one whose
     /// type changed starts from its first value.
