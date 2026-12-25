@@ -570,7 +570,7 @@ internal sealed class WindowCore : IDisposable
             // The OS's window may stay a moment longer (AppCore.CloseNow): it gives the tree nothing more, and a frame of the window
             // that runs now presents nothing, so the window keeps its last picture.
             _window.Detach();
-            Frames?.SetVisible(false);
+            Frames?.Close();
         }
 
         DisposeRoot();

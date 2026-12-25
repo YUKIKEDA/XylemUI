@@ -87,6 +87,7 @@ internal sealed partial class WindowFrames
     // Whether the window is neither hidden nor minimized, and whether a frame was asked for while it was (design §2.11, "Frames of
     // hidden and minimized windows").
     private bool _visible = true;
+    private bool _closed;
     private bool _frameWanted;
 
     // What takes the picture of the next frame that draws (CaptureNextFrame); null but for the developer tools' screenshot.
@@ -355,8 +356,8 @@ internal sealed partial class WindowFrames
         // the requests after the last, and any other work an effect asks for, ask for the next frame.
         layout |= Settle(layout, popups, ref mainLayout);
 
-        // An effect of this frame closed the window.
-        if (!_visible)
+        // An effect of this frame closed the window. A hidden window's frame goes on: it is a picture's (CaptureNextFrame).
+        if (_closed)
         {
             return;
         }
@@ -485,6 +486,19 @@ internal sealed partial class WindowFrames
             _frameWanted = false;
             RequestFrame();
         }
+    }
+
+    /// <summary>
+    /// Tells the frames that the window closed: no frame runs from here on, a frame running stops after its layout, and whoever waits
+    /// for a picture (<see cref="CaptureNextFrame"/>) is told that there is none.
+    /// </summary>
+    internal void Close()
+    {
+        _closed = true;
+        SetVisible(false);
+        FrameCaptured? captured = _capture;
+        _capture = null;
+        captured?.Invoke(null, 0, 0);
     }
 
     /// <summary>
