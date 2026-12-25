@@ -64,6 +64,10 @@ internal static class GalleryPartPage
                 .TestId("part-favorite"),
             () => Text(() => favorite.Get() ? strings.Get().RemoveFavorite : strings.Get().AddFavorite)
         );
+
+        // The links open both the control's own code and the page's samples, as WG's Source menu links "Control source code" and
+        // the sample page (Issue #1795, the answer to question 5 on PR #1921).
+        // 提案（オーナーの確認待ち）: two links side by side, not WG's drop-down menu.
         return Column(
                 GalleryPages.Styled(Text(part.Name), static t => t.Title3),
                 Text(() => part.Description(strings.Get())),
@@ -71,9 +75,6 @@ internal static class GalleryPartPage
                         GalleryPages
                             .Styled(Text(part.Api), static t => t.Caption1)
                             .Foreground(Computed.Create(() => theme.Get().Colors.ColorNeutralForeground2)),
-                        // Both the control's own code and the page's samples, as WG's Source menu links "Control source code"
-                        // and the sample page (Issue #1795, the answer to question 5 on PR #1921).
-                        // 提案（オーナーの確認待ち）: two links side by side, not WG's drop-down menu.
                         Fluent.HyperlinkButton(Text(() => strings.Get().ControlSource), part.ControlUri),
                         Fluent.HyperlinkButton(Text(() => strings.Get().SampleSource), part.SourceUri),
                         Box().FlexGrow(1),

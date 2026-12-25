@@ -24,7 +24,13 @@ internal sealed record GallerySample(Func<GalleryStrings, string> Title, Func<El
 /// <param name="ControlPath">The path, from the repository's root, of the file that declares <paramref name="Api"/>: a table the
 /// tests compare with the repository's files, so that a moved file fails a test rather than the link.</param>
 /// <param name="Samples">The samples, in the page's order.</param>
-internal sealed record GalleryPart(string Name, string Api, Func<GalleryStrings, string> Description, IReadOnlyList<GallerySample> Samples)
+internal sealed record GalleryPart(
+    string Name,
+    string Api,
+    Func<GalleryStrings, string> Description,
+    string ControlPath,
+    IReadOnlyList<GallerySample> Samples
+)
 {
     /// <summary>
     /// Gets the path, from the repository's root, of the file of the page's samples, which the page header links to (Issue #1795,

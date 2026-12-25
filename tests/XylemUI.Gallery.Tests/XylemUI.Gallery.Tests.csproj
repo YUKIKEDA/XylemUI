@@ -8,8 +8,6 @@
     <!-- The end-to-end tests of the Gallery open its pages headless (design §13.3, "CI"; design §12.1, the fifth layer). -->
     <ProjectReference Include="..\..\samples\XylemUI.Gallery\XylemUI.Gallery.csproj" />
     <ProjectReference Include="..\..\src\XylemUI.Testing.XUnit\XylemUI.Testing.XUnit.csproj" />
-    <!-- The pictures of the pages the owner checks are drawn on WARP (design §12.3). -->
-    <ProjectReference Include="..\..\src\XylemUI.Testing.D3D11\XylemUI.Testing.D3D11.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
