@@ -574,8 +574,8 @@ public static class PrimitiveKeyBindings
 
     /// <summary>
     /// A code field (design §13.1, "文書とコードの表示", "キーと動作"): after the text field's rows. Tab and Shift+Tab indent (zed's
-    /// default-windows.json lines 65 and 66), and go on to the window's rows when the field lets the focus move; Control+M turns the two
-    /// (VS Code's toggleTabFocusMode.ts lines 23 and 24); Control+G opens the bar that goes to a line (default-windows.json line 630).
+    /// default-windows.json lines 65 and 66), and go on to the window's rows when the field lets the focus move; Control+M, on macOS
+    /// Control+Shift+M, turns the two (VS Code's toggleTabFocusMode.ts lines 23 and 24); Control+G opens the bar that goes to a line (default-windows.json line 630).
     /// </summary>
     /// <param name="keymap">The keymap.</param>
     internal static void AddCodeField(Keymap keymap)
@@ -583,7 +583,7 @@ public static class PrimitiveKeyBindings
         const string Text = TextFieldContext + " && " + CodeFieldContext;
         _ = keymap.Bind("tab", new CodeFieldActions.Indent(), Text);
         _ = keymap.Bind("shift-tab", new CodeFieldActions.Outdent(), Text);
-        _ = keymap.Bind("ctrl-m", new CodeFieldActions.ToggleTabMovesFocus(), Text);
+        _ = keymap.Bind(OperatingSystem.IsMacOS() ? "ctrl-shift-m" : "ctrl-m", new CodeFieldActions.ToggleTabMovesFocus(), Text);
         _ = keymap.Bind("ctrl-g", new CodeFieldActions.GoToLine(), CodeFieldContext);
         _ = keymap.Bind("enter", new CodeFieldActions.ConfirmLine(), GoToLineBarContext);
         _ = keymap.Bind("escape", new CodeFieldActions.CloseGoToLine(), GoToLineBarContext);

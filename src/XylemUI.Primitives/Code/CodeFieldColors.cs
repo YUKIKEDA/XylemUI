@@ -9,7 +9,7 @@ namespace XylemUI.Primitives;
 /// <param name="LineNumber">The line numbers.</param>
 /// <param name="CurrentLineNumber">The number of the caret's line.</param>
 /// <param name="CurrentLineBorder">The thin border around the caret's line.</param>
-public readonly record struct CodeFieldColors(Color? LineNumber = null, Color? CurrentLineNumber = null, Color? CurrentLineBorder = null)
+internal readonly record struct CodeFieldColors(Color? LineNumber = null, Color? CurrentLineNumber = null, Color? CurrentLineBorder = null)
 {
     /// <inheritdoc/>
     public override string ToString()

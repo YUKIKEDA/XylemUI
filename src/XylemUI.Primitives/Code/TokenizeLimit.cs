@@ -8,7 +8,7 @@ namespace XylemUI.Primitives;
 /// </summary>
 /// <param name="Characters">The most UTF-16 code units.</param>
 /// <param name="Lines">The most lines.</param>
-public readonly record struct TokenizeLimit(int Characters, int Lines)
+internal readonly record struct TokenizeLimit(int Characters, int Lines)
 {
     /// <inheritdoc/>
     public override string ToString()

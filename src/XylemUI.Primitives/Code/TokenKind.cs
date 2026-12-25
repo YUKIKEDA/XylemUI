@@ -4,7 +4,7 @@ namespace XylemUI.Primitives;
 /// What a part of a line of code is (design §13.1, "文書とコードの表示", "色分け"), which a <see cref="LineTokenizer"/> tells and the
 /// theme gives a color.
 /// </summary>
-public enum TokenKind : byte
+internal enum TokenKind : byte
 {
     /// <summary>Text of no other kind, which a tokenizer need not write.</summary>
     Text,

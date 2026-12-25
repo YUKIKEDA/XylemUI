@@ -736,7 +736,7 @@ internal sealed class FocusManager
 | `FlipView` | `left`・`up`・`pageup` / `right`・`down`・`pagedown` / `home` / `end` | `flipview::Previous` / `flipview::Next` / `flipview::First` / `flipview::Last`（動作の名前は提案。アニメーションなしでページを替え、端でも受けて動かない。§13.1「一覧とデータの組」の「FlipView」。行 B4） |
 | `GridView && !horizontal` / `GridView && horizontal` | `left` / `right` / `up` / `down`（横の格子は上下と左右を入れ替える）、`home` / `end` / `alt-left` / `alt-right` / `alt-up` / `alt-down` | `list::SelectPrevious` / `list::SelectNext` / `list::SelectAbove` / `list::SelectBelow`（矢印と Home・End は、ListBox と同じく Shift で `Extend`、Ctrl で `Keep` の値を持つ） / `list::SelectFirst` / `list::SelectLast` / `list::MovePrevious` / `list::MoveNext` / `list::MoveAbove` / `list::MoveBelow`（PageUp・PageDown、Space、Ctrl+A、Enter は ListBox と同じ動作。§13.1「一覧とデータの組」の「GridView」。行 B4 の実装の 12 番目） |
 | `TextField && CodeField` | `tab` / `shift-tab` | `code::Indent` / `code::Outdent`（読むだけの欄と、Tab で移る形の時は受けず、`Window` の行へ通す。行 DV3。提案） |
-| `TextField && CodeField` | `ctrl-m` | `code::ToggleTabMovesFocus`（行 DV3。提案） |
+| `TextField && CodeField` | `ctrl-m`（macOS は `ctrl-shift-m`） | `code::ToggleTabMovesFocus`（行 DV3。`ctrl-m` は[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069097996)、macOS は VS Code から導いた） |
 | `CodeField` | `ctrl-g` | `code::GoToLine`（行へ移動の欄を持たない時は受けない。行 DV3。提案） |
 | `GoToLineBar` | `enter` / `escape` | `code::ConfirmLine` / `code::CloseGoToLine`（行 DV3。提案） |
 

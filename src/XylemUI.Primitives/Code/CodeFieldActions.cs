@@ -5,7 +5,7 @@ namespace XylemUI.Primitives;
 /// part's actions, so that the field has one handler for them all. The moves and the edits of any text are the text field's
 /// (<see cref="TextActions"/>).
 /// </summary>
-public abstract class CodeFieldAction : IAction
+internal abstract class CodeFieldAction : IAction
 {
     /// <inheritdoc/>
     static void IAction.RegisterGroup() => PrimitiveGroups.CodeField();
@@ -48,7 +48,7 @@ internal enum CodeCommand
 /// <summary>
 /// The actions of a code field (design §13.1, "文書とコードの表示", "キーと動作").
 /// </summary>
-public static class CodeFieldActions
+internal static class CodeFieldActions
 {
     /// <summary>
     /// Indents: the lines the selection crosses, or the caret to the next tab stop; the default of Tab.

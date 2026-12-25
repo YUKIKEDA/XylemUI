@@ -26,7 +26,7 @@ public static partial class Primitive
     /// <exception cref="ArgumentOutOfRangeException"><see cref="CodeFieldOptions.TabSize"/> is less than 1 or more than 16.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     [UiThreadOnly]
-    public static Element CodeField(TextBuffer buffer, CodeFieldOptions? options = null)
+    internal static Element CodeField(TextBuffer buffer, CodeFieldOptions? options = null)
     {
         UiThread.VerifyAccess();
         ArgumentNullException.ThrowIfNull(buffer);

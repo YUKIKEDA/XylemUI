@@ -11,7 +11,7 @@ namespace XylemUI.Primitives;
 /// <param name="LineCount">The number of lines.</param>
 /// <param name="Confirm">Moves the caret to the start of the line typed and closes the bar.</param>
 /// <param name="Close">Closes the bar and scrolls back to where the text was.</param>
-public sealed record GoToLineLook(Signal<string> Line, IReadOnlySignal<int> LineCount, Action Confirm, Action Close)
+internal sealed record GoToLineLook(Signal<string> Line, IReadOnlySignal<int> LineCount, Action Confirm, Action Close)
 {
     /// <inheritdoc/>
     public override string ToString()

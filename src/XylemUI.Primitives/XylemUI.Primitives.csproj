@@ -20,6 +20,10 @@
     <InternalsVisibleTo Include="XylemUI.Theme.Fluent" />
     <!-- The locales' strings return the names of the emoji, which only the picker reads (design §13.1, "絵文字の選択"). -->
     <InternalsVisibleTo Include="XylemUI.Primitives.Translations" />
+    <!-- The code field is internal until the PR of row DV3 that tells the user how Tab leaves it (Issue #1893): the benchmark and
+         the probe of the parts' groups make it. -->
+    <InternalsVisibleTo Include="XylemUI.E2E" />
+    <InternalsVisibleTo Include="XylemUI.Fixtures.PartGroups" />
   </ItemGroup>
   <ItemGroup>
     <!-- The notice of the emoji's data and names (Unicode License V3): the license asks that it appear with every copy, and the
