@@ -6277,7 +6277,7 @@ public sealed record ScheduleOptions<TKey> where TKey : notnull
     public Signal<DateOnly>? Date { get; init; }                   // 見せる範囲に入る日。null は部品が持ち、今日から始める
     public Signal<Appointment<TKey>?>? Selected { get; init; }     // 選んだ予定
     public DayOfWeek? FirstDayOfWeek { get; init; }                // null はロケールの既定
-    public bool ShowWeekNumbers { get; init; }
+    public bool ShowWeekNumbers { get; init; }                     // 月の格子の週の番号。行 SC3 で足す
     public bool ShowNow { get; init; } = true;                     // 今の時刻の線
     public TimeOnly InitialTime { get; init; } = new(6, 0);        // 開いた時に上の端に来る時刻
     public int SlotMinutes { get; init; } = 30;                    // 5・10・15・20・30・60
