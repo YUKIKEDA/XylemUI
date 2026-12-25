@@ -118,6 +118,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private readonly ID3D11InputLayout* _inputLayout;
 
     private readonly StatedShaders _statedShaders;
+    private readonly PathShaders _pathShaders;
     private readonly ID3D11SamplerState* _trilinear;
     private readonly ID3D11Buffer* _targetConstants;
     private readonly ID3D11BlendState* _blend;
@@ -187,9 +188,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private RowBuffer _shapeRows;
     private RowBuffer _brushRows;
 
-    // The paths (row R5): the edges of a list's cells, and the device's shaders.
+    // The edges of the cells of a list's paths (row R5).
     private RowBuffer _pathEdges;
-    private readonly PathShaders _pathShaders;
     private int[] _brushStarts = new int[16];
     private GpuFrameTimer? _gpuTimer;
 
