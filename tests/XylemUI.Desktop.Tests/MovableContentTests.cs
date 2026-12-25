@@ -61,7 +61,7 @@ public sealed class MovableContentTests
         Assert.True(app.Tree.Nodes.IsAlive(node));
         Assert.Equal(node, app.Tree.Focus.Focused);
         Assert.Equal((1, 0), (renders, lost));
-        Assert.Equal(60, scroll.Offset.Peek().Y);
+        Assert.Equal(60, scroll.Offset.Get().Y);
         _ = app.Keyboard.Type("c");
         Assert.Equal("abc", text.Peek());
         for (int i = 0; i < 3; i++)
@@ -285,7 +285,7 @@ public sealed class MovableContentTests
                     page,
                     p =>
                     {
-                        if (p.Peek() != "a")
+                        if (p.Get() != "a")
                         {
                             return Box();
                         }
@@ -351,7 +351,7 @@ public sealed class MovableContentTests
                 return Box().Width(20).Height(20);
             });
             return Column(
-                Stack(pages, static p => p, page, p => p.Peek() == "a" ? Column(content.Place()) : Box()),
+                Stack(pages, static p => p, page, p => p.Get() == "a" ? Column(content.Place()) : Box()),
                 Show(beside, () => Column(content.Place()))
             );
         });
@@ -520,7 +520,7 @@ public sealed class MovableContentTests
         Element box = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
         {
-            var movable = MovableContent.Create(() => Column(text = Text("Run"), box = Box().Width(5).Height(5).Focusable()));
+            var movable = MovableContent.Create(() => Column(text = Elements.Text("Run"), box = Box().Width(5).Height(5).Focusable()));
             return Column(Show(first, () => Column(movable.Place()).FontSize(10).Disabled(), () => Column(movable.Place()).FontSize(30)));
         });
         float small = app.Tree.WindowBoxOf(text.Node).Height;
@@ -570,7 +570,7 @@ public sealed class MovableContentTests
                 static Element Part() => Box().Width(50).Height(20);
                 var movable = MovableContent.Create(Part);
                 Element Shown() => moves ? movable.Place() : Part();
-                Element Sibling() => Box(Text("Beside")).Draw((_, _) => drawn++);
+                Element Sibling() => Box(Elements.Text("Beside")).Draw((_, _) => drawn++);
                 return Column(Sibling(), Show(first, Shown, Shown), Sibling());
             });
             int measured = app.Tree.TextsMeasured;
