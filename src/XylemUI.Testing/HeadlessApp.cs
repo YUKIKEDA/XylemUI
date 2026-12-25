@@ -33,6 +33,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     private readonly UiDispatcher _dispatcher;
     private readonly HeadlessSettings _settings;
     private readonly WindowCore _core;
+    private readonly AppCore _app;
     private readonly HeadlessWindow _window;
     private readonly bool _trackerWasEnabled;
 
@@ -96,6 +97,10 @@ public sealed class HeadlessApp : IAsyncDisposable
             (_fonts as IDisposable)?.Dispose();
             throw;
         }
+
+        // The app's root scope, which the window's belongs to (design §6.0.1, "Scope の持ち主とアプリの根"); it goes with the app, so
+        // it is no leak of the window either.
+        _app = new AppCore("HeadlessApp");
 
         // Scopes made before the app are not its leaks (AssertNoLeakedScopes). The tracker keeps the scopes it recorded after it is
         // turned off, such as those of an app that was never disposed, so they are read with the tracker on or off (PR #1078).
@@ -997,13 +1002,20 @@ public sealed class HeadlessApp : IAsyncDisposable
     {
         _disposed = true;
 
-        // The core cancels the frame, disposes the root, then the window and the atlas; the atlas's rasterizer, and the renderer
+        // The app's root scope goes before the window core, as after a desktop app's loop. The core cancels the frame, disposes the root, then the window and the atlas; the atlas's rasterizer, and the renderer
         // behind the target and that made the rasterizer, go after.
         // What the app set on the thread goes back, and what it made is disposed, even when a cleanup of the root throws, so that
         // the next app on the thread reads neither this one's source of the keys' characters nor its scope tracker.
         try
         {
-            _core.Dispose();
+            try
+            {
+                _app.Dispose();
+            }
+            finally
+            {
+                _core.Dispose();
+            }
         }
         finally
         {

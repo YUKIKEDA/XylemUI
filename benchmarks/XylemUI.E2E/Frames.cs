@@ -80,11 +80,11 @@ internal static class Frames
         using var scene = new Scene("XylemUI E2E frames", warp, gray, hosted: tree, backdrop: mica ? WindowBackdrop.Mica : WindowBackdrop.Solid);
 
         // The clock is set before the tree scene, whose WindowFrames presents its first frame on the synchronous resize path and
-        // tells the loop's scheduler, so that the scheduler counts the present that did not wait (design §2.11, "Presents that did
+        // tells the window's scheduler, so that the scheduler counts the present that did not wait (design §2.11, "Presents that did
         // not wait"; Issue #679). The host set it when it made its renderer; the plain scene sets it here.
         if (!tree)
         {
-            Win32MessageLoop.SetFrameClock(scene.Renderer.FrameLatencyWaitableObject, scene.Renderer.TryReadLastRefresh, scene.Renderer.RefreshRate);
+            scene.StartFrameClock();
         }
 
         using TreeScene? treeScene = tree ? new TreeScene(scene, noText, hover, scroll, list, bars, avatars) : null;
@@ -97,7 +97,7 @@ internal static class Frames
         scene.Renderer.StartMeasuringFrames();
 
         // A resize drag's frames, each presented on the synchronous resize path without waiting on the swap chain's object, and
-        // told to the loop's scheduler by the window core's WindowFrames: the object keeps a signal for each, up to 40 on the
+        // told to the window's scheduler by the window core's WindowFrames: the object keeps a signal for each, up to 40 on the
         // measuring machine (PR #680's review), and the frames after them must not fall a refresh behind or stall.
         var coreResizes = new List<double>(resizes + resizesLate);
         for (int i = 0; i < resizes && treeScene is not null; i++)
@@ -119,7 +119,7 @@ internal static class Frames
         int lateResizes = resizesLate;
         Win32MessageLoop.IterationHook = () =>
         {
-            if (lateResizes > 0 && treeScene is not null && Win32MessageLoop.Frames.IsLateWaiting && interval.Count >= 300)
+            if (lateResizes > 0 && treeScene is not null && scene.Frames.IsLateWaiting && interval.Count >= 300)
             {
                 for (int i = 0; i < lateResizes; i++)
                 {
@@ -181,7 +181,7 @@ internal static class Frames
                 t2 = treeScene.Target.DrawEnd;
                 t3 = treeScene.Target.PresentEnd;
 
-                // The window core's WindowFrames told the loop's scheduler of its present itself.
+                // The window core's WindowFrames told its scheduler of its present itself.
                 if (t3 < t0)
                 {
                     notPresented++;
@@ -208,7 +208,7 @@ internal static class Frames
 
                 // A callback that presents says so, or the next frame waits on the 16 ms timer in place of the swap chain (design
                 // §2.11, I1c).
-                Win32MessageLoop.FrameScheduler.FramePresented();
+                scene.Frames.FramePresented();
             }
 
             build.Add(Stopwatch.GetElapsedTime(t0, t1).TotalMilliseconds);
@@ -227,7 +227,7 @@ internal static class Frames
 
             if (++frame < frames)
             {
-                Win32MessageLoop.FrameScheduler.RequestFrame(step!);
+                scene.Frames.RequestFrame(step!);
             }
             else
             {
@@ -238,7 +238,7 @@ internal static class Frames
         // Every frame is the callback's, as on main: a request of the tree between frames (an activation, the OS's pointer) would
         // replace it and stop the run (TreeScene.SendFrameRequestsTo).
         treeScene?.SendFrameRequestsTo(step);
-        Win32MessageLoop.FrameScheduler.RequestFrame(step);
+        scene.Frames.RequestFrame(step);
         using (
             ITimer deadline = TimeProvider.System.CreateTimer(
                 _ => Win32MessageLoop.PostFromAnyThread(checkStall, null),
@@ -267,13 +267,13 @@ internal static class Frames
         }
 
         // Read before the clock goes back to the timer, which forgets the period.
-        double derivedPeriod = Win32MessageLoop.Frames.DerivedPeriodMilliseconds;
-        (long lateWakes, double latestWake) = Win32MessageLoop.Frames.LateWakes;
+        double derivedPeriod = scene.Frames.DerivedPeriodMilliseconds;
+        (long lateWakes, double latestWake) = scene.Frames.LateWakes;
 
-        // The host's window gives the loop its timer back when the scene disposes it.
+        // The host's window leaves the loop's wait when the scene disposes it.
         if (!tree)
         {
-            Win32MessageLoop.SetFrameClock(0);
+            Scene.StopFrameClock();
         }
 
         // The first frames warm the atlas and the buffers; they are left out.
@@ -356,10 +356,10 @@ internal static class Frames
         report.Number("topmost", MonitorChoice.IsTopmost(scene.Window.Handle) ? 1 : 0);
 
         // The frames run on the wait's timeout, and the signals taken without a frame for presents that did not wait (Issue #679).
-        report.Number("frame_clock_timeouts", Win32MessageLoop.Frames.ClockTimeouts);
-        report.Number("signals_owed", Win32MessageLoop.Frames.SignalsOwed);
-        report.Number("late_starts", Win32MessageLoop.Frames.LateStarts);
-        report.Number("waits_after_at_once", Win32MessageLoop.Frames.WaitsAfterAtOnce);
+        report.Number("frame_clock_timeouts", scene.Frames.ClockTimeouts);
+        report.Number("signals_owed", scene.Frames.SignalsOwed);
+        report.Number("late_starts", scene.Frames.LateStarts);
+        report.Number("waits_after_at_once", scene.Frames.WaitsAfterAtOnce);
         report.Number("derived_period_ms", derivedPeriod);
         report.Number("late_wakes", lateWakes);
         report.Number("latest_wake_ms", latestWake);
