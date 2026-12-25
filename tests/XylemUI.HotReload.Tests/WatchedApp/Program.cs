@@ -5,7 +5,7 @@ using static XylemUI.Elements;
 namespace XylemUI.WatchedApp;
 
 // The app that XylemUI.HotReload.Tests runs under dotnet watch, in a headless window: its root prints a line each time it runs, and
-// the test rewrites this file between the markers and reads the next line.
+// the test rewrites this file between the markers and reads the next line. It is an app: it uses XylemUI's public API only.
 internal static class Program
 {
     private static Signal<int>? _count;
@@ -46,9 +46,7 @@ internal static class Program
         // label: begin
         Func<string> label = () => "first";
         // label: end
-        Console.WriteLine(
-            $"watched: root label={label()} count={count.Peek()} child={_child.Peek()} added={added} typed={typed.Peek()} mark={Mark()}"
-        );
+        Console.WriteLine($"watched: root label={label()} count={count.Get()} child={_child.Get()} added={added} typed={typed.Get()} mark={Mark()}");
         return Box();
     }
 
