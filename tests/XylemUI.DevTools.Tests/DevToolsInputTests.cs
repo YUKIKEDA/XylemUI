@@ -143,16 +143,16 @@ public sealed class DevToolsInputTests
     }
 
     /// <summary>
-    /// A click on a node that takes no pointer presses the node around it that does, as a label in a button; a node scrolled out of view, a
-    /// hidden one, and one with no size are not pressed.
+    /// A click on a node that takes no pointer presses the node around it that does, as a label in a button; a node cut off by a box that
+    /// does not scroll, a hidden one, and one with no size are not pressed.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A button of 40 by 20 with a box "label" in it. A scroll container of 40 by 20 in a button "outer", with a button "far" below its
-    ///   view. A button "hidden" that is hidden, and one "empty" of no size.
+    /// - A button of 40 by 20 with a box "label" in it. A box of 40 by 20 that clips its children, in a button, with a button "cut" below
+    ///   its edge. A button "hidden" that is hidden, and one "empty" of no size.
     ///
     /// Steps:
-    /// - Click "label"; click "far", "hidden", and "empty".
+    /// - Click "label"; click "cut", "hidden", and "empty".
     ///
     /// Expected:
     /// - One click of the button; the error not_shown for each of the others, and no other click.
@@ -168,11 +168,11 @@ public sealed class DevToolsInputTests
                 Box(
                         Column(
                                 Box().Width(40).Height(40).FlexShrink(0),
-                                Box().Width(40).Height(20).FlexShrink(0).TestId("far").OnClick(() => others++)
+                                Box().Width(40).Height(20).FlexShrink(0).TestId("cut").OnClick(() => others++)
                             )
                             .Width(40)
                             .Height(20)
-                            .Overflow(Overflow.Scroll, Overflow.Scroll)
+                            .Overflow(Overflow.Clip, Overflow.Clip)
                     )
                     .Width(40)
                     .Height(60)
@@ -187,7 +187,7 @@ public sealed class DevToolsInputTests
 
         _ = await Tools.AskAsync(app, client, """{"id":1,"command":"click","key":"label"}""");
         Assert.Equal(1, button);
-        foreach (string key in (string[])["far", "hidden", "empty"])
+        foreach (string key in (string[])["cut", "hidden", "empty"])
         {
             Assert.Equal("not_shown", await client.ErrorOfAsync("{\"id\":2,\"command\":\"click\",\"key\":\"" + key + "\"}"));
         }
@@ -367,10 +367,10 @@ public sealed class DevToolsInputTests
     /// - An app on a renderer that drops every frame and notes its calls.
     ///
     /// Steps:
-    /// - Ask for a screenshot.
+    /// - Ask for a screenshot; hide the window and ask again.
     ///
     /// Expected:
-    /// - The error not_shown; the frame was drawn, and neither read back nor presented.
+    /// - The error not_shown each time; the frame was drawn, and neither read back nor presented.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -386,17 +386,67 @@ public sealed class DevToolsInputTests
 
         Assert.Equal("not_shown", CodeOf(await Tools.AskAsync(app, client, """{"id":1,"command":"screenshot"}""")));
         Assert.Equal(["draw"], log);
+
+        app.SetVisible(false);
+        Assert.Equal("not_shown", await client.ErrorOfAsync("""{"id":2,"command":"screenshot"}"""));
+        Assert.Equal(["draw", "draw"], log);
+        app.SetVisible(true);
+        _ = app.PumpAndSettle();
     }
 
     /// <summary>
-    /// A window that draws nothing, and one that is hidden, has no picture; a hidden one is not pressed either.
+    /// A screenshot of a window that does not show draws one frame and presents nothing; the window stays as it is, and what the frame
+    /// took from the tree is drawn again and presented when the window shows.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app on a renderer that notes its calls and reads back two known pixels. The window is hidden, and then its tree changes.
+    ///
+    /// Steps:
+    /// - Ask for a screenshot; pump. Show the window; pump.
+    ///
+    /// Expected:
+    /// - The picture, with one draw and one read and no present, and the window still hidden. Shown, one draw and one present.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Screenshot_OfAHiddenWindow_IsDrawnAndNotPresented()
+    {
+        var log = new List<string>();
+        Signal<Paint> color = Signal.Create(new Paint(Color.FromRgb(0xFF0000)));
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Box().Width(10).Height(10).Background(color),
+            new HeadlessOptions { Renderer = () => new FakeRenderer(log) }
+        );
+        using var tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+        app.SetVisible(false);
+        color.Set(new Paint(Color.FromRgb(0x0000FF)));
+        log.Clear();
+
+        JsonElement reply = await Tools.AskAsync(app, client, """{"id":1,"command":"screenshot"}""");
+
+        Assert.Equal(2, reply.GetProperty("result").GetProperty("width").GetInt32());
+        _ = app.PumpAndSettle();
+        Assert.Equal(["draw", "read"], log);
+        Assert.False(app.Core.Frames.IsVisible);
+
+        log.Clear();
+        app.SetVisible(true);
+        _ = app.PumpAndSettle();
+        Assert.Equal(["draw", "present"], log);
+    }
+
+    /// <summary>
+    /// A window that draws nothing has no picture, and a hidden one is not pressed.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - An app with no renderer.
     ///
     /// Steps:
-    /// - Ask for a screenshot; hide the window; ask again, and click a point.
+    /// - Ask for a screenshot; hide the window; click a point.
     ///
     /// Expected:
     /// - The error not_shown each time.
@@ -412,10 +462,9 @@ public sealed class DevToolsInputTests
 
         Assert.Equal("not_shown", CodeOf(await Tools.AskAsync(app, client, """{"id":1,"command":"screenshot"}""")));
 
-        app.Core.Frames.SetVisible(false);
-        Assert.Equal("not_shown", await client.ErrorOfAsync("""{"id":2,"command":"screenshot"}"""));
-        Assert.Equal("not_shown", await client.ErrorOfAsync("""{"id":3,"command":"click","x":1,"y":1}"""));
-        app.Core.Frames.SetVisible(true);
+        app.SetVisible(false);
+        Assert.Equal("not_shown", await client.ErrorOfAsync("""{"id":2,"command":"click","x":1,"y":1}"""));
+        app.SetVisible(true);
     }
 
     /// <summary>

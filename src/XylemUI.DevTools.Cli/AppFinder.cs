@@ -25,10 +25,24 @@ internal sealed class AppFinder(TimeProvider time, string prefix = AppFinder.Pip
     /// <param name="apps">The running apps.</param>
     /// <param name="wanted">A process number, when it has digits only, or an app's name, whatever its case; <see langword="null"/> or
     /// empty when none was given.</param>
+    /// <param name="refused">The process numbers of the apps that refused this tool.</param>
     /// <returns>The app.</returns>
     /// <exception cref="ToolException">None fits, or more than one.</exception>
-    public static AppInfo Choose(IReadOnlyList<AppInfo> apps, string? wanted)
+    public static AppInfo Choose(IReadOnlyList<AppInfo> apps, string? wanted, IReadOnlyList<string>? refused = null)
     {
+        bool any = string.IsNullOrEmpty(wanted);
+        bool byProcess = !any && wanted!.All(char.IsAsciiDigit);
+        AppInfo[] fitting = [.. apps.Where(Fits)];
+
+        // One that refused may be the app that is meant: its name is not known.
+        if (fitting.Length == 0 && refused?.Count > 0 && (!byProcess || refused.Contains(wanted!)))
+        {
+            string which = byProcess ? wanted! : string.Join(", ", refused);
+            string reason =
+                $"The app of process {which} refused the connection. If it runs as administrator, open this terminal as administrator too. An app of another user takes no connection.";
+            throw new ToolException(ExitCode.NoApp, "refused", reason, apps.Count > 0 ? apps : null);
+        }
+
         if (apps.Count == 0)
         {
             throw new ToolException(
@@ -38,9 +52,6 @@ internal sealed class AppFinder(TimeProvider time, string prefix = AppFinder.Pip
             );
         }
 
-        bool any = string.IsNullOrEmpty(wanted);
-        bool byProcess = !any && wanted!.All(char.IsAsciiDigit);
-        AppInfo[] fitting = [.. apps.Where(Fits)];
         if (fitting.Length == 1)
         {
             return fitting[0];
@@ -70,7 +81,7 @@ internal sealed class AppFinder(TimeProvider time, string prefix = AppFinder.Pip
     /// <returns>The apps, in the order of their process numbers.</returns>
     public async Task<IReadOnlyList<AppInfo>> ListAsync(CancellationToken cancellation)
     {
-        List<AppConnection> open = await ConnectAllAsync(cancellation);
+        (List<AppConnection> open, _) = await ConnectAllAsync(cancellation);
         await CloseAsync(open);
         return [.. open.Select(app => app.Info)];
     }
@@ -84,11 +95,11 @@ internal sealed class AppFinder(TimeProvider time, string prefix = AppFinder.Pip
     /// <exception cref="ToolException">None fits, or more than one.</exception>
     public async Task<AppConnection> ConnectAsync(string? wanted, CancellationToken cancellation)
     {
-        List<AppConnection> open = await ConnectAllAsync(cancellation);
+        (List<AppConnection> open, List<string> refused) = await ConnectAllAsync(cancellation);
         AppConnection? chosen = null;
         try
         {
-            AppInfo app = Choose([.. open.Select(connection => connection.Info)], wanted);
+            AppInfo app = Choose([.. open.Select(connection => connection.Info)], wanted, refused);
             chosen = open.First(connection => ReferenceEquals(connection.Info, app));
             return chosen;
         }
@@ -107,10 +118,29 @@ internal sealed class AppFinder(TimeProvider time, string prefix = AppFinder.Pip
     }
 
     // At the same time: a pipe where nobody answers takes its whole limit.
-    private async Task<List<AppConnection>> ConnectAllAsync(CancellationToken cancellation)
+    private async Task<(List<AppConnection> Open, List<string> Refused)> ConnectAllAsync(CancellationToken cancellation)
     {
-        AppConnection?[] opened = await Task.WhenAll(PipeNames().Select(name => AppConnection.TryOpenAsync(name, time, cancellation)));
-        return [.. opened.OfType<AppConnection>().OrderBy(app => app.Info.Process)];
+        var refused = new List<string>();
+        AppConnection?[] opened = await Task.WhenAll(PipeNames().ToArray().Select(OpenAsync));
+        refused.Sort(StringComparer.Ordinal);
+        return ([.. opened.OfType<AppConnection>().OrderBy(app => app.Info.Process)], refused);
+
+        async Task<AppConnection?> OpenAsync(string name)
+        {
+            try
+            {
+                return await AppConnection.TryOpenAsync(name, time, cancellation);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                lock (refused)
+                {
+                    refused.Add(name[prefix.Length..]);
+                }
+
+                return null;
+            }
+        }
     }
 
     // Windows lists the pipes as the files of one folder. Elsewhere .NET makes a socket in the temporary folder, under the pipe's name

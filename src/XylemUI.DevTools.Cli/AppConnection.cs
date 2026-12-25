@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Pipes;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 
@@ -46,23 +47,32 @@ internal sealed class AppConnection : IAsyncDisposable
     /// <param name="time">The clock of the waits.</param>
     /// <param name="cancellation">Stops the wait.</param>
     /// <returns>The connection; <see langword="null"/> when no app of this user answers there, as with what a crashed app left.</returns>
+    /// <exception cref="UnauthorizedAccessException">The system refuses: the app is another user's, or it runs as administrator and this
+    /// tool does not.</exception>
     public static async Task<AppConnection?> TryOpenAsync(string pipeName, TimeProvider time, CancellationToken cancellation)
     {
-        // CurrentUserOnly: a pipe that another user opened under the same name gets no request.
-        var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        // A pipe that another user opened under the same name gets no request. On Windows .NET's mark for that asks for the owner that
+        // Windows gives to what this tool makes, which is not the user when the tool runs as administrator; the pipe is the user's.
+        PipeOptions check = OperatingSystem.IsWindows() ? PipeOptions.None : PipeOptions.CurrentUserOnly;
+        var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous | check);
         var reader = new StreamReader(pipe, Encoding.UTF8);
         try
         {
             await pipe.ConnectAsync(ConnectLimit, cancellation);
-            string? line = await reader.ReadLineAsync(cancellation).AsTask().WaitAsync(ConnectLimit, time, cancellation);
+            string? line = IsOfThisUser(pipe) ? await reader.ReadLineAsync(cancellation).AsTask().WaitAsync(ConnectLimit, time, cancellation) : null;
             if (line is not null && AppInfo.Read(line) is { } info)
             {
                 return new AppConnection(pipe, reader, info, time);
             }
         }
-        catch (Exception exception) when (exception is IOException or TimeoutException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or TimeoutException)
         {
-            // Nobody is there, or not this user's.
+            // Nobody is there.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            reader.Dispose();
+            throw;
         }
 
         reader.Dispose();
@@ -126,6 +136,17 @@ internal sealed class AppConnection : IAsyncDisposable
     {
         _reader.Dispose();
         return _pipe.DisposeAsync();
+    }
+
+    private static bool IsOfThisUser(NamedPipeClientStream pipe)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return true;
+        }
+
+        using WindowsIdentity user = WindowsIdentity.GetCurrent();
+        return pipe.GetAccessControl().GetOwner(typeof(SecurityIdentifier)) is { } owner && owner == user.User;
     }
 
     // An error without a number is one the app could not read the request of; it is this request's, the only one sent.

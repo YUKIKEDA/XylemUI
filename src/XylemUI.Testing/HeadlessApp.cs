@@ -20,7 +20,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     private static readonly Func<Key, Rune> UsKeys = static key => UsKeyboard.UnnamedCharOf(key);
 
     private readonly HeadlessOptions _options;
-    private readonly TestFontProvider _fonts = new();
+    private readonly IFontProvider _fonts;
     private readonly TextContext _text;
 
     // The atlas's one rasterizer, which the atlas leaves to the app that made it (GlyphAtlas.Dispose).
@@ -47,6 +47,7 @@ public sealed class HeadlessApp : IAsyncDisposable
         _options = options;
         _scheduler.RefreshInterval = options.FrameInterval;
         _dispatcher = HeadlessSession.Dispatcher;
+        _fonts = options.Fonts?.Invoke() ?? new TestFontProvider();
         _text = new TextContext(_fonts);
         _settings = new HeadlessSettings(options);
         _renderer = options.Renderer?.Invoke();
@@ -93,7 +94,7 @@ public sealed class HeadlessApp : IAsyncDisposable
             (_rasterizer as IDisposable)?.Dispose();
             _renderer?.Dispose();
             _text.Dispose();
-            _fonts.Dispose();
+            (_fonts as IDisposable)?.Dispose();
             throw;
         }
 
@@ -436,13 +437,25 @@ public sealed class HeadlessApp : IAsyncDisposable
     }
 
     /// <summary>
+    /// Gets or sets what makes the bridge of an app's accessibility tree when <see cref="AccessibilityTree"/> starts it and it has none:
+    /// the repository's tests check each update there. <see langword="null"/>, no bridge, in an app's tests.
+    /// </summary>
+    internal static Func<AccessibilityTree, IAccessibilityBridge>? MakeBridge { get; set; }
+
+    /// <summary>
     /// Gets the accessibility tree, made and brought up to date with the frame drawn last.
     /// </summary>
     /// <returns>The tree.</returns>
     internal AccessibilityTree AccessibilityTree()
     {
         AccessibilityTree accessibility = Tree.Accessibility;
+        bool made = !accessibility.IsActive;
         accessibility.Start();
+        if (made && accessibility.Bridge is null)
+        {
+            accessibility.Bridge = MakeBridge?.Invoke(accessibility);
+        }
+
         accessibility.Update();
         return accessibility;
     }
@@ -1000,7 +1013,7 @@ public sealed class HeadlessApp : IAsyncDisposable
             (_rasterizer as IDisposable)?.Dispose();
             _renderer?.Dispose();
             _text.Dispose();
-            _fonts.Dispose();
+            (_fonts as IDisposable)?.Dispose();
         }
     }
 }

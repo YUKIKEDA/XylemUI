@@ -126,7 +126,7 @@ internal static class TextFormat
     }
 
     private static string Click(JsonElement result) =>
-        "Pressed "
+        (result.TryGetProperty("scrolled", out _) ? "Scrolled, then pressed " : "Pressed ")
         + Number(result.GetProperty("x"))
         + ","
         + Number(result.GetProperty("y"))

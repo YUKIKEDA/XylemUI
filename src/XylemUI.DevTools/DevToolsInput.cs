@@ -15,6 +15,14 @@ namespace XylemUI;
 /// </remarks>
 internal static class DevToolsInput
 {
+    // What a press at a node's center reaches.
+    private enum Reach
+    {
+        Node,
+        Covered,
+        CutOff,
+    }
+
     /// <summary>
     /// Returns whether a command presses or types.
     /// </summary>
@@ -37,37 +45,127 @@ internal static class DevToolsInput
             _ => Type(window, request),
         };
 
-    // Moves the mouse to the point, presses the left button, and releases it there: HeadlessPointer.Click.
+    /// <summary>
+    /// Asks the next frame to scroll the node of a click into view, when its scroll containers do not show its center. The caller waits
+    /// for the frame, then calls <see cref="PressScrolled"/>.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    /// <param name="request">The request.</param>
+    /// <param name="target">The node, and where its center was.</param>
+    /// <returns>Whether the click waits for the scroll; <see langword="false"/> for another command, for a click at a point, and for a node
+    /// that is in view or behind a modal popup, which covers it wherever it is.</returns>
+    /// <exception cref="DevToolsException">A field is missing or wrong, no node matches, or the node does not show.</exception>
+    public static bool ScrollsFirst(InspectedWindow window, DevToolsRequest request, out (NodeHandle Node, Vector2 Center) target)
+    {
+        target = default;
+        if (request.Command != "click")
+        {
+            return false;
+        }
+
+        CheckClick(window, request);
+        if (request.X is not null)
+        {
+            return false;
+        }
+
+        WindowCore core = window.Core;
+        NodeHandle node = TargetOf(window, request);
+        if (core.Tree.Popups.IsBehindModal(node))
+        {
+            return false;
+        }
+
+        // A row that a virtualized list keeps outside its range is not laid out: its box says nothing.
+        bool laidOut = IsLaidOut(core.Tree, node);
+        if (laidOut)
+        {
+            CheckShown(core.Tree, node);
+        }
+
+        target = (node, CenterOf(core.Tree, node));
+        if (laidOut && !IsScrolledAway(core, node, target.Center))
+        {
+            return false;
+        }
+
+        core.Tree.Focus.BringIntoView(node, center: true);
+        return true;
+    }
+
+    /// <summary>
+    /// Presses the center of a node that <see cref="ScrollsFirst"/> asked to scroll into view.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    /// <param name="target">The node, and where its center was.</param>
+    /// <returns>What writes the fields of the command's result.</returns>
+    /// <exception cref="DevToolsException">The node is gone, does not show, or another node takes the pointer at its center.</exception>
+    public static Action<Utf8JsonWriter> PressScrolled(InspectedWindow window, (NodeHandle Node, Vector2 Center) target)
+    {
+        UiTree tree = window.Core.Tree;
+        if (!tree.Nodes.IsAlive(target.Node))
+        {
+            throw new DevToolsException(DevToolsError.NotFound, "The node " + NodeWriter.IdOf(target.Node) + " went when the view scrolled.");
+        }
+
+        bool scrolled = CenterOf(tree, target.Node) != target.Center;
+        try
+        {
+            return PressNode(window, target.Node, scrolled);
+        }
+        catch (DevToolsException error) when (scrolled)
+        {
+            throw new DevToolsException(error.Code, error.Message + " The view was scrolled to the node.", error.Node);
+        }
+    }
+
     private static Action<Utf8JsonWriter> Click(InspectedWindow window, DevToolsRequest request)
     {
-        WindowCore core = window.Core;
-        float scale = core.Frames.Scale;
+        CheckClick(window, request);
+        return request.X is { } x
+            ? PressAt(window.Core, new Vector2(x, request.Y!.Value), target: default, scrolled: false)
+            : PressNode(window, TargetOf(window, request), scrolled: false);
+    }
+
+    private static void CheckClick(InspectedWindow window, DevToolsRequest request)
+    {
         int ways = (request.Node is null ? 0 : 1) + (request.Key is null ? 0 : 1) + (request.X is null && request.Y is null ? 0 : 1);
         if (ways != 1 || request.X is null != request.Y is null)
         {
             throw new DevToolsException(DevToolsError.BadRequest, "The command \"click\" wants one of \"node\", \"key\", and \"x\" with \"y\".");
         }
 
-        if (!core.Frames.IsVisible)
+        CheckVisible(window);
+    }
+
+    private static void CheckVisible(InspectedWindow window)
+    {
+        if (!window.Core.Frames.IsVisible)
         {
             throw new DevToolsException(DevToolsError.NotShown, "The window is hidden or minimized.");
         }
+    }
 
-        Vector2 point;
-        NodeHandle target = default;
-        if (request.X is { } x)
-        {
-            point = new Vector2(x, request.Y!.Value);
-        }
-        else
-        {
-            target = request.Node is { } id ? NodeWriter.Parse(core.Tree, id) : DevToolsCommands.FindOne(window, request);
-            CheckShown(core.Tree, target);
-            Rect box = core.Tree.WindowBoxOf(target);
-            point = new Vector2(box.X + (box.Width / 2), box.Y + (box.Height / 2));
-        }
+    private static NodeHandle TargetOf(InspectedWindow window, DevToolsRequest request) =>
+        request.Node is { } id ? NodeWriter.Parse(window.Core.Tree, id) : DevToolsCommands.FindOne(window, request);
 
-        (int px, int py) = ((int)MathF.Round(point.X * scale), (int)MathF.Round(point.Y * scale));
+    private static Vector2 CenterOf(UiTree tree, NodeHandle node)
+    {
+        Rect box = tree.WindowBoxOf(node);
+        return new Vector2(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+    }
+
+    private static Action<Utf8JsonWriter> PressNode(InspectedWindow window, NodeHandle target, bool scrolled)
+    {
+        CheckVisible(window);
+        CheckShown(window.Core.Tree, target);
+        return PressAt(window.Core, CenterOf(window.Core.Tree, target), target, scrolled);
+    }
+
+    // Moves the mouse to the point, presses the left button, and releases it there: HeadlessPointer.Click.
+    private static Action<Utf8JsonWriter> PressAt(WindowCore core, Vector2 point, NodeHandle target, bool scrolled)
+    {
+        (int px, int py) = PixelOf(core, point);
         NodeHandle front = core.Input.FrontNodeAt(px, py);
         if (!target.IsNone)
         {
@@ -87,6 +185,11 @@ internal static class DevToolsInput
             if (hit is not null)
             {
                 json.WriteString("hit", hit);
+            }
+
+            if (scrolled)
+            {
+                json.WriteBoolean("scrolled", true);
             }
 
             if (disabled)
@@ -117,6 +220,12 @@ internal static class DevToolsInput
                 UiWork.End();
             }
         }
+    }
+
+    private static (int X, int Y) PixelOf(WindowCore core, Vector2 point)
+    {
+        float scale = core.Frames.Scale;
+        return ((int)MathF.Round(point.X * scale), (int)MathF.Round(point.Y * scale));
     }
 
     // Presses the key and releases it: HeadlessKeyboard.Press.
@@ -204,23 +313,80 @@ internal static class DevToolsInput
         }
     }
 
-    // The press must reach the node: itself, a node in it, or, for a node that takes no pointer, as the text of a button, the node
-    // around it that does. Everything else is in front of it, or shows where the node is cut off.
+    // Whether each virtualized list around the node lays out the row that the node is in.
+    private static bool IsLaidOut(UiTree tree, NodeHandle target)
+    {
+        NodeHandle child = target;
+        for (NodeHandle at = tree.Nodes.GetRef(target).Parent; !at.IsNone; child = at, at = tree.Nodes.GetRef(at).Parent)
+        {
+            if (tree.VirtualHostOf(at) is { } host && host.IndexOf(child, out _) && !host.LaysOut(child, out _))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Whether the node's center is out of the view of a scroll container around it. What takes the pointer there may be a node beside the
+    // container, so this comes before the look for what covers the node.
+    private static bool IsScrolledAway(WindowCore core, NodeHandle target, Vector2 point)
+    {
+        UiTree tree = core.Tree;
+        bool scrolls = false;
+        for (NodeHandle at = tree.Nodes.GetRef(target).Parent; !at.IsNone; at = tree.Nodes.GetRef(at).Parent)
+        {
+            if (tree.Nodes.GetRef(at).Layout.Style.IsScrollContainer)
+            {
+                scrolls = true;
+                if (!Contains(tree.WindowBoxOf(at), point))
+                {
+                    return true;
+                }
+            }
+        }
+
+        // Under the border or the scroll bar's room of a container, its box holds the point and its view does not.
+        (int px, int py) = PixelOf(core, point);
+        return scrolls && core.Input.FrontNodeAt(px, py) is var front && ReachOf(core, target, front, point) == Reach.CutOff;
+    }
+
+    // The press must reach the node.
     private static void CheckReached(WindowCore core, NodeHandle target, NodeHandle front, Vector2 point)
+    {
+        UiTree tree = core.Tree;
+        switch (ReachOf(core, target, front, point))
+        {
+            case Reach.Covered:
+                throw new DevToolsException(
+                    DevToolsError.Covered,
+                    Describe(tree, front) + " takes the pointer at the center of the node " + NodeWriter.IdOf(target) + ".",
+                    NodeWriter.IdOf(front)
+                );
+            case Reach.CutOff:
+                throw new DevToolsException(
+                    DevToolsError.NotShown,
+                    Describe(tree, target) + " has its center outside what shows.",
+                    NodeWriter.IdOf(target)
+                );
+            default:
+                break;
+        }
+    }
+
+    // What a press at the point, whose front node is given, reaches: the node itself, a node in it, or, for a node that takes no pointer,
+    // as the text of a button, the node around it that does. Everything else is in front of it, or shows where the node is cut off.
+    private static Reach ReachOf(WindowCore core, NodeHandle target, NodeHandle front, Vector2 point)
     {
         UiTree tree = core.Tree;
         if (IsSelfOrDescendant(tree, front, target))
         {
-            return;
+            return Reach.Node;
         }
 
         if (!front.IsNone && !IsSelfOrDescendant(tree, target, front))
         {
-            throw new DevToolsException(
-                DevToolsError.Covered,
-                Describe(tree, front) + " takes the pointer at the center of the node " + NodeWriter.IdOf(target) + ".",
-                NodeWriter.IdOf(front)
-            );
+            return Reach.Covered;
         }
 
         // The point's node is around the target, or there is none: each node up to it that takes the pointer, or cuts off what is in it,
@@ -231,13 +397,11 @@ internal static class DevToolsInput
             bool takesPointer = node.Input is { } input && core.Frames.ListOf(input.HitBuild) is not null;
             if (takesPointer || (at != target && node.Layout.Style.ClipsChildren && !Contains(tree.WindowBoxOf(at), point)))
             {
-                throw new DevToolsException(
-                    DevToolsError.NotShown,
-                    Describe(tree, target) + " has its center outside what shows; scroll it into view.",
-                    NodeWriter.IdOf(target)
-                );
+                return Reach.CutOff;
             }
         }
+
+        return Reach.Node;
     }
 
     private static bool IsSelfOrDescendant(UiTree tree, NodeHandle node, NodeHandle ancestor)

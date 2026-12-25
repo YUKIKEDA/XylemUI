@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using System.Text.Json;
 using XylemUI.DevToolsCli;
 using XylemUI.Testing.XUnit;
@@ -51,6 +52,7 @@ public sealed class CliTests
         "Pressed 1,2, where nothing takes the pointer. The window still draws after 1 second."
     )]
     [InlineData("click|2.1", """{"window":1,"x":1,"y":2,"hit":"2.1","disabled":true,"settled":true}""", "Pressed 1,2, node 2.1, which is disabled.")]
+    [InlineData("click|2.1", """{"window":1,"x":1,"y":2,"hit":"2.1","scrolled":true,"settled":true}""", "Scrolled, then pressed 1,2, node 2.1.")]
     [InlineData("press|ctrl-s", """{"window":1,"handled":true,"settled":true}""", "The app took it.")]
     [InlineData("type|a", """{"window":1,"handled":false,"settled":true}""", "Nothing in the app took it.")]
     public async Task Run_WritesTheResult(string line, string result, string text)
@@ -274,6 +276,42 @@ public sealed class CliTests
     }
 
     private static string? CodeOf(Run run) => Parse(run.Output).GetProperty("error").GetProperty("code").GetString();
+
+    /// <summary>
+    /// A tool that does not run as administrator is told so by an app that does: the app refuses it, and the message says what to do. The
+    /// list of the apps leaves such an app out.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Windows; an app's pipe, and the tool one integrity level below the app, as between an administrator's program and the others.
+    ///
+    /// Steps:
+    /// - Run find and apps.
+    ///
+    /// Expected:
+    /// - find ends with 3 and the error "refused", which names the administrator; the list is empty.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    [SupportedOSPlatform("windows")]
+    public async Task Run_BelowTheAppsIntegrityLevel_SaysWhy()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Integrity levels are of Windows.");
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box());
+        using var tools = new Tools(app);
+
+        Run find = default;
+        Run list = default;
+        LowerIntegrity.Run(() =>
+        {
+            find = Task.Run(() => RunAsync(tools.Name, ["find", "save", "--json"])).GetAwaiter().GetResult();
+            list = Task.Run(() => RunAsync(tools.Name, ["apps", "--json"])).GetAwaiter().GetResult();
+        });
+
+        Assert.Equal((ExitCode.NoApp, "refused"), (find.Exit, CodeOf(find)));
+        Assert.Contains("administrator", find.Output, StringComparison.Ordinal);
+        Assert.Equal(new Run(ExitCode.Success, "[]", string.Empty), list);
+    }
 
     private static async Task<Run> RunAsync(string prefix, string[] arguments, string? variable = null, string? folder = null)
     {

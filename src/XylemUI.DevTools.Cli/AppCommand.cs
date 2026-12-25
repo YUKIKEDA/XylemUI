@@ -52,7 +52,7 @@ internal sealed record AppCommand(string Name, string Usage, string Description,
         new(
             "click",
             "<number | test ID or text> | --at <x>,<y>",
-            "Presses the center of a node, or a point of the window, with the left mouse button. Fails without pressing when another node is in front or the node does not show. Give one of node, key, and x with y.",
+            "Presses the center of a node, or a point of the window, with the left mouse button. A node scrolled out of view is scrolled into view first. Fails without pressing when another node is in front or the node does not show. Give one of node, key, and x with y.",
             false,
             [
                 new CommandField("node", FieldKind.Text, FieldPlace.Special, "The number of the node, as 42.7."),
@@ -76,7 +76,7 @@ internal sealed record AppCommand(string Name, string Usage, string Description,
             false,
             [new CommandField("text", FieldKind.Text, FieldPlace.Argument, "The text.", true), Window]
         ),
-        new("screenshot", "[--out <file>]", "Takes a picture of a window, as a PNG.", true, [Window]),
+        new("screenshot", "[--out <file>]", "Takes a picture of a window, as a PNG, also of one that is hidden or minimized.", true, [Window]),
         new(
             "frames",
             "[--last <number>] | --details --for <seconds> [--top <number>]",

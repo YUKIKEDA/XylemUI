@@ -18,5 +18,6 @@
   <ItemGroup>
     <!-- The default rows without the groups (main's commit f7dc0c88), which a part's rows are compared with. -->
     <None Include="..\..\XylemUI.Primitives.Tests\DefaultKeyRows.txt" Link="DefaultKeyRows.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="..\..\XylemUI.Primitives.Tests\DefaultKeyRows.cs" Link="DefaultKeyRows.cs" />
   </ItemGroup>
 </Project>

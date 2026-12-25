@@ -67,6 +67,76 @@ public sealed record CascaderOptions<T>
     /// result's text alone.
     /// </summary>
     public Func<CascaderResultLook<T>, Element>? ResultRow { get; init; }
+
+    /// <summary>
+    /// Gets what gives the box its look, a theme's, as a select's (<see cref="SelectDress"/>); <see langword="null"/> for none.
+    /// </summary>
+    internal SelectDress? Dress { get; init; }
+
+    /// <summary>
+    /// Gets what makes the part of the box after the path's text, a theme's chevron; read only with <see cref="Dress"/>.
+    /// </summary>
+    internal Func<Element>? Trailing { get; init; }
+
+    /// <summary>
+    /// Gets where the open list is placed by the box.
+    /// </summary>
+    internal PopupPlacement Placement { get; init; } = PopupPlacement.Below;
+
+    /// <summary>
+    /// Gets what a theme runs on the column view, such as to give it its height; <see langword="null"/> for nothing.
+    /// </summary>
+    internal Action<Element>? DressColumns { get; init; }
+
+    /// <summary>
+    /// Gets what a theme runs on each column, from its element and its depth, such as to draw the line before it; <see langword="null"/>
+    /// for nothing.
+    /// </summary>
+    internal Action<Element, int>? DressColumn { get; init; }
+
+    /// <summary>
+    /// Gets the scroll bars of the columns and of the search's results, a theme's; <see langword="null"/> for the defaults.
+    /// </summary>
+    internal ScrollBarOptions? ScrollBars { get; init; }
+
+    /// <summary>
+    /// Gets the widths a theme's columns fit their texts between, and what a row adds to its text; <see langword="null"/> for the
+    /// column view's widths and grips.
+    /// </summary>
+    internal CascaderColumnFit? FitColumns { get; init; }
+
+    /// <summary>
+    /// Gets what makes the search field from the search's text, a theme's; <see langword="null"/> for the primitive one.
+    /// </summary>
+    internal Func<Signal<string>, Element>? SearchField { get; init; }
+
+    /// <summary>
+    /// Gets what wraps the text that tells the search found nothing, a theme's; <see langword="null"/> for the text alone.
+    /// </summary>
+    internal Func<Element, Element>? NotFound { get; init; }
+}
+
+/// <summary>
+/// The widths a cascader's columns fit their texts between (design §13.1, "多段の Select（Cascader）"): a column is as wide as its
+/// widest text with what a row adds to it, and no narrower than the least and no wider than the most width.
+/// </summary>
+/// <param name="Least">The least width.</param>
+/// <param name="Most">The most width.</param>
+/// <param name="Around">What gives what a row adds to its text: its paddings, its marks, and the column's line; a value it reads,
+/// such as the theme, measures the columns again when it changes.</param>
+internal readonly record struct CascaderColumnFit(float Least, float Most, Func<float> Around)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "CascaderColumnFit";
+        }
+
+        var text = RecordText.Begin("CascaderColumnFit");
+        return RecordText.End(text, PrintMembers(text));
+    }
 }
 
 /// <summary>

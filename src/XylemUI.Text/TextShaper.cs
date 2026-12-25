@@ -45,6 +45,47 @@ public sealed unsafe class TextShaper : IDisposable
     }
 
     /// <summary>
+    /// Returns the script a font run is shaped in: the one HarfBuzz guesses from its text
+    /// (<c>hb_buffer_guess_segment_properties</c>), the script of its first character that has one of its own. A change of it can
+    /// change the glyphs of the whole run, far from the edit that changed it.
+    /// </summary>
+    /// <param name="text">The run's text, UTF-16.</param>
+    /// <returns>The script's ISO 15924 tag as HarfBuzz keeps it; 0 when no character has a script of its own.</returns>
+    internal static uint ScriptOf(ReadOnlySpan<char> text)
+    {
+        nint functions = 0;
+        while (true)
+        {
+            // The characters before the letters in ASCII (controls, spaces, digits, and most punctuation) have no script of their own.
+            int next = text.IndexOfAnyExceptInRange('\0', '@');
+            if (next < 0)
+            {
+                return 0;
+            }
+
+            text = text[next..];
+            if (char.IsAsciiLetter(text[0]))
+            {
+                return HarfBuzz.ScriptLatin;
+            }
+
+            bool pair = text.Length > 1 && char.IsSurrogatePair(text[0], text[1]);
+            if (functions == 0)
+            {
+                functions = HarfBuzz.UnicodeFuncsGetDefault();
+            }
+
+            uint script = HarfBuzz.UnicodeScript(functions, pair ? (uint)char.ConvertToUtf32(text[0], text[1]) : text[0]);
+            if (script is not (HarfBuzz.ScriptCommon or HarfBuzz.ScriptInherited or HarfBuzz.ScriptUnknown))
+            {
+                return script;
+            }
+
+            text = text[(pair ? 2 : 1)..];
+        }
+    }
+
+    /// <summary>
     /// Returns a work array of this thread of at least <paramref name="length"/> characters, for a copy of a text to shape again
     /// (the line ends of Pass2, design §4.1). It is shared by every text this shaper shapes, so a text leaf does not keep one
     /// (design §3.2, "Text leaves"); its content is valid until the next call.

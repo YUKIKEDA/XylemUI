@@ -71,6 +71,41 @@ public sealed class TextLayout
     }
 
     /// <summary>
+    /// Sets how the lines that <see cref="DrawingContext.LayoutText"/> lays out are cut with an ellipsis, "…", at the width given there
+    /// (design §4.13, "A draw function"), as a text node's are: at most <paramref name="maxLines"/> lines, one line unwrapped. The
+    /// direction is <see cref="SetAlignment"/>'s alone. The default is <see cref="TextTrimming.None"/>; a new value is laid out
+    /// again at the next <see cref="DrawingContext.LayoutText"/>, from the text shaped once.
+    /// </summary>
+    /// <param name="trimming">Where the text is cut.</param>
+    /// <param name="maxLines">The most lines shown, 1 or more; more than 1 only with <see cref="TextTrimming.End"/> (or
+    /// <see cref="TextTrimming.None"/>).</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="trimming"/> is not a value of <see cref="TextTrimming"/>, or
+    /// <paramref name="maxLines"/> is less than 1.</exception>
+    /// <exception cref="ArgumentException"><paramref name="trimming"/> is <see cref="TextTrimming.Start"/> or
+    /// <see cref="TextTrimming.Middle"/>, and <paramref name="maxLines"/> is more than 1.</exception>
+    public void SetTrimming(TextTrimming trimming, int maxLines)
+    {
+        if ((uint)trimming > (uint)TextTrimming.Middle)
+        {
+            throw new ArgumentOutOfRangeException(nameof(trimming), trimming, "The trimming is a value of TextTrimming.");
+        }
+
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxLines, 1);
+        if (maxLines > 1 && trimming is TextTrimming.Start or TextTrimming.Middle)
+        {
+            throw new ArgumentException("A text trimmed at its start or in its middle shows one line.", nameof(maxLines));
+        }
+
+        _ = Leaf.SetTrimming(trimming, maxLines);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the lines the last <see cref="DrawingContext.LayoutText"/> laid out were trimmed (design
+    /// §4.13): an ellipsis was drawn, or nothing for a width narrower than it.
+    /// </summary>
+    public bool IsTrimmed => Leaf.IsTrimmed;
+
+    /// <summary>
     /// Replaces the style; a style equal to the one there changes nothing. A style whose font, size, language, or line height
     /// differs is laid out again before it is drawn; one whose color alone differs keeps its lines and their caches, and is drawn
     /// in the new color.

@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.IO.Pipes;
+using System.Numerics;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
@@ -84,7 +85,7 @@ internal sealed class DevToolsServer : IDisposable
     {
         // The first instance's rights are those of the pipe: joined to a pipe that another program opened, this one would be open to
         // whom that program let in.
-        NamedPipeServerStream first = Open(PipeOptions.FirstPipeInstance);
+        NamedPipeServerStream first = Open(first: true);
 
         // Task.Run: the loop's continuations must not come back to the UI thread.
         _accepting = Task.Run(() => AcceptAsync(first));
@@ -100,14 +101,16 @@ internal sealed class DevToolsServer : IDisposable
         _ = _accepting.Wait(CloseLimit);
     }
 
-    private NamedPipeServerStream Open(PipeOptions first = PipeOptions.None) =>
-        new(
-            _name,
-            PipeDirection.InOut,
-            NamedPipeServerStream.MaxAllowedServerInstances,
-            PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | first
-        );
+    private NamedPipeServerStream Open(bool first = false) =>
+        OperatingSystem.IsWindows()
+            ? WindowsPipe.Open(_name, first)
+            : new(
+                _name,
+                PipeDirection.InOut,
+                NamedPipeServerStream.MaxAllowedServerInstances,
+                PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | (first ? PipeOptions.FirstPipeInstance : PipeOptions.None)
+            );
 
     private async Task AcceptAsync(NamedPipeServerStream first)
     {
@@ -230,15 +233,28 @@ internal sealed class DevToolsServer : IDisposable
     // batch: each input is a batch of its own.
     private async Task<ReadOnlyMemory<byte>> InputAsync(DevToolsRequest request, CancellationToken stop)
     {
-        (InspectedWindow window, Action<Utf8JsonWriter> fields) = await OnUiAsync(
+        (InspectedWindow window, Action<Utf8JsonWriter>? fields, (NodeHandle, Vector2) target) = await OnUiAsync<(
+            InspectedWindow,
+            Action<Utf8JsonWriter>?,
+            (NodeHandle, Vector2)
+        )>(
             () =>
             {
                 InspectedWindow found = _commands.WindowOf(request);
-                return (found, DevToolsInput.Run(found, request));
+                return DevToolsInput.ScrollsFirst(found, request, out (NodeHandle, Vector2) away)
+                    ? (found, null, away)
+                    : (found, DevToolsInput.Run(found, request), away);
             },
             stop,
             batched: false
         );
+        if (fields is null)
+        {
+            // The frame that scrolls, and those of what the scroll changed.
+            _ = await SettleAsync(window, stop);
+            fields = await OnUiAsync(() => DevToolsInput.PressScrolled(window, target), stop, batched: false);
+        }
+
         bool settled = await SettleAsync(window, stop);
         return Result(request, json =>
         {
@@ -275,6 +291,7 @@ internal sealed class DevToolsServer : IDisposable
         }
     }
 
+    // Out of a batch: a window that does not show runs its frame inside the call, whose effects run between its layout passes.
     private async Task<ReadOnlyMemory<byte>> ScreenshotAsync(DevToolsRequest request, CancellationToken stop)
     {
         var taken = new TaskCompletionSource<Screenshot>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -282,11 +299,6 @@ internal sealed class DevToolsServer : IDisposable
             () =>
             {
                 InspectedWindow window = _commands.WindowOf(request);
-                if (!window.Core.Frames.IsVisible)
-                {
-                    throw new DevToolsException(DevToolsError.NotShown, "The window is hidden or minimized, and draws nothing.");
-                }
-
                 window.Core.Frames.CaptureNextFrame(
                     (pixels, width, height) =>
                     {
@@ -302,7 +314,8 @@ internal sealed class DevToolsServer : IDisposable
                 );
                 return true;
             },
-            stop
+            stop,
+            batched: false
         );
         Screenshot screenshot;
         try
