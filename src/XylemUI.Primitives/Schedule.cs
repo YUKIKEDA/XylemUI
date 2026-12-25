@@ -200,7 +200,7 @@ public static partial class Primitive
             Element header = Header();
             Element allDay = AllDayRow();
             Element body = Body();
-            Element root = Changes ? Column(header, allDay, body, ReasonAnchor()) : Column(header, allDay, body);
+            Element root = Changes || _options.Delete is not null ? Column(header, allDay, body, ReasonAnchor()) : Column(header, allDay, body);
             _root = root.Node;
             _ = Effect.Create(DescribeRoot);
             _ = Effect.Create(SyncStop);
@@ -294,7 +294,14 @@ public static partial class Primitive
             );
             Element more = Row().For(_dates, static date => date, date => MoreButton(date.Get()));
             Fill(more.Node);
-            Element area = (Changes ? Row(more, bars, DragLayer(allDay: true)) : Row(more, bars)).FlexGrow(1);
+            Element area = Row(more, bars).FlexGrow(1);
+            AddLayers(area, allDay: true);
+            _allDayArea = area.Node;
+            if (Opens)
+            {
+                _ = area.On(PointerEventKind.Click, EventPhase.Bubble, PressDay);
+            }
+
             _ = Effect.Create(() =>
             {
                 int rows = _layout.Get().AllDayRows;
@@ -319,7 +326,7 @@ public static partial class Primitive
             Element text = Elements.Text(() => _strings.Get().ScheduleMoreLabel(hidden.Get()));
             Element button = (_dress.More?.Invoke(text) ?? Box(text)).Height(_dress.AllDayHeight).Focusable().OnClick(() => open.Set(true));
             _tree.SetPartAccessibility(button.Node, Roles.Button);
-            return WithButtonKeys(button, acceptsEnter: true).Flyout(open, () => HiddenList(date));
+            return WithButtonKeys(button, acceptsEnter: true).Flyout(open, () => HiddenList(date, open));
         }
 
         private IReadOnlyList<ScheduleSegment<TKey>> HiddenOn(DateOnly date)
@@ -330,7 +337,7 @@ public static partial class Primitive
         }
 
         // The popup of a day: every appointment of whole days, as the day of a month's "more" shows all of them.
-        private Element HiddenList(DateOnly date)
+        private Element HiddenList(DateOnly date, Signal<bool> open)
         {
             Computed<IReadOnlyList<ScheduleSegment<TKey>>> all = Computed.Create<IReadOnlyList<ScheduleSegment<TKey>>>(() =>
             {
@@ -338,7 +345,7 @@ public static partial class Primitive
                 int day = IndexOf(layout.Dates, date);
                 return [.. layout.AllDay.Where(segment => Covers(segment, day))];
             });
-            Element list = Column().For(all, static segment => segment.Appointment.Key, segment => HiddenItem(segment, all));
+            Element list = Column().For(all, static segment => segment.Appointment.Key, segment => HiddenItem(segment, all, open));
             _ = Effect.Create(() =>
                 _tree.SetPartAccessibility(
                     list.Node,
@@ -353,10 +360,42 @@ public static partial class Primitive
             return _dress.Popup?.Invoke(list) ?? list;
         }
 
-        private Element HiddenItem(IReadOnlySignal<ScheduleSegment<TKey>> segment, Computed<IReadOnlyList<ScheduleSegment<TKey>>> list)
+        // Space and a press select it; Enter and a second press open it, where the app has an editor, and close the popup.
+        private Element HiddenItem(
+            IReadOnlySignal<ScheduleSegment<TKey>> segment,
+            Computed<IReadOnlyList<ScheduleSegment<TKey>>> list,
+            Signal<bool> open
+        )
         {
-            Element item = Content(segment, list, allDay: true, out _);
-            return WithButtonKeys(item.Height(_dress.AllDayHeight).OnClick(() => _selected.Set(segment.Get().Appointment)), acceptsEnter: true);
+            Element item = Content(segment, list, allDay: true, out _).Height(_dress.AllDayHeight);
+            void OpenIt()
+            {
+                open.Set(false);
+                Request(segment.Get().Appointment);
+            }
+
+            _ = item.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
+            {
+                _selected.Set(segment.Get().Appointment);
+                if (e.ClickCount == 2 && Opens)
+                {
+                    OpenIt();
+                }
+            });
+            if (Opens)
+            {
+                _ = item.On(KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent e) =>
+                {
+                    if (e.Key == Key.Enter && e.Modifiers == KeyModifiers.None)
+                    {
+                        e.StopPropagation();
+                        _selected.Set(segment.Get().Appointment);
+                        OpenIt();
+                    }
+                });
+            }
+
+            return WithButtonKeys(item, acceptsEnter: !Opens);
         }
 
         private static bool Covers(in ScheduleSegment<TKey> segment, int day) => day >= segment.Day && day < segment.Day + segment.Days;
@@ -383,10 +422,10 @@ public static partial class Primitive
             _slot = slot.Node;
             Tell(slot, SchedulePart.Slot);
             _ = Effect.Create(ShowSlot);
-            Element days = (Changes ? Row(columns, DragLayer(allDay: false), slot) : Row(columns, slot))
-                .FlexGrow(1)
-                .Height(height)
-                .On(PointerEventKind.Click, EventPhase.Bubble, PressTime);
+            Element days = Row(columns);
+            AddLayers(days, allDay: false);
+            _tree.AppendChild(days.Node, slot.Node);
+            _ = days.FlexGrow(1).Height(height).On(PointerEventKind.Click, EventPhase.Bubble, PressTime);
             _days = days.Node;
             Tell(days, SchedulePart.Days);
             _scroll.ScrollTo(new Vector2(0, MinuteOf(_options.InitialTime) * _options.HourHeight / 60));
@@ -394,6 +433,20 @@ public static partial class Primitive
             _body = body.Node;
             Tell(body, SchedulePart.Body);
             return body;
+        }
+
+        // The layers of what a drag shows, over the appointments: only those of the drags the app takes.
+        private void AddLayers(Element parent, bool allDay)
+        {
+            if (Opens)
+            {
+                _tree.AppendChild(parent.Node, RangeLayer(allDay).Node);
+            }
+
+            if (Changes)
+            {
+                _tree.AppendChild(parent.Node, DragLayer(allDay).Node);
+            }
         }
 
         // A day's column: its appointments, a list named by the day and how many they are, and the line of now while it is today.
@@ -469,6 +522,10 @@ public static partial class Primitive
                 e.StopPropagation();
                 _ = _tree.Focus.Focus(node);
                 _selected.Set(segment.Get().Appointment);
+                if (e.ClickCount == 2)
+                {
+                    Request(segment.Get().Appointment);
+                }
             });
         }
 
@@ -557,11 +614,12 @@ public static partial class Primitive
             return appointment.Repeats ? strings.CalendarDayLabel(name, strings.ScheduleRepeatsLabel) : name;
         }
 
-        private string TimesOf(Appointment<TKey> appointment)
+        private string TimesOf(Appointment<TKey> appointment) => TimesOf(appointment.Start, appointment.End, appointment.AllDay);
+
+        private string TimesOf(DateTime start, DateTime end, bool allDay)
         {
             LocaleData locale = _locale.Get();
-            (DateTime start, DateTime end) = (appointment.Start, appointment.End);
-            if (appointment.AllDay)
+            if (allDay)
             {
                 var first = DateOnly.FromDateTime(start);
                 var last = DateOnly.FromDateTime(end);
@@ -637,20 +695,35 @@ public static partial class Primitive
             float width = 1f / dates.Count;
             SetPlace(_slot, day * width, (float)minutes / DayMinutes, width, (float)_options.SlotMinutes / DayMinutes);
             string time = DateFormatter.FromSkeleton(_locale.Get(), "jm", Use24).Of(new TimeOnly(minutes / 60, minutes % 60)).ToString();
+            ScheduleRange? stretched = _stretched.Get();
             _tree.RenewAccessibility(_slot);
             _tree.SetPartAccessibility(
                 _slot,
                 new AccessibilityInfo
                 {
                     Role = SemanticsRole.GridCell,
-                    Name = _strings.Get().CalendarDayLabel(time, Format("yMMMMEEEEd", dates[day])),
+                    Name = stretched is { } range ? NameOf(range) : _strings.Get().CalendarDayLabel(time, Format("yMMMMEEEEd", dates[day])),
                 }
             );
+        }
+
+        // The times stretched from the slot, with the day when they are of one: the text of several has the days.
+        private string NameOf(in ScheduleRange range)
+        {
+            string times = TimesOf(range);
+            return range.Start.Date == range.End.Date
+                ? _strings.Get().CalendarDayLabel(times, Format("yMMMMEEEEd", DateOnly.FromDateTime(range.Start)))
+                : times;
         }
 
         // A press on a free time moves the slot there and leaves no appointment selected.
         private void PressTime(in PointerEvent e)
         {
+            if (_wasTraced)
+            {
+                return;
+            }
+
             Rect rect = _tree.GetRect(_days);
             IReadOnlyList<DateOnly> dates = _dates.Get();
             int day = Math.Clamp((int)(e.LocalPosition.X / rect.Width * dates.Count), 0, dates.Count - 1);
@@ -658,9 +731,20 @@ public static partial class Primitive
             int slot = Math.Clamp((int)(e.LocalPosition.Y / rect.Height * slots), 0, slots - 1);
             _selected.Set(null);
             FocusSlot(dates[day], slot);
+            if (e.ClickCount == 2)
+            {
+                var cell = new ScheduleCell(dates[day], slot * _options.SlotMinutes);
+                Request(ScheduleDragMath.RangeOf(cell, cell, _options.SlotMinutes));
+            }
         }
 
         private void FocusSlot(DateOnly date, int slot)
+        {
+            _ = ClearStretch();
+            PutSlot(date, slot);
+        }
+
+        private void PutSlot(DateOnly date, int slot)
         {
             _slotDate.Set(date);
             _slotIndex.Set(slot);
@@ -672,6 +756,7 @@ public static partial class Primitive
         {
             if (_boxes.TryGetValue(e.TargetNode, out ScheduleSegment<TKey> at))
             {
+                _ = ClearStretch();
                 int day = IndexOf(_dates.Get(), _activeDate);
                 _activeDate = Covers(at, day) ? _activeDate : _dates.Get()[at.Day];
                 _selected.Set(at.Appointment);
@@ -731,7 +816,25 @@ public static partial class Primitive
             ScheduleStep step = e.Action.Step;
             if (step == ScheduleStep.CancelDrag)
             {
-                if (!CancelDrag())
+                if (!CancelDrag() && !ClearStretch())
+                {
+                    e.Propagate();
+                }
+            }
+            else if (step is ScheduleStep.Open or ScheduleStep.Delete)
+            {
+                if (!(step == ScheduleStep.Open ? Open(e.TargetNode) : Delete(e.TargetNode)))
+                {
+                    e.Propagate();
+                }
+            }
+            else if (step is ScheduleStep.StretchUp or ScheduleStep.StretchDown or ScheduleStep.StretchPrevious or ScheduleStep.StretchNext)
+            {
+                if (Opens && e.TargetNode == _slot)
+                {
+                    Stretch(step);
+                }
+                else
                 {
                     e.Propagate();
                 }

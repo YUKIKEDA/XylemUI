@@ -151,6 +151,9 @@ public static partial class Fluent
         private const float LightTint = 0.16f;
         private const float DarkTint = 0.32f;
 
+        // How much of the ground under the times traced shows, of 255: 20 %.
+        private const byte RangeAlpha = 51;
+
         private readonly IReadOnlySignal<FluentTheme> _theme;
         private readonly float _hour;
 
@@ -396,6 +399,20 @@ public static partial class Fluent
                         .CornerRadius(HandleSize / 2)
                         .Background(c.ColorNeutralBackground1)
                         .Border(theme.Sizes.StrokeWidths.StrokeWidthThick, c.ColorCompoundBrandStroke);
+                    break;
+                case SchedulePart.Range:
+                    // The lines of the hours and the appointments show through it, but for a high contrast, which has the frame alone.
+                    Color brand = c.ColorCompoundBrandStroke;
+                    _ = Set(node, theme.Typography.Caption1)
+                        .Foreground(c.ColorNeutralForeground1)
+                        .Background(
+                            theme.Variant == ThemeVariant.HighContrast
+                                ? c.ColorTransparentBackground
+                                : new Color(brand.R, brand.G, brand.B, RangeAlpha)
+                        )
+                        .CornerRadius(theme.Radii.BorderRadiusMedium)
+                        .Border(theme.Variant == ThemeVariant.HighContrast ? theme.Sizes.StrokeWidths.StrokeWidthThick : stroke, brand)
+                        .Padding(theme.Spacing.SpacingHorizontalXS, 1);
                     break;
                 default:
                     break;
