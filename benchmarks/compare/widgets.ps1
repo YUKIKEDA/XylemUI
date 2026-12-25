@@ -11,7 +11,8 @@
 #       [-Check] [-Until HH:MM]
 # -Check runs the size part alone and keeps a picture of each window's client area in <Built>/check (<app>-<scene>.png), to see
 # that the four draw the same scene (the texts break after every character in all four, WidgetApps.cs). -Until stops before a
-# window would open less than 20 s before that time of today, so that a run keeps to the window of time it was given.
+# window would open less than 20 s before that time, of the next day when it is earlier than the start, so that a run keeps to
+# the window of time it was given.
 # The key runs click once on each app's window and send it keys: nobody uses the machine while they run. Run it at a monitor
 # at 100 %: the sizes are logical pixels, and Flutter's runner adds its frame at 96 DPI (build.ps1).
 param(
@@ -33,7 +34,9 @@ $apps = @(
 )
 $scenes = @(@{ Flag = '--buttons'; Keys = @('space', 't') }, @{ Flag = '--texts'; Keys = @('space', 'c') })
 $results = Join-Path $Built 'widgets.jsonl'
+# A time earlier than now is of the next day: -Until 00:15 started at 23:30 ends after midnight.
 $deadline = if ($Until) { [datetime]::ParseExact($Until, 'HH:mm', [Globalization.CultureInfo]::InvariantCulture) } else { [datetime]::MaxValue }
+if ($Until -and $deadline -lt (Get-Date)) { $deadline = $deadline.AddDays(1) }
 if ((Get-Date).AddSeconds(20) -gt $deadline) { throw "It is past $Until less 20 s: no window opens." }
 
 # Stops the script when the next window would open less than 20 s before -Until.
@@ -60,15 +63,21 @@ public static extern bool SetForegroundWindow(System.IntPtr window);
 
 function Read-ClientSize([string]$App, [string]$Arguments, [string]$Picture) {
     Assert-Time "$App $Arguments"
+    $started = Get-Date
     $process = Start-Process -FilePath $App -ArgumentList $Arguments -PassThru
     try {
-        $deadline = (Get-Date).AddSeconds(10)
-        while ($process.MainWindowHandle -eq 0 -and (Get-Date) -lt $deadline) {
+        # Avalonia shows its window of 10,000 texts only after it laid them out, which took more than 10 s while other builds ran
+        # (the check of 2026-12-24): the size part waits up to a minute, and the times are measured by XylemUI.E2E, not here.
+        $shown = (Get-Date).AddSeconds(60)
+        while ($process.MainWindowHandle -eq 0 -and (Get-Date) -lt $shown -and -not $process.HasExited) {
             Start-Sleep -Milliseconds 100
             $process.Refresh()
         }
 
-        if ($process.MainWindowHandle -eq 0) { throw "$App $Arguments showed no window in 10 s." }
+        if ($process.HasExited) { throw "$App $Arguments exited with code $($process.ExitCode) before it showed a window." }
+        if ($process.MainWindowHandle -eq 0) { throw "$App $Arguments showed no window in 60 s." }
+        # The main run's parts in XylemUI.E2E give a window 10 s: the check says how long each took.
+        $took = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
         Start-Sleep -Seconds 1
         $rect = New-Object Widgets.Native+Rect
         [void][Widgets.Native]::GetClientRect($process.MainWindowHandle, [ref]$rect)
@@ -92,7 +101,7 @@ function Read-ClientSize([string]$App, [string]$Arguments, [string]$Picture) {
             }
         }
 
-        return @($width, $height)
+        return @($width, $height, $took)
     }
     finally {
         if (-not $process.HasExited) { $process.Kill() }
@@ -119,8 +128,9 @@ try {
         foreach ($app in $apps) {
             $picture = if ($Check) { Join-Path $pictures "$($app.Name)$($scene.Flag).png" } else { $null }
             $size = Read-ClientSize $app.App ($app.Prefix + $scene.Flag) $picture
-            $line = [ordered]@{ scenario = 'widgets-size'; name = $app.Name; scene = $scene.Flag; width = $size[0]; height = $size[1] } | ConvertTo-Json -Compress
+            $line = [ordered]@{ scenario = 'widgets-size'; name = $app.Name; scene = $scene.Flag; width = $size[0]; height = $size[1]; shown_s = $size[2] } | ConvertTo-Json -Compress
             $line | Add-Content -Path $results -Encoding utf8
+            Write-Host $line
             if ($size[0] -ne 1860 -or $size[1] -ne 980) {
                 $wrong = "$($app.Name) $($scene.Flag) has a client area of $($size[0]) x $($size[1]), not 1860 x 980."
                 # -Check reads every window before it stops, so that one short check shows all of them.
