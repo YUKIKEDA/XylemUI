@@ -403,6 +403,36 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A window that tells the core twice that it closed raises <see cref="WindowCore.Closed"/> once: the app takes it out
+    /// of its windows once (Issue #1180).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A connected core, mounted with a box; a handler counts <see cref="WindowCore.Closed"/>.
+    ///
+    /// Steps:
+    /// - Tell the core the window closed, twice.
+    ///
+    /// Expected:
+    /// - The handler ran once.
+    /// </remarks>
+    [Fact]
+    public void WindowClosed_Twice_RaisesClosedOnce() =>
+        ui.Invoke(() =>
+        {
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            (WindowCore core, _) = Connected(atlas);
+            core.Mount(Box, null, default, "WindowCoreTests", new Size(200, 100), 1);
+            int closed = 0;
+            core.Closed += (_, _) => closed++;
+
+            core.WindowClosed();
+            core.WindowClosed();
+
+            Assert.Equal(1, closed);
+        });
+
+    /// <summary>
     /// Disposing the core cancels the frame asked for, disposes the root, then disposes the window and then the atlas it owns, and
     /// raises no <see cref="WindowCore.Closed"/>; a second disposal does nothing.
     /// </summary>
@@ -1996,6 +2026,10 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
         public bool IsMaximized { get; init; }
 
+        public WindowPlacement Placement => default;
+
+        public void SetState(WindowState state) { }
+
         public TextRenderingParameters TextRendering { get; init; } = TextRenderingParameters.Default;
 
         public ITextInputPlatform? TextInput { get; init; }
@@ -2019,6 +2053,12 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
         // The operations the window was asked for, in order: "close", "minimize", and "toggle maximize".
         public List<string> Requests { get; } = [];
+
+        public int Detaches { get; private set; }
+
+        public void Detach() => Detaches++;
+
+        public void Activate() => Requests.Add("activate");
 
         public void RequestClose() => Requests.Add("close");
 

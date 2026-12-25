@@ -127,16 +127,21 @@ internal sealed unsafe class Win32FrameClocks
 
     /// <summary>
     /// Runs the frame of every window that waits for one, with no wait taken for it: a window's timer while an OS loop runs (OLE's
-    /// <c>DoDragDrop</c>, design §2.11.1).
+    /// <c>DoDragDrop</c>, or the size and move loop and the menu loop of another window, design §2.11.1). It takes the signals the
+    /// windows' objects already hold, so that a long loop does not leave more behind than the objects hold.
     /// </summary>
-    public void RunPendingFrames()
+    /// <param name="except">The scheduler of the window the OS loop is of, whose frames wait for the loop's end; <see langword="null"/>
+    /// to run every window's.</param>
+    public void RunPendingFrames(Win32FrameScheduler? except = null)
     {
         // A frame may close windows, whose schedulers leave the list; one that this skips runs at the timer's next tick.
         for (int i = 0; i < _windows.Count; i++)
         {
-            if (_windows[i].HasPendingFrame)
+            Win32FrameScheduler window = _windows[i];
+            if (window != except && window.HasPendingFrame)
             {
-                _windows[i].RunFrame();
+                window.TakeOwedSignals();
+                window.RunFrame();
             }
         }
     }

@@ -69,6 +69,18 @@ public static class TodoApp
     public static Color Backdrop { get; } = new(0, 0, 0, 0x80);
 
     /// <summary>
+    /// Starts the app: opens a window with a list, and takes <see cref="NewWindow"/>, Ctrl+N, in every window, which opens another one
+    /// with a list of its own (row MW1, design §6.0.1).
+    /// </summary>
+    /// <param name="options">The windows.</param>
+    public static void Start(WindowOptions options)
+    {
+        _ = Keymap.Default.Bind("ctrl-n", new NewWindow());
+        XylemApp.OnAction((in ActionEvent<NewWindow> _) => XylemApp.OpenWindow(Todo, options));
+        _ = XylemApp.OpenWindow(Todo, options);
+    }
+
+    /// <summary>
     /// Makes the list with a state of its own.
     /// </summary>
     /// <returns>The list's column.</returns>
@@ -288,3 +300,8 @@ public static class TodoApp
             .Hovered(new PaintStyle { Background = Color.FromRgb(0x4477DD) })
             .Pressed(new PaintStyle { Background = Color.FromRgb(0x2255AA) });
 }
+
+/// <summary>
+/// The action that opens another window of the app.
+/// </summary>
+public sealed class NewWindow : IAction;

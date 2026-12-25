@@ -44,8 +44,8 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     /// <param name="core">The window core, whose tree the provider reads.</param>
     /// <param name="settings">The app tier's settings, which the window's setting messages read again.</param>
     /// <param name="title">The title bar's text.</param>
-    /// <param name="width">The width of the client area, in logical pixels; rounded up.</param>
-    /// <param name="height">The height of the client area, in logical pixels; rounded up.</param>
+    /// <param name="width">The width of the client area, in logical pixels; rounded to physical ones.</param>
+    /// <param name="height">The height of the client area, in logical pixels; rounded to physical ones.</param>
     /// <param name="wrapTarget">
     /// Makes the target the core draws on from the renderer, for the end-to-end benchmark, which times the draw and the present
     /// through it (Issue #933); <see langword="null"/> for the renderer itself.
@@ -55,6 +55,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     /// the OS's material behind a composition swap chain, which the window reports (<see cref="UsesMica"/>).</param>
     /// <param name="graphics">The host's device, which the window's renderer borrows; <see langword="null"/> for a renderer with a
     /// WARP device of its own, for the tests.</param>
+    /// <param name="position">The window's corner, in physical pixels of the virtual screen; <see langword="null"/> for where
+    /// Windows puts it.</param>
+    /// <param name="state">How the window is shown at first.</param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the renderer could not be
     /// made.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="titleBar"/> is neither <see cref="TitleBarKind.System"/> nor
@@ -70,7 +73,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         Func<IRenderTarget, IRenderTarget>? wrapTarget = null,
         TitleBarKind titleBar = TitleBarKind.System,
         WindowBackdrop backdrop = WindowBackdrop.Solid,
-        Win32Graphics? graphics = null
+        Win32Graphics? graphics = null,
+        ScreenPoint? position = null,
+        WindowState state = WindowState.Normal
     )
     {
         ArgumentNullException.ThrowIfNull(core);
@@ -98,7 +103,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         TitleBar = titleBar;
         try
         {
-            Window = new Win32Window(title, (int)MathF.Ceiling(width), (int)MathF.Ceiling(height), titleBar, mica);
+            Window = new Win32Window(title, width, height, titleBar, mica, position, state);
             Window.SettingsMessageReceived = settings.ReadAgain;
             var fileDialogs = new Win32FileDialogs(Window);
             FileDialogs = fileDialogs;
@@ -126,6 +131,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
 
             // The frames are paced by the swap chain, and each starts late (design §2.11, "Frames that start late").
             _frames = Win32MessageLoop.AddFrameScheduler();
+            Window.Frames = _frames;
             _frames.SetFrameClock((HANDLE)Renderer.FrameLatencyWaitableObject, Renderer.TryReadLastRefresh, Renderer.RefreshRate);
 
             // The OS's input method through TSF (design §4.7); without it, the fields take WM_CHAR's committed text (§4.9).
@@ -182,6 +188,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     public bool IsMaximized => Window.IsMaximized;
 
     /// <inheritdoc/>
+    public WindowPlacement Placement => Window.Placement;
+
+    /// <inheritdoc/>
     public TextRenderingParameters TextRendering => Window.TextRendering;
 
     /// <inheritdoc/>
@@ -215,6 +224,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         Window.TextInputReceived = input.Handle;
         Window.ActivationChanged = _core.SetActive;
         Window.MaximizedChanged = _core.SetMaximized;
+        Window.PlacementChanged = _core.PlacementChanged;
 
         // A window whose tree draws its title bar answers the OS's hit test with the tree's marks, and the input over its buttons
         // passes a modal popup's backdrop (design §6.0.2, "当たり判定", "クライアント領域でない所の入力").
@@ -231,7 +241,34 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         Window.GestureFrameNeeded = frames.RequestFrame;
         Window.SynchronousRender = Render;
         Window.TextRenderingChanged += OnTextRenderingChanged;
+        Window.CloseRequested = _core.CloseRequested;
         Window.Closed += OnClosed;
+    }
+
+    /// <inheritdoc/>
+    public void Detach()
+    {
+        if (Window is null)
+        {
+            return;
+        }
+
+        Window.Closed -= OnClosed;
+        Window.CloseRequested = null;
+        Window.TextRenderingChanged -= OnTextRenderingChanged;
+        Window.SettingsMessageReceived = null;
+        Window.SynchronousRender = null;
+        Window.PointerInputReceived = null;
+        Window.KeyInputReceived = null;
+        Window.ExternalDrops = null;
+        Window.TextInputReceived = null;
+        Window.ActivationChanged = null;
+        Window.MaximizedChanged = null;
+        Window.PlacementChanged = null;
+        Window.WindowControlHitTest = null;
+        Window.WindowControlInputReceived = null;
+        Window.VisibilityChanged = null;
+        Window.GestureFrameNeeded = null;
     }
 
     /// <inheritdoc/>
@@ -244,6 +281,12 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     /// <c>ShowWindow</c> of a process takes the show command its starter gave, maximized for one) runs the synchronous resize path.
     /// </remarks>
     public void Show() => Window.Show();
+
+    /// <inheritdoc/>
+    public void Activate() => Window.Activate();
+
+    /// <inheritdoc/>
+    public void SetState(WindowState state) => Window.SetState(state);
 
     /// <inheritdoc/>
     public void RequestClose() => Window.RequestClose();
@@ -305,20 +348,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     {
         if (Window is not null)
         {
-            Window.Closed -= OnClosed;
-            Window.TextRenderingChanged -= OnTextRenderingChanged;
-            Window.SettingsMessageReceived = null;
-            Window.SynchronousRender = null;
-            Window.PointerInputReceived = null;
-            Window.KeyInputReceived = null;
-            Window.ExternalDrops = null;
-            Window.TextInputReceived = null;
-            Window.ActivationChanged = null;
-            Window.MaximizedChanged = null;
-            Window.WindowControlHitTest = null;
-            Window.WindowControlInputReceived = null;
-            Window.VisibilityChanged = null;
-            Window.GestureFrameNeeded = null;
+            Detach();
 
             // TSF lets go of the window before it is destroyed: an AssociateFocus on a destroyed window fails (spike #510).
             _core.Tree.SetTextInput(null);
