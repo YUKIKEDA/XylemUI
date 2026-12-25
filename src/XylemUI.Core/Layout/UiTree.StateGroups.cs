@@ -273,7 +273,7 @@ internal sealed partial class UiTree
             // A look that sets a visibility follows the mark it resolves to now (design §2.13, "状態の間だけ見せる").
             if (delta > 0 && states.GroupShows)
             {
-                Show(node);
+                ShowJoined(node);
             }
         }
 

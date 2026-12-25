@@ -1181,6 +1181,7 @@ public static partial class ElementExtensions
     /// <param name="group">The key; one for each kind of part, shared by its instances.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
+    [UiThreadOnly]
     public static Element StateGroup(this Element element, StateGroup group)
     {
         ArgumentNullException.ThrowIfNull(group);

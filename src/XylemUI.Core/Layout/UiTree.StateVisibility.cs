@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace XylemUI;
@@ -92,23 +93,44 @@ internal sealed partial class UiTree
     // its mark is in, that sets one (design §2.13, "重ねる順"). Equal to the one there, nothing changes.
     private void Show(NodeHandle node)
     {
+        if (VisibilityChanges(node, out NodeInput? input, out bool invisible))
+        {
+            SetInvisible(node, input, invisible);
+        }
+    }
+
+    // Show for a node of a subtree just put under a parent, whose looks resolve to the marks above it now: as Show, but the focus
+    // stays where it is. The focus is not in such a subtree, or nothing changes for it: a node with no parent holds no focus (a
+    // node takes the focus only while attached, and a subtree taken out loses it), but a row For takes back to the parent it came
+    // from, whose looks resolve to the marks they resolved to before. So putting a node under a parent never reaches the focus's
+    // thread check.
+    private void ShowJoined(NodeHandle node)
+    {
+        if (VisibilityChanges(node, out NodeInput? input, out bool invisible))
+        {
+            SetInvisibleKeepingFocus(node, input, invisible);
+        }
+    }
+
+    // Whether the node's visibility differs from what its looks resolve to, over its own: the strongest look of a state it is in, or
+    // of a state its mark is in, that sets one (design §2.13, "重ねる順").
+    private bool VisibilityChanges(NodeHandle node, [NotNullWhen(true)] out NodeInput? input, out bool invisible)
+    {
         ref UiNode n = ref Nodes.GetRef(node);
-        NodeInput? input = n.Input;
+        input = n.Input;
+        invisible = false;
         if (input is null)
         {
-            return;
+            return false;
         }
 
-        bool invisible = input.OwnInvisible;
+        invisible = input.OwnInvisible;
         if (n.Visual?.States is { } states && (states.OwnShows || states.GroupShows) && LookVisibility(node, states) is { } look)
         {
             invisible = look == Visibility.Hidden;
         }
 
-        if (input.Invisible != invisible)
-        {
-            SetInvisible(node, input, invisible);
-        }
+        return input.Invisible != invisible;
     }
 
     // The visibility the looks of the node's states and of its mark's states set, the later in the order the stronger; or null.
@@ -146,10 +168,7 @@ internal sealed partial class UiTree
     // changed, a focused node in the subtree that becomes hidden loses the focus, and the node is marked for the accessibility tree.
     private void SetInvisible(NodeHandle node, NodeInput input, bool invisible)
     {
-        input.Invisible = invisible;
-        Invalidation.Invalidate(this, node, ChangeKind.Color);
-        Actions.OrderChanged();
-        ItemsChanged(Nodes.GetRef(node).Parent);
+        SetInvisibleKeepingFocus(node, input, invisible);
 
         // The focus goes where it goes from a removed node: nowhere, so the keys go to the root and the next Tab starts from the first
         // node (design §7, "Removed, hidden, or disabled"). A node the focus shows keeps it: it is hidden while it has the focus only
@@ -158,7 +177,15 @@ internal sealed partial class UiTree
         {
             Focus.Lose(node);
         }
+    }
 
+    // SetInvisible but for the focus.
+    private void SetInvisibleKeepingFocus(NodeHandle node, NodeInput input, bool invisible)
+    {
+        input.Invisible = invisible;
+        Invalidation.Invalidate(this, node, ChangeKind.Color);
+        Actions.OrderChanged();
+        ItemsChanged(Nodes.GetRef(node).Parent);
         MarkAccessibility(node);
     }
 
