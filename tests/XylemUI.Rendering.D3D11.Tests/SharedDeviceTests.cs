@@ -315,18 +315,21 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
             var list = new DisplayList();
             list.DrawSurface(8, 8, 16, 16, surface, new Vector4(0, 0, 16, 16));
 
+            // Each window has a cache of its own, whose queues its renderer empties.
+            (TextureCache firstImages, TextureCache secondImages) = (new TextureCache(), new TextureCache());
+
             foreach (Color color in new[] { Red, Blue })
             {
                 Give(color);
-                first.Draw(list, Clear);
-                second.Draw(list, Clear);
+                first.Draw([list], Clear, null, firstImages);
+                second.Draw([list], Clear, null, secondImages);
                 Assert.Equal((color, Clear), (first.ReadPixel(12, 12), first.ReadPixel(30, 12)));
                 Assert.Equal((color, Clear), (second.ReadPixel(12, 12), second.ReadPixel(30, 12)));
             }
 
             first.Dispose();
             Give(Red);
-            second.Draw(list, Clear);
+            second.Draw([list], Clear, null, secondImages);
             Assert.Equal(Red, second.ReadPixel(12, 12));
 
             Scope.Dispose(scope);
