@@ -274,7 +274,7 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
             Assert.Same(started, shared.Mixed);
         });
 
-    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_shared")]
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_resources")]
     private static extern ref D3D11DeviceResources SharedOf(D3D11Renderer renderer);
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_device")]

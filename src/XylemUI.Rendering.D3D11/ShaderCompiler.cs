@@ -19,18 +19,63 @@ internal static unsafe class ShaderCompiler
     /// </summary>
     public const int StateRows = 3 + (4 * DisplayList.MaxRoundedClips);
 
+    // The bytecode of each shader the process compiled, by its entry point, target, and macros: a device made after a lost one
+    // makes its shaders from it with no D3DCompile (design §5.0.2, "シェーダ"). The threads of the stated shaders add to it too.
+    private static readonly Dictionary<string, byte[]> Compiled = [];
+
     private static int _compiles;
 
     /// <summary>
     /// Gets how many times the process called <c>D3DCompile</c>, for the test that a second renderer on a device compiles nothing
-    /// (design §6.0.1).
+    /// (design §6.0.1), and that a device made again after a loss compiles nothing either (design §5.0.2).
     /// </summary>
     internal static int Compiles => Volatile.Read(ref _compiles);
 
-    // Compiles an entry point of QuadShaders; `faded` defines FADED, for the variants of the groups that give their opacity to their
-    // children (row R4c), and `stated` defines STATED and the rows of a state, for the commands inside a clip or a transform (R4d);
-    // `mixed` defines MIXED, for the lists with a transition between gradients (AN2).
-    private static ID3DBlob* Compile(ReadOnlySpan<byte> entry, ReadOnlySpan<byte> target, bool faded = false, bool stated = false, bool mixed = false)
+    /// <summary>
+    /// Gets the bytes of the bytecode the process keeps (design §5.0.2, "シェーダ"); for the benchmarks.
+    /// </summary>
+    internal static long CompiledBytes
+    {
+        get
+        {
+            lock (Compiled)
+            {
+                long bytes = 0;
+                foreach (byte[] code in Compiled.Values)
+                {
+                    bytes += code.Length;
+                }
+
+                return bytes;
+            }
+        }
+    }
+
+    // The bytecode of an entry point of QuadShaders, compiled the first time the process asks for it; `faded` defines FADED, for
+    // the variants of the groups that give their opacity to their children (row R4c), `stated` defines STATED and the rows of a
+    // state, for the commands inside a clip or a transform (R4d), and `mixed` defines MIXED, for the lists with a transition between
+    // gradients (AN2).
+    private static byte[] Compile(ReadOnlySpan<byte> entry, ReadOnlySpan<byte> target, bool faded = false, bool stated = false, bool mixed = false)
+    {
+        string key = $"{Encoding.ASCII.GetString(entry)}|{Encoding.ASCII.GetString(target)}|{faded}|{stated}|{mixed}";
+        lock (Compiled)
+        {
+            if (Compiled.TryGetValue(key, out byte[]? known))
+            {
+                return known;
+            }
+        }
+
+        byte[] code = CompileNow(entry, target, faded, stated, mixed);
+        lock (Compiled)
+        {
+            Compiled[key] = code;
+        }
+
+        return code;
+    }
+
+    private static byte[] CompileNow(ReadOnlySpan<byte> entry, ReadOnlySpan<byte> target, bool faded, bool stated, bool mixed)
     {
         ReadOnlySpan<byte> source = QuadShaders.Source;
         ReadOnlySpan<byte> fadedName = "FADED\0"u8;
@@ -109,7 +154,14 @@ internal static unsafe class ShaderCompiler
             _ = errors->Release();
         }
 
-        return code;
+        try
+        {
+            return new ReadOnlySpan<byte>(code->GetBufferPointer(), (int)code->GetBufferSize()).ToArray();
+        }
+        finally
+        {
+            _ = code->Release();
+        }
     }
 
     /// <summary>
@@ -121,14 +173,12 @@ internal static unsafe class ShaderCompiler
     /// <exception cref="InvalidOperationException">The shader does not compile, or Direct3D could not make it.</exception>
     public static ID3D11VertexShader* CreateVertexShader(ID3D11Device* device, out ID3D11InputLayout* inputLayout)
     {
-        ID3DBlob* code = Compile(QuadShaders.VertexEntry, QuadShaders.VertexTarget);
-        try
+        byte[] bytecode = Compile(QuadShaders.VertexEntry, QuadShaders.VertexTarget);
+        fixed (byte* code = bytecode)
         {
+            nuint size = (nuint)bytecode.Length;
             ID3D11VertexShader* shader;
-            HResults.ThrowIfFailed(
-                device->CreateVertexShader(code->GetBufferPointer(), code->GetBufferSize(), null, &shader),
-                "ID3D11Device::CreateVertexShader"
-            );
+            HResults.ThrowIfFailed(device->CreateVertexShader(code, size, null, &shader), "ID3D11Device::CreateVertexShader");
 
             // The semantic names in one pinned literal: "RECT" at 0, "COLOR" at 5, "ATLAS" at 11, "PAGE" at 17, "SHAPE" at 22.
             fixed (byte* names = "RECT\0COLOR\0ATLAS\0PAGE\0SHAPE\0"u8)
@@ -136,7 +186,7 @@ internal static unsafe class ShaderCompiler
                 D3D11_INPUT_ELEMENT_DESC* elements = stackalloc D3D11_INPUT_ELEMENT_DESC[5];
                 InstanceElements(elements, names);
                 ID3D11InputLayout* layout;
-                HRESULT made = CreateInputLayout(device, elements, 5, code, &layout);
+                HRESULT made = CreateInputLayout(device, elements, 5, code, size, &layout);
                 if (made < 0)
                 {
                     // The shader is not stored by the caller yet, so its Dispose would not release it.
@@ -148,10 +198,6 @@ internal static unsafe class ShaderCompiler
                 return shader;
             }
         }
-        finally
-        {
-            _ = code->Release();
-        }
     }
 
     /// <summary>
@@ -161,18 +207,17 @@ internal static unsafe class ShaderCompiler
     /// <param name="device">The device.</param>
     /// <param name="inputLayout">The input layout.</param>
     /// <returns>The shader; the caller releases it and the layout.</returns>
-    /// <exception cref="InvalidOperationException">The shader does not compile, or Direct3D could not make it or its input layout;
-    /// nothing made is kept.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The shader does not compile, or Direct3D could not make it or its input layout; nothing made is kept.
+    /// </exception>
     public static ID3D11VertexShader* CreateStatedVertexShader(ID3D11Device* device, out ID3D11InputLayout* inputLayout)
     {
-        ID3DBlob* code = Compile(QuadShaders.StatedVertexEntry, QuadShaders.VertexTarget, stated: true);
-        try
+        byte[] bytecode = Compile(QuadShaders.StatedVertexEntry, QuadShaders.VertexTarget, stated: true);
+        fixed (byte* code = bytecode)
         {
+            nuint size = (nuint)bytecode.Length;
             ID3D11VertexShader* shader;
-            HResults.ThrowIfFailed(
-                device->CreateVertexShader(code->GetBufferPointer(), code->GetBufferSize(), null, &shader),
-                "ID3D11Device::CreateVertexShader"
-            );
+            HResults.ThrowIfFailed(device->CreateVertexShader(code, size, null, &shader), "ID3D11Device::CreateVertexShader");
 
             // "RECT" at 0, "COLOR" at 5, "ATLAS" at 11, "PAGE" at 17, "SHAPE" at 22, "STATE" at 28, "TEXELSCALE" at 34.
             fixed (byte* names = "RECT\0COLOR\0ATLAS\0PAGE\0SHAPE\0STATE\0TEXELSCALE\0"u8)
@@ -198,7 +243,7 @@ internal static unsafe class ShaderCompiler
                     InstanceDataStepRate = 1,
                 };
                 ID3D11InputLayout* layout;
-                HRESULT made = CreateInputLayout(device, elements, 7, code, &layout);
+                HRESULT made = CreateInputLayout(device, elements, 7, code, size, &layout);
                 if (made < 0)
                 {
                     // The shader made is released before the failure is thrown, as CreateVertexShader does (Issue #1157).
@@ -210,10 +255,6 @@ internal static unsafe class ShaderCompiler
                 return shader;
             }
         }
-        finally
-        {
-            _ = code->Release();
-        }
     }
 
     // CreateInputLayout, through the test hook (CreationFaults), which fails it as a device lost or out of memory does.
@@ -221,12 +262,13 @@ internal static unsafe class ShaderCompiler
         ID3D11Device* device,
         D3D11_INPUT_ELEMENT_DESC* elements,
         uint count,
-        ID3DBlob* code,
+        byte* code,
+        nuint size,
         ID3D11InputLayout** layout
     )
     {
         HRESULT fault = CreationFaults.Result(FaultedObject.InputLayout);
-        return fault < 0 ? fault : device->CreateInputLayout(elements, count, code->GetBufferPointer(), code->GetBufferSize(), layout);
+        return fault < 0 ? fault : device->CreateInputLayout(elements, count, code, size, layout);
     }
 
     // The five elements of QuadInstance, from the first vertex buffer; `names` holds "RECT", "COLOR", "ATLAS", "PAGE", and "SHAPE"
@@ -289,19 +331,13 @@ internal static unsafe class ShaderCompiler
         bool mixed = false
     )
     {
-        ID3DBlob* code = Compile(entry, QuadShaders.PixelTarget, faded, stated, mixed);
-        try
+        byte[] bytecode = Compile(entry, QuadShaders.PixelTarget, faded, stated, mixed);
+        fixed (byte* code = bytecode)
         {
+            nuint size = (nuint)bytecode.Length;
             ID3D11PixelShader* shader;
-            HResults.ThrowIfFailed(
-                device->CreatePixelShader(code->GetBufferPointer(), code->GetBufferSize(), null, &shader),
-                "ID3D11Device::CreatePixelShader"
-            );
+            HResults.ThrowIfFailed(device->CreatePixelShader(code, size, null, &shader), "ID3D11Device::CreatePixelShader");
             return shader;
-        }
-        finally
-        {
-            _ = code->Release();
         }
     }
 }
