@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
+using XylemUI.Platform.Windows;
 using XylemUI.Rendering;
 using XylemUI.Rendering.D3D11;
 using XylemUI.Text;
@@ -136,7 +137,7 @@ internal static class PinchCost
 
     private static float Drift(int frame)
     {
-        double u = frame * DriftStep % 1;
+        double u = (frame * DriftStep) % 1;
         return 1 + (float)(3 * (u < 0.5 ? 2 * u : 2 - (2 * u)));
     }
 }
