@@ -82,6 +82,15 @@
   </ItemGroup>
 
   <!--
+    The generator's interceptors of Signal.Create and Signal.CreateList (design §2.13, "ホットリロード", row H1a) are in this
+    namespace, and the compiler takes interceptors only from the namespaces listed here. XylemUI.Core.targets lists it for an app
+    that references the package.
+  -->
+  <PropertyGroup Condition="'$(MSBuildProjectExtension)' == '.csproj'">
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);XylemUI.Generated</InterceptorsNamespaces>
+  </PropertyGroup>
+
+  <!--
     The analyzers that app developers get with the XylemUI.Core package (design §2.2, "Analyzers", row A1) run on every project
     here too, as Avalonia runs its own on its samples: their warnings are errors (TreatWarningsAsErrors), so a diagnostic stops the
     build. They do not reference XylemUI.Core, so, unlike the generator, they also run on XylemUI.Core, XylemUI.Text, and
