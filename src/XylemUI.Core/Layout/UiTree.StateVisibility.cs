@@ -80,6 +80,20 @@ internal sealed partial class UiTree
         }
     }
 
+    // ShowOnStateChange with the focus where it is, for the states SetDisabledStates writes (ShowJoined).
+    private void ShowOnStateChangeKeepingFocus(NodeHandle node, PseudoState state)
+    {
+        if (Nodes.GetRef(node).Visual?.States is { OwnShows: true })
+        {
+            ShowJoined(node);
+        }
+
+        if (Nodes.GetRef(node).Input is { GroupShowDependents: > 0, Group: { } group } && (state & ~PseudoState.Disabled) != 0)
+        {
+            ShowDependentsKeepingFocus(node, group);
+        }
+    }
+
     // Adds delta to a mark's count of the dependents whose looks set a visibility; nothing for none.
     private void CountShowsOn(NodeHandle mark, int delta)
     {
@@ -205,6 +219,25 @@ internal sealed partial class UiTree
             if (!ReferenceEquals(Nodes.GetRef(child).Input?.Group, group))
             {
                 ShowDependents(child, group);
+            }
+        }
+    }
+
+    // ShowDependents with the focus where it is (ShowOnStateChangeKeepingFocus).
+    private void ShowDependentsKeepingFocus(NodeHandle mark, StateGroup group)
+    {
+        for (NodeHandle child = Nodes.GetRef(mark).FirstChild; !child.IsNone; child = Nodes.GetRef(child).NextSibling)
+        {
+            ShowWalks++;
+            ref UiNode c = ref Nodes.GetRef(child);
+            if (c.Visual?.States is { GroupShows: true } states && ReferenceEquals(states.Group!.Key, group))
+            {
+                ShowJoined(child);
+            }
+
+            if (!ReferenceEquals(Nodes.GetRef(child).Input?.Group, group))
+            {
+                ShowDependentsKeepingFocus(child, group);
             }
         }
     }

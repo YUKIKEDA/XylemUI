@@ -3034,11 +3034,20 @@ internal sealed partial class UiTree
     /// <param name="on"><see langword="true"/> to set <paramref name="state"/>; <see langword="false"/> to clear it.</param>
     internal void SetPseudoState(NodeHandle node, PseudoState state, bool on)
     {
+        if (WriteState(node, state, on))
+        {
+            ShowOnStateChange(node, state);
+        }
+    }
+
+    // SetPseudoState but for the visibility its looks set: returns whether the change may set one, which the caller sets.
+    private bool WriteState(NodeHandle node, PseudoState state, bool on)
+    {
         ref UiNode n = ref Nodes.GetRef(node);
         PseudoState next = on ? n.Pseudo | state : n.Pseudo & ~state;
         if (next == n.Pseudo)
         {
-            return;
+            return false;
         }
 
         n.Pseudo = next;
@@ -3047,19 +3056,16 @@ internal sealed partial class UiTree
             Invalidation.Invalidate(this, node, ChangeKind.Color);
         }
 
-        // A look that sets a visibility sets the node's, or its group's dependents', again (design §2.13, "状態の間だけ見せる"): only
-        // where one can change, so that a change of a node with none walks nothing.
-        ref UiNode changed = ref Nodes.GetRef(node);
-        if (changed.Visual?.States is { OwnShows: true } || changed.Input is { GroupShowDependents: > 0 })
-        {
-            ShowOnStateChange(node, state);
-        }
-
         // Disabled, focused, and open are states of the node's accessibility (design §4.4.1).
         if ((state & (PseudoState.Disabled | PseudoState.Focused | PseudoState.Open)) != 0)
         {
             MarkAccessibilitySelf(node);
         }
+
+        // A look that sets a visibility sets the node's, or its group's dependents', again (design §2.13, "状態の間だけ見せる"): only
+        // where one can change, so that a change of a node with none walks nothing.
+        ref UiNode changed = ref Nodes.GetRef(node);
+        return changed.Visual?.States is { OwnShows: true } || changed.Input is { GroupShowDependents: > 0 };
     }
 
     /// <summary>
@@ -4162,13 +4168,22 @@ internal sealed partial class UiTree
             Actions.OrderChanged();
         }
 
-        SetPseudoState(node, PseudoState.Disabled, disabled);
+        // The visibility the looks set follows with the focus where it is: SetDisabled takes the focus from a subtree it disables
+        // afterwards (LoseIfDisabled), and a subtree put under a disabled parent holds no focus (ShowJoined).
+        if (WriteState(node, PseudoState.Disabled, disabled))
+        {
+            ShowOnStateChangeKeepingFocus(node, PseudoState.Disabled);
+        }
 
         // A disabled node is neither hovered nor pressed (design §7): a press a key made, which no pointer's up clears, ends here
         // (PR #360's review). The pointer's press list clears its own nodes on the up.
         if (disabled)
         {
-            SetPseudoState(node, PseudoState.Pressed, on: false);
+            if (WriteState(node, PseudoState.Pressed, on: false))
+            {
+                ShowOnStateChangeKeepingFocus(node, PseudoState.Pressed);
+            }
+
             if (PressedByKey == node)
             {
                 PressedByKey = default;
