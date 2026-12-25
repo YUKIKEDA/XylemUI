@@ -513,7 +513,7 @@ public sealed class ScheduleTests
     public async Task SteadyState_ScrollOfFiveHundred_AllocatesNothing()
     {
         await using Scene scene = await Scene.StartAsync([
-            .. Enumerable.Range(0, 500).Select(static i => At($"a{i}", (i * 7 % 45) / 2.0, ((i * 7 % 45) / 2.0) + 1, (i % 7) - 1)),
+            .. Enumerable.Range(0, 500).Select(static i => At($"a{i}", ((i * 7) % 45) / 2.0, (((i * 7) % 45) / 2.0) + 1, (i % 7) - 1)),
         ]);
         void Step(int index)
         {
