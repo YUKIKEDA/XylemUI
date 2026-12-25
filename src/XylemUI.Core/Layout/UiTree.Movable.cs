@@ -13,6 +13,7 @@ internal sealed partial class UiTree
     private List<MovableContent> _movedContents = [];
     private List<MovableContent> _settling = [];
     private int _arrivals;
+    private bool _settles;
 
     /// <summary>
     /// Returns whether a node is the box of a place that shows a content now.
@@ -169,14 +170,14 @@ internal sealed partial class UiTree
     /// <returns>Whether it waits.</returns>
     internal bool WaitsForPlace(NodeHandle focused, NodeHandle node)
     {
-        if (_places.Count == 0)
+        if (_places.Count == 0 || _settles)
         {
             return false;
         }
 
         for (NodeHandle at = focused; !at.IsNone; at = Nodes.GetRef(at).Parent)
         {
-            if (IsPlace(at) && _places[at] is { Settling: false } content)
+            if (IsPlace(at) && _places[at] is { } content)
             {
                 content.FocusWaitsIn = at;
                 NoteMoved(content);
@@ -259,6 +260,7 @@ internal sealed partial class UiTree
             if (disabled != ((Nodes.GetRef(root).Pseudo & PseudoState.Disabled) != 0))
             {
                 SetDisabledStates(root, inherited: disabled, parentChanged: true);
+                content.DisabledChanged = true;
             }
 
             Actions.LinkChanged(root);
@@ -285,11 +287,40 @@ internal sealed partial class UiTree
             content.IsNoted = false;
         }
 
-        for (int i = 0; i < _settling.Count; i++)
+        _settles = true;
+        try
         {
-            _settling[i].Settle();
+            for (int i = 0; i < _settling.Count; i++)
+            {
+                _settling[i].Settle();
+            }
+        }
+        finally
+        {
+            _settles = false;
+            _settling.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Tells what <see cref="SetDisabled"/> tells once a move disabled or enabled a content: the focus, the watchers, and the input method.
+    /// </summary>
+    /// <param name="root">The content's root.</param>
+    internal void ContentDisabledChanged(NodeHandle root)
+    {
+        if ((Nodes.GetRef(root).Pseudo & PseudoState.Disabled) != 0)
+        {
+            Focus.LoseIfDisabled(root);
         }
 
-        _settling.Clear();
+        if (_watchers.Map.Count > 0)
+        {
+            _watchers.Run(static watcher => watcher.DisabledChanged());
+        }
+
+        if (FocusableWhenDisabledNodes > 0)
+        {
+            Focus.SyncTextInput();
+        }
     }
 }

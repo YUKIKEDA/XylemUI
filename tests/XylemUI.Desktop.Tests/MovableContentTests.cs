@@ -633,8 +633,8 @@ public sealed class MovableContentTests
     ///   or disable the first box. Settle. Move the pointer. Move the content back, or show or enable the first box, and settle.
     ///
     /// Expected:
-    /// - Both ways the field has no focus and is not the input method's, one focus-out was raised, and the captured box got as many moves
-    ///   and cancels as in the other way. The focus does not come back by itself.
+    /// - Both ways the field has no focus and is not the input method's, its handler was called for one focus-out when it is hidden
+    ///   and for none when it is disabled, and the captured box got as many moves and cancels as in the other way. The focus does not come back by itself.
     /// </remarks>
     /// <param name="disable">Whether the box is disabled, and not hidden.</param>
     /// <param name="after">Whether the box is hidden or disabled after the content is placed in it.</param>
@@ -649,7 +649,8 @@ public sealed class MovableContentTests
         (int Lost, int Moves, int Cancels) moved = await LeaveAsync(moves: true, disable, after);
         (int Lost, int Moves, int Cancels) hidden = await LeaveAsync(moves: false, disable, after);
 
-        Assert.Equal(1, moved.Lost);
+        // A disabled node's handlers are not called, the one of its own focus-out neither.
+        Assert.Equal(disable ? 0 : 1, moved.Lost);
         Assert.Equal(hidden, moved);
 
         static async Task<(int Lost, int Moves, int Cancels)> LeaveAsync(bool moves, bool disable, bool after)

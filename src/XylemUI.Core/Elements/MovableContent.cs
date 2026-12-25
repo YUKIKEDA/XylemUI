@@ -51,8 +51,8 @@ public sealed class MovableContent : IDisposable
     /// <summary>Gets or sets a value indicating whether the content waits for the frame's end (<see cref="Settle"/>).</summary>
     internal bool IsNoted { get; set; }
 
-    /// <summary>Gets a value indicating whether the frame's end runs for the content, when its focus waits no longer.</summary>
-    internal bool Settling { get; private set; }
+    /// <summary>Gets or sets a value indicating whether the last move disabled or enabled the content.</summary>
+    internal bool DisabledChanged { get; set; }
 
     /// <summary>Gets or sets the box of the place that was hidden or went away with the focus in the content; none otherwise.</summary>
     internal NodeHandle FocusWaitsIn { get; set; }
@@ -170,35 +170,34 @@ public sealed class MovableContent : IDisposable
         UiTree tree = _tree!;
         NodeHandle waited = FocusWaitsIn;
         FocusWaitsIn = default;
-        Settling = true;
-        try
+        if (Box.IsNone)
         {
-            if (Box.IsNone)
+            if (_makerGone)
             {
-                if (_makerGone)
-                {
-                    tree.Focus.Lose(Root);
-                    Dispose();
-                    return;
-                }
-
-                if (!_paused)
-                {
-                    _paused = true;
-                    Scope.Pause(_scope);
-                    tree.Focus.Lose(Root);
-                    tree.LosePointer?.Invoke(Root);
-                }
-            }
-            else if (waited == Box)
-            {
-                // It stayed where it was hidden.
                 tree.Focus.Lose(Root);
+                Dispose();
+                return;
+            }
+
+            if (!_paused)
+            {
+                _paused = true;
+                Scope.Pause(_scope);
+                tree.Focus.Lose(Root);
+                tree.LosePointer?.Invoke(Root);
             }
         }
-        finally
+        else if (waited == Box || !tree.Focus.CanFocus(tree.Focus.Focused))
         {
-            Settling = false;
+            // It stayed where it was hidden, or came to where nobody sees it or where it is disabled: as if its page had been hidden or
+            // disabled around it. Nothing is lost when the focus is elsewhere.
+            tree.Focus.Lose(Root);
+        }
+
+        if (DisabledChanged)
+        {
+            DisabledChanged = false;
+            tree.ContentDisabledChanged(Root);
         }
 
         if (_placeCount < 2)
