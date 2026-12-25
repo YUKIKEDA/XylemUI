@@ -140,8 +140,8 @@ public sealed class ExternalPlotTests
         int top = Top(app, height);
         int checkedColumns = 0;
 
-        // Not the first pixels: the ring of the focus is there.
-        for (int x = 7; x < width; x += 7)
+        // Not the first and the last pixels: the ring of the focus is there.
+        for (int x = 7; x < width - 6; x += 7)
         {
             double at = range.Left + ((x + 0.5) * range.Width / width);
             double y = (range.Bottom + range.Height - ExternalPlotApp.ValueAt(at)) / range.Height * (height - top);
