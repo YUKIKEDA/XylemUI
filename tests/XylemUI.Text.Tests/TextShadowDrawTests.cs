@@ -563,10 +563,11 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A column with a text with a red shadow; drawn, with the frame its mount asked for, so that none is asked for.
+    /// - A column with a text with a red shadow; drawn until no frame is asked for: its mount asks for one, and the
+    ///   first size draws without it.
     ///
     /// Steps:
-    /// - Give the text a list equal to its own, and read whether a frame is asked for; give it a green one; read the text's shaped result;
+    /// - Give the text a list equal to its own, and count the frames asked for; give it a green one; read the text's shaped result;
     ///   draw. Give the column a blue shadow; draw. Set a text layout's style to one that differs in the shadows alone.
     ///
     /// Expected:
@@ -597,12 +598,17 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
                         )
                 )
             );
-            scene.Draw();
+            for (int i = 0; i < 10 && scene.Scheduler.Pending; i++)
+            {
+                scene.Draw();
+            }
+
             ShapingResult? shaped = scene.Leaf(text).Shaped!.Result;
 
-            bool pendingBefore = scene.Scheduler.Pending;
+            Assert.False(scene.Scheduler.Pending);
+            int requests = scene.Scheduler.Requests;
             _ = text.TextShadows([.. RedShadow]);
-            bool pending = scene.Scheduler.Pending;
+            int requested = scene.Scheduler.Requests - requests;
             _ = text.TextShadows(GreenShadow);
             scene.Draw();
             Color[] changed = Shadows(scene);
@@ -610,7 +616,7 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
             _ = column.TextShadows(BlueShadow);
             scene.Draw();
 
-            Assert.Equal((false, false), (pendingBefore, pending));
+            Assert.Equal(0, requested);
             Assert.Equal([Green], changed);
             Assert.Equal([Green], Shadows(scene));
             Assert.Same(shaped, scene.Leaf(text).Shaped!.Result);
