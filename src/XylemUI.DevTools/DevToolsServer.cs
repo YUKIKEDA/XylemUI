@@ -37,6 +37,10 @@ internal sealed class DevToolsServer : IDisposable
     // How long the end of the app waits for the connections to close, which takes no longer than the OS needs to cancel a read.
     private static readonly TimeSpan CloseLimit = TimeSpan.FromSeconds(1);
 
+    // How long the end of the app waits before it for the reply to the command that ended it: a program that does not read its replies
+    // holds the end up no longer.
+    private static readonly TimeSpan ReplyLimit = TimeSpan.FromMilliseconds(500);
+
     private static readonly JsonWriterOptions JsonOptions = new()
     {
         // A text in Japanese stays readable; the reader is a program, not a web page.
@@ -50,6 +54,9 @@ internal sealed class DevToolsServer : IDisposable
     private readonly TimeProvider _time;
     private readonly DevToolsCommands _commands;
     private readonly CancellationTokenSource _stop = new();
+
+    // Ends the writes, which go on after _stop so that the command that ended the app gets its reply.
+    private readonly CancellationTokenSource _cut = new();
     private Task _accepting = Task.CompletedTask;
 
     /// <summary>
@@ -93,12 +100,17 @@ internal sealed class DevToolsServer : IDisposable
 
     /// <summary>
     /// Closes the pipe and every connection, and waits until they are closed, so that a later run of the process can open the pipe
-    /// again. A command that waits for the UI thread gets no reply, so nothing here waits for that thread.
+    /// again. A command that waits for the UI thread gets no reply, so nothing here waits for that thread; a press or a key that ran, and
+    /// ended the app, gets its reply first.
     /// </summary>
     public void Dispose()
     {
         _stop.Cancel();
-        _ = _accepting.Wait(CloseLimit);
+        if (!_accepting.Wait(ReplyLimit))
+        {
+            _cut.Cancel();
+            _ = _accepting.Wait(CloseLimit);
+        }
     }
 
     private NamedPipeServerStream Open(bool first = false) =>
@@ -169,7 +181,7 @@ internal sealed class DevToolsServer : IDisposable
                 }
 
                 CancellationToken stop = _stop.Token;
-                await pipe.WriteAsync(Greeting(), stop);
+                await pipe.WriteAsync(Greeting(), _cut.Token);
                 var lines = new LineReader(pipe, MaxLineBytes);
                 while (true)
                 {
@@ -185,11 +197,11 @@ internal sealed class DevToolsServer : IDisposable
                             DevToolsError.LineTooLong,
                             "A request's line has at most 1 MiB; the app closes the connection."
                         );
-                        await pipe.WriteAsync(Error(null, error), stop);
+                        await pipe.WriteAsync(Error(null, error), _cut.Token);
                         return;
                     }
 
-                    await pipe.WriteAsync(await AnswerAsync(line, stop), stop);
+                    await pipe.WriteAsync(await AnswerAsync(line, stop), _cut.Token);
                 }
             }
             catch (Exception exception) when (exception is IOException or OperationCanceledException)
@@ -254,7 +266,17 @@ internal sealed class DevToolsServer : IDisposable
             fields = await OnUiAsync(() => DevToolsInput.PressScrolled(window, target), stop, batched: false);
         }
 
-        bool settled = await SettleAsync(window, stop);
+        bool settled;
+        try
+        {
+            settled = await SettleAsync(window, stop);
+        }
+        catch (OperationCanceledException)
+        {
+            // The input ended the app, as a click on its Close button does: it ran, and no frame comes after it.
+            settled = true;
+        }
+
         return Result(request, json =>
         {
             json.WriteStartObject();
@@ -338,8 +360,8 @@ internal sealed class DevToolsServer : IDisposable
         });
     }
 
-    // Runs work on the UI thread, between two frames, and gives its result or its exception back.
-    private Task<T> OnUiAsync<T>(Func<T> work, CancellationToken stop, bool batched = true)
+    // Runs work on the UI thread, between two frames, and gives its result or its exception back, also when the work ended the app.
+    private async Task<T> OnUiAsync<T>(Func<T> work, CancellationToken stop, bool batched = true)
     {
         var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         _dispatcher.PostCallback(
@@ -357,7 +379,14 @@ internal sealed class DevToolsServer : IDisposable
             null,
             batched
         );
-        return done.Task.WaitAsync(stop);
+        try
+        {
+            return await done.Task.WaitAsync(stop);
+        }
+        catch (OperationCanceledException) when (done.Task.IsCompleted)
+        {
+            return await done.Task;
+        }
     }
 
     // A reply with a result; the caller writes its value.
