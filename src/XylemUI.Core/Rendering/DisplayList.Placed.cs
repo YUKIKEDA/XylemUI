@@ -221,7 +221,7 @@ public sealed partial class DisplayList
         row = RowOf(origin.Y, line.OffsetY, line.ToPixels);
     }
 
-    // The row of a glyph's baseline.
+    // The row of a glyph's baseline, by the rounding of the boxes, so that a text moves with its box.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int RowOf(float originY, float offsetY, float toPixels) => (int)MathF.Round(originY - (offsetY * toPixels));
+    private static int RowOf(float originY, float offsetY, float toPixels) => (int)RoundToPixel(originY - (offsetY * toPixels));
 }
