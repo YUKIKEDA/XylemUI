@@ -108,13 +108,13 @@ public sealed class DevToolsInvalidationsTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A box "box" whose color takes 100 ms to change, above a container that scrolls.
+    /// - A box whose color takes 100 ms to change, above a container that scrolls.
     ///
     /// Steps:
     /// - Set the color and draw one frame; record; run the frames of the transition; turn the wheel over the container; stop.
     ///
     /// Expected:
-    /// - The sources "animation" and "scroll", and no line.
+    /// - The sources "animation", once in each frame it drew, and "scroll"; no line.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -124,10 +124,10 @@ public sealed class DevToolsInvalidationsTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
             Column(
                 Box().Width(40).Height(20).Background(color).Transition(NodeProperties.Background, TimeSpan.FromMilliseconds(100)),
-                Column(Box().Width(40).Height(500)).Width(40).Height(50).Overflow(Overflow.Visible, Overflow.Scroll)
+                Box(Column(Box().Width(40).Height(500))).Width(40).Height(50).Overflow(Overflow.Visible, Overflow.Scroll)
             )
         );
-        using var tools = new Tools(app);
+        using var tools = new Tools(app, frames: new ManualClock());
         color.Set(Blue);
         app.Pump(TimeSpan.FromMilliseconds(16));
         await using PipeClient client = await StartedAsync(tools);
@@ -153,6 +153,8 @@ public sealed class DevToolsInvalidationsTests
         Assert.All(reasons, reason => Assert.False(reason.TryGetProperty("line", out _), reason.GetRawText()));
         string?[] sources = [.. reasons.Select(reason => reason.GetProperty("source").GetString())];
         Assert.True(sources.Contains("animation") && sources.Contains("scroll"), string.Join(", ", reasons.Select(reason => reason.GetRawText())));
+        JsonElement moved = reasons.Single(reason => reason.GetProperty("source").GetString() == "animation");
+        Assert.Equal(moved.GetProperty("writes").GetInt32(), moved.GetProperty("frames").GetInt32());
     }
 
     /// <summary>
