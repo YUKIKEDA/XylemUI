@@ -8,11 +8,13 @@
 #            and C in --texts (every text changed); the scene's key switches the marker in the same handler as its change
 # Each run appends one JSON line to <Built>/widgets.jsonl.
 #   ./benchmarks/compare/widgets.ps1 -Built <build.ps1 -Out> -PresentMon <PresentMon-2.6.0-x64.exe> [-Rounds 6] [-Presses 100]
-#       [-Check] [-Until HH:MM]
+#       [-Check] [-Until HH:MM] [-Skip <app>,...]
 # -Check runs the size part alone and keeps a picture of each window's client area in <Built>/check (<app>-<scene>.png), to see
 # that the four draw the same scene (the texts break after every character in all four, WidgetApps.cs). -Until stops before a
 # window would open less than 20 s before that time, of the next day when it is earlier than the start, so that a run keeps to
-# the window of time it was given.
+# the window of time it was given. -Skip leaves out the apps named (XylemUI, Avalonia, Flutter, GPUI), for a run after one that
+# stopped at a window of the wrong size: that run leaves <Built>/widgets-size-stop.txt with the reason, which every run deletes
+# first. Each run first appends a line naming its apps, so that the runs in one widgets.jsonl can be told apart.
 # The key runs click once on each app's window and send it keys: nobody uses the machine while they run. Run it at a monitor
 # at any scale: each app fills the same number of pixels, and every line of the results carries the scale (dpi / 96), so the
 # figures say which scale they are for. The owner's monitor runs at 125 % (2026-12-25).
@@ -22,7 +24,8 @@ param(
     [int]$Rounds = 6,
     [int]$Presses = 100,
     [switch]$Check,
-    [string]$Until
+    [string]$Until,
+    [string[]]$Skip = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -33,8 +36,14 @@ $apps = @(
     @{ Name = 'Flutter'; App = (Join-Path $Built 'flutter\compare_flutter.exe'); Prefix = ''; Frames = @() },
     @{ Name = 'GPUI'; App = (Join-Path $Built 'gpui\compare_gpui.exe'); Prefix = ''; Frames = @() }
 )
+foreach ($name in $Skip) {
+    if ($name -notin $apps.Name) { throw "-Skip $name is none of the apps: $($apps.Name -join ', ')." }
+}
+$apps = @($apps | Where-Object { $_.Name -notin $Skip })
 $scenes = @(@{ Flag = '--buttons'; Keys = @('space', 't') }, @{ Flag = '--texts'; Keys = @('space', 'c') })
 $results = Join-Path $Built 'widgets.jsonl'
+$sizeStop = Join-Path $Built 'widgets-size-stop.txt'
+Remove-Item -Force -ErrorAction SilentlyContinue $sizeStop
 # A time earlier than now is of the next day: -Until 00:15 started at 23:30 ends after midnight.
 $deadline = if ($Until) { [datetime]::ParseExact($Until, 'HH:mm', [Globalization.CultureInfo]::InvariantCulture) } else { [datetime]::MaxValue }
 if ($Until -and $deadline -lt (Get-Date)) { $deadline = $deadline.AddDays(1) }
@@ -131,6 +140,10 @@ function Add-Scale($Lines) {
 
 $script:scale = $null
 $wrongSizes = @()
+if (-not $Check) {
+    [ordered]@{ scenario = 'widgets-run'; apps = @($apps.Name); skipped = @($Skip); rounds = $Rounds; presses = $Presses; started = (Get-Date).ToString('s') } |
+        ConvertTo-Json -Compress | Add-Content -Path $results -Encoding utf8
+}
 $shell = New-Object -ComObject Shell.Application
 $shell.MinimizeAll()
 try {
@@ -149,7 +162,10 @@ try {
             if ($size[0] -ne $wantWidth -or $size[1] -ne $wantHeight -or $dpi / 96 -ne $script:scale) {
                 $wrong = "$($app.Name) $($scene.Flag) has a client area of $($size[0]) x $($size[1]) at $dpi DPI, not $wantWidth x $wantHeight at the first window's scale $($script:scale)."
                 # -Check reads every window before it stops, so that one short check shows all of them.
-                if (-not $Check) { throw $wrong }
+                if (-not $Check) {
+                    Set-Content -Path $sizeStop -Value $wrong -Encoding utf8
+                    throw $wrong
+                }
                 $wrongSizes += $wrong
             }
         }
