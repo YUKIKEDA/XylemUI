@@ -1,5 +1,4 @@
-using System.Numerics;
-using System.Runtime.InteropServices;
+using System.Buffers;
 
 namespace XylemUI.Text.Unicode;
 
@@ -22,6 +21,14 @@ internal static class EmojiPresentation
     // The high surrogates of U+1F000 to U+1FBFF.
     private const char FirstSurrogate = '\uD83C';
     private const char LastSurrogate = '\uD83E';
+
+    // The characters that one pair of searches reads (IndexOfMark).
+    private const int Block = 256;
+
+    // The ranges the two searches look for. SearchValues, and not IndexOfAnyInRange: that one allocated 96 bytes a call when the code
+    // around it is not optimized, as in a Debug build.
+    private static readonly SearchValues<char> Symbols = Range(FirstSymbol, LastSymbol);
+    private static readonly SearchValues<char> SurrogatesToSelectors = Range(FirstSurrogate, EmojiSelector);
 
     /// <summary>
     /// Returns whether an emoji starts at a position of the text.
@@ -126,46 +133,79 @@ internal static class EmojiPresentation
         return at;
     }
 
-    // The first mark: a code unit that every emoji sequence has one of. The marks are U+FE0F, the characters below U+10000 whose default
-    // is the emoji, and the high surrogates of the ones above, which are U+1F004 to U+1FAFF. A block with nothing in their ranges, as
-    // most Japanese text, is passed over at once. A symbol that is no mark but lies in a range, as U+25A0 or U+2460, costs a look at
-    // its block alone: SearchValues took about 3.6 ns for each character of a text with one (design §4.5).
-    private static int IndexOfMark(ReadOnlySpan<char> text)
+    private static SearchValues<char> Range(char first, char last)
     {
-        ReadOnlySpan<ushort> units = MemoryMarshal.Cast<char, ushort>(text);
-        int at = 0;
-        for (; at <= units.Length - Vector<ushort>.Count; at += Vector<ushort>.Count)
+        var characters = new char[last - first + 1];
+        for (int i = 0; i < characters.Length; i++)
         {
-            var next = new Vector<ushort>(units[at..]);
-            Vector<ushort> inRange =
-                Vector.LessThanOrEqual(next - new Vector<ushort>(FirstSymbol), new Vector<ushort>(LastSymbol - FirstSymbol))
-                | Vector.LessThanOrEqual(next - new Vector<ushort>(FirstSurrogate), new Vector<ushort>(LastSurrogate - FirstSurrogate))
-                | Vector.Equals(next, new Vector<ushort>(EmojiSelector));
-            if (inRange != Vector<ushort>.Zero && MarkIn(text.Slice(at, Vector<ushort>.Count)) is >= 0 and int mark)
-            {
-                return at + mark;
-            }
+            characters[i] = (char)(first + i);
         }
 
-        int rest = MarkIn(text[at..]);
-        return rest < 0 ? -1 : at + rest;
+        return SearchValues.Create(characters);
     }
 
-    private static int MarkIn(ReadOnlySpan<char> text)
+    // The first mark: a code unit that every emoji sequence has one of. The marks are U+FE0F, the characters below U+10000 whose default
+    // is the emoji, and the high surrogates of the ones above, which are U+1F004 to U+1FAFF. Two searches for a range, which the runtime
+    // does with the widest vectors of the CPU, pass over Latin and Japanese; only what they stop at is looked up. They go by blocks, so
+    // that the search again after a mark that starts no emoji does not read the whole rest of a long text again.
+    private static int IndexOfMark(ReadOnlySpan<char> text)
     {
-        for (int i = 0; i < text.Length; i++)
+        for (int at = 0; at < text.Length; at += Block)
         {
-            char unit = text[i];
-            if (
-                unit is (>= FirstSurrogate and <= LastSurrogate) or EmojiSelector
-                || (unit is >= FirstSymbol and <= LastSymbol && UnicodeData.IsEmojiPresentation(UnicodeData.Properties(unit)))
-            )
+            ReadOnlySpan<char> block = text[at..Math.Min(at + Block, text.Length)];
+            int symbol = IndexOfSymbol(block);
+            int other = IndexOfSurrogateOrSelector(symbol < 0 ? block : block[..symbol]);
+            if (other >= 0 || symbol >= 0)
             {
-                return i;
+                return at + (other >= 0 ? other : symbol);
             }
         }
 
         return -1;
+    }
+
+    // The first character below U+10000 whose default is the emoji. Others lie between them, as U+25A0 and U+2460.
+    private static int IndexOfSymbol(ReadOnlySpan<char> text)
+    {
+        int at = 0;
+        while (true)
+        {
+            int next = text[at..].IndexOfAny(Symbols);
+            if (next < 0)
+            {
+                return -1;
+            }
+
+            at += next;
+            if (UnicodeData.IsEmojiPresentation(UnicodeData.Properties(text[at])))
+            {
+                return at;
+            }
+
+            at++;
+        }
+    }
+
+    // The first U+FE0F or high surrogate of an emoji. Between them lie the low surrogates, the private use area, and few letters.
+    private static int IndexOfSurrogateOrSelector(ReadOnlySpan<char> text)
+    {
+        int at = 0;
+        while (true)
+        {
+            int next = text[at..].IndexOfAny(SurrogatesToSelectors);
+            if (next < 0)
+            {
+                return -1;
+            }
+
+            at += next;
+            if (text[at] is <= LastSurrogate or EmojiSelector)
+            {
+                return at;
+            }
+
+            at++;
+        }
     }
 
     // The boundary is looked at last, for the few characters that would start an emoji.

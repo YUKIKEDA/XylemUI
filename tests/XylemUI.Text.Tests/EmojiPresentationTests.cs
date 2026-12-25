@@ -141,6 +141,49 @@ public sealed class EmojiPresentationTests
     }
 
     /// <summary>
+    /// An emoji is found wherever it stands in a long text, though the search reads the text in blocks: across the edge of a block too,
+    /// and after marks that start no emoji.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 600 characters of one of three fillers: the kana U+3042, the symbol U+25A0, or the digit 1 with U+FE0F after it.
+    ///
+    /// Steps:
+    /// - Put U+2764 with U+FE0F, or U+1F600, at each even position; find the first emoji of the whole text.
+    ///
+    /// Expected:
+    /// - The position; with no emoji put, the text's end.
+    /// </remarks>
+    /// <param name="filler">Two characters that are no emoji.</param>
+    [Theory]
+    [InlineData("\u3042\u3042")]
+    [InlineData("\u25A0\u25A0")]
+    [InlineData("1\uFE0F")]
+    public void Find_InALongText_AtEveryPlace(string filler)
+    {
+        string text = string.Concat(Enumerable.Repeat(filler, 300));
+        var wrong = new List<string>();
+        if (EmojiPresentation.Find(text, 0, text.Length) != text.Length)
+        {
+            wrong.Add("none");
+        }
+
+        foreach (string emoji in (string[])["\u2764\uFE0F", "\U0001F600"])
+        {
+            for (int at = 0; at < text.Length; at += 2)
+            {
+                int found = EmojiPresentation.Find(string.Concat(text.AsSpan(0, at), emoji, text.AsSpan(at + 2)), 0, text.Length);
+                if (found != at)
+                {
+                    wrong.Add($"{(int)emoji[0]:X} at {at}: {found}");
+                }
+            }
+        }
+
+        Assert.Empty(wrong);
+    }
+
+    /// <summary>
     /// Emoji that follow one another are one run, cut at the first character that is none.
     /// </summary>
     /// <remarks>
