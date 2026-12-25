@@ -463,6 +463,7 @@ public sealed class ExternalSurfacePixelTests
             device.LossEventSignaled();
             shown.App.Time.Advance(D3D11SharedDevice.FirstWait);
             Assert.Equal((6, 1), (told, reports.Count));
+            _ = shown.App.PumpAndSettle();
         }
         finally
         {
