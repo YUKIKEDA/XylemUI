@@ -886,7 +886,7 @@ public sealed partial class AccessibilityTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Boxes "a" and "b"; in a, a box that holds a group "owner"; a button "x" the group owns; a text after them; the tree made.
+    /// - A box "a" and a group "b"; in a, a box that holds a group "owner"; a button "x" the owner owns; a text after them; the tree made.
     ///
     /// Steps:
     /// - Take the box out of a; settle; change the text; settle. Put the box into b; settle; read x's parent. Move b by a
@@ -912,7 +912,7 @@ public sealed partial class AccessibilityTests
             owner = Named("owner", SemanticsRole.Group);
             box = Box(owner);
             a = Box(box);
-            b = Box();
+            b = Named("b", SemanticsRole.Group);
             x = Named("x", SemanticsRole.Button).AccessibleOwner(Signal.Create(owner));
             return Column(a, b, x, Box(Elements.Text(() => text.Get()).Width(50).Height(20)));
         });
