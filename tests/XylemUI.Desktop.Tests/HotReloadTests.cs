@@ -298,6 +298,60 @@ public sealed class HotReloadTests
     }
 
     /// <summary>
+    /// When the rebuilt root throws after its field took the validation and the text editing the app holds, both go back to the field
+    /// of the tree before, which stays (design §2.13, "作り直しで例外が出た時").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A <c>FieldValidation</c> and a <c>TextEditing</c> made outside the window; a headless window whose root is
+    ///   a field with a text field and that validation, the text field with that editing. At version 1 the root throws after it made
+    ///   them.
+    ///
+    /// Steps:
+    /// - Note the validation's field and the editing's field. Set the version to 1; rebuild; pump.
+    ///
+    /// Expected:
+    /// - One report; the validation's field and the editing's field are the ones noted, and their nodes are alive.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RootThatThrows_GivesTheHeldObjectsBackToTheOldField()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        int version = 0;
+        Signal<string> name = Signal.Create(string.Empty);
+        var validation = new FieldValidation<string>(name, static v => v.Length == 0 ? "Required" : null);
+        var editing = new TextEditing();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Element field = Field(
+                Elements.Text("Name"),
+                () => TextField(name, new TextFieldOptions { Editing = editing }),
+                new FieldOptions { Validation = validation }
+            );
+            if (version == 1)
+            {
+                throw new InvalidOperationException("The edit's root throws.");
+            }
+
+            return field;
+        });
+        object? validationField = validation.Field;
+        Handle<UiNode> editingField = editing.Field;
+
+        version = 1;
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+
+        _ = Assert.Single(app.TakeExceptions());
+        Assert.Same(validationField, validation.Field);
+        FieldEntry entry = Assert.IsType<FieldEntry>(validation.Field);
+        Assert.True(entry.Tree.Nodes.IsAlive(entry.Target));
+        Assert.Equal(editingField, editing.Field);
+        Assert.True(app.Tree.Nodes.IsAlive(editing.Field));
+    }
+
+    /// <summary>
     /// The kinds of edit of the row's end condition, each as the code after it runs: a changed lambda, a signal made in a child
     /// function, a signal added before another, and a signal whose type changed. The signals keep their values, and only the one whose
     /// type changed starts from its first value.
