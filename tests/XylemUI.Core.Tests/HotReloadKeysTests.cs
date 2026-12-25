@@ -527,6 +527,7 @@ public sealed class HotReloadKeysTests(UiThreadFixture ui)
             var kept = new Signal<int>[100];
             kept[0] = new Signal<int>(0, null);
             kept[0] = Signal.Create(0);
+            PerformanceAssert.EndBackgroundGc();
             long start = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < kept.Length; i++)
             {
@@ -534,6 +535,7 @@ public sealed class HotReloadKeysTests(UiThreadFixture ui)
             }
 
             long direct = GC.GetAllocatedBytesForCurrentThread() - start;
+            PerformanceAssert.EndBackgroundGc();
             start = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < kept.Length; i++)
             {

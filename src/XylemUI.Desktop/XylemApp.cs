@@ -73,6 +73,12 @@ public static class XylemApp
             Func<Key, Rune>? keys = KeyCharacters.Use(app.KeyCharacter);
             try
             {
+                // The developer tools the app enabled (design §12.6). A publish leaves these calls out (DevToolsSupport.IsSupported).
+                if (DevToolsSupport.IsSupported)
+                {
+                    DevToolsSupport.RunStarted(app.Dispatcher);
+                }
+
                 using var text = new TextContext(app.Fonts);
                 using WindowCore core = OpenWindow(app, text, root, options ?? new WindowOptions(), show: true);
                 Open(core, app);
@@ -80,6 +86,11 @@ public static class XylemApp
             }
             finally
             {
+                if (DevToolsSupport.IsSupported)
+                {
+                    DevToolsSupport.Host?.RunEnded();
+                }
+
                 _ = KeyCharacters.Use(keys);
             }
         }
@@ -186,16 +197,26 @@ public static class XylemApp
     }
 
     /// <summary>
-    /// Counts the window of <paramref name="core"/> as open until it closes; the last window to close quits the loop of
-    /// <paramref name="app"/> with 0.
+    /// Counts the window of <paramref name="core"/> as open until it closes, and tells the developer tools of both; the last window to
+    /// close quits the loop of <paramref name="app"/> with 0.
     /// </summary>
     /// <param name="core">The window core of the window that was opened.</param>
     /// <param name="app">The host whose loop runs the window.</param>
     internal static void Open(WindowCore core, IPlatformApp app)
     {
         _openWindows++;
+        if (DevToolsSupport.IsSupported)
+        {
+            DevToolsSupport.Host?.WindowOpened(core);
+        }
+
         core.Closed += (_, _) =>
         {
+            if (DevToolsSupport.IsSupported)
+            {
+                DevToolsSupport.Host?.WindowClosed(core);
+            }
+
             if (--_openWindows == 0)
             {
                 app.Quit(0);
