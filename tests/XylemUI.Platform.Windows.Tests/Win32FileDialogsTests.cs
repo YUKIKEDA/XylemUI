@@ -283,7 +283,16 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                 using var window = new Win32Window("owner", 200, 100);
                 using var trace = new DialogTrace();
                 Win32FileDialogs dialogs = trace.Dialogs(window);
-                var options = new SaveFileOptions { SuggestedFolder = folder, SuggestedFileName = "existing.txt" };
+
+                // The request as FileDialogQueue makes it from SaveFileOptions: the record's constructor takes none of the options'
+                // values. A request made with the constructor alone left the name box empty and the overwrite question off, so Save
+                // did nothing (a local run on 2026-12-24 logged the empty box at each press; this was the CI failures' cause).
+                var request = new FileDialogRequest(FileDialogKind.SaveFile, new SaveFileOptions())
+                {
+                    SuggestedFolder = folder,
+                    SuggestedFileName = "existing.txt",
+                    ShowOverwritePrompt = true,
+                };
                 using var close = new CancellationTokenSource();
                 Task<string[]?>? shown = null;
                 long nextPress = 0;
@@ -298,13 +307,9 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                         if (!close.IsCancellationRequested)
                         {
                             // The Save button is pressed as its own click tells the dialog: the button's ID with BN_CLICKED, and
-                            // the button's window. A WM_COMMAND of IDOK with no window did nothing: CI run 51276430533 sent it
-                            // five times a second apart from 142 ms, and no question came. A single press 65 ms after the first
-                            // folder came too early: on the runners the dialog leaves a posted command unanswered for about 1 s
-                            // after it shows (CI run 51481087981: the five dialogs of TokenCancelledAnyTime_ClosesTheDialog took
-                            // 1.4 s each with a delay of 100 ms, and 1.3 s each with 1000 ms). So the press is repeated until the
-                            // question shows, and only while the dialog is enabled: a press after the question opened would
-                            // reach the dialog behind it.
+                            // the button's window. The press is repeated every 250 ms until the question shows, so that a press
+                            // that comes before the dialog takes commands is not the only one, and only while the dialog is
+                            // enabled: a press after the question opened would reach the dialog behind it.
                             bool due = trace.Ready && shownWindows.Count == 1 && Environment.TickCount64 >= nextPress;
                             HWND save = due && IsWindowEnabled(shownWindows[0]) != BOOL.FALSE ? GetDlgItem(shownWindows[0], IDOK) : HWND.NULL;
                             if (save != HWND.NULL && IsWindowVisible(save) != BOOL.FALSE && IsWindowEnabled(save) != BOOL.FALSE)
@@ -323,7 +328,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
 
                         return trace.Completed(shown);
                     },
-                    () => shown = dialogs.ShowAsync(new FileDialogRequest(FileDialogKind.SaveFile, options), close.Token)
+                    () => shown = dialogs.ShowAsync(request, close.Token)
                 );
 
                 bool expired = watchdog.Expired;
