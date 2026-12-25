@@ -140,6 +140,34 @@ public static class Scope
     }
 
     /// <summary>
+    /// Runs <paramref name="body"/> with no current scope and no running effect: what it makes belongs to nothing here, and what it
+    /// reads is tracked by nothing. For an app's callback that no scope owns, and for a window opened inside another one's code
+    /// (design §6.0.1).
+    /// </summary>
+    /// <param name="body">The code.</param>
+    /// <exception cref="InvalidOperationException">
+    /// The calling thread is not the UI thread, or a computed value is computing.
+    /// </exception>
+    internal static void RunOutside(Action body)
+    {
+        UiThread.VerifyAccess();
+        VerifyNotInComputed();
+        ScopeRef previous = CurrentRef;
+        Computation? running = ReactiveRuntime.Current;
+        CurrentRef = default;
+        ReactiveRuntime.Current = null;
+        try
+        {
+            body();
+        }
+        finally
+        {
+            ReactiveRuntime.Current = running;
+            CurrentRef = previous;
+        }
+    }
+
+    /// <summary>
     /// Makes <paramref name="scope"/> the current scope, as <see cref="Run"/> does around its body, for a caller on the frame path
     /// that calls a delegate with arguments a lambda could not capture (an input handler's <c>in</c> event, design §2.13). Pair it
     /// with <see cref="Exit"/> in a <c>finally</c>.

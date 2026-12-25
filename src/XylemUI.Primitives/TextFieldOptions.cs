@@ -38,7 +38,8 @@ public sealed record TextFieldOptions
 
     /// <summary>
     /// Gets what the field writes the text it shows to, the text being composed included (design §4.7, "The signal with the text
-    /// being composed"); <see langword="null"/> for none. One <see cref="Primitives.TextEditing"/> goes to one field.
+    /// being composed"); <see langword="null"/> for none. One <see cref="Primitives.TextEditing"/> goes to one
+    /// field at a time.
     /// </summary>
     public TextEditing? Editing { get; init; }
 
