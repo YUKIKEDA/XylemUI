@@ -51,6 +51,7 @@ public static partial class ElementExtensions
     /// number of logical pixels is left as it is.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="axis"/> is not a value of its enum.</exception>
+    [UiThreadOnly]
     public static Element PixelThickness(this Element element, LineAxis axis)
     {
         if (axis > LineAxis.Height)
