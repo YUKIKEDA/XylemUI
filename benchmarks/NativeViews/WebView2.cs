@@ -81,6 +81,33 @@ internal static unsafe class WebView2
         Native.Check(environmentResult, "environment");
         void* environment = (void*)environmentAddress;
         void* environment3;
+        if (System.Environment.GetEnvironmentVariable("NV0_HOSTING") == "windowed")
+        {
+            // The control of part uia: windowed hosting (ICoreWebView2Environment 3 CreateCoreWebView2Controller).
+            nint windowedAddress = 0;
+            int windowedResult = 1;
+            using var onWindowed = new Handler(new Guid("6c4819f3-c9b7-4260-8127-c9f5bde7f68c"), (a, b) =>
+            {
+                windowedResult = (int)a;
+                windowedAddress = b;
+                if (b != 0)
+                {
+                    ((delegate* unmanaged<void*, uint>)Native.Slot((void*)b, 1))((void*)b);
+                }
+            });
+            Native.Check(
+                ((delegate* unmanaged<void*, HWND, void*, int>)Native.Slot(environment, 3))(environment, window.Handle, onWindowed.Pointer),
+                "CreateCoreWebView2Controller"
+            );
+            if (!window.PumpUntil(() => windowedResult != 1, TimeSpan.FromSeconds(20)))
+            {
+                throw new TimeoutException("The WebView2 controller was not made in 20 s.");
+            }
+
+            Native.Check(windowedResult, "controller");
+            return new View(window, environment, null, (void*)windowedAddress);
+        }
+
         Native.Check(Native.QueryInterface(environment, IID_ICoreWebView2Environment3, &environment3), "ICoreWebView2Environment3");
 
         nint compositionAddress = 0;
@@ -118,13 +145,17 @@ internal static unsafe class WebView2
         private void* _controller;
         private void* _webView;
 
-        public View(Window window, void* environment, void* composition)
+        public View(Window window, void* environment, void* composition, void* windowed = null)
         {
             _window = window;
             _environment = environment;
             _composition = composition;
-            void* controller;
-            Native.Check(Native.QueryInterface(composition, IID_ICoreWebView2Controller, &controller), "ICoreWebView2Controller");
+            void* controller = windowed;
+            if (composition != null)
+            {
+                Native.Check(Native.QueryInterface(composition, IID_ICoreWebView2Controller, &controller), "ICoreWebView2Controller");
+            }
+
             _controller = controller;
             void* webView;
             // ICoreWebView2Controller: 25 get_CoreWebView2.
@@ -137,8 +168,15 @@ internal static unsafe class WebView2
         public void* CompositionController => _composition;
 
         /// <summary>ICoreWebView2CompositionController: 4 put_RootVisualTarget.</summary>
-        public void SetRootVisualTarget(void* visual) =>
+        public void SetRootVisualTarget(void* visual)
+        {
+            if (_composition == null)
+            {
+                return;
+            }
+
             Native.Check(((delegate* unmanaged<void*, void*, int>)Native.Slot(_composition, 4))(_composition, visual), "put_RootVisualTarget");
+        }
 
         /// <summary>ICoreWebView2Controller: 6 put_Bounds, relative to the parent window's client.</summary>
         public void SetBounds(int left, int top, int right, int bottom) =>
@@ -162,6 +200,18 @@ internal static unsafe class WebView2
                 ((delegate* unmanaged<void*, BOOL, int>)Native.Slot(_controller, 4))(_controller, visible ? BOOL.TRUE : BOOL.FALSE),
                 "put_IsVisible"
             );
+
+        /// <summary>ICoreWebView2Controller: 3 get_IsVisible, 5 get_Bounds, 21 get_ParentWindow (part uia).</summary>
+        public string State()
+        {
+            BOOL visible;
+            _ = ((delegate* unmanaged<void*, BOOL*, int>)Native.Slot(_controller, 3))(_controller, &visible);
+            RECT bounds;
+            _ = ((delegate* unmanaged<void*, RECT*, int>)Native.Slot(_controller, 5))(_controller, &bounds);
+            HWND parent;
+            _ = ((delegate* unmanaged<void*, HWND*, int>)Native.Slot(_controller, 21))(_controller, &parent);
+            return $"visible={visible != BOOL.FALSE} bounds={bounds.left},{bounds.top},{bounds.right},{bounds.bottom} parent={(nint)parent} window={(nint)_window.Handle}";
+        }
 
         /// <summary>ICoreWebView2Controller: 12 MoveFocus (0 programmatic, 1 next, 2 previous).</summary>
         public void MoveFocus(int reason) =>
@@ -261,10 +311,15 @@ internal static unsafe class WebView2
 
         /// <summary>
         /// ICoreWebView2CompositionController2: 11 get_AutomationProvider, the UIA provider WebView2 gives a host that
-        /// places its own automation tree (design §5.0.6). Returns the HRESULT and whether a provider came back.
+        /// places its own automation tree (design §5.0.6), and walks it (ProviderWalk). Returns the HRESULT and whether a provider came back.
         /// </summary>
         public (int Result, bool Provider) AutomationProvider()
         {
+            if (_composition == null)
+            {
+                return (Native.E_NOINTERFACE, false);
+            }
+
             void* controller2;
             int hr = Native.QueryInterface(_composition, IID_ICoreWebView2CompositionController2, &controller2);
             if (hr < 0)
@@ -275,9 +330,44 @@ internal static unsafe class WebView2
             void* provider = null;
             hr = ((delegate* unmanaged<void*, void**, int>)Native.Slot(controller2, 11))(controller2, &provider);
             bool got = provider != null;
+            if (got)
+            {
+                int elements = ProviderWalk.Walk(provider, 12, 200);
+                Report.Line("uia_provider_tree", ("elements", elements));
+            }
+
             Native.Release(provider);
             Native.Release(controller2);
             return (hr, got);
+        }
+
+        /// <summary>WebView2's UIA provider as IRawElementProviderSimple, AddRef'd; null if none (part uia, NV0_HOST=override).</summary>
+        public void* ProviderSimple()
+        {
+            if (_composition == null)
+            {
+                return null;
+            }
+
+            void* controller2;
+            if (Native.QueryInterface(_composition, IID_ICoreWebView2CompositionController2, &controller2) < 0)
+            {
+                return null;
+            }
+
+            void* provider = null;
+            _ = ((delegate* unmanaged<void*, void**, int>)Native.Slot(controller2, 11))(controller2, &provider);
+            Native.Release(controller2);
+            if (provider == null)
+            {
+                return null;
+            }
+
+            void* simple = null;
+            Guid iid = new("d6dd68d1-86fd-4332-8666-9abedea2d24c");
+            _ = Native.QueryInterface(provider, iid, &simple);
+            Native.Release(provider);
+            return simple;
         }
 
         /// <summary>ICoreWebView2: 29 ExecuteScript; pumps until the result (JSON) comes.</summary>

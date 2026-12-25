@@ -87,6 +87,9 @@ internal sealed unsafe class Window : IDisposable
     /// <summary>The number of WM_KEYDOWN, WM_SYSKEYDOWN and WM_CHAR messages this window received (part keys).</summary>
     public int KeyMessages { get; private set; }
 
+    /// <summary>Called on a Tab key press that reaches this window (part uia, NV0_TABIN); null leaves Tab alone.</summary>
+    public Action? OnTab { get; set; }
+
     /// <summary>Answers WM_GETOBJECT when set (part uia); returns null to leave it to DefWindowProc.</summary>
     public Func<WPARAM, LPARAM, LRESULT?>? GetObject { get; set; }
 
@@ -180,6 +183,12 @@ internal sealed unsafe class Window : IDisposable
                 if (window != null)
                 {
                     window.KeyMessages++;
+                    if (message == WM_KEYDOWN && wParam.Value == 0x09 && window.OnTab != null)
+                    {
+                        // Tab while the focus is in the window's own content (part uia, NV0_TABIN): the host's step out.
+                        window.OnTab();
+                        return 0;
+                    }
                 }
 
                 break;
