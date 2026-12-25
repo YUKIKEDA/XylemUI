@@ -8,9 +8,7 @@ namespace XylemUI;
 // about the viewport's middle (decisions 10, 15, 22).
 internal sealed partial class WindowInput
 {
-    // Chromium's zoom levels (third_party/blink/common/page/page_zoom.cc lines 13 to 15), and the distance under which a factor is
-    // taken to be on one (components/zoom/page_zoom.cc's kPageZoomEpsilon).
-    private static readonly float[] ZoomSteps = [0.25f, 1 / 3f, 0.5f, 2 / 3f, 0.75f, 0.8f, 0.9f, 1, 1.1f, 1.25f, 1.5f, 1.75f, 2, 2.5f, 3, 4, 5];
+    // The distance under which a factor is taken to be on a zoom level (components/zoom/page_zoom.cc's kPageZoomEpsilon).
     private const float ZoomStepSlack = 0.001f;
 
     // Flutter's kDefaultMouseScrollToScaleFactor (gestures/scale.dart line 24): the wheel's logical pixels per e-fold of the factor.
@@ -21,6 +19,9 @@ internal sealed partial class WindowInput
     private const double ZoomDrag = 0.0000135;
     private const double ZoomFlingMinimum = 0.1;
     private const double ZoomFriction = ZoomDrag * WheelPerZoom;
+
+    // Chromium's zoom levels (third_party/blink/common/page/page_zoom.cc lines 13 to 15).
+    private static readonly float[] ZoomSteps = [0.25f, 1 / 3f, 0.5f, 2 / 3f, 0.75f, 0.8f, 0.9f, 1, 1.1f, 1.25f, 1.5f, 1.75f, 2, 2.5f, 3, 4, 5];
 
     private readonly ZoomFling _zoomFling = new();
 
