@@ -5246,6 +5246,11 @@ Rejected:
   - 確定の関数を可否の `bool` にし、理由の文を別の関数で渡す（拒む所と理由の文が 2 か所に分かれ、同じ判定を 2 度書く）
   - 理由の文を表の下のまとめの欄に出す（どのセルの誤りかが離れて見える。WCT の既定のテンプレートも、まとめの欄 `ValidationSummary` を外している、`DataGrid.xaml` 433 行目）
   - 編集の部品を、用意した種類（文字、数、日付、チェック）から選ぶだけにする（色や候補の一覧のような部品を、アプリが使えない。WCT には `DataGridTemplateColumn` の `CellEditingTemplate` がある）
+  - F2 で始めた時も全部を選ぶ（[Issue #1822 のコメント 8066283374](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8066283374) の選ばなかった案。F2 で今の値を少し直す時に、打った字が値を消す。WCT は F2 で末尾に置く、`DataGridTextColumn.cs` 263〜273 行目）
+  - 受け付けられない値で、行の地も薄い赤にする（[コメント 8066284262](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8066284262) の選ばなかった案。どのセルが誤りかが行の色に紛れる。WCT の形、`DataGrid.xaml` 639〜660 行目）
+  - 編集の途中でフォーカスが表の外へ出た時に取り消す（[コメント 8066284800](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8066284800) の選ばなかった案。ほかの欄を押しただけで、打った値が消える。WCT は確定する、`DataGrid.cs` 5782〜5788 行目）
+  - Ctrl+C で今のセルの値だけを写す（[コメント 8066285312](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8066285312) の選ばなかった案。行で選ぶ表で、選んだ行を表計算ソフトへ写せない。WCT は選んだ行を写す、`DataGrid.cs` 6788〜6830 行目）
+  - 編集の欄を行の高さに収める（[コメント 8066329112](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8066329112) の選ばなかった案。行の低い表で、高さ 32 の日付の選択などの欄が切れる。WCT の行は中身に合わせて伸びる、`DataGrid.cs` 1767〜1772 行目）
 
 ---
 
