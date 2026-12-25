@@ -116,7 +116,7 @@ public sealed class TextFieldTests
         {
             Walk(Key.Left, Caret, 0),
             Walk(Key.Right, Caret, start.Length),
-            Walk(Key.Backspace, Length, 0),
+            Walk(Key.Back, Length, 0),
         };
         text.Set(start);
         _ = field.App.Keyboard.Press(Key.Home);
