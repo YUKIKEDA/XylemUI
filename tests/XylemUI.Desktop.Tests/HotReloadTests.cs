@@ -418,7 +418,9 @@ public sealed class HotReloadTests
         Assert.NotNull(host);
         Assert.Same(host, list.Host);
         Assert.Equal(40, app.Tree.ScrollOffsetOf(scroll.Node).Y);
+    }
 
+    /// <summary>
     /// A rebuild makes every open window of the app again, the first and one the app opened later, each with its signals.
     /// </summary>
     /// <remarks>
