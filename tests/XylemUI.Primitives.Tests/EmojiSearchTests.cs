@@ -189,10 +189,10 @@ public sealed class EmojiSearchTests
     /// - A search that searched the same names before.
     ///
     /// Steps:
-    /// - Search again with another query; read the thread's allocated bytes before and after.
+    /// - Search with two other queries by turns, 10 times, in the windows of <c>PerformanceAssert.DoesNotAllocate</c>.
     ///
     /// Expected:
-    /// - 0 bytes.
+    /// - The searches allocate nothing.
     /// </remarks>
     [Fact]
     public void Find_AllocatesNothingAfterTheFirst()
@@ -201,10 +201,7 @@ public sealed class EmojiSearchTests
         bool[] matches = new bool[EmojiTable.Count];
         _ = search.Find("cat face", EmojiNamesEn.Instance, matches);
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        _ = search.Find("dog", EmojiNamesEn.Instance, matches);
-
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        PerformanceAssert.DoesNotAllocate(10, i => search.Find(i % 2 == 0 ? "dog" : "black cat", EmojiNamesEn.Instance, matches));
     }
 
     private static bool Matches(string query, EmojiNames names, string emoji)

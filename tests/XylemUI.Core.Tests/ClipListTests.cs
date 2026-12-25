@@ -57,8 +57,8 @@ public sealed class ClipListTests
     ///   the same; pop. Read the rectangles.
     ///
     /// Expected:
-    /// - The first is each edge times 1.25 to the nearest pixel, moved by (10, 5); the second is the edges times 1.25, moved by
-    ///   0.375, not rounded. No state.
+    /// - The first is each edge times 1.25 to the nearest pixel (12.875, 6.5, 37.875, 19 to 13, 7, 38, 19), moved by (10, 5); the
+    ///   second is the edges times 1.25, moved by 0.375, not rounded. No state.
     /// </remarks>
     [Fact]
     public void Transform_Move_IsWrittenIntoTheCommands()
@@ -79,9 +79,7 @@ public sealed class ClipListTests
         Assert.True(reader.TryNext(out _));
         FillRectCommand part = reader.ReadFillRect();
         Assert.False(reader.TryNext(out _));
-        float left = MathF.Round(10.3f * 1.25f);
-        float top = MathF.Round(5.2f * 1.25f);
-        Assert.Equal(new FillRectCommand(left + 10, top + 5, MathF.Round(30.3f * 1.25f) - left, MathF.Round(15.2f * 1.25f) - top, Red), whole);
+        Assert.Equal(new FillRectCommand(13 + 10, 7 + 5, 38 - 13, 19 - 7, Red), whole);
         Assert.Equal((10.3f * 1.25f) + 0.375f, part.X, 4);
         Assert.Equal(5.2f * 1.25f, part.Y, 4);
         Assert.Equal(20 * 1.25f, part.Width, 4);
