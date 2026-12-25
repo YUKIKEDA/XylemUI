@@ -15,7 +15,9 @@ namespace XylemUI.E2E;
 // walks a tree of 10,101 nodes whose 10,000 leaves are focusable (design §7.1), whose root is also disabled and enabled again (row
 // K1b). A key that scrolls moves a scroll container from a focused leaf in it, and Enter makes a click from that leaf. A pen's move goes
 // through the same chains as the mouse's; a touch's tap is a down, an up, and the end of the touch on the first leaf; and a pen's move
-// brings 8 coalesced points that the first leaf's handler reads (row I1a, design §7, "Touch and pen"). A touch's drag moves the wheel's
+// brings 8 coalesced points that the first leaf's handler reads (row I1a, design §7, "Touch and pen"). The tap also goes through
+// 50 boxes, which a press looks up for a long press's handler, and under a long press's handler, whose timer each press starts and
+// each release stops (row I2, design §7, "Gestures"). A touch's drag moves the wheel's
 // scroll container 1 pixel up and down by turns; a fling's frame moves a container 100,000 high one step of a fling at 8,000 pixels a
 // second; and a frame reads its time from the system's clock (row I1b). The text field's typing, word move, blink, and drag are in
 // TextFieldCost (row P02b). A group's hover change (row P02d5, design §2.13, "親の状態に従う子の見た目") moves between two leaves that
@@ -62,6 +64,18 @@ internal static class InputCost
         using (var taps = new Chain(1, scoped: false))
         {
             report.Number("us_per_touch_tap_p50", Median(21, taps.TimeTaps));
+        }
+
+        // A press looks up its route for a handler of a long press before it waits for one (row I2): through 50 boxes with none.
+        using (var deepTaps = new Chain(50, scoped: false))
+        {
+            report.Number("us_per_touch_tap_depth_50_p50", Median(21, deepTaps.TimeTaps));
+        }
+
+        // With a long press's handler on the root, each press also starts the window's timer of 500 ms and each release stops it.
+        using (var heldTaps = new Chain(1, scoped: false, longPress: true))
+        {
+            report.Number("us_per_touch_tap_long_press_p50", Median(21, heldTaps.TimeTaps));
         }
 
         using (var points = new Chain(1, scoped: false, readPoints: true))
@@ -137,6 +151,7 @@ internal static class InputCost
         private readonly bool _readPoints;
         private readonly bool _countEnters;
         private readonly bool _group;
+        private readonly bool _longPress;
         private WindowInput _input = null!;
         private int _enters;
         private ScopeHandle _scope;
@@ -145,8 +160,9 @@ internal static class InputCost
         private int _clicks;
         private int _points;
 
-        public Chain(int depth, bool scoped, bool readPoints = false, bool countEnters = false, bool group = false)
+        public Chain(int depth, bool scoped, bool readPoints = false, bool countEnters = false, bool group = false, bool longPress = false)
         {
+            _longPress = longPress;
             _readPoints = readPoints;
             _countEnters = countEnters;
             _group = group;
@@ -250,6 +266,11 @@ internal static class InputCost
             NodeHandle root = tree.CreateNode(new LayoutStyle());
             NodeHandle parent = root;
             PointerHandler count = (in PointerEvent _) => _handled++;
+            if (_longPress)
+            {
+                tree.AddPointerHandler(root, PointerEventKind.LongPress, EventPhase.Bubble, count);
+            }
+
             for (int i = 0; i < depth - 1; i++)
             {
                 NodeHandle box = tree.CreateNode(new LayoutStyle { Width = Length.Px(300), Height = Length.Px(200) });
