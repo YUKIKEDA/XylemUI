@@ -468,7 +468,9 @@ internal sealed class WindowCore : IDisposable
             {
                 Element element = locale.Provide(Tree, () =>
                     windowAppearance.Provide(() =>
-                        WindowSurface.Current.Provide(Surface, () => WindowControls.Current.Provide(Controls, () => SystemMotion.IsReduced.Provide(motion, body)))
+                        WindowSurface.Current.Provide(Surface, () =>
+                            WindowControls.Current.Provide(Controls, () => SystemMotion.IsReduced.Provide(motion, body))
+                        )
                     )
                 );
                 if (!ReferenceEquals(element.Tree, Tree))
