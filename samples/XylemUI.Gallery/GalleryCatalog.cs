@@ -1,6 +1,5 @@
 using Gallery.Samples;
 using XylemUI;
-using XylemUI.Primitives;
 using XylemUI.Theme.Fluent;
 
 namespace Gallery;
@@ -56,16 +55,10 @@ internal sealed record GalleryPart(
 /// </summary>
 /// <param name="Key">The key of the group's navigation item.</param>
 /// <param name="Name">The name in the Gallery's language.</param>
-/// <param name="Icon">The icon of its navigation item.</param>
-/// <param name="SelectedIcon">The icon of its navigation item while it is selected.</param>
+/// <param name="Icons">Gives the icons of its navigation item, regular and filled. It is a function, called when a page is made, so
+/// that the catalog is plain data any thread may read: reading a glyph registers its font, on the UI thread only.</param>
 /// <param name="Parts">The controls, in the order of the design's table.</param>
-internal sealed record GalleryGroup(
-    string Key,
-    Func<GalleryStrings, string> Name,
-    IconGlyph Icon,
-    IconGlyph SelectedIcon,
-    IReadOnlyList<GalleryPart> Parts
-);
+internal sealed record GalleryGroup(string Key, Func<GalleryStrings, string> Name, Func<NavigationIcons> Icons, IReadOnlyList<GalleryPart> Parts);
 
 /// <summary>
 /// The groups and the controls the Gallery shows. A group comes with the pull request that writes its pages (Issue #1795, the
@@ -84,8 +77,7 @@ internal static class GalleryCatalog
         new(
             "group:buttons",
             static s => s.GroupButtons,
-            FluentIcons.CursorClick20Regular,
-            FluentIcons.CursorClick20Filled,
+            static () => new NavigationIcons(FluentIcons.CursorClick20Regular, FluentIcons.CursorClick20Filled),
             [
                 Part(
                     "Button",

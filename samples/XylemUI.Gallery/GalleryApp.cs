@@ -186,7 +186,7 @@ internal static class GalleryApp
             HomeKey => new NavigationIcons(FluentIcons.Home20Regular, FluentIcons.Home20Filled),
             AllKey => new NavigationIcons(FluentIcons.Apps20Regular, FluentIcons.Apps20Filled),
             SettingsKey => new NavigationIcons(FluentIcons.Settings20Regular, FluentIcons.Settings20Filled),
-            _ => GroupOf(key) is { } group ? new NavigationIcons(group.Icon, group.SelectedIcon) : null,
+            _ => GroupOf(key) is { } group ? group.Icons() : null,
         };
 }
 

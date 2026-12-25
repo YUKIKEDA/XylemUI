@@ -192,7 +192,7 @@ internal static class GalleryPages
             {
                 GalleryGroup group = g.Get();
                 return Localized(s =>
-                    Fluent.CompoundButton(Text(group.Name(s)), s.PartCount(group.Parts.Count), () => nav.Open(group.Key), icon: group.Icon)
+                    Fluent.CompoundButton(Text(group.Name(s)), s.PartCount(group.Parts.Count), () => nav.Open(group.Key), icon: group.Icons().Regular)
                 );
             }
         );
@@ -213,9 +213,27 @@ internal static class GalleryPages
             p =>
             {
                 GalleryPart part = p.Get();
-                return Localized(s => Fluent.CompoundButton(Text(part.Name), part.Description(s), () => nav.Open(GalleryApp.KeyOf(part))));
+                return Localized(s => Tile(part.Name, part.Description(s), () => nav.Open(GalleryApp.KeyOf(part))));
             }
         );
+    }
+
+    // A control's tile: its name in Body1Strong over its description in Caption1 (12/16) of colorNeutralForeground2, as WG's
+    // ControlItemTemplate puts BodyStrong over Caption (ItemTemplates.xaml lines 38 to 55). The tile fills its cell, so the tiles of a
+    // row are as high as the highest (WG's tiles are all 96 high, line 11). A compound button is not used: Fluent gives its second
+    // line a line height of its size (useCompoundButtonStyles.styles.ts), meant for one line, and a description wraps.
+    private static Element Tile(string name, string description, Action open)
+    {
+        IReadOnlySignal<FluentTheme> theme = FluentTheme.Current.Use();
+        Element text = Column(
+                Styled(Text(name), static t => t.Body1Strong),
+                Styled(Text(description), static t => t.Caption1).Foreground(Computed.Create(() => theme.Get().Colors.ColorNeutralForeground2))
+            )
+            .Gap(2)
+            .Padding(0, 6)
+            .AlignItems(AlignItems.Start)
+            .WidthFraction(1);
+        return Fluent.Button(text, open).HeightFraction(1);
     }
 
     private static string ThemeLabel(GalleryTheme theme, GalleryStrings strings) =>

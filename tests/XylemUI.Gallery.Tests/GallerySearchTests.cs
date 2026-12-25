@@ -49,7 +49,7 @@ public sealed class GallerySearchTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The Gallery headless in English, on the home page.
+    /// - The Gallery headless in English, on the home page, with the focus on the tile "Buttons".
     ///
     /// Steps:
     /// - Press Ctrl+F; type "segment"; press Enter. Then press Ctrl+F, select all, type "HoldB", press Down and Enter.
@@ -64,6 +64,7 @@ public sealed class GallerySearchTests
     {
         (HeadlessApp app, GalleryNavigation nav, _, _) = await StartAsync(GallerySettings.Load(null), Options());
         await using HeadlessApp owned = app;
+        FocusInTheWindow(app);
 
         _ = app.Keyboard.Press(Key.F, KeyModifiers.Control);
         _ = app.PumpAndSettle();
@@ -94,7 +95,7 @@ public sealed class GallerySearchTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The Gallery headless in English, on the home page.
+    /// - The Gallery headless in English, on the home page, with the focus on the tile "Buttons".
     ///
     /// Steps:
     /// - Press Ctrl+F; type "zzz"; press Enter; click "View all controls".
@@ -108,6 +109,7 @@ public sealed class GallerySearchTests
     {
         (HeadlessApp app, GalleryNavigation nav, _, _) = await StartAsync(GallerySettings.Load(null), Options());
         await using HeadlessApp owned = app;
+        FocusInTheWindow(app);
 
         _ = app.Keyboard.Press(Key.F, KeyModifiers.Control);
         _ = app.Keyboard.Type("zzz");
@@ -120,4 +122,13 @@ public sealed class GallerySearchTests
         Assert.Equal(GalleryApp.AllKey, nav.Selected.Get());
         Assert.Null(nav.Query.Get());
     }
+
+    // Ctrl+F reaches the window's handler from a node that has the focus: a route with no focus starts at the root box the theme
+    // made, above the Gallery's root.
+    private static void FocusInTheWindow(HeadlessApp app) =>
+        Assert.True(
+            app.Focus(
+                app.FindByRole(SemanticsRole.Button).First(b => app.AccessibilityOf(b).Name?.StartsWith("Buttons", StringComparison.Ordinal) == true)
+            )
+        );
 }

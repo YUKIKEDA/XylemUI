@@ -61,6 +61,9 @@ internal static class GalleryPartPage
                     ),
                     favorite
                 )
+                // As narrow as its icon, as WG's favorite toggle (PageHeader.xaml lines 263 to 275): Fluent's toggle button has no
+                // icon-only form, and its least width of 96 is for a label.
+                .MinWidth(32)
                 .TestId("part-favorite"),
             () => Text(() => favorite.Get() ? strings.Get().RemoveFavorite : strings.Get().AddFavorite)
         );
@@ -95,12 +98,16 @@ internal static class GalleryPartPage
         IReadOnlySignal<GalleryStrings> strings = GalleryStrings.Use();
         IReadOnlySignal<FluentTheme> theme = FluentTheme.Current.Use();
         FluentTheme now = theme.Get();
+        // One frame around both: the expander's own border lies on the frame's sides and bottom, 1 outside its box, and its top is
+        // the line between the sample and the code; the frame's round corners clip it (WG's ControlExample draws the sample's border
+        // without its bottom over the expander's, ControlExample.xaml lines 142 to 150 and 190 to 196).
         Element frame = Column(
                 FluentTheme.Current.Provide(samples, () => Sample(sample)),
-                Fluent.Expander(Signal.Create(false), Text(() => strings.Get().SourceCode), () => Code(sample))
+                Fluent.Expander(Signal.Create(false), Text(() => strings.Get().SourceCode), () => Code(sample)).Margin(-1, 0, -1, -1)
             )
             .CornerRadius(now.Radii.BorderRadiusXLarge)
-            .Border(1, now.Colors.ColorNeutralStroke2);
+            .Border(1, now.Colors.ColorNeutralStroke2)
+            .Overflow(Overflow.Hidden, Overflow.Hidden);
         _ = Effect.Create(() => frame.BorderPaint(theme.Get().Colors.ColorNeutralStroke2));
         return Column(GalleryPages.Styled(Text(() => sample.Title(strings.Get())), static t => t.Body1Strong), frame).Gap(8);
     }
@@ -110,7 +117,7 @@ internal static class GalleryPartPage
     {
         IReadOnlySignal<FluentTheme> theme = FluentTheme.Current.Use();
         float radius = theme.Get().Radii.BorderRadiusXLarge;
-        return Box(sample.Make())
+        return Column(sample.Make())
             .Padding(12)
             .CornerRadius(new CornerRadii(radius, radius, 0, 0))
             .Background(Computed.Create<Paint>(() => theme.Get().Colors.ColorNeutralBackground1))
