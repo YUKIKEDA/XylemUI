@@ -74,10 +74,19 @@ public sealed record ColumnViewOptions<T>
     internal Func<int, T, IReadOnlySignal<IReadOnlyList<T>>>? ChildrenAt { get; init; }
 
     /// <summary>
-    /// Gets what a theme does to each column it shows, a preview's included, once when the column is made: Fluent draws the line at
-    /// its right edge (design §13.1, "列で階層を見せる一覧の値"); <see langword="null"/> for nothing.
+    /// Gets what gives a column its width from its items and the view's box, whose text style the rows take, in place of
+    /// <see cref="ColumnWidth"/>, for a cascader whose columns fit their texts (design §13.1, "多段の Select（Cascader）"); it runs when
+    /// the column is made and again when what it reads changes, never as the column scrolls or takes the focus. A column whose width
+    /// it gives has no grip. <see langword="null"/> for the widths of <see cref="ColumnWidth"/> and the grips.
     /// </summary>
-    internal Action<Element>? DressColumn { get; init; }
+    internal Func<Handle<UiNode>, IReadOnlyList<T>, float>? FitWidth { get; init; }
+
+    /// <summary>
+    /// Gets what a theme does to each column it shows, a preview's included, from its element and its depth, once when the column is
+    /// made: Fluent's column view draws the line at its right edge (design §13.1, "列で階層を見せる一覧の値"), and Fluent's cascader the
+    /// line before each column but the first; <see langword="null"/> for nothing.
+    /// </summary>
+    internal Action<Element, int>? DressColumn { get; init; }
 }
 
 /// <content>
@@ -183,6 +192,9 @@ public static partial class Primitive
         // "列をまたぐ a11y の入れ子", question 46); default while the row is not made.
         private readonly List<Signal<Element>> _pathRows = [];
 
+        // The view's box, whose text style a column that fits its texts measures them in.
+        private Handle<UiNode> _box;
+
         // The number of the roots the tree's node holds as its count.
         private int _rootCount = -1;
 
@@ -222,8 +234,9 @@ public static partial class Primitive
         public Element Build()
         {
             _ = Effect.Create(Follow);
-            Element box = Row()
-                .Overflow(Overflow.Scroll, Overflow.Visible)
+            Element box = Row();
+            _box = box.Node;
+            box = box.Overflow(Overflow.Scroll, Overflow.Visible)
                 .ScrollState(_scroll)
                 .For(_columns, static c => c.Id, MakeColumn)
                 .ScrollBars(Bars)
@@ -407,9 +420,9 @@ public static partial class Primitive
             return prefix;
         }
 
-        private Element Dressed(Element column)
+        private Element Dressed(Element column, int depth)
         {
-            options.DressColumn?.Invoke(column);
+            options.DressColumn?.Invoke(column, depth);
             return column;
         }
 
@@ -420,7 +433,7 @@ public static partial class Primitive
             float width = WidthAt(depth);
             if (column.Item is { } preview)
             {
-                return Dressed(Row(options.Preview!(preview)).Width(width).MinWidth(width));
+                return Dressed(Row(options.Preview!(preview)).Width(width).MinWidth(width), depth);
             }
 
             var state = new ColumnState(this, depth, column.Items);
@@ -442,32 +455,23 @@ public static partial class Primitive
                 }
             );
 
-            // The grip at the column's right edge: no look of its own, and no node of the accessibility tree.
-            Element grip = Box().Width(ColumnViewGripWidth).Cursor(CursorKind.ResizeEW);
-            tree.SetPartAccessibility(grip.Node, Roles.Excluded);
-            Element element = Row(list, grip)
-                .Width(width)
-                .MinWidth(width)
+            Element element = Row(list)
                 .On(FocusEventKind.FocusIn, EventPhase.Bubble, (in FocusEvent _) =>
                 {
                     _focusedColumn = depth;
                     SetTab(depth);
                 });
-            _ = Dressed(element);
-            Handle<UiNode> gripNode = grip.Node;
-            Handle<UiNode> columnNode = element.Node;
-            _ = grip.On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) =>
-                {
-                    if (e.Button == PointerButton.Left)
-                    {
-                        e.StopPropagation();
-                        e.Capture(new Element(tree, gripNode));
-                        (_dragDepth, _dragColumn, _dragFrom, _dragWidth) = (depth, columnNode, e.Position.X, WidthAt(depth));
-                    }
-                })
-                .On(PointerEventKind.Move, EventPhase.Bubble, DragGrip)
-                .On(PointerEventKind.Up, EventPhase.Bubble, (in PointerEvent _) => _dragDepth = -1)
-                .On(PointerEventKind.Cancel, EventPhase.Bubble, (in PointerEvent _) => _dragDepth = -1);
+            _ = Dressed(element, depth);
+            if (options.FitWidth is { } fit)
+            {
+                FitColumn(element, column.Items, fit);
+            }
+            else
+            {
+                _ = element.Width(width).MinWidth(width);
+                AddGrip(tree, element, depth);
+            }
+
             while (_made.Count <= depth)
             {
                 _made.Add(null);
@@ -486,6 +490,45 @@ public static partial class Primitive
             state.Show(chosen ? keys[depth] : default!, chosen);
             state.Watch();
             return element;
+        }
+
+        // The grip at a column's right edge, whose drag sets the column's width: no look of its own, and no node of the
+        // accessibility tree.
+        private void AddGrip(UiTree tree, Element element, int depth)
+        {
+            Element grip = Box().Width(ColumnViewGripWidth).Cursor(CursorKind.ResizeEW);
+            tree.SetPartAccessibility(grip.Node, Roles.Excluded);
+            tree.AppendChild(element.Node, grip.Node);
+            Handle<UiNode> gripNode = grip.Node;
+            Handle<UiNode> columnNode = element.Node;
+            _ = grip.On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) =>
+                {
+                    if (e.Button == PointerButton.Left)
+                    {
+                        e.StopPropagation();
+                        e.Capture(new Element(tree, gripNode));
+                        (_dragDepth, _dragColumn, _dragFrom, _dragWidth) = (depth, columnNode, e.Position.X, WidthAt(depth));
+                    }
+                })
+                .On(PointerEventKind.Move, EventPhase.Bubble, DragGrip)
+                .On(PointerEventKind.Up, EventPhase.Bubble, (in PointerEvent _) => _dragDepth = -1)
+                .On(PointerEventKind.Cancel, EventPhase.Bubble, (in PointerEvent _) => _dragDepth = -1);
+        }
+
+        // A column's width from its texts, written when it changes: the function reads the items and what else it follows, and
+        // nothing the column's scrolling or focus writes.
+        private void FitColumn(Element element, IReadOnlySignal<IReadOnlyList<T>> items, Func<Handle<UiNode>, IReadOnlyList<T>, float> fit)
+        {
+            float wrote = -1;
+            _ = Effect.Create(() =>
+            {
+                float width = fit(_box, items.Get());
+                if (width != wrote)
+                {
+                    wrote = width;
+                    _ = element.Width(width).MinWidth(width);
+                }
+            });
         }
 
         // A drag of a grip sets its column's width, 100 at least.

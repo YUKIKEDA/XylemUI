@@ -20,7 +20,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     private static readonly Func<Key, Rune> UsKeys = static key => UsKeyboard.UnnamedCharOf(key);
 
     private readonly HeadlessOptions _options;
-    private readonly TestFontProvider _fonts = new();
+    private readonly IFontProvider _fonts;
     private readonly TextContext _text;
 
     // The atlas's one rasterizer, which the atlas leaves to the app that made it (GlyphAtlas.Dispose).
@@ -33,6 +33,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     private readonly UiDispatcher _dispatcher;
     private readonly HeadlessSettings _settings;
     private readonly WindowCore _core;
+    private readonly AppCore _app;
     private readonly HeadlessWindow _window;
     private readonly bool _trackerWasEnabled;
 
@@ -46,6 +47,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     {
         _options = options;
         _dispatcher = HeadlessSession.Dispatcher;
+        _fonts = options.Fonts?.Invoke() ?? new TestFontProvider();
         _text = new TextContext(_fonts);
         _settings = new HeadlessSettings(options);
         _renderer = options.Renderer?.Invoke();
@@ -92,9 +94,13 @@ public sealed class HeadlessApp : IAsyncDisposable
             (_rasterizer as IDisposable)?.Dispose();
             _renderer?.Dispose();
             _text.Dispose();
-            _fonts.Dispose();
+            (_fonts as IDisposable)?.Dispose();
             throw;
         }
+
+        // The app's root scope, which the window's belongs to (design §6.0.1, "Scope の持ち主とアプリの根"); it goes with the app, so
+        // it is no leak of the window either.
+        _app = new AppCore("HeadlessApp");
 
         // Scopes made before the app are not its leaks (AssertNoLeakedScopes). The tracker keeps the scopes it recorded after it is
         // turned off, such as those of an app that was never disposed, so they are read with the tracker on or off (PR #1078).
@@ -233,6 +239,11 @@ public sealed class HeadlessApp : IAsyncDisposable
     /// Gets the tree.
     /// </summary>
     internal UiTree Tree => _core.Tree;
+
+    /// <summary>
+    /// Gets the window's core, for the tests of the developer tools, which join a window by it (design §12.6).
+    /// </summary>
+    internal WindowCore Core => _core;
 
     /// <summary>
     /// Gets the frames.
@@ -435,13 +446,25 @@ public sealed class HeadlessApp : IAsyncDisposable
     }
 
     /// <summary>
+    /// Gets or sets what makes the bridge of an app's accessibility tree when <see cref="AccessibilityTree"/> starts it and it has none:
+    /// the repository's tests check each update there. <see langword="null"/>, no bridge, in an app's tests.
+    /// </summary>
+    internal static Func<AccessibilityTree, IAccessibilityBridge>? MakeBridge { get; set; }
+
+    /// <summary>
     /// Gets the accessibility tree, made and brought up to date with the frame drawn last.
     /// </summary>
     /// <returns>The tree.</returns>
     internal AccessibilityTree AccessibilityTree()
     {
         AccessibilityTree accessibility = Tree.Accessibility;
+        bool made = !accessibility.IsActive;
         accessibility.Start();
+        if (made && accessibility.Bridge is null)
+        {
+            accessibility.Bridge = MakeBridge?.Invoke(accessibility);
+        }
+
         accessibility.Update();
         return accessibility;
     }
@@ -984,13 +1007,20 @@ public sealed class HeadlessApp : IAsyncDisposable
     {
         _disposed = true;
 
-        // The core cancels the frame, disposes the root, then the window and the atlas; the atlas's rasterizer, and the renderer
+        // The app's root scope goes before the window core, as after a desktop app's loop. The core cancels the frame, disposes the root, then the window and the atlas; the atlas's rasterizer, and the renderer
         // behind the target and that made the rasterizer, go after.
         // What the app set on the thread goes back, and what it made is disposed, even when a cleanup of the root throws, so that
         // the next app on the thread reads neither this one's source of the keys' characters nor its scope tracker.
         try
         {
-            _core.Dispose();
+            try
+            {
+                _app.Dispose();
+            }
+            finally
+            {
+                _core.Dispose();
+            }
         }
         finally
         {
@@ -999,7 +1029,7 @@ public sealed class HeadlessApp : IAsyncDisposable
             (_rasterizer as IDisposable)?.Dispose();
             _renderer?.Dispose();
             _text.Dispose();
-            _fonts.Dispose();
+            (_fonts as IDisposable)?.Dispose();
         }
     }
 }

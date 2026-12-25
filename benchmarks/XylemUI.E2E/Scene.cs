@@ -14,7 +14,7 @@ namespace XylemUI.E2E;
 //
 // `hosted` opens the window through the Windows host (row PL1, design §6.0), for the tree scenes (TreeScene): the host's app tier
 // (Win32PlatformApp) opens its window tier (Win32PlatformWindow: the window, its UIA provider, the renderer, the swap chain as the
-// loop's clock, and TSF), and a window core (WindowCore) connects to it, as XylemApp.OpenWindow does. The core draws on the target
+// clock of the window's frames, and TSF), and a window core (WindowCore) connects to it, as XylemApp.OpenWindow does. The core draws on the target
 // the host gives it, which the host makes from its renderer through WrapTarget: a TimingTarget that records when Draw and Present
 // start and end (Issue #928). The window is made hidden, placed, and shown before the core connects; the host made its renderer
 // before it showed, as for an app, whose window shows after its first frame (Issue #907). The hosted scene shapes and draws its
@@ -34,6 +34,10 @@ internal sealed class Scene : IDisposable
     private readonly ScaleMotion _motion = new();
     private readonly TextContext? _text;
     private readonly Win32PlatformApp? _app;
+    private readonly bool _ownsApp;
+
+    // The scene whose window the host is opening: the host's one WrapTarget gives each window's target to its scene.
+    private static Scene? _opening;
 
     public Scene(
         string title,
@@ -41,16 +45,27 @@ internal sealed class Scene : IDisposable
         bool gray = false,
         bool hosted = false,
         TitleBarKind titleBar = TitleBarKind.System,
-        WindowBackdrop backdrop = WindowBackdrop.Solid
+        WindowBackdrop backdrop = WindowBackdrop.Solid,
+        Scene? beside = null
     )
     {
         if (hosted)
         {
             _font = ReadFont();
             _text = new TextContext(new OneFont(_font));
-            _app = new Win32PlatformApp { UseWarp = useWarp, WrapTarget = target => Timing = new TreeScene.TimingTarget(target) };
+            _ownsApp = beside is null;
+            _app = beside?._app ?? new Win32PlatformApp { UseWarp = useWarp, WrapTarget = Wrap };
+            _opening = this;
             Core = new WindowCore(_text, _app.Settings, _app.Clipboard, null, null, null);
-            HostWindow = (Win32PlatformWindow)_app.OpenWindow(Core, title, 800, 600, titleBar, backdrop);
+            var spec = new WindowSpec
+            {
+                Title = title,
+                Width = 800,
+                Height = 600,
+                TitleBar = titleBar,
+                Backdrop = backdrop,
+            };
+            HostWindow = (Win32PlatformWindow)_app.OpenWindow(Core, spec);
             Window = HostWindow.Window;
             Renderer = HostWindow.Renderer;
 
@@ -62,7 +77,8 @@ internal sealed class Scene : IDisposable
                 Window.Accessibility = null;
             }
 
-            MonitorChoice.Place(Window.Handle);
+            Index = beside is null ? 0 : beside.Index + 1;
+            MonitorChoice.Place(Window.Handle, Index);
             Window.Show();
             MonitorChoice.KeepOnTop(Window.Handle);
 
@@ -119,6 +135,13 @@ internal sealed class Scene : IDisposable
     public WindowCore? Core { get; }
 
     public Win32PlatformWindow? HostWindow { get; }
+
+    // How many windows of the host were open before this one: `beside` is the scene opened last.
+    public int Index { get; }
+
+    // The scheduler that runs the window's frames: the host's window has its own (design §6.0.1), whose clock the host set; the plain
+    // scene's is the loop's own, whose clock StartFrameClock sets and StopFrameClock takes back.
+    public Win32FrameScheduler Frames => HostWindow?.Frames ?? Win32MessageLoop.Frames;
 
     public TreeScene.TimingTarget? Timing { get; private set; }
 
@@ -532,13 +555,18 @@ internal sealed class Scene : IDisposable
     {
         if (Core is not null)
         {
-            // The core disposes the host's window (which releases the renderer and gives the loop its timer back) and then the atlas;
-            // the text tools and the host go after it, in XylemApp.Run's order.
+            // The core disposes the host's window (which leaves the loop's wait and releases the renderer) and then the atlas;
+            // the text tools and the host go after it, in XylemApp.Run's order; a scene made beside another uses
+            // that one's host, which the first scene disposes last.
             Core.Dispose();
             _text!.Dispose();
             _shaper.Dispose();
             _font.Dispose();
-            _app!.Dispose();
+            if (_ownsApp)
+            {
+                _app!.Dispose();
+            }
+
             return;
         }
 
@@ -548,6 +576,13 @@ internal sealed class Scene : IDisposable
         _font.Dispose();
         Window.Dispose();
     }
+
+    public void StartFrameClock() =>
+        Win32MessageLoop.SetFrameClock(Renderer.FrameLatencyWaitableObject, Renderer.TryReadLastRefresh, Renderer.RefreshRate);
+
+    public static void StopFrameClock() => Win32MessageLoop.SetFrameClock(0);
+
+    private static TreeScene.TimingTarget Wrap(IRenderTarget target) => _opening!.Timing = new TreeScene.TimingTarget(target);
 
     // The scene's one font for every text of the tree scenes.
     private sealed class OneFont(Font font) : IFontProvider

@@ -467,3 +467,15 @@ enter | TabOverviewGrid | taboverview::Select
 delete | TabOverviewGrid | taboverview::CloseTab
 enter | ShortcutInput | shortcut_input::StartRecording
 delete | ShortcutInput | shortcut_input::ClearKeystrokes
+left | ListBox && datagrid | datagrid::PreviousCell
+right | ListBox && datagrid | datagrid::NextCell
+home | ListBox && datagrid | datagrid::FirstCell
+end | ListBox && datagrid | datagrid::LastCell
+shift-home | ListBox && datagrid | datagrid::FirstCell
+shift-end | ListBox && datagrid | datagrid::LastCell
+ctrl-left | ListBox && datagrid | datagrid::FirstCell
+ctrl-right | ListBox && datagrid | datagrid::LastCell
+ctrl-home | ListBox && datagrid | list::SelectFirst Extend=False,Keep=False
+ctrl-end | ListBox && datagrid | list::SelectLast Extend=False,Keep=False
+ctrl-shift-home | ListBox && datagrid | list::SelectFirst Extend=True,Keep=False
+ctrl-shift-end | ListBox && datagrid | list::SelectLast Extend=True,Keep=False

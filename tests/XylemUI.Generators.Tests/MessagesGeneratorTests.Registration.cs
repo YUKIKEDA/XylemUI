@@ -354,7 +354,7 @@ public sealed partial class MessagesGeneratorTests
         string zh = translations.Sources["Lib.LibStrings.Zh.g.cs"];
         string zhTW = translations.Sources["Lib.LibStrings.ZhTW.g.cs"];
         Assert.Equal(
-            "public class LibStringsZh : LibStrings; protected LibStringsZh(global::XylemUI.LocaleData tables) : base(tables)",
+            "public partial class LibStringsZh : LibStrings; protected LibStringsZh(global::XylemUI.LocaleData tables) : base(tables)",
             Shape(zh, "LibStringsZh")
         );
         Assert.Contains(
@@ -363,13 +363,13 @@ public sealed partial class MessagesGeneratorTests
             StringComparison.Ordinal
         );
         Assert.Equal(
-            "public class LibStringsZhTW : LibStringsZh; protected LibStringsZhTW(global::XylemUI.LocaleData tables) : base(tables)",
+            "public partial class LibStringsZhTW : LibStringsZh; protected LibStringsZhTW(global::XylemUI.LocaleData tables) : base(tables)",
             Shape(zhTW, "LibStringsZhTW")
         );
         Assert.Contains("this.Tables.DecimalFormat.Of(bytes)", zhTW, StringComparison.Ordinal);
         Assert.DoesNotContain("own0", zhTW, StringComparison.Ordinal);
         Assert.Equal(
-            "public class LibStringsEnGB : LibStrings; protected LibStringsEnGB(global::XylemUI.LocaleData tables) : base(tables)",
+            "public partial class LibStringsEnGB : LibStrings; protected LibStringsEnGB(global::XylemUI.LocaleData tables) : base(tables)",
             Shape(translations.Sources["Lib.LibStrings.EnGB.g.cs"], "LibStringsEnGB")
         );
         string named = translations.Sources["XylemUI.MessageBundles.g.cs"];

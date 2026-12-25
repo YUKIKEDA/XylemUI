@@ -71,8 +71,22 @@ public static class Scope
     {
         ArgumentNullException.ThrowIfNull(body);
         UiThread.VerifyAccess();
+        return CreateUnder(CurrentRef, body, owner);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="body"/> in a new scope under <paramref name="parent"/>, not under the current scope: an app's root,
+    /// which has none, and a window's, which belongs to the app wherever the window was opened from (design §6.0.1).
+    /// </summary>
+    /// <param name="parent">The parent's handle in the arena; none for a scope with no parent.</param>
+    /// <param name="body">The code whose effects, scopes, and cleanups belong to the new scope.</param>
+    /// <param name="owner">The name <see cref="ScopeTracker"/> shows for the scope.</param>
+    /// <returns>The scope.</returns>
+    /// <exception cref="InvalidOperationException">A computed value is computing.</exception>
+    internal static ScopeHandle CreateUnder(ScopeRef parent, Action body, string owner)
+    {
         VerifyNotInComputed();
-        ScopeRef scope = Allocate(CurrentRef, null, owner);
+        ScopeRef scope = Allocate(parent, null, owner);
         ScopeRef previous = CurrentRef;
         CurrentRef = scope;
         try
@@ -509,8 +523,8 @@ public static class Scope
     private static ScopeRef Allocate(ScopeRef parent, Effect? effect, string owner)
     {
         // A parent that is gone (an effect that disposed itself while it runs) or being disposed takes no new children: what is
-        // made then belongs to nothing. So does an effect made with no current scope. A scope made with no current scope is a
-        // root (a window's), which belongs to itself.
+        // made then belongs to nothing. So does an effect made with no current scope. A scope made with no parent is a root (an
+        // app's, or that of a window with no app, in a test), which belongs to itself.
         bool unowned = parent.IsNone && effect is not null;
         if (!parent.IsNone && (!Scopes.IsAlive(parent) || Scopes.GetRef(parent).Disposing))
         {
@@ -546,6 +560,13 @@ public static class Scope
         if (ScopeTracker.IsEnabled)
         {
             Scopes.GetRef(scope).TrackerId = ScopeTracker.Add(owner, effect is not null, !parent.IsNone);
+        }
+
+        // The key a hot reload finds the scope's signals by (design §2.13); an effect's scope has none. A NativeAOT publish leaves
+        // this out (KeptSignals.IsActive is false there).
+        if (KeptSignals.IsActive && effect is null)
+        {
+            HotReloadKeys.Made(scope, parent, owner);
         }
 
         return scope;
@@ -586,6 +607,11 @@ public static class Scope
         if (final.TrackerId != 0)
         {
             ScopeTracker.Remove(final.TrackerId);
+        }
+
+        if (KeptSignals.IsActive)
+        {
+            HotReloadKeys.Freed(scope);
         }
 
         Scopes.Free(scope);
