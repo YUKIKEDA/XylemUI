@@ -324,6 +324,9 @@
 //   font-fallback [splits]     the font fallback of a line: the first split, a split again, one match, the bytes (row F1)
 //   dependency-order [sets]    an effect that alternates the order it reads two computed chains of 1, 10, 100
 //   scope-cost                 ADR 0001: four ways to hold cleanups, and scopes rebuilt each frame
+//   startup-draw [runs]        the start with no window: launch to the first frame drawn in a texture on the hardware, and the
+//                              first frame with a clip after it (StartupDraw.cs)
+//   startup-draw-child         the child of startup-draw
 //   startup-child [--idle]     the child of startup and idle
 //   app [--static] [--period ms]  the scene as an app, animated (at most one frame per period) or drawn once, for `external`;
 //                              the space key switches its marker's color (for `input-latency`); --tree draws it from a UI tree with
@@ -456,6 +459,8 @@ return SceneErrors.Finish(
     {
         "startup" => Startup.Launch(Number(1, 10), Scopes()),
         "startup-child" => Startup.Child(idle: args.Contains("--idle"), gray: args.Contains("--gray"), scopes: Scopes()),
+        "startup-draw" => StartupDraw.Launch(Number(1, 10)),
+        "startup-draw-child" => StartupDraw.Child(),
         "idle" => Startup.Idle(Number(1, 3), gray: args.Contains("--gray")),
         "startup-check" => Startup.Check(Number(1, 5)),
         "frames" when Option("--windows", 0) is int windows and > 0 => StaThread.Run(() =>
