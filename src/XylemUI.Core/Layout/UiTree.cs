@@ -1185,6 +1185,34 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Moves a point in a node's parent's border box to the coordinates of the node's box and its siblings': the inverse of
+    /// <see cref="IntoParent"/>, which a scroll container's zoom and scroll position are taken back from, except for a pinned child.
+    /// </summary>
+    /// <param name="node">A live node.</param>
+    /// <param name="point">The point in the parent's border box.</param>
+    /// <returns>The point in the coordinates of the node's box.</returns>
+    internal Vector2 FromParent(NodeHandle node, Vector2 point)
+    {
+        ref UiNode n = ref Nodes.GetRef(node);
+        NodeHandle parent = n.Parent;
+        if (parent.IsNone || n.Layout.Style.Pinned || !Nodes.GetRef(parent).Layout.Style.IsScrollContainer || ScrollStateOf(parent) is not { } state)
+        {
+            return point;
+        }
+
+        Vector2 offset = state.OffsetValue;
+        float zoom = state.ZoomValue;
+        if (zoom == 1)
+        {
+            return point + offset;
+        }
+
+        Edges border = Nodes.GetRef(parent).Layout.Border;
+        var start = new Vector2(border.Left, border.Top);
+        return start + ((point - start + offset - state.ZoomShift) / zoom);
+    }
+
+    /// <summary>
     /// Makes a vertical wheel move a snapping container that scrolls only across (<see cref="SnapPoints.WheelAcross"/>).
     /// </summary>
     /// <param name="node">The container, given a snap by <see cref="SetScrollSnap"/>.</param>

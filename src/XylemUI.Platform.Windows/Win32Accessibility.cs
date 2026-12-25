@@ -1241,11 +1241,11 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
 
         // A box that zooms scales its children too (design §7, "Gestures"): its own bounds take the scale back.
         Vector2 offset = node.ChildOffset + node.ChildShift;
-        double scale = node.ChildScale;
-        AccessKit.NodeSetTransform(made, new AccessKit.Affine(scale, 0, 0, scale, bounds.X + offset.X, bounds.Y + offset.Y));
+        double zoom = node.ChildScale;
+        AccessKit.NodeSetTransform(made, new AccessKit.Affine(zoom, 0, 0, zoom, bounds.X + offset.X, bounds.Y + offset.Y));
         AccessKit.NodeSetBounds(
             made,
-            new AccessKit.Rect(-offset.X / scale, -offset.Y / scale, (bounds.Width - offset.X) / scale, (bounds.Height - offset.Y) / scale)
+            new AccessKit.Rect(-offset.X / zoom, -offset.Y / zoom, (bounds.Width - offset.X) / zoom, (bounds.Height - offset.Y) / zoom)
         );
     }
 

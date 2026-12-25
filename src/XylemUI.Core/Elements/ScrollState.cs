@@ -19,6 +19,12 @@ public sealed class ScrollState : IScrollable
     private readonly Signal<float> _zoom = Signal.Create(1f);
     private bool _hasRange;
 
+    // A ZoomTo before the box's first layout, which has no viewport and no range yet: the factor is set, and the position is found
+    // at the first range, from the factor before and the center (the middle of the viewport when null).
+    private bool _zoomOwed;
+    private float _zoomOwedFrom = 1;
+    private Vector2? _zoomOwedCenter;
+
     // The largest position the last layout gave at a factor of 1, and the content's size at 1 (that plus the viewport): the range
     // of another factor is found from them with no layout (design §7, "Gestures", the box's zoom).
     private Vector2 _layoutMax;
@@ -149,7 +155,8 @@ public sealed class ScrollState : IScrollable
     /// <summary>
     /// Zooms the content to a factor at once, with no animation (decision 19), kept from the box's minimum to its maximum, so that
     /// the point of the content under <paramref name="center"/> stays under it; the position is kept in the new range.
-    /// <see cref="Scrolled"/> tells <see cref="ScrollSource.App"/> when the position changed. A box without
+    /// <see cref="Scrolled"/> tells <see cref="ScrollSource.App"/> when the position changed. Before the box's first layout, the
+    /// factor changes at once, and the position is found when the layout gives the viewport. A box without
     /// <see cref="ElementExtensions.Zoom"/>, or a state not attached, keeps the factor 1.
     /// </summary>
     /// <param name="factor">The factor, a finite number above 0.</param>
@@ -168,6 +175,20 @@ public sealed class ScrollState : IScrollable
         if (center is { } point && (float.IsNaN(point.X) || float.IsNaN(point.Y)))
         {
             throw new ArgumentOutOfRangeException(nameof(center), point, "The center's coordinates are numbers.");
+        }
+
+        if (!_hasRange && Tree is { } tree && tree.ZoomRangeOf(Node) is { } range)
+        {
+            if (!_zoomOwed)
+            {
+                _zoomOwed = true;
+                _zoomOwedFrom = _zoom.Peek();
+            }
+
+            _zoomOwedCenter = center;
+            _zoom.Set(Math.Clamp(factor, range.Minimum, range.Maximum));
+            Invalidation.Invalidate(tree, Node, ChangeKind.TransformProp);
+            return;
         }
 
         Size viewport = _viewport.Peek();
@@ -341,6 +362,7 @@ public sealed class ScrollState : IScrollable
     {
         Tree = null;
         Node = default;
+        _zoomOwed = false;
 
         // Not attached, it has no range: a position is only kept at 0 or more until the next node's range (ScrollTo).
         _hasRange = false;
@@ -401,7 +423,19 @@ public sealed class ScrollState : IScrollable
         _layoutMax = maxOffset;
         _extent = extent;
         _viewport.Set(viewport);
+        if (!_zoomOwed)
+        {
+            PublishZoomedRange();
+            return;
+        }
+
+        // The point of the content under the center at the factor before, with the position the app set before the layout, which
+        // the factor now keeps there.
+        _zoomOwed = false;
+        Vector2 center = _zoomOwedCenter ?? new Vector2(viewport.Width * 0.5f, viewport.Height * 0.5f);
+        Vector2 point = (center + _offset.Peek()) / _zoomOwedFrom;
         PublishZoomedRange();
+        _ = ZoomKeeping(_zoom.Peek(), point, center, ScrollSource.App);
     }
 
     // Writes the range of the zoomed content, the content's size times the factor less the viewport and at least 0 (at 1, the
