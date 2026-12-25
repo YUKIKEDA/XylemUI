@@ -84,6 +84,16 @@ public static partial class Primitive
     internal static DateOnly ScheduleDate(DateOnly from, int days) =>
         DateOnly.FromDayNumber(Math.Clamp(from.DayNumber + days, DateOnly.MinValue.DayNumber, DateOnly.MaxValue.DayNumber));
 
+    /// <summary>
+    /// Returns the function that reads today on the window's clock.
+    /// </summary>
+    /// <returns>The function, which may be called after the build.</returns>
+    internal static Func<DateOnly> ScheduleClock()
+    {
+        UiTree tree = UiTree.Current!;
+        return () => DateOnly.FromDateTime(tree.Time.GetLocalNow().DateTime);
+    }
+
     // Whether a day is of the locale's weekend.
     private static bool IsWeekend(DayOfWeek day, LocaleData locale)
     {
@@ -467,7 +477,7 @@ public static partial class Primitive
                 )
             )
                 ?? Elements.Text(() => TitleOf(appointment.Get()));
-            Element box = Box(content).Focusable();
+            Element box = Row(content.FlexGrow(1).MinWidth(0)).Focusable();
             Tell(box, SchedulePart.Appointment);
             _ = Effect.Create(() =>
                 _tree.SetPartAccessibility(

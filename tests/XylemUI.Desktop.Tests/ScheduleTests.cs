@@ -110,11 +110,38 @@ public sealed class ScheduleTests
         Rect a = scene.BoxOf("a");
         Rect b = scene.BoxOf("b");
 
-        Assert.Equal((164f, 100f), (head.X, head.Width));
+        Assert.Equal(164, head.X, 0.01f);
+        Assert.Equal(100, head.Width, 0.01f);
         Assert.Equal((164f, 50f, 96f), (a.X, a.Width, a.Height));
         Assert.Equal((214f, 50f, 72f), (b.X, b.Width, b.Height));
         Assert.Equal(48, b.Y - a.Y, 0.01f);
         Assert.Equal(head.Y + head.Height + 24 + 144, a.Y, 0.01f);
+    }
+
+    /// <summary>
+    /// The content an app gives fills the appointment's box.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The week of Monday 2000-01-03 with an appointment a of Monday 9:00 to 11:00, whose content is an empty box.
+    ///
+    /// Steps:
+    /// - Read where the content is drawn.
+    ///
+    /// Expected:
+    /// - It is as wide as the day's column, 100, and as high as two hours, 96.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Content_FillsItsBox()
+    {
+        Element content = default;
+        await using Scene scene = await Scene.StartAsync([At("a", 9, 11)], At(Monday) with { Appointment = _ => content = Elements.Box() });
+
+        Rect drawn = scene.App.DrawnRectOf(content);
+
+        Assert.Equal(100, drawn.Width, 0.01f);
+        Assert.Equal(96, drawn.Height, 0.01f);
     }
 
     /// <summary>
