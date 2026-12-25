@@ -189,6 +189,41 @@ public sealed class TimePickerTests
     }
 
     /// <summary>
+    /// Assistive technology that asks to bring a row of a column into view (UIA's ScrollIntoView) chooses no time, as in the date
+    /// picker (design §3.4, "行を使い回す列"; Issue #1934).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 10:30, open: the columns of the hour, the minute, and AM and PM.
+    ///
+    /// Steps:
+    /// - In each column, ten times, bring the first row into view, then the last; settle each time. Read the columns' chosen rows.
+    ///
+    /// Expected:
+    /// - 10, 30, AM.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RowsBroughtIntoViewFromOutside_KeepTheValue()
+    {
+        Signal<TimeOnly?> value = Signal.Create<TimeOnly?>(new TimeOnly(10, 30));
+        await using Scene scene = await Scene.StartAsync(() => TimePicker(value));
+        scene.Open(scene.App.FindByRole(SemanticsRole.Group)[0]);
+
+        foreach (Element column in scene.Columns())
+        {
+            for (int i = 0; i < 20; i++)
+            {
+                NodeHandle row = i < 10 ? scene.App.Tree.Nodes.GetRef(column.Node).FirstChild : scene.App.Tree.Nodes.GetRef(column.Node).LastChild;
+                scene.App.Tree.Focus.BringIntoView(row);
+                _ = scene.App.PumpAndSettle();
+            }
+        }
+
+        Assert.Equal(["10", "30", "AM"], scene.Chosen());
+    }
+
+    /// <summary>
     /// A column turned on and on goes round its positions: near the end of the 100 copies of its items it moves back to the middle,
     /// and each step still shows the next item in another row, also where the rows made are no whole copies of the items (design §3.4,
     /// "行を使い回す列").

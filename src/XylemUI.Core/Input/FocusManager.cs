@@ -494,7 +494,8 @@ internal sealed class FocusManager
 
     /// <summary>
     /// Asks the next frame to scroll a node into view, whether it has the focus or not, as <see cref="RevealPending"/> scrolls the
-    /// focused node: assistive technology's ScrollIntoView (design §4.4.1, "States and actions").
+    /// focused node: assistive technology's ScrollIntoView (design §4.4.1, "States and actions"). A list whose position is a value
+    /// (<see cref="IVirtualHost.PositionIsValue"/>) does not scroll for a row.
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="center">Whether a node larger than a viewport shows its center there by the least move, and not its start: the
@@ -550,6 +551,16 @@ internal sealed class FocusManager
             Overflow x = layout.Style.OverflowX;
             Overflow y = layout.Style.OverflowY;
             Vector2 origin = new(layout.Rect.X, layout.Rect.Y);
+
+            // A row of a rolling column: scrolling the column would choose another value, so the column stays and is itself brought
+            // into view by the containers around it. A screen reader that walks the rows past the ends asked for each of them, and the
+            // year went from 2000 to 1990 (Issue #1934). The developer tools press the row next, which chooses it (center).
+            if (!center && Tree.VirtualHostOf(parent) is { PositionIsValue: true })
+            {
+                start = origin;
+                size = new Vector2(layout.Rect.Width, layout.Rect.Height);
+                continue;
+            }
 
             // A pinned child does not move with its container's content: the container is not scrolled for it (design §13.1).
             if ((x >= Overflow.Hidden || y >= Overflow.Hidden) && !Tree.Nodes.GetRef(below).Layout.Style.Pinned)
