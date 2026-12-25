@@ -14,10 +14,11 @@ public static partial class Primitive
 
     /// <summary>
     /// Makes a schedule (design §13.1, "予定表"): the heads of the days, a row of the all-day appointments, and a grid of the hours
-    /// that scrolls, with the appointments of a day side by side where they overlap. A press selects an appointment, or moves the
+    /// that scrolls, with the appointments of a day side by side where they overlap; or the six weeks of a month, each day with the lines
+    /// it has room for and a button that opens all of the day's where some are left out. A press selects an appointment, or moves the
     /// slot to a free time; the arrows move from the slot or the appointment that has the focus, and Page Up and Page Down show the
     /// days before and after. Tab stops at one appointment and at the slot. Give it a height: the grid of the hours takes what the
-    /// heads and the all-day row leave.
+    /// heads and the all-day row leave, and the weeks of a month share it equally.
     /// </summary>
     /// <typeparam name="TKey">The type of an appointment's key.</typeparam>
     /// <param name="appointments">Returns the appointments of the days shown, the first and the last included; those outside are left
@@ -59,8 +60,12 @@ public static partial class Primitive
     /// <returns>The days, at least one.</returns>
     internal static IReadOnlyList<DateOnly> ScheduleDates(ScheduleView view, DateOnly date, DayOfWeek? firstDay, LocaleData locale)
     {
-        int count = view.Step;
-        int first = view.IsWeek ? date.DayNumber - (((int)date.DayOfWeek - (int)(firstDay ?? locale.FirstDayOfWeek) + 7) % 7) : date.DayNumber;
+        int count = view.IsMonth ? 42 : view.Step;
+        date = view.IsMonth ? new DateOnly(date.Year, date.Month, 1) : date;
+        int first =
+            view.IsMonth || view.IsWeek
+                ? date.DayNumber - (((int)date.DayOfWeek - (int)(firstDay ?? locale.FirstDayOfWeek) + 7) % 7)
+                : date.DayNumber;
         first = Math.Clamp(first, DateOnly.MinValue.DayNumber, DateOnly.MaxValue.DayNumber - count + 1);
         var dates = new List<DateOnly>(count);
         for (int i = 0; i < count; i++)
@@ -112,8 +117,8 @@ public static partial class Primitive
         return wait > TimeSpan.Zero ? wait : TimeSpan.FromSeconds(1);
     }
 
-    // One schedule: the days shown, the places of their appointments, the slot, and the clock.
-    private sealed class ScheduleState<TKey>
+    // One schedule: the days shown, the places of their appointments, the slot, and the clock. Its month is in ScheduleMonth.cs.
+    private sealed partial class ScheduleState<TKey>
         where TKey : notnull
     {
         private const int DayMinutes = 24 * 60;
@@ -178,8 +183,12 @@ public static partial class Primitive
             _selected = options.Selected ?? Signal.Create<Appointment<TKey>?>(null);
             _slotDate = Signal.Create(_today.Peek());
             _slotIndex = Signal.Create(MinuteOf(options.InitialTime) / options.SlotMinutes);
+            _isMonth = Computed.Create(() => _view.Get().IsMonth);
             _dates = Computed.Create(DatesShown, SameDates);
             _layout = Computed.Create(Place);
+            _month = Computed.Create(PlaceMonth);
+            _lines = Computed.Create(LinesOfADay);
+            _fit = Computed.Create(() => _month.Get().Fit(_lines.Get()));
         }
 
         private bool Use24 => _use24?.Get() ?? false;
@@ -187,25 +196,34 @@ public static partial class Primitive
         public Element Build()
         {
             // The first call throws the app's mistake to the caller; a later one goes to ErrorReporting.
-            _ = _layout.Get();
-            Element header = Header();
-            Element allDay = AllDayRow();
-            Element body = Body();
-            Element root = Column(header, allDay, body);
+            _ = _isMonth.Get() ? _month.Get().Dates : _layout.Get().Dates;
+            Element root = Column(Show(_isMonth, MonthGrid, DaysGrid));
             _root = root.Node;
             _ = Effect.Create(DescribeRoot);
-            _ = Effect.Create(SyncStop);
             StartClock();
             return root.PartKeyContext(PrimitiveKeyBindings.ScheduleContext)
                 .OnActionsOf<ScheduleAction>(Act)
                 .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn);
         }
 
+        private Element DaysGrid()
+        {
+            Element grid = Column(Header(), AllDayRow(), Body());
+            _ = Effect.Create(SyncStop);
+            return grid.FlexGrow(1).FlexShrink(1).FlexBasis(0).MinHeight(0);
+        }
+
         private static int MinuteOf(DateTime time) => (time.Hour * 60) + time.Minute;
 
         private static int MinuteOf(TimeOnly time) => (time.Hour * 60) + time.Minute;
 
-        private IReadOnlyList<DateOnly> DatesShown() => ScheduleDates(_view.Get(), _date.Get(), _options.FirstDayOfWeek, _locale.Get());
+        // It reads _isMonth and not the view alone, so that what reads the days is deeper than the switch of the grids, which then runs
+        // first: the grid that goes never makes the days of the one that comes.
+        private IReadOnlyList<DateOnly> DatesShown()
+        {
+            ScheduleView view = _isMonth.Get() ? ScheduleView.Month : _view.Get();
+            return ScheduleDates(view, _date.Get(), _options.FirstDayOfWeek, _locale.Get());
+        }
 
         private ScheduleLayout<TKey> Place()
         {
@@ -328,7 +346,12 @@ public static partial class Primitive
                 int day = IndexOf(layout.Dates, date);
                 return [.. layout.AllDay.Where(segment => Covers(segment, day))];
             });
-            Element list = Column().For(all, static segment => segment.Appointment.Key, HiddenItem);
+            return PopupList(date, all);
+        }
+
+        private Element PopupList(DateOnly date, IReadOnlySignal<IReadOnlyList<ScheduleSegment<TKey>>> all)
+        {
+            Element list = Column().For(all, KeyOf, HiddenItem);
             _tree.SetPartAccessibility(
                 list.Node,
                 new AccessibilityInfo
@@ -343,9 +366,12 @@ public static partial class Primitive
 
         private Element HiddenItem(IReadOnlySignal<ScheduleSegment<TKey>> segment)
         {
-            Element item = Content(segment, allDay: true, out _);
+            Element item = Content(segment, allDay: segment.Get().End == 0, out _);
             return WithButtonKeys(item.Height(_dress.AllDayHeight).OnClick(() => _selected.Set(segment.Get().Appointment)), acceptsEnter: true);
         }
+
+        // What an element of a list stands for: an appointment that turns from a band into a line has another look.
+        private static (TKey Key, bool IsLine) KeyOf(ScheduleSegment<TKey> segment) => (segment.Appointment.Key, segment.End > 0);
 
         private static bool Covers(in ScheduleSegment<TKey> segment, int day) => day >= segment.Day && day < segment.Day + segment.Days;
 
@@ -423,8 +449,22 @@ public static partial class Primitive
             return column;
         }
 
-        // An appointment's box at its place, which takes the focus and the press.
-        private Element AppointmentBox(IReadOnlySignal<ScheduleSegment<TKey>> segment, bool allDay)
+        private Element AppointmentBox(IReadOnlySignal<ScheduleSegment<TKey>> segment, bool allDay) => AppointmentBox(segment, allDay, (node, at) =>
+            {
+                if (allDay)
+                {
+                    float days = _dates.Get().Count;
+                    SetLine(node, at.Day / days, at.Days / days, at.Lane * _dress.AllDayHeight, _dress.AllDayHeight);
+                }
+                else
+                {
+                    float width = 1f / at.Lanes;
+                    SetPlace(node, at.Lane * width, at.Start / DayMinutes, width, (at.End - at.Start) / DayMinutes);
+                }
+            });
+
+        // An appointment's box where a function places it, which takes the focus and the press.
+        private Element AppointmentBox(IReadOnlySignal<ScheduleSegment<TKey>> segment, bool allDay, Action<NodeHandle, ScheduleSegment<TKey>> place)
         {
             Element box = Content(segment, allDay, out Computed<bool> isSelected).TabStop(false);
             NodeHandle node = box.Node;
@@ -433,22 +473,7 @@ public static partial class Primitive
             {
                 ScheduleSegment<TKey> at = segment.Get();
                 _boxes[node] = at;
-                if (allDay)
-                {
-                    float days = _dates.Get().Count;
-                    var inset = new EdgeInsets<LengthPercentageAuto>(
-                        LengthPercentageAuto.Percent(at.Day / days),
-                        LengthPercentageAuto.Px(at.Lane * _dress.AllDayHeight),
-                        LengthPercentageAuto.Auto,
-                        LengthPercentageAuto.Auto
-                    );
-                    SetPlace(node, inset, Length.Percent(at.Days / days), Length.Px(_dress.AllDayHeight));
-                }
-                else
-                {
-                    float width = 1f / at.Lanes;
-                    SetPlace(node, at.Lane * width, at.Start / DayMinutes, width, (at.End - at.Start) / DayMinutes);
-                }
+                place(node, at);
             });
             _ = Effect.Create(() => _tree.SetPseudoState(node, PseudoState.Selected, isSelected.Get()));
             return box.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
@@ -475,6 +500,9 @@ public static partial class Primitive
                     Computed.Create(() => segment.Get().ContinuesBefore),
                     Computed.Create(() => segment.Get().ContinuesAfter)
                 )
+                {
+                    InMonth = _view.Peek().IsMonth,
+                }
             )
                 ?? Elements.Text(() => TitleOf(appointment.Get()));
             Element box = Row(content.FlexGrow(1).MinWidth(0)).Focusable();
@@ -553,6 +581,20 @@ public static partial class Primitive
                 Length.Percent(height)
             );
 
+        // Puts a node at fractions of its parent's width, a number of pixels under its top.
+        private void SetLine(NodeHandle node, float left, float width, float top, float height) =>
+            SetPlace(
+                node,
+                new EdgeInsets<LengthPercentageAuto>(
+                    LengthPercentageAuto.Percent(left),
+                    LengthPercentageAuto.Px(top),
+                    LengthPercentageAuto.Auto,
+                    LengthPercentageAuto.Auto
+                ),
+                Length.Percent(width),
+                Length.Px(height)
+            );
+
         private void SetPlace(NodeHandle node, EdgeInsets<LengthPercentageAuto> inset, Length width, Length height)
         {
             LayoutStyle style = _tree.Nodes.GetRef(node).Layout.Style;
@@ -563,10 +605,7 @@ public static partial class Primitive
         private void DescribeRoot()
         {
             IReadOnlyList<DateOnly> dates = _dates.Get();
-            string name =
-                dates.Count == 1
-                    ? Format("yMMMMEEEEd", dates[0])
-                    : DateFormatter.FromSkeleton(_locale.Get(), "yMMMMd", use24HourFormat: false).OfRange(dates[0], dates[^1]).ToString();
+            string name = ScheduleTitle(_view.Get(), _date.Get(), dates, _locale.Get(), "yMMMMEEEEd");
             _tree.SetPartAccessibility(
                 _root,
                 new AccessibilityInfo
@@ -674,7 +713,7 @@ public static partial class Primitive
 
         private void SetStop(NodeHandle node)
         {
-            if (_stop != node && _boxes.ContainsKey(_stop))
+            if (_stop != node && _tree.Nodes.IsAlive(_stop))
             {
                 _tree.SetTabStop(_stop, false);
             }
@@ -689,7 +728,11 @@ public static partial class Primitive
         private void Act(in ActionEvent<ScheduleAction> e)
         {
             ScheduleStep step = e.Action.Step;
-            if (e.TargetNode == _slot)
+            if (_view.Peek().IsMonth)
+            {
+                ActInMonth(e);
+            }
+            else if (e.TargetNode == _slot)
             {
                 MoveSlot(step);
             }
@@ -887,7 +930,7 @@ public static partial class Primitive
             var today = DateOnly.FromDateTime(now);
             _today.Set(today);
             _minute.Set(MinuteOf(now));
-            bool shown = _options.ShowNow && IndexOf(_dates.Get(), today) >= 0;
+            bool shown = _options.ShowNow && !_view.Peek().IsMonth && IndexOf(_dates.Get(), today) >= 0;
             TimeSpan wait = shown ? TimeSpan.FromTicks(TimeSpan.TicksPerMinute - (now.Ticks % TimeSpan.TicksPerMinute)) : UntilMidnight(time);
             _ = _clock?.Change(wait, Timeout.InfiniteTimeSpan);
         }

@@ -15,20 +15,29 @@ namespace XylemUI.E2E;
 // (it is shown and hidden), the frame that shows the week after and before, each with as many appointments, and the frame of a wheel
 // of 48 over the hours. Each is timed in four stages, as the scene calendar does: the input, the materialization and the layout
 // pass, the accessibility tree's update (with --a11y-tree, the tree alone, handed to no adapter), and the rest of the frame, with
-// the most bytes each stage allocates. A step that asked for no appointments, or did not move the hours, throws.
+// the most bytes each stage allocates. With --month, the month of January 2000 with N appointments over its 42 days (row SC3): the
+// frame that makes it, the frame that shows February or January again, and the frame of a height that leaves room for a line less or
+// more. A step that asked for no appointments, or did not move the hours, throws.
 internal static class ScheduleCost
 {
     private static readonly DateOnly Sunday = new(2000, 1, 2);
 
-    public static int Run(int appointments, bool a11yTree)
+    public static int Run(int appointments, bool a11yTree, bool month)
     {
         UiThread.Initialize();
-        using var report = new Report(a11yTree ? "schedule-a11y-tree" : "schedule");
+        using var report = new Report((month ? "schedule-month" : "schedule") + (a11yTree ? "-a11y-tree" : string.Empty));
         report.Number("appointments", appointments);
         foreach ((bool fluent, string name) in new[] { (false, "plain_"), (true, "fluent_") })
         {
-            using var scene = new ScheduleScene(fluent, a11yTree, appointments);
+            using var scene = new ScheduleScene(fluent, a11yTree, appointments, month);
             scene.MeasureOpen(report, name + "open_");
+            if (month)
+            {
+                scene.MeasureMonth(report, name + "month_");
+                scene.MeasureHeight(report, name + "height_");
+                continue;
+            }
+
             scene.MeasureWeek(report, name + "week_");
             scene.MeasureWheel(report, name + "wheel_");
         }
@@ -60,23 +69,28 @@ internal static class ScheduleCost
         private readonly int _appointments;
         private readonly Signal<bool> _shown = Signal.Create(true);
         private readonly Signal<DateOnly> _date = Signal.Create(Sunday);
+        private readonly Signal<float> _height = Signal.Create(640f);
         private int _made;
 
-        public ScheduleScene(bool fluent, bool a11y, int appointments)
+        public ScheduleScene(bool fluent, bool a11y, int appointments, bool month)
         {
             (_a11y, _appointments) = (a11y, appointments);
             _tree = new UiTree(new TextContext(_fonts));
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
-            var options = new ScheduleOptions<int> { Date = _date };
+            var options = new ScheduleOptions<int> { Date = _date, View = Signal.Create(month ? ScheduleView.Month : ScheduleView.Week) };
             UiTree.Current = _tree;
             try
             {
                 _scope = Scope.Create(() =>
                 {
-                    Element Window() =>
-                        Show(_shown, () => (fluent ? Fluent.Schedule(Week, options) : Primitive.Schedule(Week, options)).Width(960).Height(640));
+                    Element Window() => Show(_shown, () =>
+                        {
+                            Element schedule = fluent ? Fluent.Schedule(Week, options) : Primitive.Schedule(Week, options);
+                            _ = Effect.Create(() => schedule.Height(_height.Get()));
+                            return schedule.Width(960);
+                        });
 
                     Signal<FluentTheme> theme = Signal.Create(FluentTheme.Create(ThemeVariant.Light, Density.Standard, null));
                     Element Themed() => fluent ? FluentTheme.Current.Provide(theme, Window) : Window();
@@ -122,6 +136,29 @@ internal static class ScheduleCost
             });
         }
 
+        // The frame that shows February, or January again.
+        public void MeasureMonth(Report report, string prefix)
+        {
+            int month = 0;
+            Measure(report, prefix, samples: 31, sample =>
+            {
+                int made = _made;
+                month = 1 - month;
+                Stage stage = Time(() => _date.Set(Sunday.AddMonths(month)));
+                Require(_made >= made + _appointments, "The other month was not made.");
+                return stage;
+            });
+        }
+
+        // The frame of another height: 36 more or less a week, a line or two of every day.
+        public void MeasureHeight(Report report, string prefix) => Measure(report, prefix, samples: 31, sample =>
+            {
+                int made = _made;
+                Stage stage = Time(() => _height.Set(_height.Peek() > 640 ? 640 : 640 + (6 * 36)));
+                Require(_made == made, "The height asked for the appointments again.");
+                return stage;
+            });
+
         // The frame of a wheel over the hours, down and back.
         public void MeasureWheel(Report report, string prefix)
         {
@@ -155,15 +192,16 @@ internal static class ScheduleCost
             }
         }
 
-        // The appointments of the week asked for: other keys for each week, so that none of the other week's boxes stays.
+        // The appointments of the days asked for: other keys for each week or month, so that none of the other's boxes stays.
         private Appointment<int>[] Week(DateRange range)
         {
             _made += _appointments;
             DateTime first = range.Start.ToDateTime(TimeOnly.MinValue);
+            int days = range.End.DayNumber - range.Start.DayNumber + 1;
             var week = new Appointment<int>[_appointments];
             for (int i = 0; i < week.Length; i++)
             {
-                DateTime start = first.AddDays(i % 7).AddMinutes(((i / 7) % 45) * 30);
+                DateTime start = first.AddDays(i % days).AddMinutes(((i / days) % 45) * 30);
                 week[i] = new Appointment<int>((range.Start.DayNumber * 10_000) + i, $"Appointment {i}", start, start.AddHours(1));
             }
 
@@ -232,19 +270,24 @@ internal static class ScheduleCost
             long read = Stopwatch.GetTimestamp();
             long bytes1 = GC.GetAllocatedBytesForCurrentThread();
 
-            // The materialization and the layout pass, as the frame runs them (WindowFrames.RunFrame).
-            _ = _tree.Materialize(0);
-            bool layout = _tree.LayoutRoots.Count > 0;
-            LayoutEngine.RunLayoutPass(_tree);
-            for (int round = 1; round <= 32 && _tree.Materialize(round); round++)
+            // The materialization and the layout pass, as the frame runs them (WindowFrames.RunFrame),
+            // and again for what the values it gave the nodes change (WindowFrames.Settle).
+            bool layout = true;
+            for (int pass = 0; pass < 10 && layout; pass++)
             {
+                _ = _tree.Materialize(0);
+                layout = _tree.LayoutRoots.Count > 0;
                 LayoutEngine.RunLayoutPass(_tree);
-            }
+                for (int round = 1; round <= 32 && _tree.Materialize(round); round++)
+                {
+                    LayoutEngine.RunLayoutPass(_tree);
+                }
 
-            if (layout)
-            {
-                _tree.TellWatchersAfterLayout();
-                _tree.PublishLayoutValues();
+                if (layout)
+                {
+                    _tree.TellWatchersAfterLayout();
+                    _tree.PublishLayoutValues();
+                }
             }
 
             long laidOut = Stopwatch.GetTimestamp();

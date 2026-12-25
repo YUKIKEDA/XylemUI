@@ -232,6 +232,7 @@ public sealed class PrimitiveStringsArbTests
         "scheduleNextLabel",
         "scheduleWeekLabel",
         "scheduleWorkWeekLabel",
+        "scheduleMonthLabel",
         "scheduleDaysLabel",
     ];
 

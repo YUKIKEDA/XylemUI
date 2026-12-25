@@ -70,7 +70,7 @@ public static partial class Fluent
         Func<DateOnly> clock = Primitive.ScheduleClock();
         IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
         IReadOnlySignal<LocaleData> locale = Localization.Data.Use();
-        void Move(int sign) => date.Set(Primitive.ScheduleDate(date.Get(), sign * view.Get().Step));
+        void Move(int sign) => date.Set(Primitive.ScheduleStepDate(view.Get(), date.Get(), sign));
 
         Element today = Button(Elements.Text(() => strings.Get().ScheduleTodayLabel), () => date.Set(clock()));
         Element before = ScheduleArrow(theme, FluentIcons.ChevronLeft20Regular, () => strings.Get().SchedulePreviousLabel, () => Move(-1));
@@ -79,8 +79,7 @@ public static partial class Fluent
             .Text(() =>
             {
                 IReadOnlyList<DateOnly> dates = Primitive.ScheduleDates(view.Get(), date.Get(), firstDay, locale.Get());
-                var format = DateFormatter.FromSkeleton(locale.Get(), "yMMMMd", use24HourFormat: false);
-                return dates.Count == 1 ? format.Of(dates[0]).ToString() : format.OfRange(dates[0], dates[^1]).ToString();
+                return Primitive.ScheduleTitle(view.Get(), date.Get(), dates, locale.Get(), "yMMMMd");
             })
             .TextTrimming(TextTrimming.End);
         Element bar = Elements.Row(today, before, after, Elements.Box(heading).FlexGrow(1).FlexBasis(0).MinWidth(0));
@@ -122,7 +121,8 @@ public static partial class Fluent
         });
         return SegmentedButton(chosen, views, one =>
             Elements.Text(() =>
-                !one.IsWeek ? strings.Get().ScheduleDaysLabel(one.Step)
+                one.IsMonth ? strings.Get().ScheduleMonthLabel
+                : !one.IsWeek ? strings.Get().ScheduleDaysLabel(one.Step)
                 : one.SkipsWeekend ? strings.Get().ScheduleWorkWeekLabel
                 : strings.Get().ScheduleWeekLabel
             )
@@ -135,7 +135,10 @@ public static partial class Fluent
     {
         // The room between an appointment and the one after it, and the line at an appointment's start.
         private const float Space = 2;
-        private const float Line = 4;
+        private const float Edge = 4;
+
+        // The dot of an appointment within a day of a month.
+        private const float Dot = 8;
 
         // How much of a category's color its light ground has: enough that two categories differ, with the text's contrast kept.
         private const float LightTint = 0.16f;
@@ -147,7 +150,13 @@ public static partial class Fluent
         public ScheduleLook(IReadOnlySignal<FluentTheme> theme, float hour)
         {
             (_theme, _hour) = (theme, hour);
-            Dress = new ScheduleDress(Part, more: More, popup: content => PopoverSurface(theme, content.MinWidth(160)));
+            Dress = new ScheduleDress(
+                Part,
+                more: More,
+                popup: content => PopoverSurface(theme, content.MinWidth(160)),
+                monthDay: MonthDay,
+                weekWidth: 48
+            );
         }
 
         public ScheduleDress Dress { get; }
@@ -196,8 +205,94 @@ public static partial class Fluent
             return label;
         }
 
-        // The title over the times where the box has two lines of room, with the mark of one that repeats at its end.
         public Element Appointment<TKey>(AppointmentLook<TKey> look)
+            where TKey : notnull => look.InMonth && !look.InAllDayRow ? Line(look) : Box(look);
+
+        // An appointment within a day of a month: a dot of its category's color, its start, and its title in one line.
+        private Element Line<TKey>(AppointmentLook<TKey> look)
+            where TKey : notnull
+        {
+            IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
+            IReadOnlySignal<LocaleData> locale = Localization.Data.Use();
+            IReadOnlySignal<bool>? use24 = Localization.Use24HourFormat.TryUse(out IReadOnlySignal<bool>? given) ? given : null;
+            IReadOnlySignal<Appointment<TKey>> appointment = look.Appointment;
+            Element dot = Elements.Box().Width(Dot).Height(Dot).FlexShrink(0).CornerRadius(Dot / 2);
+            Element time = Elements
+                .Text(() => DateFormatter.FromSkeleton(locale.Get(), "jm", use24?.Get() ?? false).Of(appointment.Get().Start).ToString())
+                .FlexShrink(0);
+            Element title = Elements
+                .Text(() => appointment.Get().Title is { Length: > 0 } text ? text : strings.Get().ScheduleNoTitleLabel)
+                .TextTrimming(TextTrimming.End)
+                .FlexGrow(1)
+                .FlexBasis(0)
+                .MinWidth(0);
+            Element face = Elements
+                .Row(
+                    dot,
+                    time,
+                    title,
+                    Elements.Show(Computed.Create(() => appointment.Get().Repeats), static () =>
+                        Primitive.Icon(FluentIcons.ArrowRepeatAll16Regular, 12)
+                    )
+                )
+                .AlignItems(AlignItems.Center);
+            Element box = Elements.Row(face.FlexGrow(1).MinWidth(0).Overflow(Overflow.Clip, Overflow.Clip));
+            _ = Effect.Create(() =>
+            {
+                FluentTheme t = _theme.Get();
+                FluentColors c = t.Colors;
+                bool contrast = t.Variant == ThemeVariant.HighContrast;
+                bool selected = look.IsSelected.Get();
+                Color color = appointment.Get().Category?.Color ?? c.ColorBrandBackground;
+                _ = dot.Background(contrast ? c.ColorNeutralForeground1 : color);
+                _ = Set(face, t.Typography.Caption1)
+                    .Foreground(c.ColorNeutralForeground1)
+                    .Background(selected && !contrast ? c.ColorNeutralBackground1Selected : default)
+                    .CornerRadius(t.Radii.BorderRadiusMedium)
+                    .Border(1, selected ? (contrast ? c.ColorCompoundBrandStroke : c.ColorNeutralStroke1) : default)
+                    .Gap(t.Spacing.SpacingHorizontalXS)
+                    .Padding(t.Spacing.SpacingHorizontalXS, 0);
+                _ = title.FontWeight(selected ? t.Typography.Caption1Strong.Weight : t.Typography.Caption1.Weight);
+                _ = box.Padding(0, 0, Space, Space);
+            });
+            return box;
+        }
+
+        // The number of a day of a month: today's in a circle of the brand color, or of its
+        // outline in high contrast, and one outside the month lighter.
+        private Element MonthDay(IReadOnlySignal<DateOnly> date, IReadOnlySignal<bool> isToday, IReadOnlySignal<bool> isOutside)
+        {
+            IReadOnlySignal<LocaleData> locale = Localization.Data.Use();
+            Element number = Elements
+                .Row(Elements.Text(() => DateFormatter.FromSkeleton(locale.Get(), "d", use24HourFormat: false).Of(date.Get()).ToString()))
+                .JustifyContent(JustifyContent.Center)
+                .AlignItems(AlignItems.Center)
+                .MinWidth(20)
+                .Height(20)
+                .CornerRadius(10);
+            Element row = Elements.Row(number);
+            _ = Effect.Create(() =>
+            {
+                FluentTheme t = _theme.Get();
+                FluentColors c = t.Colors;
+                bool today = isToday.Get();
+                bool outside = isOutside.Get();
+                bool contrast = t.Variant == ThemeVariant.HighContrast;
+                _ = Set(number, today ? t.Typography.Caption1Strong : t.Typography.Caption1)
+                    .Background(today && !contrast ? c.ColorBrandBackground : default)
+                    .Border(1, today && contrast ? c.ColorCompoundBrandStroke : default)
+                    .Foreground(
+                        today && !contrast ? c.ColorNeutralForegroundOnBrand
+                        : outside ? c.ColorNeutralForeground3
+                        : c.ColorNeutralForeground1
+                    );
+                _ = row.Padding(t.Spacing.SpacingHorizontalXS, 2);
+            });
+            return row;
+        }
+
+        // The title over the times where the box has two lines of room, with the mark of one that repeats at its end.
+        private Element Box<TKey>(AppointmentLook<TKey> look)
             where TKey : notnull
         {
             IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
@@ -231,6 +326,8 @@ public static partial class Fluent
                 );
             }
 
+            // A band of a month is one line high, with the title in its middle.
+            _ = face.JustifyContent(look.InMonth ? JustifyContent.Center : JustifyContent.Start);
             Element box = Elements.Row(face.FlexGrow(1).MinWidth(0).Overflow(Overflow.Clip, Overflow.Clip));
             _ = Effect.Create(() =>
             {
@@ -241,7 +338,8 @@ public static partial class Fluent
                 Color color = appointment.Get().Category?.Color ?? c.ColorBrandBackground;
                 Color line = contrast ? c.ColorNeutralForeground1 : color;
                 float edge = selected ? 2 : 1;
-                float start = look.ContinuesBefore.Get() && look.InAllDayRow ? 1 : Line;
+                float room = look.InMonth ? 0 : 2 - edge;
+                float start = look.ContinuesBefore.Get() && look.InAllDayRow ? 1 : Edge;
                 _ = Set(face, t.Typography.Caption1)
                     .Foreground(c.ColorNeutralForeground1)
                     .Background(
@@ -251,7 +349,7 @@ public static partial class Fluent
                     )
                     .CornerRadius(t.Radii.BorderRadiusMedium)
                     .Border(new BorderWidths(Math.Max(start, edge), edge, edge, edge), selected && contrast ? c.ColorCompoundBrandStroke : line)
-                    .Padding(t.Spacing.SpacingHorizontalXS, 2 - edge, t.Spacing.SpacingHorizontalXS + 1 - edge, 2 - edge);
+                    .Padding(t.Spacing.SpacingHorizontalXS, room, t.Spacing.SpacingHorizontalXS + 1 - edge, room);
                 _ = title.FontWeight(selected ? t.Typography.Caption1Strong.Weight : t.Typography.Caption1.Weight);
                 _ = box.Padding(0, 0, Space, Space);
             });
@@ -332,6 +430,17 @@ public static partial class Fluent
                 case SchedulePart.Day:
                     _ = node.Border(new BorderWidths(stroke, 0, 0, 0), c.ColorNeutralStroke2);
                     break;
+                case SchedulePart.Weekday:
+                    _ = Set(node, theme.Typography.Caption1)
+                        .Foreground(c.ColorNeutralForeground3)
+                        .Padding(theme.Spacing.SpacingHorizontalS, theme.Spacing.SpacingVerticalXS);
+                    break;
+                case SchedulePart.WeekNumber:
+                    _ = Set(node, theme.Typography.Caption1).Foreground(c.ColorNeutralForeground3).Padding(theme.Spacing.SpacingHorizontalS, 4);
+                    break;
+                case SchedulePart.Month:
+                    _ = node.Draw(MonthLines(stroke, c.ColorNeutralStroke2));
+                    break;
                 case SchedulePart.Slot:
                     _ = node.CornerRadius(theme.Radii.BorderRadiusMedium)
                         .Border(stroke, default(Color))
@@ -356,6 +465,21 @@ public static partial class Fluent
                     break;
             }
         }
+
+        // The lines at the top of each week and at the start of each day.
+        private static DrawFunc MonthLines(float stroke, Color color) =>
+            (context, bounds) =>
+            {
+                for (int week = 0; week < 6; week++)
+                {
+                    context.FillRect(bounds.X, bounds.Y + (bounds.Height * week / 6), bounds.Width, stroke, color);
+                }
+
+                for (int day = 0; day < 7; day++)
+                {
+                    context.FillRect(bounds.X + (bounds.Width * day / 7), bounds.Y, stroke, bounds.Height, color);
+                }
+            };
 
         // The lines at the top of each hour and, lighter, at its half.
         private static DrawFunc Lines(float hour, float stroke, Color whole, Color half) =>
