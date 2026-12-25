@@ -60,7 +60,8 @@ public sealed class Win32SessionAnswerTests
     ///
     /// Steps:
     /// - Query; advance 5 s and query; end with false. Query; tell that another window is destroyed and read the window of the
-    ///   reason, then tell that the session window is destroyed. Let Windows refuse the reasons; query and end with false. Let
+    ///   reason, then tell that the session window is destroyed. Let Windows refuse the reasons; advance 5 s, so that the next
+    ///   query is a new one and not the one the app answered, query, and end with false. Let
     ///   Windows take them again; let the app refuse without a text and query; let it agree, advance 5 s, and query.
     ///
     /// Expected:
@@ -85,6 +86,7 @@ public sealed class Win32SessionAnswerTests
         HWND blockedBefore = answer.Blocked;
         answer.WindowDestroyed(Own);
         reasons.Takes = false;
+        time.Advance(Win32SessionAnswer.AnswerLifetime);
         _ = answer.Query(0, Own);
         answer.End(ending: false);
         reasons.Takes = true;
