@@ -27,7 +27,11 @@ namespace XylemUI.E2E;
 // 0, and its frame stage holds the layout and the draw. Then over 1,000 such frames: the bytes each stage
 // allocates, the cells made, the frames whose batch after the layout asked for another layout, and the frames that made no cell with
 // the bytes they allocated (0 is the threshold: making cells allocates).
-internal static class TableCost
+// With "datagrid-edit" (RunGrid), the scene is Primitive.DataGrid over the same rows and columns, scrolled across and down, in four
+// forms: read-only columns (TableColumn) and editable ones (DataGridColumn with a commit function, TableCost.Editable.cs), each with a
+// cell look around the content and with none; a cell of an editable column with no look is held in one box more, which an editor
+// replaces (Issue #1822).
+internal static partial class TableCost
 {
     private const int Samples = 31;
     private const int Frames = 1_000;
@@ -43,6 +47,10 @@ internal static class TableCost
         All,
         Grow,
         Redistribute,
+        Grid,
+        GridBare,
+        GridEdit,
+        GridEditBare,
     }
 
     public static int Run()
@@ -77,6 +85,32 @@ internal static class TableCost
         return 0;
     }
 
+    // The data grid's four forms, the editable ones when the build has them (TableCost.Editable.cs).
+    public static int RunGrid()
+    {
+        UiThread.Initialize();
+        _ = Stopwatch.GetTimestamp();
+        using var report = new Report("datagrid-edit");
+        report.Number("rows", Rows);
+        report.Number("columns", Columns);
+        foreach ((Form form, string name) in new[] { (Form.Grid, "readonly"), (Form.GridBare, "readonly_bare") })
+        {
+            using var scene = new TableScene(form);
+            scene.Write(report, name + "_across", Motion.Across);
+            scene.Write(report, name + "_down", Motion.Down);
+        }
+
+        WriteEditable(report);
+        return 0;
+    }
+
+    static partial void WriteEditable(Report report);
+
+    // The text of a grid's cell: one of 100 texts made once, so that a cell's text allocates nothing.
+    private static readonly string[] Texts = [.. Enumerable.Range(0, 100).Select(static i => "c" + i)];
+
+    private static string TextOf(int row, int column) => Texts[(row + column) % Texts.Length];
+
     private static double Median(double[] values)
     {
         double[] sorted = [.. values];
@@ -91,7 +125,7 @@ internal static class TableCost
         Drag,
     }
 
-    private sealed class TableScene : IDisposable
+    private sealed partial class TableScene : IDisposable
     {
         private readonly DirectWriteFontProvider _fonts = new();
         private readonly GlyphAtlas _atlas = new(static () => new DirectWriteGlyphRasterizer());
@@ -129,6 +163,14 @@ internal static class TableCost
                         {
                             (Element all, body) = AllColumns(rows);
                             return all;
+                        }
+
+                        if (form is Form.Grid or Form.GridBare or Form.GridEdit or Form.GridEditBare)
+                        {
+                            Element grid = form is Form.Grid or Form.GridBare ? Grid(form, rows) : default;
+                            MakeEditable(form, rows, ref grid);
+                            body = _tree.Nodes.GetRef(_tree.Nodes.GetRef(grid.Node).FirstChild).NextSibling;
+                            return grid;
                         }
 
                         Element table = Table(form, rows);
@@ -231,6 +273,46 @@ internal static class TableCost
             _made++;
             return Box().Background(new Paint(((row + column) & 1) == 0 ? Color.FromRgb(0xCC3333) : Color.FromRgb(0x33AA66)));
         }
+
+        partial void MakeEditable(Form form, IReadOnlySignal<IReadOnlyList<int>> rows, ref Element grid);
+
+        // A grid's cell text, counted as a cell made.
+        private string Made(int row, int column)
+        {
+            _made++;
+            return TextOf(row, column);
+        }
+
+        // The data grid of read-only columns: 100 columns 100 wide whose cells are texts, with a look around each cell or none.
+        private Element Grid(Form form, IReadOnlySignal<IReadOnlyList<int>> rows)
+        {
+            var columns = new TableColumn<int, int>[Columns];
+            for (int i = 0; i < Columns; i++)
+            {
+                int column = i;
+                columns[i] = new TableColumn<int, int>(
+                    column,
+                    () => Box().Height(HeaderHeight),
+                    item => Elements.Text(() => Made(item.Get(), column)),
+                    Signal.Create(ColumnWidth.Fixed(100))
+                );
+            }
+
+            return Primitive
+                .DataGrid(
+                    rows,
+                    static i => i,
+                    Signal.Create<IReadOnlyList<TableColumn<int, int>>>(columns),
+                    new SelectionModel<int>(SelectionMode.Single),
+                    GridOptions(form == Form.Grid)
+                )
+                .Width(Width)
+                .Height(Height);
+        }
+
+        // A grid's options: with a look, each cell's content in a row 20 high.
+        private static DataGridOptions<int, int, int> GridOptions(bool look) =>
+            new() { Cell = look ? static cell => Row(cell.Content).Height(20) : null };
 
         // The table of the form: 100 columns 100 wide, or the shares of a drag.
         private Element Table(Form form, IReadOnlySignal<IReadOnlyList<int>> rows)

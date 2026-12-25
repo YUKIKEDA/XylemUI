@@ -397,6 +397,84 @@ public sealed class DataGridEditingTests
         Assert.Equal("n0w", scene.Values[("r0", 0)]);
     }
 
+    /// <summary>
+    /// An editor that opens a popup keeps the editing while the focus is in the popup, which counts as inside the grid: a select's
+    /// list opens, takes a choice from the keys, closes, and the editing commits on Tab.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A grid with column 3, whose editor is a select; r0 focused, (r0, 3) current, its value "a".
+    ///
+    /// Steps:
+    /// - F2; Enter, which opens the list; read the popups and the value. Down; Enter; read the popups and whether the editor holds the
+    ///   focus. Tab; read the value.
+    ///
+    /// Expected:
+    /// - One popup; "a". None; it does. "b".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SelectEditor_KeepsTheEditingWhileItsListIsOpen()
+    {
+        await using Scene scene = await Scene.StartAsync(kinds: true);
+        scene.FocusRow("r0");
+        scene.Current.Set(new DataGridCellKey<string, int>("r0", 3));
+        _ = scene.App.PumpAndSettle();
+
+        scene.Press(Key.F2);
+        scene.Press(Key.Enter);
+        int opened = scene.App.Popups.Count;
+        string during = scene.Values[("r0", 3)];
+        scene.Press(Key.Down);
+        scene.Press(Key.Enter);
+        int closed = scene.App.Popups.Count;
+        bool editing = scene.EditorHasFocus("r0");
+        scene.Press(Key.Tab);
+
+        Assert.Equal((1, "a"), (opened, during));
+        Assert.Equal((0, true), (closed, editing));
+        Assert.Equal("b", scene.Values[("r0", 3)]);
+    }
+
+    /// <summary>
+    /// A press on an option in the select's list chooses it and keeps the editing; Esc closes only the list, and a second Esc cancels
+    /// the editing, so the chosen value is not written.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A grid with column 3, whose editor is a select; r0 focused, (r0, 3) current, its value "a".
+    ///
+    /// Steps:
+    /// - F2; Enter; click the third option; read the popups and whether the editor holds the focus. Enter; Esc; read the popups and
+    ///   whether the editor holds the focus. Esc; read the value and the focus.
+    ///
+    /// Expected:
+    /// - None; it does. None; it does. "a"; r0 focused.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SelectEditor_PressInTheListKeepsTheEditing_AndEscapeClosesTheListFirst()
+    {
+        await using Scene scene = await Scene.StartAsync(kinds: true);
+        scene.FocusRow("r0");
+        scene.Current.Set(new DataGridCellKey<string, int>("r0", 3));
+        _ = scene.App.PumpAndSettle();
+
+        scene.Press(Key.F2);
+        scene.Press(Key.Enter);
+        scene.Click(scene.App.FindByRole(SemanticsRole.ListBoxItem)[2]);
+        (int, bool) chosen = (scene.App.Popups.Count, scene.EditorHasFocus("r0"));
+        scene.Press(Key.Enter);
+        scene.Press(Key.Escape);
+        (int, bool) closed = (scene.App.Popups.Count, scene.EditorHasFocus("r0"));
+        scene.Press(Key.Escape);
+
+        Assert.Equal((0, true), chosen);
+        Assert.Equal((0, true), closed);
+        Assert.Equal("a", scene.Values[("r0", 3)]);
+        Assert.Equal(scene.RowOf("r0"), scene.App.Tree.Focus.Focused);
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private readonly Dictionary<(string Row, int Column), Element> _cells = [];
@@ -423,13 +501,14 @@ public sealed class DataGridEditingTests
 
         public ScrollState Scroll { get; private set; } = null!;
 
-        public static async Task<Scene> StartAsync()
+        public static async Task<Scene> StartAsync(bool kinds = false)
         {
             var scene = new Scene();
             foreach (string row in scene.Rows)
             {
                 scene.Values[(row, 0)] = "n" + row[1..];
                 scene.Values[(row, 2)] = "t" + row[1..];
+                scene.Values[(row, 3)] = "a";
             }
 
             IDataGridColumn<string, int>[] columns =
@@ -473,6 +552,24 @@ public sealed class DataGridEditingTests
                     },
                 },
             ];
+            if (kinds)
+            {
+                // Column 3 ("Kind"), whose editor is a select of "a", "b", and "c", which opens its list in a popup.
+                columns =
+                [
+                    .. columns,
+                    new DataGridColumn<string, int, string>(3, () => Box().Height(20), row => scene.Values[(row, 3)], Signal.Create(ColumnWidth.Fixed(100)))
+                    {
+                        Commit = (row, value) =>
+                        {
+                            scene.Values[(row, 3)] = value;
+                            return null;
+                        },
+                        Editor = look => Select(look.Value, ["a", "b", "c"], kind => Box().Width(60).Height(20)).Width(100),
+                    },
+                ];
+            }
+
             var options = new DataGridOptions<string, string, int> { CurrentCell = scene.Current };
             scene.App = await HeadlessApp.StartAsync(() =>
             {

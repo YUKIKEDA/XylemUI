@@ -242,16 +242,17 @@ public static partial class Primitive
             var at = new DataGridCellKey<TKey, TColumnKey>(row, columnKey);
             Element content = _grid.MadeCell(column, item);
             bool editable = _dataOf.TryGetValue(column.Get(), out IDataGridColumn<T, TColumnKey>? data) && data.IsEditable;
-            Element holder = default;
+
+            // An editor takes the content's place in its parent: the look's cell, or with no look a box that holds the content, since
+            // the content is then the cell itself. The cell's keys end the editing.
+            Element inner = editable && _options.Cell is null ? Elements.Column(content) : content;
+            Element cell = _options.Cell is { } look ? LookCell(look, inner, at) : inner;
             if (editable)
             {
-                // The box that holds the content, or the editor in its place while the cell is in editing; its keys end the editing.
-                holder = Elements.Column(content).PartKeyContext(PrimitiveKeyBindings.DataGridEditContext);
-                _editableOf[at] = new EditableCell(holder.Node, content.Node, Scope.Current, item, data!);
+                _ = cell.PartKeyContext(PrimitiveKeyBindings.DataGridEditContext);
+                _editableOf[at] = new EditableCell(content.Node, Scope.Current, item, data!);
             }
 
-            Element inner = editable ? holder : content;
-            Element cell = _options.Cell is { } look ? LookCell(look, inner, at) : inner;
             _ = _grid.MarkCell(cell, columnKey);
             NodeHandle node = cell.Node;
             _cellOf[at] = cell;
@@ -542,7 +543,7 @@ public static partial class Primitive
         }
 
         // Starts editing a cell of an editable column that is made: its column's editor, made under the cell's scope so that it reads
-        // the cell's contexts, takes the content's place in the holder, and the focus. False when the cell cannot edit.
+        // the cell's contexts, takes the content's place in its parent, and the focus. False when the cell cannot edit.
         private bool Begin(DataGridCellKey<TKey, TColumnKey> at, bool atEnd)
         {
             if (_edit is not null || !_editableOf.TryGetValue(at, out EditableCell cell))
@@ -698,10 +699,11 @@ public static partial class Primitive
             }
         }
 
-        // Whether a node is a given node or below it.
+        // Whether a node is a given node or below it, counting a popup as below the node that opened it (its key parent): a popup of
+        // an editor, as a select's list or a date picker's calendar, is inside the editing (design §13.1, "編集の公開の形").
         private bool Within(NodeHandle node, NodeHandle root)
         {
-            for (; !node.IsNone && Tree.Nodes.IsAlive(node); node = Tree.Nodes.GetRef(node).Parent)
+            for (; !node.IsNone && Tree.Nodes.IsAlive(node); node = Tree.KeyParent(node))
             {
                 if (node == root)
                 {
@@ -712,10 +714,9 @@ public static partial class Primitive
             return false;
         }
 
-        // A made cell of an editable column: the holder of its content or editor, the content, the cell's scope, the row's item, and
+        // A made cell of an editable column: its content, which an editor replaces in its parent, the cell's scope, the row's item, and
         // the column.
         private readonly record struct EditableCell(
-            NodeHandle Holder,
             NodeHandle Content,
             ScopeHandle Scope,
             IReadOnlySignal<T> Item,
