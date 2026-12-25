@@ -6,7 +6,8 @@ using XylemUI.Text;
 namespace XylemUI;
 
 /// <summary>
-/// The UI tree of one window: the nodes in an arena, and the work the next frame owes them (design §2.4.1, §2.5).
+/// The UI tree of one window: the nodes in an arena, and what is kept by node (design §2.4.1, §2.5). What the window holds once,
+/// with the work its next frame owes, is in <see cref="UiWindow"/>.
 /// </summary>
 /// <remarks>
 /// It belongs to the UI thread. Structure changes go through these methods, so that versions and dirty flags stay right.
