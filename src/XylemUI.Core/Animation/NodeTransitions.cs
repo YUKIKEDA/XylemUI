@@ -41,6 +41,7 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
     private TransitionSlot<Matrix3x2?> _transform;
     private TransitionSlot<CornerRadii> _radii;
     private TransitionSlot<BoxShadow?> _shadow;
+    private TextShadowTransition? _textShadows;
     private bool _drawn;
 
     /// <summary>
@@ -88,6 +89,9 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
 
         /// <summary>The shadow.</summary>
         Shadow,
+
+        /// <summary>The shadows of the text.</summary>
+        TextShadows,
     }
 
     /// <summary>
@@ -118,10 +122,37 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
             case Kind.CornerRadius:
                 _radii.Configure(duration, curve);
                 break;
-            default:
+            case Kind.Shadow:
                 _shadow.Configure(duration, curve);
                 break;
+            default:
+                (_textShadows ??= new TextShadowTransition()).Configure(duration, curve);
+                break;
         }
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the shadows of the text were made to follow their changes.
+    /// </summary>
+    internal bool HasTextShadows => _textShadows is not null;
+
+    /// <summary>
+    /// Replaces the resolved shadows of the text with those to draw with in this frame, after <see cref="Apply"/>, for a node of
+    /// <see cref="HasTextShadows"/>.
+    /// </summary>
+    /// <param name="now">The time of the frame.</param>
+    /// <param name="shadows">The node's shadows, or <see langword="null"/> for those around it.</param>
+    /// <param name="around">The shadows around the node.</param>
+    /// <returns>The shadows to draw with, or <see langword="null"/> for those around the node.</returns>
+    internal TextShadows? ApplyTextShadows(TimeSpan now, TextShadows? shadows, TextShadows? around)
+    {
+        TextShadows? shown = _textShadows!.Apply(shadows, around, now, tree.Animations.ReduceMotion);
+        if (_textShadows.Running)
+        {
+            tree.Animations.Add(this);
+        }
+
+        return shown;
     }
 
     /// <summary>
@@ -193,6 +224,7 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
         _transform.Finish();
         _radii.Finish();
         _shadow.Finish();
+        _textShadows?.Finish();
     }
 
     private bool Running =>
@@ -202,10 +234,17 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
         || _opacity.Running
         || _transform.Running
         || _radii.Running
-        || _shadow.Running;
+        || _shadow.Running
+        || _textShadows is { Running: true };
 
-    // Each channel, alpha too, rounded and kept in 0 to 255.
-    private static Color Lerp(Color a, Color b, float t) =>
+    /// <summary>
+    /// Mixes two colors: each channel, alpha too, rounded and kept in 0 to 255.
+    /// </summary>
+    /// <param name="a">The color at 0.</param>
+    /// <param name="b">The color at 1.</param>
+    /// <param name="t">How far; a curve may go past either end.</param>
+    /// <returns>The color.</returns>
+    internal static Color Lerp(Color a, Color b, float t) =>
         new(Channel(a.R, b.R, t), Channel(a.G, b.G, t), Channel(a.B, b.B, t), Channel(a.A, b.A, t));
 
     private static byte Channel(byte a, byte b, float t) => (byte)Math.Clamp(MathF.Round(a + ((b - a) * t)), 0, 255);
