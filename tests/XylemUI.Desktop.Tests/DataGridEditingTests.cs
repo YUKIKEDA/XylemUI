@@ -477,6 +477,46 @@ public sealed class DataGridEditingTests
         Assert.Equal(scene.RowOf("r0"), scene.App.Tree.Focus.Focused);
     }
 
+    /// <summary>
+    /// A press in the editor that is released outside it clicks nothing, and leaves nothing for a later click: a click of assistive
+    /// technology on another row is a click on that row, which selects it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - r0 focused and selected, (r0, 2) current; F2, so that its editor, the scene's box, which lets presses pass to the row, holds the
+    ///   focus.
+    ///
+    /// Steps:
+    /// - Move the pointer to the editor's center, press, move it onto the box after the grid, and release; settle. Click r3's row as
+    ///   assistive technology does; settle; read the selection.
+    ///
+    /// Expected:
+    /// - One row selected, r3.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PressInTheEditorReleasedOutside_LeavesNothingForAClickOfAssistiveTechnology()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        scene.FocusRow("r0");
+        scene.Selection.Select("r0");
+        scene.Current.Set(new DataGridCellKey<string, int>("r0", 2));
+        _ = scene.App.PumpAndSettle();
+        scene.Press(Key.F2);
+
+        (int x, int y) = scene.App.CenterOf(new Element(scene.App.Tree, scene.App.Tree.Focus.Focused));
+        scene.App.Pointer.Move(x, y);
+        scene.App.Pointer.Down();
+        (int ax, int ay) = scene.App.CenterOf(scene.After);
+        scene.App.Pointer.Move(ax, ay);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+        scene.App.Input.ClickFromKey(scene.RowOf("r3"), TimeSpan.Zero);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((1, true), (scene.Selection.Count, scene.Selection.IsSelected("r3")));
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private readonly Dictionary<(string Row, int Column), Element> _cells = [];

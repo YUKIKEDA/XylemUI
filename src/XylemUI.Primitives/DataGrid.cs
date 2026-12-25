@@ -141,6 +141,11 @@ public static partial class Primitive
         // The cell that was current when a press came down on it, which the click then edits (design §13.1, "編集の始め方").
         private DataGridCellKey<TKey, TColumnKey>? _pressedCurrent;
 
+        // Whether the press came down in the editor, which its click reads: a click on an option of a select's list closes the list
+        // before the click comes to the row, so the click's target is then in no popup and below no editor. Each press in the rows
+        // writes it, and its click, a cancel, or a click with no press (of a key or of assistive technology) clears it.
+        private bool _pressInEditor;
+
         // The current column, and the cell the grid wrote to the signal last, which tells the app's writes from its own.
         private TColumnKey _column = default!;
         private bool _hasColumn;
@@ -191,6 +196,7 @@ public static partial class Primitive
             Build()
                 .OnActionsOf<DataGridAction>(Act)
                 .On(PointerEventKind.Down, EventPhase.Capture, CellDown)
+                .On(PointerEventKind.Cancel, EventPhase.Capture, PressCancelled)
                 .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusLeft);
 
         // The rows' keys add the grid's own to the list's.
@@ -308,6 +314,17 @@ public static partial class Primitive
         // The moves along the current row: to the column before and after, stopping at the ends, and to the first and the last.
         private void Act(in ActionEvent<DataGridAction> e)
         {
+            // A key that ends the editing from inside a popup of the editor (a select's list, a date picker's calendar) is the popup's
+            // first: Esc closes the popup alone, as the window's popup::Dismiss after this row does, and the editing goes on.
+            if (
+                e.Action.Step is DataGridStep.CommitDown or DataGridStep.CommitNext or DataGridStep.CommitPrevious or DataGridStep.Cancel
+                && Tree.Popups.PopupContaining(e.TargetNode) is not null
+            )
+            {
+                e.Propagate();
+                return;
+            }
+
             switch (e.Action.Step)
             {
                 case DataGridStep.Edit:
@@ -359,6 +376,7 @@ public static partial class Primitive
         private void CellDown(in PointerEvent e)
         {
             _pressedCurrent = null;
+            _pressInEditor = false;
             if (!CellAt(e.TargetNode, e.Position, out DataGridCellKey<TKey, TColumnKey> at))
             {
                 return;
@@ -522,25 +540,27 @@ public static partial class Primitive
         protected override bool PassesKeys(NodeHandle target) => _edit is not null && Within(target, _editor);
 
         // A press in the editor is the editor's: the list neither selects nor moves the focus.
-        protected override bool PressPart(TKey k, in PointerEvent e) => _edit is not null && Within(e.TargetNode, _editor);
+        protected override bool PressPart(TKey k, in PointerEvent e) => _pressInEditor = _edit is not null && Within(e.TargetNode, _editor);
 
         // A click on the cell that was current when the press came down edits it (design §13.1, "編集の始め方"; WCT's DataGrid.cs lines
         // 8645 to 8649), with its text all selected; the click then selects nothing more.
+        // A click of a key or of assistive technology (a click count of 0) follows no press, so it reads neither.
         protected override bool ClickPart(TKey k, in PointerEvent e)
         {
+            bool pointer = e.ClickCount > 0;
+            bool inEditor = pointer && _pressInEditor;
+            DataGridCellKey<TKey, TColumnKey>? pressedCurrent = pointer ? _pressedCurrent : null;
+            (_pressInEditor, _pressedCurrent) = (false, null);
             if (_edit is not null)
             {
-                return Within(e.TargetNode, _editor);
+                return inEditor || Within(e.TargetNode, _editor);
             }
 
-            if (_pressedCurrent is not { } pressed || !RowKeys.Equals(pressed.Row, k))
-            {
-                return false;
-            }
-
-            _pressedCurrent = null;
-            return Begin(pressed, atEnd: false);
+            return pressedCurrent is { } pressed && RowKeys.Equals(pressed.Row, k) && Begin(pressed, atEnd: false);
         }
+
+        // A press that is cancelled (the capture lost) clicks nothing.
+        private void PressCancelled(in PointerEvent e) => (_pressInEditor, _pressedCurrent) = (false, null);
 
         // Starts editing a cell of an editable column that is made: its column's editor, made under the cell's scope so that it reads
         // the cell's contexts, takes the content's place in its parent, and the focus. False when the cell cannot edit.
@@ -716,12 +736,16 @@ public static partial class Primitive
 
         // A made cell of an editable column: its content, which an editor replaces in its parent, the cell's scope, the row's item, and
         // the column.
-        private readonly record struct EditableCell(
-            NodeHandle Content,
-            ScopeHandle Scope,
-            IReadOnlySignal<T> Item,
-            IDataGridColumn<T, TColumnKey> Column
-        );
+        private readonly struct EditableCell(NodeHandle content, ScopeHandle scope, IReadOnlySignal<T> item, IDataGridColumn<T, TColumnKey> column)
+        {
+            public NodeHandle Content { get; } = content;
+
+            public ScopeHandle Scope { get; } = scope;
+
+            public IReadOnlySignal<T> Item { get; } = item;
+
+            public IDataGridColumn<T, TColumnKey> Column { get; } = column;
+        }
 
         // The grid's settings as a list box's: the rows run down, and the box takes the grid's scroll bars.
         private static ListBoxOptions<T, TKey> ListOptions(DataGridOptions<T, TKey, TColumnKey> options, EditKeep keep) =>
