@@ -75,7 +75,7 @@ public sealed class TrayIconTests
     ///
     /// Expected:
     /// - The IDs are 1 and 2; before <c>TaskbarCreated</c> only the first is held and the change made no call.
-    /// - <c>TaskbarCreated</c> adds 1 and then 2 at 24, the second with the changed tooltip, and both are held.
+    /// - <c>TaskbarCreated</c> deletes and adds 1 and then 2 at 24, the second with the changed tooltip, and both are held.
     /// - The removes delete 1 and then 2, and the list is empty.
     /// </remarks>
     [Fact]
@@ -97,7 +97,16 @@ public sealed class TrayIconTests
         Assert.False(heldBefore);
         Assert.True(heldAfter);
         Assert.Equal(
-            ["add 1 16 1024 First", "add 2 16 1024 Second", "add 1 24 2304 First", "add 2 24 2304 Second, changed", "delete 1", "delete 2"],
+            [
+                "add 1 16 1024 First",
+                "add 2 16 1024 Second",
+                "delete 1",
+                "add 1 24 2304 First",
+                "delete 2",
+                "add 2 24 2304 Second, changed",
+                "delete 1",
+                "delete 2",
+            ],
             area.Calls
         );
         Assert.Equal(0, list.Count);

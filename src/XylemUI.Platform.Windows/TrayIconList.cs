@@ -116,7 +116,8 @@ internal sealed class TrayIconList(INotifyArea area)
 
     /// <summary>
     /// Adds every icon again after <c>TaskbarCreated</c>, in the order the app added them, at the side for the primary monitor's
-    /// DPI now.
+    /// DPI now. Each is deleted first: after a change of the primary monitor's DPI the notification area may still hold it, and an
+    /// add of an ID it holds fails. Chromium does the same (<c>StatusIconWin::ResetIcon</c>, NIM_DELETE and then NIM_ADD).
     /// </summary>
     /// <param name="side">The side of the icons' square.</param>
     public void TaskbarCreated(int side)
@@ -124,6 +125,7 @@ internal sealed class TrayIconList(INotifyArea area)
         foreach (ushort id in _icons.Keys.Order())
         {
             Entry entry = _icons[id];
+            area.Delete(id);
             entry.Held = area.Add(id, side, entry.Picture(side), entry.ToolTip);
         }
     }
