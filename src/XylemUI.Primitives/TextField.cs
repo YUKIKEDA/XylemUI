@@ -221,8 +221,7 @@ public static partial class Primitive
             if (options.Editing is { } editing)
             {
                 editing.Bind(_field, text);
-                _editor.Ranges = editing.Ranges;
-                _editor.RangesChanged = editing.RangesChanged;
+                Scope.OnCleanup(() => editing.Unbind(_field));
                 editing.Inserter = InsertAtomic;
                 editing.ForgetUndo = _editor.ForgetUndo;
             }
@@ -256,6 +255,13 @@ public static partial class Primitive
                     }
                 }
             });
+            if (options.Editing is { } kept)
+            {
+                // After the field took its first text, whose reset would take away the ranges a field before it left.
+                _editor.Ranges = kept.Ranges;
+                _editor.RangesChanged = kept.RangesChanged;
+            }
+
             if (options.Selection is { } shared)
             {
                 _ = Effect.Create(() =>

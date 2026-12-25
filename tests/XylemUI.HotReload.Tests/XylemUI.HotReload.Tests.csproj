@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>XylemUI.HotReloadTests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <!--
+    The app that WatchTests runs under dotnet watch (design §2.13, "ホットリロード", row H1b). It is not compiled here: the test
+    writes it into a folder of its own, outside the repository, with a project that references XylemUI.Testing of this build.
+  -->
+  <ItemGroup>
+    <Compile Remove="WatchedApp/**" />
+    <None Include="WatchedApp/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- Where the watched app's project finds the repository's projects, and in which configuration they were built. -->
+  <ItemGroup>
+    <AssemblyMetadata
+      Include="XylemUI.HotReloadTests.RepositoryRoot"
+      Value="$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '..', '..'))"
+    />
+    <AssemblyMetadata Include="XylemUI.HotReloadTests.Configuration" Value="$(Configuration)" />
+  </ItemGroup>
+</Project>
