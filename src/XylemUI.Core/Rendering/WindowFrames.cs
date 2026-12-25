@@ -415,6 +415,11 @@ internal sealed partial class WindowFrames
 
         // The marks go before the list is built, so that one made while it is built asks for the next frame.
         bool main = mainLayout || rootsChanged || captured || _tree.Popups.Count == 0;
+        if (_log is not null && DevToolsSupport.IsSupported)
+        {
+            _log.Taken();
+        }
+
         foreach (NodeHandle node in _tree.TakePaintUpdates())
         {
             if (_tree.Nodes.IsAlive(node))
