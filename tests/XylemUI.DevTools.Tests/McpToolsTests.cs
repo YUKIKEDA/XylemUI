@@ -149,6 +149,46 @@ public sealed class McpToolsTests
         }
     }
 
+    /// <summary>
+    /// A recording's connection stays open from its start to its stop, on one connection with the app; one that goes on when another
+    /// starts is stopped first; and a stop without a start, or after the app is gone, is an error.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app that answers with an empty result.
+    ///
+    /// Steps:
+    /// - Stop; start twice, call find, and stop; start, end the app, and stop.
+    ///
+    /// Expected:
+    /// - The error "failed"; the requests in the order start, stop, start, find, stop; the error "no_connection".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [Fact]
+    public async Task Recording_KeepsItsConnection()
+    {
+        string prefix = FakeApp.NewPrefix();
+        await using Agent agent = await Agent.StartAsync(prefix);
+        await using (var app = new FakeApp(prefix, 10, "Todo"))
+        {
+            Assert.Equal("failed", CodeOf(await agent.CallAsync("invalidations_stop")));
+            Assert.NotEqual(true, (await agent.CallAsync("invalidations_start", ("window", 2))).IsError);
+            Assert.NotEqual(true, (await agent.CallAsync("invalidations_start")).IsError);
+            Assert.NotEqual(true, (await agent.CallAsync("find", ("key", "a"))).IsError);
+            Assert.NotEqual(true, (await agent.CallAsync("invalidations_stop")).IsError);
+            Assert.Equal(
+                ["invalidations_start", "invalidations_stop", "invalidations_start", "find", "invalidations_stop"],
+                app.Requests.Select(request => request.GetProperty("command").GetString())
+            );
+            Assert.Equal(2, app.Requests[0].GetProperty("window").GetInt32());
+            Assert.NotEqual(true, (await agent.CallAsync("invalidations_start")).IsError);
+        }
+
+        Assert.Equal("no_connection", CodeOf(await agent.CallAsync("invalidations_stop")));
+
+        static string? CodeOf(CallToolResult result) => result.StructuredContent!.Value.GetProperty("error").GetProperty("code").GetString();
+    }
+
     // The server and its client, joined by two pipes of this process.
     private sealed class Agent : IAsyncDisposable
     {

@@ -54,33 +54,39 @@ internal sealed class FakeApp : IAsyncDisposable
 
     private async Task ServeAsync(NamedPipeServerStream pipe)
     {
-        NamedPipeServerStream? next = pipe;
+        NamedPipeServerStream next = pipe;
+        var answering = new List<Task>();
         try
         {
             while (true)
             {
-                await using NamedPipeServerStream current = next;
-                next = null;
-                try
-                {
-                    await current.WaitForConnectionAsync(_stop.Token);
+                await next.WaitForConnectionAsync(_stop.Token);
+                NamedPipeServerStream current = next;
 
-                    // Before this one closes, as the app does: the pipe is there at any time.
-                    next = OpenPipe(_pipeName);
-                    await AnswerAsync(current);
-                }
-                catch (IOException)
-                {
-                    // The tool left.
-                    next ??= OpenPipe(_pipeName);
-                }
+                // Before this one closes, as the app does: the pipe is there at any time.
+                next = OpenPipe(_pipeName);
+                answering.Add(ServeOneAsync(current));
             }
         }
         catch (OperationCanceledException)
         {
-            if (next is not null)
+            await next.DisposeAsync();
+        }
+
+        await Task.WhenAll(answering);
+    }
+
+    private async Task ServeOneAsync(NamedPipeServerStream pipe)
+    {
+        await using (pipe)
+        {
+            try
             {
-                await next.DisposeAsync();
+                await AnswerAsync(pipe);
+            }
+            catch (Exception exception) when (exception is IOException or OperationCanceledException)
+            {
+                // The tool left, or the app ends.
             }
         }
     }

@@ -60,6 +60,7 @@ internal sealed class ChangeLog(UiTree tree, FrameLog? frames)
         ("XylemUI.UiDispatcher", "Drain"),
         ("XylemUI.WindowFrames", "RunFrame"),
         ("XylemUI.WindowFrames", "RunShown"),
+        ("XylemUI.WindowInput", "Handle"),
         ("XylemUI.Platform.Windows.Win32Window", "WindowProcedure"),
         ("XylemUI.XylemApp", "Run"),
     ];
