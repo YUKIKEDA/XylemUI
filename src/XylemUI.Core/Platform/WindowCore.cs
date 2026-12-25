@@ -28,6 +28,7 @@ internal sealed class WindowCore : IDisposable
     private IFrameScheduler? _scheduler;
     private WindowLocale? _locale;
     private WindowAppearance? _appearance;
+    private Signal<bool>? _motion;
     private ScopeHandle _rootScope;
     private bool _disposed;
 
@@ -231,6 +232,8 @@ internal sealed class WindowCore : IDisposable
         var locale = new WindowLocale(_supportedLocales, _resolveLocale, _settings.UiLanguages, _settings.Use24HourFormat);
         _locale = locale;
         _appearance = windowAppearance;
+        Signal<bool> motion = Signal.Create(_settings.ReducesMotion);
+        _motion = motion;
         Func<Element> guarded = () => BuildRoot(root, scopeName);
         Func<Element> wrapped = wrapper is null ? guarded : () => Wrap(wrapper, guarded);
         ILauncher? launcher = _launcher;
@@ -239,6 +242,12 @@ internal sealed class WindowCore : IDisposable
         UiTree.Current = Tree;
         try
         {
+            // The root's scope is keyed by the window's serial number (design §2.13, the table of scope keys).
+            if (KeptSignals.IsActive)
+            {
+                HotReloadKeys.NextIsWindow(HotReloadKeys.TakeWindowSerial());
+            }
+
             // One batch around the scope: each signal the root writes would otherwise run every effect made before it, which grows
             // with the square of the parts (Issue #1614). A root that throws has its scope disposed before the batch ends, so none of
             // its effects runs again.
@@ -248,7 +257,9 @@ internal sealed class WindowCore : IDisposable
                     {
                         Element content = locale.Provide(Tree, () =>
                             windowAppearance.Provide(() =>
-                                WindowSurface.Current.Provide(Surface, () => WindowControls.Current.Provide(Controls, body))
+                                WindowSurface.Current.Provide(Surface, () =>
+                                    WindowControls.Current.Provide(Controls, () => SystemMotion.IsReduced.Provide(motion, body))
+                                )
                             )
                         );
                         if (!ReferenceEquals(content.Tree, Tree))
@@ -477,6 +488,7 @@ internal sealed class WindowCore : IDisposable
             try
             {
                 Tree.Animations.ReduceMotion = _settings.ReducesMotion;
+                _motion?.Set(_settings.ReducesMotion);
             }
             catch (Exception motionError)
             {

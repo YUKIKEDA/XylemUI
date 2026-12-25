@@ -153,6 +153,12 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
     /// </summary>
     public string DefaultFamily { get; }
 
+    /// <summary>
+    /// Gets how many fonts the provider has open: every font a text took stays open while the provider lives, which the measurement of
+    /// a list of every family counts (design §13.1, "フォントの選択（FontPicker）").
+    /// </summary>
+    internal int OpenFonts => _fonts.Count;
+
     /// <inheritdoc />
     public FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request)
     {

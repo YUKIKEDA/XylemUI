@@ -32,6 +32,8 @@ internal sealed class TextContext : IDisposable
     // thread, as the shaper's scratch is (design §3.2, "Memory"): a buffer in each leaf made every text leaf 8 bytes larger, and
     // V1a's bound on a leaf's first measurement is exact. A leaf that takes a written text gives its old buffer back here.
     private char[]? _spare;
+    private TrimGlyphCache? _trimGlyphs;
+    private LineBreakEntry? _trimEntry;
     private bool _spareRented;
 
     /// <summary>
@@ -48,6 +50,17 @@ internal sealed class TextContext : IDisposable
     /// Gets the line breaker.
     /// </summary>
     public LineBreaker Breaker { get; } = new();
+
+    /// <summary>
+    /// Gets the ellipses and the spaces the trimmed lines draw (design §4.13), made with the first trimmed text.
+    /// </summary>
+    public TrimGlyphCache TrimGlyphs => _trimGlyphs ??= new TrimGlyphCache(this);
+
+    /// <summary>
+    /// Gets the entry a trimmed text of more lines is laid into to find its content widths (design §4.13), apart from the leaf's
+    /// cache; made with the first such text.
+    /// </summary>
+    public LineBreakEntry TrimEntry => _trimEntry ??= new LineBreakEntry();
 
     /// <summary>
     /// Gets where the glyphs' outlines cross the underlines and overlines drawn under them (design §4.8), kept for every window of

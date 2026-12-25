@@ -12,11 +12,14 @@ internal sealed class TextScene : IDisposable
     private ScopeHandle _scope;
     private WindowInput? _input;
 
-    // The atlas, when given, is the scene's to dispose; the fonts, when given, are the caller's.
-    public TextScene(Font font, GlyphAtlas? atlas = null, IFontProvider? fonts = null)
+    // The atlas, when given, is the scene's to dispose.
+    public TextScene(Font font, GlyphAtlas? atlas = null)
+        : this(new TestFontProvider(font), atlas) { }
+
+    public TextScene(IFontProvider fonts, GlyphAtlas? atlas = null)
     {
         _atlas = atlas ?? new GlyphAtlas(new TestRasterizer());
-        _text = new TextContext(fonts ?? new TestFontProvider(font));
+        _text = new TextContext(fonts);
         Tree = new UiTree(_text);
         _root = Tree.CreateNode(new LayoutStyle());
         _frames = new WindowFrames(Tree, _root, new NoTarget(), _atlas, Scheduler, Color.FromRgb(0xFFFFFF));

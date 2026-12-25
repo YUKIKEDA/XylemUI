@@ -1,3 +1,5 @@
+using XylemUI.Text.Unicode;
+
 namespace XylemUI.Text.Tests;
 
 // The end of the font fallback (design §4.5, roadmap row F1): the bundled font and the split of a text into font runs. The
@@ -199,6 +201,83 @@ public sealed class FontFallbackTests
     }
 
     /// <summary>
+    /// A match that ends inside a long cluster takes it on to its end reading the cluster's code points a bounded number of times,
+    /// not once for each of them (Issue #1190): the work is counted, not timed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A provider that answers 1 character in the test font; the text "a" and 10,000 U+0301 (one cluster).
+    ///
+    /// Steps:
+    /// - Split the text, counting the code points the grapheme rules read looking back.
+    ///
+    /// Expected:
+    /// - One run of the whole text; in a debug build, which counts, at most twice the text's length read back (the walk before the
+    ///   fix read about 50 million).
+    /// </remarks>
+    [Fact]
+    public void Split_MatchEndingInsideALongCluster_ReadsItBoundedTimes()
+    {
+        using Font font = TestFont.Open();
+        var provider = new ScriptedProvider([new(font, 1, 1)]);
+        var runs = new List<FontRun>();
+        string text = "a" + new string('\u0301', 10_000);
+
+#if DEBUG
+        long before = Graphemes.LookedBack;
+#endif
+        FontFallback.Split(provider, text, TestFont.Japanese, FontRequest.Default, runs);
+
+        Assert.Equal([new FontRun(font, 0, text.Length, 1)], runs);
+#if DEBUG
+        Assert.InRange(Graphemes.LookedBack - before, 0, 2 * text.Length);
+#endif
+    }
+
+    /// <summary>
+    /// An edit of the paragraph of a long cluster gives the runs of a split of the whole text, and reads the cluster a bounded
+    /// number of times: the paragraph split from the edit and the walk to the cluster's end fit together (Issue #1190, PR #1762).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A provider that answers 1 character in the test font for every text; the text "x\n", "a", and 10,000 U+0301, split.
+    ///
+    /// Steps:
+    /// - Split the edit that puts "b" in place of "a" from the runs of the text before it, counting the code points the grapheme
+    ///   rules read looking back; split the edited text as a whole.
+    ///
+    /// Expected:
+    /// - The same runs from both splits; in a debug build, at most twice the text's length read back by the edit's split.
+    /// </remarks>
+    [Fact]
+    public void SplitEdited_LongClusterInTheEditedParagraph_EqualsASplitOfTheWhole()
+    {
+        using Font font = TestFont.Open();
+        var provider = new OneCharacterProvider(font);
+        string accents = new('\u0301', 10_000);
+        string was = "x\na" + accents;
+        string text = "x\nb" + accents;
+        var known = new List<FontRun>();
+        FontFallback.Split(provider, was, TestFont.Japanese, FontRequest.Default, known);
+        var runs = new List<FontRun>();
+        var whole = new List<FontRun>();
+
+#if DEBUG
+        long before = Graphemes.LookedBack;
+#endif
+        FontFallback.SplitEdited(provider, text, TestFont.Japanese, FontRequest.Default, was, known.ToArray(), runs);
+#if DEBUG
+        long read = Graphemes.LookedBack - before;
+#endif
+        FontFallback.Split(provider, text, TestFont.Japanese, FontRequest.Default, whole);
+
+        Assert.Equal(whole, runs);
+#if DEBUG
+        Assert.InRange(read, 0, 2 * text.Length);
+#endif
+    }
+
+    /// <summary>
     /// An edited text takes the runs of the paragraphs that did not change, moved by the change of length, and asks the provider for
     /// the changed ones alone.
     /// </summary>
@@ -327,6 +406,20 @@ public sealed class FontFallbackTests
             c is ' ' || char.IsAsciiLetter(c) ? 0
             : c is >= 'ぁ' and <= 'ん' ? 1
             : 2;
+    }
+
+    private sealed class OneCharacterProvider(Font font) : IFontProvider
+    {
+        // Its fonts never change.
+        public event Action? FontsChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request) => new(font, 1, 1);
+
+        public IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language) => [];
     }
 
     private sealed class ScriptedProvider(FontMatch[] script) : IFontProvider

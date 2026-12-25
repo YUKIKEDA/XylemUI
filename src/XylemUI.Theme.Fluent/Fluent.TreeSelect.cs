@@ -15,7 +15,7 @@ public static partial class Fluent
     /// the select's box and chevron, and its list's surface, 2 below the box, as wide as the box at least and at most four fifths of
     /// the window high, or the app's <see cref="TreeSelectOptions{T, TKey}.MaxDropDownHeight"/>; the rows are
     /// <see cref="Tree{T, TKey}"/>'s, the value's or the active one with the bar. The text a search finds nothing with is Body1 in
-    /// <see cref="FluentColors.ColorNeutralForeground2"/>.
+    /// <see cref="FluentColors.ColorNeutralForeground3"/>.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key, which tells the nodes apart in the whole tree.</typeparam>
@@ -188,7 +188,7 @@ public static partial class Fluent
     private static void TreeSelectChips(IReadOnlySignal<FluentTheme> theme, Element row) =>
         _ = Effect.Create(() => _ = row.Gap(theme.Get().Spacing.SpacingHorizontalXS).AlignItems(AlignItems.Center));
 
-    // The text a search finds nothing with: Body1 in colorNeutralForeground2, as the tab overview's hint, with 16 at the sides, where a
+    // The text a search finds nothing with: Body1 in colorNeutralForeground3, as a list of candidates' line, with 16 at the sides, where a
     // row's text at the top level starts without a check box, and 6 above and below.
     private static void TreeSelectEmpty(IReadOnlySignal<FluentTheme> theme, Element text) =>
         _ = Effect.Create(() =>
@@ -198,7 +198,7 @@ public static partial class Fluent
             _ = text.FontSize(body.FontSize)
                 .LineHeight(body.LineHeight)
                 .FontWeight(body.Weight)
-                .Foreground(t.Colors.ColorNeutralForeground2)
+                .Foreground(t.Colors.ColorNeutralForeground3)
                 .Padding(16, 6, 16, 6);
         });
 }

@@ -35,7 +35,7 @@ public sealed class SystemFontChangeTests(UiThreadFixture ui) : IDisposable
         {
             using var fonts = new ChangingFonts(_font);
             var rasterizer = new TestRasterizer();
-            using var scene = new TextScene(_font, new GlyphAtlas(rasterizer), fonts);
+            using var scene = new TextScene(fonts, new GlyphAtlas(rasterizer));
             scene.Text.FontChanges.Attach(scene.Window);
             Element text = default;
             scene.Mount(() => text = Elements.Text("nn"));
@@ -78,7 +78,7 @@ public sealed class SystemFontChangeTests(UiThreadFixture ui) : IDisposable
         ui.Invoke(() =>
         {
             using var fonts = new ChangingFonts(_font);
-            using var scene = new TextScene(_font, fonts: fonts);
+            using var scene = new TextScene(fonts);
             scene.Text.FontChanges.Attach(scene.Window);
             scene.Mount(() => Elements.Text("nn"));
             scene.Window.SetVisible(false);
@@ -114,7 +114,7 @@ public sealed class SystemFontChangeTests(UiThreadFixture ui) : IDisposable
         ui.Invoke(() =>
         {
             using var fonts = new ChangingFonts(_font);
-            using var first = new TextScene(_font, fonts: fonts);
+            using var first = new TextScene(fonts);
             first.Text.FontChanges.Attach(first.Window);
             using GlyphAtlas secondAtlas = new(new TestRasterizer());
             WindowFrames second = SecondWindow(first, secondAtlas);
@@ -156,7 +156,7 @@ public sealed class SystemFontChangeTests(UiThreadFixture ui) : IDisposable
         ui.Invoke(() =>
         {
             using var fonts = new ChangingFonts(_font);
-            using var scene = new TextScene(_font, fonts: fonts);
+            using var scene = new TextScene(fonts);
             scene.Text.FontChanges.Attach(scene.Window);
             var layout = new TextLayout("nn nn", new TextStyle(FontRequest.Default, 20, TestFont.Japanese, float.NaN));
             bool laid = false;
