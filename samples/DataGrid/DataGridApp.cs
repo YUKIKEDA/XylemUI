@@ -1,5 +1,6 @@
 using XylemUI;
 using XylemUI.Primitives;
+using XylemUI.Theme.Fluent;
 using static XylemUI.Elements;
 
 namespace DataGrid;
@@ -7,7 +8,8 @@ namespace DataGrid;
 /// <summary>
 /// The app of the check of row DG1's data grid with a screen reader (design §13.1, "編集できる表", "キーボードのフォーカス"): a grid of
 /// four files with the columns Name, Kind, and Size, so that what a screen reader reads at each move of the current cell can be
-/// compared with the cells. The grid is the primitive one, without a look of its own: the check reads its roles and its focus.
+/// compared with the cells. The grid is the Fluent one, whose current cell draws the focus ring: the check reads its roles and its
+/// focus, which the look does not change.
 /// </summary>
 public static class DataGridApp
 {
@@ -32,7 +34,7 @@ public static class DataGridApp
     /// <param name="selection">The selection of the rows, by the files' names.</param>
     /// <returns>The grid.</returns>
     public static Element Files(SelectionModel<string> selection) =>
-        Primitive.DataGrid(
+        Fluent.DataGrid(
             Signal.Create<IReadOnlyList<FileRow>>(Rows),
             static file => file.Name,
             Signal.Create<IReadOnlyList<TableColumn<FileRow, string>>>([

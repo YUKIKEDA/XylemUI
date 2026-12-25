@@ -18,6 +18,20 @@ internal sealed class TableLooks
     {
         FluentColors c = theme.Colors;
         Focus = new PaintStyle { InnerRing = ButtonLooks.FocusRing(theme, theme.Sizes.StrokeWidths.StrokeWidthThick) };
+
+        // A data grid's current cell (design §13.1, "編集できる表"; the owner's form A, Issue #1822's comment 8018120785): WCT's
+        // DataGridCell's focus visual, a ring of 2 in DataGridCellFocusVisualPrimaryBrush with one of 1 inside it in the secondary
+        // brush (DataGrid.xaml lines 484 to 490), which are WinUI's FocusStrokeColorOuter and Inner, colorStrokeFocus2 and 1; in high
+        // contrast the same two rings in WindowText and Window (Issue #1814's decision, Common_themeresources_any.xaml lines 484 and 485).
+        float thick = theme.Sizes.StrokeWidths.StrokeWidthThick;
+        float thin = theme.Sizes.StrokeWidths.StrokeWidthThin;
+        CellFocus = new PaintStyle
+        {
+            InnerRing =
+                theme.Variant == ThemeVariant.HighContrast
+                    ? new InnerRing(c.ColorNeutralForeground1, thick, c.ColorNeutralBackground1, thin)
+                    : new InnerRing(c.ColorStrokeFocus2, thick, c.ColorStrokeFocus1, thin),
+        };
         if (theme.Variant == ThemeVariant.HighContrast)
         {
             Color highlight = c.ColorBrandBackgroundHover;
@@ -79,6 +93,11 @@ internal sealed class TableLooks
     /// Gets the focus ring of a row's ground and of a header.
     /// </summary>
     public PaintStyle Focus { get; }
+
+    /// <summary>
+    /// Gets the focus ring of a data grid's current cell.
+    /// </summary>
+    public PaintStyle CellFocus { get; }
 
     /// <summary>
     /// Gets the ground of the table, its header, and a row that is not selected.
