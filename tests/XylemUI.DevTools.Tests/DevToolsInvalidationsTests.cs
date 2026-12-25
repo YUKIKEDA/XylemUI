@@ -97,6 +97,7 @@ public sealed class DevToolsInvalidationsTests
 
         JsonElement reason = Assert.Single(await ReasonsAsync(client));
 
+        _ = app.PumpAndSettle();
         Assert.Equal((2, 200, 1), CountsOf(reason));
         Assert.Equal("""{"paint":400}""", reason.GetProperty("changes").GetRawText());
         Assert.Equal(3, reason.GetProperty("examples").GetArrayLength());
@@ -151,8 +152,7 @@ public sealed class DevToolsInvalidationsTests
 
         Assert.All(reasons, reason => Assert.False(reason.TryGetProperty("line", out _), reason.GetRawText()));
         string?[] sources = [.. reasons.Select(reason => reason.GetProperty("source").GetString())];
-        Assert.Contains("animation", sources);
-        Assert.Contains("scroll", sources);
+        Assert.True(sources.Contains("animation") && sources.Contains("scroll"), string.Join(", ", reasons.Select(reason => reason.GetRawText())));
     }
 
     /// <summary>
@@ -180,6 +180,7 @@ public sealed class DevToolsInvalidationsTests
         items.Splice(Line(out int line), 0, ["c"]);
         JsonElement reason = Assert.Single(await ReasonsAsync(client));
 
+        _ = app.PumpAndSettle();
         Assert.Equal(line, reason.GetProperty("line").GetInt32());
         Assert.True(reason.GetProperty("changes").TryGetProperty("children", out _), reason.GetRawText());
         Assert.Contains(
@@ -218,6 +219,7 @@ public sealed class DevToolsInvalidationsTests
         color.Set(Blue);
         JsonElement result = (await client.AskAsync(Stop)).GetProperty("result");
 
+        _ = app.PumpAndSettle();
         Assert.Equal(5, result.GetProperty("dropped").GetInt64());
         Assert.Equal([1, 4095], result.GetProperty("reasons").EnumerateArray().Select(reason => reason.GetProperty("writes").GetInt32()).Order());
     }
@@ -322,6 +324,7 @@ public sealed class DevToolsInvalidationsTests
         color.Set(Red);
         JsonElement result = (await client.AskAsync(Stop)).GetProperty("result");
 
+        _ = app.PumpAndSettle();
         Assert.True(result.GetProperty("reachedLimit").GetBoolean());
         Assert.Equal(1, Assert.Single(result.GetProperty("reasons").EnumerateArray()).GetProperty("writes").GetInt32());
     }
@@ -361,6 +364,7 @@ public sealed class DevToolsInvalidationsTests
         string id = NodeWriter.IdOf(TreeSearch.FindAll(app.Core.Tree, app.Core.RootNode, "box")[0].Node);
 
         Assert.Equal((ExitCode.Success, string.Empty), (await run, errors.ToString()));
+        _ = app.PumpAndSettle();
         Assert.Equal(
             [
                 $"DevToolsInvalidationsTests.cs:{line} XylemUI.DevToolsTests.DevToolsInvalidationsTests.{nameof(Terminal_RecordsForItsSeconds)}: 1 write, 1 node in 1 frame (paint 1)",

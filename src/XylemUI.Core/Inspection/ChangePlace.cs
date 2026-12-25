@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -8,6 +10,18 @@ namespace XylemUI;
 /// <param name="Line">The line, from 1; 0 without a file.</param>
 internal sealed record ChangePlace(string Method, string? File, int Line)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "ChangePlace";
+        }
+
+        var text = RecordText.Begin("ChangePlace");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Returns the name of a method as its code has it: <c>App.Load</c> for what the compiler makes of a lambda, a local function, or an
     /// asynchronous method in <c>Load</c>.
