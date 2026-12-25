@@ -32,6 +32,7 @@
     <Project Path="samples/Table/Table.csproj" />
     <Project Path="samples/PropertyGrid/PropertyGrid.csproj" />
     <Project Path="samples/TitleBar/TitleBar.csproj" />
+    <Project Path="samples/XylemUI.Gallery/XylemUI.Gallery.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/XylemUI.Analyzers.CodeFixes/XylemUI.Analyzers.CodeFixes.csproj" />
@@ -78,5 +79,6 @@
     <Project Path="tests/XylemUI.Testing.Tests/XylemUI.Testing.Tests.csproj" />
     <Project Path="tests/XylemUI.Text.Tests/XylemUI.Text.Tests.csproj" />
     <Project Path="tests/XylemUI.Theme.Fluent.Tests/XylemUI.Theme.Fluent.Tests.csproj" />
+    <Project Path="tests/XylemUI.Gallery.Tests/XylemUI.Gallery.Tests.csproj" />
   </Folder>
 </Solution>

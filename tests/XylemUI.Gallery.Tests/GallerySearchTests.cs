@@ -1,0 +1,123 @@
+using Gallery;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Gallery.Tests.GalleryHeadless;
+
+namespace XylemUI.Gallery.Tests;
+
+// The search field of the title bar (design §13.3, "検索"; Issue #1795, proposal 3): Ctrl+F enters it, a chosen candidate opens its
+// control's page, and Enter opens the results page of the text, over the item that stays selected (WG's search).
+public sealed class GallerySearchTests
+{
+    /// <summary>
+    /// The candidates of a text are the controls and the samples that hold each of its words, ignoring case, those that start with
+    /// the text first.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The Gallery's catalog, in English.
+    ///
+    /// Steps:
+    /// - Find the candidates of "toggle", of "split menu", and of "  ".
+    ///
+    /// Expected:
+    /// - "toggle": ToggleButton and ToggleSplitButton first, then the samples' titles that hold the word.
+    /// - "split menu": the samples "A split button with a menu" and "A toggle split button with a menu", with their controls.
+    /// - "  ": none.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Find_Words_MatchesWgsOrder()
+    {
+        (HeadlessApp app, _, _, IReadOnlySignal<GalleryStrings> strings) = await StartAsync(GallerySettings.Load(null), Options());
+        await using HeadlessApp owned = app;
+        GalleryStrings en = strings.Get();
+
+        Assert.Equal(
+            ["ToggleButton", "ToggleSplitButton", "A toggle button — ToggleButton", "A toggle split button with a menu — ToggleSplitButton"],
+            GallerySearch.Find("toggle", en).Select(static h => h.Label)
+        );
+        Assert.Equal(
+            ["A split button with a menu — SplitButton", "A toggle split button with a menu — ToggleSplitButton"],
+            GallerySearch.Find("split menu", en).Select(static h => h.Label)
+        );
+        Assert.Empty(GallerySearch.Find("  ", en));
+    }
+
+    /// <summary>
+    /// Ctrl+F gives the search field the focus; a typed text and Enter open its results page over the selected item, and a
+    /// candidate chosen from the list opens its control's page.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The Gallery headless in English, on the home page.
+    ///
+    /// Steps:
+    /// - Press Ctrl+F; type "segment"; press Enter. Then press Ctrl+F, select all, type "HoldB", press Down and Enter.
+    ///
+    /// Expected:
+    /// - The field has the focus after Ctrl+F; Enter shows the heading "Results for "segment"" and SegmentedButton's tile, and
+    ///   home stays selected; choosing the candidate selects HoldButton's page, with no results page.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SearchField_EnterAndChoice_OpenTheResultsAndThePage()
+    {
+        (HeadlessApp app, GalleryNavigation nav, _, _) = await StartAsync(GallerySettings.Load(null), Options());
+        await using HeadlessApp owned = app;
+
+        _ = app.Keyboard.Press(Key.F, KeyModifiers.Control);
+        _ = app.PumpAndSettle();
+        Assert.True(app.AccessibilityOf(app.FindByRole(SemanticsRole.ComboBox)[0]).IsFocused, Describe(app));
+        _ = app.Keyboard.Type("segment");
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+        Assert.Equal("segment", nav.Query.Get());
+        Assert.Equal(GalleryApp.HomeKey, nav.Selected.Get());
+        Assert.NotEmpty(app.FindAll("Results for \"segment\""));
+
+        _ = app.Keyboard.Press(Key.F, KeyModifiers.Control);
+        _ = app.Keyboard.Press(Key.A, KeyModifiers.Control);
+        _ = app.Keyboard.Type("HoldB");
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Down);
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal("part:HoldButton", nav.Selected.Get());
+        Assert.Null(nav.Query.Get());
+        Assert.Empty(app.TakeExceptions());
+    }
+
+    /// <summary>
+    /// A text that matches nothing opens a results page that says so, whose button opens the page of every control.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The Gallery headless in English, on the home page.
+    ///
+    /// Steps:
+    /// - Press Ctrl+F; type "zzz"; press Enter; click "View all controls".
+    ///
+    /// Expected:
+    /// - The line "No results found for "zzz""; then the page of every control is selected and the results are gone.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SearchField_NoMatch_SaysSoAndOffersEveryControl()
+    {
+        (HeadlessApp app, GalleryNavigation nav, _, _) = await StartAsync(GallerySettings.Load(null), Options());
+        await using HeadlessApp owned = app;
+
+        _ = app.Keyboard.Press(Key.F, KeyModifiers.Control);
+        _ = app.Keyboard.Type("zzz");
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+        Assert.NotEmpty(app.FindAll("No results found for \"zzz\""));
+        app.Pointer.Click(app.FindByRole(SemanticsRole.Button, "View all controls")[^1]);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(GalleryApp.AllKey, nav.Selected.Get());
+        Assert.Null(nav.Query.Get());
+    }
+}
