@@ -1,0 +1,23 @@
+namespace XylemUI.Primitives.Tests;
+
+/// <summary>
+/// The lines of <c>DefaultKeyRows.txt</c>, the default rows without the groups (main's commit f7dc0c88). The fixture
+/// XylemUI.Fixtures.PartGroups links this file.
+/// </summary>
+internal static class DefaultKeyRows
+{
+    /// <summary>
+    /// Reads the lines from the output folder, with <c>secondary</c> as the key it is on this system: the command key on macOS,
+    /// which a keystroke writes as <c>win</c>, and Control elsewhere.
+    /// </summary>
+    /// <returns>The lines, in the file's order.</returns>
+    public static string[] Read()
+    {
+        string secondary = OperatingSystem.IsMacOS() ? "win-" : "ctrl-";
+        return
+        [
+            .. File.ReadLines(Path.Combine(AppContext.BaseDirectory, "DefaultKeyRows.txt"))
+                .Select(row => row.Replace("secondary-", secondary, StringComparison.Ordinal)),
+        ];
+    }
+}

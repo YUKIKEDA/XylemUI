@@ -54,7 +54,7 @@ public sealed class GoldenTests : IDisposable
     public void Png_WrittenAndRead_GivesTheSameColors()
     {
         Color[] image = [new(255, 0, 0), new(0, 255, 0), new(0, 0, 255), new(255, 255, 255), new(0, 0, 0), new(0x80, 0x80, 0x80, 0x80)];
-        byte[] file = Png.Encode(image, 3, 2);
+        byte[] file = PngWriter.Encode(image, 3, 2);
         Color[]? read = Png.Decode(file, out int width, out int height);
 
         Assert.Equal((3, 2), (width, height));
@@ -160,7 +160,7 @@ public sealed class GoldenTests : IDisposable
         Assert.True(File.Exists(Path.Combine(Goldens.FailureFolder, "missing.png")));
 
         _ = Directory.CreateDirectory(Path.Combine(_root, "Goldens"));
-        await File.WriteAllBytesAsync(Path.Combine(_root, "Goldens", "small.png"), Png.Encode([Gray, Gray, Gray, Gray], 2, 2));
+        await File.WriteAllBytesAsync(Path.Combine(_root, "Goldens", "small.png"), PngWriter.Encode([Gray, Gray, Gray, Gray], 2, 2));
         GoldenMismatchException size = await Assert.ThrowsAsync<GoldenMismatchException>(() => app.MatchesGoldenAsync("small.png"));
         Assert.Contains("4 × 4", size.Message, StringComparison.Ordinal);
         Assert.Contains("2 × 2", size.Message, StringComparison.Ordinal);

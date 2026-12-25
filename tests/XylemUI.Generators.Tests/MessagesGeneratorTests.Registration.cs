@@ -354,7 +354,7 @@ public sealed partial class MessagesGeneratorTests
         string zh = translations.Sources["Lib.LibStrings.Zh.g.cs"];
         string zhTW = translations.Sources["Lib.LibStrings.ZhTW.g.cs"];
         Assert.Equal(
-            "public class LibStringsZh : LibStrings; protected LibStringsZh(global::XylemUI.LocaleData tables) : base(tables)",
+            "public partial class LibStringsZh : LibStrings; protected LibStringsZh(global::XylemUI.LocaleData tables) : base(tables)",
             Shape(zh, "LibStringsZh")
         );
         Assert.Contains(
@@ -363,13 +363,13 @@ public sealed partial class MessagesGeneratorTests
             StringComparison.Ordinal
         );
         Assert.Equal(
-            "public class LibStringsZhTW : LibStringsZh; protected LibStringsZhTW(global::XylemUI.LocaleData tables) : base(tables)",
+            "public partial class LibStringsZhTW : LibStringsZh; protected LibStringsZhTW(global::XylemUI.LocaleData tables) : base(tables)",
             Shape(zhTW, "LibStringsZhTW")
         );
         Assert.Contains("this.Tables.DecimalFormat.Of(bytes)", zhTW, StringComparison.Ordinal);
         Assert.DoesNotContain("own0", zhTW, StringComparison.Ordinal);
         Assert.Equal(
-            "public class LibStringsEnGB : LibStrings; protected LibStringsEnGB(global::XylemUI.LocaleData tables) : base(tables)",
+            "public partial class LibStringsEnGB : LibStrings; protected LibStringsEnGB(global::XylemUI.LocaleData tables) : base(tables)",
             Shape(translations.Sources["Lib.LibStrings.EnGB.g.cs"], "LibStringsEnGB")
         );
         string named = translations.Sources["XylemUI.MessageBundles.g.cs"];
@@ -586,6 +586,47 @@ public sealed partial class MessagesGeneratorTests
         Assert.Contains(twice.GeneratorDiagnostics, static d =>
             d.Id == "XYLEM028" && d.GetMessage().Contains("another [assembly: MessageTranslations]", StringComparison.Ordinal)
         );
+    }
+
+    /// <summary>
+    /// XYLEM028: translations whose class of a locale is the class of a dictionary the assembly declares, or of a locale of one
+    /// (Issue #1192): both would be parts of one type, which C# does not take (CS0260 and others).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The library Demo.Lib with LibStrings of en (the template); translations of it into zh_TW and zh in an assembly that declares a
+    ///   dictionary of its own in the namespace Lib.
+    ///
+    /// Steps:
+    /// - Run the generator with the dictionary named LibStringsZh, of en; then with it named LibStrings, of en and zh.
+    ///
+    /// Expected:
+    /// - One error XYLEM028 each time, which names the locale zh and its class, and no compiler error.
+    /// </remarks>
+    /// <param name="name">The name of the assembly's own dictionary.</param>
+    /// <param name="files">The file names of its locales.</param>
+    [Theory]
+    [InlineData("LibStringsZh", "en")]
+    [InlineData("LibStrings", "en,zh")]
+    public void Translations_WithTheClassOfADictionaryOfTheAssembly_IsXYLEM028(string name, string files)
+    {
+        Result library = Library(("lib_en.arb", Text("en", "Library")));
+        (string, string)[] own = [.. files.Split(',').Select(static locale => ("../own/own_" + locale + ".arb", Text(locale, "Own")))];
+
+        Result result = Translations(
+            "[assembly: XylemUI.Messages(\"Lib." + name + "\", Template = \"en\", Directory = \"own\")]\n" + Translated,
+            library,
+            [("tr_en.arb", Text("en", "Library")), ("tr_zh.arb", Text("zh", "库")), ("tr_zh_TW.arb", Text("zh_TW", "庫")), .. own]
+        );
+
+        Diagnostic diagnostic = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal("XYLEM028", diagnostic.Id);
+        Assert.Contains(
+            "has the locale 'zh', whose class 'Lib.LibStringsZh' is one of a dictionary the assembly declares",
+            diagnostic.GetMessage(),
+            StringComparison.Ordinal
+        );
+        Assert.Empty(result.CompilerErrors);
     }
 
     /// <summary>

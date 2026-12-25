@@ -10,6 +10,10 @@ namespace XylemUI;
 /// <param name="Known">The known sizes.</param>
 /// <param name="KnownWidthIsDefinite">Whether the known width is definite; <see langword="true"/> when the width is not known.</param>
 /// <param name="KnownHeightIsDefinite">The same, for the height.</param>
+/// <param name="KnownHeightIsContentSize">
+/// Whether the known height came from the node's own content; <see langword="false"/> when the height is not known. Next to the
+/// other flags, in their padding, so that the key and the measurement cache keep their sizes.
+/// </param>
 /// <param name="Parent">The parent size, on the axes where the node's own style uses a percentage of it; NaN elsewhere.</param>
 /// <param name="Available">The available space, on the axes whose size is not known; a fixed value elsewhere.</param>
 /// <param name="SizingMode">Whether the node's size styles applied.</param>
@@ -20,6 +24,7 @@ internal readonly record struct LayoutCacheKey(
     OptionalSize Known,
     bool KnownWidthIsDefinite,
     bool KnownHeightIsDefinite,
+    bool KnownHeightIsContentSize,
     OptionalSize Parent,
     AvailableSize Available,
     SizingMode SizingMode,
@@ -40,10 +45,18 @@ internal readonly record struct LayoutCacheKey(
         return RecordText.End(text, PrintMembers(text));
     }
 
+    // Whether the node's algorithm can read the space of an axis whose size is known but not definite: a container's can (a flex
+    // container reads whether its cross space is definite, Issue #1171); a leaf's cannot, as its known size replaces the space
+    // (LayoutEngine.Leaf.cs, OrDefinite). The test is Compute's: a text, or a node with no child that is not a virtualized list.
+    // Keyed by the space, a leaf would keep one entry for each space its known size is measured in, and fill its four (PR #1766).
+    private static bool ReadsKnownSpace(in UiNode node) =>
+        node.Text is null && (!node.FirstChild.IsNone || node.Layout.Style.Algorithm is LayoutAlgorithm.Virtual);
+
     /// <summary>
     /// Returns the key of <paramref name="input"/> for <paramref name="node"/>. The available space of an axis whose size is
-    /// known does not change the result (Taffy keys the same way), and neither does the parent size on an axis where the node
-    /// uses no percentage of it (design §3.2).
+    /// known and definite does not change the result (Taffy keys the same way), and neither does the parent size on an axis where
+    /// the node uses no percentage of it (design §3.2). A container's known size that is not definite keeps the space: a flex
+    /// container reads whether its cross space is definite then (Issue #1171). A leaf's does not, as the leaf does not read it.
     /// </summary>
     /// <param name="node">The node the input is for.</param>
     /// <param name="input">The layout input.</param>
@@ -53,15 +66,19 @@ internal readonly record struct LayoutCacheKey(
         OptionalSize known = input.KnownDimensions;
         bool knownWidth = !float.IsNaN(known.Width);
         bool knownHeight = !float.IsNaN(known.Height);
+        bool container = ReadsKnownSpace(in node);
+        bool spaceWidth = !knownWidth || (container && !input.KnownWidthIsDefinite);
+        bool spaceHeight = !knownHeight || (container && !input.KnownHeightIsDefinite);
         return new(
             known,
             !knownWidth || input.KnownWidthIsDefinite,
             !knownHeight || input.KnownHeightIsDefinite,
+            knownHeight && input.KnownHeightIsContentSize,
             new OptionalSize(
                 node.Layout.UsesPercentOfParentWidth ? input.ParentSize.Width : float.NaN,
                 node.Layout.UsesPercentOfParentHeight ? input.ParentSize.Height : float.NaN
             ),
-            new AvailableSize(knownWidth ? default : input.Available.Width, knownHeight ? default : input.Available.Height),
+            new AvailableSize(spaceWidth ? input.Available.Width : default, spaceHeight ? input.Available.Height : default),
             input.SizingMode,
             node.Versions.LayoutStyle,
             node.Versions.Children,
@@ -97,6 +114,7 @@ internal readonly record struct LayoutCacheKey(
         && Same(Parent.Height, other.Parent.Height)
         && KnownWidthIsDefinite == other.KnownWidthIsDefinite
         && KnownHeightIsDefinite == other.KnownHeightIsDefinite
+        && KnownHeightIsContentSize == other.KnownHeightIsContentSize
         && SizingMode == other.SizingMode;
 
     /// <summary>
@@ -116,12 +134,19 @@ internal readonly record struct LayoutCacheKey(
             && ChildStructureVersion == node.Versions.Children
             && Same(Known.Width, known.Width)
             && Same(Known.Height, known.Height)
-            && (knownWidth || (Available.Width.Kind == input.Available.Width.Kind && Available.Width.Value == input.Available.Width.Value))
-            && (knownHeight || (Available.Height.Kind == input.Available.Height.Kind && Available.Height.Value == input.Available.Height.Value))
+            && (
+                (knownWidth && (input.KnownWidthIsDefinite || !ReadsKnownSpace(in node)))
+                || (Available.Width.Kind == input.Available.Width.Kind && Available.Width.Value == input.Available.Width.Value)
+            )
+            && (
+                (knownHeight && (input.KnownHeightIsDefinite || !ReadsKnownSpace(in node)))
+                || (Available.Height.Kind == input.Available.Height.Kind && Available.Height.Value == input.Available.Height.Value)
+            )
             && (!node.Layout.UsesPercentOfParentWidth || Same(Parent.Width, input.ParentSize.Width))
             && (!node.Layout.UsesPercentOfParentHeight || Same(Parent.Height, input.ParentSize.Height))
             && KnownWidthIsDefinite == (!knownWidth || input.KnownWidthIsDefinite)
             && KnownHeightIsDefinite == (!knownHeight || input.KnownHeightIsDefinite)
+            && KnownHeightIsContentSize == (knownHeight && input.KnownHeightIsContentSize)
             && SizingMode == input.SizingMode;
     }
 
@@ -302,12 +327,14 @@ internal struct MeasureCache
     /// <param name="key">The entry's key.</param>
     /// <param name="axis">The axes the entry was measured for.</param>
     /// <param name="size">The entry's size.</param>
-    public readonly void GetEntry(int index, out LayoutCacheKey key, out RequestedAxis axis, out Size size)
+    /// <param name="baseline">The entry's first baseline, or NaN when the node had none.</param>
+    public readonly void GetEntry(int index, out LayoutCacheKey key, out RequestedAxis axis, out Size size, out float baseline)
     {
         ref readonly Entry entry = ref _entries[index];
         key = entry.Key;
         axis = entry.Axis;
         size = entry.Size;
+        baseline = entry.Baseline;
     }
 
     /// <summary>
@@ -317,8 +344,10 @@ internal struct MeasureCache
     /// <param name="key">The key of the measuring run's input.</param>
     /// <param name="axis">The axes the run asks for.</param>
     /// <param name="size">The cached size, or <see langword="default"/> when no entry serves the request.</param>
+    /// <param name="baseline">The cached first baseline from the top of the border box, NaN when the node had none or no entry
+    /// serves the request.</param>
     /// <returns><see langword="true"/> if an entry serves the request; otherwise, <see langword="false"/>.</returns>
-    public bool TryGet(in LayoutCacheKey key, RequestedAxis axis, out Size size)
+    public bool TryGet(in LayoutCacheKey key, RequestedAxis axis, out Size size, out float baseline)
     {
         for (int i = 0; i < _count; i++)
         {
@@ -327,11 +356,13 @@ internal struct MeasureCache
             {
                 _recentlyUsed |= (ushort)(1 << i);
                 size = entry.Size;
+                baseline = entry.Baseline;
                 return true;
             }
         }
 
         size = default;
+        baseline = float.NaN;
         return false;
     }
 
@@ -341,8 +372,10 @@ internal struct MeasureCache
     /// <param name="key">The key of the run's input.</param>
     /// <param name="axis">The axes the run measured.</param>
     /// <param name="size">The measured size.</param>
+    /// <param name="baseline">The measured first baseline from the top of the border box, or NaN when the node has none: a real
+    /// baseline is finite, so NaN needs no flag, and reading it is one comparison.</param>
     /// <returns><see langword="true"/> if it replaces the entry of another input; otherwise, <see langword="false"/>.</returns>
-    public bool Store(in LayoutCacheKey key, RequestedAxis axis, Size size)
+    public bool Store(in LayoutCacheKey key, RequestedAxis axis, Size size, float baseline)
     {
         for (int i = 0; i < _count; i++)
         {
@@ -350,6 +383,7 @@ internal struct MeasureCache
             if (existing.Axis == axis && existing.Key.Matches(in key))
             {
                 existing.Size = size;
+                existing.Baseline = baseline;
                 _recentlyUsed |= (ushort)(1 << i);
                 return false;
             }
@@ -379,6 +413,7 @@ internal struct MeasureCache
             Key = key,
             Axis = axis,
             Size = size,
+            Baseline = baseline,
         };
         _recentlyUsed |= (ushort)(1 << index);
         return overwrites;
@@ -414,11 +449,14 @@ internal struct MeasureCache
         }
     }
 
+    // The baseline fills the 4 bytes the entry's alignment of 8 left after the size: an entry is 80 bytes with or without it, and the
+    // cache 576 bytes a node (Issue #1161, MeasureCacheLayoutTests).
     private struct Entry
     {
         public LayoutCacheKey Key;
         public RequestedAxis Axis;
         public Size Size;
+        public float Baseline;
     }
 
     [InlineArray(Capacity)]

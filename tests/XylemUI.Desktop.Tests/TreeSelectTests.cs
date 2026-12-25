@@ -363,6 +363,111 @@ public sealed class TreeSelectTests
     }
 
     /// <summary>
+    /// Closing the tree empties the search, in a select of one and in one of many, though the focus stays in the field.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A select with a search and no value, whose tree is closed.
+    ///
+    /// Steps:
+    /// - Press the box; type "A1" and read the field's text and the rows; press Esc; read the text, the trees, and the focus; press Down;
+    ///   read the rows.
+    ///
+    /// Expected:
+    /// - "A1" with a a1 a1x a1y; then no text, no tree, and the focus in the field; then a and b, both closed.
+    /// </remarks>
+    /// <param name="many">Whether the select is one of many.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Search_IsEmptiedWhenTheTreeCloses(bool many)
+    {
+        var value = Signal.Create(string.Empty);
+        var checkedKeys = Signal.Create<IReadOnlySet<string>>(new HashSet<string>());
+        await using Scene scene = await Scene.StartAsync(s =>
+            many
+                ? TreeMultiSelect(s.Roots, k => k, s.ChildrenOf, s.HasChildren, checkedKeys, k => k, s.Row, k => Box().Width(30).Height(20))
+                : TreeSelect(
+                    s.Roots,
+                    k => k,
+                    s.ChildrenOf,
+                    s.HasChildren,
+                    value,
+                    k => k,
+                    s.Row,
+                    new TreeSelectOptions<string, string> { Search = true }
+                )
+        );
+        scene.App.Pointer.Click(scene.Box);
+        _ = scene.App.PumpAndSettle();
+        Element field = scene.App.FindByRole(SemanticsRole.ComboBox)[0];
+        string Text() => scene.App.AccessibilityOf(field).Value ?? string.Empty;
+
+        _ = scene.App.Keyboard.Type("A1");
+        _ = scene.App.PumpAndSettle();
+        (string typed, string[] found) = (Text(), scene.Rows());
+        scene.Press(Key.Escape);
+        (string closed, int trees, bool focused) = (Text(), scene.Trees, scene.App.Tree.Focus.Focused == field.Node);
+        scene.Press(Key.Down);
+        string[] again = scene.Rows();
+
+        Assert.Equal("A1", typed);
+        Assert.Equal(["a", "a1", "a1x", "a1y"], found);
+        Assert.Equal((string.Empty, 0, true), (closed, trees, focused));
+        Assert.Equal(["a", "b"], again);
+    }
+
+    /// <summary>
+    /// The text of a search that keeps nothing is a polite live text, which assistive technology reads as it appears: it stays the
+    /// same node with the same words while another search keeps nothing either, so it is not read again, and it leaves with a
+    /// search that keeps something, so the next one is read anew (Issue #1742).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A select of one with a search.
+    ///
+    /// Steps:
+    /// - Click the box; type "a", "z", and "q", then take the two last letters out, reading the texts "No results found" and their live
+    ///   settings after each search.
+    ///
+    /// Expected:
+    /// - None; one, polite; the same one, polite; none.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Search_NothingMatches_ReadsTheTextOnce_Politely()
+    {
+        var value = Signal.Create("b");
+        await using Scene scene = await Scene.StartAsync(s =>
+            TreeSelect(s.Roots, k => k, s.ChildrenOf, s.HasChildren, value, k => k, s.Row, new TreeSelectOptions<string, string> { Search = true })
+        );
+
+        (Element Text, SemanticsLive Live)[] Read() =>
+            [.. scene.App.FindByRole(SemanticsRole.Text, "No results found").Select(e => (e, scene.App.AccessibilityOf(e).Live))];
+        (Element Text, SemanticsLive Live)[] Type(string text)
+        {
+            _ = scene.App.Keyboard.Type(text);
+            _ = scene.App.PumpAndSettle();
+            return Read();
+        }
+
+        scene.App.Pointer.Click(scene.Box);
+        _ = scene.App.PumpAndSettle();
+        (Element Text, SemanticsLive Live)[] some = Type("a");
+        (Element Text, SemanticsLive Live)[] none = Type("z");
+        (Element Text, SemanticsLive Live)[] still = Type("q");
+        _ = scene.App.Keyboard.Press(Key.Back);
+        _ = scene.App.Keyboard.Press(Key.Back);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Empty(some);
+        Assert.Equal(SemanticsLive.Polite, Assert.Single(none).Live);
+        Assert.Equal(none, still);
+        Assert.Empty(Read());
+    }
+
+    /// <summary>
     /// A check while the search hides some nodes checks the whole subtree of the node, the hidden nodes included, and an ancestor
     /// takes its check from all its children, not from those the search shows.
     /// </summary>

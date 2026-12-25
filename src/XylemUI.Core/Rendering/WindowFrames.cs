@@ -87,7 +87,11 @@ internal sealed partial class WindowFrames
     // Whether the window is neither hidden nor minimized, and whether a frame was asked for while it was (design §2.11, "Frames of
     // hidden and minimized windows").
     private bool _visible = true;
+    private bool _closed;
     private bool _frameWanted;
+
+    // What takes the picture of the next frame that draws (CaptureNextFrame); null but for the developer tools' screenshot.
+    private FrameCaptured? _capture;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WindowFrames"/> class, and asks the scheduler for a frame whenever the tree
@@ -174,6 +178,17 @@ internal sealed partial class WindowFrames
     /// Gets the window's tree.
     /// </summary>
     internal UiTree Tree => _tree;
+
+    /// <summary>
+    /// Gets a value indicating whether the window is neither hidden nor minimized (<see cref="SetVisible"/>).
+    /// </summary>
+    internal bool IsVisible => _visible;
+
+    /// <summary>
+    /// Gets a value indicating whether a frame was asked for and has not started: while it is <see langword="false"/>, what the
+    /// window shows is what its tree says (design §12.6, the wait after an input). A window that is hidden keeps it until it shows.
+    /// </summary>
+    internal bool IsFrameRequested { get; private set; }
 
     /// <summary>
     /// Gets the window's scale, from logical to physical pixels, that the last <see cref="Resize"/> gave.
@@ -267,8 +282,9 @@ internal sealed partial class WindowFrames
     public void RunFrame()
     {
         // A callback the scheduler held when the window was hidden, or a frame the window's timer runs during a drag: nothing runs,
-        // not even the clock is read, and the frame is run when the window is back.
-        if (!_visible)
+        // not even the clock is read, and the frame is run when the window is back. The frame of a picture the developer tools ask for
+        // runs, and is not presented (CaptureNextFrame).
+        if (!_visible && !(DevToolsSupport.IsSupported && _capture is not null))
         {
             _frameWanted = true;
             return;
@@ -293,6 +309,7 @@ internal sealed partial class WindowFrames
 
     private void RunStages()
     {
+        IsFrameRequested = false;
         FrameTime = _time.GetElapsedTime(0);
 
         // The popups asked for while their anchors were in no root open now, and are laid out in this frame (design §7.3).
@@ -339,8 +356,8 @@ internal sealed partial class WindowFrames
         // the requests after the last, and any other work an effect asks for, ask for the next frame.
         layout |= Settle(layout, popups, ref mainLayout);
 
-        // An effect of this frame closed the window.
-        if (!_visible)
+        // An effect of this frame closed the window. A hidden window's frame goes on: it is a picture's (CaptureNextFrame).
+        if (_closed)
         {
             return;
         }
@@ -399,12 +416,23 @@ internal sealed partial class WindowFrames
             return;
         }
 
-        _target.Present();
-        _scheduler.FramePresented();
-        PresentCount++;
+        // Before the present, after which the back buffer has no defined content. A publish without the developer tools leaves it out.
+        if (DevToolsSupport.IsSupported && _capture is not null && !ReadCapture())
+        {
+            return;
+        }
 
-        // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").
-        _tree.CachedImages.FrameEnded();
+        // A frame the target could not hold (a GPU buffer over its limit) is not presented: the window keeps its last picture, and
+        // its animated images ask for no next frame, which would be dropped too (design §5.0.2, "インスタンスのバッファの上限").
+        if (!_target.DroppedLastDraw)
+        {
+            _target.Present();
+            _scheduler.FramePresented();
+            PresentCount++;
+
+            // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").
+            _tree.CachedImages.FrameEnded();
+        }
 
         // The hit regions changed: a pointer that did not move may be over other nodes now (design §7, "Pointer input").
         Input?.Rehit();
@@ -458,6 +486,19 @@ internal sealed partial class WindowFrames
             _frameWanted = false;
             RequestFrame();
         }
+    }
+
+    /// <summary>
+    /// Tells the frames that the window closed: no frame runs from here on, a frame running stops after its layout, and whoever waits
+    /// for a picture (<see cref="CaptureNextFrame"/>) is told that there is none.
+    /// </summary>
+    internal void Close()
+    {
+        _closed = true;
+        SetVisible(false);
+        FrameCaptured? captured = _capture;
+        _capture = null;
+        captured?.Invoke(null, 0, 0);
     }
 
     /// <summary>
@@ -850,6 +891,49 @@ internal sealed partial class WindowFrames
         value.IsAliased && value.Coverage == GlyphCoverage.Rgb ? throw new ArgumentException("Bilevel text has no ClearType coverage.", name) : value;
 
     /// <summary>
+    /// Asks for a frame that builds and draws the window and its popups again, and gives its picture before it is presented: the
+    /// developer tools' screenshot (design §12.6). A window that is hidden or minimized runs the frame at once, inside the call, and
+    /// does not present it: its tree and its target keep the size they had when it showed, which it has again when it is restored, as a
+    /// size message of the minimizing changes neither.
+    /// </summary>
+    /// <param name="captured">Takes the picture, on the UI thread, inside the frame.</param>
+    internal void CaptureNextFrame(FrameCaptured captured)
+    {
+        _capture += captured;
+        _tree.MarkRootsToBuild();
+        if (!_visible)
+        {
+            RunFrame();
+        }
+    }
+
+    // Returns whether the frame goes on to its present: not while the window does not show. Out of line: a frame draws without it.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool ReadCapture()
+    {
+        FrameCaptured captured = _capture!;
+        _capture = null;
+        if (_target.DroppedLastDraw)
+        {
+            // The target could not hold the frame, and may hold no later one either: whoever asked is told now that there is no picture.
+            captured(null, 0, 0);
+        }
+        else
+        {
+            Color[]? pixels = _target.ReadBack(out int width, out int height);
+            captured(pixels, width, height);
+        }
+
+        if (!_visible)
+        {
+            // The frame took the tree's changes, and nobody saw them: the window draws all of it again when it shows.
+            _tree.MarkRootsToBuild();
+        }
+
+        return _visible;
+    }
+
+    /// <summary>
     /// Asks the scheduler for the next frame, unless a resize runs one now.
     /// </summary>
     internal void RequestFrame()
@@ -857,9 +941,11 @@ internal sealed partial class WindowFrames
         if (!_visible)
         {
             _frameWanted = true;
+            IsFrameRequested = true;
         }
         else if (!_resizing)
         {
+            IsFrameRequested = true;
             _scheduler.RequestFrame(_runFrame);
         }
     }
@@ -940,7 +1026,7 @@ internal sealed partial class WindowFrames
 
         if (writesHit && _noHitDepth == 0)
         {
-            WriteHitRegion(handle, box, visual?.Radii ?? default);
+            WriteHitRegion(handle, box, visual?.DrawnRadii ?? default);
         }
 
         if (!hitsOnly && visual?.Draw is { } draw)
@@ -988,9 +1074,11 @@ internal sealed partial class WindowFrames
         }
         else
         {
+            // The inline objects a trimmed text hid are neither drawn nor hit (design §4.13, "Inline objects").
+            TextLeaf? trimmed = container.Text is { IsTrimmed: true, Ranges.HasInlines: true } owner ? owner : null;
             while (!child.IsNone)
             {
-                if (list is null || list.Draws(child))
+                if ((list is null || list.Draws(child)) && (trimmed is null || !TrimmedAway(trimmed, child)))
                 {
                     DrawNode(child, box.X, box.Y, text, hitsOnly);
                 }
@@ -1129,7 +1217,7 @@ internal sealed partial class WindowFrames
         ref UiNode node = ref _tree.Nodes.GetRef(handle);
         ref readonly LayoutStyle style = ref node.Layout.Style;
         Edges border = node.Layout.Border;
-        CornerRadii outer = node.Visual?.Radii ?? default;
+        CornerRadii outer = node.Visual?.DrawnRadii ?? default;
 
         // Each inner radius is the outer one less the wider of the corner's two borders: CSS takes the horizontal radius less the
         // side's width and the vertical one less the top's or bottom's, an ellipse that a circular radius cannot hold. The two
@@ -1214,8 +1302,10 @@ internal sealed partial class WindowFrames
         // ShowMotion").
         if (visual.Presence < 1)
         {
+            // A curve that goes below 0 carries the presence below it: the opacity stays at 0, while the scale and the offset follow
+            // the curve (Issue #1165).
             float presence = visual.Presence;
-            opacity *= presence;
+            opacity *= MathF.Max(presence, 0);
             float scale = visual.PresenceScale + ((1 - visual.PresenceScale) * presence);
             if (scale != 1)
             {
@@ -1381,7 +1471,7 @@ internal sealed partial class WindowFrames
         }
 
         Edges border = node.Layout.Border;
-        CornerRadii outer = node.Visual.Radii;
+        CornerRadii outer = node.Visual.DrawnRadii;
         float width = Math.Max(0, box.Width - border.Left - border.Right);
         float height = Math.Max(0, box.Height - border.Top - border.Bottom);
         var inner = new CornerRadii(
@@ -1427,14 +1517,85 @@ internal sealed partial class WindowFrames
         }
     }
 
+    // Whether a trimmed text leaf's child is an inline object in the text its lines hid.
+    private static bool TrimmedAway(TextLeaf leaf, NodeHandle child)
+    {
+        if (leaf.LineBreaks is not { Committed: >= 0 } cache)
+        {
+            return false;
+        }
+
+        TrimmedText trim = cache[cache.Committed].Trim;
+        foreach (InlineObject inline in leaf.Ranges!.Inlines)
+        {
+            if (inline.Child == child)
+            {
+                return inline.Position >= trim.HiddenStart && inline.Position < trim.HiddenEnd;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// Draws the lines a text layout committed, from its box's top left (<see cref="DrawingContext.DrawText(TextLayout, float, float)"/>).
     /// </summary>
-    /// <param name="text">The text leaf whose layout committed its lines.</param>
+    /// <param name="layout">The text, whose layout committed its lines.</param>
     /// <param name="x">The left edge of the box, in logical pixels.</param>
     /// <param name="y">The top edge of the box, in logical pixels.</param>
     /// <param name="color">The color of the text.</param>
-    internal void DrawLaidText(TextLeaf text, float x, float y, Color color) => DrawText(text, x, y, color);
+    /// <remarks>
+    /// A text of one line keeps where it was drawn, so that a frame that draws it there again does not ask the atlas for its glyphs
+    /// (design §5.0.3, "The places a text layout keeps").
+    /// </remarks>
+    internal void DrawLaidText(TextLayout layout, float x, float y, Color color)
+    {
+        TextLeaf text = layout.Leaf;
+        if (text.LineBreaks is not { Committed: >= 0 } cache || text.Selection is not null || text.Ranges is not null)
+        {
+            DrawText(text, x, y, color);
+            return;
+        }
+
+        LineBreakEntry entry = cache[cache.Committed];
+        PlacedLine? placed = layout.Placed;
+        GlyphCoverage coverage = _textRendering.Coverage;
+        bool aliased = _textRendering.IsAliased;
+        if (
+            placed?.Atlas is not null
+            && placed.BreakWidth == entry.Width
+            && _building.TryDrawPlaced(placed, _atlas, x + text.LineLeft(placed.LineWidth), y + placed.Baseline, color, coverage, aliased)
+        )
+        {
+            return;
+        }
+
+        ReadOnlySpan<LaidLine> lines = entry.Layout.Lines;
+        if (text.Shaped?.Result is not { } result || lines.Length != 1)
+        {
+            placed?.Forget();
+            DrawText(text, x, y, color);
+            return;
+        }
+
+        LaidLine line = lines[0];
+        placed ??= layout.Placed = new PlacedLine();
+        placed.BreakWidth = entry.Width;
+        placed.LineWidth = line.Width;
+        placed.Baseline = LayoutEngine.TextLine(text, result, line.Span).Baseline;
+        _building.DrawLineAndKeep(
+            placed,
+            entry.Layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount),
+            result.Runs,
+            result.Styles,
+            _atlas,
+            x + text.LineLeft(line.Width),
+            y + placed.Baseline,
+            color,
+            coverage,
+            aliased
+        );
+    }
 
     // The lines of the width the layout committed, from the content box's top left, each at its baseline and its left edge.
     private void DrawText(TextLeaf text, float left, float y, Color color)
@@ -1446,7 +1607,11 @@ internal sealed partial class WindowFrames
             return;
         }
 
-        LineLayoutResult layout = cache[cache.Committed].Layout;
+        LineBreakEntry entry = cache[cache.Committed];
+        LineLayoutResult layout = entry.Layout;
+
+        // Only a trimmed leaf reads the range its lines hid (design §4.13).
+        TrimmedText trim = cache.IsTrimmed ? entry.Trim : default;
         ReadOnlySpan<LaidGlyph> glyphs = layout.Glyphs;
         LeafSelection? selection = text.Selection is { IsEmpty: false } selected ? selected : null;
         float top = y;
@@ -1457,10 +1622,12 @@ internal sealed partial class WindowFrames
             // Each line from its left edge, which the alignment places (design §4.12).
             float x = left + text.LineLeft(line.Width);
 
-            if (selection is not null && selection.Start < line.Span.End && selection.End > line.Span.Start)
+            // The last line of a text trimmed at its end holds the lines hidden after it too, behind its ellipsis (design §4.13).
+            int reach = trim.Trimmed ? Math.Max(line.Span.End, trim.HiddenEnd) : line.Span.End;
+            if (selection is not null && selection.Start < reach && selection.End > line.Span.Start)
             {
                 ReadOnlySpan<LaidGlyph> on = glyphs.Slice(line.GlyphStart, line.GlyphCount);
-                DrawSelected(text.Ranges, selection, result, on, x, top, height, top + baseline, color);
+                DrawSelected(text.Ranges, selection, result, trim, on, x, top, height, top + baseline, color);
                 top += height;
                 continue;
             }
@@ -1474,8 +1641,8 @@ internal sealed partial class WindowFrames
 
             _building.DrawLine(
                 glyphs.Slice(line.GlyphStart, line.GlyphCount),
-                result.Runs,
-                result.Styles,
+                result.GlyphRuns,
+                result.GlyphStyles,
                 _atlas,
                 x,
                 top + baseline,

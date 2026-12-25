@@ -35,6 +35,7 @@ internal sealed unsafe class StatedShaders
     private int _pending = PixelKinds + 2;
     private bool _abandoned;
     private Exception? _failure;
+    private Exception? _fault;
 
     /// <summary>
     /// Gets how many shaders the threads still make, of every device of the process, for the test that counts the compiles.
@@ -63,9 +64,18 @@ internal sealed unsafe class StatedShaders
     /// </summary>
     /// <param name="device">The device; the threads hold a reference to it.</param>
     /// <returns>The shaders, still being made.</returns>
-    public static StatedShaders Start(ID3D11Device* device)
+    public static StatedShaders Start(ID3D11Device* device) => Start(device, fault: null);
+
+    /// <summary>
+    /// As <see cref="Start(ID3D11Device*)"/>, with the test hook for a thread that fails with an exception that is neither the
+    /// compiler's nor the device's, as <see cref="DllNotFoundException"/> (Issue #1172).
+    /// </summary>
+    /// <param name="device">The device; the threads hold a reference to it.</param>
+    /// <param name="fault">The exception the thread of the first pixel shader throws in place of making it, or null for none.</param>
+    /// <returns>The shaders, still being made.</returns>
+    internal static StatedShaders Start(ID3D11Device* device, Exception? fault)
     {
-        var shaders = new StatedShaders { _device = device };
+        var shaders = new StatedShaders { _device = device, _fault = fault };
         _ = device->AddRef();
         _ = Interlocked.Add(ref _compiling, PixelKinds + 2);
 
@@ -90,7 +100,7 @@ internal sealed unsafe class StatedShaders
     /// <summary>
     /// Waits for every shader.
     /// </summary>
-    /// <exception cref="InvalidOperationException">A shader failed to compile; it is thrown here, to the first draw of a
+    /// <exception cref="Exception">The first failure of the threads, of any kind; it is thrown here, to the first draw of a
     /// state.</exception>
     public void Wait()
     {
@@ -128,6 +138,11 @@ internal sealed unsafe class StatedShaders
         Exception? failure = null;
         try
         {
+            if (kind == 0 && _fault is { } fault)
+            {
+                throw fault;
+            }
+
             if (kind < 0)
             {
                 vertex = ShaderCompiler.CreateStatedVertexShader(_device, out layout);
@@ -146,8 +161,10 @@ internal sealed unsafe class StatedShaders
                 );
             }
         }
-        catch (Exception exception) when (exception is InvalidOperationException or GpuDeviceLostException)
+        catch (Exception exception)
         {
+            // Every failure is kept for Wait to throw, whatever its kind, so that it reaches the first draw of a state on the UI
+            // thread: one that left this thread was unhandled there and ended the process (Issue #1172).
             failure = exception;
         }
 
