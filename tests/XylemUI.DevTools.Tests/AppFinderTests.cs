@@ -1,4 +1,3 @@
-using System.IO.Pipes;
 using XylemUI.DevToolsCli;
 
 namespace XylemUI.DevToolsTests;
@@ -69,6 +68,40 @@ public sealed class AppFinderTests
     }
 
     /// <summary>
+    /// An app that refused is told when it may be the one that is meant: with nothing else to choose, by its process number, and by a name
+    /// that no other app has.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The app "Todo" 10, and an app of process 40 that refused.
+    ///
+    /// Steps:
+    /// - Choose with no app, with "40", and with "Editor"; then with "Todo", with nothing, and with "50".
+    ///
+    /// Expected:
+    /// - "refused" with 40 in the message, three times; then Todo, Todo, and "no_app".
+    /// </remarks>
+    [Fact]
+    public void Choose_TellsOfAnAppThatRefused()
+    {
+        AssertRefused([], null);
+        AssertRefused([Todo], "40");
+        AssertRefused([Todo], "Editor");
+        Assert.Same(Todo, AppFinder.Choose([Todo], "Todo", ["40"]));
+        Assert.Same(Todo, AppFinder.Choose([Todo], null, ["40"]));
+        ToolException other = Assert.Throws<ToolException>(() => AppFinder.Choose([Todo], "50", ["40"]));
+        Assert.Equal("no_app", other.Error.GetProperty("code").GetString());
+
+        static void AssertRefused(AppInfo[] apps, string? wanted)
+        {
+            ToolException error = Assert.Throws<ToolException>(() => AppFinder.Choose(apps, wanted, ["40"]));
+            Assert.Equal((ExitCode.NoApp, "refused"), (error.Exit, error.Error.GetProperty("code").GetString()));
+            Assert.Contains("process 40 refused", error.Message, StringComparison.Ordinal);
+            Assert.Equal(apps, error.Apps);
+        }
+    }
+
+    /// <summary>
     /// The list has the apps that answer, by process number; a pipe where nobody answers, as with an app that hangs or one that is no app,
     /// is left out.
     /// </summary>
@@ -88,13 +121,7 @@ public sealed class AppFinderTests
     {
         string prefix = FakeApp.NewPrefix();
         AppFinder finder = FakeApp.Finder(prefix);
-        await using var silent = new NamedPipeServerStream(
-            prefix + "5",
-            PipeDirection.InOut,
-            1,
-            PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
-        );
+        await using var silent = FakeApp.OpenPipe(prefix + "5");
         await using (new FakeApp(prefix, 200, "Todo"))
         await using (new FakeApp(prefix, 30, "Counter"))
         {

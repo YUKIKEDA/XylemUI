@@ -22,7 +22,7 @@ internal sealed class FakeApp : IAsyncDisposable
         _answer = answer ?? (_ => "\"result\":{}");
         _greeting =
             $$"""{"protocol":{{protocol}},"version":"1.2.3","app":"{{name}}","process":{{process}},"windows":[{"id":1,"title":"Main"}],"commands":["tree"]}""";
-        NamedPipeServerStream first = Open();
+        NamedPipeServerStream first = OpenPipe(_pipeName);
         _serving = Task.Run(() => ServeAsync(first));
     }
 
@@ -33,21 +33,24 @@ internal sealed class FakeApp : IAsyncDisposable
 
     public static AppFinder Finder(string prefix) => new(TimeProvider.System, prefix);
 
+    // As DevToolsServer opens it: the tool answers to a pipe of the user only.
+    public static NamedPipeServerStream OpenPipe(string name) =>
+        OperatingSystem.IsWindows()
+            ? WindowsPipe.Open(name, first: false)
+            : new(
+                name,
+                PipeDirection.InOut,
+                NamedPipeServerStream.MaxAllowedServerInstances,
+                PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+            );
+
     public async ValueTask DisposeAsync()
     {
         await _stop.CancelAsync();
         await _serving;
         _stop.Dispose();
     }
-
-    private NamedPipeServerStream Open() =>
-        new(
-            _pipeName,
-            PipeDirection.InOut,
-            NamedPipeServerStream.MaxAllowedServerInstances,
-            PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
-        );
 
     private async Task ServeAsync(NamedPipeServerStream pipe)
     {
@@ -63,13 +66,13 @@ internal sealed class FakeApp : IAsyncDisposable
                     await current.WaitForConnectionAsync(_stop.Token);
 
                     // Before this one closes, as the app does: the pipe is there at any time.
-                    next = Open();
+                    next = OpenPipe(_pipeName);
                     await AnswerAsync(current);
                 }
                 catch (IOException)
                 {
                     // The tool left.
-                    next ??= Open();
+                    next ??= OpenPipe(_pipeName);
                 }
             }
         }
