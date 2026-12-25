@@ -20,9 +20,13 @@ namespace XylemUI.E2E;
 //    and the opacity in it), the layout pass, and the rest of the frame, with the layouts they ran, which are none.
 //
 // The bytes are those of whole frames, over as many selections and their motion.
+//
+// The pager_ figures are the same three of a Fluent.PagerControl with a row of 7 page buttons, which all stay in the row: its bar
+// slides under the page selected next over 300 ms.
 internal static class FluentNavigationCost
 {
     private const int Items = 10;
+    private const int Pages = 7;
     private const int Samples = 31;
     private const int Warm = 20;
     private static readonly TimeSpan Step = TimeSpan.FromMilliseconds(16);
@@ -33,11 +37,40 @@ internal static class FluentNavigationCost
         using var report = new Report("navigation-fluent");
         foreach ((string name, NavigationViewMode mode) in new[] { ("band_", NavigationViewMode.Top), ("pane_", NavigationViewMode.Left) })
         {
-            using var scene = new MotionScene(mode);
+            string[] names = [.. Enumerable.Range(1, Items).Select(i => $"Item{i}")];
+            var selected = Signal.Create<string?>("Item1");
+            using var scene = new MotionScene(() => Navigation(mode, names, selected), at => selected.Set(names[at]), Items);
             scene.Write(report, name);
         }
 
+        var page = Signal.Create(0);
+        using var pager = new MotionScene(
+            () => Fluent.PagerControl(Signal.Create(Pages), page, new PagerControlOptions { DisplayMode = PagerDisplayMode.ButtonPanel }),
+            page.Set,
+            Pages
+        );
+        pager.Write(report, "pager_");
+
         return 0;
+    }
+
+    private static Element Navigation(NavigationViewMode mode, string[] names, Signal<string?> selected)
+    {
+        var none = Signal.Create<IReadOnlyList<string>>([]);
+        return Fluent
+            .NavigationView(
+                Signal.Create<IReadOnlyList<string>>(names),
+                static s => s,
+                _ => none,
+                static _ => false,
+                selected,
+                static look => Elements.Text(() => look.Item.Get()),
+                static item => Elements.Text(() => item.Get()),
+                static _ => new NavigationIcons(FluentIcons.Home20Regular, FluentIcons.Home20Filled),
+                new NavigationViewOptions<string, string> { Mode = mode }
+            )
+            .Width(1_200)
+            .Height(700);
     }
 
     private static double Median(List<double> values)
@@ -54,17 +87,17 @@ internal static class FluentNavigationCost
         private readonly UiTree _tree;
         private readonly WindowFrames _frames;
         private readonly ScopeHandle _scope;
-        private readonly string[] _names = [.. Enumerable.Range(1, Items).Select(i => $"Item{i}")];
-        private readonly Signal<string?> _selected = Signal.Create<string?>("Item1");
+        private readonly Action<int> _select;
+        private readonly int _count;
         private Element _swatch;
         private bool _flip;
         private int _at;
         private int _runs;
 
-        public MotionScene(NavigationViewMode mode)
+        public MotionScene(Func<Element> make, Action<int> select, int count)
         {
-            var roots = Signal.Create<IReadOnlyList<string>>(_names);
-            var none = Signal.Create<IReadOnlyList<string>>([]);
+            _select = select;
+            _count = count;
             var theme = Signal.Create(FluentTheme.Create(ThemeVariant.Light, Density.Standard, null));
             _tree = new UiTree(new TextContext(_fonts));
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
@@ -77,18 +110,7 @@ internal static class FluentNavigationCost
                     Element View()
                     {
                         _swatch = Box().Width(8).Height(8);
-                        Element view = Fluent.NavigationView(
-                            roots,
-                            static s => s,
-                            _ => none,
-                            static _ => false,
-                            _selected,
-                            static look => Elements.Text(() => look.Item.Get()),
-                            static item => Elements.Text(() => item.Get()),
-                            static _ => new NavigationIcons(FluentIcons.Home20Regular, FluentIcons.Home20Filled),
-                            new NavigationViewOptions<string, string> { Mode = mode }
-                        );
-                        return Column(_swatch, view.Width(1_200).Height(700));
+                        return Column(_swatch, make());
                     }
 
                     Element made = Localization.Provide(Signal.Create(CldrLocales.En), () => FluentTheme.Current.Provide(theme, View));
@@ -105,7 +127,7 @@ internal static class FluentNavigationCost
             _tree.LayoutRunHook = _ => _runs++;
 
             // Every content is made here, so that no frame timed makes one.
-            for (int i = 0; i < Items + Warm; i++)
+            for (int i = 0; i < _count + Warm; i++)
             {
                 Select();
                 _frames.RunFrame();
@@ -204,8 +226,8 @@ internal static class FluentNavigationCost
 
         private void Select()
         {
-            _at = (_at + 1) % Items;
-            _selected.Set(_names[_at]);
+            _at = (_at + 1) % _count;
+            _select(_at);
         }
 
         private void Tick()

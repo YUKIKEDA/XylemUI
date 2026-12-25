@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The app of the size check of the emoji picker (row B8, design §13.1, "絵文字の選択", docs/benchmarks/b8-emoji-size.md): a window with
+    an emoji picker. EmojiPickerSizeVariant picks what it shows and declares: none (a search field over a grid in groups, the parts
+    the picker is made of, and no picker), none-all (the same with every locale of the primitives' translations declared), en (the
+    default: the picker, no locale declared), ja, ten (ten locales), and all (every locale). measure.ps1 publishes each with NativeAOT.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22000.0</TargetFramework>
+    <PublishAot>true</PublishAot>
+    <RootNamespace>EmojiPickerSize</RootNamespace>
+    <EmojiPickerSizeVariant Condition="'$(EmojiPickerSizeVariant)' == ''">en</EmojiPickerSizeVariant>
+    <DefineConstants Condition="$(EmojiPickerSizeVariant.StartsWith('none'))">$(DefineConstants);NONE</DefineConstants>
+    <DefineConstants Condition="'$(EmojiPickerSizeVariant)' == 'ja'">$(DefineConstants);JA</DefineConstants>
+    <DefineConstants Condition="'$(EmojiPickerSizeVariant)' == 'ten'">$(DefineConstants);TEN</DefineConstants>
+    <DefineConstants Condition="$(EmojiPickerSizeVariant.EndsWith('all'))">$(DefineConstants);ALL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\XylemUI.Desktop\XylemUI.Desktop.csproj" />
+  </ItemGroup>
+  <Import Project="..\..\src\XylemUI.Core\XylemUI.Core.targets" />
+  <Import Project="..\..\src\XylemUI.Text\XylemUI.Text.targets" />
+  <Import Project="..\..\samples\PlatformHost.targets" />
+</Project>

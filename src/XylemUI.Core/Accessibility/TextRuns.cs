@@ -1,0 +1,786 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using XylemUI.RecordTextSwitches.Core;
+using XylemUI.Text.LineBreak;
+using XylemUI.Text.Unicode;
+
+namespace XylemUI;
+
+/// <summary>
+/// The text runs of a text in AccessKit's form (design §4.4.1, "The shape P02g2 adds", row P02g2): one run for each visual line, a
+/// line longer than 255 characters split into runs that continue it; each run's value in UTF-8, the UTF-8 length of each of its
+/// characters, the characters at which its words start, and, from a laid-out leaf, its box and where each character starts and how
+/// wide it is. A character is a grapheme cluster, the unit the caret moves by. An empty text, and the empty line after a text's last
+/// line break, have one empty run. The builder keeps its buffers, so building the runs of a text again allocates nothing once they are
+/// large enough.
+/// <para>
+/// An edit builds the runs of the paragraphs it changed alone (<see cref="Build(TextLeaf, bool, int, int, int)"/>). Their values and
+/// characters are appended to the buffers, and those of the runs they replace are packed away once they are the larger half. The runs
+/// after them keep their places in the text less one shift, so that a character typed touches no run below it.
+/// </para>
+/// </summary>
+internal sealed class TextRuns
+{
+    /// <summary>The most characters a run holds, and the most bytes a character takes: AccessKit counts both in a byte.</summary>
+    public const int MaxCharacters = 255;
+
+    private Run[] _runs = new Run[4];
+    private byte[] _utf8 = new byte[256];
+    private byte[] _lengths = new byte[256];
+    private int[] _starts = new int[256];
+    private float[] _positions = new float[256];
+    private float[] _widths = new float[256];
+    private byte[] _words = new byte[64];
+    private int[] _wordOffsets = new int[64];
+    private int[] _lineStarts = new int[16];
+    private int _utf8Count;
+    private int _characterCount;
+    private int _wordCount;
+    private int _runStart;
+    private int _runBytes;
+    private int _runCharacters;
+    private int _runWords;
+
+    // The runs replaced last: their hashes, which the tree matches the new runs to.
+    private int[] _replaced = new int[4];
+    private int _replacedCount;
+
+    // The length of the text the runs were made from, and what the runs from _split on add to their Start and End.
+    private int _length;
+    private int _split;
+    private int _shift;
+
+    // The characters and bytes of the buffers that a run refers to; the rest are those of the runs replaced.
+    private int _liveCharacters;
+    private int _liveBytes;
+
+    /// <summary>
+    /// Gets the number of times the runs were built from a leaf, which the tests count to see that a move of the caret builds none.
+    /// </summary>
+    public int Builds { get; private set; }
+
+    /// <summary>
+    /// Gets the number of runs that the builds have made or written again one by one, which the tests count to see that a character
+    /// typed takes as many in a long text as in a short one.
+    /// </summary>
+    public int Touched { get; private set; }
+
+    /// <summary>
+    /// Gets the number of runs of the text.
+    /// </summary>
+    public int Count { get; private set; }
+
+    /// <summary>
+    /// Gets the index of the first run that the last build made.
+    /// </summary>
+    public int First { get; private set; }
+
+    /// <summary>
+    /// Gets the number of runs that the last build made, from <see cref="First"/> on.
+    /// </summary>
+    public int Added { get; private set; }
+
+    /// <summary>
+    /// Gets the hashes (<see cref="Run.Hash"/>) of the runs that the last build replaced, which were at <see cref="First"/> and after.
+    /// </summary>
+    public ReadOnlySpan<int> Replaced => _replaced.AsSpan(0, _replacedCount);
+
+    /// <summary>
+    /// Gets a value indicating whether the last build moved the runs after those it made up or down.
+    /// </summary>
+    public bool RestMoved { get; private set; }
+
+    /// <summary>
+    /// Returns a run of the text.
+    /// </summary>
+    /// <param name="index">The run's index, in the text's order.</param>
+    /// <returns>The run.</returns>
+    public Run this[int index]
+    {
+        get
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(index);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Count);
+            Run run = _runs[index];
+            return index < _split || _shift == 0 ? run : run with { Start = run.Start + _shift, End = run.End + _shift };
+        }
+    }
+
+    /// <summary>
+    /// Returns a run's value, in UTF-8.
+    /// </summary>
+    /// <param name="run">The run, from this builder's last build.</param>
+    /// <returns>The bytes, valid until the next build.</returns>
+    public ReadOnlySpan<byte> Value(in Run run) => _utf8.AsSpan(run.ByteStart, run.ByteCount);
+
+    /// <summary>
+    /// Returns the UTF-8 length of each character of a run, AccessKit's <c>character_lengths</c>.
+    /// </summary>
+    /// <param name="run">The run, from this builder's last build.</param>
+    /// <returns>One length for each character, valid until the next build.</returns>
+    public ReadOnlySpan<byte> CharacterLengths(in Run run) => _lengths.AsSpan(run.CharacterStart, run.CharacterCount);
+
+    /// <summary>
+    /// Returns where each character of a run starts along its line, from the run's box, AccessKit's <c>character_positions</c>.
+    /// </summary>
+    /// <param name="run">The run, from this builder's last build from a leaf.</param>
+    /// <returns>One position for each character, valid until the next build.</returns>
+    public ReadOnlySpan<float> CharacterPositions(in Run run) => _positions.AsSpan(run.CharacterStart, run.CharacterCount);
+
+    /// <summary>
+    /// Returns how wide each character of a run is, AccessKit's <c>character_widths</c>.
+    /// </summary>
+    /// <param name="run">The run, from this builder's last build from a leaf.</param>
+    /// <returns>One width for each character, valid until the next build.</returns>
+    public ReadOnlySpan<float> CharacterWidths(in Run run) => _widths.AsSpan(run.CharacterStart, run.CharacterCount);
+
+    /// <summary>
+    /// Returns the characters of a run at which a word starts, AccessKit's <c>word_starts</c>.
+    /// </summary>
+    /// <param name="run">The run, from this builder's last build.</param>
+    /// <returns>The characters' indices in the run, in order, valid until the next build.</returns>
+    public ReadOnlySpan<byte> WordStarts(in Run run) => _words.AsSpan(run.WordStart, run.WordCount);
+
+    /// <summary>
+    /// Makes the runs of a laid-out text leaf: its text by the lines its last layout committed, with each run's box in the leaf's
+    /// border box and each character's place and width from the glyphs. A leaf with no committed lines makes its text one line with no
+    /// box.
+    /// </summary>
+    /// <param name="leaf">The leaf.</param>
+    /// <param name="words">Whether to give the words' starts (<see cref="Build(ReadOnlySpan{char}, ReadOnlySpan{int}, bool)"/>).</param>
+    public void Build(TextLeaf leaf, bool words) => Build(leaf, words, 0, leaf.Length, _length);
+
+    /// <summary>
+    /// Makes the runs of a part of a laid-out text leaf's text again, and keeps the others: the result is the one that a build of the
+    /// whole leaf gives. The caller answers for the parts before and after: their text and their glyphs are those the runs were built
+    /// from last, by the same call (<see cref="AccessibilityTextRuns.Build"/>).
+    /// </summary>
+    /// <param name="leaf">The leaf.</param>
+    /// <param name="words">Whether to give the words' starts, as in the last build.</param>
+    /// <param name="start">Where the part starts: 0, or after a line feed that ends neither this text nor the one built last.</param>
+    /// <param name="end">Where it ends in the leaf's text: the text's end, or after a line feed before it.</param>
+    /// <param name="replacedEnd">Where the part it replaces ended in the text the runs were built from.</param>
+    public void Build(TextLeaf leaf, bool words, int start, int end, int replacedEnd)
+    {
+        Builds++;
+        Masked = false;
+        ReadOnlySpan<char> text = leaf.Text;
+        LineLayoutResult? layout = TextCaret.CommittedLayout(leaf);
+        ReadOnlySpan<LaidLine> lines = layout is null ? default : layout.Lines;
+        int count = 0;
+        if (!text.IsEmpty)
+        {
+            if (lines.IsEmpty)
+            {
+                Grow(ref _lineStarts, 1);
+                _lineStarts[count++] = 0;
+            }
+            else
+            {
+                for (int line = LineOf(lines, start); line < lines.Length && lines[line].Span.Start < end; line++)
+                {
+                    Grow(ref _lineStarts, count + 1);
+                    _lineStarts[count++] = lines[line].Span.Start;
+                }
+            }
+        }
+
+        float top = Open(start, replacedEnd);
+        AddLines(text, _lineStarts.AsSpan(0, count), words, end);
+        if (layout is not null && !lines.IsEmpty)
+        {
+            top = Place(leaf, layout, top);
+        }
+
+        Close(text.Length, top, leaf.PaddingBorder.Top);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the last build was of a password field's bullets (<see cref="BuildMasked"/>): its runs give no
+    /// characters' places.
+    /// </summary>
+    public bool Masked { get; private set; }
+
+    /// <summary>
+    /// Makes the runs of a password field's bullets: one line, no word starts, and each run the box given, so that neither the places
+    /// nor the widths of the characters tell what they are (design §4.4.1, question 9).
+    /// </summary>
+    /// <param name="bullets">One bullet for each cluster of the field's text.</param>
+    /// <param name="box">The runs' box, in the container's coordinates, which does not depend on the text.</param>
+    public void BuildMasked(string bullets, Rect box)
+    {
+        Builds++;
+        Masked = true;
+        Grow(ref _lineStarts, 1);
+        _lineStarts[0] = 0;
+        _ = Open(0, _length);
+        AddLines(bullets, _lineStarts.AsSpan(0, bullets.Length == 0 ? 0 : 1), words: false, bullets.Length);
+        for (int i = Count; i < Count + Added; i++)
+        {
+            _runs[i] = _runs[i] with { Bounds = box };
+        }
+
+        Close(bullets.Length, 0, 0);
+    }
+
+    /// <summary>
+    /// Makes the runs of a text, with no boxes.
+    /// </summary>
+    /// <param name="text">The text, in UTF-16.</param>
+    /// <param name="lineStarts">
+    /// Where each visual line starts in the text, in order: the first is 0, and a line ends where the next starts or at the text's end.
+    /// A hard line break belongs to the line it ends. Empty for an empty text.
+    /// </param>
+    /// <param name="words">
+    /// Whether to give the words' starts: where Ctrl+Left stops in a field (design §4.9, "The key commands"), the start of each segment
+    /// between word boundaries that is not spaces and punctuation alone. A hidden text gives none, so that the breaks of the text it
+    /// hides are not read.
+    /// </param>
+    /// <exception cref="ArgumentException">A line start is out of order, outside the text, or the first is not 0.</exception>
+    public void Build(ReadOnlySpan<char> text, ReadOnlySpan<int> lineStarts, bool words)
+    {
+        _ = Open(0, _length);
+        AddLines(text, lineStarts, words, text.Length);
+        Close(text.Length, 0, 0);
+    }
+
+    /// <summary>
+    /// Finds the run and the character in it of a place in the text: the caret's place, or an end of the selection.
+    /// </summary>
+    /// <param name="offset">The place, in UTF-16 code units, from 0 to the length of the text the runs were made from.</param>
+    /// <returns>
+    /// The run's index and the character's index in it. A place at a run's start is in that run; a place inside a character is at
+    /// that character; the text's end is after the last character of the last run.
+    /// </returns>
+    public (int Run, int Character) Locate(int offset)
+    {
+        int low = 0;
+        int high = Count - 1;
+        while (low < high)
+        {
+            int middle = (low + high + 1) / 2;
+            if (StartOf(middle) <= offset)
+            {
+                low = middle;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+
+        Run run = this[low];
+        if (offset >= run.End)
+        {
+            return (low, run.CharacterCount);
+        }
+
+        int index = Array.BinarySearch(_starts, run.CharacterStart, run.CharacterCount, offset - run.Start);
+        return (low, (index >= 0 ? index : ~index - 1) - run.CharacterStart);
+    }
+
+    /// <summary>
+    /// Returns the place in the text of a character of a run: the inverse of <see cref="Locate"/>.
+    /// </summary>
+    /// <param name="run">The run's index.</param>
+    /// <param name="character">The character's index in the run; the run's character count is the run's end.</param>
+    /// <returns>The place, in UTF-16 code units; -1 for a run or a character the runs do not hold.</returns>
+    public int OffsetOf(int run, int character)
+    {
+        if ((uint)run >= (uint)Count || (uint)character > (uint)_runs[run].CharacterCount)
+        {
+            return -1;
+        }
+
+        Run held = this[run];
+        return character == held.CharacterCount ? held.End : held.Start + _starts[held.CharacterStart + character];
+    }
+
+    // Takes out the runs from a place to the end of the part replaced, keeping their hashes, and makes ready to add the runs of the
+    // new part, which are written after the others until Close puts them in their place. Returns the top of the first line replaced,
+    // from the first line's.
+    private float Open(int start, int replacedEnd)
+    {
+        bool rest = replacedEnd < _length;
+        if (start == 0 && !rest)
+        {
+            _utf8Count = 0;
+            _characterCount = 0;
+            _wordCount = 0;
+        }
+        else if (_characterCount > (2 * _liveCharacters) + 1024 || _utf8Count > (2 * _liveBytes) + 4096)
+        {
+            Pack();
+        }
+
+        First = IndexAt(start);
+        int end = rest ? IndexAt(replacedEnd) : Count;
+        MoveSplit(rest ? end : Count);
+        _replacedCount = end - First;
+        Grow(ref _replaced, _replacedCount);
+        for (int i = First; i < end; i++)
+        {
+            _replaced[i - First] = _runs[i].Hash;
+            _liveBytes -= _runs[i].ByteCount;
+            _liveCharacters -= _runs[i].CharacterCount;
+        }
+
+        Added = 0;
+        return First == 0 ? 0 : _runs[First].Top;
+    }
+
+    // Puts the runs added in the place of those taken out, and moves the runs after them by the text's change of length and, when
+    // the lines before them are now of another height, to their new tops. The tops are summed line by line as Place sums them, so
+    // that they are those of a whole build to the last bit.
+    private void Close(int length, float bottom, float edge)
+    {
+        int from = Count;
+        for (int i = from; i < from + Added; i++)
+        {
+            _runs[i] = _runs[i] with { Hash = HashOf(_runs[i]) };
+            _liveBytes += _runs[i].ByteCount;
+            _liveCharacters += _runs[i].CharacterCount;
+        }
+
+        Touched += Added;
+        int rest = First + _replacedCount;
+        int restCount = Count - rest;
+        int next = First + Added;
+        if (next > rest)
+        {
+            int to = from + next - rest;
+            Grow(ref _runs, to + Added);
+            Array.Copy(_runs, from, _runs, to, Added);
+            from = to;
+        }
+
+        Array.Copy(_runs, rest, _runs, next, restCount);
+        Array.Copy(_runs, from, _runs, First, Added);
+        Count = next + restCount;
+        _split = next;
+        _shift = restCount == 0 ? 0 : _shift + length - _length;
+        _length = length;
+        RestMoved = restCount > 0 && _runs[next].Top != bottom;
+        if (!RestMoved)
+        {
+            return;
+        }
+
+        float top = bottom;
+        float was = _runs[next].Top;
+        for (int i = next; i < Count; i++)
+        {
+            ref Run run = ref _runs[i];
+
+            // Runs of one line have one top.
+            if (run.Top != was)
+            {
+                was = run.Top;
+                top += _runs[i - 1].Bounds.Height;
+            }
+
+            Rect bounds = run.Bounds;
+            run = run with { Top = top, Bounds = new Rect(bounds.X, edge + top, bounds.Width, bounds.Height) };
+        }
+
+        Touched += restCount;
+    }
+
+    // Copies the values and characters of the runs, in order, to buffers of their own: those of the runs replaced go. It runs once
+    // as many characters were replaced as the text has, so a character typed pays for one character of it.
+    private void Pack()
+    {
+        byte[] utf8 = new byte[_utf8.Length];
+        byte[] lengths = new byte[_lengths.Length];
+        int[] starts = new int[_starts.Length];
+        float[] positions = new float[_positions.Length];
+        float[] widths = new float[_widths.Length];
+        byte[] words = new byte[_words.Length];
+        int bytes = 0;
+        int characters = 0;
+        int wordCount = 0;
+        for (int i = 0; i < Count; i++)
+        {
+            Run run = _runs[i];
+            Array.Copy(_utf8, run.ByteStart, utf8, bytes, run.ByteCount);
+            Array.Copy(_lengths, run.CharacterStart, lengths, characters, run.CharacterCount);
+            Array.Copy(_starts, run.CharacterStart, starts, characters, run.CharacterCount);
+            Array.Copy(_positions, run.CharacterStart, positions, characters, run.CharacterCount);
+            Array.Copy(_widths, run.CharacterStart, widths, characters, run.CharacterCount);
+            Array.Copy(_words, run.WordStart, words, wordCount, run.WordCount);
+            _runs[i] = run with { ByteStart = bytes, CharacterStart = characters, WordStart = wordCount };
+            bytes += run.ByteCount;
+            characters += run.CharacterCount;
+            wordCount += run.WordCount;
+        }
+
+        (_utf8, _lengths, _starts, _positions, _widths, _words) = (utf8, lengths, starts, positions, widths, words);
+        (_utf8Count, _characterCount, _wordCount) = (bytes, characters, wordCount);
+        Touched += Count;
+    }
+
+    // Moves the first run that the shift is for: the runs between take the shift, or give it back. An edit near the last one passes
+    // few runs.
+    private void MoveSplit(int index)
+    {
+        if (_shift != 0)
+        {
+            int by = index > _split ? _shift : -_shift;
+            int from = Math.Min(index, _split);
+            int to = Math.Max(index, _split);
+            for (int i = from; i < to; i++)
+            {
+                _runs[i] = _runs[i] with { Start = _runs[i].Start + by, End = _runs[i].End + by };
+            }
+
+            Touched += to - from;
+        }
+
+        _split = index;
+    }
+
+    private int StartOf(int index) => _runs[index].Start + (index < _split ? 0 : _shift);
+
+    // The first run that starts at a place or after it.
+    private int IndexAt(int offset)
+    {
+        int low = 0;
+        int high = Count;
+        while (low < high)
+        {
+            int middle = (low + high) / 2;
+            if (StartOf(middle) < offset)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low;
+    }
+
+    // A hash of what a run shows assistive technology but its box: its value, lengths, word starts, places, and widths. Two runs with
+    // the same hash are taken for the same run, which keeps its node and its id.
+    private int HashOf(in Run run)
+    {
+        var hash = default(HashCode);
+        hash.AddBytes(Value(run));
+        hash.AddBytes(CharacterLengths(run));
+        hash.AddBytes(WordStarts(run));
+        hash.AddBytes(MemoryMarshal.AsBytes(CharacterPositions(run)));
+        hash.AddBytes(MemoryMarshal.AsBytes(CharacterWidths(run)));
+        hash.Add(run.ContinuesOnNext);
+        return hash.ToHashCode();
+    }
+
+    // Each run's box, and its characters' places from the box's left and widths: the glyphs of the run's line, a cluster's advances
+    // summed into the character that holds it, and a character with no glyph (a line break) at the pen with no width. Runs are left to
+    // right until row P03 (design §4.4.1, question 14).
+    // It places the runs added, `top` being the top of the first one's line, and returns the bottom of the last one's.
+    private float Place(TextLeaf leaf, LineLayoutResult layout, float top)
+    {
+        ReadOnlySpan<LaidLine> lines = layout.Lines;
+        ReadOnlySpan<LaidGlyph> glyphs = layout.Glyphs;
+        Edges edges = leaf.PaddingBorder;
+        int line = LineOf(lines, _runs[Count].Start) - 1;
+        float height = 0;
+        float pen = 0;
+        int glyph = 0;
+        int glyphEnd = 0;
+        for (int i = Count; i < Count + Added; i++)
+        {
+            ref Run run = ref _runs[i];
+            int index = LineOf(lines, run.Start);
+            if (index != line)
+            {
+                // The lines between are stacked on the way, so that placing every run walks the lines once.
+                for (; line < index; line++)
+                {
+                    top += height;
+                    height = TextCaret.LineHeight(leaf, lines[line + 1]);
+                }
+
+                LaidLine laid = lines[line];
+                pen = leaf.LineLeft(laid.Width);
+                glyph = laid.GlyphStart;
+                glyphEnd = laid.GlyphStart + laid.GlyphCount;
+            }
+
+            float left = pen;
+            for (int c = run.CharacterStart; c < run.CharacterStart + run.CharacterCount; c++)
+            {
+                int next = c + 1 < run.CharacterStart + run.CharacterCount ? run.Start + _starts[c + 1] : run.End;
+                _positions[c] = pen - left;
+                float width = 0;
+                while (glyph < glyphEnd && glyphs[glyph].Cluster < next)
+                {
+                    width += glyphs[glyph].Advance;
+                    glyph++;
+                }
+
+                _widths[c] = width;
+                pen += width;
+            }
+
+            run = run with { Top = top, Bounds = new Rect(edges.Left + left, edges.Top + top, pen - left, height) };
+        }
+
+        return top + height;
+    }
+
+    // The line that holds a place: the last whose start is at or before it, and the last line for the text's end.
+    private static int LineOf(ReadOnlySpan<LaidLine> lines, int offset)
+    {
+        int low = 0;
+        int high = lines.Length - 1;
+        while (low < high)
+        {
+            int middle = (low + high + 1) / 2;
+            if (lines[middle].Span.Start <= offset)
+            {
+                low = middle;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+
+        return low;
+    }
+
+    // Adds the runs of the lines of a part of the text, which starts at the first line start and ends at `end`.
+    private void AddLines(ReadOnlySpan<char> text, ReadOnlySpan<int> lineStarts, bool words, int end)
+    {
+        if (text.IsEmpty)
+        {
+            Add(new Run(0, 0, _utf8Count, 0, _characterCount, 0, _wordCount, 0, false));
+            return;
+        }
+
+        int offsets = 0;
+        if (words)
+        {
+            // A word never goes over a line feed, so the boundaries from a paragraph's start are those from the text's.
+            for (int start = lineStarts[0]; start < end; )
+            {
+                int next = Words.NextBoundary(text, start);
+                if (!Words.IsSpaceOrPunctuation(text[start..next]))
+                {
+                    Grow(ref _wordOffsets, offsets + 1);
+                    _wordOffsets[offsets++] = start;
+                }
+
+                start = next;
+            }
+        }
+
+        int word = 0;
+        for (int line = 0; line < lineStarts.Length; line++)
+        {
+            int start = lineStarts[line];
+            int lineEnd = line + 1 < lineStarts.Length ? lineStarts[line + 1] : end;
+            if (lineEnd <= start || lineEnd > text.Length)
+            {
+                throw new ArgumentException("The line starts must rise and stay inside the text.", nameof(lineStarts));
+            }
+
+            word = AddLine(text, start, lineEnd, _wordOffsets.AsSpan(0, offsets), word);
+        }
+
+        // The caret after a last hard line break is on the empty line that the layout has there (ShapingResult.Wrap), which only an
+        // empty run holds.
+        if (end == text.Length && ShapingResult.IsHardBreak(text[^1]))
+        {
+            Add(new Run(end, end, _utf8Count, 0, _characterCount, 0, _wordCount, 0, false));
+        }
+    }
+
+    private int AddLine(ReadOnlySpan<char> text, int start, int end, ReadOnlySpan<int> wordStarts, int word)
+    {
+        _runStart = start;
+        _runBytes = _utf8Count;
+        _runCharacters = _characterCount;
+        _runWords = _wordCount;
+        int position = start;
+        while (position < end)
+        {
+            int next = Math.Min(Graphemes.NextBoundary(text, position), end);
+            ReadOnlySpan<char> cluster = text[position..next];
+            int bytes = Encoding.UTF8.GetByteCount(cluster);
+
+            // A cluster that fits a run is not cut between runs: it starts the next run when this one has no room for it.
+            int pieces = bytes <= MaxCharacters ? 1 : Pieces(cluster);
+            if (_characterCount > _runCharacters && pieces <= MaxCharacters && _characterCount - _runCharacters + pieces > MaxCharacters)
+            {
+                EndRun(position, continues: true);
+            }
+
+            while (word < wordStarts.Length && wordStarts[word] < position)
+            {
+                word++;
+            }
+
+            if (word < wordStarts.Length && wordStarts[word] == position)
+            {
+                Grow(ref _words, _wordCount + 1);
+                _words[_wordCount++] = (byte)(_characterCount - _runCharacters);
+                word++;
+            }
+
+            if (bytes <= MaxCharacters)
+            {
+                AddPiece(cluster, bytes, position);
+            }
+            else
+            {
+                // A character of more than 255 bytes (a cluster of many combining marks) is split at its code points, each counted as
+                // a character, so that each length fits in a byte; one of more than 255 code points goes on in the next runs (proposal,
+                // waiting for the owner, design §4.4.1, question 3).
+                for (int index = 0; index < cluster.Length; )
+                {
+                    if (_characterCount - _runCharacters == MaxCharacters)
+                    {
+                        EndRun(position + index, continues: true);
+                    }
+
+                    int length = char.IsHighSurrogate(cluster[index]) && index + 1 < cluster.Length ? 2 : 1;
+                    ReadOnlySpan<char> point = cluster.Slice(index, length);
+                    AddPiece(point, Encoding.UTF8.GetByteCount(point), position + index);
+                    index += length;
+                }
+            }
+
+            position = next;
+        }
+
+        EndRun(end, continues: false);
+        return word;
+    }
+
+    // Adds the run from the start kept to a place, and starts the next there.
+    private void EndRun(int end, bool continues)
+    {
+        Add(
+            new Run(
+                _runStart,
+                end,
+                _runBytes,
+                _utf8Count - _runBytes,
+                _runCharacters,
+                _characterCount - _runCharacters,
+                _runWords,
+                _wordCount - _runWords,
+                continues
+            )
+        );
+        _runStart = end;
+        _runBytes = _utf8Count;
+        _runCharacters = _characterCount;
+        _runWords = _wordCount;
+    }
+
+    private void AddPiece(ReadOnlySpan<char> chars, int bytes, int offset)
+    {
+        Grow(ref _utf8, _utf8Count + bytes);
+        _utf8Count += Encoding.UTF8.GetBytes(chars, _utf8.AsSpan(_utf8Count));
+        int needed = _characterCount + 1;
+        Grow(ref _lengths, needed);
+        Grow(ref _starts, needed);
+        Grow(ref _positions, needed);
+        Grow(ref _widths, needed);
+        _lengths[_characterCount] = (byte)bytes;
+        _starts[_characterCount] = offset - _runStart;
+        _positions[_characterCount] = 0;
+        _widths[_characterCount] = 0;
+        _characterCount++;
+    }
+
+    // The characters a cluster counts as: 1, or its code points when it takes more than 255 bytes (AddLine).
+    private static int Pieces(ReadOnlySpan<char> cluster)
+    {
+        if (Encoding.UTF8.GetByteCount(cluster) <= MaxCharacters)
+        {
+            return 1;
+        }
+
+        int count = 0;
+        for (int index = 0; index < cluster.Length; index += char.IsHighSurrogate(cluster[index]) && index + 1 < cluster.Length ? 2 : 1)
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    private void Add(Run run)
+    {
+        Grow(ref _runs, Count + Added + 1);
+        _runs[Count + Added++] = run;
+    }
+
+    private static void Grow<T>(ref T[] buffer, int needed)
+    {
+        if (needed > buffer.Length)
+        {
+            Array.Resize(ref buffer, Math.Max(needed, buffer.Length * 2));
+        }
+    }
+
+    /// <summary>
+    /// A run: its part of the text, where its value, characters, and word starts are in the builder's buffers, and its box.
+    /// </summary>
+    /// <param name="Start">Where the run starts in the text, in UTF-16 code units.</param>
+    /// <param name="End">Where it ends.</param>
+    /// <param name="ByteStart">Where its value starts in the UTF-8 buffer.</param>
+    /// <param name="ByteCount">Its value's length in bytes.</param>
+    /// <param name="CharacterStart">Where its characters start in the characters' buffers.</param>
+    /// <param name="CharacterCount">Its number of characters.</param>
+    /// <param name="WordStart">Where its word starts start in the words buffer.</param>
+    /// <param name="WordCount">Its number of word starts.</param>
+    /// <param name="ContinuesOnNext">
+    /// Whether the next run continues its visual line (AccessKit's <c>next_on_line</c>): the line was longer than 255 characters.
+    /// </param>
+    internal readonly record struct Run(
+        int Start,
+        int End,
+        int ByteStart,
+        int ByteCount,
+        int CharacterStart,
+        int CharacterCount,
+        int WordStart,
+        int WordCount,
+        bool ContinuesOnNext
+    )
+    {
+        /// <summary>
+        /// Gets the run's box in its leaf's border box; empty for runs made from a text alone.
+        /// </summary>
+        public Rect Bounds { get; init; }
+
+        /// <summary>
+        /// Gets the top of the run's line from the first line's, the sum of the heights of the lines above it.
+        /// </summary>
+        public float Top { get; init; }
+
+        /// <summary>
+        /// Gets the hash of what the run shows assistive technology but its box: two runs with the same hash are taken for the same run.
+        /// </summary>
+        public int Hash { get; init; }
+
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Run";
+            }
+
+            var text = RecordText.Begin("Run");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
+}
