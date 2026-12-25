@@ -31,6 +31,7 @@ internal sealed class WindowCore : IDisposable
     private Signal<bool>? _motion;
     private ScopeHandle _rootScope;
     private Func<Element>? _body;
+    private ScopeRef _rootParent;
     private string _scopeName = string.Empty;
     private int _serial;
     private bool _disposed;
@@ -238,6 +239,10 @@ internal sealed class WindowCore : IDisposable
         ILauncher? launcher = _launcher;
         _body = launcher is null ? wrapped : () => Launcher.Current.Provide(launcher, wrapped);
         _scopeName = scopeName;
+
+        // Under the app's root wherever the window was opened from: under a button's handler, the window would go when the part that
+        // has the button is made again (design §6.0.1, "Scope の持ち主とアプリの根"). A rebuild makes the root under the same scope.
+        _rootParent = AppCore.Current?.RootScope.Value ?? default;
 
         // The root's scope is keyed by the window's serial number (design §2.13, the table of scope keys), and the window is
         // rebuilt on a hot reload under the same number.
@@ -457,7 +462,8 @@ internal sealed class WindowCore : IDisposable
             HotReloadKeys.NextIsWindow(_serial);
         }
 
-        ScopeHandle scope = Scope.Create(
+        ScopeHandle scope = Scope.CreateUnder(
+            _rootParent,
             () =>
             {
                 Element element = locale.Provide(Tree, () =>
