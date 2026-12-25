@@ -473,6 +473,106 @@ public sealed class FluentTableTests
     }
 
     /// <summary>
+    /// A table, tree table, or data grid in a frame of a fixed height makes only the rows and the columns it shows, and a scroll
+    /// makes only the ones that come in (Issue #1883).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The Fluent table, tree table, or data grid, of 10,000 rows (roots without children) and 100 columns 100 wide, 400 by 600
+    ///   in a window of 500 by 700; each cell made counted.
+    ///
+    /// Steps:
+    /// - Settle; scroll across by 3 pixels 30 times, settling each time; then down by 3 pixels 30 times.
+    ///
+    /// Expected:
+    /// - At most 300 cells are made first: about 19 rows of 32 shown and those the range keeps around them, of the 4 columns shown
+    ///   and those around them. A table that grows to all its rows' height makes 10,000 rows (70,000 cells).
+    /// - At most 100 cells are made by each scroll: the column or the rows that come in, not a cell in every row.
+    /// </remarks>
+    /// <param name="part">The part: table, tree, or grid.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("table")]
+    [InlineData("tree")]
+    [InlineData("grid")]
+    public async Task FixedHeightFrame_MakesOnlyTheRowsAndColumnsItShows(string part)
+    {
+        int made = 0;
+        NodeHandle cell = default;
+        var columns = Signal.Create<IReadOnlyList<TableColumn<int, int>>>([
+            .. Enumerable
+                .Range(0, 100)
+                .Select(i => new TableColumn<int, int>(
+                    i,
+                    () => Box().Height(24),
+                    item =>
+                    {
+                        made++;
+                        Element content = Box().Height(20);
+                        cell = content.Node;
+                        return content;
+                    },
+                    Signal.Create(ColumnWidth.Fixed(100))
+                )),
+        ]);
+        var rows = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 10_000)]);
+        var none = Signal.Create<IReadOnlyList<int>>([]);
+        var selection = new SelectionModel<int>(SelectionMode.Single);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                (
+                    part == "tree"
+                        ? Fluent.TreeTable(
+                            rows,
+                            static i => i,
+                            _ => none,
+                            static _ => false,
+                            Signal.Create<IReadOnlySet<int>>(new HashSet<int>()),
+                            columns,
+                            selection,
+                            static i => $"r{i}"
+                        )
+                    : part == "grid" ? Fluent.DataGrid(rows, static i => i, columns, selection)
+                    : Fluent.Table(rows, static i => i, columns, selection)
+                )
+                    .Width(400)
+                    .Height(600),
+            Options(Light) with
+            {
+                Width = 500,
+                Height = 700,
+            }
+        );
+        _ = app.PumpAndSettle();
+        int first = made;
+        NodeHandle node = cell;
+        ScrollState? scroll = null;
+        while (!node.IsNone && (scroll = app.Tree.ScrollStateOf(node)) is null)
+        {
+            node = app.Tree.Nodes.GetRef(node).Parent;
+        }
+
+        made = 0;
+        for (int i = 1; i <= 30; i++)
+        {
+            scroll!.ScrollTo(new Vector2(3 * i, 0));
+            _ = app.PumpAndSettle();
+        }
+
+        int across = made;
+        made = 0;
+        for (int i = 1; i <= 30; i++)
+        {
+            scroll!.ScrollTo(new Vector2(90, 3 * i));
+            _ = app.PumpAndSettle();
+        }
+
+        Assert.InRange(first, 1, 300);
+        Assert.InRange(across, 0, 100);
+        Assert.InRange(made, 0, 100);
+    }
+
+    /// <summary>
     /// With the Fluent look, banded, a scroll down and across in steady state allocates nothing.
     /// </summary>
     /// <remarks>
