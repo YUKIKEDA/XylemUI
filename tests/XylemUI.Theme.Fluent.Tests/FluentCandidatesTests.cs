@@ -266,7 +266,9 @@ public sealed class FluentCandidatesTests
             _ = app.Keyboard.Type("a");
             _ = app.PumpAndSettle();
             Element box = app.Find("panel");
-            own = app.Tree.Nodes.GetRef(First(app, box.Node)).Layout.Style.MaxHeight;
+
+            // The list, first in the column that holds the rows in place of the candidates too.
+            own = app.Tree.Nodes.GetRef(First(app, First(app, box.Node))).Layout.Style.MaxHeight;
             panel = !box.IsNone;
         }
 

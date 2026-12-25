@@ -2093,7 +2093,11 @@ public sealed class SampleSpeechTests
         int Said(int first, int last, string text) =>
             Enumerable.Range(first, last - first + 1).Sum(step => log[step].Count(said => said.Contains(text, StringComparison.Ordinal)));
         string nothing = log.InLocale("一致する検索結果はありません", "No results found");
-        (int, int, int) said = (Said(none, still - 1, nothing), Said(still, stillEnd, nothing), Said(loads, loadsEnd, log.InLocale("読み込み中", "Loading")));
+        (int, int, int) said = (
+            Said(none, still - 1, nothing),
+            Said(still, stillEnd, nothing),
+            Said(loads, loadsEnd, log.InLocale("読み込み中", "Loading"))
+        );
         if (said != (1, 0, 0))
         {
             log.Fail($"NVDA spoke no match after Fruit's z and q, and the loading row after Food's z, {said} times, not (1, 0, 0).");
