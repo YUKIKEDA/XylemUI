@@ -158,7 +158,7 @@ public sealed class WindowPlacementTests
     {
         await using HeadlessApp app = await HeadlessApp.StartAsync(Box);
         HeadlessWindow window = app.OpenWindow(Box, Placed);
-        WindowHandle handle = window.Handle;
+        WindowHandle handle = window.Handle!;
         var log = new List<WindowState>();
         var inside = new List<WindowState>();
         handle.PlacementChanged += (_, _) => log.Add(handle.Placement.State);
@@ -233,7 +233,7 @@ public sealed class WindowPlacementTests
                     }),
             Placed
         );
-        handle = window.Handle;
+        handle = window.Handle!;
         Assert.True(window.Focus(box));
         app.Windows[0].SetActive(true);
         var log = new List<WindowState>();

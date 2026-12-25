@@ -44,7 +44,7 @@ public sealed class OwnedWindowTests
                     () =>
                     {
                         Scope.OnCleanup(() => cleanups++);
-                        return Text("inside");
+                        return Elements.Text("inside");
                     },
                     new OwnedWindowOptions("owned") { Closing = _ => asked++ }
                 )
@@ -407,8 +407,8 @@ public sealed class OwnedWindowTests
     [UiFact]
     public async Task FluentTheme_BeginsAsTheOwnersRequest()
     {
-        Signal<FluentTheme> dark = Signal.Create(FluentTheme.Create(ThemeVariant.Dark));
-        Signal<FluentTheme> light = Signal.Create(FluentTheme.Create(ThemeVariant.Light));
+        Signal<FluentTheme> dark = Signal.Create(FluentTheme.Create(ThemeVariant.Dark, Density.Standard, null));
+        Signal<FluentTheme> light = Signal.Create(FluentTheme.Create(ThemeVariant.Light, Density.Standard, null));
         Signal<bool> asks = Signal.Create(false);
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
@@ -697,7 +697,7 @@ public sealed class OwnedWindowTests
     {
         Signal<string> text = Signal.Create("a");
         Signal<bool> open = Signal.Create(false);
-        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Window(open, () => Text(text.Get)));
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Window(open, () => Elements.Text(text.Get)));
         HeadlessWindow other = app.OpenWindow(Box);
         open.Set(true);
         _ = app.PumpAndSettle();
@@ -742,7 +742,7 @@ public sealed class OwnedWindowTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
         {
             _ = Effect.Create(() => open.Set(size.Size.Get().Width > 0));
-            return Column(Box().Width(10).Height(10).LayoutSize(size), Window(open, () => Text("x")));
+            return Column(Box().Width(10).Height(10).LayoutSize(size), Window(open, () => Elements.Text("x")));
         });
         _ = app.PumpAndSettle();
 

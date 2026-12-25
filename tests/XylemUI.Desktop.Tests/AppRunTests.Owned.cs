@@ -38,7 +38,7 @@ public sealed partial class AppRunTests
                 () =>
                 {
                     owned = Assert.Single(main.Owns);
-                    Assert.Equal((nint)Native(main).Hwnd, (nint)GetWindow(Native(owned).Hwnd, GW.GW_OWNER));
+                    Assert.Equal((nint)Native(main).Hwnd, (nint)GetWindow(Native(owned).Hwnd, GW_OWNER));
                     AssertCentered(Native(owned).Hwnd, Native(main).Hwnd);
                     main.Activate();
                 },
@@ -236,7 +236,7 @@ public sealed partial class AppRunTests
     // Whether a window comes before another in the z order.
     private static bool IsAbove(HWND window, HWND other)
     {
-        for (HWND at = GetWindow(other, GW.GW_HWNDPREV); at != HWND.NULL; at = GetWindow(at, GW.GW_HWNDPREV))
+        for (HWND at = GetWindow(other, GW_HWNDPREV); at != HWND.NULL; at = GetWindow(at, GW_HWNDPREV))
         {
             if (at == window)
             {

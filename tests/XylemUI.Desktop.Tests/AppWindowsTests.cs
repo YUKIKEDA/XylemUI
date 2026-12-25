@@ -106,7 +106,7 @@ public sealed class AppWindowsTests
         Assert.False(scoped);
         Assert.Equal(["User", "Code", "Code", "cleanup", "closed"], log);
         Assert.False(window.Handle!.IsOpen);
-        Assert.Equal([app.Windows[0].Handle], XylemApp.Windows);
+        Assert.Equal([app.Windows[0].Handle!], XylemApp.Windows);
         Assert.Null(app.ExitCode);
         Assert.Throws<InvalidOperationException>(() => window.Find("x"));
     }
@@ -207,7 +207,7 @@ public sealed class AppWindowsTests
     public async Task ClosingAnotherWindowInACleanup_DoesNotEndTheApp()
     {
         await using HeadlessApp app = await HeadlessApp.StartAsync(Box);
-        WindowHandle first = app.Windows[0].Handle;
+        WindowHandle first = app.Windows[0].Handle!;
         WindowHandle second = XylemApp.OpenWindow(() =>
         {
             Scope.OnCleanup(first.Close);

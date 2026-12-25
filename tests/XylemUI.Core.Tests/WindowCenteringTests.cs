@@ -1,4 +1,4 @@
-namespace XylemUI.Core.Tests;
+namespace XylemUI.Tests;
 
 public sealed class WindowCenteringTests
 {
