@@ -83,7 +83,8 @@ public sealed class MovableContent : IDisposable
 
     /// <summary>
     /// Shows the content here, out of the place that showed it. The box returned belongs to the current scope, and the content fills it;
-    /// what is set on the box, as its share of a row, stays with this place.
+    /// what is set on the box, as its share of a row, stays with this place. Once the content
+    /// is shown elsewhere, the box takes no room until its scope ends, nor a gap, as the empty part of a <c>Show</c>.
     /// </summary>
     /// <returns>The box of this place.</returns>
     /// <exception cref="ObjectDisposedException">The content was disposed.</exception>
@@ -128,7 +129,7 @@ public sealed class MovableContent : IDisposable
     }
 
     /// <summary>
-    /// Takes the content away: its nodes, its scope, and its effects. The place that showed it stays as an empty box. A second call does
+    /// Takes the content away: its nodes, its scope, and its effects. The place that showed it takes no room from then on. A second call does
     /// nothing.
     /// </summary>
     [UiThreadOnly]
@@ -221,6 +222,7 @@ public sealed class MovableContent : IDisposable
     private void Left(NodeHandle place)
     {
         _placeCount--;
+        _tree!.ForgetPlace(place);
         if (_disposed)
         {
             return;
@@ -228,7 +230,7 @@ public sealed class MovableContent : IDisposable
 
         if (Box == place)
         {
-            _tree!.TakeContentOut(this);
+            _tree.TakeContentOut(this);
         }
 
         if (_shownBox == place)
@@ -237,7 +239,7 @@ public sealed class MovableContent : IDisposable
             Scope.SetPlace(_scope, default);
         }
 
-        _tree!.NoteMoved(this);
+        _tree.NoteMoved(this);
     }
 
     // The scope that made the content is gone: so is the content, unless it is shown elsewhere.

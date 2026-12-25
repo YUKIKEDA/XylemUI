@@ -7,6 +7,9 @@ internal sealed partial class UiTree
 {
     // The content shown in each place's box, and the contents whose place changed since the last frame's end.
     private readonly Dictionary<NodeHandle, MovableContent> _places = [];
+
+    // The boxes whose content went elsewhere while they stay: out of the layout, with no gap around them, as the empty part of a Show.
+    private readonly HashSet<NodeHandle> _emptyPlaces = [];
     private List<MovableContent> _movedContents = [];
     private List<MovableContent> _settling = [];
     private int _arrivals;
@@ -28,6 +31,22 @@ internal sealed partial class UiTree
         return !n.FirstChild.IsNone && n.FirstChild == n.LastChild && _places.ContainsKey(node);
     }
 
+    // Whether a node is the box of a place whose content went elsewhere.
+    private bool IsEmptyPlace(NodeHandle node) => _emptyPlaces.Count > 0 && _emptyPlaces.Contains(node);
+
+    // Takes the box of a place out of the layout: its content went elsewhere, and none comes back to it.
+    private void EmptyPlace(NodeHandle box)
+    {
+        _ = _emptyPlaces.Add(box);
+        SetStyle(box, Nodes.GetRef(box).Layout.Style with { Hidden = true });
+    }
+
+    /// <summary>
+    /// Forgets the box of a place that goes away.
+    /// </summary>
+    /// <param name="box">The box.</param>
+    internal void ForgetPlace(NodeHandle box) => _ = _emptyPlaces.Remove(box);
+
     // Whether a node is a place whose content has not taken what its new ancestors give yet (ArriveContents).
     private bool IsNewPlace(NodeHandle node) => _arrivals > 0 && IsPlace(node) && _places[node].Arriving;
 
@@ -41,7 +60,13 @@ internal sealed partial class UiTree
     internal void PlaceContent(MovableContent content, NodeHandle box)
     {
         NodeHandle root = content.Root;
+        NodeHandle left = content.Box;
         TakeContentOut(content);
+        if (!left.IsNone)
+        {
+            EmptyPlace(left);
+        }
+
         ref UiNode b = ref Nodes.GetRef(box);
         b.FirstChild = root;
         b.LastChild = root;
@@ -62,8 +87,8 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
-    /// Takes a content's root out of the place it is in, which stays as an empty box; the content keeps its nodes and its focus. Nothing
-    /// when it is in none.
+    /// Takes a content's root out of the place it is in, whose box stays empty; the content keeps its nodes and its focus. Nothing when it
+    /// is in none.
     /// </summary>
     /// <param name="content">The content.</param>
     internal void TakeContentOut(MovableContent content)
@@ -101,8 +126,10 @@ internal sealed partial class UiTree
     {
         if (!content.Box.IsNone)
         {
-            _ = _places.Remove(content.Box);
+            NodeHandle box = content.Box;
+            _ = _places.Remove(box);
             content.Box = default;
+            EmptyPlace(box);
         }
 
         if (content.Arriving)

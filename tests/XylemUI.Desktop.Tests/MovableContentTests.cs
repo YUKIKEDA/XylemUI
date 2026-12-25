@@ -416,46 +416,84 @@ public sealed class MovableContentTests
     }
 
     /// <summary>
-    /// A place takes the content's size when it has none of its own, and the box left behind takes no room but the gap around it; a size
-    /// or a share set on a place stays with it.
+    /// A place takes the content's size when it has none of its own, and once its content is elsewhere it takes no room and no gap, in a
+    /// row and in a column, as the first, the middle, or the last child, even with a size of its own; the size set on a place stays with
+    /// it.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A column, aligned to the start, with a gap of 4: a place in a box that stays, whose content is 50 × 20, and a box 10 high; and
-    ///   a second place, opened by a signal.
+    /// - A row or a column with a gap of 4, aligned to the start: two boxes of 10 × 10 and a place, as the first, the middle, or the last
+    ///   child. The content is 50 × 20. A Show beside it holds a second place of the width 120. In the second run the first place has a
+    ///   width and a height of 30, and is shown again after the move, as a container's own setting does.
     ///
     /// Steps:
-    /// - Lay out. Open the second place, which has a width of 120, and take the report of the two places.
+    /// - Lay out. Open the second place and read the container's length along its direction. Close it, and put the content back by a
+    ///   new first place, made by a Show whose condition switches.
     ///
     /// Expected:
-    /// - The first place is 50 × 20. After the move it is 0 × 0, the next box starts at 4, and the content is 120 wide.
+    /// - The first place is 50 × 20, or 30 × 30. With the content away, the container is 10 + 4 + 10 long. The content is 120 wide
+    ///   there. After the way back the container is as long as at first.
     /// </remarks>
+    /// <param name="row">Whether the container is a row.</param>
+    /// <param name="index">Where the place is among its children.</param>
+    /// <param name="sized">Whether the place has a size of its own.</param>
     /// <returns>A task that completes when the test ends.</returns>
-    [UiFact]
-    public async Task Place_TakesTheContentsSize_AndLeavesNoRoom()
+    [UiTheory]
+    [InlineData(true, 0, false)]
+    [InlineData(true, 1, false)]
+    [InlineData(true, 2, false)]
+    [InlineData(false, 0, false)]
+    [InlineData(false, 1, false)]
+    [InlineData(false, 2, false)]
+    [InlineData(true, 1, true)]
+    [InlineData(false, 1, true)]
+    public async Task Place_TakesTheContentsSize_AndLeavesNoRoomAndNoGap(bool row, int index, bool sized)
     {
         var second = Signal.Create(false);
+        var turn = Signal.Create(true);
         Element place = default;
-        Element next = default;
+        Element holder = default;
         Element content = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
         {
             var movable = MovableContent.Create(() => content = Box(Box().Width(50).Height(20)));
-            return Column(place = movable.Place(), next = Box().Width(10).Height(10), Show(second, () => movable.Place().Width(120)))
-                .Gap(4)
-                .AlignItems(AlignItems.Start);
+            Element Placed()
+            {
+                place = movable.Place();
+                return sized ? place.Width(30).Height(30) : place;
+            }
+
+            var children = new List<Element> { Box().Width(10).Height(10), Box().Width(10).Height(10) };
+            children.Insert(index, Show(turn, Placed, Placed));
+            Element[] all = [.. children];
+            holder = (row ? Row(all) : Column(all)).Gap(4).AlignItems(AlignItems.Start);
+            return Column(holder, Show(second, () => movable.Place().Width(120))).AlignItems(AlignItems.Start);
         });
         Rect before = app.Tree.WindowBoxOf(place.Node);
+        float length = LengthOf(app, holder, row);
+        float part = row ? before.Width : before.Height;
+        Assert.Equal(sized ? (30f, 30f) : (50f, 20f), (before.Width, before.Height));
+        Assert.Equal(10 + 4 + 10 + 4 + part, length);
 
         second.Set(true);
         _ = app.PumpAndSettle();
         _ = app.TakeExceptions();
+        app.Tree.SetStyle(place.Node, app.Tree.Nodes.GetRef(place.Node).Layout.Style with { Hidden = false });
+        _ = app.PumpAndSettle();
+        Assert.Equal(10 + 4 + 10, LengthOf(app, holder, row));
+        Assert.Equal(120, app.Tree.WindowBoxOf(content.Node).Width);
 
-        Rect after = app.Tree.WindowBoxOf(place.Node);
-        Assert.Equal((50, 20), (before.Width, before.Height));
-        Assert.Equal((0, 0), (after.Width, after.Height));
-        Assert.Equal(4, app.Tree.WindowBoxOf(next.Node).Y);
-        Assert.Equal((120, 20), (app.Tree.WindowBoxOf(content.Node).Width, app.Tree.WindowBoxOf(content.Node).Height));
+        turn.Set(false);
+        second.Set(false);
+        _ = app.PumpAndSettle();
+        _ = app.TakeExceptions();
+        Assert.Equal(length, LengthOf(app, holder, row));
+
+        static float LengthOf(HeadlessApp app, Element holder, bool row)
+        {
+            Rect box = app.Tree.WindowBoxOf(holder.Node);
+            return row ? box.Width : box.Height;
+        }
     }
 
     /// <summary>
@@ -578,6 +616,109 @@ public sealed class MovableContentTests
             first.Set(false);
             _ = app.PumpAndSettle();
             return (app.Tree.TextsMeasured - measured, drawn);
+        }
+    }
+
+    /// <summary>
+    /// A content moved to where nobody sees it, or where it is disabled, is as if its page had been hidden or disabled where it was: the
+    /// focus and the composition in it end, and the capture does as it does there.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two boxes, the first with a text field, which has the focus and composes, and a box that has captured the pointer. The field and
+    ///   the box are in a content that a Show moves to the second box, or in the first box itself.
+    ///
+    /// Steps:
+    /// - Hide or disable the second box and move the content into it, in that order or the other within one frame; or, with no move, hide
+    ///   or disable the first box. Settle. Move the pointer. Move the content back, or show or enable the first box, and settle.
+    ///
+    /// Expected:
+    /// - Both ways the field has no focus and is not the input method's, one focus-out was raised, and the captured box got as many moves
+    ///   and cancels as in the other way. The focus does not come back by itself.
+    /// </remarks>
+    /// <param name="disable">Whether the box is disabled, and not hidden.</param>
+    /// <param name="after">Whether the box is hidden or disabled after the content is placed in it.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task MoveOutOfSight_EndsTheFocusAndTheComposition_AsHidingItsPageDoes(bool disable, bool after)
+    {
+        (int Lost, int Moves, int Cancels) moved = await LeaveAsync(moves: true, disable, after);
+        (int Lost, int Moves, int Cancels) hidden = await LeaveAsync(moves: false, disable, after);
+
+        Assert.Equal(1, moved.Lost);
+        Assert.Equal(hidden, moved);
+
+        static async Task<(int Lost, int Moves, int Cancels)> LeaveAsync(bool moves, bool disable, bool after)
+        {
+            var first = Signal.Create(true);
+            Element left = default;
+            Element right = default;
+            Element field = default;
+            Element box = default;
+            await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            {
+                Element Page() => Column(field = TextField(Signal.Create(string.Empty)).Width(200), box = Box().Width(40).Height(40));
+                var content = MovableContent.Create(Page);
+                left = Column(moves ? Show(first, () => content.Place()) : Page());
+                right = Column(Show(first, () => Box(), () => moves ? content.Place() : Box()));
+                return Column(left, right);
+            });
+            int lost = 0;
+            int moved = 0;
+            int cancels = 0;
+            app.Tree.AddFocusHandler(field.Node, FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => lost++);
+            app.Tree.AddPointerHandler(box.Node, PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) => e.Capture(box));
+            app.Tree.AddPointerHandler(box.Node, PointerEventKind.Move, EventPhase.Bubble, (in PointerEvent _) => moved++);
+            app.Tree.AddPointerHandler(box.Node, PointerEventKind.Cancel, EventPhase.Bubble, (in PointerEvent _) => cancels++);
+            Rect at = app.Tree.WindowBoxOf(box.Node);
+            app.Pointer.Move((int)at.X + 5, (int)at.Y + 5);
+            app.Pointer.Down();
+            Assert.True(app.Focus(field));
+            _ = app.Ime.Compose("と", cursor: 1);
+            (lost, moved) = (0, 0);
+
+            Element page = moves ? right : left;
+            if (after)
+            {
+                first.Set(false);
+                Leave(on: true);
+            }
+            else
+            {
+                Leave(on: true);
+                first.Set(false);
+            }
+
+            _ = app.PumpAndSettle();
+            Assert.True(app.Tree.Focus.Focused.IsNone);
+            Assert.False(app.Ime.IsAttached);
+            Assert.False(app.Tree.Focus.CanFocus(field.Node));
+            app.Pointer.Move(390, 290);
+            (int Lost, int Moves, int Cancels) result = (lost, moved, cancels);
+            app.Pointer.Up();
+
+            Leave(on: false);
+            first.Set(true);
+            _ = app.PumpAndSettle();
+            Assert.True(app.Tree.Focus.Focused.IsNone);
+            Assert.True(app.Tree.Focus.CanFocus(field.Node));
+            return result;
+
+            void Leave(bool on)
+            {
+                if (disable)
+                {
+                    app.Tree.SetDisabled(page.Node, on);
+                }
+                else
+                {
+                    app.Tree.SetStyle(page.Node, app.Tree.Nodes.GetRef(page.Node).Layout.Style with { Hidden = on });
+                }
+            }
         }
     }
 

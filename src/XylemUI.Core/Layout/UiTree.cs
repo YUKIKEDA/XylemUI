@@ -3479,6 +3479,12 @@ internal sealed partial class UiTree
             CheckOverflowRowStyle(in style, nameof(style));
         }
 
+        // The part that holds the place may show it again: the box stays out of the layout for as long as it is empty.
+        if (!style.Hidden && IsEmptyPlace(node))
+        {
+            style = style with { Hidden = true };
+        }
+
         if (!n.Parent.IsNone && n.Layout.Style.IsInFlow != style.IsInFlow)
         {
             Nodes.GetRef(n.Parent).Layout.OutOfFlowChildren += style.IsInFlow ? -1 : 1;
