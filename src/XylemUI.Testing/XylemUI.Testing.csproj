@@ -17,6 +17,8 @@
     <!-- The WARP renderer implements HeadlessRenderer's internal members (design §12.3, "The plug-in"); it ships with this version. -->
     <InternalsVisibleTo Include="XylemUI.Testing.D3D11" />
     <InternalsVisibleTo Include="XylemUI.Testing.XUnit" />
+    <!-- The developer tools' tests hand the headless app's window to the tools (design §12.6, row DT1). -->
+    <InternalsVisibleTo Include="XylemUI.DevTools.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\XylemUI.Core\XylemUI.Core.csproj" />
