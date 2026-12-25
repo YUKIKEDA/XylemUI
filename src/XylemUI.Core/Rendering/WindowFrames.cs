@@ -62,9 +62,6 @@ internal sealed partial class WindowFrames
 
     private readonly DisplayList _list = new();
 
-    // The shapes of the wavy lines under text.
-    private readonly WaveShapes _waves = new();
-
     // The list being built: the window's, or a popup's; and how many nodes that take no pointer the node being drawn is in.
     private DisplayList _building;
     private int _noHitDepth;
@@ -593,7 +590,6 @@ internal sealed partial class WindowFrames
     {
         list.Reset(_scale);
         list.Build = ++Builds;
-        _waves.BeginFrame();
         _building = list;
         IsBuilding = true;
         try

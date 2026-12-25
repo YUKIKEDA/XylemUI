@@ -36,7 +36,7 @@ internal sealed partial class WindowFrames
     internal bool Capture(NodeHandle node, ImageHandle image, float scale)
     {
         DisplayList list = _pictureList ??= new DisplayList();
-        list.Reset(scale);
+        list.Clear(scale);
         _building = list;
         _noHitDepth = 1;
         IsBuilding = true;

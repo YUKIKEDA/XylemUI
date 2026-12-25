@@ -4,7 +4,8 @@ namespace XylemUI;
 /// Shapes the framework makes from a few values and draws in each frame, such as an ellipse with dashes or a wavy line: those of the
 /// frame before are used again, with the lengths and cells computed from them. What a frame did not draw is let go at the start of the
 /// next one, and its arrays are used for the new shapes of that frame, so shapes that change in every frame allocate nothing either; the
-/// arrays that frame does not use are free after it.
+/// arrays that frame does not use are free after it. A frame is one writing of the display list that draws the shapes, so each list has
+/// its own: a popup's list may be written while the window's is drawn as it is.
 /// </summary>
 /// <typeparam name="TKey">The values a shape is made from.</typeparam>
 internal sealed class KeptShapes<TKey>

@@ -367,7 +367,7 @@ internal sealed partial class WindowFrames
             if (thickness > 0 && to > from)
             {
                 _building.PushTransform(Matrix3x2.CreateTranslation(from, center));
-                _building.DrawPath(_waves.Get(thickness, from - origin, to - from), new Stroke(new Paint(color), thickness));
+                _building.DrawPath(_building.Waves.Get(thickness, from - origin, to - from), new Stroke(new Paint(color), thickness));
                 _building.Pop();
             }
 

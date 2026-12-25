@@ -179,6 +179,19 @@ public sealed partial class DisplayList
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="scale"/> is not a positive number.</exception>
     public void Reset(float scale = 1)
     {
+        Clear(scale);
+        _curves?.BeginFrame();
+        _waves?.BeginFrame();
+    }
+
+    /// <summary>
+    /// Forgets the commands as <see cref="Reset"/> does, but without a new frame for the kept shapes: for a list that is cleared again
+    /// before it is written, whose shapes would otherwise all count as not drawn.
+    /// </summary>
+    /// <param name="scale">The scale, as for <see cref="Reset"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="scale"/> is not a positive number.</exception>
+    internal void Clear(float scale)
+    {
         if (!(scale > 0) || !float.IsFinite(scale))
         {
             throw new ArgumentOutOfRangeException(nameof(scale), scale, "The scale is not a positive number.");
@@ -204,7 +217,6 @@ public sealed partial class DisplayList
         _usedHitPaths = 0;
         _usedVerbs = 0;
         _usedPoints = 0;
-        _curves?.BeginFrame();
         _textPaintCount = 0;
         _brushedRuns = 0;
         _groupDepth = 0;

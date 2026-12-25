@@ -20,6 +20,7 @@ public sealed partial class DisplayList
     private PathLines? _staleLines;
     private PathBuilder? _curveBuilder;
     private KeptShapes<CurveShape>? _curves;
+    private WaveShapes? _waves;
 
     /// <summary>
     /// Gets the record of each path command.
@@ -30,6 +31,12 @@ public sealed partial class DisplayList
     /// Gets the records of the path commands, for <see cref="PathCellBuilder"/> to give them their cells.
     /// </summary>
     internal Span<PathRecord> PathsToPrepare => _paths.AsSpan(0, _usedPaths);
+
+    /// <summary>
+    /// Gets the shapes of the wavy lines under the list's text. They are the list's own, since a popup's list is built without the
+    /// window's, which is drawn again as it is: a shape one list lets go is written over, and must not be another's.
+    /// </summary>
+    internal WaveShapes Waves => _waves ??= new WaveShapes();
 
     /// <summary>
     /// Appends the inside of a path, given in logical pixels (design §5.0, "The API of paths"). Its edges are not put on pixels. An empty
