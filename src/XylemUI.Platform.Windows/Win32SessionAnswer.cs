@@ -14,9 +14,11 @@ namespace XylemUI.Platform.Windows;
 /// <param name="reasons">Where the reasons go: Windows' own, or a test's.</param>
 internal sealed class Win32SessionAnswer(Func<ISessionEnd?> sessionEnd, TimeProvider time, Win32SessionAnswer.IReasons reasons)
 {
-    // How long an answer stands for the windows that receive the same query after the first: Windows waits 5 seconds for an app's
-    // answer (Microsoft Learn, "Shutdown Changes for Windows Vista"), so a query that comes later is another, also when Windows
-    // sent no WM_ENDSESSION after the app refused (design §6.0.3, "覚えた答えの期限").
+    /// <summary>
+    /// How long an answer stands for the windows that receive the same query after the first: Windows waits 5 seconds for an app's
+    /// answer (Microsoft Learn, "Shutdown Changes for Windows Vista"), so a query that comes later is another, also when Windows
+    /// sent no <c>WM_ENDSESSION</c> after the app refused (design §6.0.3, "覚えた答えの期限").
+    /// </summary>
     internal static readonly TimeSpan AnswerLifetime = TimeSpan.FromSeconds(5);
 
     private HWND _blocked;
