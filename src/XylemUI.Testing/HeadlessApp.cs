@@ -240,6 +240,11 @@ public sealed class HeadlessApp : IAsyncDisposable
     internal WindowFrames Frames => _core.Frames;
 
     /// <summary>
+    /// Gets the window's glyph atlas, whose counts the tests of text under a moving scale read (row R13).
+    /// </summary>
+    internal GlyphAtlas Atlas => _atlas;
+
+    /// <summary>
     /// Gets a value indicating whether a frame is asked for and not run yet (a part that says it runs no frame while it waits is
     /// tested with it).
     /// </summary>
