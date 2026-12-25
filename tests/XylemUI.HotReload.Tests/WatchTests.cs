@@ -11,6 +11,17 @@ namespace XylemUI.HotReloadTests;
 // built and run by dotnet watch in a folder of its own, and the test rewrites its source as a developer does.
 public sealed class WatchTests
 {
+    // The usings that the SDK gives an app with ImplicitUsings, as the watched app's project has.
+    private const string ImplicitUsings = """
+        global using System;
+        global using System.Collections.Generic;
+        global using System.IO;
+        global using System.Linq;
+        global using System.Net.Http;
+        global using System.Threading;
+        global using System.Threading.Tasks;
+        """;
+
     // The first build of the watched app, with the repository's projects already built, and dotnet watch's start.
     private static readonly TimeSpan StartLimit = TimeSpan.FromMinutes(4);
 
@@ -27,17 +38,6 @@ public sealed class WatchTests
         ("child", "        _ = Mark();"),
         ("mark", "    private static int Mark() => 2;"),
     ];
-
-    // The usings that the SDK gives an app with ImplicitUsings, as the watched app's project has.
-    private const string ImplicitUsings = """
-        global using System;
-        global using System.Collections.Generic;
-        global using System.IO;
-        global using System.Linq;
-        global using System.Net.Http;
-        global using System.Threading;
-        global using System.Threading.Tasks;
-        """;
 
     private static readonly CSharpParseOptions Parse = new(LanguageVersion.Latest);
 
@@ -115,18 +115,22 @@ public sealed class WatchTests
     public void WatchedApp_Compiles_AfterEachEdit()
     {
         string source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "WatchedApp", "Program.cs"));
-        IReadOnlyList<string> versions = Versions(source);
+        List<string> versions = Versions(source);
         Assert.Equal(Edits.Length + 1, versions.Count);
         MetadataReference[] references = References();
+        CancellationToken cancel = TestContext.Current.CancellationToken;
         for (int i = 0; i < versions.Count; i++)
         {
             var compilation = CSharpCompilation.Create(
                 "WatchedApp" + i,
-                [CSharpSyntaxTree.ParseText(versions[i], Parse), CSharpSyntaxTree.ParseText(ImplicitUsings, Parse)],
+                [
+                    CSharpSyntaxTree.ParseText(versions[i], Parse, cancellationToken: cancel),
+                    CSharpSyntaxTree.ParseText(ImplicitUsings, Parse, cancellationToken: cancel),
+                ],
                 references,
                 new CSharpCompilationOptions(OutputKind.ConsoleApplication, nullableContextOptions: NullableContextOptions.Enable)
             );
-            Diagnostic[] errors = [.. compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)];
+            Diagnostic[] errors = [.. compilation.GetDiagnostics(cancel).Where(d => d.Severity == DiagnosticSeverity.Error)];
             string after = i == 0 ? "as it is" : "after the edits up to \"" + Edits[i - 1].Name + "\"";
             Assert.True(errors.Length == 0, $"The watched app does not compile {after}:\n{string.Join("\n", errors.Select(e => e.ToString()))}");
         }
