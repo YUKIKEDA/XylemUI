@@ -59,6 +59,58 @@ public sealed class TouchPinchTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A pinch whose touches are down to one ends, and the touch left goes on as a scroll of the scroll container under it
+    /// (design §7, "Gestures", decision 20).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scroll container at (0, 0, 200 x 100) with content 1,000 high; the container logs its pinch events.
+    ///
+    /// Steps:
+    /// - Touches 1 and 2 press at (50, 80) and (150, 80); touch 2 moves to (170, 80), which starts a pinch; touch 1 moves to
+    ///   (50, 40). Lift touch 2.
+    /// - Touch 1 moves up to (50, 30), within the slop of 18 from where it was when the pinch ended; to (50, 10), past it; then to
+    ///   (50, 0).
+    ///
+    /// Expected:
+    /// - "start 1.2, update 1.265, end 1.265", and the container scrolled 10 down: the scroll starts where the touch passed the
+    ///   slop counted from (50, 40), not from where it went down.
+    /// </remarks>
+    [Fact]
+    public void PinchDownToOneTouch_Ends_AndTheTouchLeftScrolls() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle container = Box(
+                scene.Tree,
+                scene.Root,
+                new LayoutStyle
+                {
+                    Width = Length.Px(200),
+                    Height = Length.Px(100),
+                    OverflowY = Overflow.Scroll,
+                }
+            );
+            _ = Box(scene.Tree, container, new LayoutStyle { Width = Length.Px(200), Height = Length.Px(1_000) });
+            ScrollState state = scene.Tree.ScrollStateFor(container);
+            var log = new List<string>();
+            scene.LogPinch(container, log, withPoint: false);
+            scene.Draw();
+
+            scene.Down(1, 50, 80);
+            scene.Down(2, 150, 80);
+            scene.Move(2, 170, 80);
+            scene.Move(1, 50, 40);
+            scene.Up(2, 170, 80);
+            scene.Move(1, 50, 30);
+            scene.Move(1, 50, 10);
+            scene.Move(1, 50, 0);
+
+            Assert.Equal("start 1.2, update 1.265, end 1.265", string.Join(", ", log));
+            Assert.Equal(10f, state.OffsetValue.Y);
+        });
+
+    /// <summary>
     /// Two touches whose center moves past 18 logical pixels before their spread changes give no pinch, also when they spread
     /// after; their presses are not cancelled by a pinch.
     /// </summary>
