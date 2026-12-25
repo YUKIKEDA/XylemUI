@@ -261,7 +261,8 @@
 //   navigation --count <n>     n items, each selected for the first time, for a trace that counts their objects (row B5)
 //   navigation-fluent          no window: Fluent.NavigationView of 10 items with icons, in the top and the left form: the input or
 //                              tick, layout, and frame stages and the bytes of a repaint, of a selection, and of the frames of the
-//                              bar's slide and of the mark's fade (row B5, FluentNavigationCost.cs)
+//                              bar's slide and of the mark's fade, and the same of Fluent.PagerControl's bar over 7 page buttons (row
+//                              B5, FluentNavigationCost.cs)
 //   overflow                   no window: a toolbar of 20 commands that hides those that do not fit, in the Core mechanism (a) and in
 //                              the trial that writes the first that does not fit to a signal and lays out again (b): the input,
 //                              layout, second layout, and frame stages of resizes that hide and show commands and that keep them,
