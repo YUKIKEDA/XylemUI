@@ -209,8 +209,10 @@ public static partial class Fluent
         // A button of the popup: half the row of the buttons, under a line (W lines 299 to 306), a subtle button's colors.
         public Element Button(Element content)
         {
-            Element button = ThemeLayout
-                .Share(Elements.Row(content), 1)
+            Element button = Elements
+                .Row(content)
+                .Flex(1)
+                .MinWidth(0)
                 .Height(ButtonsHeight)
                 .JustifyContent(JustifyContent.Center)
                 .AlignItems(AlignItems.Center)
@@ -306,8 +308,10 @@ public static partial class Fluent
         {
             // The month's indent is inside its share, as WinUI's padding inside its star column.
             Element inner = part == PickerPart.Month ? Elements.Box(text).Padding(MonthIndent, 0, 0, 0) : text;
-            Element cell = ThemeLayout
-                .Share(Elements.Row(inner), WeightOf(part))
+            Element cell = Elements
+                .Row(inner)
+                .Flex(WeightOf(part))
+                .MinWidth(0)
                 .AlignItems(AlignItems.Center)
                 .JustifyContent(part == PickerPart.Month ? JustifyContent.FlexStart : JustifyContent.Center);
             if (index > 0)
