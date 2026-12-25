@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Primitives;
+
 namespace XylemUI.Primitives;
 
 /// <summary>
@@ -26,6 +28,18 @@ internal readonly record struct ScheduleCell(DateOnly Date, int Minute)
     /// Gets a value indicating whether the cell is a day of a row of whole days.
     /// </summary>
     public bool IsDay => Minute < 0;
+
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "ScheduleCell";
+        }
+
+        var text = RecordText.Begin("ScheduleCell");
+        return RecordText.End(text, PrintMembers(text));
+    }
 }
 
 /// <summary>
