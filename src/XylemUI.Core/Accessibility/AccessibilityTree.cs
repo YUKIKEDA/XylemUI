@@ -1025,6 +1025,10 @@ internal sealed class AccessibilityTree(UiTree tree)
             node = kept;
             node.Parent = parent;
             node.InOutline = outline;
+            if (node.TextRuns is { } runs)
+            {
+                RenewTextRuns(runs);
+            }
         }
         else
         {
@@ -1739,10 +1743,16 @@ internal sealed class AccessibilityTree(UiTree tree)
             }
         }
 
+        bool keeps = !node.InOutline && tree.Nodes.IsAlive(node.Node) && _nodes.TryGetValue(node.Node, out AccessibilityNode? own) && own == node;
         if (node.TextRuns is { } runs)
         {
             RemoveTextRuns(runs);
-            node.TextRuns = null;
+
+            // A node kept while hidden keeps its runs, whose nodes are named again when it is shown (RenewTextRuns).
+            if (!keeps)
+            {
+                node.TextRuns = null;
+            }
         }
 
         if (node.OutlineCount > 0)
@@ -1771,7 +1781,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             StopWatch(_childWatches, node.Node);
             StopWatch(_descendantWatches, node.Node);
             QueueHolders(node.Node);
-            if (!node.InOutline && tree.Nodes.IsAlive(node.Node))
+            if (keeps)
             {
                 _hidden[node.Node] = node;
             }
@@ -2196,6 +2206,25 @@ internal sealed class AccessibilityTree(UiTree tree)
                 run.Bounds = bounds;
                 Changed(run);
             }
+        }
+    }
+
+    // Names again the nodes of the runs of a field shown again after it was hidden, as nodes added: what they hold is still the
+    // text's, and the field's update matches the runs to the text as it is now (SyncTextRuns).
+    private void RenewTextRuns(AccessibilityTextRuns runs)
+    {
+        Renamed(runs.Container);
+        foreach (AccessibilityNode run in runs.Nodes)
+        {
+            Renamed(run);
+        }
+
+        void Renamed(AccessibilityNode node)
+        {
+            node.Rename(new AccessibilityNodeId(_nextId++));
+            node.Stamp = _stamp;
+            _byId[node.Id.Value] = node;
+            _changes.Add(new AccessibilityChange(node.Id, AccessibilityChangeKind.Added));
         }
     }
 

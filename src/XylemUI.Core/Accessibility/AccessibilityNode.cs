@@ -268,13 +268,27 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
 
     /// <summary>
     /// Makes the node a new node for the same node of the UI tree, under <paramref name="id"/>: it holds nothing it held, as when it
-    /// was made, but keeps its lists of children and links, emptied, and its name's buffer, holding no name, so that a node shown
-    /// again after it was hidden makes nothing (design §4.4.1, "A hidden node").
+    /// was made, but keeps its lists of children and links, emptied, its name's buffer, holding no name, its side object, at its
+    /// defaults with its lists emptied, and a field's text runs, whose nodes the tree names again (design §4.4.1, "A hidden node"),
+    /// so that a node shown again after it was hidden makes nothing.
     /// </summary>
     /// <param name="id">The new id.</param>
     internal void Renew(AccessibilityNodeId id)
     {
-        Id = id;
+        Rename(id);
+        Clear();
+    }
+
+    /// <summary>
+    /// Gives the node a new id, and keeps all it holds: a run of a field's text kept while the field was hidden, whose values stay
+    /// right for the text.
+    /// </summary>
+    /// <param name="id">The new id.</param>
+    internal void Rename(AccessibilityNodeId id) => Id = id;
+
+    // The values of a node as made, but the lists and the side object, which are emptied for the next use.
+    private void Clear()
+    {
         _range = null;
         if (_name is char[] built)
         {
@@ -301,7 +315,7 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
         Links.Clear();
         AutomationId = null;
         Children.Clear();
-        More = null;
+        More?.Reset();
         RowIndex = -1;
         InOutline = false;
         PlaceFromList = false;
@@ -1078,6 +1092,41 @@ internal sealed class AccessibilityNodeMore
     /// Gets or sets the character that, with Alt, acts on the node; <see langword="null"/> for none.
     /// </summary>
     public char? AccessKey { get; set; }
+
+    /// <summary>
+    /// Sets the values back to their defaults, as when the object was made, but for the text runs, which the node keeps: the lists
+    /// are emptied and kept (an empty list of relations is as none).
+    /// </summary>
+    public void Reset()
+    {
+        Level = -1;
+        Live = default;
+        Orientation = default;
+        Current = default;
+        Popup = default;
+        RoleDescription = null;
+        Step = 0;
+        LargeStep = 0;
+        LabelledBy?.Clear();
+        DescribedBy?.Clear();
+        Controls?.Clear();
+        ErrorMessage = default;
+        ActiveDescendant = default;
+        Synthetic?.Clear();
+        TextPart = default;
+        TextRunIndex = 0;
+        ChildKey = null;
+        Outline?.Clear();
+        SyntheticIndex = 0;
+        ColumnIndex = -1;
+        RowCount = 0;
+        ColumnCount = 0;
+        RowSpan = 0;
+        ColumnSpan = 0;
+        SortDirection = default;
+        KeyboardShortcut = null;
+        AccessKey = null;
+    }
 }
 
 /// <summary>
