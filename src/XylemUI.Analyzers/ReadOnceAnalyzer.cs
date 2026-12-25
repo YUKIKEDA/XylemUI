@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -8,8 +9,9 @@ namespace XylemUI.Analyzers;
 /// <summary>
 /// Reports XYLEM110: a <c>Get()</c> of a signal written directly in the argument of an API that has a reactive overload, on the side
 /// that does not react (design §2.2, "Analyzers"). An API has a reactive overload when its type has a method of the same name whose
-/// parameter at the same position is <c>Func&lt;T&gt;</c> or <c>IReadOnlySignal&lt;T&gt;</c> where this one takes <c>T</c>. A
-/// lambda inside the argument is not looked into: that is the reactive form.
+/// parameter at the same position is <c>Func&lt;T&gt;</c> or <c>IReadOnlySignal&lt;T&gt;</c> where this one takes <c>T</c>, and that
+/// takes the call's other arguments as they are, or as such a function or signal too. A lambda inside the argument is not looked
+/// into: that is the reactive form.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ReadOnceAnalyzer : DiagnosticAnalyzer
@@ -48,7 +50,7 @@ public sealed class ReadOnceAnalyzer : DiagnosticAnalyzer
             if (
                 argument.ArgumentKind != ArgumentKind.Explicit
                 || argument.Parameter is not { } parameter
-                || !HasReactiveOverload(method, parameter, types)
+                || !HasReactiveOverload(invocation, parameter, types)
             )
             {
                 continue;
@@ -65,25 +67,69 @@ public sealed class ReadOnceAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static bool HasReactiveOverload(IMethodSymbol method, IParameterSymbol parameter, Types types)
+    private static bool HasReactiveOverload(IInvocationOperation invocation, IParameterSymbol parameter, Types types)
     {
-        int ordinal = parameter.Ordinal;
-        ITypeSymbol type = parameter.Type;
+        IMethodSymbol method = invocation.TargetMethod;
         foreach (ISymbol member in method.ContainingType.GetMembers(method.Name))
         {
-            if (
-                member is IMethodSymbol other
-                && other.Parameters.Length > ordinal
-                && other.Parameters[ordinal].Type is INamedTypeSymbol { TypeArguments.Length: 1 } wrapper
-                && (Names.Is(wrapper, types.Func) || Names.Is(wrapper, types.ReadOnlySignal))
-                && SymbolEqualityComparer.Default.Equals(wrapper.TypeArguments[0], type)
-            )
+            // The type parameters of two generic overloads are different symbols: the other one is read with the call's arguments.
+            if (member is IMethodSymbol other && other.Arity == method.Arity && other.IsStatic == method.IsStatic)
             {
-                return true;
+                IMethodSymbol overload = other.Arity == 0 ? other : other.Construct([.. method.TypeArguments]);
+                if (
+                    overload.Parameters.Length > parameter.Ordinal
+                    && Follows(overload.Parameters[parameter.Ordinal].Type, parameter.Type, types)
+                    && TakesTheOthers(overload, invocation, parameter, types)
+                )
+                {
+                    return true;
+                }
             }
         }
 
         return false;
+    }
+
+    // Whether a parameter's type is a function or a signal of the other type.
+    private static bool Follows(ITypeSymbol type, ITypeSymbol value, Types types) =>
+        type is INamedTypeSymbol { TypeArguments.Length: 1 } wrapper
+        && (Names.Is(wrapper, types.Func) || Names.Is(wrapper, types.ReadOnlySignal))
+        && SymbolEqualityComparer.Default.Equals(wrapper.TypeArguments[0], value);
+
+    // Whether the overload takes the call's other arguments where they are, and needs none the call does not give.
+    private static bool TakesTheOthers(IMethodSymbol overload, IInvocationOperation invocation, IParameterSymbol parameter, Types types)
+    {
+        var given = new HashSet<int> { parameter.Ordinal };
+        foreach (IArgumentOperation argument in invocation.Arguments)
+        {
+            if (argument.ArgumentKind == ArgumentKind.DefaultValue || argument.Parameter is not { } at || at.Ordinal == parameter.Ordinal)
+            {
+                continue;
+            }
+
+            if (at.Ordinal >= overload.Parameters.Length)
+            {
+                return false;
+            }
+
+            ITypeSymbol type = overload.Parameters[at.Ordinal].Type;
+            if (!SymbolEqualityComparer.Default.Equals(type, at.Type) && !Follows(type, at.Type, types))
+            {
+                return false;
+            }
+
+            _ = given.Add(at.Ordinal);
+        }
+
+        foreach (IParameterSymbol needed in overload.Parameters)
+        {
+            if (!needed.IsOptional && !needed.IsParams && !given.Contains(needed.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool IsGet(IMethodSymbol method, Types types) =>

@@ -271,8 +271,14 @@
   "@maskIncompleteError": {"description": "The error of a masked text box left with edit positions it requires empty, on Enter or as the focus leaves it, which the form field around it shows and assistive technology reads (design §13.1, \"文字の入力の組\", \"MaskedTextBox\", question 42); English and Japanese only, as Flutter has no masked field and WinForms' MaskedTextBox names no error."},
   "remainingTextFieldCharacterCount": "{remainingCount, plural, =0 {No characters remaining} =1 {1 character remaining} one {1 character remaining} other {{remainingCount} characters remaining}}",
   "@remainingTextFieldCharacterCount": {"description": "The description of a one-time code field: the characters left to type, which assistive technology reads with the field (design §13.1, \"文字の入力の組\", \"OTP の欄\", question 76); Flutter's text field's counter (material_en.arb lines 522 to 543).", "x-xylem-flutter": "material", "placeholders": {"remainingCount": {"type": "int"}}},
+  "commandPaletteHint": "Type a command",
+  "@commandPaletteHint": {"description": "The text a command palette's field shows while it is empty, and the field's name to assistive technology (design §13.1, \"コマンドパレット\", question 13-9); English and Japanese only, as Flutter has no command palette."},
   "infoButtonLabel": "Information",
   "@infoButtonLabel": {"description": "The name of a label's info button, which assistive technology reads after the label's text (design §13.1, \"文字の入力の組\", \"情報ボタン付きのラベル\"): Fluent v9's InfoButton's aria-label \"information\" (useInfoButton.tsx line 59); English and Japanese only, as Flutter has no info button."},
+  "emojiPickerSearchHint": "Search emoji",
+  "@emojiPickerSearchHint": {"description": "The hint and the name of an emoji picker's search field (design §13.1, \"メニューとツールバーの組\", \"絵文字の選択\"). English and Japanese only, as Flutter has no emoji picker."},
+  "emojiPickerRecentLabel": "Recently used",
+  "@emojiPickerRecentLabel": {"description": "The heading of the emoji picked before in an emoji picker (design §13.1, \"メニューとツールバーの組\", \"絵文字の選択\"). English and Japanese only, as Flutter has no emoji picker."},
   "tabOverviewSearchLabel": "Search tabs",
   "@tabOverviewSearchLabel": {"description": "The placeholder and the name of a tab overview's search field (design §13.1, \"ナビゲーションの組\", \"文言\"): libadwaita's adw-tab-overview.ui line 50; English and Japanese only, as Flutter has no tab overview."},
   "tabOverviewEmptyLabel": "No Open Tabs",
@@ -382,5 +388,11 @@
   "transferRemoveLabel": "Remove",
   "@transferRemoveLabel": {"description": "The name of the button in each row of a one-way transfer's target list, which takes the row's item out and which assistive technology reads (design §13.1, \"選ぶ組の残り\", \"文言\"); English and Japanese only."},
   "transferSelectAllLabel": "Select all",
-  "@transferSelectAllLabel": {"description": "The name of the check box in a transfer list's header, which checks all the items of the list that can be chosen and which assistive technology reads (design §13.1, \"選ぶ組の残り\", \"文言\"); English and Japanese only."}
+  "@transferSelectAllLabel": {"description": "The name of the check box in a transfer list's header, which checks all the items of the list that can be chosen and which assistive technology reads (design §13.1, \"選ぶ組の残り\", \"文言\"); English and Japanese only."},
+  "transferCountLabel": "{count, plural, one {# item} other {# items}}",
+  "@transferCountLabel": {"description": "The count in a Fluent transfer list's header while none of its items is checked: the number of the items the list shows (design §13.1, \"選ぶ組の残り\", \"Transfer の見た目\"); Ant Design's \"10 items\" (components/transfer/list.tsx lines 285 to 290, the unit by the number); English and Japanese only.", "placeholders": {"count": {"type": "int"}}},
+  "transferCheckedCountLabel": "{checked}/{count} {count, plural, one {item} other {items}}",
+  "@transferCheckedCountLabel": {"description": "The count in a Fluent transfer list's header while some of its items are checked: the number checked and the number the list shows (design §13.1, \"選ぶ組の残り\", \"Transfer の見た目\"); Ant Design's \"3/10 items\" (components/transfer/list.tsx lines 285 to 290, the unit by the number shown); English and Japanese only.", "placeholders": {"checked": {"type": "int"}, "count": {"type": "int"}}},
+  "transferEmptyLabel": "No items",
+  "@transferEmptyLabel": {"description": "The text a Fluent transfer list shows while it shows no item (design §13.1, \"選ぶ組の残り\", \"Transfer の見た目\"); Ant Design shows its Empty there (components/transfer/ListBody.tsx); English and Japanese only."}
 }

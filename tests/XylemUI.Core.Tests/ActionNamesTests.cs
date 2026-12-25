@@ -73,6 +73,32 @@ public sealed class ActionNamesTests
     public void Humanize_Abbreviation_StaysInCapitals(string name, string expected) => Assert.Equal(expected, ActionNames.Humanize(name));
 
     /// <summary>
+    /// An abbreviation keeps the <c>s</c> of its plural, and an <c>s</c> that begins a longer word is not taken for one.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Names with an abbreviation and an <c>s</c> at the end, before a capital, an underscore, a digit, and a separator of
+    ///   namespaces; and names where a word of two letters or more that begins with a capital and an <c>s</c> follows the
+    ///   abbreviation.
+    ///
+    /// Steps:
+    /// - Make the phrase of each name.
+    ///
+    /// Expected:
+    /// - The plural is one word, with its <c>s</c> in lower case. The longer word is whole, and takes its capital.
+    /// </remarks>
+    [Theory]
+    [InlineData("DimLEDs", "dim LEDs")]
+    [InlineData("OpenURLs", "open URLs")]
+    [InlineData("LEDsInRow", "LEDs in row")]
+    [InlineData("LEDs_lamp", "LEDs lamp")]
+    [InlineData("LEDs4Lamp", "LEDs4 lamp")]
+    [InlineData("LEDs::Dim", "LEDs: dim")]
+    [InlineData("LEDIsland", "LED island")]
+    [InlineData("LEDUse", "LED use")]
+    public void Humanize_PluralOfAnAbbreviation_IsOneWord(string name, string expected) => Assert.Equal(expected, ActionNames.Humanize(name));
+
+    /// <summary>
     /// A digit or another character stays in the word where it stands and begins no word.
     /// </summary>
     /// <remarks>

@@ -456,6 +456,60 @@ public sealed class FluentStateGroupTests
     }
 
     /// <summary>
+    /// The icon of a breadcrumb bar's item follows the item's hover and press as the subtle button's does, and the current item's
+    /// keeps its color (react-breadcrumb's useBreadcrumbButton.ts lines 28 to 33).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app with WARP of a bar of "Home" and "Music", each a row of the icon Home20Regular and the text; the OS in the
+    ///   appearance of the case.
+    ///
+    /// Steps:
+    /// - Read the color of Home's icon; move the pointer over Home's text; pump; read it. Press; pump; read it. Release. The same
+    ///   with Music.
+    ///
+    /// Expected:
+    /// - Home's icon: colorNeutralForeground2BrandHover and BrandPressed, Highlight for both in high contrast, and
+    ///   colorNeutralForeground2 at rest. Music's: colorNeutralForeground2 each time.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light)]
+    [InlineData(ThemeVariant.HighContrast)]
+    public async Task BreadcrumbIcon_FollowsTheItem(ThemeVariant variant)
+    {
+        FluentColors c = FluentTheme.Create(variant, Density.Standard, null, variant == ThemeVariant.HighContrast ? DarkContrast : null).Colors;
+        var icons = new Dictionary<string, Element>();
+        var texts = new Dictionary<string, Element>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Fluent.BreadcrumbBar(
+                    Signal.Create<IReadOnlyList<string>>(["Home", "Music"]),
+                    look =>
+                        Row(
+                            First(icons, look.Item.Get(), Primitive.Icon(FluentIcons.Home20Regular)),
+                            First(texts, look.Item.Get(), Elements.Text(() => look.Item.Get()))
+                        ),
+                    static (_, _) => { }
+                ),
+            Warp(variant == ThemeVariant.Light ? Light : HighContrast)
+        );
+        _ = app.PumpAndSettle();
+        (NodeHandle home, NodeHandle music) = (icons["Home"].Node, icons["Music"].Node);
+
+        Color[] seen = Sequence(app, texts["Home"].Node, () => GlyphIn(app, home));
+        Color[] current = Sequence(app, texts["Music"].Node, () => GlyphIn(app, music));
+
+        Color[] brand =
+            variant == ThemeVariant.Light
+                ? [c.ColorNeutralForeground2BrandHover, c.ColorNeutralForeground2BrandPressed, c.ColorNeutralForeground2]
+                : [DarkContrast.Highlight, DarkContrast.Highlight, c.ColorNeutralForeground2];
+        Assert.Equal(brand, seen);
+        Assert.Equal([c.ColorNeutralForeground2, c.ColorNeutralForeground2, c.ColorNeutralForeground2], current);
+    }
+
+    /// <summary>
     /// The parts whose children follow their state match their goldens while hovered and while pressed, in light, dark, and high
     /// contrast (WARP): the check box, the radio, the switch, and the slider; the selected tab's icon; the document tab's close
     /// button; the compound buttons of the five appearances; and the subtle button's icon.
@@ -646,21 +700,24 @@ public sealed class FluentStateGroupTests
     // The fill of the last shape the frame drew at a node's box; none (transparent) when it drew none there.
     private static Color FillAt(HeadlessApp app, NodeHandle node) => ShapeAt(app, node).Fill;
 
-    private static (Color Fill, Color Border) ShapeAt(HeadlessApp app, NodeHandle node)
+    private static (Color Fill, Color Border) ShapeAt(HeadlessApp app, NodeHandle node) => ShapesAt(app, node).LastOrDefault();
+
+    // The fills and border colors of the shapes the frame drew at a node's box, in the order drawn.
+    internal static List<(Color Fill, Color Border)> ShapesAt(HeadlessApp app, NodeHandle node)
     {
         Rect box = app.Frames.WindowBox(node);
-        (Color, Color)? found = null;
+        var found = new List<(Color, Color)>();
         DisplayListReader reader = app.Frames.List.GetReader();
         while (reader.TryNext(out CommandTag tag))
         {
             Drawn drawn = Read(ref reader, tag);
             if (tag == CommandTag.Shape && Near(drawn.Box, box))
             {
-                found = (drawn.Fill, drawn.Border);
+                found.Add((drawn.Fill, drawn.Border));
             }
         }
 
-        return found ?? default;
+        return found;
     }
 
     // The color of the first run of glyphs the frame drew whose first glyph starts inside a node's box: a tab's content shown,
@@ -688,8 +745,13 @@ public sealed class FluentStateGroupTests
         return found ?? throw new InvalidOperationException("The frame drew no glyph in the node's box.");
     }
 
-    private static bool Near(Rect a, Rect b) =>
-        Math.Abs(a.X - b.X) < 0.5f && Math.Abs(a.Y - b.Y) < 0.5f && Math.Abs(a.Width - b.Width) < 0.5f && Math.Abs(a.Height - b.Height) < 0.5f;
+    // Each edge drawn is on the nearest pixel (design §6.1.1, "Pixel snapping"), so up to half of one from the layout's.
+    private static bool Near(Rect a, Rect b)
+    {
+        return Close(a.X, b.X) && Close(a.Y, b.Y) && Close(a.X + a.Width, b.X + b.Width) && Close(a.Y + a.Height, b.Y + b.Height);
+
+        static bool Close(float x, float y) => Math.Abs(x - y) < 0.51f;
+    }
 
     // Reads one command: a shape's box, fill, and border; a rectangle's box and color; a run's first glyph and its color.
     private static Drawn Read(ref DisplayListReader reader, CommandTag tag)

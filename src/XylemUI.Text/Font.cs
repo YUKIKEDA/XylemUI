@@ -19,10 +19,10 @@ public sealed unsafe class Font : IDisposable
 {
     private static int _nextId;
 
-    // The bytes the libraries read: a pinned copy, or a read-only view of a mapped file.
-    private readonly byte[]? _data;
+    // The bytes the libraries read: a read-only view of a mapped file, or a pinned copy, dropped at Dispose.
     private readonly MemoryMappedFile? _mapping;
     private readonly MemoryMappedViewAccessor? _view;
+    private byte[]? _data;
     private byte* _bytes;
     private int _length;
     private bool _acquired;
@@ -104,23 +104,36 @@ public sealed unsafe class Font : IDisposable
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentOutOfRangeException.ThrowIfNegative(faceIndex);
-        long length = new FileInfo(path).Length;
-        if (length == 0)
-        {
-            throw new ArgumentException("The font file is empty.", nameof(path));
-        }
 
-        MemoryMappedFile mapping = MemoryMappedFile.CreateFromFile(path, FileMode.Open, null, 0, MemoryMappedFileAccess.Read);
+        // The length is read from the handle that is mapped, which lets no one else write the file, so the file cannot shrink
+        // between the two (Issue #1174).
+        var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        MemoryMappedFile? mapping = null;
         MemoryMappedViewAccessor? view = null;
         try
         {
+            long length = file.Length;
+            if (length == 0)
+            {
+                throw new ArgumentException("The font file is empty.", nameof(path));
+            }
+
+            mapping = MemoryMappedFile.CreateFromFile(file, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: false);
             view = mapping.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
             return new Font(Path.GetFullPath(path), mapping, view, length, faceIndex);
         }
         catch
         {
             view?.Dispose();
-            mapping.Dispose();
+            if (mapping is null)
+            {
+                file.Dispose();
+            }
+            else
+            {
+                mapping.Dispose();
+            }
+
             throw;
         }
     }
@@ -166,6 +179,11 @@ public sealed unsafe class Font : IDisposable
             return new ReadOnlySpan<byte>(_bytes, _length);
         }
     }
+
+    /// <summary>
+    /// Gets the pinned copy of the bytes a font made from bytes in memory holds: tests check that it goes with the font.
+    /// </summary>
+    internal byte[]? PinnedBytes => _data;
 
     /// <summary>
     /// Gets the font's units per em; shaped advances and offsets are in these units.
@@ -253,6 +271,9 @@ public sealed unsafe class Font : IDisposable
 
         _view?.Dispose();
         _mapping?.Dispose();
+
+        // A cache keyed by the font (a glyph atlas) may keep the font after it is disposed, but not its bytes.
+        _data = null;
     }
 
     // Opens HarfBuzz over bytes that stay valid until Dispose, and returns the family name.
@@ -304,10 +325,37 @@ public sealed unsafe class Font : IDisposable
     /// <param name="codePoint">The code point.</param>
     /// <returns><see langword="true"/> when the font has a glyph for it.</returns>
     /// <exception cref="ObjectDisposedException">The font was disposed.</exception>
-    internal bool HasGlyph(int codePoint)
+    internal bool HasGlyph(int codePoint) => TryGetGlyph(codePoint, out _);
+
+    /// <summary>
+    /// Gets the glyph the font's character map gives <paramref name="codePoint"/>, before any substitution.
+    /// </summary>
+    /// <param name="codePoint">The code point.</param>
+    /// <param name="glyph">The glyph's id; 0 when there is none.</param>
+    /// <returns><see langword="true"/> when the font has a glyph for it.</returns>
+    /// <exception cref="ObjectDisposedException">The font was disposed.</exception>
+    internal bool TryGetGlyph(int codePoint, out uint glyph)
+    {
+        uint found = 0;
+        bool has = HarfBuzz.FontGetNominalGlyph(HarfBuzzFont, (uint)codePoint, &found) != 0;
+        glyph = has ? found : 0;
+        return has;
+    }
+
+    /// <summary>
+    /// Returns the advance of the glyph the font's character map gives a code point, in ems, with no shaping: no kerning, no
+    /// ligature, no other glyph of the font's features; <see langword="null"/> when the map gives it none.
+    /// </summary>
+    /// <param name="codePoint">The code point.</param>
+    /// <returns>The advance in ems, or <see langword="null"/>.</returns>
+    /// <exception cref="ObjectDisposedException">The font was disposed.</exception>
+    internal float? NominalAdvance(int codePoint)
     {
         uint glyph;
-        return HarfBuzz.FontGetNominalGlyph(HarfBuzzFont, (uint)codePoint, &glyph) != 0;
+        nint font = HarfBuzzFont;
+        return HarfBuzz.FontGetNominalGlyph(font, (uint)codePoint, &glyph) != 0
+            ? HarfBuzz.FontGetGlyphHAdvance(font, glyph) / (float)UnitsPerEm
+            : null;
     }
 
     // A metric of the font's tables in font units (y up), or null when the font has none.

@@ -59,6 +59,13 @@ internal static partial class LayoutEngine
         float main = horizontal ? known.Width : known.Height;
         if (float.IsNaN(main))
         {
+            // The length used here includes the estimates of the rows not measured yet: the layout that measures them tells whether
+            // they changed it (design §3.4, "フレームの中の段", Issue #1188's item 5a).
+            if (host is not null)
+            {
+                host.SizedByContent = true;
+            }
+
             main = mainInset + (host?.ContentLength() ?? 0);
             main = Math.Max(
                 Maybe.Clamp(main, horizontal ? min.Width : min.Height, horizontal ? max.Width : max.Height),
@@ -74,6 +81,7 @@ internal static partial class LayoutEngine
 
         // The rows first, so that the lengths the positions add up are this layout's; then each at its position.
         float? fixedExtent = host.FixedExtent;
+        float lengthBefore = host.ContentLength();
 
         // A box that also scrolls across gives each row its content's length across when it is longer than the content box's, and
         // scrolls across as far as the widest row laid out (design §3.4, "行 B4 で広げること", row B4's round 1, question 15).
@@ -92,6 +100,15 @@ internal static partial class LayoutEngine
         else
         {
             LayOutRows(tree, host, firstChild, horizontal, innerCross, width, fixedExtent, crossScrolls, startMain, startCross, ref widest);
+        }
+
+        // A box whose length this pass took from its content compares its content length before and after the rows are measured, in
+        // this run, under the same gap and size across: a run that measured the box may have resolved a gap in percent as 0, and
+        // compared with it, the lengths never agreed (PR #1724's review). It does not compare its own length: a box a flex container
+        // shrank is always shorter than its content, but its content's length stops changing once its rows are measured.
+        if (host.SizedByContent && host.ContentLength() != lengthBefore)
+        {
+            host.LengthChanged = true;
         }
 
         // The columns of the rows count their positions from the content box's start (the owner's decision of Issue #1095). A box
@@ -159,6 +176,11 @@ internal static partial class LayoutEngine
             if (crossScrolls)
             {
                 rowCross = Math.Max(rowCross, WantedCross(tree, child, horizontal, rowMain));
+            }
+
+            Limit(tree, child, horizontal, innerCross, ref rowCross, ref rowMain);
+            if (crossScrolls)
+            {
                 widest = Math.Max(widest, rowCross + marginCross);
             }
 
@@ -216,9 +238,10 @@ internal static partial class LayoutEngine
             float marginCross = horizontal ? margin.Vertical : margin.Horizontal;
             float marginMain = horizontal ? margin.Horizontal : margin.Vertical;
             bool full = tiles.FullCount > 0 && tiles.IsFull(index);
-            float cross = full ? innerCross : tiles.TileCross;
+            float cross = Math.Max(0, (full ? innerCross : tiles.TileCross) - marginCross);
             float main = full ? float.NaN : Math.Max(0, tiles.TileMain - marginMain);
-            LayoutInput rowInput = RowInput(horizontal, Math.Max(0, cross - marginCross), main, innerCross);
+            Limit(tree, child, horizontal, innerCross, ref cross, ref main);
+            LayoutInput rowInput = RowInput(horizontal, cross, main, innerCross);
             Size laid = LayoutChild(tree, child, in rowInput, commit: true);
             if (full)
             {
@@ -247,6 +270,38 @@ internal static partial class LayoutEngine
         }
 
         return Math.Max(innerCross, tiles.LineCross);
+    }
+
+    // A row's or a tile's lengths that the list gives it, kept to the row's own minimum and maximum, the minimum winning (design
+    // §3.4, "行の並べ方"; the owner's decision of 2026-12-23): a percent reads the content box across, and is unknown along the axis
+    // that scrolls; a sizing keyword measures the row as a block child's does. A row with none of them keeps the lengths, and
+    // reads no more than its style.
+    private static void Limit(UiTree tree, NodeHandle child, bool horizontal, float innerCross, ref float cross, ref float main)
+    {
+        ref readonly LayoutState layout = ref tree.Nodes.GetRef(child).Layout;
+        ref readonly LayoutStyle style = ref layout.Style;
+        if (!layout.HasKeywordLimits && style.MinWidth.IsAuto && style.MaxWidth.IsAuto && style.MinHeight.IsAuto && style.MaxHeight.IsAuto)
+        {
+            return;
+        }
+
+        OptionalSize parent = horizontal ? new OptionalSize(float.NaN, innerCross) : new OptionalSize(innerCross, float.NaN);
+        OptionalSize min = MinSize(in style, parent);
+        OptionalSize max = MaxSize(in style, parent);
+        if (layout.HasKeywordLimits)
+        {
+            // The limits are copied out of the style first: no ref into the arena is held across the measuring runs (design §2.5).
+            KeywordLimits limits = KeywordLimits.Of(in style);
+            OptionalSize size = StyleSize(in style, parent);
+            Size stretch = horizontal ? new Size(float.NaN, cross) : new Size(cross, float.NaN);
+            ResolveKeywordLimits(tree, child, limits, size, parent, stretch, contentHeights: false, ref min, ref max);
+        }
+
+        cross = Maybe.Clamp(cross, min.Cross(horizontal), max.Cross(horizontal));
+        if (!float.IsNaN(main))
+        {
+            main = Maybe.Clamp(main, min.Main(horizontal), max.Main(horizontal));
+        }
     }
 
     // The node the box holds over its rows (IVirtualHost.Overlay): positioned absolutely in the padding box, its static position at
@@ -336,6 +391,26 @@ internal static partial class LayoutEngine
         );
         Size measured = LayoutChild(tree, row, in measure, commit: false);
         return horizontal ? measured.Height : measured.Width;
+    }
+
+    /// <summary>
+    /// Measures the width a node's content asks for, before the layout pass: a picker's column takes the width of its widest item.
+    /// </summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="node">The node.</param>
+    /// <returns>The width of its border box, in logical pixels.</returns>
+    internal static float MaxContentWidth(UiTree tree, NodeHandle node)
+    {
+        var measure = new LayoutInput(
+            OptionalSize.None,
+            KnownWidthIsDefinite: false,
+            KnownHeightIsDefinite: false,
+            OptionalSize.None,
+            AvailableSize.MaxContent,
+            SizingMode.InherentSize,
+            RequestedAxis.Horizontal
+        );
+        return LayoutChild(tree, node, in measure, commit: false).Width;
     }
 
     // The widest of the rows laid out, measured with their content's size, margins included: the size across of a box that is given

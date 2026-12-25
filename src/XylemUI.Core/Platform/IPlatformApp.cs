@@ -103,23 +103,18 @@ internal interface IPlatformApp : IDisposable
     /// <paramref name="core"/>, whose tree the adapter reads. The window shows when <see cref="IPlatformWindow.Show"/> is called.
     /// </summary>
     /// <param name="core">The window core the window serves.</param>
-    /// <param name="title">The title bar's text.</param>
-    /// <param name="width">The width of the client area, in logical pixels.</param>
-    /// <param name="height">The height of the client area, in logical pixels.</param>
-    /// <param name="titleBar">Who draws the window's title bar, kept while the window is open (design §6.0.2).</param>
-    /// <param name="backdrop">What the window shows behind its tree, kept while the window is open (design §6.0.2, "Mica の描き
-    /// 方"): a host that cannot draw Mica draws the theme's color and reports so in <see cref="IPlatformWindow.UsesMica"/>.</param>
+    /// <param name="spec">The window's title, its size, its title bar, and its backdrop.</param>
     /// <returns>The window; the core disposes it.</returns>
     /// <remarks>
-    /// A window counts as open until it is disposed, not until it closes: the loop's one frame clock comes back to the host when the
-    /// window is disposed (design §6.0, "4a の形"; Issue #928).
+    /// Several windows may be open at once, each with a frame clock of its own (design §6.0.1, "フレームの段"). A window that cannot
+    /// be opened leaves nothing behind, and the others go on.
     /// </remarks>
-    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or a window of the host is open: a second
-    /// window comes with row MW1.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="titleBar"/> or <paramref name="backdrop"/> is not one of the
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the window or its renderer could not
+    /// be made.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The title bar or the backdrop of <paramref name="spec"/> is not one of the
     /// values of its type.</exception>
     [UiThreadOnly]
-    IPlatformWindow OpenWindow(WindowCore core, string title, float width, float height, TitleBarKind titleBar, WindowBackdrop backdrop);
+    IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec);
 
     /// <summary>
     /// Handles the OS's messages, drains <see cref="Dispatcher"/>, and runs the frames, until <see cref="Quit"/> is called.

@@ -9,8 +9,9 @@ namespace TextInput;
 /// The app of the real-machine check of row B9's third implementation PR (design §13.1, "文字の入力の組"): a number box from 0 to 100
 /// in a form field, a number box in the percent format, and a password field, with a line of text that says the values, so that what
 /// a screen reader reads can be compared; then the token field of the fifth (PR #1499), with the chips Apple and Banana, and the
-/// one-time code field of the fourth (PR #1507), whose description is the count of the characters left (question 76). The fields
-/// are plain boxes: the parts have no look of their own.
+/// one-time code field of the fourth (PR #1507), whose description is the count of the characters left (question 76). Last, the two
+/// selects of row B2b that search a tree, whose text for a search with no match is read as it appears (Issue #1742). The fields are
+/// plain boxes: the parts have no look of their own.
 /// </summary>
 public static class TextInputApp
 {
@@ -18,8 +19,10 @@ public static class TextInputApp
 
     private static readonly string[] FruitNames = ["Apple", "Banana", "Cherry"];
 
+    private static readonly Place[] Places = [new("Japan", [new("Tokyo", []), new("Osaka", [])]), new("France", [new("Paris", [])])];
+
     /// <summary>
-    /// Makes the root: the line of the values, then the five fields, each with its label.
+    /// Makes the root: the line of the values, then the seven fields, each with its label.
     /// </summary>
     /// <returns>The column.</returns>
     public static Element Root()
@@ -30,6 +33,8 @@ public static class TextInputApp
         var fruits = Signal.Create<IReadOnlyList<string>>(["Apple", "Banana"]);
         var candidates = Signal.Create<IReadOnlyList<string>>(FruitNames);
         var code = Signal.Create(string.Empty);
+        var home = Signal.Create("Tokyo");
+        var trip = Signal.Create<IReadOnlyList<string>>(["France", "Paris"]);
 
         return Column(
                 Text(
@@ -57,7 +62,35 @@ public static class TextInputApp
                         )
                     )
                 ),
-                Field(Text("Code"), () => OtpField(code, 6, new OtpFieldOptions { Slot = Slot }))
+                Field(Text("Code"), () => OtpField(code, 6, new OtpFieldOptions { Slot = Slot })),
+                Field(Text("Home"), () =>
+                    Framed(
+                        TreeSelect(
+                            Signal.Create<IReadOnlyList<Place>>(Places),
+                            static place => place.Name,
+                            static place => Signal.Create<IReadOnlyList<Place>>(place.Parts),
+                            static place => place.Parts.Length > 0,
+                            home,
+                            static place => place.Name,
+                            PlaceRow,
+                            new TreeSelectOptions<Place, string> { Search = true, Panel = List }
+                        )
+                    )
+                ),
+                Field(Text("Trip"), () =>
+                    Framed(
+                        Cascader(
+                            Signal.Create<IReadOnlyList<Place>>(Places),
+                            static place => place.Name,
+                            static place => Signal.Create<IReadOnlyList<Place>>(place.Parts),
+                            static place => place.Parts.Length > 0,
+                            trip,
+                            static place => place.Name,
+                            PlaceRow,
+                            new CascaderOptions<Place> { Search = true, Panel = List }
+                        )
+                    )
+                )
             )
             .Padding(24)
             .Gap(12)
@@ -67,7 +100,14 @@ public static class TextInputApp
     // A field 240 wide with a thin border, so that it can be seen.
     private static Element Framed(Element field) => field.Width(240).Padding(4).Border(1, Edge);
 
+    private static Element PlaceRow(TreeRowLook<Place> look) => Text(() => look.Item.Get().Name).Padding(4);
+
+    // An open list, on white with the fields' border.
+    private static Element List(Element content) => Box(content).Background(Color.FromRgb(0xFFFFFF)).Border(1, Edge);
+
     // A slot of the code: a box 28 by 28 with its character, its border thicker while it is the active one.
     private static Element Slot(OtpSlot slot) =>
         Box(Text(slot.Char?.ToString() ?? string.Empty)).Width(28).Height(28).Padding(4).Border(slot.IsActive ? 2 : 1, Edge);
+
+    private sealed record Place(string Name, Place[] Parts);
 }

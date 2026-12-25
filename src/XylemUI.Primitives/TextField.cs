@@ -131,7 +131,8 @@ public static partial class Primitive
 
         public Element Build()
         {
-            Element leaf = Elements.Text(Write);
+            // A field's text and its placeholder are not trimmed, whatever the containers above give (design §4.13, "Inheritance").
+            Element leaf = Elements.Text(Write).TextTrimming(TextTrimming.None);
             _tree = leaf.Tree!;
             _leaf = leaf.Node;
             Element caret = Box().Draw(DrawCaret);
@@ -141,8 +142,8 @@ public static partial class Primitive
             // The text and the placeholder share a box in the field's flow, inside the field's padding, at least as wide as the field
             // so that the placeholder has the field's width to wrap in.
             Element content =
-                options.Placeholder is { } placeholder ? Container(leaf, PlaceholderOf(Elements.Text(placeholder)))
-                : options.PlaceholderSource is { } source ? Container(leaf, PlaceholderOf(Elements.Text(source)))
+                options.Placeholder is { } placeholder ? Container(leaf, PlaceholderOf(Elements.Text(placeholder).TextTrimming(TextTrimming.None)))
+                : options.PlaceholderSource is { } source ? Container(leaf, PlaceholderOf(Elements.Text(source).TextTrimming(TextTrimming.None)))
                 : Container(leaf);
             _content = content.Node;
 
@@ -653,11 +654,13 @@ public static partial class Primitive
         // The text on the screen: the text itself, or one bullet for each cluster of a hidden text.
         private string Shown()
         {
-            if (!Hidden)
-            {
-                return _editor.Text;
-            }
+            return Hidden ? Bullets() : _editor.Text;
+        }
 
+        // One bullet for each cluster of the text: what a hidden text shows on the screen, and what a password field gives assistive
+        // technology also while its part shows the text (design §4.4.1, question 9).
+        private string Bullets()
+        {
             if (_clusterStarts.Length == 0)
             {
                 var starts = new List<int>();
@@ -722,26 +725,21 @@ public static partial class Primitive
         }
 
         // A position of the text as one of the shown text, whose clusters are bullets for a hidden text, and back.
-        private int ToBullets(int offset)
-        {
-            if (!Hidden)
-            {
-                return offset;
-            }
+        private int ToBullets(int offset) => Hidden ? ClusterOf(offset) : offset;
 
-            _ = Shown();
+        // The cluster of the text a position is at, which is the position in the bullets.
+        private int ClusterOf(int offset)
+        {
+            _ = Bullets();
             int index = Array.BinarySearch(_clusterStarts, offset);
             return index >= 0 ? index : ~index;
         }
 
-        private int FromBullets(int offset)
-        {
-            if (!Hidden)
-            {
-                return offset;
-            }
+        private int FromBullets(int offset) => Hidden ? FromCluster(offset) : offset;
 
-            _ = Shown();
+        private int FromCluster(int offset)
+        {
+            _ = Bullets();
             return _clusterStarts[Math.Clamp(offset, 0, _clusterStarts.Length - 1)];
         }
 
@@ -768,6 +766,10 @@ public static partial class Primitive
 
             PaintSelection();
             TellInputMethod();
+
+            // The selection is the field's text runs' (design §4.4.1, "The shape P02g2 adds"): its node is written again; a change of the
+            // text marks the leaf, which makes the runs again.
+            _tree.MarkAccessibilitySelf(_field);
 
             // The text the field shows, the text being composed included, goes to the app's TextEditing; then a user's edit is told.
             if (options.Editing is { } editing)
@@ -1537,6 +1539,45 @@ public static partial class Primitive
 
         (int Start, int End)? ITextInputClient.Composition => _composition;
 
+        NodeHandle ITextInputClient.ShownText => _leaf;
+
+        // A password field gives its bullets whether its part shows the text or not, so that no character reaches the tree (design
+        // §4.4.1, question 9; §13.1, question 19).
+        string? ITextInputClient.MaskedText => options.Password ? Bullets() : null;
+
+        TextSelection ITextInputClient.ShownSelection =>
+            options.Password
+                ? new(ClusterOf(_editor.Selection.Anchor), ClusterOf(_editor.Selection.Caret))
+                : new(ToShown(_editor.Selection.Anchor), ToShown(_editor.Selection.Caret));
+
+        // Assistive technology's selection is the user's, as the selection of the app's TextEditing is (design §4.4.1, question 12):
+        // the text being composed is committed, and the input method is told.
+        void ITextInputClient.SelectShown(TextSelection selection)
+        {
+            TextSelection shown;
+            if (options.Password)
+            {
+                int clusters = Bullets().Length;
+                shown = new TextSelection(
+                    FromCluster(Math.Clamp(selection.Anchor, 0, clusters)),
+                    FromCluster(Math.Clamp(selection.Caret, 0, clusters))
+                );
+            }
+            else
+            {
+                int length = Leaf.Length;
+                shown = new TextSelection(FromShown(Math.Clamp(selection.Anchor, 0, length)), FromShown(Math.Clamp(selection.Caret, 0, length)));
+            }
+
+            int forward =
+                shown.IsCollapsed ? 0
+                : shown.Caret > shown.Anchor ? 1
+                : -1;
+            CommitComposition();
+            _editor.Select(shown, -forward, forward);
+            Changed(selectionOnly: true);
+        }
+
         bool ITextInputClient.ReadOnly => options.ReadOnly;
 
         TextInputKind ITextInputClient.Kind => options.Password ? TextInputKind.Password : options.InputKind;
@@ -1594,6 +1635,7 @@ public static partial class Primitive
             start = Math.Clamp(start, 0, length);
             end = Math.Clamp(end, start, length);
             string inserted = text.ToString();
+            string? copy = WholePairs(ref start, ref end, inserted);
             if (_composition is { } composition)
             {
                 // Committed text that comes inside a composition is the composition's, recorded when it ends.
@@ -1602,7 +1644,7 @@ public static partial class Primitive
                 _editor.Compose(start, end, inserted, start + inserted.Length);
                 SetComposition((from, Math.Max(from, to)));
                 _clauseCount = 0;
-                FromInputMethod(selectionOnly: false);
+                Written(copy);
                 return;
             }
 
@@ -1613,14 +1655,36 @@ public static partial class Primitive
                 // Text the formatters changed (MaxLength among them), or refused, is told back, as a commit's is: from the text the
                 // input method wrote in its copy.
                 _preferredX = null;
-                _known = string.Concat(before.AsSpan(0, start), inserted, before.AsSpan(end));
+                _known = copy ?? string.Concat(before.AsSpan(0, start), inserted, before.AsSpan(end));
                 Changed(selectionOnly: false);
             }
             else if (changed)
             {
                 _preferredX = null;
-                FromInputMethod(selectionOnly: false);
+                Written(copy);
             }
+        }
+
+        // Grows a range that would leave half of a character (TextEditor.KeepPairs). Returns the text the input method then has in
+        // its copy, which differs from the field's, or null when the range stayed.
+        private string? WholePairs(ref int start, ref int end, ReadOnlySpan<char> inserted)
+        {
+            (int from, int to) = (start, end);
+            TextEditor.KeepPairs(_editor.Text, ref start, ref end, inserted);
+            return (from, to) == (start, end) ? null : string.Concat(_editor.Text.AsSpan(0, from), inserted, _editor.Text.AsSpan(to));
+        }
+
+        // After an input method's write: told nothing, as its copy has the text, or told the difference from the copy given.
+        private void Written(string? copy)
+        {
+            if (copy is null)
+            {
+                FromInputMethod(selectionOnly: false);
+                return;
+            }
+
+            _known = copy;
+            Changed(selectionOnly: false);
         }
 
         void ITextInputClient.Compose(int start, int end, ReadOnlySpan<char> text, int cursor, ReadOnlySpan<ImeAttributeRun> clauses)
@@ -1639,6 +1703,7 @@ public static partial class Primitive
             int length = _editor.Text.Length;
             start = Math.Clamp(start, 0, length);
             end = Math.Clamp(end, start, length);
+            string? copy = WholePairs(ref start, ref end, text);
             _editor.Compose(start, end, text.ToString(), start + Math.Clamp(cursor, 0, text.Length));
             SetComposition((start, start + text.Length));
             if (_clauses.Length < clauses.Length)
@@ -1655,7 +1720,7 @@ public static partial class Primitive
             }
 
             _preferredX = null;
-            FromInputMethod(selectionOnly: false);
+            Written(copy);
         }
 
         void ITextInputClient.EndComposition()

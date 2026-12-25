@@ -37,6 +37,9 @@ public sealed partial class DisplayList
     private const int Transformed = 4;
     private const int Clipped = 8;
 
+    /// <summary>How far under the middle of two pixels a value still counts as the middle: 1/256 pixel, in halves of a pixel.</summary>
+    private const float HalvesTolerance = 1f / 128;
+
     // The rectangle of no clip: its edges past every pixel.
     private static readonly Color Opaque = Color.FromRgb(0xFFFFFF);
 
@@ -62,6 +65,7 @@ public sealed partial class DisplayList
     private long _brushFrame;
     private int _usedShapes;
     private int _brushCount;
+    private int _brushRows;
     private int _usedCurves;
 
     // The opacity groups (row R4c): how many are pushed and not popped (alpha 1 included), how many of those are recorded (alpha
@@ -74,6 +78,9 @@ public sealed partial class DisplayList
     // The scopes of every kind pushed and not popped, and the clips and transforms among them (row R4d): how many are pushed, and
     // how many state and clip records the frame wrote.
     private int _scopeDepth;
+
+    // The pushes over the list's life, not reset with it: the number of the next push (InnermostPush).
+    private int _pushes;
     private int _stateDepth;
     private int _stateRecords;
     private int _clipRecords;
@@ -186,6 +193,7 @@ public sealed partial class DisplayList
         _pendingCount = 0;
         _usedShapes = 0;
         _brushCount = 0;
+        _brushRows = 0;
         _usedCurves = 0;
         _usedImages = 0;
         _textPaintCount = 0;
@@ -270,6 +278,12 @@ public sealed partial class DisplayList
     /// Gets the number of scopes pushed and not popped.
     /// </summary>
     internal int ScopeDepth => _scopeDepth;
+
+    /// <summary>
+    /// Gets the number of the innermost open scope's push, counted over the list's life, or 0 when no scope is open: a
+    /// <see cref="DrawingScope"/> ends only the push it was returned by (Issue #1172).
+    /// </summary>
+    internal int InnermostPush => _scopeDepth == 0 ? 0 : _scopes!.Pushes[_scopeDepth - 1];
 
     /// <summary>
     /// Ends scopes until <paramref name="depth"/> are open: those a draw function pushed and did not pop, after it threw or forgot
@@ -997,7 +1011,7 @@ public sealed partial class DisplayList
             int subpixel = 0;
             int pixel = aliased ? GlyphPosition.Round(position) : GlyphPosition.Snap(position, out subpixel);
             var key = new GlyphKey(font, shaped.GlyphId, pixelSize, subpixel, coverage, Aliased: aliased);
-            int row = (int)MathF.Round(baseline - (shaped.YOffset * scale));
+            int row = (int)RoundToPixel(baseline - (shaped.YOffset * scale));
             GlyphLookup lookup = atlas.Lookup(key, color.Packed, out AtlasGlyph glyph);
             if (lookup == GlyphLookup.Found && glyph.Width > 0)
             {
@@ -1127,20 +1141,49 @@ public sealed partial class DisplayList
     /// <summary>Gets the record of each Shape and Shadow command.</summary>
     internal ReadOnlySpan<ShapeRecord> Shapes => _shapeStreams is null ? default : _shapeStreams.Records.AsSpan(0, _usedShapes);
 
+    /// <summary>
+    /// Gets the rows the renderer writes for <see cref="Brushes"/>: 2 for each brush and 2 for each of its stops, counted as the
+    /// brushes are added, so that the renderer grows its buffer without walking them.
+    /// </summary>
+    internal int BrushRowCount => _brushRows;
+
     /// <summary>Gets the gradients of the list, in the order of their first use.</summary>
     internal ReadOnlySpan<GradientBrush> Brushes => _shapeStreams is null ? default : _shapeStreams.Brushes.AsSpan(0, _brushCount);
 
-    /// <summary>Rounds a value to the nearest whole pixel, ties to even, as <see cref="MathF.Round(float)"/>.</summary>
+    /// <summary>
+    /// Rounds a value to the nearest whole pixel, a value halfway between two to the greater one (design §6.1.1, "Pixel snapping"):
+    /// floor(x + ½), as WinUI's layout rounding and Chromium's <c>LayoutUnit::Round</c>. A value at most 1/256 pixel under the
+    /// middle counts as the middle.
+    /// </summary>
     /// <param name="value">The value, in physical pixels.</param>
     /// <returns>The rounded value.</returns>
     /// <remarks>
-    /// In the NativeAOT build, the frames scene's display list took 32.1 to 32.7 µs to write at 125 % with MathF.Round, and 30.2 to
-    /// 30.7 µs with SSE4.1's ROUNDSS, the same rounding in one instruction, against 26.8 to 28.0 µs on main (row W1,
-    /// docs/benchmarks/w1-dpi.md).
+    /// <para>
+    /// The tolerance is for the last bits of a float: at 125 % a baseline of 45.2 is 56.5 pixels, and 56.499996 when the font's ascent
+    /// was summed another way. A scroll changes those bits too, so without it a row of text moved a pixel against its box.
+    /// </para>
+    /// <para>
+    /// Written as ⌈⌊2x + 1/128⌋ / 2⌉, which keeps every whole number and every half. Adding ½ in float does not: past 2^23 the sum of
+    /// an odd number is the next even one, which a long list's virtual coordinates reach (Issue #247).
+    /// </para>
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static float RoundToPixel(float value) =>
-        Sse41.IsSupported ? Sse41.RoundToNearestIntegerScalar(Vector128.CreateScalarUnsafe(value)).ToScalar() : MathF.Round(value);
+    internal static float RoundToPixel(float value)
+    {
+        // SSE4.1 rounds in one instruction (row W1, docs/benchmarks/w1-dpi.md); MathF is the path of a CPU without it.
+        if (!Sse41.IsSupported)
+        {
+            return RoundToPixelScalar(value);
+        }
+
+        Vector128<float> halves = Sse41.RoundToNegativeInfinityScalar(Vector128.CreateScalarUnsafe(value + value + HalvesTolerance));
+        return Sse41.RoundToPositiveInfinityScalar(Vector128.CreateScalarUnsafe(halves.ToScalar() * 0.5f)).ToScalar();
+    }
+
+    /// <summary>Rounds as <see cref="RoundToPixel"/> does, on a CPU without SSE4.1.</summary>
+    /// <param name="value">The value, in physical pixels.</param>
+    /// <returns>The rounded value.</returns>
+    internal static float RoundToPixelScalar(float value) => MathF.Ceiling(MathF.Floor(value + value + HalvesTolerance) * 0.5f);
 
     // A glyph's quad: on the whole pixel of its quarter, or, for a color glyph, on the nearest whole pixel; its top from the row of
     // its baseline.
@@ -1578,6 +1621,7 @@ public sealed partial class DisplayList
         brush.ListFrame = _brushFrame;
         brush.ListIndex = _brushCount;
         streams.Brushes[_brushCount] = brush;
+        _brushRows += 2 + (2 * brush.Stops.Length);
         return _brushCount++;
     }
 
@@ -1709,6 +1753,9 @@ public sealed partial class DisplayList
     private sealed class ScopeStreams
     {
         public ScopeKind[] Kinds = new ScopeKind[8];
+
+        // The number of each open scope's push, by depth: DrawingScope tells a later push at the same depth from its own.
+        public int[] Pushes = new int[8];
         public GroupFrame[] Frames = new GroupFrame[8];
         public GroupRecord[] Records = new GroupRecord[16];
         public StateFrame[] StateFrames = new StateFrame[8];

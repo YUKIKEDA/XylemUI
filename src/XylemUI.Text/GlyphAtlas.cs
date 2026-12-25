@@ -65,6 +65,7 @@ public sealed class GlyphAtlas : IDisposable
     private readonly IGlyphRasterizer _rasterizer;
     private readonly Dictionary<GlyphKey, (AtlasGlyph Glyph, int Plot)> _glyphs = [];
     private readonly List<AtlasRegion> _dirty = [];
+
     private readonly Pages _gray;
     private readonly Pages _rgb;
     private readonly Pages _color;
@@ -73,6 +74,10 @@ public sealed class GlyphAtlas : IDisposable
     // before (row T5).
     private readonly Batch _batch;
 
+    // The glyphs cached with no plot, which no eviction forgets: those with no ink and the keys that stand for a color glyph. Over
+    // PlotlessLimit, the next frame forgets them all (ForgetPlotless).
+    private int _plotless;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="GlyphAtlas"/> class.
     /// </summary>
@@ -80,7 +85,7 @@ public sealed class GlyphAtlas : IDisposable
     /// <param name="pageSize">The width and height of a grayscale page, in pixels; a ClearType page is half as wide and high.</param>
     /// <param name="plotSize">The width and height of a plot, in pixels; it divides half of <paramref name="pageSize"/>.</param>
     /// <param name="maxPages">The number of grayscale pages kept in steady state; four times as many ClearType pages.</param>
-    /// <exception cref="ArgumentOutOfRangeException">A size is not positive, or the plot does not divide half the page.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A size is not positive, the plot does not divide half the page, or a page takes more bytes than an array holds.</exception>
     public GlyphAtlas(IGlyphRasterizer rasterizer, int pageSize = 1024, int plotSize = 256, int maxPages = 4)
         : this(rasterizer, null, 1, pageSize, plotSize, maxPages) { }
 
@@ -100,7 +105,7 @@ public sealed class GlyphAtlas : IDisposable
     /// <param name="threads">
     /// The number of threads that rasterize, the calling thread included; 0 takes half the logical processors, kept from 1 to 4.
     /// </param>
-    /// <exception cref="ArgumentOutOfRangeException">A size is not positive, the plot does not divide half the page, or <paramref name="threads"/> is negative.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A size is not positive, the plot does not divide half the page, a page takes more bytes than an array holds, or <paramref name="threads"/> is negative.</exception>
     public GlyphAtlas(Func<IGlyphRasterizer> createRasterizer, int pageSize = 1024, int plotSize = 256, int maxPages = 4, int threads = 0)
         : this(NewRasterizer(createRasterizer, threads), createRasterizer, ThreadsOf(threads), pageSize, plotSize, maxPages) { }
 
@@ -113,6 +118,13 @@ public sealed class GlyphAtlas : IDisposable
         if (pageSize % 2 != 0 || plotSize > pageSize / 2 || (pageSize / 2) % plotSize != 0)
         {
             throw new ArgumentOutOfRangeException(nameof(plotSize), "The plot size must divide half the page size.");
+        }
+
+        // A page of each kind holds the square of the grayscale side in bytes: a ClearType or color page has half the side and four
+        // bytes a pixel.
+        if ((long)pageSize * pageSize > Array.MaxLength)
+        {
+            throw new ArgumentOutOfRangeException(nameof(pageSize), $"A page of {pageSize} px takes more bytes than an array holds.");
         }
 
         _rasterizer = rasterizer;
@@ -176,6 +188,45 @@ public sealed class GlyphAtlas : IDisposable
     public int RefusedCount { get; private set; }
 
     /// <summary>
+    /// Gets the generation of the glyphs' places: a region returned holds its glyph until the generation changes, when a plot is
+    /// emptied or a page dropped (design §5.0.3, "The places a text layout keeps"). A caller that keeps regions marks their plots
+    /// used in each frame that draws them (<see cref="MarkUsed"/>), as asking for the glyph does. Whatever else comes to forget a
+    /// glyph's region changes it too.
+    /// </summary>
+    internal long Generation { get; private set; }
+
+    /// <summary>Gets a value indicating whether a glyph was refused in the current frame: a text drawn in it may miss a glyph the next frame has.</summary>
+    internal bool RefusedInFrame => _batch.RefusedFrame == Frame;
+
+    /// <summary>
+    /// The most glyphs with no plot (no ink, or a key that stands for a color glyph) the atlas keeps from one frame to the next: over
+    /// it, <see cref="BeginFrame"/> forgets them all, and a frame measures again the ones it asks for. A frame of text asks for few
+    /// (a space, a tab, each color glyph once a size); a zoom asks for new sizes each frame, and they would add up without it.
+    /// </summary>
+    internal const int PlotlessLimit = 4096;
+
+    /// <summary>
+    /// Gets the number of glyphs cached with no plot, counted in the cache and not taken from the count the atlas keeps, so that
+    /// tests check what is cached: a place that adds one and does not count it is found.
+    /// </summary>
+    internal int PlotlessCount
+    {
+        get
+        {
+            int count = 0;
+            foreach ((AtlasGlyph Glyph, int Plot) value in _glyphs.Values)
+            {
+                if (value.Plot < 0)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+    }
+
+    /// <summary>
     /// Returns the bytes of one pixel of a kind's pages: 1 for <see cref="GlyphCoverage.Gray"/>, 4 for
     /// <see cref="GlyphCoverage.Rgb"/> and <see cref="GlyphCoverage.Color"/>.
     /// </summary>
@@ -231,6 +282,27 @@ public sealed class GlyphAtlas : IDisposable
     public long GetPageId(GlyphCoverage coverage, int page) => PagesOf(coverage).Ids[page];
 
     /// <summary>
+    /// Returns the plot that holds a region.
+    /// </summary>
+    /// <param name="coverage">The kind of the region's page.</param>
+    /// <param name="page">The page.</param>
+    /// <param name="x">The region's left edge on the page.</param>
+    /// <param name="y">The region's top edge.</param>
+    /// <returns>The plot's index among the kind's.</returns>
+    internal int PlotOf(GlyphCoverage coverage, int page, int x, int y)
+    {
+        int side = PagesOf(coverage).Side / PlotSize;
+        return (((page * side) + (y / PlotSize)) * side) + (x / PlotSize);
+    }
+
+    /// <summary>
+    /// Marks a plot used in the current frame, so that it is not emptied in it.
+    /// </summary>
+    /// <param name="coverage">The kind of the plot's page.</param>
+    /// <param name="plot">The plot, from <see cref="PlotOf"/>, of the current <see cref="Generation"/>.</param>
+    internal void MarkUsed(GlyphCoverage coverage, int plot) => PagesOf(coverage).PlotAt(plot).LastUsedFrame = Frame;
+
+    /// <summary>
     /// Starts a new frame: glyphs asked for from now on protect their plots from eviction until the next call. Pages beyond
     /// the kind's maximum that the frame just ended did not use are dropped, last first.
     /// </summary>
@@ -239,6 +311,11 @@ public sealed class GlyphAtlas : IDisposable
         _gray.DropUnusedExtraPages(Frame);
         _rgb.DropUnusedExtraPages(Frame);
         _color.DropUnusedExtraPages(Frame);
+        if (_plotless > PlotlessLimit)
+        {
+            ForgetPlotless();
+        }
+
         Frame++;
     }
 
@@ -262,7 +339,7 @@ public sealed class GlyphAtlas : IDisposable
     /// bilevel (<see cref="GlyphKey.Aliased"/>) with ClearType coverage or a subpixel step other than 0.
     /// </exception>
     /// <exception cref="InvalidOperationException">The rasterizer could not draw the glyph.</exception>
-    /// <exception cref="ObjectDisposedException">The font was disposed and the glyph is not in the atlas.</exception>
+    /// <exception cref="ObjectDisposedException">The atlas or the font was disposed and the glyph is not in the atlas.</exception>
     public bool TryGet(in GlyphKey key, out AtlasGlyph glyph) => TryGet(key, OpaqueBlack, out glyph);
 
     /// <summary>
@@ -286,7 +363,7 @@ public sealed class GlyphAtlas : IDisposable
     /// bilevel (<see cref="GlyphKey.Aliased"/>) with ClearType coverage or a subpixel step other than 0.
     /// </exception>
     /// <exception cref="InvalidOperationException">The rasterizer could not draw the glyph.</exception>
-    /// <exception cref="ObjectDisposedException">The font was disposed and the glyph is not in the atlas.</exception>
+    /// <exception cref="ObjectDisposedException">The atlas or the font was disposed and the glyph is not in the atlas.</exception>
     public bool TryGet(in GlyphKey key, uint textColor, out AtlasGlyph glyph)
     {
         Validate(key);
@@ -313,6 +390,8 @@ public sealed class GlyphAtlas : IDisposable
             return false;
         }
 
+        // Only a glyph to rasterize asks whether the atlas was disposed, so that a glyph in the atlas reads no more fields (row T5).
+        ObjectDisposedException.ThrowIf(_batch.Disposed, this);
         return TryRasterize(key, textColor, out glyph);
     }
 
@@ -631,7 +710,10 @@ public sealed class GlyphAtlas : IDisposable
         item.Page = null;
         if (item.Alias != 0)
         {
-            _ = _glyphs.TryAdd(item.Key, (default, item.Alias));
+            if (_glyphs.TryAdd(item.Key, (default, item.Alias)))
+            {
+                _plotless++;
+            }
         }
 
         GlyphKey key = item.Final;
@@ -660,6 +742,7 @@ public sealed class GlyphAtlas : IDisposable
         {
             glyph = new AtlasGlyph(0, 0, 0, 0, 0, box.Left, box.Top, key.Coverage);
             _glyphs.Add(key, (glyph, -1));
+            _plotless++;
             found = true;
             return false;
         }
@@ -745,6 +828,21 @@ public sealed class GlyphAtlas : IDisposable
             _ => _gray,
         };
 
+    // Forgets every glyph cached with no plot: they hold no room, so nothing else changes. A color glyph's own key, in a plot, stays.
+    // A dictionary's Remove leaves its enumeration valid, so nothing is collected first and the frame allocates nothing.
+    private void ForgetPlotless()
+    {
+        foreach (KeyValuePair<GlyphKey, (AtlasGlyph Glyph, int Plot)> entry in _glyphs)
+        {
+            if (entry.Value.Plot < 0)
+            {
+                _ = _glyphs.Remove(entry.Key);
+            }
+        }
+
+        _plotless = 0;
+    }
+
     private bool TryRasterize(in GlyphKey key, uint textColor, out AtlasGlyph glyph)
     {
         GlyphBox box = _rasterizer.Measure(key);
@@ -753,6 +851,7 @@ public sealed class GlyphAtlas : IDisposable
         if (box.IsColor && key.Coverage != GlyphCoverage.Color)
         {
             _glyphs.Add(key, (default, box.UsesTextColor ? ColorGlyphInTextColor : ColorGlyph));
+            _plotless++;
             return TryGet(ColorKeyOf(key, box.UsesTextColor, textColor), textColor, out glyph);
         }
 
@@ -765,6 +864,7 @@ public sealed class GlyphAtlas : IDisposable
         {
             glyph = new AtlasGlyph(0, 0, 0, 0, 0, box.Left, box.Top, key.Coverage);
             _glyphs.Add(key, (glyph, -1));
+            _plotless++;
             return true;
         }
 
@@ -941,6 +1041,7 @@ public sealed class GlyphAtlas : IDisposable
             plot.Reset();
             atlas._dirty.Add(new AtlasRegion(plot.Page, plot.X, plot.Y, plotSize, plotSize, coverage));
             atlas.EvictionCount++;
+            atlas.Generation++;
         }
 
         private bool PageUsedIn(int page, long frame)
@@ -972,6 +1073,7 @@ public sealed class GlyphAtlas : IDisposable
 
             Pixels.RemoveAt(page);
             Ids.RemoveAt(page);
+            atlas.Generation++;
 
             // A loop rather than RemoveAll with a lambda, which would allocate a closure over `page`.
             List<AtlasRegion> dirty = atlas._dirty;

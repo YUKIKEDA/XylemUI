@@ -497,6 +497,9 @@ internal sealed partial class WindowInput : IExternalDropTarget
         Disarm();
         _arm.Timer?.Dispose();
         _arm.Timer = null;
+        DisarmLongPress();
+        _longPress.Timer?.Dispose();
+        _longPress.Timer = null;
         ClearPendingKeys();
         _pendingTimer?.Dispose();
         _pendingTimer = null;
@@ -522,7 +525,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
         }
 
         // A callback posted before this press finds time left, and waits for it.
-        if (_arm.DueAt - _tree.Time.GetElapsedTime(0) is { Ticks: > 0 } left)
+        if (TimerWait.Left(_arm.DueAt, _tree.Time.GetElapsedTime(0)) is { } left)
         {
             _ = _arm.Timer?.Change(left, Timeout.InfiniteTimeSpan);
             return;

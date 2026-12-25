@@ -14,6 +14,8 @@
 | libjpeg-turbo              | JPEG のデコード（§5.0.4）          | IJG・修正 BSD・zlib     | 静的（同上。SIMD は NASM で作る）                                   |
 | libwebp                    | WebP のデコード（§5.0.4）。アニメーションは、同じ配布の libwebpdemux（行 IM1 の 3c） | BSD-3-Clause            | 静的（同上）                                                        |
 | skcms                      | ICC から sRGB への変換（§5.0.4）   | BSD-3-Clause            | 静的（同上。行 IM1 の 2 つ目の PR）                                 |
+| WebView2Loader（Windowsのみ） | WebView2 のランタイムを探して開く（§5.0.6）。`XylemUI.WebView` だけが使う | Microsoft の使用条件（BSD-3-Clause と同じ文。nuget.org の `Microsoft.Web.WebView2` 1.0.4402.50 の License の頁） | 静的（公式の `WebView2LoaderStatic.lib`。行 WV1 で取り込む。取り込む前に、ファイル名・取り込み元・大きさをオーナーに示す）。ランタイムは OS の部品で配らない |
+| Markdig                    | Markdown の読み取り（§13.1「文書とコードの表示」）。`XylemUI.Markdown` だけが使う | BSD-2-Clause | NuGet のパッケージ（マネージド。1.8.0 は .NET 10 で依存なし）。NativeAOT で実行ファイルに同梱 |
 | 同梱フォールバックフォント | フォント                           | SIL OFL                 | 可（埋め込みリソースとして同梱）                                    |
 | CLDR のデータ              | 複数形の規則、数値と日付の書式、地域から文字体系を補う表（§4.11） | Unicode のライセンス（`unicode-org/cldr` の `LICENSE`。データに著作権と許諾の表示を付ける。ツールが zip の `LICENSE` を `src/XylemUI.Core/LICENSE-CLDR.txt` に書き、`XylemUI.Core` のパッケージに入れる（PR #925 でオーナーが決定）） | ライブラリではない。CLDR 49.0.0 からツールで表を作ってリポジトリに置き、全部のロケールを `XylemUI.Core` に入れる。アプリのバイナリには、アプリが参照したロケールの分だけが残る（行 LC2） |
 | Flutter の ARB の訳        | 部品の文言の翻訳（§4.11）          | BSD-3-Clause（`src/XylemUI.Primitives.Translations/LICENSE-Flutter.txt`。道具が取り込み元のタグの `LICENSE` を書き、パッケージの根に入れる） | ライブラリではない。material・widgets・cupertino の ARB から、同じ意味のメッセージの訳を、翻訳のパッケージ `XylemUI.Primitives.Translations` に入れる（行 LC4）。アプリのバイナリには、アプリが宣言したロケールの訳だけが残る。アプリの配布物に BSD 3 条項の表示が要る（行 P10 の第三者の一覧） |

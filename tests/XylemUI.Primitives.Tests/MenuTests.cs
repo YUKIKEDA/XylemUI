@@ -413,6 +413,167 @@ public sealed class MenuTests
     }
 
     /// <summary>
+    /// A touch's long press of a context menu's node opens the menu at the press's point, and that touch, slid onto an item and
+    /// lifted, chooses nothing (Issue #1803, the owner's answer); a touch lifted before the 500 ms opens nothing (design §7,
+    /// "Gestures", decision 5).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column: a 100 px spacer, then a 300 × 50 target at (0, 100) with a context menu of one item that counts its choices; the
+    ///   target also counts the ends of its long presses.
+    ///
+    /// Steps:
+    /// - Touch the target at (50, 110); advance 300 ms; lift the touch; settle; count the menus opened.
+    /// - Touch it at (50, 110); advance 500 ms; settle; read the item's center; slide the touch onto the item; lift it there; settle.
+    ///
+    /// Expected:
+    /// - No menu after the short touch. After the long press, one menu, with the item's center at (150, 125), no choice, and no end
+    ///   of the long press: the menu took the finger.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ContextMenu_OpensOnATouchsLongPress_AndItsReleaseChoosesNothing()
+    {
+        Element item = default;
+        int opened = 0;
+        int chosen = 0;
+        int ends = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Box().Height(100),
+                Box()
+                    .Width(300)
+                    .Height(50)
+                    .On(PointerEventKind.LongPressEnd, EventPhase.Bubble, (in PointerEvent e) => ends++)
+                    .ContextMenu(() =>
+                    {
+                        opened++;
+                        return item = MenuItem(Box().Width(200).Height(30), () => chosen++);
+                    })
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        Touch(app, PointerInputKind.Down, 50, 110);
+        app.Time.Advance(TimeSpan.FromMilliseconds(300));
+        Touch(app, PointerInputKind.Up, 50, 110);
+        _ = app.PumpAndSettle();
+        int afterShort = opened;
+
+        Touch(app, PointerInputKind.Down, 50, 110);
+        app.Time.Advance(TimeSpan.FromMilliseconds(500));
+        _ = app.PumpAndSettle();
+        (int X, int Y) center = app.CenterOf(item);
+        Touch(app, PointerInputKind.Move, center.X, center.Y);
+        Touch(app, PointerInputKind.Up, center.X, center.Y);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((0, 1, (150, 125), 0, 0), (afterShort, opened, center, chosen, ends));
+    }
+
+    /// <summary>
+    /// A touch held on a hold button inside a context menu's node keeps the press for the button: the menu does not open at 500 ms,
+    /// and the button acts at its delay (design §7, "Gestures", decision 17).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A 300 × 50 box at (0, 0) with a context menu that counts its openings holds a 100 × 40 hold button at (0, 0) of 3000 ms that
+    ///   counts its acts.
+    ///
+    /// Steps:
+    /// - Touch the button at (20, 20); advance 600 ms; settle; read the count of menus; advance 2500 ms; settle; lift the touch.
+    ///
+    /// Expected:
+    /// - No menu at 600 ms, none after, and one act.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ContextMenu_AroundAHoldButton_LeavesTheTouchsHoldToTheButton()
+    {
+        int opened = 0;
+        int acted = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box(HoldButton(Box().Width(100).Height(40), () => acted++))
+                .Width(300)
+                .Height(50)
+                .ContextMenu(() =>
+                {
+                    opened++;
+                    return MenuItem(Box().Width(200).Height(30), static () => { });
+                })
+        );
+        _ = app.PumpAndSettle();
+
+        Touch(app, PointerInputKind.Down, 20, 20);
+        app.Time.Advance(TimeSpan.FromMilliseconds(600));
+        _ = app.PumpAndSettle();
+        int atLongPress = opened;
+        app.Time.Advance(TimeSpan.FromMilliseconds(2500));
+        _ = app.PumpAndSettle();
+        Touch(app, PointerInputKind.Up, 20, 20);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((0, 0, 1), (atLongPress, opened, acted));
+    }
+
+    /// <summary>
+    /// A touch held on a drag source with a context menu starts the drag at 500 ms; held still 500 ms more, it cancels the drag and
+    /// opens the menu. A touch that moves once the drag runs keeps the drag (design §7, "Gestures", decision 13).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A 300 × 50 drag source at (0, 0) with a context menu that counts its openings.
+    ///
+    /// Steps:
+    /// - Touch it at (50, 25); advance 500 ms; read whether a drag runs; advance 500 ms; settle; read whether a drag runs and the
+    ///   menus; lift the touch; Esc; settle.
+    /// - Touch it at (50, 25); advance 500 ms; move the touch to (100, 25); advance 600 ms; settle; read whether a drag runs and the
+    ///   menus; lift the touch; settle.
+    ///
+    /// Expected:
+    /// - A drag at 500 ms; at 1,000 ms no drag and one menu. Then a drag after the move and still one menu.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ContextMenu_OnADragSource_OpensHalfASecondAfterTheDragStarts()
+    {
+        int opened = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(300)
+                .Height(50)
+                .DragSource(static () => 1)
+                .ContextMenu(() =>
+                {
+                    opened++;
+                    return MenuItem(Box().Width(200).Height(30), static () => { });
+                })
+        );
+        _ = app.PumpAndSettle();
+
+        Touch(app, PointerInputKind.Down, 50, 25);
+        app.Time.Advance(TimeSpan.FromMilliseconds(500));
+        bool dragAtHalf = app.Input.Dragging;
+        app.Time.Advance(TimeSpan.FromMilliseconds(500));
+        _ = app.PumpAndSettle();
+        (bool Drag, int Menus) atOne = (app.Input.Dragging, opened);
+        Touch(app, PointerInputKind.Up, 50, 25);
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+
+        Touch(app, PointerInputKind.Down, 50, 25);
+        app.Time.Advance(TimeSpan.FromMilliseconds(500));
+        Touch(app, PointerInputKind.Move, 100, 25);
+        app.Time.Advance(TimeSpan.FromMilliseconds(600));
+        _ = app.PumpAndSettle();
+        (bool Drag, int Menus) moved = (app.Input.Dragging, opened);
+        Touch(app, PointerInputKind.Up, 100, 25);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((true, (false, 1), (true, 1)), (dragAtHalf, atOne, moved));
+    }
+
+    /// <summary>
     /// A context menu asked for again while it is open closes and opens once more at the new place.
     /// </summary>
     /// <remarks>
@@ -586,6 +747,75 @@ public sealed class MenuTests
         _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
     }
 
+    /// <summary>
+    /// Each item of a menu tells assistive technology its place among the items that show, and the menu their number: a separator and
+    /// a hidden item are not counted, a disabled one is, and the places follow the items (design §4.4.1, "Level, place, and count";
+    /// Issue #1623).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An open menu of an item, a separator, a check item that a signal hides, a disabled item, a radio item, an item with a
+    ///   submenu, and an item that a signal puts in, which is out at first.
+    ///
+    /// Steps:
+    /// - Read the menu's count and the items' places; hide the check item, settle, and read them; put the last item in, settle, and
+    ///   read them; show the check item, settle, and read them.
+    ///
+    /// Expected:
+    /// - 5 and 1 to 5; 4 and 1 to 4; 5 and 1 to 5; 6 and 1 to 6. The separator has no place.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_TheItemsPlaces_AreAmongTheItemsThatShow()
+    {
+        var shown = Signal.Create(Visibility.Visible);
+        var last = Signal.Create(false);
+        Element menu = default;
+        Element separator = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(100)
+                .Height(30)
+                .Menu(Signal.Create(true), () =>
+                    menu = Column(
+                        MenuItem(Look(), static () => { }),
+                        separator = MenuSeparator(),
+                        MenuCheckboxItem(Signal.Create(true), Look()).Visibility(shown),
+                        MenuItem(Look(), static () => { }, enabled: false),
+                        MenuRadioItem(Signal.Create(1), 1, Look()),
+                        SubmenuItem(Look(), () => Column(MenuItem(Look(), static () => { }))),
+                        Show(last, () => MenuItem(Look(), static () => { }))
+                    )
+                )
+        );
+        _ = app.PumpAndSettle();
+
+        (int Count, int[] Places) Read()
+        {
+            _ = app.PumpAndSettle();
+            SemanticsRole[] roles = [SemanticsRole.MenuItem, SemanticsRole.MenuItemCheckBox, SemanticsRole.MenuItemRadio];
+            int[] places = [.. roles.SelectMany(role => app.FindByRole(role)).Select(item => app.AccessibilityOf(item).PositionInSet).Order()];
+            return (app.AccessibilityOf(menu).SizeOfSet, places);
+        }
+
+        (int Count, int[] Places) all = Read();
+        shown.Set(Visibility.Hidden);
+        (int Count, int[] Places) without = Read();
+        last.Set(true);
+        (int Count, int[] Places) added = Read();
+        shown.Set(Visibility.Visible);
+        (int Count, int[] Places) back = Read();
+
+        Assert.Equal([5, 4, 5, 6], new[] { all.Count, without.Count, added.Count, back.Count });
+        Assert.Equal([1, 2, 3, 4, 5], all.Places);
+        Assert.Equal([1, 2, 3, 4], without.Places);
+        Assert.Equal([1, 2, 3, 4, 5], added.Places);
+        Assert.Equal([1, 2, 3, 4, 5, 6], back.Places);
+        Assert.Equal(0, app.AccessibilityOf(separator).PositionInSet);
+    }
+
+    private static Element Look() => Box().Width(200).Height(30);
+
     // A column of menu items of 200 × 30, the one at disabled not enabled; with looks, each has a hovered and a focused background.
     internal static Element Panel(Element[] items, int disabled, bool looks = false)
     {
@@ -604,4 +834,23 @@ public sealed class MenuTests
 
         return Column(items);
     }
+
+    // A touch of number 1 at a point of the window, in its own pixels.
+    private static void Touch(HeadlessApp app, PointerInputKind kind, int x, int y) =>
+        app.Input.Handle(
+            new PointerInput(
+                kind,
+                x,
+                y,
+                kind == PointerInputKind.Move ? PointerButton.None : PointerButton.Left,
+                kind is PointerInputKind.Down or PointerInputKind.Move ? PointerButtons.Left : PointerButtons.None,
+                KeyModifiers.None,
+                kind == PointerInputKind.Move ? 0 : 1,
+                app.Time.Elapsed,
+                PointerType.Touch,
+                PointerId: 1,
+                IsPrimary: true,
+                Pressure: kind == PointerInputKind.Up ? 0 : 0.5f
+            )
+        );
 }

@@ -102,5 +102,10 @@
     <InternalsVisibleTo Include="XylemUI.Testing.D3D11" />
     <!-- The harness's tests make a renderer of their own to test the goldens on every OS (row P02a2). -->
     <InternalsVisibleTo Include="XylemUI.Testing.Tests" />
+    <!-- The developer tools read the tree and the frames of a running app and ship with Core's version (design §12.6, row DT1). -->
+    <InternalsVisibleTo Include="XylemUI.DevTools" />
+    <InternalsVisibleTo Include="XylemUI.DevTools.Tests" />
+    <!-- A published program with no window tells the tools that an app starts, as XylemApp does. -->
+    <InternalsVisibleTo Include="XylemUI.Fixtures.DevToolsPublish" />
   </ItemGroup>
 </Project>

@@ -60,8 +60,9 @@ public static partial class Primitive
 
     /// <summary>
     /// Gets the key of the frame a theme puts each tooltip's content in (design §13.1, "Tooltip", "テーマの見た目"): a function that
-    /// takes the content made when the tooltip shows and returns the node shown, which holds it. <see cref="Tooltip"/> reads the
-    /// one provided where it is called; the default, <see langword="null"/>, shows the content as it is. WinUI's ToolTipService
+    /// takes the content made when the tooltip shows and returns the node shown, which holds it.
+    /// <see cref="Tooltip(Element, Func{Element}, TooltipOptions?)"/> reads the one provided where it is called; the default,
+    /// <see langword="null"/>, shows the content as it is. WinUI's ToolTipService
     /// does the same: content that is not a ToolTip goes into a ToolTip of the theme's style (ToolTipService_Partial.cpp,
     /// ConvertToToolTip). The parts that make their own tooltips (the back button, the command bar's "More" button, and the tab
     /// strip's close and scroll buttons) take it too.
@@ -81,12 +82,26 @@ public static partial class Primitive
     /// <param name="options">When it shows and hides, where it goes, and how it moves; the defaults when <see langword="null"/>.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
-    public static Element Tooltip(this Element anchor, Func<Element> content, TooltipOptions? options = null)
+    public static Element Tooltip(this Element anchor, Func<Element> content, TooltipOptions? options = null) =>
+        Tooltip(anchor, content, options, null);
+
+    /// <summary>
+    /// Shows a tooltip for the node that shows only while a value is true (a document tab's whole name while it is trimmed, design
+    /// §13.1, "文書のタブの名前を切ること"): it shows after the delay while the pointer stays over the anchor, as any does, only while
+    /// the value is true; the value turning false hides it, and turning true while the pointer is over the anchor starts the wait to
+    /// show it. The content is made only when it shows.
+    /// </summary>
+    /// <param name="anchor">The node the tooltip is for.</param>
+    /// <param name="content">The tooltip's content, made each time it shows.</param>
+    /// <param name="options">When it shows and hides, where it goes, and how it moves; the defaults when <see langword="null"/>.</param>
+    /// <param name="when">The value it shows under; <see langword="null"/> for always.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    internal static Element Tooltip(Element anchor, Func<Element> content, TooltipOptions? options, IReadOnlySignal<bool>? when)
     {
         ArgumentNullException.ThrowIfNull(content);
         UiTree tree = anchor.TreeOrThrow();
         RequireScope(nameof(Tooltip));
-        var tooltip = new TooltipState(tree, anchor.Node, content, TooltipFrame.Use(), options ?? new TooltipOptions());
+        var tooltip = new TooltipState(tree, anchor.Node, content, TooltipFrame.Use(), options ?? new TooltipOptions(), when);
 
         // The handlers only watch the anchor: a title's text with a tooltip in a title bar the tree draws still moves the window
         // (design §6.0.2, "Tooltip", decided in PR #1012's question 4).
@@ -98,6 +113,80 @@ public static partial class Primitive
             .OnPassive(PointerEventKind.Up, EventPhase.Bubble, tooltip.Up)
             .OnPassive(PointerEventKind.Cancel, EventPhase.Bubble, tooltip.Up)
             .OnPassive(PointerEventKind.Wheel, EventPhase.Bubble, tooltip.Wheel);
+    }
+
+    /// <summary>
+    /// Returns whether a node of the subtree is the anchor of a tooltip: a theme gives a part its own tooltip only where the app gave
+    /// the part's content none (a document tab's whole name, design §13.1, "文書のタブの名前を切ること").
+    /// </summary>
+    /// <param name="root">The subtree's root.</param>
+    /// <returns><see langword="true"/> when a node of it has a tooltip.</returns>
+    internal static bool HasTooltipUnder(Element root) =>
+        root.Tree is { } tree
+        && tree.Nodes.IsAlive(root.Node)
+        && Tooltips.TryGetValue(tree, out TooltipWindow? window)
+        && window.Anchors.Count > 0
+        && HasTooltipUnder(tree, window.Anchors, root.Node);
+
+    private static bool HasTooltipUnder(UiTree tree, Dictionary<NodeHandle, int> anchors, NodeHandle node)
+    {
+        if (anchors.ContainsKey(node))
+        {
+            return true;
+        }
+
+        for (NodeHandle child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (HasTooltipUnder(tree, anchors, child))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Returns the text of a subtree's text nodes, in the tree's order with a space between them, leaving out the hidden subtrees
+    /// and the icons: a part's whole name, which a tooltip shows when the part trims it.
+    /// </summary>
+    /// <param name="root">The subtree's root.</param>
+    /// <returns>The text; empty for a node of no tree.</returns>
+    internal static string TextUnder(Element root)
+    {
+        if (root.Tree is not { } tree || !tree.Nodes.IsAlive(root.Node))
+        {
+            return string.Empty;
+        }
+
+        var text = new System.Text.StringBuilder();
+        IconsOf.TryGetValue(tree, out IconMarks? icons);
+        TextUnder(tree, icons, root.Node, text);
+        return text.ToString();
+    }
+
+    private static void TextUnder(UiTree tree, IconMarks? icons, NodeHandle node, System.Text.StringBuilder text)
+    {
+        ref UiNode n = ref tree.Nodes.GetRef(node);
+        if (n.Layout.Style.Hidden || (icons is not null && icons.Contains(node, out _)))
+        {
+            return;
+        }
+
+        if (n.Text is { } leaf && leaf.Text.Length > 0)
+        {
+            if (text.Length > 0)
+            {
+                _ = text.Append(' ');
+            }
+
+            _ = text.Append(leaf.Text);
+        }
+
+        for (NodeHandle child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            TextUnder(tree, icons, child, text);
+        }
     }
 
     // Hides the tooltip shown for a node, if one is (a hold button pressed by Space, design §13.1, "The tooltip's mechanism").
@@ -114,6 +203,9 @@ public static partial class Primitive
         public TooltipState? Shown { get; set; }
 
         public long? LastClose { get; set; }
+
+        // The anchors of the window's tooltips, each with the number of tooltips it holds.
+        public Dictionary<NodeHandle, int> Anchors { get; } = [];
     }
 
     // One tooltip: its popup, transient (design §7.3, "Nesting"), and the one timer that waits to show it, to hide it, or for a long
@@ -130,6 +222,7 @@ public static partial class Primitive
         private readonly Func<Element> _content;
         private readonly Func<Element, Element>? _frame;
         private readonly TooltipOptions _options;
+        private readonly IReadOnlySignal<bool>? _when;
         private readonly Signal<bool> _open = Signal.Create(false);
         private readonly PopupBlock _block;
         private readonly TooltipWindow _window;
@@ -144,14 +237,23 @@ public static partial class Primitive
         private Vector2 _pointer;
         private Vector2 _pressedAt;
 
-        public TooltipState(UiTree tree, NodeHandle anchor, Func<Element> content, Func<Element, Element>? frame, TooltipOptions options)
+        public TooltipState(
+            UiTree tree,
+            NodeHandle anchor,
+            Func<Element> content,
+            Func<Element, Element>? frame,
+            TooltipOptions options,
+            IReadOnlySignal<bool>? when
+        )
         {
             _tree = tree;
             _anchor = anchor;
             _content = content;
             _frame = frame;
             _options = options;
+            _when = when;
             _window = Tooltips.GetValue(tree, static _ => new TooltipWindow());
+            _window.Anchors[anchor] = _window.Anchors.GetValueOrDefault(anchor) + 1;
             _block = PopupBlock.Create(tree, anchor, _open, Render, new PopupOptions { IsTooltip = true, Motion = options.Motion });
 
             // The popup closes itself too (a press outside, Esc, a scroll, another popup opening): it writes false to the signal.
@@ -163,9 +265,33 @@ public static partial class Primitive
                 }
             });
 
+            if (when is not null)
+            {
+                _ = Effect.Create(() =>
+                {
+                    if (!when.Get())
+                    {
+                        Hide();
+                    }
+                    else if (_overAnchor && !_open.Peek() && _waiting != Waiting.Show)
+                    {
+                        Wait(Waiting.Show, _options.ShowDelay);
+                    }
+                });
+            }
+
             // A tick the timer posted before it was disposed finds nothing to wait for.
             Scope.OnCleanup(() =>
             {
+                if (_window.Anchors.GetValueOrDefault(_anchor) <= 1)
+                {
+                    _ = _window.Anchors.Remove(_anchor);
+                }
+                else
+                {
+                    _window.Anchors[_anchor]--;
+                }
+
                 _waiting = Waiting.None;
                 _timer?.Dispose();
                 _timer = null;
@@ -245,11 +371,16 @@ public static partial class Primitive
         }
 
         // Any press hides the tooltip; a touch's or a pen's starts a long press, unless it holds a hold button, whose own press it is
-        // (design §13.1, "The tooltip's mechanism").
+        // (design §13.1, "The tooltip's mechanism"), or its long press opens a context menu, which shows alone (design §7, "Gestures",
+        // decision 16).
         public void Down(in PointerEvent e)
         {
             Hide();
-            if (e.PointerType is PointerType.Touch or PointerType.Pen && !UnderHoldButton(_tree, e.TargetNode, _anchor))
+            if (
+                e.PointerType is PointerType.Touch or PointerType.Pen
+                && !UnderHoldButton(_tree, e.TargetNode, _anchor)
+                && !UnderContextMenu(_tree, e.TargetNode)
+            )
             {
                 _pressing = true;
                 _pressedAt = e.Position;
@@ -318,7 +449,7 @@ public static partial class Primitive
         private bool Show(Vector2 at)
         {
             Stop(_waiting);
-            if (IsHeldHoldButton(_tree, _anchor))
+            if (IsHeldHoldButton(_tree, _anchor) || !Allowed())
             {
                 return false;
             }
@@ -333,6 +464,27 @@ public static partial class Primitive
             _window.Shown = this;
             _open.Set(true);
             return true;
+        }
+
+        // Whether the value the tooltip shows under allows it, read without tracking: a timer's tick or a handler may run inside
+        // an effect that would take the read as its own.
+        private bool Allowed()
+        {
+            if (_when is null)
+            {
+                return true;
+            }
+
+            Computation? running = ReactiveRuntime.Current;
+            ReactiveRuntime.Current = null;
+            try
+            {
+                return _when.Get();
+            }
+            finally
+            {
+                ReactiveRuntime.Current = running;
+            }
         }
 
         public void Hide()
@@ -410,7 +562,7 @@ public static partial class Primitive
         // A callback posted before this wait started finds time left, and waits for it.
         private void Elapsed()
         {
-            if (_waiting != Waiting.None && _dueAt - Now is { Ticks: > 0 } left)
+            if (_waiting != Waiting.None && TimerWait.Left(_dueAt, Now) is { } left)
             {
                 Wait(_waiting, left);
                 return;
