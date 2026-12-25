@@ -182,10 +182,80 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
             Assert.Equal(1, emptied);
         });
 
+    /// <summary>
+    /// The developer tools are told of each window of the app that opened, and when it closed; not of a window that closed while it
+    /// opened (design §12.6 and §6.0.1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Tools that record what they are told. A host with no OS window, whose window closes at the given point of its opening.
+    ///
+    /// Steps:
+    /// - Run an app that opens a window, and in its loop a second one; then ask the first to close, and the second.
+    ///
+    /// Expected:
+    /// - Windows that stay: each opened in turn, then each closed in turn, between the start and the end. Windows that close while they
+    ///   open: the start and the end alone.
+    /// </remarks>
+    /// <param name="at">When a window closes by itself.</param>
+    /// <param name="expected">What the tools are told.</param>
+    [Theory]
+    [InlineData("never", "started, opened 1, opened 2, closed 1, closed 2, ended")]
+    [InlineData("root mounted", "started, ended")]
+    public void Run_TellsTheDeveloperToolsOfEachWindow(string at, string expected) =>
+        ui.Invoke(() =>
+        {
+            var host = new ClosingHost(at);
+            var tools = new RecordingTools();
+            host.InLoop = () =>
+            {
+                WindowCore first = host.Window!.Core;
+                _ = XylemApp.OpenWindow(Box, new WindowOptions("Second", 100, 80));
+                WindowCore second = host.Window!.Core;
+                Assert.True(first.CloseRequested());
+                Assert.True(second.CloseRequested());
+            };
+            Func<IPlatformApp>? registered = PlatformHostRegistry.Factory;
+            IDevToolsHost? before = DevToolsSupport.Host;
+            PlatformHostRegistry.Factory = () => host;
+            DevToolsSupport.Host = tools;
+            try
+            {
+                Assert.Equal(0, XylemApp.Run(Box, new WindowOptions("First", 100, 80)));
+            }
+            finally
+            {
+                DevToolsSupport.Host = before;
+                PlatformHostRegistry.Factory = registered;
+            }
+
+            Assert.Equal(expected, string.Join(", ", tools.Log));
+        });
+
     private static unsafe void EmptyMessageQueue()
     {
         MSG message;
         while (PeekMessageW(&message, HWND.NULL, 0, 0, PM.PM_REMOVE)) { }
+    }
+
+    // Tools that number the windows they are told of, from 1.
+    private sealed class RecordingTools : IDevToolsHost
+    {
+        private readonly List<WindowCore> _windows = [];
+
+        public List<string> Log { get; } = [];
+
+        public void RunStarted(UiDispatcher dispatcher) => Log.Add("started");
+
+        public void WindowOpened(WindowCore core)
+        {
+            _windows.Add(core);
+            Log.Add("opened " + _windows.Count);
+        }
+
+        public void WindowClosed(WindowCore core) => Log.Add("closed " + (_windows.IndexOf(core) + 1));
+
+        public void RunEnded() => Log.Add("ended");
     }
 
     // A host with no OS: its loop does not wait, unless the test gives it one.

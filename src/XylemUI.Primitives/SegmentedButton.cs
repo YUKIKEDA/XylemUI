@@ -149,6 +149,13 @@ public static partial class Primitive
             Element row = Row(items);
             _tree.SetPartAccessibility(row.Node, IsRadioGroup ? Roles.RadioGroup(SemanticsOrientation.Horizontal) : Roles.HorizontalToolbar);
             _ = Effect.Create(Show);
+
+            // The toggle buttons of a toolbar are no set.
+            if (IsRadioGroup)
+            {
+                TrackPlaces(_tree, row.Node);
+            }
+
             return row.PartKeyContext(PrimitiveKeyBindings.SegmentedButtonContext).OnActionsOf<SegmentedButtonAction>(Act);
         }
 

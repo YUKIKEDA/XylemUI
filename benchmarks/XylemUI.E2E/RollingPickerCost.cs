@@ -4,6 +4,7 @@ using Todo;
 using XylemUI.Platform.Windows;
 using XylemUI.Primitives;
 using XylemUI.Text;
+using XylemUI.Theme.Fluent;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
@@ -16,7 +17,9 @@ namespace XylemUI.E2E;
 // field opens the popup and Esc closes it; with it open, in each column in turn, Up and Down move the column one row, which moves its
 // rows round the ring and the selection, and the wheel over it moves it by a notch (100) or by deltas added up (50); in the columns
 // that loop, a jump of the scroll position near either end (as a long fling's) moves it back to the middle by whole rings, which moves
-// every row. Each is timed in four stages: the input, the materialization and the layout pass, the accessibility tree's update (with
+// every row. The pickers are the ones with no look, whose columns take their width from their items, and then the Fluent ones under a
+// light theme, whose columns have a width of their own (row B14); the first opening of each is reported alone, and so is a run of Up in
+// the year column through years that were not shown before (new). Each is timed in four stages: the input, the materialization and the layout pass, the accessibility tree's update (with
 // --a11y-tree, the tree alone, handed to no adapter, as the form scene), and the rest of the frame, with the bytes each stage
 // allocates. A step that does not move the column's position, a column that no wheel moves, a jump that is not moved back, and an
 // opening that does not focus the column, throw (a wheel at the end of a column that does not loop moves nothing, as at AM).
@@ -25,14 +28,26 @@ internal static class RollingPickerCost
     private const int Samples = 31;
     private const int Steps = 101;
 
+    // Fewer than the 100 years before today's, and more than the rows that show.
+    private const int NewSteps = 61;
+
     public static int Run(bool a11yTree)
     {
         UiThread.Initialize();
         using var report = new Report(a11yTree ? "rollingpicker-a11y-tree" : "rollingpicker");
         report.Number("todo_items", 200);
-        foreach ((bool time, string name) in new[] { (false, "date_"), (true, "time_") })
+        foreach (
+            (bool time, bool fluent, string name) in new[]
+            {
+                (false, false, "date_"),
+                (true, false, "time_"),
+                (false, true, "fluent_date_"),
+                (true, true, "fluent_time_"),
+            }
+        )
         {
-            using var scene = new PickerScene(time, a11yTree);
+            using var scene = new PickerScene(time, fluent, a11yTree);
+            var first = new Stages(1);
             var open = new Stages(Samples);
             var close = new Stages(Samples);
             int withGc = 0;
@@ -42,6 +57,11 @@ internal static class RollingPickerCost
                 Stage o = scene.Time(XylemUI.Key.F4, PickerScene.Kind.Opens);
                 bool collected = GC.CollectionCount(0) != collections;
                 Stage c = scene.Time(XylemUI.Key.Escape, PickerScene.Kind.Closes);
+                if (i == -3)
+                {
+                    first.Add(0, o);
+                }
+
                 if (i >= 0)
                 {
                     open.Add(i, o);
@@ -50,6 +70,7 @@ internal static class RollingPickerCost
                 }
             }
 
+            first.Write(report, name + "first_open_");
             open.Write(report, name + "open_");
             close.Write(report, name + "close_");
             report.Number(name + "open_frames_with_gen0_gc", withGc);
@@ -121,6 +142,16 @@ internal static class RollingPickerCost
                 }
 
                 report.Number(prefix + "rows", scene.ColumnRows);
+                if (!time && column == 2)
+                {
+                    var fresh = new Stages(NewSteps);
+                    for (int i = 0; i < NewSteps; i++)
+                    {
+                        fresh.Add(i, scene.Time(XylemUI.Key.Up, PickerScene.Kind.Steps));
+                    }
+
+                    fresh.Write(report, prefix + "new_");
+                }
             }
 
             _ = scene.Time(XylemUI.Key.Escape, PickerScene.Kind.Closes);
@@ -206,7 +237,7 @@ internal static class RollingPickerCost
         private readonly bool _a11y;
         private readonly NodeHandle _field;
 
-        public PickerScene(bool time, bool a11y)
+        public PickerScene(bool time, bool fluent, bool a11y)
         {
             _a11y = a11y;
             _tree = new UiTree(new TextContext(_fonts));
@@ -226,13 +257,21 @@ internal static class RollingPickerCost
 
                     Element Window()
                     {
-                        Element picker = time
-                            ? TimePicker(Signal.Create<TimeOnly?>(new TimeOnly(13, 5)))
-                            : DatePicker(Signal.Create<DateOnly?>(new DateOnly(2026, 6, 15)));
+                        Signal<TimeOnly?> at = Signal.Create<TimeOnly?>(new TimeOnly(13, 5));
+                        Signal<DateOnly?> on = Signal.Create<DateOnly?>(new DateOnly(2026, 6, 15));
+                        Element picker = (time, fluent) switch
+                        {
+                            (true, true) => Fluent.TimePicker(at),
+                            (true, false) => TimePicker(at),
+                            (false, true) => Fluent.DatePicker(on),
+                            _ => DatePicker(on),
+                        };
                         return Column(picker, TodoApp.Todo(model));
                     }
 
-                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), Window).Node);
+                    Signal<FluentTheme> theme = Signal.Create(FluentTheme.Create(ThemeVariant.Light, Density.Standard, null));
+                    Element Themed() => fluent ? FluentTheme.Current.Provide(theme, Window) : Window();
+                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), Themed).Node);
                 });
             }
             finally

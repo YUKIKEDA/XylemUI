@@ -1,0 +1,236 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
+
+namespace XylemUI;
+
+/// <summary>
+/// A shape of lines and curves, in logical pixels (design §5.0, "The API of paths"). <see cref="PathBuilder.Build"/> and
+/// <see cref="Parse"/> make one that does not change, which a style makes once and keeps, and which any thread may read. The
+/// constructor makes one that <see cref="PathBuilder.BuildInto"/> writes again, for a shape that changes each frame.
+/// </summary>
+/// <remarks>
+/// A shape made with the constructor is used by one thread at a time. Writing it again changes it everywhere it is used, so two
+/// things that move apart have a shape each.
+/// </remarks>
+public sealed class PathGeometry
+{
+    private readonly bool _isRewritable;
+    private PathVerb[] _verbs;
+    private Vector2[] _points;
+    private int _verbCount;
+    private int _pointCount;
+    private PathLines? _lines;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="PathGeometry"/> class: an empty shape that
+    /// <see cref="PathBuilder.BuildInto"/> gives its contents, as often as they change.
+    /// </summary>
+    public PathGeometry()
+    {
+        _isRewritable = true;
+        _verbs = [];
+        _points = [];
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="PathGeometry"/> class that does not change.
+    /// </summary>
+    /// <param name="verbs">The commands, copied.</param>
+    /// <param name="points">The points of the commands, copied.</param>
+    /// <param name="fillRule">The fill rule.</param>
+    internal PathGeometry(ReadOnlySpan<PathVerb> verbs, ReadOnlySpan<Vector2> points, FillRule fillRule)
+    {
+        _verbs = verbs.ToArray();
+        _points = points.ToArray();
+        _verbCount = verbs.Length;
+        _pointCount = points.Length;
+        FillRule = fillRule;
+    }
+
+    /// <summary>
+    /// Gets which points are inside where the shape overlaps itself.
+    /// </summary>
+    public FillRule FillRule { get; private set; }
+
+    /// <summary>
+    /// Gets the sum of the lengths of all the contours. A closed contour counts the line that closes it.
+    /// </summary>
+    public float Length => (float)Lines().Length;
+
+    /// <summary>
+    /// Gets the number that each <see cref="PathBuilder.BuildInto"/> raises, so that what is computed from the shape is computed
+    /// again only then.
+    /// </summary>
+    internal int Version { get; private set; }
+
+    /// <summary>
+    /// Gets the commands. Each contour starts with <see cref="PathVerb.Move"/>.
+    /// </summary>
+    internal ReadOnlySpan<PathVerb> Verbs => _verbs.AsSpan(0, _verbCount);
+
+    /// <summary>
+    /// Gets the points of the commands.
+    /// </summary>
+    internal ReadOnlySpan<Vector2> Points => _points.AsSpan(0, _pointCount);
+
+    /// <summary>
+    /// Makes a shape from SVG path data, the text of the <c>d</c> attribute of SVG's <c>path</c>.
+    /// </summary>
+    /// <param name="svgPathData">
+    /// The commands <c>M L H V C S Q T A Z</c>, in capitals for absolute points and in small letters for relative ones, with numbers
+    /// written with <c>.</c> in every culture. An empty text is an empty shape.
+    /// </param>
+    /// <param name="fillRule">Which points are inside where the shape overlaps itself.</param>
+    /// <returns>The shape, which does not change.</returns>
+    /// <exception cref="FormatException">The text is not path data; the message gives the position of the error.</exception>
+    public static PathGeometry Parse(ReadOnlySpan<char> svgPathData, FillRule fillRule = FillRule.NonZero)
+    {
+        var builder = new PathBuilder();
+        int error = SvgPathReader.Read(svgPathData, builder);
+        if (error >= 0)
+        {
+            ThrowHelper.ThrowNotPathData(error);
+        }
+
+        return builder.Build(fillRule);
+    }
+
+    /// <summary>
+    /// Makes a shape from SVG path data, as <see cref="Parse"/> does, and returns <see langword="false"/> where that throws.
+    /// </summary>
+    /// <param name="svgPathData">The path data.</param>
+    /// <param name="fillRule">Which points are inside where the shape overlaps itself.</param>
+    /// <param name="path">The shape, which does not change, or <see langword="null"/> when the text is not path data.</param>
+    /// <returns>Whether the text is path data.</returns>
+    public static bool TryParse(ReadOnlySpan<char> svgPathData, FillRule fillRule, [NotNullWhen(true)] out PathGeometry? path)
+    {
+        var builder = new PathBuilder();
+        path = SvgPathReader.Read(svgPathData, builder) < 0 ? builder.Build(fillRule) : null;
+        return path is not null;
+    }
+
+    /// <summary>
+    /// Returns whether a point is inside the shape, by its <see cref="FillRule"/>, or on one of its edges. An open contour counts as
+    /// closed by a straight line to its start.
+    /// </summary>
+    /// <param name="point">The point, in the coordinates of the shape.</param>
+    /// <returns><see langword="true"/> when the point is inside; <see langword="false"/> for every point of an empty shape.</returns>
+    public bool FillContains(Vector2 point) => Lines().FillContains(point, FillRule);
+
+    /// <summary>
+    /// Finds the point at a distance along the shape, and the way the shape goes there. After the end of a contour comes the start of
+    /// the next.
+    /// </summary>
+    /// <param name="distance">The distance from the start of the first contour, 0 to <see cref="Length"/>.</param>
+    /// <param name="point">The point.</param>
+    /// <param name="direction">
+    /// The way the shape goes, of length 1; at a corner, the way of the line after it. For a shape of a single point, to the right.
+    /// </param>
+    /// <returns>
+    /// <see langword="false"/> when the shape is empty, or the distance is less than 0, more than <see cref="Length"/>, or not a number.
+    /// </returns>
+    public bool TryGetPoint(float distance, out Vector2 point, out Vector2 direction)
+    {
+        PathLines lines = Lines();
+
+        // Compared with the rounded length, so that Length itself is in the range.
+        if (_pointCount == 0 || !(distance >= 0 && distance <= (float)lines.Length))
+        {
+            point = default;
+            direction = default;
+            return false;
+        }
+
+        if (!lines.TryFind(distance, out PathLine line, out double part))
+        {
+            point = _points[0];
+            direction = Vector2.UnitX;
+            return true;
+        }
+
+        direction = default;
+        if (line.Degree == 1)
+        {
+            point = Vector2.Lerp(line.From, line.To, (float)part);
+        }
+        else
+        {
+            float t = float.Lerp(line.FromT, line.ToT, (float)part);
+            ReadOnlySpan<Vector2> curve = _points.AsSpan(line.Start, line.Degree + 1);
+            if (line.Degree == 2)
+            {
+                point = PathCurve.QuadAt(curve, t);
+                direction = PathCurve.QuadDirection(curve, t);
+            }
+            else
+            {
+                point = PathCurve.CubicAt(curve, t);
+                direction = PathCurve.CubicDirection(curve, t);
+            }
+        }
+
+        // A curve stops where a control point is on its end; the short line there still has a direction.
+        if (direction == default)
+        {
+            direction = line.To - line.From;
+        }
+
+        direction = Normalize(direction);
+        return true;
+    }
+
+    /// <summary>
+    /// Replaces the contents of a shape made with the constructor, in the arrays of the last call when they are large enough.
+    /// </summary>
+    /// <param name="verbs">The commands, copied.</param>
+    /// <param name="points">The points of the commands, copied.</param>
+    /// <param name="fillRule">The fill rule.</param>
+    /// <exception cref="InvalidOperationException">The shape does not change.</exception>
+    internal void Set(ReadOnlySpan<PathVerb> verbs, ReadOnlySpan<Vector2> points, FillRule fillRule)
+    {
+        if (!_isRewritable)
+        {
+            ThrowHelper.ThrowPathDoesNotChange();
+        }
+
+        Copy(verbs, ref _verbs);
+        Copy(points, ref _points);
+        _verbCount = verbs.Length;
+        _pointCount = points.Length;
+        FillRule = fillRule;
+        Version++;
+    }
+
+    private static void Copy<T>(ReadOnlySpan<T> from, ref T[] to)
+    {
+        if (to.Length < from.Length)
+        {
+            to = new T[Math.Max(from.Length, to.Length * 2)];
+        }
+
+        from.CopyTo(to);
+    }
+
+    // Vector2.Normalize squares the components in float, which is 0 or infinite for a very small or very large direction.
+    private static Vector2 Normalize(Vector2 direction)
+    {
+        double length = Math.Sqrt(((double)direction.X * direction.X) + ((double)direction.Y * direction.Y));
+        return new Vector2((float)(direction.X / length), (float)(direction.Y / length));
+    }
+
+    // Two threads that both read a shape for the first time each cut it, and one result stays: the lines of a shape that does not
+    // change are not written after another thread can see them.
+    private PathLines Lines()
+    {
+        PathLines? lines = Volatile.Read(ref _lines);
+        if (lines is not null && lines.Version == Version)
+        {
+            return lines;
+        }
+
+        lines ??= new PathLines();
+        lines.Set(Verbs, Points, Version);
+        Volatile.Write(ref _lines, lines);
+        return lines;
+    }
+}

@@ -292,9 +292,11 @@ public sealed partial class DisplayList
         if (_scopeDepth == scopes.Kinds.Length)
         {
             Array.Resize(ref scopes.Kinds, scopes.Kinds.Length * 2);
+            Array.Resize(ref scopes.Pushes, scopes.Kinds.Length);
             GrowthCount++;
         }
 
+        scopes.Pushes[_scopeDepth] = ++_pushes;
         scopes.Kinds[_scopeDepth++] = kind;
     }
 
@@ -571,8 +573,8 @@ public sealed partial class DisplayList
 
         Span<GlyphInstance> destination = ReserveGlyphs(glyphs.Length);
         glyphs.CopyTo(destination);
-        int dx = (int)MathF.Round(_shift.X);
-        int dy = (int)MathF.Round(_shift.Y);
+        int dx = (int)RoundToPixel(_shift.X);
+        int dy = (int)RoundToPixel(_shift.Y);
         if (dx != 0 || dy != 0)
         {
             foreach (ref GlyphInstance glyph in destination)

@@ -187,7 +187,7 @@ public sealed class HeadlessKeyboard
         bool handled = true;
         foreach (Rune rune in text.EnumerateRunes())
         {
-            if (rune.Value is < 0x20 or 0x7F)
+            if (!UsKeyboard.IsTyped(rune))
             {
                 continue;
             }
@@ -199,52 +199,10 @@ public sealed class HeadlessKeyboard
         return handled;
     }
 
-    // The character a letter, a digit key, the space bar, a symbol's key, or the keypad's add and subtract types on a US layout, with
-    // Shift or not; none for the other keys. Shift and a digit of the top row, whose symbol no test needs, gives none too.
-    private static Rune CharOf(Key key, bool shift)
-    {
-        if (key is >= Key.A and <= Key.Z)
-        {
-            char letter = (char)('a' + (key - Key.A));
-            return new Rune(shift ? char.ToUpperInvariant(letter) : letter);
-        }
-
-        // The space bar types a space with or without Shift, as ToUnicodeEx says for it (row KM1b: the keymap reads the character).
-        if (key == Key.Space)
-        {
-            return new Rune(' ');
-        }
-
-        if (key is >= Key.D0 and <= Key.D9)
-        {
-            return shift ? default : new Rune((char)('0' + (key - Key.D0)));
-        }
-
-        return key switch
-        {
-            Key.Add => new Rune('+'),
-            Key.Subtract => new Rune('-'),
-            _ => HeadlessKeyCharacters.Of(key, shift),
-        };
-    }
-
     private bool Send(KeyEventKind kind, Key key, KeyModifiers modifiers, bool isRepeat)
     {
         _window.VerifyOpen();
-        Rune typed = CharOf(key, (modifiers & KeyModifiers.Shift) != 0);
-
-        // With Control no key types a character, as ToUnicodeEx says; the keymap still reads the symbol (KeyInput.CharWithoutModifiers).
-        bool control = (modifiers & KeyModifiers.Control) != 0;
-        var input = new KeyInput(
-            kind,
-            key,
-            PhysicalKey.None,
-            control ? default : typed,
-            modifiers,
-            isRepeat,
-            _window.Time.Elapsed,
-            CharWithoutModifiers: control ? typed : default
-        );
+        KeyInput input = UsKeyboard.MakeKey(kind, key, modifiers, isRepeat, _window.Time.Elapsed);
         bool handled = _window.Input.Handle(input);
         _ = _window.DrainQueue();
         return handled;

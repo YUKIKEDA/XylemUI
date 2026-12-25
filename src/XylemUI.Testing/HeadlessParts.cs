@@ -101,6 +101,20 @@ internal sealed class HeadlessTarget(HeadlessRenderer? renderer) : IRenderTarget
         renderer?.Target.CaptureInto(list, image, clearColor, atlas, images);
 
     /// <inheritdoc/>
+    public Color[]? ReadBack(out int width, out int height)
+    {
+        width = 0;
+        height = 0;
+        return renderer?.Target.ReadBack(out width, out height);
+    }
+
+    /// <inheritdoc/>
+    public bool DroppedLastDraw => renderer?.Target.DroppedLastDraw ?? false;
+
+    /// <inheritdoc/>
+    public bool DroppedLastCapture => renderer?.Target.DroppedLastCapture ?? false;
+
+    /// <inheritdoc/>
     public void Present()
     {
         renderer?.Target.Present();

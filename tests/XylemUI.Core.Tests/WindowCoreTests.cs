@@ -690,8 +690,8 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
     ///
     /// Expected:
     /// - After connecting: the tree's key repeat is 500 ms and 50 ms.
-    /// - After the first notice: the tree reduces motion; its caret is 1 wide; its key repeat is still 500 ms and 50 ms; the
-    ///   effects recorded only ja and off.
+    /// - After the first notice: the tree reduces motion, and the effect of SystemMotion.IsReduced has recorded false, then true;
+    ///   its caret is 1 wide; its key repeat is still 500 ms and 50 ms; the other effects recorded only ja and off.
     /// - After the second: the caret is 3 wide; the key repeat is 1000 ms and 400 ms; the effects recorded ja then en, and off then
     ///   on, each once more.
     /// </remarks>
@@ -707,6 +707,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             KeyboardRepeat repeatAfterConnect = core.Tree.KeyboardRepeat;
             var locales = new List<string>();
             var forms = new List<bool>();
+            var motions = new List<bool>();
             core.Mount(
                 () =>
                 {
@@ -714,6 +715,8 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
                     IReadOnlySignal<bool> use24HourFormat = Localization.Use24HourFormat.Use();
                     _ = Effect.Create(() => locales.Add(locale.Get().ToLanguageTag()));
                     _ = Effect.Create(() => forms.Add(use24HourFormat.Get()));
+                    IReadOnlySignal<bool> reduced = SystemMotion.IsReduced.Use();
+                    _ = Effect.Create(() => motions.Add(reduced.Get()));
                     return Box();
                 },
                 null,
@@ -732,6 +735,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             bool reducedAfterFirst = core.Tree.Animations.ReduceMotion;
             float caretAfterFirst = core.Tree.TextEditing.CaretWidth;
             KeyboardRepeat repeatAfterFirst = core.Tree.KeyboardRepeat;
+            bool[] motionsAfterFirst = [.. motions];
             string[] localesAfterFirst = [.. locales];
             bool[] formsAfterFirst = [.. forms];
             settings.Tell(
@@ -752,6 +756,8 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             Assert.Equal(3f, core.Tree.TextEditing.CaretWidth);
             Assert.Equal(["ja", "en"], locales);
             Assert.Equal([false, true], forms);
+            Assert.Equal([false, true], motionsAfterFirst);
+            Assert.Equal([false, true], motions);
         });
 
     /// <summary>

@@ -1,3 +1,6 @@
+using System.Buffers;
+using System.Text;
+
 namespace XylemUI.Text.Unicode;
 
 /// <summary>
@@ -7,6 +10,9 @@ namespace XylemUI.Text.Unicode;
 /// </summary>
 internal static class Words
 {
+    // CR, LF, and Newline (U+000B, U+000C, U+0085, U+2028, U+2029): a word boundary follows each but a CR before an LF (WB3, WB3a).
+    private static readonly SearchValues<char> LineBreaks = SearchValues.Create("\n\v\f\r\u0085\u2028\u2029");
+
     /// <summary>
     /// Returns the next word boundary after a boundary.
     /// </summary>
@@ -78,8 +84,8 @@ internal static class Words
     /// Returns the word boundary before a position.
     /// </summary>
     /// <remarks>
-    /// It walks the boundaries from the text's start, so it takes time in proportion to the text before the position. A text field
-    /// asks once a key; the text of a field is short next to the time of a frame.
+    /// It walks the boundaries from the last line break before the position (WB3a: a boundary always follows CR, LF, and Newline,
+    /// but between CR and LF), so it takes time in proportion to the line before the position, not to the text (Issue #1190).
     /// </remarks>
     /// <param name="text">The text, in UTF-16.</param>
     /// <param name="index">The position, from 1 to the text's length.</param>
@@ -89,8 +95,30 @@ internal static class Words
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(index, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, text.Length);
-        int previous = 0;
-        for (int position = 0; position < index; )
+
+        // The last line break before the position, found with a vectorized search: the walk back reads each character once and
+        // fast, and only the walk forward from it reads the word break rules.
+        int from = 0;
+        for (int end = index - 1; end > 0; )
+        {
+            int k = text[..end].LastIndexOfAny(LineBreaks);
+            if (k < 0)
+            {
+                break;
+            }
+
+            // A CR before an LF is no boundary (WB3); the LF after it is outside the part searched only when the position follows it.
+            if (text[k] != '\r' || text[k + 1] != '\n')
+            {
+                from = k + 1;
+                break;
+            }
+
+            end = k;
+        }
+
+        int previous = from;
+        for (int position = from; position < index; )
         {
             previous = position;
             position = NextBoundary(text, position);
@@ -196,4 +224,23 @@ internal static class Words
 
     // MidNum | MidNumLetQ.
     private static bool IsMidNumber(WordBreak word) => word is WordBreak.MidNum or WordBreak.MidNumLet or WordBreak.Single_Quote;
+
+    /// <summary>
+    /// Returns whether a segment between two word boundaries is spaces and punctuation alone: a segment that a move by word passes
+    /// over, as Flutter's <c>moveByWordBoundary</c> does (<c>text_painter.dart</c> lines 228 to 268).
+    /// </summary>
+    /// <param name="segment">The segment, in UTF-16.</param>
+    /// <returns><see langword="true"/> when no code point of it is other than a space or punctuation.</returns>
+    public static bool IsSpaceOrPunctuation(ReadOnlySpan<char> segment)
+    {
+        foreach (Rune rune in segment.EnumerateRunes())
+        {
+            if (!Rune.IsWhiteSpace(rune) && !Rune.IsPunctuation(rune))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }

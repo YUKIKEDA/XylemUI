@@ -632,6 +632,51 @@ public sealed class AppWindowsTests
     }
 
     /// <summary>
+    /// A hidden window that an effect closes inside the frame of its picture gives no picture, and says so at once (design §12.6).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A second window, hidden, whose effect closes it when its box is laid out 60 wide.
+    ///
+    /// Steps:
+    /// - Make the box 60 wide, and ask for the window's picture.
+    ///
+    /// Expected:
+    /// - The window is closed, and the one answer has no pixels.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PictureOfAHiddenWindow_ThatClosesInItsFrame_AnswersWithNone()
+    {
+        Element box = default;
+        WindowHandle? opened = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(Box);
+        opened = XylemApp.OpenWindow(() =>
+        {
+            var size = new LayoutSizeState();
+            box = Box().Height(20).Width(50).LayoutSize(size);
+            Effect.Create(() =>
+            {
+                if (size.Size.Get().Width == 60)
+                {
+                    opened!.Close();
+                }
+            });
+            return Row(box);
+        });
+        _ = app.PumpAndSettle();
+        HeadlessWindow window = app.Windows[1];
+        window.SetVisible(false);
+        _ = box.Width(60);
+        var answers = new List<bool>();
+
+        window.Core.Frames.CaptureNextFrame((pixels, _, _) => answers.Add(pixels is not null));
+
+        Assert.False(opened.IsOpen);
+        Assert.Equal([false], answers);
+    }
+
+    /// <summary>
     /// Activating a window moves the keyboard: the focused node of the window that was active hears that it lost the focus first,
     /// then the node the other window remembered hears that it has it; and the keys go there.
     /// </summary>
@@ -749,6 +794,33 @@ public sealed class AppWindowsTests
     }
 
     /// <summary>
+    /// A handler of the app for a part's action registers the part's group of default rows and actions, as a node's handler does
+    /// (design §7, "アプリが受ける部品の動作").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app, and an action whose group counts its registrations, as the actions of a part register theirs.
+    ///
+    /// Steps:
+    /// - Read the count; add a handler of the action with <c>XylemApp.OnAction</c>.
+    ///
+    /// Expected:
+    /// - No registration before the handler, and one with it.
+    /// </remarks>
+    /// <returns>The test's task.</returns>
+    [UiFact]
+    public async Task OnAction_OfAPartsAction_RegistersThePartsGroup()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(Box);
+
+        int before = Grouped.Registrations;
+        XylemApp.OnAction((in ActionEvent<Grouped> _) => { });
+
+        Assert.Equal(0, before);
+        Assert.Equal(1, Grouped.Registrations);
+    }
+
+    /// <summary>
     /// Each window of the app is wrapped by the root wrapper and has its own surface.
     /// </summary>
     /// <remarks>
@@ -848,4 +920,11 @@ public sealed class AppWindowsTests
     }
 
     private sealed class Ping : IAction;
+
+    private sealed class Grouped : IAction
+    {
+        public static int Registrations { get; private set; }
+
+        static void IAction.RegisterGroup() => Registrations++;
+    }
 }

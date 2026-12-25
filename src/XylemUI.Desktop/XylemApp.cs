@@ -108,6 +108,12 @@ public static class XylemApp
             Func<Key, Rune>? keys = KeyCharacters.Use(platform.KeyCharacter);
             try
             {
+                // The developer tools the app enabled (design §12.6). A publish leaves these calls out (DevToolsSupport.IsSupported).
+                if (DevToolsSupport.IsSupported)
+                {
+                    DevToolsSupport.RunStarted(platform.Dispatcher);
+                }
+
                 using var text = new TextContext(platform.Fonts);
                 var host = new Host(platform, text);
 
@@ -131,6 +137,11 @@ public static class XylemApp
             }
             finally
             {
+                if (DevToolsSupport.IsSupported)
+                {
+                    DevToolsSupport.Host?.RunEnded();
+                }
+
                 _ = KeyCharacters.Use(keys);
             }
         }
@@ -333,8 +344,19 @@ public static class XylemApp
     {
         private bool _loopRuns;
 
-        public WindowCore OpenWindow(Func<Element> root, WindowOptions? options) =>
-            XylemApp.OpenWindow(platform, text, root, options ?? new WindowOptions(), show: true);
+        public WindowCore OpenWindow(Func<Element> root, WindowOptions? options)
+        {
+            WindowCore core = XylemApp.OpenWindow(platform, text, root, options ?? new WindowOptions(), show: true);
+
+            // The developer tools list every window of the app; they are not told of one that closed while it opened.
+            if (DevToolsSupport.IsSupported && !core.IsClosed)
+            {
+                DevToolsSupport.Host?.WindowOpened(core);
+                core.Closed += (_, _) => DevToolsSupport.Host?.WindowClosed(core);
+            }
+
+            return core;
+        }
 
         public void Quit(int exitCode)
         {

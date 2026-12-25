@@ -650,7 +650,11 @@ public sealed unsafe partial class Win32Window : IDisposable
     // tree draws its title bar has no top edge, as WM_NCCALCSIZE gives it (design §6.0.2, "クライアント領域の大きさ").
     private void ResizeClient(HWND hwnd, float width, float height)
     {
-        var frame = new RECT { right = (int)MathF.Round(width * ScaleFactor), bottom = (int)MathF.Round(height * ScaleFactor) };
+        var frame = new RECT
+        {
+            right = (int)DisplayList.RoundToPixel(width * ScaleFactor),
+            bottom = (int)DisplayList.RoundToPixel(height * ScaleFactor),
+        };
         if (AdjustWindowRectExForDpi(&frame, Style, BOOL.FALSE, 0, GetDpiForWindow(hwnd)) == BOOL.FALSE)
         {
             throw new Win32Exception(Marshal.GetLastSystemError());

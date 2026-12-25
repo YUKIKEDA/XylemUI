@@ -34,11 +34,20 @@ internal sealed unsafe class GpuFrameTimer : IDisposable
     public GpuFrameTimer(ID3D11Device* device, ID3D11DeviceContext* context)
     {
         _context = context;
-        for (int i = 0; i < Slots; i++)
+        try
         {
-            _disjoint[i] = CreateQuery(device, D3D11_QUERY_TIMESTAMP_DISJOINT);
-            _start[i] = CreateQuery(device, D3D11_QUERY_TIMESTAMP);
-            _end[i] = CreateQuery(device, D3D11_QUERY_TIMESTAMP);
+            for (int i = 0; i < Slots; i++)
+            {
+                _disjoint[i] = CreateQuery(device, D3D11_QUERY_TIMESTAMP_DISJOINT);
+                _start[i] = CreateQuery(device, D3D11_QUERY_TIMESTAMP);
+                _end[i] = CreateQuery(device, D3D11_QUERY_TIMESTAMP);
+            }
+        }
+        catch
+        {
+            // The queries made are released before the failure goes on: the caller gets no timer to dispose (Issue #1157).
+            Dispose();
+            throw;
         }
     }
 
@@ -132,12 +141,14 @@ internal sealed unsafe class GpuFrameTimer : IDisposable
             Release(_disjoint[i]);
             Release(_start[i]);
             Release(_end[i]);
+            (_disjoint[i], _start[i], _end[i]) = (0, 0, 0);
         }
     }
 
     private static nint CreateQuery(ID3D11Device* device, D3D11_QUERY kind)
     {
         var description = new D3D11_QUERY_DESC { Query = kind };
+        CreationFaults.ThrowIfAsked(FaultedObject.Query);
         ID3D11Query* query;
         HResults.ThrowIfFailed(device->CreateQuery(&description, &query), "ID3D11Device::CreateQuery");
         return (nint)query;

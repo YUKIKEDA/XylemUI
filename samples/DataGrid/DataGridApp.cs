@@ -1,0 +1,59 @@
+using XylemUI;
+using XylemUI.Primitives;
+using XylemUI.Theme.Fluent;
+using static XylemUI.Elements;
+
+namespace DataGrid;
+
+/// <summary>
+/// The app of the check of row DG1's data grid with a screen reader (design §13.1, "編集できる表", "キーボードのフォーカス"): a grid of
+/// four files with the columns Name, Kind, and Size, so that what a screen reader reads at each move of the current cell can be
+/// compared with the cells. The grid is the Fluent one, whose current cell draws the focus ring: the check reads its roles and its
+/// focus, which the look does not change.
+/// </summary>
+public static class DataGridApp
+{
+    // The rows: a file's name, its kind, and its size.
+    private static readonly FileRow[] Rows =
+    [
+        new("notes.txt", "Text", "4 KB"),
+        new("photo.png", "Image", "2 MB"),
+        new("Reports", "Folder", "1 KB"),
+        new("song.mp3", "Audio", "5 MB"),
+    ];
+
+    /// <summary>
+    /// Makes the root: the grid of the files.
+    /// </summary>
+    /// <returns>The column.</returns>
+    public static Element Root() => Column(Files(new SelectionModel<string>(SelectionMode.Single)).Width(420).Height(200)).Padding(24);
+
+    /// <summary>
+    /// Makes the grid of the files: a header and a cell of text in each column, 140 wide.
+    /// </summary>
+    /// <param name="selection">The selection of the rows, by the files' names.</param>
+    /// <returns>The grid.</returns>
+    public static Element Files(SelectionModel<string> selection) =>
+        Fluent.DataGrid(
+            Signal.Create<IReadOnlyList<FileRow>>(Rows),
+            static file => file.Name,
+            Signal.Create<IReadOnlyList<TableColumn<FileRow, string>>>([
+                TextColumn("Name", static file => file.Name),
+                TextColumn("Kind", static file => file.Kind),
+                TextColumn("Size", static file => file.Size),
+            ]),
+            selection
+        );
+
+    // A column of text from a file, under a header of the column's key.
+    private static TableColumn<FileRow, string> TextColumn(string key, Func<FileRow, string> text) =>
+        new(key, () => Text(key), item => Text(() => text(item.Get())), Signal.Create(ColumnWidth.Fixed(140)));
+
+    /// <summary>
+    /// A row of the grid: a file.
+    /// </summary>
+    /// <param name="Name">The file's name, the row's key.</param>
+    /// <param name="Kind">The file's kind.</param>
+    /// <param name="Size">The file's size.</param>
+    public sealed record FileRow(string Name, string Kind, string Size);
+}

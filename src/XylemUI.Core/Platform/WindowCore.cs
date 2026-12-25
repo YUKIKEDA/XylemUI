@@ -31,6 +31,7 @@ internal sealed class WindowCore : IDisposable
     private IFrameScheduler? _scheduler;
     private WindowLocale? _locale;
     private WindowAppearance? _appearance;
+    private Signal<bool>? _motion;
     private ScopeHandle _rootScope;
     private bool _firstFrameWaits;
     private bool _disposed;
@@ -65,6 +66,7 @@ internal sealed class WindowCore : IDisposable
         _launcher = launcher;
         Tree = new UiTree(text) { Clipboard = clipboard };
         RootNode = Tree.CreateNode(new LayoutStyle());
+        Tree.WindowRoot = RootNode;
     }
 
     /// <summary>
@@ -263,6 +265,8 @@ internal sealed class WindowCore : IDisposable
         var locale = new WindowLocale(_supportedLocales, _resolveLocale, _settings.UiLanguages, _settings.Use24HourFormat);
         _locale = locale;
         _appearance = windowAppearance;
+        Signal<bool> motion = Signal.Create(_settings.ReducesMotion);
+        _motion = motion;
         Func<Element> guarded = () => BuildRoot(root, scopeName);
         Func<Element> wrapped = wrapper is null ? guarded : () => Wrap(wrapper, guarded);
         ILauncher? launcher = _launcher;
@@ -271,6 +275,12 @@ internal sealed class WindowCore : IDisposable
         UiTree.Current = Tree;
         try
         {
+            // The root's scope is keyed by the window's serial number (design §2.13, the table of scope keys).
+            if (KeptSignals.IsActive)
+            {
+                HotReloadKeys.NextIsWindow(HotReloadKeys.TakeWindowSerial());
+            }
+
             // Under the app's root wherever the window was opened from: under a button's handler, the window would go when the part
             // that has the button is made again (design §6.0.1, "Scope の持ち主とアプリの根").
             // One batch around the scope: each signal the root writes would otherwise run every effect made before it, which grows
@@ -283,7 +293,9 @@ internal sealed class WindowCore : IDisposable
                     {
                         Element content = locale.Provide(Tree, () =>
                             windowAppearance.Provide(() =>
-                                WindowSurface.Current.Provide(Surface, () => WindowControls.Current.Provide(Controls, body))
+                                WindowSurface.Current.Provide(Surface, () =>
+                                    WindowControls.Current.Provide(Controls, () => SystemMotion.IsReduced.Provide(motion, body))
+                                )
                             )
                         );
                         if (!ReferenceEquals(content.Tree, Tree))
@@ -572,7 +584,7 @@ internal sealed class WindowCore : IDisposable
             // The OS's window may stay a moment longer (AppCore.CloseNow): it gives the tree nothing more, and a frame of the window
             // that runs now presents nothing, so the window keeps its last picture.
             _window.Detach();
-            Frames?.SetVisible(false);
+            Frames?.Close();
         }
 
         DisposeRoot();
@@ -591,6 +603,7 @@ internal sealed class WindowCore : IDisposable
             try
             {
                 Tree.Animations.ReduceMotion = _settings.ReducesMotion;
+                _motion?.Set(_settings.ReducesMotion);
             }
             catch (Exception motionError)
             {

@@ -82,6 +82,7 @@ internal sealed partial class WindowInput
         frames.Input = this;
         tree.Popups.ModalOpened = ReleaseCapturesBehind;
         tree.HoldsPointer = HoldsPointerIn;
+        tree.ForgetPress = ForgetPressIn;
         tree.Actions.Fallback = RunCoreAction;
         tree.Focus.KeyCaptureChanged = ForgetKeys;
         tree.Actions.FallbackCan = CanRunCoreAction;
@@ -642,6 +643,7 @@ internal sealed partial class WindowInput
         }
 
         Route(PointerEventKind.Down, target, input, bubbleOnly: false);
+        ArmLongPress(pointer, input, target);
     }
 
     private void Up(PointerState pointer, in PointerInput input)
@@ -651,6 +653,7 @@ internal sealed partial class WindowInput
         // The drop goes before the release's route, to the capture's source (design §7, "Drag and drop").
         DragUp(input);
         Route(PointerEventKind.Up, Target(pointer), input, bubbleOnly: false);
+        LongPressUp(pointer, input);
         if (input.Button == PointerButton.Left)
         {
             ClearPressed(pointer);
@@ -729,6 +732,7 @@ internal sealed partial class WindowInput
     private void CaptureLost(PointerState pointer, in PointerInput input)
     {
         CancelDrag(input.PointerId);
+        EndLongPress(input.PointerId);
         if (pointer.Drag is not null)
         {
             EndDrag(pointer, input, fling: false);
@@ -767,6 +771,19 @@ internal sealed partial class WindowInput
         }
 
         return _dragSession is { } drag && _tree.Nodes.IsAlive(drag.Source) && _tree.IsInSubtree(drag.Source, node);
+    }
+
+    // A press on the node or in its subtree shows no more and makes no click at its release; the pointer keeps its capture.
+    private void ForgetPressIn(NodeHandle node)
+    {
+        foreach (PointerState pointer in _pointers)
+        {
+            if (!pointer.ClickOrigin.IsNone && _tree.Nodes.IsAlive(pointer.ClickOrigin) && _tree.IsInSubtree(pointer.ClickOrigin, node))
+            {
+                pointer.ClickOrigin = default;
+                ClearPressed(pointer);
+            }
+        }
     }
 
     // The node a routed event starts from: the capture's while there is one, the node hit otherwise.
@@ -1766,6 +1783,29 @@ internal sealed partial class WindowInput
         }
 
         return _tree.Nodes.IsAlive(hit) && IsSelfOrDescendant(hit, target) ? hit : target;
+    }
+
+    /// <summary>
+    /// Returns the front node that takes the pointer at a point, as the last frame drew the window and its popups, disabled or not:
+    /// what a press there reaches, for the developer tools (design §12.6, <c>click</c>).
+    /// </summary>
+    /// <param name="x">The x, in the window's physical pixels.</param>
+    /// <param name="y">The y.</param>
+    /// <returns>The node; none where none takes the pointer.</returns>
+    internal NodeHandle FrontNodeAt(int x, int y)
+    {
+        NodeHandle hit = default;
+        if (_tree.Popups.Count > 0)
+        {
+            _ = FrontPopupAt(x, y, out hit);
+        }
+
+        if (hit.IsNone)
+        {
+            hit = _frames.List.HitTest(x, y);
+        }
+
+        return _tree.Nodes.IsAlive(hit) ? hit : default;
     }
 
     // The front node of the popups' lists at the position (design §7.3, "Hit testing"); none when no popup's region holds it.
