@@ -80,7 +80,8 @@ public sealed class DevToolsInputTests
         await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
         _ = await client.ReadAsync();
 
-        JsonElement reply = await client.AskAsync("""{"id":1,"command":"click","key":"close"}""");
+        // Off the UI thread, as the tool in its own process is: the end of the app holds that thread until the reply is read.
+        JsonElement reply = await Task.Run(() => client.AskAsync("""{"id":1,"command":"click","key":"close"}"""));
 
         JsonElement result = reply.GetProperty("result");
         Assert.Equal(1, result.GetProperty("window").GetInt32());
