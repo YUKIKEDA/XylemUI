@@ -186,6 +186,51 @@ public sealed class SubtreePicturesTests(UiThreadFixture ui)
             Assert.All(target.Paths, path => Assert.Equal(target.Paths[0], path));
         });
 
+    /// <summary>
+    /// Two pictures drawn in the same frames keep the shapes of both: the second does not let go what the first has drawn.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two boxes that draw ellipses with dashes, of different sizes, each in a picture.
+    ///
+    /// Steps:
+    /// - Draw both pictures in each of three frames.
+    ///
+    /// Expected:
+    /// - Two shapes are made in all: each picture holds the same object in every frame, and none was written again.
+    /// </remarks>
+    [Fact]
+    public void Capture_OfTwoPictures_KeepsTheShapesOfBoth() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(new LayoutStyle());
+            NodeHandle first = Box(tree, root, Fixed(50, 20));
+            NodeHandle second = Box(tree, root, Fixed(50, 20));
+            var dashed = new Stroke(new Paint(Red), 2, Dash: new Dash(5, 3));
+            tree.SetDraw(first, (context, _) => context.DrawEllipse(25, 10, 20, 8, dashed));
+            tree.SetDraw(second, (context, _) => context.DrawEllipse(25, 10, 16, 6, dashed));
+            var target = new CapturingTarget();
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            var frames = new WindowFrames(tree, root, target, atlas, new CountingScheduler(), Gray);
+            ImageHandle firstImage = tree.Images.Reserve(50, 20);
+            ImageHandle secondImage = tree.Images.Reserve(50, 20);
+            tree.Pictures.Add(
+                new Pictures(due: f =>
+                {
+                    f.Capture(first, firstImage, 1);
+                    f.Capture(second, secondImage, 1);
+                })
+            );
+
+            frames.Resize(new Size(200, 100), 1);
+            frames.RunFrame();
+            frames.RunFrame();
+
+            Assert.Equal(6, target.Paths.Count);
+            Assert.Equal(2, target.Paths.Distinct().Count());
+        });
+
     private sealed class Pictures(Action<WindowFrames> due, Action<WindowFrames>? live = null) : ISubtreePictures
     {
         public void DrawDue(WindowFrames frames) => due(frames);
