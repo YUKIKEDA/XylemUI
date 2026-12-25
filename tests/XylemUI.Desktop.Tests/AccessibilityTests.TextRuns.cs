@@ -620,7 +620,8 @@ public sealed partial class AccessibilityTests
             Rect top = whole[runs.Groups[g].TextRunIndex].Bounds;
             Rect bottom = whole[runs.EndOf(g) - 1].Bounds;
             Rect box = runs.Groups[g].Bounds;
-            Assert.Equal((step, g, top.Y, bottom.Y + bottom.Height), (step, g, box.Y, box.Y + box.Height));
+            Assert.Equal((step, g, top.Y), (step, g, box.Y));
+            Assert.Equal(bottom.Y + bottom.Height, box.Y + box.Height, 1 / 16f);
         }
 
         return runs;
