@@ -42,7 +42,7 @@ public sealed class ScaleMotionAtlasTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
             {
-                box = Box(Text(Words).FontSize(14)).Transition(NodeProperties.Transform, TimeSpan.FromMilliseconds(500));
+                box = Box(Elements.Text(Words).FontSize(14)).Transition(NodeProperties.Transform, TimeSpan.FromMilliseconds(500));
                 return Column(box);
             },
             new HeadlessOptions
@@ -66,7 +66,7 @@ public sealed class ScaleMotionAtlasTests
 
             if (i % 23 == 0)
             {
-                app.Tree.SetTransform(box.Node, Matrix3x2.CreateScale(i / 23 % 2 == 0 ? 0.875f : 1f));
+                app.Tree.SetTransform(box.Node, Matrix3x2.CreateScale((i / 23) % 2 == 0 ? 0.875f : 1f));
             }
 
             app.Pump(TimeSpan.FromMilliseconds(16));
@@ -117,10 +117,7 @@ public sealed class ScaleMotionAtlasTests
         Element fast = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
-                Column(
-                        Row(slow = Scaled(0.85f), Scaled(0.9f)).Gap(10),
-                        Row(fast = Scaled(1.25f), Scaled(1.3f)).Gap(10)
-                    )
+                Column(Row(slow = Scaled(0.85f), Scaled(0.9f)).Gap(10), Row(fast = Scaled(1.25f), Scaled(1.3f)).Gap(10))
                     .Gap(10)
                     .Padding(10)
                     .Background(Color.FromRgb(0xFFFFFF)),
@@ -146,5 +143,5 @@ public sealed class ScaleMotionAtlasTests
     private static int Pages(HeadlessApp app) => app.Atlas.GetPageCount(GlyphCoverage.Gray) + app.Atlas.GetPageCount(GlyphCoverage.Rgb);
 
     private static Element Scaled(float scale) =>
-        Box(Text(Words).FontSize(14).Foreground(Color.FromRgb(0x202020))).Width(190).Height(50).Transform(Matrix3x2.CreateScale(scale));
+        Box(Elements.Text(Words).FontSize(14).Foreground(Color.FromRgb(0x202020))).Width(190).Height(50).Transform(Matrix3x2.CreateScale(scale));
 }
