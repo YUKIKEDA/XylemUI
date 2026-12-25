@@ -324,8 +324,9 @@ public sealed class SampleSpeechTests
     ///
     /// Expected:
     /// - The progress is "Copying files" at 30%, and its error state is read after Error; the meter is "Disk use" at 40.
-    /// - Each info bar and toast is announced with its title and message when it opens; the info bar is a status bar with the
-    ///   buttons "Open folder" and Close (閉じる in ja). F6 into the toast with the action lands on its Close, and the next Tab on
+    /// - Each info bar and toast is announced with its title and message when it opens, and with its action if it has one ("Open
+    ///   folder", "Undo"); the name of its close button is not spoken on its own then (Issue #1935). The info bar is a status bar with
+    ///   the buttons "Open folder" and Close (閉じる in ja). F6 into the toast with the action lands on its Close, and the next Tab on
     ///   "Undo": the Fluent toast puts the close button at the end of its title, before the action, as Fluent v9's ToastTitle does
     ///   (the owner's decision of B1 of PR #1509).
     /// </remarks>
@@ -381,7 +382,10 @@ public sealed class SampleSpeechTests
         log.AssertSaid(meter, "Disk use プログレスバー 40%", "Disk use progress bar 40%");
         log.AssertSaid(showInfo, "Show info ボタン", "Show info button");
         log.AssertSaid(info, infoEnd, "Saved All files are on the disk.");
+        log.AssertSaid(info, infoEnd, "Open folder");
+        log.AssertNotSaidAlone(info, infoEnd, "閉じる", "Close");
         log.AssertSaid(offline, offlineEnd, "Offline Check the cable.");
+        log.AssertNotSaidAlone(offline, offlineEnd, "閉じる", "Close");
         log.AssertSaid(openFolder, "Saved All files are on the disk. ステータスバー", "Saved All files are on the disk. status bar");
         log.AssertSaid(openFolder, "Open folder ボタン", "Open folder button");
         log.AssertSaid(infoClose, "閉じる ボタン", "Close button");
@@ -390,6 +394,8 @@ public sealed class SampleSpeechTests
         log.AssertSaid(copied, notSent - 1, "Copied The link is on the clipboard.");
         log.AssertSaid(notSent, deleted - 1, "Not sent The server did not answer.");
         log.AssertSaid(deleted, deletedEnd, "Deleted 3 files were deleted.");
+        log.AssertSaid(deleted, deletedEnd, "Undo");
+        log.AssertNotSaidAlone(copied, deletedEnd, "閉じる", "Close");
         log.AssertSaid(toastClose, "Deleted 3 files were deleted. ステータスバー", "Deleted 3 files were deleted. status bar");
         log.AssertSaid(toastClose, "閉じる ボタン", "Close button");
         log.AssertSaid(undo, "Undo ボタン", "Undo button");
@@ -583,7 +589,8 @@ public sealed class SampleSpeechTests
     /// Expected:
     /// - The dialog is read as "Files"; the toast's title and message are read before Esc, and "Undo" is not.
     /// - After Esc the focus is back on Show files, the title and message are not read again, and "Undo" is: AccessKit's adapter
-    ///   raises a change of the live region for each of its nodes that comes back.
+    ///   raises a change of the live region for each of its nodes that comes back. The close button, whose live setting is Off, is not
+    ///   read (Issue #1935).
     /// </remarks>
     [Theory]
     [InlineData("ja")]
@@ -611,6 +618,7 @@ public sealed class SampleSpeechTests
         log.AssertNotSaid(close, "3 files were moved.");
         log.AssertNotSaid(closeEnd, "3 files were moved.");
         log.AssertSaid(close, closeEnd, "Undo");
+        log.AssertNotSaidAlone(close, closeEnd, "閉じる", "Close");
     }
 
     /// <summary>
