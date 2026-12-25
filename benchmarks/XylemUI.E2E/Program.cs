@@ -29,6 +29,9 @@
 //                              without it every 60 frames, row B11;
 //                              --resizes N presents N frames on the synchronous resize path first, as a resize drag does, row R3;
 //                              --resizes-late N presents N of them after frame 300 while a frame waits for its late start)
+//                              (--tree --windows N opens N windows of one host side by side, each with the tree scene, all of
+//                              them moving: the time to open each, the shaders each compiled, each one's intervals and missed
+//                              frames, and the bytes the loop allocated, row MW1, SeveralWindows.cs)
 //                              (with --tree the window is the Windows host's and the tree its window core's, on a thread in COM's
 //                              single-threaded apartment, row PL1; with --mica the window shows Mica behind a composition swap
 //                              chain, row TB1, and the report's swap_chain says which it got; the report adds host, presents, frames_not_presented,
@@ -58,6 +61,8 @@
 //   resize-long-text [lines] [passes]  no window: one text of N lines (10,000 by default) broken again at a new width at each pass
 //   text-align [start|center|end]  no window: resize-text's tree with the root column's alignment: the first layout, the
 //                              resizes, the draw stage, and a change of the alignment (row T18, TextAlignCost.cs)
+//   text-trim [none|end|end2|start|middle]  no window: resize-text's tree with the root column's trimming: the first layout, the
+//                              resizes, the draw stage, and a row moved with trimmed states on the rows (row T17, TextTrimCost.cs)
 //   text-style [passes]        no window: a size, then a weight, set on the root column of resize-text's 10,000 text leaves,
 //                              against the same value set on each leaf: the setters' time, the layout pass after them, the
 //                              leaves marked and resolved, and the setters' bytes (row TS1, TextStyleCost.cs)
@@ -96,6 +101,9 @@
 //   columnview                 no window: a column view of 100 roots, 10,000 children, and 100,000 leaves: the arrows' steps in a
 //                              column, with and without a column made again, Right and Left across columns, and the scroll across,
 //                              timed by stage, with their bytes (row B4, ColumnViewCost.cs)
+//   cascader-fit               no window: a Fluent cascader's column of 10, 1,000, and 10,000 texts fitted to its widest text with
+//                              the system's fonts, timed, with its bytes, and a column whose first text reaches the most
+//                              (row B2b, CascaderFitCost.cs)
 //   flipview                   no window: a flip view of 1,000 pages: each frame of a swipe's spring to the next page and back,
 //                              of a wheel's notch, of the app's key, and of the arrows, timed, with their bytes and the pages made
 //                              (row B4, FlipViewCost.cs)
@@ -130,13 +138,16 @@
 //                              bytes; with --a11y-tree, with the accessibility tree alone (row B12, CalendarCost.cs)
 //   datetimefield              a segmented date and time field over the todo sample: the frames of its arrows, a digit, and Enter,
 //                              in stages, with their bytes (row B12, DateTimeFieldCost.cs)
-//   rollingpicker [--a11y-tree]  a date picker and a time picker over the todo sample: the frames that open and close their
+//   rollingpicker [--a11y-tree]  a date picker and a time picker over the todo sample, without a look and in the Fluent one: the frames that open and close their
 //                              popups and of Up and Down in each column, in stages, with their bytes; with --a11y-tree, with the
-//                              accessibility tree alone (row B12, RollingPickerCost.cs)
+//                              accessibility tree alone (rows B12 and B14, RollingPickerCost.cs)
 //   button-make                1,000 headless buttons made in a scope and taken out with it: the microseconds and bytes of each (row B7)
 //   form                       100 labelled text fields as fields of a form with a validation, and as plain rows: making them,
 //                              a keystroke that runs a validation, and FormState.Validate (row B9, FormCost.cs); with --accesskit,
 //                              the keystrokes' accessibility stage in a hidden window's tree; with --a11y-tree, in the tree alone
+//   textruns [--lines N] [--samples N] [--a11y-tree]  a focused field of 10,000 lines: the accessibility stage after a caret move, a
+//                              character, Enter, and a scroll, in a hidden window's tree; with --a11y-tree, in the tree alone (row
+//                              P02g2, TextRunCost.cs)
 //   dragdrop                   a drag over the todo sample's rows: the frame of each move that changes the drop target (row DD1)
 //   hovercard                  a hover card over the todo sample: a move over its anchor and over it, with it open (row B7)
 //   tooltip [fluent]           a tooltip over the todo sample: the frame that shows it, with its bytes, and a move with it shown
@@ -157,6 +168,8 @@
 //   candidates                 a field with a candidate list of 1,000 and one without: a keystroke's frame, the keys that move the
 //                              selected candidate, a composition's update, and the frames that open and close the list (row PP1,
 //                              CandidateCost.cs)
+//   font-picker [--pages]      the Fluent font picker over the machine's fonts: the first open and one a row at a time to the end (or a
+//                              page at a time): the time of the frames that open a font, the bytes, and the memory after the end
 //   mention-token              the @ field and the token field over 1,000 candidates: a keystroke with 10 atomic ranges, a word that
 //                              filters the list, a keystroke in the token field, and the frames that add and remove a chip (row B9,
 //                              MentionTokenCost.cs)
@@ -219,6 +232,10 @@
 //   commandbar-flyout          no window: Fluent.CommandBarFlyout of 5 primary and 6 secondary items over 1,000 buttons: the
 //                              stages of the frame that opens it standard and transient, the bytes of its motion, and the time and
 //                              bytes of Down, Right and Left, and Enter on "More" (row B8, CommandBarFlyoutCost.cs)
+//   emoji-picker [w h]         no window: Primitive.EmojiPicker with DirectWrite's fonts: the frame that shows it with and without
+//                              the check of which emoji the fonts draw, and the time and bytes of the frames of a scroll through
+//                              the list and of typing in the search field (row B8, EmojiPickerCost.cs)
+//   emoji-picker-once [w h]    no window: the first show of the picker in the process, once
 //   viewbox                    a viewbox the window's width stretches, over 1,012 nodes of rows of text and boxes: the input,
 //                              layout, and frame stages of a resize, its bytes, and the layouts under the viewbox (row B3)
 //   height-factor [factor|height]  a settings screen of 3,122 nodes whose one section opens by its height factor through a signal
@@ -247,7 +264,8 @@
 //   navigation --count <n>     n items, each selected for the first time, for a trace that counts their objects (row B5)
 //   navigation-fluent          no window: Fluent.NavigationView of 10 items with icons, in the top and the left form: the input or
 //                              tick, layout, and frame stages and the bytes of a repaint, of a selection, and of the frames of the
-//                              bar's slide and of the mark's fade (row B5, FluentNavigationCost.cs)
+//                              bar's slide and of the mark's fade, and the same of Fluent.PagerControl's bar over 7 page buttons (row
+//                              B5, FluentNavigationCost.cs)
 //   overflow                   no window: a toolbar of 20 commands that hides those that do not fit, in the Core mechanism (a) and in
 //                              the trial that writes the first that does not fit to a signal and lays out again (b): the input,
 //                              layout, second layout, and frame stages of resizes that hide and show commands and that keep them,
@@ -308,7 +326,11 @@
 //   app [--static] [--period ms]  the scene as an app, animated (at most one frame per period) or drawn once, for `external`;
 //                              the space key switches its marker's color (for `input-latency`); --tree draws it from a UI tree with
 //                              WindowFrames, the path of an app (row R3), in a window of the Windows host (row PL1); --mica
-//                              with --tree shows Mica behind it (row TB1)
+//                              with --tree shows Mica behind it (row TB1); --beside with --tree opens a second window of the
+//                              host whose scene moves all the time, to the right (row MW1)
+//   atlas-windows N [frames]   no window: N copies of the todo sample's window, each with a tree, an atlas, and an offscreen
+//                              renderer on one device: their memory, and the time of a Draw that sends 20 new glyphs (row MW1,
+//                              AtlasCost.cs)
 //   actions                    an action made by its name from the generated table, and the cost of dispatching it through
 //                              chains of boxes 1 and 50 deep (row KM1a, ActionCost.cs)
 //   keymap                     a key through the chain of 50 boxes with no row in the keymap, with 200 rows it does not match,
@@ -416,10 +438,15 @@ int RunApp()
             isStatic: args.Contains("--static"),
             period: Option("--period", 0),
             tree: args.Contains("--tree"),
-            mica: args.Contains("--mica")
+            mica: args.Contains("--mica"),
+            beside: args.Contains("--beside")
         );
 
-    return args.Contains("--tree") ? StaThread.Run(Run) : Run();
+    // The window beside it is the Windows host's, and so is the measured one then.
+    return args.Contains("--beside") && !args.Contains("--tree")
+            ? throw new ArgumentException("--beside opens a second window of the host: give --tree.")
+        : args.Contains("--tree") ? StaThread.Run(Run)
+        : Run();
 }
 
 return SceneErrors.Finish(
@@ -429,6 +456,9 @@ return SceneErrors.Finish(
         "startup-child" => Startup.Child(idle: args.Contains("--idle"), gray: args.Contains("--gray"), scopes: Scopes()),
         "idle" => Startup.Idle(Number(1, 3), gray: args.Contains("--gray")),
         "startup-check" => Startup.Check(Number(1, 5)),
+        "frames" when Option("--windows", 0) is int windows and > 0 => StaThread.Run(() =>
+            SeveralWindows.Run(Number(1, 600), windows, warp: args.Contains("--warp"))
+        ),
         "frames" => RunFrames(wmSize: false),
         "wm-size" => RunFrames(wmSize: true),
         "image-upload" => ImageUpload.Run(Number(1, 20)),
@@ -458,10 +488,12 @@ return SceneErrors.Finish(
             focusableBox: Option("--focusable-box", 0),
             drawn: Option("--drawn", 0)
         ),
+        "textruns" => TextRunCost.Run(lines: Option("--lines", 10_000), samples: Option("--samples", 101), treeOnly: args.Contains("--a11y-tree")),
         "menu" => MenuCost.Run(),
         "listbox" => ListBoxCost.Run(accessibility: args.Contains("--a11y")),
         "tree" => args.Length > 1 ? TreeCost.Run(args[1], Number(2, 1)) : TreeCost.Run(),
         "columnview" => ColumnViewCost.Run(),
+        "cascader-fit" => CascaderFitCost.Run(),
         "flipview" => FlipViewCost.Run(),
         "virtual-auto-length" => VirtualAutoLengthCost.Run(),
         "layout-roots" => LayoutRootsCost.Run(Number(1, 10_000)),
@@ -492,6 +524,7 @@ return SceneErrors.Finish(
         "teaching-tip" => TeachingTipCost.Run(),
         "progress-ring" => ProgressRingCost.Run(ringFirst: args.Contains("--ring-first")),
         "candidates" => CandidateCost.Run(),
+        "font-picker" => FontPickerCost.Run(pages: args.Contains("--pages")),
         "mention-token" => MentionTokenCost.Run(),
         "button-press" => ButtonPressCost.Run(),
         "segmented-arrow" => SegmentedArrowCost.Run(),
@@ -520,6 +553,8 @@ return SceneErrors.Finish(
         "card-hover" => CardHoverCost.Run(),
         "fluent-dialog" => FluentDialogCost.Run(),
         "commandbar-flyout" => CommandBarFlyoutCost.Run(),
+        "emoji-picker" => EmojiPickerCost.Run(Number(1, 400), Number(2, 500)),
+        "emoji-picker-once" => EmojiPickerCost.Once(Number(1, 400), Number(2, 500)),
         "viewbox" => ViewboxCost.Run(),
         "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
         "expander" => ExpanderCost.Run(),
@@ -543,6 +578,7 @@ return SceneErrors.Finish(
         "resize-long-text" => CoreCosts.ResizeLongText(Number(1, 10_000), Number(2, 51)),
         "text-style" => TextStyleCost.Run(Number(1, 21)),
         "text-align" => TextAlignCost.Run(args.Length > 1 ? args[1] : null),
+        "text-trim" => TextTrimCost.Run(args.Length > 1 ? args[1] : null),
         "text-style-buttons" => TextStyleCost.Buttons(Number(1, 1_000), Number(2, 21)),
         "layout" => LayoutCost.Run(Number(1, 15)),
         "input-loop" => InputLoop.Run(args.Length > 1 ? args[1] : "wheel", Number(2, 10_000)),
@@ -594,6 +630,7 @@ return SceneErrors.Finish(
         ),
         "text-capture" => TextCapture.Run(args[1], args[2], string.Join(' ', args.Skip(3))),
         "app" => RunApp(),
+        "atlas-windows" => AtlasCost.Run(Number(1, 2), Number(2, 200)),
         "external" => External.Run(args),
         "app-startup" => AppStartup.Run(args),
         "input-latency" => InputLatency.Run(args),

@@ -155,9 +155,11 @@ internal sealed partial class WindowInput
             return;
         }
 
-        // The press is a long press now: its release clicks nothing.
+        // The press is a long press now: its release clicks nothing, neither the node nor a link of a text it pressed.
         _longPress.Fired = true;
         pointer.ClickOrigin = default;
+        pointer.PressedLinkLeaf = default;
+        pointer.PressedLink = -1;
         PointerInput at = pointer.Last with { X = (int)_longPress.DownAt.X, Y = (int)_longPress.DownAt.Y, Delta = default };
 
         // The drag the press started gives way to the long press, with no drop.

@@ -36,6 +36,9 @@ internal sealed class FocusManager
     private NodeHandle _reveal;
     private bool _revealAny;
 
+    // Whether a node larger than a viewport shows its center there, not its start.
+    private bool _revealCenter;
+
     // The node the window's scope had focused last, for a popup's scope that gives the focus back to it.
     private NodeHandle _rootFocused;
 
@@ -494,10 +497,13 @@ internal sealed class FocusManager
     /// focused node: assistive technology's ScrollIntoView (design §4.4.1, "States and actions").
     /// </summary>
     /// <param name="node">The node.</param>
-    internal void BringIntoView(NodeHandle node)
+    /// <param name="center">Whether a node larger than a viewport shows its center there by the least move, and not its start: the
+    /// developer tools press the center (design §12.6).</param>
+    internal void BringIntoView(NodeHandle node, bool center = false)
     {
         _reveal = node;
         _revealAny = true;
+        _revealCenter = center;
         Tree.NoteWork();
     }
 
@@ -514,8 +520,10 @@ internal sealed class FocusManager
     {
         NodeHandle node = _reveal;
         bool any = _revealAny;
+        bool center = _revealCenter;
         _reveal = default;
         _revealAny = false;
+        _revealCenter = false;
         if (node.IsNone || (!any && node != Focused) || !Tree.Nodes.IsAlive(node))
         {
             return;
@@ -527,6 +535,7 @@ internal sealed class FocusManager
         {
             AskToReveal(node);
             _revealAny = any;
+            _revealCenter = center;
             return;
         }
 
@@ -558,8 +567,8 @@ internal sealed class FocusManager
                 }
 
                 var next = new Vector2(
-                    x >= Overflow.Hidden ? Reveal(start.X, size.X, offset.X, edge.X, viewport.Width) : offset.X,
-                    y >= Overflow.Hidden ? Reveal(start.Y, size.Y, offset.Y, edge.Y, viewport.Height) : offset.Y
+                    x >= Overflow.Hidden ? Reveal(start.X, size.X, offset.X, edge.X, viewport.Width, center) : offset.X,
+                    y >= Overflow.Hidden ? Reveal(start.Y, size.Y, offset.Y, edge.Y, viewport.Height, center) : offset.Y
                 );
                 next = Vector2.Clamp(next, Vector2.Zero, Tree.ScrollRangeOf(parent));
                 if (next != offset)
@@ -579,9 +588,16 @@ internal sealed class FocusManager
     }
 
     // The scroll position that shows [start, start + length) of the content in the viewport [view, view + viewLength): unchanged
-    // when it shows already, the least move otherwise, and the start at the viewport's start for a node larger than the viewport.
-    private static float Reveal(float start, float length, float offset, float view, float viewLength)
+    // when it shows already, the least move otherwise, and the start at the viewport's start for a node larger than the viewport, or
+    // with center the least move that shows the 2 pixels around its center.
+    private static float Reveal(float start, float length, float offset, float view, float viewLength, bool center)
     {
+        if (center && length > viewLength)
+        {
+            start += (length / 2) - 1;
+            length = 2;
+        }
+
         float shown = start - offset;
         if (length > viewLength || shown < view)
         {
@@ -615,6 +631,7 @@ internal sealed class FocusManager
             {
                 _reveal = default;
                 _revealAny = false;
+                _revealCenter = false;
                 return;
             }
         }
@@ -624,6 +641,7 @@ internal sealed class FocusManager
     private void AskToReveal(NodeHandle node)
     {
         _reveal = node;
+        _revealCenter = false;
         Tree.NoteWork();
     }
 

@@ -194,6 +194,61 @@ public sealed class TouchLongPressTests(UiThreadFixture ui)
             Assert.Equal(["click", "click"], log);
         });
 
+    /// <summary>
+    /// A touch's press, move, and release under a handler of a long press, with a long press or without, allocate nothing once the
+    /// first press made the timer (design §7, "Gestures", "認識器の費用").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box at (10, 10, 50 x 50) counts its long presses, their moves and ends, and its clicks.
+    ///
+    /// Steps:
+    /// - Warm up: touch it, advance 500 ms, move, lift; touch it and lift.
+    /// - Count the bytes over 10 rounds of: touch at (20, 20), move to (22, 21), lift; then touch, advance 500 ms, move to (40, 40),
+    ///   lift.
+    ///
+    /// Expected:
+    /// - 0 bytes; 10 clicks and 10 long presses, each with one move and one end.
+    /// </remarks>
+    [Fact]
+    public void PressMoveAndRelease_UnderALongPress_AllocateNothing() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Place(10, 10, 50, 50);
+            int clicks = 0;
+            int longs = 0;
+            int moves = 0;
+            int ends = 0;
+            scene.Tree.AddPointerHandler(box, PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) => clicks++);
+            scene.Tree.AddPointerHandler(box, PointerEventKind.LongPress, EventPhase.Bubble, (in PointerEvent e) => longs++);
+            scene.Tree.AddPointerHandler(box, PointerEventKind.LongPressMove, EventPhase.Bubble, (in PointerEvent e) => moves++);
+            scene.Tree.AddPointerHandler(box, PointerEventKind.LongPressEnd, EventPhase.Bubble, (in PointerEvent e) => ends++);
+            scene.Draw();
+
+            void Round()
+            {
+                scene.Down(PointerType.Touch, 20, 20);
+                scene.Move(PointerType.Touch, 22, 21);
+                scene.Up(PointerType.Touch, 22, 21);
+                scene.Down(PointerType.Touch, 20, 20);
+                scene.Time.Advance(TimeSpan.FromMilliseconds(500));
+                scene.Move(PointerType.Touch, 40, 40);
+                scene.Up(PointerType.Touch, 40, 40);
+            }
+
+            Round();
+            (clicks, longs, moves, ends) = (0, 0, 0, 0);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 10; i++)
+            {
+                Round();
+            }
+
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.Equal((0L, 10, 10, 10, 10), (allocated, clicks, longs, moves, ends));
+        });
+
     // A window of 200 x 100 logical pixels whose root holds the boxes placed in it, with a clock the test advances.
     private sealed class Scene
     {

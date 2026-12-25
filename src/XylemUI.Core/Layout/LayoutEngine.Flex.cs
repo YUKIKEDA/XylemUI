@@ -24,10 +24,13 @@ internal static partial class LayoutEngine
         NodeHandle firstChild,
         in LayoutInput input,
         bool commit,
-        out NodeHandle baselineItem
+        bool wantsBaseline,
+        out NodeHandle baselineItem,
+        out float measuredBaseline
     )
     {
         baselineItem = default;
+        measuredBaseline = commit ? float.NaN : BaselineNotMeasured;
         OptionalSize parent = input.ParentSize;
         Size inset = PaddingBorder(in style, parent.Width).Sum();
         OptionalSize min = MinSize(in style, parent);
@@ -35,7 +38,7 @@ internal static partial class LayoutEngine
         OptionalSize clampedStyleSize = input.SizingMode == SizingMode.InherentSize ? StyleSize(in style, parent).Clamp(min, max) : OptionalSize.None;
         OptionalSize known = input.KnownDimensions.Or(MinMaxDefinite(min, max).Or(clampedStyleSize).AtLeast(inset));
 
-        if (!commit)
+        if (!commit && !wantsBaseline)
         {
             if (known.IsComplete)
             {
@@ -132,7 +135,7 @@ internal static partial class LayoutEngine
 
             if (constants.AnyBaseline)
             {
-                CalculateChildrenBaselines(tree, items, lines, in constants, known, available);
+                CalculateChildrenBaselines(tree, items, lines, in constants, known, available, commit);
             }
 
             // 9.4.8 The cross size of each line, 9.4.9 `align-content: stretch`, and 9.4.11 the used cross size of each item.
@@ -184,6 +187,14 @@ internal static partial class LayoutEngine
             Size containerSize = row ? new Size(constants.ContainerMain, outerCross) : new Size(outerCross, constants.ContainerMain);
             if (!commit)
             {
+                // The baseline, for a parent that reads it: the lines aligned as the layout aligns them, and the baseline item
+                // measured at its final size (Issue #1161).
+                if (wantsBaseline)
+                {
+                    AlignLines(lines, innerCross, totalLineCross, in constants);
+                    measuredBaseline = MeasuredFlexBaseline(tree, items, lines, containerSize, in constants);
+                }
+
                 return containerSize;
             }
 
@@ -509,7 +520,7 @@ internal static partial class LayoutEngine
             // CSS Flexbox §4.5: an automatic minimum is the content's min-content size, no larger than the specified size; 0 along
             // an axis the item scrolls (Taffy's maybe_into_automatic_min_size).
             float styleMinMain = item.Min.Main(row);
-            if (float.IsNaN(styleMinMain) && item.MainScrolls)
+            if (float.IsNaN(styleMinMain) && (item.MainScrolls || (row && IsTrimmedText(tree, item.Node))))
             {
                 styleMinMain = 0;
             }
@@ -614,21 +625,23 @@ internal static partial class LayoutEngine
         return true;
     }
 
-    // 9.3.5: one line unless the container wraps against a definite main size; then as many items on each line as fit, at
-    // least one. Under a min-content constraint every item takes its own line; under a max-content constraint, one line.
+    // 9.3.5: one line unless the container wraps against a definite or a known main size; then as many items on each line as
+    // fit, at least one. Under a min-content constraint every item takes its own line; under a max-content constraint, one line.
     private static int CollectFlexLines(in FlexConstants constants, AvailableSize available, Span<FlexItem> items, Span<FlexLine> lines)
     {
         bool row = constants.Row;
         float maxMain = constants.Max.Main(row);
+        bool knownMain = !float.IsNaN(constants.NodeOuterSize.Main(row));
         bool contentSize = constants.KnownMainIsContentSize;
-        if (!constants.Wrap || (!constants.KnownMainSizeIsDefinite && !contentSize) || (contentSize && float.IsNaN(maxMain)))
+        if (!constants.Wrap || (contentSize && float.IsNaN(maxMain)))
         {
             lines[0] = new FlexLine { Start = 0, Count = items.Length };
             return 1;
         }
 
-        // A main size that came from the container's own content does not bound the lines: a column of automatic height breaks at
-        // its maximum, or not at all (CSS Flexbox §9.3; Chrome, Issue #1333).
+        // A known main size wraps the lines even when it is not definite, as a flex item's flexed size (Blink's fixed block size,
+        // Issue #1782), unless it came from the container's own content: a column of automatic height breaks at its maximum, or
+        // not at all (CSS Flexbox §9.3; Chrome, Issue #1333).
         AvailableSpace mainSpace;
         AvailableSpace availableMain = available.Main(row);
         if (contentSize)
@@ -642,9 +655,11 @@ internal static partial class LayoutEngine
             space = constants.HasDefiniteMainSize ? space : Math.Min(space, maxMain);
             mainSpace = AvailableSpace.Definite(Maybe.Max(space, constants.Min.Main(row)));
         }
-        else if (!row && !constants.HasDefiniteMainSize && availableMain.IsDefinite)
+        else if (!row && !knownMain)
         {
-            // A column's automatic main size is its content's, so a definite space from an ancestor does not make it wrap.
+            // A column's automatic main size is its content's, so neither a definite space from an ancestor nor a content
+            // constraint makes it wrap: a block axis has one content size, as when an item's basis or minimum is measured
+            // (Issue #1782).
             mainSpace = AvailableSpace.MaxContent;
         }
         else
@@ -721,7 +736,34 @@ internal static partial class LayoutEngine
 
             // A wrapping row is at least as large as its largest item (Chrome; matters with negative margins).
             bool floorByLargest = constants.Wrap && row;
-            if (mainSpace.IsDefinite || (mainSpace.Kind == AvailableSpaceKind.MinContent && constants.Wrap))
+
+            if (mainSpace.IsDefinite && !constants.Wrap)
+            {
+                // One line in a definite space, as Chrome sizes it (Issue #1716). A row fits its content to the space (CSS Sizing
+                // §5.1, fit-content: the max-content size, at most the space and at least the min-content size), from the items'
+                // contributions, which their minimums and maximums bound. A column is as long as its items' hypothetical sizes: an
+                // item with a zero basis and no minimum adds nothing, though its content is longer (PR #1746's review). The space is
+                // the inner one: the insets are added after the content is fitted to it.
+                float most;
+                if (row)
+                {
+                    AvailableSpace cross = available.Cross(row);
+                    most = LineContribution(tree, items, AvailableSize.FromAxes(row, AvailableSpace.MaxContent, cross), in constants);
+                    float least = LineContribution(tree, items, AvailableSize.FromAxes(row, AvailableSpace.MinContent, cross), in constants);
+                    most = Math.Min(most, Math.Max(least, mainSpace.Value));
+                }
+                else
+                {
+                    most = GapSum(constants.GapMain, items.Length);
+                    foreach (ref FlexItem item in items)
+                    {
+                        most += item.HypotheticalOuterMain;
+                    }
+                }
+
+                outerMain = most + insetMain;
+            }
+            else if (mainSpace.IsDefinite || (mainSpace.Kind == AvailableSpaceKind.MinContent && constants.Wrap))
             {
                 foreach (ref FlexLine line in lines)
                 {
@@ -740,13 +782,13 @@ internal static partial class LayoutEngine
                     longest = Math.Max(longest, floorByLargest ? Math.Max(largest, sum) : sum);
                 }
 
-                outerMain = longest + insetMain;
-
-                // Several lines fill the space they wrapped at.
+                // Several lines fill the space they wrapped at, which is the inner one (PR #1746's review).
                 if (mainSpace.IsDefinite && lines.Length > 1)
                 {
-                    outerMain = Math.Max(outerMain, mainSpace.Value);
+                    longest = Math.Max(longest, mainSpace.Value);
                 }
+
+                outerMain = longest + insetMain;
             }
             else
             {
@@ -772,6 +814,19 @@ internal static partial class LayoutEngine
         outerMain = Math.Max(Maybe.Clamp(outerMain, constants.Min.Main(row), constants.Max.Main(row)), insetMain - constants.GutterMain);
         constants.ContainerMain = outerMain;
         constants.InnerContainerMain = Math.Max(outerMain - insetMain, 0);
+    }
+
+    // The length the items of a line that does not wrap add to their container under the space given: their contributions and the
+    // gaps between them.
+    private static float LineContribution(UiTree tree, Span<FlexItem> items, AvailableSize available, in FlexConstants constants)
+    {
+        float sum = GapSum(constants.GapMain, items.Length);
+        foreach (ref FlexItem item in items)
+        {
+            sum += ContentContribution(tree, ref item, available, in constants);
+        }
+
+        return sum;
     }
 
     // The size an item adds to its container's min- or max-content size: its content contribution clamped by its sizes and its
@@ -1092,7 +1147,8 @@ internal static partial class LayoutEngine
         Span<FlexLine> lines,
         in FlexConstants constants,
         OptionalSize known,
-        AvailableSize available
+        AvailableSize available,
+        bool commit
     )
     {
         if (!constants.Row)
@@ -1131,10 +1187,25 @@ internal static partial class LayoutEngine
                         available.Height.OrDefinite(known.Height).Minus(item.Margin.Vertical).AtLeast(0)
                     ),
                     SizingMode.ContentSize,
-                    RequestedAxis.Both
+                    RequestedAxis.Both,
+                    KnownHeightIsContentSize: !IsKnownCrossDefinite(in constants, in item)
                 );
-                Size size = LayoutChild(tree, item.Node, in input, commit: true);
-                item.Baseline = Maybe.Or(ReadBaseline(tree, item.Node), size.Height) + item.Margin.Top;
+
+                // A measuring run of the container measures the item, which leaves it where it was (Issue #1161); a layout lays it
+                // out, as its final pass then finds it laid out with the same input when the sizes stay.
+                float baseline;
+                Size size;
+                if (commit)
+                {
+                    size = LayoutChild(tree, item.Node, in input, commit: true);
+                    baseline = ReadBaseline(tree, item.Node);
+                }
+                else
+                {
+                    size = MeasureBaseline(tree, item.Node, in input, out baseline);
+                }
+
+                item.Baseline = Maybe.Or(baseline, size.Height) + item.Margin.Top;
             }
         }
     }
@@ -1361,6 +1432,26 @@ internal static partial class LayoutEngine
 
     // The final layout of each item at its target size, placed along the main axis after the items before it (in reverse
     // order for a reversed direction) and across after the lines before it (in reverse order for `wrap-reverse`).
+    // The input of an item's final layout (9.6.16). A row's item that is neither stretched nor of a fixed height has the height
+    // of its own content: a wrapping column breaks its lines at its maximum, not at that height (Chrome, Issue #1782).
+    private static LayoutInput FinalItemInput(in FlexItem item, Size containerSize, in FlexConstants constants)
+    {
+        bool row = constants.Row;
+        return new LayoutInput(
+            row ? new OptionalSize(item.TargetMain, item.TargetCross) : new OptionalSize(item.TargetCross, item.TargetMain),
+            row ? IsKnownMainDefinite(in constants, in item) : IsKnownCrossDefinite(in constants, in item),
+            row ? IsKnownCrossDefinite(in constants, in item) : IsKnownMainDefinite(in constants, in item),
+            constants.NodeInnerSize,
+            new AvailableSize(
+                AvailableSpace.Definite(Math.Max(0, containerSize.Width - item.Margin.Horizontal)),
+                AvailableSpace.Definite(Math.Max(0, containerSize.Height - item.Margin.Vertical))
+            ),
+            SizingMode.ContentSize,
+            RequestedAxis.Both,
+            KnownHeightIsContentSize: row && !IsKnownCrossDefinite(in constants, in item)
+        );
+    }
+
     private static void FinalLayoutPass(UiTree tree, Span<FlexItem> items, Span<FlexLine> lines, Size containerSize, in FlexConstants constants)
     {
         bool row = constants.Row;
@@ -1375,18 +1466,7 @@ internal static partial class LayoutEngine
             {
                 int index = constants.Reverse ? lineItems.Length - 1 - i : i;
                 ref FlexItem item = ref lineItems[index];
-                var input = new LayoutInput(
-                    row ? new OptionalSize(item.TargetMain, item.TargetCross) : new OptionalSize(item.TargetCross, item.TargetMain),
-                    row ? IsKnownMainDefinite(in constants, in item) : IsKnownCrossDefinite(in constants, in item),
-                    row ? IsKnownCrossDefinite(in constants, in item) : IsKnownMainDefinite(in constants, in item),
-                    constants.NodeInnerSize,
-                    new AvailableSize(
-                        AvailableSpace.Definite(Math.Max(0, containerSize.Width - item.Margin.Horizontal)),
-                        AvailableSpace.Definite(Math.Max(0, containerSize.Height - item.Margin.Vertical))
-                    ),
-                    SizingMode.ContentSize,
-                    RequestedAxis.Both
-                );
+                LayoutInput input = FinalItemInput(in item, containerSize, in constants);
                 Size size = LayoutChild(tree, item.Node, in input, commit: true);
                 float main = totalMain + item.OffsetMain + item.Margin.MainStart(row);
                 float crossOffset = totalCross + item.OffsetCross + line.OffsetCross;
@@ -1409,6 +1489,36 @@ internal static partial class LayoutEngine
 
             totalCross += line.OffsetCross + line.CrossSize;
         }
+    }
+
+    // The first baseline a layout with the same input gives the container (ReadBaseline after FinalLayoutPass), from a measuring
+    // run: the baseline item's top, from the container's border box, as FinalLayoutPass places it before its relative offset (design
+    // §3.3, "baseline と相対位置"), plus the item's own baseline, or its height when it has none. The item is on the startmost line,
+    // which the pass places first; in a column it is the startmost item, which the pass places at the line's start.
+    private static float MeasuredFlexBaseline(UiTree tree, Span<FlexItem> items, Span<FlexLine> lines, Size containerSize, in FlexConstants constants)
+    {
+        bool row = constants.Row;
+        FlexLine line = lines[constants.WrapReverse ? lines.Length - 1 : 0];
+        if (line.Count == 0)
+        {
+            return float.NaN;
+        }
+
+        NodeHandle node = BaselineItem(items, lines, in constants);
+        Span<FlexItem> lineItems = items.Slice(line.Start, line.Count);
+        int index = 0;
+        while (lineItems[index].Node != node)
+        {
+            index++;
+        }
+
+        ref FlexItem item = ref lineItems[index];
+        LayoutInput input = FinalItemInput(in item, containerSize, in constants);
+        float top = row
+            ? constants.Inset.CrossStart(row) + item.OffsetCross + line.OffsetCross + item.Margin.CrossStart(row)
+            : constants.Inset.MainStart(row) + item.OffsetMain + item.Margin.MainStart(row);
+        Size size = MeasureBaseline(tree, node, in input, out float baseline);
+        return top + Maybe.Or(baseline, size.Height);
     }
 
     // CSS Flexbox §8.5: the item whose first baseline gives the container's, on the startmost line (the last for

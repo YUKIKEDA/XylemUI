@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>XylemUI</RootNamespace>
+    <Description>The developer tools of XylemUI: lets a terminal or an AI agent of the same user look into a running app (design §12.6). A publish leaves them out unless it asks for them.</Description>
+    <!-- The generated marshalling of LibraryImport. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="XylemUI.DevTools.Tests" />
+    <!-- The search by text needs a shaped text, which the Windows-only tests have. -->
+    <InternalsVisibleTo Include="XylemUI.Desktop.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\XylemUI.Core\XylemUI.Core.csproj" />
+  </ItemGroup>
+</Project>

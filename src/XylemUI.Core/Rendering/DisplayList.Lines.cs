@@ -106,7 +106,7 @@ public sealed partial class DisplayList
             int subpixel = 0;
             int pixel = aliased ? GlyphPosition.Round(position) : GlyphPosition.Snap(position, out subpixel);
             var key = new GlyphKey(run.Font, laid.GlyphId, pixelSize, subpixel, coverage, Aliased: aliased);
-            int row = (int)MathF.Round(originY - (laid.OffsetY * toPixels));
+            int row = RowOf(originY, laid.OffsetY, toPixels);
             GlyphLookup lookup = atlas.Lookup(key, color.Packed, out AtlasGlyph glyph);
             if (lookup == GlyphLookup.Found && glyph.Width > 0)
             {

@@ -363,6 +363,62 @@ public sealed class TreeSelectTests
     }
 
     /// <summary>
+    /// Closing the tree empties the search, in a select of one and in one of many, though the focus stays in the field.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A select with a search and no value, whose tree is closed.
+    ///
+    /// Steps:
+    /// - Press the box; type "A1" and read the field's text and the rows; press Esc; read the text, the trees, and the focus; press Down;
+    ///   read the rows.
+    ///
+    /// Expected:
+    /// - "A1" with a a1 a1x a1y; then no text, no tree, and the focus in the field; then a and b, both closed.
+    /// </remarks>
+    /// <param name="many">Whether the select is one of many.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Search_IsEmptiedWhenTheTreeCloses(bool many)
+    {
+        var value = Signal.Create(string.Empty);
+        var checkedKeys = Signal.Create<IReadOnlySet<string>>(new HashSet<string>());
+        await using Scene scene = await Scene.StartAsync(s =>
+            many
+                ? TreeMultiSelect(s.Roots, k => k, s.ChildrenOf, s.HasChildren, checkedKeys, k => k, s.Row, k => Box().Width(30).Height(20))
+                : TreeSelect(
+                    s.Roots,
+                    k => k,
+                    s.ChildrenOf,
+                    s.HasChildren,
+                    value,
+                    k => k,
+                    s.Row,
+                    new TreeSelectOptions<string, string> { Search = true }
+                )
+        );
+        scene.App.Pointer.Click(scene.Box);
+        _ = scene.App.PumpAndSettle();
+        Element field = scene.App.FindByRole(SemanticsRole.ComboBox)[0];
+        string Text() => scene.App.AccessibilityOf(field).Value ?? string.Empty;
+
+        _ = scene.App.Keyboard.Type("A1");
+        _ = scene.App.PumpAndSettle();
+        (string typed, string[] found) = (Text(), scene.Rows());
+        scene.Press(Key.Escape);
+        (string closed, int trees, bool focused) = (Text(), scene.Trees, scene.App.Tree.Focus.Focused == field.Node);
+        scene.Press(Key.Down);
+        string[] again = scene.Rows();
+
+        Assert.Equal("A1", typed);
+        Assert.Equal(["a", "a1", "a1x", "a1y"], found);
+        Assert.Equal((string.Empty, 0, true), (closed, trees, focused));
+        Assert.Equal(["a", "b"], again);
+    }
+
+    /// <summary>
     /// The text of a search that keeps nothing is a polite live text, which assistive technology reads as it appears: it stays the
     /// same node with the same words while another search keeps nothing either, so it is not read again, and it leaves with a
     /// search that keeps something, so the next one is read anew (Issue #1742).
