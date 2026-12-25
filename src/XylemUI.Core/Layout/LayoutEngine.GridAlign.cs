@@ -38,12 +38,16 @@ internal static partial class LayoutEngine
     // stretches an item with no size of its own in the axis, and starts it otherwise. An aspect ratio does not start it
     // vertically, as Taffy 0.15.1 does: Chrome 157 stretches it (Fixtures/XylemUI, grid_aspect_ratio_item_normal_alignment_starts,
     // whose name says what Taffy does).
-    private static void PositionGridItem(
+    // With measureOnly, it measures the item with the same input instead of laying it out, places nothing, and returns the item's
+    // first baseline from the grid's top, or its bottom edge when it has none (a measuring run's baseline, Issue #1161); otherwise
+    // it returns NaN.
+    private static float PositionGridItem(
         UiTree tree,
         ref GridItemState item,
         Span<GridTrackState> columns,
         Span<GridTrackState> rows,
-        in GridConstants c
+        in GridConstants c,
+        bool measureOnly = false
     )
     {
         // A subgrid's extra margins (CSS Grid 2 §9) narrow the area the item aligns in, as margins would.
@@ -63,8 +67,7 @@ internal static partial class LayoutEngine
         var area = new Size(right - left, bottom - top);
         if (item.Bare && !tree.Nodes.GetRef(item.Node).Layout.HasInset)
         {
-            PositionBareGridItem(tree, in item, left, right, top, bottom, area);
-            return;
+            return PositionBareGridItem(tree, in item, left, right, top, bottom, area, measureOnly);
         }
 
         // What the item's style gives, read before its layout: no ref into the arena is held across a measurement (design §2.5),
@@ -240,20 +243,36 @@ internal static partial class LayoutEngine
             SizingMode.InherentSize,
             RequestedAxis.Both
         );
-        Size laidOut = LayoutChild(tree, item.Node, in input, commit: true);
+        float baseline = float.NaN;
+        Size laidOut = measureOnly ? MeasureBaseline(tree, item.Node, in input, out baseline) : LayoutChild(tree, item.Node, in input, commit: true);
         var final = new OptionalSize(Maybe.Or(size.Width, laidOut.Width), Maybe.Or(size.Height, laidOut.Height)).Clamp(min, max);
 
-        float x = AlignInArea(left, right, horizontal, final.Width, marginLeft, marginRight, 0);
         float y = AlignInArea(top, bottom, vertical, final.Height, marginTop, marginBottom, item.BaselineShim);
 
         // A relative shift moves the item, not the grid's baseline.
+        if (measureOnly)
+        {
+            return y + Maybe.Or(baseline, laidOut.Height);
+        }
+
+        float x = AlignInArea(left, right, horizontal, final.Width, marginLeft, marginRight, 0);
         tree.Nodes.GetRef(item.Node).Layout.RelativeY = dy;
         Place(tree, item.Node, x + dx, y + dy);
+        return float.NaN;
     }
 
     // PositionGridItem for a bare item without an inset: no size, limit, margin, padding, border, or relative shift of its own,
     // so `normal` stretches it in both axes and only its area and its alignment place it.
-    private static void PositionBareGridItem(UiTree tree, in GridItemState item, float left, float right, float top, float bottom, Size area)
+    private static float PositionBareGridItem(
+        UiTree tree,
+        in GridItemState item,
+        float left,
+        float right,
+        float top,
+        float bottom,
+        Size area,
+        bool measureOnly
+    )
     {
         ItemAlignment horizontal =
             item.JustifySelf.Keyword == AlignItemsKeyword.Normal ? new ItemAlignment(AlignItemsKeyword.Stretch) : item.JustifySelf;
@@ -274,13 +293,20 @@ internal static partial class LayoutEngine
             SizingMode.InherentSize,
             RequestedAxis.Both
         );
-        Size laidOut = LayoutChild(tree, item.Node, in input, commit: true);
-        float width = Math.Max(knownWidth, 0);
+        float baseline = float.NaN;
+        Size laidOut = measureOnly ? MeasureBaseline(tree, item.Node, in input, out baseline) : LayoutChild(tree, item.Node, in input, commit: true);
         float height = Math.Max(stretchHeight ? stretch.Height : laidOut.Height, 0);
-        float x = AlignInArea(left, right, horizontal, width, 0, 0, 0);
         float y = AlignInArea(top, bottom, vertical, height, 0, 0, item.BaselineShim);
+        if (measureOnly)
+        {
+            return y + Maybe.Or(baseline, laidOut.Height);
+        }
+
+        float width = Math.Max(knownWidth, 0);
+        float x = AlignInArea(left, right, horizontal, width, 0, 0, 0);
         tree.Nodes.GetRef(item.Node).Layout.RelativeY = 0;
         Place(tree, item.Node, x, y);
+        return float.NaN;
     }
 
     // An item's start in one axis of its grid area (Taffy's align_item_within_area, left to right): auto margins share the free
