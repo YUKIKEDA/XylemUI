@@ -261,7 +261,7 @@ internal static unsafe class ExternalSurfaceWindow
             uint[] bits = new uint[width * height];
             fixed (uint* data = bits)
             {
-                if (GetDIBits(memory, bitmap, 0, (uint)height, data, &info, DIB.DIB_RGB_COLORS) != height)
+                if (GetDIBits(memory, bitmap, 0, (uint)height, data, &info, DIB_RGB_COLORS) != height)
                 {
                     throw new InvalidOperationException("GetDIBits did not return the whole window.");
                 }
