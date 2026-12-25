@@ -107,8 +107,17 @@ public sealed class WatchTests
                 <BuildProjectReferences>false</BuildProjectReferences>
                 <UseSharedCompilation>false</UseSharedCompilation>
               </PropertyGroup>
+              <!--
+                Every reference, also the ones the SDK adds from XylemUI.Testing's, is read from the configuration this test was built
+                in: the app's own build is Debug, for the hot reload, and builds none of them (BuildProjectReferences).
+              -->
+              <ItemDefinitionGroup>
+                <ProjectReference>
+                  <SetConfiguration>Configuration={configuration}</SetConfiguration>
+                </ProjectReference>
+              </ItemDefinitionGroup>
               <ItemGroup>
-                <ProjectReference Include="{testing}" SetConfiguration="Configuration={configuration}" />
+                <ProjectReference Include="{testing}" />
                 <Analyzer Include="{generator}" />
               </ItemGroup>
               <Import Project="{targets}" />
@@ -186,8 +195,8 @@ public sealed class WatchTests
             }
         }
 
-        // The next line, after those read before, that starts with the prefix; fails with dotnet watch's output when the time is up
-        // or the process ended.
+        // The next line, after those read before, that starts with the prefix; fails with dotnet watch's output when the time is up,
+        // the process ended, or a build failed.
         public async Task<string> WaitForAsync(string prefix, TimeSpan limit, CancellationToken cancel)
         {
             long start = Stopwatch.GetTimestamp();
@@ -201,6 +210,15 @@ public sealed class WatchTests
                         if (line.StartsWith(prefix, StringComparison.Ordinal))
                         {
                             return line;
+                        }
+
+                        // A build that failed waits for an edit that fixes it: the test ends at once, with what dotnet watch wrote.
+                        if (
+                            line.Contains("Build FAILED", StringComparison.Ordinal)
+                            || line.Contains("Fix the error to continue", StringComparison.Ordinal)
+                        )
+                        {
+                            Assert.Fail($"dotnet watch's build failed while the test waited for \"{prefix}\". dotnet watch wrote:\n{Output}");
                         }
                     }
                 }
