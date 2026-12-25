@@ -16,18 +16,19 @@ internal sealed class PathCellSet
     /// Finds the cells of a drawn path, or says which are to be filled for it: ones of an earlier shape, the oldest, or new ones.
     /// </summary>
     /// <param name="record">The drawn path.</param>
-    /// <param name="scale">How many device pixels one logical pixel of the path is.</param>
+    /// <param name="scale">How many units of the cells one logical pixel of the path is.</param>
+    /// <param name="fineness">How many device pixels one is where it is largest, for how finely curves are cut.</param>
     /// <param name="frame">The number of the draw: cells it already uses are not written over in it.</param>
     /// <param name="isMade"><see langword="true"/> when the caller must fill the cells.</param>
     /// <returns>The cells.</returns>
-    internal Entry Take(in PathRecord record, float scale, long frame, out bool isMade)
+    internal Entry Take(in PathRecord record, float scale, float fineness, long frame, out bool isMade)
     {
         Entry? oldest = null;
         Entry? stale = null;
         int count = 0;
         foreach (Entry entry in _entries)
         {
-            if (entry.IsOf(record, scale))
+            if (entry.IsOf(record, scale, fineness))
             {
                 entry.Frame = frame;
                 isMade = false;
@@ -54,7 +55,7 @@ internal sealed class PathCellSet
             _entries.Add(taken);
         }
 
-        taken.Set(record, scale, frame);
+        taken.Set(record, scale, fineness, frame);
         isMade = true;
         return taken;
     }
@@ -68,6 +69,7 @@ internal sealed class PathCellSet
         private FillRule _fillRule;
         private Stroke _stroke;
         private float _scale;
+        private float _fineness;
 
         /// <summary>
         /// Gets the cells.
@@ -95,16 +97,19 @@ internal sealed class PathCellSet
         public int Version { get; private set; }
 
         /// <summary>
-        /// Returns whether the cells are of this shape, at a scale at which their margins still hold half a pixel.
+        /// Returns whether the cells are of this shape, at a scale at which their margins still hold half a pixel and their curves are cut
+        /// finely enough.
         /// </summary>
         /// <param name="record">The drawn path.</param>
         /// <param name="scale">The scale.</param>
+        /// <param name="fineness">How finely curves are cut.</param>
         /// <returns><see langword="true"/> when they can be drawn for it.</returns>
-        public bool IsOf(in PathRecord record, float scale) =>
+        public bool IsOf(in PathRecord record, float scale, float fineness) =>
             Version == record.Version
             && IsStroke == record.IsStroke
             && _scale <= scale * 1.33f
             && _scale >= scale * 0.5f
+            && _fineness >= fineness * 0.5f
             && (
                 IsStroke
                     ? _stroke.Width == record.Stroke.Width
@@ -120,8 +125,9 @@ internal sealed class PathCellSet
         /// </summary>
         /// <param name="record">The drawn path.</param>
         /// <param name="scale">The scale.</param>
+        /// <param name="fineness">How finely curves are cut.</param>
         /// <param name="frame">The number of the draw.</param>
-        public void Set(in PathRecord record, float scale, long frame)
+        public void Set(in PathRecord record, float scale, float fineness, long frame)
         {
             Frame = frame;
             IsStroke = record.IsStroke;
@@ -131,6 +137,7 @@ internal sealed class PathCellSet
             // Without the paint, which the cells do not depend on.
             _stroke = record.Stroke with { Paint = default };
             _scale = scale;
+            _fineness = fineness;
         }
 
         /// <summary>

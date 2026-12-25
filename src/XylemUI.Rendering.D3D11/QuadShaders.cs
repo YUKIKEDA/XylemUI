@@ -680,7 +680,7 @@ internal static class QuadShaders
             };
             // An edge of the cell in the pixel's coordinates, and whether it starts or ends on the left side the cell's turns are counted
             // from: PathCells cuts edges exactly there.
-            void PathEdge(uint at, float2 corner, float unit, float left, out float2 a, out float2 b, out bool enters, out bool leaves)
+            void PathEdge(uint at, float2 corner, float2 unit, float left, out float2 a, out float2 b, out bool enters, out bool leaves)
             {
                 float4 edge = Edges.Load(int(at));
                 enters = edge.x == left && edge.z > left;
@@ -704,7 +704,7 @@ internal static class QuadShaders
             // of areas, exact for straight edges, and is the share while the turns stay in 0 and 1, or in 0 and -1. That is so when no row
             // of the pixel crosses two edges and the turns around its corners are such; other pixels count 32 points, and use the count
             // when the turns around these are not (design, "How a path is drawn").
-            float PathCoverage(float2 corner, float unit, float left, uint start, uint count, int turns, bool evenOdd, bool aliased)
+            float PathCoverage(float2 corner, float2 unit, float left, uint start, uint count, int turns, bool evenOdd, bool aliased)
             {
                 float sum = turns;
                 int4 corners = turns;
@@ -802,7 +802,14 @@ internal static class QuadShaders
                 [branch]
                 if (input.cell.z > 0)
                 {
-                    float unit = 1 / AA(place.z);
+                    // The size of a pixel in the cell's units, along each of the path's sides: a transform may scale them apart. The cells'
+                    // margin holds 1.5 (PathRecord.Span).
+                #ifdef STATED
+                    float4 axes = States.Load(input.state * StateRows);
+                    float2 unit = min(1 / (float2(length(axes.xy), length(axes.zw)) * place.z), 1.5);
+                #else
+                    float2 unit = 1 / place.z;
+                #endif
                     float2 corner = (p - place.xy) / place.z - 0.5 * unit;
                     coverage = PathCoverage(corner, unit, input.cell.x * 16 - 1, uint(input.cell.y), uint(input.cell.z), input.cell.w, (int(place.w) & 1) != 0,
                         place.w >= 2);

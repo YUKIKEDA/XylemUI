@@ -20,7 +20,7 @@ internal sealed class PathCellBuilder
 
     private readonly List<PathCellSet.Entry> _kept = [];
     private readonly PathEdges _edges = new();
-    private readonly PathLines _staleLines = new();
+    private readonly PathLines _drawnLines = new();
     private long _frame;
 
     /// <summary>
@@ -81,7 +81,7 @@ internal sealed class PathCellBuilder
                 continue;
             }
 
-            PathCellSet.Entry entry = record.Path.CellSet.Take(record, scale, _frame, out bool isMade);
+            PathCellSet.Entry entry = record.Path.CellSet.Take(record, scale, list.Scale * record.LongSpan, _frame, out bool isMade);
             PathCells cells = entry.Cells;
             if (isMade)
             {
@@ -122,21 +122,21 @@ internal sealed class PathCellBuilder
     private void Fill(DisplayList list, in PathRecord record, float scale, PathCells cells)
     {
         BuildCount++;
-        PathLines lines = _staleLines;
+        PathLines lines = _drawnLines;
         list.GetPath(record, out ReadOnlySpan<PathVerb> verbs, out ReadOnlySpan<Vector2> points);
-        if (record.Path.Version == record.Version)
+        if (record.Path.Version == record.Version && !record.Path.Lines().HasCurves)
         {
             lines = record.Path.Lines();
         }
         else
         {
-            lines.Set(verbs, points, record.Version);
+            lines.Set(verbs, points, record.Version, list.Scale * record.LongSpan);
         }
 
         _edges.Clear();
         if (record.IsStroke)
         {
-            _ = StrokeOutline<PathEdges.Sink>.Write(lines, points, record.Stroke, new PathEdges.Sink(_edges));
+            _ = StrokeOutline<PathEdges.Sink>.Write(lines, points, record.Stroke, new PathEdges.Sink(_edges), list.Scale * record.LongSpan);
         }
         else
         {

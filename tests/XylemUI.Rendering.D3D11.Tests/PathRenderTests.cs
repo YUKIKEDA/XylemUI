@@ -1,6 +1,5 @@
 using System.Numerics;
 using TerraFX.Interop.DirectX;
-using XylemUI.Platform.Windows;
 
 namespace XylemUI.Rendering.D3D11.Tests;
 
@@ -49,33 +48,54 @@ public sealed class PathRenderTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// Curves are smooth: a circle and an ellipse of arcs have the shares of the true ones, and a hole turned the other way is a hole.
+    /// Curves are smooth at every scale: a circle and an ellipse of arcs have the shares of the true ones, also when they are drawn from
+    /// the cells of a smaller picture, and a hole turned the other way is a hole.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A WARP renderer and a display list at scale 1.
     ///
     /// Steps:
-    /// - Fill a white circle of radius 60 with an ellipse of 30 by 20 turned the other way in it, by angles; read every pixel.
+    /// - Write a circle that has a radius of 60 when enlarged by the case's scale, with an ellipse of 30 by 20 turned the other way in it.
+    /// - In the last case, fill it at half that scale, the smallest whose cells are used again.
+    /// - Fill it in white at the scale; read every pixel.
     ///
     /// Expected:
-    /// - Each pixel is the reference's share of white, within 2 of 255 and the quarter of a pixel that curves are cut to.
+    /// - Each pixel is the reference's share of white, within 2 of 255.
     /// </remarks>
-    [Fact]
-    public void Fill_Curves_AreTheShareCovered() =>
+    /// <param name="scale">How much a transform enlarges the path.</param>
+    /// <param name="earlier">The scale of a picture drawn before, or 0.</param>
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(8, 0)]
+    [InlineData(8, 4)]
+    public void Fill_Curves_AreTheShareCovered(float scale, float earlier) =>
         ui.Invoke(() =>
         {
+            Vector2 center = new Vector2(100.3f, 80.2f) / scale;
             PathGeometry path = new PathBuilder()
-                .ArcAround(100.3f, 80.2f, 60, 60, 0, 360)
+                .ArcAround(center.X, center.Y, 60 / scale, 60 / scale, 0, 360)
                 .Close()
-                .ArcAround(100.3f, 80.2f, 30, 20, 0, -360)
+                .ArcAround(center.X, center.Y, 30 / scale, 20 / scale, 0, -360)
                 .Close()
                 .Build();
+            if (earlier > 0)
+            {
+                _ = Draw(list => FillAt(list, earlier));
+            }
+
             PathReference reference = new PathReference()
                 .Ellipse(new(100.3f, 80.2f), new(60, 60))
                 .Ellipse(new(100.3f, 80.2f), new(30, 20), reversed: true);
 
-            _ = Compare(list => list.FillPath(path, White), reference, Overlapping, atMostOnAverage: 0.5f);
+            _ = Compare(list => FillAt(list, scale), reference, Alone);
+
+            void FillAt(DisplayList list, float at)
+            {
+                list.PushTransform(Matrix3x2.CreateScale(at));
+                list.FillPath(path, White);
+                list.Pop();
+            }
         });
 
     /// <summary>
@@ -174,17 +194,24 @@ public sealed class PathRenderTests(UiThreadFixture ui)
     /// - A WARP renderer and a display list at scale 1.
     ///
     /// Steps:
-    /// - Fill the star moved, turned, and made larger by a transform; read every pixel.
+    /// - Fill the star scaled by the case's scales across and down and then turned by its angle, by a transform; read every pixel.
     ///
     /// Expected:
     /// - Each pixel is the share of the transformed star, within 18 of 255.
     /// </remarks>
-    [Fact]
-    public void Fill_InATransform_IsTheTransformedShape() =>
+    /// <param name="across">The scale across.</param>
+    /// <param name="down">The scale down.</param>
+    /// <param name="angle">The angle, in radians.</param>
+    [Theory]
+    [InlineData(0.9f, 0.9f, 0.3f)]
+    [InlineData(0.8f, 1.1f, 0)]
+    [InlineData(1.2f, 0.3f, 0)]
+    [InlineData(0.4f, 1.1f, 0.3f)]
+    public void Fill_InATransform_IsTheTransformedShape(float across, float down, float angle) =>
         ui.Invoke(() =>
         {
             PathGeometry path = Polygons(FillRule.NonZero, Star);
-            Matrix3x2 transform = Matrix3x2.CreateRotation(0.3f, new Vector2(120, 80)) * Matrix3x2.CreateScale(0.8f, 1.1f, new Vector2(120, 80));
+            Matrix3x2 transform = Matrix3x2.CreateScale(across, down, new Vector2(120, 80)) * Matrix3x2.CreateRotation(angle, new Vector2(120, 80));
             Vector2[] moved = [.. Star.Select(p => Vector2.Transform(p, transform))];
 
             _ = Compare(
@@ -329,7 +356,9 @@ public sealed class PathRenderTests(UiThreadFixture ui)
     public void Fill_Aliased_IsWhitePixelsOrNone(FillRule fillRule) =>
         ui.Invoke(() =>
         {
-            PathGeometry path = Polygons(fillRule, Star);
+            // Moved, so that no edge goes through the center of a pixel, where either answer is right.
+            Vector2[] star = [.. Star.Select(corner => corner + new Vector2(0.13f, 0.07f))];
+            PathGeometry path = Polygons(fillRule, star);
 
             Color[] pixels = Draw(list => list.FillPath(path, White, default, isAliased: true));
 
@@ -337,10 +366,10 @@ public sealed class PathRenderTests(UiThreadFixture ui)
             {
                 var center = new Vector2((i % Width) + 0.5f, (i / Width) + 0.5f);
                 int turns = 0;
-                for (int k = 0; k < Star.Length; k++)
+                for (int k = 0; k < star.Length; k++)
                 {
-                    Vector2 a = Star[k];
-                    Vector2 b = Star[(k + 1) % Star.Length];
+                    Vector2 a = star[k];
+                    Vector2 b = star[(k + 1) % star.Length];
                     if (a.Y <= center.Y != b.Y <= center.Y && a.X + ((center.Y - a.Y) * (b.X - a.X) / (b.Y - a.Y)) < center.X)
                     {
                         turns += b.Y > a.Y ? 1 : -1;
@@ -405,7 +434,7 @@ public sealed class PathRenderTests(UiThreadFixture ui)
     private static int Difference(Color a, Color b) => Math.Max(Math.Abs(a.R - b.R), Math.Max(Math.Abs(a.G - b.G), Math.Abs(a.B - b.B)));
 
     // Draws white on black and compares each pixel with the reference. Of the pixels on an edge, 95 % are within the design's 9.7.
-    private static Color[] Compare(Action<DisplayList> write, PathReference reference, int tolerance, float atMostOnAverage = 255)
+    private static Color[] Compare(Action<DisplayList> write, PathReference reference, int tolerance)
     {
         Color[] pixels = Draw(write);
         float[] shares = reference.Coverage(Width, Height);
@@ -422,15 +451,12 @@ public sealed class PathRenderTests(UiThreadFixture ui)
 
         differences.Sort();
         Assert.True(differences.Count > 0 && differences[differences.Count * 95 / 100] <= 9.7f);
-        Assert.True(differences.Average() <= atMostOnAverage, $"{differences.Average()} on average");
         return pixels;
     }
 
     private static unsafe Color[] Draw(Action<DisplayList> write)
     {
-        using var window = new Win32Window("paths", Width, Height);
-        Assert.Equal((Width, Height), window.ClientSize);
-        using var renderer = D3D11Renderer.Create(window.Handle, Width, Height, useWarp: true);
+        using var renderer = D3D11Renderer.CreateOffscreen(Width, Height);
         var list = new DisplayList();
         write(list);
         renderer.Draw(list, Black);

@@ -217,6 +217,7 @@ public sealed class PathBuilder
             // The ends are too near each other for the radius to be told apart: the longer way is the whole ellipse.
             sweep = clockwise ? Math.Tau : -Math.Tau;
         }
+
         if (clockwise && sweep < 0)
         {
             sweep += Math.Tau;

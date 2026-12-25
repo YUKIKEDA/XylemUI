@@ -190,6 +190,8 @@ public sealed partial class DisplayList
 
     private PathRecord RecordOf(PathGeometry path, in Stroke stroke, bool isStroke, Vector2 low, Vector2 high)
     {
+        float across = new Vector2(_transform.M11, _transform.M12).Length();
+        float down = new Vector2(_transform.M21, _transform.M22).Length();
         var record = new PathRecord
         {
             Path = path,
@@ -202,7 +204,8 @@ public sealed partial class DisplayList
             Low = low,
             High = high,
             Offset = _shift,
-            Span = MathF.Sqrt(MathF.Abs(_transform.GetDeterminant())),
+            Span = _transform.GetDeterminant() == 0 ? 0 : MathF.Max(MathF.Min(across, down), MathF.Sqrt(across * down) / 2),
+            LongSpan = MathF.Max(across, down),
         };
         if (path.IsRewritable)
         {

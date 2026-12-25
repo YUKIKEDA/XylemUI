@@ -7,8 +7,15 @@ namespace XylemUI;
 /// </summary>
 internal sealed class PathLines
 {
-    // The most lines one curve becomes. A full circle is 8 curves, so one with a radius of 10,000 still keeps the tolerance.
+    // The most lines one curve becomes. A full circle is 8 curves, so one with a radius of 8,000 still keeps the tolerance of lengths, and
+    // one of 3,000 device pixels that of a picture.
     private const int CurveLines = 256;
+
+    /// <summary>
+    /// How far a drawn line may lie from its curve, in device pixels. The design allows an edge to be off by 2 of 255, and cells are drawn
+    /// at up to twice the scale they were made for.
+    /// </summary>
+    internal const float DrawnTolerance = 1f / 256;
 
     private PathLine[] _items = [];
     private PathContour[] _contours = [];
@@ -51,18 +58,26 @@ internal sealed class PathLines
     internal float Tolerance { get; private set; }
 
     /// <summary>
+    /// Gets a value indicating whether some of the lines are parts of curves, which another scale cuts otherwise.
+    /// </summary>
+    internal bool HasCurves { get; private set; }
+
+    /// <summary>
     /// Cuts a path into lines, in the arrays of the last call when they are large enough.
     /// </summary>
     /// <param name="verbs">The commands of the path.</param>
     /// <param name="points">The points of the commands.</param>
     /// <param name="version">The version of the path.</param>
-    internal void Set(ReadOnlySpan<PathVerb> verbs, ReadOnlySpan<Vector2> points, int version)
+    /// <param name="scale">How many device pixels one logical pixel is, to cut as finely as a picture needs; 0 to cut as finely as lengths
+    /// and hits need, whatever the scale.</param>
+    internal void Set(ReadOnlySpan<PathVerb> verbs, ReadOnlySpan<Vector2> points, int version, float scale = 0)
     {
         Version = version;
         _count = 0;
         _contourCount = 0;
         Length = 0;
-        float tolerance = ToleranceOf(points);
+        HasCurves = false;
+        float tolerance = scale > 0 ? DrawnTolerance / scale : ToleranceOf(points);
         Tolerance = tolerance;
         int first = 0;
         int next = 0;
@@ -84,10 +99,12 @@ internal sealed class PathLines
                     next++;
                     break;
                 case PathVerb.Quad:
+                    HasCurves = true;
                     AddQuad(points.Slice(at, 3), at, tolerance);
                     next += 2;
                     break;
                 case PathVerb.Cubic:
+                    HasCurves = true;
                     AddCubic(points.Slice(at, 4), at, tolerance);
                     next += 3;
                     break;

@@ -28,7 +28,7 @@ internal ref struct StrokeOutline<TSink>
     private readonly float _roundStep;
     private TSink _sink;
 
-    private StrokeOutline(PathLines lines, ReadOnlySpan<Vector2> points, in Stroke stroke, TSink sink)
+    private StrokeOutline(PathLines lines, ReadOnlySpan<Vector2> points, in Stroke stroke, TSink sink, float scale)
     {
         _lines = lines;
         _points = points;
@@ -37,9 +37,9 @@ internal ref struct StrokeOutline<TSink>
         _join = stroke.Join;
         _miterLimit = stroke.MiterLimit;
 
-        // As far from the round edge as a line may be from its curve; a path of a single point has no size to take that from. The
-        // least step bounds the edges of a very wide stroke.
-        float tolerance = MathF.Max(lines.Tolerance, MathF.Min(0.01f, stroke.Width / 10_000));
+        // As far from the round edge as a line may be from its curve; for lengths and hits, a path of a single point has no size to take
+        // that from. The least step bounds the edges of a very wide stroke.
+        float tolerance = scale > 0 ? PathLines.DrawnTolerance / scale : MathF.Max(lines.Tolerance, MathF.Min(0.01f, stroke.Width / 10_000));
         _roundStep = MathF.Max(MathF.Tau / 1024, 2 * MathF.Acos(MathF.Max(0.5f, 1 - (tolerance / _half))));
         _sink = sink;
     }
@@ -51,15 +51,16 @@ internal ref struct StrokeOutline<TSink>
     /// <param name="points">The points of the path.</param>
     /// <param name="stroke">The stroke, whose values <see cref="StrokeValues.Check"/> has accepted.</param>
     /// <param name="sink">What takes the edges.</param>
+    /// <param name="scale">How many device pixels one logical pixel is, for a picture; 0 for lengths and hits.</param>
     /// <returns>The sink, with the edges.</returns>
-    internal static TSink Write(PathLines lines, ReadOnlySpan<Vector2> points, in Stroke stroke, TSink sink)
+    internal static TSink Write(PathLines lines, ReadOnlySpan<Vector2> points, in Stroke stroke, TSink sink, float scale = 0)
     {
         if (stroke.Width == 0)
         {
             return sink;
         }
 
-        var outline = new StrokeOutline<TSink>(lines, points, stroke, sink);
+        var outline = new StrokeOutline<TSink>(lines, points, stroke, sink, scale);
         Dash dash = stroke.Dash ?? default;
         scoped ReadOnlySpan<float> pair = [dash.On, dash.Off];
         scoped ReadOnlySpan<float> pattern = dash.Pattern is { } lengths ? lengths.Lengths : pair;

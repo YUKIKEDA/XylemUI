@@ -53,8 +53,13 @@ internal struct PathRecord
     /// <summary>Whether a pixel is painted whole when its center is inside, and not at all when it is not.</summary>
     public bool IsAliased;
 
-    /// <summary>How many device pixels one of the commands' pixels is, by the area the transform gives it.</summary>
+    /// <summary>How many device pixels one of the commands' pixels is along the side the transform makes shorter, or 0 when it flattens
+    /// the plane. At least half the mean of both sides, so that a path squeezed almost flat does not put all its edges in a few cells.</summary>
     public float Span;
+
+    /// <summary>How many device pixels one of the commands' pixels is along the side the transform makes longer, for how finely curves are
+    /// cut.</summary>
+    public float LongSpan;
 
     /// <summary>The cells the renderer draws, once <see cref="PathCellBuilder.Prepare"/> gave them, or null for a path that shows nothing.</summary>
     public PathCells? Cells;
