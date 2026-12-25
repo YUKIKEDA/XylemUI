@@ -26,6 +26,16 @@ internal sealed class ChangeLog(UiTree tree, FrameLog? frames)
     /// </summary>
     internal const int MaxCauses = 16;
 
+    /// <summary>
+    /// The name of a change that has a node laid out again, as <see cref="NameOf"/> names <see cref="ChangeKind.Size"/>.
+    /// </summary>
+    internal const string LayoutChange = "layout";
+
+    /// <summary>
+    /// The name of a change of a node's children: some came, went, or moved.
+    /// </summary>
+    internal const string ChildrenChange = "children";
+
     // XylemUI's assemblies, whose code is not the app's. A name and not the prefix: an app may be called XylemUI.Something.
     private static readonly HashSet<string> Own =
     [
@@ -50,7 +60,7 @@ internal sealed class ChangeLog(UiTree tree, FrameLog? frames)
         ("XylemUI.UiDispatcher", "Drain"),
         ("XylemUI.WindowFrames", "RunFrame"),
         ("XylemUI.WindowFrames", "RunShown"),
-        ("XylemUI.Win32Window", "WindowProc"),
+        ("XylemUI.Platform.Windows.Win32Window", "WindowProcedure"),
         ("XylemUI.XylemApp", "Run"),
     ];
 
@@ -59,15 +69,12 @@ internal sealed class ChangeLog(UiTree tree, FrameLog? frames)
     private readonly HashSet<Computation> _passed = [];
     private long _written;
 
-    // The write that marks its readers now, and the writes of the effect that runs now.
-    private ChangeCause? _writing;
-    private List<ChangeCause>? _running;
+    // The write that marks its readers now, and the writes of the effect that runs now. A write without a line of the app, which an
+    // effect of XylemUI made, stands for the writes that ran the effect.
+    private IReadOnlyList<ChangeCause>? _writing;
+    private bool _holds;
+    private IReadOnlyList<ChangeCause>? _running;
     private ChangeSource _source;
-
-    /// <summary>
-    /// Gets or sets the recording that goes on; <see langword="null"/> for none. It belongs to the UI thread.
-    /// </summary>
-    internal static ChangeLog? Current { get; set; }
 
     /// <summary>
     /// Gets the window's tree.
@@ -119,17 +126,46 @@ internal sealed class ChangeLog(UiTree tree, FrameLog? frames)
     /// <summary>
     /// A signal was written: its readers are marked until <see cref="EndWrite"/>.
     /// </summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     internal void BeginWrite()
     {
-        _writing = CauseNow();
+        _writing = _holds ? _writing : CausesNow();
         _passed.Clear();
     }
 
     /// <summary>
     /// The readers of the signal are marked.
     /// </summary>
-    internal void EndWrite() => _writing = null;
+    internal void EndWrite() => _writing = _holds ? _writing : null;
+
+    /// <summary>
+    /// A list is written, which changes the rows made from it before its readers are marked: all of it is one write until
+    /// <see cref="Release"/>.
+    /// </summary>
+    /// <returns>Whether it began here, and not in the write of another list; for <see cref="Release"/>.</returns>
+    internal bool Hold()
+    {
+        if (_holds)
+        {
+            return false;
+        }
+
+        _writing = CausesNow();
+        _holds = true;
+        return true;
+    }
+
+    /// <summary>
+    /// The list is written.
+    /// </summary>
+    /// <param name="held">What <see cref="Hold"/> returned.</param>
+    internal void Release(bool held)
+    {
+        if (held)
+        {
+            _holds = false;
+            _writing = null;
+        }
+    }
 
     /// <summary>
     /// The mark of a write reached a computed value.
@@ -154,17 +190,20 @@ internal sealed class ChangeLog(UiTree tree, FrameLog? frames)
             _waiting[effect] = causes = [];
         }
 
-        if (causes.Count > 0 && causes[^1] == _writing)
+        foreach (ChangeCause cause in _writing)
         {
-            return;
-        }
+            if (causes.Contains(cause))
+            {
+                continue;
+            }
 
-        if (causes.Count == MaxCauses)
-        {
-            causes.RemoveAt(0);
-        }
+            if (causes.Count == MaxCauses)
+            {
+                causes.RemoveAt(0);
+            }
 
-        causes.Add(_writing);
+            causes.Add(cause);
+        }
     }
 
     /// <summary>
@@ -174,7 +213,7 @@ internal sealed class ChangeLog(UiTree tree, FrameLog? frames)
     /// <returns>What <see cref="Ran"/> takes after it.</returns>
     internal IReadOnlyList<ChangeCause>? Runs(Effect effect)
     {
-        List<ChangeCause>? before = _running;
+        IReadOnlyList<ChangeCause>? before = _running;
         _running = _waiting.Remove(effect, out List<ChangeCause>? causes) ? causes : null;
         return before;
     }
@@ -183,7 +222,7 @@ internal sealed class ChangeLog(UiTree tree, FrameLog? frames)
     /// The effect ran.
     /// </summary>
     /// <param name="before">What <see cref="Runs"/> returned.</param>
-    internal void Ran(IReadOnlyList<ChangeCause>? before) => _running = (List<ChangeCause>?)before;
+    internal void Ran(IReadOnlyList<ChangeCause>? before) => _running = before;
 
     /// <summary>
     /// The effect runs no more.
@@ -205,7 +244,7 @@ internal sealed class ChangeLog(UiTree tree, FrameLog? frames)
             return;
         }
 
-        IReadOnlyList<ChangeCause> causes = _running ?? (IReadOnlyList<ChangeCause>)[_writing ?? CauseNow()];
+        IReadOnlyList<ChangeCause> causes = _writing ?? _running ?? CausesNow();
         _records[_written % Kept] = new ChangeRecord(frames?.Next ?? 0, node, change, causes);
         _written++;
     }
@@ -220,13 +259,19 @@ internal sealed class ChangeLog(UiTree tree, FrameLog? frames)
         {
             ChangeKind.TextContent => "text",
             ChangeKind.Font => "font",
-            ChangeKind.Size => "layout",
+            ChangeKind.Size => LayoutChange,
             ChangeKind.Color => "paint",
             ChangeKind.TransformProp => "transform",
             ChangeKind.A11yLabel => "accessibility",
             ChangeKind.Layout => "textPlace",
             _ => "clip",
         };
+
+    private IReadOnlyList<ChangeCause> CausesNow()
+    {
+        ChangeCause cause = CauseNow();
+        return cause.Place is null && _running is { } causes ? causes : [cause];
+    }
 
     // The first code of the app on the stack, down to what began to run it. The line is looked up for that frame alone: reading the
     // symbols of all of them takes most of the time.
@@ -263,7 +308,7 @@ internal sealed class ChangeLog(UiTree tree, FrameLog? frames)
 
             var line = new StackFrame(i, needFileInfo: true);
             return new ChangeCause(
-                new ChangePlace(type.Length == 0 ? method.Name : type + "." + method.Name, line.GetFileName(), line.GetFileLineNumber()),
+                new ChangePlace(ChangePlace.NameOf(type, method.Name), line.GetFileName(), line.GetFileLineNumber()),
                 ChangeSource.None,
                 WorkKind.None
             );

@@ -41,6 +41,11 @@ internal static class Invalidation
     /// <param name="kind">The kind of change.</param>
     public static void Invalidate(UiTree tree, NodeHandle node, ChangeKind kind)
     {
+        if (ReactiveRuntime.Changes is { } log && DevToolsSupport.IsSupported)
+        {
+            log.Add(tree, node, ChangeLog.NameOf(kind));
+        }
+
         DirtyFlags flags = FlagsFor(kind);
 
         // A text leaf's new content may take the fast path below, which marks no path: the accessibility tree is marked here too.
@@ -62,7 +67,7 @@ internal static class Invalidation
             return;
         }
 
-        MarkDirty(tree, node, flags);
+        MarkNow(tree, node, flags);
     }
 
     /// <summary>
@@ -146,6 +151,17 @@ internal static class Invalidation
     /// <param name="flags">The stages the change needs.</param>
     public static void MarkDirty(UiTree tree, NodeHandle origin, DirtyFlags flags)
     {
+        if (ReactiveRuntime.Changes is { } log && DevToolsSupport.IsSupported)
+        {
+            log.Add(tree, origin, ChangeLog.LayoutChange);
+        }
+
+        MarkNow(tree, origin, flags);
+    }
+
+    // MarkDirty, for a change that Invalidate has told the developer tools of already.
+    private static void MarkNow(UiTree tree, NodeHandle origin, DirtyFlags flags)
+    {
         // A change of the tree, a style, or a text may change the accessibility tree once it is made (design §4.4.1). A change of the
         // look alone (a hover's color) does not: marked, it would write the parent's node again and take again its part of the
         // parent's children.
@@ -154,7 +170,7 @@ internal static class Invalidation
             tree.Accessibility.Mark(origin);
         }
 
-        MarkStages(tree, origin, flags);
+        MarkStagesNow(tree, origin, flags);
     }
 
     /// <summary>
@@ -172,7 +188,12 @@ internal static class Invalidation
             tree.Accessibility.MarkChildren(parent);
         }
 
-        MarkStages(tree, parent, DirtyFlags.Layout);
+        if (ReactiveRuntime.Changes is { } log && DevToolsSupport.IsSupported)
+        {
+            log.Add(tree, parent, ChangeLog.ChildrenChange);
+        }
+
+        MarkStagesNow(tree, parent, DirtyFlags.Layout);
     }
 
     /// <summary>
@@ -183,6 +204,16 @@ internal static class Invalidation
     /// <param name="origin">The live node that changed.</param>
     /// <param name="flags">The stages the change needs.</param>
     internal static void MarkStages(UiTree tree, NodeHandle origin, DirtyFlags flags)
+    {
+        if (ReactiveRuntime.Changes is { } log && DevToolsSupport.IsSupported)
+        {
+            log.Add(tree, origin, ChangeLog.LayoutChange);
+        }
+
+        MarkStagesNow(tree, origin, flags);
+    }
+
+    private static void MarkStagesNow(UiTree tree, NodeHandle origin, DirtyFlags flags)
     {
         ref UiNode node = ref tree.Nodes.GetRef(origin);
         DirtyFlags paint = flags & ~DirtyFlags.Layout;

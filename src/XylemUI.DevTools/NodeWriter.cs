@@ -60,6 +60,23 @@ internal sealed class NodeWriter
     }
 
     /// <summary>
+    /// Writes a line of the app's code, as fields of the object that goes on: the full path of the file and the line, when the app's
+    /// symbols have them, and the method.
+    /// </summary>
+    /// <param name="place">The line.</param>
+    /// <param name="json">Where they go.</param>
+    public static void WritePlace(ChangePlace place, Utf8JsonWriter json)
+    {
+        if (place.File is { } file)
+        {
+            json.WriteString("file", file);
+            json.WriteNumber("line", place.Line);
+        }
+
+        json.WriteString("method", place.Method);
+    }
+
+    /// <summary>
     /// Writes a node and the nodes below it, in preorder.
     /// </summary>
     /// <param name="node">The node.</param>

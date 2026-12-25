@@ -86,5 +86,6 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
         _server?.Dispose();
         _server = null;
         UiWork.Current = _work = null;
+        ReactiveRuntime.Changes = null;
     }
 }

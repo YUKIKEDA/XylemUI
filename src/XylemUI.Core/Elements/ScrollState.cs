@@ -236,10 +236,22 @@ public sealed class ScrollState : IScrollable
             return false;
         }
 
-        _offset.Set(offset);
+        ChangeLog? log = DevToolsSupport.IsSupported ? ReactiveRuntime.Changes : null;
+        ChangeSource before = log?.Enter(ChangeSource.Scroll) ?? ChangeSource.None;
+        try
+        {
+            _offset.Set(offset);
+        }
+        finally
+        {
+            log?.Leave(before);
+        }
+
         if (Tree is { } tree && tree.Nodes.IsAlive(Node))
         {
+            before = log?.Enter(ChangeSource.Scroll) ?? ChangeSource.None;
             Invalidation.Invalidate(tree, Node, ChangeKind.TransformProp);
+            log?.Leave(before);
 
             // The position is the offset the container's node of the accessibility tree gives its children (design §4.4.1).
             tree.MarkAccessibilitySelf(Node);

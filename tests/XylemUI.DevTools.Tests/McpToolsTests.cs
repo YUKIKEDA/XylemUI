@@ -153,11 +153,13 @@ public sealed class McpToolsTests
     private sealed class Agent : IAsyncDisposable
     {
         private readonly McpServer _server;
+        private readonly KeptConnection _recording;
         private readonly Task _serving;
 
-        private Agent(McpServer server, Task serving, McpClient client)
+        private Agent(McpServer server, KeptConnection recording, Task serving, McpClient client)
         {
             _server = server;
+            _recording = recording;
             _serving = serving;
             Client = client;
         }
@@ -169,7 +171,8 @@ public sealed class McpToolsTests
             CancellationToken stop = TestContext.Current.CancellationToken;
             var toServer = new AnonymousPipeServerStream(PipeDirection.Out);
             var toClient = new AnonymousPipeServerStream(PipeDirection.Out);
-            McpServerOptions options = McpTools.Options(FakeApp.Finder(prefix), null);
+            var recording = new KeptConnection();
+            McpServerOptions options = McpTools.Options(FakeApp.Finder(prefix), null, recording);
             var transport = new StreamServerTransport(new AnonymousPipeClientStream(PipeDirection.In, toServer.ClientSafePipeHandle), toClient);
             var server = McpServer.Create(transport, options);
             Task serving = server.RunAsync(stop);
@@ -177,7 +180,7 @@ public sealed class McpToolsTests
                 new StreamClientTransport(toServer, new AnonymousPipeClientStream(PipeDirection.In, toClient.ClientSafePipeHandle)),
                 cancellationToken: stop
             );
-            return new Agent(server, serving, client);
+            return new Agent(server, recording, serving, client);
         }
 
         public async Task<CallToolResult> CallAsync(string tool, params (string Name, object Value)[] arguments) =>
@@ -192,6 +195,7 @@ public sealed class McpToolsTests
             await Client.DisposeAsync();
             await _server.DisposeAsync();
             await _serving;
+            await _recording.DisposeAsync();
         }
     }
 }

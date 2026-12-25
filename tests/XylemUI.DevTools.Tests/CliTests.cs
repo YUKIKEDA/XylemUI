@@ -229,7 +229,7 @@ public sealed class CliTests
         Assert.Equal((ExitCode.Usage, string.Empty), ((await RunAsync(prefix, [])).Exit, (await RunAsync(prefix, [])).Output));
         Run help = await RunAsync(prefix, ["click", "--help"]);
         Assert.Equal(ExitCode.Success, help.Exit);
-        Assert.All(AppCommand.All, command => Assert.Contains(command.Name + " " + command.Usage, help.Output, StringComparison.Ordinal));
+        Assert.All(AppCommand.Terminal, command => Assert.Contains(command.Name + " " + command.Usage, help.Output, StringComparison.Ordinal));
         Assert.Equal(new Run(ExitCode.Success, Cli.Version, string.Empty), await RunAsync(prefix, ["--version"]));
     }
 

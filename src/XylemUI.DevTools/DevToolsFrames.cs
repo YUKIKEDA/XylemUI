@@ -218,7 +218,12 @@ internal static class DevToolsFrames
         }
     }
 
-    private static string NameOf(WorkKind kind) =>
+    /// <summary>
+    /// Returns the name of what the OS brought.
+    /// </summary>
+    /// <param name="kind">It.</param>
+    /// <returns>The name.</returns>
+    internal static string NameOf(WorkKind kind) =>
         kind switch
         {
             WorkKind.Pointer => "pointer",

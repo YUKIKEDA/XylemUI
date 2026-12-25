@@ -86,6 +86,11 @@ public sealed class Effect : Computation, IDisposable
     /// </summary>
     internal void StopForDispose()
     {
+        if (ReactiveRuntime.Changes is { } log && DevToolsSupport.IsSupported)
+        {
+            log.Forget(this);
+        }
+
         DisposeSources();
         ErrorReporting.Forget(this);
     }
@@ -104,6 +109,11 @@ public sealed class Effect : Computation, IDisposable
     /// <inheritdoc />
     internal override void MarkDirty()
     {
+        if (ReactiveRuntime.Changes is { } log && DevToolsSupport.IsSupported && !IsDisposed)
+        {
+            log.Reach(this);
+        }
+
         switch (Status)
         {
             case ComputationStatus.Clean when !IsDisposed:
@@ -132,13 +142,13 @@ public sealed class Effect : Computation, IDisposable
             return;
         }
 
-        if (AnySourceChanged())
+        if (ReactiveRuntime.Changes is { } log && DevToolsSupport.IsSupported)
         {
-            RunAndRequeue();
+            RunRecorded(log);
         }
         else
         {
-            Status = ComputationStatus.Clean;
+            RunIfChanged();
         }
     }
 
@@ -161,6 +171,33 @@ public sealed class Effect : Computation, IDisposable
     /// <inheritdoc />
     private protected override void OnException(Exception exception) =>
         ErrorReporting.Report(exception, ExceptionSource.Effect, Scope.NameOf(_scope), this);
+
+    private void RunIfChanged()
+    {
+        if (AnySourceChanged())
+        {
+            RunAndRequeue();
+        }
+        else
+        {
+            Status = ComputationStatus.Clean;
+        }
+    }
+
+    // What the run changes has the writes that reached this effect as its reasons.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void RunRecorded(ChangeLog log)
+    {
+        IReadOnlyList<ChangeCause>? before = log.Runs(this);
+        try
+        {
+            RunIfChanged();
+        }
+        finally
+        {
+            log.Ran(before);
+        }
+    }
 
     private void RunAndRequeue()
     {

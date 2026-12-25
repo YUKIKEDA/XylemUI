@@ -49,8 +49,9 @@ internal static class TextFormat
     /// </summary>
     /// <param name="command">The command's name.</param>
     /// <param name="result">Its result, with the picture's file.</param>
+    /// <param name="folder">The folder that the paths of the code start from.</param>
     /// <returns>The lines.</returns>
-    public static string Of(string command, JsonElement result) =>
+    public static string Of(string command, JsonElement result, string folder) =>
         command switch
         {
             "tree" => Tree(result.GetProperty("nodes")),
@@ -65,6 +66,7 @@ internal static class TextFormat
                 + result.GetProperty("height").GetRawText()
                 + ")",
             "frames" => FramesFormat.Of(result),
+            "invalidations" => InvalidationsFormat.Of(result, folder),
             _ => result.GetRawText(),
         };
 

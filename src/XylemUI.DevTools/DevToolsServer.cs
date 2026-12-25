@@ -31,6 +31,11 @@ internal sealed class DevToolsServer : IDisposable
     /// </summary>
     internal static readonly TimeSpan FrameLimit = TimeSpan.FromSeconds(1);
 
+    /// <summary>
+    /// How long a recording of the reasons goes on that nobody stops, although the program stays connected.
+    /// </summary>
+    internal static readonly TimeSpan RecordingLimit = TimeSpan.FromMinutes(5);
+
     // How often the wait looks: shorter than a frame at 120 Hz.
     private static readonly TimeSpan FramePoll = TimeSpan.FromMilliseconds(5);
 
@@ -159,6 +164,8 @@ internal sealed class DevToolsServer : IDisposable
 
     private async Task ServeAsync(NamedPipeServerStream pipe)
     {
+        // What a program records ends with its connection, however that ends.
+        var connection = new Connection();
         await using (pipe)
         {
             try
@@ -189,7 +196,7 @@ internal sealed class DevToolsServer : IDisposable
                         return;
                     }
 
-                    await pipe.WriteAsync(await AnswerAsync(line, stop), stop);
+                    await pipe.WriteAsync(await AnswerAsync(line, connection, stop), stop);
                 }
             }
             catch (Exception exception) when (exception is IOException or OperationCanceledException)
@@ -200,14 +207,24 @@ internal sealed class DevToolsServer : IDisposable
             {
                 Report(exception);
             }
+            finally
+            {
+                if (connection.Recording is { } recording)
+                {
+                    StopLater(recording, atLimit: false);
+                }
+            }
         }
     }
+
+    // Without waiting for the UI thread, which may run no more items when the app ends.
+    private void StopLater(ChangeRecording recording, bool atLimit) => _dispatcher.PostCallback(_ => recording.Stop(atLimit), null, fromTools: true);
 
     private void Report(Exception exception) =>
         _dispatcher.PostCallback(static error => ErrorReporting.Report((Exception)error!, ExceptionSource.Dispatch, "DevTools"), exception);
 
     // Whatever a command throws is the program's answer, not an error of the app.
-    private async Task<ReadOnlyMemory<byte>> AnswerAsync(ReadOnlyMemory<byte> line, CancellationToken stop)
+    private async Task<ReadOnlyMemory<byte>> AnswerAsync(ReadOnlyMemory<byte> line, Connection connection, CancellationToken stop)
     {
         var request = new DevToolsRequest();
         try
@@ -217,6 +234,8 @@ internal sealed class DevToolsServer : IDisposable
             return DevToolsInput.Has(request.Command) ? await InputAsync(request, stop)
                 : request.Command == "screenshot" ? await ScreenshotAsync(request, stop)
                 : request.Command == "frames" ? await FramesAsync(request, stop)
+                : request.Command == "invalidations_start" ? await StartRecordingAsync(request, connection, stop)
+                : request.Command == "invalidations_stop" ? await StopRecordingAsync(request, connection, stop)
                 : await OnUiAsync(() => Result(request, json => _commands.Run(request, json)), stop);
         }
         catch (DevToolsException error)
@@ -377,6 +396,51 @@ internal sealed class DevToolsServer : IDisposable
         return await OnUiAsync(() => Result(request, json => DevToolsFrames.Write(window, request, log.StopDetails(), before, json)), stop);
     }
 
+    private async Task<ReadOnlyMemory<byte>> StartRecordingAsync(DevToolsRequest request, Connection connection, CancellationToken stop)
+    {
+        ChangeRecording recording = await OnUiAsync(
+            () =>
+            {
+                var made = new ChangeRecording(_commands.WindowOf(request), _time);
+                made.Start();
+
+                // Here and not after the wait: when the app ends during it, the connection still ends the recording.
+                connection.Recording = made;
+                return made;
+            },
+            stop
+        );
+        _ = StopAtLimitAsync(recording, stop);
+        return Result(request, json =>
+        {
+            json.WriteStartObject();
+            json.WriteNumber("window", recording.Window.Id);
+            json.WriteNumber("limit", RecordingLimit.TotalSeconds);
+            json.WriteEndObject();
+        });
+    }
+
+    private async Task StopAtLimitAsync(ChangeRecording recording, CancellationToken stop)
+    {
+        await Task.Delay(RecordingLimit, _time, stop).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        StopLater(recording, atLimit: !stop.IsCancellationRequested);
+    }
+
+    private async Task<ReadOnlyMemory<byte>> StopRecordingAsync(DevToolsRequest request, Connection connection, CancellationToken stop)
+    {
+        ChangeRecording recording = connection.Recording
+            ?? throw new DevToolsException(DevToolsError.Failed, "This connection started no recording.");
+        connection.Recording = null;
+        return await OnUiAsync(
+            () =>
+            {
+                recording.Stop();
+                return Result(request, json => DevToolsInvalidations.Write(recording, json));
+            },
+            stop
+        );
+    }
+
     // Runs work on the UI thread, between two frames, and gives its result or its exception back.
     private Task<T> OnUiAsync<T>(Func<T> work, CancellationToken stop, bool batched = true)
     {
@@ -471,5 +535,11 @@ internal sealed class DevToolsServer : IDisposable
 
         bytes.Write("\n"u8);
         return bytes.WrittenMemory;
+    }
+
+    // What lives as long as a program is connected.
+    private sealed class Connection
+    {
+        public ChangeRecording? Recording { get; set; }
     }
 }
