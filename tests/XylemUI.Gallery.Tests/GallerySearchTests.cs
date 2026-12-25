@@ -44,19 +44,20 @@ public sealed class GallerySearchTests
     }
 
     /// <summary>
-    /// Ctrl+F gives the search field the focus; a typed text and Enter open its results page over the selected item, and a
-    /// candidate chosen from the list opens its control's page.
+    /// Ctrl+F gives the search field the focus; Enter on the open list chooses its first candidate, which opens its control's page
+    /// (design §13.1, "The candidate list"), and Enter after Esc closed the list opens the results page of the text over the selected
+    /// item, as WG's QuerySubmitted with no chosen suggestion does (MainWindow.xaml.cs lines 507 to 524).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - The Gallery headless in English, on the home page, with the focus on the tile "Buttons".
     ///
     /// Steps:
-    /// - Press Ctrl+F; type "segment"; press Enter. Then press Ctrl+F, select all, type "HoldB", press Down and Enter.
+    /// - Press Ctrl+F; type "segment"; press Esc and Enter. Then press Ctrl+F, select all, type "HoldB", press Enter.
     ///
     /// Expected:
-    /// - The field has the focus after Ctrl+F; Enter shows the heading "Results for "segment"" and SegmentedButton's tile, and
-    ///   home stays selected; choosing the candidate selects HoldButton's page, with no results page.
+    /// - The field has the focus after Ctrl+F; Esc and Enter show the heading "Results for "segment"", and home stays selected;
+    ///   Enter on the list selects HoldButton's page, with no results page.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -71,6 +72,7 @@ public sealed class GallerySearchTests
         Assert.True(app.AccessibilityOf(app.FindByRole(SemanticsRole.ComboBox)[0]).IsFocused, Describe(app));
         _ = app.Keyboard.Type("segment");
         _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Escape);
         _ = app.Keyboard.Press(Key.Enter);
         _ = app.PumpAndSettle();
         Assert.Equal("segment", nav.Query.Get());
@@ -81,7 +83,6 @@ public sealed class GallerySearchTests
         _ = app.Keyboard.Press(Key.A, KeyModifiers.Control);
         _ = app.Keyboard.Type("HoldB");
         _ = app.PumpAndSettle();
-        _ = app.Keyboard.Press(Key.Down);
         _ = app.Keyboard.Press(Key.Enter);
         _ = app.PumpAndSettle();
 

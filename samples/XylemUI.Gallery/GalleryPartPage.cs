@@ -49,6 +49,9 @@ internal static class GalleryPartPage
         IReadOnlySignal<FluentTheme> theme = FluentTheme.Current.Use();
         var favorite = Signal.Create(settings.Favorites.Get().Contains(part.Name));
         _ = Effect.Create(() => settings.SetFavorite(part.Name, favorite.Get()));
+
+        // The star is as narrow as its icon, as WG's favorite toggle (PageHeader.xaml lines 263 to 275): Fluent's toggle button has
+        // no icon-only form, and its least width of 96 is for a label.
         Element star = Fluent.Tooltip(
             Fluent
                 .ToggleButton(
@@ -61,8 +64,6 @@ internal static class GalleryPartPage
                     ),
                     favorite
                 )
-                // As narrow as its icon, as WG's favorite toggle (PageHeader.xaml lines 263 to 275): Fluent's toggle button has no
-                // icon-only form, and its least width of 96 is for a label.
                 .MinWidth(32)
                 .TestId("part-favorite"),
             () => Text(() => favorite.Get() ? strings.Get().RemoveFavorite : strings.Get().AddFavorite)
@@ -98,6 +99,7 @@ internal static class GalleryPartPage
         IReadOnlySignal<GalleryStrings> strings = GalleryStrings.Use();
         IReadOnlySignal<FluentTheme> theme = FluentTheme.Current.Use();
         FluentTheme now = theme.Get();
+
         // One frame around both: the expander's own border lies on the frame's sides and bottom, 1 outside its box, and its top is
         // the line between the sample and the code; the frame's round corners clip it (WG's ControlExample draws the sample's border
         // without its bottom over the expander's, ControlExample.xaml lines 142 to 150 and 190 to 196).

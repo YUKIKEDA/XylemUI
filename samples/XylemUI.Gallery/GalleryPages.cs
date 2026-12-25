@@ -220,8 +220,9 @@ internal static class GalleryPages
 
     // A control's tile: its name in Body1Strong over its description in Caption1 (12/16) of colorNeutralForeground2, as WG's
     // ControlItemTemplate puts BodyStrong over Caption (ItemTemplates.xaml lines 38 to 55). The tile fills its cell, so the tiles of a
-    // row are as high as the highest (WG's tiles are all 96 high, line 11). A compound button is not used: Fluent gives its second
-    // line a line height of its size (useCompoundButtonStyles.styles.ts), meant for one line, and a description wraps.
+    // row are as high as the highest, their text at the top (WG's tiles are all 96 high, line 11). A compound button is not used:
+    // Fluent gives its second line a line height of its size (useCompoundButtonStyles.styles.ts), meant for one line, and a
+    // description wraps.
     private static Element Tile(string name, string description, Action open)
     {
         IReadOnlySignal<FluentTheme> theme = FluentTheme.Current.Use();
@@ -232,7 +233,9 @@ internal static class GalleryPages
             .Gap(2)
             .Padding(0, 6)
             .AlignItems(AlignItems.Start)
-            .WidthFraction(1);
+            .JustifyContent(JustifyContent.Start)
+            .WidthFraction(1)
+            .HeightFraction(1);
         return Fluent.Button(text, open).HeightFraction(1);
     }
 
