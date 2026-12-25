@@ -103,7 +103,7 @@ public static partial class Fluent
     // The line between the field and the list: V's color and thickness (V lines 92 to 101).
     private static Element PaletteLine(IReadOnlySignal<FluentTheme> theme)
     {
-        Element line = Elements.Box();
+        Element line = Elements.Box().PixelThickness(LineAxis.Height);
         _ = Effect.Create(() =>
         {
             FluentTheme t = theme.Get();

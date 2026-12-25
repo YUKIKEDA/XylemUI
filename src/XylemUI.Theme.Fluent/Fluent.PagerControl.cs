@@ -197,7 +197,7 @@ public static partial class Fluent
             float width = place.Width + ((_from.Width - place.Width) * left);
             _drawn = (x, width);
             Color color = Primitive.Read(_theme).Colors.ColorCompoundBrandBackground;
-            context.FillRect(box.X + x - place.X, box.Y + box.Height - 2, width, 2, color, new CornerRadii(1));
+            context.FillLine(box.X + x - place.X, box.Y + box.Height - 2, width, 2, LineAxis.Height, color, new CornerRadii(1), fromEnd: true);
         }
 
         /// <summary>

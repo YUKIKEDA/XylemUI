@@ -203,7 +203,7 @@ public static partial class Fluent
             Element next = Primitive.Icon(FluentIcons.ChevronRight20Regular, CascaderChevron);
             Element back = Primitive.Icon(FluentIcons.ChevronLeft20Regular, CascaderChevron);
             Element chevron = Elements.Row(next, back).Width(CascaderChevron).Height(CascaderChevron).AlignItems(AlignItems.Center);
-            Element bar = Elements.Box().Width(3).Height(16).CornerRadius(2).Opacity(0);
+            Element bar = Elements.Box().Width(3).PixelThickness(LineAxis.Width).Height(16).CornerRadius(2).Opacity(0);
             Element place = Elements.Column(bar).Absolute(0, 0, null, 0).JustifyContent(JustifyContent.Center).HitTestVisible(false);
             Element option = Elements.Row(mark, body, chevron, place).AlignItems(AlignItems.Center).Cursor(CursorKind.Hand);
             Element row = CandidateLook.RowOf(option).StateGroup(RowGroup);
