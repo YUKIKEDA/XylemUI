@@ -27,6 +27,9 @@ internal sealed class WindowCore : IDisposable
     private GlyphAtlas? _atlas;
     private IFrameScheduler? _scheduler;
     private WindowLocale? _locale;
+
+    // The node the app's root function returned, under the theme's wrapper when there is one: keys with no focus start there.
+    private NodeHandle _appRoot;
     private WindowAppearance? _appearance;
     private Signal<bool>? _motion;
     private ScopeHandle _rootScope;
@@ -300,7 +303,9 @@ internal sealed class WindowCore : IDisposable
                         }
 
                         Tree.AppendChild(RootNode, content.Node);
-                        Tree.KeyRoot = content.Node;
+
+                        // From the app's root, then the wrapper's nodes, then the window's root (design §7.2, "配る経路", Issue #1953).
+                        Tree.KeyRoot = _appRoot.IsNone ? content.Node : _appRoot;
                     },
                     scopeName
                 )
@@ -528,11 +533,14 @@ internal sealed class WindowCore : IDisposable
                 },
                 scopeName
             );
+            _appRoot = content.Node;
             return content;
         }
         catch (Exception exception) when (exception is not InvariantViolationException)
         {
-            return ErrorNode.Create(Tree, exception, scopeName);
+            Element error = ErrorNode.Create(Tree, exception, scopeName);
+            _appRoot = error.Node;
+            return error;
         }
     }
 
