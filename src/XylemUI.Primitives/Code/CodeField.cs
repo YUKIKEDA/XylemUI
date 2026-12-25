@@ -410,7 +410,8 @@ public static partial class Primitive
             return found;
         }
 
-        private CodeLine NewLine() => new(Ruler.Style);
+        // The style of the lines comes with their text (Fill), as this field's may change.
+        private CodeLine NewLine() => new(DefaultTextStyle(Ruler.Style.Language));
 
         private void Widen(int line, float width)
         {
