@@ -55,7 +55,7 @@ internal sealed class DevToolsServer : IDisposable
     private readonly TimeProvider _time;
     private readonly DevToolsCommands _commands;
     private readonly CancellationTokenSource _stop = new();
-    private Task _accepting = Task.CompletedTask;
+    private Thread? _accepting;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DevToolsServer"/> class.
@@ -88,12 +88,11 @@ internal sealed class DevToolsServer : IDisposable
     /// <exception cref="UnauthorizedAccessException">Another program has a pipe of this name.</exception>
     public void Start()
     {
-        // The first instance's rights are those of the pipe: joined to a pipe that another program opened, this one would be open to
-        // whom that program let in.
-        NamedPipeServerStream first = Open(first: true);
+        var listener = new PipeListener(_name);
 
-        // Task.Run: the loop's continuations must not come back to the UI thread.
-        _accepting = Task.Run(() => AcceptAsync(first));
+        // A thread of its own, not one of the pool: an app that keeps the pool busy is still found.
+        _accepting = new Thread(() => Accept(listener)) { IsBackground = true, Name = "XylemUI.DevTools" };
+        _accepting.Start();
     }
 
     /// <summary>
@@ -103,63 +102,38 @@ internal sealed class DevToolsServer : IDisposable
     public void Dispose()
     {
         _stop.Cancel();
-        _ = _accepting.Wait(CloseLimit);
+        _ = _accepting?.Join(CloseLimit);
     }
 
-    private NamedPipeServerStream Open(bool first = false) =>
-        OperatingSystem.IsWindows()
-            ? WindowsPipe.Open(_name, first)
-            : new(
-                _name,
-                PipeDirection.InOut,
-                NamedPipeServerStream.MaxAllowedServerInstances,
-                PipeTransmissionMode.Byte,
-                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | (first ? PipeOptions.FirstPipeInstance : PipeOptions.None)
-            );
-
-    private async Task AcceptAsync(NamedPipeServerStream first)
+    // The connections themselves go on in the thread pool, as their readers' continuations do.
+    private void Accept(PipeListener listener)
     {
-        NamedPipeServerStream pipe = first;
         var serving = new List<Task>();
-        try
+        using (listener)
         {
-            while (true)
+            try
             {
-                bool connected = true;
-                try
+                while (true)
                 {
-                    await pipe.WaitForConnectionAsync(_stop.Token);
+                    if (listener.Accept(_stop.Token) is { } pipe)
+                    {
+                        _ = serving.RemoveAll(static connection => connection.IsCompleted);
+                        serving.Add(ServeAsync(pipe));
+                    }
                 }
-                catch (IOException)
-                {
-                    // The program left before the app took its connection.
-                    connected = false;
-                }
-
-                if (connected)
-                {
-                    _ = serving.RemoveAll(static connection => connection.IsCompleted);
-                    serving.Add(ServeAsync(pipe));
-                }
-                else
-                {
-                    await pipe.DisposeAsync();
-                }
-
-                pipe = Open();
+            }
+            catch (OperationCanceledException)
+            {
+                // The app ends.
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // No further instance of the pipe can be opened: those connected stay, and the app is told.
+                Report(exception);
             }
         }
-        catch (OperationCanceledException)
-        {
-            await pipe.DisposeAsync();
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // No further instance of the pipe can be opened: those connected stay, and the app is told.
-            Report(exception);
-        }
 
-        await Task.WhenAll(serving);
+        Task.WaitAll(serving);
     }
 
     private async Task ServeAsync(NamedPipeServerStream pipe)

@@ -40,7 +40,7 @@ internal sealed class FakeApp : IAsyncDisposable
     // As DevToolsServer opens it: the tool answers to a pipe of the user only.
     public static NamedPipeServerStream OpenPipe(string name) =>
         OperatingSystem.IsWindows()
-            ? WindowsPipe.Open(name, first: false)
+            ? new NamedPipeServerStream(PipeDirection.InOut, isAsync: true, isConnected: false, WindowsPipe.Open(name, first: false))
             : new(
                 name,
                 PipeDirection.InOut,
