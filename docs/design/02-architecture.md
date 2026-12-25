@@ -1151,6 +1151,37 @@ internal readonly record struct ForOp<T>(ForOpKind Kind, T? Item, NodeHandle Nod
 
 `Move`は§2.5のアリーナ方式で`FirstChild`/`NextSibling`のリンクを繋ぎ替えるだけで完結し、a11y/IME/アニメーション状態を保持したノード実体の再利用とは独立して扱える。**この`For`のkey reconciliationは、§3.4のMaterialization（viewport reconciliation）とは別物であり、同一機構として流用しない。**
 
+#### 移せる中身（行 RP1、Issue #1897）
+
+動いている部分木を、作り直さずに別の親へ移す。行 DK1 のパネルや、別の区画へ動かすタブの中身に使う。型とメソッドの名前は「提案（オーナーの確認待ち）」である。
+
+```csharp
+public sealed class MovableContent : IDisposable
+{
+    public static MovableContent Create(Func<Element> render);   // render は、最初の Place で 1 回だけ呼ぶ
+    public Element Place();                                      // 中身をここへ置く。置いてあった所からは外れる
+    public void Dispose();                                       // 中身を捨てる
+}
+```
+
+**オーナーの決定（2026-12-25、Issue #1897）:**
+
+- **書き方:** 移せる中身を物で持ち、置きたい所で `Place()` を呼ぶ。Flutter 3.50.4 は、同じ `GlobalKey` の部分木を見つけてつなぎ替える（`widgets/framework.dart` 123〜132 行目）。Avalonia 12.1.4 は、親から外したコントロールを別の親に入れ直す（`Avalonia.Base/Visual.cs` 677〜682 行目）
+- **置かれていない間:** 中身は残る。捨てるのは、`Create` を呼んだ Scope が終わった時と、`Dispose` を呼んだ時である。Flutter は、同じフレームの中で置き直さなければ捨てる（`framework.dart` 125〜127 行目）
+- **2 か所に置いた時:** フレームの終わりに、置いた所が 2 つ以上残っていれば `InvalidOperationException` を投げる。移す途中の重なりは許す。先に新しい所へ置き、後から古い所を消す順でも書けるからである
+- **テーマと言語:** `Create` を呼んだ所の値のままにする。親から受け継ぐ文字の大きさと色は、移した先に従う
+
+**動き:**
+
+- **持ち主:** `render` は、`Create` を呼んだ Scope の子の Scope の中で走る。`Context<T>` はその Scope からたどるので、テーマと言語が作った所のままになる。`Place` を呼んだ所の Scope は、中身を持たない
+- **置くノード:** `Show` と同じく、包む箱を足さない。`Place` は中身の根のノードを返し、layout の親の直接の子になる。中身が別の所にあれば、その位置には `Hidden` の空のノードを `ReplaceChild` で入れる。空のノードは、古い所の Scope が終わると消える
+- **置いた所が終わる時:** 中身は捨てずに外す。先祖のノードの解放は部分木の全体に及ぶので、`Remove` は、移せる中身の根に当たると、その下を解放せずに切り離す
+- **保つもの:** ノードの番号、Signal と Effect、スクロールの位置、取り消しの履歴、動いている途中のアニメーション、a11y の節の ID。フォーカス、ポインタのキャプチャ、IME の変換は、同じフレームの中で置き直した時に保つ。フレームの終わりに置かれていなければ、隠した時と同じに外す
+- **作り直すもの:** 位置と深さ、文字の受け継ぐ値、先祖から受け継ぐ使えない状態（`Disabled`）。古い親と新しい親の両方に layout の印を付ける。先祖から受け継いだ `Disabled` は、使える所へ移したら外す
+- **置かれていない間の Effect:** フレームの終わりに置かれていなければ `Scope.Pause` で止め、置いた時に再開する。`Stack` の隠したページと同じである。移すだけなら止まらない
+- **窓が渡す値:** `WindowControls`、`WindowSurface`、OS の見た目、「動きを減らす」、`Launcher` は、置いた窓の物に替える。替えないと、移した中身の「窓を閉じる」ボタンが前の窓に効き、前の窓が閉じた後は OS の見た目の変化が届かない。中身は自分の Scope で中継の値を渡し、`Place` がその先を付け替える
+- **誤り:** 中身を自分の中に置いたら `InvalidOperationException`、`Dispose` の後の `Place` は `ObjectDisposedException` を投げる。作り手の Scope が終わった時は、置いた所に空のノードが残る
+
 ### 2.8 Reactive graphとScope（所有権木）の関係
 
 **Signalの依存関係グラフ（Reactive graph）とScopeによる所有権管理（§2.3）は別物であり、混同しない。** Reactive graphはComputationが複数のSignalに依存し、複数のComputationが同じSignalに依存しうる有向グラフ（ダイヤモンド依存を持ちうる）であり、木構造ではない。一方Scopeは「いつ購読解除・リソース解放すべきか」というライフサイクルの所有関係であり、これは木構造として成立する（親スコープの破棄が子スコープの破棄を含意する）。Signal/Computation/Effectを保持するのはReactive graph側の責務、Timer・Animationハンドル・イベントリスナー等の外部リソースの解放タイミングを管理するのはScope側の責務、と明確に分離する。
