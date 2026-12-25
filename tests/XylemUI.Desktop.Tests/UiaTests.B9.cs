@@ -34,7 +34,7 @@ public sealed partial class UiaTests
     ///
     /// Expected:
     /// - "Quantity": a spinner, 0 to 100 at 5, its Value "5". "Ratio": a spinner at 0.5 with no range given, its Value
-    ///   "50%". "Password": an edit that is a password, with no Value pattern. The buttons are the title bar's three, then
+    ///   "50%". "Password": an edit that is a password, whose Value is its runs', empty. The buttons are the title bar's three, then
     ///   "増加", "減少", "増加", "減少".
     /// - "Quantity" is described as 「150 は範囲（0〜100）の外です。」.
     /// - "パスワードを表示" is a button, toggled off. Every value read, with the localized control types, which the OS's language gives
@@ -114,7 +114,7 @@ public sealed partial class UiaTests
                 [
                     "Quantity: ControlType.Spinner password False, value \"5\", range 0 to 100 at 5",
                     "Ratio: ControlType.Spinner password False, value \"50%\", range -1.7976931348623157E+308 to 1.7976931348623157E+308 at 0.5",
-                    "Password: ControlType.Edit password True, value \"none\"",
+                    "Password: ControlType.Edit password True, value \"\"",
                 ],
                 fields
             );
