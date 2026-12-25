@@ -66,7 +66,7 @@ public sealed class TitleBarTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The bar.
+    /// - The bar. Its window keeps open when it is asked to close.
     ///
     /// Steps:
     /// - Click the right and the middle button on each button and read the counts. Left-click the minimize, the maximize, and the
@@ -84,6 +84,7 @@ public sealed class TitleBarTests
     {
         Element[] buttons = [];
         await using HeadlessApp app = await HeadlessApp.StartAsync(() => Bar(Box(), made => buttons = made), Custom);
+        KeepOpen(app);
         _ = app.PumpAndSettle();
 
         foreach (Element button in buttons)
@@ -168,7 +169,7 @@ public sealed class TitleBarTests
     /// <remarks>
     /// Preconditions:
     /// - The bar, with a focusable box of 60 × 30 in its left box, held by a focusable box, so that a press that took the focus would
-    ///   give it to the holder; below the holder a second focusable box.
+    ///   give it to the holder; below the holder a second focusable box. Its window keeps open when it is asked to close.
     ///
     /// Steps:
     /// - Focus the bar's box; press Tab three times, reading the focus after each; focus the bar's box again and click each button.
@@ -193,6 +194,7 @@ public sealed class TitleBarTests
                 ),
             Custom
         );
+        KeepOpen(app);
         _ = app.PumpAndSettle();
         _ = app.Focus(field);
 
@@ -223,7 +225,7 @@ public sealed class TitleBarTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The bar.
+    /// - The bar. Its window keeps open when it is asked to close.
     ///
     /// Steps:
     /// - Move the pointer over the close button and read its pseudo-states; press the left button and read them; release, move the
@@ -238,6 +240,7 @@ public sealed class TitleBarTests
     {
         Element[] buttons = [];
         await using HeadlessApp app = await HeadlessApp.StartAsync(() => Bar(Box(), made => buttons = made), Custom);
+        KeepOpen(app);
         _ = app.PumpAndSettle();
         PseudoState Read() => app.Tree.Nodes.GetRef(buttons[2].Node).Pseudo & (PseudoState.Hovered | PseudoState.Pressed);
 
@@ -398,6 +401,9 @@ public sealed class TitleBarTests
     }
 
     private static Element Button(WindowControlArea area) => TitleBarButton(area, Box().Width(10).Height(10)).Width(40).Height(30).Padding(15, 10);
+
+    // The close button closes the window, unless a handler cancels.
+    private static void KeepOpen(HeadlessApp app) => app.Windows[0].Handle.Closing += (_, question) => question.Cancel = true;
 
     private static bool IsClickable(HeadlessApp app, Element element) =>
         (app.Tree.Accessibility.Find(element.Node)!.States & AccessibilityStates.Clickable) != 0;
