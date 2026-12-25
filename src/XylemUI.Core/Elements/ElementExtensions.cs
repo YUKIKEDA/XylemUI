@@ -821,6 +821,68 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Sets how a text node that does not fit its content box is cut with an ellipsis, "…" (design §4.13): a text node's own, or, on
+    /// another node, the trimming the text nodes below it take where neither they nor a nearer node set one; none, on one line, where
+    /// none does. The trimming and the most lines are one value, which is inherited whole. A trimmed text node shows at most
+    /// <paramref name="maxLines"/> lines, and one line does not wrap; its automatic minimum width in a flex or grid container is 0. A
+    /// text field's text is not trimmed. The same value again changes nothing.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="value">Where the text is cut.</param>
+    /// <param name="maxLines">The most lines shown, 1 or more; more than 1 only with <see cref="global::XylemUI.TextTrimming.End"/>
+    /// (or <see cref="global::XylemUI.TextTrimming.None"/>).</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not a value of
+    /// <see cref="global::XylemUI.TextTrimming"/>, or <paramref name="maxLines"/> is less than 1.</exception>
+    /// <exception cref="ArgumentException"><paramref name="value"/> is <see cref="global::XylemUI.TextTrimming.Start"/> or
+    /// <see cref="global::XylemUI.TextTrimming.Middle"/>, and <paramref name="maxLines"/> is more than 1.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element TextTrimming(this Element element, global::XylemUI.TextTrimming value, int maxLines = 1)
+    {
+        UiThread.VerifyAccess();
+
+        // A range check, not Enum.IsDefined (FontSlant above).
+        if ((uint)value > (uint)global::XylemUI.TextTrimming.Middle)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), value, "The trimming is a value of TextTrimming.");
+        }
+
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxLines, 1);
+        if (maxLines > 1 && value is global::XylemUI.TextTrimming.Start or global::XylemUI.TextTrimming.Middle)
+        {
+            throw new ArgumentException("A text trimmed at its start or in its middle shows one line.", nameof(maxLines));
+        }
+
+        return WriteTextStyle(
+            element,
+            new InheritedTextStyle
+            {
+                Fields = TextStyleFields.Trimming,
+                Trimming = value,
+                TrimLines = maxLines,
+            }
+        );
+    }
+
+    /// <summary>
+    /// Attaches a trimmed state to the node (design §4.13, "Whether it was trimmed"): after each layout, before the frame is drawn,
+    /// it says whether a text node of the node's subtree was trimmed, a node hidden by <c>Hidden</c> and its subtree left out. A
+    /// state attached to another node is moved to this one, and a node already laid out writes it at once.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="state">The state.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element TextTrimmed(this Element element, TextTrimmedState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        element.TreeOrThrow().SetTextTrimmedState(element.Node, state);
+        return element;
+    }
+
+    /// <summary>
     /// Sets the language of a text node's text, which chooses the fonts (design §4.5). It works on a text node only: the language
     /// of the text below a container comes from the locale provided there (design §4.11).
     /// </summary>

@@ -360,12 +360,17 @@ internal sealed partial class WindowFrames
             return;
         }
 
-        _target.Present();
-        _scheduler.FramePresented();
-        PresentCount++;
+        // A frame the target could not hold (a GPU buffer over its limit) is not presented: the window keeps its last picture, and
+        // its animated images ask for no next frame, which would be dropped too (design §5.0.2, "インスタンスのバッファの上限").
+        if (!_target.DroppedLastDraw)
+        {
+            _target.Present();
+            _scheduler.FramePresented();
+            PresentCount++;
 
-        // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").
-        _tree.CachedImages.FrameEnded();
+            // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").
+            _tree.CachedImages.FrameEnded();
+        }
 
         // The hit regions changed: a pointer that did not move may be over other nodes now (design §7, "Pointer input").
         Input?.Rehit();
@@ -891,7 +896,7 @@ internal sealed partial class WindowFrames
 
         if (writesHit && _noHitDepth == 0)
         {
-            WriteHitRegion(handle, box, visual?.Radii ?? default);
+            WriteHitRegion(handle, box, visual?.DrawnRadii ?? default);
         }
 
         if (!hitsOnly && visual?.Draw is { } draw)
@@ -939,9 +944,11 @@ internal sealed partial class WindowFrames
         }
         else
         {
+            // The inline objects a trimmed text hid are neither drawn nor hit (design §4.13, "Inline objects").
+            TextLeaf? trimmed = container.Text is { IsTrimmed: true, Ranges.HasInlines: true } owner ? owner : null;
             while (!child.IsNone)
             {
-                if (list is null || list.Draws(child))
+                if ((list is null || list.Draws(child)) && (trimmed is null || !TrimmedAway(trimmed, child)))
                 {
                     DrawNode(child, box.X, box.Y, text, hitsOnly);
                 }
@@ -1080,7 +1087,7 @@ internal sealed partial class WindowFrames
         ref UiNode node = ref _tree.Nodes.GetRef(handle);
         ref readonly LayoutStyle style = ref node.Layout.Style;
         Edges border = node.Layout.Border;
-        CornerRadii outer = node.Visual?.Radii ?? default;
+        CornerRadii outer = node.Visual?.DrawnRadii ?? default;
 
         // Each inner radius is the outer one less the wider of the corner's two borders: CSS takes the horizontal radius less the
         // side's width and the vertical one less the top's or bottom's, an ellipse that a circular radius cannot hold. The two
@@ -1334,7 +1341,7 @@ internal sealed partial class WindowFrames
         }
 
         Edges border = node.Layout.Border;
-        CornerRadii outer = node.Visual.Radii;
+        CornerRadii outer = node.Visual.DrawnRadii;
         float width = Math.Max(0, box.Width - border.Left - border.Right);
         float height = Math.Max(0, box.Height - border.Top - border.Bottom);
         var inner = new CornerRadii(
@@ -1380,6 +1387,26 @@ internal sealed partial class WindowFrames
         }
     }
 
+    // Whether a trimmed text leaf's child is an inline object in the text its lines hid.
+    private static bool TrimmedAway(TextLeaf leaf, NodeHandle child)
+    {
+        if (leaf.LineBreaks is not { Committed: >= 0 } cache)
+        {
+            return false;
+        }
+
+        TrimmedText trim = cache[cache.Committed].Trim;
+        foreach (InlineObject inline in leaf.Ranges!.Inlines)
+        {
+            if (inline.Child == child)
+            {
+                return inline.Position >= trim.HiddenStart && inline.Position < trim.HiddenEnd;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// Draws the lines a text layout committed, from its box's top left (<see cref="DrawingContext.DrawText(TextLayout, float, float)"/>).
     /// </summary>
@@ -1399,7 +1426,11 @@ internal sealed partial class WindowFrames
             return;
         }
 
-        LineLayoutResult layout = cache[cache.Committed].Layout;
+        LineBreakEntry entry = cache[cache.Committed];
+        LineLayoutResult layout = entry.Layout;
+
+        // Only a trimmed leaf reads the range its lines hid (design §4.13).
+        TrimmedText trim = cache.IsTrimmed ? entry.Trim : default;
         ReadOnlySpan<LaidGlyph> glyphs = layout.Glyphs;
         LeafSelection? selection = text.Selection is { IsEmpty: false } selected ? selected : null;
         float top = y;
@@ -1410,10 +1441,12 @@ internal sealed partial class WindowFrames
             // Each line from its left edge, which the alignment places (design §4.12).
             float x = left + text.LineLeft(line.Width);
 
-            if (selection is not null && selection.Start < line.Span.End && selection.End > line.Span.Start)
+            // The last line of a text trimmed at its end holds the lines hidden after it too, behind its ellipsis (design §4.13).
+            int reach = trim.Trimmed ? Math.Max(line.Span.End, trim.HiddenEnd) : line.Span.End;
+            if (selection is not null && selection.Start < reach && selection.End > line.Span.Start)
             {
                 ReadOnlySpan<LaidGlyph> on = glyphs.Slice(line.GlyphStart, line.GlyphCount);
-                DrawSelected(text.Ranges, selection, result, on, x, top, height, top + baseline, color);
+                DrawSelected(text.Ranges, selection, result, trim, on, x, top, height, top + baseline, color);
                 top += height;
                 continue;
             }
@@ -1427,8 +1460,8 @@ internal sealed partial class WindowFrames
 
             _building.DrawLine(
                 glyphs.Slice(line.GlyphStart, line.GlyphCount),
-                result.Runs,
-                result.Styles,
+                result.GlyphRuns,
+                result.GlyphStyles,
                 _atlas,
                 x,
                 top + baseline,

@@ -1611,6 +1611,8 @@ OS側のコールバック（`WndProc`、各種イベントハンドラ等）は
 1. **型の公開範囲**: Core の型は `internal` とし、アプリやワーカーから触れる公開 API は `Signal` / `Element` / `IUiDispatcher` に限る。
 2. **実行時チェック**: 公開 API の入口（`Signal.Set`、`Element` の変更操作等）で `Environment.CurrentManagedThreadId` を UI スレッドの ID と比較し、違えば全ビルドで `InvalidOperationException` を投げる（WPF の `Dispatcher.VerifyAccess` と同じ）。比較は整数1回なので release でも残す。内部のホットパスでは `[Conditional("DEBUG")]` の assert に留める。
 
+アプリの描くスレッドが使う外部サーフェス（§5.0.5）には、この決まりの例外が 3 つある。「更新」（「新しいフレーム」の知らせを兼ねる）、取り込んだ物の解放（`ExternalImage.Dispose`）、テクスチャの「取り込み」（`ExternalSurface.Import`、[行 XS1 の決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7992584463)）で、どのスレッドからでも呼べる。どれも UI の木とシグナルには触らない。共有する状態は、持ち主の 1 つのロックで守る（§5.0.5「公開の形」の「スレッドの安全」）。描くスレッドが読む値（使い終えた番号、窓が見えているか、大きさ）も、どのスレッドからでも読める。
+
 入口で `UiThread.VerifyAccess` を呼ぶ公開 API には、属性 `[UiThreadOnly]` も付ける。ワーカーのラムダからその API を呼ぶ所は、コンパイルの時にアナライザーの XYLEM100 が知らせる（§2.2「アナライザー」、行 A1）。
 
 画像デコード・ファイル列挙・フォント処理等の重い処理はワーカースレッド（`Task.Run` 等）で実行し、結果はメッセージとしてUIスレッドへ渡す。画像は、アニメーションの次のフレームもワーカーのスレッドでデコードする（§5.0.4）。アニメーションの画像のネイティブのデコーダは、最初のフレームをデコードするワーカーが作り、その後も一度に 1 つのワーカーだけが使う。UI スレッドは使わない（§5.0.4「デコーダの持ち主と寿命」）。画像のキャッシュと、その上限を変える `ImageCache` は UI スレッドのもので、`ImageCache` はほかのスレッドから呼ぶと上の実行時チェックで `InvalidOperationException` を投げる（§5.0.4「キャッシュ」）。画像のデコードの結果は、フレームワークの中の知らせなので、`UiMessage` でなく UI スレッドの `SynchronizationContext` への `Post` で、内部の作業として渡す（下の「`UiMessage` の分け方」、IM1 の Grill の Q22、Issue #755）。
@@ -2134,6 +2136,11 @@ public static Element GroupFocusVisible(this Element e, StateGroup group, PaintS
   - 割り当て: 見た目の setter は、ほかの状態の見た目と同じく、同じ値なら何もせず、2 回目からは割り当てない。状態が変わるフレームは割り当てない（§11.3 の Zero-Alloc の場面 2「ホバーの出入り」に、グループの見た目を持つ子を入れる）
   - 測ること（実装の 1 つ目の PR）: main と比べた `frames --tree`（1,000 の箱）の描く段、グループのホバーの変化 1 回の時間（今のホバーの変化は 0.189 µs、行 K1a）、グループのホバーのフレームの Zero-Alloc、`UiNode`・`PseudoStyles`・`NodeInput` の大きさ（`WindowInputTests.Sizes_NodeAndLooks_StayWithinTheirBounds`）
 - **描く関数:** 描く関数（`DrawFunc`）にグループの状態を渡す公開の口は足さない。Fluent の Checkbox の印と Slider の進みのように、テーマが描く関数で描くものは、Primitives の中で根の状態を読む（`Primitive.StatesOf`。問い 17、[PR #1517 のコメント 7905283092](https://github.com/YUKIKEDA/XylemUI/pull/1517#issuecomment-7905283092)）
+- **状態の間だけ見せる（行 G1、Issue #1795。決定（[§13.3 の提案 9](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8016729746)））:** `PaintStyle` に `Visibility?` を足し、状態の見た目（`.Hovered` など）とグループの見た目（`.GroupHovered` など）に書けるようにする。その状態の間、ノードの `Visibility`（`.Visibility` で書いた値）を置き換える。見えない間の意味は今の `Visibility.Hidden` と同じで、場所を取ったまま、描かず、当たらず、フォーカスを取らず、a11y の木に出ない。ただし、`GroupFocusWithin` か `Focused` の見た目で見せるノードは、見えない間も Tab の順に残す（決定（[Issue #1795 のコメント 8014500308](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8014500308)）。次の行から Shift+Tab で戻った時に飛ばさないため。Fluent v9 の表の行のボタンも、`opacity` を 0 にするだけで隠し、行の `focus-within` で見せる）。一覧の行のボタンは、`.Visibility(Visibility.Hidden)` で始め、行の印の `GroupHovered` と `GroupFocusWithin` に `new PaintStyle { Visibility = Visibility.Visible }` を書く。Z の `visible_on_hover` も、`invisible()` で始めて `group_hover` で `visible()` にする（zed v1.25.3 の `crates/ui/src/traits/visible_on_hover.rs` 12〜16 行目）
+  - ノードに直接書いた状態の見た目の `Visibility` は、ホバーのように当たりで立つ状態には効かない（見えない間は当たらないので、状態が立たない）。そのため、意味があるのはグループの見た目と、フォーカスや選択のように当たり以外で立つ状態である。この形を受け付けるのは、規則を 1 つにして、ほかの欄と同じに書けるようにするためである
+  - フレームの経路: 見た目の `Visibility` は、描く段では読まない。状態が替わって重ねる見た目の `Visibility` の結果が替わった時に、`SetVisibility` と同じ道（`src/XylemUI.Core/Layout/UiTree.cs` 3680〜3708 行目。`NodeInput.Invisible` を書き、Paint に印し、フォーカスの順を作り直し、a11y の木に印する）を通す。グループの見た目の `Visibility` を持つ子は、印の数（上の「フレームの経路」の数）と同じく数え、0 の間は状態の変化で何も歩かない。ノードの元の `Visibility` は別に持ち、見た目が外れた時に戻す
+  - 割り当て: 状態が替わるフレームは割り当てない。§11.3 の Zero-Alloc の場面 2「ホバーの出入り」に、グループの見た目で見せるボタンを入れる
+  - 測ること（実装の PR）: 1,000 行の一覧で行のホバーが替わる 1 回の時間と、そのフレームの割り当て。a11y の木の更新を含む
 - **使う所（問い 9・10・13・19）:** Fluent のテーマ（§13.1「タブの組」の 7a の D3、§13.1 の PR #1143 の問い 4）。
   - 選ばれた下線のタブのアイコン: タブの箱に鍵を 1 つ付け、自分の色を持たないアイコンに、グループの Hovered と Pressed の `Foreground` を `colorCompoundBrandForeground1Hover`・`Pressed` で書く（`useTabStyles.styles.ts` 158〜167 行目）。円の形のタブは、アイコンが色を受け継ぐ（同 184〜186 行目）ので書かない
   - ハイコントラストの文書のタブの閉じるボタン: グループの Hovered と Pressed を、背景が透明、字が `HighlightText` で書く（`TabView.xaml` 320〜321・330〜331 行目、`controls/dev/TabView/TabView_themeresources.xaml` 206〜207・213〜214 行目）。明と暗では、WinUI の値がホバーと押下で休みの時と同じ（同 47〜60・125〜138 行目）なので書かない
@@ -2207,6 +2214,17 @@ static Element Preview()
     | ほか（配列の要素、条件の式の中など） | そのメンバーの中で、名前の無い呼び出しを、ソースの順に数えた番号 | `Counter.Root/#1:int` |
 
     最後の行だけは、前に名前の無い呼び出しを足すと番号がずれる。ずれても、値の型が違えば初めの値で作り直す。型が同じなら、別の値が入ることがある。
+
+    表に無い書き方は、行 H1a の実装で次のように決めた（実装者の選択）。
+    - 値の型は、返す Signal の型全体で書く（`XylemUI.Signal<int>`、`XylemUI.ListSignal<Demo.Item, string>`）。`Signal.Create` と `Signal.CreateList` の呼び出しが、同じ名前でも別のキーになる。
+    - 呼び出しを囲む括弧は越えて見る（`(_f ??= Signal.Create(0))` は `_f`）。
+    - 条件の式（`?:`）の中と、配列やコレクションの要素は、表の最後の行（番号）にする。
+    - ラムダの式の本体（`() => Signal.Create(0)`）は、`return` にする。
+    - コンストラクターの引数は、メソッドの名前の代わりに型の名前を使う（`new Holder(Signal.Create(0))` は `Holder.value`）。
+    - プロパティのアクセサーの中の呼び出しは、プロパティの名前をメンバーにする。
+    - 初期化子の中でも、初期化子そのものでない呼び出し（`_f = new Holder(Signal.Create(0))` の引数）は、そのフィールドをメンバーにして、表の行で名前を決める。
+    - 同じキーになる呼び出し（1 つのメソッドの 2 つのラムダの、同じ名前と型の変数）は、1 つのインターセプターにまとめる。動きは回数で分かれる。
+    - `For`・`VirtualFor`・回る列が、行に渡す項目と番号の Signal は、キーを付けずに作る（`Signal.Create` を通さない）。項目と番号は、行の状態でなく、作り直した木の今の値である。キーを付けると、行の Scope より前に、行を持つ Scope の中で作るので、回数で前の木の別の行の Signal を受け取り、並べ替えた後の行が前の項目を読む（行 H1a のテストで見つけた）。
   - **Scope のキー（内部の選択）:** Scope のキーは、親の Scope のキーに、その Scope を作った物の印を足したものである。
 
     | Scope | 足す印 | 並べ替えた時 |
@@ -2214,13 +2232,18 @@ static Element Preview()
     | 窓の根 | 窓を開いた時に振る通し番号。アプリの中で 1 から数え、閉じた窓の番号は使い直さない。窓の一覧（行 MW1）の中の位置は使わない | 前の窓を閉じても、後ろの窓の番号は変わらない。一覧の位置にすると、閉じた窓より後ろの窓の位置が 1 つずつ前にずれ、別の窓の Signal を受け取る |
     | `Show` の分かれ（`render` と `fallback`） | 親の中で、その種類の Scope を作った何番目か、と分かれ | 前に `Show` を足すとずれる。ずれた Scope の Signal は、呼び出しの名前が合う物だけが前の値を受け取る |
     | `For` の行 | `For` の何番目かと、行の項目のキー（`For` と `ListSignal` が持つ `key` の値。`Equals` で比べる） | 並べ替えても、項目のキーで同じ行の Signal を受け取る。消えた項目の行の Signal は捨てる |
+    | `VirtualFor` の行 | `VirtualFor` の何番目かと、行の項目のキー。回る一覧（`Loop`）の行は、項目のキーと、項目を繰り返した何周目か（回る一覧の輪は項目を丸ごと繰り返して持つ） | `For` と同じ。スクロールして作り直しても、見えている行は項目のキーで同じ行の Signal を受け取る。見えなくなって捨てた行の Signal は捨てる |
     | `Popup` の中身、ほかの部品が作る Scope | 親の中で、その種類の Scope を作った何番目か | `Show` と同じ |
     | Effect の Scope | 持たない（Effect は作り直すので、中で作った Signal は残さない） | — |
+
+    `VirtualFor` の行は、オーナーの答え「一覧の行は項目のキーで探し、ほかは並びの順で探す」（問い 6、[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7996810103)）から決まる。並びの順にすると、スクロールした一覧の行の状態が、作り直した後に別の項目へ移る。
+
+    「何番目か」は、上の表の「親」を、キーを持ついちばん近い上の Scope とし（Effect の Scope は越える）、その下で同じ種類の生きている Scope が持っていない、いちばん小さい番号にする（実装者の選択、行 H1a）。順に作れば 0、1、2 になり、閉じて開き直したポップアップは前の番号に戻る。種類は、Scope を作った物の名前（`Scope.Create` の `owner`）である。
 
     Compose も、関数の中のグループを、関数の始まりからのソースの位置で見分ける（`ComposableFunctionBodyTransformer.kt` 2002〜2023 行目）。前にグループを足すと位置がずれるのは、Compose も同じである。
   - **Scope の外の Signal:** 窓の根の関数の外（`XylemApp.Run` の `start` や、静的なフィールド）で作った Signal は、作り直しで作り直されないので、そのまま残る。Scope の外で作り直しの間に呼ばれた `Signal.Create` は、前の Signal を探さずに新しく作る。
   - **キーを付ける所（2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7994084724)）:** アプリのコードだけでなく、XylemUI の部品の中の `Signal.Create`（例: AutoComplete の候補の一覧の `_open`、`src/XylemUI.Primitives/AutoComplete.cs` 161 行目）にもキーを付け、部品が中に持つ状態も残す。Flutter は、アプリとライブラリのウィジェットを区別せず、どの `State` も型と位置で残す（`Widget.canUpdate`、`framework.dart` 382〜384 行目）。
-  - **生成器が書く物（内部の選択。部品の中の状態を残す決定から決まる）:** XylemUI の生成器が、`Signal.Create`・`Signal.CreateList` の呼び出しごとに `[InterceptsLocation]` を書き、キーを渡して前の Signal を探す関数へ呼び替える。部品のパッケージは Release でビルドするので、インターセプターはどの構成でも書く。その本体は `if (MetadataUpdater.IsSupported)` で囲み、外では今の `Signal.Create` を呼ぶ。NativeAOT ではこの枝の中身とキーの文字列が exe に残らない（Issue #1752 のスパイク `HotReloadAot1752`）。Scope のキーと回数は、Scope の横の表に持ち、この表も `IsSupported` の時だけ作る。
+  - **生成器が書く物（内部の選択。部品の中の状態を残す決定から決まる）:** XylemUI の生成器が、`Signal.Create`・`Signal.CreateList` の呼び出しごとに `[InterceptsLocation]` を書き、キーを渡して前の Signal を探す関数へ呼び替える。部品のパッケージは Release でビルドするので、インターセプターはどの構成でも書く。その本体は `KeptSignals.IsActive` で分け、偽の枝では今の `Signal.Create` を呼ぶ（行 H1a の実装で、Grill の時の `MetadataUpdater.IsSupported` から変えた。作り手の選択）。`KeptSignals` は、生成したコードがアプリと部品のアセンブリから呼ぶので公開の型にし、エディターの候補には出さない（`EditorBrowsable(Never)`）。`IsActive` は、初めは `MetadataUpdater.IsSupported` の値を持つ。`MetadataUpdater.IsSupported` を直に使わないのは、テストが `dotnet watch` の外で切り替えるためである。NativeAOT の発行では、`XylemUI.Core.targets` が機能スイッチ `XylemUI.HotReload.IsSupported` を false にし、ILC が `IsActive` を定数の false に畳む（`[FeatureSwitchDefinition]`、記録の値の文字と同じ仕組み）。NativeAOT ではこの枝の中身とキーの文字列が exe に残らない（Issue #1752 のスパイク `HotReloadAot1752`）。Scope のキーと回数は、Scope の横の表に持ち、この表も `IsActive` の時だけ作る。
   - インターセプターのメソッドの名前は、キーから作る（内部の選択）。リストの順番から作ると、書き換えていないメソッドの IL が前と同じ名前を呼び続けるので、別の場所の Signal を受け取る（スパイクで、前に Signal を 1 つ足すと、書き換えていない `Child()` が別の関数の Signal を受け取った。[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7993572659)）。
   - スパイクでは、次の書き換えで `dotnet watch` が差分を当て、Signal が残った: ラムダの書き換え、呼び出しの上の行の書き換え、前への Signal の追加、`Show` に渡したラムダの中の Signal。変数の名前と型を変えた Signal だけが、初めの値で作り直された。
 - **合わない Signal（問い 3）:** 変数の名前か型が変わった Signal だけを、初めの値で作り直す。同じ関数のほかの Signal は残す。React は、シグネチャが変わると部品の状態をすべて捨てる（`ReactFreshRuntime.js` 145〜176 行目）。React のフックは順番でつながっているが、XylemUI の Signal は互いに独立した値である。前の木にあって、作り直した木に無い Signal は捨てる。
@@ -2232,7 +2255,7 @@ static Element Preview()
   - 静的なフィールドの初期化子と、静的コンストラクターの書き換え（`AbstractEditAndContinueAnalyzer.cs` 4134〜4148 行目）。
   - スパイクでは、`const` の値の書き換えと、メッセージの ARB への新しいキーの追加も、起動し直しになった。ARB の既存の値の書き換えは、生成された型の差分として当たった。
 - **テーマの値（内部の選択）:** Fluent のテーマの大きさと色は、`const` と `static readonly` をやめ、式の本体のプロパティ（`public static float Height => 44;`）で書く。`const` や静的な初期化子の書き換えは起動し直しになるが、プロパティの書き換えはメソッドの書き換えとして当たり、作り直しで新しい値を読む（スパイクの #20・21）。NativeAOT の Release では、定数を返すプロパティの getter は呼び出し元にインライン化され、exe にメソッドとして残らない（Issue #1752 のスパイク `HotReloadAot1752` の map ファイル）。アプリから見える振る舞いは変わらない。
-- **発行した exe:** ホットリロードのコードは、すべて `MetadataUpdater.IsSupported` で囲む。この値は、NativeAOT では常に false である（dotnet/runtime の nativeaot の `MetadataUpdater.cs` 15〜16 行目）。SDK は Debug 以外でこの機能を切る（dotnet/sdk の `Microsoft.NET.Sdk.targets` 156〜157 行目）。その時、トリマーは `MetadataUpdateHandlerAttribute` を取り除く（`ILLink.LinkAttributes.Shared.xml` 45〜48 行目）。スパイクで Release の NativeAOT として発行すると、`IsSupported` の枝の中身とハンドラーは exe に残らなかった。Release でもインターセプターは書く（部品のパッケージのため）。その本体は、`IsSupported` の外の枝で今の `Signal.Create` を呼ぶだけである。NativeAOT では `IsSupported` が定数の false に畳まれるので、インターセプターは `Signal.Create` の 1 回の呼び出しになる見込みである。スパイクは枝の中身が消えることだけを確かめたので、インターセプターごと畳まれることと、`Signal.Create` の速さが変わらないことは、行 H1a の終わりの条件で、発行した exe の地図のファイルとベンチで確かめる。
+- **発行した exe:** ホットリロードのコードは、すべて `MetadataUpdater.IsSupported` か、それを初めの値にする `KeptSignals.IsActive`（上の「生成器が書く物」）で囲む。この値は、NativeAOT では常に false である（dotnet/runtime の nativeaot の `MetadataUpdater.cs` 15〜16 行目）。SDK は Debug 以外でこの機能を切る（dotnet/sdk の `Microsoft.NET.Sdk.targets` 156〜157 行目）。その時、トリマーは `MetadataUpdateHandlerAttribute` を取り除く（`ILLink.LinkAttributes.Shared.xml` 45〜48 行目）。スパイクで Release の NativeAOT として発行すると、`IsSupported` の枝の中身とハンドラーは exe に残らなかった。Release でもインターセプターは書く（部品のパッケージのため）。その本体は、`IsActive` の偽の枝で今の `Signal.Create` を呼ぶだけである。NativeAOT では `IsActive` が定数の false に畳まれる。ただし、それだけではインターセプターは小さなメソッドとして呼ぶ所ごとに残る（行 H1a で、samples/Buttons の exe が 30 個のメソッドの分、2,560 バイト大きくなった）。そこで生成器は、インターセプターに `MethodImplOptions.AggressiveInlining` を付ける。その時、呼ぶ所は `Signal.Create` の 1 回の呼び出しになり、exe の大きさと `.text` は付ける前と同じだった（地図のファイルにもインターセプターは残らない）。`Signal.Create` の速さが変わらないことは、行 H1a のベンチで確かめる。
 - **実装の PR:** 5 つに分ける（roadmap の H1a〜H1e）。実装の 1 つ目は生成器とインターセプター、2 つ目は窓の根から作り直す更新のハンドラー、3 つ目はフォーカス・キャレット・スクロールを残すこと、4 つ目はテーマの値のプロパティ、5 つ目は作り直しの途中の例外で前の画面を残すことである。1 つ目、2 つ目の順に入れ、3 つ目と 5 つ目は 2 つ目の後に入れる。4 つ目は 2 つ目と並べて入れられる
 - **ほかのフレームワーク:** Avalonia 12.1.4（Avalonia.Base、Avalonia.Controls、Skia、Windows）と GPUI（zed の crates/gpui）には、ホットリロードの仕組みが無い（`MetadataUpdateHandler`、`subsecond`、`hot_reload` を検索して 0 件）。Compose のホットリロードは、中身を捨ててから作り直すので、`remember` の状態は残らない（androidx-main の `Recomposer.kt` 459〜464・471〜489 行目）。
 - **道具:** 動いているアプリの木とフレームを見る道具は §12.6 にある。
@@ -2246,7 +2269,7 @@ static Element Preview()
 **宣言の形:** 公開の型は `ElementExtensions.Transition`（§2.6 の一覧）、`Animation`、`Curve`、`ShowMotion` である。`NodeProperties` は、今あるプロパティの記述子（`NodeProperty<T>`、§2.13 のシグナルの結び付きが使う）で、`Transition` はそのうち描画の値のものだけを受け取る。`Animation`・`Curve`・`ShowMotion` のメンバーの形は AN1 で決め、§2.6 に足す。
 
 
-- **遷移（implicit）:** ノードに `.Transition(NodeProperties.Background, TimeSpan.FromMilliseconds(83), Curve.DecelerateMid)` のように付ける。プロパティの値が変わると（シグナルの結び付きでも、疑似状態の `PaintStyle` でも）、今画面に出ている値から新しい値へ補間する。Avalonia の `Transitions`（12.1.4 の `src/Avalonia.Base/Animation/Animatable.cs` 171〜185 行目）と Flutter の `ImplicitlyAnimatedWidget`（3.47.8 の `packages/flutter/lib/src/widgets/implicit_animations.dart` 387〜406 行目）に当たる。WinUI のボタンのホバーの色（`BrushTransition` 83 ms）はこれで書く。長さ 0 で付け直すと補間をやめ、動いている途中の値は行き先で止まる。やめている間も、描いた値は覚えておき、また長さを付けると、最後に描いた値から補間する（一覧の並べ替えのずれが、ドラッグのたびに付け直して使う。§13.1「並べ替え」）
+- **遷移（implicit）:** ノードに `.Transition(NodeProperties.Background, TimeSpan.FromMilliseconds(83), Curve.DecelerateMid)` のように付ける。プロパティの値が変わると（シグナルの結び付きでも、疑似状態の `PaintStyle` でも）、今画面に出ている値から新しい値へ補間する。Avalonia の `Transitions`（12.1.4 の `src/Avalonia.Base/Animation/Animatable.cs` 171〜185 行目）と Flutter の `ImplicitlyAnimatedWidget`（3.47.8 の `packages/flutter/lib/src/widgets/implicit_animations.dart` 387〜406 行目）に当たる。WinUI のボタンのホバーの色（`BrushTransition` 83 ms）はこれで書く。長さ 0 で付け直すと補間をやめ、動いている途中の値は行き先で止まる。やめている間も、描いた値は覚えておき、また長さを付けると、最後に描いた値から補間する（一覧の並べ替えのずれが、ドラッグのたびに付け直して使う。§13.1「並べ替え」） 角の半径が動く間は、当たり判定、内容のクリップ、疑似状態の輪も、箱に描いた途中の半径を使う（Issue #1189。§5.0「ヒット領域」の、見えている形と当たる形の一致）。
 - **外から動かすアニメーション（explicit）:** `Animation` は値を `IReadOnlySignal<float>` として出す。`Forward`・`Reverse`・`AnimateTo(target, duration, curve)`・値の直接の設定（ジェスチャーで追う）・`Fling(velocity, spring)`（バネ）を持つ。Flutter の `AnimationController`（`packages/flutter/lib/src/animation/animation_controller.dart` 470〜830 行目）、GPUI の `with_spring`（zed v1.25.3 の `crates/gpui/src/spring.rs` 13〜43 行目）に当たる。ドロワーを指で引いて離すと、値を直接動かした後に `Fling` で閉じるか開く（Flutter の `Drawer` と同じ）
 - **キーフレーム**（Avalonia の `Animation` と `Cue`）は v1 に入れない。Fluent の部品が使うのは 1 区間の動きだけである（WinUI の `ToggleSwitch` も 83 ms の 1 区間）。要るようになったら行を足す
 
@@ -2283,6 +2306,8 @@ static Element Preview()
 **カーブ:** Core に `Curve` を置く。3 次ベジェ（`Curve.CubicBezier(x1, y1, x2, y2)`）と、よく使う定数（`Linear`、`EaseInOut` など）を持つ。Fluent 2 の 9 つのカーブはどれも 3 次ベジェである（microsoft/fluentui のコミット `1f59fc2` の `packages/tokens/src/global/curves.ts` 4〜12 行目）。Fluent 2 の 8 つの長さ（50〜500 ms、同じコミットの `durations.ts` 4〜11 行目）と 9 つのカーブは、`XylemUI.Theme.Fluent` のトークンとして置く（§13.2）。
 
 **動きを減らす設定:** OS の「動きを減らす」設定がオンのときは、新しく始まる動きを終わりの値まで飛ばし、フレームを予約しない。動いている途中で設定が変わっても、その動きは終わりまで進む（設定はめったに変わらない）。アニメーションの画像は扱いが違う。設定がオンの間は最初のフレームを出して止まり、再生の途中でオンになれば、出しているフレームで止まる。オフに戻れば続ける。無限に繰り返す画像には終わりが無く、「終わりまで進む」では止まらないためである（§5.0.4「アニメーション」の「止めるとき」、行 IM1 の 3c）。行 B6 の不定の進み具合も終わりの無い動きなので、この画像の決まりに合わせる（Grill の 11 巡目でオーナーが決定、Issue #918。§13.1「状態と知らせの組」）。Windows は `SPI_GETCLIENTAREAANIMATION` を、アプリの段の OS の設定（§6.0「OS の設定」の `IPlatformSettings`）を作るときと、ホストのトップレベルの窓が `WM_SETTINGCHANGE` を受けるたびに読む。値はアプリの段に 1 つ持ち、変わったときだけ 1 回知らせる（Windows はトップレベルの窓ごとにこのメッセージを送るので、2 つ目からの窓が読み直しても値は変わらない）。行 PL1 の 5 つ目の実装の PR（Issue #945）までは、値を窓ごとに持っていた。GPUI の `reduce_motion`（`crates/gpui/src/app.rs` 1293〜1304 行目）、Fluent 2 の「no motion」の推奨（https://fluent2.microsoft.design/motion）、WCAG 2.3.3 に合わせる。
+
+**アプリがフレームに合わせて呼ばれる口（行 XS1、[オーナーの決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7992584463)）:** 公開の型 `FrameCallback` は、上の一覧に入り、フレームの初めにアプリの関数をフレームの時刻で呼ぶ。`Start` から `Stop` までずっと呼ぶ形と、`RequestNext` で次の 1 回だけ呼ぶ形を持つ。動きを減らす設定がオンでも止めない。そのため、アプリがこの設定を読める公開の口 `SystemMotion.IsReduced` も、同じ行で足す（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998163725)）。`SystemAppearance` に足さないのは、テーマが色を選ぶために読む値なので、動きの設定が変わっただけで色を読む側にも変化が伝わるためである。今は、設定を読むのは Core の中（`AnimationClock.ReduceMotion`）だけである。（提案）形は `Localization.Use24HourFormat` と同じく、窓が根で渡す `Context<IReadOnlySignal<bool>>` にする。全体の形は §5.0.5「公開の形」。
 
 **`Show` の登場と退場:** `Show(when, render, motion: ShowMotion.Fade(duration, curve))` のように動きを渡す。`Show` は、部分の根のノードの「出ている度合い」（0〜1）を動かす。描画は、その度合いを根のノードの不透明度に掛け、`ShowMotion` のずれに (1 − 度合い) を掛けた分だけ位置を動かす。度合いは、使う人がそのノードに付けた不透明度や変換とは別に持つ。AN1 の実装で、D7 の「子の木を包むノード」から改めた。V3 で `Show` は包む箱を木に足さないと決めた（layout の親の直接の子にする、§2.7）ので、箱を足すと layout が変わるためである。プリセットは `ShowMotion.Fade` と `ShowMotion.FadeSlide(dx, dy)` で、呼ぶ人が長さとカーブを選ぶ。Fluent React の presence 部品（`Fade`・`Slide`、`visible` と `unmountOnExit`）と、Flutter の `AnimatedSwitcher`（既定はフェード、`packages/flutter/lib/src/widgets/animated_switcher.dart` 299〜359 行目）と同じ考え方である。退場の間は、§2.7 の決まりのとおり、子の木の購読を切って描画の状態を止める（`Exiting`、§11.5.1）。実装では部分の Scope を止める（`Scope.Pause`）。止めた Scope の下の Effect は、ソースが変わってもキューの中で溜められて走らず、Scope を再開すると（条件が true に戻ったとき）溜めた Effect のうちソースの変わったものが走る（§2.7「復帰時の初期同期プロトコル」）。止めた Scope が 1 つも無いときの費用は、Effect を走らせるたびの整数の比較 1 回である。度合いは `Show` 自身が動かすので、子の Effect は要らない。退場が終わってから、次の部分（`fallback`、無ければ空のノード）と差し替え、次の部分は度合い 0 から登場する。退場の途中で条件が true に戻れば、同じノードのまま、そのときの度合いから登場へ戻る（§2.7 の復帰の表）。登場はカーブを前へ、退場はカーブを後ろへ走らせる（Flutter の曲線つきアニメーションの reverse と同じ。EaseOut の退場は、ゆっくり始まって速く終わる）。動く長さは、`ShowMotion` の長さに残りの距離を掛けたものである。最初に作るときは登場を動かさない（Fluent の `appear` と同じく、既定は false）。
 
