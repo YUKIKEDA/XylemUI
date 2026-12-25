@@ -142,7 +142,7 @@ public sealed partial class DisplayList
         if (!GlyphBlur.IsShrunk(key.Blur))
         {
             position = glyph.IsColor || key.Glyph.Aliased ? GlyphPosition.Round(position) : GlyphPosition.Snap(position, out _);
-            line = MathF.Round(line);
+            line = RoundToPixel(line);
         }
 
         AtlasGlyph image = glyph.Image;

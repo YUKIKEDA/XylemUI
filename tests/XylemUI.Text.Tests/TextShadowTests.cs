@@ -98,7 +98,7 @@ public sealed class TextShadowTests
     /// - The test font, a shaper, the test rasterizer, an empty atlas, and an empty display list at scale 1.
     ///
     /// Steps:
-    /// - Draw the shadow of "H H" at 20 px, pen 10, baseline 50, offset (3, 4), without blur; then the text; resolve; read.
+    /// - Draw the shadow of "H H" at 20 px, pen 10, baseline 50 and 50.5, offset (3, 4), without blur; then the text; resolve; read.
     /// - Write the same again in the next frame.
     ///
     /// Expected:
@@ -107,8 +107,11 @@ public sealed class TextShadowTests
     ///   image. The space, asked for the first time, has no size.
     /// - The second time, nothing is pending or rasterized, and the space is not in the run.
     /// </remarks>
-    [Fact]
-    public void DrawTextShadow_IsARunOfItsOwn_WhereTheTextIs()
+    /// <param name="baseline">The baseline; one halfway between two pixels goes to the lower pixel, as the text's does.</param>
+    [Theory]
+    [InlineData(50)]
+    [InlineData(50.5f)]
+    public void DrawTextShadow_IsARunOfItsOwn_WhereTheTextIs(float baseline)
     {
         using Font font = TestFont.Open();
         using var shaper = new TextShaper();
@@ -131,8 +134,8 @@ public sealed class TextShadowTests
             atlas.BeginFrame();
             list.Reset();
             ReadOnlySpan<ShapedGlyph> glyphs = shaper.Shape(font, "H H", TestFont.Japanese);
-            list.DrawTextShadow(glyphs, font, Size, atlas, 10, 50, new Vector2(3, 4), 0, Shade);
-            _ = list.DrawText(glyphs, font, Size, atlas, 10, 50, Ink);
+            list.DrawTextShadow(glyphs, font, Size, atlas, 10, baseline, new Vector2(3, 4), 0, Shade);
+            _ = list.DrawText(glyphs, font, Size, atlas, 10, baseline, Ink);
             Assert.Equal(pending, list.HasPendingGlyphs);
             list.ResolveGlyphs(atlas);
             Assert.False(list.HasPendingGlyphs);
