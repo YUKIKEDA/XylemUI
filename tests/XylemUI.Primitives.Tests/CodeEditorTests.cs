@@ -1,3 +1,5 @@
+using XylemUI.Text;
+
 namespace XylemUI.Primitives.Tests;
 
 // The code field's editing model (row DV3, design §13.1, "文書とコードの表示", "コードの欄"): what it adds to the text field's (indents,
@@ -341,6 +343,36 @@ public sealed class CodeEditorTests
                 Assert.Equal(field.Word(at, forward), editor.Word(at, forward));
             }
         }
+    }
+
+    /// <summary>
+    /// In a very long line, whose clusters and words are read from the part near the caret, the moves and Backspace work right after a
+    /// space that no other is near.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A line of 5,000 "n", a space, and "nn", after a line "a"; the caret after the space.
+    ///
+    /// Steps:
+    /// - Go one character and one word back, and one character on; press Backspace.
+    ///
+    /// Expected:
+    /// - The place before the space; a place inside the same line before it; the place after the next "n". Backspace takes the space.
+    /// </remarks>
+    [Fact]
+    public void VeryLongLine_AfterItsOnlySpace_MovesAndDeletes()
+    {
+        string word = new('n', 5_000);
+        int caret = 2 + word.Length + 1;
+        (TextBuffer buffer, CodeEditor editor) = Make("a\n" + word + " nn", TextSelection.Collapsed(caret));
+
+        Assert.Equal(caret - 1, editor.Character(caret, forward: false));
+        Assert.InRange(editor.Word(caret, forward: false), 2, caret - 2);
+        Assert.Equal(caret + 1, editor.Character(caret, forward: true));
+        Assert.True(editor.Delete(forward: false, word: false, Start));
+
+        Assert.Equal("a\n" + word + "nn", TextOf(buffer));
+        Assert.Equal(TextSelection.Collapsed(caret - 1), editor.Selection);
     }
 
     private static (TextBuffer Buffer, CodeEditor Editor) Make(string text, TextSelection selection, bool spaces = true)

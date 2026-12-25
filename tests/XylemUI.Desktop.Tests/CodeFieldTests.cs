@@ -3,6 +3,7 @@ using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.D3D11;
 using XylemUI.Testing.XUnit;
+using XylemUI.Text;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 

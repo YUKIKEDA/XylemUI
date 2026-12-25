@@ -1,3 +1,5 @@
+using XylemUI.Text;
+
 namespace XylemUI.Primitives.Tests;
 
 // The states a code field reads its lines from (row DV3, design §13.1, "文書とコードの表示", "色分け"): how far an edit is read again, the

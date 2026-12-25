@@ -303,7 +303,7 @@ internal sealed class TextEditor(bool multiline)
 
     /// <summary>
     /// Replaces a range with committed text from an input method, as typing: the range is the one given, not the selection, grown
-    /// where it would leave half of a character (<see cref="KeepPairs"/>).
+    /// where it would leave half of a character (<see cref="KeepPairs(string, ref int, ref int, ReadOnlySpan{char})"/>).
     /// </summary>
     /// <param name="start">The start of the range.</param>
     /// <param name="end">The end of the range.</param>
