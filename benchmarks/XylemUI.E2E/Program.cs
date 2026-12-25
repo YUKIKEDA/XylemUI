@@ -85,6 +85,8 @@
 //                              with the mark hovered, with no window (row P02d5)
 //   image-upload [runs]        an image's upload with its mipmaps, by size: the CPU time of the draw that uploads it and the
 //                              time until the GPU has done its frame (row IM1)
+//   external-surface <form> <width> <height> <app GPU ms> [seconds]
+//                              pictures of an app's own device: the frames that show them, and how late they come (row XS1)
 //   image-decode <file> [runs] one image file decoded at its size and at the widths 1,024, 400, and 100 (row IM1, 1b-2)
 //   image-tree [frames]        a frame of 100 image elements against 100 boxes, its CPU time and bytes (row IM1, 1b-2)
 //   image-scroll [frames]      the 100 images of design §11.3 scrolled under the default limits of the image cache: the frame's
@@ -449,6 +451,7 @@ return SceneErrors.Finish(
         "image-decode" => ImageCost.Decode(args[1], Number(2, 20)),
         "image-tree" => ImageCost.Tree(Number(1, 600)),
         "image-scroll" => ImageCost.Scroll(Number(1, 600)),
+        "external-surface" => ExternalSurfaceCost.Run(args[1], Number(2, 1280), Number(3, 720), Number(4, 6), Number(5, 10)),
         "image-play" => ImagePlay.Run(args[1], Number(2, 10), args.Contains("--warp")),
         "input" => InputCost.Run(),
         "group-draw" => StateGroupDrawCost.Run(),

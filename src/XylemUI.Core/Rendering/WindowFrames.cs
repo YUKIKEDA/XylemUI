@@ -270,6 +270,10 @@ internal sealed partial class WindowFrames
 
         // The animations first, at the frame's time: what they set is laid out and drawn in this frame (design §2.14).
         _tree.Animations.Tick(FrameTime);
+        ExternalSurface.SendHeldBack();
+
+        // The pictures of apps that are copied by now, before the layout: one of another size marks its node in this frame.
+        bool pictures = _tree.Surfaces.Count > 0 && ExternalSurface.ShowNewest(_tree.Surfaces);
 
         // Before the layout pass: a touchpad's pan scrolls with this frame's time, and its changes are this frame's (row I1c). The
         // next frame it needs is asked for once a resize's frame no longer holds the requests back.
@@ -335,14 +339,18 @@ internal sealed partial class WindowFrames
         // The accessibility tree, once made, takes this frame's changes after the layout and the popups' frames (design §2.10).
         _tree.UpdateAccessibility();
 
+        // The pictures copied since the start of the frame: what a frame callback drew may be shown in its own frame (design §5.0.5).
+        pictures |= _tree.Surfaces.Count > 0 && ExternalSurface.ShowNewest(_tree.Surfaces);
         bool rootsChanged = _tree.TakePopupsChanged();
-        if (!layout && _tree.PaintUpdates.Count == 0 && !rootsChanged && !captured)
+        bool changed = layout || _tree.PaintUpdates.Count > 0 || rootsChanged || captured;
+        if (!changed && !pictures)
         {
             return;
         }
 
-        // The marks go before the list is built, so that one made while it is built asks for the next frame.
-        bool main = mainLayout || rootsChanged || captured || _tree.Popups.Count == 0;
+        // The marks go before the list is built, so that one made while it is built asks for the next frame. With another picture of
+        // an app alone, no list is built: the commands of the last frame draw it.
+        bool main = mainLayout || rootsChanged || captured || (changed && _tree.Popups.Count == 0);
         foreach (NodeHandle node in _tree.TakePaintUpdates())
         {
             if (_tree.Nodes.IsAlive(node))
@@ -355,7 +363,7 @@ internal sealed partial class WindowFrames
             }
         }
 
-        if (!Build(main))
+        if (!Build(main, pictures))
         {
             return;
         }
@@ -409,6 +417,7 @@ internal sealed partial class WindowFrames
     public void SetVisible(bool visible)
     {
         _visible = visible;
+        _tree.SetWindowVisible(visible);
         if (visible && _frameWanted)
         {
             _frameWanted = false;
@@ -512,8 +521,9 @@ internal sealed partial class WindowFrames
 
     // Builds the lists that changed and draws them all, the window's first. With the window's, every popup's is built too, since
     // their frames were placed again; with a popup's alone, the atlas does not start a frame, so that the glyphs the other lists drew
-    // with stay in it (design §7.3, "Display lists"). Returns whether a list was built and drawn.
-    private bool Build(bool main)
+    // with stay in it (design §7.3, "Display lists"). With `redraw`, they are drawn also when none changed. Returns whether they were
+    // drawn.
+    private bool Build(bool main, bool redraw)
     {
         IReadOnlyList<PopupHandle> open = _tree.Popups.Opened;
         int count = 1 + open.Count;
@@ -546,7 +556,7 @@ internal sealed partial class WindowFrames
             _drawn[i + 1] = popup.List;
         }
 
-        if (!built)
+        if (!built && !redraw)
         {
             return false;
         }

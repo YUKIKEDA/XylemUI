@@ -333,16 +333,7 @@ internal sealed class ImageBlock
             return;
         }
 
-        ref UiNode node = ref _tree.Nodes.GetRef(Node);
-        float basis = node.Layout.LastInput.ParentSize.Width;
-        Edges padding = EdgeInsets.ResolveOrZero(node.Layout.Style.Padding, float.IsNaN(basis) ? 0 : basis);
-        Edges border = node.Layout.Border;
-        var box = new Vector4(
-            bounds.X + border.Left + padding.Left,
-            bounds.Y + border.Top + padding.Top,
-            bounds.Width - border.Left - border.Right - padding.Left - padding.Right,
-            bounds.Height - border.Top - border.Bottom - padding.Top - padding.Bottom
-        );
+        Vector4 box = ImageFitting.ContentBox(_tree, Node, bounds);
         if (box.Z <= 0 || box.W <= 0)
         {
             return;

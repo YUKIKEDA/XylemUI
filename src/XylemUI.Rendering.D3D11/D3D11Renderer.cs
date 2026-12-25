@@ -87,6 +87,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // The bit of a draw's key that tells the stated shaders' draws apart (row R4d), between the pixel shader's and the layer's.
     private const int StatedKey = 1 << 11;
 
+    // The layer of the draw of an app's first surface (design §5.0.5), the next ones after it: past every slot of the images, and
+    // within the bits a draw's key has for a layer.
+    private const int SurfaceLayer = 1 << 17;
+
     private const uint SwapChainFlags = (uint)DXGI_SWAP_CHAIN_FLAG.DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
     private const DXGI_FORMAT BackBufferFormat = DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM;
 
@@ -195,6 +199,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private ImageTexture[] _images = new ImageTexture[16];
     private uint _lastReportedPresent;
     private bool _disposed;
+
+    // The copies of the apps' pictures that this renderer's lists draw (design §5.0.5); null until a list draws one.
+    private SurfaceViews? _surfaces;
 
     // The color last given to the opaque window's swap chain as its background (design §2.11.1, "画面に出る時期", row RS1); null
     // before the first frame and without such a swap chain.
@@ -708,6 +715,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             ReleaseImage(ref image);
         }
 
+        _surfaces?.Dispose();
         Release((IUnknown*)_trilinear);
         _grayAtlas.Dispose();
         _rgbAtlas.Dispose();
@@ -758,6 +766,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <inheritdoc/>
     void IRenderTarget.Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
         Draw(lists, clearColor, atlas, images);
+
+    /// <inheritdoc/>
+    SurfaceHost IRenderTarget.SurfaceHost => SurfaceRelay.For(_device);
 
     /// <inheritdoc/>
     bool IRenderTarget.DroppedLastDraw => _dropped;
@@ -872,6 +883,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         LastDrawCount = drawCalls;
+        _surfaces?.LetUndrawnGo();
         _gpuTimer?.End();
         _measuring = false;
         if (_picturesReleased)
@@ -1003,8 +1015,29 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _context->ClearRenderTargetView(_root, clear);
     }
 
-    // One list over the back buffer: its instances written, and its draws recorded. Returns the number of draw calls.
+    // One list over the back buffer, with the apps' pictures it draws taken from the thread that copies them for as long as its
+    // draws are recorded (design §5.0.5). Returns the number of draw calls.
     private int DrawList(DisplayList list)
+    {
+        if (list.Surfaces.Length == 0)
+        {
+            return DrawCommands(list);
+        }
+
+        _surfaces ??= new SurfaceViews(_device);
+        try
+        {
+            _surfaces.Take(list.Surfaces);
+            return DrawCommands(list);
+        }
+        finally
+        {
+            _surfaces.GiveBack();
+        }
+    }
+
+    // One list: its instances written, and its draws recorded.
+    private int DrawCommands(DisplayList list)
     {
         // The buffers were grown for the list before the target was cleared (Reserve).
         int bound = list.CommandCount + list.GlyphCount;
@@ -1128,7 +1161,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
             if (draw.Pixel == PixelKind.Image)
             {
-                ID3D11ShaderResourceView* image = _images[draw.Layer].View;
+                ID3D11ShaderResourceView* image = draw.Layer >= SurfaceLayer ? _surfaces!.View(draw.Layer - SurfaceLayer) : _images[draw.Layer].View;
                 _context->PSSetShaderResources(ImageRegister, 1, &image);
             }
 
@@ -2372,12 +2405,17 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         where TMode : struct, IListMode
     {
         ImageCommand command = reader.ReadImage();
-        draws =
-            TMode.States && state >= 0
-                ? AddToStated(draws, i, PixelKind.Image, stream, command.Image.Index)
-                : AddToDraw(draws, i, PixelKind.Image, command.Image.Index);
-        Stated<TMode>(stream, i, state, 1);
         ImageHandle handle = command.Image;
+        int surface = DisplayList.SurfaceOf(handle);
+        int layer = surface >= 0 ? SurfaceLayer + surface : handle.Index;
+        draws = TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Image, stream, layer) : AddToDraw(draws, i, PixelKind.Image, layer);
+        Stated<TMode>(stream, i, state, 1);
+        if (surface >= 0)
+        {
+            WriteSurface<TMode>(command, surface, rows, row, alpha, move, out destination[i]);
+            return draws;
+        }
+
         if ((uint)handle.Index >= (uint)_images.Length || _images[handle.Index].View is null || _images[handle.Index].Generation != handle.Generation)
         {
             Invariant.Fail("A display list draws an image the renderer has no texture of.");
@@ -2409,6 +2447,35 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             Shape = (uint)row,
         };
         return draws;
+    }
+
+    // The picture of an app's surface (design §5.0.5), as an image's instance. One the surface no longer shows (its device was lost,
+    // or it was closed, while this list was not built again) has no area.
+    private void WriteSurface<TMode>(
+        in ImageCommand command,
+        int surface,
+        Span<Vector4> rows,
+        int row,
+        float alpha,
+        Vector4 move,
+        out QuadInstance instance
+    )
+        where TMode : struct, IListMode
+    {
+        bool shown = _surfaces!.SizeOf(surface, out int width, out int height);
+        Vector4 rect = shown ? Moved<TMode>(new Vector4(command.X, command.Y, command.Width, command.Height), move) : default;
+        Vector4 source = command.Source;
+        rows[row] = rect;
+        rows[row + 1] = shown
+            ? new Vector4(source.X / width, source.Y / height, (source.X + source.Z) / width, (source.Y + source.W) / height)
+            : default;
+        instance = new QuadInstance
+        {
+            Rect = rect,
+            Color = Faded<TMode>(command.Color, alpha),
+            Page = QuadInstance.SolidPage,
+            Shape = (uint)row,
+        };
     }
 
     // The six rows of a shadow: the radii of the blurred rectangle, the shape's rectangle, nothing, the kind with the sigma, the

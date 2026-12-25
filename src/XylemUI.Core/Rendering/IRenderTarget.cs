@@ -34,6 +34,13 @@ internal interface IRenderTarget
     void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
     /// <summary>
+    /// Gets what copies the apps' pictures for this renderer's adapter (design §5.0.5), one that is there already or a new one. Only
+    /// an <see cref="ExternalSurface"/> asks for it, with its gate held, and the one that asked counts itself in at once. A target
+    /// that draws nothing has the host that copies nothing.
+    /// </summary>
+    SurfaceHost SurfaceHost => NoSurfaceHost.Instance;
+
+    /// <summary>
     /// Gets a value indicating whether the last <see cref="Draw"/> drew nothing because the target could not hold the frame: a GPU
     /// buffer over its limit, or one that could not grow (design §5.0.2, "インスタンスのバッファの上限"). The frame is then not
     /// presented, and the window keeps its last picture. A target that always draws returns <see langword="false"/>.

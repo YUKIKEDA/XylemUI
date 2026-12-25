@@ -145,6 +145,10 @@ public readonly ref struct DrawingContext
     /// <inheritdoc cref="DisplayList.FillRect(float, float, float, float, Color)"/>
     public void FillRect(float x, float y, float width, float height, Color color) => _list.FillRect(x, y, width, height, color);
 
+    /// <inheritdoc cref="DisplayList.DrawSurface"/>
+    internal void DrawSurface(float x, float y, float width, float height, ExternalSurface surface, System.Numerics.Vector4 source) =>
+        _list.DrawSurface(x, y, width, height, surface, source);
+
     /// <inheritdoc cref="DisplayList.DrawImage(float, float, float, float, ImageHandle, System.Numerics.Vector4)"/>
     internal void DrawImage(float x, float y, float width, float height, ImageHandle image, System.Numerics.Vector4 source) =>
         _list.DrawImage(x, y, width, height, image, source);

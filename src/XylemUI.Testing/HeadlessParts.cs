@@ -101,6 +101,9 @@ internal sealed class HeadlessTarget(IRenderTarget? inner) : IRenderTarget
         inner?.CaptureInto(list, image, clearColor, atlas, images);
 
     /// <inheritdoc/>
+    public SurfaceHost SurfaceHost => inner?.SurfaceHost ?? NoSurfaceHost.Instance;
+
+    /// <inheritdoc/>
     public bool DroppedLastDraw => inner?.DroppedLastDraw ?? false;
 
     /// <inheritdoc/>
