@@ -485,3 +485,4 @@ up | Schedule | schedule::Up
 down | Schedule | schedule::Down
 pageup | Schedule | schedule::PreviousPage
 pagedown | Schedule | schedule::NextPage
+escape | Schedule | schedule::CancelDrag

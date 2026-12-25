@@ -119,7 +119,7 @@ public static partial class Primitive
     }
 
     // One schedule: the days shown, the places of their appointments, the slot, and the clock.
-    private sealed class ScheduleState<TKey>
+    private sealed partial class ScheduleState<TKey>
         where TKey : notnull
     {
         private const int DayMinutes = 24 * 60;
@@ -188,6 +188,9 @@ public static partial class Primitive
             _layout = Computed.Create(Place);
         }
 
+        // The least minutes a box covers.
+        private int Least => Math.Min(_options.SlotMinutes, LeastMinutes);
+
         private bool Use24 => _use24?.Get() ?? false;
 
         public Element Build()
@@ -197,12 +200,13 @@ public static partial class Primitive
             Element header = Header();
             Element allDay = AllDayRow();
             Element body = Body();
-            Element root = Column(header, allDay, body);
+            Element root = Changes ? Column(header, allDay, body, ReasonAnchor()) : Column(header, allDay, body);
             _root = root.Node;
             _ = Effect.Create(DescribeRoot);
             _ = Effect.Create(SyncStop);
             StartClock();
-            return root.PartKeyContext(PrimitiveKeyBindings.ScheduleContext)
+            return WithDrag(root)
+                .PartKeyContext(PrimitiveKeyBindings.ScheduleContext)
                 .OnActionsOf<ScheduleAction>(Act)
                 .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn);
         }
@@ -217,7 +221,7 @@ public static partial class Primitive
         {
             IReadOnlyList<DateOnly> dates = _dates.Get();
             IReadOnlyList<Appointment<TKey>> appointments = _appointments(new DateRange(dates[0], dates[^1]));
-            return ScheduleLayout<TKey>.Create(appointments, dates, Math.Min(_options.SlotMinutes, LeastMinutes));
+            return ScheduleLayout<TKey>.Create(appointments, dates, Least);
         }
 
         private static int IndexOf(IReadOnlyList<DateOnly> dates, DateOnly date)
@@ -282,7 +286,7 @@ public static partial class Primitive
             );
             Element more = Row().For(_dates, static date => date, date => MoreButton(date.Get()));
             Fill(more.Node);
-            Element area = Row(more, bars).FlexGrow(1);
+            Element area = (Changes ? Row(more, bars, DragLayer(allDay: true)) : Row(more, bars)).FlexGrow(1);
             _ = Effect.Create(() =>
             {
                 int rows = _layout.Get().AllDayRows;
@@ -361,12 +365,15 @@ public static partial class Primitive
             _slot = slot.Node;
             Tell(slot, SchedulePart.Slot);
             _ = Effect.Create(ShowSlot);
-            Element days = Row(columns, slot).FlexGrow(1).Height(height).On(PointerEventKind.Click, EventPhase.Bubble, PressTime);
+            Element days = (Changes ? Row(columns, DragLayer(allDay: false), slot) : Row(columns, slot))
+                .FlexGrow(1)
+                .Height(height)
+                .On(PointerEventKind.Click, EventPhase.Bubble, PressTime);
             _days = days.Node;
             Tell(days, SchedulePart.Days);
-            var scroll = new ScrollState();
-            scroll.ScrollTo(new Vector2(0, MinuteOf(_options.InitialTime) * _options.HourHeight / 60));
-            Element body = ScrollView(Row(axis, days), scroll).FlexGrow(1).FlexShrink(1).FlexBasis(0);
+            _scroll.ScrollTo(new Vector2(0, MinuteOf(_options.InitialTime) * _options.HourHeight / 60));
+            Element body = ScrollView(Row(axis, days), _scroll).FlexGrow(1).FlexShrink(1).FlexBasis(0);
+            _body = body.Node;
             Tell(body, SchedulePart.Body);
             return body;
         }
@@ -417,14 +424,7 @@ public static partial class Primitive
                 _boxes[node] = at;
                 if (allDay)
                 {
-                    float days = _dates.Get().Count;
-                    var inset = new EdgeInsets<LengthPercentageAuto>(
-                        LengthPercentageAuto.Percent(at.Day / days),
-                        LengthPercentageAuto.Px(at.Lane * _dress.AllDayHeight),
-                        LengthPercentageAuto.Auto,
-                        LengthPercentageAuto.Auto
-                    );
-                    SetPlace(node, inset, Length.Percent(at.Days / days), Length.Px(_dress.AllDayHeight));
+                    PlaceBar(node, at);
                 }
                 else
                 {
@@ -441,15 +441,23 @@ public static partial class Primitive
             });
         }
 
-        // An appointment's look in a box that takes the focus and has its name.
-        private Element Content(IReadOnlySignal<ScheduleSegment<TKey>> segment, bool allDay, out Computed<bool> selected)
+        private void PlaceBar(NodeHandle node, in ScheduleSegment<TKey> at)
+        {
+            float days = _dates.Get().Count;
+            var inset = new EdgeInsets<LengthPercentageAuto>(
+                LengthPercentageAuto.Percent(at.Day / days),
+                LengthPercentageAuto.Px(at.Lane * _dress.AllDayHeight),
+                LengthPercentageAuto.Auto,
+                LengthPercentageAuto.Auto
+            );
+            SetPlace(node, inset, Length.Percent(at.Days / days), Length.Px(_dress.AllDayHeight));
+        }
+
+        // The content of an appointment's box, the app's or the title.
+        private Element Look(IReadOnlySignal<ScheduleSegment<TKey>> segment, bool allDay, IReadOnlySignal<bool> isSelected)
         {
             Computed<Appointment<TKey>> appointment = Computed.Create(() => segment.Get().Appointment);
-            Computed<bool> isSelected = Computed.Create(() =>
-                _selected.Get() is { } chosen && Keys.Equals(chosen.Key, segment.Get().Appointment.Key)
-            );
-            selected = isSelected;
-            Element content = _options.Appointment?.Invoke(
+            return _options.Appointment?.Invoke(
                 new AppointmentLook<TKey>(
                     appointment,
                     isSelected,
@@ -459,7 +467,17 @@ public static partial class Primitive
                 )
             )
                 ?? Elements.Text(() => TitleOf(appointment.Get()));
-            Element box = Row(content.FlexGrow(1).MinWidth(0)).Focusable();
+        }
+
+        // An appointment's look in a box that takes the focus and has its name.
+        private Element Content(IReadOnlySignal<ScheduleSegment<TKey>> segment, bool allDay, out Computed<bool> selected)
+        {
+            Computed<Appointment<TKey>> appointment = Computed.Create(() => segment.Get().Appointment);
+            Computed<bool> isSelected = Computed.Create(() =>
+                _selected.Get() is { } chosen && Keys.Equals(chosen.Key, segment.Get().Appointment.Key)
+            );
+            selected = isSelected;
+            Element box = Row(Look(segment, allDay, isSelected).FlexGrow(1).MinWidth(0)).Focusable();
             Tell(box, SchedulePart.Appointment);
             _ = Effect.Create(() =>
                 _tree.SetPartAccessibility(
@@ -663,7 +681,14 @@ public static partial class Primitive
         private void Act(in ActionEvent<ScheduleAction> e)
         {
             ScheduleStep step = e.Action.Step;
-            if (e.TargetNode == _slot)
+            if (step == ScheduleStep.CancelDrag)
+            {
+                if (!CancelDrag())
+                {
+                    e.Propagate();
+                }
+            }
+            else if (e.TargetNode == _slot)
             {
                 MoveSlot(step);
             }

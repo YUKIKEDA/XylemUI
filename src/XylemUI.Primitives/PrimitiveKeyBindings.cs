@@ -200,7 +200,7 @@ public static class PrimitiveKeyBindings
 
     /// <summary>
     /// The context of a schedule (design §13.1, "予定表", "キーと a11y"): the arrows move from its slot or its appointment that has the
-    /// focus, and Page Up and Page Down show the days before and after.
+    /// focus, Page Up and Page Down show the days before and after, and Escape ends a drag.
     /// </summary>
     public const string ScheduleContext = "Schedule";
 
@@ -976,6 +976,7 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("down", new ScheduleActions.Down(), Schedule);
         _ = keymap.Bind("pageup", new ScheduleActions.PreviousPage(), Schedule);
         _ = keymap.Bind("pagedown", new ScheduleActions.NextPage(), Schedule);
+        _ = keymap.Bind("escape", new ScheduleActions.CancelDrag(), Schedule);
     }
 
     /// <summary>

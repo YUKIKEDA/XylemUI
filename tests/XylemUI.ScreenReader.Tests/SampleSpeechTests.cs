@@ -1556,6 +1556,43 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row SC4's schedule reads an appointment with its new times once a drag has moved it, and nothing of the target during the drag
+    /// (design §13.1, "予定表", "ドラッグ").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Schedule, as in <see cref="Schedule_WalkedWithTheKeys_ReadsTheAppointmentsAndTheSlot"/>, in a window of 960 by 640:
+    ///   Review's box is of Monday's column, from 193 to 320 across and 267 to 315 down.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Drag Review an hour down with the mouse; wait 400 ms.
+    ///
+    /// Expected:
+    /// - Review with 10:00 to 11:00, and never with 9:30 to 10:30, which the target passed.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Schedule_AppointmentDragged_ReadsItsNewTimes(string locale)
+    {
+        var keys = new KeySteps();
+        int drag = keys.Add("drag:256:285:256:333");
+        int wait = keys.Add("wait:400");
+
+        SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
+
+        log.AssertSaid(
+            drag,
+            wait,
+            "Review、10時00分～11時00分、Work、繰り返し 1の2",
+            "Review, 10:00\u2009–\u200911:00\u202fAM, Work, Repeats 1 of 2"
+        );
+        log.AssertNotSaid(drag, log.InLocale("9時30分～", "9:30\u2009–"));
+    }
+
+    /// <summary>
     /// Row B12's calendar (Issue #1459) is read cell by cell: a row of the grid is not an object of its own, so NVDA speaks no
     /// unnamed data item between the grid and its days, and the year and decade grids read the same way.
     /// </summary>

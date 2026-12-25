@@ -260,6 +260,84 @@ public sealed class FluentScheduleTests
         await app.MatchesGoldenAsync(golden);
     }
 
+    /// <summary>
+    /// The target of a drag in each variant, the target the app refuses, and the handles a long press leaves.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - WARP; the schedule of <see cref="Schedule_EachVariant_MatchesItsGolden"/> with a change function.
+    ///
+    /// Steps:
+    /// - Drag Tuesday's stand-up of 9:00, half an hour long, to Thursday 11:00; the second time the app refuses the place.
+    /// - For the handles, touch Wednesday's lunch for 500 ms and lift.
+    ///
+    /// Expected:
+    /// - The frame matches the golden: the stand-up is faint in its place, and its target floats on Thursday with its times under it.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="refuses">Whether the app refuses the place.</param>
+    /// <param name="touches">Whether a finger presses the lunch instead.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, false, false, "fluent-schedule-drag-light.png")]
+    [InlineData(ThemeVariant.Dark, false, false, "fluent-schedule-drag-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, false, false, "fluent-schedule-drag-high-contrast.png")]
+    [InlineData(ThemeVariant.Light, true, false, "fluent-schedule-drag-refused.png")]
+    [InlineData(ThemeVariant.Light, false, true, "fluent-schedule-handles.png")]
+    public async Task Drag_MatchesItsGolden(ThemeVariant variant, bool refuses, bool touches, string golden)
+    {
+        IReadOnlyList<Appointment<string>> data = Week();
+        var options = new ScheduleOptions<string>
+        {
+            Date = Signal.Create(new DateOnly(2000, 1, 5)),
+            ShowNow = false,
+            Change = static _ => null,
+            CanChange = _ => !refuses,
+        };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Fluent.Schedule(_ => data, options).Width(960).Height(640),
+            Options(
+                variant switch
+                {
+                    ThemeVariant.Light => Light,
+                    ThemeVariant.Dark => Dark,
+                    _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
+                }
+            ) with
+            {
+                Width = 960,
+                Height = 640,
+                Renderer = () => new WarpRenderer(),
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        _ = app.PumpAndSettle();
+        string title = touches ? "Lunch, " : "Stand-up, ";
+        Element box = app.FindByRole(SemanticsRole.ListItem).First(e => app.AccessibilityOf(e).Name!.StartsWith(title, StringComparison.Ordinal));
+        (int x, int y) = app.CenterOf(box);
+        if (touches)
+        {
+            Touch(PointerInputKind.Down, PointerButtons.Left);
+            app.Pump(TimeSpan.FromMilliseconds(500));
+            Touch(PointerInputKind.Up, PointerButtons.None);
+        }
+        else
+        {
+            app.Pointer.Move(x, y);
+            app.Pointer.Down();
+            app.Pointer.Move(x + 256, y + 96);
+        }
+
+        _ = app.PumpAndSettle();
+        await app.MatchesGoldenAsync(golden);
+
+        void Touch(PointerInputKind kind, PointerButtons buttons) =>
+            app.Input.Handle(
+                new PointerInput(kind, x, y, PointerButton.Left, buttons, KeyModifiers.None, 1, app.Time.Elapsed, PointerType.Touch, PointerId: 1)
+            );
+    }
+
     private static IReadOnlyList<Appointment<string>> Week()
     {
         var work = new AppointmentCategory("Work", Color.FromRgb(0x0F6CBD));

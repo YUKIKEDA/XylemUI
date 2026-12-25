@@ -20,12 +20,21 @@ public static class ScheduleApp
     /// <returns>The schedule.</returns>
     public static Element Root(int count = 0)
     {
-        IReadOnlyList<Appointment<int>> appointments = count > 0 ? Many(count) : Few();
+        Signal<IReadOnlyList<Appointment<int>>> appointments = Signal.Create(count > 0 ? Many(count) : Few());
         return Column(
             Fluent
                 .Schedule(
-                    range => InRange(appointments, range),
-                    new ScheduleOptions<int> { Date = Signal.Create(DateOnly.FromDateTime(Monday)), FirstDayOfWeek = DayOfWeek.Sunday }
+                    range => InRange(appointments.Get(), range),
+                    new ScheduleOptions<int>
+                    {
+                        Date = Signal.Create(DateOnly.FromDateTime(Monday)),
+                        FirstDayOfWeek = DayOfWeek.Sunday,
+                        Change = change =>
+                        {
+                            appointments.Set([.. appointments.Get().Select(one => one.Key == change.After.Key ? change.After : one)]);
+                            return null;
+                        },
+                    }
                 )
                 .FlexGrow(1)
                 .FlexBasis(0)

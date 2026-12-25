@@ -63,11 +63,12 @@ internal sealed partial class StepWatch
     /// Starts a step: its key was sent at the time.
     /// </summary>
     /// <param name="now">The time.</param>
-    public void Start(TimeSpan now)
+    /// <param name="isKey">Whether the step is a key, which NVDA logs as its input; a drag of the pointer is none.</param>
+    public void Start(TimeSpan now, bool isKey = true)
     {
         _start = now;
         _last = now;
-        _received = false;
+        _received = !isKey;
         _speechPending = false;
         _open.Clear();
     }
