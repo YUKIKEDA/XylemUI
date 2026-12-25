@@ -1603,6 +1603,7 @@ public static partial class Primitive
             int length = _editor.Text.Length;
             Rect first = TextCaret.CaretGeometry(leaf, ToShown(Math.Clamp(start, 0, length)), Affinity.Downstream).Rect;
             Rect last = TextCaret.CaretGeometry(leaf, ToShown(Math.Clamp(end, 0, length)), Affinity.Upstream).Rect;
+
             // The frame moves and scales the field with the boxes that zoom above it (UiTree.IntoParent).
             float scale = WindowScale(_tree, _caret);
             Vector2 origin = WindowOrigin(_tree, _caret) + (LeafOrigin() * scale);
