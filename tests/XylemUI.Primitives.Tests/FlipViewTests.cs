@@ -551,6 +551,53 @@ public sealed class FlipViewTests
         Assert.Equal(("p0", "p0", "p0", 0f), (keys, wheels, scene.Current.Peek(), scene.Offset));
     }
 
+    /// <summary>
+    /// A flip view focused by a press, whose window stops being active after a key and is active again, does not show its buttons: the
+    /// focus that comes back with the window is not the keyboard's (design §7, "The window's activation").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 10 pages with the two buttons, a focusable box before the flip view.
+    ///
+    /// Steps:
+    /// - Click the page, move the mouse out, and press the left Alt key, as Alt+Tab does; read the focus and the buttons. Make the
+    ///   window not active, then active; read the buttons. Focus the box before and press Tab; make the window not active, then
+    ///   active; read them.
+    ///
+    /// Expected:
+    /// - The focus on p0 and no button; none; then both.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task WindowReturn_AfterAPressAndAKey_DoesNotShowTheButtons()
+    {
+        await using Scene scene = await Scene.StartAsync(buttons: true);
+        Rect view = scene.App.Frames.WindowBox(scene.View.Node);
+        scene.App.Pointer.Move((int)(view.X + 150), (int)(view.Y + 100));
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Up();
+        scene.App.Pointer.Move(700, 500);
+        _ = scene.App.Keyboard.Press(Key.LeftAlt);
+        _ = scene.App.PumpAndSettle();
+        string pressed = scene.FocusedText() + " " + scene.ButtonsText();
+
+        string returned = LeaveAndReturn();
+        _ = scene.App.Focus(scene.Before);
+        _ = scene.App.Keyboard.Press(Key.Tab);
+
+        Assert.Equal("p0 ", pressed);
+        Assert.Equal(string.Empty, returned);
+        Assert.Equal("Previous page (disabled), Next page", LeaveAndReturn());
+
+        string LeaveAndReturn()
+        {
+            scene.App.SetActive(false);
+            scene.App.SetActive(true);
+            _ = scene.App.PumpAndSettle();
+            return scene.ButtonsText();
+        }
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private readonly Dictionary<string, NodeHandle> _pages = [];

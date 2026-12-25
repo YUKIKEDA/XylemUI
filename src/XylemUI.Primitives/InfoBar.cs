@@ -65,7 +65,9 @@ public static partial class Primitive
 
     /// <summary>
     /// Makes the close button of an info bar and of a toast (design §13.1, "InfoBar" and "Toast"): empty, for the panel to give its
-    /// glyph, and named Close in the window's language (WinUI's <c>InfoBarCloseButtonName</c>).
+    /// glyph, and named Close in the window's language (WinUI's <c>InfoBarCloseButtonName</c>). Its live setting is Off: under the
+    /// live region its name would be read alone when the bar or the toast appears (Issue #1935). The action's button keeps the
+    /// region's setting, for the person to hear that there is one.
     /// </summary>
     /// <param name="close">What a press runs.</param>
     /// <param name="strings">The primitives' strings of the window's locale.</param>
@@ -76,7 +78,15 @@ public static partial class Primitive
         UiTree tree = button.Tree!;
         NodeHandle node = button.Node;
         _ = Effect.Create(() =>
-            tree.SetPartAccessibility(node, new AccessibilityInfo { Role = SemanticsRole.Button, Name = strings.Get().CloseButtonLabel })
+            tree.SetPartAccessibility(
+                node,
+                new AccessibilityInfo
+                {
+                    Role = SemanticsRole.Button,
+                    Name = strings.Get().CloseButtonLabel,
+                    Live = SemanticsLive.Off,
+                }
+            )
         );
         return button;
     }

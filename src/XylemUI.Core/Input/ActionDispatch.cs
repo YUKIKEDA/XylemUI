@@ -106,6 +106,19 @@ internal sealed class ActionDispatch
                 Invoke(EventPhase.Bubble, type, action, target, _route[i]);
             }
 
+            // The app's handlers after the window's root, when no node took the action (design §6.0.1, "アプリの動作").
+            if (!_stopped && AppCore.Current is { } app)
+            {
+                NodeHandle root = _route[end - 1];
+                foreach (ActionHandlerEntry entry in app.Actions)
+                {
+                    if (!_stopped && entry.Handles(type, action))
+                    {
+                        Invoke(entry, action, target, root);
+                    }
+                }
+            }
+
             return _stopped || (Fallback is { } fallback && fallback(target, action));
         }
         finally
@@ -150,6 +163,17 @@ internal sealed class ActionDispatch
             }
         }
 
+        if (AppCore.Current is { } app)
+        {
+            foreach (ActionHandlerEntry entry in app.Actions)
+            {
+                if (entry.Handles(type, none))
+                {
+                    return true;
+                }
+            }
+        }
+
         // The tree takes an action of its own with no handler; whether it changes anything then is not asked here.
         return Fallback is not null && type != typeof(CoreAction) && none is CoreAction[];
     }
@@ -186,6 +210,18 @@ internal sealed class ActionDispatch
             }
         }
 
+        // Asked after the route: a node that takes the action leaves the app's answer unread.
+        if (AppCore.Current is { } app)
+        {
+            foreach (ActionHandlerEntry entry in app.Actions)
+            {
+                if (entry.Handles(type, action) && entry.CanHandle(action))
+                {
+                    return true;
+                }
+            }
+        }
+
         return FallbackCan is { } can && can(target, action);
     }
 
@@ -201,6 +237,7 @@ internal sealed class ActionDispatch
     public void TrackAvailability(NodeHandle start, bool atFocus = true)
     {
         _ = (_epoch ??= Signal.Create(0)).Get();
+        AppCore.Current?.TrackActions();
         if (atFocus)
         {
             TrackFocus();
@@ -344,45 +381,48 @@ internal sealed class ActionDispatch
 
         foreach (ActionHandlerEntry entry in input.ActionHandlers)
         {
-            if (entry.Phase != phase || !entry.Handles(type, action))
+            if (entry.Phase == phase && entry.Handles(type, action))
             {
-                continue;
-            }
-
-            ScopeRef previous = default;
-            if (!entry.Scope.IsNone && !Scope.TryEnter(entry.Scope, out previous))
-            {
-                continue;
-            }
-
-            // The capture phase goes on unless the handler stops it; the bubble phase ends unless the handler passes it on.
-            _propagate = phase == EventPhase.Capture;
-            try
-            {
-                entry.Invoke(this, action, target, node);
-                ErrorReporting.Succeeded(ExceptionSource.Input, Tree, node, entry);
-            }
-            catch (Exception exception) when (exception is not InvariantViolationException)
-            {
-                ErrorReporting.Report(exception, ExceptionSource.Input, Scope.NameOf(entry.Scope), Tree, node, entry);
-            }
-            finally
-            {
-                if (!entry.Scope.IsNone)
+                Invoke(entry, action, target, node);
+                if (_stopped)
                 {
-                    Scope.Exit(previous);
+                    return;
                 }
             }
+        }
+    }
 
-            if (!_propagate)
-            {
-                _stopped = true;
-            }
+    // Calls one handler in its scope, unless the scope is gone.
+    private void Invoke(ActionHandlerEntry entry, IAction action, NodeHandle target, NodeHandle node)
+    {
+        ScopeRef previous = default;
+        if (!entry.Scope.IsNone && !Scope.TryEnter(entry.Scope, out previous))
+        {
+            return;
+        }
 
-            if (_stopped)
+        // The capture phase goes on unless the handler stops it; the bubble phase ends unless the handler passes it on.
+        _propagate = entry.Phase == EventPhase.Capture;
+        try
+        {
+            entry.Invoke(this, action, target, node);
+            ErrorReporting.Succeeded(ExceptionSource.Input, Tree, node, entry);
+        }
+        catch (Exception exception) when (exception is not InvariantViolationException)
+        {
+            ErrorReporting.Report(exception, ExceptionSource.Input, Scope.NameOf(entry.Scope), Tree, node, entry);
+        }
+        finally
+        {
+            if (!entry.Scope.IsNone)
             {
-                return;
+                Scope.Exit(previous);
             }
+        }
+
+        if (!_propagate)
+        {
+            _stopped = true;
         }
     }
 

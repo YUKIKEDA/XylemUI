@@ -4,26 +4,79 @@ using System.Text.Json;
 namespace XylemUI;
 
 /// <summary>
-/// The commands of the developer tools (design §12.6): each looks into a window's tree and writes what it found. They run on the UI
-/// thread, between frames.
+/// The commands of the developer tools (design §12.6) that look into a window's tree, and write what they found; and which fields each
+/// command has. They run on the UI thread, between frames. <see cref="DevToolsInput"/> has those that press and type.
 /// </summary>
 /// <param name="windows">Returns the app's open windows.</param>
 internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> windows)
 {
     /// <summary>
-    /// Gets the names of the commands, which the app tells a program that connects.
+    /// The commands with their fields; "window" chooses the window in all of them. The tool xylemui-devtools states the same.
     /// </summary>
-    public static IReadOnlyList<string> Names { get; } = ["tree", "find", "find_all", "find_by_role"];
+    internal static readonly (string Name, string[] Fields)[] Table =
+    [
+        ("tree", ["window", "node", "depth"]),
+        ("find", ["window", "key"]),
+        ("find_all", ["window", "key"]),
+        ("find_by_role", ["window", "role", "name"]),
+        ("click", ["window", "node", "key", "x", "y"]),
+        ("press", ["window", "stroke"]),
+        ("type", ["window", "text"]),
+        ("screenshot", ["window"]),
+    ];
 
     /// <summary>
-    /// Runs a request's command and writes its result, one JSON value.
+    /// Gets the names of the commands, which the app tells a program that connects.
+    /// </summary>
+    public static IReadOnlyList<string> Names { get; } = [.. Table.Select(command => command.Name)];
+
+    /// <summary>
+    /// Checks that the app has a request's command, and the command its fields: a field written wrongly would otherwise give the answer
+    /// to another question.
+    /// </summary>
+    /// <param name="request">The request.</param>
+    /// <exception cref="DevToolsException">It does not.</exception>
+    public static void Check(DevToolsRequest request)
+    {
+        int index = Array.FindIndex(Table, command => command.Name == request.Command);
+        if (index < 0)
+        {
+            throw new DevToolsException(DevToolsError.UnknownCommand, "The app has no command \"" + request.Command + "\".");
+        }
+
+        foreach (string field in request.Fields)
+        {
+            if (!Table[index].Fields.Contains(field))
+            {
+                throw new DevToolsException(
+                    DevToolsError.BadRequest,
+                    "The command \"" + request.Command + "\" has no field \"" + field + "\"; it has " + string.Join(", ", Table[index].Fields) + "."
+                );
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns a field that a command cannot do without.
+    /// </summary>
+    /// <param name="value">The field's value.</param>
+    /// <param name="field">Its name.</param>
+    /// <param name="request">The request.</param>
+    /// <returns>The value.</returns>
+    /// <exception cref="DevToolsException">The request does not have the field.</exception>
+    public static string Required(string? value, string field, DevToolsRequest request) =>
+        value ?? throw new DevToolsException(DevToolsError.BadRequest, "The command \"" + request.Command + "\" wants the field \"" + field + "\".");
+
+    /// <summary>
+    /// Runs a command that looks into the tree and writes its result, one JSON value.
     /// </summary>
     /// <param name="request">The request.</param>
     /// <param name="json">Where the result goes.</param>
     /// <exception cref="DevToolsException">The app does not have the command, a field is missing, or no node matches.</exception>
     public void Run(DevToolsRequest request, Utf8JsonWriter json)
     {
-        switch (Check(request).Command)
+        Check(request);
+        switch (request.Command)
         {
             case "tree":
                 Tree(request, json);
@@ -39,21 +92,6 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
                 break;
         }
     }
-
-    private static DevToolsRequest Check(DevToolsRequest request)
-    {
-        if (!Names.Contains(request.Command))
-        {
-            throw new DevToolsException(DevToolsError.UnknownCommand, "The app has no command \"" + request.Command + "\".");
-        }
-
-        return request.UnknownField is { } field
-            ? throw new DevToolsException(DevToolsError.BadRequest, "No command has the field \"" + field + "\".")
-            : request;
-    }
-
-    private static string Required(string? value, string field, DevToolsRequest request) =>
-        value ?? throw new DevToolsException(DevToolsError.BadRequest, "The command \"" + request.Command + "\" wants the field \"" + field + "\".");
 
     private static List<Element> FindAll(InspectedWindow window, DevToolsRequest request) =>
         TreeSearch.FindAll(window.Core.Tree, window.Core.RootNode, Required(request.Key, "key", request));
@@ -94,7 +132,13 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
         json.WriteEndObject();
     }
 
-    private InspectedWindow WindowOf(DevToolsRequest request)
+    /// <summary>
+    /// Returns the window a request is about: the one it names, or the first that is open.
+    /// </summary>
+    /// <param name="request">The request.</param>
+    /// <returns>The window.</returns>
+    /// <exception cref="DevToolsException">There is none.</exception>
+    public InspectedWindow WindowOf(DevToolsRequest request)
     {
         foreach (InspectedWindow window in windows())
         {
@@ -110,9 +154,15 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
         throw new DevToolsException(DevToolsError.NotFound, message);
     }
 
-    private void Find(DevToolsRequest request, Utf8JsonWriter json)
+    /// <summary>
+    /// Returns the one node that has a request's test ID or text.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    /// <param name="request">The request.</param>
+    /// <returns>The node.</returns>
+    /// <exception cref="DevToolsException">None has it, or more than one.</exception>
+    public static NodeHandle FindOne(InspectedWindow window, DevToolsRequest request)
     {
-        InspectedWindow window = WindowOf(request);
         List<Element> found = FindAll(window, request);
         if (found.Count == 0)
         {
@@ -125,15 +175,22 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
                 DevToolsError.Ambiguous,
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{found.Count} nodes have the test ID or the text \"{request.Key}\"; find wants one, and find_all lists them."
+                    $"{found.Count} nodes have the test ID or the text \"{request.Key}\"; {request.Command} wants one, and find_all lists them."
                 )
             );
         }
 
+        return found[0].Node;
+    }
+
+    private void Find(DevToolsRequest request, Utf8JsonWriter json)
+    {
+        InspectedWindow window = WindowOf(request);
+        NodeHandle node = FindOne(window, request);
         json.WriteStartObject();
         json.WriteNumber("window", window.Id);
         json.WritePropertyName("node");
-        new NodeWriter(window.Core.Tree, json).Write(found[0].Node);
+        new NodeWriter(window.Core.Tree, json).Write(node);
         json.WriteEndObject();
     }
 
