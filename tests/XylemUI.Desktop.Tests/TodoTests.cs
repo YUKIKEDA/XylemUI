@@ -1,3 +1,4 @@
+using System.Globalization;
 using Todo;
 using XylemUI.Testing.XUnit;
 using XylemUI.Text;
@@ -60,6 +61,70 @@ public sealed class TodoTests
         Assert.Equal((string.Empty, true), (clicked.Field, clicked.Focused));
         Assert.Equal(["[ ] Buy milk", "[ ] Call Bob"], app.Labels());
         Assert.Equal("   ", model.Draft.Get());
+    }
+
+    /// <summary>
+    /// The sample's own start: Ctrl+N in a window opens another one, whose list is its own (row MW1, design §6.0.1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app with a window of a box, that reads <see cref="Keymap.Default"/>, as a real app does.
+    ///
+    /// Steps:
+    /// - Run <see cref="TodoApp.Start"/>. In the window it opened, type "Buy milk" in the field, press Enter, then Ctrl+N.
+    ///
+    /// Expected:
+    /// - Start opened one window. Ctrl+N was taken and opened one more. The first shows "todos: 1" and the new one "todos: 0".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Start_CtrlN_OpensAWindowWithItsOwnList()
+    {
+        KeyBinding[] before = [.. Keymap.Default.Bindings];
+        try
+        {
+            await using HeadlessApp headless = await HeadlessApp.StartAsync(
+                static () => Elements.Column(),
+                Headless with
+                {
+                    Keymap = Keymap.Default,
+                }
+            );
+            TodoApp.Start(new WindowOptions("Todo", 420, 360));
+            int started = headless.Windows.Count;
+            HeadlessWindow window = headless.Windows[1];
+            headless.PumpAndSettle();
+            Assert.True(window.Focus(Assert.Single(window.FindByRole(SemanticsRole.Edit))));
+            window.Keyboard.Type("Buy milk");
+            _ = window.Keyboard.Press(Key.Enter);
+
+            bool taken = window.Keyboard.Press(Key.N, KeyModifiers.Control);
+            headless.PumpAndSettle();
+
+            Assert.Equal(2, started);
+            Assert.True(taken);
+            Assert.Equal(3, headless.Windows.Count);
+            Assert.Equal((1, 0), (Todos(window), Todos(headless.Windows[2])));
+        }
+        finally
+        {
+            foreach (KeyBinding added in Keymap.Default.Bindings.Except(before).ToArray())
+            {
+                _ = Keymap.Default.Remove(added);
+            }
+        }
+
+        // The number of the heading's "todos: n", the first text of the sample's column.
+        static int Todos(HeadlessWindow window)
+        {
+            NodeHandle node = window.Tree.Root;
+            while (window.Tree.Nodes.GetRef(node).Text is null)
+            {
+                node = window.Tree.Nodes.GetRef(node).FirstChild;
+            }
+
+            return int.Parse(window.Tree.Nodes.GetRef(node).Text!.Text.ToString()["todos: ".Length..], CultureInfo.InvariantCulture);
+        }
     }
 
     /// <summary>
