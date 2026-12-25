@@ -185,7 +185,7 @@ public sealed class CounterTests(UiThreadFixture ui)
             Assert.True(Scope.IsAlive(scope));
             bool closed = false;
             window.Closed += (_, _) => closed = true;
-            XylemApp.Open(window.Core, window.Host);
+            window.Closed += (_, _) => window.Host.Quit(0);
 
             using (var watchdog = new LoopWatchdog())
             {

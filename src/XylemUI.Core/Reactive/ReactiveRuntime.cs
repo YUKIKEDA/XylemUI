@@ -46,6 +46,12 @@ public static class ReactiveRuntime
     internal static ulong CycleCount { get; private set; }
 
     /// <summary>
+    /// Gets a value indicating whether a batch, a flush, or a computation runs: a call to the OS that sends messages back to the
+    /// app's windows waits until it ended (design §6.0.1, "反応の流れの中で閉じる時").
+    /// </summary>
+    internal static bool IsInFlow => _batchDepth > 0 || _flushing || Current is not null;
+
+    /// <summary>
     /// Gets the number of effects waiting for the next flush.
     /// </summary>
     internal static int QueuedCount => _queue.Count + _nextQueue.Count;

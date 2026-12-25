@@ -86,6 +86,9 @@ public sealed unsafe partial class Win32Window : IDisposable
     /// <param name="mica">Whether the window shows the OS's Mica material behind a DirectComposition swap chain (design §6.0.2,
     /// "Mica の描き方"): the window has no redirection bitmap, DWM draws its system backdrop, and its text is grayscale. The caller
     /// passes <see langword="true"/> only from build 22621 on.</param>
+    /// <param name="position">The window's corner on the virtual screen, in physical pixels; <see langword="null"/> where Windows
+    /// puts it.</param>
+    /// <param name="state">How <see cref="Show"/> shows the window; the size and the position are the ones it returns to.</param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="titleBar"/> is neither of the values of
     /// <see cref="TitleBarKind"/>.</exception>
@@ -94,7 +97,15 @@ public sealed unsafe partial class Win32Window : IDisposable
     /// DirectWrite could not read how the window's text is drawn (<see cref="TextRendering"/>); the window was destroyed.
     /// </exception>
     [UiThreadOnly]
-    internal Win32Window(string title, int width, int height, TitleBarKind titleBar, bool mica = false)
+    internal Win32Window(
+        string title,
+        float width,
+        float height,
+        TitleBarKind titleBar,
+        bool mica = false,
+        XylemUI.ScreenPoint? position = null,
+        WindowState state = WindowState.Normal
+    )
     {
         ArgumentNullException.ThrowIfNull(title);
         UiThread.VerifyAccess();
@@ -106,6 +117,7 @@ public sealed unsafe partial class Win32Window : IDisposable
         // Before the window exists: its WM_NCCALCSIZE and WM_CREATE come from inside CreateWindowExW.
         _titleBar = titleBar;
         _mica = mica;
+        _openState = state;
         EnsureClassRegistered();
 
         _id = NativeHandleTable.Register(this);
@@ -121,8 +133,8 @@ public sealed unsafe partial class Win32Window : IDisposable
                     className,
                     windowName,
                     Style,
-                    CW_USEDEFAULT,
-                    CW_USEDEFAULT,
+                    position?.X ?? CW_USEDEFAULT,
+                    position?.Y ?? CW_USEDEFAULT,
                     CW_USEDEFAULT,
                     CW_USEDEFAULT,
                     HWND.NULL,
@@ -149,6 +161,11 @@ public sealed unsafe partial class Win32Window : IDisposable
         {
             ScaleFactor = GetDpiForWindow(hwnd) / BaseDpi;
             ResizeClient(hwnd, width, height);
+            if (position is { } corner)
+            {
+                PlaceAt(corner, width, height);
+            }
+
             _monitor = MonitorFromWindow(hwnd, MONITOR.MONITOR_DEFAULTTONEAREST);
 
             // A backdrop DWM refuses leaves the window opaque, drawn with the theme's color, as one made before build 22621 (design
@@ -199,9 +216,11 @@ public sealed unsafe partial class Win32Window : IDisposable
     internal Action<bool>? MaximizedChanged { get; set; }
 
     /// <summary>
-    /// Gets a value indicating whether the window is maximized (<c>IsZoomed</c>); <see langword="false"/> after it is destroyed.
+    /// Gets a value indicating whether the window is maximized (<c>IsZoomed</c>); in the full screen, whether it was before (design
+    /// §6.0.2, "全画面と最小化"); <see langword="false"/> after it is destroyed.
     /// </summary>
-    internal bool IsMaximized => _hwnd != HWND.NULL && IsZoomed(_hwnd) != BOOL.FALSE;
+    internal bool IsMaximized =>
+        _hwnd != HWND.NULL && (_fullScreen ? _beforeFullScreen.showCmd == SW.SW_SHOWMAXIMIZED : IsZoomed(_hwnd) != BOOL.FALSE);
 
     /// <summary>
     /// Occurs on the UI thread after the window has been destroyed.
@@ -308,7 +327,7 @@ public sealed unsafe partial class Win32Window : IDisposable
     internal Func<Win32Window, uint, bool>? MessageHook { get; set; }
 
     /// <summary>
-    /// Shows the window.
+    /// Shows the window, the first time in the state it was made with.
     /// </summary>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     /// <exception cref="ObjectDisposedException">The window has been destroyed.</exception>
@@ -317,7 +336,44 @@ public sealed unsafe partial class Win32Window : IDisposable
     {
         UiThread.VerifyAccess();
         ObjectDisposedException.ThrowIf(!IsAlive, this);
-        _ = ShowWindow(_hwnd, SW.SW_SHOW);
+        if (_shown)
+        {
+            _ = ShowWindow(_hwnd, SW.SW_SHOW);
+        }
+        else
+        {
+            ShowFirst();
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets what takes the request to close the window (<c>WM_CLOSE</c>) and returns whether it did; with none, or when it
+    /// returns <see langword="false"/>, the window is destroyed.
+    /// </summary>
+    internal Func<bool>? CloseRequested { get; set; }
+
+    /// <summary>
+    /// Brings the window to the front and activates it: a minimized window is restored to the state it had. Windows refuses it for a
+    /// process that is not in front, and flashes the taskbar button instead (Microsoft's page of <c>SetForegroundWindow</c>).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    internal void Activate()
+    {
+        UiThread.VerifyAccess();
+
+        // A window that opens inside a frame shows after its first frame, and is activated then.
+        if (!_shown)
+        {
+            return;
+        }
+
+        if (IsIconic(_hwnd) != BOOL.FALSE)
+        {
+            _ = ShowWindow(_hwnd, SW.SW_RESTORE);
+        }
+
+        _ = SetForegroundWindow(_hwnd);
     }
 
     /// <summary>
@@ -414,7 +470,7 @@ public sealed unsafe partial class Win32Window : IDisposable
     private void ReadMaximized(WPARAM wParam)
     {
         nuint kind = (nuint)wParam;
-        if (kind != SizeMaximized && kind != SizeRestored)
+        if ((kind != SizeMaximized && kind != SizeRestored) || _fullScreen)
         {
             return;
         }
@@ -505,6 +561,15 @@ public sealed unsafe partial class Win32Window : IDisposable
 
     private void RaiseClosed() => Closed?.Invoke(this, EventArgs.Empty);
 
+    // WM_CLOSE for a window with an owner that decides. One that has none left by now closes as a plain window does.
+    private void AskToClose()
+    {
+        if (IsAlive && CloseRequested?.Invoke() != true)
+        {
+            _ = DestroyWindow(_hwnd);
+        }
+    }
+
     // WM_DPICHANGED, in the order of design §6.1.1: the scale, then the text rendering of the monitor the suggested rectangle is
     // on (the window is still on the one before), then the rectangle, whose WM_SIZE renders with both.
     private void ChangeScale(HWND hwnd, WPARAM wParam, RECT* suggested)
@@ -515,15 +580,24 @@ public sealed unsafe partial class Win32Window : IDisposable
         ScaleFactor = scale;
         _monitor = MonitorFromRect(suggested, MONITOR.MONITOR_DEFAULTTONEAREST);
         ReadTextRendering(_monitor);
-        _ = SetWindowPos(
-            hwnd,
-            HWND.NULL,
-            suggested->left,
-            suggested->top,
-            suggested->right - suggested->left,
-            suggested->bottom - suggested->top,
-            SWP.SWP_NOZORDER | SWP.SWP_NOACTIVATE
-        );
+        if (_fullScreen && IsIconic(hwnd) == BOOL.FALSE)
+        {
+            // Not the rectangle Windows suggests, which scales the window: it covers the monitor at every scale.
+            CoverMonitor(_monitor);
+        }
+        else
+        {
+            _ = SetWindowPos(
+                hwnd,
+                HWND.NULL,
+                suggested->left,
+                suggested->top,
+                suggested->right - suggested->left,
+                suggested->bottom - suggested->top,
+                SWP.SWP_NOZORDER | SWP.SWP_NOACTIVATE
+            );
+        }
+
         if (changed)
         {
             SynchronousRenderGuard.RunOrDefer(_raiseScaleChanged ??= () => ScaleChanged?.Invoke(this, EventArgs.Empty));
@@ -574,7 +648,7 @@ public sealed unsafe partial class Win32Window : IDisposable
 
     // Sizes the window so that its client area is the logical size at the window's scale, with the frame of that DPI; a window whose
     // tree draws its title bar has no top edge, as WM_NCCALCSIZE gives it (design §6.0.2, "クライアント領域の大きさ").
-    private void ResizeClient(HWND hwnd, int width, int height)
+    private void ResizeClient(HWND hwnd, float width, float height)
     {
         var frame = new RECT
         {
@@ -754,6 +828,7 @@ public sealed unsafe partial class Win32Window : IDisposable
             || HandleTitleBarMessage(hwnd, message, wParam, lParam, ref result)
             || HandlePointerMessage(hwnd, message, wParam, lParam, ref result)
             || HandleKeyMessage(message, wParam, lParam, ref result)
+            || HandlePlacementMessage(hwnd, message, wParam)
         )
         {
             return true;
@@ -762,7 +837,16 @@ public sealed unsafe partial class Win32Window : IDisposable
         switch (message)
         {
             case WmClose:
-                _ = DestroyWindow(hwnd);
+                if (CloseRequested is null)
+                {
+                    _ = DestroyWindow(hwnd);
+                }
+                else
+                {
+                    // An application callback asks whether the window may close: during a synchronous render it runs after it.
+                    SynchronousRenderGuard.RunOrDefer(AskToClose);
+                }
+
                 return true;
             case WmToggleMaximize:
                 ToggleMaximizeNow();
@@ -771,6 +855,7 @@ public sealed unsafe partial class Win32Window : IDisposable
                 ResizeTouchpad(wParam, lParam);
                 ReadMaximized(wParam);
                 RenderSynchronously(wParam, lParam);
+                ReadState(wParam);
                 return false;
             case WmSettingChange:
                 ReadTextRendering(_monitor);
@@ -797,6 +882,7 @@ public sealed unsafe partial class Win32Window : IDisposable
                 MoveMonitor(hwnd);
                 return false;
             case WmDestroy:
+                KeepLastPlacement();
                 DestroyTouchpad();
                 DestroyDropTarget(hwnd);
 

@@ -224,10 +224,15 @@ public sealed class McpToolsTests
         }
 
         public async Task<CallToolResult> CallAsync(string tool, params (string Name, object Value)[] arguments) =>
-            await Client.CallToolAsync(
+            await Step.EndsAsync(
                 tool,
-                arguments.ToDictionary(argument => argument.Name, argument => (object?)argument.Value),
-                cancellationToken: TestContext.Current.CancellationToken
+                Client
+                    .CallToolAsync(
+                        tool,
+                        arguments.ToDictionary(argument => argument.Name, argument => (object?)argument.Value),
+                        cancellationToken: TestContext.Current.CancellationToken
+                    )
+                    .AsTask()
             );
 
         public async ValueTask DisposeAsync()
