@@ -141,6 +141,10 @@ internal sealed class RopeEditor
                 RopeReader.CopyTo(root, from + index, destination[..length]);
                 destination = destination[length..];
                 index += length;
+                if (destination.IsEmpty)
+                {
+                    return;
+                }
             }
 
             index -= _before;
