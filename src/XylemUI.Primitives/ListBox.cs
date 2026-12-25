@@ -570,6 +570,7 @@ public static partial class Primitive
             if (_hasCurrent && !HasKey(_current))
             {
                 (_current, _hasCurrent) = (default!, false);
+                CurrentRowChanged();
             }
 
             KeepRequired();
@@ -759,8 +760,46 @@ public static partial class Primitive
 
         protected void SetCurrent(TKey k)
         {
+            bool changed = !_hasCurrent || !Keys.Equals(_current, k);
             (_current, _hasCurrent) = (k, true);
             ChooseStop();
+            if (changed)
+            {
+                CurrentRowChanged();
+            }
+        }
+
+        // The row focused last changed, or went with its item; a data grid's current cell follows it (DataGridState).
+        protected virtual void CurrentRowChanged() { }
+
+        // The row focused last, by its key; false before a row took the focus, and after its item went.
+        protected bool TryCurrentRow(out TKey k)
+        {
+            k = _current;
+            return _hasCurrent;
+        }
+
+        // Makes a key's row the row focused last, as the app asks: the row takes the focus when the list holds it, and is scrolled into
+        // view otherwise, so that Tab comes back to it. False when no item has the key, or its item cannot be chosen.
+        protected bool PlaceCurrent(TKey k)
+        {
+            if (!TryIndexOf(k, out int index) || !Enabled(index))
+            {
+                return false;
+            }
+
+            NodeHandle focused = _tree.Focus.Focused;
+            if (RowsTakeFocus && !focused.IsNone && (focused == _box || RowOf(focused) is not null))
+            {
+                _ = _list.FocusIndex(RowIndex(index));
+            }
+            else
+            {
+                _list.ScrollToIndex(RowIndex(index));
+            }
+
+            SetCurrent(k);
+            return true;
         }
 
         // A press with the mouse selects at its down (design §13.1, round 1's question 8); a right press selects a row that is not
