@@ -133,4 +133,34 @@ public sealed class AppFinderTests
 
         Assert.Empty(await finder.ListAsync(TestContext.Current.CancellationToken));
     }
+
+    /// <summary>
+    /// A pipe that belongs to another user is no app of this one, although its name fits and it lets this one in: the tool leaves
+    /// without a request.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Windows; an app whose pipe belongs to the user of the test.
+    ///
+    /// Steps:
+    /// - Connect as the tool of LocalSystem, whose app it is not; connect as the user's own tool.
+    ///
+    /// Expected:
+    /// - No connection and no request; then a connection.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [Fact]
+    public async Task Pipe_OfAnotherUser_GetsNoRequest()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Elsewhere .NET's own mark, CurrentUserOnly, checks the owner.");
+        const string LocalSystem = "S-1-5-18";
+        string prefix = FakeApp.NewPrefix();
+        await using var app = new FakeApp(prefix, 10, "Todo");
+        CancellationToken stop = TestContext.Current.CancellationToken;
+
+        Assert.Null(await AppConnection.TryOpenAsync(prefix + "10", TimeProvider.System, stop, LocalSystem));
+        Assert.Empty(app.Requests);
+        await using AppConnection? own = await AppConnection.TryOpenAsync(prefix + "10", TimeProvider.System, stop);
+        Assert.NotNull(own);
+    }
 }
