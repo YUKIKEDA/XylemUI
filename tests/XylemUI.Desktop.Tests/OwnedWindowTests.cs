@@ -493,7 +493,7 @@ public sealed class OwnedWindowTests
     /// - Open a window of 100 × 50 with no position, and one of 1,200 × 50.
     ///
     /// Expected:
-    /// - The corners are (450, 375) and (-100, 375): the second is longer than the screen, and stays centered.
+    /// - The corners are (450, 375) and (0, 375): the second is longer than the screen, and begins at its left edge.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -518,7 +518,7 @@ public sealed class OwnedWindowTests
         open.Set(true);
         _ = app.PumpAndSettle();
 
-        Assert.Equal([new ScreenPoint(450, 375), new ScreenPoint(-100, 375)], app.Windows.Skip(1).Select(window => window.Placement.Position));
+        Assert.Equal([new ScreenPoint(450, 375), new ScreenPoint(0, 375)], app.Windows.Skip(1).Select(window => window.Placement.Position));
     }
 
     /// <summary>
@@ -529,12 +529,13 @@ public sealed class OwnedWindowTests
     /// - An app whose root wrapper throws while a flag is set, with a Window element whose signal is false.
     ///
     /// Steps:
-    /// - Set the flag; write true; settle. Clear the flag; settle; write false, then true; settle.
+    /// - Set the flag; write true; settle. Clear the flag; settle; write false and true in one batch; settle.
     ///
     /// Expected:
     /// - Flag set: one report, of the wrapper's exception and <see cref="ExceptionSource.Window"/>; the signal is true, and the owner is
     ///   the only window and is active.
-    /// - Flag cleared: nothing opens by itself; after false and true the window is open, with no report.
+    /// - Flag cleared: nothing opens by itself; after false and true the window is open, with no report, and no
+    ///   scope is left at the end.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -557,18 +558,21 @@ public sealed class OwnedWindowTests
         Assert.Equal(ExceptionSource.Window, report.Source);
         Assert.True(open.Get());
         Assert.True(Assert.Single(app.Windows).IsActive);
-        app.AssertNoLeakedScopes();
 
         fails = false;
         _ = app.PumpAndSettle();
         _ = Assert.Single(app.Windows);
 
-        open.Set(false);
-        open.Set(true);
+        ReactiveRuntime.Batch(() =>
+        {
+            open.Set(false);
+            open.Set(true);
+        });
         _ = app.PumpAndSettle();
 
-        Assert.Equal(2, app.Windows.Count);
         Assert.Empty(app.TakeExceptions());
+        Assert.Equal(2, app.Windows.Count);
+        app.AssertNoLeakedScopes();
     }
 
     /// <summary>

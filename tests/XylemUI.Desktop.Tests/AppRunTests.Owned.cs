@@ -102,7 +102,11 @@ public sealed partial class AppRunTests
                     );
                     Assert.True(main.Core.Tree.Focus.Focus(box.Node));
                 },
-                log.Clear,
+                () =>
+                {
+                    WatchActivation(main, "main", log);
+                    log.Clear();
+                },
                 () => ReactiveRuntime.Batch(() => open.Set(true)),
                 () => { },
                 () =>
@@ -121,7 +125,7 @@ public sealed partial class AppRunTests
             Assert.Equal((!modal, true, true), (enabledOpen, enabledClosed, active));
             Assert.Equal(["out", "in"], log);
 
-            void Log(string entry) => log.Add(ReactiveRuntime.IsInFlow ? entry + " in the flow" : entry);
+            void Log(string entry) => log.Add(entry);
         });
 
     /// <summary>
@@ -181,6 +185,8 @@ public sealed partial class AppRunTests
                 },
                 () =>
                 {
+                    WatchActivation(main, "owner", log);
+                    WatchActivation(owned, "owned", log);
                     log.Clear();
                     asks.Set(true);
                 },
@@ -211,8 +217,25 @@ public sealed partial class AppRunTests
                     .On(FocusEventKind.FocusIn, EventPhase.Bubble, (in FocusEvent _) => Log(name + " in"))
                     .On(FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => Log(name + " out"));
 
-            void Log(string entry) => log.Add(ReactiveRuntime.IsInFlow ? entry + " in the flow" : entry);
+            void Log(string entry) => log.Add(entry);
         });
+
+    // Logs a change of the window's activation that the OS tells inside the reactive flow. It is read here, where the message comes in:
+    // the focus manager runs the focus handlers in a batch of its own, so a handler is always in one.
+    private static void WatchActivation(WindowHandle window, string name, List<string> log)
+    {
+        Win32Window native = Native(window);
+        Action<bool> deliver = native.ActivationChanged!;
+        native.ActivationChanged = active =>
+        {
+            if (ReactiveRuntime.IsInFlow)
+            {
+                log.Add(name + " told in the flow");
+            }
+
+            deliver(active);
+        };
+    }
 
     private static unsafe void AssertCentered(HWND window, HWND owner)
     {
