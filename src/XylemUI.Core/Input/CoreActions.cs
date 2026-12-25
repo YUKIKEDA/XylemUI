@@ -211,6 +211,48 @@ public static class ScrollActions
         /// <inheritdoc/>
         internal override bool CanRun(WindowInput input, NodeHandle target) => input.CanScrollFrom(target, ScrollStep.ToEnd);
     }
+
+    /// <summary>
+    /// Zooms the nearest box on the route that zooms (<see cref="ElementExtensions.Zoom"/>) to the next factor of the table above
+    /// its own, about the middle of its viewport (design §7, "Gestures"); the default of Ctrl with =, with + (Shift and = on a US keyboard), or with the keypad's +.
+    /// </summary>
+    [Action("scroll::ZoomIn")]
+    public sealed class ZoomIn : CoreAction
+    {
+        /// <inheritdoc/>
+        internal override bool Run(WindowInput input, NodeHandle target) => input.ZoomFrom(target, 1);
+
+        /// <inheritdoc/>
+        internal override bool CanRun(WindowInput input, NodeHandle target) => input.CanZoomFrom(target, 1);
+    }
+
+    /// <summary>
+    /// Zooms the nearest box on the route that zooms to the next factor of the table below its own, about the middle of its viewport
+    /// (design §7, "Gestures"); the default of Ctrl with -, with _ (Shift and -), or with the keypad's -.
+    /// </summary>
+    [Action("scroll::ZoomOut")]
+    public sealed class ZoomOut : CoreAction
+    {
+        /// <inheritdoc/>
+        internal override bool Run(WindowInput input, NodeHandle target) => input.ZoomFrom(target, -1);
+
+        /// <inheritdoc/>
+        internal override bool CanRun(WindowInput input, NodeHandle target) => input.CanZoomFrom(target, -1);
+    }
+
+    /// <summary>
+    /// Zooms the nearest box on the route that zooms back to a factor of 1, kept in its range, about the middle of its viewport
+    /// (design §7, "Gestures"); the default of Ctrl with 0 or with the keypad's 0.
+    /// </summary>
+    [Action("scroll::ZoomReset")]
+    public sealed class ZoomReset : CoreAction
+    {
+        /// <inheritdoc/>
+        internal override bool Run(WindowInput input, NodeHandle target) => input.ZoomFrom(target, 0);
+
+        /// <inheritdoc/>
+        internal override bool CanRun(WindowInput input, NodeHandle target) => input.CanZoomFrom(target, 0);
+    }
 }
 
 /// <summary>
@@ -227,7 +269,7 @@ public static class CoreKeyBindings
 
     /// <summary>
     /// Adds the default rows: Tab and Shift+Tab move the focus, Esc closes the front popup, F6 and Shift+F6 move the focus into and
-    /// out of a popup that takes no focus, and the arrows, Page Up, Page Down, Home, and End scroll.
+    /// out of a popup that takes no focus, the arrows, Page Up, Page Down, Home, and End scroll, and Ctrl with =, -, or 0 zooms.
     /// </summary>
     /// <param name="keymap">The keymap.</param>
     public static void AddDefaults(Keymap keymap)
@@ -246,6 +288,20 @@ public static class CoreKeyBindings
         _ = keymap.Bind("pagedown", new ScrollActions.PageDown(), WindowContext);
         _ = keymap.Bind("home", new ScrollActions.ToStart(), WindowContext);
         _ = keymap.Bind("end", new ScrollActions.ToEnd(), WindowContext);
+
+        // Chromium's keys (chrome/browser/ui/accelerator_table.cc lines 105 to 110 and 203 to 205), the command key on macOS.
+        foreach (string key in (ReadOnlySpan<string>)["secondary-=", "secondary-+", "secondary-add"])
+        {
+            _ = keymap.Bind(key, new ScrollActions.ZoomIn(), WindowContext);
+        }
+
+        foreach (string key in (ReadOnlySpan<string>)["secondary--", "secondary-_", "secondary-subtract"])
+        {
+            _ = keymap.Bind(key, new ScrollActions.ZoomOut(), WindowContext);
+        }
+
+        _ = keymap.Bind("secondary-0", new ScrollActions.ZoomReset(), WindowContext);
+        _ = keymap.Bind("secondary-numpad0", new ScrollActions.ZoomReset(), WindowContext);
     }
 }
 

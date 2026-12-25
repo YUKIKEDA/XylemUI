@@ -1206,6 +1206,13 @@ internal sealed partial class WindowInput
                 return;
             }
 
+            // The wheel with Ctrl zooms a box that zooms, and goes no further (decision 6).
+            if (WheelZoom(_route[i], input))
+            {
+                _stopped = true;
+                return;
+            }
+
             Vector2 left = Scroll(_route[i], input);
             if (left == input.Delta)
             {

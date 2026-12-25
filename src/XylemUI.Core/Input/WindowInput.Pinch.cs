@@ -22,6 +22,11 @@ internal sealed partial class WindowInput
     // a pinch possible, and one that comes during a pinch starts its spread and its line again.
     private void PinchDown(PointerState pointer, in PointerInput input)
     {
+        if (pointer.Type == PointerType.Touch && pointer.Pressing)
+        {
+            StopZoomFlingUnder(pointer);
+        }
+
         if (pointer.Type != PointerType.Touch || input.Button != PointerButton.Left || !pointer.Pressing || pointer.InPinch)
         {
             return;
@@ -36,7 +41,8 @@ internal sealed partial class WindowInput
 
         if (_pinch.Phase == PinchPhase.None)
         {
-            _pinch.Phase = TouchDrags() ? PinchPhase.Scroll : PinchPhase.Possible;
+            // A second touch on a box that zooms and is dragged can still pinch it (decision 12); on any other dragged box it scrolls.
+            _pinch.Phase = TouchDrags() && !DragsAZoomBox() ? PinchPhase.Scroll : PinchPhase.Possible;
         }
         else if (_pinch.Phase == PinchPhase.Active)
         {
@@ -89,6 +95,7 @@ internal sealed partial class WindowInput
         }
 
         Count(center, spread);
+        PinchZoom(center, input.Timestamp);
         RoutePinch(PointerEventKind.PinchUpdate, center, input);
     }
 
@@ -111,6 +118,7 @@ internal sealed partial class WindowInput
 
         if (_pinch.Phase == PinchPhase.Active)
         {
+            EndPinchZoom(input.Timestamp);
             RoutePinch(PointerEventKind.PinchEnd, _pinch.Center, input);
             for (int i = 0; i < _pinch.Count; i++)
             {
@@ -125,6 +133,21 @@ internal sealed partial class WindowInput
 
         _pinch.Phase = PinchPhase.None;
         _pinch.Target = default;
+        _pinch.ZoomBox = default;
+    }
+
+    // Whether a touch of the pinch drags a box whose content zooms.
+    private bool DragsAZoomBox()
+    {
+        for (int i = 0; i < _pinch.Count; i++)
+        {
+            if (_pointers[_pinch.Ids[i]].Drag is { } drag && _tree.ZoomRangeOf(drag.Container) is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Whether a touch of the pinch drags a scroll container: the second touch joined that drag, and the touches scroll.
@@ -164,12 +187,21 @@ internal sealed partial class WindowInput
         {
             int id = _pinch.Ids[i];
             EndLongPress(id);
-            Join(_pointers[id], target);
+
+            // A drag of the box the pinch zooms gives way to the pinch, with no fling (decision 12): the pinch moves the content.
+            PointerState touch = _pointers[id];
+            if (touch.Drag is not null)
+            {
+                EndDrag(touch, touch.Last, fling: false);
+            }
+
+            Join(touch, target);
         }
 
         _pinch.Target = target;
         if (_tree.Nodes.IsAlive(target))
         {
+            StartPinchZoom(center, input.Timestamp);
             RoutePinch(PointerEventKind.PinchStart, center, input);
         }
     }
@@ -244,6 +276,9 @@ internal sealed partial class WindowInput
         _pinch.StartSpread = spread;
         _pinch.StartAngle = LineAngle();
         _pinch.Center = center;
+
+        // Flutter's _reconfigure starts the scale's velocity tracker again (scale.dart lines 727 and 732).
+        _pinch.ScaleTracker.Reset();
     }
 
     // An event of the pinch at its center, with its scale and its turn (PointerEvent.PinchScale and PinchRotation).
@@ -292,6 +327,16 @@ internal sealed partial class WindowInput
         public Vector2 Center;
         public float Scale = 1;
         public float Rotation;
+
+        // The box the pinch zooms, none when no box at or above its node zooms; the box's factor at the start, and the point of its
+        // content under the center (WindowInput.Zoom.cs).
+        public NodeHandle ZoomBox;
+        public float ZoomStart = 1;
+        public Vector2 ZoomPoint;
+
+        // The last center, in logical pixels from the start of the box's viewport, and the pinch's scale over time.
+        public Vector2 ZoomCenter;
+        public VelocityTracker ScaleTracker = new();
 
         public int Count { get; private set; }
 

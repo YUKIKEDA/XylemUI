@@ -1133,7 +1133,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         || (node.Role == SemanticsRole.ComboBox && (node.States & AccessibilityStates.Editable) != 0);
 
     // The node's transform moves to its origin in its parent's coordinates, plus its children's offset (minus its scroll position),
-    // which also moves its own bounds: the bounds take the offset back. The window's node scales by the window's DPI.
+    // and scales by a zoom, which also moves its own bounds: the bounds take the offset and the scale back. The window's node scales by the window's DPI.
     private void SetPlace(nint made, AccessibilityNode node)
     {
         Rect bounds = node.Bounds;
@@ -1151,9 +1151,14 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             bounds = _tree.Accessibility.KeptButtons[kept].Bounds;
         }
 
-        Vector2 offset = node.ChildOffset;
-        AccessKit.NodeSetTransform(made, new AccessKit.Affine(1, 0, 0, 1, bounds.X + offset.X, bounds.Y + offset.Y));
-        AccessKit.NodeSetBounds(made, new AccessKit.Rect(-offset.X, -offset.Y, bounds.Width - offset.X, bounds.Height - offset.Y));
+        // A box that zooms scales its children too (design §7, "Gestures"): its own bounds take the scale back.
+        Vector2 offset = node.ChildOffset + node.ChildShift;
+        double scale = node.ChildScale;
+        AccessKit.NodeSetTransform(made, new AccessKit.Affine(scale, 0, 0, scale, bounds.X + offset.X, bounds.Y + offset.Y));
+        AccessKit.NodeSetBounds(
+            made,
+            new AccessKit.Rect(-offset.X / scale, -offset.Y / scale, (bounds.Width - offset.X) / scale, (bounds.Height - offset.Y) / scale)
+        );
     }
 
     // The place of a node among the window's buttons that a modal popup leaves, or -1.

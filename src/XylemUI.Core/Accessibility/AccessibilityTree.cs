@@ -1842,6 +1842,18 @@ internal sealed class AccessibilityTree(UiTree tree)
         ref UiNode n = ref tree.Nodes.GetRef(handle);
         Vector2 childOffset = n.Layout.Style.IsScrollContainer ? -tree.ScrollOffsetOf(handle) : Vector2.Zero;
         Size scrollRange = n.Layout.Style.IsScrollContainer ? tree.MaxScrollOffsetOf(handle) : default;
+
+        // A box that zooms scales its children about the start of its padding box (UiTree.ScrolledPoint), and its range is the zoomed
+        // content's.
+        (float childScale, Vector2 childShift) = (1, Vector2.Zero);
+        if (n.Layout.Style.IsScrollContainer && tree.ScrollStateOf(handle) is { ZoomValue: not 1 } zoomed)
+        {
+            childScale = zoomed.ZoomValue;
+            childShift = tree.ScrolledPoint(handle, Vector2.Zero) - childOffset;
+            Vector2 zoomedRange = zoomed.MaxOffsetValue;
+            scrollRange = new Size(zoomedRange.X, zoomedRange.Y);
+        }
+
         Rect bounds =
             node.Parent is null ? tree.DrawnRectOf(handle)
             : node.InOutline ? node.Bounds
@@ -1917,6 +1929,8 @@ internal sealed class AccessibilityTree(UiTree tree)
             || node.States != states
             || node.Range != range
             || node.ChildOffset != childOffset
+            || node.ChildScale != childScale
+            || node.ChildShift != childShift
             || node.ScrollRange != scrollRange
             || node.Bounds != bounds
             || node.AutomationId != automationId
@@ -1962,8 +1976,10 @@ internal sealed class AccessibilityTree(UiTree tree)
         node.Placeholder = info?.Placeholder;
         node.States = states;
         node.Range = range;
-        bool moved = node.Bounds != bounds || node.ChildOffset != childOffset;
+        bool moved = node.Bounds != bounds || node.ChildOffset != childOffset || node.ChildScale != childScale || node.ChildShift != childShift;
         node.ChildOffset = childOffset;
+        node.ChildScale = childScale;
+        node.ChildShift = childShift;
         node.ScrollRange = scrollRange;
         node.Bounds = bounds;
         node.AutomationId = automationId;
@@ -2461,7 +2477,7 @@ internal sealed class AccessibilityTree(UiTree tree)
 
             // The draw function's coordinates are the node's box, which a scroll does not move, but AccessKit moves the node's children
             // by its scroll offset: the nodes it holds take the offset back.
-            Rect bounds = entry.Parent < 0 ? Offset(entry.Bounds, owner.ChildOffset) : Offset(entry.Bounds, _drawn[entry.Parent].Bounds);
+            Rect bounds = entry.Parent < 0 ? Unscrolled(entry.Bounds, owner) : Offset(entry.Bounds, _drawn[entry.Parent].Bounds);
             if (WriteSynthetic(drawn, entry.Info, bounds))
             {
                 Changed(drawn);
@@ -2603,7 +2619,12 @@ internal sealed class AccessibilityTree(UiTree tree)
 
     private static Rect Offset(Rect rect, Rect parent) => new(rect.X - parent.X, rect.Y - parent.Y, rect.Width, rect.Height);
 
-    private static Rect Offset(Rect rect, Vector2 offset) => new(rect.X - offset.X, rect.Y - offset.Y, rect.Width, rect.Height);
+    // A rectangle in a node's border box, in the coordinates of its children: its scroll and zoom taken back.
+    private static Rect Unscrolled(Rect rect, AccessibilityNode node)
+    {
+        Vector2 start = (new Vector2(rect.X, rect.Y) - node.ChildShift - node.ChildOffset) / node.ChildScale;
+        return new Rect(start.X, start.Y, rect.Width / node.ChildScale, rect.Height / node.ChildScale);
+    }
 
     private void RemoveSynthetic(AccessibilityNode drawn)
     {
@@ -2687,26 +2708,36 @@ internal sealed class AccessibilityTree(UiTree tree)
     {
         Rect rect = tree.DrawnRectOf(handle);
         Vector2 at = new Vector2(rect.X, rect.Y) + tree.StuckShiftOf(handle);
+        Vector2 end = at + new Vector2(rect.Width, rect.Height);
+        NodeHandle below = handle;
         for (
             NodeHandle current = tree.Nodes.GetRef(handle).Parent;
             !current.IsNone && current != tree.Root;
-            current = tree.Nodes.GetRef(current).Parent
+            below = current, current = tree.Nodes.GetRef(current).Parent
         )
         {
             ref UiNode n = ref tree.Nodes.GetRef(current);
-            at += new Vector2(n.Layout.Rect.X, n.Layout.Rect.Y) + tree.StuckShiftOf(current);
-            if (n.Layout.Style.IsScrollContainer)
-            {
-                at -= tree.ScrollOffsetOf(current);
-            }
+            Vector2 place = new Vector2(n.Layout.Rect.X, n.Layout.Rect.Y) + tree.StuckShiftOf(current);
+            at = tree.IntoParent(below, at) + place;
+            end = tree.IntoParent(below, end) + place;
         }
 
-        for (AccessibilityNode? above = parent; above?.Parent is not null; above = above.Parent)
+        at = IntoChildren(parent, at);
+        end = IntoChildren(parent, end);
+        return new Rect(at.X, at.Y, end.X - at.X, end.Y - at.Y);
+    }
+
+    // A point of the window's node's coordinates in a node's children's: AccessKit sums the nodes above, each one's box's origin and
+    // then its children's scale and offsets (Win32Accessibility.SetPlace), which the topmost node takes back first.
+    private static Vector2 IntoChildren(AccessibilityNode node, Vector2 point)
+    {
+        if (node.Parent is null)
         {
-            at -= new Vector2(above.Bounds.X, above.Bounds.Y) + above.ChildOffset;
+            return point;
         }
 
-        return new Rect(at.X, at.Y, rect.Width, rect.Height);
+        Vector2 start = new Vector2(node.Bounds.X, node.Bounds.Y) + node.ChildShift + node.ChildOffset;
+        return (IntoChildren(node.Parent, point) - start) / node.ChildScale;
     }
 
     // Writes a child's box again, and an owner's children's: an owner may have moved in the window with its box the same in its
@@ -2749,15 +2780,11 @@ internal sealed class AccessibilityTree(UiTree tree)
         if (!HasTransformBelow(handle, stop))
         {
             Vector2 at = new Vector2(rect.X, rect.Y) + tree.StuckShiftOf(handle);
-            for (NodeHandle current = n.Parent; !current.IsNone && current != stop; current = tree.Nodes.GetRef(current).Parent)
+            NodeHandle below = handle;
+            for (NodeHandle current = n.Parent; !current.IsNone && current != stop; below = current, current = tree.Nodes.GetRef(current).Parent)
             {
-                ref UiNode c = ref tree.Nodes.GetRef(current);
-                Rect r = c.Layout.Rect;
-                at += new Vector2(r.X, r.Y) + tree.StuckShiftOf(current);
-                if (c.Layout.Style.IsScrollContainer)
-                {
-                    at -= tree.ScrollOffsetOf(current);
-                }
+                Rect r = tree.Nodes.GetRef(current).Layout.Rect;
+                at = tree.IntoParent(below, at) + new Vector2(r.X, r.Y) + tree.StuckShiftOf(current);
             }
 
             return new Rect(at.X, at.Y, rect.Width, rect.Height);
@@ -2771,15 +2798,12 @@ internal sealed class AccessibilityTree(UiTree tree)
             var origin = new Vector2(box.X, box.Y) + tree.StuckShiftOf(at);
             Matrix3x2? transform = u.Visual?.Transform;
             var center = new Vector2(box.X + (box.Width * 0.5f), box.Y + (box.Height * 0.5f));
-            NodeHandle parent = u.Parent;
-            Vector2 scroll =
-                !parent.IsNone && parent != stop && tree.Nodes.GetRef(parent).Layout.Style.IsScrollContainer
-                    ? tree.ScrollOffsetOf(parent)
-                    : Vector2.Zero;
+            bool scrolled = u.Parent != stop;
             for (int c = 0; c < corners.Length; c++)
             {
                 Vector2 p = corners[c] + origin;
-                corners[c] = (transform is { } matrix ? Vector2.Transform(p - center, matrix) + center : p) - scroll;
+                p = transform is { } matrix ? Vector2.Transform(p - center, matrix) + center : p;
+                corners[c] = scrolled ? tree.IntoParent(at, p) : p;
             }
         }
 
@@ -2788,12 +2812,13 @@ internal sealed class AccessibilityTree(UiTree tree)
         return new Rect(min.X, min.Y, max.X - min.X, max.Y - min.Y);
     }
 
-    // Whether the node or a node of the UI tree between it and its parent's node has a transform.
+    // Whether the node or a node of the UI tree between it and its parent's node has a transform, or a box between them zooms.
     private bool HasTransformBelow(NodeHandle node, NodeHandle stop)
     {
         for (NodeHandle at = node; !at.IsNone && at != stop; at = tree.Nodes.GetRef(at).Parent)
         {
-            if (tree.Nodes.GetRef(at).Visual?.Transform is not null)
+            ref UiNode u = ref tree.Nodes.GetRef(at);
+            if (u.Visual?.Transform is not null || (u.Parent != stop && !u.Parent.IsNone && tree.ScrollStateOf(u.Parent) is { ZoomValue: not 1 }))
             {
                 return true;
             }
@@ -4070,12 +4095,14 @@ internal sealed class AccessibilityTree(UiTree tree)
     private static Rect InWindow(AccessibilityNode node)
     {
         var at = new Vector2(node.Bounds.X, node.Bounds.Y);
+        var size = new Vector2(node.Bounds.Width, node.Bounds.Height);
         for (AccessibilityNode? above = node.Parent; above?.Parent is not null; above = above.Parent)
         {
-            at += new Vector2(above.Bounds.X, above.Bounds.Y) + above.ChildOffset;
+            at = (at * above.ChildScale) + new Vector2(above.Bounds.X, above.Bounds.Y) + above.ChildShift + above.ChildOffset;
+            size *= above.ChildScale;
         }
 
-        return new Rect(at.X, at.Y, node.Bounds.Width, node.Bounds.Height);
+        return new Rect(at.X, at.Y, size.X, size.Y);
     }
 
     private void SnapshotPopupRoots()

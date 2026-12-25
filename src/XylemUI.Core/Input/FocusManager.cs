@@ -548,6 +548,15 @@ internal sealed class FocusManager
                 var edge = new Vector2(layout.Border.Left + layout.Style.ScrollbarGutterLeft, layout.Border.Top);
                 Size viewport = Tree.ViewportOf(parent);
                 Vector2 offset = Tree.ScrollOffsetOf(parent);
+
+                // A box that zooms shows the node scaled about the start of its padding box (UiTree.ScrolledPoint): the node's place
+                // in the zoomed content is where the box shows it at the position 0.
+                if (Tree.ScrollStateOf(parent) is { ZoomValue: not 1 } zoomed)
+                {
+                    start = Tree.ScrolledPoint(parent, start) + offset;
+                    size *= zoomed.ZoomValue;
+                }
+
                 var next = new Vector2(
                     x >= Overflow.Hidden ? Reveal(start.X, size.X, offset.X, edge.X, viewport.Width) : offset.X,
                     y >= Overflow.Hidden ? Reveal(start.Y, size.Y, offset.Y, edge.Y, viewport.Height) : offset.Y

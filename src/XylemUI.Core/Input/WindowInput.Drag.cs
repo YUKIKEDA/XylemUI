@@ -98,7 +98,8 @@ internal sealed partial class WindowInput
             }
         }
 
-        return more;
+        // The factor's flow after a pinch (decision 14).
+        return AdvanceZoomFling(frameTime) | more;
     }
 
     // One frame of a swipe's spring toward where its release sent the pages, as a snapping container's (Settle): the pages move by
@@ -648,6 +649,7 @@ internal sealed partial class WindowInput
     /// <param name="node">The scroll container.</param>
     internal void StopFling(NodeHandle node)
     {
+        StopZoomFling(node);
         if (_drags.Count > 0 && FindDrag(node) is { Flinging: true } drag)
         {
             Release(drag);

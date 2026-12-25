@@ -106,10 +106,11 @@ internal sealed class PopupHandle
     public bool Closing { get; set; }
 
     /// <summary>
-    /// Gets or sets the scroll positions of the anchor's scroll containers when the popup was placed first; a scroll of one closes
+    /// Gets or sets the scroll positions of the anchor's scroll containers when the popup was placed first, and the sum of their zoom
+    /// factors less 1 (Z); a scroll or a zoom of one closes
     /// a popup that is not modal, a <see cref="PopupShowMode.Transient"/> one only with light dismiss (design §7.3, "Closing").
     /// </summary>
-    public Vector2 AnchorScroll { get; set; }
+    public Vector3 AnchorScroll { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether <see cref="AnchorScroll"/> was read.

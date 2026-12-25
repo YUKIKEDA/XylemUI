@@ -2045,6 +2045,8 @@ public static partial class ElementExtensions
     /// <see cref="TileStretch.None"/>.</exception>
     /// <exception cref="InvalidOperationException">There is no current scope. A change of the items that gives a key twice is reported
     /// to <see cref="ErrorReporting"/> with this type, and the list keeps the items before it.</exception>
+    /// <exception cref="NotSupportedException">The box zooms (<see cref="Zoom"/>): the rows are made for the viewport at a factor of
+    /// 1.</exception>
     [UiThreadOnly]
     public static Element VirtualFor<T, TKey>(
         this Element container,
@@ -2102,6 +2104,8 @@ public static partial class ElementExtensions
     /// <see cref="TileLayout.TileExtent"/> and <see cref="TileLayout.AspectRatio"/>, or <see cref="TileLayout.Columns"/> with
     /// <see cref="TileStretch.None"/>.</exception>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    /// <exception cref="NotSupportedException">The box zooms (<see cref="Zoom"/>): the rows are made for the viewport at a factor of
+    /// 1.</exception>
     [UiThreadOnly]
     public static Element VirtualFor<T, TKey>(
         this Element container,

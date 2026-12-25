@@ -313,6 +313,18 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     public Vector2 ChildOffset { get; set; }
 
     /// <summary>
+    /// Gets or sets how a box that zooms scales its children (design §7, "Gestures"): 1 for any other node.
+    /// </summary>
+    public float ChildScale { get; set; } = 1;
+
+    /// <summary>
+    /// Gets or sets how far a box that zooms moves its children besides its scroll position: the start of its padding box times one
+    /// less the factor, plus the room the smaller content leaves. A child's point p is at p × <see cref="ChildScale"/> +
+    /// <see cref="ChildShift"/> + <see cref="ChildOffset"/> in the node's border box; zero for a node that does not zoom.
+    /// </summary>
+    public Vector2 ChildShift { get; set; }
+
+    /// <summary>
     /// Gets or sets the largest scroll position of a box that scrolls, or zero for a node that does not.
     /// </summary>
     public Size ScrollRange { get; set; }
