@@ -1,0 +1,378 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Numerics;
+using XylemUI.Platform.Windows;
+using XylemUI.Primitives;
+using XylemUI.Text;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+
+namespace XylemUI.E2E;
+
+// The frames of a code field over many lines (row DV3, design §13.1, "文書とコードの表示", "コードの欄"), with no window: a field of 800 x
+// 800 with 40 lines of 20 px on the screen, line numbers, and a tokenizer that tells words, numbers, strings, and comments over
+// lines, over a text of N lines of C#-like code of 0 to 60 characters, in the Windows fonts at 14 px. All lines are read by the
+// tokenizer before the samples. Each sample is an input and the frame after it, after 20 unmeasured, of 400:
+//
+// - type_: a character typed in the middle of the text; then an untimed Backspace.
+// - enter_: Enter there; then an untimed Control+Z.
+// - scroll3_: a scroll by 3 lines, so that 3 lines come in; scroll_page_: by 40 lines, so that all are new.
+// - paint_: the same lines drawn again.
+// *_us is the whole of a sample; *_input_us_p50 the delivery of its input; *_bytes the bytes it allocates on this thread, the median.
+// make_ms is the time from the text to the first frame; read_ms from there until the tokenizer has read all lines.
+internal static class CodeFieldCost
+{
+    private const int Samples = 400;
+    private const int Warm = 20;
+    private const float LineHeight = 20;
+
+    private static readonly string[] Code =
+    [
+        "    /// The start of the line in the text.",
+        "    public int LineStart(int line)",
+        "    {",
+        "        if (line == 0 || _starts is null) { return 0; }",
+        string.Empty,
+        "        /* The rope keeps the number of breaks",
+        "           below each node. */",
+        "        return _root.Find(line, \"the line\") + 1;",
+        "    }",
+    ];
+
+    public static int Run(int lines)
+    {
+        UiThread.Initialize();
+        using var report = new Report("code-field");
+        report.Number("lines", lines);
+        SynchronizationContext? previous = SynchronizationContext.Current;
+        var posts = new Posts();
+        SynchronizationContext.SetSynchronizationContext(posts);
+        try
+        {
+            using var scene = new Scene(report, lines, posts);
+            Measure(report, "type", _ => scene.Type("a"), scene.Erase);
+            Measure(report, "enter", _ => scene.Press(Key.Enter), scene.Undo);
+            Measure(report, "scroll3", i => scene.ScrollTo(i * 3), null);
+            Measure(report, "scroll_page", i => scene.ScrollTo(i * 40), null);
+            Measure(report, "paint", _ => scene.Repaint(), null);
+
+            void Measure(Report into, string name, Action<int> input, Action? after)
+            {
+                List<double> total = new(Samples);
+                List<double> delivered = new(Samples);
+                List<double> bytes = new(Samples);
+                for (int i = 0; i < Samples + Warm; i++)
+                {
+                    long allocated = GC.GetAllocatedBytesForCurrentThread();
+                    long start = Stopwatch.GetTimestamp();
+                    input(i % Math.Max(1, (lines / 40) - 1));
+                    long sent = Stopwatch.GetTimestamp();
+                    scene.Frame();
+                    long drawn = Stopwatch.GetTimestamp();
+                    long made = GC.GetAllocatedBytesForCurrentThread() - allocated;
+                    after?.Invoke();
+                    scene.Settle();
+                    if (i >= Warm)
+                    {
+                        total.Add(Stopwatch.GetElapsedTime(start, drawn).TotalMicroseconds);
+                        delivered.Add(Stopwatch.GetElapsedTime(start, sent).TotalMicroseconds);
+                        bytes.Add(made);
+                    }
+                }
+
+                into.Series(name + "_us", total);
+                into.Number(name + "_input_us_p50", Median(delivered));
+                into.Number(name + "_bytes", Median(bytes));
+            }
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+
+        return 0;
+    }
+
+    private static double Median(List<double> values)
+    {
+        values.Sort();
+        return values[values.Count / 2];
+    }
+
+    private sealed class Scene : IDisposable
+    {
+        private readonly DirectWriteFontProvider _fonts = new();
+        private readonly DirectWriteGlyphRasterizer _rasterizer = new();
+        private readonly GlyphAtlas _atlas;
+        private readonly TextContext _context;
+        private readonly HeldFrames _scheduler = new();
+        private readonly WindowInput _input;
+        private readonly ScopeHandle _scope;
+        private readonly TextBuffer _buffer;
+        private readonly int _length;
+        private readonly UiTree _tree;
+        private readonly NodeHandle _field;
+        private readonly Posts _posts;
+        private readonly Lexer _lexer = new();
+        private readonly InputClock _clock = new();
+
+        public Scene(Report report, int lines, Posts posts)
+        {
+            _posts = posts;
+            _buffer = new TextBuffer(string.Join('\n', Enumerable.Range(0, lines).Select(static i => Code[i % Code.Length])));
+            _length = _buffer.Length;
+            long start = Stopwatch.GetTimestamp();
+            _atlas = new GlyphAtlas(_rasterizer);
+            _context = new TextContext(_fonts);
+            _tree = new UiTree(_context);
+            NodeHandle root = _tree.CreateNode(new LayoutStyle());
+            var frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, _scheduler, Color.FromRgb(0xFFFFFF), time: _clock);
+            NodeHandle field = default;
+            UiTree.Current = _tree;
+            try
+            {
+                _scope = Scope.Create(() =>
+                {
+                    Func<Element> view = () =>
+                    {
+                        Element made = Primitive
+                            .CodeField(_buffer, new CodeFieldOptions { Tokenizer = _lexer, TokenStyle = StyleOf })
+                            .Width(800)
+                            .Height(800)
+                            .FontSize(14)
+                            .LineHeight(LineHeight);
+                        field = made.Node;
+                        return made;
+                    };
+                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), view).Node);
+                });
+            }
+            finally
+            {
+                UiTree.Current = null;
+            }
+
+            _field = field;
+            frames.Resize(new Size(800, 800), 1);
+            frames.RunFrame();
+            report.Number("make_ms", Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            start = Stopwatch.GetTimestamp();
+            while (Volatile.Read(ref _lexer.Lines) < lines)
+            {
+                Settle();
+            }
+
+            report.Number("read_ms", Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            _input = new WindowInput(_tree, frames, new NoPlatform());
+            _input.SetActive(true);
+            if (!_tree.Focus.Focus(field))
+            {
+                throw new InvalidOperationException("The code field did not take the focus.");
+            }
+
+            // The caret goes to the middle by a press on the text scrolled there.
+            ScrollTo(lines / 2);
+            Settle();
+            _input.Handle(Pointer(PointerInputKind.Move, PointerButtons.None));
+            _input.Handle(Pointer(PointerInputKind.Down, PointerButtons.Left));
+            _input.Handle(Pointer(PointerInputKind.Up, PointerButtons.None));
+            Settle();
+        }
+
+        public void Type(string text) => _ = _input.Handle(new TextInput(text, _clock.Next()));
+
+        public void Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
+        {
+            _ = _input.Handle(new KeyInput(KeyEventKind.Down, key, PhysicalKey.None, default, modifiers, false, _clock.Next()));
+            _ = _input.Handle(new KeyInput(KeyEventKind.Up, key, PhysicalKey.None, default, modifiers, false, _clock.Next()));
+        }
+
+        // Takes the character typed out again, after checking that it went in.
+        public void Erase()
+        {
+            if (_buffer.Length != _length + 1)
+            {
+                throw new InvalidOperationException("The typed character did not go in.");
+            }
+
+            Press(Key.Back);
+            CheckLength();
+        }
+
+        public void Undo()
+        {
+            if (_buffer.Length <= _length)
+            {
+                throw new InvalidOperationException("Enter did not break the line.");
+            }
+
+            Press(Key.Z, KeyModifiers.Control);
+            CheckLength();
+        }
+
+        public void ScrollTo(int line) => _tree.ScrollStateOf(_field)!.ScrollTo(new Vector2(0, line * LineHeight));
+
+        public void Repaint() => Invalidation.Invalidate(_tree, _field, ChangeKind.Color);
+
+        public void Frame() => _scheduler.Run();
+
+        // The frames due and what the tokenizer read on the pool, until neither is left at once.
+        public void Settle()
+        {
+            bool more = true;
+            while (more)
+            {
+                _scheduler.Run();
+                more = _posts.Run() || _scheduler.Due;
+            }
+        }
+
+        public void Dispose()
+        {
+            Scope.Dispose(_scope);
+            _context.Dispose();
+            _atlas.Dispose();
+            _rasterizer.Dispose();
+            _fonts.Dispose();
+        }
+
+        private void CheckLength()
+        {
+            if (_buffer.Length != _length)
+            {
+                throw new InvalidOperationException("The text did not come back.");
+            }
+        }
+
+        private PointerInput Pointer(PointerInputKind kind, PointerButtons buttons) =>
+            new(
+                kind,
+                200,
+                410,
+                kind == PointerInputKind.Move ? PointerButton.None : PointerButton.Left,
+                buttons,
+                KeyModifiers.None,
+                1,
+                _clock.Next(),
+                PointerType.Mouse
+            );
+
+        private static SpanStyle StyleOf(TokenKind kind) =>
+            kind switch
+            {
+                TokenKind.Comment => new SpanStyle(Color: Color.FromRgb(0x0E700E)),
+                TokenKind.Keyword => new SpanStyle(Color: Color.FromRgb(0x0F6CBD)),
+                TokenKind.String => new SpanStyle(Color: Color.FromRgb(0xB10E1C)),
+                TokenKind.Number => new SpanStyle(Color: Color.FromRgb(0x00666D)),
+                _ => default,
+            };
+    }
+
+    // Tells the parts of C#-like code: comments over lines, strings, numbers, and some words.
+    private sealed class Lexer : LineTokenizer
+    {
+        private static readonly object InComment = new();
+        public int Lines;
+
+        public override object? Tokenize(ReadOnlySpan<char> line, object? state, ref TokenWriter tokens)
+        {
+            _ = Interlocked.Increment(ref Lines);
+            for (int at = 0; at < line.Length; )
+            {
+                int end;
+                TokenKind kind = TokenKind.Text;
+                if (state is not null || line[at..].StartsWith("/*"))
+                {
+                    int close = line[at..].IndexOf("*/");
+                    state = close < 0 ? InComment : null;
+                    end = close < 0 ? line.Length : at + close + 2;
+                    kind = TokenKind.Comment;
+                }
+                else if (line[at..].StartsWith("//"))
+                {
+                    (end, kind) = (line.Length, TokenKind.Comment);
+                }
+                else if (line[at] == '"')
+                {
+                    int close = line[(at + 1)..].IndexOf('"');
+                    (end, kind) = (close < 0 ? line.Length : at + close + 2, TokenKind.String);
+                }
+                else if (char.IsAsciiLetterOrDigit(line[at]))
+                {
+                    for (end = at + 1; end < line.Length && char.IsAsciiLetterOrDigit(line[end]); end++) { }
+
+                    kind =
+                        char.IsAsciiDigit(line[at]) ? TokenKind.Number
+                        : line[at..end] is "public" or "int" or "if" or "is" or "null" or "return" ? TokenKind.Keyword
+                        : TokenKind.Text;
+                }
+                else
+                {
+                    end = at + 1;
+                }
+
+                if (kind != TokenKind.Text)
+                {
+                    tokens.Add(at, end - at, kind);
+                }
+
+                at = end;
+            }
+
+            return state;
+        }
+    }
+
+    // What the pool gives back to this thread, run when the scene says.
+    private sealed class Posts : SynchronizationContext
+    {
+        private readonly ConcurrentQueue<(SendOrPostCallback Callback, object? State)> _posts = new();
+
+        public override void Post(SendOrPostCallback d, object? state) => _posts.Enqueue((d, state));
+
+        public bool Run()
+        {
+            bool any = false;
+            while (_posts.TryDequeue(out (SendOrPostCallback Callback, object? State) post))
+            {
+                post.Callback(post.State);
+                any = true;
+            }
+
+            return any;
+        }
+    }
+
+    private sealed class HeldFrames : IFrameScheduler
+    {
+        private Action? _callback;
+
+        public bool Due => _callback is not null;
+
+        public void RequestFrame(Action callback) => _callback = callback;
+
+        public void CancelFrame() => _callback = null;
+
+        public void Run()
+        {
+            Action? callback = _callback;
+            _callback = null;
+            callback?.Invoke();
+        }
+    }
+
+    private sealed class NoTarget : IRenderTarget
+    {
+        public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
+
+        public void Present() { }
+    }
+
+    private sealed class NoPlatform : IPointerPlatform
+    {
+        public void Capture() { }
+
+        public void ReleaseCapture() { }
+
+        public void SetCursor(CursorKind cursor) { }
+    }
+}

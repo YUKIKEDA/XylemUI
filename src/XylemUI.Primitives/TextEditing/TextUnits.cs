@@ -38,6 +38,52 @@ internal static class TextUnits
     }
 
     /// <summary>
+    /// Returns where a move by word forward ends: the end of the next word of UAX #29 that is not spaces and punctuation alone
+    /// (Flutter's <c>moveByWordBoundary</c>, <c>text_painter.dart</c> lines 228 to 268).
+    /// </summary>
+    /// <param name="text">The text, from a word boundary.</param>
+    /// <param name="offset">Where the move starts.</param>
+    /// <returns>The position; -1 when the text has no such word after the offset.</returns>
+    public static int NextWord(ReadOnlySpan<char> text, int offset)
+    {
+        // From the text's start: NextBoundary starts at a boundary.
+        for (int start = 0; start < text.Length; )
+        {
+            int end = Words.NextBoundary(text, start);
+            if (end > offset && !Words.IsSpaceOrPunctuation(text[start..end]))
+            {
+                return end;
+            }
+
+            start = end;
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// Returns where a move by word backward ends: the start of the word before, as <see cref="NextWord"/> finds its end.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="offset">Where the move starts.</param>
+    /// <returns>The position; -1 when the text has no such word before the offset.</returns>
+    public static int PreviousWord(ReadOnlySpan<char> text, int offset)
+    {
+        for (int end = offset; end > 0; )
+        {
+            int start = Words.PreviousBoundary(text, end);
+            if (!Words.IsSpaceOrPunctuation(text[start..end]))
+            {
+                return start;
+            }
+
+            end = start;
+        }
+
+        return -1;
+    }
+
+    /// <summary>
     /// Returns the paragraph around a position: from the line break before it to the one after it, the breaks left out.
     /// </summary>
     /// <param name="text">The text.</param>
