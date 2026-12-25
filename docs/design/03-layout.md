@@ -373,6 +373,7 @@ public void DrawText(TextLayout layout, float x, float y);               // 行 
 ```
 
 - `LayoutText` は、木の `TextContext`（§3.2「文字の葉」）で整形する。木が `TextContext` を持たなければ `InvalidOperationException`。`DrawText` の前に `LayoutText` が呼ばれていなければ `InvalidOperationException`
+- 1 行の文字は、前に描いた字の置き場を `TextLayout` が覚え、同じ所に描くフレームではアトラスを引かない（行 R12、§5.0.3「`TextLayout` が覚える置き場」）
 - 比べた 3 つと同じ形である。Flutter は `TextPainter` を `layout(maxWidth:)` で折り返して `paint(canvas, offset)` で描く（`painting/text_painter.dart` 1221・1322 行目）。Avalonia は `TextLayout(..., maxWidth)` を作って `Draw(DrawingContext, Point)` で描く（`Avalonia.Base/Media/TextFormatting/TextLayout.cs` 41〜58・295 行目）。GPUI は `shape_text(..., wrap_width, ...)` で `WrappedLine` を得て `paint` で描く（`gpui/src/text_system.rs` 747〜757 行目、`gpui/src/text_system/line.rs` 460〜468 行目）
 
 ### 3.3 Grid実装のカバー範囲（決着）
