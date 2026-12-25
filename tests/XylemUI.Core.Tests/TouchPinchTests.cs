@@ -59,6 +59,71 @@ public sealed class TouchPinchTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A pinch starts only under a node that takes one: with no handler of a pinch's events and no box that zooms on the route, two
+    /// touches that spread keep their presses; a handler on an ancestor, or an ancestor that zooms, starts the pinch and cancels
+    /// both presses.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Three scenes, each a parent at (0, 0, 200 x 100) inside a holder of the same size, with box A at (10, 10, 50 x 50) and box
+    ///   B at (110, 10, 50 x 50) that log their cancels and ups. In the first nothing else; in the second the holder logs its pinch
+    ///   events; in the third the parent zooms from 0.5 to 4.
+    ///
+    /// Steps:
+    /// - In each: touch 1 presses A at (30, 30), touch 2 presses B at (130, 30), touch 2 moves to (150, 30), a spread 20 % larger;
+    ///   lift touch 2, then touch 1.
+    ///
+    /// Expected:
+    /// - The first: "up B, up A", with no cancel.
+    /// - The second: "cancel A, cancel B, start 1.2, end 1.2, up A": the up of touch 1, left alone after the pinch, goes on to
+    ///   the node it holds (decision 20).
+    /// - The third: "cancel A, cancel B, up A", and the parent's factor is 1.2.
+    /// </remarks>
+    [Fact]
+    public void PinchStarts_OnlyUnderANodeThatTakesIt() =>
+        ui.Invoke(() =>
+        {
+            Assert.Equal("up B, up A", Run(handled: false, zooms: false, out _));
+            Assert.Equal("cancel A, cancel B, start 1.2, end 1.2, up A", Run(handled: true, zooms: false, out _));
+            Assert.Equal("cancel A, cancel B, up A", Run(handled: false, zooms: true, out float zoom));
+            Assert.Equal(1.2f, zoom, 3);
+
+            static string Run(bool handled, bool zooms, out float zoom)
+            {
+                var scene = new Scene();
+                NodeHandle holder = scene.Place(scene.Root, 0, 0, 200, 100);
+                NodeHandle parent = scene.Place(holder, 0, 0, 200, 100);
+                NodeHandle a = scene.Place(parent, 10, 10, 50, 50);
+                NodeHandle b = scene.Place(parent, 110, 10, 50, 50);
+                var log = new List<string>();
+                if (handled)
+                {
+                    scene.LogPinch(holder, log, withPoint: false);
+                }
+
+                if (zooms)
+                {
+                    scene.Tree.SetZoom(parent, 0.5f, 4);
+                }
+
+                foreach ((NodeHandle box, string name) in new[] { (a, "A"), (b, "B") })
+                {
+                    scene.Tree.AddPointerHandler(box, PointerEventKind.Cancel, EventPhase.Bubble, (in PointerEvent e) => log.Add($"cancel {name}"));
+                    scene.Tree.AddPointerHandler(box, PointerEventKind.Up, EventPhase.Bubble, (in PointerEvent e) => log.Add($"up {name}"));
+                }
+
+                scene.Draw();
+                scene.Down(1, 30, 30);
+                scene.Down(2, 130, 30);
+                scene.Move(2, 150, 30);
+                scene.Up(2, 150, 30);
+                scene.Up(1, 30, 30);
+                zoom = zooms ? scene.Tree.ScrollStateFor(parent).ZoomValue : 1;
+                return string.Join(", ", log);
+            }
+        });
+
+    /// <summary>
     /// A pinch whose touches are down to one ends, and the touch left goes on as a scroll of the scroll container under it
     /// (design §7, "Gestures", decision 20).
     /// </summary>
