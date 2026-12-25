@@ -32,6 +32,13 @@ internal sealed partial class UiTree
         return !n.FirstChild.IsNone && n.FirstChild == n.LastChild && _places.ContainsKey(node);
     }
 
+    /// <summary>
+    /// Returns the content shown in a place's box.
+    /// </summary>
+    /// <param name="box">A live node, or none.</param>
+    /// <returns>The content; <see langword="null"/> when the node is no place's box.</returns>
+    internal MovableContent? PlacedIn(NodeHandle box) => _places.Count > 0 && !box.IsNone && IsPlace(box) ? _places[box] : null;
+
     // Whether a node is the box of a place whose content went elsewhere.
     private bool IsEmptyPlace(NodeHandle node) => _emptyPlaces.Count > 0 && _emptyPlaces.Contains(node);
 

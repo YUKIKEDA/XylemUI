@@ -334,9 +334,30 @@ internal static partial class LayoutEngine
             {
                 return measured;
             }
+
+            if (tree.PlacedIn(node.Parent) is { } content && !node.FirstChild.IsNone && !node.Layout.IsSubgrid)
+            {
+                return MeasureContent(tree, handle, content, in key, in input);
+            }
         }
 
         return Compute(tree, handle, in input, commit);
+    }
+
+    // Measures the root of a movable content. A new place asks for more sizes than the measure cache keeps, each time from the first
+    // on, so that each took the place of one asked for later and a move to a place of the same size measured the whole content again:
+    // the content keeps them all (design §2.7, "移せる中身"). A leaf is left out: its change of content is compared with what its
+    // parent read of its measure cache (NoteOverwrite).
+    private static Size MeasureContent(UiTree tree, NodeHandle root, MovableContent content, in LayoutCacheKey key, in LayoutInput input)
+    {
+        if (content.TryGetMeasured(in key, input.Axis, tree.Nodes.GetRef(root).Dirty.Epoch, out Size measured))
+        {
+            return measured;
+        }
+
+        Size size = Compute(tree, root, in input, commit: false);
+        content.KeepMeasured(in key, input.Axis, tree.Nodes.GetRef(root).Dirty.Epoch, size);
+        return size;
     }
 
     // The baseline of a measurement whose run was not asked for it: a real baseline is finite, and none is NaN.

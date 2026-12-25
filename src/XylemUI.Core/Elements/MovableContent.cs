@@ -19,13 +19,20 @@ namespace XylemUI;
 /// </example>
 public sealed class MovableContent : IDisposable
 {
+    // A place asks for up to 7 sizes of a content in a column (its two measuring modes, at the least, the most, and the given width).
+    private const int MeasuredCapacity = 8;
+
     private readonly Func<Element> _render;
+    private readonly Measured[] _measured = new Measured[MeasuredCapacity];
     private readonly ScopeRef _maker;
     private readonly string _owner;
     private UiTree? _tree;
     private ScopeHandle _scope;
     private NodeHandle _shownBox;
     private int _placeCount;
+    private int _measuredCount;
+    private int _measuredNext;
+    private ulong _measuredEpoch;
     private bool _rendering;
     private bool _makerGone;
     private bool _paused;
@@ -156,6 +163,56 @@ public sealed class MovableContent : IDisposable
             tree.ForgetContent(this);
         }
     }
+
+    /// <summary>
+    /// Returns a size of the content measured before, in this place or another.
+    /// </summary>
+    /// <param name="key">What it was measured with.</param>
+    /// <param name="axis">The axes asked for.</param>
+    /// <param name="epoch">The root's <see cref="DirtyState.Epoch"/> now: another than the kept sizes' drops them.</param>
+    /// <param name="size">The size.</param>
+    /// <returns>Whether one was kept.</returns>
+    internal bool TryGetMeasured(in LayoutCacheKey key, RequestedAxis axis, ulong epoch, out Size size)
+    {
+        if (_measuredEpoch == epoch)
+        {
+            LayoutCacheKey asked = WithoutPlacement(in key);
+            for (int i = 0; i < _measuredCount; i++)
+            {
+                ref readonly Measured kept = ref _measured[i];
+                if ((kept.Axis == RequestedAxis.Both || kept.Axis == axis) && kept.Key.Matches(in asked))
+                {
+                    size = kept.Size;
+                    return true;
+                }
+            }
+        }
+
+        size = default;
+        return false;
+    }
+
+    /// <summary>
+    /// Keeps a measured size of the content, the oldest overwritten first.
+    /// </summary>
+    /// <param name="key">What it was measured with.</param>
+    /// <param name="axis">The axes measured.</param>
+    /// <param name="epoch">The root's <see cref="DirtyState.Epoch"/>.</param>
+    /// <param name="size">The size.</param>
+    internal void KeepMeasured(in LayoutCacheKey key, RequestedAxis axis, ulong epoch, Size size)
+    {
+        if (_measuredEpoch != epoch)
+        {
+            (_measuredEpoch, _measuredCount, _measuredNext) = (epoch, 0, 0);
+        }
+
+        _measured[_measuredNext] = new Measured(WithoutPlacement(in key), axis, size);
+        _measuredNext = (_measuredNext + 1) % MeasuredCapacity;
+        _measuredCount = Math.Min(_measuredCount + 1, MeasuredCapacity);
+    }
+
+    // Where the content's parts were placed changes no measurement: the epoch tells a change of what they hold.
+    private static LayoutCacheKey WithoutPlacement(in LayoutCacheKey key) => key with { DescendantLayoutVersion = 0 };
 
     /// <summary>
     /// Ends a frame in which the content's places changed (<see cref="UiTree.SettleContents"/>).
@@ -298,5 +355,12 @@ public sealed class MovableContent : IDisposable
         }
 
         _tree = tree;
+    }
+
+    private readonly struct Measured(LayoutCacheKey key, RequestedAxis axis, Size size)
+    {
+        public readonly LayoutCacheKey Key = key;
+        public readonly RequestedAxis Axis = axis;
+        public readonly Size Size = size;
     }
 }

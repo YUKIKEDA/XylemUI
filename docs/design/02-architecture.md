@@ -1158,7 +1158,7 @@ internal readonly record struct ForOp<T>(ForOpKind Kind, T? Item, NodeHandle Nod
 ```csharp
 public sealed class MovableContent : IDisposable
 {
-    public static MovableContent Create(Func<Element> render);   // render は、最初の Place で 1 回だけ呼ぶ（提案）
+    public static MovableContent Create(Func<Element> render);   // render は、最初の Place で 1 回だけ呼ぶ
     public Element Place();                                      // 中身をここへ置き、置き場所の箱を返す。置いてあった所からは外れる
     public void Dispose();                                       // 中身を捨てる
 }
@@ -1167,6 +1167,7 @@ public sealed class MovableContent : IDisposable
 **オーナーの決定（2026-12-25、Issue #1897）:**
 
 - **書き方:** 移せる中身を物で持ち、置きたい所で `Place()` を呼ぶ。Flutter 3.50.4 は、同じ `GlobalKey` の部分木を見つけてつなぎ替える（`widgets/framework.dart` 123〜132 行目）。Avalonia 12.1.4 は、親から外したコントロールを別の親に入れ直す（`Avalonia.Base/Visual.cs` 677〜682 行目）
+- **中身を作る時（[2026-12-26 に決定](https://github.com/YUKIKEDA/XylemUI/pull/1945#issuecomment-8073069056)）:** `render` は、初めて `Place` した時に 1 回だけ呼ぶ
 - **置かれていない間:** 中身は残る。Flutter は、同じフレームの中で置き直さなければ捨てる（`framework.dart` 125〜127 行目）
 - **置かれていない間の Effect:** 止める。閉じている間は保存や通知も起きず、置き直した時に、溜まった更新が走って最新になる。`Stack` の隠したページと同じである。止めるのは、フレームの終わりにどこにも置かれていない時（`Scope.Pause`）なので、移すだけなら止まらない（[決定の記録](https://github.com/YUKIKEDA/XylemUI/pull/1908#issuecomment-8069047750)）
 - **捨てる時:** `Create` を呼んだ Scope が終わっていて、しかもどこにも置かれていない時と、`Dispose` を呼んだ時に捨てる。作った所が先に終わっても、別の所に置かれている間は残す。タブを別の区画へ移してから元の区画を閉じても、タブは消えない。Flutter も、前の親から外して新しい親に付けるので、前の親が終わっても残る作りである（`framework.dart` 4499〜4552 行目）
@@ -1195,8 +1196,9 @@ public sealed class MovableContent : IDisposable
   - 大きさ: 箱に大きさを付けなければ、中身の大きさになる。中身が別の所へ移った後の空の箱は、`Show` の空の部分と同じく `Hidden` にして、layout から外す。箱に付けた大きさも、親の間隔（`Gap`）も取らない。親の入れ物が箱の `Hidden` を外しても、空の間は外れたままにする
   - 箱そのものは、読み上げソフトの木に現れず、フォーカスもポインタも受けない
   - 費用: 置き場所 1 つにつき、ノードが 1 つ増える
+- **計った大きさ（導いた）:** 中身は、自分の根を計った結果を 8 つまで覚え、次の置き場所でも使う。中身のどこかが変われば捨てる。新しい置き場所は、縦の並びの中で中身の大きさを 7 通り尋ねるが、ノードが覚えるのは 4 つ（`MeasureCache.Capacity`）なので、これが無いと、同じ大きさの所へ移すだけで中身を全部計り直す。覚える分は中身 1 つにつき 664 バイトで、`MovableContent` を使わない部品は払わない
 - **置いた所が終わる時（導いた）:** 中身のノードは解放せずに外す。先祖のノードの解放は部分木の全体に及ぶので、`Remove` は、解放の前に、下にある置き場所の箱から中身を外す
-- **保つもの（行 RP1 の範囲と、上の決定から導いた）:** ノードの番号、Signal と Effect、スクロールの位置、取り消しの履歴、動いている途中のアニメーション、a11y の節の ID。フォーカス、ポインタのキャプチャ、IME の変換は、同じフレームの中で置き直した時に保つ。フレームの終わりに置かれていなければ、隠した時と同じに外す（提案）。隠れた所や使えない所へ移した時も、フォーカスと IME の変換は、そこで隠した時、使えなくした時と同じに外す
+- **保つもの（行 RP1 の範囲と、上の決定から導いた）:** ノードの番号、Signal と Effect、スクロールの位置、取り消しの履歴、動いている途中のアニメーション。a11y の節の ID、フォーカス、ポインタのキャプチャ、IME の変換は、同じフレームの中で置き直した時に保つ。フレームの終わりに置かれていなければ、隠した時と同じに外し、置き直しても戻さない（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1945#issuecomment-8073068637)）。その時の a11y の節は、隠した部品と同じく木から外れ、置き直すと新しい ID で入る。隠れた所や使えない所へ移した時も、フォーカスと IME の変換は、そこで隠した時、使えなくした時と同じに外す
 - **作り直すもの:** 位置と深さ、文字の受け継ぐ値、先祖から受け継ぐ使えない状態（`Disabled`）。古い親と新しい親の両方に layout の印を付ける。先祖から受け継いだ `Disabled` は、使える所へ移したら外す
 - **窓が渡す値（導いた）:** `WindowControls`、`WindowSurface`、OS の見た目、「動きを減らす」、`Launcher` は、置いた窓の物に替える。替えないと、移した中身の「窓を閉じる」ボタンが前の窓に効き、前の窓が閉じた後は OS の見た目の変化が届かないからである。中身は自分の Scope で中継の値を渡し、`Place` がその先を付け替える。値ごとに、2 つ目の窓へ移した後に 2 つ目の窓の値へ替わることと、1 つ目の窓を閉じた後も変化が届くことをテストする
 - **窓が OS から決めた言語（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1897#issuecomment-8071406551)）:** 今いる窓に従う。アプリが言語を何も決めていない時の値で、違いが出るのは、作った窓を閉じた後に OS の言語や時刻の形が変わった時だけである。窓をまたぐ移動と一緒に作る
@@ -1204,7 +1206,7 @@ public sealed class MovableContent : IDisposable
   - 費用（[`rp1-window-trees.md`](../benchmarks/rp1-window-trees.md)）: 窓が 1 枚のアプリでは、フレームの時間は今と幅が重なる。2 枚の窓のノードが交互に並ぶ最も悪い時は、10,001 ノードの全部の並べ直しの中央値が 25 % 長い
   - 弱い所: 閉じた窓のメモリは OS に戻らず、次に作るノードが使い回す。10,001 ノードの窓で 19.6 MB である
   - 比べた実装: Flutter 3.50.4 は、1 つの widget の木に、窓に当たる `View` を並べられる（`widgets/view.dart` 650〜667 行目の `ViewCollection`）。GPUI は、状態を持つ `entities` を、窓ごとではなくアプリに 1 つ持つ（`gpui/src/app.rs` 830 行目）。Avalonia 12.1.4 の部品は窓に縛られない物で、付いた時に描画の相手を取り直す（`Avalonia.Base/Visual.cs` 537 行目）
-- **誤り（提案）:** 中身を自分の中に置いたら `InvalidOperationException`、`Dispose` の後の `Place` は `ObjectDisposedException` を投げる。置いてあった中身を `Dispose` したら、その所の箱は空になり、場所を取らない
+- **誤り（.NET の例外の使い分けから導いた。今の状態でできない操作は `InvalidOperationException`、捨てた後の操作は `ObjectDisposedException`）:** 中身を自分の中に置いたら `InvalidOperationException`、`Dispose` の後の `Place` は `ObjectDisposedException` を投げる。置いてあった中身を `Dispose` したら、その所の箱は空になり、場所を取らない
 
 ### 2.8 Reactive graphとScope（所有権木）の関係
 
