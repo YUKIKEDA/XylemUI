@@ -10,6 +10,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\XylemUI.Desktop\XylemUI.Desktop.csproj" />
+    <!-- The search by text needs a shaped text, and what XylemApp tells the tools needs a window (design §12.6, row DT1). -->
+    <ProjectReference Include="..\..\src\XylemUI.DevTools\XylemUI.DevTools.csproj" />
     <!-- The real windows open through the Windows host, which the tests also make themselves (TestHost), and which the module
          initializer registers for XylemApp.Run (design §6.0, "ホストの選び方"). The tests run on Windows only. -->
     <ProjectReference Include="..\..\src\XylemUI.Platform.Windows\XylemUI.Platform.Windows.csproj" />

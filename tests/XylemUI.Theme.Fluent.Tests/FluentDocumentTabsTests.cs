@@ -478,6 +478,343 @@ public sealed class FluentDocumentTabsTests
         Assert.NotEqual(close.Node, app.Tree.Focus.Focused);
     }
 
+    /// <summary>
+    /// A tab too narrow for its name cuts it with an ellipsis at its end; the label shrinks below its content, and its icon and the
+    /// close button keep their widths (design §13.1, "文書のタブの名前を切ること").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app 700 wide, light, of a strip in Equal width of 12 closable tabs, each labelled with the 16 px Document icon and
+    ///   the name "Quarterly report N", which the tabs' least width of 100 leaves no room for.
+    ///
+    /// Steps:
+    /// - Pump; read the first tab's label, its icon, its text, and its close button.
+    ///
+    /// Expected:
+    /// - The tab is 100 wide and its label takes the 50 left beside the close button; the icon is 16 wide and not trimmed; the text
+    ///   is trimmed at End and no wider than the 24 left after the icon and its gap of 10; the close button is 32 wide.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DocumentTabStrip_NarrowTab_CutsTheNameAndKeepsTheIconAndTheCloseButton()
+    {
+        string[] names = [.. Enumerable.Range(1, 12).Select(i => $"Quarterly report {i}")];
+        var labels = new Dictionary<string, (Element Label, Element Icon, Element Text, Element? Close)>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Fluent.DocumentTabStrip(
+                    Items(names),
+                    s => s,
+                    Signal.Create(names[0]),
+                    look =>
+                    {
+                        Element icon = Primitive.Icon(FluentIcons.Document16Regular);
+                        Element text = Elements.Text(() => look.Item.Get());
+                        Element label = Row(icon, text);
+                        labels[look.Item.Get()] = (label, icon, text, look.CloseButton);
+                        return label;
+                    },
+                    new TabStripOptions<string> { IsClosable = _ => true, CloseRequested = _ => { } }
+                ),
+            Options(Light) with
+            {
+                Width = 700,
+                Height = 100,
+            }
+        );
+        _ = app.PumpAndSettle();
+        (Element label, Element icon, Element text, Element? close) = labels[names[0]];
+        TextLeaf leaf = app.Tree.Nodes.GetRef(text.Node).Text!;
+
+        Assert.Equal(100f, app.Tree.GetRect(TabOf(app, label)).Width, 0.01f);
+        Assert.Equal(50f, app.Tree.GetRect(label.Node).Width, 0.01f);
+        Assert.Equal(16f, app.Tree.GetRect(icon.Node).Width, 0.01f);
+        Assert.False(app.Tree.Nodes.GetRef(icon.Node).Text!.IsTrimmed);
+        Assert.Equal((TextTrimming.End, true), (leaf.Trimming, leaf.IsTrimmed));
+        Assert.InRange(app.Tree.GetRect(text.Node).Width, 0, 24.01f);
+        Assert.Equal(32f, app.Tree.GetRect(close!.Value.Node).Width, 0.01f);
+    }
+
+    /// <summary>
+    /// A tab shows its whole name in a tooltip over the label only while the name is trimmed, and builds no tooltip content
+    /// otherwise; the tooltip hides when the name fits again (design §13.1, "文書のタブの名前を切ること").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app 700 wide, light, of a strip in Equal width of the names "Quarterly report 1" to "3", the first selected.
+    ///
+    /// Steps:
+    /// - Rest the pointer on the first tab's label (16 ms, then 400 ms); read the popups. Give the strip 12 such names; rest the
+    ///   pointer again; read the popups and the text of the one shown. Give the strip the first 3 names again; pump; read the
+    ///   popups.
+    ///
+    /// Expected:
+    /// - With 3 names (230 wide each, the names fit): no popup. With 12 (100 wide, trimmed): one popup, a tooltip whose text is
+    ///   "Quarterly report 1". With 3 again: no popup.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DocumentTabStrip_Tooltip_ShowsTheWholeName_OnlyWhileItIsTrimmed()
+    {
+        string[] many = [.. Enumerable.Range(1, 12).Select(i => $"Quarterly report {i}")];
+        Signal<IReadOnlyList<string>> items = Items(many[..3]);
+        var labels = new Dictionary<string, Element>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Fluent.DocumentTabStrip(
+                    items,
+                    s => s,
+                    Signal.Create(many[0]),
+                    look => labels[look.Item.Get()] = Elements.Text(() => look.Item.Get())
+                ),
+            Options(Light) with
+            {
+                Width = 700,
+                Height = 100,
+            }
+        );
+        _ = app.PumpAndSettle();
+        RestOn(app, labels[many[0]]);
+        int fits = app.Popups.Count;
+
+        items.Set(many);
+        _ = app.PumpAndSettle();
+        RestOn(app, labels[many[0]]);
+        int trimmed = app.Popups.Count;
+        string? shown = trimmed == 1 ? TextOf(app, app.Popups[0].Node) : null;
+
+        items.Set(many[..3]);
+        _ = app.PumpAndSettle();
+        int fitsAgain = app.Popups.Count;
+
+        Assert.Equal((0, 1, 0), (fits, trimmed, fitsAgain));
+        Assert.Equal("Quarterly report 1", shown);
+    }
+
+    /// <summary>
+    /// A name that becomes trimmed while the pointer rests on its tab shows its tooltip after the wait, with no move of the
+    /// pointer, and hides it when it fits again (design §13.1, "文書のタブの名前を切ること").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app 700 wide, light, of a strip in Equal width of 3 tabs, the first selected; the first tab's label shows a
+    ///   signal's text, "Report"; the others are "Quarterly report 2" and "3".
+    ///
+    /// Steps:
+    /// - Rest the pointer on the first tab's label (16 ms, then 400 ms); read the popups. Without moving the pointer, set the
+    ///   text to a name too long for the tab; pump 16 ms, then 400 ms; read the popups and the text of the one shown. Set the
+    ///   text to "Report" again; pump; read the popups.
+    ///
+    /// Expected:
+    /// - While "Report" fits: no popup. Trimmed: one popup, whose text is the long name. Fitting again: no popup.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DocumentTabStrip_Tooltip_Shows_WhenTheNameBecomesTrimmedUnderAStillPointer()
+    {
+        const string Long = "Quarterly report of the northern sales region for the year";
+        string[] names = ["Quarterly report 1", "Quarterly report 2", "Quarterly report 3"];
+        Signal<string> first = Signal.Create("Report");
+        Element label = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Fluent.DocumentTabStrip(
+                    Items(names),
+                    s => s,
+                    Signal.Create(names[0]),
+                    look =>
+                    {
+                        if (look.Item.Get() != names[0])
+                        {
+                            return Elements.Text(() => look.Item.Get());
+                        }
+
+                        return label = Elements.Text(() => first.Get());
+                    }
+                ),
+            Options(Light) with
+            {
+                Width = 700,
+                Height = 100,
+            }
+        );
+        _ = app.PumpAndSettle();
+        _ = RestOn(app, label);
+        int fits = app.Popups.Count;
+
+        first.Set(Long);
+        app.Pump(TimeSpan.FromMilliseconds(16));
+        app.Pump(TimeSpan.FromMilliseconds(400));
+        _ = app.PumpAndSettle();
+        int trimmed = app.Popups.Count;
+        string? shown = trimmed == 1 ? TextOf(app, app.Popups[0].Node) : null;
+
+        first.Set("Report");
+        _ = app.PumpAndSettle();
+        int fitsAgain = app.Popups.Count;
+
+        Assert.Equal((0, 1, 0), (fits, trimmed, fitsAgain));
+        Assert.Equal(Long, shown);
+    }
+
+    /// <summary>
+    /// A label that has a tooltip of the app's own keeps it alone: the theme gives the tab none, even while the name is trimmed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app 700 wide, light, of a strip in Equal width of 12 tabs "Quarterly report N", whose labels have Fluent's
+    ///   tooltip "Mine".
+    ///
+    /// Steps:
+    /// - Rest the pointer on the first tab's label; read the popups and the text shown.
+    ///
+    /// Expected:
+    /// - One popup, whose text is "Mine".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DocumentTabStrip_AppsTooltip_WinsOverTheWholeName()
+    {
+        string[] names = [.. Enumerable.Range(1, 12).Select(i => $"Quarterly report {i}")];
+        var labels = new Dictionary<string, Element>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Fluent.DocumentTabStrip(
+                    Items(names),
+                    s => s,
+                    Signal.Create(names[0]),
+                    look => labels[look.Item.Get()] = Fluent.Tooltip(Elements.Text(() => look.Item.Get()), "Mine")
+                ),
+            Options(Light) with
+            {
+                Width = 700,
+                Height = 100,
+            }
+        );
+        _ = app.PumpAndSettle();
+        RestOn(app, labels[names[0]]);
+
+        Element popup = Assert.Single(app.Popups);
+        Assert.Equal("Mine", TextOf(app, popup.Node));
+    }
+
+    /// <summary>
+    /// A steady frame over a trimmed tab whose tooltip shows allocates nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app 700 wide, light, of a strip in Equal width of 12 tabs "Quarterly report N"; the pointer rested on the first
+    ///   tab's label, so that its tooltip shows; warmed up with the iterations.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: move the pointer 1 px left or right within
+    ///   the label by the iteration's parity, and settle.
+    ///
+    /// Expected:
+    /// - No allocation, and the tooltip still shows.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DocumentTabStrip_TrimmedTabWithItsTooltip_AllocatesNothingInASteadyFrame()
+    {
+        string[] names = [.. Enumerable.Range(1, 12).Select(i => $"Quarterly report {i}")];
+        var labels = new Dictionary<string, Element>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Fluent.DocumentTabStrip(
+                    Items(names),
+                    s => s,
+                    Signal.Create(names[0]),
+                    look => labels[look.Item.Get()] = Elements.Text(() => look.Item.Get())
+                ),
+            Options(Light) with
+            {
+                Width = 700,
+                Height = 100,
+            }
+        );
+        _ = app.PumpAndSettle();
+        (int x, int y) = RestOn(app, labels[names[0]]);
+
+        void Step(int i)
+        {
+            app.Pointer.Move(x + (i & 1), y);
+            _ = app.PumpAndSettle();
+        }
+
+        for (int i = 0; i < 100; i++)
+        {
+            Step(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
+        _ = Assert.Single(app.Popups);
+    }
+
+    /// <summary>
+    /// Trimmed document tabs match their golden (WARP): the names cut with an ellipsis beside the icons and the close buttons.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of 480 x 60 with WARP, light: a strip in Equal width of 6 closable tabs labelled with the 16 px Document icon
+    ///   and "Quarterly report N", the second selected.
+    ///
+    /// Steps:
+    /// - Pump; compare the frame with the golden.
+    ///
+    /// Expected:
+    /// - The frame matches fluent-document-tabs-trimmed-light.png.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DocumentTabStrip_Trimmed_MatchesItsGolden()
+    {
+        string[] names = [.. Enumerable.Range(1, 6).Select(i => $"Quarterly report {i}")];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Fluent.DocumentTabStrip(
+                    Items(names),
+                    s => s,
+                    Signal.Create(names[1]),
+                    look => Row(Primitive.Icon(FluentIcons.Document16Regular), Elements.Text(() => look.Item.Get())),
+                    new TabStripOptions<string> { IsClosable = _ => true, CloseRequested = _ => { } }
+                ),
+            Options(Light) with
+            {
+                Width = 480,
+                Height = 60,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync("fluent-document-tabs-trimmed-light.png");
+    }
+
+    // The text of a subtree's text nodes, joined.
+    private static string TextOf(HeadlessApp app, NodeHandle node)
+    {
+        string own = app.Tree.Nodes.GetRef(node).Text is { } leaf ? leaf.Text.ToString() : string.Empty;
+        for (NodeHandle child = app.Tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = app.Tree.Nodes.GetRef(child).NextSibling)
+        {
+            own += TextOf(app, child);
+        }
+
+        return own;
+    }
+
+    // Rests the pointer on the middle of a node until a tooltip would show (16 ms, then 400 ms), and returns where it rests.
+    private static (int X, int Y) RestOn(HeadlessApp app, Element node)
+    {
+        Rect box = app.Frames.WindowBox(node.Node);
+        (int x, int y) = ((int)(box.X + (box.Width / 2)), (int)(box.Y + (box.Height / 2)));
+        app.Pointer.Move(x, y);
+        app.Pump(TimeSpan.FromMilliseconds(16));
+        app.Pump(TimeSpan.FromMilliseconds(400));
+        _ = app.PumpAndSettle();
+        return (x, y);
+    }
+
     private static Signal<IReadOnlyList<string>> Items(string[] names) => Signal.Create<IReadOnlyList<string>>(names);
 
     // The tab of a label: the label lies in the tab's room for it.
