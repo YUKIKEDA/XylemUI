@@ -1,5 +1,3 @@
-using static XylemUI.Elements;
-
 namespace XylemUI.Primitives;
 
 /// <summary>
@@ -126,7 +124,7 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
     private Element ShowCell(IReadOnlySignal<T> item)
     {
         Func<TValue, string> format = FormatOrThrow();
-        return Text(() => format(Value(item.Get())));
+        return Elements.Text(() => format(Value(item.Get())));
     }
 
     private Func<TValue, string> FormatOrThrow() =>
@@ -144,30 +142,56 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
         private readonly Func<T, TValue, string?> _take;
         private readonly Signal<TValue> _value;
         private readonly Signal<string?> _error = Signal.Create<string?>(null);
+        private readonly Signal<string?> _inputError = Signal.Create<string?>(null);
+
+        // The default text field's selection and whether F2 started the editing; none for an editor the column makes.
+        private readonly Signal<TextSelection>? _selection;
+        private readonly bool _atEnd;
 
         public Editing(DataGridColumn<T, TColumnKey, TValue> column, T item, Func<T, TValue, string?> take, bool atEnd, Action commit, Action cancel)
         {
             _item = item;
             _take = take;
             _value = Signal.Create(column.Value(item));
-            var look = new DataGridEditorLook<TValue>(_value, _error, atEnd, commit, cancel);
-            Editor = column.Editor is { } make ? make(look) : TextEditor(look);
+            _atEnd = atEnd;
+            var look = new DataGridEditorLook<TValue>(_value, _error, _inputError, atEnd, commit, cancel);
+            if (column.Editor is { } make)
+            {
+                Editor = make(look);
+            }
+            else
+            {
+                _selection = Signal.Create(default(TextSelection));
+                Editor = TextEditor(look, _selection);
+            }
         }
 
         public override Element Editor { get; }
 
         public override IReadOnlySignal<string?> Error => _error;
 
+        // An input the editor cannot read is refused with its reason, before the column's function sees a value (WCT refuses so on an
+        // editing element's binding error, DataGrid.cs lines 5895 to 5902 and 6015 to 6019).
         public override bool Commit()
         {
-            string? reason = _take(_item, _value.Peek());
+            string? reason = _inputError.Peek() ?? _take(_item, _value.Peek());
             _error.Set(reason);
             return reason is null;
         }
 
-        // A text field for a column of string, with the caret at the end after F2 and the text all selected after a press (the owner's
-        // decision on Issue #1822's comment 8066283374; WCT's DataGridTextColumn.cs lines 263 to 273); Enter commits.
-        private static Element TextEditor(DataGridEditorLook<TValue> look)
+        // The text field took the focus: the caret goes to the end after F2, and the text is all selected after a press (the owner's
+        // decision on Issue #1822's comment 8066283374; WCT's DataGridTextColumn.cs lines 263 to 273).
+        public override void Focused()
+        {
+            if (_selection is not null && _value is Signal<string> text)
+            {
+                int length = text.Peek().Length;
+                _selection.Set(_atEnd ? TextSelection.Collapsed(length) : new TextSelection(0, length));
+            }
+        }
+
+        // A text field for a column of string, whose selection the editing places when the field has the focus; Enter commits.
+        private static Element TextEditor(DataGridEditorLook<TValue> look, Signal<TextSelection> selection)
         {
             if (look.Value is not Signal<string> text)
             {
@@ -175,16 +199,8 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
             }
 
             text.Set(text.Peek() ?? string.Empty);
-            int length = text.Peek().Length;
             Action commit = look.Commit;
-            return Primitive.TextField(
-                text,
-                new TextFieldOptions
-                {
-                    Selection = Signal.Create(look.AtEnd ? TextSelection.Collapsed(length) : new TextSelection(0, length)),
-                    OnSubmit = _ => commit(),
-                }
-            );
+            return Primitive.TextField(text, new TextFieldOptions { Selection = selection, OnSubmit = _ => commit() });
         }
     }
 }

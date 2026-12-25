@@ -125,9 +125,14 @@ public static partial class Primitive
         // which an editor is made, and the row's item.
         private readonly Dictionary<DataGridCellKey<TKey, TColumnKey>, EditableCell> _editableOf = [];
 
-        // The editing, while a cell is in it: the cell, its column's editing, the editor's scope, and the row the list keeps made
-        // while it scrolls out of view (design §13.1, "編集の途中の行が見えなくなる時").
+        // The made element of the current cell, which the current row tells assistive technology as its active descendant; none while
+        // the cell is not made.
+        private readonly Signal<Element> _active = Signal.Create<Element>(default);
+
+        // The row the list keeps made while it scrolls out of view, the editing row (design §13.1, "編集の途中の行が見えなくなる時").
         private readonly EditKeep _keep;
+
+        // The editing, while a cell is in it: the cell, its column's editing, the editor's scope, and the editor.
         private DataGridEdit? _edit;
         private DataGridCellKey<TKey, TColumnKey> _editAt;
         private ScopeHandle _editScope;
@@ -135,10 +140,6 @@ public static partial class Primitive
 
         // The cell that was current when a press came down on it, which the click then edits (design §13.1, "編集の始め方").
         private DataGridCellKey<TKey, TColumnKey>? _pressedCurrent;
-
-        // The made element of the current cell, which the current row tells assistive technology as its active descendant; none while
-        // the cell is not made.
-        private readonly Signal<Element> _active = Signal.Create<Element>(default);
 
         // The current column, and the cell the grid wrote to the signal last, which tells the app's writes from its own.
         private TColumnKey _column = default!;
@@ -309,7 +310,7 @@ public static partial class Primitive
             switch (e.Action.Step)
             {
                 case DataGridStep.Edit:
-                    if (_edit is not null || _written is not { } current || !Begin(current, atEnd: true))
+                    if (_edit is not null || _written is not { } currentCell || !Begin(currentCell, atEnd: true))
                     {
                         e.Propagate();
                     }
@@ -366,12 +367,16 @@ public static partial class Primitive
             {
                 // A press in the editing cell is the editor's; a press on another cell commits first, and a refused value keeps the
                 // editing and the press goes nowhere (the owner's decision on Issue #1822's comment 8016568816).
-                if (!_editAt.Equals(at) && !End(commit: true))
+                if (_editAt.Equals(at))
                 {
-                    e.StopPropagation();
+                    return;
                 }
 
-                return;
+                if (!End(commit: true))
+                {
+                    e.StopPropagation();
+                    return;
+                }
             }
 
             if (Nullable.Equals(_written, at))
@@ -553,7 +558,7 @@ public static partial class Primitive
             ReactiveRuntime.Current = null;
             try
             {
-                T item = cell.Item.Peek();
+                T item = cell.Item.Get();
                 _ = Scope.Run(cell.Scope, () =>
                     made = Scope.Create(() => edit = cell.Column.Edit(item, atEnd, CommitDown, CancelEdit), "Data grid editor")
                 );
@@ -573,6 +578,7 @@ public static partial class Primitive
                 _ = Tree.Focus.FocusFirstIn(editor.Node);
             }
 
+            edit.Focused();
             return true;
         }
 

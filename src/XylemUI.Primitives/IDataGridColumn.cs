@@ -48,13 +48,20 @@ internal abstract class DataGridEdit
     public abstract Element Editor { get; }
 
     /// <summary>
-    /// Gets why the column refused the value at the last commit; <see langword="null"/> while it refused none.
+    /// Gets why the last commit was refused, for the editor's input error or by the column; <see langword="null"/> while none was.
     /// </summary>
     public abstract IReadOnlySignal<string?> Error { get; }
 
     /// <summary>
-    /// Commits the edited value through the column's commit function, and writes the reason it gives to <see cref="Error"/>.
+    /// Commits the edited value through the column's commit function unless the editor reports an input error, and writes the reason
+    /// to <see cref="Error"/>.
     /// </summary>
     /// <returns>Whether the column accepted the value.</returns>
     public abstract bool Commit();
+
+    /// <summary>
+    /// Tells the editing that its editor took the focus, after which a text field places its caret (a field that takes the focus
+    /// selects its text).
+    /// </summary>
+    public virtual void Focused() { }
 }
