@@ -303,8 +303,8 @@ public sealed partial class AccessibilityTests
     ///
     /// Steps:
     /// - Read the node of "x" and its id; clear the record. Hide the box; settle; read the record, the node of "x", and the number of
-    ///   nodes kept. Clear the record; show the box; settle; read the record and the node of "x". Hide the box; settle; set the
-    ///   signal false, which frees the box and "x"; settle; read the number of nodes kept.
+    ///   nodes kept. Clear the record; show the box; settle; read the record, the node of "x", and its parent's second child. Hide
+    ///   the box; settle; set the signal false, which frees the box and "x"; settle; read the number of nodes kept.
     ///
     /// Expected:
     /// - Hidden: the old id removed and the parent of "x" updated; "x" has no node; one node kept.
@@ -340,6 +340,7 @@ public sealed partial class AccessibilityTests
         _ = app.PumpAndSettle();
         List<AccessibilityChange> again = [.. bridge.Changes];
         AccessibilityNode made = accessibility.Find(shown.Node)!;
+        AccessibilityNode placed = accessibility.Find(parent)!.Children[1];
         int keptWhileShown = accessibility.HiddenCount;
         visibility.Set(Visibility.Hidden);
         _ = app.PumpAndSettle();
@@ -359,7 +360,7 @@ public sealed partial class AccessibilityTests
             again
         );
         Assert.Equal("x", made.Name);
-        Assert.Same(made, accessibility.Find(parent)!.Children[1]);
+        Assert.Same(made, placed);
         Assert.Equal(0, keptWhileShown);
         Assert.Equal(0, accessibility.HiddenCount);
     }
