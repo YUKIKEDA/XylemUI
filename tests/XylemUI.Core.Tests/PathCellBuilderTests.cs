@@ -65,7 +65,7 @@ public class PathCellBuilderTests
     ///   the shapes only weakly.
     ///
     /// Steps:
-    /// - Reset the list twice, as two frames without paths do, prepare each, and collect the garbage.
+    /// - Reset the list three times, as frames without paths do, prepare each, and collect the garbage.
     ///
     /// Expected:
     /// - None of the paths and shapes is alive.
@@ -76,7 +76,7 @@ public class PathCellBuilderTests
         var builder = new PathCellBuilder();
         var list = new DisplayList();
         List<WeakReference> paths = Draw(list, builder);
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < 3; i++)
         {
             list.Reset(1);
             builder.BeginFrame();
@@ -104,7 +104,7 @@ public class PathCellBuilderTests
                 paths.Add(new WeakReference(hit));
                 list.HitRegion(new NodeHandle(3, 1), hit);
                 list.FillPath(PathGeometry.Parse("M0 0L10 0L0 10Z"), Color.FromRgb(0));
-                list.DrawEllipse(50, 50, 20 + i, 40, new Stroke(Color.FromRgb(0), 2, Dash: new Dash(5, 3)));
+                list.DrawEllipse(50, 50, 20 + i, 200, new Stroke(Color.FromRgb(0), 2, Dash: new Dash(5, 3)));
             }
 
             builder.BeginFrame();
@@ -128,7 +128,7 @@ public class PathCellBuilderTests
     /// Steps:
     /// - Draw a line with a pattern of four lengths, ten ellipses of different sizes with dashes, and an arc with the pattern; prepare the
     ///   frame. Do it again twice, the second time 7.3 to the right.
-    /// - Then make every ellipse larger in each of 20 frames, and measure the last ten.
+    /// - Then make every ellipse half a pixel larger and as large as before by turns in 30 frames, and measure the last ten.
     ///
     /// Expected:
     /// - The first frame computes 12 shapes; the next two compute none and allocate nothing.
@@ -151,7 +151,7 @@ public class PathCellBuilderTests
 
         for (int i = 1; i <= 10; i++)
         {
-            Frame(0, 1);
+            Frame(0, 0.5f);
             Frame(0, 0);
         }
 
@@ -159,7 +159,7 @@ public class PathCellBuilderTests
         before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 1; i <= 5; i++)
         {
-            Frame(0, 1);
+            Frame(0, 0.5f);
             Frame(0, 0);
         }
 

@@ -3,13 +3,14 @@ namespace XylemUI;
 /// <summary>
 /// Shapes the framework makes from a few values and draws in each frame, such as an ellipse with dashes or a wavy line: those of the
 /// frame before are used again, with the lengths and cells computed from them. What a frame did not draw is let go at the start of the
-/// next one, and its arrays are used for the next new shape, so shapes that change in every frame allocate nothing either.
+/// next one, and its arrays are used for the new shapes of that frame, so shapes that change in every frame allocate nothing either; the
+/// arrays that frame does not use are free after it.
 /// </summary>
 /// <typeparam name="TKey">The values a shape is made from.</typeparam>
 internal sealed class KeptShapes<TKey>
     where TKey : struct, IEquatable<TKey>
 {
-    private readonly Dictionary<TKey, Shape> _shapes = [];
+    private readonly Dictionary<TKey, (PathGeometry Path, long Frame)> _shapes = [];
     private readonly Stack<PathGeometry> _free = [];
     private long _frame;
     private int _used;
@@ -27,12 +28,12 @@ internal sealed class KeptShapes<TKey>
         _free.Clear();
         if (_used < _shapes.Count)
         {
-            foreach ((TKey key, Shape shape) in _shapes)
+            foreach ((TKey key, (PathGeometry path, long frame)) in _shapes)
             {
-                if (shape.Frame != _frame)
+                if (frame != _frame)
                 {
                     _ = _shapes.Remove(key);
-                    _free.Push(shape.Path);
+                    _free.Push(path);
                 }
             }
         }
@@ -52,12 +53,12 @@ internal sealed class KeptShapes<TKey>
     /// <returns>Whether the shape was kept.</returns>
     internal bool TryGet(in TKey key, out PathGeometry path)
     {
-        if (_shapes.TryGetValue(key, out Shape shape))
+        if (_shapes.TryGetValue(key, out (PathGeometry Path, long Frame) shape))
         {
             path = shape.Path;
             if (shape.Frame != _frame)
             {
-                _shapes[key] = new Shape(path, _frame);
+                _shapes[key] = (path, _frame);
                 _used++;
             }
 
@@ -75,9 +76,7 @@ internal sealed class KeptShapes<TKey>
     /// <param name="path">The shape.</param>
     internal void Add(in TKey key, PathGeometry path)
     {
-        _shapes.Add(key, new Shape(path, _frame));
+        _shapes.Add(key, (path, _frame));
         _used++;
     }
-
-    private readonly record struct Shape(PathGeometry Path, long Frame);
 }

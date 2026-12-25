@@ -1,4 +1,5 @@
 using System.Numerics;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -296,5 +297,18 @@ public sealed partial class DisplayList
 
     // What the shape of a line, an ellipse, or an arc is made from: half the way from a line's start to its end, or the
     // radii and the angles.
-    private readonly record struct CurveShape(Vector2 Half, float Start, float Sweep, bool IsLine);
+    private readonly record struct CurveShape(Vector2 Half, float Start, float Sweep, bool IsLine)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return nameof(CurveShape);
+            }
+
+            var text = RecordText.Begin(nameof(CurveShape));
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 }

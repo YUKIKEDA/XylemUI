@@ -58,12 +58,12 @@ public class WaveShapesTests
     ///
     /// Steps:
     /// - Get a piece at 3, and at 3 + 16 with the same length.
-    /// - In each of two frames get 1,000 pieces of other lengths; then in one frame only one of them, and start another frame.
+    /// - In each of three frames get 1,000 pieces of other lengths; then in one frame only one of them, and start another frame.
     /// - Then get pieces of a new length in each of 40 frames, and measure the last 20.
     ///
     /// Expected:
     /// - One shape for the first two.
-    /// - The second frame gets the 1,000 shapes of the first, and allocates nothing.
+    /// - The other two frames get the 1,000 shapes of the first, and the last of them allocates nothing.
     /// - One shape is kept at the end, and frames with a new shape each allocate nothing, as they write over one let go.
     /// </remarks>
     [Fact]
@@ -79,16 +79,21 @@ public class WaveShapesTests
             shapes[i] = waves.Get(2, 0, i + 1);
         }
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        waves.BeginFrame();
+        // The first of these frames also lets the shape of the first two pieces go.
+        long before = 0;
         int same = 0;
-        for (int i = 0; i < shapes.Length; i++)
+        for (int frame = 0; frame < 2; frame++)
         {
-            same += ReferenceEquals(shapes[i], waves.Get(2, 0, i + 1)) ? 1 : 0;
+            before = GC.GetAllocatedBytesForCurrentThread();
+            waves.BeginFrame();
+            for (int i = 0; i < shapes.Length; i++)
+            {
+                same += ReferenceEquals(shapes[i], waves.Get(2, 0, i + 1)) ? 1 : 0;
+            }
         }
 
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-        Assert.Equal(shapes.Length, same);
+        Assert.Equal(2 * shapes.Length, same);
 
         waves.BeginFrame();
         Assert.Same(shapes[6], waves.Get(2, 0, 7));
@@ -106,14 +111,14 @@ public class WaveShapesTests
     }
 
     /// <summary>
-    /// The shapes of the last frame are all that is kept: frames without wavy lines let the memory of the others go.
+    /// Only the shapes of the last frames are kept: when two frames draw no wavy line, the next one lets the memory go.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A frame with 1,000 pieces of different lengths, held only weakly by the test.
     ///
     /// Steps:
-    /// - Start two frames that draw none, and collect the garbage.
+    /// - Start three frames, of which the first two draw none, and collect the garbage.
     ///
     /// Expected:
     /// - No shape is kept, and none of the 1,000 is alive.
@@ -123,6 +128,7 @@ public class WaveShapesTests
     {
         var waves = new WaveShapes();
         WeakReference[] shapes = Draw(waves);
+        waves.BeginFrame();
         waves.BeginFrame();
         waves.BeginFrame();
         GC.Collect();
