@@ -17,6 +17,8 @@
     <ProjectReference Include="..\..\samples\Calendar\Calendar.csproj" />
     <!-- A test reads the accessibility tree of samples/Selection's tree select, which the NVDA test walks (PR #1643). -->
     <ProjectReference Include="..\..\samples\Selection\Selection.csproj" />
+    <!-- A test presses Tab through samples/Columns to the cascader, as the NVDA test does (PR #1680). -->
+    <ProjectReference Include="..\..\samples\Columns\Columns.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
@@ -30,6 +32,16 @@
       SkipGetTargetFrameworkProperties="true"
       GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishAot;TargetFramework;_IsPublishing"
     />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The fonts of the font picker's tests: a font of letters, and one of icons alone. -->
+    <Compile Include="..\XylemUI.Desktop.Tests\ListedFonts.cs" Link="ListedFonts.cs" />
+    <None
+      Include="..\XylemUI.Text.Tests\Fonts\XylemUITestApp-Regular.ttf"
+      Link="Fonts\XylemUITestApp-Regular.ttf"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+    <None Include="..\XylemUI.Text.Tests\Fonts\XylemUITestIcons.ttf" Link="Fonts\XylemUITestIcons.ttf" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- A project that draws icons keeps the glyphs it uses, as an app does (design §12.5). -->
   <Import Project="..\..\src\XylemUI.Theme.Fluent\XylemUI.Theme.Fluent.targets" />

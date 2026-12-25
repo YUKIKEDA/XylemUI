@@ -216,6 +216,38 @@ public sealed class CurveRenderTests(UiThreadFixture ui)
         );
 
     /// <summary>
+    /// A circle filled as an ellipse whose center is a pixel's center has that pixel filled too: the solver's first step at the
+    /// center divides by 0 (Issue #1172).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - Fill an ellipse at (30.5, 30.5) with radii 20 and 20, and one at (90.5, 40.5) with radii 30 and 30. Read every pixel of the
+    ///   window.
+    ///
+    /// Expected:
+    /// - Each pixel is the reference's circles over the clear color, each channel within 1; the centers are paper.
+    /// </remarks>
+    [Fact]
+    public void Ellipse_CircleCenteredOnAPixel_FillsThatPixel() =>
+        ui.Invoke(() =>
+            ShapeRenderTests.Compare(
+                list =>
+                {
+                    list.FillEllipse(30.5f, 30.5f, 20, 20, Paper);
+                    list.FillEllipse(90.5f, 40.5f, 30, 30, Paper);
+                },
+                Window,
+                p =>
+                    Solid(Paper, CurveReference.Ellipse(p, new Vector2(30.5f, 30.5f), new Vector2(20, 20)), 0)
+                    + Solid(Paper, CurveReference.Ellipse(p, new Vector2(90.5f, 40.5f), new Vector2(30, 30)), 0),
+                tolerance: 1
+            )
+        );
+
+    /// <summary>
     /// An arc runs from its start, clockwise for a positive sweep and counterclockwise for a negative one, with its caps and its
     /// dashes laid in its own direction; a sweep of a turn or more is a circle, and a sweep of 0 is only the caps.
     /// </summary>

@@ -217,8 +217,7 @@ public static partial class Primitive
 
             // The text shown while nothing matches, which assistive technology reads politely as it appears (Flutter's announcement
             // noResultsFound, widgets_en.arb line 16).
-            Element empty = Elements.Text(() => _noMatch.Get() ? _strings.Get().NoResultsFound : string.Empty);
-            tree.SetPartAccessibility(empty.Node, new AccessibilityInfo { Live = SemanticsLive.Polite });
+            Element empty = LiveText.Polite(() => _noMatch.Get() ? _strings.Get().NoResultsFound : string.Empty);
             Element notice = options.NoResults is { } hold ? hold(empty) : empty;
             _ = Effect.Create(() => ThemeLayout.Show(notice, _noMatch.Get()));
             if (!options.Search)

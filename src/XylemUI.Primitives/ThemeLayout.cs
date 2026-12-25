@@ -125,6 +125,27 @@ internal static class ThemeLayout
     }
 
     /// <summary>
+    /// Keeps an element's size when its row or column has less room than its content needs (CSS's <c>flex-shrink: 0</c>): a text on one
+    /// line in a box that clips it.
+    /// </summary>
+    /// <param name="element">The element.</param>
+    /// <returns>The same element.</returns>
+    public static Element Keep(Element element)
+    {
+        UiTree tree = element.Tree!;
+        tree.SetStyle(element.Node, tree.Nodes.GetRef(element.Node).Layout.Style with { FlexShrink = 0 });
+        return element;
+    }
+
+    /// <summary>
+    /// Returns the font of a text as its own values and its ancestors' give it now, for a range of another weight: a range's style
+    /// takes a whole font.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The font.</returns>
+    public static XylemUI.Text.FontRequest FontOf(Element text) => text.Tree!.TextStyleOf(text.Node).Font;
+
+    /// <summary>
     /// Makes an element take a share of the room its row has, from a basis of 0 (CSS's <c>flex: weight 1 0</c>), and lets it shrink
     /// below its content's width: WinUI's date picker's columns, which share the picker's width as 78, 132, and 78 stars.
     /// </summary>
@@ -213,6 +234,19 @@ internal static class ThemeLayout
             tree.SetStyle(element.Node, style with { Algorithm = new LayoutAlgorithm.Grid(props) });
         }
 
+        return element;
+    }
+
+    /// <summary>
+    /// Sets the color of a node's text, or, with <see langword="null"/>, takes it away so that the node takes its parent's: the
+    /// chevron of a Fluent column view's row, colorNeutralForeground2 but the row's own text in high contrast.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="color">The color; <see langword="null"/> for the parent's.</param>
+    /// <returns>The same node.</returns>
+    public static Element Foreground(Element element, Color? color)
+    {
+        element.Tree!.SetForeground(element.Node, color);
         return element;
     }
 

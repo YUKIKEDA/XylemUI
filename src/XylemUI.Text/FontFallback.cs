@@ -46,7 +46,9 @@ public static class FontFallback
     /// Splits <paramref name="text"/> into the runs of the fonts that render it, in order, and writes them into
     /// <paramref name="runs"/>, which is cleared first. Neighbouring matches of the same font and scale join one run. A run never
     /// ends inside a grapheme cluster (UAX #29): a match that does is taken on to the end of the cluster, so the font of the
-    /// cluster's base character draws the whole cluster (design §4.1, "Line breaking and grapheme clusters").
+    /// cluster's base character draws the whole cluster (design §4.1, "Line breaking and grapheme clusters"). The provider sees one
+    /// paragraph at a time, each ended by a line feed, so that the runs of a paragraph do not depend on the others
+    /// (<see cref="SplitEdited"/>).
     /// </summary>
     /// <param name="provider">The fonts of the OS.</param>
     /// <param name="text">The text.</param>
@@ -56,8 +58,99 @@ public static class FontFallback
     public static void Split(IFontProvider provider, ReadOnlySpan<char> text, TextLanguage language, in FontRequest request, List<FontRun> runs)
     {
         ArgumentNullException.ThrowIfNull(runs);
+        ArgumentNullException.ThrowIfNull(provider);
         runs.Clear();
-        SplitRange(provider, text, 0, text.Length, language, request, runs);
+        SplitParagraphs(provider, text, 0, text.Length, language, request, runs);
+    }
+
+    /// <summary>
+    /// Splits <paramref name="text"/> as <see cref="Split"/> does, but takes the runs of the paragraphs that it has in common with an
+    /// earlier text from that text's: those before the first character that differs, and those after the last one. An edit of a long
+    /// text asks the provider for the paragraphs it changed alone.
+    /// </summary>
+    /// <param name="provider">The fonts of the OS, the same as for the earlier text.</param>
+    /// <param name="text">The text.</param>
+    /// <param name="language">The language of both texts.</param>
+    /// <param name="request">The font both texts ask for.</param>
+    /// <param name="was">The earlier text.</param>
+    /// <param name="known">The runs <see cref="Split"/> gave the earlier text, while the provider had the same fonts.</param>
+    /// <param name="runs">The list to fill, which does not hold <paramref name="known"/>.</param>
+    internal static void SplitEdited(
+        IFontProvider provider,
+        ReadOnlySpan<char> text,
+        TextLanguage language,
+        in FontRequest request,
+        ReadOnlySpan<char> was,
+        ReadOnlySpan<FontRun> known,
+        List<FontRun> runs
+    )
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        ArgumentNullException.ThrowIfNull(runs);
+        runs.Clear();
+        int same = text.CommonPrefixLength(was);
+        int start = text[..same].LastIndexOf('\n') + 1;
+        int rest = 0;
+        int most = Math.Min(text.Length, was.Length) - same;
+        while (rest < most && text[^(rest + 1)] == was[^(rest + 1)])
+        {
+            rest++;
+        }
+
+        // The paragraph the last change is in ends after the first line feed that both texts have after it.
+        int feed = text[^rest..].IndexOf('\n');
+        int end = feed < 0 ? text.Length : text.Length - rest + feed + 1;
+        Take(known, 0, start, 0, runs);
+        SplitParagraphs(provider, text, start, end, language, request, runs);
+        int moved = text.Length - was.Length;
+        Take(known, end - moved, was.Length, moved, runs);
+    }
+
+    // Adds the parts of the known runs from a place to another, moved by the change of the text's length.
+    private static void Take(ReadOnlySpan<FontRun> known, int start, int end, int moved, List<FontRun> runs)
+    {
+        foreach (FontRun run in known)
+        {
+            int from = Math.Max(run.Start, start);
+            int to = Math.Min(run.Start + run.Length, end);
+            if (from < to)
+            {
+                Add(runs, 0, new FontRun(run.Font, from + moved, to - from, run.Scale));
+            }
+        }
+    }
+
+    // Splits a part of the text that starts and ends at paragraphs' ends, joining the runs before it.
+    private static void SplitParagraphs(
+        IFontProvider provider,
+        ReadOnlySpan<char> text,
+        int start,
+        int end,
+        TextLanguage language,
+        in FontRequest request,
+        List<FontRun> runs
+    )
+    {
+        while (start < end)
+        {
+            int feed = text[start..end].IndexOf('\n');
+            int next = feed < 0 ? end : start + feed + 1;
+            SplitPart(provider, text[start..next], 0, next - start, start, language, request, runs, 0);
+            start = next;
+        }
+    }
+
+    // Adds a run to the list, or joins it to the last one, when that is at `first` or after it and has the same font and scale.
+    private static void Add(List<FontRun> runs, int first, FontRun run)
+    {
+        if (runs.Count > first && runs[^1] is var last && ReferenceEquals(last.Font, run.Font) && last.Scale == run.Scale)
+        {
+            runs[^1] = last with { Length = last.Length + run.Length };
+        }
+        else
+        {
+            runs.Add(run);
+        }
     }
 
     /// <summary>
@@ -85,7 +178,23 @@ public static class FontFallback
     {
         ArgumentNullException.ThrowIfNull(provider);
         ArgumentNullException.ThrowIfNull(runs);
-        int first = runs.Count;
+        SplitPart(provider, text, start, end, 0, language, request, runs, runs.Count);
+    }
+
+    // Splits the part of what the provider sees from `start` to `end`, whose first character is at `offset` of the text. The runs
+    // join those of the list from `first` on.
+    private static void SplitPart(
+        IFontProvider provider,
+        ReadOnlySpan<char> text,
+        int start,
+        int end,
+        int offset,
+        TextLanguage language,
+        in FontRequest request,
+        List<FontRun> runs,
+        int first
+    )
+    {
         while (start < end)
         {
             FontMatch match = ResolveWithFallback(provider, text, start, language, request);
@@ -94,25 +203,16 @@ public static class FontFallback
                 throw new InvalidOperationException($"The font provider matched {match.Length} characters at {start} of {text.Length}.");
             }
 
-            Font font = match.Font!;
-
-            // Checked at the run's end alone, not by walking the run: most texts are one run, which ends at the text's end.
+            // Checked at the run's end alone, not by walking the run: most texts are one run, which ends at the text's end. A run that
+            // ends inside a cluster goes on to the cluster's end, found by walking the cluster forward from its start once, so that a
+            // long cluster is not read again at each of its code points (Issue #1190).
             int stop = Math.Min(end, start + match.Length);
-            while (stop < end && !Unicode.Graphemes.IsBoundary(text, stop))
+            if (stop < end && !Unicode.Graphemes.IsBoundary(text, stop))
             {
-                stop += char.IsHighSurrogate(text[stop]) && stop + 1 < end && char.IsLowSurrogate(text[stop + 1]) ? 2 : 1;
+                stop = Math.Min(end, Unicode.Graphemes.NextBoundary(text, Unicode.Graphemes.PreviousBoundary(text, stop)));
             }
 
-            int length = stop - start;
-            if (runs.Count > first && runs[^1] is var last && ReferenceEquals(last.Font, font) && last.Scale == match.Scale)
-            {
-                runs[^1] = last with { Length = last.Length + length };
-            }
-            else
-            {
-                runs.Add(new FontRun(font, start, length, match.Scale));
-            }
-
+            Add(runs, first, new FontRun(match.Font!, offset + start, stop - start, match.Scale));
             start = stop;
         }
     }
