@@ -488,6 +488,9 @@ internal sealed class WindowCore : IDisposable
 
         _rootScope = default;
 
+        // No frame comes to end this one: a movable content that outlived the scope that made it goes with the window that showed it.
+        Tree.SettleContents();
+
         // The tree is thrown away with its window: the images its cache kept for a later element go too (design §5.0.4, "Cache").
         Tree.CachedImages.ReleaseAll();
     }

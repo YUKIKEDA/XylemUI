@@ -1449,6 +1449,12 @@ internal sealed partial class UiTree
     internal Action<NodeHandle>? ForgetPress { get; set; }
 
     /// <summary>
+    /// Gets or sets what takes the capture from the pointers captured by a node or one of its descendants: the window's input, which a
+    /// movable content that is shown nowhere asks (design §2.7, "移せる中身").
+    /// </summary>
+    internal Action<NodeHandle>? LosePointer { get; set; }
+
+    /// <summary>
     /// Gets the number of times the app's fonts changed (<see cref="MeasureTextAgain"/>): widths of text measured before a change are
     /// not those after it.
     /// </summary>
@@ -3362,7 +3368,7 @@ internal sealed partial class UiTree
         try
         {
             NodeHandle focused = Focus.Focused;
-            if (Nodes.IsAlive(focused) && focused != parent && IsInSubtree(focused, parent))
+            if (Nodes.IsAlive(focused) && focused != parent && IsInSubtree(focused, parent) && !WaitsForPlace(focused, parent))
             {
                 Focus.Lose(focused);
             }
@@ -3417,6 +3423,9 @@ internal sealed partial class UiTree
     /// <param name="node">The node, alive.</param>
     internal void Remove(NodeHandle node)
     {
+        // First: a movable content below stays alive, and keeps the focus in it.
+        LetContentsGo(node);
+
         // The focused node gets its focus-out while it is still in the tree (design §7, "Removed, hidden, or disabled").
         Focus.Lose(node);
         ref UiNode n = ref Nodes.GetRef(node);
@@ -4175,6 +4184,15 @@ internal sealed partial class UiTree
         ref UiNode n = ref Nodes.GetRef(node);
         n.Depth = depth;
         n.IsAttached = attached;
+
+        // A content keeps its depth and its attachment until its place hangs from the root, as a node taken out does: the parts made
+        // around the place are put together from the inside, and each step would walk the content.
+        // One that comes to the depth it had is right already.
+        if (IsPlace(node) && (!attached || (Nodes.GetRef(n.FirstChild).Depth == depth + 1 && Nodes.GetRef(n.FirstChild).IsAttached)))
+        {
+            return;
+        }
+
         NodeHandle child = n.FirstChild;
         while (!child.IsNone)
         {

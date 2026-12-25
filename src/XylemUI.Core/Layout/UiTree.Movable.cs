@@ -1,0 +1,260 @@
+namespace XylemUI;
+
+// The contents that move between places (row RP1, design §2.7, "移せる中身"). Each place is a box of its own with the content's root as
+// its one child: the parent of the place sets its own properties on the box (hidden, a grid's cell, a motion), which do not follow
+// the content to its next place.
+internal sealed partial class UiTree
+{
+    // The content shown in each place's box, and the contents whose place changed since the last frame's end.
+    private readonly Dictionary<NodeHandle, MovableContent> _places = [];
+    private readonly List<MovableContent> _movedContents = [];
+    private int _arrivals;
+
+    /// <summary>
+    /// Returns whether a node is the box of a place that shows a content now.
+    /// </summary>
+    /// <param name="node">A live node.</param>
+    /// <returns>Whether it is.</returns>
+    internal bool IsPlace(NodeHandle node)
+    {
+        if (_places.Count == 0)
+        {
+            return false;
+        }
+
+        // A place's box has one child: most nodes answer with no look in the table.
+        ref UiNode n = ref Nodes.GetRef(node);
+        return !n.FirstChild.IsNone && n.FirstChild == n.LastChild && _places.ContainsKey(node);
+    }
+
+    // Whether a node is a place whose content has not taken what its new ancestors give yet (ArriveContents).
+    private bool IsNewPlace(NodeHandle node) => _arrivals > 0 && IsPlace(node) && _places[node].Arriving;
+
+    /// <summary>
+    /// Puts a content's root in a place's box, a new node with no parent and no child, out of the place it is in. The subtree is not
+    /// walked: it takes its depth when the box is put under an attached parent, and the rest before the next layout
+    /// (<see cref="ArriveContents"/>).
+    /// </summary>
+    /// <param name="content">The content.</param>
+    /// <param name="box">The new place's box.</param>
+    internal void PlaceContent(MovableContent content, NodeHandle box)
+    {
+        NodeHandle root = content.Root;
+        TakeContentOut(content);
+        ref UiNode b = ref Nodes.GetRef(box);
+        b.FirstChild = root;
+        b.LastChild = root;
+        b.Versions.Children++;
+        ref UiNode r = ref Nodes.GetRef(root);
+        r.Parent = box;
+        if (!r.Layout.Style.IsInFlow)
+        {
+            b.Layout.OutOfFlowChildren++;
+        }
+
+        content.Box = box;
+        content.Arriving = true;
+        _arrivals++;
+        _places.Add(box, content);
+        Invalidation.MarkChildrenChanged(this, box);
+        NoteMoved(content);
+    }
+
+    /// <summary>
+    /// Takes a content's root out of the place it is in, which stays as an empty box; the content keeps its nodes and its focus. Nothing
+    /// when it is in none.
+    /// </summary>
+    /// <param name="content">The content.</param>
+    internal void TakeContentOut(MovableContent content)
+    {
+        NodeHandle box = content.Box;
+        if (box.IsNone)
+        {
+            return;
+        }
+
+        NodeHandle root = content.Root;
+        _ = _places.Remove(box);
+        content.Box = default;
+        if (content.Arriving)
+        {
+            // It never took the text style of this place: that of the one before still stands.
+            content.Arriving = false;
+            _arrivals--;
+            Detach(box, default, root, Nodes.GetRef(root).Layout.Style.IsInFlow);
+            Invalidation.MarkChildrenChanged(this, box);
+        }
+        else
+        {
+            DetachAfter(box, default, root);
+        }
+
+        NoteMoved(content);
+    }
+
+    /// <summary>
+    /// Forgets a content that goes away, whose nodes were removed.
+    /// </summary>
+    /// <param name="content">The content.</param>
+    internal void ForgetContent(MovableContent content)
+    {
+        if (!content.Box.IsNone)
+        {
+            _ = _places.Remove(content.Box);
+            content.Box = default;
+        }
+
+        if (content.Arriving)
+        {
+            content.Arriving = false;
+            _arrivals--;
+        }
+
+        if (content.IsNoted)
+        {
+            content.IsNoted = false;
+            _ = _movedContents.Remove(content);
+        }
+    }
+
+    /// <summary>
+    /// Notes a content whose places changed, for the end of the frame (<see cref="SettleContents"/>), and asks for one.
+    /// </summary>
+    /// <param name="content">The content.</param>
+    internal void NoteMoved(MovableContent content)
+    {
+        if (!content.IsNoted)
+        {
+            content.IsNoted = true;
+            _movedContents.Add(content);
+        }
+
+        NoteWork();
+    }
+
+    /// <summary>
+    /// Returns whether the focus is in a content placed in or under a node that is hidden or goes away, and waits for the frame's end:
+    /// a content placed elsewhere by then keeps it.
+    /// </summary>
+    /// <param name="focused">The focused node, in the subtree of <paramref name="node"/>.</param>
+    /// <param name="node">The node.</param>
+    /// <returns>Whether it waits.</returns>
+    internal bool WaitsForPlace(NodeHandle focused, NodeHandle node)
+    {
+        if (_places.Count == 0)
+        {
+            return false;
+        }
+
+        for (NodeHandle at = focused; !at.IsNone; at = Nodes.GetRef(at).Parent)
+        {
+            if (IsPlace(at) && _places[at] is { Settling: false } content)
+            {
+                content.FocusWaitsIn = at;
+                NoteMoved(content);
+                return true;
+            }
+
+            if (at == node)
+            {
+                break;
+            }
+        }
+
+        return false;
+    }
+
+    // Takes the contents out of the places under a node about to be freed: they stay alive (design §2.7).
+    private void LetContentsGo(NodeHandle node)
+    {
+        if (_places.Count == 0)
+        {
+            return;
+        }
+
+        NodeHandle child = Nodes.GetRef(node).FirstChild;
+        if (IsPlace(node))
+        {
+            TakeContentOut(_places[node]);
+            return;
+        }
+
+        while (!child.IsNone)
+        {
+            NodeHandle next = Nodes.GetRef(child).NextSibling;
+            LetContentsGo(child);
+            child = next;
+        }
+    }
+
+    /// <summary>
+    /// Gives the contents placed since the last layout what their new ancestors give: the text style, where it differs from the one
+    /// they had, and the disabled state; the readers of the routes and the orders are told. A content whose place is in no window yet
+    /// waits.
+    /// </summary>
+    internal void ArriveContents()
+    {
+        if (_arrivals == 0)
+        {
+            return;
+        }
+
+        // A reader told here may place a content, which the next layout takes.
+        MovableContent[] contents = [.. _movedContents];
+        foreach (MovableContent content in contents)
+        {
+            NodeHandle box = content.Box;
+            if (!content.Arriving || !Nodes.GetRef(box).IsAttached)
+            {
+                continue;
+            }
+
+            content.Arriving = false;
+            _arrivals--;
+            NodeHandle root = content.Root;
+            if (_textStyles is { } tables)
+            {
+                _ = tables.Detached.Remove(root, out InheritedTextStyle before);
+                InheritedTextStyle given = TextStyleGivenBy(box);
+                if (!given.SameAs(in before))
+                {
+                    ResolveTextStyles(root, in given, TextStyleFields.All);
+                }
+            }
+
+            bool disabled = (Nodes.GetRef(box).Pseudo & PseudoState.Disabled) != 0;
+            if (disabled != ((Nodes.GetRef(root).Pseudo & PseudoState.Disabled) != 0))
+            {
+                SetDisabledStates(root, inherited: disabled, parentChanged: true);
+            }
+
+            Actions.LinkChanged(root);
+            ItemsChanged(box);
+            NoteAttached(root);
+        }
+    }
+
+    /// <summary>
+    /// Ends a frame for the contents whose places changed in it: one placed nowhere is paused and loses the focus and the pointer, or
+    /// goes away with the scope that made it; one placed in two is reported (design §2.7, "移せる中身").
+    /// </summary>
+    internal void SettleContents()
+    {
+        if (_movedContents.Count == 0)
+        {
+            return;
+        }
+
+        MovableContent[] contents = [.. _movedContents];
+        _movedContents.Clear();
+        foreach (MovableContent content in contents)
+        {
+            content.IsNoted = false;
+        }
+
+        foreach (MovableContent content in contents)
+        {
+            content.Settle();
+        }
+    }
+}

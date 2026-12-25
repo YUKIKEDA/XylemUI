@@ -153,8 +153,9 @@ internal sealed class FocusManager
             top = at;
         }
 
-        // A child taken out of its parent keeps its depth: it, and what is in it, is in no window until it is put back.
-        if (Tree.Nodes.GetRef(top).Depth > 0)
+        // A child taken out of its parent keeps its depth: it, and what is in it, is in no window until it is put back. Nor is a
+        // movable content whose new place is in no window yet.
+        if (Tree.Nodes.GetRef(top) is { Depth: > 0 } or { IsAttached: false })
         {
             return false;
         }
@@ -1055,6 +1056,12 @@ internal sealed class FocusManager
     {
         NodeHandle focused = Focused;
         if (!Tree.Nodes.IsAlive(focused) || !IsSelfOrDescendant(focused, node))
+        {
+            return;
+        }
+
+        // A movable content under the node may be placed elsewhere in this frame, and keeps its focus then: the frame's end tells.
+        if (subtree && Tree.WaitsForPlace(focused, node))
         {
             return;
         }
