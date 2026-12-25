@@ -30,7 +30,7 @@
 //                              --resizes N presents N frames on the synchronous resize path first, as a resize drag does, row R3;
 //                              --resizes-late N presents N of them after frame 300 while a frame waits for its late start)
 //                              (--tree --windows N opens N windows of one host side by side, each with the tree scene, all of
-//                              them moving: the time to open each, the shaders each compiled, each one's intervals and missed
+//                              them moving: the time to open each, each one's intervals and missed
 //                              frames, and the bytes the loop allocated, row MW1, SeveralWindows.cs)
 //                              (with --tree the window is the Windows host's and the tree its window core's, on a thread in COM's
 //                              single-threaded apartment, row PL1; with --mica the window shows Mica behind a composition swap
