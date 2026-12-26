@@ -817,11 +817,17 @@ public static partial class Primitive
                 return;
             }
 
+            // A change of the selection alone writes no text: the signal may hold an app's write the field has not taken yet, which
+            // the field's text would put back (a data grid's editor, made and focused in one batch, lost its number's text so).
             _writing = true;
             try
             {
-                text.Set(_editor.Text);
-                _ownVersion = text.Version;
+                if (!selectionOnly)
+                {
+                    text.Set(_editor.Text);
+                    _ownVersion = text.Version;
+                }
+
                 options.Selection?.Set(_editor.Selection);
             }
             finally
