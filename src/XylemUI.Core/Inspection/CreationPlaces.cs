@@ -48,6 +48,21 @@ public static class CreationPlaces
     public static void Leave(object? before) => _now = (ChangePlace?)before;
 
     /// <summary>
+    /// Marks a part that a line of the app got from the call, which tells it from the nodes inside it that XylemUI made.
+    /// </summary>
+    /// <param name="part">What the call returned.</param>
+    /// <returns><paramref name="part"/>.</returns>
+    public static Element Made(Element part)
+    {
+        if (part.Tree is { } tree && tree.Nodes.IsAlive(part.Node))
+        {
+            tree.MarkMadeByApp(part.Node);
+        }
+
+        return part;
+    }
+
+    /// <summary>
     /// Sets whether the lines are kept. The tools set it before the app makes its first node: a tree made while it was off keeps none.
     /// </summary>
     /// <param name="on">Whether they are kept.</param>

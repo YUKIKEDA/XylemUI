@@ -255,6 +255,8 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public void WindowClosed(WindowCore core) => Log.Add("closed " + (_windows.IndexOf(core) + 1));
 
+        public bool TakesKey(in KeyInput input) => false;
+
         public void RunEnded() => Log.Add("ended");
     }
 

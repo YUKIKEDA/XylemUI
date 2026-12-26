@@ -105,7 +105,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         TitleBar = titleBar;
         try
         {
-            Window = new Win32Window(title, width, height, titleBar, mica, position, state);
+            Window = new Win32Window(title, width, height, titleBar, mica, position, state) { IsTool = core.IsTool };
             Window.SettingsMessageReceived = settings.ReadAgain;
             var fileDialogs = new Win32FileDialogs(Window);
             FileDialogs = fileDialogs;

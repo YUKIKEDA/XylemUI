@@ -20,6 +20,9 @@ internal sealed class AppCore : IDisposable
 
     // The cores of the windows that closed inside a batch, an effect, or a frame: their OS windows go after it, or with the app.
     private readonly Queue<WindowCore> _toDestroy = new();
+
+    // The developer tools' windows, which no rule of the app counts (design §12.6, "画面").
+    private readonly List<WindowCore> _tools = [];
     private Signal<int>? _actionsEpoch;
     private int _actionsEpochValue;
     private int _question;
@@ -216,6 +219,68 @@ internal sealed class AppCore : IDisposable
     }
 
     /// <summary>
+    /// Opens a window of the developer tools (design §12.6, "画面"). It is not in <see cref="Windows"/>, is asked nothing when the app
+    /// or the session ends, and closes when the last window of the app has closed.
+    /// </summary>
+    /// <param name="tool">The window.</param>
+    /// <returns>The window's core.</returns>
+    [UiThreadOnly]
+    public WindowCore OpenToolWindow(ToolWindow tool)
+    {
+        WindowCore core = null!;
+        Scope.RunOutside(() => core = _host!.OpenToolWindow(tool));
+        if (core.IsClosed)
+        {
+            DestroyLater(core);
+            return core;
+        }
+
+        _tools.Add(core);
+        core.Closed += (_, _) =>
+        {
+            // The OS destroyed the window itself.
+            if (_tools.Remove(core))
+            {
+                DestroyLater(core);
+            }
+        };
+        return core;
+    }
+
+    /// <summary>
+    /// Closes a window of the developer tools: tells it its last place, disposes its root, and destroys the OS's window, as
+    /// <see cref="Close"/> does the app's. Does nothing with one that has closed.
+    /// </summary>
+    /// <param name="core">The window's core.</param>
+    [UiThreadOnly]
+    public void CloseToolWindow(WindowCore core)
+    {
+        if (!_tools.Remove(core))
+        {
+            return;
+        }
+
+        bool inFlow = IsInFlow;
+        core.Tool!.Closing(core.Window.Placement);
+        _toDestroy.Enqueue(core);
+        try
+        {
+            core.WindowClosed();
+        }
+        finally
+        {
+            if (inFlow || _closing > 0)
+            {
+                _host!.Post(DestroyClosed);
+            }
+            else
+            {
+                DestroyClosed();
+            }
+        }
+    }
+
+    /// <summary>
     /// Asks a window whether it may close, and closes it when it may (design §6.0.1, "閉じる順と取り消し").
     /// </summary>
     /// <param name="handle">The window.</param>
@@ -404,6 +469,11 @@ internal sealed class AppCore : IDisposable
         // What a cleanup closes is destroyed below, after the root it belongs to (CloseNow).
         _closing++;
         List<Exception>? errors = null;
+        if (DevToolsSupport.IsSupported)
+        {
+            Try(CloseTools, ref errors);
+        }
+
         Try(() => Scope.Dispose(RootScope), ref errors);
 
         // The loop can end with windows open (the host's own quit, or a start function that threw after it opened one).
@@ -561,6 +631,12 @@ internal sealed class AppCore : IDisposable
     // runs, any of which may open one, nor while Quit asks, which ends the app with its own code.
     private void EndWithLastWindow()
     {
+        // Also in an app that goes on without a window.
+        if (DevToolsSupport.IsSupported && _tools.Count > 0 && _windows.Count == 0 && _opening + _closing == 0)
+        {
+            CloseTools();
+        }
+
         if (
             _quitsWithLastWindow
             && _opened
@@ -574,6 +650,14 @@ internal sealed class AppCore : IDisposable
         {
             ExitCode = 0;
             EndLoop();
+        }
+    }
+
+    private void CloseTools()
+    {
+        while (_tools.Count > 0)
+        {
+            CloseToolWindow(_tools[^1]);
         }
     }
 

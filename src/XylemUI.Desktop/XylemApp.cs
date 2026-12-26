@@ -237,20 +237,31 @@ public static class XylemApp
     /// <param name="root">The root function.</param>
     /// <param name="options">The window.</param>
     /// <param name="show"><see langword="true"/> to show the window after its first frame; the tests keep it hidden.</param>
+    /// <param name="tool">What a window of the developer tools is made from; <see langword="null"/> for a window of the app.</param>
     /// <returns>The window core, which owns the window; the caller disposes it.</returns>
     /// <exception cref="ArgumentException">The options' size is not a positive number, their supported locales hold a
     /// <see langword="null"/>, their title bar is none of the values of <see cref="TitleBarKind"/>, or their backdrop is none of
     /// the values of <see cref="WindowBackdrop"/>.</exception>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the window, its renderer, or the root
     /// wrapper failed.</exception>
-    internal static WindowCore OpenWindow(IPlatformApp app, TextContext text, Func<Element> root, WindowOptions options, bool show)
+    internal static WindowCore OpenWindow(
+        IPlatformApp app,
+        TextContext text,
+        Func<Element> root,
+        WindowOptions options,
+        bool show,
+        ToolWindow? tool = null
+    )
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(options);
         options.Verify(nameof(options));
         UiThread.VerifyAccess();
-        var core = new WindowCore(text, app.Settings, app.Clipboard, new PlatformLauncher(app), options.SupportedLocales, options.ResolveLocale);
+        var core = new WindowCore(text, app.Settings, app.Clipboard, new PlatformLauncher(app), options.SupportedLocales, options.ResolveLocale)
+        {
+            Tool = tool,
+        };
         try
         {
             IPlatformWindow window = app.OpenWindow(
@@ -289,7 +300,7 @@ public static class XylemApp
             (int width, int height) = window.ClientSize;
             float scale = window.ScaleFactor;
             var size = new Size(width / scale, height / scale);
-            core.Mount(root, WindowRoot.ReadWrapper(), app.Settings.Appearance, "XylemApp.Run", size, scale);
+            core.Mount(root, tool is null ? WindowRoot.ReadWrapper() : tool.Wrapper, app.Settings.Appearance, "XylemApp.Run", size, scale);
 
             // The tree has its root now: assistive technology that asked before then gets the tree.
             // The first frame was presented in Mount, with the title bar and the backdrop the wrapper told: the window shows with
@@ -344,6 +355,9 @@ public static class XylemApp
 
             return core;
         }
+
+        public WindowCore OpenToolWindow(ToolWindow tool) =>
+            XylemApp.OpenWindow(platform, text, tool.Root, tool.Options, show: true, tool);
 
         public void Quit(int exitCode)
         {

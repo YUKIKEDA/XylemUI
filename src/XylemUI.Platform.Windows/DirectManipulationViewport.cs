@@ -332,6 +332,7 @@ internal unsafe struct ViewportEventHandler
         {
             if (NativeHandleTable.TryResolve(self->_windowId, out Win32Window? window))
             {
+                UiWork.LeaveOut(window.IsTool);
                 window.TouchpadStatusChanged((DIRECTMANIPULATION_STATUS)current, (DIRECTMANIPULATION_STATUS)previous);
             }
         }
@@ -361,6 +362,7 @@ internal unsafe struct ViewportEventHandler
         {
             if (NativeHandleTable.TryResolve(self->_windowId, out Win32Window? window))
             {
+                UiWork.LeaveOut(window.IsTool);
                 (float x, float y) = DirectManipulationViewport.Translation(content);
                 window.TouchpadContentUpdated(x, y);
             }
@@ -389,6 +391,7 @@ internal unsafe struct ViewportEventHandler
         {
             if (NativeHandleTable.TryResolve(FromInteraction(face)->_windowId, out Win32Window? window))
             {
+                UiWork.LeaveOut(window.IsTool);
                 if (interaction == DIRECTMANIPULATION_INTERACTION_TYPE.DIRECTMANIPULATION_INTERACTION_BEGIN)
                 {
                     window.TouchpadInteraction(begin: true);

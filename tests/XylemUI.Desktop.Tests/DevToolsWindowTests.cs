@@ -92,6 +92,8 @@ public sealed class DevToolsWindowTests(UiThreadFixture ui)
             Log.Add("closed");
         }
 
+        public bool TakesKey(in KeyInput input) => false;
+
         public void RunEnded() => Log.Add("ended");
     }
 }

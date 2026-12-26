@@ -87,6 +87,16 @@ internal sealed class WindowCore : IDisposable
     public WindowHandle? Handle { get; set; }
 
     /// <summary>
+    /// Gets what a window of the developer tools is made from; <see langword="null"/> for a window of the app.
+    /// </summary>
+    public ToolWindow? Tool { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the window is the developer tools' and none of the app's (design §12.6, "画面").
+    /// </summary>
+    public bool IsTool => DevToolsSupport.IsSupported && Tool is not null;
+
+    /// <summary>
     /// Gets a value indicating whether the OS window closed (<see cref="WindowClosed"/>), which it can also do while it opens.
     /// </summary>
     public bool IsClosed { get; private set; }
@@ -284,11 +294,13 @@ internal sealed class WindowCore : IDisposable
 
         // Under the app's root wherever the window was opened from: under a button's handler, the window would go when the part that
         // has the button is made again (design §6.0.1, "Scope の持ち主とアプリの根"). A rebuild makes the root under the same scope.
-        _rootParent = AppCore.Current?.RootScope.Value ?? default;
+        // The developer tools' window is under no scope of the app: what the app provides does not reach it.
+        _rootParent = IsTool ? default : AppCore.Current?.RootScope.Value ?? default;
+        Tree.Actions.IsTool = IsTool;
 
         // The root's scope is keyed by the window's serial number (design §2.13, the table of scope keys), and the window is
-        // rebuilt on a hot reload under the same number.
-        if (KeptSignals.IsActive)
+        // rebuilt on a hot reload under the same number. The developer tools' window stays as it is.
+        if (KeptSignals.IsActive && !IsTool)
         {
             _serial = HotReloadKeys.TakeWindowSerial();
             HotReload.Opened(this);
@@ -458,6 +470,12 @@ internal sealed class WindowCore : IDisposable
     /// <returns><see langword="false"/> when the window belongs to no app, as in a benchmark: the host destroys it.</returns>
     public bool CloseRequested()
     {
+        if (IsTool)
+        {
+            AppCore.Current?.CloseToolWindow(this);
+            return true;
+        }
+
         if (Handle is not { } handle)
         {
             CloseWaits = AppCore.Current is { IsOpening: true };
@@ -682,7 +700,7 @@ internal sealed class WindowCore : IDisposable
         Signal<bool> motion = _motion!;
         Func<Element> body = _body!;
         NodeHandle made = default;
-        if (KeptSignals.IsActive)
+        if (KeptSignals.IsActive && !IsTool)
         {
             HotReloadKeys.NextIsWindow(_serial);
         }

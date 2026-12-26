@@ -39,7 +39,8 @@ public sealed class HeadlessWindow
     /// <param name="app">The app.</param>
     /// <param name="options">The window.</param>
     /// <param name="active">Whether the window is active from the start, as the app's first one is.</param>
-    internal HeadlessWindow(HeadlessApp app, WindowOptions options, bool active)
+    /// <param name="tool">What a window of the developer tools is made from; <see langword="null"/> for a window of the app.</param>
+    internal HeadlessWindow(HeadlessApp app, WindowOptions options, bool active, ToolWindow? tool = null)
     {
         _app = app;
         _renderer = app.Options.Renderer?.Invoke();
@@ -54,7 +55,10 @@ public sealed class HeadlessWindow
             _target = new HeadlessTarget(_renderer);
             _rasterizer = _renderer?.CreateRasterizer() ?? new HeadlessGlyphs();
             _atlas = new GlyphAtlas(_rasterizer);
-            _core = new WindowCore(app.Text, app.Settings, app.Clipboard, app.Launcher, options.SupportedLocales, options.ResolveLocale);
+            _core = new WindowCore(app.Text, app.Settings, app.Clipboard, app.Launcher, options.SupportedLocales, options.ResolveLocale)
+            {
+                Tool = tool,
+            };
             Tree.AnimatesImages = app.Options.ImageAnimation;
             Tree.WatchesMidnight = app.Options.TodayTimer;
             Tree.Keymap = app.Keymap;
@@ -569,7 +573,7 @@ public sealed class HeadlessWindow
     {
         // The size is the logical one, given as it is: no rounding. The wrapper is the headless options' alone: the one an
         // app's assembly set for its desktop windows (WindowRoot) stays in the test process and is not read (design §13.2).
-        _core.Mount(root, _app.Options.RootWrapper, _app.Settings.Appearance, scopeName, _window.Size, _app.Options.Scale);
+        _core.Mount(root, _core.Tool is { } tool ? tool.Wrapper : _app.Options.RootWrapper, _app.Settings.Appearance, scopeName, _window.Size, _app.Options.Scale);
         _core.AfterFirstFrame(() =>
         {
             _window.RootMounted();

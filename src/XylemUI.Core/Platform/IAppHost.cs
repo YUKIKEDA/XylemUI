@@ -17,6 +17,14 @@ internal interface IAppHost
     WindowCore OpenWindow(Func<Element> root, WindowOptions? options);
 
     /// <summary>
+    /// Opens a window of the developer tools, as <see cref="OpenWindow"/> does the app's (<see cref="AppCore.OpenToolWindow"/>).
+    /// </summary>
+    /// <param name="tool">The window.</param>
+    /// <returns>The window's core. What was made is gone when the call throws.</returns>
+    [UiThreadOnly]
+    WindowCore OpenToolWindow(ToolWindow tool);
+
+    /// <summary>
     /// Ends the app's loop, if it runs.
     /// </summary>
     /// <param name="exitCode">The app's exit code.</param>

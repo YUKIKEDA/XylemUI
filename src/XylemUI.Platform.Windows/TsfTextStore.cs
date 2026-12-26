@@ -554,8 +554,16 @@ internal unsafe struct TsfTextStore
         }
     }
 
-    private static TsfDocument? Document(TsfTextStore* self) =>
-        NativeHandleTable.TryResolve(self->_documentId, out TsfDocument? document) ? document : null;
+    private static TsfDocument? Document(TsfTextStore* self)
+    {
+        if (!NativeHandleTable.TryResolve(self->_documentId, out TsfDocument? document))
+        {
+            return null;
+        }
+
+        UiWork.LeaveOut(document.IsTool);
+        return document;
+    }
 }
 
 /// <summary>
@@ -646,6 +654,7 @@ internal unsafe struct TsfEditSink
         {
             if (NativeHandleTable.TryResolve(self->_documentId, out TsfDocument? document))
             {
+                UiWork.LeaveOut(document.IsTool);
                 document.EndEdit(context, readOnly);
             }
 

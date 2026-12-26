@@ -61,6 +61,11 @@ public sealed unsafe partial class Win32Window
     /// </summary>
     internal Action<bool>? ActivationChanged { get; set; }
 
+    /// <summary>
+    /// Gets a value indicating whether the window is the developer tools', whose messages are no work of the app's (design §12.6).
+    /// </summary>
+    internal bool IsTool { get; init; }
+
     private Action? _raiseActivated;
     private Action? _raiseDeactivated;
 
@@ -93,6 +98,7 @@ public sealed unsafe partial class Win32Window
                 return false;
             }
 
+            UiWork.LeaveOut(window.IsTool);
             LRESULT result = 0;
             if (window.HandleKeyMessage(message->message, message->wParam, message->lParam, ref result))
             {

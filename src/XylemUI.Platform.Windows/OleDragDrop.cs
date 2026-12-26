@@ -160,7 +160,7 @@ internal unsafe struct OleDropTarget
         bool timed = UiWork.Begin(WorkKind.Drop);
         try
         {
-            *effect = NativeHandleTable.TryResolve(self->_windowId, out Win32Window? window) ? window.DropEnter(data, keyState, point, *effect) : 0;
+            *effect = Window(self) is { } window ? window.DropEnter(data, keyState, point, *effect) : 0;
         }
         catch (Exception exception)
         {
@@ -178,6 +178,17 @@ internal unsafe struct OleDropTarget
         return S.S_OK;
     }
 
+    private static Win32Window? Window(OleDropTarget* self)
+    {
+        if (!NativeHandleTable.TryResolve(self->_windowId, out Win32Window? window))
+        {
+            return null;
+        }
+
+        UiWork.LeaveOut(window.IsTool);
+        return window;
+    }
+
     [UnmanagedCallersOnly]
     private static int DragOver(OleDropTarget* self, uint keyState, POINTL point, uint* effect)
     {
@@ -189,7 +200,7 @@ internal unsafe struct OleDropTarget
         bool timed = UiWork.Begin(WorkKind.Drop);
         try
         {
-            *effect = NativeHandleTable.TryResolve(self->_windowId, out Win32Window? window) ? window.DropOver(keyState, point, *effect) : 0;
+            *effect = Window(self) is { } window ? window.DropOver(keyState, point, *effect) : 0;
         }
         catch (Exception exception)
         {
@@ -213,7 +224,7 @@ internal unsafe struct OleDropTarget
         bool timed = UiWork.Begin(WorkKind.Drop);
         try
         {
-            if (NativeHandleTable.TryResolve(self->_windowId, out Win32Window? window))
+            if (Window(self) is { } window)
             {
                 window.DropLeave();
             }
@@ -244,7 +255,7 @@ internal unsafe struct OleDropTarget
         bool timed = UiWork.Begin(WorkKind.Drop);
         try
         {
-            *effect = NativeHandleTable.TryResolve(self->_windowId, out Win32Window? window) ? window.DropDrop(data, keyState, point, *effect) : 0;
+            *effect = Window(self) is { } window ? window.DropDrop(data, keyState, point, *effect) : 0;
         }
         catch (Exception exception)
         {

@@ -25,6 +25,14 @@ internal interface IDevToolsHost
     void WindowClosed(WindowCore core);
 
     /// <summary>
+    /// A key comes to a window, the app's or the tools', before anything in it: the tools take the key that opens their window
+    /// (design §12.6, "画面").
+    /// </summary>
+    /// <param name="input">The key.</param>
+    /// <returns>Whether the tools took it: the window does not get it.</returns>
+    bool TakesKey(in KeyInput input);
+
+    /// <summary>
     /// The app's loop ended, or the app failed to start; no command runs any more.
     /// </summary>
     void RunEnded();
