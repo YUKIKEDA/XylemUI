@@ -133,6 +133,32 @@ internal sealed unsafe class GlyphIntercepts
         return new Band(top, bottom, left, right);
     }
 
+    /// <summary>
+    /// Forgets the outlines of fonts that are about to be closed (design §4.5, "退いたフォント"): their slots are the first to be
+    /// used again.
+    /// </summary>
+    /// <param name="fonts">The fonts.</param>
+    public void Forget(IReadOnlyCollection<Font> fonts)
+    {
+        ArgumentNullException.ThrowIfNull(fonts);
+        for (int i = 0; i < _count; i++)
+        {
+            Outline outline = _outlines[i]!;
+            foreach (Font font in fonts)
+            {
+                if (outline.Font == font.Id)
+                {
+                    _ = _index.Remove((outline.Font, outline.Glyph));
+
+                    // No font has the id 0 (Font.Id starts at 1), and a slot used at 0 is older than every other.
+                    outline.Font = 0;
+                    outline.Used = 0;
+                    break;
+                }
+            }
+        }
+    }
+
     // The outline of a glyph: kept, or read into a new slot, or into the one used longest ago.
     private Outline Get(Font font, uint glyph)
     {

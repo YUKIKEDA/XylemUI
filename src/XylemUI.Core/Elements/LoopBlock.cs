@@ -636,6 +636,12 @@ internal sealed class LoopBlock : IVirtualHost
             UiTree.Current = previousTree;
         }
 
+        // The row's node is found by its item's key when a hot reload puts the focus and the scroll back (design §2.13, "フォーカス、キャレット、スクロール").
+        if (KeptSignals.IsActive)
+        {
+            HotReloadPlaces.MarkRow(_tree, element.Node, _items.KeyOf(item), slot / _count);
+        }
+
         _items.Keep();
         _slotOf[element.Node] = _ring.Count;
         _ring.Add(new Row(element.Node, scope));

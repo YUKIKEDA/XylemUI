@@ -120,6 +120,15 @@ internal static class HotReload
                 return;
             }
 
+            // What is no signal is read at its place before (design §2.13, "フォーカス、キャレット、スクロール"): once every root was
+            // made and none threw, so that a rebuild that throws leaves the presses and the focus as they were, and before the old
+            // roots go.
+            var saved = new List<HotReloadPlaces.Saved>(made.Count);
+            foreach ((WindowCore window, _, _) in made)
+            {
+                saved.Add(window.SavePlaces());
+            }
+
             foreach ((WindowCore window, ScopeHandle scope, NodeHandle content) in made)
             {
                 window.SwapRebuiltRoot(scope, content);
@@ -130,6 +139,11 @@ internal static class HotReload
             foreach ((WindowCore window, _, _) in made)
             {
                 window.LayOutRebuiltRoot();
+            }
+
+            for (int i = 0; i < made.Count; i++)
+            {
+                made[i].Window.RestorePlaces(saved[i]);
             }
         }
         finally
