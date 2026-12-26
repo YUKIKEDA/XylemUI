@@ -5,7 +5,10 @@
 // the windows on \\.\DISPLAYN, else on the monitor with the highest refresh rate (MonitorChoice); the report names it, and the
 // child processes of XylemUI.E2E (startup-check's, external's when the app is XylemUI.E2E) take the same monitor.
 // `--no-late-start` runs each frame when the swap chain's object signals, without the late start (design §2.11, row R3), to
-// compare with it.
+// compare with it. `--no-gpu-wait` presents each frame at once, so that the thread stops inside Present while the GPU has not
+// finished the frame before, as before row R2 (design §2.11, "GPU を待つ間も UI スレッドを止めない"), to compare with the wait.
+// `--no-gpu-end` decides the late start's 2 ms rule by the callback's length alone, as before row R2, to compare with the rule
+// that counts to the GPU's end (design §2.11, "待たない場合").
 //   startup [runs]             launch to the first frame on the display, launch to Main, and the executable's size
 //                              (--scopes as frames' draws the first frame in clips and transforms, row R4d)
 //   idle [runs] [--gray]       CPU time and memory of 10 idle seconds after the first frame (--gray: grayscale text)
@@ -57,6 +60,7 @@
 //                              fields, and wm_resizes, wm_sizes, dropped_nested_resizes, and the series wm_size_to_present_ms,
 //                              set_window_pos_ms, to_wm_size_ms, wm_size_to_draw_ms, resize_draw_ms, resize_present_ms
 //   frames-heavy N [frames]    the same with N full-window translucent rectangles (Present under GPU load, row R2)
+//   gpu-fence [rounds] [copies] how the UI thread learns that the GPU finished: fence, event, EnqueueSetEvent (row R2, no window)
 //   event-latency [samples] [--presentmon <exe>]   a posted message to the present call and to the display (the stand-in for input latency)
 //   resize-text [passes]       relayout of 10,101 text leaves after a window resize, cache hits and misses
 //   resize-long-text [lines] [passes]  no window: one text of N lines (10,000 by default) broken again at a new width at each pass
@@ -327,6 +331,10 @@
 //   date-format [--calls N]    no window: the same two ways and figures for en's and ja's yMd and yMMMMEEEEd with a DateOnly, jm
 //                              12-hour and 24-hour with a TimeOnly, jmz with a DateTimeOffset at +9 h, and yMd joined with jm
 //                              with a DateTime (row LC2, DateFormatCost.cs)
+//   recurrence [--calls N]     no window: the dates of 500 recurrence rules in one week and six, started 1 year and 20 years before,
+//                              with no end and with a count, and one endless daily rule over a month, started up to 2,000 years
+//                              before; per case the µs of a pass (median, min, max of 15 batches of N passes), its bytes, and its
+//                              dates (row SC7, RecurrenceCost.cs)
 //   messages-switch            no window and no GPU, the frames of a tree of 800 x 600: the frame that switches 1,000 text leaves of a stand-in
 //                              message dictionary from en to ja and back, its bytes, and frames with no change (row LC3,
 //                              design §4.11 "決める前に測ること" 1, MessagesCost.cs); --same-text: each leaf reads its message
@@ -418,6 +426,8 @@ string scenario = args.Length > 0 ? args[0] : "frames";
 SceneErrors.Watch();
 MonitorChoice.Configure(args);
 XylemUI.Platform.Windows.Win32FrameScheduler.LateStartEnabled = !args.Contains("--no-late-start");
+XylemUI.Platform.Windows.Win32FrameScheduler.WaitsForGpu = !args.Contains("--no-gpu-wait");
+XylemUI.Platform.Windows.Win32FrameScheduler.ReadsGpuEnd = !args.Contains("--no-gpu-end");
 float Scale() => Array.IndexOf(args, "--scale") is int at and >= 0 ? float.Parse(args[at + 1], System.Globalization.CultureInfo.InvariantCulture) : 0;
 
 string Scopes() => Array.IndexOf(args, "--scopes") is int at and >= 0 && at + 1 < args.Length ? args[at + 1] : string.Empty;
@@ -651,6 +661,7 @@ return SceneErrors.Finish(
         "transitions" => TransitionCost.Run(),
         "show-motion" => ShowMotionCost.Run(),
         "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
+        "gpu-fence" => GpuFenceCost.Run(Number(1, 50), Number(2, 64)),
         "event-latency" => EventLatency.Run(Number(1, 100), External.Option(args, "--presentmon")),
         "resize-text" => CoreCosts.ResizeText(Number(1, 51)),
         "resize-long-text" => CoreCosts.ResizeLongText(Number(1, 10_000), Number(2, 51)),
@@ -678,6 +689,7 @@ return SceneErrors.Finish(
         "record-text" => RecordTextScene.Run(),
         "number-format" => NumberFormatCost.Run(Option("--calls", 200_000)),
         "date-format" => DateFormatCost.Run(Option("--calls", 200_000)),
+        "recurrence" => RecurrenceCost.Run(Option("--calls", 20)),
         "messages-switch" => MessagesCost.Switch(
             sameText: args.Contains("--same-text"),
             reader: Array.IndexOf(args, "--reader") is int readerAt and >= 0 && readerAt + 1 < args.Length ? args[readerAt + 1] : "switch"
