@@ -18,6 +18,14 @@ internal sealed class ListedFonts(IReadOnlyList<FontFamilyName> families, IReadO
     private readonly Dictionary<string, Font> _fonts = files?.ToDictionary(file => file.Key, file => Font.FromFile(file.Value)) ?? [];
 
     /// <inheritdoc/>
+    public event Action? FontsChanged;
+
+    /// <summary>
+    /// Gets or sets the families, as the machine's fonts are installed or removed; <see cref="RaiseFontsChanged"/> tells the window.
+    /// </summary>
+    public IReadOnlyList<FontFamilyName> Families { get; set; } = families;
+
+    /// <inheritdoc/>
     public FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request)
     {
         if (request.Family is not { } family || !_fonts.TryGetValue(family, out Font? font) || !font.HasGlyph(text[start]))
@@ -36,7 +44,12 @@ internal sealed class ListedFonts(IReadOnlyList<FontFamilyName> families, IReadO
 
     /// <inheritdoc/>
     public IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language) =>
-        language == TextLanguage.FromTag("ja") ? families : [.. families.Select(family => family with { DisplayName = family.Name })];
+        language == TextLanguage.FromTag("ja") ? Families : [.. Families.Select(family => family with { DisplayName = family.Name })];
+
+    /// <summary>
+    /// Raises <see cref="FontsChanged"/> on the calling thread, as the OS's fonts changing does.
+    /// </summary>
+    public void RaiseFontsChanged() => FontsChanged?.Invoke();
 
     /// <inheritdoc/>
     public void Dispose()

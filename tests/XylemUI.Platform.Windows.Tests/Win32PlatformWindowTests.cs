@@ -250,6 +250,49 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// The wait for the composition after a resize is outside every run of the app's code (design §12.6): the UI thread waits for DWM in
+    /// it, for up to a refresh.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A core mounted in a hidden window on WARP, with a box, whose runs are timed; no loop runs. The wait replaced by one that notes
+    ///   the kind of the run that goes on.
+    ///
+    /// Steps:
+    /// - Resize the window with <c>SetWindowPos</c> inside a run of the window's kind, as <c>WM_SIZE</c> comes from the OS.
+    ///
+    /// Expected:
+    /// - No run goes on in the wait, and the window's goes on after it.
+    /// </remarks>
+    [Fact]
+    public void SizeChange_WaitsOutsideEveryRun() =>
+        ui.Invoke(() =>
+        {
+            (WindowCore core, Win32PlatformWindow window, Win32PlatformSettings hostSettings) = Open(Elements.Box);
+            using (hostSettings)
+            using (core)
+            {
+                UiWork? before = UiWork.Current;
+                List<WorkKind> waiting = [];
+                try
+                {
+                    UiWork.Current = new UiWork();
+                    window.WaitForComposition = () => waiting.Add(UiWork.Pause());
+                    Assert.True(UiWork.Begin(WorkKind.Window));
+
+                    Assert.True(SetWindowPos(window.Window.Hwnd, HWND.NULL, 0, 0, 360, 240, ResizeFlags));
+
+                    Assert.Equal([WorkKind.None], waiting);
+                    Assert.Equal(WorkKind.Window, UiWork.Pause());
+                }
+                finally
+                {
+                    UiWork.Current = before;
+                }
+            }
+        });
+
+    /// <summary>
     /// After the wait for the composition, the frame clock takes the signal the synchronous render's present owes at once, without
     /// waiting: the signal the composition brings, so it is taken after the wait, not before (design §2.11, "Presents that did not
     /// wait", row RS1).

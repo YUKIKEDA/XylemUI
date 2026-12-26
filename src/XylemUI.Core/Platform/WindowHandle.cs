@@ -190,8 +190,18 @@ public sealed class WindowHandle
     /// </summary>
     /// <param name="reason">Why the window is asked.</param>
     /// <returns>Whether the window may close.</returns>
-    internal bool Ask(WindowCloseReason reason)
+    internal bool Ask(WindowCloseReason reason) => Ask(reason, out _);
+
+    /// <summary>
+    /// Asks <see cref="Closing"/> whether the window may close, and gives the text to block the session's end with that a handler
+    /// wrote when it cancelled (<see cref="WindowClosingEventArgs.ShutdownBlockReason"/>).
+    /// </summary>
+    /// <param name="reason">Why the window is asked.</param>
+    /// <param name="blockReason">The text a handler wrote when the window stays open; <see langword="null"/> otherwise.</param>
+    /// <returns>Whether the window may close.</returns>
+    internal bool Ask(WindowCloseReason reason, out string? blockReason)
     {
+        blockReason = null;
         if (Closing is not { } closing)
         {
             return true;
@@ -206,6 +216,11 @@ public sealed class WindowHandle
         finally
         {
             IsAsking = false;
+        }
+
+        if (question.Cancel)
+        {
+            blockReason = question.ShutdownBlockReason;
         }
 
         return !question.Cancel;
