@@ -23,7 +23,8 @@ public sealed record ScheduleOptions<TKey>
 
     /// <summary>
     /// Gets the signal of the selected appointment, <see langword="null"/> for none, written both ways and compared by its key;
-    /// <see langword="null"/>, the default, lets the schedule keep it.
+    /// <see langword="null"/>, the default, lets the schedule keep it. An appointment is selected as the focus comes to it, so the
+    /// signal changes with every arrow key: an app that loads something for it should wait a moment first.
     /// </summary>
     public Signal<Appointment<TKey>?>? Selected { get; init; }
 
