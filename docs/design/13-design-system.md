@@ -6149,6 +6149,7 @@ public sealed class Document
     public IReadOnlySignal<int> Version { get; }                   // 中身が変わるたびに変わる
 }
 
+public readonly record struct BlockId(long Value);                 // プロセスの中で 1 つ（提案（オーナーの確認待ち））
 public abstract class Block { public BlockId Id { get; } }         // 編集を越えて同じ
 public sealed class ParagraphBlock : Block { public InlineText Text { get; } }
 public sealed class HeadingBlock : Block { public int Level { get; } public InlineText Text { get; } }
@@ -6156,12 +6157,15 @@ public sealed class ListBlock : Block { public int? Start { get; } public IReadO
 public sealed class ListItemBlock : Block { public bool? Checked { get; } public IReadOnlyList<Block> Blocks { get; } }   // null は四角なし
 public sealed class QuoteBlock : Block { public IReadOnlyList<Block> Blocks { get; } }
 public sealed class CodeBlock : Block { public string Language { get; } public string Text { get; } }
-public sealed class TableBlock : Block { public IReadOnlyList<TextAlignment> Columns { get; } public IReadOnlyList<TableBlockRow> Rows { get; } }
+public sealed class TableBlock : Block { public IReadOnlyList<TextAlignment> Columns { get; } public IReadOnlyList<TableBlockRow> Rows { get; } }   // 1 行目が見出しの行
+public sealed class TableBlockRow { public IReadOnlyList<TableCellBlock> Cells { get; } }   // 提案（オーナーの確認待ち）
+public sealed class TableCellBlock : Block { public InlineText Text { get; } }   // セルもブロックにして、位置が名指せるようにする（提案（オーナーの確認待ち））
 public sealed class RuleBlock : Block { }
 
 public sealed class InlineText { public string Text { get; } public IReadOnlyList<InlineRun> Runs { get; } }   // 平らで重ならない
 public readonly record struct InlineRun(int Start, int Length, InlineMarks Marks, string? Link, InlineImage? Image);
 [Flags] public enum InlineMarks : byte { None = 0, Strong = 1, Emphasis = 2, Strikethrough = 4, Code = 8, Underline = 16 }
+public sealed record InlineImage(string Source, string Alternative);   // 番地と代わりの文字（提案（オーナーの確認待ち））
 
 public readonly record struct DocumentPosition(BlockId Block, int Offset);   // 文字を持つブロックか表のセルの中の UTF-16 の位置
 
@@ -6259,6 +6263,7 @@ public sealed class MarkdownDocument
 - 文字は、ブロックごとに 1 つの `string` と、平らで重ならない印の並びで持つ。§4.8 の描画の範囲にそのまま写せる。画像は 1 文字の空き（U+FFFC）で、§4.8 のインラインオブジェクトになる
 - **位置:** `DocumentPosition` は、ブロックの番号とその中の UTF-16 の位置である。作り手が読み直しても、中身の変わらないブロックは同じ `Id` を保つので、選択と検索の今の所が残る
 - **編集の余地（Issue #931 の決定）:** 型を読み取り専用と名乗らせない。変える口は、行 DV4 では作り手のための `internal` にし、行 RT1 が編集の口として公開する
+- **作り方（行 DV4 の 1 つ目の PR。提案（オーナーの確認待ち））:** `Document` とブロックと `InlineText` は、公開のコンストラクタで作れる。アプリが、作り手を使わずに文書を見せられるようにするためである。ブロックの `Id` は、作った時に、プロセスの中で 1 つの番号を受ける。`Document` の中で変える口（`internal`）は、前に足す・抜く・置き換えるの 3 つで、置き換えは前のブロックの `Id` を受け継ぐ
 
 **文書の表示:**
 
@@ -6269,7 +6274,7 @@ public sealed class MarkdownDocument
 - **コピーのボタン（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014300423)））:** コードブロックにポインターを乗せた時と、キーボードでボタンに移った時に、右上に出す。最後の入力がタッチの時は、いつも出す。zed の既定も、乗せた時だけである（`markdown/src/markdown.rs` 1758 行目）。押すとコードの全部を写し、2 秒間チェックの印にして「コピーしました」を読み上げる
 - **リンク:** 押すと `DocumentViewOptions.LinkClicked` を呼ぶ。null なら http・https・mailto だけを §6.0 の「URI を開く口」で開く。文書は外から来るので、ほかの種類は既定では開かない。この既定は決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018338478)）である
 - **画像:** アプリが `DocumentViewOptions.ImageFor`（番地から画像を返す関数）を渡す。部品はネットワークもファイルも読まない（§5.0.4 と同じ）。これは決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018358944)）である。null か、返らない時は、代わりの文字を出す
-- **a11y:** 全体は Document、見出しは Heading と `Level`、一覧は List と ListItem、コードは Code、表は Table・Row・Cell である。仮想化した並びと同じく、木に載るのは作ったブロックだけなので、読み上げの「全文を読む」は、見えている所の少し先で止まる。§4.4.1「長い文章」が欄について決めた「全部の行の run を出す」とは違う。コードの欄も、10 万文字までは全部の行を、超えたら見える行とその前後の 1,000 行ずつを出す。この差を直す形は、行 DV4 で NVDA で確かめてから問う
+- **a11y:** 全体は Document、見出しは Heading と `Level`、一覧は List と ListItem、コードは Code、表は Table・Row・Cell である。段落は Paragraph、区切りは Separator、表の 1 行目のセルは ColumnHeader、一覧の項目の四角は変えられない CheckBox で、点と番号の印は木に載せない。引用は役を持たない（`SemanticsRole` に引用の役が無いため。提案（オーナーの確認待ち））。仮想化した並びと同じく、木に載るのは作ったブロックだけなので、読み上げの「全文を読む」は、見えている所の少し先で止まる。§4.4.1「長い文章」が欄について決めた「全部の行の run を出す」とは違う。コードの欄も、10 万文字までは全部の行を、超えたら見える行とその前後の 1,000 行ずつを出す。この差を直す形は、行 DV4 で NVDA で確かめてから問う
 
 **Markdown:**
 
