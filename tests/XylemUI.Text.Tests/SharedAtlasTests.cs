@@ -346,7 +346,7 @@ public sealed class SharedAtlasTests(UiThreadFixture ui) : IDisposable
 
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) => Draws++;
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
 
         private sealed class Host : SurfaceHost
         {
