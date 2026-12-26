@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace XylemUI.Core.Tests;
 
@@ -51,6 +52,137 @@ public class PathCellBuilderTests
             builder.BeginFrame();
             builder.Prepare(list);
             Assert.True(builder.CellCount > 0 && builder.EdgeCount > 0);
+        }
+    }
+
+    /// <summary>
+    /// A list keeps alive only the paths of its last frames: one that draws no path any more lets an app's paths, the shapes of dashed
+    /// curves, and the paths of hit regions go.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A frame with 100 paths, filled and as hit regions, and 100 ellipses with dashes of different sizes. The test holds the paths and
+    ///   the shapes only weakly.
+    ///
+    /// Steps:
+    /// - Reset the list three times, as frames without paths do, prepare each, and collect the garbage.
+    ///
+    /// Expected:
+    /// - None of the paths and shapes is alive.
+    /// </remarks>
+    [Fact]
+    public void Reset_WithoutPaths_FreesThoseOfTheFramesBefore()
+    {
+        var builder = new PathCellBuilder();
+        var list = new DisplayList();
+        List<WeakReference> paths = Draw(list, builder);
+        for (int i = 0; i < 3; i++)
+        {
+            list.Reset(1);
+            builder.BeginFrame();
+            builder.Prepare(list);
+        }
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.Equal(300, paths.Count);
+        Assert.DoesNotContain(paths, static path => path.IsAlive);
+        GC.KeepAlive(list);
+        GC.KeepAlive(builder);
+
+        // Not inlined, so that no local of the test holds a path.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static List<WeakReference> Draw(DisplayList list, PathCellBuilder builder)
+        {
+            var paths = new List<WeakReference>();
+            list.Reset(1);
+            for (int i = 0; i < 100; i++)
+            {
+                PathGeometry hit = PathGeometry.Parse("M0 0L20 0L0 20Z");
+                paths.Add(new WeakReference(hit));
+                list.HitRegion(new NodeHandle(3, 1), hit);
+                list.FillPath(PathGeometry.Parse("M0 0L10 0L0 10Z"), Color.FromRgb(0));
+                list.DrawEllipse(50, 50, 20 + i, 200, new Stroke(Color.FromRgb(0), 2, Dash: new Dash(5, 3)));
+            }
+
+            builder.BeginFrame();
+            builder.Prepare(list);
+            foreach (ref readonly PathRecord record in list.Paths)
+            {
+                paths.Add(new WeakReference(record.Path));
+            }
+
+            return paths;
+        }
+    }
+
+    /// <summary>
+    /// Dashed lines, ellipses, and arcs that are drawn as paths keep their cells while they do not change, also when they move.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None.
+    ///
+    /// Steps:
+    /// - Draw a line with a pattern of four lengths, ten ellipses of different sizes with dashes, and an arc with the pattern; prepare the
+    ///   frame. Do it again twice, the second time 7.3 to the right.
+    /// - Then make every ellipse half a pixel larger and as large as before by turns in 30 frames, and measure the last ten.
+    ///
+    /// Expected:
+    /// - The first frame computes 12 shapes; the next two compute none and allocate nothing.
+    /// - A frame whose ellipses change computes those ten, and allocates nothing once it has run a few times.
+    /// </remarks>
+    [Fact]
+    public void Prepare_DashedCurves_AreKeptWhileTheyDoNotChange()
+    {
+        var pattern = new Dash(new DashPattern(6, 2, 1, 2));
+        var builder = new PathCellBuilder();
+        var list = new DisplayList();
+
+        // The first comparison of two strokes in the process makes the comparers of their values, 88 bytes once.
+        Assert.Equal(new Stroke(default, 3, Dash: pattern), new Stroke(default, 3, Dash: pattern));
+        Frame(0, 0);
+        Assert.Equal(12, builder.BuildCount);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Frame(0, 0);
+        Frame(7.3f, 0);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(12, builder.BuildCount);
+
+        for (int i = 1; i <= 10; i++)
+        {
+            Frame(0, 0.5f);
+            Frame(0, 0);
+        }
+
+        int made = builder.BuildCount;
+        before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 1; i <= 5; i++)
+        {
+            Frame(0, 0.5f);
+            Frame(0, 0);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(100, builder.BuildCount - made);
+
+        void Frame(float x, float larger)
+        {
+            list.Reset(1);
+            list.PushTransform(Matrix3x2.CreateTranslation(x, 0));
+            list.DrawLine(0, 0, 100, 30, new Stroke(Color.FromRgb(0), 3, Dash: pattern));
+            for (int i = 0; i < 10; i++)
+            {
+                list.DrawEllipse(50, 50, 20 + i + larger, 40, new Stroke(Color.FromRgb(0), 2, Dash: new Dash(5, 3)));
+            }
+
+            list.DrawArc(50, 50, 30, 20, 200, new Stroke(Color.FromRgb(0), 2, Dash: pattern));
+            list.Pop();
+            builder.BeginFrame();
+            builder.Prepare(list);
         }
     }
 

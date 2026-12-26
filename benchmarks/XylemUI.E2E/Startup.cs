@@ -45,7 +45,7 @@ internal static class Startup
         UiThread.Initialize();
         using var scene = new Scene("XylemUI E2E startup", gray: gray);
         scene.Renderer.StartMeasuringFrames();
-        Win32MessageLoop.SetFrameClock(scene.Renderer.FrameLatencyWaitableObject, scene.Renderer.TryReadLastRefresh, scene.Renderer.RefreshRate);
+        scene.StartFrameClock();
         long firstCall = 0;
         long displayed = 0;
         bool timedOut = false;
@@ -61,7 +61,7 @@ internal static class Startup
 
                 // A callback that presents says so, or the next wake is the 16 ms timer in place of the swap chain (design §2.11,
                 // docs/benchmarks/q2-frames-clock.md).
-                Win32MessageLoop.FrameScheduler.FramePresented();
+                scene.Frames.FramePresented();
             }
             else if (scene.Renderer.TryReadPresentLatency(out _, out long refresh))
             {
@@ -85,11 +85,11 @@ internal static class Startup
             }
 
             // Not shown yet: look again at the next wake (the clock's timeout, since nothing is presented).
-            Win32MessageLoop.FrameScheduler.RequestFrame(step!);
+            scene.Frames.RequestFrame(step!);
         };
-        Win32MessageLoop.FrameScheduler.RequestFrame(step);
+        scene.Frames.RequestFrame(step);
         _ = Win32MessageLoop.Run();
-        Win32MessageLoop.SetFrameClock(0);
+        Scene.StopFrameClock();
         if (timedOut)
         {
             Console.Error.WriteLine($"startup-child: the first frame did not reach the display within {DisplayTimeout.TotalSeconds} s.");
@@ -185,7 +185,7 @@ internal static class Startup
         timer.Start();
     }
 
-    private static JsonDocument RunChild(string exe, string arguments)
+    internal static JsonDocument RunChild(string exe, string arguments)
     {
         using var process = Process.Start(new ProcessStartInfo(exe, arguments) { RedirectStandardOutput = true, UseShellExecute = false })!;
         string output = process.StandardOutput.ReadToEnd();

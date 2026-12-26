@@ -403,6 +403,36 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A window that tells the core twice that it closed raises <see cref="WindowCore.Closed"/> once: the app takes it out
+    /// of its windows once (Issue #1180).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A connected core, mounted with a box; a handler counts <see cref="WindowCore.Closed"/>.
+    ///
+    /// Steps:
+    /// - Tell the core the window closed, twice.
+    ///
+    /// Expected:
+    /// - The handler ran once.
+    /// </remarks>
+    [Fact]
+    public void WindowClosed_Twice_RaisesClosedOnce() =>
+        ui.Invoke(() =>
+        {
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            (WindowCore core, _) = Connected(atlas);
+            core.Mount(Box, null, default, "WindowCoreTests", new Size(200, 100), 1);
+            int closed = 0;
+            core.Closed += (_, _) => closed++;
+
+            core.WindowClosed();
+            core.WindowClosed();
+
+            Assert.Equal(1, closed);
+        });
+
+    /// <summary>
     /// Disposing the core cancels the frame asked for, disposes the root, then disposes the window and then the atlas it owns, and
     /// raises no <see cref="WindowCore.Closed"/>; a second disposal does nothing.
     /// </summary>
@@ -1800,6 +1830,71 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             Assert.Equal(expected, seen);
         });
 
+    /// <summary>
+    /// The root scope of a window belongs to the app's root scope, also when the window is mounted inside another scope, as a window
+    /// opened from a button's handler is; the scope that was current is current again after (design §6.0.1, "Scope の持ち主とアプリの
+    /// 根").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app, and a connected core.
+    ///
+    /// Steps:
+    /// - Mount the core inside a scope of its own that provides a value of a context; the root function reads the context.
+    ///   Read whether that scope is current after the mount. Dispose it, then the app.
+    ///
+    /// Expected:
+    /// - The parent of the window's root scope is the app's. The root function read the context's default, not the opener's
+    ///   value.
+    /// - The opener's scope is current after the mount. The window's root scope is alive after the opener's scope is disposed, and
+    ///   not after the app is.
+    /// </remarks>
+    [Fact]
+    public void Mount_PutsTheRootScopeUnderTheApps_WhereverItIsCalled() =>
+        ui.Invoke(() =>
+        {
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            using var app = new AppCore("WindowCoreTests");
+            var key = new Context<string>("default");
+            (WindowCore core, _) = Connected(atlas);
+            string? read = null;
+            ScopeHandle current = default;
+            ScopeHandle within = default;
+            Element Open()
+            {
+                within = Scope.Current;
+                core.Mount(
+                    () =>
+                    {
+                        read = key.Use();
+                        return Box();
+                    },
+                    null,
+                    default,
+                    "WindowCoreTests",
+                    new Size(200, 100),
+                    1
+                );
+                current = Scope.Current;
+                return default;
+            }
+
+            ScopeHandle opener = Scope.Create(() => _ = key.Provide("opener", Open));
+            ScopeHandle root = core.RootScope;
+            bool underApp = Scope.Get(root.Value).Parent == app.RootScope.Value;
+            Scope.Dispose(opener);
+            bool aliveAfterOpener = Scope.IsAlive(root);
+            app.Dispose();
+            bool aliveAfterApp = Scope.IsAlive(root);
+            core.DisposeRoot();
+
+            Assert.True(underApp);
+            Assert.Equal("default", read);
+            Assert.Equal(within, current);
+            Assert.True(aliveAfterOpener);
+            Assert.False(aliveAfterApp);
+        });
+
     // A core with no text, made with the settings given or settings of its own, and connected to a window that shows, whose target
     // and scheduler count. The atlas is the test's: the core is not disposed here.
     private static (WindowCore Core, FakeWindow Window) Connected(
@@ -1845,7 +1940,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
     // The app tier's settings, whose values the test sets and whose notices the test tells, marked as the test says: a host tells a
     // change only, which Change* do.
     // A value whose error is set throws it when read, as a setter of the tree that throws would.
-    private sealed class FakeSettings : IPlatformSettings
+    internal sealed class FakeSettings : IPlatformSettings
     {
         private TextEditingSettings _textEditing = TextEditingSettings.Default;
         private IReadOnlyList<string> _uiLanguages = [];
@@ -1901,7 +1996,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
     // A window tier whose target and scheduler count, whose values the test sets, and that records the operations it is asked for
     // and its disposal.
-    private sealed class FakeWindow(List<string>? disposals = null) : IPlatformWindow
+    internal sealed class FakeWindow(List<string>? disposals = null) : IPlatformWindow
     {
         public List<string> Disposals { get; } = disposals ?? [];
 
@@ -1925,6 +2020,10 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
         public bool IsMaximized { get; init; }
 
+        public WindowPlacement Placement => default;
+
+        public void SetState(WindowState state) { }
+
         public TextRenderingParameters TextRendering { get; init; } = TextRenderingParameters.Default;
 
         public ITextInputPlatform? TextInput { get; init; }
@@ -1945,6 +2044,12 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
         // The operations the window was asked for, in order: "close", "minimize", and "toggle maximize".
         public List<string> Requests { get; } = [];
+
+        public int Detaches { get; private set; }
+
+        public void Detach() => Detaches++;
+
+        public void Activate() => Requests.Add("activate");
 
         public void RequestClose() => Requests.Add("close");
 

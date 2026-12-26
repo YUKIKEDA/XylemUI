@@ -415,6 +415,7 @@ public static partial class Fluent
             MaxDropDownHeight = given.HasMaxDropDownHeight ? given.MaxDropDownHeight : CandidateListHeight,
             Panel = given.Panel ?? look.Panel,
             ScrollBars = given.ScrollBars ?? ScrollBarOptions(),
+            StatusLook = text => CandidateLook.Status(theme, text),
         };
         return look;
     }

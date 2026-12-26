@@ -51,6 +51,7 @@ public static partial class Primitive
         private UiTree _tree = null!;
         private NodeHandle _button;
         private NodeHandle _field;
+        private NodeHandle _box;
         private bool _shown;
 
         public Element Build()
@@ -79,6 +80,8 @@ public static partial class Primitive
             );
             _ = ThemeLayout.Show(_editor, false);
             Element box = Column(_view, _editor);
+            _box = box.Node;
+            _tree.SetFocusTarget(_box, _button);
             _ = Effect.Create(Sync);
             return box;
         }
@@ -138,6 +141,10 @@ public static partial class Primitive
             }
 
             _shown = editing;
+
+            // The app holds the box: its Focus() gives the focus to what shows, the button or the field (design §7.1,
+            // "`Element.Focus()` と `IsFocused()`").
+            _tree.SetFocusTarget(_box, editing ? _field : _button);
             if (editing)
             {
                 _draft.Set(text.Peek());

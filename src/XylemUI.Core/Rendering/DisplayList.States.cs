@@ -153,10 +153,8 @@ public sealed partial class DisplayList
     /// (a scale of 0) draws nothing inside it, and a clip inside it shows nothing.
     /// </summary>
     /// <remarks>
-    /// Edges are smoothed over the distance a unit of the transform spans, the square root of its area's scale: exact for a turn and
-    /// a scale alike along both axes. A scale that differs along the axes smooths an edge across the less scaled axis over less than a
-    /// pixel and one across the more scaled axis over more: with 1 along x and 4 along y (a span of 2), the left and right edges over
-    /// half a pixel and the top and bottom ones over two pixels.
+    /// Edges are smoothed over one pixel in their own direction, also when the scale differs along the axes: each has the width the
+    /// transform gives it there. Letters are drawn from the glyphs of the larger scale.
     /// </remarks>
     /// <param name="transform">The transform, an affine one of System.Numerics.</param>
     /// <exception cref="ArgumentOutOfRangeException">An element of the matrix is not a number.</exception>
@@ -573,8 +571,8 @@ public sealed partial class DisplayList
 
         Span<GlyphInstance> destination = ReserveGlyphs(glyphs.Length);
         glyphs.CopyTo(destination);
-        int dx = (int)MathF.Round(_shift.X);
-        int dy = (int)MathF.Round(_shift.Y);
+        int dx = (int)RoundToPixel(_shift.X);
+        int dy = (int)RoundToPixel(_shift.Y);
         if (dx != 0 || dy != 0)
         {
             foreach (ref GlyphInstance glyph in destination)

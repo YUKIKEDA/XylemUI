@@ -15,6 +15,16 @@ internal enum SizingMode : byte
     /// size and its automatic minimum size, CSS Flexbox §9.2 and §4.5).
     /// </summary>
     ContentSize,
+
+    /// <summary>
+    /// The height of the node's content, for a content keyword in its minimum or maximum height (design §3.2, Issue #1820): the
+    /// node's size styles are ignored, as for <see cref="ContentSize"/>. A known height is the node's own height in its parent, and
+    /// only the basis of its content's percentages and the cross size of a single-line row's line (CSS Flexbox §9.4, step 8); the
+    /// result's height is the content's, clamped by neither that height nor the node's minimum and maximum heights. A column's
+    /// items keep their hypothetical main sizes, and a wrapping column breaks its lines at its maximum height only. Only a block
+    /// and a flex container read the known height; another node is measured as for <see cref="ContentSize"/> with no height.
+    /// </summary>
+    ContentHeight,
 }
 
 /// <summary>
@@ -48,8 +58,9 @@ internal enum RequestedAxis : byte
 /// <param name="Axis">The axes a measuring run needs.</param>
 /// <param name="KnownHeightIsContentSize">
 /// The known height is the one the child's own content gave, as for an absolutely positioned box of automatic height: the child
-/// takes it as its size, but a wrapping column does not break its lines at it (CSS Flexbox §9.3, Issue #1333). Means nothing
-/// when the height is not known.
+/// takes it as its size, but a wrapping column does not break its lines at it (CSS Flexbox §9.3, Issue #1333). A height the
+/// parent imposes, as a flex item's flexed one, is not: the child's lines break at it even when it is not definite (Blink's
+/// fixed block size, Issue #1782). Means nothing when the height is not known.
 /// </param>
 internal readonly record struct LayoutInput(
     OptionalSize KnownDimensions,

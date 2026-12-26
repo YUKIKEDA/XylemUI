@@ -175,7 +175,8 @@ internal static class CoreCosts
     }
 
     // The font fallback (design §4.5, row F1): the first split of a line of Greek, Chinese, Korean, an unassigned character, and
-    // an emoji (opening the fonts of Windows), a split again, one match alone, and the bytes a split allocates once the fonts are
+    // an emoji (opening the fonts of Windows), a split again, one match alone, texts with no emoji (plain_ and paragraph_: a
+    // label of 12 letters, one of 5 Japanese characters, one with ■ and ①, a paragraph of both, and symbol_paragraph_ with both marks), and the bytes a split allocates once the fonts are
     // open.
     public static int FontFallbackCost(int splits)
     {
@@ -196,7 +197,36 @@ internal static class CoreCosts
         FontRequest segoe = FontRequest.Default with { Family = "Segoe UI" };
         report.Number("han_match_us", Time(splits, () => provider.ResolveFont("中文", 0, japanese, segoe)));
         report.Number("latin_match_us", Time(splits, () => provider.ResolveFont("Abc", 0, japanese, segoe)));
+        report.Number("emoji_match_us", Time(splits, () => provider.ResolveFont("\U0001F603", 0, japanese, segoe)));
+        string paragraph = string.Concat(Enumerable.Repeat("XylemUI は C# で書いた GUI の部品です。The text wraps where a line is full. ", 8));
+        FontFallback.Split(provider, paragraph, japanese, FontRequest.Default, runs);
+        report.Number("paragraph_runs", runs.Count);
+        foreach ((string name, string label) in new[] { ("latin", "Save changes"), ("japanese", "変更を保存"), ("symbol", "■ 設定 ①") })
+        {
+            FontFallback.Split(provider, label, japanese, FontRequest.Default, runs);
+            report.Number($"plain_{name}_runs", runs.Count);
+            report.Number(
+                $"plain_{name}_split_us",
+                Time(splits * 10, () => FontFallback.Split(provider, label, japanese, FontRequest.Default, runs))
+            );
+        }
+
+        FontFallback.Split(provider, paragraph, japanese, FontRequest.Default, runs);
+        report.Number("paragraph_characters", paragraph.Length);
+        report.Number("paragraph_split_us", Time(splits, () => FontFallback.Split(provider, paragraph, japanese, FontRequest.Default, runs)));
+        string marked = paragraph.Replace("XylemUI は", "■ ① XylemUI は", StringComparison.Ordinal);
+        FontFallback.Split(provider, marked, japanese, FontRequest.Default, runs);
+        report.Number("symbol_paragraph_characters", marked.Length);
+        report.Number("symbol_paragraph_runs", runs.Count);
+        report.Number("symbol_paragraph_split_us", Time(splits, () => FontFallback.Split(provider, marked, japanese, FontRequest.Default, runs)));
         long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < splits; i++)
+        {
+            FontFallback.Split(provider, paragraph, japanese, FontRequest.Default, runs);
+        }
+
+        report.Number("paragraph_bytes", (GC.GetAllocatedBytesForCurrentThread() - before) / splits);
+        before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < splits; i++)
         {
             FontFallback.Split(provider, Line, japanese, FontRequest.Default, runs);

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using TerraFX.Interop.Windows;
 using static TerraFX.Interop.Windows.Windows;
 
@@ -54,14 +55,14 @@ public sealed unsafe class Win32FrameSchedulerTests(UiThreadFixture ui)
 
                 scheduler.RequestFrame(presentsAndAsks);
                 Assert.NotEqual(clock, scheduler.WaitHandle);
-                Assert.Equal((INFINITE, true), (scheduler.WaitTimeoutMilliseconds, scheduler.IsClockRunning));
+                Assert.Equal((INFINITE, true), (Timeout(scheduler), scheduler.IsClockRunning));
 
                 scheduler.RunFrame();
                 Assert.Equal((clock, Win32FrameScheduler.SwapChainWaitTimeoutMilliseconds, false), State(scheduler));
 
                 scheduler.RunFrame();
                 Assert.NotEqual(clock, scheduler.WaitHandle);
-                Assert.Equal((INFINITE, true), (scheduler.WaitTimeoutMilliseconds, scheduler.IsClockRunning));
+                Assert.Equal((INFINITE, true), (Timeout(scheduler), scheduler.IsClockRunning));
             }
             finally
             {
@@ -466,6 +467,17 @@ public sealed unsafe class Win32FrameSchedulerTests(UiThreadFixture ui)
             }
         });
 
+    /// <summary>
+    /// Gets how long the loop would wait for the scheduler's object: until its deadline, or without end for a timer.
+    /// </summary>
+    /// <param name="scheduler">The scheduler, with a pending frame.</param>
+    /// <returns>The time in milliseconds.</returns>
+    internal static uint Timeout(Win32FrameScheduler scheduler)
+    {
+        long deadline = scheduler.StartWait(1);
+        return deadline == long.MaxValue ? INFINITE : (uint)((deadline - 1) * 1000 / Stopwatch.Frequency);
+    }
+
     private static (HANDLE Handle, uint Timeout, bool TimerRunning) State(Win32FrameScheduler scheduler) =>
-        (scheduler.WaitHandle, scheduler.WaitTimeoutMilliseconds, scheduler.IsClockRunning);
+        (scheduler.WaitHandle, Timeout(scheduler), scheduler.IsClockRunning);
 }

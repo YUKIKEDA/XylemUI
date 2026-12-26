@@ -73,13 +73,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // The period of a line without dashes: one dash as long as the line, and a gap no frame reaches.
     private const float NoDashGap = 1e9f;
 
-    // The rows of a state in the state buffer (row R4d), as QuadShaders' VSStated and BeginState read them: the transform's four
-    // linear elements; its move, the physical pixels a unit spans, and the number of rounded clips; the rectangle; then four rows a
-    // rounded clip (WriteState).
-    private const int StateRows = 3 + (4 * DisplayList.MaxRoundedClips);
-
-    // The number of kinds of pixel shader (PixelKind).
-    private const int PixelKinds = 10;
+    private const int StateRows = QuadShaders.StateRows;
 
     // The register of the edges of the paths (QuadShaders' Edges).
     private const uint EdgesRegister = 8;
@@ -101,41 +95,58 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // The place the captures' drops are reported at, apart from the draws': a capture that keeps failing while the frames fit is
     // reported once, and a fitting capture clears its own record only.
     private readonly object _captureReports = new();
-    private readonly ID3D11Device* _device;
-    private readonly ID3D11DeviceContext* _context;
-    private readonly IDXGISwapChain2* _swapChain;
-    private readonly IDCompositionDevice* _composition;
-    private readonly IDCompositionTarget* _compositionTarget;
-    private readonly IDCompositionVisual* _compositionVisual;
-    private readonly ID3D11VertexShader* _vertexShader;
-    private readonly ID3D11PixelShader* _pixelShader;
-    private readonly ID3D11PixelShader* _clearTypePixelShader;
-    private readonly ID3D11PixelShader* _curvePixelShader;
-    private readonly ID3D11PixelShader* _textPixelShader;
-    private readonly ID3D11PixelShader* _clearTypeTextPixelShader;
-    private readonly ID3D11PixelShader* _layerPixelShader;
-    private readonly ID3D11PixelShader* _fadedPixelShader;
-    private readonly ID3D11PixelShader* _fadedCurvePixelShader;
-    private readonly ID3D11PixelShader* _fadedTextPixelShader;
 
-    private readonly ID3D11InputLayout* _inputLayout;
-
-    // The shaders of the commands inside a clip or a transform (row R4d, StatedShaders), and the image's shader outside them (row
-    // IM1). They are compiled on threads from the renderer's creation, and waited for by the first draw of a state or an image:
-    // compiled with the others, the ten of R4d made the time from the launch to the first frame on the display 1,420 ms against
-    // 730 ms (row R4d).
-    private readonly StatedShaders? _statedShaders;
-    private readonly ID3D11SamplerState* _trilinear;
-    private readonly ID3D11Buffer* _targetConstants;
-    private readonly ID3D11BlendState* _blend;
-    private readonly ID3D11BlendState* _clearTypeBlend;
-    private readonly HANDLE _frameLatencyWaitable;
     private readonly AtlasTextures _grayAtlas = new(GlyphCoverage.Gray, DXGI_FORMAT.DXGI_FORMAT_R8_UNORM);
     private readonly AtlasTextures _rgbAtlas = new(GlyphCoverage.Rgb, DXGI_FORMAT.DXGI_FORMAT_R8G8B8A8_UNORM);
     private readonly AtlasTextures _colorAtlas = new(GlyphCoverage.Color, DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM);
 
     // The layers of opacity groups (row R4c). 32 MB holds two layers of a 2,560 x 1,440 window.
     private readonly LayerPool _layers = new(32L << 20);
+
+    // The window the renderer draws into (HWND.NULL offscreen), and whether a composition swap chain was asked for: a renderer made
+    // again after a loss makes its swap chain from them (design §5.0.2, "作り直す形").
+    private readonly HWND _window;
+    private readonly bool _composedAsked;
+
+    // The device, the context, the shaders, the sampler, and the blend states are the D3D11DeviceResources' the renderer borrows, or
+    // its own (_owned): it releases them only then. They and the renderer's own objects of the device are made again in the same
+    // renderer after a loss (design §5.0.2, "作り直す形"), so none is readonly; while the device is lost, all are null.
+    private ID3D11Device* _device;
+    private ID3D11DeviceContext* _context;
+    private IDXGISwapChain2* _swapChain;
+    private IDCompositionDevice* _composition;
+    private IDCompositionTarget* _compositionTarget;
+    private IDCompositionVisual* _compositionVisual;
+    private ID3D11VertexShader* _vertexShader;
+    private ID3D11InputLayout* _inputLayout;
+    private ID3D11VertexShader* _statedVertexShader;
+    private ID3D11InputLayout* _statedInputLayout;
+    private ID3D11VertexShader* _pathVertexShader;
+    private ID3D11InputLayout* _pathInputLayout;
+    private ID3D11VertexShader* _statedPathVertexShader;
+    private ID3D11InputLayout* _statedPathInputLayout;
+
+    // D3D11DeviceResources.PixelShaders: one of each kind, and after them those of the commands in a state.
+    private ID3D11PixelShader*[]? _pixelShaders;
+    private ID3D11SamplerState* _trilinear;
+    private ID3D11Buffer* _targetConstants;
+    private ID3D11BlendState* _blend;
+    private ID3D11BlendState* _clearTypeBlend;
+    private HANDLE _frameLatencyWaitable;
+
+    // The device's resources the renderer made for itself; null when it borrows a host's.
+    private D3D11DeviceResources? _owned;
+
+    // The device that makes the renderer again after a loss (design §5.0.2); null for a renderer that owns its device or borrows
+    // resources nobody recovers, which throws GpuDeviceLostException as before.
+    private D3D11SharedDevice? _shared;
+
+    // Whether the device is lost and the renderer holds nothing of it, until the shared device makes it again (design §5.0.2,
+    // "失った後、作り直すまでのレンダラ").
+    private bool _lost;
+
+    // Whether frames are measured (StartMeasuringFrames): a renderer made again measures them on its new device.
+    private bool _measureFrames;
 
     private TextRenderingParameters _textRendering = TextRenderingParameters.Default;
 
@@ -151,8 +162,6 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private int _lone;
     private int _empty;
     private int _joins;
-
-    private bool _statedReady;
 
     // The texture an offscreen renderer draws into in place of a swap chain's back buffer (design §12.3, row P02a2); null with a
     // swap chain.
@@ -191,9 +200,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private RowBuffer _shapeRows;
     private RowBuffer _brushRows;
 
-    // The paths (row R5): the edges of a list's cells, and the shaders, made with the first path.
+    // The edges of the cells of a list's paths (row R5).
     private RowBuffer _pathEdges;
-    private PathShaders? _pathShaders;
     private int[] _brushStarts = new int[16];
     private GpuFrameTimer? _gpuTimer;
 
@@ -210,81 +218,24 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // before the first frame and without such a swap chain.
     private Color? _background;
 
-    private D3D11Renderer(ID3D11Device* device, ID3D11DeviceContext* context, bool isWarp, HWND window, int width, int height, bool composed = false)
+    private D3D11Renderer(D3D11DeviceResources? shared, HWND window, int width, int height, bool composed = false)
     {
-        _device = device;
-        _context = context;
-        IsWarp = isWarp;
-        FeatureLevel = device->GetFeatureLevel();
+        _window = window;
+        _composedAsked = composed;
         Width = width;
         Height = height;
+        if (shared is null)
+        {
+            // Made while the device is lost: the shared device makes its objects with the others' (design §5.0.2).
+            _lost = true;
+            return;
+        }
 
-        // A failure part way (a swap chain the window already has, a shader that does not compile) releases what was made, so
-        // that the device is not leaked and the window can get a swap chain again.
+        // A failure part way (a swap chain the window already has) releases what was made, so that the window can get a swap chain
+        // again.
         try
         {
-            if (window == HWND.NULL)
-            {
-                _offscreen = CreateOffscreenTexture(device, width, height);
-            }
-            else
-            {
-                // A Mica window that cannot have a composition swap chain gets the opaque one, and the host draws the theme's
-                // color (design §6.0.2, "寿命").
-                if (
-                    composed
-                    && TryCreateComposition(
-                        device,
-                        window,
-                        width,
-                        height,
-                        out _composition,
-                        out _compositionTarget,
-                        out _compositionVisual,
-                        out _swapChain
-                    )
-                )
-                {
-                    IsComposed = true;
-                }
-                else
-                {
-                    _swapChain = CreateSwapChain(device, window, width, height);
-                }
-
-                _ = _swapChain->SetMaximumFrameLatency(1);
-                _frameLatencyWaitable = _swapChain->GetFrameLatencyWaitableObject();
-                RefreshRate = ReadRefreshRate(window);
-            }
-
-            CreateRenderTarget();
-            _vertexShader = CreateVertexShader(device, QuadShaders.VertexEntry, out _inputLayout);
-
-            // The device creates shaders on any thread (ID3D11Device is free-threaded).
-            _statedShaders = StatedShaders.Start(device);
-            _pixelShader = CreatePixelShader(device, QuadShaders.PixelEntry);
-            _clearTypePixelShader = CreatePixelShader(device, QuadShaders.ClearTypePixelEntry);
-            _curvePixelShader = CreatePixelShader(device, QuadShaders.CurvePixelEntry);
-            _textPixelShader = CreatePixelShader(device, QuadShaders.TextPixelEntry);
-            _clearTypeTextPixelShader = CreatePixelShader(device, QuadShaders.ClearTypeTextPixelEntry);
-            _layerPixelShader = CreatePixelShader(device, QuadShaders.LayerPixelEntry);
-            _fadedPixelShader = CreatePixelShader(device, QuadShaders.PixelEntry, faded: true);
-            _fadedCurvePixelShader = CreatePixelShader(device, QuadShaders.CurvePixelEntry, faded: true);
-            _fadedTextPixelShader = CreatePixelShader(device, QuadShaders.TextPixelEntry, faded: true);
-
-            _trilinear = CreateTrilinearSampler(device);
-            _targetConstants = CreateBuffer(device, 48, D3D11_BIND_FLAG.D3D11_BIND_CONSTANT_BUFFER);
-            _blend = CreateBlendState(device);
-            _clearTypeBlend = CreateClearTypeBlendState(device);
-            WriteTargetConstants();
-            GrowInstances(256);
-            _shapeRows = RowBuffer.Create(device, 64);
-            _brushRows = RowBuffer.Create(device, 64);
-            _stateRows = RowBuffer.Create(device, StateRows * 8);
-
-            // The test hook fails here, after every object was made, so that a test sees all of them released, the window's swap
-            // chain or composition included (design §5.0.2, "確かめ方").
-            RendererCreationFaults.ThrowIfAsked(isWarp);
+            Build(shared);
         }
         catch
         {
@@ -296,14 +247,14 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <summary>
     /// Gets a value indicating whether the device is the WARP software rasterizer (no hardware device, or asked for).
     /// </summary>
-    public bool IsWarp { get; }
+    public bool IsWarp { get; private set; }
 
     /// <summary>
     /// Gets a value indicating whether the renderer draws into a composition swap chain with premultiplied alpha, the content of a
     /// DirectComposition visual on the window (design §6.0.2, "Mica の描き方"): asked for and made. <see langword="false"/> for
     /// the opaque swap chain, also when the composition one was asked for and could not be made.
     /// </summary>
-    public bool IsComposed { get; }
+    public bool IsComposed { get; private set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether the renderers made from here on refuse a composition swap chain, as if
@@ -330,7 +281,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <summary>
     /// Gets the feature level of the device.
     /// </summary>
-    internal D3D_FEATURE_LEVEL FeatureLevel { get; }
+    internal D3D_FEATURE_LEVEL FeatureLevel { get; private set; }
 
     /// <summary>
     /// Gets the number of draws of the last <see cref="Draw(ReadOnlySpan{DisplayList}, Color, GlyphAtlas?)"/>, for the tests of where the frame is split.
@@ -400,7 +351,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// Gets the refresh rate, in Hz, of the monitor the window was on when the swap chain was made; 60 when it could not be read
     /// or there is no window. The frame clock uses it until it derives the period from the swap chain's statistics.
     /// </summary>
-    public double RefreshRate { get; } = 60;
+    public double RefreshRate { get; private set; } = 60;
 
     /// <summary>
     /// Gets the swap chain's background color as the swap chain reports it, or <see langword="null"/> without a swap chain (an
@@ -597,17 +548,20 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         UiThread.VerifyAccess();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
-        HResults.ThrowIfFailed(
-            TryCreateDevice(
-                useWarp ? D3D_DRIVER_TYPE_WARP : D3D_DRIVER_TYPE_HARDWARE,
-                featureLevel10: false,
-                out ID3D11Device* device,
-                out ID3D11DeviceContext* context,
-                adapter
-            ),
-            useWarp ? "D3D11CreateDevice (WARP)" : "D3D11CreateDevice (hardware)"
+        D3D11DeviceResources resources = D3D11DeviceResources.CreateOn(
+            useWarp ? D3D_DRIVER_TYPE_WARP : D3D_DRIVER_TYPE_HARDWARE,
+            featureLevel10: false,
+            adapter
         );
-        return new D3D11Renderer(device, context, useWarp, HWND.NULL, width, height);
+        try
+        {
+            return new D3D11Renderer(resources, HWND.NULL, width, height) { _owned = resources };
+        }
+        catch
+        {
+            resources.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
@@ -623,28 +577,314 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <returns>The renderer.</returns>
     internal static D3D11Renderer Create(nint window, int width, int height, bool useWarp, bool featureLevel10, bool composed)
     {
+        D3D11Renderer renderer = CreateFirst(window, width, height, useWarp, featureLevel10, composed, out D3D11DeviceResources resources);
+        renderer._owned = resources;
+        return renderer;
+    }
+
+    /// <summary>
+    /// Creates a renderer on a device whose resources it borrows: a window after the first one of a process, which makes no
+    /// shader (design §6.0.1, "デバイスの共有の物").
+    /// </summary>
+    /// <param name="shared">The device's resources; the caller disposes them after the renderer.</param>
+    /// <param name="window">The window handle (<c>HWND</c>).</param>
+    /// <param name="width">The client width, in physical pixels.</param>
+    /// <param name="height">The client height, in physical pixels.</param>
+    /// <param name="composed"><see langword="true"/> for a composition swap chain with premultiplied alpha.</param>
+    /// <returns>The renderer.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or Direct3D could not create the swap
+    /// chain or a buffer on the device: other windows draw on it, so this one does not change to WARP alone.</exception>
+    /// <exception cref="GpuDeviceLostException">The device was lost.</exception>
+    internal static D3D11Renderer Create(D3D11DeviceResources shared, nint window, int width, int height, bool composed)
+    {
+        UiThread.VerifyAccess();
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        return new D3D11Renderer(shared, (HWND)window, width, height, composed);
+    }
+
+    /// <summary>
+    /// Creates a renderer and the device it draws on, on WARP when the hardware's device or anything of the renderer on it cannot
+    /// be made. The caller owns the device's resources, and lends them to the renderers of the windows after it.
+    /// </summary>
+    /// <param name="window">The window handle (<c>HWND</c>).</param>
+    /// <param name="width">The client width, in physical pixels.</param>
+    /// <param name="height">The client height, in physical pixels.</param>
+    /// <param name="useWarp"><see langword="true"/> to use the WARP software rasterizer even when a GPU is present.</param>
+    /// <param name="featureLevel10"><see langword="true"/> to ask for feature level 10.0 only.</param>
+    /// <param name="composed"><see langword="true"/> for a composition swap chain with premultiplied alpha.</param>
+    /// <param name="resources">The device's resources, which the caller disposes after the last renderer that borrows them.</param>
+    /// <param name="hardware">Makes the hardware's device, or gives <see langword="null"/> when there is none; <see langword="null"/>
+    /// for <see cref="D3D11DeviceResources.TryCreateHardware"/>. A test seam, for the fall-back to WARP on a machine with no GPU.</param>
+    /// <returns>The renderer.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or Direct3D could not create the device,
+    /// the swap chain, or the shaders, also on WARP.</exception>
+    internal static D3D11Renderer CreateFirst(
+        nint window,
+        int width,
+        int height,
+        bool useWarp,
+        bool featureLevel10,
+        bool composed,
+        out D3D11DeviceResources resources,
+        Func<bool, D3D11DeviceResources?>? hardware = null
+    )
+    {
         UiThread.VerifyAccess();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
 
         // A hardware device first; WARP when there is none (a VM, a remote session), when asked, or when the rest of the renderer
         // (the swap chain, a shader, a state) cannot be made on the hardware's device (design §5.0.2, "作る時の WARP への切り替え").
-        // The constructor released what it made, the hardware's device and the window's swap chain included.
-        if (!useWarp && TryCreateDevice(D3D_DRIVER_TYPE_HARDWARE, featureLevel10, out ID3D11Device* device, out ID3D11DeviceContext* context) >= 0)
+        // What was made is released first, the hardware's device and the window's swap chain included.
+        if (!useWarp)
         {
+            D3D11DeviceResources? made = null;
             try
             {
-                return new D3D11Renderer(device, context, isWarp: false, (HWND)window, width, height, composed);
+                made = hardware is null ? D3D11DeviceResources.TryCreateHardware(featureLevel10) : hardware(featureLevel10);
+                if (made is not null)
+                {
+                    var renderer = new D3D11Renderer(made, (HWND)window, width, height, composed);
+                    resources = made;
+                    return renderer;
+                }
             }
             catch (Exception e) when (e is InvalidOperationException or GpuDeviceLostException)
             {
-                // The renderer released what it made on the hardware's device; WARP is tried below.
+                // WARP is tried below.
+                made?.Dispose();
             }
         }
 
-        HResults.ThrowIfFailed(TryCreateDevice(D3D_DRIVER_TYPE_WARP, featureLevel10, out device, out context), "D3D11CreateDevice (WARP)");
-        return new D3D11Renderer(device, context, isWarp: true, (HWND)window, width, height, composed);
+        D3D11DeviceResources warp = D3D11DeviceResources.CreateOn(D3D_DRIVER_TYPE_WARP, featureLevel10);
+        try
+        {
+            var renderer = new D3D11Renderer(warp, (HWND)window, width, height, composed);
+            resources = warp;
+            return renderer;
+        }
+        catch
+        {
+            warp.Dispose();
+            throw;
+        }
     }
+
+    /// <summary>
+    /// Makes the renderer's objects again on a device made after a loss (design §5.0.2, "作り直す形", step 2): it borrows the new
+    /// resources, then makes its swap chain or texture at its last size, its views, its constants, and its buffers. The atlas's
+    /// textures and the images' are made by the next draw. A failure part way releases what was made and leaves the renderer lost.
+    /// </summary>
+    /// <param name="shared">The new device's resources.</param>
+    /// <exception cref="InvalidOperationException">Direct3D could not make an object.</exception>
+    /// <exception cref="GpuDeviceLostException">The new device was lost.</exception>
+    internal void Rebuild(D3D11DeviceResources shared)
+    {
+        try
+        {
+            Build(shared);
+            _lost = false;
+        }
+        catch
+        {
+            ReleaseDevice();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Lets go of everything of the lost device (design §5.0.2, "作り直す形", step 1): the targets are unbound, the context's state is
+    /// cleared and flushed, so that the window can take a new swap chain, and every object the renderer made is released, in the
+    /// order of <see cref="Dispose"/>. The renderer then holds nothing of the device until <see cref="Rebuild"/>. The host takes the
+    /// frame clock off the waitable object before, as that is closed here. A second call does nothing more.
+    /// </summary>
+    internal void ReleaseDevice()
+    {
+        if (_context is not null)
+        {
+            _context->OMSetRenderTargets(0, null, null);
+            _context->ClearState();
+            _context->Flush();
+        }
+
+        ReleaseOwn();
+        _device = null;
+        _context = null;
+        _vertexShader = null;
+        _inputLayout = null;
+        _statedVertexShader = null;
+        _statedInputLayout = null;
+        _pathVertexShader = null;
+        _pathInputLayout = null;
+        _statedPathVertexShader = null;
+        _statedPathInputLayout = null;
+        _pixelShaders = null;
+        _trilinear = null;
+        _blend = null;
+        _clearTypeBlend = null;
+        _lost = true;
+    }
+
+    // Borrowed: the renderer keeps its own copies of the pointers, so a draw reads them as it reads its other fields.
+    private void Borrow(D3D11DeviceResources shared)
+    {
+        _device = shared.Device;
+        _context = shared.Context;
+        _vertexShader = shared.VertexShader;
+        _inputLayout = shared.InputLayout;
+        _statedVertexShader = shared.StatedVertexShader;
+        _statedInputLayout = shared.StatedInputLayout;
+        _pathVertexShader = shared.PathVertexShader;
+        _pathInputLayout = shared.PathInputLayout;
+        _statedPathVertexShader = shared.StatedPathVertexShader;
+        _statedPathInputLayout = shared.StatedPathInputLayout;
+        _pixelShaders = shared.PixelShaders;
+        _trilinear = shared.Trilinear;
+        _blend = shared.Blend;
+        _clearTypeBlend = shared.ClearTypeBlend;
+        IsWarp = shared.IsWarp;
+        FeatureLevel = shared.FeatureLevel;
+    }
+
+    // The renderer's own objects on the device it borrows, at its size.
+    private void Build(D3D11DeviceResources shared)
+    {
+        Borrow(shared);
+        ID3D11Device* device = _device;
+        IsComposed = false;
+        if (_window == HWND.NULL)
+        {
+            _offscreen = CreateOffscreenTexture(device, Width, Height);
+        }
+        else
+        {
+            // A Mica window that cannot have a composition swap chain gets the opaque one, and the host draws the theme's color
+            // (design §6.0.2, "寿命"), also when it is made again after a loss (design §5.0.2).
+            if (
+                _composedAsked
+                && TryCreateComposition(
+                    device,
+                    _window,
+                    Width,
+                    Height,
+                    out _composition,
+                    out _compositionTarget,
+                    out _compositionVisual,
+                    out _swapChain
+                )
+            )
+            {
+                IsComposed = true;
+            }
+            else
+            {
+                _swapChain = CreateSwapChain(device, _window, Width, Height);
+            }
+
+            _ = _swapChain->SetMaximumFrameLatency(1);
+            _frameLatencyWaitable = _swapChain->GetFrameLatencyWaitableObject();
+            RefreshRate = ReadRefreshRate(_window);
+        }
+
+        CreateRenderTarget();
+        _targetConstants = CreateBuffer(device, 48, D3D11_BIND_FLAG.D3D11_BIND_CONSTANT_BUFFER);
+        WriteTargetConstants();
+        GrowInstances(256);
+        _shapeRows = RowBuffer.Create(device, 64);
+        _brushRows = RowBuffer.Create(device, 64);
+        _stateRows = RowBuffer.Create(device, StateRows * 8);
+        if (_measureFrames)
+        {
+            _gpuTimer = new GpuFrameTimer(device, _context);
+        }
+
+        // The test hook fails here, after every object was made, so that a test sees all of them released, the window's swap
+        // chain or composition included (design §5.0.2, "確かめ方").
+        RendererCreationFaults.ThrowIfAsked(IsWarp);
+    }
+
+    // Releases every object the renderer made on the device, and closes the waitable object; null-safe, so that it works after a
+    // constructor that failed part way, a failed resize, and a second time.
+    private void ReleaseOwn()
+    {
+        _gpuTimer?.Dispose();
+        _gpuTimer = null;
+        _measuring = false;
+        foreach (ref ImageTexture image in _images.AsSpan())
+        {
+            ReleaseImage(ref image);
+        }
+
+        _grayAtlas.Dispose();
+        _rgbAtlas.Dispose();
+        _colorAtlas.Dispose();
+        ComReference.Release((IUnknown*)_instances);
+        _instances = null;
+        ComReference.Release((IUnknown*)_stateStream);
+        _stateStream = null;
+        _instanceCapacity = 0;
+        _shapeRows.Dispose();
+        _stateRows.Dispose();
+        _brushRows.Dispose();
+        _pathEdges.Dispose();
+        ComReference.Release((IUnknown*)_targetConstants);
+        _targetConstants = null;
+        _layers.Dispose();
+        ComReference.Release((IUnknown*)_renderTarget);
+        _renderTarget = null;
+        if (_frameLatencyWaitable != HANDLE.NULL)
+        {
+            _ = CloseHandle(_frameLatencyWaitable);
+            _frameLatencyWaitable = HANDLE.NULL;
+        }
+
+        // DirectComposition's objects after the swap chain they show (design §6.0.2, "寿命"): the visual, the target, then the
+        // device. A renderer made again for the window binds a new target only after this one is let go.
+        ComReference.Release((IUnknown*)_swapChain);
+        _swapChain = null;
+        ComReference.Release((IUnknown*)_compositionVisual);
+        _compositionVisual = null;
+        ComReference.Release((IUnknown*)_compositionTarget);
+        _compositionTarget = null;
+        ComReference.Release((IUnknown*)_composition);
+        _composition = null;
+        ComReference.Release((IUnknown*)_offscreen);
+        _offscreen = null;
+        _background = null;
+        _picturesReleased = false;
+    }
+
+    /// <summary>
+    /// Creates a renderer while the device is lost: it holds nothing of a device, and the shared device makes its objects with the
+    /// other renderers' (design §5.0.2).
+    /// </summary>
+    /// <param name="window">The window handle (<c>HWND</c>); 0 offscreen.</param>
+    /// <param name="width">The width, in physical pixels.</param>
+    /// <param name="height">The height, in physical pixels.</param>
+    /// <param name="composed"><see langword="true"/> for a composition swap chain with premultiplied alpha.</param>
+    /// <returns>The renderer.</returns>
+    internal static D3D11Renderer CreateLost(nint window, int width, int height, bool composed)
+    {
+        UiThread.VerifyAccess();
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        return new D3D11Renderer(null, (HWND)window, width, height, composed);
+    }
+
+    /// <summary>
+    /// Gets or sets the shared device that makes the renderer again after a loss; the shared device sets it when it makes the renderer.
+    /// </summary>
+    internal D3D11SharedDevice? Shared
+    {
+        get => _shared;
+        set => _shared = value;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the device is lost and the renderer holds nothing of it (design §5.0.2).
+    /// </summary>
+    internal bool IsLost => _lost;
 
     /// <summary>
     /// Draws the display list over a cleared back buffer and presents it, synchronized to the display's refresh.
@@ -681,16 +921,36 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             return;
         }
 
+        // A lost renderer keeps the size, which it is made again at (design §5.0.2, "失った後、作り直すまでのレンダラ").
+        if (_lost)
+        {
+            (Width, Height) = (width, height);
+            return;
+        }
+
+        try
+        {
+            ResizeBuffers(width, height);
+        }
+        catch (GpuDeviceLostException lost) when (_shared is not null)
+        {
+            (Width, Height) = (width, height);
+            _shared.DeviceLost(lost);
+        }
+    }
+
+    private void ResizeBuffers(int width, int height)
+    {
         // 1. Every view of a back buffer: unbind it from the context, then release it. ResizeBuffers documents that no view may
         // still be bound; WARP and the hardware tested also accept a bound one (S7), but the contract is the documentation's.
         _context->OMSetRenderTargets(0, null, null);
-        Release((IUnknown*)_renderTarget);
+        ComReference.Release((IUnknown*)_renderTarget);
         _renderTarget = null;
 
         // 2. ResizeBuffers, keeping the count, the format, and the flags; an offscreen renderer makes its texture again.
         if (_swapChain is null)
         {
-            Release((IUnknown*)_offscreen);
+            ComReference.Release((IUnknown*)_offscreen);
             _offscreen = null;
             _offscreen = CreateOffscreenTexture(_device, width, height);
         }
@@ -719,64 +979,23 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         _disposed = true;
+        _shared?.Remove(this);
         if (_context is not null)
         {
             _context->ClearState();
         }
 
-        _gpuTimer?.Dispose();
-        foreach (ref ImageTexture image in _images.AsSpan())
+        ReleaseOwn();
+
+        // Released, the views, buffers, and swap chains of the flip model are destroyed only when the context next flushes
+        // (Microsoft's page of ID3D11DeviceContext::Flush, "Deferred Destruction Issues with Flip Presentation Swap Chains"). The
+        // device lives on with the other windows, so the flush is made here; a device of the renderer's own goes next.
+        if (_owned is null && _context is not null)
         {
-            ReleaseImage(ref image);
+            _context->Flush();
         }
 
-        Release((IUnknown*)_trilinear);
-        _grayAtlas.Dispose();
-        _rgbAtlas.Dispose();
-        _colorAtlas.Dispose();
-        Release((IUnknown*)_instances);
-        Release((IUnknown*)_stateStream);
-        _shapeRows.Dispose();
-        _stateRows.Dispose();
-        _brushRows.Dispose();
-        _pathEdges.Dispose();
-        _pathShaders?.Dispose();
-        Release((IUnknown*)_clearTypeBlend);
-        Release((IUnknown*)_blend);
-        Release((IUnknown*)_targetConstants);
-        Release((IUnknown*)_inputLayout);
-
-        // The stated shaders' threads may still compile: Dispose does not wait for them, and they release what they make.
-        _statedShaders?.Abandon();
-
-        _layers.Dispose();
-        Release((IUnknown*)_fadedTextPixelShader);
-        Release((IUnknown*)_fadedCurvePixelShader);
-        Release((IUnknown*)_fadedPixelShader);
-        Release((IUnknown*)_layerPixelShader);
-        Release((IUnknown*)_clearTypeTextPixelShader);
-        Release((IUnknown*)_textPixelShader);
-        Release((IUnknown*)_curvePixelShader);
-        Release((IUnknown*)_clearTypePixelShader);
-        Release((IUnknown*)_pixelShader);
-        Release((IUnknown*)_vertexShader);
-        Release((IUnknown*)_renderTarget);
-        _renderTarget = null;
-        if (_frameLatencyWaitable != HANDLE.NULL)
-        {
-            _ = CloseHandle(_frameLatencyWaitable);
-        }
-
-        // DirectComposition's objects after the swap chain they show (design §6.0.2, "寿命"): the visual, the target, then the
-        // device. A renderer made again for the window binds a new target only after this one is let go.
-        Release((IUnknown*)_swapChain);
-        Release((IUnknown*)_compositionVisual);
-        Release((IUnknown*)_compositionTarget);
-        Release((IUnknown*)_composition);
-        Release((IUnknown*)_offscreen);
-        _offscreen = null;
-        Release((IUnknown*)_context);
-        Release((IUnknown*)_device);
+        _owned?.Dispose();
     }
 
     /// <inheritdoc/>
@@ -792,6 +1011,14 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <inheritdoc/>
     void IRenderTarget.CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
         CaptureInto(list, image, clearColor, atlas, images);
+
+    /// <inheritdoc/>
+    Color[]? IRenderTarget.ReadBack(out int width, out int height)
+    {
+        width = Width;
+        height = Height;
+        return CaptureFrame();
+    }
 
     /// <summary>
     /// Uploads the atlas's changes, writes the instances of the display list, and records the draw into the back buffer, without
@@ -846,6 +1073,26 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     internal void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas? atlas, TextureCache? images)
     {
         UiThread.VerifyAccess();
+
+        // While the device is lost, a frame is dropped (design §5.0.2, "失った後、作り直すまでのレンダラ").
+        if (_lost)
+        {
+            return;
+        }
+
+        // A loss found in the frame drops it, and the shared device makes the renderers again (design §5.0.2, "見つけ方").
+        try
+        {
+            DrawLists(lists, clearColor, atlas, images);
+        }
+        catch (GpuDeviceLostException lost) when (_shared is not null)
+        {
+            _shared.DeviceLost(lost);
+        }
+    }
+
+    private void DrawLists(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas? atlas, TextureCache? images)
+    {
         if (_renderTarget is null)
         {
             ThrowNoRenderTarget();
@@ -924,6 +1171,23 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     internal void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images)
     {
         UiThread.VerifyAccess();
+        if (_lost)
+        {
+            return;
+        }
+
+        try
+        {
+            CaptureList(list, image, clearColor, atlas, images);
+        }
+        catch (GpuDeviceLostException lost) when (_shared is not null)
+        {
+            _shared.DeviceLost(lost);
+        }
+    }
+
+    private void CaptureList(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images)
+    {
         images.GetSize(image, out int width, out int height);
         BeginGpuWork(atlas, images);
         _droppedCapture = false;
@@ -1132,41 +1396,24 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 continue;
             }
 
-            if (draw.Pixel == PixelKind.Path)
+            bool path = draw.Pixel == PixelKind.Path;
+            if (draw.Stated != statedBound || path != pathBound)
             {
-                // A vertex shader of its own, so the next draw of another kind sets its own again.
-                _pathShaders ??= new PathShaders();
-                _pathShaders.Set(_device, _context, draw.Stated);
-                _context->OMSetBlendState(_blend, null, uint.MaxValue);
-                _context->DrawInstanced(4, (uint)draw.Count, 0, (uint)draw.Start);
-                pathBound = true;
-                continue;
-            }
-
-            if (draw.Stated != statedBound || pathBound)
-            {
-                pathBound = false;
                 statedBound = draw.Stated;
-                StatedShaders? stated = statedBound ? Stated() : null;
-                _context->IASetInputLayout(statedBound ? stated!.Layout : _inputLayout);
-                _context->VSSetShader(statedBound ? stated!.Vertex : _vertexShader, null, 0);
+                pathBound = path;
+                if (path)
+                {
+                    _context->IASetInputLayout(statedBound ? _statedPathInputLayout : _pathInputLayout);
+                    _context->VSSetShader(statedBound ? _statedPathVertexShader : _pathVertexShader, null, 0);
+                }
+                else
+                {
+                    _context->IASetInputLayout(statedBound ? _statedInputLayout : _inputLayout);
+                    _context->VSSetShader(statedBound ? _statedVertexShader : _vertexShader, null, 0);
+                }
             }
 
-            ID3D11PixelShader* shader =
-                draw.Pixel == PixelKind.Image ? (draw.Stated ? Stated().Pixel(PixelKind.Image) : Stated().PlainImage)
-                : draw.Stated ? _statedShaders!.Pixel(draw.Pixel)
-                : draw.Pixel switch
-                {
-                    PixelKind.ClearType => _clearTypePixelShader,
-                    PixelKind.Curve => _curvePixelShader,
-                    PixelKind.Text => _textPixelShader,
-                    PixelKind.ClearTypeText => _clearTypeTextPixelShader,
-                    PixelKind.Layer => _layerPixelShader,
-                    PixelKind.Faded => _fadedPixelShader,
-                    PixelKind.CurveFaded => _fadedCurvePixelShader,
-                    PixelKind.TextFaded => _fadedTextPixelShader,
-                    _ => _pixelShader,
-                };
+            ID3D11PixelShader* shader = _pixelShaders![(int)draw.Pixel + (draw.Stated ? QuadShaderBytecode.PixelKinds : 0)];
             bool clearType = draw.Pixel is PixelKind.ClearType or PixelKind.ClearTypeText;
             _context->PSSetShader(shader, null, 0);
             _context->OMSetBlendState(clearType ? _clearTypeBlend : _blend, null, uint.MaxValue);
@@ -1224,12 +1471,25 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     {
         UiThread.VerifyAccess();
 
-        // An offscreen renderer's frame is in its texture already; nothing shows it. A dropped draw shows nothing new.
+        // An offscreen renderer's frame is in its texture already; nothing shows it. A lost renderer has no swap chain either, and a
+        // dropped draw shows nothing new.
         if (_swapChain is null || _dropped)
         {
             return;
         }
 
+        try
+        {
+            PresentFrame();
+        }
+        catch (GpuDeviceLostException lost) when (_shared is not null)
+        {
+            _shared.DeviceLost(lost);
+        }
+    }
+
+    private void PresentFrame()
+    {
         // The time of the call, only while frames are measured (the frame path makes no call for the measurement otherwise).
         LARGE_INTEGER called = default;
         if (_gpuTimer is not null)
@@ -1255,7 +1515,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// </summary>
     internal void StartMeasuringFrames()
     {
-        if (_gpuTimer is null)
+        _measureFrames = true;
+        if (_gpuTimer is null && !_lost)
         {
             _gpuTimer = new GpuFrameTimer(_device, _context);
             _presents = new (uint, long)[8];
@@ -1388,6 +1649,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <returns>The staging texture.</returns>
     internal ID3D11Texture2D* CaptureBackBuffer()
     {
+        if (_lost)
+        {
+            throw new InvalidOperationException("The device is lost: the renderer has no frame to read until it is made again.");
+        }
+
         ID3D11Texture2D* backBuffer = BackBuffer();
         D3D11_TEXTURE2D_DESC description;
         backBuffer->GetDesc(&description);
@@ -1470,42 +1736,6 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
         _context->Unmap((ID3D11Resource*)staging, 0);
         return colors;
-    }
-
-    private static HRESULT TryCreateDevice(
-        D3D_DRIVER_TYPE driver,
-        bool featureLevel10,
-        out ID3D11Device* device,
-        out ID3D11DeviceContext* context,
-        IDXGIAdapter* adapter = null
-    )
-    {
-        D3D_FEATURE_LEVEL* levels = stackalloc D3D_FEATURE_LEVEL[] { D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0 };
-        uint levelCount = 3;
-        if (featureLevel10)
-        {
-            levels[0] = D3D_FEATURE_LEVEL_10_0;
-            levelCount = 1;
-        }
-
-        uint flags = (uint)D3D11_CREATE_DEVICE_FLAG.D3D11_CREATE_DEVICE_BGRA_SUPPORT;
-        ID3D11Device* createdDevice;
-        ID3D11DeviceContext* createdContext;
-        HRESULT result = D3D11CreateDevice(
-            adapter,
-            adapter is null ? driver : D3D_DRIVER_TYPE_UNKNOWN,
-            HMODULE.NULL,
-            flags,
-            levels,
-            levelCount,
-            TerraFX.Interop.DirectX.D3D11.D3D11_SDK_VERSION,
-            &createdDevice,
-            null,
-            &createdContext
-        );
-        device = result >= 0 ? createdDevice : null;
-        context = result >= 0 ? createdContext : null;
-        return result;
     }
 
     // The opaque window's swap chain shows the area its frame does not cover, while a resize waits for its frame, in its background
@@ -1663,325 +1893,17 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         {
             if (!made)
             {
-                Release((IUnknown*)visual);
-                Release((IUnknown*)target);
-                Release((IUnknown*)composition);
-                Release((IUnknown*)swapChain);
+                ComReference.Release((IUnknown*)visual);
+                ComReference.Release((IUnknown*)target);
+                ComReference.Release((IUnknown*)composition);
+                ComReference.Release((IUnknown*)swapChain);
             }
 
-            Release((IUnknown*)swapChain1);
-            Release((IUnknown*)factory);
-            Release((IUnknown*)adapter);
-            Release((IUnknown*)dxgiDevice);
+            ComReference.Release((IUnknown*)swapChain1);
+            ComReference.Release((IUnknown*)factory);
+            ComReference.Release((IUnknown*)adapter);
+            ComReference.Release((IUnknown*)dxgiDevice);
         }
-    }
-
-    // Compiles an entry point of QuadShaders; `faded` defines FADED, for the variants of the groups that give their opacity to their
-    // children (row R4c), and `stated` defines STATED and the rows of a state, for the commands inside a clip or a transform (R4d).
-    private static ID3DBlob* Compile(ReadOnlySpan<byte> entry, ReadOnlySpan<byte> target, bool faded = false, bool stated = false, bool path = false)
-    {
-        ReadOnlySpan<byte> source = QuadShaders.Source;
-        ReadOnlySpan<byte> fadedName = "FADED\0"u8;
-        ReadOnlySpan<byte> statedName = "STATED\0"u8;
-        ReadOnlySpan<byte> rowsName = "STATE_ROWS\0"u8;
-        ReadOnlySpan<byte> pathName = "PATH\0"u8;
-        ReadOnlySpan<byte> value = "1\0"u8;
-        Span<byte> rows = stackalloc byte[8];
-        _ = StateRows.TryFormat(rows, out int digits, default, System.Globalization.CultureInfo.InvariantCulture);
-        rows[digits] = 0;
-        ID3DBlob* code;
-        ID3DBlob* errors = null;
-        HRESULT result;
-        D3D_SHADER_MACRO* macros = stackalloc D3D_SHADER_MACRO[5];
-        fixed (byte* sourcePointer = source)
-        {
-            fixed (
-                byte* fadedPointer = fadedName,
-                    statedPointer = statedName,
-                    rowsPointer = rowsName,
-                    pathPointer = pathName,
-                    valuePointer = value,
-                    rowsValue = rows,
-                    entryPointer = entry,
-                    targetPointer = target
-            )
-            {
-                int count = 0;
-                if (faded)
-                {
-                    macros[count++] = new D3D_SHADER_MACRO { Name = (sbyte*)fadedPointer, Definition = (sbyte*)valuePointer };
-                }
-
-                if (stated)
-                {
-                    macros[count++] = new D3D_SHADER_MACRO { Name = (sbyte*)statedPointer, Definition = (sbyte*)valuePointer };
-                    macros[count++] = new D3D_SHADER_MACRO { Name = (sbyte*)rowsPointer, Definition = (sbyte*)rowsValue };
-                }
-
-                if (path)
-                {
-                    macros[count++] = new D3D_SHADER_MACRO { Name = (sbyte*)pathPointer, Definition = (sbyte*)valuePointer };
-                }
-
-                macros[count] = default;
-                result = D3DCompile(
-                    sourcePointer,
-                    (nuint)source.Length,
-                    null,
-                    count > 0 ? macros : null,
-                    null,
-                    (sbyte*)entryPointer,
-                    (sbyte*)targetPointer,
-                    D3DCOMPILE.D3DCOMPILE_OPTIMIZATION_LEVEL3,
-                    0,
-                    &code,
-                    &errors
-                );
-            }
-        }
-
-        if (result < 0)
-        {
-            string message = errors is null ? "no message" : Encoding.UTF8.GetString((byte*)errors->GetBufferPointer(), (int)errors->GetBufferSize());
-            if (errors is not null)
-            {
-                _ = errors->Release();
-            }
-
-            throw new InvalidOperationException($"D3DCompile failed: {message}") { HResult = result };
-        }
-
-        if (errors is not null)
-        {
-            _ = errors->Release();
-        }
-
-        return code;
-    }
-
-    private static ID3D11VertexShader* CreateVertexShader(ID3D11Device* device, ReadOnlySpan<byte> entry, out ID3D11InputLayout* inputLayout)
-    {
-        ID3DBlob* code = Compile(entry, QuadShaders.VertexTarget);
-        try
-        {
-            ID3D11VertexShader* shader;
-            HResults.ThrowIfFailed(
-                device->CreateVertexShader(code->GetBufferPointer(), code->GetBufferSize(), null, &shader),
-                "ID3D11Device::CreateVertexShader"
-            );
-
-            // The semantic names in one pinned literal: "RECT" at 0, "COLOR" at 5, "ATLAS" at 11, "PAGE" at 17, "SHAPE" at 22.
-            fixed (byte* names = "RECT\0COLOR\0ATLAS\0PAGE\0SHAPE\0"u8)
-            {
-                D3D11_INPUT_ELEMENT_DESC* elements = stackalloc D3D11_INPUT_ELEMENT_DESC[5];
-                InstanceElements(elements, names);
-                ID3D11InputLayout* layout;
-                HRESULT made = CreateInputLayout(device, elements, 5, code, &layout);
-                if (made < 0)
-                {
-                    // The shader is not stored in the renderer yet, so its Dispose would not release it.
-                    _ = shader->Release();
-                    HResults.ThrowIfFailed(made, "ID3D11Device::CreateInputLayout");
-                }
-
-                inputLayout = layout;
-                return shader;
-            }
-        }
-        finally
-        {
-            _ = code->Release();
-        }
-    }
-
-    // The stated shaders, waiting for the threads that compile them the first time; a failure to compile is thrown here.
-    private StatedShaders Stated()
-    {
-        if (!_statedReady)
-        {
-            _statedShaders!.Wait();
-            _statedReady = true;
-        }
-
-        return _statedShaders!;
-    }
-
-    // CreateInputLayout, through the test hook (CreationFaults), which fails it as a device lost or out of memory does.
-    private static HRESULT CreateInputLayout(
-        ID3D11Device* device,
-        D3D11_INPUT_ELEMENT_DESC* elements,
-        uint count,
-        ID3DBlob* code,
-        ID3D11InputLayout** layout
-    )
-    {
-        HRESULT fault = CreationFaults.Result(FaultedObject.InputLayout);
-        return fault < 0 ? fault : device->CreateInputLayout(elements, count, code->GetBufferPointer(), code->GetBufferSize(), layout);
-    }
-
-    /// <summary>
-    /// Makes the vertex shader of the commands inside a clip or a transform: the instance's elements and, from the second vertex
-    /// buffer, its state and text scale (StateRef). Internal for the test of an input layout that fails (Issue #1157).
-    /// </summary>
-    /// <param name="device">The device.</param>
-    /// <param name="inputLayout">The input layout made with it.</param>
-    /// <returns>The shader.</returns>
-    /// <exception cref="InvalidOperationException">The shader or its input layout could not be made; nothing made is kept.</exception>
-    internal static ID3D11VertexShader* CreateStatedVertexShader(ID3D11Device* device, out ID3D11InputLayout* inputLayout) =>
-        CreateStatedVertexShader(device, QuadShaders.StatedVertexEntry, out inputLayout);
-
-    // As above, of the entry point of a shader that takes the same elements.
-    private static ID3D11VertexShader* CreateStatedVertexShader(ID3D11Device* device, ReadOnlySpan<byte> entry, out ID3D11InputLayout* inputLayout)
-    {
-        ID3DBlob* code = Compile(entry, QuadShaders.VertexTarget, stated: true);
-        try
-        {
-            ID3D11VertexShader* shader;
-            HResults.ThrowIfFailed(
-                device->CreateVertexShader(code->GetBufferPointer(), code->GetBufferSize(), null, &shader),
-                "ID3D11Device::CreateVertexShader"
-            );
-
-            // "RECT" at 0, "COLOR" at 5, "ATLAS" at 11, "PAGE" at 17, "SHAPE" at 22, "STATE" at 28, "TEXELSCALE" at 34.
-            fixed (byte* names = "RECT\0COLOR\0ATLAS\0PAGE\0SHAPE\0STATE\0TEXELSCALE\0"u8)
-            {
-                D3D11_INPUT_ELEMENT_DESC* elements = stackalloc D3D11_INPUT_ELEMENT_DESC[7];
-                InstanceElements(elements, names);
-                elements[5] = new D3D11_INPUT_ELEMENT_DESC
-                {
-                    SemanticName = (sbyte*)(names + 28),
-                    Format = DXGI_FORMAT.DXGI_FORMAT_R32_UINT,
-                    InputSlot = 1,
-                    AlignedByteOffset = 0,
-                    InputSlotClass = D3D11_INPUT_CLASSIFICATION.D3D11_INPUT_PER_INSTANCE_DATA,
-                    InstanceDataStepRate = 1,
-                };
-                elements[6] = new D3D11_INPUT_ELEMENT_DESC
-                {
-                    SemanticName = (sbyte*)(names + 34),
-                    Format = DXGI_FORMAT.DXGI_FORMAT_R32_FLOAT,
-                    InputSlot = 1,
-                    AlignedByteOffset = 4,
-                    InputSlotClass = D3D11_INPUT_CLASSIFICATION.D3D11_INPUT_PER_INSTANCE_DATA,
-                    InstanceDataStepRate = 1,
-                };
-                ID3D11InputLayout* layout;
-                HRESULT made = CreateInputLayout(device, elements, 7, code, &layout);
-                if (made < 0)
-                {
-                    // The shader made is released before the failure is thrown, as CreateVertexShader does (Issue #1157).
-                    _ = shader->Release();
-                    HResults.ThrowIfFailed(made, "ID3D11Device::CreateInputLayout");
-                }
-
-                inputLayout = layout;
-                return shader;
-            }
-        }
-        finally
-        {
-            _ = code->Release();
-        }
-    }
-
-    // The five elements of QuadInstance, from the first vertex buffer; `names` holds "RECT", "COLOR", "ATLAS", "PAGE", and "SHAPE"
-    // at 0, 5, 11, 17, and 22.
-    private static void InstanceElements(D3D11_INPUT_ELEMENT_DESC* elements, byte* names)
-    {
-        ReadOnlySpan<int> at = [0, 5, 11, 17, 22];
-        for (int i = 0; i < 5; i++)
-        {
-            elements[i] = new D3D11_INPUT_ELEMENT_DESC
-            {
-                SemanticName = (sbyte*)(names + at[i]),
-                Format = i == 0 ? DXGI_FORMAT.DXGI_FORMAT_R32G32B32A32_FLOAT : DXGI_FORMAT.DXGI_FORMAT_R32_UINT,
-                AlignedByteOffset = i == 0 ? 0 : (uint)sizeof(Vector4) + (uint)(4 * (i - 1)),
-                InputSlotClass = D3D11_INPUT_CLASSIFICATION.D3D11_INPUT_PER_INSTANCE_DATA,
-                InstanceDataStepRate = 1,
-            };
-        }
-    }
-
-    // The entry point of a kind of pixel shader; the FADED kinds are compiled with FADED (IsFaded).
-    private static ReadOnlySpan<byte> EntryOf(PixelKind kind) =>
-        kind switch
-        {
-            PixelKind.ClearType => QuadShaders.ClearTypePixelEntry,
-            PixelKind.Curve or PixelKind.CurveFaded => QuadShaders.CurvePixelEntry,
-            PixelKind.Text or PixelKind.TextFaded => QuadShaders.TextPixelEntry,
-            PixelKind.ClearTypeText => QuadShaders.ClearTypeTextPixelEntry,
-            PixelKind.Layer => QuadShaders.LayerPixelEntry,
-            PixelKind.Image => QuadShaders.ImagePixelEntry,
-            _ => QuadShaders.PixelEntry,
-        };
-
-    private static bool IsFaded(PixelKind kind) => kind is PixelKind.Faded or PixelKind.CurveFaded or PixelKind.TextFaded;
-
-    private static ID3D11PixelShader* CreatePixelShader(
-        ID3D11Device* device,
-        ReadOnlySpan<byte> entry,
-        bool faded = false,
-        bool stated = false,
-        bool path = false
-    )
-    {
-        ID3DBlob* code = Compile(entry, QuadShaders.PixelTarget, faded, stated, path);
-        try
-        {
-            ID3D11PixelShader* shader;
-            HResults.ThrowIfFailed(
-                device->CreatePixelShader(code->GetBufferPointer(), code->GetBufferSize(), null, &shader),
-                "ID3D11Device::CreatePixelShader"
-            );
-            return shader;
-        }
-        finally
-        {
-            _ = code->Release();
-        }
-    }
-
-    // Premultiplied "over": the pixel shader multiplies the color by its alpha (the color's alpha times a glyph's coverage).
-    private static ID3D11BlendState* CreateBlendState(ID3D11Device* device)
-    {
-        var description = default(D3D11_BLEND_DESC);
-        description.RenderTarget[0] = new D3D11_RENDER_TARGET_BLEND_DESC
-        {
-            BlendEnable = true,
-            SrcBlend = D3D11_BLEND.D3D11_BLEND_ONE,
-            DestBlend = D3D11_BLEND.D3D11_BLEND_INV_SRC_ALPHA,
-            BlendOp = D3D11_BLEND_OP.D3D11_BLEND_OP_ADD,
-            SrcBlendAlpha = D3D11_BLEND.D3D11_BLEND_ONE,
-            DestBlendAlpha = D3D11_BLEND.D3D11_BLEND_INV_SRC_ALPHA,
-            BlendOpAlpha = D3D11_BLEND_OP.D3D11_BLEND_OP_ADD,
-            RenderTargetWriteMask = (byte)D3D11_COLOR_WRITE_ENABLE.D3D11_COLOR_WRITE_ENABLE_ALL,
-        };
-        ID3D11BlendState* blend;
-        HResults.ThrowIfFailed(device->CreateBlendState(&description, &blend), "ID3D11Device::CreateBlendState");
-        return blend;
-    }
-
-    // Dual-source: each channel of the target takes the color by its own alpha, the shader's second output (GPUI's
-    // create_blend_state_for_subpixel_rendering, directx_renderer.rs, lines 1513 to 1530). The target's alpha is not written.
-    private static ID3D11BlendState* CreateClearTypeBlendState(ID3D11Device* device)
-    {
-        var description = default(D3D11_BLEND_DESC);
-        description.RenderTarget[0] = new D3D11_RENDER_TARGET_BLEND_DESC
-        {
-            BlendEnable = true,
-            SrcBlend = D3D11_BLEND.D3D11_BLEND_SRC1_COLOR,
-            DestBlend = D3D11_BLEND.D3D11_BLEND_INV_SRC1_COLOR,
-            BlendOp = D3D11_BLEND_OP.D3D11_BLEND_OP_ADD,
-            SrcBlendAlpha = D3D11_BLEND.D3D11_BLEND_ONE,
-            DestBlendAlpha = D3D11_BLEND.D3D11_BLEND_ZERO,
-            BlendOpAlpha = D3D11_BLEND_OP.D3D11_BLEND_OP_ADD,
-            RenderTargetWriteMask = (byte)(
-                D3D11_COLOR_WRITE_ENABLE.D3D11_COLOR_WRITE_ENABLE_ALL & ~D3D11_COLOR_WRITE_ENABLE.D3D11_COLOR_WRITE_ENABLE_ALPHA
-            ),
-        };
-        ID3D11BlendState* blend;
-        HResults.ThrowIfFailed(device->CreateBlendState(&description, &blend), "ID3D11Device::CreateBlendState");
-        return blend;
     }
 
     private static ID3D11Buffer* CreateBuffer(ID3D11Device* device, int bytes, D3D11_BIND_FLAG bind)
@@ -2053,7 +1975,19 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     {
         UiThread.VerifyAccess();
         _textRendering = value;
-        WriteTargetConstants();
+        if (_lost)
+        {
+            return;
+        }
+
+        try
+        {
+            WriteTargetConstants();
+        }
+        catch (GpuDeviceLostException lost) when (_shared is not null)
+        {
+            _shared.DeviceLost(lost);
+        }
     }
 
     private void WriteTargetConstants() => WriteTargetConstants(new Vector4(0, 0, Width, Height));
@@ -3068,7 +3002,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
         if (result < 0)
         {
-            Release((IUnknown*)made.Target);
+            ComReference.Release((IUnknown*)made.Target);
             _ = made.Texture->Release();
             HResults.ThrowIfFailed(result, call, RemovedReason(result));
         }
@@ -3085,36 +3019,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
         _picturesReleased |= texture.Target is not null;
         _ = texture.View->Release();
-        Release((IUnknown*)texture.Target);
+        ComReference.Release((IUnknown*)texture.Target);
         _ = texture.Texture->Release();
         texture = default;
         ImageTextureCount--;
-    }
-
-    // Linear between the texels and between the two nearest mipmaps (Flutter's default quality, design §5.0.4, "Textures"), with
-    // the edges clamped: a texel past the image's edge is the edge's.
-    private static ID3D11SamplerState* CreateTrilinearSampler(ID3D11Device* device)
-    {
-        var description = new D3D11_SAMPLER_DESC
-        {
-            Filter = D3D11_FILTER.D3D11_FILTER_MIN_MAG_MIP_LINEAR,
-            AddressU = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_CLAMP,
-            AddressV = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_CLAMP,
-            AddressW = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_CLAMP,
-            ComparisonFunc = D3D11_COMPARISON_FUNC.D3D11_COMPARISON_NEVER,
-            MaxLOD = float.MaxValue,
-        };
-        ID3D11SamplerState* sampler;
-        HResults.ThrowIfFailed(device->CreateSamplerState(&description, &sampler), "ID3D11Device::CreateSamplerState");
-        return sampler;
-    }
-
-    private static void Release(IUnknown* reference)
-    {
-        if (reference is not null)
-        {
-            _ = reference->Release();
-        }
     }
 
     [DoesNotReturn]
@@ -3140,8 +3048,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         {
             instances = CreateBuffer(_device, capacity * sizeof(QuadInstance), D3D11_BIND_FLAG.D3D11_BIND_VERTEX_BUFFER);
             ID3D11Buffer* stream = CreateBuffer(_device, capacity * sizeof(StateRef), D3D11_BIND_FLAG.D3D11_BIND_VERTEX_BUFFER);
-            Release((IUnknown*)_instances);
-            Release((IUnknown*)_stateStream);
+            ComReference.Release((IUnknown*)_instances);
+            ComReference.Release((IUnknown*)_stateStream);
             _instances = instances;
             _stateStream = stream;
             _instanceCapacity = capacity;
@@ -3149,12 +3057,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         catch (InvalidOperationException exception) when (exception.HResult == E.E_OUTOFMEMORY)
         {
             // The old buffers stay, so the next frame that fits draws, and a larger one tries to grow again.
-            Release((IUnknown*)instances);
+            ComReference.Release((IUnknown*)instances);
             throw new FrameTooLargeException("instance", (long)capacity * sizeof(QuadInstance), exception);
         }
         catch
         {
-            Release((IUnknown*)instances);
+            ComReference.Release((IUnknown*)instances);
             throw;
         }
     }
@@ -3285,26 +3193,6 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // A state's rows, and those of a copy of it for each layer that starts in it, and the empty state after them.
     private static int StateRowsOf(DisplayList list) => (list.StateCount + list.GroupCount + 1) * StateRows;
 
-    // The pixel shader of a draw: the rectangles', shapes', and grayscale and color glyphs'; ClearType glyphs'; lines', ellipses',
-    // and arcs'; the two for glyphs with a gradient; a layer's composite; the variants (Faded) that multiply a gradient by the
-    // opacity a group gave its children (row R4c); and an image's (row IM1), made on a thread (StatedShaders). Each kind added in
-    // row R4b has a shader of its own, so that the main one does not grow with it (docs/benchmarks/r4b-curves.md): a draw starts
-    // where the kind changes.
-    private enum PixelKind : byte
-    {
-        Main,
-        ClearType,
-        Curve,
-        Text,
-        ClearTypeText,
-        Layer,
-        Faded,
-        CurveFaded,
-        TextFaded,
-        Image,
-        Path,
-    }
-
     // A range of the instance buffer drawn with one pixel shader and one blend state; or the start of a layer, which makes the
     // layer's texture the target, or its end, which makes its parent the target again (row R4c). A composite's draw names its layer.
     private struct DrawRange
@@ -3382,230 +3270,6 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         public int SavedFloor;
     }
 
-    /// <summary>
-    /// The test hook for a thread of the stated shaders that fails with an exception that is neither the compiler's nor the
-    /// device's, as <see cref="DllNotFoundException"/> (Issue #1172): starts them on a device with that failure and waits for them.
-    /// </summary>
-    /// <param name="device">The device; the shaders hold a reference to it while they are made.</param>
-    /// <param name="fault">The exception the thread of the first pixel shader throws in place of making it.</param>
-    /// <exception cref="Exception">The first failure of the threads, <paramref name="fault"/> or another.</exception>
-    internal static void StartAndWaitForStatedShaders(ID3D11Device* device, Exception fault) => StatedShaders.Start(device, fault).Wait();
-
-    // The shaders of the commands in a state (row R4d): the vertex shader, its input layout with the state stream, and a pixel shader
-    // of each kind compiled with STATED, by PixelKind; and, after them, the image's pixel shader outside a state (row IM1), which
-    // is made here so that the shader of a kind the first frames seldom draw does not lengthen the start either. Each is compiled on a thread of its own, started when the renderer is made:
-    // one after another on one thread, a first frame with a clip waited 240 ms longer than one without (startup --scopes rounded).
-    // The threads are the renderer's own, not the .NET thread pool, which an app's work can fill (the reason T5 gave its glyph
-    // workers their own threads, docs/design-decisions.md). They hold a reference to the device, so a renderer disposed before they
-    // finish does not wait for them: the last one to finish releases the shaders and the device.
-    private sealed class StatedShaders
-    {
-        private readonly object _gate = new();
-        private readonly ID3D11PixelShader*[] _pixels = new ID3D11PixelShader*[PixelKinds + 1];
-        private ID3D11Device* _device;
-        private ID3D11VertexShader* _vertex;
-        private ID3D11InputLayout* _layout;
-        private int _pending = PixelKinds + 2;
-        private bool _abandoned;
-        private Exception? _failure;
-        private Exception? _fault;
-
-        public ID3D11VertexShader* Vertex => _vertex;
-
-        public ID3D11InputLayout* Layout => _layout;
-
-        public ID3D11PixelShader* Pixel(PixelKind kind) => _pixels[(int)kind];
-
-        public ID3D11PixelShader* PlainImage => _pixels[PixelKinds];
-
-        // Starts the threads, each with the device; -1 is the vertex shader. A shader whose thread does not start is made on the
-        // calling thread, so every shader is counted and Wait returns (PR #268's review).
-        public static StatedShaders Start(ID3D11Device* device) => Start(device, fault: null);
-
-        // As Start, with the exception the thread of the first pixel shader throws in place of making it.
-        public static StatedShaders Start(ID3D11Device* device, Exception? fault)
-        {
-            var shaders = new StatedShaders { _device = device, _fault = fault };
-            _ = device->AddRef();
-            for (int kind = -1; kind <= PixelKinds; kind++)
-            {
-                int which = kind;
-                try
-                {
-                    var thread = new Thread(() => shaders.Make(which)) { IsBackground = true, Name = "XylemUI stated shader" };
-                    thread.Start();
-                }
-                catch (Exception exception) when (exception is OutOfMemoryException or ThreadStartException)
-                {
-                    shaders.Make(which);
-                }
-            }
-
-            return shaders;
-        }
-
-        // Waits for every shader; a failure to compile one is thrown here, to the first draw of a state.
-        public void Wait()
-        {
-            lock (_gate)
-            {
-                while (_pending > 0)
-                {
-                    _ = Monitor.Wait(_gate);
-                }
-            }
-
-            if (_failure is not null)
-            {
-                ExceptionDispatchInfo.Throw(_failure);
-            }
-        }
-
-        // The renderer is disposed: the shaders made are released now, and the ones still being made by the threads that make them.
-        public void Abandon()
-        {
-            lock (_gate)
-            {
-                _abandoned = true;
-                ReleaseMade();
-            }
-        }
-
-        private void Make(int kind)
-        {
-            ID3D11VertexShader* vertex = null;
-            ID3D11InputLayout* layout = null;
-            ID3D11PixelShader* pixel = null;
-            Exception? failure = null;
-            try
-            {
-                if (kind == 0 && _fault is { } fault)
-                {
-                    throw fault;
-                }
-
-                if (kind < 0)
-                {
-                    vertex = CreateStatedVertexShader(_device, out layout);
-                }
-                else if (kind == PixelKinds)
-                {
-                    pixel = CreatePixelShader(_device, QuadShaders.ImagePixelEntry);
-                }
-                else
-                {
-                    pixel = CreatePixelShader(_device, EntryOf((PixelKind)kind), IsFaded((PixelKind)kind), stated: true);
-                }
-            }
-            catch (Exception exception)
-            {
-                // Every failure is kept for Wait to throw, whatever its kind, so that it reaches the first draw of a state on the UI
-                // thread: one that left this thread was unhandled there and ended the process (Issue #1172).
-                failure = exception;
-            }
-
-            lock (_gate)
-            {
-                _failure ??= failure;
-                if (_abandoned)
-                {
-                    Release((IUnknown*)pixel);
-                    Release((IUnknown*)layout);
-                    Release((IUnknown*)vertex);
-                }
-                else if (kind < 0)
-                {
-                    _vertex = vertex;
-                    _layout = layout;
-                }
-                else
-                {
-                    _pixels[kind] = pixel;
-                }
-
-                if (--_pending == 0)
-                {
-                    // The last thread lets the device go, and with a failure the shaders made are of no use.
-                    if (_failure is not null)
-                    {
-                        ReleaseMade();
-                    }
-
-                    Release((IUnknown*)_device);
-                    _device = null;
-                    Monitor.PulseAll(_gate);
-                }
-            }
-        }
-
-        private void ReleaseMade()
-        {
-            for (int kind = 0; kind <= PixelKinds; kind++)
-            {
-                Release((IUnknown*)_pixels[kind]);
-                _pixels[kind] = null;
-            }
-
-            Release((IUnknown*)_layout);
-            Release((IUnknown*)_vertex);
-            _layout = null;
-            _vertex = null;
-        }
-    }
-
-    // The shaders of paths (row R5), those outside states and those in one, each pair compiled when the first path needs it: an app
-    // without paths starts and draws as before.
-    private sealed class PathShaders : IDisposable
-    {
-        private Pair _plain;
-        private Pair _stated;
-
-        public void Set(ID3D11Device* device, ID3D11DeviceContext* context, bool stated)
-        {
-            ref Pair pair = ref stated ? ref _stated : ref _plain;
-            if (pair.Pixel is null)
-            {
-                pair.Vertex = stated
-                    ? CreateStatedVertexShader(device, QuadShaders.PathVertexEntry, out pair.Layout)
-                    : CreateVertexShader(device, QuadShaders.PathVertexEntry, out pair.Layout);
-                try
-                {
-                    pair.Pixel = CreatePixelShader(device, QuadShaders.PathPixelEntry, stated: stated, path: true);
-                }
-                catch
-                {
-                    Release(ref pair);
-                    throw;
-                }
-            }
-
-            context->IASetInputLayout(pair.Layout);
-            context->VSSetShader(pair.Vertex, null, 0);
-            context->PSSetShader(pair.Pixel, null, 0);
-        }
-
-        public void Dispose()
-        {
-            Release(ref _plain);
-            Release(ref _stated);
-        }
-
-        private static void Release(ref Pair pair)
-        {
-            D3D11Renderer.Release((IUnknown*)pair.Pixel);
-            D3D11Renderer.Release((IUnknown*)pair.Layout);
-            D3D11Renderer.Release((IUnknown*)pair.Vertex);
-            pair = default;
-        }
-
-        private struct Pair
-        {
-            public ID3D11VertexShader* Vertex;
-            public ID3D11InputLayout* Layout;
-            public ID3D11PixelShader* Pixel;
-        }
-    }
-
     // An image's texture, its view, its size, and the generation of the slot's image it was made of (row IM1); the target of an
     // image the renderer draws into (CaptureInto), none for a decoded one.
     private struct ImageTexture
@@ -3664,8 +3328,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
         public void Dispose()
         {
-            Release((IUnknown*)View);
-            Release((IUnknown*)_texture);
+            ComReference.Release((IUnknown*)View);
+            ComReference.Release((IUnknown*)_texture);
             View = null;
             _texture = null;
         }

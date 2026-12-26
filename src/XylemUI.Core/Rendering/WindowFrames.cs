@@ -37,6 +37,9 @@ internal sealed partial class WindowFrames
     private readonly GlyphAtlas _atlas;
     private readonly IFrameScheduler _scheduler;
     private readonly Action _runFrame;
+
+    // The frames that run now, of every window of the UI thread.
+    private static int _running;
     private readonly TimeProvider _time;
     private static readonly Color RootText = Color.FromRgb(0x000000);
 
@@ -62,9 +65,6 @@ internal sealed partial class WindowFrames
 
     private readonly DisplayList _list = new();
 
-    // The shapes of the wavy lines under text.
-    private readonly WaveShapes _waves = new();
-
     // The list being built: the window's, or a popup's; and how many nodes that take no pointer the node being drawn is in.
     private DisplayList _building;
     private int _noHitDepth;
@@ -87,7 +87,14 @@ internal sealed partial class WindowFrames
     // Whether the window is neither hidden nor minimized, and whether a frame was asked for while it was (design §2.11, "Frames of
     // hidden and minimized windows").
     private bool _visible = true;
+    private bool _closed;
     private bool _frameWanted;
+
+    // Whether the target lost its GPU device and is not made again yet (design §5.0.2): the frames wait as a hidden window's do.
+    private bool _targetLost;
+
+    // What takes the picture of the next frame that draws (CaptureNextFrame); null but for the developer tools' screenshot.
+    private FrameCaptured? _capture;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WindowFrames"/> class, and asks the scheduler for a frame whenever the tree
@@ -160,9 +167,31 @@ internal sealed partial class WindowFrames
     internal DisplayList List => _list;
 
     /// <summary>
+    /// Gets a value indicating whether a frame of any window runs: the frames share the work arrays of the text, so another window's
+    /// frame does not run inside one (design §6.0.1, "フレームの中の OpenWindow").
+    /// </summary>
+    internal static bool IsRunning => _running > 0;
+
+    /// <summary>
+    /// Gets or sets what runs once after the next frame of the window: a host shows a window whose first frame had to wait.
+    /// </summary>
+    internal Action? AfterFrame { get; set; }
+
+    /// <summary>
     /// Gets the window's tree.
     /// </summary>
     internal UiTree Tree => _tree;
+
+    /// <summary>
+    /// Gets a value indicating whether the window is neither hidden nor minimized (<see cref="SetVisible"/>).
+    /// </summary>
+    internal bool IsVisible => _visible;
+
+    /// <summary>
+    /// Gets a value indicating whether a frame was asked for and has not started: while it is <see langword="false"/>, what the
+    /// window shows is what its tree says (design §12.6, the wait after an input). A window that is hidden keeps it until it shows.
+    /// </summary>
+    internal bool IsFrameRequested { get; private set; }
 
     /// <summary>
     /// Gets the window's scale, from logical to physical pixels, that the last <see cref="Resize"/> gave.
@@ -256,13 +285,34 @@ internal sealed partial class WindowFrames
     public void RunFrame()
     {
         // A callback the scheduler held when the window was hidden, or a frame the window's timer runs during a drag: nothing runs,
-        // not even the clock is read, and the frame is run when the window is back.
-        if (!_visible)
+        // not even the clock is read, and the frame is run when the window is back. The frame of a picture the developer tools ask for
+        // runs, and is not presented (CaptureNextFrame); a target that lost its device runs no frame.
+        if (_targetLost || (!_visible && !(DevToolsSupport.IsSupported && _capture is not null)))
         {
             _frameWanted = true;
             return;
         }
 
+        _running++;
+        try
+        {
+            RunStages();
+        }
+        finally
+        {
+            _running--;
+        }
+
+        if (AfterFrame is { } after)
+        {
+            AfterFrame = null;
+            after();
+        }
+    }
+
+    private void RunStages()
+    {
+        IsFrameRequested = false;
         FrameTime = _time.GetElapsedTime(0);
 
         // The popups asked for while their anchors were in no root open now, and are laid out in this frame (design §7.3).
@@ -308,6 +358,12 @@ internal sealed partial class WindowFrames
         // moves the rows that show. An effect that reads them and changes the tree is laid out again in this frame, up to MaxLayoutPasses passes;
         // the requests after the last, and any other work an effect asks for, ask for the next frame.
         layout |= Settle(layout, popups, ref mainLayout);
+
+        // An effect of this frame closed the window. A hidden window's frame goes on: it is a picture's (CaptureNextFrame).
+        if (_closed)
+        {
+            return;
+        }
 
         // With the ranges written: a position it changes is a paint update of this frame (design §7, "Bring into view"), and a fling
         // that goes on asks for the next frame (design §7, "Touch and pen").
@@ -363,6 +419,12 @@ internal sealed partial class WindowFrames
             return;
         }
 
+        // Before the present, after which the back buffer has no defined content. A publish without the developer tools leaves it out.
+        if (DevToolsSupport.IsSupported && _capture is not null && !ReadCapture())
+        {
+            return;
+        }
+
         // A frame the target could not hold (a GPU buffer over its limit) is not presented: the window keeps its last picture, and
         // its animated images ask for no next frame, which would be dropped too (design §5.0.2, "インスタンスのバッファの上限").
         if (!_target.DroppedLastDraw)
@@ -389,16 +451,26 @@ internal sealed partial class WindowFrames
     {
         // The new size's layout request would ask for a frame; this one runs it now, so no other is asked for until the frame
         // clears the request (RunFrame), after which a mark asks for the next one as usual.
-        if (_visible)
+        if (_visible && !_targetLost)
         {
             _resizing = true;
         }
 
+        SetSize(size, scale);
+        RunFrame();
+    }
+
+    /// <summary>
+    /// Gives the window's new size to the tree, whose next frame lays it out: the part of <see cref="Resize"/> before its frame.
+    /// </summary>
+    /// <param name="size">The client size, in logical pixels.</param>
+    /// <param name="scale">The window's scale, from logical to physical pixels.</param>
+    internal void SetSize(Size size, float scale)
+    {
         _scale = scale;
         _tree.Scale = scale;
         Invalidation.NotifyWindowResized(_tree, _root, size);
         _tree.Popups.ResizeAll(size);
-        RunFrame();
     }
 
     /// <summary>
@@ -412,11 +484,24 @@ internal sealed partial class WindowFrames
     public void SetVisible(bool visible)
     {
         _visible = visible;
-        if (visible && _frameWanted)
+        if (visible && !_targetLost && _frameWanted)
         {
             _frameWanted = false;
             RequestFrame();
         }
+    }
+
+    /// <summary>
+    /// Tells the frames that the window closed: no frame runs from here on, a frame running stops after its layout, and whoever waits
+    /// for a picture (<see cref="CaptureNextFrame"/>) is told that there is none.
+    /// </summary>
+    internal void Close()
+    {
+        _closed = true;
+        SetVisible(false);
+        FrameCaptured? captured = _capture;
+        _capture = null;
+        captured?.Invoke(null, 0, 0);
     }
 
     /// <summary>
@@ -809,16 +894,86 @@ internal sealed partial class WindowFrames
         value.IsAliased && value.Coverage == GlyphCoverage.Rgb ? throw new ArgumentException("Bilevel text has no ClearType coverage.", name) : value;
 
     /// <summary>
+    /// Tells the frames that the target lost its GPU device (design §5.0.2, "作り直しの時と回数"): until <see cref="TargetRecreated"/>,
+    /// a frame that is asked for is only remembered, as a hidden window's, and the input and the effects go on.
+    /// </summary>
+    internal void TargetLost() => _targetLost = true;
+
+    /// <summary>
+    /// Tells the frames that the target was made again on a new device (design §5.0.2, "Core との契約"): the images are decoded again
+    /// and show their loading parts meanwhile, the pictures of subtrees are drawn again, and the next frame builds and draws every
+    /// list, also when nothing changed ("描き直し").
+    /// </summary>
+    internal void TargetRecreated()
+    {
+        _targetLost = false;
+        _frameWanted = false;
+        _tree.CachedImages.TargetRecreated();
+        foreach (ISubtreePictures pictures in _tree.Pictures)
+        {
+            pictures.PicturesLost();
+        }
+
+        _tree.MarkRootsToBuild();
+        RequestFrame();
+    }
+
+    /// <summary>
+    /// Asks for a frame that builds and draws the window and its popups again, and gives its picture before it is presented: the
+    /// developer tools' screenshot (design §12.6). A window that is hidden or minimized runs the frame at once, inside the call, and
+    /// does not present it: its tree and its target keep the size they had when it showed, which it has again when it is restored, as a
+    /// size message of the minimizing changes neither.
+    /// </summary>
+    /// <param name="captured">Takes the picture, on the UI thread, inside the frame.</param>
+    internal void CaptureNextFrame(FrameCaptured captured)
+    {
+        _capture += captured;
+        _tree.MarkRootsToBuild();
+        if (!_visible)
+        {
+            RunFrame();
+        }
+    }
+
+    // Returns whether the frame goes on to its present: not while the window does not show. Out of line: a frame draws without it.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool ReadCapture()
+    {
+        FrameCaptured captured = _capture!;
+        _capture = null;
+        if (_target.DroppedLastDraw)
+        {
+            // The target could not hold the frame, and may hold no later one either: whoever asked is told now that there is no picture.
+            captured(null, 0, 0);
+        }
+        else
+        {
+            Color[]? pixels = _target.ReadBack(out int width, out int height);
+            captured(pixels, width, height);
+        }
+
+        if (!_visible)
+        {
+            // The frame took the tree's changes, and nobody saw them: the window draws all of it again when it shows.
+            _tree.MarkRootsToBuild();
+        }
+
+        return _visible;
+    }
+
+    /// <summary>
     /// Asks the scheduler for the next frame, unless a resize runs one now.
     /// </summary>
     internal void RequestFrame()
     {
-        if (!_visible)
+        if (!_visible || _targetLost)
         {
             _frameWanted = true;
+            IsFrameRequested = true;
         }
         else if (!_resizing)
         {
+            IsFrameRequested = true;
             _scheduler.RequestFrame(_runFrame);
         }
     }
