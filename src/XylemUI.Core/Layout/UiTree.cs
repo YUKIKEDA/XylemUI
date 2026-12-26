@@ -74,6 +74,16 @@ internal sealed partial class UiTree
     internal WindowImageCache CachedImages { get; }
 
     /// <summary>
+    /// Gets the elements that show an app's pictures (design §5.0.5).
+    /// </summary>
+    internal List<ExternalSurfaceBlock> Surfaces { get; } = [];
+
+    /// <summary>
+    /// Gets a value indicating whether the window is neither hidden nor minimized (<see cref="SetWindowVisible"/>).
+    /// </summary>
+    internal bool IsWindowVisible { get; private set; } = true;
+
+    /// <summary>
     /// Gets or sets a value indicating whether animated images play; <see langword="true"/> unless a test's host turns it off, where
     /// an animated image shows its first frame and keeps no timer (design §5.0.4, "Headless").
     /// </summary>
@@ -1219,7 +1229,7 @@ internal sealed partial class UiTree
     /// </summary>
     internal void PublishLayoutValues()
     {
-        if (_scrollStates.Count == 0 && _layoutSizeStates.Count == 0 && _columns.Count == 0 && !TrimmedToPublish)
+        if (_scrollStates.Count == 0 && _layoutSizeStates.Count == 0 && _columns.Count == 0 && Surfaces.Count == 0 && !TrimmedToPublish)
         {
             return;
         }
@@ -1256,6 +1266,11 @@ internal sealed partial class UiTree
                 }
             }
 
+            foreach (ExternalSurfaceBlock surface in Surfaces)
+            {
+                surface.Measure();
+            }
+
             if (TrimmedToPublish)
             {
                 PublishTrimmed();
@@ -1271,6 +1286,37 @@ internal sealed partial class UiTree
             {
                 columns.PublishRowsStart();
                 columns.PublishMeasured();
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
+    }
+
+    /// <summary>
+    /// Tells the surfaces the tree shows whether the window is neither hidden nor minimized (design §5.0.5, "窓が見えているか").
+    /// </summary>
+    /// <param name="visible">Whether it is.</param>
+    internal void SetWindowVisible(bool visible)
+    {
+        if (visible == IsWindowVisible)
+        {
+            return;
+        }
+
+        IsWindowVisible = visible;
+        if (Surfaces.Count == 0)
+        {
+            return;
+        }
+
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            foreach (ExternalSurfaceBlock view in Surfaces)
+            {
+                view.Surface.PublishShown();
             }
         }
         finally
