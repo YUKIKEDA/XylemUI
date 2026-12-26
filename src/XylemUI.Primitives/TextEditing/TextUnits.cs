@@ -46,8 +46,9 @@ internal static class TextUnits
     /// <returns>The position; -1 when the text has no such word after the offset.</returns>
     public static int NextWord(ReadOnlySpan<char> text, int offset)
     {
-        // From the text's start: NextBoundary starts at a boundary.
-        for (int start = 0; start < text.Length; )
+        // From the boundary at or before the offset: NextBoundary starts at a boundary, and the words before it end before the offset,
+        // so a held Control+Right reads each word about once (Issue #2061).
+        for (int start = Words.AtOrBefore(text, offset); start < text.Length; )
         {
             int end = Words.NextBoundary(text, start);
             if (end > offset && !Words.IsSpaceOrPunctuation(text[start..end]))
