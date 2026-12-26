@@ -12,10 +12,13 @@ namespace XylemUI.E2E;
 // with SendInput, to the compositor's present of the first desktop image whose marker shows the color the key switched it to
 // (Desktop Duplication of the chosen monitor's output, DXGI_OUTDUPL_FRAME_INFO.LastPresentTime). The app is any of the
 // comparison apps (benchmarks/compare, and XylemUI.E2E's own `app`): each switches its marker between #3366CC and #CC6633 on the
-// space key. PresentMon traces the app in the same run, for its input-to-display columns and its present modes.
-//   input-latency --presentmon <exe> --app <exe> [--app-args <args>] [--name <label>] [--static] [--covered]
-//                 [--presses N] [--runs N]
+// space key. With --presentmon, PresentMon traces the app in the same run, for its input-to-display columns and its present
+// modes; the widget windows of row M1b are run without it, since it saw the presents of 5 of their 20 key runs (2026-12-26).
+//   input-latency [--presentmon <exe>] --app <exe> [--app-args <args>] [--name <label>] [--static] [--covered]
+//                 [--presses N] [--runs N] [--key space|t|c] [--keys <file>]
 //     --static   the app draws once and stays idle (otherwise it animates its 1,000 rectangles)
+//     --key      the key pressed: space (the default) switches the marker alone; T and C are the theme switch and the change of
+//                every text of the widget windows (row M1b), which switch the marker in the same handler as their change
 //     --covered  XylemUI.E2E's animated app, topmost, covers the app window's lower right quarter, away from the marker
 // The keys reach only the app: the app window is made the foreground window with one click on it, after the window under the
 // click point is read and found to be the app's, and before each key the foreground window is read again; a run stops with an
@@ -37,12 +40,33 @@ internal static unsafe class InputLatency
     private const uint AncestorRoot = 2;
     private const uint PeekRemove = 1;
 
-    // A key whose change does not reach the screen in 1 s is counted as lost.
-    private static readonly TimeSpan Lost = TimeSpan.FromSeconds(1);
+    // A run stops after this many lost keys in a row, each of which costs `Lost` and `Quiet`: the app takes no key, and the rest of
+    // the run would only wait (the texts window of 2026-12-26 lost 38 keys in 4 minutes).
+    private const int LostInRow = 5;
+
+    // A key whose change does not reach the screen in 5 s is counted as lost. The limit was 1 s until the widget windows of row M1b:
+    // the change of every text took about 1.1 s in Flutter and more in XylemUI's build of d4b7e5d5c, so most of their keys were
+    // counted as lost (2026-12-26), and a key sent while the frame of the one before was still being made could be drawn in the
+    // same frame, which then showed the color before both, and the keys after it were lost too.
+    private static readonly TimeSpan Lost = TimeSpan.FromSeconds(5);
+
+    // After a lost key, the screen is read until no new image comes for this long, and the color it shows then is the one the
+    // next key switches from.
+    private static readonly TimeSpan Quiet = TimeSpan.FromSeconds(1);
+
+    // `--keys <file>`: each key's run, index, send time, and the present time of the image that showed it (0 for a lost key), in
+    // QPC ticks, to line up with the app's own trace (`app --texts --trace`, WidgetTrace.cs).
+    private static StreamWriter? _keys;
+
+    // The monitor the app's window was on after it was placed, its refresh rate, and the window's DPI (MonitorChoice.Of).
+    private static (string Device, int RefreshHz, uint Dpi) _windowMonitor = ("none", 0, 0);
+
+    // The keys a run stopped at, after `LostInRow` lost keys in a row; 0 when every run sent all its keys.
+    private static int _stoppedAt;
 
     public static int Run(string[] args)
     {
-        string presentMon = External.Option(args, "--presentmon") ?? throw new ArgumentException("--presentmon is required.");
+        string? presentMon = External.Option(args, "--presentmon");
         string app = External.Option(args, "--app") ?? throw new ArgumentException("--app is required.");
         string name = External.Option(args, "--name") ?? Path.GetFileNameWithoutExtension(app);
         string prefix = External.Option(args, "--app-args") ?? string.Empty;
@@ -50,7 +74,21 @@ internal static unsafe class InputLatency
         bool covered = args.Contains("--covered");
         int presses = int.Parse(External.Option(args, "--presses") ?? "200", CultureInfo.InvariantCulture);
         int runs = int.Parse(External.Option(args, "--runs") ?? "1", CultureInfo.InvariantCulture);
+        string keyName = External.Option(args, "--key") ?? "space";
+        ushort key = keyName switch
+        {
+            "space" => (ushort)VK.VK_SPACE,
+            "t" => (ushort)'T',
+            "c" => (ushort)'C',
+            _ => throw new ArgumentException($"--key is space, t, or c, not '{keyName}'."),
+        };
         string appArgs = (prefix + (isStatic ? " --static" : string.Empty)).Trim();
+        if (External.Option(args, "--keys") is { } keysPath)
+        {
+            _keys = new StreamWriter(keysPath, append: false) { AutoFlush = true };
+            _keys.WriteLine(string.Create(CultureInfo.InvariantCulture, $"qpc_frequency {Stopwatch.Frequency}"));
+        }
+
         _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
         string work = Path.Combine(Path.GetTempPath(), "xylemui-e2e-" + Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
@@ -76,6 +114,7 @@ internal static unsafe class InputLatency
                     appArgs,
                     covered,
                     presses,
+                    key,
                     seed: run,
                     csv,
                     toDisplay,
@@ -97,17 +136,28 @@ internal static unsafe class InputLatency
         {
             _ = timeEndPeriod(1);
             Directory.Delete(work, recursive: true);
+            _keys?.Dispose();
         }
 
         using var report = new Report("input-latency");
         report.Text("name", name);
         report.Text("app_args", appArgs);
         report.Text("scene", isStatic ? "static" : "animated");
+        report.Text("key", keyName);
         report.Number("covered", covered ? 1 : 0);
         report.Number("presses", presses * runs);
         report.Number("lost", lost);
+        report.Number("stopped_at", _stoppedAt);
+        report.Text("window_monitor", _windowMonitor.Device);
+        report.Number("window_monitor_hz", _windowMonitor.RefreshHz);
+        report.Number("window_dpi", _windowMonitor.Dpi);
         report.Series("launch_to_window_ms", windowTimes);
         report.Series("input_to_display_ms", toDisplay);
+        if (presentMon is null)
+        {
+            return 0;
+        }
+
         report.Series("presentmon_input_to_photon_ms", presentMonInput);
         report.Text("present_modes", string.Join("; ", modes.OrderByDescending(m => m.Value).Select(m => $"{m.Key}={m.Value}")));
 
@@ -120,13 +170,14 @@ internal static unsafe class InputLatency
         return 0;
     }
 
-    // One launch of the app: `presses` keys, and the app's presents traced by PresentMon over them. Returns the lost keys.
+    // One launch of the app: `presses` keys, and with `presentMon` the app's presents traced over them. Returns the lost keys.
     private static int MeasureRun(
-        string presentMon,
+        string? presentMon,
         string app,
         string appArgs,
         bool covered,
         int presses,
+        ushort key,
         int seed,
         string csv,
         List<double> toDisplay,
@@ -153,6 +204,7 @@ internal static unsafe class InputLatency
             windowTimes.Add(Stopwatch.GetElapsedTime(launched).TotalMilliseconds);
             MonitorChoice.Place(window);
             MonitorChoice.KeepOnTop(window);
+            _windowMonitor = MonitorChoice.Of(window);
             Pump(TimeSpan.FromSeconds(1));
             if (covered)
             {
@@ -188,14 +240,29 @@ internal static unsafe class InputLatency
             point.y -= output.top;
 
             // The trace covers every key: the wait between keys (at most 117 ms) and the wait for the display (up to about 50 ms
-            // in the slowest scene). 0.13 s a key cut the slow runs short (PR #674's review). PresentMon's --terminate_on_proc_exit
+            // in the slowest scene of R3, and about 1.2 s in the change of every text of row M1b's widget windows). 0.13 s a key cut
+            // the slow runs short (PR #674's review). PresentMon's --terminate_on_proc_exit
             // would end it with the app, but then it wrote no file.
-            int seconds = 5 + (int)Math.Ceiling(presses * 0.2);
-            monitor = External.StartPresentMon(presentMon, csv, seconds, process.Id, session);
+            int seconds = 5 + (int)Math.Ceiling(presses * 1.5);
+            if (presentMon is not null)
+            {
+                monitor = External.StartPresentMon(presentMon, csv, seconds, process.Id, session);
+            }
+
             long traceStart = Stopwatch.GetTimestamp();
+
+            // An idle app may present nothing after the click that activated it, and the wait then returns no marker color. Before
+            // 2026-12-26 that color was taken as shown, so the first key expected the color already on the screen and was counted at
+            // the next present of any window on the output. Each scene starts with the marker not pressed (the size check sees it).
             uint shown = WaitForMarker(duplication, context, pixel, point, Marker, PressedMarker, out _);
+            if (shown is not (Marker or PressedMarker))
+            {
+                shown = Marker;
+            }
+
             var random = new Random(seed);
             int lost = 0;
+            int lostInRow = 0;
             for (int i = 0; i < presses; i++)
             {
                 if (GetForegroundWindow() != window)
@@ -207,16 +274,29 @@ internal static unsafe class InputLatency
 
                 uint expected = shown == Marker ? PressedMarker : Marker;
                 long sent = Stopwatch.GetTimestamp();
-                Press();
-                if (WaitForMarker(duplication, context, pixel, point, expected, expected, out long presentQpc) == expected)
+                Press(key);
+
+                // Only an image presented after the key shows its change: an earlier one with the expected color means the color
+                // taken as shown was wrong, and the key is counted as lost.
+                uint seen = WaitForMarker(duplication, context, pixel, point, expected, expected, out long presentQpc);
+                if (seen == expected && presentQpc > sent)
                 {
                     toDisplay.Add(Stopwatch.GetElapsedTime(sent, presentQpc).TotalMilliseconds);
                     shown = expected;
+                    lostInRow = 0;
+                    _keys?.WriteLine(string.Create(CultureInfo.InvariantCulture, $"key {seed} {i} {sent} {presentQpc}"));
                 }
                 else
                 {
                     lost++;
-                    shown = WaitForMarker(duplication, context, pixel, point, Marker, PressedMarker, out _);
+                    _keys?.WriteLine(string.Create(CultureInfo.InvariantCulture, $"key {seed} {i} {sent} 0"));
+                    shown = Settle(duplication, context, pixel, point, seen == expected ? seen : shown);
+                    if (++lostInRow == LostInRow)
+                    {
+                        Console.Error.WriteLine($"Stopped after {LostInRow} lost keys in a row, at key {i + 1} of {presses}.");
+                        _stoppedAt = i + 1;
+                        break;
+                    }
                 }
 
                 // 100 ms and a random part of a refresh, so that the keys fall evenly over the refresh.
@@ -225,7 +305,15 @@ internal static unsafe class InputLatency
 
             double traced = Stopwatch.GetElapsedTime(traceStart).TotalSeconds;
             External.Kill(process);
-            monitor.WaitForExit();
+
+            // The trace ends with the keys, not at its length: waiting for that made each run of 100 keys last 155 s, however fast
+            // its keys were (2026-12-26). A stopped session keeps the rows it recorded (PresentMon 2.6.0, tried on dwm's presents).
+            if (presentMon is null || monitor is null)
+            {
+                return lost;
+            }
+
+            External.StopPresentMon(presentMon, session, monitor);
             int rows = 0;
             foreach (Dictionary<string, string> row in External.Rows(csv, process.Id))
             {
@@ -246,7 +334,7 @@ internal static unsafe class InputLatency
 
             // A run that stopped (the foreground check) ends its trace too, which would otherwise hold its file open until its
             // length passes, and the work directory could not be removed (PR #674's review).
-            if (monitor is not null)
+            if (presentMon is not null && monitor is not null)
             {
                 External.StopPresentMon(presentMon, session, monitor);
                 monitor.Dispose();
@@ -339,14 +427,62 @@ internal static unsafe class InputLatency
         return color;
     }
 
-    // A space key down and up, injected into the OS input queue.
-    private static void Press()
+    // Reads the desktop images until none comes for `Quiet`, and returns the marker's color in the last one that showed either
+    // color, or `shown` when none did.
+    private static uint Settle(IDXGIOutputDuplication* duplication, ID3D11DeviceContext* context, ID3D11Texture2D* pixel, POINT point, uint shown)
+    {
+        long last = Stopwatch.GetTimestamp();
+        while (Stopwatch.GetElapsedTime(last) < Quiet)
+        {
+            DXGI_OUTDUPL_FRAME_INFO info;
+            IDXGIResource* resource;
+            HRESULT result = duplication->AcquireNextFrame(50, &info, &resource);
+            if (result == DXGI.DXGI_ERROR_WAIT_TIMEOUT)
+            {
+                continue;
+            }
+
+            ThrowIfFailed(result);
+            try
+            {
+                if (info.LastPresentTime.QuadPart == 0)
+                {
+                    continue;
+                }
+
+                last = Stopwatch.GetTimestamp();
+                ID3D11Texture2D* image;
+                ThrowIfFailed(resource->QueryInterface(__uuidof<ID3D11Texture2D>(), (void**)&image));
+                var box = new D3D11_BOX(point.x, point.y, 0, point.x + 1, point.y + 1, 1);
+                context->CopySubresourceRegion((ID3D11Resource*)pixel, 0, 0, 0, 0, (ID3D11Resource*)image, 0, &box);
+                _ = image->Release();
+                D3D11_MAPPED_SUBRESOURCE mapped;
+                ThrowIfFailed(context->Map((ID3D11Resource*)pixel, 0, D3D11_MAP.D3D11_MAP_READ, 0, &mapped));
+                uint color = *(uint*)mapped.pData & 0x00FFFFFF;
+                context->Unmap((ID3D11Resource*)pixel, 0);
+                if (color is Marker or PressedMarker)
+                {
+                    shown = color;
+                }
+            }
+            finally
+            {
+                _ = resource->Release();
+                _ = duplication->ReleaseFrame();
+            }
+        }
+
+        return shown;
+    }
+
+    // A key down and up, injected into the OS input queue.
+    private static void Press(ushort key)
     {
         INPUT* keys = stackalloc INPUT[2];
         keys[0] = default;
         keys[0].type = InputKeyboard;
-        keys[0].ki.wVk = VK.VK_SPACE;
-        keys[0].ki.wScan = (ushort)MapVirtualKeyW(VK.VK_SPACE, MAPVK_VK_TO_VSC);
+        keys[0].ki.wVk = key;
+        keys[0].ki.wScan = (ushort)MapVirtualKeyW(key, MAPVK_VK_TO_VSC);
         keys[1] = keys[0];
         keys[1].ki.dwFlags = KEYEVENTF_KEYUP;
         if (SendInput(2, keys, sizeof(INPUT)) != 2)
