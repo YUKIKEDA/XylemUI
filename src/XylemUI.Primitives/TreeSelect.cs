@@ -187,7 +187,7 @@ public static partial class Primitive
             if (settings.Dress is { } dress)
             {
                 // What the box shows takes the width the trailing part leaves, as in the select's box.
-                Element content = ThemeLayout.Grow(Row(ThemeLayout.Grow(box)));
+                Element content = Row(box.FlexGrow(1).MinWidth(0)).FlexGrow(1).MinWidth(0);
                 box = settings.Trailing is { } trailing ? Row(content, trailing()) : Row(content);
                 dress(box, content, default, _open);
             }

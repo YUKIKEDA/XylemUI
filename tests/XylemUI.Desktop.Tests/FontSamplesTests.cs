@@ -143,6 +143,13 @@ public sealed class FontSamplesTests
         private readonly TestFontProvider _own = new();
         private readonly TestFontProvider _fallback = new();
 
+        // Its fonts never change.
+        public event Action? FontsChanged
+        {
+            add { }
+            remove { }
+        }
+
         public FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request)
         {
             bool named = request.Family == Family;

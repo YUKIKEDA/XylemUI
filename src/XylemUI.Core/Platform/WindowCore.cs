@@ -24,6 +24,7 @@ internal sealed class WindowCore : IDisposable
     private readonly Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? _resolveLocale;
     private readonly ILauncher? _launcher;
     private IPlatformWindow? _window;
+    private FileDialogQueue? _fileDialogs;
     private GlyphAtlas? _atlas;
     private IFrameScheduler? _scheduler;
     private WindowLocale? _locale;
@@ -175,6 +176,7 @@ internal sealed class WindowCore : IDisposable
 
         _window = window;
         _atlas = atlas;
+        _fileDialogs = new FileDialogQueue(window.FileDialogs);
         IFrameScheduler scheduler = window.FrameScheduler;
 
         // A Mica window clears with transparency, so the OS's material shows behind the tree (design §6.0.2, "色").
@@ -269,7 +271,11 @@ internal sealed class WindowCore : IDisposable
         Func<Element> guarded = () => BuildRoot(root, scopeName);
         Func<Element> wrapped = wrapper is null ? guarded : () => Wrap(wrapper, guarded);
         ILauncher? launcher = _launcher;
-        _body = launcher is null ? wrapped : () => Launcher.Current.Provide(launcher, wrapped);
+        Func<Element> launched = launcher is null ? wrapped : () => Launcher.Current.Provide(launcher, wrapped);
+
+        // The window's own dialogs: a part that reads the key opens them over this window (design §6.0.3, "持ち主").
+        FileDialogQueue? fileDialogs = _fileDialogs;
+        _body = fileDialogs is null ? launched : () => FileDialogs.Current.Provide(fileDialogs, launched);
         _scopeName = scopeName;
 
         // Under the app's root wherever the window was opened from: under a button's handler, the window would go when the part that
@@ -486,6 +492,9 @@ internal sealed class WindowCore : IDisposable
 
         _rootScope = default;
 
+        // No frame comes to end this one: a movable content that outlived the scope that made it goes with the window that showed it.
+        Tree.SettleContents();
+
         // The tree is thrown away with its window: the images its cache kept for a later element go too (design §5.0.4, "Cache").
         Tree.CachedImages.ReleaseAll();
     }
@@ -557,9 +566,10 @@ internal sealed class WindowCore : IDisposable
     /// </summary>
     internal void LayOutRebuiltRoot() => Frames.RunFrame();
 
-    // Makes the root scope: the root function inside the wrapper, the launcher, the surface, the controls, the appearance, and
-    // the locale; returns the node the root returned. The caller makes the tree the current one, around the batch it runs in, so that
-    // the effects the batch runs at its end see it too.
+    // Makes the root scope: the root function inside the wrapper, the launcher, the file dialogs, the surface, the controls, the
+    // appearance, and the locale; returns the node the root returned. A rebuild after a hot reload makes the same, so the rebuilt
+    // parts open their dialogs over the same window. The caller makes the tree the current one, around the batch it runs in, so
+    // that the effects the batch runs at its end see it too.
     private ScopeHandle MakeRoot(out NodeHandle content)
     {
         WindowLocale locale = _locale!;
@@ -655,6 +665,9 @@ internal sealed class WindowCore : IDisposable
     private void Close()
     {
         _scheduler?.CancelFrame();
+
+        // A dialog open over the window closes with it, and the ones waiting do not open (design §6.0.3, "持ち主の窓が閉じる時").
+        _fileDialogs?.WindowClosed();
         if (KeptSignals.IsActive)
         {
             HotReload.Closed(this);
