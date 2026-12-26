@@ -242,3 +242,24 @@ font.updateHead(created=0, modified=0)
 font.font.recalcTimestamp = False
 font.save(sys.argv[1])
 ```
+
+## Punctuation test font
+
+`XylemUITestPunct.ttf` is a subset of Noto Sans JP (SIL Open Font License 1.1, `OFL.txt`) for the spacing of Japanese
+punctuation (row T22, design §4.14): full-width brackets, the ideographic comma and full stop, the middle dot, the full-width
+colon and semicolon, and the quotation marks, with the OpenType `halt` feature that trims them. It holds printable ASCII
+(U+0020–U+007E) and the characters of the `--text` below. Units per em: 1000. Every full-width punctuation mark is 1000 units
+wide; the quotation marks are proportional (474), so they are the narrow kind of design §4.14. GPOS has `halt`, `kern`, `palt`,
+`vhal`, `vkrn`, and `vpal`; there is no `chws`.
+
+Made with fontTools 4.61.1 from the same `NotoSansJP[wght].ttf` as the test font above (SHA-256
+`c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f`):
+
+```text
+python -m fontTools.varLib.instancer "NotoSansJP[wght].ttf" wght=400 -o NotoSansJP-Regular-full.ttf
+python -m fontTools.subset NotoSansJP-Regular-full.ttf --unicodes="U+0020-007E" \
+    --text="「」『』（）［］【】〔〕〈〉《》、。，．・：；“”‘’日本語のテキスト東京首都とうきょはで動ます" \
+    --layout-features='*' --no-hinting --desubroutinize --output-file=XylemUITestPunct.ttf
+```
+
+SHA-256 of the result: `30c0465c92ac35c4d9b34a1eae31478358664c66fdb6ec220344ac49ea8e7b04`.
