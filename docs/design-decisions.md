@@ -5423,6 +5423,8 @@ Rejected:
   - なぞりが終日の段と時間の格子の境を越えた時に、1 つの範囲につなぐ（同じ日に却下、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086296156)）。FullCalendar の形である（`interactions/DateSelecting.ts` 131〜180 行目）
   - なぞっている範囲に時刻を書かない（同じ日に却下、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086296511)）。FullCalendar の初めの形である（`timegrid/components/TimeGridCol.tsx` 67〜72 行目）
   - 離した後も範囲の色を残す（同じ日に却下、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086296837)）。FullCalendar は、次にほかの所を押すまで残す（`interactions/UnselectAuto.ts` 46〜62 行目）
+  - Shift と矢印が見えている日の端まで来たら、次の週へ進む（同じ日に却下、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086329363)）
+  - 予定を Delete で消した後、フォーカスを消した時刻のマスへ移す（同じ日に却下、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086329711)）。続けて次の予定へ動くのに、もう 1 度 Tab が要る
   - ドラッグの間、元の場所の予定を隠す（同じ日に却下、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086295861)）。FullCalendar の形である（`timegrid/components/TimeGridCol.tsx` 245〜257 行目）。どこから動かしているかが見えなくなる
   - ドラッグで端として働く幅を 50 にする（同じ日に却下、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086328594)）。FullCalendar の自動スクロールの幅である（`dnd/AutoScroller.ts` 27 行目）
   - 時刻のある予定を終日の段へ上げた時に、日数を保つ（同じ日に却下、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086328986)）。FullCalendar では、`allDayMaintainDuration` を選んだ時の形である

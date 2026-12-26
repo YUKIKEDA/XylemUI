@@ -6443,9 +6443,9 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
   - 離すと、時刻のマスとフォーカスが範囲の始まりへ移り、`OpenEditor` を呼ぶ。色はその時に消える（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086296837)）。FullCalendar は、次にほかの所を押すまで色を残す（`interactions/UnselectAuto.ts` 46〜62 行目、`options.ts` 2219 行目）
   - 指とペンでは、空いた時間を長押ししてからなぞる（導いた。§7 の長押しと同じで、長押しの前の動きは格子をスクロールする）
   - 空いた時間を 2 回押すと、その 1 マスの新しい予定になる。終日の段では、その日 1 日の予定になる（導いた）: 空いた時間の 2 回押しは新しい予定を開くと決めていて、押した所は 1 マスか 1 日である
-  - Shift と矢印は、見えている日の中だけで範囲を伸ばす（提案）。FullCalendar には、範囲を伸ばすキーが見つからなかった
+  - Shift と矢印は、見えている日の中だけで範囲を伸ばし、端で止まる（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086329363)）。FullCalendar には、範囲を伸ばすキーが見つからなかった
   - 伸ばした範囲は、時刻のマスの名前が読む。矢印だけを押すか、Esc を押すと、1 マスに戻る（導いた）: 画面の色と同じことを、読み上げでも伝える
-  - Delete で消した後のフォーカスは、同じ日の次の予定、無ければ前の予定、それも無ければ時刻のマスへ移る（提案）。FullCalendar には、予定を消すキーが見つからなかった
+  - Delete で消した後のフォーカスは、同じ日の次の予定、無ければ前の予定、それも無ければ時刻のマスへ移る（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086329711)）。FullCalendar には、予定を消すキーが見つからなかった
   - `ReadOnly` の予定では、Delete は何もしない（導いた。直せない予定なので、消せない）
   - 「他 N 件」の吹き出しの予定は、1 回押すか Space で選び、2 回押すか Enter で開く。開くと吹き出しは閉じる（導いた）: 吹き出しの中の予定も選べて開けると決めている（上の「入りきらない時」）。開いた画面の上に吹き出しを残さない
   - `Create` と標準の入力の画面は行 SC5 で足す。それまで、`OpenEditor` を渡さない予定表では、なぞりと 2 回押しと Enter は何もしない（導いた。開く画面が無い）
