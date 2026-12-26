@@ -17,6 +17,8 @@ namespace XylemUI.E2E;
 //   icons                    200 shapes of 20 x 20 with a hole, which do not change
 //   icons-moving             the same, moved by a part of a pixel in each frame
 //   none                     500 boxes and no path
+//   curves, curves-turned    500 cells with a dashed line, an ellipse, an arc, and a sector, and no path; each cell turned
+//   boxes, boxes-turned      500 rounded boxes with a border and a shadow, and no path; each turned (Issue #1886)
 // A frame is timed in three parts: the points (the app's work), the list (the commands), and the draw (the renderer's CPU work, with the
 // cells of the shapes that changed); the GPU's time is from its own clock. With each the median and the 95th percentile, the bytes a
 // frame allocates, and the bytes of the cells kept. Before the frames, the draw of the first path of the process is timed, for which the
@@ -252,7 +254,7 @@ internal static unsafe class PathCost
                 "area-10000" => [new PathGeometry(), new PathGeometry()],
                 "links" => [.. Enumerable.Range(0, Links).Select(static _ => new PathGeometry())],
                 "icons" or "icons-moving" => [.. Enumerable.Range(0, Icons).Select(Icon)],
-                "none" => [],
+                "none" or "curves" or "curves-turned" or "boxes" or "boxes-turned" => [],
                 _ => throw new ArgumentException($"There is no scene {scene}.", nameof(scene)),
             };
         }
@@ -303,6 +305,13 @@ internal static unsafe class PathCost
                     }
 
                     break;
+                case "curves" or "curves-turned" or "boxes" or "boxes-turned":
+                    for (int i = 0; i < Links; i++)
+                    {
+                        Shape(list, (i % 25) * 74, (i / 25) * 56);
+                    }
+
+                    break;
                 case "icons" or "icons-moving":
                     float moved = _scene == "icons" ? 0 : (frame % 97) * 0.37f;
                     for (int i = 0; i < Icons; i++)
@@ -323,6 +332,34 @@ internal static unsafe class PathCost
                     list.DrawPath(_paths[0], new Stroke(Ink, 1.5f));
                     list.Pop();
                     break;
+            }
+        }
+
+        // A box, or a line and three curves, in a cell of 74 by 56, turned about the cell's middle in the turned scenes.
+        private void Shape(DisplayList list, float x, float y)
+        {
+            bool turned = _scene.EndsWith("-turned", StringComparison.Ordinal);
+            if (turned)
+            {
+                list.PushTransform(Matrix3x2.CreateRotation(0.2f, new Vector2(x + 37, y + 28)));
+            }
+
+            if (_scene.StartsWith("boxes", StringComparison.Ordinal))
+            {
+                list.DrawShadow(x + 10, y + 8, 54, 40, new CornerRadii(8), new BoxShadow(Ink, new Vector2(0, 2), 4));
+                list.FillRect(x + 10, y + 8, 54, 40, Box, new CornerRadii(8), new Border(new BorderWidths(1), Ink));
+            }
+            else
+            {
+                list.DrawLine(x + 4, y + 6, x + 70, y + 10, new Stroke(Ink, 2, LineCap.Round, new Dash(6, 4)));
+                list.DrawEllipse(x + 16, y + 32, 12, 16, new Stroke(Ink, 2));
+                list.DrawArc(x + 40, y + 32, 10, 20, 250, new Stroke(Ink, 3, LineCap.Round));
+                list.FillSector(x + 62, y + 32, 10, 30, 270, Box);
+            }
+
+            if (turned)
+            {
+                list.Pop();
             }
         }
 
