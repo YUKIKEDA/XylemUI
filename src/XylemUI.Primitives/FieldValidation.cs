@@ -9,6 +9,9 @@ public abstract class FieldValidation
 {
     private readonly Signal<string?> _error = Signal.Create<string?>(null);
 
+    // The tree whose field holds it, for a hot reload's rebuild (HotReloadKeys.TreeNumber).
+    private int _heldIn;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="FieldValidation"/> class.
     /// </summary>
@@ -106,15 +109,17 @@ public abstract class FieldValidation
     /// Gives the validation to a field.
     /// </summary>
     /// <param name="field">The field.</param>
-    /// <exception cref="InvalidOperationException">Another field holds it.</exception>
+    /// <exception cref="InvalidOperationException">Another field holds it: a field of the same tree, or of the tree before when no
+    /// hot reload's rebuild runs (design §2.13, "窓の外でアプリが持つ物").</exception>
     internal void Bind(FieldEntry field)
     {
-        if (Field is not null)
+        if (Field is not null && !HotReloadKeys.TakesOver(_heldIn))
         {
             throw new InvalidOperationException("A FieldValidation is given to one field only; make one for each field.");
         }
 
         Field = field;
+        _heldIn = HotReloadKeys.TreeNumber;
     }
 
     /// <summary>
