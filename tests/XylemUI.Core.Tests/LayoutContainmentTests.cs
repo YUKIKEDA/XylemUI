@@ -8,6 +8,8 @@ namespace XylemUI.Tests;
 [Collection(UiThreadGroup.Name)]
 public sealed class LayoutContainmentTests(UiThreadFixture ui)
 {
+    private static readonly bool[] Sides = [false, true];
+
     /// <summary>
     /// A change inside a fixed-size flex item whose content the row read goes on to the row without containment, and stops at the
     /// item with size and layout containment (design §3.2, "containment", "境界").
@@ -23,15 +25,17 @@ public sealed class LayoutContainmentTests(UiThreadFixture ui)
     ///   the pass.
     ///
     /// Expected:
-    /// - Without containment, R read C's content (its automatic minimum) and runs again.
-    /// - With containment, R did not read C's content: only C and L run. C stays at x 0, 120 x 60, B at x 120, L is 50 wide, and
+    /// - On both sides R read C's content size (its automatic minimum); with containment that size is the stand-in's, so C is a
+    ///   layout boundary only there.
+    /// - Without containment, R runs again.
+    /// - With containment, only C and L run. C stays at x 0, 120 x 60, B at x 120, 30 x 60 (the row stretches it), and L at 0, 120 x 10 (C, a block, stretches it), and
     ///   the tree is clean with no request left.
     /// </remarks>
     [Fact]
     public void ChangeInside_FixedFlexItem_StopsAtTheItemOnlyWithSizeAndLayoutContainment() =>
         ui.Invoke(() =>
         {
-            foreach (bool contained in new[] { false, true })
+            foreach (bool contained in Sides)
             {
                 var tree = new UiTree();
                 NodeHandle root = tree.CreateNode(Column());
@@ -43,7 +47,8 @@ public sealed class LayoutContainmentTests(UiThreadFixture ui)
                 tree.AppendChild(item, leaf);
                 NodeHandle b = Leaf(tree, row, 30, 10);
                 LayOut(tree, root, 300, 100);
-                Assert.Equal(!contained, Invalidation.ContentReadByParent(tree, in tree.Nodes.GetRef(item)));
+                Assert.True(Invalidation.ContentReadByParent(tree, in tree.Nodes.GetRef(item)));
+                Assert.Equal(contained, Invalidation.IsLayoutBoundaryForInvalidation(tree, in tree.Nodes.GetRef(item)));
 
                 var ran = new List<NodeHandle>();
                 tree.LayoutRunHook = ran.Add;
@@ -58,8 +63,8 @@ public sealed class LayoutContainmentTests(UiThreadFixture ui)
                 }
 
                 Assert.Equal(new Rect(0, 0, 120, 60), tree.GetRect(item));
-                Assert.Equal(new Rect(120, 0, 30, 10), tree.GetRect(b));
-                Assert.Equal(50, tree.GetRect(leaf).Width);
+                Assert.Equal(new Rect(120, 0, 30, 60), tree.GetRect(b));
+                Assert.Equal(new Rect(0, 0, 120, 10), tree.GetRect(leaf));
                 Assert.True(IsLayoutClean(tree, root));
                 Assert.Empty(tree.LayoutRoots);
             }
@@ -146,7 +151,7 @@ public sealed class LayoutContainmentTests(UiThreadFixture ui)
                 OptionalSize size = tree.ContainIntrinsicSizeOf(box.Node);
                 Assert.True(float.IsNaN(size.Width));
                 Assert.Equal(200, size.Height);
-                scope.Dispose();
+                Scope.Dispose(scope);
 
                 NodeHandle freed = tree.CreateNode(new LayoutStyle());
                 tree.SetContainIntrinsicSize(freed, new OptionalSize(10, 20));
