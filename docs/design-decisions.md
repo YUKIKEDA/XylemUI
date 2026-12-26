@@ -4980,6 +4980,33 @@ Rejected:
   - 色の面の Home と End で、横に大きな刻みの 1 回分だけ動かす（React Aria の `xChannelPageStep`、`adobe/react-spectrum` `5b5b089cd8` の `packages/react-aria/src/color/useColorArea.ts` 143〜164 行目）。
   - 色の面で Home と End を受けない（WinUI の `ColorSpectrum.cpp` 92〜97 行目と Fluent v9 の `useColorArea.ts` 113〜135 行目は、矢印のほかのキーを受けない）。
 
+Decision（道具の画面、行 DT4。2026-12-26 にオーナーが推奨の案を選んで決定。記録は [Issue #2029](https://github.com/YUKIKEDA/XylemUI/issues/2029) のコメント。設計書 §12.6「画面」）:
+  木は、初めはアプリのコードが作った部品だけを出し、全部の窓を並べる。「画面で選ぶ」は Ctrl+Shift+C でも始まり、1 つ選ぶと終わる（Alt の時は続く）。枠は余白の色を分ける。アプリに重ねるグラフは、初めは出さない。描き直した理由は、ボタンを押した時だけ記録する。値は画面からも試せる（行 DT6）。
+  作った場所を押すとエディターで開く。開いたメニューを閉じない切り替えを置く。道具の窓の位置と大きさを覚え、色は OS の設定に合わせる。F12 は、どの窓で押しても開くか閉じるかで、開いた直後はフォーカスのあった部品を選ぶ。木は自動で、1 秒に 5 回まで新しくする。
+  エディターは環境変数 `XYLEMUI_DEVTOOLS_EDITOR` で決める。窓の位置と大きさは、すべてのアプリで 1 つ覚える。公開の設定に足すのは `OpenKey` だけにする。文言は英語だけにし、ボタンの名前は `Show library parts`、`Select in app`、`Keep popups open`、`Graph over app`、`Record redraws` にする。
+
+Rejected（オーナーが選ばなかった案）:
+  - 木に、初めから全部の部品を出す: 木が深くなり、自分の書いた部品を探しにくい（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088220735)）
+  - 「画面で選ぶ」を、もう一度押すまで続ける: 終え忘れると、アプリのボタンが効かないように見える（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088221052)）
+  - 「画面で選ぶ」を、道具の窓のボタンだけで始める: ボタンを押しに行く間に、開いたメニューが閉じる（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088221387)）
+  - 枠を外側の線だけにする: 余白を数字で読むことになる（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088221735)）
+  - アプリに重ねるグラフを、初めから出す: グラフの下が見えない（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088222136)）
+  - 窓を 1 つずつ切り替えて木に出す: 探す部品がどの窓にあるかを、先に知っている必要がある（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088222479)）
+  - 画面は見るだけにし、値は端末か AI から試す: 目で見ながら何度も変えられない（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088222841)）
+  - 描き直した理由を、一覧を開いている間はいつも記録する: 記録の遅さが、フレームの数字に混ざる（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088223192)）
+  - 作った場所は、押すとコピーするだけにする: 毎回自分で開くことになる（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088319210)）
+  - メニューを開いたままにする切り替えを置かない: 道具の窓を押すと閉じ、中の値を見ながら直せない（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088319631)）
+  - 道具の窓を、いつも決まった大きさで出す: アプリを起動し直すたびに動かすことになる（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088320046)）
+  - 別の窓で F12 を押すと、道具の窓を前に出す（Avalonia の形）: 押す窓によって動きが変わる（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088320411)）
+  - 道具の窓を、いつも暗い色にする: ハイコントラストに合わない（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088320747)）
+  - 開いた直後は何も選ばない: いつも自分で選ぶ所から始まる（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088321123)）
+  - 木を「更新」のボタンで新しくする: もう無い部品が木に残って見える（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088321530)）
+  - エディターを `DevToolsOptions.Editor` で決める: アプリのコードに書くので、同じアプリを作る人の全員に同じ物が効く（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088433835)）
+  - 位置と大きさを、アプリごとに覚える: アプリごとに 1 度は動かすことになる（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088434153)）
+  - 「画面で選ぶ」のキーを変える `PickKey` を足す: アプリが Ctrl+Shift+C を使っていても試せるが、公開の設定が 1 つ増える（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088434455)）
+  - 文言を OS の言葉に合わせる: 文言の組を言葉ごとに持つことになる（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088434770)）
+  - ボタンの名前を `Show all`、`Pick`、`Freeze popups`（Avalonia の呼び方。`Views/MainView.xaml` 300 行目）、`Show overlay`、`Record` にする: 押すと何が起きるかを、名前が言わない（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088445753)）
+
 ## 色のスライダー・トレイ・通知・開発者の道具の名前（2026-12-23）
 
 Decision（オーナーが推奨の案を選んで決定。記録は [Issue #1595 のコメント 7996461398](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7996461398)、[Issue #164 のコメント 7996495756](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7996495756)、[Issue #164 のコメント 7996496481](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7996496481)、[Issue #171 のコメント 7996498192](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7996498192)）:
@@ -5292,6 +5319,24 @@ Rejected:
 
 ---
 
+## 編集できる表の追加の機能（行 DG1g、Issue #1822）
+
+Decision（2026-12-26 にオーナーが決定、[Issue #1822 のコメント 8088014485](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8088014485)〜[8088229631](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8088229631) の 9 つ。設計書 §13.1「編集できる表」「追加の機能」）:
+  列の順は、表が要求を出してアプリの列の一覧が持つ。列は `CanMove` を持ち、偽の列はつかめないが、ほかの列の移動では一緒にずれる。行の詳細は WCT の形（3 つの見せ方、既定は選んだ行だけ）で、行のキーで覚え、Tab はセルの中の部品の後に詳細の中の部品へ進む。行ごとに直せるかは列の `CanEdit` に書く。列を隠すのは、アプリが一覧から外すことで、外れた列の並べ替えと絞り込みは解く。編集中の列が外れた時は、確定し、拒まれたら取り消す。
+Reason:
+  順と見えるかの正本をアプリの一覧 1 つにし、表が前もって可否を知ることで、Tab の行き先と読み上げと動きが食い違わない。TableView も順をアプリの `Columns` に書き戻し、WCT と Avalonia は列ごとの可否と行の詳細を同じ形で持つ。
+Rejected:
+  - 表が順のシグナルを持つ（WCT の `DisplayIndex`）。正本が 2 つになり、列を足した時の入る位置の決まりが要る
+  - 列ごとの「動かせない」を持たない（TableView の形）。要求を無視された列の見出しにも「動かせる」と出る
+  - `CanMove` が偽の列の位置を保つ（ほかの列が越えられない）。上流の `CanUserReorder` はつかめないだけを意味し、位置を保つ列は固定の列で書ける
+  - 行の詳細を持たない（TableView）。WCT と Avalonia の表から移すアプリに足りない
+  - 詳細の高さの見積もりを分ける（WCT の `RowDetailsHeightEstimate`）。XylemUI は作った行を測る
+  - 詳細の中の部品へは押下だけで届く（WCT の `TabNavigation=Once`）。キーだけでは届かない
+  - 編集を始める直前に取り消せる知らせ（WCT の `BeginningEdit`）。F2 では止まるのに、Tab の行き先と読み上げは編集できるセルとして扱う
+  - 列に見えるかのシグナルを持つ（TableView の `Visibility`）。一覧から外すことと同じことを 2 つの方法で書ける
+  - 外した列の並べ替えと絞り込みを、キーで覚えて残す。見えない列で並び、絞られている理由が画面から分からない
+  - 編集中の列が外れた時、拒まれた間はその列を残す。一覧が正本という決まりとずれる
+
 ## 任意のパスの描き方（行 R5）
 
 Decision（オーナーが決定: https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8013895594 ）:
@@ -5417,6 +5462,50 @@ Rejected:
 
 ---
 
+## 予定表のタイムライン（行 SC6、Issue #2030）
+
+Decision（2026-12-26 にオーナーがセッションで、33 の問いのすべてに推奨の案を選んで決定。記録は [Issue #2030](https://github.com/YUKIKEDA/XylemUI/issues/2030) のコメントに 1 問ずつある。設計書 §13.1「予定表のタイムライン」）:
+  日・週・平日だけの週・月の 4 つを出す。1 つの予定を 2 つ以上の行に出せ、重なる予定は行を高くして積む。行はまとめて畳め、左の欄は列を分ける。ドラッグでは、つかんだ行の人だけが替わる。PageDown は行を 1 画面分、Alt+PageDown は期間を移す。
+
+Reason:
+  空きと重なりを見渡す表示なので、予定を隠さず、低くもしない。1 つの予定を何人もが持つので、触っていない人が黙って外れる動きを避けた。
+
+Rejected:
+  - 日と週だけを出す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088252726)）。休暇や客室のような長い予定の間の空きを、1 画面で見られない
+  - 1 つの予定を 1 行にだけ出す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088253995)）。2 人の打ち合わせが、1 人の行で空きに見える
+  - 行の高さを変えず、重なる予定を低くする（Syncfusion の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088254644)）。重なりが多い行で題名が読めない
+  - 行をまとめない（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088255854)）。階やチームの多いアプリで、行を探しにくい
+  - 左の欄を 1 つだけにする（Syncfusion の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088256568)）。定員や階を、名前の文字に混ぜて書くことになる
+  - 割り当ての無い予定を出さない（Syncfusion の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088256948)）。担当者を決め忘れた予定に、気づけない
+  - 行をまたぐ移動を、別に許した時だけにする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088257254)）。移せない相手は `CanChange` で断れる
+  - 担当者を横に並べる日の表示を足さない（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088257589)）。行 SC10 で足す
+  - 移した時に、参加者を落とした行の 1 人にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088352092)）。触っていない人が外れる
+  - 畳んだ行に、名前と行の数だけを出す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088352406)）。空きを知るのに、開くことになる
+  - 1 時間を 120 にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088352750)）、月の 1 日を 160 にする（Syncfusion の値。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088353120)）。題名は読めるが、1 日や 1 か月が 1 画面に入らない
+  - 終日の予定を、時刻のある予定の下に置く（Syncfusion の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088407032)）。重なりの数で帯の位置が変わる
+  - 題名を始まりと一緒に外へ出す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088407429)）。長い予定の途中で、名前の無い帯だけが見える
+  - PageDown で期間を移す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088407823)）。300 行を、キーで 1 行ずつしか動けない
+  - 行の読み上げを、名前と件数だけにする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088408178)）。画面に見える定員や階が、読み上げでは分からない
+  - 押した箱だけを選んだ見た目にする（Syncfusion の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088465379)）。選んだのは 1 つの予定である
+  - もう参加している人の行へ落とすと、つかんだ人が外れる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088465730)）。落とす行を間違えた時に、参加者が減ったことに気づきにくい
+  - 「割り当てなし」へ落とすと、全員が外れる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088466081)）。触っていない人が外れる
+  - 広い窓で右を空けておく（Syncfusion の初めの設定。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088466377)）
+  - 初めから 5 件で積むのを止める（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088473208)）。6 件目からが、押すまで見えない
+  - 期間を移すキーを Ctrl+矢印にする（Syncfusion の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088473520)）。文字の欄では、単語ごとの移動である
+  - 行の ID を、予定の `Key` と同じ型にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088473864)）。予定と部屋で ID の型が違うアプリは、どちらかを変えることになる
+  - 月で、時刻のある予定を時間どおりの幅で描く（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088601916)）。1 時間の予定が幅 1.7 になり、押せない
+  - 週の表示を、週の初めの日から見せる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088602262)）。金曜に開いても、月曜が見える
+  - 一覧に無い ID だけを持つ予定を出さない（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088602576)）。行を消した時に、予定が黙って見えなくなる
+  - 上下の矢印で、まとまりの見出しも通る（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088602938)）。マスを動く途中で、時刻の位置を見失う
+  - 行の一覧を渡さない時に、空の表示にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088603302)）。行を用意するまで、予定が見えない
+  - まとまりに入らない行を、まとまりの下に置く（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088603641)）。最後のまとまりの続きに見える
+  - 使う人が左の欄の幅を引いて変えられる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088604196)）。幅はアプリが決める
+  - 標準の入力の画面に、行を選ぶ欄を足さない（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088604601)）。使う人が 2 人目を足せない
+  - 行の長さの関数を `ItemExtentBuilder` と呼ぶ（Flutter の名前。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088620812)）。返すのは長さだけで、何も作らない
+  - 行を Row と呼ぶ（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088474224)）。担当者を横に並べる表示では、行ではなく列になる
+
+---
+
 ## 前もって作るシェーダー（行 C0、Issue #1951）
 
 Decision（2026-12-26 にオーナーが決定、[#1892 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1892#issuecomment-8072503825)。設計書 §5.2「シェーダーのコンパイル」）:
@@ -5433,7 +5522,7 @@ Rejected:
 
 ## 先頭を選ばない一覧と、何も選ばない時の中身（Issue #1975・#1976）
 
-Decision（何も選ばずに Enter を押すと結果のページを開き、そのページではどの項目も選ばないことは、[PR #1921 のオーナーの答え (4)](https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8082164568)。端の矢印は [PR #1977 の答え 1](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083286102)、「見つかりません」の行の Enter は[答え 2](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083286606)、中身を保つことは[答え 3](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083287011)、名前は[答え 4](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083287594)。設計書 §13.1「候補の一覧」の「先頭を選ばない一覧」、「検索の欄・AutoComplete・打てる ComboBox」、「NavigationView」の「何も選ばない時の中身」）:
+Decision（何も選ばずに Enter を押すと結果のページを開き、そのページではどの項目も選ばないことは、[PR #1921 のオーナーの答え (4)](https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8082164568)。端の矢印は [PR #1977 の答え 1](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083286102)、何も選ばない状態に戻った時のスクロールは [PR #1995 の答え](https://github.com/YUKIKEDA/XylemUI/pull/1995#issuecomment-8085998999)、「見つかりません」の行の Enter は[答え 2](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083286606)、中身を保つことは[答え 3](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083287011)、名前は[答え 4](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083287594)。設計書 §13.1「候補の一覧」の「先頭を選ばない一覧」、「検索の欄・AutoComplete・打てる ComboBox」、「NavigationView」の「何も選ばない時の中身」）:
   候補の一覧と AutoComplete に `SelectsFirst`（既定 `true`）を置き、`false` の一覧は矢印で選ぶまで候補を選ばない。先頭で Up、最後で Down を押すと、何も選ばない状態に戻る。何も選んでいない時の Enter は、一覧を閉じて `AutoCompleteOptions<T>.OnSubmit` に打った文字を渡す。NavigationView は、選択が null の間に `NavigationViewOptions<T, TKey>.NoSelectionContent` の中身を出し、Stack のページと同じに保つ。
 
 Reason:
@@ -5448,6 +5537,7 @@ Rejected:
   - 名前 `ChoosesFirst`。この部品では「Choose」は確定（`onChoose`）を指し、先頭を確定するように読める
   - 名前 `DisableAutoFocus`・`DisableAutoSelect`（Fluent v9 の `disableAutoFocus`、`ComboboxBase.types.ts` 39〜44 行目）。否定の bool で、フォーカスは欄から動かないので「Focus」も合わない
   - 名前 `EmptyContent`。見た目だけの部品の「空の状態」（§13.1「Primitives とテーマ」）と紛れ、項目が 0 個の時の中身にも読める
+  - 何も選ばない状態に戻った時に、一覧のスクロールの位置を保つ（Avalonia 12.1.4 の形。`Primitives/SelectingItemsControl.cs` 1230〜1236 行目の `AutoScrollToSelectedItemIfNecessary` は、選びが -1 ならスクロールしない）。最後の候補で Down を押して戻ると、一覧の末尾が見えたままになり、次の Down が選ぶ先頭の候補が見えない。WinUI の `AutoSuggestBox` は先頭の候補を `ScrollIntoView` する（`AutoSuggestBox_Partial.cpp` 2311〜2333 行目）。一番上に戻すことは[PR #1995 のオーナーの答え](https://github.com/YUKIKEDA/XylemUI/pull/1995#issuecomment-8085998999)で決定
 
 ---
 
