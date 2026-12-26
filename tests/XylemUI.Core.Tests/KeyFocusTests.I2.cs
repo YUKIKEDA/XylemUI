@@ -7,17 +7,16 @@ namespace XylemUI.Tests;
 public sealed partial class KeyFocusTests
 {
     /// <summary>
-    /// Ctrl with =, +, and the keypad's + zooms in; with -, _, and the keypad's - zooms out; with 0 and the keypad's 0 back to 1. A
-    /// box that does not zoom leaves the keys unhandled.
+    /// The secondary key (Control, or the command key on macOS) with =, +, and the keypad's + zooms in; with -, _, and the keypad's
+    /// - zooms out; with 0 and the keypad's 0 back to 1. A box that does not zoom leaves the keys unhandled.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - Two scroll containers 200 x 100 with content 1,000 high, each with a focusable leaf; the first zooms from 0.5 to 4.
     ///
     /// Steps:
-    /// - With the first leaf focused: Ctrl and =, +, the keypad's +; Ctrl and 0; Ctrl and -, _, the keypad's -; Ctrl and the keypad's
-    ///   0.
-    /// - With the second leaf focused: Ctrl and =.
+    /// - With the first leaf focused, each with the secondary key: =, +, the keypad's +; 0; -, _, the keypad's -; the keypad's 0.
+    /// - With the second leaf focused: the secondary key and =.
     ///
     /// Expected:
     /// - "1.1 1.25 1.5 1 0.9 0.8 0.75 1", each handled; the second not handled.
@@ -44,7 +43,7 @@ public sealed partial class KeyFocusTests
                         key,
                         PhysicalKey.None,
                         default,
-                        KeyModifiers.Control,
+                        OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control,
                         false,
                         TimeSpan.Zero,
                         CharWithoutModifiers: character == '\0' ? default : new Rune(character)
