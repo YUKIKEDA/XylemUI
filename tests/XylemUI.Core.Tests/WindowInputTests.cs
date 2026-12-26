@@ -816,21 +816,24 @@ public sealed class WindowInputTests(UiThreadFixture ui)
 
     /// <summary>
     /// The steady state of the pointer allocates nothing: moving in and out of a node with a hovered look (its enter, its leave, and
-    /// the frames that draw it), pressing and releasing on it (a click), and the frames' rehit; the node is a state group's mark, and
-    /// its child takes the group's hovered and pressed looks (design §11.3, scenario 2, from row P02d5).
+    /// the frames that draw it), pressing and releasing on it (a click), and the frames' rehit; the node is a state group's mark, its
+    /// child takes the group's hovered and pressed looks (design §11.3, scenario 2, from row P02d5), and a hidden button in it is
+    /// shown by the group's hovered look (row G1, design §2.13, "状態の間だけ見せる").
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A box (10, 10, 50 x 50) with a hovered background and enter, leave, and click handlers that count, marked with a state
-    ///   group's key; in it a child (30, 30, 20 x 20) with group hovered and pressed backgrounds of the key; warmed up with the
-    ///   same iterations until one allocates nothing.
+    ///   group's key; in it a child (30, 30, 20 x 20) with group hovered and pressed backgrounds of the key, and a focusable button
+    ///   (0, 30, 20 x 20), hidden, with the group hovered look <c>Visibility = Visible</c>; warmed up with the same iterations until
+    ///   one allocates nothing.
     ///
     /// Steps:
     /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: move in, run the frame asked for, press, release, move
     ///   out, run the frame.
     ///
     /// Expected:
-    /// - 0 bytes in every window; the iterations count one enter, one leave, one click, and two presents each.
+    /// - 0 bytes in every window; the iterations count one enter, one leave, one click, and two presents each; the button is
+    ///   hidden after the last move out.
     /// </remarks>
     [Fact]
     public void SteadyState_HoverPressAndRehit_AllocateNothing() =>
@@ -850,6 +853,10 @@ public sealed class WindowInputTests(UiThreadFixture ui)
             NodeHandle child = scene.Place(box, 30, 30, 20, 20);
             scene.Tree.SetGroupStyle(child, key, PseudoState.Hovered, new PaintStyle { Background = Gray });
             scene.Tree.SetGroupStyle(child, key, PseudoState.Pressed, new PaintStyle { Background = Red });
+            NodeHandle button = scene.Place(box, 0, 30, 20, 20);
+            scene.Tree.SetFocusable(button, true);
+            scene.Tree.SetVisibility(button, Visibility.Hidden);
+            scene.Tree.SetGroupStyle(button, key, PseudoState.Hovered, new PaintStyle { Visibility = Visibility.Visible });
             scene.Draw();
 
             void Iteration(int index)
@@ -874,7 +881,9 @@ public sealed class WindowInputTests(UiThreadFixture ui)
             // The helper runs 100 unmeasured iterations before the 1,000, and a window again when a background GC overlapped it.
             Assert.Equal((runs, runs, runs), (enters, leaves, clicks));
             Assert.Equal(before + (2 * runs), scene.Frames.PresentCount);
-            Assert.Equal(1, scene.Tree.Nodes.GetRef(box).Input!.GroupDependents);
+            NodeInput mark = scene.Tree.Nodes.GetRef(box).Input!;
+            Assert.Equal((2, 1), (mark.GroupDependents, mark.GroupShowDependents));
+            Assert.True(scene.Tree.Nodes.GetRef(button).Input!.Invisible);
         });
 
     /// <summary>
@@ -904,8 +913,9 @@ public sealed class WindowInputTests(UiThreadFixture ui)
     ///   most 432 (with the checked look, row B1: 224 before; with the selected look's 104 bytes, row B4, design §2.13: 328
     ///   before), and a node's input at most 128 (with the marks of Tab stops and of the focus while disabled, row B1: 112 before;
     ///   the window control's mark, row TB1, fits the padding; the state group's key, row P02d5: 120 before, its count fits the
-    ///   padding). The state looks stay at 344 with row P02d5's group looks' reference and mark: the pressed and the disabled looks
-    ///   keep their marks apart from their values. A node's group looks are at most 248. A pointer handler's entry is at most 32
+    ///   padding; the count of the group looks that set a visibility, row G1, fits the bytes six marks gave up when they were packed
+    ///   in one byte). A style keeps its 96 bytes with row G1's visibility, which fits the padding of its plain fields. The state looks stay at 344 with row P02d5's group looks' reference and mark: the pressed and the disabled looks
+    ///   keep their marks apart from their values; row G1's two marks of the looks that set a visibility fit the padding. A node's group looks are at most 248. A pointer handler's entry is at most 32
     ///   bytes: the passive mark of row TB1 fits beside its kind and phase.
     /// </remarks>
     [Fact]
