@@ -4187,7 +4187,7 @@ Rejected:
   - 入りの遅れ（Fluent v9 の presence の `delay`）を、行 B7 で足す（問い 5 の (a)）（行 B7 に使い手が無い。行 NS1 の PR が、WinUI のページの遷移を写す時に足す）
   - `ShowMotion` に影の度合いを足し、Drawer の影を 0 から `shadow64` へ動かす（問い 6 の (b)。Fluent v9 の `drawerMotions.ts` 86〜101 行目）（描く値を 1 つ増やす。違いは動きの間の影の濃さだけである）
 
-Decision（グラデーションの遷移、行 AN2、2026-12-24 にオーナーがすべて推奨のとおりに決定。[種類](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997949095)・[点の色](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7998082410)・[色の点](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997950757)・[色空間](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997952971)・[角度](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997954090)）:
+Decision（グラデーションの遷移、行 AN2、2026-12-23（UTC）にオーナーがすべて推奨のとおりに決定。[種類](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997949095)・[点の色](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7998082410)・[色の点](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997950757)・[色空間](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997952971)・[角度](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997954090)）:
   種類か色空間が違う 2 つは重ねて入れ替える。色の点は、数が同じなら順番どおりに組にして位置も動かし、違えば両方の位置を合わせて色だけを混ぜる。点の途中の色は、グラデーションの中と同じく、その色空間でアルファを掛けて混ぜる。単色どうしの遷移の混ぜ方（sRGB、アルファを掛けない）は変えない。角度は書いた数のとおりに動かす。
 
 Reason:
