@@ -1373,10 +1373,10 @@ public static Element KeepsFocusOnPress(this Element element, bool keeps = true)
 - 1 行の欄は、フォーカスを得ると全体を選ぶ。複数行の欄は選択を変えない。Flutter のデスクトップと同じである（`selectAllOnFocus`、`editable_text.dart` 1824〜1832・2115〜2125・4963〜4983 行目）。クリックで得たときは、その後のクリックの処理がキャレットを置き直す
 - **押してもフォーカスを移さない印:** `.KeepsFocusOnPress()` を付けたノードとその子孫を押すと、§7「押したときのフォーカス」はフォーカスを動かさない。押した所から祖先へたどり、各ノードでこの印を、フォーカスできるかより先に見る。フォーカスできるノードより先にこの印のノードに着けば（そのノード自身がフォーカスできても）動かさず、印の中のフォーカスできる子孫を押したときは、その子孫がフォーカスを取る。zed のボタンは、マウスの Down で `prevent_default` を呼び（`ui/src/components/button/button_like.rs` 877〜885 行目）、祖先へのフォーカスの移動を止める（`gpui/src/elements/div.rs` 2771〜2786 行目）。Avalonia は `Focusable=false` のときだけ、ボタンがフォーカスを取らない。Flutter のボタンは押してもフォーカスを取らないが、デスクトップの欄は外を押されるとフォーカスを手放す（`editable_text.dart` 6898〜6904 行目）。`Primitive.Button` の既定では付けない。Windows では、押したボタンがフォーカスを取るのがふつうの動きだからである
 
-**クリップボード:** §6.0 の `IClipboardBackend` は同期で、プレーンテキストだけを扱う。
+**クリップボード:** §6.0 の `IClipboard` を使う。同期で、文字・HTML・画像を扱う。行 PL4 の前の名前は `IClipboardBackend` で、欄が使うのは次の 3 つである。全部の宣言は §6.0「アプリから使うクリップボード」にある。
 
 ```csharp
-public interface IClipboardBackend
+public interface IClipboard
 {
     string? GetText();          // 文字が無い、または開けなければ null
     bool SetText(string text);  // 開けなければ false
@@ -1384,7 +1384,9 @@ public interface IClipboardBackend
 }
 ```
 
-書式のある文字を編集する欄（行 RT1）のために、HTML と画像を読み書きするメンバーを足す。形は §13.1「書式のある文字を編集する欄」にある。
+HTML と画像を読むメンバーと、HTML を書くメンバーは、書式のある文字を編集する欄（行 RT1、§13.1「書式のある文字を編集する欄」）のために足した（Issue #2090）。画像を書くメンバーと、アプリに渡す鍵 `Clipboard.Current` は、行 PL4 で足す。
+
+- 欄と `SelectionArea` も、行 PL4 で `Clipboard.Current` から引く（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)）。作る時に 1 回引いて持つ。鍵の無い木（窓の核を通さないテスト）では、今と同じく何もしない。アプリが木の一部に偽物を置くと、その中の欄も偽物を使う。`UiTree` の内部の口 `Clipboard` は消す。`HyperlinkButton` が `Launcher.Current` を引くのと同じ形で、道が 1 本になる
 
 - Windows は `OpenClipboard` を 1 回だけ呼び、`CF_UNICODETEXT` を読み書きする。開けなければ、やり直さずに失敗を返し、欄は何もしない。GPUI と同じ形である（`clipboard.rs` 346〜355 行目）。Avalonia は 100 ms おきに 10 回やり直してから例外を投げる（`ClipboardImpl.cs` 16〜39 行目）が、待ちながらやり直すと UI スレッドが止まる。Flutter と Avalonia の API は非同期だが、Windows のクリップボードは同期で開くので、非同期の形は要らない
 - 1 行の欄への貼り付けは、最初の改行より前だけを残す。打ち込みと IME の確定も同じで、入れる文字が改行から始まれば何も変えない（提案、Issue #1191、オーナーの確認待ち）。IME が指定した範囲（`ReplaceRange`・`Compose`）は、書記素の境界に広げず、指定のとおりに書く（決定、[PR #1710 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1710#issuecomment-7987553357)）。IME は結合文字など書記素の途中から書き直すことがあり、広げると、IME の持つ写しと欄の文字がずれる。ただし、サロゲートの組の片方だけが残る時は、組の全体に広げる（同じ決定）。広げた時は IME の写しと欄の文字がずれるので、欄の文字との違いを IME に伝える（`TextChanged`）。入れる文字が残りの片方を補う時は、組が割れないので広げない。範囲が空で組の途中にある時は、組を消さずに、組の前に入れる。編集の後のキャレットは、書記素の境界に置く。Avalonia と同じ形である（`TextBox.cs` 1257〜1279 行目）。Flutter は `\n` を取り除くだけなので（`editable_text.dart` 967〜972 行目、`services/text_formatter.dart` 425 行目）、2 行が間に何も挟まずにつながる
@@ -1485,7 +1487,7 @@ public static Element Unselectable(this Element element);   // 子孫の文字�
 
 **選択が消える時:** ウィンドウの中で、領域がフォーカスを失ったときに消す。別のウィンドウへ移っただけなら残す。Flutter と同じである（`selectable_region.dart` 526〜542 行目）。フォーカスを取る別の部品を押すと消え、何も無い所を押しても、フォーカスは動かないので残る。Avalonia もフォーカスを失うと消し（`SelectableTextBlock.cs` 180〜191 行目）、zed は外を押すと消してフォーカスを失っても残す（`markdown.rs` 2414〜2418 行目）。
 
-**コピー:** 選んだ範囲の文字を、葉ごとに切り出し、葉と葉の間に改行（`\n`）を 1 つ入れてつなぐ。葉の中の改行はそのまま残す。インラインオブジェクトの空き（§4.8）の文字は入れない。zed も段落を改行 1 つでつなぐ（`markdown.rs` 5062〜5094 行目）。Flutter は区切りを入れない（`selectable_region.dart` 2829〜2842 行目）ので、Todo の見出しの「todos: 3」と「left: 3」が 1 語につながる。クリップボードは §4.9 の `IClipboardBackend` を使う。
+**コピー:** 選んだ範囲の文字を、葉ごとに切り出し、葉と葉の間に改行（`\n`）を 1 つ入れてつなぐ。葉の中の改行はそのまま残す。インラインオブジェクトの空き（§4.8）の文字は入れない。zed も段落を改行 1 つでつなぐ（`markdown.rs` 5062〜5094 行目）。Flutter は区切りを入れない（`selectable_region.dart` 2829〜2842 行目）ので、Todo の見出しの「todos: 3」と「left: 3」が 1 語につながる。クリップボードは §4.9 の `IClipboard` を使う。
 
 **描き方:** 文字の葉（Core）が、選択の範囲（葉の文字の中の始まりと終わり）を持つ。描く段は、その範囲の行ごとの矩形を文字の後ろに塗り、選んだ文字を選択の文字の色で描く。範囲の変更は描画だけの変更（`ChangeKind.Color`）で、レイアウトをやり直さない。Flutter（`rendering/paragraph.dart` 1043〜1054 行目、3625〜3641 行目）も zed（`markdown.rs` 4400〜4415 行目）も、文字を描く部品が自分の選択を、文字より先に塗る。
 
