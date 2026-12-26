@@ -225,6 +225,8 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public void Quit(int exitCode) { }
 
+        public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => throw new NotSupportedException();
+
         public void Post(Action callback) => _posted.Enqueue(callback);
 
         public void RunPosted()
