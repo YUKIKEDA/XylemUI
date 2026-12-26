@@ -166,7 +166,7 @@ internal sealed class ForSpliceBlock<T, TKey> : IListSpliceListener
         {
             foreach (Row row in _gone.Values)
             {
-                _tree.Focus.Lose(row.Node);
+                _tree.WindowOf(row.Node).Focus.Lose(row.Node);
             }
 
             foreach (Row row in _gone.Values)

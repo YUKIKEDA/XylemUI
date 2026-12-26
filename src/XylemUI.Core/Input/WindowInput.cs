@@ -69,15 +69,16 @@ internal sealed partial class WindowInput
     /// Initializes a new instance of the <see cref="WindowInput"/> class, and has <paramref name="frames"/> call
     /// <see cref="Rehit"/> after each frame that builds the display list.
     /// </summary>
-    /// <param name="tree">The window's tree.</param>
+    /// <param name="window">The window.</param>
     /// <param name="frames">The window's frames, whose last display list the hit tests read.</param>
     /// <param name="platform">The window, which captures the pointer and shows the cursor.</param>
-    public WindowInput(WindowFrames frames, IPointerPlatform platform)
+    public WindowInput(UiWindow window, WindowFrames frames, IPointerPlatform platform)
     {
+        ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(platform);
-        _window = frames.Window;
-        _tree = _window.Tree;
+        _window = window;
+        _tree = window.Tree;
         _frames = frames;
         _platform = platform;
         frames.Input = this;
@@ -88,6 +89,16 @@ internal sealed partial class WindowInput
         _window.Focus.KeyCaptureChanged = ForgetKeys;
         _window.Actions.FallbackCan = CanRunCoreAction;
     }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="WindowInput"/> class for the only window of a tree: the tests and the benchmarks
+    /// make a tree and not a window.
+    /// </summary>
+    /// <param name="tree">The window's tree.</param>
+    /// <param name="frames">The window's frames, whose last display list the hit tests read.</param>
+    /// <param name="platform">The window, which captures the pointer and shows the cursor.</param>
+    public WindowInput(UiTree tree, WindowFrames frames, IPointerPlatform platform)
+        : this(tree?.MainWindow!, frames, platform) { }
 
     /// <summary>
     /// Gets the window.

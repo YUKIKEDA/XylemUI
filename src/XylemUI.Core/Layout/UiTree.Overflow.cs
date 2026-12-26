@@ -260,7 +260,10 @@ internal sealed partial class UiTree
             left.Clear();
             if (orderChanged)
             {
-                Actions.OrderChanged();
+                foreach (UiWindow window in _windows)
+                {
+                    window.Actions.OrderChanged();
+                }
             }
         }
         finally
@@ -329,7 +332,8 @@ internal sealed partial class UiTree
     // the child loses it.
     private void MoveFocusOutOfHidden(NodeHandle row)
     {
-        NodeHandle focused = Focus.Focused;
+        FocusManager focus = WindowOf(row).Focus;
+        NodeHandle focused = focus.Focused;
         if (!Nodes.IsAlive(focused))
         {
             return;
@@ -351,7 +355,7 @@ internal sealed partial class UiTree
             for (NodeHandle c = Nodes.GetRef(row).FirstChild; !c.IsNone; c = Nodes.GetRef(c).NextSibling)
             {
                 ref UiNode button = ref Nodes.GetRef(c);
-                if (button.IsOverflowButton && !button.HidesSubtree && (Focus.Focus(c) || Focus.FocusFirstIn(c) || Focus.FocusAnyIn(c)))
+                if (button.IsOverflowButton && !button.HidesSubtree && (focus.Focus(c) || focus.FocusFirstIn(c) || focus.FocusAnyIn(c)))
                 {
                     return;
                 }
@@ -362,7 +366,7 @@ internal sealed partial class UiTree
             for (NodeHandle c = Nodes.GetRef(row).FirstChild; !c.IsNone; c = Nodes.GetRef(c).NextSibling)
             {
                 ref UiNode item = ref Nodes.GetRef(c);
-                if (!item.IsOverflowButton && !item.HidesSubtree && (Focus.Focus(c) || Focus.FocusFirstIn(c) || Focus.FocusAnyIn(c)))
+                if (!item.IsOverflowButton && !item.HidesSubtree && (focus.Focus(c) || focus.FocusFirstIn(c) || focus.FocusAnyIn(c)))
                 {
                     return;
                 }
@@ -389,7 +393,7 @@ internal sealed partial class UiTree
                     break;
                 }
 
-                if (Focus.Focus(last) || Focus.FocusFirstIn(last) || Focus.FocusAnyIn(last))
+                if (focus.Focus(last) || focus.FocusFirstIn(last) || focus.FocusAnyIn(last))
                 {
                     return;
                 }
@@ -398,7 +402,7 @@ internal sealed partial class UiTree
             }
         }
 
-        Focus.Lose(child);
+        focus.Lose(child);
     }
 
     // Takes the box's state away when the state moves to another box.
@@ -423,9 +427,9 @@ internal sealed partial class UiTree
             c.OverflowHidden = false;
         }
 
-        if (AccessibilityActive)
+        if (WindowOf(in n).MadeAccessibility is { IsActive: true } accessibility)
         {
-            Accessibility.MarkChildren(node);
+            accessibility.MarkChildren(node);
         }
 
         Invalidation.MarkStages(this, node, DirtyFlags.Layout);

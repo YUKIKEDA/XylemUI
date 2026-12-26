@@ -30,18 +30,19 @@ internal static partial class LayoutEngine
     public const int MaxLayoutIterations = 100;
 
     /// <summary>
-    /// Lays out every layout root, shallowest first, until no request is left. A root that an earlier root's layout already
+    /// Lays out every layout root of a window, shallowest first, until no request is left. A root that an earlier root's layout already
     /// cleaned is skipped; a node marked during the pass is laid out in the next cycle.
     /// </summary>
-    /// <param name="tree">The tree whose layout roots are laid out.</param>
-    public static void RunLayoutPass(UiTree tree)
+    /// <param name="window">The window whose layout roots are laid out.</param>
+    public static void RunLayoutPass(UiWindow window)
     {
         UiThread.VerifyAccess();
+        UiTree tree = window.Tree;
         ReactiveRuntime.EnterLayout();
         try
         {
             int iterations = 0;
-            while (tree.LayoutRoots.Count > 0)
+            while (window.LayoutRoots.Count > 0)
             {
                 if (++iterations > MaxLayoutIterations)
                 {
@@ -51,7 +52,7 @@ internal static partial class LayoutEngine
                 }
 
                 using Arena<UiNode>.AllocationForbidden noAllocation = tree.Nodes.ForbidAllocation();
-                List<LayoutRequest> current = tree.TakeLayoutRoots();
+                List<LayoutRequest> current = window.TakeLayoutRoots();
                 if (current.Count > 1)
                 {
                     current.Sort(tree.ShallowestFirst);
@@ -65,13 +66,13 @@ internal static partial class LayoutEngine
                     if (((dirty.SelfDirty | dirty.SubtreeDirty) & DirtyFlags.Layout) != 0 && IsInHiddenSubtree(tree, request.Node))
                     {
                         HideSubtree(tree, request.Node);
-                        int hidden = tree.FindContentSnapshot(request.Node);
+                        int hidden = window.FindContentSnapshot(request.Node);
                         if (hidden >= 0)
                         {
                             // A box that hides the children that do not fit measures the ones it hid too: under no hidden style, a
                             // new content goes on to the parent, whose layout decides again (design §13.1, "The overflow").
-                            DirtyFlags flags = tree.ContentSnapshots[hidden].Flags;
-                            tree.RemoveContentSnapshotAt(hidden);
+                            DirtyFlags flags = window.ContentSnapshots[hidden].Flags;
+                            window.RemoveContentSnapshotAt(hidden);
                             if (!IsInStyleHiddenSubtree(tree, request.Node))
                             {
                                 Invalidation.MarkPath(tree, tree.Nodes.GetRef(request.Node).Parent, flags);
@@ -86,11 +87,11 @@ internal static partial class LayoutEngine
                         // An ancestor laid the leaf out with its new content first. The parent's layout read the new values,
                         // but its measurements may still hold ones of the old content, which an ancestor read in this pass
                         // (the random test found it): the path from the parent is marked, as MarkDirty marks it.
-                        int snapshot = tree.FindContentSnapshot(request.Node);
+                        int snapshot = window.FindContentSnapshot(request.Node);
                         if (snapshot >= 0)
                         {
-                            DirtyFlags flags = tree.ContentSnapshots[snapshot].Flags;
-                            tree.RemoveContentSnapshotAt(snapshot);
+                            DirtyFlags flags = window.ContentSnapshots[snapshot].Flags;
+                            window.RemoveContentSnapshotAt(snapshot);
                             Invalidation.MarkPath(tree, tree.Nodes.GetRef(request.Node).Parent, flags);
                         }
 
@@ -132,12 +133,12 @@ internal static partial class LayoutEngine
                     catch (LeafMeasureException failure)
                     {
                         ReportLeafFailure(tree, failure);
-                        tree.DeferRequest(request);
+                        window.DeferRequest(request);
                     }
                     catch (Exception exception) when (exception is not InvariantViolationException)
                     {
                         ErrorReporting.Report(exception, ExceptionSource.Layout, null, tree, request.Node);
-                        tree.DeferRequest(request);
+                        window.DeferRequest(request);
                     }
                     finally
                     {
@@ -151,9 +152,15 @@ internal static partial class LayoutEngine
         finally
         {
             ReactiveRuntime.ExitLayout();
-            tree.RestoreDeferredRequests();
+            window.RestoreDeferredRequests();
         }
     }
+
+    /// <summary>
+    /// Lays out the only window of a tree, as the tests, the benchmarks, and the parts that lay their own tree out do.
+    /// </summary>
+    /// <param name="tree">The tree.</param>
+    public static void RunLayoutPass(UiTree tree) => RunLayoutPass(tree.MainWindow);
 
     // A layout root's subtree changed, and the layout stopped at the root: the remembered overflow of its ancestors is stale up to
     // the first scroll container above it, which gives its parent only its border box and keeps its own mark (design §3.4.1).
@@ -845,9 +852,9 @@ internal static partial class LayoutEngine
     // boundary, which stops the change (design §2.4, DescendantLayoutVersion).
     private static void OnRectChanged(UiTree tree, NodeHandle handle)
     {
-        if (tree.AccessibilityActive)
+        if (tree.WindowOf(handle).MadeAccessibility is { IsActive: true } accessibility)
         {
-            tree.Accessibility.Mark(handle);
+            accessibility.Mark(handle);
         }
 
         ref UiNode node = ref tree.Nodes.GetRef(handle);

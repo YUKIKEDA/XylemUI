@@ -41,7 +41,7 @@ internal sealed class WindowImageCache
     /// calling thread, which later changes of them reach.
     /// </summary>
     /// <param name="images">The window's images, which the cache adds to and releases from.</param>
-    /// <param name="tree">The window's tree, whose frame clock and timers the animated images play on.</param>
+    /// <param name="window">The window, whose frame clock and timers the animated images play on.</param>
     public WindowImageCache(TextureCache images, UiWindow window)
     {
         _images = images;

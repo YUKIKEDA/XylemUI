@@ -187,8 +187,8 @@ internal sealed class WindowCore : IDisposable
 
         // A Mica window clears with transparency, so the OS's material shows behind the tree (design §6.0.2, "色").
         Color clear = window.UsesMica ? default : background;
-        Frames = new WindowFrames(Tree, RootNode, window.Target, atlas, scheduler, clear, window.TextRendering, time);
-        Input = new WindowInput(Tree, Frames, window.Pointer);
+        Frames = new WindowFrames(Tree.MainWindow, RootNode, window.Target, atlas, scheduler, clear, window.TextRendering, time);
+        Input = new WindowInput(Tree.MainWindow, Frames, window.Pointer);
         _scheduler = scheduler;
 
         // The values now: a window shown, minimized, or activated before there were frames and input told nobody, and its later

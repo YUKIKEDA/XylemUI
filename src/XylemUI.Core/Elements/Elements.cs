@@ -466,14 +466,15 @@ public static class Elements
         }
 
         // A move a focus handler asks for waits until the children kept are back in the tree.
-        tree.Focus.HoldMoves();
+        FocusManager focus = tree.WindowOf(node).Focus;
+        focus.HoldMoves();
         try
         {
             for (child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
             {
                 if (ranges?.HasInline(child) != true)
                 {
-                    tree.Focus.Lose(child);
+                    focus.Lose(child);
                 }
             }
 
@@ -487,7 +488,7 @@ public static class Elements
         }
         finally
         {
-            tree.Focus.ReleaseMoves();
+            focus.ReleaseMoves();
         }
     }
 

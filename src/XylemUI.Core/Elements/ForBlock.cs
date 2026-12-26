@@ -92,14 +92,15 @@ internal sealed class ForBlock<T, TKey>
     {
         Computation? running = ReactiveRuntime.Current;
         ReactiveRuntime.Current = null;
-        _tree.Focus.HoldMoves();
+        FocusManager focus = _tree.WindowOf(_container).Focus;
+        focus.HoldMoves();
         try
         {
             Reconcile(items);
         }
         finally
         {
-            _tree.Focus.ReleaseMoves();
+            focus.ReleaseMoves();
             ReactiveRuntime.Current = running;
         }
     }
@@ -403,7 +404,7 @@ internal sealed class ForBlock<T, TKey>
     private void Remove(int old, NodeHandle previous)
     {
         NodeHandle node = _now.Nodes[old];
-        _tree.Focus.Lose(node);
+        _tree.WindowOf(node).Focus.Lose(node);
         _tree.DetachAfter(_container, previous, node);
         _removed[_removedCount++] = old;
     }

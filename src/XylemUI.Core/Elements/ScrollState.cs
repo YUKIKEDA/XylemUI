@@ -178,7 +178,7 @@ public sealed class ScrollState : IScrollable
     {
         if (Tree is { } tree && tree.Nodes.IsAlive(Node))
         {
-            tree.Focus.YieldReveal(Node);
+            tree.WindowOf(Node).Focus.YieldReveal(Node);
         }
     }
 

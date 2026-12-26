@@ -44,9 +44,9 @@ internal static class Invalidation
         DirtyFlags flags = FlagsFor(kind);
 
         // A text leaf's new content may take the fast path below, which marks no path: the accessibility tree is marked here too.
-        if ((flags & AccessibilityFlags) != 0 && tree.AccessibilityActive)
+        if ((flags & AccessibilityFlags) != 0 && tree.WindowOf(node).MadeAccessibility is { IsActive: true } accessibility)
         {
-            tree.Accessibility.Mark(node);
+            accessibility.Mark(node);
         }
 
         // A change the layout reads may make the node measure differently: its next failure is reported again, even while it is
@@ -84,13 +84,14 @@ internal static class Invalidation
         if (((node.Dirty.SelfDirty | node.Dirty.SubtreeDirty) & DirtyFlags.Layout) != 0)
         {
             // A second change before the pass compares with the values of the last layout, kept at the first.
-            int index = tree.FindContentSnapshot(handle);
+            UiWindow window = tree.WindowOf(in node);
+            int index = window.FindContentSnapshot(handle);
             if (index < 0)
             {
                 return false;
             }
 
-            CollectionsMarshal.AsSpan(tree.ContentSnapshots)[index].Flags |= flags;
+            CollectionsMarshal.AsSpan(window.ContentSnapshots)[index].Flags |= flags;
             MarkSelfForPaint(tree, handle, ref node, flags);
             node.Dirty.SubtreeDirty |= flags;
 
@@ -117,16 +118,17 @@ internal static class Invalidation
             return false;
         }
 
-        tree.AddContentSnapshot(
-            new ContentSnapshot
-            {
-                Node = handle,
-                Flags = flags,
-                Size = new Size(node.Layout.Rect.Width, node.Layout.Rect.Height),
-                FirstBaseline = node.Layout.FirstBaseline,
-                Measures = measures,
-            }
-        );
+        tree.WindowOf(in node)
+            .AddContentSnapshot(
+                new ContentSnapshot
+                {
+                    Node = handle,
+                    Flags = flags,
+                    Size = new Size(node.Layout.Rect.Width, node.Layout.Rect.Height),
+                    FirstBaseline = node.Layout.FirstBaseline,
+                    Measures = measures,
+                }
+            );
         MarkSelfForPaint(tree, handle, ref node, flags);
         node.Dirty.SubtreeDirty |= flags;
         node.Dirty.Epoch++;
@@ -149,9 +151,9 @@ internal static class Invalidation
         // A change of the tree, a style, or a text may change the accessibility tree once it is made (design §4.4.1). A change of the
         // look alone (a hover's color) does not: marked, it would write the parent's node again and take again its part of the
         // parent's children.
-        if ((flags & AccessibilityFlags) != 0 && tree.AccessibilityActive)
+        if ((flags & AccessibilityFlags) != 0 && tree.WindowOf(origin).MadeAccessibility is { IsActive: true } accessibility)
         {
-            tree.Accessibility.Mark(origin);
+            accessibility.Mark(origin);
         }
 
         MarkStages(tree, origin, flags);
@@ -167,9 +169,9 @@ internal static class Invalidation
     public static void MarkChildrenChanged(UiTree tree, NodeHandle parent)
     {
         tree.NoteTrimmedSubtreeChanged();
-        if (tree.AccessibilityActive)
+        if (tree.WindowOf(parent).MadeAccessibility is { IsActive: true } accessibility)
         {
-            tree.Accessibility.MarkChildren(parent);
+            accessibility.MarkChildren(parent);
         }
 
         MarkStages(tree, parent, DirtyFlags.Layout);
@@ -218,12 +220,13 @@ internal static class Invalidation
 
         // A box with no request of its own (its boundary is an ancestor) has nothing to raise: the list is searched only for a box
         // whose mark says it holds one, which it holds once (Issue #1558, PR #1571's review).
-        if (!tree.Nodes.GetRef(box).Dirty.LayoutQueued)
+        ref UiNode node = ref tree.Nodes.GetRef(box);
+        if (!node.Dirty.LayoutQueued)
         {
             return;
         }
 
-        Span<LayoutRequest> roots = CollectionsMarshal.AsSpan(tree.LayoutRoots);
+        Span<LayoutRequest> roots = CollectionsMarshal.AsSpan(tree.WindowOf(in node).LayoutRoots);
         for (int i = 0; i < roots.Length; i++)
         {
             ref LayoutRequest request = ref roots[i];
@@ -246,8 +249,9 @@ internal static class Invalidation
     {
         if ((node.Dirty.SelfDirty & ~DirtyFlags.Layout) == 0)
         {
-            tree.PaintUpdates.Add(handle);
-            tree.NoteWork();
+            UiWindow window = tree.WindowOf(in node);
+            window.PaintUpdates.Add(handle);
+            window.NoteWork();
         }
 
         node.Dirty.SelfDirty |= flags;
@@ -289,15 +293,24 @@ internal static class Invalidation
     /// <summary>
     /// Lays out the window's root at the size the operating system gave it (design §2.4.1).
     /// </summary>
-    /// <param name="tree">The tree that holds <paramref name="root"/>.</param>
-    /// <param name="root">The live node to make the tree's root.</param>
+    /// <param name="window">The window.</param>
+    /// <param name="root">The live node to make the window's root.</param>
     /// <param name="size">The window's client size.</param>
-    public static void NotifyWindowResized(UiTree tree, NodeHandle root, Size size)
+    public static void NotifyWindowResized(UiWindow window, NodeHandle root, Size size)
     {
-        tree.SetRoot(root);
+        UiTree tree = window.Tree;
+        tree.SetRoot(window, root);
         MarkDirty(tree, root, DirtyFlags.Layout);
         OverwriteLayoutRequest(tree, root, LayoutInput.Exact(size), LayoutReason.WindowResize);
     }
+
+    /// <summary>
+    /// Lays out the root of the only window of a tree at a size, as the tests and the benchmarks do.
+    /// </summary>
+    /// <param name="tree">The tree that holds <paramref name="root"/>.</param>
+    /// <param name="root">The live node to make the window's root.</param>
+    /// <param name="size">The window's client size.</param>
+    public static void NotifyWindowResized(UiTree tree, NodeHandle root, Size size) => NotifyWindowResized(tree.MainWindow, root, size);
 
     /// <summary>
     /// Lays out a popup's root at the window's size (design §7.3, "The v0.2 form"): a render root of the tree, with the window's
@@ -322,7 +335,7 @@ internal static class Invalidation
     /// <param name="viewport">The space the root is laid out in.</param>
     internal static void NotifyViewport(UiTree tree, NodeHandle root, AvailableSize viewport)
     {
-        tree.SetRoot(root);
+        tree.SetRoot(tree.MainWindow, root);
         MarkDirty(tree, root, DirtyFlags.Layout);
         OverwriteLayoutRequest(tree, root, LayoutEngine.RootInput(tree.Nodes.GetRef(root).Layout.Style, viewport), LayoutReason.WindowResize);
     }
@@ -370,36 +383,40 @@ internal static class Invalidation
     // list, which made the setter of many leaves' style quadratic in the leaves (Issue #1558).
     private static void EnqueueLayoutRoot(UiTree tree, NodeHandle node)
     {
-        tree.LayoutRequestsMade++;
-        if (!tree.Nodes.GetRef(node).Dirty.LayoutQueued)
+        ref UiNode n = ref tree.Nodes.GetRef(node);
+        UiWindow window = tree.WindowOf(in n);
+        window.LayoutRequestsMade++;
+        if (!n.Dirty.LayoutQueued)
         {
-            AddLayoutRoot(tree, new LayoutRequest { Node = node, Reason = LayoutReason.IntrinsicSizeChanged });
+            AddLayoutRoot(window, ref n, new LayoutRequest { Node = node, Reason = LayoutReason.IntrinsicSizeChanged });
         }
     }
 
     // Adds a request for a node the layout roots hold none for, and marks the node as having one.
-    private static void AddLayoutRoot(UiTree tree, LayoutRequest request)
+    private static void AddLayoutRoot(UiWindow window, ref UiNode node, LayoutRequest request)
     {
-        tree.LayoutRoots.Add(request);
-        tree.Nodes.GetRef(request.Node).Dirty.LayoutQueued = true;
-        tree.NoteWork();
+        window.LayoutRoots.Add(request);
+        node.Dirty.LayoutQueued = true;
+        window.NoteWork();
     }
 
     /// <summary>
     /// Puts a request back after its layout threw. When the node has a request already (made during the pass), the stronger
     /// reason wins with its constraint, the rule of a window resize over a content change; otherwise the request is added.
     /// </summary>
-    /// <param name="tree">The tree whose layout roots take the request.</param>
+    /// <param name="tree">The tree that holds the request's node, whose window takes it.</param>
     /// <param name="request">The request whose layout threw.</param>
     internal static void RestoreRequest(UiTree tree, LayoutRequest request)
     {
-        if (!tree.Nodes.GetRef(request.Node).Dirty.LayoutQueued)
+        ref UiNode node = ref tree.Nodes.GetRef(request.Node);
+        UiWindow window = tree.WindowOf(in node);
+        if (!node.Dirty.LayoutQueued)
         {
-            AddLayoutRoot(tree, request);
+            AddLayoutRoot(window, ref node, request);
             return;
         }
 
-        Span<LayoutRequest> roots = CollectionsMarshal.AsSpan(tree.LayoutRoots);
+        Span<LayoutRequest> roots = CollectionsMarshal.AsSpan(window.LayoutRoots);
         for (int i = 0; i < roots.Length; i++)
         {
             ref LayoutRequest existing = ref roots[i];
@@ -419,11 +436,14 @@ internal static class Invalidation
 
     private static void OverwriteLayoutRequest(UiTree tree, NodeHandle node, LayoutInput input, LayoutReason reason)
     {
-        tree.LayoutRequestsMade++;
-        if (!tree.Nodes.GetRef(node).Dirty.LayoutQueued)
+        ref UiNode n = ref tree.Nodes.GetRef(node);
+        UiWindow window = tree.WindowOf(in n);
+        window.LayoutRequestsMade++;
+        if (!n.Dirty.LayoutQueued)
         {
             AddLayoutRoot(
-                tree,
+                window,
+                ref n,
                 new LayoutRequest
                 {
                     Node = node,
@@ -434,7 +454,7 @@ internal static class Invalidation
             return;
         }
 
-        Span<LayoutRequest> roots = CollectionsMarshal.AsSpan(tree.LayoutRoots);
+        Span<LayoutRequest> roots = CollectionsMarshal.AsSpan(window.LayoutRoots);
         for (int i = 0; i < roots.Length; i++)
         {
             ref LayoutRequest r = ref roots[i];

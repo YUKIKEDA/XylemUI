@@ -203,7 +203,7 @@ internal sealed class OverlayPopupHost(UiWindow window) : IPopupHost
         // Whether popup::Dismiss can run may be another answer now (HasFront), here and where a popup starts to leave.
         window.Actions.PopupsChanged();
 
-        _tree.AttachRoot(root);
+        _tree.AttachRoot(window, root);
         Rect laid = window.Root.IsNone ? default : _tree.Nodes.GetRef(window.Root).Layout.Rect;
         Resize(popup, _window ?? new Size(laid.Width, laid.Height));
         if (options.IsStandard)

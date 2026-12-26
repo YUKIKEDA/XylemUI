@@ -2563,7 +2563,8 @@ internal sealed class AccessibilityTree(UiWindow window)
 
     // A watch of a node's active descendant, made once. Its lambda is in a method of its own: in SyncActive, the closure of the
     // relations would be made at each call, for each node made again, also one with no active descendant.
-    private AccessibilityWatch MakeActiveWatch(NodeHandle holder, AccessibilityRelations relations) => new(_tree, holder, () => ReadActive(relations));
+    private AccessibilityWatch MakeActiveWatch(NodeHandle holder, AccessibilityRelations relations) =>
+        new(_tree, holder, () => ReadActive(relations));
 
     // Keeps the node an active descendant names in the reverse table, as the other relations' nodes are, so that its node being made
     // or taken away makes the holder's node again; the node it named before leaves the table unless another relation names it.

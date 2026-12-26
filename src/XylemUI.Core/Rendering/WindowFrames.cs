@@ -98,8 +98,8 @@ internal sealed partial class WindowFrames
     /// Initializes a new instance of the <see cref="WindowFrames"/> class, and asks the scheduler for a frame whenever the tree
     /// queues work.
     /// </summary>
-    /// <param name="tree">The window's tree.</param>
-    /// <param name="root">The tree's root, which takes the window's size.</param>
+    /// <param name="window">The window.</param>
+    /// <param name="root">The window's root, which takes the window's size.</param>
     /// <param name="target">What the frames draw on.</param>
     /// <param name="atlas">The glyph atlas the target draws glyphs from.</param>
     /// <param name="scheduler">The frame scheduler of the UI thread.</param>
@@ -108,7 +108,7 @@ internal sealed partial class WindowFrames
     /// <param name="time">The clock a frame reads its time from (design §2.11, "The frame's time"); the system's when not given.</param>
     /// <exception cref="ArgumentException"><paramref name="textRendering"/> is bilevel with ClearType coverage.</exception>
     public WindowFrames(
-        UiTree tree,
+        UiWindow window,
         NodeHandle root,
         IRenderTarget target,
         GlyphAtlas atlas,
@@ -118,11 +118,12 @@ internal sealed partial class WindowFrames
         TimeProvider? time = null
     )
     {
-        ArgumentNullException.ThrowIfNull(tree);
+        ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(atlas);
         ArgumentNullException.ThrowIfNull(scheduler);
-        _tree = tree;
+        _window = window;
+        _tree = window.Tree;
         _root = root;
         _target = target;
         _atlas = atlas;
@@ -135,6 +136,31 @@ internal sealed partial class WindowFrames
         _building = _list;
         _window.FrameNeeded = RequestFrame;
     }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="WindowFrames"/> class for the only window of a tree: the tests and the benchmarks
+    /// make a tree and not a window.
+    /// </summary>
+    /// <param name="tree">The window's tree.</param>
+    /// <param name="root">The window's root, which takes the window's size.</param>
+    /// <param name="target">What the frames draw on.</param>
+    /// <param name="atlas">The glyph atlas the target draws glyphs from.</param>
+    /// <param name="scheduler">The frame scheduler of the UI thread.</param>
+    /// <param name="clearColor">The color behind the tree.</param>
+    /// <param name="textRendering">How the window draws text; the OS's defaults when not given.</param>
+    /// <param name="time">The clock a frame reads its time from; the system's when not given.</param>
+    /// <exception cref="ArgumentException"><paramref name="textRendering"/> is bilevel with ClearType coverage.</exception>
+    public WindowFrames(
+        UiTree tree,
+        NodeHandle root,
+        IRenderTarget target,
+        GlyphAtlas atlas,
+        IFrameScheduler scheduler,
+        Color clearColor,
+        TextRenderingParameters? textRendering = null,
+        TimeProvider? time = null
+    )
+        : this(tree?.MainWindow!, root, target, atlas, scheduler, clearColor, textRendering, time) { }
 
     /// <summary>
     /// Gets the color behind the tree; <see cref="SetClearColor"/> replaces it.
@@ -174,6 +200,11 @@ internal sealed partial class WindowFrames
     /// Gets or sets what runs once after the next frame of the window: a host shows a window whose first frame had to wait.
     /// </summary>
     internal Action? AfterFrame { get; set; }
+
+    /// <summary>
+    /// Gets the window.
+    /// </summary>
+    internal UiWindow Window => _window;
 
     /// <summary>
     /// Gets the window's tree.
@@ -404,7 +435,14 @@ internal sealed partial class WindowFrames
         {
             if (_tree.Nodes.IsAlive(node))
             {
-                _tree.Nodes.GetRef(node).Dirty.SelfDirty &= DirtyFlags.Layout;
+                ref DirtyState dirty = ref _tree.Nodes.GetRef(node).Dirty;
+                if (dirty.Window != _window.Number)
+                {
+                    // Another window took it since (UiWindow.TakeNode), and draws it.
+                    continue;
+                }
+
+                dirty.SelfDirty &= DirtyFlags.Layout;
                 if (!main)
                 {
                     main = NoteRootToBuild(node);
@@ -467,7 +505,7 @@ internal sealed partial class WindowFrames
     {
         _scale = scale;
         _window.Scale = scale;
-        Invalidation.NotifyWindowResized(_tree, _root, size);
+        Invalidation.NotifyWindowResized(_window, _root, size);
         _window.Popups.ResizeAll(size);
     }
 
@@ -573,14 +611,14 @@ internal sealed partial class WindowFrames
         _ = _tree.Materialize(0);
         bool layout = _window.LayoutRoots.Count > 0;
         mainLayout |= layout && (!popups || NoteLayoutRoots());
-        LayoutEngine.RunLayoutPass(_tree);
+        LayoutEngine.RunLayoutPass(_window);
 
         // Rows shorter than their estimate may leave a list's range unfilled: the list makes more and lays its box out again, in
         // this frame (design §3.4, "The frame's stages"). Each round makes twice as many more rows as the one before. A box whose
         // length the pass took from its content's, which its measured rows changed, is laid out again from its parent too.
         for (int round = 1; round <= MaxMaterializationRounds && _tree.Materialize(round); round++)
         {
-            LayoutEngine.RunLayoutPass(_tree);
+            LayoutEngine.RunLayoutPass(_window);
             MaterializationRounds++;
         }
 

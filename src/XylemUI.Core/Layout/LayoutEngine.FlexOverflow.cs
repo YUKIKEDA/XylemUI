@@ -64,9 +64,9 @@ internal static partial class LayoutEngine
                 }
 
                 // The children's nodes of the accessibility tree are made again before the frame is drawn (design §4.4.1).
-                if (changed && tree.AccessibilityActive)
+                if (changed && tree.WindowOf(container).MadeAccessibility is { IsActive: true } accessibility)
                 {
-                    tree.Accessibility.MarkChildren(container);
+                    accessibility.MarkChildren(container);
                 }
 
                 tree.NoteOverflowLayout(container, hidden, changed);

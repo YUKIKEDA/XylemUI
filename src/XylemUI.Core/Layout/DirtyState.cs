@@ -1,7 +1,7 @@
 namespace XylemUI;
 
 /// <summary>
-/// What a node and its subtree need again (design §2.4.1).
+/// What a node and its subtree need again (design §2.4.1), and the window that does it.
 /// </summary>
 internal struct DirtyState
 {
@@ -21,6 +21,12 @@ internal struct DirtyState
     /// <see cref="Epoch"/>.
     /// </summary>
     public bool LayoutQueued;
+
+    /// <summary>
+    /// The number of the node's window in the tree (<see cref="UiTree.WindowOf(in UiNode)"/>): the queues, the focus, and the popups a
+    /// change of the node goes to. It fits the padding before <see cref="Epoch"/>, beside the flags that every mark reads.
+    /// </summary>
+    public ushort Window;
 
     /// <summary>
     /// Advanced each time the node is marked. A layout that started at another epoch leaves the flags for the next cycle.
