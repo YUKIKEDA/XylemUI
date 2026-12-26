@@ -2605,9 +2605,9 @@ Chromium と同じく、CSS Text 4 の字の種類で分ける（`han_kerning.cc
 
 詰めと空きは、折り返しの前に決まり、行の幅 $w_i$ に入る。両端揃え（§4.12「両端揃え」）は、その後の余りを、今の決まりのとおり広げる所に等しく配る。和文と欧文の間を先に広げる JLREQ §3.8.4 の順は取らない。行の終わりで半分にした約物の後は、行の最後なので広げない。
 
-#### 公開の口（提案（オーナーの確認待ち））
+#### 公開の口（決定（[名前](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8088015813)））
 
-設定する所は決めた。要素ごとに付け、中の要素へ受け継ぐ（設定する所の決定）。詰めと空きを 1 つの値で持つ。名前と形は次の案で、オーナーの確認を待つ。
+要素ごとに付け、中の要素へ受け継ぐ（設定する所の決定）。詰めと空きを、1 つの値 `TextSpacing` で持つ（名前の決定）。
 
 ```csharp
 [Flags]
@@ -2623,11 +2623,9 @@ public enum TextSpacing : byte
 element.TextSpacing(TextSpacing.TrimPunctuation | TextSpacing.AutoSpace);
 ```
 
+- 値は組で置き換わる。`.TextSpacing(TextSpacing.AutoSpace)` だけを書くと、和欧の空きが入り、約物の詰めは切れる。詰めを残して空きを足すには、`TextSpacing.TrimPunctuation | TextSpacing.AutoSpace` と書く。`TextSpacing.None` は両方を切る
 - 受け継ぎと変えた時の印は、揃え方（§4.12）と同じ形である。値が変わった葉は、整形からやり直す（`ShapedTextCache` を捨てる。`ChangeKind.Layout`）。同じ値では印を付けない
-- ほかの案:
-  - 2 つに分ける: `.PunctuationTrim(bool)` と `.AutoSpace(bool)`。CSS は `text-spacing-trim` と `text-autospace` の 2 つに分ける。受け継ぎの道が 2 本になる
-  - CSS の値をそのまま持つ: `TextSpacingTrim`（`Normal`・`SpaceAll`・`TrimBoth` など）と `TextAutospace`（`NoAutospace`・`IdeographAlpha`・`IdeographNumeric` など）。決めていない形（行の頭も詰める、英字だけ空ける）まで公開の口に入る
-- 案の理由: 決めた働きは、どちらも入りと切りだけである。1 バイトで持て、受け継ぎの道が 1 本で済む。CSS のほかの値は、要る時に列挙の値として後から足せる
+- 理由: 決めた働きは、どちらも入りと切りだけである。1 バイトで持て、受け継ぎの道が 1 本で済む。CSS のほかの値は、要る時に列挙の値として後から足せる。退けた名前は `docs/design-decisions.md` の「約物の空き」にある
 
 #### 行の端の整形し直しとの関係（Issue #2019）
 

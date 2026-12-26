@@ -516,7 +516,7 @@ public sealed class VirtualListState
 
 public enum ScrollAlign : byte { Nearest, Top, Center, Bottom }
 
-public static Element KeepAlive(this Element row, IReadOnlySignal<bool> keep);  // 範囲の外でも行を捨てない
+public static Element KeepAlive(this Element row, IReadOnlySignal<bool> keep);  // 範囲の外でも行を捨てない（表の行の中のセルと、列をまたぐ項目も同じ。行 V2D）
 ```
 
 **identityをindexではなくItemKeyで管理する**: リストの先頭に要素が挿入されると全アイテムのindexがずれるため、`index`はviewport範囲計算（「今何番目から何番目が見えているか」）専用の値として扱い、ノードの同一性（どのUiNodeがどの論理アイテムに対応するか）は常にItemKey（`TKey`）で管理する。これにより`For`（§2.7）のkey reconciliationと`Materialized`の管理方式が一貫する。
@@ -535,7 +535,7 @@ Materialization はノードを生成するのでアリーナ配列の再確保�
 
 - **API と同一性:** `.VirtualFor(items, key, render, state, options)` は、`For`（§2.7）と同じく、項目の Signal とキーと `render` を受ける。行の同一性はキーで持つので、上に項目が足されても、行の状態とフォーカスが残る。比べた 3 つは、どれも番号で持つ。Flutter は `findChildIndexCallback` を渡さないと番号で行を合わせ、挿入で状態がずれる（`widgets/scroll_delegate.dart` 208〜211 行目）。Avalonia は移動を外して入れることとして扱い、入れ物を使い回す（`VirtualizingStackPanel.cs` 365〜380 行目、`Utils/RealizedStackElements.cs` 14〜17 行目）。GPUI の `ListState::splice` は番号の範囲を入れ替える（`gpui/src/elements/list.rs` 503〜549 行目）。キーは項目ごとに違う。`For` は同じキーを順に対応させるが、仮想化した並びはキーから番号を引く表を持つので、同じキーが 2 度来る項目の変化は `InvalidOperationException` として報告し、前の項目のままにする（#610 の実装）
 - **付ける箱:** スクロールする軸（`Overflow.Hidden` か `Scroll`）がちょうど 1 つで、子の無い箱に付ける。縦でも横でもよい。Flutter と Avalonia は同じコードで両方の軸を扱う（`rendering/sliver_multi_box_adaptor.dart` 701〜725 行目、`VirtualizingStackPanel.cs` 213〜215 行目）。GPUI の `list` は縦だけで、ホイールの量の縦だけを使う（`list.rs` 916〜918 行目）。P02e では格子の仮想化を入れなかった。同じ大きさのタイルの格子は、行 P02e2 で `VirtualFor` の並べ方の 1 つとして足した（下の「タイルの格子」）
-  - **行 B4 で広げること（行 B4 の Grill、Issue #1095。§13.1「一覧とデータの組」）:** 箱は、仮想化する軸のほかに交差軸もスクロールできる（1 巡目の 15）。交差軸は仮想化せず、行の交差軸の大きさは、箱の内容の幅か、行が求める幅の大きい方にする。表の行では、行の中のセルを見えている列と前後の `CacheExtent` の列だけ作る列の仮想化を足す（2 巡目の 7）。ほかに、作る範囲の外でも作って上に重ねる行（グループの見出しとツリーの祖先、2 巡目の 9・10）、ページの境目に止まるスナップ（1 巡目の 18、§3.4.1）、`VirtualListState` の 2 つの口（10 巡目、§3.4.2）を足す。両方の軸がスクロールする箱で仮想化する軸の決め方（`VirtualOptions.Axis`）、上に残す行の口（`VirtualOptions.StickyParent`）、スナップの口、`VirtualListState` の口の名前と形は、行 B4 の 3 巡目の 10・12・13・19 で決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。列の仮想化の形は 3 巡目の 11 で決定（表が持つ列の範囲を各行のセルの入れ物が読む）。交差軸のスクロールと列の仮想化は、行 B4 の実装の 2 つ目（PR #1393）で入れた
+  - **行 B4 で広げること（行 B4 の Grill、Issue #1095。§13.1「一覧とデータの組」）:** 箱は、仮想化する軸のほかに交差軸もスクロールできる（1 巡目の 15）。交差軸は仮想化せず、行の交差軸の大きさは、箱の内容の幅か、行が求める幅の大きい方にする。表の行では、行の中のセルを見えている列と前後の `CacheExtent` の列だけ作る列の仮想化を足す（2 巡目の 7。範囲の外で持つセルと固定した列は、下の「2 軸の仮想化の残り」）。ほかに、作る範囲の外でも作って上に重ねる行（グループの見出しとツリーの祖先、2 巡目の 9・10）、ページの境目に止まるスナップ（1 巡目の 18、§3.4.1）、`VirtualListState` の 2 つの口（10 巡目、§3.4.2）を足す。両方の軸がスクロールする箱で仮想化する軸の決め方（`VirtualOptions.Axis`）、上に残す行の口（`VirtualOptions.StickyParent`）、スナップの口、`VirtualListState` の口の名前と形は、行 B4 の 3 巡目の 10・12・13・19 で決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。列の仮想化の形は 3 巡目の 11 で決定（表が持つ列の範囲を各行のセルの入れ物が読む）。交差軸のスクロールと列の仮想化は、行 B4 の実装の 2 つ目（PR #1393）で入れた
     - **交差軸のスクロール（PR #1393）:** 両方の軸がスクロールする箱は、`VirtualOptions.Axis` が仮想化する軸を選ぶ。Axis が無いと `ArgumentException` で、箱がスクロールしない軸を選んでも同じである。Axis が null の時、片方の軸だけがスクロールする箱は今のままである。行の交差軸の大きさは、箱の内容の箱の大きさか、行を内容の大きさで測った値の大きい方である（測る値は layout のキャッシュが持つので、変わらない行は測り直さない）。箱の交差軸のスクロールの範囲は、layout した行（Active と Cached）のうち最も大きい行に、交差軸の padding を足した値である。範囲は作った行で変わるので、行の大きさが違う一覧では、縦にスクロールすると、行の出入りで横の範囲が動く。これは決めたとおりの振る舞いである。範囲を一覧の全部の行から出すには、作っていない行まで測ることになり、仮想化の意味が無くなる。横のスクロールは変換だけで、layout は走らない
     - **列の仮想化（PR #1393）:** `VirtualColumns` と `VirtualCells` で入れた。形は §13.1「一覧とデータの組」の「列の仮想化の Core の形」にある
 - **行の並べ方（`LayoutAlgorithm.Virtual`）:** 箱は Block と Flex のほかの、新しい並べ方を持つ。行の交差軸の大きさは、箱の内容の箱の幅（横の並びなら高さ）にする。スクロールの軸の大きさは、行の内容で決まる。行が自分に書いた最小と最大は、両方の軸で効かせ、最小が最大に勝つ（2026-12-23 にオーナーが決定。記録は下の PR）。CSS のブロックの子が、伸ばした幅を自分の min と max に収めるのと同じである。% は、交差軸では内容の箱の幅を元にし、スクロールの軸では元が無いので効かない。`min-content` などの言葉は、ブロックの子と同じく行を測って解く。内容の箱より狭い行は、始まりの端に置く（margin の `auto` は、今のとおり 0 として読む）。固定の長さ（`FixedExtent`）の一覧では、行の位置は長さのとおりのままで、行はその場所の始まりに、自分の min と max に収めた高さで置く。最小が長さより大きい行は、次の行に重なってはみ出す。CSS のグリッドの、固定の高さのトラックの項目と同じである。決める前は、Box と縦の Flex の行は自分の幅の min と max を効かせ、横の Flex の行は効かせず、固定の長さの一覧は高さの min と max をどの行でも効かせなかった。行の margin は、その行の大きさに含める。行と行の間は、箱の `.Gap()` のその軸の値、箱の padding は並びの前後の余白である。スクロールできる範囲は、padding と、行の大きさの和と、間の和である。grow・shrink・wrap・justify は使わない。Flutter の `SliverList` は、交差軸を固定した制約で子を layout する（`rendering/sliver_list.dart` 56 行目、`rendering/sliver.dart` 492〜500 行目）。Avalonia は交差軸に伸ばし（`VirtualizingStackPanel.cs` 268〜270 行目）、GPUI は一覧の幅で layout する（`list.rs` 1268〜1270 行目）
@@ -898,6 +898,59 @@ public sealed class VirtualListState
 - **測ること:** `XylemUI.E2E` に場面 `chatlist` を足す。窓も GPU も使わない（場面 `tilegrid` と同じ）。1 万と 10 万項目で、付いていく間に 1 フレームに 1 行足すフレームと、最後の行が 1 フレームに 1 行ずつ伸びるフレームの時間と割り当てを、今の一覧（`FollowEnd` 無し）と比べる
 - **実装の分け方:** 行 CT1a（Core の欄と口、読み上げ、上の確かめ方と測ること）と、行 CT1b（Fluent の吹き出しの見た目と、見本 `samples/Chat`）に分ける（ロードマップ）
 
+**2 軸の仮想化の残り（行 V2D。Grill の 1 巡目と 2 巡目で、2026-12-26 にオーナーがすべて推奨のとおりに決定、Issue #2021）:** 行 B4 の実装の 2 つ目（PR #1393）は、縦の一覧の横のスクロールと、列の仮想化（`VirtualColumns` と `VirtualCells`、§13.1「列の仮想化の Core の形」）を入れた。この行は、その上に、編集できる表（行 DG1）と予定表のタイムライン（行 SC6）に要る 3 つを足す。範囲の外で持つセル、先頭の列の固定、列をまたぐ項目の仮想化である。上流は次の版で読んだ。
+
+- Windows Community Toolkit `rel/7.1.2` の DataGrid（以下 WCT。パスは `Microsoft.Toolkit.Uwp.UI.Controls.DataGrid/DataGrid/` から）
+- Avalonia の DataGrid `12.1.2`（`src/Avalonia.Controls.DataGrid/` から）と、TreeDataGrid `914572f49a`（`src/Avalonia.Controls.TreeDataGrid/` から）
+- Flutter `3.50.4`（`packages/flutter/lib/src/` から）と、two_dimensional_scrollables `0.5.9` の TableView（`packages/two_dimensional_scrollables/lib/src/table_view/` から）
+- zed v1.25.3（`crates/` から。GPL なので、見える動きだけを使う）
+
+今の形の費用は、試しの場面で測った（NativeAOT、窓と GPU を使わない、3 回。PC がほかの計測で混んでいたので幅で書く）。
+
+- 10 万行 × 50 列の表（セルは文字）: 作るノードは 1,082 個である。横と縦のスクロールは 1 フレーム 0.17〜0.30 ms で、割り当ては 1.4〜2.6 KB である。40 列離れた所へ飛ぶフレームは、見えるセルを全部作り直すので、3.6〜6.5 ms で約 1 MB を割り当てる。表の形は、今のままで足りる
+- タイムライン（300 行、1 週間、1 行に 60 件の予定）: 作った行が自分の予定を全部作る形では、ノードは 2,906 個、横のスクロールは 1 フレーム 0.49〜0.81 ms である。見える所の前後 500 px の予定だけをアプリが選んで作る形では、ノードは 498 個、0.08〜0.20 ms である。ただし、選び直すたびに約 0.4 KB を割り当てる。この差を Core に入れるのが、下の「列をまたぐ項目」である
+
+- **範囲の外で持つセル（決定、[Issue #2021 のコメント 8087788586](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087788586)）:** 列が横の範囲（`VirtualColumns.Range`）の外へ出ても、次のセルは捨てずに持つ。今は、範囲の外の列のセルは、どれも捨てる（`CellsHost.Window` が範囲の列だけを渡す）。
+  - 持つセルは、上の「範囲の外へ出た行」と同じ 3 つである。フォーカスを持つノードを含むセル、ポインタのキャプチャか D&D の元を含むセル、`.KeepAlive(keep)` の Signal が true のセルである（導いた。行の決まりを列に当てる）。`KeepAlive` は、`VirtualCells` の `render` が返したセルの根に付ける。新しい口は足さない
+  - 持ったセルは、layout も描画もヒットもさせない。状態（打った文字、変換の途中の文字、カーソル）はそのまま残る。列が範囲へ戻ると、同じノードを置き直す。行の決まりと同じである
+  - 編集できる表は、今のセルに `.KeepAlive` を付ける。今のセルが編集中でなくても持つ。持ったセルは a11y の木に残し、行の今のセル（`ActiveDescendant`）は、見える所から出た後もそのセルを指す（導いた。答えの「読み上げも今のセルを読み続ける」）。今は、作っていない列の今のセルでは `ActiveDescendant` が空になる（`DataGrid.cs` の `ShowActive`）
+  - セルの入れ物が `For` に渡す並びは、範囲の列に、範囲の外で持つセルの列を足した、列の番号の順の並びである。行の layout（`LayoutAlgorithm.Cells`）は、k 番目のセルを、範囲の始めから k 番目の列でなく、そのセル自身の列の位置に置く。持ったセルは、置くだけで layout しない（内部の選択）
+  - WCT は、今のセルを範囲の外でも残し、空の矩形で切り抜く（`DataGridCellsPresenter.cs` 134〜155 行目の `EnsureCellDisplay`）。TreeDataGrid は、フォーカスを含む要素を使い回さずに持つ（`Primitives/TreeDataGridPresenterBase.cs` 682〜688 行目の `RecycleElement`）。Flutter は、keep-alive の印のある子を捨てずに取っておく（`widgets/two_dimensional_viewport.dart` 1354〜1367 行目の `_cacheKeepAlives`）。スクロールで編集を確定する上流は無い
+- **先頭の列の固定（決定、[Issue #2021 のコメント 8087788939](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087788939)・[8087789248](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087789248)・[8087840075](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087840075)）:** アプリは、表の列の設定に「先頭から何列」と書く。見出しの行と本体の行は、同じ `VirtualColumns` を読むので、同じ列が固定される。
+  - 決定（[Issue #2021 のコメント 8087951431](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087951431)）: 口は `VirtualColumns.FrozenCount`（`int`、既定は 0）である。WCT は `FrozenColumnCount`（`DataGrid.cs` 965 行目）、Flutter は `pinnedColumnCount`（`table.dart` 174 行目）である。`Table` と `DataGrid` の設定は、同じ名前の欄を持つ
+  - 固定した列のセルは、範囲によらず、いつも作る。`Range` は、固定しない列の範囲だけを持ち、その始めは `FrozenCount` 以上である。範囲を引く見える幅は、箱の見える幅から、固定した列の幅の和を引いた値である
+  - 固定した列のセルは、描画とヒットの段で、箱の横のスクロールの分だけ平行移動して、同じ所に留める。layout は走らせない（§13.1 の「上に残す行のノード」と同じ形。横のスクロールに layout が走らないことは、今の表と同じである）。固定した列のセルは、同じ行の動く列のセルの後に描く。動く列のセルは、固定した列の右の端で切る（内部の選択）。a11y の木の枠は、描く位置にする
+  - 境には専用の線を引かない。境は、ほかの列の境と同じ見た目で、動く列のセルが境の下へ入って切れて見える。WCT と Avalonia の DataGrid は、固定の幅だけ横のスクロールバーをずらし（WCT の `DataGrid.cs` 8434〜8440 行目の `_frozenColumnScrollBarSpacer`）、線を持たない。Flutter の TableView は、区画ごとに切り抜いて描き（`table.dart` 1787〜1912 行目の `pushClipRect`）、境の線も列の飾り（`TableSpanDecoration`）で描く。zed は、列の幅を変える区切りを、固定した所では動かない形で描くだけである（`crates/ui/src/components/data_table.rs`）
+  - **固定した列が見える幅以上の時:** 固定した列の幅の和が、箱の見える幅以上の間は、固定をやめ、行全体を横にスクロールする。どの列にも届くためである。見える幅のほうが大きくなると、固定に戻る。ちょうど同じ幅は固定しない。WCT は固定を続け、固定の幅が見える幅以上だと横のスクロールバーを出さない（`DataGrid.cs` 5114〜5141 行目）。Flutter は、debug のビルドで書き出すだけである（`table.dart` 734〜745 行目）
+    - 切り替わる時、横のスクロールの位置の値は変えない（導いた）。どちらの形でも、位置の上限は「全部の列の幅の和 − 箱の見える幅」で同じなので、値もスクロールバーのつまみもそのままでよい。固定に戻ると、固定した列の右に、その位置からの動く列が見える
+  - 今のセルを見える所まで動かす時（`RevealColumn`）、固定した列は動かさない。動く列は、固定した列の右の端から見える所まで動かす（導いた）。WCT も、固定した列ではスクロールせず、動く列を固定の右の最初の列まで動かす（`DataGridColumns.cs` 1758〜1800 行目の `ScrollColumnIntoView`）
+  - 固定した列のセルも、上の「範囲の外で持つセル」の決まりを受ける。固定した列はいつも作るので、持つ決まりが効くのは、固定をやめた間だけである
+- **列をまたぐ項目（決定、[Issue #2021 のコメント 8087789595](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087789595)）:** 行の中に、横の始まりと長さを持つ項目を並べ、見える範囲と前後の `CacheExtent` に掛かる項目だけを作る。タイムラインの予定が使う。
+  - 決定（[Issue #2021 のコメント 8087951735](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087951735)）: 口は次のとおりで、項目ごとに始まりと長さを 1 つの組（`SpanPlace`）で受ける。比べた上流に、画素の位置で並べる同じ口は無い
+
+    ```csharp
+    public readonly record struct SpanPlace(float Start, float Length);   // 入れ物の中の横の位置と長さ（画素）
+    public static Element VirtualSpans<T, TKey>(this Element strip, VirtualListState list,
+        IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Func<T, SpanPlace> place,
+        Func<IReadOnlySignal<T>, Element> render) where TKey : notnull;
+    ```
+
+  - 位置は画素で受け、列の番号では受けない（導いた）。予定は、9:10 のように、時間の目盛りの間でも始まるので、列の番号では書けない。Flutter の TableView は、またがるセルを列の番号で書く（`table_cell.dart` 94〜111 行目）
+  - 作る範囲は、箱の横の見える範囲に前後の `CacheExtent` を足し、入れ物（`strip`）の座標に移した区間である。固定した列がある時は、見える範囲から固定した列の分を除く。範囲は、layout の後の batch で引く（`VirtualColumns` と同じ）
+  - 項目の並びが変わった時に、始まりの順の番号の並びと、そこまでの終わりの最大（単調に増える）を作り直す。区間に掛かる項目は、終わりの最大の二分探索で最初の候補を、始まりの二分探索で最後の候補を引き、その間を調べる（内部の選択。上の「メイソンリー」の「そこまでの一番下」と同じ形）。並びの数が変わらない時は、配列を使い回す
+  - 行ごとに、作る項目の組が変わらない位置の区間を持つ。横のスクロールがその区間の中にある間は、何も書かない。作る組が変わらないスクロールのフレームは、割り当て 0 である（内部の選択）
+  - 項目は、横に `Start` の位置と `Length` の幅で置く。縦の位置と高さは、項目自身の layout（margin と高さ）で決める。重なる予定の段の分け方は、行 SC6 が決める
+  - 範囲の外で持つ項目は、上の「範囲の外で持つセル」と同じ 3 つである（導いた）。端の自動スクロールで、つかんだ予定が範囲の外へ出ても、キャプチャを持つので残る
+  - a11y の木には、作った項目だけを載せる。今の一覧と同じである（下の §3.4.2「v1 a11yとの契約」）
+  - Flutter の TableView だけが、またがるセルを仮想化する。またがる範囲のどのマスも同じセルを返し、最初に見えたマスがそのセルを作る（`table.dart` 1724〜1740 行目の `_mergedVicinities`）。WCT のセルの a11y は、行と列の広がりをいつも 1 と答え（`Automation/DataGridCellAutomationPeer.cs` 229〜257 行目）、Avalonia の DataGrid と TreeDataGrid と zed の表には、またがるセルが無い。時刻の範囲から項目を引く仕組みは、どの上流にも無い
+- **確かめ方:**
+  - Core（ヘッドレス）: 範囲の外で持つセル（フォーカス、キャプチャ、`KeepAlive`）が、横のスクロールで残り、戻ると同じノードであること。`KeepAlive` が false になった次のフレームに捨てること。固定した列のセルが、横のスクロールで同じ画面の位置に留まり、そのフレームに layout が走らないこと。固定した列の幅の和が見える幅と同じ時は固定せず、1 画素広い時は固定すること。切り替わりの前後で横の位置の値が同じであること。またがる項目は、区間に掛かる物だけを作り、10 万項目の行でも作る数が見える数の分だけであること
+  - Desktop: 編集できる表で、編集中のセルを横のスクロールで見える所から出して戻しても、打った文字とカーソルが残ること。今のセルが見える所から出た後も、行の `ActiveDescendant` がそのセルを指すこと
+  - NVDA: 今のセルが見える所から出た後も、そのセルが読まれること（Issue #2021 の終わりの条件）
+  - 割り当て 0: 固定した列のある表の横のスクロールのフレームと、作る組が変わらないタイムラインの横のスクロールのフレーム
+- **測ること:** `XylemUI.E2E` の場面 `table-scroll` に、10 万行 × 50 列で先頭の 2 列を固定する形を足す。場面 `timeline` を足し、300 行 × 1 週間（1 行 60 件）を `VirtualSpans` で作る形と、全部を作る形を、縦と横のスクロールのフレームの段ごとの時間と割り当てで並べる
+- **実装の分け方:** 実装の 1 つ目は、範囲の外で持つセルと、編集できる表の今のセルである。2 つ目は、先頭の列の固定で、`Table` と `DataGrid` の設定と `table-scroll` の計測を含む。3 つ目は、列をまたぐ項目と、場面 `timeline` の計測である
+
 ### 3.4.1 スクロール座標系
 
 スクロールバー・マウスホイールで`ScrollOffset`が変化するたびに、可視アイテムすべての`LayoutState.Rect`を書き換えて`Layout`dirtyを立てると、60/120fpsスクロール時に極めて重くなる。
@@ -987,7 +1040,7 @@ Released （CacheExtentの外まで離れた場合）: §2.3のScope機構でDis
 
 **v1 a11yとの契約**: a11y の木は、ノードの上の `AccessibilityInfo`（§4.4.1、§11.4）から作る別の木である（D3 の Grill、行 P02g）。仮想化リストでは、**a11yツリーに現れるノードは`Active`なアイテムに対応するmaterialize済みUiNodeだけ**とする。`Cached`と`Released`はノードとして載せず、仮想化した容器は項目の数と位置を報告する（Flutter の `scrollChildCount`、`packages/flutter/lib/src/semantics/semantics.dart` 5838 行目）。
 
-**フォーカスとの契約:** フォーカスを持つ行は、viewport が離れても Released にせず、捨てずに持つ。持った行は layout も描画もヒットもさせず、ホイールで離れた位置を勝手に戻さない（Flutter・Avalonia と同じ。§3.4「P02e で入れる形」の「範囲の外へ出た行」）。フォーカスの移動がその行を見える所まで動かすことを求めたときだけ、その行の番号へスクロールする。持った行のうちフォーカスのある行は、フォーカスを持つので、並びの箱の `clips_children` の外でも a11y の木に残る。AccessKit は IsOffscreen を出さない（§4.4.1「仮想化した並び」、Issue #637）。フォーカスが a11y の木に無いノードに残る状態は作らない（P02e の Grill、Issue #606）。
+**フォーカスとの契約:** フォーカスを持つ行は、viewport が離れても Released にせず、捨てずに持つ。持った行は layout も描画もヒットもさせず、ホイールで離れた位置を勝手に戻さない（Flutter・Avalonia と同じ。§3.4「P02e で入れる形」の「範囲の外へ出た行」）。フォーカスの移動がその行を見える所まで動かすことを求めたときだけ、その行の番号へスクロールする。持った行のうちフォーカスのある行は、フォーカスを持つので、並びの箱の `clips_children` の外でも a11y の木に残る。表の行の中で範囲の外に持つセルのうち、編集できる表の今のセルも、行の今のセル（`ActiveDescendant`）が指すので a11y の木に残る（§3.4「2 軸の仮想化の残り」）。AccessKit は IsOffscreen を出さない（§4.4.1「仮想化した並び」、Issue #637）。フォーカスが a11y の木に無いノードに残る状態は作らない（P02e の Grill、Issue #606）。
 
 **仮想化境界のキーボード移動:** `FocusManager` は仮想化コンテナ境界を検知する。可視末尾（または先頭）のフォーカス可能ノードから次（前）へ進もうとしたとき、UI ツリー走査を打ち切り、コンテナへ「次の論理インデックスを materialize し scroll-into-view せよ」と要求する。
 

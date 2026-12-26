@@ -1323,7 +1323,7 @@ Rejected:
 ## 入れ物の組の細部（行 B3）
 
 Decision（行 B3 の Grill の 1 巡目と 2 巡目、2026-12-06 にオーナーが 26 の問いすべてを推奨のとおりに決定。1 巡目は Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7453152839 、2 巡目は https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7453367514 ）:
-  Tabs は帯（`TabStrip`）と中身（Stack）に分け、1 つの `Signal<TKey>` を分け合う。Switcher は部品を作らない。Stack は今の子の大きさで、切り替えの動きの既定を持たない。一覧に無いキーは部品が選び直してシグナルに書き戻す。キーで選択が変わったら、新しいタブで最後にフォーカスのあったノードへ戻す。帯は前と後ろの口を持ち、「追加」のボタンは持たない。中ボタンで閉じる要求を出す。SplitView の大きさは区画ごとの `Signal<double>` と最小・最大。区切りの主の区画は前の区画がたためればそれ、無ければ後ろ。ドラッグは最小で止める。ダブルクリックは両側の区画を最初の大きさに戻す。当たりは線より広く、区画に重ねる。GridSplitter は作らない。Expander は下と上の向き、見出しのレベルを任意に持ち、取り消しの口を持たない。1 つだけ開く Accordion は閉じられることを既定にする。Stepper は段の状態を持つ帯で、中身は Stack、ボタンは持たない。Viewbox ははみ出す時に切り抜く。テーマは部品ごとに Fluent v9・WinUI・Fluent 2 のトークンから写す（1 巡目）。実装は 7 つの PR。Ctrl+Tab の組は Tabs の根の文脈。帯は Enter・Space を受けない。区切りの矢印は向きに沿った 2 つで 10 論理画素。区切りの値と Home・End は主の区画で決める。Stepper は手動の選択。閉じるボタンの名前は `closeButtonLabel`。スクロールのボタンには WinUI の 2 つの文。Stepper の済みと誤りは説明で読ませる。ほかの 4 つの所には文言を足さない。測ることを 9 つ足す（2 巡目）。
+  Tabs は帯（`TabStrip`）と中身（Stack）に分け、1 つの `Signal<TKey>` を分け合う。Switcher は部品を作らない。Stack は、高さが決まっていれば子をその高さに広げ、決まっていなければ今の子の大きさになり（[2026-12-26 に変更](https://github.com/YUKIKEDA/XylemUI/issues/2003)）、切り替えの動きの既定を持たない。一覧に無いキーは部品が選び直してシグナルに書き戻す。キーで選択が変わったら、新しいタブで最後にフォーカスのあったノードへ戻す。帯は前と後ろの口を持ち、「追加」のボタンは持たない。中ボタンで閉じる要求を出す。SplitView の大きさは区画ごとの `Signal<double>` と最小・最大。区切りの主の区画は前の区画がたためればそれ、無ければ後ろ。ドラッグは最小で止める。ダブルクリックは両側の区画を最初の大きさに戻す。当たりは線より広く、区画に重ねる。GridSplitter は作らない。Expander は下と上の向き、見出しのレベルを任意に持ち、取り消しの口を持たない。1 つだけ開く Accordion は閉じられることを既定にする。Stepper は段の状態を持つ帯で、中身は Stack、ボタンは持たない。Viewbox ははみ出す時に切り抜く。テーマは部品ごとに Fluent v9・WinUI・Fluent 2 のトークンから写す（1 巡目）。実装は 7 つの PR。Ctrl+Tab の組は Tabs の根の文脈。帯は Enter・Space を受けない。区切りの矢印は向きに沿った 2 つで 10 論理画素。区切りの値と Home・End は主の区画で決める。Stepper は手動の選択。閉じるボタンの名前は `closeButtonLabel`。スクロールのボタンには WinUI の 2 つの文。Stepper の済みと誤りは説明で読ませる。ほかの 4 つの所には文言を足さない。測ることを 9 つ足す（2 巡目）。
 
 Reason:
   比べた 4 つ（Flutter、Avalonia、Fluent v9、WinUI）とも帯と中身を分けられ、中身の保ち方と Scope の止め方を Stack の 1 か所に置けば、Tabs・Stack・Stepper・行 B5 が同じ動きになる。隠した子を layout しないことは §11.3 の何もしないフレームの予算を守る。何も選ばない状態を持たないという 8 巡目の決定と UIA の必須の選択を守れるのは、部品が選び直す形だけである。区画ごとのシグナルなら、ドラッグは 2 つの `double` を書くだけで割り当てない。「画素で保つ」区画があるので、等分に戻すと横の道具の区画が大きくなりすぎる。キーと a11y は APG の Tabs・Window Splitter と、Stepper では MUI と同じ形である。
@@ -1332,6 +1332,7 @@ Rejected:
   - Tabs を 1 つの部品にし、Stack と Switcher を別に作る（中身の保ち方と Scope の止め方を 2 か所に持つ。1 巡目の 1）
   - Tabs を 1 つの部品にし、中身を出さない設定を持たせる（同じ 1 巡目の 1。帯だけを使う行 B5 が、中身の無い Tabs を使うことになる）
   - Stack の大きさを、作った子のうち一番大きい子に合わせる（Flutter 3.47.8 の `IndexedStack`、`packages/flutter/lib/src/widgets/indexed_stack.dart` 23 行目。隠した子も毎回 layout することになる。1 巡目の 2）
+  - 高さが決まっている Stack でも、子を中身の高さのままにする（2026-12-26 にオーナーが却下、[Issue #2003](https://github.com/YUKIKEDA/XylemUI/issues/2003)。はじめの決定はこの形だった）。NavigationView の頁に長い一覧を置くと、下へはみ出して、スクロールできない。WinUI の NavigationView と Flutter の `Overlay` は、中身を残りの高さに広げる。Tabs と Stepper でも、同じ理由で却下した（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2003#issuecomment-8086442629)）
   - 一覧に無いキーの時、何も選ばれていない状態で見せる（行 B2a の RadioGroup の形）（UIA の Tab の必須の選択に反し、中身の出ない Tabs が画面に残る。1 巡目の 3）
   - キーで選択が変わった時、いつも中身の最初のフォーカスできるノードへ動かす（WinUI の `TabView.cpp` 984〜1000 行目）（エディタのタブを行き来するたびにフォーカスが先頭へ戻る。1 巡目の 4）
   - キーで選択が変わった時、帯の選ばれたタブへ動かす（中身で作業していた利用者が、毎回中身へ戻る操作をする。1 巡目の 4）
@@ -5490,10 +5491,29 @@ Rejected:
   - 2 秒。Windows の TDR の既定（2 秒）と同じ長さで、その前にデバイスの喪失の方が先に知らされるので、上限がほぼ働かない。イベントが鳴らない不具合の時は、画面が最大 2 秒止まって見える
   - `RequestPresent` を、既定の実装の無い、必ず書くメンバーにする。今ある `IFrameScheduler` の実装が、すべて書き直しになる
 
+## 2 軸の仮想化の残り（行 V2D、Issue #2021）
+
+Decision（行 V2D の Grill の 1 巡目と 2 巡目、2026-12-26 にオーナーが 5 つの問いすべてを推奨のとおりに決定。Issue #2021 のコメント https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087788586 、8087788939、8087789248、8087789595、8087840075。口の 2 つの名前も、同じ日にオーナーが推奨のとおりに決定、8087951431、8087951735）:
+  今のセルの列が横の範囲の外へ出ても、セルを作ったまま持つ。先頭の列の固定は、表の列の設定に「先頭から何列」と書く。固定した列と動く列の境に、専用の線は引かない。固定した列が見える幅以上の間は、固定をやめて行全体をスクロールする。列をまたぐ項目の仮想化は Core に置く。形は §3.4「2 軸の仮想化の残り」にある。
+
+Reason:
+  WCT `rel/7.1.2`、Avalonia の DataGrid `12.1.2` と TreeDataGrid `914572f49a`、Flutter `3.50.4` と TableView `0.5.9`、zed v1.25.3 を読み、10 万行 × 50 列の表と 1 週間のタイムラインで、今の形の費用を測った。表は今の形で足りる（スクロールは 1 フレーム 0.17〜0.30 ms）。タイムラインは、作った行が予定を全部作ると 0.49〜0.81 ms で、見える所の予定だけを作ると 0.08〜0.20 ms になる。
+
+Rejected:
+  - 編集中のセルだけを持ち、編集していない今のセルは捨てる（読み上げが、見える所から出た今のセルを伝えられない。1 巡目の 1）
+  - 横のスクロールで今のセルが範囲の外へ出たら、編集を確定してから捨てる（スクロールしただけで編集が終わる。そうする上流も無い。1 巡目の 1）
+  - 固定する区画と動く区画を、アプリが 2 つのセルの入れ物で組み、横の位置をつなぐ（zed の `data_table.rs` の形）（すべての表で組む手間が要る。WCT の `FrozenColumnCount` と Flutter の `pinnedColumnCount` は、列の数だけを書く。1 巡目の 2）
+  - 固定した列と動く列の境に専用の線を引く（Excel のウィンドウ枠の固定の形）（比べた上流のどれも、専用の線を持たない。1 巡目の 3）
+  - 作った行が、自分の予定を全部作る（今の形）（タイムラインのスクロールが、予定の数に比例して遅くなる。1 巡目の 4）
+  - 見える所の予定を、アプリが選んで作る（予定表ごとに書く必要があり、選び直すたびに割り当てる。1 巡目の 4）
+  - 固定した列が見える幅以上でも固定を続ける（WCT の形、Flutter は debug のビルドで書き出すだけ）（窓を広げない限り、動く列のデータに届かない。2 巡目の 5）
+  - 固定の数の名前を `FrozenColumnCount`（WCT の名前）か `PinnedCount`（Flutter の `pinnedColumnCount` に合わせた名前）にする（オーナーが `FrozenCount` を選んだ。Issue #2021 のコメント https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087951431 ）
+  - 列をまたぐ項目の口の名前を `VirtualRanges` と `RangePlace` にする形と、始まりと長さを `Func<T, float>` の 2 つの関数で受ける形（オーナーが、始まりと長さを 1 つの組で渡す `VirtualSpans` と `SpanPlace` を選んだ。Issue #2021 のコメント https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087951735 ）
+
 ## 約物の空き（行 T22、Issue #2020）
 
-Decision（2026-12-26 にオーナーがセッションで、すべて推奨の案を選んで決定。記録は [問い 1](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087774311)、[問い 2](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087774627)、[問い 3](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087774961)、[問い 4](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087865788)、[設定する所](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087866399)、[空ける相手](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087866698)、[両端揃え](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087867538)）:
-  `halt` を持つ書体で、続く約物の空きを初めから詰め、収まらない行の終わりの約物だけを半分にする。行の頭は全角のまま。和文と欧文・半角数字の間は、アプリが頼んだ要素だけ 1/8 em 空ける。設定は要素ごとで、中の要素へ受け継ぐ。両端揃えは余りを等しく配る。形は設計書 §4.14「約物の空き」。
+Decision（2026-12-26 にオーナーがセッションで、すべて推奨の案を選んで決定。記録は [問い 1](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087774311)、[問い 2](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087774627)、[問い 3](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087774961)、[問い 4](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087865788)、[設定する所](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087866399)、[空ける相手](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087866698)、[両端揃え](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087867538)、[名前](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8088015813)）:
+  `halt` を持つ書体で、続く約物の空きを初めから詰め、収まらない行の終わりの約物だけを半分にする。行の頭は全角のまま。和文と欧文・半角数字の間は、アプリが頼んだ要素だけ 1/8 em 空ける。設定は要素ごとで、中の要素へ受け継ぎ、1 つの値 `TextSpacing`（`TrimPunctuation` と `AutoSpace` の組）で持つ。両端揃えは余りを等しく配る。形は設計書 §4.14「約物の空き」。
 
 Reason:
   比べた上流のうち、この調整を持つのは Chromium だけで、その初めの設定（続く約物と収まらない行の終わりを詰め、行の頭は詰めず、和欧は空けない）に合わせた。WinUI、Flutter、Avalonia は、どれも詰めも空けもしない。初めの書体 Yu Gothic UI は約物が初めから狭く、`halt` も持たないので、初めの見た目は変わらない。
@@ -5506,6 +5526,8 @@ Rejected:
   - 追い込まない（問い 3。1 字の「。」だけが次の行の頭に送られる）
   - 和欧の間を初めから 1/8 em 空ける（CSS Text 4 の `normal`。問い 4。比べた上流のどれとも、初めの見た目が違う）
   - 和欧の間を 1/4 em 空ける（JLREQ §3.2.6。問い 4。Chromium の値と違い、空きが目立つ）
+  - 詰めと空きを、はい・いいえの 2 つの設定（`.PunctuationTrim(bool)` と `.AutoSpace(bool)`）に分ける（名前。受け継ぎの道が 2 本になる）
+  - CSS と同じ名前と値（`TextSpacingTrim` と `TextAutospace`）を持つ（名前。決めていない形、たとえば行の頭も詰める形や英字だけ空ける形まで、公開の口に入る）
   - アプリ全体で 1 つだけ設定する（設定する所。1 つの画面の中で、本文と表の欄などで分けられない）
   - 英字だけ空け、数字の隣は空けない（空ける相手。「10 で」と「XylemUI は」で扱いが分かれる）
   - 全角の数字の隣も空ける（空ける相手。全角の数字は和文の字で、仮名との間が空いて見える）
