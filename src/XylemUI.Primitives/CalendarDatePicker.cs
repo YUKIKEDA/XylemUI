@@ -136,6 +136,13 @@ public static partial class Primitive
             // A theme's button sits in the last field's box (Fields); the primitive's own sits beside the fields.
             Element row = _options.ButtonContent is null ? Row(fields, OpenButton(Elements.Text("▾"))) : fields;
             Element anchor = _options.Field?.Invoke(row) ?? row;
+
+            // The app holds the anchor: its Focus() gives the start field the focus (design §7.1, "`Element.Focus()` と `IsFocused()`").
+            if (anchor.Node != _start)
+            {
+                _tree.SetFocusTarget(anchor.Node, _start);
+            }
+
             _block = PopupBlock.Create(
                 _tree,
                 anchor.Node,

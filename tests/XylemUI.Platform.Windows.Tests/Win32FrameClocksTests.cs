@@ -347,6 +347,45 @@ public sealed unsafe class Win32FrameClocksTests(UiThreadFixture ui)
             Assert.Equal((waits, waits), (loop.Runs[0], loop.Runs[1]));
         });
 
+    /// <summary>
+    /// While the OS runs a loop for one window, the frames of the others run without a wait, that window's stays pending, and the
+    /// signals the presents left are taken, so that the message loop afterwards waits as before.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Three schedulers of one loop with a pending frame each, that ask for the next frame in each frame. No object is signaled.
+    ///
+    /// Steps:
+    /// - Run the pending frames but the first's, five times, signaling the second's object after each, as the display does.
+    /// - Then signal the second's object once more and wait.
+    ///
+    /// Expected:
+    /// - The second and the third ran five frames, the first none.
+    /// - The wait takes the signal of the last present, and one more signal runs the second's next frame: no more than one present
+    ///   was still counted.
+    /// </remarks>
+    [Fact]
+    public void RunPendingFrames_RunsTheOtherWindows_AndTakesTheirSignals() =>
+        ui.Invoke(() =>
+        {
+            using var loop = new Loop(3) { AsksAgain = true };
+            loop.RequestAll();
+            for (int i = 0; i < 5; i++)
+            {
+                loop.Clocks.RunPendingFrames(except: loop.Windows[0]);
+                loop.Signal(1);
+            }
+
+            int[] inTheOSLoop = [.. loop.Runs];
+            _ = loop.Wait();
+            int afterOne = loop.Runs[1];
+            loop.Signal(1);
+            _ = loop.Wait();
+
+            Assert.Equal([0, 5, 5], inTheOSLoop);
+            Assert.Equal((5, 6), (afterOne, loop.Runs[1]));
+        });
+
     // A loop's schedulers, each with an auto-reset event as its swap chain's object, at a time the test sets. A frame counts its run,
     // and presents, so that the clock stays the object, as a window's animation does.
     private sealed class Loop : IDisposable

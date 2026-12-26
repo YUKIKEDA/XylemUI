@@ -198,6 +198,22 @@ internal sealed partial class SpeechLog
     }
 
     /// <summary>
+    /// Fails when an utterance after one of the steps from the first to the last is the text of the run's locale and nothing else: for
+    /// a node of a live region whose name NVDA must not speak on its own.
+    /// </summary>
+    /// <param name="first">The first step's number.</param>
+    /// <param name="last">The last step's number.</param>
+    /// <param name="ja">The text in a run in <c>ja</c>.</param>
+    /// <param name="en">The text in a run in <c>en</c>.</param>
+    public void AssertNotSaidAlone(int first, int last, string ja, string en)
+    {
+        for (int step = first; step <= last; step++)
+        {
+            AssertNotSaidAlone(step, InLocale(ja, en));
+        }
+    }
+
+    /// <summary>
     /// Writes the lines of NVDA's log that belong to the sample, and its watchdog's, to the kept log (ci.yml uploads NvdaLogs when
     /// the gate fails), and fails with the message and the speech by step.
     /// </summary>

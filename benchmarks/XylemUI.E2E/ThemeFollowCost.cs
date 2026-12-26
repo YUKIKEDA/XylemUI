@@ -840,11 +840,17 @@ internal static class ThemeFollowCost
 
         public bool IsMaximized => false;
 
+        public WindowPlacement Placement => default;
+
+        public void SetState(WindowState state) { }
+
         public TextRenderingParameters TextRendering => TextRenderingParameters.Default;
 
         public IRenderTarget Target { get; } = new NoTarget();
 
         public IFrameScheduler FrameScheduler => scheduler;
+
+        public IFileDialogHost FileDialogs { get; } = new NoFileDialogs();
 
         public IPointerPlatform Pointer { get; } = new NoPlatform();
 
@@ -858,6 +864,10 @@ internal static class ThemeFollowCost
 
         public void Show() { }
 
+        public void Detach() { }
+
+        public void Activate() { }
+
         public void RequestClose() { }
 
         public void Minimize() { }
@@ -867,6 +877,12 @@ internal static class ThemeFollowCost
         public void SetDarkTitleBar(bool dark) => DarkTitleBar = dark;
 
         public void Dispose() { }
+    }
+
+    // The scene's file dialogs: the scene opens none, and one asked for closes at once without a choice.
+    internal sealed class NoFileDialogs : IFileDialogHost
+    {
+        public Task<string[]?> ShowAsync(FileDialogRequest request, CancellationToken close) => Task.FromResult<string[]?>(null);
     }
 
     // The OS's settings of the scene: a change of the appearance that differs from the one before raises Changed, as the Windows

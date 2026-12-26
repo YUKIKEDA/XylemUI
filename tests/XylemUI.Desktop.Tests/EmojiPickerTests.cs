@@ -584,7 +584,7 @@ public sealed class EmojiPickerTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - DirectWrite's font provider.
+    /// - DirectWrite's font provider and the text tools over it, on the UI thread they belong to.
     ///
     /// Steps:
     /// - Ask whether the string is drawn.
@@ -594,7 +594,7 @@ public sealed class EmojiPickerTests
     /// </remarks>
     /// <param name="emoji">The string.</param>
     /// <param name="drawn">Whether it is drawn.</param>
-    [Theory]
+    [UiTheory]
     [InlineData(Grinning, true)]
     [InlineData(MediumHand, true)]
     [InlineData("\U0001F469\u200D\U0001F4BB", true)]
@@ -620,7 +620,7 @@ public sealed class EmojiPickerTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - DirectWrite's font provider.
+    /// - DirectWrite's font provider and the text tools over it, on the UI thread they belong to.
     ///
     /// Steps:
     /// - Read the list's answers for the grinning face and Japan's flag; read the list again 10 times, in the
@@ -629,7 +629,7 @@ public sealed class EmojiPickerTests
     /// Expected:
     /// - Drawn and not drawn; the later reads allocate nothing.
     /// </remarks>
-    [Fact]
+    [UiFact]
     public void Drawn_LeavesOutCountryFlagsOnWindows()
     {
         using var fonts = new DirectWriteFontProvider();

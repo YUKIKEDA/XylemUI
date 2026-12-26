@@ -42,13 +42,33 @@ internal sealed unsafe class Win32FrameClocks
 
     private readonly List<Win32FrameScheduler> _windows = [];
 
-    // What the wait in progress waits for, made once at the largest size.
-    private readonly HANDLE[] _handles = new HANDLE[MostWaited];
+    // What the wait in progress waits for, made once at the largest size: the windows', then the event of a lost device.
+    private readonly HANDLE[] _handles = new HANDLE[MostWaited + 2];
     private readonly Win32FrameScheduler?[] _waited = new Win32FrameScheduler?[MostWaited];
 
     // The index in _windows of the window served last, and the one a wait that must leave windows out starts from.
     private int _lastServed = -1;
     private int _waitFrom;
+
+    /// <summary>
+    /// Gets or sets the event the driver sets when it removes the device, which every wait waits for after the windows' objects,
+    /// also with no frame asked for, so that a window that draws nothing finds the loss (design §5.0.2, "見つけ方");
+    /// <see cref="HANDLE.NULL"/> for none.
+    /// </summary>
+    internal HANDLE DeviceLossEvent { get; set; }
+
+    /// <summary>Gets or sets what runs when <see cref="DeviceLossEvent"/> was set.</summary>
+    internal Action? DeviceLossSignaled { get; set; }
+
+    /// <summary>
+    /// Gets or sets the event the system sets when a graphics adapter comes or goes, which every wait waits for after
+    /// <see cref="DeviceLossEvent"/> while the process draws on WARP because the GPU failed, so that it goes back to the GPU (design
+    /// §5.0.2, "ハードウェアへの戻り"); <see cref="HANDLE.NULL"/> for none.
+    /// </summary>
+    internal HANDLE AdaptersChangedEvent { get; set; }
+
+    /// <summary>Gets or sets what runs when <see cref="AdaptersChangedEvent"/> was set.</summary>
+    internal Action? AdaptersChangedSignaled { get; set; }
 
     /// <summary>Gets the number of windows the loop knows, those that ask for no frame included.</summary>
     internal int Count => _windows.Count;
@@ -102,12 +122,29 @@ internal sealed unsafe class Win32FrameClocks
     public bool Wait()
     {
         int count = Gather(out uint timeout, out bool leftOut);
+        HANDLE lossEvent = DeviceLossEvent;
+        HANDLE adaptersEvent = AdaptersChangedEvent;
+        int waited = count;
+        int lossAt = -1;
+        int adaptersAt = -1;
+        if (lossEvent != HANDLE.NULL)
+        {
+            lossAt = waited;
+            _handles[waited++] = lossEvent;
+        }
+
+        if (adaptersEvent != HANDLE.NULL)
+        {
+            adaptersAt = waited;
+            _handles[waited++] = adaptersEvent;
+        }
+
         uint result;
         fixed (HANDLE* handles = _handles)
         {
             result = MsgWaitForMultipleObjectsEx(
-                (uint)count,
-                count == 0 ? null : handles,
+                (uint)waited,
+                waited == 0 ? null : handles,
                 timeout,
                 (uint)QS.QS_ALLINPUT,
                 (uint)MWMO.MWMO_INPUTAVAILABLE
@@ -119,24 +156,41 @@ internal sealed unsafe class Win32FrameClocks
             throw new Win32Exception(Marshal.GetLastSystemError());
         }
 
+        if (lossAt >= 0 && result == WAIT.WAIT_OBJECT_0 + (uint)lossAt)
+        {
+            DeviceLossSignaled?.Invoke();
+            return false;
+        }
+
+        if (adaptersAt >= 0 && result == WAIT.WAIT_OBJECT_0 + (uint)adaptersAt)
+        {
+            AdaptersChangedSignaled?.Invoke();
+            return false;
+        }
+
         Serve(result, count, leftOut);
 
-        // WAIT_OBJECT_0 + count means input is available; the loop's next iteration handles it.
-        return result == WAIT.WAIT_OBJECT_0 + (uint)count;
+        // WAIT_OBJECT_0 + waited means input is available; the loop's next iteration handles it.
+        return result == WAIT.WAIT_OBJECT_0 + (uint)waited;
     }
 
     /// <summary>
     /// Runs the frame of every window that waits for one, with no wait taken for it: a window's timer while an OS loop runs (OLE's
-    /// <c>DoDragDrop</c>, design §2.11.1).
+    /// <c>DoDragDrop</c>, or the size and move loop and the menu loop of another window, design §2.11.1). It takes the signals the
+    /// windows' objects already hold, so that a long loop does not leave more behind than the objects hold.
     /// </summary>
-    public void RunPendingFrames()
+    /// <param name="except">The scheduler of the window the OS loop is of, whose frames wait for the loop's end; <see langword="null"/>
+    /// to run every window's.</param>
+    public void RunPendingFrames(Win32FrameScheduler? except = null)
     {
         // A frame may close windows, whose schedulers leave the list; one that this skips runs at the timer's next tick.
         for (int i = 0; i < _windows.Count; i++)
         {
-            if (_windows[i].HasPendingFrame)
+            Win32FrameScheduler window = _windows[i];
+            if (window != except && window.HasPendingFrame)
             {
-                _windows[i].RunFrame();
+                window.TakeOwedSignals();
+                window.RunFrame();
             }
         }
     }

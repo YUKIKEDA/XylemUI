@@ -195,19 +195,21 @@ internal static partial class LayoutEngine
     /// <summary>Returns whether a text leaf is shaped as it is now, so that <see cref="LayOutText"/> does not shape it again.</summary>
     /// <param name="leaf">The text and its caches.</param>
     /// <returns><see langword="true"/> when it is.</returns>
-    internal static bool IsShaped(TextLeaf leaf) => leaf.Shaped is { Valid: true } shaped && shaped.FontGeneration == AppFontSet.Generation;
+    internal static bool IsShaped(TextLeaf leaf) => leaf.Shaped is { Valid: true } shaped && shaped.FontGeneration == FontGeneration.Current;
 
     // The first cache: the text split into font runs and shaped once, or the line of an empty text.
     private static ShapedTextCache Shape(TextContext context, TextLeaf leaf)
     {
         ShapedTextCache shaped = leaf.Shaped ??= new ShapedTextCache();
 
-        // A font registered since the caches were made may be the one the leaf's family resolves to now (design §4.5, "App
-        // fonts"): a tree's leaves are marked when it is registered, and a draw function's text is caught here.
-        if (shaped.FontGeneration != AppFontSet.Generation)
+        // A font registered since the caches were made, or a change of the OS's fonts, may change what the leaf's family resolves
+        // to (design §4.5, "App fonts" and "OS のフォントの変化"): a tree's leaves are marked when it happens, and a draw function's text
+        // is caught here.
+        int generation = FontGeneration.Current;
+        if (shaped.FontGeneration != generation)
         {
             leaf.DropCaches();
-            shaped.FontGeneration = AppFontSet.Generation;
+            shaped.FontGeneration = generation;
         }
 
         if (shaped.Valid)

@@ -185,7 +185,7 @@ internal static class Startup
         timer.Start();
     }
 
-    private static JsonDocument RunChild(string exe, string arguments)
+    internal static JsonDocument RunChild(string exe, string arguments)
     {
         using var process = Process.Start(new ProcessStartInfo(exe, arguments) { RedirectStandardOutput = true, UseShellExecute = false })!;
         string output = process.StandardOutput.ReadToEnd();

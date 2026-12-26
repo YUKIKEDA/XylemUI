@@ -15,6 +15,16 @@ internal sealed class WindowSpec
     /// <summary>Gets the height of the client area, in logical pixels.</summary>
     public required float Height { get; init; }
 
+    /// <summary>
+    /// Gets the window's corner on the virtual screen, in physical pixels; <see langword="null"/> for where the OS puts it.
+    /// </summary>
+    public ScreenPoint? Position { get; init; }
+
+    /// <summary>
+    /// Gets how the window is shown when <see cref="IPlatformWindow.Show"/> shows it.
+    /// </summary>
+    public WindowState State { get; init; }
+
     /// <summary>Gets who draws the window's title bar, kept while the window is open (design §6.0.2).</summary>
     public TitleBarKind TitleBar { get; init; }
 

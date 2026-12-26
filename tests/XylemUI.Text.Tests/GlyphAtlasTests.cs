@@ -856,6 +856,45 @@ public sealed class GlyphAtlasTests
         return max;
     }
 
+    /// <summary>
+    /// Forgetting fonts that are about to be closed drops their glyphs, those in a plot and those with no ink, keeps the other
+    /// fonts' glyphs, and tells the rasterizer (design §4.5, "退いたフォント").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The test font and a second font opened from the same bytes; an empty atlas over the test rasterizer.
+    ///
+    /// Steps:
+    /// - Get "H" and the space (no ink) in the second font, and "H" in the test font. Forget the second font. Get the three again.
+    ///
+    /// Expected:
+    /// - The rasterizer was told of the second font once. Of the three, the second font's two are rasterized again (measured
+    ///   again) and the test font's "H" is found as it was.
+    /// </remarks>
+    [Fact]
+    public void ForgetFonts_DropsTheirGlyphs_AndKeepsTheOthers()
+    {
+        using Font font = TestFont.Open();
+        using Font other = TestFont.Open();
+        var rasterizer = new TestRasterizer();
+        var atlas = new GlyphAtlas(rasterizer, pageSize: 256, plotSize: 128, maxPages: 1);
+        GlyphKey[] keys = [new(other, GlyphH, 32, 0), new(other, TestRasterizer.Space, 32, 0), new(font, GlyphH, 32, 0)];
+        foreach (GlyphKey key in keys)
+        {
+            _ = atlas.TryGet(key, out _);
+        }
+
+        atlas.ForgetFonts([other]);
+        rasterizer.Measured.Clear();
+        foreach (GlyphKey key in keys)
+        {
+            _ = atlas.TryGet(key, out _);
+        }
+
+        Assert.Equal([other], rasterizer.Forgotten);
+        Assert.Equal([keys[0], keys[1]], rasterizer.Measured);
+    }
+
     // The pixels of the glyph's plot outside the glyph: 0 after an eviction cleared the plot.
     private static int MaxInPlotOutside(GlyphAtlas atlas, AtlasGlyph glyph)
     {
