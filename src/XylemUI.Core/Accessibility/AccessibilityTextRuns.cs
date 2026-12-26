@@ -163,8 +163,7 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
     }
 
     // The part of the leaf's text whose runs can differ from those built last: the paragraphs with a character that changed, and those
-    // of a font run that is of another font, style, or script than before, since the script is guessed for the whole font run. A
-    // paragraph ends after a line feed: no character, word, or line goes over one.
+    // of a font run that is of another font, style, or script than before. A paragraph ends after a line feed: no character, word, or line goes over one.
     private (int Start, int End) Reach(TextLeaf leaf)
     {
         ReadOnlySpan<char> text = leaf.Text;
@@ -178,29 +177,19 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
         int rest = SameAtTheEnd(text, was);
         int least = Math.Min(fonts.Length, _fontCount);
         int i = 0;
-        while (
-            i < least
-            && fonts[i].Length == _fonts[i].Length
-            && SameFont(fonts, styles, i, i)
-            && (fonts[i].Start + fonts[i].Length <= same || SameScript(text, fonts[i], was, _fonts[i]))
-        )
+        while (i < least && fonts[i].Length == _fonts[i].Length && SameFont(fonts, styles, i, i))
         {
             i++;
         }
 
         if (i < least)
         {
-            bool shapedAlike = SameFont(fonts, styles, i, i) && SameScript(text, fonts[i], was, _fonts[i]);
+            bool shapedAlike = SameFont(fonts, styles, i, i);
             same = Math.Min(same, fonts[i].Start + (shapedAlike ? Math.Min(fonts[i].Length, _fonts[i].Length) : 0));
         }
 
         int j = 1;
-        while (
-            j <= least
-            && fonts[^j].Length == _fonts[_fontCount - j].Length
-            && SameFont(fonts, styles, fonts.Length - j, _fontCount - j)
-            && (text.Length - fonts[^j].Start <= rest || SameScript(text, fonts[^j], was, _fonts[_fontCount - j]))
-        )
+        while (j <= least && fonts[^j].Length == _fonts[_fontCount - j].Length && SameFont(fonts, styles, fonts.Length - j, _fontCount - j))
         {
             j++;
         }
@@ -209,7 +198,7 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
         {
             FontRun font = fonts[^j];
             FontRun old = _fonts[_fontCount - j];
-            bool shapedAlike = SameFont(fonts, styles, fonts.Length - j, _fontCount - j) && SameScript(text, font, was, old);
+            bool shapedAlike = SameFont(fonts, styles, fonts.Length - j, _fontCount - j);
             int after = text.Length - font.Start - font.Length;
             rest = Math.Min(rest, after + (shapedAlike ? Math.Min(font.Length, old.Length) : 0));
         }
@@ -229,10 +218,10 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
     }
 
     private bool SameFont(ReadOnlySpan<FontRun> fonts, ReadOnlySpan<RunStyle> styles, int index, int was) =>
-        ReferenceEquals(fonts[index].Font, _fonts[was].Font) && fonts[index].Scale == _fonts[was].Scale && styles[index] == _styles[was];
-
-    private static bool SameScript(ReadOnlySpan<char> text, FontRun font, ReadOnlySpan<char> was, FontRun old) =>
-        TextShaper.ScriptOf(text.Slice(font.Start, font.Length)) == TextShaper.ScriptOf(was.Slice(old.Start, old.Length));
+        ReferenceEquals(fonts[index].Font, _fonts[was].Font)
+        && fonts[index].Scale == _fonts[was].Scale
+        && fonts[index].Script == _fonts[was].Script
+        && styles[index] == _styles[was];
 
     private bool FontsDiffer(TextLeaf leaf)
     {

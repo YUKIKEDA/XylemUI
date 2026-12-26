@@ -7,6 +7,9 @@ namespace XylemUI.Text.Tests;
 // not with HarfBuzz.
 public sealed class FontFallbackTests
 {
+    // HB_SCRIPT_LATIN, the tag Latn.
+    private const uint Latin = 0x4C61746E;
+
     /// <summary>
     /// The bundled font holds printable ASCII, and every other character shapes to its .notdef, 1 em wide.
     /// </summary>
@@ -183,8 +186,8 @@ public sealed class FontFallbackTests
     /// - Split the text.
     ///
     /// Expected:
-    /// - A 0 + 2 (the e and its accent), B 2 + 9 (x, and the family, which the second match of 3 ends inside). The provider was
-    ///   asked at 0, 2, and 3.
+    /// - A 0 + 2 (the e and its accent), B 2 + 9 (x, and the family, which the second match of 3 ends inside), both in Latin, as
+    ///   the family has no script of its own. The provider was asked at 0, 2, and 3.
     /// </remarks>
     [Fact]
     public void Split_MatchEndingInsideACluster_TakesTheWholeCluster()
@@ -196,7 +199,7 @@ public sealed class FontFallbackTests
 
         FontFallback.Split(provider, "e\u0301x👨‍👩‍👧", TestFont.Japanese, FontRequest.Default, runs);
 
-        Assert.Equal([new FontRun(a, 0, 2, 1), new FontRun(b, 2, 9, 1)], runs);
+        Assert.Equal([new FontRun(a, 0, 2, 1) { Script = Latin }, new FontRun(b, 2, 9, 1) { Script = Latin }], runs);
         Assert.Equal([0, 2, 3], provider.Starts);
     }
 
@@ -228,7 +231,7 @@ public sealed class FontFallbackTests
 #endif
         FontFallback.Split(provider, text, TestFont.Japanese, FontRequest.Default, runs);
 
-        Assert.Equal([new FontRun(font, 0, text.Length, 1)], runs);
+        Assert.Equal([new FontRun(font, 0, text.Length, 1) { Script = Latin }], runs);
 #if DEBUG
         Assert.InRange(Graphemes.LookedBack - before, 0, 2 * text.Length);
 #endif
@@ -331,8 +334,8 @@ public sealed class FontFallbackTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The provider above. A text of 60 pieces picked by a seeded generator: letters, kana, an emoji, a combining accent, a
-    ///   variation selector, "\n", "\r\n", "\r", and U+2028.
+    /// - The provider above. A text of 60 pieces picked by a seeded generator: letters of two scripts, a digit, brackets, a kanji, kana, an
+    ///   emoji, a combining accent, a variation selector, "\n", "\r\n", "\r", and U+2028.
     ///
     /// Steps:
     /// - 2,000 times: replace up to 8 characters at a random place, which may cut a surrogate pair or a "\r\n", by up to 4 pieces.
@@ -344,7 +347,7 @@ public sealed class FontFallbackTests
     [Fact]
     public void SplitEdited_RandomEdits_EqualASplitOfTheWhole()
     {
-        string[] pieces = ["a", "b ", "あ", "い", "😀", "\u0301", "\uFE0F", "\n", "\n", "\r\n", "\r", "\u2028"];
+        string[] pieces = ["a", "b ", "д", "日", "1", "(", ")", "あ", "い", "😀", "\u0301", "\uFE0F", "\n", "\n", "\r\n", "\r", "\u2028"];
         using Font a = TestFont.Open();
         using Font b = TestFont.Open();
         var provider = new ByKindProvider(a, b);

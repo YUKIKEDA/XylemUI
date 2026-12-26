@@ -85,6 +85,36 @@ font.save(sys.argv[2])
 The expected glyph ids and advances in the tests were read from this file with fontTools (`TTFont.getGlyphID`, `hmtx`), not with
 HarfBuzz, so they are an independent reference.
 
+## Devanagari test font
+
+`XylemUITestDevanagari.ttf` is a subset of Noto Sans Devanagari (SIL Open Font License 1.1, "Copyright 2022 The Noto Project Authors
+(https://github.com/notofonts/devanagari)", no reserved font name) for the tests of the split by script (design §4.1, step D): printable
+ASCII and the characters of `हिन्दी`, so one font draws both scripts. Units per em: 1000. Made with fontTools 4.61.1 from
+`NotoSansDevanagari[wdth,wght].ttf` of <https://github.com/google/fonts/tree/d50d12f1/ofl/notosansdevanagari> (641,944 bytes):
+
+```python
+import sys
+
+from fontTools import subset
+from fontTools.ttLib import TTFont
+from fontTools.varLib import instancer
+
+font = instancer.instantiateVariableFont(TTFont(sys.argv[1]), {"wght": 400, "wdth": 100})
+options = subset.Options()
+options.layout_features = ["*"]
+options.hinting = False
+options.notdef_outline = True
+subsetter = subset.Subsetter(options)
+subsetter.populate(unicodes=list(range(0x20, 0x7F)), text="हिन्दी")
+subsetter.subset(font)
+for name in font["name"].names:
+    if name.nameID in (1, 3, 4, 6, 16):
+        name.string = "XylemUITestDevanagari" if name.nameID == 6 else "XylemUI Test Devanagari"
+font.save(sys.argv[2])
+```
+
+The glyph ids the test expects were read from its `cmap` and `GSUB` with fontTools, not with HarfBuzz.
+
 ## Color test font
 
 `XylemUITestColor.ttf` is `XylemUITestSans.ttf` (with the ellipsis, before the en dash) with a COLRv0 table and a palette, for the tests of color glyphs (roadmap row
