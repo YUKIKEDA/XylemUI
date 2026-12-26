@@ -1,14 +1,17 @@
+using System.Numerics;
 using System.Windows.Automation;
 using System.Windows.Automation.Text;
 using TerraFX.Interop.Windows;
 using XylemUI.Primitives;
+using static TerraFX.Interop.Windows.Windows;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 
 namespace XylemUI.Desktop.Tests;
 
 // The text runs of a text field through a real UIA client (row P02g2, design §4.4.1, "The shape P02g2 adds"): the TextPattern that
-// AccessKit's adapter gives a field with runs, its document, its caret, its lines, and a hidden text's bullets.
+// AccessKit's adapter gives a field with runs, its document, its caret, its lines, the boxes of its characters, and a hidden text's
+// bullets.
 public sealed unsafe partial class UiaTests
 {
     /// <summary>
@@ -105,4 +108,151 @@ public sealed unsafe partial class UiaTests
 
             Assert.Equal(new string('\u25CF', 3), read);
         });
+
+    /// <summary>
+    /// UIA gets the box of each character where the field draws it, on a line, on wrapped lines, in a scrolled field, and at 125 %, the
+    /// caret's place for an empty range, and the character under a point.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window "UIA text boxes" of 300 x 200 at the DPI given: a field of one line named "Line" holding "hello world", and one
+    ///   of many lines 80 wide and 2 lines high named "Lines" holding "hello wide world\nof lines", which wraps, scrolled to its end. The
+    ///   caret of each is at its end.
+    ///
+    /// Steps:
+    /// - On a thread of its own, the UIA client reads from each field's TextPattern: the boxes of the ranges of its first, seventh, and
+    ///   last characters; the boxes of the caret's range; the character at the middle of the last character's box; the number of boxes
+    ///   of the document. The UI thread runs the loop.
+    ///
+    /// Expected:
+    /// - Each character has one box, the one the field gives the input method for it, in the screen's pixels; the caret one of no width at
+    ///   the end of the last character; the character at the point is the last; the document has one box for "Line" and several for
+    ///   "Lines".
+    /// </remarks>
+    /// <param name="dpi">The window's DPI.</param>
+    [Theory]
+    [InlineData(96)]
+    [InlineData(120)]
+    public void TextPattern_GivesTheBoxesOfTheCharacters(uint dpi) =>
+        ui.Invoke(() =>
+        {
+            string[] texts = ["hello world", "hello wide world\nof lines"];
+            string[] names = ["Line", "Lines"];
+            Element[] fields = new Element[2];
+            using var window = new TestWindow(
+                () =>
+                {
+                    fields[0] = TextField(Signal.Create(texts[0])).Width(200).Accessible(new AccessibilityInfo { Name = names[0] });
+                    fields[1] = TextField(Signal.Create(texts[1]), new TextFieldOptions { Multiline = true, MaxLines = 2 })
+                        .Width(80)
+                        .Accessible(new AccessibilityInfo { Name = names[1] });
+                    return Column(fields[0], fields[1]);
+                },
+                new WindowOptions("UIA text boxes", 300, 200),
+                useWarp: true
+            );
+            HWND hwnd = window.Window.Hwnd;
+            var suggested = new RECT
+            {
+                left = 0,
+                top = 0,
+                right = (int)(400 * dpi / 96),
+                bottom = (int)(300 * dpi / 96),
+            };
+            _ = SendMessageW(hwnd, WM.WM_DPICHANGED, (nuint)((dpi << 16) | dpi), (nint)(&suggested));
+            Assert.Equal(dpi / 96f, window.Window.ScaleFactor);
+            for (int i = 0; i < fields.Length; i++)
+            {
+                window.Tree.TextInputClientOf(fields[i].Node)!.Select(TextSelection.Collapsed(texts[i].Length));
+            }
+
+            RunAccessibilityStage(window);
+            window.Tree.ScrollStateOf(fields[1].Node)!.ScrollTo(new Vector2(0, 1_000));
+            RunAccessibilityStage(window);
+            Assert.True(window.Tree.ScrollOffsetOf(fields[1].Node).Y > 0, "The field of many lines is not scrolled.");
+
+            List<TextBoxes> read = ReadByUia(() =>
+            {
+                AutomationElement root = AutomationElement.FromHandle((nint)hwnd);
+                var seen = new List<TextBoxes>();
+                for (int i = 0; i < names.Length; i++)
+                {
+                    AutomationElement field = root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, names[i]));
+                    var text = (TextPattern)field.GetCurrentPattern(TextPattern.Pattern);
+                    TextPatternRange CharacterAt(int index)
+                    {
+                        TextPatternRange range = text.DocumentRange.Clone();
+                        range.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
+                        _ = range.Move(TextUnit.Character, index);
+                        range.ExpandToEnclosingUnit(TextUnit.Character);
+                        return range;
+                    }
+
+                    System.Windows.Rect[][] characters =
+                    [
+                        CharacterAt(0).GetBoundingRectangles(),
+                        CharacterAt(6).GetBoundingRectangles(),
+                        CharacterAt(texts[i].Length - 1).GetBoundingRectangles(),
+                    ];
+                    string? under = null;
+                    if (characters[2].Length == 1)
+                    {
+                        System.Windows.Rect last = characters[2][0];
+                        TextPatternRange at = text.RangeFromPoint(new System.Windows.Point(last.X + (last.Width / 2), last.Y + (last.Height / 2)));
+                        at.ExpandToEnclosingUnit(TextUnit.Character);
+                        under = at.GetText(-1) + "@" + Before(text, at);
+                    }
+
+                    seen.Add(
+                        new TextBoxes(
+                            characters,
+                            text.GetSelection()[0].GetBoundingRectangles(),
+                            under,
+                            text.DocumentRange.GetBoundingRectangles().Length
+                        )
+                    );
+                }
+
+                return seen;
+            });
+
+            for (int i = 0; i < names.Length; i++)
+            {
+                int length = texts[i].Length;
+                int[] places = [0, 6, length - 1];
+                for (int c = 0; c < places.Length; c++)
+                {
+                    AssertBox(TextBox(window, fields[i], places[c], places[c] + 1), Assert.Single(read[i].Characters[c]));
+                }
+
+                System.Windows.Rect end = TextBox(window, fields[i], length, length);
+                AssertBox(new System.Windows.Rect(end.X, end.Y, 0, end.Height), Assert.Single(read[i].Caret));
+                Assert.Equal($"{texts[i][^1]}@{length - 1}", read[i].UnderPoint);
+            }
+
+            Assert.Equal(1, read[0].DocumentBoxes);
+            Assert.True(read[1].DocumentBoxes > 2, $"The wrapped text has {read[1].DocumentBoxes} boxes.");
+        });
+
+    // The number of characters before a range's start.
+    private static int Before(TextPattern text, TextPatternRange range)
+    {
+        TextPatternRange before = text.DocumentRange.Clone();
+        before.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
+        return before.GetText(-1).Length;
+    }
+
+    // Where a field draws a part of its text, as it tells the input method, on the screen in physical pixels.
+    private static System.Windows.Rect TextBox(TestWindow window, Element field, int start, int end)
+    {
+        Assert.True(window.Tree.TextInputClientOf(field.Node)!.BoundsOf(start, end, out Rect bounds));
+        float scale = window.Window.ScaleFactor;
+        POINT origin = default;
+        _ = ClientToScreen(window.Window.Hwnd, &origin);
+        return new System.Windows.Rect(origin.x + (bounds.X * scale), origin.y + (bounds.Y * scale), bounds.Width * scale, bounds.Height * scale);
+    }
+
+    // What the client read of a field's text: the boxes of three characters and of the caret, the character under a point with its
+    // place, and the number of boxes of the whole text.
+    private sealed record TextBoxes(System.Windows.Rect[][] Characters, System.Windows.Rect[] Caret, string? UnderPoint, int DocumentBoxes);
 }
