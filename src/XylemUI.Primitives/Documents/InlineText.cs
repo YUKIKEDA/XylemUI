@@ -39,6 +39,11 @@ public sealed class InlineText
                 throw new ArgumentException("An image's run must be one U+FFFC.", nameof(runs));
             }
 
+            if (run.Image is { } image && (!IsSize(image.Width) || !IsSize(image.Height)))
+            {
+                throw new ArgumentException("An image's width and height must be finite and above 0.", nameof(runs));
+            }
+
             if (run.Style is { } style && ((style.Size is { } size && !(float.IsFinite(size) && size > 0)) || style.FontFamily is ""))
             {
                 throw new ArgumentException("A run's size must be finite and above 0, and its font family not empty.", nameof(runs));
@@ -60,6 +65,9 @@ public sealed class InlineText
     /// Gets the runs, in the order of the text, apart from one another.
     /// </summary>
     public IReadOnlyList<InlineRun> Runs => _runs;
+
+    // Whether an image's width or height is none, or finite and above 0.
+    private static bool IsSize(float? value) => value is not { } size || (float.IsFinite(size) && size > 0);
 }
 
 /// <summary>
@@ -147,7 +155,11 @@ public enum InlineMarks : byte
 /// </summary>
 /// <param name="Source">The image's address, as the source writes it.</param>
 /// <param name="Alternative">The text that stands for the image when it does not show, and that a screen reader reads.</param>
-public sealed record InlineImage(string Source, string Alternative)
+/// <param name="Width">The width the source gives the image, in logical pixels, finite and above 0; <see langword="null"/> when it
+/// gives none. It is the room the image takes in the text, also before the image has loaded.</param>
+/// <param name="Height">The height the source gives the image, in logical pixels, finite and above 0; <see langword="null"/> when it
+/// gives none.</param>
+public sealed record InlineImage(string Source, string Alternative, float? Width = null, float? Height = null)
 {
     /// <inheritdoc/>
     public override string ToString()
