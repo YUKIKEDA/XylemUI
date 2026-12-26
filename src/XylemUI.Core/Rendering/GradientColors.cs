@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace XylemUI.Rendering.D3D11;
+namespace XylemUI;
 
 /// <summary>
 /// The colors of a gradient's stops as the shader interpolates them: premultiplied by their alpha, in sRGB as it is or in Oklab
