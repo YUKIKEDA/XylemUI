@@ -293,19 +293,28 @@ public static partial class Primitive
                 return;
             }
 
+            // A frozen column stays where it is; another comes into the part of the viewport past the frozen ones (design §3.4, "先頭の列の
+            // 固定", derived).
+            int frozen = _cells.FrozenValue;
+            if (index < frozen)
+            {
+                return;
+            }
+
             float start = RowsStart() + _cells.PositionValue(index);
             float end = start + _cells.WidthValue(index);
             Vector2 offset = List.Scroll.OffsetValue;
             float width = List.Scroll.ViewportValue.Width;
+            float before = frozen == 0 ? 0 : _cells.PositionValue(frozen);
             float x = offset.X;
             if (end - width > x)
             {
                 x = end - width;
             }
 
-            if (start < x)
+            if (start - before < x)
             {
-                x = start;
+                x = start - before;
             }
 
             if (x != offset.X)

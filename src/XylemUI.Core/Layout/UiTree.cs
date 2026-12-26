@@ -1521,6 +1521,11 @@ internal sealed partial class UiTree
             return ScrollOffsetOf(parent);
         }
 
+        if (!parent.IsNone && Nodes.GetRef(parent).Layout.Style.Algorithm is LayoutAlgorithm.Cells { Host: { FrozenCells: > 0 } cells })
+        {
+            return new Vector2(cells.ShiftOf(node), 0);
+        }
+
         if (parent.IsNone || VirtualHostOf(parent) is not { StickyCount: > 0 } host)
         {
             return Vector2.Zero;
