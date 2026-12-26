@@ -15,7 +15,8 @@ internal static class Harness
     // One language version for every source, the repository's (C# 14).
     internal static readonly CSharpParseOptions Parse = new(LanguageVersion.Preview);
 
-    private static readonly string[] XylemAssemblies = [
+    private static readonly string[] XylemAssemblies =
+    [
         "XylemUI.Core.dll",
         "XylemUI.Text.dll",
         "XylemUI.Imaging.dll",
