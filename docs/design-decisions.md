@@ -5430,6 +5430,9 @@ Rejected:
   - ドラッグの間、元の場所の予定を隠す（同じ日に却下、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086295861)）。FullCalendar の形である（`timegrid/components/TimeGridCol.tsx` 245〜257 行目）。どこから動かしているかが見えなくなる
   - ドラッグで端として働く幅を 50 にする（同じ日に却下、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086328594)）。FullCalendar の自動スクロールの幅である（`dnd/AutoScroller.ts` 27 行目）
   - 時刻のある予定を終日の段へ上げた時に、日数を保つ（同じ日に却下、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086328986)）。FullCalendar では、`allDayMaintainDuration` を選んだ時の形である
+  - 長さを変える端の幅を、低い予定でも 6 のままにする（同じ日に却下、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8087345130)）。低い予定では、動かすためにつかむ所が狭くなる
+  - 指でも、マウスと同じ端の帯で長さを変える（同じ日に却下、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8087345427)）。指には帯が狭い
+  - 終日の予定を時間の格子へ下ろした時に、1 マスの長さにする（同じ日に却下、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8087344836)）。FullCalendar の初めの値も 1 時間である（`options.ts` 2193 行目）
 
 ---
 
