@@ -114,6 +114,12 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// </summary>
     public HeadlessLauncher Launcher { get; } = new();
 
+    /// <summary>
+    /// Gets the file dialogs the windows provide at their roots under <see cref="XylemUI.FileDialogs.Current"/>: they record the
+    /// dialogs the app opens, which the test answers (design §6.0.3, "ヘッドレス").
+    /// </summary>
+    public HeadlessFileDialogs FileDialogs { get; } = new();
+
     /// <inheritdoc cref="HeadlessWindow.Ime"/>
     public HeadlessIme Ime => _main.Ime;
 
@@ -178,6 +184,41 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// its last window closed (<see cref="HeadlessOptions.QuitMode"/>), or with <c>XylemApp.Quit</c>.
     /// </summary>
     public int? ExitCode => _app.ExitCode;
+
+    /// <summary>
+    /// Gets the text the window that kept the session open gave at the last <see cref="EndSession"/>
+    /// (<see cref="WindowClosingEventArgs.ShutdownBlockReason"/>), which Windows would show; <see langword="null"/> when none gave one,
+    /// or when the session ended.
+    /// </summary>
+    public string? ShutdownBlockReason { get; private set; }
+
+    /// <summary>
+    /// Ends the user's session, as Windows does at a sign-out or a shutdown (design §6.0.3, "OS の終了"): asks every window, in the
+    /// order they opened, with <see cref="WindowCloseReason.OSShutdown"/>. When none stays open, closes them in the reverse of that
+    /// order without asking again, and the app ends with the exit code 0. When one stays open, closes none and keeps the text of
+    /// the first window that gave one in <see cref="ShutdownBlockReason"/>.
+    /// </summary>
+    /// <returns><see langword="true"/> when the session ended, also when the app had ended or had no window; <see langword="false"/>
+    /// when a window kept it open.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    /// <exception cref="ObjectDisposedException">The app was disposed.</exception>
+    /// <exception cref="AggregateException">One or more cleanups or handlers of <see cref="WindowHandle.Closed"/> threw; the app
+    /// ends.</exception>
+    [UiThreadOnly]
+    public bool EndSession()
+    {
+        VerifyRunning();
+        ShutdownBlockReason = null;
+        if (!_app.QueryEndSession(out _, out string? reason))
+        {
+            ShutdownBlockReason = reason;
+            return false;
+        }
+
+        _app.EndSession();
+        _ = DrainQueue();
+        return true;
+    }
 
     /// <summary>
     /// Opens another window, as the app's code does with <c>XylemApp.OpenWindow</c>, at the scale and with the root wrapper of the
@@ -334,6 +375,14 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// Gets the main window's glyph atlas, whose counts the tests of text under a moving scale read (row R13).
     /// </summary>
     internal GlyphAtlas Atlas => _main.Atlas;
+
+    /// <summary>
+    /// Gets the app's font provider, which a test of a change of the OS's fonts raises the change on: the test provider, unless
+    /// <see cref="HeadlessOptions.Fonts"/> gave another.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The options gave a provider of their own.</exception>
+    internal TestFontProvider Fonts =>
+        _fonts as TestFontProvider ?? throw new InvalidOperationException("The app's fonts are the ones HeadlessOptions.Fonts gave.");
 
     /// <inheritdoc cref="HeadlessWindow.Frames"/>
     internal WindowFrames Frames => _main.Frames;
@@ -760,12 +809,12 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
 
     /// <summary>
     /// Closes the window and frees what the app holds. A report the test did not take (<see cref="TakeExceptions"/>), and a frame
-    /// or a timer that is still due, fail the test (design §12.2, "The check at the end"): a timer left running moves another
-    /// test's clock.
+    /// or a timer that is still due, and a file dialog the test did not answer, fail the test (design §12.2, "The check at the end";
+    /// §6.0.3, "ヘッドレス"): a timer left running moves another test's clock.
     /// </summary>
     /// <returns>A task that has completed.</returns>
     /// <exception cref="AggregateException">Reports were left; what the app held is freed first.</exception>
-    /// <exception cref="InvalidOperationException">A frame or a timer was left; what the app held is freed first.</exception>
+    /// <exception cref="InvalidOperationException">A frame, a timer, or a file dialog was left; what the app held is freed first.</exception>
     [UiThreadOnly]
     public ValueTask DisposeAsync()
     {
@@ -776,6 +825,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
 
         bool frame = AnyFramePending();
         int timers = Time.PendingTimers;
+        int dialogs = FileDialogs.Requests.Count;
         Free();
 
         // What the framework reported in the test, work on the UI thread that no test awaited included: the test sees it here.
@@ -788,6 +838,13 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
                     CultureInfo.InvariantCulture,
                     $"The app ended with {(frame ? "a frame" : "no frame")} and {timers} timers still due; call PumpAndSettle first."
                 )
+            );
+        }
+
+        if (dialogs > 0)
+        {
+            throw new InvalidOperationException(
+                "The app ended with a file dialog open; answer it with HeadlessFileDialogRequest.Choose or Cancel first."
             );
         }
 

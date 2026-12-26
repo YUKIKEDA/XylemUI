@@ -262,7 +262,18 @@ internal static partial class LayoutEngine
         OptionalSize styleSize = StyleSize(in style, parent);
         var limits = KeywordLimits.Of(in style);
         var stretch = new Size(input.Available.Width.ToOption(), input.Available.Height.ToOption());
-        ResolveKeywordLimits(tree, root, limits, styleSize, parent, stretch, contentHeights: false, ref min, ref max);
+        ResolveKeywordLimits(
+            tree,
+            root,
+            limits,
+            styleSize,
+            parent,
+            stretch,
+            heightIsFlexMain: false,
+            heightStretched: style.Height.Kind == LengthKind.Stretch,
+            ref min,
+            ref max
+        );
         Size size = LayoutChild(tree, root, in input, commit: false);
         var known = new OptionalSize(Maybe.Clamp(size.Width, min.Width, max.Width), Maybe.Clamp(size.Height, min.Height, max.Height));
         return input with { KnownDimensions = known };
@@ -334,9 +345,30 @@ internal static partial class LayoutEngine
             {
                 return measured;
             }
+
+            if (tree.PlacedIn(node.Parent) is { } content && !node.FirstChild.IsNone && !node.Layout.IsSubgrid)
+            {
+                return MeasureContent(tree, handle, content, in key, in input);
+            }
         }
 
         return Compute(tree, handle, in input, commit);
+    }
+
+    // Measures the root of a movable content. A new place asks for more sizes than the measure cache keeps, each time from the first
+    // on, so that each took the place of one asked for later and a move to a place of the same size measured the whole content again:
+    // the content keeps them all (design §2.7, "移せる中身"). A leaf is left out: its change of content is compared with what its
+    // parent read of its measure cache (NoteOverwrite).
+    private static Size MeasureContent(UiTree tree, NodeHandle root, MovableContent content, in LayoutCacheKey key, in LayoutInput input)
+    {
+        if (content.TryGetMeasured(in key, input.Axis, tree.Nodes.GetRef(root).Dirty.Epoch, out Size measured))
+        {
+            return measured;
+        }
+
+        Size size = Compute(tree, root, in input, commit: false);
+        content.KeepMeasured(in key, input.Axis, tree.Nodes.GetRef(root).Dirty.Epoch, size);
+        return size;
     }
 
     // The baseline of a measurement whose run was not asked for it: a real baseline is finite, and none is NaN.
@@ -622,6 +654,41 @@ internal static partial class LayoutEngine
     {
         baseline = float.NaN;
         baselineChild = default;
+
+        // Only a block and a flex container read a content-height run's known height; another node measures its content as
+        // a content-size run with no height (SizingMode.ContentHeight). A leaf's content is an anonymous item: in a block or a
+        // row its height is the box's known height where there is one, and in a column or a grid the content's, as its automatic
+        // minimum or row gives it (Chrome, Issue #1820).
+        bool leaf = firstChild.IsNone || text is not null;
+        if (input.SizingMode == SizingMode.ContentHeight && (leaf || style.Algorithm is not (LayoutAlgorithm.Block or LayoutAlgorithm.Flex)))
+        {
+            LayoutInput content = input with
+            {
+                KnownDimensions = input.KnownDimensions with { Height = float.NaN },
+                SizingMode = SizingMode.ContentSize,
+            };
+            Size measured = Dispatch(
+                tree,
+                handle,
+                in style,
+                measure,
+                text,
+                firstChild,
+                in content,
+                commit,
+                wantsBaseline,
+                out baseline,
+                out baselineChild
+            );
+            bool takesBoxHeight =
+                leaf
+                && (
+                    style.Algorithm is LayoutAlgorithm.Block
+                    || style.Algorithm is LayoutAlgorithm.Flex { Props.Direction: FlexDirection.Row or FlexDirection.RowReverse }
+                );
+            return takesBoxHeight ? measured with { Height = Maybe.Or(input.KnownDimensions.Height, measured.Height) } : measured;
+        }
+
         Size size;
         if (style.Algorithm is LayoutAlgorithm.Virtual list && text is null)
         {
@@ -1012,8 +1079,12 @@ internal static partial class LayoutEngine
 
     // The minimum and the maximum that the sizing keywords of a node give it (row L3), in place of the ones its other lengths
     // gave: stretch takes the space the node may stretch into (NaN where unknown), and a content keyword measures the node's
-    // content on that axis. Chrome counts a content keyword in a height only on a column's main axis (contentHeights); elsewhere
-    // it is the initial value, as is a keyword whose space is unknown. A resolved limit goes on through the aspect ratio, as
+    // content on that axis. In a height it is the content's height (SizingMode.ContentHeight), measured with the node's own height
+    // as the basis of the content's percentages and of a single-line row's line: its known height, or the height it is stretched
+    // to where its parent stretches it (heightStretched), and none on a column's main axis, where the item's height is the
+    // flexed one (heightIsFlexMain). A block leaf's content takes no stretched height, only a known one; a row's takes either
+    // (Chrome, Issue #1820). The space a stretch keyword fills is the parent's, stretched or not. A keyword whose space
+    // is unknown is the initial value. A resolved limit goes on through the aspect ratio, as
     // MinSize and MaxSize take a fixed one (Chrome: a minimum width of max-content gives the height its ratio). The limits are
     // copied out of the style first: no ref into the arena is held across the measuring runs (design §2.5).
     private static void ResolveKeywordLimits(
@@ -1023,18 +1094,19 @@ internal static partial class LayoutEngine
         OptionalSize known,
         OptionalSize parentSize,
         Size stretch,
-        bool contentHeights,
+        bool heightIsFlexMain,
+        bool heightStretched,
         ref OptionalSize min,
         ref OptionalSize max
     )
     {
         min = new OptionalSize(
-            KeywordLimit(tree, node, limits.MinWidth, true, known, parentSize, stretch, contentHeights, min.Width),
-            KeywordLimit(tree, node, limits.MinHeight, false, known, parentSize, stretch, contentHeights, min.Height)
+            KeywordLimit(tree, node, limits.MinWidth, true, known, parentSize, stretch, heightIsFlexMain, heightStretched, min.Width),
+            KeywordLimit(tree, node, limits.MinHeight, false, known, parentSize, stretch, heightIsFlexMain, heightStretched, min.Height)
         );
         max = new OptionalSize(
-            KeywordLimit(tree, node, limits.MaxWidth, true, known, parentSize, stretch, contentHeights, max.Width),
-            KeywordLimit(tree, node, limits.MaxHeight, false, known, parentSize, stretch, contentHeights, max.Height)
+            KeywordLimit(tree, node, limits.MaxWidth, true, known, parentSize, stretch, heightIsFlexMain, heightStretched, max.Width),
+            KeywordLimit(tree, node, limits.MaxHeight, false, known, parentSize, stretch, heightIsFlexMain, heightStretched, max.Height)
         );
         min = WithAspectRatio(min, limits.AspectRatio);
         max = WithAspectRatio(max, limits.AspectRatio);
@@ -1048,7 +1120,8 @@ internal static partial class LayoutEngine
         OptionalSize known,
         OptionalSize parentSize,
         Size stretch,
-        bool contentHeights,
+        bool heightIsFlexMain,
+        bool heightStretched,
         float other
     )
     {
@@ -1063,7 +1136,7 @@ internal static partial class LayoutEngine
             return axisStretch;
         }
 
-        if ((!horizontal && !contentHeights) || MeasureSpaceOf(limit, axisStretch) is not { } space)
+        if (MeasureSpaceOf(limit, axisStretch) is not { } space)
         {
             return float.NaN;
         }
@@ -1076,7 +1149,10 @@ internal static partial class LayoutEngine
 
         float width = Maybe.Or(known.Width, stretch.Width);
         var heightSpace = new AvailableSize(float.IsNaN(width) ? AvailableSpace.MaxContent : AvailableSpace.Definite(width), space);
-        return MeasureChild(tree, node, known with { Height = float.NaN }, parentSize, heightSpace, SizingMode.ContentSize, horizontal: false);
+        ref readonly UiNode n = ref tree.Nodes.GetRef(node);
+        bool blockLeaf = (n.FirstChild.IsNone || n.Text is not null) && n.Layout.Style.Algorithm is LayoutAlgorithm.Block;
+        float basis = heightIsFlexMain ? float.NaN : Maybe.Or(known.Height, heightStretched && !blockLeaf ? stretch.Height : float.NaN);
+        return MeasureChild(tree, node, known with { Height = basis }, parentSize, heightSpace, SizingMode.ContentHeight, horizontal: false);
     }
 
     // The minimum and the maximum of a style, with its aspect ratio, copied out of it to be resolved as sizing keywords

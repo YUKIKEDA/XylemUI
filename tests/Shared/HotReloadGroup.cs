@@ -14,12 +14,13 @@ public sealed class HotReloadGroup : ICollectionFixture<UiThreadFixture>
     public const string Name = "Hot reload";
 
     /// <summary>
-    /// Turns the keeping of signals on with an empty table, and off with an empty table when the returned value is disposed.
+    /// Turns the keeping of signals on with an empty table and no window, and off with an empty table and no window when the returned value is disposed.
     /// </summary>
     /// <returns>What turns it off.</returns>
     public static IDisposable KeepSignals()
     {
         HotReloadKeys.Clear();
+        HotReload.Clear();
         KeptSignals.SetActive(true);
         return new Off();
     }
@@ -30,6 +31,7 @@ public sealed class HotReloadGroup : ICollectionFixture<UiThreadFixture>
         {
             KeptSignals.SetActive(false);
             HotReloadKeys.Clear();
+            HotReload.Clear();
         }
     }
 }
