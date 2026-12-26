@@ -269,7 +269,7 @@ internal sealed partial class WindowFrames
     // A range's look: its own fields, under those of its link's hovered style while a pointer is over the link.
     private static SpanStyle Look(TextRanges ranges, in PaintRun run)
     {
-        var own = new SpanStyle(Color: run.Color, Background: run.Background, Decoration: run.Decoration, Shadows: run.Shadows);
+        var own = new SpanStyle(Color: run.Color, Background: run.Background, Decoration: run.Decoration, Shadows: ranges.ShadowsOf(run));
         return run.Link >= 0 && run.Link == ranges.HoveredLink ? ranges.Links[run.Link].Hovered.Over(own) : own;
     }
 
