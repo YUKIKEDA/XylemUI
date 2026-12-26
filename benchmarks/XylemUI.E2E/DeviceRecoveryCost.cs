@@ -297,7 +297,7 @@ internal static class DeviceRecoveryCost
             _inner.CaptureInto(list, image, clearColor, atlas, images);
         }
 
-        void IRenderTarget.Present() => _inner.Present();
+        PresentResult IRenderTarget.Present() => _inner.Present();
     }
 
     // Runs no frame: the scene runs them, while one was asked for.

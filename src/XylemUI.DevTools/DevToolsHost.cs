@@ -56,6 +56,7 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
 
         _server = server;
         UiWork.Current = _work = new UiWork();
+        CreationPlaces.SetActive(true);
     }
 
     /// <inheritdoc/>
@@ -86,5 +87,7 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
         _server?.Dispose();
         _server = null;
         UiWork.Current = _work = null;
+        ChangeLog.Current = null;
+        CreationPlaces.SetActive(false);
     }
 }
