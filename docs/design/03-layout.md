@@ -917,7 +917,7 @@ public sealed class VirtualListState
   - セルの入れ物が `For` に渡す並びは、範囲の列に、範囲の外で持つセルの列を足した、列の番号の順の並びである。行の layout（`LayoutAlgorithm.Cells`）は、k 番目のセルを、範囲の始めから k 番目の列でなく、そのセル自身の列の位置に置く。持ったセルは、置くだけで layout しない（内部の選択）
   - WCT は、今のセルを範囲の外でも残し、空の矩形で切り抜く（`DataGridCellsPresenter.cs` 134〜155 行目の `EnsureCellDisplay`）。TreeDataGrid は、フォーカスを含む要素を使い回さずに持つ（`Primitives/TreeDataGridPresenterBase.cs` 682〜688 行目の `RecycleElement`）。Flutter は、keep-alive の印のある子を捨てずに取っておく（`widgets/two_dimensional_viewport.dart` 1354〜1367 行目の `_cacheKeepAlives`）。スクロールで編集を確定する上流は無い
 - **先頭の列の固定（決定、[Issue #2021 のコメント 8087788939](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087788939)・[8087789248](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087789248)・[8087840075](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087840075)）:** アプリは、表の列の設定に「先頭から何列」と書く。見出しの行と本体の行は、同じ `VirtualColumns` を読むので、同じ列が固定される。
-  - 提案（オーナーの確認待ち）: 口は `VirtualColumns.FrozenCount`（`int`、既定は 0）である。ほかの案は、Flutter の `pinnedColumnCount`（`table.dart` 174 行目）に合わせた `PinnedCount` と、WCT の名前そのままの `FrozenColumnCount`（`DataGrid.cs` 965 行目）である。`Table` と `DataGrid` の設定は、同じ名前の欄を持つ
+  - 決定（[Issue #2021 のコメント 8087951431](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087951431)）: 口は `VirtualColumns.FrozenCount`（`int`、既定は 0）である。WCT は `FrozenColumnCount`（`DataGrid.cs` 965 行目）、Flutter は `pinnedColumnCount`（`table.dart` 174 行目）である。`Table` と `DataGrid` の設定は、同じ名前の欄を持つ
   - 固定した列のセルは、範囲によらず、いつも作る。`Range` は、固定しない列の範囲だけを持ち、その始めは `FrozenCount` 以上である。範囲を引く見える幅は、箱の見える幅から、固定した列の幅の和を引いた値である
   - 固定した列のセルは、描画とヒットの段で、箱の横のスクロールの分だけ平行移動して、同じ所に留める。layout は走らせない（§13.1 の「上に残す行のノード」と同じ形。横のスクロールに layout が走らないことは、今の表と同じである）。固定した列のセルは、同じ行の動く列のセルの後に描く。動く列のセルは、固定した列の右の端で切る（内部の選択）。a11y の木の枠は、描く位置にする
   - 境には専用の線を引かない。境は、ほかの列の境と同じ見た目で、動く列のセルが境の下へ入って切れて見える。WCT と Avalonia の DataGrid は、固定の幅だけ横のスクロールバーをずらし（WCT の `DataGrid.cs` 8434〜8440 行目の `_frozenColumnScrollBarSpacer`）、線を持たない。Flutter の TableView は、区画ごとに切り抜いて描き（`table.dart` 1787〜1912 行目の `pushClipRect`）、境の線も列の飾り（`TableSpanDecoration`）で描く。zed は、列の幅を変える区切りを、固定した所では動かない形で描くだけである（`crates/ui/src/components/data_table.rs`）
@@ -926,7 +926,7 @@ public sealed class VirtualListState
   - 今のセルを見える所まで動かす時（`RevealColumn`）、固定した列は動かさない。動く列は、固定した列の右の端から見える所まで動かす（導いた）。WCT も、固定した列ではスクロールせず、動く列を固定の右の最初の列まで動かす（`DataGridColumns.cs` 1758〜1800 行目の `ScrollColumnIntoView`）
   - 固定した列のセルも、上の「範囲の外で持つセル」の決まりを受ける。固定した列はいつも作るので、持つ決まりが効くのは、固定をやめた間だけである
 - **列をまたぐ項目（決定、[Issue #2021 のコメント 8087789595](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087789595)）:** 行の中に、横の始まりと長さを持つ項目を並べ、見える範囲と前後の `CacheExtent` に掛かる項目だけを作る。タイムラインの予定が使う。
-  - 提案（オーナーの確認待ち）: 口は次のとおりである。ほかの案は、名前を `VirtualRanges` にする形と、位置を `Func<T, float>` の始まりと長さの 2 つの関数で受ける形である
+  - 決定（[Issue #2021 のコメント 8087951735](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087951735)）: 口は次のとおりで、項目ごとに始まりと長さを 1 つの組（`SpanPlace`）で受ける。比べた上流に、画素の位置で並べる同じ口は無い
 
     ```csharp
     public readonly record struct SpanPlace(float Start, float Length);   // 入れ物の中の横の位置と長さ（画素）

@@ -2053,7 +2053,7 @@ public sealed class VirtualColumns
     public float WidthOf(int index);
     public float PositionOf(int index);                     // 0 から列の数まで（数は最後の列の終わり）
     public float MeasuredWidth(int index);                  // 作ったセルの内容の最大幅。作ったセルが無ければ NaN（問い 3）
-    public int FrozenCount { get; set; }                    // 先頭から固定する列の数（行 V2D。名前は提案、§3.4）
+    public int FrozenCount { get; set; }                    // 先頭から固定する列の数（行 V2D。名前は決定、§3.4）
 }
 
 public static Element VirtualCells<TColumn, TColumnKey>(this Element row, VirtualColumns columns,

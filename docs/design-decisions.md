@@ -5492,7 +5492,7 @@ Rejected:
 
 ## 2 軸の仮想化の残り（行 V2D、Issue #2021）
 
-Decision（行 V2D の Grill の 1 巡目と 2 巡目、2026-12-26 にオーナーが 5 つの問いすべてを推奨のとおりに決定。Issue #2021 のコメント https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087788586 、8087788939、8087789248、8087789595、8087840075）:
+Decision（行 V2D の Grill の 1 巡目と 2 巡目、2026-12-26 にオーナーが 5 つの問いすべてを推奨のとおりに決定。Issue #2021 のコメント https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087788586 、8087788939、8087789248、8087789595、8087840075。口の 2 つの名前も、同じ日にオーナーが推奨のとおりに決定、8087951431、8087951735）:
   今のセルの列が横の範囲の外へ出ても、セルを作ったまま持つ。先頭の列の固定は、表の列の設定に「先頭から何列」と書く。固定した列と動く列の境に、専用の線は引かない。固定した列が見える幅以上の間は、固定をやめて行全体をスクロールする。列をまたぐ項目の仮想化は Core に置く。形は §3.4「2 軸の仮想化の残り」にある。
 
 Reason:
@@ -5506,3 +5506,5 @@ Rejected:
   - 作った行が、自分の予定を全部作る（今の形）（タイムラインのスクロールが、予定の数に比例して遅くなる。1 巡目の 4）
   - 見える所の予定を、アプリが選んで作る（予定表ごとに書く必要があり、選び直すたびに割り当てる。1 巡目の 4）
   - 固定した列が見える幅以上でも固定を続ける（WCT の形、Flutter は debug のビルドで書き出すだけ）（窓を広げない限り、動く列のデータに届かない。2 巡目の 5）
+  - 固定の数の名前を `FrozenColumnCount`（WCT の名前）か `PinnedCount`（Flutter の `pinnedColumnCount` に合わせた名前）にする（オーナーが `FrozenCount` を選んだ。Issue #2021 のコメント https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087951431 ）
+  - 列をまたぐ項目の口の名前を `VirtualRanges` と `RangePlace` にする形と、始まりと長さを `Func<T, float>` の 2 つの関数で受ける形（オーナーが、始まりと長さを 1 つの組で渡す `VirtualSpans` と `SpanPlace` を選んだ。Issue #2021 のコメント https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087951735 ）
