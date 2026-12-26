@@ -1,0 +1,476 @@
+using System.Numerics;
+using TerraFX.Interop.DirectX;
+
+namespace XylemUI.Rendering.D3D11.Tests;
+
+// The shadow of a path on the D3D11 renderer (roadmap row R5, design §5.0, "How the shadow of a path is drawn"). The pixels are read back on
+// WARP over black and compared with a convolution on the CPU: PathReference's shares of the shape, blurred with the Gaussian itself, times
+// the part of the pixel outside the shape.
+[Collection(UiThreadGroup.Name)]
+[Trait("Category", "Gpu")]
+public sealed class PathShadowRenderTests(UiThreadFixture ui)
+{
+    private const int Width = 240;
+    private const int Height = 160;
+
+    // How far around the window the reference holds the shape.
+    private const int Margin = 60;
+
+    private static readonly Color Black = Color.FromRgb(0);
+    private static readonly Color White = Color.FromRgb(0xFFFFFF);
+    private static readonly Vector2 Offset = new(7.3f, 9.6f);
+    private static readonly Vector2[] Shape = [new(50.3f, 40.7f), new(180.1f, 52.4f), new(151.9f, 110.2f), new(83.6f, 101.5f)];
+
+    // A star that crosses itself, whose middle turns twice around.
+    private static readonly Vector2[] Star = [new(120, 24.5f), new(158.3f, 131), new(61.2f, 64.9f), new(179.4f, 64.9f), new(82.1f, 131)];
+
+    /// <summary>
+    /// The shadow is the shape moved by the offset and blurred with a Gaussian of half the blur radius, and is not drawn inside the shape.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen WARP renderer of 240 x 160 pixels and a display list at scale 1, over black.
+    ///
+    /// Steps:
+    /// - Draw a white shadow of a quadrangle, or of a star that crosses itself, moved by (7.3, 9.6), with each blur; read every pixel.
+    ///
+    /// Expected:
+    /// - Each pixel is the shape's shares convolved with the Gaussian, times the part of the pixel outside the shape: within 3 of 255 where
+    ///   the standard deviation is more than a pixel; for a narrower one, whose weights are of whole pixels, within 5 at one pixel and 12
+    ///   below it (11 is the most the weights' own difference at a straight edge comes to, see PathBlur.Taps, and 1 is the rounding).
+    /// - Three layers with a blur and one without, and none refused.
+    /// </remarks>
+    /// <param name="star">Whether the shape is the star.</param>
+    /// <param name="blur">The blur radius.</param>
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(false, 0.7f)]
+    [InlineData(false, 2)]
+    [InlineData(false, 7.9f)]
+    [InlineData(false, 8)]
+    [InlineData(false, 20)]
+    [InlineData(false, 33)]
+    [InlineData(true, 3)]
+    [InlineData(true, 12)]
+    public void Shadow_OfAShape_IsItsConvolutionOutsideIt(bool star, float blur) =>
+        ui.Invoke(() =>
+        {
+            Vector2[] corners = star ? Star : Shape;
+            Compare(
+                list => list.DrawShadow(Path(corners), new PathShadow(White, Offset, blur)),
+                Outside(corners, Blurred([.. corners.Select(corner => corner + Offset)], blur / 2)),
+                tolerance: blur switch
+                {
+                    > 0 and < 2 => 12,
+                    2 => 5,
+                    _ => 3,
+                },
+                layers: blur > 0 ? 3 : 1
+            );
+        });
+
+    /// <summary>
+    /// A transform turns and stretches the offset and the blur with the shape, and the frame's scale multiplies them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen WARP renderer of 240 x 160 pixels and a display list at scale 1.25, over black.
+    ///
+    /// Steps:
+    /// - In a transform that moves, turns, or stretches about the middle of the window, or does both, draw a white shadow of the quadrangle at
+    ///   0.8 of its size, moved by (5, 6), with a blur of 9.6; read every pixel.
+    ///
+    /// Expected:
+    /// - Each pixel is, within 3 of 255, the transformed shape's shares convolved with the transformed Gaussian of standard deviation 6,
+    ///   times what a white fill of the shape in the same transform leaves of the pixel: a turned edge is smoothed as the fill's.
+    /// </remarks>
+    /// <param name="turn">The angle, in radians.</param>
+    /// <param name="across">The scale across, before the turn.</param>
+    /// <param name="down">The scale down.</param>
+    [Theory]
+    [InlineData(0, 1, 1)]
+    [InlineData(0.4f, 1, 1)]
+    [InlineData(0, 1.2f, 0.6f)]
+    [InlineData(0.5f, 1.2f, 0.7f)]
+    public void Shadow_InATransform_IsTurnedAndStretchedWithTheShape(float turn, float across, float down) =>
+        ui.Invoke(() =>
+        {
+            var middle = new Vector2(120, 80);
+            Matrix3x2 physical =
+                Matrix3x2.CreateScale(across, down, middle) * Matrix3x2.CreateRotation(turn, middle) * Matrix3x2.CreateTranslation(3.4f, -2.7f);
+            Matrix3x2 logical = Matrix3x2.CreateScale(1.25f) * physical * Matrix3x2.CreateScale(0.8f);
+            Vector2[] corners = [.. Shape.Select(corner => Vector2.Transform(corner, physical))];
+            Vector2 offset = Vector2.TransformNormal(new Vector2(5, 6) * 1.25f, physical);
+
+            PathGeometry path = Path([.. Shape.Select(corner => corner * 0.8f)]);
+            Color[] fill = Draw(
+                list =>
+                {
+                    list.PushTransform(logical);
+                    list.FillPath(path, White);
+                    list.Pop();
+                },
+                out _,
+                out _,
+                scale: 1.25f
+            );
+            float[] shadow = Blurred([.. corners.Select(corner => corner + offset)], 6, physical);
+
+            Compare(
+                list =>
+                {
+                    list.PushTransform(logical);
+                    list.DrawShadow(path, new PathShadow(White, new Vector2(5, 6), 9.6f));
+                    list.Pop();
+                },
+                [.. shadow.Select((share, i) => share * (1 - (fill[i].R / 255f)))],
+                scale: 1.25f
+            );
+        });
+
+    /// <summary>
+    /// The shadow does not show through a translucent fill, and is empty inside a shape that is not filled.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen WARP renderer of 240 x 160 pixels and a display list at scale 1, over black.
+    ///
+    /// Steps:
+    /// - Draw a white shadow of the quadrangle, moved by (7.3, 9.6) with a blur of 12, and nothing else; then the same, and the quadrangle in
+    ///   half opaque red over it; then the red quadrangle alone. Read every pixel of each.
+    ///
+    /// Expected:
+    /// - In each pixel wholly inside the quadrangle, the first is black, and the second is the third.
+    /// - Just below the quadrangle, at (120, 112), the first is lighter than 100 of 255.
+    /// </remarks>
+    [Fact]
+    public void Shadow_InsideTheShape_IsNotDrawn() =>
+        ui.Invoke(() =>
+        {
+            var shadow = new PathShadow(White, Offset, 12);
+            var red = new Color(0xE0, 0x20, 0x20, 0x80);
+            PathGeometry path = Path(Shape);
+            Color[] alone = Draw(list => list.DrawShadow(path, shadow), out _, out _);
+            Color[] under = Draw(
+                list =>
+                {
+                    list.DrawShadow(path, shadow);
+                    list.FillPath(path, red);
+                },
+                out _,
+                out _
+            );
+            Color[] fill = Draw(list => list.FillPath(path, red), out _, out _);
+            float[] shares = new PathReference().Polygon(Shape).Coverage(Width, Height);
+
+            int inside = 0;
+            for (int i = 0; i < shares.Length; i++)
+            {
+                if (shares[i] > 0.9999f)
+                {
+                    inside++;
+                    Assert.Equal((Black, fill[i]), (alone[i], under[i]));
+                }
+            }
+
+            Assert.InRange(inside, 5000, 8000);
+            Assert.InRange(alone[(112 * Width) + 120].R, 100, 255);
+        });
+
+    /// <summary>
+    /// In a clip and an opacity group the shadow is cut and faded as another command is, also where a layer's corner is not the window's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen WARP renderer of 240 x 160 pixels and a display list at scale 1, over black.
+    ///
+    /// Steps:
+    /// - In the clip (60, 50, 90, 90), in a group of opacity 0.5, draw a white shadow of the quadrangle, moved by (7.3, 9.6) with a blur of
+    ///   12, twice.
+    ///
+    /// Expected:
+    /// - Each pixel in the clip is, within 3 of 255, half of the two shadows over each other, and each other one is black.
+    /// </remarks>
+    [Fact]
+    public void Shadow_InAClipAndAGroup_IsCutAndFaded() =>
+        ui.Invoke(() =>
+        {
+            float[] once = Outside(Shape, Blurred([.. Shape.Select(corner => corner + Offset)], 6));
+            float[] both =
+            [
+                .. once.Select(
+                    (share, i) => i % Width is >= 60 and < 150 && i / Width is >= 50 and < 140 ? (1 - ((1 - share) * (1 - share))) / 2 : 0
+                ),
+            ];
+
+            Compare(
+                list =>
+                {
+                    list.PushClip(60, 50, 90, 90, default);
+                    list.PushOpacity(0.5f);
+                    list.DrawShadow(Path(Shape), new PathShadow(White, Offset, 12));
+                    list.DrawShadow(Path(Shape), new PathShadow(White, Offset, 12));
+                    list.Pop();
+                    list.Pop();
+                },
+                both,
+                layers: null
+            );
+        });
+
+    /// <summary>
+    /// A shape outside the window casts the part of its shadow that reaches the window; a shadow that does not reach it takes no layer.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen WARP renderer of 240 x 160 pixels and a display list at scale 1, over black.
+    ///
+    /// Steps:
+    /// - Draw a white shadow with a blur of 16 of the rectangle (-50, 20) to (-5, 120); then only one of it moved left by 40.
+    ///
+    /// Expected:
+    /// - Each pixel of the first is the convolution within 3 of 255, and the first column is lighter than 40 of 255 in its middle.
+    /// - The second is black, with no layer.
+    /// </remarks>
+    [Fact]
+    public void Shadow_OfAShapeOutsideTheWindow_ReachesIntoIt() =>
+        ui.Invoke(() =>
+        {
+            Vector2[] beside = [new(-50, 20), new(-5, 20), new(-5, 120), new(-50, 120)];
+            float[] shares = Blurred(beside, 8);
+            Assert.InRange(shares[70 * Width], 40 / 255f, 0.5f);
+
+            Compare(list => list.DrawShadow(Path(beside), new PathShadow(White, Vector2.Zero, 16)), shares);
+            Compare(list => list.DrawShadow(Path(beside), new PathShadow(White, new Vector2(-40, 0), 16)), new float[Width * Height], layers: 0);
+        });
+
+    /// <summary>
+    /// When there is no room for its layers, the shadow alone is left out: the shape is drawn, and nothing is thrown.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen WARP renderer whose layers may hold 0 bytes, or the bytes of one layer of the shadow, and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - Draw a white shadow of the quadrangle moved by (7.3, 9.6) with a blur of 4, and fill the quadrangle white; read every
+    ///   pixel.
+    ///
+    /// Expected:
+    /// - Each pixel is white by the quadrangle's share of it, within 3 of 255, and nothing of the shadow is around it. A layer is refused.
+    /// </remarks>
+    /// <param name="capacity">The bytes the layers may hold.</param>
+    /// <param name="layers">The layers made.</param>
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(192 * 128 * 4, 1)]
+    public void Shadow_NoRoomForItsLayers_IsLeftOut(long capacity, int layers) =>
+        ui.Invoke(() =>
+            Compare(
+                list =>
+                {
+                    list.DrawShadow(Path(Shape), new PathShadow(White, Offset, 4));
+                    list.FillPath(Path(Shape), White);
+                },
+                new PathReference().Polygon(Shape).Coverage(Width, Height),
+                layers: layers,
+                refused: 1,
+                capacity: capacity
+            )
+        );
+
+    /// <summary>
+    /// Drawing the same shadows again, or moving them, allocates nothing and computes no cells.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen WARP renderer and a display list; the bytes are counted with GC.GetAllocatedBytesForCurrentThread after 10 frames.
+    ///
+    /// Steps:
+    /// - In each of 10 more frames, write and draw a shadow of the quadrangle with a blur of 4 and one of the star with a blur of 24, moved
+    ///   by a part of a pixel in each frame.
+    ///
+    /// Expected:
+    /// - 0 bytes, and the count of cells made does not change.
+    /// </remarks>
+    [Fact]
+    public void Shadow_DrawnAgain_AllocatesNothing() =>
+        ui.Invoke(() =>
+        {
+            using var renderer = D3D11Renderer.CreateOffscreen(Width, Height);
+            var list = new DisplayList();
+            PathGeometry shape = Path(Shape);
+            PathGeometry star = Path(Star);
+            for (int frame = 0; frame < 10; frame++)
+            {
+                DrawFrame(frame);
+            }
+
+            int made = PathCellBuilder.Shared.BuildCount;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int frame = 10; frame < 20; frame++)
+            {
+                DrawFrame(frame);
+            }
+
+            Assert.Equal((0, made), (GC.GetAllocatedBytesForCurrentThread() - before, PathCellBuilder.Shared.BuildCount));
+
+            void DrawFrame(int frame)
+            {
+                list.Reset(1);
+                list.PushTransform(Matrix3x2.CreateTranslation(frame * 0.3f, 0));
+                list.DrawShadow(shape, new PathShadow(White, Offset, 4));
+                list.DrawShadow(star, new PathShadow(White, Offset, 24));
+                list.Pop();
+                renderer.Draw(list, Black);
+            }
+        });
+
+    // The shares of a shape blurred with a Gaussian of a standard deviation in the pixels the transform takes: the integral over each pixel
+    // for a narrow one, from squares of a quarter of a pixel, and the sum over the pixels for a wide one, whose bell is smooth over them.
+    private static float[] Blurred(Vector2[] corners, float sigma, Matrix3x2? transform = null)
+    {
+        Matrix3x2 m = transform ?? Matrix3x2.Identity;
+        int parts = sigma is > 0 and < 3 ? 4 : 1;
+        int width = (Width + (2 * Margin)) * parts;
+        int height = (Height + (2 * Margin)) * parts;
+        float[] shares = new PathReference().Polygon([.. corners.Select(corner => (corner + new Vector2(Margin)) * parts)]).Coverage(width, height);
+        if (sigma > 0)
+        {
+            double square = (double)sigma * sigma * parts * parts;
+            double a = square * ((m.M11 * m.M11) + (m.M21 * m.M21));
+            double b = square * ((m.M11 * m.M12) + (m.M21 * m.M22));
+            double c = square * ((m.M12 * m.M12) + (m.M22 * m.M22));
+            shares = Math.Abs(b) < 1e-3 * a ? Pass(Pass(shares, 1, width, a), width, 1, c) : Turned(shares, a, b, c);
+        }
+
+        var pixels = new float[Width * Height];
+        for (int i = 0; i < width * height; i++)
+        {
+            int x = ((i % width) / parts) - Margin;
+            int y = ((i / width) / parts) - Margin;
+            if (x is >= 0 and < Width && y is >= 0 and < Height)
+            {
+                pixels[(y * Width) + x] += shares[i] / (parts * parts);
+            }
+        }
+
+        return pixels;
+
+        float[] Pass(float[] from, int step, int other, double variance)
+        {
+            int reach = (int)Math.Ceiling(4 * Math.Sqrt(variance));
+            double[] weights = [.. Enumerable.Range(-reach, (2 * reach) + 1).Select(n => Math.Exp(-n * n / (2 * variance)))];
+            double sum = weights.Sum();
+            int length = step == 1 ? width : height;
+            var to = new float[from.Length];
+            _ = Parallel.For(0, from.Length / length, line =>
+            {
+                for (int i = 0; i < length; i++)
+                {
+                    double total = 0;
+                    for (int n = Math.Max(-reach, -i); n <= Math.Min(reach, length - 1 - i); n++)
+                    {
+                        total += weights[n + reach] * from[(line * other) + ((i + n) * step)];
+                    }
+
+                    to[(line * other) + (i * step)] = (float)(total / sum);
+                }
+            });
+            return to;
+        }
+
+        float[] Turned(float[] from, double a, double b, double c)
+        {
+            double determinant = (a * c) - (b * b);
+            int across = (int)Math.Ceiling(4 * Math.Sqrt(a));
+            int down = (int)Math.Ceiling(4 * Math.Sqrt(c));
+            var to = new float[from.Length];
+            _ = Parallel.For(0, from.Length, at =>
+            {
+                double total = 0;
+                double sum = 0;
+                for (int y = -down; y <= down; y++)
+                {
+                    for (int x = -across; x <= across; x++)
+                    {
+                        double weight = Math.Exp(-((c * x * x) - (2 * b * x * y) + (a * y * y)) / (2 * determinant));
+                        sum += weight;
+                        int column = (at % width) + x;
+                        int row = (at / width) + y;
+                        total += column >= 0 && column < width && row >= 0 && row < height ? weight * from[(row * width) + column] : 0;
+                    }
+                }
+
+                to[at] = (float)(total / sum);
+            });
+            return to;
+        }
+    }
+
+    private static float[] Outside(Vector2[] corners, float[] shadow)
+    {
+        float[] shares = new PathReference().Polygon(corners).Coverage(Width, Height);
+        return [.. shadow.Select((share, i) => share * (1 - shares[i]))];
+    }
+
+    // Draws over black and compares each pixel with the share of white.
+    private static void Compare(
+        Action<DisplayList> write,
+        float[] shares,
+        float tolerance = 3,
+        int? layers = 3,
+        int refused = 0,
+        long? capacity = null,
+        float scale = 1
+    )
+    {
+        Color[] pixels = Draw(write, out int made, out int left, capacity, scale);
+        float worst = 0;
+        int where = 0;
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            float difference = MathF.Abs(pixels[i].R - (255 * shares[i]));
+            if (difference > worst)
+            {
+                (worst, where) = (difference, i);
+            }
+        }
+
+        Assert.True(
+            worst <= tolerance,
+            $"Pixel ({where % Width}, {where / Width}): {pixels[where].R} for {255 * shares[where]:0.00}, off by {worst:0.00}."
+        );
+        Assert.Equal((layers ?? made, refused), (made, left));
+    }
+
+    private static unsafe Color[] Draw(Action<DisplayList> write, out int layers, out int refused, long? capacity = null, float scale = 1)
+    {
+        using var renderer = D3D11Renderer.CreateOffscreen(Width, Height);
+        renderer.LayerCapacityBytes = capacity ?? renderer.LayerCapacityBytes;
+        var list = new DisplayList();
+        list.Reset(scale);
+        write(list);
+        renderer.Draw(list, Black);
+        (layers, refused) = (renderer.LayerCount, renderer.LayersRefused);
+        ID3D11Texture2D* capture = renderer.CaptureBackBuffer();
+        try
+        {
+            return renderer.ReadCapturedPixels(capture, Width, Height);
+        }
+        finally
+        {
+            _ = capture->Release();
+        }
+    }
+
+    private static PathGeometry Path(Vector2[] corners)
+    {
+        PathBuilder builder = new PathBuilder().MoveTo(corners[0].X, corners[0].Y);
+        foreach (Vector2 corner in corners.AsSpan(1))
+        {
+            _ = builder.LineTo(corner.X, corner.Y);
+        }
+
+        return builder.Close().Build();
+    }
+}

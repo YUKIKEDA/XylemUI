@@ -21,6 +21,9 @@ namespace XylemUI.E2E;
 //   cards-1, -10, -100       cards of ten boxes, each cut to a ticket with a round bite on two sides (a layer each)
 //   nested-10, scrolled-10   ten cards cut to a star inside the ticket too; ten whose boxes move in each frame
 //   plain-1, -10, -100       the cards of cards-N, not cut
+//   shade-10, -100           cards that are one ticket filled, over its shadow of a blur of 16 (three layers each)
+//   shade-wide               one ticket of 1,440 x 880 over its shadow of a blur of 64
+//   bare-10, -100, -wide     the cards of shade-N, without a shadow
 // A frame is timed in three parts: the points (the app's work), the list (the commands), and the draw (the renderer's CPU work, with the
 // cells of the shapes that changed); the GPU's time is from its own clock. With each the median and the 95th percentile, the bytes a
 // frame allocates, and the bytes of the cells kept. Before the frames, the draw of the first path of the process is timed, for which the
@@ -249,6 +252,7 @@ internal static unsafe class PathCost
         private readonly PathBuilder _builder = new();
         private readonly PathGeometry[] _paths;
         private readonly int _cards;
+        private readonly int _shaded;
 
         public Shapes(string scene)
         {
@@ -256,6 +260,13 @@ internal static unsafe class PathCost
             _cards = scene is "cards-1" or "cards-10" or "cards-100" or "plain-1" or "plain-10" or "plain-100" or "nested-10" or "scrolled-10"
                 ? int.Parse(scene.AsSpan(scene.IndexOf('-') + 1), CultureInfo.InvariantCulture)
                 : 0;
+            _shaded = scene switch
+            {
+                "shade-10" or "bare-10" => 10,
+                "shade-100" or "bare-100" => 100,
+                "shade-wide" or "bare-wide" => 1,
+                _ => 0,
+            };
             _paths = scene switch
             {
                 _ when _cards > 0 => [Ticket(), PathGeometry.Parse("M90 0L142 110L6 42L174 42L38 110Z")],
@@ -264,6 +275,7 @@ internal static unsafe class PathCost
                 "links" => [.. Enumerable.Range(0, Links).Select(static _ => new PathGeometry())],
                 "icons" or "icons-moving" => [.. Enumerable.Range(0, Icons).Select(Icon)],
                 "none" => [],
+                _ when _shaded > 0 => [Ticket()],
                 _ => throw new ArgumentException($"There is no scene {scene}.", nameof(scene)),
             };
         }
@@ -302,6 +314,13 @@ internal static unsafe class PathCost
                     for (int i = 0; i < _cards; i++)
                     {
                         Card(list, i, frame);
+                    }
+
+                    break;
+                case { } when _shaded > 0:
+                    for (int i = 0; i < _shaded; i++)
+                    {
+                        Shaded(list, i);
                     }
 
                     break;
@@ -369,6 +388,23 @@ internal static unsafe class PathCost
             {
                 list.Pop();
             }
+        }
+
+        private void Shaded(DisplayList list, int index)
+        {
+            bool isWide = _shaded == 1;
+            list.PushTransform(
+                isWide
+                    ? Matrix3x2.CreateScale(8) * Matrix3x2.CreateTranslation(200.3f, 120.6f)
+                    : Matrix3x2.CreateTranslation(8.3f + ((index % 10) * 190), 6.6f + ((index / 10) * 118))
+            );
+            if (_scene[0] == 's')
+            {
+                list.DrawShadow(_paths[0], new PathShadow(new Color(0, 0, 0, 0x80), new Vector2(0, isWide ? 2 : 4), isWide ? 8 : 16));
+            }
+
+            list.FillPath(_paths[0], Fill);
+            list.Pop();
         }
 
         // A card of 180 by 110 with a half circle taken out of its left and its right side.

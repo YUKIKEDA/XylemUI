@@ -34,7 +34,7 @@ internal sealed class PathCellBuilder
     internal long Bytes { get; private set; }
 
     /// <summary>
-    /// Gets the number of the cells of the list given last.
+    /// Gets the number of the cells of the list given last, and for a shadow also the most quads around the shape.
     /// </summary>
     internal int CellCount { get; private set; }
 
@@ -90,7 +90,7 @@ internal sealed class PathCellBuilder
             }
 
             record.Cells = cells;
-            CellCount += cells.Cells.Length;
+            CellCount += record.MostQuads;
             EdgeCount += cells.Edges.Length;
         }
     }

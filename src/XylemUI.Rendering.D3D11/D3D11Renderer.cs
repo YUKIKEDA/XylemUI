@@ -87,10 +87,20 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // In a path's second row, in place of its gradient: the paint is a layer's texture (WriteLayerPath).
     private const float LayerPaint = -2;
 
+    // A shadow is blurred along the rows of its picture and down the columns.
+    private const int BlurPasses = 2;
+
+    // In place of the number of a cell's edges: the quad is outside the path, and its fourth value is its height in cells.
+    private const uint OutsidePath = uint.MaxValue;
+
+    // There too: the paint is the picture of a shadow, around the path and not in it (WritePathShadow).
+    private const float ShadowPaint = -3;
+
     private const uint SwapChainFlags = (uint)DXGI_SWAP_CHAIN_FLAG.DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
     private const DXGI_FORMAT BackBufferFormat = DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM;
 
     private static readonly Color Opaque = Color.FromRgb(0xFFFFFF);
+    private static readonly Vector4 NoClip = new(float.NegativeInfinity, float.NegativeInfinity, float.PositiveInfinity, float.PositiveInfinity);
 
     // The number of the last upload of the edges of paths, over all the renderers: a path's cells are drawn by any of them.
     private static long _pathUploads;
@@ -132,6 +142,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // D3D11DeviceResources.PixelShaders: one of each kind, and after them those of the commands in a state.
     private ID3D11PixelShader*[]? _pixelShaders;
     private ID3D11SamplerState* _trilinear;
+    private ID3D11SamplerState* _bordered;
     private ID3D11Buffer* _targetConstants;
     private ID3D11BlendState* _blend;
     private ID3D11BlendState* _clearTypeBlend;
@@ -724,6 +735,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _statedPathInputLayout = null;
         _pixelShaders = null;
         _trilinear = null;
+        _bordered = null;
         _blend = null;
         _clearTypeBlend = null;
         _lost = true;
@@ -744,6 +756,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _statedPathInputLayout = shared.StatedPathInputLayout;
         _pixelShaders = shared.PixelShaders;
         _trilinear = shared.Trilinear;
+        _bordered = shared.Bordered;
         _blend = shared.Blend;
         _clearTypeBlend = shared.ClearTypeBlend;
         IsWarp = shared.IsWarp;
@@ -1299,7 +1312,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private int DrawList(DisplayList list)
     {
         // The buffers were grown for the list before the target was cleared (Reserve).
-        int bound = list.CommandCount + list.GlyphCount;
+        int bound = list.CommandCount + list.GlyphCount + (list.PathShadows.Length * BlurPasses);
         bool paths = list.Paths.Length > 0;
         if (paths)
         {
@@ -1352,6 +1365,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             ID3D11ShaderResourceView* edges = _pathEdges.View;
             _context->VSSetShaderResources(3, 1, &rows);
             _context->PSSetShaderResources(EdgesRegister, 1, &edges);
+        }
+
+        if (list.PathShadows.Length > 0)
+        {
+            ID3D11SamplerState* sampler = _bordered;
+            _context->PSSetSamplers(1, 1, &sampler);
         }
 
         if (list.StateCount > 0)
@@ -1420,7 +1439,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             bool clearType = draw.Pixel is PixelKind.ClearType or PixelKind.ClearTypeText;
             _context->PSSetShader(shader, null, 0);
             _context->OMSetBlendState(clearType ? _clearTypeBlend : _blend, null, uint.MaxValue);
-            if (draw.Pixel == PixelKind.Layer || (path && draw.Layer >= 0))
+            if (draw.Pixel is PixelKind.Layer or PixelKind.Blur || (path && draw.Layer >= 0))
             {
                 ID3D11ShaderResourceView* layer = _layers.View(draw.Layer);
                 _context->PSSetShaderResources(5, 1, &layer);
@@ -2040,7 +2059,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             Span<Vector4> stateRows = TMode.States && list.StateCount > 0 ? _stateRows.Map(_context, StateRowsOf(list)) : default;
 
             // The empty state after the others, for a shape outside every state that a state's draw takes in (AddToStated).
-            _empty = list.StateCount + list.GroupCount;
+            _empty = StatesOf(list) - 1;
             if (!stateRows.IsEmpty)
             {
                 WriteEmptyState(stateRows, _empty);
@@ -2178,6 +2197,28 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 {
                     i = WritePath<TMode>(ref reader, destination, i, shapes, shape, ref draws, alpha, at, stream, state);
                     shape += ShapeRows;
+                    continue;
+                }
+                else if (tag == CommandTag.PathShadow)
+                {
+                    PathShadowCommand shadow = reader.ReadPathShadow();
+                    Matrix3x2 transform = Matrix3x2.Identity;
+                    Vector4 seen = new(target.X, target.Y, target.X + target.Z, target.Y + target.W);
+                    int flat = -1;
+                    if (TMode.States && state >= 0)
+                    {
+                        StateCommand current = reader.GetState(record, out _);
+                        transform = current.Transform;
+                        seen = Overlap(seen, current.ClipRect);
+                        flat = states++;
+                        float smaller = 1f / shadow.Shadow.Blur.Step;
+                        var picture = new StateCommand(transform * Matrix3x2.CreateScale(smaller), current.TextScale, NoClip, current.Bounds, record);
+                        _ = WriteState(stateRows, flat, picture, [], 0);
+                    }
+
+                    var place = new ShadowPlace(transform, seen, target, at, flat, state);
+                    i = WritePathShadow<TMode>(shadow, place, list.Scale, destination, i, shapes, shape, ref draws, alpha, stream);
+                    shape += 2 * ShapeRows;
                     continue;
                 }
                 else if (TMode.Scoped && tag == CommandTag.PushOpacity)
@@ -2670,6 +2711,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             case CommandTag.Path:
                 _ = reader.ReadPath();
                 break;
+            case CommandTag.PathShadow:
+                _ = reader.ReadPathShadow();
+                break;
             default:
                 _ = reader.ReadCurve();
                 break;
@@ -3085,7 +3129,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // mapped. A glyph run is one command and one instance per glyph, so the commands and the glyphs bound the instances.
     private void Reserve(DisplayList list)
     {
-        int bound = list.CommandCount + list.GlyphCount;
+        int bound = list.CommandCount + list.GlyphCount + (list.PathShadows.Length * BlurPasses);
         if (list.Paths.Length > 0)
         {
             bound += ReservePaths(list);
@@ -3129,7 +3173,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         edges = 0;
         foreach (ref readonly PathRecord record in list.Paths)
         {
-            count += record.Cells is null ? 0 : record.Cells.Cells.Length;
+            count += record.MostQuads;
             edges += record.Cells is null ? 0 : record.Cells.Edges.Length;
         }
 
@@ -3217,6 +3261,228 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         return WriteCells<TMode>(cells, color, destination, i, row, stream, state);
     }
 
+    // The shadow of a path (design §5.0, "How the shadow of a path is drawn"): the shape is drawn into a layer, which is blurred along its
+    // rows into a second one and down its columns into a third, whose pixels Blur.Step physical ones wide; and the last is drawn around
+    // the shape and not in it. The layers hold what shows in the target. Returns the next instance.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int WritePathShadow<TMode>(
+        in PathShadowCommand command,
+        in ShadowPlace place,
+        float scale,
+        Span<QuadInstance> destination,
+        int i,
+        Span<Vector4> rows,
+        int row,
+        ref int draws,
+        float alpha,
+        Span<StateRef> stream
+    )
+        where TMode : struct, IListMode
+    {
+        ref readonly PathRecord shape = ref command.Shape;
+        ref readonly PathRecord cast = ref command.Cast;
+        PathBlur blur = command.Shadow.Blur;
+        if (shape.Cells is not { Cells.IsEmpty: false } cells || cast.Cells is not { Cells.IsEmpty: false } castCells)
+        {
+            return i;
+        }
+
+        // What shows of the shadow, and the part of the shape that reaches it, with a pixel around each for the smoothed edges and for the
+        // four pixels that are read when the picture is stretched. Both are on whole pixels of the picture.
+        float smaller = 1f / blur.Step;
+        Vector2 low = (cast.Low * scale) + cast.Offset;
+        Vector2 high = (cast.High * scale) + cast.Offset;
+        Vector4 box = DisplayList.Bounds(place.Transform, new Vector4(low, high.X, high.Y));
+        Vector4 shown = Overlap(place.Seen, box + new Vector4(-blur.Reach - Vector2.One, blur.Reach.X + 1, blur.Reach.Y + 1));
+        shown = Outward(shown * smaller, 1, 1);
+        int across = PathBlur.Taps(blur.Across, out float acrossRate);
+        int down = PathBlur.Taps(blur.Down, out float downRate);
+        float aside = (down + 1) * MathF.Abs(blur.Shear);
+        Vector4 drawn = Overlap(Outward(box * smaller, 1, 1), Outward(shown, across + aside + 1, down + 1));
+        if (IsEmpty(shown) || IsEmpty(drawn) || !float.IsFinite(Vector4.Dot(drawn, Vector4.One)))
+        {
+            return i;
+        }
+
+        bool blurred = across > 0 || down > 0;
+        Vector4 between = Outward(new Vector4(shown.X, drawn.Y, shown.Z, drawn.W), aside, 0);
+        int picture = Acquire(drawn);
+        int first = blurred && picture >= 0 ? Acquire(between) : -1;
+        int last = blurred && first >= 0 ? Acquire(shown) : -1;
+        if (picture < 0 || (blurred && last < 0))
+        {
+            // The pool is full: the shadow is left out.
+            Return(picture);
+            Return(first);
+            return i;
+        }
+
+        bool stated = TMode.States && place.State >= 0;
+        draws = AddOp(draws, i, DrawOp.BeginLayer, picture, Sized(drawn));
+        draws = AddToDraw(draws, i, PixelKind.Path, stated: stated);
+        rows[row] = PathPlace(cast, castCells, scale, default);
+        if (!stated)
+        {
+            rows[row] = new Vector4((rows[row].X * smaller) - drawn.X, (rows[row].Y * smaller) - drawn.Y, rows[row].Z * smaller, rows[row].W);
+        }
+
+        rows[row + 1] = new Vector4(-1, 0, 0, 0);
+        rows[row + 2] = default;
+        i = WriteCells<TMode>(castCells, Opaque.Packed, destination, i, row, stream, place.PictureState);
+        draws = AddOp(draws, i, DrawOp.EndLayer, picture, default);
+        row += 3;
+        Vector4 held = drawn;
+        if (blurred)
+        {
+            var along = new Vector4(1, 0, acrossRate, across);
+            i = WriteBlur(along, drawn, picture, between, first, destination, i, rows, row, ref draws);
+            along = new Vector4(blur.Shear, 1, downRate, down);
+            i = WriteBlur(along, between, first, shown, last, destination, i, rows, row + 2, ref draws);
+            row += 4;
+            held = shown;
+            Return(picture);
+            Return(first);
+            picture = last;
+        }
+
+        draws = AddToDraw(draws, i, PixelKind.Path, picture, stated);
+        Vector2 texel = _layers.Texel(picture);
+        rows[row] = PathPlace(shape, cells, scale, place.Move);
+        Vector2 corner = new Vector2((place.Target.X * smaller) - held.X, (place.Target.Y * smaller) - held.Y) * texel;
+        rows[row + 1] = new Vector4(ShadowPaint, corner.X, corner.Y, 0);
+        rows[row + 2] = new Vector4(texel * smaller, 0, 0);
+        i = WriteAround<TMode>(command, scale, Faded<TMode>(command.Color, alpha), destination, i, row, stream, place.State);
+        Return(picture);
+        return i;
+
+        int Acquire(Vector4 bounds) => _layers.Acquire(_device, (int)(bounds.Z - bounds.X), (int)(bounds.W - bounds.Y));
+
+        void Return(int layer)
+        {
+            if (layer >= 0)
+            {
+                _layers.Return(layer);
+            }
+        }
+    }
+
+    // One pass of a blur, as QuadShaders' PSBlur reads it: from the layer `source`, whose corners are `from`, into `layer`.
+    private int WriteBlur(
+        Vector4 along,
+        Vector4 from,
+        int source,
+        Vector4 to,
+        int layer,
+        Span<QuadInstance> destination,
+        int i,
+        Span<Vector4> rows,
+        int row,
+        ref int draws
+    )
+    {
+        draws = AddOp(draws, i, DrawOp.BeginLayer, layer, Sized(to));
+        draws = AddToDraw(draws, i, PixelKind.Blur, source);
+        rows[row] = along;
+        rows[row + 1] = new Vector4(to.X - from.X, to.Y - from.Y, _layers.Texel(source).X, _layers.Texel(source).Y);
+        destination[i++] = new QuadInstance
+        {
+            Rect = new Vector4(0, 0, to.Z - to.X, to.W - to.Y),
+            Color = Opaque.Packed,
+            Page = QuadInstance.SolidPage,
+            Shape = (uint)row,
+        };
+        draws = AddOp(draws, i, DrawOp.EndLayer, layer, default);
+        return i;
+    }
+
+    // The quads of a shadow around its shape: the shape's cells with edges, the spaces between the cells of each row, and what the shadow
+    // reaches above and below them. The cells the shape covers whole are left out. They share their corners as a path's cells do.
+    private static int WriteAround<TMode>(
+        in PathShadowCommand command,
+        float scale,
+        uint color,
+        Span<QuadInstance> destination,
+        int i,
+        int row,
+        Span<StateRef> stream,
+        int state
+    )
+        where TMode : struct, IListMode
+    {
+        PathCells cells = command.Shape.Cells!;
+        float unit = scale / cells.Scale;
+        Vector2 low = (((command.Shadow.Low - command.Shape.Offset) / unit) - cells.Origin) / PathCells.Size;
+        Vector2 high = (((command.Shadow.High - command.Shape.Offset) / unit) - cells.Origin) / PathCells.Size;
+        float left = MathF.Min(low.X, 0);
+        float right = MathF.Max(high.X, cells.Columns);
+        if (low.Y < 0)
+        {
+            Add(ref i, destination, stream, left, low.Y, right - left, -low.Y);
+        }
+
+        ReadOnlySpan<PathCell> all = cells.Cells;
+        int next = 0;
+        for (int line = 0; line < cells.Rows; line++)
+        {
+            float at = left;
+            for (; next < all.Length && all[next].Row == line; next++)
+            {
+                ref readonly PathCell cell = ref all[next];
+                if (cell.Column > at)
+                {
+                    Add(ref i, destination, stream, at, line, cell.Column - at, 1);
+                }
+
+                at = cell.Column + cell.Columns;
+                if (cell.Count > 0)
+                {
+                    Stated<TMode>(stream, i, state, 1);
+                    destination[i++] = CellQuad(cells, cell, color, row);
+                }
+            }
+
+            if (right > at)
+            {
+                Add(ref i, destination, stream, at, line, right - at, 1);
+            }
+        }
+
+        if (high.Y > cells.Rows)
+        {
+            Add(ref i, destination, stream, left, cells.Rows, right - left, high.Y - cells.Rows);
+        }
+
+        return i;
+
+        void Add(ref int index, Span<QuadInstance> quads, Span<StateRef> states, float column, float line, float columns, float lines)
+        {
+            Stated<TMode>(states, index, state, 1);
+            quads[index++] = new QuadInstance
+            {
+                Rect = new Vector4(column, line, columns, lines),
+                Color = color,
+                Page = OutsidePath,
+                Shape = (uint)row,
+            };
+        }
+    }
+
+    // The part two boxes share, each given by its corners; and whether one has no inside.
+    private static Vector4 Overlap(Vector4 a, Vector4 b)
+    {
+        var low = Vector4.Max(a, b);
+        var high = Vector4.Min(a, b);
+        return new Vector4(low.X, low.Y, high.Z, high.W);
+    }
+
+    private static bool IsEmpty(Vector4 box) => !(box.Z > box.X && box.W > box.Y);
+
+    // A box grown to each side and then to whole pixels.
+    private static Vector4 Outward(Vector4 box, float x, float y) =>
+        new(MathF.Floor(box.X - x), MathF.Floor(box.Y - y), MathF.Ceiling(box.Z + x), MathF.Ceiling(box.W + y));
+
+    private static Vector4 Sized(Vector4 box) => new(box.X, box.Y, box.Z - box.X, box.W - box.Y);
+
     // Where a path's cells are, how large their unit is, and how the inside is told (1 EvenOdd, 2 not smoothed).
     private static Vector4 PathPlace(in PathRecord record, PathCells cells, float scale, Vector4 move)
     {
@@ -3240,21 +3506,39 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         foreach (ref readonly PathCell cell in cells.Cells)
         {
             Stated<TMode>(stream, i, state, 1);
-            destination[i++] = new QuadInstance
-            {
-                Rect = new Vector4(cell.Column, cell.Row, cell.Columns, cell.Backdrop),
-                Color = color,
-                AtlasOrigin = (uint)(cells.UploadStart + cell.Start),
-                Page = (uint)cell.Count,
-                Shape = (uint)row,
-            };
+            destination[i++] = CellQuad(cells, cell, color, row);
         }
 
         return i;
     }
 
-    // A state's rows, and those of a copy of it for each layer that starts in it, and the empty state after them.
-    private static int StateRowsOf(DisplayList list) => (list.StateCount + list.GroupCount + 1) * StateRows;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static QuadInstance CellQuad(PathCells cells, in PathCell cell, uint color, int row) =>
+        new()
+        {
+            Rect = new Vector4(cell.Column, cell.Row, cell.Columns, cell.Backdrop),
+            Color = color,
+            AtlasOrigin = (uint)(cells.UploadStart + cell.Start),
+            Page = (uint)cell.Count,
+            Shape = (uint)row,
+        };
+
+    // The states a list may write: its own, a copy of one for each layer that starts in it and each shadow's picture, and the empty one.
+    private static int StatesOf(DisplayList list) => list.StateCount + list.GroupCount + list.PathShadows.Length + 1;
+
+    private static int StateRowsOf(DisplayList list) => StatesOf(list) * StateRows;
+
+    // Where a shadow is drawn: the transform to physical pixels; the corners of what shows; the target, and the move of the commands into
+    // it; and the states, or -1, its picture is drawn in and it is drawn in itself.
+    private readonly struct ShadowPlace(Matrix3x2 transform, Vector4 seen, Vector4 target, Vector4 move, int pictureState, int state)
+    {
+        public readonly Matrix3x2 Transform = transform;
+        public readonly Vector4 Seen = seen;
+        public readonly Vector4 Target = target;
+        public readonly Vector4 Move = move;
+        public readonly int PictureState = pictureState;
+        public readonly int State = state;
+    }
 
     // A range of the instance buffer drawn with one pixel shader and one blend state; or the start of a layer, which makes the
     // layer's texture the target, or its end, which makes its parent the target again (row R4c). A composite's draw names its layer.

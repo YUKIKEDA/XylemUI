@@ -53,6 +53,9 @@ internal struct PathRecord
     /// <summary>Whether a pixel is painted whole when its center is inside, and not at all when it is not.</summary>
     public bool IsAliased;
 
+    /// <summary>Whether what is around the path is drawn, and not its inside: the shape of a shadow.</summary>
+    public bool IsCutOut;
+
     /// <summary>How many device pixels one of the commands' pixels is along the side the transform makes shorter, or 0 when it flattens
     /// the plane. At least half the mean of both sides, so that a path squeezed almost flat does not put all its edges in a few cells.</summary>
     public float Span;
@@ -63,4 +66,13 @@ internal struct PathRecord
 
     /// <summary>The cells the renderer draws, once <see cref="PathCellBuilder.Prepare"/> gave them, or null for a path that shows nothing.</summary>
     public PathCells? Cells;
+
+    /// <summary>
+    /// Gets the most quads the path is drawn with: its cells, and for one that is cut out also the spaces between them, one more in a row
+    /// than it has cells, and one above and one below.
+    /// </summary>
+    public readonly int MostQuads =>
+        Cells is null ? 0
+        : IsCutOut ? (2 * Cells.Cells.Length) + Cells.Rows + 2
+        : Cells.Cells.Length;
 }
