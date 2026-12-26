@@ -5440,6 +5440,41 @@ Rejected:
 
 ---
 
+## 予定表のタイムライン（行 SC6、Issue #2030）
+
+Decision（2026-12-26 にオーナーがセッションで、24 の問いのすべてに推奨の案を選んで決定。記録は [Issue #2030](https://github.com/YUKIKEDA/XylemUI/issues/2030) のコメントに 1 問ずつある。設計書 §13.1「予定表のタイムライン」）:
+  日・週・平日だけの週・月の 4 つを出す。1 つの予定を 2 つ以上の行に出せ、重なる予定は行を高くして積む。行はまとめて畳め、左の欄は列を分ける。ドラッグでは、つかんだ行の人だけが替わる。PageDown は行を 1 画面分、Alt+PageDown は期間を移す。
+
+Reason:
+  空きと重なりを見渡す表示なので、予定を隠さず、低くもしない。1 つの予定を何人もが持つので、触っていない人が黙って外れる動きを避けた。
+
+Rejected:
+  - 日と週だけを出す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088252726)）。休暇や客室のような長い予定の間の空きを、1 画面で見られない
+  - 1 つの予定を 1 行にだけ出す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088253995)）。2 人の打ち合わせが、1 人の行で空きに見える
+  - 行の高さを変えず、重なる予定を低くする（Syncfusion の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088254644)）。重なりが多い行で題名が読めない
+  - 行をまとめない（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088255854)）。階やチームの多いアプリで、行を探しにくい
+  - 左の欄を 1 つだけにする（Syncfusion の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088256568)）。定員や階を、名前の文字に混ぜて書くことになる
+  - 割り当ての無い予定を出さない（Syncfusion の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088256948)）。担当者を決め忘れた予定に、気づけない
+  - 行をまたぐ移動を、別に許した時だけにする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088257254)）。移せない相手は `CanChange` で断れる
+  - 担当者を横に並べる日の表示を足さない（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088257589)）。行 SC10 で足す
+  - 移した時に、参加者を落とした行の 1 人にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088352092)）。触っていない人が外れる
+  - 畳んだ行に、名前と行の数だけを出す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088352406)）。空きを知るのに、開くことになる
+  - 1 時間を 120 にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088352750)）、月の 1 日を 160 にする（Syncfusion の値。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088353120)）。題名は読めるが、1 日や 1 か月が 1 画面に入らない
+  - 終日の予定を、時刻のある予定の下に置く（Syncfusion の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088407032)）。重なりの数で帯の位置が変わる
+  - 題名を始まりと一緒に外へ出す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088407429)）。長い予定の途中で、名前の無い帯だけが見える
+  - PageDown で期間を移す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088407823)）。300 行を、キーで 1 行ずつしか動けない
+  - 行の読み上げを、名前と件数だけにする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088408178)）。画面に見える定員や階が、読み上げでは分からない
+  - 押した箱だけを選んだ見た目にする（Syncfusion の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088465379)）。選んだのは 1 つの予定である
+  - もう参加している人の行へ落とすと、つかんだ人が外れる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088465730)）。落とす行を間違えた時に、参加者が減ったことに気づきにくい
+  - 「割り当てなし」へ落とすと、全員が外れる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088466081)）。触っていない人が外れる
+  - 広い窓で右を空けておく（Syncfusion の初めの設定。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088466377)）
+  - 初めから 5 件で積むのを止める（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088473208)）。6 件目からが、押すまで見えない
+  - 期間を移すキーを Ctrl+矢印にする（Syncfusion の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088473520)）。文字の欄では、単語ごとの移動である
+  - 行の ID を、予定の `Key` と同じ型にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088473864)）。予定と部屋で ID の型が違うアプリは、どちらかを変えることになる
+  - 行を Row と呼ぶ（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088474224)）。担当者を横に並べる表示では、行ではなく列になる
+
+---
+
 ## 前もって作るシェーダー（行 C0、Issue #1951）
 
 Decision（2026-12-26 にオーナーが決定、[#1892 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1892#issuecomment-8072503825)。設計書 §5.2「シェーダーのコンパイル」）:
