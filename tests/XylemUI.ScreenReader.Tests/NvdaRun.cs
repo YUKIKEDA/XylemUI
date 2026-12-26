@@ -23,7 +23,8 @@ namespace XylemUI.ScreenReader.Tests;
 /// </remarks>
 internal static partial class NvdaRun
 {
-    // The wait after the window is read at the start. After each key, the next goes when NVDA has finished the step (StepWatch).
+    // The longest wait for NVDA to read the window at its start, and the wait before another attempt. The first key goes when NVDA has
+    // read the window, and each next one when NVDA has finished the step (StepWatch).
     private const int StartupSettleMs = 2500;
 
     // How often a step reads what NVDA's log gained.
@@ -224,10 +225,22 @@ internal static partial class NvdaRun
             reader = Process.Start(start)!;
             process.Reader = reader.Id;
             WaitForLog(reader, log, "NVDA initialized");
-            Thread.Sleep(StartupSettleMs);
             tail = new StreamReader(new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), Encoding.UTF8);
             var step = new StepWatch();
             var clock = Stopwatch.StartNew();
+            app.Refresh();
+            step.StartWindow(app.MainWindowTitle, clock.Elapsed);
+            step.Feed(tail.ReadToEnd(), clock.Elapsed);
+            while (!step.IsDone(clock.Elapsed) && clock.ElapsedMilliseconds < StartupSettleMs)
+            {
+                Thread.Sleep(PollMs);
+                step.Feed(tail.ReadToEnd(), clock.Elapsed);
+            }
+
+            string waited = step.IsDone(clock.Elapsed) ? "it had read the window" : $"it still waited for {step.Waiting}";
+            TestContext.Current.TestOutputHelper?.WriteLine(
+                string.Create(CultureInfo.InvariantCulture, $"The first key went {clock.ElapsedMilliseconds} ms after NVDA started: {waited}.")
+            );
 
             for (int i = 0; i < parsed.Length; i++)
             {
@@ -245,6 +258,7 @@ internal static partial class NvdaRun
                 }
 
                 step.Feed(tail.ReadToEnd(), clock.Elapsed);
+                TimeSpan sent = clock.Elapsed;
                 if (parsed[i].StartsWith("drag:", StringComparison.Ordinal))
                 {
                     // NVDA logs no input for a drag: the step runs from the release.
@@ -253,7 +267,7 @@ internal static partial class NvdaRun
                 }
                 else
                 {
-                    step.Start(clock.Elapsed);
+                    step.Start(sent);
                     SendChord(ToChord(parsed[i]));
                 }
 
@@ -271,6 +285,14 @@ internal static partial class NvdaRun
                         unsettled[i + 1] = step.Waiting;
                         break;
                     }
+                }
+
+                if (i == 0)
+                {
+                    string end = unsettled.ContainsKey(1) ? $"did not finish: it waited for {step.Waiting}" : "finished";
+                    TestContext.Current.TestOutputHelper?.WriteLine(
+                        string.Create(CultureInfo.InvariantCulture, $"The first key {end} ({(clock.Elapsed - sent).TotalMilliseconds:0} ms).")
+                    );
                 }
             }
 

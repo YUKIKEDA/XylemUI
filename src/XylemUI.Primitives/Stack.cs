@@ -205,6 +205,18 @@ public static partial class Primitive
         public StackNeighbor<TKey>? NeighborOf { get; init; }
 
         /// <summary>
+        /// Gets the key of the page that no item has, which <see cref="ExtraContent"/> makes: a navigation view's content for no
+        /// selection (design §13.1, "NavigationView", "何も選ばない時の中身"). It is made the first time its key is shown, and kept,
+        /// hidden and paused, while another is, as an item's page is; a change of the items never takes it out.
+        /// </summary>
+        public TKey ExtraKey { get; private init; } = default!;
+
+        /// <summary>
+        /// Gets what makes the page of <see cref="ExtraKey"/>; <see langword="null"/> for none, so that the key shows nothing.
+        /// </summary>
+        public Func<Element>? ExtraContent { get; private init; }
+
+        /// <summary>
         /// Makes a stack in a scope of its own under the current one.
         /// </summary>
         /// <param name="items">The items.</param>
@@ -225,6 +237,8 @@ public static partial class Primitive
         /// <param name="select">What writes the key a swipe moves to; <see langword="null"/> for a stack that cannot swipe. A stack
         /// whose options swipe swipes only with it.</param>
         /// <param name="neighborOf">What finds the page a swipe shows; <see langword="null"/> for the items' order.</param>
+        /// <param name="extraKey">The key of the page that no item has.</param>
+        /// <param name="extraContent">What makes the page of <paramref name="extraKey"/>; <see langword="null"/> for none.</param>
         /// <returns>The stack.</returns>
         public static StackState<T, TKey> Create(
             IReadOnlySignal<IReadOnlyList<T>> items,
@@ -239,7 +253,9 @@ public static partial class Primitive
             bool focusOnEveryShow = false,
             Func<IReadOnlyList<T>?, IReadOnlyList<T>, TimeSpan>? delayOf = null,
             Action<TKey>? select = null,
-            StackNeighbor<TKey>? neighborOf = null
+            StackNeighbor<TKey>? neighborOf = null,
+            TKey extraKey = default!,
+            Func<Element>? extraContent = null
         )
         {
             var stack = new StackState<T, TKey>(items, key, selected, content, options)
@@ -251,6 +267,8 @@ public static partial class Primitive
                 FocusOnEveryShow = focusOnEveryShow,
                 DelayOf = delayOf,
                 NeighborOf = neighborOf,
+                ExtraKey = extraKey,
+                ExtraContent = extraContent,
             };
             Element box = Box();
             stack._tree = box.Tree!;
@@ -345,7 +363,7 @@ public static partial class Primitive
                 {
                     pair.Value.Item.Set(list[index]);
                 }
-                else
+                else if (!IsExtra(pair.Key))
                 {
                     _gone.Add(pair.Value);
                 }
@@ -502,7 +520,9 @@ public static partial class Primitive
         // focus asked for. A page stack with no pages selects the default key, null for a reference type.
         private Child? Reveal(TKey target)
         {
-            if (target is null || !_indexOf.TryGetValue(target, out int index))
+            int index = -1;
+            bool extra = IsExtra(target);
+            if (target is null || (!extra && !_indexOf.TryGetValue(target, out index)))
             {
                 _focusOnShow = false;
                 return null;
@@ -510,13 +530,16 @@ public static partial class Primitive
 
             if (!_children.TryGetValue(target, out Child? child))
             {
-                return Build(target, _list![index]);
+                return Build(target, extra ? default! : _list![index], extra);
             }
 
             Scope.Resume(child.Scope);
             SetHidden(child.Panel, hidden: false);
             return child;
         }
+
+        // Whether a key is that of the page no item has, while a function makes it.
+        private bool IsExtra(TKey key) => ExtraContent is not null && Keys.Equals(key, ExtraKey);
 
         // The child of a key waits, while the child that leaves goes out: wholly out, out of the stack's layout over the top of it,
         // and with the focus and its place in the accessibility tree (Issue #1428).
@@ -634,8 +657,9 @@ public static partial class Primitive
 
         // Makes a child in a scope of its own under the stack's, with the tree as the current one, and with no effect reading what
         // the content reads. The panel's last cleanup to run takes the content out of it first, so that the panel's removal frees
-        // only what the child's scope owns (design §13.1, round 4's question 8-3).
-        private Child Build(TKey key, T item)
+        // only what the child's scope owns (design §13.1, round 4's question 8-3). The page no item has takes no item: its function
+        // makes it.
+        private Child Build(TKey key, T item, bool extra = false)
         {
             var child = new Child(key, Signal.Create(item));
             UiTree? previousTree = UiTree.Current;
@@ -655,7 +679,7 @@ public static partial class Primitive
                         Element element;
                         try
                         {
-                            element = _content(child.Item);
+                            element = extra ? ExtraContent!() : _content(child.Item);
                             ErrorNode.Verify(_tree, element, "A child of Stack must return a node of the same tree with no parent.");
                         }
                         catch (Exception exception) when (exception is not InvariantViolationException)

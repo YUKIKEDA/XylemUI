@@ -94,7 +94,7 @@ public static class ScheduleActions
     }
 
     /// <summary>
-    /// Shows the days before; the default of Page Up.
+    /// Shows the days before; the default of Page Up and of Alt and Page Up.
     /// </summary>
     [Action("schedule::PreviousPage")]
     public sealed class PreviousPage : ScheduleAction
@@ -104,7 +104,7 @@ public static class ScheduleActions
     }
 
     /// <summary>
-    /// Shows the days after; the default of Page Down.
+    /// Shows the days after; the default of Page Down and of Alt and Page Down.
     /// </summary>
     [Action("schedule::NextPage")]
     public sealed class NextPage : ScheduleAction
