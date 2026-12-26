@@ -60,9 +60,11 @@ public sealed class Win32NotificationsTests(UiThreadFixture ui)
             }
         });
 
-    // The run's summary page, where the times of the first show are read (PR #2059's measurements): the test does not judge them.
+    // The job's log and the run's summary page, where the times of the first show are read (PR #2059's measurements): the test
+    // does not judge them.
     private static void Summary(string line)
     {
+        Console.WriteLine(line);
         if (Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY") is { Length: > 0 } path)
         {
             File.AppendAllText(path, $"- {line}{Environment.NewLine}");
