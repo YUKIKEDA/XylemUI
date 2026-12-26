@@ -17,6 +17,9 @@ namespace XylemUI.E2E;
 // - enter_: Enter there; then an untimed Control+Z.
 // - scroll3_: a scroll by 3 lines, so that 3 lines come in; scroll_page_: by 40 lines, so that all are new.
 // - paint_: the same lines drawn again.
+// - down_: the caret moved to the next line; then an untimed Up.
+//
+// With --long each line has 10,000 characters: the most a line gives to assistive technology, for the most lines given around the caret.
 // *_us is the whole of a sample; *_input_us_p50 the delivery of its input; *_bytes the bytes it allocates on this thread, the median.
 // With --a11y the tree for assistive technology is active, and each frame makes the update AccessKit takes, freed at once: no
 // adapter and no client. *_nodes is the number of nodes of the last sample's update.
@@ -40,23 +43,28 @@ internal static class CodeFieldCost
         "    }",
     ];
 
-    public static int Run(int lines, bool a11y)
+    private static readonly string Long = string.Concat(Enumerable.Repeat("total = Add(12, name); ", 435))[..10_000];
+
+    public static int Run(int lines, bool a11y, bool longLines)
     {
         UiThread.Initialize();
         using var report = new Report("code-field");
         report.Number("lines", lines);
         report.Number("a11y", a11y ? 1 : 0);
+        report.Number("long", longLines ? 1 : 0);
         SynchronizationContext? previous = SynchronizationContext.Current;
         var posts = new Posts();
         SynchronizationContext.SetSynchronizationContext(posts);
         try
         {
-            using var scene = new Scene(report, lines, posts, a11y);
+            using var scene = new Scene(report, lines, posts, a11y, longLines);
             Measure(report, "type", _ => scene.Type("a"), scene.Erase);
             Measure(report, "enter", _ => scene.Press(Key.Enter), scene.Undo);
             Measure(report, "scroll3", i => scene.ScrollTo(i * 3), null);
             Measure(report, "scroll_page", i => scene.ScrollTo(i * 40), null);
             Measure(report, "paint", _ => scene.Repaint(), null);
+            scene.CaretToMiddle(lines);
+            Measure(report, "down", _ => scene.Press(Key.Down), () => scene.Press(Key.Up));
 
             void Measure(Report into, string name, Action<int> input, Action? after)
             {
@@ -125,10 +133,10 @@ internal static class CodeFieldCost
         private readonly InputClock _clock = new();
         private readonly Win32Accessibility? _accessibility;
 
-        public Scene(Report report, int lines, Posts posts, bool a11y)
+        public Scene(Report report, int lines, Posts posts, bool a11y, bool longLines)
         {
             _posts = posts;
-            _buffer = new TextBuffer(string.Join('\n', Enumerable.Range(0, lines).Select(static i => Code[i % Code.Length])));
+            _buffer = new TextBuffer(string.Join('\n', Enumerable.Range(0, lines).Select(i => longLines ? Long : Code[i % Code.Length])));
             _length = _buffer.Length;
             long start = Stopwatch.GetTimestamp();
             _atlas = new GlyphAtlas(_rasterizer);
@@ -185,7 +193,14 @@ internal static class CodeFieldCost
                 _accessibility.StartIfAsked();
             }
 
-            // The caret goes to the middle by a press on the text scrolled there.
+            CaretToMiddle(lines);
+        }
+
+        public int UpdateNodes => _accessibility?.LastUpdateNodes ?? 0;
+
+        // By a press on the text scrolled there.
+        public void CaretToMiddle(int lines)
+        {
             ScrollTo(lines / 2);
             Settle();
             _input.Handle(Pointer(PointerInputKind.Move, PointerButtons.None));
@@ -193,8 +208,6 @@ internal static class CodeFieldCost
             _input.Handle(Pointer(PointerInputKind.Up, PointerButtons.None));
             Settle();
         }
-
-        public int UpdateNodes => _accessibility?.LastUpdateNodes ?? 0;
 
         public void Type(string text) => _ = _input.Handle(new TextInput(text, _clock.Next()));
 
