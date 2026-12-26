@@ -50,6 +50,20 @@ internal sealed partial class UiTree
         ref UiNode n = ref Nodes.GetRef(node);
         if (state.Tree is { } previousTree && previousTree.Nodes.IsAlive(state.Node) && (previousTree != this || state.Node != node))
         {
+            // Noted before the clear, which detaches the state.
+            if (KeptSignals.IsActive)
+            {
+                NodeHandle row = state.Node;
+                OverflowFrom side = state.From;
+                HotReloadKeys.NoteMove(() =>
+                {
+                    if (previousTree.Nodes.IsAlive(row))
+                    {
+                        previousTree.SetOverflowRow(row, state, side);
+                    }
+                });
+            }
+
             previousTree.ClearOverflowRow(state.Node);
         }
 
@@ -148,6 +162,19 @@ internal sealed partial class UiTree
     {
         if (state.Tree is { } previousTree && (previousTree != this || state.Node != node))
         {
+            // Noted before the clear, which detaches the state.
+            if (KeptSignals.IsActive && previousTree.Nodes.IsAlive(state.Node))
+            {
+                NodeHandle from = state.Node;
+                HotReloadKeys.NoteMove(() =>
+                {
+                    if (previousTree.Nodes.IsAlive(from))
+                    {
+                        previousTree.SetOverflowItemState(from, state);
+                    }
+                });
+            }
+
             previousTree.ClearOverflowItemState(state.Node, state);
         }
 
