@@ -51,6 +51,23 @@ public abstract class ReactiveNode
     }
 
     /// <summary>
+    /// Marks every computation that reads this node dirty, after a write of it, which the developer tools may record.
+    /// </summary>
+    private protected void MarkReadersOfWrite()
+    {
+        if (ChangeLog.Current is { } log && DevToolsSupport.IsSupported)
+        {
+            log.BeginWrite();
+            MarkObserversDirty();
+            log.EndWrite();
+        }
+        else
+        {
+            MarkObserversDirty();
+        }
+    }
+
+    /// <summary>
     /// Marks every computation that reads this node dirty.
     /// </summary>
     private protected void MarkObserversDirty()

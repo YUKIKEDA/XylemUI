@@ -22,6 +22,9 @@ public sealed class WatchTests
         global using System.Threading.Tasks;
         """;
 
+    // The name under which XylemUI.Core and XylemUI.Testing show the watched app the line of its box.
+    private const string WatchedAssembly = "XylemUI.HotReload.WatchedApp";
+
     // The first build of the watched app, with the repository's projects already built, and dotnet watch's start.
     private static readonly TimeSpan StartLimit = TimeSpan.FromMinutes(4);
 
@@ -51,7 +54,8 @@ public sealed class WatchTests
     /// - The watched app (<c>WatchedApp/Program.cs</c>) in a new folder outside the repository, with a project that references
     ///   XylemUI.Testing and XylemUI's generator of this build. Its root makes the signals <c>count</c>, <c>child</c> (in a child
     ///   function) and <c>typed</c>, and prints their values, a lambda's text, and a child function's number. The app sets them to
-    ///   5, 6 and 8 after the first frame.
+    ///   5, 6 and 8 after the first frame. The root's box is made by a function that no edit touches, at the end of the file; the app
+    ///   prints the line that made it.
     ///
     /// Steps:
     /// - Start <c>dotnet watch --verbose run --non-interactive</c> there; wait for the app's ready line and for dotnet watch's line
@@ -62,6 +66,7 @@ public sealed class WatchTests
     /// Expected:
     /// - The line has the new lambda's text and number, <c>count=5</c>, <c>child=6</c>, <c>added=7</c>, and <c>typed=first</c>; the
     ///   app was not started again, and it reported no exception. The process tree is ended in any case.
+    /// - The line that made the box is the one the source has before the edit, and after it the one a line further down.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [Fact]
@@ -79,6 +84,7 @@ public sealed class WatchTests
             using var watch = new Watch(folder);
             CancellationToken cancel = TestContext.Current.CancellationToken;
             string first = await watch.WaitForAsync("watched: root ", StartLimit, cancel);
+            string made = await watch.WaitForAsync("watched: made ", StartLimit, cancel);
             _ = await watch.WaitForAsync("watched: ready", StartLimit, cancel);
 
             // dotnet watch starts to watch the files after it launched the app, and the app can be ready first (on Linux): an edit
@@ -86,13 +92,17 @@ public sealed class WatchTests
             await watch.WaitForWatchingAsync(StartLimit, cancel);
             Assert.Contains("label=first count=0 child=0 added=none typed=1 mark=1", first, StringComparison.Ordinal);
 
-            File.WriteAllText(source, Versions(File.ReadAllText(source))[^1]);
+            List<string> versions = Versions(File.ReadAllText(source));
+            Assert.Equal(MadeAt(versions[0]), made);
+            Assert.NotEqual(MadeAt(versions[0]), MadeAt(versions[^1]));
+            File.WriteAllText(source, versions[^1]);
 
             string next = await watch.WaitForAsync("watched: root ", UpdateLimit, cancel);
             Assert.True(
                 next.Contains("label=second count=5 child=6 added=7 typed=first mark=2", StringComparison.Ordinal),
                 "The root's line after the edit was not the expected one:\n" + watch.Output
             );
+            Assert.Equal(MadeAt(versions[^1]), await watch.WaitForAsync("watched: made ", UpdateLimit, cancel));
             TestContext.Current.TestOutputHelper?.WriteLine(watch.Written);
             Assert.True(watch.ReadyCount == 1, "The app was started again:\n" + watch.Output);
             Assert.DoesNotContain("watched: reported", watch.Output, StringComparison.Ordinal);
@@ -101,6 +111,13 @@ public sealed class WatchTests
         {
             Remove(folder);
         }
+    }
+
+    // What the app prints of its box: the line of the source that has the call.
+    private static string MadeAt(string source)
+    {
+        int line = 1 + source.Split('\n').Index().Single(l => l.Item.Contains("Element Part() => Box();", StringComparison.Ordinal)).Index;
+        return $"watched: made Program.cs:{line} XylemUI.WatchedApp.Program.Part";
     }
 
     // The file the watched app writes its lines to.
@@ -150,7 +167,7 @@ public sealed class WatchTests
         for (int i = 0; i < versions.Count; i++)
         {
             var compilation = CSharpCompilation.Create(
-                "WatchedApp" + i,
+                WatchedAssembly,
                 [
                     CSharpSyntaxTree.ParseText(versions[i], Parse, cancellationToken: cancel),
                     CSharpSyntaxTree.ParseText(ImplicitUsings, Parse, cancellationToken: cancel),
@@ -211,6 +228,7 @@ public sealed class WatchTests
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <OutputType>Exe</OutputType>
+                <AssemblyName>{WatchedAssembly}</AssemblyName>
                 <TargetFramework>net10.0</TargetFramework>
                 <ImplicitUsings>enable</ImplicitUsings>
                 <Nullable>enable</Nullable>
@@ -304,7 +322,7 @@ public sealed class WatchTests
         // dotnet watch's output, then what the app wrote to its own file: no file means the app's Main did not run.
         public string Written =>
             $"dotnet watch wrote:\n{Output}\n"
-            + (File.Exists(_log) ? $"The app wrote to {_log}:\n{File.ReadAllText(_log)}" : $"The app did not start: {_log} does not exist.");
+            + (File.Exists(_log) ? $"The app wrote to {_log}:\n{ReadShared(_log)}" : $"The app did not start: {_log} does not exist.");
 
         public int ReadyCount
         {
@@ -389,6 +407,14 @@ public sealed class WatchTests
 
             _process.Dispose();
             _arrived.Dispose();
+        }
+
+        // The app may be writing its next line: to refuse it the file would stop the read, or the app.
+        private static string ReadShared(string path)
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
         }
 
         private void Add(string? line)

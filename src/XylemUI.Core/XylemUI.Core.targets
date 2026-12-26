@@ -15,6 +15,17 @@
     <InterceptorsNamespaces>$(InterceptorsNamespaces);XylemUI.Generated</InterceptorsNamespaces>
   </PropertyGroup>
   <!--
+    A development build has the line of the app that makes each part, for the developer tools (design §12.6, "部品と、作ったコードの行"):
+    this feature tells the generator to write it. A development build is one that is not optimized (Debug, which dotnet run and
+    dotnet watch build) and not a publish: the lines come with the full paths of the source files, which an app that is shipped must
+    not hold. XylemUICreationPlaces set to true or false decides it for a project.
+  -->
+  <PropertyGroup>
+    <XylemUICreationPlaces Condition="'$(XylemUICreationPlaces)' == '' and '$(Optimize)' != 'true' and '$(_IsPublishing)' != 'true'"
+      >true</XylemUICreationPlaces>
+    <Features Condition="'$(XylemUICreationPlaces)' == 'true'">$(Features);XylemUICreationPlaces</Features>
+  </PropertyGroup>
+  <!--
     A NativeAOT publish turns the switch of the signals a hot reload keeps off, as it does the records' value text, so that ILC
     takes KeptSignals.IsActive as false and leaves out the interceptors' other branch, the keys' text, and the tables. A NativeAOT
     app cannot apply updates anyway (MetadataUpdater.IsSupported is false there).

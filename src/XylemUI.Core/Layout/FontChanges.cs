@@ -91,19 +91,28 @@ internal sealed class FontChanges : IDisposable
     // On the UI thread, once for each change the provider raises.
     private void OnChanged()
     {
-        FontGeneration.NoteSystemChange();
-        AppFonts.MeasureAllAgain();
-        _changes.Set(_changes.Peek() + 1);
-
-        // A change during the wait for the last waits again: the fonts it retired join the ones before.
-        _waiting = 0;
-        foreach (WindowFrames frames in _windows)
+        ChangeLog? log = DevToolsSupport.IsSupported ? ChangeLog.Current : null;
+        ChangeSource before = log?.Enter(ChangeSource.Fonts) ?? ChangeSource.None;
+        try
         {
-            frames.FontsPending = frames.NoteFontsChanged();
-            if (frames.FontsPending)
+            FontGeneration.NoteSystemChange();
+            AppFonts.MeasureAllAgain();
+            _changes.Set(_changes.Peek() + 1);
+
+            // A change during the wait for the last waits again: the fonts it retired join the ones before.
+            _waiting = 0;
+            foreach (WindowFrames frames in _windows)
             {
-                _waiting++;
+                frames.FontsPending = frames.NoteFontsChanged();
+                if (frames.FontsPending)
+                {
+                    _waiting++;
+                }
             }
+        }
+        finally
+        {
+            log?.Leave(before);
         }
 
         if (_waiting == 0)
