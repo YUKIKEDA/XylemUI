@@ -30,7 +30,7 @@
 //                              --resizes N presents N frames on the synchronous resize path first, as a resize drag does, row R3;
 //                              --resizes-late N presents N of them after frame 300 while a frame waits for its late start)
 //                              (--tree --windows N opens N windows of one host side by side, each with the tree scene, all of
-//                              them moving: the time to open each, the shaders each compiled, each one's intervals and missed
+//                              them moving: the time to open each, each one's intervals and missed
 //                              frames, and the bytes the loop allocated, row MW1, SeveralWindows.cs)
 //                              (with --tree the window is the Windows host's and the tree its window core's, on a thread in COM's
 //                              single-threaded apartment, row PL1; with --mica the window shows Mica behind a composition swap
@@ -63,6 +63,9 @@
 //                              resizes, the draw stage, and a change of the alignment (row T18, TextAlignCost.cs)
 //   text-trim [none|end|end2|start|middle]  no window: resize-text's tree with the root column's trimming: the first layout, the
 //                              resizes, the draw stage, and a row moved with trimmed states on the rows (row T17, TextTrimCost.cs)
+//   text-buffer N [string|rope [chunk]]  no window: a character typed into a text of N characters held by a string or by a
+//                              TextBuffer, with the 40 lines around it: each stage to the frame's end, the bytes the text keeps,
+//                              and its reads (row DV2, TextBufferCost.cs)
 //   text-style [passes]        no window: a size, then a weight, set on the root column of resize-text's 10,000 text leaves,
 //                              against the same value set on each leaf: the setters' time, the layout pass after them, the
 //                              leaves marked and resolved, and the setters' bytes (row TS1, TextStyleCost.cs)
@@ -82,7 +85,7 @@
 //   glyph-refused [requests]   a request refused at the atlas's page limit, against a cached one
 //   glyph-resolve [runs]       ResolveGlyphs for a frame of 1 to 431 new glyphs, and of emoji, on 1, 2, and 4 threads (row T5)
 //   glyph-resolve-child N T [--emoji] [--from F]  one sample of it: N new glyphs on T threads, to the workers from F on
-//   hit-region                 writing a hit region, and testing a point against 1,000 that miss it, plain and in a clip (row R4e)
+//   hit-region                 writing a hit region, and testing a point against 1,000 that miss it, rounded, square, and in a clip (rows R4e, HT1)
 //   input                      delivering a pointer move through routes of depth 1 and 50, and one that changes the hover (row V1c)
 //   group-draw                 the draw stage of 1,000 leaves 1 and 10 below a state group's mark, plain, with a group look, and
 //                              with the mark hovered, with no window (row P02d5)
@@ -186,6 +189,8 @@
 //                              keys that move the selection, and the frames that open and close it (row B8, PaletteCost.cs)
 //   tab-overview               no window: a tab overview of 20 and 50 tabs at 100, 150, and 200 % on the hardware's device: the frames that
 //                              draw the pictures, their stages and GPU time, the frames after them, and the memory (row B5, TabOverviewCost.cs)
+//   device-recovery <jpeg>     the recovery from a lost device, offscreen on WARP and the hardware: its parts, its frames, the
+//                              memory after 31 recoveries, and the shaders' bytecode (row R1, DeviceRecoveryCost.cs)
 //   tile-clip [--first-unclipped]  no window: 100 dark Fluent tiles with pictures on the hardware's device, with and without the
 //                              rounded clip of their corners, alternating every 60 frames: the build stage, the draw, the GPU time,
 //                              the bytes, and the layers (row B4's 13a, TileClipCost.cs)
@@ -206,6 +211,8 @@
 //                              beside the same rows with every column's cell made, and drags of a column's edge in a table of
 //                              shares that grows and in one that redistributes: the input, layout, and frame stages, the bytes
 //                              per frame, the cells made, and the frames laid out again (row B4, TableCost.cs)
+//   table-fluent               no window: Fluent.Table over the same rows and columns set 3 px a frame across, then down: the same
+//                              figures, with the looks' rows and cells and the lines left out at the frame (row B4, Issue #1751)
 //   propertygrid               no window: Primitive.PropertyGrid of 1,000 items in 10 categories: a letter typed and Backspace in
 //                              its search field that keep the items and that filter them, the list's scroll, and Tab across its
 //                              editors: the input, layout, and frame stages and the bytes of each step (row B4, PropertyGridCost.cs)
@@ -322,6 +329,9 @@
 //   font-fallback [splits]     the font fallback of a line: the first split, a split again, one match, the bytes (row F1)
 //   dependency-order [sets]    an effect that alternates the order it reads two computed chains of 1, 10, 100
 //   scope-cost                 ADR 0001: four ways to hold cleanups, and scopes rebuilt each frame
+//   startup-draw [runs]        the start with no window: launch to the first frame drawn in a texture on the hardware, and the
+//                              first frame with a clip after it (StartupDraw.cs)
+//   startup-draw-child         the child of startup-draw
 //   startup-child [--idle]     the child of startup and idle
 //   app [--static] [--period ms]  the scene as an app, animated (at most one frame per period) or drawn once, for `external`;
 //                              the space key switches its marker's color (for `input-latency`); --tree draws it from a UI tree with
@@ -454,6 +464,8 @@ return SceneErrors.Finish(
     {
         "startup" => Startup.Launch(Number(1, 10), Scopes()),
         "startup-child" => Startup.Child(idle: args.Contains("--idle"), gray: args.Contains("--gray"), scopes: Scopes()),
+        "startup-draw" => StartupDraw.Launch(Number(1, 10)),
+        "startup-draw-child" => StartupDraw.Child(),
         "idle" => Startup.Idle(Number(1, 3), gray: args.Contains("--gray")),
         "startup-check" => Startup.Check(Number(1, 5)),
         "frames" when Option("--windows", 0) is int windows and > 0 => StaThread.Run(() =>
@@ -461,6 +473,7 @@ return SceneErrors.Finish(
         ),
         "frames" => RunFrames(wmSize: false),
         "wm-size" => RunFrames(wmSize: true),
+        "device-recovery" => DeviceRecoveryCost.Run(args[1]),
         "image-upload" => ImageUpload.Run(Number(1, 20)),
         "image-decode" => ImageCost.Decode(args[1], Number(2, 20)),
         "image-tree" => ImageCost.Tree(Number(1, 600)),
@@ -486,7 +499,8 @@ return SceneErrors.Finish(
             accessText: args.Contains("--access-text"),
             tableRows: args.Contains("--table-rows"),
             focusableBox: Option("--focusable-box", 0),
-            drawn: Option("--drawn", 0)
+            drawn: Option("--drawn", 0),
+            owned: Option("--owned", 0)
         ),
         "textruns" => TextRunCost.Run(lines: Option("--lines", 10_000), samples: Option("--samples", 101), treeOnly: args.Contains("--a11y-tree")),
         "menu" => MenuCost.Run(),
@@ -509,6 +523,11 @@ return SceneErrors.Finish(
         "rollingpicker" => RollingPickerCost.Run(a11yTree: args.Contains("--a11y-tree")),
         "button-make" => ButtonMakeCost.Run(),
         "text-edit" => TextEditCost.Run(),
+        "text-buffer" => TextBufferCost.Run(
+            int.Parse(args[1], CultureInfo.InvariantCulture),
+            rope: args.Length < 3 || args[2] == "rope",
+            args.Length > 3 ? int.Parse(args[3], CultureInfo.InvariantCulture) : XylemUI.Text.TextBuffer.DefaultChunk
+        ),
         "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
         "actions" => ActionCost.Run(),
         "keymap" => args.Contains("--first-pieces") ? KeymapCost.FirstPieces() : KeymapCost.Run(countFaults: !args.Contains("--no-faults")),
@@ -544,6 +563,7 @@ return SceneErrors.Finish(
         "scrollbar" => ScrollBarCost.Run(),
         "table-scroll" => TableScrollCost.Run(),
         "table" => TableCost.Run(),
+        "table-fluent" => TableCost.RunFluent(),
         "propertygrid" => PropertyGridCost.Run(),
         "tree-table" => TreeTableCost.Run(Option("--roots", 100), Option("--children", 1_000)),
         "modal-a11y" => ModalA11yCost.Run(accessKit: args.Contains("--accesskit")),

@@ -258,7 +258,11 @@ internal sealed class AppCore : IDisposable
     /// </summary>
     /// <param name="handle">The window.</param>
     [UiThreadOnly]
-    public void CloseOwnedWindow(WindowHandle handle) => CloseNow(handle, inFlow: true);
+    public void CloseOwnedWindow(WindowHandle handle)
+    {
+        UiThread.VerifyAccess();
+        CloseNow(handle, inFlow: true);
+    }
 
     /// <summary>
     /// Asks the windows that a window owns, and then the window itself, whether they may close, and closes them when none keeps one
@@ -300,6 +304,7 @@ internal sealed class AppCore : IDisposable
     [UiThreadOnly]
     public bool Quit(int exitCode)
     {
+        UiThread.VerifyAccess();
         if (ExitCode is not null)
         {
             return true;
