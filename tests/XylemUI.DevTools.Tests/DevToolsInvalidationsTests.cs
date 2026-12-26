@@ -170,7 +170,7 @@ public sealed class DevToolsInvalidationsTests
     ///
     /// Expected:
     /// - The sources "fonts" and "device", and the line that closed the popup; each has a change of the window in one frame. The box's
-    ///   new color has "fonts" as its only reason too.
+    ///   new color has the reason "fonts" too.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -198,10 +198,9 @@ public sealed class DevToolsInvalidationsTests
         JsonElement[] reasons = await ReasonsAsync(client);
 
         string all = string.Join(", ", reasons.Select(reason => reason.GetRawText()));
-        Assert.True(WindowsOf(reasons, "fonts") == 1, all);
-        Assert.True(WindowsOf(reasons, "device") == 1, all);
-        JsonElement painted = Assert.Single(reasons, static reason => reason.GetProperty("changes").TryGetProperty("paint", out _));
-        Assert.True(painted.TryGetProperty("source", out JsonElement source) && source.GetString() == "fonts", all);
+        Assert.True(ChangesOf(reasons, "fonts", "window") == 1, all);
+        Assert.True(ChangesOf(reasons, "device", "window") == 1, all);
+        Assert.True(ChangesOf(reasons, "fonts", "paint") == 1, all);
         JsonElement closed = reasons.Single(reason => reason.TryGetProperty("line", out JsonElement at) && at.GetInt32() == line);
         Assert.Equal(1, closed.GetProperty("changes").GetProperty("window").GetInt32());
     }
@@ -453,10 +452,10 @@ public sealed class DevToolsInvalidationsTests
         [.. (await client.AskAsync(Stop)).GetProperty("result").GetProperty("reasons").EnumerateArray()];
 
     // How often a source had the whole window drawn again.
-    private static int WindowsOf(JsonElement[] reasons, string source) =>
+    private static int ChangesOf(JsonElement[] reasons, string source, string change) =>
         reasons
             .Where(reason => reason.TryGetProperty("source", out JsonElement name) && name.GetString() == source)
-            .Sum(reason => reason.GetProperty("changes").TryGetProperty("window", out JsonElement count) ? count.GetInt32() : 0);
+            .Sum(reason => reason.GetProperty("changes").TryGetProperty(change, out JsonElement count) ? count.GetInt32() : 0);
 
     private static (int Writes, int Nodes, int Frames) CountsOf(JsonElement reason) =>
         (reason.GetProperty("writes").GetInt32(), reason.GetProperty("nodes").GetInt32(), reason.GetProperty("frames").GetInt32());

@@ -50,7 +50,7 @@ internal static class Program
 
     // The line that made the root's box, as the developer tools' "tree" answers it (design §12.6).
     private static string Made(HeadlessApp app) =>
-        app.Core.Tree.PlaceOf(app.Core.RootNode) is { } place
+        app.Core.Tree.PlaceOf(app.Core.Tree.Nodes.GetRef(app.Core.RootNode).FirstChild) is { } place
             ? $"watched: made {Path.GetFileName(place.File)}:{place.Line} {place.Method}"
             : "watched: made nowhere";
 
@@ -90,11 +90,10 @@ internal static class Program
         }
     }
 
-    // mark: begin
-    private static int Mark() => 1;
-
-    // mark: end
-
     // No edit touches it; the edit "child" moves it by a line.
     private static Element Part() => Box();
+
+    // mark: begin
+    private static int Mark() => 1;
+    // mark: end
 }
