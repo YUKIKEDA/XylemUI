@@ -332,7 +332,11 @@ public sealed class VirtualListState
     /// <exception cref="InvalidOperationException">The state is not the state of a list, or its list went away; or the list has no
     /// <see cref="VirtualOptions.ExtentOf"/>, or it gave a length that is not a finite number above 0.</exception>
     [UiThreadOnly]
-    public void InvalidateExtent(int index) => HostOrThrow().InvalidateExtent(index);
+    public void InvalidateExtent(int index)
+    {
+        UiThread.VerifyAccess();
+        HostOrThrow().InvalidateExtent(index);
+    }
 
     /// <summary>
     /// Tells the list that the lengths <see cref="VirtualOptions.ExtentOf"/> gives changed: the list reads every row's again, and
@@ -342,7 +346,11 @@ public sealed class VirtualListState
     /// <see cref="VirtualOptions.ExtentOf"/>, or it gave a length that is not a finite number above 0; the list then keeps the
     /// lengths before.</exception>
     [UiThreadOnly]
-    public void InvalidateExtents() => HostOrThrow().InvalidateExtents();
+    public void InvalidateExtents()
+    {
+        UiThread.VerifyAccess();
+        HostOrThrow().InvalidateExtents();
+    }
 
     /// <summary>
     /// Gets or sets the list the state belongs to.
