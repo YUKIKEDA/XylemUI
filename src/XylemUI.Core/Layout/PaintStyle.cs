@@ -27,6 +27,9 @@ public readonly record struct PaintStyle
     private const byte HasVisibility = 64;
     private const byte VisibilityHidden = 128;
 
+    // What a visibility that is neither Visible nor Hidden reads back as.
+    private const Visibility Undefined = (Visibility)byte.MaxValue;
+
     private readonly uint _foreground;
     private readonly float _opacity;
     private readonly uint _ringColor;
@@ -151,15 +154,28 @@ public readonly record struct PaintStyle
     /// in the order of Tab while hidden, so that Shift+Tab from the next row does not pass it. The draw stage does not read it: a
     /// change of the states that changes what the looks resolve to sets the node's visibility then. A look of a state that the
     /// pointer's hit sets, such as the node's own hovered look, cannot show a hidden node, which takes no hit; a group's look or a
-    /// look of the focus can.
+    /// look of the focus can. A value that is neither Visible nor Hidden reads back as <c>(Visibility)255</c>, which the setters that
+    /// take the style refuse.
     /// </summary>
     public Visibility? Visibility
     {
-        get => (_set & HasVisibility) != 0 ? Shown : null;
-        init => _set = Mark(Mark(_set, HasVisibility, value.HasValue), VisibilityHidden, value == XylemUI.Visibility.Hidden);
+        get => (_set & (HasVisibility | VisibilityHidden)) != 0 ? Shown : null;
+        init => _set = WithVisibility(_set, value);
     }
 
-    private Visibility Shown => (_set & VisibilityHidden) != 0 ? XylemUI.Visibility.Hidden : XylemUI.Visibility.Visible;
+    // Visible is HasVisibility alone, Hidden both flags; a value that is neither is VisibilityHidden alone, which reads back as
+    // Undefined, so that the setters that take the look refuse it as they refuse the node's own (design §2, "輪を置く内側の距離").
+    private Visibility Shown =>
+        (_set & HasVisibility) == 0 ? Undefined
+        : (_set & VisibilityHidden) != 0 ? XylemUI.Visibility.Hidden
+        : XylemUI.Visibility.Visible;
+
+    private static byte WithVisibility(byte set, Visibility? value) =>
+        Mark(
+            Mark(set, HasVisibility, value is XylemUI.Visibility.Visible or XylemUI.Visibility.Hidden),
+            VisibilityHidden,
+            value is { } v && v != XylemUI.Visibility.Visible
+        );
 
     private Color? RingInside => (_set & HasRingInside) != 0 ? Unpack(_ringInside) : null;
 
