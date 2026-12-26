@@ -117,6 +117,52 @@ public sealed class SharedAtlasTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
+    /// A new picture of an external surface, which draws the lists of the last frame again, builds them when another window took the room
+    /// of their glyphs (design §6.0.1, "追い出し"; §5.0.5).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An atlas of 4 plots in steady state, each with room for one 24 px glyph. The first window shows "日本" and an external surface
+    ///   with a picture; settled. The second shows "WX": the 4 plots are full.
+    ///
+    /// Steps:
+    /// - Give a picture of the same size; run the first window's frame. The second window's text becomes "XY", which evicts a glyph of
+    ///   the first; give another picture; run the frame.
+    ///
+    /// Expected:
+    /// - The first of the two frames drew and built no list. The second built the window's list, and it draws the coverage that a window
+    ///   with an atlas of its own draws.
+    /// </remarks>
+    [Fact]
+    public void NewPictureAlone_AfterAnotherWindowEvicted_BuildsTheLists() =>
+        ui.Invoke(() =>
+        {
+            var target = new PictureTarget();
+            ExternalSurface.AddTarget(target);
+            using var surface = new ExternalSurface();
+            var atlas = SmallAtlas();
+            var other = Signal.Create("WX");
+            using TextScene first = OpenWithPicture(atlas, target, surface);
+            using TextScene second = Open(atlas, () => other.Get());
+            (int builds, int draws) = (first.Window.MainBuilds, target.Draws);
+
+            Show(surface);
+            first.Draw();
+            (int, int) redrawn = (first.Window.MainBuilds - builds, target.Draws - draws);
+            other.Set("XY");
+            second.Draw();
+            int evictions = atlas.EvictionCount;
+            Show(surface);
+            first.Draw();
+            ExternalSurface.RemoveTarget(target);
+
+            Assert.Equal((0, 1), redrawn);
+            Assert.True(evictions > 0);
+            Assert.Equal((builds + 1, draws + 2), (first.Window.MainBuilds, target.Draws));
+            Assert.Equal(Alone("日本", null), Drawn(first, atlas));
+        });
+
+    /// <summary>
     /// Two windows that draw in turn and need together more than the atlas keeps in steady state do not evict each other's glyphs: the
     /// atlas holds both, over its maximum, and no frame rasterizes.
     /// </summary>
@@ -205,6 +251,26 @@ public sealed class SharedAtlasTests(UiThreadFixture ui) : IDisposable
         return scene;
     }
 
+    private TextScene OpenWithPicture(GlyphAtlas atlas, PictureTarget target, ExternalSurface surface)
+    {
+        var scene = new TextScene(_font, atlas, target: target) { UiLocale = Locale.Parse("ja") };
+        scene.Mount(() => Column(Elements.Text("日本").FontSize(24), ExternalSurfaceView(surface).Width(10).Height(10)));
+        Show(surface);
+        Settle(scene);
+        return scene;
+    }
+
+    // Gives the surface another picture of 10 x 10 pixels, copied by now.
+    private static void Show(ExternalSurface surface)
+    {
+        lock (ExternalSurface.Gate)
+        {
+            surface.Publish(new Picture());
+        }
+
+        surface.RequestFrames();
+    }
+
     // What a window with an atlas of its own, with room for everything, draws.
     private List<string> Alone(string text, string? popup)
     {
@@ -246,6 +312,12 @@ public sealed class SharedAtlasTests(UiThreadFixture ui) : IDisposable
             DisplayListReader reader = list.GetReader();
             while (reader.TryNext(out CommandTag tag))
             {
+                if (tag == CommandTag.Image)
+                {
+                    _ = reader.ReadImage();
+                    continue;
+                }
+
                 Assert.Equal(CommandTag.GlyphRun, tag);
                 foreach (GlyphInstance glyph in reader.ReadGlyphRun().Glyphs)
                 {
@@ -260,6 +332,37 @@ public sealed class SharedAtlasTests(UiThreadFixture ui) : IDisposable
                     glyphs.Add($"{glyph.X},{glyph.Y} {Convert.ToHexString(CollectionsMarshal.AsSpan(coverage))}");
                 }
             }
+        }
+    }
+
+    private sealed class Picture() : SurfacePicture(10, 10);
+
+    // Counts the frames drawn, and has surfaces whose pictures the test publishes.
+    private sealed class PictureTarget : IRenderTarget
+    {
+        public SurfaceHost SurfaceHost { get; } = new Host();
+
+        public int Draws { get; private set; }
+
+        public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) => Draws++;
+
+        public void Present() { }
+
+        private sealed class Host : SurfaceHost
+        {
+            public override long AdapterLuid => 1;
+
+            public override bool Copies => true;
+
+            public override SurfaceTexture? Open(ExternalImageHandle handle, int width, int height, ExternalImageFormat format) => null;
+
+            public override void Wake() { }
+
+            public override void Forget(ExternalSurface surface) { }
+
+            public override void Close() { }
+
+            public override void WaitForCopies() { }
         }
     }
 }
