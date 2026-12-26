@@ -17,6 +17,7 @@ internal sealed partial class UiTree
     /// <param name="size">The content box's size on each axis, NaN for none (CSS's <c>none</c>, a content size of 0).</param>
     internal void SetContainIntrinsicSize(NodeHandle node, OptionalSize size)
     {
+        UiThread.VerifyAccess();
         OptionalSize old = ContainIntrinsicSizeOf(node);
         if (Maybe.Same(old.Width, size.Width) && Maybe.Same(old.Height, size.Height))
         {
