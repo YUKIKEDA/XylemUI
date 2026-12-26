@@ -400,7 +400,7 @@ public static partial class Fluent
         {
             RowCheck? check = HasCheck ? new RowCheck(RowGroup) : null;
             Element body = check is { } c ? Elements.Row(c.Box, content) : Elements.Row(content);
-            _ = ThemeLayout.Grow(body.AlignItems(AlignItems.Center).Gap(12));
+            _ = body.AlignItems(AlignItems.Center).Gap(12).FlexGrow(1).MinWidth(0);
             Element pill = Elements
                 .Box()
                 .Width(3)
@@ -410,7 +410,7 @@ public static partial class Fluent
                 .Transition(NodeProperties.Opacity, PillFade, Curve.Linear)
                 .Transition(NodeProperties.Transform, PillScale, PillCurve)
                 .GroupPressed(RowGroup, PillPressed);
-            _ = ThemeLayout.Grow(pill);
+            _ = pill.FlexGrow(1).MinWidth(0);
 
             // The pill's place: the ground's height less 18 above and below, which a pill of 16 overflows on both sides alike.
             Element place = Elements
@@ -423,7 +423,7 @@ public static partial class Fluent
                 .AlignItems(AlignItems.Center)
                 .CornerRadius(4)
                 .Padding(12, 0, 8, 0);
-            _ = ThemeLayout.Grow(ground);
+            _ = ground.FlexGrow(1).MinWidth(0);
 
             // The focus ring lies 1 in from the row's edges, outside the ground, so that it leaves the pill seen (Issue #1800: LR line
             // 248's FocusVisualMargin of 1; the ground is 4 in, LC line 79, and the pill at 4 to 7, LC line 58); its corners are the

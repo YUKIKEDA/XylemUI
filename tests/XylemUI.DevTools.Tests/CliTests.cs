@@ -318,7 +318,7 @@ public sealed class CliTests
         await using var output = new StringWriter();
         await using var errors = new StringWriter();
         var cli = new Cli(FakeApp.Finder(prefix), output, errors, new StoppedClock(), folder ?? Path.GetTempPath(), variable);
-        int exit = await cli.RunAsync(arguments, TestContext.Current.CancellationToken);
+        int exit = await Step.EndsAsync(string.Join(' ', arguments), cli.RunAsync(arguments, TestContext.Current.CancellationToken));
         return new Run(exit, output.ToString().TrimEnd(), errors.ToString().TrimEnd());
     }
 
