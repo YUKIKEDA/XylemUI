@@ -494,7 +494,8 @@ return SceneErrors.Finish(
             accessText: args.Contains("--access-text"),
             tableRows: args.Contains("--table-rows"),
             focusableBox: Option("--focusable-box", 0),
-            drawn: Option("--drawn", 0)
+            drawn: Option("--drawn", 0),
+            owned: Option("--owned", 0)
         ),
         "textruns" => TextRunCost.Run(lines: Option("--lines", 10_000), samples: Option("--samples", 101), treeOnly: args.Contains("--a11y-tree")),
         "menu" => MenuCost.Run(),
