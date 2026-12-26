@@ -23,20 +23,7 @@ public sealed record AppOptions
     public string? AppId
     {
         get => _appId;
-        init
-        {
-            _appId = value;
-
-            // The start of the notifications is reached only from here, so that NativeAOT drops it, with the registration and the
-            // activator, from an app that writes no ID (design §6.0.3, "通知"; an app without notifications pays as for the tray).
-            _notificationStart = value is null
-                ? null
-                : static (notifications, id, activated) =>
-                {
-                    notifications.Start(id, activated);
-                    return notifications.Stop;
-                };
-        }
+        init => (_appId, _notificationStart) = (value, StartOf(value));
     }
 
     /// <summary>
@@ -69,4 +56,16 @@ public sealed record AppOptions
         var text = RecordText.Begin("AppOptions");
         return RecordText.End(text, PrintMembers(text));
     }
+
+    // The start of the notifications is reached only from AppId's init accessor, so that NativeAOT drops it, with the
+    // registration and the activator, from an app that writes no ID (design §6.0.3, "通知"; an app without notifications pays as
+    // for the tray).
+    private static Func<IPlatformNotifications, string, Action<NotificationActivation>, Action>? StartOf(string? appId) =>
+        appId is null
+            ? null
+            : static (notifications, id, activated) =>
+            {
+                notifications.Start(id, activated);
+                return notifications.Stop;
+            };
 }
