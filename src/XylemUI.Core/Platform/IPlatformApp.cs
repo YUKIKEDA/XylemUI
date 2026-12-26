@@ -104,6 +104,8 @@ internal interface IPlatformApp : IDisposable
     /// </summary>
     /// <param name="core">The window core the window serves.</param>
     /// <param name="spec">The window's title, its size, its title bar, and its backdrop.</param>
+    /// <param name="owner">The window that owns the window: it stays above its owner, hides when the owner is minimized, and with no
+    /// position it opens centered on the owner; <see langword="null"/> for a top-level window.</param>
     /// <returns>The window; the core disposes it.</returns>
     /// <remarks>
     /// Several windows may be open at once, each with a frame clock of its own (design §6.0.1, "フレームの段"). A window that cannot
@@ -114,7 +116,7 @@ internal interface IPlatformApp : IDisposable
     /// <exception cref="ArgumentOutOfRangeException">The title bar or the backdrop of <paramref name="spec"/> is not one of the
     /// values of its type.</exception>
     [UiThreadOnly]
-    IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec);
+    IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec, IPlatformWindow? owner = null);
 
     /// <summary>
     /// Handles the OS's messages, drains <see cref="Dispatcher"/>, and runs the frames, until <see cref="Quit"/> is called.
@@ -130,6 +132,17 @@ internal interface IPlatformApp : IDisposable
     /// session end and closes nothing. The app sets it while it runs.
     /// </summary>
     ISessionEnd? SessionEnd { get; set; }
+
+    /// <summary>
+    /// Shows a tray icon in the OS's notification area (design §6.0.3, "トレイ"), with what <paramref name="icon"/> holds: its
+    /// picture at the size of a small icon, its tooltip, its menu, and what choosing it does.
+    /// </summary>
+    /// <param name="icon">The icon.</param>
+    /// <returns>The host's icon.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the window that receives the icon's
+    /// messages could not be made.</exception>
+    [UiThreadOnly]
+    IPlatformTrayIcon AddTrayIcon(TrayIcon icon);
 
     /// <summary>
     /// Makes <see cref="Run"/> return once the messages already queued are handled.

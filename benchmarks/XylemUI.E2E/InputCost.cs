@@ -965,7 +965,7 @@ internal static class InputCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     // The hover's marks ask for frames, which nothing runs here: the moves time the input alone.

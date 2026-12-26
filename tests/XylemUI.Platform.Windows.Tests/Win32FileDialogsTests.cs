@@ -247,6 +247,39 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A window whose owned window waits for its dialog waits too, since Windows destroys the windows a window owns with it: the last
+    /// of the owned ones to go destroys the owner (design §6.0.3, "持ち主の窓が閉じる時").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Windows host, a hidden window, and a hidden window it owns, which waits as if its dialog were open.
+    ///
+    /// Steps:
+    /// - Dispose the owned window and then its owner; let the owned one go and dispose it again, as its dialog does when it closed.
+    ///
+    /// Expected:
+    /// - After the first two calls both windows exist; after the last one neither does.
+    /// </remarks>
+    [Fact]
+    public void OwnerOfAWindowThatWaitsForItsDialog_IsDestroyedAfterIt() =>
+        ui.Invoke(() =>
+        {
+            using var app = new Win32PlatformApp();
+            var owner = new Win32Window("owner", 200, 100);
+            var owned = new Win32Window("owned", 100, 100, TitleBarKind.System, owner: owner) { DestroyDeferral = static () => true };
+
+            owned.Dispose();
+            owner.Dispose();
+            bool bothWaited = owned.IsAlive && owner.IsAlive;
+            owned.DestroyDeferral = null;
+            owned.Dispose();
+
+            Assert.True(bothWaited);
+            Assert.False(owned.IsAlive);
+            Assert.False(owner.IsAlive);
+        });
+
+    /// <summary>
     /// A token cancelled while the save dialog's question whether to replace a file is open answers the question No and closes the
     /// dialog: the task completes without a choice, the file is not replaced, and the dialog's thread has no window left (design
     /// §6.0.3, "取り消し": the box in front gets its safe answer, never Yes).

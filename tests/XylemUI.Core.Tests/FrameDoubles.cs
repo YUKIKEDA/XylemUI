@@ -28,6 +28,14 @@ internal static class FrameDoubles
 
         public bool DroppedLastDraw => Drops;
 
+        // Whether the GPU has not finished the frame presented last, and what each present returns (row R2).
+        public bool Busy { get; set; }
+
+        public PresentResult Result { get; set; } = PresentResult.Shown;
+
+        // A stand-in for the event: the scheduler doubles never wait on it.
+        public nint LastFrameDoneEvent => Busy ? 1 : 0;
+
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images)
         {
             Images = images;
@@ -49,7 +57,11 @@ internal static class FrameDoubles
             images.TakeUploads();
         }
 
-        public void Present() => Presents++;
+        public PresentResult Present()
+        {
+            Presents++;
+            return Result;
+        }
     }
 
     // Holds the one callback a frame scheduler holds, and runs it when asked.
@@ -73,6 +85,20 @@ internal static class FrameDoubles
         public void CancelFrame() => _callback = null;
 
         public void FramePresented() => Presented++;
+
+        // The present asked for on the GPU's event (row R2), and the event it was asked for on.
+        public Action? PendingPresent { get; private set; }
+
+        public nint PresentEvent { get; private set; }
+
+        public void RequestPresent(nint gpuDone, Action present) => (PresentEvent, PendingPresent) = (gpuDone, present);
+
+        public void RunPresent()
+        {
+            Action? present = PendingPresent;
+            PendingPresent = null;
+            present?.Invoke();
+        }
 
         public void Run()
         {

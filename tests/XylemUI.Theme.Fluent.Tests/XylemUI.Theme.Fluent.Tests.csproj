@@ -19,6 +19,8 @@
     <ProjectReference Include="..\..\samples\Selection\Selection.csproj" />
     <!-- A test presses Tab through samples/Columns to the cascader, as the NVDA test does (PR #1680). -->
     <ProjectReference Include="..\..\samples\Columns\Columns.csproj" />
+    <!-- A test lays out samples/Schedule's root function, whose hours the NVDA test walks (PR #1940). -->
+    <ProjectReference Include="..\..\samples\Schedule\Schedule.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />

@@ -487,3 +487,18 @@ ctrl-home | ListBox && datagrid | list::SelectFirst Extend=False,Keep=False
 ctrl-end | ListBox && datagrid | list::SelectLast Extend=False,Keep=False
 ctrl-shift-home | ListBox && datagrid | list::SelectFirst Extend=True,Keep=False
 ctrl-shift-end | ListBox && datagrid | list::SelectLast Extend=True,Keep=False
+left | Schedule | schedule::Previous
+right | Schedule | schedule::Next
+up | Schedule | schedule::Up
+down | Schedule | schedule::Down
+pageup | Schedule | schedule::PreviousPage
+pagedown | Schedule | schedule::NextPage
+escape | Schedule | schedule::CancelDrag
+enter | Schedule | schedule::Open
+delete | Schedule | schedule::Delete
+shift-up | Schedule | schedule::StretchUp
+shift-down | Schedule | schedule::StretchDown
+shift-left | Schedule | schedule::StretchPrevious
+shift-right | Schedule | schedule::StretchNext
+alt-pageup | Schedule | schedule::PreviousPage
+alt-pagedown | Schedule | schedule::NextPage

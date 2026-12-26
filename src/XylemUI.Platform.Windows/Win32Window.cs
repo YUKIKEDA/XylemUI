@@ -42,7 +42,14 @@ public sealed unsafe partial class Win32Window : IDisposable
     private static bool _classRegistered;
 
     private readonly nint _id;
+    private readonly Win32Window? _owner;
     private HWND _hwnd;
+
+    // The windows this one owns that wait for their file dialog before they are destroyed, whether this one waits for them to be
+    // destroyed itself, and whether its own owner counts it among those that wait.
+    private int _ownedWaiting;
+    private bool _destroyAfterOwned;
+    private bool _waitsForDialog;
     private Action? _renderPendingResize;
     private bool _resizePending;
 
@@ -89,6 +96,8 @@ public sealed unsafe partial class Win32Window : IDisposable
     /// <param name="position">The window's corner on the virtual screen, in physical pixels; <see langword="null"/> where Windows
     /// puts it.</param>
     /// <param name="state">How <see cref="Show"/> shows the window; the size and the position are the ones it returns to.</param>
+    /// <param name="owner">The window that owns this one: Windows keeps this one above it and hides it when the owner is minimized. With
+    /// no position, the window is centered on it.</param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="titleBar"/> is neither of the values of
     /// <see cref="TitleBarKind"/>.</exception>
@@ -104,7 +113,8 @@ public sealed unsafe partial class Win32Window : IDisposable
         TitleBarKind titleBar,
         bool mica = false,
         XylemUI.ScreenPoint? position = null,
-        WindowState state = WindowState.Normal
+        WindowState state = WindowState.Normal,
+        Win32Window? owner = null
     )
     {
         ArgumentNullException.ThrowIfNull(title);
@@ -117,9 +127,12 @@ public sealed unsafe partial class Win32Window : IDisposable
         // Before the window exists: its WM_NCCALCSIZE and WM_CREATE come from inside CreateWindowExW.
         _titleBar = titleBar;
         _mica = mica;
+        _owner = owner;
         _openState = state;
         EnsureClassRegistered();
 
+        // Made on the owner's monitor, so that it is sized for that monitor's scale before it is centered.
+        XylemUI.ScreenPoint? corner = position ?? owner?.WorkAreaCorner();
         _id = NativeHandleTable.Register(this);
         HWND hwnd;
         fixed (char* className = ClassName)
@@ -133,11 +146,11 @@ public sealed unsafe partial class Win32Window : IDisposable
                     className,
                     windowName,
                     Style,
-                    position?.X ?? CW_USEDEFAULT,
-                    position?.Y ?? CW_USEDEFAULT,
+                    corner?.X ?? CW_USEDEFAULT,
+                    corner?.Y ?? CW_USEDEFAULT,
                     CW_USEDEFAULT,
                     CW_USEDEFAULT,
-                    HWND.NULL,
+                    owner?._hwnd ?? HWND.NULL,
                     HMENU.NULL,
                     GetModuleHandleW(null),
                     (void*)_id
@@ -161,9 +174,9 @@ public sealed unsafe partial class Win32Window : IDisposable
         {
             ScaleFactor = GetDpiForWindow(hwnd) / BaseDpi;
             ResizeClient(hwnd, width, height);
-            if (position is { } corner)
+            if ((position ?? CenterOn(owner)) is { } place)
             {
-                PlaceAt(corner, width, height);
+                PlaceAt(place, width, height);
             }
 
             _monitor = MonitorFromWindow(hwnd, MONITOR.MONITOR_DEFAULTTONEAREST);
@@ -377,6 +390,21 @@ public sealed unsafe partial class Win32Window : IDisposable
     }
 
     /// <summary>
+    /// Sets whether the window takes the pointer and the keyboard (<c>EnableWindow</c>): not while a modal window that it owns is open.
+    /// </summary>
+    /// <param name="enabled">Whether it does.</param>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    internal void SetEnabled(bool enabled)
+    {
+        UiThread.VerifyAccess();
+        if (IsAlive)
+        {
+            _ = EnableWindow(_hwnd, enabled);
+        }
+    }
+
+    /// <summary>
     /// Asks the window to close, as the close button does. The window is destroyed when the message loop handles the request.
     /// </summary>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
@@ -415,9 +443,21 @@ public sealed unsafe partial class Win32Window : IDisposable
     public void Dispose()
     {
         UiThread.VerifyAccess();
-        if (IsAlive && !DeferDestroy())
+        if (!IsAlive || DeferDestroy())
         {
-            _ = DestroyWindow(_hwnd);
+            return;
+        }
+
+        _ = DestroyWindow(_hwnd);
+        if (!_waitsForDialog || _owner is not { } owner)
+        {
+            return;
+        }
+
+        _waitsForDialog = false;
+        if (--owner._ownedWaiting == 0 && owner._destroyAfterOwned)
+        {
+            owner.Dispose();
         }
     }
 
@@ -428,12 +468,24 @@ public sealed unsafe partial class Win32Window : IDisposable
     /// </summary>
     internal Func<bool>? DestroyDeferral { get; set; }
 
-    // Hides the window instead of destroying it while a dialog it owns is open.
+    // Hides the window instead of destroying it while a dialog it owns is open, or a window it owns waits for one: Windows destroys the
+    // windows a window owns with it. The last of those windows to go destroys this one (Dispose).
     private bool DeferDestroy()
     {
-        if (DestroyDeferral?.Invoke() != true)
+        bool dialog = DestroyDeferral?.Invoke() == true;
+        if (!dialog && _ownedWaiting == 0)
         {
             return false;
+        }
+
+        _destroyAfterOwned = !dialog;
+        if (!_waitsForDialog)
+        {
+            _waitsForDialog = true;
+            if (_owner is { } owner)
+            {
+                owner._ownedWaiting++;
+            }
         }
 
         _ = ShowWindow(_hwnd, SW.SW_HIDE);
