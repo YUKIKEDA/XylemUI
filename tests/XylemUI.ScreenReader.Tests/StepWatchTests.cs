@@ -152,6 +152,40 @@ public sealed class StepWatchTests
     }
 
     /// <summary>
+    /// The wait at the start ends <see cref="StepWatch.Quiet"/> after NVDA spoke the sample's window, not after another window's speech
+    /// or a key (Issue #2022).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A watch that waits from 0 ms for the window "Paste".
+    ///
+    /// Steps:
+    /// - Feed the speech of a window "Terminal" at 5 ms and a key's input at 10 ms; ask at 1,000 ms. Feed the speech that holds "Paste"
+    ///   at 1,100 ms; ask at 1,299 ms and 1,300 ms. Start a step at 1,300 ms and ask at 1,600 ms.
+    ///
+    /// Expected:
+    /// - Not done at 1,000 ms, when it waits for "NVDA's reading of the window", nor at 1,299 ms; done at 1,300 ms.
+    /// - The step waits for its own key's input.
+    /// </remarks>
+    [Fact]
+    public void StartWindow_TheWindowSpoken_EndsTheQuietTimeAfterIt()
+    {
+        var watch = new StepWatch();
+        watch.StartWindow("Paste", Ms(0));
+        watch.Feed(Text(Spoken).Replace("'Paste'", "'Terminal'", StringComparison.Ordinal), Ms(5));
+        watch.Feed(Text(Input), Ms(10));
+
+        Assert.False(watch.IsDone(Ms(1_000)));
+        Assert.Equal("NVDA's reading of the window", watch.Waiting);
+        watch.Feed(Text(Spoken), Ms(1_100));
+        Assert.False(watch.IsDone(Ms(1_299)));
+        Assert.True(watch.IsDone(Ms(1_300)));
+        watch.Start(Ms(1_300));
+        Assert.False(watch.IsDone(Ms(1_600)));
+        Assert.Equal("NVDA's input of the key", watch.Waiting);
+    }
+
+    /// <summary>
     /// A line read before its end waits for the rest: NVDA's log can be read while it writes an entry.
     /// </summary>
     /// <remarks>

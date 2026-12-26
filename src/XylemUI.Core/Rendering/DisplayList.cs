@@ -1149,8 +1149,8 @@ public sealed partial class DisplayList
     internal ReadOnlySpan<ShapeRecord> Shapes => _shapeStreams is null ? default : _shapeStreams.Records.AsSpan(0, _usedShapes);
 
     /// <summary>
-    /// Gets the rows the renderer writes for <see cref="Brushes"/>: 2 for each brush and 2 for each of its stops, counted as the
-    /// brushes are added, so that the renderer grows its buffer without walking them.
+    /// Gets the rows the renderer writes for <see cref="Brushes"/> (<see cref="GradientBrush.RowCount"/>), counted as the brushes
+    /// are added, so that the renderer grows its buffer without walking them.
     /// </summary>
     internal int BrushRowCount => _brushRows;
 
@@ -1628,7 +1628,7 @@ public sealed partial class DisplayList
         brush.ListFrame = _brushFrame;
         brush.ListIndex = _brushCount;
         streams.Brushes[_brushCount] = brush;
-        _brushRows += 2 + (2 * brush.Stops.Length);
+        _brushRows += brush.RowCount;
         return _brushCount++;
     }
 
