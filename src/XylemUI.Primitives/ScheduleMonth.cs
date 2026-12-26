@@ -55,6 +55,10 @@ public static partial class Primitive
         private const int WeekDays = 7;
         private const int Weeks = 6;
 
+        // The least lines of a day: one for an appointment and one for the button of the others, so that a day with a button has an
+        // appointment that Tab or the arrows reach, and the button is reached from there.
+        private const int LeastLines = 2;
+
         private readonly Computed<bool> _isMonth;
         private readonly Computed<ScheduleMonthLayout<TKey>> _month;
         private readonly Computed<ScheduleMonthFit<TKey>> _fit;
@@ -70,6 +74,31 @@ public static partial class Primitive
 
         private NodeHandle _monthArea;
 
+        // The day last chosen in the month, by its place, its slot, or an appointment in it, and the date that was shown then: once
+        // another date is shown, the choice is over.
+        private (DateOnly Day, DateOnly Shown)? _chosen;
+        private bool _wasMonth;
+
+        private void Choose(DateOnly day)
+        {
+            if (_view.Peek().IsMonth)
+            {
+                _chosen = (day, _date.Peek());
+            }
+        }
+
+        // A view of days that follows the month shows the day chosen in it (the owner's answer, Issue #1949's comment 8081845661).
+        private void ShowChosenDay()
+        {
+            bool isMonth = _view.Get().IsMonth;
+            if (_wasMonth && !isMonth && _chosen is { } chosen && chosen.Shown == _date.Peek())
+            {
+                _date.Set(chosen.Day);
+            }
+
+            (_wasMonth, _chosen) = (isMonth, null);
+        }
+
         private ScheduleMonthLayout<TKey> PlaceMonth()
         {
             IReadOnlyList<DateOnly> dates = _dates.Get();
@@ -79,7 +108,7 @@ public static partial class Primitive
         private int LinesOfADay()
         {
             float height = _monthSize.Size.Get().Height / Weeks;
-            return height <= 0 ? 0 : Math.Max(1, (int)((height - _dress.DayHeight + 0.01f) / _dress.LineHeight));
+            return height <= 0 ? 0 : Math.Max(LeastLines, (int)((height - _dress.DayHeight + 0.01f) / _dress.LineHeight));
         }
 
         // The heads of the weekdays over six weeks of the same height, with the numbers of the weeks before them where they show.
@@ -101,7 +130,7 @@ public static partial class Primitive
             _ = Effect.Create(ShowMonthSlot);
             Element area = Row(days, slot)
                 .FlexGrow(1)
-                .MinHeight(Weeks * (_dress.DayHeight + _dress.LineHeight))
+                .MinHeight(Weeks * (_dress.DayHeight + (LeastLines * _dress.LineHeight)))
                 .On(PointerEventKind.Click, EventPhase.Bubble, PressMonthDay)
                 .LayoutSize(_monthSize);
             _monthArea = area.Node;
@@ -117,7 +146,12 @@ public static partial class Primitive
                 _ = _selected.Get();
                 ReactiveRuntime.WhenSettled(SyncMonthStop);
             });
-            return grid.FlexGrow(1).FlexShrink(1).FlexBasis(0).MinHeight(0).On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusInMonth);
+            return grid.FlexGrow(1)
+                .FlexShrink(1)
+                .FlexBasis(0)
+                .MinHeight(0)
+                .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusInMonth)
+                .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOutOfMonth);
         }
 
         private Element Weekdays()
@@ -181,13 +215,26 @@ public static partial class Primitive
             Computed<IReadOnlyList<ScheduleSegment<TKey>>> starts = Computed.Create<IReadOnlyList<ScheduleSegment<TKey>>>(() =>
                 _fit.Get().Starts[index]
             );
-            Element list = Box().For(starts, KeyOf, segment => AppointmentBox(segment, segment.Get().End == 0, PlaceInMonth));
+
+            // The place of an appointment is the one among all of the day, as the popup counts it, those without a line included.
+            Computed<IReadOnlyList<ScheduleSegment<TKey>>> all = Computed.Create<IReadOnlyList<ScheduleSegment<TKey>>>(() =>
+                _month.Get().Days[index]
+            );
+            Element list = Box().For(starts, KeyOf, segment => AppointmentBox(segment, all, segment.Get().End == 0, PlaceInMonth));
             Fill(list.Node);
             _ = Effect.Create(() =>
-                _tree.SetPartAccessibility(list.Node, new AccessibilityInfo { Role = SemanticsRole.List, Name = NameOfDay(index) })
+                _tree.SetPartAccessibility(
+                    list.Node,
+                    new AccessibilityInfo
+                    {
+                        Role = SemanticsRole.List,
+                        Name = NameOfDay(index),
+                        SizeOfSet = all.Get().Count,
+                    }
+                )
             );
             Computed<int> hidden = Computed.Create(() => _fit.Get().Hidden[index]);
-            Element cell = Column(number, list, Show(Computed.Create(() => hidden.Get() > 0), () => MonthMore(index, date, hidden)));
+            Element cell = Column(number, list, Show(Computed.Create(() => hidden.Get() > 0), () => MonthMore(index, date, hidden, all)));
             SetPlace(cell.Node, (float)(index % WeekDays) / WeekDays, (float)(index / WeekDays) / Weeks, 1f / WeekDays, 1f / Weeks);
             return cell;
         }
@@ -206,7 +253,7 @@ public static partial class Primitive
             SetLine(node, 0, at.Days, _dress.DayHeight + (at.Lane * _dress.LineHeight), _dress.LineHeight);
 
         // The last line of a day that does not show all of its appointments: a button that opens all of them.
-        private Element MonthMore(int index, Computed<DateOnly> date, Computed<int> hidden)
+        private Element MonthMore(int index, Computed<DateOnly> date, Computed<int> hidden, Computed<IReadOnlyList<ScheduleSegment<TKey>>> all)
         {
             Signal<bool> open = Signal.Create(false);
             Element text = Elements.Text(() => _strings.Get().ScheduleMoreLabel(hidden.Get()));
@@ -227,8 +274,7 @@ public static partial class Primitive
                 _ = _tree.Focus.Focus(node);
                 open.Set(true);
             });
-            return WithButtonKeys(button, acceptsEnter: true)
-                .Flyout(open, () => PopupList(date.Get(), Computed.Create<IReadOnlyList<ScheduleSegment<TKey>>>(() => _month.Get().Days[index])));
+            return WithButtonKeys(button, acceptsEnter: true).Flyout(open, () => PopupList(date.Get(), all));
         }
 
         // The index of the day the keys are on: the slot's own, else today, else the first of the month.
@@ -264,12 +310,22 @@ public static partial class Primitive
             if (_mores.TryGetValue(e.TargetNode, out int day))
             {
                 _activeDate = _dates.Get()[day];
+                Choose(_activeDate);
                 SetStop(e.TargetNode);
             }
         }
 
-        // The one appointment that Tab stops at: the one, or the button of a day, that has the focus, else the selected one, else the
-        // first.
+        // Tab goes on from a day's button that has the focus, but comes back to an appointment.
+        private void FocusOutOfMonth(in FocusEvent e)
+        {
+            if (_mores.ContainsKey(e.TargetNode))
+            {
+                SyncMonthStop();
+            }
+        }
+
+        // The one appointment that Tab stops at: the one that has the focus, else the selected one, else the first. A day's button is
+        // the stop only while it has the focus.
         private void SyncMonthStop()
         {
             // The month went before the effects settled.
@@ -285,29 +341,13 @@ public static partial class Primitive
                 return;
             }
 
-            TKey? key = _selected.Peek() is { } chosen ? chosen.Key : default;
-            bool isChosen = _selected.Peek() is not null;
-            NodeHandle first = default;
-            (bool, int, int) firstAt = default;
-            void Offer(NodeHandle node, (bool, int, int) at)
-            {
-                if (first.IsNone || at.CompareTo(firstAt) < 0)
-                {
-                    (first, firstAt) = (node, at);
-                }
-            }
-
-            foreach ((NodeHandle node, ScheduleSegment<TKey> at) in _boxes)
-            {
-                Offer(node, (!isChosen || !Keys.Equals(at.Appointment.Key, key!), at.Day, at.Lane));
-            }
-
-            foreach ((NodeHandle node, int day) in _mores)
-            {
-                Offer(node, (true, day, int.MaxValue));
-            }
-
-            SetStop(first);
+            Appointment<TKey>? chosen = _selected.Peek();
+            SetStop(
+                _boxes
+                    .OrderBy(one => (chosen is null || !Keys.Equals(one.Value.Appointment.Key, chosen.Key), one.Value.Day, one.Value.Lane))
+                    .FirstOrDefault()
+                    .Key
+            );
         }
 
         private void ActInMonth(in ActionEvent<ScheduleAction> e)

@@ -98,8 +98,8 @@ public sealed class ScheduleMonthTests
     /// - Read what shows; in one frame each, make a week 84, 64, 44, 123.9, and 124 high, and read again.
     ///
     /// Expected:
-    /// - 3 and 2 more; 2 and 3 more; 1 and 4 more; 5 more alone; 3 and 2 more; all 5. Each height presents
-    ///   one frame, and the frame after it draws nothing.
+    /// - 3 and 2 more; 2 and 3 more; 1 and 4 more, also at 44, since a day has two lines at least; 3 and 2 more; all 5. Each height
+    ///   presents one frame, and the frame after it draws nothing.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -124,7 +124,7 @@ public sealed class ScheduleMonthTests
             Assert.Equal(before + 1, scene.App.Frames.PresentCount);
         }
 
-        Assert.Equal([(3, "+2 more", 0), (2, "+3 more", 1), (1, "+4 more", 1), (0, "+5 more", 1), (3, "+2 more", 1), (5, null, 1)], seen);
+        Assert.Equal([(3, "+2 more", 0), (2, "+3 more", 1), (1, "+4 more", 1), (1, "+4 more", 1), (3, "+2 more", 1), (5, null, 1)], seen);
     }
 
     /// <summary>
@@ -246,17 +246,19 @@ public sealed class ScheduleMonthTests
     }
 
     /// <summary>
-    /// The button of a day opens with Enter, and Escape brings the focus back to it.
+    /// Tab never stops at the button of a day: Down from the last appointment shown reaches it, Enter opens it, Escape brings the
+    /// focus back to it, and Tab goes on from it.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Four appointments on Wednesday the 5th, in weeks with room for 1 line.
+    /// - Four appointments on Wednesday the 5th, in weeks too low for a line, which have two.
     ///
     /// Steps:
-    /// - Tab into the schedule; press Enter; press Escape.
+    /// - Tab into the schedule, Tab on twice, and Shift+Tab three times; Tab, Down, Enter, Escape, Tab, and Shift+Tab.
     ///
     /// Expected:
-    /// - The button, whose name has the day; an item of the popup; the button again.
+    /// - h9, the day, the box after, and back over the day and h9 to the box before. h9, the button, whose name has the day, h9 in the
+    ///   popup, the button, the day, and h9.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -268,9 +270,27 @@ public sealed class ScheduleMonthTests
         );
         _ = scene.App.Focus(scene.Before);
 
-        Assert.Equal("+4 more, Wednesday, January 5, 2000", scene.Press(Key.Tab));
-        Assert.StartsWith("h9, ", scene.Press(Key.Enter), StringComparison.Ordinal);
-        Assert.Equal("+4 more, Wednesday, January 5, 2000", scene.Press(Key.Escape));
+        const string More = "+3 more, Wednesday, January 5, 2000";
+        string Step(Key key, KeyModifiers modifiers = KeyModifiers.None)
+        {
+            _ = scene.App.Keyboard.Press(key, modifiers);
+            _ = scene.App.PumpAndSettle();
+            string name = scene.Focused();
+            return name == More ? "more"
+                : name.StartsWith("h9, ", StringComparison.Ordinal) ? "h9"
+                : scene.App.Tree.Focus.Focused == scene.Day().Node ? "day"
+                : name;
+        }
+
+        Assert.Equal(["h9", "day", string.Empty], [Step(Key.Tab), Step(Key.Tab), Step(Key.Tab)]);
+        Assert.Equal(
+            ["day", "h9", string.Empty],
+            [Step(Key.Tab, KeyModifiers.Shift), Step(Key.Tab, KeyModifiers.Shift), Step(Key.Tab, KeyModifiers.Shift)]
+        );
+        Assert.Equal(
+            ["h9", "more", "h9", "more", "day", "h9"],
+            [Step(Key.Tab), Step(Key.Down), Step(Key.Enter), Step(Key.Escape), Step(Key.Tab), Step(Key.Tab, KeyModifiers.Shift)]
+        );
     }
 
     /// <summary>
@@ -366,6 +386,138 @@ public sealed class ScheduleMonthTests
         Assert.Equal(("a", null), (key, options.Selected.Peek()?.Key));
         Assert.Equal("Saturday, February 5, 2000, No appointments", scene.Focused());
         Assert.Equal("January 2000", Assert.Single(scene.Names(SemanticsRole.Grid)));
+    }
+
+    /// <summary>
+    /// The days that follow the month are those of the day chosen in it: by a press or the keys, by an appointment, or outside the
+    /// month. Without a choice, or once another date was shown after it, the date shown stays. The app is asked for the days of the
+    /// new view alone, once.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The month of Wednesday 2000-01-05, and a on the 26th; weeks 100 high.
+    ///
+    /// Steps:
+    /// - For each case: choose, and show the week, or one day.
+    ///
+    /// Expected:
+    /// - No choice: the week of January 2. A press on the 20th: the week of the 16th, and the 20th alone. The day keys to the 12th:
+    ///   the week of the 9th. A press on a: the week of the 23rd. A press on February 2: the week of January 30, and back in the
+    ///   month, February. A press on the 20th and then another date of the app: the week of that date.
+    /// </remarks>
+    /// <param name="choice">What is chosen.</param>
+    /// <param name="days">How many days the view after the month shows; 7 for the week.</param>
+    /// <param name="first">The first day shown, in days from 2000-01-01.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("none", 7, 1)]
+    [InlineData("press", 7, 15)]
+    [InlineData("press", 1, 19)]
+    [InlineData("keys", 7, 8)]
+    [InlineData("appointment", 7, 22)]
+    [InlineData("outside", 7, 29)]
+    [InlineData("date after", 7, 8)]
+    public async Task DaysAfterTheMonth_AreOfTheChosenDay(string choice, int days, int first)
+    {
+        ScheduleOptions<string> options = Month(new DateOnly(2000, 1, 5));
+        List<DateRange> asked = [];
+        Element schedule = default;
+        var dress = new ScheduleDress(
+            static (node, part) =>
+            {
+                if (part == SchedulePart.Weekday)
+                {
+                    _ = node.Height(20);
+                }
+            }
+        );
+        await using Scene scene = await Scene.StartAsync(() =>
+            schedule = Schedule(
+                    range =>
+                    {
+                        asked.Add(range);
+                        return (IReadOnlyList<Appointment<string>>)[At("a", 26, 9, 10)];
+                    },
+                    options,
+                    dress
+                )
+                .Height(620)
+        );
+        int top = (int)scene.Top();
+        switch (choice)
+        {
+            case "press":
+            case "date after":
+                scene.App.Pointer.Click(450, top + 390);
+                break;
+            case "keys":
+                scene.App.Pointer.Click(350, top + 190);
+                _ = scene.Press(Key.Down);
+                break;
+            case "appointment":
+                scene.App.Pointer.Click(scene.Item("a"));
+                break;
+            case "outside":
+                scene.App.Pointer.Click(350, top + 590);
+                break;
+            default:
+                break;
+        }
+
+        _ = scene.App.PumpAndSettle();
+        if (choice == "date after")
+        {
+            options.Date!.Set(new DateOnly(2000, 1, 12));
+            _ = scene.App.PumpAndSettle();
+        }
+
+        Assert.Equal(new DateOnly(1999, 12, 26), Assert.Single(asked).Start);
+        asked.Clear();
+        options.View!.Set(days == 7 ? ScheduleView.Week : ScheduleView.Days(days));
+        _ = scene.App.PumpAndSettle();
+
+        DateOnly from = new DateOnly(2000, 1, 1).AddDays(first);
+        Assert.Equal([new DateRange(from, from.AddDays(days - 1))], asked);
+
+        options.View.Set(ScheduleView.Month);
+        _ = scene.App.PumpAndSettle();
+        Assert.Equal(
+            choice == "outside" ? "February 2000" : "January 2000",
+            scene.App.AccessibilityOf(Assert.Single(scene.App.FindByRole(SemanticsRole.Grid))).Name
+        );
+    }
+
+    /// <summary>
+    /// An appointment has its place among all of its day, those without a line included, in the day and in its popup.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A band of January 4 to 6, and on the 5th a, b, c, and d; weeks with room for three lines.
+    ///
+    /// Steps:
+    /// - Read the places; open the popup of the 5th, and read those in it.
+    ///
+    /// Expected:
+    /// - The band is first of its one, and a the second of the five of the 5th; in the popup, 1 to 5.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Places_CountTheWholeDay()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            [AllDay("band", 4, 7), At("a", 5, 9, 10), At("b", 5, 10, 11), At("c", 5, 11, 12), At("d", 5, 12, 13)],
+            6 * 84
+        );
+        int?[] Places() => [.. scene.App.FindByRole(SemanticsRole.ListItem).Select(e => (int?)scene.App.AccessibilityOf(e).PositionInSet)];
+
+        Assert.Equal([1, 2], Places());
+        scene.App.Pointer.Click(Assert.Single(scene.App.FindByRole(SemanticsRole.Button)));
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal([1, 2, 1, 2, 3, 4, 5], Places());
+        Element popup = scene.App.FindByRole(SemanticsRole.List)[^1];
+        Assert.Equal("Wednesday, January 5, 2000", scene.App.AccessibilityOf(popup).Name);
+        Assert.Equal(5, scene.App.AccessibilityOf(popup).SizeOfSet);
     }
 
     /// <summary>

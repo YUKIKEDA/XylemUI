@@ -43,4 +43,7 @@ internal enum SchedulePart : byte
 
     /// <summary>The box of a month's days, seven by six, under the appointments: a look draws the lines between the days there.</summary>
     Month,
+
+    /// <summary>The date over the appointments of a day in the popup that shows all of them.</summary>
+    PopupTitle,
 }
