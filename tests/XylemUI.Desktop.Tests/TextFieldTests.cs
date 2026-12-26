@@ -52,6 +52,85 @@ public sealed class TextFieldTests
     }
 
     /// <summary>
+    /// Left, Right, Backspace, and Delete held down in a field over a long run of flags go a flag a step, and each walk reads the run
+    /// of regional indicators about once, not once a step: the field's path snaps each caret to a cluster's start, and the snap and
+    /// the edits keep the runs, cut at an edit's first change (Issue #1772, the reviews of PR #1918).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of one line holding 10,000 regional indicators (U+1F1EF and U+1F1F5 in turn, 5,000 flags), bound to a text signal
+    ///   and a selection signal, with the focus; End puts the caret at the end.
+    ///
+    /// Steps:
+    /// - Press Left until the caret is at 0, then Right until it is at the end, reading the caret after each key; then Backspace until
+    ///   the text is empty, reading its length after each key. Write the flags again from the app, press Home, and press Delete until
+    ///   the text is empty. Over each walk, read the code points the rules looking back read (a debug build only).
+    ///
+    /// Expected:
+    /// - 5,000 steps in each walk, each of 4 code units (one flag). In a debug build, each walk read at most the text's code units
+    ///   (twice its code points); a walk that read the run again at each step would read about 12.5 million.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HeldKeys_OverALongRunOfFlags_ReadTheRunOnceAWalk()
+    {
+        var flags = new System.Text.StringBuilder();
+        for (int i = 0; i < 5_000; i++)
+        {
+            _ = flags.Append("\U0001F1EF\U0001F1F5");
+        }
+
+        string start = flags.ToString();
+        var text = Signal.Create(start);
+        var selection = Signal.Create(default(TextSelection));
+        await using Field field = await Field.StartAsync(text, new TextFieldOptions { Selection = selection });
+        _ = field.App.Keyboard.Press(Key.End);
+        Assert.Equal(start.Length, selection.Get().Caret);
+
+        // Presses a key until the value it reads stops at the end it is given, and returns the size of each step and the code points
+        // read back.
+        (List<int> Steps, long Read) Walk(Key key, Func<int> read, int to)
+        {
+            var steps = new List<int>();
+#if DEBUG
+            long before = XylemUI.Text.Unicode.Graphemes.LookedBack;
+#endif
+            for (int at = read(); at != to && steps.Count <= 5_000; )
+            {
+                _ = field.App.Keyboard.Press(key);
+                int now = read();
+                steps.Add(Math.Abs(now - at));
+                at = now;
+            }
+
+#if DEBUG
+            return (steps, XylemUI.Text.Unicode.Graphemes.LookedBack - before);
+#else
+            return (steps, 0);
+#endif
+        }
+
+        int Caret() => selection.Get().Caret;
+        int Length() => text.Get().Length;
+        var walks = new List<(List<int> Steps, long Read)>
+        {
+            Walk(Key.Left, Caret, 0),
+            Walk(Key.Right, Caret, start.Length),
+            Walk(Key.Back, Length, 0),
+        };
+        text.Set(start);
+        _ = field.App.Keyboard.Press(Key.Home);
+        walks.Add(Walk(Key.Delete, Length, 0));
+
+        Assert.All(walks, walk =>
+        {
+            Assert.Equal(5_000, walk.Steps.Count);
+            Assert.All(walk.Steps, step => Assert.Equal(4, step));
+            Assert.InRange(walk.Read, 0, start.Length);
+        });
+    }
+
+    /// <summary>
     /// The moves of the keys' table: by cluster, by word with Control, to the line's ends with Home and End and to the text's with
     /// Control, Shift to extend, and a selection collapsed to its end by an arrow; Control+A selects all. Up, Down, PageUp, and
     /// PageDown in a field of one line are not stopped.
