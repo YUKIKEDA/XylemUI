@@ -56,6 +56,11 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             Vector2[] corners = star ? Star : Shape;
+
+            // The tolerance where a pixel's mean is all the picture has. A straight edge at the place e in a pixel covers r(n - e) of the
+            // pixel n, with r(x) = clamp(x + 1/2, 0, 1); the renderer gives the sum of w(n) r(n - e), and the Gaussian g gives the integral
+            // of g(t) r(t - e). With the weights of PathBlur.Taps, the largest difference over every e, at 200 places a pixel, is 10.7 of
+            // 255 for a deviation of 0.02 to 1.3 (at 0.38), and 3.8 at 1; and 1 is for the rounding of the two passes and the target.
             Compare(
                 list => list.DrawShadow(Path(corners), new PathShadow(White, Offset, blur)),
                 Outside(corners, Blurred([.. corners.Select(corner => corner + Offset)], blur / 2)),

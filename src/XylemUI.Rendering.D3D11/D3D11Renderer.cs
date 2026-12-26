@@ -2217,7 +2217,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                     }
 
                     var place = new ShadowPlace(transform, seen, target, at, flat, state);
-                    i = WritePathShadow<TMode>(shadow, place, list.Scale, destination, i, shapes, shape, ref draws, alpha, stream);
+                    i = WritePathShadow(shadow, place, list.Scale, destination, i, shapes, shape, ref draws, alpha, stream);
                     shape += 2 * ShapeRows;
                     continue;
                 }
@@ -3264,8 +3264,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // The shadow of a path (design §5.0, "How the shadow of a path is drawn"): the shape is drawn into a layer, which is blurred along its
     // rows into a second one and down its columns into a third, whose pixels Blur.Step physical ones wide; and the last is drawn around
     // the shape and not in it. The layers hold what shows in the target. Returns the next instance.
+    // One body serves every list, written as the scoped list's: a list without states or groups gives no state (-1) and an alpha of 1, and
+    // a copy for each kind of list was 8 KB more in every app.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private int WritePathShadow<TMode>(
+    private int WritePathShadow(
         in PathShadowCommand command,
         in ShadowPlace place,
         float scale,
@@ -3277,7 +3279,6 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         float alpha,
         Span<StateRef> stream
     )
-        where TMode : struct, IListMode
     {
         ref readonly PathRecord shape = ref command.Shape;
         ref readonly PathRecord cast = ref command.Cast;
@@ -3317,7 +3318,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             return i;
         }
 
-        bool stated = TMode.States && place.State >= 0;
+        bool stated = place.State >= 0;
         draws = AddOp(draws, i, DrawOp.BeginLayer, picture, Sized(drawn));
         draws = AddToDraw(draws, i, PixelKind.Path, stated: stated);
         rows[row] = PathPlace(cast, castCells, scale, default);
@@ -3328,7 +3329,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
         rows[row + 1] = new Vector4(-1, 0, 0, 0);
         rows[row + 2] = default;
-        i = WriteCells<TMode>(castCells, Opaque.Packed, destination, i, row, stream, place.PictureState);
+        i = WriteCells<ScopedList>(castCells, Opaque.Packed, destination, i, row, stream, place.PictureState);
         draws = AddOp(draws, i, DrawOp.EndLayer, picture, default);
         row += 3;
         Vector4 held = drawn;
@@ -3351,7 +3352,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         Vector2 corner = new Vector2((place.Target.X * smaller) - held.X, (place.Target.Y * smaller) - held.Y) * texel;
         rows[row + 1] = new Vector4(ShadowPaint, corner.X, corner.Y, 0);
         rows[row + 2] = new Vector4(texel * smaller, 0, 0);
-        i = WriteAround<TMode>(command, scale, Faded<TMode>(command.Color, alpha), destination, i, row, stream, place.State);
+        i = WriteAround(command, scale, Faded<ScopedList>(command.Color, alpha), destination, i, row, stream, place.State);
         Return(picture);
         return i;
 
@@ -3397,7 +3398,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
     // The quads of a shadow around its shape: the shape's cells with edges, the spaces between the cells of each row, and what the shadow
     // reaches above and below them. The cells the shape covers whole are left out. They share their corners as a path's cells do.
-    private static int WriteAround<TMode>(
+    private static int WriteAround(
         in PathShadowCommand command,
         float scale,
         uint color,
@@ -3407,7 +3408,6 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         Span<StateRef> stream,
         int state
     )
-        where TMode : struct, IListMode
     {
         PathCells cells = command.Shape.Cells!;
         float unit = scale / cells.Scale;
@@ -3436,7 +3436,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 at = cell.Column + cell.Columns;
                 if (cell.Count > 0)
                 {
-                    Stated<TMode>(stream, i, state, 1);
+                    Stated<ScopedList>(stream, i, state, 1);
                     destination[i++] = CellQuad(cells, cell, color, row);
                 }
             }
@@ -3456,7 +3456,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
         void Add(ref int index, Span<QuadInstance> quads, Span<StateRef> states, float column, float line, float columns, float lines)
         {
-            Stated<TMode>(states, index, state, 1);
+            Stated<ScopedList>(states, index, state, 1);
             quads[index++] = new QuadInstance
             {
                 Rect = new Vector4(column, line, columns, lines),
