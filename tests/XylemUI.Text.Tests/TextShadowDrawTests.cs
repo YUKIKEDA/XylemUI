@@ -874,6 +874,6 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
             }
         }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 }
