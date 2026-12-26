@@ -89,7 +89,7 @@ public static partial class Primitive
             _dress?.Empty?.Invoke(empty);
             _tree.SetPartAccessibility(empty.Node, new AccessibilityInfo { Live = SemanticsLive.Polite });
             _ = Effect.Create(() => ThemeLayout.Show(empty, _noMatch.Get()));
-            return Column(search, empty, grid, GroupRow());
+            return Column(search, empty, grid, GroupRow()).MinHeight(0);
         }
 
         private static int RecentItem(int index, int tone) => FirstRecent + (index * Tones) + tone;
