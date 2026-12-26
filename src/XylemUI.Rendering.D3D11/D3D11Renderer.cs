@@ -131,6 +131,16 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     // The device's resources the renderer made for itself; null when it borrows a host's.
     private D3D11DeviceResources? _owned;
 
+    // The resources the renderer draws with, its own or borrowed; null while the device is lost.
+    private D3D11DeviceResources? _resources;
+
+    // The window's completion marks (design §2.11, "完了の印"): the fence's value of the frame drawn last, whether the frame presented
+    // last has a mark, and the manual-reset event set when the GPU has finished it, kept over a loss. A renderer with no swap chain,
+    // or on a device that cannot mark, has none.
+    private ulong _drawnValue;
+    private bool _presentedMarked;
+    private HANDLE _doneEvent;
+
     // The device that makes the renderer again after a loss (design §5.0.2); null for a renderer that owns its device or borrows
     // resources nobody recovers, which throws GpuDeviceLostException as before.
     private D3D11SharedDevice? _shared;
@@ -695,6 +705,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         ReleaseOwn();
+        _resources = null;
+        _presentedMarked = false;
         _device = null;
         _context = null;
         _vertexShader = null;
@@ -712,6 +724,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     // Borrowed: the renderer keeps its own copies of the pointers, so a draw reads them as it reads its other fields.
     private void Borrow(D3D11DeviceResources shared)
     {
+        _resources = shared;
         _device = shared.Device;
         _context = shared.Context;
         _vertexShader = shared.VertexShader;
@@ -977,6 +990,13 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         _owned?.Dispose();
+        _resources = null;
+        _presentedMarked = false;
+        if (_doneEvent != HANDLE.NULL)
+        {
+            _ = CloseHandle(_doneEvent);
+            _doneEvent = HANDLE.NULL;
+        }
     }
 
     /// <inheritdoc/>
@@ -988,6 +1008,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
     /// <inheritdoc/>
     bool IRenderTarget.DroppedLastDraw => _dropped;
+
+    /// <inheritdoc/>
+    nint IRenderTarget.LastFrameDoneEvent => LastFrameDoneEvent;
 
     /// <inheritdoc/>
     bool IRenderTarget.DroppedLastCapture => _droppedCapture;
@@ -1024,7 +1047,21 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     {
         width = Width;
         height = Height;
-        return CaptureFrame();
+        if (_lost)
+        {
+            return null;
+        }
+
+        // A loss found here has the shared device make the renderers again, as one found in a draw does.
+        try
+        {
+            return CaptureFrame();
+        }
+        catch (GpuDeviceLostException lost) when (_shared is not null)
+        {
+            _shared.DeviceLost(lost);
+            return null;
+        }
     }
 
     /// <summary>
@@ -1092,6 +1129,10 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         try
         {
             DrawLists(lists, clearColor, atlas, images);
+            if (!_dropped && _swapChain is not null && _resources is not null && _resources.CanMarkDone)
+            {
+                _drawnValue = _resources.Signal();
+            }
         }
         catch (GpuDeviceLostException lost) when (_shared is not null)
         {
@@ -1465,33 +1506,73 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     }
 
     /// <summary>
+    /// Gets the event the GPU sets when it has finished the frame presented last, for the frame clock to read and to wait on with
+    /// the window's messages (design §2.11, "待つ順"); 0 with no mark: an offscreen renderer, a window before its first present or
+    /// after a loss, or a device that cannot mark. The renderer closes it.
+    /// </summary>
+    internal nint LastFrameDoneEvent => _presentedMarked && _resources is not null ? (nint)_doneEvent : 0;
+
+    // After a present: the frame presented is the one the next present waits for (design §2.11, "完了の印"); a window's frame
+    // only, on a device that can mark.
+    private void MarkPresented()
+    {
+        if (_resources is null || !_resources.CanMarkDone)
+        {
+            return;
+        }
+
+        if (_doneEvent == HANDLE.NULL)
+        {
+            _doneEvent = CreateEventW(null, BOOL.TRUE, BOOL.FALSE, null);
+            if (_doneEvent == HANDLE.NULL)
+            {
+                return;
+            }
+        }
+
+        _resources.SetDoneEvent(_drawnValue, _doneEvent);
+        _presentedMarked = true;
+    }
+
+    /// <summary>
     /// Presents the back buffer, waiting for the display's refresh.
     /// </summary>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     /// <exception cref="GpuDeviceLostException">The device was lost.</exception>
     [UiThreadOnly]
-    public void Present()
+    public void Present() => _ = PresentAndTell();
+
+    /// <inheritdoc/>
+    PresentResult IRenderTarget.Present() => PresentAndTell();
+
+    // The present, and what it did (design §2.11, "Present が返す状態"): a loss goes to the shared device as before, and the frame
+    // is not counted.
+    private PresentResult PresentAndTell()
     {
         UiThread.VerifyAccess();
+        if (_lost)
+        {
+            return PresentResult.Lost;
+        }
 
-        // An offscreen renderer's frame is in its texture already; nothing shows it. A lost renderer has no swap chain either, and a
-        // dropped draw shows nothing new.
+        // An offscreen renderer's frame is in its texture already; nothing shows it. A dropped draw shows nothing new.
         if (_swapChain is null || _dropped)
         {
-            return;
+            return PresentResult.Shown;
         }
 
         try
         {
-            PresentFrame();
+            return PresentFrame() == DXGI.DXGI_STATUS_OCCLUDED ? PresentResult.Occluded : PresentResult.Shown;
         }
         catch (GpuDeviceLostException lost) when (_shared is not null)
         {
             _shared.DeviceLost(lost);
+            return PresentResult.Lost;
         }
     }
 
-    private void PresentFrame()
+    private HRESULT PresentFrame()
     {
         // The time of the call, only while frames are measured (the frame path makes no call for the measurement otherwise).
         LARGE_INTEGER called = default;
@@ -1502,6 +1583,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
         HRESULT result = _swapChain->Present(1, 0);
         HResults.ThrowIfFailed(result, "IDXGISwapChain::Present", RemovedReason(result));
+        MarkPresented();
         if (_gpuTimer is not null)
         {
             uint count;
@@ -1510,6 +1592,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                 _presents[count % (uint)_presents.Length] = (count, called.QuadPart);
             }
         }
+
+        return result;
     }
 
     /// <summary>

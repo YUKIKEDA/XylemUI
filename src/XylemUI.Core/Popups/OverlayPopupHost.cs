@@ -350,7 +350,7 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
         _lists.Push(popup.List);
 
         // The main list is drawn again without the popup's.
-        tree.MarkRootsToBuild();
+        tree.RebuildWindow();
     }
 
     /// <summary>

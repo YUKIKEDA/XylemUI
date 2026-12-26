@@ -42,6 +42,27 @@ internal enum ScheduleStep
 
     /// <summary>Shows the days after.</summary>
     NextPage,
+
+    /// <summary>Ends a drag with no change.</summary>
+    CancelDrag,
+
+    /// <summary>Opens the editor.</summary>
+    Open,
+
+    /// <summary>Deletes the appointment.</summary>
+    Delete,
+
+    /// <summary>Stretches the times to the slot above.</summary>
+    StretchUp,
+
+    /// <summary>Stretches the times to the slot below.</summary>
+    StretchDown,
+
+    /// <summary>Stretches the times a day back.</summary>
+    StretchPrevious,
+
+    /// <summary>Stretches the times a day on.</summary>
+    StretchNext,
 }
 
 /// <summary>
@@ -108,5 +129,78 @@ public static class ScheduleActions
     {
         /// <inheritdoc/>
         internal override ScheduleStep Step => ScheduleStep.NextPage;
+    }
+
+    /// <summary>
+    /// Ends a drag of an appointment, which stays where it was, or lets go of the times stretched from the slot; with neither, the
+    /// action goes on to the ancestors. The default of Escape.
+    /// </summary>
+    [Action("schedule::CancelDrag")]
+    public sealed class CancelDrag : ScheduleAction
+    {
+        /// <inheritdoc/>
+        internal override ScheduleStep Step => ScheduleStep.CancelDrag;
+    }
+
+    /// <summary>
+    /// Opens the editor: for a new appointment at the slot or over the times stretched from it, or for the appointment. The default
+    /// of Enter; with no <see cref="ScheduleOptions{TKey}.OpenEditor"/>, the action goes on to the ancestors.
+    /// </summary>
+    [Action("schedule::Open")]
+    public sealed class Open : ScheduleAction
+    {
+        /// <inheritdoc/>
+        internal override ScheduleStep Step => ScheduleStep.Open;
+    }
+
+    /// <summary>
+    /// Deletes the appointment; the default of Delete. With no <see cref="ScheduleOptions{TKey}.Delete"/>, the action goes on to the
+    /// ancestors.
+    /// </summary>
+    [Action("schedule::Delete")]
+    public sealed class Delete : ScheduleAction
+    {
+        /// <inheritdoc/>
+        internal override ScheduleStep Step => ScheduleStep.Delete;
+    }
+
+    /// <summary>
+    /// Stretches the times from the slot to the slot above; the default of Shift+Up.
+    /// </summary>
+    [Action("schedule::StretchUp")]
+    public sealed class StretchUp : ScheduleAction
+    {
+        /// <inheritdoc/>
+        internal override ScheduleStep Step => ScheduleStep.StretchUp;
+    }
+
+    /// <summary>
+    /// Stretches the times from the slot to the slot below; the default of Shift+Down.
+    /// </summary>
+    [Action("schedule::StretchDown")]
+    public sealed class StretchDown : ScheduleAction
+    {
+        /// <inheritdoc/>
+        internal override ScheduleStep Step => ScheduleStep.StretchDown;
+    }
+
+    /// <summary>
+    /// Stretches the times from the slot a day back, within the days shown; the default of Shift+Left.
+    /// </summary>
+    [Action("schedule::StretchPrevious")]
+    public sealed class StretchPrevious : ScheduleAction
+    {
+        /// <inheritdoc/>
+        internal override ScheduleStep Step => ScheduleStep.StretchPrevious;
+    }
+
+    /// <summary>
+    /// Stretches the times from the slot a day on, within the days shown; the default of Shift+Right.
+    /// </summary>
+    [Action("schedule::StretchNext")]
+    public sealed class StretchNext : ScheduleAction
+    {
+        /// <inheritdoc/>
+        internal override ScheduleStep Step => ScheduleStep.StretchNext;
     }
 }
