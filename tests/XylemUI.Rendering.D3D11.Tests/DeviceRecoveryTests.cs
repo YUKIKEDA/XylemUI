@@ -497,14 +497,14 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
             using D3D11Renderer renderer = device.CreateRenderer(0, 64, 48, composed: false);
             IRenderTarget target = renderer;
             target.MeasureGpu(true);
-            _ = DrawAndRead(device, renderer, Red);
-            _ = DrawAndRead(device, renderer, Red);
+            _ = DrawAndRead(renderer, Red);
+            _ = DrawAndRead(renderer, Red);
 
             Lose(renderer, DXGI.DXGI_ERROR_DEVICE_HUNG);
             renderer.Draw(Frame(Red), Clear);
             time.Advance(TimeSpan.FromMilliseconds(350));
             Assert.False(renderer.IsLost);
-            _ = DrawAndRead(device, renderer, Red);
+            _ = DrawAndRead(renderer, Red);
             int draw = -1;
             Assert.True(SpinWait.SpinUntil(() => target.TryReadGpu(out draw, out _), TimeSpan.FromSeconds(10)));
 
