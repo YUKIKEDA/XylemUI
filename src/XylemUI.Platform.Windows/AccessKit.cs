@@ -297,6 +297,9 @@ internal static unsafe partial class AccessKit
     /// <summary><c>ACCESSKIT_LIVE_OFF</c> (accesskit.h line 240); <c>POLITE</c> and <c>ASSERTIVE</c> follow.</summary>
     public const byte LiveOff = 0;
 
+    /// <summary><c>ACCESSKIT_TEXT_DIRECTION_LEFT_TO_RIGHT</c>.</summary>
+    public const byte TextDirectionLeftToRight = 0;
+
     /// <summary><c>ACCESSKIT_ORIENTATION_HORIZONTAL</c> (accesskit.h line 256); <c>VERTICAL</c> follows.</summary>
     public const byte OrientationHorizontal = 0;
 
@@ -575,6 +578,14 @@ internal static unsafe partial class AccessKit
     /// <param name="value"><see cref="OrientationHorizontal"/>, or vertical.</param>
     [LibraryImport(Library, EntryPoint = "accesskit_node_set_orientation")]
     public static partial void NodeSetOrientation(nint node, byte value);
+
+    /// <summary>
+    /// Sets which way the text of a node and of those below it runs (<c>accesskit_node_set_text_direction</c>).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="value"><see cref="TextDirectionLeftToRight"/>, right to left, top to bottom, or bottom to top.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_text_direction")]
+    public static partial void NodeSetTextDirection(nint node, byte value);
 
     /// <summary>
     /// Sets which current item of its set a node is (<c>accesskit_node_set_aria_current</c>); the Windows adapter gives it as the
