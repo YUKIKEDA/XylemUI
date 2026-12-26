@@ -43,6 +43,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         {
             VertexShader = QuadShaders.CreateVertexShader(device, out _inputLayout);
             StatedVertexShader = QuadShaders.CreateStatedVertexShader(device, out _statedInputLayout);
+            StretchedVertexShader = QuadShaders.CreateStretchedVertexShader(device);
             for (int i = 0; i < PixelShaders.Length; i++)
             {
                 PixelShaders[i] = QuadShaders.CreatePixelShader(
@@ -93,6 +94,11 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
 
     /// <summary>Gets the input layout of <see cref="StatedVertexShader"/>, with the state stream.</summary>
     public ID3D11InputLayout* StatedInputLayout => _statedInputLayout;
+
+    /// <summary>
+    /// Gets the vertex shader of stretched glyphs outside every state (row T14); it reads the instances through <see cref="InputLayout"/>.
+    /// </summary>
+    public ID3D11VertexShader* StretchedVertexShader { get; }
 
     /// <summary>
     /// Gets the pixel shader of each <see cref="PixelKind"/> outside every state, and after them, in the same order, those of the
@@ -274,6 +280,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             ComReference.Release((IUnknown*)shader);
         }
 
+        ComReference.Release((IUnknown*)StretchedVertexShader);
         ComReference.Release((IUnknown*)_statedInputLayout);
         ComReference.Release((IUnknown*)StatedVertexShader);
         ComReference.Release((IUnknown*)_inputLayout);
