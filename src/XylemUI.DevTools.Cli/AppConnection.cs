@@ -59,12 +59,23 @@ internal sealed class AppConnection : IAsyncDisposable
         PipeOptions check = OperatingSystem.IsWindows() ? PipeOptions.None : PipeOptions.CurrentUserOnly;
         var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous | check);
         var reader = new StreamReader(pipe, Encoding.UTF8);
-        using var limit = new CancellationTokenSource(ConnectLimit, time);
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(limit.Token, cancellation);
         try
         {
-            await pipe.ConnectAsync(stop.Token);
-            limit.CancelAfter(ConnectLimit);
+            try
+            {
+                // One attempt before the clock runs: a tool that a crowded machine lets run late would give up without having tried, and
+                // an app that waits for a connection lets it in at once.
+                await pipe.ConnectAsync(TimeSpan.Zero, cancellation);
+            }
+            catch (TimeoutException)
+            {
+                using var wait = new CancellationTokenSource(ConnectLimit, time);
+                using var stopWait = CancellationTokenSource.CreateLinkedTokenSource(wait.Token, cancellation);
+                await pipe.ConnectAsync(stopWait.Token);
+            }
+
+            using var limit = new CancellationTokenSource(ConnectLimit, time);
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(limit.Token, cancellation);
             string? line = IsOfUser(pipe, user) ? await reader.ReadLineAsync(stop.Token) : null;
             if (line is not null && AppInfo.Read(line) is { } info)
             {

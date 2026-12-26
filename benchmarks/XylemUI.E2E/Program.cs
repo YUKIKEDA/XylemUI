@@ -80,6 +80,9 @@
 //   locale-wrap                no window: 10, 100, and 1,000 text rows each wrapped in Localization.Provide with a signal of
 //                              its own, against one shared signal: the locale effects and heap they keep after they are
 //                              disposed, over 5 builds, and a change of one row's and of every row's locale (Issue #1345)
+//   a11y-hide-show             no window: the accessibility update of a frame that hides or shows a box of 1 button, 100
+//                              buttons, a heading with a side object and a relation, or a text field, with the tree made:
+//                              its time and bytes (Issue #1279, HiddenNodeCost.cs)
 //   layout [samples]           the four layout times of 10,101 nodes in three scenes (design §3.2, row L1a)
 //   layout-loop scene kind N   one of them (kind change, fixed_row, content, or width; scene absolute: its change; scenes grid, subgrid, subgrid_flat, the same with _2500, and subgrid_depthN: change or width) repeated N times on one tree, for a profile
 //   glyph-refused [requests]   a request refused at the atlas's page limit, against a cached one
@@ -89,6 +92,8 @@
 //   input                      delivering a pointer move through routes of depth 1 and 50, and one that changes the hover (row V1c)
 //   group-draw                 the draw stage of 1,000 leaves 1 and 10 below a state group's mark, plain, with a group look, and
 //                              with the mark hovered, with no window (row P02d5)
+//   group-show                 one hover change of a row of 1,000 whose button its group's look shows, with the accessibility
+//                              tree made, and its control with a group look of a color, with no window (row G1)
 //   image-upload [runs]        an image's upload with its mipmaps, by size: the CPU time of the draw that uploads it and the
 //                              time until the GPU has done its frame (row IM1)
 //   image-decode <file> [runs] one image file decoded at its size and at the widths 1,024, 400, and 100 (row IM1, 1b-2)
@@ -489,6 +494,7 @@ return SceneErrors.Finish(
         "image-play" => ImagePlay.Run(args[1], Number(2, 10), args.Contains("--warp")),
         "input" => InputCost.Run(),
         "group-draw" => StateGroupDrawCost.Run(),
+        "group-show" => GroupShowCost.Run(),
         "move-content" => MoveContent.Run(),
         "touchpad" => TouchpadCost.Run(),
         "lists" => ListCost.Run(testIds: args.Contains("--test-ids")),
@@ -496,6 +502,7 @@ return SceneErrors.Finish(
         "context" => ContextCost.Run(),
         "theme-follow" => ThemeFollowCost.Run(),
         "locale-wrap" => LocaleWrapCost.Run(),
+        "a11y-hide-show" => HiddenNodeCost.Run(),
         "a11y" => A11yCost.Run(
             Number(1, 1_000),
             accessKit: args.Contains("--accesskit"),
