@@ -24,15 +24,21 @@ internal sealed class WindowCore : IDisposable
     private readonly Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? _resolveLocale;
     private readonly ILauncher? _launcher;
     private IPlatformWindow? _window;
+    private FileDialogQueue? _fileDialogs;
     private GlyphAtlas? _atlas;
     private IFrameScheduler? _scheduler;
     private WindowLocale? _locale;
 
-    // The node the app's root function returned, under the theme's wrapper when there is one: keys with no focus start there.
+    // The node the app's root function returned the last time, under the theme's wrapper when there is one. It becomes the tree's key
+    // root when the root made with it goes into the tree, so a rebuild that fails leaves the key root as it was.
     private NodeHandle _appRoot;
     private WindowAppearance? _appearance;
     private Signal<bool>? _motion;
     private ScopeHandle _rootScope;
+    private Func<Element>? _body;
+    private ScopeRef _rootParent;
+    private string _scopeName = string.Empty;
+    private int _serial;
     private bool _firstFrameWaits;
     private bool _disposed;
 
@@ -174,12 +180,17 @@ internal sealed class WindowCore : IDisposable
 
         _window = window;
         _atlas = atlas;
+        _fileDialogs = new FileDialogQueue(window.FileDialogs);
         IFrameScheduler scheduler = window.FrameScheduler;
 
         // A Mica window clears with transparency, so the OS's material shows behind the tree (design §6.0.2, "色").
         Color clear = window.UsesMica ? default : background;
         Frames = new WindowFrames(Tree, RootNode, window.Target, atlas, scheduler, clear, window.TextRendering, time);
         Input = new WindowInput(Tree, Frames, window.Pointer);
+
+        // Until the window closes, a change of the OS's fonts builds its lists again, and waits for its frame before the fonts the
+        // change retired are closed (design §4.5, "退いたフォント").
+        Tree.Text?.FontChanges.Attach(Frames);
         _scheduler = scheduler;
 
         // The values now: a window shown, minimized, or activated before there were frames and input told nobody, and its later
@@ -264,52 +275,40 @@ internal sealed class WindowCore : IDisposable
         Func<Element> guarded = () => BuildRoot(root, scopeName);
         Func<Element> wrapped = wrapper is null ? guarded : () => Wrap(wrapper, guarded);
         ILauncher? launcher = _launcher;
-        Func<Element> body = launcher is null ? wrapped : () => Launcher.Current.Provide(launcher, wrapped);
+        Func<Element> launched = launcher is null ? wrapped : () => Launcher.Current.Provide(launcher, wrapped);
+
+        // The window's own dialogs: a part that reads the key opens them over this window (design §6.0.3, "持ち主").
+        FileDialogQueue? fileDialogs = _fileDialogs;
+        _body = fileDialogs is null ? launched : () => FileDialogs.Current.Provide(fileDialogs, launched);
+        _scopeName = scopeName;
+
+        // Under the app's root wherever the window was opened from: under a button's handler, the window would go when the part that
+        // has the button is made again (design §6.0.1, "Scope の持ち主とアプリの根"). A rebuild makes the root under the same scope.
+        _rootParent = AppCore.Current?.RootScope.Value ?? default;
+
+        // The root's scope is keyed by the window's serial number (design §2.13, the table of scope keys), and the window is
+        // rebuilt on a hot reload under the same number.
+        if (KeptSignals.IsActive)
+        {
+            _serial = HotReloadKeys.TakeWindowSerial();
+            HotReload.Opened(this);
+        }
+
+        // One batch around the scope: each signal the root writes would otherwise run every effect made before it, which grows
+        // with the square of the parts (Issue #1614). A root that throws has its scope disposed before the batch ends, so none of
+        // its effects runs again.
         UiTree? previous = UiTree.Current;
         UiTree.Current = Tree;
         try
         {
-            // The root's scope is keyed by the window's serial number (design §2.13, the table of scope keys).
-            if (KeptSignals.IsActive)
-            {
-                HotReloadKeys.NextIsWindow(HotReloadKeys.TakeWindowSerial());
-            }
-
-            // Under the app's root wherever the window was opened from: under a button's handler, the window would go when the part
-            // that has the button is made again (design §6.0.1, "Scope の持ち主とアプリの根").
-            // One batch around the scope: each signal the root writes would otherwise run every effect made before it, which grows
-            // with the square of the parts (Issue #1614). A root that throws has its scope disposed before the batch ends, so none of
-            // its effects runs again.
             ReactiveRuntime.Batch(() =>
-                _rootScope = Scope.CreateUnder(
-                    AppCore.Current?.RootScope.Value ?? default,
-                    () =>
-                    {
-                        Element content = locale.Provide(Tree, () =>
-                            windowAppearance.Provide(() =>
-                                WindowSurface.Current.Provide(Surface, () =>
-                                    WindowControls.Current.Provide(Controls, () => SystemMotion.IsReduced.Provide(motion, body))
-                                )
-                            )
-                        );
-                        if (!ReferenceEquals(content.Tree, Tree))
-                        {
-                            throw new InvalidOperationException("The wrapper must return a node of the window's tree.");
-                        }
+            {
+                _rootScope = MakeRoot(out NodeHandle content);
+                Tree.AppendChild(RootNode, content);
 
-                        if (!Tree.Nodes.GetRef(content.Node).Parent.IsNone)
-                        {
-                            throw new InvalidOperationException("The wrapper must return a node with no parent.");
-                        }
-
-                        Tree.AppendChild(RootNode, content.Node);
-
-                        // From the app's root, then the wrapper's nodes, then the window's root (design §7.2, "配る経路", Issue #1953).
-                        Tree.KeyRoot = _appRoot.IsNone ? content.Node : _appRoot;
-                    },
-                    scopeName
-                )
-            );
+                // From the app's root, then the wrapper's nodes, then the window's root (design §7.2, "配る経路", Issue #1953).
+                Tree.KeyRoot = _appRoot;
+            });
         }
         finally
         {
@@ -480,6 +479,12 @@ internal sealed class WindowCore : IDisposable
         Tree.FrameNeeded = null;
         Input?.StopTimers();
 
+        // A window that closed is not waited for: its lists are never drawn again (design §4.5, "退いたフォント").
+        if (Frames is not null)
+        {
+            Tree.Text?.FontChanges.Detach(Frames);
+        }
+
         // The settings are the app's and outlive the window: a change after it closed reaches no tree of it.
         _settings.Changed -= _onSettingsChanged;
 
@@ -492,6 +497,9 @@ internal sealed class WindowCore : IDisposable
         }
 
         _rootScope = default;
+
+        // No frame comes to end this one: a movable content that outlived the scope that made it goes with the window that showed it.
+        Tree.SettleContents();
 
         // The tree is thrown away with its window: the images its cache kept for a later element go too (design §5.0.4, "Cache").
         Tree.CachedImages.ReleaseAll();
@@ -516,10 +524,205 @@ internal sealed class WindowCore : IDisposable
         _atlas?.Dispose();
     }
 
+    /// <summary>
+    /// Gets a value indicating whether a hot reload makes the root again: a window with no root, or closed, is not rebuilt.
+    /// </summary>
+    internal bool CanRebuild => !_disposed && _body is not null && !_rootScope.IsNone && Scope.IsAlive(_rootScope);
+
+    /// <summary>
+    /// Gets the name of the window's root scope, which the report of a rebuild that failed names.
+    /// </summary>
+    internal string ScopeName => _scopeName;
+
+    /// <summary>
+    /// Makes the new root of a hot reload (design §2.13, "作り直しの手順"): the root function and its wrapper run in a new root scope
+    /// under the window's serial number, in a batch of its own with the window's tree as the current one. The old root stays in the
+    /// tree until <see cref="SwapRebuiltRoot"/>. The caller runs it outside every computation, between
+    /// <see cref="HotReloadKeys.BeginRebuild"/> and the rebuild's end.
+    /// </summary>
+    /// <remarks>
+    /// An exception of the root function, as of the wrapper, comes out of this call: the rebuild fails, and the old roots of all the
+    /// windows stay (design §2.13, "作り直しで例外が出た時"). What the throwing root made was disposed with its scope.
+    /// </remarks>
+    /// <param name="content">The new root's node, which has no parent.</param>
+    /// <returns>The new root scope.</returns>
+    internal ScopeHandle MakeRebuiltRoot(out NodeHandle content)
+    {
+        ScopeHandle scope = default;
+        NodeHandle made = default;
+        UiTree? previous = UiTree.Current;
+        UiTree.Current = Tree;
+        try
+        {
+            ReactiveRuntime.Batch(() => scope = MakeRoot(out made));
+        }
+        finally
+        {
+            UiTree.Current = previous;
+        }
+
+        content = made;
+        return scope;
+    }
+
+    /// <summary>
+    /// Puts a new root from <see cref="MakeRebuiltRoot"/> in the old one's place and disposes the old root scope, in one batch with the
+    /// window's tree as the current one.
+    /// </summary>
+    /// <remarks>
+    /// The new root was made before the old one is disposed, so that the old one's cleanup runs after the signals the new one took
+    /// from it are in the live table; the old effects are stopped before the batch ends.
+    /// </remarks>
+    /// <param name="scope">The new root scope.</param>
+    /// <param name="content">The new root's node.</param>
+    internal void SwapRebuiltRoot(ScopeHandle scope, NodeHandle content)
+    {
+        NodeHandle old = Tree.Nodes.GetRef(RootNode).FirstChild;
+        ScopeHandle oldScope = _rootScope;
+        UiTree? previous = UiTree.Current;
+        UiTree.Current = Tree;
+        try
+        {
+            ReactiveRuntime.Batch(() =>
+            {
+                _rootScope = scope;
+                Tree.Focus.Lose(old);
+                Tree.ReplaceChild(old, content);
+                Tree.KeyRoot = _appRoot;
+                Scope.Dispose(oldScope);
+            });
+        }
+        finally
+        {
+            UiTree.Current = previous;
+        }
+    }
+
+    /// <summary>
+    /// Disposes a new root from <see cref="MakeRebuiltRoot"/> that a failed rebuild does not use, after
+    /// <see cref="HotReloadKeys.AbortRebuild"/>; the old root stays.
+    /// </summary>
+    /// <param name="scope">The new root scope.</param>
+    internal void DropRebuiltRoot(ScopeHandle scope)
+    {
+        UiTree? previous = UiTree.Current;
+        UiTree.Current = Tree;
+        try
+        {
+            ReactiveRuntime.Batch(() => Scope.Dispose(scope));
+        }
+        finally
+        {
+            UiTree.Current = previous;
+        }
+    }
+
+    /// <summary>
+    /// Runs the frame that lays out a rebuilt root, so that a virtualized list makes its rows, and takes their signals, before
+    /// the rebuild ends. A hidden window runs none, and its lists make their rows with new signals when it shows.
+    /// </summary>
+    internal void LayOutRebuiltRoot() => Frames.RunFrame();
+
+    /// <summary>
+    /// Reads, before a rebuild, what the rebuilt root takes back at the same places (design §2.13, "フォーカス、キャレット、スクロール"):
+    /// the focus, the scroll positions, and the nodes' own state. A press that goes on is cancelled first: its node goes with the old
+    /// root.
+    /// </summary>
+    /// <returns>The values with their places; none for a window with no root.</returns>
+    internal HotReloadPlaces.Saved SavePlaces()
+    {
+        NodeHandle content = Tree.Nodes.GetRef(RootNode).FirstChild;
+        if (_disposed || content.IsNone)
+        {
+            return new HotReloadPlaces.Saved();
+        }
+
+        Input.CancelPresses();
+        return HotReloadPlaces.Save(Tree, content);
+    }
+
+    /// <summary>
+    /// Puts back, after a rebuild's layout, what <see cref="SavePlaces"/> read, runs the frame that shows it, and tests the pointers
+    /// again where they last were, so that the hovered state comes back without a move.
+    /// </summary>
+    /// <param name="saved">What <see cref="SavePlaces"/> read.</param>
+    internal void RestorePlaces(HotReloadPlaces.Saved saved)
+    {
+        UiTree? previous = UiTree.Current;
+        UiTree.Current = Tree;
+        try
+        {
+            // The scroll first, and a frame that makes the rows of a virtualized list there; then the focus and the caret, which may
+            // be in such a row.
+            ReactiveRuntime.Batch(() => HotReloadPlaces.RestoreScrolls(Tree, Tree.Nodes.GetRef(RootNode).FirstChild, saved));
+            Frames.RunFrame();
+            ReactiveRuntime.Batch(() => HotReloadPlaces.RestoreFocusAndStates(Tree, Tree.Nodes.GetRef(RootNode).FirstChild, saved));
+
+            // The frame in which the focus and the caret bring their nodes into view; then the positions as they were.
+            Frames.RunFrame();
+            ReactiveRuntime.Batch(() => HotReloadPlaces.RestoreScrolls(Tree, Tree.Nodes.GetRef(RootNode).FirstChild, saved));
+        }
+        finally
+        {
+            UiTree.Current = previous;
+        }
+
+        Frames.RunFrame();
+        Input.Rehit();
+    }
+
+    // Makes the root scope: the root function inside the wrapper, the launcher, the file dialogs, the surface, the controls, the
+    // appearance, and the locale; returns the node the root returned. A rebuild after a hot reload makes the same, so the rebuilt
+    // parts open their dialogs over the same window. The caller makes the tree the current one, around the batch it runs in, so
+    // that the effects the batch runs at its end see it too.
+    private ScopeHandle MakeRoot(out NodeHandle content)
+    {
+        WindowLocale locale = _locale!;
+        WindowAppearance windowAppearance = _appearance!;
+        Signal<bool> motion = _motion!;
+        Func<Element> body = _body!;
+        NodeHandle made = default;
+        if (KeptSignals.IsActive)
+        {
+            HotReloadKeys.NextIsWindow(_serial);
+        }
+
+        ScopeHandle scope = Scope.CreateUnder(
+            _rootParent,
+            () =>
+            {
+                Element element = locale.Provide(Tree, () =>
+                    windowAppearance.Provide(() =>
+                        WindowSurface.Current.Provide(Surface, () =>
+                            WindowControls.Current.Provide(Controls, () => SystemMotion.IsReduced.Provide(motion, body))
+                        )
+                    )
+                );
+                if (!ReferenceEquals(element.Tree, Tree))
+                {
+                    throw new InvalidOperationException("The wrapper must return a node of the window's tree.");
+                }
+
+                if (!Tree.Nodes.GetRef(element.Node).Parent.IsNone)
+                {
+                    throw new InvalidOperationException("The wrapper must return a node with no parent.");
+                }
+
+                made = element.Node;
+            },
+            _scopeName
+        );
+        content = made;
+        return scope;
+    }
+
     // Runs the root function. One that throws, or that returns no node of the window's tree with no parent, is reported, and the error
-    // node is the root content (design §2.2.2, question 5).
+    // node is the root content (design §2.2.2, question 5). In a hot reload's rebuild the exception goes on, and the rebuild keeps the
+    // old roots instead (design §2.13, "作り直しで例外が出た時").
     private Element BuildRoot(Func<Element> root, string scopeName)
     {
+        // Read before the try: a call in the filter is not inlined, so a NativeAOT publish would keep the switch's getter.
+        bool rebuilding = KeptSignals.IsActive && HotReloadKeys.IsRebuilding;
         try
         {
             // In a scope of its own, as a part of Show and a row of For: what a root function that throws has made goes with it, so its
@@ -536,7 +739,7 @@ internal sealed class WindowCore : IDisposable
             _appRoot = content.Node;
             return content;
         }
-        catch (Exception exception) when (exception is not InvariantViolationException)
+        catch (Exception exception) when (exception is not InvariantViolationException && !rebuilding)
         {
             Element error = ErrorNode.Create(Tree, exception, scopeName);
             _appRoot = error.Node;
@@ -573,6 +776,14 @@ internal sealed class WindowCore : IDisposable
     private void Close()
     {
         _scheduler?.CancelFrame();
+
+        // A dialog open over the window closes with it, and the ones waiting do not open (design §6.0.3, "持ち主の窓が閉じる時").
+        _fileDialogs?.WindowClosed();
+        if (KeptSignals.IsActive)
+        {
+            HotReload.Closed(this);
+        }
+
         if (_window is not null)
         {
             // The OS's window may stay a moment longer (AppCore.CloseNow): it gives the tree nothing more, and a frame of the window
