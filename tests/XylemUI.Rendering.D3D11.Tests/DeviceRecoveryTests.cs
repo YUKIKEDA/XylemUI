@@ -455,7 +455,7 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
     ///
     /// Expected:
     /// - The first check leaves the renderer on WARP. After the second, the renderer is on the hardware with no wait, not lost, and
-    ///   draws the same frame; the device went back once and waits for the adapters no longer. The device on the app's WARP has no
+    ///   draws the same frame; an external surface was told Lost once; the device went back once and waits for the adapters no longer. The device on the app's WARP has no
     ///   event of the adapters.
     /// </remarks>
     [Fact]
@@ -466,10 +466,15 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
             using D3D11Renderer renderer = device.CreateRenderer(0, 64, 48, composed: false);
             Assert.True(renderer.IsWarp);
             Color[] before = DrawAndRead(renderer, Red);
+            ExternalSurface.AddTarget(renderer);
+            using var surface = new ExternalSurface();
+            int told = 0;
+            surface.Lost += () => told++;
             HANDLE adapters = device.AdaptersChangedEvent;
             Assert.NotEqual(HANDLE.NULL, adapters);
             device.AdaptersChanged();
             Assert.True(renderer.IsWarp);
+            Assert.Equal(0, told);
 
             device.CreateHardware = D3D11DeviceResources.CreateWarpAsHardware;
             device.RingAdaptersChangedForTest();
@@ -478,7 +483,8 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
 
             Assert.False(renderer.IsWarp);
             Assert.False(renderer.IsLost);
-            Assert.Equal(1, device.ReturnsToHardware);
+            Assert.Equal((1, 1), (device.ReturnsToHardware, told));
+            ExternalSurface.RemoveTarget(renderer);
             Assert.Equal(HANDLE.NULL, device.AdaptersChangedEvent);
             Assert.Equal(before, DrawAndRead(renderer, Red));
             using var asked = new D3D11SharedDevice(useWarp: true, new TestTime());
