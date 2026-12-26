@@ -6,7 +6,8 @@ namespace XylemUI.Platform.Windows;
 /// Writes a notification's XML for <c>IXmlDocumentIO::LoadXml</c> (design §6.0.3, "通知", "呼び方"): the title and the body in
 /// <c>&lt;text&gt;</c> elements of the <c>ToastGeneric</c> template, and the arguments in the <c>launch</c> attribute of
 /// <c>&lt;toast&gt;</c>, quoted with <c>"</c>. Each of <c>&amp;</c>, <c>&lt;</c>, <c>&gt;</c>, <c>"</c>, and <c>'</c> becomes its
-/// character reference, so that <c>Activate</c>'s <c>invokedArgs</c> is the arguments as the app gave them.
+/// character reference, so that <c>Activate</c>'s <c>invokedArgs</c> is the arguments as the app gave them. The texts were checked for
+/// the characters XML 1.0 cannot hold before (<see cref="NotificationText"/>).
 /// </summary>
 internal static class ToastXml
 {
@@ -15,10 +16,6 @@ internal static class ToastXml
     /// <param name="body">The body.</param>
     /// <param name="arguments">The text given back when the notification is pressed.</param>
     /// <returns>The XML.</returns>
-    /// <exception cref="ArgumentException">
-    /// A text holds a character that XML 1.0 does not allow: a control character other than tab, line feed, and carriage return, a
-    /// surrogate without its pair, or U+FFFE and U+FFFF.
-    /// </exception>
     public static string Write(string title, string body, string arguments)
     {
         ArgumentNullException.ThrowIfNull(title);
@@ -26,56 +23,34 @@ internal static class ToastXml
         ArgumentNullException.ThrowIfNull(arguments);
         var xml = new StringBuilder(128 + title.Length + body.Length + arguments.Length);
         _ = xml.Append("<toast launch=\"");
-        Escape(xml, arguments, nameof(arguments));
+        Escape(xml, arguments);
         _ = xml.Append("\"><visual><binding template=\"ToastGeneric\"><text>");
-        Escape(xml, title, nameof(title));
+        Escape(xml, title);
         _ = xml.Append("</text><text>");
-        Escape(xml, body, nameof(body));
+        Escape(xml, body);
         _ = xml.Append("</text></binding></visual></toast>");
         return xml.ToString();
     }
 
-    private static void Escape(StringBuilder xml, string text, string name)
+    // Tab, line feed, and carriage return are written as character references: a reader turns them into spaces in an attribute
+    // (XML 1.0, 3.3.3 "Attribute-Value Normalization") and a carriage return into a line feed in text (2.11 "End-of-Line
+    // Handling"), and a reference is not changed by either.
+    private static void Escape(StringBuilder xml, string text)
     {
-        for (int i = 0; i < text.Length; i++)
+        foreach (char c in text)
         {
-            char c = text[i];
-            switch (c)
+            _ = c switch
             {
-                case '&':
-                    _ = xml.Append("&amp;");
-                    continue;
-                case '<':
-                    _ = xml.Append("&lt;");
-                    continue;
-                case '>':
-                    _ = xml.Append("&gt;");
-                    continue;
-                case '"':
-                    _ = xml.Append("&quot;");
-                    continue;
-                case '\'':
-                    _ = xml.Append("&apos;");
-                    continue;
-                default:
-                    break;
-            }
-
-            if (char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
-            {
-                _ = xml.Append(c).Append(text[++i]);
-                continue;
-            }
-
-            if ((c < ' ' && c is not ('\t' or '\n' or '\r')) || char.IsSurrogate(c) || c is '\uFFFE' or '\uFFFF')
-            {
-                throw new ArgumentException(
-                    $"The text holds U+{(int)c:X4} at {i}, which an XML document cannot hold; a notification cannot show it.",
-                    name
-                );
-            }
-
-            _ = xml.Append(c);
+                '&' => xml.Append("&amp;"),
+                '<' => xml.Append("&lt;"),
+                '>' => xml.Append("&gt;"),
+                '"' => xml.Append("&quot;"),
+                '\'' => xml.Append("&apos;"),
+                '\t' => xml.Append("&#9;"),
+                '\n' => xml.Append("&#10;"),
+                '\r' => xml.Append("&#13;"),
+                _ => xml.Append(c),
+            };
         }
     }
 }
