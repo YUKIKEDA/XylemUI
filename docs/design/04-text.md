@@ -2407,7 +2407,7 @@ $$
 
 #### 両端揃え（行 T19、Issue #1787）
 
-折り返した行の字の間を広げ、行の両端を内容の箱の両端に合わせる。空白の無い日本語の行も揃う。オーナーが 2026-12-23 に問い 1〜9 を決めた。退けた案は `docs/design-decisions.md` の「両端揃え」に書いた。比べた上流は、Chromium `87b2475f`、Skia `fae1d2bd`、Avalonia `2d79ba55`、CSS Text 3（csswg-drafts `59cadb25`）、JLREQ `ba7b2b7c`、zed `8dd255c3` である。
+折り返した行の字の間を広げ、行の両端を内容の箱の両端に合わせる。空白の無い日本語の行も揃う。オーナーが 2026-12-23 に問い 1〜10 を決めた。退けた案は `docs/design-decisions.md` の「両端揃え」に書いた。比べた上流は、Chromium `87b2475f`、Skia `fae1d2bd`、Avalonia `2d79ba55`、CSS Text 3（csswg-drafts `59cadb25`）、JLREQ `ba7b2b7c`、zed `8dd255c3` である。
 
 - **公開の口（決定（[問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997606445)））:** `TextAlignment` の末尾に `Justify` を足す。既定は Start のままで、受け継ぎと印（`ChangeKind.Layout`）はほかの値と同じである。広げる場所を選ぶ口は持たない。Flutter、Avalonia、WinUI、DirectWrite も揃え方の値 1 つで表す。GPUI は両端揃えを持たない（`crates/gpui/src/style.rs` 423〜433 行目）
 
@@ -2427,6 +2427,7 @@ $$
 
   - $w_i$ は広げる前の幅である。広げた行は幅の値（`LaidLine.Width`）も $W$ に書き換えるので、同じ式 $W - \text{Width}$ が 0 になる。描画、キャレット、当たり判定、インラインオブジェクトは、広げた後の値を読む。広げる前の $w_i$ で置くと、右から左の行が箱の右へ余りの分だけはみ出す
 - **広げる所（決定（[問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997541721)、[問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997542332)））:** 行の中で隣り合う 2 つの書記素の境のうち、次のどちらかに当たるもの。行の最初の字の前、最後の字の後、行末の空白の中には無い
+  - 行の頭の空白（字下げ）も広げない（決定（[問い 10](https://github.com/YUKIKEDA/XylemUI/pull/1819#issuecomment-8001221347)））。広げると、段落の最初の行の字下げの幅が、行の長さによって変わる
   - 前の書記素が、語を区切る空白（U+0020、U+00A0）である
   - どちらかが漢字、仮名、日本語の約物、全角の字、絵文字で、そこが折り返せる位置である。折り返せるかは UAX #14 の候補で決めるので、閉じる括弧と句読点の前、開く括弧の後、「――」と「……」の間は広がらない
   - 小さい仮名と「ー」（UAX #14 の CJ）は、普通の仮名として扱い、前も後も広げる。折り返す位置は変えない
