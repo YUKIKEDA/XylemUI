@@ -715,6 +715,8 @@ internal sealed class WindowCore : IDisposable
     // old roots instead (design §2.13, "作り直しで例外が出た時").
     private Element BuildRoot(Func<Element> root, string scopeName)
     {
+        // Read before the try: a call in the filter is not inlined, so a NativeAOT publish would keep the switch's getter.
+        bool rebuilding = KeptSignals.IsActive && HotReloadKeys.IsRebuilding;
         try
         {
             // In a scope of its own, as a part of Show and a row of For: what a root function that throws has made goes with it, so its
@@ -730,7 +732,7 @@ internal sealed class WindowCore : IDisposable
             );
             return content;
         }
-        catch (Exception exception) when (exception is not InvariantViolationException && !(KeptSignals.IsActive && HotReloadKeys.IsRebuilding))
+        catch (Exception exception) when (exception is not InvariantViolationException && !rebuilding)
         {
             return ErrorNode.Create(Tree, exception, scopeName);
         }
