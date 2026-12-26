@@ -4,6 +4,7 @@ namespace XylemUI.DevToolsTests;
 internal sealed class HeldClock : TimeProvider
 {
     private readonly HashSet<HeldTimer> _waiting = [];
+    private int _begun;
 
     // How many waits have neither ended nor been given up.
     public int Waiting
@@ -13,6 +14,18 @@ internal sealed class HeldClock : TimeProvider
             lock (_waiting)
             {
                 return _waiting.Count;
+            }
+        }
+    }
+
+    // How many waits have begun since the clock was made.
+    public int Begun
+    {
+        get
+        {
+            lock (_waiting)
+            {
+                return _begun;
             }
         }
     }
@@ -44,7 +57,14 @@ internal sealed class HeldClock : TimeProvider
     {
         lock (_waiting)
         {
-            _ = waits ? _waiting.Add(timer) : _waiting.Remove(timer);
+            if (waits)
+            {
+                _begun += _waiting.Add(timer) ? 1 : 0;
+            }
+            else
+            {
+                _ = _waiting.Remove(timer);
+            }
         }
     }
 
