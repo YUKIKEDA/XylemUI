@@ -77,7 +77,7 @@ OS ごとの機能（窓、ループ、フレームの時計、描画、文字�
 **4a の形（Issue #928 でオーナーが決定）:**
 
 - **クリップボードの持ち主:** ループの起床の窓（`XylemUI.Wake`）でなく、クリップボード専用のメッセージ専用の窓（`XylemUI.Clipboard`）にする。最初にクリップボードを開く時に UI スレッドで作り、起床の窓と同じくプロセスの間残す。起床の窓を使うと、それをループの開始前に作ることになり、「ループの開始前の `Wake` は何もしない」が正しくなくなるためである
-  - 作れない時（PR #937 のレビュー）: UI スレッドの外の呼び出しは窓を作らない。窓は作ったスレッドのもので、そのスレッドが終わると消えるためである。窓が無い時、`GetText` は持ち主なしで開いて読み（読むのに持ち主は要らない）、`SetText` は `false` を返す（行 PL4 からは、UI スレッドの外の呼び出しは投げる。提案）。`IClipboard` の「開けなければ null か false」に合わせ、投げない。作れなかった時は、次の UI スレッドの呼び出しが作り直す。クラスが登録済み（`ERROR_CLASS_ALREADY_EXISTS`。前の試みがクラスだけを登録した）なら、そのクラスで作る。ループの起床の窓も同じ作り方で、作れなければ `Run` が投げ、次の `Run` が作り直す
+  - 作れない時（PR #937 のレビュー）: UI スレッドの外の呼び出しは窓を作らない。窓は作ったスレッドのもので、そのスレッドが終わると消えるためである。窓が無い時、`GetText` は持ち主なしで開いて読み（読むのに持ち主は要らない）、`SetText` は `false` を返す（行 PL4 からは、UI スレッドの外の呼び出しは投げる。下の「アプリから使うクリップボード」）。`IClipboard` の「開けなければ null か false」に合わせ、投げない。作れなかった時は、次の UI スレッドの呼び出しが作り直す。クラスが登録済み（`ERROR_CLASS_ALREADY_EXISTS`。前の試みがクラスだけを登録した）なら、そのクラスで作る。ループの起床の窓も同じ作り方で、作れなければ `Run` が投げ、次の `Run` が作り直す
 - **PR 5 までの OS の設定（PR 5、Issue #945 で替えた）:** 4a と行 LC2 の実装の 3 つ目では、設定はまだ窓ごとの値（`Win32Window` の `ReducesMotion`・`TextEditing`・`UiLanguages`・`Use24HourFormat`）で、`Win32PlatformWindow.Attach` が今の値を木に渡し、変わった知らせを窓の核（`SetSystemLocales`・`SetUse24HourFormat`）につないでいた。最初の `Mount` に渡す OS の言語と 24 時間表示は、具体のホストの internal のメンバー（`Win32PlatformApp.UiLanguages`・`Use24HourFormat`。開いている窓が読んだ値）から読んでいた。PR 5 で、アプリの段の 1 つのオブジェクト（`IPlatformSettings`。Windows は `Win32PlatformSettings`）に替え、これらの値、知らせ、つなぎ、internal のメンバー、窓の核の 2 つのメソッド、`Mount` の 2 つの引数を外した。今の形は下の「機能ごとの置き場所」の「OS の設定」である
 - **窓の核の寿命:** 窓の核は `Connect` から窓とアトラスを持ち（`Connect` が引数の null を確かめた後に投げた時も持つ）、自分の `Dispose` で、フレームを取り消し、根を捨て、窓、アトラスの順に捨てる。`WindowClosed` はフレームを取り消し、根を捨て、`Closed` を上げる。`DisposeRoot` はフレームを取り消さない。`HeadlessApp.AssertNoLeakedScopes` は根を捨てた後に、残ったフレームを回すためである
 - **`Connect` と `Mount` は 1 回ずつ:** `Mount` は `Connect` の後に呼ぶ。2 回目の呼び出し（1 回目が始まった後に投げた時も）と、`Connect` の前の `Mount` は `InvalidOperationException` を投げ、窓もアトラスも受け取らず、根の関数も呼ばない。2 回目を通すと、設定の知らせを 2 度たどり、1 つ目の窓と根の Scope を誰も捨てなくなる（PR #948 のレビュー）。`Connect` は引数の null を、`Mount` は外観を確かめた後に始まり、確かめで投げた時はやり直せる
@@ -346,10 +346,10 @@ public sealed class HeadlessLauncher : ILauncher
   - 本物の `SHOpenFolderAndSelectItems`: 実装の PR #1102 の中で、オーナーが手で確かめた。一時のフォルダのファイルを示し、エクスプローラがそのフォルダを開いてそのファイルを選んだことを PR に記録した。続けてドライブの根を示し、選ぶ呼び出しが失敗するか（問い 21 の前提）も読んだ。関連付けの無いファイルを開いた時の戻り値（問い 11）も、同じく手で読んだ。2026-12-06 にオーナーが読んだ結果（[結果](https://github.com/YUKIKEDA/XylemUI/pull/1102#issuecomment-7459168512)）: 示す口はエクスプローラで一時のフォルダを開いてそのファイルを選び、`true` を返した。ドライブの根と問い 11 の結果は、上の「選べなかった時」と「関連付けの無いファイル」に書いた。1 回目の示す口は 13483.1 ms かかった。その内訳を見るため、示す口の手での確かめは、段ごとの時間（スレッドの始まりから解析まで、`SHParseDisplayName`、`SHOpenFolderAndSelectItems`）と、先に開いていたエクスプローラの窓の数を書くようにした（実装の PR #1102 の問い 24 の (a)、[決定](https://github.com/YUKIKEDA/XylemUI/pull/1102#issuecomment-7459247344)）。2 回目（head 7a5c970、[結果](https://github.com/YUKIKEDA/XylemUI/pull/1102#issuecomment-7459389690)）では、ファイルの示す口は 3440.2 ms で、うち `SHOpenFolderAndSelectItems` が 3342.8 ms、`SHParseDisplayName` が 89.4 ms、スレッドの始まりが 3.9 ms だった（先に開いていた窓は 1 つ）。根は 1327.9 ms で、うち `SHOpenFolderAndSelectItems` が 1302.9 ms だった。時間のほとんどは、エクスプローラが窓を開いて項目を選ぶ `SHOpenFolderAndSelectItems` の中にあり、XylemUI のコードは関わらない。同じ呼び出しの時間は走りごとに揺れた（ファイルの示す口の全体で 13483.1 ms、10994.4 ms、3440.2 ms）。エクスプローラの窓が 1 つも開いていない時の内訳は取っていない。どの場合も呼び出しは背景の STA のスレッドで走るので、UI スレッドは止まらず、task の完了が遅れるだけである。どちらも `Win32LauncherTests.HandCheck_*` で、`XYLEMUI_HAND_CHECK` が `1` の時だけ走る。手での確かめは、`.cursor/rules/consent.mdc` のとおり、何を見るかを先に書いてから始める。比べた 4 つのフレームワークも、この呼び出しをテストで確かめていない
 - **測ること（実装の PR）:** フレームの道は変えない。`samples/Counter` の NativeAOT の発行で、警告が 0 であることと、実行ファイルの大きさを main と比べ、増えた分を `docs/benchmarks/pl2-launch-uri.md` と同じ 4 段で分ける（`.cursor/rules/aot.mdc`）。実装の PR #1102 で測った結果: 警告は main（5612a6a）とブランチ（0fe949d）のどちらも 0 だった。`Counter.exe` は 5,784,576 バイトのまま（+0）で、ILC の map の合計は +7 バイトだった。`Counter` は 3 つの口のどれも呼ばないので、ファイルを開く口と示す口のコードは入らない。map の差は名前の変更と、URI を開く呼び出しを `Execute` に分けたことだけなので、4 段に分ける増えた分は無い
 
-**アプリから使うクリップボード（行 PL4）:** アプリの自分のボタンやメニューから、クリップボードを読み書きする。「リンクをコピー」や「画像をコピー」がこれに当たる。行 PL4 の前は、使えるのは文字の欄などの部品だけである。鍵 `Clipboard.Current`、型の名前 `IClipboard`、画像を書く `SetImage` と `ClipboardImage.FromPixels`、コピーした時にすぐ書くことは決定（[オーナーの答え](https://github.com/YUKIKEDA/XylemUI/issues/2090#issuecomment-8096779318)）。ほかの、まだ聞いていない点には、文ごとに（提案）と付ける。
+**アプリから使うクリップボード（行 PL4）:** アプリの自分のボタンやメニューから、クリップボードを読み書きする。「リンクをコピー」や「画像をコピー」がこれに当たる。行 PL4 の前は、使えるのは文字の欄などの部品だけである。鍵 `Clipboard.Current`、型の名前 `IClipboard`、画像を書く `SetImage` と `ClipboardImage.FromPixels`、コピーした時にすぐ書くことは決定（[オーナーの答え](https://github.com/YUKIKEDA/XylemUI/issues/2090#issuecomment-8096779318)）。細かい決まりは[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)に従い、まだ聞いていない点には、文ごとに（提案）と付ける。
 
 ```csharp
-// XylemUI.Core（公開）。どれも UI スレッドから呼ぶ。ほかのスレッドからは InvalidOperationException（提案）
+// XylemUI.Core（公開）。どれも UI スレッドから呼ぶ。ほかのスレッドからは InvalidOperationException
 public interface IClipboard
 {
     [UiThreadOnly] string? GetText();            // 無い、または開けなければ null
@@ -372,23 +372,23 @@ public static class Clipboard
 // Data はファイルのバイト列、MediaType は "image/png" など
 public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 {
-    // 行 PL4。左上から行ごとに並べた色から PNG を作る。どのスレッドからでも呼べる（提案）
+    // 行 PL4。左上から行ごとに並べた色から PNG を作る。どのスレッドからでも呼べる
     public static ClipboardImage FromPixels(ReadOnlySpan<Color> pixels, int width, int height);
 }
 ```
 
-- **届き方:** 窓の核が、`Launcher.Current` と同じく、根で置く。クリップボードは OS に 1 つなので、どの窓でも同じ物である。トレイのメニューなど、窓の外で使うアプリは、窓の中で引いた `IClipboard` を持っておく（提案。`ILauncher` と同じ）
+- **届き方:** 窓の核が、`Launcher.Current` と同じく、根で置く。クリップボードは OS に 1 つなので、どの窓でも同じ物である。トレイのメニューなど、窓の外で使うアプリは、窓の中で引いた `IClipboard` を持っておく（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)。`ILauncher` と同じ）
 - **ほかのアプリが開いている時:** 読むメンバーは `null`、書くメンバーは `false` を返し、やり直さず、投げない（§4.9 の決まりと同じ）。この時は、前の中身が残る。アプリは `false` を見て、「コピーできませんでした」と出せる
-- **途中で書けなくなった時:** 前の中身を消した後に、メモリの不足などで 1 つの形でも書けなければ、クリップボードを空にして `false` を返す。形の一部だけが残ることはない（提案。HTML の付いた `SetText` と同じ）
-- **UI スレッドの外:** `InvalidOperationException` を投げる（提案。`ILauncher` と同じ）。Windows では、書いた物の持ち主の窓が UI スレッドにあるためである
+- **途中で書けなくなった時:** 前の中身を消した後に、メモリの不足などで 1 つの形でも書けなければ、クリップボードを空にして `false` を返す。形の一部だけが残ることはない（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)。HTML の付いた `SetText` と同じ）
+- **UI スレッドの外:** `InvalidOperationException` を投げる（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)。`ILauncher` と同じ）。Windows では、書いた物の持ち主の窓が UI スレッドにあるためである
 - **OS の実装が無い時:** 窓を開ける OS のホストは、必ず `IPlatformApp.Clipboard` を持つ。無いホストは作らない。ある形（画像など）を書けないホストは `false` を返す（提案）。今あるのは Windows だけで、Linux は行 P04、macOS は行 P06 で作る
-- **`FromPixels` の引数:** 色は、アルファを掛けていない `Color` である。`width` か `height` が 1 より小さい、または `width × height` が 67,108,864（8,192 × 8,192）を超えると `ArgumentOutOfRangeException`、`pixels` の長さが `width × height` でなければ `ArgumentException`（提案）。上限の時の画素は 4 × 67,108,864 = 268,435,456 バイト（256 MiB）で、Windows に渡す 1 つのメモリに収まる。4K の画面を横に 3 枚並べた写し（11,520 × 2,160 = 24,883,200 画素）は通る。辺ごとの上限は置かない
-- **PNG にする所:** `FromPixels` の中で PNG にする（提案）。どのスレッドからでも呼べるので、大きな画像を持つアプリは、スレッドプールで `FromPixels` を呼び、できた `ClipboardImage` を UI スレッドで `SetImage` に渡せる。`SetImage` は、できた物を写すだけになる。`ClipboardImage` は、写す時に使う画素も内部に持つ
-- **ファイルのバイト列から作った画像:** アプリは、手元の PNG や JPEG のファイルから `new ClipboardImage(bytes, "image/jpeg")` を作って `SetImage` に渡せる。読める形は、画像の要素（§5.0.4）と同じである（提案）。形は中身で見分け、`MediaType` は見ない（提案）。読めない物と、上の画素の上限を超える物は、前の中身を残して `false` を返す（提案）。この時は、画像を開く処理が UI スレッドで走る
+- **`FromPixels` の引数:** 色は、アルファを掛けていない `Color` である。`width × height` が 67,108,864（8,192 × 8,192）を超えると `ArgumentOutOfRangeException`（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)）。`width` か `height` が 1 より小さい時も同じ例外、`pixels` の長さが `width × height` でなければ `ArgumentException`（提案）。上限の時の画素は 4 × 67,108,864 = 268,435,456 バイト（256 MiB）で、Windows に渡す 1 つのメモリに収まる。4K の画面を横に 3 枚並べた写し（11,520 × 2,160 = 24,883,200 画素）は通る。辺ごとの上限は置かない
+- **PNG にする所:** `FromPixels` の中で PNG にする（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)）。どのスレッドからでも呼べるので、大きな画像を持つアプリは、スレッドプールで `FromPixels` を呼び、できた `ClipboardImage` を UI スレッドで `SetImage` に渡せる。`SetImage` は、できた物を写すだけになる。`ClipboardImage` は、写す時に使う画素も内部に持つ
+- **ファイルのバイト列から作った画像:** アプリは、手元の PNG や JPEG のファイルから `new ClipboardImage(bytes, "image/jpeg")` を作って `SetImage` に渡せる。読める形は、画像の要素（§5.0.4）と同じである（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)）。形は中身で見分け、`MediaType` は見ない（提案）。読めない物と、上の画素の上限を超える物は、前の中身を残して `false` を返す（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)）。この時は、画像を開く処理が UI スレッドで走る
 - **`text` と `html`:** 画像と同じ物を文字と HTML でも置く。画像を貼れないアプリは文字を貼る。空の文字は、置かないのと同じにする（提案）
-- **Windows の形:** `PNG`（登録した形）、`CF_DIBV5`、`HTML Format`、`CF_UNICODETEXT` の順に書く（提案）。`PNG` は透明を保ち、`CF_DIBV5` は 32 ビットで、アルファを掛けない値と、アルファのマスクを持つ（提案）。`CF_DIB` と `CF_BITMAP` は、Windows が `CF_DIBV5` から作る（Microsoft の「Clipboard Formats」の「Synthesized Clipboard Formats」）。同じページは、作られる形を自分で置く利点は無いと書く。Chromium も PNG、DIBV5 の順である（`ui/base/clipboard/clipboard_win.cc` の `WriteBitmap`。初めに合う形を取るアプリがあり、Word は PNG の方をうまく扱う、というコメントがある）。ペイント・Word・Excel がどれを読むかは、確かめていない
+- **Windows の形:** `PNG`（登録した形）、`CF_DIBV5`、`HTML Format`、`CF_UNICODETEXT` の順に書く（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)）。`PNG` は透明を保ち、`CF_DIBV5` は 32 ビットで、アルファを掛けない値と、アルファのマスクを持つ（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)）。`CF_DIB` と `CF_BITMAP` は、Windows が `CF_DIBV5` から作る（Microsoft の「Clipboard Formats」の「Synthesized Clipboard Formats」）。同じページは、作られる形を自分で置く利点は無いと書く。Chromium も PNG、DIBV5 の順である（`ui/base/clipboard/clipboard_win.cc` の `WriteBitmap`。初めに合う形を取るアプリがあり、Word は PNG の方をうまく扱う、というコメントがある）。ペイント・Word・Excel がどれを読むかは、確かめていない
 - **比べた物:** Avalonia 12 は `SetBitmapAsync`（`ClipboardExtensions.cs` 213 行目）で書き、`image/png`・`PNG`・`CF_DIB`・`CF_DIBV5`・`CF_BITMAP` を並べる（`ClipboardFormatRegistry.cs` 25 行目）。GPUI は `ClipboardItem::new_image`（`crates/gpui/src/platform.rs` 3047 行目）で、元の形と PNG の写しをすぐ書き、DIB は書かない（`crates/gpui_windows/src/clipboard.rs` 200〜220 行目）。WinUI は `DataPackage.SetBitmap` で、符号化した画像の流れを渡す。Flutter の標準の口は文字だけである（`platform_handler.cc` 204 行目）
-- **ヘッドレス:** `HeadlessClipboard` は `SetImage` の画像・文字・HTML を持ち、`Image`・`Text`・`Html` で読める。`Fails`（`bool`、初めは `false`）を `true` にすると、ほかのアプリが開いている時と同じ値を返す（提案）。アプリは、コピーに失敗した時の画面をテストできる
+- **ヘッドレス:** `HeadlessClipboard` は `SetImage` の画像・文字・HTML を持ち、`Image`・`Text`・`Html` で読める。`Fails`（`bool`、初めは `false`）を `true` にすると、ほかのアプリが開いている時と同じ値を返す（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)）。アプリは、コピーに失敗した時の画面をテストできる
 - **テスト:** 窓の中の `Clipboard.Current`、窓の外で投げること、UI スレッドの外で投げること、`FromPixels` の上限と引数、作った PNG と DIB の画素（半分透けた色と、透けた色を含む）、`Fails` は、窓を出さずに確かめる。本物のクリップボードの往復は、ホストのテストにして CI で走らせる
 - **手で確かめること（実装の PR）:** 書いた画像を、ペイント・Word・Excel・ブラウザーに貼る。透けた所の見え方も見る
 - **測ること（実装の PR）:** 実行ファイルの大きさ（main と比べる）と、3,840 × 2,160 の画像の `FromPixels` と `SetImage` の時間。フレームの道は変えない

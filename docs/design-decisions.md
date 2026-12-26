@@ -899,7 +899,7 @@ Rejected:
 
 ## アプリから使うクリップボード（行 PL4）
 
-Decision（[Issue #2090 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2090#issuecomment-8096779318) でオーナーが決定。設計書 §6.0「アプリから使うクリップボード」）:
+Decision（[Issue #2090 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2090#issuecomment-8096779318) と [PR #2113 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034) でオーナーが決定。設計書 §6.0「アプリから使うクリップボード」）:
   `IClipboardBackend` を `IClipboard` に改め、鍵 `Clipboard.Current` でアプリに渡す。画像は `SetImage(image, text, html)` と `ClipboardImage.FromPixels` で書き、コピーした時にすぐ書く。
 
 Why:
