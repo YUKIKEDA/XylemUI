@@ -90,8 +90,77 @@ public sealed class FluentScheduleTests
     }
 
     /// <summary>
-    /// The sample's schedule fills its window, so its hours are on the screen: they scroll and have no height of their own, and in a
-    /// column with no height they are 0 tall, which NVDA then reads without the day and the place among its appointments.
+    /// A schedule whose parent has no height is as tall as its 24 hours with the rows above them, as a list box is as tall as its
+    /// rows, and one in a column with a height takes what that leaves and scrolls (design §13.1, "予定表").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A schedule of the primitives or of the theme with hours of 48, as the one element of a column in a window of 960 by 640; the
+    ///   column as tall as its content, or as the window.
+    /// - The schedule as it is made, or with <c>FlexGrow(1).FlexBasis(0)</c>.
+    ///
+    /// Steps:
+    /// - Settle; read the heights of the schedule's box and of the scroller of its hours.
+    ///
+    /// Expected:
+    /// - Without a height: the hours are 1,152 tall, and the schedule taller than that.
+    /// - In the window's height: the schedule is 640 tall, and the hours less than that and more than 400.
+    /// </remarks>
+    /// <param name="themed">Whether the schedule is the theme's.</param>
+    /// <param name="bounded">Whether the column has the window's height.</param>
+    /// <param name="grows">Whether the schedule grows from 0.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public async Task Height_IsTheHours_WhereNoneIsGiven(bool themed, bool bounded, bool grows)
+    {
+        Element schedule = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                schedule = themed ? Fluent.Schedule<string>(static _ => []) : Primitive.Schedule<string>(static _ => []);
+                if (grows)
+                {
+                    schedule = schedule.FlexGrow(1).FlexBasis(0);
+                }
+
+                Element column = Elements.Column(schedule);
+                return bounded ? column.HeightFraction(1) : column;
+            },
+            Options(Light) with
+            {
+                Width = 960,
+                Height = 640,
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        float height = app.Tree.Nodes.GetRef(schedule.Node).Layout.Rect.Height;
+        float hours = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.ScrollViewer))).Bounds.Height;
+
+        if (bounded)
+        {
+            Assert.Equal(640, height, 0.01);
+            Assert.InRange(hours, 400, 600);
+        }
+        else
+        {
+            Assert.Equal(1152, hours, 0.01);
+            Assert.True(height > hours, $"The schedule is {height} tall.");
+        }
+    }
+
+    /// <summary>
+    /// The sample's schedule fills its window, and its hours scroll in what the bar, the heads, and the all-day row leave: the
+    /// NVDA tests walk them there.
     /// </summary>
     /// <remarks>
     /// Preconditions:
