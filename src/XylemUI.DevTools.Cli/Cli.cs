@@ -10,8 +10,8 @@ namespace XylemUI.DevToolsCli;
 /// <param name="finder">Finds the apps.</param>
 /// <param name="output">Where results go.</param>
 /// <param name="errors">Where a person reads what went wrong.</param>
-/// <param name="time">Names a picture's file.</param>
-/// <param name="folder">Where a picture goes that has no name given.</param>
+/// <param name="time">Names a picture's file, and is the clock of a recording.</param>
+/// <param name="folder">Where a picture goes that has no name given, and what the paths of the code start from.</param>
 /// <param name="app">The app that the environment names; <see langword="null"/> or empty for none.</param>
 internal sealed class Cli(AppFinder finder, TextWriter output, TextWriter errors, TimeProvider time, string folder, string? app)
 {
@@ -65,7 +65,7 @@ internal sealed class Cli(AppFinder finder, TextWriter output, TextWriter errors
     {
         var text = new StringBuilder("Looks into a running XylemUI app that called DevTools.Enable().").AppendLine().AppendLine();
         text.AppendLine("  apps").AppendLine("      Lists the running apps.");
-        foreach (AppCommand command in AppCommand.All)
+        foreach (AppCommand command in AppCommand.Terminal)
         {
             text.Append("  ").Append(command.Name).Append(' ').AppendLine(command.Usage).Append("      ").AppendLine(command.Description);
         }
@@ -89,9 +89,21 @@ internal sealed class Cli(AppFinder finder, TextWriter output, TextWriter errors
     private async Task<string> AskAsync(CommandLine line, AppCommand command, CancellationToken cancellation)
     {
         await using AppConnection connection = await finder.ConnectAsync(line.App ?? app, cancellation);
-        var result = AppResult.Of(await connection.AskAsync(command.Name, line.WriteFields, cancellation, line.Seconds));
+        var result = AppResult.Of(
+            command == AppCommand.Invalidations
+                ? await RecordAsync(connection, line, cancellation)
+                : await connection.AskAsync(command.Name, line.WriteFields, cancellation, line.Seconds)
+        );
         JsonElement json = result.Png is { } png ? result.WithFile(Save(png, line.Out)) : result.Json;
-        return line.IsJson ? Json.Text(json.WriteTo) : TextFormat.Of(command.Name, json);
+        return line.IsJson ? Json.Text(json.WriteTo) : TextFormat.Of(command.Name, json, folder);
+    }
+
+    // The app ends the recording when this tool is stopped during the wait: the connection closes with it.
+    private async Task<JsonElement> RecordAsync(AppConnection connection, CommandLine line, CancellationToken cancellation)
+    {
+        _ = await connection.AskAsync(AppCommand.StartInvalidations, line.WriteFields, cancellation);
+        await Task.Delay(TimeSpan.FromSeconds(line.Seconds), time, cancellation);
+        return await connection.AskAsync(AppCommand.StopInvalidations, static _ => { }, cancellation);
     }
 
     // A named file is written over. One without a name gets the time as its name, and a number when that is taken.

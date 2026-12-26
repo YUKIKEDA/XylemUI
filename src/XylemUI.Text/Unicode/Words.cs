@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace XylemUI.Text.Unicode;
@@ -10,8 +11,17 @@ namespace XylemUI.Text.Unicode;
 /// </summary>
 internal static class Words
 {
-    // CR, LF, and Newline (U+000B, U+000C, U+0085, U+2028, U+2029): a word boundary follows each but a CR before an LF (WB3, WB3a).
-    private static readonly SearchValues<char> LineBreaks = SearchValues.Create("\n\v\f\r\u0085\u2028\u2029");
+    // The halves of the regional indicators (U+1F1E6 to U+1F1FF): U+D83C, and U+DDE6 to U+DDFF.
+    private static readonly SearchValues<char> RegionalHalves = SearchValues.Create(
+        "\uD83C\uDDE6\uDDE7\uDDE8\uDDE9\uDDEA\uDDEB\uDDEC\uDDED\uDDEE\uDDEF\uDDF0\uDDF1\uDDF2\uDDF3\uDDF4\uDDF5\uDDF6\uDDF7\uDDF8\uDDF9\uDDFA\uDDFB\uDDFC\uDDFD\uDDFE\uDDFF"
+    );
+
+#if DEBUG
+    // The code points the rules have read on this thread: tests count the work of a walk with it. Only a debug build counts, so
+    // that the shipped build has none of it.
+    [ThreadStatic]
+    private static long _read;
+#endif
 
     /// <summary>
     /// Returns the next word boundary after a boundary.
@@ -24,7 +34,7 @@ internal static class Words
     {
         ArgumentOutOfRangeException.ThrowIfNegative(start);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(start, text.Length);
-        uint first = UnicodeData.Properties(UnicodeData.CodePointAt(text, start, out int length));
+        uint first = At(text, start, out int length);
         int position = start + length;
 
         // What the rules read on the left: the code point just before the position as it is (WB3 to WB3d), the last code point
@@ -35,7 +45,7 @@ internal static class Words
         int regional = left == WordBreak.Regional_Indicator ? 1 : 0;
         while (position < text.Length)
         {
-            uint next = UnicodeData.Properties(UnicodeData.CodePointAt(text, position, out length));
+            uint next = At(text, position, out length);
             WordBreak right = UnicodeData.Word(next);
             WordBreak rawLeft = UnicodeData.Word(raw);
             if (rawLeft == WordBreak.CR && right == WordBreak.LF)
@@ -84,8 +94,9 @@ internal static class Words
     /// Returns the word boundary before a position.
     /// </summary>
     /// <remarks>
-    /// It walks the boundaries from the last line break before the position (WB3a: a boundary always follows CR, LF, and Newline,
-    /// but between CR and LF), so it takes time in proportion to the line before the position, not to the text (Issue #1190).
+    /// It finds the nearest boundary before the position from the code points around each position it tries, then walks the
+    /// boundaries from it, so it takes time in proportion to the words just before the position, not to the line: a held
+    /// Control+Left on a long line reads each word about once (Issue #2061).
     /// </remarks>
     /// <param name="text">The text, in UTF-16.</param>
     /// <param name="index">The position, from 1 to the text's length.</param>
@@ -95,30 +106,8 @@ internal static class Words
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(index, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, text.Length);
-
-        // The last line break before the position, found with a vectorized search: the walk back reads each character once and
-        // fast, and only the walk forward from it reads the word break rules.
-        int from = 0;
-        for (int end = index - 1; end > 0; )
-        {
-            int k = text[..end].LastIndexOfAny(LineBreaks);
-            if (k < 0)
-            {
-                break;
-            }
-
-            // A CR before an LF is no boundary (WB3); the LF after it is outside the part searched only when the position follows it.
-            if (text[k] != '\r' || text[k + 1] != '\n')
-            {
-                from = k + 1;
-                break;
-            }
-
-            end = k;
-        }
-
-        int previous = from;
-        for (int position = from; position < index; )
+        int previous = AtOrBefore(text, index - 1);
+        for (int position = previous; position < index; )
         {
             previous = position;
             position = NextBoundary(text, position);
@@ -127,12 +116,177 @@ internal static class Words
         return previous;
     }
 
+    /// <summary>
+    /// Returns the word boundary at or before a position: where a walk with <see cref="NextBoundary"/> may start to find the words
+    /// after the position, without reading the text before them (Issue #2061).
+    /// </summary>
+    /// <param name="text">The text, in UTF-16.</param>
+    /// <param name="index">The position, from 0 to the text's length.</param>
+    /// <returns>The position when it is a boundary; the last boundary before it otherwise.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is outside the text.</exception>
+    public static int AtOrBefore(ReadOnlySpan<char> text, int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(index, text.Length);
+        int position = index;
+        while (!IsBoundary(text, position))
+        {
+            position--;
+        }
+
+        return position;
+    }
+
+    /// <summary>
+    /// Returns whether a position is a word boundary, from the code points around it: the two on its sides as they are (WB3 to
+    /// WB4), the two before it and the one after it that WB4 does not skip (WB6 to WB13b), and the regional indicators before it
+    /// (WB15, WB16).
+    /// </summary>
+    /// <param name="text">The text, in UTF-16.</param>
+    /// <param name="index">The position, from 0 to the text's length.</param>
+    /// <returns><see langword="true"/> at the start, the end, and between two words; <see langword="false"/> inside a word and
+    /// between the two halves of a surrogate pair.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is outside the text.</exception>
+    public static bool IsBoundary(ReadOnlySpan<char> text, int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(index, text.Length);
+        if (index == 0 || index == text.Length)
+        {
+            return true; // WB1, WB2
+        }
+
+        if (char.IsLowSurrogate(text[index]) && char.IsHighSurrogate(text[index - 1]))
+        {
+            return false;
+        }
+
+        int before = PreviousStart(text, index);
+        uint raw = At(text, before, out _);
+        uint next = At(text, index, out int length);
+        WordBreak rawLeft = UnicodeData.Word(raw);
+        WordBreak right = UnicodeData.Word(next);
+        if (rawLeft == WordBreak.CR && right == WordBreak.LF)
+        {
+            return false; // WB3
+        }
+
+        if (rawLeft is WordBreak.Newline or WordBreak.CR or WordBreak.LF || right is WordBreak.Newline or WordBreak.CR or WordBreak.LF)
+        {
+            return true; // WB3a, WB3b
+        }
+
+        if (
+            (rawLeft == WordBreak.ZWJ && UnicodeData.IsPictographic(next)) // WB3c
+            || (rawLeft == WordBreak.WSegSpace && right == WordBreak.WSegSpace) // WB3d
+            || right is WordBreak.Extend or WordBreak.Format or WordBreak.ZWJ // WB4
+        )
+        {
+            return false;
+        }
+
+        (WordBreak left, int leftStart) = Skipped(text, before, rawLeft);
+        WordBreak beforeLeft = WordBreak.Other;
+        if (leftStart > 0)
+        {
+            int start = PreviousStart(text, leftStart);
+            beforeLeft = Skipped(text, start, UnicodeData.Word(At(text, start, out _))).Word;
+        }
+
+        int regional = left == WordBreak.Regional_Indicator && right == WordBreak.Regional_Indicator ? RegionalBefore(text, index) : 0;
+        return IsBreak(beforeLeft, left, right, After(text, index + length), regional);
+    }
+
+#if DEBUG
+    /// <summary>
+    /// Gets the code points the rules have read on this thread, for the tests that check that a walk by word reads each word about
+    /// once; in a debug build only.
+    /// </summary>
+    internal static long CodePointsRead => _read;
+#endif
+
+    // The properties of the code point at a position, counted in a debug build.
+    private static uint At(ReadOnlySpan<char> text, int index, out int length)
+    {
+#if DEBUG
+        _read++;
+#endif
+        return UnicodeData.Properties(UnicodeData.CodePointAt(text, index, out length));
+    }
+
+    // The start of the code point that ends at `index`.
+    private static int PreviousStart(ReadOnlySpan<char> text, int index) =>
+        index >= 2 && char.IsLowSurrogate(text[index - 1]) && char.IsHighSurrogate(text[index - 2]) ? index - 2 : index - 1;
+
+    // The code point WB4 leaves for the one at a position, of the given word break, and where it starts: the code point itself, or
+    // the last before it that is not Extend, Format, or ZWJ. WB4 does not reach over the text's start or a line break: the first of
+    // the run after it is then its own.
+    private static (WordBreak Word, int Start) Skipped(ReadOnlySpan<char> text, int start, WordBreak word)
+    {
+        while (word is WordBreak.Extend or WordBreak.Format or WordBreak.ZWJ && start > 0)
+        {
+            int previous = PreviousStart(text, start);
+            WordBreak before = UnicodeData.Word(At(text, previous, out _));
+            if (before is WordBreak.Newline or WordBreak.CR or WordBreak.LF)
+            {
+                break;
+            }
+
+            (word, start) = (before, previous);
+        }
+
+        return (word, start);
+    }
+
+    // The regional indicators that end the text before a position, as WB4 leaves them (Extend, Format, and ZWJ between them are
+    // skipped). A run of nothing but regional indicators is counted with a vectorized search; a run with others between them is
+    // read a code point at a time.
+    private static int RegionalBefore(ReadOnlySpan<char> text, int index)
+    {
+        int from = text[..index].LastIndexOfAnyExcept(RegionalHalves) + 1;
+        ReadOnlySpan<char> run = text[from..index];
+        if (
+            BitConverter.IsLittleEndian
+            && run.Length > 0
+            && run.Length % 2 == 0
+            && (
+                from == 0
+                || UnicodeData.Word(At(text, PreviousStart(text, from), out _)) is not (WordBreak.Extend or WordBreak.Format or WordBreak.ZWJ)
+            )
+            && MemoryMarshal.Cast<char, uint>(run).IndexOfAnyExceptInRange(0xDDE6D83Cu, 0xDDFFD83Cu) < 0
+            && run.Count('\uD83C') == run.Length / 2
+        )
+        {
+            // Each pair of halves is one regional indicator: the high half of every one is in its first half.
+            return run.Length / 2;
+        }
+
+        int count = 0;
+        for (int k = index; k > 0; )
+        {
+            int start = PreviousStart(text, k);
+            WordBreak word = UnicodeData.Word(At(text, start, out _));
+            if (word == WordBreak.Regional_Indicator)
+            {
+                count++;
+            }
+            else if (word is not (WordBreak.Extend or WordBreak.Format or WordBreak.ZWJ))
+            {
+                break;
+            }
+
+            k = start;
+        }
+
+        return count;
+    }
+
     // The word break of the first code point at or after a position that WB4 does not skip; Other at the end.
     private static WordBreak After(ReadOnlySpan<char> text, int position)
     {
         while (position < text.Length)
         {
-            WordBreak word = UnicodeData.Word(UnicodeData.Properties(UnicodeData.CodePointAt(text, position, out int length)));
+            WordBreak word = UnicodeData.Word(At(text, position, out int length));
             if (word is not (WordBreak.Extend or WordBreak.Format or WordBreak.ZWJ))
             {
                 return word;
