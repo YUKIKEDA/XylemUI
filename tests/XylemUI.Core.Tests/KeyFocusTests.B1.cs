@@ -910,7 +910,7 @@ public sealed partial class KeyFocusTests
     /// <summary>
     /// A style keeps its foreground, opacity, transform, and ring as packed values, and each still reads as set or unset: a value set
     /// reads back, one set to <see langword="null"/> reads unset, a ring's second color and its width read back set or unset, two styles with the
-    /// same values are equal, a ring's insets read back, unset sides unset, and make the style differ, an inset outside 0 to 63.75
+    /// same values are equal, a ring's insets read back, unset sides unset, a side of 0 set, and make the style differ, the visibility reads back beside them, an inset outside 0 to 63.5
     /// or between quarters is refused, and the style stays 96 bytes, within the 104 of the state looks' bounds (design §13.1, "The two remaining
     /// parts of focus-visible").
     /// </summary>
@@ -962,6 +962,9 @@ public sealed partial class KeyFocusTests
         Assert.Equal(new InnerRing(Blue, 2, Red, 1, 1, 9, 3), sides.InnerRing);
         Assert.NotEqual(inset, sides);
         Assert.Throws<ArgumentOutOfRangeException>(() => style with { InnerRing = new InnerRing(Blue, 2, Inset: -1) });
+        PaintStyle ends = style with { InnerRing = new InnerRing(Blue, 2, InsetLeft: 0, InsetRight: 63.5f), Visibility = Visibility.Hidden };
+        Assert.Equal((0f, 63.5f, Visibility.Hidden), (ends.InnerRing?.InsetLeft, ends.InnerRing?.InsetRight, ends.Visibility));
+        Assert.Throws<ArgumentOutOfRangeException>(() => style with { InnerRing = new InnerRing(Blue, 2, InsetLeft: 63.75f) });
         Assert.Throws<ArgumentOutOfRangeException>(() => style with { InnerRing = new InnerRing(Blue, 2, InsetLeft: 64) });
         Assert.Throws<ArgumentOutOfRangeException>(() => style with { InnerRing = new InnerRing(Blue, 2, InsetRight: 0.1f) });
         Assert.Equal(

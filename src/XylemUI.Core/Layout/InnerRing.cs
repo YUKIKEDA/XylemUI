@@ -21,7 +21,8 @@ namespace XylemUI;
 /// <paramref name="InsetLeft"/> and <paramref name="InsetRight"/> do not give; 0 for just inside it. Each of the ring's corners is the
 /// node's inner one less the smaller inset of its two sides. WinUI calls it FocusVisualMargin: a list's row lays its ring 1 in from its
 /// edges, so that the ring leaves the row's selection pill seen (Issue #1800). A <see cref="PaintStyle"/> keeps each inset as a byte
-/// of quarter pixels, in bytes the style held as padding, so no look grows: an inset is from 0 to 63.75 in steps of 0.25.</param>
+/// of quarter pixels, in bytes the style held as padding, so no look grows: an inset is from 0 to 63.5 in steps of 0.25, and a
+/// style given any other throws <see cref="ArgumentOutOfRangeException"/>.</param>
 /// <param name="InsetLeft">How far in from the node's left border the ring lies; <see langword="null"/> for
 /// <paramref name="Inset"/>. A column view's row lays its ring 9 in at the left and 3 at the right, with its column's padding.</param>
 /// <param name="InsetRight">How far in from the node's right border the ring lies; <see langword="null"/> for
