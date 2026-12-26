@@ -88,7 +88,7 @@ internal sealed class WindowCore : IDisposable
     public WindowHandle? Handle { get; set; }
 
     /// <summary>
-    /// Gets what declared the window, for one that another window owns (<see cref="Elements.Window"/>); <see langword="null"/> for a
+    /// Gets or sets what declared the window, for one that another window owns (<see cref="Elements.Window"/>); <see langword="null"/> for a
     /// top-level one.
     /// </summary>
     public OwnedWindow? Owned { get; set; }
