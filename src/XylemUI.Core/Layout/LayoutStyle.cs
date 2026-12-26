@@ -10,10 +10,12 @@ namespace XylemUI;
 internal readonly record struct LayoutStyle
 {
     // Pinned is the high bit of the byte that holds Position, and ScrollbarGutterAtStart the next: a bool of its own took the struct
-    // over an 8-byte boundary and made every node 8 bytes larger (UiNode 592 to 600 bytes).
+    // over an 8-byte boundary and made every node 8 bytes larger (UiNode 592 to 600 bytes). The three bits of Contain follow them.
     private const int PinnedBit = 0x80;
     private const int GutterAtStartBit = 0x40;
-    private const int Flags = PinnedBit | GutterAtStartBit;
+    private const int ContainShift = 3;
+    private const int ContainBits = 0x07 << ContainShift;
+    private const int Flags = PinnedBit | GutterAtStartBit | ContainBits;
 
     private readonly byte _position;
 
@@ -86,6 +88,59 @@ internal readonly record struct LayoutStyle
     {
         get => (_position & PinnedBit) != 0;
         init => _position = (byte)(value ? _position | PinnedBit : _position & ~PinnedBit);
+    }
+
+    /// <summary>
+    /// Gets the CSS containment of the node (design §3.2, "containment"): <see cref="Containment.Size"/> and
+    /// <see cref="Containment.InlineSize"/> measure the node as if it had no content on their axes, and
+    /// <see cref="Containment.Layout"/> takes its baseline and its overflow out of its ancestors' layout.
+    /// </summary>
+    public Containment Contain
+    {
+        get => (Containment)((_position & ContainBits) >> ContainShift);
+        init => _position = (byte)((_position & ~ContainBits) | (((int)value << ContainShift) & ContainBits));
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the node's width is measured as if it had no content (<see cref="Containment.Size"/> or
+    /// <see cref="Containment.InlineSize"/>).
+    /// </summary>
+    public bool ContainsWidth
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => (_position & ((int)(Containment.Size | Containment.InlineSize) << ContainShift)) != 0;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the node's height is measured as if it had no content (<see cref="Containment.Size"/>).
+    /// </summary>
+    public bool ContainsHeight
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => (_position & ((int)Containment.Size << ContainShift)) != 0;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the node has layout containment (<see cref="Containment.Layout"/>).
+    /// </summary>
+    public bool ContainsLayout
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => (_position & ((int)Containment.Layout << ContainShift)) != 0;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether a change inside the node never passes it (design §2.4.1): it has size containment on both
+    /// axes and layout containment, so its parent reads nothing of its content.
+    /// </summary>
+    public bool IsContainedBoundary
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get
+        {
+            const int both = (int)(Containment.Size | Containment.Layout) << ContainShift;
+            return (_position & both) == both;
+        }
     }
 
     /// <summary>
