@@ -86,6 +86,7 @@ public static partial class Fluent
             {
                 Row = given.Row ?? GridRow,
                 Cell = given.Cell ?? GridCell,
+                ErrorFrame = given.ErrorFrame ?? ErrorFrame,
                 HeaderCell = given.HeaderCell ?? HeaderCell,
                 HeaderRow = given.HeaderRow ?? HeaderRow,
                 ScrollBars = given.ScrollBars ?? ScrollBarOptions(),
@@ -109,6 +110,15 @@ public static partial class Fluent
                 _ = ring.GroupFocused(RowGroup, isCurrent.Get() ? looks.CellFocus : default);
             });
             return cell;
+        }
+
+        // The frame of a refused value over the editing cell, where the ring lies, square (the owner's decision A, Issue #1822's
+        // comment 8082076484: WCT's InvalidVisualElement, a rectangle of 1 over the cell, DataGrid.xaml line 499).
+        private Element ErrorFrame(IReadOnlySignal<bool> shown)
+        {
+            Element frame = Elements.Box().Absolute(0, 1, 0, 0).HitTestVisible(false);
+            _ = Effect.Create(() => frame.Border(1, shown.Get() ? TableLooks.Of(theme.Get()).Invalid : default));
+            return frame;
         }
     }
 }

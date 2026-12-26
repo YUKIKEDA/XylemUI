@@ -119,6 +119,14 @@ public sealed record DataGridOptions<T, TKey, TColumnKey>
     public Func<DataGridCellLook, Element>? Cell { get; init; }
 
     /// <summary>
+    /// Gets what makes the frame of a refused value over the editing cell (design §13.1, "受け付けられない値の見せ方"; WCT's
+    /// InvalidVisualElement): it is given whether a refused commit's reason stands, and returns a node that draws the frame while it
+    /// does, which the grid puts last in the cell, over its other children, when the editing begins, and takes out when it ends, so
+    /// that only the editing cell holds one. <see langword="null"/>, the default, for none.
+    /// </summary>
+    public Func<IReadOnlySignal<bool>, Element>? ErrorFrame { get; init; }
+
+    /// <summary>
     /// Gets what makes a column's header around the content its column made and the grip at its right edge (design §13.1, "Table",
     /// "The table's looks"): the element it returns holds <see cref="TableHeaderLook.Content"/> and <see cref="TableHeaderLook.Grip"/>
     /// and is the column header, which takes the focus, the role ColumnHeader, and the column menu. <see langword="null"/>, the

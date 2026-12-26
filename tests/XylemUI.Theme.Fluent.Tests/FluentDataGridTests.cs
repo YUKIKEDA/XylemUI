@@ -258,6 +258,95 @@ public sealed class FluentDataGridTests
         await app.MatchesGoldenAsync(golden);
     }
 
+    /// <summary>
+    /// A refused value draws a border of 1 over the cell, #C50500 in light, #FFFF00 in dark, and WindowText in high contrast, over the
+    /// current cell's ring, and its reason in the theme's tooltip below the editor.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of the grid whose column 1 edits with a Fluent text field and refuses an empty value with "Enter a size"; r1
+    ///   selected and focused, the current cell (r1, 1).
+    ///
+    /// Steps:
+    /// - F2; empty the value; Enter; settle; compare the window with the golden.
+    ///
+    /// Expected:
+    /// - The golden of the variant.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, "fluent-datagrid-invalid-light.png")]
+    [InlineData(ThemeVariant.Dark, "fluent-datagrid-invalid-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, "fluent-datagrid-invalid-high-contrast.png")]
+    public async Task RefusedValue_EachVariant_MatchesItsGoldens(ThemeVariant variant, string golden)
+    {
+        string[] names = ["Name", "Size", "Kind"];
+        Signal<string>? editing = null;
+        var columns = new IDataGridColumn<string, int>[3];
+        for (int i = 0; i < 3; i++)
+        {
+            int column = i;
+            columns[i] = new DataGridColumn<string, int, string>(
+                column,
+                () => Elements.Text(names[column]),
+                s => column == 0 ? s : $"{s}.{column}",
+                Signal.Create(ColumnWidth.Fixed(100))
+            )
+            {
+                Commit = static (_, value) => value.Length == 0 ? "Enter a size" : null,
+                Editor = look =>
+                {
+                    editing = look.Value;
+                    return Fluent.TextField(look.Value);
+                },
+            };
+        }
+
+        var selection = new SelectionModel<string>(SelectionMode.Single);
+        var current = Signal.Create<DataGridCellKey<string, int>?>(null);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Elements
+                    .Box(
+                        Fluent
+                            .DataGrid(
+                                Items(8),
+                                s => s,
+                                Signal.Create<IReadOnlyList<IDataGridColumn<string, int>>>(columns),
+                                selection,
+                                new DataGridOptions<string, string, int> { CurrentCell = current }
+                            )
+                            .Width(304)
+                            .Height(228)
+                    )
+                    .Padding(6),
+            Options(Appearance(variant)) with
+            {
+                Width = 320,
+                Height = 240,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+        selection.Select("r1");
+        current.Set(new DataGridCellKey<string, int>("r1", 1));
+        _ = app.PumpAndSettle();
+        _ = app.Focus(
+            app.FindByRole(SemanticsRole.Row)
+                .First(r => app.AccessibilityOf(r).IsFocusable && app.AccessibilityOf(r).States.HasFlag(SemanticsStates.Selected))
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.F2);
+        _ = app.PumpAndSettle();
+        editing!.Set(string.Empty);
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync(golden);
+    }
+
     private static Signal<IReadOnlyList<string>> Items(int count) =>
         Signal.Create<IReadOnlyList<string>>([.. Enumerable.Range(0, count).Select(i => $"r{i}")]);
 

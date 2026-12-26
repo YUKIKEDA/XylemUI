@@ -517,6 +517,146 @@ public sealed class DataGridEditingTests
         Assert.Equal((1, true), (scene.Selection.Count, scene.Selection.IsSelected("r3")));
     }
 
+    /// <summary>
+    /// A refused value's reason shows in a tooltip near the editor, which describes the editor while it shows, and the focus stays in
+    /// the editor; the tooltip goes when a value is taken, and when Esc cancels the editing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - r0 focused and selected, (r0, 2) current, whose commit refuses an empty value with "Required".
+    ///
+    /// Steps:
+    /// - F2; empty the look's value; Enter; read the popups, the tooltip's text, the editor's description, and whether the editor
+    ///   holds the focus. Write "ok"; Enter; read the popups. Then on (r1, 2): F2; empty it; Enter; Esc; read the popups and the
+    ///   editor's description.
+    ///
+    /// Expected:
+    /// - 1 popup whose text is "Required", which describes the editor, which holds the focus; then 0 popups; after Esc 0 popups.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RefusedValue_ShowsItsReasonInATooltip_UntilTakenOrCancelled()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        scene.FocusRow("r0");
+        scene.Current.Set(new DataGridCellKey<string, int>("r0", 2));
+        _ = scene.App.PumpAndSettle();
+
+        scene.Press(Key.F2);
+        scene.LastLook!.Value.Value.Set(string.Empty);
+        scene.Press(Key.Enter);
+        Element editor = new(scene.App.Tree, scene.App.Tree.Focus.Focused);
+        string?[] described = [.. scene.App.AccessibilityOf(editor).DescribedBy.Select(e => scene.App.AccessibilityOf(e).Name)];
+        (int, string?[], bool) refused = (scene.App.Popups.Count, described, scene.EditorHasFocus("r0"));
+        scene.LastLook!.Value.Value.Set("ok");
+        scene.Press(Key.Enter);
+        int taken = scene.App.Popups.Count;
+        scene.Press(Key.F2);
+        scene.LastLook!.Value.Value.Set(string.Empty);
+        scene.Press(Key.Enter);
+        int again = scene.App.Popups.Count;
+        scene.Press(Key.Escape);
+
+        Assert.Equal((1, true), (refused.Item1, refused.Item3));
+        Assert.Equal(["Required"], refused.Item2);
+        Assert.Equal((0, 1, 0), (taken, again, scene.App.Popups.Count));
+    }
+
+    /// <summary>
+    /// Only the editing cell holds an error frame: the grid makes it when the editing begins, last in the cell, shown while a refused
+    /// commit's reason stands, and takes it out when the editing ends; no other cell asks for one (design §13.1, "受け付けられない値の見せ方").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - r0 focused and selected, (r0, 2) current, whose commit refuses an empty value; the grid's error frame recorded.
+    ///
+    /// Steps:
+    /// - Read the frames; F2, and read them, the frame's parent and next sibling, and whether it shows; empty the value and press
+    ///   Enter, and read whether it shows; Esc, and read whether the frame is alive and the frames.
+    ///
+    /// Expected:
+    /// - 0 frames; then 1, whose parent is the editor's, with no node after it, not shown; shown; then not alive, and still 1 frame.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ErrorFrame_IsMadeForTheEditingCellAlone_AndGoesWithTheEditing()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        scene.FocusRow("r0");
+        scene.Current.Set(new DataGridCellKey<string, int>("r0", 2));
+        _ = scene.App.PumpAndSettle();
+        int before = scene.ErrorFrames.Count;
+
+        scene.Press(Key.F2);
+        (Element frame, IReadOnlySignal<bool> shown) = scene.ErrorFrames[0];
+        ref UiNode node = ref scene.App.Tree.Nodes.GetRef(frame.Node);
+        (NodeHandle, NodeHandle, bool) made = (node.Parent, node.NextSibling, shown.Get());
+        NodeHandle editorParent = scene.App.Tree.Nodes.GetRef(scene.App.Tree.Focus.Focused).Parent;
+        scene.LastLook!.Value.Value.Set(string.Empty);
+        scene.Press(Key.Enter);
+        bool refused = shown.Get();
+        scene.Press(Key.Escape);
+
+        Assert.Equal((0, 1), (before, scene.ErrorFrames.Count));
+        Assert.Equal((editorParent, default(NodeHandle), false), made);
+        Assert.True(refused);
+        Assert.False(scene.App.Tree.Nodes.IsAlive(frame.Node));
+    }
+
+    /// <summary>
+    /// In a grid inside a dialog or a flyout, Enter, Tab, and Esc are the editing's: Enter commits and moves down, Tab commits and moves
+    /// to the next editable cell, and Esc cancels; the dialog or the flyout stays open.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid in an open dialog or flyout; r0 focused and selected, (r0, 0) current; F2, then "x" typed.
+    ///
+    /// Steps:
+    /// - Press the key; read column 0's value of r0, the current cell, whether the dialog or the flyout is open, and whether an editor
+    ///   holds the focus.
+    ///
+    /// Expected:
+    /// - Enter: "n0x", (r1, 0), open, no editor. Tab: "n0x", (r0, 2), open, (r0, 2)'s editor. Esc: "n0", (r0, 0), open, no editor.
+    /// </remarks>
+    /// <param name="host">The dialog or the flyout.</param>
+    /// <param name="key">The key.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(Host.Dialog, Key.Enter)]
+    [InlineData(Host.Dialog, Key.Tab)]
+    [InlineData(Host.Dialog, Key.Escape)]
+    [InlineData(Host.Flyout, Key.Enter)]
+    [InlineData(Host.Flyout, Key.Tab)]
+    [InlineData(Host.Flyout, Key.Escape)]
+    public async Task InADialogOrAFlyout_EnterTabAndEsc_AreTheEditings(Host host, Key key)
+    {
+        await using Scene scene = await Scene.StartAsync(host: host);
+        scene.FocusRow("r0");
+        scene.Current.Set(new DataGridCellKey<string, int>("r0", 0));
+        _ = scene.App.PumpAndSettle();
+        scene.Press(Key.F2);
+        scene.Type("x");
+
+        scene.Press(key);
+
+        (string, DataGridCellKey<string, int>?, bool, bool) expected = key switch
+        {
+            Key.Enter => ("n0x", new DataGridCellKey<string, int>("r1", 0), true, false),
+            Key.Tab => ("n0x", new DataGridCellKey<string, int>("r0", 2), true, true),
+            _ => ("n0", new DataGridCellKey<string, int>("r0", 0), true, false),
+        };
+        bool editing = key == Key.Tab ? scene.EditorHasFocus("r0") : scene.EditorHasFocus("r0") || scene.EditorHasFocus("r1");
+        Assert.Equal(expected, (scene.Values[("r0", 0)], scene.Current.Peek(), scene.HostOpen.Peek(), editing));
+    }
+
+    // Where the scene's grid is.
+    public enum Host
+    {
+        Root,
+        Dialog,
+        Flyout,
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private readonly Dictionary<(string Row, int Column), Element> _cells = [];
@@ -524,6 +664,9 @@ public sealed class DataGridEditingTests
         public HeadlessApp App { get; private set; } = null!;
 
         public SelectionModel<string> Selection { get; } = new(SelectionMode.Single);
+
+        // Whether the dialog or the flyout that holds the grid is open.
+        public Signal<bool> HostOpen { get; } = Signal.Create(true);
 
         public Signal<DataGridCellKey<string, int>?> Current { get; } = Signal.Create<DataGridCellKey<string, int>?>(null);
 
@@ -543,7 +686,11 @@ public sealed class DataGridEditingTests
 
         public ScrollState Scroll { get; private set; } = null!;
 
-        public static async Task<Scene> StartAsync(bool kinds = false)
+        // The error frames the grid asked for, and whether each was told to show.
+        public List<(Element Frame, IReadOnlySignal<bool> Shown)> ErrorFrames { get; } = [];
+
+        // The grid is in the window's root, or in an open dialog or flyout (whose anchor is the box after the grid's place).
+        public static async Task<Scene> StartAsync(bool kinds = false, Host host = Host.Root)
         {
             var scene = new Scene();
             foreach (string row in scene.Rows)
@@ -617,7 +764,16 @@ public sealed class DataGridEditingTests
                 ];
             }
 
-            var options = new DataGridOptions<string, string, int> { CurrentCell = scene.Current };
+            var options = new DataGridOptions<string, string, int>
+            {
+                CurrentCell = scene.Current,
+                ErrorFrame = shown =>
+                {
+                    Element frame = Box().Absolute(0, 0, 0, 0);
+                    scene.ErrorFrames.Add((frame, shown));
+                    return frame;
+                },
+            };
             scene.App = await HeadlessApp.StartAsync(() =>
             {
                 scene.Before = Box().Width(50).Height(20).Focusable();
@@ -631,7 +787,12 @@ public sealed class DataGridEditingTests
                     )
                     .Width(400)
                     .Height(300);
-                return Column(scene.Before, grid, scene.After);
+                return host switch
+                {
+                    Host.Dialog => Column(scene.Before, Dialog(scene.HostOpen, () => grid), scene.After),
+                    Host.Flyout => Column(scene.Before, scene.After.Flyout(scene.HostOpen, () => grid)),
+                    _ => Column(scene.Before, grid, scene.After),
+                };
             });
             _ = scene.App.PumpAndSettle();
             scene.Scroll = scene.App.Tree.ScrollStateOf(scene.App.Tree.Nodes.GetRef(scene.RowOf("r0")).Parent)!;

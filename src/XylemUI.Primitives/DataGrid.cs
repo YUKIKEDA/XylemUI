@@ -132,6 +132,11 @@ public static partial class Primitive
         // The row the list keeps made while it scrolls out of view, the editing row (design §13.1, "編集の途中の行が見えなくなる時").
         private readonly EditKeep _keep;
 
+        // The reason the editing's last commit was refused, while the editing keeps it (design §13.1, "受け付けられない値の見せ方"): set
+        // by a refused commit, cleared when the editing ends. Whether the reason's tooltip shows follows it.
+        private readonly Signal<string?> _editError = Signal.Create<string?>(null);
+        private readonly Signal<bool> _errorShown = Signal.Create(false);
+
         // The editing, while a cell is in it: the cell, its column's editing, the editor's scope, and the editor.
         private DataGridEdit? _edit;
         private DataGridCellKey<TKey, TColumnKey> _editAt;
@@ -277,6 +282,8 @@ public static partial class Primitive
                 {
                     // The row went (its item left the items): its editing goes with its scope, which held the editor's.
                     (_edit, _editScope, _editor) = (null, default, default);
+                    _errorShown.Set(false);
+                    _editError.Set(null);
                 }
 
                 ShowActive();
@@ -315,10 +322,11 @@ public static partial class Primitive
         private void Act(in ActionEvent<DataGridAction> e)
         {
             // A key that ends the editing from inside a popup of the editor (a select's list, a date picker's calendar) is the popup's
-            // first: Esc closes the popup alone, as the window's popup::Dismiss after this row does, and the editing goes on.
+            // first: Esc closes the popup alone, as the window's popup::Dismiss after this row does, and the editing goes on. The popup
+            // that holds the grid (a dialog, a flyout) is not one: its keys are the editing's.
             if (
                 e.Action.Step is DataGridStep.CommitDown or DataGridStep.CommitNext or DataGridStep.CommitPrevious or DataGridStep.Cancel
-                && Tree.Popups.PopupContaining(e.TargetNode) is not null
+                && InEditorsPopup(e.TargetNode)
             )
             {
                 e.Propagate();
@@ -559,6 +567,76 @@ public static partial class Primitive
             return pressedCurrent is { } pressed && RowKeys.Equals(pressed.Row, k) && Begin(pressed, atEnd: false);
         }
 
+        // The reason's tooltip, under the editing's scope (design §13.1, "編集の公開の形"): near the editor, while a refused commit's
+        // reason stands, in the frame the theme gives tooltips; the editor is described by its text while it shows, as WCT's cell shows
+        // its error near it. The tooltip does not take the focus, and stays until the value is taken or the editing ends.
+        private void ShowsReason(Element editor, ScopeHandle scope, Func<Element, Element>? frame)
+        {
+            UiTree? previousTree = UiTree.Current;
+            UiTree.Current = Tree;
+            try
+            {
+                _ = Scope.Run(scope, () =>
+                    editor.Popup(
+                        _errorShown,
+                        () =>
+                        {
+                            Element text = Elements.Text(() => _editError.Get() ?? string.Empty);
+                            NodeHandle described = editor.Node;
+                            Tree.AddAccessibilityRelation(described, AccessibilityRelation.DescribedBy, text.Node);
+                            Scope.OnCleanup(() =>
+                            {
+                                if (Tree.Nodes.IsAlive(described))
+                                {
+                                    Tree.RemoveAccessibilityRelation(described, AccessibilityRelation.DescribedBy, text.Node);
+                                }
+                            });
+                            return frame?.Invoke(text) ?? text;
+                        },
+                        ReasonOptions
+                    )
+                );
+            }
+            finally
+            {
+                UiTree.Current = previousTree;
+            }
+        }
+
+        // The frame of a refused value the theme gives (design §13.1, "受け付けられない値の見せ方"), made for the editing cell alone
+        // under the editing's scope, over the cell's other children (WCT's InvalidVisualElement after the focus visual, DataGrid.xaml
+        // lines 484 to 499): the scope's end takes it out, so that a cell that is not edited holds no node for it.
+        private void FramesError(DataGridCellKey<TKey, TColumnKey> at, ScopeHandle scope)
+        {
+            if (_options.ErrorFrame is not { } frame || !_cellOf.TryGetValue(at, out Element cell))
+            {
+                return;
+            }
+
+            UiTree? previousTree = UiTree.Current;
+            Computation? running = ReactiveRuntime.Current;
+            UiTree.Current = Tree;
+            ReactiveRuntime.Current = null;
+            try
+            {
+                _ = Scope.Run(scope, () =>
+                {
+                    Element made = frame(_errorShown);
+                    ErrorNode.Verify(Tree, made, "The error frame of a data grid must be a node of the same tree with no parent.");
+                    Tree.AppendChild(cell.Node, made.Node);
+                });
+            }
+            finally
+            {
+                ReactiveRuntime.Current = running;
+                UiTree.Current = previousTree;
+            }
+        }
+
+        // Whether the node is in a popup the editor opened: one that is open, and not the popup that holds the editor itself.
+        private bool InEditorsPopup(NodeHandle node) =>
+            _edit is not null && Tree.Popups.PopupContaining(node) is { } popup && popup != Tree.Popups.PopupContaining(_editor);
+
         // A press that is cancelled (the capture lost) clicks nothing.
         private void PressCancelled(in PointerEvent e) => (_pressInEditor, _pressedCurrent) = (false, null);
 
@@ -573,6 +651,7 @@ public static partial class Primitive
 
             DataGridEdit? edit = null;
             ScopeHandle made = default;
+            Func<Element, Element>? frame = null;
             UiTree? previousTree = UiTree.Current;
             Computation? running = ReactiveRuntime.Current;
             UiTree.Current = Tree;
@@ -581,7 +660,14 @@ public static partial class Primitive
             {
                 T item = cell.Item.Get();
                 _ = Scope.Run(cell.Scope, () =>
-                    made = Scope.Create(() => edit = cell.Column.Edit(item, atEnd, CommitDown, CancelEdit), "Data grid editor")
+                    made = Scope.Create(
+                        () =>
+                        {
+                            frame = TooltipFrame.Use();
+                            edit = cell.Column.Edit(item, atEnd, CommitDown, CancelEdit);
+                        },
+                        "Data grid editor"
+                    )
                 );
             }
             finally
@@ -594,6 +680,8 @@ public static partial class Primitive
             ErrorNode.Verify(Tree, editor, "The editor of a data grid's column must be a node of the same tree with no parent.");
             Tree.ReplaceChild(cell.Content, editor.Node);
             (_edit, _editAt, _editScope, _editor) = (edit, at, made, editor.Node);
+            ShowsReason(editor, made, frame);
+            FramesError(at, made);
             if (!Tree.Focus.Focus(editor.Node))
             {
                 _ = Tree.Focus.FocusFirstIn(editor.Node);
@@ -614,9 +702,14 @@ public static partial class Primitive
 
             if (commit && !edit.Commit())
             {
+                string? reason = edit.Error.Get();
+                _editError.Set(reason);
+                _errorShown.Set(reason is not null);
                 return false;
             }
 
+            _errorShown.Set(false);
+            _editError.Set(null);
             bool had = Within(Tree.Focus.Focused, _editor);
             if (_editableOf.TryGetValue(_editAt, out EditableCell cell))
             {
@@ -777,6 +870,9 @@ public static partial class Primitive
         private static Element NoLook(ListRowLook<T> look) => throw new UnreachableException();
 
         private static readonly AccessibilityInfo NoInfo = new();
+
+        // The reason's tooltip: below the editor, attached to it as it keeps the focus, and not closed by a press outside it.
+        private static readonly PopupOptions ReasonOptions = new() { ShowMode = PopupShowMode.Attached, DismissOnOutsidePress = false };
 
         private static readonly AccessibilityInfo SelectableRowInfo = new() { Role = SemanticsRole.Row, States = SemanticsStates.Selectable };
 
