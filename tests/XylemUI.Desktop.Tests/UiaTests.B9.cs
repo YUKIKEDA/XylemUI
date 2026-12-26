@@ -35,7 +35,7 @@ public sealed partial class UiaTests
     /// Expected:
     /// - "Quantity": a spinner, 0 to 100 at 5, its Value "5". "Ratio": a spinner at 0.5 with no range given, its Value
     ///   "50%". "Password": an edit that is a password, whose Value is its runs', empty. The buttons are the title bar's three, then
-    ///   "増加", "減少", "増加", "減少".
+    ///   "増加", "減少", "増加", "減少", and the range of dates' "カレンダーを開く" (Issue #1952).
     /// - "Quantity" is described as 「150 は範囲（0〜100）の外です。」.
     /// - "パスワードを表示" is a button, toggled off. Every value read, with the localized control types, which the OS's language gives
     ///   (スピン ボタン, 編集, and ボタン on a Japanese Windows, English on CI's runners), is in the test's output, for the words of the
@@ -118,7 +118,7 @@ public sealed partial class UiaTests
                 ],
                 fields
             );
-            Assert.Equal(["Minimize", "Maximize", "Close", "増加", "減少", "増加", "減少"], buttons);
+            Assert.Equal(["Minimize", "Maximize", "Close", "増加", "減少", "増加", "減少", "カレンダーを開く"], buttons);
             Assert.Equal("150 は範囲（0〜100）の外です。", problem);
             Assert.Equal("ControlType.Button Off", reveal);
         });
