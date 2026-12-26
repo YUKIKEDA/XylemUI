@@ -319,11 +319,8 @@ internal static partial class LayoutEngine
     {
         bool row = constants.Row;
 
-        // Percentages of the items resolve against the container's content box only where it is definite; in a column's
-        // content-height run, against the basis its known height gave.
-        OptionalSize percentBasis = constants.KnownMainSizeIsDefinite
-            ? constants.NodeInnerSize
-            : constants.NodeInnerSize.WithMain(row, constants.ContentHeight && !row ? constants.ColumnPercentBasis : float.NaN);
+        // Percentages of the items resolve against the container's content box only where it is definite.
+        OptionalSize percentBasis = constants.NodeInnerSize.WithMain(row, PercentMain(in constants));
         float innerWidth = constants.NodeInnerSize.Width;
         int i = 0;
         for (NodeHandle child = firstChild; !child.IsNone; )
@@ -453,13 +450,23 @@ internal static partial class LayoutEngine
     private static AvailableSpace InnerSpace(float known, AvailableSpace outer, float inset) =>
         float.IsNaN(known) ? outer.Minus(inset).AtLeast(0) : AvailableSpace.Definite(Math.Max(0, known - inset));
 
+    // The basis of the items' percentages along the main axis: the container's inner main size where it is definite, and in a
+    // column's content-height run, whose known height is only that basis, the content box of the known height (Issue #1911).
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float PercentMain(in FlexConstants constants)
+    {
+        bool row = constants.Row;
+        float main = constants.KnownMainSizeIsDefinite ? constants.NodeInnerSize.Main(row) : float.NaN;
+        return float.IsNaN(main) && constants.ContentHeight && !row ? constants.ColumnPercentBasis : main;
+    }
+
     // A clean item whose step read the same container values as last time takes its results from FlexBaseMemo (row L4).
     private static void DetermineFlexBaseSizes(UiTree tree, in FlexConstants constants, AvailableSize available, Span<FlexItem> items, bool commit)
     {
         bool row = constants.Row;
         float crossParent = constants.NodeInnerSize.Cross(row);
         OptionalSize childParentSize = OptionalSize.None.WithCross(row, crossParent);
-        float percentMain = constants.KnownMainSizeIsDefinite ? constants.NodeInnerSize.Main(row) : float.NaN;
+        float percentMain = PercentMain(in constants);
         float innerWidth = constants.NodeInnerSize.Width;
         AvailableSpace crossSpace = available.Cross(row);
         bool minContentMain = available.Main(row).Kind == AvailableSpaceKind.MinContent;
