@@ -211,6 +211,21 @@ internal sealed class LineLayoutResult
     }
 
     /// <summary>
+    /// Adds room after a glyph, which its advance takes (design §4.12, "Justified text").
+    /// </summary>
+    /// <param name="glyph">The glyph's index.</param>
+    /// <param name="room">The room, in logical pixels.</param>
+    public void Widen(int glyph, float room) => _glyphs[glyph] = _glyphs[glyph] with { Advance = _glyphs[glyph].Advance + room };
+
+    /// <summary>
+    /// Gives a line the width its widened glyphs fill.
+    /// </summary>
+    /// <param name="line">The line's index.</param>
+    /// <param name="width">The width without the hanging spaces.</param>
+    public void FillLine(int line, float width) =>
+        _lines[line] = _lines[line] with { Width = width, WidthWithSpaces = _lines[line].WidthWithSpaces + width - _lines[line].Width };
+
+    /// <summary>
     /// Returns a glyph laid out.
     /// </summary>
     /// <param name="index">The glyph's index, below <see cref="NextGlyph"/>.</param>
