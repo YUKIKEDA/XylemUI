@@ -143,6 +143,14 @@ internal sealed partial class ShapingResult
         _runCount = 0;
         _ellipsisRunCount = 0;
         _glyphCount = 0;
+
+        // The opportunities are found first: their walk tells whether the text has punctuation that may be trimmed.
+        ReadOnlySpan<LineBreakOpportunity> breaks = breaker.Find(text);
+        Ensure(ref _breaks, breaks.Length);
+        breaks.CopyTo(_breaks);
+        _breakCount = breaks.Length;
+        _hasPunctuation = breaker.HasPunctuation;
+        _trimUnsafeCount = 0;
         int covered = 0;
         int room = 0;
         for (int r = 0; r < runs.Length; r++)
@@ -176,6 +184,17 @@ internal sealed partial class ShapingResult
             float spacing = styles[r].LetterSpacing;
 
             // The shaper writes each glyph's unsafe-to-break flag straight to its place in `_unsafe`, after the glyphs before it.
+            ReadOnlySpan<int> halt = TrimmedPunctuation(
+                text,
+                run.Start,
+                run.Start + run.Length,
+                0,
+                text.Length,
+                run.Font,
+                styles[r],
+                shaper,
+                note: true
+            );
             ReadOnlySpan<ShapedGlyph> shaped = shaper.ShapeRange(
                 run.Font,
                 text,
@@ -184,7 +203,8 @@ internal sealed partial class ShapingResult
                 styles[r].Language,
                 styles[r].Features,
                 ref _unsafe,
-                _glyphCount
+                _glyphCount,
+                halt
             );
             EnsureGlyphs(_glyphCount + shaped.Length);
             for (int g = 0; g < shaped.Length; g++)
@@ -200,11 +220,8 @@ internal sealed partial class ShapingResult
             throw new ArgumentException("The font runs do not cover the text in order.", nameof(runs));
         }
 
+        MarkTrimmedPairs();
         SumAdvances();
-        ReadOnlySpan<LineBreakOpportunity> breaks = breaker.Find(text);
-        Ensure(ref _breaks, breaks.Length);
-        breaks.CopyTo(_breaks);
-        _breakCount = breaks.Length;
     }
 
     /// <summary>
@@ -484,13 +501,27 @@ internal sealed partial class ShapingResult
 
             float scale = _scales[run];
             RunStyle style = _styles[run];
+
+            // The marks pair with the line's own characters only: a mark at the line's start or end is laid out at full width.
+            ReadOnlySpan<int> halt = TrimmedPunctuation(
+                scratch.AsSpan(0, length),
+                position - contextStart,
+                runEnd - contextStart,
+                0,
+                length,
+                _runs[run].Font,
+                style,
+                shaper,
+                note: false
+            );
             ReadOnlySpan<ShapedGlyph> shaped = shaper.ShapeRange(
                 _runs[run].Font,
                 scratch.AsSpan(0, length),
                 position - contextStart,
                 runEnd - position,
                 style.Language,
-                style.Features
+                style.Features,
+                halt
             );
             for (int g = 0; g < shaped.Length; g++)
             {

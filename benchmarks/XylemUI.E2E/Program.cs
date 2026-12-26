@@ -63,6 +63,9 @@
 //                              resizes, the draw stage, and a change of the alignment (row T18, TextAlignCost.cs)
 //   text-trim [none|end|end2|start|middle]  no window: resize-text's tree with the root column's trimming: the first layout, the
 //                              resizes, the draw stage, and a row moved with trimmed states on the rows (row T17, TextTrimCost.cs)
+//   text-spacing [noto|meiryo] [plain|punct]  no window: resize-text's tree in a font with or without halt, of a text with or
+//                              without full-width punctuation: the first layout, the resizes, and their bytes (row T22,
+//                              TextSpacingCost.cs)
 //   text-buffer N [string|rope [chunk]]  no window: a character typed into a text of N characters held by a string or by a
 //                              TextBuffer, with the 40 lines around it: each stage to the frame's end, the bytes the text keeps,
 //                              and its reads (row DV2, TextBufferCost.cs)
@@ -608,6 +611,7 @@ return SceneErrors.Finish(
         "text-style" => TextStyleCost.Run(Number(1, 21)),
         "text-align" => TextAlignCost.Run(args.Length > 1 ? args[1] : null),
         "text-trim" => TextTrimCost.Run(args.Length > 1 ? args[1] : null),
+        "text-spacing" => TextSpacingCost.Run(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-style-buttons" => TextStyleCost.Buttons(Number(1, 1_000), Number(2, 21)),
         "layout" => LayoutCost.Run(Number(1, 15)),
         "input-loop" => InputLoop.Run(args.Length > 1 ? args[1] : "wheel", Number(2, 10_000)),

@@ -2624,7 +2624,7 @@ element.TextSpacing(TextSpacing.TrimPunctuation | TextSpacing.AutoSpace);
 ```
 
 - 値は組で置き換わる。`.TextSpacing(TextSpacing.AutoSpace)` だけを書くと、和欧の空きが入り、約物の詰めは切れる。詰めを残して空きを足すには、`TextSpacing.TrimPunctuation | TextSpacing.AutoSpace` と書く。`TextSpacing.None` は両方を切る
-- 受け継ぎと変えた時の印は、揃え方（§4.12）と同じ形である。値が変わった葉は、整形からやり直す（`ShapedTextCache` を捨てる。`ChangeKind.Layout`）。同じ値では印を付けない
+- 受け継ぎと変えた時の印は、揃え方（§4.12）と同じ形である。値が変わった葉は、整形からやり直す（`ShapedTextCache` を捨てる。書体が変わった時と同じ `ChangeKind.Font` で、文字が変わった印 `DirtyFlags.Text` が付く）。同じ値では印を付けない。値と、葉が自分で付けたかの印は、`TextLeaf` の 1 バイトに持つ
 - 理由: 決めた働きは、どちらも入りと切りだけである。1 バイトで持て、受け継ぎの道が 1 本で済む。CSS のほかの値は、要る時に列挙の値として後から足せる。退けた名前は `docs/design-decisions.md` の「約物の空き」にある
 
 #### 行の端の整形し直しとの関係（Issue #2019）
@@ -2641,6 +2641,7 @@ element.TextSpacing(TextSpacing.TrimPunctuation | TextSpacing.AutoSpace);
 - 約物を含んでも、書体が `halt` を持たなければ、書体ごとに 1 回だけの調べで止まる
 - 約物を含み、`halt` を持つ書体では、詰める字を機能の範囲として、同じ HarfBuzz の呼び出しに渡す。整形の呼び出しの数は増えない
 - 行の終わりの約物の半分の送りは、整形の結果の配列に、その字の数だけ持つ。配列は使い回し、変わらないフレームの割り当ては 0 である
+- 葉 1 つのメモリは 32 バイト増える。整形の結果が、詰める字の配列と unsafe にした位置の配列の参照、その数、約物を含むかの 1 ビットを持つためである（配列は詰める字がある時だけ作る）。`TextLeaf` の 1 バイトは、今の詰め物に収まる
 - 和欧の空きは、`AutoSpace` を付けた葉だけが、整形の時に字を 1 回歩く。付けない葉は払わない
 - どれも整形の時の 1 回で、結果は `ShapedTextCache` が持つ。幅だけが変わるフレームは払わない。グリフのアトラスの鍵（`GlyphKey`）は変わらない（`halt` は字形を変えない）。`LineBreakCache` の鍵（幅）も変わらない
 - 実装の PR では、文字の整形と折り返し（`resize-text`）の時間を、`halt` を持つ書体と持たない書体、約物を含む文字と含まない文字で、NativeAOT で前と後を測る。含まない文字では main と見分けられないこと、割り当てが増えないことを書く

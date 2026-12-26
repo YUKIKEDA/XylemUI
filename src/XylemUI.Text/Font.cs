@@ -212,6 +212,12 @@ public sealed unsafe class Font : IDisposable
     internal DecorationMetrics Decorations { get; private set; }
 
     /// <summary>
+    /// Gets or sets what the font gives the trimming of punctuation (design §4.14), read the first time a text with punctuation is
+    /// shaped in it. Threads that shape at once may each read it; each reads the same.
+    /// </summary>
+    internal LineBreak.FontPunctuation? Punctuation { get; set; }
+
+    /// <summary>
     /// Gets the HarfBuzz face, whose tables the font reads.
     /// </summary>
     /// <exception cref="ObjectDisposedException">The font was disposed.</exception>

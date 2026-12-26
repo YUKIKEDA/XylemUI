@@ -10,8 +10,9 @@ namespace XylemUI.Text.Unicode;
 /// type is an array made at each read in a Debug build.
 /// </summary>
 /// <remarks>
-/// Of the two-stage tables the tool compared for Unicode 18.0.0, blocks of 128 code points were the smallest: 55,260 bytes with
-/// the palette of 151 values (54,080 with 112 before the word breaks of row P02b), and every block size took 0.94 to 1.04 ns a
+/// Of the two-stage tables the tool compared for Unicode 18.0.0, blocks of 128 code points were the smallest: 55,312 bytes with
+/// the palette of 164 values (55,260 with 151 before the classes of punctuation of row T22, 54,080 with 112 before the word breaks
+/// of row P02b), and every block size took 0.94 to 1.04 ns a
 /// look-up (1.1 to 1.4 ns when row T1 measured, which found 147,712 bytes for the smallest table of 32-bit values). The tables are static data of the executable: nothing is allocated or initialized at startup.
 /// </remarks>
 internal static partial class UnicodeData
@@ -28,6 +29,8 @@ internal static partial class UnicodeData
     private const int WordShift = 17;
     private const int WordMask = 0x1F;
     private const uint EmojiPresentationBit = 1u << 22;
+    private const int PunctuationShift = 23;
+    private const int PunctuationMask = 0xF;
 
     /// <summary>
     /// Returns the properties of a code point, read by the other members.
@@ -98,6 +101,14 @@ internal static partial class UnicodeData
     /// <param name="properties">The properties.</param>
     /// <returns>The value.</returns>
     public static WordBreak Word(uint properties) => (WordBreak)((properties >> WordShift) & WordMask);
+
+    /// <summary>
+    /// Returns the class of packed properties for the spacing of punctuation (design §4.14, "字の種類"; CSS Text 4 §8.6.1), before
+    /// the font decides the classes of the dots, the colons, and the quotes.
+    /// </summary>
+    /// <param name="properties">The properties.</param>
+    /// <returns>The class.</returns>
+    public static PunctuationClass Punctuation(uint properties) => (PunctuationClass)((properties >> PunctuationShift) & PunctuationMask);
 
     /// <summary>
     /// Returns the code point at a position of UTF-16 text and the number of code units it takes.

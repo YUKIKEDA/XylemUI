@@ -51,12 +51,20 @@ internal sealed class LineBreaker
     private int _count;
 
     /// <summary>
+    /// Gets a value indicating whether the text of the last <see cref="Find"/> has a character that may start or end a pair of punctuation marks whose
+    /// space is trimmed (design §4.14, "費用"): a full-width bracket, a dot, a colon, or a quote. A text without one pays nothing
+    /// for the trimming. The walk that finds the opportunities reads it from the properties it reads anyway.
+    /// </summary>
+    public bool HasPunctuation { get; private set; }
+
+    /// <summary>
     /// Returns the line break opportunities of a text, in order, the end of the text last.
     /// </summary>
     /// <param name="text">The text, in UTF-16.</param>
     /// <returns>The opportunities; empty for an empty text. Valid until the next call.</returns>
     public ReadOnlySpan<LineBreakOpportunity> Find(ReadOnlySpan<char> text)
     {
+        HasPunctuation = false;
         if (text.IsEmpty)
         {
             return default;
@@ -107,6 +115,9 @@ internal sealed class LineBreaker
             int codePoint = UnicodeData.CodePointAt(text, position, out int length);
             position += length;
             uint properties = UnicodeData.Properties(codePoint);
+            HasPunctuation |=
+                UnicodeData.Punctuation(properties)
+                    is not (PunctuationClass.Other or PunctuationClass.Middle or PunctuationClass.OpenNarrow or PunctuationClass.CloseNarrow);
             CategoryOfInterest category = UnicodeData.Category(properties);
             LineBreakClass resolved = Resolve(UnicodeData.LineBreak(properties), category);
             if (resolved is CM or ZWJ)

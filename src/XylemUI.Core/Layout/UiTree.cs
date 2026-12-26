@@ -1707,7 +1707,11 @@ internal sealed partial class UiTree
         TextStyle.Validate(in textStyle, nameof(textStyle));
         NodeHandle handle = CreateNode(style);
         ref UiNode created = ref Nodes.GetRef(handle);
-        created.Text = new TextLeaf(in textStyle) { OwnAlignment = (own & TextStyleFields.Alignment) != 0 };
+        created.Text = new TextLeaf(in textStyle)
+        {
+            OwnAlignment = (own & TextStyleFields.Alignment) != 0,
+            OwnSpacing = (own & TextStyleFields.Spacing) != 0,
+        };
         created.TextOwnFields = own;
         return handle;
     }

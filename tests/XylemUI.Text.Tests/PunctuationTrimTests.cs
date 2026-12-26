@@ -1,0 +1,220 @@
+using XylemUI.Text.LineBreak;
+
+namespace XylemUI.Text.Tests;
+
+// The trimming of the spaces of punctuation marks that follow each other (roadmap row T22, design §4.14, "詰める組" and "行の頭").
+// The punctuation test font (Fonts/README.md, "Punctuation test font") is shaped at 1,000 px per em, so a font unit is a pixel. The
+// expected widths come from its hmtx and its GPOS halt values read with fontTools, not from HarfBuzz: every full-width mark and 日 is
+// 1,000 wide; halt takes 500 off an open bracket's left (x placement −500, advance −500), 500 off a close bracket's or a dot's right
+// (advance −500), and 250 off each side of the middle dot and the colons; “ and ” are 474. From the glyphs' boxes, the font's dots
+// are close marks, its colons middle marks, and its quotes narrow (design §4.14, "字の種類").
+public sealed class PunctuationTrimTests : IDisposable
+{
+    private const float Size = 1000;
+    private const int Full = 1000;
+    private const int Half = 500;
+    private const int Quote = 474;
+
+    private static readonly byte[] Bytes = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fonts", "XylemUITestPunct.ttf"));
+
+    private readonly Font _font = new(Bytes);
+    private readonly TextShaper _shaper = new();
+    private readonly LineBreaker _breaker = new();
+    private readonly ShapingResult _shaped = new();
+    private readonly LineBreakResult _lines = new();
+    private readonly LineLayoutResult _laid = new();
+
+    public void Dispose()
+    {
+        _shaper.Dispose();
+        _font.Dispose();
+    }
+
+    /// <summary>
+    /// Each pair of design §4.14's list trims one half space, and the pairs outside it trim none: an open mark after an open, a
+    /// middle, a close, or a narrow open loses its left half; a close mark before a close, a middle, or a narrow close loses its
+    /// right half (Chromium's ShouldKern and ShouldKernLast, han_kerning.h lines 164 to 174).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The punctuation test font at 1,000 px, the spacing of punctuation on.
+    ///
+    /// Steps:
+    /// - Shape the text, lay it out on one line, and read the line's width.
+    ///
+    /// Expected:
+    /// - The width of the case.
+    /// </remarks>
+    [Theory]
+    [InlineData("」「", Full + Half)] // An open after a close.
+    [InlineData("「「", Full + Half)] // An open after an open.
+    [InlineData("・「", Full + Half)] // An open after a middle mark.
+    [InlineData("“「", Quote + Half)] // An open after a narrow open.
+    [InlineData("。」", Half + Full)] // A close (a dot of this font) before a close.
+    [InlineData("」・", Half + Full)] // A close before a middle mark.
+    [InlineData("」：", Half + Full)] // A close before a colon, a middle mark of this font.
+    [InlineData("」”", Half + Quote)] // A close before a narrow close.
+    [InlineData("、、", Half + Full)] // A dot before a dot.
+    [InlineData("」（」", Full + Half + Full)] // Design §4.14's example: （ after 」 loses its left half.
+    [InlineData("「」", Full + Full)] // A close after an open: no pair.
+    [InlineData("「日", Full + Full)]
+    [InlineData("日「", Full + Full)]
+    [InlineData("」日", Full + Full)]
+    [InlineData("日」", Full + Full)]
+    [InlineData("・・", Full + Full)] // Two middle marks: no pair.
+    [InlineData("”「", Quote + Full)] // An open after a narrow close: no pair.
+    public void Pair_TrimsTheHalfSpaceOfTheListedPairsOnly(string text, int width)
+    {
+        Shape(text, trim: true);
+
+        Assert.Equal(width, OneLine(), 0.01f);
+    }
+
+    /// <summary>
+    /// A text whose spacing of punctuation is off keeps every advance of the font.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The punctuation test font at 1,000 px, the spacing of punctuation off.
+    ///
+    /// Steps:
+    /// - Shape "」（」" and "。」", and lay each out on one line.
+    ///
+    /// Expected:
+    /// - 3,000 and 2,000 px: no mark is trimmed.
+    /// </remarks>
+    [Fact]
+    public void SpacingOff_KeepsTheFontsAdvances()
+    {
+        Shape("」（」", trim: false);
+        Assert.Equal(3 * Full, OneLine(), 0.01f);
+
+        Shape("。」", trim: false);
+        Assert.Equal(2 * Full, OneLine(), 0.01f);
+    }
+
+    /// <summary>
+    /// A font without halt trims nothing (design §4.14, "halt を持たない書体"): the test font of the other tests has no halt.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - XylemUITestSans.ttf, which has no halt and no glyph of the marks, at 1,000 px; the spacing of punctuation on and off.
+    ///
+    /// Steps:
+    /// - Shape "」（」" both ways and lay each out on one line.
+    ///
+    /// Expected:
+    /// - The same width both ways.
+    /// </remarks>
+    [Fact]
+    public void FontWithoutHalt_TrimsNothing()
+    {
+        using Font plain = TestFont.Open();
+        Shape("」（」", trim: false, plain);
+        float off = OneLine();
+
+        Shape("」（」", trim: true, plain);
+
+        Assert.Equal(off, OneLine());
+    }
+
+    /// <summary>
+    /// A run where the app set a feature that changes the advances of the marks (palt) is not trimmed: the app's features win
+    /// (design §4.14, han_kerning.cc lines 24 to 36).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The punctuation test font at 1,000 px with the feature palt on.
+    ///
+    /// Steps:
+    /// - Shape "」（」" with the spacing of punctuation off, then on, and lay each out on one line.
+    ///
+    /// Expected:
+    /// - The same width both ways, which is not the trimmed width without palt (2,500 px).
+    /// </remarks>
+    [Fact]
+    public void AppSetsPalt_TheMarksAreNotTrimmed()
+    {
+        var palt = new FontFeatures(FontFeature.Create("palt"));
+        Shape("」（」", trim: false, features: palt);
+        float off = OneLine();
+
+        Shape("」（」", trim: true, features: palt);
+
+        Assert.Equal(off, OneLine());
+        Assert.NotEqual(Full + Half + Full, off, 0.01f);
+    }
+
+    /// <summary>
+    /// An open bracket at the start of a line keeps its full width (design §4.14, "行の頭"): a line that breaks between the pair
+    /// shapes the bracket again without the mark before it, which stays trimmed only on one line.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "日」「日" in the punctuation test font at 1,000 px, the spacing of punctuation on.
+    ///
+    /// Steps:
+    /// - Lay it out at 10,000 px, then at 2,000 px.
+    ///
+    /// Expected:
+    /// - One line of 3,500 px (「 trimmed after 」). Two lines, [0, 2) and [2, 4), both 2,000 px: 「 at the start of the second is
+    ///   full width, and no line is cut in an emergency.
+    /// </remarks>
+    [Fact]
+    public void OpenAtTheLineStart_KeepsItsFullWidth()
+    {
+        Shape("日」「日", trim: true);
+        Assert.Equal((3 * Full) + Half, OneLine(), 0.01f);
+
+        _shaped.Wrap(2 * Full, _shaper, _lines);
+        _shaped.Lay(_lines, _shaper, _laid);
+        LaidLine[] lines = _laid.Lines.ToArray();
+
+        Assert.Equal([(0, 2, false), (2, 4, false)], lines.Select(l => (l.Span.Start, l.Span.End, l.Span.Emergency)));
+        Assert.Equal([2 * Full, 2 * Full], lines.Select(l => l.Width));
+    }
+
+    /// <summary>
+    /// The content widths of a text with a trimmed pair are the widths its pieces and lines are laid out at (design §4.14, "行の端の
+    /// 整形し直しとの関係"; Issue #2019): the piece that starts with the trimmed bracket counts it at full width, as a line that
+    /// starts there lays it out; the whole line counts it trimmed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "日」「日" in the punctuation test font at 1,000 px, the spacing of punctuation on.
+    ///
+    /// Steps:
+    /// - Read the content widths, and lay the text out at the least.
+    ///
+    /// Expected:
+    /// - The least 2,000 px ("「日" with 「 full width), the most 3,500 px. At the least, no line is wider than it, and none is cut in
+    ///   an emergency.
+    /// </remarks>
+    [Fact]
+    public void IntrinsicWidths_WithATrimmedPair_AreTheWidthsTheLinesAreLaidOutAt()
+    {
+        Shape("日」「日", trim: true);
+
+        (float min, float max) = _shaped.IntrinsicWidths(_shaper);
+        _shaped.Wrap(min, _shaper, _lines);
+        _shaped.Lay(_lines, _shaper, _laid);
+        LaidLine[] lines = _laid.Lines.ToArray();
+
+        Assert.Equal(2 * Full, min, 0.01f);
+        Assert.Equal((3 * Full) + Half, max, 0.01f);
+        Assert.All(lines, line => Assert.True(line.Width <= min + ShapingResult.Tolerance && !line.Span.Emergency));
+    }
+
+    private void Shape(string text, bool trim, Font? font = null, FontFeatures? features = null)
+    {
+        FontRun[] runs = [new FontRun(font ?? _font, 0, text.Length, 1)];
+        _shaped.Shape(text, runs, [new RunStyle(Size, TestFont.Japanese, 0, features, trim)], _shaper, _breaker);
+    }
+
+    private float OneLine()
+    {
+        _shaped.Wrap(float.PositiveInfinity, _shaper, _lines);
+        _shaped.Lay(_lines, _shaper, _laid);
+        return Assert.Single(_laid.Lines.ToArray()).Width;
+    }
+}
