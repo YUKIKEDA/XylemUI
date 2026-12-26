@@ -387,6 +387,13 @@ internal sealed partial class UiTree
     internal AccessibilityTree Accessibility => _a11y.Tree ??= new AccessibilityTree(this);
 
     /// <summary>
+    /// Returns the accessible text of a node (<see cref="AccessibilityTree.TextOf"/>), without making the tree for it.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The text; empty for a node with none.</returns>
+    internal string AccessibleTextOf(NodeHandle node) => (_a11y.Tree ?? new AccessibilityTree(this)).TextOf(node);
+
+    /// <summary>
     /// Runs the accessibility stage of a frame (<see cref="AccessibilityTree.Update"/>) when the tree is made; a window nobody reads
     /// makes nothing.
     /// </summary>
