@@ -79,7 +79,9 @@ internal sealed class AppTool : McpServerTool
             }
 
             await using AppConnection connection = await _finder.ConnectAsync(string.IsNullOrEmpty(wanted) ? _app : wanted, cancellation);
-            var result = AppResult.Of(await connection.AskAsync(_command.Name, json => WriteFields(arguments, json), cancellation));
+            var result = AppResult.Of(
+                await connection.AskAsync(_command.Name, json => WriteFields(arguments, json), cancellation, SecondsOf(arguments))
+            );
             CallToolResult reply = Result(result.Json);
             if (result.Png is { } png)
             {
@@ -109,6 +111,12 @@ internal sealed class AppTool : McpServerTool
         RequestContext<CallToolRequestParams> request,
         CancellationToken cancellationToken = default
     ) => await CallAsync(request.Params.Arguments ?? new Dictionary<string, JsonElement>(), cancellationToken);
+
+    // How long the app measures before it answers; a wrong value, which the app refuses at once, waits no longer.
+    private static int SecondsOf(IDictionary<string, JsonElement> arguments) =>
+        arguments.TryGetValue("seconds", out JsonElement value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int seconds)
+            ? Math.Clamp(seconds, 0, 60)
+            : 0;
 
     // The app checks the types, as it does for the terminal, and its error says what a field is.
     private static void WriteFields(IDictionary<string, JsonElement> arguments, Utf8JsonWriter json)
@@ -170,6 +178,7 @@ internal sealed class AppTool : McpServerTool
                     {
                         FieldKind.Count => "integer",
                         FieldKind.Coordinate => "number",
+                        FieldKind.Flag => "boolean",
                         _ => "string",
                     }
                 );

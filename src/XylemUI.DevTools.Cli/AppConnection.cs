@@ -16,7 +16,8 @@ internal sealed class AppConnection : IAsyncDisposable
     /// </summary>
     public const int ProtocolVersion = 1;
 
-    // How long a probe waits for an app that is there: it accepts and greets off its UI thread, so a busy app answers too.
+    // How long a probe waits for an app that is there, to let it in and then to greet: it does both off its UI thread, so a busy app
+    // answers too.
     private static readonly TimeSpan ConnectLimit = TimeSpan.FromSeconds(1);
 
     // Longer than any command takes, and short enough to end when the app hangs.
@@ -58,22 +59,23 @@ internal sealed class AppConnection : IAsyncDisposable
         PipeOptions check = OperatingSystem.IsWindows() ? PipeOptions.None : PipeOptions.CurrentUserOnly;
         var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous | check);
         var reader = new StreamReader(pipe, Encoding.UTF8);
+        using var limit = new CancellationTokenSource(ConnectLimit, time);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(limit.Token, cancellation);
         try
         {
-            await pipe.ConnectAsync(ConnectLimit, cancellation);
-            string? line = IsOfUser(pipe, user)
-                ? await reader.ReadLineAsync(cancellation).AsTask().WaitAsync(ConnectLimit, time, cancellation)
-                : null;
+            await pipe.ConnectAsync(stop.Token);
+            limit.CancelAfter(ConnectLimit);
+            string? line = IsOfUser(pipe, user) ? await reader.ReadLineAsync(stop.Token) : null;
             if (line is not null && AppInfo.Read(line) is { } info)
             {
                 return new AppConnection(pipe, reader, info, time);
             }
         }
-        catch (Exception exception) when (exception is IOException or TimeoutException)
+        catch (Exception exception) when (exception is IOException or OperationCanceledException && !cancellation.IsCancellationRequested)
         {
             // Nobody is there.
         }
-        catch (UnauthorizedAccessException)
+        catch
         {
             reader.Dispose();
             throw;
@@ -89,9 +91,10 @@ internal sealed class AppConnection : IAsyncDisposable
     /// <param name="command">The command's name.</param>
     /// <param name="fields">Writes the command's fields.</param>
     /// <param name="cancellation">Stops the wait; no further request can be sent then.</param>
+    /// <param name="seconds">How long the app measures before it answers, which the wait is longer by.</param>
     /// <returns>The result.</returns>
     /// <exception cref="ToolException">The app answered with an error, speaks another protocol, or is gone.</exception>
-    public async Task<JsonElement> AskAsync(string command, Action<Utf8JsonWriter> fields, CancellationToken cancellation)
+    public async Task<JsonElement> AskAsync(string command, Action<Utf8JsonWriter> fields, CancellationToken cancellation, int seconds = 0)
     {
         if (Info.Protocol != ProtocolVersion)
         {
@@ -114,16 +117,17 @@ internal sealed class AppConnection : IAsyncDisposable
             fields(json);
             json.WriteEndObject();
         });
+        TimeSpan limit = ReplyLimit + TimeSpan.FromSeconds(seconds);
         string? line;
         try
         {
             await _pipe.WriteAsync(request, cancellation);
             await _pipe.WriteAsync("\n"u8.ToArray(), cancellation);
-            line = await _reader.ReadLineAsync(cancellation).AsTask().WaitAsync(ReplyLimit, _time, cancellation);
+            line = await _reader.ReadLineAsync(cancellation).AsTask().WaitAsync(limit, _time, cancellation);
         }
         catch (TimeoutException)
         {
-            throw ToolException.Disconnected("The app did not answer in 30 seconds.");
+            throw ToolException.Disconnected(string.Create(CultureInfo.InvariantCulture, $"The app did not answer in {limit.TotalSeconds} seconds."));
         }
         catch (IOException)
         {
