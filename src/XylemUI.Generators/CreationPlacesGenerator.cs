@@ -22,7 +22,8 @@ namespace XylemUI.Generators;
 /// full paths of the app's files.
 /// </para>
 /// <para>
-/// An extension method takes the part it returns, so it makes none. A method passed as a delegate is no call, so the line of what that
+/// An extension method takes the part it returns, so it makes none, and so does a generic method whose result is an <c>Element</c> only
+/// for the type it is called with, such as the first item of a list. A method passed as a delegate is no call, so the line of what that
 /// delegate makes is not known, unless the method is the app's own and calls something here.
 /// </para>
 /// <para>
@@ -72,9 +73,9 @@ public sealed class CreationPlacesGenerator : IIncrementalGenerator
             model.GetSymbolInfo(invocation, cancel).Symbol is not IMethodSymbol { MethodKind: MethodKind.Ordinary, IsStatic: true } method
             || method.IsExtensionMethod
             || method.ContainingType.IsGenericType
-            || method.ReturnType.Name != "Element"
+            || method.OriginalDefinition.ReturnType.Name != "Element"
             || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, model.Compilation.Assembly)
-            || method.ReturnType.ToDisplayString() != PartType
+            || method.OriginalDefinition.ReturnType.ToDisplayString() != PartType
             || !model.Compilation.IsSymbolAccessibleWithin(method.OriginalDefinition, model.Compilation.Assembly)
             || Owner(model.GetEnclosingSymbol(invocation.SpanStart, cancel)) is not { ContainingType: { } type } owner
             || model.GetInterceptableLocation(invocation, cancel) is not { } location

@@ -31,6 +31,7 @@ public sealed partial class CreationPlacesGeneratorTests
             public static Element Spans<T>(Part<T>? part) where T : allows ref struct => default;
             public static Element Dress(this Element element) => element;
             public static string NoPart() => "";
+            public static T Same<T>(T value) => value;
             internal static Element Hidden() => default;
             [Obsolete("old")]
             public static Element Old() => default;
@@ -59,7 +60,7 @@ public sealed partial class CreationPlacesGeneratorTests
     /// Preconditions:
     /// - A library with static methods that return an <c>Element</c>: with a name that is a keyword and a default value, with
     ///   <c>params</c>, with each kind of reference, generic with constraints, obsolete; and with an extension, a method that returns a
-    ///   text, and one in a generic type.
+    ///   text, one that returns what it is given, of any type, and one in a generic type.
     /// - An app that calls each once, and a function of its own that returns an <c>Element</c>.
     ///
     /// Steps:
@@ -97,6 +98,7 @@ public sealed partial class CreationPlacesGeneratorTests
                     _ = Controls.Old();
             #pragma warning restore CS0618
                     _ = Controls.NoPart();
+                    _ = Controls.Same(Own());
                     _ = Of<int>.Make();
                     return Own().Dress();
                 }
