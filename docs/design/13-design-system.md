@@ -6333,6 +6333,209 @@ public sealed class MarkdownDocument
 - 測ること: 10 万行の欄での 1 打とスクロールのフレーム、描くだけのフレームの割り当て 0、10 万文字の文書への追記 1 回の UI スレッドの時間
 - 画素とスクリーンリーダー: Fluent の見た目のゴールデン（ライト、ダーク、ハイコントラスト）、NVDA での見出し・コード・検索の件数
 
+**書式のある文字を編集する欄（行 RT1、Issue #2026）:** 上の `Document` を、見たままの形で編集する欄 `RichTextField` と、書式のボタンの列 `RichTextToolbar` を足す。チャットの入力欄のような小さな欄と、長い文書の両方に使う。上流は、super_editor（Flutter 用の編集の部品。コミット `068a20d3`、`super_editor/lib/src/` から）、tiptap（`f0b50fe1`、`packages/` から）、Lexical（`327711e5`、`packages/` から）、WinUI の RichEditBox（microsoft-ui-xaml の `dxaml/xcp/` から）で読んだ。tiptap と Lexical は、Web の編集の枠組みである。部品と、その設定と状態の名前（`RichTextField`・`RichTextToolbar`・`RichTextState`・`RichTextFormats`）は決定（[6 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8092999363)）である。`RichTextFormats` と `RichTextBlockKind` のメンバーの名前も決定（[8 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093098762)）である。印の無い文は、作りの細部である。
+
+```csharp
+// XylemUI.Primitives（行 RT1）
+// 使う例: 書式を絞ったチャットの欄と、長い文書
+var state = new RichTextState();
+RichTextField(message, new RichTextFieldOptions
+{
+    Formats = RichTextFormats.Strong | RichTextFormats.Emphasis | RichTextFormats.Link,
+    OnSubmit = Send,
+});
+Column(RichTextToolbar(state), RichTextField(document, new RichTextFieldOptions { State = state }));
+
+public static Element RichTextField(Document document, RichTextFieldOptions? options = null);
+public static Element RichTextToolbar(RichTextState state, RichTextToolbarOptions? options = null);
+
+public sealed record RichTextFieldOptions
+{
+    public RichTextState? State { get; init; }                     // null は部品が持つ
+    public RichTextFormats Formats { get; init; } = RichTextFormats.All;   // 使える書式
+    public bool ConvertTyping { get; init; } = true;               // 「# 」「- 」と番地の変換
+    public Func<RichTextState, Element>? SelectionBar { get; init; }  // 選んだ時のボタンの列。null は出さない。テーマが渡す
+    public Func<ClipboardImage, Task<string?>>? ImagePasted { get; init; }  // 番地を返す。null は貼り付けない
+    public Action? OnSubmit { get; init; }                         // Enter で送る
+    public string? Placeholder { get; init; }
+    public bool ReadOnly { get; init; }
+    // Look・LinkClicked・ImageFor・TokenizerFor・TokenStyle は DocumentViewOptions と同じ名前
+}
+
+public sealed class RichTextState                                   // 今の選択の書式と、変える命令
+{
+    public IReadOnlySignal<InlineMarks> Marks { get; }
+    public IReadOnlySignal<InlineStyle?> Style { get; }
+    public IReadOnlySignal<string?> Link { get; }
+    public IReadOnlySignal<RichTextBlockKind> Block { get; }
+    public Signal<DocumentSelection> Selection { get; }
+    public IReadOnlySignal<bool> CanUndo { get; }
+    public IReadOnlySignal<bool> CanRedo { get; }
+    public void Toggle(InlineMarks marks);
+    public void SetStyle(InlineStyle style);
+    public void SetLink(string? address);
+    public void SetBlock(RichTextBlockKind kind);
+    public void InsertMention(string id, string text);
+    public void ClearFormatting();
+    public void Undo();
+    public void Redo();
+}
+
+public sealed record RichTextToolbarOptions;                         // 見た目の口は、部品を作る PR で伺う
+
+[Flags]
+public enum RichTextFormats                                          // メンバーの名前は 8 巡目で決定
+{
+    None = 0, Strong = 1, Emphasis = 2, Strikethrough = 4, Code = 8, Underline = 16, Link = 32, Color = 64, Size = 128, Font = 256,
+    Headings = 512, Lists = 1024, Quotes = 2048, CodeBlocks = 4096, Tables = 8192, Images = 16384, All = 32767,
+}
+
+public enum RichTextBlockKind                                        // メンバーの名前は 8 巡目で決定
+{
+    Paragraph, Heading1, Heading2, Heading3, Heading4, Heading5, Heading6, NumberedList, BulletedList, CheckList, Quote, Code,
+}
+
+public sealed record InlineMention(string Id);                       // InlineRun が持つ。宛先の札
+public readonly record struct DocumentSelection(DocumentPosition Anchor, DocumentPosition Focus);
+
+// XylemUI.Core の IClipboardBackend（§4.9）に足す
+string? GetHtml();                                                   // 無ければ null
+bool SetText(string text, string? html);                             // 文字と HTML を 1 回で書く
+ClipboardImage? GetImage();                                          // 無ければ null
+bool HasImage();                                                     // 画像を読まずに調べる。右クリックの「貼り付け」が使う
+
+public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType);
+```
+
+**使える物:**
+
+- **書式（決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8087978833)））:** 太字・斜体・下線・取り消し線・コード・リンクと、文字の色・地の色・大きさ・書体を付けられる
+- **ブロック（決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8087979175)））:** 段落・見出し・一覧・引用・コードブロック・表のセルのすべてを直せる。区切りの線は、選んで消せる（決定（[9 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093868019)））
+- **小さな欄と長い文書（決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8087979875)））:** 部品は 1 つで、アプリが `Formats` で使える書式を選ぶ。使えない書式は、キー・ボタン・変換・貼り付けのどれからも入らない。アプリが渡した文書に初めからある物は消さない
+- **宛先の札（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8088052560)））:** 「@山田」は、行の中の小さな札で見せる。文書では、アプリの ID を持つ 1 つの範囲で、キャレットは中に入らない。1 回の Backspace か Delete で全体が消える（決定（[9 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093868019)））。候補の窓は、§13.1 の `@` の欄の仕組みを使う
+
+**ブロックの分け方とつなぎ方:**
+
+| 操作 | 動き | 上流 |
+| --- | --- | --- |
+| 見出しの終わりで Enter | 次は普通の段落（決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8091917243)）） | super_editor も同じ（`default_editor/text.dart` 2500〜2515 行目） |
+| 見出しの途中で Enter | 後ろの半分も見出し（決定（[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8091995340)）） | super_editor も同じ（同じ所） |
+| 見出しや項目の先頭で Backspace | 先に普通の段落に戻す。もう 1 度押すと、前の段落とつながる（決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8091917243)）） | super_editor も、先に段落に戻す（`default_editor/paragraph.dart` 1211〜1246 行目） |
+| 入れ子の項目の先頭で Backspace | 1 段浅くする。いちばん外側では段落にする（決定（[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8091995340)）） | super_editor も同じ（`default_editor/list_items.dart` 1365〜1395 行目） |
+| 空の項目で Enter | 1 段浅くする。いちばん外側では、一覧を終えて段落にする（決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8091832668)、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8091995340)）） | super_editor は、入れ子でもすぐ段落にする（`default_editor/list_items.dart` 1067〜1073 行目） |
+| コードと引用の、終わりの空の行で Enter | 外へ出て段落を足す（決定（[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8091995340)）） | super_editor のコードも同じ（`default_editor/text.dart` 2324〜2368 行目）。引用は確かめていない |
+| 表のセルで Enter | セルの中の改行（決定（[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8092721644)））。`TableCellBlock` は 1 つの文字の並びを持つ | — |
+
+- **Shift+Enter（導いた）:** ブロックを分けずに改行を入れる。Enter がブロックを分けるので、分けずに改行する道が要る。super_editor も同じである（`default_editor/text.dart` 3300〜3322 行目）
+- **チャットの送信（決定（[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8092679779)））:** `OnSubmit` を渡した時だけ、Enter で送る。IME の変換を決める Enter では送らない。渡さなければ、Enter はいつも新しい段落を作る
+- **コードの中の Enter（決定（[9 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093868019)））:** 上の「行の頭」と同じく、前の行の頭の空白を写す
+- **ブロックの `Id`:** 分けた時は、前の半分が元の `Id` を持ち、後ろの半分が新しい `Id` を持つ。つないだ時は、前のブロックの `Id` が残る。中のブロックを直した時は、外側のブロックも作り直すが、`Id` はそのまま写す
+
+**Tab と表:**
+
+- **一覧と表の中だけで使う（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8088053610)））:** 一覧では項目を 1 段深くし、Shift+Tab で戻す。表では次のセルへ、Shift+Tab で前のセルへ移る。ほかの所では、次の部品へ移る
+- **最後のセル（決定（[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8092721644)））:** Tab で行を 1 つ足して、その最初のセルへ移る。tiptap も同じである（`extension-table/src/table/table.ts` 583〜593 行目）。Lexical は行を足さない（`lexical-table/src/LexicalTableSelectionHelpers.ts` 1233〜1255 行目）
+- **行と列の追加と削除（決定（[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8092721644)））:** 右クリックのメニューに置く
+- **キーだけで外へ出る道（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8088053610)、[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8092721644)））:** 最後のセルの Tab は行を足すので、Tab だけでは表から出られない。道は 2 つある
+  - 矢印: 表の最後の行の下矢印で表の後ろへ、最初の行の上矢印で表の前へ移る。前か後ろにブロックが無ければ、空の段落を足して移る（決定（[7 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093036522)））。Ctrl+Z で消せる。Lexical も、表の端で段落を足す（`lexical-table/src/LexicalTableSelectionHelpers.ts` 2871〜2885 行目）。そこからの Tab は、次の部品へ移る
+  - Ctrl+M: Tab が部品の間を移る形に切り替える（コードの欄と同じ）。切り替えは欄ごとに持ち、同じ文を読み上げる
+
+**打った文字の書式:**
+
+- **境で続く物（決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8091755778)））:** 太字や色のすぐ後ろに打った文字には、同じ書式が続く。リンクは続かない。リンクの途中に打った文字は、リンクに入る（決定（[9 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093868019)））
+- **選ばずに書式を変えた時:** 次に打つ文字からその書式になる。super_editor も同じである（`default_editor/document_keyboard_actions.dart` 321〜340 行目）。打つ前にキャレットを動かしたら、取りやめる（決定（[9 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093868019)））
+- **「# 」や「- 」の変換（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8088051896)））:** 段落の先頭に記号と空白を打つと、見出しや一覧に変える。アプリは `ConvertTyping = false` で止められる。Ctrl+Z を 1 回押すと、変える前の文字に戻る
+- **番地の変換（決定（[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8091995340)））:** `https://` で始まる番地を打って空白を入れると、リンクになる。super_editor も同じである（`default_editor/default_document_editor_reactions.dart` 543〜555 行目）。止め方と戻し方は、上と同じである
+- **IME:** 変換は、確定した文字だけを見る。変換中の文字では起きない
+
+**リンク:**
+
+- **クリック（決定（[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8092023655)））:** クリックはキャレットを置き、Ctrl+クリック（macOS は Cmd）で開く。開く口と、既定で開く種類は、文書の表示の「リンク」と同じである。super_editor も、Ctrl か Cmd を押している間だけ開く（`default_editor/tap_handlers/tap_handlers.dart` 24〜67 行目）。読むだけの欄では、クリックで開く（決定（[7 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093036522)））
+- **番地を入れる所（決定（[6 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8092999363)））:** Ctrl+K か、ボタンの「リンク」で、部品が小さな吹き出しを出す。リンクの中で開いた時は、今の番地を入れておき、直すと外すを選べる
+- **文字を選んで番地を貼った時（決定（[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8092721644)））:** 選んだ文字がリンクになる。tiptap（`extension-link/src/helpers/pasteHandler.ts` 23〜47 行目）と Lexical（`lexical-link/src/LexicalLinkExtension.ts` 109〜137 行目）も同じである。クリップボードの文字の全体が 1 つの番地の時だけで、ほかの時は選んだ文字を貼った物に置き換える
+
+**コピーと貼り付け:**
+
+- **形（決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8087979522)））:** 書く時は HTML と文字を 1 回で書く。文字の側は、文書の表示のコピーと同じ形である。貼る時は HTML を先に見て、無ければ文字を使う。Ctrl+Shift+V は、文字だけを貼る
+- **元の書式（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8088053942)））:** 貼った文字の色・大きさ・書体も取り込む。`Formats` に無い書式は、文字だけを残す
+- **取り込む物（決定（[8 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093098762)））:** 欄で使えない書式は外し、文字は全部残す。スクリプトは捨てる。外の画像は番地だけを取り込み、部品は読みに行かない。`ImageFor` が画像を返せば出し、返さなければ代わりの文字を出す
+- **読むタグ:** 読むのは、Markdown の節の「HTML」に挙げたタグと、色・大きさ・書体の `style` だけである。Markdown の表示では、知らないタグを文字のまま出す。貼り付けでは、アプリごとの飾りのタグが多いので、タグを捨てて中の文字だけを残す
+- **画像（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8088052215)））:** 画像を貼ると `ImagePasted` に渡し、アプリが返した番地で文書に入れる。待つ間も編集でき、入れる所は、待つ間の編集に合わせて動く。`null` が返るか、投げたら、何も入れない（決定（[9 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093868019)））。渡さなければ、画像は貼れない
+- **クリップボードの口（決定（[7 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093036522)））:** §4.9 の `IClipboardBackend` に、形ごとのメンバーを足す。右クリックの「貼り付け」は、`HasText` か `HasImage` が真の時に使える（決定（[10 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093930675)））。画像だけの時は、`ImagePasted` を渡した欄に限る。Windows では、HTML に登録済みの形 `HTML Format`、画像に `PNG` と `CF_DIB` を使う
+
+**色の見せ方（文書に残る値は変えない）:**
+
+- **読めない色（決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8091755778)））:** 文字の色と、その後ろの地の色の比が足りない時だけ、明るさを変えて描く。境は、上の「色分け」と同じ 4.5 である（決定（[9 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093868019)））。描く色は、書式かテーマが変わった時に求めて持ち、フレームごとには求めない
+- **ハイコントラスト（決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8091917243)））:** 文字と地の色は使わず、OS の色で描く。WinUI の文字の欄も OS の色を使う（`core/native/text/Controls/TextBoxView.cpp` 257〜268 行目、`D2DTextDrawingContext.cpp` 2722〜2770 行目）
+  - リンク（導いた）: OS のリンクの色と下線で描く。OS の色で見せる決定から、リンクも OS の色になる。WinUI も、リンクだけ別の OS の色を使う口を持つ（同じファイルの 2743〜2747 行目）
+
+**書式のボタン:**
+
+- **選んだ時の列（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8088051138)、[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8092721644)））:** 文字を選ぶと、太字・斜体・下線・取り消し線・コード・リンクの 6 つを出す。使えない書式のボタンは出さない。アプリは列を消せる。§13.1 の CommandBarFlyout で出し、フォーカスは欄に残す
+- **いつも見えている列（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8088054431)））:** `RichTextToolbar` を、アプリが好きな所に置く。文字の色は、こちらだけに置く。欄とは `RichTextState` でつなぐ
+
+**キーと動作（書式のキーを持つことは決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8088053304)）、組も決定（[6 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8092999363)））:** 文脈は `RichTextField` である。
+
+| 操作 | Windows・Linux | macOS |
+| --- | --- | --- |
+| 太字 / 斜体 / 下線 | `ctrl-b` / `ctrl-i` / `ctrl-u` | `cmd-b` / `cmd-i` / `cmd-u` |
+| 取り消し線 | `ctrl-shift-x` | `cmd-shift-x` |
+| コード | `ctrl-e` | `cmd-e` |
+| リンク | `ctrl-k` | `cmd-k` |
+| 見出し 1〜6 | `ctrl-alt-1〜6` | `cmd-alt-1〜6` |
+| 段落 | `ctrl-alt-0` | `cmd-alt-0` |
+| 番号 / 点 / チェックの一覧 | `ctrl-shift-7` / `8` / `9` | `cmd-shift-7` / `8` / `9` |
+| 引用 | `ctrl-shift-b` | `cmd-shift-b` |
+| コードブロック | `ctrl-alt-c` | `cmd-alt-c` |
+| 文字を大きく / 小さく | `ctrl-shift-.` / `ctrl-shift-,` | `cmd-shift-.` / `cmd-shift-,` |
+| 書式を消す | `ctrl-space` と `ctrl-\` | `cmd-\` |
+| 文字だけを貼る | `ctrl-shift-v` | `cmd-shift-v` |
+| Tab で移る形の切り替え | `ctrl-m` | `ctrl-shift-m` |
+
+- 見出し・一覧・コード・引用・コードブロックは tiptap と同じである（`extension-blockquote/src/blockquote.tsx` 130 行目、`extension-code-block/src/code-block.ts` 212 行目など）。取り消し線は、読んだ製品の間で分かれている。`ctrl-alt-c` は、Word と Google ドキュメントでは「書式のコピー」である
+- macOS で書式を消すキーは `cmd-\` だけにする。`cmd-space` は OS の検索が使う
+- 欧州の配列では Ctrl+Alt が AltGr と同じである。AltGr で文字を打つ配列では、文字を打つ方を優先する（§7 の `PrefersCharacter`）
+
+**編集の仕組み:**
+
+- **変更の単位:** 1 回の編集は、「いちばん外のブロックの、どこからいくつを、どの並びに替えたか」と、前と後の選択で表す。ブロックは変わらない値なので、触っていないブロックは参照を使い回す。元に戻す時は、前のブロックの参照を戻すだけで、文書の写しは作らない
+- **元に戻す:** 打った文字のまとめ方は §4.9 と同じである。書式を付けた操作、変換、貼り付け、行の追加は、それぞれ 1 回分にする
+- **描き直し:** 1 打で描き直すのは、変わったブロックの行だけである。ブロックの種類と形が同じなら、行の要素を作り直さず、文字の葉の文字と範囲だけを差し替える。変換中の文字も、葉の範囲を差し替えて見せる
+- **文書を渡す形（決定（[6 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8092999363)））:** `CodeField` と `TextBuffer` の関係と同じく、欄は渡された `Document` を直に書き換える。変わったことは `Document.Version` で分かる。欄が開いている間にアプリや作り手がブロックを替えたら、選択は同じ `Id` のブロックの、文字の数に収まる位置に置く。そのブロックが無ければ、すぐ前のブロックの終わりに置く
+
+**IME:**
+
+- **見せる範囲:** キャレットのあるブロックの文字だけを、1 つの相手（`ITextInputClient`）として見せる。ブロックを移る時は、§4.7 の「ある欄から別の欄へ移るとき」と同じ 1 回の `Attach` で相手を替える。再変換と周辺の文字は、ブロックの中で効く。`ITextInputClient` は 1 本の文字の並びの位置で答えるので、文書の全体を見せると、ブロックの境に、消せない見えない文字が要る
+- **またぐ選択の上での変換:** 選択がブロックをまたぐ時は、変換が始まる時に選択を消してつなぎ、その位置から変換する。元に戻す時は、消した分と変換が 1 回分になる
+- **宛先の札:** U+FFFC の 1 文字として見せる
+
+**a11y:**
+
+- **役（決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8091917243)））:** 欄は「編集欄」で、太字・色・リンクなどの書式を、読み上げソフトが聞けるようにする。WinUI の RichEditBox（`dxaml/lib/RichEditBoxAutomationPeer_Partial.cpp` 72 行目）と Flutter の入力欄も編集欄である
+- **書式:** 文字の区間ごとに、太さ・斜体・下線・取り消し線・色・大きさ・書体を AccessKit に渡す。AccessKit の Windows の口は、これらを UIA の文字の属性として答える（`adapters/windows/src/text.rs` 439〜470 行目）。見出しとリンクの属性は、同じ所には無い。どう伝わるかは、実装の前に NVDA で確かめ、足りなければ形を問う
+- **書式を切り替えた時の知らせ（決定（[9 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093868019)））:** 文字を選ばずに、キーで太字・斜体・下線・取り消し線・コードを切り替えたら、新しい状態を行 AX5 の知らせ（`Normal`）で読ませる。文は「太字 オン」「太字 オフ」の形で、英語は「Bold on」「Bold off」である。キーだけで使う人は、ほかに結果を知る道が無いためである。ボタンで変えた時は読ませない。ボタンが、押されているかを自分で伝える
+  - 文字を選んでキーで変えた時も、同じ文を読ませる（決定（[10 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093930675)））。理由は上と同じで、キーだけで使う人に結果を伝えるためである
+  - 見出し・一覧・引用・コードブロックのキーと、文字の大きさのキーでは、新しい種類か大きさを読ませる（決定（[10 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093930675)））。「見出し 1」「点の一覧」「16」の形である
+
+**実装の分け方:** 行 DV4 の文書の形と選択が main に入ってから始める。
+
+1. 編集の仕組み（変更の単位、`Id`、元に戻す）と、段落・見出しの打ち込み、IME
+2. 一覧・引用・コード・表、Tab、変換
+3. 書式の命令とキー、リンク、宛先の札、`RichTextState`
+4. クリップボードの HTML と画像
+5. `RichTextToolbar`、選んだ時の列、Fluent の見た目
+6. a11y と、実機での確かめ
+
+**確かめ方:**
+
+- Primitives（全 OS）: 上の表の操作のそれぞれと、その後の Ctrl+Z。乱数の編集の列で、元に戻すを全部行うと初めの文書と等しく、やり直すと最後の文書と等しい。触っていないブロックの参照と `Id` が残る。`Formats` に無い書式が、キー・変換・貼り付け・ボタンのどれからも入らない
+- 知らせ: キーで切り替えると「太字 オン」、もう 1 度で「太字 オフ」が 1 回ずつ出る。`RichTextState.Toggle` をボタンから呼んだ時は出ない
+- 表から外へ出る道: 最後のセルで Tab を押すと行が増える。その後、下矢印だけで表の後ろへ移り、次の Tab で次の部品へフォーカスが移る。上矢印と Shift+Tab、表が文書の最初と最後にある時、Ctrl+M の後の Tab でも確かめる
+- IME: 変換を決める Enter で `OnSubmit` が呼ばれない。ブロックを移ると、前の変換が確定する。またぐ選択の上での変換と、その取り消し
+- HTML: Word、Google ドキュメント、ブラウザーが実際に書いた HTML をテストのデータに置き、取り込んだ文書を見る。スクリプトと外の画像を読みに行かない
+- 測ること（NativeAOT）: 1 万ブロックの文書と、1 万項目の一覧 1 つの文書での、1 打からフレームまでの時間。描くだけのフレームの割り当て 0。1 MB の HTML の貼り付け
+- 実機: Word などとの受け渡し、日本語の IME での入力、NVDA での書式と見出し・一覧・表の読み上げ
+
 **予定表（行 SC1、Issue #1915）:** 予定を日・週・月の格子に並べ、押して選び、ドラッグと入力の画面で直す部品を足す。繰り返しの決まりを入力する画面（行 SC7。下の「予定表の繰り返し」）と、時間が横に進む表示（タイムライン、行 SC6）は含まない。上流は、FullCalendar v7.2.0（MIT、`packages/preact/src/` から）と、Syncfusion の Flutter 用の予定表（`syncfusion/flutter-widgets` のコミット `339cdc24`、`packages/syncfusion_flutter_calendar/lib/src/calendar/` から。独自のライセンスなので、見える動きだけを使う）で読んだ。WinUI の CalendarView は日付を選ぶ部品で、予定は日ごとの色の帯だけである。Flutter 3.47.8 と Avalonia 12.1.4 の本体、Fluent v9 には、時間の格子に予定を並べる部品が見つからなかった。行 SC2 の公開の名前（`Schedule`、`Appointment`、`AppointmentCategory`、`AppointmentLook`、`ScheduleOptions`、`ScheduleView`、`ScheduleStyle`、`ScheduleActions` と、そのメンバー）は決定である（[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085127713)）。行 SC2 の分に、提案は残っていない。その印の無い文は、作りの細部である。行 SC4 の分では、月の格子で動かす時と、月の格子でなぞる時の決まりだけが提案（オーナーの確認待ち）である。月の格子と入力の画面（行 SC3・SC5）では、印の無い文と名前は、すべて提案（オーナーの確認待ち）である。
 
 ```csharp
