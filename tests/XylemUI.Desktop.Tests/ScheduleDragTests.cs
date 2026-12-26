@@ -486,6 +486,144 @@ public sealed class ScheduleDragTests
     }
 
     /// <summary>
+    /// A drag held at the right or the left edge of the days for a second shows the next or the previous week, and goes on there: the
+    /// target follows the pointer, a second more turns again, and the release changes the appointment by the days it went.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - a on Monday 2000-01-03, 9:00 to 11:00, and b a week later at the same time.
+    ///
+    /// Steps:
+    /// - Drag a to 5 pixels inside the right edge, or to 40 pixels outside the left one.
+    /// - Pump 999 ms, 1 ms, and 1 s, reading the date shown and the targets each time; release.
+    ///
+    /// Expected:
+    /// - The week stays before the second is over, and is one, then two weeks on. One target shows each time. a is asked for once,
+    ///   on the edge's day two weeks on, and has the focus and the selection.
+    /// </remarks>
+    /// <param name="direction">1 for the right edge, -1 for the left.</param>
+    /// <param name="x">Where the pointer is held.</param>
+    /// <param name="day">The day dropped on, counted from Monday 2000-01-03.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(1, 759, 19)]
+    [InlineData(-1, 24, -15)]
+    public async Task SideEdge_HeldForASecond_TurnsTheWeek(int direction, int x, int day)
+    {
+        await using ScheduleScene scene = await ScheduleScene.StartAsync([At("a", 9, 11), At("b", 9, 11, 7)]);
+        (int from, int y) = scene.Middle("a");
+        scene.App.Pointer.Move(from, y);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move(x, y);
+        var seen = new List<(DateOnly Date, int Targets)>();
+        foreach (int wait in (int[])[999, 1, 1000])
+        {
+            scene.App.Pump(TimeSpan.FromMilliseconds(wait));
+            scene.App.Pump(TimeSpan.Zero);
+            seen.Add((scene.Date.Peek(), scene.Targets().Count));
+        }
+
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal([(Monday, 1), (Monday.AddDays(7 * direction), 1), (Monday.AddDays(14 * direction), 1)], seen);
+        Assert.Equal(new AppointmentChange<string>(At("a", 9, 11), At("a", 9, 11, day)), Assert.Single(scene.Changes));
+        Assert.Equal(scene.Box("a").Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(At("a", 9, 11, day), scene.Selected.Peek());
+    }
+
+    /// <summary>
+    /// The wait at an edge starts anew each time the pointer comes to it, and a press at the edge that moves along it turns nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - a on Monday, 9:00 to 11:00, and s on Saturday, 9:00 to 11:00, whose column ends at the right edge.
+    ///
+    /// Steps:
+    /// - Drag a to the right edge for 900 ms, away for 200 ms, back for 900 ms, and away for 5 s; press Escape.
+    /// - Press s 5 pixels inside the edge, move 48 down, and hold for 5 s; press Escape.
+    ///
+    /// Expected:
+    /// - The week stays all the time.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SideEdge_LeftOrOnlyPressedAt_TurnsNothing()
+    {
+        await using ScheduleScene scene = await ScheduleScene.StartAsync([At("a", 9, 11), At("s", 9, 11, 5)]);
+        (int x, int y) = scene.Middle("a");
+        scene.App.Pointer.Move(x, y);
+        scene.App.Pointer.Down();
+        foreach ((int at, int wait) in ((int, int)[])[(759, 900), (600, 200), (759, 900), (600, 5000)])
+        {
+            scene.App.Pointer.Move(at, y);
+            scene.App.Pump(TimeSpan.FromMilliseconds(wait));
+        }
+
+        _ = scene.App.Keyboard.Press(Key.Escape);
+        scene.App.Pointer.Up();
+        DateOnly left = scene.Date.Peek();
+        scene.App.Pointer.Move(759, y);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move(760, y + 48);
+        scene.App.Pump(TimeSpan.FromSeconds(5));
+        int during = scene.Targets().Count;
+        _ = scene.App.Keyboard.Press(Key.Escape);
+        scene.App.Pointer.Up();
+
+        Assert.Equal((Monday, Monday, 1), (left, scene.Date.Peek(), during));
+        Assert.Empty(scene.Changes);
+    }
+
+    /// <summary>
+    /// After a turn, Escape ends the drag with no change and no further turn, and a refusal shows its reason where the drag ended.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - a on Monday, 9:00 to 11:00, in an app that refuses each change.
+    ///
+    /// Steps:
+    /// - Drag a to the right edge, hold for a second, and press Escape; release and wait 5 s.
+    /// - Show the first week again; drag and hold as before, and release.
+    ///
+    /// Expected:
+    /// - No target and no change, and the week a turn on. Then the one change asked for, and the reason shown near the release.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SideEdge_AfterATurn_CanBeCanceledAndRefused()
+    {
+        await using ScheduleScene scene = await ScheduleScene.StartAsync([At("a", 9, 11)], reason: "No");
+        (int x, int y) = scene.Middle("a");
+        void Turn()
+        {
+            scene.App.Pointer.Move(x, y);
+            scene.App.Pointer.Down();
+            scene.App.Pointer.Move(759, y);
+            scene.App.Pump(TimeSpan.FromSeconds(1));
+            scene.App.Pump(TimeSpan.Zero);
+        }
+
+        Turn();
+        _ = scene.App.Keyboard.Press(Key.Escape);
+        int after = scene.Targets().Count;
+        scene.App.Pointer.Up();
+        scene.App.Pump(TimeSpan.FromSeconds(5));
+        (DateOnly date, int none) = (scene.Date.Peek(), scene.Changes.Count);
+        scene.Date.Set(Monday);
+        _ = scene.App.PumpAndSettle();
+        Turn();
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((0, Monday.AddDays(7), 0), (after, date, none));
+        Assert.Equal(At("a", 9, 11, 12), Assert.Single(scene.Changes).After);
+        Rect reason = Assert.Single(scene.Find("No")).Bounds;
+        Assert.InRange(reason.X + (reason.Width / 2), 700, 800);
+        Assert.InRange(reason.Y, y - 60, y + 60);
+    }
+
+    /// <summary>
     /// A finger drags an appointment after a long press alone, which selects it and leaves handles at its ends; a drag of a handle
     /// changes the length. A finger that moves before scrolls the hours.
     /// </summary>

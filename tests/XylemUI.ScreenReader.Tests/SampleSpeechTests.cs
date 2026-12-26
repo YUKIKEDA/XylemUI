@@ -1531,8 +1531,8 @@ public sealed class SampleSpeechTests
     /// - Tab past the bar's three buttons and its choice of the view to the appointments; Down; Tab to the slot; Down.
     ///
     /// Expected:
-    /// - Review with its times, its category, and that it repeats; Dentist with its times and its category; 6:00 and 6:30 of Sunday
-    ///   the 2nd as data items.
+    /// - Review with its times, its date, its category, and that it repeats; Dentist with its times, its date, and its category;
+    ///   6:00 and 6:30 of Sunday the 2nd as data items.
     /// </remarks>
     /// <param name="locale">The locale.</param>
     [Theory]
@@ -1549,8 +1549,16 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
 
-        log.AssertSaid(review, "Review、9時00分～10時00分、Work、繰り返し 1の2", "Review, 9:00\u2009–\u200910:00\u202fAM, Work, Repeats 1 of 2");
-        log.AssertSaid(dentist, "Dentist、14時00分～15時00分、Home 2の2", "Dentist, 2:00\u2009–\u20093:00\u202fPM, Home 2 of 2");
+        log.AssertSaid(
+            review,
+            "Review、9時00分～10時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
+            "Review, 9:00\u2009–\u200910:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
+        );
+        log.AssertSaid(
+            dentist,
+            "Dentist、14時00分～15時00分、2000年1月3日月曜日、Home 2の2",
+            "Dentist, 2:00\u2009–\u20093:00\u202fPM, Monday, January 3, 2000, Home 2 of 2"
+        );
         log.AssertSaid(slot, "6:00、2000年1月2日日曜日 データ項目", "6:00\u202fAM, Sunday, January 2, 2000 data item");
         log.AssertSaid(next, "6:30、2000年1月2日日曜日 データ項目", "6:30\u202fAM, Sunday, January 2, 2000 data item");
     }
@@ -1586,8 +1594,8 @@ public sealed class SampleSpeechTests
         log.AssertSaid(
             drag,
             wait,
-            "Review、10時00分～11時00分、Work、繰り返し 1の2",
-            "Review, 10:00\u2009–\u200911:00\u202fAM, Work, Repeats 1 of 2"
+            "Review、10時00分～11時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
+            "Review, 10:00\u2009–\u200911:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
         );
         log.AssertNotSaid(drag, log.InLocale("9時30分～", "9:30\u2009–"));
     }

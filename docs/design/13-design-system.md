@@ -6345,8 +6345,16 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 - 月の格子で動かすと、日だけが変わり、時刻は残る。格子から終日の段へ動かすと終日になり、戻すと 1 時間の予定になる（FullCalendar の `defaultTimedEventDuration`、`options.ts` 2193 行目）
 - **断る（決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069110289)）:** ドラッグの間は `CanChange` に聞き、`false` なら置けない印（カーソルと置き先の色）を出す。聞くのは置き先のマスが変わった時だけである。置けない所で離すと、元の位置に戻る。離した時は `Change` を呼ぶ。`null` なら受け付けた印、文字なら断った理由である。断られた予定は元の位置に戻し、理由の文を予定の近くの吹き出しに出して、読み上げにも知らせる。理由の文を返す形は、編集できる表の確定の関数（[Issue #931](https://github.com/YUKIKEDA/XylemUI/issues/931#issuecomment-8068583458)）と同じである
 - `Change` は UI スレッドで呼び、待たない。時間のかかる保存では、アプリが先に自分のデータを変えて `null` を返し、保存に失敗したらデータを戻す
+- **目盛りへの合わせ方（決定、[Issue #1956](https://github.com/YUKIKEDA/XylemUI/issues/1956#issuecomment-8081975980)）:** 動く量は、押したマスとポインタのマスの差である。端数は残り、9:10 の予定を 1 マスずつ下げると 9:40、10:10 になる。FullCalendar も差で動かす（`TimeGridCols.tsx` 122〜138 行目、`interactions/EventDragging.ts` 436〜467 行目）
+- **左右の端で別の週へ送る（決定、[Issue #1956](https://github.com/YUKIKEDA/XylemUI/issues/1956#issuecomment-8082194464)）:** 予定を日の並びの左か右の端で 1 秒止めると、前か次の期間へ送る。Syncfusion の Flutter 用も、初めの設定では 1 秒で送る（`drag_and_drop_settings.dart` 40〜46 行目）。FullCalendar は端でスクロールするだけである
+  - 止めている間は 1 秒ごとに続けて送る。端から離れると、待ちは消える。端に戻ると、1 秒を初めから待つ（導いた）: どちらも「1 秒止めると」という決定のとおりである
+  - Esc で取り消すと、予定は元の日時に戻り、見えている期間は送った先のままにする（決定、[Issue #1956](https://github.com/YUKIKEDA/XylemUI/issues/1956#issuecomment-8082271914)）
+  - 端で押しただけでは送らない（導いた）: 決めたのは、端までドラッグして止めた時である。だから、押した所からその端の方へ、OS のドラッグの距離（§7「ドラッグ＆ドロップ」）より多く動いた時にだけ働く
+  - 端の幅は、日の並びの内側 20 と、その外の全部にする（提案）: 上下の端の自動スクロールの幅と同じである
+  - 送る日数は PageUp と PageDown と同じである（導いた）: 「前か次の期間」は、キーでも表示の幅だけ動く
+  - 送った後もドラッグは続く（導いた）: 止めている間は続けて送る、という上の決まりから、送ることは終わりにならない。アプリが新しい期間の予定を後から渡しても、終わらない。`appointments` は、見えている期間が変わるたびに呼ばれるからである
+  - 送った先で断られた時は、離した所に理由の吹き出しを出す（導いた）: 上の「断る」は、理由を予定の近くに出すと決めている。元の予定の箱が見えていないので、離した所が最も近い
 - **移動と長さの細かい決まり（提案、行 SC4）:**
-  - 動く量は、押したマスとポインタのマスの差である。9:10 の予定を 1 マス下げると 9:40 になり、マスには揃えない。FullCalendar も差で動かす（`interactions/EventDragging.ts` の `computeEventMutation`）
   - 終日でない 24 時間以上の予定を格子へ下ろすと、長さはそのまま残る。格子から終日の段へ上げると、その日 1 日になる
   - 置き先は日の幅いっぱいに描き、重なる予定の列には詰めない。元の予定の不透明度は 0.4 である。置き先が低くて時刻が入らない時は、すぐ下（一日の終わりでは上）に時刻を出す
   - `CanChange` は、置き先のマスが変わって予定の時刻も変わった時にだけ聞く。元の時刻に戻った時は聞かない
@@ -6383,7 +6391,7 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 - 予定の上では、上下で同じ日の前と次の予定、左右で前と次の日のいちばん近い時刻の予定へ動く。Enter で開き、Delete で消す。新しい Outlook も Delete で消す（同じページ）
 - **予定をキーで動かす（決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069313161)）:** 専用のキーを持たない。Enter で入力の画面を開いて時刻を打つ。Outlook のキーの一覧と FullCalendar のソースに、予定を動かすキーは見つからなかった
 - PageUp と PageDown は前と次の範囲へ動く
-- 日ごとの予定の並びは役 List、予定は ListItem にする。List の名前は日付と件数、ListItem の名前は題名、始まりと終わり、分類、繰り返しである。ListItem には一覧の中の位置、List には数を付け、支援技術が「1の2」のように読めるようにする（提案）。FullCalendar も、日のマスの中に予定の一覧を置く（`timegrid/components/TimeGridCol.tsx` 146・251 行目）。時刻のマスは、フォーカスのある 1 つだけを a11y の木に出し、名前は日付と時刻にする。部品の全体は Grid で、名前は見えている日の範囲である。範囲が変わった時は、範囲を見せる文字の節（`Fluent.Schedule` の帯の見出し。役 Text で、子を持たない）を polite のライブリージョンにして、1 回読ませる。Grid にはライブの設定を付けない。付けると、ナレーターが、その下の予定を全部読む（§4.4.1「どの節に付けるか」、Issue #1933）。帯の無い `Primitive.Schedule` と `ShowBar = false` では、範囲の変化だけでは何も読まない。アプリが、範囲を見せる文字に自分で polite を付ける。XML ドキュメントにそう書く。月の格子も Calendar と同じ Grid にする
+- 日ごとの予定の並びは役 List、予定は ListItem にする。List の名前は日付と件数、ListItem の名前は題名、始まりと終わり、日付（曜日も付ける）、分類、繰り返しである。日付を入れるのは決定（[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8082260977)）で、終日と、日をまたぐ予定では、始まりと終わりがすでに日付を持つ。ListItem には一覧の中の位置、List には数を付け、支援技術が「1の2」のように読めるようにする（提案）。FullCalendar も、日のマスの中に予定の一覧を置く（`timegrid/components/TimeGridCol.tsx` 146・251 行目）。時刻のマスは、フォーカスのある 1 つだけを a11y の木に出し、名前は日付と時刻にする。部品の全体は Grid で、名前は見えている日の範囲である。範囲が変わった時は、範囲を見せる文字の節（`Fluent.Schedule` の帯の見出し。役 Text で、子を持たない）を polite のライブリージョンにして、1 回読ませる。Grid にはライブの設定を付けない。付けると、ナレーターが、その下の予定を全部読む（§4.4.1「どの節に付けるか」、Issue #1933）。帯の無い `Primitive.Schedule` と `ShowBar = false` では、範囲の変化だけでは何も読まない。アプリが、範囲を見せる文字に自分で polite を付ける。XML ドキュメントにそう書く。月の格子も Calendar と同じ Grid にする
 - 予定は、フォーカスが来た時にも選ぶ。Tab で止まる予定は、選んだ予定、無ければ最初の予定である。予定から PageUp と PageDown で移ると、その予定の箱は消えるので、フォーカスは同じ時刻のマスへ移す
 - ドラッグの間、置き先の時刻は読み上げない。置いた後と断った後に 1 回知らせる
 
@@ -6392,8 +6400,8 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 **Fluent の見た目（`Fluent.Schedule`）:** Fluent v9 と WinUI に手本が無い。地、線、文字は、今ある表と Calendar のトークンを使う。
 
 - **分類の色（決定、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8071406896)）:** 予定の箱は、分類の色を薄く混ぜた地に、左の太い線を分類の色で描く。文字はいつも標準の色なので、アプリがどの色を選んでも読める。分類の無い予定はブランドの色で描く。ハイコントラストでは、分類の色を使わず、枠と文字の色で描く
-- **今の時刻の線（決定、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8071407237)）:** アクセントの色（`ColorCompoundBrandStroke`）で描く。今日の見出しの印と同じ色である。Syncfusion も、今日を強調する色を線に使う（`calendar_view.dart` 9909〜9916 行目、339cdc24）。線は予定の箱より上に描き、日の列の左の端に丸を付ける。ブランドの色の予定に重なっても、丸で位置が分かる
-- **選んだ予定（提案）:** 枠を 1 から 2 にし、題名を太くする。中身の位置は動かさない。ハイコントラストでは、枠をアクセントの色にする
+- **今の時刻の線（決定、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8071407237)）:** アクセントの色（`ColorCompoundBrandStroke`）で描く。今日の見出しの印と同じ色である。Syncfusion も、今日を強調する色を線に使う（`calendar_view.dart` 9909〜9916 行目、339cdc24）。線は予定の箱より上に描き、日の列の左の端に丸を付ける。ブランドの色の予定に重なっても、丸で位置が分かる。線と丸には、地の色の縁を 1 付ける（提案）。選んで塗った予定が線と同じ色でも、線が見える
+- **選んだ予定（決定、[Issue #1930](https://github.com/YUKIKEDA/XylemUI/issues/1930#issuecomment-8082076119)）:** 箱を分類の色で塗り、題名を太くする。分類の無い予定はブランドの色で塗る。FullCalendar は、予定の外に線を引いて影を付ける（`themes/classic/index.tsx` 174〜180 行目）。細部は提案である。文字は白で、地との比が 4.5 に届かない色では黒にする。ハイコントラストでは塗らず、枠を 1 から 2 にしてアクセントの色にする。中身の位置は動かさない
 - **上の棒（提案）:** 「今日」、前と次、見えている範囲、表示の選択を並べる。選べる表示は `ScheduleStyle.Views` で変え、`ShowBar` で棒を消せる
 
 **文言（行 LC4 の辞書に足すもの）:** 「今日」「日」「週」「平日」「月」「{0} 日間」「終日」「他 {0} 件」「新しい予定」「予定の編集」「題名」「（無題）」「開始」「終了」「分類」「保存」「削除」「繰り返し」「予定 {0} 件」。今ある文言と同じ物は使い回す。
