@@ -104,8 +104,8 @@ public sealed class WrittenStyleTests
                     .Where(static write => write.Left is IdentifierNameSyntax)
                     .Select(static write => (((IdentifierNameSyntax)write.Left).Identifier.Text, write.Right)),
             ];
-            int known;
-            do
+            int known = -1;
+            while (layouts.Count + styles.Count > known)
             {
                 known = layouts.Count + styles.Count;
                 foreach ((string name, ExpressionSyntax value) in given)
@@ -120,7 +120,7 @@ public sealed class WrittenStyleTests
                         _ = styles.Add(name);
                     }
                 }
-            } while (layouts.Count + styles.Count > known);
+            }
 
             foreach (SyntaxNode node in member.DescendantNodes())
             {
@@ -178,9 +178,11 @@ public sealed class WrittenStyleTests
             _ => null,
         };
 
+    // A reference to the style, as LayoutEngine.StyleOf returns, is a way to read it.
     private static bool ReturnsAStyle(MemberDeclarationSyntax member) =>
         member switch
         {
+            MethodDeclarationSyntax { ReturnType: RefTypeSyntax } => false,
             MethodDeclarationSyntax method => method.ReturnType.ToString().EndsWith("LayoutStyle", StringComparison.Ordinal),
             PropertyDeclarationSyntax property => property.Type.ToString().EndsWith("LayoutStyle", StringComparison.Ordinal),
             _ => false,

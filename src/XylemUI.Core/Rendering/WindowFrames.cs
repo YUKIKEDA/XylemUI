@@ -1033,7 +1033,7 @@ internal sealed partial class WindowFrames
             }
         }
 
-        LayoutStyle style = _tree.Nodes.GetRef(popup.Frame).Layout.Style;
+        LayoutStyle style = _tree.WrittenStyleOf(popup.Frame);
         if (style.Hidden != hidden)
         {
             _tree.SetStyle(popup.Frame, style with { Hidden = hidden });

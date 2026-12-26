@@ -91,6 +91,7 @@ public sealed class TriedStyleWritesTests : IDisposable
         UndoPadding(app.Tree, frame);
         Assert.Equal(before, Shown(app.Tree, frame));
         Assert.True(app.Tree.Nodes.GetRef(frame).Layout.Style.Hidden);
+        _ = app.PumpAndSettle();
     }
 
     private static EdgeInsets<LengthPercentage> Shown(UiTree tree, NodeHandle node) => tree.Nodes.GetRef(node).Layout.Style.Padding;
