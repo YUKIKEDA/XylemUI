@@ -10,7 +10,10 @@
 #   ./benchmarks/compare/widgets.ps1 -Built <build.ps1 -Out> -PresentMon <PresentMon-2.6.0-x64.exe> [-Rounds 6] [-Presses 100]
 #       [-Check] [-Until HH:MM] [-Skip <app>,...]
 # -Check runs the size part alone and keeps a picture of each window's client area in <Built>/check (<app>-<scene>.png), to see
-# that the four draw the same scene (the texts break after every character in all four, WidgetApps.cs). -Until stops before a
+# that the four draw the same scene (the texts break after every character in all four, WidgetApps.cs). It then launches each
+# window once more as the external part's startup does (XylemUI.E2E app-startup at the marker's point, 20,20) and stops when the
+# marker is not seen on any output, so that a window the startup part could not read stops the check and not the night's run:
+# with a second monitor, a run stopped in its first round when the duplicated output was not the window's (2026-12-26). -Until stops before a
 # window would open less than 20 s before that time, of the next day when it is earlier than the start, so that a run keeps to
 # the window of time it was given. -Skip leaves out the apps named (XylemUI, Avalonia, Flutter, GPUI), for a run after one that
 # stopped at a window of the wrong size: that run leaves <Built>/widgets-size-stop.txt with the reason, which every run deletes
@@ -173,6 +176,22 @@ try {
 
     if ($Check) {
         if ($wrongSizes.Count -gt 0) { throw ($wrongSizes -join ' ') }
+        $unseen = @()
+        foreach ($scene in $scenes) {
+            foreach ($app in $apps) {
+                $lines = @(& $e2e app-startup $app.App --app-args ($app.Prefix + $scene.Flag) --at 20,20 --runs 1 2>&1 | ForEach-Object { "$_" })
+                $report = $lines | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1
+                $seen = if ($report) { $report | ConvertFrom-Json } else { $null }
+                $line = [ordered]@{ scenario = 'widgets-screen'; name = $app.Name; scene = $scene.Flag; seen = ($null -ne $seen -and $seen.startup_screen_missed -eq 0); outputs = $(if ($seen) { $seen.screen_outputs } else { '' }); ms = $(if ($seen) { $seen.startup_screen_ms_p50 } else { $null }) } | ConvertTo-Json -Compress
+                $line | Add-Content -Path $results -Encoding utf8
+                Write-Host $line
+                if ($null -eq $seen -or $seen.startup_screen_missed -ne 0) {
+                    $unseen += "$($app.Name) $($scene.Flag): the marker was not seen on any output ($(($lines | Select-Object -Last 3) -join ' '))."
+                }
+            }
+        }
+
+        if ($unseen.Count -gt 0) { throw ($unseen -join ' ') }
         return
     }
 
