@@ -4187,7 +4187,7 @@ Rejected:
   - 入りの遅れ（Fluent v9 の presence の `delay`）を、行 B7 で足す（問い 5 の (a)）（行 B7 に使い手が無い。行 NS1 の PR が、WinUI のページの遷移を写す時に足す）
   - `ShowMotion` に影の度合いを足し、Drawer の影を 0 から `shadow64` へ動かす（問い 6 の (b)。Fluent v9 の `drawerMotions.ts` 86〜101 行目）（描く値を 1 つ増やす。違いは動きの間の影の濃さだけである）
 
-Decision（グラデーションの遷移、行 AN2、2026-12-24 にオーナーがすべて推奨のとおりに決定。[種類](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997949095)・[点の色](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7998082410)・[色の点](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997950757)・[色空間](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997952971)・[角度](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997954090)）:
+Decision（グラデーションの遷移、行 AN2、2026-12-23（UTC）にオーナーがすべて推奨のとおりに決定。[種類](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997949095)・[点の色](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7998082410)・[色の点](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997950757)・[色空間](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997952971)・[角度](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997954090)）:
   種類か色空間が違う 2 つは重ねて入れ替える。色の点は、数が同じなら順番どおりに組にして位置も動かし、違えば両方の位置を合わせて色だけを混ぜる。点の途中の色は、グラデーションの中と同じく、その色空間でアルファを掛けて混ぜる。単色どうしの遷移の混ぜ方（sRGB、アルファを掛けない）は変えない。角度は書いた数のとおりに動かす。
 
 Reason:
@@ -5523,6 +5523,23 @@ Reason:
 Rejected:
   - ビルドのたびに `fxc` で作る（GPUI のリリースのビルドの形。zed v1.25.3 の `crates/gpui_windows/build.rs` 14〜69 行目が `fxc.exe` で作り、`directx_renderer.rs` 1868〜1869 行目が埋め込む）。元とずれることは無いが、ビルドする人すべてに Windows SDK が要る。GPUI も、`fxc.exe` が見つからなければビルドを止める（同 140 行目）
   - 実行時に、裏のスレッドでコンパイルする。最初のフレームに要るシェーダーは待つしかなく、初めてパスを描くフレームも待つ
+
+---
+
+## トレイのアイコンの 3 つの振る舞い（行 D6、PR #1912）
+
+Decision（2026-12-25 にオーナーが推奨の案を選んで決定、[コメント 8068767477](https://github.com/YUKIKEDA/XylemUI/pull/1912#issuecomment-8068767477)・[8068767888](https://github.com/YUKIKEDA/XylemUI/pull/1912#issuecomment-8068767888)・[8068768322](https://github.com/YUKIKEDA/XylemUI/pull/1912#issuecomment-8068768322)）:
+  - ヘッドレスに `HeadlessApp.TrayIcons` と `HeadlessTrayIcon` を出し、アプリの作者が窓を出さずにトレイのメニューと動作を確かめられるようにする（設計 §6.0.3「トレイ」の「ヘッドレス」）。
+  - アイコンの画像が読めない時は、透明の絵で通知領域に足し、説明の文字とメニューは使えるようにする（同「DPI とハイコントラスト」）。
+  - 開いた窓が 1 つも無い時、メニューで選んだ動作はアプリのハンドラだけに届ける（同「メニュー」）。
+Reason:
+  - ヘッドレス: トレイだけで動くアプリでも、メニューの中身と動作をテストできる。
+  - 読めない画像: アイコンが無いと、利用者はメニューを開けず、トレイだけで動くアプリを操作できない。Avalonia 12 の Win32 も、絵が無い時は 32×32 の透明な絵で足す（`src/Windows/Avalonia.Win32/TrayIconImpl.cs` 141 行目、169〜176 行目）。
+  - 窓が無い時: トレイだけで動くアプリは、窓が無い時にこそメニューを使う。Avalonia の `NativeMenuItem.RaiseClicked` も、窓を経ずに項目の handler を呼ぶ（`src/Avalonia.Controls/NativeMenuItem.cs` 195〜202 行目）。
+Rejected:
+  - トレイをヘッドレスに出さない（Avalonia の形。`AvaloniaHeadlessPlatform.cs` 24 行目の `CreateTrayIcon() => null`）。アプリの作者がトレイのメニューをテストできない
+  - 読めない画像の時はアイコンを足さず、`TrayIcon.IsAdded` を false のままにする。メニューも説明も使えなくなる
+  - 窓が無い時の動作を捨てる。トレイだけで動くアプリのメニューが効かなくなる
 
 ---
 
