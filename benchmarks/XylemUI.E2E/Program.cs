@@ -69,6 +69,9 @@
 //   text-spacing [noto|meiryo] [plain|punct]  no window: resize-text's tree in a font with or without halt, of a text with or
 //                              without full-width punctuation: the first layout, the resizes, and their bytes (row T22,
 //                              TextSpacingCost.cs)
+//   text-shadow [--plain]      no window: 2,960 glyphs drawn into a texture by the hardware, alone and with a shadow at blur radii of 4
+//                              and 16, with a shadow whose blur moves, and 1,000 lines; --plain leaves the shadows out (row T14,
+//                              TextShadowCost.cs)
 //   text-buffer N [string|rope [chunk]]  no window: a character typed into a text of N characters held by a string or by a
 //                              TextBuffer, with the 40 lines around it: each stage to the frame's end, the bytes the text keeps,
 //                              and its reads (row DV2, TextBufferCost.cs)
@@ -102,6 +105,9 @@
 //                              tree made, and its control with a group look of a color, with no window (row G1)
 //   image-upload [runs]        an image's upload with its mipmaps, by size: the CPU time of the draw that uploads it and the
 //                              time until the GPU has done its frame (row IM1)
+//   external-surface <form> <width> <height> <app GPU ms> [seconds]
+//   external-surface-window <folder>   the same in a real window for about 40 s (opens a window; ExternalSurfaceWindow.cs)
+//                              pictures of an app's own device: the frames that show them, and how late they come (row XS1)
 //   image-decode <file> [runs] one image file decoded at its size and at the widths 1,024, 400, and 100 (row IM1, 1b-2)
 //   image-tree [frames]        a frame of 100 image elements against 100 boxes, its CPU time and bytes (row IM1, 1b-2)
 //   image-scroll [frames]      the 100 images of design §11.3 scrolled under the default limits of the image cache: the frame's
@@ -521,6 +527,8 @@ return SceneErrors.Finish(
         "image-decode" => ImageCost.Decode(args[1], Number(2, 20)),
         "image-tree" => ImageCost.Tree(Number(1, 600)),
         "image-scroll" => ImageCost.Scroll(Number(1, 600)),
+        "external-surface-window" => ExternalSurfaceWindow.Run(args.Length > 1 ? args[1] : "."),
+        "external-surface" => ExternalSurfaceCost.Run(args[1], Number(2, 1280), Number(3, 720), Number(4, 6), Number(5, 10)),
         "image-play" => ImagePlay.Run(args[1], Number(2, 10), args.Contains("--warp")),
         "input" => InputCost.Run(),
         "group-draw" => StateGroupDrawCost.Run(),
@@ -651,6 +659,7 @@ return SceneErrors.Finish(
         "text-align-body" => TextAlignCost.Body(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-trim" => TextTrimCost.Run(args.Length > 1 ? args[1] : null),
         "text-spacing" => TextSpacingCost.Run(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
+        "text-shadow" => TextShadowCost.Run(args.Contains("--plain")),
         "text-style-buttons" => TextStyleCost.Buttons(Number(1, 1_000), Number(2, 21)),
         "layout" => LayoutCost.Run(Number(1, 15)),
         "input-loop" => InputLoop.Run(args.Length > 1 ? args[1] : "wheel", Number(2, 10_000)),
