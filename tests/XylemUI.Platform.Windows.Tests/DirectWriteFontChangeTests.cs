@@ -105,6 +105,58 @@ public sealed class DirectWriteFontChangeTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// The emoji font the provider remembers is retired with the others: the next emoji takes it back from the retired fonts, and
+    /// closing them leaves it open (design §4.5, "退いたフォント"; PR #1827's review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A provider waiting on the test's event. 😀 resolved with the default request, so that the provider remembers Segoe UI
+    ///   Emoji.
+    ///
+    /// Steps:
+    /// - Set the event and run the post. Resolve 😀 again. Close the retired fonts.
+    ///
+    /// Expected:
+    /// - After the change the emoji font is retired and open. 😀 resolves to the same font, which leaves the retired set. Closing
+    ///   the retired fonts leaves it open. A provider that gave its remembered font without asking again would give a font that is
+    ///   still retired and that closing disposes.
+    /// </remarks>
+    [Fact]
+    public void Change_RetiresTheRememberedEmojiFont_AndTheNextEmojiTakesItBack() =>
+        ui.Invoke(() =>
+        {
+            SkipWithout("Segoe UI Emoji");
+            var context = new KeptContext();
+            var expired = new ManualResetEvent(false);
+            bool first = true;
+            using var provider = new DirectWriteFontProvider(context, () =>
+            {
+                if (!first)
+                {
+                    return new ManualResetEvent(false);
+                }
+
+                first = false;
+                return expired;
+            });
+            const string Grinning = "\U0001F600";
+            Font emoji = provider.ResolveFont(Grinning, 0, English, FontRequest.Default).Font!;
+            Assert.Equal("Segoe UI Emoji", emoji.FamilyName);
+            var retiring = (IRetiringFontProvider)provider;
+
+            expired.Set();
+            context.RunNext();
+            Assert.Contains(emoji, retiring.Retired);
+            Assert.False(emoji.IsDisposed);
+
+            Assert.Same(emoji, provider.ResolveFont(Grinning, 0, English, FontRequest.Default).Font);
+            Assert.DoesNotContain(emoji, retiring.Retired);
+
+            retiring.CloseRetired();
+            Assert.False(emoji.IsDisposed);
+        });
+
+    /// <summary>
     /// A provider disposed after its event was set, before the post ran, does nothing when it runs.
     /// </summary>
     /// <remarks>

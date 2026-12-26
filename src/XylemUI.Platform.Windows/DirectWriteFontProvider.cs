@@ -493,6 +493,9 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
         _collection = collection;
 
         _families = null;
+
+        // The emoji font is one of the fonts retired here: the next emoji asks DirectWrite for it again in the new collection.
+        _emoji = null;
         foreach ((byte[] key, uint face, Font font) in _fonts)
         {
             _retired.Add((key, face, font));
