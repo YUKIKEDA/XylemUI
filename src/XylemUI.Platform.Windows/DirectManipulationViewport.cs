@@ -327,6 +327,7 @@ internal unsafe struct ViewportEventHandler
     [UnmanagedCallersOnly]
     private static int OnViewportStatusChanged(ViewportEventHandler* self, void* viewport, int current, int previous)
     {
+        bool timed = UiWork.Begin(WorkKind.Pointer);
         try
         {
             if (NativeHandleTable.TryResolve(self->_windowId, out Win32Window? window))
@@ -338,6 +339,13 @@ internal unsafe struct ViewportEventHandler
         {
             ErrorReporting.Report(exception, ExceptionSource.Window);
         }
+        finally
+        {
+            if (timed)
+            {
+                UiWork.End();
+            }
+        }
 
         return S.S_OK;
     }
@@ -348,6 +356,7 @@ internal unsafe struct ViewportEventHandler
     [UnmanagedCallersOnly]
     private static int OnContentUpdated(ViewportEventHandler* self, void* viewport, IDirectManipulationContent* content)
     {
+        bool timed = UiWork.Begin(WorkKind.Pointer);
         try
         {
             if (NativeHandleTable.TryResolve(self->_windowId, out Win32Window? window))
@@ -360,6 +369,13 @@ internal unsafe struct ViewportEventHandler
         {
             ErrorReporting.Report(exception, ExceptionSource.Window);
         }
+        finally
+        {
+            if (timed)
+            {
+                UiWork.End();
+            }
+        }
 
         return S.S_OK;
     }
@@ -368,6 +384,7 @@ internal unsafe struct ViewportEventHandler
     private static int OnInteraction(void* face, void* viewport, int type)
     {
         var interaction = (DIRECTMANIPULATION_INTERACTION_TYPE)type;
+        bool timed = UiWork.Begin(WorkKind.Pointer);
         try
         {
             if (NativeHandleTable.TryResolve(FromInteraction(face)->_windowId, out Win32Window? window))
@@ -385,6 +402,13 @@ internal unsafe struct ViewportEventHandler
         catch (Exception exception)
         {
             ErrorReporting.Report(exception, ExceptionSource.Window);
+        }
+        finally
+        {
+            if (timed)
+            {
+                UiWork.End();
+            }
         }
 
         return S.S_OK;

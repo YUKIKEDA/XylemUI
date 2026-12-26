@@ -338,6 +338,129 @@ public sealed class HotReloadTests
     }
 
     /// <summary>
+    /// When the rebuilt root throws after its field took the validation and the text editing the app holds, both go back to the field
+    /// of the tree before, which stays (design §2.13, "作り直しで例外が出た時").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A <c>FieldValidation</c> and a <c>TextEditing</c> made outside the window; a headless window whose root is
+    ///   a field with a text field and that validation, the text field with that editing. At version 1 the root throws after it made
+    ///   them.
+    ///
+    /// Steps:
+    /// - Note the validation's field and the editing's field. Set the version to 1; rebuild; pump.
+    ///
+    /// Expected:
+    /// - One report; the validation's field and the editing's field are the ones noted, and their nodes are alive.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RootThatThrows_GivesTheHeldObjectsBackToTheOldField()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        int version = 0;
+        Signal<string> name = Signal.Create(string.Empty);
+        var validation = new FieldValidation<string>(name, static v => v.Length == 0 ? "Required" : null);
+        var editing = new TextEditing();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Element field = Field(
+                Elements.Text("Name"),
+                () => TextField(name, new TextFieldOptions { Editing = editing }),
+                new FieldOptions { Validation = validation }
+            );
+            if (version == 1)
+            {
+                throw new InvalidOperationException("The edit's root throws.");
+            }
+
+            return field;
+        });
+        object? validationField = validation.Field;
+        Handle<UiNode> editingField = editing.Field;
+
+        version = 1;
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+
+        _ = Assert.Single(app.TakeExceptions());
+        Assert.Same(validationField, validation.Field);
+        FieldEntry entry = Assert.IsType<FieldEntry>(validation.Field);
+        Assert.True(entry.Tree.Nodes.IsAlive(entry.Target));
+        Assert.Equal(editingField, editing.Field);
+        Assert.True(app.Tree.Nodes.IsAlive(editing.Field));
+    }
+
+    /// <summary>
+    /// When the rebuilt root throws after its nodes took the states the app holds, each state is the old node's again: the scroll, the
+    /// layout size, the trimmed text, the overflow of a row and of its item, and the virtualized list (design §2.13, "作り直しで例外が
+    /// 出た時").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A <c>ScrollState</c>, a <c>LayoutSizeState</c>, a <c>TextTrimmedState</c>, an <c>OverflowState</c>, an
+    ///   <c>OverflowItemState</c> and a <c>VirtualListState</c> made outside the window; a headless window whose root is a column of a
+    ///   scroll view with the scroll and size states, a text with the trimmed state, a row with the overflow state around a box with
+    ///   the item state, and a virtualized list of 50 rows with the list state. At version 1 the root throws after it made them. The
+    ///   scroll view is scrolled by 40 px.
+    ///
+    /// Steps:
+    /// - Note each state's node and the list state's host. Set the version to 1; rebuild; pump.
+    ///
+    /// Expected:
+    /// - One report; each state's node is the one noted and alive; the list state's host is the one noted; the scroll view's position is
+    ///   40 px.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RootThatThrows_GivesTheHeldStatesBackToTheOldNodes()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        int version = 0;
+        var scroll = new ScrollState();
+        var size = new LayoutSizeState();
+        var trimmed = new TextTrimmedState();
+        var overflow = new OverflowState();
+        var item = new OverflowItemState();
+        var list = new VirtualListState();
+        IReadOnlyList<int> numbers = [.. Enumerable.Range(0, 50)];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Element root = Column(
+                ScrollView(Box().Height(400), scroll).Height(100).LayoutSize(size),
+                Elements.Text("a text that is too long for its box").Width(40).TextTrimmed(trimmed),
+                Row(Box().Width(300).Height(10).OverflowItem(item)).Width(100).OverflowItems(overflow),
+                Box()
+                    .Height(100)
+                    .Overflow(Overflow.Visible, Overflow.Scroll)
+                    .VirtualFor(new Signal<IReadOnlyList<int>>(numbers, null), static i => i, static i => Box().Height(20), list)
+            );
+            if (version == 1)
+            {
+                throw new InvalidOperationException("The edit's root throws.");
+            }
+
+            return root;
+        });
+        scroll.ScrollTo(new System.Numerics.Vector2(0, 40));
+        _ = app.PumpAndSettle();
+        NodeHandle[] before = [scroll.Node, size.Node, trimmed.Node, overflow.Node, item.Node];
+        object? host = list.Host;
+
+        version = 1;
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+
+        _ = Assert.Single(app.TakeExceptions());
+        NodeHandle[] after = [scroll.Node, size.Node, trimmed.Node, overflow.Node, item.Node];
+        Assert.Equal(before, after);
+        Assert.All(after, node => Assert.True(app.Tree.Nodes.IsAlive(node)));
+        Assert.NotNull(host);
+        Assert.Same(host, list.Host);
+        Assert.Equal(40, app.Tree.ScrollOffsetOf(scroll.Node).Y);
+    }
+
+    /// <summary>
     /// A rebuild makes every open window of the app again, the first and one the app opened later, each with its signals.
     /// </summary>
     /// <remarks>
@@ -465,4 +588,330 @@ public sealed class HotReloadTests
         var child = Signal.Create(0);
         return child;
     }
+
+    /// <summary>
+    /// A root function that throws in a rebuild keeps the screen that was: the old tree stays and works, the exception is reported
+    /// once, and the next rebuild that does not throw makes the root again with the signals' values (design §2.13, "作り直しで例外が
+    /// 出た時").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A headless window whose root makes a signal, set to 5, and a text of its value; at version 1 the root throws
+    ///   after it made the signal.
+    ///
+    /// Steps:
+    /// - Set the version to 1; rebuild; pump. Set the signal to 6; pump.
+    /// - Set the version to 2; rebuild; pump.
+    ///
+    /// Expected:
+    /// - After the first rebuild: one report, of the source Build, with the root's exception; the text "count 5", then "count 6", is in
+    ///   the tree, and no error node.
+    /// - After the second: no report; the root's third signal is the first, holding 6.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RootThatThrows_KeepsTheOldScreen_UntilAnEditThatWorks()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        int version = 0;
+        var made = new List<Signal<int>>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            var count = Signal.Create(0);
+            made.Add(count);
+            if (version == 1)
+            {
+                throw new InvalidOperationException("The edit's root throws.");
+            }
+
+            return Elements.Text(() => "count " + count.Get());
+        });
+        made[0].Set(5);
+        _ = app.PumpAndSettle();
+
+        version = 1;
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+        ErrorReport report = Assert.Single(app.TakeExceptions());
+        _ = app.Find("count 5");
+        made[0].Set(6);
+        _ = app.PumpAndSettle();
+        _ = app.Find("count 6");
+
+        version = 2;
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(ExceptionSource.Build, report.Source);
+        Assert.Equal("The edit's root throws.", report.Exception.Message);
+        Assert.Empty(app.TakeExceptions());
+        Assert.Equal(3, made.Count);
+        Assert.Same(made[0], made[2]);
+        Assert.Equal(6, made[2].Peek());
+        _ = app.Find("count 6");
+    }
+
+    /// <summary>
+    /// A part inside the root that throws in a rebuild becomes the error node in its place, as outside a rebuild; the rest of the
+    /// root is made again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A headless window whose root is a column of a text "root" and a part of <c>Show</c> that, at version 1,
+    ///   throws.
+    ///
+    /// Steps:
+    /// - Set the version to 1; rebuild; pump.
+    ///
+    /// Expected:
+    /// - The root ran twice; one report, of the source Build, with the part's exception; the text "root" is in the tree.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PartThatThrows_IsAnErrorNode_AndTheRootIsMadeAgain()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        int version = 0;
+        int runs = 0;
+        Signal<bool> shown = Signal.Create(true);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            runs++;
+            return Column(
+                Elements.Text("root"),
+                Show(shown, () => version == 1 ? throw new InvalidOperationException("The edit's part throws.") : Elements.Text("part"))
+            );
+        });
+
+        version = 1;
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(2, runs);
+        ErrorReport report = Assert.Single(app.TakeExceptions());
+        Assert.Equal(ExceptionSource.Build, report.Source);
+        Assert.Equal("The edit's part throws.", report.Exception.Message);
+        _ = app.Find("root");
+    }
+
+    /// <summary>
+    /// A rebuild gives the focus, the caret and selection of a text field, and a scroll position back to the nodes at the same
+    /// places (design §2.13, "フォーカス、キャレット、スクロール").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A headless window whose root is a scroll view of 100 px high around a column of a text field "first", a
+    ///   text field "second" holding "hello", and a box of 400 px. The second field has the focus, the selection from 1 to 3, and
+    ///   the view is scrolled by 40 px.
+    ///
+    /// Steps:
+    /// - Rebuild; pump.
+    ///
+    /// Expected:
+    /// - The focused node is the new second field; its selection is from 1 to 3; the view's position is 40 px; the root ran twice.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Rebuild_PutsTheFocusCaretAndScrollBack()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        Signal<string> first = Signal.Create("first");
+        Signal<string> second = Signal.Create("hello");
+        int runs = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            runs++;
+            return ScrollView(Column(TextField(first), TextField(second).TestId("second"), Box().Height(400))).Height(100).TestId("view");
+        });
+        Assert.True(app.Focus(app.Find("second")));
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Home);
+        _ = app.Keyboard.Press(Key.Right);
+        _ = app.Keyboard.Press(Key.Right, KeyModifiers.Shift);
+        _ = app.Keyboard.Press(Key.Right, KeyModifiers.Shift);
+        app.Tree.ScrollStateOf(app.Find("view").Node)!.ScrollTo(new System.Numerics.Vector2(0, 40));
+        _ = app.PumpAndSettle();
+        TextSelection before = SelectionOf(app);
+
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(2, runs);
+        Assert.Equal(new TextSelection(1, 3), before);
+        Assert.Equal(app.Find("second").Node, app.Tree.Focus.Focused);
+        Assert.Equal(new TextSelection(1, 3), SelectionOf(app));
+        Assert.Equal(40, app.Tree.ScrollOffsetOf(app.Find("view").Node).Y);
+        Assert.Empty(app.TakeExceptions());
+    }
+
+    /// <summary>
+    /// In a virtualized list scrolled down, the focus and the caret of a row that shows go back to that row: it is made at the scroll
+    /// position put back.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A headless window whose root is a list of 100 px high showing, of 100 items, only the rows that show: each
+    ///   row a text field of 20 px high holding "row" and its number. The list is scrolled by 1000 px; the field of row 52 has the
+    ///   focus and the selection from 1 to 2.
+    ///
+    /// Steps:
+    /// - Rebuild; pump.
+    ///
+    /// Expected:
+    /// - The list's position is 1000 px; the focused node is the new field of row 52; its selection is from 1 to 2.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Rebuild_PutsTheFocusAndCaretBack_InAVirtualizedRowScrolledTo()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        var texts = new Signal<string>[100];
+        for (int i = 0; i < texts.Length; i++)
+        {
+            texts[i] = Signal.Create("row" + i);
+        }
+
+        IReadOnlyList<int> numbers = [.. Enumerable.Range(0, 100)];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(200)
+                .Height(100)
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+                .TestId("list")
+                .VirtualFor(
+                    new Signal<IReadOnlyList<int>>(numbers, null),
+                    static i => i,
+                    item => TextField(texts[item.Get()]).Height(20).TestId("field" + item.Get())
+                )
+        );
+        _ = app.PumpAndSettle();
+        app.Tree.ScrollStateOf(app.Find("list").Node)!.ScrollTo(new System.Numerics.Vector2(0, 1000));
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(app.Find("field52")));
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Home);
+        _ = app.Keyboard.Press(Key.Right);
+        _ = app.Keyboard.Press(Key.Right, KeyModifiers.Shift);
+        _ = app.PumpAndSettle();
+        TextSelection before = SelectionOf(app);
+
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(new TextSelection(1, 2), before);
+        Assert.Equal(1000, app.Tree.ScrollOffsetOf(app.Find("list").Node).Y);
+        Assert.Equal(app.Find("field52").Node, app.Tree.Focus.Focused);
+        Assert.Equal(new TextSelection(1, 2), SelectionOf(app));
+    }
+
+    /// <summary>
+    /// The focus in a row of a list goes back to the row of the same item, when the edit kept the order and when it moved the row to
+    /// another place; for rows of buttons, as apps write them, and of boxes that take the focus.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A headless window whose root is a column with a row for each of "a", "b", "c", in that order at version 0
+    ///   and, when the case reorders, as "b", "c", "a" at version 1, from a signal that is not kept, or from a kept one made in the
+    ///   root (which keeps the first order; the case does not reorder then). A row is a button with the
+    ///   item's text, or a box that takes the focus, with the item as its test ID. The row of "b" has the focus.
+    ///
+    /// Steps:
+    /// - Set the version to 1; rebuild; pump.
+    ///
+    /// Expected:
+    /// - The focused node is the new row of "b": the first row when the case reorders, the second otherwise. A failure writes the
+    ///   focused node's place from the window's root.
+    /// </remarks>
+    /// <param name="buttons">Whether the rows are buttons.</param>
+    /// <param name="reorder">Whether the edit moves the rows.</param>
+    /// <param name="kept">Whether the rows' list is a kept signal, made by <c>Signal.Create</c> in the root, which keeps its order.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, false, true)]
+    public async Task Rebuild_PutsTheFocusBackInTheRowOfTheSameItem(bool buttons, bool reorder, bool kept)
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        int version = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            IReadOnlyList<string> order = version == 1 && reorder ? ["b", "c", "a"] : ["a", "b", "c"];
+
+            // A kept signal, as an app makes it in its root, keeps the order it had; one that is not kept has the edit's order.
+            Signal<IReadOnlyList<string>> items = kept ? Signal.Create(order) : new Signal<IReadOnlyList<string>>(order, null);
+            return Column()
+                .For(
+                    items,
+                    static item => item,
+                    item =>
+                        buttons ? Button(item.Get(), static () => { }).TestId(item.Get()) : Box().Width(50).Height(20).Focusable().TestId(item.Get())
+                );
+        });
+        Assert.True(app.Focus(app.Find("b")));
+        _ = app.PumpAndSettle();
+        Assert.Equal(app.Find("b").Node, app.Tree.Focus.Focused);
+
+        version = 1;
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+
+        Element b = app.Find("b");
+        NodeHandle focused = app.Tree.Focus.Focused;
+        HotReloadPlaces.Saved now = HotReloadPlaces.Save(app.Tree, app.Tree.Nodes.GetRef(app.Tree.WindowRoot).FirstChild);
+        Assert.True(
+            b.Node == focused,
+            $"The focus is on {focused}, at [{string.Join(", ", now.Focus ?? [])}] from the window's root; the row of b is {b.Node}."
+        );
+        NodeHandle firstRow = app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(b.Node).Parent).FirstChild;
+        Assert.Equal(reorder, firstRow == b.Node);
+    }
+
+    /// <summary>
+    /// After a rebuild the node under a pointer that did not move is hovered again, and a press that went on is cancelled: its release
+    /// clicks nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A headless window whose root is a button of 100 x 40 at the top left that counts its clicks, and a box
+    ///   of 100 x 40 under it. The pointer is over the box; then over the button, pressed.
+    ///
+    /// Steps:
+    /// - Rebuild with the pointer over the box; pump. Move it to the button and press; rebuild; pump; release.
+    ///
+    /// Expected:
+    /// - After the first rebuild the new box is hovered. After the release the button clicked 0 times.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Rebuild_HoversAgain_AndCancelsThePress()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        int clicks = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(Button("press", () => clicks++).Width(100).Height(40).TestId("button"), Box().Width(100).Height(40).Focusable().TestId("box"))
+        );
+        app.Pointer.Move(50, 60);
+        _ = app.PumpAndSettle();
+
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+        bool hovered = (app.Tree.Nodes.GetRef(app.Find("box").Node).Pseudo & PseudoState.Hovered) != 0;
+        app.Pointer.Move(50, 20);
+        app.Pointer.Down();
+        _ = app.PumpAndSettle();
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.True(hovered);
+        Assert.Equal(0, clicks);
+    }
+
+    // The selection of the focused text field, as its input method reads it.
+    private static TextSelection SelectionOf(HeadlessApp app) => app.Ime.Client!.Selection;
 }

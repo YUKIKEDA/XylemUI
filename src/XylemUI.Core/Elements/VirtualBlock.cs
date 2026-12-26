@@ -222,6 +222,11 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     {
         var block = new VirtualBlock<T, TKey>(tree, box, key, render, state, options, horizontal, null);
         tree.SetVirtualHost(box, block);
+        if (KeptSignals.IsActive && state.Host is { } held)
+        {
+            VirtualListState.NoteMove(state, held);
+        }
+
         state.Host = block;
         block._maker = Scope.NameOf(Scope.CurrentRef);
         _ = Scope.Create(
@@ -258,6 +263,11 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     {
         var block = new VirtualBlock<T, TKey>(tree, box, items.Key, render, state, options, horizontal, items);
         tree.SetVirtualHost(box, block);
+        if (KeptSignals.IsActive && state.Host is { } held)
+        {
+            VirtualListState.NoteMove(state, held);
+        }
+
         state.Host = block;
         block._maker = Scope.NameOf(Scope.CurrentRef);
         _ = Scope.Create(
@@ -1476,6 +1486,12 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             ReactiveRuntime.Current = running;
             UiTree.Current = previousTree;
             Scope.Exit(previousScope);
+        }
+
+        // The row's node is found by its item's key when a hot reload puts the focus and the scroll back (design §2.13, "フォーカス、キャレット、スクロール").
+        if (KeptSignals.IsActive)
+        {
+            HotReloadPlaces.MarkRow(_tree, element.Node, _key(item), 0);
         }
 
         var row = new Row(KeyAt(index), element.Node, scope, value, item)
