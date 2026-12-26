@@ -198,7 +198,7 @@ public float DrawText(ReadOnlySpan<ShapedGlyph> glyphs, Font font, float size, G
 | 任意の形で切り抜ける。長さ・位置・向きを調べられる。形どうしの足し算と引き算は別の行 | [3 回目](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-7990793427) |
 | 影で指定するのは、色・ずらし・ぼかし | [影](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-7990806281) |
 | 型の名前は `PathGeometry` | [名前](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-7991789342) |
-| 重なる所は 1 画素に 32 点を調べる | [滑らかさ](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8013895594) |
+| 重なる所は 1 画素に 32 点を調べ、点の置き方の直しを入れる | [滑らかさ](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8013895594)、[最大の差を測り直した後の答え](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8082076851) |
 | どの要素も切り抜ける。大きさに合わせる形も渡せる。自分のフォーカスの輪は切らない | [切り抜き](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014804193)、[大きさ](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014933674)、[輪](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014934154) |
 | 要素の切り抜きの名前は `Clip` と `ClipToSize` | [名前](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016350247) |
 | SVG の文字列の間違いは例外で知らせる。例外の出ない `TryParse` も持つ | [間違い](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016351791) |
@@ -389,7 +389,7 @@ public delegate void ClipShape(PathBuilder path, Size size);           // size �
 
 **パス — 描き方（縁の滑らかさと、32 点を調べることはオーナーが決定。升の大きさなどの細部は作り手の選択）:**
 
-線を升（セル）に分けて GPU に渡し、画素ごとの覆う割合をシェーダで計算する。自分と重なる所は、1 画素に 32 点を調べる（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8013895594)）。1 パスで描き、中間のテクスチャは要らない。
+線を升（セル）に分けて GPU に渡し、画素ごとの覆う割合をシェーダで計算する。自分と重なる所は、1 画素に 32 点を調べる（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8082076851)）。1 パスで描き、中間のテクスチャは要らない。
 
 - **CPU の仕事:** 曲線を短い直線に分け、線は太らせた形の輪郭にする。次に、形の座標で 16 × 16 の升ごとに、かかる線の一覧と、左上の角の巻き数を作る。升は周りの余白の線も持つので、画素より細かい移動と、決めた範囲の拡大では作り直さない。点が変わった時だけ作り直す
 - **描く時の曲線の細かさ:** 直線と曲線の離れは、画面の 1/256 画素までにする。長さと当たりの 0.01 画素では、画面の倍率 1 でも、縁の色が最大 2.5/255 ずれ、下の「最大 2/255」に収まらない。倍率 2 では、その倍ずれる。升は、作った時の 2 倍の拡大まで使い回すので、その時も 2/255 に収まる細かさにした
@@ -432,7 +432,7 @@ public delegate void ClipShape(PathBuilder path, Size size);           // size �
 | アイコン（重ならない） | 0.25 / 0.5 | 0.25 / 0.5 | 0.25 / 0.5 | 8.83 / 42.6 | 6.06 / 32.3 |
 
 - XylemUI の 32 点の列は、WARP で描いた絵の値である。48 点と 64 点の列は計算した値である。Direct2D は Windows 11 の物、Skia は 3.119.4 の CPU の描画である
-- 32 点は、「最大 18/255」を示して選んだ答えだった。最大 27/255 で 32 点のままにするか、18/255 に収まる 64 点にするかは、まだ決まっていない（[Issue #1736](https://github.com/YUKIKEDA/XylemUI/issues/1736)）
+- **32 点のままにする（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8082076851)）:** 初めの答えは「最大 18/255」を示して選んだものだったので、32 点（最大 26.8/255、1 万点の線で GPU 2.85 ms）と 64 点（約 16.4/255、4.72 ms）を示して、もう一度尋ねた。答えは「32 点と、置き方の直し」だった
 
 **時間（試作 e96be884f、1920 × 1200、この PC の GPU、中央値）:** 毎フレーム形が変わる時と変わらない時の、重さの目安である。チャートの速さの約束ではない（チャートは XylemUI で作らない）。
 
@@ -479,7 +479,7 @@ public delegate void ClipShape(PathBuilder path, Size size);           // size �
 | 例外 | `MoveTo` の前の線、NaN と無限大、負の半径で投げ、組み立て役の中身が変わらない。`TryParse` は投げずに `false` を返す | Core |
 | SVG の文字列 | 命令の 10 種類 × 大文字小文字、続けて書いた数、文化を変えた時、間違いの位置、空の文字列 | Core |
 | NonZero と EvenOdd | 星形の中心の当たりと画素、逆向きの穴 | Core・WARP |
-| 縁の滑らかさ | 正しい覆う割合を CPU で出し、直線・曲線・自分と重なる形・1/50 の傾き・1 画素より細い線を画素で比べる。許す差は、重ならない所が最大 2/255、重なる所は 95 % 点で 9.7/255、最大 18/255（細い輪の `EvenOdd` だけは収まっていない。点の数が決まるまで、許す差は変えない。上の「縁の滑らかさ」の訂正） | WARP |
+| 縁の滑らかさ | 正しい覆う割合を CPU で出し、直線・曲線・自分と重なる形・1/50 の傾き・1 画素より細い線を画素で比べる。許す差は、重ならない所が最大 2/255、重なる所は 95 % 点で 9.7/255、最大 18/255。18/255 を超える細い輪の `EvenOdd` だけは、95 % 点で 10/255、最大 27/255（32 点を選んだ時に示した最大の差 26.8/255 から。[決定](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8082076851)） | WARP |
 | とがりの上限 | 上限をまたぐ 2 つの角、180 度の角、上限 1 未満の例外 | Core・WARP |
 | 破線の並び | 奇数個、`Offset`、輪郭ごとの数え直し、角をまたぐ 1 本、全部 0 の例外 | Core・WARP |
 | 半径の違う楕円の破線 | 例外を投げず、描いた長さの和が合う | WARP |
