@@ -14,7 +14,7 @@ namespace XylemUI.E2E;
 // comparison apps (benchmarks/compare, and XylemUI.E2E's own `app`): each switches its marker between #3366CC and #CC6633 on the
 // space key. PresentMon traces the app in the same run, for its input-to-display columns and its present modes.
 //   input-latency --presentmon <exe> --app <exe> [--app-args <args>] [--name <label>] [--static] [--covered]
-//                 [--presses N] [--runs N] [--key space|t|c]
+//                 [--presses N] [--runs N] [--key space|t|c] [--keys <file>]
 //     --static   the app draws once and stays idle (otherwise it animates its 1,000 rectangles)
 //     --key      the key pressed: space (the default) switches the marker alone; T and C are the theme switch and the change of
 //                every text of the widget windows (row M1b), which switch the marker in the same handler as their change
@@ -49,6 +49,13 @@ internal static unsafe class InputLatency
     // next key switches from.
     private static readonly TimeSpan Quiet = TimeSpan.FromSeconds(1);
 
+    // `--keys <file>`: each key's run, index, send time, and the present time of the image that showed it (0 for a lost key), in
+    // QPC ticks, to line up with the app's own trace (`app --texts --trace`, WidgetTrace.cs).
+    private static StreamWriter? _keys;
+
+    // The monitor the app's window was on after it was placed, its refresh rate, and the window's DPI (MonitorChoice.Of).
+    private static (string Device, int RefreshHz, uint Dpi) _windowMonitor = ("none", 0, 0);
+
     public static int Run(string[] args)
     {
         string presentMon = External.Option(args, "--presentmon") ?? throw new ArgumentException("--presentmon is required.");
@@ -68,6 +75,12 @@ internal static unsafe class InputLatency
             _ => throw new ArgumentException($"--key is space, t, or c, not '{keyName}'."),
         };
         string appArgs = (prefix + (isStatic ? " --static" : string.Empty)).Trim();
+        if (External.Option(args, "--keys") is { } keysPath)
+        {
+            _keys = new StreamWriter(keysPath, append: false) { AutoFlush = true };
+            _keys.WriteLine(string.Create(CultureInfo.InvariantCulture, $"qpc_frequency {Stopwatch.Frequency}"));
+        }
+
         _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
         string work = Path.Combine(Path.GetTempPath(), "xylemui-e2e-" + Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
@@ -115,6 +128,7 @@ internal static unsafe class InputLatency
         {
             _ = timeEndPeriod(1);
             Directory.Delete(work, recursive: true);
+            _keys?.Dispose();
         }
 
         using var report = new Report("input-latency");
@@ -125,6 +139,9 @@ internal static unsafe class InputLatency
         report.Number("covered", covered ? 1 : 0);
         report.Number("presses", presses * runs);
         report.Number("lost", lost);
+        report.Text("window_monitor", _windowMonitor.Device);
+        report.Number("window_monitor_hz", _windowMonitor.RefreshHz);
+        report.Number("window_dpi", _windowMonitor.Dpi);
         report.Series("launch_to_window_ms", windowTimes);
         report.Series("input_to_display_ms", toDisplay);
         report.Series("presentmon_input_to_photon_ms", presentMonInput);
@@ -173,6 +190,7 @@ internal static unsafe class InputLatency
             windowTimes.Add(Stopwatch.GetElapsedTime(launched).TotalMilliseconds);
             MonitorChoice.Place(window);
             MonitorChoice.KeepOnTop(window);
+            _windowMonitor = MonitorChoice.Of(window);
             Pump(TimeSpan.FromSeconds(1));
             if (covered)
             {
@@ -233,10 +251,12 @@ internal static unsafe class InputLatency
                 {
                     toDisplay.Add(Stopwatch.GetElapsedTime(sent, presentQpc).TotalMilliseconds);
                     shown = expected;
+                    _keys?.WriteLine(string.Create(CultureInfo.InvariantCulture, $"key {seed} {i} {sent} {presentQpc}"));
                 }
                 else
                 {
                     lost++;
+                    _keys?.WriteLine(string.Create(CultureInfo.InvariantCulture, $"key {seed} {i} {sent} 0"));
                     shown = Settle(duplication, context, pixel, point, shown);
                 }
 

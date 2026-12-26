@@ -35,12 +35,17 @@ internal static class WidgetApps
     private static readonly Color Marker = Color.FromRgb(0x3366CC);
     private static readonly Color Switched = Color.FromRgb(0xCC6633);
 
-    public static int Buttons() => Run(ButtonsRoot, "XylemUI E2E buttons");
+    public static int Buttons(string? trace) => Run(ButtonsRoot, "XylemUI E2E buttons", trace);
 
-    public static int Texts() => Run(TextsRoot, "XylemUI E2E texts");
+    public static int Texts(string? trace) => Run(TextsRoot, "XylemUI E2E texts", trace);
 
-    private static int Run(Func<Element> root, string title)
+    private static int Run(Func<Element> root, string title, string? trace)
     {
+        if (trace is not null)
+        {
+            WidgetTrace.Start(trace);
+        }
+
         WindowRoot.SetWrapper(FluentRoot.Wrap);
         return StaThread.Run(() => XylemApp.Run(root, new WindowOptions(title, Width, Height)));
     }
@@ -135,6 +140,8 @@ internal static class WidgetApps
             {
                 return;
             }
+
+            WidgetTrace.Current?.KeyTaken();
 
             if (e.Key == Key.Space)
             {

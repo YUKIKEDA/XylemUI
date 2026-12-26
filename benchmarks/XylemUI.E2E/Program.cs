@@ -347,6 +347,7 @@
 //                              AtlasCost.cs)
 //   app --buttons | --texts    the windows of row M1b (WidgetApps.cs): 1,000 small Fluent.Buttons whose theme the T key
 //                              switches, or 10,000 Japanese text leaves whose texts the C key changes, with the marker of `app`
+//                              [--trace <file>]: the key and frame times of the window, in QPC ticks (WidgetTrace.cs)
 //   node-size                  the size of a node and its parts, the managed heap of 10,000 text leaves, and every leaf's text
 //                              changed at once (row M1b, NodeSizeCost.cs)
 //   actions                    an action made by its name from the generated table, and the cost of dispatching it through
@@ -454,12 +455,12 @@ int RunApp()
 {
     if (args.Contains("--buttons"))
     {
-        return WidgetApps.Buttons();
+        return WidgetApps.Buttons(External.Option(args, "--trace"));
     }
 
     if (args.Contains("--texts"))
     {
-        return WidgetApps.Texts();
+        return WidgetApps.Texts(External.Option(args, "--trace"));
     }
 
     int Run() =>

@@ -11,7 +11,8 @@
 #            and C in --texts (every text changed); the scene's key switches the marker in the same handler as its change
 # Each run appends one JSON line to <Built>/widgets.jsonl.
 #   ./benchmarks/compare/widgets.ps1 -Built <build.ps1 -Out> -PresentMon <PresentMon-2.6.0-x64.exe> [-Rounds 6] [-Presses 100]
-#       [-Check] [-Until HH:MM] [-Skip <app>,...]
+#       [-Check] [-Until HH:MM] [-Skip <app>,...] [-Scenes --buttons,--texts] [-KeysOnly]
+# -Scenes measures only the scenes named; -KeysOnly leaves out the external part (startup, idle CPU and memory).
 # -Check runs the size part alone and keeps a picture of each window's client area in <Built>/check (<app>-<scene>.png), to see
 # that the four draw the same scene (the texts break after every character in all four, WidgetApps.cs). It then launches each
 # window once more as the external part's startup does (XylemUI.E2E app-startup at the marker's point, 20,20) and stops when the
@@ -31,7 +32,9 @@ param(
     [int]$Presses = 100,
     [switch]$Check,
     [string]$Until,
-    [string[]]$Skip = @()
+    [string[]]$Skip = @(),
+    [string[]]$Scenes = @('--buttons', '--texts'),
+    [switch]$KeysOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -46,7 +49,8 @@ foreach ($name in $Skip) {
     if ($name -notin $apps.Name) { throw "-Skip $name is none of the apps: $($apps.Name -join ', ')." }
 }
 $apps = @($apps | Where-Object { $_.Name -notin $Skip })
-$scenes = @(@{ Flag = '--buttons'; Keys = @('space', 't') }, @{ Flag = '--texts'; Keys = @('space', 'c') })
+$scenes = @(@{ Flag = '--buttons'; Keys = @('space', 't') }, @{ Flag = '--texts'; Keys = @('space', 'c') } | Where-Object { $_.Flag -in $Scenes })
+if ($scenes.Count -eq 0) { throw "-Scenes $($Scenes -join ',') names none of --buttons, --texts." }
 $results = Join-Path $Built 'widgets.jsonl'
 $sizeStop = Join-Path $Built 'widgets-size-stop.txt'
 Remove-Item -Force -ErrorAction SilentlyContinue $sizeStop
@@ -156,7 +160,7 @@ function Add-Scale($Lines) {
 $script:scale = $null
 $wrongSizes = @()
 if (-not $Check) {
-    [ordered]@{ scenario = 'widgets-run'; apps = @($apps.Name); skipped = @($Skip); rounds = $Rounds; presses = $Presses; started = (Get-Date).ToString('s') } |
+    [ordered]@{ scenario = 'widgets-run'; apps = @($apps.Name); skipped = @($Skip); scenes = @($scenes.Flag); keys_only = [bool]$KeysOnly; rounds = $Rounds; presses = $Presses; started = (Get-Date).ToString('s') } |
         ConvertTo-Json -Compress | Add-Content -Path $results -Encoding utf8
 }
 $shell = New-Object -ComObject Shell.Application
@@ -217,7 +221,7 @@ try {
 
     for ($round = 1; $round -le $Rounds; $round++) {
         foreach ($scene in $scenes) {
-            foreach ($app in (Get-Order $round)) {
+            foreach ($app in $(if ($KeysOnly) { @() } else { Get-Order $round })) {
                 $arguments = ($app.Prefix + $scene.Flag)
                 Assert-Time "round $round, $($app.Name) $($scene.Flag) external"
                 Write-Host "==> round $round, $($app.Name) $($scene.Flag) external"
