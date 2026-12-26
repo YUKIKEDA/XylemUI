@@ -589,6 +589,13 @@ internal static class EmojiPickerCost
     {
         private readonly DirectWriteFontProvider _fonts = new();
 
+        // Its fonts never change.
+        public event Action? FontsChanged
+        {
+            add { }
+            remove { }
+        }
+
         public int Lookups { get; private set; }
 
         public ulong Cycles { get; private set; }

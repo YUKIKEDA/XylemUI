@@ -371,6 +371,14 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// <inheritdoc cref="HeadlessWindow.Tree"/>
     internal UiTree Tree => _main.Tree;
 
+    /// <summary>
+    /// Gets the app's font provider, which a test of a change of the OS's fonts raises the change on: the test provider, unless
+    /// <see cref="HeadlessOptions.Fonts"/> gave another.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The options gave a provider of their own.</exception>
+    internal TestFontProvider Fonts =>
+        _fonts as TestFontProvider ?? throw new InvalidOperationException("The app's fonts are the ones HeadlessOptions.Fonts gave.");
+
     /// <inheritdoc cref="HeadlessWindow.Frames"/>
     internal WindowFrames Frames => _main.Frames;
 

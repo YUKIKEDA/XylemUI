@@ -167,6 +167,17 @@ internal sealed partial class WindowFrames
     internal DisplayList List => _list;
 
     /// <summary>
+    /// Gets the glyph atlas the window draws glyphs from.
+    /// </summary>
+    internal GlyphAtlas Atlas => _atlas;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the OS's fonts changed since the window last drew: the fonts the change retired are
+    /// closed once no window that draws has this set (<see cref="FontChanges"/>).
+    /// </summary>
+    internal bool FontsPending { get; set; }
+
+    /// <summary>
     /// Gets a value indicating whether a frame of any window runs: the frames share the work arrays of the text, so another window's
     /// frame does not run inside one (design §6.0.1, "フレームの中の OpenWindow").
     /// </summary>
@@ -434,6 +445,13 @@ internal sealed partial class WindowFrames
             _scheduler.FramePresented();
             PresentCount++;
 
+            // The first frame after a change of the OS's fonts drew every list again, with no font the change retired (design §4.5,
+            // "退いたフォント"). A frame not presented counts for nothing: the next one draws again.
+            if (FontsPending)
+            {
+                _tree.Text?.FontChanges.Drew(this);
+            }
+
             // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").
             _tree.CachedImages.FrameEnded();
         }
@@ -485,6 +503,14 @@ internal sealed partial class WindowFrames
     public void SetVisible(bool visible)
     {
         _visible = visible;
+
+        // A window hidden before it drew after a change of the OS's fonts is not waited for (design §4.5, "退いたフォント").
+        if (!visible && FontsPending)
+        {
+            DropLists();
+            _tree.Text?.FontChanges.Drew(this);
+        }
+
         if (visible && !_targetLost && _frameWanted)
         {
             _frameWanted = false;
@@ -896,6 +922,22 @@ internal sealed partial class WindowFrames
         value.IsAliased && value.Coverage == GlyphCoverage.Rgb ? throw new ArgumentException("Bilevel text has no ClearType coverage.", name) : value;
 
     /// <summary>
+    /// Takes a change of the OS's fonts (design §4.5, "OS のフォントの変化"): the window's lists and its popups' are built again in its
+    /// next frame. A hidden or minimized window, which draws no frame until it is back, drops its lists now.
+    /// </summary>
+    /// <returns>Whether the window draws, and so is waited for before the fonts the change retired are closed.</returns>
+    internal bool NoteFontsChanged()
+    {
+        _tree.MarkRootsToBuild();
+        if (!_visible)
+        {
+            DropLists();
+        }
+
+        return _visible;
+    }
+
+    /// <summary>
     /// Tells the frames that the target lost its GPU device (design §5.0.2, "作り直しの時と回数"): until <see cref="TargetRecreated"/>,
     /// a frame that is asked for is only remembered, as a hidden window's, and the input and the effects go on.
     /// </summary>
@@ -961,6 +1003,19 @@ internal sealed partial class WindowFrames
         }
 
         return _visible;
+    }
+
+    // Drops the commands of the window's list and its popups', whose glyphs may name a font about to be closed; the next frame that
+    // draws builds them all again (MarkRootsToBuild).
+    private void DropLists()
+    {
+        _list.Reset(_scale);
+        foreach (PopupHandle popup in _tree.Popups.Opened)
+        {
+            popup.List.Reset(_scale);
+        }
+
+        _tree.MarkRootsToBuild();
     }
 
     /// <summary>
