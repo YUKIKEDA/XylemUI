@@ -24,7 +24,10 @@ public sealed class Win32NotificationsTests(UiThreadFixture ui)
     /// - Elevated (as CI's runners are when UAC is off): both shows return false, and no key is there at any point.
     /// </remarks>
     [Fact]
-    public void Show_RegistersAndShows_AndRemoveDeletes() =>
+    public void Show_RegistersAndShows_AndRemoveDeletes()
+    {
+        // Read here: the UI thread is not the test's, and the job's log shows only what the test's own output was given.
+        ITestOutputHelper? output = TestContext.Current.TestOutputHelper;
         ui.Invoke(() =>
         {
             Assert.SkipUnless(
@@ -44,6 +47,7 @@ public sealed class Win32NotificationsTests(UiThreadFixture ui)
                 shown = [.. shown, notifications.Show(appId, "XylemUI tests", notification)];
                 TimeSpan second = TimeProvider.System.GetElapsedTime(start);
                 Summary(
+                    output,
                     $"ShowNotification on the runner: first {first.TotalMilliseconds:F1} ms (with the registration), second {second.TotalMilliseconds:F1} ms; elevated: {Win32Notifications.IsElevated()}."
                 );
                 notifications.RemoveRegistration(appId);
@@ -59,12 +63,13 @@ public sealed class Win32NotificationsTests(UiThreadFixture ui)
                 _ = NotificationRegistration.User.Remove(appId);
             }
         });
+    }
 
     // The job's log and the run's summary page, where the times of the first show are read (PR #2059's measurements): the test
     // does not judge them.
-    private static void Summary(string line)
+    private static void Summary(ITestOutputHelper? output, string line)
     {
-        Console.WriteLine(line);
+        output?.WriteLine(line);
         if (Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY") is { Length: > 0 } path)
         {
             File.AppendAllText(path, $"- {line}{Environment.NewLine}");
