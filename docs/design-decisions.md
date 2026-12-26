@@ -5528,6 +5528,13 @@ Rejected:
   - 1 マスの初めの値を 60 分にする（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085804002)）。Syncfusion の初めの値である（`settings/time_slot_view_settings.dart` 65 行目）。30 分の予定を、押すだけでは作れない
   - 短い予定を、実際の長さの高さで描く（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085804374)）。Syncfusion の初めの形である。5 分の予定が高さ 4 になり、題名が読めず、押せない
   - ドラッグ、開く、消すための関数の名前に On を付ける（2026-12-26 に却下、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086171294)、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086171712)）。`Change`・`CanChange`・`Delete`・`OpenEditor` にする。FullCalendar の同じ働きの名前も、`eventAllow` や `eventRemove` で、On が付かない（`options.ts` 876・2290 行目）
+  - 日をまたいでなぞった時に、最初の日だけを選ぶ（2026-12-26 に却下、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086172071)）。日をまたぐ予定を、なぞって作れない
+  - 動かせない予定（`ReadOnly`）の 2 回押しと Enter で、何もしない（同じ日に却下、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086172492)）。予定の中身を見る画面を、アプリが出せない
+  - なぞりが終日の段と時間の格子の境を越えた時に、1 つの範囲につなぐ（同じ日に却下、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086296156)）。FullCalendar の形である（`interactions/DateSelecting.ts` 131〜180 行目）
+  - なぞっている範囲に時刻を書かない（同じ日に却下、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086296511)）。FullCalendar の初めの形である（`timegrid/components/TimeGridCol.tsx` 67〜72 行目）
+  - 離した後も範囲の色を残す（同じ日に却下、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086296837)）。FullCalendar は、次にほかの所を押すまで残す（`interactions/UnselectAuto.ts` 46〜62 行目）
+  - Shift と矢印が見えている日の端まで来たら、次の週へ進む（同じ日に却下、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086329363)）
+  - 予定を Delete で消した後、フォーカスを消した時刻のマスへ移す（同じ日に却下、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086329711)）。続けて次の予定へ動くのに、もう 1 度 Tab が要る
   - ドラッグの間、元の場所の予定を隠す（同じ日に却下、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086295861)）。FullCalendar の形である（`timegrid/components/TimeGridCol.tsx` 245〜257 行目）。どこから動かしているかが見えなくなる
   - ドラッグで端として働く幅を 50 にする（同じ日に却下、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086328594)）。FullCalendar の自動スクロールの幅である（`dnd/AutoScroller.ts` 27 行目）
   - 時刻のある予定を終日の段へ上げた時に、日数を保つ（同じ日に却下、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086328986)）。FullCalendar では、`allDayMaintainDuration` を選んだ時の形である
@@ -5784,3 +5791,18 @@ Rejected:
 
 導いた（オーナーに聞いていない）:
   詰めた空きと足した空きは字ではない。コピーした文字、読み上げの文字、IME の位置、キャレットの止まる所は変わらない。CSS Text 4 §8.4 がこの空きを字としないこと、XylemUI の文字はアプリの物で組版は見た目だけを変えること（設計書 §4.9）から導いた。
+
+---
+
+## 2 ms の判定の GPU の時間の読み方（行 R2）
+
+Decision（作り手の選択。設計書 §2.11 の「待たない場合」が、2 ms の判定を行 R2 で GPU の時間で決め直すと決めていた。判定の境い目は余裕の半分の 2 ms のまま、測る長さをコールバックの始まりから GPU の仕事の終わりまでにする）:
+  - コールバックの終わりに、その場で Present したフレームの完了のイベントを、待たずに読む。もう鳴っていれば、そのフレームの時間はコールバックの時間である。
+  - 鳴っていない時だけ、スレッドプールの待ち（`SetThreadpoolWait`）をイベントにかけ、鳴った時の `QueryPerformanceCounter` をフレームの番号と一緒に残す。遅く描き始めることが後に続かない時（切ってある、統計を読む口が無い、次のフレームが頼まれていない、静止の画面のキー、コールバックだけで 2 ms を超えた）は、かけない。
+Reason:
+  - 60 Hz で GPU の仕事が 10 ms のフレームは、次の合図の時にはもう終わっている。終わったかどうかだけを見ても、10 ms かかったことは分からない。D3D11 のフェンスには、終わった時刻を返す口が無い（D3D12 の `GetClockCalibration` に当たるものが無く、GPU のタイムスタンプを QPC に直せない）。
+  - 費用（手元の console、20,000 回）: イベントの状態を読むのは 1 回約 0.26 µs。スレッドプールの待ちは、鳴ってから呼ばれるまでが中央値 5.2 µs、p99 12.7 µs で、CPU は 1 回 9.4 µs（待たない形は 0.8 µs。差には、確かめるために待ったスレッドが起きる分も入る）。待ちをかけるのは、コールバックの終わりに GPU が終わっていないフレームだけである。#1901 で測ったフレームの CPU は 38 µs。
+Rejected:
+  - UI スレッドのメッセージループが、GPU のイベントも一緒に待つ。費用は上と同じくらいで、待ちをかけたフレームごとに UI スレッドが 1 回余分に起きる。`Win32FrameClocks` の 1 窓 1 ハンドルが 2 ハンドルになり、ループを広く直すことになる
+  - タイムスタンプのクエリ（`GpuFrameTimer`）を、いつも動かす。測れるのは GPU が動いた時間だけで、列で待った時間が入らない。値も 1〜3 フレーム遅れて届く
+  - フレーム統計で、前のフレームが狙ったリフレッシュに間に合ったかを見る。費用は掛からないが、取りこぼしが 1 回出てから効く。しかも揺れる。早く描き始めたフレームは早く終わり、間に合って見えるので、次はまた遅く描き始めて取りこぼす

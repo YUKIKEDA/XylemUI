@@ -390,6 +390,13 @@ internal sealed partial class UiTree
     internal AccessibilityTree Accessibility => _a11y.Tree ??= new AccessibilityTree(this);
 
     /// <summary>
+    /// Returns the accessible text of a node (<see cref="AccessibilityTree.TextOf"/>), without making the tree for it.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The text; empty for a node with none.</returns>
+    internal string AccessibleTextOf(NodeHandle node) => (_a11y.Tree ?? new AccessibilityTree(this)).TextOf(node);
+
+    /// <summary>
     /// Runs the accessibility stage of a frame (<see cref="AccessibilityTree.Update"/>) when the tree is made; a window nobody reads
     /// makes nothing.
     /// </summary>
@@ -421,6 +428,7 @@ internal sealed partial class UiTree
         bool changed = Note(_a11y.ExcludedByApp, node, info.Excluded);
         MarkAccessibility(node);
         TellExcluded(node, changed);
+        FramedInfoChanged(node);
     }
 
     /// <summary>
@@ -434,6 +442,7 @@ internal sealed partial class UiTree
         bool changed = Note(_a11y.ExcludedByPart, node, info.Excluded);
         MarkAccessibility(node);
         TellExcluded(node, changed);
+        FramedInfoChanged(node);
     }
 
     /// <summary>
@@ -461,6 +470,7 @@ internal sealed partial class UiTree
             bool changed = _a11y.ExcludedByPart.Remove(node);
             MarkAccessibility(node);
             TellExcluded(node, changed);
+            FramedInfoChanged(node);
         }
     }
 
@@ -654,11 +664,12 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Returns the accessibility information the app gave a node (<c>Accessible</c>), apart from its part's: the name the app gives
-    /// comes before a relation's, and a relation's before the part's (design §4.4.1, "Folding on Windows").
+    /// comes before a relation's, and a relation's before the part's (design §4.4.1, "Folding on Windows"). A node a part's frame
+    /// passes its focus to has the app's information of the frame under its own (design §4.4.1, "枠に付けた情報").
     /// </summary>
     /// <param name="node">The node.</param>
     /// <returns>The information, or <see langword="null"/> for none.</returns>
-    internal AccessibilityInfo? AppAccessibilityOf(NodeHandle node) => _a11y.Info.Count > 0 ? _a11y.Info.GetValueOrDefault(node) : null;
+    internal AccessibilityInfo? AppAccessibilityOf(NodeHandle node) => FramedOrOwnInfo(node);
 
     /// <summary>
     /// Returns the accessibility information a node's part gave it, apart from the app's.
@@ -4271,10 +4282,7 @@ internal sealed partial class UiTree
             _ = _a11y.Setters.Remove(node);
         }
 
-        if (_focusTargets is { Count: > 0 } focusTargets)
-        {
-            _ = focusTargets.Remove(node);
-        }
+        FreeFocusTarget(node);
 
         if (_a11y.Anchors.Count > 0)
         {

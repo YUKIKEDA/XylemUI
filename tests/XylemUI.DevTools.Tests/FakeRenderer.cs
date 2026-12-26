@@ -80,7 +80,11 @@ internal sealed class FakeRenderer(List<string> log, bool drops = false) : Headl
             return [new Color(1, 2, 3, 255), new Color(64, 32, 0, 128)];
         }
 
-        public void Present() => log.Add("present");
+        public PresentResult Present()
+        {
+            log.Add("present");
+            return PresentResult.Shown;
+        }
 
         // Each measured draw took 3 ms, a dropped one 1 ms, and is ready at once.
         public void MeasureGpu(bool measure)
