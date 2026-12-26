@@ -5000,6 +5000,33 @@ Rejected:
   - 色の面の Home と End で、横に大きな刻みの 1 回分だけ動かす（React Aria の `xChannelPageStep`、`adobe/react-spectrum` `5b5b089cd8` の `packages/react-aria/src/color/useColorArea.ts` 143〜164 行目）。
   - 色の面で Home と End を受けない（WinUI の `ColorSpectrum.cpp` 92〜97 行目と Fluent v9 の `useColorArea.ts` 113〜135 行目は、矢印のほかのキーを受けない）。
 
+Decision（道具の画面、行 DT4。2026-12-26 にオーナーが推奨の案を選んで決定。記録は [Issue #2029](https://github.com/YUKIKEDA/XylemUI/issues/2029) のコメント。設計書 §12.6「画面」）:
+  木は、初めはアプリのコードが作った部品だけを出し、全部の窓を並べる。「画面で選ぶ」は Ctrl+Shift+C でも始まり、1 つ選ぶと終わる（Alt の時は続く）。枠は余白の色を分ける。アプリに重ねるグラフは、初めは出さない。描き直した理由は、ボタンを押した時だけ記録する。値は画面からも試せる（行 DT6）。
+  作った場所を押すとエディターで開く。開いたメニューを閉じない切り替えを置く。道具の窓の位置と大きさを覚え、色は OS の設定に合わせる。F12 は、どの窓で押しても開くか閉じるかで、開いた直後はフォーカスのあった部品を選ぶ。木は自動で、1 秒に 5 回まで新しくする。
+  エディターは環境変数 `XYLEMUI_DEVTOOLS_EDITOR` で決める。窓の位置と大きさは、すべてのアプリで 1 つ覚える。公開の設定に足すのは `OpenKey` だけにする。文言は英語だけにし、ボタンの名前は `Show library parts`、`Select in app`、`Keep popups open`、`Graph over app`、`Record redraws` にする。
+
+Rejected（オーナーが選ばなかった案）:
+  - 木に、初めから全部の部品を出す: 木が深くなり、自分の書いた部品を探しにくい（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088220735)）
+  - 「画面で選ぶ」を、もう一度押すまで続ける: 終え忘れると、アプリのボタンが効かないように見える（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088221052)）
+  - 「画面で選ぶ」を、道具の窓のボタンだけで始める: ボタンを押しに行く間に、開いたメニューが閉じる（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088221387)）
+  - 枠を外側の線だけにする: 余白を数字で読むことになる（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088221735)）
+  - アプリに重ねるグラフを、初めから出す: グラフの下が見えない（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088222136)）
+  - 窓を 1 つずつ切り替えて木に出す: 探す部品がどの窓にあるかを、先に知っている必要がある（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088222479)）
+  - 画面は見るだけにし、値は端末か AI から試す: 目で見ながら何度も変えられない（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088222841)）
+  - 描き直した理由を、一覧を開いている間はいつも記録する: 記録の遅さが、フレームの数字に混ざる（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088223192)）
+  - 作った場所は、押すとコピーするだけにする: 毎回自分で開くことになる（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088319210)）
+  - メニューを開いたままにする切り替えを置かない: 道具の窓を押すと閉じ、中の値を見ながら直せない（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088319631)）
+  - 道具の窓を、いつも決まった大きさで出す: アプリを起動し直すたびに動かすことになる（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088320046)）
+  - 別の窓で F12 を押すと、道具の窓を前に出す（Avalonia の形）: 押す窓によって動きが変わる（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088320411)）
+  - 道具の窓を、いつも暗い色にする: ハイコントラストに合わない（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088320747)）
+  - 開いた直後は何も選ばない: いつも自分で選ぶ所から始まる（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088321123)）
+  - 木を「更新」のボタンで新しくする: もう無い部品が木に残って見える（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088321530)）
+  - エディターを `DevToolsOptions.Editor` で決める: アプリのコードに書くので、同じアプリを作る人の全員に同じ物が効く（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088433835)）
+  - 位置と大きさを、アプリごとに覚える: アプリごとに 1 度は動かすことになる（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088434153)）
+  - 「画面で選ぶ」のキーを変える `PickKey` を足す: アプリが Ctrl+Shift+C を使っていても試せるが、公開の設定が 1 つ増える（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088434455)）
+  - 文言を OS の言葉に合わせる: 文言の組を言葉ごとに持つことになる（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088434770)）
+  - ボタンの名前を `Show all`、`Pick`、`Freeze popups`（Avalonia の呼び方。`Views/MainView.xaml` 300 行目）、`Show overlay`、`Record` にする: 押すと何が起きるかを、名前が言わない（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088445753)）
+
 ## 色のスライダー・トレイ・通知・開発者の道具の名前（2026-12-23）
 
 Decision（オーナーが推奨の案を選んで決定。記録は [Issue #1595 のコメント 7996461398](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7996461398)、[Issue #164 のコメント 7996495756](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7996495756)、[Issue #164 のコメント 7996496481](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7996496481)、[Issue #171 のコメント 7996498192](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7996498192)）:
