@@ -16,7 +16,7 @@ public sealed record ScheduleOptions<TKey>
     public Signal<ScheduleView>? View { get; init; }
 
     /// <summary>
-    /// Gets the signal of a date in the days shown, written both ways: a view of a number of days starts at it, a week holds it.
+    /// Gets the signal of a date in the days shown, written both ways: a view of a number of days starts at it, a week or a month holds it.
     /// <see langword="null"/>, the default, lets the schedule keep it, today at first.
     /// </summary>
     public Signal<DateOnly>? Date { get; init; }
@@ -32,6 +32,11 @@ public sealed record ScheduleOptions<TKey>
     /// Gets the first day of the week; <see langword="null"/>, the default, is the locale's (<see cref="LocaleData.FirstDayOfWeek"/>).
     /// </summary>
     public DayOfWeek? FirstDayOfWeek { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether a month shows the number of each of its weeks; <see langword="false"/> by default.
+    /// </summary>
+    public bool ShowWeekNumbers { get; init; }
 
     /// <summary>
     /// Gets a value indicating whether a line shows the time it is now; <see langword="true"/> by default.
@@ -77,7 +82,7 @@ public sealed record ScheduleOptions<TKey>
     public Func<AppointmentLook<TKey>, Element>? Appointment { get; init; }
 
     /// <summary>
-    /// Gets the content of the head of a day's column from the day and whether it is today; <see langword="null"/>, the default, is
+    /// Gets the content of the head of a day's column, which a month does not have, from the day and whether it is today; <see langword="null"/>, the default, is
     /// the short date with its weekday.
     /// </summary>
     public Func<DateOnly, IReadOnlySignal<bool>, Element>? DayHeader { get; init; }

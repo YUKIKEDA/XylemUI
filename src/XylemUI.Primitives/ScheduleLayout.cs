@@ -77,7 +77,25 @@ internal sealed class ScheduleLayout<TKey>
         return new ScheduleLayout<TKey>(dates, rows, StackRows(rows), columns);
     }
 
-    private static void Check(Appointment<TKey> appointment, HashSet<TKey> keys)
+    /// <summary>
+    /// Returns the first and the last day an appointment covers; one that ends at midnight does not cover the day that starts then.
+    /// </summary>
+    /// <param name="appointment">The appointment.</param>
+    /// <returns>The days.</returns>
+    internal static (DateOnly First, DateOnly Last) DaysOf(Appointment<TKey> appointment)
+    {
+        var first = DateOnly.FromDateTime(appointment.Start);
+        var last = DateOnly.FromDateTime(appointment.End);
+        return (first, last > first && (appointment.AllDay || appointment.End.TimeOfDay == TimeSpan.Zero) ? last.AddDays(-1) : last);
+    }
+
+    /// <summary>
+    /// Throws when an appointment has the key of one before it, or ends before it starts.
+    /// </summary>
+    /// <param name="appointment">The appointment.</param>
+    /// <param name="keys">The keys of those before it, which takes its key.</param>
+    /// <exception cref="ArgumentException">It does.</exception>
+    internal static void Check(Appointment<TKey> appointment, HashSet<TKey> keys)
     {
         if (!keys.Add(appointment.Key))
         {
@@ -94,13 +112,7 @@ internal sealed class ScheduleLayout<TKey>
     // The box of an appointment of whole days, from the first day shown that it covers to the last.
     private static void AddDays(List<ScheduleSegment<TKey>> segments, Appointment<TKey> appointment, IReadOnlyList<DateOnly> dates)
     {
-        var from = DateOnly.FromDateTime(appointment.Start);
-        var last = DateOnly.FromDateTime(appointment.End);
-        if (last > from && (appointment.AllDay || appointment.End.TimeOfDay == TimeSpan.Zero))
-        {
-            last = last.AddDays(-1);
-        }
-
+        (DateOnly from, DateOnly last) = DaysOf(appointment);
         int first = -1;
         int end = -1;
         for (int day = 0; day < dates.Count; day++)
@@ -137,8 +149,12 @@ internal sealed class ScheduleLayout<TKey>
         segments.Add(new ScheduleSegment<TKey>(appointment, day, 1, from, to, 0, 1, start < 0, end > DayMinutes));
     }
 
-    // The earlier start first, then the longer, then the order the app gave them in.
-    private static ScheduleSegment<TKey>[] InOrder(List<ScheduleSegment<TKey>> segments)
+    /// <summary>
+    /// Returns the boxes in the order they take their places: the earlier start first, then the longer, then the app's order.
+    /// </summary>
+    /// <param name="segments">The boxes.</param>
+    /// <returns>The boxes in order.</returns>
+    internal static ScheduleSegment<TKey>[] InOrder(List<ScheduleSegment<TKey>> segments)
     {
         ScheduleSegment<TKey>[] ordered = [.. segments];
         int[] index = new int[ordered.Length];

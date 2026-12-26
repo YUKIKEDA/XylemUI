@@ -1572,6 +1572,62 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row SC3's month reads an appointment as the days' grid does, with its place in its day, and the day the keys are on with how
+    /// many appointments it has (design §13.1, "予定表", "キーと a11y").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Schedule, whose Monday 2000-01-03 has Review and Dentist and whose Tuesday has Lunch, 12:00 to 13:00, and Design,
+    ///   12:30 to 14:00 of the category Work; the week is chosen in the bar.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the choice of the view and Right to the month; Tab to the appointments; Down; Right; Tab to the day; Down; Page Down.
+    ///
+    /// Expected:
+    /// - Review with its date, the first of two; Dentist; Design, the nearest to its time of Tuesday. January 1, a week later, and February 8, each
+    ///   with no appointments, as data items.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void ScheduleMonth_WalkedWithTheKeys_ReadsTheAppointmentsAndTheDays(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 4);
+        _ = keys.Add("right");
+        _ = keys.Add("wait:400");
+        int review = keys.Add("tab");
+        int dentist = keys.Add("down");
+        int design = keys.Add("right");
+        int day = keys.Add("tab");
+        int week = keys.Add("down");
+        int month = keys.Add("pagedown");
+
+        SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
+
+        log.AssertSaid(
+            review,
+            "Review、9時00分～10時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
+            "Review, 9:00\u2009–\u200910:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
+        );
+        log.AssertSaid(
+            dentist,
+            "Dentist、14時00分～15時00分、2000年1月3日月曜日、Home 2の2",
+            "Dentist, 2:00\u2009–\u20093:00\u202fPM, Monday, January 3, 2000, Home 2 of 2"
+        );
+        log.AssertSaid(
+            design,
+            "Design、12時30分～14時00分、2000年1月4日火曜日、Work 2の2",
+            "Design, 12:30\u2009–\u20092:00\u202fPM, Tuesday, January 4, 2000, Work 2 of 2"
+        );
+        log.AssertSaid(day, "2000年1月1日土曜日、予定なし データ項目", "Saturday, January 1, 2000, No appointments data item");
+        log.AssertSaid(week, "2000年1月8日土曜日、予定なし データ項目", "Saturday, January 8, 2000, No appointments data item");
+        log.AssertSaid(month, "2000年2月8日火曜日、予定なし データ項目", "Tuesday, February 8, 2000, No appointments data item");
+    }
+
+    /// <summary>
     /// Row B12's calendar (Issue #1459) is read cell by cell: a row of the grid is not an object of its own, so NVDA speaks no
     /// unnamed data item between the grid and its days, and the year and decade grids read the same way. A new month reads
     /// its name once and the day the focus moves to, and no other day (Issues #1449 and #1933).

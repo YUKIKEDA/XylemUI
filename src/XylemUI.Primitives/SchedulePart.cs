@@ -26,7 +26,7 @@ internal enum SchedulePart : byte
     /// <summary>A day's column.</summary>
     Day,
 
-    /// <summary>The slot the keys are on, which takes the focus and lies over the columns.</summary>
+    /// <summary>The slot, or the day of a month, the keys are on, which takes the focus and lies over the columns.</summary>
     Slot,
 
     /// <summary>The line of the time it is now, of no height at its time.</summary>
@@ -34,4 +34,16 @@ internal enum SchedulePart : byte
 
     /// <summary>An appointment's box, which takes the focus and the press.</summary>
     Appointment,
+
+    /// <summary>The head of a weekday of a month, or of the numbers of its weeks.</summary>
+    Weekday,
+
+    /// <summary>The number of a week of a month.</summary>
+    WeekNumber,
+
+    /// <summary>The box of a month's days, seven by six, under the appointments: a look draws the lines between the days there.</summary>
+    Month,
+
+    /// <summary>The date over the appointments of a day in the popup that shows all of them.</summary>
+    PopupTitle,
 }

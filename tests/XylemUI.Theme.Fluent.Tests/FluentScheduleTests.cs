@@ -210,10 +210,12 @@ public sealed class FluentScheduleTests
     ///
     /// Steps:
     /// - List the nodes that are live, by a setting of their own or one from the nodes above, with the number of their children;
-    ///   move the date a week on, then show one day, and list them after each.
+    ///   move the date a week on, then show one day, then the month, and
+    ///   list them after each.
     ///
     /// Expected:
-    /// - With the bar, one text without children each time: January 2 to 8, January 9 to 15, and January 10; without it, none. The
+    /// - With the bar, one text without children each time: January 2 to 8, January 9 to 15, January 10, and January;
+    ///   without it, none. The
     ///   grid is named by the days all the same.
     /// </remarks>
     /// <param name="bar">Whether the bar shows.</param>
@@ -238,20 +240,21 @@ public sealed class FluentScheduleTests
             ),
         ];
         await using HeadlessApp app = await HeadlessApp.StartAsync(
-            () => Fluent.Schedule(_ => appointments, options, new ScheduleStyle { ShowBar = bar }).Width(800).Height(500),
+            () => Fluent.Schedule(_ => appointments, options, new ScheduleStyle { ShowBar = bar }).Width(800).Height(800),
             Options(Light) with
             {
+                Height = 800,
                 SupportedLocales = [CldrLocales.En],
             }
         );
         List<(SemanticsRole, string?, int)> live = [];
         List<string?> grids = [];
-        void Read()
+        void Read(int items = 3)
         {
             _ = app.PumpAndSettle();
             AddLive(app.AccessibilityTree().Root!, SemanticsLive.Off, live);
             grids.Add(app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Grid))).Name);
-            Assert.Equal(3, app.FindByRole(SemanticsRole.ListItem).Count);
+            Assert.Equal(items, app.FindByRole(SemanticsRole.ListItem).Count);
         }
 
         Read();
@@ -259,14 +262,16 @@ public sealed class FluentScheduleTests
         Read();
         view.Set(ScheduleView.Days(1));
         Read();
+        view.Set(ScheduleView.Month);
+        Read(items: 6);
 
         string[] weeks = ["January 2\u2009\u2013\u20098, 2000", "January 9\u2009\u2013\u200915, 2000"];
         (SemanticsRole, string?, int)[] headings =
         [
-            .. weeks.Append("January 10, 2000").Select(static name => (SemanticsRole.Text, (string?)name, 0)),
+            .. weeks.Append("January 10, 2000").Append("January 2000").Select(static name => (SemanticsRole.Text, (string?)name, 0)),
         ];
         Assert.Equal(bar ? headings : [], live);
-        Assert.Equal([.. weeks, "Monday, January 10, 2000"], grids);
+        Assert.Equal([.. weeks, "Monday, January 10, 2000", "January 2000"], grids);
 
         static void AddLive(AccessibilityNode node, SemanticsLive above, List<(SemanticsRole, string?, int)> live)
         {

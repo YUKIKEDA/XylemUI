@@ -220,6 +220,7 @@
   "scheduleAllDayLabel": "終日",
   "scheduleCountLabel": "{count, plural, =0 {予定なし} other {予定 # 件}}",
   "scheduleDaysLabel": "{count, plural, =1 {日} other {# 日間}}",
+  "scheduleMonthLabel": "月",
   "scheduleMoreLabel": "他 {count} 件",
   "scheduleNextLabel": "次へ",
   "scheduleNoTitleLabel": "（無題）",

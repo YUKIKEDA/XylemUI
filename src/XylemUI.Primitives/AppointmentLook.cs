@@ -10,7 +10,7 @@ namespace XylemUI.Primitives;
 /// <typeparam name="TKey">The type of the appointment's key.</typeparam>
 /// <param name="Appointment">The appointment, written again when the app gives another of the same key.</param>
 /// <param name="IsSelected">Whether the appointment is selected.</param>
-/// <param name="InAllDayRow">Whether the box is in the row of the all-day appointments, not in the grid of the hours.</param>
+/// <param name="InAllDayRow">Whether the box is in the row of the all-day appointments, or is a band of a month.</param>
 /// <param name="ContinuesBefore">Whether the appointment starts before what the box shows of it.</param>
 /// <param name="ContinuesAfter">Whether the appointment ends after what the box shows of it.</param>
 public readonly record struct AppointmentLook<TKey>(
@@ -22,6 +22,12 @@ public readonly record struct AppointmentLook<TKey>(
 )
     where TKey : notnull
 {
+    /// <summary>
+    /// Gets a value indicating whether the box is one line high, in a month: a band of whole days when <see cref="InAllDayRow"/> is
+    /// <see langword="true"/>, else an appointment within a day.
+    /// </summary>
+    public bool InMonth { get; init; }
+
     /// <inheritdoc/>
     public override string ToString()
     {
