@@ -62,6 +62,7 @@ public readonly ref struct DrawingContext
 
         Size size = LayoutEngine.LayOutText(context, layout.Leaf, maxWidth);
         layout.Laid = true;
+        layout.LaidWidth = maxWidth;
         return size;
     }
 
@@ -97,10 +98,19 @@ public readonly ref struct DrawingContext
             throw new InvalidOperationException("The text is laid out with LayoutText before it is drawn.");
         }
 
-        // The alignment may have changed since, which needs no other layout (TextLayout.SetAlignment). The places kept for a text of
-        // one line stay right: its line is the last, which is never widened.
         if (_frames.Tree.Text is { } context)
         {
+            // A text the app keeps may have been shaped before the fonts changed: it is shaped and broken again at the width it was
+            // laid out at, so that it never draws with a font the OS removed, which is closed once the windows drew (design §4.5,
+            // "フォントを持つ物と、閉じた後も安全な形"). The glyphs it placed are of the old fonts, and are placed again.
+            if (layout.Leaf.Shaped is { } shaped && shaped.FontGeneration != FontGeneration.Current)
+            {
+                layout.Placed?.Forget();
+                _ = LayoutEngine.LayOutText(context, layout.Leaf, layout.LaidWidth);
+            }
+
+            // The alignment may have changed since, which needs no other layout (TextLayout.SetAlignment). The places kept for a text of
+            // one line stay right: its line is the last, which is never widened.
             LayoutEngine.JustifyLines(context, layout.Leaf);
         }
 

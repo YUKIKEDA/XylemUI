@@ -448,10 +448,11 @@ public static partial class Primitive
         }
 
         // The focus came into the pager: from the keyboard, the buttons that show on the pointer show (WinUI's OnGotFocus,
-        // PipsPager.cpp lines 566 to 587).
+        // PipsPager.cpp lines 566 to 587). The window becoming active again does not come into it: the key that switched the windows
+        // (Alt+Tab) would make a pager focused by a press look entered from the keyboard.
         private void FocusIn(in FocusEvent e)
         {
-            if (tree.Focus.LastInputWasKeyboard)
+            if (tree.Focus.LastInputWasKeyboard && !e.IsWindowReturn)
             {
                 _keyboardIn.Set(true);
             }

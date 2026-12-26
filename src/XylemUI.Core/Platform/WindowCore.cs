@@ -24,12 +24,18 @@ internal sealed class WindowCore : IDisposable
     private readonly Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? _resolveLocale;
     private readonly ILauncher? _launcher;
     private IPlatformWindow? _window;
+    private FileDialogQueue? _fileDialogs;
     private GlyphAtlas? _atlas;
     private IFrameScheduler? _scheduler;
     private WindowLocale? _locale;
     private WindowAppearance? _appearance;
     private Signal<bool>? _motion;
     private ScopeHandle _rootScope;
+    private Func<Element>? _body;
+    private ScopeRef _rootParent;
+    private string _scopeName = string.Empty;
+    private int _serial;
+    private bool _firstFrameWaits;
     private bool _disposed;
 
     /// <summary>
@@ -69,6 +75,33 @@ internal sealed class WindowCore : IDisposable
     /// Occurs on the UI thread after the window closed and the root scope was disposed.
     /// </summary>
     public event EventHandler? Closed;
+
+    /// <summary>
+    /// Gets or sets the handle the app holds of the window (<see cref="AppCore.OpenWindow"/>); <see langword="null"/> while the window
+    /// opens, and for a window that belongs to no app.
+    /// </summary>
+    public WindowHandle? Handle { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the OS window closed (<see cref="WindowClosed"/>), which it can also do while it opens.
+    /// </summary>
+    public bool IsClosed { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether a request to close the window came while it opened (<see cref="CloseRequested"/>): the app asks
+    /// its handle once it has one.
+    /// </summary>
+    public bool CloseWaits { get; private set; }
+
+    /// <summary>
+    /// Takes the host's notice that the user or the OS moved the window, changed its size, or changed its state.
+    /// </summary>
+    public void PlacementChanged() => Handle?.OnPlacementChanged();
+
+    /// <summary>
+    /// Gets the window, from <see cref="Connect"/> on.
+    /// </summary>
+    public IPlatformWindow Window => _window!;
 
     /// <summary>
     /// Gets the window's tree.
@@ -143,12 +176,17 @@ internal sealed class WindowCore : IDisposable
 
         _window = window;
         _atlas = atlas;
+        _fileDialogs = new FileDialogQueue(window.FileDialogs);
         IFrameScheduler scheduler = window.FrameScheduler;
 
         // A Mica window clears with transparency, so the OS's material shows behind the tree (design §6.0.2, "色").
         Color clear = window.UsesMica ? default : background;
         Frames = new WindowFrames(Tree, RootNode, window.Target, atlas, scheduler, clear, window.TextRendering, time);
         Input = new WindowInput(Tree, Frames, window.Pointer);
+
+        // Until the window closes, a change of the OS's fonts builds its lists again, and waits for its frame before the fonts the
+        // change retired are closed (design §4.5, "退いたフォント").
+        Tree.Text?.FontChanges.Attach(Frames);
         _scheduler = scheduler;
 
         // The values now: a window shown, minimized, or activated before there were frames and input told nobody, and its later
@@ -233,58 +271,86 @@ internal sealed class WindowCore : IDisposable
         Func<Element> guarded = () => BuildRoot(root, scopeName);
         Func<Element> wrapped = wrapper is null ? guarded : () => Wrap(wrapper, guarded);
         ILauncher? launcher = _launcher;
-        Func<Element> body = launcher is null ? wrapped : () => Launcher.Current.Provide(launcher, wrapped);
+        Func<Element> launched = launcher is null ? wrapped : () => Launcher.Current.Provide(launcher, wrapped);
+
+        // The window's own dialogs: a part that reads the key opens them over this window (design §6.0.3, "持ち主").
+        FileDialogQueue? fileDialogs = _fileDialogs;
+        _body = fileDialogs is null ? launched : () => FileDialogs.Current.Provide(fileDialogs, launched);
+        _scopeName = scopeName;
+
+        // Under the app's root wherever the window was opened from: under a button's handler, the window would go when the part that
+        // has the button is made again (design §6.0.1, "Scope の持ち主とアプリの根"). A rebuild makes the root under the same scope.
+        _rootParent = AppCore.Current?.RootScope.Value ?? default;
+
+        // The root's scope is keyed by the window's serial number (design §2.13, the table of scope keys), and the window is
+        // rebuilt on a hot reload under the same number.
+        if (KeptSignals.IsActive)
+        {
+            _serial = HotReloadKeys.TakeWindowSerial();
+            HotReload.Opened(this);
+        }
+
+        // One batch around the scope: each signal the root writes would otherwise run every effect made before it, which grows
+        // with the square of the parts (Issue #1614). A root that throws has its scope disposed before the batch ends, so none of
+        // its effects runs again.
         UiTree? previous = UiTree.Current;
         UiTree.Current = Tree;
         try
         {
-            // The root's scope is keyed by the window's serial number (design §2.13, the table of scope keys).
-            if (KeptSignals.IsActive)
-            {
-                HotReloadKeys.NextIsWindow(HotReloadKeys.TakeWindowSerial());
-            }
-
-            // Under the app's root wherever the window was opened from: under a button's handler, the window would go when the part
-            // that has the button is made again (design §6.0.1, "Scope の持ち主とアプリの根").
-            // One batch around the scope: each signal the root writes would otherwise run every effect made before it, which grows
-            // with the square of the parts (Issue #1614). A root that throws has its scope disposed before the batch ends, so none of
-            // its effects runs again.
             ReactiveRuntime.Batch(() =>
-                _rootScope = Scope.CreateUnder(
-                    AppCore.Current?.RootScope.Value ?? default,
-                    () =>
-                    {
-                        Element content = locale.Provide(Tree, () =>
-                            windowAppearance.Provide(() =>
-                                WindowSurface.Current.Provide(Surface, () =>
-                                    WindowControls.Current.Provide(Controls, () => SystemMotion.IsReduced.Provide(motion, body))
-                                )
-                            )
-                        );
-                        if (!ReferenceEquals(content.Tree, Tree))
-                        {
-                            throw new InvalidOperationException("The wrapper must return a node of the window's tree.");
-                        }
-
-                        if (!Tree.Nodes.GetRef(content.Node).Parent.IsNone)
-                        {
-                            throw new InvalidOperationException("The wrapper must return a node with no parent.");
-                        }
-
-                        Tree.AppendChild(RootNode, content.Node);
-                        Tree.KeyRoot = content.Node;
-                    },
-                    scopeName
-                )
-            );
+            {
+                _rootScope = MakeRoot(out NodeHandle content);
+                Tree.AppendChild(RootNode, content);
+                Tree.KeyRoot = content;
+            });
         }
         finally
         {
             UiTree.Current = previous;
         }
 
+        if (IsClosed)
+        {
+            // The window closed inside the root function, before there was a root scope to dispose: a root function that runs a loop of
+            // its own, as a message box does, can handle the window's close.
+            DisposeRoot();
+            return;
+        }
+
         _scheduler!.CancelFrame();
+        if (WindowFrames.IsRunning || SynchronousRenderGuard.IsActive)
+        {
+            // Another window's frame runs: the frames share the work arrays of the text and of the atlas, so this window's first one
+            // comes after it, from the loop (design §6.0.1, "フレームの中の OpenWindow").
+            _firstFrameWaits = true;
+            Frames.SetSize(size, scale);
+            Frames.RequestFrame();
+            return;
+        }
+
         Frames.Resize(size, scale);
+    }
+
+    /// <summary>
+    /// Runs what the host does once the first frame is drawn, as showing the window: now, or after that frame when
+    /// <see cref="Mount"/> left it to the loop. It does nothing when the window closed while it opened.
+    /// </summary>
+    /// <param name="action">What the host does.</param>
+    public void AfterFirstFrame(Action action)
+    {
+        if (IsClosed)
+        {
+            return;
+        }
+
+        if (_firstFrameWaits)
+        {
+            Frames.AfterFrame = action;
+        }
+        else
+        {
+            action();
+        }
     }
 
     /// <summary>
@@ -356,12 +422,44 @@ internal sealed class WindowCore : IDisposable
 
     /// <summary>
     /// Tells the core that the OS window closed: the frame asked for is cancelled, the root is disposed (<see cref="DisposeRoot"/>),
-    /// and <see cref="Closed"/> is raised. The window and the atlas stay until <see cref="Dispose"/>.
+    /// and <see cref="Closed"/> is raised. The window and the atlas stay until <see cref="Dispose"/>. A second call does nothing.
     /// </summary>
     public void WindowClosed()
     {
-        Close();
-        Closed?.Invoke(this, EventArgs.Empty);
+        if (IsClosed)
+        {
+            return;
+        }
+
+        IsClosed = true;
+
+        // A cleanup that throws does not keep the window counted as open.
+        try
+        {
+            Close();
+        }
+        finally
+        {
+            Closed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>
+    /// Takes the user's request to close the window from the host (<c>WM_CLOSE</c>), which does nothing else with it when the window
+    /// belongs to an app: the app asks its handle and closes it (design §6.0.1, "OS の閉じる要求"). A request that comes while the
+    /// window opens waits until the app has the handle.
+    /// </summary>
+    /// <returns><see langword="false"/> when the window belongs to no app, as in a benchmark: the host destroys it.</returns>
+    public bool CloseRequested()
+    {
+        if (Handle is not { } handle)
+        {
+            CloseWaits = AppCore.Current is { IsOpening: true };
+            return CloseWaits;
+        }
+
+        handle.CloseByUser();
+        return true;
     }
 
     /// <summary>
@@ -375,6 +473,12 @@ internal sealed class WindowCore : IDisposable
         Tree.FrameNeeded = null;
         Input?.StopTimers();
 
+        // A window that closed is not waited for: its lists are never drawn again (design §4.5, "退いたフォント").
+        if (Frames is not null)
+        {
+            Tree.Text?.FontChanges.Detach(Frames);
+        }
+
         // The settings are the app's and outlive the window: a change after it closed reaches no tree of it.
         _settings.Changed -= _onSettingsChanged;
 
@@ -387,6 +491,9 @@ internal sealed class WindowCore : IDisposable
         }
 
         _rootScope = default;
+
+        // No frame comes to end this one: a movable content that outlived the scope that made it goes with the window that showed it.
+        Tree.SettleContents();
 
         // The tree is thrown away with its window: the images its cache kept for a later element go too (design §5.0.4, "Cache").
         Tree.CachedImages.ReleaseAll();
@@ -409,6 +516,99 @@ internal sealed class WindowCore : IDisposable
         // The window's renderer draws glyphs from the atlas: the window goes first, as the desktop window always disposed them.
         _window?.Dispose();
         _atlas?.Dispose();
+    }
+
+    /// <summary>
+    /// Makes the root again, for a hot reload (design §2.13, "どこから作り直すか"): the root function and its wrapper run in a new
+    /// root scope under the window's serial number, its node takes the old root's place, and the old root scope is disposed. The
+    /// caller runs it in a batch, outside every computation, between <see cref="HotReloadKeys.BeginRebuild"/> and
+    /// <see cref="HotReloadKeys.EndRebuild"/>.
+    /// </summary>
+    /// <remarks>
+    /// The new root is made before the old one is disposed, so that the old one's cleanup runs after the signals the new one took
+    /// from it are in the live table; the window's batch keeps the old effects from running for what the new root writes, and they
+    /// are stopped before it ends; the effects it runs at its end see the window's tree as the current one, as at Mount.
+    /// </remarks>
+    /// <returns>Whether the root was made again: a window with no root, or closed, is not.</returns>
+    internal bool RebuildRoot()
+    {
+        if (_disposed || _body is null || _rootScope.IsNone || !Scope.IsAlive(_rootScope))
+        {
+            return false;
+        }
+
+        NodeHandle old = Tree.Nodes.GetRef(RootNode).FirstChild;
+        ScopeHandle oldScope = _rootScope;
+        UiTree? previous = UiTree.Current;
+        UiTree.Current = Tree;
+        try
+        {
+            ReactiveRuntime.Batch(() =>
+            {
+                _rootScope = MakeRoot(out NodeHandle content);
+                Tree.Focus.Lose(old);
+                Tree.ReplaceChild(old, content);
+                Tree.KeyRoot = content;
+                Scope.Dispose(oldScope);
+            });
+        }
+        finally
+        {
+            UiTree.Current = previous;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Runs the frame that lays out a rebuilt root, so that a virtualized list makes its rows, and takes their signals, before
+    /// the rebuild ends. A hidden window runs none, and its lists make their rows with new signals when it shows.
+    /// </summary>
+    internal void LayOutRebuiltRoot() => Frames.RunFrame();
+
+    // Makes the root scope: the root function inside the wrapper, the launcher, the file dialogs, the surface, the controls, the
+    // appearance, and the locale; returns the node the root returned. A rebuild after a hot reload makes the same, so the rebuilt
+    // parts open their dialogs over the same window. The caller makes the tree the current one, around the batch it runs in, so
+    // that the effects the batch runs at its end see it too.
+    private ScopeHandle MakeRoot(out NodeHandle content)
+    {
+        WindowLocale locale = _locale!;
+        WindowAppearance windowAppearance = _appearance!;
+        Signal<bool> motion = _motion!;
+        Func<Element> body = _body!;
+        NodeHandle made = default;
+        if (KeptSignals.IsActive)
+        {
+            HotReloadKeys.NextIsWindow(_serial);
+        }
+
+        ScopeHandle scope = Scope.CreateUnder(
+            _rootParent,
+            () =>
+            {
+                Element element = locale.Provide(Tree, () =>
+                    windowAppearance.Provide(() =>
+                        WindowSurface.Current.Provide(Surface, () =>
+                            WindowControls.Current.Provide(Controls, () => SystemMotion.IsReduced.Provide(motion, body))
+                        )
+                    )
+                );
+                if (!ReferenceEquals(element.Tree, Tree))
+                {
+                    throw new InvalidOperationException("The wrapper must return a node of the window's tree.");
+                }
+
+                if (!Tree.Nodes.GetRef(element.Node).Parent.IsNone)
+                {
+                    throw new InvalidOperationException("The wrapper must return a node with no parent.");
+                }
+
+                made = element.Node;
+            },
+            _scopeName
+        );
+        content = made;
+        return scope;
     }
 
     // Runs the root function. One that throws, or that returns no node of the window's tree with no parent, is reported, and the error
@@ -465,6 +665,22 @@ internal sealed class WindowCore : IDisposable
     private void Close()
     {
         _scheduler?.CancelFrame();
+
+        // A dialog open over the window closes with it, and the ones waiting do not open (design §6.0.3, "持ち主の窓が閉じる時").
+        _fileDialogs?.WindowClosed();
+        if (KeptSignals.IsActive)
+        {
+            HotReload.Closed(this);
+        }
+
+        if (_window is not null)
+        {
+            // The OS's window may stay a moment longer (AppCore.CloseNow): it gives the tree nothing more, and a frame of the window
+            // that runs now presents nothing, so the window keeps its last picture.
+            _window.Detach();
+            Frames?.Close();
+        }
+
         DisposeRoot();
     }
 

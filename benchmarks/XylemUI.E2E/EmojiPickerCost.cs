@@ -36,9 +36,12 @@ internal static class EmojiPickerCost
     private const int Samples = 31;
     private static readonly string[] Letters = ["c", "a", "t"];
     private static readonly UiDispatcher Ui = new(static () => { });
+    private static Size _size = new(400, 500);
 
-    public static int Run()
+    // The size of the window and the picker is 400 x 500, or the one given.
+    public static int Run(int width, int height)
     {
+        _size = new Size(width, height);
         UiThread.Initialize();
 
         // The clock's first read runs Stopwatch's static constructor: before any counted window (.cursor/rules/bench.mdc).
@@ -106,8 +109,9 @@ internal static class EmojiPickerCost
 
     // The first show of a process, in a window that has shown a letter, as an app's: the emoji font is opened, and the atlas makes its
     // page of colors. One show for each run of the program (emoji-picker-once).
-    public static int Once()
+    public static int Once(int width, int height)
     {
+        _size = new Size(width, height);
         UiThread.Initialize();
         _ = Stopwatch.GetTimestamp();
         _ = Stopwatch.Frequency;
@@ -269,7 +273,7 @@ internal static class EmojiPickerCost
             _tree = _core.Tree;
             _core.Connect(_window, new GlyphAtlas(() => new CountedGlyphs(_glyphs)), Color.FromRgb(0xFFFFFF), _time);
             _window.Attach();
-            _core.Mount(Root, null, Os, "emoji-picker", new Size(400, 500), 1);
+            _core.Mount(Root, null, Os, "emoji-picker", _size, 1);
             _window.RootMounted();
             _core.Input.SetActive(true);
             _core.Frames.RunFrame();
@@ -490,7 +494,7 @@ internal static class EmojiPickerCost
 
         private Element Root() =>
             FluentTheme.Current.Provide(Signal.Create(FluentTheme.Create(ThemeVariant.Light, Density.Standard, null)), () =>
-                Elements.Column(Elements.Text(_before.Get), Elements.Show(_shown, () => _picker = Shown().Width(400).Height(500)))
+                Elements.Column(Elements.Text(_before.Get), Elements.Show(_shown, () => _picker = Shown().Width(_size.Width).Height(_size.Height)))
             );
 
         private Element Shown()
@@ -584,6 +588,13 @@ internal static class EmojiPickerCost
     private sealed class CountedFonts : IFontProvider, IDisposable
     {
         private readonly DirectWriteFontProvider _fonts = new();
+
+        // Its fonts never change.
+        public event Action? FontsChanged
+        {
+            add { }
+            remove { }
+        }
 
         public int Lookups { get; private set; }
 
