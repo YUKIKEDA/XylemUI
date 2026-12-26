@@ -104,8 +104,8 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     public Keymap Keymap { get; }
 
     /// <summary>
-    /// Gets the clipboard the app's text fields copy to and paste from: one in memory, empty at the start (design §4.9, "The
-    /// clipboard").
+    /// Gets the clipboard the windows provide at their roots under <see cref="XylemUI.Clipboard.Current"/>, which the text fields use
+    /// too: one in memory, empty at the start (design §4.9, "The clipboard"; §6.0, "アプリから使うクリップボード").
     /// </summary>
     public HeadlessClipboard Clipboard { get; } = new();
 

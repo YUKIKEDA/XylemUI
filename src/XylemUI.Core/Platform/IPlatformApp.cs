@@ -42,10 +42,10 @@ internal interface IPlatformApp : IDisposable
     IPlatformSettings Settings { get; }
 
     /// <summary>
-    /// Gets the OS's clipboard as plain text (design §4.9, "The clipboard"). The OS has one, so the app tier has it, and a window that
+    /// Gets the OS's clipboard, which every window provides under <see cref="XylemUI.Clipboard.Current"/> (design §4.9, "The clipboard"). The OS has one, so the app tier has it, and a window that
     /// closes does not take it away: on Windows its owner is a message-only window of the host (design §6.0).
     /// </summary>
-    IClipboardBackend Clipboard { get; }
+    IClipboard Clipboard { get; }
 
     /// <summary>
     /// Returns the character a key types in the keyboard layout now, without Shift (design §7, "名前の無いキー"): what the menus show

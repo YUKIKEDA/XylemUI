@@ -51,7 +51,8 @@ internal sealed class WindowCore : IDisposable
     /// </summary>
     /// <param name="text">The text tools of the UI thread; <see langword="null"/> for a tree that holds no text.</param>
     /// <param name="settings">The OS's settings of the app tier.</param>
-    /// <param name="clipboard">The clipboard the text fields copy to and paste from; <see langword="null"/> for none.</param>
+    /// <param name="clipboard">The clipboard the root provides under <see cref="Clipboard.Current"/> (design §6.0, "アプリから使うクリップボード");
+    /// <see langword="null"/> for a tree that provides none, where the text fields copy and paste nothing.</param>
     /// <param name="launcher">The launcher the root provides under <see cref="Launcher.Current"/> (design §6.0, "URI を開く口");
     /// <see langword="null"/> for a tree that provides none, as the benchmarks' trees.</param>
     /// <param name="supportedLocales">The tables of the locales the app supports; <see langword="null"/> for none.</param>
@@ -60,7 +61,7 @@ internal sealed class WindowCore : IDisposable
     public WindowCore(
         TextContext? text,
         IPlatformSettings settings,
-        IClipboardBackend? clipboard,
+        IClipboard? clipboard,
         ILauncher? launcher,
         IReadOnlyList<LocaleData>? supportedLocales,
         Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? resolveLocale
@@ -75,7 +76,8 @@ internal sealed class WindowCore : IDisposable
         _resolveLocale = resolveLocale;
         _launcher = launcher;
         Announcer = new WindowAnnouncer(this);
-        Tree = new UiTree(text) { Clipboard = clipboard };
+        Tree = new UiTree(text);
+        _clipboard = clipboard;
         RootNode = Tree.CreateNode(new LayoutStyle());
         Tree.WindowRoot = RootNode;
     }
@@ -294,10 +296,12 @@ internal sealed class WindowCore : IDisposable
         Func<Element> wrapped = wrapper is null ? guarded : () => Wrap(wrapper, guarded);
         ILauncher? launcher = _launcher;
         Func<Element> launched = launcher is null ? wrapped : () => Launcher.Current.Provide(launcher, wrapped);
+        IClipboard? clipboard = _clipboard;
+        Func<Element> copied = clipboard is null ? launched : () => Clipboard.Current.Provide(clipboard, launched);
 
         // The window's own dialogs: a part that reads the key opens them over this window (design §6.0.3, "持ち主").
         FileDialogQueue? fileDialogs = _fileDialogs;
-        Func<Element> dialogs = fileDialogs is null ? launched : () => FileDialogs.Current.Provide(fileDialogs, launched);
+        Func<Element> dialogs = fileDialogs is null ? copied : () => FileDialogs.Current.Provide(fileDialogs, copied);
         _body = () => XylemUI.Announcer.Current.Provide(Announcer, dialogs);
         _scopeName = scopeName;
 

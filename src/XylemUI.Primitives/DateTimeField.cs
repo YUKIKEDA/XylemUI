@@ -77,6 +77,7 @@ public static partial class Primitive
         private readonly DateTimeFieldOptions _options;
         private readonly Signal<DateInputProblem?> _problem;
         private UiTree _tree = null!;
+        private IClipboard? _clipboard;
         private IReadOnlySignal<LocaleData> _locale = null!;
         private IReadOnlySignal<PrimitiveStrings> _strings = null!;
         private IReadOnlySignal<bool>? _use24;
@@ -137,6 +138,7 @@ public static partial class Primitive
             );
             Element row = Row();
             _tree = row.Tree!;
+            _ = Clipboard.Current.TryUseInside(out _clipboard);
             _root = row.Node;
             row = row.For(key, static k => k, k => Fields(k.Get()));
 
@@ -527,7 +529,7 @@ public static partial class Primitive
         // is Unreadable (design §13.1, "文字の解析の使い所").
         private void Paste(Side side)
         {
-            if (_tree.Clipboard?.GetText() is not { Length: > 0 } text)
+            if (_clipboard?.GetText() is not { Length: > 0 } text)
             {
                 return;
             }
@@ -566,7 +568,7 @@ public static partial class Primitive
             }
 
             string text = _mode == SegmentedFieldMode.Time ? side.Format!.Of(TimeOnly.FromDateTime(value)).ToString() : side.Format!.Format(value);
-            _ = _tree.Clipboard?.SetText(text);
+            _ = _clipboard?.SetText(text);
         }
 
         /// <summary>

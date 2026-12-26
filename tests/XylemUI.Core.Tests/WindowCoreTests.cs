@@ -194,31 +194,89 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// The clipboard given to the core is the one its tree's text fields copy to and paste from (design §6.0, "Headless"); a core
-    /// without the app tier's settings is refused.
+    /// The core needs the OS's settings.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A clipboard and settings.
+    /// - No settings.
     ///
     /// Steps:
-    /// - Make a core with them. Make a core with no settings.
+    /// - Make a core.
     ///
     /// Expected:
-    /// - The first tree's clipboard is that clipboard. The second throws <see cref="ArgumentNullException"/> for the settings.
+    /// - It throws <see cref="ArgumentNullException"/> for the settings.
     /// </remarks>
     [Fact]
-    public void Constructor_GivesTheTreeTheClipboard_AndNeedsTheSettings() =>
+    public void Constructor_NeedsTheSettings() =>
         ui.Invoke(() =>
         {
-            var clipboard = new NoClipboard();
+            ArgumentNullException thrown = Assert.Throws<ArgumentNullException>(() => new WindowCore(null, null!, null, null, null, null));
 
-            var core = new WindowCore(null, new FakeSettings(), clipboard, null, null, null);
-            ArgumentNullException thrown = Assert.Throws<ArgumentNullException>(() => new WindowCore(null, null!, clipboard, null, null, null));
-
-            Assert.Same(clipboard, core.Tree.Clipboard);
             Assert.Equal("settings", thrown.ParamName);
-            core.Dispose();
+        });
+
+    /// <summary>
+    /// The core provides the clipboard it was given at the root, under <see cref="Clipboard.Current"/>, around the root wrapper too;
+    /// a core given none provides none (design §6.0, "アプリから使うクリップボード").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A connected core given a clipboard, and one given none.
+    ///
+    /// Steps:
+    /// - Mount the first with a root wrapper and a root function that each look the key up; mount the second with a root function
+    ///   that tries to.
+    ///
+    /// Expected:
+    /// - The wrapper and the root function of the first find the clipboard given; the second finds none.
+    /// </remarks>
+    [Fact]
+    public void Mount_ProvidesTheClipboardGiven_AndNoneWithoutOne() =>
+        ui.Invoke(() =>
+        {
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            var clipboard = new NoClipboard();
+            (WindowCore core, _) = Connected(atlas, clipboard: clipboard);
+            using var bareAtlas = new GlyphAtlas(new NoGlyphs());
+            (WindowCore bare, _) = Connected(bareAtlas);
+            IClipboard? inWrapper = null;
+            IClipboard? inRoot = null;
+            bool found = true;
+
+            core.Mount(
+                () =>
+                {
+                    inRoot = Clipboard.Current.Use();
+                    return Box();
+                },
+                root =>
+                {
+                    inWrapper = Clipboard.Current.Use();
+                    return root();
+                },
+                default,
+                "WindowCoreTests",
+                new Size(200, 100),
+                1
+            );
+            bare.Mount(
+                () =>
+                {
+                    found = Clipboard.Current.TryUse(out _);
+                    return Box();
+                },
+                null,
+                default,
+                "WindowCoreTests",
+                new Size(200, 100),
+                1
+            );
+
+            Assert.Same(clipboard, inWrapper);
+            Assert.Same(clipboard, inRoot);
+            Assert.False(found);
+            core.DisposeRoot();
+            bare.DisposeRoot();
         });
 
     /// <summary>
@@ -1902,10 +1960,11 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         FakeSettings? settings = null,
         IReadOnlyList<LocaleData>? supported = null,
         Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? resolve = null,
-        ILauncher? launcher = null
+        ILauncher? launcher = null,
+        IClipboard? clipboard = null
     )
     {
-        var core = new WindowCore(null, settings ?? new FakeSettings(), null, launcher, supported, resolve);
+        var core = new WindowCore(null, settings ?? new FakeSettings(), clipboard, launcher, supported, resolve);
         var window = new FakeWindow();
         core.Connect(window, atlas, Gray);
         return (core, window);
@@ -2109,7 +2168,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         public Task<bool> RevealPathAsync(string path) => Task.FromResult(false);
     }
 
-    private sealed class NoClipboard : IClipboardBackend
+    private sealed class NoClipboard : IClipboard
     {
         public string? GetText() => null;
 
