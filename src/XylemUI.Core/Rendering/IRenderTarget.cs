@@ -34,6 +34,13 @@ internal interface IRenderTarget
     void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
     /// <summary>
+    /// Gets what copies the apps' pictures for this renderer's adapter (design §5.0.5), one that is there already or a new one. Only
+    /// an <see cref="ExternalSurface"/> asks for it, with its gate held, and the one that asked counts itself in at once. A target
+    /// that draws nothing has the host that copies nothing, and one whose device is lost has none (<see langword="null"/>).
+    /// </summary>
+    SurfaceHost? SurfaceHost => NoSurfaceHost.Instance;
+
+    /// <summary>
     /// Copies what <see cref="Draw"/> drew last into memory and waits for it: called after it and before <see cref="Present"/>, for
     /// the developer tools' screenshot (design §12.6). A target that draws nothing, as the tests' doubles, has nothing to copy.
     /// </summary>
