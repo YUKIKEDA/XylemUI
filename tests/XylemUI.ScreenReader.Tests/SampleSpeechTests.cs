@@ -2305,6 +2305,76 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// A search field with no label, named and described only by the app's accessibility information on the box the part returns, is
+    /// read with that name and description (Issue #1952, design §4.4.1, "枠に付けた情報"): the box has no role, and its field takes
+    /// them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: after the auto-complete field "Search", the empty search field the app names "Fruit search" and describes
+    ///   "Type the start of a fruit" with <c>Accessible</c> on the box <c>SearchField</c> returns, which holds the field and its
+    ///   clear button.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab twelve times, past Search, to the search field.
+    ///
+    /// Expected:
+    /// - One utterance holds both "Fruit search" and "Type the start of a fruit": NVDA reads an edit's name and its description
+    ///   together when the focus comes to it.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_ASearchFieldNamedOnItsBox_IsReadWithTheNameAndTheDescription(string locale)
+    {
+        var keys = new KeySteps();
+        int search = keys.Add("tab", 12);
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        AssertSaidWith(log, search, "Fruit search", "Type the start of a fruit");
+    }
+
+    /// <summary>
+    /// A range of dates with no label, named and described only by the app's accessibility information on the box the part returns,
+    /// is read with that name when the focus enters its start field: the name goes to the group of its two fields, not to the start
+    /// field (Issue #1952, design §4.4.1, "枠に付けた情報", the owner's decision on PR #2045).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: after the search field "Fruit search", the empty range of dates the app names "Trip dates" and describes
+    ///   "The first and the last day" with <c>Accessible</c> on the box <c>CalendarDatePicker</c> returns, which holds the two fields
+    ///   and the button that opens the calendar.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab thirteen times, past the search field, to the start field of the range.
+    ///
+    /// Expected:
+    /// - An utterance after the step holds "Trip dates": NVDA reads the name of a group the focus enters.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_ARangeOfDatesNamedOnItsBox_IsReadWithTheGroupsName(string locale)
+    {
+        var keys = new KeySteps();
+        int start = keys.Add("tab", 13);
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        if (!log[start].Any(said => said.Contains("Trip dates", StringComparison.Ordinal)))
+        {
+            log.Fail($"After step {start}, NVDA said nothing with \"Trip dates\".");
+        }
+    }
+
+    /// <summary>
     /// Row B2b's color picker is read part by part: the area with the color's name and its numbers, each slider with its name and its
     /// number, the select of the color model, the hex field, and the number fields.
     /// </summary>

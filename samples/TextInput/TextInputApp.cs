@@ -13,7 +13,9 @@ namespace TextInput;
 /// selects of row B2b that search a tree, whose text for a search with no match is read as it appears (Issue #1742), and two
 /// auto-complete fields of fruits, whose "No results found" is read as it appears and whose loading row is not (Issue #1776): Fruit
 /// never loads, and Food always does; and an auto-complete field that selects no first candidate (Issue #1975), Search, whose
-/// candidates are read only once an arrow key selects one. The fields are plain boxes: the parts have no look of their own.
+/// candidates are read only once an arrow key selects one. Last of all, a search field and a range of dates with no label, each
+/// named and described only by the app's accessibility information on the box the part returns (Issue #1952). The fields are plain
+/// boxes: the parts have no look of their own.
 /// </summary>
 public static class TextInputApp
 {
@@ -24,7 +26,7 @@ public static class TextInputApp
     private static readonly Place[] Places = [new("Japan", [new("Tokyo", []), new("Osaka", [])]), new("France", [new("Paris", [])])];
 
     /// <summary>
-    /// Makes the root: the line of the values, then the ten fields, each with its label.
+    /// Makes the root: the line of the values, then the ten fields, each with its label, and the search field and the range of dates.
     /// </summary>
     /// <returns>The column.</returns>
     public static Element Root()
@@ -40,6 +42,8 @@ public static class TextInputApp
         var fruit = Signal.Create(string.Empty);
         var food = Signal.Create(string.Empty);
         var search = Signal.Create(string.Empty);
+        var fruitSearch = Signal.Create(string.Empty);
+        var dates = Signal.Create<DateRange?>(null);
 
         return Column(
                 Text(
@@ -98,7 +102,11 @@ public static class TextInputApp
                 ),
                 Field(Text("Fruit"), () => Framed(FruitField(fruit, null))),
                 Field(Text("Food"), () => Framed(FruitField(food, Signal.Create(true)))),
-                Field(Text("Search"), () => Framed(FruitField(search, null, selectsFirst: false)))
+                Field(Text("Search"), () => Framed(FruitField(search, null, selectsFirst: false))),
+                Framed(SearchField(fruitSearch))
+                    .Accessible(new AccessibilityInfo { Name = "Fruit search", Description = "Type the start of a fruit" }),
+                CalendarDatePicker(dates, new CalendarDatePickerOptions { Field = Framed })
+                    .Accessible(new AccessibilityInfo { Name = "Trip dates", Description = "The first and the last day" })
             )
             .Padding(24)
             .Gap(12)
