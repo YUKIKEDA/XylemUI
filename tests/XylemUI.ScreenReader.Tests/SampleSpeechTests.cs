@@ -1586,8 +1586,8 @@ public sealed class SampleSpeechTests
         log.AssertSaid(
             drag,
             wait,
-            "Review、10時00分～11時00分、Work、繰り返し 1の2",
-            "Review, 10:00\u2009–\u200911:00\u202fAM, Work, Repeats 1 of 2"
+            "Review、10時00分～11時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
+            "Review, 10:00\u2009–\u200911:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
         );
         log.AssertNotSaid(drag, log.InLocale("9時30分～", "9:30\u2009–"));
     }

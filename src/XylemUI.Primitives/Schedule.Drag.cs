@@ -21,6 +21,10 @@ public static partial class Primitive
 
         private const float DraggedOpacity = 0.4f;
 
+        // How long a pointer stands at the left or the right edge before the schedule turns to the days before or after, and again
+        // while it stays (design §13.1, "予定表", "ドラッグ").
+        private static readonly TimeSpan TurnDelay = TimeSpan.FromSeconds(1);
+
         private readonly ScrollState _scroll = new();
         private readonly Signal<bool> _dragging = Signal.Create(false);
         private readonly Signal<bool> _refused = Signal.Create(false);
@@ -49,6 +53,14 @@ public static partial class Primitive
         private WindowInput? _input;
         private DragScroller? _scroller;
         private AppointmentChange<TKey>? _landed;
+
+        // The wait at an edge that turns to other days: -1 at the left, 1 at the right, 0 elsewhere. Then whether the days shown are to
+        // change by it, whether the app has given the appointment since they did, and whether the slot holds the focus for it.
+        private ITimer? _turnTimer;
+        private int _turn;
+        private bool _turned;
+        private bool _given;
+        private bool _slotForDrag;
 
         // The days shown when the layout was last read.
         private IReadOnlyList<DateOnly>? _shown;
@@ -81,7 +93,13 @@ public static partial class Primitive
                 });
             }
 
-            Scope.OnCleanup(StopScroller);
+            Scope.OnCleanup(() =>
+            {
+                StopScroller();
+                _turn = 0;
+                _turnTimer?.Dispose();
+                _turnTimer = null;
+            });
             return root.On(PointerEventKind.Down, EventPhase.Bubble, Down)
                 .On(PointerEventKind.Move, EventPhase.Bubble, Moved)
                 .On(PointerEventKind.Up, EventPhase.Bubble, Up)
@@ -328,7 +346,7 @@ public static partial class Primitive
 
         private void Arm(in PointerEvent e, in ScheduleSegment<TKey> at, ScheduleGrip grip)
         {
-            _armed = true;
+            (_armed, _given, _turned, _slotForDrag) = (true, true, false, false);
             _grip = grip;
             _before = at.Appointment;
             _pressedAt = e.Position;
@@ -474,6 +492,90 @@ public static partial class Primitive
                 _scroller ??= new DragScroller(this);
                 _tree.Animations.Add(_scroller);
             }
+
+            WaitToTurn(_dragging.Peek() ? TurnAt() : 0);
+        }
+
+        // The edge that the pointer is at, in the room inside it or past it. A press there counts only once the pointer has moved that
+        // way by the OS's drag size.
+        private int TurnAt()
+        {
+            Rect days = _input!.Frames.WindowBox(_days);
+            float moved = (_pointer.X - _pressedAt.X) * _input.Frames.Scale;
+            float least = _tree.TextEditing.DragWidth;
+            return _pointer.X < days.X + DragScrollMax && moved < -least ? -1
+                : _pointer.X >= days.X + days.Width - DragScrollMax && moved > least ? 1
+                : 0;
+        }
+
+        // Starts the wait when the pointer comes to an edge, and ends it when it leaves.
+        private void WaitToTurn(int turn)
+        {
+            if (turn == _turn || _ui is null)
+            {
+                return;
+            }
+
+            _turn = turn;
+            if (_turnTimer is null)
+            {
+                _turnTimer = _tree.Time.CreateTimer(
+                    static state => ((ScheduleState<TKey>)state!).TurnTick(),
+                    this,
+                    TurnDelay,
+                    Timeout.InfiniteTimeSpan
+                );
+                return;
+            }
+
+            _ = _turnTimer.Change(turn == 0 ? Timeout.InfiniteTimeSpan : TurnDelay, Timeout.InfiniteTimeSpan);
+        }
+
+        // The timer may fire on another thread: its work runs on the UI thread.
+        private void TurnTick()
+        {
+            if (SynchronizationContext.Current != _ui)
+            {
+                _ui!.Post(static state => ((ScheduleState<TKey>)state!).Turn(), this);
+                return;
+            }
+
+            Turn();
+        }
+
+        // Shows the days before or after, as Page Up and Page Down, and waits again. The drag goes on from FollowDays.
+        private void Turn()
+        {
+            // A tick posted before the pointer left the edge finds nothing to wait for.
+            if (_turn == 0)
+            {
+                return;
+            }
+
+            int days = _turn * _view.Peek().Step;
+            DateOnly date = ScheduleDate(_date.Peek(), days);
+            if (date == _date.Peek())
+            {
+                return;
+            }
+
+            // The box that has the focus goes with its days, and Escape needs a focus in the schedule: the slot takes it, at the target
+            // or the nearest place that shows whole, so that the hours do not scroll to it.
+            if (_boxes.ContainsKey(_tree.Focus.Focused))
+            {
+                _slotForDrag = true;
+                _slotDate.Set(ScheduleDate(_to.Date, days));
+                float height = _options.HourHeight * _options.SlotMinutes / 60;
+                float top = _scroll.OffsetValue.Y;
+                int first = (int)MathF.Ceiling(top / height);
+                int last = (int)((top + _tree.WindowBoxOf(_body).Height) / height) - 1;
+                _slotIndex.Set(Math.Clamp(_to.IsDay ? first : _to.Minute / _options.SlotMinutes, first, Math.Max(first, last)));
+                _ = _tree.Focus.Focus(_slot);
+            }
+
+            _turned = true;
+            _ = _turnTimer!.Change(TurnDelay, Timeout.InfiniteTimeSpan);
+            _date.Set(date);
         }
 
         // Puts the target's boxes where the schedule would show the appointment.
@@ -611,19 +713,25 @@ public static partial class Primitive
             }
 
             _landed = change;
-            FocusAppointment(change.Before.Key);
+            if (!_slotForDrag)
+            {
+                FocusAppointment(change.Before.Key);
+            }
+
             _landing.Set(_landing.Peek() + 1);
         }
 
-        // Shows why the app refused, next to the appointment, which stays where it was.
+        // Shows why the app refused, next to the appointment, which stays where it was, or where the drag ended when the days shown do not
+        // have it.
         private void ShowReason(TKey key, string reason)
         {
+            Rect root = _tree.WindowBoxOf(_root);
+            var box = new Rect(Math.Clamp(_pointer.X, root.X, root.X + root.Width), Math.Clamp(_pointer.Y, root.Y, root.Y + root.Height), 0, 0);
             foreach ((NodeHandle node, ScheduleSegment<TKey> at) in _boxes)
             {
                 if (Keys.Equals(at.Appointment.Key, key))
                 {
-                    Rect root = _tree.WindowBoxOf(_root);
-                    Rect box = _tree.WindowBoxOf(node);
+                    box = _tree.WindowBoxOf(node);
                     if (!IsInRow(at))
                     {
                         // The part of it that shows: the drag may have scrolled it away.
@@ -632,18 +740,19 @@ public static partial class Primitive
                         box = box with { Y = top, Height = Math.Clamp(box.Y + box.Height, top, body.Y + body.Height) - top };
                     }
 
-                    var inset = new EdgeInsets<LengthPercentageAuto>(
-                        LengthPercentageAuto.Px(box.X - root.X),
-                        LengthPercentageAuto.Px(box.Y - root.Y),
-                        LengthPercentageAuto.Auto,
-                        LengthPercentageAuto.Auto
-                    );
-                    SetPlace(_reasonAnchor, inset, Length.Px(box.Width), Length.Px(box.Height));
-                    _reason.Set(reason);
-                    _reasonOpen.Set(true);
-                    return;
+                    break;
                 }
             }
+
+            var inset = new EdgeInsets<LengthPercentageAuto>(
+                LengthPercentageAuto.Px(box.X - root.X),
+                LengthPercentageAuto.Px(box.Y - root.Y),
+                LengthPercentageAuto.Auto,
+                LengthPercentageAuto.Auto
+            );
+            SetPlace(_reasonAnchor, inset, Length.Px(box.Width), Length.Px(box.Height));
+            _reason.Set(reason);
+            _reasonOpen.Set(true);
         }
 
         // The node the reason's popup opens against, over the appointment refused. The popup leaves the focus where it is.
@@ -691,6 +800,12 @@ public static partial class Primitive
         private void FocusLanded()
         {
             _ = _boxed.Get();
+            if (_dragging.Peek())
+            {
+                // The boxes that other days made.
+                MarkDragged(DraggedOpacity);
+            }
+
             if (_landed is not { } landed)
             {
                 return;
@@ -704,7 +819,7 @@ public static partial class Primitive
                 _tree.RenewAccessibility(focused);
                 _selected.Set(at.Appointment);
             }
-            else if (!_tree.Nodes.IsAlive(focused))
+            else if (!_tree.Nodes.IsAlive(focused) || (_slotForDrag && focused == _slot))
             {
                 FocusAppointment(landed.Before.Key);
             }
@@ -730,8 +845,9 @@ public static partial class Primitive
             _ = _tree.Focus.Focus(first);
         }
 
-        // The drag ends with no change when the days change or when the app no longer gives its appointment; when the app gives it with
-        // other times, the drag goes on from them.
+        // The drag ends with no change when the days change other than by its own wait at an edge, or when the app no longer gives its
+        // appointment; when the app gives it with other times, the drag goes on from them. Other days have the appointment no more, or
+        // later, when the app reads them only then: that ends nothing.
         private void FollowDays()
         {
             ScheduleLayout<TKey> layout = _layout.Get();
@@ -745,16 +861,24 @@ public static partial class Primitive
             _shown = layout.Dates;
             Appointment<TKey>? now = InLayout(layout, _before!.Key);
 
-            if (!sameDays || now is null || now.ReadOnly)
+            bool turned = !sameDays && _turned;
+            if (turned)
+            {
+                (_turned, _given) = (false, false);
+            }
+
+            if ((!sameDays && !turned) || (now is null ? _given : now.ReadOnly))
             {
                 CancelDrag();
                 return;
             }
 
-            _before = now;
+            _given |= now is not null;
+            _before = now ?? _before;
             if (_dragging.Peek())
             {
                 MarkDragged(DraggedOpacity);
+                _boxed.Set(_boxed.Peek() + 1);
                 _to = default;
                 Follow();
             }
@@ -793,6 +917,7 @@ public static partial class Primitive
         private void EndDrag()
         {
             StopScroller();
+            WaitToTurn(0);
             if (_dragging.Peek())
             {
                 MarkDragged(1);
