@@ -256,17 +256,15 @@ public static partial class Fluent
                 bool contrast = t.Variant == ThemeVariant.HighContrast;
                 bool selected = look.IsSelected.Get();
                 Color color = appointment.Get().Category?.Color ?? c.ColorBrandBackground;
-                bool filled = selected && !contrast;
-                float edge = selected && contrast ? 2 : 1;
-                Color text = filled ? TextOn(color) : c.ColorNeutralForeground1;
-                _ = dot.Background(filled || contrast ? text : color);
+                (_, Color ground, Color text) = ColorsOf(t, color, selected);
+                _ = dot.Background(selected || contrast ? text : color);
                 _ = Set(face, t.Typography.Caption1)
                     .Foreground(text)
-                    .Background(filled ? color : default)
+                    .Background(selected ? ground : default)
                     .CornerRadius(t.Radii.BorderRadiusMedium)
-                    .Border(edge, selected && contrast ? c.ColorCompoundBrandStroke : default)
+                    .Border(1, default(Color))
                     .Gap(t.Spacing.SpacingHorizontalXS)
-                    .Padding(t.Spacing.SpacingHorizontalXS + 1 - edge, 0);
+                    .Padding(t.Spacing.SpacingHorizontalXS, 0);
                 _ = title.FontWeight(selected ? t.Typography.Caption1Strong.Weight : t.Typography.Caption1.Weight);
                 _ = box.Padding(0, 0, Space, Space);
             });
@@ -345,24 +343,16 @@ public static partial class Fluent
             {
                 FluentTheme t = _theme.Get();
                 FluentColors c = t.Colors;
-                bool contrast = t.Variant == ThemeVariant.HighContrast;
                 bool selected = look.IsSelected.Get();
                 Color color = appointment.Get().Category?.Color ?? c.ColorBrandBackground;
-                Color line = contrast ? c.ColorNeutralForeground1 : color;
-                bool filled = selected && !contrast;
-                float edge = selected && contrast ? 2 : 1;
-                float room = look.InMonth ? 0 : 2 - edge;
+                (Color line, Color ground, Color text) = ColorsOf(t, color, selected);
                 float start = look.ContinuesBefore.Get() && look.InAllDayRow ? 1 : Edge;
                 _ = Set(face, t.Typography.Caption1)
-                    .Foreground(filled ? TextOn(color) : c.ColorNeutralForeground1)
-                    .Background(
-                        filled ? color
-                        : contrast ? c.ColorNeutralBackground1
-                        : Tint(color, c.ColorNeutralBackground1, t.Variant == ThemeVariant.Dark ? DarkTint : LightTint)
-                    )
+                    .Foreground(text)
+                    .Background(ground)
                     .CornerRadius(t.Radii.BorderRadiusMedium)
-                    .Border(new BorderWidths(Math.Max(start, edge), edge, edge, edge), selected && contrast ? c.ColorCompoundBrandStroke : line)
-                    .Padding(t.Spacing.SpacingHorizontalXS, room, t.Spacing.SpacingHorizontalXS + 1 - edge, room);
+                    .Border(new BorderWidths(start, 1, 1, 1), line)
+                    .Padding(t.Spacing.SpacingHorizontalXS, look.InMonth ? 0 : 1);
                 _ = title.FontWeight(selected ? t.Typography.Caption1Strong.Weight : t.Typography.Caption1.Weight);
                 _ = box.Padding(0, 0, Space, Space);
             });
@@ -378,6 +368,24 @@ public static partial class Fluent
                 : look.ContinuesAfter.Get() ? TimeSpan.FromDays(1) - appointment.Start.TimeOfDay
                 : appointment.End - appointment.Start;
             return (float)shown.TotalHours;
+        }
+
+        // The colors of an appointment's line, ground, and text. In high contrast a category has no color of its own: Highlight and
+        // HighlightText are the selected one's, as WinUI's list has them (ListViewItem_themeresources.xaml line 85).
+        private static (Color Line, Color Ground, Color Text) ColorsOf(FluentTheme theme, Color category, bool selected)
+        {
+            FluentColors c = theme.Colors;
+            return (theme.Variant == ThemeVariant.HighContrast, selected) switch
+            {
+                (true, true) => (c.ColorBrandBackgroundHover, c.ColorBrandBackgroundHover, c.ColorNeutralForeground1Hover),
+                (true, false) => (c.ColorNeutralForeground1, c.ColorNeutralBackground1, c.ColorNeutralForeground1),
+                (false, true) => (category, category, TextOn(category)),
+                (false, false) => (
+                    category,
+                    Tint(category, c.ColorNeutralBackground1, theme.Variant == ThemeVariant.Dark ? DarkTint : LightTint),
+                    c.ColorNeutralForeground1
+                ),
+            };
         }
 
         private static Color Tint(Color color, Color ground, float part)
