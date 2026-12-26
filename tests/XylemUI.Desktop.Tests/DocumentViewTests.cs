@@ -2,6 +2,7 @@ using System.Numerics;
 using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
+using XylemUI.Text;
 using static XylemUI.Primitives.Primitive;
 
 namespace XylemUI.Desktop.Tests;
@@ -63,9 +64,11 @@ public sealed class DocumentViewTests
     /// - Settle; read the accessibility tree.
     ///
     /// Expected:
-    /// - One Document; a Heading "Title" of level 2; Paragraphs "Plain bold" and "quoted"; two Lists, whose ListItems are at 1 and
-    ///   2 of 2; no Text "3." or "4."; a CheckBox checked and one unchecked, both read-only; a Code; a Table of 2 rows and 2
-    ///   columns, its Rows at 1 and 2, ColumnHeaders "A" and "B" at columns 1 and 2, Cells "1" and "2"; a Separator.
+    /// - One Document; a Heading "Title" of level 2; Paragraphs, each a node over its own Text, "Plain bold", "three", "four",
+    ///   "done", "todo", and "quoted", the Texts "Plain bold" and "quoted" among them; two Lists, whose ListItems, the only ones of
+    ///   the tree (the view's rows are none), are at 1 and 2 of 2; no Text "3." or "4."; a CheckBox checked and one unchecked, both
+    ///   read-only; a Code; a Table of 2 rows and 2 columns, its Rows at 1 and 2, ColumnHeaders "A" and "B" at columns 1 and 2,
+    ///   Cells "1" and "2"; a Separator.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -95,8 +98,12 @@ public sealed class DocumentViewTests
 
         _ = Assert.Single(app.FindByRole(SemanticsRole.Document));
         Assert.Equal(2, app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Heading, "Title"))).Level);
-        _ = Assert.Single(app.FindByRole(SemanticsRole.Paragraph, "Plain bold"));
-        _ = Assert.Single(app.FindByRole(SemanticsRole.Paragraph, "quoted"));
+        Assert.Equal(
+            ["Plain bold", "three", "four", "done", "todo", "quoted"],
+            app.FindByRole(SemanticsRole.Paragraph).Select(p => TextUnder(app, p))
+        );
+        _ = Assert.Single(app.FindByRole(SemanticsRole.Text, "Plain bold"));
+        _ = Assert.Single(app.FindByRole(SemanticsRole.Text, "quoted"));
         Assert.Equal(2, app.FindByRole(SemanticsRole.List).Count);
         (int, int)[] items = [.. app.FindByRole(SemanticsRole.ListItem).Select(e => Place(app.AccessibilityOf(e)))];
         Assert.Equal([(1, 2), (2, 2), (1, 2), (2, 2)], items);
@@ -115,6 +122,130 @@ public sealed class DocumentViewTests
         Assert.Equal(["A", "B"], app.FindByRole(SemanticsRole.ColumnHeader).Select(e => app.AccessibilityOf(e).Name));
         Assert.Equal(["1", "2"], app.FindByRole(SemanticsRole.Cell).Select(e => app.AccessibilityOf(e).Name));
         _ = Assert.Single(app.FindByRole(SemanticsRole.Separator));
+    }
+
+    /// <summary>
+    /// The view shows each mark of a run in its style, an image as its alternative text, a table's cells in their column's
+    /// alignment, and a list's items after their numbers from the list's start or after bullets (design §13.1, "文書の形": "範囲ごと
+    /// の印", "文書の表示", and "画像": "null か、返らない時は、代わりの文字を出す").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A look whose code is in the family "Consolas". A document of a paragraph "B I S U C ￼." with a strong run at 0, an
+    ///   emphasized run at 2, a struck run at 4, an underlined run at 6, a strong run of code at 8, and an image "cat.png" with the
+    ///   alternative "a cat" at 10, then " O K" with a strong run at 13 whose own style is red on yellow, 20 in size, in "Arial",
+    ///   and a code run at 15 whose own family is "Georgia"; given through the options. A table of three columns aligned to the start, the end, and the center, with a header row and a
+    ///   row; a list from 3 of two items; a list of bullets of two items. Its view 600 × 500.
+    ///
+    /// Steps:
+    /// - Settle; read the paragraph's text leaf, the alignments of the cells' leaves, and the first text under each list item.
+    ///
+    /// Expected:
+    /// - The paragraph reads "B I S U C a cat. O K". At 0 the font is bold; at 1 no run sets a font; at 2 it is italic; at 4 the
+    ///   line goes through; at 6 it goes under; at 8 the family is "Consolas" and the weight bold; at 17 the family is "Arial", the
+    ///   weight bold, the size 20, the color red, and the background yellow; at 19 the family is "Georgia"; the leaf's accessible
+    ///   text is the same. The cells of both rows are aligned to the start, the end, and the center. The items read "3.", "4.", "•", "•".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Marks_Images_Alignments_AndNumbers_AreShown()
+    {
+        var code = new FontRequest("Consolas", FontWeight.Normal, FontSlant.Normal, FontStretch.Normal);
+        DocumentLook look = DocumentLook.Plain with { Code = new SpanStyle(Font: code) };
+        var text = new InlineText(
+            "B I S U C \uFFFC. O K",
+            new InlineRun(0, 1, InlineMarks.Strong),
+            new InlineRun(2, 1, InlineMarks.Emphasis),
+            new InlineRun(4, 1, InlineMarks.Strikethrough),
+            new InlineRun(6, 1, InlineMarks.Underline),
+            new InlineRun(8, 1, InlineMarks.Code | InlineMarks.Strong),
+            new InlineRun(10, 1, InlineMarks.None, Image: new InlineImage("cat.png", "a cat")),
+            new InlineRun(13, 1, InlineMarks.Strong, Style: new InlineStyle(Red, Yellow, 20, "Arial")),
+            new InlineRun(15, 1, InlineMarks.Code, Style: new InlineStyle(FontFamily: "Georgia"))
+        );
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            DocumentView(
+                    new Document(
+                        new ParagraphBlock(text),
+                        new TableBlock(
+                            [TextAlignment.Start, TextAlignment.End, TextAlignment.Center],
+                            new TableBlockRow(Cell("A"), Cell("B"), Cell("C")),
+                            new TableBlockRow(Cell("1"), Cell("2"), Cell("3"))
+                        ),
+                        new ListBlock(3, Item(null, "three"), Item(null, "four")),
+                        new ListBlock(null, Item(null, "one"), Item(null, "two"))
+                    ),
+                    new DocumentViewOptions { Look = look }
+                )
+                .Width(600)
+                .Height(500)
+        );
+        _ = app.PumpAndSettle();
+
+        TextLeaf leaf = FirstLeaf(app, app.FindByRole(SemanticsRole.Paragraph)[0].Node)!;
+        Assert.Equal("B I S U C a cat. O K", leaf.Text.ToString());
+        Assert.Equal(FontWeight.Bold, FontAt(leaf, 0)?.Weight);
+        Assert.Null(FontAt(leaf, 1));
+        Assert.Equal(FontSlant.Italic, FontAt(leaf, 2)?.Slant);
+        Assert.Equal(DecorationLines.LineThrough, LinesAt(leaf, 4));
+        Assert.Equal(DecorationLines.Underline, LinesAt(leaf, 6));
+        Assert.Equal(("Consolas", FontWeight.Bold), (FontAt(leaf, 8)?.Family, FontAt(leaf, 8)?.Weight));
+        Assert.Equal(("Arial", FontWeight.Bold, 20f), (FontAt(leaf, 17)?.Family, FontAt(leaf, 17)?.Weight, SizeAt(leaf, 17)));
+        Assert.Equal((Red, Yellow), PaintAt(leaf, 17));
+        Assert.Equal("Georgia", FontAt(leaf, 19)?.Family);
+        _ = Assert.Single(app.FindByRole(SemanticsRole.Text, "B I S U C a cat. O K"));
+        TextAlignment[] columns = [TextAlignment.Start, TextAlignment.End, TextAlignment.Center];
+        Assert.Equal(columns, app.FindByRole(SemanticsRole.ColumnHeader).Select(e => app.Tree.Nodes.GetRef(e.Node).Text!.Alignment));
+        Assert.Equal(columns, app.FindByRole(SemanticsRole.Cell).Select(e => app.Tree.Nodes.GetRef(e.Node).Text!.Alignment));
+        Assert.Equal(["3.", "4.", "•", "•"], app.FindByRole(SemanticsRole.ListItem).Select(e => TextUnder(app, e)));
+    }
+
+    /// <summary>
+    /// The look given through the options draws the headings, the quotes, and the rules; without one, a rule is an empty box and a
+    /// heading has no size of its own (design §13.1, "見た目の口" and "既定の形（DocumentLook.Plain）が見せるもの").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A document of a heading "Title" of level 2, a quote of a paragraph "quoted", and a rule. A look whose headings are 40 less 4
+    ///   per level in size, whose quotes are boxes with a padding of 10 around their blocks, and whose rules are boxes 3 high.
+    ///
+    /// Steps:
+    /// - Show the document's view, 600 × 400, with the look through the options; settle; read the heading's size, the quoted text's
+    ///   left edge, and the rule's height. Do the same with no options.
+    ///
+    /// Expected:
+    /// - With the look: the size 32, the left edge 10, the height 3. With no options: no size, the left edge 0, the height 0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task LookFromTheOptions_DrawsHeadingsQuotesAndRules_AndThePlainOneDrawsNone()
+    {
+        var look = new DocumentLook
+        {
+            Heading = static level => new SpanStyle(Size: 40 - (4 * level)),
+            Quote = static blocks => Elements.Box(blocks).Padding(10),
+            Rule = static () => Elements.Box().Height(3),
+        };
+
+        Assert.Equal((32f, 10f, 3f), await Drawn(new DocumentViewOptions { Look = look }));
+        Assert.Equal(((float?)null, 0f, 0f), await Drawn(null));
+
+        static async Task<(float? Size, float Left, float Rule)> Drawn(DocumentViewOptions? options)
+        {
+            await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+                DocumentView(
+                        new Document(new HeadingBlock(2, new InlineText("Title")), new QuoteBlock(Paragraph("quoted")), new RuleBlock()),
+                        options
+                    )
+                    .Width(600)
+                    .Height(400)
+            );
+            _ = app.PumpAndSettle();
+            TextLeaf heading = app.Tree.Nodes.GetRef(Assert.Single(app.FindByRole(SemanticsRole.Heading)).Node).Text!;
+            float left = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Text, "quoted"))).Bounds.X;
+            float rule = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Separator))).Bounds.Height;
+            return (SizeAt(heading, 0), left, rule);
+        }
     }
 
     /// <summary>
@@ -208,7 +339,7 @@ public sealed class DocumentViewTests
         _ = app.PumpAndSettle();
         AccessibilityNodeInfo table = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Table)));
         Rect last = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.ColumnHeader, "last"))).Bounds;
-        Rect after = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Paragraph, "after"))).Bounds;
+        Rect after = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Text, "after"))).Bounds;
 
         Assert.Equal((0f, 300f), (table.Bounds.X, table.Bounds.X + table.Bounds.Width));
         Assert.True(last.X + last.Width > 300, $"The last cell ends at {last.X + last.Width}.");
@@ -226,7 +357,8 @@ public sealed class DocumentViewTests
     /// - None.
     ///
     /// Steps:
-    /// - Make text "abcd" with runs that overlap, an empty run, a run past the end, runs out of order, and an image's run over "a";
+    /// - Make text "abcd" with runs that overlap, an empty run, a run past the end, runs out of order, an image's run over "a", and
+    ///   runs whose own style has a size of 0, a size that is not a number, and an empty font family;
     ///   make headings of level 0 and 7; make a table of 1 column with a row of 2 cells. Make text "a￼b" with an image's run at 1 and
     ///   a strong run at 2.
     ///
@@ -247,6 +379,13 @@ public sealed class DocumentViewTests
             new InlineText("abcd", new InlineRun(2, 1, InlineMarks.Strong), new InlineRun(0, 1, InlineMarks.Code))
         );
         _ = Assert.Throws<ArgumentException>(() => new InlineText("abcd", new InlineRun(0, 1, InlineMarks.None, Image: image)));
+        _ = Assert.Throws<ArgumentException>(() => new InlineText("abcd", new InlineRun(0, 1, InlineMarks.None, Style: new InlineStyle(Size: 0))));
+        _ = Assert.Throws<ArgumentException>(() =>
+            new InlineText("abcd", new InlineRun(0, 1, InlineMarks.None, Style: new InlineStyle(Size: float.NaN)))
+        );
+        _ = Assert.Throws<ArgumentException>(() =>
+            new InlineText("abcd", new InlineRun(0, 1, InlineMarks.None, Style: new InlineStyle(FontFamily: string.Empty)))
+        );
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => new HeadingBlock(0, new InlineText("h")));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => new HeadingBlock(7, new InlineText("h")));
         _ = Assert.Throws<ArgumentException>(() => new TableBlock([TextAlignment.Start], new TableBlockRow(Cell("1"), Cell("2"))));
@@ -316,10 +455,92 @@ public sealed class DocumentViewTests
             Assert.True(bounds.Y + bounds.Height >= -250 && bounds.Y <= 300 + 250, $"A paragraph is at {bounds}.");
         }
 
-        return [.. made.Select(p => app.AccessibilityOf(p).Name ?? string.Empty)];
+        return [.. made.Select(p => TextUnder(app, p))];
     }
 
     private static (int Position, int Size) Place(AccessibilityNodeInfo info) => (info.PositionInSet, info.SizeOfSet);
+
+    // The text of the first text leaf under a node, the node itself included, in the tree's order.
+    private static string TextUnder(HeadlessApp app, Element element) => FirstLeaf(app, element.Node)?.Text.ToString() ?? string.Empty;
+
+    private static TextLeaf? FirstLeaf(HeadlessApp app, NodeHandle node)
+    {
+        ref UiNode n = ref app.Tree.Nodes.GetRef(node);
+        if (n.Text is { } leaf)
+        {
+            return leaf;
+        }
+
+        for (NodeHandle child = n.FirstChild; !child.IsNone; child = app.Tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (FirstLeaf(app, child) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    // The font of the layout run over a position of a text leaf, or null when no run sets one.
+    private static FontRequest? FontAt(TextLeaf leaf, int position)
+    {
+        foreach (LayoutRun run in leaf.Ranges!.Layout)
+        {
+            if (run.Start <= position && position < run.Start + run.Length)
+            {
+                return run.Font;
+            }
+        }
+
+        return null;
+    }
+
+    // The size of the layout run over a position of a text leaf, or null when no run sets one.
+    private static float? SizeAt(TextLeaf leaf, int position)
+    {
+        foreach (LayoutRun run in leaf.Ranges!.Layout)
+        {
+            if (run.Start <= position && position < run.Start + run.Length)
+            {
+                return run.Size;
+            }
+        }
+
+        return null;
+    }
+
+    // The color and the background of the paint run over a position of a text leaf.
+    private static (Color? Color, Color? Background) PaintAt(TextLeaf leaf, int position)
+    {
+        foreach (PaintRun run in leaf.Ranges!.Paint)
+        {
+            if (run.Start <= position && position < run.Start + run.Length)
+            {
+                return (run.Color, run.Background);
+            }
+        }
+
+        return (null, null);
+    }
+
+    // The lines of the paint run over a position of a text leaf.
+    private static DecorationLines LinesAt(TextLeaf leaf, int position)
+    {
+        foreach (PaintRun run in leaf.Ranges!.Paint)
+        {
+            if (run.Start <= position && position < run.Start + run.Length)
+            {
+                return run.Decoration?.Lines ?? DecorationLines.None;
+            }
+        }
+
+        return DecorationLines.None;
+    }
+
+    private static readonly Color Red = new(255, 0, 0);
+
+    private static readonly Color Yellow = new(255, 255, 0);
 
     private static ParagraphBlock Paragraph(string text) => new(new InlineText(text));
 

@@ -18,8 +18,9 @@ public sealed class InlineText
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="runs">The runs, in the order of the text, apart from one another; a range without a run has no marks.</param>
-    /// <exception cref="ArgumentException">A run is empty, reaches outside the text, starts before the end of the one before it, or
-    /// names an image over a range that is not one U+FFFC.</exception>
+    /// <exception cref="ArgumentException">A run is empty, reaches outside the text, starts before the end of the one before it,
+    /// names an image over a range that is not one U+FFFC, or has a style whose size is not finite and above 0 or whose font family
+    /// is empty.</exception>
     public InlineText(string text, params ReadOnlySpan<InlineRun> runs)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -34,6 +35,11 @@ public sealed class InlineText
             if (run.Image is not null && (run.Length != 1 || text[run.Start] != ImageCharacter))
             {
                 throw new ArgumentException("An image's run must be one U+FFFC.", nameof(runs));
+            }
+
+            if (run.Style is { } style && ((style.Size is { } size && !(float.IsFinite(size) && size > 0)) || style.FontFamily is ""))
+            {
+                throw new ArgumentException("A run's size must be finite and above 0, and its font family not empty.", nameof(runs));
             }
 
             end = run.Start + run.Length;
@@ -62,7 +68,26 @@ public sealed class InlineText
 /// <param name="Marks">How the range is drawn.</param>
 /// <param name="Link">The address the range links to; <see langword="null"/> when it links nowhere.</param>
 /// <param name="Image">The image that the range's one U+FFFC stands for; <see langword="null"/> when it is no image.</param>
-public readonly record struct InlineRun(int Start, int Length, InlineMarks Marks, string? Link = null, InlineImage? Image = null);
+/// <param name="Style">The range's own color, background, size, and font family, over those of its marks and of the block;
+/// <see langword="null"/> when it has none.</param>
+public readonly record struct InlineRun(
+    int Start,
+    int Length,
+    InlineMarks Marks,
+    string? Link = null,
+    InlineImage? Image = null,
+    InlineStyle? Style = null
+);
+
+/// <summary>
+/// A range's own look, which an editor of rich text sets (design §13.1, "文書の形"); each <see langword="null"/> value takes the look
+/// around the range. It is laid over the look of the range's marks and of its block, a code run's included.
+/// </summary>
+/// <param name="Color">The text's color; <see langword="null"/> for the color around it.</param>
+/// <param name="Background">The color behind the text; <see langword="null"/> for none of its own.</param>
+/// <param name="Size">The font's size in logical pixels per em, finite and above 0; <see langword="null"/> for the size around it.</param>
+/// <param name="FontFamily">The font's family, not empty; <see langword="null"/> for the family around it.</param>
+public sealed record InlineStyle(Color? Color = null, Color? Background = null, float? Size = null, string? FontFamily = null);
 
 /// <summary>
 /// How a range of text is drawn.
@@ -82,7 +107,7 @@ public enum InlineMarks : byte
     /// <summary>With a line through it.</summary>
     Strikethrough = 4,
 
-    /// <summary>Code, in a monospaced font.</summary>
+    /// <summary>Code, in the look's style of code.</summary>
     Code = 8,
 
     /// <summary>With a line under it.</summary>

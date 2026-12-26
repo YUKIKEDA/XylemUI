@@ -6163,7 +6163,10 @@ public sealed class TableCellBlock : Block { public InlineText Text { get; } }  
 public sealed class RuleBlock : Block { }
 
 public sealed class InlineText { public string Text { get; } public IReadOnlyList<InlineRun> Runs { get; } }   // 平らで重ならない
-public readonly record struct InlineRun(int Start, int Length, InlineMarks Marks, string? Link, InlineImage? Image);
+public readonly record struct InlineRun(int Start, int Length, InlineMarks Marks, string? Link, InlineImage? Image, InlineStyle? Style);
+// 範囲の色・地の色・大きさ・書体（行 RT1 の決定、Issue #2026 のコメント 8087978833）。null の値は周りの見た目のまま。
+// 印と見た目の口の字の上に重ね、コードの字にも勝つ。名前と、1 つの参照にまとめる形は決定（PR #2016 のコメント 8088126330）
+public sealed record InlineStyle(Color? Color = null, Color? Background = null, float? Size = null, string? FontFamily = null);
 [Flags] public enum InlineMarks : byte { None = 0, Strong = 1, Emphasis = 2, Strikethrough = 4, Code = 8, Underline = 16 }
 public sealed record InlineImage(string Source, string Alternative);   // 番地と代わりの文字（提案（オーナーの確認待ち））
 
@@ -6178,6 +6181,21 @@ public sealed record DocumentViewOptions
     public Action<string>? LinkClicked { get; init; }                  // null は http・https・mailto だけを開く
     public Func<string, ImageSource?>? ImageFor { get; init; }         // 番地から。null は代わりの文字
     public Func<FindBarLook, Element>? FindBar { get; init; }          // CodeFieldOptions と同じ
+    public DocumentLook? Look { get; init; }                           // null は既定の形（DocumentLook.Plain）。名前は提案（オーナーの確認待ち）
+}
+
+// 見た目の口は決定（PR #2016 のコメント 8087768467）。Plain のほかのメンバーの名前は決定（PR #2016 のコメント 8088095072）
+public sealed record DocumentLook
+{
+    public static DocumentLook Plain { get; }                          // 自分の見た目を持たない。名前は提案（オーナーの確認待ち）
+    public float BlockGap { get; init; }                               // ブロックの間、一覧の項目と引用の中のブロックの間
+    public Func<int, SpanStyle> Heading { get; init; }                 // 段（1〜6）ごとの字。既定は太字
+    public SpanStyle Code { get; init; }                               // 段落の中のコード。太字と斜体の印はこの上に重なる
+    public SpanStyle CodeBlock { get; init; }                          // コードブロックの字
+    public Func<Element, Element> Quote { get; init; }                 // 引用のブロックの列を包む。既定はそのまま
+    public Func<Element> Rule { get; init; }                           // 区切り。既定は中身のない箱
+    public float CellGap { get; init; }                                // 表のセルの間（横と縦）
+    public SpanStyle HeaderCell { get; init; }                         // 表の 1 行目のセルの字。既定は太字
 }
 
 // XylemUI.Markdown（行 DV5）
@@ -6270,11 +6288,13 @@ public sealed class MarkdownDocument
 - いちばん外のブロックを、`Id` を鍵にして `VirtualFor` に並べる。長い文書でも、見える分だけを作る。文字を足した時は、変わったブロックだけを作り直す
 - **選択とコピー（決定（[1 巡目の 4](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014122002)））:** Ctrl+C は見えている文字を写す。元の Markdown は、右クリックのメニューの「Markdown としてコピー」で写す。選択は `DocumentPosition` の 2 つで持つので、スクロールで行が消えても残る（`SelectionArea` は木にある葉だけを集めるので、使わない）
   - ブロックの間は改行 1 つで写す。これは決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018358432)）である。表のセルの間はタブ、一覧の印は見えている形（「• 」「1. 」）で写す
+- **見た目の口（決定（[PR #2016 のコメント 8087768467](https://github.com/YUKIKEDA/XylemUI/pull/2016#issuecomment-8087768467)））:** アプリは `DocumentViewOptions.Look` に `DocumentLook` を渡して、見出しの字、コードの字、引用の飾り、区切り、間隔、表の見出しのセルの字を変える。`DocumentLook` のメンバーの名前（`Heading`・`Code`・`CodeBlock`・`Quote`・`Rule`・`BlockGap`・`CellGap`・`HeaderCell`）は決定（[PR #2016 のコメント 8088095072](https://github.com/YUKIKEDA/XylemUI/pull/2016#issuecomment-8088095072)）である。`Fluent.DocumentView` は、Fluent の値を入れた `DocumentLook` を渡す。flutter_markdown 0.7.7 も、見出し・コード・引用・区切りの見た目を公開の `MarkdownStyleSheet` で受け（`lib/src/style_sheet.dart` 9・554・557・656・665 行目）、WCT の `MarkdownTextBlock` も公開の属性で受ける（rel/7.1.2 の `Microsoft.Toolkit.Uwp.UI.Controls.Markdown/MarkdownTextBlock/MarkdownTextBlock.Properties.cs` 434・599・608・618 行目）
+  - **既定の形（`DocumentLook.Plain`）が見せるもの:** ほかの Primitives と同じく、色・大きさ・書体を自分では持たない。見出しと表の見出しのセルと強調（Strong）は太字、Emphasis は斜体、取り消し線と下線は線で見分けられる。コードの印は `Code` の字で描くので、既定では周りの文字と見分けられない。アプリかテーマが等幅の書体を渡す。区切りは中身のない箱で、線は描かず、ブロックの間の空きだけになる。引用は飾りが無く、中のブロックをそのまま並べる。一覧の点と番号、チェックの四角は、既定でも文字で出す
 - **コードブロック:** コードの欄と同じ行の描き方と `LineTokenizer` を使う。言語の名前から tokenizer を引く関数をアプリが `DocumentViewOptions.TokenizerFor` で渡す。折り返さず横にスクロールし、行番号は出さない。高さは中身のとおりで、縦にはスクロールしない
 - **コピーのボタン（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014300423)））:** コードブロックにポインターを乗せた時と、キーボードでボタンに移った時に、右上に出す。最後の入力がタッチの時は、いつも出す。zed の既定も、乗せた時だけである（`markdown/src/markdown.rs` 1758 行目）。押すとコードの全部を写し、2 秒間チェックの印にして「コピーしました」を読み上げる
 - **リンク:** 押すと `DocumentViewOptions.LinkClicked` を呼ぶ。null なら http・https・mailto だけを §6.0 の「URI を開く口」で開く。文書は外から来るので、ほかの種類は既定では開かない。この既定は決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018338478)）である
 - **画像:** アプリが `DocumentViewOptions.ImageFor`（番地から画像を返す関数）を渡す。部品はネットワークもファイルも読まない（§5.0.4 と同じ）。これは決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018358944)）である。null か、返らない時は、代わりの文字を出す
-- **a11y:** 全体は Document、見出しは Heading と `Level`、一覧は List と ListItem、コードは Code、表は Table・Row・Cell である。段落は Paragraph、区切りは Separator、表の 1 行目のセルは ColumnHeader、一覧の項目の四角は変えられない CheckBox で、点と番号の印は木に載せない。引用は役を持たない（`SemanticsRole` に引用の役が無いため。提案（オーナーの確認待ち））。仮想化した並びと同じく、木に載るのは作ったブロックだけなので、読み上げの「全文を読む」は、見えている所の少し先で止まる。§4.4.1「長い文章」が欄について決めた「全部の行の run を出す」とは違う。コードの欄も、10 万文字までは全部の行を、超えたら見える行とその前後の 1,000 行ずつを出す。この差を直す形は、行 DV4 で NVDA で確かめてから問う
+- **a11y:** 全体は Document、見出しは Heading と `Level`、一覧は List と ListItem、コードは Code、表は Table・Row・Cell である。段落は Paragraph、区切りは Separator、表の 1 行目のセルは ColumnHeader、一覧の項目の四角は変えられない CheckBox で、点と番号の印は木に載せない。段落は、文字を子に持つ節である（Paragraph は中身から名前を取らないので、文字の葉を子の Text にする）。仮想化した並びの行は、既定では ListItem になるが、文書の表示の行は木に載せず、ブロックを Document の子にする。引用は役を持たない（`SemanticsRole` に引用の役が無いため。提案（オーナーの確認待ち））。仮想化した並びと同じく、木に載るのは作ったブロックだけなので、読み上げの「全文を読む」は、見えている所の少し先で止まる。§4.4.1「長い文章」が欄について決めた「全部の行の run を出す」とは違う。コードの欄も、10 万文字までは全部の行を、超えたら見える行とその前後の 1,000 行ずつを出す。この差を直す形は、行 DV4 で NVDA で確かめてから問う
 
 **Markdown:**
 

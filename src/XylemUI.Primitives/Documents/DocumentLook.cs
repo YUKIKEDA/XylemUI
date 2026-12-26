@@ -4,15 +4,16 @@ using static XylemUI.Elements;
 namespace XylemUI.Primitives;
 
 /// <summary>
-/// How a document's view draws its blocks, which the theme gives (design §13.1, "Fluent の見た目"). The plain look has no colors or
-/// sizes of its own.
+/// How a document's view draws its blocks (design §13.1, "見た目の口"), which the app or the theme gives through
+/// <see cref="DocumentViewOptions.Look"/>.
 /// </summary>
-internal sealed record DocumentLook
+public sealed record DocumentLook
 {
     private static readonly SpanStyle Bold = new(Font: FontRequest.Default with { Weight = FontWeight.Bold });
 
     /// <summary>
-    /// Gets the look with no colors or sizes: headings and strong runs bold, emphasized runs italic.
+    /// Gets the look with no colors, sizes, or fonts of its own: headings and header cells bold, no gaps, code in the text's font,
+    /// quotes with no frame, and rules as empty boxes. The marks of the runs are drawn over any look.
     /// </summary>
     public static DocumentLook Plain { get; } = new();
 

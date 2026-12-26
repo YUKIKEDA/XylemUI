@@ -12,17 +12,24 @@ public static partial class Primitive
     /// tree in a virtualized list keyed by their <see cref="Block.Id"/>, so that only the blocks that show, and those within the cache
     /// extent, are made, and a change of the document makes again only the blocks it changes. A paragraph, a heading, a list and its
     /// items, a quote, a block of code, a table, and a rule each show as their kind, with their role in the accessibility tree; the
-    /// view is a document. A table wider than the view scrolls across by itself. The view has no look of its own: headings and
-    /// strong runs are bold, emphasized runs italic, struck runs struck through, and underlined runs underlined; an image shows its
-    /// alternative text.
+    /// view is a document. A table wider than the view scrolls across by itself; an image shows its alternative text.
     /// </summary>
+    /// <remarks>
+    /// The look comes from <see cref="DocumentViewOptions.Look"/>. Without one, the view has no colors, sizes, or fonts of its own
+    /// (<see cref="DocumentLook.Plain"/>): headings, header cells, and strong runs are bold, emphasized runs italic, and struck and
+    /// underlined runs have their lines; a run of code is in the font of <see cref="DocumentLook.Code"/>, so it looks like the text
+    /// around it until the app or the theme gives a fixed-width font; a rule is an empty box, which leaves only the gap between the
+    /// blocks; a quote shows its blocks with no frame; a list shows its bullets, numbers, and check boxes as text.
+    /// </remarks>
     /// <param name="document">The document.</param>
+    /// <param name="options">How the view draws the document; <see langword="null"/> for the defaults.</param>
     /// <returns>The view's box.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    public static Element DocumentView(Document document) => DocumentView(document, DocumentLook.Plain, null);
+    public static Element DocumentView(Document document, DocumentViewOptions? options = null) =>
+        DocumentView(document, options?.Look ?? DocumentLook.Plain, null);
 
     /// <summary>
-    /// Makes the view of a document with a look, which the theme gives, and the list's state, which the tests read.
+    /// Makes the view of a document with a look and the list's state, which the tests read.
     /// </summary>
     /// <param name="document">The document.</param>
     /// <param name="look">The look.</param>
@@ -35,8 +42,8 @@ public static partial class Primitive
         RequireScope(nameof(DocumentView));
         return Box()
             .Overflow(Overflow.Visible, Overflow.Scroll)
-            .Gap(look.BlockGap)
             .Accessible(DocumentBlocks.DocumentInfo)
-            .VirtualFor(document.TopBlocks, item => DocumentBlocks.MakeRow(item, look), state);
+            .VirtualFor(document.TopBlocks, item => DocumentBlocks.MakeRow(item, look), state)
+            .Gap(look.BlockGap);
     }
 }

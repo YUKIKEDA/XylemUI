@@ -1,7 +1,7 @@
 namespace XylemUI.Primitives;
 
 /// <summary>
-/// A document: a tree of blocks, which <see cref="Primitive.DocumentView(Document)"/> shows (design §13.1, "文書の形"). A block keeps its
+/// A document: a tree of blocks, which <see cref="Primitive.DocumentView(Document, DocumentViewOptions?)"/> shows (design §13.1, "文書の形"). A block keeps its
 /// <see cref="Block.Id"/> while it is in the document, so a <see cref="DocumentPosition"/> in it stays where it was when the other
 /// blocks change. The makers of documents (Markdown, row DV5) change it on the UI thread; each change moves <see cref="Version"/>.
 /// </summary>

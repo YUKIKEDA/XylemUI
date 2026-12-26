@@ -14,6 +14,10 @@ internal static class DocumentBlocks
     /// </summary>
     public static AccessibilityInfo DocumentInfo { get; } = new() { Role = SemanticsRole.Document };
 
+    // A row of the view is no node of the accessibility tree, which would read it as a list's item: its block is the document's
+    // child.
+    private static readonly AccessibilityInfo NoNode = new() { Role = SemanticsRole.None };
+
     private static readonly AccessibilityInfo ParagraphInfo = new() { Role = SemanticsRole.Paragraph };
 
     private static readonly AccessibilityInfo CodeInfo = new() { Role = SemanticsRole.Code };
@@ -46,13 +50,16 @@ internal static class DocumentBlocks
     /// <param name="look">The look.</param>
     /// <returns>The row.</returns>
     public static Element MakeRow(IReadOnlySignal<Block> item, DocumentLook look) =>
-        Column().For(Computed.Create<IReadOnlyList<Block>>(() => [item.Get()]), static block => block, block => Make(block.Get(), look));
+        Column()
+            .For(Computed.Create<IReadOnlyList<Block>>(() => [item.Get()]), static block => block, block => Make(block.Get(), look))
+            .Accessible(NoNode);
 
-    // A block as the node of its kind.
+    // A block as the node of its kind. A paragraph is a box around its text: the role takes no name from its content, so the text
+    // is a node of its own under it, as AccessKit's paragraph holds its runs.
     private static Element Make(Block block, DocumentLook look) =>
         block switch
         {
-            ParagraphBlock paragraph => TextOf(paragraph.Text, look, default).Accessible(ParagraphInfo),
+            ParagraphBlock paragraph => Box(TextOf(paragraph.Text, look, default)).Accessible(ParagraphInfo),
             HeadingBlock heading => TextOf(heading.Text, look, look.Heading(heading.Level)).Accessible(HeadingInfo[heading.Level - 1]),
             ListBlock list => List(list, look),
             ListItemBlock item => Blocks(item.Blocks, look),
@@ -181,7 +188,7 @@ internal static class DocumentBlocks
             foreach (InlineRun run in text.Runs)
             {
                 writer.Write(chars[at..run.Start]);
-                using (writer.Style(MarkStyle(run.Marks, look, outer)))
+                using (writer.Style(RunStyle(run, look, outer)))
                 {
                     writer.Write(run.Image is { } image ? image.Alternative : chars.Slice(run.Start, run.Length));
                 }
@@ -193,13 +200,21 @@ internal static class DocumentBlocks
         }
     }
 
-    // The style of a run's marks, over the style around it: code first, then bold, italic, and the lines.
-    private static SpanStyle MarkStyle(InlineMarks marks, DocumentLook look, in SpanStyle outer)
+    // The style of a run, over the style around it: code first, then bold, italic, and the lines, then the run's own style, whose
+    // values win over the look's.
+    private static SpanStyle RunStyle(in InlineRun run, DocumentLook look, in SpanStyle outer)
     {
+        InlineMarks marks = run.Marks;
+        InlineStyle? own = run.Style;
         SpanStyle style = (marks & InlineMarks.Code) != 0 ? look.Code : default;
-        if ((marks & (InlineMarks.Strong | InlineMarks.Emphasis)) != 0)
+        if ((marks & (InlineMarks.Strong | InlineMarks.Emphasis)) != 0 || own?.FontFamily is not null)
         {
             FontRequest font = style.Font ?? outer.Font ?? FontRequest.Default;
+            if (own?.FontFamily is { } family)
+            {
+                font = font with { Family = family };
+            }
+
             if ((marks & InlineMarks.Strong) != 0)
             {
                 font = font with { Weight = FontWeight.Bold };
@@ -224,6 +239,18 @@ internal static class DocumentBlocks
             lines |= DecorationLines.Underline;
         }
 
-        return lines == DecorationLines.None ? style : style with { Decoration = new TextDecoration(lines) };
+        if (lines != DecorationLines.None)
+        {
+            style = style with { Decoration = new TextDecoration(lines) };
+        }
+
+        return own is null
+            ? style
+            : style with
+            {
+                Color = own.Color ?? style.Color,
+                Background = own.Background ?? style.Background,
+                Size = own.Size ?? style.Size,
+            };
     }
 }
