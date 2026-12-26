@@ -26,6 +26,9 @@ internal sealed partial class UiTree
     // The windows whose nodes the tree holds, by number (DirtyState.Window).
     private UiWindow[] _windows = [];
 
+    // The line of the app that made each node, by its slot; null when no lines are kept, as without the developer tools.
+    private ChangePlace?[]? _madeAt;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="UiTree"/> class.
     /// </summary>
@@ -43,6 +46,10 @@ internal sealed partial class UiTree
         }
 
         MainWindow = new UiWindow(this);
+        if (CreationPlaces.IsActive)
+        {
+            _madeAt = [];
+        }
     }
 
     /// <summary>
@@ -359,6 +366,9 @@ internal sealed partial class UiTree
     /// <inheritdoc cref="UiWindow.Accessibility"/>
     internal AccessibilityTree Accessibility => MainWindow.Accessibility;
 
+    /// <inheritdoc cref="UiWindow.AccessibleTextOf"/>
+    internal string AccessibleTextOf(NodeHandle node) => MainWindow.AccessibleTextOf(node);
+
     /// <inheritdoc cref="UiWindow.UpdateAccessibility"/>
     internal void UpdateAccessibility() => MainWindow.UpdateAccessibility();
 
@@ -386,6 +396,7 @@ internal sealed partial class UiTree
         bool changed = Note(_a11y.ExcludedByApp, node, info.Excluded);
         MarkAccessibility(node);
         TellExcluded(node, changed);
+        FramedInfoChanged(node);
     }
 
     /// <summary>
@@ -399,6 +410,7 @@ internal sealed partial class UiTree
         bool changed = Note(_a11y.ExcludedByPart, node, info.Excluded);
         MarkAccessibility(node);
         TellExcluded(node, changed);
+        FramedInfoChanged(node);
     }
 
     /// <summary>
@@ -426,6 +438,7 @@ internal sealed partial class UiTree
             bool changed = _a11y.ExcludedByPart.Remove(node);
             MarkAccessibility(node);
             TellExcluded(node, changed);
+            FramedInfoChanged(node);
         }
     }
 
@@ -619,11 +632,12 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Returns the accessibility information the app gave a node (<c>Accessible</c>), apart from its part's: the name the app gives
-    /// comes before a relation's, and a relation's before the part's (design §4.4.1, "Folding on Windows").
+    /// comes before a relation's, and a relation's before the part's (design §4.4.1, "Folding on Windows"). A node a part's frame
+    /// passes its focus to has the app's information of the frame under its own (design §4.4.1, "枠に付けた情報").
     /// </summary>
     /// <param name="node">The node.</param>
     /// <returns>The information, or <see langword="null"/> for none.</returns>
-    internal AccessibilityInfo? AppAccessibilityOf(NodeHandle node) => _a11y.Info.Count > 0 ? _a11y.Info.GetValueOrDefault(node) : null;
+    internal AccessibilityInfo? AppAccessibilityOf(NodeHandle node) => FramedOrOwnInfo(node);
 
     /// <summary>
     /// Returns the accessibility information a node's part gave it, apart from the app's.
@@ -1714,7 +1728,30 @@ internal sealed partial class UiTree
 
         // A slot used again would keep the freed node's edges as known (design §3.4.1).
         _overflows[handle.Index] = default;
+        if (_madeAt is not null && CreationPlaces.IsActive)
+        {
+            KeepPlace(handle);
+        }
+
         return handle;
+    }
+
+    /// <summary>
+    /// Returns the line of the app's code that made a node, for the developer tools (design §12.6).
+    /// </summary>
+    /// <param name="node">The node, which is alive.</param>
+    /// <returns>The line, or <see langword="null"/> when none is known: XylemUI made it by itself, the build has no lines, or the tools do not run.</returns>
+    internal ChangePlace? PlaceOf(NodeHandle node) => _madeAt is { } places && node.Index < places.Length ? places[node.Index] : null;
+
+    // By the slot alone: the node that takes a freed one writes its own place over the last.
+    private void KeepPlace(NodeHandle node)
+    {
+        if (node.Index >= _madeAt!.Length)
+        {
+            Array.Resize(ref _madeAt, Math.Max(_madeAt.Length * 2, node.Index + 1));
+        }
+
+        _madeAt[node.Index] = CreationPlaces.Now;
     }
 
     /// <summary>
@@ -3672,6 +3709,9 @@ internal sealed partial class UiTree
         SetDepth(node, 0, attached: true, window);
     }
 
+    /// <inheritdoc cref="UiWindow.RebuildWindow"/>
+    internal void RebuildWindow() => MainWindow.RebuildWindow();
+
     /// <inheritdoc cref="UiWindow.MarkRootsToBuild"/>
     internal void MarkRootsToBuild() => MainWindow.MarkRootsToBuild();
 
@@ -3965,10 +4005,7 @@ internal sealed partial class UiTree
             _ = _a11y.Setters.Remove(node);
         }
 
-        if (_focusTargets is { Count: > 0 } focusTargets)
-        {
-            _ = focusTargets.Remove(node);
-        }
+        FreeFocusTarget(node);
 
         if (_a11y.Anchors.Count > 0)
         {

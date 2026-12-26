@@ -297,6 +297,13 @@ internal sealed class UiWindow
     }
 
     /// <summary>
+    /// Returns the accessible text of a node (<see cref="AccessibilityTree.TextOf"/>), without making the tree for it.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The text; empty for a node with none.</returns>
+    internal string AccessibleTextOf(NodeHandle node) => (MadeAccessibility ?? new AccessibilityTree(this)).TextOf(node);
+
+    /// <summary>
     /// Runs the accessibility stage of a frame (<see cref="AccessibilityTree.Update"/>) when the tree is made; a window nobody reads
     /// makes nothing.
     /// </summary>
@@ -485,6 +492,20 @@ internal sealed class UiWindow
         }
 
         return _layoutRootsSpare;
+    }
+
+    /// <summary>
+    /// Has the next frame build the window's list again (<see cref="MarkRootsToBuild"/>), and tells the developer tools that all of
+    /// the window is drawn again (design §12.6, "描き直した理由"). A screenshot of the tools has it built without telling.
+    /// </summary>
+    internal void RebuildWindow()
+    {
+        if (ChangeLog.Current is { } log && DevToolsSupport.IsSupported && _tree.Nodes.IsAlive(WindowRoot))
+        {
+            log.Add(_tree, WindowRoot, ChangeLog.WindowChange);
+        }
+
+        MarkRootsToBuild();
     }
 
     /// <summary>

@@ -351,7 +351,7 @@ internal sealed class OverlayPopupHost(UiWindow window) : IPopupHost
         _lists.Push(popup.List);
 
         // The main list is drawn again without the popup's.
-        window.MarkRootsToBuild();
+        window.RebuildWindow();
     }
 
     /// <summary>
