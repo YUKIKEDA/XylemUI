@@ -33,15 +33,17 @@ internal static class ShaderOutput
         ("CurveFaded", "PSCurve", true),
         ("TextFaded", "PSText", true),
         ("Image", "PSImage", false),
+        ("Stretched", "PSStretched", false),
     ];
 
-    /// <summary>Gets every shader: the vertex shader and a pixel shader of each kind, outside a state and in one (STATED).</summary>
+    /// <summary>Gets every shader: the vertex shader and a pixel shader of each kind, outside a state and in one (STATED), and the vertex shader of stretched glyphs.</summary>
     public static IReadOnlyList<Shader> Shaders { get; } =
     [
         new("Vertex", "VS", VertexTarget, []),
         .. Kinds.Select(static kind => new Shader(kind.Kind, kind.Entry, PixelTarget, kind.Faded ? ["FADED"] : [])),
         new("StatedVertex", "VSStated", VertexTarget, ["STATED"]),
         .. Kinds.Select(static kind => new Shader("Stated" + kind.Kind, kind.Entry, PixelTarget, kind.Faded ? ["FADED", "STATED"] : ["STATED"])),
+        new("StretchedVertex", "VSStretched", VertexTarget, []),
     ];
 
     /// <summary>
