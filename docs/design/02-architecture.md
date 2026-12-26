@@ -80,6 +80,8 @@ public static void Batch(Action f) { ... }  // 戻り値なし版
 
 イベントディスパッチ（§7）は各ハンドラ呼び出しを自動的に`Batch`で包む。開発者が明示的に`Batch`を呼ぶのは、タイマーコールバックや非同期I/O完了時など、イベントハンドラの外で複数のSignalをまとめて更新したい場合に限る。UI スレッドのキュー（§2.12）から取り出した1件、つまり `SynchronizationContext` 経由で再開した `await` の継続1回分と `UiMessage` 1件も、暗黙の `Batch` で包む（S6a）。
 
+**破棄もいつも 1 つの `Batch` である**（`Scope.Dispose` と `Effect.Dispose`。[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2116#issuecomment-8097344149)、2026-12-26、[Issue #2116](https://github.com/YUKIKEDA/XylemUI/issues/2116)）。後始末が `Set` しても、読み手の Effect はその場では走らない。捨てる Scope の中の Effect はもう走らず、外の Effect は、子と後始末がすべて片付いてから 1 回走る。破棄がバッチか flush の途中なら、外側のバッチの終わりか、その flush の次の周で走る。後始末が例外を投げても `Batch` は閉じ、外の Effect が走ってから、例外が呼び出し元に出る。包まないと、`Batch` の外の破棄（ポップアップが閉じる動きの終わりなど、アニメーションの刻みから来る物）で、後始末の `Set` が、まだ捨てていない兄弟の Effect をその場で走らせ、もう木から外れたノードを読ませる。Preact Signals も Effect の片付けをまとまりで包む（`packages/core/src/index.ts` の `cleanupEffect`）。SolidJS の `createRoot` の破棄は包まない（`packages/solid/src/reactive/signal.ts` 172 行目）。
+
 ウィンドウの根の関数も、根の包みと合わせて 1 つの `Batch` で走る（`WindowCore.Mount`。[Issue #1614](https://github.com/YUKIKEDA/XylemUI/issues/1614) でオーナーが決定、2026-12-23）。包まないと、根の関数がシグナルを 1 回書くたびに、先に作った部品の Effect がその場ですべて走り、回数が部品の数の 2 乗で増える。SolidJS の `createRoot` も、関数を更新のまとまりの中で走らせる（`packages/solid/src/reactive/signal.ts` 150〜185 行目）。
 
 - Effect の 1 回目は、これまでどおり作った時に走る。根の関数の中で書いた値を読む Effect がもう一度走るのは、根の関数が戻った後、最初のフレームの前である。バッチか flush の途中で呼ばれた `Mount` では、外側のバッチの終わりか、その flush の次の周で走る

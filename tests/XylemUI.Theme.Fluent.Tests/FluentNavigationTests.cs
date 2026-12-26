@@ -105,6 +105,52 @@ public sealed class FluentNavigationTests
     }
 
     /// <summary>
+    /// The pane that opens over the content leaves with its motion and is gone, with the list of its foot, whose items go before the
+    /// main list's (Issue #2116: the app ended when the leave did).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The view in the compact form, its pane closed, with motion; a main list and a foot. With no accessibility tree, or with one that
+    ///   is active from the start.
+    ///
+    /// Steps:
+    /// - Press the pane's button with the pointer, settle, and count the popups; press Space, on the button of the pane that opened;
+    ///   settle, and count them again. Do both once more.
+    ///
+    /// Expected:
+    /// - 1, 0, 1, 0; the app goes on, with the strip's items.
+    /// </remarks>
+    /// <param name="accessibility">Whether the accessibility tree is active.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OverlayPane_ClosesWithItsMotion(bool accessibility)
+    {
+        await using Scene scene = await Scene.StartAsync(NavigationViewMode.LeftCompact, paneOpen: false);
+        HeadlessApp app = scene.App;
+        var popups = new List<int>();
+        if (accessibility)
+        {
+            _ = app.AccessibilityTree();
+        }
+
+        for (int i = 0; i < 2; i++)
+        {
+            Element button = app.FindByRole(SemanticsRole.Button)[0];
+            app.Pointer.Click(button);
+            _ = app.PumpAndSettle();
+            popups.Add(app.Popups.Count);
+            _ = app.Keyboard.Press(Key.Space);
+            _ = app.PumpAndSettle();
+            popups.Add(app.Popups.Count);
+        }
+
+        Assert.Equal([1, 0, 1, 0], popups);
+        Assert.True(app.Tree.Nodes.IsAlive(scene.Of("Home").Item));
+    }
+
+    /// <summary>
     /// In high contrast the selected item is Highlight with HighlightText, and its mark lies inside it.
     /// </summary>
     /// <remarks>
@@ -766,10 +812,12 @@ public sealed class FluentNavigationTests
             Signal<FluentTheme>? theme = null,
             bool golden = false,
             string? disabled = null,
-            float width = 1100
+            float width = 1100,
+            bool paneOpen = true
         )
         {
             var scene = new Scene { Selected = Signal.Create<string?>(selected) };
+            scene.PaneOpen.Set(paneOpen);
             IReadOnlyList<string> foot = ["Settings"];
             var options = new NavigationViewOptions<string, string>
             {
