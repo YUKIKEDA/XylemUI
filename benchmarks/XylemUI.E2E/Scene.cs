@@ -569,5 +569,12 @@ internal sealed class Scene : IDisposable
             new(font, text.Length - start, 1);
 
         public IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language) => [];
+
+        // Its fonts never change.
+        public event Action? FontsChanged
+        {
+            add { }
+            remove { }
+        }
     }
 }
