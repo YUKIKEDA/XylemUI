@@ -1376,7 +1376,7 @@ public static partial class ElementExtensions
     /// Makes one of the node's paint values follow its changes over a duration (design §2.14, "Transitions"): when the value the
     /// node draws with changes, from a binding or from a pseudo-state's look, it moves there from the value on the screen along the
     /// curve, with the duration started again. The values are the background, the border's paint, the color of the text, the
-    /// opacity, the transform, the corner radii, and the shadow; a layout value moves with an <see cref="Animation"/> bound to it.
+    /// opacity, the transform, the corner radii, the shadow, and the shadows of the text; a layout value moves with an <see cref="Animation"/> bound to it.
     /// </summary>
     /// <typeparam name="T">The value's type.</typeparam>
     /// <param name="element">The node.</param>
@@ -1399,6 +1399,7 @@ public static partial class ElementExtensions
             _ when ReferenceEquals(property, NodeProperties.Transform) => NodeTransitions.Kind.Transform,
             _ when ReferenceEquals(property, NodeProperties.CornerRadius) => NodeTransitions.Kind.CornerRadius,
             _ when ReferenceEquals(property, NodeProperties.Shadow) => NodeTransitions.Kind.Shadow,
+            _ when ReferenceEquals(property, NodeProperties.TextShadows) => NodeTransitions.Kind.TextShadows,
             _ => throw new ArgumentException(
                 $"A transition moves a paint value; {property.Name} is not one (bind an Animation to it instead).",
                 nameof(property)

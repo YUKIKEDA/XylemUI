@@ -1396,6 +1396,10 @@ internal sealed partial class WindowFrames
         CornerRadii radii = visual.Radii;
         BoxShadow? shadow = visual.Shadow;
         visual.Transitions?.Apply(FrameTime, ref background, ref borderPaint, ref foreground, ref opacity, ref transform, ref radii, ref shadow);
+        if (visual.Transitions is { HasTextShadows: true } moving)
+        {
+            FollowShadows(moving, _tree.Nodes.GetRef(handle).Text, ref textShadows);
+        }
 
         // A Show's part on its way in or out: its own opacity times how far in it is, scaled about its center toward its scale when
         // out, and moved toward where it is when out, by its own size for an offset in parts of it (design §2.14, "Extending
@@ -1485,7 +1489,7 @@ internal sealed partial class WindowFrames
         int depth = list.ScopeDepth;
         list.HitsSuppressed = _noHitDepth > 0;
         TextShadows? around = _textShadows;
-        _textShadows = _tree.Nodes.GetRef(handle).Text?.Shadows ?? around;
+        _textShadows = _tree.Nodes.GetRef(handle).Text is { } leaf ? OwnShadows(leaf) : around;
         try
         {
             draw(new DrawingContext(list, handle, this, text), box);
