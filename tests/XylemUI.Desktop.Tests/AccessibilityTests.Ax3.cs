@@ -611,7 +611,7 @@ public sealed partial class AccessibilityTests
     private static void AssertSameAsATreeMadeFromScratch(HeadlessApp app)
     {
         AccessibilityTree kept = app.AccessibilityTree();
-        var made = new AccessibilityTree(app.Tree);
+        var made = new AccessibilityTree(app.Tree.MainWindow);
         made.Start();
 
         Assert.Equal(ShapeOf(made), ShapeOf(kept));
@@ -649,6 +649,14 @@ public sealed partial class AccessibilityTests
                 foreach (AccessibilityNode drawn in node.Synthetic)
                 {
                     Add(drawn, depth + 1);
+                }
+            }
+
+            if (node.OutlineCount > 0)
+            {
+                foreach (AccessibilityNode item in node.Outline)
+                {
+                    Add(item, depth + 1);
                 }
             }
         }

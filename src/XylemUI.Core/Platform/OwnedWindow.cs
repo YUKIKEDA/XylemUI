@@ -164,9 +164,55 @@ internal sealed class OwnedWindow
         }
         else if (_handle is not { IsOpen: true } && !_waits)
         {
+            if (KeptSignals.IsActive && TakeOver())
+            {
+                return;
+            }
+
             _waits = true;
             Owner.WhenOwns(Open);
         }
+    }
+
+    // On a hot reload, the window that the same Window element of the owner's old tree opened stays open, with its place on the screen
+    // and its size, and its root is made again as its owner's is (design §2.13, "ホットリロード"). Closed and opened again, it would jump
+    // back to where it opened first, and the windows it owns would come after the rebuild, without their signals.
+    private bool TakeOver()
+    {
+        if (!HotReloadKeys.IsRebuilding || Owner.Handle is not { } owner)
+        {
+            return false;
+        }
+
+        foreach (WindowHandle open in owner.Owns)
+        {
+            if (open.Core.Owned is not { } before || before.Scope == Scope || !HotReloadKeys.HaveSameKey(before.Scope, Scope))
+            {
+                continue;
+            }
+
+            _handle = open;
+            _disabledOwner = before._disabledOwner;
+            before._handle = null;
+            before._disabledOwner = false;
+            bool rebuilt = false;
+            try
+            {
+                XylemUI.Scope.RunOutside(() => rebuilt = open.Core.RebuildRoot(this));
+            }
+            finally
+            {
+                if (!rebuilt)
+                {
+                    CloseWithoutAsking();
+                }
+            }
+
+            FollowSignals();
+            return rebuilt;
+        }
+
+        return false;
     }
 
     private void Open()
@@ -189,7 +235,12 @@ internal sealed class OwnedWindow
             return;
         }
 
-        // The root function may have written to the signals, whose effects had no window yet.
+        FollowSignals();
+    }
+
+    // The root function may have written to the signals, whose effects had no window yet.
+    private void FollowSignals()
+    {
         if (_handle is { IsOpen: true } handle)
         {
             if (!_isOpen.Peek())

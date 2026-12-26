@@ -661,15 +661,14 @@ sequenceDiagram
 #### デバイス、アトラス、資源
 
 - **デバイス:** Windows のホストのアプリの段（`Win32PlatformApp`）が、D3D11 のデバイスと即時のコンテキストを 1 組持ち、窓ごとのレンダラはそれを借りてスワップチェーンを作る。作る時は最初の窓を開く時（`XylemApp.Run` の中）で、捨てる時は最後の窓とループの後である。WARP への切り替え（§5.0）はデバイスを作る時の 1 回で、全部の窓が同じアダプタで描く。2 つ目からの窓のレンダラを作れない時は、WARP に変えず、`OpenWindow` が投げる（§5.0.2「作る時の WARP への切り替え」、PR #1652 でオーナーが決定）。GPUI も DirectX のデバイスをプラットフォームに 1 つ持ち（`crates/gpui_windows/src/platform.rs` 100・413〜420 行目）、全部の窓に渡す（319 行目）。Flutter はエンジンに `egl::Manager` を 1 つ持つ（`flutter_windows_engine.h` 461 行目）。即時のコンテキストは UI スレッドだけが使うので、鍵は要らない。`D3D11Renderer.Render` は、毎フレーム、使う状態を全部結び直すので、2 つのレンダラが 1 つのコンテキストを交互に使っても、前の窓の状態は残らない
-- **デバイスの共有の物（シェーダと状態）:** デバイスを借りるだけでは、2 つ目の窓でもコンパイルが走る。今の `D3D11Renderer` は、作るたびに頂点シェーダと入力の並び（`CreateVertexShader`）、9 つのピクセルシェーダ（`CreatePixelShader`。中で `D3DCompile`）、変種のシェーダの裏のコンパイル（`StatedShaders.Start`）、サンプラー、2 つのブレンドの状態を作り、レンダラの欄に持つ（`src/XylemUI.Rendering.D3D11/D3D11Renderer.cs` 181〜198 行目）。2 つ目の窓を開く時に、もう 1 度約 0.6 秒（行 C0 までの実行時のコンパイル、§2.13「ウィンドウ」）を払わないことが要件なので、これらを、Rendering.D3D11 の internal sealed の `D3D11DeviceResources` に移す
-  - 持つ物: デバイスと即時のコンテキスト、頂点シェーダと入力の並び、9 つのピクセルシェーダ、`StatedShaders`、トリリニアのサンプラー、通常と ClearType のブレンドの状態。どれも作った後に変えない物である
+- **デバイスの共有の物（シェーダと状態）:** デバイスだけでなく、シェーダ、入力の並び、サンプラー、2 つのブレンドの状態も、窓の間で共有する。2 つ目の窓のために同じ物を作り直さないことが要件なので、これらを、Rendering.D3D11 の internal sealed の `D3D11DeviceResources` に置く。シェーダは exe の中のバイトコードから作る（§5.2「シェーダーのコンパイル」）
+  - 持つ物: デバイスと即時のコンテキスト、2 つの頂点シェーダと入力の並び、20 個のピクセルシェーダ（10 種類を、状態の外と中の 2 つずつ）、トリリニアのサンプラー、通常と ClearType のブレンドの状態。どれも作った後に変えない物である
   - レンダラに残す物: スワップチェーン、描き先、`_targetConstants`、インスタンスと行のバッファ（`RowBuffer`）、層の pool、画像のテクスチャ、オフスクリーンのテクスチャ。窓の大きさか中身で変わる物である
   - 持ち主: `Win32PlatformApp` が最初の窓を開く時に作り、最後のレンダラを捨てた後、ループの後に捨てる。レンダラは借りるだけで、解放しない。テストとベンチマークがレンダラだけを作る形（`D3D11Renderer.Create` に共有の物を渡さない）は、レンダラが自分の `D3D11DeviceResources` を作って持ち、捨てる時に一緒に捨てる
   - 見せ方: `D3D11DeviceResources` は Rendering.D3D11 の internal の型で、持ち主の `Win32PlatformApp` は Platform.Windows にある。今の `XylemUI.Rendering.D3D11.csproj` の `InternalsVisibleTo` は、`XylemUI.Rendering.D3D11.Tests`・`XylemUI.E2E`・`XylemUI.Desktop.Tests`・`XylemUI.Testing.D3D11` の 4 つで、Platform.Windows は無い（18〜24 行目）。そこで、`<InternalsVisibleTo Include="XylemUI.Platform.Windows" />` を足し、internal の `D3D11Renderer.CreateFirst(…, out D3D11DeviceResources)` と `D3D11Renderer.Create(D3D11DeviceResources shared, nint window, int width, int height, bool composed)` を足す。最初の窓は `CreateFirst` で開き、共有の物とその窓のレンダラを一緒に作る。ハードウェアで作れなければ、どちらも放して WARP で作り直すためである（§5.0.2）。2 つ目からの窓は `Create` で共有の物を借りる。`Win32PlatformApp` では `Win32Graphics` がこの 2 つを選ぶ。公開の `D3D11Renderer.Create(nint window, int width, int height, bool useWarp = false)`（368 行目）は、公開のメンバーの引数に internal の型を置けないので、そのまま残し、自分の共有の物を作る形になる。§6.0 は行 PL1 の 7 つ目の PR について「Rendering.D3D11 から Platform.Windows への `InternalsVisibleTo` は足さない」と書く。理由は、その時ホストが使う `D3D11Renderer` のメンバーがどれも public だからである。行 MW1 の 1 つ目の PR は、internal の `D3D11DeviceResources` を使うので、これを足す。§6.0 のその文は PL1 の 7 つ目の PR の範囲の話で、MW1 の 1 つ目の PR が足した時に「行 MW1 で足した」と書き足す
   - 借りるレンダラを捨てる時: 自分の物を放した後、即時のコンテキストの `ClearState` と `Flush` を呼ぶ。D3D11 は物を遅れて壊すので、`Flush` しないと、放したスワップチェーンがデバイスの次の `Flush` まで残る。フリップのスワップチェーンは HWND に 1 つしか付かないので、残ると同じ窓に作り直せない（Microsoft の `ID3D11DeviceContext::Flush` の頁の「Deferred Destruction Issues with Flip Presentation Swap Chains」）。行 MW1 の前は、デバイスも一緒に捨てていた。テストで、開いて閉じるのを繰り返しても、生きている物の数が増えないことを確かめる
-  - `StatedShaders` を止める者: `StatedShaders` は変種のシェーダを裏のスレッドで作り、今はレンダラの `Dispose` が `Abandon` で止める（`D3D11Renderer.cs` 520 行目、2634〜2641 行目）。共有にした後は、`D3D11DeviceResources` の `Dispose` が `Abandon` を呼び、レンダラの `Dispose` は呼ばない。レンダラが 1 つ閉じても、ほかの窓の変種のシェーダは作り続ける。自分の共有の物を持つレンダラ（上のテストとベンチマークの形）は、捨てる時にその共有の物を捨てるので、今と同じく `Abandon` が走る
-  - デバイスの喪失（行 R1）: 共有の物はどれもデバイスの子なので、デバイスと一緒に 1 度作り直し（古い `StatedShaders` は `Abandon` する）、各レンダラは作り直した物を借り直す
-  - 確かめ方: 2 つ目の窓を開く時間（下の「測ること」）に、`D3DCompile` の呼び出しが 0 回であることを、レンダラを 2 つ作るテストで数える
+  - デバイスの喪失（行 R1）: 共有の物はどれもデバイスの子なので、デバイスと一緒に 1 度作り直し、各レンダラは作り直した物を借り直す
+  - 確かめ方: 2 つ目の窓を開く時間（下の「測ること」）は計測で見る。2 つ目のレンダラが 1 つ目と同じシェーダを使うことは、レンダラを 2 つ作るテストで確かめる
 - **契約:** デバイスは Windows のホストの中のことで、Core の契約（§6.0）には出ない。外部サーフェス（§5.0.5）の LUID も、窓によらず同じになる
 - **デバイスの喪失（行 R1）:** 見つけ方、作り直す順、回数は §5.0.2「デバイスの喪失からの復帰」に書く。デバイスはプロセスに 1 つなので、喪失は全部の窓に一度に効く。R1 は、デバイスを 1 度作り直し、全部の窓のスワップチェーンと GPU の資源を作り直し、どの窓も変わらないフレームでも 1 度描き直す形で設計する。GPUI も喪失を見つけたら、デバイスを作り直して全部の窓に知らせる（`crates/gpui_windows/src/platform.rs` 1709〜1745 行目）。行 MW1 は R1 を入れない。R1 までは、喪失で落ちるのは今と同じで、落ちる窓が全部になる
 - **グリフアトラス（残りの作業）:** 行 MW1 の実装の 1 つ目の PR では、今どおり窓（窓の核）ごとにアトラスを 1 つ持ち、それぞれのレンダラが送る（§5.0.3 の S8b、「1 つのアトラスを描くレンダラは 1 つだけ」）。GPUI もアトラスをレンダラごとに持つ（`crates/gpui_windows/src/directx_renderer.rs` 165・200〜201 行目）。共有するかは、次を測ってから決める（Grill の 8 巡目でオーナーが決定、Issue #914）
@@ -778,7 +777,7 @@ public sealed class HeadlessWindow
 `.cursor/rules/bench.mdc` のとおり、NativeAOT Release で main と交互に、3 回以上ずつ測る。
 
 - 1 つの窓の起動・フレーム・入力の遅延・リサイズ（§6.0「測ること」の場面）が main と変わらないこと（1 つ目の PR）
-- 2 つ目の窓を開く時間（`D3D11DeviceResources` を借りるので、シェーダのコンパイルが無い。1 つ目の窓との差を書く）
+- 2 つ目の窓を開く時間（`D3D11DeviceResources` を借りるので、シェーダを作らない。1 つ目の窓との差を書く）
 - 2 つの窓が同時にアニメーションする時の、窓ごとのフレームの間隔と取りこぼし（`frames --windows 2`）。リフレッシュレートの違うモニタがあれば、そこにも 1 つ置く
 - 窓 B がアニメーションしている間の、窓 A の入力から表示（`input-latency`、行 R3）
 - グリフアトラス（上の「デバイス、アトラス、資源」）
@@ -786,7 +785,7 @@ public sealed class HeadlessWindow
 #### 行 MW1 に入れないもの
 
 - ドッキング（パネルを浮いた窓にする、タブにまとめる、窓の外へ出す）: 行 DK1。行 MW1 は、DK1 が使う持ち主のある窓と窓をまたぐドラッグまでを入れる
-- 生きた部分木を窓の間で動かすこと: 行 RP1（部分木のつなぎ替え）。窓は窓ごとに `UiTree` を持つ（ノードのアリーナも木ごと）ので、窓をまたぐ移動は木をまたぐ移動であり、ノードの番号、フォーカス、ポインタのキャプチャ、IME の相手、a11y の節の ID、画像のキャッシュ（§5.0.4、木ごと）を、元の木から先の木へ移すことになる。どう移すかは RP1 の設計で決める。もう 1 つの形は、DK1 の浮いた窓を、持ち主の木の 2 つ目の根として別の HWND に描く形（行 P10 の別ウィンドウのポップアップと同じ）で、これなら移動は 1 つの木の中で済む。どちらにするかは RP1 と DK1 の Grill で決める。行 MW1 は、どちらも閉じないために、次を守る: Scope の木は `UiTree` に縛らない（今のとおり、§2.13「部品の関数が木を見つける方法」）、`Element` はどの木のノードかを持つ（同じ）、窓の核と木を 1 対 1 に固定する前提を `AppCore` の外に出さない（窓の一覧は窓の核の一覧で、木の一覧ではない）
+- 生きた部分木を窓の間で動かすこと: 行 RP1（§2.7「窓をまたぐ移動」）。行 MW1 の実装は、窓ごとに `UiTree` を持つ（ノードのアリーナも木ごと）。行 RP1 が、これをアプリ全体で 1 つの木に替え、窓をその木の根の 1 つにする。行 DK1 の浮いた窓も、その根の 1 つになる。行 MW1 は、そのために次を守る: Scope の木は `UiTree` に縛らない（今のとおり、§2.13「部品の関数が木を見つける方法」）、`Element` はどの木のノードかを持つ（同じ）、窓の核と木を 1 対 1 に固定する前提を `AppCore` の外に出さない（窓の一覧は窓の核の一覧で、木の一覧ではない）
 - 自前のタイトルバー: 行 TB1（§6.0.2）。ただし、行 TB1 の実装は行 MW1 より先に入る（§6.0.2「実装の PR」、PR #1012 の問い 24 で決定）ので、全画面の間に自前のタイトルバーの窓を OS の既定に戻すこと（§6.0.2「全画面（行 MW1）との関係」）は、全画面を入れる 2 つ目の PR が入れる
 - 外部サーフェス: 行 XS1。デバイスがプロセスに 1 つになっても、契約（§5.0.5）は変わらない
 - macOS と Linux のホスト: 行 P06（macOS の `QuitMode.Default` の振る舞いを含む）と行 P04・P05
@@ -798,7 +797,7 @@ public sealed class HeadlessWindow
 
 行 MW1 の実装は次の 5 つに分け、この順に入れる。行 PL1 の 7 つの PR の後で、1 つ目から 3 つ目は今、4 つ目と 5 つ目は行 G1 の後に始める（オーナーが決定、Issue #1630。行 D6 の OS の終了・トレイ・通知が、2 つ目の PR を待つため。3 つ目を今にしたのは[Issue #1630 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8069139101)）。どの PR も単独で入れられ、公開の機能を半分だけ出さない。
 
-1. **ループの中の窓ごとのフレームと、プロセスに 1 つのデバイス（公開の API は変えない）:** `Win32FrameScheduler` の窓ごとの項目と、ループが待つ物を集めること、窓ごとのタイマーと期限、`Win32PlatformApp` のデバイスと `D3D11DeviceResources` をレンダラが借りること、`AppCore` とアプリの根の Scope（`AppCore.Current` の置き換えと戻し）、`IPlatformApp.OpenWindow` の 2 つ目を投げるのをやめること。テスト: 本物の窓（`XylemUI.Platform.Windows.Tests`、テストから internal の口で窓を 2 つ開く）で、2 つの窓が両方フレームを受けること、片方を閉じてももう片方の時計が動き続けること、2 つのレンダラが 1 つのデバイスを使い、2 つ目で `D3DCompile` が 0 回であること、Present しない窓の 50 ms の期限が、ほかの窓が動いていても期限どおりに回ること。スケジューラの層のテストで、62 の窓が頼んでいても 2 回の待ちのうちに全部が回ること（窓に使える待つ物は 61、行 R1 の 2 つのイベントの後）。層 2 で、`AppCore` のアプリの根と窓の根の親子。測る: 1 つの窓が main と変わらないこと、2 つ目の窓を開く時間、2 つの窓のフレームの間隔、アトラスの測定（決定はオーナー）
+1. **ループの中の窓ごとのフレームと、プロセスに 1 つのデバイス（公開の API は変えない）:** `Win32FrameScheduler` の窓ごとの項目と、ループが待つ物を集めること、窓ごとのタイマーと期限、`Win32PlatformApp` のデバイスと `D3D11DeviceResources` をレンダラが借りること、`AppCore` とアプリの根の Scope（`AppCore.Current` の置き換えと戻し）、`IPlatformApp.OpenWindow` の 2 つ目を投げるのをやめること。テスト: 本物の窓（`XylemUI.Platform.Windows.Tests`、テストから internal の口で窓を 2 つ開く）で、2 つの窓が両方フレームを受けること、片方を閉じてももう片方の時計が動き続けること、2 つのレンダラが 1 つのデバイスを使い、2 つ目が 1 つ目と同じシェーダを使うこと、Present しない窓の 50 ms の期限が、ほかの窓が動いていても期限どおりに回ること。スケジューラの層のテストで、62 の窓が頼んでいても 2 回の待ちのうちに全部が回ること（窓に使える待つ物は 61、行 R1 の 2 つのイベントの後）。層 2 で、`AppCore` のアプリの根と窓の根の親子。測る: 1 つの窓が main と変わらないこと、2 つ目の窓を開く時間、2 つの窓のフレームの間隔、アトラスの測定（決定はオーナー）
 2. **一番上の窓の公開の API とヘッドレス:** `XylemApp.OpenWindow`・`Windows`・`Run` の 2 つ目の形・`Quit`・`Provide`・`OnAction`、`WindowHandle`、`WindowOptions` の Core への移動と位置・状態（全画面の入り方と出方、`WindowHandle.Placement` と `PlacementChanged`、`HeadlessWindow.Placement` と `MoveTo`、`HeadlessOptions.Screen`、`WindowHandle.SetState`）、`AppOptions` と `QuitMode`、`WM_CLOSE` から `Closing` への道、`Activate`、`HeadlessApp.Windows`・`OpenWindow`・`ExitCode`・`HeadlessWindow`。テスト: 上の「ヘッドレス」のうち持ち主のある窓とドラッグを除くもの、本物の窓で `WM_CLOSE` の取り消し、2 つの窓の IME の確かめ。サンプル: Todo に「新しい窓」の動作を足す
 3. **持ち主のある窓:** `Window` の要素、`OwnedWindowOptions`、Win32 の持ち主の HWND、聞く順と閉じる順、持ち主のある窓のロケールとテーマ、持ち主の中央に出すこと、`OwnedWindowOptions.PlacementChanged`、両方向の `OwnedWindowOptions.State`、`OwnedWindowOptions.IsModal`。テスト: 持ち主を閉じると持ち主のある窓が消えること、部分木のロケールから開いた窓がそのロケールで出ること、取り消しの連鎖、Signal で閉じる時に `Closing` を聞かないこと、本物の窓で持ち主の最小化と z の順
 4. **窓をまたぐドラッグ:** ドラッグの状態をアプリの段へ移すこと、`IPlatformApp.WindowAt`、座標の変換、像を窓ごとに作り直すこと。テスト: 窓 A から窓 B へのドロップ、窓を移る時の Leave と Enter、どの窓の上でもない時の OS への持ち出し、ドラッグ元の窓を閉じた時の取り消し。測る: 窓をまたいで動くフレームの割り当て 0
@@ -1045,6 +1044,7 @@ public sealed class WindowControls
 
 1. **本物の表示リストの当たり:** `XylemUI.E2E` に `nchittest` の場面を足す。1 万個の箱の木（`frames --tree` の場面）の窓の上に Fluent の棒を置き、`SendMessage(WM_NCHITTEST)` を棒の `Drag`・閉じる・中身の最初の行・最後の行の 4 つの点に送って、1 回の時間（p50・p99・最大）と割り当て（0 B であること）を測る。スパイクの偽の一覧（p50 10.6 µs）との違いを書く。印のある先祖を探す歩きの時間も分けて出す
    - **Fluent の棒で測り直した値（実装の PR 3、2026-12-07。中身の箱と素の箱の棒の題を切る形（§13.2「大きさ」）で測った）:** `nchittest --fluent` が、素の箱の棒の代わりに `Fluent.TitleBar` を置く。素の箱の棒と A,B,B,A,A,B の順に 3 回ずつ（NativeAOT Release、論理プロセッサ 2 に固定）。p50 は Fluent の棒で `Drag` 63.9〜66.5 µs、閉じる 70.7〜72.2、中身の最初の行 62.9〜64.4、最後の行 0.9〜1.0 で、素の箱の棒（64.2〜65.1、70.6〜74.5、62.8〜64.6、0.9〜1.0）と同じ幅に入った。割り当てはどの点も 0 B、先祖を探す歩き（答え全体の平均 − 一覧の当たりの平均）は、どちらの棒でも −2.0〜2.7 µs で、一覧の当たりの揺れの中だった。Fluent の棒の当たりの項目は、素の箱の棒と同じ 4 つ（棒と 3 つのボタン。題の文字はハンドラを持たない）なので、答えの時間は 1 万個の一覧を歩く分で決まる
+   - **矩形の外の点を先に外した値（行 HT1、2026-12-25）:** 同じ箱 10,000 個を窓なしで判定する時間（`hit-region`、前と後を交互に 5 回ずつ、p50 の中央値）は、69.9 → 9.2 µs である。窓を出した場面（`nchittest`）でも、一覧を最後まで歩く 3 つの点の p50 は 64〜72 → 9〜11 µs である。窓なしの値と同じ大きさなので、窓のメッセージの往復は時間のほとんどを占めない。割り当てはどちらも 0 B（`docs/benchmarks/ht1-hit-rectangles.md`）
 2. **Mica の経路:** 同じ場面を、不透明の窓と Mica の窓で、`frames 600 --tree`（フレームの間隔、Present から表示まで、取りこぼし）、`app-startup`（起動から中身が画面に出るまで）、何もしていない時の CPU と working set で比べる。`input-latency` も比べる。DirectComposition の窓の Present が DWM の合成を通る時の遅れを、PresentMon の表示の形（`PresentMode`）と一緒に書く
 3. **大きさ:** Counter と Todo の NativeAOT の実行ファイルの大きさを main と比べ、増えた分を内訳とともに書く（`.cursor/rules/aot.mdc`）。窓が自前のタイトルバーかどうかは実行時に決まる値なので、ILC はホストの非クライアント領域の処理を削れず、自前のタイトルバーを使わないアプリにも入る。GPUI と Avalonia も、この処理を窓の型にいつも持つ。削れる形（feature switch とアプリの MSBuild のプロパティ）は採らない（決定（実装の PR 2 の問い 3）、2026-12-06、[Issue #995 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/995#issuecomment-7440342605)）
 4. Zero-Alloc のテスト（§11.3）の数が変わらないこと。棒のボタンのホバーのフレームが 0 B であること

@@ -1134,7 +1134,7 @@ public sealed class ColumnViewTests
         // The tree the updates kept is the tree made from scratch: the same nodes under the same parents, with the same values.
         public void AssertSameAsATreeMadeFromScratch()
         {
-            var made = new AccessibilityTree(App.Tree);
+            var made = new AccessibilityTree(App.Tree.MainWindow);
             made.Start();
             Assert.Equal(ShapeOf(made), ShapeOf(App.AccessibilityTree()));
         }

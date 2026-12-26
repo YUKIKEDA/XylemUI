@@ -77,7 +77,7 @@ internal struct LayoutState
     public int OutOfFlowChildren;
 
     /// <summary>
-    /// The index of the node's <see cref="ContentSnapshot"/> in <see cref="UiTree.ContentSnapshots"/> plus 1; 0 when it has
+    /// The index of the node's <see cref="ContentSnapshot"/> in <see cref="UiWindow.ContentSnapshots"/> plus 1; 0 when it has
     /// none (row L5). Next to the flags, in the struct's padding, so that finding the snapshot takes no search.
     /// </summary>
     public int ContentSnapshotSlot;

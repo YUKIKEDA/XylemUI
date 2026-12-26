@@ -373,6 +373,44 @@ public sealed class LayoutPositionedTests(UiThreadFixture ui)
             Assert.Equal(new Rect(130, 70, 60, 20), tree.GetRect(a));
         });
 
+    /// <summary>
+    /// A measured node whose children are all out of the flow is a leaf of its measured size, and its children are placed against
+    /// its box; one with a child in the flow is no leaf, and takes its child's size (design §5.0.2, "画像": an image's loading part
+    /// while it is decoded again, and the loading part of a first read).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - root: row, window 300 x 100, items at the start. Node M measures 40 x 20 and holds leaf X 70 x 30, absolute, inset 0 on
+    ///   every side, and padding 2. Node N measures 40 x 20 and holds leaf Y 70 x 30 in the flow.
+    ///
+    /// Steps:
+    /// - Lay the tree out.
+    ///
+    /// Expected:
+    /// - M is 44 x 24 at 0 (its measure and its padding); X is placed at (0, 0), 44 x 24, against M's padding box. N is 70 x 30 at
+    ///   x 44, the size of its child.
+    /// </remarks>
+    [Fact]
+    public void MeasuredNode_WithChildrenOutOfTheFlowOnly_IsALeaf() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(
+                new LayoutStyle { Algorithm = new LayoutAlgorithm.Flex(new FlexProps { AlignItems = new ItemAlignment(AlignItemsKeyword.Start) }) }
+            );
+            NodeHandle m = Leaf(tree, root, 40, 20, new LayoutStyle { Padding = EdgeInsets.All(2) });
+            NodeHandle x = Leaf(tree, m, 70, 30, Absolute(0, 0, 0, 0));
+            NodeHandle n = Leaf(tree, root, 40, 20);
+            NodeHandle y = Leaf(tree, n, 70, 30);
+
+            LayOut(tree, root, 300, 100);
+
+            Assert.Equal(new Rect(0, 0, 44, 24), tree.GetRect(m));
+            Assert.Equal(new Rect(0, 0, 44, 24), tree.GetRect(x));
+            Assert.Equal(new Rect(44, 0, 70, 30), tree.GetRect(n));
+            Assert.Equal(new Rect(0, 0, 70, 30), tree.GetRect(y));
+        });
+
     private static LayoutStyle Absolute(float left = float.NaN, float top = float.NaN, float right = float.NaN, float bottom = float.NaN) =>
         new() { Position = Position.Absolute, Inset = Insets(left, top, right, bottom) };
 

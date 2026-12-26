@@ -26,6 +26,15 @@
     <!-- Compiled in: the tests give the generator's download a fetch of their own, so that a timeout is tried without the network
          (CldrTableGenTests, PR #925's review). -->
     <Compile Include="..\..\tools\CldrTableGen\ZipDownload.cs" Link="CldrTableGen\ZipDownload.cs" />
+    <!-- Not referenced: ShaderSourceTests reads two of its files, so a change of them must run these tests (build.ps1 -Affected). -->
+    <ProjectReference
+      Include="..\..\src\XylemUI.Rendering.D3D11\XylemUI.Rendering.D3D11.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
+    <Compile Include="..\..\tools\ShaderGen\Shader.cs" Link="ShaderGen\Shader.cs" />
+    <Compile Include="..\..\tools\ShaderGen\ShaderOutput.cs" Link="ShaderGen\ShaderOutput.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
