@@ -1,0 +1,298 @@
+using Gallery;
+using XylemUI.Primitives;
+using XylemUI.Testing.XUnit;
+using XylemUI.Theme.Fluent;
+using static XylemUI.Gallery.Tests.GalleryHeadless;
+
+namespace XylemUI.Gallery.Tests;
+
+// The Gallery's pages, opened headless as design §13.3's "CI" says (Issue #1795, proposal 10): each control's page opens, its
+// samples' theme and the language change, nothing throws, and the accessibility tree has the role and the name of each sample's
+// control. The tests fix the OS's language, since they compare the Gallery's words.
+public sealed class GalleryPageTests
+{
+    /// <summary>
+    /// The page of each control of row B1 opens with its samples, takes the other theme for its samples from its header's button,
+    /// and keeps them in the other language, with no error.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The Gallery headless at 1,200 by 800, in English, with settings kept in memory.
+    ///
+    /// Steps:
+    /// - Open the control's page; read the accessibility tree.
+    /// - Press the header's button of the samples' theme; pump.
+    /// - Set the language to Japanese; pump; read the tree again.
+    ///
+    /// Expected:
+    /// - The tree has the role and the name of the first sample's control, both before and after the language changes.
+    /// - The first sample's title shows in English, and in Japanese after the change.
+    /// - Nothing threw, and no scope leaked.
+    /// </remarks>
+    /// <param name="name">The control's name.</param>
+    /// <param name="role">The role of the first sample's control.</param>
+    /// <param name="label">Its name.</param>
+    /// <param name="en">The first sample's title in English.</param>
+    /// <param name="ja">The same in Japanese.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("Button", SemanticsRole.Button, "Standard button", "A simple button", "簡単なボタン")]
+    [InlineData("ToggleButton", SemanticsRole.Button, "Toggle button", "A toggle button", "トグルボタン")]
+    [InlineData("RepeatButton", SemanticsRole.Button, "Click and hold", "A repeat button", "くり返すボタン")]
+    [InlineData("SplitButton", SemanticsRole.Button, "Save", "A split button with a menu", "メニューの付いた分割ボタン")]
+    [InlineData("ToggleSplitButton", SemanticsRole.Button, "Bold", "A toggle split button with a menu", "メニューの付いたトグル分割ボタン")]
+    [InlineData("DropDownButton", SemanticsRole.Button, "Sort", "A drop-down button with a menu", "メニューを開くボタン")]
+    [InlineData("HyperlinkButton", SemanticsRole.Hyperlink, "XylemUI on GitHub", "Hyperlink buttons", "ハイパーリンクのボタン")]
+    [InlineData("SegmentedButton", SemanticsRole.RadioButton, "Week", "Choosing one", "1 つを選ぶ")]
+    [InlineData("ButtonGroup", SemanticsRole.Button, "Cut", "A group of buttons", "ボタンのまとまり")]
+    [InlineData("CompoundButton", SemanticsRole.Button, "New message", "A button with a second line", "2 行目のあるボタン")]
+    [InlineData("HoldButton", SemanticsRole.Button, "Hold to erase", "A button to hold", "長押しするボタン")]
+    public async Task PartPage_OpenedThemedAndTranslated_ShowsItsSamplesWithNoError(
+        string name,
+        SemanticsRole role,
+        string label,
+        string en,
+        string ja
+    )
+    {
+        GalleryPart part = GalleryCatalog.Find(name)!;
+        (HeadlessApp app, GalleryNavigation nav, _, _) = await StartAsync(GallerySettings.Load(null), Options());
+        await using HeadlessApp owned = app;
+
+        nav.Open(GalleryApp.KeyOf(part));
+        _ = app.PumpAndSettle();
+        Assert.True(app.FindByRole(role, label).Count > 0, Describe(app));
+        Assert.NotEmpty(app.FindAll(en));
+
+        app.Pointer.Click(app.FindAll("part-theme")[^1]);
+        _ = app.PumpAndSettle();
+        nav.Settings.Language.Set(GalleryLanguage.Japanese);
+        _ = app.PumpAndSettle();
+
+        Assert.True(app.FindByRole(role, label).Count > 0, Describe(app));
+        Assert.NotEmpty(app.FindAll(ja));
+        Assert.Empty(app.TakeExceptions());
+        app.AssertNoLeakedScopes();
+    }
+
+    /// <summary>
+    /// The theme a page's header gave its samples goes back when the page is left (Issue #1795, proposal 4).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The Gallery headless in English and the OS's light appearance, on the page of Button.
+    ///
+    /// Steps:
+    /// - Press the header's button of the samples' theme; read the samples' variant and the window's.
+    /// - Open the home page, then the page of Button again; read the samples' variant again.
+    ///
+    /// Expected:
+    /// - The samples are dark after the press while the window stays light; after the return they take the window's theme.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SamplesTheme_PageLeft_GoesBack()
+    {
+        (HeadlessApp app, GalleryNavigation nav, IReadOnlySignal<FluentTheme> theme, _) = await StartAsync(GallerySettings.Load(null), Options());
+        await using HeadlessApp owned = app;
+        nav.Open("part:Button");
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Click(app.FindAll("part-theme")[^1]);
+        _ = app.PumpAndSettle();
+        ThemeVariant? pressed = nav.SamplesVariant.Get();
+        ThemeVariant window = theme.Get().Variant;
+        nav.Open(GalleryApp.HomeKey);
+        _ = app.PumpAndSettle();
+        nav.Open("part:Button");
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(ThemeVariant.Dark, pressed);
+        Assert.Equal(ThemeVariant.Light, window);
+        Assert.Null(nav.SamplesVariant.Get());
+    }
+
+    /// <summary>
+    /// The home page's tile of a group opens the group's page, and a tile there opens the control's page, which goes to the front
+    /// of the recent list, written to the settings' file (design §13.3, "ホームのページ" and "設定の保存").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The Gallery headless in English, with the settings in an empty folder of its own.
+    ///
+    /// Steps:
+    /// - Click the tile "Buttons"; click the tile "HoldButton".
+    /// - Read the recent list; start the Gallery again from the same folder, and read the home page.
+    ///
+    /// Expected:
+    /// - The group's page, then HoldButton's page, is selected; the recent list is HoldButton, and the file says so.
+    /// - The home page of the new start shows the recent list with HoldButton's tile.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HomeTiles_GroupThenControl_OpenTheirPagesAndKeepTheRecentList()
+    {
+        using var folder = new TemporaryFolder();
+        (HeadlessApp app, GalleryNavigation nav, _, _) = await StartAsync(GallerySettings.Load(folder.Path), Options());
+        await using (app)
+        {
+            Assert.Empty(app.FindAll("home-recent"));
+            app.Pointer.Click(Tiles(app, "Buttons")[0]);
+            _ = app.PumpAndSettle();
+            Assert.Equal("group:buttons", nav.Selected.Get());
+
+            app.Pointer.Click(Tiles(app, "HoldButton")[0]);
+            _ = app.PumpAndSettle();
+            Assert.Equal("part:HoldButton", nav.Selected.Get());
+            Assert.Equal(["HoldButton"], nav.Settings.Recent.Get());
+            Assert.Contains("\"HoldButton\"", File.ReadAllText(folder.Settings), StringComparison.Ordinal);
+        }
+
+        (HeadlessApp again, _, _, _) = await StartAsync(GallerySettings.Load(folder.Path), Options());
+        await using HeadlessApp ownedAgain = again;
+        Assert.NotEmpty(again.FindAll("home-recent"));
+        Assert.NotEmpty(Tiles(again, "HoldButton"));
+    }
+
+    /// <summary>
+    /// The star of a control's page makes it a favorite, which the home page shows in place of the line that says how to add one,
+    /// and which the settings' file keeps.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The Gallery headless in English, with the settings in an empty folder of its own.
+    ///
+    /// Steps:
+    /// - Read the home page's favorites; open the page of SplitButton and press its star; open the home page.
+    ///
+    /// Expected:
+    /// - Before: the line "No favorites yet. …". After: the favorites are SplitButton, the file says so, and the home page has
+    ///   SplitButton's tile and not the line.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FavoriteStar_Pressed_PutsTheControlOnTheHomePage()
+    {
+        using var folder = new TemporaryFolder();
+        (HeadlessApp app, GalleryNavigation nav, _, _) = await StartAsync(GallerySettings.Load(folder.Path), Options());
+        await using HeadlessApp owned = app;
+        const string empty = "No favorites yet. Favorite a control with the star button on its page.";
+        Assert.NotEmpty(app.FindAll(empty));
+
+        nav.Open("part:SplitButton");
+        _ = app.PumpAndSettle();
+        app.Pointer.Click(app.FindAll("part-favorite")[^1]);
+        _ = app.PumpAndSettle();
+        nav.Open(GalleryApp.HomeKey);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(["SplitButton"], nav.Settings.Favorites.Get());
+        Assert.Contains("\"SplitButton\"", File.ReadAllText(folder.Settings), StringComparison.Ordinal);
+        Assert.Empty(app.FindAll(empty));
+        Assert.NotEmpty(Tiles(app, "SplitButton"));
+    }
+
+    /// <summary>
+    /// The language of the settings changes the Gallery's words and the controls' at once, and is written to the file; the system
+    /// setting follows the OS's language, English unless it is Japanese (design §13.3, "言語").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The Gallery headless with the settings in an empty folder of its own, the OS's language as each case's tag.
+    ///
+    /// Steps:
+    /// - Read the home item's name; set the language to Japanese, then English; read it after each.
+    ///
+    /// Expected:
+    /// - First the OS's: "Home" for en-US and fr-FR, "ホーム" for ja-JP; then "ホーム", then "Home"; the file says "en".
+    /// </remarks>
+    /// <param name="tag">The OS's language.</param>
+    /// <param name="first">The home item's name at the start.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("en-US", "Home")]
+    [InlineData("fr-FR", "Home")]
+    [InlineData("ja-JP", "ホーム")]
+    public async Task Language_ChangedInTheSettings_ChangesTheWordsAndIsWritten(string tag, string first)
+    {
+        using var folder = new TemporaryFolder();
+        (HeadlessApp app, GalleryNavigation nav, _, _) = await StartAsync(GallerySettings.Load(folder.Path), Options(tag));
+        await using HeadlessApp owned = app;
+        Assert.NotEmpty(app.FindAll(first));
+
+        nav.Settings.Language.Set(GalleryLanguage.Japanese);
+        _ = app.PumpAndSettle();
+        Assert.NotEmpty(app.FindAll("ホーム"));
+        nav.Settings.Language.Set(GalleryLanguage.English);
+        _ = app.PumpAndSettle();
+
+        Assert.NotEmpty(app.FindAll("Home"));
+        Assert.Contains("\"language\": \"en\"", File.ReadAllText(folder.Settings), StringComparison.Ordinal);
+        Assert.Empty(app.TakeExceptions());
+    }
+
+    /// <summary>
+    /// The theme of the settings is the window's, written to the file; the system setting and the OS's high contrast give the OS's
+    /// (design §13.3, "ダークとライト").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The Gallery headless in English and the OS's light appearance, with the settings in an empty folder of its own.
+    ///
+    /// Steps:
+    /// - Set the theme to dark; read the window's theme. Turn the OS's high contrast on; read it. Set the theme to the system's,
+    ///   turn high contrast off; read it.
+    ///
+    /// Expected:
+    /// - Dark, and the file says "dark"; then high contrast; then light.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Theme_ChangedInTheSettings_IsTheWindowsUnlessTheOsIsInHighContrast()
+    {
+        using var folder = new TemporaryFolder();
+        (HeadlessApp app, GalleryNavigation nav, IReadOnlySignal<FluentTheme> theme, _) = await StartAsync(
+            GallerySettings.Load(folder.Path),
+            Options()
+        );
+        await using HeadlessApp owned = app;
+        nav.Open(GalleryApp.SettingsKey);
+        _ = app.PumpAndSettle();
+
+        nav.Settings.Theme.Set(GalleryTheme.Dark);
+        _ = app.PumpAndSettle();
+        ThemeVariant dark = theme.Get().Variant;
+        string file = File.ReadAllText(folder.Settings);
+        app.SetSystemAppearance(HighContrast);
+        _ = app.PumpAndSettle();
+        ThemeVariant contrast = theme.Get().Variant;
+        nav.Settings.Theme.Set(GalleryTheme.System);
+        app.SetSystemAppearance(Light);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(ThemeVariant.Dark, dark);
+        Assert.Contains("\"theme\": \"dark\"", file, StringComparison.Ordinal);
+        Assert.Equal(ThemeVariant.HighContrast, contrast);
+        Assert.Equal(ThemeVariant.Light, theme.Get().Variant);
+    }
+
+    /// <summary>
+    /// Every word of the controls has its Japanese translation (design §13.3, "部品の文言の未訳の一覧"; Issue #1795, proposal 12).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The Gallery's assembly, which declares Japanese.
+    ///
+    /// Steps:
+    /// - Read the names that have no Japanese translation.
+    ///
+    /// Expected:
+    /// - None.
+    /// </remarks>
+    [Fact]
+    public void ControlsWords_InJapanese_AreAllTranslated() => Assert.Empty(PrimitiveStrings.UntranslatedFor(Locale.Parse("ja")));
+
+    // The tiles of a group or a control: the compound buttons whose name starts with its name.
+    private static List<Element> Tiles(HeadlessApp app, string name) =>
+        [.. app.FindByRole(SemanticsRole.Button).Where(b => app.AccessibilityOf(b).Name?.StartsWith(name, StringComparison.Ordinal) == true)];
+}
