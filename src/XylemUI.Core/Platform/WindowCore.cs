@@ -519,24 +519,58 @@ internal sealed class WindowCore : IDisposable
     }
 
     /// <summary>
-    /// Makes the root again, for a hot reload (design §2.13, "どこから作り直すか"): the root function and its wrapper run in a new
-    /// root scope under the window's serial number, its node takes the old root's place, and the old root scope is disposed. The
-    /// caller runs it in a batch, outside every computation, between <see cref="HotReloadKeys.BeginRebuild"/> and
-    /// <see cref="HotReloadKeys.EndRebuild"/>.
+    /// Gets a value indicating whether a hot reload makes the root again: a window with no root, or closed, is not rebuilt.
+    /// </summary>
+    internal bool CanRebuild => !_disposed && _body is not null && !_rootScope.IsNone && Scope.IsAlive(_rootScope);
+
+    /// <summary>
+    /// Gets the name of the window's root scope, which the report of a rebuild that failed names.
+    /// </summary>
+    internal string ScopeName => _scopeName;
+
+    /// <summary>
+    /// Makes the new root of a hot reload (design §2.13, "作り直しの手順"): the root function and its wrapper run in a new root scope
+    /// under the window's serial number, in a batch of its own with the window's tree as the current one. The old root stays in the
+    /// tree until <see cref="SwapRebuiltRoot"/>. The caller runs it outside every computation, between
+    /// <see cref="HotReloadKeys.BeginRebuild"/> and the rebuild's end.
     /// </summary>
     /// <remarks>
-    /// The new root is made before the old one is disposed, so that the old one's cleanup runs after the signals the new one took
-    /// from it are in the live table; the window's batch keeps the old effects from running for what the new root writes, and they
-    /// are stopped before it ends; the effects it runs at its end see the window's tree as the current one, as at Mount.
+    /// An exception of the root function, as of the wrapper, comes out of this call: the rebuild fails, and the old roots of all the
+    /// windows stay (design §2.13, "作り直しで例外が出た時"). What the throwing root made was disposed with its scope.
     /// </remarks>
-    /// <returns>Whether the root was made again: a window with no root, or closed, is not.</returns>
-    internal bool RebuildRoot()
+    /// <param name="content">The new root's node, which has no parent.</param>
+    /// <returns>The new root scope.</returns>
+    internal ScopeHandle MakeRebuiltRoot(out NodeHandle content)
     {
-        if (_disposed || _body is null || _rootScope.IsNone || !Scope.IsAlive(_rootScope))
+        ScopeHandle scope = default;
+        NodeHandle made = default;
+        UiTree? previous = UiTree.Current;
+        UiTree.Current = Tree;
+        try
         {
-            return false;
+            ReactiveRuntime.Batch(() => scope = MakeRoot(out made));
+        }
+        finally
+        {
+            UiTree.Current = previous;
         }
 
+        content = made;
+        return scope;
+    }
+
+    /// <summary>
+    /// Puts a new root from <see cref="MakeRebuiltRoot"/> in the old one's place and disposes the old root scope, in one batch with the
+    /// window's tree as the current one.
+    /// </summary>
+    /// <remarks>
+    /// The new root was made before the old one is disposed, so that the old one's cleanup runs after the signals the new one took
+    /// from it are in the live table; the old effects are stopped before the batch ends.
+    /// </remarks>
+    /// <param name="scope">The new root scope.</param>
+    /// <param name="content">The new root's node.</param>
+    internal void SwapRebuiltRoot(ScopeHandle scope, NodeHandle content)
+    {
         NodeHandle old = Tree.Nodes.GetRef(RootNode).FirstChild;
         ScopeHandle oldScope = _rootScope;
         UiTree? previous = UiTree.Current;
@@ -545,7 +579,7 @@ internal sealed class WindowCore : IDisposable
         {
             ReactiveRuntime.Batch(() =>
             {
-                _rootScope = MakeRoot(out NodeHandle content);
+                _rootScope = scope;
                 Tree.Focus.Lose(old);
                 Tree.ReplaceChild(old, content);
                 Tree.KeyRoot = content;
@@ -556,8 +590,25 @@ internal sealed class WindowCore : IDisposable
         {
             UiTree.Current = previous;
         }
+    }
 
-        return true;
+    /// <summary>
+    /// Disposes a new root from <see cref="MakeRebuiltRoot"/> that a failed rebuild does not use, after
+    /// <see cref="HotReloadKeys.AbortRebuild"/>; the old root stays.
+    /// </summary>
+    /// <param name="scope">The new root scope.</param>
+    internal void DropRebuiltRoot(ScopeHandle scope)
+    {
+        UiTree? previous = UiTree.Current;
+        UiTree.Current = Tree;
+        try
+        {
+            ReactiveRuntime.Batch(() => Scope.Dispose(scope));
+        }
+        finally
+        {
+            UiTree.Current = previous;
+        }
     }
 
     /// <summary>
@@ -660,9 +711,12 @@ internal sealed class WindowCore : IDisposable
     }
 
     // Runs the root function. One that throws, or that returns no node of the window's tree with no parent, is reported, and the error
-    // node is the root content (design §2.2.2, question 5).
+    // node is the root content (design §2.2.2, question 5). In a hot reload's rebuild the exception goes on, and the rebuild keeps the
+    // old roots instead (design §2.13, "作り直しで例外が出た時").
     private Element BuildRoot(Func<Element> root, string scopeName)
     {
+        // Read before the try: a call in the filter is not inlined, so a NativeAOT publish would keep the switch's getter.
+        bool rebuilding = KeptSignals.IsActive && HotReloadKeys.IsRebuilding;
         try
         {
             // In a scope of its own, as a part of Show and a row of For: what a root function that throws has made goes with it, so its
@@ -678,7 +732,7 @@ internal sealed class WindowCore : IDisposable
             );
             return content;
         }
-        catch (Exception exception) when (exception is not InvariantViolationException)
+        catch (Exception exception) when (exception is not InvariantViolationException && !rebuilding)
         {
             return ErrorNode.Create(Tree, exception, scopeName);
         }
