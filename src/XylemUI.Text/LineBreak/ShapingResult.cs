@@ -1,3 +1,4 @@
+using System.Buffers;
 using XylemUI.Text.Unicode;
 
 namespace XylemUI.Text.LineBreak;
@@ -29,6 +30,9 @@ internal sealed partial class ShapingResult
     /// </summary>
     internal const float Tolerance = 1f / 64;
     private const string Hyphen = "-";
+
+    // The hard line breaks (UAX #14's BK, CR, LF, and NL), to find a run that has one without reading each glyph's class.
+    private static readonly SearchValues<char> HardBreaks = SearchValues.Create("\n\v\f\r\u0085\u2028\u2029");
 
     // Empty until the first text: each array is made at the size its first text needs (design §3.2, "Text leaves", the memory of
     // a leaf), and grows to the larger of the need and twice its size.
@@ -187,11 +191,17 @@ internal sealed partial class ShapingResult
                 _glyphCount
             );
             EnsureGlyphs(_glyphCount + shaped.Length);
+            int runGlyphs = _glyphCount;
             for (int g = 0; g < shaped.Length; g++)
             {
                 ShapedGlyph glyph = shaped[g];
                 float advance = (glyph.XAdvance * scale) + Spacing(shaped, g, spacing);
                 AddGlyph(new LaidGlyph(glyph.GlyphId, glyph.Cluster, advance, glyph.XOffset * scale, glyph.YOffset * scale, r));
+            }
+
+            if (text.Slice(run.Start, run.Length).ContainsAny(HardBreaks))
+            {
+                HideHardBreaks(runGlyphs, _glyphCount);
             }
         }
 
@@ -584,7 +594,7 @@ internal sealed partial class ShapingResult
             {
                 ShapedGlyph glyph = shaped[g];
                 var laid = new LaidGlyph(
-                    glyph.GlyphId,
+                    Visible(glyph.GlyphId, glyph.Cluster + contextStart, run),
                     glyph.Cluster + contextStart,
                     (glyph.XAdvance * scale) + Spacing(shaped, g, style.LetterSpacing),
                     glyph.XOffset * scale,
@@ -685,6 +695,33 @@ internal sealed partial class ShapingResult
     /// <returns><see langword="true"/> for LF, VT, FF, CR, NEL, U+2028, and U+2029.</returns>
     internal static bool IsHardBreak(char character) =>
         UnicodeData.LineBreak(UnicodeData.Properties(character)) is LineBreakClass.BK or LineBreakClass.CR or LineBreakClass.LF or LineBreakClass.NL;
+
+    // The glyphs of the hard line breaks among glyphs just shaped, which draw nothing (Issue #2079): HarfBuzz gives a line break the
+    // glyph its font maps it to, and the cmap tables of Consolas, Segoe UI, Arial, Yu Gothic, and the bundled font map none of LF,
+    // VT, FF, and NEL, so it was the font's .notdef, a box in most fonts; CR, U+2028, and U+2029 are mapped in some of them only.
+    // SkParagraph draws a line without the
+    // hard break at its end (TextLine::paint takes trimmedText, src/TextLine.cpp lines 227 to 262 and 1194 to 1200), and WinUI makes
+    // the break an end-of-line run with no glyph (ParagraphTextSource.cpp lines 409 to 434).
+    private void HideHardBreaks(int from, int to)
+    {
+        for (int g = from; g < to; g++)
+        {
+            LaidGlyph glyph = _glyphs[g];
+            uint id = Visible(glyph.GlyphId, glyph.Cluster, glyph.Run);
+            if (id != glyph.GlyphId)
+            {
+                _glyphs[g] = glyph with { GlyphId = id };
+            }
+        }
+    }
+
+    // The glyph a cluster draws: for a hard line break, the space of the run's font, which has no outline, as the joined line of a
+    // trimmed text draws it (LayJoinedPart); the shaped glyph otherwise, and also for a font with no space, which none of the fonts
+    // of the OS or the bundled one is. The advance stays the one shaped, which the line's width does not take (TrimEnd) and the
+    // selection of the break shows.
+    // 提案（オーナーの確認待ち）: 改行の送りは、整形した送り（その run のフォントの .notdef の送り）のままにする。
+    private uint Visible(uint glyph, int cluster, int run) =>
+        IsHardBreak(_text[cluster]) && _runs[run].Font.TryGetGlyph(' ', out uint space) ? space : glyph;
 
     private bool EndsWithSoftHyphen(int position) => position > 0 && position < Length && _text[position - 1] == SoftHyphen;
 

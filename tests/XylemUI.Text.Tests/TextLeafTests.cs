@@ -19,6 +19,9 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
     private static readonly float[] PaddedSizes = [11f, 12.5f, 13.3f, 14f, 15.7f, 17.3f];
     private static readonly float[] Paddings = [1f, 2.5f, 3f, 4.3f, 7f];
 
+    // The hard line breaks of UAX #14 (LB4, LB5), CR LF as one.
+    private static readonly string[] HardBreaks = ["\n", "\r\n", "\r", "\u000B", "\u000C", "\u0085", "\u2028", "\u2029"];
+
     private readonly Font _font = TestFont.Open();
 
     public void Dispose() => _font.Dispose();
@@ -120,6 +123,51 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
 
             AssertRect(24.4f, 40, tree.GetRect(leaf));
             Assert.Equal(28.72f, tree.Nodes.GetRef(leaf).Layout.FirstBaseline, 3);
+        });
+
+    /// <summary>
+    /// A hard line break that no font renders takes no height of its own (Issue #2079): every line of a text broken by hard line
+    /// breaks is as high as the line without a break, and its baseline is in the same place, with the style's line height and
+    /// without it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - As above; the provider gives the hard line breaks no font, as DirectWrite gives a line feed none, so the bundled font
+    ///   (ascent 21.38, descent 5.86 at 20 px, taller below than the test font's 5.76) would take them.
+    ///
+    /// Steps:
+    /// - For each hard line break (LF, CR LF, CR, VT, FF, NEL, U+2028, U+2029), lay out "nn" + break + "nn" + break + "nn",
+    ///   without a line height and with a line height of 2.
+    ///
+    /// Expected:
+    /// - Three lines; without a line height each is 28.96 high with its baseline at 23.2, and the leaf 86.88 high; with a line
+    ///   height of 2 each is 40 high with its baseline at 28.72, and the leaf 120 high.
+    /// </remarks>
+    [Fact]
+    public void HardBreaksWithNoFont_KeepTheLinesHeightAndBaseline() =>
+        ui.Invoke(() =>
+        {
+            using var context = new TextContext(new TestFontProvider(_font, noFont: "\n\r\u000B\u000C\u0085\u2028\u2029"));
+            foreach (string hard in HardBreaks)
+            {
+                foreach ((float lineHeight, float height, float baseline) in new[] { (float.NaN, Line, Ascent), (2f, 40f, 28.72f) })
+                {
+                    (UiTree tree, NodeHandle leaf) = Build(context, "nn" + hard + "nn" + hard + "nn", 400, lineHeight);
+                    TextLeaf text = tree.Nodes.GetRef(leaf).Text!;
+                    LineBreakCache cache = text.LineBreaks!;
+                    ReadOnlySpan<LaidLine> lines = cache[cache.Committed].Layout.Lines;
+
+                    Assert.Equal(3, lines.Length);
+                    foreach (LaidLine line in lines)
+                    {
+                        (float lineTall, float lineBaseline) = LayoutEngine.TextLine(text, text.Shaped!.Result!, line.Span);
+                        Assert.Equal(height, lineTall, 3);
+                        Assert.Equal(baseline, lineBaseline, 3);
+                    }
+
+                    Assert.Equal(3 * height, tree.GetRect(leaf).Height, 3);
+                }
+            }
         });
 
     /// <summary>
