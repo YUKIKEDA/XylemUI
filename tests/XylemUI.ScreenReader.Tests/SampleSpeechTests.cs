@@ -324,8 +324,9 @@ public sealed class SampleSpeechTests
     ///
     /// Expected:
     /// - The progress is "Copying files" at 30%, and its error state is read after Error; the meter is "Disk use" at 40.
-    /// - Each info bar and toast is announced with its title and message when it opens; the info bar is a status bar with the
-    ///   buttons "Open folder" and Close (閉じる in ja). F6 into the toast with the action lands on its Close, and the next Tab on
+    /// - Each info bar and toast is announced with its title and message when it opens, and with its action if it has one ("Open
+    ///   folder", "Undo"); the name of its close button is not spoken on its own then (Issue #1935). The info bar is a status bar with
+    ///   the buttons "Open folder" and Close (閉じる in ja). F6 into the toast with the action lands on its Close, and the next Tab on
     ///   "Undo": the Fluent toast puts the close button at the end of its title, before the action, as Fluent v9's ToastTitle does
     ///   (the owner's decision of B1 of PR #1509).
     /// </remarks>
@@ -381,7 +382,10 @@ public sealed class SampleSpeechTests
         log.AssertSaid(meter, "Disk use プログレスバー 40%", "Disk use progress bar 40%");
         log.AssertSaid(showInfo, "Show info ボタン", "Show info button");
         log.AssertSaid(info, infoEnd, "Saved All files are on the disk.");
+        log.AssertSaid(info, infoEnd, "Open folder");
+        log.AssertNotSaidAlone(info, infoEnd, "閉じる", "Close");
         log.AssertSaid(offline, offlineEnd, "Offline Check the cable.");
+        log.AssertNotSaidAlone(offline, offlineEnd, "閉じる", "Close");
         log.AssertSaid(openFolder, "Saved All files are on the disk. ステータスバー", "Saved All files are on the disk. status bar");
         log.AssertSaid(openFolder, "Open folder ボタン", "Open folder button");
         log.AssertSaid(infoClose, "閉じる ボタン", "Close button");
@@ -390,6 +394,8 @@ public sealed class SampleSpeechTests
         log.AssertSaid(copied, notSent - 1, "Copied The link is on the clipboard.");
         log.AssertSaid(notSent, deleted - 1, "Not sent The server did not answer.");
         log.AssertSaid(deleted, deletedEnd, "Deleted 3 files were deleted.");
+        log.AssertSaid(deleted, deletedEnd, "Undo");
+        log.AssertNotSaidAlone(copied, deletedEnd, "閉じる", "Close");
         log.AssertSaid(toastClose, "Deleted 3 files were deleted. ステータスバー", "Deleted 3 files were deleted. status bar");
         log.AssertSaid(toastClose, "閉じる ボタン", "Close button");
         log.AssertSaid(undo, "Undo ボタン", "Undo button");
@@ -583,7 +589,8 @@ public sealed class SampleSpeechTests
     /// Expected:
     /// - The dialog is read as "Files"; the toast's title and message are read before Esc, and "Undo" is not.
     /// - After Esc the focus is back on Show files, the title and message are not read again, and "Undo" is: AccessKit's adapter
-    ///   raises a change of the live region for each of its nodes that comes back.
+    ///   raises a change of the live region for each of its nodes that comes back. The close button, whose live setting is Off, is not
+    ///   read (Issue #1935).
     /// </remarks>
     [Theory]
     [InlineData("ja")]
@@ -611,6 +618,7 @@ public sealed class SampleSpeechTests
         log.AssertNotSaid(close, "3 files were moved.");
         log.AssertNotSaid(closeEnd, "3 files were moved.");
         log.AssertSaid(close, closeEnd, "Undo");
+        log.AssertNotSaidAlone(close, closeEnd, "閉じる", "Close");
     }
 
     /// <summary>
@@ -1565,7 +1573,8 @@ public sealed class SampleSpeechTests
 
     /// <summary>
     /// Row B12's calendar (Issue #1459) is read cell by cell: a row of the grid is not an object of its own, so NVDA speaks no
-    /// unnamed data item between the grid and its days, and the year and decade grids read the same way.
+    /// unnamed data item between the grid and its days, and the year and decade grids read the same way. A new month reads
+    /// its name once and the day the focus moves to, and no other day (Issues #1449 and #1933).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -1574,12 +1583,13 @@ public sealed class SampleSpeechTests
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab past the year button and the previous and next buttons into the first calendar's grid; press Down.
+    /// - Tab past the year button and the previous and next buttons into the first calendar's grid; press Down, then Page Down.
     /// - Press Ctrl+Up to the year grid, and Ctrl+Up again to the decade grid.
     ///
     /// Expected:
     /// - The grid is a data grid named for the month, entered at today's day, "{day}日、{date}、今日" ("{day}, {date}, Today" in
     ///   en); Down reads the day a week later.
+    /// - Page Down says the next month's name once and one data item, that month's day.
     /// - Ctrl+Up reads the year grid at that day's month, then the decade grid at its year, named for the decade's range.
     /// - No step says "データ項目" ("data item") alone, the unnamed row that #1459 removed.
     /// </remarks>
@@ -1590,11 +1600,14 @@ public sealed class SampleSpeechTests
     {
         DateOnly today = DateOnly.FromDateTime(DateTime.Now);
         DateOnly week = today.AddDays(7);
-        int decade = week.Year / 10 * 10;
+        DateOnly next = week.AddMonths(1);
+        int decade = next.Year / 10 * 10;
         var keys = new KeySteps();
         _ = keys.Add("tab", 3);
         int grid = keys.Add("tab");
         int down = keys.Add("down");
+        int page = keys.Add("pagedown");
+        _ = keys.Add("wait:400");
         int year = keys.Add("ctrl+up");
         _ = keys.Add("wait:400");
         int decades = keys.Add("ctrl+up");
@@ -1605,11 +1618,19 @@ public sealed class SampleSpeechTests
         log.AssertSaid(grid, $"{today.Year}年{today.Month}月 データグリッド", $"{EnglishMonth(today)} {today.Year} data grid");
         log.AssertSaid(grid, $"{today.Day}日、{JapaneseDate(today)}、今日 データ項目", $"{today.Day}, {EnglishDate(today)}, Today data item");
         log.AssertSaid(down, $"{week.Day}日、{JapaneseDate(week)} データ項目", $"{week.Day}, {EnglishDate(week)} data item");
-        log.AssertSaid(year, $"{week.Year}年 データグリッド", $"{week.Year} data grid");
-        log.AssertSaid(year, $"{week.Year}年{week.Month}月 データ項目", $"{EnglishMonth(week)} {week.Year} data item");
+        string month = log.InLocale($"{next.Year}年{next.Month}月", $"{EnglishMonth(next)} {next.Year}");
+        log.AssertSaid(page, month);
+        log.AssertSaid(page, $"{next.Day}日、{JapaneseDate(next)} データ項目", $"{next.Day}, {EnglishDate(next)} data item");
+        log.AssertSaid(year, $"{next.Year}年 データグリッド", $"{next.Year} data grid");
+        log.AssertSaid(year, $"{next.Year}年{next.Month}月 データ項目", $"{EnglishMonth(next)} {next.Year} data item");
         log.AssertSaid(decades, $"{decade}年～{decade + 9}年", $"{decade}\u2009–\u2009{decade + 9}");
-        log.AssertSaid(decades, $"{week.Year}年 データ項目", $"{week.Year} data item");
+        log.AssertSaid(decades, $"{next.Year}年 データ項目", $"{next.Year} data item");
         string dataItem = log.InLocale("データ項目", "data item");
+        if (log[page].Count(said => said == month) != 1 || log[page].Count(said => said.Contains(dataItem, StringComparison.Ordinal)) != 1)
+        {
+            log.Fail($"After Page Down, NVDA did not say the month once and one day: {string.Join(" | ", log[page])}");
+        }
+
         for (int step = 1; step <= decades; step++)
         {
             log.AssertNotSaidAlone(step, dataItem);

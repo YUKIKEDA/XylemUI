@@ -163,6 +163,7 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
     | 窓のメッセージ（`Win32Window.HandleMessage`） | ポインタ、タッチパッド、キー、`WM_CHAR` の文字 | `pointer`、`key`、`text` |
     | 同じ | UIA の操作（`WmAccessKitAction`）と、木を初めて渡す時（`WM_GETOBJECT`） | `accessibility` |
     | 同じ | 大きさ、倍率、アクティブ、OS の設定、タイトルバーのボタン、閉じる時の callback | `window` |
+    | 終了の知らせを受ける隠し窓（`Win32SessionWindow`、§6.0.3） | サインアウトとシャットダウンの時に、閉じてよいかを聞く callback | `window` |
     | 翻訳の前に渡すキー（`Win32Window.DeliverKeyBeforeTranslate`） | キーとショートカット。窓の関数を通らない | `key` |
     | OLE の callback（`OleDropTarget` の 4 つ） | OS のファイルや、ほかの アプリからの drop | `drop` |
     | TSF の callback（`TsfTextStore`、`TsfEditSink`） | IME の文字と、選択の変化 | `text` |
