@@ -4021,6 +4021,8 @@ Rejected:
   - 放した物を「更新」に渡した時、何もせずに捨てる（絵が更新されないだけなので、作者が間違いに気づきにくい。https://github.com/YUKIKEDA/XylemUI/pull/1792#issuecomment-8013756036 ）
   - 画面の倍率を、窓の倍率を読む別の口で渡す（Avalonia の `TopLevel.RenderScaling`、Flutter の `devicePixelRatio`。絵の大きさと倍率が別々に届き、描くスレッドが読む口も別に要る。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8014649243 ）
   - 描くテストで、写しの終わりをテストのコードが待つ（待つコードが各テストに要り、忘れると、絵が出るかどうかが回によって変わる。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8014651253 ）
+  - 止め忘れた `FrameCallback` を、作った画面が閉じた時にエラーで知らせる（Flutter 3.50.4 の `Ticker` の形、`packages/flutter/lib/src/widgets/ticker_provider.dart` 360〜374 行目。https://github.com/YUKIKEDA/XylemUI/pull/1872#issuecomment-8019830270 ）
+  - 動いている `FrameCallback` の `Start` をエラーにする（Flutter 3.50.4 の `packages/flutter/lib/src/scheduler/ticker.dart` 185〜196 行目。https://github.com/YUKIKEDA/XylemUI/pull/1872#issuecomment-8019830791 ）
 
 ---
 
@@ -4188,7 +4190,7 @@ Rejected:
   - 入りの遅れ（Fluent v9 の presence の `delay`）を、行 B7 で足す（問い 5 の (a)）（行 B7 に使い手が無い。行 NS1 の PR が、WinUI のページの遷移を写す時に足す）
   - `ShowMotion` に影の度合いを足し、Drawer の影を 0 から `shadow64` へ動かす（問い 6 の (b)。Fluent v9 の `drawerMotions.ts` 86〜101 行目）（描く値を 1 つ増やす。違いは動きの間の影の濃さだけである）
 
-Decision（グラデーションの遷移、行 AN2、2026-12-24 にオーナーがすべて推奨のとおりに決定。[種類](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997949095)・[点の色](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7998082410)・[色の点](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997950757)・[色空間](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997952971)・[角度](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997954090)）:
+Decision（グラデーションの遷移、行 AN2、2026-12-23（UTC）にオーナーがすべて推奨のとおりに決定。[種類](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997949095)・[点の色](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7998082410)・[色の点](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997950757)・[色空間](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997952971)・[角度](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997954090)）:
   種類か色空間が違う 2 つは重ねて入れ替える。色の点は、数が同じなら順番どおりに組にして位置も動かし、違えば両方の位置を合わせて色だけを混ぜる。点の途中の色は、グラデーションの中と同じく、その色空間でアルファを掛けて混ぜる。単色どうしの遷移の混ぜ方（sRGB、アルファを掛けない）は変えない。角度は書いた数のとおりに動かす。
 
 Reason:
@@ -4725,6 +4727,7 @@ Rejected:
   - 入力欄では効かせない（問い 7。ほかの揃え方と決まりが分かれる）
   - 「…」で切った行も広げる（問い 8。見えている最後の行だけ、最後の行の決まりと違う）
   - 「々」などの繰り返しの記号と「・」「：」「；」「〜」を、どれも折り返せる後だけ広げる（問い 9。「人々」の 2 字だけが詰まり、「ア・イ」の中黒が左の字に寄る）
+  - 行の頭の空白（字下げ）も広げる（問い 10、[PR #1819 の記録](https://github.com/YUKIKEDA/XylemUI/pull/1819#issuecomment-8001221347)。字下げの幅が、行の長さによって変わる）
 
 ## 省略記号で切る（行 T17）
 
@@ -4804,7 +4807,7 @@ Rejected:
 ## 命令で読ませる口（行 AX5、Issue #1768）
 
 Decision（2026-12-23 にオーナーが問い 1・2・4・5 で推奨の案を選んで決定。記録は [Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7994726410)）:
-  画面に出ない知らせを読ませる口を窓ごとに持ち、重さは普通と重要の 2 つにする。前面に無い窓からも出す。アプリは、窓の根が置く鍵 `Announcer.Current` を、部品を作る時か `await` の前に引いておき、後で `Announce` を呼ぶ（2026-12-23 にオーナーが推奨の案を選んで決定。記録は [Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997010199)）。普通の知らせが続けて出た時は順に全部読ませ（UIA の All。[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997127720)）、重要の写し方と Kind は Core-AAM に従う。部品は WinUI と同じ 7 つの場面で読ませる（[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997128621)）。macOS と AT-SPI も同じ行で出す（[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997129361)）。閉じた窓への知らせは何もしない（[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997130071)）。次は作者の提案: 聞く client がいない時は出さないこと、InfoBar の Live を Off にすること（12-24 に NVDA と Narrator で確かめる）、型と鍵の名前（オーナーの確認待ち）。部品は、WinUI が通知を出す場面だけを通知の口に移し、画面に出る文字はライブリージョンのままにする。Windows でどの provider から出すか（問い 3）は、NVDA と Narrator で測ってから決める。
+  画面に出ない知らせを読ませる口を窓ごとに持ち、重さは普通と重要の 2 つにする。前面に無い窓からも出す。アプリは、窓の根が置く鍵 `Announcer.Current` を、部品を作る時か `await` の前に引いておき、後で `Announce` を呼ぶ（2026-12-23 にオーナーが推奨の案を選んで決定。記録は [Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997010199)）。普通の知らせが続けて出た時は順に全部読ませ（UIA の All。[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997127720)）、重要の写し方と Kind は Core-AAM に従う。部品は WinUI と同じ 7 つの場面で読ませる（[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997128621)）。macOS と AT-SPI も同じ行で出す（[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997129361)）。閉じた窓への知らせは何もしない（[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997130071)）。型と鍵の名前は `Announcer.Current`・`IAnnouncer.Announce`・`AnnouncePriority` の `Normal` と `Important` である（2026-12-26 にオーナーが推奨の案を選んで決定。[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8088126048)）。導いた: 聞く client がいない時は出さない（読む相手がいないので、利用者に見える違いが無い）。次は作者の提案: InfoBar の Live を Off にすること（NVDA と Narrator で確かめる）。部品は、WinUI が通知を出す場面だけを通知の口に移し、画面に出る文字はライブリージョンのままにする。Windows では、今は知らせごとに見えないライブの節を 1 つ足して読ませ、AccessKit に通知の口が入ったら UIA の通知のイベントに替える（問い 3。2026-12-26 にオーナーが推奨の案を選んで決定。[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8089185882)）。
 
 Reason:
   Flutter は、窓を取らない口を複数の窓と両立しないとして非推奨にした。ARIA の重さは 2 つで、Core-AAM が UIA・AT-SPI・macOS への写し方を決めている。WinUI は場面ごとに Kind と Processing を選んで通知を出す（§4.4.1「命令で読ませる口」）。
@@ -4821,6 +4824,10 @@ Rejected:
   - 部品の知らせを、InfoBar の開閉と TeachingTip だけにする（オーナーの決定で却下、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997128621)）。WinUI が読ませるペインの開閉・`MaxLength`・Calendar・Table の列の幅が読まれない
   - macOS と AT-SPI を後の別の行にする（オーナーの決定で却下、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997129361)）。AccessKit の adapter に知らせの事象がもうあり、その OS でだけ知らせが読まれない期間ができる
   - 閉じた窓への知らせで `ObjectDisposedException` を投げる（オーナーの決定で却下、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997130071)）。`await` の後に窓が閉じていることがあり、アプリが毎回確かめることになる。閉じた後の `WindowHandle.SetState` も何もしない
+  - Windows で、AccessKit に通知の口が入るのを待つ（オーナーの決定で却下、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8089185882)）。入るまで知らせが読まれない
+  - Windows で、見えないライブの節のままにし、AccessKit に頼まない（同じコメントで却下）。MostRecent などの区別を伝えられない
+  - Windows で、窓のホストの provider、XylemUI が作る provider、子の窓の provider から通知のイベントを出す（CI の NVDA にイベントが来なかった。§4.4.1「Windows での届け方」の表）
+  - 型と鍵の名前を `Notifier` にする（オーナーの決定で却下、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8088126048)）
   - Windows で、隠した alert の節で `EVENT_SYSTEM_ALERT` を出す（Flutter の Windows の形、`flutter_windows_view.cc` 876〜884 行目。隠したライブの節を却下したのと同じ形で、上の「アクセシビリティ（UIA）」の節）
 
 ## 候補の一覧の位置と数（Issue #1611）
@@ -5116,7 +5123,7 @@ Rejected:
 Decision（提案（オーナーの確認待ち）、PR #1645。設計書 §13.1「アプリのメニューのデータ」）:
   アプリのメニューを、項目の record（`AppMenuAction`・`AppMenuCommand`・`AppSubmenu`・`AppMenuSeparator`）で書く。窓の中のメニューバー、トレイのメニュー、macOS のメニューバーは同じデータから作る。
   動作のある項目は、メニューを開いた時の `CanDispatch` だけで使えるかを決める。動作の無い項目とサブメニューは `Enabled`（既定 true）で決める。
-  トレイは、アプリの段の `XylemApp.OnAction` の受け手に聞く。アプリが書いた題名は `_` の印でアクセスキーを持ち、動作から取った題名は印を持たない。
+  トレイは、アプリの段の `XylemApp.OnAction` の受け手に聞く（後に行 D6 の PR #1912 で替えた。今は、最後に前面になった窓の木のフォーカスから聞き、窓が無ければアプリの段に聞く。§6.0.3「トレイ」の「メニュー」と、下の「トレイのアイコンの 3 つの振る舞い」）。アプリが書いた題名は `_` の印でアクセスキーを持ち、動作から取った題名は印を持たない。
 
 Reason:
   今の `MenuItem(IAction, …)` と `SubmenuItem(…, enabled)` と同じ決まりにすれば、動作のある項目が「使えない」を言う道は `OnAction` の `can` だけになる（Issue #818 の決定）。
@@ -5126,7 +5133,7 @@ Rejected:
   - データの `Enabled` と動作の `CanDispatch` を両方使い、両方が true の時だけ使える形（Avalonia 12.1.4 の `NativeMenuItem.cs` 140〜148・166〜172 行目、WinUI の `MenuFlyoutItem_Partial.cpp` 652〜666 行目）。動作のある項目が「使えない」を言う道が 2 つになり、`OnAction` の `can` と食い違う
   - 呼ぶ物があれば使える形（Flutter 3.47.8 の `platform_menu_bar.dart` 400・718・821 行目）。受け手の無い動作の項目が、使える見た目のまま何もしない
   - データにキーを書く形。キーマップと食い違った時に、どちらも正しく見える
-  - トレイの `CanDispatch` を、最後に使った窓のフォーカスから聞く形。同じ項目が、どの窓を最後に使ったかで使えたり使えなかったりする
+  - トレイの `CanDispatch` を、最後に使った窓のフォーカスから聞く形。同じ項目が、どの窓を最後に使ったかで使えたり使えなかったりする（この時は退けたが、後に行 D6 の PR #1912 でこの形にした。§6.0.3「トレイ」の「メニュー」）
   - 小文字の引数の positional record（`record AppMenuAction(IAction action)`）。引数も公開の property になる。`CommandBarItem` と同じく、コンストラクターを書く形にした（PR #1645 のレビュー）
 
 ## 表の選んだ行の見た目（行 B4 の実装の 13c）
@@ -5464,11 +5471,21 @@ Rejected:
   - 終わりの端だけで長さを変える（FullCalendar の既定）。30 分早く始めるのに、動かしてから長さを直すことになる
   - 今の時刻の線を初めは出さない（FullCalendar の既定）。開いた時に、今がどこかを探すことになる
   - 予定ごとに時間帯の ID を持つ（Syncfusion の Flutter 用の形）。`InvariantGlobalization` では Windows の ID と IANA の ID を変換できず、OS をまたぐアプリに対応表の同梱が要る
-  - 繰り返しの決まりを予定に持ち、部品が広げる（Syncfusion の Flutter 用の形）。広げた予定を返すサーバーを使うアプリには、二重の仕組みになる。決まりの入力は行 SC7 で決める
+  - 繰り返しの決まりを予定に持ち、部品が広げる（Syncfusion の Flutter 用の形）。広げた予定を返すサーバーを使うアプリには、二重の仕組みになる。決まりの入力は、下の「予定表の繰り返し」で決めた
   - 終日の予定を全部見せる。終日の予定が多い週では、段が時刻の格子を狭くする
   - 開いた時に今の時刻の少し前を見せる。開く時刻で見える範囲が変わり、朝の予定が隠れることがある
   - 選んだ予定を Alt+矢印で動かす。上流に見つからず、入力の画面から同じ変更ができる
   - タイムラインをこの行で出す。部屋や担当者ごとに行を分ける見せ方で、今の予定の型は部屋や担当者を持たない
+  - 高さの無い場所で、時間の格子を 0 にする（2026-12-26 にオーナーが却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8084160593)）。見出しと終日の段だけが出て、時間が見えない。`samples/Schedule` で実際に起き、NVDA のテストが落ちるまで気付かなかった
+  - 今の時刻の線に縁を付けない（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8083237494)。FullCalendar は縁を付けない）。選んで塗った予定が線と同じ色だと、線が消えて見える
+  - 上の棒を初めは出さない（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8083237083)）。アプリが棒を作るまで、週を移れない
+  - 予定 1 件ごとに Tab で止まる（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085191856)）。FullCalendar（v7.2.0 の `util/dom-event.ts` 98〜100 行目）と Syncfusion（339cdc24 の `views/calendar_view.dart` 5157〜5172 行目）の形である。予定 500 件の週を抜けるまでに 500 回押す。ARIA APG も、組になった部品の中は矢印で動く形を勧める
+  - 矢印で動くだけでは選ばず、Space で選ぶ（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085192272)）。FullCalendar は、フォーカスでは何もせず、Enter か Space で `eventClick` を呼ぶ（`util/dom-event.ts` 101〜106 行目）。Syncfusion は、キーで移った予定を選んだ状態にする（`views/calendar_view.dart` 5216〜5254 行目）。Space で選ぶと、`Selected` につないだ詳細の欄が、今いる予定とずれる
+  - 予定の上の左右の矢印で、前か次の日のマスへ動く（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085192799)）。Syncfusion の形である（`views/calendar_view.dart` 5519〜5525・5569〜5572 行目）。予定から予定へ、矢印だけで日をまたげない
+  - 終日と指定した予定だけを終日の段に描く（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085193261)）。FullCalendar の形である（`timegrid/AllDaySplitter.ts` 22〜31 行目）。何日も続く予定が、格子の縦いっぱいの箱になる。Syncfusion は 24 時間で分ける（`appointment_engine/appointment_helper.dart` 81〜93 行目）
+  - ハイコントラストの選んだ予定を、塗らずに太い枠で示す（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085126917)）。右上の「週」は塗って選択を示すので、1 つの画面で示し方が 2 つになる
+  - 1 マスの初めの値を 60 分にする（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085804002)）。Syncfusion の初めの値である（`settings/time_slot_view_settings.dart` 65 行目）。30 分の予定を、押すだけでは作れない
+  - 短い予定を、実際の長さの高さで描く（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085804374)）。Syncfusion の初めの形である。5 分の予定が高さ 4 になり、題名が読めず、押せない
 
 ---
 
@@ -5516,6 +5533,68 @@ Rejected:
 
 ---
 
+## 予定表の繰り返し（行 SC7、Issue #2039）
+
+Decision（2026-12-26 にオーナーがセッションで、3 巡の問いと、設計の PR の問いのすべてに推奨の案を選んで決定。記録は [Issue #2039](https://github.com/YUKIKEDA/XylemUI/issues/2039) と [PR #2051](https://github.com/YUKIKEDA/XylemUI/pull/2051) のコメントにある。設計書 §13.1「予定表の繰り返し」）:
+  決まりは C# の型で持ち、`RRULE` の文字と行き来できる。決まりから日付を出す計算と、「これ以降」で決まりを分ける計算を XylemUI が持つ。変更が「この回だけ」「これ以降」「全部」のどれに効くかは、XylemUI が聞く。決まりを入れる欄は、標準の入力の画面の中と、単独の部品の両方で出す。
+
+Reason:
+  決まりを入れられても日付が出せないと、予定表に何も出ない。計算と画面が同じ型を使えば、選んだ決まりと出る日付が食い違わない。予定を 1 回ずつ受ける形は変えないので、日付を返すサーバーを使うアプリは、何も足さずに済む。
+
+Rejected:
+  - 日付を出す計算を用意しない（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089462038)）。アプリがほかのライブラリを足すまで、入れた決まりが予定表に出ない
+  - どの回を変えるかをアプリが聞く（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089462493)）。画面、文言、キー、読み上げをアプリごとに作ることになる
+  - 毎月と毎年の日を日付だけで決める（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089462836)）。「第 2 水曜の定例」を入れられない
+  - 1 か月に 2 日以上を選べる欄にする（同じ問い）。予定を 2 つ作れば表せる。読んだ決まりの日付は出す
+  - 終わり方をなしと日付だけにする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089463242)）。「全 10 回」で、使う人が最後の日を数えることになる
+  - 決まりを C# の型だけで渡す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089463638)）。`RRULE` でやり取りする相手がいるアプリが、変換を書くことになる
+  - 決まりを文字だけで渡す（同じ問い）。書き間違いが、動かすまで分からない
+  - 決まりを、重ねて開く別の画面で入れる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089463979)）。決まりを入れる間、始まりの日が隠れる
+  - 決まりの欄を標準の画面の中だけで使う（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089464279)）。場所の欄を足したいアプリが、決まりの欄も作り直すことになる
+  - 範囲を「この回だけ」と「全部」の 2 つにする（クラシックの Outlook の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089604599)）。来月から時刻を変えると、過ぎた回まで変わる
+  - 範囲を、保存を押した後に聞く（Google カレンダーの形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089605035)）。決まりを直した後に「この回だけ」を選べず、直した物で選べる範囲が変わる
+  - 開いた画面の上で範囲を切り替える（同じ問い）。気づかずに 1 回だけを直すことがある
+  - ドラッグでは聞かず、その回だけを動かす（Syncfusion の Flutter 用の形、`views/calendar_view.dart` 2502〜2545 行目。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089605439)）。全部を動かしたつもりの人が、1 回しか動いていないことに気づきにくい
+  - 31 日の無い月では、最後の日に出す（Exchange の文書「DayOfMonth」の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089605839)）。`RRULE` の「31 日」は飛ばす意味なので、ほかのカレンダーと違う日に出る
+  - 始まりが決まりに合わなくても、そのままにする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606198)）。始まりの欄の日に予定が出ない
+  - 始まりの日にも 1 回出す（同じ問い）。RFC 5545 の 3.8.5.3 節は、合わない時の結果を定めていないので、ほかのカレンダーに渡すと日付が決まらない
+  - 画面で表せない決まりの予定を、「全部」で開けなくする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606569)）。題名を直すだけでも、元のカレンダーが要る
+  - 表せない決まりを、近い形に直して見せる（同じ問い）。保存した時に、気づかないうちに予定の日が減る
+  - 決まりの文を出さない（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089607293)）。全体の意味を、欄を順に見てつなげることになる
+  - 一覧に「毎月 第 1 月曜」のような出来上がりの形を並べる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089607955)）。一覧の中身が予定の日ごとに変わり、位置で覚えられない
+  - 1 回だけ変えた回を、「全部」の変更で決まりどおりに戻すよう勧める（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089739836)）。その日の都合で入れた時刻が消える
+  - いつも 3 つの範囲を出す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089740632)）。保存先が扱えない範囲を、選んだ後に断ることになる
+  - 範囲ごとのボタンを並べる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089741399)）。消す時に、押し間違えた 1 回で全部の回が消える
+  - 「全部」でほかの曜日へ動かした時に、つかんだ曜日だけを替える（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089741754)）。月曜を水曜へ動かすと 2 つが重なり、週に 1 回へ減る
+  - 同じ時に、時刻だけを変える（同じ問い）。火曜へ動かした結果が残らない
+  - 1 回だけの移動を、隣の回までに限る（古い Outlook と Syncfusion の Flutter 用の形、`views/calendar_view.dart` 2453〜2500 行目。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089742498)）。休みで延ばした回を置けない。回は元の日付で見分けるので、越えても混ざらない
+  - 「月の最後の日」を選べなくする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089743383)）。月末の締めを、月ごとに入れることになる
+  - 「第何の」に第 5 を並べる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089743753)）。第 5 の無い月で予定が消える
+  - 画面で選べる決まりの日付だけを出す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089744138)）。読んだ「毎月 1 日と 15 日」が予定表に出ない
+  - 1 日より細かい決まりの日付も出す（同じ問い）。1 分ごとの決まりは、1 週間に 10,080 件になる
+  - 決まりを分ける計算をアプリに任せる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089744556)）。標準の画面も同じ計算をするので、数え方が違うと回が増えるか減る
+  - 終わり方の初めの値を空にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089745460)）。日付の欄で、カレンダーを何か月もめくることになる
+  - 欄を変えるたびに、決まりの文を読み上げる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089745820)）。回数を 1 つずつ増やす間、同じ文を何度も聞く
+  - 語を `Repeat` にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089800203)）。main では、格子の `Repeat`、`RepeatButton`、`KeyboardRepeat` で別の意味である
+  - 部品を `RecurrencePicker` と呼ぶ（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089800525)）。main の `DatePicker` は、押すと選ぶ面が開く部品である
+  - `Change` と `Delete` に範囲を足す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089800884)）。範囲を見ないアプリが、全部の変更を 1 回分として保存する
+  - 終わり方を `Until` と `Count` の 2 つの欄に分ける（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089801237)）。両方を書いた決まりを作れる。RFC 5545 は両方を認めない
+  - 終わりが UTC の決まりを `toLocal` を渡さずに読んだ時に、日付だけを取る（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090068467)）。時間帯によって最後の回が増えるか減り、アプリの作者は気づかない
+  - 終わりの時刻が予定の始まりより前でも、最後の日の回を出す（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090068837)）。ほかのカレンダーより 1 回多い
+  - 毎月と毎年の回をほかの日へ動かした時に、「この回だけ」しか選べなくする（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090069266)）。全部を動かすのに、開いて決まりを直すことになる
+  - 画面で表せない決まりの回をほかの日へ動かした時に、「全部」を選んだ後で断る（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090069661)）。できない選び方を見せてから断ることになる
+  - 同じ時に、聞かずにその回だけを動かす（同じ問い）。全部を動かしたつもりの人が気づかない
+  - `AppointmentRecurrence`（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090070013)）。決まった `Series`・`ChangeSeries` と語がそろわない
+  - `AppointmentSeriesChange` の前の分を `Remaining` と呼ぶ（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090070386)）。同じ物を `Split` は `Earlier` と呼ぶ
+  - 決まりの型に `ToText` を足す（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090070753)）。決まりの型が文言に結び付く
+  - 欄の誤りを、欄の中で見せるだけにする（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090071201)）。欄を自分の画面に置いたアプリが、誤りのまま保存できる
+  - `WeekOfMonth` と `MonthOfYear`（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090071593)）。`Week` の型が `RecurrenceWeek` なので、短い名前でも週の番号と読み違えない
+  - 週の区切りを `FirstDayOfWeek` と呼ぶ（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090072003)）。予定表の同じ名前の欄は、並べ方だけを変える
+  - 1 日より細かい決まりを、読む時に断る（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090072424)）。元の決まりを、そのまま書き戻せない
+  - `excludedDates` や `convertUntil` のような長い名前（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090073048)）。短い名前でも、呼ぶ所で意味が読める
+
+---
+
 ## 前もって作るシェーダー（行 C0、Issue #1951）
 
 Decision（2026-12-26 にオーナーが決定、[#1892 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1892#issuecomment-8072503825)。設計書 §5.2「シェーダーのコンパイル」）:
@@ -5527,6 +5606,23 @@ Reason:
 Rejected:
   - ビルドのたびに `fxc` で作る（GPUI のリリースのビルドの形。zed v1.25.3 の `crates/gpui_windows/build.rs` 14〜69 行目が `fxc.exe` で作り、`directx_renderer.rs` 1868〜1869 行目が埋め込む）。元とずれることは無いが、ビルドする人すべてに Windows SDK が要る。GPUI も、`fxc.exe` が見つからなければビルドを止める（同 140 行目）
   - 実行時に、裏のスレッドでコンパイルする。最初のフレームに要るシェーダーは待つしかなく、初めてパスを描くフレームも待つ
+
+---
+
+## トレイのアイコンの 3 つの振る舞い（行 D6、PR #1912）
+
+Decision（2026-12-25 にオーナーが推奨の案を選んで決定、[コメント 8068767477](https://github.com/YUKIKEDA/XylemUI/pull/1912#issuecomment-8068767477)・[8068767888](https://github.com/YUKIKEDA/XylemUI/pull/1912#issuecomment-8068767888)・[8068768322](https://github.com/YUKIKEDA/XylemUI/pull/1912#issuecomment-8068768322)）:
+  - ヘッドレスに `HeadlessApp.TrayIcons` と `HeadlessTrayIcon` を出し、アプリの作者が窓を出さずにトレイのメニューと動作を確かめられるようにする（設計 §6.0.3「トレイ」の「ヘッドレス」）。
+  - アイコンの画像が読めない時は、透明の絵で通知領域に足し、説明の文字とメニューは使えるようにする（同「DPI とハイコントラスト」）。
+  - 開いた窓が 1 つも無い時、メニューで選んだ動作はアプリのハンドラだけに届ける（同「メニュー」）。
+Reason:
+  - ヘッドレス: トレイだけで動くアプリでも、メニューの中身と動作をテストできる。
+  - 読めない画像: アイコンが無いと、利用者はメニューを開けず、トレイだけで動くアプリを操作できない。Avalonia 12 の Win32 も、絵が無い時は 32×32 の透明な絵で足す（`src/Windows/Avalonia.Win32/TrayIconImpl.cs` 141 行目、169〜176 行目）。
+  - 窓が無い時: トレイだけで動くアプリは、窓が無い時にこそメニューを使う。Avalonia の `NativeMenuItem.RaiseClicked` も、窓を経ずに項目の handler を呼ぶ（`src/Avalonia.Controls/NativeMenuItem.cs` 195〜202 行目）。
+Rejected:
+  - トレイをヘッドレスに出さない（Avalonia の形。`AvaloniaHeadlessPlatform.cs` 24 行目の `CreateTrayIcon() => null`）。アプリの作者がトレイのメニューをテストできない
+  - 読めない画像の時はアイコンを足さず、`TrayIcon.IsAdded` を false のままにする。メニューも説明も使えなくなる
+  - 窓が無い時の動作を捨てる。トレイだけで動くアプリのメニューが効かなくなる
 
 ---
 

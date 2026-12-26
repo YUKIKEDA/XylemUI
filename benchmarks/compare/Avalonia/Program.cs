@@ -6,7 +6,8 @@
 // default Windows.UI.Composition, whose updates PresentMon does not record for the app (M1a): only the frame measurements use it.
 // With --layout <file> it shows no window: it times the layout of XylemUI's layout scene (row L1a, LayoutScene below) in a window
 // of Avalonia's headless platform, and writes one JSON line to the file. With --text [--dark] it shows the text scene of the
-// rendering comparison instead (row T4, TextSceneControl below).
+// rendering comparison instead (row T4, TextSceneControl below). With --buttons or --texts it shows a widget window of row M1b
+// instead (WidgetWindows.cs).
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
@@ -24,6 +25,10 @@ internal static class Program
 
     public static bool Dark { get; private set; }
 
+    public static bool Buttons { get; private set; }
+
+    public static bool Texts { get; private set; }
+
     [STAThread]
     public static int Main(string[] args)
     {
@@ -38,6 +43,8 @@ internal static class Program
         Static = args.Contains("--static");
         Text = args.Contains("--text");
         Dark = args.Contains("--dark");
+        Buttons = args.Contains("--buttons");
+        Texts = args.Contains("--texts");
         AppBuilder builder = AppBuilder.Configure<App>().UsePlatformDetect();
         if (args.Contains("--redirection"))
         {
@@ -54,7 +61,11 @@ internal sealed class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
-        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime widgets && (Program.Buttons || Program.Texts))
+        {
+            widgets.MainWindow = Program.Buttons ? WidgetWindows.Buttons() : WidgetWindows.Texts();
+        }
+        else if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var scene = new SceneControl();
             var window = new Window
