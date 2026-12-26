@@ -196,6 +196,12 @@ public sealed partial class DisplayList
         _brushRows = 0;
         _usedCurves = 0;
         _usedImages = 0;
+        if (_usedSurfaces > 0)
+        {
+            Array.Clear(_shapeStreams!.Surfaces, 0, _usedSurfaces);
+            _usedSurfaces = 0;
+        }
+
         _textPaintCount = 0;
         _brushedRuns = 0;
         _groupDepth = 0;
@@ -1746,6 +1752,7 @@ public sealed partial class DisplayList
         public CurveRecord[] Curves = new CurveRecord[64];
         public TextPaint[] TextPaints = new TextPaint[16];
         public ImageRecord[] Images = new ImageRecord[16];
+        public ExternalSurface?[] Surfaces = [];
     }
 
     // The scopes pushed and not popped, innermost last: the kind of each, and the frames of the groups and of the clips and
