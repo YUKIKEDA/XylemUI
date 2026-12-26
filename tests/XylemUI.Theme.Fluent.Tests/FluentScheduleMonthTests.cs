@@ -89,7 +89,8 @@ public sealed class FluentScheduleMonthTests
     /// <remarks>
     /// Preconditions:
     /// - WARP; a schedule in a window of 960 by 640 at Wednesday 2000-01-05: lines of three categories and of none, one that
-    ///   repeats, one without a title, bands over one week and over two, one over midnight, and days with more than fit.
+    ///   repeats, one without a title, bands over one week and over two, one over midnight, one cut by a
+    ///   full Wednesday, and days with more than fit.
     ///
     /// Steps:
     /// - Select the design review; settle. In the last case, show the numbers of the weeks and open the day with the most.
@@ -179,6 +180,9 @@ public sealed class FluentScheduleMonthTests
             AllDay("Release", 14, 15, work),
             .. Enumerable.Range(0, 4).Select(static i => At($"Task {i + 1}", 14, 9 + i, 10 + i)),
             AllDay("New year", 1, 2),
+            AllDay("Office move", 23, 27, home),
+            AllDay("Audit", 24, 27),
+            AllDay("Trade fair", 25, 29, travel),
             At("Invoice", 33, 9, 10, work),
         ];
     }

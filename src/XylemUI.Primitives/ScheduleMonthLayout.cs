@@ -1,9 +1,9 @@
 namespace XylemUI.Primitives;
 
 /// <summary>
-/// The places of the appointments of a schedule in the six weeks of a month (design §13.1, "予定表", "月の格子"): one band a week for
-/// one of whole days or over midnight, one line for one within a day, each in the first line of its days that is free, the bands
-/// first. How many of the lines show is another step (<see cref="Fit"/>), which the height of a row decides.
+/// The appointments of a schedule in the six weeks of a month (design §13.1, "予定表", "月の格子"): one band a week for one of whole
+/// days or over midnight, one line for one within a day, in the order they take the lines of their days, the bands first. The height
+/// of a day decides which of them show, and where (<see cref="Fit"/>).
 /// </summary>
 /// <typeparam name="TKey">The type of an appointment's key.</typeparam>
 internal sealed class ScheduleMonthLayout<TKey>
@@ -11,7 +11,20 @@ internal sealed class ScheduleMonthLayout<TKey>
 {
     private const int WeekDays = 7;
 
-    private ScheduleMonthLayout(IReadOnlyList<DateOnly> dates, ScheduleSegment<TKey>[][] days) => (Dates, Days) = (dates, days);
+    // The bands, then the lines of one day, each kind in its order.
+    private readonly ScheduleSegment<TKey>[] _ordered;
+
+    private ScheduleMonthLayout(IReadOnlyList<DateOnly> dates, ScheduleSegment<TKey>[] ordered)
+    {
+        (Dates, _ordered, Counts) = (dates, ordered, new int[dates.Count]);
+        foreach (ScheduleSegment<TKey> segment in ordered)
+        {
+            for (int day = segment.Day; day < segment.Day + segment.Days; day++)
+            {
+                Counts[day]++;
+            }
+        }
+    }
 
     /// <summary>
     /// Gets the days shown, in their order.
@@ -19,17 +32,16 @@ internal sealed class ScheduleMonthLayout<TKey>
     public IReadOnlyList<DateOnly> Dates { get; }
 
     /// <summary>
-    /// Gets what covers each day, by its line. A band is in each of its days; its <see cref="ScheduleSegment{TKey}.End"/> is 0, and a
-    /// line's is above 0.
+    /// Gets how many appointments cover each day.
     /// </summary>
-    public ScheduleSegment<TKey>[][] Days { get; }
+    public int[] Counts { get; }
 
     /// <summary>
-    /// Places the appointments.
+    /// Cuts the appointments at the weeks and puts them in their order.
     /// </summary>
     /// <param name="appointments">The appointments; one outside the days is left out.</param>
     /// <param name="dates">The days shown: whole weeks, one after another.</param>
-    /// <returns>The places.</returns>
+    /// <returns>The appointments of the weeks.</returns>
     /// <exception cref="ArgumentException">Two appointments have one key, or one ends before it starts.</exception>
     public static ScheduleMonthLayout<TKey> Create(IReadOnlyList<Appointment<TKey>> appointments, IReadOnlyList<DateOnly> dates)
     {
@@ -41,68 +53,91 @@ internal sealed class ScheduleMonthLayout<TKey>
             AddWeeks(segments, appointment, dates);
         }
 
-        // The lines of each day: what is in them, null while they are free. The bands go first, so that a band is in the same line
-        // through its days and above the lines of one day.
-        var lines = new List<ScheduleSegment<TKey>?>[dates.Count];
-        for (int day = 0; day < lines.Length; day++)
-        {
-            lines[day] = [];
-        }
-
-        ScheduleSegment<TKey>[] ordered = ScheduleLayout<TKey>.InOrder(segments);
-        Stack(lines, ordered, bands: true);
-        Stack(lines, ordered, bands: false);
-        return new ScheduleMonthLayout<TKey>(dates, [.. lines.Select(static day => day.OfType<ScheduleSegment<TKey>>().ToArray())]);
+        return new ScheduleMonthLayout<TKey>(dates, [.. ScheduleLayout<TKey>.InOrder(segments).OrderBy(static one => one.End > 0)]);
     }
 
     /// <summary>
     /// Returns what shows where a day has room for a number of lines: everything where it fits, else all but the last line, which says
-    /// how many are left out. A band shows whole or not at all in a week.
+    /// how many are left out. A band that has no line on some of its days shows in parts, on the days where it has one.
     /// </summary>
     /// <param name="lines">The lines a day has room for; 0, before the first layout, shows nothing.</param>
     /// <returns>What shows.</returns>
     public ScheduleMonthFit<TKey> Fit(int lines)
     {
-        var starts = new ScheduleSegment<TKey>[Days.Length][];
-        int[] hidden = new int[Days.Length];
-        for (int day = 0; day < Days.Length; day++)
+        var starts = new List<ScheduleSegment<TKey>>[Dates.Count];
+        var days = new List<ScheduleSegment<TKey>>[Dates.Count];
+        for (int day = 0; day < days.Length; day++)
         {
-            var shown = new List<ScheduleSegment<TKey>>();
-            foreach (ScheduleSegment<TKey> segment in Days[day])
-            {
-                if (!Shows(segment, lines))
-                {
-                    hidden[day] += lines > 0 ? 1 : 0;
-                }
-                else if (segment.Day == day)
-                {
-                    shown.Add(segment);
-                }
-            }
-
-            starts[day] = [.. shown];
+            (starts[day], days[day]) = ([], []);
         }
 
-        return new ScheduleMonthFit<TKey>(lines, starts, hidden);
+        int[] hidden = new int[days.Length];
+        var taken = new bool[days.Length, lines];
+        foreach (ScheduleSegment<TKey> segment in _ordered)
+        {
+            int end = segment.Day + segment.Days;
+            bool follows = false;
+            int last = 0;
+            for (int day = segment.Day; day < end; )
+            {
+                (int lane, int length) = LongestRun(taken, lines, day, end, last);
+                if (length == 0)
+                {
+                    // After every line, so in the order of the bands and the lines.
+                    days[day].Add(segment with { Lane = lines });
+                    hidden[day] += lines > 0 ? 1 : 0;
+                    day++;
+                    continue;
+                }
+
+                starts[day]
+                    .Add(
+                        segment with
+                        {
+                            Day = day,
+                            Days = length,
+                            Lane = lane,
+                            ContinuesBefore = segment.ContinuesBefore || day > segment.Day,
+                            ContinuesAfter = segment.ContinuesAfter || day + length < end,
+                            FollowsPart = follows,
+                        }
+                    );
+                (follows, last) = (true, lane);
+                for (int stop = day + length; day < stop; day++)
+                {
+                    taken[day, lane] = true;
+                    days[day].Add(segment with { Lane = lane });
+                }
+            }
+        }
+
+        return new ScheduleMonthFit<TKey>([.. starts.Select(ByLane)], [.. days.Select(ByLane)], hidden);
     }
 
-    // The last line is free only where none of the days covered has more lines than fit.
-    private bool Shows(in ScheduleSegment<TKey> segment, int lines)
-    {
-        if (segment.Lane != lines - 1)
-        {
-            return segment.Lane < lines;
-        }
+    private static ScheduleSegment<TKey>[] ByLane(List<ScheduleSegment<TKey>> segments) => [.. segments.OrderBy(static segment => segment.Lane)];
 
-        for (int day = segment.Day; day < segment.Day + segment.Days; day++)
+    // The line that is free for the most days from a day on: the one of the band's last part where it is as long as any, so that the
+    // parts lie in one row, else the first. Its length is 0 where the day has none. A day with more appointments than lines keeps its
+    // last line for their number.
+    private (int Lane, int Length) LongestRun(bool[,] taken, int lines, int from, int end, int last)
+    {
+        (int lane, int length) = (0, 0);
+        for (int i = -1; i < lines && from + length < end; i++)
         {
-            if (Days[day][^1].Lane >= lines)
+            int at = i < 0 ? last : i;
+            int day = from;
+            while (day < end && !taken[day, at] && at < (Counts[day] > lines ? lines - 1 : lines))
             {
-                return false;
+                day++;
+            }
+
+            if (day - from > length)
+            {
+                (lane, length) = (at, day - from);
             }
         }
 
-        return true;
+        return (lane, length);
     }
 
     // An appointment's parts, one for each week it touches.
@@ -129,46 +164,5 @@ internal sealed class ScheduleMonthLayout<TKey>
             int stop = Math.Min(final, day + WeekDays - 1 - (day % WeekDays));
             segments.Add(new ScheduleSegment<TKey>(appointment, day, stop - day + 1, 0, 0, 0, 1, start < day, end > stop));
         }
-    }
-
-    private static void Stack(List<ScheduleSegment<TKey>?>[] lines, ScheduleSegment<TKey>[] segments, bool bands)
-    {
-        foreach (ScheduleSegment<TKey> segment in segments)
-        {
-            if (segment.End > 0 == bands)
-            {
-                continue;
-            }
-
-            Span<List<ScheduleSegment<TKey>?>> days = lines.AsSpan(segment.Day, segment.Days);
-            int lane = 0;
-            while (IsTaken(days, lane))
-            {
-                lane++;
-            }
-
-            foreach (List<ScheduleSegment<TKey>?> day in days)
-            {
-                while (day.Count <= lane)
-                {
-                    day.Add(null);
-                }
-
-                day[lane] = segment with { Lane = lane };
-            }
-        }
-    }
-
-    private static bool IsTaken(ReadOnlySpan<List<ScheduleSegment<TKey>?>> days, int lane)
-    {
-        foreach (List<ScheduleSegment<TKey>?> day in days)
-        {
-            if (lane < day.Count && day[lane] is not null)
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

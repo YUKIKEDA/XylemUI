@@ -3,7 +3,7 @@ using XylemUI.RecordTextSwitches.Primitives;
 namespace XylemUI.Primitives;
 
 /// <summary>
-/// Where a schedule shows an appointment, or the part of it in one day or, in a month, in one week (design §13.1, "予定表").
+/// Where a schedule shows an appointment, or the part of it in one day or, in a month, in days of one week (design §13.1, "予定表").
 /// </summary>
 /// <typeparam name="TKey">The type of the appointment's key.</typeparam>
 /// <param name="Appointment">The appointment.</param>
@@ -28,6 +28,11 @@ internal readonly record struct ScheduleSegment<TKey>(
 )
     where TKey : notnull
 {
+    /// <summary>
+    /// Gets a value indicating whether the box is a part of a band of a month whose first part is on days before, in the same week.
+    /// </summary>
+    public bool FollowsPart { get; init; }
+
     /// <inheritdoc/>
     public override string ToString()
     {

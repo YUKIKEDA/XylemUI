@@ -402,8 +402,10 @@ public static partial class Primitive
             return WithButtonKeys(item.Height(_dress.AllDayHeight).OnClick(() => _selected.Set(segment.Get().Appointment)), acceptsEnter: true);
         }
 
-        // What an element of a list stands for: an appointment that turns from a band into a line has another look.
-        private static (TKey Key, bool IsLine) KeyOf(ScheduleSegment<TKey> segment) => (segment.Appointment.Key, segment.End > 0);
+        // What an element of a list stands for: an appointment that turns from a band into a line has another look, and a later part
+        // of a band takes no focus.
+        private static (TKey Key, bool IsLine, bool FollowsPart) KeyOf(ScheduleSegment<TKey> segment) =>
+            (segment.Appointment.Key, segment.End > 0, segment.FollowsPart);
 
         private static bool Covers(in ScheduleSegment<TKey> segment, int day) => day >= segment.Day && day < segment.Day + segment.Days;
 
@@ -509,8 +511,15 @@ public static partial class Primitive
             Action<NodeHandle, ScheduleSegment<TKey>> place
         )
         {
-            Element box = Content(segment, list, allDay, out Computed<bool> isSelected).TabStop(false);
+            Element box = Content(segment, list, allDay, out Computed<bool> isSelected);
             NodeHandle node = box.Node;
+            if (segment.Get().FollowsPart)
+            {
+                return LaterPart(box, segment, isSelected, place);
+            }
+
+            _ = box.TabStop(false);
+
             Scope.OnCleanup(() => _boxes.Remove(node));
             _ = Effect.Create(() =>
             {
@@ -553,8 +562,15 @@ public static partial class Primitive
                 }
             )
                 ?? Elements.Text(() => TitleOf(appointment.Get()));
-            Element box = Row(content.FlexGrow(1).MinWidth(0)).Focusable();
+            Element box = Row(content.FlexGrow(1).MinWidth(0));
             Tell(box, SchedulePart.Appointment);
+            if (segment.Get().FollowsPart)
+            {
+                _tree.SetPartAccessibility(box.Node, new AccessibilityInfo { Excluded = true });
+                return box;
+            }
+
+            _ = box.Focusable();
             Computed<int> place = Computed.Create(() =>
             {
                 IReadOnlyList<ScheduleSegment<TKey>> all = list.Get();
@@ -729,7 +745,7 @@ public static partial class Primitive
             if (_boxes.TryGetValue(e.TargetNode, out ScheduleSegment<TKey> at))
             {
                 int day = IndexOf(_dates.Get(), _activeDate);
-                _activeDate = Covers(at, day) ? _activeDate : _dates.Get()[at.Day];
+                _activeDate = ShowsOn(at, day) ? _activeDate : _dates.Get()[at.Day];
                 Choose(_activeDate);
                 _selected.Set(at.Appointment);
                 SetStop(e.TargetNode);

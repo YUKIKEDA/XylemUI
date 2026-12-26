@@ -521,6 +521,87 @@ public sealed class ScheduleMonthTests
     }
 
     /// <summary>
+    /// A band cut by a full day is one appointment: read once in its week, in the first day it shows on, with its place in that day,
+    /// and one stop of the keys, which keep the day they are on; its popup has it too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Bands of January 2 to 8, "week", and 3 to 7, "trip", and a line on the 5th, in weeks with room for two lines.
+    ///
+    /// Steps:
+    /// - Read the items and their places; from the trip, press Right six times. Open the popup of the 5th, and read those in it.
+    ///
+    /// Expected:
+    /// - The week, 1, and the trip, 2. The week on the 4th, the button of the 5th, the week on the 6th, the trip on the 7th, the week on
+    ///   the 8th, twice, since no day after it has any. In the popup 1 to 3.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CutBand_IsOneAppointment()
+    {
+        await using Scene scene = await Scene.StartAsync([AllDay("week", 2, 9), AllDay("trip", 3, 8), At("line", 5, 9, 10)], 6 * 64);
+        (string, int?)[] Items() =>
+            [
+                .. scene
+                    .App.FindByRole(SemanticsRole.ListItem)
+                    .Select(e => (scene.App.AccessibilityOf(e).Name![..4], (int?)scene.App.AccessibilityOf(e).PositionInSet)),
+            ];
+
+        Assert.Equal([("week", 1), ("trip", 2)], Items());
+        _ = scene.App.Focus(scene.Item("trip"));
+        string[] reached = [.. Enumerable.Range(0, 6).Select(_ => scene.Press(Key.Right)[..4])];
+        Assert.Equal(["week", "+2 m", "week", "trip", "week", "week"], reached);
+
+        scene.App.Pointer.Click(Assert.Single(scene.App.FindByRole(SemanticsRole.Button)));
+        _ = scene.App.PumpAndSettle();
+        Assert.Equal([("week", 1), ("trip", 2), ("week", 1), ("trip", 2), ("line", 3)], Items());
+    }
+
+    /// <summary>
+    /// A press on a later part of a cut band selects the appointment, shows it on both parts, puts the focus on the first, and chooses
+    /// the day pressed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The month of <see cref="CutBand_IsOneAppointment"/>, whose app draws an appointment as a box that notes whether it is selected.
+    ///
+    /// Steps:
+    /// - Press the second line of the 6th; then show the view of one day.
+    ///
+    /// Expected:
+    /// - The trip has the focus, and both of its parts are selected; the day shown is the 6th.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CutBand_PressedOnALaterPart_IsSelectedOnTheDayPressed()
+    {
+        List<AppointmentLook<string>> trips = [];
+        ScheduleOptions<string> options = Month() with
+        {
+            Appointment = look =>
+            {
+                if (look.Appointment.Get().Key == "trip")
+                {
+                    trips.Add(look);
+                }
+
+                return Elements.Box();
+            },
+        };
+        await using Scene scene = await Scene.StartAsync([AllDay("week", 2, 9), AllDay("trip", 3, 8), At("line", 5, 9, 10)], 6 * 64, options);
+
+        Assert.Equal([(false, true), (true, false)], trips.Select(static look => (look.ContinuesBefore.Get(), look.ContinuesAfter.Get())));
+        scene.App.Pointer.Click(450, (int)scene.Top() + 64 + 24 + 30);
+        _ = scene.App.PumpAndSettle();
+        Assert.StartsWith("trip", scene.Focused(), StringComparison.Ordinal);
+        Assert.All(trips, static look => Assert.True(look.IsSelected.Get()));
+
+        options.View!.Set(ScheduleView.Days(1));
+        _ = scene.App.PumpAndSettle();
+        Assert.Equal("Thursday, January 6, 2000", scene.App.AccessibilityOf(Assert.Single(scene.App.FindByRole(SemanticsRole.Grid))).Name);
+    }
+
+    /// <summary>
     /// A day is a list named by its date, whether it is today, and how many appointments cover it, a band in each of its days.
     /// </summary>
     /// <remarks>

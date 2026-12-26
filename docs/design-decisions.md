@@ -5397,14 +5397,19 @@ Rejected:
 
 ## 予定表の月の見た目とキー（行 SC3、Issue #1949）
 
-Decision（2026-12-26 にオーナーが決定、PR #1959 の [今日](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8083478127)・[他 N 件](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8083478630)・[月の外の日](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8083479028)・[InMonth](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8083479428)。設計書 §13.1「予定表」）:
-  今日の数字を、塗った丸で囲む。「他 N 件」には、その日の最後の予定から下の矢印で入り、Tab では止まらない。月の外の日を押すと、その日を選ぶだけで、月は移らない。アプリが自分で描く予定のために、月の 1 行かどうかを表す `AppointmentLook.InMonth` を公開する。
+Decision（2026-12-26 にオーナーが決定、PR #1959 の [今日](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8083478127)・[他 N 件](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8083478630)・[月の外の日](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8083479028)・[InMonth](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8083479428)・[吹き出しの日付](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8084424442)・[低くしない高さ](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8084424822)・[並び](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8084457953)・[入らない日のある帯](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8084458277)・[番号](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8084458649)。設計書 §13.1「予定表」）:
+  今日の数字を、塗った丸で囲む。「他 N 件」には、その日の最後の予定から下の矢印で入り、Tab では止まらない。月の外の日を押すと、その日を選ぶだけで、月は移らない。アプリが自分で描く予定のために、月の 1 行かどうかを表す `AppointmentLook.InMonth` を公開する。「他 N 件」の吹き出しの上に、その日の日付を出す。月の格子は、どの日にも 2 行が入る高さ（384）より低くしない。1 日の中では、帯を先に並べる。帯が入らない日では、その日だけ「他 N 件」に数え、入る日には描く。読み上げの番号は、見えない予定も数える。
 
 Reason:
-  塗った丸は、WinUI の `CalendarView` が今日をアクセントの色で塗るのと同じ見せ方である（`CalendarView_themeresources.xaml` 46 行目）。「他 N 件」が増えても、表を抜けるまでの Tab の回数は変わらない。同じ日の予定を続けて調べる間、月が動かない。月の 1 行と、週の箱や帯は大きさも形も違うので、描く側が見分けられる必要がある。
+  塗った丸は、WinUI の `CalendarView` が今日をアクセントの色で塗るのと同じ見せ方である（`CalendarView_themeresources.xaml` 46 行目）。「他 N 件」が増えても、表を抜けるまでの Tab の回数は変わらない。同じ日の予定を続けて調べる間、月が動かない。月の 1 行と、週の箱や帯は大きさも形も違うので、描く側が見分けられる必要がある。吹き出しは元のマスを隠すことがあるので、どの日の一覧かを自分で示す。2 行が入れば、どの日にも予定が 1 つは見え、そこから「他 N 件」に入れる。帯を先に並べると、帯が日の間でまっすぐ通る。空きのある日から予定が消えない。
 
 Rejected:
   - 今日のマス全体に薄い色を敷く（FullCalendar の classic の形、`themes/classic/index.tsx` 41 行目）
   - 「他 N 件」の 1 つずつに Tab で止まる（FullCalendar の形、`util/dom-event.ts` 98〜100 行目）。42 日あるので、表を抜けるまでに Tab を最大 42 回押す
   - 月の外の日を押すと、その日の月へ移る。選ぶだけのつもりで押しても、見ていた月が替わる
   - 印を公開しない。自分で描くアプリが、月の 1 行と週の箱を見分けられない
+  - 吹き出しに予定の一覧だけを出す。どの日の一覧かが、吹き出しからは分からない
+  - 月の格子をどこまでも低くする。「他 N 件」だけの日ができ、その日の予定には Tab でも矢印でも直接は入れない
+  - 1 日の中を、帯も含めて始まりの早い順に並べる
+  - 1 日でも入らない帯を、その週では全部の日で隠す（FullCalendar の `eventSlicing: false`）。帯が切れて 2 つの予定に見えることは無いが、空きのある日からも予定が消える
+  - 読み上げの番号を、見えている予定だけで数える。隠れた予定があることが、番号からは分からない

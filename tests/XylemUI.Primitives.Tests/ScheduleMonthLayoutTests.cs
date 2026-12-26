@@ -46,11 +46,11 @@ public sealed class ScheduleMonthLayoutTests
     [Fact]
     public void OverMidnight_IsABand()
     {
-        ScheduleMonthLayout<string> layout = Create(At("night", 8, 22, 26), At("late", 8, 23, 24), At("point", 8, 9, 9), AllDay("day", 8, 9));
+        ScheduleMonthFit<string> fit = Create(At("night", 8, 22, 26), At("late", 8, 23, 24), At("point", 8, 9, 9), AllDay("day", 8, 9)).Fit(10);
 
         Assert.Equal(
             [("night", 2, false), ("day", 1, false), ("point", 1, true), ("late", 1, true)],
-            layout.Days[8].Select(static s => (s.Appointment.Key, s.Days, s.End > 0))
+            fit.Days[8].Select(static s => (s.Appointment.Key, s.Days, s.End > 0))
         );
     }
 
@@ -70,16 +70,17 @@ public sealed class ScheduleMonthLayoutTests
     [Fact]
     public void Lines_TakeTheFreePlacesUnderTheBands()
     {
-        ScheduleMonthLayout<string> layout = Create(
-            At("late", 9, 15, 16),
-            At("early", 9, 8, 9),
-            At("noon", 8, 12, 13),
-            AllDay("a", 7, 9),
-            AllDay("b", 8, 10)
-        );
+        ScheduleMonthFit<string> fit = Create(
+                At("late", 9, 15, 16),
+                At("early", 9, 8, 9),
+                At("noon", 8, 12, 13),
+                AllDay("a", 7, 9),
+                AllDay("b", 8, 10)
+            )
+            .Fit(10);
 
-        Assert.Equal([("a", 0), ("b", 1), ("noon", 2)], layout.Days[8].Select(static s => (s.Appointment.Key, s.Lane)));
-        Assert.Equal([("early", 0), ("b", 1), ("late", 2)], layout.Days[9].Select(static s => (s.Appointment.Key, s.Lane)));
+        Assert.Equal([("a", 0), ("b", 1), ("noon", 2)], fit.Days[8].Select(static s => (s.Appointment.Key, s.Lane)));
+        Assert.Equal([("early", 0), ("b", 1), ("late", 2)], fit.Days[9].Select(static s => (s.Appointment.Key, s.Lane)));
     }
 
     /// <summary>
@@ -113,32 +114,74 @@ public sealed class ScheduleMonthLayoutTests
     }
 
     /// <summary>
-    /// A band in the last line is hidden in its whole week when one of its days needs that line for the number; each of its days then
-    /// says so, and the part in the week after shows.
+    /// A band that has no line on some of its days shows on the others, in one row, open where it goes on, and counts among those
+    /// without a line only on the days it has none; what covers a day has the band whole.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Bands: a of days 11 and 12, and b of days 12 to 14, in line 1 under a; day 14 starts the next week. Day 12 has also a line.
+    /// - A band "week" of days 7 to 13, "trip" of days 8 to 12 under it, and a line on each of some days, which then has three
+    ///   appointments.
     ///
     /// Steps:
-    /// - Fit it into 2 lines.
+    /// - Fit it into 2 lines; read the parts of the trip: the day and the days, whether it goes on before and after, whether it follows
+    ///   a part; and the numbers of days 7 to 13.
     ///
     /// Expected:
-    /// - a shows from day 11, with 2 more on day 12; day 13 has 1 more; b shows on day 14, with none more.
+    /// - The parts of the case, all in line 1; 2 more on each day with a line, and none on the others. Each day of the trip has it
+    ///   second, 5 days long and open on no side.
     /// </remarks>
-    [Fact]
-    public void Fit_HidesABandInItsWholeWeek()
+    /// <param name="busy">The days with a line.</param>
+    /// <param name="parts">The parts, first day + days, with ".." on a side that goes on and "*" on one that follows another.</param>
+    [Theory]
+    [InlineData(new[] { 10 }, "8+2.. ..11+2*")]
+    [InlineData(new[] { 8 }, "..9+4")]
+    [InlineData(new[] { 12 }, "8+4..")]
+    [InlineData(new[] { 9, 11 }, "8+1.. ..10+1..* ..12+1*")]
+    [InlineData(new[] { 8, 9, 10, 11, 12 }, "")]
+    [InlineData(new int[0], "8+5")]
+    public void Fit_CutsABandWhereADayIsFull(int[] busy, string parts)
     {
-        ScheduleMonthFit<string> fit = Create(AllDay("a", 11, 13), AllDay("b", 12, 15), At("line", 12, 9, 10)).Fit(2);
+        Appointment<string>[] lines = [.. busy.Select(static day => At($"line {day}", day, 9, 10))];
+        ScheduleMonthFit<string> fit = Create([AllDay("week", 7, 14), AllDay("trip", 8, 13), .. lines]).Fit(2);
+        ScheduleSegment<string>[] trip = [.. fit.Starts.SelectMany(static day => day).Where(static s => s.Appointment.Key == "trip")];
 
-        Assert.Equal((0, 2, 1, 0), (fit.Hidden[11], fit.Hidden[12], fit.Hidden[13], fit.Hidden[14]));
-        Assert.Equal(["a", "b"], fit.Starts.SelectMany(static day => day).Select(static s => s.Appointment.Key));
-        Assert.Equal(14, Assert.Single(fit.Starts[14]).Day);
+        Assert.Equal(parts, string.Join(' ', trip.Select(Text)));
+        Assert.All(trip, static s => Assert.Equal(1, s.Lane));
+        Assert.Equal(Enumerable.Range(7, 7).Select(day => busy.Contains(day) ? 2 : 0), fit.Hidden[7..14]);
+        Assert.All(fit.Days[8..13], static day =>
+            Assert.Equal((8, 5, false, false), (day[1].Day, day[1].Days, day[1].ContinuesBefore, day[1].ContinuesAfter))
+        );
     }
 
     /// <summary>
-    /// Whatever the appointments and the room, no two share a line of a day, each day shows or counts all of its appointments, and
-    /// the number has a line of its own.
+    /// A band without one line that is free on all of its days takes another where the first is taken, so that no day with room is
+    /// without it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Bands: a of days 7 to 9, b of days 8 and 9, and c of days 9 to 11. Two lines on day 9.
+    ///
+    /// Steps:
+    /// - Fit them into 3 lines, of which day 9 with its five appointments has two.
+    ///
+    /// Expected:
+    /// - c shows from day 10 on, in line 0; 3 more on day 9 and none elsewhere.
+    /// </remarks>
+    [Fact]
+    public void Fit_ShowsABandOnEveryDayWithRoom()
+    {
+        ScheduleMonthFit<string> fit = Create(AllDay("a", 7, 10), AllDay("b", 8, 10), AllDay("c", 9, 12), At("x", 9, 9, 10), At("y", 9, 10, 11))
+            .Fit(3);
+
+        ScheduleSegment<string> c = Assert.Single(fit.Starts[10]);
+        Assert.Equal(("c", 2, 0, true, false), (c.Appointment.Key, c.Days, c.Lane, c.ContinuesBefore, c.FollowsPart));
+        Assert.Equal(3, fit.Hidden[9]);
+        Assert.Equal(3, fit.Hidden.Sum());
+    }
+
+    /// <summary>
+    /// Whatever the appointments and the room, no two share a line of a day, each day shows as many as it has room for and counts the
+    /// others, and the number has a line of its own.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -149,8 +192,9 @@ public sealed class ScheduleMonthLayoutTests
     /// - Place each set, and fit it into 1 to 8 lines.
     ///
     /// Expected:
-    /// - The lines of a day are all different. The appointments of a day that show and its number are together all of the day's. What
-    ///   shows lies in the lines there are, and in the last one only on a day without a number.
+    /// - A day shows all of its appointments where they are no more than its lines, else one less than the lines, and its number is that
+    ///   of the others. The lines of those that show are all different, and the last one is free on a day with a number. A day lists
+    ///   all of its appointments, those that show first. A band has one part that follows none in a week, its first.
     /// </remarks>
     [Fact]
     public void AnyAppointments_AreShownOrCounted()
@@ -169,20 +213,25 @@ public sealed class ScheduleMonthLayoutTests
             }
 
             ScheduleMonthLayout<string> layout = Create(appointments);
-            foreach (ScheduleSegment<string>[] day in layout.Days)
-            {
-                Assert.Equal(day.Length, day.Select(static s => s.Lane).Distinct().Count());
-            }
-
             for (int lines = 1; lines <= 8; lines++)
             {
                 ScheduleMonthFit<string> fit = layout.Fit(lines);
                 ScheduleSegment<string>[] shown = [.. fit.Starts.SelectMany(static day => day)];
-                for (int day = 0; day < layout.Days.Length; day++)
+                for (int day = 0; day < layout.Counts.Length; day++)
                 {
-                    ScheduleSegment<string>[] here = [.. shown.Where(s => day >= s.Day && day < s.Day + s.Days)];
-                    Assert.Equal(layout.Days[day].Length, here.Length + fit.Hidden[day]);
+                    ScheduleSegment<string>[] here = [.. shown.Where(s => day >= s.Day && day < s.Day + s.Days).OrderBy(static s => s.Lane)];
+                    int count = layout.Counts[day];
+                    Assert.Equal(count > lines ? lines - 1 : count, here.Length);
+                    Assert.Equal(count - here.Length, fit.Hidden[day]);
+                    Assert.Equal(here.Length, here.Select(static s => s.Lane).Distinct().Count());
                     Assert.All(here, s => Assert.InRange(s.Lane, 0, fit.Hidden[day] > 0 ? lines - 2 : lines - 1));
+                    Assert.Equal(count, fit.Days[day].Select(static s => s.Appointment.Key).Distinct().Count());
+                    Assert.Equal(here.Select(static s => s.Appointment.Key), fit.Days[day][..here.Length].Select(static s => s.Appointment.Key));
+                }
+
+                foreach (IGrouping<(string, int), ScheduleSegment<string>> band in shown.GroupBy(static s => (s.Appointment.Key, s.Day / 7)))
+                {
+                    Assert.Equal(band.Min(static s => s.Day), Assert.Single(band, static s => !s.FollowsPart).Day);
                 }
             }
         }
@@ -206,10 +255,16 @@ public sealed class ScheduleMonthLayoutTests
     {
         ScheduleMonthLayout<string> layout = Create(AllDay("before", -3, 0), At("after", 42, 9, 10), At("last", 41, 9, 10));
 
-        Assert.Equal(["last"], layout.Days.SelectMany(static day => day).Select(static s => s.Appointment.Key));
+        Assert.Equal(["last"], layout.Fit(10).Days.SelectMany(static day => day).Select(static s => s.Appointment.Key));
         _ = Assert.Throws<ArgumentException>(() => Create(At("a", 1, 9, 10), At("a", 2, 9, 10)));
         _ = Assert.Throws<ArgumentException>(() => Create(At("a", 1, 10, 9)));
     }
+
+    private static string Text(ScheduleSegment<string> part) =>
+        (part.ContinuesBefore ? ".." : string.Empty)
+        + $"{part.Day}+{part.Days}"
+        + (part.ContinuesAfter ? ".." : string.Empty)
+        + (part.FollowsPart ? "*" : string.Empty);
 
     private static ScheduleMonthLayout<string> Create(params Appointment<string>[] appointments) =>
         ScheduleMonthLayout<string>.Create(appointments, [.. Enumerable.Range(0, 42).Select(static day => First.AddDays(day))]);

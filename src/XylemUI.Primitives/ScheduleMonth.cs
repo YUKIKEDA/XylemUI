@@ -72,6 +72,10 @@ public static partial class Primitive
         // The buttons that open a day, by their nodes, and the index of the day of each.
         private readonly Dictionary<NodeHandle, int> _mores = [];
 
+        // The parts of a band after its first in a week, by their nodes. The first one stands for all: it has the focus and the node
+        // of the accessibility tree.
+        private readonly Dictionary<NodeHandle, ScheduleSegment<TKey>> _laterParts = [];
+
         private NodeHandle _monthArea;
 
         // The day last chosen in the month, by its place, its slot, or an appointment in it, and the date that was shown then: once
@@ -217,9 +221,7 @@ public static partial class Primitive
             );
 
             // The place of an appointment is the one among all of the day, as the popup counts it, those without a line included.
-            Computed<IReadOnlyList<ScheduleSegment<TKey>>> all = Computed.Create<IReadOnlyList<ScheduleSegment<TKey>>>(() =>
-                _month.Get().Days[index]
-            );
+            Computed<IReadOnlyList<ScheduleSegment<TKey>>> all = Computed.Create<IReadOnlyList<ScheduleSegment<TKey>>>(() => _fit.Get().Days[index]);
             Element list = Box().For(starts, KeyOf, segment => AppointmentBox(segment, all, segment.Get().End == 0, PlaceInMonth));
             Fill(list.Node);
             _ = Effect.Create(() =>
@@ -246,11 +248,73 @@ public static partial class Primitive
             ScheduleMonthLayout<TKey> month = _month.Get();
             string name = Format("yMMMMEEEEd", month.Dates[index]);
             name = month.Dates[index] == _today.Get() ? strings.CalendarDayLabel(name, strings.CurrentDateLabel) : name;
-            return strings.CalendarDayLabel(name, strings.ScheduleCountLabel(month.Days[index].Length));
+            return strings.CalendarDayLabel(name, strings.ScheduleCountLabel(month.Counts[index]));
         }
 
         private void PlaceInMonth(NodeHandle node, ScheduleSegment<TKey> at) =>
             SetLine(node, 0, at.Days, _dress.DayHeight + (at.Lane * _dress.LineHeight), _dress.LineHeight);
+
+        // A part of a band that shows again after days without room: a press there is one on the first part, for the day pressed.
+        private Element LaterPart(
+            Element box,
+            IReadOnlySignal<ScheduleSegment<TKey>> segment,
+            Computed<bool> isSelected,
+            Action<NodeHandle, ScheduleSegment<TKey>> place
+        )
+        {
+            NodeHandle node = box.Node;
+            Scope.OnCleanup(() => _laterParts.Remove(node));
+            _ = Effect.Create(() =>
+            {
+                ScheduleSegment<TKey> at = segment.Get();
+                _laterParts[node] = at;
+                place(node, at);
+            });
+            _ = Effect.Create(() => _tree.SetPseudoState(node, PseudoState.Selected, isSelected.Get()));
+            return box.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
+            {
+                e.StopPropagation();
+                ScheduleSegment<TKey> at = segment.Get();
+                FocusInDay(FirstPart(at), _dates.Get()[at.Day]);
+                Choose(_activeDate);
+                _selected.Set(at.Appointment);
+            });
+        }
+
+        private NodeHandle FirstPart(ScheduleSegment<TKey> part)
+        {
+            foreach ((NodeHandle node, ScheduleSegment<TKey> at) in _boxes)
+            {
+                if (IsSameBand(at, part))
+                {
+                    return node;
+                }
+            }
+
+            return default;
+        }
+
+        private static bool IsSameBand(in ScheduleSegment<TKey> a, in ScheduleSegment<TKey> b) =>
+            a.Day / WeekDays == b.Day / WeekDays && Keys.Equals(a.Appointment.Key, b.Appointment.Key);
+
+        // Whether an appointment has a box, or a later part of it, on a day.
+        private bool ShowsOn(ScheduleSegment<TKey> at, int day)
+        {
+            if (Covers(at, day))
+            {
+                return true;
+            }
+
+            foreach (ScheduleSegment<TKey> part in _laterParts.Values)
+            {
+                if (Covers(part, day) && IsSameBand(at, part))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         // The last line of a day that does not show all of its appointments: a button that opens all of them.
         private Element MonthMore(int index, Computed<DateOnly> date, Computed<int> hidden, Computed<IReadOnlyList<ScheduleSegment<TKey>>> all)
@@ -459,6 +523,14 @@ public static partial class Primitive
                 if (Covers(at, day))
                 {
                     lines.Add((at.Lane, node));
+                }
+            }
+
+            foreach (ScheduleSegment<TKey> part in _laterParts.Values)
+            {
+                if (Covers(part, day))
+                {
+                    lines.Add((part.Lane, FirstPart(part)));
                 }
             }
 

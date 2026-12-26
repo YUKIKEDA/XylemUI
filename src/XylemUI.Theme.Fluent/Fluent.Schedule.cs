@@ -272,8 +272,8 @@ public static partial class Fluent
             return box;
         }
 
-        // The number of a day of a month: today's in a circle of the brand color, or of its
-        // outline in high contrast, and one outside the month lighter.
+        // The number of a day of a month: today's in a circle of the brand color, or, as a calendar's, of the window's text color in
+        // high contrast, and one outside the month lighter.
         private Element MonthDay(IReadOnlySignal<DateOnly> date, IReadOnlySignal<bool> isToday, IReadOnlySignal<bool> isOutside)
         {
             IReadOnlySignal<LocaleData> locale = Localization.Data.Use();
@@ -293,10 +293,14 @@ public static partial class Fluent
                 bool outside = isOutside.Get();
                 bool contrast = t.Variant == ThemeVariant.HighContrast;
                 _ = Set(number, today ? t.Typography.Caption1Strong : t.Typography.Caption1)
-                    .Background(today && !contrast ? c.ColorBrandBackground : default)
-                    .Border(1, today && contrast ? c.ColorCompoundBrandStroke : default)
+                    .Background(
+                        !today ? default
+                        : contrast ? c.ColorNeutralForeground1
+                        : c.ColorBrandBackground
+                    )
                     .Foreground(
-                        today && !contrast ? c.ColorNeutralForegroundOnBrand
+                        today && contrast ? c.ColorNeutralBackground1
+                        : today ? c.ColorNeutralForegroundOnBrand
                         : outside ? c.ColorNeutralForeground3
                         : c.ColorNeutralForeground1
                     );
