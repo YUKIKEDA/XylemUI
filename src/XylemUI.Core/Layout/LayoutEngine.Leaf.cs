@@ -237,7 +237,7 @@ internal static partial class LayoutEngine
             max = measure!(known, maxSpace).Size.Width;
         }
 
-        if (Math.Abs(min - widths.Min) > 0.01f || Math.Abs(max - widths.Max) > 0.01f)
+        if (!IntrinsicWidthsAgree(widths, min, max, text is not null))
         {
             Invariant.Fail(
                 FormattableString.Invariant(
@@ -245,6 +245,23 @@ internal static partial class LayoutEngine
                 )
             );
         }
+    }
+
+    /// <summary>
+    /// Returns whether a leaf's content widths agree with the widths its measure function lays it out at, as the Debug check reads
+    /// them. A text leaf's lines may be up to twice the line breaking's tolerance wider: Pass1 takes a line up to one tolerance over
+    /// its width, and Pass2 may measure it one font unit wider where it shapes the line's ends again, which it lays out uncut up to
+    /// twice the tolerance (<see cref="XylemUI.Text.LineBreak.ShapingResult.Tolerance"/>, Issue #2019). Other leaves agree within 0.01 px.
+    /// </summary>
+    /// <param name="widths">The content widths of the leaf.</param>
+    /// <param name="min">The width the measure function gives at a min-content width.</param>
+    /// <param name="max">The width the measure function gives at a max-content width.</param>
+    /// <param name="text">Whether the leaf is a text leaf.</param>
+    /// <returns><see langword="true"/> when both widths agree.</returns>
+    internal static bool IntrinsicWidthsAgree(IntrinsicWidths widths, float min, float max, bool text)
+    {
+        float tolerance = text ? 2 * XylemUI.Text.LineBreak.ShapingResult.Tolerance : 0.01f;
+        return Math.Abs(min - widths.Min) <= tolerance && Math.Abs(max - widths.Max) <= tolerance;
     }
 #endif
 

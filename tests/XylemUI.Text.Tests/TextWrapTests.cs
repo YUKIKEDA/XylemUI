@@ -5,7 +5,7 @@ namespace XylemUI.Text.Tests;
 // The wrapping of shaped text and its content widths (roadmap row T1b, design §4.1, "Shaping and line breaking" and "Line breaking
 // and grapheme clusters"). The test font is shaped at 1,000 px per em, so a font unit is a pixel. The expected widths come from the
 // font's hmtx and kern values read with fontTools (n 610, x 498, the hyphen 347, T 599, the space 224; the kerning of the hyphen
-// before T is -55, of T before o -76), not from HarfBuzz.
+// before T is -55, of T before the hyphen -84, of T before n -55, of n before T -29, of T before o -76), not from HarfBuzz.
 public sealed class TextWrapTests : IDisposable
 {
     private const float Size = 1000;
@@ -14,6 +14,9 @@ public sealed class TextWrapTests : IDisposable
     private const int T = 599;
     private const int Space = 224;
     private const int HyphenBeforeT = -55;
+    private const int TBeforeHyphen = -84;
+    private const int TBeforeN = -55;
+    private const int NBeforeT = -29;
 
     private static readonly float[] Widths = [3000, 7000];
     private static readonly float[] Sizes = [11, 12.5f, 13.3f, 14, 15.7f, 17.3f];
@@ -515,6 +518,38 @@ public sealed class TextWrapTests : IDisposable
 
         Assert.Equal((2 * N) + Hyphen, min);
         Assert.Equal([(0, 3, false), (3, 5, false)], lines.Select(l => (l.Span.Start, l.Span.End, l.Span.Emergency)));
+    }
+
+    /// <summary>
+    /// A piece that Pass2 lays out narrower than Pass1 measures it is as wide as Pass1 measures it, and the text laid out at its
+    /// least content width keeps the piece whole: the content width is the wider of the two passes, here Pass1's (Issue #2019).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "nnT\u00ADn" shaped at 1,000 px: the opportunity after the soft hyphen, where Pass1 counts "nnT" as the whole text
+    ///   shapes it (T kerned against the n past the soft hyphen by -55) and a hyphen shaped alone, 1,220 - 29 + 599 - 55 + 347 =
+    ///   2,082 px, and Pass2, which shapes "nnT-" again at the line's end, kerns T against the hyphen by -84 instead, 2,053 px.
+    ///
+    /// Steps:
+    /// - Read the content widths; wrap at the least and lay out.
+    ///
+    /// Expected:
+    /// - The least is 2,082 px (Pass1's). The laid lines are [0, 4), 2,053 px wide and hyphenated, and [4, 5), neither cut in an
+    ///   emergency.
+    /// </remarks>
+    [Fact]
+    public void IntrinsicWidths_PiecePass2LaysOutNarrower_IsTheWidthPass1Measures()
+    {
+        Shape("nnT\u00ADn");
+
+        (float min, _) = _shaped.IntrinsicWidths(_shaper);
+        _shaped.Wrap(min, _shaper, _lines);
+        _shaped.Lay(_lines, _shaper, _laid);
+        LaidLine[] lines = _laid.Lines.ToArray();
+
+        Assert.Equal((2 * N) + NBeforeT + T + TBeforeN + Hyphen, min);
+        Assert.Equal([(0, 4, true, false), (4, 5, false, false)], lines.Select(l => (l.Span.Start, l.Span.End, l.Span.Hyphenated, l.Span.Emergency)));
+        Assert.Equal((2 * N) + NBeforeT + T + TBeforeHyphen + Hyphen, lines[0].Width);
     }
 
     /// <summary>
