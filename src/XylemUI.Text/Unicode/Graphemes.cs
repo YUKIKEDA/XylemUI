@@ -96,9 +96,24 @@ internal static class Graphemes
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not from 1 to the text's length.</exception>
     public static int PreviousBoundary(ReadOnlySpan<char> text, int index)
     {
+        var runs = default(Runs);
+        return PreviousBoundary(text, index, ref runs);
+    }
+
+    /// <summary>
+    /// Returns the start of the grapheme cluster that ends at a position, with the runs an earlier call on the same text found: a
+    /// walk back that keeps them reads each run of regional indicators or InCB Extend once for the whole walk, not once a step
+    /// (Issue #1772).
+    /// </summary>
+    /// <param name="text">The text, in UTF-16.</param>
+    /// <param name="index">The position, from 1 to the text's length.</param>
+    /// <param name="runs">The runs of the earlier calls on this text, which this call updates; a default for a text not read yet.</param>
+    /// <returns>The last boundary before the position: 0 if there is none other.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not from 1 to the text's length.</exception>
+    internal static int PreviousBoundary(ReadOnlySpan<char> text, int index, ref Runs runs)
+    {
         ArgumentOutOfRangeException.ThrowIfLessThan(index, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, text.Length);
-        var runs = default(Runs);
         for (int position = index - 1; position > 0; position--)
         {
             if (IsBoundary(text, position, ref runs))
@@ -110,8 +125,16 @@ internal static class Graphemes
         return 0;
     }
 
-    // IsBoundary, with the runs found for a later position of the same text.
-    private static bool IsBoundary(ReadOnlySpan<char> text, int index, ref Runs runs)
+    /// <summary>
+    /// Returns whether a position of a text is a boundary of grapheme clusters, with the runs an earlier call on the same text found:
+    /// a walk that keeps them, back or forward, reads each run of regional indicators or InCB Extend once for the whole walk
+    /// (Issue #1772).
+    /// </summary>
+    /// <param name="text">The text, in UTF-16.</param>
+    /// <param name="index">The position, from 0 to the text's length.</param>
+    /// <param name="runs">The runs of the earlier calls on this text, which this call updates; a default for a text not read yet.</param>
+    /// <returns><see langword="true"/> when a cluster starts or ends at the position.</returns>
+    internal static bool IsBoundary(ReadOnlySpan<char> text, int index, ref Runs runs)
     {
         if (index == 0 || index == text.Length)
         {
@@ -131,12 +154,19 @@ internal static class Graphemes
         uint next = UnicodeData.Properties(UnicodeData.CodePointAt(text, index, out _));
 
         // The regional indicators that end the text before the position. A run found for a later position holds them when the
-        // position is in it: every regional indicator takes two UTF-16 units.
+        // position is in it: every regional indicator takes two UTF-16 units. A run found for an earlier position goes on to this one
+        // when the walk back reaches its end: its start is then this run's start.
         if (!(runs.RegionalFrom <= index && index <= runs.RegionalTo))
         {
             int k = index;
             while (k > 0)
             {
+                if (k == runs.RegionalTo && k < index)
+                {
+                    k = runs.RegionalFrom;
+                    break;
+                }
+
                 int start = PreviousStart(text, k);
                 if (
                     UnicodeData.Grapheme(UnicodeData.Properties(UnicodeData.CodePointAt(text, start, out _)))
@@ -184,14 +214,22 @@ internal static class Graphemes
         if (!(runs.ExtendFrom <= index && index <= runs.ExtendTo))
         {
             int k = index;
-            runs.Linker = false;
+            bool linker = false;
             while (k > 0)
             {
+                if (k == runs.ExtendTo && k < index)
+                {
+                    // The run found for an earlier position goes on to this one, with the linker before it.
+                    k = runs.ExtendFrom;
+                    linker = runs.Linker;
+                    break;
+                }
+
                 int start = PreviousStart(text, k);
                 IndicConjunctBreak indic = UnicodeData.Indic(UnicodeData.Properties(UnicodeData.CodePointAt(text, start, out _)));
                 if (indic != IndicConjunctBreak.Extend)
                 {
-                    runs.Linker = indic == IndicConjunctBreak.Linker;
+                    linker = indic == IndicConjunctBreak.Linker;
                     break;
                 }
 
@@ -201,7 +239,7 @@ internal static class Graphemes
 #endif
             }
 
-            (runs.ExtendFrom, runs.ExtendTo) = (k, index);
+            (runs.ExtendFrom, runs.ExtendTo, runs.Linker) = (k, index, linker);
         }
 
 #if DEBUG
@@ -210,16 +248,46 @@ internal static class Graphemes
         return IsBreak(previous, next, regional, pictographicZwj, runs.Linker);
     }
 
-    // The runs that end the text before a position, for the rules that look back: regional indicators from RegionalFrom to
-    // RegionalTo, and InCB Extend from ExtendFrom to ExtendTo with whether an InCB linker is just before them. A default holds
-    // only position 0, which IsBoundary answers before it reads them.
-    private struct Runs
+    /// <summary>
+    /// The runs that end a text before a position, for the rules that look back: regional indicators from RegionalFrom to
+    /// RegionalTo, and InCB Extend from ExtendFrom to ExtendTo with whether an InCB linker is just before them. They hold for that
+    /// text alone. A default holds only position 0, which IsBoundary answers before it reads them.
+    /// </summary>
+    internal struct Runs
     {
+        /// <summary>The start of the run of regional indicators.</summary>
         public int RegionalFrom;
+
+        /// <summary>The end of the run of regional indicators: the position the run was read back from.</summary>
         public int RegionalTo;
+
+        /// <summary>The start of the run of InCB Extend.</summary>
         public int ExtendFrom;
+
+        /// <summary>The end of the run of InCB Extend: the position the run was read back from.</summary>
         public int ExtendTo;
+
+        /// <summary>Whether an InCB linker is just before the run of InCB Extend.</summary>
         public bool Linker;
+
+        /// <summary>
+        /// Keeps the runs for a text that an edit changed from a position on: a run holds the code points before its end and the one
+        /// before its start, so the part of it before the first change still holds, and a run that starts after the change is
+        /// forgotten. A held Backspace keeps the runs it found (Issue #1772).
+        /// </summary>
+        /// <param name="text">The text after the edit.</param>
+        /// <param name="same">How many UTF-16 units at the text's start the edit left as they were.</param>
+        public void Cut(ReadOnlySpan<char> text, int same)
+        {
+            // A change in the low half of a surrogate pair changes the code point its high half starts.
+            if (same > 0 && same <= text.Length && char.IsHighSurrogate(text[same - 1]))
+            {
+                same--;
+            }
+
+            (RegionalFrom, RegionalTo) = RegionalFrom <= same ? (RegionalFrom, Math.Min(RegionalTo, same)) : (0, 0);
+            (ExtendFrom, ExtendTo, Linker) = ExtendFrom <= same ? (ExtendFrom, Math.Min(ExtendTo, same), Linker) : (0, 0, false);
+        }
     }
 
     // The start of the code point that ends at `index`.

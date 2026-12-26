@@ -13,6 +13,18 @@ namespace XylemUI;
 /// </remarks>
 internal sealed class NodeInput
 {
+    // The rarer marks share one byte, so that the count of the group looks that set a visibility (GroupShowDependents) fits the
+    // object's 128 bytes (row G1; WindowInputTests.Sizes_NodeAndLooks_StayWithinTheirBounds).
+    private const byte UnselectableBit = 1;
+    private const byte SelectsTextBit = 2;
+    private const byte IsItemSetBit = 4;
+    private const byte HitTestInvisibleBit = 8;
+    private const byte InvisibleBit = 16;
+    private const byte OwnInvisibleBit = 32;
+    private const byte SwipesBit = 64;
+
+    private byte _bits;
+
     /// <summary>
     /// Gets the pointer handlers, in the order they were added.
     /// </summary>
@@ -112,18 +124,30 @@ internal sealed class NodeInput
     /// Gets or sets a value indicating whether the node's subtree keeps its text out of a selection area's selection
     /// (<see cref="ElementExtensions.Unselectable"/>, design §4.10).
     /// </summary>
-    public bool Unselectable { get; internal set; }
+    public bool Unselectable
+    {
+        get => Has(UnselectableBit);
+        internal set => Set(UnselectableBit, value);
+    }
 
     /// <summary>
     /// Gets or sets a value indicating whether the node is a selection area, whose subtree's text leaves are selected across
     /// (design §4.10): a text leaf in it shows the I-beam (§7, "Cursor shape").
     /// </summary>
-    internal bool SelectsText { get; set; }
+    internal bool SelectsText
+    {
+        get => Has(SelectsTextBit);
+        set => Set(SelectsTextBit, value);
+    }
 
     /// <summary>
     /// Gets or sets a value indicating whether a part counts the node's items (<see cref="UiTree.TrackItems"/>): a menu, a radio group.
     /// </summary>
-    internal bool IsItemSet { get; set; }
+    internal bool IsItemSet
+    {
+        get => Has(IsItemSetBit);
+        set => Set(IsItemSetBit, value);
+    }
 
     /// <summary>
     /// Gets or sets the client of the text input the OS's input method reads while the node has the focus (design §4.7).
@@ -172,14 +196,34 @@ internal sealed class NodeInput
     /// Gets or sets a value indicating whether the node and its subtree write no hit region, and draw functions' regions are dropped:
     /// <see cref="ElementExtensions.HitTestVisible"/> set to false (design §7.3).
     /// </summary>
-    public bool HitTestInvisible { get; internal set; }
+    public bool HitTestInvisible
+    {
+        get => Has(HitTestInvisibleBit);
+        internal set => Set(HitTestInvisibleBit, value);
+    }
 
     /// <summary>
     /// Gets or sets a value indicating whether the node's <see cref="XylemUI.Visibility"/> is <see cref="Visibility.Hidden"/>: the node
     /// keeps its place in the layout, and the subtree is neither drawn nor hit, takes no focus, and is left out of the accessibility
-    /// tree (design §3.2, "Nodes not shown"). It lives here, and not in the layout style, so that a change runs no layout.
+    /// tree (design §3.2, "Nodes not shown"). It lives here, and not in the layout style, so that a change runs no layout. It is the
+    /// node's own (<see cref="OwnInvisible"/>), or what a look of the node's states sets in its place (design §2.13, "状態の間だけ見せる").
     /// </summary>
-    public bool Invisible { get; internal set; }
+    public bool Invisible
+    {
+        get => Has(InvisibleBit);
+        internal set => Set(InvisibleBit, value);
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the visibility the node was given (<see cref="UiTree.SetVisibility"/>) is
+    /// <see cref="Visibility.Hidden"/>: kept apart from <see cref="Invisible"/>, so that it comes back when the look that replaced it
+    /// no longer holds (design §2.13, "状態の間だけ見せる").
+    /// </summary>
+    public bool OwnInvisible
+    {
+        get => Has(OwnInvisibleBit);
+        internal set => Set(OwnInvisibleBit, value);
+    }
 
     /// <summary>
     /// Gets a value indicating whether the node writes a hit region for its input: a pointer handler, a cursor, the block, the
@@ -192,10 +236,13 @@ internal sealed class NodeInput
     /// <summary>
     /// Gets or sets a value indicating whether a touch's or a pen's horizontal drag of the node moves it (design §13.1, "The
     /// content's touch swipe"): the tree keeps what the drag moves (<see cref="UiTree.SwipeHostOf"/>). A node that swipes writes a
-    /// hit region, so that a drag over the parts of it no child takes moves it, as over a scroll container. The mark fits the
-    /// padding.
+    /// hit region, so that a drag over the parts of it no child takes moves it, as over a scroll container.
     /// </summary>
-    public bool Swipes { get; internal set; }
+    public bool Swipes
+    {
+        get => Has(SwipesBit);
+        internal set => Set(SwipesBit, value);
+    }
 
     /// <summary>
     /// Gets or sets the key of the node's mark (<see cref="ElementExtensions.StateGroup"/>), which passes the node's states to the
@@ -209,6 +256,13 @@ internal sealed class NodeInput
     /// marked with their key. While it is 0, a change of the node's states asks for no frame (design §2.13, question 6).
     /// </summary>
     public int GroupDependents { get; internal set; }
+
+    /// <summary>
+    /// Gets or sets the number of those descendants (<see cref="GroupDependents"/>) whose looks of <see cref="Group"/> set a
+    /// visibility (<see cref="PseudoStyles.GroupShows"/>): a change of the node's states sets their visibility again, and while it is
+    /// 0, the change walks no descendant (design §2.13, "状態の間だけ見せる").
+    /// </summary>
+    public int GroupShowDependents { get; internal set; }
 
     /// <summary>
     /// Gets a value indicating whether a press on the node is the node's own (design §6.0.2, "操作できるノード"): it takes the focus, or
@@ -393,6 +447,10 @@ internal sealed class NodeInput
         Array.Copy(entries, index + 1, removed, index, removed.Length - index);
         return removed;
     }
+
+    private bool Has(byte bit) => (_bits & bit) != 0;
+
+    private void Set(byte bit, bool on) => _bits = on ? (byte)(_bits | bit) : (byte)(_bits & ~bit);
 }
 
 /// <summary>
