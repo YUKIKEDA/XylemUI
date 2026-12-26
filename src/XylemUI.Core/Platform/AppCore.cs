@@ -336,9 +336,11 @@ internal sealed class AppCore : IDisposable
     /// <param name="reason">That window's text (<see cref="WindowClosingEventArgs.ShutdownBlockReason"/>).</param>
     /// <returns><see langword="true"/> when no window stays open, also when the app has ended or has no window;
     /// <see langword="false"/> when one stays open, or when a window is being asked already, whose answer is not known yet.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     [UiThreadOnly]
     public bool QueryEndSession(out WindowHandle? blocker, out string? reason)
     {
+        UiThread.VerifyAccess();
         blocker = null;
         reason = null;
         if (ExitCode is not null)
