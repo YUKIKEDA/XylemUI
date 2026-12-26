@@ -86,8 +86,8 @@ internal static class GalleryPages
     {
         IReadOnlySignal<GalleryStrings> strings = GalleryStrings.Use();
 
-        // 提案（オーナーの確認待ち）: the theme and the language in Selects, in WG's order and words, and nothing else (Issue #1795,
-        // question 9).
+        // 決定 (Issue #1795, question 9): the theme and the language in Selects, in WG's order and words, and nothing else.
+        // https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8094029643.
         return Page(
             Heading(static s => s.NavSettings),
             Column(

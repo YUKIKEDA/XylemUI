@@ -71,7 +71,8 @@ internal static class GalleryPartPage
 
         // The links open both the control's own code and the page's samples, as WG's Source menu links "Control source code" and
         // the sample page (Issue #1795, the answer to question 5 on PR #1921).
-        // 提案（オーナーの確認待ち）: two links side by side, not WG's drop-down menu.
+        // 決定 (the owner's answer on the source links): two links side by side, not WG's drop-down menu.
+        // https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8094029643.
         return Column(
                 GalleryPages.Styled(Text(part.Name), static t => t.Title3),
                 Text(() => part.Description(strings.Get())),
@@ -92,20 +93,26 @@ internal static class GalleryPartPage
     }
 
     // The title in Body1Strong over a box of radius 8 and a stroke of colorNeutralStroke2: the sample on its theme's background,
-    // 12 inside, then the folded code (WG's ControlExample).
-    // 提案（オーナーの確認待ち）: the card's values and the code's font (Issue #1795, question 12).
+    // 16 inside, then the folded code (WG's ControlExample).
+    // 決定 (Issue #1795, question 12, the padding): the sample, "Source code", and the code start on one left edge, 16 inside.
+    // https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8094029643.
+    // 提案（オーナーの確認待ち）: the card's other values and the code's font (Issue #1795, question 12).
     private static Element Card(GallerySample sample, IReadOnlySignal<FluentTheme> samples)
     {
         IReadOnlySignal<GalleryStrings> strings = GalleryStrings.Use();
         IReadOnlySignal<FluentTheme> theme = FluentTheme.Current.Use();
         FluentTheme now = theme.Get();
 
+        // The header's padding of 16 counts from the expander's outer edge, which lies on the frame's border, and the content's
+        // from inside that border: 1 more before the header's text puts it on the sample's and the code's edge.
         // One frame around both: the expander's own border lies on the frame's sides and bottom, 1 outside its box, and its top is
         // the line between the sample and the code; the frame's round corners clip it (WG's ControlExample draws the sample's border
         // without its bottom over the expander's, ControlExample.xaml lines 142 to 150 and 190 to 196).
         Element frame = Column(
                 FluentTheme.Current.Provide(samples, () => Sample(sample)),
-                Fluent.Expander(Signal.Create(false), Text(() => strings.Get().SourceCode), () => Code(sample)).Margin(-1, 0, -1, -1)
+                Fluent
+                    .Expander(Signal.Create(false), Text(() => strings.Get().SourceCode).Margin(1, 0, 0, 0), () => Code(sample))
+                    .Margin(-1, 0, -1, -1)
             )
             .CornerRadius(now.Radii.BorderRadiusXLarge)
             .Border(1, now.Colors.ColorNeutralStroke2)
@@ -120,12 +127,14 @@ internal static class GalleryPartPage
         IReadOnlySignal<FluentTheme> theme = FluentTheme.Current.Use();
         float radius = theme.Get().Radii.BorderRadiusXLarge;
         return Column(sample.Make())
-            .Padding(12)
+            .Padding(16)
             .CornerRadius(new CornerRadii(radius, radius, 0, 0))
             .Background(Computed.Create<Paint>(() => theme.Get().Colors.ColorNeutralBackground1))
             .Foreground(Computed.Create(() => theme.Get().Colors.ColorNeutralForeground1))
             .AlignItems(AlignItems.Start);
     }
 
-    private static Element Code(GallerySample sample) => Text(SampleSource.Of(sample)).FontFamily("Consolas").FontSize(13).LineHeight(20).Padding(12);
+    // The code in the expander's content, whose padding of 16 puts it on the sample's left edge.
+    private static Element Code(GallerySample sample) =>
+        Text(SampleSource.Of(sample)).FontFamily("Consolas").FontSize(13).LineHeight(20).TestId("sample-code");
 }

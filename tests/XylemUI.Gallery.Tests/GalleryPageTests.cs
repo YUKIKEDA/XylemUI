@@ -113,6 +113,41 @@ public sealed class GalleryPageTests
     }
 
     /// <summary>
+    /// In a sample's card, the sample, the header "Source code", and the code start on one left edge, 16 inside the frame (Issue
+    /// #1795, the owner's answer on the card's padding).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The Gallery headless in English, on Button's page.
+    ///
+    /// Steps:
+    /// - Click the first "Source code"; read the left edges of the button "Standard button", the text of the first "Source code"
+    ///   header (17 inside its button), and the first card's code.
+    ///
+    /// Expected:
+    /// - The three left edges are equal.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SampleCard_SampleHeaderAndCode_StartOnOneLeftEdge()
+    {
+        (HeadlessApp app, GalleryNavigation nav, _, _) = await StartAsync(GallerySettings.Load(null), Options());
+        await using HeadlessApp owned = app;
+        nav.Open("part:Button");
+        _ = app.PumpAndSettle();
+        app.Pointer.Click(app.FindAll("Source code")[0]);
+        _ = app.PumpAndSettle();
+
+        // The header's text is a part of its disclosure button, not a node of its own: it starts after the button's padding of 16
+        // (Fluent's ExpanderHeaderPadding), and 1 more that the card adds.
+        float sample = app.AccessibilityOf(app.FindByRole(SemanticsRole.Button, "Standard button")[0]).Bounds.X;
+        float header = app.AccessibilityOf(app.FindByRole(SemanticsRole.Disclosure, "Source code")[0]).Bounds.X + 17;
+        float code = app.AccessibilityOf(app.FindAll("sample-code")[0]).Bounds.X;
+
+        Assert.Equal((sample, sample), (header, code));
+    }
+
+    /// <summary>
     /// The home page's tile of a group opens the group's page, and a tile there opens the control's page, which goes to the front
     /// of the recent list, written to the settings' file (design §13.3, "ホームのページ" and "設定の保存").
     /// </summary>
