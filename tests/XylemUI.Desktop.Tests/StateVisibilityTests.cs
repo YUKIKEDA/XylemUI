@@ -488,24 +488,27 @@ public sealed class StateVisibilityTests
 
     /// <summary>
     /// Moving the pointer in and out of a row whose button its group hovered look shows allocates nothing in the steady state
-    /// (design §2.13, "状態の間だけ見せる", and §11.3, scenario 2). The accessibility tree is not made: it makes a node of 288 bytes
-    /// for each node that is shown again, as it does when <c>.Visibility</c> shows one, and that is not settled yet.
+    /// (design §2.13, "状態の間だけ見せる", and §11.3, scenario 2), with the accessibility tree made or not: a node shown again takes
+    /// the accessibility node kept while it was hidden (design §4.4.1, "隠したノードの節").
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A column of two rows, each holding a button (hidden, with the group hovered and focus-within looks <c>Visible</c>); warmed
-    ///   up with 20 iterations.
+    ///   up with 20 iterations. By the case, the accessibility tree made before the warm-up, or not.
     ///
     /// Steps:
     /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: move over the first row on an even index and
     ///   over the second on an odd one; settle.
     ///
     /// Expected:
-    /// - 0 bytes in every window; after the loop the second row's button is shown and the first's hidden.
+    /// - 0 bytes in every window, in both cases; after the loop the second row's button is shown and the first's hidden.
     /// </remarks>
+    /// <param name="tree">Whether the accessibility tree is made.</param>
     /// <returns>A task that completes when the test ends.</returns>
-    [UiFact]
-    public async Task SteadyState_HoverOfTheRows_AllocatesNothing()
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SteadyState_HoverOfTheRows_AllocatesNothing(bool tree)
     {
         var key = new StateGroup();
         Element first = default;
@@ -517,6 +520,11 @@ public sealed class StateVisibilityTests
             )
         );
         _ = app.PumpAndSettle();
+        if (tree)
+        {
+            _ = app.AccessibilityTree();
+        }
+
         void Step(int index)
         {
             app.Pointer.Move(150, index % 2 == 0 ? 20 : 60);
