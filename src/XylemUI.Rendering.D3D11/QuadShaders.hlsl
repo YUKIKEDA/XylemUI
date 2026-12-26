@@ -489,7 +489,9 @@ float4 PSCurve(VS_OUT input) : SV_Target
         d = SectorDistance(p, geometry, more);
     }
     float alpha = saturate(0.5 - AA(d)) - saturate(0.5 - AA(d) - AA(kind.z > 0 ? kind.z : 1e9));
-    float4 color = kind.y >= 0 ? GradientColor(int(kind.y), p, box) FADE(straight.a) : Premultiply(straight);
+    // A branch, and not `?:`, as in ShapeColor.
+    float4 color = Premultiply(straight);
+    [branch] if (kind.y >= 0) { color = GradientColor(int(kind.y), p, box) FADE(straight.a); }
     return color * alpha CLIPPED;
 }
 // A rounded rectangle, its border, or a shadow (row R4): six rows from `row`, as D3D11Renderer.WriteShape writes them.
@@ -842,7 +844,9 @@ float4 PSPath(PathVertexOut input) : SV_Target
         coverage = PathCoverage(corner, unit, input.cell.x * 16 - 1, uint(input.cell.y), uint(input.cell.z), input.cell.w, (int(place.w) & 1) != 0,
             place.w >= 2);
     }
-    float4 color = gradient >= 0 ? GradientColor(int(gradient), p, Shapes.Load(input.shape + 2)) * input.color.a : Premultiply(input.color);
+    // With `?:` in place of the branch, a path of one color works out a gradient at each pixel and drops it (see ShapeColor).
+    float4 color = Premultiply(input.color);
+    [branch] if (gradient >= 0) { color = GradientColor(int(gradient), p, Shapes.Load(input.shape + 2)) * input.color.a; }
     return color * coverage CLIPPED;
 }
 #endif
