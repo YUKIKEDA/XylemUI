@@ -311,6 +311,10 @@
 //   date-format [--calls N]    no window: the same two ways and figures for en's and ja's yMd and yMMMMEEEEd with a DateOnly, jm
 //                              12-hour and 24-hour with a TimeOnly, jmz with a DateTimeOffset at +9 h, and yMd joined with jm
 //                              with a DateTime (row LC2, DateFormatCost.cs)
+//   recurrence [--calls N]     no window: the dates of 500 recurrence rules in one week and six, started 1 year and 20 years before,
+//                              with no end and with a count, and one endless daily rule over a month, started up to 2,000 years
+//                              before; per case the µs of a pass (median, min, max of 15 batches of N passes), its bytes, and its
+//                              dates (row SC7, RecurrenceCost.cs)
 //   messages-switch            no window and no GPU, the frames of a tree of 800 x 600: the frame that switches 1,000 text leaves of a stand-in
 //                              message dictionary from en to ja and back, its bytes, and frames with no change (row LC3,
 //                              design §4.11 "決める前に測ること" 1, MessagesCost.cs); --same-text: each leaf reads its message
@@ -640,6 +644,7 @@ return SceneErrors.Finish(
         "record-text" => RecordTextScene.Run(),
         "number-format" => NumberFormatCost.Run(Option("--calls", 200_000)),
         "date-format" => DateFormatCost.Run(Option("--calls", 200_000)),
+        "recurrence" => RecurrenceCost.Run(Option("--calls", 20)),
         "messages-switch" => MessagesCost.Switch(
             sameText: args.Contains("--same-text"),
             reader: Array.IndexOf(args, "--reader") is int readerAt and >= 0 && readerAt + 1 < args.Length ? args[readerAt + 1] : "switch"
