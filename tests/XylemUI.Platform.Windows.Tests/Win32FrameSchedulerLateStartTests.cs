@@ -383,6 +383,114 @@ public sealed unsafe class Win32FrameSchedulerLateStartTests(UiThreadFixture ui)
             }
         );
 
+    /// <summary>
+    /// The 2 ms rule counts from the callback's start to the GPU's end (row R2): after a short callback whose GPU work ends
+    /// 10 ms after its start, before the next signal, the next frame runs at once; an end at 1.5 ms lets it start late, and one at
+    /// 2.5 ms does not. A frame whose GPU has finished by the end of its callback arms no watch.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scheduler whose clock is an event, with fresh statistics, and an event for the GPU that is set (no frame on it).
+    /// - Frames that ask for the next one, take 0.5 ms, set the GPU's event (the frame before is done), present at once through
+    ///   <c>RequestPresent</c>, whose present resets the event as the renderer does; one kind of frame sets it again before its
+    ///   end (its GPU work is done by then).
+    ///
+    /// Steps:
+    /// - Run the first frame from idle. Store the GPU's end 10 ms after its start, move the clock to 16 ms after it with the
+    ///   statistics 1 ms before, and give a signal.
+    /// - Store the end 1.5 ms after the start of the frame that ran, move the clock a period on, and give a signal and the late
+    ///   start's timer.
+    /// - Store the end 2.5 ms after the start of the frame that ran, move the clock a period on, and give a signal.
+    /// - Make the frames finish their GPU work before their end. Store the end 1 ms after the start of the frame that ran, move the
+    ///   clock a period on, and give a signal and the timer; move the clock a period on again, and give a signal and the timer.
+    ///
+    /// Expected:
+    /// - After the 10 ms frame, the signal runs the next frame (2 runs) with no late start: the rule read 10.5 ms, not the
+    ///   callback's 0.5 ms.
+    /// - After the 1.5 ms frame, the signal does not run the frame and the timer does: one late start.
+    /// - After the 2.5 ms frame, the signal runs the frame at once.
+    /// - The frame after the 1 ms one and the frame after one that finished before its end start late (3 late starts in all), and
+    ///   the GPU's end was checked after each of the 6 frames and watched only for the first 4.
+    /// </remarks>
+    [Fact]
+    public void FrameAfterALongGpuFrame_RunsAtOnce_FromTheCallbacksStartToTheGpusEnd() =>
+        Run(
+            (scheduler, clock, refresh, animation) =>
+            {
+                HANDLE gpu = CreateEventW(null, BOOL.TRUE, BOOL.TRUE, null);
+                Assert.NotEqual(HANDLE.NULL, gpu);
+                try
+                {
+                    double start = 0;
+                    bool doneByTheEnd = false;
+                    int runs = 0;
+                    Action present = () =>
+                    {
+                        _ = ResetEvent(gpu);
+                        scheduler.FramePresented();
+                    };
+                    Action frame = null!;
+                    frame = () =>
+                    {
+                        runs++;
+                        start = refresh.Now;
+                        refresh.Now += 0.5;
+                        _ = SetEvent(gpu);
+                        scheduler.RequestPresent((nint)gpu, present);
+                        if (doneByTheEnd)
+                        {
+                            _ = SetEvent(gpu);
+                        }
+
+                        scheduler.RequestFrame(frame);
+                    };
+
+                    // The GPU's end of the frame that ran, and the next refresh's signal a period after its start.
+                    void Next(double gpuMilliseconds)
+                    {
+                        if (gpuMilliseconds > 0)
+                        {
+                            scheduler.GpuWatch!.Store((long)((start + gpuMilliseconds) * Tick));
+                        }
+
+                        refresh.Now = start + 16.6667;
+                        refresh.Last = refresh.Now - 1;
+                        scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+                    }
+
+                    scheduler.RequestFrame(frame);
+                    scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+                    Next(10);
+                    Assert.Equal((2, 0L), (runs, scheduler.LateStarts));
+
+                    Next(1.5);
+                    Assert.Equal(2, runs);
+                    scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+                    Assert.Equal((3, 1L), (runs, scheduler.LateStarts));
+
+                    Next(2.5);
+                    Assert.Equal((4, 1L), (runs, scheduler.LateStarts));
+
+                    doneByTheEnd = true;
+                    Next(1);
+                    Assert.Equal(4, runs);
+                    scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+                    Next(0);
+                    Assert.Equal(5, runs);
+                    scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+
+                    Assert.Equal((6, 3L), (runs, scheduler.LateStarts));
+                    Assert.Equal((6L, 4L), (scheduler.GpuEndChecks, scheduler.GpuEndWatches));
+                }
+                finally
+                {
+                    // The watch lets go of the event before it is closed.
+                    scheduler.GpuWatch?.Cancel();
+                    _ = CloseHandle(gpu);
+                }
+            }
+        );
+
     private void Run(Action<Win32FrameScheduler, HANDLE, FakeRefresh, Animation> test) =>
         ui.Invoke(() =>
         {

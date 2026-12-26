@@ -24,6 +24,8 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
         ("type", ["window", "text"]),
         ("screenshot", ["window"]),
         ("frames", ["window", "last", "details", "seconds", "top"]),
+        ("invalidations_start", ["window"]),
+        ("invalidations_stop", []),
     ];
 
     /// <summary>

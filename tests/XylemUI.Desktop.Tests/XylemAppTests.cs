@@ -437,11 +437,13 @@ public sealed class XylemAppTests(UiThreadFixture ui)
         public void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
             inner.CaptureInto(list, image, clearColor, atlas, images);
 
-        public void Present()
+        public nint LastFrameDoneEvent => inner.LastFrameDoneEvent;
+
+        public PresentResult Present()
         {
             HWND hwnd = window().Window.Hwnd;
             log.Add("present " + VisibilityOf(hwnd) + " " + TitleBar(hwnd));
-            inner.Present();
+            return inner.Present();
         }
     }
 

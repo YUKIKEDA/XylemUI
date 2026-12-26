@@ -54,9 +54,15 @@ namespace XylemUI.Platform.Windows;
 /// start late"). The period is derived from two refreshes at least <see cref="PeriodRefreshes"/> apart. The counts can go back
 /// (the series changed when the window moved to MPO on the measuring machine, spike #687): the scheduler anchors again then, and
 /// when the period is out of range. A frame asked for while no frame was pending, outside a callback (a key on a static screen,
-/// which DWM composes: starting it late made input to display longer, Issue #694), and a frame after a long callback, after a
+/// which DWM composes: starting it late made input to display longer, Issue #694), and a frame after a long one, after a
 /// timeout or the timer, with unreadable statistics, or with a last displayed refresh more than
 /// <see cref="StaleMilliseconds"/> old run at once.
+/// </para>
+/// <para>
+/// A frame is long when its time from the callback's start to the GPU's end is over <see cref="LongCallbackMilliseconds"/>: a frame
+/// started a margin before the refresh finishes on the GPU after it otherwise. The GPU's end is read at the callback's end, from the
+/// event of the frame it presented, without waiting; a frame whose GPU has not finished by then has its end read by a thread pool
+/// wait (<see cref="GpuDoneWatch"/>), only while a late start can follow (design §2.11, "待たない場合", row R2).
 /// </para>
 /// <para>
 /// The frame after one run at once on a static screen is not run at once on those grounds while the statistics have not counted
@@ -64,6 +70,14 @@ namespace XylemUI.Platform.Windows;
 /// once, and the display then showed it a refresh after the frame before, a gap of 33 ms. Until a displayed refresh comes after
 /// the present of the frame run at once, the next frame waits until one period after that present (design §2.11, "The frame after
 /// a frame drawn at once", row R9).
+/// </para>
+/// <para>
+/// A callback whose GPU has not finished the frame presented before asks for its present (<see cref="RequestPresent"/>) in place of
+/// presenting, so that the thread does not stop inside <c>Present</c>. The scheduler then waits on the GPU's event in place of its
+/// clock, with the window's messages, for at most <see cref="PresentWaitLimitMilliseconds"/>, and presents when it is set; no frame
+/// runs before that, and a frame asked for meanwhile waits on the clock after it. Inside the synchronous resize path, which handles
+/// no message, the wait is in place and shares <see cref="ResizeWaitLimitMilliseconds"/> from the size message's start; past it, the
+/// frame is not presented (design §2.11, "GPU を待つ間も UI スレッドを止めない", row R2).
 /// </para>
 /// </remarks>
 internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
@@ -84,7 +98,9 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
     /// </summary>
     internal const double LateStartMarginMilliseconds = 4;
 
-    /// <summary>A callback longer than this (half the margin, <c>Present</c> included) makes the next frame run at once.</summary>
+    /// <summary>
+    /// A frame longer than this from its callback's start to its GPU's end (half the margin) makes the next frame run at once.
+    /// </summary>
     internal const double LongCallbackMilliseconds = 2;
 
     /// <summary>A last displayed refresh older than this makes the frame run at once: the period's error grows with the gap.</summary>
@@ -98,6 +114,17 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
 
     /// <summary>How many refreshes apart the two refreshes that give the period are.</summary>
     internal const uint PeriodRefreshes = 30;
+
+    /// <summary>
+    /// The longest the loop waits for the GPU's event of a frame before it presents the frame anyway (design §2.11, "待ちの上限").
+    /// </summary>
+    internal const double PresentWaitLimitMilliseconds = 500;
+
+    /// <summary>
+    /// The longest the synchronous resize path waits for the GPU, in all, from the start of its size message (design §2.11, "同期の
+    /// リサイズ"; Flutter waits as long for a frame of the new size).
+    /// </summary>
+    internal const double ResizeWaitLimitMilliseconds = 100;
 
     private const double ShortestPeriodMilliseconds = 4;
     private const double LongestPeriodMilliseconds = 50;
@@ -149,6 +176,26 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
     // statistics count a refresh after that, the next frame waits a period from it (design §2.11, row R9).
     private bool _afterAtOnce;
     private long _atOnceAt;
+
+    // The present that waits for the GPU (RequestPresent): its event, its deadline, whether the frame's present is owed to the
+    // swap chain's object, and whether the frame after it waited for the GPU (it does not start late then).
+    private Action? _present;
+    private HANDLE _gpuDone;
+    private long _presentDeadline;
+    private bool _presentOwed;
+    private bool _waitedForGpu;
+
+    // The 2 ms rule by the GPU's time (design §2.11, row R2): the event of the frame the running callback presented at once; and,
+    // for the last callback, the watch of its GPU's end, the counter at the callback's start, and the frame's number in the watch
+    // (0 when it was not armed).
+    private HANDLE _presentedDone;
+    private GpuDoneWatch? _gpuWatch;
+    private long _watchedFrom;
+    private ushort _watchedFrame;
+
+    // The end of the synchronous resize path's waits for the GPU (BeginResize), 0 outside it; and whether it gave up a frame.
+    private long _resizeDeadline;
+    private bool _resizeDropped;
     private bool _disposed;
 
     /// <summary>
@@ -172,15 +219,48 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
         }
     }
 
-    /// <summary>Gets a value indicating whether a callback is waiting for the next frame.</summary>
-    public bool HasPendingFrame => _pending is not null;
+    /// <summary>Gets a value indicating whether a callback is waiting for the next frame, or a frame for its present.</summary>
+    public bool HasPendingFrame => _pending is not null || _present is not null;
+
+    /// <summary>Gets a value indicating whether a frame drawn waits for the GPU before its present (<see cref="RequestPresent"/>).</summary>
+    internal bool IsPresentWaiting => _present is not null;
+
+    /// <summary>Gets the number of presents that waited for the GPU, for the benchmarks and the tests.</summary>
+    internal long GpuWaits { get; private set; }
+
+    /// <summary>
+    /// Gets the number of presents made because the GPU's event was not set within <see cref="PresentWaitLimitMilliseconds"/>.
+    /// </summary>
+    internal long GpuWaitTimeouts { get; private set; }
+
+    /// <summary>
+    /// Gets the number of frames the synchronous resize path drew and did not present, as the GPU did not finish within
+    /// <see cref="ResizeWaitLimitMilliseconds"/>.
+    /// </summary>
+    internal long ResizeFramesDropped { get; private set; }
+
+    /// <summary>
+    /// Gets the number of callbacks that presented at once and after which a late start could follow, so that the GPU's end of the
+    /// frame was read at the callback's end, for the benchmarks.
+    /// </summary>
+    internal long GpuEndChecks { get; private set; }
+
+    /// <summary>
+    /// Gets the number of those frames whose GPU had not finished at the callback's end, so that the thread pool waited for its end,
+    /// for the benchmarks.
+    /// </summary>
+    internal long GpuEndWatches { get; private set; }
+
+    /// <summary>Gets the watch of the GPU's end, once a frame armed it; the tests store its time.</summary>
+    internal GpuDoneWatch? GpuWatch => _gpuWatch;
 
     /// <summary>Gets a value indicating whether the frame clock is running. It runs only while a frame is pending.</summary>
     internal bool IsClockRunning => _timerRunning;
 
     /// <summary>Gets the handle the message loop waits on while a frame is pending.</summary>
     public HANDLE WaitHandle =>
-        _lateWaiting ? _lateTimer
+        _present is not null ? _gpuDone
+        : _lateWaiting ? _lateTimer
         : UsesTimer ? _timer
         : _swapChainClock;
 
@@ -220,8 +300,20 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
     /// </summary>
     internal (long Count, double LatestMilliseconds) LateWakes { get; private set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether a present waits for the GPU with the messages (<see cref="RequestPresent"/>); the
+    /// tests and the benchmarks turn it off to compare with presenting at once, which stops the thread inside <c>Present</c>.
+    /// </summary>
+    internal static bool WaitsForGpu { get; set; } = true;
+
     /// <summary>Gets or sets a value indicating whether frames start late; the benchmarks turn it off to compare.</summary>
     internal static bool LateStartEnabled { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the 2 ms rule reads the GPU's end of a frame; the benchmarks turn it off to compare
+    /// with the callback's length alone, as before row R2.
+    /// </summary>
+    internal static bool ReadsGpuEnd { get; set; } = true;
 
     /// <inheritdoc/>
     public TimeSpan? RefreshInterval => TimeSpan.FromSeconds((_period > 0 ? _period : _nominalPeriod) / Stopwatch.Frequency);
@@ -265,6 +357,10 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
         _lastCallbackTicks = 0;
         _afterAtOnce = false;
 
+        // The device was lost, or the swap chain replaced: the watch lets go of the event of the frame before.
+        _gpuWatch?.Cancel();
+        _watchedFrame = 0;
+
         // A new swap chain's object starts signaled: no present is owed to it.
         _lastDidNotPresent = false;
         _owed = 0;
@@ -293,10 +389,96 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
         }
 
         _pending = callback;
-        if (!_timerRunning)
+
+        // While a frame waits for its present, the clock starts after it (at most one frame drawn and not presented).
+        if (!_timerRunning && _present is null)
         {
             StartTimer();
         }
+    }
+
+    /// <inheritdoc />
+    public void RequestPresent(nint gpuDone, Action present)
+    {
+        ArgumentNullException.ThrowIfNull(present);
+        UiThread.VerifyAccess();
+        var done = (HANDLE)gpuDone;
+        if (_disposed || !WaitsForGpu || done == HANDLE.NULL || WaitForSingleObject(done, 0) == WAIT.WAIT_OBJECT_0)
+        {
+            present();
+
+            // The event now tells when the GPU finishes this frame (the target's event of the frame presented last).
+            if (_inCallback)
+            {
+                _presentedDone = done;
+            }
+
+            return;
+        }
+
+        GpuWaits++;
+        if (_resizeDeadline != 0)
+        {
+            // Inside the size message no message is handled: the wait is here, for what is left of the resize's.
+            if (WaitInResize(done))
+            {
+                present();
+            }
+            else
+            {
+                ResizeFramesDropped++;
+                _resizeDropped = true;
+            }
+
+            return;
+        }
+
+        // The loop waits on the event in place of the clock, with the messages (design §2.11, "待つ順", step 4).
+        _present = present;
+        _gpuDone = done;
+        _presentDeadline = Now() + (long)(PresentWaitLimitMilliseconds * Stopwatch.Frequency / 1000);
+        _presentOwed = !_presentNotOwed;
+        WaitDeadline = 0;
+        StopTimer();
+        StopLateStart();
+    }
+
+    /// <summary>
+    /// Starts the synchronous resize path's waits for the GPU (design §2.11, "同期のリサイズ"): a frame drawn and not presented is
+    /// dropped, as the new size's buffers take none of it, and the waits from here on share
+    /// <see cref="ResizeWaitLimitMilliseconds"/>. <see cref="EndResize"/> ends them.
+    /// </summary>
+    internal void BeginResize()
+    {
+        UiThread.VerifyAccess();
+        DropPresent();
+        _resizeDropped = false;
+        _resizeDeadline = Now() + (long)(ResizeWaitLimitMilliseconds * Stopwatch.Frequency / 1000);
+    }
+
+    /// <summary>
+    /// Waits, inside the synchronous resize path, for the GPU to finish the frame presented last, for what is left of the
+    /// resize's waits: before the swap chain's buffers take the new size (design §2.11, "同期のリサイズ").
+    /// </summary>
+    /// <param name="gpuDone">The target's event (<c>LastFrameDoneEvent</c>); 0 when it cannot be waited for.</param>
+    /// <returns><see langword="false"/> when the wait ran out.</returns>
+    internal bool WaitForGpuInResize(nint gpuDone)
+    {
+        var done = (HANDLE)gpuDone;
+        return done == HANDLE.NULL || _resizeDeadline == 0 || WaitInResize(done);
+    }
+
+    /// <summary>
+    /// Ends the synchronous resize path's waits, and returns whether it drew a frame it did not present: the caller then asks for a
+    /// frame that draws it again.
+    /// </summary>
+    /// <returns><see langword="true"/> when a frame was given up.</returns>
+    internal bool EndResize()
+    {
+        _resizeDeadline = 0;
+        bool dropped = _resizeDropped;
+        _resizeDropped = false;
+        return dropped;
     }
 
     /// <inheritdoc />
@@ -307,6 +489,30 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
         WaitDeadline = 0;
         StopTimer();
         StopLateStart();
+    }
+
+    // Drops the present that waits for the GPU, if any; a frame asked for meanwhile waits on the clock from here on.
+    private void DropPresent()
+    {
+        if (_present is null)
+        {
+            return;
+        }
+
+        (_present, _gpuDone) = (null, HANDLE.NULL);
+        WaitDeadline = 0;
+        if (_pending is not null && !_timerRunning)
+        {
+            StartTimer();
+        }
+    }
+
+    // The wait for the GPU inside the size message, until the resize's deadline.
+    private bool WaitInResize(HANDLE done)
+    {
+        double left = (_resizeDeadline - Now()) * 1000.0 / Stopwatch.Frequency;
+        uint milliseconds = left > 0 ? (uint)Math.Ceiling(left) : 0;
+        return WaitForSingleObject(done, milliseconds) == WAIT.WAIT_OBJECT_0;
     }
 
     /// <inheritdoc />
@@ -359,6 +565,12 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
     /// <returns>The deadline of the wait (<see cref="WaitDeadline"/>); <see cref="long.MaxValue"/> for a wait on a timer.</returns>
     internal long StartWait(long now)
     {
+        if (_present is not null)
+        {
+            WaitDeadline = _presentDeadline;
+            return WaitDeadline;
+        }
+
         if (_lateWaiting || UsesTimer)
         {
             WaitDeadline = 0;
@@ -384,6 +596,11 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
         }
 
         CancelFrame();
+        (_present, _gpuDone) = (null, HANDLE.NULL);
+
+        // Before the renderer closes the event the watch may wait on (Win32PlatformWindow.Dispose).
+        _gpuWatch?.Dispose();
+        _gpuWatch = null;
         _disposed = true;
         Clocks?.Remove(this);
         _ = CloseHandle(_timer);
@@ -401,6 +618,19 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
     internal void RunFrame(uint waitResult)
     {
         WaitDeadline = 0;
+
+        // The GPU's event, or the limit of its wait: the frame drawn is presented, and the frame asked for meanwhile waits on the
+        // clock from here on.
+        if (_present is not null)
+        {
+            if (waitResult != WAIT.WAIT_OBJECT_0)
+            {
+                GpuWaitTimeouts++;
+            }
+
+            RunPresent();
+            return;
+        }
 
         // The late start's timer came: the signal for this frame was taken when the wait began.
         if (_lateWaiting)
@@ -460,6 +690,24 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
     /// </summary>
     internal void RunFrame()
     {
+        // A frame that waits for its present, in an OS loop (RunPendingFrames): presented when the GPU has finished or the wait ran out.
+        if (_present is not null)
+        {
+            bool done = WaitForSingleObject(_gpuDone, 0) == WAIT.WAIT_OBJECT_0;
+            if (!done && Now() < _presentDeadline)
+            {
+                return;
+            }
+
+            if (!done)
+            {
+                GpuWaitTimeouts++;
+            }
+
+            RunPresent();
+            return;
+        }
+
         // A frame run while the late start waits (a window's timer in an OS loop, RunPendingFrames) uses the signal that wait took.
         StopLateStart();
         WaitDeadline = 0;
@@ -469,7 +717,11 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
         {
             bool fromIdle = _requestedFromIdle;
             _presented = false;
+
+            // Read by the late start before this frame (StartLate); a frame on the timer leaves it to none after.
+            _waitedForGpu = false;
             _requestedFromIdle = false;
+            (_presentedDone, _watchedFrame) = (HANDLE.NULL, 0);
             _inCallback = true;
             long start = Now();
             try
@@ -488,12 +740,55 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
             long end = Now();
             _lastCallbackTicks = end - start;
             (_afterAtOnce, _atOnceAt) = (fromIdle && _presented, end);
+            WatchGpu(start);
+
+            // A callback that asked for its present has not presented yet: what it did is known when the present runs.
+            if (_present is not null)
+            {
+                return;
+            }
 
             _lastDidNotPresent = !_presented;
         }
 
         // The callback may have asked for the next frame; keep the timer running only then, and only while it is the clock. A
         // request made later starts it (RequestFrame).
+        if (_pending is null || !UsesTimer)
+        {
+            StopTimer();
+        }
+        else if (!_timerRunning)
+        {
+            StartTimer();
+        }
+    }
+
+    // Runs the present that waited for the GPU as the end of its frame's callback: whether it presented decides the clock, as after
+    // a callback (design §2.11, "Present が返す状態"), and the frame after it does not start late.
+    private void RunPresent()
+    {
+        Action present = _present!;
+        (_present, _gpuDone) = (null, HANDLE.NULL);
+        _presented = false;
+        _presentNotOwed = !_presentOwed;
+        _inCallback = true;
+        try
+        {
+            present();
+        }
+        catch (Exception exception)
+        {
+            ErrorReporting.Report(exception, ExceptionSource.Window);
+        }
+        finally
+        {
+            _inCallback = false;
+            _presentNotOwed = false;
+        }
+
+        _lastDidNotPresent = !_presented;
+        _afterAtOnce = false;
+        _waitedForGpu = true;
         if (_pending is null || !UsesTimer)
         {
             StopTimer();
@@ -519,9 +814,64 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
         return next - margin - now;
     }
 
+    // After a callback that presented at once, while a late start can follow it: when the GPU has not finished the frame by now,
+    // the watch reads when it does, for the next frame's 2 ms rule (design §2.11, row R2). A frame whose GPU has finished ends here.
+    private void WatchGpu(long start)
+    {
+        HANDLE done = _presentedDone;
+        _presentedDone = HANDLE.NULL;
+        if (
+            done == HANDLE.NULL
+            || !ReadsGpuEnd
+            || !LateStartEnabled
+            || _lastRefresh is null
+            || _pending is null
+            || _requestedFromIdle
+            || _lastCallbackTicks > LongCallbackMilliseconds * Stopwatch.Frequency / 1000
+        )
+        {
+            return;
+        }
+
+        GpuEndChecks++;
+        if (WaitForSingleObject(done, 0) == WAIT.WAIT_OBJECT_0)
+        {
+            return;
+        }
+
+        GpuEndWatches++;
+        _gpuWatch ??= new GpuDoneWatch();
+        _watchedFrame = _gpuWatch.Arm(done);
+        _watchedFrom = start;
+    }
+
+    // The last frame's time from its callback's start to its GPU's end: the callback's length when the GPU had finished by its end;
+    // with the watch armed, until the end it stored, or until now when it stored none (the GPU has not finished, or the pool's
+    // callback is a few microseconds late): the frame is long either way.
+    private long FrameTicks()
+    {
+        ushort frame = _watchedFrame;
+        if (frame == 0)
+        {
+            return _lastCallbackTicks;
+        }
+
+        _watchedFrame = 0;
+        long now = Now();
+        return _gpuWatch!.TryRead(frame, now, out long doneAt) ? Math.Max(doneAt - _watchedFrom, _lastCallbackTicks) : now - _watchedFrom;
+    }
+
     // Arms the late start's timer for the frame whose signal was just taken, and returns whether the loop waits on it now.
     private bool StartLate()
     {
+        // The frame after one that waited for the GPU starts at once: a late start would send the GPU its commands later
+        // (design §2.11, "遅く描き始めるフレーム（上の R3）との関係").
+        if (_waitedForGpu)
+        {
+            _waitedForGpu = false;
+            return false;
+        }
+
         if (!LateStartEnabled || _lastRefresh is null || _pending is null || _requestedFromIdle)
         {
             return false;
@@ -530,7 +880,10 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
         double frequency = Stopwatch.Frequency;
         bool afterAtOnce = _afterAtOnce;
         _afterAtOnce = false;
-        if (!afterAtOnce && _lastCallbackTicks > LongCallbackMilliseconds * frequency / 1000)
+
+        // From the callback's start to the GPU's end, against half the margin (design §2.11, "待たない場合", row R2).
+        bool longFrame = FrameTicks() > LongCallbackMilliseconds * frequency / 1000;
+        if (!afterAtOnce && longFrame)
         {
             return false;
         }
@@ -552,7 +905,7 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
             return WaitLate(now, _atOnceAt + period - now);
         }
 
-        if (!read || _lastCallbackTicks > LongCallbackMilliseconds * frequency / 1000)
+        if (!read || longFrame)
         {
             return false;
         }
