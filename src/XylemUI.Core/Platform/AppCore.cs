@@ -24,7 +24,7 @@ internal sealed class AppCore : IDisposable
     private ActionDispatch? _appDispatch;
     private Signal<int>? _actionsEpoch;
     private int _actionsEpochValue;
-    private int _question;
+    private int _asking;
     private int _opening;
     private int _closing;
     private bool _starting;
@@ -198,7 +198,7 @@ internal sealed class AppCore : IDisposable
         try
         {
             WindowCore core = null!;
-            Scope.RunOutside(() => core = _host.OpenWindow(root, options));
+            Scope.RunOutside(() => core = _host.OpenWindow(root, options, null));
             handle = Add(core);
         }
         finally
@@ -211,10 +211,59 @@ internal sealed class AppCore : IDisposable
 
         if (ExitCode is not null && handle.IsOpen)
         {
-            CloseNow(handle);
+            CloseNow(handle, IsInFlow);
         }
 
         return handle;
+    }
+
+    /// <summary>
+    /// Opens a window that another one owns (<see cref="Elements.Window"/>): it is not among <see cref="Windows"/>.
+    /// </summary>
+    /// <param name="owned">What declared the window.</param>
+    /// <returns>The window; <see langword="null"/> when its owner closed or the app ended.</returns>
+    [UiThreadOnly]
+    public WindowHandle? OpenOwnedWindow(OwnedWindow owned)
+    {
+        if (_host is null || ExitCode is not null || _disposed || owned.Owner.Handle is not { IsOpen: true } owner)
+        {
+            return null;
+        }
+
+        _opening++;
+        WindowHandle handle;
+        try
+        {
+            WindowCore core = null!;
+            Scope.RunOutside(() => core = _host.OpenWindow(owned.Render, owned.Options.ToWindowOptions(), owned));
+            handle = Add(core);
+        }
+        finally
+        {
+            _opening--;
+            EndWithLastWindow();
+        }
+
+        // The root function may have closed the owner, or ended the app.
+        if (handle.IsOpen && (ExitCode is not null || !owner.IsOpen))
+        {
+            CloseNow(handle, IsInFlow);
+        }
+
+        return handle;
+    }
+
+    /// <summary>
+    /// Closes a window that another one owns, with the windows it owns, and asks none of them: the app's code closed it already with
+    /// its signal, or the part that declared it is gone (design §6.0.1, "Signal で閉じる時"). The OS's window goes afterwards, as the call
+    /// comes from an effect or a cleanup.
+    /// </summary>
+    /// <param name="handle">The window.</param>
+    [UiThreadOnly]
+    public void CloseOwnedWindow(WindowHandle handle)
+    {
+        UiThread.VerifyAccess();
+        CloseNow(handle, inFlow: true);
     }
 
     /// <summary>
@@ -283,14 +332,17 @@ internal sealed class AppCore : IDisposable
     internal void Forget(TrayIcon icon) => _trayIcons.Remove(icon);
 
     /// <summary>
-    /// Asks a window whether it may close, and closes it when it may (design §6.0.1, "閉じる順と取り消し").
+    /// Asks the windows that a window owns, and then the window itself, whether they may close, and closes them when none keeps one
+    /// open (design §6.0.1, "閉じる順と取り消し").
     /// </summary>
     /// <param name="handle">The window.</param>
     /// <param name="reason">Why it closes.</param>
     [UiThreadOnly]
     public void Close(WindowHandle handle, WindowCloseReason reason)
     {
-        if (!handle.IsOpen || handle.IsAsking || !handle.Ask(reason))
+        WindowHandle? blocker = null;
+        string? blockReason = null;
+        if (!handle.IsOpen || !AskWithOwned(handle, reason, ref blocker, ref blockReason))
         {
             return;
         }
@@ -298,7 +350,14 @@ internal sealed class AppCore : IDisposable
         // A handler may have ended the app, which closed the window.
         if (handle.IsOpen)
         {
-            CloseNow(handle);
+            try
+            {
+                CloseNow(handle, IsInFlow);
+            }
+            finally
+            {
+                handle.Core.Owned?.WriteClosed();
+            }
         }
     }
 
@@ -314,12 +373,13 @@ internal sealed class AppCore : IDisposable
     [UiThreadOnly]
     public bool Quit(int exitCode)
     {
+        UiThread.VerifyAccess();
         if (ExitCode is not null)
         {
             return true;
         }
 
-        if (_quitting || IsAskingAny())
+        if (_quitting || _asking > 0)
         {
             return false;
         }
@@ -343,9 +403,11 @@ internal sealed class AppCore : IDisposable
     /// <param name="reason">That window's text (<see cref="WindowClosingEventArgs.ShutdownBlockReason"/>).</param>
     /// <returns><see langword="true"/> when no window stays open, also when the app has ended or has no window;
     /// <see langword="false"/> when one stays open, or when a window is being asked already, whose answer is not known yet.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     [UiThreadOnly]
     public bool QueryEndSession(out WindowHandle? blocker, out string? reason)
     {
+        UiThread.VerifyAccess();
         blocker = null;
         reason = null;
         if (ExitCode is not null)
@@ -353,7 +415,7 @@ internal sealed class AppCore : IDisposable
             return true;
         }
 
-        if (_quitting || IsAskingAny())
+        if (_quitting || _asking > 0)
         {
             return false;
         }
@@ -392,7 +454,7 @@ internal sealed class AppCore : IDisposable
         RemoveTrayIcons(ref errors);
         while (_windows.Count > 0)
         {
-            Try(() => CloseNow(_windows[^1]), ref errors);
+            Try(() => CloseNow(_windows[^1], IsInFlow), ref errors);
         }
 
         // A window that is opening, and the start function, run under the root: it goes after them, with the app.
@@ -476,6 +538,9 @@ internal sealed class AppCore : IDisposable
 
         RemoveTrayIcons(ref errors);
 
+        // The owned windows, which the cleanups closed, go before their owners.
+        Try(DestroyClosed, ref errors);
+
         // The loop can end with windows open (the host's own quit, or a start function that threw after it opened one).
         while (_windows.Count > 0)
         {
@@ -522,30 +587,56 @@ internal sealed class AppCore : IDisposable
         }
 
         core.Closed += (_, _) => OnClosed(handle);
-        _windows.Add(handle);
+        if (handle.Owner is { } owner)
+        {
+            owner.Own(handle);
+        }
+        else
+        {
+            _windows.Add(handle);
+        }
+
         if (core.CloseWaits)
         {
             // From the queue, as a request that comes just after the window opened: the caller can listen to Closing first.
             Post(handle.CloseByUser);
         }
 
+        core.OpenWaiting();
         return handle;
     }
 
+    private bool Remove(WindowHandle handle) => (handle.Owner?.Owns ?? _windows).Remove(handle);
+
     // Disposes the window's root and tells Closed on the spot, then destroys the OS's window: at once outside the reactive flow and a
     // frame, else after it, since the OS activates another window while it destroys the active one, and that window's focus
-    // handlers would run in the middle of the flow (design §6.0.1, "反応の流れの中で閉じる時").
-    private void CloseNow(WindowHandle handle)
+    // handlers would run in the middle of the flow (design §6.0.1, "反応の流れの中で閉じる時"). The windows it owns close before it,
+    // the deepest first, and so do their OS windows.
+    private void CloseNow(WindowHandle handle, bool inFlow)
     {
         WindowCore core = handle.Core;
-        bool inFlow = IsInFlow;
-        _windows.Remove(handle);
+        _ = Remove(handle);
         handle.SetClosed();
-        _toDestroy.Enqueue(core);
         _closing++;
+        List<Exception>? errors = null;
         try
         {
-            core.WindowClosed();
+            while (handle.Owns.Count > 0)
+            {
+                Try(() => CloseNow(handle.Owns[0], inFlow), ref errors);
+            }
+
+            _toDestroy.Enqueue(core);
+            Try(core.WindowClosed, ref errors);
+            if (errors is [var only])
+            {
+                ExceptionDispatchInfo.Throw(only);
+            }
+
+            if (errors is not null)
+            {
+                throw new AggregateException("Cleanups threw while the window and the windows it owns closed.", errors);
+            }
         }
         finally
         {
@@ -611,7 +702,8 @@ internal sealed class AppCore : IDisposable
     // The core disposed the root: for CloseNow, and for a window that something else destroyed, which is not asked.
     private void OnClosed(WindowHandle handle)
     {
-        if (_windows.Remove(handle))
+        bool destroyed = Remove(handle);
+        if (destroyed)
         {
             DestroyLater(handle.Core);
         }
@@ -624,6 +716,11 @@ internal sealed class AppCore : IDisposable
         finally
         {
             EndWithLastWindow();
+        }
+
+        if (destroyed)
+        {
+            handle.Core.Owned?.WriteClosed();
         }
     }
 
@@ -647,75 +744,101 @@ internal sealed class AppCore : IDisposable
         }
     }
 
-    // Asks every window in the order they opened, also after one cancelled. A handler may open and close windows: each one open is
-    // asked once, also one that opened meanwhile. Returns whether none cancelled, and the first window that cancelled with a text to
-    // block the session's end with.
+    // Asks every window with the windows it owns, also after one cancelled. Returns whether none cancelled, and the first window that
+    // cancelled with a text to block the session's end with.
     private bool AskAll(WindowCloseReason reason, out WindowHandle? blocker, out string? blockReason)
     {
-        int question = ++_question;
-        bool agreed = true;
         blocker = null;
         blockReason = null;
         _quitting = true;
         try
         {
-            while (NextToAsk(question) is { } window)
-            {
-                window.AskedBy = question;
-                agreed &= window.Ask(reason, out string? text);
-                if (text is not null && blocker is null)
-                {
-                    (blocker, blockReason) = (window, text);
-                }
-            }
+            return AskEach(_windows, reason, ref blocker, ref blockReason);
         }
         finally
         {
             _quitting = false;
         }
+    }
+
+    // Asks the windows of a list with the windows they own, in the order they opened, also after one cancelled. A handler may open and
+    // close windows: each one open is asked once, also one that opened meanwhile. Returns whether none cancelled.
+    private bool AskEach(List<WindowHandle> windows, WindowCloseReason reason, ref WindowHandle? blocker, ref string? blockReason)
+    {
+        if (windows.Count == 0)
+        {
+            return true;
+        }
+
+        var asked = new HashSet<WindowHandle>();
+        bool agreed = true;
+        while (windows.Find(window => !asked.Contains(window)) is { } next)
+        {
+            _ = asked.Add(next);
+            agreed &= AskWithOwned(next, reason, ref blocker, ref blockReason);
+        }
 
         return agreed;
     }
 
-    private bool IsAskingAny()
+    // The windows a window owns first, and the window itself only when none of them cancelled. A window that is being asked keeps
+    // itself open, and the windows above it: a handler of Closing closes neither its window nor its owner.
+    private bool AskWithOwned(WindowHandle window, WindowCloseReason reason, ref WindowHandle? blocker, ref string? blockReason)
     {
-        foreach (WindowHandle window in _windows)
+        if (window.IsAsking)
         {
-            if (window.IsAsking)
+            return false;
+        }
+
+        window.IsAsking = true;
+        _asking++;
+        try
+        {
+            WindowCloseReason below = reason is WindowCloseReason.User or WindowCloseReason.Code ? WindowCloseReason.OwnerClosing : reason;
+            if (!AskEach(window.Owns, below, ref blocker, ref blockReason))
+            {
+                return false;
+            }
+
+            if (!window.IsOpen || window.Ask(reason, out string? text))
             {
                 return true;
             }
-        }
 
-        return false;
-    }
-
-    private WindowHandle? NextToAsk(int question)
-    {
-        foreach (WindowHandle window in _windows)
-        {
-            if (window.AskedBy != question)
+            if (text is not null && blocker is null)
             {
-                return window;
+                (blocker, blockReason) = (window, text);
             }
-        }
 
-        return null;
+            return false;
+        }
+        finally
+        {
+            _asking--;
+            window.IsAsking = false;
+        }
     }
 
-    // The window that was active last, among the open ones; null when none is open.
+    // The window that was active last, among the open ones and the windows they own; null when none is open.
     private WindowHandle? Front()
     {
         WindowHandle? front = null;
-        foreach (WindowHandle window in _windows)
+        FindFront(_windows, ref front);
+        return front;
+    }
+
+    // An owned window is not in the app's list: it is found through its owner.
+    private static void FindFront(List<WindowHandle> windows, ref WindowHandle? front)
+    {
+        foreach (WindowHandle window in windows)
         {
             if (front is null || window.Core.ActivatedAt > front.Core.ActivatedAt)
             {
                 front = window;
             }
-        }
 
-        return front;
+            FindFront(window.Owns, ref front);
+        }
     }
 
     // Where a route of the window starts: its focused node, or its root.
