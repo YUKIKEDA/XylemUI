@@ -159,10 +159,7 @@ public sealed class TodoTests
         _ = headless.Keyboard.Press(Key.C, KeyModifiers.Control);
         app.Settle();
 
-        Assert.Equal(
-            "todos: 2\nleft: 2\nAdd\nAll\nActive\nDone\nOldest first\nExport\nImport\n[ ] Buy milk\n[ ] Call Bob",
-            headless.Clipboard.Text
-        );
+        Assert.Equal("todos: 2\nleft: 2\nAdd\nAll\nActive\nDone\nOldest first\nExport\nImport\n[ ] Buy milk\n[ ] Call Bob", headless.Clipboard.Text);
     }
 
     /// <summary>
