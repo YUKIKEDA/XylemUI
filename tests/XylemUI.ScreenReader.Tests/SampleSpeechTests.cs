@@ -1125,12 +1125,12 @@ public sealed class SampleSpeechTests
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA. The tools' window is in English in both.
     ///
     /// Steps:
-    /// - Tab to the button and press F12; Tab through the window's six parts; read the first value with NVDA's keys for objects, and the
+    /// - Tab to the button and press F12; Tab through the window's parts up to the values; read the first value with NVDA's keys for objects, and the
     ///   text beside it; press F12.
     ///
     /// Expected:
-    /// - The search field, "Show library parts", the button's row in the tree "Parts", the bar, the link to InspectedApp.cs, and the
-    ///   group "Values" are read; then the name of the first value, "node", and its text, a number.
+    /// - The search field, "Show library parts", the button's row in the tree "Parts", the link to InspectedApp.cs, and the group
+    ///   "Values" are read; then the name of the first value, "id", and its text, a number.
     /// - F12 gives the focus back to the button.
     /// </remarks>
     /// <param name="locale">The run's locale.</param>
@@ -1146,7 +1146,6 @@ public sealed class SampleSpeechTests
         int search = keys.Add("tab");
         int library = keys.Add("tab");
         int row = keys.Add("tab");
-        _ = keys.Add("tab");
         int place = keys.Add("tab");
         int values = keys.Add("tab");
         int name = keys.Add("nvda+shift+down");
@@ -1162,7 +1161,7 @@ public sealed class SampleSpeechTests
         AssertSaidWith(log, row, "Save", "save");
         AssertSaidWith(log, place, "InspectedApp", log.InLocale("リンク", "link"));
         AssertSaidWith(log, values, "Values", log.InLocale("グループ", "grouping"));
-        AssertSaidWith(log, name, "node", "node");
+        AssertSaidWith(log, name, "id", "id");
         if (!log[text].Any(static said => said.Any(char.IsAsciiDigit)))
         {
             log.Fail($"Step {text} does not read the number of the part.");

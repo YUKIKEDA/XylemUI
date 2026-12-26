@@ -334,12 +334,12 @@ public sealed class ToolWindowTests
     /// - An app whose button "Save" has the focus, with the window open.
     ///
     /// Steps:
-    /// - Press Tab until the focus is where it was first; read the role and the name of each part it goes to, and the texts under the
-    ///   last one.
+    /// - Press Tab seven times; read the role and the name of each part it goes to, and the first four texts under the values.
     ///
     /// Expected:
-    /// - The search field, the toggle, the button's row, the bar between the halves, the link to the line, and the values.
-    /// - The values' texts are the names and the texts of the values, in their order.
+    /// - The search field, the toggle, the button's row, the link to the button's line in this file, the values, the bar between the
+    ///   halves, which has the values' name as the part it sizes, and the search field again.
+    /// - The values' texts are each value's name and then its text, in their order: the part's number, then its parent's.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -367,7 +367,10 @@ public sealed class ToolWindowTests
             }
         }
 
-        Assert.Fail(string.Join(" | ", stops) + " / " + string.Join(" | ", texts));
+        Assert.Equal(["SearchBox \"Search\"", "Button \"Show library parts\"", "TreeItem \"Button \"Save\"\""], stops.Take(3));
+        Assert.StartsWith("Hyperlink \"ToolWindowTests.cs:", stops[3], StringComparison.Ordinal);
+        Assert.Equal(["Group \"Values\"", "Separator \"Values\"", "SearchBox \"Search\""], stops.Skip(4));
+        Assert.Equal(["id", "1.1", "parent", "2.1"], texts);
     }
 
     // The texts below a node, in the order they are read.
