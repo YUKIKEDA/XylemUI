@@ -108,10 +108,11 @@ public sealed partial class VirtualListTests
     ///   read.
     ///
     /// Steps:
-    /// - Scroll to 2,000 across; settle; read that box again; click the cell's center.
+    /// - Scroll to 2,000 across; settle; read that box again. Scroll to 2,004 across, within the range, which makes no cell; settle;
+    ///   read the box again; click the cell's center.
     ///
     /// Expected:
-    /// - The same box; the press logged by the cell of column 0 alone.
+    /// - The same box both times; the press logged by the cell of column 0 alone.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -134,10 +135,13 @@ public sealed partial class VirtualListTests
         table.State.Scroll.ScrollTo(new Vector2(2_000, 0));
         _ = app.PumpAndSettle();
         Rect away = app.AccessibilityOf(app.Find("c0_0")).Bounds;
+        table.State.Scroll.ScrollTo(new Vector2(2_004, 0));
+        _ = app.PumpAndSettle();
+        Rect within = app.AccessibilityOf(app.Find("c0_0")).Bounds;
         app.Pointer.Click(app.Find("c0_0"));
         _ = app.PumpAndSettle();
 
-        Assert.Equal(bounds, away);
+        Assert.Equal((bounds, bounds), (away, within));
         Assert.Equal(["c0_0"], log);
     }
 
