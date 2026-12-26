@@ -266,6 +266,27 @@ public static class Elements
     }
 
     /// <summary>
+    /// Makes an element that shows the pictures an app draws with its own GPU code (design §5.0.5). It has the size it is given, and
+    /// none otherwise: the app reads the size from <see cref="XylemUI.ExternalSurface.Size"/> and draws a picture of it. Several elements, in one
+    /// window or more, can show one surface. It is a node like any other: the pointer handlers it is given get the position in it.
+    /// </summary>
+    /// <param name="surface">The surface, which the app disposes; the element does not.</param>
+    /// <param name="options">How it is shown; the defaults when <see langword="null"/>.</param>
+    /// <returns>The element's node.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    public static Element ExternalSurfaceView(ExternalSurface surface, ExternalSurfaceOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(surface);
+        UiTree tree = CurrentTree();
+        if (Scope.CurrentRef.IsNone)
+        {
+            throw new InvalidOperationException("Elements are made inside a scope, which owns them; there is no current scope.");
+        }
+
+        return ExternalSurfaceBlock.Create(tree, surface, options ?? new ExternalSurfaceOptions());
+    }
+
+    /// <summary>
     /// Makes an image element (design §5.0.4, "API"): the image of <paramref name="source"/>, read and decoded on a worker thread.
     /// While it is read, the element shows <see cref="ImageOptions.Loading"/>, and when it could not be read,
     /// <see cref="ImageOptions.Error"/>; each is a box of size 0 when not given. A box not given a size takes the image's pixels as

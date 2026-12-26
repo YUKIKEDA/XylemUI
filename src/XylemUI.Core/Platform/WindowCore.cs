@@ -27,6 +27,7 @@ internal sealed class WindowCore : IDisposable
     private readonly Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? _resolveLocale;
     private readonly ILauncher? _launcher;
     private IPlatformWindow? _window;
+    private IRenderTarget? _target;
     private FileDialogQueue? _fileDialogs;
     private GlyphAtlas? _atlas;
     private IFrameScheduler? _scheduler;
@@ -214,6 +215,8 @@ internal sealed class WindowCore : IDisposable
         // A Mica window clears with transparency, so the OS's material shows behind the tree (design §6.0.2, "色").
         Color clear = window.UsesMica ? default : background;
         Frames = new WindowFrames(Tree, RootNode, window.Target, atlas, scheduler, clear, window.TextRendering, time);
+        _target = window.Target;
+        ExternalSurface.AddTarget(_target);
         Input = new WindowInput(Tree, Frames, window.Pointer);
 
         // Until the window closes, a change of the OS's fonts builds its lists again, and waits for its frame before the fonts the
@@ -606,6 +609,10 @@ internal sealed class WindowCore : IDisposable
 
         _disposed = true;
         Close();
+        if (_target is { } target)
+        {
+            ExternalSurface.RemoveTarget(target);
+        }
 
         // The window's renderer draws glyphs from the atlas: the window goes first, as the desktop window always disposed them.
         _window?.Dispose();
