@@ -56,6 +56,40 @@ public sealed class DevToolsInputTests
     }
 
     /// <summary>
+    /// A click that ends the app, as one on the Close button of its last window does, still gets its reply before the connection closes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A button "close" whose click has the tools end right after the command, as the app's message loop ends.
+    ///
+    /// Steps:
+    /// - Click "close"; read again.
+    ///
+    /// Expected:
+    /// - The reply names the window and is settled; then the end of the connection.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Click_ThatEndsTheApp_IsAnswered()
+    {
+        Tools? tools = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box().Width(40).Height(20).TestId("close").OnClick(() => HeadlessSession.Dispatcher.PostCallback(_ => tools!.Dispose(), null))
+        );
+        using var running = tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+
+        // Off the UI thread, as the tool in its own process is: the end of the app holds that thread until the reply is read.
+        JsonElement reply = await Task.Run(() => client.AskAsync("""{"id":1,"command":"click","key":"close"}"""));
+
+        JsonElement result = reply.GetProperty("result");
+        Assert.Equal(1, result.GetProperty("window").GetInt32());
+        Assert.True(result.GetProperty("settled").GetBoolean());
+        Assert.Null(await client.ReadLineAsync());
+    }
+
+    /// <summary>
     /// Each command acts on the window it names and says which it was; one that names none is for the first that is open.
     /// </summary>
     /// <remarks>
