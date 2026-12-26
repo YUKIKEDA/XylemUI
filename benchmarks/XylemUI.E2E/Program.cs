@@ -387,6 +387,9 @@
 //                              as an extended GridView instead: the arrows along and across the lines, Shift+Down, PageDown, Down
 //                              across the headers of a grid in groups, and the band's moves, timed by stage, with their bytes (row
 //                              B4, GridViewCost.cs)
+//   list-extent                no window: a list of 10,000 rows that are measured, have one length, or take the lengths the app gives
+//                              (VirtualOptions.ExtentOf): scrolls inside the rows made and down, a far ScrollToIndex, the items
+//                              again, and a length that changes, timed by stage, with their bytes (row SC8, ListExtentCost.cs)
 using System.Globalization;
 using XylemUI.E2E;
 
@@ -676,6 +679,7 @@ return SceneErrors.Finish(
         "input-latency" => InputLatency.Run(args),
         "fluent-status" => FluentStatusCost.Run(reverse: args.Contains("--reverse")),
         "info-bar-resize" => InfoBarResizeCost.Run(reverse: args.Contains("--reverse")),
+        "list-extent" => ListExtentCost.Run(),
         "tilegrid" => args.Contains("--gridview") ? GridViewCost.Run() : TileGridCost.Run(minFirst: args.Contains("--min-first")),
         _ => Unknown(scenario),
     }
