@@ -1,0 +1,6 @@
+<Project>
+  <!--
+    Spike NV0 (row NV0, design §5.0.6, Issue #172) is scratch code: it stops the repository's build settings (analyzers,
+    warnings as errors, central package versions) here, as benchmarks/compare does, and pins its own package.
+  -->
+</Project>
