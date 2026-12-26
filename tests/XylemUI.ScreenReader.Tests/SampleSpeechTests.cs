@@ -2218,8 +2218,8 @@ public sealed class SampleSpeechTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/Code: the code field "Source" of 20,003 lines, more than 100,000 characters: "first line", "second line", four lines of
-    ///   6,000 characters, of which the 25,000 characters read after the caret hold no more, and "// middle" after them.
+    /// - samples/Code: the code field "Source" of 20,003 lines, more than 100,000 characters: "first line", "second line", five lines of
+    ///   6,000 characters, of which the 25,000 characters read after the caret hold four, and "// middle" after them.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA, in NVDA's laptop layout.
     /// - NVDA's silent synthesizer never tells that a line was spoken, so NVDA stops after the 10 lines it reads ahead
     ///   (<c>sayAll.py</c>, <c>MAX_BUFFERED_LINES</c>): the sample has the line for those left out among them, and reading on with the
