@@ -236,6 +236,70 @@ public sealed class NavigationViewTests
     }
 
     /// <summary>
+    /// The pane the user opens or closes is announced, by its button in the left form and in the drawer's, by Esc, and by Enter on its
+    /// splitter; a write of the app's, a change of form, and the choice of an item in the drawer are not (design §4.4.1,
+    /// "命令で読ませる口", the table of the parts' scenes).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The automatic view at 1,100, resizable, its pane open; a second between the steps.
+    ///
+    /// Steps:
+    /// - Press the pane's button twice; press Enter on the splitter; set the open signal to true and to false; set 800; press the
+    ///   button and Esc; press the button and choose the item home; focus the button and press Enter.
+    ///
+    /// Expected:
+    /// - closed, opened; closed; nothing; nothing; opened, closed; opened alone; opened. Each is important.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ThePaneTheUserOpensOrCloses_IsAnnounced()
+    {
+        var open = Signal.Create(true);
+        await using Scene scene = await Scene.StartAsync(new NavigationViewOptions<string, string> { PaneOpen = open, Resizable = true });
+        var said = new List<string>();
+        int read = 0;
+        void Take()
+        {
+            _ = scene.App.PumpAndSettle();
+            scene.App.Pump(TimeSpan.FromSeconds(1));
+            said.Add(string.Join(" ", scene.App.Announcements.Skip(read).Select(static one => one.Message.Split(' ')[^1])));
+            read = scene.App.Announcements.Count;
+        }
+
+        scene.PressToggle();
+        Take();
+        scene.PressToggle();
+        Take();
+        _ = scene.App.Focus(Assert.Single(scene.App.FindByRole(SemanticsRole.Separator)));
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        Take();
+        open.Set(true);
+        Take();
+        open.Set(false);
+        scene.Resize(800);
+        Take();
+        scene.PressToggle();
+        Take();
+        _ = scene.App.Keyboard.Press(Key.Escape);
+        Take();
+        scene.PressToggle();
+        Take();
+        scene.Click("home");
+        Take();
+        bool chosen = !open.Get();
+        Element button = scene.Toggle();
+        _ = scene.App.Focus(button);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        Take();
+
+        Assert.True(chosen);
+        Assert.Equal(["closed", "opened", "closed", "", "", "opened", "closed", "opened", "", "opened"], said);
+        Assert.Equal(new HeadlessAnnouncement("Navigation pane closed", AnnouncePriority.Important), scene.App.Announcements[0]);
+        Assert.All(scene.App.Announcements, static one => Assert.Equal(AnnouncePriority.Important, one.Priority));
+    }
+
+    /// <summary>
     /// In the drawer an item with children opens and keeps the drawer open, and an item with no children is selected and closes the
     /// drawer; in the minimal form the button over the content opens the drawer.
     /// </summary>

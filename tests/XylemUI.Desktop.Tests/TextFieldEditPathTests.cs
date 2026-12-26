@@ -56,6 +56,56 @@ public sealed class TextFieldEditPathTests
     }
 
     /// <summary>
+    /// A field that drops what goes over its MaxLength has the screen reader read it, however the text comes; an edit that fits, and a
+    /// character a formatter of the app's drops, are not announced (design §4.4.1, "命令で読ませる口", the table of the parts' scenes).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of one line with DigitsOnly and a MaxLength of 3, empty, with the focus.
+    ///
+    /// Steps:
+    /// - Type "1a23" and settle; type "4", "5", and "6" with no time between and settle; press Backspace, paste "78", and settle;
+    ///   commit "9" from the input method and settle.
+    ///
+    /// Expected:
+    /// - No announcement for "1a23"; then one for the three characters, one for the paste, and one for the commit, each "not added
+    ///   because the maximum character count was reached.", of normal priority; the text is "127".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TextOverTheMaxLength_IsAnnounced_OnEachWayIn()
+    {
+        var text = Signal.Create(string.Empty);
+        await using Field field = await Field.StartAsync(text, new TextFieldOptions { Formatters = [TextFormatters.DigitsOnly], MaxLength = 3 });
+        var counts = new List<int>();
+        void Settle()
+        {
+            _ = field.App.PumpAndSettle();
+            field.App.Pump(TimeSpan.FromSeconds(1));
+            counts.Add(field.App.Announcements.Count);
+        }
+
+        field.App.Keyboard.Type("1a23");
+        Settle();
+        field.App.Keyboard.Type("456");
+        Settle();
+        _ = field.App.Keyboard.Press(Key.Backspace);
+        field.App.Clipboard.Text = "78";
+        _ = field.App.Keyboard.Press(Key.V, KeyModifiers.Control);
+        Settle();
+        _ = field.App.Ime.Commit("9");
+        Settle();
+
+        Assert.Equal("127", text.Get());
+        Assert.Equal([0, 1, 2, 3], counts);
+        Assert.All(
+            field.App.Announcements,
+            static said =>
+                Assert.Equal(new HeadlessAnnouncement("not added because the maximum character count was reached.", AnnouncePriority.Normal), said)
+        );
+    }
+
+    /// <summary>
     /// A commit the formatters refuse is told back to the input method, whose copy holds what it committed.
     /// </summary>
     /// <remarks>

@@ -133,6 +133,15 @@ public static partial class Primitive
                 Share(list, n, viewport - RowsInset() - taken);
             }
 
+            if (_fitAsked is { } asked && _fit.ContainsKey(asked.Key))
+            {
+                _fitAsked = null;
+                if (IndexOfColumn(asked.Key, list) is int fitted and >= 0)
+                {
+                    TellWidth(asked, _resolved[fitted]);
+                }
+            }
+
             ReadOnlySpan<float> widths = _resolved.AsSpan(0, n);
             if (!ReferenceEquals(list, _applied) || _cells.CountValue != n)
             {
@@ -266,19 +275,20 @@ public static partial class Primitive
 
         // Changes a column's width by a number of logical pixels from where the change began: in pixels, for a table that grows; or,
         // for one that keeps its width, from the columns after it as it grows and to the next as it shrinks, as shares (the answer to
-        // question 6; zed's redistributable_columns.rs lines 406 to 460).
-        private void ChangeBy(int index, float delta)
+        // question 6; zed's redistributable_columns.rs lines 406 to 460). Returns the width it gives the column.
+        private float ChangeBy(int index, float delta)
         {
             if (_changing is not { } list)
             {
-                return;
+                return _cells.WidthOf(index);
             }
 
             TableColumn<T, TColumnKey> column = list[index];
             if (_options.ResizeMode == ColumnResizeMode.Grow)
             {
-                column.Width.Set(ColumnWidth.Fixed(column.Bound(_from[index] + delta)));
-                return;
+                float width = column.Bound(_from[index] + delta);
+                column.Width.Set(ColumnWidth.Fixed(width));
+                return width;
             }
 
             int n = list.Count;
@@ -306,6 +316,8 @@ public static partial class Primitive
 
                 _wrote[i] = changed;
             }
+
+            return _to[index];
         }
 
         // Gives a column up to an amount, taken from the resizable columns from one index on in a direction, each down to its minimum.

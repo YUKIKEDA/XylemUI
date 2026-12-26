@@ -13,7 +13,8 @@ internal sealed class KeySteps
     public string Text => string.Join(',', _steps);
 
     /// <summary>
-    /// Adds a step: a key chord, or <c>wait:&lt;ms&gt;</c>.
+    /// Adds a step: a key chord, <c>hold:&lt;downs&gt;:&lt;chord&gt;</c> for one held while its last key repeats, or
+    /// <c>wait:&lt;ms&gt;</c>.
     /// </summary>
     /// <param name="step">The step.</param>
     /// <returns>The step's number, from 1.</returns>

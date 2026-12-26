@@ -389,6 +389,9 @@ public static partial class Primitive
         private bool _userClosed;
         private bool _bandClosing;
 
+        // Announces that the user opened or closed the pane (row AX5); a write of the app's and a change of form are not announced.
+        private BurstAnnouncer? _paneAnnouncer;
+
         /// <summary>
         /// Gets the content's settings, which its stack takes.
         /// </summary>
@@ -494,12 +497,17 @@ public static partial class Primitive
             {
                 if (!_drawerOpen.Get() && _open.Peek() && _mode.Peek() != NavigationViewMode.Left)
                 {
-                    _open.Set(false);
+                    SetPaneByUser(false);
                 }
             });
 
             Element stack = ContentStack();
             _tree = stack.Tree!;
+            _paneAnnouncer = BurstAnnouncer.Use(
+                _tree,
+                AnnouncePriority.Important,
+                strings => _open.Get() ? strings.NavigationPaneOpenedMessage : strings.NavigationPaneClosedMessage
+            );
             _ = stack.FlexGrow(1).MinWidth(0);
             Element main;
             Element strip;
@@ -517,7 +525,7 @@ public static partial class Primitive
                     if (collapsed.Get())
                     {
                         collapsed.Set(false);
-                        _open.Set(false);
+                        SetPaneByUser(false);
                     }
                 });
                 main = SplitView(
@@ -754,6 +762,16 @@ public static partial class Primitive
             _mode.Set(band);
         }
 
+        // An open or a close the user asked for, as WinUI announces them (NavigationView.cpp lines 1885 to 1888 and 4959 to 4968).
+        private void SetPaneByUser(bool open)
+        {
+            if (_open.Peek() != open)
+            {
+                _open.Set(open);
+                _paneAnnouncer?.Changed();
+            }
+        }
+
         private void CloseForBand()
         {
             if (_open.Peek())
@@ -916,7 +934,7 @@ public static partial class Primitive
         private Element Toggle()
         {
             Element icon = _options.PaneToggleIcon?.Invoke() ?? Box();
-            Element button = Button(icon, () => _open.Set(!_open.Peek())).OnExpand(() => _open.Set(true)).OnCollapse(() => _open.Set(false));
+            Element button = Button(icon, () => SetPaneByUser(!_open.Peek())).OnExpand(() => SetPaneByUser(true)).OnCollapse(() => SetPaneByUser(false));
             Dress?.Toggle(button, icon);
             NodeHandle node = button.Node;
             _ = Effect.Create(() => _tree.SetPartAccessibility(node, ToggleInfo(_strings.Get(), _open.Get())));

@@ -267,6 +267,90 @@ public sealed partial class TableTests
     }
 
     /// <summary>
+    /// A width a key gives a column is announced with the header's text: at once for one press, the first and the last for a held key,
+    /// the width put back by Esc, and the width a fit measured; a drag's is not (design §4.4.1, "命令で読ませる口", the table of the
+    /// parts' scenes).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table with the headers "Name 0", "Name 1", and so on, 100 wide, whose cells of column 0 are 30 wide; a step of 5; the
+    ///   header of column 0 focused.
+    ///
+    /// Steps:
+    /// - Alt+Right, and settle; Alt+Right 5 times with no time between, and settle; the column menu's "Resize column", Left, and
+    ///   settle, then Esc, and settle; its "Fit column", and settle; drag the edge of column 1 by 10.
+    ///
+    /// Expected:
+    /// - 105; 110 and 130; 125; 130; the width the column then has. Each is "Column Name 0 width: … pixels.", of normal priority.
+    /// - Nothing for the drag.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task WidthsFromKeys_AreAnnounced_TheFirstAndTheLastOfAHeldKey()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            contentWidth: static (_, column) => column == 0 ? 30 : 0,
+            headerText: static i => $"Name {i}",
+            options: new()
+            {
+                KeyboardStep = 5,
+                ColumnMenu = static _ =>
+                    Column(
+                        MenuItem(new TableActions.ResizeColumn(), _ => Box().Width(100).Height(20)),
+                        MenuItem(new TableActions.FitColumn(), _ => Box().Width(100).Height(20))
+                    ),
+            }
+        );
+        _ = scene.App.Focus(new Element(scene.App.Tree, scene.Header(0)));
+        _ = scene.App.PumpAndSettle();
+        var said = new List<string[]>();
+        void Take()
+        {
+            _ = scene.App.PumpAndSettle();
+            scene.App.Pump(TimeSpan.FromSeconds(1));
+            said.Add([.. scene.App.Announcements.Skip(said.Sum(static one => one.Length)).Select(static one => one.Message)]);
+        }
+
+        static string Width(float width) => $"Column Name 0 width: {width} pixels.";
+
+        scene.Press(Key.Right, KeyModifiers.Alt);
+        Take();
+        for (int i = 0; i < 5; i++)
+        {
+            _ = scene.App.Keyboard.Press(Key.Right, KeyModifiers.Alt);
+        }
+
+        Take();
+        scene.Press(Key.F10, KeyModifiers.Shift);
+        scene.Press(Key.Enter);
+        scene.Press(Key.Left);
+        Take();
+        scene.Press(Key.Escape);
+        Take();
+        scene.Press(Key.F10, KeyModifiers.Shift);
+        scene.Press(Key.Down);
+        scene.Press(Key.Enter);
+        Take();
+        float fitted = scene.WidthOf(0);
+        Rect dragged = scene.App.Frames.WindowBox(scene.Header(1));
+        scene.App.Pointer.Move((int)(dragged.X + dragged.Width) - 3, 30);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move((int)(dragged.X + dragged.Width) + 7, 30);
+        scene.App.Pointer.Up();
+        Take();
+
+        Assert.Equal([Width(105)], said[0]);
+        Assert.Equal([Width(110), Width(130)], said[1]);
+        Assert.Equal([Width(125)], said[2]);
+        Assert.Equal([Width(130)], said[3]);
+        Assert.Equal([Width(MathF.Round(fitted))], said[4]);
+        Assert.NotEqual(130, fitted);
+        Assert.NotEqual(ColumnWidth.Fixed(100), scene.Widths[1].Get());
+        Assert.Empty(said[5]);
+        Assert.All(scene.App.Announcements, static one => Assert.Equal(AnnouncePriority.Normal, one.Priority));
+    }
+
+    /// <summary>
     /// The column menu opens from a header on Shift+F10; its item "Resize column" starts the change from the keys, where the arrows
     /// change the width, Enter keeps it, and Esc puts back the width from before; the focus leaving the header keeps it.
     /// </summary>
@@ -834,6 +918,7 @@ public sealed partial class TableTests
             TableOptions<string, string, int>? options = null,
             Func<string, int, float>? contentWidth = null,
             Func<int, float>? headerWidth = null,
+            Func<int, string>? headerText = null,
             bool spliced = false,
             string? locale = null,
             Func<string, int, IReadOnlySignal<string?>>? cellName = null,
@@ -848,7 +933,7 @@ public sealed partial class TableTests
                 int column = i;
                 var made1 = new TableColumn<string, int>(
                     column,
-                    () => scene.MakeHeader(column, headerWidth?.Invoke(column) ?? 0),
+                    () => scene.MakeHeader(column, headerWidth?.Invoke(column) ?? 0, headerText?.Invoke(column)),
                     item => scene.MakeCell(item.Get(), column, contentWidth?.Invoke(item.Get(), column) ?? 0, cellName),
                     scene.Widths[i]
                 );
@@ -952,9 +1037,9 @@ public sealed partial class TableTests
 
         private bool IsMade(Element element) => App.Tree.Nodes.IsAlive(element.Node);
 
-        private Element MakeHeader(int column, float width)
+        private Element MakeHeader(int column, float width, string? text)
         {
-            Element header = Box().Width(width).Height(20);
+            Element header = (text is null ? Box() : Box(Text(text))).Width(width).Height(20);
             _headers[column] = header;
             return header;
         }

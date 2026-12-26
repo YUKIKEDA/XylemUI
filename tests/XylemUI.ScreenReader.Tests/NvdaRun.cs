@@ -29,6 +29,9 @@ internal static partial class NvdaRun
     // How often a step reads what NVDA's log gained.
     private const int PollMs = 10;
 
+    // The time between the key-downs of a held key: Windows' fastest repeat is about 30 a second.
+    private const int RepeatMs = 33;
+
     // The runs a test makes when another window takes the foreground.
     private const int Attempts = 3;
 
@@ -98,7 +101,7 @@ internal static partial class NvdaRun
         {
             if (!step.StartsWith("wait:", StringComparison.Ordinal))
             {
-                _ = ToChord(step);
+                _ = ToStep(step);
             }
         }
 
@@ -241,7 +244,8 @@ internal static partial class NvdaRun
 
                 step.Feed(tail.ReadToEnd(), clock.Elapsed);
                 step.Start(clock.Elapsed);
-                SendChord(ToChord(parsed[i]));
+                (ushort[] chord, int downs) = ToStep(parsed[i]);
+                SendChord(chord, downs);
                 while (true)
                 {
                     Thread.Sleep(PollMs);
@@ -417,6 +421,15 @@ internal static partial class NvdaRun
         _ = quit?.WaitForExit(StopLimit);
     }
 
+    // A step's keys, and how many times the last goes down: a chord, or "hold:<downs>:<chord>" for a held one.
+    private static (ushort[] Chord, int Downs) ToStep(string step)
+    {
+        string[] parts = step.Split(':');
+        return parts is ["hold", { } downs, { } held]
+            ? (ToChord(held), int.Parse(downs, NumberStyles.None, CultureInfo.InvariantCulture))
+            : (ToChord(step), 1);
+    }
+
     private static ushort[] ToChord(string chord)
     {
         string[] parts = chord.ToLowerInvariant().Split('+');
@@ -451,15 +464,30 @@ internal static partial class NvdaRun
     // Arrows, Insert, Delete, Home, End, Page Up, and Page Down are extended keys.
     private static bool IsExtended(ushort key) => key is (>= 0x21 and <= 0x28) or 0x2D or 0x2E;
 
-    private static unsafe void SendChord(ushort[] keys)
+    // A held chord sends the last key's downs apart, as the keyboard repeats it; a chord pressed once goes in one call, so that no
+    // other input comes between its keys.
+    private static void SendChord(ushort[] keys, int downs)
     {
-        var inputs = new INPUT[keys.Length * 2];
-        for (int i = 0; i < keys.Length; i++)
+        INPUT[] down = [.. keys.Select(static key => Key(key, up: false))];
+        INPUT[] up = [.. keys.Reverse().Select(static key => Key(key, up: true))];
+        if (downs == 1)
         {
-            inputs[i] = Key(keys[i], up: false);
-            inputs[inputs.Length - 1 - i] = Key(keys[i], up: true);
+            Send([.. down, .. up]);
+            return;
         }
 
+        Send(down);
+        for (int i = 1; i < downs; i++)
+        {
+            Thread.Sleep(RepeatMs);
+            Send([down[^1]]);
+        }
+
+        Send(up);
+    }
+
+    private static unsafe void Send(INPUT[] inputs)
+    {
         fixed (INPUT* first = inputs)
         {
             uint sent = SendInput((uint)inputs.Length, first, sizeof(INPUT));

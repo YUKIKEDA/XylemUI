@@ -2598,6 +2598,19 @@ internal sealed class AccessibilityTree(UiTree tree)
         }
     }
 
+    /// <summary>
+    /// Returns the text a node gives where it is named: its name when it is a node of the tree, or the text of its leaves. Unlike the
+    /// tree's nodes it needs no update, so a part can read it with no assistive technology.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The text; empty for a node with none.</returns>
+    internal string TextOf(NodeHandle node)
+    {
+        var text = new StringBuilder();
+        _ = AppendTargetText(text, node, out _);
+        return text.ToString();
+    }
+
     // The text a node a relation names gives: its node's name, or, for a node with none, the text of its leaves in preorder. A node
     // that is gone, or in a hidden or excluded subtree, gives none. Returns whether it appended text; named is the node whose name it
     // appended, null for the leaves' text. The name is appended from its buffer, so that it makes no string.
