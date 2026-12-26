@@ -6869,7 +6869,7 @@ Syncfusion の WinUI 用は、直す時と消す時に部品が聞く（help.syn
 
 ```csharp
 // XylemUI.Primitives
-public static Element Dock(Signal<DockLayout> layout, Func<string, DockPanel?> panel, DockOptions? options = null);
+public static Element Dock(Signal<DockLayout> layout, DockOptions? options = null);
 
 public sealed record DockPanel(IReadOnlySignal<string> Title, Func<Element> Content)   // Content は、初めて置く時に 1 度だけ呼ぶ
 {
@@ -6890,7 +6890,7 @@ public enum DockSide : byte { Left, Top, Right, Bottom }
 
 public sealed record DockLayout                              // 不変。メソッドは新しい配置を返す
 {
-    public static DockLayout Empty { get; }                   // 文書の区画が 1 つ（空）だけの配置
+    public static DockLayout Create(Func<string, DockPanel?> panels);   // 文書の区画が 1 つ（空）だけの配置。panels は ID からパネルの定義を返す
     public DockNode Documents { get; }                        // 文書の区画の木
     public DockEdge Left { get; } public DockEdge Top { get; } public DockEdge Right { get; } public DockEdge Bottom { get; }
     public IReadOnlyList<DockWindow> Floating { get; }
@@ -6905,7 +6905,7 @@ public sealed record DockLayout                              // 不変。メソ�
     public DockLayout Select(string id);
 
     public string ToJson();
-    public static DockLayout? FromJson(string json, int version, Func<string, bool> known);   // 読めない時、版が違う時は null
+    public static DockLayout? FromJson(string json, int version, Func<string, DockPanel?> panels);   // 読めない時、版が違う時は null
 }
 
 public abstract record DockNode;
@@ -6942,18 +6942,18 @@ public static class DockActions                               // キーの動作
 public const string DockContext = "Dock";
 
 // XylemUI.Theme.Fluent
-public static Element Dock(Signal<DockLayout> layout, Func<string, DockPanel?> panel, DockOptions? options = null);
+public static Element Dock(Signal<DockLayout> layout, DockOptions? options = null);
 ```
 
 使う形の例:
 
 ```csharp
-var layout = Signal.Create(DockLayout.Empty
+var layout = Signal.Create(DockLayout.Create(PanelOf)
     .Open("readme", DockTarget.Documents)
     .Open("files", DockTarget.Edge(DockSide.Left))
     .Open("output", DockTarget.Edge(DockSide.Bottom)));
 
-Dock(layout, id => id switch
+DockPanel? PanelOf(string id) => id switch
 {
     "files" => new DockPanel(Signal.Create("Files"), () => FileTree())
     {
@@ -6963,21 +6963,25 @@ Dock(layout, id => id switch
     {
         Kind = DockPanelKind.Tool, Places = DockPlaces.Bottom | DockPlaces.Documents,
     },
-    _ => new DockPanel(TitleOf(id), () => Editor(id)),
-}, new DockOptions { CloseRequested = id => AskToSave(id, () => layout.Set(layout.Peek().Close(id))), Empty = () => Welcome() });
+    _ => IsDocument(id) ? new DockPanel(TitleOf(id), () => Editor(id)) : null,
+};
+
+Dock(layout, new DockOptions { CloseRequested = id => AskToSave(id, () => layout.Set(layout.Peek().Close(id))), Empty = () => Welcome() });
 
 string saved = layout.Peek().ToJson();                                        // アプリがファイルに書く
-DockLayout back = DockLayout.FromJson(saved, version: 3, known: IsKnownPanel) ?? DefaultLayout;
+DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayout;
 ```
 
 **部品と型:**
 
-- **関数の名前（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090886082)）:** `Dock(layout, panel, options)`。型の名前（`DockLayout`、`DockPanel`）と頭がそろい、`Tabs`・`SplitView` と同じく作る物の名前だけにする。AvalonDock の `DockingManager` の形は採らない
+- **パネルの定義の持ち方（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091271777)）:** 配置が、ID からパネルの定義を返す関数を持つ。作る時は `DockLayout.Create(panels)`、読み戻す時は `FromJson(json, version, panels)` に渡し、メソッドが返す配置は同じ関数を引き継ぐ。`Close` は `Kind` で文書と道具を分け、`Show` は `DefaultPlace` を使い、`Open` と `Move` は `Places` を見る。どれも定義が要るからである。定義を書く所は 1 か所で、`Dock` は配置から定義を引く。保存の JSON には関数を入れない
+
+- **関数の名前（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090886082)）:** `Dock(layout, options)`。型の名前（`DockLayout`、`DockPanel`）と頭がそろい、`Tabs`・`SplitView` と同じく作る物の名前だけにする。AvalonDock の `DockingManager` の形は採らない
 - **パネルの ID（同じ決定）:** `string`。配置は保存して読み戻すので、ID は文字に書けなければならない。予定表の行の `Key` と同じ型である（導いた）
 - **文書と道具（同じ決定）:** 1 つの型 `DockPanel` の `Kind` で分け、既定は `Document`。ID から定義を返す関数が 1 つで済む。言葉は Visual Studio の「ツール ウィンドウ」に合わせて `Tool` にし、AvalonDock の `Anchorable` は採らない
 - **題名（同じ決定）:** `IReadOnlySignal<string>`。「main.cs ●」のように変わると、配置を作り直さずにタブの文字だけが変わる
 - **中身（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)）:** 中身を作る関数 `Func<Element>`。ドックは、パネルを初めて置く時に 1 度だけ呼び、作った中身を `MovableContent`（§2.7「移せる中身」）で包む。区画や窓の間で動かしても、入力中の文字、スクロールの位置、取り消しの履歴、フォーカスが残る（導いた。行 RP1 の目的）。パネルを配置から外した時に、中身を捨てる（導いた。閉じた道具は `Hidden` に残るので、中身も残す）
-- **パネルの定義が無い時（導いた）:** `panel` が配置にある ID に null を返した時は、そのパネルを配置から外す。読み戻しで知らないパネルを落とす 13 巡目の決定と同じ扱いである
+- **パネルの定義が無い時（導いた）:** `panels` が ID に null を返した時、`FromJson` はそのパネルを落とし、空になった区画をたたむ（13 巡目の決定）。`Open` と `Move` は `ArgumentException` を投げる。描いている途中で null になった時は、そのパネルを配置から外す
 - **制限（問い 12 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090701667)、名前は [2-5 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090900444)）:** パネルごとに `CanClose`・`CanMove`・`CanFloat`・`CanAutoHide` と、置ける所 `Places` を持つ。既定はどれも許す。Dock（`CanClose`・`CanPin`・`CanFloat`、`IDockable.cs` 121〜157 行目）と AvalonDock（`CanHide`・`CanAutoHide`・`CanMove`、`LayoutAnchorable.cs` 117・131・159 行目）と同じ形である。Dock の `DockGroup` のような組の名前は持たない（別々のドックの島は、ドックを 2 つ置けば作れる）。制限は、ドラッグの落とす先、メニュー、キーの 3 つで同じに効く（導いた）。使えない操作のメニューの項目は灰色にして残し（[2-28 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090954170)）、キーは何もせずに祖先へ渡す（導いた。§13.1「Tabs」の端のキーと同じ）
 - **置ける所と端の数（[2-6 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090900444)）:** 上下左右の 4 つの端と、文書の区画と、浮いた窓。Visual Studio、Qt（`Qt::DockWidgetArea`）、Dock、AvalonDock と同じである。`Places` の既定は、道具が `All`、文書が `Documents | Floating` である（問い 2 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090669248)から導いた: 道具は文書の区画にも入れ、文書は端へ出さない）。`Places` を書いた時も、文書の `Places` に端は入れられない（導いた。同じ決定。入れると `ArgumentException`）。`Places` に無い所には、ドラッグの間も落とす先の面と的を出さない（導いた）
 - **初めて出す端（導いた）:** `DefaultPlace` は、道具を初めて `Show` した時の端で、既定は下である（[2-10 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090912679)で「書かなければ下の端」とした）。端の数と同じく `DockSide` で書く
@@ -6997,7 +7001,7 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, known: IsKnownPanel) ??
 | `AutoHide(id, hidden)` | 端へ畳む・戻す（問い 3 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090669679)） |
 | `Select(id)` | そのタブを選び、その区画を今の区画にする |
 
-- **メソッドと制限（作り手の選択）:** メソッドは、制限（`CanMove` など）を見ない。制限は利用者の操作を止めるもので、アプリは自分の配置を自由に組めなければならない。`Places` だけは見る。置けない所へ置いた配置は、保存して戻した時に、利用者が直せない形になるからである。知らない形の ID（空の文字）と置けない所には、`ArgumentException` を投げる。アプリの書き誤りなので、黙って直さない
+- **メソッドと制限（作り手の選択）:** メソッドは、制限（`CanMove` など）を見ない。制限は利用者の操作を止めるもので、アプリは自分の配置を自由に組めなければならない。`Places` だけは見る。置けない所へ置いた配置は、保存して戻した時に、利用者が直せない形になるからである。定義の無い ID と置けない所には、`ArgumentException` を投げる。アプリの書き誤りなので、黙って直さない
 - **`Float` の既定の位置（導いた）:** `OwnedWindowOptions.Position` が null の時の既定（持ち主の中央、§6.0.1）と同じにする。キーとメニューで浮かせた時にも、この位置を使う（ドラッグの時は下の「窓の外へ出す時」）
 - **落とす先（[2-9 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090912679)）:** `DockTarget` は、パネルの ID で区画を指す（`Tabs(id)`、`Split(id, side)`）。区画はタブを動かすと消えたりできたりするので、区画に ID を持たせると、アプリがその ID を追い続けることになる
 - **初めて開く文書の行き先（[2-10 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090912679)）:** 最後にフォーカスのあった文書の区画へ（`DockTarget.Documents`）。今の区画は、`Select` とフォーカスで決まり、保存した最近使った順からも戻る（導いた）
@@ -7007,10 +7011,10 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, known: IsKnownPanel) ??
 
 **保存と読み戻し:**
 
-- **形（[2-11 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090912679)）:** JSON の文字列。`ToJson()` と `FromJson(json, version, known)`。アプリの設定ファイルにそのまま入り、壊れた時に人が読める。書くのはアプリで、フレームワークはファイルを読み書きしない（13 巡目の決定）。JSON の項目の名前は、型の欄の名前を camelCase にした物である（作り手の選択。`System.Text.Json` のソース生成で書き、NativeAOT でリフレクションを使わない）
+- **形（[2-11 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090912679)）:** JSON の文字列。`ToJson()` と `FromJson(json, version, panels)`。アプリの設定ファイルにそのまま入り、壊れた時に人が読める。書くのはアプリで、フレームワークはファイルを読み書きしない（13 巡目の決定）。JSON の項目の名前は、型の欄の名前を camelCase にした物である（作り手の選択。`System.Text.Json` のソース生成で書き、NativeAOT でリフレクションを使わない）
 - **版（[2-12 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090912679)）:** データに 2 つの版を書く。フレームワークの形の版（`format`、最初は 1）と、アプリが渡す `version` である。どちらかが違えば、`FromJson` は null を返し、アプリは既定の配置を使う（導いた。2-11 の例の形）。Qt の `restoreState` も、アプリが渡す版が違えば戻さない。アプリの版を上げれば、利用者の配置は既定に戻る
 - **読めない時（導いた）:** JSON として読めない時、形が合わない時も null を返し、例外にしない（2-11 の例の形）。設定ファイルが壊れていても、アプリは既定の配置で起動できる
-- **入れる物（[2-13 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090925400)）:** 木、大きさ、選んでいるタブ、最近使った順、隠した道具の場所、畳んだ状態、浮いた窓の位置・大きさ・状態。広げている区画は入れない（問い 13 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090718907)）。`known` が false を返す ID は落とし、空になった区画をたたむ（13 巡目の決定）。浮いた窓が今は無い画面の上にあった時は、行 MW1 の決まり（§6.0.1）で見える所へ寄せる（導いた）。読み戻しは最初のフレームの前に行う（13 巡目の決定）
+- **入れる物（[2-13 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090925400)）:** 木、大きさ、選んでいるタブ、最近使った順、隠した道具の場所、畳んだ状態、浮いた窓の位置・大きさ・状態。広げている区画は入れない（問い 13 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090718907)）。`panels` が null を返す ID は落とし、空になった区画をたたむ（13 巡目の決定）。浮いた窓が今は無い画面の上にあった時は、行 MW1 の決まり（§6.0.1）で見える所へ寄せる（導いた）。読み戻しは最初のフレームの前に行う（13 巡目の決定）
 - **窓の大きさを変えた時（[2-14 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090925400)）:** 端は画素の大きさ（`DockEdge.Size`）を保ち、文書の区画が伸び縮みする。文書の区画の中の分け方は割合（`DockSplit.Sizes`）で保つ。端の区画は `KeepsPixels` の区画として SplitView に渡す（導いた）
 
 **ドラッグ:**
@@ -7107,7 +7111,7 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, known: IsKnownPanel) ??
 
 **終わりの条件と確かめ方:** 上の文ごとに、次のテストを書く。どれも、書いた結果になることを条件とする。
 
-- **配置のモデル（Primitives、1 つ目）:** 7 つのメソッドを、上の表の行ごとに 1 件以上。子が 1 つの `DockSplit` がたたまれること、最後の文書の区画が残ること、空の端が `Content` null になること。`Places` に無い所と知らない ID で `ArgumentException`。`ToJson` と `FromJson` の往復で同じ配置に戻ること（乱数の 1,000 の配置）。2 つの版のどちらかが違う時、壊れた JSON、形の合わない JSON で null。`known` が false の ID を落とし、空の区画をたたむこと。最近使った順と隠した道具の場所が往復で残ること
+- **配置のモデル（Primitives、1 つ目）:** 7 つのメソッドを、上の表の行ごとに 1 件以上。子が 1 つの `DockSplit` がたたまれること、最後の文書の区画が残ること、空の端が `Content` null になること。`Places` に無い所と知らない ID で `ArgumentException`。`ToJson` と `FromJson` の往復で同じ配置に戻ること（乱数の 1,000 の配置）。2 つの版のどちらかが違う時、壊れた JSON、形の合わない JSON で null。`panels` が null を返す ID を落とし、空の区画をたたむこと。最近使った順と隠した道具の場所が往復で残ること
 - **ドック（ヘッドレス、2 つ目）:** 上のキーの表の行ごと。F6 の順と飛ばす端。閉じた後に直前のタブを選ぶこと。最後のタブを閉じた区画が消えること。`CloseRequested` を出し、渡さない時は閉じること。制限で灰色になるメニューの項目と、出ないボタン。動かしても中身の入力中の文字とスクロールの位置が残ること。畳んだ道具がフォーカスの外と Esc で隠れ、ポインタが外へ出ただけでは隠れないこと。`Zoomed` を書くと広がり、そのパネルが外れると null に戻ること。ドラッグの落とす先の 5 つの面と、窓の端の的
 - **浮いた窓（窓のテスト、3 つ目）:** ドラッグで窓の外へ出した位置と大きさ。Ctrl+ダブルクリックで浮かせて戻すと、前の場所に戻ること。OS の閉じるボタンで、道具が隠れ、文書の閉じる要求が出ること。位置が往復で残ること
 - **読み上げ（NVDA、CI、2 つ目と 3 つ目）:** F6 で区域の名前を読むこと。キーで動かした後に、上の表の文を 1 回読むこと
