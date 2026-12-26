@@ -227,6 +227,10 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => throw new NotSupportedException();
 
+        public bool ShowNotification(AppNotification notification) => throw new NotSupportedException();
+
+        public void RemoveNotificationRegistration() => throw new NotSupportedException();
+
         public void Post(Action callback) => _posted.Enqueue(callback);
 
         public void RunPosted()
