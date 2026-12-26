@@ -328,7 +328,7 @@ internal static class Invalidation
     /// <summary>
     /// Lays out the root in a viewport whose axes may be content constraints, as CSS lays out the root element in the initial
     /// containing block (Taffy's in-flow root). The layout tests that take Chrome's results use it; a window gives an exact
-    /// size (<see cref="NotifyWindowResized"/>).
+    /// size (<see cref="NotifyWindowResized(UiWindow, NodeHandle, Size)"/>).
     /// </summary>
     /// <param name="tree">The tree that holds <paramref name="root"/>.</param>
     /// <param name="root">The live node to make the tree's root.</param>

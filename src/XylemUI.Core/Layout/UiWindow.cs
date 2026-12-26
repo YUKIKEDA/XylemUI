@@ -58,7 +58,7 @@ internal sealed class UiWindow
     internal WindowCore? Core { get; set; }
 
     /// <summary>
-    /// Gets or sets the root: the node the window's size is given to (<see cref="Invalidation.NotifyWindowResized"/>); none before.
+    /// Gets or sets the root: the node the window's size is given to (<see cref="Invalidation.NotifyWindowResized(UiWindow, NodeHandle, Size)"/>); none before.
     /// </summary>
     public NodeHandle Root { get; set; }
 

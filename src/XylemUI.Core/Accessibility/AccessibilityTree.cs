@@ -29,11 +29,10 @@ internal interface IAccessibilityBridge
 /// <param name="window">The window whose nodes it makes.</param>
 internal sealed class AccessibilityTree(UiWindow window)
 {
-    private readonly UiTree _tree = window.Tree;
-
     // What FirstChildIn gives for a subtree that holds none of the owner's children.
     private const int NoneBelow = -2;
 
+    private readonly UiTree _tree = window.Tree;
     private readonly Dictionary<NodeHandle, AccessibilityNode> _nodes = [];
     private readonly Dictionary<ulong, AccessibilityNode> _byId = [];
     private readonly HashSet<NodeHandle> _marked = [];

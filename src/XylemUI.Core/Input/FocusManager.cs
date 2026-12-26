@@ -21,6 +21,8 @@ internal sealed class FocusManager
     // The most frames one focus passes through to its field (UiTree.SetFocusTarget): a part's frame in another part's frame.
     private const int MaxFocusTargets = 4;
 
+    private readonly UiWindow _window;
+
     // The scopes of the open popups, the first pushed first, over the window's scope.
     private readonly List<FocusScope> _scopes = [];
 
@@ -40,7 +42,6 @@ internal sealed class FocusManager
     private bool _revealAny;
 
     // Whether a node larger than a viewport shows its center there, not its start.
-    private readonly UiWindow _window;
     private bool _revealCenter;
 
     // The node the window's scope had focused last, for a popup's scope that gives the focus back to it.
