@@ -106,11 +106,48 @@ public sealed class HeadlessClipboardTests
             () => clipboard.HasImage(),
             () => clipboard.SetText("a"),
             () => clipboard.SetText("a", "<b>a</b>"),
+            () => clipboard.SetImage(ClipboardImage.FromPixels([default], 1, 1)),
         ];
 
         Exception?[] thrown = await Task.Run(() => Array.ConvertAll(calls, static call => Record.Exception(call)));
 
         Assert.All(thrown, static error => Assert.IsType<InvalidOperationException>(error));
         Assert.Null(clipboard.Text);
+    }
+
+    /// <summary>
+    /// A picture an app copies replaces what the clipboard held, with the text and the HTML given beside it; one that cannot be read,
+    /// and a clipboard that fails, leave it (design §6.0, "アプリから使うクリップボード").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A clipboard with text and HTML, and a picture of one red pixel.
+    ///
+    /// Steps:
+    /// - Set bytes that are no image. Set the picture alone, then with an empty text, then with text and HTML. Set the clipboard to
+    ///   fail and set the picture alone.
+    ///
+    /// Expected:
+    /// - The first returns false and leaves the text. The picture alone leaves no text and no HTML, as does the empty text. The next
+    ///   has all three. The last returns false and leaves them.
+    /// </remarks>
+    [UiFact]
+    public void SetImage_ReplacesEverything_OrLeavesIt()
+    {
+        var picture = ClipboardImage.FromPixels([Color.FromRgb(0xFF0000)], 1, 1);
+        var clipboard = new HeadlessClipboard { Text = "a", Html = "<b>a</b>" };
+
+        Assert.False(clipboard.SetImage(new ClipboardImage(new byte[] { 1, 2 }, "image/png")));
+        Assert.Equal(("a", "<b>a</b>", null), (clipboard.Text, clipboard.Html, clipboard.Image));
+
+        Assert.True(clipboard.SetImage(picture));
+        Assert.Equal((null, null, picture), (clipboard.Text, clipboard.Html, clipboard.Image));
+        Assert.True(clipboard.SetImage(picture, string.Empty));
+        Assert.Null(clipboard.Text);
+
+        Assert.True(clipboard.SetImage(picture, "red", "<i>red</i>"));
+        clipboard.Fails = true;
+        Assert.False(clipboard.SetImage(picture));
+        Assert.Equal(("red", "<i>red</i>", picture), (clipboard.Text, clipboard.Html, clipboard.Image));
     }
 }
