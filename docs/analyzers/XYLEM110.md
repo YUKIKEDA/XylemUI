@@ -39,6 +39,8 @@ current value on purpose. The rule reports only the argument that a reactive ove
 - A lambda inside the argument: that is the reactive form.
 - A value kept in a variable first (`string s = count.Get().ToString();` and then `Text(s)`).
 - A value another method read and returned.
+- A pair whose two overloads do not have the same number of type parameters: `M(string value)` beside `M<T>(Func<T> value)`, or
+  `M<T>(T value)` beside `M(Func<string> value)`. The rule does not work out a type argument the call does not give.
 
 ## How to suppress it
 

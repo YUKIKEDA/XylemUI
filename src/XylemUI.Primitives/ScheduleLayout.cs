@@ -54,15 +54,22 @@ internal sealed class ScheduleLayout<TKey>
         foreach (Appointment<TKey> appointment in appointments)
         {
             Check(appointment, keys);
-            if (appointment.AllDay || appointment.End - appointment.Start >= TimeSpan.FromDays(1))
+            if (ScheduleDragMath.IsBar(appointment))
             {
-                AddDays(allDay, appointment, dates);
+                if (TryPlaceDays(appointment, dates, out ScheduleSegment<TKey> bar))
+                {
+                    allDay.Add(bar);
+                }
+
                 continue;
             }
 
             for (int day = 0; day < timed.Length; day++)
             {
-                AddHours(timed[day], appointment, dates[day], day, leastMinutes);
+                if (TryPlaceHours(appointment, dates[day], day, leastMinutes, out ScheduleSegment<TKey> part))
+                {
+                    timed[day].Add(part);
+                }
             }
         }
 
@@ -77,22 +84,14 @@ internal sealed class ScheduleLayout<TKey>
         return new ScheduleLayout<TKey>(dates, rows, StackRows(rows), columns);
     }
 
-    private static void Check(Appointment<TKey> appointment, HashSet<TKey> keys)
-    {
-        if (!keys.Add(appointment.Key))
-        {
-            throw new ArgumentException($"Two appointments of a schedule have the key {appointment.Key}.");
-        }
-
-        bool ends = appointment.AllDay ? appointment.End.Date >= appointment.Start.Date : appointment.End >= appointment.Start;
-        if (!ends)
-        {
-            throw new ArgumentException($"The appointment of the key {appointment.Key} ends before it starts.");
-        }
-    }
-
-    // The box of an appointment of whole days, from the first day shown that it covers to the last.
-    private static void AddDays(List<ScheduleSegment<TKey>> segments, Appointment<TKey> appointment, IReadOnlyList<DateOnly> dates)
+    /// <summary>
+    /// Returns the box of an appointment of whole days, from the first day shown that it covers to the last, in the first line.
+    /// </summary>
+    /// <param name="appointment">The appointment.</param>
+    /// <param name="dates">The days shown.</param>
+    /// <param name="segment">The box.</param>
+    /// <returns>Whether it covers a day shown.</returns>
+    public static bool TryPlaceDays(Appointment<TKey> appointment, IReadOnlyList<DateOnly> dates, out ScheduleSegment<TKey> segment)
     {
         var from = DateOnly.FromDateTime(appointment.Start);
         var last = DateOnly.FromDateTime(appointment.End);
@@ -112,14 +111,26 @@ internal sealed class ScheduleLayout<TKey>
             }
         }
 
-        if (first >= 0)
+        if (first < 0)
         {
-            segments.Add(new ScheduleSegment<TKey>(appointment, first, end - first + 1, 0, 0, 0, 1, from < dates[first], last > dates[end]));
+            segment = default;
+            return false;
         }
+
+        segment = new ScheduleSegment<TKey>(appointment, first, end - first + 1, 0, 0, 0, 1, from < dates[first], last > dates[end]);
+        return true;
     }
 
-    // The box of the part of an appointment in one day.
-    private static void AddHours(List<ScheduleSegment<TKey>> segments, Appointment<TKey> appointment, DateOnly date, int day, int least)
+    /// <summary>
+    /// Returns the box of the part of an appointment in one day, in a column of its own.
+    /// </summary>
+    /// <param name="appointment">The appointment.</param>
+    /// <param name="date">The day.</param>
+    /// <param name="day">The day's index among the days shown.</param>
+    /// <param name="least">The least minutes a box covers.</param>
+    /// <param name="segment">The box.</param>
+    /// <returns>Whether the appointment has a part in the day.</returns>
+    public static bool TryPlaceHours(Appointment<TKey> appointment, DateOnly date, int day, int least, out ScheduleSegment<TKey> segment)
     {
         // Counted from the day's midnight and not to the next one, which the last day of DateTime does not have.
         DateTime midnight = date.ToDateTime(TimeOnly.MinValue);
@@ -128,13 +139,29 @@ internal sealed class ScheduleLayout<TKey>
         bool isPoint = start == end;
         if (start >= DayMinutes || (isPoint ? start < 0 : end <= 0))
         {
-            return;
+            segment = default;
+            return false;
         }
 
         float from = (float)Math.Max(start, 0);
         float to = (float)Math.Min(Math.Max(end, from + least), DayMinutes);
         from = Math.Max(0, Math.Min(from, to - least));
-        segments.Add(new ScheduleSegment<TKey>(appointment, day, 1, from, to, 0, 1, start < 0, end > DayMinutes));
+        segment = new ScheduleSegment<TKey>(appointment, day, 1, from, to, 0, 1, start < 0, end > DayMinutes);
+        return true;
+    }
+
+    private static void Check(Appointment<TKey> appointment, HashSet<TKey> keys)
+    {
+        if (!keys.Add(appointment.Key))
+        {
+            throw new ArgumentException($"Two appointments of a schedule have the key {appointment.Key}.");
+        }
+
+        bool ends = appointment.AllDay ? appointment.End.Date >= appointment.Start.Date : appointment.End >= appointment.Start;
+        if (!ends)
+        {
+            throw new ArgumentException($"The appointment of the key {appointment.Key} ends before it starts.");
+        }
     }
 
     // The earlier start first, then the longer, then the order the app gave them in.

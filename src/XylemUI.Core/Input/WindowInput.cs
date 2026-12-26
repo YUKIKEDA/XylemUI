@@ -692,6 +692,7 @@ internal sealed partial class WindowInput
             if (!pointer.Capture.IsNone)
             {
                 pointer.Capture = default;
+                _tree.NotePointerLetGo();
 
                 // The hover followed the capture until now.
                 UpdateHover(pointer, input);
@@ -746,6 +747,7 @@ internal sealed partial class WindowInput
 
         NodeHandle captured = CapturedNode(pointer);
         pointer.Capture = default;
+        _tree.NotePointerLetGo();
 
         // The window no longer holds the capture: the OS took it, or the caller released it before.
         pointer.OsCaptured = false;
