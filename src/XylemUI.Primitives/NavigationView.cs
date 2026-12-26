@@ -569,16 +569,18 @@ public static partial class Primitive
 
             Element toggle = Show(_isMinimal, () => Toggle().Absolute(0, 0));
             DialogOptions? look = DialogPresenter.Current.Use().Dialog;
-            Element drawer = Drawer(
+            var settings = new DrawerOptions
+            {
+                Side = DrawerSide.Start,
+                Backdrop = look?.Backdrop,
+                Motion = look?.Motion,
+                BackdropMotion = look?.BackdropMotion,
+            };
+            Element drawer = ThemedDrawer(
                 _drawerOpen,
                 () => Fill(Slot(Pane(PaneKind.Drawer), _options.OpenPaneLength)),
-                new DrawerOptions
-                {
-                    Side = DrawerSide.Start,
-                    Backdrop = look?.Backdrop,
-                    Motion = look?.Motion,
-                    BackdropMotion = look?.BackdropMotion,
-                }
+                () => settings,
+                static strings => strings.DrawerLabel
             );
 
             // Only the automatic form reads the view's width; a fixed form writes no size after a layout.
