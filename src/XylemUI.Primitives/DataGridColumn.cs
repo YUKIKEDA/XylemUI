@@ -82,6 +82,19 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
     public Func<DataGridEditorLook<TValue>, Element>? Editor { get; init; }
 
     /// <summary>
+    /// Gets how two values of the column compare when the rows are sorted by it (design §13.1, "並べ替えの公開の形");
+    /// <see langword="null"/>, the default, for the type's own order, a <see cref="string"/>'s by its UTF-16 code units
+    /// (<see cref="StringComparer.Ordinal"/>).
+    /// </summary>
+    public IComparer<TValue>? Comparer { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the rows can be sorted by the column (design §13.1, "並べ替えの公開の形"): a header of a column
+    /// that cannot sorts nothing when it is pressed, and Enter and Space on it do not either; <see langword="true"/> by default.
+    /// </summary>
+    public bool CanSort { get; init; } = true;
+
+    /// <summary>
     /// Gets the narrowest the column is, in logical pixels; 0 by default.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative or not a finite number.</exception>
@@ -129,6 +142,13 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
         };
 
     bool IDataGridColumn<T, TColumnKey>.IsEditable => Commit is not null;
+
+    bool IDataGridColumn<T, TColumnKey>.CanSort => CanSort;
+
+    int IDataGridColumn<T, TColumnKey>.Compare(T x, T y) =>
+        Comparer is { } comparer ? comparer.Compare(Value(x), Value(y))
+        : typeof(TValue) == typeof(string) ? string.CompareOrdinal((string?)(object?)Value(x), (string?)(object?)Value(y))
+        : Comparer<TValue>.Default.Compare(Value(x), Value(y));
 
     bool IDataGridColumn<T, TColumnKey>.Edits(T item) => Commit is not null && (CanEdit?.Invoke(item) ?? true);
 

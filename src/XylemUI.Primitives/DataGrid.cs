@@ -88,14 +88,11 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(columns);
         ArgumentNullException.ThrowIfNull(selection);
         RequireScope(nameof(DataGrid));
-        var state = new DataGridState<T, TKey, TColumnKey>(
-            items,
-            items.Key,
-            columns,
-            selection,
-            options ?? new DataGridOptions<T, TKey, TColumnKey>()
-        );
-        _ = state.From(items);
+        DataGridOptions<T, TKey, TColumnKey> given = options ?? new DataGridOptions<T, TKey, TColumnKey>();
+        var shown = new ShownRows<T, TKey, TColumnKey>(items, given, columns);
+        var state = new DataGridState<T, TKey, TColumnKey>(shown.Rows, items.Key, columns, selection, given, shown.Order);
+        _ = state.From(shown.Rows);
+        shown.Start();
         return state.BuildGrid();
     }
 
@@ -112,6 +109,7 @@ public static partial class Primitive
         private static readonly EditorActions.ReadInput ReadInput = new();
 
         private readonly IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> _columns;
+        private readonly RowOrder<T, TColumnKey> _order;
         private readonly DataGridOptions<T, TKey, TColumnKey> _options;
 
         // The parts the default editors are made of, from the options.
@@ -179,7 +177,18 @@ public static partial class Primitive
             SelectionModel<TKey> selection,
             DataGridOptions<T, TKey, TColumnKey> options
         )
-            : this(items, key, columns, selection, options, new EditKeep(options.Virtual?.KeptIndex)) { }
+            : this(items, key, columns, selection, options, RowOrder<T, TColumnKey>.Of(items, columns, options)) { }
+
+        // A grid of a list signal's rows, which ShownRows keeps in the order that sorts them.
+        public DataGridState(
+            ListSignal<T, TKey> shown,
+            Func<T, TKey> key,
+            IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
+            SelectionModel<TKey> selection,
+            DataGridOptions<T, TKey, TColumnKey> options,
+            RowOrder<T, TColumnKey> order
+        )
+            : this(shown, key, columns, selection, options, new EditKeep(options.Virtual?.KeptIndex), order) { }
 
         private DataGridState(
             IReadOnlySignal<IReadOnlyList<T>> items,
@@ -187,10 +196,22 @@ public static partial class Primitive
             IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
             SelectionModel<TKey> selection,
             DataGridOptions<T, TKey, TColumnKey> options,
-            EditKeep keep
+            RowOrder<T, TColumnKey> order
+        )
+            : this(order.Rows, key, columns, selection, options, new EditKeep(options.Virtual?.KeptIndex), order) { }
+
+        private DataGridState(
+            IReadOnlySignal<IReadOnlyList<T>> items,
+            Func<T, TKey> key,
+            IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
+            SelectionModel<TKey> selection,
+            DataGridOptions<T, TKey, TColumnKey> options,
+            EditKeep keep,
+            RowOrder<T, TColumnKey> order
         )
             : base(items, key, selection, NoLook, ListOptions(options, keep))
         {
+            _order = order;
             _columns = columns;
             _options = options;
             _editors = new DataGridEditors(
@@ -205,6 +226,10 @@ public static partial class Primitive
             _tableColumns = Computed.Create(TableColumns);
             _grid = new TableGrid<T, TKey, TColumnKey>(_tableColumns, TableOptionsOf(options))
             {
+                Sorts = SortBy,
+                ClearsSort = ClearSortBy,
+                SortOf = _order.DirectionOf,
+                HeaderKeyContext = PrimitiveKeyBindings.DataGridContext,
                 CellRole = SemanticsRole.GridCell,
                 MarksLast = options.Cell is not null,
             };
@@ -375,6 +400,9 @@ public static partial class Primitive
                 case DataGridStep.Cancel:
                     _ = End(commit: false);
                     return;
+                case DataGridStep.Sort or DataGridStep.ClearSort:
+                    e.Propagate();
+                    return;
             }
 
             IReadOnlyList<TableColumn<T, TColumnKey>> list = _grid.ColumnList;
@@ -477,6 +505,26 @@ public static partial class Primitive
             return false;
         }
 
+        // A press on a header, or Enter or Space on it, sorts by its column (design §13.1, "並べ替えの順" and "複数の列での並べ替え"):
+        // alone, turned when the rows were sorted by it and rising otherwise; with Shift added at the end, or turned where it is
+        // (Avalonia's DataGridColumnHeader.cs lines 270 to 302). An editing
+        // cell commits first, and a commit the column refuses keeps the order (the owner's decision on Issue #1822's comment
+        // 8016203920).
+        private void SortBy(TColumnKey columnKey, bool extend)
+        {
+            IReadOnlyList<TableColumn<T, TColumnKey>> list = _grid.ColumnList;
+            int at = _grid.IndexOfColumn(columnKey, list);
+            if (at < 0 || !_dataOf.TryGetValue(list[at], out IDataGridColumn<T, TColumnKey>? column) || !column.CanSort || !End(commit: true))
+            {
+                return;
+            }
+
+            _order.Toggle(columnKey, extend);
+        }
+
+        // The column menu's "並べ替えを解除" (design §13.1, "並べ替えの順"): an editing cell commits first, as for a sort.
+        private bool ClearSortBy(TColumnKey columnKey) => End(commit: true) && _order.Clear(columnKey);
+
         // A column the current cell is at that leaves the columns (the app hides it, design §13.1, "列を隠す") ends its editing first:
         // the value is committed, and a value the column refuses is dropped (the owner's decision on Issue #1822's comment
         // 8088229631; WCT's DataGridColumns.cs lines 770 to 777). The current cell then goes to the column that came after it, or with
@@ -500,6 +548,8 @@ public static partial class Primitive
                     _hasColumn = ColumnBeside(_column, before, list, out _column);
                     Write();
                 }
+
+                _order.Drop(key => _grid.IndexOfColumn(key, list) >= 0);
             }
             finally
             {
@@ -749,6 +799,7 @@ public static partial class Primitive
             if (cell.Column.Edits(item))
             {
                 cell.Column.Turn(item);
+                _order.Written();
             }
 
             return true;
@@ -834,6 +885,11 @@ public static partial class Primitive
 
             _errorShown.Set(false);
             _editError.Set(null);
+            if (commit)
+            {
+                _order.Written();
+            }
+
             bool had = Within(Tree.Focus.Focused, _editor);
             if (_editableOf.TryGetValue(_editAt, out EditableCell cell))
             {
@@ -1046,6 +1102,302 @@ public static partial class Primitive
             public Func<int>? Editing { get; set; }
 
             public int Kept() => Editing?.Invoke() is int index and >= 0 ? index : app?.Invoke() ?? -1;
+        }
+    }
+
+    // The order the rows show in (design §13.1, "並べ替えの公開の形"): the items as they are while nothing sorts them, else a view
+    // of them that the app's SortRows orders, or a stable sort by the sorted columns that the grid has and can sort by. A commit
+    // sorts the rows again, so that a row whose value changed goes to its place. The view is made when the items, the sorting,
+    // the columns, or a commit change it, not in a frame.
+    private sealed class RowOrder<T, TColumnKey>
+        where TColumnKey : notnull
+    {
+        private readonly IReadOnlySignal<IReadOnlyList<T>> _items;
+        private readonly IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> _columns;
+        private readonly Signal<IReadOnlyList<DataGridSort<TColumnKey>>> _sort;
+        private readonly Func<IReadOnlyList<T>, IReadOnlyList<DataGridSort<TColumnKey>>, IReadOnlyList<int>>? _sortRows;
+        private readonly Signal<int> _commits = Signal.Create(0);
+
+        public RowOrder(
+            IReadOnlySignal<IReadOnlyList<T>> items,
+            IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
+            Signal<IReadOnlyList<DataGridSort<TColumnKey>>> sort,
+            Func<IReadOnlyList<T>, IReadOnlyList<DataGridSort<TColumnKey>>, IReadOnlyList<int>>? sortRows
+        )
+        {
+            (_items, _columns, _sort, _sortRows) = (items, columns, sort, sortRows);
+            Rows = Computed.Create(Order);
+        }
+
+        public IReadOnlySignal<IReadOnlyList<T>> Rows { get; }
+
+        // Whether the rows were in an order of their own when Rows last read them.
+        public bool Sorts { get; private set; }
+
+        public static RowOrder<T, TColumnKey> Of<TKey>(
+            IReadOnlySignal<IReadOnlyList<T>> items,
+            IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
+            DataGridOptions<T, TKey, TColumnKey> options
+        )
+            where TKey : notnull => new(items, columns, options.Sort ?? Signal.Create<IReadOnlyList<DataGridSort<TColumnKey>>>([]), options.SortRows);
+
+        // The direction the rows are sorted by a column; null while they are not.
+        public Computed<SortDirection?> DirectionOf(TColumnKey columnKey) =>
+            Computed.Create<SortDirection?>(() =>
+            {
+                foreach (DataGridSort<TColumnKey> by in _sort.Get())
+                {
+                    if (EqualityComparer<TColumnKey>.Default.Equals(by.Column, columnKey))
+                    {
+                        return by.Direction;
+                    }
+                }
+
+                return null;
+            });
+
+        // The sorting by the columns that left the grid is undone, and the columns that only moved keep theirs (the owner's
+        // decision on Issue #1822's comment 8088158030).
+        public void Drop(Func<TColumnKey, bool> kept)
+        {
+            IReadOnlyList<DataGridSort<TColumnKey>> now = _sort.Peek();
+            int stays = 0;
+            foreach (DataGridSort<TColumnKey> by in now)
+            {
+                stays += kept(by.Column) ? 1 : 0;
+            }
+
+            if (stays == now.Count)
+            {
+                return;
+            }
+
+            var list = new List<DataGridSort<TColumnKey>>(stays);
+            foreach (DataGridSort<TColumnKey> by in now)
+            {
+                if (kept(by.Column))
+                {
+                    list.Add(by);
+                }
+            }
+
+            _sort.Set(list);
+        }
+
+        // A value was committed: the rows are sorted again.
+        public void Written() => _commits.Set(_commits.Peek() + 1);
+
+        // Stops sorting by a column; false when the rows were not sorted by it.
+        public bool Clear(TColumnKey columnKey)
+        {
+            IReadOnlyList<DataGridSort<TColumnKey>> now = _sort.Peek();
+            var list = new List<DataGridSort<TColumnKey>>(now.Count);
+            foreach (DataGridSort<TColumnKey> by in now)
+            {
+                if (!EqualityComparer<TColumnKey>.Default.Equals(by.Column, columnKey))
+                {
+                    list.Add(by);
+                }
+            }
+
+            if (list.Count == now.Count)
+            {
+                return false;
+            }
+
+            _sort.Set(list);
+            return true;
+        }
+
+        public void Toggle(TColumnKey columnKey, bool extend)
+        {
+            IReadOnlyList<DataGridSort<TColumnKey>> now = _sort.Peek();
+            int at = -1;
+            for (int i = 0; i < now.Count && at < 0; i++)
+            {
+                if (EqualityComparer<TColumnKey>.Default.Equals(now[i].Column, columnKey))
+                {
+                    at = i;
+                }
+            }
+
+            DataGridSort<TColumnKey> next =
+                at >= 0 ? now[at] with { Direction = Turned(now[at].Direction) } : new(columnKey, SortDirection.Ascending);
+            if (!extend)
+            {
+                _sort.Set([next]);
+                return;
+            }
+
+            var list = new List<DataGridSort<TColumnKey>>(now);
+            if (at >= 0)
+            {
+                list[at] = next;
+            }
+            else
+            {
+                list.Add(next);
+            }
+
+            _sort.Set(list);
+        }
+
+        private static SortDirection Turned(SortDirection direction) =>
+            direction == SortDirection.Ascending ? SortDirection.Descending : SortDirection.Ascending;
+
+        private IReadOnlyList<T> Order()
+        {
+            IReadOnlyList<T> items = _items.Get();
+            IReadOnlyList<DataGridSort<TColumnKey>> sort = _sort.Get();
+            _ = _commits.Get();
+            Sorts = false;
+            if (sort.Count == 0)
+            {
+                return items;
+            }
+
+            if (_sortRows is { } sortRows)
+            {
+                IReadOnlyList<int> order = sortRows(items, sort);
+                var shown = new T[order.Count];
+                for (int i = 0; i < shown.Length; i++)
+                {
+                    shown[i] = items[order[i]];
+                }
+
+                Sorts = true;
+                return shown;
+            }
+
+            IReadOnlyList<IDataGridColumn<T, TColumnKey>> columns = _columns.Get();
+            var by = new List<(IDataGridColumn<T, TColumnKey> Column, int Sign)>(sort.Count);
+            foreach (DataGridSort<TColumnKey> one in sort)
+            {
+                foreach (IDataGridColumn<T, TColumnKey> column in columns)
+                {
+                    if (column.CanSort && EqualityComparer<TColumnKey>.Default.Equals(column.Key, one.Column))
+                    {
+                        by.Add((column, one.Direction == SortDirection.Ascending ? 1 : -1));
+                        break;
+                    }
+                }
+            }
+
+            if (by.Count == 0)
+            {
+                return items;
+            }
+
+            int[] indexes = new int[items.Count];
+            for (int i = 0; i < indexes.Length; i++)
+            {
+                indexes[i] = i;
+            }
+
+            // Array.Sort is not stable; the indexes break the ties, so that equal rows keep the items' order.
+            Array.Sort(indexes, (x, y) =>
+            {
+                foreach ((IDataGridColumn<T, TColumnKey> column, int sign) in by)
+                {
+                    int compared = column.Compare(items[x], items[y]);
+                    if (compared != 0)
+                    {
+                        return compared * sign;
+                    }
+                }
+
+                return x.CompareTo(y);
+            });
+            var sorted = new T[indexes.Length];
+            for (int i = 0; i < sorted.Length; i++)
+            {
+                sorted[i] = items[indexes[i]];
+            }
+
+            Sorts = true;
+            return sorted;
+        }
+    }
+
+    // The rows of a grid of a list signal (design §13.1, "並べ替えの公開の形"): a list signal of the grid's own that the rows are
+    // made from. While nothing sorts the rows, each splice of the app's list is the same splice of this one, in proportion to the
+    // rows it changes; while the rows are sorted, a change of the app's list sorts them again, in proportion to the items, as
+    // PropertyGrid's shown list does while a query hides items (§13.1, "PropertyGrid", 8).
+    private sealed class ShownRows<T, TKey, TColumnKey> : IListSpliceListener
+        where TKey : notnull
+        where TColumnKey : notnull
+    {
+        private readonly ListSignal<T, TKey> _source;
+        private T[] _buffer = [];
+        private bool _sorted;
+
+        public ShownRows(
+            ListSignal<T, TKey> source,
+            DataGridOptions<T, TKey, TColumnKey> options,
+            IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns
+        )
+        {
+            _source = source;
+            Order = RowOrder<T, TColumnKey>.Of(source, columns, options);
+            T[] items = new T[source.Count];
+            int i = 0;
+            foreach (T item in source)
+            {
+                items[i++] = item;
+            }
+
+            Rows = Signal.CreateList<T, TKey>(items, source.Key);
+        }
+
+        public ListSignal<T, TKey> Rows { get; }
+
+        public RowOrder<T, TColumnKey> Order { get; }
+
+        public void Start()
+        {
+            _source.AddListener(this);
+            Scope.OnCleanup(() => _source.RemoveListener(this));
+            _ = Effect.Create(Follow);
+        }
+
+        void IListSpliceListener.Removing(int start, int count) { }
+
+        void IListSpliceListener.Inserted(int start, int count) { }
+
+        void IListSpliceListener.Spliced(int start, int removed, int inserted)
+        {
+            if (_sorted)
+            {
+                return;
+            }
+
+            if (_buffer.Length < inserted)
+            {
+                _buffer = new T[Math.Max(inserted, _buffer.Length * 2)];
+            }
+
+            ListSignal<T, TKey>.Reader reader = inserted > 0 ? _source.From(start) : default;
+            for (int i = 0; i < inserted; i++)
+            {
+                _ = reader.Next(out _buffer[i]);
+            }
+
+            Rows.Splice(start, removed, _buffer.AsSpan(0, inserted));
+            Array.Clear(_buffer, 0, inserted);
+        }
+
+        // The sorted rows replace the shown ones; and once, the app's order when the rows stop being sorted.
+        private void Follow()
+        {
+            IReadOnlyList<T> rows = Order.Rows.Get();
+            bool sorted = Order.Sorts;
+            if (sorted || _sorted)
+            {
+                T[] list = rows as T[] ?? [.. rows];
+                Rows.Set(list);
+            }
+
+            _sorted = sorted;
         }
     }
 }

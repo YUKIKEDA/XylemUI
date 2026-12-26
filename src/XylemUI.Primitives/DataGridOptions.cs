@@ -27,6 +27,24 @@ public sealed record DataGridOptions<T, TKey, TColumnKey>
     }
 
     /// <summary>
+    /// Gets the signal of the grid's sorting, which the app reads and writes (design §13.1, "並べ替えの公開の形"; the owner's decision
+    /// on Issue #2024's comment 8091861958): the columns the rows are sorted by, the first before the others, each with its
+    /// direction. A press on a header (or Enter or Space on it) sorts by that column alone: turned when the rows were sorted by it,
+    /// rising otherwise; with Shift it adds the column at the end, rising, or turns its direction where it is. The grid sorts a view of the
+    /// items and leaves the app's list as it is; the sort is stable, so that rows with equal values keep the list's order. A column
+    /// the grid does not have, or that cannot sort, is passed over. <see langword="null"/>, the default, for a signal of the grid's
+    /// own.
+    /// </summary>
+    public Signal<IReadOnlyList<DataGridSort<TColumnKey>>>? Sort { get; init; }
+
+    /// <summary>
+    /// Gets what sorts the rows in the grid's place (design §13.1, "並べ替えの公開の形"), such as a database that sorts them itself:
+    /// given the items and the sorting, it returns the indexes of the items in the order the rows show, the first row's first; an
+    /// index it leaves out hides its item. <see langword="null"/>, the default, for the grid's own sort by the columns' values.
+    /// </summary>
+    public Func<IReadOnlyList<T>, IReadOnlyList<DataGridSort<TColumnKey>>, IReadOnlyList<int>>? SortRows { get; init; }
+
+    /// <summary>
     /// Gets the signal of the grid's current cell, which the app reads and writes (design §13.1, "編集できる表", "今のセルを読み書きする",
     /// as WCT's DataGrid's <c>CurrentColumn</c> and <c>CurrentCellChanged</c>): the grid writes it when the keys, a press, or the focus
     /// move the cell, and a cell the app writes becomes the current one, scrolled into view, its row taking the focus when the grid

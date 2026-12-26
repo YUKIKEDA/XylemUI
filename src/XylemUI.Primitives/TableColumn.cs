@@ -26,6 +26,10 @@ public sealed record TableColumn<T, TColumnKey>(
 
     bool IDataGridColumn<T, TColumnKey>.IsEditable => false;
 
+    bool IDataGridColumn<T, TColumnKey>.CanSort => false;
+
+    int IDataGridColumn<T, TColumnKey>.Compare(T x, T y) => 0;
+
     bool IDataGridColumn<T, TColumnKey>.Edits(T item) => false;
 
     bool IDataGridColumn<T, TColumnKey>.Turns => false;

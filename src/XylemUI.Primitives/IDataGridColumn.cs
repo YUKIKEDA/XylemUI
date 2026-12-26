@@ -33,6 +33,19 @@ public interface IDataGridColumn<T, TColumnKey>
     internal bool Edits(T item);
 
     /// <summary>
+    /// Gets a value indicating whether the rows can be sorted by the column.
+    /// </summary>
+    internal bool CanSort { get; }
+
+    /// <summary>
+    /// Compares two rows' values of the column, for the grid's sort.
+    /// </summary>
+    /// <param name="x">The first row's item.</param>
+    /// <param name="y">The second row's item.</param>
+    /// <returns>Less than 0 when the first row's value comes first, 0 when they are equal, more than 0 otherwise.</returns>
+    internal int Compare(T x, T y);
+
+    /// <summary>
     /// Gets a value indicating whether a press or Space on a cell turns its value, a check box's, and commits it, with no editing.
     /// </summary>
     internal bool Turns { get; }
