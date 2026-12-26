@@ -317,7 +317,7 @@ internal sealed class SpansHost
         {
             for (NodeHandle child = Tree.Nodes.GetRef(item).FirstChild; !child.IsNone; child = Tree.Nodes.GetRef(child).NextSibling)
             {
-                if (Tree.Nodes.GetRef(child).Visual?.Pin is { } pin)
+                if (Tree.SpanPinOf(child) is { } pin)
                 {
                     float shift = PinShiftOf(Tree, child);
                     if (!shift.Equals(pin.Marked))

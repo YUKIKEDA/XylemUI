@@ -2329,7 +2329,8 @@ public static partial class ElementExtensions
         RequireScope();
         if (tree.PinToSpanStart(child.Node))
         {
-            Scope.OnCleanup(() => tree.SpanPins--);
+            NodeHandle node = child.Node;
+            Scope.OnCleanup(() => tree.UnpinFromSpanStart(node));
         }
 
         return child;

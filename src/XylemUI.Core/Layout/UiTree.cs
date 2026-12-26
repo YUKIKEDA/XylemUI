@@ -296,6 +296,10 @@ internal sealed partial class UiTree
     // a scroll state attached later leaves them as they are.
     private readonly Dictionary<NodeHandle, SnapPoints> _snaps = [];
 
+    // The children marked to stay at the visible start of their span (ElementExtensions.PinToSpanStart), in a table of the tree and
+    // not in a field of NodeVisual: a field made every node's visual part 8 bytes larger, past its bound of 208, for a rare mark.
+    private readonly Dictionary<NodeHandle, SpanPin> _spanPins = [];
+
     // What a touch's horizontal drag moves on the nodes that swipe (design §13.1, "The content's touch swipe"): few stacks swipe, so
     // they are kept apart from UiNode too; the node's input marks it (NodeInput.Swipes), which the frame reads for its hit region.
     private readonly Dictionary<NodeHandle, ISwipeHost> _swipeHosts = [];
@@ -1405,10 +1409,24 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
-    /// Gets or sets the number of children marked to stay at the visible start of their span (<see
+    /// Gets the number of children marked to stay at the visible start of their span (<see
     /// cref="ElementExtensions.PinToSpanStart"/>): the strips look for them after a scroll only while there is one.
     /// </summary>
-    internal int SpanPins { get; set; }
+    internal int SpanPins => _spanPins.Count;
+
+    /// <summary>
+    /// Returns the mark of a child that stays at the visible start of its span (<see cref="ElementExtensions.PinToSpanStart"/>): the
+    /// draw stage, the hit test, and the accessibility tree move the node across by <see cref="SpansHost.PinShiftOf"/>.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The mark, or <see langword="null"/> for a node with none.</returns>
+    internal SpanPin? SpanPinOf(NodeHandle node) => _spanPins.Count > 0 && _spanPins.TryGetValue(node, out SpanPin? pin) ? pin : null;
+
+    /// <summary>
+    /// Takes the mark of <see cref="PinToSpanStart"/> from a node, when the scope that marked it is disposed.
+    /// </summary>
+    /// <param name="node">The node, which may be freed already.</param>
+    internal void UnpinFromSpanStart(NodeHandle node) => _ = _spanPins.Remove(node);
 
     /// <summary>
     /// Marks a child of a strip's item to stay at the visible start of its span (<see cref="ElementExtensions.PinToSpanStart"/>), and
@@ -1418,15 +1436,9 @@ internal sealed partial class UiTree
     /// <returns>Whether the node had no mark before.</returns>
     internal bool PinToSpanStart(NodeHandle node)
     {
-        NodeVisual visual = VisualOf(node);
-        if (visual.Pin is not null)
-        {
-            return false;
-        }
-
-        visual.Pin = new SpanPin();
-        SpanPins++;
-        return true;
+        // The draw stage looks for the mark among the parts of a node with a visual part.
+        _ = VisualOf(node);
+        return _spanPins.TryAdd(node, new SpanPin());
     }
 
     // The positions of the snapping containers whose viewport the layout changed, kept on their pages.
@@ -1679,7 +1691,7 @@ internal sealed partial class UiTree
             return new Vector2(cells.ShiftOf(node), 0);
         }
 
-        if (n.Visual?.Pin is not null)
+        if (SpanPinOf(node) is not null)
         {
             return new Vector2(SpansHost.PinShiftOf(this, node), 0);
         }
@@ -4289,6 +4301,11 @@ internal sealed partial class UiTree
         if (_snaps.Count > 0)
         {
             _ = _snaps.Remove(node);
+        }
+
+        if (_spanPins.Count > 0)
+        {
+            _ = _spanPins.Remove(node);
         }
 
         if (_swipeHosts.Count > 0)
