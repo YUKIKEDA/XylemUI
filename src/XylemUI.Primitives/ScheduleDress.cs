@@ -13,6 +13,8 @@ namespace XylemUI.Primitives;
 /// <see langword="null"/> for none.</param>
 /// <param name="timesFrom">The height from which the look of an appointment shows its times, in logical pixels: a drag's target of
 /// less has them next to it.</param>
+/// <param name="reusesLooks">Whether the look of an appointment is the theme's own, which holds nothing of the appointment it was made
+/// for: its box may then show another one.</param>
 internal sealed class ScheduleDress(
     Action<Element, SchedulePart>? part = null,
     float axisWidth = 64,
@@ -20,7 +22,8 @@ internal sealed class ScheduleDress(
     Func<Element, Element>? more = null,
     Func<Element, Element>? popup = null,
     Action<Element, IReadOnlySignal<bool>>? target = null,
-    float timesFrom = float.PositiveInfinity
+    float timesFrom = float.PositiveInfinity,
+    bool reusesLooks = false
 )
 {
     /// <summary>
@@ -57,4 +60,9 @@ internal sealed class ScheduleDress(
     /// Gets the height from which the look of an appointment shows its times.
     /// </summary>
     public float TimesFrom { get; } = timesFrom;
+
+    /// <summary>
+    /// Gets a value indicating whether the look of an appointment may show another one.
+    /// </summary>
+    public bool ReusesLooks { get; } = reusesLooks;
 }
