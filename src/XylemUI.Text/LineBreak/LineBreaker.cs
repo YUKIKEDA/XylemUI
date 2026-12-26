@@ -38,6 +38,7 @@ internal readonly record struct LineBreakOpportunity(int Position, bool Mandator
 internal sealed class LineBreaker
 {
     private const int DottedCircle = 0x25CC;
+    private const char NoBreakSpace = '\u00A0';
     private const byte Pictographic = 1;
     private const byte EastAsian = 2;
     private const byte Dotted = 4;
@@ -48,6 +49,7 @@ internal sealed class LineBreaker
     private CategoryOfInterest[] _categories = new CategoryOfInterest[64];
     private byte[] _flags = new byte[64];
     private LineBreakOpportunity[] _breaks = new LineBreakOpportunity[64];
+    private bool[] _gaps = [];
     private int _count;
 
     /// <summary>
@@ -90,6 +92,44 @@ internal sealed class LineBreaker
         return _breaks.AsSpan(0, breaks);
     }
 
+    /// <summary>
+    /// Returns the places of a text that widen in a justified line (design §4.12, "Justified text"): after a word space (U+0020,
+    /// U+00A0), and where a line may break next to a Japanese or Chinese character, a full-width one, or an emoji. A small kana and
+    /// an iteration mark count as a kana there, though no line starts with one; the other characters no line starts with (the
+    /// middle dot, the full-width colon, the wave dash) keep both their neighbors.
+    /// </summary>
+    /// <param name="text">The text, in UTF-16.</param>
+    /// <returns>For each code unit, whether the gap before it widens. Valid until the next call.</returns>
+    public ReadOnlySpan<bool> FindGaps(ReadOnlySpan<char> text)
+    {
+        if (_gaps.Length < text.Length)
+        {
+            _gaps = new bool[Math.Max(text.Length, _gaps.Length * 2)];
+        }
+
+        Span<bool> gaps = _gaps.AsSpan(0, text.Length);
+        gaps.Clear();
+        TakeUnits(text, kanaBreaks: true);
+        int regional = 0;
+        for (int i = 1; i < _count; i++)
+        {
+            regional = _classes[i - 1] == RI ? regional + 1 : 0;
+            gaps[_starts[i]] =
+                _classes[i - 1] == SP
+                || text[_starts[i - 1]] == NoBreakSpace
+                || ((IsCjk(i - 1) || IsCjk(i)) && _classes[i - 1] != NS && Decide(i, regional) == Decision.Allowed);
+        }
+
+        return gaps;
+    }
+
+    // Whether a unit is a Japanese or Chinese character or mark, a full-width character, or an emoji. Hangul is spaced by words.
+    private bool IsCjk(int unit) =>
+        _classes[unit] is ID or EB or EM or RI || ((_flags[unit] & EastAsian) != 0 && _classes[unit] is not (H2 or H3 or JL or JV or JT));
+
+    // The iteration marks of kanji and kana, which UAX #14 keeps off a line's start as it does small kana (CJ).
+    private static bool IsIterationMark(int codePoint) => codePoint is 0x3005 or 0x303B or 0x309D or 0x309E or 0x30FD or 0x30FE;
+
     private enum Decision : byte
     {
         None,
@@ -97,8 +137,9 @@ internal sealed class LineBreaker
         Mandatory,
     }
 
-    // The units of the text, with rules LB1, LB9, and LB10 applied.
-    private void TakeUnits(ReadOnlySpan<char> text)
+    // The units of the text, with rules LB1, LB9, and LB10 applied. With kanaBreaks, a small kana and an iteration mark are taken as
+    // the ideograph a kana is, for the gaps of a justified line.
+    private void TakeUnits(ReadOnlySpan<char> text, bool kanaBreaks = false)
     {
         _count = 0;
         for (int position = 0; position < text.Length; )
@@ -108,7 +149,8 @@ internal sealed class LineBreaker
             position += length;
             uint properties = UnicodeData.Properties(codePoint);
             CategoryOfInterest category = UnicodeData.Category(properties);
-            LineBreakClass resolved = Resolve(UnicodeData.LineBreak(properties), category);
+            LineBreakClass original = UnicodeData.LineBreak(properties);
+            LineBreakClass resolved = kanaBreaks && (original == CJ || IsIterationMark(codePoint)) ? ID : Resolve(original, category);
             if (resolved is CM or ZWJ)
             {
                 // LB9: X (CM | ZWJ)* is X, for any X but BK, CR, LF, NL, SP, and ZW.

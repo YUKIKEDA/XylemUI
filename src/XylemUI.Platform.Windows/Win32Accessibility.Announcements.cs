@@ -155,5 +155,14 @@ internal sealed unsafe partial class Win32Accessibility
         }
     }
 
-    private readonly record struct Message(ulong Id, string Text, AnnouncePriority Priority, TimeSpan DueAt);
+    private readonly struct Message(ulong id, string text, AnnouncePriority priority, TimeSpan dueAt)
+    {
+        public ulong Id => id;
+
+        public string Text => text;
+
+        public AnnouncePriority Priority => priority;
+
+        public TimeSpan DueAt => dueAt;
+    }
 }
