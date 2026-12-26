@@ -839,6 +839,120 @@ public sealed class TextFieldEditPathTests
     }
 
     // A headless app of one text field at the top left, with the focus.
+    /// <summary>
+    /// A field with a TextEditing that a Show hides and shows again takes it again: the text, the atomic ranges, and InsertAtomic work in
+    /// the second field; while no field has it, it keeps the text and the ranges and refuses InsertAtomic (Issue #1903).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Show of a field with a TextEditing, holding "nn", with the focus; InsertAtomic put "nnn" tagged 7 at 2.
+    ///
+    /// Steps:
+    /// - Hide the field; read the value and the ranges, and call InsertAtomic. Show it; read them; insert "n" tagged 8 at 0; focus the
+    ///   field and press Backspace with the caret at 6. Hide it; write "n" to the text signal; read the value; show it; read the value
+    ///   and the ranges. Hide it; write the empty text; show it; read the value.
+    ///
+    /// Expected:
+    /// - Hidden: "nnnnn" with the range (2, 3, 7), and InvalidOperationException. Shown: the same; after the insert, the ranges
+    ///   (0, 1, 8) and (3, 3, 7); Backspace takes the second range and its text, which leaves "nnn". Hidden again: still "nnn" after the
+    ///   write; shown: "n" and no range; at the last, the empty text.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Editing_OfAFieldHiddenAndShownAgain_GoesOnInTheNewField()
+    {
+        var text = Signal.Create("nn");
+        var editing = new TextEditing();
+        Signal<bool> shown = Signal.Create(true);
+        Element field = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(Show(shown, () => field = TextField(text, new TextFieldOptions { Editing = editing }).Width(300)))
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(field);
+        editing.InsertAtomic(TextSelection.Collapsed(2), "nnn", 7);
+
+        Set(false);
+        (TextEditingValue, AtomicRange) hidden = (editing.Value.Get(), Assert.Single(editing.AtomicRanges.Get()));
+        Exception? refused = Record.Exception(() => editing.InsertAtomic(TextSelection.Collapsed(0), "n", 8));
+        Set(true);
+        (TextEditingValue, AtomicRange) back = (editing.Value.Get(), Assert.Single(editing.AtomicRanges.Get()));
+        editing.InsertAtomic(TextSelection.Collapsed(0), "n", 8);
+        AtomicRange[] inserted = [.. editing.AtomicRanges.Get()];
+        _ = app.Focus(field);
+        app.Tree.TextInputClientOf(field.Node)!.Select(TextSelection.Collapsed(6));
+        _ = app.Keyboard.Press(Key.Back);
+        string deleted = editing.Value.Get().Text;
+        Set(false);
+        text.Set("n");
+        string stale = editing.Value.Get().Text;
+        Set(true);
+        (string, int) changed = (editing.Value.Get().Text, editing.AtomicRanges.Get().Count);
+        Set(false);
+        text.Set(string.Empty);
+        Set(true);
+
+        Assert.Equal((new TextEditingValue("nnnnn", null), new AtomicRange(2, 3, 7)), hidden);
+        _ = Assert.IsType<InvalidOperationException>(refused);
+        Assert.Equal(hidden, back);
+        Assert.Equal([new AtomicRange(0, 1, 8), new AtomicRange(3, 3, 7)], inserted);
+        Assert.Equal(("nnn", "nnn"), (deleted, stale));
+        Assert.Equal(("n", 0), changed);
+        Assert.Equal(new TextEditingValue(string.Empty, null), editing.Value.Get());
+
+        void Set(bool value)
+        {
+            shown.Set(value);
+            _ = app.PumpAndSettle();
+        }
+    }
+
+    /// <summary>
+    /// A field hidden while the input method composes leaves its TextEditing with the text of the field's signal and no composition.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Show of a field with a TextEditing, holding "n", with the focus and the caret at the end.
+    ///
+    /// Steps:
+    /// - Compose "にほ"; read the value; hide the field; read the value and the text; show it; type "x" and read the value.
+    ///
+    /// Expected:
+    /// - "nにほ" composing 1 to 3; then "nにほ" with no composition, in the value and the text; then "nにほx".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Editing_OfAFieldHiddenWhileComposing_HoldsNoComposition()
+    {
+        var text = Signal.Create("n");
+        var editing = new TextEditing();
+        Signal<bool> shown = Signal.Create(true);
+        Element field = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(Show(shown, () => field = TextField(text, new TextFieldOptions { Editing = editing }).Width(300)))
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(field);
+        _ = app.Keyboard.Press(Key.End);
+        _ = app.Ime.Compose("にほ", cursor: 2);
+        TextEditingValue composing = editing.Value.Get();
+
+        shown.Set(false);
+        _ = app.PumpAndSettle();
+        (TextEditingValue, string) hidden = (editing.Value.Get(), text.Get());
+        shown.Set(true);
+        _ = app.PumpAndSettle();
+        _ = app.Focus(field);
+        _ = app.Keyboard.Press(Key.End);
+        app.Keyboard.Type("x");
+
+        Assert.Equal(new TextEditingValue("nにほ", new TextSelection(1, 3)), composing);
+        Assert.Equal((new TextEditingValue("nにほ", null), "nにほ"), hidden);
+        Assert.Equal(new TextEditingValue("nにほx", null), editing.Value.Get());
+        app.Tree.Focus.Lose(field.Node);
+        _ = app.PumpAndSettle();
+    }
+
     private sealed class Field : IAsyncDisposable
     {
         private Field(HeadlessApp app, Element field)

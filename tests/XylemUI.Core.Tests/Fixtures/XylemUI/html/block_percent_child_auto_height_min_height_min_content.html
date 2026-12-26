@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A block of automatic height under a parent of definite height gives a percentage child no basis for a min-content minimum
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: block; width: 200px;">
+  <div style="display: block; height: 100px;">
+    <div style="display: block; width: 20px; min-height: min-content;">
+      <div style="width: 5px; height: 50%;"></div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

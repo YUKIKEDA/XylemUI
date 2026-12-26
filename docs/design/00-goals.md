@@ -50,6 +50,7 @@ Electron / Tauri（Webエンジン依存、バンドルサイズ大、メモリ�
 | macOS / Linux APIバインディング   |  ○   |                           | macOS には相当品がないため、Obj-C ランタイムの呼び出しを自前で書く。Linux の C API（SDL3・wgpu-native・fontconfig・D-Bus）も `LibraryImport` で自前に宣言する                                        |
 | GPU 抽象化ライブラリ              |  ○   |                           | Silk.NET・Vortice 等の GPU 抽象は使わない。バックエンドは §5.2 のとおり自前                                                                                                                          |
 | ベクトル/行列型                   |      | ○ System.Numerics（BCL）  | `Vector2` / `Matrix3x2` / `Matrix4x4` はSIMD対応済みでランタイムに含まれる。追加依存にならない                                                                                                       |
+| AI エージェントとの通信（MCP。§12.6） |      | ○ ModelContextProtocol.Core（端末の道具だけ） | 話し方の版が増え、古い版の相手とも話す必要がある（2026-07-28 の版は、つなぎ始めの手順を変えた）。公式の SDK（Apache-2.0。古い部分は MIT）は新旧の両方を話す。使うのは .NET tool の `xylemui-devtools` だけで、アプリの実行ファイルにも、アプリが参照するパッケージにも入らない（行 DT1、Issue #1771） |
 
 新しい技術要素を追加する際は、この表に一行追加する形で判断根拠を残す運用とする。
 

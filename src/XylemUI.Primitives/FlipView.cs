@@ -362,7 +362,8 @@ public static partial class Primitive
 
         private void FocusIn(in FocusEvent e)
         {
-            if (_tree.Focus.LastInputWasKeyboard)
+            // The window becoming active again is not the keyboard's focus coming: the last key may be the one that switched the windows.
+            if (_tree.Focus.LastInputWasKeyboard && !e.IsWindowReturn)
             {
                 _keyboardFocus.Set(true);
             }

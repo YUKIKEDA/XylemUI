@@ -10,6 +10,7 @@ namespace XylemUI;
 internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
 {
     private DevToolsServer? _server;
+    private UiWork? _work;
     private int _lastWindow;
 
     // Replaced as a whole on the UI thread, so that a connection's thread reads one list or the next.
@@ -54,13 +55,29 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
         }
 
         _server = server;
+        UiWork.Current = _work = new UiWork();
     }
 
     /// <inheritdoc/>
-    public void WindowOpened(WindowCore core) => _windows = [.. _windows, new InspectedWindow(++_lastWindow, core.Controls.Title, core)];
+    public void WindowOpened(WindowCore core)
+    {
+        _windows = [.. _windows, new InspectedWindow(++_lastWindow, core.Controls.Title, core)];
+        if (_work is not null)
+        {
+            core.Frames.Log = new FrameLog(core.Frames, _work);
+            _work.Add(core.Frames.Log);
+        }
+    }
 
     /// <inheritdoc/>
-    public void WindowClosed(WindowCore core) => _windows = Array.FindAll(_windows, window => window.Core != core);
+    public void WindowClosed(WindowCore core)
+    {
+        _windows = Array.FindAll(_windows, window => window.Core != core);
+        if (core.Frames.Log is { } log)
+        {
+            _work?.Remove(log);
+        }
+    }
 
     /// <inheritdoc/>
     public void RunEnded()
@@ -68,5 +85,6 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
         _windows = [];
         _server?.Dispose();
         _server = null;
+        UiWork.Current = _work = null;
     }
 }

@@ -273,6 +273,13 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     bool RevealRow(NodeHandle row);
 
     /// <summary>
+    /// Gets a value indicating whether the list's position is a value the user chose, as in a rolling column of a date or a time
+    /// picker, whose row in the middle is its value. Bringing a row into view, which must not change a value, then leaves the list
+    /// where it is and brings the list itself into view (design §3.4, "行を使い回す列"; Issue #1934).
+    /// </summary>
+    bool PositionIsValue { get; }
+
+    /// <summary>
     /// Gets the node the list's box holds over its rows, apart from them (design §13.1, "The list and data group", the answer to
     /// question 24: a list box's rubber band), or none.
     /// </summary>

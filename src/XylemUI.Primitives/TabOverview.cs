@@ -979,6 +979,21 @@ public static partial class Primitive
             }
         }
 
+        /// <inheritdoc/>
+        public void PicturesLost()
+        {
+            // Each card shows as before its first picture, with no image to draw, and is drawn again as at the opening, in the
+            // frames' budget (design §5.0.2, "木の絵").
+            foreach (TabPicture picture in _pictures.Values)
+            {
+                Release(picture);
+                picture.Stale = true;
+                picture.Has.Set(false);
+            }
+
+            tree.NoteWork();
+        }
+
         /// <summary>
         /// Lets every picture go: the overview closed.
         /// </summary>

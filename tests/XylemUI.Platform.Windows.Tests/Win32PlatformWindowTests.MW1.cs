@@ -192,6 +192,62 @@ public sealed partial class Win32PlatformWindowTests
             Assert.True(second.Window.Frames.HasPendingFrame);
         });
 
+    /// <summary>
+    /// While the user drags the edge or the title bar of one window, or holds its menu open, the other windows go on drawing (design
+    /// §2.11.1); the timer that runs their frames ends with the OS's loop.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Windows host whose windows draw on WARP, with two hidden windows that animate. The message loop does not run.
+    ///
+    /// Steps:
+    /// - Send the first the message that begins the loop. Handle the thread's messages, as the OS's loop does, until the second
+    ///   presented 5 times. Send the message that ends it, and handle messages for 100 ms more.
+    ///
+    /// Expected:
+    /// - The second presented 5 times within 10 seconds, and the first not once. After the end the second presents no more, until the
+    ///   message loop runs.
+    /// </remarks>
+    /// <param name="enter">The message that begins the OS's loop.</param>
+    /// <param name="exit">The message that ends it.</param>
+    [Theory]
+    [InlineData(WM.WM_ENTERSIZEMOVE, WM.WM_EXITSIZEMOVE)]
+    [InlineData(WM.WM_ENTERMENULOOP, WM.WM_EXITMENULOOP)]
+    public void OSLoopOfOneWindow_LeavesTheOthersFramesRunning(uint enter, uint exit) =>
+        ui.Invoke(() =>
+        {
+            using var app = new Win32PlatformApp { UseWarp = true };
+            using var first = new AnimatedWindow(app, "first");
+            using var second = new AnimatedWindow(app, "second");
+            first.Start(1000);
+            second.Start(1000);
+
+            _ = SendMessageW(first.Window.Window.Hwnd, enter, 0, 0);
+            PumpUntil(() => second.Presents >= 5, TimeSpan.FromSeconds(10));
+            _ = SendMessageW(first.Window.Window.Hwnd, exit, 0, 0);
+            int atEnd = second.Presents;
+            PumpUntil(static () => false, TimeSpan.FromMilliseconds(100));
+
+            Assert.True(atEnd >= 5);
+            Assert.Equal((0, atEnd), (first.Presents, second.Presents));
+        });
+
+    // Handles the thread's messages without the message loop, whose clocks are not waited for, as an OS loop does.
+    private static unsafe void PumpUntil(Func<bool> done, TimeSpan limit)
+    {
+        long start = Stopwatch.GetTimestamp();
+        MSG message;
+        while (!done() && Stopwatch.GetElapsedTime(start) < limit)
+        {
+            while (PeekMessageW(&message, HWND.NULL, 0, 0, PM.PM_REMOVE))
+            {
+                _ = DispatchMessageW(&message);
+            }
+
+            Thread.Sleep(1);
+        }
+    }
+
     // A hidden window of a host with a box, whose frames change the box's color, present, and ask for the next one until it presented
     // as many times as asked. Presents counts those of the animation, not the first frame's.
     private sealed class AnimatedWindow : IDisposable

@@ -56,6 +56,42 @@ public sealed partial class VirtualListTests
     }
 
     /// <summary>
+    /// Bringing a row into view in a list whose position is a value, which reuses its rows, leaves the list where it is, and scrolls
+    /// the view around it so that the list shows (design §3.4, "行を使い回す列"; Issue #1934).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A view 200 high that scrolls, with a box 300 high over a list of 12 items that loops and reuses its rows, 140 high.
+    ///
+    /// Steps:
+    /// - Move the list to position 605 at the top; bring its first row, above those that show, into view; settle; read the two
+    ///   positions.
+    ///
+    /// Expected:
+    /// - The list at 12,100 still; the view at 240, where the list's end is at the view's end.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ReusedRows_BroughtIntoView_ShowTheListAndDoNotScrollIt()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 12);
+        var state = new VirtualListState();
+        var outer = new ScrollState();
+        var options = new VirtualOptions { Loop = true, RowsReused = static () => { } };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            ScrollView(Column(Box().Height(300).FlexShrink(0), LoopList(items, state, options).FlexShrink(0)), outer).Height(200)
+        );
+        _ = app.PumpAndSettle();
+        state.ScrollToIndex(605, ScrollAlign.Top);
+        _ = app.PumpAndSettle();
+
+        app.Tree.Focus.BringIntoView(state.Host!.RowOf(604));
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((12_100f, 240f), (state.Scroll.Offset.Get().Y, outer.Offset.Get().Y));
+    }
+
+    /// <summary>
     /// An update with as many items gives each row of the ring its slot's new item and makes no row; an update with another number of
     /// items makes the ring again.
     /// </summary>

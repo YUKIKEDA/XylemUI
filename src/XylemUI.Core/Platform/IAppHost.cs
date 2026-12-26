@@ -1,0 +1,33 @@
+namespace XylemUI;
+
+/// <summary>
+/// What <see cref="AppCore"/> asks of the app it belongs to, a desktop one or a headless one, so that both open windows and end
+/// under the same rules (design §6.0.1, "置き場所").
+/// </summary>
+internal interface IAppHost
+{
+    /// <summary>
+    /// Opens a top-level window: makes its core and its window, runs the root function under the app's root scope, and shows the
+    /// window after its first frame.
+    /// </summary>
+    /// <param name="root">The root function.</param>
+    /// <param name="options">The window; <see langword="null"/> for the defaults.</param>
+    /// <returns>The window's core. What was made is gone when the call throws.</returns>
+    [UiThreadOnly]
+    WindowCore OpenWindow(Func<Element> root, WindowOptions? options);
+
+    /// <summary>
+    /// Ends the app's loop, if it runs.
+    /// </summary>
+    /// <param name="exitCode">The app's exit code.</param>
+    [UiThreadOnly]
+    void Quit(int exitCode);
+
+    /// <summary>
+    /// Runs a callback on the UI thread after what runs on it now, outside a batch: a call to the OS that sends messages back to the
+    /// app's windows waits there for the end of the reactive flow.
+    /// </summary>
+    /// <param name="callback">The callback.</param>
+    [UiThreadOnly]
+    void Post(Action callback);
+}

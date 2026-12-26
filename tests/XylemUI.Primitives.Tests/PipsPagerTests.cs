@@ -516,6 +516,52 @@ public sealed class PipsPagerTests
     }
 
     // A window with the editor, the pager, and another focusable box, in a box that counts the pager's actions and the keys.
+    /// <summary>
+    /// A pager focused by a press, whose window stops being active after a key and is active again, does not show its buttons: the focus
+    /// that comes back with the window is not the keyboard's (design §7, "The window's activation").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 10 pages, page 2 selected, both buttons VisibleOnPointerOver.
+    ///
+    /// Steps:
+    /// - Click pip 3, move the pointer away, and press the left Alt key, as Alt+Tab does; read the next button's opacity. Make the
+    ///   window not active, then active; read it. Focus the editor and press Tab; make the window not active, then active; read it.
+    ///
+    /// Expected:
+    /// - 0, 0, then 1.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task WindowReturn_AfterAPressAndAKey_DoesNotShowTheButtons()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            selected: 2,
+            previous: PagerButtonVisibility.VisibleOnPointerOver,
+            next: PagerButtonVisibility.VisibleOnPointerOver
+        );
+        scene.App.Pointer.Click(scene.Pip(3));
+        scene.App.Pointer.Move(790, 590);
+        _ = scene.App.Keyboard.Press(Key.LeftAlt);
+        _ = scene.App.PumpAndSettle();
+        var seen = new List<float> { scene.State(scene.Next).Opacity };
+
+        LeaveAndReturn();
+        _ = scene.App.Focus(scene.Editor);
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        LeaveAndReturn();
+
+        Assert.Equal([0f, 0f, 1f], seen);
+
+        void LeaveAndReturn()
+        {
+            scene.App.SetActive(false);
+            scene.App.SetActive(true);
+            _ = scene.App.PumpAndSettle();
+            seen.Add(scene.State(scene.Next).Opacity);
+        }
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private readonly PipsPagerOptions _options;

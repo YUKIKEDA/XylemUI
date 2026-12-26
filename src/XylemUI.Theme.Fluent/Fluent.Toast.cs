@@ -47,7 +47,7 @@ public static partial class Fluent
     {
         Element icon = Elements.Box(Primitive.Icon(SeverityIcon16(parts.Severity), 16)).Padding(0, 2, 8, 0);
         Element close = Elements.Box(DressCloseButton(theme, parts.CloseButton)).Padding(12, 0, 0, 0);
-        Element title = ThemeLayout.Grow(Elements.Box(parts.Title));
+        Element title = Elements.Box(parts.Title).FlexGrow(1).MinWidth(0);
         Element head = Elements.Row(title, close).AlignItems(AlignItems.FlexStart);
         Span<Element> column = [head, default, default];
         int count = 1;
@@ -64,7 +64,7 @@ public static partial class Fluent
         }
 
         Element toast = Elements
-            .Row(icon, ThemeLayout.Grow(Elements.Column(column[..count])))
+            .Row(icon, Elements.Column(column[..count]).FlexGrow(1).MinWidth(0))
             .AlignItems(AlignItems.FlexStart)
             .Width(ToastWidth)
             .Padding(12)

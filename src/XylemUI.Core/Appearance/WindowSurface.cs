@@ -14,6 +14,11 @@ namespace XylemUI;
 /// </remarks>
 public sealed class WindowSurface
 {
+    // A signal, so that the root box that reads it paints the theme's color when a Mica window falls back to an opaque one after a
+    // loss of the GPU device (design §5.0.2, "作り直す形"). Made without Signal.Create's check of the thread: a surface may be made
+    // on any thread, and only its members that change it check (SetBackdrop and the others).
+    private readonly Signal<bool> _usesMica = new(false, null);
+
     private Action<Color>? _paintBackdrop;
     private Action<bool>? _paintTitleBar;
     private Action<Color>? _paintForeground;
@@ -48,9 +53,11 @@ public sealed class WindowSurface
     /// Gets a value indicating whether the window shows the OS's Mica material behind its tree (design §6.0.2, "テーマに知らせる"): the window was
     /// opened with <see cref="WindowBackdrop.Mica"/> and the OS draws it. The host then clears behind the tree with transparency,
     /// and a theme's root box paints no background, so the material shows through; <see cref="SetBackdrop"/> is given a
-    /// transparent color. Set when the window connects, before the root function runs, and kept while the window is open.
+    /// transparent color. Set when the window connects, before the root function runs; it becomes <see langword="false"/> when the
+    /// window's renderer, made again after a loss of the GPU device, could not make the composition swap chain again (design §5.0.2,
+    /// "作り直す形"). A computation that reads it runs again then.
     /// </summary>
-    public bool UsesMica { get; private set; }
+    public bool UsesMica => _usesMica.Get();
 
     /// <summary>
     /// Tells the host the color to paint behind the tree: the background of the theme's root box.
@@ -116,6 +123,11 @@ public sealed class WindowSurface
         _paintBackdrop = paintBackdrop;
         _paintTitleBar = paintTitleBar;
         _paintForeground = paintForeground;
-        UsesMica = usesMica;
+        _usesMica.Set(usesMica);
     }
+
+    /// <summary>
+    /// Tells that the window no longer shows Mica: its renderer was made again after a loss of the device with an opaque swap chain.
+    /// </summary>
+    internal void StopMica() => _usesMica.Set(false);
 }

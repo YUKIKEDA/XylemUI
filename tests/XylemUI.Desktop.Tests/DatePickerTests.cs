@@ -453,6 +453,61 @@ public sealed class DatePickerTests
     }
 
     /// <summary>
+    /// Assistive technology that walks a column's rows asks to bring each into view and to focus it (UIA's ScrollIntoView and
+    /// SetFocus), which chooses no value: the column stays, and so do its rows, so that the walk ends at the rows made. A click on a
+    /// row, UIA's Select, chooses it (design §3.4, "行を使い回す列"; Issue #1934).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 2000-03-04, open: the columns of the month, the day, and the year.
+    ///
+    /// Steps:
+    /// - Ten times, bring the column's first row (or its last), which does not show, into view and ask to focus it; settle each time.
+    ///   Read the columns' chosen rows and the column's rows. Click the row and read the column's chosen row.
+    ///
+    /// Expected:
+    /// - March, 4, 2000, as when it opened, and the same rows; after the click, the row's name.
+    /// </remarks>
+    /// <param name="index">The column.</param>
+    /// <param name="last">Whether the walk goes past the last row, and not the first.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(0, false)]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    public async Task RowsBroughtIntoViewFromOutside_KeepTheValue(int index, bool last)
+    {
+        await using Scene scene = await Scene.StartAsync(() => DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 3, 4))));
+        scene.Open();
+        Element column = scene.Columns()[index];
+        string?[] opened = scene.Chosen();
+        string?[] rows = scene.RowNames(column);
+        NodeHandle Row() => last ? scene.App.Tree.Nodes.GetRef(column.Node).LastChild : scene.App.Tree.Nodes.GetRef(column.Node).FirstChild;
+
+        for (int i = 0; i < 10; i++)
+        {
+            scene.App.Tree.Focus.BringIntoView(Row());
+            _ = scene.App.PumpAndSettle();
+            _ = scene.App.Tree.Focus.Focus(Row());
+            _ = scene.App.PumpAndSettle();
+        }
+
+        string?[] walked = scene.Chosen();
+        string?[] after = scene.RowNames(column);
+        string? name = scene.App.Tree.PartAccessibilityOf(Row())?.Name;
+        scene.App.Input.ClickFromKey(Row(), default);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(["March", "4", "2000"], opened);
+        Assert.Equal(opened, walked);
+        Assert.Equal(rows, after);
+        Assert.Equal(name, scene.Chosen()[index]);
+    }
+
+    /// <summary>
     /// A column makes the rows that show and one on either side, whatever the number of its items, and a row takes the item of the
     /// position it comes to: its text, its name, and its place (design §3.4, "行を使い回す列").
     /// </summary>
