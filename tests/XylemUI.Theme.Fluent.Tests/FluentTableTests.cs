@@ -230,22 +230,25 @@ public sealed class FluentTableTests
     }
 
     /// <summary>
-    /// The grid lines are a line of 1 below each row and at the end of each cell but the last column's; Horizontal keeps the rows'
-    /// alone, Vertical the cells' alone, and None neither; the headers' lines between them show in every case; without a frame, the
-    /// last column's and the last header's lines show too.
+    /// The grid lines are a line of 1 below each row and at the end of each cell; Horizontal keeps the rows' alone, Vertical the
+    /// cells' alone, and None neither; the headers' lines between them show in every case. In a frame, the last column's and the
+    /// last header's lines, and the line below the row whose end meets the frame's bottom, are left out while they meet the frame,
+    /// as WinUI's (the owner's decision in Issue #1095's comment 7994914944): they keep their width of 1 with no color. Without a frame they show.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The table, light, with each value of the grid lines, and with All and no frame.
+    /// - The table, light, with each value of the grid lines, and with All and no frame. Its 3 columns of 100 end 2 past the
+    ///   frame's inside, 298 wide, and no row's end meets the box's bottom at the start.
     ///
     /// Steps:
-    /// - Settle; read r0's bottom border, the border of r0's first and last cells, the frame's border, and whether the first and
-    ///   last headers' separators show; scroll to the end; read the last row r49's bottom border.
+    /// - Settle; read r0's bottom border, the border of r0's first and last cells and the last cell's color, the frame's border, r0's
+    ///   bottom color, and whether the first and last headers' separators show. Scroll to the end down and across; read the last row
+    ///   r49's bottom border and its color, r49's last cell's color, and whether the last header's separator shows.
     ///
     /// Expected:
-    /// - All: 1; 1 and 0; the headers' 1st shown, the last not. Horizontal: 1; none on the cells. Vertical: 0; 1 and 0. None: 0;
-    ///   none on the cells. Borderless: the frame 0; 1 and 1; both separators shown. The last row's bottom border as r0's: XylemUI
-    ///   draws the last row's line too (a proposal of the design).
+    /// - All: 1; 1 and 1, the line's color; r0's the line's color; both separators shown. Horizontal: 1; none on the cells.
+    ///   Vertical: 0; 1 and 1. None: 0; none on the cells. Borderless: the frame 0. At the end: r49's border as r0's; in a frame,
+    ///   no color on r49's line and on its last cell's, and the last separator hidden; without one, the line's color and shown.
     /// </remarks>
     /// <param name="lines">The grid lines.</param>
     /// <param name="borderless">Whether the table has no frame.</param>
@@ -256,21 +259,43 @@ public sealed class FluentTableTests
     [InlineData(TableGridLines.Vertical, false)]
     [InlineData(TableGridLines.None, false)]
     [InlineData(TableGridLines.All, true)]
-    public async Task GridLines_DrawTheRowsAndTheCellsLines(TableGridLines lines, bool borderless)
+    public async Task GridLines_DrawTheRowsAndTheCellsLines_LeavingOutThoseOnTheFrame(TableGridLines lines, bool borderless)
     {
         await using Scene scene = await Scene.StartAsync(ThemeVariant.Light, style: new TableStyle { GridLines = lines, Borderless = borderless });
+        Paint? line = scene.Colors.ColorNeutralStroke2;
+        Paint? none = default(Color);
         bool across = lines is TableGridLines.All or TableGridLines.Horizontal;
         bool down = lines is TableGridLines.All or TableGridLines.Vertical;
         NodeHandle first = scene.CellOf("r0", 0);
         NodeHandle last = scene.CellOf("r0", 2);
 
         Assert.Equal(across ? 1f : 0f, scene.Widths(scene.RowOf("r0").Root).Bottom);
-        Assert.Equal((down ? 1f : 0f, down && borderless ? 1f : 0f), (scene.Widths(first).Right, scene.Widths(last).Right));
+        Assert.Equal((down ? 1f : 0f, down ? 1f : 0f), (scene.Widths(first).Right, scene.Widths(last).Right));
         Assert.Equal(borderless ? 0f : 1f, scene.Widths(scene.Frame.Node).Left);
-        Assert.Equal((true, borderless), (scene.Shown(scene.HeaderOf(0).Separator), scene.Shown(scene.HeaderOf(2).Separator)));
-        scene.Scroll.ScrollTo(new Vector2(0, 10_000));
+        Assert.Equal((true, true), (scene.Shown(scene.HeaderOf(0).Separator), scene.Shown(scene.HeaderOf(2).Separator)));
+        if (down)
+        {
+            Assert.Equal(line, scene.Visual(last).BorderPaint);
+        }
+
+        if (across)
+        {
+            Assert.Equal(line, scene.Visual(scene.RowOf("r0").Root).BorderPaint);
+        }
+
+        scene.Scroll.ScrollTo(new Vector2(10_000, 10_000));
         _ = scene.App.PumpAndSettle();
         Assert.Equal(across ? 1f : 0f, scene.Widths(scene.RowOf("r49").Root).Bottom);
+        Assert.Equal(borderless, scene.Shown(scene.HeaderOf(2).Separator));
+        if (across)
+        {
+            Assert.Equal(borderless ? line : none, scene.Visual(scene.RowOf("r49").Root).BorderPaint);
+        }
+
+        if (down)
+        {
+            Assert.Equal(borderless ? line : none, scene.Visual(scene.CellOf("r49", 2)).BorderPaint);
+        }
     }
 
     /// <summary>
