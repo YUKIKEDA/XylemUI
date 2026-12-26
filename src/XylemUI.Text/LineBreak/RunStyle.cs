@@ -10,7 +10,9 @@ namespace XylemUI.Text.LineBreak;
 /// <param name="Language">The language.</param>
 /// <param name="LetterSpacing">Logical pixels added to the advance of each cluster.</param>
 /// <param name="Features">The OpenType features; <see langword="null"/> for the font's defaults.</param>
-internal readonly record struct RunStyle(float Size, TextLanguage Language, float LetterSpacing, FontFeatures? Features)
+/// <param name="TrimPunctuation">Whether the spaces of punctuation marks that follow each other are trimmed (design §4.14, the
+/// leaf's <c>TextSpacing.TrimPunctuation</c>).</param>
+internal readonly record struct RunStyle(float Size, TextLanguage Language, float LetterSpacing, FontFeatures? Features, bool TrimPunctuation = false)
 {
     /// <inheritdoc/>
     public override string ToString()

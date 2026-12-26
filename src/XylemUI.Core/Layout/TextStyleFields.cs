@@ -2,11 +2,11 @@ namespace XylemUI;
 
 /// <summary>
 /// The fields of a text style that a container gives the text leaves below it, one bit each (design §3.2, "The text style a
-/// container gives"): the four of the font, the size, the line height, the alignment of the lines (design §4.12), and the trimming
-/// (design §4.13). The color and the language are not among them.
+/// container gives"): the four of the font, the size, the line height, the alignment of the lines (design §4.12), the trimming
+/// (design §4.13), and the spacing of punctuation (design §4.14). The color and the language are not among them.
 /// </summary>
 [Flags]
-internal enum TextStyleFields : byte
+internal enum TextStyleFields : ushort
 {
     /// <summary>
     /// No field.
@@ -55,7 +55,12 @@ internal enum TextStyleFields : byte
     Trimming = 1 << 7,
 
     /// <summary>
+    /// The spacing of punctuation (design §4.14), which the text is shaped with: a new value shapes it again.
+    /// </summary>
+    Spacing = 1 << 8,
+
+    /// <summary>
     /// Every field.
     /// </summary>
-    All = Family | Weight | Slant | Stretch | Size | LineHeight | Alignment | Trimming,
+    All = Family | Weight | Slant | Stretch | Size | LineHeight | Alignment | Trimming | Spacing,
 }

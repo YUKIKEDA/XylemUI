@@ -822,6 +822,30 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Sets how the spaces around Japanese punctuation are set (design §4.14): a text node's own, or, on another node, the spacing
+    /// the text nodes below it take where neither they nor a nearer node set one; <see cref="global::XylemUI.TextSpacing.Default"/>
+    /// where none does. The value is one whole: <see cref="global::XylemUI.TextSpacing.None"/> turns every adjustment off. A new
+    /// value shapes the text nodes again; the same value again changes nothing.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="value">The adjustments that are on.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> has a bit that is not a value of
+    /// <see cref="global::XylemUI.TextSpacing"/>.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element TextSpacing(this Element element, global::XylemUI.TextSpacing value)
+    {
+        UiThread.VerifyAccess();
+        if ((value & ~global::XylemUI.TextSpacing.TrimPunctuation) != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), value, "The spacing is a combination of the values of TextSpacing.");
+        }
+
+        return WriteTextStyle(element, new InheritedTextStyle { Fields = TextStyleFields.Spacing, Spacing = value });
+    }
+
+    /// <summary>
     /// Sets how a text node that does not fit its content box is cut with an ellipsis, "…" (design §4.13): a text node's own, or, on
     /// another node, the trimming the text nodes below it take where neither they nor a nearer node set one; none, on one line, where
     /// none does. The trimming and the most lines are one value, which is inherited whole. A trimmed text node shows at most

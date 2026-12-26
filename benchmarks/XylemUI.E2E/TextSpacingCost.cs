@@ -1,0 +1,88 @@
+using System.Diagnostics;
+using XylemUI.Platform.Windows;
+using XylemUI.Text;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+
+namespace XylemUI.E2E;
+
+// The cost of trimming the punctuation of text leaves (row T22, design §4.14, "払う時間と割り当て"), with no window: the tree of
+// resize-text (a root column, 100 rows of 100 text leaves that shrink with their row and wrap), in one Windows font, of a text with
+// or without full-width punctuation. The leaves take the default spacing (they trim; before row T22, nothing trims), so the file
+// builds and runs unchanged on a commit before the row: its figures are the "before" of the same scene.
+//
+// - first_layout_ms: the first layout pass (each leaf shaped and broken).
+// - resize_hit_ms and resize_miss_ms: layouts again at two alternating sizes (cache hits) and at a new width each time (misses),
+//   as resize-text times them.
+// - resize_bytes: the bytes allocated by the hit and the miss passes, after their warm-up.
+//
+// "text-spacing <noto|meiryo> <plain|punct>" runs one case in a process of its own. Noto Sans JP has the halt feature; Meiryo
+// does not.
+internal static class TextSpacingCost
+{
+    private const string Plain = "日本語のテキスト";
+    private const string Punctuated = "「日本語」、テキスト。";
+    private const int Samples = 51;
+    private const int Warmup = 5;
+
+    public static int Run(string? font, string? text)
+    {
+        string family = font == "meiryo" ? "Meiryo" : "Noto Sans JP";
+        string word = text == "punct" ? Punctuated : Plain;
+        UiThread.Initialize();
+        using var report = new Report("text-spacing");
+        using var provider = new DirectWriteFontProvider();
+        using var context = new TextContext(provider);
+        var style = new TextStyle(FontRequest.Default with { Family = family }, 14, TextLanguage.FromTag("ja"), float.NaN);
+
+        // The clock's first read runs Stopwatch's static constructor: before any counted window (.cursor/rules/bench.mdc).
+        _ = Stopwatch.GetTimestamp();
+        var tree = new UiTree(context);
+        NodeHandle root = tree.CreateNode(new LayoutStyle { Algorithm = LayoutAlgorithm.Flex.Column });
+        for (int r = 0; r < 100; r++)
+        {
+            NodeHandle row = tree.CreateNode(new LayoutStyle { Algorithm = LayoutAlgorithm.Flex.Row });
+            tree.AppendChild(root, row);
+            for (int c = 0; c < 100; c++)
+            {
+                NodeHandle leaf = tree.CreateTextNode(new LayoutStyle { FlexShrink = 1 }, style);
+                tree.SetText(leaf, word);
+                tree.AppendChild(row, leaf);
+            }
+        }
+
+        long start = Stopwatch.GetTimestamp();
+        Invalidation.NotifyWindowResized(tree, root, new Size(1_600, 2_000));
+        LayoutEngine.RunLayoutPass(tree);
+        report.Number("first_layout_ms", Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+
+        long bytes = 0;
+        report.Series("resize_hit_ms", Resize(tree, root, i => i % 2 == 0 ? 1_600 : 1_200, ref bytes));
+        report.Series("resize_miss_ms", Resize(tree, root, i => 1_700 - i, ref bytes));
+        report.Number("resize_bytes", bytes);
+        report.Text("family", family);
+        report.Text("text", word);
+        GC.KeepAlive(tree);
+        return 0;
+    }
+
+    private static List<double> Resize(UiTree tree, NodeHandle root, Func<int, float> width, ref long bytes)
+    {
+        var times = new List<double>(Samples);
+        for (int i = 0; i < Samples + Warmup; i++)
+        {
+            var size = new Size(width(i), i % 2 == 0 ? 2_000 : 1_800);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long start = Stopwatch.GetTimestamp();
+            Invalidation.NotifyWindowResized(tree, root, size);
+            LayoutEngine.RunLayoutPass(tree);
+            double ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            if (i >= Warmup)
+            {
+                times.Add(ms);
+                bytes += GC.GetAllocatedBytesForCurrentThread() - before;
+            }
+        }
+
+        return times;
+    }
+}

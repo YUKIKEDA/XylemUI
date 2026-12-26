@@ -23,7 +23,11 @@ internal sealed class TextLeaf
     private const int TrimmingShift = 5;
     private const int TrimmingBits = 0b11 << TrimmingShift;
     private const int OwnTrimmingBit = 1 << 7;
+
+    // The spacing of punctuation in the low bits, and whether the leaf set it itself (design §4.14), in the byte after _placement.
+    private const int OwnSpacingBit = 1 << 7;
     private byte _placement;
+    private byte _spacing = (byte)TextSpacing.Default;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TextLeaf"/> class, with no text.
@@ -178,6 +182,38 @@ internal sealed class TextLeaf
         }
 
         LineBreaks?.Drop();
+        return true;
+    }
+
+    /// <summary>
+    /// Gets the spacing of punctuation the text is shaped with (design §4.14).
+    /// </summary>
+    public TextSpacing Spacing => (TextSpacing)(_spacing & ~OwnSpacingBit);
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the leaf set its spacing of punctuation itself, which its ancestors do not change.
+    /// </summary>
+    public bool OwnSpacing
+    {
+        get => (_spacing & OwnSpacingBit) != 0;
+        set => _spacing = value ? (byte)(_spacing | OwnSpacingBit) : (byte)(_spacing & ~OwnSpacingBit);
+    }
+
+    /// <summary>
+    /// Replaces the spacing of punctuation. When it changes, the text shaped once and the lines are dropped: the spacing is part of
+    /// the shaping (design §4.14, "公開の口").
+    /// </summary>
+    /// <param name="spacing">The spacing.</param>
+    /// <returns><see langword="true"/> when it changed.</returns>
+    public bool SetSpacing(TextSpacing spacing)
+    {
+        if (spacing == Spacing)
+        {
+            return false;
+        }
+
+        _spacing = (byte)((_spacing & OwnSpacingBit) | (int)spacing);
+        DropCaches();
         return true;
     }
 
