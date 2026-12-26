@@ -79,7 +79,9 @@ internal interface IFileDialogHost
 /// the open dialog when the window closes. The window core provides it under <see cref="FileDialogs.Current"/>.
 /// </summary>
 /// <param name="host">What shows a dialog: the Win32 window's, or the headless app's recorder.</param>
-internal sealed class FileDialogQueue(IFileDialogHost host) : IFileDialogs, IDisposable
+/// <param name="opening">Called before each dialog opens; <see langword="null"/> for nothing.</param>
+/// <param name="closed">Called on the UI thread after each dialog closed, or failed; <see langword="null"/> for nothing.</param>
+internal sealed class FileDialogQueue(IFileDialogHost host, Action? opening = null, Action? closed = null) : IFileDialogs, IDisposable
 {
     private readonly CancellationTokenSource _windowClosed = new();
     private bool _closed;
@@ -270,7 +272,16 @@ internal sealed class FileDialogQueue(IFileDialogHost host) : IFileDialogs, IDis
             cancellationToken.ThrowIfCancellationRequested();
             shown = true;
             using var close = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _windowClosed.Token);
-            string[]? paths = await host.ShowAsync(request, close.Token);
+            opening?.Invoke();
+            string[]? paths;
+            try
+            {
+                paths = await host.ShowAsync(request, close.Token);
+            }
+            finally
+            {
+                closed?.Invoke();
+            }
 
             // A dialog closed by the token ends the call as cancelled; one closed by the window, or chosen from before the dialog saw
             // the token, does not.

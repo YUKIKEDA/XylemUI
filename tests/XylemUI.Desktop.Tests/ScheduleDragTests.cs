@@ -491,7 +491,8 @@ public sealed class ScheduleDragTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - a on Monday 2000-01-03, 9:00 to 11:00, and b a week later at the same time.
+    /// - a on Monday 2000-01-03, 9:00 to 11:00, and b a week later at the same time; the app gives no content of its own, so that boxes
+    ///   are taken over.
     ///
     /// Steps:
     /// - Drag a to 5 pixels inside the right edge, or to 40 pixels outside the left one.
@@ -573,6 +574,75 @@ public sealed class ScheduleDragTests
 
         Assert.Equal((Monday, Monday, 1), (left, scene.Date.Peek(), during));
         Assert.Empty(scene.Changes);
+    }
+
+    /// <summary>
+    /// The box whose edge the mouse is over, which shows the resize cursor, goes with its appointment when other days show.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - a on Monday 2000-01-03, 9:00 to 11:00, and b a week later at the same time; the app gives no content of its own, so that boxes
+    ///   are taken over.
+    ///
+    /// Steps:
+    /// - Move the mouse to a's lower edge and show the next week.
+    ///
+    /// Expected:
+    /// - b has another node than a had, and no cursor of its own.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoveredBox_IsNotTakenByTheNextWeek()
+    {
+        await using ScheduleScene scene = await ScheduleScene.StartAsync([At("a", 9, 11), At("b", 9, 11, 7)], Reused);
+        Handle<UiNode> a = scene.Box("a").Node;
+        (int x, int y) = scene.Middle("a");
+        scene.App.Pointer.Move(x, y + 46);
+        Assert.Equal(CursorKind.ResizeNS, scene.Cursor());
+        scene.Date.Set(Monday.AddDays(7));
+        _ = scene.App.PumpAndSettle();
+        Handle<UiNode> b = scene.Box("b").Node;
+        Assert.NotEqual(a, b);
+        Assert.Null(scene.App.Tree.Nodes.GetRef(b).Input?.Cursor);
+    }
+
+    /// <summary>
+    /// Every box of a dragged appointment, also one that is not under the pointer, goes with it when the drag shows other days.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - a from Monday 2000-01-03, 22:00, to Tuesday, 20:00, which has a box on each day, and b a week after that Monday, 9:00 to 11:00;
+    ///   the app gives no content of its own, so that boxes are taken over.
+    ///
+    /// Steps:
+    /// - Drag a by its box of Tuesday to the right edge and hold for a second, which shows the next week.
+    ///
+    /// Expected:
+    /// - b has another node than a's box of Monday had, at the full opacity.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DraggedBoxes_AreNotTakenByTheNextWeek()
+    {
+        await using ScheduleScene scene = await ScheduleScene.StartAsync([At("a", 22, 44), At("b", 9, 11, 7)], Reused);
+        Element[] boxes =
+        [
+            .. scene
+                .App.FindByRole(SemanticsRole.ListItem)
+                .Where(e => scene.App.AccessibilityOf(e).Name!.StartsWith("a, ", StringComparison.Ordinal))
+                .OrderBy(e => scene.App.Tree.WindowBoxOf(e.Node).X),
+        ];
+        Rect tuesday = scene.App.Tree.WindowBoxOf(boxes[1].Node);
+        (int x, int y) = ((int)(tuesday.X + (tuesday.Width / 2)), (int)(tuesday.Y + (tuesday.Height / 2)));
+        scene.App.Pointer.Move(x, y);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move(759, y);
+        scene.App.Pump(TimeSpan.FromSeconds(1));
+        scene.App.Pump(TimeSpan.Zero);
+        Assert.Equal(Monday.AddDays(7), scene.Date.Peek());
+        Assert.NotEqual(boxes[0].Node, scene.Box("b").Node);
+        Assert.Equal(1, scene.OpacityOf("b"));
+        _ = scene.App.Keyboard.Press(Key.Escape);
     }
 
     /// <summary>
@@ -724,4 +794,7 @@ public sealed class ScheduleDragTests
         _ = PerformanceAssert.DoesNotAllocate(200, Come, _ => scene.App.Pump(TimeSpan.FromMilliseconds(16)));
         scene.App.Pointer.Up();
     }
+
+    // Without a content of the app's own, a box goes to the next appointment.
+    private static ScheduleOptions<string> Reused(ScheduleOptions<string> options) => options with { Appointment = null };
 }

@@ -89,7 +89,7 @@ public static partial class Primitive
         public Element Build(ListBoxState<T, TKey> rows, Func<Element> makeBody, Func<int, int, AccessibilityInfo> info, Func<int> rowCount)
         {
             _rows = rows;
-            _cells = new VirtualColumns(rows.List);
+            _cells = new VirtualColumns(rows.List) { FrozenCount = _options.FrozenCount };
             _strings = PrimitiveStrings.Use();
             _ = Effect.Create(() => _columnList = _columns.Get());
             if (_options.Cell is not null || _options.HeaderCell is not null || MarksLast)

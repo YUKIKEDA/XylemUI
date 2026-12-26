@@ -21,6 +21,7 @@ internal sealed class CellsHost
     private int[] _nextColumns = [];
     private int _count;
     private IndexRange _range;
+    private int _frozen;
     private int _kept;
 
     // The two windows a range's change takes in turn, so that a change makes no window: the For's computation sees another object
@@ -75,12 +76,46 @@ internal sealed class CellsHost
     /// </summary>
     /// <param name="cell">The cell's place among the row's cells.</param>
     /// <returns>Whether the cell is kept outside the range.</returns>
-    internal bool IsKeptAt(int cell) => cell < _count && !In(_range, _columns[cell]);
+    internal bool IsKeptAt(int cell) => cell < _count && !InWindow(_columns[cell]);
 
     /// <summary>
-    /// Returns the columns' items of the cells to make: those of the range that are among the items, and those of the columns outside
-    /// the range whose cell the row holds now (design §3.4, "2 軸の仮想化の残り"), in the columns' order. A change of the cells' columns
-    /// changes what the cells measure, which the columns are told of.
+    /// Gets or sets where the row's columns start in its border box, its left padding and border, which its last layout wrote.
+    /// </summary>
+    internal float ContentLeft { get; set; }
+
+    /// <summary>
+    /// Gets the number of the row's cells that are frozen now, its first ones (design §3.4, "先頭の列の固定").
+    /// </summary>
+    internal int FrozenCells => _frozen;
+
+    /// <summary>
+    /// Returns how far the draw moves a child of the row across: the frozen columns' shift for one of its frozen cells, else 0.
+    /// </summary>
+    /// <param name="child">The child.</param>
+    /// <returns>The shift, in logical pixels.</returns>
+    internal float ShiftOf(NodeHandle child)
+    {
+        if (_frozen == 0 || !Tree.Nodes.IsAlive(Node))
+        {
+            return 0;
+        }
+
+        NodeHandle cell = Tree.Nodes.GetRef(Node).FirstChild;
+        for (int k = 0; k < _frozen && !cell.IsNone; k++, cell = Tree.Nodes.GetRef(cell).NextSibling)
+        {
+            if (cell == child)
+            {
+                return Columns.FrozenShift;
+            }
+        }
+
+        return 0;
+    }
+
+    /// <summary>
+    /// Returns the columns' items of the cells to make: those of the frozen columns and of the range that are among the items, and
+    /// those of the columns outside the range whose cell the row holds now (design §3.4, "2 軸の仮想化の残り"), in the columns' order. A
+    /// change of the cells' columns changes what the cells measure, which the columns are told of.
     /// </summary>
     /// <typeparam name="T">The type of a column's item.</typeparam>
     /// <typeparam name="TKey">The type of a column's key.</typeparam>
@@ -95,40 +130,35 @@ internal sealed class CellsHost
         int end = Math.Min(range.End, items.Count);
         int start = Math.Min(range.Start, end);
         var made = new IndexRange(start, end);
+        int frozen = Math.Min(Columns.Frozen.Get(), items.Count);
 
         // The cells the row holds now are the For's children, one for each item of the last window, in its order.
         CellWindow<T>? last = _window as CellWindow<T>;
         int count = 0;
         int kept = 0;
         NodeHandle child = last is null ? default : Tree.Nodes.GetRef(Node).FirstChild;
-        int column = start;
+
+        // The columns made go from the frozen ones to the range's.
+        int column = frozen > 0 ? 0 : start;
         for (int k = 0; last is not null && k < _count && !child.IsNone; k++, child = Tree.Nodes.GetRef(child).NextSibling)
         {
             // A cell whose column stays in the range of the same items stays without a look at what holds it.
-            if (ReferenceEquals(last.Items, items) && In(made, _columns[k]))
+            if (ReferenceEquals(last.Items, items) && (_columns[k] < frozen || In(made, _columns[k])))
             {
                 continue;
             }
 
-            if (Held(child) && IndexOf(items, last.ItemAt(k), _columns[k], key) is int index && !In(made, index))
+            if (Held(child) && IndexOf(items, last.ItemAt(k), _columns[k], key) is int index && index >= frozen && !In(made, index))
             {
                 // A held cell outside the range takes its place among the range's columns, in the columns' order.
-                while (column < end && column < index)
-                {
-                    Add(ref count, column++);
-                }
-
+                AddUpTo(ref count, ref column, index, frozen, start, end);
                 Add(ref count, index);
                 kept++;
             }
         }
 
-        while (column < end)
-        {
-            Add(ref count, column++);
-        }
-
-        if (count != _count || made != _range || !_nextColumns.AsSpan(0, count).SequenceEqual(_columns.AsSpan(0, count)))
+        AddUpTo(ref count, ref column, int.MaxValue, frozen, start, end);
+        if (count != _count || made != _range || frozen != _frozen || !_nextColumns.AsSpan(0, count).SequenceEqual(_columns.AsSpan(0, count)))
         {
             Columns.Measured();
         }
@@ -136,6 +166,7 @@ internal sealed class CellsHost
         (_columns, _nextColumns) = (_nextColumns, _columns);
         _count = count;
         _range = made;
+        _frozen = frozen;
         if ((kept > 0) != (_kept > 0))
         {
             Columns.Keeps(this, kept > 0);
@@ -167,11 +198,29 @@ internal sealed class CellsHost
         NodeHandle child = Tree.Nodes.GetRef(Node).FirstChild;
         for (int k = 0; k < _count && !child.IsNone; k++, child = Tree.Nodes.GetRef(child).NextSibling)
         {
-            if (!In(_range, _columns[k]) && !Held(child))
+            if (!InWindow(_columns[k]) && !Held(child))
             {
                 _keptVersion.Set(_keptVersion.Peek() + 1);
                 return;
             }
+        }
+    }
+
+    /// <summary>
+    /// Marks the row's first cells for the accessibility tree, which takes their boxes again: the frozen cells moved.
+    /// </summary>
+    /// <param name="count">The number of cells.</param>
+    internal void MarkFirstCells(int count)
+    {
+        if (!Tree.Nodes.IsAlive(Node))
+        {
+            return;
+        }
+
+        NodeHandle cell = Tree.Nodes.GetRef(Node).FirstChild;
+        for (int k = 0; k < count && !cell.IsNone; k++, cell = Tree.Nodes.GetRef(cell).NextSibling)
+        {
+            Tree.MarkAccessibilitySelf(cell);
         }
     }
 
@@ -242,6 +291,8 @@ internal sealed class CellsHost
 
     private static bool In(IndexRange range, int column) => column >= range.Start && column < range.End;
 
+    private bool InWindow(int column) => column < _frozen || In(_range, column);
+
     // Where a cell's item is among the columns' items now: at its column when the item there has the same key, as after a scroll;
     // else found by its key, as after a change of the columns. Null when the column left the items.
     private static int? IndexOf<T, TKey>(IReadOnlyList<T> items, T item, int column, Func<T, TKey> key)
@@ -270,6 +321,19 @@ internal sealed class CellsHost
     {
         NodeHandle focused = Tree.Focus.Focused;
         return (Tree.Nodes.IsAlive(focused) && Tree.IsInSubtree(focused, cell)) || Tree.HoldsPointer?.Invoke(cell) == true || Tree.KeepsAlive(cell);
+    }
+
+    // Adds the columns made before a limit: the frozen ones, then the range's from its start.
+    private void AddUpTo(ref int count, ref int column, int limit, int frozen, int start, int end)
+    {
+        while ((column < frozen || column < end) && column < limit)
+        {
+            Add(ref count, column++);
+            if (column == frozen && column < start)
+            {
+                column = start;
+            }
+        }
     }
 
     private void Add(ref int count, int column)

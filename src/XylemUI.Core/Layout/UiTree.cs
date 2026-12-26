@@ -160,6 +160,11 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Gets the core of the window the tree is of; <see langword="null"/> for a tree without a window.
+    /// </summary>
+    internal WindowCore? Window { get; init; }
+
+    /// <summary>
     /// Gets or sets the window's own root, which every route of a key or an action ends at, known before the root function runs, when
     /// <see cref="Root"/> is not set yet; none for a tree without a window. A part of the whole window handles its action there
     /// wherever the focus is: the command palette's <c>palette::Toggle</c> (design §13.1, "The command palette").
@@ -1570,10 +1575,16 @@ internal sealed partial class UiTree
         _virtualHosts.Count > 0 && _virtualHosts.TryGetValue(node, out IVirtualHost? host) ? host : null;
 
     /// <summary>
+    /// Gets a value indicating whether the tree has a virtualized list.
+    /// </summary>
+    internal bool HasVirtualHosts => _virtualHosts.Count > 0;
+
+    /// <summary>
     /// Returns how far the draw stage moves a node from its place in its parent: a virtualized list's row that stays at the viewport's
     /// start (<see cref="IVirtualHost.StuckShift"/>) is moved along the list's axis; a pinned child of a scroll container
     /// (<see cref="LayoutStyle.Pinned"/>) by the container's scroll position, which cancels the translation of the container's
-    /// children; any other node is not.
+    /// children; a frozen column's cell of a row (<see cref="VirtualColumns.FrozenCount"/>) across by the list's position across, which
+    /// keeps it at the viewport's start; any other node is not.
     /// </summary>
     /// <param name="node">A live node.</param>
     /// <returns>The distance, in logical pixels.</returns>
@@ -1584,6 +1595,11 @@ internal sealed partial class UiTree
         if (n.Layout.Style.Pinned && !parent.IsNone && Nodes.GetRef(parent).Layout.Style.IsScrollContainer)
         {
             return ScrollOffsetOf(parent);
+        }
+
+        if (!parent.IsNone && Nodes.GetRef(parent).Layout.Style.Algorithm is LayoutAlgorithm.Cells { Host: { FrozenCells: > 0 } cells })
+        {
+            return new Vector2(cells.ShiftOf(node), 0);
         }
 
         if (parent.IsNone || VirtualHostOf(parent) is not { StickyCount: > 0 } host)
