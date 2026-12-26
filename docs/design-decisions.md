@@ -3343,6 +3343,18 @@ Rejected（作り手の案。採った形は、設計書 §12.6 の作り手の�
   - ループの 1 周を測る: 大きさを変える間やドラッグの間は OS の輪が回り、1 周が終わらない。OS を待つ時間も入る
   - 道具の命令も アプリの仕事として残す: `tree` を呼ぶたびに、アプリが遅いように見える
 
+Decision（描き直した理由と、部品を作ったコードの行、行 DT3。2026-12-25 と 2026-12-26 にオーナーが推奨の案を選んで決定。記録は [Issue #1899](https://github.com/YUKIKEDA/XylemUI/issues/1899) のコメントで、設計書 §12.6 の各項からたどれる）:
+  理由は、書き換えたコードの 1 行を 1 件にまとめる。端末は今のフォルダーからの場所を書く。AI の道具は、始めと終わりを別に頼む。止め忘れた記録は 5 分で止まる。
+  窓全体の描き直しには、原因の名前（`fonts`、`device`）を出す。部品を作ったコードの行は、開発用のビルドの時に入れる。
+
+Rejected（オーナーが選ばなかった案）:
+  - 描き直した部品 1 つを 1 件にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8068485063)）: 1 行の書き換えで 200 個が変わると、同じ理由が 200 回並ぶ
+  - 端末でも、いつも完全なパスを書く（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8068485560)）: 行が長くなり、読みにくい
+  - AI の道具で、記録を秒数で頼む（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8068486374)）: 待つ間、AI は同じ呼び出しの中で操作を送れない
+  - 頼まれるまで記録を止めない（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8082268191)）: 止め忘れると、アプリが遅いままになる
+  - 窓全体の描き直しを、どれも `(window)` と出す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8084160989)）: フォントの変化か、GPU デバイスの作り直しかが分からない
+  - 部品を作ったコードの行を、動いている時にスタックから調べる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8082085244)）: 10,002 個の部品を作る時間が 13〜43 ms から 369〜1,019 ms になった
+
 ## デザインシステム / Gallery
 
 Decision:
