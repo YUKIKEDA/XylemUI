@@ -155,9 +155,11 @@ public readonly record struct PaintStyle
     /// </summary>
     public Visibility? Visibility
     {
-        get => (_set & HasVisibility) == 0 ? null : (_set & VisibilityHidden) != 0 ? XylemUI.Visibility.Hidden : XylemUI.Visibility.Visible;
+        get => (_set & HasVisibility) != 0 ? Shown : null;
         init => _set = Mark(Mark(_set, HasVisibility, value.HasValue), VisibilityHidden, value == XylemUI.Visibility.Hidden);
     }
+
+    private Visibility Shown => (_set & VisibilityHidden) != 0 ? XylemUI.Visibility.Hidden : XylemUI.Visibility.Visible;
 
     private Color? RingInside => (_set & HasRingInside) != 0 ? Unpack(_ringInside) : null;
 
