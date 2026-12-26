@@ -63,6 +63,7 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
     private bool _rightToLeft;
     private bool _hidden;
     private Rect _box;
+    private int _looks;
 
     /// <summary>
     /// Gets the container's node, whose children are the run nodes.
@@ -144,6 +145,46 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
     }
 
     /// <summary>
+    /// Builds the runs that differ from those built last from a field's lines, and keeps a copy of their text.
+    /// </summary>
+    /// <param name="lines">The lines, after a step.</param>
+    /// <returns>Whether runs were built.</returns>
+    public bool Build(ITextRunLines lines)
+    {
+        ReadOnlySpan<char> text = lines.Text;
+        (int start, int end, int replacedEnd) = (0, text.Length, Math.Max(_length, 0));
+        if (_length > 0 && !text.IsEmpty && _looks == lines.Looks)
+        {
+            if (lines.Step is { } step)
+            {
+                (start, end, replacedEnd) = step;
+            }
+            else
+            {
+                ReadOnlySpan<char> was = _text.AsSpan(0, _length);
+                int same = text.CommonPrefixLength(was);
+                if (same == text.Length && same == _length)
+                {
+                    return false;
+                }
+
+                (start, end) = Paragraphs(text, was, same, Math.Min(SameAtTheEnd(text, was), Math.Min(text.Length, was.Length) - same));
+                replacedEnd = _length - (text.Length - end);
+            }
+        }
+        else if (_length == 0 && text.IsEmpty && _looks == lines.Looks)
+        {
+            return false;
+        }
+
+        Builder.Build(text, lines.Starts, start, end, replacedEnd, lines.LineHeight);
+        Keep(text, ref _text);
+        _length = text.Length;
+        _looks = lines.Looks;
+        return true;
+    }
+
+    /// <summary>
     /// Returns the place in the shown text of a character of a run node.
     /// </summary>
     /// <param name="run">The run node's id.</param>
@@ -214,7 +255,12 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
             rest = Math.Min(rest, after + (shapedAlike ? Math.Min(font.Length, old.Length) : 0));
         }
 
-        rest = Math.Min(rest, Math.Min(text.Length, was.Length) - same);
+        return Paragraphs(text, was, same, Math.Min(rest, Math.Min(text.Length, was.Length) - same));
+    }
+
+    // The paragraphs around the part of a text between the characters the same as before at its start and at its end.
+    private static (int Start, int End) Paragraphs(ReadOnlySpan<char> text, ReadOnlySpan<char> was, int same, int rest)
+    {
         int end = text.Length - rest;
         int feed = text[end..].IndexOf('\n');
         int start = text[..same].LastIndexOf('\n') + 1;

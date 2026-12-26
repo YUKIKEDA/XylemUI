@@ -18,6 +18,8 @@ namespace XylemUI.E2E;
 // - scroll3_: a scroll by 3 lines, so that 3 lines come in; scroll_page_: by 40 lines, so that all are new.
 // - paint_: the same lines drawn again.
 // *_us is the whole of a sample; *_input_us_p50 the delivery of its input; *_bytes the bytes it allocates on this thread, the median.
+// With --a11y the tree for assistive technology is active, and each frame makes the update AccessKit takes, freed at once: no
+// adapter and no client. *_nodes is the number of nodes of the last sample's update.
 // make_ms is the time from the text to the first frame; read_ms from there until the tokenizer has read all lines.
 internal static class CodeFieldCost
 {
@@ -38,17 +40,18 @@ internal static class CodeFieldCost
         "    }",
     ];
 
-    public static int Run(int lines)
+    public static int Run(int lines, bool a11y)
     {
         UiThread.Initialize();
         using var report = new Report("code-field");
         report.Number("lines", lines);
+        report.Number("a11y", a11y ? 1 : 0);
         SynchronizationContext? previous = SynchronizationContext.Current;
         var posts = new Posts();
         SynchronizationContext.SetSynchronizationContext(posts);
         try
         {
-            using var scene = new Scene(report, lines, posts);
+            using var scene = new Scene(report, lines, posts, a11y);
             Measure(report, "type", _ => scene.Type("a"), scene.Erase);
             Measure(report, "enter", _ => scene.Press(Key.Enter), scene.Undo);
             Measure(report, "scroll3", i => scene.ScrollTo(i * 3), null);
@@ -60,6 +63,7 @@ internal static class CodeFieldCost
                 List<double> total = new(Samples);
                 List<double> delivered = new(Samples);
                 List<double> bytes = new(Samples);
+                int nodes = 0;
                 for (int i = 0; i < Samples + Warm; i++)
                 {
                     long allocated = GC.GetAllocatedBytesForCurrentThread();
@@ -69,6 +73,7 @@ internal static class CodeFieldCost
                     scene.Frame();
                     long drawn = Stopwatch.GetTimestamp();
                     long made = GC.GetAllocatedBytesForCurrentThread() - allocated;
+                    nodes = scene.UpdateNodes;
                     after?.Invoke();
                     scene.Settle();
                     if (i >= Warm)
@@ -82,6 +87,10 @@ internal static class CodeFieldCost
                 into.Series(name + "_us", total);
                 into.Number(name + "_input_us_p50", Median(delivered));
                 into.Number(name + "_bytes", Median(bytes));
+                if (a11y)
+                {
+                    into.Number(name + "_nodes", nodes);
+                }
             }
         }
         finally
@@ -114,8 +123,9 @@ internal static class CodeFieldCost
         private readonly Posts _posts;
         private readonly Lexer _lexer = new();
         private readonly InputClock _clock = new();
+        private readonly Win32Accessibility? _accessibility;
 
-        public Scene(Report report, int lines, Posts posts)
+        public Scene(Report report, int lines, Posts posts, bool a11y)
         {
             _posts = posts;
             _buffer = new TextBuffer(string.Join('\n', Enumerable.Range(0, lines).Select(static i => Code[i % Code.Length])));
@@ -169,6 +179,12 @@ internal static class CodeFieldCost
                 throw new InvalidOperationException("The code field did not take the focus.");
             }
 
+            if (a11y)
+            {
+                _accessibility = new Win32Accessibility(_tree, AccessKit.TreeUpdateFree);
+                _accessibility.StartIfAsked();
+            }
+
             // The caret goes to the middle by a press on the text scrolled there.
             ScrollTo(lines / 2);
             Settle();
@@ -177,6 +193,8 @@ internal static class CodeFieldCost
             _input.Handle(Pointer(PointerInputKind.Up, PointerButtons.None));
             Settle();
         }
+
+        public int UpdateNodes => _accessibility?.LastUpdateNodes ?? 0;
 
         public void Type(string text) => _ = _input.Handle(new TextInput(text, _clock.Next()));
 
@@ -228,6 +246,7 @@ internal static class CodeFieldCost
 
         public void Dispose()
         {
+            _accessibility?.Dispose();
             Scope.Dispose(_scope);
             _context.Dispose();
             _atlas.Dispose();

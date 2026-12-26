@@ -8,11 +8,17 @@ namespace Todo;
 /// <summary>
 /// The todo list of row V3c (design §2.7, "How it is checked"): a heading with the number of items and of the items left, a field
 /// and the button that add an item of the name typed (row P02b, design §4.9, "Todo"), the buttons that filter the list and reverse
-/// its order, and the items in a scroll view, each a button that marks it done and one that removes it after a dialog asks. The field
-/// has a context menu (row P02d, design §4.9, "The context menu").
+/// its order, and the items in a scroll view, each a button that marks it done and one that removes it after a dialog asks, shown
+/// only while the row is hovered or has the focus within (row G1, design §13.3, "一覧の行の小さなボタン"; TodoMVC's <c>.destroy</c>).
+/// The field has a context menu (row P02d, design §4.9, "The context menu").
 /// </summary>
 public static class TodoApp
 {
+    // The key of the rows' marks, which the remove buttons' looks follow (design §2.13, "状態の間だけ見せる"), and the look that
+    // shows a button.
+    private static readonly StateGroup RowGroup = new();
+    private static readonly PaintStyle Shown = new() { Visibility = Visibility.Visible };
+
     /// <summary>
     /// Gets the background of the buttons, which the tests read and the startup measurement watches for.
     /// </summary>
@@ -44,9 +50,9 @@ public static class TodoApp
     public static string Placeholder => "What needs doing?";
 
     /// <summary>
-    /// Gets the height of the scroll view that holds the items.
+    /// Gets the height of the scroll view that holds the items: with the row of Export and Import, the app fits a window 360 high.
     /// </summary>
-    public static float ListHeight => 200;
+    public static float ListHeight => 160;
 
     /// <summary>
     /// Gets the background of the menu's panel and of the dialog.
@@ -127,6 +133,7 @@ public static class TodoApp
                             Styled(Text((ref text) => text.Write(model.NewestFirst.Get() ? "Newest first" : "Oldest first")), model.Reverse)
                         )
                         .Gap(6),
+                    Row(Styled(Text("Export"), () => _ = ExportAsync(model)), Styled(Text("Import"), () => _ = ImportAsync(model))).Gap(6),
                     Box()
                         .Overflow(Overflow.Visible, Overflow.Scroll)
                         .VirtualFor(model.Shown, item => item.Id, item => ItemRow(model, item))
@@ -202,6 +209,42 @@ public static class TodoApp
             .CornerRadius(8);
 
     // Files dropped from the OS anywhere on the app: an item for each, named after the file (design §7, "Drag and drop").
+    // The text files the two buttons write and read: one item's name on each line.
+    private static readonly FileTypeChoice[] TextFiles = [new("Text", ["*.txt"])];
+
+    // Writes the items' names to a file the user chooses in the OS's save dialog, owned by this window (design §6.0.3). The dialogs
+    // are read before the first await, while the click's handler runs in its scope.
+    private static async Task ExportAsync(TodoModel model)
+    {
+        IFileDialogs dialogs = FileDialogs.Current.Use();
+        string? path = await dialogs.SaveFileAsync(
+            new SaveFileOptions
+            {
+                FileTypeChoices = TextFiles,
+                DefaultFileExtension = ".txt",
+                SuggestedFileName = "todos",
+            }
+        );
+        if (path is not null)
+        {
+            await File.WriteAllLinesAsync(path, model.Items.Get().Select(item => item.Name));
+        }
+    }
+
+    // Adds an item for each line of a text file the user picks in the OS's open dialog.
+    private static async Task ImportAsync(TodoModel model)
+    {
+        IFileDialogs dialogs = FileDialogs.Current.Use();
+        string? path = await dialogs.OpenFileAsync(new OpenFileOptions { FileTypeChoices = TextFiles });
+        if (path is not null)
+        {
+            foreach (string line in await File.ReadAllLinesAsync(path))
+            {
+                _ = model.Add(line);
+            }
+        }
+    }
+
     private static void AddFiles(TodoModel model, DroppedFiles files)
     {
         foreach (string path in files.Paths)
@@ -211,10 +254,11 @@ public static class TodoApp
     }
 
     // An item's row: dragged by its number onto another row, it moves there; dragged out of the window, it is its name as text for
-    // the OS (design §7, "Drag and drop"). The row under the drag is lighter.
+    // the OS (design §7, "Drag and drop"). The row under the drag is lighter. The row is the mark of its remove button's looks.
     private static Element ItemRow(TodoModel model, IReadOnlySignal<TodoItem> item) =>
         Row(ItemButton(model, item), RemoveButton(model, item))
             .Gap(4)
+            .StateGroup(RowGroup)
             .DragSource(
                 () => item.Get().Id,
                 new DragSourceOptions
@@ -247,7 +291,13 @@ public static class TodoApp
             )
             .Foreground(Computed.Create(() => item.Get().Done ? DoneColor : TextColor));
 
-    private static Element RemoveButton(TodoModel model, IReadOnlySignal<TodoItem> item) => Styled(Text("×"), () => model.AskToRemove(item.Get().Id));
+    // The button that removes an item: hidden, it keeps its place, and its row's hover or the focus within the row shows it. Hidden,
+    // it is not hit and is not in the accessibility tree, but stays in the order of Tab, so that the focus that comes to it shows it.
+    private static Element RemoveButton(TodoModel model, IReadOnlySignal<TodoItem> item) =>
+        Styled(Text("×"), () => model.AskToRemove(item.Get().Id))
+            .Visibility(Visibility.Hidden)
+            .GroupHovered(RowGroup, Shown)
+            .GroupFocusWithin(RowGroup, Shown);
 
     // A filter's button: chosen, it has a darker background.
     private static Element FilterButton(TodoModel model, TodoFilter filter, string label) =>

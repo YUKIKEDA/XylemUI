@@ -18,6 +18,8 @@ namespace XylemUI.E2E;
 // windows first, as benchmarks/compare/measure.ps1 does. With --idle, each run then waits 3 s and measures the idle app as the comparison of frameworks does
 // (External.Idle, row M1a): the CPU time of 10 s, then its working set and private bytes (row V3c). --app-args gives the app its
 // arguments, as one string: "app --tree --mica" makes XylemUI.E2E's own app a Mica window (row TB1, design §6.0.2, "測ること" 2).
+// The report names the outputs the marker was seen on (screen_outputs, \\.\DISPLAYn), since DisplayWatch reads every output: the
+// check of row M1b's widgets.ps1 runs it once for each app to see that its window is on one.
 //   app-startup <exe> [--app-args <args>] [--at x,y | --at-logical x,y] [--runs N] [--idle]
 internal static class AppStartup
 {
@@ -46,16 +48,18 @@ internal static class AppStartup
         }
 
         var toScreen = new List<double>();
+        var seenOutputs = new SortedSet<string>(StringComparer.Ordinal);
         int missed = 0;
         int closedWithZero = 0;
         for (int i = 0; i < runs; i++)
         {
-            double? ms = DisplayWatch.LaunchToMarkerOnScreen(app, appArgs, out Process process, out _, x, y, logical: logical);
+            double? ms = DisplayWatch.LaunchToMarkerOnScreen(app, appArgs, out Process process, out _, out string? seenOn, x, y, logical: logical);
             using (process)
             {
                 if (ms is double value)
                 {
                     toScreen.Add(value);
+                    seenOutputs.Add(seenOn!);
                 }
                 else
                 {
@@ -89,6 +93,7 @@ internal static class AppStartup
         report.Text("marker_point", string.Create(CultureInfo.InvariantCulture, $"{x},{y} {(logical ? "logical" : "physical")}"));
         report.Series("startup_screen_ms", toScreen);
         report.Number("startup_screen_missed", missed);
+        report.Text("screen_outputs", string.Join(",", seenOutputs));
         report.Number("closed_with_exit_code_0", closedWithZero);
         report.Number("runs", runs);
         report.Number("exe_bytes", new FileInfo(app).Length);

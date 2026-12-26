@@ -8,7 +8,7 @@ namespace XylemUI.Primitives;
 /// implementation keeps nothing it changes in its fields. What crosses from a line to the next (an open comment) goes in the state.
 /// </para>
 /// </summary>
-internal abstract class LineTokenizer
+public abstract class LineTokenizer
 {
     /// <summary>
     /// Reads one line, from the state the line before it ended in, and returns the state this line ends in. The states are values that

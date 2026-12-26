@@ -45,7 +45,7 @@ public static partial class Primitive
     }
 
     // One text field: its editor, the nodes that show it, and the caret's blink.
-    private sealed class TextFieldState(Signal<string> text, TextFieldOptions options) : ITextInputClient
+    private sealed class TextFieldState(Signal<string> text, TextFieldOptions options) : ITextInputClient, IKeptNodeState
     {
         private const char Bullet = '●';
 
@@ -220,6 +220,13 @@ public static partial class Primitive
                 _ = field.ScrollBars(options.ScrollBars);
             }
 
+            // A hot reload's rebuild gives the caret and the selection to the field at the same place (design §2.13, "フォーカス、キャレット、
+            // スクロール").
+            if (KeptSignals.IsActive)
+            {
+                HotReloadPlaces.Keep(_tree, _field, this);
+            }
+
             // The field that shows the text being composed writes it to the app's TextEditing (design §4.7), and moves its atomic
             // ranges (design §13.1, "不可分の範囲の API").
             if (options.Editing is { } editing)
@@ -387,7 +394,8 @@ public static partial class Primitive
         // as Avalonia's InnerLeftContent and InnerRightContent sit in the TextBox's border; a field a theme dresses is in the row also
         // with neither, so that the theme draws its box on the row in every case. The row takes no focus from a press: a
         // press on a frame gives the field the focus, unless it falls on a node there that takes the focus itself. A field around
-        // this one relates to the edit, not to the row.
+        // this one relates to the edit, not to the row. Focus() on the row gives the field the focus, as Avalonia's AutoCompleteBox
+        // passes its focus to its TextBox (AutoCompleteBox.cs lines 753 to 762).
         private Element Framed(Element field)
         {
             Element? before = options.Leading?.Invoke();
@@ -404,6 +412,7 @@ public static partial class Primitive
             }
 
             NodeHandle row = box.Node;
+            _tree.SetFocusTarget(row, _field);
             return box.KeepsFocusOnPress().On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) => FramePressed(e, row));
         }
 
@@ -1533,6 +1542,16 @@ public static partial class Primitive
         int ITextInputClient.Length => _editor.Text.Length;
 
         TextSelection ITextInputClient.Selection => _editor.Selection;
+
+        object? IKeptNodeState.Save() => _editor.Selection;
+
+        void IKeptNodeState.Restore(object value)
+        {
+            if (value is TextSelection selection)
+            {
+                ((ITextInputClient)this).Select(selection);
+            }
+        }
 
         void ITextInputClient.Select(TextSelection selection)
         {

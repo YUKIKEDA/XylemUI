@@ -318,10 +318,20 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public void Wake() { }
 
+        public ISessionEnd? SessionEnd { get; set; }
+
+        public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => throw new NotSupportedException();
+
         public void Dispose() => _fonts.Dispose();
     }
 
     // A window that closes at one point of its opening.
+    // A window's dialogs that close at once without a choice.
+    private sealed class NoFileDialogs : IFileDialogHost
+    {
+        public Task<string[]?> ShowAsync(FileDialogRequest request, CancellationToken close) => Task.FromResult<string[]?>(null);
+    }
+
     private sealed class ClosingWindow(WindowCore core, string title, string at, List<string> log, Action? onGone) : IPlatformWindow
     {
         private readonly HeadlessTarget _target = new(null);
@@ -336,6 +346,8 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
         public int Presents => _target.Presents;
 
         public (int Width, int Height) ClientSize => (100, 80);
+
+        public IFileDialogHost FileDialogs { get; } = new NoFileDialogs();
 
         public float ScaleFactor => 1;
 
@@ -386,6 +398,8 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
         public void Detach() { }
 
         public void Activate() { }
+
+        public void Announce(string message, AnnouncePriority priority) { }
 
         public void SetState(WindowState state) { }
 

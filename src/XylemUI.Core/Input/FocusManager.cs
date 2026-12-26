@@ -18,6 +18,9 @@ internal sealed class FocusManager
     // A handler that keeps moving the focus from the focus events is not followed past a few moves (as the window's rehit).
     private const int PendingMoves = 4;
 
+    // The most frames one focus passes through to its field (UiTree.SetFocusTarget): a part's frame in another part's frame.
+    private const int MaxFocusTargets = 4;
+
     // The scopes of the open popups, the first pushed first, over the window's scope.
     private readonly List<FocusScope> _scopes = [];
 
@@ -147,8 +150,9 @@ internal sealed class FocusManager
         NodeHandle top = node;
         for (NodeHandle at = node; !at.IsNone; at = Tree.Nodes.GetRef(at).Parent)
         {
+            // A node hidden by its own visibility that the focus shows takes it all the same (design §2.13, "状態の間だけ見せる").
             ref UiNode a = ref Tree.Nodes.GetRef(at);
-            if (a.HidesSubtree || a.IsInert)
+            if ((a.HidesSubtree && (at != node || !Tree.TabsWhileHidden(node))) || a.IsInert)
             {
                 return false;
             }
@@ -156,8 +160,9 @@ internal sealed class FocusManager
             top = at;
         }
 
-        // A child taken out of its parent keeps its depth: it, and what is in it, is in no window until it is put back.
-        if (Tree.Nodes.GetRef(top).Depth > 0)
+        // A child taken out of its parent keeps its depth: it, and what is in it, is in no window until it is put back. Nor is a
+        // movable content whose new place is in no window yet.
+        if (Tree.Nodes.GetRef(top) is { Depth: > 0 } or { IsAttached: false })
         {
             return false;
         }
@@ -417,12 +422,17 @@ internal sealed class FocusManager
     /// focus when it is active again. A move asked for while the focus events are sent waits for them to end.
     /// </summary>
     /// <param name="node">The node.</param>
-    /// <returns>Whether the node can take the focus; nothing changes when it cannot.</returns>
+    /// <returns>Whether the node, or the node it passes the focus to, can take the focus; nothing changes when neither can.</returns>
     public bool Focus(NodeHandle node)
     {
-        if (!CanFocus(node))
+        // A part's frame passes the focus to its field (design §7.1, "`Element.Focus()` と `IsFocused()`"), through a frame inside a
+        // frame too; the node a target names is checked as any other, so a disabled field or one outside the modal scope takes none.
+        for (int hops = 0; !CanFocus(node); hops++)
         {
-            return false;
+            if (hops == MaxFocusTargets || !Tree.TryGetFocusTarget(node, out node))
+            {
+                return false;
+            }
         }
 
         Request(node);
@@ -826,8 +836,10 @@ internal sealed class FocusManager
             bool enabled = (n.Pseudo & PseudoState.Disabled) == 0;
 
             // A disabled subtree is passed over, but for its top node when it takes the focus while disabled (design §13.1); so is one
-            // that takes no input (UiTree.SetInert), whose nodes CanFocus refuses.
-            if (!n.HidesSubtree && !n.IsInert && (enabled || FocusableWhileDisabled(ref n)))
+            // that takes no input (UiTree.SetInert), whose nodes CanFocus refuses. A hidden subtree is passed over, but for its top
+            // node when the focus shows it (design §2.13, "状態の間だけ見せる"): its descendants stay hidden.
+            bool shown = !n.HidesSubtree;
+            if ((shown || Tree.TabsWhileHidden(node)) && !n.IsInert && (enabled || FocusableWhileDisabled(ref n)))
             {
                 if (n.Input is { Focusable: true } input)
                 {
@@ -869,7 +881,7 @@ internal sealed class FocusManager
                     }
                 }
 
-                if (enabled && !n.FirstChild.IsNone)
+                if (shown && enabled && !n.FirstChild.IsNone)
                 {
                     node = n.FirstChild;
                     continue;
@@ -1072,6 +1084,12 @@ internal sealed class FocusManager
     {
         NodeHandle focused = Focused;
         if (!Tree.Nodes.IsAlive(focused) || !IsSelfOrDescendant(focused, node))
+        {
+            return;
+        }
+
+        // A movable content under the node may be placed elsewhere in this frame, and keeps its focus then: the frame's end tells.
+        if (subtree && Tree.WaitsForPlace(focused, node))
         {
             return;
         }

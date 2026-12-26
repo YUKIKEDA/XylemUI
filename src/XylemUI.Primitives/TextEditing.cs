@@ -18,6 +18,13 @@ public sealed class TextEditing
     private readonly ReadOnlyCollection<AtomicRange> _rangeView;
     private readonly Signal<IReadOnlyList<AtomicRange>> _rangeSignal;
 
+    // The tree whose field holds it, for a hot reload's rebuild (HotReloadKeys.TreeNumber).
+    private int _heldIn;
+
+    // The field of the tree before that held it when a rebuild's new field took it: it holds it again when the new field goes and it
+    // stays, as when the rebuild threw (design §2.13, "作り直しで例外が出た時").
+    private Held? _before;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="TextEditing"/> class, on the UI thread (design §2.12).
     /// </summary>
@@ -144,16 +151,23 @@ public sealed class TextEditing
     /// </summary>
     /// <param name="field">The field's node.</param>
     /// <param name="text">The field's text signal.</param>
-    /// <exception cref="InvalidOperationException">Another field has it.</exception>
+    /// <exception cref="InvalidOperationException">Another field took it already: a field of the same tree, or of the tree before when
+    /// no hot reload's rebuild runs (design §2.13, "窓の外でアプリが持つ物").</exception>
     internal void Bind(Handle<UiNode> field, Signal<string> text)
     {
-        if (Text is not null)
+        if (Text is { } before)
         {
-            throw new InvalidOperationException("A TextEditing is given to one text field only; make one for each field.");
+            if (!HotReloadKeys.TakesOver(_heldIn))
+            {
+                throw new InvalidOperationException("A TextEditing is given to one text field only; make one for each field.");
+            }
+
+            _before = new Held(Field, before, _heldIn, Inserter, ForgetUndo, Selection);
         }
 
         Text = text;
         Field = field;
+        _heldIn = HotReloadKeys.TreeNumber;
         string shown = text.Peek();
         if (_ranges.Count > 0 && _value.Peek().Text != shown)
         {
@@ -166,13 +180,33 @@ public sealed class TextEditing
     }
 
     /// <summary>
-    /// Takes this from the field that has it, when the field is disposed.
+    /// Takes this from the field that has it, when the field is disposed. When a rebuild's new field goes and the field of the tree
+    /// before stays, that field has it again.
     /// </summary>
     /// <param name="field">The field's node.</param>
     internal void Unbind(Handle<UiNode> field)
     {
+        if (_before is { } before && before.Field == field)
+        {
+            _before = null;
+            return;
+        }
+
         if (Field != field)
         {
+            return;
+        }
+
+        if (_before is { } held)
+        {
+            _before = null;
+            Text = held.Text;
+            Field = held.Field;
+            _heldIn = held.HeldIn;
+            Inserter = held.Inserter;
+            ForgetUndo = held.ForgetUndo;
+            Selection = held.Selection;
+            Write(held.Text.Peek(), null);
             return;
         }
 
@@ -194,6 +228,29 @@ public sealed class TextEditing
         if ((!ReferenceEquals(now.Text, text) && now.Text != text) || now.Composition != composition)
         {
             _value.Set(new TextEditingValue(text, composition));
+        }
+    }
+
+    // What the field of the tree before had bound.
+    private sealed record Held(
+        Handle<UiNode> Field,
+        Signal<string> Text,
+        int HeldIn,
+        Action<TextSelection, string, string, object?>? Inserter,
+        Action? ForgetUndo,
+        TextSelection Selection
+    )
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Held";
+            }
+
+            var text = RecordText.Begin("Held");
+            return RecordText.End(text, PrintMembers(text));
         }
     }
 }

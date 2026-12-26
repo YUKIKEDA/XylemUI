@@ -476,4 +476,40 @@ public sealed class GlyphAtlasManyTests
             }
         }
     }
+
+#if DEBUG
+    /// <summary>
+    /// In a debug build, a run of the workers that its own work starts again throws, the first run ends, and the workers run again
+    /// after it (Issue #1772).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Workers of 2 threads.
+    ///
+    /// Steps:
+    /// - Run a work whose worker 0 calls Run again; then run a work that counts its workers.
+    ///
+    /// Expected:
+    /// - The first Run throws InvalidOperationException; the second runs both workers.
+    /// </remarks>
+    [Fact]
+    public void Workers_RunAgainFromTheirWork_Throw()
+    {
+        using var workers = new GlyphWorkers(2);
+
+        Assert.Throws<InvalidOperationException>(() =>
+            workers.Run(index =>
+            {
+                if (index == 0)
+                {
+                    workers.Run(_ => { });
+                }
+            })
+        );
+        int ran = 0;
+        workers.Run(_ => Interlocked.Increment(ref ran));
+
+        Assert.Equal(2, ran);
+    }
+#endif
 }

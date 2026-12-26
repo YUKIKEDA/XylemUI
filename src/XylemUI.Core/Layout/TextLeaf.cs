@@ -450,9 +450,9 @@ internal sealed class ShapedTextCache
     public bool Valid { get; private set; }
 
     /// <summary>
-    /// Gets or sets the number of app font files (<see cref="XylemUI.Text.AppFontSet.Generation"/>) when the caches were last
-    /// made: a file registered since may give the leaf's family another font (design §4.5, "App fonts"). It is kept here, not on the
-    /// leaf, so that the leaf stays 144 bytes (design §3.2, "Memory").
+    /// Gets or sets the font generation (<see cref="XylemUI.Text.FontGeneration.Current"/>) when the caches were last made: a file
+    /// registered since, or a change of the OS's fonts, may give the leaf's family another font (design §4.5, "App fonts" and "OS の
+    /// フォントの変化"). It is kept here, not on the leaf, so that the leaf stays 144 bytes (design §3.2, "Memory").
     /// </summary>
     public int FontGeneration { get; set; }
 
@@ -592,7 +592,8 @@ internal sealed class LineBreakCache
     private Sizes _sizes;
     private long _clock;
 
-    // The count and the committed index, at most Capacity, in a byte each (design §3.2, "Memory").
+    // The count and the committed index, at most Capacity, in a byte each: with WasJustified and the content width the cache stays
+    // 136 bytes (design §3.2, "Memory").
     private byte _count;
     private sbyte _committed = -1;
 
@@ -615,6 +616,12 @@ internal sealed class LineBreakCache
         get => _committed;
         private set => _committed = (sbyte)value;
     }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the lines of any entry were ever widened (design §4.12, "Justified text"): only then
+    /// can an entry of a leaf that is not justified have a <see cref="LineBreakEntry.JustifiedWidth"/>.
+    /// </summary>
+    public bool WasJustified { get; set; }
 
     /// <summary>
     /// Gets or sets the width the committed lines are aligned in (<see cref="TextLeaf.ContentWidth"/>, design §4.12).
@@ -778,6 +785,12 @@ internal sealed class LineBreakEntry
     /// Gets or sets the width the lines were broken at: the key.
     /// </summary>
     public float Width { get; set; }
+
+    /// <summary>
+    /// Gets or sets the width the laid out lines were widened to fill (design §4.12, "Justified text"); not a number while they are
+    /// as they were laid out.
+    /// </summary>
+    public float JustifiedWidth { get; set; } = float.NaN;
 
     /// <summary>
     /// Gets the breaks.

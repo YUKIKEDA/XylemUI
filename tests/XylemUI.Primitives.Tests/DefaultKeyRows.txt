@@ -479,6 +479,15 @@ ctrl-home | ListBox && datagrid | list::SelectFirst Extend=False,Keep=False
 ctrl-end | ListBox && datagrid | list::SelectLast Extend=False,Keep=False
 ctrl-shift-home | ListBox && datagrid | list::SelectFirst Extend=True,Keep=False
 ctrl-shift-end | ListBox && datagrid | list::SelectLast Extend=True,Keep=False
+left | Schedule | schedule::Previous
+right | Schedule | schedule::Next
+up | Schedule | schedule::Up
+down | Schedule | schedule::Down
+pageup | Schedule | schedule::PreviousPage
+pagedown | Schedule | schedule::NextPage
+escape | Schedule | schedule::CancelDrag
+alt-pageup | Schedule | schedule::PreviousPage
+alt-pagedown | Schedule | schedule::NextPage
 tab | TextField && CodeField | code::Indent
 shift-tab | TextField && CodeField | code::Outdent
 ctrl-m | TextField && CodeField | code::ToggleTabMovesFocus
