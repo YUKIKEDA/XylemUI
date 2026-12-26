@@ -14,4 +14,11 @@ public enum TextAlignment : byte
 
     /// <summary>At the edge where lines end: the right one in text written left to right.</summary>
     End,
+
+    /// <summary>
+    /// At both edges: the gaps between words and between Japanese characters of a wrapped line grow by the same amount each, until
+    /// the line fills the content box. A paragraph's last line, a line a line break ends, and a line with no such gap are placed as
+    /// <see cref="Start"/>.
+    /// </summary>
+    Justify,
 }
