@@ -1055,6 +1055,53 @@ public sealed class NavigationViewTests
         }
     }
 
+    /// <summary>
+    /// A page fills the height the view leaves it, so that a list in it scrolls (the owner's decision in Issue #2003).
+    /// </summary>
+    /// <param name="mode">The view's form.</param>
+    /// <param name="expected">The list's height.</param>
+    /// <remarks>
+    /// Preconditions:
+    /// - A view 800 x 300 whose items are 20 high; its page is a list of 100 rows of 20 with no size of its own.
+    ///
+    /// Steps:
+    /// - Read the list's height, and how far it scrolls.
+    ///
+    /// Expected:
+    /// - 300 with the pane at the left; 280 under the band of items on top. It scrolls the rest of its 2,000.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(NavigationViewMode.Left, 300)]
+    [InlineData(NavigationViewMode.LeftCompact, 300)]
+    [InlineData(NavigationViewMode.LeftMinimal, 300)]
+    [InlineData(NavigationViewMode.Top, 280)]
+    public async Task Page_FillsTheHeightLeft(NavigationViewMode mode, float expected)
+    {
+        IReadOnlySignal<IReadOnlyList<string>> none = Signal.Create<IReadOnlyList<string>>([]);
+        IReadOnlySignal<IReadOnlyList<int>> rows = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 100)]);
+        Element list = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box(
+                NavigationView(
+                        Signal.Create<IReadOnlyList<string>>(["home"]),
+                        static s => s,
+                        _ => none,
+                        static _ => false,
+                        Signal.Create<string?>("home"),
+                        static _ => Box().Width(40).Height(20),
+                        _ => list = ListBox(rows, static i => i, new SelectionModel<int>(SelectionMode.Single), static _ => Box().Height(20)),
+                        new NavigationViewOptions<string, string> { Mode = mode }
+                    )
+                    .Width(800)
+                    .Height(300)
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((expected, 2_000 - expected), (app.Tree.GetRect(list.Node).Height, app.Tree.ScrollStateOf(list.Node)!.MaxOffset.Get().Y));
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private readonly List<(string Key, Element Node, NavigationItemLook<string> Look)> _items = [];
