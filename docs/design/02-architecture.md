@@ -536,7 +536,7 @@ public static class TextProperties
 
 **InvalidationBoundary:** 「Layout境界であること」と「Paint境界であること」は独立に真偽を持ちうるため、単一enumではなく独立したフラグの組にする。`Scroll`は境界の種類ではなくスクロールコンテナ固有の意味論（§3.4のMaterializationに関わる座標系・クリッピング）であるため、この構造体からは除く。
 
-**境界判定は開発者が手動でセットするフラグではなく、エンジンが自動算出する。** 誤った宣言で結果が狂う「信じて」の旗（WPF の形）は持たない。推せない場面（親が中身を読む、決まった大きさの子など）のために、CSS の containment（`contain: size layout`）を手で置く境界として、行 L11 で足す（D3 の Grill、Issue #441）。containment は中身を無いものとして測るので、親が中身を読むことがなく、宣言が結果を狂わせない。GPUI の手で選ぶキャッシュの view も、決まった大きさを求める（`crates/gpui/src/view.rs` 41〜47 行目、242〜252 行目）。 `constraints.IsTight`は親のlayout結果に依存するため、invalidation と layout が循環する。境界を2種に分ける。
+**境界判定は開発者が手動でセットするフラグではなく、エンジンが自動算出する。** 誤った宣言で結果が狂う「信じて」の旗（WPF の形）は持たない。推せない場面（親が中身を読む、決まった大きさの子など）のために、CSS の containment（`contain: size layout`）を手で置く境界として、行 L11 で足す（D3 の Grill、Issue #441。形は §3.2「containment」、Issue #2009）。containment は中身を無いものとして測るので、親が中身を読むことがなく、宣言が結果を狂わせない。GPUI の手で選ぶキャッシュの view も、決まった大きさを求める（`crates/gpui/src/view.rs` 41〜47 行目、242〜252 行目）。 `constraints.IsTight`は親のlayout結果に依存するため、invalidation と layout が循環する。境界を2種に分ける。
 
 ```csharp
 static bool IsStructuralBoundary(in LayoutStyle style)
@@ -673,7 +673,7 @@ static void OverwriteLayoutRequest(UiTree tree, NodeHandle node, AvailableSpace?
 
 **要求のある印（`DirtyState.LayoutQueued`）:** ノードに、`LayoutRoots` が自分の要求を持つかを表す印を持たせ、要求を足す時に立て、pass がリストを取る時（`TakeLayoutRoots`）に取ったすべての要求について下ろす。layout が投げた要求を戻す時（`RestoreRequest`）は、印の無いノードなら印を立てて足し、印のあるノードだけリストを探して強い理由の方を残す。ノードを取り除く時は、`LayoutRoots` から死んだノードの要求を除き（`DropDead`）、同じ枠を使い直すノードは印の無い `DirtyState` で作られるので、印とリストは食い違わない。印は `DirtyState` の `Epoch` の前の詰め物に入り、`UiNode` の大きさは変わらない。印の無い時は、要求を足すたびにリストを頭から探していたので、多くの葉が一度に根になる変更（たとえば根の文字の大きさを全部の葉が受け継ぐ時）が葉の数の 2 乗の時間になっていた（Issue #1558。NativeAOT で、根の文字の大きさを変える setter が、葉 2,500・5,000・10,000 個で約 1.6・5.5・21 ms から、約 0.35・0.74・1.5 ms になった）。ウィンドウの大きさの変更の要求は、自分の制約を持ち、内容の変更より強いという規則はそのままである。
 
-**`SelfDirty` / `SubtreeDirty`:** `SelfDirty`は変更の起点ノードのみに立て、そこから境界（または根）までの経路上のノードには`SubtreeDirty`のみを伝播する。境界は「子の変化が自分の**サイズ**に影響しない」ノードであり、境界自身の`SelfDirty`は立てない。ただし境界自身も**子の再配置のためにlayout algorithmを再実行する**。内容の変更（`Invalidate`）は、L5 から、変わったノードを layout し直して親が読んだものが変わったと分かったときに、経路へ伝える（下の「大きさが変わらなければ親で止める」）。
+**`SelfDirty` / `SubtreeDirty`:** `SelfDirty`は変更の起点ノードのみに立て、そこから境界（または根）までの経路上のノードには`SubtreeDirty`のみを伝播する。境界は「子の変化が自分の**サイズ**に影響しない」ノードであり、境界自身の`SelfDirty`は立てない。ただし境界自身も**子の再配置のためにlayout algorithmを再実行する**。size と layout の containment を両方持つ箱（§3.2「containment」、行 L11）は、親が中身を読んでいても、いつも境界になる。親が読むのは中身の代わりの大きさで、中の変更では変わらないからである。内容の変更（`Invalidate`）は、L5 から、変わったノードを layout し直して親が読んだものが変わったと分かったときに、経路へ伝える（下の「大きさが変わらなければ親で止める」）。
 
 ```csharp
 static void MarkDirty(UiTree tree, NodeHandle origin, DirtyFlags flags)
@@ -1313,7 +1313,7 @@ src/
   XylemUI.Testing/             # ヘッドレスホスト・仮想クロック・入力注入・PNG（§12）。製品バイナリには含めない
   XylemUI.Testing.XUnit/       # xUnit v3 の [UiFact] / [UiTheory]（§12.5「スレッド」）
   XylemUI.Testing.D3D11/       # ヘッドレスのアプリに差し込む WARP の描画（§12.3「差し込み」、Windows）
-  XylemUI.DevTools/            # 動いているアプリを調べる道具（§12.6、行 DT1〜DT4）。普通の発行には残らない
+  XylemUI.DevTools/            # 動いているアプリを調べる道具（§12.6、行 DT1〜DT6）。普通の発行には残らない
   XylemUI.DevTools.Cli/        # 端末と AI から使う .NET tool `xylemui-devtools`（§12.6、行 DT1。名前は提案）。アプリには入らない
   XylemUI.Rendering.D3D11/     # GPU バックエンド（Windows）
   XylemUI.Rendering.Metal/     # GPU バックエンド（macOS）
@@ -1348,6 +1348,7 @@ vendor/
 - `XylemUI.Core` は `XylemUI.Platform.*` / `XylemUI.Rendering.*` を参照しない（MoonBit 版 C0 の「Core は win32 を import しない」と同じ規則）。OS のホストが Core の契約（`IPlatformApp`・`IPlatformWindow`、§6.0）を実装し、レンダラは描き先の `IRenderTarget` を実装する。
 - OS のホストは、窓とレンダラを組にするので、その OS のレンダラを参照する。Windows では `XylemUI.Platform.Windows` が `XylemUI.Rendering.D3D11` を参照する（行 PL1、Issue #877 の Grill でオーナーが決定）。逆向き（Rendering が Platform を参照する）は無い。V1d までは、Platform は Rendering を参照せず、つなぐ所を `XylemUI.Desktop` に置いていた（§2.13「ウィンドウ」）。
 - 部品の依存方向は `XylemUI.Core` ← `XylemUI.Primitives` ← `XylemUI.Theme.Fluent` の一方向。Core はボタン等の部品を一切持たず、特定のデザイン（色・フォント・アイコン・アセット）も持たない。OS の見た目（明暗、ハイコントラストの色、アクセントの色。`SystemAppearance`、§13.2）は OS から読む値で、デザインではないので Core に置く（行 TH1）。アプリは使うテーマだけを参照し、NativeAOT のトリミングで使った部品だけがバイナリに残る。
+- `XylemUI.DevTools` は、道具の画面（§12.6「画面」、行 DT4）を作るので、`XylemUI.Theme.Fluent` を参照する。逆向きの参照は無い
 - 名前空間はアセンブリ名と同じ `XylemUI.*` とする（`XylemUI.Core` の公開型は名前空間 `XylemUI` に置く）。
 - `XylemUI.Generators`・`XylemUI.Analyzers`・`XylemUI.Analyzers.CodeFixes` は、単独のパッケージにせず、`XylemUI.Core` のパッケージの `analyzers/dotnet/cs` に入れて配る（§2.2「アナライザー」）。
 - Core の型（`UiTree`・`UiNode` 等）は `internal` とし、Platform / Rendering には `InternalsVisibleTo` ではなく公開されたメッセージ / スナップショット型だけを渡す（§11.6 Invariant 9/10）。**今の形（V1d の Grill）:** V1b（`IRenderTarget`）と V1c（`IPointerPlatform`、`PointerInput`）は、Core の internal の型を `InternalsVisibleTo` で Rendering.D3D11 と Platform.Windows に見せ、`XylemUI.Desktop` も同じ形でつなぐ。K1b で `XylemUI.Primitives` にも見せた。ボタンのキーが、キーから Click を配る `WindowInput.ClickFromKey` と、押下の状態を書く `UiTree.SetPseudoState` を使うためである（オーナーの決定、PR #360）。行 B1 では、`XylemUI.Primitives` の internal を `InternalsVisibleTo` で `XylemUI.Theme.Fluent` に見せた。テーマが、SplitButton・ToggleSplitButton の 2 つの部分と SegmentedButton の区画のノードを受ける internal の多重定義を呼び、部分ごとの見た目を書くためである（行 B1 の 5 本目の問い 4、オーナーが決定、2026-12-05）。部分を渡す公開の口は、Core→Primitives と同じく行 C0 で決める（採らなかった案は `docs/design-decisions.md`「ボタン（行 B1）」）。公開の境界は、行 C0（Core の抽出）で決め、そこでこの形をやめる。行 PL1 の契約（`IPlatformApp`・`IPlatformWindow`・`IPlatformSettings`、§6.0）も同じ形で、internal のまま見せる（Grill の 5 巡目でオーナーが決定、Issue #872）。

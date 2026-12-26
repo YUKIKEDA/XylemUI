@@ -7,9 +7,9 @@ namespace XylemUI.Primitives;
 /// <summary>
 /// The rows of a list that keeps the focus in a field (design §13.1, "The candidate list"): as many rows as the list shows, used again
 /// for other candidates as the list is filtered or scrolled, between two spacers that stand for the candidates above and below them,
-/// in a box that scrolls. It holds the selected index, which stops at the ends, and gives the selected row to the field as its active
-/// descendant. The candidate list and the command palette share it; a filter, a move, and a scroll allocate nothing once the rows are
-/// made.
+/// in a box that scrolls. It holds the selected index, which stops at the ends or, in a list that selects no first candidate, goes
+/// back to none past them, and gives the selected row to the field as its active descendant. The candidate list and the command
+/// palette share it; a filter, a move, and a scroll allocate nothing once the rows are made.
 /// </summary>
 /// <param name="tree">The tree.</param>
 /// <param name="maxHeight">The most height of the list, past which it scrolls.</param>
@@ -54,6 +54,13 @@ internal sealed class CandidateRows(
     /// Gets the box that scrolls: the list box to assistive technology.
     /// </summary>
     public NodeHandle List { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether a new number of candidates selects the first (design §13.1, "The selected candidate");
+    /// <see langword="true"/> by default. With <see langword="false"/>, no candidate is selected until an arrow key moves, and Up on
+    /// the first and Down on the last go back to none.
+    /// </summary>
+    public bool SelectsFirst { get; init; } = true;
 
     /// <summary>
     /// Gets the number of candidates.
@@ -122,13 +129,13 @@ internal sealed class CandidateRows(
     }
 
     /// <summary>
-    /// Takes a new number of candidates, selects the first, and scrolls to it.
+    /// Takes a new number of candidates, selects the first or, with <see cref="SelectsFirst"/> off, none, and scrolls to the top.
     /// </summary>
     /// <param name="count">The number of candidates.</param>
     public void Take(int count)
     {
         Count = count;
-        Selected = count > 0 ? 0 : -1;
+        Selected = SelectsFirst && count > 0 ? 0 : -1;
         if (_scroll.OffsetValue != Vector2.Zero)
         {
             _scroll.ScrollTo(Vector2.Zero);
@@ -149,7 +156,8 @@ internal sealed class CandidateRows(
     }
 
     /// <summary>
-    /// Moves the selection, stopping at the ends.
+    /// Moves the selection, stopping at the ends; with <see cref="SelectsFirst"/> off, Up and Down from none select the last and the
+    /// first, and past an end go back to none (design §13.1, "The selected candidate", "先頭を選ばない一覧").
     /// </summary>
     /// <param name="step">The step.</param>
     /// <returns>Whether the step is a move of the selection.</returns>
@@ -158,10 +166,18 @@ internal sealed class CandidateRows(
         switch (step)
         {
             case MenuStep.SelectPrevious:
-                Select(Math.Max(0, Selected - 1));
+                Select(
+                    SelectsFirst ? Math.Max(0, Selected - 1)
+                    : Selected < 0 ? Count - 1
+                    : Selected - 1
+                );
                 return true;
             case MenuStep.SelectNext:
-                Select(Math.Min(Count - 1, Selected + 1));
+                Select(
+                    SelectsFirst ? Math.Min(Count - 1, Selected + 1)
+                    : Selected == Count - 1 ? -1
+                    : Selected + 1
+                );
                 return true;
             case MenuStep.SelectFirst:
                 Select(0);
@@ -175,7 +191,8 @@ internal sealed class CandidateRows(
     }
 
     /// <summary>
-    /// Moves the selection by as many candidates as the list's viewport shows, stopping at the ends.
+    /// Moves the selection by as many candidates as the list's viewport shows, stopping at the ends and never going back to none: from
+    /// none, PageUp selects the first and PageDown the candidate a page on from before the first.
     /// </summary>
     /// <param name="step">The step.</param>
     /// <returns>Whether the step is a page up or down.</returns>
@@ -335,11 +352,21 @@ internal sealed class CandidateRows(
         }
     }
 
-    // Selects a candidate and scrolls the least that shows its row.
+    // Selects a candidate and scrolls the least that shows its row; none scrolls to the top.
     private void Select(int index)
     {
         Selected = index;
-        if (_rowHeight > 0)
+        if (index < 0)
+        {
+            // Going back to none scrolls the list to its top, as WinUI's AutoSuggestBox does (AutoSuggestBox_Partial.cpp, lines 2311
+            // to 2333), so that the next Down selects a first candidate in view (design §13.1, "選びが外れた時のスクロール", decided in
+            // https://github.com/YUKIKEDA/XylemUI/pull/1995#issuecomment-8085998999).
+            if (_scroll.OffsetValue != Vector2.Zero)
+            {
+                _scroll.ScrollTo(Vector2.Zero);
+            }
+        }
+        else if (_rowHeight > 0)
         {
             float top = index * _rowHeight;
             float offset = _scroll.OffsetValue.Y;

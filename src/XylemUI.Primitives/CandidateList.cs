@@ -83,6 +83,15 @@ public sealed record CandidateListOptions<T>(TextEditing Editing)
     public Func<Element, Element>? Panel { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether the list selects its first candidate when it opens and when it filters again (design §13.1,
+    /// "The selected candidate"); <see langword="true"/> by default. With <see langword="false"/>, no candidate is selected until an
+    /// arrow key moves: Down then selects the first and Up the last, Up on the first and Down on the last go back to none, and Enter
+    /// with none selected closes the list and goes on to the field's <see cref="TextActions.Submit"/>. While none is selected, the
+    /// field has no active descendant.
+    /// </summary>
+    public bool SelectsFirst { get; init; } = true;
+
+    /// <summary>
     /// Gets when the scroll bars of the list show, how thick they are, and what draws them (design §13.1, "The parts that take scroll
     /// bars"); <see langword="null"/> for the defaults, which follow the OS and draw nothing. The list puts them over its rows with
     /// <see cref="Primitive.ScrollBars"/>; a theme passes its own, such as Fluent's.
@@ -128,6 +137,13 @@ public sealed record CandidateListOptions<T>(TextEditing Editing)
     internal Func<Element, Element>? StatusLook { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether the field sends its text with Enter (design §13.1, "文字の入力の組", "先頭を選ばない AutoComplete と、
+    /// 打った文字の確定"): Enter while a row shows in place of the candidates then closes the list and goes on to the field's
+    /// <see cref="TextActions.Submit"/>; otherwise it leaves the list open.
+    /// </summary>
+    internal bool Submits { get; init; }
+
+    /// <summary>
     /// Gets a value indicating whether the app gave <see cref="MaxDropDownHeight"/>: a theme gives its own height to a list that has
     /// none (design §13.1, "文字の入力の組", "テーマ", question 60).
     /// </summary>
@@ -160,10 +176,11 @@ public static partial class Primitive
     /// Attaches a candidate list to a text field (design §13.1, "The candidate list"): a list with no look of its own, in a popup of
     /// <see cref="PopupShowMode.Attached"/>, that leaves the focus and the input method in the field. It opens when the user changes
     /// the text the field shows while the field has the focus, the text being composed included, and filters the candidates by that
-    /// text as it changes. The first candidate is selected; Up, Down, Ctrl+Home, Ctrl+End, PageUp, and PageDown move the selection,
-    /// stopping at the ends; Enter or a press on a row chooses, and Esc closes. While no candidate is left, the list hides and the
-    /// keys go to the field. The field is expanded to assistive technology while the list shows, controls the list, and has the
-    /// selected candidate as its active descendant.
+    /// text as it changes. The first candidate is selected, or none with <see cref="CandidateListOptions{T}.SelectsFirst"/> off; Up,
+    /// Down, Ctrl+Home, Ctrl+End, PageUp, and PageDown move the selection, stopping at the ends, or going back to none past them with
+    /// the option off; Enter or a press on a row chooses, Enter with none selected closes the list and goes on to the field, and Esc
+    /// closes. While no candidate is left, the list hides and the keys go to the field. The field is expanded to assistive technology
+    /// while the list shows, controls the list, and has the selected candidate, if any, as its active descendant.
     /// </summary>
     /// <typeparam name="T">The type of a candidate.</typeparam>
     /// <param name="field">The field, which has the <see cref="TextEditing"/> of <paramref name="options"/>.</param>
@@ -283,7 +300,10 @@ public static partial class Primitive
                 (slot, index, _) => _rowItems[slot].Set(_source[_indices[index]]),
                 Choose,
                 static (_, selected) => selected ? Roles.SelectedListBoxItem : Roles.ListBoxItem
-            );
+            )
+            {
+                SelectsFirst = options.SelectsFirst,
+            };
             KeyContext? plain = tree.Nodes.GetRef(field).Input?.PartKeyContext;
             _plain = plain;
             _flagged = plain?.WithName(Flag) ?? KeyContext.Parse(Flag);
@@ -475,8 +495,8 @@ public static partial class Primitive
             tree.RemoveAccessibilityRelation(field, AccessibilityRelation.Controls, _rows.List);
         }
 
-        // Keeps the candidates the filter keeps for the text the field shows, selects the first, and scrolls to it (design §13.1, "The
-        // selected candidate"). It allocates nothing but what the filter does.
+        // Keeps the candidates the filter keeps for the text the field shows, selects the first or none, and scrolls to the top
+        // (design §13.1, "The selected candidate"). It allocates nothing but what the filter does.
         private void Refilter(bool show = true)
         {
             Func<string, T, bool>? filter = _all ? null : options.Filter;
@@ -669,13 +689,20 @@ public static partial class Primitive
         }
 
         // The moves of the selection and the choice, a menu's actions on the field while the list shows candidates: the moves stop
-        // at the ends.
+        // at the ends, or go back to none past them in a list that selects no first candidate.
         private void MenuAct(in ActionEvent<MenuAction> e)
         {
+            bool confirm = e.Action.Step == MenuStep.Confirm;
             if (!_rows.Shown)
             {
-                // A row in place of the candidates keeps the moves, which have nowhere to go; Enter goes on.
-                if (!_visible || e.Action.Step == MenuStep.Confirm)
+                // A row in place of the candidates keeps the moves, which have nowhere to go; Enter goes on, and closes the list first
+                // in a field that sends its text (design §13.1, "文字の入力の組", "合う候補が無い時", "キー").
+                if (confirm && _visible && options.Submits)
+                {
+                    _block.Dismiss();
+                }
+
+                if (!_visible || confirm)
                 {
                     e.Propagate();
                 }
@@ -688,10 +715,17 @@ public static partial class Primitive
                 return;
             }
 
-            if (e.Action.Step == MenuStep.Confirm && _rows.Selected >= 0)
+            if (confirm && _rows.Selected >= 0)
             {
                 Choose(_rows.Selected);
                 return;
+            }
+
+            // Enter with no candidate selected closes the list, then goes on to the field's submit (design §13.1, "先頭を選ばない一覧",
+            // "Enter"; §7, "動作が使える時").
+            if (confirm)
+            {
+                _block.Dismiss();
             }
 
             e.Propagate();

@@ -28,6 +28,10 @@ internal sealed class WindowCore : IDisposable
     private GlyphAtlas? _atlas;
     private IFrameScheduler? _scheduler;
     private WindowLocale? _locale;
+
+    // The node the app's root function returned the last time, under the theme's wrapper when there is one. It becomes the tree's key
+    // root when the root made with it goes into the tree, so a rebuild that fails leaves the key root as it was.
+    private NodeHandle _appRoot;
     private WindowAppearance? _appearance;
     private Signal<bool>? _motion;
     private ScopeHandle _rootScope;
@@ -301,7 +305,9 @@ internal sealed class WindowCore : IDisposable
             {
                 _rootScope = MakeRoot(out NodeHandle content);
                 Tree.AppendChild(RootNode, content);
-                Tree.KeyRoot = content;
+
+                // From the app's root, then the wrapper's nodes, then the window's root (design §7.2, "配る経路", Issue #1953).
+                Tree.KeyRoot = _appRoot;
             });
         }
         finally
@@ -582,7 +588,7 @@ internal sealed class WindowCore : IDisposable
                 _rootScope = scope;
                 Tree.Focus.Lose(old);
                 Tree.ReplaceChild(old, content);
-                Tree.KeyRoot = content;
+                Tree.KeyRoot = _appRoot;
                 Scope.Dispose(oldScope);
             });
         }
@@ -730,11 +736,14 @@ internal sealed class WindowCore : IDisposable
                 },
                 scopeName
             );
+            _appRoot = content.Node;
             return content;
         }
         catch (Exception exception) when (exception is not InvariantViolationException && !rebuilding)
         {
-            return ErrorNode.Create(Tree, exception, scopeName);
+            Element error = ErrorNode.Create(Tree, exception, scopeName);
+            _appRoot = error.Node;
+            return error;
         }
     }
 

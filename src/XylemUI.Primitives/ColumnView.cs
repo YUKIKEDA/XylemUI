@@ -237,6 +237,7 @@ public static partial class Primitive
             Element box = Row();
             _box = box.Node;
             box = box.Overflow(Overflow.Scroll, Overflow.Visible)
+                .MinHeight(0)
                 .ScrollState(_scroll)
                 .For(_columns, static c => c.Id, MakeColumn)
                 .ScrollBars(Bars)
