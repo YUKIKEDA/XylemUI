@@ -2599,16 +2599,41 @@ internal sealed class AccessibilityTree(UiTree tree)
     }
 
     /// <summary>
-    /// Returns the text a node gives where it is named: its name when it is a node of the tree, or the text of its leaves. Unlike the
-    /// tree's nodes it needs no update, so a part can read it with no assistive technology.
+    /// Returns the text a node gives where it is named: its name when it is a node of the tree, or the text of its leaves; for a node
+    /// with neither, the names given to the nodes under it, as an icon's. Unlike the tree's nodes it needs no update, so a part can
+    /// read it with no assistive technology.
     /// </summary>
     /// <param name="node">The node.</param>
     /// <returns>The text; empty for a node with none.</returns>
     internal string TextOf(NodeHandle node)
     {
         var text = new StringBuilder();
-        _ = AppendTargetText(text, node, out _);
+        if (!AppendTargetText(text, node, out _) && !node.IsNone && tree.Nodes.IsAlive(node))
+        {
+            AppendGivenNames(text, node);
+        }
+
         return text.ToString();
+    }
+
+    // The names the app and the parts gave to the nodes of the tree under a node, in preorder; a named node's own are left out.
+    private void AppendGivenNames(StringBuilder text, NodeHandle handle)
+    {
+        for (NodeHandle child = tree.Nodes.GetRef(handle).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (tree.Nodes.GetRef(child).HidesSubtree || IsExcluded(child))
+            {
+                continue;
+            }
+
+            if (RoleOf(child, folding: true) != SemanticsRole.None && tree.AccessibilityInfoOf(child)?.Name is { Length: > 0 } name)
+            {
+                Append(text, name);
+                continue;
+            }
+
+            AppendGivenNames(text, child);
+        }
     }
 
     // The text a node a relation names gives: its node's name, or, for a node with none, the text of its leaves in preorder. A node

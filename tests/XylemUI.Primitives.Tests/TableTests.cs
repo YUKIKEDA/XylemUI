@@ -273,8 +273,8 @@ public sealed partial class TableTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The table with the headers "Name 0", "Name 1", and so on, 100 wide, whose cells of column 0 are 30 wide; a step of 5; the
-    ///   header of column 0 focused.
+    /// - The table with the headers of an image named "Name 0", "Name 1", and so on, 100 wide, whose cells of column 0 are 30 wide;
+    ///   a step of 5; the header of column 0 focused.
     ///
     /// Steps:
     /// - Alt+Right, and settle; Alt+Right 5 times with no time between, and settle; the column menu's "Resize column", Left, and
@@ -290,7 +290,7 @@ public sealed partial class TableTests
     {
         await using Scene scene = await Scene.StartAsync(
             contentWidth: static (_, column) => column == 0 ? 30 : 0,
-            headerText: static i => $"Name {i}",
+            headerName: static i => $"Name {i}",
             options: new()
             {
                 KeyboardStep = 5,
@@ -918,7 +918,7 @@ public sealed partial class TableTests
             TableOptions<string, string, int>? options = null,
             Func<string, int, float>? contentWidth = null,
             Func<int, float>? headerWidth = null,
-            Func<int, string>? headerText = null,
+            Func<int, string>? headerName = null,
             bool spliced = false,
             string? locale = null,
             Func<string, int, IReadOnlySignal<string?>>? cellName = null,
@@ -933,7 +933,7 @@ public sealed partial class TableTests
                 int column = i;
                 var made1 = new TableColumn<string, int>(
                     column,
-                    () => scene.MakeHeader(column, headerWidth?.Invoke(column) ?? 0, headerText?.Invoke(column)),
+                    () => scene.MakeHeader(column, headerWidth?.Invoke(column) ?? 0, headerName?.Invoke(column)),
                     item => scene.MakeCell(item.Get(), column, contentWidth?.Invoke(item.Get(), column) ?? 0, cellName),
                     scene.Widths[i]
                 );
@@ -1037,9 +1037,14 @@ public sealed partial class TableTests
 
         private bool IsMade(Element element) => App.Tree.Nodes.IsAlive(element.Node);
 
-        private Element MakeHeader(int column, float width, string? text)
+        private Element MakeHeader(int column, float width, string? name)
         {
-            Element header = (text is null ? Box() : Box(Elements.Text(text))).Width(width).Height(20);
+            Element header = Box().Width(width).Height(20);
+            if (name is not null)
+            {
+                _ = header.Accessible(new AccessibilityInfo { Role = SemanticsRole.Image, Name = name });
+            }
+
             _headers[column] = header;
             return header;
         }
