@@ -1,3 +1,4 @@
+using XylemUI.RecordTextSwitches.Primitives;
 using XylemUI.Text;
 
 namespace XylemUI.Primitives;
