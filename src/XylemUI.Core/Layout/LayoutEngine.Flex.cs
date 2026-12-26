@@ -1544,9 +1544,10 @@ internal static partial class LayoutEngine
                 int index = constants.Reverse ? lineItems.Length - 1 - i : i;
                 ref FlexItem item = ref lineItems[index];
                 LayoutInput input = FinalItemInput(in item, containerSize, in constants);
-                Size size = item.CrossKeywordLimited && item.Stretched
-                    ? LayoutWithPercentHeight(tree, item.Node, in input, item.PercentCross)
-                    : LayoutChild(tree, item.Node, in input, commit: true);
+                Size size =
+                    item.CrossKeywordLimited && item.Stretched
+                        ? LayoutWithPercentHeight(tree, item.Node, in input, item.PercentCross)
+                        : LayoutChild(tree, item.Node, in input, commit: true);
                 float main = totalMain + item.OffsetMain + item.Margin.MainStart(row);
                 float crossOffset = totalCross + item.OffsetCross + line.OffsetCross;
                 float cross = crossOffset + item.Margin.CrossStart(row);
