@@ -23,8 +23,8 @@ public sealed class AnnounceProbeTests
     /// - None: the speech is written to the job's log.
     /// </remarks>
     [Theory]
-    [InlineData("WpfProbe", 4, false)]
-    [InlineData("AnnounceProbe", 15, true)]
+    [InlineData("WpfProbe", 7, false)]
+    [InlineData("AnnounceProbe", 20, true)]
     public void Probe(string sample, int buttons, bool tabFirst)
     {
         var keys = new KeySteps();

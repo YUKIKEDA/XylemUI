@@ -21,6 +21,22 @@ internal static class Program
                 Raise(b, "Whale second", AutomationNotificationProcessing.All);
             }));
         panel.Children.Add(Make("important", b => Raise(b, "Whale important", AutomationNotificationProcessing.ImportantAll)));
+        panel.Children.Add(Make("two ids", b =>
+            {
+                Raise(b, "Whale third", AutomationNotificationProcessing.All, "one");
+                Raise(b, "Whale fourth", AutomationNotificationProcessing.All, "two");
+            }));
+        panel.Children.Add(Make("two empty", b =>
+            {
+                Raise(b, "Whale fifth", AutomationNotificationProcessing.All, "");
+                Raise(b, "Whale sixth", AutomationNotificationProcessing.All, "");
+            }));
+        panel.Children.Add(Make("two later", async b =>
+            {
+                Raise(b, "Whale seventh", AutomationNotificationProcessing.All);
+                await Task.Delay(300);
+                Raise(b, "Whale eighth", AutomationNotificationProcessing.All);
+            }));
         var window = new Window
         {
             Title = "WpfProbe",
@@ -39,8 +55,6 @@ internal static class Program
         return button;
     }
 
-    private static void Raise(Button button, string text, AutomationNotificationProcessing processing) =>
-        UIElementAutomationPeer
-            .CreatePeerForElement(button)
-            .RaiseNotificationEvent(AutomationNotificationKind.ActionCompleted, processing, text, "probe");
+    private static void Raise(Button button, string text, AutomationNotificationProcessing processing, string id = "probe") =>
+        UIElementAutomationPeer.CreatePeerForElement(button).RaiseNotificationEvent(AutomationNotificationKind.ActionCompleted, processing, text, id);
 }
