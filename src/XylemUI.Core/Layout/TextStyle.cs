@@ -5,7 +5,7 @@ namespace XylemUI;
 
 /// <summary>
 /// The style of a text leaf's text (design §3.2, "Text leaves"): the font asked for, the size, the language, the line height, and
-/// the color. A change of the color alone lays nothing out again; it only draws the text again.
+/// the color and the shadows. A change of the color or the shadows alone lays nothing out again; it only draws the text again.
 /// </summary>
 /// <param name="Font">The font asked for (design §4.5).</param>
 /// <param name="Size">The size in logical pixels per em; finite and greater than 0.</param>
@@ -18,7 +18,18 @@ namespace XylemUI;
 /// The color of the text; <see langword="null"/> for the color the ancestors resolve (their <c>Foreground</c> and pseudo-states,
 /// design §5.0, "The color of text").
 /// </param>
-public readonly record struct TextStyle(FontRequest Font, float Size, TextLanguage Language, float LineHeight, Color? Color = null)
+/// <param name="Shadows">
+/// The shadows behind the text; <see langword="null"/> for those the ancestors resolve (their <c>TextShadows</c> and pseudo-states),
+/// <see cref="TextShadows.None"/> for no shadow (design §4.8, row T14).
+/// </param>
+public readonly record struct TextStyle(
+    FontRequest Font,
+    float Size,
+    TextLanguage Language,
+    float LineHeight,
+    Color? Color = null,
+    TextShadows? Shadows = null
+)
 {
     /// <inheritdoc/>
     public override string ToString()

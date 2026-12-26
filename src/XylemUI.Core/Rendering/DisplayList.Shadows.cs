@@ -1,6 +1,7 @@
 using System.Numerics;
 using XylemUI.RecordTextSwitches.Core;
 using XylemUI.Text;
+using XylemUI.Text.LineBreak;
 
 namespace XylemUI;
 
@@ -107,30 +108,150 @@ public sealed partial class DisplayList
         {
             float position = left + ((pen + shaped.XOffset) * scale);
             float line = bottom - (shaped.YOffset * scale);
-            int subpixel = 0;
-            if (!shrunk && !aliased)
-            {
-                _ = GlyphPosition.Snap(position, out subpixel);
-            }
-
+            int subpixel = SubpixelOf(position, shrunk || aliased);
             var key = new ShadowKey(new GlyphKey(font, shaped.GlyphId, pixelSize, subpixel, Aliased: aliased), blur);
-            GlyphLookup lookup = atlas.LookupShadow(key, out ShadowGlyph glyph);
-            if (lookup == GlyphLookup.Found && glyph.Image.Width > 0)
-            {
-                destination[written++] = PlaceShadow(glyph, key, position, line);
-            }
-            else if (lookup == GlyphLookup.Missing)
-            {
-                destination[written] = PendShadow(first + written, key, position, line);
-                written++;
-            }
-
+            CastGlyph(destination, first, ref written, atlas, key, position, line);
             pen += shaped.XAdvance;
         }
 
         if (written > 0)
         {
             EndStretchedRun(written, color);
+        }
+    }
+
+    /// <summary>
+    /// Appends one shadow of a laid-out line of a text leaf, its glyphs placed as the line's own drawing (<c>DrawLine</c>) places them and
+    /// moved by the shadow's offset. The room of an inline object has no glyph, and no shadow.
+    /// </summary>
+    /// <param name="glyphs">The line's glyphs, with advances and offsets in logical pixels.</param>
+    /// <param name="runs">The text's font runs, which the glyphs' <see cref="LaidGlyph.Run"/> index.</param>
+    /// <param name="styles">What each run was shaped with.</param>
+    /// <param name="atlas">The glyph atlas the renderer draws from.</param>
+    /// <param name="x">The line's left edge, in logical pixels.</param>
+    /// <param name="baseline">The line's baseline, in logical pixels from the top.</param>
+    /// <param name="shadow">The shadow, from a <see cref="TextShadows"/>, which checked its values.</param>
+    /// <param name="aliased">Whether the text is bilevel.</param>
+    internal void DrawLineShadow(
+        ReadOnlySpan<LaidGlyph> glyphs,
+        ReadOnlySpan<FontRun> runs,
+        ReadOnlySpan<RunStyle> styles,
+        GlyphAtlas atlas,
+        float x,
+        float baseline,
+        in TextShadow shadow,
+        bool aliased
+    )
+    {
+        bool inside = _mode != 0;
+        float unit = Scale * (inside ? _textScale : 1);
+        if (!(unit > 0) || glyphs.IsEmpty)
+        {
+            return;
+        }
+
+        Vector2 shift = inside ? _shift : default;
+        float left = ((x + shadow.Offset.X) * unit) + shift.X;
+        float bottom = ((baseline + shadow.Offset.Y) * unit) + shift.Y;
+        int blur = GlyphBlur.StepOf(shadow.BlurRadius / 2 * unit);
+        bool shrunk = GlyphBlur.IsShrunk(blur);
+        Span<StretchedGlyph> destination = ReserveStretched(glyphs.Length);
+        int first = _stretchedCount;
+        int written = 0;
+        float pen = 0;
+        foreach (LaidGlyph laid in glyphs)
+        {
+            if (!laid.IsPlaceholder)
+            {
+                FontRun run = runs[laid.Run];
+                float position = left + ((pen + laid.OffsetX) * unit);
+                int subpixel = SubpixelOf(position, shrunk || aliased);
+                var glyph = new GlyphKey(run.Font, laid.GlyphId, styles[laid.Run].Size * run.Scale * unit, subpixel, Aliased: aliased);
+                CastGlyph(destination, first, ref written, atlas, new ShadowKey(glyph, blur), position, bottom - (laid.OffsetY * unit));
+            }
+
+            pen += laid.Advance;
+        }
+
+        if (written > 0)
+        {
+            EndStretchedRun(written, shadow.Color);
+        }
+    }
+
+    /// <summary>
+    /// Appends the blurred shadow of a rectangle that is drawn without rounding, a piece of a decoration's line (design §4.8, "装飾の線"),
+    /// by the shader of <see cref="DrawShadow"/>.
+    /// </summary>
+    /// <param name="x">The left edge of the rectangle, in logical pixels, before the shadow's offset.</param>
+    /// <param name="y">The top edge.</param>
+    /// <param name="width">The width.</param>
+    /// <param name="height">The height.</param>
+    /// <param name="shadow">The shadow, with a blur above 0.</param>
+    internal void DrawRectShadow(float x, float y, float width, float height, in TextShadow shadow)
+    {
+        // A box's shadow is cut out under the box, whose edges are on pixels; a text's is whole, and its lines are not rounded. The box is
+        // so given smaller than nothing, where the shader's coverage of it is 0 everywhere, and the spread grows the shadow back to the
+        // rectangle. The 64 pixels past half the rectangle keep the coverage 0 under a transform that shrinks the shadow 128 times.
+        float scale = Scale;
+        float spread = (MathF.Max(width, height) * 0.5f * scale) + 64;
+        ref ShapeRecord record = ref _mode != 0
+            ? ref AppendShapeInScope(CommandTag.Shadow, x, y, width, height, shadow.Color)
+            : ref AppendShape(CommandTag.Shadow, x, y, width, height, shadow.Color);
+        record = default;
+        record.FillBrush = -1;
+        record.BorderBrush = -1;
+        record.Offset = shadow.Offset * scale;
+        record.Sigma = shadow.BlurRadius * 0.5f * scale;
+        record.Spread = spread;
+        var edges = new Vector4(x * scale, y * scale, (x + width) * scale, (y + height) * scale);
+        edges += new Vector4(_shift, _shift.X, _shift.Y);
+        Span<float> rect = _rects.AsSpan(_usedRects - FloatsPerRect, FloatsPerRect);
+        rect[0] = edges.X + spread;
+        rect[1] = edges.Y + spread;
+        rect[2] = edges.Z - edges.X - (2 * spread);
+        rect[3] = edges.W - edges.Y - (2 * spread);
+        if (_opacityDepth > 0)
+        {
+            float reach = 3 * record.Sigma;
+            Vector2 move = record.Offset;
+            AccumulateLocal(edges.X + move.X - reach, edges.Y + move.Y - reach, edges.Z + move.X + reach, edges.W + move.Y + reach);
+        }
+    }
+
+    // The quarter of a pixel an image that is not shrunk is drawn for; a shrunk one, and a bilevel one, has none.
+    private static int SubpixelOf(float position, bool none)
+    {
+        int subpixel = 0;
+        if (!none)
+        {
+            _ = GlyphPosition.Snap(position, out subpixel);
+        }
+
+        return subpixel;
+    }
+
+    // Writes one glyph's shadow after the ones written, or leaves its room when the atlas has not made its image yet; a glyph without ink
+    // or without room in the atlas has none.
+    private void CastGlyph(
+        Span<StretchedGlyph> destination,
+        int first,
+        ref int written,
+        GlyphAtlas atlas,
+        in ShadowKey key,
+        float position,
+        float line
+    )
+    {
+        GlyphLookup lookup = atlas.LookupShadow(key, out ShadowGlyph glyph);
+        if (lookup == GlyphLookup.Found && glyph.Image.Width > 0)
+        {
+            destination[written++] = PlaceShadow(glyph, key, position, line);
+        }
+        else if (lookup == GlyphLookup.Missing)
+        {
+            destination[written] = PendShadow(first + written, key, position, line);
+            written++;
         }
     }
 

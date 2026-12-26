@@ -266,6 +266,7 @@ internal sealed class WindowCore : IDisposable
         var locale = new WindowLocale(_supportedLocales, _resolveLocale, _settings.UiLanguages, _settings.Use24HourFormat);
         _locale = locale;
         _appearance = windowAppearance;
+        Frames.HighContrast = appearance.HighContrast;
         Signal<bool> motion = Signal.Create(_settings.ReducesMotion);
         _motion = motion;
         Func<Element> guarded = () => BuildRoot(root, scopeName);
@@ -418,6 +419,10 @@ internal sealed class WindowCore : IDisposable
         // Checked before Mount too, where nothing else reads it: `_appearance?.Update(...)` would not evaluate its argument.
         SystemAppearance checkedValue = WindowAppearance.Check(value, nameof(value));
         _appearance?.Update(checkedValue);
+        if (_appearance is not null)
+        {
+            Frames.HighContrast = checkedValue.HighContrast;
+        }
     }
 
     /// <summary>

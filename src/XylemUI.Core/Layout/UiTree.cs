@@ -1695,8 +1695,8 @@ internal sealed partial class UiTree
     /// style from its ancestors after, and keeps the alignment of its lines (design §4.12), which a style does not hold (design §3.2, "The text style a container gives"), and its line height stays the multiple given. The color
     /// replaces the leaf's, as <see cref="SetTextColor"/> does, so the later of the two wins; a <see langword="null"/> color takes
     /// the ancestors' again. A style equal to the one there changes nothing; one whose font, size, language, or line height
-    /// differs drops the leaf's caches and marks its layout, as a change of content (row L5); one whose color alone differs keeps
-    /// the caches and marks the leaf to be drawn again, with no layout (row T15).
+    /// differs drops the leaf's caches and marks its layout, as a change of content (row L5); one whose color or shadows alone
+    /// differ keeps the caches and marks the leaf to be drawn again, with no layout (rows T15 and T14).
     /// </summary>
     /// <param name="node">The text leaf.</param>
     /// <param name="style">The text style.</param>
@@ -1724,8 +1724,9 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Returns the text style of a text leaf as <see cref="SetTextStyle"/> takes it (design §3.2, row T15): the font, size,
-    /// language, and line height the leaf takes, and its own color (<see cref="TextLeaf.Color"/>), so that a style read here,
-    /// changed by <c>with</c>, and written back keeps the color a <c>Foreground</c> or an earlier style gave the leaf.
+    /// language, and line height the leaf takes, and its own color and shadows (<see cref="TextLeaf.Color"/>,
+    /// <see cref="TextLeaf.Shadows"/>), so that a style read here,
+    /// changed by <c>with</c>, and written back keeps what a <c>Foreground</c> or an earlier style gave the leaf.
     /// </summary>
     /// <param name="node">The text leaf.</param>
     /// <returns>The style.</returns>
@@ -1734,7 +1735,7 @@ internal sealed partial class UiTree
     {
         TextLeaf leaf = TextLeafOf(node);
         TextStyleKey key = leaf.Style;
-        return new TextStyle(key.Font, key.Size, key.Language, key.LineHeight, leaf.Color);
+        return new TextStyle(key.Font, key.Size, key.Language, key.LineHeight, leaf.Color, leaf.Shadows);
     }
 
     /// <summary>
@@ -2027,6 +2028,38 @@ internal sealed partial class UiTree
             visual.Foreground = color;
             Invalidation.Invalidate(this, node, ChangeKind.Color);
         }
+    }
+
+    /// <summary>
+    /// Sets the shadows of text (design §4.8, row T14): a text leaf's own, or those the text leaves of another node's subtree take when
+    /// they have none of their own; <see langword="null"/> takes the parent's. Equal to those there, nothing changes. Others mark the node
+    /// to be drawn again, with no layout.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="shadows">The shadows, <see cref="TextShadows.None"/> for no shadow, or <see langword="null"/>.</param>
+    public void SetTextShadows(NodeHandle node, TextShadows? shadows)
+    {
+        if (Nodes.GetRef(node).Text is { } leaf)
+        {
+            if (TextShadows.Same(leaf.Shadows, shadows))
+            {
+                return;
+            }
+
+            leaf.Shadows = shadows;
+        }
+        else
+        {
+            NodeVisual visual = VisualOf(node);
+            if (TextShadows.Same(visual.TextShadows, shadows))
+            {
+                return;
+            }
+
+            visual.TextShadows = shadows;
+        }
+
+        Invalidation.Invalidate(this, node, ChangeKind.Color);
     }
 
     /// <summary>

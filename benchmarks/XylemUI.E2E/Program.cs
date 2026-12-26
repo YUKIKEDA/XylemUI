@@ -322,7 +322,8 @@
 //                              a currency, and a date and a time of yMd+jm, next to the same formats written without the message
 //                              (after them, or before them with --direct-first): time, thread cycles, and bytes (row LC3,
 //                              MessagesFormatCost.cs)
-//   rich-text                  the layout, draw, restyle, and link hover of text leaves with ranges, next to plain ones (row T12)
+//   rich-text [plain|ranged] [--shadows]  the layout, draw, restyle, and link hover of text leaves with ranges, next to plain ones
+//                              (row T12); --shadows gives all of them a shadow (row T14)
 //   inline-objects             the layout, draw, and relayout of text leaves with inline objects, next to plain ones (row T13)
 //   shapes                     the shapes of row R4a, to compare with benchmarks/compare/shapes.html in a browser
 //   curves                     the lines, ellipses, and arcs of row R4b, to compare with benchmarks/compare/curves.html
@@ -631,7 +632,7 @@ return SceneErrors.Finish(
         "messages-offset" => MessagesOffsetCost.Run(Option("--calls", 2_000_000)),
         "messages-format" => MessagesFormatCost.Run(Option("--calls", 2_000_000), args.Contains("--direct-first")),
         "message-reads" => MessagesCost.Reads(args.Length > 1 ? args[1] : "switch", Number(2, 1_000)),
-        "rich-text" => RichTextCost.Run(args.Length > 1 ? args[1] : null),
+        "rich-text" => RichTextCost.Run(args.Length > 1 && args[1] != "--shadows" ? args[1] : null, args.Contains("--shadows")),
         "inline-objects" => InlineCost.Run(args.Length > 1 ? args[1] : null),
         "shapes" => ShapeGallery.Run(),
         "titlebar" => StaThread.Run(() => TitleBarManual.Run(args.Contains("--mica"))),

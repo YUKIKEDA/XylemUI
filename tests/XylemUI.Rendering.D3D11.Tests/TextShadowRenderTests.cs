@@ -172,6 +172,92 @@ public sealed class TextShadowRenderTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// The shadow of a decoration's line is the Gaussian blur of its rectangle, whose edges are not rounded to pixels, in a transform and
+    /// a group too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen renderer of 200 x 160 and a display list.
+    ///
+    /// Steps:
+    /// - Draw the shadow of the rectangle (30.3, 60.6, 90.5, 1.4) with a blur radius of <paramref name="radius"/> and an offset of (7, 5) in
+    ///   white over black; again at half the size inside a scale of 2; and again in a group of opacity 0.5.
+    ///
+    /// Expected:
+    /// - Each pixel of the first two is the product of the blurred step edges at its center (the normal distribution's differences along x
+    ///   and y), within 3 of 255 (the shader's formula of the error function is an approximation); of the third, half that within 3. The
+    ///   brightest is over 20.
+    /// </remarks>
+    /// <param name="radius">The blur radius: twice the standard deviation.</param>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(6)]
+    public void RectShadow_IsTheGaussianBlurOfTheRectangle(float radius) =>
+        ui.Invoke(() =>
+        {
+            using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(Width, Height);
+            using var rasterizer = new DirectWriteGlyphRasterizer();
+            var atlas = new GlyphAtlas(rasterizer);
+            var list = new DisplayList();
+            Color[] plain = Frame(l => l.DrawRectShadow(30.3f, 60.6f, 90.5f, 1.4f, new TextShadow(White, new Vector2(7, 5), radius)), 0);
+            Color[] scaled = Frame(
+                l =>
+                {
+                    l.PushTransform(Matrix3x2.CreateScale(2));
+                    l.DrawRectShadow(15.15f, 30.3f, 45.25f, 0.7f, new TextShadow(White, new Vector2(3.5f, 2.5f), radius / 2));
+                },
+                1
+            );
+            Color[] group = Frame(
+                l =>
+                {
+                    l.PushOpacity(0.5f);
+                    l.DrawRectShadow(30.3f, 60.6f, 90.5f, 1.4f, new TextShadow(White, new Vector2(7, 5), radius));
+                },
+                1
+            );
+
+            double[] expected = new double[Width * Height];
+            for (int i = 0; i < expected.Length; i++)
+            {
+                double across = Between((i % Width) + 0.5, 37.3, 127.8, radius / 2.0);
+                double down = Between((i / Width) + 0.5, 65.6, 67, radius / 2.0);
+                expected[i] = 255 * across * down;
+            }
+
+            AssertNear(expected, plain, 3);
+            AssertNear(expected, scaled, 3);
+            AssertNear([.. expected.Select(e => e / 2)], group, 3);
+
+            Color[] Frame(Action<DisplayList> draw, int scopes)
+            {
+                list.Reset();
+                draw(list);
+                for (int i = 0; i < scopes; i++)
+                {
+                    list.Pop();
+                }
+
+                renderer.Draw(list, Black, atlas);
+                return renderer.CaptureFrame();
+            }
+        });
+
+    // How much of the interval from `from` to `to`, blurred with a standard deviation, is at a place.
+    private static double Between(double at, double from, double to, double sigma)
+    {
+        // The normal distribution by the midpoint rule, 64 steps a standard deviation.
+        double step = sigma / 64;
+        double sum = 0;
+        for (double x = from + (step / 2); x < to; x += step)
+        {
+            sum += Math.Exp(-(x - at) * (x - at) / (2 * sigma * sigma)) * step;
+        }
+
+        return sum / (sigma * Math.Sqrt(2 * Math.PI));
+    }
+
+    /// <summary>
     /// A color glyph's shadow is its shape in the shadow's one color, and the text over it is drawn as without a shadow.
     /// </summary>
     /// <remarks>

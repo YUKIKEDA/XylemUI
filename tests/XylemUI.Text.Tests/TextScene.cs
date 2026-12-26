@@ -16,13 +16,17 @@ internal sealed class TextScene : IDisposable
     public TextScene(Font font, GlyphAtlas? atlas = null, TimeProvider? time = null)
         : this(new TestFontProvider(font), atlas, time) { }
 
-    public TextScene(IFontProvider fonts, GlyphAtlas? atlas = null, TimeProvider? time = null)
+    // With a target of the test's own.
+    public TextScene(Font font, IRenderTarget target)
+        : this(new TestFontProvider(font), target: target) { }
+
+    public TextScene(IFontProvider fonts, GlyphAtlas? atlas = null, TimeProvider? time = null, IRenderTarget? target = null)
     {
         _atlas = atlas ?? new GlyphAtlas(new TestRasterizer());
         _text = new TextContext(fonts);
         Tree = new UiTree(_text);
         _root = Tree.CreateNode(new LayoutStyle());
-        _frames = new WindowFrames(Tree, _root, new NoTarget(), _atlas, Scheduler, Color.FromRgb(0xFFFFFF), time: time);
+        _frames = new WindowFrames(Tree, _root, target ?? new NoTarget(), _atlas, Scheduler, Color.FromRgb(0xFFFFFF), time: time);
     }
 
     public UiTree Tree { get; }

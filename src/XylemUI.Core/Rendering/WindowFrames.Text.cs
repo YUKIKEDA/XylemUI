@@ -22,21 +22,18 @@ internal sealed partial class WindowFrames
         float top,
         float height,
         float baseline,
-        Color color
+        Color color,
+        bool backgrounds
     )
     {
         ReadOnlySpan<PaintRun> paint = ranges.Paint;
-        var pieces = new Pieces(glyphs, paint, byFont: false);
-        while (pieces.Next(out int _, out int _, out PaintRun run, out float left, out float right))
+        if (backgrounds)
         {
-            if (Look(ranges, run).Background is { } background && right > left)
-            {
-                _building.FillRect(x + left, top, right - left, height, background);
-            }
+            DrawBackgrounds(ranges, glyphs, x, top, height);
         }
 
         // The text: one glyph run for each piece of one color, whatever else changes along it.
-        pieces = new Pieces(glyphs, paint, byFont: false);
+        var pieces = new Pieces(glyphs, paint, byFont: false);
         int from = 0;
         float at = 0;
         Color? current = null;
@@ -70,8 +67,30 @@ internal sealed partial class WindowFrames
                 (float lineLeft, float lineRight) = Inset(decoration, glyphs, start, end, run, left, right);
                 if (lineRight > lineLeft)
                 {
-                    DrawDecoration(decoration, result.GlyphRuns[font].Font, size, glyphs[start..end], x + lineLeft, x + lineRight, baseline, ink);
+                    DrawDecoration(
+                        decoration,
+                        result.GlyphRuns[font].Font,
+                        size,
+                        glyphs[start..end],
+                        x + lineLeft,
+                        x + lineRight,
+                        baseline,
+                        new LineInk(ink)
+                    );
                 }
+            }
+        }
+    }
+
+    // The backgrounds of a line's ranges.
+    private void DrawBackgrounds(TextRanges ranges, ReadOnlySpan<LaidGlyph> glyphs, float x, float top, float height)
+    {
+        var pieces = new Pieces(glyphs, ranges.Paint, byFont: false);
+        while (pieces.Next(out int _, out int _, out PaintRun run, out float left, out float right))
+        {
+            if (Look(ranges, run).Background is { } background && right > left)
+            {
+                _building.FillRect(x + left, top, right - left, height, background);
             }
         }
     }
@@ -91,7 +110,8 @@ internal sealed partial class WindowFrames
         float top,
         float height,
         float baseline,
-        Color color
+        Color color,
+        bool backgrounds
     )
     {
         // The colors the selection has, or Windows' as the tree reads them now (design §4.10, "Drawing").
@@ -101,7 +121,7 @@ internal sealed partial class WindowFrames
         var pieces = new SelectedPieces(glyphs, paint, selection, result, trim);
         while (pieces.Next(out int _, out PaintRun run, out bool selected, out float left, out float right))
         {
-            if (ranges is not null && Look(ranges, run).Background is { } background && right > left)
+            if (backgrounds && ranges is not null && Look(ranges, run).Background is { } background && right > left)
             {
                 _building.FillRect(x + left, top, right - left, height, background);
             }
@@ -151,7 +171,16 @@ internal sealed partial class WindowFrames
                 (float lineLeft, float lineRight) = Inset(decoration, glyphs, start, end, run, left, right);
                 if (lineRight > lineLeft)
                 {
-                    DrawDecoration(decoration, result.GlyphRuns[font].Font, size, glyphs[start..end], x + lineLeft, x + lineRight, baseline, ink);
+                    DrawDecoration(
+                        decoration,
+                        result.GlyphRuns[font].Font,
+                        size,
+                        glyphs[start..end],
+                        x + lineLeft,
+                        x + lineRight,
+                        baseline,
+                        new LineInk(ink)
+                    );
                 }
             }
         }
@@ -240,7 +269,7 @@ internal sealed partial class WindowFrames
     // A range's look: its own fields, under those of its link's hovered style while a pointer is over the link.
     private static SpanStyle Look(TextRanges ranges, in PaintRun run)
     {
-        var own = new SpanStyle(Color: run.Color, Background: run.Background, Decoration: run.Decoration, Shadow: run.Shadow);
+        var own = new SpanStyle(Color: run.Color, Background: run.Background, Decoration: run.Decoration, Shadows: run.Shadows);
         return run.Link >= 0 && run.Link == ranges.HoveredLink ? ranges.Links[run.Link].Hovered.Over(own) : own;
     }
 
@@ -255,7 +284,7 @@ internal sealed partial class WindowFrames
         float left,
         float right,
         float baseline,
-        Color color
+        in LineInk ink
     )
     {
         DecorationMetrics metrics = font.Decorations;
@@ -282,10 +311,10 @@ internal sealed partial class WindowFrames
                 _ => metrics.StrikeoutOffset is int offset ? -offset * units : -(metrics.XHeight ?? 0) * units / 2,
             };
             bool skips = line != DecorationLines.LineThrough && !decoration.Composition;
-            DrawDecorationLine(decoration.Style, font, size, glyphs, left, right, baseline, center, thickness, skips, color);
+            DrawDecorationLine(decoration.Style, font, size, glyphs, left, right, baseline, center, thickness, skips, ink);
             if (decoration.Style == DecorationStyle.Double)
             {
-                DrawDecorationLine(decoration.Style, font, size, glyphs, left, right, baseline, center + DoubleSpacing, thickness, skips, color);
+                DrawDecorationLine(decoration.Style, font, size, glyphs, left, right, baseline, center + DoubleSpacing, thickness, skips, ink);
             }
         }
     }
@@ -304,13 +333,13 @@ internal sealed partial class WindowFrames
         float center,
         float thickness,
         bool skips,
-        Color color
+        in LineInk ink
     )
     {
         float y = baseline + center;
         if (!skips || _tree.Text is not { } text)
         {
-            DrawDecorationPiece(style, size, left, left, right, y, thickness, color);
+            DrawDecorationPiece(style, size, left, left, right, y, thickness, ink);
             return;
         }
 
@@ -329,7 +358,7 @@ internal sealed partial class WindowFrames
                 float end = origin + (to * size) + thickness;
                 if (start > last && last + (size / 12) < start)
                 {
-                    DrawDecorationPiece(style, size, left, last, start, y, thickness, color);
+                    DrawDecorationPiece(style, size, left, last, start, y, thickness, ink);
                 }
 
                 last = MathF.Max(last, end);
@@ -340,7 +369,7 @@ internal sealed partial class WindowFrames
 
         if (last < right)
         {
-            DrawDecorationPiece(style, size, left, last, right, y, thickness, color);
+            DrawDecorationPiece(style, size, left, last, right, y, thickness, ink);
         }
     }
 
@@ -356,9 +385,17 @@ internal sealed partial class WindowFrames
         float to,
         float center,
         float thickness,
-        Color color
+        in LineInk ink
     )
     {
+        if (ink.Shadow is { } shadow)
+        {
+            // The parts of the line on each side of the selection.
+            DrawDecorationShadow(style, size, origin, from, MathF.Min(to, ink.CutFrom), center, thickness, shadow);
+            DrawDecorationShadow(style, size, origin, MathF.Max(from, ink.CutTo), to, center, thickness, shadow);
+            return;
+        }
+
         float unit = size / 14;
         Dash? dash = style switch
         {
@@ -366,7 +403,7 @@ internal sealed partial class WindowFrames
             DecorationStyle.Dashed => new Dash(4 * unit, 2 * unit, from - origin),
             _ => null,
         };
-        _building.DrawLine(from, center, to, center, new Stroke(new Paint(color), thickness, LineCap.Flat, dash));
+        _building.DrawLine(from, center, to, center, new Stroke(new Paint(ink.Color), thickness, LineCap.Flat, dash));
     }
 
     // The pieces of a line's glyphs that share a range of the look, and with byFont a font run too: their glyphs, their range,
@@ -419,12 +456,12 @@ internal sealed partial class WindowFrames
         }
     }
 
-    // The pieces of a line that a selection reaches: the glyphs that share a range of the look (when there are ranges) and whether
+    // The pieces of a line that a selection may reach: the glyphs that share a range of the look (when there are ranges) and whether
     // the selection holds them, with their range, and where they start and end from the line's left edge.
     private ref struct SelectedPieces(
         ReadOnlySpan<LaidGlyph> glyphs,
         ReadOnlySpan<PaintRun> paint,
-        LeafSelection selection,
+        LeafSelection? selection,
         ShapingResult result,
         TrimmedText trim
     )
@@ -463,9 +500,12 @@ internal sealed partial class WindowFrames
         // Whether the selection holds a glyph: the one of a cluster it holds, not the room of an inline object. The ellipsis of a
         // trimmed line stands for the text it hid, and is selected where the selection reaches that text (design §4.13).
         private readonly bool Selected(in LaidGlyph glyph) =>
-            result.IsEllipsis(glyph)
-                ? selection.Start < trim.HiddenEnd && selection.End > trim.HiddenStart
-                : !glyph.IsPlaceholder && selection.Holds(glyph.Cluster);
+            selection is not null
+            && (
+                result.IsEllipsis(glyph)
+                    ? selection.Start < trim.HiddenEnd && selection.End > trim.HiddenStart
+                    : !glyph.IsPlaceholder && selection.Holds(glyph.Cluster)
+            );
 
         // The range of a cluster, from the one the last piece was in on; 0 with no ranges.
         private int RangeOf(int cluster)

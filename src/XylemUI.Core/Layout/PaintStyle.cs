@@ -10,19 +10,24 @@ namespace XylemUI;
 /// </summary>
 public readonly record struct PaintStyle
 {
-    // The foreground, the opacity, the transform, and the ring are kept as plain values with one byte that says which are set, the
-    // colors packed and the ring's width as a half: the runtime aligns a field of a struct type to 8 bytes, and three nullables made
-    // the style 112 bytes, past its 104, and the state looks, which hold three styles, past their 344. The runtime lays the plain
-    // fields first and pads them to 8, so they must stay within 24 bytes: the ring's second color made them 19 and the style 104
-    // with a nullable transform (28 bytes), and a plain transform (24) keeps it 96 (design §13.1, "The two remaining parts of
-    // focus-visible"). The second ring's own width, a half with a flag, makes them 21.
+    // Every value is kept plain, with one byte that says which are set, the colors packed and the ring's widths as halves: the runtime
+    // aligns a field of a struct type to 8 bytes, and three nullables made the style 112 bytes, past its 104, and the state looks, which
+    // hold three styles, past their 344 (design §2.13, "PaintStyle の詰め方"). A Paint? takes 24 bytes, its brush, its color, and its mark
+    // each padded to 8: the two paints take 24 together here, which made room for the reference to the text's shadows (row T14). The
+    // style is 80 bytes: three references, 29 bytes of plain fields padded to 32, and the transform.
     private const byte HasForeground = 1;
     private const byte HasOpacity = 2;
     private const byte HasRing = 4;
     private const byte HasRingInside = 8;
     private const byte HasTransform = 16;
     private const byte HasRingInsideWidth = 32;
+    private const byte HasBackground = 64;
+    private const byte HasBorder = 128;
 
+    private readonly GradientBrush? _backgroundBrush;
+    private readonly GradientBrush? _borderBrush;
+    private readonly uint _background;
+    private readonly uint _border;
     private readonly uint _foreground;
     private readonly float _opacity;
     private readonly uint _ringColor;
@@ -46,6 +51,13 @@ public readonly record struct PaintStyle
 
     private static Color Unpack(uint packed) => new((byte)packed, (byte)(packed >> 8), (byte)(packed >> 16), (byte)(packed >> 24));
 
+    // A paint as its packed color, its brush, and the marks with its own; a bare null in the getters would convert to a Paint.
+    private static (uint Color, GradientBrush? Brush, byte Set) PackedPaint(Paint? paint, byte mark, byte set)
+    {
+        Paint value = paint.GetValueOrDefault();
+        return (value.Color.Packed, value.Gradient, Mark(set, mark, paint.HasValue));
+    }
+
     // The flags with one set or cleared.
     private static byte Mark(byte set, byte flag, bool on) => on ? (byte)(set | flag) : (byte)(set & ~flag);
 
@@ -65,7 +77,11 @@ public readonly record struct PaintStyle
     /// <summary>
     /// Gets the background; <see langword="null"/> keeps the one below.
     /// </summary>
-    public Paint? Background { get; init; }
+    public Paint? Background
+    {
+        get => (_set & HasBackground) != 0 ? new Paint(Unpack(_background), _backgroundBrush) : default(Paint?);
+        init => (_background, _backgroundBrush, _set) = PackedPaint(value, HasBackground, _set);
+    }
 
     /// <summary>
     /// Gets the color of the text, which the text leaves below take when they have none of their own; <see langword="null"/> keeps the
@@ -78,9 +94,19 @@ public readonly record struct PaintStyle
     }
 
     /// <summary>
+    /// Gets the shadows of the text, which the text leaves below take when they have none of their own (design §4.8);
+    /// <see langword="null"/> keeps the ones below, and <see cref="XylemUI.TextShadows.None"/> takes them away.
+    /// </summary>
+    public TextShadows? TextShadows { get; init; }
+
+    /// <summary>
     /// Gets the paint of the border; <see langword="null"/> keeps the one below.
     /// </summary>
-    public Paint? BorderPaint { get; init; }
+    public Paint? BorderPaint
+    {
+        get => (_set & HasBorder) != 0 ? new Paint(Unpack(_border), _borderBrush) : default(Paint?);
+        init => (_border, _borderBrush, _set) = PackedPaint(value, HasBorder, _set);
+    }
 
     /// <summary>
     /// Gets the opacity of the node and its subtree, from 0 to 1; <see langword="null"/> keeps the one below.

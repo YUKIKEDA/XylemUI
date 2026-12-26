@@ -18,8 +18,8 @@ internal sealed class TextLeaf
     private const int OwnLanguageBit = 1 << 4;
 
     // How the text is trimmed in two bits, and whether the leaf set it itself (design §4.13). The most lines and whether the
-    // committed lines were trimmed are the line cache's, which every measured leaf has: the leaf stays 144 bytes (design §3.2,
-    // "Memory").
+    // committed lines were trimmed are the line cache's, which every measured leaf has, so that they do not make the leaf larger
+    // (design §3.2, "Memory").
     private const int TrimmingShift = 5;
     private const int TrimmingBits = 0b11 << TrimmingShift;
     private const int OwnTrimmingBit = 1 << 7;
@@ -28,11 +28,13 @@ internal sealed class TextLeaf
     /// <summary>
     /// Initializes a new instance of the <see cref="TextLeaf"/> class, with no text.
     /// </summary>
-    /// <param name="style">The style: its key goes to <see cref="Style"/>, and its color to <see cref="Color"/>.</param>
+    /// <param name="style">The style: its key goes to <see cref="Style"/>, its color to <see cref="Color"/>, and its shadows to
+    /// <see cref="Shadows"/>.</param>
     public TextLeaf(in TextStyle style)
     {
         Style = TextStyleKey.Of(in style);
         Color = style.Color;
+        Shadows = style.Shadows;
     }
 
     /// <summary>
@@ -99,7 +101,7 @@ internal sealed class TextLeaf
     /// <summary>
     /// Gets or sets the width the lines are aligned in, in logical pixels (design §4.12, "The width"): the content box's width the
     /// leaf's last layout committed, or the width of the lines' box a draw function's layout returned. It is kept with the lines, in
-    /// <see cref="LineBreakCache.ContentWidth"/>, so that the leaf stays 144 bytes (design §3.2, "Memory"); 0 before the first layout.
+    /// <see cref="LineBreakCache.ContentWidth"/>, so that it does not make the leaf larger (design §3.2, "Memory"); 0 before the first layout.
     /// </summary>
     public float ContentWidth
     {
@@ -221,8 +223,20 @@ internal sealed class TextLeaf
     public Color? Color { get; set; }
 
     /// <summary>
+    /// Gets or sets the leaf's own shadows for its text (design §4.8, row T14); <see langword="null"/> for those its ancestors resolve
+    /// (<see cref="NodeVisual.TextShadows"/>). Like <see cref="Color"/>, they are the last written, and no part of <see cref="Style"/>.
+    /// They are kept in <see cref="Selection"/>, so that a leaf with neither shadows nor a selection does not grow (design §3.2,
+    /// "Memory").
+    /// </summary>
+    public TextShadows? Shadows
+    {
+        get => Selection?.Shadows;
+        set => KeepShadows(value);
+    }
+
+    /// <summary>
     /// Gets or sets the selection the leaf draws (design §4.10, "Drawing"); <see langword="null"/> until the leaf is first
-    /// selected. It is no part of <see cref="Style"/>: the layout does not read it.
+    /// selected or has <see cref="Shadows"/> of its own, with which it may be empty. It is no part of <see cref="Style"/>: the layout does not read it.
     /// </summary>
     public LeafSelection? Selection { get; set; }
 
@@ -364,21 +378,33 @@ internal sealed class TextLeaf
         return true;
     }
 
+    // A leaf without shadows and without a selection makes no record for no shadows.
+    private void KeepShadows(TextShadows? shadows)
+    {
+        if (shadows is not null || Selection is not null)
+        {
+            Selection ??= new LeafSelection();
+            Selection.Shadows = shadows;
+        }
+    }
+
     /// <summary>
-    /// Replaces the key of the style and the color with those of a whole style (design §3.2, row T15): a <see langword="null"/>
-    /// color takes the ancestors' again. When the key differs, both caches are dropped; when only the color does, they stay.
+    /// Replaces the key of the style, the color, and the shadows with those of a whole style (design §3.2, row T15): a
+    /// <see langword="null"/> color or shadows take the ancestors' again. When the key differs, both caches are dropped; when only the
+    /// color or the shadows do, they stay.
     /// </summary>
     /// <param name="style">The style.</param>
     /// <returns>What changed.</returns>
     public TextStyleChange SetStyle(in TextStyle style)
     {
-        TextStyleChange change = TextStyleKey.Compare(Style, Color, in style);
+        TextStyleChange change = TextStyleKey.Compare(Style, Color, Shadows, in style);
         if (change == TextStyleChange.Same)
         {
             return change;
         }
 
         Color = style.Color;
+        Shadows = style.Shadows;
         if (change == TextStyleChange.Layout)
         {
             Style = TextStyleKey.Of(in style);
@@ -452,7 +478,7 @@ internal sealed class ShapedTextCache
     /// <summary>
     /// Gets or sets the font generation (<see cref="XylemUI.Text.FontGeneration.Current"/>) when the caches were last made: a file
     /// registered since, or a change of the OS's fonts, may give the leaf's family another font (design §4.5, "App fonts" and "OS の
-    /// フォントの変化"). It is kept here, not on the leaf, so that the leaf stays 144 bytes (design §3.2, "Memory").
+    /// フォントの変化"). It is kept here, not on the leaf, so that it does not make the leaf larger (design §3.2, "Memory").
     /// </summary>
     public int FontGeneration { get; set; }
 
