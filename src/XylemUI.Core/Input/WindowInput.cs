@@ -115,7 +115,7 @@ internal sealed partial class WindowInput
     internal IPointerTaker? Taker { get; private set; }
 
     // Whether the developer tools pick a part of the window (design §12.6, "画面で選ぶ").
-    private bool IsPicking => Taker is { IsPicking: true };
+    private bool IsPicking => DevToolsSupport.IsSupported && Taker is { IsPicking: true };
 
     /// <summary>
     /// Sets what takes the pointers in the place of the app.
