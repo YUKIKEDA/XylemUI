@@ -484,3 +484,11 @@ enter | DataGridEdit | datagrid::CommitDown
 tab | DataGridEdit | datagrid::CommitNext
 shift-tab | DataGridEdit | datagrid::CommitPrevious
 escape | DataGridEdit | datagrid::CancelEdit
+left | Schedule | schedule::Previous
+right | Schedule | schedule::Next
+up | Schedule | schedule::Up
+down | Schedule | schedule::Down
+pageup | Schedule | schedule::PreviousPage
+pagedown | Schedule | schedule::NextPage
+alt-pageup | Schedule | schedule::PreviousPage
+alt-pagedown | Schedule | schedule::NextPage

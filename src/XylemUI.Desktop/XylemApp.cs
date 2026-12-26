@@ -194,6 +194,19 @@ public static class XylemApp
     public static bool Quit(int exitCode = 0) => AppCore.Require(nameof(Quit)).Quit(exitCode);
 
     /// <summary>
+    /// Adds an icon of the app to the OS's notification area (design §6.0.3, "トレイ"). It belongs to the app, not to a window: it
+    /// stays while no window is open, and goes with <see cref="TrayIcon.Remove"/> or when the app ends.
+    /// </summary>
+    /// <param name="options">The icon: its picture, its tooltip, its menu, and what choosing it does.</param>
+    /// <returns>The icon, which changes it and removes it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/>, its picture, or its tooltip is
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">No app runs, or it has ended; or the calling thread is not the UI
+    /// thread.</exception>
+    [UiThreadOnly]
+    public static TrayIcon AddTrayIcon(TrayIconOptions options) => AppCore.Require(nameof(AddTrayIcon)).AddTrayIcon(options);
+
+    /// <summary>
     /// Gives a value to every window of the app: <see cref="Context{T}.Use"/> finds it in each window's tree, behind a value the
     /// window provides itself.
     /// </summary>
@@ -353,6 +366,8 @@ public static class XylemApp
                 platform.Quit(exitCode);
             }
         }
+
+        public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => platform.AddTrayIcon(icon);
 
         public void Post(Action callback) => platform.Dispatcher.PostCallback(static state => ((Action)state!)(), callback, batched: false);
 
