@@ -91,7 +91,6 @@ internal sealed partial class UiTree
         _arrivals++;
         _places.Add(box, content);
         Invalidation.MarkChildrenChanged(this, box);
-        NoteAttached(root);
         if (AccessibilityActive)
         {
             Accessibility.ContentPlaced();
