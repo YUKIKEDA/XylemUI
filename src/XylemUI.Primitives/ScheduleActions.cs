@@ -42,6 +42,9 @@ internal enum ScheduleStep
 
     /// <summary>Shows the days after.</summary>
     NextPage,
+
+    /// <summary>Ends a drag with no change.</summary>
+    CancelDrag,
 }
 
 /// <summary>
@@ -108,5 +111,16 @@ public static class ScheduleActions
     {
         /// <inheritdoc/>
         internal override ScheduleStep Step => ScheduleStep.NextPage;
+    }
+
+    /// <summary>
+    /// Ends a drag of an appointment, which stays where it was; with no drag, the action goes on to the ancestors. The default of
+    /// Escape.
+    /// </summary>
+    [Action("schedule::CancelDrag")]
+    public sealed class CancelDrag : ScheduleAction
+    {
+        /// <inheritdoc/>
+        internal override ScheduleStep Step => ScheduleStep.CancelDrag;
     }
 }

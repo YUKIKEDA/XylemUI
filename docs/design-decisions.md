@@ -1574,6 +1574,41 @@ Rejected:
   - 配置の保存をフレームワークが持ち、ファイルに書く（zed v1.25.3 は配置を自分の SQLite のデータベースに書く（`crates/workspace/src/persistence/model.rs` 9 行目の `sqlez`、179〜232 行目の `Column` と `Bind`））（どこに何の形式で置くかはアプリが決めることで、フレームワークがファイルの入出力を持つことになる。データを返してアプリが書き、読み戻しでは版の違うデータと知らないパネルを落とす。同じ Grill）
   - 浮かせない DK1 を先に出す（行が名指すドッキングの機能が欠ける。Qt と Dock は浮かせる（DK1 の調査が文書で読んだ）。zed v1.25.3 の `crates/workspace/src` には、パネルを別の窓へ切り離す動作が無い（`MoveToNewWindow`・`move_to_new_window`・`tear_off`・`float` を grep した）。浮いたパネルは行 MW1 の複数ウィンドウと行 RP1 のつなぎ替えの上に作るので、DK1 の実装をその後に置く。同じ Grill）
 
+
+Decision（行 DK1 の Grill、Issue #2060。1 巡目の 13 問、2 巡目の 29 問、設計を書く時の問い。どれも 2026-12-26 にオーナーが推奨の案で決めた）:
+  部品は `Dock(layout, options)` で、パネルは文字の ID で引く `DockPanel`（配置が ID から定義を返す関数を持つ）（`Kind` で文書と道具を分ける）である。落とす先は薄い色の面で見せ、道具は文書の区画にも入れ、端へ畳め、閉じても場所を覚える。浮いた窓は分けた木を持てる。閉じた後は直前に見ていたタブを選び、最後のタブを閉じた区画は消す。Ctrl+W、Alt+1〜9・Alt+0、F6・Shift+F6、Ctrl+Alt+矢印をドックの中に付ける。配置は種類ごとの型の不変の木で、7 つのメソッドが新しい配置を返し、JSON の文字列に 2 つの版を付けて保存する。設計書 §13.1「ドッキング」。
+
+Reason:
+  Visual Studio、VS Code、Qt、Dock、AvalonDock を読み、利用者が見て操作する形と、アプリが配置を書いて読む形を、1 つずつ決めた。どの問いも、根拠と上流の版は設計書の各項と `#2060` のコメントにある。
+
+Rejected:
+  - 落とす先に方位の印（guide diamond）を出す（Visual Studio、Dock、AvalonDock の形）（小さな印の外では何も起きず、タッチとペンでは印に合わせにくい。問い 1）
+  - 道具と文書を混ぜない（zed の形）。どちらへも入れる（問い 2。混ぜないと端末を大きく見られない。どちらへもだと、文書の区画を区別した 13 巡目の決定の意味が薄れ、文書を開く先が分からなくなる）
+  - 道具を端へ畳まない（問い 3）。閉じた道具の場所を覚えない（問い 4）
+  - 浮いた窓に区画を 1 つだけ入れる、パネルを 1 つだけ入れる（問い 5。別の画面へ出した窓の中で、もう一度分けられない）
+  - 閉じた後に「次、無ければ前」を選ぶ（ドックの外の Tabs の決まり）（問い 6。文書を行き来する時、直前の文書に戻れない。VS Code の `focusRecentEditorAfterClose` と zed の既定も直前のタブ）
+  - 最後のタブを閉じた区画を空のまま残す（問い 7。空の区画が増えていく。VS Code の `closeEmptyGroups` も消す）
+  - Ctrl+W と Alt+数字の片方だけ、または付けない。F6 で区画を巡らない（問い 8・9）
+  - パネルをマウスでしか動かせない（問い 10。キーだけの利用者が配置を変えられない）
+  - 浮かせる近道を置かない（問い 11）。パネルごとの制限を持たない、組の名前（Dock の `DockGroup`）を持つ（問い 12。組は、ドックを 2 つ置けば作れる）
+  - 区画を一時的に広げない（問い 13）
+  - 名前 `DockSite`・`DockingManager`（2-1）、ID をアプリの型 `TKey` にする（2-2。保存の時に文字との行き来をアプリが書くことになる）、文書と道具を別々の型にする、`Anchorable` の名前（2-3）、題名を `string` にする（2-4。題名が変わるたびに定義を作り直す）
+  - 制限を `IsClosable` の形にする（2-5。`TabStripOptions.IsClosable` は項目ごとの関数で、形が違う）、端を左・右・下の 3 つにする（2-6。Visual Studio、Qt、Dock、AvalonDock は 4 つ）
+  - 節を 1 つの型 `DockNode` と `Kind` で表す（2-7。分ける節にタブの欄があるような、ありえない形が作れる）、配置を変える関数を静的な `DockLayouts.Move(layout, …)` にする（2-8）
+  - 区画に ID を付けて落とす先を指す（2-9。区画は消えたりできたりするので、アプリがその ID を追い続けることになる）、新しい文書をいつも左上の区画に開く（2-10）
+  - 保存をバイト列にする（Qt の `saveState` の形）（2-11。人が読めず、アプリの設定ファイルに入れにくい）、版をフレームワークの形の版だけにする（2-12。アプリがパネルの組み方を変えた時に、古い配置を捨てられない）
+  - 最近使った順を保存しない（2-13）、端の大きさも割合で保つ（2-14。窓を広げても文書の幅が増えない）
+  - キーの動作を `TabsActions` に足す（2-15。ドックだけのキーだと分からない）、Ctrl+Alt+矢印の先に区画が無い時に何もしない（2-16）
+  - 区画を広げる操作に既定のキーを付ける（Ctrl+Shift+M、VS Code の Ctrl+K Ctrl+M）（2-17。中身が同じキーを使うと、パネルによって広がったり広がらなかったりする）
+  - 浮いた窓を細い道具の窓の枠にする、タイトルバーの中にタブの帯を入れる（2-18）。OS の閉じるボタンで中のパネルを元の窓へ戻す（2-19。閉じるボタンが閉じる意味でなくなる）。浮いた窓を決まった大きさで出す（2-20）
+  - 落とす先を灰色の面にする、ブランドの色を 30 % の濃さで塗る（2-21。下の中身の色と混ざる）。タブの間に縦の線を出す、ほかのタブを横へずらす（2-22。同じ帯の中の並べ替えと違う動きになる）
+  - フォーカスのある区画を枠で囲む、見せ分けない（2-23。枠は中身の端を隠し、分ける線と重なる）。道具の区画を Visual Studio の題名の帯と下のタブの形にする、文書と同じ形にする（2-24。文書と道具を見分けられない）
+  - 畳んだ道具をアイコンだけで見せる（2-25）。ポインタが外へ出て 1 秒で隠す（2-26。読んでいる途中の出力が消える）
+  - 動かした結果を読み上げない（2-27。キーで動かした時、どこへ動いたかを知る手段が無い）。メニューを閉じる・浮かせる・移す だけにする（2-28）。区画の最小の大きさを決まった 100 にする（2-29）
+  - 文書の無い文書の区画をいつも空にする、広げる操作を利用者だけにする、アプリが `MovableContent` を渡す、F6 を画面の左上から巡る、文書の区画に広げるボタンを置かない、メニューを「フロート」「ドッキング」「区画の最大化」の言葉にする、項目を `Pinned`・`Closed` の名前にする（設計を書く時の 7 問）
+  - 分けるとまとめるの境を外側の 3 分の 1 にする、「移動」で隣に区画が無い時に「新しい区画」と別の言葉で出す、フォーカスの無い区画の印を `colorNeutralForeground3` にする、制限で使えないボタンを灰色で残す（設計を書く時の最後の 4 問。最後のボタンは、消しても並びが崩れない）
+  - パネルの定義を、定義の要るメソッドが毎回受け取る（`layout.Close(id, panels)`）（呼ぶたびに同じ関数を書き、違う関数を渡すと配置と画面が食い違う）。開く時に種類を書く（`Open(id, target, kind)`）（同じ事を定義と `Open` の 2 か所に書き、置けない所に置いても例外にならない）。`Dock(layout, panel, options)` の `panel` と `FromJson` の `known` を持つ形（配置が文書か道具かを知らず、`Close`・`Show`・`Open`・`Move` が決まったとおりに動けない）（https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091271777）
+
 ---
 
 ## 一覧と表（行 B4）
@@ -4793,7 +4828,7 @@ Rejected:
 ## 命令で読ませる口（行 AX5、Issue #1768）
 
 Decision（2026-12-23 にオーナーが問い 1・2・4・5 で推奨の案を選んで決定。記録は [Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7994726410)）:
-  画面に出ない知らせを読ませる口を窓ごとに持ち、重さは普通と重要の 2 つにする。前面に無い窓からも出す。アプリは、窓の根が置く鍵 `Announcer.Current` を、部品を作る時か `await` の前に引いておき、後で `Announce` を呼ぶ（2026-12-23 にオーナーが推奨の案を選んで決定。記録は [Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997010199)）。普通の知らせが続けて出た時は順に全部読ませ（UIA の All。[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997127720)）、重要の写し方と Kind は Core-AAM に従う。部品は WinUI と同じ 7 つの場面で読ませる（[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997128621)）。macOS と AT-SPI も同じ行で出す（[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997129361)）。閉じた窓への知らせは何もしない（[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997130071)）。型と鍵の名前は `Announcer.Current`・`IAnnouncer.Announce`・`AnnouncePriority` の `Normal` と `Important` である（2026-12-26 にオーナーが推奨の案を選んで決定。[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8088126048)）。導いた: 聞く client がいない時は出さない（読む相手がいないので、利用者に見える違いが無い）。次は作者の提案: InfoBar の Live を Off にすること（NVDA と Narrator で確かめる）。部品は、WinUI が通知を出す場面だけを通知の口に移し、画面に出る文字はライブリージョンのままにする。Windows では、今は知らせごとに見えないライブの節を 1 つ足して読ませ、AccessKit に通知の口が入ったら UIA の通知のイベントに替える（問い 3。2026-12-26 にオーナーが推奨の案を選んで決定。[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8089185882)）。
+  画面に出ない知らせを読ませる口を窓ごとに持ち、重さは普通と重要の 2 つにする。前面に無い窓からも出す。アプリは、窓の根が置く鍵 `Announcer.Current` を、部品を作る時か `await` の前に引いておき、後で `Announce` を呼ぶ（2026-12-23 にオーナーが推奨の案を選んで決定。記録は [Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997010199)）。普通の知らせが続けて出た時は順に全部読ませ（UIA の All。[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997127720)）、重要の写し方と Kind は Core-AAM に従う。部品は WinUI と同じ 7 つの場面で読ませる（[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997128621)）。macOS の分は行 P06、Linux（AT-SPI）の分は行 P04 で出す（2026-12-26 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8091832020)。2026-12-23 の「同じ行で出す」を置き換える）。閉じた窓への知らせは何もしない（[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997130071)）。型と鍵の名前は `Announcer.Current`・`IAnnouncer.Announce`・`AnnouncePriority` の `Normal` と `Important` である（2026-12-26 にオーナーが推奨の案を選んで決定。[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8088126048)）。導いた: 聞く client がいない時は出さない（読む相手がいないので、利用者に見える違いが無い）。次は作者の提案: InfoBar の Live を Off にすること（NVDA と Narrator で確かめる）。部品は、WinUI が通知を出す場面だけを通知の口に移し、画面に出る文字はライブリージョンのままにする。Windows では、今は知らせごとに見えないライブの節を 1 つ足して読ませ、AccessKit に通知の口が入ったら UIA の通知のイベントに替える（問い 3。2026-12-26 にオーナーが推奨の案を選んで決定。[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8089185882)）。
 
 Reason:
   Flutter は、窓を取らない口を複数の窓と両立しないとして非推奨にした。ARIA の重さは 2 つで、Core-AAM が UIA・AT-SPI・macOS への写し方を決めている。WinUI は場面ごとに Kind と Processing を選んで通知を出す（§4.4.1「命令で読ませる口」）。
@@ -4808,7 +4843,7 @@ Rejected:
   - static の `Announcer.Announce` が、今の Scope から窓を見つける（オーナーの決定で却下、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997010199)）。`await` の後の継続には今の Scope が無く、主な使い方の「保存が終わった」知らせで投げる。ファイルのダイアログ・起動の口の鍵と形が分かれる
   - 普通の知らせを、新しい物だけ読ませる（UIA の MostRecent。オーナーの決定で却下、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997127720)）。続けて出た「コピーしました」の前の物が捨てられ、Core-AAM の写し方とも違う
   - 部品の知らせを、InfoBar の開閉と TeachingTip だけにする（オーナーの決定で却下、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997128621)）。WinUI が読ませるペインの開閉・`MaxLength`・Calendar・Table の列の幅が読まれない
-  - macOS と AT-SPI を後の別の行にする（オーナーの決定で却下、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997129361)）。AccessKit の adapter に知らせの事象がもうあり、その OS でだけ知らせが読まれない期間ができる
+  - macOS と AT-SPI の分を行 AX5 で出す（2026-12-23 に一度選び、2026-12-26 にオーナーの決定で置き換えた、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8091832020)）。その 2 つの OS で窓を出す土台がまだ無いので、土台ができるまで行 AX5 を閉じられない
   - 閉じた窓への知らせで `ObjectDisposedException` を投げる（オーナーの決定で却下、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997130071)）。`await` の後に窓が閉じていることがあり、アプリが毎回確かめることになる。閉じた後の `WindowHandle.SetState` も何もしない
   - Windows で、AccessKit に通知の口が入るのを待つ（オーナーの決定で却下、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8089185882)）。入るまで知らせが読まれない
   - Windows で、見えないライブの節のままにし、AccessKit に頼まない（同じコメントで却下）。MostRecent などの区別を伝えられない
@@ -5472,6 +5507,13 @@ Rejected:
   - ハイコントラストの選んだ予定を、塗らずに太い枠で示す（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085126917)）。右上の「週」は塗って選択を示すので、1 つの画面で示し方が 2 つになる
   - 1 マスの初めの値を 60 分にする（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085804002)）。Syncfusion の初めの値である（`settings/time_slot_view_settings.dart` 65 行目）。30 分の予定を、押すだけでは作れない
   - 短い予定を、実際の長さの高さで描く（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085804374)）。Syncfusion の初めの形である。5 分の予定が高さ 4 になり、題名が読めず、押せない
+  - ドラッグ、開く、消すための関数の名前に On を付ける（2026-12-26 に却下、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086171294)、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086171712)）。`Change`・`CanChange`・`Delete`・`OpenEditor` にする。FullCalendar の同じ働きの名前も、`eventAllow` や `eventRemove` で、On が付かない（`options.ts` 876・2290 行目）
+  - ドラッグの間、元の場所の予定を隠す（同じ日に却下、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086295861)）。FullCalendar の形である（`timegrid/components/TimeGridCol.tsx` 245〜257 行目）。どこから動かしているかが見えなくなる
+  - ドラッグで端として働く幅を 50 にする（同じ日に却下、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086328594)）。FullCalendar の自動スクロールの幅である（`dnd/AutoScroller.ts` 27 行目）
+  - 時刻のある予定を終日の段へ上げた時に、日数を保つ（同じ日に却下、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086328986)）。FullCalendar では、`allDayMaintainDuration` を選んだ時の形である
+  - 長さを変える端の幅を、低い予定でも 6 のままにする（同じ日に却下、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8087345130)）。低い予定では、動かすためにつかむ所が狭くなる
+  - 指でも、マウスと同じ端の帯で長さを変える（同じ日に却下、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8087345427)）。指には帯が狭い
+  - 終日の予定を時間の格子へ下ろした時に、1 マスの長さにする（同じ日に却下、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8087344836)）。FullCalendar の初めの値も 1 時間である（`options.ts` 2193 行目）
 
 ---
 

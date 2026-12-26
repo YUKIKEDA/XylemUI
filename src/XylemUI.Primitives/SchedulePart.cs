@@ -34,4 +34,10 @@ internal enum SchedulePart : byte
 
     /// <summary>An appointment's box, which takes the focus and the press.</summary>
     Appointment,
+
+    /// <summary>The times next to the target of a drag whose look has no room for them.</summary>
+    TargetTimes,
+
+    /// <summary>The handle at an end of an appointment that a touch selected.</summary>
+    Handle,
 }
