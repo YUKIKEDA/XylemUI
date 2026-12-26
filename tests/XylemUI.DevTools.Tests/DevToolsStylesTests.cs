@@ -1,5 +1,8 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using XylemUI.Testing.XUnit;
+using XylemUI.Text;
 using static XylemUI.Elements;
 
 namespace XylemUI.DevToolsTests;
@@ -10,6 +13,45 @@ public sealed class DevToolsStylesTests
 {
     private static readonly Color Red = Color.FromRgb(0xFF0000);
     private static readonly Color Green = Color.FromRgb(0x00FF00);
+
+    /// <summary>
+    /// Gets the calls whose text the tools give, one or more of each value that a method writes.
+    /// </summary>
+    public static TheoryData<string, string, Func<Element, Element>, string> Calls { get; } =
+    [
+        Case("Padding", "12, 8", static row => row.Padding(12, 8)),
+        Case("Padding", "1, 2, 3, 4.5", static row => row.Padding(1, 2, 3, 4.5f)),
+        Case("Margin", "-3", static row => row.Margin(-3)),
+        Case("Gap", "6", static row => row.Gap(6)),
+        Case("Width", "120", static row => row.Width(120)),
+        Case("Height", "30", static row => row.Height(30)),
+        Case("MinWidth", "40", static row => row.MinWidth(40)),
+        Case("MinHeight", "40", static row => row.MinHeight(40)),
+        Case("MaxWidth", "15", static row => row.MaxWidth(15)),
+        Case("MaxHeight", "5", static row => row.MaxHeight(5)),
+        Case("WidthFraction", "0.5", static row => row.WidthFraction(0.5f)),
+        Case("HeightFraction", "0.5", static row => row.HeightFraction(0.5f)),
+        Case("FlexGrow", "2", static row => row.FlexGrow(2)),
+        Case("FlexShrink", "0", static row => row.FlexShrink(0)),
+        Case("FlexBasis", "40", static row => row.FlexBasis(40)),
+        Case("AlignItems", "End, Safe", static row => row.AlignItems(AlignItems.End, OverflowAlignment.Safe)),
+        Case("AlignSelf", "Center", static row => row.AlignSelf(AlignItems.Center)),
+        Case("AlignContent", "SpaceAround", static row => row.AlignContent(JustifyContent.SpaceAround)),
+        Case("JustifyContent", "SpaceBetween", static row => row.JustifyContent(JustifyContent.SpaceBetween)),
+        Case("JustifySelf", "Center", static row => row.JustifySelf(AlignItems.Center)),
+        Case("Background", "#FF8000", static row => row.Background(Color.FromRgb(0xFF8000))),
+        Case("Foreground", "#FF800040", static row => row.Foreground(new Color(0xFF, 0x80, 0x00, 0x40))),
+        Case("Border", "2, #000000", static row => row.Border(2, Color.FromRgb(0x000000))),
+        Case("Border", "1, 2, 3, 4, #000000", static row => row.Border(new BorderWidths(1, 2, 3, 4), Color.FromRgb(0x000000))),
+        Case("BorderPaint", "#000000", static row => row.BorderPaint(Color.FromRgb(0x000000))),
+        Case("CornerRadius", "1, 2, 3, 4", static row => row.CornerRadius(new CornerRadii(1, 2, 3, 4))),
+        Case("Shadow", "#000000, 0, 2, 8, -1, true", static row =>
+            row.Shadow(new BoxShadow(Color.FromRgb(0x000000), new Vector2(0, 2), 8, -1, true))
+        ),
+        Case("Opacity", "0.5", static row => row.Opacity(0.5f)),
+        Case("FontSize", "20", static row => row.FontSize(20)),
+        Case("FontWeight", "700", static row => row.FontWeight(new FontWeight(700))),
+    ];
 
     /// <summary>
     /// Each value is taken as the chain's method takes it, is told back in one form, and has the call that writes it in the app's code; once
@@ -105,6 +147,111 @@ public sealed class DevToolsStylesTests
         Assert.Equal(code, change.GetProperty("code").GetString());
         Assert.Equal(1, unset.GetProperty("result").GetProperty("values").GetInt32());
         Assert.Equal(before, await StylesAsync(client, node));
+    }
+
+    /// <summary>
+    /// The call that the tools give for a value compiles, and gives a node the same box and the same values as the tried one.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two rows of two boxes, alike but for one call on the second. The test has the call as code, and its text by the compiler.
+    ///
+    /// Steps:
+    /// - Try the value on the first row; ask for the values of both.
+    ///
+    /// Expected:
+    /// - The tools' call is the text of the code. The rows have the same layout style and size, and each value the tools know is the same:
+    ///   the one tried on the first is the app's of the second. What is drawn comes from these.
+    /// </remarks>
+    /// <param name="name">The value's name.</param>
+    /// <param name="value">The value.</param>
+    /// <param name="write">The call.</param>
+    /// <param name="code">The text of the call.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [MemberData(nameof(Calls))]
+    public async Task CodeOfAValue_GivesTheSame(string name, string value, Func<Element, Element> write, string code)
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(Box(MakeRow("tried")).Width(200).Height(50), Box(write(MakeRow("code"))).Width(200).Height(50))
+        );
+        using var tools = new Tools(app);
+        await using PipeClient client = await tools.ConnectAsync();
+        UiTree tree = app.Core.Tree;
+        var tried = app.Find("tried").Node;
+        var written = app.Find("code").Node;
+
+        _ = await SetAsync(app, client, NodeWriter.IdOf(tried), name, value);
+
+        JsonElement change = (await ResultAsync(client, """{"id":3,"command":"style_changes"}""")).GetProperty("changes")[0];
+        Assert.Equal(code, change.GetProperty("values")[0].GetProperty("code").GetString());
+        Assert.Equal(tree.Nodes.GetRef(written).Layout.Style, tree.Nodes.GetRef(tried).Layout.Style);
+        Assert.Equal(
+            (tree.WindowBoxOf(written).Width, tree.WindowBoxOf(written).Height),
+            (tree.WindowBoxOf(tried).Width, tree.WindowBoxOf(tried).Height)
+        );
+        Assert.Equal(await ValuesAsync(client, NodeWriter.IdOf(written)), await ValuesAsync(client, NodeWriter.IdOf(tried)));
+
+        Assert.Equal(tree.Nodes.GetRef(written).Visual?.BorderPaint, tree.Nodes.GetRef(tried).Visual?.BorderPaint);
+
+        static Element MakeRow(string id) => Row(Box().Width(10).Height(10), Box().Width(10).Height(10)).TestId(id);
+
+        // Border and BorderPaint write one paint: of these two, the one that is not tried still tells the app's.
+        async Task<(string?, string?)[]> ValuesAsync(PipeClient client, string node)
+        {
+            JsonElement values = (await ResultAsync(client, $$"""{"id":2,"command":"styles","node":"{{node}}"}""")).GetProperty("values");
+            return
+            [
+                .. values
+                    .EnumerateArray()
+                    .Where(value =>
+                        value.GetProperty("name").GetString() is not ("Border" or "BorderPaint") || value.GetProperty("name").GetString() == name
+                    )
+                    .Select(static value =>
+                        (
+                            value.GetProperty("name").GetString(),
+                            (value.TryGetProperty("tried", out JsonElement tried) ? tried : value.GetProperty("app")).GetString()
+                        )
+                    ),
+            ];
+        }
+    }
+
+    /// <summary>
+    /// The app's write of one value does not take a value tried beside it for the app's own.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box with a padding of 1 and a width of 20.
+    ///
+    /// Steps:
+    /// - Try a padding of 9; write a width of 50 as the app does; take the padding away.
+    ///
+    /// Expected:
+    /// - With the new width the padding is 9, then 1.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AppsWriteOfAnotherValue_LeavesTheTriedOneApart()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(Box().Padding(1).Width(20).TestId("box")));
+        using var tools = new Tools(app);
+        await using PipeClient client = await tools.ConnectAsync();
+        var box = app.Find("box").Node;
+        _ = await SetAsync(app, client, NodeWriter.IdOf(box), "Padding", "9");
+
+        _ = app.Find("box").Width(50);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((9f, 50f), PaddingAndWidth());
+        _ = await Tools.AskAsync(app, client, """{"id":3,"command":"unset_style"}""");
+        Assert.Equal((1f, 50f), PaddingAndWidth());
+
+        (float, float) PaddingAndWidth()
+        {
+            LayoutStyle style = app.Core.Tree.Nodes.GetRef(box).Layout.Style;
+            return (style.Padding.Top.ResolveOrZero(0), app.Core.Tree.WindowBoxOf(box).Width);
+        }
     }
 
     /// <summary>
@@ -283,6 +430,13 @@ public sealed class DevToolsStylesTests
         _ = await Tools.AskAsync(app, client, $$"""{"id":3,"command":"unset_style","node":"{{node}}","name":"WidthFraction"}""");
         Assert.Equal(40, app.Core.Tree.WindowBoxOf(box).Width);
     }
+
+    private static TheoryDataRow<string, string, Func<Element, Element>, string> Case(
+        string name,
+        string value,
+        Func<Element, Element> write,
+        [CallerArgumentExpression(nameof(write))] string code = ""
+    ) => new(name, value, write, code[(code.IndexOf("row.", StringComparison.Ordinal) + "row".Length)..]);
 
     private static string SetRequest(string node, string name, string value, string? state = null) =>
         $$"""{"id":1,"command":"set_style","node":"{{node}}","name":"{{name}}","value":"{{value}}"{{(

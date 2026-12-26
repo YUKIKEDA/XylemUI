@@ -332,7 +332,8 @@ public sealed class DevToolsRemadePartsTests : IDisposable
     /// - Two boxes.
     ///
     /// Steps:
-    /// - Ask for the tree; try a value on each and disconnect; connect again and ask for the tree; take them away and ask again.
+    /// - Ask for the tree; try a value on each and disconnect; connect again and ask for the tree and a picture; take them away and ask
+    ///   again.
     ///
     /// Expected:
     /// - No number, 2, and no number.
@@ -341,7 +342,10 @@ public sealed class DevToolsRemadePartsTests : IDisposable
     [UiFact]
     public async Task Tree_TellsHowManyValuesAreTried()
     {
-        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(Part("a", 1), Part("b", 1)));
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(Part("a", 1), Part("b", 1)),
+            new HeadlessOptions { Renderer = () => new FakeRenderer([]) }
+        );
         using var tools = new Tools(app);
         await using (PipeClient first = await tools.ConnectAsync())
         {
@@ -352,8 +356,12 @@ public sealed class DevToolsRemadePartsTests : IDisposable
 
         await using PipeClient client = await tools.ConnectAsync();
         Assert.Equal(2, (await TreeAsync(client)).GetProperty("tried").GetInt32());
+        Assert.Equal(2, (await PictureAsync()).GetProperty("tried").GetInt32());
         _ = await Tools.AskAsync(app, client, """{"id":3,"command":"unset_style"}""");
         Assert.False((await TreeAsync(client)).TryGetProperty("tried", out _));
+        Assert.False((await PictureAsync()).TryGetProperty("tried", out _));
+
+        async Task<JsonElement> PictureAsync() => (await Tools.AskAsync(app, client, """{"id":4,"command":"screenshot"}""")).GetProperty("result");
     }
 
     private static Element Part(string name, int padding) => Box().Padding(padding).TestId(name);
