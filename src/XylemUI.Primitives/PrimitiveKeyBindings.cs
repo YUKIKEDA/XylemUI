@@ -199,6 +199,12 @@ public static class PrimitiveKeyBindings
     public const string DataGridContext = "datagrid";
 
     /// <summary>
+    /// The context of a schedule (design §13.1, "予定表", "キーと a11y"): the arrows move from its slot or its appointment that has the
+    /// focus, and Page Up and Page Down show the days before and after.
+    /// </summary>
+    public const string ScheduleContext = "Schedule";
+
+    /// <summary>
     /// The context of a table's header row, whose cells take the focus: the left and the right arrows, Home, and End move among them,
     /// and Alt and the arrows change the focused column's width. While a header changes a width from the keyboard, the row also has
     /// <see cref="ResizingContext"/>.
@@ -955,6 +961,23 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("ctrl-end", new ListActions.SelectLast(), Grid);
         _ = keymap.Bind("ctrl-shift-home", new ListActions.SelectFirst { Extend = true }, Grid);
         _ = keymap.Bind("ctrl-shift-end", new ListActions.SelectLast { Extend = true }, Grid);
+    }
+
+    /// <summary>
+    /// A schedule (design §13.1, "予定表", "キーと a11y").
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddSchedule(Keymap keymap)
+    {
+        const string Schedule = ScheduleContext;
+        _ = keymap.Bind("left", new ScheduleActions.Previous(), Schedule);
+        _ = keymap.Bind("right", new ScheduleActions.Next(), Schedule);
+        _ = keymap.Bind("up", new ScheduleActions.Up(), Schedule);
+        _ = keymap.Bind("down", new ScheduleActions.Down(), Schedule);
+        _ = keymap.Bind("pageup", new ScheduleActions.PreviousPage(), Schedule);
+        _ = keymap.Bind("pagedown", new ScheduleActions.NextPage(), Schedule);
+        _ = keymap.Bind("alt-pageup", new ScheduleActions.PreviousPage(), Schedule);
+        _ = keymap.Bind("alt-pagedown", new ScheduleActions.NextPage(), Schedule);
     }
 
     /// <summary>

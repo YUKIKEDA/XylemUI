@@ -81,6 +81,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // The bit of a draw's key that tells the stated shaders' draws apart (row R4d), between the pixel shader's and the layer's.
     private const int StatedKey = 1 << 11;
 
+    // The layer of the draw of an app's first surface (design §5.0.5), the next ones after it: past every slot of the images, and
+    // within the bits a draw's key has for a layer.
+    private const int SurfaceLayer = 1 << 17;
+
     private const uint SwapChainFlags = (uint)DXGI_SWAP_CHAIN_FLAG.DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
     private const DXGI_FORMAT BackBufferFormat = DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM;
 
@@ -204,6 +208,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private ImageTexture[] _images = new ImageTexture[16];
     private uint _lastReportedPresent;
     private bool _disposed;
+
+    // The copies of the apps' pictures that this renderer's lists draw (design §5.0.5); null until a list draws one.
+    private SurfaceViews? _surfaces;
 
     // The color last given to the opaque window's swap chain as its background (design §2.11.1, "画面に出る時期", row RS1); null
     // before the first frame and without such a swap chain.
@@ -782,6 +789,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _gpuTimer?.Dispose();
         _gpuTimer = null;
         _measuring = false;
+        _surfaces?.Dispose();
+        _surfaces = null;
         foreach (ref ImageTexture image in _images.AsSpan())
         {
             ReleaseImage(ref image);
@@ -973,6 +982,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         Draw(lists, clearColor, atlas, images);
 
     /// <inheritdoc/>
+    SurfaceHost? IRenderTarget.SurfaceHost => _lost ? null : SurfaceRelay.For(_device, _shared);
+
+    /// <inheritdoc/>
     bool IRenderTarget.DroppedLastDraw => _dropped;
 
     /// <inheritdoc/>
@@ -1139,6 +1151,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         LastDrawCount = drawCalls;
+        _surfaces?.LetUndrawnGo();
         _gpuTimer?.End();
         _measuring = false;
         if (_picturesReleased)
@@ -1287,8 +1300,29 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _context->ClearRenderTargetView(_root, clear);
     }
 
-    // One list over the back buffer: its instances written, and its draws recorded. Returns the number of draw calls.
+    // One list over the back buffer, with the apps' pictures it draws taken from the thread that copies them for as long as its
+    // draws are recorded (design §5.0.5). Returns the number of draw calls.
     private int DrawList(DisplayList list)
+    {
+        if (list.Surfaces.Length == 0)
+        {
+            return DrawCommands(list);
+        }
+
+        _surfaces ??= new SurfaceViews(_device);
+        try
+        {
+            _surfaces.Take(list.Surfaces);
+            return DrawCommands(list);
+        }
+        finally
+        {
+            _surfaces.GiveBack();
+        }
+    }
+
+    // One list: its instances written, and its draws recorded.
+    private int DrawCommands(DisplayList list)
     {
         // The buffers were grown for the list before the target was cleared (Reserve).
         int bound = list.CommandCount + list.GlyphCount;
@@ -1397,7 +1431,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
             if (draw.Pixel == PixelKind.Image)
             {
-                ID3D11ShaderResourceView* image = _images[draw.Layer].View;
+                ID3D11ShaderResourceView* image = draw.Layer >= SurfaceLayer ? _surfaces!.View(draw.Layer - SurfaceLayer) : _images[draw.Layer].View;
                 _context->PSSetShaderResources(ImageRegister, 1, &image);
             }
 
@@ -1605,10 +1639,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         ArgumentOutOfRangeException.ThrowIfNegative(y);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(x, Width);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(y, Height);
-        ID3D11Texture2D* staging = CaptureBackBuffer();
+
+        // The pixel alone, so that a scene that ends each frame with it does not time a copy of the whole back buffer.
+        ID3D11Texture2D* staging = CaptureBackBuffer(new D3D11_BOX(x, y, 0, x + 1, y + 1, 1));
         try
         {
-            return ReadCapturedPixel(staging, x, y);
+            return ReadCapturedPixel(staging, 0, 0);
         }
         finally
         {
@@ -1621,8 +1657,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <see cref="ReadCapturedPixel"/> later, a test sees what the draws recorded before the capture produced, even when later
     /// work changed what they read.
     /// </summary>
-    /// <returns>The staging texture.</returns>
-    internal ID3D11Texture2D* CaptureBackBuffer()
+    /// <param name="part">The part to copy; the whole back buffer when <see langword="null"/>.</param>
+    /// <returns>The staging texture, of the part's size.</returns>
+    internal ID3D11Texture2D* CaptureBackBuffer(D3D11_BOX? part = null)
     {
         if (_lost)
         {
@@ -1636,11 +1673,13 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         description.BindFlags = 0;
         description.CPUAccessFlags = (uint)D3D11_CPU_ACCESS_FLAG.D3D11_CPU_ACCESS_READ;
         description.MiscFlags = 0;
+        D3D11_BOX box = part ?? new D3D11_BOX(0, 0, 0, (int)description.Width, (int)description.Height, 1);
+        (description.Width, description.Height) = ((uint)(box.right - box.left), (uint)(box.bottom - box.top));
         try
         {
             ID3D11Texture2D* staging;
             HResults.ThrowIfFailed(_device->CreateTexture2D(&description, null, &staging), "ID3D11Device::CreateTexture2D");
-            _context->CopyResource((ID3D11Resource*)staging, (ID3D11Resource*)backBuffer);
+            _context->CopySubresourceRegion((ID3D11Resource*)staging, 0, 0, 0, 0, (ID3D11Resource*)backBuffer, 0, &box);
             return staging;
         }
         finally
@@ -2358,12 +2397,17 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         where TMode : struct, IListMode
     {
         ImageCommand command = reader.ReadImage();
-        draws =
-            TMode.States && state >= 0
-                ? AddToStated(draws, i, PixelKind.Image, stream, command.Image.Index)
-                : AddToDraw(draws, i, PixelKind.Image, command.Image.Index);
-        Stated<TMode>(stream, i, state, 1);
         ImageHandle handle = command.Image;
+        int surface = DisplayList.SurfaceOf(handle);
+        int layer = surface >= 0 ? SurfaceLayer + surface : handle.Index;
+        draws = TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Image, stream, layer) : AddToDraw(draws, i, PixelKind.Image, layer);
+        Stated<TMode>(stream, i, state, 1);
+        if (surface >= 0)
+        {
+            WriteSurface<TMode>(command, surface, rows, row, alpha, move, out destination[i]);
+            return draws;
+        }
+
         if ((uint)handle.Index >= (uint)_images.Length || _images[handle.Index].View is null || _images[handle.Index].Generation != handle.Generation)
         {
             Invariant.Fail("A display list draws an image the renderer has no texture of.");
@@ -2395,6 +2439,35 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             Shape = (uint)row,
         };
         return draws;
+    }
+
+    // The picture of an app's surface (design §5.0.5), as an image's instance. One the surface no longer shows (its device was lost,
+    // or it was closed, while this list was not built again) has no area.
+    private void WriteSurface<TMode>(
+        in ImageCommand command,
+        int surface,
+        Span<Vector4> rows,
+        int row,
+        float alpha,
+        Vector4 move,
+        out QuadInstance instance
+    )
+        where TMode : struct, IListMode
+    {
+        bool shown = _surfaces!.SizeOf(surface, out int width, out int height);
+        Vector4 rect = shown ? Moved<TMode>(new Vector4(command.X, command.Y, command.Width, command.Height), move) : default;
+        Vector4 source = command.Source;
+        rows[row] = rect;
+        rows[row + 1] = shown
+            ? new Vector4(source.X / width, source.Y / height, (source.X + source.Z) / width, (source.Y + source.W) / height)
+            : default;
+        instance = new QuadInstance
+        {
+            Rect = rect,
+            Color = Faded<TMode>(command.Color, alpha),
+            Page = QuadInstance.SolidPage,
+            Shape = (uint)row,
+        };
     }
 
     // The six rows of a shadow: the radii of the blurred rectangle, the shape's rectangle, nothing, the kind with the sigma, the
@@ -2652,10 +2725,16 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         {
             GradientBrush brush = brushes[b];
             _brushStarts[b] = row;
+            if (brush.Mix is { } mix)
+            {
+                row = WriteMix(destination, row, mix);
+                continue;
+            }
+
             ReadOnlySpan<GradientStop> stops = brush.Stops;
             bool oklab = brush.ColorSpace == GradientColorSpace.Oklab;
             destination[row++] = new Vector4((float)brush.Kind, oklab ? 1 : 0, stops.Length, brush.Angle * (MathF.PI / 180));
-            destination[row++] = new Vector4(brush.Center.X, brush.Center.Y, brush.Radius, 0);
+            destination[row++] = new Vector4(brush.Center.X, brush.Center.Y, brush.Radius, 1);
             foreach (GradientStop stop in stops)
             {
                 destination[row++] = GradientColors.Premultiplied(stop.Color, oklab);
@@ -2664,6 +2743,38 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         _brushRows.Unmap(_context);
+    }
+
+    // A transition's picture (design §2.14, "グラデーションの混ぜ方"): its gradients one after another, each as a brush's rows with its
+    // share in place of 1. Each but the last has 3 added to its kind, for the shader to go on (QuadShaders.hlsl, PaintColor).
+    private static int WriteMix(Span<Vector4> destination, int row, GradientMix mix)
+    {
+        int last = row;
+        Vector4 header = default;
+        foreach (GradientLayer? layer in mix.Layers)
+        {
+            if (layer is not { Weight: > 0 })
+            {
+                continue;
+            }
+
+            last = row;
+            ReadOnlySpan<GradientRow> stops = layer.Rows;
+            float oklab = layer.ColorSpace == GradientColorSpace.Oklab ? 1 : 0;
+            header = new Vector4((float)layer.Kind, oklab, stops.Length, layer.Angle * (MathF.PI / 180));
+            destination[row++] = header with { X = header.X + 3 };
+            destination[row++] = new Vector4(layer.Center.X, layer.Center.Y, layer.Radius, layer.Weight);
+            foreach (ref readonly GradientRow stop in stops)
+            {
+                destination[row++] = stop.Color;
+                destination[row++] = new Vector4(stop.Offset, 0, 0, 0);
+            }
+        }
+
+        // The shares add up to 1, so a picture has at least one gradient. The buffer is only written, never read.
+        Debug.Assert(last < row, "A transition's picture has no gradient.");
+        destination[last] = header;
+        return row;
     }
 
     // The draw of the instance at `start`: the last one when its pixel shader (and, for a composite, its layer) is the same, else

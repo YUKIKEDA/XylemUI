@@ -579,7 +579,8 @@ public sealed class HeadlessPixelTests
     /// - The todo list in a headless app of 420 x 360 on WARP, with the item "Buy milk".
     ///
     /// Steps:
-    /// - Click the item's remove button; read the pixel at (2, 2); compare the frame with "todo-dialog.png".
+    /// - Move the pointer over the item's remove button, which its row then shows (row G1), and pump; click it; read the pixel at
+    ///   (2, 2); compare the frame with "todo-dialog.png".
     ///
     /// Expected:
     /// - One popup; the pixel is the window's white under the half-black backdrop, 127 or 128 in each channel; the frame matches the
@@ -594,7 +595,10 @@ public sealed class HeadlessPixelTests
         _ = model.Add("Buy milk");
         _ = app.PumpAndSettle();
 
-        app.Pointer.Click(app.Find("×"));
+        (int x, int y) = app.CenterOf(app.Find("×"));
+        app.Pointer.Move(x, y);
+        _ = app.PumpAndSettle();
+        app.Pointer.Click(x, y);
         _ = app.PumpAndSettle();
         Color corner = Pixel(app, (2, 2));
 
