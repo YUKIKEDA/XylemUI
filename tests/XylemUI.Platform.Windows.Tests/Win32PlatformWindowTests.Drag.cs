@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text;
 using TerraFX.Interop.Windows;
 using static TerraFX.Interop.Windows.Windows;
 
@@ -39,20 +40,35 @@ public sealed unsafe partial class Win32PlatformWindowTests
             Place(first.Window.Window, 100, 100);
             Place(second.Window.Window, 100, 100);
             Vector2 point = first.Window.ClientToScreen(new Vector2(50, 50));
-            var found = new List<WindowCore?> { app.WindowAt(point) };
+            var found = new List<string>();
+            var stacks = new StringBuilder();
+            Note();
 
             second.Window.SetEnabled(false);
-            found.Add(app.WindowAt(point));
+            Note();
             Place(first.Window.Window, 100, 100);
-            found.Add(app.WindowAt(point));
+            Note();
             _ = ShowWindow(second.Window.Window.Hwnd, SW.SW_HIDE);
             first.Window.SetEnabled(false);
-            found.Add(app.WindowAt(point));
+            Note();
             first.Dispose();
-            found.Add(app.WindowAt(point));
+            Note();
 
-            Assert.Equal([second.Core, second.Core, first.Core, first.Core, null], found);
+            string[] expected = ["second", "second", "first", "first", "none"];
+            Assert.True(found.SequenceEqual(expected), $"{string.Join(", ", found)}; the windows at the point, from the front:{stacks}");
             Assert.Equal(new Vector2(50, 50), second.Window.ScreenToClient(second.Window.ClientToScreen(new Vector2(50, 50))));
+
+            void Note()
+            {
+                WindowCore? core = app.WindowAt(point);
+                found.Add(
+                    core == first.Core ? "first"
+                    : core == second.Core ? "second"
+                    : "none"
+                );
+                _ = stacks.Append('\n').Append(found.Count).Append(':');
+                AppendStack(stacks, point);
+            }
         });
 
     /// <summary>
@@ -170,6 +186,33 @@ public sealed unsafe partial class Win32PlatformWindowTests
 
     // Shows a window at a place of the screen, above every other window, without activating it.
     private static void Place(Win32Window window, int x, int y) => Assert.True(SetWindowPos(window.Hwnd, HWND.HWND_TOPMOST, x, y, 0, 0, PlaceFlags));
+
+    // The shown windows at a point of the screen, from the front to the back, with what decides which one a drag is over: the desktop of
+    // the runner is not the test's, so a failure says what was on it.
+    private static void AppendStack(StringBuilder text, Vector2 at)
+    {
+        var point = new POINT { x = (int)at.X, y = (int)at.Y };
+        HWND hit = GetAncestor(WindowFromPoint(point), GA.GA_ROOT);
+        char* name = stackalloc char[64];
+        for (HWND hwnd = GetTopWindow(HWND.NULL); hwnd != HWND.NULL; hwnd = GetWindow(hwnd, GW_HWNDNEXT))
+        {
+            RECT rect;
+            if (!IsWindowVisible(hwnd) || !GetWindowRect(hwnd, &rect) || !PtInRect(&rect, point))
+            {
+                continue;
+            }
+
+            uint cloaked = 0;
+            _ = DwmGetWindowAttribute(hwnd, (uint)DWMWINDOWATTRIBUTE.DWMWA_CLOAKED, &cloaked, sizeof(uint));
+            uint process;
+            _ = GetWindowThreadProcessId(hwnd, &process);
+            int length = process == Environment.ProcessId ? GetWindowTextW(hwnd, name, 64) : GetClassNameW(hwnd, name, 64);
+            _ = text.Append(' ').Append(name, length);
+            _ = text.Append((GetWindowLongPtrW(hwnd, GWL.GWL_EXSTYLE) & WS.WS_EX_TOPMOST) != 0 ? " topmost" : string.Empty);
+            _ = text.Append(IsWindowEnabled(hwnd) ? string.Empty : " disabled").Append(cloaked != 0 ? " cloaked" : string.Empty);
+            _ = text.Append(hwnd == hit ? " hit;" : ";");
+        }
+    }
 
     private static void Button(uint flags)
     {
