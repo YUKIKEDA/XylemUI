@@ -116,36 +116,49 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     public HANDLE LossEvent { get; }
 
     /// <summary>
-    /// Gets a value indicating whether the device can tell when the GPU finished a frame's commands: <see cref="MarkDone"/> sets
-    /// its event then. A device with neither a fence nor <c>EnqueueSetEvent</c> cannot, and a frame is presented as it is drawn.
+    /// Gets a value indicating whether the device can tell when the GPU finished a frame's commands (<see cref="SetDoneEvent"/>). A
+    /// device with neither a fence nor <c>EnqueueSetEvent</c> cannot, and its frames are presented as they are drawn.
     /// </summary>
     public bool CanMarkDone => _fence is not null || _dxgiDevice is not null;
 
     /// <summary>
-    /// Places a mark after the commands sent so far, and flushes them to the GPU, which sets <paramref name="done"/> when it has
-    /// finished them (design §2.11, "GPU の完了を待つ形"): the fence's next value, set on the event by
-    /// <c>SetEventOnCompletion</c>, or <c>EnqueueSetEvent</c> on a device with no fence. The event is reset first; it must be a
+    /// Places the completion mark after the commands sent so far, a frame's, and flushes them to the GPU, so that it starts them
+    /// while the UI thread waits for the frame before (design §2.11, "完了の印"): the fence's next value, one sequence for the device.
+    /// </summary>
+    /// <returns>The mark's value, which <see cref="SetDoneEvent"/> and <see cref="IsDone"/> take; 0 with no fence.</returns>
+    /// <exception cref="GpuDeviceLostException">The device was lost.</exception>
+    public ulong Signal()
+    {
+        ulong value = 0;
+        if (_fence is not null)
+        {
+            value = ++_fenceValue;
+            HRESULT signaled = _context4->Signal(_fence, value);
+            HResults.ThrowIfFailed(signaled, "ID3D11DeviceContext4::Signal", RemovedReason(signaled));
+        }
+
+        Context->Flush();
+        return value;
+    }
+
+    /// <summary>
+    /// Makes <paramref name="done"/> be set when the GPU has finished the frame of a mark, once the frame is presented: the fence's
+    /// <c>SetEventOnCompletion</c> with the mark's value, or <c>EnqueueSetEvent</c> on a device with no fence, which is set when
+    /// every command sent so far has finished (design §2.11, "フェンスの無いデバイス"). The event is reset first; it must be a
     /// manual-reset event of the caller's.
     /// </summary>
-    /// <param name="done">The event the GPU sets.</param>
-    /// <returns>The fence's value of the mark, which <see cref="IsDone"/> takes; 0 with no fence, and the event tells alone.</returns>
+    /// <param name="value">The value <see cref="Signal"/> returned for the frame.</param>
+    /// <param name="done">The event.</param>
     /// <exception cref="InvalidOperationException">The device cannot mark (<see cref="CanMarkDone"/>).</exception>
     /// <exception cref="GpuDeviceLostException">The device was lost.</exception>
-    public ulong MarkDone(HANDLE done)
+    public void SetDoneEvent(ulong value, HANDLE done)
     {
         _ = ResetEvent(done);
         if (_fence is not null)
         {
-            // One value per device: the windows' marks share the fence, and each keeps its own value (design §2.11).
-            ulong value = ++_fenceValue;
-            HRESULT signaled = _context4->Signal(_fence, value);
-            HResults.ThrowIfFailed(signaled, "ID3D11DeviceContext4::Signal", RemovedReason(signaled));
             HRESULT set = _fence->SetEventOnCompletion(value, done);
             HResults.ThrowIfFailed(set, "ID3D11Fence::SetEventOnCompletion", RemovedReason(set));
-
-            // Signal only queues the mark: without the flush, the GPU may not start the frame before the present that waits on it.
-            Context->Flush();
-            return value;
+            return;
         }
 
         if (_dxgiDevice is null)
@@ -153,18 +166,16 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             throw new InvalidOperationException("The device has neither a fence nor EnqueueSetEvent.");
         }
 
-        // EnqueueSetEvent flushes the commands itself.
         HRESULT enqueued = _dxgiDevice->EnqueueSetEvent(done);
         HResults.ThrowIfFailed(enqueued, "IDXGIDevice2::EnqueueSetEvent", RemovedReason(enqueued));
-        return 0;
     }
 
     /// <summary>
-    /// Returns whether the GPU has finished the commands before a mark of <see cref="MarkDone"/>, without waiting: the fence's
-    /// completed value against the mark's, or, with no fence, the event's state.
+    /// Returns whether the GPU has finished the frame of a mark, without waiting: the fence's completed value against the mark's,
+    /// or, with no fence, the state of the event <see cref="SetDoneEvent"/> was given.
     /// </summary>
-    /// <param name="value">The value <see cref="MarkDone"/> returned.</param>
-    /// <param name="done">The event the mark was placed with.</param>
+    /// <param name="value">The mark's value.</param>
+    /// <param name="done">The event given to <see cref="SetDoneEvent"/>.</param>
     /// <returns><see langword="true"/> when it has finished, or the device was removed (the fence's value is then the largest).</returns>
     public bool IsDone(ulong value, HANDLE done) =>
         _fence is not null ? _fence->GetCompletedValue() >= value : WaitForSingleObject(done, 0) == WAIT.WAIT_OBJECT_0;
