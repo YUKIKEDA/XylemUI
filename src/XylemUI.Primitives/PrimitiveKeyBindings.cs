@@ -984,6 +984,8 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("shift-down", new ScheduleActions.StretchDown(), Schedule);
         _ = keymap.Bind("shift-left", new ScheduleActions.StretchPrevious(), Schedule);
         _ = keymap.Bind("shift-right", new ScheduleActions.StretchNext(), Schedule);
+        _ = keymap.Bind("alt-pageup", new ScheduleActions.PreviousPage(), Schedule);
+        _ = keymap.Bind("alt-pagedown", new ScheduleActions.NextPage(), Schedule);
     }
 
     /// <summary>

@@ -6327,7 +6327,7 @@ public sealed class MarkdownDocument
 - 測ること: 10 万行の欄での 1 打とスクロールのフレーム、描くだけのフレームの割り当て 0、10 万文字の文書への追記 1 回の UI スレッドの時間
 - 画素とスクリーンリーダー: Fluent の見た目のゴールデン（ライト、ダーク、ハイコントラスト）、NVDA での見出し・コード・検索の件数
 
-**予定表（行 SC1、Issue #1915）:** 予定を日・週・月の格子に並べ、押して選び、ドラッグと入力の画面で直す部品を足す。繰り返しの決まりを入力する画面（行 SC7）と、時間が横に進む表示（タイムライン、行 SC6）は含まない。上流は、FullCalendar v7.2.0（MIT、`packages/preact/src/` から）と、Syncfusion の Flutter 用の予定表（`syncfusion/flutter-widgets` のコミット `339cdc24`、`packages/syncfusion_flutter_calendar/lib/src/calendar/` から。独自のライセンスなので、見える動きだけを使う）で読んだ。WinUI の CalendarView は日付を選ぶ部品で、予定は日ごとの色の帯だけである。Flutter 3.47.8 と Avalonia 12.1.4 の本体、Fluent v9 には、時間の格子に予定を並べる部品が見つからなかった。行 SC2 の公開の名前（`Schedule`、`Appointment`、`AppointmentCategory`、`AppointmentLook`、`ScheduleOptions`、`ScheduleView`、`ScheduleStyle`、`ScheduleActions` と、そのメンバー）は決定である（[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085127713)）。行 SC2 の分に、提案は残っていない。その印の無い文は、作りの細部である。行 SC4 の分では、月の格子で動かす時と、月の格子でなぞる時の決まりだけが提案（オーナーの確認待ち）である。月の格子と入力の画面（行 SC3・SC5）では、印の無い文と名前は、すべて提案（オーナーの確認待ち）である。
+**予定表（行 SC1、Issue #1915）:** 予定を日・週・月の格子に並べ、押して選び、ドラッグと入力の画面で直す部品を足す。繰り返しの決まりを入力する画面（行 SC7。下の「予定表の繰り返し」）と、時間が横に進む表示（タイムライン、行 SC6）は含まない。上流は、FullCalendar v7.2.0（MIT、`packages/preact/src/` から）と、Syncfusion の Flutter 用の予定表（`syncfusion/flutter-widgets` のコミット `339cdc24`、`packages/syncfusion_flutter_calendar/lib/src/calendar/` から。独自のライセンスなので、見える動きだけを使う）で読んだ。WinUI の CalendarView は日付を選ぶ部品で、予定は日ごとの色の帯だけである。Flutter 3.47.8 と Avalonia 12.1.4 の本体、Fluent v9 には、時間の格子に予定を並べる部品が見つからなかった。行 SC2 の公開の名前（`Schedule`、`Appointment`、`AppointmentCategory`、`AppointmentLook`、`ScheduleOptions`、`ScheduleView`、`ScheduleStyle`、`ScheduleActions` と、そのメンバー）は決定である（[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085127713)）。行 SC2 の分に、提案は残っていない。その印の無い文は、作りの細部である。行 SC4 の分では、月の格子で動かす時と、月の格子でなぞる時の決まりだけが提案（オーナーの確認待ち）である。月の格子と入力の画面（行 SC3・SC5）では、印の無い文と名前は、すべて提案（オーナーの確認待ち）である。
 
 ```csharp
 // XylemUI.Primitives（行 SC2〜SC5）
@@ -6390,7 +6390,7 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 - **時刻は画面に出す時刻（決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069160834)）:** `DateTime` は、日付と時刻の組と同じ、時間帯を持たない壁時計の時刻で、`Kind` は見ない。ほかの時間帯で決めた予定は、アプリが画面に出す時刻に直して渡す。夏時間が終わる日に 2 回ある 1 時間では、1 回目と 2 回目の予定が同じ場所に出る。夏時間が始まる日の、飛ぶ 1 時間もマスを描く
   - 予定に時間帯の ID を持たせると、OS をまたぐアプリは ID の対応表を同梱することになる。`InvariantGlobalization` の下では、Windows は Windows の ID だけ、Linux と macOS は IANA の ID だけを引け、2 つの間の変換はどの OS でも `false` を返す（dotnet/runtime v10.0.0 の `TimeZoneInfo.FullGlobalizationData.cs` 16〜17・46 行目、[Issue #1915 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069028962)）
   - そのため、`DateTimeOffset` の期間の書式（行 LC2 からの問い、[Issue #931 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/931#issuecomment-7232884721)）は足さない
-- **繰り返し（決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069160420)）:** 予定は 1 回ずつ受け、`Repeats` が付いた物に印を描く。決まり（毎週月曜など）はアプリが持つ。1 回ごとに違う `Key` を渡す。動かした時は、その 1 回の変更として `Change` を呼び、全部の回を変えるかはアプリが聞く。Microsoft Graph の `calendarView` も、範囲の中の回と例外を返す
+- **繰り返し（決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069160420)）:** 予定は 1 回ずつ受け、`Repeats` が付いた物に印を描く。決まり（毎週月曜など）はアプリが持つ。1 回ごとに違う `Key` を渡す。動かした時は、その 1 回の変更として `Change` を呼ぶ。どの回を変えるかは、アプリが `Series` と `ChangeSeries` を渡した時に XylemUI が聞く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089462493)。下の「予定表の繰り返し」）。Microsoft Graph の `calendarView` も、範囲の中の回と例外を返す
 
 **表示（決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069019453)）:** 日、週、平日だけの週、好きな日数、月を出す。予定の一覧の表示は出さない。
 
@@ -6428,6 +6428,7 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 - **指でつかむ所（決定、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8087345427)）:** 長押しで選んだ予定の両端に丸いつまみを出し、当たりは予定の外側へ広げるので、中は全部が移動になる。FullCalendar も、選んだ予定の端に直径 8 の丸を出す（`themes/classic/index.tsx` 32〜35 行目）
 - 月の格子で動かすと、日だけが変わり、時刻は残る。格子から終日の段へ動かすと終日になり、戻すと 1 時間の予定になる（1 時間は[決定](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8087344836)。FullCalendar の `defaultTimedEventDuration`、`options.ts` 2193 行目）
 - **断る（決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069110289)）:** ドラッグの間は `CanChange` に聞き、`false` なら置けない印（カーソルと置き先の色）を出す。聞くのは置き先のマスが変わった時だけである。置けない所で離すと、元の位置に戻る。離した時は `Change` を呼ぶ。`null` なら受け付けた印、文字なら断った理由である。断られた予定は元の位置に戻し、理由の文を予定の近くの吹き出しに出して、読み上げにも知らせる。理由の文を返す形は、編集できる表の確定の関数（[Issue #931](https://github.com/YUKIKEDA/XylemUI/issues/931#issuecomment-8068583458)）と同じである
+- 繰り返しの 1 回では、離した後に、どの回に効くかを聞いてから `Change` か `ChangeSeries` を呼ぶ（下の「予定表の繰り返し」）
 - `Change` は UI スレッドで呼び、待たない。時間のかかる保存では、アプリが先に自分のデータを変えて `null` を返し、保存に失敗したらデータを戻す
 - **目盛りへの合わせ方（決定、[Issue #1956](https://github.com/YUKIKEDA/XylemUI/issues/1956#issuecomment-8081975980)）:** 動く量は、押したマスとポインタのマスの差である。端数は残り、9:10 の予定を 1 マスずつ下げると 9:40、10:10 になる。FullCalendar も差で動かす（`TimeGridCols.tsx` 122〜138 行目、`interactions/EventDragging.ts` 436〜467 行目）
 - **左右の端で別の週へ送る（決定、[Issue #1956](https://github.com/YUKIKEDA/XylemUI/issues/1956#issuecomment-8082194464)）:** 予定を日の並びの左か右の端で 1 秒止めると、前か次の期間へ送る。Syncfusion の Flutter 用も、初めの設定では 1 秒で送る（`drag_and_drop_settings.dart` 40〜46 行目）。FullCalendar は端でスクロールするだけである
@@ -6473,6 +6474,7 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 
 - 標準の画面は、テーマの Dialog に、題名の欄、終日の切り替え、始まりと終わりの欄（`DateTimeRangeField`。終日なら日付の範囲の CalendarDatePicker）、分類の Select（`Categories` が空なら出さない）、保存と取り消しのボタンを並べる。編集の時は、削除のボタンも出す
 - 保存を押すと、新しい予定なら `Create`、編集なら `Change` を呼ぶ。文字が返ったら、画面を開いたまま、その文を出す。題名が空でも保存でき、格子では「（無題）」と描く
+- 繰り返しの 1 回では、画面を開く前と Delete で消す前に、どの回に効くかを聞く。標準の画面には「繰り返し」の欄が加わる（下の「予定表の繰り返し」）
 - `OpenEditor` を渡すと、標準の画面は開かず、部品はその関数を呼ぶ。保存はアプリが自分のデータに書く
 - `Create`・`Change`・`OpenEditor` のどれも渡さないと、読むだけの予定表になり、2 回押しても何も開かない
 
@@ -6482,7 +6484,7 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 - マスの上では、上下で 1 マス、左右で 1 日動く。Shift を付けると範囲を伸ばす。Enter で、その範囲の新しい予定を開く。クラシックの Outlook も、日の表示で上下が時間のマスを選び、Shift を付けると選んだ時間を伸ばす（Microsoft サポート「Keyboard shortcuts for Outlook」）
 - 予定の上では、上下で同じ日の前と次の予定、左右で前と次の日のいちばん近い時刻の予定へ動く（左右は[決定](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085192799)）。Enter で開き、Delete で消す。新しい Outlook も Delete で消す（同じページ）
 - **予定をキーで動かす（決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069313161)）:** 専用のキーを持たない。Enter で入力の画面を開いて時刻を打つ。Outlook のキーの一覧と FullCalendar のソースに、予定を動かすキーは見つからなかった
-- PageUp と PageDown は前と次の範囲へ動く
+- PageUp と PageDown は前と次の範囲へ動く。Alt+PageUp と Alt+PageDown も同じ動きをする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088473520)）。タイムライン（行 SC8）では PageUp と PageDown が行を動かすので、どの表示でも範囲を移せるキーとして置く
 - 日ごとの予定の並びは役 List、予定は ListItem にする。List の名前は日付と件数、ListItem の名前は題名、始まりと終わり、日付（曜日も付ける）、分類、繰り返しである。日付を入れるのは決定（[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8082260977)）で、終日と、日をまたぐ予定では、始まりと終わりがすでに日付を持つ。ListItem には一覧の中の位置、List には数を付け、支援技術が「1の2」のように読めるようにする（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8083237871)）。FullCalendar も、日のマスの中に予定の一覧を置く（`timegrid/components/TimeGridCol.tsx` 146・251 行目）。時刻のマスは、フォーカスのある 1 つだけを a11y の木に出し、名前は日付と時刻にする。部品の全体は Grid で、名前は見えている日の範囲である。範囲が変わった時は、範囲を見せる文字の節（`Fluent.Schedule` の帯の見出し。役 Text で、子を持たない）を polite のライブリージョンにして、1 回読ませる。Grid にはライブの設定を付けない。付けると、ナレーターが、その下の予定を全部読む（§4.4.1「どの節に付けるか」、Issue #1933）。帯の無い `Primitive.Schedule` と `ShowBar = false` では、範囲の変化だけでは何も読まない。アプリが、範囲を見せる文字に自分で polite を付ける。XML ドキュメントにそう書く。月の格子も Calendar と同じ Grid にする
 - 予定は、フォーカスが来た時にも選ぶ（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085192272)）。矢印で動くたびに `Selected` が変わるので、選んだ予定のために何かを読み込むアプリは、少し待ってから始める。XML ドキュメントにそう書く。Tab で止まる予定は、選んだ予定、無ければ最初の予定である。予定から PageUp と PageDown で移ると、その予定の箱は消えるので、フォーカスは同じ時刻のマスへ移す
 - ドラッグの間、置き先の時刻は読み上げない。置いた後と断った後に 1 回知らせる
@@ -6643,6 +6645,260 @@ public sealed class PageUp; public sealed class PageDown;
 - 縦と横のスクロールのフレーム。時刻の線を消した場面と比べ、線の費用を出す。題名を留めない場面と比べ、留める費用を出す
 - 窓の幅を変えて、時間の幅が変わるフレーム（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088466377)の費用）
 - まとまりを開閉するフレームと、2 つの行に出る予定をドラッグするフレーム
+
+**予定表の繰り返し（行 SC7、Issue #2039）:** 「毎週月曜」のような繰り返しの決まりを入れる欄と、決まりから日付を出す計算と、変更がどの回に効くかを選ぶ画面を足す。予定表が予定を 1 回ずつ受けることは変えない。決まりを覚えるのも、1 回だけ変えた回と消した回を覚えるのもアプリである（導いた。[Issue #1915 の決定](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069160420)）。
+
+ここでは、「決まり」は繰り返しの約束、「回」は決まりから出る 1 日分の予定を指す。決まりの文字の形と意味は、RFC 5545 の `RRULE`（3.3.10 節）に従う。上流は、上の予定表と同じ版の Syncfusion（見える動きだけを使う）と FullCalendar、FullCalendar が使う `rrule` v2.7.2 で読んだ。WinUI 1.8、Fluent v9、Avalonia 12.1.4、Flutter 3.47.8 には、ファイルの名前の検索では、繰り返しを入れる部品が見つからなかった。
+
+文ごとに、決定・導いた・作り手の選択の印を付ける。確認を待つ文は残っていない。
+
+```csharp
+// XylemUI.Primitives（行 SC7）
+public sealed record RecurrenceRule(RecurrenceFrequency Frequency)
+{
+    public int Interval { get; init; } = 1;                        // 2 なら 2 週ごと
+    public IReadOnlyList<DayOfWeek> DaysOfWeek { get; init; } = [];   // 毎週の曜日。毎月と毎年では、Week と組にする 1 つ
+    public RecurrenceWeek? Week { get; init; }                     // 第何の。null は日付で決める
+    public int? DayOfMonth { get; init; }                          // 1〜31。-1 は月の最後の日
+    public int? Month { get; init; }                               // 毎年の月。1〜12
+    public DayOfWeek WeekStart { get; init; } = DayOfWeek.Monday;  // 2 週ごとの、週の区切り
+    public RecurrenceEnd End { get; init; }                        // 既定は終わりなし
+    public bool IsEditable { get; }                                // false は、RecurrenceField の欄で表せない
+    public bool HasDates { get; }                                  // false は、1 日より細かく、日付を出せない
+
+    public IReadOnlyList<DateOnly> GetDates(DateOnly start, DateRange range, IReadOnlyCollection<DateOnly>? except = null);
+    public DateOnly? FirstDate(DateOnly from);                     // from か、その後の、最初の合う日
+    public (RecurrenceRule Earlier, RecurrenceRule Later) Split(DateOnly start, DateOnly at);
+
+    public static RecurrenceRule Parse(string rrule, Func<DateTime, DateTime>? toLocal = null, TimeOnly? startTime = null);
+    public static bool TryParse(string? rrule, [NotNullWhen(true)] out RecurrenceRule? rule,
+        Func<DateTime, DateTime>? toLocal = null, TimeOnly? startTime = null);
+    public string ToRRule(Func<DateOnly, DateTime>? until = null);
+}
+
+public enum RecurrenceFrequency : byte { Daily, Weekly, Monthly, Yearly, Other }   // Other は、1 日より細かい
+public enum RecurrenceWeek : byte { First, Second, Third, Fourth, Last }
+public enum RecurrenceScope : byte { This, Following, All }
+
+public readonly struct RecurrenceEnd : IEquatable<RecurrenceEnd>
+{
+    public static RecurrenceEnd Never { get; }
+    public static RecurrenceEnd On(DateOnly date);                 // その日を含む
+    public static RecurrenceEnd After(int count);
+    public DateOnly? Date { get; }
+    public int? Count { get; }
+}
+
+public static Element RecurrenceField(
+    Signal<RecurrenceRule?> value,                                 // null は「しない」
+    Signal<DateOnly> start,                                        // 予定の始まりの日。欄も書き換える
+    RecurrenceFieldOptions? options = null);
+public static string RecurrenceText(RecurrenceRule rule, PrimitiveStrings strings, LocaleData locale);
+
+public sealed record RecurrenceFieldOptions
+{
+    public DayOfWeek? FirstDayOfWeek { get; init; }                // null はロケールの既定
+    public Signal<RecurrenceProblem?>? Problem { get; init; }      // 欄の誤り。無ければ null を書く
+}
+
+public enum RecurrenceProblem : byte { Empty, OutOfRange, NoDays, NoDate, EndBeforeStart }
+
+public sealed record AppointmentSeries(AppointmentDraft First, DateOnly Occurrence);   // 1 回目の予定と、選んだ回の元の日付
+
+public readonly record struct AppointmentSeriesChange<TKey>(
+    Appointment<TKey> Occurrence, RecurrenceScope Scope,
+    AppointmentDraft Before, AppointmentDraft? After, AppointmentDraft? Earlier) where TKey : notnull;
+
+// ScheduleOptions<TKey> に足す
+public Func<Appointment<TKey>, AppointmentSeries?>? Series { get; init; }          // null を返すと、1 回だけの予定として扱う
+public Func<AppointmentSeriesChange<TKey>, string?>? ChangeSeries { get; init; }   // 断る時は、理由の文を返す
+public IReadOnlyList<RecurrenceScope> Scopes { get; init; } = [RecurrenceScope.This, RecurrenceScope.Following, RecurrenceScope.All];
+
+// AppointmentDraft に足す（型は、開いている PR #1966 が足す）
+public RecurrenceRule? Recurrence { get; init; }
+
+// AppointmentRequest<TKey> に足す（型は、開いている PR #1966 が足す）
+public RecurrenceScope? Scope { get; init; }                       // 開く前に選んだ範囲。1 回だけの予定と、新しい予定では null
+```
+
+`Change` が受ける `AppointmentChange<TKey>` も、開いている PR（#1965）が足す型で、この行では変えない。
+
+**公開の名前:**
+
+- 語は `Recurrence` にする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089800203)）。main の `Repeat` は、格子の `Repeat`、`RepeatButton`、`KeyboardRepeat` で別の意味に使っている。`Appointment.Repeats` は変えない
+- 欄の部品は `RecurrenceField` である（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089800525)）。`DateTimeRangeField` と同じく、画面の中に欄が並ぶ
+- 「これ以降」と「全部」の変更は、別の関数 `ChangeSeries` で受ける（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089800884)）
+- `Frequency`、`Interval`、`DaysOfWeek`、`End`、`RecurrenceEnd` の `Never`・`On`・`After`、`GetDates`、`FirstDate`、`Split`、`ToRRule`、`Parse`、`TryParse`、`IsEditable`、`HasDates`、`RecurrenceScope` と `RecurrenceWeek` の値、`Series`、`ChangeSeries`、`Scopes` は、[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089801237)である
+- `RecurrenceFrequency` と、その値 `Daily`・`Weekly`・`Monthly`・`Yearly`（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089801237)）。`Other` は、1 日より細かい決まりを読んだ時の値である（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090072424)）
+- `GetDates`・`FirstDate`・`Split`・`Parse`・`TryParse`・`ToRRule` の引数の名前（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090073048)）
+- `Week` と `DayOfMonth` と `Month`（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090071593)）
+- `WeekStart`（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090072003)）。予定表の `FirstDayOfWeek` は並べ方を変え、こちらは出る日付を変える
+- `RecurrenceText`（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090070753)）
+- `RecurrenceFieldOptions` と、その `FirstDayOfWeek`（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090073048)）
+- `RecurrenceFieldOptions.Problem` と `RecurrenceProblem`（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090071201)）
+- `AppointmentSeries` と、その `First` と `Occurrence`（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090070013)）
+- `AppointmentSeriesChange` と、その `Occurrence`・`Scope`・`Before`・`After`・`Earlier`（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090070386)）
+- `AppointmentDraft.Recurrence`（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090073048)）
+- `AppointmentRequest.Scope`（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090073048)）
+
+**決まりの型:**
+
+- **形（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089463638)）:** C# の型で持ち、`RRULE` の文字と行き来できる。Syncfusion の予定は文字で持ち（`appointment_engine/appointment.dart` 537 行目）、型との変換を公開している（`sfcalendar.dart` 2488・2532 行目）
+- **日の決め方（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089462836)）:** 毎日、毎週（曜日は 2 つ以上選べる）、毎月、毎年と、その間隔を持つ。毎月と毎年は、日付か「第何の何曜日」で決める。「第何の」は、第 1〜第 4 と「最後」である（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089743753)）。月の最後の日も選べる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089743383)）
+- **終わり方（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089463242)）:** なし、日付、回数の 3 つである。終わりの日付は、その日を含む（導いた。RFC 5545 の `UNTIL` も含む）
+- **書いていない日（導いた。RFC 5545 の 3.3.10 節）:** 曜日の無い毎週、日の無い毎月、月と日の無い毎年は、始まりの日から決める。`RecurrenceField` は、いつも省かずに書く
+- **等しさ（導いた。値として比べられないと、保存が要るかを調べられない）:** 中身で比べる。`DaysOfWeek` は、並びと重なりを見ない。record の既定は一覧を参照で比べるので、`Equals` を書く
+- **悪い値（導いた）:** 0 以下の間隔と回数、範囲の外の日と月は、`ArgumentOutOfRangeException` にする。`Week` と `DayOfMonth` の両方がある決まり、`Week` に曜日が 1 つでない決まり、毎年で日だけがあり月の無い決まりは、日を 1 つに決められない。欄の組はそろうまで調べられないので、`GetDates`・`FirstDate`・`Split`・`ToRRule` が `InvalidOperationException` にする
+- 型とその計算は、どのスレッドからも呼べる（導いた。変わらない値で、UI の状態を読まない）
+
+**`RRULE` の文字:**
+
+- `Parse` は、`FREQ=WEEKLY;BYDAY=MO` の形を読む。項目はどの順でもよい（導いた。RFC 5545 の 3.3.10 節）。頭の `RRULE:` は、決まりの値ではないので受けない（導いた）
+- 知らない項目、2 度書いた項目、`COUNT` と `UNTIL` の両方、その単位では使えない項目は、`FormatException` にする（導いた）。読み飛ばすと、違う日に予定が出る
+- **日が単位の決まりは、画面で表せなくても読む（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089744138)）:** 「毎月 1 日と 15 日」や「毎月の最後の平日」は、`IsEditable` が false、`HasDates` が true である。元の項目を持ち続け、`ToRRule` で同じ意味の文字に戻す（導いた。[決まりは残す決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606569)）。日の決め方の欄（`DaysOfWeek`・`Week`・`DayOfMonth`・`Month`）に書くと、持っていた項目は捨てる（導いた。混ざると、どちらでもない決まりになる）
+- **1 日より細かい決まり（[同じ決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089744138)）:** 「1 時間ごと」や「毎日 9 時と 15 時」は、`HasDates` が false である。`GetDates`・`FirstDate`・`Split` は `InvalidOperationException` にする（導いた。空の一覧を返すと、予定が黙って消える）。時刻の項目が 1 つずつなら 1 日に 1 回なので、日付を出す（導いた）。時刻は、アプリが予定の始まりから付ける
+- **終わりの日時を読む:** `UNTIL` が UTC の日時なら、`toLocal` で画面の時刻に直してから、その日付を使う（導いた。予定表は画面に出す時刻だけを持つ）
+- **`toLocal` を渡さずに UTC の日時を読んだ時（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090068467)）:** `FormatException` にする。日付だけを取ると、時間帯によって、最後の回が 1 つ増えるか減る
+- **予定の始まりの時刻 `startTime`（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090068837)）:** `UNTIL` の時刻がこれより前なら、その日の回は含まない。10 時の予定を 31 日の 9 時で終えると、最後は 30 日までの回である。渡さないと、31 日の回も出る
+- **書く（導いた）:** `UNTIL` は、始まりが日付なら日付、時間帯のある日時なら UTC で書く決まりである。`ToRRule` は初めは日付で書き、`until` を渡すと、返した日時で書く。`Kind` が `Utc` なら UTC の印を付ける。`WKST` は、結果が変わる決まり（間隔が 2 以上の毎週と、週の番号を使う毎年）でだけ書く
+
+**日付を出す:**
+
+- **関数（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089462038)）:** アプリが `GetDates` を呼び、範囲に入る日付を古い順に受け取る。範囲は両端を含む。予定表は、決まりを受け取らない。日付を返すサーバーを使うアプリは、呼ばなくてよい
+- 決まりに合う日だけを出す（導いた。[始まりを動かす決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606198)）。始まりが合わない時は、その後の最初の合う日が 1 回目になる
+- **31 日の無い月（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089605839)）:** 飛ばし、回数にも数えない。29 日と 30 日の 2 月も同じである。Syncfusion も飛ばす（`appointment_engine/recurrence_helper.dart` 804〜821 行目）
+- **`except`（導いた。RFC 5545 の 3.8.5.1 節）:** 1 回だけ消した回と変えた回の、元の日付を渡す。回数を数えた後で抜くので、「10 回」のうち 1 回を消すと 9 回になる。決まりに無い日付は、何も抜かない
+- **`FirstDate`（導いた。[始まりを動かす決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606198)）:** 間隔と終わりを見ない。水曜から「2 週ごとの月曜」にすると、次の月曜が 1 回目である。間隔は、その日から数える。合う日が無い決まり（2 月 30 日）では null を返す
+- 日をまたぐ予定では、範囲の前に始まった回も画面に掛かる。アプリは、予定の長さだけ前へ広げた範囲を渡す（導いた）。XML ドキュメントと見本に書く
+
+アプリの側は、次のようになる。`Meeting` はアプリの型である。
+
+```csharp
+IEnumerable<Appointment<string>> Occurrences(Meeting meeting, DateRange range)
+{
+    AppointmentDraft first = meeting.First;
+    TimeSpan length = first.End - first.Start;
+    DateRange starts = new(range.Start.AddDays(-(int)Math.Ceiling(length.TotalDays)), range.End);
+    foreach (DateOnly date in first.Recurrence!.GetDates(DateOnly.FromDateTime(first.Start), starts, meeting.Except))
+    {
+        DateTime start = date.ToDateTime(TimeOnly.FromDateTime(first.Start));
+        yield return new($"{meeting.Id}/{date:yyyy-MM-dd}", first.Title, start, start + length) { AllDay = first.AllDay, Category = first.Category, Repeats = true };
+    }
+
+    foreach (Appointment<string> changed in meeting.Changed)       // 1 回だけ変えた回。元の日付は Except に入れておく
+    {
+        yield return changed;
+    }
+}
+```
+
+**決まりを入れる欄（`RecurrenceField`）:**
+
+- **置く所:** 標準の入力の画面の中に置く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089463979)）。単独の部品としても出し、アプリの画面に置ける（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089464279)）
+- **一覧（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089607955)）:** 「しない」「毎日」「平日」「毎週」「毎月」「毎年」の 6 つである。選ぶと、下に細かい欄が出る。細かい欄には、始まりの日から作った値が入っている。月曜に始まる予定で「毎週」を選ぶと、月曜が選ばれている
+- **平日（導いた。[C# の型](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089463638)と上の一覧の決定）:** 毎週の決まりとして書き、曜日はロケールの週末を除いた日にする。間隔が 1 で、曜日がそれと同じ決まりを開くと、「平日」が選ばれている
+- **毎月と毎年の初めの値（導いた。始まりの日から作る[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089607955)）:** 「日付」である。始まりが 31 日でも、「月の最後の日」ではなく「31 日」が入る。「第何の何曜日」に替えると、始まりの日の第何週かと曜日が入る。29 日か、それより後に始まる予定では「最後」が入る（導いた。[第 5 を並べない決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089743753)）
+- **終わり（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089745460)）:** 「回数」に替えると 10、「日付」に替えると、その決まりの 10 回目の日が入っている
+- **始まりの日を動かす（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606198)）:** 決まりを変えて始まりが合わなくなると、`start` を `FirstDate` の日へ動かす
+- **使う人が始まりの日を変えた時（導いた。始まりの日から作る決定）:** 1 つだけ選んでいる曜日、日付、月は、新しい日に合わせて変わる。選んだ曜日が 2 つ以上で新しい日が合わない時は、始まりを次の合う日へ動かす
+- **表せない決まり（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606569)）:** 決まりを直せない形で見せ、そのまま残す。予定の題名と時刻は直せる。始まりの日は直せない（導いた。日を動かすと、残した決まりと合わなくなる）。一覧から種類を選ぶと、新しい決まりに替わる
+- **文（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089607293)）:** 欄の下に「2 週ごとの月曜、10 回」と出す。英語では "Every 2 weeks on Monday, 10 times" である。文は言語ごとに書き、語を順につながない（導いた。日本語と英語で語順が違う）。同じ文を `RecurrenceText` で作れる。表せない決まりは、「この画面では直せない繰り返し」と出す（導いた。直せないことを伝える）
+- **曜日のボタン（導いた。予定表の週の始まりの決まり）:** 週の始まりの曜日から並べる。見た目は略した曜日、a11y の名前は略さない曜日にする。`WeekStart` も、一覧から種類を選んだ時に週の始まりから書く。読んだ決まりの `WeekStart` は、種類を選び直すまで変えない
+- **誤り（導いた。§13.1「必須」）:** 曜日が 1 つも無い、間隔か回数が空、合う日が無い、終わりが始まりより前の時は、欄を誤りにして文を出す。`value` には書かず、最後の正しい決まりを残す。空の間を null にすると、「しない」と見分けられない。標準の画面は、誤りがある間は保存しない
+- **見た目:** 種類は Select、間隔と回数は NumberBox、曜日は 2 つ以上を選べる SegmentedButton、日の決め方と終わり方は RadioGroup、終わりの日付は CalendarDatePicker で作る。どれも今ある部品なので、キーと読み上げは新しく決めない。`Primitive.RecurrenceField` は見た目を持たず、`Fluent.RecurrenceField` が付ける。欄の並びと、アプリが部品ごとの見た目を渡す欄の名前は、実装の 2 つ目の PR で、画像と一緒に問う
+
+**どの回に効くかを選ぶ:**
+
+- **聞くのは XylemUI（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089462493)）:** `Series` が値を返し、`ChangeSeries` がある時に、選ぶ画面を出す。自分で聞くアプリは `Series` を渡さず、`Change` の中で聞く。その時の動きは、今と同じである
+- **並べる物（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089604599)）:** 「この回だけ」「これ以降」「全部」である。アプリは `Scopes` で減らせ、1 つだけなら聞かずにその範囲で進む（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089740632)）
+  - 1 回目では「これ以降」を出さない（導いた。全部の回になり、元の繰り返しが 0 回になる）。Google カレンダーのヘルプも、2 回目から出ると書く（[Delete an event](https://support.google.com/calendar/answer/37113)）
+  - `HasDates` が false の決まりでも出さない（導いた。分けられない）
+  - 受ける関数の無い範囲は出さない（導いた）。「この回だけ」は、直す時に `Change`、消す時に `Delete` が要る
+  - `Scopes` に `This` も `All` も無い時は `ArgumentException` にする（導いた。1 回目で選べる物が無い）。並びは、渡した順によらず上の順である（導いた）
+- **形（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089741399)）:** 1 つを選んで OK を押すダイアログで、初めは「この回だけ」が選ばれている。取り消しと Esc では、何も変えない
+- **聞く時:** 入力の画面を開く前（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089605035)）、ドラッグを離した時と長さを変えて離した時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089605439)）、Delete を押した時（導いた。同じ 3 つの範囲がある）に聞く。入力の画面の削除のボタンは、開く前に選んだ範囲を消し、もう 1 度は聞かない（導いた）
+- **聞かない時（導いた）:** 新しい予定、`ReadOnly` の回、`Series` が null を返した予定である
+- 聞いている間に、その回がアプリから渡されなくなったら、画面を閉じて何も変えない（導いた。上の「ドラッグ」の取り消しの決まり）
+
+Syncfusion の WinUI 用は、直す時と消す時に部品が聞く（help.syncfusion.com の WinUI Scheduler「Appointment Editing」）。アプリが答えを決めておくこともできる。Flutter 用は、ドラッグでは聞かず、その回だけを例外にする（`views/calendar_view.dart` 2502〜2545 行目）。
+
+**アプリに渡す物:** 「この回だけ」は、今までどおり `Change` と `Delete` に来る（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089800884)）。残りは `ChangeSeries` に来る。`Before` は、どれでも、変える前の 1 回目の予定と決まりである。
+
+| 使う人がした事 | `Scope` | `After` | `Earlier` |
+| --- | --- | --- | --- |
+| 「全部」を直した | `All` | 新しい 1 回目の予定と決まり | null |
+| 「これ以降」を直した | `Following` | 選んだ回から始まる、新しい予定と決まり | 前の回で終わる、元の予定と決まり |
+| 「全部」を消した | `All` | null | null |
+| 「これ以降」を消した | `Following` | null | 前の回で終わる、元の予定と決まり |
+| 1 回だけの予定に、決まりを付けた | `All` | 決まりの付いた予定 | null |
+
+- 表の最後の行は導いた。`Change` が渡す `Appointment` は決まりを持たない。`ChangeSeries` がある予定表では、標準の画面に「繰り返し」の欄が出る。`ChangeSeries` が無ければ、欄を出さない（導いた。入れた決まりを受ける所が無い）
+- **分ける計算（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089744556)）:** XylemUI が `Split` で分けて渡す。10 回の予定を 4 回目で分けると、3 回と 7 回になる。終わりが回数でない決まりでは、元の決まりは前の日で終わり、新しい決まりは元の終わりを継ぐ（導いた）。間隔の数え方は続く（導いた）。消した回も 1 回に数える（導いた。`except` と同じ）
+- `Split` の `at` は、選んだ回の元の日付である。1 回目か、決まりに無い日なら `ArgumentException` にする（導いた）
+- 「これ以降」と「全部」の入力の画面には、1 回だけ変えた値を入れない（導いた）。14 時に変えた回で「全部」を選んでも、画面には決まりの 9 時が出る
+- 断る時は、理由の文を返す（導いた。`Change` と同じ）。ドラッグなら元の位置に戻して吹き出しを出し、入力の画面なら開いたまま文を出す
+- **自分の入力の画面を使うアプリ（導いた。[開く前に聞く決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089605035)）:** 範囲を選んだ後に `OpenEditor` を呼ぶ。`Scope` に選んだ範囲、`Draft` に、標準の画面の初めの値と同じ予定と決まりが入る。元の決まりを短くする計算は、アプリが `Split` を呼ぶ
+
+**ドラッグでほかの日へ動かした時:**
+
+- 離した所に予定の形を残したまま聞き、取り消すと元の位置に戻る（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089605439)）。ドラッグの間は、今までどおり、その 1 回で `CanChange` に聞く（導いた）
+- **1 回だけなら、隣の回を越えて動かせる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089742498)）:** 止めたいアプリは `CanChange` で断る。古い Outlook と Syncfusion の Flutter 用（同 2453〜2500 行目）は、越えられない
+- **「全部」と「これ以降」では、どの回も同じだけずらす（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089741754)）:** 「月曜と水曜」の月曜の回を火曜へ動かすと、「火曜と木曜」になる。RFC 5545 の 3.8.4.4 節も、後の回を同じ時間だけずらす
+  - 時刻と長さも、始まりと終わりの差だけを、1 回目の予定に足す（導いた）。1 回だけ変えてあった回を動かしても、決まりの時刻から同じだけずれる
+  - 2 週ごとの決まりでは、`WeekStart` も同じだけ回す（導いた）。回さないと、曜日が週の区切りを越えた時に、回の間が 1 週間ずれる
+  - 終わりの日付は、回の数が変わらないように動かす（導いた）
+  - 行をまたぐ移動（行 SC9）でも、替わる人は全部の回で同じである（導いた）
+- **毎月と毎年の決まり（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090069266)）:** つかんだ回の新しい日付から、決まりを作り直す。月によって曜日と日付の並びが違うので、同じ日数だけずらした日は、1 つの決まりで表せないことがある。日付の決まりは新しい日付、「第何の何曜日」の決まりは新しい日の第何週かと曜日になる。元が「最後」で、新しい日も月の最後の 7 日に入るなら、「最後」のままにする。「第 2 月曜」の回を次の日へ動かすと、「第 2 火曜」になる。1 日が火曜の月では、その日は第 2 月曜の 6 日前になる（2026 年 9 月は、14 日の回が 8 日へ動く）
+- **表せない決まりを、ほかの日へ動かした時（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090069661)）:** 選ぶ画面で「これ以降」と「全部」を選べない形にし、「この繰り返しの日は、ここでは変えられない」と添える。同じ日の中で時刻だけを動かす時は、3 つとも選べる
+
+**1 回だけ変えた回（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089739836)）:** 「全部」の変更の後も残すように、見本と文書で勧める。1 月 11 日だけを 14 時にした会議を、「全部」で 10 時に変えると、1 月 11 日は 14 時のままになる。どの回も同じだけずらした時は、アプリが `Except` の日付も同じだけずらす（導いた）。覚えておくのはアプリなので、XylemUI は強いない。
+
+**キーと a11y:**
+
+- 欄のまとまりは役 Group にし、名前は「繰り返し」、説明は決まりの文にする。文を読むのは、フォーカスがまとまりの外から中へ入った時だけである（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089745820)）。欄を変えても、文にライブの設定を付けない（導いた）
+- 始まりの日を動かした時は、新しい日を polite で 1 回読ませる（導いた。画面を見る人は、欄の変化で気づく）
+- 選ぶ画面は役 Dialog で、開くと「この回だけ」にフォーカスが行く。上下の矢印で選び、Enter で OK、Esc で取り消す（導いた。§13.1 の Dialog と RadioGroup の決まり）。閉じると、元の予定にフォーカスが戻る。予定が消えていれば、同じ時刻のマスへ移す
+- 曜日のボタンは、Tab で 1 つに止まり、矢印で動いて Space で切り替える（導いた。§13.1 の SegmentedButton の、複数を選ぶ設定）
+
+**費用（作り手の選択）:** `GetDates` は `appointments` の中で呼ばれるので、走るのは範囲かデータが変わった時だけである。範囲の始まりの近くへ飛んでから数え、始まりからの年数に費用が比例しないようにする。回数で終わる決まりだけは、始まりから数える。どの決まりも `DateOnly.MaxValue` で止まる。`RRULE` は外から来る文字なので、項目ごとの値の数を、その項目が取れる値の数までに抑える。ドラッグの間のフレームは、今と同じく割り当て 0 である。
+
+**文言（行 LC4 の辞書に足すもの。英語と日本語）:** 「しない」「毎日」「毎週」「毎月」「毎年」「間隔」「第 1」〜「第 4」「最後」「月の最後の日」「終わり」「なし」「日付」「回数」「この回だけ」「これ以降」「全部」、選ぶ画面の題名（直す時と消す時）、決まりの文、始まりの日を動かした知らせ、誤りの文。「平日」「繰り返し」は今ある物を使う。ほかの言語は英語に落とす（§4.11「Flutter に対応する文が無いメッセージ」）。言い回しは作り手の選択で、初めの画像と一緒にオーナーに見せる。
+
+**実装の分け方:** 4 つの PR に分ける。どれも、その PR だけで使える形にする。
+
+1. **決まりの型と日付:** `RecurrenceRule`、`RecurrenceEnd`、`GetDates`、`FirstDate`、`Split`、`RRULE` の文字。画面が無くても、アプリは繰り返しの予定を予定表に出せる。ほかの行を待たない
+2. **決まりを入れる欄:** `RecurrenceField`、`Fluent.RecurrenceField`、`RecurrenceText`。アプリは自分の画面に置ける。1 つ目の後に始める
+3. **範囲を選ぶ画面と `ChangeSeries`:** ドラッグ、長さの変更、Delete で聞く。1 つ目と行 SC4 の後に始める。入力の画面を開く時は、4 つ目が入るまで、今までどおり 1 回だけを直す
+4. **標準の入力の画面:** 開く前に聞き、「繰り返し」の欄を出し、`OpenEditor` に範囲を渡す。2 つ目、3 つ目、行 SC5 の後に始める
+
+**終わりの条件と確かめ方:** 上の文ごとに、次のテストを書く。どれも、書いた結果になることを条件とする。
+
+- **日付の計算（Primitives、1 つ目）:** RFC 5545 の 3.8.5.3 節にある 42 の `RRULE` の例を、表のテストにする。日が単位の 37 は、`GetDates` の日付を、例が挙げる日付と比べる。1 日より細かい 5 つは、読めて `HasDates` が false で、`GetDates` が投げること。終わりの日時は、例と同じニューヨークの時刻に直す関数を渡す。次の例は、名前を付けて分ける
+
+| 例 | 確かめること |
+| --- | --- |
+| 1997-08-05 から 2 週ごとの火曜と日曜、4 回。`WKST` が月曜と日曜の 2 通り | 週の区切りだけで日付が変わる（8 月 5・10・19・24 日と、5・17・19・31 日） |
+| 2007-01-15 から毎月 15 日と 30 日、5 回 | 2 月 30 日を飛ばし、回数に数えない（最後は 3 月 30 日） |
+| 1997-09-05 から毎月 第 1 金曜、10 回 | 年をまたぐ第何の何曜日（最後は 1998 年 6 月 5 日） |
+| 1997-09-07 から 2 か月ごとの、最初と最後の日曜、10 回 | `IsEditable` が false でも日付が出る |
+| 1997-09-30 から毎月 1 日と末日、10 回 | 月の最後の日が、30 日と 31 日の月で正しい（2 月は、下の性質のテストで見る） |
+| 1997-09-29 から毎月、最後から 2 番目の平日 | `BYSETPOS` |
+| 1997-05-12 から毎年、第 20 週の月曜 | `BYWEEKNO` |
+| 1997-09-02 からの 13 日の金曜（始まりは除く） | 始まりが決まりに合わない時、合う日だけが出る |
+
+- **日付の性質（Primitives、1 つ目）:** 乱数の決まりで、「範囲を 2 つに分けて出した日付をつなぐと、1 度に出した日付と同じ」「`Split` した 2 つの日付をつなぐと、元と同じ」「`ToRRule` を `Parse` すると等しい」を確かめる。31 日、30 日、29 日の毎月。閏年の 2 月 29 日の毎年。月の最後の日。`except` が回数を増やさないこと。`FirstDate` が間隔を見ず、2 月 30 日で null を返すこと。`DateOnly` の両端で投げないこと
+- **文字（Primitives、1 つ目）:** 上の「`RRULE` の文字」と「悪い値」の文ごとに 1 件。UTC の `UNTIL` が、時間帯によって前の日か次の日になること。曜日の並びだけが違う 2 つの決まりが等しいこと。長い文字と大きな数で、時間と割り当てが抑えた量を超えないこと
+- **欄（ヘッドレス、2 つ目）:** 6 つの種類ごとの初めの値（31 日、29 日、第 2 月曜の日）。終わりの 10 と 10 回目の日。始まりが動くことと、使う人が始まりを変えた時の 2 通り。平日の往復（週末の違う地域でも）。表せない決まりが、題名を変えて保存しても変わらないこと。誤りの 5 つと、`value` が前のまま残ること。日本語と英語の文を、種類と終わり方の組ごとに 1 件
+- **範囲（ヘッドレス、3 つ目と 4 つ目）:** 上の「アプリに渡す物」の表の 5 行。`Scopes` の 1 つ、2 つ、3 つ。1 回目で「これ以降」が無いこと。取り消しと Esc で、どの関数も呼ばれず、予定が元の位置に戻ること。断った時の戻り方。`Series` を渡さない予定表の動きが、足す前と同じこと。隣の回を越える移動。月・水から火・木、2 週ごとで週の区切りを越える移動、毎月と毎年の移動。聞いている間に予定が消えた時
+- **見本:** `samples/Schedule` に、1 回だけ変えた回のある毎週の会議を足す。「全部」で時刻を変えた後も、その回が残ることをテストで見る
+- **NVDA（CI）:** 欄のまとまりに入ると、名前と文を 1 回読むこと。回数を矢印で変える間は、数だけを読み、文を読まないこと。曜日のボタンで、略さない曜日と、押されているかを読むこと。始まりの日が動いた時に、新しい日を 1 回読むこと。選ぶ画面で、題名と「この回だけ」と 3 つのうちの位置を読むこと。閉じた後に、元の予定を読むこと
+- **画素:** Fluent のゴールデン（種類ごとの欄、誤り、表せない決まり、選ぶ画面。ライト、ダーク、ハイコントラスト）
+
+**測ること:**
+
+- `GetDates` の時間と割り当て: 500 の決まりを 1 週間と 6 週間の範囲で出す。始まりが範囲の 1 年前と 20 年前で比べ、終わりなしと、回数で終わる決まりを分ける。結果を §11.3 のフレームの予算と並べて記録する
+- ドラッグの間のフレームの割り当て 0（`Series` を渡した予定表で）
+- 予定表と欄を使わないアプリの実行ファイルに、決まりのコードが残らないこと（NativeAOT）。標準の画面だけを使わないアプリは、行 SC5 と同じ方法で測る
 
 ### 13.2 XylemUI.Theme.Fluent
 

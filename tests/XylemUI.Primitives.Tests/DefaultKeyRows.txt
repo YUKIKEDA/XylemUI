@@ -492,3 +492,5 @@ shift-up | Schedule | schedule::StretchUp
 shift-down | Schedule | schedule::StretchDown
 shift-left | Schedule | schedule::StretchPrevious
 shift-right | Schedule | schedule::StretchNext
+alt-pageup | Schedule | schedule::PreviousPage
+alt-pagedown | Schedule | schedule::NextPage
