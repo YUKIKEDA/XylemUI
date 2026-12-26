@@ -1,0 +1,256 @@
+using XylemUI.Text;
+using static XylemUI.Elements;
+
+namespace XylemUI.Primitives;
+
+/// <summary>
+/// Makes the nodes of a document's blocks (design §13.1, "文書の表示"), with their roles in the accessibility tree (design §13.1,
+/// "a11y" of the document's view).
+/// </summary>
+internal static class DocumentBlocks
+{
+    /// <summary>
+    /// Gets the information of the view: a document.
+    /// </summary>
+    public static AccessibilityInfo DocumentInfo { get; } = new() { Role = SemanticsRole.Document };
+
+    // A row of the view is no node of the accessibility tree, which would read it as a list's item: its block is the document's
+    // child.
+    private static readonly AccessibilityInfo NoNode = new() { Role = SemanticsRole.None };
+
+    private static readonly AccessibilityInfo ParagraphInfo = new() { Role = SemanticsRole.Paragraph };
+
+    private static readonly AccessibilityInfo CodeInfo = new() { Role = SemanticsRole.Code };
+
+    private static readonly AccessibilityInfo ListInfo = new() { Role = SemanticsRole.List };
+
+    private static readonly AccessibilityInfo ExcludedInfo = new() { Excluded = true };
+
+    private static readonly AccessibilityInfo CheckedInfo = new()
+    {
+        Role = SemanticsRole.CheckBox,
+        States = SemanticsStates.Checkable | SemanticsStates.Checked | SemanticsStates.ReadOnly,
+    };
+
+    private static readonly AccessibilityInfo UncheckedInfo = new()
+    {
+        Role = SemanticsRole.CheckBox,
+        States = SemanticsStates.Checkable | SemanticsStates.ReadOnly,
+    };
+
+    private static readonly AccessibilityInfo[] HeadingInfo =
+    [
+        .. Enumerable.Range(1, 6).Select(static level => new AccessibilityInfo { Role = SemanticsRole.Heading, Level = level }),
+    ];
+
+    /// <summary>
+    /// Makes a row of the view: the block, made again when the document puts another block in its place with the same identity.
+    /// </summary>
+    /// <param name="item">The block's signal.</param>
+    /// <param name="look">The look.</param>
+    /// <returns>The row.</returns>
+    public static Element MakeRow(IReadOnlySignal<Block> item, DocumentLook look) =>
+        Column()
+            .For(Computed.Create<IReadOnlyList<Block>>(() => [item.Get()]), static block => block, block => Make(block.Get(), look))
+            .Accessible(NoNode);
+
+    // A block as the node of its kind. A paragraph is a box around its text: the role takes no name from its content, so the text
+    // is a node of its own under it, as AccessKit's paragraph holds its runs.
+    private static Element Make(Block block, DocumentLook look) =>
+        block switch
+        {
+            ParagraphBlock paragraph => Box(TextOf(paragraph.Text, look, default)).Accessible(ParagraphInfo),
+            HeadingBlock heading => TextOf(heading.Text, look, look.Heading(heading.Level)).Accessible(HeadingInfo[heading.Level - 1]),
+            ListBlock list => List(list, look),
+            ListItemBlock item => Blocks(item.Blocks, look),
+            QuoteBlock quote => look.Quote(Blocks(quote.Blocks, look)),
+            CodeBlock code => Code(code, look),
+            TableBlock table => Table(table, look),
+            TableCellBlock cell => TextOf(cell.Text, look, default),
+            _ => look.Rule().Accessible(Roles.Separator),
+        };
+
+    // The blocks of a list's item or of a quote, down a column.
+    private static Element Blocks(IReadOnlyList<Block> blocks, DocumentLook look)
+    {
+        var children = new Element[blocks.Count];
+        for (int i = 0; i < children.Length; i++)
+        {
+            children[i] = Make(blocks[i], look);
+        }
+
+        return Column(children).Gap(look.BlockGap);
+    }
+
+    // A list: each item after its mark, the bullet or the number, which the accessibility tree leaves out, or the box of an item
+    // that has one, which it reads as a check box that cannot change.
+    private static Element List(ListBlock list, DocumentLook look)
+    {
+        int count = list.Items.Count;
+        var items = new Element[count];
+        for (int i = 0; i < count; i++)
+        {
+            ListItemBlock item = list.Items[i];
+            Element mark = item.Checked switch
+            {
+                true => Elements.Text("☑").Accessible(CheckedInfo),
+                false => Elements.Text("☐").Accessible(UncheckedInfo),
+                null => Elements.Text(list.Start is int start ? $"{start + i}." : "•").Accessible(ExcludedInfo),
+            };
+            var info = new AccessibilityInfo
+            {
+                Role = SemanticsRole.ListItem,
+                PositionInSet = i + 1,
+                SizeOfSet = count,
+            };
+            items[i] = Elements.Row(mark, Blocks(item.Blocks, look).FlexGrow(1)).Gap(look.BlockGap).Accessible(info);
+        }
+
+        return Column(items).Gap(look.BlockGap).Accessible(ListInfo);
+    }
+
+    // A block of code: its text, which does not wrap, in a box that scrolls across.
+    private static Element Code(CodeBlock code, DocumentLook look)
+    {
+        SpanStyle style = look.CodeBlock;
+        string text = code.Text;
+        return Box(
+                Elements.Text(
+                    (ref NodeTextWriter writer) =>
+                    {
+                        using (writer.Style(style))
+                        {
+                            writer.Write(text);
+                        }
+                    }
+                )
+            )
+            .Overflow(Overflow.Scroll, Overflow.Visible)
+            .Accessible(CodeInfo);
+    }
+
+    // A table: a grid of a column for each of the table's, as wide as its widest cell, whose rows take its columns (a subgrid), so
+    // that each row is a row of the accessibility tree; in a box that scrolls across, so that a table wider than the view scrolls
+    // by itself. The first row is the header.
+    private static Element Table(TableBlock table, DocumentLook look)
+    {
+        int columns = table.Columns.Count;
+        var rows = new Element[table.Rows.Count];
+        for (int r = 0; r < rows.Length; r++)
+        {
+            bool header = r == 0;
+            IReadOnlyList<TableCellBlock> cells = table.Rows[r].Cells;
+            var children = new Element[cells.Count];
+            for (int c = 0; c < cells.Count; c++)
+            {
+                var info = new AccessibilityInfo
+                {
+                    Role = header ? SemanticsRole.ColumnHeader : SemanticsRole.Cell,
+                    Table = new SemanticsTable { ColumnIndex = c + 1 },
+                };
+                children[c] = TextOf(cells[c].Text, look, header ? look.HeaderCell : default)
+                    .TextAlignment(table.Columns[c])
+                    .GridColumn(c + 1)
+                    .Accessible(info);
+            }
+
+            rows[r] = Grid([Track.Subgrid()], [], children)
+                .GridColumn(1, Math.Max(columns, 1))
+                .Accessible(
+                    new AccessibilityInfo
+                    {
+                        Role = SemanticsRole.Row,
+                        Table = new SemanticsTable { RowIndex = r + 1 },
+                    }
+                );
+        }
+
+        Element grid = Grid([Track.Repeat(Math.Max(columns, 1), Track.Auto)], [], rows).Gap(look.CellGap);
+
+        var tableInfo = new AccessibilityInfo
+        {
+            Role = SemanticsRole.Table,
+            Table = new SemanticsTable { RowCount = table.Rows.Count, ColumnCount = columns },
+        };
+        return Box(grid).Overflow(Overflow.Scroll, Overflow.Visible).Accessible(tableInfo);
+    }
+
+    // The text of a block in the style around it, each run in the style of its marks; an image as its alternative text.
+    private static Element TextOf(InlineText text, DocumentLook look, SpanStyle outer) =>
+        Elements.Text((ref NodeTextWriter writer) => Write(ref writer, text, look, outer));
+
+    private static void Write(ref NodeTextWriter writer, InlineText text, DocumentLook look, SpanStyle outer)
+    {
+        using (writer.Style(outer))
+        {
+            ReadOnlySpan<char> chars = text.Text;
+            int at = 0;
+            foreach (InlineRun run in text.Runs)
+            {
+                writer.Write(chars[at..run.Start]);
+                using (writer.Style(RunStyle(run, look, outer)))
+                {
+                    writer.Write(run.Image is { } image ? image.Alternative : chars.Slice(run.Start, run.Length));
+                }
+
+                at = run.Start + run.Length;
+            }
+
+            writer.Write(chars[at..]);
+        }
+    }
+
+    // The style of a run, over the style around it: code first, then bold, italic, and the lines, then the run's own style, whose
+    // values win over the look's.
+    private static SpanStyle RunStyle(in InlineRun run, DocumentLook look, in SpanStyle outer)
+    {
+        InlineMarks marks = run.Marks;
+        InlineStyle? own = run.Style;
+        SpanStyle style = (marks & InlineMarks.Code) != 0 ? look.Code : default;
+        if ((marks & (InlineMarks.Strong | InlineMarks.Emphasis)) != 0 || own?.FontFamily is not null)
+        {
+            FontRequest font = style.Font ?? outer.Font ?? FontRequest.Default;
+            if (own?.FontFamily is { } family)
+            {
+                font = font with { Family = family };
+            }
+
+            if ((marks & InlineMarks.Strong) != 0)
+            {
+                font = font with { Weight = FontWeight.Bold };
+            }
+
+            if ((marks & InlineMarks.Emphasis) != 0)
+            {
+                font = font with { Slant = FontSlant.Italic };
+            }
+
+            style = style with { Font = font };
+        }
+
+        DecorationLines lines = DecorationLines.None;
+        if ((marks & InlineMarks.Strikethrough) != 0)
+        {
+            lines |= DecorationLines.LineThrough;
+        }
+
+        if ((marks & InlineMarks.Underline) != 0)
+        {
+            lines |= DecorationLines.Underline;
+        }
+
+        if (lines != DecorationLines.None)
+        {
+            style = style with { Decoration = new TextDecoration(lines) };
+        }
+
+        return own is null
+            ? style
+            : style with
+            {
+                Color = own.Color ?? style.Color,
+                Background = own.Background ?? style.Background,
+                Size = own.Size ?? style.Size,
+            };
+    }
+}
