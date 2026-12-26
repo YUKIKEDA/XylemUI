@@ -190,7 +190,7 @@
 //   tab-overview               no window: a tab overview of 20 and 50 tabs at 100, 150, and 200 % on the hardware's device: the frames that
 //                              draw the pictures, their stages and GPU time, the frames after them, and the memory (row B5, TabOverviewCost.cs)
 //   paths [scene] [frames] [--warp] [--adapter n]  no window: the paths of row R5, in one of the scenes of PathCost (line-1000, line-10000, area-10000,
-//                              links, icons, icons-moving, none): the points, the list, the draw, the GPU, and the bytes; paths machine tells the
+//                              links, icons, icons-moving, none, curves and boxes, both -turned): the points, the list, the draw, the GPU, and the bytes; paths machine tells the
 //                              GPUs, screens, and processor
 //   device-recovery <jpeg>     the recovery from a lost device, offscreen on WARP and the hardware: its parts, its frames, the
 //                              memory after 31 recoveries, and the shaders' bytecode (row R1, DeviceRecoveryCost.cs)

@@ -16,10 +16,10 @@ namespace XylemUI;
 /// <param name="Height">The height.</param>
 /// <param name="Radii">The radius of each corner, fitted as CSS fits them, in the clip's own space.</param>
 /// <param name="Scale">
-/// The physical pixels a unit of the clip's own space spans, for the antialiasing of its edge; negative for a clip that cuts out
-/// (<see cref="Outside"/>). A renderer multiplies the distance by it as it is: as saturate(0.5 + d s) = 1 - saturate(0.5 - d s), the
-/// coverage of a clip that keeps the inside, taken with the negative scale, is that of the inside's complement, and the pixel
-/// shader needs nothing more (design §5.0, "The clip that cuts out").
+/// The physical pixels a unit of the clip's own space spans, the square root of its area's scale; negative for a clip that cuts out
+/// (<see cref="Outside"/>). A renderer that antialiases the edge a pixel wide along each direction takes the span from
+/// <paramref name="Inverse"/> and only the sign from here: as saturate(0.5 + d s) = 1 - saturate(0.5 - d s), the coverage of a clip that
+/// keeps the inside, taken with the negative sign, is that of the inside's complement (design §5.0, "The clip that cuts out").
 /// </param>
 /// <param name="Groups">
 /// The opacity groups around the clip when it was pushed. Inside a group drawn into a layer, a renderer leaves out the clips with

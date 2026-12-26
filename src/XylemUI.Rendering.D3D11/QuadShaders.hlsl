@@ -69,8 +69,8 @@ struct VertexOut { float4 position : SV_Position; float4 color : COLOR; nointerp
 struct ClearTypeOut { float4 foreground : SV_Target0; float4 alpha : SV_Target1; };
 // A command inside a clip or a transform (row R4d) reads its state: StateRows rows from its state's index in States, as
 // D3D11Renderer.WriteState writes them. The vertex shader transforms the quad's corners, grown by a physical pixel. The
-// pixel shaders take the command's own position (`local`) for its distances, scaled by the transform's span for the
-// antialiasing, and multiply by the coverage of the state's rectangle and of each rounded clip. The rectangle is taken by
+// pixel shaders take the command's own position (`local`) for its distances, turn each into physical pixels along its own
+// direction (SpanAlong), and multiply by the coverage of the state's rectangle and of each rounded clip. The rectangle is taken by
 // the distance too: four SV_ClipDistance planes (GPUI's shaders.hlsl lines 111 to 115) made the GPU time of 100 clipped
 // cards 204 to 324 us against 118 to 174 us (frames --scopes rect). Shaders compiled without STATED read none of this:
 // the macros below expand to the code of the commands outside every state.
@@ -82,10 +82,30 @@ struct StatedOut
 #ifdef STATED
 // 3 + 4 * DisplayList.MaxRoundedClips: QuadShaders.StateRows.
 static const uint StateRows = 11;
-static float StateSpan = 1;
+// The transform the distances are in: what turns a distance's direction in it into its gradient in physical pixels (the
+// inverse, transposed), and the pixels between two vertical edges and two horizontal ones a unit apart.
+static float4 Normals = float4(1, 0, 0, 1);
+static float2 AxisSpans = 1;
+void TakeNormals(float4 normals)
+{
+    Normals = normals;
+    AxisSpans = 1 / float2(length(normals.xz), length(normals.yw));
+}
+void TakeTransform(float4 axes) { TakeNormals(float4(axes.w, -axes.y, -axes.z, axes.x) / (axes.x * axes.w - axes.y * axes.z)); }
+// A direction's gradient in physical pixels.
+float2 PixelNormal(float2 direction) { return float2(dot(direction, Normals.xy), dot(direction, Normals.zw)); }
+// The physical pixels a unit of distance spans along a direction, of any length: a transform with different scales in x and y
+// spans more in one than in the other, and an edge is one pixel wide in both (Issue #1886).
+float SpanAlong(float2 direction)
+{
+    direction = any(direction != 0) ? direction : float2(1, 0);
+    float2 normal = PixelNormal(direction);
+    return sqrt(dot(direction, direction) / dot(normal, normal));
+}
 #define VS_OUT StatedOut
 #define AT(input) input.local
-#define AA(d) ((d) * StateSpan)
+#define ALONG(d, direction) ((d) * SpanAlong(direction))
+#define EDGES(d) ((d) * AxisSpans)
 #define STATE_BEGIN(input) float clip = BeginState(input);
 #define CLIPPED * clip
 #define GRAY_AT(input) GrayAt(input)
@@ -95,7 +115,8 @@ static float StateSpan = 1;
 #else
 #define VS_OUT VertexOut
 #define AT(input) input.position.xy
-#define AA(d) (d)
+#define ALONG(d, direction) (d)
+#define EDGES(d) (d)
 #define STATE_BEGIN(input)
 #define CLIPPED
 #define GRAY_AT(input) Atlas.Load(int4(int2(input.position.xy) + input.atlas.xy, input.atlas.z, 0))
@@ -123,28 +144,33 @@ float CornerRadius(float2 fromCenter, float4 radii)
     return fromCenter.x < 0 ? (fromCenter.y < 0 ? radii.x : radii.w) : (fromCenter.y < 0 ? radii.y : radii.z);
 }
 // Where a pixel lies inside a corner's square (q > 0, q measured from the arc's center toward the corner), the distance to
-// the arc. A sharp corner (radius 0) keeps the distance to its edges.
-float CornerArc(float d, float2 q, float radius) { return all(q > 0) && radius > 0 ? max(d, length(q) - radius) : d; }
+// the arc. A sharp corner (radius 0) keeps the distance to its edges. `mirror` turns q's direction into the rectangle's.
+float CornerArc(float d, float2 q, float radius, float2 mirror)
+{
+    return all(q > 0) && radius > 0 ? max(d, ALONG(length(q) - radius, q * mirror)) : d;
+}
 // The signed distance to a rounded rectangle whose radii were scaled as CSS's (the two on a side never sum past it): the
 // largest of the distance to the edges and of the distances to the arcs of the corners whose square holds the pixel. The
 // two corners on a side cannot both hold it, so at most one diagonal pair (top-left and bottom-right, or top-right and
 // bottom-left) does: both of a pair can, when a radius passes half a side. While every radius fits half the shorter side,
 // this is GPUI's formula. It has no branch: a branch here, even one every pixel of a shape takes the same way, made the GPU
 // time of the shapes scene (frames --shapes) 6 to 10 % longer; this costs 5 % over the formula that cuts each radius at half.
+// Inside a state, it is in physical pixels, as every distance below.
 float RoundedRectDistance(float2 p, float4 rect, float4 radii)
 {
     float2 halfSize = rect.zw * 0.5;
     float2 fromCenter = p - (rect.xy + halfSize);
-    float2 edge = abs(fromCenter) - halfSize;
+    float2 edge = EDGES(abs(fromCenter) - halfSize);
     float2 topLeft = -fromCenter - halfSize + radii.x;
     float2 bottomRight = fromCenter - halfSize + radii.z;
     bool falling = all(topLeft > 0) || all(bottomRight > 0);
     float2 first = falling ? topLeft : float2(fromCenter.x, -fromCenter.y) - halfSize + radii.y;
     float2 second = falling ? bottomRight : float2(-fromCenter.x, fromCenter.y) - halfSize + radii.w;
-    float d = CornerArc(max(edge.x, edge.y), first, falling ? radii.x : radii.y);
-    return CornerArc(d, second, falling ? radii.z : radii.w);
+    float2 mirror = float2(1, falling ? 1 : -1);
+    float d = CornerArc(max(edge.x, edge.y), first, falling ? radii.x : radii.y, mirror);
+    return CornerArc(d, second, falling ? radii.z : radii.w, mirror);
 }
-float Coverage(float2 p, float4 rect, float4 radii) { return saturate(0.5 - AA(RoundedRectDistance(p, rect, radii))); }
+float Coverage(float2 p, float4 rect, float4 radii) { return saturate(0.5 - RoundedRectDistance(p, rect, radii)); }
 float2 Erf(float2 x)
 {
     float2 s = sign(x);
@@ -246,11 +272,21 @@ float4 GradientColor(int row, float2 p, float4 box)
 }
 float4 Premultiply(float4 c) { return float4(c.rgb * c.a, c.a); }
 // The distance past the ends of a dash, `along` (> 0 beyond them) and `across` (from the middle of the line): a flat cap
-// ends at the end, a square one half the width past it, a round one is the disc of half the width around it.
-float CapDistance(float along, float across, float half, float cap)
+// ends at the end, a square one half the width past it, a round one is the disc of half the width around it. `beyond` and
+// `side` are the unit vectors the two are measured along.
+float CapDistance(float along, float across, float half, float cap, float2 beyond, float2 side)
 {
+#ifdef STATED
+    beyond = PixelNormal(beyond);
+    side = PixelNormal(side);
+    float2 from = float2(max(along, 0), across != 0 ? across : 1e-6);
+    float2 normal = from.x * beyond + from.y * side;
+    float straight = max((abs(across) - half) / length(side), (along - (cap > 1.5 ? half : 0)) / length(beyond));
+    float round = (length(from) - half) * sqrt(dot(from, from) / dot(normal, normal));
+#else
     float straight = max(abs(across) - half, along - (cap > 1.5 ? half : 0));
     float round = length(float2(max(along, 0), across)) - half;
+#endif
     return cap > 0.5 && cap < 1.5 ? round : straight;
 }
 // The dash k of a pattern (length `on`, period, offset) along a line of length `total`: where it starts and ends, cut to
@@ -270,12 +306,13 @@ float LineDistance(float2 p, float4 ends, float4 stroke, float4 more)
     float total = more.w;
     float2 u = total > 0 ? (ends.zw - a) / total : float2(1, 0);
     float s = dot(p - a, u);
-    float n = dot(p - a, float2(-u.y, u.x));
+    float2 side = float2(-u.y, u.x);
+    float n = dot(p - a, side);
     float k = floor((clamp(s, 0, total) + more.x) / stroke.w);
     float2 first = DashSpan(k, stroke.z, stroke.w, more.x, total);
     float2 next = DashSpan(k + 1, stroke.z, stroke.w, more.x, total);
-    float d1 = DashDrawn(first, stroke.y) ? CapDistance(max(first.x - s, s - first.y), n, stroke.x, stroke.y) : 1e9;
-    float d2 = DashDrawn(next, stroke.y) ? CapDistance(max(next.x - s, s - next.y), n, stroke.x, stroke.y) : 1e9;
+    float d1 = DashDrawn(first, stroke.y) ? CapDistance(max(first.x - s, s - first.y), n, stroke.x, stroke.y, first.x - s > s - first.y ? -u : u, side) : 1e9;
+    float d2 = DashDrawn(next, stroke.y) ? CapDistance(max(next.x - s, s - next.y), n, stroke.x, stroke.y, next.x - s > s - next.y ? -u : u, side) : 1e9;
     return min(d1, d2);
 }
 // A dash of an arc between the lengths span.x and span.y from the arc's start: inside its angles, the distance across the
@@ -290,7 +327,9 @@ float ArcDashDistance(float2 p, float s, float n, float2 span, float start, floa
     bool inside = s >= span.x && s <= span.y;
     float along = inside ? max(span.x - s, s - span.y) : dot(fromEnd, tangent);
     float across = inside ? n : dot(fromEnd, radial);
-    return DashDrawn(span, stroke.y) ? CapDistance(along, across, stroke.x, stroke.y) : 1e9;
+    float2 side = inside && n + r > 0 ? p / (n + r) : radial;
+    float2 beyond = float2(-side.y, side.x) * (span.x - s > s - span.y ? -1 : 1);
+    return DashDrawn(span, stroke.y) ? CapDistance(along, across, stroke.x, stroke.y, beyond, side) : 1e9;
 }
 float ArcDash(float2 q, float s, float n, float k, float r, float4 stroke, float4 more)
 {
@@ -331,9 +370,10 @@ float ArcDistance(float2 p, float4 circle, float4 stroke, float4 more)
 // The signed distance to an ellipse of radii ab around the origin: Inigo Quilez's iterative solver
 // (https://iquilezles.org/articles/ellipsedist, MIT License), whose Newton steps on the angle of the nearest point need
 // no branch. Five steps, as Flutter's uber_sdf.frag takes; they converge for an ellipse 100 times as wide as it is tall
-// (CurveRenderTests.Ellipse_HundredToOne_IsAtItsTrueDistance).
-float EllipseDistance(float2 p, float2 ab)
+// (CurveRenderTests.Ellipse_HundredToOne_IsAtItsTrueDistance). `normal` is the ellipse's at the nearest point.
+float EllipseDistance(float2 p, float2 ab, out float2 normal)
 {
+    float2 quadrant = p < 0 ? -1 : 1;
     p = abs(p);
     float2 q = ab * (p - ab);
     float2 cs = normalize(q.x < q.y ? float2(0.01, 1) : float2(1, 0.01));
@@ -348,7 +388,8 @@ float EllipseDistance(float2 p, float2 ab)
         // divided by 0 into NaN (Issue #1172).
         cs = c != 0 ? float2(cs.x * b - cs.y * a, cs.y * b + cs.x * a) / c : cs;
     }
-    float d = length(p - ab * cs);
+    normal = cs * ab.yx * quadrant;
+    float d = ALONG(length(p - ab * cs), normal);
     return dot(p / ab, p / ab) > 1 ? d : -d;
 }
 // A sector of a circle: Inigo Quilez's pie (MIT License) in the frame whose y runs through the sector's middle.
@@ -356,22 +397,24 @@ float SectorDistance(float2 p, float4 circle, float4 more)
 {
     float middle = more.y + more.z * 0.5;
     float2 q = p - circle.xy;
-    float2 local = float2(abs(dot(q, float2(cos(middle), sin(middle)))), dot(q, float2(sin(middle), -cos(middle))));
+    float2 x = float2(cos(middle), sin(middle));
+    float2 y = float2(sin(middle), -cos(middle));
+    float2 local = float2(abs(dot(q, x)), dot(q, y));
     float2 c = float2(sin(more.z * 0.5), cos(more.z * 0.5));
-    float l = length(local) - circle.z;
-    float m = length(local - c * clamp(dot(local, c), 0, circle.z));
+    float l = ALONG(length(local) - circle.z, q);
+    float2 side = local - c * clamp(dot(local, c), 0, circle.z);
+    float m = ALONG(length(side), side.x * (dot(q, x) < 0 ? -x : x) + side.y * y);
     return max(l, m * sign(c.y * local.x - c.x * local.y));
 }
 #ifdef STATED
 // The state's clips at the pixel: the rectangle's coverage (a pixel of a rectangle on whole pixels is in or out), and each
-// rounded clip's, its distance taken in its own space and scaled to physical pixels. Sets the span the commands'
-// distances are scaled by.
+// rounded clip's, its distance taken in its own space and turned into physical pixels. Takes the transform the commands'
+// distances are in.
 float BeginState(StatedOut input)
 {
     uint row = input.state * StateRows;
     float4 move = States.Load(row + 1);
     float4 rect = States.Load(row + 2);
-    StateSpan = move.z;
     float2 physical = input.position.xy + TargetOrigin;
     float2 outside = max(rect.xy - physical, physical - rect.zw);
     float clip = saturate(0.5 - max(outside.x, outside.y));
@@ -382,8 +425,10 @@ float BeginState(StatedOut input)
         float4 inverse = States.Load(at);
         float4 more = States.Load(at + 1);
         float2 q = float2(dot(physical, inverse.xz) + more.x, dot(physical, inverse.yw) + more.y);
-        clip *= saturate(0.5 - RoundedRectDistance(q, States.Load(at + 2), States.Load(at + 3)) * more.z);
+        TakeNormals(inverse);
+        clip *= saturate(0.5 - RoundedRectDistance(q, States.Load(at + 2), States.Load(at + 3)) * sign(more.z));
     }
+    TakeTransform(States.Load(row));
     return clip;
 }
 // A glyph's texel at the pixel, sampled between the four nearest texels (Flutter samples transformed glyphs so,
@@ -447,24 +492,34 @@ float4 PSCurve(VS_OUT input) : SV_Target
     float4 more = Shapes.Load(row + 2);
     float4 box = Shapes.Load(row + 4);
     float d;
+    float2 across;
     if (kind.x < 4.5)
     {
+        float2 ends = geometry.zw - geometry.xy;
+        across = more.w > 0 ? float2(-ends.y, ends.x) : float2(0, 1);
         d = LineDistance(p, geometry, stroke, more);
     }
     else if (kind.x < 6.5)
     {
-        float e = EllipseDistance(p - geometry.xy, geometry.zw);
-        d = kind.x < 5.5 ? e : abs(e) - stroke.x;
+        float e = EllipseDistance(p - geometry.xy, geometry.zw, across);
+        d = kind.x < 5.5 ? e : abs(e) - ALONG(stroke.x, across);
     }
     else if (kind.x < 7.5)
     {
+        across = p - geometry.xy;
         d = ArcDistance(p, geometry, stroke, more);
     }
     else
     {
+        across = 0;
         d = SectorDistance(p, geometry, more);
     }
-    float alpha = saturate(0.5 - AA(d)) - saturate(0.5 - AA(d) - AA(kind.z > 0 ? kind.z : 1e9));
+    float thick = ALONG(kind.z > 0 ? kind.z : 1e9, across);
+#ifdef STATED
+    // The round end of a line can be deeper on the screen than half the line's width there.
+    d = max(d, -0.5 * thick);
+#endif
+    float alpha = saturate(0.5 - d) - saturate(0.5 - d - thick);
     float4 color = kind.y >= 0 ? GradientColor(int(kind.y), p, box) FADE(straight.a) : Premultiply(straight);
     return color * alpha CLIPPED;
 }
@@ -827,10 +882,15 @@ StatedOut VSStated(VertexIn input, uint state : STATE, float texelScale : TEXELS
     float4 axes = States.Load(row);
     float4 move = States.Load(row + 1);
     bool physicalQuad = texelScale == 0;
-    // A transform that flattens the plane (span 0) is not grown: its quads have no area. Neither is a rectangle with no
+    // A transform that flattens the plane (move.z 0) is not grown: its quads have no area. Neither is a rectangle with no
     // width or no height: grown, its antialiasing drew a line half covered where nothing is, and its gradient's and its
     // image's place in it would be divided by 0 (Issue #1189).
-    float grow = physicalQuad || move.z <= 0 || min(input.rect.z, input.rect.w) <= 0 ? 0 : 1 / move.z;
+    float2 grow = 0;
+    if (!physicalQuad && move.z > 0 && min(input.rect.z, input.rect.w) > 0)
+    {
+        TakeTransform(axes);
+        grow = 1 / AxisSpans;
+    }
     float2 corner = float2(input.vertexId & 1, input.vertexId >> 1);
     float2 local = input.rect.xy - grow + corner * (input.rect.zw + 2 * grow);
     float2 pixel = physicalQuad ? local : float2(dot(local, axes.xz) + move.x, dot(local, axes.yw) + move.y);
