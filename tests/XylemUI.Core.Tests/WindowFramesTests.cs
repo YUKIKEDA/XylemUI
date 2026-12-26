@@ -795,7 +795,7 @@ public sealed class WindowFramesTests(UiThreadFixture ui)
     /// - Let the GPU be done, and run the frame asked for.
     ///
     /// Expected:
-    /// - The given-up frame's present presents nothing, and a frame is asked for.
+    /// - The given-up frame's present presents nothing, and a frame is pending.
     /// - That frame draws and presents once.
     /// </remarks>
     [Fact]
@@ -808,10 +808,10 @@ public sealed class WindowFramesTests(UiThreadFixture ui)
             using var atlas = new GlyphAtlas(new NoGlyphs());
             var frames = new WindowFrames(tree, root, target, atlas, scheduler, Gray);
             frames.Resize(new Size(200, 100), 1);
-            scheduler.Requests = 0;
             frames.PresentDropped();
             scheduler.RunPresent();
-            Assert.Equal((0, 1), (target.Presents, scheduler.Requests));
+            Assert.Equal(0, target.Presents);
+            Assert.True(scheduler.Pending);
 
             target.Busy = false;
             scheduler.Run();

@@ -203,6 +203,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private int[] _brushStarts = new int[16];
     private GpuFrameTimer? _gpuTimer;
 
+    // The draws since the measuring started, the dropped ones too: the developer tools tell a frame's GPU time by its draw, also
+    // after a loss, whose new device has a new timer.
+    private int _measuredDraws;
+
     // Whether the state stream is mapped in WriteInstances, so that its finally unmaps only a stream that was.
     private bool _streamMapped;
     private (uint Count, long Qpc)[] _presents = [];
@@ -1006,6 +1010,29 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         CaptureInto(list, image, clearColor, atlas, images);
 
     /// <inheritdoc/>
+    void IRenderTarget.MeasureGpu(bool measure)
+    {
+        if (measure)
+        {
+            StartMeasuringFrames();
+        }
+        else
+        {
+            _measureFrames = false;
+            _gpuTimer?.Dispose();
+            _gpuTimer = null;
+        }
+    }
+
+    /// <inheritdoc/>
+    bool IRenderTarget.TryReadGpu(out int draw, out double milliseconds)
+    {
+        draw = 0;
+        milliseconds = 0;
+        return _gpuTimer is not null && _gpuTimer.TryRead(out draw, out milliseconds);
+    }
+
+    /// <inheritdoc/>
     Color[]? IRenderTarget.ReadBack(out int width, out int height)
     {
         width = Width;
@@ -1070,6 +1097,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         // While the device is lost, a frame is dropped (design §5.0.2, "失った後、作り直すまでのレンダラ").
         if (_lost)
         {
+            _measuredDraws++;
             return;
         }
 
@@ -1086,6 +1114,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         {
             _shared.DeviceLost(lost);
         }
+
+        _measuredDraws++;
     }
 
     private void DrawLists(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas? atlas, TextureCache? images)
@@ -1250,7 +1280,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         if (!_measuring)
         {
             _measuring = true;
-            _gpuTimer?.Begin();
+            _gpuTimer?.Begin(_measuredDraws);
 
             // Once a frame, for all of its lists and captures: a list of its own frame let the pool release the textures the lists
             // before it had used, to make them again in the next frame (Issue #1189).
@@ -1533,11 +1563,18 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// </summary>
     internal void StartMeasuringFrames()
     {
+        if (_measureFrames)
+        {
+            return;
+        }
+
+        // Also while the device is lost: the renderer made again makes the timer.
         _measureFrames = true;
-        if (_gpuTimer is null && !_lost)
+        _measuredDraws = 0;
+        _presents = new (uint, long)[8];
+        if (!_lost)
         {
             _gpuTimer = new GpuFrameTimer(_device, _context);
-            _presents = new (uint, long)[8];
         }
     }
 

@@ -58,4 +58,10 @@ public interface IFrameScheduler
     /// <param name="present">The present, which calls <see cref="FramePresented"/> when the frame was shown.</param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     void RequestPresent(nint gpuDone, Action present) => present();
+
+    /// <summary>
+    /// Gets the time between two refreshes of the screen the frames are shown on, which the developer tools compare a frame's time
+    /// with; <see langword="null"/>, the default, when the scheduler does not know it.
+    /// </summary>
+    TimeSpan? RefreshInterval => null;
 }
