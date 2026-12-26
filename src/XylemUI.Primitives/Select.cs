@@ -221,7 +221,7 @@ public static partial class Primitive
             if (settings.Dress is { } dress)
             {
                 // The value's part takes the width the trailing part leaves.
-                Element content = ThemeLayout.Grow(Row(ThemeLayout.Grow(box)));
+                Element content = Row(box.FlexGrow(1).MinWidth(0)).FlexGrow(1).MinWidth(0);
                 box = settings.Trailing is { } trailing ? Row(content, trailing()) : Row(content);
                 dress(box, content, hint, _open);
             }
