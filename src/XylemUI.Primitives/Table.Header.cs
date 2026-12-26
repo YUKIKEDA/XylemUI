@@ -41,6 +41,14 @@ public static partial class Primitive
 
         // The column whose width the keys change (design §13.1, round 2's question 6), and the widths from before.
         private HeaderCell? _resizing;
+
+        // The announcements of the widths the keys give: the last header and width told, the width before a change that Esc puts back,
+        // and the header whose fit waits for its measured width.
+        private BurstAnnouncer? _widthAnnouncer;
+        private HeaderCell? _toldHeader;
+        private float _toldWidth;
+        private float _widthBefore;
+        private HeaderCell? _fitAsked;
         private ColumnWidth[] _before = [];
         private IReadOnlyList<TableColumn<T, TColumnKey>>? _beforeList;
 
@@ -66,6 +74,7 @@ public static partial class Primitive
                 .On(PointerEventKind.Cancel, EventPhase.Bubble, GripCancel);
             _ = Effect.Create(() => Tree.SetTransform(_header, Matrix3x2.CreateTranslation(-List.Scroll.Offset.Get().X, 0)));
             _ = Effect.Create(ChooseHeaderStop);
+            _widthAnnouncer = BurstAnnouncer.Use(Tree, AnnouncePriority.Normal, WidthText);
 
             // The range's readers make the headers of a column scrolled into view in the flush that follows the scroll. This effect
             // reads the range through two computed values, so that it is deeper than the header row's cells, and runs after them in
@@ -361,6 +370,7 @@ public static partial class Primitive
                     StartResizing(header, list);
                     break;
                 case TableStep.Fit when column.IsResizable:
+                    _fitAsked = header;
                     Fit(column);
                     break;
                 case TableStep.Commit when _resizing is not null:
@@ -380,10 +390,25 @@ public static partial class Primitive
         {
             if (BeginChange(list))
             {
-                ChangeBy(index, delta);
+                float width = ChangeBy(index, delta);
                 EndChange();
+                TellWidth(_headerOf.GetValueOrDefault(list[index].Key), width);
             }
         }
+
+        // Announces the width the keys gave a column (row AX5); a drag's is not announced.
+        private void TellWidth(HeaderCell? header, float width)
+        {
+            if (header is not null)
+            {
+                (_toldHeader, _toldWidth) = (header, width);
+                _widthAnnouncer?.Changed();
+            }
+        }
+
+        // The header's name and the width in whole pixels, as WinUI's TableView reads them (TableView_Keyboard.cpp lines 179 to 204).
+        private string WidthText(PrimitiveStrings strings) =>
+            strings.ColumnWidthMessage(Tree.AccessibleTextOf(_toldHeader!.Node), (int)MathF.Round(_toldWidth));
 
         // Starts changing a column's width from the keys: the header's row takes the keys of the change until Enter, Esc, or the
         // focus leaving the header.
@@ -401,6 +426,7 @@ public static partial class Primitive
             }
 
             (_resizing, _beforeList) = (header, list);
+            _widthBefore = _cells.WidthOf(IndexOfColumn(header.Key, list));
             Tree.SetKeyContext(_header, PrimitiveKeyBindings.TableHeaderContext + " " + PrimitiveKeyBindings.ResizingContext, part: true);
             if (Tree.Focus.Focused != header.Node)
             {
@@ -421,6 +447,11 @@ public static partial class Primitive
                 for (int i = 0; i < list.Count; i++)
                 {
                     list[i].Width.Set(_before[i]);
+                }
+
+                if (IndexOfColumn(_resizing.Key, list) is int index and >= 0 && _cells.WidthOf(index) != _widthBefore)
+                {
+                    TellWidth(_resizing, _widthBefore);
                 }
             }
 
@@ -469,7 +500,7 @@ public static partial class Primitive
             e.StopPropagation();
             if (_changing is { } list && IndexOfColumn(header.Key, list) is int index and >= 0)
             {
-                ChangeBy(index, e.Position.X - _pressedAt);
+                _ = ChangeBy(index, e.Position.X - _pressedAt);
             }
         }
 
