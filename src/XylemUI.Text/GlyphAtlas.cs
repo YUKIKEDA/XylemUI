@@ -59,6 +59,7 @@ public sealed partial class GlyphAtlas : IDisposable
     private const int ColorGlyph = -2;
     private const int ColorGlyphInTextColor = -3;
     private const uint OpaqueBlack = 0xFF000000;
+    private const int RecentCount = 1024;
 
     private static long _lastPageId;
 
@@ -77,6 +78,9 @@ public sealed partial class GlyphAtlas : IDisposable
     // The glyphs cached with no plot, which no eviction forgets: those with no ink and the keys that stand for a color glyph. Over
     // PlotlessLimit, the next frame forgets them all (ForgetPlotless).
     private int _plotless;
+
+    // The glyphs found last, one for each slot of the key's hash, in front of the dictionary (#2053 measurement, variant B).
+    private readonly Recent[] _recent = new Recent[RecentCount];
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GlyphAtlas"/> class.
@@ -419,11 +423,20 @@ public sealed partial class GlyphAtlas : IDisposable
     public GlyphLookup Lookup(in GlyphKey key, uint textColor, out AtlasGlyph glyph)
     {
         Validate(key);
+        ref Recent recent = ref _recent[RecentHash(in key) & (RecentCount - 1)];
+        if (recent.Generation == Generation && SameKey(in recent.Key, in key))
+        {
+            PagesOf(key.Coverage).PlotAt(recent.Plot).LastUsedFrame = Frame;
+            glyph = recent.Glyph;
+            return GlyphLookup.Found;
+        }
+
         if (_glyphs.TryGetValue(key, out (AtlasGlyph Glyph, int Plot) cached))
         {
             if (cached.Plot >= 0)
             {
                 PagesOf(key.Coverage).PlotAt(cached.Plot).LastUsedFrame = Frame;
+                recent = new Recent { Key = key, Glyph = cached.Glyph, Plot = cached.Plot, Generation = Generation };
             }
             else if (cached.Plot <= ColorGlyph)
             {
@@ -845,6 +858,25 @@ public sealed partial class GlyphAtlas : IDisposable
         return true;
     }
 
+    private static bool SameKey(in GlyphKey x, in GlyphKey y) =>
+        ReferenceEquals(x.Font, y.Font)
+        && x.GlyphId == y.GlyphId
+        && x.PixelSize.Equals(y.PixelSize)
+        && x.SubpixelX == y.SubpixelX
+        && x.Coverage == y.Coverage
+        && x.TextColor == y.TextColor
+        && x.Aliased == y.Aliased;
+
+    private static int RecentHash(in GlyphKey key)
+    {
+        uint hash = (uint)System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(key.Font);
+        hash = (hash * 0x9E3779B1u) ^ key.GlyphId;
+        hash = (hash * 0x9E3779B1u) ^ (uint)BitConverter.SingleToInt32Bits(key.PixelSize);
+        hash = (hash * 0x9E3779B1u) ^ (uint)key.SubpixelX ^ ((uint)key.Coverage << 3) ^ (key.Aliased ? 1u << 5 : 0u);
+        hash = (hash * 0x9E3779B1u) ^ key.TextColor;
+        return (int)(hash ^ (hash >> 15));
+    }
+
     private static void Validate(in GlyphKey key)
     {
         if (key.Font is null)
@@ -998,6 +1030,15 @@ public sealed partial class GlyphAtlas : IDisposable
     }
 
     // A new glyph of a GetMany call: its request, its key and the color key it stands for, its box, and the region step 2 took.
+    // A glyph found in the dictionary, which holds while the generation does: every removal of a glyph with a plot changes it.
+    private struct Recent
+    {
+        public GlyphKey Key;
+        public AtlasGlyph Glyph;
+        public int Plot;
+        public long Generation;
+    }
+
     private struct Item
     {
         public int Request;
