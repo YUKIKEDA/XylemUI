@@ -125,8 +125,8 @@ public static partial class Primitive
         private Signal<int>? _canEpoch;
         private IReadOnlySignal<PrimitiveStrings> _strings = null!;
 
-        // The window's; none for a field made outside a window.
-        private IAnnouncer? _announcer;
+        // Tells what Tab does now, when the keys changed it; none for a field made outside a window.
+        private BurstAnnouncer? _tabAnnouncer;
 
         public CodeFieldState(TextBuffer buffer, CodeFieldOptions options)
         {
@@ -192,7 +192,11 @@ public static partial class Primitive
                 .ScrollBars(_options.ScrollBars);
             _tree.SetTextInputClient(_field, this);
             _strings = PrimitiveStrings.Use();
-            _ = Announcer.Current.TryUse(out _announcer);
+            _tabAnnouncer = BurstAnnouncer.Use(
+                _tree,
+                AnnouncePriority.Normal,
+                strings => _tabMovesFocus ? strings.CodeFieldTabLeaves : strings.CodeFieldTabIndents
+            );
             _ = Effect.Create(() => Describe(_strings.Get()));
             _ = Effect.Create(TakeLooks);
             Scope.OnCleanup(_blink.Stop);
@@ -908,9 +912,8 @@ public static partial class Primitive
         private bool ToggleTab()
         {
             _tabMovesFocus = !_tabMovesFocus;
-            PrimitiveStrings strings = _strings.Get();
-            Describe(strings);
-            _announcer?.Announce(_tabMovesFocus ? strings.CodeFieldTabLeaves : strings.CodeFieldTabIndents);
+            Describe(_strings.Get());
+            _tabAnnouncer?.Changed();
             return true;
         }
 

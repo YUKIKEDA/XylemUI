@@ -2184,7 +2184,11 @@ public sealed class SampleSpeechTests
         _ = keys.Add("wait:400");
         int last = keys.Add("home");
         int leaves = keys.Add("ctrl+m");
+
+        // A press less than half a second after the last is told of only when no other follows.
+        _ = keys.Add("wait:600");
         int indents = keys.Add("ctrl+m");
+        _ = keys.Add("wait:600");
         _ = keys.Add("ctrl+m");
         int notes = keys.Add("tab");
 

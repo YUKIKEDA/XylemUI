@@ -315,10 +315,12 @@ public sealed class CodeFieldReadingTests
     /// - A code field with the focus, and one that is read-only.
     ///
     /// Steps:
-    /// - Read the description; press Control+M; read it; press it again; read it. Read that of the read-only field.
+    /// - Read the description; press Control+M; read it; press it again; read it. Press it three times at once. Read that of the
+    ///   read-only field.
     ///
     /// Expected:
-    /// - The sentence with "Ctrl+M"; none; the sentence. None. The presses announce "Tab moves to the next control" and "Tab indents".
+    /// - The sentence with "Ctrl+M"; none; the sentence. None. The presses announce "Tab moves to the next control" and "Tab indents",
+    ///   and the three at once the first alone.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -338,7 +340,15 @@ public sealed class CodeFieldReadingTests
             Assert.Null(Read());
             _ = app.Keyboard.Press(Key.M, KeyModifiers.Control);
             Assert.Equal(Hint, Read());
+            app.Pump(TimeSpan.FromSeconds(0.6));
             Assert.Equal(["Tab moves to the next control", "Tab indents"], app.Announcements.Select(said => said.Message));
+
+            // Three presses at once are told of once: the last leaves the state that the first was told of.
+            _ = app.Keyboard.Press(Key.M, KeyModifiers.Control);
+            _ = app.Keyboard.Press(Key.M, KeyModifiers.Control);
+            _ = app.Keyboard.Press(Key.M, KeyModifiers.Control);
+            app.Pump(TimeSpan.FromSeconds(0.6));
+            Assert.Equal("Tab moves to the next control", Assert.Single(app.Announcements.Skip(2)).Message);
         }
 
         await using HeadlessApp readOnly = await StartAsync(new TextBuffer("n"), out Holder other, new CodeFieldOptions { ReadOnly = true });
