@@ -541,6 +541,16 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
 - **名前のバッファー（Issue #1535。2026-12-22 にオーナーが推奨の「バッファーに持つ」を選んで決定、[Issue #1535 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1535#issuecomment-7933896695)）:** a11y の木が文字から組む名前、つまり中身のたたみ、labelled-by の相手の文字、子の名前のつなぎ（上の「行の名前」）は、組んだ文字を節ごとのバッファー（`char` の配列。先頭の 2 文字に長さを入れる）に写して持つ。前の名前とは文字で比べ、違う時だけ写す。バッファーは使い回し、名前が長くなった時だけ広げ、縮めない。そのため、名前が変わっても文字列を作らない。アプリの `AccessibilityInfo.Name` や部品の名前のように文字列で渡された名前は、その文字列のまま持ち、写さない。`AccessibilityNode.Name` は文字列の property のまま残す。バッファーの名前は読まれた時に初めて文字列にし、名前が変わるまでその文字列を持っておく。名前は、文字列かバッファーのどちらかを持つ 1 つの欄に入れる。文字列を渡された時と、バッファーの名前が文字列にされた時は、その文字列がバッファーと置き換わる。そのため、文字列の名前を持つ節はバッファーを持たない。Windows の経路（`Win32Accessibility` が AccessKit に label と、Text の節の value を書く所）は、文字列にせずにバッファーの文字を読み、自分の UTF-8 の配列に写して渡す。説明（上の「割り当て」）とリンクの名前は文字列のままで、説明が相手の節の名前 1 つだけでできる時は、その名前が文字列ならその文字列を使い、バッファーなら文字列にせず、説明の文字列を作る（上の「割り当て」と同じく、文字が変わった時だけ）。節の大きさは変わらない（x64 の JIT の Release で `AccessibilityNode` 1 つの割り当ては、前と同じ 288 B。文字列とバッファーを別の欄にすると 304 B だった）。費用は、名前を組む節ごとのバッファー（24 + 2 × (容量 + 2) B）で、その節が前に持っていた名前の文字列（22 + 2 × 長さ B）と、ほぼ置き換わる。比べたもの: WinUI は名前を持っておかず、UIA に聞かれた時に作る（`FrameworkElementAutomationPeer::GetNameCore`、microsoft-ui-xaml の `dxaml/xcp/dxaml/lib/FrameworkElementAutomationPeer_Partial.cpp` 440〜472 行目）。Avalonia は、部品が持つ文字列をそのまま返す（`TextBlockAutomationPeer.GetNameCore`、Avalonia 12 の `src/Avalonia.Controls/Automation/Peers/TextBlockAutomationPeer.cs` 29 行目）。XylemUI は AccessKit に先に渡す形なので（AccessKit の `TreeUpdate.nodes` は変わらない値も全部を載せる、`accesskit/src/lib.rs` 3209〜3214 行目）、聞かれた時に作る形は取れない。文字の葉は文字列を持たず、自分の配列に写して持つので（`TextLeaf.SetContent`）、Avalonia の形も、文字列で書いた葉にしか効かない
 - **行 AX2 の後:** AccessKit が LabeledBy・DescribedBy・IsDataValidForForm を出すようになったら、説明への折り込みを続けるかを行 AX2 で決める。名前への折り込みは、Avalonia と同じく残す
 
+
+**枠に付けた情報（Issue #1952）:** 部品が欄を囲む枠の箱を返す時、アプリが枠に `Accessible` で付けた情報は、枠がフォーカスを渡す先のノードが受ける。部品は §7.1「`Element.Focus()` と `IsFocused()`」と同じで、飾りの付いた文字の欄、AutoComplete、TokenField、OtpField、日付の欄、検索できる TreeSelect、EditableLabel である。枠は役を持たず a11y の木に入らないので、この形が無いと、見える名札（`Field`）を付けない限り欄に名前を付けられなかった。
+
+- **受けるノード:** フォーカスが移る先である。文字の欄では欄、EditableLabel では見えている方（ボタンか、編集中の欄）が受け、先が替わると情報も移る。日付の範囲では、2 つの欄を包む節が受け、始まりの欄は自分の名前（en では「Start Date」）を保つ（決定、[PR #2045 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/2045#issuecomment-8089630269)）。包む節は、§13.1 の問い 4 のとおり `Field` に包まれている時に役 Group になるほか、アプリの情報を受けている間も役 Group になる。情報の無い範囲は、今どおり組を作らない
+- **受ける値:** 枠の情報の全部である（名前、説明、状態、キーなど）。先のノードにアプリが自分で付けた情報が上に来て、それが空けた値を枠の情報が埋める（部品の情報の上にアプリの情報を重ねる時と同じ重ね方。決定、[PR #2045 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/2045#issuecomment-8089629810)）。枠の中に枠がある時は、先に近い枠が上に来る（決定、[PR #2045 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/2045#issuecomment-8089630684)）
+- **順:** 先のノードの名前と説明は、上の「名前」「説明」の順で決まる。アプリの名前はフォームの欄のラベル（labelled-by）より先に来て、説明は誤り、アプリの説明、ヘルプの順になる。枠の無い欄に付けた時と同じである
+- **枠に役を付けた時:** 枠はその役の節になり、情報は枠のものとして残る。先には渡さない
+- **仕組み:** 部品は、§7.1 のフォーカスの表に枠と先を登録する。範囲の 2 つの欄を包む節のように、フォーカスの先と情報の先が違う時は、別の表で情報の先を指す（枠がその節そのものの時も指す）。`UiTree` は、枠か先の情報が変わった時と先が替わった時に、先のノードの情報を作り直して覚え、その節に印を付ける。先から根まで親をたどり、先を指す枠の情報を重ねる。枠は先を中に持つ。表に無いノードは、空の表を見るだけである
+- **比べたもの（Fluent v9 と Flutter は読んでいない）:** WinUI の `AutoSuggestBox` は、テンプレートを当てた時に、自分の `AutomationProperties.Name` を中の `TextBox` に写す（microsoft-ui-xaml `3f2cbed` の `dxaml/xcp/dxaml/lib/AutoSuggestBox_Partial.cpp` 277〜283 行目）。写すのは名前だけで、後の変更は追わない。Avalonia の `AutoCompleteBox` は、自分が役 Group の節になり、名前はその節に付く（`2d79ba5` の `src/Avalonia.Controls/Automation/Peers/AutoCompleteBoxAutomationPeer.cs` 38〜41 行目）。XylemUI の枠は節を持たないので、WinUI と同じく中の欄が受け、名前の外の値と後の変更も渡す
+
 **ライブリージョン:** `AccessibilityInfo.Live` で宣言する。画面に出ない知らせを命令でその場に読ませる口は、下の「命令で読ませる口」（行 AX5）に書く。
 
 - **役の無いノード:** 役の無いノードは a11y の木に入らないので、`Live` を付けてもどこにも届かない。`Polite` か `Assertive` を付けたノードに役が無い時は、Debug のビルドで不変条件の失敗にし、Release のビルドでは何もしない。中身の文字から名前を作るノードの下は調べない。その中の文字のノードは、役が無くても、上のノードの名前として読まれる（Issue #1740）
@@ -554,7 +564,7 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
 - **費用:** 木がある間だけで、文字が変わった時だけ節を 1 つ直す（変わった節のある受け渡し 1 回で約 25 µs、上の「イベント」）
 - **比べたもの（GPUI は読んでいない）:** Flutter は `liveRegion` を bool で持つ（3.47.8 の `packages/flutter/lib/src/semantics/semantics.dart` 1960 行目）。Avalonia の `AutomationLiveSetting` は Off・Polite・Assertive の 3 つである（12.1.4 の `src/Avalonia.Controls/Automation/AutomationLiveSetting.cs` 6〜26 行目）。XylemUI は、役の既定と親から継ぐことを残すために `Inherit` を足す
 
-**命令で読ませる口（行 AX5、Issue #1768。問い 1・2・4・5 と、その後に聞いた呼び方・続けて出た知らせ・場面・ほかの OS・閉じた窓は 2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7994726410)。オーナーが決めたのは各項目の「決定」の文だけで、「提案」と書いた所は作者の案である）:** 画面に出ない知らせ（「コピーしました」、閉じた InfoBar など）を、読み上げソフトにその場で読ませる。画面に出る文字は、今のとおりライブリージョンで読ませる。
+**命令で読ませる口（行 AX5、Issue #1768。問い 1・2・4・5 と、その後に聞いた呼び方・続けて出た知らせ・場面・閉じた窓は 2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7994726410)。オーナーが決めたのは各項目の「決定」の文だけで、「提案」と書いた所は作者の案である）:** 画面に出ない知らせ（「コピーしました」、閉じた InfoBar など）を、読み上げソフトにその場で読ませる。画面に出る文字は、今のとおりライブリージョンで読ませる。
 
 - **呼ぶ相手（問い 1）:** 決定: 窓ごとに呼ぶ。Flutter は、窓を渡さない `SemanticsService.announce` を「複数の窓と両立しない」として非推奨にし、窓を渡す `sendAnnouncement(FlutterView view, …)` に替えた（flutter/flutter 3.47.8 の `packages/flutter/lib/src/semantics/semantics_service.dart` 51〜56・81〜95 行目）。ARIA の `ariaNotify` も、要素と document に付く（w3c/aria main の `index.html` 16827 行目からの `ARIANotifyMixin`。w3c/aria PR #2577 で 2026-02-11 に入った）。
 - **重さ（問い 2）:** 決定: 普通と重要の 2 つ。ARIA の `priority`（"normal"・"high"）と同じである。決定: 普通の知らせが続けて出た時は、順に全部読ませる（UIA の All。2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997127720)）。OS への写し方は Core-AAM（w3c/aria main の `core-aam/index.html` 13207 行目から）に合わせ、重要の写し方と、下の Kind は、問いで聞いた普通の写し方と同じく Core-AAM に従った結果である。
@@ -589,7 +599,7 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
   - なぜ鍵か: 主な使い方は、保存やコピーが終わった時の知らせで、`await` の後に呼ぶ。ハンドラは登録した Scope の中で動く（`src/XylemUI.Core/Input/WindowInput.cs` 1321 行目、`ActionDispatch.cs` 353 行目の `Scope.TryEnter`）が、`await` の後の継続には今の Scope が無い（§2.3「`await` の後」）。今の Scope から窓を探す static の口は、`await` の後で投げる。
   - 比べた形: Flutter は、呼ぶ側が窓（`FlutterView`）を渡す（`semantics_service.dart` 81〜95 行目の `sendAnnouncement`）。WinUI と WPF は、部品の automation peer で出す（WPF の `AutomationPeer.cs` 368〜384 行目の `RaiseNotificationEvent`）。Avalonia 12.1.4 と GPUI には命令で読ませる口が無い（下の「ほかのフレームワーク」）。
   - 採らなかった形: static の `Announcer.Announce` が今の Scope から窓を見つける形は、`await` の後で投げる（却下の記録「命令で読ませる口」）。
-- **ほかの OS（2026-12-23 にオーナーが推奨の案「同じ行で入れる」を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997129361)）:** 決定: macOS と AT-SPI も、この行で命令から出す。AccessKit の macOS の adapter には `NSAccessibilityAnnouncementRequestedNotification` を出す事象が（accesskit の `adapters/macos/src/event.rs` 28〜99 行目）、AT-SPI には `Announcement(String, Politeness)` が（`adapters/atspi-common/src/events.rs` 48 行目）もうある。どちらもライブリージョンの節が足された時に作るので、Windows の今の形と同じ節で足りる見込みである（3 つ目の PR で確かめる）。
+- **ほかの OS（2026-12-26 にオーナーが推奨の案「各 OS の土台の行へ移す」を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8091832020)。2026-12-23 の「同じ行で入れる」を置き換える）:** 決定: macOS の分は行 P06、Linux（AT-SPI）の分は行 P04 で、命令から出す。行 AX5 は Windows の分で終わる。その 2 つの OS で窓を出す土台がまだ無く、今は作れないためである。AccessKit の macOS の adapter には `NSAccessibilityAnnouncementRequestedNotification` を出す事象が（accesskit の `adapters/macos/src/event.rs` 28〜99 行目）、AT-SPI には `Announcement(String, Politeness)` が（`adapters/atspi-common/src/events.rs` 48 行目）もうある。どちらもライブリージョンの節が足された時に作るので、Windows の今の形と同じ節で足りる見込みである（それぞれの行で確かめる）。
 - **InfoBar の二重の読み（提案。12-24 の窓の時間に NVDA と Narrator で確かめてから決める）:** InfoBar を開いた時に通知を出すので、InfoBar の節の Live は Off にし、役（Alert・Status）が継がせるライブの読みで二重に読まれないようにする。中のボタンも Off を継ぐので、通知の文に、題と本文に続けて操作の名前を入れる（操作も読ませることは決定、[Issue #1935](https://github.com/YUKIKEDA/XylemUI/issues/1935#issuecomment-8069837913)）。「閉じる」は入れない。二重に読まれないことは、窓の時間に NVDA と Narrator で確かめる。
 - **Windows での届け方（問い 3。2026-12-26 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8089185882)）:** 決定: 今は、知らせごとに見えないライブの節を 1 つ足して読ませる。AccessKit に通知の口が入ったら、UIA の通知のイベントに替える。アプリの口は、替えても同じである。
   - 測ったこと（CI の windows-latest、NVDA 2026.3.2、枝 `spike/1768-announce` の run 51920289091 と 51923265736、各 2 ジョブ）:
@@ -623,7 +633,7 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
   - 前面に無い窓: 前面でない窓から呼んでも出る試験（ヘッドレス）。
   - 順と繰り返し: 1 件ずつ別の更新で渡し、しばらくして木から外れる試験。NVDA の試験で、同じ文の 2 回が 2 回とも読まれ、続けて出した 2 件が出した順に読まれること。
   - 部品: 表の各場面が、その Kind・Processing・文字で 1 回だけ出す試験と、ライブリージョンのままの部品が通知を出さない試験。Windows では、CI で UIA の client（`AddNotificationEventHandler`）が、表の場面の通知を受ける試験。NVDA の試験（行 Q27 の形）で、InfoBar の開閉と TeachingTip の知らせが読まれ、二重に読まれないこと。
-  - macOS と AT-SPI: AccessKit の adapter が announcement の事象を出す試験。
+  - macOS（行 P06）と AT-SPI（行 P04）: AccessKit の adapter が announcement の事象を出す試験。
 
 **深さ・位置・数:** `Level`・`PositionInSet`・`SizeOfSet` は 1 から数える整数で、0 は「無し」、負は `ArgumentOutOfRangeException` にする。検査は init アクセサーで行い、`with` の式でも効く。UIA と ARIA は 1 から数え、Avalonia の `PositionInSet`・`SizeOfSet` も `int` である（`AutomationProperties.cs` 266・282 行目）。
 
@@ -1202,13 +1212,15 @@ $$
 - **遷移（決定（[問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999891209)））:** 文字の部品と容器の影は、`.Transition(NodeProperties.TextShadows, …)` で、色・位置・ぼかしを動かす。書いた順に組にして混ぜる。数が違う時は、足りない側を見えない影で埋める。見えない影は、相手と同じ位置とぼかしで、色のアルファだけが 0 の影とする。増える影は、その場所で濃くなる（決定（[問い 14](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8066329677)）。背景の遷移と同じ形で、ぼかしの絵が増えない）。範囲の影は、範囲の色と同じく遷移しない
   - ぼかしを動かす間は、段ごとに新しい絵が要る。σ を段に丸めてキーに入れ、絵の数を抑える（段の幅は下の「影の絵の作り方」）
 - **行 R5 との関係:** 文字の影は字形の絵のぼかしで済み、層をぼかす仕組みを使わない。行 R5 のパスの形の影とは共有しない。R5 のぼかし方は R5 の Grill で決める
-- **持ち方と費用（作り手の選択）:** `NodeVisual`、`PaintStyle`、`PaintRun` は、並びへの参照を 1 つ持つ。描く段は、`Foreground` と同じく、解いた影を木を下りながら渡す。縮めた絵は、伸ばして描くグリフの命令で描く。大きさ、位置、読み方は、行 R13 の設計（§5.0.3「拡大が動く文字」の「伸ばして描くグリフの命令」、PR #1824）が決める。行 T3 の絵文字も同じ命令を使う。縮めない影は、今の文字の命令で描く。影を書いていない文字の命令と描く時間は、今と変わらない。影だけの変更は描画の印だけを付け、レイアウトもシェーピングもし直さない。割り当ては 0 である
+- **持ち方と費用（作り手の選択）:** `NodeVisual`、`PaintStyle`、`PaintRun` は、並びへの参照を 1 つ持つ。描く段は、`Foreground` と同じく、解いた影を木を下りながら渡す。縮めた絵は、伸ばして描くグリフの命令で描く。大きさ、位置、読み方は、行 R13 の設計（§5.0.3「拡大が動く文字」の「伸ばして描くグリフの命令」、PR #1824）が決める。行 T3 の絵文字も同じ命令を使う。縮めない影も、同じ命令で等倍に描く（下の「影の絵の作り方」）。影を書いていない文字の命令と描く時間は、今と変わらない。影だけの変更は描画の印だけを付け、レイアウトもシェーピングもし直さない。割り当ては 0 である
 - **影の絵の作り方（作り手の選択。下の試作の数字で決めた）:**
-  - **σ が 4 画素より小さい影（$k = 1$）:** 縮めない絵を、文字と同じ ¼ 画素の 4 段で持ち、今の文字の命令で描く。影の位置も文字と同じ段に合わせる。1 枚の絵をずらして描く形は、小さいぼかしで形が崩れるので取らない（下の「絵の差」）
+  - **σ が 4 画素より小さい影（$k = 1$）:** 縮めない絵を、文字と同じ ¼ 画素の 4 段で持ち、伸ばして描くグリフの命令で等倍に描く。今の文字の命令は、濃さを文字の色に合わせて補正するので使わない（問い 13）。使うには、文字の全画素のシェーダに分岐を 1 つ足すことになる。影の位置も文字と同じ段に合わせる。1 枚の絵をずらして描く形は、小さいぼかしで形が崩れるので取らない（下の「絵の差」）
   - **σ が 4 画素以上の影（$k \ge 2$）:** 1 字に縮めた絵を 1 枚だけ持ち、伸ばして描くグリフの命令で、端数の位置にそのまま置く
   - **σ の段:** σ を、2 倍ごとに等比の 8 段に丸めて絵のキーに入れる。σ が 1 画素より小さい所は、段が限り無く細かくなるので、1/16 画素ごとに丸める
   - **伸ばす時のぼけ:** 縮めた絵を線形に読んで伸ばすと、絵はさらに少しぼける。その分散 $k^2/6$ を、絵を作る時の σ² から引く
-  - **ぼかす計算:** 縦と横に分けたガウスのぼかしを、`Vector<float>` で何画素かずつ計算する
+  - **ぼかす計算:** 縦と横に分けたガウスのぼかしを、`Vector<float>` で何画素かずつ計算する。新しい絵は、文字の新しい字形と同じワーカーで分けて作る（§5.0.3「初めて出るグリフ」）
+  - **置き場所と鍵:** 影の絵は `Gray` のページに、文字の字形と同じプロットに置き、同じ規則で追い出す。鍵は `GlyphKey` に段を足さず、別の型（`ShadowKey`）にする。文字の字形を引くハッシュと比較を、影の無い今と同じに保つためである。ぼかし 0 の影も影の絵として持つ。灰色の文字と同じ絵が 2 枚になることがあるが、引く道が 1 つで済み、色のグリフの形（アルファだけの絵）も同じ所に置ける
+  - **シェーダ:** 伸ばして描くグリフのシェーダも、ほかと同じく前もってコンパイルして exe に入れ、デバイスを作る時にまとめて作る（§5.2「シェーダーのコンパイル」）
 - **試作の数字（Issue #1799、マージしない枝 `spike/1799-text-shadow`）:** NativeAOT、Release、排他の gate、Core i5-13400F、RTX 3060 Ti で測った
   - **ぼかしを動かす間の 1 フレーム:** 日本語の本文 1 画面（約 7,000 字）の影の絵を、すべて新しいぼかしで作り直す時間である。各回の中央値の、3 回の範囲を書く（75d62e74）
 
@@ -1342,6 +1354,7 @@ public static Element KeepsFocusOnPress(this Element element, bool keeps = true)
 - Enter で、フォーカスは欄に残す。Flutter の 1 行の欄は `onSubmitted` を呼んでフォーカスを手放す（`editable_text.dart` 3738〜3763 行目）が、Avalonia は `AcceptsReturn` でなければ Enter を扱わずに親へ送り、zed の 1 行の編集は `menu::Confirm` へ渡す（`assets/keymaps/default-windows.json` 18 行目）。Todo で続けて項目を足すには、フォーカスが残るほうがよい
 - **単語の境界:** UAX #29 の単語の規則を `XylemUI.Text` に足し、`tools/UnicodeTableGen` で表を作る。Flutter は UAX #29 の境界を使う（`painting/text_painter.dart` 164〜186 行目）。Avalonia は文字を空白・英数字・その他の 3 つに分けて歩き、サロゲートを扱わない（`Utils/StringUtils.cs` 237〜250 行目）。単語の移動は、Flutter と同じく、空白と句読点で終わる境界を飛ばす。辞書を持たないので、漢字とひらがなは 1 字ずつ分かれ、続いたカタカナは 1 語になる
 - **クラスタを 1 つずつ戻る時（作り手の選択、Issue #1772）:** 国旗（地域指示子）が続く所で、境目は続きの先頭から数えた偶奇で決まる（UAX #29 の GB12・GB13）。そのため、`Graphemes.PreviousBoundary` を 1 回呼ぶと、続きを先頭まで読む。←キーを押し続けたり、Backspace を繰り返したりして 1 つずつ戻ると、続きの長さの 2 乗の時間がかかる（国旗 5,000 個で、続きを約 2,500 万回読む）。そこで `TextEditor` は、前の呼び出しが見つけた続き（地域指示子と InCB Extend の続き。`Graphemes.Runs`）を持つ。持った続きの中を戻る間は、続きを読み直さない。持つのは、カーソルの移動（←・→）と、カーソルをクラスタの頭へ寄せる所（`Snap`）の両方である。→で進む時は、前に見つけた続きの終わりまで戻れば、その先頭をそのまま使う。文字を編集すると（Backspace・Delete、単語ごとの削除、貼り付け、IME の変換、元に戻す、アプリからの書き込み）、新しい文字と前の文字の、頭から同じ部分を比べ、続きをそこで切って持ち続ける。続きが見るのは、その終わりより前と先頭の 1 つ前の文字だけなので、編集より前の部分は正しいままである。比べるのは SIMD の比較で、編集が文字を写す量より多くは読まない。そのため、Backspace を押し続けても、続きを 1 回しか読まない。Chromium も、戻るたびに続きを数える（`backward_grapheme_boundary_state_machine.cc` の `kCountRIS`）。ICU は BreakCache が境界を覚えるので、戻り続ければほぼ線形になる（ソースからの推測）。持つのは欄の中だけで、外からは見えないので、作り手の選択とする
+- **単語ごとに動く・消す時（作り手の選択、Issue #2061）:** Ctrl+←・Ctrl+→・Ctrl+Backspace・Ctrl+Delete は、カーソルの前後の単語の境目を探す。ある位置が境目かどうかは、その位置のまわりの文字で決まる（UAX #29 の WB3〜WB16）。まわりを越えて読むのは、WB4 で飛ばす文字（Extend・Format・ZWJ）の続きと、WB15・WB16 で数える国旗の続きだけである。そこで、カーソルから 1 つずつ戻りながら、`Words.IsBoundary` でまわりの文字を見て、最初の境目を見つける。そこから先は `Words.NextBoundary` で進む。前の作りは、押すたびに行の頭（→と Ctrl+Delete は文字の頭）から読み直した。そのため、「word 」を 20,000 回並べた 1 行を端から端まで歩くと、約 20 億の code unit を読んだ。今の作りは、1 回押すごとにカーソルの近くの単語だけを読む。国旗だけが続く所では、続きの先頭を、code unit の SIMD の探索で見つける。この探索は規則を読まないが、読む量は続きの長さに比例する。どちらの作りでも境目は同じで、外からは見えないので、作り手の選択とする
 
 **ポインタ:** 回数は `PointerEvent.ClickCount`（OS のダブルクリックの時間と範囲、§7）で数える。Flutter の Windows の動きにする（`widgets/text_selection.dart` 3055〜3071 行目）。
 
@@ -1370,6 +1383,8 @@ public interface IClipboardBackend
     bool HasText();             // P02d。文字があるか（右クリックのメニューの「貼り付け」）
 }
 ```
+
+書式のある文字を編集する欄（行 RT1）のために、HTML と画像を読み書きするメンバーを足す。形は §13.1「書式のある文字を編集する欄」にある。
 
 - Windows は `OpenClipboard` を 1 回だけ呼び、`CF_UNICODETEXT` を読み書きする。開けなければ、やり直さずに失敗を返し、欄は何もしない。GPUI と同じ形である（`clipboard.rs` 346〜355 行目）。Avalonia は 100 ms おきに 10 回やり直してから例外を投げる（`ClipboardImpl.cs` 16〜39 行目）が、待ちながらやり直すと UI スレッドが止まる。Flutter と Avalonia の API は非同期だが、Windows のクリップボードは同期で開くので、非同期の形は要らない
 - 1 行の欄への貼り付けは、最初の改行より前だけを残す。打ち込みと IME の確定も同じで、入れる文字が改行から始まれば何も変えない（提案、Issue #1191、オーナーの確認待ち）。IME が指定した範囲（`ReplaceRange`・`Compose`）は、書記素の境界に広げず、指定のとおりに書く（決定、[PR #1710 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1710#issuecomment-7987553357)）。IME は結合文字など書記素の途中から書き直すことがあり、広げると、IME の持つ写しと欄の文字がずれる。ただし、サロゲートの組の片方だけが残る時は、組の全体に広げる（同じ決定）。広げた時は IME の写しと欄の文字がずれるので、欄の文字との違いを IME に伝える（`TextChanged`）。入れる文字が残りの片方を補う時は、組が割れないので広げない。範囲が空で組の途中にある時は、組を消さずに、組の前に入れる。編集の後のキャレットは、書記素の境界に置く。Avalonia と同じ形である（`TextBox.cs` 1257〜1279 行目）。Flutter は `\n` を取り除くだけなので（`editable_text.dart` 967〜972 行目、`services/text_formatter.dart` 425 行目）、2 行が間に何も挟まずにつながる

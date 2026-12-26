@@ -18,9 +18,6 @@ internal sealed class FocusManager
     // A handler that keeps moving the focus from the focus events is not followed past a few moves (as the window's rehit).
     private const int PendingMoves = 4;
 
-    // The most frames one focus passes through to its field (UiTree.SetFocusTarget): a part's frame in another part's frame.
-    private const int MaxFocusTargets = 4;
-
     // The scopes of the open popups, the first pushed first, over the window's scope.
     private readonly List<FocusScope> _scopes = [];
 
@@ -429,7 +426,7 @@ internal sealed class FocusManager
         // frame too; the node a target names is checked as any other, so a disabled field or one outside the modal scope takes none.
         for (int hops = 0; !CanFocus(node); hops++)
         {
-            if (hops == MaxFocusTargets || !Tree.TryGetFocusTarget(node, out node))
+            if (hops == UiTree.MaxFocusTargets || !Tree.TryGetFocusTarget(node, out node))
             {
                 return false;
             }

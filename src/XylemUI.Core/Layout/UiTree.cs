@@ -28,6 +28,9 @@ internal sealed partial class UiTree
     private MeasureCache[] _measures = new MeasureCache[256];
     private OverflowMemo[] _overflows = new OverflowMemo[256];
 
+    // The line of the app that made each node, by its slot; null when no lines are kept, as without the developer tools.
+    private ChangePlace?[]? _madeAt;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="UiTree"/> class.
     /// </summary>
@@ -49,6 +52,10 @@ internal sealed partial class UiTree
         Animations = new AnimationClock(this);
         Popups = new OverlayPopupHost(this);
         CachedImages = new WindowImageCache(Images, this);
+        if (CreationPlaces.IsActive)
+        {
+            _madeAt = [];
+        }
     }
 
     /// <summary>
@@ -151,6 +158,11 @@ internal sealed partial class UiTree
             Actions.AvailabilityChanged();
         }
     }
+
+    /// <summary>
+    /// Gets the core of the window the tree is of; <see langword="null"/> for a tree without a window.
+    /// </summary>
+    internal WindowCore? Window { get; init; }
 
     /// <summary>
     /// Gets or sets the window's own root, which every route of a key or an action ends at, known before the root function runs, when
@@ -380,6 +392,13 @@ internal sealed partial class UiTree
     internal AccessibilityTree Accessibility => _a11y.Tree ??= new AccessibilityTree(this);
 
     /// <summary>
+    /// Returns the accessible text of a node (<see cref="AccessibilityTree.TextOf"/>), without making the tree for it.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The text; empty for a node with none.</returns>
+    internal string AccessibleTextOf(NodeHandle node) => (_a11y.Tree ?? new AccessibilityTree(this)).TextOf(node);
+
+    /// <summary>
     /// Runs the accessibility stage of a frame (<see cref="AccessibilityTree.Update"/>) when the tree is made; a window nobody reads
     /// makes nothing.
     /// </summary>
@@ -411,6 +430,7 @@ internal sealed partial class UiTree
         bool changed = Note(_a11y.ExcludedByApp, node, info.Excluded);
         MarkAccessibility(node);
         TellExcluded(node, changed);
+        FramedInfoChanged(node);
     }
 
     /// <summary>
@@ -424,6 +444,7 @@ internal sealed partial class UiTree
         bool changed = Note(_a11y.ExcludedByPart, node, info.Excluded);
         MarkAccessibility(node);
         TellExcluded(node, changed);
+        FramedInfoChanged(node);
     }
 
     /// <summary>
@@ -451,6 +472,7 @@ internal sealed partial class UiTree
             bool changed = _a11y.ExcludedByPart.Remove(node);
             MarkAccessibility(node);
             TellExcluded(node, changed);
+            FramedInfoChanged(node);
         }
     }
 
@@ -644,11 +666,12 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Returns the accessibility information the app gave a node (<c>Accessible</c>), apart from its part's: the name the app gives
-    /// comes before a relation's, and a relation's before the part's (design §4.4.1, "Folding on Windows").
+    /// comes before a relation's, and a relation's before the part's (design §4.4.1, "Folding on Windows"). A node a part's frame
+    /// passes its focus to has the app's information of the frame under its own (design §4.4.1, "枠に付けた情報").
     /// </summary>
     /// <param name="node">The node.</param>
     /// <returns>The information, or <see langword="null"/> for none.</returns>
-    internal AccessibilityInfo? AppAccessibilityOf(NodeHandle node) => _a11y.Info.Count > 0 ? _a11y.Info.GetValueOrDefault(node) : null;
+    internal AccessibilityInfo? AppAccessibilityOf(NodeHandle node) => FramedOrOwnInfo(node);
 
     /// <summary>
     /// Returns the accessibility information a node's part gave it, apart from the app's.
@@ -1619,6 +1642,13 @@ internal sealed partial class UiTree
     /// <returns>Whether a list made or took out a row, or must be laid out again since its length changed.</returns>
     internal bool Materialize(int round)
     {
+        // A table's rows let go of the cells kept outside the columns' range that nothing holds any longer, before the lists' rows
+        // are made or taken out (design §3.4, "2 軸の仮想化の残り"): the focus or a KeepAlive signal changes with no layout.
+        if (round == 0 && _columns.Count > 0)
+        {
+            LetGoOfCells();
+        }
+
         if (_virtualHosts.Count == 0)
         {
             return false;
@@ -1652,6 +1682,23 @@ internal sealed partial class UiTree
 
         _hostsToRun.Clear();
         return changed;
+    }
+
+    // In one batch, so that the cells' windows change when every row has looked at its cells.
+    private void LetGoOfCells()
+    {
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            foreach (VirtualColumns columns in _columns)
+            {
+                columns.LetGoOfCells();
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
     }
 
     /// <summary>
@@ -1727,7 +1774,30 @@ internal sealed partial class UiTree
 
         // A slot used again would keep the freed node's edges as known (design §3.4.1).
         _overflows[handle.Index] = default;
+        if (_madeAt is not null && CreationPlaces.IsActive)
+        {
+            KeepPlace(handle);
+        }
+
         return handle;
+    }
+
+    /// <summary>
+    /// Returns the line of the app's code that made a node, for the developer tools (design §12.6).
+    /// </summary>
+    /// <param name="node">The node, which is alive.</param>
+    /// <returns>The line, or <see langword="null"/> when none is known: XylemUI made it by itself, the build has no lines, or the tools do not run.</returns>
+    internal ChangePlace? PlaceOf(NodeHandle node) => _madeAt is { } places && node.Index < places.Length ? places[node.Index] : null;
+
+    // By the slot alone: the node that takes a freed one writes its own place over the last.
+    private void KeepPlace(NodeHandle node)
+    {
+        if (node.Index >= _madeAt!.Length)
+        {
+            Array.Resize(ref _madeAt, Math.Max(_madeAt.Length * 2, node.Index + 1));
+        }
+
+        _madeAt[node.Index] = CreationPlaces.Now;
     }
 
     /// <summary>
@@ -3188,6 +3258,23 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Asks for a frame when the pointer's capture or a drag ends while a table's row keeps a cell outside the columns' range: a cell it
+    /// held goes in that frame's materialization stage (design §3.4, "2 軸の仮想化の残り"), also when the release changes nothing else.
+    /// A tree that keeps no cell asks for nothing.
+    /// </summary>
+    internal void NotePointerLetGo()
+    {
+        foreach (VirtualColumns columns in _columns)
+        {
+            if (columns.KeepsCells)
+            {
+                NoteWork();
+                return;
+            }
+        }
+    }
+
+    /// <summary>
     /// Forgets that a frame was asked for, at the start of one: work queued after it asks for the next.
     /// </summary>
     internal void ClearFrameRequest() => _frameRequested = false;
@@ -3831,6 +3918,20 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Has the next frame build the window's list again (<see cref="MarkRootsToBuild"/>), and tells the developer tools that all of
+    /// the window is drawn again (design §12.6, "描き直した理由"). A screenshot of the tools has it built without telling.
+    /// </summary>
+    internal void RebuildWindow()
+    {
+        if (ChangeLog.Current is { } log && DevToolsSupport.IsSupported && Nodes.IsAlive(WindowRoot))
+        {
+            log.Add(this, WindowRoot, ChangeLog.WindowChange);
+        }
+
+        MarkRootsToBuild();
+    }
+
+    /// <summary>
     /// Records that the next frame builds the window's list again: a render root went away, or a popup's list alone was built and
     /// the glyph atlas refused glyphs (design §7.3, "Display lists").
     /// </summary>
@@ -4153,10 +4254,7 @@ internal sealed partial class UiTree
             _ = _a11y.Setters.Remove(node);
         }
 
-        if (_focusTargets is { Count: > 0 } focusTargets)
-        {
-            _ = focusTargets.Remove(node);
-        }
+        FreeFocusTarget(node);
 
         if (_a11y.Anchors.Count > 0)
         {
