@@ -1,4 +1,5 @@
 using System.Text;
+using XylemUI.Testing;
 
 namespace XylemUI.Text.Tests;
 
@@ -151,11 +152,11 @@ public class TextBufferTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A buffer of 1,000,000 code units in lines of 50, read and edited once, so that what runs is compiled.
+    /// - A buffer of 1,000,000 code units in lines of 50, edited once, so that what runs is compiled.
     ///
     /// Steps:
-    /// - Count the bytes this thread allocates over 1,000 reads each of a line's start, an offset's line, and 100 code units copied out;
-    ///   then over one character typed in the middle.
+    /// - Count the bytes this thread allocates over 10 rounds of 1,000 reads each of a line's start, an offset's line, and 100 code
+    ///   units copied out; then over one character typed in the middle.
     ///
     /// Expected:
     /// - 0 bytes for the reads; at most 4 KB for the character: one chunk (1 KB) and 4 branches with 16 children (about 0.3 KB each).
@@ -165,18 +166,16 @@ public class TextBufferTests
     {
         string line = new string('a', 49) + "\n";
         var buffer = new TextBuffer(string.Concat(Enumerable.Repeat(line, 20_000)));
-        _ = Read(buffer);
         buffer.Replace(500_010, 0, "b");
+        int sum = 0;
 
+        _ = PerformanceAssert.DoesNotAllocate(10, _ => sum += Read(buffer));
+        PerformanceAssert.EndBackgroundGc();
         long start = GC.GetAllocatedBytesForCurrentThread();
-        int sum = Read(buffer);
-        long read = GC.GetAllocatedBytesForCurrentThread() - start;
-        start = GC.GetAllocatedBytesForCurrentThread();
         buffer.Replace(500_011, 0, "b");
         long typed = GC.GetAllocatedBytesForCurrentThread() - start;
 
         Assert.NotEqual(0, sum);
-        Assert.Equal(0, read);
         Assert.InRange(typed, 1, 4_096);
 
         static int Read(TextBuffer buffer)

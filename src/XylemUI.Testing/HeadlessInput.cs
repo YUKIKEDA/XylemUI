@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text;
 
 namespace XylemUI.Testing;
@@ -103,6 +104,25 @@ public sealed class HeadlessPointer
         Send(PointerInputKind.Up, button, modifiers, clickCount: 1);
     }
 
+    /// <summary>
+    /// Turns the wheel where the pointer is: the node under it gets the amount as <see cref="PointerEvent.WheelDelta"/>, and the
+    /// scroll containers around it scroll with what the handlers let pass (design §12.4).
+    /// </summary>
+    /// <param name="delta">How far, in logical pixels: a positive y scrolls down, as the wheel turned toward the user does, and a
+    /// positive x to the right. One notch of a mouse's wheel is 100 by Windows' default of 3 lines.</param>
+    /// <param name="modifiers">The modifier keys held: with Shift a scroll container goes across.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="delta"/> is not finite.</exception>
+    [UiThreadOnly]
+    public void Wheel(Vector2 delta, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        if (!float.IsFinite(delta.X) || !float.IsFinite(delta.Y))
+        {
+            throw new ArgumentOutOfRangeException(nameof(delta), delta, "The wheel turns by a finite amount.");
+        }
+
+        Send(PointerInputKind.Wheel, PointerButton.None, modifiers, clickCount: 0, delta);
+    }
+
     private static PointerButtons Bit(PointerButton button) =>
         button switch
         {
@@ -114,10 +134,10 @@ public sealed class HeadlessPointer
             _ => throw new ArgumentOutOfRangeException(nameof(button), button, "The button is one of the five a mouse has."),
         };
 
-    private void Send(PointerInputKind kind, PointerButton button, KeyModifiers modifiers, int clickCount)
+    private void Send(PointerInputKind kind, PointerButton button, KeyModifiers modifiers, int clickCount, Vector2 delta = default)
     {
         _window.VerifyOpen();
-        var input = new PointerInput(kind, _x, _y, button, _buttons, modifiers, clickCount, _window.Time.Elapsed, PointerType.Mouse);
+        var input = new PointerInput(kind, _x, _y, button, _buttons, modifiers, clickCount, _window.Time.Elapsed, PointerType.Mouse, delta);
         _window.Input.Handle(input);
         _ = _window.DrainQueue();
     }
