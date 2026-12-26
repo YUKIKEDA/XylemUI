@@ -46,15 +46,24 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(row);
         RequireScope(nameof(FontPicker));
         options ??= new FontPickerOptions();
-        IFontProvider fonts = (UiTree.Current?.Text ?? throw new InvalidOperationException("The font picker is in a window with fonts.")).Fonts;
+        TextContext text = UiTree.Current?.Text ?? throw new InvalidOperationException("The font picker is in a window with fonts.");
+        IFontProvider fonts = text.Fonts;
         IReadOnlySignal<Locale>? locale = Localization.Locale.TryUse(out IReadOnlySignal<Locale>? found) ? found : null;
-        Computed<FontList> list = Computed.Create(() => FontList.Read(fonts, locale?.Get(), options.Filter));
+
+        // The families are read again when the OS's fonts change, also while the list is open (design §4.5, "OS のフォントの変化").
+        IReadOnlySignal<int> changes = text.FontChanges.Changes;
+        Computed<FontList> list = Computed.Create(() =>
+        {
+            _ = changes.Get();
+            return FontList.Read(fonts, locale?.Get(), options.Filter);
+        });
         var select = new SelectOptions<string?>
         {
             TextOf = name => list.Get().Of(name!).DisplayName,
             Placeholder = options.Placeholder,
             Panel = options.Panel,
             IsVirtual = true,
+            FollowsOptionsWhileOpen = true,
             Comparer = StringComparer.OrdinalIgnoreCase,
 
             // The box's name follows the window's language; the open list keeps the names it opened with.
