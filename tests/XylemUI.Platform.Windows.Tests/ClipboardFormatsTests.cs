@@ -85,7 +85,7 @@ public sealed class ClipboardFormatsTests
         string after = (header.Length + 3).ToString("D2", CultureInfo.InvariantCulture);
         string text = header.Replace("@@", first, StringComparison.Ordinal).Replace("$$", after, StringComparison.Ordinal);
 
-        Assert.Equal(expected, ClipboardFormats.ToHtml(Encoding.UTF8.GetBytes(header.Length == 0 ? "" : text + "<i>")));
+        Assert.Equal(expected, ClipboardFormats.ToHtml(Encoding.UTF8.GetBytes(header.Length == 0 ? string.Empty : text + "<i>")));
     }
 
     /// <summary>
