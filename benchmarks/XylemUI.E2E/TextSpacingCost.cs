@@ -14,6 +14,9 @@ namespace XylemUI.E2E;
 // - resize_hit_ms and resize_miss_ms: layouts again at two alternating sizes (cache hits) and at a new width each time (misses),
 //   as resize-text times them.
 // - resize_bytes: the bytes allocated by the hit and the miss passes, after their warm-up.
+// - reshape_ms: the text of every leaf replaced by another of the same kind (one character changed), then a layout pass: each
+//   leaf shaped and broken again, as the first layout does, but sampled many times in one process. The first layout is one
+//   sample a process, and its spread between processes (10 ms and more) hides a cost of that size.
 //
 // "text-spacing <noto|meiryo> <plain|punct>" runs one case in a process of its own. Noto Sans JP has the halt feature; Meiryo
 // does not.
@@ -21,6 +24,8 @@ internal static class TextSpacingCost
 {
     private const string Plain = "日本語のテキスト";
     private const string Punctuated = "「日本語」、テキスト。";
+    private const string PlainOther = "日本語のテクスト";
+    private const string PunctuatedOther = "「日本語」、テクスト。";
     private const int Samples = 51;
     private const int Warmup = 5;
 
@@ -28,6 +33,7 @@ internal static class TextSpacingCost
     {
         string family = font == "meiryo" ? "Meiryo" : "Noto Sans JP";
         string word = text == "punct" ? Punctuated : Plain;
+        string other = text == "punct" ? PunctuatedOther : PlainOther;
         UiThread.Initialize();
         using var report = new Report("text-spacing");
         using var provider = new DirectWriteFontProvider();
@@ -37,6 +43,7 @@ internal static class TextSpacingCost
         // The clock's first read runs Stopwatch's static constructor: before any counted window (.cursor/rules/bench.mdc).
         _ = Stopwatch.GetTimestamp();
         var tree = new UiTree(context);
+        var leaves = new List<NodeHandle>(100 * 100);
         NodeHandle root = tree.CreateNode(new LayoutStyle { Algorithm = LayoutAlgorithm.Flex.Column });
         for (int r = 0; r < 100; r++)
         {
@@ -47,6 +54,7 @@ internal static class TextSpacingCost
                 NodeHandle leaf = tree.CreateTextNode(new LayoutStyle { FlexShrink = 1 }, style);
                 tree.SetText(leaf, word);
                 tree.AppendChild(row, leaf);
+                leaves.Add(leaf);
             }
         }
 
@@ -59,10 +67,34 @@ internal static class TextSpacingCost
         report.Series("resize_hit_ms", Resize(tree, root, i => i % 2 == 0 ? 1_600 : 1_200, ref bytes));
         report.Series("resize_miss_ms", Resize(tree, root, i => 1_700 - i, ref bytes));
         report.Number("resize_bytes", bytes);
+        report.Series("reshape_ms", Reshape(tree, leaves, word, other));
         report.Text("family", family);
         report.Text("text", word);
         GC.KeepAlive(tree);
         return 0;
+    }
+
+    private static List<double> Reshape(UiTree tree, List<NodeHandle> leaves, string word, string other)
+    {
+        var times = new List<double>(Samples);
+        for (int i = 0; i < Samples + Warmup; i++)
+        {
+            string text = i % 2 == 0 ? other : word;
+            long start = Stopwatch.GetTimestamp();
+            foreach (NodeHandle leaf in leaves)
+            {
+                tree.SetText(leaf, text);
+            }
+
+            LayoutEngine.RunLayoutPass(tree);
+            double ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            if (i >= Warmup)
+            {
+                times.Add(ms);
+            }
+        }
+
+        return times;
     }
 
     private static List<double> Resize(UiTree tree, NodeHandle root, Func<int, float> width, ref long bytes)

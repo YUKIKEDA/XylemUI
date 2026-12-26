@@ -67,7 +67,7 @@
 //   text-trim [none|end|end2|start|middle]  no window: resize-text's tree with the root column's trimming: the first layout, the
 //                              resizes, the draw stage, and a row moved with trimmed states on the rows (row T17, TextTrimCost.cs)
 //   text-spacing [noto|meiryo] [plain|punct]  no window: resize-text's tree in a font with or without halt, of a text with or
-//                              without full-width punctuation: the first layout, the resizes, and their bytes (row T22,
+//                              without full-width punctuation: the first layout, the resizes, their bytes, and reshapes (row T22,
 //                              TextSpacingCost.cs)
 //   text-shadow [--plain]      no window: 2,960 glyphs drawn into a texture by the hardware, alone and with a shadow at blur radii of 4
 //                              and 16, with a shadow whose blur moves, and 1,000 lines; --plain leaves the shadows out (row T14,
