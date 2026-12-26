@@ -25,8 +25,8 @@ public sealed class DevToolsPlacesTests : IDisposable
     /// - Ask for the tree.
     ///
     /// Expected:
-    /// - "a" has its line in this method, and "b" and "c" each the line in their own function, with the file's full path and the method's
-    ///   name.
+    /// - "a" has its line in this method, and "b" and "c" each the line in their own function, with the method's name and the file's path
+    ///   as the compiler writes it: the full path, or the one the build maps it to, as CI's builds do.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -40,8 +40,7 @@ public sealed class DevToolsPlacesTests : IDisposable
         Assert.Equal((line, "XylemUI.DevToolsTests.DevToolsPlacesTests.Tree_HasTheLineThatMadeANode"), LineOf(places["a"]));
         Assert.Equal((TextLine, "XylemUI.DevToolsTests.DevToolsPlacesTests.Part"), LineOf(places["b"]));
         Assert.Equal((NumberLine, "XylemUI.DevToolsTests.DevToolsPlacesTests.Part"), LineOf(places["c"]));
-        Assert.True(Path.IsPathFullyQualified(places["b"].GetProperty("file").GetString()!));
-        Assert.EndsWith("DevToolsPlacesTests.cs", places["b"].GetProperty("file").GetString(), StringComparison.Ordinal);
+        Assert.Equal(ThisFile(), places["b"].GetProperty("file").GetString());
     }
 
     /// <summary>
@@ -170,6 +169,8 @@ public sealed class DevToolsPlacesTests : IDisposable
     {
         return Box().TestId(Here("c", out int line)).Width(width).Height(NumberLine = line);
     }
+
+    private static string ThisFile([CallerFilePath] string path = "") => path;
 
     private static string Here(string id, out int line, [CallerLineNumber] int here = 0)
     {
