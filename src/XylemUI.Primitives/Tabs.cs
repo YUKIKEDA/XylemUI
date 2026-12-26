@@ -19,7 +19,8 @@ public static partial class Primitive
     /// ask to move the selected tab one place (<see cref="TabStripOptions{T}.MoveRequested"/>), up to the ends, and Control+F4 asks
     /// to close it when it can be closed (<see cref="TabStripOptions{T}.CloseRequested"/>); a content that had the focus when its
     /// tab closed gives it to the content shown next, as Control+Tab does. Assistive technology reads each content as the
-    /// panel of its tab: the tab controls the panel, and the panel is named by the tab.
+    /// panel of its tab: the tab controls the panel, and the panel is named by the tab. Where the set has a height, the content
+    /// takes what the strip leaves of it.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key, which tells the tabs apart.</typeparam>
@@ -94,7 +95,7 @@ public static partial class Primitive
                 select: selected.Set,
                 neighborOf: _strip.Neighbor
             );
-            Element root = stripOptions.Orientation == SemanticsOrientation.Horizontal ? Column(strip, _stack.Element) : Row(strip, _stack.Element);
+            Element root = StripAndStack(strip, _stack.Element, stripOptions.Orientation);
             return root.PartKeyContext(PrimitiveKeyBindings.TabsContext).OnActionsOf<TabsAction>(Act);
         }
 
@@ -142,6 +143,14 @@ public static partial class Primitive
             }
         }
     }
+
+    // The strip and the content of the selected key. The content takes the height the strip leaves where the set has one, as WinUI's
+    // TabView gives its content the row of `*` (TabView.xaml lines 14 to 17 and 45); beside the strip, a row does so by itself. The
+    // set shrinks to a height under its content's, which then scrolls.
+    private static Element StripAndStack(Element strip, Element stack, SemanticsOrientation orientation) =>
+        (orientation == SemanticsOrientation.Horizontal ? Column(strip.FlexShrink(0), stack.FlexGrow(1).MinHeight(0)) : Row(strip, stack)).MinHeight(
+            0
+        );
 
     // The content of a tab or a step with no node that takes the focus: the selected tab takes it (WinUI's TabView.cpp lines 998 to
     // 1002).

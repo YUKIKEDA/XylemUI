@@ -315,6 +315,14 @@ public sealed class VirtualListState
     internal IVirtualHost? Host { get; set; }
 
     /// <summary>
+    /// Notes, while a hot reload's rebuild makes new trees, that a new list takes the state from a list of an old tree, which takes it
+    /// back when the rebuild fails and no list has it then (design §2.13, "作り直しで例外が出た時").
+    /// </summary>
+    /// <param name="state">The state.</param>
+    /// <param name="held">The list that has it.</param>
+    internal static void NoteMove(VirtualListState state, IVirtualHost held) => HotReloadKeys.NoteMove(() => state.Host ??= held);
+
+    /// <summary>
     /// Gets or sets a value indicating whether columns follow the state (<see cref="VirtualColumns"/>), which a grid of tiles does not
     /// take.
     /// </summary>
