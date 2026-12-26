@@ -5422,3 +5422,17 @@ Reason:
 Rejected:
   - ビルドのたびに `fxc` で作る（GPUI のリリースのビルドの形。zed v1.25.3 の `crates/gpui_windows/build.rs` 14〜69 行目が `fxc.exe` で作り、`directx_renderer.rs` 1868〜1869 行目が埋め込む）。元とずれることは無いが、ビルドする人すべてに Windows SDK が要る。GPUI も、`fxc.exe` が見つからなければビルドを止める（同 140 行目）
   - 実行時に、裏のスレッドでコンパイルする。最初のフレームに要るシェーダーは待つしかなく、初めてパスを描くフレームも待つ
+
+---
+
+## 全部の窓で 1 つのグリフアトラス（行 MW1、Issue #1630）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8082120441)。設計書 §6.0.1「デバイス、アトラス、資源」）:
+  グリフアトラスと GPU のテクスチャを、全部の窓で 1 つにする。
+
+Reason:
+  Todo の窓 4 つで、窓ごとの形より private bytes が 19.0 MB、GPU のメモリが 6.0 MB 小さく、描く時間は同じだった（`docs/benchmarks/mw1-atlas.md`）。
+
+Rejected:
+  - 窓ごとに 1 つ持つ（zed の形）。窓が増えるたびに、同じ字のアトラスのページとテクスチャが増える
+  - アトラスだけを 1 つにして、テクスチャを窓ごとに持つ。GPU のメモリが減らず、どのレンダラもほかの窓の字を送るので、窓 4 つの `Draw` が 0.036 ms から 0.100 ms に延びた
