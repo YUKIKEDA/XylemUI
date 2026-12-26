@@ -411,8 +411,8 @@ PinchStart, PinchUpdate, PinchEnd,
   - ピンチの間は、パンを PanUpdate として配らず、PinchUpdate の位置を動かす。位置は、PinchStart の時のカーソルの位置に、そこからのパンの累計を足したもの（物理画素）である。中身は、画面のピンチと同じく、この位置に付いて動く。Flutter の組み込みも、パンと倍率を 1 回の更新で一緒に送る（`direct_manipulation.cc` 145〜154 行目）。`PointerId` はパンと同じく取って返す
   - DirectManipulation の無い窓は、OS が送る Ctrl 付きのホイールとして受け、決定 6 の Ctrl のホイールになる
   - パンを箱が取っていない時も、ピンチを始める。拡大できる箱が無ければ倍率は変わらず、ピンチのイベントだけを配る（決定 4）。配る先は、パンの始まりの位置で当てたノードである（パンと同じ。決定 4 から導いた）。パンを拡大できない箱が先に取っていた時は、ピンチのイベントを配らず、PinchUpdate の位置の動きをパンとして、その箱のスクロールを続ける。画面のピンチで、中心が先に動いた時と同じである（決定 1 から導いた）
-  - 提案（オーナーの確認待ち）: 画面のピンチが始まりうる間（2 本の指が押している間）は、タッチパッドのピンチを始めず、パンのままにする。タッチパッドのピンチの間に下りた指は、ピンチに加わらない。ピンチは窓に 1 つである
-  - 提案（オーナーの確認待ち）: PinchEnd の後にも PanEnd を配る。PanStart と組にして、パンのハンドラが終わりを受けられるようにするためである
+  - 決定 31（[#1803 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1803#issuecomment-8082194813)、2026-12-26。画面の指を優先する）: 画面のピンチが始まりうる間（2 本の指が押している間）は、タッチパッドのピンチを始めず、パンのままにする。タッチパッドのピンチの間に下りた指は、ピンチに加わらない。ピンチは窓に 1 つである
+  - 上の「タッチパッドのパンと慣性（I1c）」から導いた（「RUNNING から離れたら、PanEnd を配る」と、「`PointerId` は PanStart で取り、PanEnd で返す」）: PinchEnd の後にも PanEnd を配る。PanStart と組にして、パンのハンドラが終わりを受けられるようにするためである
   - タッチパッドのパンの始まり（PanStart）は、その位置の箱の倍率の流れ（決定 14）も止める。タッチの押下と同じである（Flutter の `_onScaleStart`、`interactive_viewer.dart` 712 行目）
 - **欄を足さない:** `PointerInput` と `PointerEvent` に欄を足さない。タッチパッドのピンチの累計の倍率と角度は、`PointerInput.Delta`（X が倍率、Y が角度）に入れる。1 つの入力は Wheel・PanUpdate・PinchUpdate のどれか 1 つなので、量が同時に要ることはない（I1c の Q13 と同じ理由。欄を足すと 72 バイトになり、NativeAOT のコピーが Memmove の呼び出しになる。`docs/benchmarks/i1a-touch-pen.md`）。DirectManipulation の 1 回の更新が倍率と平行移動を両方変えても、ピンチの間は平行移動を PinchUpdate の位置（`X`・`Y`）に入れるので、1 つの入力で足りる。`PointerEvent` も、`LongPressOffset`・`PinchScale`・`PinchRotation` を、今の `PanDelta` と同じく `Delta` の 1 つの欄から種類で読み分ける。画面のピンチは Core が指の入力から作るので、Platform の入力の形は変わらない
 - **箱の拡大（決定 2・9・12・14・18・19・21・25・26）:** `.Zoom(minimum, maximum)` を付けたスクロールする箱だけが拡大する。付けない箱は、今のまま拡大しない。WinUI の `ScrollView` は `ZoomMode`・`MinZoomFactor`・`MaxZoomFactor` を持ち（`ScrollView.idl` 64〜73 行目）、既定は Disabled・0.1・10 である（`ScrollView.h` 40・44・45 行目）。命令は `ZoomTo` と `ZoomBy` である（`ScrollView.cpp` 295〜346 行目）
