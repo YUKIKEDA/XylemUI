@@ -37,6 +37,7 @@ public sealed record CommandPaletteOptions
         "password",
         "popup",
         "radio",
+        "schedule",
         "scroll",
         "search",
         "segmented",

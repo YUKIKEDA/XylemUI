@@ -124,6 +124,7 @@ internal static class Probe
                     new SelectionModel<string>()
                 )
             ),
+            ["Schedule"] = ("schedule", static () => Schedule<int>(static _ => [])),
             ["DataGrid"] = ("datagrid", static () =>
                 DataGrid(
                     Items(),
