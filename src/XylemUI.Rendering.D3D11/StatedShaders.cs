@@ -100,8 +100,8 @@ internal sealed unsafe class StatedShaders
     /// <summary>
     /// Waits for every shader.
     /// </summary>
-    /// <exception cref="Exception">The first failure of the threads, of any kind; it is thrown here, to the first draw of a
-    /// state.</exception>
+    /// <exception cref="Exception">The first failure of the threads, of any kind (a shader that failed to compile, a lost device,
+    /// or another); it is thrown here, to the first draw of a state.</exception>
     public void Wait()
     {
         lock (_gate)

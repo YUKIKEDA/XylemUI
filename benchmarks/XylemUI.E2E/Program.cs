@@ -82,7 +82,7 @@
 //   glyph-refused [requests]   a request refused at the atlas's page limit, against a cached one
 //   glyph-resolve [runs]       ResolveGlyphs for a frame of 1 to 431 new glyphs, and of emoji, on 1, 2, and 4 threads (row T5)
 //   glyph-resolve-child N T [--emoji] [--from F]  one sample of it: N new glyphs on T threads, to the workers from F on
-//   hit-region                 writing a hit region, and testing a point against 1,000 that miss it, plain and in a clip (row R4e)
+//   hit-region                 writing a hit region, and testing a point against 1,000 that miss it, rounded, square, and in a clip (rows R4e, HT1)
 //   input                      delivering a pointer move through routes of depth 1 and 50, and one that changes the hover (row V1c)
 //   group-draw                 the draw stage of 1,000 leaves 1 and 10 below a state group's mark, plain, with a group look, and
 //                              with the mark hovered, with no window (row P02d5)
@@ -186,6 +186,8 @@
 //                              keys that move the selection, and the frames that open and close it (row B8, PaletteCost.cs)
 //   tab-overview               no window: a tab overview of 20 and 50 tabs at 100, 150, and 200 % on the hardware's device: the frames that
 //                              draw the pictures, their stages and GPU time, the frames after them, and the memory (row B5, TabOverviewCost.cs)
+//   device-recovery <jpeg>     the recovery from a lost device, offscreen on WARP and the hardware: its parts, its frames, the
+//                              memory after 31 recoveries, and the shaders' bytecode (row R1, DeviceRecoveryCost.cs)
 //   tile-clip [--first-unclipped]  no window: 100 dark Fluent tiles with pictures on the hardware's device, with and without the
 //                              rounded clip of their corners, alternating every 60 frames: the build stage, the draw, the GPU time,
 //                              the bytes, and the layers (row B4's 13a, TileClipCost.cs)
@@ -232,10 +234,10 @@
 //   commandbar-flyout          no window: Fluent.CommandBarFlyout of 5 primary and 6 secondary items over 1,000 buttons: the
 //                              stages of the frame that opens it standard and transient, the bytes of its motion, and the time and
 //                              bytes of Down, Right and Left, and Enter on "More" (row B8, CommandBarFlyoutCost.cs)
-//   emoji-picker               no window: Primitive.EmojiPicker with DirectWrite's fonts: the frame that shows it with and without
+//   emoji-picker [w h]         no window: Primitive.EmojiPicker with DirectWrite's fonts: the frame that shows it with and without
 //                              the check of which emoji the fonts draw, and the time and bytes of the frames of a scroll through
 //                              the list and of typing in the search field (row B8, EmojiPickerCost.cs)
-//   emoji-picker-once          no window: the first show of the picker in the process, once
+//   emoji-picker-once [w h]    no window: the first show of the picker in the process, once
 //   viewbox                    a viewbox the window's width stretches, over 1,012 nodes of rows of text and boxes: the input,
 //                              layout, and frame stages of a resize, its bytes, and the layouts under the viewbox (row B3)
 //   height-factor [factor|height]  a settings screen of 3,122 nodes whose one section opens by its height factor through a signal
@@ -463,6 +465,7 @@ return SceneErrors.Finish(
         ),
         "frames" => RunFrames(wmSize: false),
         "wm-size" => RunFrames(wmSize: true),
+        "device-recovery" => DeviceRecoveryCost.Run(args[1]),
         "image-upload" => ImageUpload.Run(Number(1, 20)),
         "image-decode" => ImageCost.Decode(args[1], Number(2, 20)),
         "image-tree" => ImageCost.Tree(Number(1, 600)),
@@ -555,8 +558,8 @@ return SceneErrors.Finish(
         "card-hover" => CardHoverCost.Run(),
         "fluent-dialog" => FluentDialogCost.Run(),
         "commandbar-flyout" => CommandBarFlyoutCost.Run(),
-        "emoji-picker" => EmojiPickerCost.Run(),
-        "emoji-picker-once" => EmojiPickerCost.Once(),
+        "emoji-picker" => EmojiPickerCost.Run(Number(1, 400), Number(2, 500)),
+        "emoji-picker-once" => EmojiPickerCost.Once(Number(1, 400), Number(2, 500)),
         "viewbox" => ViewboxCost.Run(),
         "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
         "expander" => ExpanderCost.Run(),
