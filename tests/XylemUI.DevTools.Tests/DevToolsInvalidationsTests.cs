@@ -158,6 +158,47 @@ public sealed class DevToolsInvalidationsTests
     }
 
     /// <summary>
+    /// A redraw of the whole window, which marks no node by itself, has its reason: a change of the OS's fonts, the GPU device made
+    /// again, and a popup that closed, whose reason is the line that closed it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box with a popup that is open.
+    ///
+    /// Steps:
+    /// - Record. Raise a change of the fonts; lose the device, and make it again; close the popup, each with its frame. Stop.
+    ///
+    /// Expected:
+    /// - The sources "fonts" and "device", and the line that closed the popup; each has a change of the window in one frame.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RedrawOfTheWindow_HasItsReason()
+    {
+        var open = Signal.Create(true);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box().Width(40).Height(20).Popup(open, () => Box().Width(20).Height(10)));
+        using var tools = new Tools(app);
+        _ = app.PumpAndSettle();
+        await using PipeClient client = await StartedAsync(tools);
+
+        // From the queue and with no code of this file on the stack, as the OS's notices come.
+        Task.Yield().GetAwaiter().OnCompleted(app.Fonts.RaiseFontsChanged);
+        _ = app.PumpAndSettle();
+        app.Core.Frames.TargetLost();
+        Task.Yield().GetAwaiter().OnCompleted(app.Core.Frames.TargetRecreated);
+        _ = app.PumpAndSettle();
+        open.Set(Line(out int line) == 0);
+        _ = app.PumpAndSettle();
+        JsonElement[] reasons = await ReasonsAsync(client);
+
+        string all = string.Join(", ", reasons.Select(reason => reason.GetRawText()));
+        Assert.True(WindowsOf(reasons, "fonts") == 1, all);
+        Assert.True(WindowsOf(reasons, "device") == 1, all);
+        JsonElement closed = reasons.Single(reason => reason.TryGetProperty("line", out JsonElement at) && at.GetInt32() == line);
+        Assert.Equal(1, closed.GetProperty("changes").GetProperty("window").GetInt32());
+    }
+
+    /// <summary>
     /// A write of a list is the reason of what its rows change, which happens before its readers are told.
     /// </summary>
     /// <remarks>
@@ -402,6 +443,12 @@ public sealed class DevToolsInvalidationsTests
 
     private static async Task<JsonElement[]> ReasonsAsync(PipeClient client) =>
         [.. (await client.AskAsync(Stop)).GetProperty("result").GetProperty("reasons").EnumerateArray()];
+
+    // How often a source had the whole window drawn again.
+    private static int WindowsOf(JsonElement[] reasons, string source) =>
+        reasons
+            .Where(reason => reason.TryGetProperty("source", out JsonElement name) && name.GetString() == source)
+            .Sum(reason => reason.GetProperty("changes").TryGetProperty("window", out JsonElement count) ? count.GetInt32() : 0);
 
     private static (int Writes, int Nodes, int Frames) CountsOf(JsonElement reason) =>
         (reason.GetProperty("writes").GetInt32(), reason.GetProperty("nodes").GetInt32(), reason.GetProperty("frames").GetInt32());

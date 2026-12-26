@@ -733,7 +733,7 @@ internal sealed partial class WindowFrames
         // #552's review).
         if (!main && _atlas.RefusedCount != refused)
         {
-            _tree.MarkRootsToBuild();
+            _tree.RebuildWindow();
         }
 
         SkipToMark();
@@ -1012,7 +1012,7 @@ internal sealed partial class WindowFrames
     /// <returns>Whether the window draws, and so is waited for before the fonts the change retired are closed.</returns>
     internal bool NoteFontsChanged()
     {
-        _tree.MarkRootsToBuild();
+        _tree.RebuildWindow();
         if (!_visible)
         {
             DropLists();
@@ -1036,13 +1036,23 @@ internal sealed partial class WindowFrames
     {
         _targetLost = false;
         _frameWanted = false;
-        _tree.CachedImages.TargetRecreated();
-        foreach (ISubtreePictures pictures in _tree.Pictures)
+        ChangeLog? log = DevToolsSupport.IsSupported ? ChangeLog.Current : null;
+        ChangeSource before = log?.Enter(ChangeSource.Device) ?? ChangeSource.None;
+        try
         {
-            pictures.PicturesLost();
+            _tree.CachedImages.TargetRecreated();
+            foreach (ISubtreePictures pictures in _tree.Pictures)
+            {
+                pictures.PicturesLost();
+            }
+
+            _tree.RebuildWindow();
+        }
+        finally
+        {
+            log?.Leave(before);
         }
 
-        _tree.MarkRootsToBuild();
         RequestFrame();
 
         // A picture asked for while the target was lost: a hidden window runs no other frame (CaptureNextFrame).

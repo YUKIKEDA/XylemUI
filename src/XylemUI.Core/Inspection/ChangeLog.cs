@@ -35,6 +35,11 @@ internal sealed class ChangeLog(UiTree tree, FrameLog? frames)
     /// </summary>
     internal const string ChildrenChange = "children";
 
+    /// <summary>
+    /// The name of a change that has the whole window drawn again, which its root stands for.
+    /// </summary>
+    internal const string WindowChange = "window";
+
     private readonly ChangeRecord[] _records = new ChangeRecord[Kept];
     private readonly Dictionary<Effect, List<ChangeCause>> _waiting = [];
     private readonly HashSet<Computation> _passed = [];

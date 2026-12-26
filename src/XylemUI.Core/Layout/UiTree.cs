@@ -29,7 +29,7 @@ internal sealed partial class UiTree
     private OverflowMemo[] _overflows = new OverflowMemo[256];
 
     // The line of the app that made each node, by its slot; null when no lines are kept, as without the developer tools.
-    private ChangePlace?[]? _places;
+    private ChangePlace?[]? _madeAt;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="UiTree"/> class.
@@ -54,7 +54,7 @@ internal sealed partial class UiTree
         CachedImages = new WindowImageCache(Images, this);
         if (CreationPlaces.IsActive)
         {
-            _places = [];
+            _madeAt = [];
         }
     }
 
@@ -1657,7 +1657,7 @@ internal sealed partial class UiTree
 
         // A slot used again would keep the freed node's edges as known (design §3.4.1).
         _overflows[handle.Index] = default;
-        if (_places is not null && CreationPlaces.IsActive)
+        if (_madeAt is not null && CreationPlaces.IsActive)
         {
             KeepPlace(handle);
         }
@@ -1670,17 +1670,17 @@ internal sealed partial class UiTree
     /// </summary>
     /// <param name="node">The node, which is alive.</param>
     /// <returns>The line, or <see langword="null"/> when none is known: XylemUI made it by itself, the build has no lines, or the tools do not run.</returns>
-    internal ChangePlace? PlaceOf(NodeHandle node) => _places is { } places && node.Index < places.Length ? places[node.Index] : null;
+    internal ChangePlace? PlaceOf(NodeHandle node) => _madeAt is { } places && node.Index < places.Length ? places[node.Index] : null;
 
     // By the slot alone: the node that takes a freed one writes its own place over the last.
     private void KeepPlace(NodeHandle node)
     {
-        if (node.Index >= _places!.Length)
+        if (node.Index >= _madeAt!.Length)
         {
-            Array.Resize(ref _places, Math.Max(_places.Length * 2, node.Index + 1));
+            Array.Resize(ref _madeAt, Math.Max(_madeAt.Length * 2, node.Index + 1));
         }
 
-        _places[node.Index] = CreationPlaces.Now;
+        _madeAt[node.Index] = CreationPlaces.Now;
     }
 
     /// <summary>
@@ -3757,6 +3757,20 @@ internal sealed partial class UiTree
         }
 
         SetDepth(node, 0, attached: true);
+    }
+
+    /// <summary>
+    /// Has the next frame build the window's list again (<see cref="MarkRootsToBuild"/>), and tells the developer tools that all of
+    /// the window is drawn again (design §12.6, "描き直した理由"). A screenshot of the tools has it built without telling.
+    /// </summary>
+    internal void RebuildWindow()
+    {
+        if (ChangeLog.Current is { } log && DevToolsSupport.IsSupported && Nodes.IsAlive(WindowRoot))
+        {
+            log.Add(this, WindowRoot, ChangeLog.WindowChange);
+        }
+
+        MarkRootsToBuild();
     }
 
     /// <summary>

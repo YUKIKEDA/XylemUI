@@ -19,4 +19,14 @@ internal enum ChangeSource : byte
     /// A scroll position changed.
     /// </summary>
     Scroll,
+
+    /// <summary>
+    /// The OS's fonts changed (<see cref="FontChanges"/>).
+    /// </summary>
+    Fonts,
+
+    /// <summary>
+    /// The GPU device was lost and made again.
+    /// </summary>
+    Device,
 }

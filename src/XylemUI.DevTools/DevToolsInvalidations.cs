@@ -22,7 +22,9 @@ internal static class DevToolsInvalidations
         {
             foreach (ChangeCause cause in record.Causes)
             {
-                (ChangePlace?, ChangeSource, WorkKind) key = (cause.Place, cause.Source, cause.Entry);
+                // What the OS brought names a change only when nothing nearer to it does.
+                WorkKind entry = cause.Source == ChangeSource.None ? cause.Entry : WorkKind.None;
+                (ChangePlace?, ChangeSource, WorkKind) key = (cause.Place, cause.Source, entry);
                 if (!reasons.TryGetValue(key, out Reason? reason))
                 {
                     reasons[key] = reason = new Reason(cause);
@@ -122,6 +124,8 @@ internal static class DevToolsInvalidations
             {
                 ChangeSource.Animation => "animation",
                 ChangeSource.Scroll => "scroll",
+                ChangeSource.Fonts => "fonts",
+                ChangeSource.Device => "device",
                 _ => cause.Entry == WorkKind.None ? "frame" : DevToolsFrames.NameOf(cause.Entry),
             };
     }
