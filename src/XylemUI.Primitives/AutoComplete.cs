@@ -14,9 +14,10 @@ public static partial class Primitive
     /// with <paramref name="textOf"/> and sends nothing; Esc closes the open list alone and goes on to the field's ancestors while it
     /// is closed; Tab closes it without choosing. While no candidate matches, the open list shows a row that says so, or, while the
     /// app loads the candidates, a row that says it loads (<see cref="AutoCompleteOptions{T}.NoResultsText"/>,
-    /// <see cref="AutoCompleteOptions{T}.Loading"/>). With <see cref="AutoCompleteOptions{T}.DropDownButton"/>, the field is an editable
-    /// combo box: a button after the text, and Alt+Down, Alt+Up, and F4, open the list with every candidate until the user's next
-    /// edit, and close it. The field is a combo box the user types in to assistive technology. It has no look of its own.
+    /// <see cref="AutoCompleteOptions{T}.Loading"/>). With <see cref="AutoCompleteOptions{T}.SelectsFirst"/> off, no candidate is
+    /// selected until an arrow key moves, and Enter that chooses none sends the text to <see cref="AutoCompleteOptions{T}.OnSubmit"/>.
+    /// With <see cref="AutoCompleteOptions{T}.DropDownButton"/>, the field is an editable combo box: a button after the text, and
+    /// Alt+Down, Alt+Up, and F4, open the list with every candidate until the user's next edit, and close it. The field is a combo box the user types in to assistive technology. It has no look of its own.
     /// </summary>
     /// <typeparam name="T">The type of a candidate.</typeparam>
     /// <param name="text">The text, written both ways.</param>
@@ -176,6 +177,7 @@ public static partial class Primitive
                 FieldMade = Made,
                 Trailing = options.DropDownButton ? Button : (Func<Element>?)null,
                 Dress = options.Dress,
+                OnSubmit = options.OnSubmit,
             };
             Element field = TextField(text, settings)
                 .CandidateList(
@@ -195,6 +197,8 @@ public static partial class Primitive
                         Loading = options.Loading,
                         LoadingText = options.LoadingText is "" ? null : LoadingText,
                         StatusLook = options.StatusLook,
+                        SelectsFirst = options.SelectsFirst,
+                        Submits = options.OnSubmit is not null,
                     }
                 );
 
