@@ -359,9 +359,8 @@ internal sealed partial class UiTree
             return;
         }
 
-        TextLeaf leaf = Nodes.GetRef(node).Text!;
-        leaf.LocaleLeaves = leaves;
-        leaf.LocaleIndex = leaves.Add(node);
+        Nodes.GetRef(node).Text!.LocaleLeaves = leaves;
+        leaves.Add(node);
     }
 
     /// <summary>
@@ -1869,9 +1868,8 @@ internal sealed partial class UiTree
         }
     }
 
-    // A text leaf is freed: it leaves its locale's leaves, the last one moving into its place, and the last leaf's going disposes the
-    // locale's scope.
-    private void ForgetLocale(TextLeaf leaf)
+    // A text leaf is freed: it leaves its locale's leaves, and the last leaf's going disposes the locale's scope.
+    private static void ForgetLocale(NodeHandle node, TextLeaf leaf)
     {
         LocaleLeaves leaves = leaf.LocaleLeaves!;
         leaf.LocaleLeaves = null;
@@ -1880,12 +1878,7 @@ internal sealed partial class UiTree
             return;
         }
 
-        NodeHandle moved = leaves.RemoveAt(leaf.LocaleIndex);
-        if (!moved.IsNone)
-        {
-            Nodes.GetRef(moved).Text!.LocaleIndex = leaf.LocaleIndex;
-        }
-
+        leaves.Remove(node);
         if (leaves.Count == 0)
         {
             Scope.Dispose(leaves.Scope);
@@ -1896,9 +1889,9 @@ internal sealed partial class UiTree
     // direction of writing"), which a leaf of its own language follows too: so a leaf given a language stays among the leaves.
     private void ShapeDefaultTextAgain(LocaleLeaves leaves, LocaleText text)
     {
-        for (int index = 0; index < leaves.Count; index++)
+        foreach (int index in leaves.Nodes)
         {
-            NodeHandle node = leaves[index];
+            _ = Nodes.TryGetHandleAt(index, out NodeHandle node);
             TextLeaf leaf = Nodes.GetRef(node).Text!;
             bool shaped = !leaf.OwnLanguage && leaf.SetStyle(leaf.Style with { Language = text.Language });
             bool placed = leaf.SetPlacement(leaf.Alignment, text.RightToLeft);
@@ -1917,8 +1910,6 @@ internal sealed partial class UiTree
     /// <param name="source">The locale.</param>
     internal sealed class LocaleLeaves(IReadOnlySignal<Locale> source)
     {
-        private NodeHandle[] _nodes = [];
-
         /// <summary>
         /// Gets the locale.
         /// </summary>
@@ -1945,50 +1936,29 @@ internal sealed partial class UiTree
         public ScopeHandle Scope { get; set; }
 
         /// <summary>
-        /// Gets the number of leaves.
+        /// Gets the slots of the leaves in the tree's arena: a set, so that a leaf freed leaves it at once with no place kept in the
+        /// leaf, which design §3.2 keeps from growing (a place of 4 bytes made each leaf 8 bytes larger). An entry is 16 bytes (the
+        /// slot, its hash, the next entry's number, and the bucket), against 24 for a list of handles (16) with the place in the leaf
+        /// (8); a slot is a live leaf's alone, as the leaf leaves the set when it is freed.
         /// </summary>
-        public int Count { get; private set; }
+        public HashSet<int> Nodes { get; } = [];
 
         /// <summary>
-        /// Gets a leaf.
+        /// Gets the number of leaves.
         /// </summary>
-        /// <param name="index">The leaf's place, below <see cref="Count"/>.</param>
-        public NodeHandle this[int index] => _nodes[index];
+        public int Count => Nodes.Count;
 
         /// <summary>
         /// Adds a leaf.
         /// </summary>
         /// <param name="node">The leaf.</param>
-        /// <returns>Its place.</returns>
-        public int Add(NodeHandle node)
-        {
-            if (Count == _nodes.Length)
-            {
-                Array.Resize(ref _nodes, Math.Max(4, Count * 2));
-            }
-
-            _nodes[Count] = node;
-            return Count++;
-        }
+        public void Add(NodeHandle node) => _ = Nodes.Add(node.Index);
 
         /// <summary>
-        /// Removes the leaf at a place, moving the last one into it.
+        /// Removes a leaf.
         /// </summary>
-        /// <param name="index">The place.</param>
-        /// <returns>The leaf moved, or none when the last one was removed.</returns>
-        public NodeHandle RemoveAt(int index)
-        {
-            int last = --Count;
-            NodeHandle moved = _nodes[last];
-            _nodes[last] = default;
-            if (index == last)
-            {
-                return default;
-            }
-
-            _nodes[index] = moved;
-            return moved;
-        }
+        /// <param name="node">The leaf.</param>
+        public void Remove(NodeHandle node) => _ = Nodes.Remove(node.Index);
     }
 
     /// <summary>
@@ -4260,7 +4230,7 @@ internal sealed partial class UiTree
 
         if (Nodes.GetRef(node).Text is { LocaleLeaves: not null } localized)
         {
-            ForgetLocale(localized);
+            ForgetLocale(node, localized);
         }
 
         if (LinkLeaves > 0 && Nodes.GetRef(node).Text?.Ranges?.HasLinks == true)

@@ -65,11 +65,6 @@ internal sealed class TextLeaf
     public UiTree.LocaleLeaves? LocaleLeaves { get; set; }
 
     /// <summary>
-    /// Gets or sets the leaf's place among <see cref="LocaleLeaves"/>, so that a leaf freed leaves them at once.
-    /// </summary>
-    public int LocaleIndex { get; set; }
-
-    /// <summary>
     /// Gets or sets a value indicating whether the leaf was given a language of its own, which a change of the locale does not
     /// change.
     /// </summary>
