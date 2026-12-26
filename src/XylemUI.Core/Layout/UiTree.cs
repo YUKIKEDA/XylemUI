@@ -1572,6 +1572,13 @@ internal sealed partial class UiTree
     /// <returns>Whether a list made or took out a row, or must be laid out again since its length changed.</returns>
     internal bool Materialize(int round)
     {
+        // A table's rows let go of the cells kept outside the columns' range that nothing holds any longer, before the lists' rows
+        // are made or taken out (design §3.4, "2 軸の仮想化の残り"): the focus or a KeepAlive signal changes with no layout.
+        if (round == 0 && _columns.Count > 0)
+        {
+            LetGoOfCells();
+        }
+
         if (_virtualHosts.Count == 0)
         {
             return false;
@@ -1605,6 +1612,23 @@ internal sealed partial class UiTree
 
         _hostsToRun.Clear();
         return changed;
+    }
+
+    // In one batch, so that the cells' windows change when every row has looked at its cells.
+    private void LetGoOfCells()
+    {
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            foreach (VirtualColumns columns in _columns)
+            {
+                columns.LetGoOfCells();
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
     }
 
     /// <summary>
