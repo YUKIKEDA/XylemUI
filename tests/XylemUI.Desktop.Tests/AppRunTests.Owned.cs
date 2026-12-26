@@ -58,6 +58,74 @@ public sealed partial class AppRunTests
         });
 
     /// <summary>
+    /// The hidden window that receives a tray icon's messages owns none of the app's windows, and keeps no app open: the app ends with
+    /// its last window (design §6.0.3, "トレイ"; §6.0.1, "Win32 の持ち主のある窓").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app of the default quit mode that adds a tray icon, which makes the hidden window, and then opens a window that owns an open
+    ///   modal one. The owner and the owned window each handle an action.
+    ///
+    /// Steps:
+    /// - Read the windows' owners. Put the hidden window in front, as the icon's menu does, and send the action as the menu does.
+    ///   Close the owner from code.
+    ///
+    /// Expected:
+    /// - The hidden window exists and is not visible. The window has no owner, and the owned window's is the window.
+    /// - The owned window's handler alone took the action.
+    /// - The app ended with 0 inside the close, before anything called Quit, and Run returned 0. The icon is gone.
+    /// </remarks>
+    [Fact]
+    public void TrayIconsHiddenWindow_OwnsNoWindow_AndKeepsNoAppOpen() =>
+        ui.Invoke(() =>
+        {
+            var log = new List<string>();
+            WindowHandle main = null!;
+            TrayIcon icon = null!;
+            int? ended = null;
+            int exitCode = RunApp(
+                () =>
+                {
+                    icon = XylemApp.AddTrayIcon(new TrayIconOptions(ImageSource.FromBytes(new byte[] { 1 }), "Tray"));
+                    main = XylemApp.OpenWindow(
+                        () =>
+                            Column(
+                                    Window(
+                                        Signal.Create(true),
+                                        () => Box().OnAction((in ActionEvent<Ping> _) => log.Add("owned")),
+                                        new OwnedWindowOptions("owned", 200, 100) { IsModal = true }
+                                    )
+                                )
+                                .OnAction((in ActionEvent<Ping> _) => log.Add("owner")),
+                        Small
+                    );
+                },
+                () =>
+                {
+                    WindowHandle owned = Assert.Single(main.Owns);
+                    HWND hidden = Win32SessionWindow.Current!.Hwnd;
+                    Assert.NotEqual((nint)HWND.NULL, (nint)hidden);
+                    Assert.Equal(BOOL.FALSE, IsWindowVisible(hidden));
+                    Assert.Equal((nint)HWND.NULL, (nint)GetWindow(Native(main).Hwnd, GW_OWNER));
+                    Assert.Equal((nint)Native(main).Hwnd, (nint)GetWindow(Native(owned).Hwnd, GW_OWNER));
+                    _ = SetForegroundWindow(hidden);
+                },
+                () =>
+                {
+                    Assert.True(main.App.CanDispatch(new Ping()));
+                    Assert.True(main.App.Dispatch(new Ping()));
+                    main.Close();
+                    ended = main.App.ExitCode;
+                }
+            );
+
+            Assert.Equal(["owned"], log);
+            Assert.Equal(0, ended);
+            Assert.Equal(0, exitCode);
+            Assert.False(icon.IsAdded);
+        });
+
+    /// <summary>
     /// Closing the active owned window by its signal, inside an effect, gives the owner its focus back after the flow; a modal window
     /// gives the owner its input back too, and the owner is the active window.
     /// </summary>
@@ -269,4 +337,6 @@ public sealed partial class AppRunTests
 
         return false;
     }
+
+    private sealed class Ping : IAction;
 }

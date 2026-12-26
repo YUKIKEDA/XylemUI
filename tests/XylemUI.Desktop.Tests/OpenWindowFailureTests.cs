@@ -289,6 +289,8 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public ISessionEnd? SessionEnd { get; set; }
 
+        public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => throw new NotSupportedException();
+
         public void Dispose() => _fonts.Dispose();
 
         public void ThrowAt(Step step)
