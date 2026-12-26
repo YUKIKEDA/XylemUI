@@ -15,6 +15,8 @@ namespace XylemUI.Primitives;
 /// less has them next to it.</param>
 /// <param name="editor">Opens the theme's standard editor, which a schedule without the app's own opens; <see langword="null"/> for
 /// none.</param>
+/// <param name="reusesLooks">Whether the look of an appointment is the theme's own, which holds nothing of the appointment it was made
+/// for: its box may then show another one.</param>
 internal sealed class ScheduleDress(
     Action<Element, SchedulePart>? part = null,
     float axisWidth = 64,
@@ -23,7 +25,8 @@ internal sealed class ScheduleDress(
     Func<Element, Element>? popup = null,
     Action<Element, IReadOnlySignal<bool>>? target = null,
     float timesFrom = float.PositiveInfinity,
-    Action<AppointmentEditing>? editor = null
+    Action<AppointmentEditing>? editor = null,
+    bool reusesLooks = false
 )
 {
     /// <summary>
@@ -65,4 +68,9 @@ internal sealed class ScheduleDress(
     /// Gets what opens the theme's standard editor.
     /// </summary>
     public Action<AppointmentEditing>? Editor { get; } = editor;
+
+    /// <summary>
+    /// Gets a value indicating whether the look of an appointment may show another one.
+    /// </summary>
+    public bool ReusesLooks { get; } = reusesLooks;
 }

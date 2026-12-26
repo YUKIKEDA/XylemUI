@@ -599,6 +599,74 @@ public sealed class FluentScheduleEditorTests
     }
 
     /// <summary>
+    /// The focus goes with the appointment the editor moved or deleted, not to one that came to its day in the same update, whose box
+    /// does not take the edited one's place (Issue #2074's reuse of the boxes).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A on Monday, 9:00 to 10:00, with the focus, and B on Tuesday at the same hours. The app writes each change and each deletion
+    ///   together with a new appointment, C, at A's times.
+    ///
+    /// Steps:
+    /// - Open the editor of A with Enter. Give the start the 5th and press Save; or press Delete.
+    ///
+    /// Expected:
+    /// - After the change, A on Wednesday has the focus and is selected. After the deletion, C has not, and nothing is selected.
+    /// </remarks>
+    /// <param name="deletes">Whether A is deleted.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnotherComes_TheFocusStaysWithTheEdited(bool deletes)
+    {
+        Scene scene = null!;
+        scene = await Scene.StartAsync(
+            [At("A", 9, 10), At("B", 9, 10, day: 1)],
+            given =>
+                given with
+                {
+                    Change = change =>
+                    {
+                        scene.Data.Set([change.After, At("B", 9, 10, day: 1), At("C", 9, 10)]);
+                        return null;
+                    },
+                    Delete = _ =>
+                    {
+                        scene.Data.Set([At("B", 9, 10, day: 1), At("C", 9, 10)]);
+                        return null;
+                    },
+                }
+        );
+        await using Scene ends = scene;
+        scene.FocusBox("A");
+        scene.Press(Key.Enter);
+        if (deletes)
+        {
+            scene.PressButton("Delete");
+        }
+        else
+        {
+            scene.PressSegment("Day", 0);
+            scene.Type("5");
+            scene.PressButton("Save");
+        }
+
+        Assert.Null(scene.Dialog);
+        string focused = scene.Focused.Name ?? string.Empty;
+        if (deletes)
+        {
+            Assert.False(focused.StartsWith('C'), focused);
+            Assert.Null(scene.Selected.Get());
+        }
+        else
+        {
+            Assert.StartsWith("A", focused, StringComparison.Ordinal);
+            Assert.Equal(At("A", 9, 10, day: 2), scene.Selected.Get());
+        }
+    }
+
+    /// <summary>
     /// The editor of an appointment that goes from the app's data stays open, and its save still asks the app.
     /// </summary>
     /// <remarks>

@@ -188,7 +188,8 @@ public static partial class Fluent
                 popup: content => PopoverSurface(theme, content.MinWidth(160)),
                 target: Target,
                 timesFrom: hasOwnLook ? float.PositiveInfinity : TwoLines,
-                editor: editor
+                editor: editor,
+                reusesLooks: !hasOwnLook
             );
         }
 

@@ -28,6 +28,9 @@ public static partial class Primitive
         // Whether the theme's standard editor is open: what it saved or deleted waits for the focus it gives back.
         private bool _editing;
 
+        // The appointment in the standard editor, whose box the focus comes back to: the box is not given to another one meanwhile.
+        private Appointment<TKey>? _edited;
+
         // Whether an editor opens for a new appointment, and for one there is: the app's own, or the theme's for what the app takes.
         private bool OpensNew => _options.OpenEditor is not null || (_dress.Editor is not null && _options.Create is not null);
 
@@ -194,6 +197,7 @@ public static partial class Primitive
             else if (CanOpen(appointment))
             {
                 Func<string?>? delete = _options.Delete is null ? null : () => DeleteEdited(appointment);
+                _edited = appointment;
                 Edit(new AppointmentEditing(draft, isNew: false, _options.Categories, saved => Save(appointment, saved), delete, Edited));
             }
         }
@@ -261,6 +265,7 @@ public static partial class Primitive
         private void Edited()
         {
             _editing = false;
+            _edited = null;
             if (!_disposed)
             {
                 _landing.Set(_landing.Peek() + 1);
