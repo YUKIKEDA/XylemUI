@@ -1538,6 +1538,23 @@ Reason:
 
 Rejected:
   - パネルを動かすたびに作り直す（案 a）（端末やエディタのパネルが動くたびに、スクロールの位置と取り消しの履歴を失う。作り直す形とつなぎ替える形の時間と割り当ては、1,000 ノードと 10,000 ノードのパネルで行 RP1 が測る。Grill の 9 巡目、Issue #916）
+  - 鍵で見つけて移す（Flutter の `GlobalKey` の形）、または命令で移す（移せる中身は物で持ち、`Place()` で置く。Issue #1897）
+  - 置かれていない中身を、フレームの終わりに捨てる（パネルを一時的に閉じただけで状態を失う。Issue #1897）
+  - フレームの終わりにも 2 か所にある時、後から置いた方に出す（アプリの誤りが見えなくなる。Issue #1897）
+  - 移した先のテーマと言語に合わせる（Issue #1897）
+  - どこにも置かれていない間も Effect を動かし続ける（見えないパネルの更新が毎回走る。PR #1908）
+  - 作った所が終わったら、別の所に置かれている中身も捨てる（見えているタブが、別の窓や区画を閉じただけで消える。Issue #1897）
+
+独立した窓の間の移動（2026-12-26 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1908#issuecomment-8071118929）:
+  アプリ全体で 1 つの `UiTree` を持ち、窓はその木の根の 1 つにする。
+
+Reason:
+  移した中身の番号と状態がそのまま残り、窓が 1 枚のアプリのフレームの時間は今と幅が重なる（描き直し 1.64 ms、今は 1.65 ms。`docs/benchmarks/rp1-window-trees.md`）。
+
+Rejected:
+  - 窓ごとの木のまま、番号を引く共通の表を足す（中身を移さない、窓が 1 枚のアプリでも、フレームの時間の中央値が 5〜13 % 長い。窓を閉じた後に残るメモリは 1.2 MB で、選んだ形の 19.6 MB より少ない）
+  - 窓をまたぐ時だけ作り直す（移した中身の状態を失う。残るメモリは 1.1 MB）
+  - 1 つの木のアリーナを 64 個ずつに区切り、空いた区切りを手放す（残るメモリは 9.8 MB に減るが、窓が 1 枚でも、1,000 個の色を書く時間が 45 µs から 60 µs へ、全部の並べ直しが 13 % 長くなる）
 
 ---
 
@@ -2412,6 +2429,7 @@ Rejected:
   - 列の幅を、見えている行に合わせて変える（回すたびに列と隣の列が動く。同じ決定の選択肢）
   - 列の幅を、見た行の中で一番広いものまで広げるだけにする（初めて広い文字が出た時に、列が動く）
   - 列の幅を、一番長い文字の項目だけを測って決める（字ごとに幅が違うので、一番広い項目とは限らず、回すと文字が列からはみ出すことがある）
+  - 回る列の行への ScrollIntoView（UIA の ScrollItem）で、頼まれた行を真ん中へ回す（WinUI 3f2cbed9 の `dxaml/phone/lib/LoopingSelectorItemAutomationPeer_Partial.cpp` 276〜299 行目と `LoopingSelector_Partial.cpp` 2306〜2325 行目）（真ん中の行が値なので、見せるだけの頼みで値が変わる。読み上げソフトが行を順にたどると、2000 年が 1990 年になる。Issue #1934 の終わりの条件「開いた時、ナレーターが動いている時も、今の値が真ん中にある」から導いた。設計書 §3.4「行を使い回す列」）
 
 ---
 
@@ -3292,6 +3310,7 @@ Rejected:
   - 端末の出力をいつも JSON にする: 人が読みにくい
   - アプリが 2 つ以上なら、最後に使ったアプリを相手にする: 違うアプリに入力を送ることがある
   - 外からの口を、アプリが頼むまで閉じておく: `DevTools.Enable()` の 1 行だけでは、端末と AI から使えない
+  - MCP の通信を手で書く（行 DT1、Issue #1771 で決定）: 足りる分（道具の一覧と呼び出し）は小さいが、版が変わるたびに、古い版の相手とも話せるように自分で追う。公式のパッケージは道具だけに入り、アプリを大きくしない
 
 Decision（フレームと部品の時間、行 DT2。2026-12-24 にオーナーが推奨の案を選んで決定。記録は [Issue #1771](https://github.com/YUKIKEDA/XylemUI/issues/1771) と [PR #1802](https://github.com/YUKIKEDA/XylemUI/pull/1802) のコメントで、設計書 §12.6 の各項からたどれる）:
   フレームの外の処理も記録する。`frames` の既定はまとめと遅い 5 枚。「遅い」は画面の更新間隔を超えたもの。ノードごとの時間は秒数を書いて頼み、長い順に 20 個。直前の 600 フレームを残す。
@@ -5173,6 +5192,7 @@ Rejected:
   - WebView2 の COM を source-generated COM（`[GeneratedComInterface]`、`[GeneratedComClass]` と `StrategyBasedComWrappers`）で宣言する（行 F1 と同じ理由。インターフェイスの属性をリフレクションで読み、F1 では実行ファイルが 0.43 MB 増え、値を `object` に箱詰めした。上の「OS から呼ばれる COM を source-generated COM で書く」と「source-generated COM（Avalonia の形）」、`.cursor/rules/interop.mdc` 23 行目。設計書 §5.0.6 の 11）
   - NuGet の .NET の包み `Microsoft.Web.WebView2.Core` で COM を呼ぶ（2026-12-23 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7999008541 。行 NV0 で、包みを使う exe は NativeAOT で発行できたが、ILC が包みの中に IL2104・IL3000・IL3002 を出し、走らせると環境を作る最初の呼び出しが「COM Interop requires ComWrapper instance registered for marshalling.」の `NotSupportedException` を投げた。動かすには `ComWrappers.RegisterForMarshalling` の COM ラッパーを書き、包みが型を変える先のインターフェイスをすべて実装し、handler ごとに vtable を作る。包み 1.0.3912.50 には `ICoreWebView2` で始まる名前が 443 個、うち handler が 89 個ある。試作は、関数ポインターと `[UnmanagedCallersOnly]` の handler で自分で宣言し、7 つのインターフェイス、429 行で足りた。Microsoft の公式の NativeAOT の対応は検索で見つからず、WebView2Feedback の issue の一覧は読んでいない。Avalonia も包みを使わず COM を直に呼ぶ。設計書 §5.0.6 の 11）
   - ローダーを C# で書き直す（公式のローダーのソースは無く、書き直した例の jchv/OpenWebView2Loader@fb3a1687 は文書に無い `EmbeddedBrowserWebView.dll` の出口を呼ぶ（`Source/WebView2Loader.cpp` 633〜665 行目）。ランタイムの更新で壊れうる）
+  - 頁の中身を窓の UIA の木に入れるために、子の窓（HWND）に置く形へ戻す（2026-12-25 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1808#issuecomment-8068834557 。visual の形を選んだ時の「provider をノードの下に置けば頁が木に入る」という前提は、行 NV0 の測りで成り立たなかった。WinUI 3 の `WebView2` も、頁を窓の木に入れず、ブラウザーのプロセスの別の最上位の要素に出す。子の窓にすると、頁は窓の木の子として入るが、上の理由のとおり、メニューとポップアップを頁の上に開けず、角の丸みと不透明度も効かない。NVDA は visual の形でも頁を読んだ。ナレーターが読めない時は改めて伺う。設計書 §5.0.6 の 8 の「前提の訂正」と 12）
   - XylemUI の中で AccessKit の根を包む provider を持つ（根の provider は外に出ない作りで、`accesskit_windows` 0.35.1 の `adapters/windows/src/adapter.rs` 618〜626 行目。`WM_GETOBJECT` の答え方から書き直し、AccessKit を上げるたびに確かめる。同じ問題は macOS にもある、AccessKit の issue #859）
 
 ## XylemUI Gallery の作り（行 G1、Issue #1795）

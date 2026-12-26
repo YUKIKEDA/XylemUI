@@ -131,12 +131,14 @@ public readonly struct FocusEvent
     /// <param name="kind">Whether the focus came or went.</param>
     /// <param name="target">The node that took or lost the focus.</param>
     /// <param name="currentTarget">The node of the handler called now.</param>
-    internal FocusEvent(FocusManager focus, FocusEventKind kind, NodeHandle target, NodeHandle currentTarget)
+    /// <param name="windowReturn">Whether the focus comes back to the node with the window's activation.</param>
+    internal FocusEvent(FocusManager focus, FocusEventKind kind, NodeHandle target, NodeHandle currentTarget, bool windowReturn)
     {
         _focus = focus;
         Kind = kind;
         TargetNode = target;
         CurrentNode = currentTarget;
+        IsWindowReturn = windowReturn;
     }
 
     /// <summary>
@@ -159,6 +161,13 @@ public readonly struct FocusEvent
     /// Gets the node of <see cref="Target"/>.
     /// </summary>
     internal NodeHandle TargetNode { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether a <see cref="FocusEventKind.FocusIn"/> is the window becoming active again with the focus on
+    /// the node that had it when the window stopped being active (design §7, "The window's activation"). The user did not enter the
+    /// node: a part that selects, opens, or scrolls when it is entered leaves its state as it was.
+    /// </summary>
+    internal bool IsWindowReturn { get; }
 
     /// <summary>
     /// Gets the node of <see cref="CurrentTarget"/>.
