@@ -44,7 +44,7 @@ public sealed class DevToolsRemadePartsTests : IDisposable
 
         isShown.Set(false);
         _ = app.PumpAndSettle();
-        JsonElement hidden = Assert.Single((await ChangesAsync(client)).GetProperty("changes").EnumerateArray());
+        JsonElement hidden = Assert.Single((await ChangesAsync(client)).GetProperty("parts").EnumerateArray());
         Assert.False(hidden.GetProperty("shown").GetBoolean());
         Assert.Equal("1", hidden.GetProperty("values")[0].GetProperty("app").GetString());
 
@@ -53,7 +53,7 @@ public sealed class DevToolsRemadePartsTests : IDisposable
         _ = app.PumpAndSettle();
 
         Assert.Equal([1, 9, 1], PaddingsOf(app, "before", "box", "after"));
-        JsonElement shown = Assert.Single((await ChangesAsync(client)).GetProperty("changes").EnumerateArray());
+        JsonElement shown = Assert.Single((await ChangesAsync(client)).GetProperty("parts").EnumerateArray());
         Assert.False(shown.TryGetProperty("shown", out _));
         Assert.Equal(NodeWriter.IdOf(app.Find("box").Node), shown.GetProperty("id").GetString());
         Assert.Equal("2", shown.GetProperty("values")[0].GetProperty("app").GetString());
@@ -113,8 +113,8 @@ public sealed class DevToolsRemadePartsTests : IDisposable
         items.Set([0, 2, .. all.Skip(3)]);
         _ = app.PumpAndSettle();
         JsonElement changes = await ChangesAsync(client);
-        Assert.Empty(changes.GetProperty("changes").EnumerateArray());
-        JsonElement dropped = Assert.Single(changes.GetProperty("dropped").EnumerateArray());
+        Assert.Empty(changes.GetProperty("parts").EnumerateArray());
+        JsonElement dropped = Assert.Single(changes.GetProperty("droppedValues").EnumerateArray());
         Assert.Equal("item_gone", dropped.GetProperty("reason").GetString());
         Assert.Equal("item1", dropped.GetProperty("testId").GetString());
         Assert.Equal(".Padding(9)", dropped.GetProperty("code").GetString());
@@ -160,7 +160,7 @@ public sealed class DevToolsRemadePartsTests : IDisposable
 
         Assert.Equal(2, set.GetProperty("nodes").GetInt32());
         Assert.Equal([1, 0, 9, 9, 9], PaddingsOf(app, "beside", "row0", "item0", "item1", "item2"));
-        JsonElement change = Assert.Single((await ChangesAsync(client)).GetProperty("changes").EnumerateArray());
+        JsonElement change = Assert.Single((await ChangesAsync(client)).GetProperty("parts").EnumerateArray());
         Assert.True(change.GetProperty("all").GetBoolean());
         Assert.Equal(3, change.GetProperty("nodes").GetInt32());
 
@@ -169,7 +169,7 @@ public sealed class DevToolsRemadePartsTests : IDisposable
         _ = await tools.UnsetAsync(client, "item1");
         Assert.Equal([9, 9, 9], PaddingsOf(app, "item0", "item1", "item2"));
         JsonElement unset = await tools.UnsetAsync(client, "item2");
-        Assert.Equal(1, unset.GetProperty("values").GetInt32());
+        Assert.Equal(1, unset.GetProperty("unsetValues").GetInt32());
         Assert.Equal([1, 1, 1], PaddingsOf(app, "item0", "item1", "item2"));
     }
 
@@ -199,7 +199,7 @@ public sealed class DevToolsRemadePartsTests : IDisposable
 
         Assert.Equal([9, 9], PaddingsOf(app, "a", "b"));
         JsonElement unset = await Tools.AskAsync(app, client, """{"id":3,"command":"unset_style"}""");
-        Assert.Equal(1, unset.GetProperty("result").GetProperty("values").GetInt32());
+        Assert.Equal(1, unset.GetProperty("result").GetProperty("unsetValues").GetInt32());
         Assert.Equal([1, 1], PaddingsOf(app, "a", "b"));
     }
 
@@ -381,7 +381,7 @@ public sealed class DevToolsRemadePartsTests : IDisposable
     private static async Task<(string? TestId, string? Reason, string? App)[]> DroppedAsync(PipeClient client) =>
         [
             .. (await ChangesAsync(client))
-                .GetProperty("dropped")
+                .GetProperty("droppedValues")
                 .EnumerateArray()
                 .Select(dropped =>
                     (dropped.GetProperty("testId").GetString(), dropped.GetProperty("reason").GetString(), dropped.GetProperty("app").GetString())

@@ -48,7 +48,7 @@ internal static class StylesFormat
     /// <param name="result">The result of the command <c>unset_style</c>.</param>
     /// <returns>The text.</returns>
     public static string Unset(JsonElement result) =>
-        result.GetProperty("values").GetInt32() switch
+        result.GetProperty("unsetValues").GetInt32() switch
         {
             0 => "No such value was tried.",
             1 => "1 value was taken away.",
@@ -65,7 +65,7 @@ internal static class StylesFormat
     public static string Changes(JsonElement result, string folder)
     {
         var text = new StringBuilder();
-        foreach (JsonElement change in result.GetProperty("changes").EnumerateArray())
+        foreach (JsonElement change in result.GetProperty("parts").EnumerateArray())
         {
             Part(change, folder, text);
             text.Append(change.TryGetProperty("nodes", out JsonElement nodes) ? "  all: " + Nodes(nodes.GetInt32()) : string.Empty);
@@ -81,7 +81,7 @@ internal static class StylesFormat
             text.AppendLine("No value is tried.");
         }
 
-        foreach (JsonElement dropped in result.GetProperty("dropped").EnumerateArray())
+        foreach (JsonElement dropped in result.GetProperty("droppedValues").EnumerateArray())
         {
             Part(dropped, folder, text);
             text.Append("  taken away: ")

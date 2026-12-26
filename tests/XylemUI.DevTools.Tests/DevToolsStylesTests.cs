@@ -132,7 +132,7 @@ public sealed class DevToolsStylesTests
 
         JsonElement set = await SetAsync(app, client, node, name.ToLowerInvariant(), value);
         JsonElement changes = Assert.Single(
-            (await ResultAsync(client, """{"id":3,"command":"style_changes"}""")).GetProperty("changes").EnumerateArray()
+            (await ResultAsync(client, """{"id":3,"command":"style_changes"}""")).GetProperty("parts").EnumerateArray()
         );
         JsonElement unset = await Tools.AskAsync(app, client, $$"""{"id":4,"command":"unset_style","node":"{{node}}","name":"{{name}}"}""");
 
@@ -145,7 +145,7 @@ public sealed class DevToolsStylesTests
         Assert.Equal(set.GetProperty("app").GetString(), change.GetProperty("app").GetString());
         Assert.Equal(tried, change.GetProperty("tried").GetString());
         Assert.Equal(code, change.GetProperty("code").GetString());
-        Assert.Equal(1, unset.GetProperty("result").GetProperty("values").GetInt32());
+        Assert.Equal(1, unset.GetProperty("result").GetProperty("unsetValues").GetInt32());
         Assert.Equal(before, await StylesAsync(client, node));
     }
 
@@ -183,7 +183,7 @@ public sealed class DevToolsStylesTests
 
         _ = await SetAsync(app, client, NodeWriter.IdOf(tried), name, value);
 
-        JsonElement change = (await ResultAsync(client, """{"id":3,"command":"style_changes"}""")).GetProperty("changes")[0];
+        JsonElement change = (await ResultAsync(client, """{"id":3,"command":"style_changes"}""")).GetProperty("parts")[0];
         Assert.Equal(code, change.GetProperty("values")[0].GetProperty("code").GetString());
         Assert.Equal(tree.Nodes.GetRef(written).Layout.Style, tree.Nodes.GetRef(tried).Layout.Style);
         Assert.Equal(
@@ -242,7 +242,7 @@ public sealed class DevToolsStylesTests
         var child = app.Find("child").Node;
 
         _ = await SetAsync(app, client, NodeWriter.IdOf(app.Find("box").Node), "JustifyItems", "End");
-        JsonElement change = (await ResultAsync(client, """{"id":3,"command":"style_changes"}""")).GetProperty("changes")[0];
+        JsonElement change = (await ResultAsync(client, """{"id":3,"command":"style_changes"}""")).GetProperty("parts")[0];
 
         Assert.Equal(".JustifyItems(AlignItems.End)", change.GetProperty("values")[0].GetProperty("code").GetString());
         Assert.Equal(90, app.Core.Tree.WindowBoxOf(child).X);
@@ -333,7 +333,7 @@ public sealed class DevToolsStylesTests
 
         Assert.Equal("bad_request", await client.ErrorOfAsync(SetRequest(node, name, value)));
 
-        Assert.Empty((await ResultAsync(client, """{"id":3,"command":"style_changes"}""")).GetProperty("changes").EnumerateArray());
+        Assert.Empty((await ResultAsync(client, """{"id":3,"command":"style_changes"}""")).GetProperty("parts").EnumerateArray());
         Assert.Equal(0, app.Core.Tree.Tried.Count);
     }
 
@@ -413,7 +413,7 @@ public sealed class DevToolsStylesTests
         Assert.Equal(PseudoState.None, tree.WrittenStatesOf(box));
         Assert.Equal(0, clicks);
         JsonElement changes = Assert.Single(
-            (await ResultAsync(client, """{"id":5,"command":"style_changes"}""")).GetProperty("changes").EnumerateArray()
+            (await ResultAsync(client, """{"id":5,"command":"style_changes"}""")).GetProperty("parts").EnumerateArray()
         );
         Assert.Equal(
             [
@@ -427,7 +427,7 @@ public sealed class DevToolsStylesTests
         _ = await Tools.AskAsync(app, client, $$"""{"id":6,"command":"unset_style","node":"{{node}}","name":"Opacity","state":"Hovered"}""");
         Assert.Equal(PseudoState.Hovered | PseudoState.Pressed, tree.Nodes.GetRef(box).Pseudo);
         JsonElement all = await Tools.AskAsync(app, client, """{"id":7,"command":"unset_style"}""");
-        Assert.Equal(2, all.GetProperty("result").GetProperty("values").GetInt32());
+        Assert.Equal(2, all.GetProperty("result").GetProperty("unsetValues").GetInt32());
         Assert.Equal(PseudoState.None, tree.Nodes.GetRef(box).Pseudo);
         Assert.Equal((Paint)Green, tree.Nodes.GetRef(box).Visual?.States?.Hovered?.Background);
         Assert.Equal(0, tree.Tried.Count);

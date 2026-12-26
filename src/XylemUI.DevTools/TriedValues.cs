@@ -81,7 +81,7 @@ internal sealed class TriedValues(Func<IReadOnlyList<InspectedWindow>> windows)
     public void WriteChanges(Utf8JsonWriter json)
     {
         json.WriteStartObject();
-        json.WriteStartArray("changes");
+        json.WriteStartArray("parts");
         var left = new List<TriedValue>(_parts.Values());
         while (left.Count > 0)
         {
@@ -113,7 +113,7 @@ internal sealed class TriedValues(Func<IReadOnlyList<InspectedWindow>> windows)
         }
 
         json.WriteEndArray();
-        json.WriteStartArray("dropped");
+        json.WriteStartArray("droppedValues");
         foreach (DroppedValue dropped in _parts.Dropped)
         {
             json.WriteStartObject();
@@ -252,7 +252,7 @@ internal sealed class TriedValues(Func<IReadOnlyList<InspectedWindow>> windows)
             _parts.Remove(asked[i]);
         }
 
-        return json => json.WriteNumber("values", asked.Count);
+        return json => json.WriteNumber("unsetValues", asked.Count);
     }
 
     // What the node shows: under its own value, the one for all the parts of its line stays. A part that is not in the tree now goes by its

@@ -3416,6 +3416,7 @@ Rejected（オーナーが選ばなかった案）:
   - グラデーションも試せるようにする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087575143)）
   - 道具が値を外した理由を、英語の文で返す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095597445)）: 文を直すと、それを見分けるスクリプトが動かなくなる
   - `tree` と `screenshot` の、試した値の数を `tried` にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095597445)）: `styles` の `tried` は値で、同じ名前が値と数の 2 つを指す
+  - `unset_style` の数を `values`、`style_changes` の 2 つの一覧を `changes` と `dropped` にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095636642)）: ほかの答えの同じ名前と、数か一覧かが違う
 
 ## デザインシステム / Gallery
 

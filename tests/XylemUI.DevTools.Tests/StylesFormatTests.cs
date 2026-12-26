@@ -28,7 +28,7 @@ public sealed class StylesFormatTests
         string folder = Path.Combine(Path.GetTempPath(), "app");
         using var result = JsonDocument.Parse(
             $$"""
-            {"changes":[
+            {"parts":[
              {"window":1,"id":"42.7","testId":"row","madeAt":{"file":{{JsonSerializer.Serialize(
                 Path.Combine(folder, "src", "Todo.cs")
             )}},"line":42,"method":"App.Todo.Row"},"values":[
@@ -37,10 +37,10 @@ public sealed class StylesFormatTests
              {"window":1,"id":"5.1","values":[{"name":"Gap","app":"0","tried":"4","code":".Gap(4)"}]},
              {"window":1,"id":"6.1","all":true,"nodes":3,"values":[{"name":"Gap","app":"0","tried":"4","code":".Gap(4)"}]},
              {"window":1,"id":"7.1","shown":false,"values":[{"name":"Gap","app":"0","tried":"4","code":".Gap(4)"}]}],
-             "dropped":[{"window":1,"id":"8.1","testId":"old","name":"Gap","app":"2","tried":"4","code":".Gap(4)","reason":"code_changed"}]}
+             "droppedValues":[{"window":1,"id":"8.1","testId":"old","name":"Gap","app":"2","tried":"4","code":".Gap(4)","reason":"code_changed"}]}
             """
         );
-        using var none = JsonDocument.Parse("""{"changes":[],"dropped":[]}""");
+        using var none = JsonDocument.Parse("""{"parts":[],"droppedValues":[]}""");
 
         Assert.Equal(
             [
@@ -80,9 +80,13 @@ public sealed class StylesFormatTests
     [Theory]
     [InlineData("set_style", """{"window":1,"nodes":1,"app":null,"tried":"#FF0000","settled":true}""", "none -> #FF0000.")]
     [InlineData("set_style", """{"window":1,"nodes":3,"app":"8","tried":"4","settled":true}""", "8 -> 4 on 3 nodes.")]
-    [InlineData("unset_style", """{"window":1,"values":0,"settled":true}""", "No such value was tried.")]
-    [InlineData("unset_style", """{"window":1,"values":1,"settled":true}""", "1 value was taken away.")]
-    [InlineData("unset_style", """{"window":1,"values":3,"settled":false}""", "3 values were taken away. The window still draws after 1 second.")]
+    [InlineData("unset_style", """{"window":1,"unsetValues":0,"settled":true}""", "No such value was tried.")]
+    [InlineData("unset_style", """{"window":1,"unsetValues":1,"settled":true}""", "1 value was taken away.")]
+    [InlineData(
+        "unset_style",
+        """{"window":1,"unsetValues":3,"settled":false}""",
+        "3 values were taken away. The window still draws after 1 second."
+    )]
     [InlineData("styles", """{"values":[{"name":"Padding","app":"8","tried":"4"},{"name":"Gap","app":null}]}""", "Padding: 8 -> 4\nGap: none")]
     public void OtherCommands_WriteWhatShows(string command, string result, string text)
     {

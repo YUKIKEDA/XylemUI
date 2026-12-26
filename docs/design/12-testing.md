@@ -383,8 +383,8 @@ src\Todo.cs:42 App.Todo.Toggle: 1 write, 200 nodes in 1 frame (paint 200)
 | --- | --- | --- |
 | `styles` | `node`、`state` | 部品の、変えられる値の一覧。名前、アプリの値、試した値 |
 | `set_style` | `node`、`name`、`value`、`state`、`all` | 値を試す。答えは、変えた部品の数 `nodes`、アプリの値 `app`、試した値 `tried` |
-| `unset_style` | `node`、`name`、`state`。どれも無ければ全部 | 試した値を取り消す |
-| `style_changes` | — | 試している値 `changes` と、道具が外した値 `dropped` の一覧。コードに移すための形。`dropped` は 100 件までで、全部を取り消すと消える（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095597445)） |
+| `unset_style` | `node`、`name`、`state`。どれも無ければ全部 | 試した値を取り消す。答えは、取り消した数 `unsetValues` |
+| `style_changes` | — | 値を試している部品 `parts` と、道具が外した値 `droppedValues` の一覧。コードに移すための形。`droppedValues` は 100 件までで、全部を取り消すと消える（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095597445)） |
 
 ```text
 xylemui-devtools set_style 42.7 Padding "12, 8"
@@ -394,7 +394,8 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
   Padding  8 -> 12, 8   .Padding(12, 8)
 ```
 
-- `changes` の 1 件は、`all` の時に `all` と部品の数 `nodes` を、今は木に無い時に `shown`（`false`）を持つ。`dropped` の 1 件は、理由 `reason` を持つ。`code_changed`（コードが別の値を書くようになった）、`not_found`（同じ部品が見つからない）、`item_gone`（項目が一覧に無い）のどれかである（理由の形は[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095597445)）
+- `unsetValues`、`parts`、`droppedValues` の名前は[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095636642)した。`invalidations` の答えの `changes` と `dropped` は、中身が違うので同じ名前を使わない
+- `parts` の 1 件は、`all` の時に `all` と部品の数 `nodes` を、今は木に無い時に `shown`（`false`）を持つ。`droppedValues` の 1 件は、理由 `reason` を持つ。`code_changed`（コードが別の値を書くようになった）、`not_found`（同じ部品が見つからない）、`item_gone`（項目が一覧に無い）のどれかである（理由の形は[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095597445)）
 - `tree` と `screenshot` の答えの、試した値の数は `triedValues` である（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095597445)）。`styles` の `tried` は値なので、数には同じ名前を使わない
 - 値を変える 2 つの命令は、入力の命令と同じに、次のフレームが落ち着くまで待ってから答える。続けて `screenshot` を撮ると、変えた後の画面が写る（作り手の選択）
 - **費用:** 値を書く所の枝は `XylemUI.DevTools.IsSupported` で囲み、普通の NativeAOT の発行には残さない。道具を入れない開発中の実行に足されるのは、値を書くたびに static を 1 つ読むことだけで、割り当ては無い
