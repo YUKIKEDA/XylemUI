@@ -398,6 +398,150 @@ public sealed partial class AccessibilityTests
     }
 
     /// <summary>
+    /// A row of a list that nests its rows whose own box is another such list holds the items of its own list, then the items below it
+    /// in the list it is a row of.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a group "owner" and a virtualized list of the role Tree with the items 0 to 2 of a signal, item 0 the parent of the
+    ///   others; each row a TreeItem 40 high whose box is a virtualized list of three rows 20 high, the first two at the top and the
+    ///   third under the second; row 1 has a signal of its owner, empty. The tree made, and a bridge that keeps what the Platform was
+    ///   last told of each node.
+    ///
+    /// Steps:
+    /// - Read what row 0 and its own row 1 hold, and the boxes in the window; read the boxes again after the first scroll. Then,
+    ///   settling after each: scroll row 0's list by 20; add item 3; give row 1 the group as its owner, and take it back; take row 0's
+    ///   own rows but the first away, and put them back; set the outer list's role to Image and back; take the items 0 and 2 away.
+    ///   After each, walk the tree, and compare it with what the bridge keeps and with a tree made from scratch.
+    ///
+    /// Expected:
+    /// - Row 0 holds "n0.0 n0.1 n1 n2" and its row 1 "n0.2". In the window, rows 1 and 2 are 40 and 80 below the outer list's top
+    ///   before and after the scroll, which moves "n0.1" from 20 below that top to it. With item 3, "n3" comes after them, and with
+    ///   row 1 at the group, no "n1". With one own row, "n0.0 n1 n2 n3". Item 1, left with item 3, is under the list. Each time, every
+    ///   node is met once and the trees are the same.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ListThatNests_AsTheBoxOfANestedRow_ComesBeforeTheItemsBelowTheRow()
+    {
+        Signal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([0, 1, 2]);
+        Signal<IReadOnlyList<int>>[] inner = [.. Enumerable.Range(0, 4).Select(_ => Signal.Create<IReadOnlyList<int>>([0, 1, 2]))];
+        VirtualListState[] states = [.. Enumerable.Range(0, 4).Select(_ => new VirtualListState())];
+        Signal<Element> ownerOfOne = Signal.Create<Element>(default);
+        Element group = default;
+        Element outer = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            group = Named("owner", SemanticsRole.Group);
+            outer = List(
+                "outer",
+                SemanticsRole.Tree,
+                200,
+                items,
+                new VirtualListState(),
+                static i => i == 0 ? -1 : 0,
+                index =>
+                {
+                    Element row = List(
+                        $"n{index}",
+                        SemanticsRole.TreeItem,
+                        40,
+                        inner[index],
+                        states[index],
+                        static i => i == 2 ? 1 : -1,
+                        item => Named($"n{index}.{item}", SemanticsRole.TreeItem).TestId($"n{index}.{item}")
+                    );
+                    return index == 1 ? row.AccessibleOwner(ownerOfOne) : row;
+                }
+            );
+            return Column(group, outer);
+        });
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        var mirror = new Mirror(tree);
+        tree.Bridge = mirror;
+
+        Assert.Equal(("n0.0 n0.1 n1 n2", "n0.2"), (Below("n0"), Below("n0.1")));
+        AssertTree();
+
+        // The box of row 1 in the window, 40 below the outer list's top, which does not move with row 0's own rows.
+        float top = InWindow("outer").Y;
+        Assert.Equal((top + 40, top + 80, top + 20), (InWindow("n1").Y, InWindow("n2").Y, InWindow("n0.1").Y));
+
+        states[0].Scroll.ScrollTo(new Vector2(0, 20));
+        Settle();
+        Assert.Equal("n1 n2", string.Join(' ', Below("n0").Split(' ').TakeLast(2)));
+        Assert.Equal((top + 40, top + 80, top), (InWindow("n1").Y, InWindow("n2").Y, InWindow("n0.1").Y));
+
+        states[0].Scroll.ScrollTo(Vector2.Zero);
+        items.Set([0, 1, 2, 3]);
+        Settle();
+        Assert.Equal("n0.0 n0.1 n1 n2 n3", Below("n0"));
+
+        ownerOfOne.Set(group);
+        Settle();
+        Assert.Equal(("n0.0 n0.1 n2 n3", "n1.0 n1.1", "n1"), (Below("n0"), Below("n1"), Text(tree.Find(group.Node)!)));
+
+        ownerOfOne.Set(default);
+        Settle();
+        Assert.Equal("n0.0 n0.1 n1 n2 n3", Below("n0"));
+
+        inner[0].Set([0]);
+        Settle();
+        Assert.Equal("n0.0 n1 n2 n3", Below("n0"));
+
+        inner[0].Set([0, 1, 2]);
+        Settle();
+        Assert.Equal("n0.0 n0.1 n1 n2 n3", Below("n0"));
+
+        app.Tree.SetAccessibility(outer.Node, new AccessibilityInfo { Role = SemanticsRole.Image, Name = "outer" });
+        Settle();
+        Assert.Equal(0, tree.Find(outer.Node)!.OutlineCount);
+
+        app.Tree.SetAccessibility(outer.Node, new AccessibilityInfo { Role = SemanticsRole.Tree, Name = "outer" });
+        Settle();
+        Assert.Equal("n0.0 n0.1 n1 n2 n3", Below("n0"));
+
+        items.Set([1, 3]);
+        Settle();
+        Assert.Equal(("n1", "n1.0 n1.1 n3"), (Below("outer"), Below("n1")));
+
+        void Settle()
+        {
+            _ = app.PumpAndSettle();
+            AssertTree();
+        }
+
+        void AssertTree()
+        {
+            AssertEachNodeOnce(tree);
+            mirror.AssertIsTheTree();
+            AssertSameAsATreeMadeFromScratch(app);
+        }
+
+        Rect InWindow(string id) => app.AccessibilityOf(app.Find(id)).Bounds;
+
+        string Below(string id) => string.Join(' ', tree.Find(app.Find(id).Node)!.Outline.Select(item => item.Name));
+
+        static Element List(
+            string name,
+            SemanticsRole role,
+            float height,
+            Signal<IReadOnlyList<int>> items,
+            VirtualListState state,
+            Func<int, int> parentOf,
+            Func<int, Element> row
+        ) =>
+            Box()
+                .Width(200)
+                .Height(height)
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+                .TestId(name)
+                .Accessible(new AccessibilityInfo { Role = role, Name = name })
+                .VirtualFor(items, static i => i, item => row(item.Get()), state, new VirtualOptions { AccessibleParent = parentOf });
+    }
+
+    /// <summary>
     /// A list that nests its rows, whose role holds no children for a while, gives back the numbers of the nodes it wrote for items
     /// with no row, and writes new nodes when its role holds children again.
     /// </summary>
