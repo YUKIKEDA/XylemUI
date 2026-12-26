@@ -145,17 +145,14 @@ for (int c = 0; c < CodePoints; c++)
 
     bool wide = c is >= 0x3000 and <= 0x303F || fullWidth[c] == 1;
     bool open = generalCategory[c] == 1;
-    punctuation[c] = (byte)
-        Array.IndexOf(
-            punctuationNames,
-            (open, wide) switch
-            {
-                (true, true) => "Open",
-                (false, true) => "Close",
-                (true, false) => "OpenNarrow",
-                (false, false) => "CloseNarrow",
-            }
-        );
+    string className = (open, wide) switch
+    {
+        (true, true) => "Open",
+        (false, true) => "Close",
+        (true, false) => "OpenNarrow",
+        (false, false) => "CloseNarrow",
+    };
+    punctuation[c] = (byte)Array.IndexOf(punctuationNames, className);
 }
 
 // One 32-bit value a code point: the line break class (6 bits), the grapheme cluster break (4), Extended_Pictographic (1), an East
