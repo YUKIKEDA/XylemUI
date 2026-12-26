@@ -294,8 +294,14 @@ internal static unsafe partial class AccessKit
     /// <summary><c>ACCESSKIT_INVALID_TRUE</c> (accesskit.h line 208).</summary>
     public const byte InvalidTrue = 0;
 
-    /// <summary><c>ACCESSKIT_LIVE_OFF</c> (accesskit.h line 240); <c>POLITE</c> and <c>ASSERTIVE</c> follow.</summary>
+    /// <summary><c>ACCESSKIT_LIVE_OFF</c> (accesskit.h line 240).</summary>
     public const byte LiveOff = 0;
+
+    /// <summary><c>ACCESSKIT_LIVE_POLITE</c>.</summary>
+    public const byte LivePolite = 1;
+
+    /// <summary><c>ACCESSKIT_LIVE_ASSERTIVE</c>.</summary>
+    public const byte LiveAssertive = 2;
 
     /// <summary><c>ACCESSKIT_TEXT_DIRECTION_LEFT_TO_RIGHT</c>.</summary>
     public const byte TextDirectionLeftToRight = 0;

@@ -976,6 +976,8 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("down", new ScheduleActions.Down(), Schedule);
         _ = keymap.Bind("pageup", new ScheduleActions.PreviousPage(), Schedule);
         _ = keymap.Bind("pagedown", new ScheduleActions.NextPage(), Schedule);
+        _ = keymap.Bind("alt-pageup", new ScheduleActions.PreviousPage(), Schedule);
+        _ = keymap.Bind("alt-pagedown", new ScheduleActions.NextPage(), Schedule);
     }
 
     /// <summary>

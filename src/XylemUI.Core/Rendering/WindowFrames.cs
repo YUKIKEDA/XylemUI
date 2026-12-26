@@ -392,6 +392,10 @@ internal sealed partial class WindowFrames
 
         // The animations first, at the frame's time: what they set is laid out and drawn in this frame (design §2.14).
         _tree.Animations.Tick(FrameTime);
+        ExternalSurface.SendHeldBack();
+
+        // The pictures of apps that are copied by now, before the layout: one of another size marks its node in this frame.
+        bool pictures = _tree.Surfaces.Count > 0 && ExternalSurface.ShowNewest(_tree.Surfaces);
 
         // Before the layout pass: a touchpad's pan scrolls with this frame's time, and its changes are this frame's (row I1c). The
         // next frame it needs is asked for once a resize's frame no longer holds the requests back.
@@ -467,14 +471,18 @@ internal sealed partial class WindowFrames
         _tree.UpdateAccessibility();
         Mark(FrameStage.Accessibility);
 
+        // The pictures copied since the start of the frame: what a frame callback drew may be shown in its own frame (design §5.0.5).
+        pictures |= _tree.Surfaces.Count > 0 && ExternalSurface.ShowNewest(_tree.Surfaces);
         bool rootsChanged = _tree.TakePopupsChanged();
-        if (!layout && _tree.PaintUpdates.Count == 0 && !rootsChanged && !captured)
+        bool changed = layout || _tree.PaintUpdates.Count > 0 || rootsChanged || captured;
+        if (!changed && !pictures)
         {
             return;
         }
 
-        // The marks go before the list is built, so that one made while it is built asks for the next frame.
-        bool main = mainLayout || rootsChanged || captured || _tree.Popups.Count == 0;
+        // The marks go before the list is built, so that one made while it is built asks for the next frame. With another picture of
+        // an app alone, no list is built: the commands of the last frame draw it.
+        bool main = mainLayout || rootsChanged || captured || (changed && _tree.Popups.Count == 0);
         foreach (NodeHandle node in _tree.TakePaintUpdates())
         {
             if (_tree.Nodes.IsAlive(node))
@@ -487,7 +495,7 @@ internal sealed partial class WindowFrames
             }
         }
 
-        if (!Build(main))
+        if (!Build(main, pictures))
         {
             return;
         }
@@ -566,6 +574,7 @@ internal sealed partial class WindowFrames
     public void SetVisible(bool visible)
     {
         _visible = visible;
+        _tree.SetWindowVisible(visible);
 
         // A window hidden before it drew after a change of the OS's fonts is not waited for (design §4.5, "退いたフォント").
         if (!visible && FontsPending)
@@ -695,8 +704,8 @@ internal sealed partial class WindowFrames
     // Builds the lists that changed and draws them all, the window's first. With the window's, every popup's is built too, since
     // their frames were placed again; with a popup's alone, the atlas does not start a frame, so that the glyphs the other lists drew
     // with stay in it (design §7.3, "Display lists"). When another window's glyphs took the room of this one's since, every list is
-    // built again (design §6.0.1, "追い出し"). Returns whether a list was built and drawn.
-    private bool Build(bool main)
+    // built again (design §6.0.1, "追い出し"). With `redraw`, they are drawn also when none changed. Returns whether they were drawn.
+    private bool Build(bool main, bool redraw)
     {
         IReadOnlyList<PopupHandle> open = _tree.Popups.Opened;
         int count = 1 + open.Count;
@@ -711,7 +720,8 @@ internal sealed partial class WindowFrames
         bool shared = _atlas.Frame != _atlasFrame;
         if (!main && !(shared && _atlas.Generation != _atlasGeneration))
         {
-            if (!BuildPopups(open, all: false))
+            bool built = BuildPopups(open, all: false);
+            if (!built && !redraw)
             {
                 return false;
             }
@@ -722,14 +732,15 @@ internal sealed partial class WindowFrames
             // Without a frame of the atlas, the plots the window's list used cannot be evicted, and an atlas at its page limit refuses
             // the popup's new glyphs until the next one; the next frame builds the window's list, which starts it, and draws them (PR
             // #552's review). A glyph refused to another window in the same frame of the atlas is refused here without being counted.
-            if (!main && (_atlas.RefusedCount != refused || (shared && _atlas.FullInFrame)))
+            if (!main && built && (_atlas.RefusedCount != refused || (shared && _atlas.FullInFrame)))
             {
                 _tree.MarkRootsToBuild();
             }
         }
         else
         {
-            main = main || AnyToBuild(open);
+            // The lists that a redraw sends again hold the places of glyphs that may be gone.
+            main = main || redraw || AnyToBuild(open);
             if (!main)
             {
                 return false;
