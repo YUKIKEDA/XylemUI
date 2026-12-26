@@ -313,7 +313,7 @@ xylemui-devtools mcp
 - **使える人とビルド:** ほかの命令と同じである（上の「外からの口」と「普通の発行から外す」）。端末と MCP の両方から使える。これは、AI がもう入力を送れること（[Issue #171 の 1 巡目の問い 4](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7990885083)）と、端末の命令が同じ名前で MCP の道具になること（上の「端末と AI から使うコマンド」）から導いた。端末の命令は AI も動かせるので、MCP だけ断っても守れる物が無い
 - **変えられる値（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087251788)）:** 余白、すき間、大きさ、並べる向きとそろえ方、色、枠、角の丸み、影、透明度、文字の大きさと太さ。文字の中身、無効の印、クリックの処理は変えられない。アプリの状態と動作を変える物で、見た目の調整ではないからである
 
-  | 種類 | 名前（部品に書くメソッドの名前と同じ。**提案、オーナーの確認待ち**） |
+  | 種類 | 名前（部品に書くメソッドの名前と同じ。大文字と小文字は区別しない。[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087574852)） |
   | --- | --- |
   | 余白とすき間 | `Padding`、`Margin`、`Gap` |
   | 大きさ | `Width`、`Height`、`MinWidth`、`MinHeight`、`MaxWidth`、`MaxHeight`、`WidthFraction`、`HeightFraction`、`FlexGrow`、`FlexShrink`、`FlexBasis` |
@@ -322,7 +322,7 @@ xylemui-devtools mcp
   | 文字 | `FontSize`、`FontWeight` |
 
   - `Direction` だけは、同じ名前のメソッドが無い。向きは `Row` と `Column` で決まるからである。一覧の貼れる形も、`Row` か `Column` で出す
-  - 値の書き方は、メソッドの引数と同じである（`Padding` に `12, 8`）。色は `#RRGGBB` か `#RRGGBBAA`、列挙は名前で書く。グラデーションは、今の値としては見せるが、試せるのは 1 つの色だけである（**提案、オーナーの確認待ち**）
+  - 値の書き方は、メソッドの引数と同じである（`Padding` に `12, 8`）。色は `#RRGGBB` か `#RRGGBBAA`、列挙は名前で書く。グラデーションは、今の値としては見せるが、試せるのは 1 つの色だけである（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087575143)）
   - 範囲と形は、部品に書く時と同じ検査で確かめる。合わない値は書かず、`bad_request` で理由を返す（作り手の選択）
 - **アプリが同じ値を書いた時（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087251155)）:** 試した値を見せ続ける。アプリの値は裏で新しくし、取り消すと、その最新の値に戻す。道具には両方の値を出す
   - アプリの値は、木の setter で別に持つ。`Padding` などは、今の `LayoutStyle` を読み、一部だけを変えて書き戻す（§3）。試した値を混ぜたまま読ませると、試した値がアプリの値として書かれてしまうので、書く側にはアプリの値を読ませる
