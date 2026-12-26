@@ -128,24 +128,30 @@ public sealed class AppFinderTests
         await using (new FakeApp(prefix, 200, "Todo"))
         await using (new FakeApp(prefix, 30, "Counter"))
         {
-            IReadOnlyList<AppInfo> apps = await Step.EndsAsync("the list of the two apps", ListAsync());
+            IReadOnlyList<AppInfo> apps = await Step.EndsAsync("the list of the two apps", ListAsync(pipes: 3));
 
             Assert.Equal([(30, "Counter"), (200, "Todo")], apps.Select(app => (app.Process, app.Name)));
             Assert.Equal(new AppWindow(1, "Main"), Assert.Single(apps[0].Windows));
         }
 
-        Assert.Empty(await Step.EndsAsync("the list without the apps", ListAsync()));
+        Assert.Empty(await Step.EndsAsync("the list without the apps", ListAsync(pipes: 1)));
 
-        async Task<IReadOnlyList<AppInfo>> ListAsync()
+        // A wait begins after a first attempt to connect, for each pipe at its own time; the silent one can have two, one after the other.
+        async Task<IReadOnlyList<AppInfo>> ListAsync(int pipes)
         {
             CancellationToken stop = TestContext.Current.CancellationToken;
+            int begun = clock.Begun;
             Task<IReadOnlyList<AppInfo>> list = finder.ListAsync(stop);
-            while (clock.Waiting > 1)
+            while (!list.IsCompleted)
             {
+                if (clock.Begun - begun >= pipes && clock.Waiting <= 1)
+                {
+                    clock.Pass();
+                }
+
                 await Task.Delay(1, stop);
             }
 
-            clock.Pass();
             return await list;
         }
     }
