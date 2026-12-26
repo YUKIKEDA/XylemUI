@@ -274,7 +274,7 @@ internal static unsafe class AtlasCost
             DrawMilliseconds = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         }
 
-        public void Present() => renderer.Present();
+        public PresentResult Present() => ((IRenderTarget)renderer).Present();
     }
 
     private sealed class NoScheduler : IFrameScheduler

@@ -2060,6 +2060,8 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
         public void Activate() => Requests.Add("activate");
 
+        public void SetEnabled(bool enabled) { }
+
         public void Announce(string message, AnnouncePriority priority) => Requests.Add($"announce {message} {priority}");
 
         public void RequestClose() => Requests.Add("close");

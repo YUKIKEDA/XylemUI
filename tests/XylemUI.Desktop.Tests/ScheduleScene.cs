@@ -26,6 +26,12 @@ internal sealed class ScheduleScene : IAsyncDisposable
 
     public List<AppointmentChange<string>> Changes { get; } = [];
 
+    // The slot or the appointment that has the focus.
+    public AccessibilityNodeInfo Focused =>
+        App.AccessibilityOf(
+            App.FindByRole(SemanticsRole.ListItem).Concat(App.FindByRole(SemanticsRole.GridCell)).First(e => e.Node == App.Tree.Focus.Focused)
+        );
+
     // An appointment from an hour to another of a day counted from Monday 2000-01-03, whose title is its key.
     public static Appointment<string> At(string key, double from, double to, int day = 0)
     {

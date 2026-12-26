@@ -871,6 +871,8 @@ internal static class ThemeFollowCost
 
         public void Activate() { }
 
+        public void SetEnabled(bool enabled) { }
+
         public void Announce(string message, AnnouncePriority priority) { }
 
         public void RequestClose() { }
@@ -928,7 +930,7 @@ internal static class ThemeFollowCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoPlatform : IPointerPlatform

@@ -123,10 +123,11 @@ internal sealed class HeadlessTarget(HeadlessRenderer? renderer) : IRenderTarget
     public bool DroppedLastCapture => renderer?.Target.DroppedLastCapture ?? false;
 
     /// <inheritdoc/>
-    public void Present()
+    public PresentResult Present()
     {
-        renderer?.Target.Present();
+        PresentResult result = renderer?.Target.Present() ?? PresentResult.Shown;
         Presents++;
+        return result;
     }
 
     /// <inheritdoc/>
