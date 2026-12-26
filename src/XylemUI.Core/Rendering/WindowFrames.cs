@@ -38,6 +38,9 @@ internal sealed partial class WindowFrames
     private readonly IFrameScheduler _scheduler;
     private readonly Action _runFrame;
 
+    // The present of a frame drawn, made once (RequestPresent).
+    private readonly Action _presentDrawn;
+
     // The frames that run now, of every window of the UI thread.
     private static int _running;
     private readonly TimeProvider _time;
@@ -80,6 +83,9 @@ internal sealed partial class WindowFrames
     private float _scale = 1;
     private TextRenderingParameters _textRendering;
     private bool _resizing;
+
+    // Whether a frame is drawn and not presented yet (design §2.11, "描いて出していないフレーム").
+    private bool _unpresented;
 
     // The color the text of the popups' roots starts from: the theme's (WindowSurface.SetForeground), black until it is told.
     private Color _popupText = RootText;
@@ -134,6 +140,7 @@ internal sealed partial class WindowFrames
         _time = time ?? TimeProvider.System;
         tree.Time = _time;
         _runFrame = RunFrame;
+        _presentDrawn = PresentDrawn;
         _building = _list;
         tree.FrameNeeded = RequestFrame;
     }
@@ -427,23 +434,59 @@ internal sealed partial class WindowFrames
         }
 
         // A frame the target could not hold (a GPU buffer over its limit) is not presented: the window keeps its last picture, and
-        // its animated images ask for no next frame, which would be dropped too (design §5.0.2, "インスタンスのバッファの上限").
-        // Only a frame that is shown is counted, so that the frame clock goes to its timer after one that other windows hid
-        // (design §2.11, "Present が返す状態"); a loss went to the recovery inside the target.
+        // its animated images ask for no next frame, which would be dropped too (design §5.0.2, "インスタンスのバッファの上限"). The
+        // frame is presented at once when the GPU has finished the one presented before; otherwise the scheduler presents it when
+        // the GPU has, handling the window's messages meanwhile (design §2.11, "待つ順").
         if (!_target.DroppedLastDraw)
         {
-            if (_target.Present() == PresentResult.Shown)
+            _unpresented = true;
+            nint gpuDone = _target.LastFrameDone ? 0 : _target.LastFrameDoneEvent;
+            if (gpuDone == 0)
             {
-                _scheduler.FramePresented();
-                PresentCount++;
+                PresentDrawn();
             }
-
-            // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").
-            _tree.CachedImages.FrameEnded();
+            else
+            {
+                _scheduler.RequestPresent(gpuDone, _presentDrawn);
+            }
         }
 
         // The hit regions changed: a pointer that did not move may be over other nodes now (design §7, "Pointer input").
         Input?.Rehit();
+    }
+
+    /// <summary>
+    /// Tells the frames that the frame drawn last will not be presented: the synchronous resize path waited for the GPU as long as
+    /// it may and gave up (design §2.11, "同期のリサイズ"). The next frame, which this asks for, builds and draws every list again.
+    /// </summary>
+    internal void PresentDropped()
+    {
+        _unpresented = false;
+        _tree.MarkRootsToBuild();
+        RequestFrame();
+    }
+
+    // The present of the frame drawn last, at once or when the GPU finished the frame before (the scheduler's RequestPresent). Only
+    // a frame that is shown is counted, so that the frame clock goes to its timer after one that was hidden by other windows
+    // (design §2.11, "Present が返す状態"); a loss went to the recovery inside the target.
+    private void PresentDrawn()
+    {
+        // A frame given up (PresentDropped), or one of a window that closed or lost its target since it was drawn.
+        if (!_unpresented || _closed || _targetLost)
+        {
+            _unpresented = false;
+            return;
+        }
+
+        _unpresented = false;
+        if (_target.Present() == PresentResult.Shown)
+        {
+            _scheduler.FramePresented();
+            PresentCount++;
+        }
+
+        // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").
+        _tree.CachedImages.FrameEnded();
     }
 
     /// <summary>
