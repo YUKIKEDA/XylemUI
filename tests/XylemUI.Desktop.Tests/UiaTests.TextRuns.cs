@@ -121,8 +121,8 @@ public sealed unsafe partial class UiaTests
     ///
     /// Steps:
     /// - On a thread of its own, the UIA client reads from each field's TextPattern: the boxes of the ranges of its first, seventh, and
-    ///   last characters; the boxes of the caret's range; the character at the middle of the last character's box; the number of boxes
-    ///   of the document. The UI thread runs the loop.
+    ///   last characters; the boxes of the caret's range, by the COM client, which keeps a box of no width; the character at the
+    ///   middle of the last character's box; the number of boxes of the document. The UI thread runs the loop.
     ///
     /// Expected:
     /// - Each character has one box, the one the field gives the input method for it, in the screen's pixels; the caret one of no width at
@@ -174,6 +174,7 @@ public sealed unsafe partial class UiaTests
             List<TextBoxes> read = ReadByUia(() =>
             {
                 AutomationElement root = AutomationElement.FromHandle((nint)hwnd);
+                using var com = new UiaComClient((nint)hwnd);
                 var seen = new List<TextBoxes>();
                 for (int i = 0; i < names.Length; i++)
                 {
@@ -203,14 +204,7 @@ public sealed unsafe partial class UiaTests
                         under = at.GetText(-1) + "@" + Before(text, at);
                     }
 
-                    seen.Add(
-                        new TextBoxes(
-                            characters,
-                            text.GetSelection()[0].GetBoundingRectangles(),
-                            under,
-                            text.DocumentRange.GetBoundingRectangles().Length
-                        )
-                    );
+                    seen.Add(new TextBoxes(characters, com.ReadSelectionBoxes(names[i]), under, text.DocumentRange.GetBoundingRectangles().Length));
                 }
 
                 return seen;
@@ -226,7 +220,9 @@ public sealed unsafe partial class UiaTests
                 }
 
                 System.Windows.Rect end = TextBox(window, fields[i], length, length);
-                AssertBox(new System.Windows.Rect(end.X, end.Y, 0, end.Height), Assert.Single(read[i].Caret));
+                double[] caret = read[i].Caret;
+                Assert.Equal(4, caret.Length);
+                AssertBox(new System.Windows.Rect(end.X, end.Y, 0, end.Height), new System.Windows.Rect(caret[0], caret[1], caret[2], caret[3]));
                 Assert.Equal($"{texts[i][^1]}@{length - 1}", read[i].UnderPoint);
             }
 
@@ -254,5 +250,5 @@ public sealed unsafe partial class UiaTests
 
     // What the client read of a field's text: the boxes of three characters and of the caret, the character under a point with its
     // place, and the number of boxes of the whole text.
-    private sealed record TextBoxes(System.Windows.Rect[][] Characters, System.Windows.Rect[] Caret, string? UnderPoint, int DocumentBoxes);
+    private sealed record TextBoxes(System.Windows.Rect[][] Characters, double[] Caret, string? UnderPoint, int DocumentBoxes);
 }
