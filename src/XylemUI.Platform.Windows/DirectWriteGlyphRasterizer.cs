@@ -45,7 +45,7 @@ namespace XylemUI.Platform.Windows;
 /// Direct2D drew a COLRv1 emoji in 4 ms and added 8.5 MB to the process (roadmap row T11).
 /// </para>
 /// </remarks>
-public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IDisposable
+public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IFontForgettingRasterizer, IDisposable
 {
     // The formats asked of TranslateColorGlyphRun: COLRv0 layers, and the outlines of the parts without color. DirectWrite gives a
     // layer as TRUETYPE | COLR (Windows 11 26300, Segoe UI Emoji), so the formats are read as flags, as GPUI reads them (line 954).
@@ -777,6 +777,20 @@ public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IDispo
         {
             Release(ref reference);
             Release(ref file);
+        }
+    }
+
+    /// <inheritdoc/>
+    void IFontForgettingRasterizer.Forget(IReadOnlyCollection<Font> fonts)
+    {
+        foreach (Font font in fonts)
+        {
+            if (_faces.Remove(font, out nint face))
+            {
+                _ = ((IDWriteFontFace3*)face)->Release();
+            }
+
+            _ = _colorFonts.Remove(font);
         }
     }
 

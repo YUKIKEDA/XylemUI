@@ -67,6 +67,12 @@ internal sealed partial class UiTree
     internal bool AnimatesImages { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets what measures the layout and the drawing of each node; <see langword="null"/> but while the developer tools ask
+    /// for it (design §12.6).
+    /// </summary>
+    internal NodeTimes? NodeTimes { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the parts that show today read it again at the next midnight with a timer;
     /// <see langword="true"/> unless a test's host turns it off, where such a part keeps no timer (design §13.1, "The date and time
     /// group", "Today").

@@ -827,6 +827,8 @@ public sealed unsafe partial class Win32Window : IDisposable
     [UnmanagedCallersOnly]
     private static LRESULT WindowProcedure(HWND hwnd, uint message, WPARAM wParam, LPARAM lParam)
     {
+        // DefWindowProc, whose loops wait for the user, is outside the run.
+        bool timed = UiWork.Begin(WorkKindOf(message));
         try
         {
             if (message == WmNcCreate)
@@ -851,9 +853,34 @@ public sealed unsafe partial class Win32Window : IDisposable
         {
             ErrorReporting.Report(exception, ExceptionSource.Window);
         }
+        finally
+        {
+            if (timed)
+            {
+                UiWork.End();
+            }
+        }
 
         return DefWindowProcW(hwnd, message, wParam, lParam);
     }
+
+    /// <summary>
+    /// Returns what a message brings, for the developer tools' times (design §12.6).
+    /// </summary>
+    /// <param name="message">The message.</param>
+    /// <returns>The kind; <see cref="WorkKind.Window"/> for all but the input and the requests of assistive technology.</returns>
+    internal static WorkKind WorkKindOf(uint message) =>
+        message switch
+        {
+            WM.WM_GETOBJECT or WmAccessKitAction => WorkKind.Accessibility,
+            WM.WM_CHAR => WorkKind.Text,
+            >= WM.WM_KEYFIRST and <= WM.WM_KEYLAST => WorkKind.Key,
+            >= WM.WM_NCMOUSEMOVE and <= WM.WM_NCXBUTTONDBLCLK => WorkKind.Pointer,
+            >= WM.WM_MOUSEFIRST and <= WM.WM_MOUSELAST => WorkKind.Pointer,
+            >= WM.WM_NCPOINTERUPDATE and <= WM.WM_POINTERROUTEDRELEASED => WorkKind.Pointer,
+            WM.WM_NCHITTEST or WM.WM_SETCURSOR or WM.WM_CAPTURECHANGED or WM.WM_MOUSELEAVE or WM.WM_NCMOUSELEAVE => WorkKind.Pointer,
+            _ => WorkKind.Window,
+        };
 
     // Returns whether the message was handled; a handled message returns result, 0 unless the handler sets another. A handler that
     // answers 0 does not set it: result comes in as 0, and only WM_GETOBJECT's handler sets it before, to 0 when it does not handle

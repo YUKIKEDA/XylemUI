@@ -136,6 +136,7 @@ internal sealed unsafe class Win32SessionWindow : IDisposable
     [UnmanagedCallersOnly]
     private static LRESULT Procedure(HWND hwnd, uint message, WPARAM wParam, LPARAM lParam)
     {
+        bool timed = UiWork.Begin(WorkKind.Window);
         try
         {
             if (_current is { } window && window.Hwnd == hwnd && HandleMessage(message, wParam, lParam, out LRESULT result))
@@ -146,6 +147,13 @@ internal sealed unsafe class Win32SessionWindow : IDisposable
         catch (Exception exception)
         {
             ErrorReporting.Report(exception, ExceptionSource.Window);
+        }
+        finally
+        {
+            if (timed)
+            {
+                UiWork.End();
+            }
         }
 
         return DefWindowProcW(hwnd, message, wParam, lParam);
