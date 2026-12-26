@@ -87,7 +87,7 @@ public static partial class Fluent
     // The content and the close button in a row on the popover's surface, with the teaching popover's corners, padding, and width.
     private static Element TeachingTipSurface(IReadOnlySignal<FluentTheme> theme, TeachingTipParts parts)
     {
-        Element content = ThemeLayout.Grow(Elements.Box(parts.Content));
+        Element content = Elements.Box(parts.Content).FlexGrow(1).MinWidth(0);
         Element row = parts.CloseButton is { } close
             ? Elements.Row(content, Elements.Box(DressCloseButton(theme, close)).Padding(8, 0, 0, 0))
             : Elements.Row(content);
