@@ -1,0 +1,321 @@
+namespace XylemUI.Primitives;
+
+/// <summary>
+/// The rows of a schedule's timeline and the places of the appointments in them (design §13.1, "予定表のタイムライン"): the row of the
+/// appointments given to nobody, the resources in no group, and the groups. It is made when the appointments, the resources, the
+/// days, or the folded groups change; a change of the width does not change it.
+/// </summary>
+/// <typeparam name="TKey">The type of an appointment's key.</typeparam>
+internal sealed class ScheduleTimelineLayout<TKey>
+    where TKey : notnull
+{
+    private ScheduleTimelineLayout(ScheduleTimelineRow<TKey>[] rows) => Rows = rows;
+
+    /// <summary>
+    /// Gets the rows, from the top.
+    /// </summary>
+    public ScheduleTimelineRow<TKey>[] Rows { get; }
+
+    /// <summary>
+    /// Makes the rows and places the appointments.
+    /// </summary>
+    /// <param name="appointments">The appointments; one with no part in the days shown is left out.</param>
+    /// <param name="resources">The resources, in the order of their rows; <see langword="null"/> puts every appointment in one row.</param>
+    /// <param name="axis">The days shown.</param>
+    /// <param name="collapsed">The names of the folded groups; one that no resource has is no mistake.</param>
+    /// <param name="maxStack">The most lines of appointments in a row, at least 1; <see langword="null"/> for no limit.</param>
+    /// <returns>The layout.</returns>
+    /// <exception cref="ArgumentException">Two appointments or two resources have one key, or an appointment ends before it
+    /// starts.</exception>
+    public static ScheduleTimelineLayout<TKey> Create(
+        IReadOnlyList<Appointment<TKey>> appointments,
+        IReadOnlyList<ScheduleResource>? resources,
+        ScheduleTimelineAxis axis,
+        IReadOnlySet<string> collapsed,
+        int? maxStack
+    )
+    {
+        ScheduleTimelineItem<TKey>[] placed = Place(appointments, axis);
+        if (resources is null)
+        {
+            var every = new List<int>(placed.Length);
+            for (int i = 0; i < placed.Length; i++)
+            {
+                every.Add(i);
+            }
+
+            return new ScheduleTimelineLayout<TKey>([RowOf(ScheduleTimelineRowKind.All, null, -1, placed, every, maxStack)]);
+        }
+
+        List<int>[] given = Give(placed, resources, out List<int> unassigned);
+        var rows = new List<ScheduleTimelineRow<TKey>>(resources.Count + 1);
+        if (unassigned.Count > 0)
+        {
+            rows.Add(RowOf(ScheduleTimelineRowKind.Unassigned, null, -1, placed, unassigned, maxStack));
+        }
+
+        // The groups in the order they first come in, after the rows in none.
+        var names = new List<string>();
+        var groups = new Dictionary<string, List<int>>();
+        for (int i = 0; i < resources.Count; i++)
+        {
+            if (resources[i].Group is not { } name)
+            {
+                rows.Add(RowOf(ScheduleTimelineRowKind.Resource, resources[i], -1, placed, given[i], maxStack));
+                continue;
+            }
+
+            if (!groups.TryGetValue(name, out List<int>? members))
+            {
+                members = [];
+                groups.Add(name, members);
+                names.Add(name);
+            }
+
+            members.Add(i);
+        }
+
+        foreach (string name in names)
+        {
+            List<int> members = groups[name];
+            bool folded = collapsed.Contains(name);
+            int heading = rows.Count;
+            rows.Add(HeadingOf(name, members, folded, placed, given));
+            if (folded)
+            {
+                continue;
+            }
+
+            foreach (int member in members)
+            {
+                rows.Add(RowOf(ScheduleTimelineRowKind.Resource, resources[member], heading, placed, given[member], maxStack));
+            }
+        }
+
+        return new ScheduleTimelineLayout<TKey>([.. rows]);
+    }
+
+    /// <summary>
+    /// Returns the height of a row, which the list of the rows takes without measuring it.
+    /// </summary>
+    /// <param name="row">The index of the row.</param>
+    /// <param name="lane">The height of a line, with the gap under it.</param>
+    /// <param name="padding">The space over the first line and under the last.</param>
+    /// <returns>The height.</returns>
+    public float HeightOf(int row, float lane, float padding) => (Rows[row].Lanes * lane) + (2 * padding);
+
+    // The appointments with a part in the days shown, in the order they take their lines: the all-day ones, then by the earlier start,
+    // then the longer, then the app's order. A row's appointments are in that order too, so that no row sorts its own.
+    private static ScheduleTimelineItem<TKey>[] Place(IReadOnlyList<Appointment<TKey>> appointments, ScheduleTimelineAxis axis)
+    {
+        var keys = new HashSet<TKey>(appointments.Count);
+        var placed = new List<ScheduleTimelineItem<TKey>>(appointments.Count);
+        foreach (Appointment<TKey> appointment in appointments)
+        {
+            ScheduleLayout<TKey>.Check(appointment, keys);
+            if (axis.TryPlace(appointment, out ScheduleTimelineSpan span))
+            {
+                // The app's order until the appointment has a line, as the sort is not stable.
+                placed.Add(new ScheduleTimelineItem<TKey>(appointment, span, placed.Count));
+            }
+        }
+
+        placed.Sort(
+            static (x, y) =>
+            {
+                int order = y.Appointment.AllDay.CompareTo(x.Appointment.AllDay);
+                order = order != 0 ? order : x.Span.Start.CompareTo(y.Span.Start);
+                order = order != 0 ? order : y.Span.End.CompareTo(x.Span.End);
+                return order != 0 ? order : x.Lane.CompareTo(y.Lane);
+            }
+        );
+        return [.. placed];
+    }
+
+    // The appointments of each resource, and those that name none there is.
+    private static List<int>[] Give(ScheduleTimelineItem<TKey>[] placed, IReadOnlyList<ScheduleResource> resources, out List<int> unassigned)
+    {
+        var rows = new Dictionary<string, int>(resources.Count);
+        var given = new List<int>[resources.Count];
+        for (int i = 0; i < given.Length; i++)
+        {
+            given[i] = [];
+            if (!rows.TryAdd(resources[i].Key, i))
+            {
+                throw new ArgumentException($"Two resources of a schedule have the key {resources[i].Key}.");
+            }
+        }
+
+        unassigned = [];
+        for (int i = 0; i < placed.Length; i++)
+        {
+            bool found = false;
+            foreach (string key in placed[i].Appointment.Resources)
+            {
+                // A key named twice puts the appointment in the row once: it is the last one there then.
+                if (rows.TryGetValue(key, out int row))
+                {
+                    found = true;
+                    if (given[row].Count == 0 || given[row][^1] != i)
+                    {
+                        given[row].Add(i);
+                    }
+                }
+            }
+
+            if (!found)
+            {
+                unassigned.Add(i);
+            }
+        }
+
+        return given;
+    }
+
+    // Puts each appointment on the first line that is free at its start. The all-day ones have the top lines to themselves, whatever part
+    // of the days shows, so that they stay in their place as the timeline scrolls.
+    private static ScheduleTimelineRow<TKey> RowOf(
+        ScheduleTimelineRowKind kind,
+        ScheduleResource? resource,
+        int heading,
+        ScheduleTimelineItem<TKey>[] placed,
+        List<int> members,
+        int? maxStack
+    )
+    {
+        int most = maxStack ?? int.MaxValue;
+        var ends = new List<float>();
+        var items = new List<ScheduleTimelineItem<TKey>>(members.Count);
+        var over = new List<ScheduleTimelineItem<TKey>>();
+        int top = 0;
+        bool timed = false;
+        foreach (int member in members)
+        {
+            ScheduleTimelineItem<TKey> item = placed[member];
+            if (!item.Appointment.AllDay && !timed)
+            {
+                timed = true;
+                top = ends.Count;
+            }
+
+            int lane = top;
+            while (lane < ends.Count && ends[lane] > item.Span.Start)
+            {
+                lane++;
+            }
+
+            if (lane >= most)
+            {
+                over.Add(item);
+                continue;
+            }
+
+            if (lane == ends.Count)
+            {
+                ends.Add(0);
+            }
+
+            ends[lane] = item.Span.End;
+            items.Add(item with { Lane = lane });
+        }
+
+        ScheduleTimelineMore<TKey>[] more = Chains(over);
+        return new ScheduleTimelineRow<TKey>
+        {
+            Kind = kind,
+            Resource = resource,
+            Heading = heading,
+            Appointments = members.Count,
+            Items = [.. items],
+            More = more,
+            Lanes = Math.Max(1, ends.Count + (more.Length > 0 ? 1 : 0)),
+        };
+    }
+
+    // The heading of a group: how much is in it, and, when it is folded, the times something is.
+    private static ScheduleTimelineRow<TKey> HeadingOf(
+        string name,
+        List<int> members,
+        bool folded,
+        ScheduleTimelineItem<TKey>[] placed,
+        List<int>[] given
+    )
+    {
+        var all = new HashSet<int>();
+        foreach (int member in members)
+        {
+            all.UnionWith(given[member]);
+        }
+
+        return new ScheduleTimelineRow<TKey>
+        {
+            Kind = ScheduleTimelineRowKind.Group,
+            Group = name,
+            Resources = members.Count,
+            IsCollapsed = folded,
+            Appointments = all.Count,
+            Busy = folded ? Join(all, placed) : [],
+        };
+    }
+
+    // The times that at least one of the appointments covers, joined where they overlap or touch.
+    private static ScheduleTimelineSpan[] Join(HashSet<int> members, ScheduleTimelineItem<TKey>[] placed)
+    {
+        var spans = new List<ScheduleTimelineSpan>(members.Count);
+        foreach (int member in members)
+        {
+            spans.Add(placed[member].Span);
+        }
+
+        spans.Sort(static (x, y) => x.Start.CompareTo(y.Start));
+        int count = 0;
+        for (int i = 0; i < spans.Count; i++)
+        {
+            ScheduleTimelineSpan span = spans[i];
+
+            // The joined spans take the places of those read already.
+            if (count > 0 && span.Start <= spans[count - 1].End)
+            {
+                spans[count - 1] = spans[count - 1] with { End = Math.Max(spans[count - 1].End, span.End) };
+                continue;
+            }
+
+            spans[count++] = new ScheduleTimelineSpan(span.Start, span.End, false, false);
+        }
+
+        return [.. spans[..count]];
+    }
+
+    // The appointments over the limit, those that overlap in a chain together.
+    private static ScheduleTimelineMore<TKey>[] Chains(List<ScheduleTimelineItem<TKey>> over)
+    {
+        if (over.Count == 0)
+        {
+            return [];
+        }
+
+        // By the start alone: an all-day one stands with the others of its day here.
+        ScheduleTimelineItem<TKey>[] ordered = [.. over.OrderBy(static item => item.Span.Start)];
+        var chains = new List<ScheduleTimelineMore<TKey>>();
+        int first = 0;
+        float end = ordered[0].Span.End;
+        for (int i = 1; i <= ordered.Length; i++)
+        {
+            if (i < ordered.Length && ordered[i].Span.Start < end)
+            {
+                end = Math.Max(end, ordered[i].Span.End);
+                continue;
+            }
+
+            chains.Add(
+                new ScheduleTimelineMore<TKey>(ordered[first].Span.Start, end, [.. ordered[first..i].Select(static item => item.Appointment)])
+            );
+            if (i < ordered.Length)
+            {
+                (first, end) = (i, ordered[i].Span.End);
+            }
+        }
+
+        return [.. chains];
+    }
+}

@@ -31,6 +31,12 @@ public sealed record Appointment<TKey>(TKey Key, string Title, DateTime Start, D
     /// </summary>
     public bool Repeats { get; init; }
 
+    /// <summary>
+    /// Gets the <see cref="ScheduleResource.Key"/> of each resource whose row a timeline shows the appointment in; none, the default,
+    /// shows it in the row of the appointments given to nobody. The other views do not read it.
+    /// </summary>
+    public IReadOnlyList<string> Resources { get; init; } = [];
+
     /// <inheritdoc/>
     public override string ToString()
     {
