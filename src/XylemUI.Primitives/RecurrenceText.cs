@@ -16,6 +16,7 @@ public static partial class Primitive
     /// <param name="locale">The locale of the names of the months and of the end's date.</param>
     /// <returns>The sentence.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The rule's fields do not name one day, as <see cref="RecurrenceRule"/> says.</exception>
     public static string RecurrenceText(RecurrenceRule rule, PrimitiveStrings strings, LocaleData locale)
     {
         ArgumentNullException.ThrowIfNull(rule);
@@ -26,6 +27,7 @@ public static partial class Primitive
             return strings.RecurrenceOtherText;
         }
 
+        rule.CheckFields();
         string text = rule.Frequency switch
         {
             RecurrenceFrequency.Daily => strings.RecurrenceDailyText(rule.Interval),
@@ -43,6 +45,32 @@ public static partial class Primitive
             ),
             _ => text,
         };
+    }
+
+    /// <summary>
+    /// Returns the locale's days that are not its weekend.
+    /// </summary>
+    /// <param name="locale">The locale.</param>
+    /// <returns>The days, from Sunday on.</returns>
+    internal static DayOfWeek[] WeekdaysOf(LocaleData locale) => [.. Enum.GetValues<DayOfWeek>().Where(day => !IsWeekend(day, locale))];
+
+    /// <summary>
+    /// Returns whether the days are exactly the locale's days that are not its weekend.
+    /// </summary>
+    /// <param name="days">The days.</param>
+    /// <param name="locale">The locale.</param>
+    /// <returns><see langword="true"/> when they are.</returns>
+    internal static bool IsWeekdays(IReadOnlyList<DayOfWeek> days, LocaleData locale)
+    {
+        for (DayOfWeek day = DayOfWeek.Sunday; day <= DayOfWeek.Saturday; day++)
+        {
+            if (days.Contains(day) == IsWeekend(day, locale))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // A weekly rule: its weekdays, or "every weekday" when they are the locale's days that are not its weekend.
@@ -123,20 +151,6 @@ public static partial class Primitive
                     .ToString()
             ),
         };
-    }
-
-    // Whether the days are exactly the locale's days that are not its weekend.
-    private static bool IsWeekdays(IReadOnlyList<DayOfWeek> days, LocaleData locale)
-    {
-        for (DayOfWeek day = DayOfWeek.Sunday; day <= DayOfWeek.Saturday; day++)
-        {
-            if (days.Contains(day) == IsWeekend(day, locale))
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     // The case of a weekday in the strings.
