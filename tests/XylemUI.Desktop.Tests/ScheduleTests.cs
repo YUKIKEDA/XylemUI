@@ -119,6 +119,46 @@ public sealed class ScheduleTests
     }
 
     /// <summary>
+    /// The hours open at the time the app gives, scroll under the heads and the all-day row, which stay, and keep their place when
+    /// the days move.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The week of Monday 2000-01-03, opened at 8:00, with a, 9:00 to 10:00 on that Monday, and b at the same time a week later.
+    ///
+    /// Steps:
+    /// - Read how far a is under the all-day row; turn the wheel by 24 down over the hours and read it again, with the places of the
+    ///   heads and of the all-day row before and after; show the week after and read b.
+    ///
+    /// Expected:
+    /// - 48, an hour; 24, with the heads and the all-day row where they were; 24.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Hours_OpenAtTheInitialTime_AndStayWhenTheDaysMove()
+    {
+        Signal<DateOnly> date = Signal.Create(Monday);
+        var options = new ScheduleOptions<string> { Date = date, InitialTime = new TimeOnly(8, 0) };
+        await using Scene scene = await Scene.StartAsync([At("a", 9, 10), At("b", 9, 10, day: 7)], options);
+        float Head() => scene.App.AccessibilityOf(scene.App.FindByRole(SemanticsRole.ColumnHeader)[0]).Bounds.Y;
+        Rect AllDays() => scene.App.AccessibilityOf(scene.App.FindByRole(SemanticsRole.List, "All day")[0]).Bounds;
+        float Under(string title) => scene.BoxOf(title).Y - AllDays().Y - AllDays().Height;
+
+        (float opened, float head, float allDay) = (Under("a"), Head(), AllDays().Y);
+        scene.Wheel(400, 300, 24);
+        _ = scene.App.PumpAndSettle();
+        (float scrolled, float headAfter, float allDayAfter) = (Under("a"), Head(), AllDays().Y);
+        date.Set(Monday.AddDays(7));
+        _ = scene.App.PumpAndSettle();
+        float moved = Under("b");
+
+        Assert.Equal(48, opened, 0.01f);
+        Assert.Equal(24, scrolled, 0.01f);
+        Assert.Equal((head, allDay), (headAfter, allDayAfter));
+        Assert.Equal(scrolled, moved, 0.01f);
+    }
+
+    /// <summary>
     /// The content an app gives fills the appointment's box.
     /// </summary>
     /// <remarks>
@@ -459,6 +499,101 @@ public sealed class ScheduleTests
         Assert.Equal(48, hour - start, 0.5f);
         Assert.Equal((false, true), (next[0].EndsWith("Today", StringComparison.Ordinal), next[1].EndsWith("Today", StringComparison.Ordinal)));
         Assert.Equal(0, scene.App.Time.PendingTimers);
+    }
+
+    /// <summary>
+    /// The line of now is drawn on today alone, and not where the app turns it off; where it is not drawn, the clock waits for the
+    /// next midnight and not for the next minute.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The headless window's today timer on, at Saturday 2000-01-01 0:00. Three schedules, one after another: 2 days from today, 2
+    ///   days from today with ShowNow false, and 2 days from Monday 2000-01-03.
+    ///
+    /// Steps:
+    /// - Read which columns show the line, and how long the clock waits.
+    ///
+    /// Expected:
+    /// - The first column alone, and a minute; no column, and 24 hours; no column, and 24 hours.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Now_IsOnTodayAlone_AndCanBeOff()
+    {
+        static async Task<(bool, bool, TimeSpan?)> ReadAsync(ScheduleOptions<string> options)
+        {
+            List<Element> lines = [];
+            var dress = new ScheduleDress(
+                (node, part) =>
+                {
+                    if (part == SchedulePart.Now)
+                    {
+                        lines.Add(node);
+                    }
+                }
+            );
+            Signal<bool> shown = Signal.Create(true);
+            options = options with { View = Signal.Create(ScheduleView.Days(2)) };
+            await using Scene scene = await Scene.StartAsync(
+                () => Show(shown, () => Sized(Schedule(static _ => [], options, dress))),
+                todayTimer: true
+            );
+            Assert.Equal(2, lines.Count);
+            bool Drawn(int day) => scene.App.Tree.Nodes.GetRef(lines[day].Node).Input?.Invisible != true;
+            (bool, bool, TimeSpan?) read = (Drawn(0), Drawn(1), scene.App.Time.UntilNextTimer());
+            shown.Set(false);
+            return read;
+        }
+
+        Assert.Equal((true, false, TimeSpan.FromMinutes(1)), await ReadAsync(new ScheduleOptions<string>()));
+        Assert.Equal((false, false, TimeSpan.FromDays(1)), await ReadAsync(new ScheduleOptions<string> { ShowNow = false }));
+        Assert.Equal((false, false, TimeSpan.FromDays(1)), await ReadAsync(At(Monday)));
+    }
+
+    /// <summary>
+    /// A window that becomes active reads the time again, for the time zone may have moved while it was not.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The headless window's today timer on, at Saturday 2000-01-01 0:00 UTC, with a schedule of 2 days; the window's time provider
+    ///   then replaced by one on the same clock in a time zone of UTC+5.
+    ///
+    /// Steps:
+    /// - Read the line's place; make the window inactive, then active; read it again.
+    ///
+    /// Expected:
+    /// - 0 and 5 hours down the first day's column.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Now_IsReadAgain_WhenTheWindowBecomesActive()
+    {
+        Signal<bool> shown = Signal.Create(true);
+        List<Element> lines = [];
+        var dress = new ScheduleDress(
+            (node, part) =>
+            {
+                if (part == SchedulePart.Now)
+                {
+                    lines.Add(node);
+                }
+            }
+        );
+        var options = new ScheduleOptions<string> { View = Signal.Create(ScheduleView.Days(2)) };
+        await using Scene scene = await Scene.StartAsync(() => Show(shown, () => Sized(Schedule(static _ => [], options, dress))), todayTimer: true);
+        scene.App.Tree.Time = new ZonedTime(scene.App.Time, TimeZoneInfo.CreateCustomTimeZone("Test", TimeSpan.FromHours(5), "Test", "Test"));
+        float Hours() => scene.App.Tree.DrawnRectOf(lines[0].Node).Y / 48;
+
+        scene.App.Pump(TimeSpan.Zero);
+        float before = Hours();
+        scene.App.SetActive(false);
+        scene.App.Pump(TimeSpan.Zero);
+        scene.App.SetActive(true);
+        scene.App.Pump(TimeSpan.Zero);
+        float after = Hours();
+        shown.Set(false);
+
+        Assert.Equal(5, after - before, 0.01f);
     }
 
     /// <summary>

@@ -15,9 +15,11 @@ namespace XylemUI.E2E;
 // (it is shown and hidden), the frame that shows the week after and before, each with as many appointments, and the frame of a wheel
 // of 48 over the hours. Each is timed in four stages, as the scene calendar does: the input, the materialization and the layout
 // pass, the accessibility tree's update (with --a11y-tree, the tree alone, handed to no adapter), and the rest of the frame, with
-// the most bytes each stage allocates. With --month, the month of January 2000 with N appointments over its 42 days (row SC3): the
-// frame that makes it, the frame that shows February or January again, and the frame of a height that leaves room for a line less or
-// more. A step that asked for no appointments, or did not move the hours, throws.
+// the most bytes each stage allocates. Of the longest frame, its number, its stages, the collections during it, and the cycles its
+// thread ran are written beside the median frame's cycles: a frame that was only kept waiting has no more cycles. With --month, the
+// month of January 2000 with N appointments over its 42 days (row SC3): the frame that makes it, the frame that shows February or
+// January again, and the frame of a height that leaves room for a line less or more. A step that asked for no appointments, or did
+// not move the hours, throws.
 internal static class ScheduleCost
 {
     private static readonly DateOnly Sunday = new(2000, 1, 2);
@@ -54,8 +56,16 @@ internal static class ScheduleCost
         long InputBytes,
         long LayoutBytes,
         long A11yBytes,
-        long DrawBytes
+        long DrawBytes,
+        ulong Cycles,
+        int Collections
     );
+
+    // The cycles the calling thread has run, without the time it waited for a processor.
+    private static ulong Cycles() =>
+        ThreadCycleTime.Query(-2, out ulong cycles)
+            ? cycles
+            : throw new InvalidOperationException("QueryThreadCycleTime did not return the thread's cycles.");
 
     private sealed class ScheduleScene : IDisposable
     {
@@ -256,6 +266,15 @@ internal static class ScheduleCost
             report.Number(prefix + "draw_stage_us_p50", Median(static s => s.DrawUs));
             report.Number(prefix + "frame_us_p50", Median(Whole));
             report.Number(prefix + "frame_us_max", stages.Max(Whole));
+            report.Number(prefix + "frame_cycles_p50", Median(static s => s.Cycles));
+            int slowest = Array.IndexOf(stages, stages.MaxBy(Whole));
+            report.Number(prefix + "slowest_number", slowest);
+            report.Number(prefix + "slowest_input_us", stages[slowest].InputUs);
+            report.Number(prefix + "slowest_layout_us", stages[slowest].LayoutUs);
+            report.Number(prefix + "slowest_a11y_us", stages[slowest].A11yUs);
+            report.Number(prefix + "slowest_draw_stage_us", stages[slowest].DrawUs);
+            report.Number(prefix + "slowest_cycles", stages[slowest].Cycles);
+            report.Number(prefix + "slowest_collections", stages[slowest].Collections);
             report.Number(prefix + "input_bytes_max", stages.Max(static s => s.InputBytes));
             report.Number(prefix + "layout_bytes_max", stages.Max(static s => s.LayoutBytes));
             report.Number(prefix + "a11y_bytes_max", stages.Max(static s => s.A11yBytes));
@@ -264,6 +283,8 @@ internal static class ScheduleCost
 
         private Stage Time(Action input)
         {
+            int collections = GC.CollectionCount(0);
+            ulong cycles = Cycles();
             long bytes0 = GC.GetAllocatedBytesForCurrentThread();
             long start = Stopwatch.GetTimestamp();
             input();
@@ -302,6 +323,7 @@ internal static class ScheduleCost
             _frames.RunFrame();
             long drawn = Stopwatch.GetTimestamp();
             long bytes4 = GC.GetAllocatedBytesForCurrentThread();
+            cycles = Cycles() - cycles;
             return new Stage(
                 Stopwatch.GetElapsedTime(start, read).TotalMicroseconds,
                 Stopwatch.GetElapsedTime(read, laidOut).TotalMicroseconds,
@@ -310,7 +332,9 @@ internal static class ScheduleCost
                 bytes1 - bytes0,
                 bytes2 - bytes1,
                 bytes3 - bytes2,
-                bytes4 - bytes3
+                bytes4 - bytes3,
+                cycles,
+                GC.CollectionCount(0) - collections
             );
         }
     }
