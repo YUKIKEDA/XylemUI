@@ -313,51 +313,51 @@ public sealed class StackTests
     /// The child shown fills the stack's height where the stack has one, so that a list in it scrolls; a child that waits is as tall;
     /// where the stack has no height, it is as tall as the child (design §13.1, "Stack"; the owner's decision in Issue #2003).
     /// </summary>
-    /// <param name="height">The height of the column the stack fills; 0 for none.</param>
+    /// <param name="height">The height; 0 for none.</param>
+    /// <param name="own">Whether the stack has the height itself, in a column that has none; else the column has it.</param>
     /// <param name="expected">The height of the list shown, and that of the one waiting.</param>
     /// <param name="scrolls">How far the list scrolls.</param>
     /// <remarks>
     /// Preconditions:
-    /// - A column of 100 wide, 300 high or as tall as its content, with a stack that grows in it. Two children, each a list of 100
-    ///   rows of 20 with no size of its own; a fade of 100 ms.
+    /// - A column of 100 wide with a stack that grows in it: the column is 300 high, the stack is, or neither has a height. Two
+    ///   children, each a list of 100 rows of 20 with no size of its own; a fade of 100 ms.
     ///
     /// Steps:
     /// - Read the first list's size and how far it scrolls. Select the second; 3 frames of 1/60 s; read the waiting list's size.
     ///   Settle; read the second list's size.
     ///
     /// Expected:
-    /// - 100 x 300 at each step, scrolling 1,700, in the column of 300. 100 x 2,000, scrolling 0, in the other.
+    /// - 100 x 300 at each step, scrolling 1,700, with either height. 100 x 2,000, scrolling 0, with none.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiTheory]
-    [InlineData(300, 300, 1_700)]
-    [InlineData(0, 2_000, 0)]
-    public async Task Child_FillsTheStacksHeight_WhereItHasOne(float height, float expected, float scrolls)
+    [InlineData(300, false, 300, 1_700)]
+    [InlineData(300, true, 300, 1_700)]
+    [InlineData(0, false, 2_000, 0)]
+    public async Task Child_FillsTheStacksHeight_WhereItHasOne(float height, bool own, float expected, float scrolls)
     {
         Signal<string> selected = Signal.Create("a");
         var lists = new Dictionary<string, Element>();
         IReadOnlySignal<IReadOnlyList<int>> rows = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 100)]);
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
         {
-            Element column = Column(
-                    Stack(
-                            Signal.Create<IReadOnlyList<string>>(["a", "b"]),
-                            static s => s,
-                            selected,
-                            item =>
-                                lists[item.Get()] = ListBox(
-                                    rows,
-                                    static i => i,
-                                    new SelectionModel<int>(SelectionMode.Single),
-                                    static _ => Box().Height(20)
-                                ),
-                            new StackOptions { Motion = ShowMotion.Fade(TimeSpan.FromMilliseconds(100), Curve.Linear) }
-                        )
-                        .FlexGrow(1)
-                        .MinHeight(0)
+            Element stack = Stack(
+                    Signal.Create<IReadOnlyList<string>>(["a", "b"]),
+                    static s => s,
+                    selected,
+                    item =>
+                        lists[item.Get()] = ListBox(rows, static i => i, new SelectionModel<int>(SelectionMode.Single), static _ => Box().Height(20)),
+                    new StackOptions { Motion = ShowMotion.Fade(TimeSpan.FromMilliseconds(100), Curve.Linear) }
                 )
-                .Width(100);
-            return Row(height > 0 ? column.Height(height) : column).AlignItems(AlignItems.Start);
+                .FlexGrow(1)
+                .MinHeight(0);
+            Element column = Column(stack).Width(100);
+            if (height > 0)
+            {
+                _ = (own ? stack : column).Height(height);
+            }
+
+            return Row(column).AlignItems(AlignItems.Start);
         });
         _ = app.PumpAndSettle();
         Size SizeOf(string key) => app.Tree.GetRect(lists[key].Node) is var rect ? new Size(rect.Width, rect.Height) : default;
