@@ -218,6 +218,39 @@ public sealed class DevToolsStylesTests
     }
 
     /// <summary>
+    /// JustifyItems, which a row does not take, places the children of a box, and goes back.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box 100 wide with a child 10 wide.
+    ///
+    /// Steps:
+    /// - Try JustifyItems at the end; take it away.
+    ///
+    /// Expected:
+    /// - The child starts at 90, then at 0; the call is the method's.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task JustifyItems_PlacesTheChildrenOfABox()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(Box(Box().Width(10).Height(10).TestId("child")).Width(100).Height(20).TestId("box"))
+        );
+        using var tools = new Tools(app);
+        await using PipeClient client = await tools.ConnectAsync();
+        var child = app.Find("child").Node;
+
+        _ = await SetAsync(app, client, NodeWriter.IdOf(app.Find("box").Node), "JustifyItems", "End");
+        JsonElement change = (await ResultAsync(client, """{"id":3,"command":"style_changes"}""")).GetProperty("changes")[0];
+
+        Assert.Equal(".JustifyItems(AlignItems.End)", change.GetProperty("values")[0].GetProperty("code").GetString());
+        Assert.Equal(90, app.Core.Tree.WindowBoxOf(child).X);
+        _ = await Tools.AskAsync(app, client, """{"id":4,"command":"unset_style"}""");
+        Assert.Equal(0, app.Core.Tree.WindowBoxOf(child).X);
+    }
+
+    /// <summary>
     /// The app's write of one value does not take a value tried beside it for the app's own.
     /// </summary>
     /// <remarks>
