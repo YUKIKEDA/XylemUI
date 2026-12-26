@@ -1625,9 +1625,9 @@ internal sealed partial class WindowFrames
 
     // A pseudo-state's ring just inside the border (design §13.1, "The two remaining parts of focus-visible"): the ring of the
     // strongest state that sets one, in the order the looks lie over each other, as a border of the ring's width around the padding
-    // box, rounded by the inner radii (the outer ones less the border, as the clip of the children); a ring with an inset lies that far
-    // further in on every side, its radii less the inset (Issue #1800, after WinUI's FocusVisualMargin, FocusRectManager.cpp lines 68 to
-    // 89). It is drawn inside the box the layout gave, so it changes no layout (§11.6, Invariant 14).
+    // box, rounded by the inner radii (the outer ones less the border, as the clip of the children); a ring with insets lies that far
+    // further in on each side, each corner less the smaller inset of its two sides (Issue #1800, after WinUI's FocusVisualMargin,
+    // FocusRectManager.cpp lines 68 to 89, whose margin is the same on every side). It is drawn inside the box the layout gave, so it changes no layout (§11.6, Invariant 14).
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void DrawInnerRing(NodeHandle handle, Rect box)
     {
@@ -1666,18 +1666,20 @@ internal sealed partial class WindowFrames
 
         Edges border = node.Layout.Border;
         CornerRadii outer = node.Visual.DrawnRadii;
-        float i = Math.Max(0, inside.Inset);
-        float width = Math.Max(0, box.Width - border.Left - border.Right - (2 * i));
+        float i = inside.Inset;
+        float insetLeft = inside.InsetLeft ?? i;
+        float insetRight = inside.InsetRight ?? i;
+        float width = Math.Max(0, box.Width - border.Left - border.Right - insetLeft - insetRight);
         float height = Math.Max(0, box.Height - border.Top - border.Bottom - (2 * i));
         var inner = new CornerRadii(
-            Math.Max(0, outer.TopLeft - Math.Max(border.Left, border.Top) - i),
-            Math.Max(0, outer.TopRight - Math.Max(border.Right, border.Top) - i),
-            Math.Max(0, outer.BottomRight - Math.Max(border.Right, border.Bottom) - i),
-            Math.Max(0, outer.BottomLeft - Math.Max(border.Left, border.Bottom) - i)
+            Math.Max(0, outer.TopLeft - Math.Max(border.Left, border.Top) - Math.Min(insetLeft, i)),
+            Math.Max(0, outer.TopRight - Math.Max(border.Right, border.Top) - Math.Min(insetRight, i)),
+            Math.Max(0, outer.BottomRight - Math.Max(border.Right, border.Bottom) - Math.Min(insetRight, i)),
+            Math.Max(0, outer.BottomLeft - Math.Max(border.Left, border.Bottom) - Math.Min(insetLeft, i))
         );
         float w = inside.Width;
         var edge = new Border(new BorderWidths(w, w, w, w), new Paint(inside.Color));
-        _building.FillRect(box.X + border.Left + i, box.Y + border.Top + i, width, height, new Paint(default(Color)), inner, edge);
+        _building.FillRect(box.X + border.Left + insetLeft, box.Y + border.Top + i, width, height, new Paint(default(Color)), inner, edge);
 
         // The second color, a ring just inside the first (as wide unless its own width is given), rounded by the radii less the first
         // ring's width.
@@ -1690,7 +1692,7 @@ internal sealed partial class WindowFrames
                 Math.Max(0, inner.BottomLeft - w)
             );
             var secondEdge = new Border(new BorderWidths(w2, w2, w2, w2), new Paint(second));
-            float x = box.X + border.Left + i + w;
+            float x = box.X + border.Left + insetLeft + w;
             float y = box.Y + border.Top + i + w;
             _building.FillRect(x, y, Math.Max(0, width - (2 * w)), Math.Max(0, height - (2 * w)), new Paint(default(Color)), within, secondEdge);
         }

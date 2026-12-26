@@ -15,13 +15,16 @@ public readonly record struct PaintStyle
     // the style 112 bytes, past its 104, and the state looks, which hold three styles, past their 344. The runtime lays the plain
     // fields first and pads them to 8, so they must stay within 24 bytes: the ring's second color made them 19 and the style 104
     // with a nullable transform (28 bytes), and a plain transform (24) keeps it 96 (design §13.1, "The two remaining parts of
-    // focus-visible"). The second ring's own width, a half with a flag, makes them 21, and the ring's inset, a half, 23 (Issue #1800).
+    // focus-visible"). The second ring's own width, a half with a flag, makes them 21, and the ring's insets, three bytes of quarter pixels with two
+    // flags, 24 (Issue #1800).
     private const byte HasForeground = 1;
     private const byte HasOpacity = 2;
     private const byte HasRing = 4;
     private const byte HasRingInside = 8;
     private const byte HasTransform = 16;
     private const byte HasRingInsideWidth = 32;
+    private const byte HasRingInsetLeft = 64;
+    private const byte HasRingInsetRight = 128;
 
     private readonly uint _foreground;
     private readonly float _opacity;
@@ -29,7 +32,9 @@ public readonly record struct PaintStyle
     private readonly uint _ringInside;
     private readonly Half _ringWidth;
     private readonly Half _ringInsideWidth;
-    private readonly Half _ringInset;
+    private readonly byte _ringInset;
+    private readonly byte _ringInsetLeft;
+    private readonly byte _ringInsetRight;
     private readonly byte _set;
     private readonly Matrix3x2 _transform;
 
@@ -50,24 +55,39 @@ public readonly record struct PaintStyle
     // The flags with one set or cleared.
     private static byte Mark(byte set, byte flag, bool on) => on ? (byte)(set | flag) : (byte)(set & ~flag);
 
-    // A ring's color, its inside color, its width, its inside width, and its inset as halves, and the flags with the ring's, its
-    // inside color's, and its inside width's set or cleared.
-    private static (uint Color, uint Inside, Half Width, Half InsideWidth, Half Inset, byte Set) Pack(InnerRing? ring, byte set)
+    // A ring's color, its inside color, its width and its inside width as halves, its insets as quarter pixels, and the flags with
+    // the ring's, its inside color's, its inside width's, and its side insets' set or cleared.
+    private static (uint Color, uint Inside, Half Width, Half InsideWidth, byte Inset, byte Left, byte Right, byte Set) Pack(
+        InnerRing? ring,
+        byte set
+    )
     {
         InnerRing value = ring.GetValueOrDefault();
-        byte marked = Mark(
-            Mark(Mark(set, HasRing, ring.HasValue), HasRingInside, value.Inside.HasValue),
-            HasRingInsideWidth,
-            value.InsideWidth.HasValue
-        );
+        byte marked = Mark(set, HasRing, ring.HasValue);
+        marked = Mark(Mark(marked, HasRingInside, value.Inside.HasValue), HasRingInsideWidth, value.InsideWidth.HasValue);
+        marked = Mark(Mark(marked, HasRingInsetLeft, value.InsetLeft.HasValue), HasRingInsetRight, value.InsetRight.HasValue);
         return (
             value.Color.Packed,
             value.Inside.GetValueOrDefault().Packed,
             (Half)value.Width,
             (Half)value.InsideWidth.GetValueOrDefault(),
-            (Half)value.Inset,
+            Quarters(value.Inset, nameof(XylemUI.InnerRing.Inset)),
+            Quarters(value.InsetLeft.GetValueOrDefault(), nameof(XylemUI.InnerRing.InsetLeft)),
+            Quarters(value.InsetRight.GetValueOrDefault(), nameof(XylemUI.InnerRing.InsetRight)),
             marked
         );
+    }
+
+    // An inset as a byte of quarter pixels.
+    private static byte Quarters(float inset, string name)
+    {
+        float quarters = inset * 4;
+        if (!(quarters is >= 0 and <= byte.MaxValue) || quarters != MathF.Round(quarters))
+        {
+            throw new ArgumentOutOfRangeException(name, inset, "A ring's inset is from 0 to 63.75 in steps of 0.25.");
+        }
+
+        return (byte)quarters;
     }
 
     /// <summary>
@@ -114,13 +134,19 @@ public readonly record struct PaintStyle
     /// </summary>
     public InnerRing? InnerRing
     {
-        get => (_set & HasRing) != 0 ? new InnerRing(Unpack(_ringColor), (float)_ringWidth, RingInside, RingInsideWidth, (float)_ringInset) : null;
-        init => (_ringColor, _ringInside, _ringWidth, _ringInsideWidth, _ringInset, _set) = Pack(value, _set);
+        get => (_set & HasRing) != 0 ? Ring : null;
+        init => (_ringColor, _ringInside, _ringWidth, _ringInsideWidth, _ringInset, _ringInsetLeft, _ringInsetRight, _set) = Pack(value, _set);
     }
+
+    private InnerRing Ring => new(Unpack(_ringColor), (float)_ringWidth, RingInside, RingInsideWidth, _ringInset / 4f, RingInsetLeft, RingInsetRight);
 
     private Color? RingInside => (_set & HasRingInside) != 0 ? Unpack(_ringInside) : null;
 
     private float? RingInsideWidth => (_set & HasRingInsideWidth) != 0 ? (float)_ringInsideWidth : null;
+
+    private float? RingInsetLeft => (_set & HasRingInsetLeft) != 0 ? _ringInsetLeft / 4f : null;
+
+    private float? RingInsetRight => (_set & HasRingInsetRight) != 0 ? _ringInsetRight / 4f : null;
 }
 
 /// <summary>

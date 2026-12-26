@@ -22,6 +22,10 @@ internal sealed class ListLooks
         bool high = theme.Variant == ThemeVariant.HighContrast;
         Focus = new PaintStyle { InnerRing = ButtonLooks.FocusRing(theme, theme.Sizes.StrokeWidths.StrokeWidthThick) };
         RowFocus = new PaintStyle { InnerRing = ButtonLooks.FocusRing(theme, theme.Sizes.StrokeWidths.StrokeWidthThick) with { Inset = 1 } };
+        ColumnRowFocus = new PaintStyle
+        {
+            InnerRing = ButtonLooks.FocusRing(theme, theme.Sizes.StrokeWidths.StrokeWidthThick) with { Inset = 1, InsetLeft = 9, InsetRight = 3 },
+        };
         Color none = c.ColorTransparentBackground;
         if (high)
         {
@@ -111,6 +115,13 @@ internal sealed class ListLooks
     /// Gets the focus ring a row draws itself, 1 in from its edges (Issue #1800: WinUI's FocusVisualMargin of 1, LR line 248).
     /// </summary>
     public PaintStyle RowFocus { get; }
+
+    /// <summary>
+    /// Gets the focus ring a column view's row draws itself: 1 in from its top and bottom, and further in at the sides by its
+    /// column's padding, 9 at the left (1 and the padding of 8) and 3 at the right (1 and the padding of 8 less the grip of 6), so that
+    /// it keeps 3 outside the row's ground, as a list's row does (Issue #1800).
+    /// </summary>
+    public PaintStyle ColumnRowFocus { get; }
 
     /// <summary>
     /// Gets the colors of a row's check box in high contrast; <see langword="null"/> in the other themes, whose box is Fluent's.

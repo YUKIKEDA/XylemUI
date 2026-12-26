@@ -107,7 +107,7 @@ public sealed class RecordTextTests
             shadow.ToString()
         );
         Assert.Equal(
-            "InnerRing { Color = Color { R = 0, G = 0, B = 0, A = 64, Packed = 1073741824 }, Width = 2, Inside = , InsideWidth = , Inset = 1 }",
+            "InnerRing { Color = Color { R = 0, G = 0, B = 0, A = 64, Packed = 1073741824 }, Width = 2, Inside = , InsideWidth = , Inset = 1, InsetLeft = , InsetRight =  }",
             ring.ToString()
         );
         Assert.Equal(ContrastText, contrast.ToString());

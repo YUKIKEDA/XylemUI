@@ -8,9 +8,10 @@ using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.E2E;
 
-// The cost of making the Fluent list's and tree's rows (Issue #1800, which puts each row's focus ring on a node of its own outside
-// the ground), with text and no GPU, in a window of 1,200 x 800 in the light theme: a Fluent.ListBox of 10,000 items and a
-// Fluent.Tree of 10,000 roots with no children, each row a text, 1,200 x 800, the first item selected. A pass makes the part in a
+// The cost of making the Fluent list's, tree's, and column view's rows (Issue #1800, which draws each row's focus ring outside its
+// ground, on the row itself), with text and no GPU, in a window of 1,200 x 800 in the light theme: a Fluent.ListBox of 10,000 items,
+// a Fluent.Tree of 10,000 roots with no children, and a Fluent.ColumnView of 10,000 roots with no children and an empty path, each
+// row a text, 1,200 x 800, the first item of the list and the tree selected. A pass makes the part in a
 // scope of its own under the root with the layout pass and a frame, which makes the rows its range shows (20 of 40 high and 25 of
 // 32 high), then takes it out with the scope disposed and runs a frame. For each part, the median microseconds of the making and of
 // the taking out over 31 passes after 10, the bytes of one pass, and the nodes the part made.
@@ -31,6 +32,7 @@ internal static class FluentRowCost
         using var scene = new RowScene();
         scene.Measure(report, "list", List);
         scene.Measure(report, "tree", Tree);
+        scene.Measure(report, "columns", static (items, _) => Columns(items));
         return 0;
     }
 
@@ -46,6 +48,21 @@ internal static class FluentRowCost
                 static _ => false,
                 Signal.Create<IReadOnlySet<int>>(new HashSet<int>()),
                 selection,
+                static i => i.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                Label
+            )
+            .Width(1_200)
+            .Height(800);
+
+    // A column view has no selection model: its path says what is chosen.
+    private static Element Columns(IReadOnlySignal<IReadOnlyList<int>> items) =>
+        Fluent
+            .ColumnView(
+                items,
+                static i => i,
+                static _ => Leaves,
+                static _ => false,
+                Signal.Create<IReadOnlyList<int>>([]),
                 static i => i.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 Label
             )

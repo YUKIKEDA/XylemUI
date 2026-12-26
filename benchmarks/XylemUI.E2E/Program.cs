@@ -257,8 +257,9 @@
 //                              frame stages of the frame that switches the tab and of the frames where the selected indicator
 //                              slides, and the bytes of each over 1,000 switches; plain: the same tabs with Primitive.Tabs and no
 //                              look; bold: plain with the selected tab's text at weight 600 (row B3's theme, FluentTabsCost.cs)
-//   fluent-rows                no GPU: making and taking out a Fluent.ListBox and a Fluent.Tree of 10,000 rows in 1,200 x 800, the
-//                              rows their ranges show made: the medians, the bytes, and the nodes (Issue #1800, FluentRowCost.cs)
+//   fluent-rows                no GPU: making and taking out a Fluent.ListBox, a Fluent.Tree, and a Fluent.ColumnView of 10,000 rows
+//                              in 1,200 x 800, the rows their ranges show made: the medians, the bytes, and the nodes (Issue #1800,
+//                              FluentRowCost.cs)
 //   splitview                  a split view's drag over two panes of 5,000 nodes, and its arrow, Enter, and window resize over three
 //                              panes, one keeping pixels: the input, layout, watcher, and frame stages, the bytes, and the layouts
 //                              (row B3, SplitViewCost.cs)

@@ -88,19 +88,21 @@ public sealed class FluentColumnViewTests
 
     /// <summary>
     /// A column view's focus ring keeps the list's place, 3 outside the ground, so that the path end's bar stays seen beside it
-    /// (Issue #1800; the list's ring 1 in from a row whose ground is 4 in, moved in with the ground by the column's padding).
+    /// (Issue #1800; the list's ring 1 in from a row whose ground is 4 in, moved in with the ground by the column's padding). The row
+    /// draws it itself, as the list's row does, with no node for it.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A wrapped app, light, of the column view; each row's content a box of 20 by 20; the path "Documents" and "Work".
     ///
     /// Steps:
-    /// - Settle; read the ring, the ground, and the bar of "Work"'s row.
+    /// - Settle; read the root, the ground, and the bar of "Work"'s row.
     ///
     /// Expected:
-    /// - The ring at (209, 1), 181 by 30, 3 outside the ground (212, 2, 175, 28) on each side, with the corners 3, not hit; a
-    ///   focus-visible inner ring of strokeWidthThick in colorStrokeFocus2 on the ring and none on the ground; the ring's band ends
-    ///   before the bar.
+    /// - The root at (200, 0), 193 by 32, with the corners 4 and the ground (212, 2, 175, 28) as its only child; a focus-visible
+    ///   inner ring of strokeWidthThick in colorStrokeFocus2 on the root, 1 in at the top and the bottom, 9 at the left, and 3 at the
+    ///   right, so at (209, 1), 181 by 30 with the corners 3, 3 outside the ground on each side; none on the ground; the ring's band
+    ///   ends before the bar.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -113,12 +115,23 @@ public sealed class FluentColumnViewTests
         RowParts work = RowOf(app, made["Work"]);
         float thick = t.Sizes.StrokeWidths.StrokeWidthThick;
 
-        Assert.Equal((new Rect(209, 1, 181, 30), new Rect(212, 2, 175, 28)), (BoxOf(app, work.Ring), BoxOf(app, work.Ground)));
-        Assert.Equal(new CornerRadii(3), Visual(app, work.Ring).Radii);
-        Assert.True(app.Tree.Nodes.GetRef(work.Ring).Input!.HitTestInvisible);
-        Assert.Equal(new InnerRing(t.Colors.ColorStrokeFocus2, thick), Visual(app, work.Ring).States!.Group!.Focus!.FocusVisible!.Value.InnerRing);
+        Rect root = BoxOf(app, work.Root);
+        Assert.Equal((new Rect(200, 0, 193, 32), new Rect(212, 2, 175, 28)), (root, BoxOf(app, work.Ground)));
+        Assert.Equal(new CornerRadii(4), Visual(app, work.Root).Radii);
+        Assert.Equal((work.Ground, work.Ground), (FirstChild(app, work.Root), app.Tree.Nodes.GetRef(work.Root).LastChild));
+        InnerRing ring = Visual(app, work.Root).States!.Focus!.FocusVisible!.Value.InnerRing!.Value;
+        Assert.Equal(new InnerRing(t.Colors.ColorStrokeFocus2, thick, Inset: 1, InsetLeft: 9, InsetRight: 3), ring);
+        Assert.Equal(
+            new Rect(209, 1, 181, 30),
+            new Rect(
+                root.X + ring.InsetLeft!.Value,
+                root.Y + ring.Inset,
+                root.Width - ring.InsetLeft.Value - ring.InsetRight!.Value,
+                root.Height - (2 * ring.Inset)
+            )
+        );
         Assert.Null(Visual(app, work.Ground).States?.Group?.Focus?.FocusVisible);
-        Assert.True(BoxOf(app, work.Ring).X + thick < BoxOf(app, work.Bar).X);
+        Assert.True(root.X + ring.InsetLeft.Value + thick < BoxOf(app, work.Bar).X);
     }
 
     /// <summary>
@@ -365,7 +378,7 @@ public sealed class FluentColumnViewTests
         NodeHandle chevron = app.Tree.Nodes.GetRef(body).NextSibling;
         NodeHandle place = app.Tree.Nodes.GetRef(chevron).NextSibling;
         NodeHandle root = Parent(app, ground);
-        return new RowParts(root, ground, chevron, FirstChild(app, place), app.Tree.Nodes.GetRef(ground).NextSibling);
+        return new RowParts(root, ground, chevron, FirstChild(app, place));
     }
 
     // The column a row lies in: the nearest ancestor with a border at its right.
@@ -392,5 +405,5 @@ public sealed class FluentColumnViewTests
 
     private static Rect BoxOf(HeadlessApp app, NodeHandle node) => app.Frames.WindowBox(node);
 
-    private readonly record struct RowParts(NodeHandle Root, NodeHandle Ground, NodeHandle Chevron, NodeHandle Bar, NodeHandle Ring);
+    private readonly record struct RowParts(NodeHandle Root, NodeHandle Ground, NodeHandle Chevron, NodeHandle Bar);
 }
