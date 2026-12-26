@@ -740,7 +740,7 @@ Decision（行 MW1。Grill の 8 巡目でオーナーが決定、Issue #914。�
   一番上の窓の根の Scope は 1 つのアプリの根の Scope の子、持ち主のある窓の根は開いた側の Scope の子。アプリの `Provide` はアプリの根、ロケールと OS の見た目は窓の根。
   Q25 が持ち主のある窓に並べた 3 つは、Scope の親の規則に従うが、作り方が違う。浮いたパネルは `Window` の要素（自分の窓の核と木を持つ）、窓のポップアップは行 P10 で持ち主の木の中の根、ダイアログを窓に出すかは行 B7 の問い（設計書 §6.0.1。行 B7 の Grill の 1 巡目の 5 で、窓に出さないと決まった、Issue #1065）。
   D3D11 のシェーダと状態はデバイスの共有の物に置き、2 つ目の窓でコンパイルしない。窓ごとの時計は、窓ごとのタイマーと 50 ms の期限を持ち、ループは最も早い期限で待つ（PR #921 のレビュー）。
-  D3D11 のデバイスはプロセスに 1 つ、スワップチェーンは窓ごと。グリフアトラスの共有は測ってから決める。
+  D3D11 のデバイスはプロセスに 1 つ、スワップチェーンは窓ごと。グリフアトラスも全部の窓で 1 つ（測ってから 2026-12-26 にオーナーが決定。下の「全部の窓で 1 つのグリフアトラス」）。
   一番上の窓は `XylemApp.OpenWindow` が返す `WindowHandle`（`Close`・取り消せる `Closing`・`Closed`）、持ち主のある窓は宣言する要素 `Window(Signal<bool> isOpen, …)`。持ち主を閉じると持ち主のある窓を先に閉じる。UI スレッドだけから呼ぶ。
   終わり方はモード（最後の窓・明示だけ）で、既定は macOS で明示、ほかで最後の窓。
   別の窓に出したポップアップの節は持ち主の窓の AccessKit の木に入れる。DD1 のドラッグはアプリの段に移す。`HeadlessApp` は窓の一覧、開く・閉じる、窓の間のフォーカスを持つ。
@@ -1323,7 +1323,7 @@ Rejected:
 ## 入れ物の組の細部（行 B3）
 
 Decision（行 B3 の Grill の 1 巡目と 2 巡目、2026-12-06 にオーナーが 26 の問いすべてを推奨のとおりに決定。1 巡目は Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7453152839 、2 巡目は https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7453367514 ）:
-  Tabs は帯（`TabStrip`）と中身（Stack）に分け、1 つの `Signal<TKey>` を分け合う。Switcher は部品を作らない。Stack は今の子の大きさで、切り替えの動きの既定を持たない。一覧に無いキーは部品が選び直してシグナルに書き戻す。キーで選択が変わったら、新しいタブで最後にフォーカスのあったノードへ戻す。帯は前と後ろの口を持ち、「追加」のボタンは持たない。中ボタンで閉じる要求を出す。SplitView の大きさは区画ごとの `Signal<double>` と最小・最大。区切りの主の区画は前の区画がたためればそれ、無ければ後ろ。ドラッグは最小で止める。ダブルクリックは両側の区画を最初の大きさに戻す。当たりは線より広く、区画に重ねる。GridSplitter は作らない。Expander は下と上の向き、見出しのレベルを任意に持ち、取り消しの口を持たない。1 つだけ開く Accordion は閉じられることを既定にする。Stepper は段の状態を持つ帯で、中身は Stack、ボタンは持たない。Viewbox ははみ出す時に切り抜く。テーマは部品ごとに Fluent v9・WinUI・Fluent 2 のトークンから写す（1 巡目）。実装は 7 つの PR。Ctrl+Tab の組は Tabs の根の文脈。帯は Enter・Space を受けない。区切りの矢印は向きに沿った 2 つで 10 論理画素。区切りの値と Home・End は主の区画で決める。Stepper は手動の選択。閉じるボタンの名前は `closeButtonLabel`。スクロールのボタンには WinUI の 2 つの文。Stepper の済みと誤りは説明で読ませる。ほかの 4 つの所には文言を足さない。測ることを 9 つ足す（2 巡目）。
+  Tabs は帯（`TabStrip`）と中身（Stack）に分け、1 つの `Signal<TKey>` を分け合う。Switcher は部品を作らない。Stack は、高さが決まっていれば子をその高さに広げ、決まっていなければ今の子の大きさになり（[2026-12-26 に変更](https://github.com/YUKIKEDA/XylemUI/issues/2003)）、切り替えの動きの既定を持たない。一覧に無いキーは部品が選び直してシグナルに書き戻す。キーで選択が変わったら、新しいタブで最後にフォーカスのあったノードへ戻す。帯は前と後ろの口を持ち、「追加」のボタンは持たない。中ボタンで閉じる要求を出す。SplitView の大きさは区画ごとの `Signal<double>` と最小・最大。区切りの主の区画は前の区画がたためればそれ、無ければ後ろ。ドラッグは最小で止める。ダブルクリックは両側の区画を最初の大きさに戻す。当たりは線より広く、区画に重ねる。GridSplitter は作らない。Expander は下と上の向き、見出しのレベルを任意に持ち、取り消しの口を持たない。1 つだけ開く Accordion は閉じられることを既定にする。Stepper は段の状態を持つ帯で、中身は Stack、ボタンは持たない。Viewbox ははみ出す時に切り抜く。テーマは部品ごとに Fluent v9・WinUI・Fluent 2 のトークンから写す（1 巡目）。実装は 7 つの PR。Ctrl+Tab の組は Tabs の根の文脈。帯は Enter・Space を受けない。区切りの矢印は向きに沿った 2 つで 10 論理画素。区切りの値と Home・End は主の区画で決める。Stepper は手動の選択。閉じるボタンの名前は `closeButtonLabel`。スクロールのボタンには WinUI の 2 つの文。Stepper の済みと誤りは説明で読ませる。ほかの 4 つの所には文言を足さない。測ることを 9 つ足す（2 巡目）。
 
 Reason:
   比べた 4 つ（Flutter、Avalonia、Fluent v9、WinUI）とも帯と中身を分けられ、中身の保ち方と Scope の止め方を Stack の 1 か所に置けば、Tabs・Stack・Stepper・行 B5 が同じ動きになる。隠した子を layout しないことは §11.3 の何もしないフレームの予算を守る。何も選ばない状態を持たないという 8 巡目の決定と UIA の必須の選択を守れるのは、部品が選び直す形だけである。区画ごとのシグナルなら、ドラッグは 2 つの `double` を書くだけで割り当てない。「画素で保つ」区画があるので、等分に戻すと横の道具の区画が大きくなりすぎる。キーと a11y は APG の Tabs・Window Splitter と、Stepper では MUI と同じ形である。
@@ -1332,6 +1332,7 @@ Rejected:
   - Tabs を 1 つの部品にし、Stack と Switcher を別に作る（中身の保ち方と Scope の止め方を 2 か所に持つ。1 巡目の 1）
   - Tabs を 1 つの部品にし、中身を出さない設定を持たせる（同じ 1 巡目の 1。帯だけを使う行 B5 が、中身の無い Tabs を使うことになる）
   - Stack の大きさを、作った子のうち一番大きい子に合わせる（Flutter 3.47.8 の `IndexedStack`、`packages/flutter/lib/src/widgets/indexed_stack.dart` 23 行目。隠した子も毎回 layout することになる。1 巡目の 2）
+  - 高さが決まっている Stack でも、子を中身の高さのままにする（2026-12-26 にオーナーが却下、[Issue #2003](https://github.com/YUKIKEDA/XylemUI/issues/2003)。はじめの決定はこの形だった）。NavigationView の頁に長い一覧を置くと、下へはみ出して、スクロールできない。WinUI の NavigationView と Flutter の `Overlay` は、中身を残りの高さに広げる。Tabs と Stepper でも、同じ理由で却下した（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2003#issuecomment-8086442629)）
   - 一覧に無いキーの時、何も選ばれていない状態で見せる（行 B2a の RadioGroup の形）（UIA の Tab の必須の選択に反し、中身の出ない Tabs が画面に残る。1 巡目の 3）
   - キーで選択が変わった時、いつも中身の最初のフォーカスできるノードへ動かす（WinUI の `TabView.cpp` 984〜1000 行目）（エディタのタブを行き来するたびにフォーカスが先頭へ戻る。1 巡目の 4）
   - キーで選択が変わった時、帯の選ばれたタブへ動かす（中身で作業していた利用者が、毎回中身へ戻る操作をする。1 巡目の 4）
@@ -3072,7 +3073,7 @@ Decision:
 Reason:
   Flutter / GPUI はウィンドウ内に留まるが、WPF / Avalonia / WinUI 3 / Qt は最終的に別ウィンドウに行き着いている。
   独立した描画ルート: 比べた 3 つとも、ポップアップのレイアウトを開いた側から切り離す（Flutter は窓の大きさの tight な制約、GPUI は `layout_as_root` と `prepaint_as_root` で自分を根にして測る）。別ウィンドウを出荷している Avalonia は、別ウィンドウを完全に独立した TopLevel にする。
-  v0.2 はオーバーレイだけ: 安定版の Flutter と GPUI は、メニューもダイアログもウィンドウ内で出荷している。別ウィンドウには、グリフアトラスを共有するかという行 P10 の決定が要る。
+  v0.2 はオーバーレイだけ: 安定版の Flutter と GPUI は、メニューもダイアログもウィンドウ内で出荷している。別ウィンドウには、グリフアトラスを共有するかという行 P10 の決定が要った（行 MW1 で 2026-12-26 にオーナーが決定）。
 
 Rejected:
   - オーバーレイだけで v1.0 を出す（メニューがウィンドウ端で切れる）
@@ -5424,3 +5425,116 @@ Reason:
 Rejected:
   - ビルドのたびに `fxc` で作る（GPUI のリリースのビルドの形。zed v1.25.3 の `crates/gpui_windows/build.rs` 14〜69 行目が `fxc.exe` で作り、`directx_renderer.rs` 1868〜1869 行目が埋め込む）。元とずれることは無いが、ビルドする人すべてに Windows SDK が要る。GPUI も、`fxc.exe` が見つからなければビルドを止める（同 140 行目）
   - 実行時に、裏のスレッドでコンパイルする。最初のフレームに要るシェーダーは待つしかなく、初めてパスを描くフレームも待つ
+
+---
+
+## 先頭を選ばない一覧と、何も選ばない時の中身（Issue #1975・#1976）
+
+Decision（何も選ばずに Enter を押すと結果のページを開き、そのページではどの項目も選ばないことは、[PR #1921 のオーナーの答え (4)](https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8082164568)。端の矢印は [PR #1977 の答え 1](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083286102)、何も選ばない状態に戻った時のスクロールは [PR #1995 の答え](https://github.com/YUKIKEDA/XylemUI/pull/1995#issuecomment-8085998999)、「見つかりません」の行の Enter は[答え 2](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083286606)、中身を保つことは[答え 3](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083287011)、名前は[答え 4](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083287594)。設計書 §13.1「候補の一覧」の「先頭を選ばない一覧」、「検索の欄・AutoComplete・打てる ComboBox」、「NavigationView」の「何も選ばない時の中身」）:
+  候補の一覧と AutoComplete に `SelectsFirst`（既定 `true`）を置き、`false` の一覧は矢印で選ぶまで候補を選ばない。先頭で Up、最後で Down を押すと、何も選ばない状態に戻る。何も選んでいない時の Enter は、一覧を閉じて `AutoCompleteOptions<T>.OnSubmit` に打った文字を渡す。NavigationView は、選択が null の間に `NavigationViewOptions<T, TKey>.NoSelectionContent` の中身を出し、Stack のページと同じに保つ。
+
+Reason:
+  検索の欄では、何も選ばない Enter で、打った文字の結果のページを開く。先頭を選ぶ一覧では、一覧が見えている間の Enter がいつも先頭の候補を開く。端で何も選ばない状態に戻れば、一覧を閉じずに打った文字の確定へ戻れる。WinUI の `AutoSuggestBox`（`AutoSuggestBox_Partial.cpp` 1076〜1116 行目）と Avalonia の `AutoCompleteBox`（`SelectingItemsControlSelectionAdapter.cs` 203〜231 行目）も戻る。結果のページはどの項目のページでもないので、項目を選んだまま出すと、今いる場所を誤って示す。中身を保てば、項目へ移って戻った時に、スクロールの位置と状態が残る。項目の中身も同じに保っている。
+
+Rejected:
+  - 何も選んでいない時の Up で先頭を選ぶ（Fluent v9 の Combobox、`useTriggerSlot.ts` 119〜133 行目）。先頭で Up を押すと何も選ばない状態に戻るので、同じキーで先頭と「選ばない」を行き来するだけになり、最後の候補へ 1 打で届かない
+  - `SelectsFirst` が `false` の一覧でも、端で止まる（既定の一覧の形）。一度矢印を押すと、打った文字で確定するには Esc で一覧を閉じるしかない
+  - 何も選ばない時の中身を、選択が null になるたびに作り直す。項目へ移って戻ると、結果のページのスクロールの位置と状態が消え、作り直すたびに割り当てる
+  - 何も選ばない時の中身を、隠した項目として `roots` に入れ、それを選ぶ。項目が木と a11y の木に入って、一覧の数と位置（`SizeOfSet`）、スワイプの隣、上の形の「その他」に数えられ、選んだ印と `Current` = Page が付く
+  - Gallery だけで Enter を横取りし、先頭の候補を開く前に結果のページを開く。部品の Enter と読み上げ（active-descendant が先頭を指す）がずれ、ほかのアプリは同じ形を作れない
+  - 名前 `ChoosesFirst`。この部品では「Choose」は確定（`onChoose`）を指し、先頭を確定するように読める
+  - 名前 `DisableAutoFocus`・`DisableAutoSelect`（Fluent v9 の `disableAutoFocus`、`ComboboxBase.types.ts` 39〜44 行目）。否定の bool で、フォーカスは欄から動かないので「Focus」も合わない
+  - 名前 `EmptyContent`。見た目だけの部品の「空の状態」（§13.1「Primitives とテーマ」）と紛れ、項目が 0 個の時の中身にも読める
+  - 何も選ばない状態に戻った時に、一覧のスクロールの位置を保つ（Avalonia 12.1.4 の形。`Primitives/SelectingItemsControl.cs` 1230〜1236 行目の `AutoScrollToSelectedItemIfNecessary` は、選びが -1 ならスクロールしない）。最後の候補で Down を押して戻ると、一覧の末尾が見えたままになり、次の Down が選ぶ先頭の候補が見えない。WinUI の `AutoSuggestBox` は先頭の候補を `ScrollIntoView` する（`AutoSuggestBox_Partial.cpp` 2311〜2333 行目）。一番上に戻すことは[PR #1995 のオーナーの答え](https://github.com/YUKIKEDA/XylemUI/pull/1995#issuecomment-8085998999)で決定
+
+---
+
+## 全部の窓で 1 つのグリフアトラス（行 MW1、Issue #1630）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8082120441)。設計書 §6.0.1「デバイス、アトラス、資源」）:
+  グリフアトラスと GPU のテクスチャを、全部の窓で 1 つにする。
+
+Reason:
+  Todo の窓 4 つで、窓ごとの形より private bytes が 19.0 MB、GPU のメモリが 6.0 MB 小さく、描く時間は同じだった（`docs/benchmarks/mw1-atlas.md`）。
+
+Rejected:
+  - 窓ごとに 1 つ持つ（zed の形）。窓が増えるたびに、同じ字のアトラスのページとテクスチャが増える
+  - アトラスだけを 1 つにして、テクスチャを窓ごとに持つ。GPU のメモリが減らず、どのレンダラもほかの窓の字を送るので、窓 4 つの `Draw` が 0.036 ms から 0.100 ms に延びた
+
+---
+
+## GPU が重い時のフレームの待ち方（行 R2、Issue #1955）
+
+Decision（2026-12-26 にオーナーが推奨の案を選んで決定、[Issue #1955 のコメント 8082120094](https://github.com/YUKIKEDA/XylemUI/issues/1955#issuecomment-8082120094)。設計書 §2.11「GPU を待つ間も UI スレッドを止めない」）:
+  - 前のフレームの GPU が終わっていなくても、次のフレームを先に描き、`Present` の前に GPU の完了をメッセージと一緒に待つ。描いて出していないフレームは、窓ごとに 1 つまで。
+  - `Present` が `DXGI_STATUS_OCCLUDED` を返した時も、動き続ける画面のフレームは 16 ms のタイマーで続ける。
+  - `WM_SIZE` の中で新しい大きさの絵の GPU の完了を待つのは、合わせて 100 ms まで。
+Reason:
+  - 先に描く: GPU は休まず、GPU が重い時の間隔は GPU の時間（S8b で 67 ms）のままである。待つ間も入力を処理する。
+  - 16 ms で続ける: 隠れた窓の時計を止めると、見えた時に動きが飛ぶ。Chromium も `DXGI_STATUS_OCCLUDED` を誤りとせずに出し続ける（`swap_chain_presenter.cc` 1187〜1193 行目）。
+  - 100 ms: 大きさを変える間に UI スレッドが止まり続けない。Flutter も最大 100 ms 待つ（`flutter_windows_view.cc` 29・246〜258 行目）。
+Rejected:
+  - 前のフレームの GPU の完了を待ってから描く。CPU が描く間 GPU が休み、S8b の試作で間隔が 77〜83 ms になった
+  - `DXGI_STATUS_OCCLUDED` の間はフレームを止め、100 ms ごとに見えたかを確かめる。見えた時に動きが飛ぶ
+  - `WM_SIZE` の中で、描き終わるまで待つ。GPU が重い時、大きさを変える間に UI スレッドが 67 ms 以上止まる
+
+---
+
+## GPU の完了を待つ上限と、Present の口（行 R2、Issue #1955）
+
+Decision（2026-12-26 にオーナーが推奨の案を選んで決定、[PR #1958 のコメント 8083320587](https://github.com/YUKIKEDA/XylemUI/pull/1958#issuecomment-8083320587)・[8083321000](https://github.com/YUKIKEDA/XylemUI/pull/1958#issuecomment-8083321000)。設計書 §2.11「GPU を待つ間も UI スレッドを止めない」）:
+  - 前のフレームの完了のイベントは 500 ms まで待つ。過ぎたら、その 1 フレームだけ今と同じに Present する（GPU がバッファを空けるまで、UI スレッドが Present の中で止まる）。
+  - 公開の `IFrameScheduler` に `RequestPresent(nint gpuDone, Action present)` を足す。既定の実装は、すぐ `present` を呼ぶ。内部の `PresentResult` は `Shown`・`Occluded`・`Lost` の 3 つ。
+Reason:
+  - 500 ms: 1 フレームが 500 ms までの重さなら、待つ間も入力を処理できる。イベントが鳴らない不具合の時も、画面が止まって見えるのは 500 ms まで。比べた上流は、どれも GPU の完了を待つ上限を持たない。GPUI は `Present` の中で待つ（`crates/gpui_windows/src/directx_renderer.rs` 245〜253 行目）。Flutter と Avalonia は、別のスレッドで待つ。
+  - 既定の実装付き: アプリやテストが書いた `IFrameScheduler` は、変えずに動く。GPUI の `present` は成功か誤りだけを返す（同 245 行目）。XylemUI は、隠れた時の 16 ms のタイマー（上の決定）と、行 R1 の復帰の入口を分けるために、3 つの状態を返す。
+Rejected:
+  - 100 ms。GPU が 1 フレームに 100 ms 以上かかるアプリでは、毎フレーム上限に当たり、UI スレッドが Present で止まる。待つ形の効き目がほぼ無くなる
+  - 2 秒。Windows の TDR の既定（2 秒）と同じ長さで、その前にデバイスの喪失の方が先に知らされるので、上限がほぼ働かない。イベントが鳴らない不具合の時は、画面が最大 2 秒止まって見える
+  - `RequestPresent` を、既定の実装の無い、必ず書くメンバーにする。今ある `IFrameScheduler` の実装が、すべて書き直しになる
+
+## 2 軸の仮想化の残り（行 V2D、Issue #2021）
+
+Decision（行 V2D の Grill の 1 巡目と 2 巡目、2026-12-26 にオーナーが 5 つの問いすべてを推奨のとおりに決定。Issue #2021 のコメント https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087788586 、8087788939、8087789248、8087789595、8087840075。口の 2 つの名前も、同じ日にオーナーが推奨のとおりに決定、8087951431、8087951735）:
+  今のセルの列が横の範囲の外へ出ても、セルを作ったまま持つ。先頭の列の固定は、表の列の設定に「先頭から何列」と書く。固定した列と動く列の境に、専用の線は引かない。固定した列が見える幅以上の間は、固定をやめて行全体をスクロールする。列をまたぐ項目の仮想化は Core に置く。形は §3.4「2 軸の仮想化の残り」にある。
+
+Reason:
+  WCT `rel/7.1.2`、Avalonia の DataGrid `12.1.2` と TreeDataGrid `914572f49a`、Flutter `3.50.4` と TableView `0.5.9`、zed v1.25.3 を読み、10 万行 × 50 列の表と 1 週間のタイムラインで、今の形の費用を測った。表は今の形で足りる（スクロールは 1 フレーム 0.17〜0.30 ms）。タイムラインは、作った行が予定を全部作ると 0.49〜0.81 ms で、見える所の予定だけを作ると 0.08〜0.20 ms になる。
+
+Rejected:
+  - 編集中のセルだけを持ち、編集していない今のセルは捨てる（読み上げが、見える所から出た今のセルを伝えられない。1 巡目の 1）
+  - 横のスクロールで今のセルが範囲の外へ出たら、編集を確定してから捨てる（スクロールしただけで編集が終わる。そうする上流も無い。1 巡目の 1）
+  - 固定する区画と動く区画を、アプリが 2 つのセルの入れ物で組み、横の位置をつなぐ（zed の `data_table.rs` の形）（すべての表で組む手間が要る。WCT の `FrozenColumnCount` と Flutter の `pinnedColumnCount` は、列の数だけを書く。1 巡目の 2）
+  - 固定した列と動く列の境に専用の線を引く（Excel のウィンドウ枠の固定の形）（比べた上流のどれも、専用の線を持たない。1 巡目の 3）
+  - 作った行が、自分の予定を全部作る（今の形）（タイムラインのスクロールが、予定の数に比例して遅くなる。1 巡目の 4）
+  - 見える所の予定を、アプリが選んで作る（予定表ごとに書く必要があり、選び直すたびに割り当てる。1 巡目の 4）
+  - 固定した列が見える幅以上でも固定を続ける（WCT の形、Flutter は debug のビルドで書き出すだけ）（窓を広げない限り、動く列のデータに届かない。2 巡目の 5）
+  - 固定の数の名前を `FrozenColumnCount`（WCT の名前）か `PinnedCount`（Flutter の `pinnedColumnCount` に合わせた名前）にする（オーナーが `FrozenCount` を選んだ。Issue #2021 のコメント https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087951431 ）
+  - 列をまたぐ項目の口の名前を `VirtualRanges` と `RangePlace` にする形と、始まりと長さを `Func<T, float>` の 2 つの関数で受ける形（オーナーが、始まりと長さを 1 つの組で渡す `VirtualSpans` と `SpanPlace` を選んだ。Issue #2021 のコメント https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087951735 ）
+
+## 約物の空き（行 T22、Issue #2020）
+
+Decision（2026-12-26 にオーナーがセッションで、すべて推奨の案を選んで決定。記録は [問い 1](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087774311)、[問い 2](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087774627)、[問い 3](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087774961)、[問い 4](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087865788)、[設定する所](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087866399)、[空ける相手](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087866698)、[両端揃え](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087867538)、[名前](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8088015813)）:
+  `halt` を持つ書体で、続く約物の空きを初めから詰め、収まらない行の終わりの約物だけを半分にする。行の頭は全角のまま。和文と欧文・半角数字の間は、アプリが頼んだ要素だけ 1/8 em 空ける。設定は要素ごとで、中の要素へ受け継ぎ、1 つの値 `TextSpacing`（`TrimPunctuation` と `AutoSpace` の組）で持つ。両端揃えは余りを等しく配る。形は設計書 §4.14「約物の空き」。
+
+Reason:
+  比べた上流のうち、この調整を持つのは Chromium だけで、その初めの設定（続く約物と収まらない行の終わりを詰め、行の頭は詰めず、和欧は空けない）に合わせた。WinUI、Flutter、Avalonia は、どれも詰めも空けもしない。初めの書体 Yu Gothic UI は約物が初めから狭く、`halt` も持たないので、初めの見た目は変わらない。
+
+Rejected:
+  - アプリが頼んだ時だけ詰める（問い 1。游ゴシックなどを選んだアプリが、Chrome で見る日本語より間延びした行を出す）
+  - 詰めない（問い 1。同じ理由）
+  - 行の頭の始め括弧も詰める（JIS X 4051 の天付き、CSS Text 4 の `space-first` の折り返した行。問い 2。Chromium の初めの設定と違い、行の幅が折り返す位置で変わる）
+  - JLREQ §3.8.3 の順で、行の中の空きも縮めて追い込む（問い 3。行の中の字の間隔が、行ごとに変わる）
+  - 追い込まない（問い 3。1 字の「。」だけが次の行の頭に送られる）
+  - 和欧の間を初めから 1/8 em 空ける（CSS Text 4 の `normal`。問い 4。比べた上流のどれとも、初めの見た目が違う）
+  - 和欧の間を 1/4 em 空ける（JLREQ §3.2.6。問い 4。Chromium の値と違い、空きが目立つ）
+  - 詰めと空きを、はい・いいえの 2 つの設定（`.PunctuationTrim(bool)` と `.AutoSpace(bool)`）に分ける（名前。受け継ぎの道が 2 本になる）
+  - CSS と同じ名前と値（`TextSpacingTrim` と `TextAutospace`）を持つ（名前。決めていない形、たとえば行の頭も詰める形や英字だけ空ける形まで、公開の口に入る）
+  - アプリ全体で 1 つだけ設定する（設定する所。1 つの画面の中で、本文と表の欄などで分けられない）
+  - 英字だけ空け、数字の隣は空けない（空ける相手。「10 で」と「XylemUI は」で扱いが分かれる）
+  - 全角の数字の隣も空ける（空ける相手。全角の数字は和文の字で、仮名との間が空いて見える）
+  - 両端揃えで、和欧の間を先に広げる（JLREQ §3.8.4 の順。両端揃え。行 T19 で決めた、どの間にも同じだけ配る決まりと分かれる）
+  - `halt` を持たない書体で、送りを自分で半分にして字をずらす（作り手の選択。字面が送りの半分に収まらない書体で、隣の字と重なる。Chromium も、書体の代わりで字の種類が変わった時の後始末にしか使わない）
+
+導いた（オーナーに聞いていない）:
+  詰めた空きと足した空きは字ではない。コピーした文字、読み上げの文字、IME の位置、キャレットの止まる所は変わらない。CSS Text 4 §8.4 がこの空きを字としないこと、XylemUI の文字はアプリの物で組版は見た目だけを変えること（設計書 §4.9）から導いた。

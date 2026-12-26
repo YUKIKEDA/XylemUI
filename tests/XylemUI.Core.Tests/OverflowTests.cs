@@ -409,7 +409,8 @@ public sealed class OverflowTests(UiThreadFixture ui)
     ///
     /// Expected:
     /// - 0 bytes in every window; the count is 2 after a frame at 200 and 0 after one at 300. (With the accessibility tree started,
-    ///   a frame that shows items again makes their nodes of that tree: Resize_WithTheAccessibilityTree_AllocatesOnlyTheNodesShownAgain.)
+    ///   a frame that shows items again shows the nodes the tree kept, and allocates nothing either:
+    ///   Resize_WithTheAccessibilityTree_ShowsTheKeptNodesAgain_AndAllocatesNothing.)
     /// </remarks>
     [Fact]
     public void Resize_AllocatesNothing() =>
@@ -449,30 +450,32 @@ public sealed class OverflowTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// With the accessibility tree started, a frame that hides or shows items allocates only the nodes of that tree it makes for
-    /// the children shown again, as a frame that shows children hidden by their style does.
+    /// With the accessibility tree started, a frame that hides or shows items allocates nothing: the tree keeps the node of a child
+    /// the row hides, with its name, and makes it again under a new id when the child is shown again (design §4.4.1, "隠したノードの節";
+    /// Issue #1279). Each child shown again is in the tree, under its name, as the same node as before.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A window 200 wide; a row hiding from the end of 5 items of 50 and a button of 30, each with a node in the accessibility
-    ///   tree; the tree started; warmed up with 20 resizes.
+    /// - A window 200 wide; a row hiding from the end of 5 items of 50 and a button of 30, each with a node named "Part N" in the
+    ///   accessibility tree; the tree started; warmed up with 20 resizes.
     ///
     /// Steps:
-    /// - Count the bytes of making one node of the accessibility tree, the fewest of 5. Then 50 times: make the window 200 wide and
-    ///   update the tree (the button is shown again), and 300 wide and update it (items 4 and 5 are shown again); count the bytes of
-    ///   each frame.
+    /// - Make the window 300 wide and update the tree; read the nodes of items 4 and 5. Then 50 times: make the window 200 wide and
+    ///   update the tree (items 4 and 5 hidden, the button shown), and 300 wide and update it (items 4 and 5 shown, the button
+    ///   hidden); count the bytes of each frame and read the nodes of items 4 and 5 and of the button.
     ///
     /// Expected:
-    /// - The fewest bytes of a frame at 200 are those of one node, and of a frame at 300 those of two (a collection that starts in a
-    ///   window only adds bytes, so the fewest are the frame's own).
+    /// - The fewest bytes of each frame are 0 (a collection that starts in a window only adds bytes, so the fewest are the frame's own).
+    /// - At 200: items 4 and 5 have no node, and the button is in the tree as "Part 5". At 300: items 4 and 5 are in the tree as
+    ///   "Part 3" and "Part 4", each the same node object as before, and the button has no node.
     /// </remarks>
     [Fact]
-    public void Resize_WithTheAccessibilityTree_AllocatesOnlyTheNodesShownAgain() =>
+    public void Resize_WithTheAccessibilityTree_ShowsTheKeptNodesAgain_AndAllocatesNothing() =>
         ui.Invoke(() =>
         {
             using var scene = new Scene();
             var state = new OverflowState();
-            _ = scene.MountRow(state, OverflowFrom.End, out _);
+            Element[] items = scene.MountRow(state, OverflowFrom.End, out Element button);
             AccessibilityTree accessibility = scene.Tree.Accessibility;
             accessibility.Start();
             for (int i = 0; i < 20; i++)
@@ -480,26 +483,32 @@ public sealed class OverflowTests(UiThreadFixture ui)
                 _ = Resize(200 + ((i & 1) * 100));
             }
 
-            long node = long.MaxValue;
-            for (int i = 0; i < 5; i++)
-            {
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                GC.KeepAlive(new AccessibilityNode(new AccessibilityNodeId(1), scene.Root));
-                node = Math.Min(node, GC.GetAllocatedBytesForCurrentThread() - before);
-            }
-
+            _ = Resize(300);
+            (AccessibilityNode Fourth, AccessibilityNode Fifth) kept = (accessibility.Find(items[3].Node)!, accessibility.Find(items[4].Node)!);
             long hide = long.MaxValue;
             long show = long.MaxValue;
+            bool hidden = true;
+            bool shown = true;
             for (int i = 0; i < 50; i++)
             {
                 hide = Math.Min(hide, Resize(200));
-                Assert.Equal(2, state.HiddenCountValue);
+                hidden &=
+                    state.HiddenCountValue == 2
+                    && accessibility.Find(items[3].Node) is null
+                    && accessibility.Find(items[4].Node) is null
+                    && accessibility.Find(button.Node)?.Name == "Part 5";
                 show = Math.Min(show, Resize(300));
-                Assert.Equal(0, state.HiddenCountValue);
+                shown &=
+                    state.HiddenCountValue == 0
+                    && ReferenceEquals(accessibility.Find(items[3].Node), kept.Fourth)
+                    && ReferenceEquals(accessibility.Find(items[4].Node), kept.Fifth)
+                    && accessibility.Find(button.Node) is null;
             }
 
-            Assert.Equal(node, hide);
-            Assert.Equal(2 * node, show);
+            Assert.Equal(("Part 3", "Part 4"), (kept.Fourth.Name, kept.Fifth.Name));
+            Assert.True(hidden);
+            Assert.True(shown);
+            Assert.Equal((0L, 0L), (hide, show));
 
             long Resize(float width)
             {
