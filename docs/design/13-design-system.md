@@ -6333,7 +6333,7 @@ public sealed class MarkdownDocument
 - 測ること: 10 万行の欄での 1 打とスクロールのフレーム、描くだけのフレームの割り当て 0、10 万文字の文書への追記 1 回の UI スレッドの時間
 - 画素とスクリーンリーダー: Fluent の見た目のゴールデン（ライト、ダーク、ハイコントラスト）、NVDA での見出し・コード・検索の件数
 
-**予定表（行 SC1、Issue #1915）:** 予定を日・週・月の格子に並べ、押して選び、ドラッグと入力の画面で直す部品を足す。繰り返しの決まりを入力する画面（行 SC7。下の「予定表の繰り返し」）と、時間が横に進む表示（タイムライン、行 SC6）は含まない。上流は、FullCalendar v7.2.0（MIT、`packages/preact/src/` から）と、Syncfusion の Flutter 用の予定表（`syncfusion/flutter-widgets` のコミット `339cdc24`、`packages/syncfusion_flutter_calendar/lib/src/calendar/` から。独自のライセンスなので、見える動きだけを使う）で読んだ。WinUI の CalendarView は日付を選ぶ部品で、予定は日ごとの色の帯だけである。Flutter 3.47.8 と Avalonia 12.1.4 の本体、Fluent v9 には、時間の格子に予定を並べる部品が見つからなかった。行 SC2 の公開の名前（`Schedule`、`Appointment`、`AppointmentCategory`、`AppointmentLook`、`ScheduleOptions`、`ScheduleView`、`ScheduleStyle`、`ScheduleActions` と、そのメンバー）は決定である（[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085127713)）。行 SC2 の分に、提案は残っていない。その印の無い文は、作りの細部である。月の格子、ドラッグ、入力の画面（行 SC3〜SC5）では、印の無い文と名前は、すべて提案（オーナーの確認待ち）である。
+**予定表（行 SC1、Issue #1915）:** 予定を日・週・月の格子に並べ、押して選び、ドラッグと入力の画面で直す部品を足す。繰り返しの決まりを入力する画面（行 SC7。下の「予定表の繰り返し」）と、時間が横に進む表示（タイムライン、行 SC6）は含まない。上流は、FullCalendar v7.2.0（MIT、`packages/preact/src/` から）と、Syncfusion の Flutter 用の予定表（`syncfusion/flutter-widgets` のコミット `339cdc24`、`packages/syncfusion_flutter_calendar/lib/src/calendar/` から。独自のライセンスなので、見える動きだけを使う）で読んだ。WinUI の CalendarView は日付を選ぶ部品で、予定は日ごとの色の帯だけである。Flutter 3.47.8 と Avalonia 12.1.4 の本体、Fluent v9 には、時間の格子に予定を並べる部品が見つからなかった。行 SC2 の公開の名前（`Schedule`、`Appointment`、`AppointmentCategory`、`AppointmentLook`、`ScheduleOptions`、`ScheduleView`、`ScheduleStyle`、`ScheduleActions` と、そのメンバー）は決定である（[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085127713)）。行 SC2 の分に、提案は残っていない。その印の無い文は、作りの細部である。行 SC4 の分では、月の格子で動かす時と、月の格子でなぞる時の決まりだけが提案（オーナーの確認待ち）である。月の格子と入力の画面（行 SC3・SC5）では、印の無い文と名前は、すべて提案（オーナーの確認待ち）である。
 
 ```csharp
 // XylemUI.Primitives（行 SC2〜SC5）
@@ -6430,11 +6430,34 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 - 取り消すのは、Esc、窓の非活性化、キャプチャを失った時、動かしている予定がアプリから渡されなくなった時、表示か範囲が変わった時である。どの道でも、置き先の印を消し、`Change` は呼ばない
 - 動かしている間は、元の予定を薄く残し、置き先に予定の形と時刻を描く
 - **長さを変える（決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069161510)）:** 始まりと終わりの両方の端で変えられる。日と週の格子では上と下の端、帯では左と右の端をつかむ。いちばん短い長さは 1 マス（帯では 1 日）である
-- **短い予定でも、動かすためにつかむ所を残す:** 端の当たりは 6 で、予定の高さ（帯では幅）の 4 分の 1 を超えない。だから、真ん中の半分以上は、いつも動かすためにつかめる。高さ 24 の予定なら、上から 6 が始まり、12 が移動、6 が終わりになる。高さ 12 なら 3・6・3 である。指では、長押しで選んだ予定の両端に丸いつまみを出し、当たりは予定の外側へ広げるので、中は全部が移動になる
-- 月の格子で動かすと、日だけが変わり、時刻は残る。格子から終日の段へ動かすと終日になり、戻すと 1 時間の予定になる（FullCalendar の `defaultTimedEventDuration`、`options.ts` 2193 行目）
+- **短い予定でも、動かすためにつかむ所を残す（決定、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8087345130)）:** 端の当たりは 6 で、予定の高さ（帯では幅）の 4 分の 1 を超えない。だから、真ん中の半分以上は、いつも動かすためにつかめる。高さ 24 の予定なら、上から 6 が始まり、12 が移動、6 が終わりになる。高さ 12 なら 3・6・3 である。FullCalendar は高さ 8 の帯を 4 だけ外へずらして置く（`themes/classic/index.tsx` 28〜30・248〜260 行目）。Syncfusion は内側 5 である（`views/calendar_view.dart` 12179・12289〜12298 行目）
+- **指でつかむ所（決定、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8087345427)）:** 長押しで選んだ予定の両端に丸いつまみを出し、当たりは予定の外側へ広げるので、中は全部が移動になる。FullCalendar も、選んだ予定の端に直径 8 の丸を出す（`themes/classic/index.tsx` 32〜35 行目）
+- 月の格子で動かすと、日だけが変わり、時刻は残る。格子から終日の段へ動かすと終日になり、戻すと 1 時間の予定になる（1 時間は[決定](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8087344836)。FullCalendar の `defaultTimedEventDuration`、`options.ts` 2193 行目）
 - **断る（決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069110289)）:** ドラッグの間は `CanChange` に聞き、`false` なら置けない印（カーソルと置き先の色）を出す。聞くのは置き先のマスが変わった時だけである。置けない所で離すと、元の位置に戻る。離した時は `Change` を呼ぶ。`null` なら受け付けた印、文字なら断った理由である。断られた予定は元の位置に戻し、理由の文を予定の近くの吹き出しに出して、読み上げにも知らせる。理由の文を返す形は、編集できる表の確定の関数（[Issue #931](https://github.com/YUKIKEDA/XylemUI/issues/931#issuecomment-8068583458)）と同じである
 - 繰り返しの 1 回では、離した後に、どの回に効くかを聞いてから `Change` か `ChangeSeries` を呼ぶ（下の「予定表の繰り返し」）
 - `Change` は UI スレッドで呼び、待たない。時間のかかる保存では、アプリが先に自分のデータを変えて `null` を返し、保存に失敗したらデータを戻す
+- **目盛りへの合わせ方（決定、[Issue #1956](https://github.com/YUKIKEDA/XylemUI/issues/1956#issuecomment-8081975980)）:** 動く量は、押したマスとポインタのマスの差である。端数は残り、9:10 の予定を 1 マスずつ下げると 9:40、10:10 になる。FullCalendar も差で動かす（`TimeGridCols.tsx` 122〜138 行目、`interactions/EventDragging.ts` 436〜467 行目）
+- **左右の端で別の週へ送る（決定、[Issue #1956](https://github.com/YUKIKEDA/XylemUI/issues/1956#issuecomment-8082194464)）:** 予定を日の並びの左か右の端で 1 秒止めると、前か次の期間へ送る。Syncfusion の Flutter 用も、初めの設定では 1 秒で送る（`drag_and_drop_settings.dart` 40〜46 行目）。FullCalendar は端でスクロールするだけである
+  - 止めている間は 1 秒ごとに続けて送る。端から離れると、待ちは消える。端に戻ると、1 秒を初めから待つ（導いた）: どちらも「1 秒止めると」という決定のとおりである
+  - Esc で取り消すと、予定は元の日時に戻り、見えている期間は送った先のままにする（決定、[Issue #1956](https://github.com/YUKIKEDA/XylemUI/issues/1956#issuecomment-8082271914)）
+  - 端で押しただけでは送らない（導いた）: 決めたのは、端までドラッグして止めた時である。だから、押した所からその端の方へ、OS のドラッグの距離（§7「ドラッグ＆ドロップ」）より多く動いた時にだけ働く
+  - 端の幅は、日の並びの内側 20 と、その外の全部にする（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086328594)）。上下の端の自動スクロールと同じ幅である
+  - 送る日数は PageUp と PageDown と同じである（導いた）: 「前か次の期間」は、キーでも表示の幅だけ動く
+  - 送った後もドラッグは続く（導いた）: 止めている間は続けて送る、という上の決まりから、送ることは終わりにならない。アプリが新しい期間の予定を後から渡しても、終わらない。`appointments` は、見えている期間が変わるたびに呼ばれるからである
+  - 送った先で断られた時は、離した所に理由の吹き出しを出す（導いた）: 上の「断る」は、理由を予定の近くに出すと決めている。元の予定の箱が見えていないので、離した所が最も近い
+- **公開の名前（決定、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086171294)）:** `Change`・`CanChange`・`AppointmentChange`（`Before`・`After`）・`ReadOnly`・`ScheduleActions.CancelDrag` にする
+- **移動と長さの細かい決まり（行 SC4）:**
+  - 格子から終日の段へ上げると、その日 1 日になる（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086328986)）。FullCalendar の初めの値も、終日になった予定は 1 日にする（`options.ts` 2194・2218 行目）
+  - 終日でない 24 時間以上の予定を格子へ下ろすと、長さはそのまま残る（導いた）: 終日の印は変わらず、動かすだけでは長さは変わらない
+  - 置き先は日の幅いっぱいに描き、重なる予定の列には詰めない。元の予定は、不透明度 0.4 で薄く残す（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086295861)）。FullCalendar も置き先を幅いっぱいに描くが、元の予定は隠す（`timegrid/components/TimeGridCol.tsx` 217〜257 行目）
+  - 置き先が低くて時刻が入らない時は、すぐ下（一日の終わりでは上）に時刻を出す（導いた）: 置き先には時刻を描くと、上で決めている
+  - `CanChange` は、置き先のマスが変わって予定の時刻も変わった時にだけ聞く。元の時刻に戻った時は聞かない（導いた）: 上の「断る」の決定のとおり、置き先のマスが変わった時だけ聞く。元の時刻なら、断る変更が無い
+  - 端の自動スクロールは、格子の上下の端の内側 20 で働く（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086328594)）。FullCalendar の幅は 50 である（`dnd/AutoScroller.ts` 27 行目）
+  - 自動スクロールを端の内側で始めるのは、上の端のすぐ外が終日の段で、そこも置き先だからである（導いた）。速さは §7 と同じで、押した所からその端の方へ動いた時にだけ始まる（導いた。左右の端と同じ理由である）
+  - 指とペンは、長押しで選んでから動かす。長押しの前に動かすと、格子がスクロールする（導いた。§7「ドラッグ＆ドロップ」の長押しと同じである）
+  - 置いた後は、フォーカスと選択が予定に付いていき、支援技術は予定を新しい時刻で 1 回読む（導いた）: フォーカスのある予定が選ばれている、というキーの決定を保つ
+  - 断られた時は、理由の吹き出しの文を polite のライブリージョンにして読ませる（作り手の選択。読み上げにも知らせることは、上の「断る」で決まっている）。予定は元の位置に戻るので、フォーカスは予定に残る（導いた）
+  - ドラッグのフレームの割り当ては 0 である。置き先の時刻が変わった時のポインタのイベントだけが、`CanChange` に渡す新しい予定と、時刻の文字を作る（作り手の選択）
 - **空いた時間をなぞる（決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069110676)）:** なぞったマスに色を付け、離すと、始まりと終わりを入れた入力の画面を開く。閉じれば何も残らない。月の格子では、なぞった日の終日の予定になる
 
 **入力の画面（決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069019917)）:** 標準の画面を用意し、アプリが自分の画面に替えられる。Syncfusion の WinUI 用も標準の画面を持ち、`AppointmentEditorOpening` で止めて替えられる（help.syncfusion.com の WinUI Scheduler「Appointment Editing」）。
