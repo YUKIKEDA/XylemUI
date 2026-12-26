@@ -12,7 +12,7 @@ namespace XylemUI.Text.Tests;
 //
 // It records the thread of each Measure, whether it was disposed, and throws InvalidOperationException when asked to rasterize
 // the glyph RasterizeFails names, for the tests of the atlas's worker threads (roadmap row T5).
-internal sealed class TestRasterizer : IGlyphRasterizer, IDisposable
+internal sealed class TestRasterizer : IGlyphRasterizer, IFontForgettingRasterizer, IDisposable
 {
     public const uint Space = 1;
 
@@ -92,4 +92,9 @@ internal sealed class TestRasterizer : IGlyphRasterizer, IDisposable
     }
 
     public void Dispose() => IsDisposed = true;
+
+    // The fonts the atlas told it to let go of, in order (design §4.5, "退いたフォント").
+    public List<Font> Forgotten { get; } = [];
+
+    public void Forget(IReadOnlyCollection<Font> fonts) => Forgotten.AddRange(fonts);
 }

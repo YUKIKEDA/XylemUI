@@ -183,6 +183,10 @@ internal sealed class WindowCore : IDisposable
         Color clear = window.UsesMica ? default : background;
         Frames = new WindowFrames(Tree, RootNode, window.Target, atlas, scheduler, clear, window.TextRendering, time);
         Input = new WindowInput(Tree, Frames, window.Pointer);
+
+        // Until the window closes, a change of the OS's fonts builds its lists again, and waits for its frame before the fonts the
+        // change retired are closed (design §4.5, "退いたフォント").
+        Tree.Text?.FontChanges.Attach(Frames);
         _scheduler = scheduler;
 
         // The values now: a window shown, minimized, or activated before there were frames and input told nobody, and its later
@@ -469,6 +473,12 @@ internal sealed class WindowCore : IDisposable
         Tree.FrameNeeded = null;
         Input?.StopTimers();
 
+        // A window that closed is not waited for: its lists are never drawn again (design §4.5, "退いたフォント").
+        if (Frames is not null)
+        {
+            Tree.Text?.FontChanges.Detach(Frames);
+        }
+
         // The settings are the app's and outlive the window: a change after it closed reaches no tree of it.
         _settings.Changed -= _onSettingsChanged;
 
@@ -481,6 +491,9 @@ internal sealed class WindowCore : IDisposable
         }
 
         _rootScope = default;
+
+        // No frame comes to end this one: a movable content that outlived the scope that made it goes with the window that showed it.
+        Tree.SettleContents();
 
         // The tree is thrown away with its window: the images its cache kept for a later element go too (design §5.0.4, "Cache").
         Tree.CachedImages.ReleaseAll();
