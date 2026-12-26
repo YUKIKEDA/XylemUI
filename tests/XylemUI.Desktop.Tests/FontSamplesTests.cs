@@ -97,6 +97,37 @@ public sealed class FontSamplesTests
         Assert.Equal((ownFont, sample), (drawing.OwnFont, drawing.Sample));
     }
 
+    /// <summary>
+    /// After the OS's fonts change, a family's drawing is found again: a family that lost its Latin letters shows a sample.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A family whose font renders Latin letters and Greek ones, in a window's text tools that follow its changes.
+    ///
+    /// Steps:
+    /// - Read its drawing; let the font render only Greek and read it again; raise the change and read it again.
+    ///
+    /// Expected:
+    /// - Its own font, no sample; the same before the change; after it, not its own font and the Greek sample.
+    /// </remarks>
+    [UiFact]
+    public void Of_AfterTheFontsChange_FindsTheDrawingAgain()
+    {
+        using var fonts = new ScriptFonts("A\u0393\u03B1\u03A9\u03C9");
+        using var text = new TextContext(fonts);
+        var samples = new FontSamples(fonts, text.FontChanges);
+        FontSamples.Drawing first = samples.Of(ScriptFonts.Family);
+
+        fonts.Has = "\u0393\u03B1\u03A9\u03C9";
+        FontSamples.Drawing kept = samples.Of(ScriptFonts.Family);
+        fonts.RaiseFontsChanged();
+        FontSamples.Drawing found = samples.Of(ScriptFonts.Family);
+
+        Assert.Equal((true, null), (first.OwnFont, first.Sample));
+        Assert.Equal((true, null), (kept.OwnFont, kept.Sample));
+        Assert.Equal((false, "\u0393\u03B1\u03A9\u03C9"), (found.OwnFont, found.Sample));
+    }
+
     // Fonts with one family, whose font renders the characters given; another font renders all other text.
     private sealed class ScriptFonts(string has) : IFontProvider, IDisposable
     {
@@ -105,19 +136,19 @@ public sealed class FontSamplesTests
         private readonly TestFontProvider _own = new();
         private readonly TestFontProvider _fallback = new();
 
-        // Its fonts never change.
-        public event Action? FontsChanged
-        {
-            add { }
-            remove { }
-        }
+        public event Action? FontsChanged;
+
+        // The characters the family's font renders, which a test changes as the OS's fonts change.
+        public string Has { get; set; } = has;
+
+        public void RaiseFontsChanged() => FontsChanged?.Invoke();
 
         public FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request)
         {
             bool named = request.Family == Family;
-            bool own = named && has.Contains(text[start]);
+            bool own = named && Has.Contains(text[start]);
             int end = start + 1;
-            while (end < text.Length && (named && has.Contains(text[end])) == own)
+            while (end < text.Length && (named && Has.Contains(text[end])) == own)
             {
                 end++;
             }

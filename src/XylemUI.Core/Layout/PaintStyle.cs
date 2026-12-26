@@ -14,7 +14,8 @@ public readonly record struct PaintStyle
     // aligns a field of a struct type to 8 bytes, and three nullables made the style 112 bytes, past its 104, and the state looks, which
     // hold three styles, past their 344 (design §2.13, "PaintStyle の詰め方"). A Paint? takes 24 bytes, its brush, its color, and its mark
     // each padded to 8: the two paints take 24 together here, which made room for the reference to the text's shadows (row T14). The
-    // style is 80 bytes: three references, 29 bytes of plain fields padded to 32, and the transform.
+    // style is 80 bytes: three references, 30 bytes of plain fields padded to 32, and the transform. The visibility (row G1) has no bit
+    // left in the byte of marks and holds its own: 0 for none, or one more than the value.
     private const byte HasForeground = 1;
     private const byte HasOpacity = 2;
     private const byte HasRing = 4;
@@ -35,6 +36,7 @@ public readonly record struct PaintStyle
     private readonly Half _ringWidth;
     private readonly Half _ringInsideWidth;
     private readonly byte _set;
+    private readonly byte _visibility;
     private readonly Matrix3x2 _transform;
 
     /// <inheritdoc/>
@@ -136,6 +138,22 @@ public readonly record struct PaintStyle
         init => (_ringColor, _ringInside, _ringWidth, _ringInsideWidth, _set) = Pack(value, _set);
     }
 
+    /// <summary>
+    /// Gets the visibility that replaces the node's own (<see cref="ElementExtensions.Visibility(Element, XylemUI.Visibility)"/>)
+    /// while the state holds (design §2.13, "状態の間だけ見せる", row G1); <see langword="null"/> keeps the one below. A hidden node
+    /// keeps its place, and it and its subtree are neither drawn nor hit, take no focus, and are left out of the accessibility tree,
+    /// as with <see cref="XylemUI.Visibility.Hidden"/>; but a node that its focused look or its group's focus-within look shows stays
+    /// in the order of Tab while hidden, so that Shift+Tab from the next row does not pass it. The draw stage does not read it: a
+    /// change of the states that changes what the looks resolve to sets the node's visibility then. A look of a state that the
+    /// pointer's hit sets, such as the node's own hovered look, cannot show a hidden node, which takes no hit; a group's look or a
+    /// look of the focus can.
+    /// </summary>
+    public Visibility? Visibility
+    {
+        get => _visibility != 0 ? (Visibility)(_visibility - 1) : null;
+        init => _visibility = value is { } set ? (byte)((byte)set + 1) : (byte)0;
+    }
+
     private Color? RingInside => (_set & HasRingInside) != 0 ? Unpack(_ringInside) : null;
 
     private float? RingInsideWidth => (_set & HasRingInsideWidth) != 0 ? (float)_ringInsideWidth : null;
@@ -207,6 +225,38 @@ internal sealed class PseudoStyles
     /// node's look while the node itself is in no state (design §2.13, question 21).
     /// </summary>
     public bool Grouped { get; internal set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a look of the node's own states sets <see cref="PaintStyle.Visibility"/>: a change of
+    /// the node's states then sets its visibility again (design §2.13, "状態の間だけ見せる"). The mark fits the padding, as
+    /// <see cref="GroupShows"/> does.
+    /// </summary>
+    public bool OwnShows { get; internal set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a look of <see cref="Group"/> sets <see cref="PaintStyle.Visibility"/>: the node is
+    /// counted on its mark (<see cref="NodeInput.GroupShowDependents"/>), so that a change of the mark's states sets its visibility
+    /// again.
+    /// </summary>
+    public bool GroupShows { get; internal set; }
+
+    /// <summary>
+    /// Returns whether a look of the node's own states sets <see cref="PaintStyle.Visibility"/>. Off the frame path: the setters of
+    /// the looks call it.
+    /// </summary>
+    /// <returns>Whether one does.</returns>
+    public bool AnyOwnShows()
+    {
+        foreach (PseudoState state in WindowFrames.LookOrder)
+        {
+            if (Of(state)?.Visibility is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Returns whether one state has a look. It tests each style where it is, without copying it out.
@@ -351,6 +401,24 @@ internal sealed class GroupStyles
         || Pressed is not null
         || (Rare is { } rare && (rare.Checked is not null || rare.Selected is not null || rare.Open is not null || rare.DragOver is not null))
         || (Focus is { } focus && (focus.FocusWithin is not null || focus.Focused is not null || focus.FocusVisible is not null));
+
+    /// <summary>
+    /// Returns whether a look of a state sets <see cref="PaintStyle.Visibility"/>. Off the frame path: the setter of the looks calls
+    /// it.
+    /// </summary>
+    /// <returns>Whether one does.</returns>
+    public bool AnyShows()
+    {
+        foreach (PseudoState state in WindowFrames.LookOrder)
+        {
+            if (Of(state)?.Visibility is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Clears every look, for a look written with another key.
