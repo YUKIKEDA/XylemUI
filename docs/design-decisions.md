@@ -4980,6 +4980,19 @@ Rejected:
   - 色の面の Home と End で、横に大きな刻みの 1 回分だけ動かす（React Aria の `xChannelPageStep`、`adobe/react-spectrum` `5b5b089cd8` の `packages/react-aria/src/color/useColorArea.ts` 143〜164 行目）。
   - 色の面で Home と End を受けない（WinUI の `ColorSpectrum.cpp` 92〜97 行目と Fluent v9 の `useColorArea.ts` 113〜135 行目は、矢印のほかのキーを受けない）。
 
+Decision（道具の画面、行 DT4。2026-12-26 にオーナーが推奨の案を選んで決定。記録は [Issue #2029](https://github.com/YUKIKEDA/XylemUI/issues/2029) のコメント。設計書 §12.6「画面」）:
+  木は、初めはアプリのコードが作った部品だけを出し、全部の窓を並べる。「画面で選ぶ」は Ctrl+Shift+C でも始まり、1 つ選ぶと終わる（Alt の時は続く）。枠は余白の色を分ける。アプリに重ねるグラフは、初めは出さない。描き直した理由は、ボタンを押した時だけ記録する。値は画面からも試せる（行 DT6）。
+
+Rejected（オーナーが選ばなかった案）:
+  - 木に、初めから全部の部品を出す: 木が深くなり、自分の書いた部品を探しにくい（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088220735)）
+  - 「画面で選ぶ」を、もう一度押すまで続ける: 終え忘れると、アプリのボタンが効かないように見える（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088221052)）
+  - 「画面で選ぶ」を、道具の窓のボタンだけで始める: ボタンを押しに行く間に、開いたメニューが閉じる（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088221387)）
+  - 枠を外側の線だけにする: 余白を数字で読むことになる（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088221735)）
+  - アプリに重ねるグラフを、初めから出す: グラフの下が見えない（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088222136)）
+  - 窓を 1 つずつ切り替えて木に出す: 探す部品がどの窓にあるかを、先に知っている必要がある（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088222479)）
+  - 画面は見るだけにし、値は端末か AI から試す: 目で見ながら何度も変えられない（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088222841)）
+  - 描き直した理由を、一覧を開いている間はいつも記録する: 記録の遅さが、フレームの数字に混ざる（[コメント](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088223192)）
+
 ## 色のスライダー・トレイ・通知・開発者の道具の名前（2026-12-23）
 
 Decision（オーナーが推奨の案を選んで決定。記録は [Issue #1595 のコメント 7996461398](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7996461398)、[Issue #164 のコメント 7996495756](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7996495756)、[Issue #164 のコメント 7996496481](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7996496481)、[Issue #171 のコメント 7996498192](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7996498192)）:
