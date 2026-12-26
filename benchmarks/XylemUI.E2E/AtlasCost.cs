@@ -14,8 +14,10 @@ namespace XylemUI.E2E;
 // drawn before in each frame, a different line in each window, and draw_ms is the time of a window's Draw, which sends them.
 //
 // `atlas-rest [rounds]` measures a window at rest after another one evicted its glyphs: in each round the second window's line takes
-// new kanji until the atlas has lost every plot of the first window's last frame. kept_ms is a whole frame of the first window with
-// its glyphs in the atlas, evicted_ms the one after they went.
+// new kanji until the atlas has lost the first window's plots. The second one shows nothing but its line: a glyph
+// it drew in every frame would keep its plot, and the first one's glyphs beside it, in the atlas. Its size changes with the round, so
+// that no kanji of the round before is asked for again, which would keep a plot too. kept_ms is a whole frame of the first window
+// with its glyphs in the atlas, evicted_ms the one after they went.
 internal static unsafe class AtlasCost
 {
     private const float Scale = 1.5f;
@@ -125,17 +127,16 @@ internal static unsafe class AtlasCost
         using var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer());
         using var report = new Report("atlas-rest");
         using var rest = new TodoWindow(shared, fonts, atlas);
-        using var busy = new TodoWindow(shared, fonts, atlas);
-        rest.Frame();
-        busy.Frame();
-
+        using var busy = new TodoWindow(shared, fonts, atlas, todo: false);
         var kept = new List<double>(rounds);
         var evicted = new List<double>(rounds);
         int next = 0;
-        int again = 0;
-        Span<char> line = stackalloc char[RestLine];
+        int fewest = int.MaxValue;
+        int most = 0;
         for (int round = 0; round < rounds; round++)
         {
+            next = 0;
+            busy.SetLineSize(14 + (round % 2));
             for (int warm = 0; warm < Warm; warm++)
             {
                 rest.Frame();
@@ -143,34 +144,47 @@ internal static unsafe class AtlasCost
 
             kept.Add(Timed(rest));
 
-            // Each plot the first window used last is older than any the second one uses now, so they are the first to go; as many new
-            // glyphs as fill the atlas's pages once evict them all.
+            // The plots used longest ago go first, so that twice as many evictions as the atlas has plots take those of the first window
+            // too, wherever its glyphs found room. The first round fills an empty atlas before it evicts one, and needs half of them.
             int start = atlas.EvictionCount;
-            int plots = Plots(atlas);
+            int plots = Plots(atlas) * (round == 0 ? 1 : 2);
             while (atlas.EvictionCount - start < plots)
             {
-                for (int i = 0; i < line.Length; i++)
-                {
-                    line[i] = (char)(FirstKanji + (next++ % Kanji));
-                }
-
-                busy.SetLine(line.ToString());
-                busy.Frame();
+                NextLine();
             }
 
             int before = atlas.RasterizeCount;
             evicted.Add(Timed(rest));
-            again = atlas.RasterizeCount - before;
+            int again = atlas.RasterizeCount - before;
+            (fewest, most) = (Math.Min(fewest, again), Math.Max(most, again));
             if (again == 0)
             {
                 throw new InvalidOperationException($"The window at rest rasterized no glyph in round {round}.");
             }
         }
 
-        report.Number("glyphs_again", again);
+        report.Number("glyphs_again_min", fewest);
+        report.Number("glyphs_again_max", most);
         report.Series("kept_ms", kept);
         report.Series("evicted_ms", evicted);
         return 0;
+
+        void NextLine()
+        {
+            Span<char> line = stackalloc char[RestLine];
+            for (int i = 0; i < line.Length; i++)
+            {
+                line[i] = (char)(FirstKanji + next++);
+            }
+
+            if (next > Kanji)
+            {
+                throw new InvalidOperationException($"A round needs more than {Kanji} kanji.");
+            }
+
+            busy.SetLine(line.ToString());
+            busy.Frame();
+        }
     }
 
     private static double Timed(TodoWindow window)
@@ -193,7 +207,7 @@ internal static unsafe class AtlasCost
     private static int Pages(GlyphAtlas atlas) =>
         atlas.GetPageCount(GlyphCoverage.Gray) + atlas.GetPageCount(GlyphCoverage.Rgb) + atlas.GetPageCount(GlyphCoverage.Color);
 
-    // One window's tree and renderer, with the todo sample over a model of 20 items and a line of text.
+    // One window's tree and renderer, with the todo sample over a model of 20 items, or without it, and a line of text.
     private sealed class TodoWindow : IDisposable
     {
         private readonly UiTree _tree;
@@ -204,7 +218,7 @@ internal static unsafe class AtlasCost
         private readonly NodeHandle _line;
         private readonly ScopeHandle _scope;
 
-        public TodoWindow(D3D11DeviceResources shared, DirectWriteFontProvider fonts, GlyphAtlas atlas)
+        public TodoWindow(D3D11DeviceResources shared, DirectWriteFontProvider fonts, GlyphAtlas atlas, bool todo = true)
         {
             _renderer = D3D11Renderer.Create(shared, 0, (int)(420 * Scale), (int)(360 * Scale), composed: false);
             _renderer.TextRendering = _renderer.TextRendering with { Coverage = GlyphCoverage.Rgb };
@@ -218,6 +232,11 @@ internal static unsafe class AtlasCost
             {
                 _scope = Scope.Create(() =>
                 {
+                    if (!todo)
+                    {
+                        return;
+                    }
+
                     for (int i = 0; i < Items; i++)
                     {
                         _ = model.Add($"Item {i + 1} の用事");
@@ -233,10 +252,7 @@ internal static unsafe class AtlasCost
                 UiTree.Current = null;
             }
 
-            _line = _tree.CreateTextNode(
-                new LayoutStyle { Position = Position.Absolute },
-                new TextStyle(FontRequest.Default, 14, TextLanguage.FromTag("ja"), float.NaN)
-            );
+            _line = _tree.CreateTextNode(new LayoutStyle { Position = Position.Absolute }, LineStyle(14));
             _tree.SetText(_line, "用事");
             _tree.AppendChild(_root, _line);
             _frames.Resize(new Size(420, 360), Scale);
@@ -250,6 +266,8 @@ internal static unsafe class AtlasCost
 
         public void SetLine(string text) => _tree.SetText(_line, text);
 
+        public void SetLineSize(float size) => _tree.SetTextStyle(_line, LineStyle(size));
+
         public void Frame()
         {
             Invalidation.Invalidate(_tree, _root, ChangeKind.Color);
@@ -261,6 +279,8 @@ internal static unsafe class AtlasCost
             Scope.Dispose(_scope);
             _renderer.Dispose();
         }
+
+        private static TextStyle LineStyle(float size) => new(FontRequest.Default, size, TextLanguage.FromTag("ja"), float.NaN);
     }
 
     private sealed class TimedTarget(D3D11Renderer renderer) : IRenderTarget
