@@ -5450,7 +5450,7 @@ Rejected:
   - 終わりの端だけで長さを変える（FullCalendar の既定）。30 分早く始めるのに、動かしてから長さを直すことになる
   - 今の時刻の線を初めは出さない（FullCalendar の既定）。開いた時に、今がどこかを探すことになる
   - 予定ごとに時間帯の ID を持つ（Syncfusion の Flutter 用の形）。`InvariantGlobalization` では Windows の ID と IANA の ID を変換できず、OS をまたぐアプリに対応表の同梱が要る
-  - 繰り返しの決まりを予定に持ち、部品が広げる（Syncfusion の Flutter 用の形）。広げた予定を返すサーバーを使うアプリには、二重の仕組みになる。決まりの入力は行 SC7 で決める
+  - 繰り返しの決まりを予定に持ち、部品が広げる（Syncfusion の Flutter 用の形）。広げた予定を返すサーバーを使うアプリには、二重の仕組みになる。決まりの入力は、下の「予定表の繰り返し」で決めた
   - 終日の予定を全部見せる。終日の予定が多い週では、段が時刻の格子を狭くする
   - 開いた時に今の時刻の少し前を見せる。開く時刻で見える範囲が変わり、朝の予定が隠れることがある
   - 選んだ予定を Alt+矢印で動かす。上流に見つからず、入力の画面から同じ変更ができる
@@ -5509,6 +5509,55 @@ Rejected:
   - 標準の入力の画面に、行を選ぶ欄を足さない（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088604601)）。使う人が 2 人目を足せない
   - 行の長さの関数を `ItemExtentBuilder` と呼ぶ（Flutter の名前。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088620812)）。返すのは長さだけで、何も作らない
   - 行を Row と呼ぶ（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088474224)）。担当者を横に並べる表示では、行ではなく列になる
+
+---
+
+## 予定表の繰り返し（行 SC7、Issue #2039）
+
+Decision（2026-12-26 にオーナーがセッションで、3 巡の問いのすべてに推奨の案を選んで決定。記録は [Issue #2039](https://github.com/YUKIKEDA/XylemUI/issues/2039) のコメントに 1 問ずつある。設計書 §13.1「予定表の繰り返し」）:
+  決まりは C# の型で持ち、`RRULE` の文字と行き来できる。決まりから日付を出す計算と、「これ以降」で決まりを分ける計算を XylemUI が持つ。変更が「この回だけ」「これ以降」「全部」のどれに効くかは、XylemUI が聞く。決まりを入れる欄は、標準の入力の画面の中と、単独の部品の両方で出す。
+
+Reason:
+  決まりを入れられても日付が出せないと、予定表に何も出ない。計算と画面が同じ型を使えば、選んだ決まりと出る日付が食い違わない。予定を 1 回ずつ受ける形は変えないので、日付を返すサーバーを使うアプリは、何も足さずに済む。
+
+Rejected:
+  - 日付を出す計算を用意しない（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089462038)）。アプリがほかのライブラリを足すまで、入れた決まりが予定表に出ない
+  - どの回を変えるかをアプリが聞く（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089462493)）。画面、文言、キー、読み上げをアプリごとに作ることになる
+  - 毎月と毎年の日を日付だけで決める（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089462836)）。「第 2 水曜の定例」を入れられない
+  - 1 か月に 2 日以上を選べる欄にする（同じ問い）。予定を 2 つ作れば表せる。読んだ決まりの日付は出す
+  - 終わり方をなしと日付だけにする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089463242)）。「全 10 回」で、使う人が最後の日を数えることになる
+  - 決まりを C# の型だけで渡す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089463638)）。`RRULE` でやり取りする相手がいるアプリが、変換を書くことになる
+  - 決まりを文字だけで渡す（同じ問い）。書き間違いが、動かすまで分からない
+  - 決まりを、重ねて開く別の画面で入れる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089463979)）。決まりを入れる間、始まりの日が隠れる
+  - 決まりの欄を標準の画面の中だけで使う（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089464279)）。場所の欄を足したいアプリが、決まりの欄も作り直すことになる
+  - 範囲を「この回だけ」と「全部」の 2 つにする（クラシックの Outlook の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089604599)）。来月から時刻を変えると、過ぎた回まで変わる
+  - 範囲を、保存を押した後に聞く（Google カレンダーの形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089605035)）。決まりを直した後に「この回だけ」を選べず、直した物で選べる範囲が変わる
+  - 開いた画面の上で範囲を切り替える（同じ問い）。気づかずに 1 回だけを直すことがある
+  - ドラッグでは聞かず、その回だけを動かす（Syncfusion の Flutter 用の形、`views/calendar_view.dart` 2502〜2545 行目。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089605439)）。全部を動かしたつもりの人が、1 回しか動いていないことに気づきにくい
+  - 31 日の無い月では、最後の日に出す（Exchange の文書「DayOfMonth」の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089605839)）。`RRULE` の「31 日」は飛ばす意味なので、ほかのカレンダーと違う日に出る
+  - 始まりが決まりに合わなくても、そのままにする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606198)）。始まりの欄の日に予定が出ない
+  - 始まりの日にも 1 回出す（同じ問い）。RFC 5545 の 3.8.5.3 節は、合わない時の結果を定めていないので、ほかのカレンダーに渡すと日付が決まらない
+  - 画面で表せない決まりの予定を、「全部」で開けなくする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606569)）。題名を直すだけでも、元のカレンダーが要る
+  - 表せない決まりを、近い形に直して見せる（同じ問い）。保存した時に、気づかないうちに予定の日が減る
+  - 決まりの文を出さない（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089607293)）。全体の意味を、欄を順に見てつなげることになる
+  - 一覧に「毎月 第 1 月曜」のような出来上がりの形を並べる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089607955)）。一覧の中身が予定の日ごとに変わり、位置で覚えられない
+  - 1 回だけ変えた回を、「全部」の変更で決まりどおりに戻すよう勧める（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089739836)）。その日の都合で入れた時刻が消える
+  - いつも 3 つの範囲を出す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089740632)）。保存先が扱えない範囲を、選んだ後に断ることになる
+  - 範囲ごとのボタンを並べる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089741399)）。消す時に、押し間違えた 1 回で全部の回が消える
+  - 「全部」でほかの曜日へ動かした時に、つかんだ曜日だけを替える（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089741754)）。月曜を水曜へ動かすと 2 つが重なり、週に 1 回へ減る
+  - 同じ時に、時刻だけを変える（同じ問い）。火曜へ動かした結果が残らない
+  - 1 回だけの移動を、隣の回までに限る（古い Outlook と Syncfusion の Flutter 用の形、`views/calendar_view.dart` 2453〜2500 行目。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089742498)）。休みで延ばした回を置けない。回は元の日付で見分けるので、越えても混ざらない
+  - 「月の最後の日」を選べなくする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089743383)）。月末の締めを、月ごとに入れることになる
+  - 「第何の」に第 5 を並べる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089743753)）。第 5 の無い月で予定が消える
+  - 画面で選べる決まりの日付だけを出す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089744138)）。読んだ「毎月 1 日と 15 日」が予定表に出ない
+  - 1 日より細かい決まりの日付も出す（同じ問い）。1 分ごとの決まりは、1 週間に 10,080 件になる
+  - 決まりを分ける計算をアプリに任せる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089744556)）。標準の画面も同じ計算をするので、数え方が違うと回が増えるか減る
+  - 終わり方の初めの値を空にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089745460)）。日付の欄で、カレンダーを何か月もめくることになる
+  - 欄を変えるたびに、決まりの文を読み上げる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089745820)）。回数を 1 つずつ増やす間、同じ文を何度も聞く
+  - 語を `Repeat` にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089800203)）。main では、格子の `Repeat`、`RepeatButton`、`KeyboardRepeat` で別の意味である
+  - 部品を `RecurrencePicker` と呼ぶ（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089800525)）。main の `DatePicker` は、押すと選ぶ面が開く部品である
+  - `Change` と `Delete` に範囲を足す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089800884)）。範囲を見ないアプリが、全部の変更を 1 回分として保存する
+  - 終わり方を `Until` と `Count` の 2 つの欄に分ける（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089801237)）。両方を書いた決まりを作れる。RFC 5545 は両方を認めない
 
 ---
 
