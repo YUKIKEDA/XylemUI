@@ -740,7 +740,7 @@ Decision（行 MW1。Grill の 8 巡目でオーナーが決定、Issue #914。�
   一番上の窓の根の Scope は 1 つのアプリの根の Scope の子、持ち主のある窓の根は開いた側の Scope の子。アプリの `Provide` はアプリの根、ロケールと OS の見た目は窓の根。
   Q25 が持ち主のある窓に並べた 3 つは、Scope の親の規則に従うが、作り方が違う。浮いたパネルは `Window` の要素（自分の窓の核と木を持つ）、窓のポップアップは行 P10 で持ち主の木の中の根、ダイアログを窓に出すかは行 B7 の問い（設計書 §6.0.1。行 B7 の Grill の 1 巡目の 5 で、窓に出さないと決まった、Issue #1065）。
   D3D11 のシェーダと状態はデバイスの共有の物に置き、2 つ目の窓でコンパイルしない。窓ごとの時計は、窓ごとのタイマーと 50 ms の期限を持ち、ループは最も早い期限で待つ（PR #921 のレビュー）。
-  D3D11 のデバイスはプロセスに 1 つ、スワップチェーンは窓ごと。グリフアトラスの共有は測ってから決める。
+  D3D11 のデバイスはプロセスに 1 つ、スワップチェーンは窓ごと。グリフアトラスも全部の窓で 1 つ（測ってから 2026-12-26 にオーナーが決定。下の「全部の窓で 1 つのグリフアトラス」）。
   一番上の窓は `XylemApp.OpenWindow` が返す `WindowHandle`（`Close`・取り消せる `Closing`・`Closed`）、持ち主のある窓は宣言する要素 `Window(Signal<bool> isOpen, …)`。持ち主を閉じると持ち主のある窓を先に閉じる。UI スレッドだけから呼ぶ。
   終わり方はモード（最後の窓・明示だけ）で、既定は macOS で明示、ほかで最後の窓。
   別の窓に出したポップアップの節は持ち主の窓の AccessKit の木に入れる。DD1 のドラッグはアプリの段に移す。`HeadlessApp` は窓の一覧、開く・閉じる、窓の間のフォーカスを持つ。
@@ -3072,7 +3072,7 @@ Decision:
 Reason:
   Flutter / GPUI はウィンドウ内に留まるが、WPF / Avalonia / WinUI 3 / Qt は最終的に別ウィンドウに行き着いている。
   独立した描画ルート: 比べた 3 つとも、ポップアップのレイアウトを開いた側から切り離す（Flutter は窓の大きさの tight な制約、GPUI は `layout_as_root` と `prepaint_as_root` で自分を根にして測る）。別ウィンドウを出荷している Avalonia は、別ウィンドウを完全に独立した TopLevel にする。
-  v0.2 はオーバーレイだけ: 安定版の Flutter と GPUI は、メニューもダイアログもウィンドウ内で出荷している。別ウィンドウには、グリフアトラスを共有するかという行 P10 の決定が要る。
+  v0.2 はオーバーレイだけ: 安定版の Flutter と GPUI は、メニューもダイアログもウィンドウ内で出荷している。別ウィンドウには、グリフアトラスを共有するかという行 P10 の決定が要った（行 MW1 で 2026-12-26 にオーナーが決定）。
 
 Rejected:
   - オーバーレイだけで v1.0 を出す（メニューがウィンドウ端で切れる）
@@ -5423,6 +5423,40 @@ Reason:
 Rejected:
   - ビルドのたびに `fxc` で作る（GPUI のリリースのビルドの形。zed v1.25.3 の `crates/gpui_windows/build.rs` 14〜69 行目が `fxc.exe` で作り、`directx_renderer.rs` 1868〜1869 行目が埋め込む）。元とずれることは無いが、ビルドする人すべてに Windows SDK が要る。GPUI も、`fxc.exe` が見つからなければビルドを止める（同 140 行目）
   - 実行時に、裏のスレッドでコンパイルする。最初のフレームに要るシェーダーは待つしかなく、初めてパスを描くフレームも待つ
+
+---
+
+## 先頭を選ばない一覧と、何も選ばない時の中身（Issue #1975・#1976）
+
+Decision（何も選ばずに Enter を押すと結果のページを開き、そのページではどの項目も選ばないことは、[PR #1921 のオーナーの答え (4)](https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8082164568)。端の矢印は [PR #1977 の答え 1](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083286102)、「見つかりません」の行の Enter は[答え 2](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083286606)、中身を保つことは[答え 3](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083287011)、名前は[答え 4](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083287594)。設計書 §13.1「候補の一覧」の「先頭を選ばない一覧」、「検索の欄・AutoComplete・打てる ComboBox」、「NavigationView」の「何も選ばない時の中身」）:
+  候補の一覧と AutoComplete に `SelectsFirst`（既定 `true`）を置き、`false` の一覧は矢印で選ぶまで候補を選ばない。先頭で Up、最後で Down を押すと、何も選ばない状態に戻る。何も選んでいない時の Enter は、一覧を閉じて `AutoCompleteOptions<T>.OnSubmit` に打った文字を渡す。NavigationView は、選択が null の間に `NavigationViewOptions<T, TKey>.NoSelectionContent` の中身を出し、Stack のページと同じに保つ。
+
+Reason:
+  検索の欄では、何も選ばない Enter で、打った文字の結果のページを開く。先頭を選ぶ一覧では、一覧が見えている間の Enter がいつも先頭の候補を開く。端で何も選ばない状態に戻れば、一覧を閉じずに打った文字の確定へ戻れる。WinUI の `AutoSuggestBox`（`AutoSuggestBox_Partial.cpp` 1076〜1116 行目）と Avalonia の `AutoCompleteBox`（`SelectingItemsControlSelectionAdapter.cs` 203〜231 行目）も戻る。結果のページはどの項目のページでもないので、項目を選んだまま出すと、今いる場所を誤って示す。中身を保てば、項目へ移って戻った時に、スクロールの位置と状態が残る。項目の中身も同じに保っている。
+
+Rejected:
+  - 何も選んでいない時の Up で先頭を選ぶ（Fluent v9 の Combobox、`useTriggerSlot.ts` 119〜133 行目）。先頭で Up を押すと何も選ばない状態に戻るので、同じキーで先頭と「選ばない」を行き来するだけになり、最後の候補へ 1 打で届かない
+  - `SelectsFirst` が `false` の一覧でも、端で止まる（既定の一覧の形）。一度矢印を押すと、打った文字で確定するには Esc で一覧を閉じるしかない
+  - 何も選ばない時の中身を、選択が null になるたびに作り直す。項目へ移って戻ると、結果のページのスクロールの位置と状態が消え、作り直すたびに割り当てる
+  - 何も選ばない時の中身を、隠した項目として `roots` に入れ、それを選ぶ。項目が木と a11y の木に入って、一覧の数と位置（`SizeOfSet`）、スワイプの隣、上の形の「その他」に数えられ、選んだ印と `Current` = Page が付く
+  - Gallery だけで Enter を横取りし、先頭の候補を開く前に結果のページを開く。部品の Enter と読み上げ（active-descendant が先頭を指す）がずれ、ほかのアプリは同じ形を作れない
+  - 名前 `ChoosesFirst`。この部品では「Choose」は確定（`onChoose`）を指し、先頭を確定するように読める
+  - 名前 `DisableAutoFocus`・`DisableAutoSelect`（Fluent v9 の `disableAutoFocus`、`ComboboxBase.types.ts` 39〜44 行目）。否定の bool で、フォーカスは欄から動かないので「Focus」も合わない
+  - 名前 `EmptyContent`。見た目だけの部品の「空の状態」（§13.1「Primitives とテーマ」）と紛れ、項目が 0 個の時の中身にも読める
+
+---
+
+## 全部の窓で 1 つのグリフアトラス（行 MW1、Issue #1630）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8082120441)。設計書 §6.0.1「デバイス、アトラス、資源」）:
+  グリフアトラスと GPU のテクスチャを、全部の窓で 1 つにする。
+
+Reason:
+  Todo の窓 4 つで、窓ごとの形より private bytes が 19.0 MB、GPU のメモリが 6.0 MB 小さく、描く時間は同じだった（`docs/benchmarks/mw1-atlas.md`）。
+
+Rejected:
+  - 窓ごとに 1 つ持つ（zed の形）。窓が増えるたびに、同じ字のアトラスのページとテクスチャが増える
+  - アトラスだけを 1 つにして、テクスチャを窓ごとに持つ。GPU のメモリが減らず、どのレンダラもほかの窓の字を送るので、窓 4 つの `Draw` が 0.036 ms から 0.100 ms に延びた
 
 ---
 
