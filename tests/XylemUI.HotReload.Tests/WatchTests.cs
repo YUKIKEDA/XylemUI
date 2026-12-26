@@ -304,7 +304,7 @@ public sealed class WatchTests
         // dotnet watch's output, then what the app wrote to its own file: no file means the app's Main did not run.
         public string Written =>
             $"dotnet watch wrote:\n{Output}\n"
-            + (File.Exists(_log) ? $"The app wrote to {_log}:\n{File.ReadAllText(_log)}" : $"The app did not start: {_log} does not exist.");
+            + (File.Exists(_log) ? $"The app wrote to {_log}:\n{ReadShared(_log)}" : $"The app did not start: {_log} does not exist.");
 
         public int ReadyCount
         {
@@ -389,6 +389,14 @@ public sealed class WatchTests
 
             _process.Dispose();
             _arrived.Dispose();
+        }
+
+        // The app may be writing its next line: to refuse it the file would stop the read, or the app.
+        private static string ReadShared(string path)
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
         }
 
         private void Add(string? line)
