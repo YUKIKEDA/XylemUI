@@ -6186,7 +6186,7 @@ public readonly record struct InlineRun(int Start, int Length, InlineMarks Marks
 // 印と見た目の口の字の上に重ね、コードの字にも勝つ。名前と、1 つの参照にまとめる形は決定（PR #2016 のコメント 8088126330）
 public sealed record InlineStyle(Color? Color = null, Color? Background = null, float? Size = null, string? FontFamily = null);
 [Flags] public enum InlineMarks : byte { None = 0, Strong = 1, Emphasis = 2, Strikethrough = 4, Code = 8, Underline = 16 }
-public sealed record InlineImage(string Source, string Alternative);   // 番地と代わりの文字（提案（オーナーの確認待ち））
+public sealed record InlineImage(string Source, string Alternative, float? Width = null, float? Height = null);   // 番地と代わりの文字（提案（オーナーの確認待ち））。大きさは論理ピクセルで、HTML の img の width と height から読む（決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092631445)））
 
 public readonly record struct DocumentPosition(BlockId Block, int Offset);   // 文字を持つブロックか表のセルの中の UTF-16 の位置
 
@@ -6219,11 +6219,11 @@ public sealed record DocumentLook
 // XylemUI.Markdown（行 DV5）
 public sealed class MarkdownDocument
 {
-    public MarkdownDocument(string text = "");
+    public MarkdownDocument(string text = "", bool softBreaksAsLineBreaks = false);   // 段落の中の改行 1 つを改行で見せる。既定は空白（決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092722136)））
     public Document Document { get; }
     public string Text { get; set; }
     public void Append(ReadOnlySpan<char> text);                   // 流れて来る文字を足す
-    public string SourceOf(DocumentPosition start, DocumentPosition end);   // 「Markdown としてコピー」
+    public string SourceOf(DocumentPosition start, DocumentPosition end);   // 「Markdown としてコピー」。下の「Markdown としてコピー」の決まりで書く
 }
 ```
 
@@ -6312,6 +6312,7 @@ public sealed class MarkdownDocument
 - **コピーのボタン（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014300423)））:** コードブロックにポインターを乗せた時と、キーボードでボタンに移った時に、右上に出す。最後の入力がタッチの時は、いつも出す。zed の既定も、乗せた時だけである（`markdown/src/markdown.rs` 1758 行目）。押すとコードの全部を写し、2 秒間チェックの印にして「コピーしました」を読み上げる
 - **リンク:** 押すと `DocumentViewOptions.LinkClicked` を呼ぶ。null なら http・https・mailto だけを §6.0 の「URI を開く口」で開く。文書は外から来るので、ほかの種類は既定では開かない。この既定は決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018338478)）である
 - **画像:** アプリが `DocumentViewOptions.ImageFor`（番地から画像を返す関数）を渡す。部品はネットワークもファイルも読まない（§5.0.4 と同じ）。これは決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018358944)）である。null か、返らない時は、代わりの文字を出す
+  - `InlineImage` が `Width` か `Height` を持つ時は、画像が読めるまでも、その大きさの場所を空けておく。片方だけの時は、もう片方を画像の縦横の比から決める（読めるまでは、代わりの文字の高さ）。これは決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092631445)）である。描くのは行 DV4 の 2 つ目の PR（`ImageFor`）である
 - **a11y:** 全体は Document、見出しは Heading と `Level`、一覧は List と ListItem、コードは Code、表は Table・Row・Cell である。段落は Paragraph、区切りは Separator、表の 1 行目のセルは ColumnHeader、一覧の項目の四角は変えられない CheckBox で、点と番号の印は木に載せない。段落は、文字を子に持つ節である（Paragraph は中身から名前を取らないので、文字の葉を子の Text にする）。仮想化した並びの行は、既定では ListItem になるが、文書の表示の行は木に載せず、ブロックを Document の子にする。引用は役を持たない（`SemanticsRole` に引用の役が無いため。提案（オーナーの確認待ち））。仮想化した並びと同じく、木に載るのは作ったブロックだけなので、読み上げの「全文を読む」は、見えている所の少し先で止まる。§4.4.1「長い文章」が欄について決めた「全部の行の run を出す」とは違う。コードの欄も、10 万文字までは全部の行を、超えたら見える行とその前後の 1,000 行ずつを出す。この差を直す形は、行 DV4 で NVDA で確かめてから問う
 
 **Markdown:**
@@ -6326,11 +6327,21 @@ public sealed class MarkdownDocument
     | 100,000 | 18,447 | 6.3〜10.2 ms | 4.2 MB |
     | 1,000,000 | 181,413 | 217〜245 ms | 42 MB |
 
-  - 100,000 文字で 1 フレームの半分ほどを使うので、読み取りはいつも背景のスレッドで行う。読んでいる間に足された文字は、終わった後にまとめて 1 度で読む。UI スレッドは、いちばん外のブロックを前の結果と比べ、変わったブロックだけを差し替える。zed も同じく背景で全体を読み直し、間の追記をまとめる（`markdown/src/markdown.rs` 1221〜1230 行目）
+  - **どこで読むか（決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092631445)）。前の「いつも背景のスレッドで読む」を改めた）:** コンストラクタは、10,000 文字までの文をその場（呼んだスレッド）で読むので、1 フレーム目から中身が出る（上の表で 0.65 ms ほど）。それより長い文は背景のスレッドで読み、読み終わるまで文書は空である。`Text` の代入と `Append` は、いつも背景のスレッドで読み、終わるまで前の中身を出し続ける。100,000 文字で 1 フレームの半分ほどを使うためである。読んでいる間に足された文字は、終わった後にまとめて 1 度で読む。UI スレッドは、いちばん外のブロックを前の結果と比べ、変わったブロックだけを差し替える。zed も同じく背景で全体を読み直し、間の追記をまとめる（`markdown/src/markdown.rs` 1221〜1230 行目）
   - 最後のブロックだけを読み直せば 0.01 ms 以下だが、使わない。後から足されたリンクの定義（`[a]: …`）が、前のブロックの読み方を変えるためである
 - **HTML（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014299410)））:** よく使うタグだけを文書の形に写す。知らないタグは文字のまま出し、スクリプトは動かさない。写すのは、`b`・`strong`・`i`・`em`・`del`・`s`・`u`・`ins`・`code`・`br`・`hr`・`a`（`href`）・`img`（`src`・`alt`・`width`・`height`）・`h1`〜`h6`・`p`・`blockquote`・`ul`・`ol`・`li`・`pre`・`table` の組である。zed の表も近い（`markdown/src/html/html_parser.rs`）
   - 属性は上の括弧の中だけを読み、`style` と `class` は読まない。`<!-- -->` は出さない。`script` と `style` は、知らないタグと同じく文字のまま出す
   - 閉じていないタグは、そのブロックの終わりで閉じる
+- **段落の中の改行（決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092631445)、名前は[次のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092722136)））:** 改行 1 つ（ソフトな改行）は、既定で空白 1 つとして見せる（CommonMark の HTML をブラウザーが見せる形）。`softBreaksAsLineBreaks: true` で改行として見せる（チャットの UI 向け）。行末の空白 2 つと `\` は、どちらでも改行である。flutter_markdown 0.7.6 は bool の `softLineBreak`（既定は false で空白）、Markdig は拡張 `UseSoftlineBreakAsHardlineBreak` で同じことをする
+- **Markdown としてコピー（決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092631445)）。細かい決まりは提案（オーナーの確認待ち））:** `SourceOf` は、元の文字を切り取らず、文書の形から、選んだ範囲だけを Markdown に書く。範囲が切った記号は、範囲の端で閉じる。「**とても大事**」の「大事」だけなら「**大事**」で、記号が片方だけ入ることは無い
+  - 範囲にかかるブロックを順に書き、間は空の行 1 つにする。段落はその文字、見出しは「#」を段の数だけ前に付け、コードブロックはフェンス（中の最も長いバッククォートの並びより 1 つ長く、3 つ以上）と言語の名前で囲む。区切りは「---」である
+  - 引用は、中のブロックの各行の前に「> 」を付ける（空の行は「>」）。一覧は、範囲にかかる項目だけを、印（「- 」か、一覧の中の番号と「. 」）とチェックの四角（「[ ] 」「[x] 」）を付けて 1 行ずつ書き、項目の中のブロックは印の幅だけ下げる。項目の中の段落のすぐ後の一覧は、空の行を挟まない
+  - 表は、見出しの行、列の揃えの行（「---」「:-:」「--:」）、範囲にかかる行を書く。範囲の外のセルは空にする。範囲が見出しの行に届かない時も、Markdown の表に要るので、空のセルの見出しの行を書く。セルの中の改行は「<br>」、「|」は「\|」にする
+  - 範囲が切ったブロックは、範囲の中の部分だけを書く。書く部分が空のブロックは書かない
+  - 文字の中は、run ごとに、範囲の中の部分の前後で印を開いて閉じる。リンクは `[文字](番地)`、強調（Strong）は「**」、Emphasis は「*」、取り消し線は「~~」、下線は HTML の `<u>`、コードはバッククォート（中の最も長い並びより 1 つ長い）である。隣の run と同じ印は、閉じずに続ける。印の付いた部分の端の空白は印の外に出す（「** 大事**」は CommonMark では閉じないため）。画像は、その 1 文字が範囲の中にある時だけ `![代わりの文字](番地)` で書く
+  - 文字の中で Markdown が記号と読む文字（`\` `` ` `` `*` `_` `[` `]` `<` `>` `~` `|` `&`）は「\」で逃がし、行の頭の `#` `-` `+` `=` と「1.」の形も逃がす。強い改行は、行末の「\」で書く
+- **文書の中を指すリンク（提案（オーナーの確認待ち））:** 「[a](#見出し)」は、押すと `LinkClicked` に「#見出し」を渡すだけで、既定では何もしない（http・https・mailto だけを開く決まりのまま）。文書の中の見出しへ移る形は、要るなら別の行で決める
+- **読み終わりの知らせ（提案（オーナーの確認待ち））:** 公開の口は足さない。アプリは `Document.Version` で変わったことを知る
 - **流れて来る文字:** 閉じていない記号（「**太」）は、閉じるまで文字のまま出す（CommonMark の読み方のまま）。閉じていないコードブロックは、CommonMark の決まりで文書の終わりまでがコードになるので、そのまま出す
 
 **Fluent の見た目（`Fluent.CodeField`、`Fluent.DocumentView`）:** Fluent v9 にも WinUI にも、色分けのあるコードの部品は無い。v9 にあるのは、文字の部品の等幅の書体（`react-text` の `Text.types.ts` 33 行目の `monospace`）と、その書体の組 `fontFamilyMonospace`（Consolas、`tokens/src/global/fonts.ts` 41 行目）である。
