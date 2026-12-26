@@ -5427,6 +5427,23 @@ Rejected:
   - 部品が画像を自分で読む。文書を開いただけで外と通信する
   - `CodeEditor` と `MarkdownView` の名前。`CodeEditor` は、行 CE1 の本格的なコードエディタとぶつかる
 
+Decision（2026-12-26 にオーナーが決定、[Issue #2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092631445)と[次のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092722136)。設計書 §13.1「Markdown」）:
+  `MarkdownDocument` のコンストラクタは、10,000 文字までをその場で読み、長い文は背景で読む。「Markdown としてコピー」は文書の形から選んだ範囲だけを書き、切った記号は端で閉じる。段落の中の改行 1 つは空白で見せ、コンストラクタの引数 `softBreaksAsLineBreaks: true` で改行にする。`InlineImage` に省略できる `Width` と `Height` を足し、HTML の img から読む。
+
+Reason:
+  短い文は 1 フレーム目から中身が出てちらつかず、長い文でも画面が止まらない（1 万文字で約 0.65 ms、100 万文字で約 230 ms）。選んだ文字だけに記号が付くので、貼った先で崩れない。空白の既定は CommonMark の HTML の見え方と同じで、flutter_markdown 0.7.6 も同じ既定を持ち、設定で改行にできる。大きさを文書の形が持てば、HTML で書いた大きさが効く。
+
+Rejected:
+  - いつもその場で読む。100 万文字では約 230 ms 画面が止まる
+  - いつも背景で読む（前の設計）。短い文でも、表示した直後の 1 フレームは中身が空になる
+  - 元の Markdown をそのまま切り取る。「**とても大事**」の「大事」が「大事**」になり、貼った先で崩れる
+  - 選んだ範囲がかかるブロックの全体を写す。記号は割れないが、選んでいない文も入る
+  - 改行 1 つをいつも空白で見せる。チャットの UI で、打った改行が消える
+  - 改行 1 つをいつも改行で見せる。CommonMark の普通の見え方と違い、元の文の折り返しがそのまま出る
+  - 設定の名前 `softLineBreak`（flutter_markdown の名前）。true が何を意味するか名前で分からない
+  - 設定を列挙型 `SoftBreak` にする。2 つしか値の無い型が増える
+  - HTML の img の width と height を今は読まない。HTML で書いた大きさが効かない
+
 ---
 
 ## 予定表の表示と操作（行 SC1、Issue #1915）

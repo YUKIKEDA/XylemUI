@@ -6186,7 +6186,7 @@ public readonly record struct InlineRun(int Start, int Length, InlineMarks Marks
 // 印と見た目の口の字の上に重ね、コードの字にも勝つ。名前と、1 つの参照にまとめる形は決定（PR #2016 のコメント 8088126330）
 public sealed record InlineStyle(Color? Color = null, Color? Background = null, float? Size = null, string? FontFamily = null);
 [Flags] public enum InlineMarks : byte { None = 0, Strong = 1, Emphasis = 2, Strikethrough = 4, Code = 8, Underline = 16 }
-public sealed record InlineImage(string Source, string Alternative, float? Width = null, float? Height = null);   // 番地と代わりの文字（提案（オーナーの確認待ち））。大きさは論理ピクセルで、HTML の img の width と height から読む（決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092631445)））
+public sealed record InlineImage(string Source, string Alternative, float? Width = null, float? Height = null);   // 番地と代わりの文字（提案（オーナーの確認待ち））。省略できる大きさを持つことと、HTML の img の width と height から読むことは決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092631445)）。単位を論理ピクセルにするのは提案（オーナーの確認待ち）
 
 public readonly record struct DocumentPosition(BlockId Block, int Offset);   // 文字を持つブロックか表のセルの中の UTF-16 の位置
 
@@ -6312,7 +6312,7 @@ public sealed class MarkdownDocument
 - **コピーのボタン（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014300423)））:** コードブロックにポインターを乗せた時と、キーボードでボタンに移った時に、右上に出す。最後の入力がタッチの時は、いつも出す。zed の既定も、乗せた時だけである（`markdown/src/markdown.rs` 1758 行目）。押すとコードの全部を写し、2 秒間チェックの印にして「コピーしました」を読み上げる
 - **リンク:** 押すと `DocumentViewOptions.LinkClicked` を呼ぶ。null なら http・https・mailto だけを §6.0 の「URI を開く口」で開く。文書は外から来るので、ほかの種類は既定では開かない。この既定は決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018338478)）である
 - **画像:** アプリが `DocumentViewOptions.ImageFor`（番地から画像を返す関数）を渡す。部品はネットワークもファイルも読まない（§5.0.4 と同じ）。これは決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018358944)）である。null か、返らない時は、代わりの文字を出す
-  - `InlineImage` が `Width` か `Height` を持つ時は、画像が読めるまでも、その大きさの場所を空けておく。片方だけの時は、もう片方を画像の縦横の比から決める（読めるまでは、代わりの文字の高さ）。これは決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092631445)）である。描くのは行 DV4 の 2 つ目の PR（`ImageFor`）である
+  - `InlineImage` が省略できる `Width` と `Height` を持つことは決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092631445)）である。持つ時は、画像が読めるまでも、その大きさの場所を空けておく。片方だけの時は、もう片方を画像の縦横の比から決める（読めるまでは、代わりの文字の高さ）。この 2 つは提案（オーナーの確認待ち）である。描くのは行 DV4 の 2 つ目の PR（`ImageFor`）である
 - **a11y:** 全体は Document、見出しは Heading と `Level`、一覧は List と ListItem、コードは Code、表は Table・Row・Cell である。段落は Paragraph、区切りは Separator、表の 1 行目のセルは ColumnHeader、一覧の項目の四角は変えられない CheckBox で、点と番号の印は木に載せない。段落は、文字を子に持つ節である（Paragraph は中身から名前を取らないので、文字の葉を子の Text にする）。仮想化した並びの行は、既定では ListItem になるが、文書の表示の行は木に載せず、ブロックを Document の子にする。引用は役を持たない（`SemanticsRole` に引用の役が無いため。提案（オーナーの確認待ち））。仮想化した並びと同じく、木に載るのは作ったブロックだけなので、読み上げの「全文を読む」は、見えている所の少し先で止まる。§4.4.1「長い文章」が欄について決めた「全部の行の run を出す」とは違う。コードの欄も、10 万文字までは全部の行を、超えたら見える行とその前後の 1,000 行ずつを出す。この差を直す形は、行 DV4 で NVDA で確かめてから問う
 
 **Markdown:**
@@ -6332,7 +6332,7 @@ public sealed class MarkdownDocument
 - **HTML（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014299410)））:** よく使うタグだけを文書の形に写す。知らないタグは文字のまま出し、スクリプトは動かさない。写すのは、`b`・`strong`・`i`・`em`・`del`・`s`・`u`・`ins`・`code`・`br`・`hr`・`a`（`href`）・`img`（`src`・`alt`・`width`・`height`）・`h1`〜`h6`・`p`・`blockquote`・`ul`・`ol`・`li`・`pre`・`table` の組である。zed の表も近い（`markdown/src/html/html_parser.rs`）
   - 属性は上の括弧の中だけを読み、`style` と `class` は読まない。`<!-- -->` は出さない。`script` と `style` は、知らないタグと同じく文字のまま出す
   - 閉じていないタグは、そのブロックの終わりで閉じる
-- **段落の中の改行（決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092631445)、名前は[次のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092722136)））:** 改行 1 つ（ソフトな改行）は、既定で空白 1 つとして見せる（CommonMark の HTML をブラウザーが見せる形）。`softBreaksAsLineBreaks: true` で改行として見せる（チャットの UI 向け）。行末の空白 2 つと `\` は、どちらでも改行である。flutter_markdown 0.7.6 は bool の `softLineBreak`（既定は false で空白）、Markdig は拡張 `UseSoftlineBreakAsHardlineBreak` で同じことをする
+- **段落の中の改行（決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092631445)、名前は[次のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092722136)））:** 改行 1 つ（ソフトな改行）は、既定で空白 1 つとして見せる（CommonMark の HTML をブラウザーが見せる形）。`softBreaksAsLineBreaks: true` で改行として見せる（チャットの UI 向け）。行末の空白 2 つと `\` は、どちらでも改行である（CommonMark の強い改行なので、導いた）。flutter_markdown 0.7.6 は bool の `softLineBreak`（既定は false で空白）、Markdig は拡張 `UseSoftlineBreakAsHardlineBreak` で同じことをする
 - **Markdown としてコピー（決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092631445)）。細かい決まりは提案（オーナーの確認待ち））:** `SourceOf` は、元の文字を切り取らず、文書の形から、選んだ範囲だけを Markdown に書く。範囲が切った記号は、範囲の端で閉じる。「**とても大事**」の「大事」だけなら「**大事**」で、記号が片方だけ入ることは無い
   - 範囲にかかるブロックを順に書き、間は空の行 1 つにする。段落はその文字、見出しは「#」を段の数だけ前に付け、コードブロックはフェンス（中の最も長いバッククォートの並びより 1 つ長く、3 つ以上）と言語の名前で囲む。区切りは「---」である
   - 引用は、中のブロックの各行の前に「> 」を付ける（空の行は「>」）。一覧は、範囲にかかる項目だけを、印（「- 」か、一覧の中の番号と「. 」）とチェックの四角（「[ ] 」「[x] 」）を付けて 1 行ずつ書き、項目の中のブロックは印の幅だけ下げる。項目の中の段落のすぐ後の一覧は、空の行を挟まない
