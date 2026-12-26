@@ -31,6 +31,9 @@ internal sealed partial class WindowFrames
     // Signal に書く時"; Avalonia's LayoutManager.MaxPasses, 10).
     private const int MaxLayoutPasses = 10;
 
+    // Beside the number of scopes DrawResolved pushed: the last is a clip to a path.
+    private const int CutToPath = 1 << 8;
+
     private readonly UiTree _tree;
     private readonly NodeHandle _root;
     private readonly IRenderTarget _target;
@@ -1127,11 +1130,18 @@ internal sealed partial class WindowFrames
 
         if ((rest & 2) != 0)
         {
+            // The node's own ring is seen whole: its clip to a path ends first (design §5.0, "An element's clip to a path").
+            if ((pushed & CutToPath) != 0)
+            {
+                _building.Pop();
+                pushed = (pushed & ~CutToPath) - 1;
+            }
+
             RingEntry ringed = _rings[--_ringCount];
             DrawInnerRing(ringed.Node, ringed.Box);
         }
 
-        for (; pushed > 0; pushed--)
+        for (pushed &= ~CutToPath; pushed > 0; pushed--)
         {
             _building.Pop();
         }
@@ -1281,7 +1291,8 @@ internal sealed partial class WindowFrames
 
     // A node with a look of its state or a scope: its values, with the hovered, the pressed, and the focus styles laid over them where
     // the node is in that state, each over the look of the same state of its group's mark where the mark is in it; the transform,
-    // the cut-out, and the opacity pushed around the subtree; then its box. Returns the scopes pushed.
+    // the cut-out, the opacity, and the clip to a path pushed around the subtree; then its box. Returns the scopes pushed, with CutToPath
+    // when the last is the path's.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private int DrawResolved(NodeHandle handle, NodeVisual visual, PseudoState state, Edges border, Rect box, ref Color text, ref bool hitsOnly)
     {
@@ -1365,21 +1376,32 @@ internal sealed partial class WindowFrames
         // The cut-out goes inside the transform, which moves it with the node, and around the opacity's group, so that a layer of
         // the group is cut once as it is composited rather than child by child (design §5.0, "The clip that cuts out"). It is pushed
         // under an opacity of 0 too, for the hit regions.
-        if (visual.ClipOut is { } cut)
+        NodeClips? clips = visual.Clips;
+        if (clips?.CutOut is { } cut)
         {
             Rect at = cut.Box;
             _building.PushClipOut(box.X + at.X, box.Y + at.Y, at.Width, at.Height, cut.Radii);
             pushed++;
         }
 
+        PathGeometry? path = clips is { IsCutToPath: true } ? ClipPathOf(handle, clips, new Size(box.Width, box.Height)) : null;
         if (opacity == 0)
         {
             hitsOnly = true;
         }
-        else if (opacity < 1 && !hitsOnly)
+        else if (opacity < 1 && !hitsOnly && !(path is not null && RingOf(handle) is null))
         {
             _building.PushOpacity(opacity);
             pushed++;
+            opacity = 1;
+        }
+
+        // The clip to a path is the innermost, so that the node's ring can be drawn outside it and take the opacity. With no ring, the layer
+        // of the clip takes the opacity itself. It is pushed under an opacity of 0 too, for the hit regions.
+        if (path is not null)
+        {
+            _building.PushClip(path, new Vector2(box.X, box.Y), hitsOnly ? 1 : opacity);
+            pushed = (pushed + 1) | CutToPath;
         }
 
         if (!hitsOnly)
@@ -1388,6 +1410,29 @@ internal sealed partial class WindowFrames
         }
 
         return pushed;
+    }
+
+    // The path a node is cut to, written again for its size when that changed. An exception goes to ErrorReporting, as a draw function's
+    // does, and the path before stays.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private PathGeometry? ClipPathOf(NodeHandle handle, NodeClips clips, Size size)
+    {
+        if (clips.HasShape)
+        {
+            try
+            {
+                if (clips.Update(size))
+                {
+                    ErrorReporting.Succeeded(ExceptionSource.Paint, _tree, handle);
+                }
+            }
+            catch (Exception exception) when (exception is not InvariantViolationException)
+            {
+                ErrorReporting.Report(exception, ExceptionSource.Paint, null, _tree, handle);
+            }
+        }
+
+        return clips.Path;
     }
 
     // The box of a node with its own values, read here so that their copies are not in DrawNode's frame.
@@ -1465,41 +1510,14 @@ internal sealed partial class WindowFrames
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void DrawInnerRing(NodeHandle handle, Rect box)
     {
-        ref UiNode node = ref _tree.Nodes.GetRef(handle);
-        PseudoState state = node.Pseudo;
-        PseudoStyles styles = node.Visual!.States!;
-
-        // The group looks lie just under the node's own looks of the same states, as in DrawResolved, and are read the same way.
-        GroupStyles? group = styles.Grouped ? styles.Group : null;
-        PseudoState marked = group is null ? PseudoState.None : _tree.GroupStateOf(handle, group.Key);
-        InnerRing? ring = null;
-        PseudoState left = state | marked;
-        foreach (PseudoState one in LookOrder)
-        {
-            if (left == PseudoState.None)
-            {
-                break;
-            }
-
-            left &= ~one;
-            if ((marked & one) != 0 && group!.Of(one)?.InnerRing is { } fromGroup)
-            {
-                ring = fromGroup;
-            }
-
-            if ((state & one) != 0 && styles.Of(one)?.InnerRing is { } own)
-            {
-                ring = own;
-            }
-        }
-
-        if (ring is not { Width: > 0 } inside)
+        if (RingOf(handle) is not { Width: > 0 } inside)
         {
             return;
         }
 
+        ref UiNode node = ref _tree.Nodes.GetRef(handle);
         Edges border = node.Layout.Border;
-        CornerRadii outer = node.Visual.DrawnRadii;
+        CornerRadii outer = node.Visual!.DrawnRadii;
         float width = Math.Max(0, box.Width - border.Left - border.Right);
         float height = Math.Max(0, box.Height - border.Top - border.Bottom);
         var inner = new CornerRadii(
@@ -1527,6 +1545,44 @@ internal sealed partial class WindowFrames
             float y = box.Y + border.Top + w;
             _building.FillRect(x, y, Math.Max(0, width - (2 * w)), Math.Max(0, height - (2 * w)), new Paint(default(Color)), within, secondEdge);
         }
+    }
+
+    // The ring of the strongest state of a node that sets one, or null.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private InnerRing? RingOf(NodeHandle handle)
+    {
+        ref UiNode node = ref _tree.Nodes.GetRef(handle);
+        PseudoState state = node.Pseudo;
+        if (node.Visual!.States is not { } styles)
+        {
+            return null;
+        }
+
+        // The group looks lie just under the node's own looks of the same states, as in DrawResolved, and are read the same way.
+        GroupStyles? group = styles.Grouped ? styles.Group : null;
+        PseudoState marked = group is null ? PseudoState.None : _tree.GroupStateOf(handle, group.Key);
+        InnerRing? ring = null;
+        PseudoState left = state | marked;
+        foreach (PseudoState one in LookOrder)
+        {
+            if (left == PseudoState.None)
+            {
+                break;
+            }
+
+            left &= ~one;
+            if ((marked & one) != 0 && group!.Of(one)?.InnerRing is { } fromGroup)
+            {
+                ring = fromGroup;
+            }
+
+            if ((state & one) != 0 && styles.Of(one)?.InnerRing is { } own)
+            {
+                ring = own;
+            }
+        }
+
+        return ring;
     }
 
     private void DrawBox(BoxShadow? shadow, in CornerRadii radii, Paint? background, Paint? borderPaint, Edges border, Rect box)

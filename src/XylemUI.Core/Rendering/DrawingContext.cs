@@ -156,6 +156,14 @@ public readonly ref struct DrawingContext
         return new DrawingScope(_list);
     }
 
+    /// <inheritdoc cref="DisplayList.PushClip(PathGeometry)"/>
+    /// <returns>The scope, whose <see cref="DrawingScope.Dispose"/> ends the clip.</returns>
+    public DrawingScope PushClip(PathGeometry path)
+    {
+        _list.PushClip(path);
+        return new DrawingScope(_list);
+    }
+
     /// <inheritdoc cref="DisplayList.PushClipOut(float, float, float, float, in CornerRadii)"/>
     /// <returns>The scope, whose <see cref="DrawingScope.Dispose"/> ends the clip.</returns>
     public DrawingScope PushClipOut(float x, float y, float width, float height, in CornerRadii radii)

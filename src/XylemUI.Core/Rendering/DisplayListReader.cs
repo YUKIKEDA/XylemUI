@@ -254,7 +254,16 @@ public ref struct DisplayListReader
         ref readonly GroupRecord record = ref _groups[_group++];
         float width = MathF.Max(0, record.Right - record.Left);
         float height = MathF.Max(0, record.Bottom - record.Top);
-        return new GroupCommand(width > 0 ? record.Left : 0, height > 0 ? record.Top : 0, width, height, record.Alpha, record.Layer, record.Clip);
+        if (record.Path >= 0)
+        {
+            // The paths are in the order they were written, and a clip's is written at its start.
+            _path++;
+        }
+
+        return new GroupCommand(width > 0 ? record.Left : 0, height > 0 ? record.Top : 0, width, height, record.Alpha, record.Layer, record.Clip)
+        {
+            Path = record.Path,
+        };
     }
 
     /// <summary>

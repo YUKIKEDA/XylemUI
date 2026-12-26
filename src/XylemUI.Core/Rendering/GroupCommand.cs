@@ -10,7 +10,8 @@ namespace XylemUI;
 /// <param name="Y">The top edge.</param>
 /// <param name="Width">The width.</param>
 /// <param name="Height">The height.</param>
-/// <param name="Alpha">The group's opacity, more than 0 and less than 1; 1 for a clip's layer.</param>
+/// <param name="Alpha">The group's opacity, more than 0 and less than 1; 1 for a clip's layer, but for a node's clip to
+/// a path, which takes the node's.</param>
 /// <param name="Layer">
 /// Whether the children are drawn into a layer and the layer is blended with <paramref name="Alpha"/>, because they overlap or
 /// hold text, or the group is a clip's layer; otherwise each child's color takes the alpha.
@@ -21,6 +22,12 @@ namespace XylemUI;
 /// </param>
 public readonly record struct GroupCommand(float X, float Y, float Width, float Height, float Alpha, bool Layer, bool Clip = false)
 {
+    /// <summary>
+    /// Gets the path the layer is cut to when it is composited, as an index into <see cref="DisplayList.Paths"/>, or -1 for none: a clip to
+    /// a path (row R5), whose children are drawn whole and cut once.
+    /// </summary>
+    internal int Path { get; init; } = -1;
+
     /// <inheritdoc/>
     public override string ToString()
     {
