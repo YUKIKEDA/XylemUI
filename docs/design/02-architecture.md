@@ -1153,13 +1153,13 @@ internal readonly record struct ForOp<T>(ForOpKind Kind, T? Item, NodeHandle Nod
 
 #### 移せる中身（行 RP1、Issue #1897）
 
-動いている部分木を、作り直さずに別の親へ移す。行 DK1 のパネルや、別の区画へ動かすタブの中身に使う。型とメソッドの名前は「提案（オーナーの確認待ち）」である。独立した窓の間の移動の支え方は、下の「窓をまたぐ移動」に書く。
+動いている部分木を、作り直さずに別の親へ移す。行 DK1 のパネルや、別の区画へ動かすタブの中身に使う。型とメソッドの名前は [2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1897#issuecomment-8071406207)した。Jetpack Compose の同じ機能の名前は `movableContentOf` である。独立した窓の間の移動の支え方は、下の「窓をまたぐ移動」に書く。
 
 ```csharp
 public sealed class MovableContent : IDisposable
 {
-    public static MovableContent Create(Func<Element> render);   // render は、最初の Place で 1 回だけ呼ぶ（提案）
-    public Element Place();                                      // 中身をここへ置く。置いてあった所からは外れる
+    public static MovableContent Create(Func<Element> render);   // render は、最初の Place で 1 回だけ呼ぶ
+    public Element Place();                                      // 中身をここへ置き、置き場所の箱を返す。置いてあった所からは外れる
     public void Dispose();                                       // 中身を捨てる
 }
 ```
@@ -1167,20 +1167,21 @@ public sealed class MovableContent : IDisposable
 **オーナーの決定（2026-12-25、Issue #1897）:**
 
 - **書き方:** 移せる中身を物で持ち、置きたい所で `Place()` を呼ぶ。Flutter 3.50.4 は、同じ `GlobalKey` の部分木を見つけてつなぎ替える（`widgets/framework.dart` 123〜132 行目）。Avalonia 12.1.4 は、親から外したコントロールを別の親に入れ直す（`Avalonia.Base/Visual.cs` 677〜682 行目）
+- **中身を作る時（[2026-12-26 に決定](https://github.com/YUKIKEDA/XylemUI/pull/1945#issuecomment-8073069056)）:** `render` は、初めて `Place` した時に 1 回だけ呼ぶ
 - **置かれていない間:** 中身は残る。Flutter は、同じフレームの中で置き直さなければ捨てる（`framework.dart` 125〜127 行目）
 - **置かれていない間の Effect:** 止める。閉じている間は保存や通知も起きず、置き直した時に、溜まった更新が走って最新になる。`Stack` の隠したページと同じである。止めるのは、フレームの終わりにどこにも置かれていない時（`Scope.Pause`）なので、移すだけなら止まらない（[決定の記録](https://github.com/YUKIKEDA/XylemUI/pull/1908#issuecomment-8069047750)）
 - **捨てる時:** `Create` を呼んだ Scope が終わっていて、しかもどこにも置かれていない時と、`Dispose` を呼んだ時に捨てる。作った所が先に終わっても、別の所に置かれている間は残す。タブを別の区画へ移してから元の区画を閉じても、タブは消えない。Flutter も、前の親から外して新しい親に付けるので、前の親が終わっても残る作りである（`framework.dart` 4499〜4552 行目）
-- **2 か所に置いた時:** フレームの終わりに、置いた所が 2 つ以上残っていれば `InvalidOperationException` を投げる。移す途中の重なりは許す。先に新しい所へ置き、後から古い所を消す順でも書けるからである
+- **2 か所に置いた時:** フレームの終わりに、置いた所が 2 つ以上残っていれば `InvalidOperationException` にする。フレームの中の例外なので、ほかの例外と同じく `ErrorReporting` に届く。移す途中の重なりは許す。先に新しい所へ置き、後から古い所を消す順でも書けるからである
 - **テーマと言語:** `Create` を呼んだ所の値のままにする。親から受け継ぐ文字の大きさと色は、移した先に従う
 
 **動き:**
 
 - **持ち主（導いた）:** 上の「置かれていない間」「捨てる時」「テーマと言語」の決定から、次のように決まる
   - 中身は自分の Scope を持ち、`render` はその中で走る。`Place` を呼んだ所の Scope の子にはしない。子にすると、動かすたびに古い所の後始末が中身を捨てる
-  - `Create` を呼んだ Scope が生きている間は、中身の Scope はその子である。置かれていてもいなくても残る（Effect を止める所は、作った Scope に従わない。下の「止める所は、置いた所に従う」）
-  - `Create` を呼んだ Scope が破棄される時、中身がどこかに置かれていれば、中身の Scope をその子から外す。その後の持ち主は、中身を置いている所（`Place` が作った 1 つの置き場所）である。置かれていなければ、作った Scope と一緒に破棄する
+  - `Create` を呼んだ Scope が生きている間は、置かれていてもいなくても残る（Effect を止める所は、作った Scope に従わない。下の「止める所は、置いた所に従う」）
+  - `Create` を呼んだ Scope が破棄される時、中身がどこかに置かれていれば残す。その後の持ち主は、中身を置いている所（`Place` が作った 1 つの置き場所）である。置かれていなければ、作った Scope と一緒に破棄する。中身の Scope は、初めから誰の子にもせず、作った Scope の後始末で判断する
   - 持ち主が置いている所に替わった後は、置いている所が終わって、次の所に置かれなければ破棄する。同じフレームの中で別の所へ置き直せるように、判断はフレームの終わりにする。窓が閉じる時はもうフレームが来ないので、窓の根の Scope を破棄し終えた時に判断する
-  - `Context<T>` は `Create` を呼んだ所からたどる。作った Scope から外れた後も、後から作る部分（`For` の新しい行など）が値を引けるように、中身は、見えていた値を自分が破棄されるまで手放さない
+  - `Context<T>` は `Create` を呼んだ所からたどる。作った Scope から外れた後も、後から作る部分（`For` の新しい行など）が値を引けるように、中身は、見えていた値の写しを、作る時に自分の Scope に持つ
   - 比べた実装: GPUI の `Entity` は、どれかのハンドルが残る間は生き、最後の 1 つが消えた時に捨てる（`gpui/src/app/entity_map.rs` 360〜376 行目）。作った所と置いている所のどちらかが持つ間は残る、この形と同じ考え方である。SolidJS の `createRoot` は、親の後始末から外した持ち主を作れるが、捨てるのは呼んだ側の仕事になる（`packages/solid/src/reactive/signal.ts` 150〜166 行目）。それを置いている所の仕事にして、捨て忘れを無くす
 - **止める所は、置いた所に従う（上の「置かれていない間の Effect」の決定から導いた）:** 置かれている中身の Effect が止まるかは、作った Scope ではなく、置いた所の Scope で決まる。隠した `Stack` のページで作った中身を、見えている区画へ移せば、中身は動き続ける。隠したページへ移せば、そのページのほかの中身と同じに止まる
   - 今の `Scope.TryHold` は、Effect の Scope から親へたどって、止めた Scope を探す。中身の Scope に来たら、親（作った Scope）ではなく、今の置き場所の Scope へ進む。置き場所は中身の側の表に持ち、`ScopeData` には、中身の Scope かを示す bool だけを足す。この道は、止めた Scope が 1 つも無ければ通らない（`Scope.PausedCount`）
@@ -1189,17 +1190,23 @@ public sealed class MovableContent : IDisposable
   - `Context<T>` と後始末は、これまでどおり作った側をたどる
   - 比べた実装: Flutter の動きの時計（`Ticker`）は、つなぎ替えで `activate` が呼ばれると、新しい先祖の `TickerMode` を取り直す（Flutter 3.50.4 の `widgets/ticker_provider.dart` 387〜390・483〜486 行目）
   - テスト: 作った `Stack` のページを隠しても、見える所に置いた中身の Effect が走ること。隠したページへ移すと止まり、見える所へ戻すと、溜まった分が 1 回走ること。隠したページで溜まった Effect が、見える所へ移すと走ること
-- **置くノード（提案）:** `Show` と同じく、包む箱を足さない。`Place` は中身の根のノードを返し、layout の親の直接の子になる。中身が別の所にあれば、その位置には `Hidden` の空のノードを `ReplaceChild` で入れる。空のノードは、古い所の Scope が終わると消える
-- **置いた所が終わる時（導いた）:** 中身のノードは解放せずに外す。先祖のノードの解放は部分木の全体に及ぶので、`Remove` は、移せる中身の根に当たると、その下を解放せずに切り離す
-- **保つもの（行 RP1 の範囲と、上の決定から導いた）:** ノードの番号、Signal と Effect、スクロールの位置、取り消しの履歴、動いている途中のアニメーション、a11y の節の ID。フォーカス、ポインタのキャプチャ、IME の変換は、同じフレームの中で置き直した時に保つ。フレームの終わりに置かれていなければ、隠した時と同じに外す（提案）
+- **置くノード（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1945#issuecomment-8071998446)）:** `Place` は、置き場所ごとに新しい箱（1 マスの Grid）を返し、中身の根をその唯一の子にする。中身は箱いっぱいに広がる。中身が別の所へ移ると、箱は空になり、置いた Scope が終わると消える
+  - 中身の根をそのまま返す形にしない理由: 親の入れ物は、受け取ったノードを覚え、そのノードに自分の設定を書く。`Stack` は隠したページに `Hidden` を、Grid は子にマスの番号を書き、`Show` は覚えたノードを次の部品と取り替える。根をそのまま渡すと、移した先でも前の入れ物の `Hidden` やマスが残り、前の入れ物は、もう自分の子ではないノードを取り替えようとする
+  - `Place()` の戻り値に付けた設定（伸びる割合、マス、余白など）は置き場所に付き、中身とは一緒に動かない
+  - 大きさ: 箱に大きさを付けなければ、中身の大きさになる。中身が別の所へ移った後の空の箱は、`Show` の空の部分と同じく `Hidden` にして、layout から外す。箱に付けた大きさも、親の間隔（`Gap`）も取らない。親の入れ物が箱の `Hidden` を外しても、空の間は外れたままにする
+  - 箱そのものは、読み上げソフトの木に現れず、フォーカスもポインタも受けない
+  - 費用: 置き場所 1 つにつき、ノードが 1 つ増える
+- **計った大きさ（導いた）:** 中身は、自分の根を計った結果を 8 つまで覚え、次の置き場所でも使う。中身のどこかが変われば捨てる。新しい置き場所は、縦の並びの中で中身の大きさを 7 通り尋ねるが、ノードが覚えるのは 4 つ（`MeasureCache.Capacity`）なので、これが無いと、同じ大きさの所へ移すだけで中身を全部計り直す。覚える分は中身 1 つにつき 664 バイトで、`MovableContent` を使わない部品は払わない
+- **置いた所が終わる時（導いた）:** 中身のノードは解放せずに外す。先祖のノードの解放は部分木の全体に及ぶので、`Remove` は、解放の前に、下にある置き場所の箱から中身を外す
+- **保つもの（行 RP1 の範囲と、上の決定から導いた）:** ノードの番号、Signal と Effect、スクロールの位置、取り消しの履歴、動いている途中のアニメーション。a11y の節の ID、フォーカス、ポインタのキャプチャ、IME の変換は、同じフレームの中で置き直した時に保つ。フレームの終わりに置かれていなければ、隠した時と同じに外し、置き直しても戻さない（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1945#issuecomment-8073068637)）。その時の a11y の節は、隠した部品と同じく木から外れ、置き直すと新しい ID で入る。隠れた所や使えない所へ移した時も、フォーカスと IME の変換は、そこで隠した時、使えなくした時と同じに外す
 - **作り直すもの:** 位置と深さ、文字の受け継ぐ値、先祖から受け継ぐ使えない状態（`Disabled`）。古い親と新しい親の両方に layout の印を付ける。先祖から受け継いだ `Disabled` は、使える所へ移したら外す
 - **窓が渡す値（導いた）:** `WindowControls`、`WindowSurface`、OS の見た目、「動きを減らす」、`Launcher` は、置いた窓の物に替える。替えないと、移した中身の「窓を閉じる」ボタンが前の窓に効き、前の窓が閉じた後は OS の見た目の変化が届かないからである。中身は自分の Scope で中継の値を渡し、`Place` がその先を付け替える。値ごとに、2 つ目の窓へ移した後に 2 つ目の窓の値へ替わることと、1 つ目の窓を閉じた後も変化が届くことをテストする
-- **窓が OS から決めた言語（提案）:** 作った所のままにする。上の「テーマと言語」の「言語」に当たると読んだ
+- **窓が OS から決めた言語（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1897#issuecomment-8071406551)）:** 今いる窓に従う。アプリが言語を何も決めていない時の値で、違いが出るのは、作った窓を閉じた後に OS の言語や時刻の形が変わった時だけである。窓をまたぐ移動と一緒に作る
 - **窓をまたぐ移動（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1908#issuecomment-8071118929)）:** アプリ全体で 1 つの `UiTree` を持ち、窓はその木の根の 1 つにする。別の窓へ移しても 1 つの木の中のつなぎ替えなので、ノードの番号も状態もそのまま残る。ノードは窓の番号を持ち、描き直しと並べ直しの列は窓ごとに分ける
   - 費用（[`rp1-window-trees.md`](../benchmarks/rp1-window-trees.md)）: 窓が 1 枚のアプリでは、フレームの時間は今と幅が重なる。2 枚の窓のノードが交互に並ぶ最も悪い時は、10,001 ノードの全部の並べ直しの中央値が 25 % 長い
   - 弱い所: 閉じた窓のメモリは OS に戻らず、次に作るノードが使い回す。10,001 ノードの窓で 19.6 MB である
   - 比べた実装: Flutter 3.50.4 は、1 つの widget の木に、窓に当たる `View` を並べられる（`widgets/view.dart` 650〜667 行目の `ViewCollection`）。GPUI は、状態を持つ `entities` を、窓ごとではなくアプリに 1 つ持つ（`gpui/src/app.rs` 830 行目）。Avalonia 12.1.4 の部品は窓に縛られない物で、付いた時に描画の相手を取り直す（`Avalonia.Base/Visual.cs` 537 行目）
-- **誤り（提案）:** 中身を自分の中に置いたら `InvalidOperationException`、`Dispose` の後の `Place` は `ObjectDisposedException` を投げる。置いてあった中身を `Dispose` したら、その所には空のノードが残る
+- **誤り（.NET の例外の使い分けから導いた。今の状態でできない操作は `InvalidOperationException`、捨てた後の操作は `ObjectDisposedException`）:** 中身を自分の中に置いたら `InvalidOperationException`、`Dispose` の後の `Place` は `ObjectDisposedException` を投げる。置いてあった中身を `Dispose` したら、その所の箱は空になり、場所を取らない
 
 ### 2.8 Reactive graphとScope（所有権木）の関係
 
@@ -2144,7 +2151,7 @@ public sealed record WindowOptions(string Title = "XylemUI", float Width = 800, 
   - **Flex の子でない時（2026-12-22 にオーナーが提案のとおりに決定、[Issue #1365 のコメント 7955506293](https://github.com/YUKIKEDA/XylemUI/issues/1365#issuecomment-7955506293)）:** 4 つのメソッドとも、P02h の子の欄のメソッド（上の「子の揃え、段の揃え、はみ出した時」の「効かない所に書いた時」）と同じく、どの要素でも受け、Flex の子でなければ何もしない。値は残り、子が後で Flex の親へ移ると効く。CSS と Taffy 0.15.1 も、flex の項目でなければ読まない（Taffy で読むのは `src/compute/flexbox.rs` だけ）。投げる形は採れない。`Row(child.FlexGrow(1))` のように、メソッドは子が親に入る前に呼ばれ、呼んだ時には親が分からない
   - **値の範囲と同じ値（2026-12-22 にオーナーが提案のとおりに決定、[Issue #1365 のコメント 7955506293](https://github.com/YUKIKEDA/XylemUI/issues/1365#issuecomment-7955506293)）:** 4 つとも、有限で 0 以上の値を受け、ほかは `ArgumentOutOfRangeException` を投げる（`Width` と同じ）。値が欄と同じなら、何も書かず、割り当てず、layout の印も付けない（上の「同じ値と割り当て」、Issue #1559）。`.Flex(n)` は、3 つの欄がどれも同じ時だけ何もしない。UI スレッドから呼ぶ（§2.12、`UiThreadOnly`）
   - **シグナルを取る形（2026-12-22 にオーナーが提案のとおりに決定、[Issue #1365 のコメント 7955506293](https://github.com/YUKIKEDA/XylemUI/issues/1365#issuecomment-7955506293)）:** 作らない。ほかの layout のメソッド（`Width`・`MinWidth`・`Margin`・`Gap` など）も値だけを受ける
-  - **横向きの Card（行 L18 の実装）:** Fluent の横向きの Card（§13.1「Card」）は、最後の `CardHeader` か `CardFooter` に `.FlexGrow(1)` を書いた `Row` で並べ、Grid を外す（Fluent v9 の `useCardStyles.styles.ts` 127〜130 行目の `flexGrow: 1`）。縦の Card と区切り線だけを使うアプリの NativeAOT の実行ファイルに、Grid の layout のコード（`ComputeGrid` など）が残らないことを、マップで確かめる。部品の中の `ThemeLayout.Grow`（grow 1 と `MinWidth` 0。basis は auto）と `ThemeLayout.Share`（grow・basis 0・`MinWidth` 0）は、2 つ以上の欄を一緒に書く口なので、公開のメソッドの写しにはならず、残す
+  - **横向きの Card（行 L18 の実装）:** Fluent の横向きの Card（§13.1「Card」）は、最後の `CardHeader` か `CardFooter` に `.FlexGrow(1)` を書いた `Row` で並べ、Grid を外す（Fluent v9 の `useCardStyles.styles.ts` 127〜130 行目の `flexGrow: 1`）。縦の Card と区切り線だけを使うアプリの NativeAOT の実行ファイルに、Grid の layout のコード（`ComputeGrid` など）が残らないことを、マップで確かめる。部品の中では、伸びる要素を `.FlexGrow(1).MinWidth(0)` で、幅を比で分ける要素を `.Flex(w).MinWidth(0)` で書く（作り手の選択、Issue #1601）。前は内部の `ThemeLayout.Grow` と `ThemeLayout.Share` が同じ欄を 1 回で書いていたが、公開のメソッドで同じことが書けるので消した。理由は 2 つある。1 つは、書く欄が呼ぶ所に見えることである。#1883 は、縦の並びの中で `Grow` を呼んだため、縦では効かない `MinWidth` 0 が入り、要る `MinHeight` 0 が無かった不具合だった。もう 1 つは、公開のメソッドが、同じ値なら書かないことである。`Share` は shrink に触らず、`Flex` は 1 を書くが、どの使い所も既定の 1 のままである
   - **確かめ方:** Core（ヘッドレス）で、4 つのメソッドで書いた木の layout が、内部の欄を直に書いた木と同じになること。basis が auto の 2 つの子と、basis 0 の 2 つの子の幅の違い、上の例のラベルが `.FlexGrow(1)` の横では 60 に、`.Flex(1)` の横では 100 になること、shrink 0 の子が縮まないこと、Flex の子でない時に値が残って何も変わらないこと、範囲の外の値で投げること、同じ値で印が付かず割り当てが 0 であることを確かめる
 - **子の渡し方:** `Column` と `Row` は `params ReadOnlySpan<Element>`（C# 13）で受け、配列を作らない。子は並びの順に付く。子を持たない `Column()` は、空の容器になる。別の木の `Element` を子に渡すと `ArgumentException`
 - **Signal とノード:** §2.4 の Binding の層の `NodeProperty<T>` を、Signal をノードの 1 つのプロパティに結ぶ経路にする。`Bind` は、今の Scope が持つ Effect を 1 つ作る。Effect は Signal を読み、`NodeProperty<T>` の setter（`UiTree` の setter と同じ。等しい値なら何もしない）で書く。Effect は、batch を閉じたときに layout の前に流れ終わる（§2.2、§2.4）。Avalonia の `Bind(property, IObservable)` は `IDisposable` を返し、呼んだ人が後始末する（`Avalonia.Base/AvaloniaObject.cs` 446〜573 行目）。ここでは Effect を今の Scope が持つので、Scope の破棄で消える。記述子は手で書き、Source Generator は使わない（§2.4 は「使ってよい」）。もう 1 つの経路は、Effect の中で Signal を読み、要素の setter（`Background` など。同じく、等しい値なら何もしない）を呼ぶ形である。テーマの部品はこの形で、部品ごとに 1 つの Effect が見た目をまとめて書く（行 TH1、§13.2「部品がテーマに付いていく形」）
