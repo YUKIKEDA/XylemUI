@@ -269,6 +269,10 @@ public static partial class Primitive
             }
 
             _ = _grid.MarkCell(cell, columnKey);
+
+            // The current cell stays when its column scrolls out of the range (design §3.4, "2 軸の仮想化の残り"): its editing, and the
+            // row's active descendant that assistive technology reads, stay with it.
+            _ = cell.KeepAlive(Computed.Create(() => _current.Get() is { } current && current.Equals(at)));
             NodeHandle node = cell.Node;
             _cellOf[at] = cell;
             _cellAt[node] = at;
