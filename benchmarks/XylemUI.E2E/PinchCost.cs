@@ -33,6 +33,7 @@ internal static class PinchCost
             throw new ArgumentException($"Unknown form '{form}': repeat, repeat-steps, drift, or drift-steps.", nameof(form));
         }
 
+        UiThread.Initialize();
         _ = Stopwatch.GetTimestamp();
         _ = Stopwatch.Frequency;
         using var report = new Report("pinch-cost");
