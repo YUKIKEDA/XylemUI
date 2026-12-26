@@ -8,7 +8,8 @@ namespace XylemUI.Text;
 /// they never keep the process alive, and they wait on a semaphore between pieces of work.
 /// </summary>
 /// <remarks>
-/// <see cref="Run"/> is called from one thread at a time. An exception a worker throws is thrown again from <see cref="Run"/> after
+/// <see cref="Run"/> is called from one thread at a time, and not again from a work it runs; a debug build checks it and throws
+/// <see cref="InvalidOperationException"/> (Issue #1772). An exception a worker throws is thrown again from <see cref="Run"/> after
 /// every worker has finished: the one of the lowest worker index, and the others are dropped, since the atlas's rasterizers throw
 /// for causes all threads share (a disposed font, a failed DirectWrite call).
 /// </remarks>
@@ -20,6 +21,9 @@ internal sealed class GlyphWorkers : IDisposable
     private readonly ExceptionDispatchInfo?[] _failures;
     private Action<int>? _work;
     private volatile bool _stopping;
+#if DEBUG
+    private int _running;
+#endif
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GlyphWorkers"/> class and starts its threads.
@@ -68,9 +72,31 @@ internal sealed class GlyphWorkers : IDisposable
     /// Runs <paramref name="work"/> once on each worker, with its index (0 on the calling thread), and waits for all of them.
     /// </summary>
     /// <param name="work">The work; it is given the worker's index.</param>
+    /// <exception cref="InvalidOperationException">In a debug build: a run is going, and this call came from its work or from
+    /// another thread.</exception>
     public void Run(Action<int> work)
     {
         ObjectDisposedException.ThrowIf(_stopping, this);
+#if DEBUG
+        if (Interlocked.Exchange(ref _running, 1) != 0)
+        {
+            throw new InvalidOperationException("GlyphWorkers.Run was called while a run was going: again from its work, or from another thread.");
+        }
+
+        try
+        {
+            RunOnce(work);
+        }
+        finally
+        {
+            Volatile.Write(ref _running, 0);
+        }
+    }
+
+    // Run, past the debug check that no other run is going.
+    private void RunOnce(Action<int> work)
+    {
+#endif
         _work = work;
         _done.Reset(Count - 1);
         Array.Clear(_failures);

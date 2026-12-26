@@ -11,7 +11,8 @@ public static partial class ElementExtensions
     /// node keeps its size and the places of its siblings, and it and its whole subtree are neither drawn nor hit by the pointer,
     /// which reaches the nodes behind them; they take no focus, Tab passes over them, and they are left out of the accessibility
     /// tree. A focused node in the subtree loses the focus. A descendant set to <see cref="XylemUI.Visibility.Visible"/> stays hidden. A
-    /// change runs no layout.
+    /// change runs no layout. A look of a state that sets <see cref="PaintStyle.Visibility"/> replaces the value while the state holds,
+    /// and the value comes back when it no longer does (design §2.13, "状態の間だけ見せる").
     /// </summary>
     /// <param name="element">The node.</param>
     /// <param name="visibility">The visibility.</param>
