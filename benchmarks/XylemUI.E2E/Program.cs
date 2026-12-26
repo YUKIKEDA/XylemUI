@@ -20,7 +20,9 @@
 //                              --nested N rounded clips for nested and nested-heavy, row R4d; --scopes
 //                              avatars|avatars-cutout|avatars-image|avatars-image-rounded draws --nested N avatars with a
 //                              presence badge, over them or in a circle cut out of them, row R11; --images draws each rectangle
-//                              as one of 100 images of 64 x 64 at 16 x 16, row IM1)
+//                              as one of 100 images of 64 x 64 at 16 x 16, row IM1; --scopes pinch|pinch-steps draws 40 lines of
+//                              text in a scale that goes from 1 to 4 and back every 120 frames, each frame at a new scale, at
+//                              its size or at the steps of the window's motion, row R13)
 //                              (--tree draws the plain scene from a UI tree with WindowFrames, row V1b; --no-text leaves
 //                              the line of text out; --hover keeps its boxes still and changes the hover each frame, row V1c;
 //                              --scroll keeps them still in a scroll container and changes its scroll position each frame, row V2;
@@ -197,6 +199,10 @@
 //   box-frame                  no window: 1,000 boxes with hit regions on the hardware's device, plain, clipping, with a transition at
 //                              rest, and rotated, alternating every 60 frames: the draw stage, the draw, the GPU time, and the bytes
 //                              (Issue #1189, BoxFrameCost.cs)
+//   pinch-cost [repeat|repeat-steps|drift|drift-steps] [frames]  no window: frames' --scopes pinch text on the hardware's device
+//                              at 150 %, in frames' scale (repeat) or in one that does not come back (drift), at the scale or at
+//                              the steps of the window's motion: the build, the draw, the GPU time, the glyphs rasterized, the
+//                              evictions, and the bytes (row R13, PinchCost.cs)
 //   page-stack                 ten pages of 1,001 nodes: the frames of going on to a new page and of Alt+Left back, their stages and
 //                              bytes (row NS1, PageStackCost.cs)
 //   select                     a 10-option select over the todo sample: the frame that opens it, and its key and hover frames (row P02d2)
@@ -558,6 +564,7 @@ return SceneErrors.Finish(
         "tab-overview" => TabOverviewCost.Run(),
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "box-frame" => BoxFrameCost.Run(),
+        "pinch-cost" => PinchCost.Run(args.Length > 1 ? args[1] : "drift", Number(2, 1_200)),
         "page-stack" => PageStackCost.Run(),
         "slider" => SliderCost.Run(),
         "number-box" => NumberBoxCost.Run(),

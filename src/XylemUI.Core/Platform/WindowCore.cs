@@ -472,6 +472,7 @@ internal sealed class WindowCore : IDisposable
     {
         Tree.FrameNeeded = null;
         Input?.StopTimers();
+        Frames?.StopTimers();
 
         // A window that closed is not waited for: its lists are never drawn again (design §4.5, "退いたフォント").
         if (Frames is not null)

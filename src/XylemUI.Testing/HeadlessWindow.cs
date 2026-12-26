@@ -211,6 +211,11 @@ public sealed class HeadlessWindow
     internal bool FramePending => _scheduler.Pending;
 
     /// <summary>
+    /// Gets the window's glyph atlas, whose counts the tests of text under a moving scale read (row R13).
+    /// </summary>
+    internal GlyphAtlas Atlas => _atlas;
+
+    /// <summary>
     /// Gets the input.
     /// </summary>
     internal WindowInput Input => _core.Input;

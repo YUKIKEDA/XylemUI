@@ -372,6 +372,11 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     internal UiTree Tree => _main.Tree;
 
     /// <summary>
+    /// Gets the main window's glyph atlas, whose counts the tests of text under a moving scale read (row R13).
+    /// </summary>
+    internal GlyphAtlas Atlas => _main.Atlas;
+
+    /// <summary>
     /// Gets the app's font provider, which a test of a change of the OS's fonts raises the change on: the test provider, unless
     /// <see cref="HeadlessOptions.Fonts"/> gave another.
     /// </summary>

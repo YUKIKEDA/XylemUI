@@ -65,6 +65,13 @@ internal sealed partial class WindowFrames
 
     private readonly DisplayList _list = new();
 
+    // The text scales of the transforms between builds, and the timer of the frame that draws a scale that stopped moving at its
+    // size (design §5.0.3, "拡大が動く文字", row R13): set for the earliest time one stops, and its UI thread.
+    private readonly ScaleMotion _motion = new();
+    private ITimer? _settleTimer;
+    private TimeSpan _settleDue = TimeSpan.MaxValue;
+    private SynchronizationContext? _settleUi;
+
     // The list being built: the window's, or a popup's; and how many nodes that take no pointer the node being drawn is in.
     private DisplayList _building;
     private int _noHitDepth;
@@ -640,6 +647,7 @@ internal sealed partial class WindowFrames
 
         int refused = _atlas.RefusedCount;
         bool built = false;
+        _motion.Begin(FrameTime);
         if (main)
         {
             _atlas.BeginFrame();
@@ -667,6 +675,13 @@ internal sealed partial class WindowFrames
             return false;
         }
 
+        if (main)
+        {
+            _motion.EndWindowBuild();
+        }
+
+        ArmSettle();
+
         // Without a frame of the atlas, the plots the window's list used cannot be evicted, and an atlas at its page limit refuses
         // the popup's new glyphs until the next one; the next frame builds the window's list, which starts it, and draws them (PR
         // #552's review).
@@ -684,6 +699,7 @@ internal sealed partial class WindowFrames
     {
         list.Reset(_scale);
         list.Build = ++Builds;
+        list.Motion = _motion;
         _building = list;
         IsBuilding = true;
         try
@@ -922,6 +938,64 @@ internal sealed partial class WindowFrames
         value.IsAliased && value.Coverage == GlyphCoverage.Rgb ? throw new ArgumentException("Bilevel text has no ClearType coverage.", name) : value;
 
     /// <summary>
+    /// Stops the timer of the frame that draws a scale that stopped moving at its size, when the window's root goes.
+    /// </summary>
+    internal void StopTimers()
+    {
+        _settleTimer?.Dispose();
+        _settleTimer = null;
+        _settleDue = TimeSpan.MaxValue;
+    }
+
+    // After a build that drew a moving scale at its step: one frame is asked for when the earliest of them stops, by a timer and not
+    // by a frame each vsync (design §5.0.3, "拡大が動く文字"). A timer set for that time or before is kept.
+    private void ArmSettle()
+    {
+        if (_motion.Deadline is not { } due || due >= _settleDue)
+        {
+            return;
+        }
+
+        _settleDue = due;
+        _settleUi = SynchronizationContext.Current;
+        TimeSpan wait = due > FrameTime ? due - FrameTime : TimeSpan.Zero;
+        if (_settleTimer is null)
+        {
+            _settleTimer = _time.CreateTimer(static state => ((WindowFrames)state!).SettleTick(), this, wait, Timeout.InfiniteTimeSpan);
+        }
+        else
+        {
+            _ = _settleTimer.Change(wait, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    // The timer may ring on another thread: its work runs on the UI thread.
+    private void SettleTick()
+    {
+        if (_settleUi is { } ui && SynchronizationContext.Current != ui)
+        {
+            ui.Post(static state => ((WindowFrames)state!).Settled(), this);
+            return;
+        }
+
+        Settled();
+    }
+
+    // Every list is built in the next frame, which draws the scales that stopped at their sizes and sets the timer again for the
+    // ones still moving.
+    private void Settled()
+    {
+        if (_settleTimer is null)
+        {
+            return;
+        }
+
+        _settleDue = TimeSpan.MaxValue;
+        _motion.ClearDeadline();
+        _tree.MarkRootsToBuild();
+    }
+
+    /// <summary>
     /// Takes a change of the OS's fonts (design §4.5, "OS のフォントの変化"): the window's lists and its popups' are built again in its
     /// next frame. A hidden or minimized window, which draws no frame until it is back, drops its lists now.
     /// </summary>
@@ -1050,6 +1124,8 @@ internal sealed partial class WindowFrames
         {
             return;
         }
+
+        _building.DrawingNode(handle);
 
         // A subtree marked to take no pointer, or a popup's that leaves, writes no hit region (design §7.3, "Passing the pointer"):
         // counted in a field, as a parameter of this method made each node's draw about 10 ns longer (the PR for Issue #551).
