@@ -284,14 +284,11 @@ public sealed class FluentRecurrenceTests
             .ToList();
 
         Assert.Equal(12, parts.Count);
-        Assert.All(
-            parts,
-            part =>
-            {
-                Assert.True(part.Bounds.Height > 10, $"{part.Name} is {part.Bounds.Height} tall.");
-                Assert.InRange(part.Bounds.Y, 0, window.Height - part.Bounds.Height);
-            }
-        );
+        Assert.All(parts, part =>
+        {
+            Assert.True(part.Bounds.Height > 10, $"{part.Name} is {part.Bounds.Height} tall.");
+            Assert.InRange(part.Bounds.Y, 0, window.Height - part.Bounds.Height);
+        });
     }
 
     private static Signal<RecurrenceRule?> Rule(string rrule) => Signal.Create<RecurrenceRule?>(RecurrenceRule.Parse(rrule));
