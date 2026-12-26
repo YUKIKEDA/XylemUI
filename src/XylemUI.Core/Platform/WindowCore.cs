@@ -553,9 +553,10 @@ internal sealed class WindowCore : IDisposable
     /// </summary>
     internal void LayOutRebuiltRoot() => Frames.RunFrame();
 
-    // Makes the root scope: the root function inside the wrapper, the launcher, the surface, the controls, the appearance, and
-    // the locale; returns the node the root returned. The caller makes the tree the current one, around the batch it runs in, so that
-    // the effects the batch runs at its end see it too.
+    // Makes the root scope: the root function inside the wrapper, the launcher, the file dialogs, the surface, the controls, the
+    // appearance, and the locale; returns the node the root returned. A rebuild after a hot reload makes the same, so the rebuilt
+    // parts open their dialogs over the same window. The caller makes the tree the current one, around the batch it runs in, so
+    // that the effects the batch runs at its end see it too.
     private ScopeHandle MakeRoot(out NodeHandle content)
     {
         WindowLocale locale = _locale!;
