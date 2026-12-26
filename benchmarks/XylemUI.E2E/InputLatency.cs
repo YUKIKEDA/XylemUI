@@ -12,8 +12,9 @@ namespace XylemUI.E2E;
 // with SendInput, to the compositor's present of the first desktop image whose marker shows the color the key switched it to
 // (Desktop Duplication of the chosen monitor's output, DXGI_OUTDUPL_FRAME_INFO.LastPresentTime). The app is any of the
 // comparison apps (benchmarks/compare, and XylemUI.E2E's own `app`): each switches its marker between #3366CC and #CC6633 on the
-// space key. PresentMon traces the app in the same run, for its input-to-display columns and its present modes.
-//   input-latency --presentmon <exe> --app <exe> [--app-args <args>] [--name <label>] [--static] [--covered]
+// space key. With --presentmon, PresentMon traces the app in the same run, for its input-to-display columns and its present
+// modes; the widget windows of row M1b are run without it, since it saw the presents of 5 of their 20 key runs (2026-12-26).
+//   input-latency [--presentmon <exe>] --app <exe> [--app-args <args>] [--name <label>] [--static] [--covered]
 //                 [--presses N] [--runs N] [--key space|t|c] [--keys <file>]
 //     --static   the app draws once and stays idle (otherwise it animates its 1,000 rectangles)
 //     --key      the key pressed: space (the default) switches the marker alone; T and C are the theme switch and the change of
@@ -65,7 +66,7 @@ internal static unsafe class InputLatency
 
     public static int Run(string[] args)
     {
-        string presentMon = External.Option(args, "--presentmon") ?? throw new ArgumentException("--presentmon is required.");
+        string? presentMon = External.Option(args, "--presentmon");
         string app = External.Option(args, "--app") ?? throw new ArgumentException("--app is required.");
         string name = External.Option(args, "--name") ?? Path.GetFileNameWithoutExtension(app);
         string prefix = External.Option(args, "--app-args") ?? string.Empty;
@@ -152,6 +153,11 @@ internal static unsafe class InputLatency
         report.Number("window_dpi", _windowMonitor.Dpi);
         report.Series("launch_to_window_ms", windowTimes);
         report.Series("input_to_display_ms", toDisplay);
+        if (presentMon is null)
+        {
+            return 0;
+        }
+
         report.Series("presentmon_input_to_photon_ms", presentMonInput);
         report.Text("present_modes", string.Join("; ", modes.OrderByDescending(m => m.Value).Select(m => $"{m.Key}={m.Value}")));
 
@@ -164,9 +170,9 @@ internal static unsafe class InputLatency
         return 0;
     }
 
-    // One launch of the app: `presses` keys, and the app's presents traced by PresentMon over them. Returns the lost keys.
+    // One launch of the app: `presses` keys, and with `presentMon` the app's presents traced over them. Returns the lost keys.
     private static int MeasureRun(
-        string presentMon,
+        string? presentMon,
         string app,
         string appArgs,
         bool covered,
@@ -238,7 +244,11 @@ internal static unsafe class InputLatency
             // the slow runs short (PR #674's review). PresentMon's --terminate_on_proc_exit
             // would end it with the app, but then it wrote no file.
             int seconds = 5 + (int)Math.Ceiling(presses * 1.5);
-            monitor = External.StartPresentMon(presentMon, csv, seconds, process.Id, session);
+            if (presentMon is not null)
+            {
+                monitor = External.StartPresentMon(presentMon, csv, seconds, process.Id, session);
+            }
+
             long traceStart = Stopwatch.GetTimestamp();
 
             // An idle app may present nothing after the click that activated it, and the wait then returns no marker color. Before
@@ -298,6 +308,11 @@ internal static unsafe class InputLatency
 
             // The trace ends with the keys, not at its length: waiting for that made each run of 100 keys last 155 s, however fast
             // its keys were (2026-12-26). A stopped session keeps the rows it recorded (PresentMon 2.6.0, tried on dwm's presents).
+            if (presentMon is null || monitor is null)
+            {
+                return lost;
+            }
+
             External.StopPresentMon(presentMon, session, monitor);
             int rows = 0;
             foreach (Dictionary<string, string> row in External.Rows(csv, process.Id))
@@ -319,7 +334,7 @@ internal static unsafe class InputLatency
 
             // A run that stopped (the foreground check) ends its trace too, which would otherwise hold its file open until its
             // length passes, and the work directory could not be removed (PR #674's review).
-            if (monitor is not null)
+            if (presentMon is not null && monitor is not null)
             {
                 External.StopPresentMon(presentMon, session, monitor);
                 monitor.Dispose();

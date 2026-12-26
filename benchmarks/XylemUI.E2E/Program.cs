@@ -198,6 +198,9 @@
 //                              no window: row M1b's texts window on the hardware's device, 200 frames that switch its marker
 //                              alone: whole, to the draw, the draw, the GPU, the bytes, and the frame log's stages; --a11y starts
 //                              the accessibility tree, or AccessKit's provider of a hidden window (TextsMarkerCost.cs)
+//   buttons-theme [switches]   no window: row M1b's buttons window on the hardware's device at scale 1, the theme and the marker
+//                              switched as the T key switches them (100 times by default): the switched frame whole, to the draw,
+//                              the draw, the GPU, the bytes, and the frames after it (TextsMarkerCost.cs)
 //   tile-clip [--first-unclipped]  no window: 100 dark Fluent tiles with pictures on the hardware's device, with and without the
 //                              rounded clip of their corners, alternating every 60 frames: the build stage, the draw, the GPU time,
 //                              the bytes, and the layers (row B4's 13a, TileClipCost.cs)
@@ -373,9 +376,9 @@
 //   titlebar [--mica]          a window whose tree draws its title bar, for the owner's checks on real hardware (row TB1);
 //                              --mica shows Mica behind it
 //   app-startup <exe> [--app-args <args>] [--at x,y | --at-logical x,y] [--runs N] [--idle]   an app's launch to its marker color on the display, and its close (row V1d)
-//   input-latency --presentmon <exe> --app <exe> [--app-args a] [--static] [--covered] [--presses N] [--runs N] [--key k]
+//   input-latency [--presentmon <exe>] --app <exe> [--app-args a] [--static] [--covered] [--presses N] [--runs N] [--key k]
 //                              the space key (or T or C of the widget windows), injected, to the display of the marker it
-//                              switches (rows R3 and M1b, InputLatency.cs);
+//                              switches (rows R3 and M1b, InputLatency.cs); with --presentmon, its columns, and
 //                              presents_seen (the app's presents PresentMon traced, all runs) and presents_per_second_min (the
 //                              lowest run's presents over its trace) show whether the app animated: about one a refresh when
 //                              animated; with --static, PresentMon can count fewer presents than the keys shown
@@ -585,6 +588,7 @@ return SceneErrors.Finish(
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "box-frame" => BoxFrameCost.Run(),
         "texts-marker" => TextsMarkerCost.Run(language: !args.Contains("nolanguage"), External.Option(args, "--a11y") ?? "none"),
+        "buttons-theme" => TextsMarkerCost.RunButtons(Number(1, 100)),
         "page-stack" => PageStackCost.Run(),
         "slider" => SliderCost.Run(),
         "number-box" => NumberBoxCost.Run(),

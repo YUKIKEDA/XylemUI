@@ -50,16 +50,18 @@ internal static class WidgetApps
         return StaThread.Run(() => XylemApp.Run(root, new WindowOptions(title, Width, Height)));
     }
 
-    private static Element ButtonsRoot()
+    private static Element ButtonsRoot() => ButtonsTree(Signal.Create(false), Signal.Create(false));
+
+    // The tree of `app --buttons`, with the signals of the marker and of the dark theme given, so that a scene with no window can
+    // switch them as the keys do (TextsMarkerCost.RunButtons).
+    internal static Element ButtonsTree(Signal<bool> marked, Signal<bool> isDark)
     {
         FluentTheme light = FluentTheme.Create(ThemeVariant.Light, Density.Standard, accent: null);
         FluentTheme dark = FluentTheme.Create(ThemeVariant.Dark, Density.Standard, accent: null);
-        Signal<bool> isDark = Signal.Create(false);
         FluentTheme.RequestForWindow(Computed.Create(() => isDark.Get() ? dark : light));
 
         int rowCount = (ButtonCount + ButtonsPerRow - 1) / ButtonsPerRow;
         var rows = new Element[rowCount + 1];
-        Signal<bool> marked = Signal.Create(false);
         rows[0] = MarkerBox(marked);
         for (int r = 0; r < rowCount; r++)
         {

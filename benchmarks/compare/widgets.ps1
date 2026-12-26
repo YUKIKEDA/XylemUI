@@ -9,6 +9,7 @@
 #   external startup to the marker on the screen, idle CPU and memory (XylemUI.E2E external, M1a's definitions)
 #   keys     input to display (XylemUI.E2E input-latency): the space key (the marker alone), T in --buttons (the theme switch),
 #            and C in --texts (every text changed); the scene's key switches the marker in the same handler as its change
+#            (Desktop Duplication alone: PresentMon traced the presents of 5 of the 20 key runs of 2026-12-26)
 # Each run appends one JSON line to <Built>/widgets.jsonl.
 #   ./benchmarks/compare/widgets.ps1 -Built <build.ps1 -Out> -PresentMon <PresentMon-2.6.0-x64.exe> [-Rounds 6] [-Presses 100]
 #       [-Check] [-Until HH:MM] [-Skip <app>,...] [-Scenes --buttons,--texts] [-KeysOnly]
@@ -240,7 +241,7 @@ try {
                     $arguments = ($app.Prefix + $scene.Flag)
                     Assert-Time "round $round, $($app.Name) $($scene.Flag) key $key"
                     Write-Host "==> round $round, $($app.Name) $($scene.Flag) key $key"
-                    $line = & $e2e input-latency --presentmon $PresentMon --app $app.App --name "$($app.Name) $($scene.Flag)" --presses $Presses --key $key --app-args $arguments
+                    $line = & $e2e input-latency --app $app.App --name "$($app.Name) $($scene.Flag)" --presses $Presses --key $key --app-args $arguments
                     if ($LASTEXITCODE -ne 0) { throw "input-latency failed for $($app.Name) $($scene.Flag) $key with exit code $LASTEXITCODE." }
                     Add-Scale $line | Add-Content -Path $results -Encoding utf8
                 }

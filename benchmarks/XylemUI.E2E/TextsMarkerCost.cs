@@ -18,34 +18,80 @@ namespace XylemUI.E2E;
 // RunFrame), in the part up to the renderer's draw (build) and the renderer's draw, with its GPU time (timestamp queries, read
 // after a pixel read waits for the GPU) and its bytes, and the marker's pixel is read back. Where the developer tools' frame log is in the
 // binary (TextsMarkerCost.Stages.cs, a build with -p:XylemUIDevToolsSupport=true), each frame's stages come from it too.
+//
+// "buttons-theme <switches>" mounts the buttons window (WidgetApps.ButtonsTree) the same way, at scale 1 (the key runs' window, at
+// 96 DPI) with the OS's light appearance, and each switch sets the dark theme and the marker as the T key's handler does: the T key
+// took 24.0 ms to the screen in the build of d4b7e5d5c and 21.2 ms in that of 20de4585 (2026-12-26), and this scene times the
+// frame of each build with no window. The frames that the switched frame asks for after it are run, counted, and timed apart; the
+// screen shows the marker from the switched frame.
 internal static partial class TextsMarkerCost
 {
     private const int Width = 1_860;
     private const int Height = 980;
-    private const float Scale = 1.25f;
+    private const float TextsScale = 1.25f;
     private const int Warmup = 10;
     private const int Switches = 200;
+    private const int MaxSettleFrames = 10;
 
     private static readonly SystemAppearance OsDark = new(ColorScheme.Dark, false, Color.FromRgb(0x0078D4), null);
+    private static readonly SystemAppearance OsLight = new(ColorScheme.Light, false, Color.FromRgb(0x0078D4), null);
 
     public static int Run(bool language, string accessibility)
+    {
+        Start();
+        using var report = new Report("texts-marker");
+        report.Number("language", language ? 1 : 0);
+        report.Text("accessibility", accessibility);
+        using var scene = new MarkerScene(
+            marked => WidgetApps.TextsTree(language, marked, Signal.Create(false)),
+            change: null,
+            OsDark,
+            TextsScale,
+            "texts-marker",
+            accessibility
+        );
+        Measure(report, scene, Switches);
+        return 0;
+    }
+
+    public static int RunButtons(int switches)
+    {
+        Start();
+        using var report = new Report("buttons-theme");
+        Signal<bool> dark = Signal.Create(false);
+        using var scene = new MarkerScene(
+            marked => WidgetApps.ButtonsTree(marked, dark),
+            () => dark.Set(!dark.Peek()),
+            OsLight,
+            1,
+            "buttons-theme",
+            "none"
+        );
+        Measure(report, scene, switches);
+        return 0;
+    }
+
+    private static void Start()
     {
         UiThread.Initialize();
         _ = Stopwatch.GetTimestamp();
         _ = Stopwatch.Frequency;
-        using var report = new Report("texts-marker");
-        report.Number("language", language ? 1 : 0);
-        report.Text("accessibility", accessibility);
-        using var scene = new MarkerScene(language, accessibility);
-        report.Number("first_frame_ms", scene.FirstFrameMs);
-        var total = new List<double>(Switches);
-        var build = new List<double>(Switches);
-        var draw = new List<double>(Switches);
-        var gpu = new List<double>(Switches);
-        long bytes = 0;
-        var stages = new List<double[]>(Switches);
+    }
 
-        for (int i = 0; i < Warmup + Switches; i++)
+    private static void Measure(Report report, MarkerScene scene, int switches)
+    {
+        report.Number("switches", switches);
+        report.Number("first_frame_ms", scene.FirstFrameMs);
+        var total = new List<double>(switches);
+        var build = new List<double>(switches);
+        var draw = new List<double>(switches);
+        var gpu = new List<double>(switches);
+        var settle = new List<double>(switches);
+        long bytes = 0;
+        long settleFrames = 0;
+        var stages = new List<double[]>(switches);
+
+        for (int i = 0; i < Warmup + switches; i++)
         {
             FrameCost cost = scene.Switch();
             if (i < Warmup)
@@ -57,7 +103,9 @@ internal static partial class TextsMarkerCost
             build.Add(cost.Build);
             draw.Add(cost.Draw);
             gpu.Add(cost.Gpu);
+            settle.Add(cost.SettleMs);
             bytes += cost.Bytes;
+            settleFrames += cost.SettleFrames;
             AddStages(scene, stages);
         }
 
@@ -65,10 +113,11 @@ internal static partial class TextsMarkerCost
         report.Series("build_ms", build);
         report.Series("draw_ms", draw);
         report.Series("gpu_ms", gpu);
-        report.Number("frame_bytes", (double)bytes / Switches);
+        report.Series("settle_ms", settle);
+        report.Number("frame_bytes", (double)bytes / switches);
+        report.Number("settle_frames", (double)settleFrames / switches);
         report.Number("draws", scene.Renderer.LastDrawCount);
         ReportStages(report, stages);
-        return 0;
     }
 
     // The stages of the frame just run, from the frame log, and their series in the report: nothing where the log is not in the
@@ -77,7 +126,7 @@ internal static partial class TextsMarkerCost
 
     static partial void ReportStages(Report report, List<double[]> stages);
 
-    private readonly record struct FrameCost(double Total, double Build, double Draw, double Gpu, long Bytes);
+    private readonly record struct FrameCost(double Total, double Build, double Draw, double Gpu, long Bytes, int SettleFrames, double SettleMs);
 
     private sealed partial class MarkerScene : IDisposable
     {
@@ -85,30 +134,33 @@ internal static partial class TextsMarkerCost
         private readonly TextContext _text;
         private readonly ThemeFollowCost.FlagScheduler _scheduler = new();
         private readonly OffscreenWindow _window;
-        private readonly ThemeFollowCost.SceneSettings _settings = new(OsDark);
+        private readonly ThemeFollowCost.SceneSettings _settings;
         private readonly WindowCore _core;
         private readonly Signal<bool> _marked = Signal.Create(false);
-        private readonly Signal<bool> _other = Signal.Create(false);
+        private readonly Action? _change;
 
-        public MarkerScene(bool language, string accessibility)
+        // The tree is made from the marker's signal; `change` runs before each switch of the marker, as the key's handler runs it.
+        public MarkerScene(
+            Func<Signal<bool>, Element> tree,
+            Action? change,
+            SystemAppearance appearance,
+            float scale,
+            string title,
+            string accessibility
+        )
         {
+            _change = change;
+            _settings = new ThemeFollowCost.SceneSettings(appearance);
             _text = new TextContext(_fonts);
-            Renderer = D3D11Renderer.CreateOffscreen((int)(Width * Scale), (int)(Height * Scale), useWarp: false);
+            Renderer = D3D11Renderer.CreateOffscreen((int)(Width * scale), (int)(Height * scale), useWarp: false);
             Renderer.StartMeasuringFrames();
             Target = new TimedTarget(Renderer);
-            _window = new OffscreenWindow(_scheduler, Target);
+            _window = new OffscreenWindow(_scheduler, Target, scale, title);
             _core = new WindowCore(_text, _settings, null, null, null, null);
             _core.Connect(_window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer()), Color.FromRgb(0x000000));
             _window.Attach();
             long start = Stopwatch.GetTimestamp();
-            _core.Mount(
-                () => WidgetApps.TextsTree(language, _marked, _other),
-                FluentRoot.Wrap,
-                OsDark,
-                "texts-marker",
-                new Size(Width, Height),
-                Scale
-            );
+            _core.Mount(() => tree(_marked), FluentRoot.Wrap, appearance, title, new Size(Width, Height), scale);
             _window.RootMounted();
             _core.Frames.RunFrame();
             _ = Renderer.ReadPixel(0, 0);
@@ -127,8 +179,10 @@ internal static partial class TextsMarkerCost
 
         public FrameCost Switch()
         {
+            _scheduler.Requested = false;
             long before = GC.GetAllocatedBytesForCurrentThread();
             long start = Stopwatch.GetTimestamp();
+            _change?.Invoke();
             _marked.Set(!_marked.Peek());
             _core.Frames.RunFrame();
             long end = Stopwatch.GetTimestamp();
@@ -152,13 +206,26 @@ internal static partial class TextsMarkerCost
                 gpu = read;
             }
 
-            return new FrameCost(
-                Stopwatch.GetElapsedTime(start, end).TotalMilliseconds,
-                Stopwatch.GetElapsedTime(start, Target.DrawStart).TotalMilliseconds,
-                Stopwatch.GetElapsedTime(Target.DrawStart, Target.DrawEnd).TotalMilliseconds,
-                gpu,
-                bytes
-            );
+            double total = Stopwatch.GetElapsedTime(start, end).TotalMilliseconds;
+            double buildMs = Stopwatch.GetElapsedTime(start, Target.DrawStart).TotalMilliseconds;
+            double drawMs = Stopwatch.GetElapsedTime(Target.DrawStart, Target.DrawEnd).TotalMilliseconds;
+
+            // The frames the switched one asks for after it (a theme's transitions), until none is asked for.
+            int settle = 0;
+            long settleStart = Stopwatch.GetTimestamp();
+            while (_scheduler.Requested && settle < MaxSettleFrames)
+            {
+                _scheduler.Requested = false;
+                _core.Frames.RunFrame();
+                settle++;
+            }
+
+            if (_scheduler.Requested)
+            {
+                throw new InvalidOperationException($"The frames still asked for a frame after the switch and {MaxSettleFrames} more.");
+            }
+
+            return new FrameCost(total, buildMs, drawMs, gpu, bytes, settle, Stopwatch.GetElapsedTime(settleStart).TotalMilliseconds);
         }
 
         public void Dispose()
@@ -197,17 +264,18 @@ internal static partial class TextsMarkerCost
     }
 
     // The window tier of the scene: shown and active, at the scene's size and scale, drawing into the offscreen target.
-    private sealed partial class OffscreenWindow(ThemeFollowCost.FlagScheduler scheduler, IRenderTarget target) : IPlatformWindow
+    private sealed partial class OffscreenWindow(ThemeFollowCost.FlagScheduler scheduler, IRenderTarget target, float scale, string title)
+        : IPlatformWindow
     {
-        public (int Width, int Height) ClientSize => ((int)(Width * Scale), (int)(Height * Scale));
+        public (int Width, int Height) ClientSize => ((int)(Width * scale), (int)(Height * scale));
 
-        public float ScaleFactor => Scale;
+        public float ScaleFactor => scale;
 
         public bool IsShowing => true;
 
         public bool IsActive => true;
 
-        public string Title => "texts-marker";
+        public string Title => title;
 
         public TitleBarKind TitleBar => TitleBarKind.System;
 
