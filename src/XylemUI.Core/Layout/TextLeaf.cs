@@ -57,16 +57,16 @@ internal sealed class TextLeaf
     public TextStyleKey Style { get; private set; }
 
     /// <summary>
-    /// Gets or sets the nearest locale provided where the leaf was made; <see langword="null"/> where none is. The leaf's lines
-    /// follow its direction (design §4.12, "The direction of writing"), and, while <see cref="OwnLanguage"/> is
-    /// <see langword="false"/>, its text has its language and is shaped again when it changes (design §4.11, "The default language
-    /// of text").
+    /// Gets or sets the leaves made under the nearest locale provided where the leaf was made, which the leaf is one of;
+    /// <see langword="null"/> where none is, and once the leaf is freed. The leaf's lines follow the locale's direction (design §4.12,
+    /// "The direction of writing"), and, while <see cref="OwnLanguage"/> is <see langword="false"/>, its text has its language and is
+    /// shaped again when it changes (design §4.11, "The default language of text").
     /// </summary>
-    public IReadOnlySignal<Locale>? Locale { get; set; }
+    public UiTree.LocaleLeaves? LocaleLeaves { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether the leaf was given a language of its own, which a change of <see cref="Locale"/>
-    /// does not change.
+    /// Gets or sets a value indicating whether the leaf was given a language of its own, which a change of the locale does not
+    /// change.
     /// </summary>
     public bool OwnLanguage
     {

@@ -44,6 +44,12 @@ public static class Scope
     internal static int LiveCount => Scopes.Count;
 
     /// <summary>
+    /// Gets how many times each of the process's two arenas of scopes has grown (they never shrink), for a measurement that tells
+    /// their growth apart from what a window keeps (<c>docs/benchmarks/locale-wrap.md</c>).
+    /// </summary>
+    internal static (int Scopes, int Cleanups) ArenaGrowths => (Scopes.GrowthCount, Cleanups.GrowthCount);
+
+    /// <summary>
     /// Gets the scope that owns what is made now: the scope whose <see cref="Create"/> body runs, or the running effect's;
     /// <see langword="default"/> outside any scope. It does not flow across an <c>await</c>: keep it before the
     /// <c>await</c> and pass it to <see cref="Run"/> after.
