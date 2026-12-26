@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -401,7 +402,7 @@ public sealed class WatchTests
         {
             if (!_process.HasExited)
             {
-                _process.Kill(entireProcessTree: true);
+                EndTree(_process);
                 _ = _process.WaitForExit(TimeSpan.FromSeconds(30));
             }
 
@@ -415,6 +416,57 @@ public sealed class WatchTests
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = new StreamReader(stream);
             return reader.ReadToEnd();
+        }
+
+        // Ends the process and those below it. On macOS, Process.Kill(entireProcessTree: true) of .NET 10 stops each process before it
+        // ends it, and when the parent of a stopped process has ended, the system sends SIGHUP to the whole process group: the CI's
+        // runner is in that group, and it ended too (dotnet/runtime#131944, Issue #2001). So there the processes are listed first, and
+        // each is ended without being stopped.
+        private static void EndTree(Process process)
+        {
+            if (!OperatingSystem.IsMacOS())
+            {
+                process.Kill(entireProcessTree: true);
+                return;
+            }
+
+            List<int> below = Below(process.Id);
+            process.Kill();
+            foreach (int id in below)
+            {
+                try
+                {
+                    using var child = Process.GetProcessById(id);
+                    child.Kill();
+                }
+                catch (ArgumentException)
+                {
+                    // It ended by itself after the list was made.
+                }
+            }
+        }
+
+        // The ids of the processes below the given one, each parent before its children.
+        private static List<int> Below(int root)
+        {
+            using Process list = Process.Start(new ProcessStartInfo("ps", ["-Ao", "pid=,ppid="]) { RedirectStandardOutput = true })!;
+            string text = list.StandardOutput.ReadToEnd();
+            list.WaitForExit();
+            var children = new List<(int Id, int Parent)>();
+            foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] ids = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                children.Add((int.Parse(ids[0], CultureInfo.InvariantCulture), int.Parse(ids[1], CultureInfo.InvariantCulture)));
+            }
+
+            List<int> below = [root];
+            for (int i = 0; i < below.Count; i++)
+            {
+                below.AddRange(children.Where(c => c.Parent == below[i]).Select(c => c.Id));
+            }
+
+            below.RemoveAt(0);
+            return below;
         }
 
         private void Add(string? line)
