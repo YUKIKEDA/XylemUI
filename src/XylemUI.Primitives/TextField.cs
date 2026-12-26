@@ -137,6 +137,16 @@ public static partial class Primitive
             _tree = leaf.Tree!;
             _ = Clipboard.Current.TryUseInside(out _clipboard);
             _leaf = leaf.Node;
+
+            // Nothing shows that the length limit dropped what was typed, so it is announced (row AX5).
+            if (
+                options.MaxLength is not null
+                && BurstAnnouncer.Use(_tree, AnnouncePriority.Normal, static strings => strings.TextLimitReachedMessage) is { } limited
+            )
+            {
+                _editor.OverLimit = limited.Changed;
+            }
+
             Element caret = Box().Draw(DrawCaret);
             _caret = caret.Node;
             _tree.SetStyle(_caret, Layer());
