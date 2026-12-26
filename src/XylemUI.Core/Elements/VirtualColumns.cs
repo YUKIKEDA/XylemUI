@@ -255,6 +255,11 @@ public sealed class VirtualColumns
     }
 
     /// <summary>
+    /// Gets a value indicating whether a row keeps a cell outside the range.
+    /// </summary>
+    internal bool KeepsCells => _keeping.Count > 0;
+
+    /// <summary>
     /// Notes whether a row keeps a cell outside the range.
     /// </summary>
     /// <param name="host">The row's cells.</param>
