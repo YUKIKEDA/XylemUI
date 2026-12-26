@@ -120,7 +120,8 @@ public sealed class GlyphAtlasManyTests
     ///   in the other order, and 60 of the first font.
     ///
     /// Expected:
-    /// - After the first frame each font was measured and rasterized by one rasterizer, and the four of them took 2 or 3 fonts each.
+    /// - After the first frame each font was measured and rasterized by one rasterizer, the one its id gives: the fonts of tests that run
+    ///   at the same time leave gaps in the ids, so how many fonts each rasterizer gets is not fixed.
     /// - After the second the first font was measured by all four, and each other font still by the one it had.
     /// </remarks>
     [Fact]
@@ -145,7 +146,7 @@ public sealed class GlyphAtlasManyTests
 
         Assert.All(first, static users => Assert.Single(users));
         Assert.Equal(first, drawn);
-        Assert.Equal([2, 2, 2, 3], first.GroupBy(static users => users[0]).Select(static group => group.Count()).Order());
+        Assert.Equal(fonts.Select(static font => font.Id % 4), first.Select(static users => users[0]));
         Assert.Equal([0, 1, 2, 3], second[0]);
         Assert.Equal(first[1..], second[1..]);
         foreach (Font font in fonts)
