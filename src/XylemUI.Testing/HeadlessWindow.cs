@@ -52,6 +52,7 @@ public sealed class HeadlessWindow
         {
             _renderer?.Connect(app.Time, () => _core!.Frames.TargetLost(), () => _core!.Frames.TargetRecreated());
             float scale = app.Options.Scale;
+            _scheduler.RefreshInterval = app.Options.FrameInterval;
             _target = new HeadlessTarget(_renderer);
             _rasterizer = _renderer?.CreateRasterizer() ?? new HeadlessGlyphs();
             _atlas = new GlyphAtlas(_rasterizer);

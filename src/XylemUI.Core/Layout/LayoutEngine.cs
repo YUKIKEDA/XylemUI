@@ -513,7 +513,36 @@ internal static partial class LayoutEngine
     // (BaselineNotMeasured): the step costs a flex container the line alignment and a measurement of its baseline item, so only a
     // parent that reads the baseline pays it (Issue #1161). measuredBaseline is what ReadBaseline would read after a layout with
     // the same input: NaN for none.
-    private static Size Compute(UiTree tree, NodeHandle handle, in LayoutInput input, bool commit, bool wantsBaseline, out float measuredBaseline)
+    // For each node, so the field is read first: AppContext looks the switch's name up at every read.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Size Compute(UiTree tree, NodeHandle handle, in LayoutInput input, bool commit, bool wantsBaseline, out float measuredBaseline) =>
+        tree.NodeTimes is { } times && DevToolsSupport.IsSupported
+            ? ComputeTimed(times, tree, handle, in input, commit, wantsBaseline, out measuredBaseline)
+            : ComputeNow(tree, handle, in input, commit, wantsBaseline, out measuredBaseline);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Size ComputeTimed(
+        NodeTimes times,
+        UiTree tree,
+        NodeHandle handle,
+        in LayoutInput input,
+        bool commit,
+        bool wantsBaseline,
+        out float measuredBaseline
+    )
+    {
+        times.Enter(handle);
+        try
+        {
+            return ComputeNow(tree, handle, in input, commit, wantsBaseline, out measuredBaseline);
+        }
+        finally
+        {
+            times.Exit();
+        }
+    }
+
+    private static Size ComputeNow(UiTree tree, NodeHandle handle, in LayoutInput input, bool commit, bool wantsBaseline, out float measuredBaseline)
     {
         measuredBaseline = BaselineNotMeasured;
 

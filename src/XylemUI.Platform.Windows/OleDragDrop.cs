@@ -157,6 +157,7 @@ internal unsafe struct OleDropTarget
             return E.E_INVALIDARG;
         }
 
+        bool timed = UiWork.Begin(WorkKind.Drop);
         try
         {
             *effect = NativeHandleTable.TryResolve(self->_windowId, out Win32Window? window) ? window.DropEnter(data, keyState, point, *effect) : 0;
@@ -165,6 +166,13 @@ internal unsafe struct OleDropTarget
         {
             *effect = 0;
             ErrorReporting.Report(exception, ExceptionSource.Window);
+        }
+        finally
+        {
+            if (timed)
+            {
+                UiWork.End();
+            }
         }
 
         return S.S_OK;
@@ -178,6 +186,7 @@ internal unsafe struct OleDropTarget
             return E.E_INVALIDARG;
         }
 
+        bool timed = UiWork.Begin(WorkKind.Drop);
         try
         {
             *effect = NativeHandleTable.TryResolve(self->_windowId, out Win32Window? window) ? window.DropOver(keyState, point, *effect) : 0;
@@ -187,6 +196,13 @@ internal unsafe struct OleDropTarget
             *effect = 0;
             ErrorReporting.Report(exception, ExceptionSource.Window);
         }
+        finally
+        {
+            if (timed)
+            {
+                UiWork.End();
+            }
+        }
 
         return S.S_OK;
     }
@@ -194,6 +210,7 @@ internal unsafe struct OleDropTarget
     [UnmanagedCallersOnly]
     private static int DragLeave(OleDropTarget* self)
     {
+        bool timed = UiWork.Begin(WorkKind.Drop);
         try
         {
             if (NativeHandleTable.TryResolve(self->_windowId, out Win32Window? window))
@@ -204,6 +221,13 @@ internal unsafe struct OleDropTarget
         catch (Exception exception)
         {
             ErrorReporting.Report(exception, ExceptionSource.Window);
+        }
+        finally
+        {
+            if (timed)
+            {
+                UiWork.End();
+            }
         }
 
         return S.S_OK;
@@ -217,6 +241,7 @@ internal unsafe struct OleDropTarget
             return E.E_INVALIDARG;
         }
 
+        bool timed = UiWork.Begin(WorkKind.Drop);
         try
         {
             *effect = NativeHandleTable.TryResolve(self->_windowId, out Win32Window? window) ? window.DropDrop(data, keyState, point, *effect) : 0;
@@ -225,6 +250,13 @@ internal unsafe struct OleDropTarget
         {
             *effect = 0;
             ErrorReporting.Report(exception, ExceptionSource.Window);
+        }
+        finally
+        {
+            if (timed)
+            {
+                UiWork.End();
+            }
         }
 
         return S.S_OK;

@@ -123,6 +123,9 @@ public sealed class UiDispatcher : IUiDispatcher
             ran++;
             bool lost = false;
 
+            // The developer tools' own work, and a headless test's, is not the app's (design §12.6).
+            bool timed = item.Batched && !item.FromTools && UiWork.Begin(WorkKind.Work);
+
             // Each item is one batch: however many signals it sets, the effects run once, after it (design §2.2.1). An unbatched
             // item is a headless test's (UnbatchedSynchronizationContext).
             if (item.Batched)
@@ -156,6 +159,11 @@ public sealed class UiDispatcher : IUiDispatcher
                 {
                     ReactiveRuntime.ExitBatch();
                 }
+
+                if (timed)
+                {
+                    UiWork.End();
+                }
             }
 
             // A message whose type never had a receiver would be lost without notice (design §0.1).
@@ -182,8 +190,9 @@ public sealed class UiDispatcher : IUiDispatcher
     /// <param name="callback">The callback.</param>
     /// <param name="state">The object passed to <paramref name="callback"/>.</param>
     /// <param name="batched">Whether it runs in a batch of its own; <see langword="false"/> only for <see cref="UnbatchedSynchronizationContext"/>.</param>
-    internal void PostCallback(SendOrPostCallback callback, object? state, bool batched = true) =>
-        Enqueue(new WorkItem(null, null, callback, state, batched));
+    /// <param name="fromTools">Whether the developer tools post it, whose work is not timed as the app's.</param>
+    internal void PostCallback(SendOrPostCallback callback, object? state, bool batched = true, bool fromTools = false) =>
+        Enqueue(new WorkItem(null, null, callback, state, batched, fromTools));
 
     /// <summary>
     /// Queues a callback as <see cref="PostCallback"/> does and waits until the UI thread has run it. Called off the UI thread
@@ -265,7 +274,8 @@ public sealed class UiDispatcher : IUiDispatcher
         UiMessage? Message,
         SendOrPostCallback? Callback,
         object? State,
-        bool Batched
+        bool Batched,
+        bool FromTools = false
     )
     {
         /// <inheritdoc/>

@@ -56,6 +56,70 @@ public sealed class DevToolsInputTests
     }
 
     /// <summary>
+    /// Each command acts on the window it names and says which it was; one that names none is for the first that is open.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app of two windows, each a box "target" that counts its clicks: 40 wide in the first, and 60 in the second.
+    ///
+    /// Steps:
+    /// - Ask each command of window 2. Click with no window; close the first window; click with no window, and find in window 1.
+    ///
+    /// Expected:
+    /// - Window 2 in each reply, the node 60 wide, and one click of the second. Then a click of the first; then
+    ///   one more of the second, and an error for the window that closed.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Commands_ActOnTheWindowTheyName()
+    {
+        (int first, int second) = (0, 0);
+        var options = new HeadlessOptions { Renderer = () => new FakeRenderer([]) };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box().Width(40).Height(20).TestId("target").OnClick(() => first++), options);
+        _ = app.OpenWindow(() => Box().Width(60).Height(20).TestId("target").OnClick(() => second++));
+        _ = app.PumpAndSettle();
+        using var tools = new Tools(app, frames: new ManualClock());
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+
+        string[] commands =
+        [
+            "\"tree\"",
+            "\"find\",\"key\":\"target\"",
+            "\"find_all\",\"key\":\"target\"",
+            "\"find_by_role\",\"role\":\"button\"",
+            "\"click\",\"key\":\"target\"",
+            "\"press\",\"stroke\":\"f5\"",
+            "\"type\",\"text\":\"a\"",
+            "\"screenshot\"",
+            "\"frames\"",
+        ];
+        foreach (string command in commands)
+        {
+            JsonElement reply = await Tools.AskAsync(app, client, "{\"id\":1,\"window\":2,\"command\":" + command + "}");
+            Assert.True(reply.TryGetProperty("result", out JsonElement result), command + ": " + reply);
+            Assert.Equal(2, result.GetProperty("window").GetInt32());
+        }
+
+        Assert.Equal((0, 1), (first, second));
+        Assert.Equal(60, await WidthAsync());
+        _ = await Tools.AskAsync(app, client, """{"id":2,"command":"click","key":"target"}""");
+        Assert.Equal((1, 1), (first, second));
+
+        app.Windows[0].Handle!.Close();
+        _ = app.PumpAndSettle();
+        _ = await Tools.AskAsync(app, client, """{"id":3,"command":"click","key":"target"}""");
+        Assert.Equal((1, 2), (first, second));
+        Assert.Equal("not_found", await client.ErrorOfAsync("""{"id":4,"command":"find","window":1,"key":"target"}"""));
+
+        async Task<float> WidthAsync()
+        {
+            JsonElement found = await client.AskAsync("""{"id":5,"command":"find","window":2,"key":"target"}""");
+            return found.GetProperty("result").GetProperty("node").GetProperty("box").GetProperty("width").GetSingle();
+        }
+    }
+
+    /// <summary>
     /// After a click, the next command sees what the click changed: its reply waits for the frame.
     /// </summary>
     /// <remarks>

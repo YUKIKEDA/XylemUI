@@ -101,6 +101,41 @@ public sealed class GlyphInterceptsTests : IDisposable
     }
 
     /// <summary>
+    /// Forgetting a font that is about to be closed drops its outlines and keeps the other fonts', and the place a forgotten
+    /// outline took is the first a new one takes (design §4.5, "退いたフォント").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A cache of 2 outlines; the test font and a second font opened from the same bytes (another id).
+    ///
+    /// Steps:
+    /// - Intercept "n" in the second font, then "T" in the test font; forget the second font; intercept "-" in the test font.
+    ///
+    /// Expected:
+    /// - After the forget, the second font's "n" is not held and the test font's "T" is. After "-", both of the test font's glyphs
+    ///   are held: "-" took the forgotten place, not "T"'s.
+    /// </remarks>
+    [Fact]
+    public void Forget_DropsTheFontsOutlines_AndFreesTheirPlaceFirst()
+    {
+        using Font other = TestFont.Open();
+        var intercepts = new GlyphIntercepts(capacity: 2);
+        uint n = _shaper.Shape(_font, "n", TestFont.Japanese)[0].GlyphId;
+        uint t = _shaper.Shape(_font, "T", TestFont.Japanese)[0].GlyphId;
+        uint hyphen = _shaper.Shape(_font, "-", TestFont.Japanese)[0].GlyphId;
+
+        _ = intercepts.Intercept(other, n, -0.3f, -0.2f, out _, out _);
+        _ = intercepts.Intercept(_font, t, -0.3f, -0.2f, out _, out _);
+        intercepts.Forget([other]);
+        Assert.False(intercepts.Holds(other, n));
+        Assert.True(intercepts.Holds(_font, t));
+
+        _ = intercepts.Intercept(_font, hyphen, -0.3f, -0.2f, out _, out _);
+        Assert.True(intercepts.Holds(_font, t));
+        Assert.True(intercepts.Holds(_font, hyphen));
+    }
+
+    /// <summary>
     /// A glyph whose outline cannot be read takes no place among the outlines kept (Issue #1173).
     /// </summary>
     /// <remarks>
