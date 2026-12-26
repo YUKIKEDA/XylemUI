@@ -579,8 +579,8 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
   | Table の列の幅をキーで変えた時（新しい幅） | Other | MostRecent | `controls/dev/TableView/TableView_Keyboard.cpp` 179〜200 行目、`TableViewAutomationHelpers.h` 240〜253 行目 |
 
   - 今読ませる場面: 決定: 上の表のうち、今も読まれている 3 つ（InfoBar を開いた時、TeachingTip を開いた時、Calendar の見出し）は、今のライブの節のまま残し、AccessKit に通知の口が入った時に移す（2026-12-26 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8089964482)）。残りの 4 つ（InfoBar を閉じた時、ペインの開閉、文字数の上限、列の幅）は、今の届け方（下の「Windows での届け方」）で読ませる。重さは、WinUI の Processing が Important の物が重要、ほかは普通である（導いた）。
-  - 続けて起きた時: 決定: 最初の 1 つはすぐ出し、続く間は出さず、止まってから最後の 1 つを出す（2026-12-26 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8089964817)）。最後の文が最初と同じなら出さない。止まったとみるのは、最後の変化から 0.5 秒ほど後である。提案（オーナーの確認待ち）: ちょうど 0.5 秒にする。WinUI は MostRecent で、古い知らせを読み上げソフトに捨てさせる。今の届け方ではその指定ができないので、部品の側で減らす。4 つの場面は、公開しない `BurstAnnouncer` 1 つを使う。
-  - 文（提案（オーナーの確認待ち）。英語は WinUI の `Strings/en-us/Resources.resw` と `Microsoft.UI.Xaml.Common.rc` の文と同じで、日本語の訳は作者の案）: 「InfoBar dismissed」「通知を閉じました」。「Navigation pane opened」「ナビゲーションのペインを開きました」と「Navigation pane closed」「ナビゲーションのペインを閉じました」。「not added because the maximum character count was reached.」「文字数の上限に達したため、追加されませんでした。」。「Column Name width: 150 pixels.」「列 Name の幅: 150 ピクセル」。
+  - 続けて起きた時: 決定: 最初の 1 つはすぐ出し、続く間は出さず、止まってから最後の 1 つを出す（2026-12-26 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8089964817)）。最後の文が最初と同じなら出さない。決定: 止まったとみるのは、最後の変化から 0.5 秒後である（2026-12-26 にオーナーが推奨の案を選んで決定、[PR #2057 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/2057#issuecomment-8090640370)）。WinUI は MostRecent で、古い知らせを読み上げソフトに捨てさせる。今の届け方ではその指定ができないので、部品の側で減らす。4 つの場面は、公開しない `BurstAnnouncer` 1 つを使う。
+  - 文（決定。2026-12-26 にオーナーが推奨の案を選んで決定、[PR #2057 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/2057#issuecomment-8090641210)。英語は WinUI の `Strings/en-us/Resources.resw` と `Microsoft.UI.Xaml.Common.rc` の文と同じで、日本語は XylemUI の訳）: 「InfoBar dismissed」「通知を閉じました」。「Navigation pane opened」「ナビゲーションのペインを開きました」と「Navigation pane closed」「ナビゲーションのペインを閉じました」。「not added because the maximum character count was reached.」「文字数の上限に達したため、追加されませんでした。」。「Column Name width: 150 pixels.」「列 Name の幅: 150 ピクセル」。
   - ペインの開閉で出す時（導いた）: 利用者が開閉した時だけである（開閉のボタン、Esc と背景、仕切りの Enter）。アプリの書き込み、窓の幅で形が変わった時、項目を選んで引き出しが閉じた時は出さない。WinUI も同じ分け方である（`NavigationView.cpp` 1885〜1888・4959〜4968 行目。仕切りは WinUI に無い）。
   - 列の幅で出す時（導いた。決めた場面が「キーで変えた時」なので）: Alt+左右、「列の幅を変更」の間の左右、Esc で戻した時、「内容に合わせる」をキーで選んだ時である。ドラッグでは出さない。WinUI は、ドラッグを離した時にも出す（`TableView_Keyboard.cpp` 207〜222 行目）。
 
@@ -606,7 +606,7 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
 
   - 今の形: 窓の節の下に、知らせを持つ `GenericContainer` の節を 1 つ、いつも置く（UIA の木には出ない）。知らせは、その子の Label の節で、値が知らせの文、live が重さである（普通は Polite、重要は Assertive）。画面の上の位置は持たない。木を聞かれていない窓では、節を作らず、何も確保しない。
   - 1 件ずつ別の更新で渡す。1 つの更新に 2 件を入れると、AccessKit はイベントを逆の順に出し、NVDA は後の知らせを先に読んだ（2 ジョブとも）。
-  - 提案（オーナーの確認待ち）: 知らせの節は 5 秒で木から外す。読み上げソフトはイベントの後に文を取りに来るので、忙しくて遅れても読めるだけ残す。残っている間は、読み上げソフトの木をたどる操作で、その文に行き当たることがある。ほかの案:
+  - 決定: 知らせの節は 5 秒で木から外す（2026-12-26 にオーナーが推奨の案を選んで決定、[PR #2057 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/2057#issuecomment-8090592339)）。読み上げソフトはイベントの後に文を取りに来るので、忙しくて遅れても読めるだけ残す。残っている間は、読み上げソフトの木をたどる操作で、その文に行き当たることがある。採らなかった案:
     - 次の知らせが出るまで残す: タイマーが要らない。最後の知らせは、次が出るまでいつまでも木に残り、古い文に行き当たる。続けて出た時は、前の節がすぐ外れるので、忙しい読み上げソフトが前の文を取り損ねることがある。
     - もっと短くする（1 秒など）: 行き当たる時間は短くなる。読み上げソフトが忙しい時に、取り損ねやすくなる。CI の NVDA は、0.1 秒で外した節も読んだ。Narrator と、忙しい時の NVDA では測っていない。
   - Issue #872 で却下した形との違い: 却下したのは、窓ごとに隠した節 1 つを置き、その名前を書き換える形である。上の表の最後の行のとおり、同じ文の 2 回目が読まれない。今の形は知らせごとに新しい節を足すので、同じ文でも変化になる。
