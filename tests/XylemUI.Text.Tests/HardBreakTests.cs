@@ -125,6 +125,76 @@ public sealed class HardBreakTests : IDisposable
     }
 
     /// <summary>
+    /// A combining mark after a tab, which HarfBuzz merges into the tab's cluster, draws nothing either, and the cluster is one space
+    /// wide: its first glyph takes the space's advance, the others none.
+    /// </summary>
+    /// <remarks>
+    /// Steps:
+    /// - Shape "a\t\u0301b" in one run of the bundled font at 1,000 px, wrap it at no width limit, and lay it out.
+    ///
+    /// Expected:
+    /// - Two glyphs of cluster 1, both the space; the first 260 wide, the second 0.
+    /// </remarks>
+    [Fact]
+    public void Lay_MarkMergedIntoATab_TakesNoSecondSpace()
+    {
+        const string text = "a\t\u0301b";
+        _shaped.Shape(
+            text,
+            [new FontRun(FontFallback.Bundled, 0, text.Length, 1)],
+            [new RunStyle(Size, TestFont.Japanese, 0, null)],
+            _shaper,
+            _breaker
+        );
+        _shaped.Wrap(float.PositiveInfinity, _shaper, _lines);
+        _shaped.Lay(_lines, _shaper, _laid);
+
+        LaidGlyph[] tab = [.. _laid.Glyphs.ToArray().Where(static g => g.Cluster == 1)];
+        Assert.Equal([(BundledSpace, BundledSpaceAdvance), (BundledSpace, 0f)], tab.Select(static g => (g.GlyphId, g.Advance)));
+    }
+
+    /// <summary>
+    /// A hard line break that HarfBuzz merges with the combining mark after it ends its line inside the cluster, so the line's tail is
+    /// shaped again: the break shaped again draws the space too, a space wide.
+    /// </summary>
+    /// <remarks>
+    /// Steps:
+    /// - For each hard line break of one character c, shape "ab" + c + "\u0301c" in one run of the bundled font at 1,000 px, wrap
+    ///   it at no width limit, and lay it out.
+    ///
+    /// Expected:
+    /// - The break and the mark are one cluster when shaped, and the first line ends between them, at 3.
+    /// - The first line's glyph of cluster 2 is the space, 260 wide.
+    /// </remarks>
+    [Fact]
+    public void Lay_BreakMergedWithAMark_ShapedAgain_DrawsTheSpace()
+    {
+        bool[] flags = [];
+        foreach (string c in Breaks.Where(static b => b.Length == 1))
+        {
+            string text = "ab" + c + "\u0301c";
+            ReadOnlySpan<ShapedGlyph> shaped = _shaper.ShapeRange(FontFallback.Bundled, text, 0, text.Length, TestFont.Japanese, null, ref flags, 0);
+            Assert.Equal(2, shaped[3].Cluster);
+            _shaped.Shape(
+                text,
+                [new FontRun(FontFallback.Bundled, 0, text.Length, 1)],
+                [new RunStyle(Size, TestFont.Japanese, 0, null)],
+                _shaper,
+                _breaker
+            );
+            _shaped.Wrap(float.PositiveInfinity, _shaper, _lines);
+            _shaped.Lay(_lines, _shaper, _laid);
+
+            Assert.Equal(3, _laid.Lines[0].Span.End);
+            LaidGlyph[] line = _laid.Glyphs.Slice(_laid.Lines[0].GlyphStart, _laid.Lines[0].GlyphCount).ToArray();
+            Assert.Equal(
+                (BundledSpace, BundledSpaceAdvance),
+                line.Where(static g => g.Cluster == 2).Select(static g => (g.GlyphId, g.Advance)).Single()
+            );
+        }
+    }
+
+    /// <summary>
     /// A hard line break or a control character takes the font of the run before it in its paragraph, though the provider gives
     /// it no font; at a paragraph's start, the font of the character after it; and a paragraph of them alone takes the font of a
     /// space.

@@ -637,7 +637,7 @@ internal sealed partial class ShapingResult
                 );
                 if (FontFallback.DrawsNothing(_text[laid.Cluster]))
                 {
-                    laid = Hidden(laid);
+                    laid = Hidden(laid, g == 0 || shaped[g - 1].Cluster != glyph.Cluster);
                 }
 
                 Append(laid, result, trimmed, ref width, ref withSpaces);
@@ -825,7 +825,7 @@ internal sealed partial class ShapingResult
         {
             if (FontFallback.DrawsNothing(_text[_glyphs[g].Cluster]))
             {
-                _glyphs[g] = Hidden(_glyphs[g]);
+                _glyphs[g] = Hidden(_glyphs[g], g == from || _glyphs[g - 1].Cluster != _glyphs[g].Cluster);
             }
         }
     }
@@ -833,9 +833,10 @@ internal sealed partial class ShapingResult
     // The glyph of a character that draws nothing: the space of the run's font, which has no outline, as wide as the space with the
     // run's letter spacing, as the joined line of a trimmed text draws a break (LayJoinedPart). The selection of a hard line break
     // shows that width past the line, which does not take it (TrimEnd): the owner chose one space (PR #2096's comment 8094479391).
-    // The line feed of a CR LF takes no width, as the pair is one break. A tab is as wide as a space until it goes to tab stops
-    // (Issue #2097). A font with no space keeps the shaped glyph; none of the fonts of the OS or the bundled one lacks it.
-    private LaidGlyph Hidden(in LaidGlyph glyph)
+    // The line feed of a CR LF takes no width, as the pair is one break, and so do the glyphs after the first of a cluster, such as
+    // a combining mark HarfBuzz merges into a tab's cluster. A tab is as wide as a space until it goes to tab stops (Issue #2097). A
+    // font with no space keeps the shaped glyph; none of the fonts of the OS or the bundled one lacks it.
+    private LaidGlyph Hidden(in LaidGlyph glyph, bool first)
     {
         Font font = _runs[glyph.Run].Font;
         if (!font.TryGetGlyph(' ', out uint space))
@@ -845,7 +846,8 @@ internal sealed partial class ShapingResult
 
         int c = glyph.Cluster;
         bool pair = _text[c] == '\n' && c > 0 && _text[c - 1] == '\r';
-        float advance = pair ? 0 : (font.NominalAdvance(' ')!.Value * font.UnitsPerEm * _scales[glyph.Run]) + _styles[glyph.Run].LetterSpacing;
+        float advance =
+            pair || !first ? 0 : (font.NominalAdvance(' ')!.Value * font.UnitsPerEm * _scales[glyph.Run]) + _styles[glyph.Run].LetterSpacing;
         return new LaidGlyph(space, c, advance, 0, 0, glyph.Run);
     }
 
