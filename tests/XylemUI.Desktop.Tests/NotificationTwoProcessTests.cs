@@ -14,21 +14,22 @@ public sealed class NotificationTwoProcessTests
 
     /// <summary>
     /// With two processes of one app running, each press COM delivers reaches one of them and never both; once the one that took
-    /// the presses has quit, a press reaches the other; once both have quit, COM finds no activator (design §6.0.3,
-    /// "2 つのプロセス").
+    /// the presses has quit, a press reaches the other; once both have quit and the registration is removed, COM finds no
+    /// activator (design §6.0.3, "2 つのプロセス").
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A CI runner: the processes register class objects with COM. Nothing is written under HKEY_CURRENT_USER: no notification
-    ///   is shown, so COM cannot start the app either.
-    /// - The fixture, built; an app ID of the test's own.
+    /// - A CI runner: the test writes the app's keys under HKEY_CURRENT_USER, as the first <c>ShowNotification</c> does, with an
+    ///   app ID of its own, and removes them at the end; the processes register class objects with COM. A real press always
+    ///   comes after a show, so the keys are there.
+    /// - The fixture, built.
     ///
     /// Steps:
-    /// - Start process A and wait until it is ready; then process B.
+    /// - Write the keys for the fixture. Start process A and wait until it is ready; then process B.
     /// - Press twice, "1" and "2", as the notification platform does: <c>CoCreateInstance(CLSCTX_LOCAL_SERVER)</c> of the app's
     ///   CLSID and <c>Activate</c>. Wait for each press to arrive.
-    /// - Quit the process that took "2" and wait for it to end; press "3". Quit the other; press "4". Write which process took
-    ///   each press to the test's output and to the run's summary.
+    /// - Quit the process that took "2" and wait for it to end; press "3". Quit the other; remove the keys; press "4". Write which
+    ///   process took each press to the test's output and to the run's summary.
     ///
     /// Expected:
     /// - Presses "1" to "3" return <c>S_OK</c>; "1" and "2" each reach exactly one process; "3" reaches the process that did not
@@ -45,55 +46,66 @@ public sealed class NotificationTwoProcessTests
     {
         Assert.SkipUnless(
             Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true",
-            "Registers class objects with COM: runs on CI's runners only."
+            "Writes under HKEY_CURRENT_USER and registers class objects with COM: runs on CI's runners only (Issue #1093)."
         );
         string appId = "XylemUI.Tests." + Guid.NewGuid().ToString("N");
         Guid clsid = NotificationClsid.Of(appId);
         var lines = new BlockingCollection<string>();
-        using Process a = Start(appId, "A", lines);
-        Assert.Equal("ready A", Next(lines));
-        using Process b = Start(appId, "B", lines);
-        Assert.Equal("ready B", Next(lines));
-
-        int first = Press(clsid, "1");
-        string tookFirst = Next(lines);
-        int second = Press(clsid, "2");
-        string tookSecond = Next(lines);
-        bool secondToA = tookSecond == "activated A 2";
-        Process quitting = secondToA ? a : b;
-        Process staying = secondToA ? b : a;
-        await QuitAsync(quitting);
-        int third = Press(clsid, "3");
-        string tookThird = Next(lines);
-        await QuitAsync(staying);
-        int fourth = Press(clsid, "4");
-        string report =
-            $"Two processes of one app: \"1\" went to {Taker(tookFirst)}, \"2\" to {Taker(tookSecond)}, \"3\" to {Taker(tookThird)} after {Taker(tookSecond)} quit; "
-            + $"with none left, CoCreateInstance gave 0x{fourth:X8}.";
-        Console.WriteLine(report);
-        TestContext.Current.TestOutputHelper?.WriteLine(report);
-        if (Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY") is { Length: > 0 } path)
+        try
         {
-            await File.AppendAllTextAsync(path, $"- {report}{Environment.NewLine}", TestContext.Current.CancellationToken);
-        }
+            Assert.True(NotificationRegistration.User.Write(appId, "XylemUI tests", FixturePath()), "The keys were not written.");
+            using Process a = Start(appId, "A", lines);
+            Assert.Equal("ready A", Next(lines, "A's start"));
+            using Process b = Start(appId, "B", lines);
+            Assert.Equal("ready B", Next(lines, "B's start"));
 
-        Assert.Equal((S.S_OK, S.S_OK, S.S_OK), (first, second, third));
-        Assert.Contains(tookFirst, (string[])["activated A 1", "activated B 1"]);
-        Assert.Contains(tookSecond, (string[])["activated A 2", "activated B 2"]);
-        Assert.Equal(secondToA ? "activated B 3" : "activated A 3", tookThird);
-        Assert.Empty(lines);
-        Assert.True(fourth < 0, $"CoCreateInstance gave 0x{fourth:X8} with no process left.");
+            string tookFirst = PressAndRead(clsid, "1", lines);
+            string tookSecond = PressAndRead(clsid, "2", lines);
+            bool secondToA = tookSecond == "activated A 2";
+            await QuitAsync(secondToA ? a : b);
+            string tookThird = PressAndRead(clsid, "3", lines);
+            await QuitAsync(secondToA ? b : a);
+            Assert.True(NotificationRegistration.User.Remove(appId), "The keys were not removed.");
+            int fourth = Press(clsid, "4");
+            string report =
+                $"Two processes of one app: \"1\" went to {Taker(tookFirst)}, \"2\" to {Taker(tookSecond)}, \"3\" to {Taker(tookThird)} after {Taker(tookSecond)} quit; "
+                + $"with none left and no keys, CoCreateInstance gave 0x{fourth:X8}.";
+            Console.WriteLine(report);
+            TestContext.Current.TestOutputHelper?.WriteLine(report);
+            if (Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY") is { Length: > 0 } path)
+            {
+                await File.AppendAllTextAsync(path, $"- {report}{Environment.NewLine}", TestContext.Current.CancellationToken);
+            }
+
+            Assert.Contains(tookFirst, (string[])["activated A 1", "activated B 1"]);
+            Assert.Contains(tookSecond, (string[])["activated A 2", "activated B 2"]);
+            Assert.Equal(secondToA ? "activated B 3" : "activated A 3", tookThird);
+            Assert.Empty(lines);
+            Assert.True(fourth < 0, $"CoCreateInstance gave 0x{fourth:X8} with no process left.");
+        }
+        finally
+        {
+            _ = NotificationRegistration.User.Remove(appId);
+        }
     }
 
-    // The fixture's process, whose output lines go to the shared list.
-    private static Process Start(string appId, string name, BlockingCollection<string> lines)
+    // A press that must return S_OK, and the line of the process that took it.
+    private static string PressAndRead(Guid clsid, string arguments, BlockingCollection<string> lines)
+    {
+        int result = Press(clsid, arguments);
+        Assert.True(result == S.S_OK, $"The press \"{arguments}\" gave 0x{result:X8}.");
+        return Next(lines, $"the press \"{arguments}\"");
+    }
+
+    // The fixture's executable, of the tests' configuration.
+    private static string FixturePath()
     {
 #if DEBUG
         const string Configuration = "Debug";
 #else
         const string Configuration = "Release";
 #endif
-        string fixture = Path.Combine(
+        return Path.Combine(
             RepositoryRoot(),
             "tests",
             "Fixtures",
@@ -103,7 +115,12 @@ public sealed class NotificationTwoProcessTests
             "net10.0-windows10.0.22000.0",
             "XylemUI.Fixtures.Notifications.exe"
         );
-        var start = new ProcessStartInfo(fixture) { RedirectStandardInput = true, RedirectStandardOutput = true };
+    }
+
+    // The fixture's process, whose output lines go to the shared list.
+    private static Process Start(string appId, string name, BlockingCollection<string> lines)
+    {
+        var start = new ProcessStartInfo(FixturePath()) { RedirectStandardInput = true, RedirectStandardOutput = true };
         start.ArgumentList.Add(appId);
         start.ArgumentList.Add(name);
         var process = new Process { StartInfo = start };
@@ -119,8 +136,8 @@ public sealed class NotificationTwoProcessTests
         return process;
     }
 
-    private static string Next(BlockingCollection<string> lines) =>
-        lines.TryTake(out string? line, Wait) ? line : throw new TimeoutException($"No line came from the processes within {Wait}.");
+    private static string Next(BlockingCollection<string> lines, string after) =>
+        lines.TryTake(out string? line, Wait) ? line : throw new TimeoutException($"No line came from the processes within {Wait} after {after}.");
 
     // "activated A 1" names the process A.
     private static string Taker(string line) => line.Split(' ')[1];
