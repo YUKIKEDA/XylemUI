@@ -17,7 +17,7 @@ namespace XylemUI.E2E;
 // frame is timed in three stages, as table-scroll times them: the input, the materialization with its layout passes and the batch
 // after them, and the rest of the frame; with the median and the largest of each over the samples. Then over 1,000 such frames: the
 // bytes each stage allocates, the events made, the frames whose batch after the layout asked for another layout, and the frames
-// that made no event with the bytes they allocated.
+// that made no event with the bytes they allocated, and of those the frames that dropped none either with theirs.
 internal static class TimelineCost
 {
     private const int Samples = 31;
@@ -90,6 +90,7 @@ internal static class TimelineCost
         private readonly Signal<float> _hour = Signal.Create(50f);
         private int _step;
         private int _made;
+        private int _dropped;
 
         public TimelineScene(bool spans)
         {
@@ -112,6 +113,7 @@ internal static class TimelineCost
                     Element Event(int row, IReadOnlySignal<int> item)
                     {
                         _made++;
+                        Scope.OnCleanup(() => _dropped++);
                         int i = item.Get();
                         Element box = Box()
                             .Height(32)
@@ -190,10 +192,13 @@ internal static class TimelineCost
             int extraPasses = 0;
             int quiet = 0;
             long quietBytes = 0;
+            int still = 0;
+            long stillBytes = 0;
             var bytes = default(StageBytes);
             for (int i = 0; i < Frames; i++)
             {
                 int before = _made;
+                int droppedBefore = _dropped;
                 StageBytes step = Step(move, out _, out _, out _);
                 bytes = new StageBytes(bytes.Input + step.Input, bytes.Layout + step.Layout, bytes.Frame + step.Frame, false);
                 extraPasses += step.LaidOutAgain ? 1 : 0;
@@ -201,6 +206,11 @@ internal static class TimelineCost
                 {
                     quiet++;
                     quietBytes += step.Input + step.Layout + step.Frame;
+                    if (_dropped == droppedBefore)
+                    {
+                        still++;
+                        stillBytes += step.Input + step.Layout + step.Frame;
+                    }
                 }
             }
 
@@ -211,6 +221,8 @@ internal static class TimelineCost
             report.Number(name + "_frames_laid_out_again", extraPasses);
             report.Number(name + "_frames_making_nothing", quiet);
             report.Number(name + "_bytes_of_frames_making_nothing", quietBytes);
+            report.Number(name + "_frames_making_and_dropping_nothing", still);
+            report.Number(name + "_bytes_of_frames_making_and_dropping_nothing", stillBytes);
             _ = _scroll.SetOffset(Vector2.Zero);
             _hour.Set(50);
             Frame();

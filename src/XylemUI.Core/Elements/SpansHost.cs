@@ -197,7 +197,7 @@ internal sealed class SpansHost
 
         if (held > 0)
         {
-            _nextIndices.AsSpan(0, count).Sort();
+            HeapSort(_nextIndices.AsSpan(0, count), []);
         }
 
         (_low, _high) = (low, high);
@@ -371,8 +371,8 @@ internal sealed class SpansHost
             _sortedEnds[i] = at.Start + at.Length;
         }
 
-        Array.Sort(_sortedStarts, _order, 0, n);
-        Array.Sort(_sortedEnds, 0, n);
+        HeapSort(_sortedStarts.AsSpan(0, n), _order.AsSpan(0, n));
+        HeapSort(_sortedEnds.AsSpan(0, n), []);
         float most = float.NegativeInfinity;
         for (int p = 0; p < n; p++)
         {
@@ -426,7 +426,7 @@ internal sealed class SpansHost
             }
         }
 
-        _nextIndices.AsSpan(0, count).Sort();
+        HeapSort(_nextIndices.AsSpan(0, count), []);
 
         // The start may move between the ends around it, and the end between the starts around it, with the same items made; an end
         // at the start itself leaves no room.
@@ -451,6 +451,61 @@ internal sealed class SpansHost
         }
 
         _nextIndices[count++] = index;
+    }
+
+    // Sorts the keys, rising, and the items with them when there are as many, in place in O(n log n) with no allocation: Array.Sort
+    // and Span.Sort allocated in NativeAOT at each call, which a zoom of the time scale paid for every strip each frame.
+    private static void HeapSort<TKey>(Span<TKey> keys, Span<int> items)
+        where TKey : struct, IComparable<TKey>
+    {
+        bool withItems = items.Length == keys.Length;
+        for (int root = (keys.Length / 2) - 1; root >= 0; root--)
+        {
+            SiftDown(keys, items, withItems, root, keys.Length);
+        }
+
+        for (int end = keys.Length - 1; end > 0; end--)
+        {
+            (keys[0], keys[end]) = (keys[end], keys[0]);
+            if (withItems)
+            {
+                (items[0], items[end]) = (items[end], items[0]);
+            }
+
+            SiftDown(keys, items, withItems, 0, end);
+        }
+    }
+
+    // Moves the key at the root down the heap of the first count keys until neither child is larger.
+    private static void SiftDown<TKey>(Span<TKey> keys, Span<int> items, bool withItems, int root, int count)
+        where TKey : struct, IComparable<TKey>
+    {
+        while (true)
+        {
+            int child = (2 * root) + 1;
+            if (child >= count)
+            {
+                return;
+            }
+
+            if (child + 1 < count && keys[child + 1].CompareTo(keys[child]) > 0)
+            {
+                child++;
+            }
+
+            if (keys[child].CompareTo(keys[root]) <= 0)
+            {
+                return;
+            }
+
+            (keys[root], keys[child]) = (keys[child], keys[root]);
+            if (withItems)
+            {
+                (items[root], items[child]) = (items[child], items[root]);
+            }
+
+            root = child;
+        }
     }
 
     // The first place from 0 to the count whose value is at or above the bound, in values that do not fall.
