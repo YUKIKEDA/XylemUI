@@ -48,7 +48,9 @@ public static class FontFallback
     /// ends inside a grapheme cluster (UAX #29): a match that does is taken on to the end of the cluster, so the font of the
     /// cluster's base character draws the whole cluster (design §4.1, "Line breaking and grapheme clusters"). The provider sees one
     /// paragraph at a time, each ended by a line feed, so that the runs of a paragraph do not depend on the others
-    /// (<see cref="SplitEdited"/>).
+    /// (<see cref="SplitEdited"/>). Control characters (Unicode's Cc, the line feed and the carriage return among them), U+2028, and
+    /// U+2029 are not given to the provider: they take the font of the run before them in their paragraph, at the paragraph's start
+    /// the font of the character after them, and in a paragraph of them alone the font of a space.
     /// </summary>
     /// <param name="provider">The fonts of the OS.</param>
     /// <param name="text">The text.</param>
@@ -195,8 +197,44 @@ public static class FontFallback
         int first
     )
     {
+        Font? last = null;
+        float lastScale = 1;
         while (start < end)
         {
+            // Characters that draw nothing take no font of their own (Issue #2079): a font has no glyph for them, and the provider,
+            // or the bundled font after it, gave them another font than the text around them, whose metrics moved the baseline of
+            // their line. They take the font of the run before them in their paragraph; at the paragraph's start, the font of the
+            // character after them in it; in a paragraph of them alone, the font of a space. A paragraph ends after a line feed, as
+            // Split gives them to the provider, so that a part split whole and split by paragraph get the same runs. SkParagraph
+            // counts a control character as resolved by any font (OneLineShaper.cpp lines 328 to 344), and Avalonia asks no font
+            // for a line break or a control character (TextCharacters.cs lines 369 to 380).
+            int from = start;
+            if (DrawsNothing(text[start]))
+            {
+                int after = start + 1;
+                while (after < end && DrawsNothing(text[after]) && text[after - 1] != '\n')
+                {
+                    after++;
+                }
+
+                bool ends = text[after - 1] == '\n' || after == end;
+                if (last is not null || ends)
+                {
+                    if (last is null)
+                    {
+                        FontMatch space = ResolveWithFallback(provider, " ", 0, language, request);
+                        (last, lastScale) = (space.Font!, space.Scale);
+                    }
+
+                    Add(runs, first, new FontRun(last, offset + start, after - start, lastScale));
+                    last = text[after - 1] == '\n' ? null : last;
+                    start = after;
+                    continue;
+                }
+
+                start = after;
+            }
+
             FontMatch match = ResolveWithFallback(provider, text, start, language, request);
             if (match.Length <= 0 || match.Length > text.Length - start)
             {
@@ -212,10 +250,16 @@ public static class FontFallback
                 stop = Math.Min(end, Unicode.Graphemes.NextBoundary(text, Unicode.Graphemes.PreviousBoundary(text, stop)));
             }
 
-            Add(runs, first, new FontRun(match.Font!, offset + start, stop - start, match.Scale));
+            Add(runs, first, new FontRun(match.Font!, offset + from, stop - from, match.Scale));
+            (last, lastScale) = (text[stop - 1] == '\n' ? null : match.Font, match.Scale);
             start = stop;
         }
     }
+
+    // Whether a character draws nothing and needs no font: a control character (Unicode's Cc, which holds LF, VT, FF, CR, and NEL)
+    // or the line and paragraph separators U+2028 and U+2029, the other hard line breaks of UAX #14.
+    private static bool DrawsNothing(char character) =>
+        character < '\u0020' || (character >= '\u007F' && character <= '\u009F') || character is '\u2028' or '\u2029';
 
     private static Font OpenBundled()
     {
