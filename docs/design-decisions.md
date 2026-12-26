@@ -5426,6 +5426,26 @@ Rejected:
 
 ---
 
+## 先頭を選ばない一覧と、何も選ばない時の中身（Issue #1975・#1976）
+
+Decision（何も選ばずに Enter を押すと結果のページを開き、そのページではどの項目も選ばないことは、[PR #1921 のオーナーの答え (4)](https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8082164568)。端の矢印は [PR #1977 の答え 1](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083286102)、「見つかりません」の行の Enter は[答え 2](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083286606)、中身を保つことは[答え 3](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083287011)、名前は[答え 4](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083287594)。設計書 §13.1「候補の一覧」の「先頭を選ばない一覧」、「検索の欄・AutoComplete・打てる ComboBox」、「NavigationView」の「何も選ばない時の中身」）:
+  候補の一覧と AutoComplete に `SelectsFirst`（既定 `true`）を置き、`false` の一覧は矢印で選ぶまで候補を選ばない。先頭で Up、最後で Down を押すと、何も選ばない状態に戻る。何も選んでいない時の Enter は、一覧を閉じて `AutoCompleteOptions<T>.OnSubmit` に打った文字を渡す。NavigationView は、選択が null の間に `NavigationViewOptions<T, TKey>.NoSelectionContent` の中身を出し、Stack のページと同じに保つ。
+
+Reason:
+  検索の欄では、何も選ばない Enter で、打った文字の結果のページを開く。先頭を選ぶ一覧では、一覧が見えている間の Enter がいつも先頭の候補を開く。端で何も選ばない状態に戻れば、一覧を閉じずに打った文字の確定へ戻れる。WinUI の `AutoSuggestBox`（`AutoSuggestBox_Partial.cpp` 1076〜1116 行目）と Avalonia の `AutoCompleteBox`（`SelectingItemsControlSelectionAdapter.cs` 203〜231 行目）も戻る。結果のページはどの項目のページでもないので、項目を選んだまま出すと、今いる場所を誤って示す。中身を保てば、項目へ移って戻った時に、スクロールの位置と状態が残る。項目の中身も同じに保っている。
+
+Rejected:
+  - 何も選んでいない時の Up で先頭を選ぶ（Fluent v9 の Combobox、`useTriggerSlot.ts` 119〜133 行目）。先頭で Up を押すと何も選ばない状態に戻るので、同じキーで先頭と「選ばない」を行き来するだけになり、最後の候補へ 1 打で届かない
+  - `SelectsFirst` が `false` の一覧でも、端で止まる（既定の一覧の形）。一度矢印を押すと、打った文字で確定するには Esc で一覧を閉じるしかない
+  - 何も選ばない時の中身を、選択が null になるたびに作り直す。項目へ移って戻ると、結果のページのスクロールの位置と状態が消え、作り直すたびに割り当てる
+  - 何も選ばない時の中身を、隠した項目として `roots` に入れ、それを選ぶ。項目が木と a11y の木に入って、一覧の数と位置（`SizeOfSet`）、スワイプの隣、上の形の「その他」に数えられ、選んだ印と `Current` = Page が付く
+  - Gallery だけで Enter を横取りし、先頭の候補を開く前に結果のページを開く。部品の Enter と読み上げ（active-descendant が先頭を指す）がずれ、ほかのアプリは同じ形を作れない
+  - 名前 `ChoosesFirst`。この部品では「Choose」は確定（`onChoose`）を指し、先頭を確定するように読める
+  - 名前 `DisableAutoFocus`・`DisableAutoSelect`（Fluent v9 の `disableAutoFocus`、`ComboboxBase.types.ts` 39〜44 行目）。否定の bool で、フォーカスは欄から動かないので「Focus」も合わない
+  - 名前 `EmptyContent`。見た目だけの部品の「空の状態」（§13.1「Primitives とテーマ」）と紛れ、項目が 0 個の時の中身にも読める
+
+---
+
 ## 全部の窓で 1 つのグリフアトラス（行 MW1、Issue #1630）
 
 Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8082120441)。設計書 §6.0.1「デバイス、アトラス、資源」）:
