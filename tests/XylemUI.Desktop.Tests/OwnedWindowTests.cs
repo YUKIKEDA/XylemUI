@@ -759,4 +759,101 @@ public sealed class OwnedWindowTests
         _ = Assert.IsType<ArgumentException>(report.Exception);
         Assert.Throws<InvalidOperationException>(() => Window(open, Box));
     }
+
+    /// <summary>
+    /// A part of an owned window opens its file dialogs over that window, not over the owner, and they close with it (design §6.0.3,
+    /// "持ち主" and "持ち主の窓が閉じる時").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless window with a Window element, open, whose content reads <see cref="FileDialogs.Current"/>.
+    ///
+    /// Steps:
+    /// - Open a file from the owned window's dialogs and pump; close the owned window with its signal and pump.
+    ///
+    /// Expected:
+    /// - The request is over the owned window. The close ends the call with null and leaves no request.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FileDialog_OpensOverTheOwnedWindow()
+    {
+        Signal<bool> open = Signal.Create(true);
+        IFileDialogs? dialogs = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Window(open, () =>
+            {
+                dialogs = FileDialogs.Current.Use();
+                return Box();
+            }));
+        _ = app.PumpAndSettle();
+        HeadlessWindow owned = app.Windows[1];
+
+        Task<string?> opened = dialogs!.OpenFileAsync();
+        _ = app.PumpAndSettle();
+        HeadlessWindow over = Assert.Single(app.FileDialogs.Requests).Window;
+        open.Set(false);
+        _ = app.PumpAndSettle();
+
+        Assert.Same(owned, over);
+        Assert.Empty(app.FileDialogs.Requests);
+        Assert.Null(await opened);
+    }
+
+    /// <summary>
+    /// A window takes input again only after both its modal window and its file dialog closed, whichever closes first: the OS enables
+    /// the window again when its dialog closes (design §6.0.3, "持ち主を使えなくすること").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless window with a modal Window element, open, and a file dialog of its own, open.
+    ///
+    /// Steps:
+    /// - Close one of the two, then the other; pump after each.
+    ///
+    /// Expected:
+    /// - The window takes no input until the second one closed.
+    /// </remarks>
+    /// <param name="dialogFirst">Whether the dialog closes first.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ModalAndFileDialog_EnableTheirOwnerAfterBothClosed(bool dialogFirst)
+    {
+        Signal<bool> open = Signal.Create(true);
+        IFileDialogs? dialogs = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            dialogs = FileDialogs.Current.Use();
+            return Window(open, Box, new OwnedWindowOptions { IsModal = true });
+        });
+        _ = app.PumpAndSettle();
+        HeadlessWindow owner = app.Windows[0];
+        Task<string?> opened = dialogs!.OpenFileAsync();
+        _ = app.PumpAndSettle();
+        bool atFirst = owner.TakesInput;
+
+        CloseOne(dialogFirst);
+        bool afterOne = owner.TakesInput;
+        CloseOne(!dialogFirst);
+
+        Assert.False(atFirst);
+        Assert.False(afterOne);
+        Assert.True(owner.TakesInput);
+        Assert.Null(await opened);
+
+        void CloseOne(bool dialog)
+        {
+            if (dialog)
+            {
+                Assert.Single(app.FileDialogs.Requests).Cancel();
+            }
+            else
+            {
+                open.Set(false);
+            }
+
+            _ = app.PumpAndSettle();
+        }
+    }
 }

@@ -85,6 +85,7 @@ internal sealed partial class WindowInput
         _window.Popups.ModalOpened = ReleaseCapturesBehind;
         _window.HoldsPointer = HoldsPointerIn;
         _window.ForgetPress = ForgetPressIn;
+        _window.LosePointer = LoseCapturesIn;
         _window.Actions.Fallback = RunCoreAction;
         _window.Focus.KeyCaptureChanged = ForgetKeys;
         _window.Actions.FallbackCan = CanRunCoreAction;
@@ -1139,6 +1140,29 @@ internal sealed partial class WindowInput
                 PointerState pointer = _pointers[i];
                 NodeHandle captured = pointer.Live ? CapturedNode(pointer) : default;
                 if (!captured.IsNone && _window.Popups.PopupContaining(captured)?.Root != modalRoot)
+                {
+                    ReleaseOsCapture(pointer);
+                    CaptureLost(pointer, pointer.Last);
+                }
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
+    }
+
+    // A movable content is shown nowhere at the end of a frame (design §2.7, "移せる中身"): a pointer captured in it loses the capture.
+    private void LoseCapturesIn(NodeHandle root)
+    {
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            for (int i = 0; i < _pointers.Length; i++)
+            {
+                PointerState pointer = _pointers[i];
+                NodeHandle captured = pointer.Live ? CapturedNode(pointer) : default;
+                if (!captured.IsNone && _tree.IsInSubtree(captured, root))
                 {
                     ReleaseOsCapture(pointer);
                     CaptureLost(pointer, pointer.Last);

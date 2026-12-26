@@ -3254,7 +3254,7 @@ internal sealed partial class UiTree
         try
         {
             NodeHandle focused = WindowOf(parent).Focus.Focused;
-            if (Nodes.IsAlive(focused) && focused != parent && IsInSubtree(focused, parent))
+            if (Nodes.IsAlive(focused) && focused != parent && IsInSubtree(focused, parent) && !WaitsForPlace(focused, parent))
             {
                 WindowOf(parent).Focus.Lose(focused);
             }
@@ -3309,6 +3309,9 @@ internal sealed partial class UiTree
     /// <param name="node">The node, alive.</param>
     internal void Remove(NodeHandle node)
     {
+        // First: a movable content below stays alive, and keeps the focus in it.
+        LetContentsGo(node);
+
         // The focused node gets its focus-out while it is still in the tree (design §7, "Removed, hidden, or disabled").
         WindowOf(node).Focus.Lose(node);
         ref UiNode n = ref Nodes.GetRef(node);
@@ -3349,6 +3352,12 @@ internal sealed partial class UiTree
         if (n.IsOverflowRow)
         {
             CheckOverflowRowStyle(in style, nameof(style));
+        }
+
+        // The part that holds the place may show it again: the box stays out of the layout for as long as it is empty.
+        if (!style.Hidden && IsEmptyPlace(node))
+        {
+            style = style with { Hidden = true };
         }
 
         if (!n.Parent.IsNone && n.Layout.Style.IsInFlow != style.IsInFlow)
@@ -3952,6 +3961,13 @@ internal sealed partial class UiTree
         }
     }
 
+    // Whether an attached node has the depth and the window it would be given.
+    private bool IsRightAt(NodeHandle node, int depth, UiWindow window)
+    {
+        ref UiNode n = ref Nodes.GetRef(node);
+        return n.Depth == depth && n.IsAttached && n.Dirty.Window == window.Number;
+    }
+
     // Values are copied before each step down, so no ref is held across the recursion (design §2.5).
     private void SetDepth(NodeHandle node, int depth, bool attached, UiWindow window)
     {
@@ -3961,6 +3977,14 @@ internal sealed partial class UiTree
         if (n.Dirty.Window != window.Number)
         {
             window.TakeNode(node, ref n);
+        }
+
+        // A content keeps its depth, its attachment, and its window until its place hangs from the root, as a node taken out does: the
+        // parts made around the place are put together from the inside, and each step would walk the content.
+        // One that comes to the depth it had, in the window it was in, is right already.
+        if (IsPlace(node) && (!attached || IsRightAt(n.FirstChild, depth + 1, window)))
+        {
+            return;
         }
 
         NodeHandle child = n.FirstChild;

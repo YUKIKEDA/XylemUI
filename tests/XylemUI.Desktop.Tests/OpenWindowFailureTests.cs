@@ -287,6 +287,8 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public void Wake() { }
 
+        public ISessionEnd? SessionEnd { get; set; }
+
         public void Dispose() => _fonts.Dispose();
 
         public void ThrowAt(Step step)
@@ -336,6 +338,8 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public ITextInputPlatform? TextInput => null;
 
+        public IFileDialogHost FileDialogs { get; } = new NoFileDialogs();
+
         public void Attach() => host.ThrowAt(Step.Attach);
 
         public void RootMounted() => host.ThrowAt(Step.RootMounted);
@@ -359,6 +363,12 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
         public void SetDarkTitleBar(bool dark) { }
 
         public void Dispose() => IsDisposed = true;
+    }
+
+    // A window's dialogs that close at once without a choice.
+    private sealed class NoFileDialogs : IFileDialogHost
+    {
+        public Task<string[]?> ShowAsync(FileDialogRequest request, CancellationToken close) => Task.FromResult<string[]?>(null);
     }
 
     private sealed class FakeTarget(FakeHost host) : IRenderTarget

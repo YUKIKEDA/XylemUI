@@ -227,6 +227,12 @@ internal sealed class UiWindow
     internal Action<NodeHandle>? ForgetPress { get; set; }
 
     /// <summary>
+    /// Gets or sets what takes the capture from the pointers captured by a node or one of its descendants: the window's input, which a
+    /// movable content that is shown nowhere asks (design §2.7, "移せる中身").
+    /// </summary>
+    internal Action<NodeHandle>? LosePointer { get; set; }
+
+    /// <summary>
     /// Gets or sets the node a key holds pressed (<see cref="UiTree.PressByKey"/>), or none: the end of a pointer's press leaves it pressed (design
     /// §13.1, "RepeatButton", Issue #1183).
     /// </summary>
