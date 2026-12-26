@@ -13,6 +13,7 @@ public sealed class OffUiThreadAnalyzerTests
         using System.Threading;
         using System.Threading.Tasks;
         using XylemUI;
+        using XylemUI.Theme.Fluent;
 
         namespace Demo;
 
@@ -64,7 +65,7 @@ public sealed class OffUiThreadAnalyzerTests
     /// - Cases: <c>Task.Run</c> with a lambda that sets a signal; <c>Task.Run</c> with an anonymous method; <c>ThreadPool.QueueUserWorkItem</c>;
     ///   <c>ThreadPool.UnsafeQueueUserWorkItem</c>; <c>new Thread</c>; a read of <c>IReadOnlySignal&lt;T&gt;.Get</c> (the attribute on
     ///   the interface's member); <c>Computed&lt;T&gt;.Get</c> (a generic type's member); the setter of <c>ImageCache.MaximumCount</c>
-    ///   (the attribute on the property); a constructor of the app's own; the setter of a property whose setter alone carries it; the getter of one whose getter
+    ///   (the attribute on the property); a read of the generated <c>FluentIcons.Add24Regular</c> (row A2); a constructor of the app's own; the setter of a property whose setter alone carries it; the getter of one whose getter
     ///   alone carries it; that setter as a target of a deconstruction, alone and in a nested tuple; that getter in the tuple a
     ///   deconstruction reads; <c>+=</c> and <c>-=</c> of an event whose accessor carries it, or whose two accessors do;
     ///   an interface method of the app's own; <c>Scope.Create</c> in a block body, whose own lambda argument is not looked into.
@@ -84,6 +85,7 @@ public sealed class OffUiThreadAnalyzerTests
     [InlineData("Task.Run(() => read.Get());", "read.Get()")]
     [InlineData("Task.Run(() => computed.Get());", "computed.Get()")]
     [InlineData("Task.Run(() => ImageCache.MaximumCount = 5);", "ImageCache.MaximumCount")]
+    [InlineData("Task.Run(() => FluentIcons.Add24Regular);", "FluentIcons.Add24Regular")]
     [InlineData("Task.Run(() => new Widget());", "new Widget()")]
     [InlineData("Task.Run(() => widget.Size = 3);", "widget.Size")]
     [InlineData("Task.Run(() => widget.Count);", "widget.Count")]

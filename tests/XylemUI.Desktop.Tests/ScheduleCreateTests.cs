@@ -304,14 +304,14 @@ public sealed class ScheduleCreateTests
     }
 
     /// <summary>
-    /// No frame of a trace allocates, whether the pointer stays in a slot or came to another.
+    /// No frame of a trace within a day allocates, nor does the move that comes to another slot and writes its times.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - An empty week with a trace that went through every slot it comes to.
     ///
     /// Steps:
-    /// - 200 times, move to another slot, not measured, and pump a frame.
+    /// - 200 times, move to another slot of the day and pump a frame.
     ///
     /// Expected:
     /// - Zero bytes.
@@ -323,14 +323,18 @@ public sealed class ScheduleCreateTests
         await using ScheduleScene scene = await ScheduleScene.StartAsync([], static o => o with { OpenEditor = static _ => { } });
         scene.App.Pointer.Move(200, 200);
         scene.App.Pointer.Down();
-        void Come(int i) => scene.App.Pointer.Move(200, 224 + ((i & 3) * 24));
-        for (int i = 0; i < 8; i++)
+        void Come(int i)
         {
-            Come(i);
+            scene.App.Pointer.Move(200, 224 + ((i & 3) * 24));
             scene.App.Pump(TimeSpan.FromMilliseconds(16));
         }
 
-        _ = PerformanceAssert.DoesNotAllocate(200, Come, _ => scene.App.Pump(TimeSpan.FromMilliseconds(16)));
+        for (int i = 0; i < 8; i++)
+        {
+            Come(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(200, Come);
         scene.App.Pointer.Up();
     }
 

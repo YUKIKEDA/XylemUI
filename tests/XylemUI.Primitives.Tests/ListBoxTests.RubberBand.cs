@@ -101,6 +101,42 @@ public sealed partial class ListBoxTests
     }
 
     /// <summary>
+    /// In a list that keeps to its bottom, the band starts in the space over the rows and takes the rows where they show, not where
+    /// they would be with no space.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An extended list of five items with <see cref="VirtualOptions.BottomAligned"/>: its rows are 120 to 220 in the window.
+    ///
+    /// Steps:
+    /// - Press at (100, 30), in the space; move to (100, 110), still over the rows, then to (100, 170), over i2; read after each move;
+    ///   release.
+    ///
+    /// Expected:
+    /// - []; then [i0 i1 i2].
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RubberBand_InABottomAlignedList_TakesTheRowsWhereTheyShow()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            SelectionMode.Extended,
+            new ListBoxOptions<string, string> { Virtual = new VirtualOptions { BottomAligned = true } },
+            focusFirst: false,
+            items: FiveItems
+        );
+
+        Band(scene, (100, 30), KeyModifiers.None, (100, 110));
+        string space = scene.SelectionText();
+        scene.App.Pointer.Move(100, 170, KeyModifiers.None);
+        string rows = scene.SelectionText();
+        scene.App.Pointer.Up(PointerButton.Left, KeyModifiers.None);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(("[]", "[i0 i1 i2]"), (space, rows));
+    }
+
+    /// <summary>
     /// The band starts only past the drag size, only from the list's own room, and only while <see cref="ListBoxOptions{T,
     /// TKey}.RubberBand"/> is on; a press on the list's room keeps the focus in the list.
     /// </summary>

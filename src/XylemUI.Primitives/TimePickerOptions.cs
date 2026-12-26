@@ -107,7 +107,12 @@ public sealed record TimePickerOptions
     /// Gets what a theme runs to give the field its box, as <see cref="DateTimeFieldOptions.SideDress"/>; <see langword="null"/> for
     /// none.
     /// </summary>
-    internal Func<int, Element, Element>? SideDress { get; init; }
+    internal Func<int, Element, Element?, Element>? SideDress { get; init; }
+
+    /// <summary>
+    /// Gets what a theme runs to make what the button that opens the popup shows; <see langword="null"/> for the primitive's own.
+    /// </summary>
+    internal Func<Element>? ButtonContent { get; init; }
 
     /// <summary>
     /// Gets what a theme runs to give a segment its look, as <see cref="DateTimeFieldOptions.SegmentDress"/>; <see langword="null"/>
