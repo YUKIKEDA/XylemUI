@@ -131,9 +131,8 @@ public static partial class Fluent
 
             // The focus ring lies 1 in from the row's edges, outside the ground, as the list's row (Issue #1800), so that it leaves the
             // bar seen; WinUI's TreeViewItem draws it on the row's edges and 1 beyond them above and below (TX line 11), which the
-            // list's clip would cut on its first and last rows.
-            Element ring = Elements.Box().Absolute(1, 1, 1, 1).CornerRadius(3).HitTestVisible(false);
-            Element root = Elements.Row(ground, ring).MinHeight(28).Padding(4, 2, 4, 2).StateGroup(RowGroup);
+            // list's clip would cut on its first and last rows. The row draws it itself, as the list's row does.
+            Element root = Elements.Row(ground).CornerRadius(4).MinHeight(28).Padding(4, 2, 4, 2).StateGroup(RowGroup);
             Computed<bool>? disabled = _isEnabled is { } isEnabled ? Computed.Create(() => !isEnabled(look.Item.Get())) : null;
             bool hasBar = !SelectionBox;
             _ = Effect.Create(() =>
@@ -172,7 +171,7 @@ public static partial class Fluent
                     .Border(looks.Line, colors.Line)
                     .GroupHovered(RowGroup, hovered)
                     .GroupPressed(RowGroup, pressed);
-                _ = ring.GroupFocusVisible(RowGroup, looks.Focus);
+                _ = root.FocusVisible(looks.RowFocus);
 
                 // The bar shows on a selected row at once and does not shrink when pressed (the owner's decision in comment
                 // 7973535635; TX lines 19 to 94 set it with no animation).

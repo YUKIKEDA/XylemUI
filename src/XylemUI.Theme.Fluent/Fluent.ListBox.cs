@@ -428,9 +428,16 @@ public static partial class Fluent
             // The focus ring lies 1 in from the row's edges, outside the ground, so that it leaves the pill seen (Issue #1800: LR line
             // 248's FocusVisualMargin of 1; the ground is 4 in, LC line 79, and the pill at 4 to 7, LC line 58); its corners are the
             // item's 4 less half the margin's two sides (FocusRectManager.cpp lines 68 to 89 and 192 to 211), so 3.
-            // A column view's row moves the ring in by its column's padding with the ground, so that the ring keeps 3 outside the ground.
-            Element ring = Elements.Box().Absolute(1 + inset, 1, 1 + insetEnd, 1).CornerRadius(3).HitTestVisible(false);
-            Element root = Elements.Row(ground, ring).MinHeight(minHeight).Padding(4 + inset, 2, 4 + insetEnd, 2).StateGroup(RowGroup);
+            // The row draws it itself, as an inner ring at an inset of 1 in its corners of 4, which WinUI's FocusRectManager gives too;
+            // the corners take 3.4 square pixels each from the row's hit area, where nothing is drawn. A column view's row moves the
+            // ring in by its column's padding with the ground, so that the ring keeps 3 outside the ground: one inset for all four
+            // sides cannot say that, and a column row keeps a box for its ring (1,040 bytes a row, only in a column view).
+            Element ring =
+                inset == 0 && insetEnd == 0 ? default : Elements.Box().Absolute(1 + inset, 1, 1 + insetEnd, 1).CornerRadius(3).HitTestVisible(false);
+            Element root = (ring.IsNone ? Elements.Row(ground).CornerRadius(4) : Elements.Row(ground, ring))
+                .MinHeight(minHeight)
+                .Padding(4 + inset, 2, 4 + insetEnd, 2)
+                .StateGroup(RowGroup);
             Computed<bool>? disabled = _isEnabled is { } isEnabled ? Computed.Create(() => !isEnabled(look.Item.Get())) : null;
             bool hasPill = HasPill;
             _ = Effect.Create(() =>
@@ -459,7 +466,7 @@ public static partial class Fluent
                     .Foreground(selected || moving ? looks.SelectedText : looks.Text)
                     .GroupHovered(RowGroup, hovered)
                     .GroupPressed(RowGroup, pressed);
-                _ = ring.GroupFocusVisible(RowGroup, looks.Focus);
+                _ = ring.IsNone ? root.FocusVisible(looks.RowFocus) : ring.GroupFocusVisible(RowGroup, looks.Focus);
 
                 // A row that cannot be chosen dims its content to 0.3 (LR line 6) and its pill takes the disabled color; its ground
                 // keeps its own, so that nothing is dimmed twice (ListViewBaseItemChrome.cpp lines 3308 to 3326 and 4841).

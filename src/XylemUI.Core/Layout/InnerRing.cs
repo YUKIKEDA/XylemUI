@@ -17,7 +17,11 @@ namespace XylemUI;
 /// <param name="InsideWidth">The width of the second ring, in logical pixels; <see langword="null"/> for <paramref name="Width"/>. Fluent's
 /// circular tab draws its outer ring 2 wide and its inner one 1 wide (design §13.1, "円の形のタブの内側の輪"). A
 /// <see cref="PaintStyle"/> keeps it as a <see cref="Half"/>, as it keeps <paramref name="Width"/>.</param>
-public readonly record struct InnerRing(Color Color, float Width, Color? Inside = null, float? InsideWidth = null)
+/// <param name="Inset">How far in from the node's border the ring lies on every side, in logical pixels; 0 for just inside it. The
+/// ring's corners are the node's inner ones less it. WinUI calls it FocusVisualMargin: a list's row lays its ring 1 in from its edges,
+/// so that the ring leaves the row's selection pill seen (Issue #1800). A <see cref="PaintStyle"/> keeps it as a <see cref="Half"/>, in
+/// bytes the style held as padding, so no look grows.</param>
+public readonly record struct InnerRing(Color Color, float Width, Color? Inside = null, float? InsideWidth = null, float Inset = 0)
 {
     /// <inheritdoc/>
     public override string ToString()

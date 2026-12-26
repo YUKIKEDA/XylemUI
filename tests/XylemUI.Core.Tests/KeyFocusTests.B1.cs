@@ -798,9 +798,106 @@ public sealed partial class KeyFocusTests
         });
 
     /// <summary>
+    /// A ring with an inset lies that far in from the border on every side, its corners less the inset, and its second color as far
+    /// in again; an inset of 0 draws it just inside the border, and a hit anywhere in the box, the inset's band too, finds the box
+    /// (Issue #1800, after WinUI's FocusVisualMargin).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focusable gray box (10, 10, 50 x 50) with corners of 6 and no border, and a focus-visible look of a blue ring of 2 with a
+    ///   red ring of 1 inside, at the inset given. The window is active.
+    ///
+    /// Steps:
+    /// - Tab to the box, draw, and read the shapes; hit the pixels (10, 35) and (59, 35), the first and the last columns of the box.
+    ///
+    /// Expected:
+    /// - The box, then a blue ring at (10 + i, 10 + i, 50 − 2i square) with corners of 6 − i and a border of 2, then a red ring at
+    ///   (12 + i, 12 + i, 46 − 2i square) with corners of 4 − i and a border of 1; both hits find the box.
+    /// </remarks>
+    /// <param name="inset">The ring's inset.</param>
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(1f)]
+    public void DisplayList_RingWithAnInset_LiesThatFarIn(float inset) =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Focusable(scene.Root, 10, 10, 50, 50);
+            scene.Tree.SetBackground(box, new Paint(Gray));
+            scene.Tree.SetCornerRadii(box, new CornerRadii(6));
+            scene.Tree.SetFocusVisibleStyle(box, new PaintStyle { InnerRing = new InnerRing(Blue, 2, Red, InsideWidth: 1, Inset: inset) });
+            scene.Start();
+
+            Assert.True(scene.Tab());
+            scene.Draw();
+            List<ShapeCommand> shapes = Shapes(scene);
+            NodeHandle start = scene.Frames.List.HitTest(10, 35);
+            NodeHandle end = scene.Frames.List.HitTest(59, 35);
+
+            Assert.Equal(3, shapes.Count);
+            (ShapeCommand outer, ShapeCommand inner) = (shapes[1], shapes[2]);
+            float i = inset;
+            Assert.Equal((10 + i, 10 + i, 50 - (2 * i), 50 - (2 * i)), (outer.X, outer.Y, outer.Width, outer.Height));
+            Assert.Equal((new CornerRadii(6 - i), new BorderWidths(2, 2, 2, 2), Blue), (outer.Radii, outer.BorderWidths, outer.BorderColor));
+            Assert.Equal((12 + i, 12 + i, 46 - (2 * i), 46 - (2 * i)), (inner.X, inner.Y, inner.Width, inner.Height));
+            Assert.Equal((new CornerRadii(4 - i), new BorderWidths(1, 1, 1, 1), Red), (inner.Radii, inner.BorderWidths, inner.BorderColor));
+            Assert.Equal((box, box), (start, end));
+        });
+
+    /// <summary>
+    /// Showing and hiding a focus-visible ring with an inset allocates nothing (design §11.6; Issue #1800).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two focusable boxes, a with a focus-visible ring of 2 at an inset of 1 and corners of 4, and b; the window is active; 20
+    ///   iterations to warm the path.
+    ///
+    /// Steps:
+    /// - Each iteration: focus b and Tab to a, and draw; focus b by a press, and draw. Measure 1,000 iterations.
+    ///
+    /// Expected:
+    /// - 0 bytes in every window, and a was focus-visible, with its ring drawn, in each iteration (the drawn ring is read in
+    ///   DisplayList_RingWithAnInset_LiesThatFarIn, whose list of shapes would allocate here).
+    /// </remarks>
+    [Fact]
+    public void SteadyState_RingWithAnInset_AllocatesNothing() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle b = scene.Focusable(scene.Root, 0, 0, 20, 20);
+            NodeHandle a = scene.Focusable(scene.Root, 30, 0, 40, 20);
+            scene.Tree.SetCornerRadii(a, new CornerRadii(4));
+            scene.Tree.SetFocusVisibleStyle(a, new PaintStyle { InnerRing = new InnerRing(Blue, 2, Inset: 1) });
+            scene.Start();
+            int ringed = 0;
+
+            void Iteration()
+            {
+                _ = scene.Tree.Focus.Focus(b);
+                _ = scene.Tab();
+                scene.Draw();
+                ringed += (scene.Tree.Nodes.GetRef(a).Pseudo & PseudoState.FocusVisible) != 0 ? 1 : 0;
+                scene.Press(10, 10);
+                scene.Release(10, 10);
+                scene.Draw();
+            }
+
+            for (int i = 0; i < 20; i++)
+            {
+                Iteration();
+            }
+
+            ringed = 0;
+            int runs = PerformanceAssert.DoesNotAllocate(1_000, _ => Iteration());
+
+            // The helper runs 100 unmeasured iterations before the 1,000, and a window again when a background GC overlapped it.
+            Assert.Equal(runs, ringed);
+        });
+
+    /// <summary>
     /// A style keeps its foreground, opacity, transform, and ring as packed values, and each still reads as set or unset: a value set
     /// reads back, one set to <see langword="null"/> reads unset, a ring's second color and its width read back set or unset, two styles with the
-    /// same values are equal, and the style stays 96 bytes, within the 104 of the state looks' bounds (design §13.1, "The two remaining
+    /// same values are equal, a ring's inset reads back and makes the style differ, and the style stays 96 bytes, within the 104 of the state looks' bounds (design §13.1, "The two remaining
     /// parts of focus-visible").
     /// </summary>
     /// <remarks>
@@ -809,11 +906,13 @@ public sealed partial class KeyFocusTests
     ///
     /// Steps:
     /// - Read its values; make a copy with each set to <see langword="null"/>; make a copy whose ring has no second color; make a copy
-    ///   whose ring is 2 wide with red inside 1 wide; make the same style again; read the size of a style.
+    ///   whose ring is 2 wide with red inside 1 wide, and one with that ring at an inset of 1; make the same style again; read the size
+    ///   of a style.
     ///
     /// Expected:
     /// - Red, 0.5, the scale, and the ring of 1.5 with red inside and no width of its own; the copy reads four unsets and equals an
-    ///   empty style; the ring of the other copy reads no second color; a ring of 2 with red inside 1 wide reads back; the two same styles are equal; the size is at most 96 bytes.
+    ///   empty style; the ring of the other copy reads no second color; a ring of 2 with red inside 1 wide reads back, at an inset of 1 too, which differs from the one without it and hashes
+    ///   apart; the two same styles are equal; the size is at most 96 bytes.
     /// </remarks>
     [Fact]
     public void PaintStyle_PackedValues_ReadAsSetOrUnset()
@@ -839,6 +938,10 @@ public sealed partial class KeyFocusTests
         Assert.Null(single.InnerRing?.Inside);
         Assert.Null(style.InnerRing?.InsideWidth);
         Assert.Equal(new InnerRing(Blue, 2, Red, 1), (style with { InnerRing = new InnerRing(Blue, 2, Red, 1) }).InnerRing);
+        PaintStyle inset = style with { InnerRing = new InnerRing(Blue, 2, Red, 1, Inset: 1) };
+        Assert.Equal(new InnerRing(Blue, 2, Red, 1, 1), inset.InnerRing);
+        Assert.NotEqual(style with { InnerRing = new InnerRing(Blue, 2, Red, 1) }, inset);
+        Assert.NotEqual(new InnerRing(Blue, 2).GetHashCode(), new InnerRing(Blue, 2, Inset: 1).GetHashCode());
         Assert.Equal(
             new PaintStyle
             {

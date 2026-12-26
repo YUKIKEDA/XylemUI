@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Primitives;
 using XylemUI.Testing.D3D11;
 using XylemUI.Testing.XUnit;
@@ -117,7 +118,7 @@ public sealed class FluentTreeTests
         );
         Assert.Null(bar.States?.Group?.Pressed?.Transform);
         Assert.Null(bar.Transitions);
-        Assert.NotNull(Visual(app, RowOf(app, made["a"]).Ring).States!.Group!.Focus!.FocusVisible!.Value.InnerRing);
+        Assert.NotNull(Visual(app, RowOf(app, made["a"]).Root).States!.Focus!.FocusVisible!.Value.InnerRing);
     }
 
     /// <summary>
@@ -605,12 +606,14 @@ public sealed class FluentTreeTests
     /// - The light theme; "a1" selected.
     ///
     /// Steps:
-    /// - Read the ring's box, corners, hit test, and focus-visible look, and the ground's.
+    /// - Read the row's corners, children, background, and focus-visible look, and the ground's; hit the middles of the row's left
+    ///   and right edges.
     ///
     /// Expected:
-    /// - The rings at (1, 1) and (1, 33), 298 by 30, with the corners 3 (the item's 4 less half the margin's two sides), not hit;
-    ///   a focus-visible inner ring of strokeWidthThick in colorStrokeFocus2 on the ring and none on the ground; the ring's band ends
-    ///   at x 3, before the ground and the bar at x 4; the rows keep their height of 32.
+    /// - The row draws the ring itself (Issue #1800, no node of its own): corners of 4 and a focus-visible inner ring of
+    ///   strokeWidthThick in colorStrokeFocus2 at an inset of 1, so at (1, 1) and (1, 33), 298 by 30 with the corners 3 (WinUI's FocusRectManager: the
+    ///   item's 4 less the margin); no background of the row, and the ground its only child; none on the ground; the ring's band
+    ///   ends at x 3, before the ground and the bar at x 4; the rows keep their height of 32; both hits find the row.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -626,13 +629,28 @@ public sealed class FluentTreeTests
         RowParts second = RowOf(app, made["a1"]);
         float thick = t.Sizes.StrokeWidths.StrokeWidthThick;
 
-        Assert.Equal((new Rect(1, 1, 298, 30), new Rect(1, 33, 298, 30)), (BoxOf(app, first.Ring), BoxOf(app, second.Ring)));
-        Assert.Equal(new CornerRadii(3), Visual(app, first.Ring).Radii);
-        Assert.True(app.Tree.Nodes.GetRef(first.Ring).Input!.HitTestInvisible);
-        Assert.Equal(new InnerRing(t.Colors.ColorStrokeFocus2, thick), Visual(app, second.Ring).States!.Group!.Focus!.FocusVisible!.Value.InnerRing);
+        InnerRing ring = new(t.Colors.ColorStrokeFocus2, thick, Inset: 1);
+        Rect box = BoxOf(app, second.Root);
+        float middle = box.Y + (box.Height / 2);
+
+        Assert.Equal(
+            (new CornerRadii(4), (InnerRing?)ring),
+            (Visual(app, first.Root).Radii, Visual(app, second.Root).States!.Focus!.FocusVisible!.Value.InnerRing)
+        );
+        Assert.Equal(
+            (second.Ground, default(NodeHandle), (Paint?)null),
+            (FirstChild(app, second.Root), app.Tree.Nodes.GetRef(second.Ground).NextSibling, Visual(app, second.Root).Background)
+        );
         Assert.Null(Visual(app, second.Ground).States?.Group?.Focus?.FocusVisible);
-        Assert.True(BoxOf(app, second.Ring).X + thick < BoxOf(app, second.Bar).X);
-        Assert.Equal(32f, BoxOf(app, second.Root).Height);
+        Assert.True(box.X + ring.Inset + thick < BoxOf(app, second.Bar).X);
+        Assert.Equal(32.0f, box.Height);
+        Assert.Equal(
+            (second.Root, second.Root),
+            (
+                Within(app, app.Frames.List.HitTestAt(new Vector2(box.X + 0.5f, middle)), second.Root),
+                Within(app, app.Frames.List.HitTestAt(new Vector2(box.X + box.Width - 0.5f, middle)), second.Root)
+            )
+        );
     }
 
     /// <summary>
@@ -732,9 +750,22 @@ public sealed class FluentTreeTests
             glyphs,
             closed,
             app.Tree.Nodes.GetRef(closed).NextSibling,
-            FirstChild(app, place),
-            app.Tree.Nodes.GetRef(ground).NextSibling
+            FirstChild(app, place)
         );
+    }
+
+    // The node, or row when the node lies in it.
+    private static NodeHandle Within(HeadlessApp app, NodeHandle node, NodeHandle row)
+    {
+        for (NodeHandle at = node; !at.IsNone; at = app.Tree.Nodes.GetRef(at).Parent)
+        {
+            if (at == row)
+            {
+                return row;
+            }
+        }
+
+        return node;
     }
 
     private static NodeHandle Parent(HeadlessApp app, NodeHandle node) => app.Tree.Nodes.GetRef(node).Parent;
@@ -757,7 +788,6 @@ public sealed class FluentTreeTests
         NodeHandle Glyphs,
         NodeHandle Closed,
         NodeHandle Open,
-        NodeHandle Bar,
-        NodeHandle Ring
+        NodeHandle Bar
     );
 }
