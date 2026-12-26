@@ -160,6 +160,11 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Gets the core of the window the tree is of; <see langword="null"/> for a tree without a window.
+    /// </summary>
+    internal WindowCore? Window { get; init; }
+
+    /// <summary>
     /// Gets or sets the window's own root, which every route of a key or an action ends at, known before the root function runs, when
     /// <see cref="Root"/> is not set yet; none for a tree without a window. A part of the whole window handles its action there
     /// wherever the focus is: the command palette's <c>palette::Toggle</c> (design §13.1, "The command palette").
