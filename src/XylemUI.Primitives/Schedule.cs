@@ -496,7 +496,7 @@ public static partial class Primitive
             return segments;
         }
 
-        // Whether the user holds a box: it has the focus, a press, the cursor at its edge, or a drag. Such a box goes with its appointment.
+        // Whether the user holds a box: it has the focus, a press, the mouse, or a drag. Such a box goes with its appointment.
         private bool IsHeld(NodeHandle node) =>
             node == _tree.Focus.Focused
             || node == _edged
