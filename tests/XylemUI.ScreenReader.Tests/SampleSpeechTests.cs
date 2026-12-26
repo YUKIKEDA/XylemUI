@@ -574,6 +574,57 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Messages the screen does not show (row AX5, design §4.4.1, "命令で読ませる口") are read: one said twice in the same words, and
+    /// two at once in the order they were announced, with an important one.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Status, whose button "Copy link" after "Show files" announces "Link copied", and whose "Save all" announces "Notes
+    ///   saved", "Pictures saved", and, as important, "The disk is almost full" after a wait of 100 ms.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab 17 times to Copy link; press Space and wait a second, twice; Tab to Save all, press Space, and wait 2.5 seconds; wait 5
+    ///   seconds more, in which the messages leave the tree.
+    ///
+    /// Expected:
+    /// - "Link copied" is read once after each Space.
+    /// - "Notes saved" is read once and "Pictures saved" once after it, and "The disk is almost full" once.
+    /// - Nothing is read while the messages leave.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Announcements_AreReadInOrder_AndAgainInTheSameWords(string locale)
+    {
+        var keys = new KeySteps();
+        int copy = keys.Add("tab", 17);
+        int first = keys.Add("space");
+        int firstEnd = keys.Add("wait:1000");
+        int second = keys.Add("space");
+        int secondEnd = keys.Add("wait:1000");
+        int save = keys.Add("tab");
+        int saved = keys.Add("space");
+        int savedEnd = keys.Add("wait:2500");
+        int gone = keys.Add("wait:5000");
+
+        SpeechLog log = NvdaRun.Run("Status", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        string[] Said(int from, int to) =>
+            [.. Enumerable.Range(from, to - from + 1).SelectMany(step => log[step]).Where(static said => said.Length > 0)];
+
+        log.AssertSaid(copy, "Copy link ボタン", "Copy link button");
+        log.AssertSaid(save, "Save all ボタン", "Save all button");
+        Assert.Equal(["Link copied"], Said(first, firstEnd));
+        Assert.Equal(["Link copied"], Said(second, secondEnd));
+        string[] all = Said(saved, savedEnd);
+        Assert.Equal(["Notes saved", "Pictures saved"], all.Where(static said => said != "The disk is almost full"));
+        Assert.Equal(3, all.Length);
+        Assert.Empty(Said(gone, gone));
+    }
+
+    /// <summary>
     /// A toast shown while a modal dialog is open is announced behind it, and not again when the dialog closes, which brings back
     /// the toast's buttons (design §4.4.1, "Behind a modal popup"; Issue #1747).
     /// </summary>
@@ -1523,6 +1574,52 @@ public sealed class SampleSpeechTests
         log.AssertSaid(right, "Text データ項目", "Text data item");
         log.AssertSaid(end, "4 KB データ項目", "4 KB data item");
         log.AssertSaid(down, "2 MB データ項目", "2 MB data item");
+    }
+
+    /// <summary>
+    /// Row SC2's schedule reads an appointment's title, times, category, and repetition, and the slot's time and date (design §13.1,
+    /// "予定表", "キーと a11y").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Schedule: the week of Sunday 2000-01-02 with Review, 9:00 to 10:00 of the category Work, that repeats, and Dentist,
+    ///   14:00 to 15:00 of the category Home, on Monday; the slot at 6:00 of Sunday.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab past the bar's three buttons and its choice of the view to the appointments; Down; Tab to the slot; Down.
+    ///
+    /// Expected:
+    /// - Review with its times, its date, its category, and that it repeats; Dentist with its times, its date, and its category;
+    ///   6:00 and 6:30 of Sunday the 2nd as data items.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Schedule_WalkedWithTheKeys_ReadsTheAppointmentsAndTheSlot(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 4);
+        int review = keys.Add("tab");
+        int dentist = keys.Add("down");
+        int slot = keys.Add("tab");
+        int next = keys.Add("down");
+
+        SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
+
+        log.AssertSaid(
+            review,
+            "Review、9時00分～10時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
+            "Review, 9:00\u2009–\u200910:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
+        );
+        log.AssertSaid(
+            dentist,
+            "Dentist、14時00分～15時00分、2000年1月3日月曜日、Home 2の2",
+            "Dentist, 2:00\u2009–\u20093:00\u202fPM, Monday, January 3, 2000, Home 2 of 2"
+        );
+        log.AssertSaid(slot, "6:00、2000年1月2日日曜日 データ項目", "6:00\u202fAM, Sunday, January 2, 2000 data item");
+        log.AssertSaid(next, "6:30、2000年1月2日日曜日 データ項目", "6:30\u202fAM, Sunday, January 2, 2000 data item");
     }
 
     /// <summary>

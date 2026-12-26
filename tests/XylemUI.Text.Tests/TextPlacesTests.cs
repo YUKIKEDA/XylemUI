@@ -326,6 +326,65 @@ public sealed class TextPlacesTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
+    /// A layout whose alignment changes between start and justified is drawn as a new one with that alignment, whether its places are
+    /// kept (one line, which is the last and never widened) or not (several lines, whose glyphs move).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box whose draw function draws a kept layout and a new one of the same text at one place, laid out in 70 logical pixels: "n n"
+    ///   takes one line, and "n n nnnn n n nnnn" several of different widths.
+    ///
+    /// Steps:
+    /// - Draw 3 frames with the text at its start, 3 justified, and 3 at its start again.
+    ///
+    /// Expected:
+    /// - In each frame the runs of the kept layout are those of the new one, quad for quad. Justifying moves the glyphs of the text of
+    ///   several lines, and none of the text of one line.
+    /// </remarks>
+    /// <param name="text">The text.</param>
+    /// <param name="moves">Whether justifying moves its glyphs.</param>
+    [Theory]
+    [InlineData("n n", false)]
+    [InlineData("n n nnnn n n nnnn", true)]
+    public void ChangedAlignment_DrawsWhatANewLayoutDraws(string text, bool moves) =>
+        ui.Invoke(() =>
+        {
+            var kept = new TextLayout(text, Style);
+            TextAlignment alignment = TextAlignment.Start;
+            using var scene = new TextScene(_font);
+            Mount(scene, context =>
+            {
+                foreach (TextLayout layout in (ReadOnlySpan<TextLayout>)[kept, new TextLayout(text, Style)])
+                {
+                    _ = context.LayoutText(layout, 70);
+                    layout.SetAlignment(alignment, Direction.Ltr);
+                    context.DrawText(layout, 10, 20, Ink);
+                }
+            });
+
+            var drawn = new List<GlyphInstance[]>();
+            foreach (TextAlignment next in (ReadOnlySpan<TextAlignment>)[TextAlignment.Start, TextAlignment.Justify, TextAlignment.Start])
+            {
+                alignment = next;
+                for (int frame = 0; frame < 3; frame++)
+                {
+                    Redraw(scene);
+                    List<GlyphInstance[]> runs = Runs(scene);
+                    Assert.Equal(0, runs.Count % 2);
+                    int half = runs.Count / 2;
+                    Assert.Equal(runs[half..].SelectMany(run => run), runs[..half].SelectMany(run => run));
+                    if (frame == 2)
+                    {
+                        drawn.Add([.. runs[..half].SelectMany(run => run)]);
+                    }
+                }
+            }
+
+            Assert.Equal(moves, !drawn[0].SequenceEqual(drawn[1]));
+            Assert.Equal(drawn[0], drawn[2]);
+        });
+
+    /// <summary>
     /// A text that scrolls by whole pixels keeps its places and stays with its box at 125 % and 150 %, also when both are at the middle
     /// of a pixel, where rounding to even moved one of them and not the other (Issue #247).
     /// </summary>

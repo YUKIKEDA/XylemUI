@@ -18,7 +18,8 @@ public static partial class Primitive
     /// a <see cref="Tabs{T, TKey}"/> keeps it; a content that hides with the focus in it, whatever changed the selection, gives the
     /// focus to the node of the new content that had it last, else to the content's first node that can take it, else to the
     /// selected step. Assistive technology reads a set of tabs, each step as a tab with its place in the set and a step that is done
-    /// or in error described so, and each content as the panel of its step.
+    /// or in error described so, and each content as the panel of its step. Where the stepper has a height, the content takes what
+    /// the strip leaves of it.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key, which tells the steps apart.</typeparam>
@@ -87,6 +88,6 @@ public static partial class Primitive
             select: selected.Set,
             neighborOf: strip.Neighbor
         );
-        return options.Orientation == SemanticsOrientation.Horizontal ? Column(bar, panels.Element) : Row(bar, panels.Element);
+        return StripAndStack(bar, panels.Element, options.Orientation);
     }
 }

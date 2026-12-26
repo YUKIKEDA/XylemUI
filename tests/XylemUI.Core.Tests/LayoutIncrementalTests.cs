@@ -954,6 +954,40 @@ public sealed class LayoutIncrementalTests(UiThreadFixture ui)
     }
 
     /// <summary>
+    /// The Debug check lets a text leaf's lines be up to twice the line breaking's tolerance wider than its content widths, the
+    /// bound Pass2 lays a line out uncut at, and no more: a line 1/64 px wider still fails it as an overflow; other leaves keep
+    /// 0.01 px (Issue #2019).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Debug build. Content widths (87.19922, 302.9414), the ones of the leaf that found Issue #2019.
+    ///
+    /// Steps:
+    /// - Compare them with a min-content width one font unit wider (87.21094, Yu Gothic UI at 24 px), with one 2/64 px wider, and
+    ///   with one 2/64 + 1/64 px wider, as a text leaf and as another leaf.
+    ///
+    /// Expected:
+    /// - A text leaf: the first two agree, the third does not. Another leaf: only the widths themselves agree.
+    /// </remarks>
+    [Fact]
+    public void ContentWidths_OfATextLeaf_AgreeWithinTwiceTheLineBreakingsTolerance()
+    {
+#if !DEBUG
+        Assert.Skip("The check is compiled in the Debug configuration only.");
+#else
+        var widths = new IntrinsicWidths(87.19922f, 302.9414f, DependsOnHeight: false);
+        const float Tolerance = 1f / 64; // ShapingResult.Tolerance, internal to XylemUI.Text
+
+        Assert.True(LayoutEngine.IntrinsicWidthsAgree(widths, 87.21094f, 302.9414f, text: true));
+        Assert.True(LayoutEngine.IntrinsicWidthsAgree(widths, 87.19922f + (2 * Tolerance), 302.9414f, text: true));
+        Assert.False(LayoutEngine.IntrinsicWidthsAgree(widths, 87.19922f + (3 * Tolerance), 302.9414f, text: true));
+        Assert.False(LayoutEngine.IntrinsicWidthsAgree(widths, 87.19922f, 302.9414f + (3 * Tolerance), text: true));
+        Assert.True(LayoutEngine.IntrinsicWidthsAgree(widths, 87.19922f, 302.9414f, text: false));
+        Assert.False(LayoutEngine.IntrinsicWidthsAgree(widths, 87.21094f, 302.9414f, text: false));
+#endif
+    }
+
+    /// <summary>
     /// A container measured under a max-content and then a min-content width takes its items' base sizes again for the second:
     /// the kept results of a max-content run do not stand for a min-content run (design §3.2, row L4, PR #103's review).
     /// </summary>

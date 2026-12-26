@@ -13,10 +13,11 @@ public static partial class Primitive
     /// <summary>
     /// Makes a stack (design §13.1, "The container group"): a box that shows the child of the selected key alone. A child is made
     /// the first time its key is selected, and kept after: while another key is selected, it is hidden (it takes no room, and the
-    /// layout skips it) and the scope it was made in is paused, so that its effects run when it shows again. The stack takes the
-    /// size of the child it shows. The child of a key that leaves the items is taken out and its scope disposed: the nodes that scope
-    /// owns are freed, and content an outer scope owns is only taken out of the tree, alive. A selected key that no item has shows
-    /// nothing. The stack has no look and no role of its own.
+    /// layout skips it) and the scope it was made in is paused, so that its effects run when it shows again. The child shown
+    /// fills the stack's height where the stack has one, of its own or from its parent; else the stack is as tall as the child. The
+    /// child of a key that leaves the items is taken out and its scope disposed: the nodes that scope owns are freed, and content an
+    /// outer scope owns is only taken out of the tree, alive. A selected key that no item has shows nothing. The stack has no look
+    /// and no role of its own.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key, which tells the children apart.</typeparam>
@@ -686,7 +687,11 @@ public static partial class Primitive
                             element = ErrorNode.Create(_tree, exception, _maker);
                         }
 
-                        Element panel = Box(element)
+                        // One cell of the stack's height, where it has one: the child fills it, as WinUI's content fills its row of
+                        // `*` and Flutter's Overlay gives its child tight constraints. Else the cell is as tall as the child.
+                        TrackSize fill = Track.MinMax(Track.Px(0), Track.Fr(1));
+                        Element panel = Grid([fill], [fill], element)
+                            .HeightFraction(1)
                             .On(FocusEventKind.FocusIn, EventPhase.Bubble, (in FocusEvent e) =>
                             {
                                 child.LastFocused = e.TargetNode;
@@ -727,8 +732,8 @@ public static partial class Primitive
             }
         }
 
-        // A panel waiting is out of the stack's layout, placed at its top and across its width, so that the stack keeps the size of
-        // the child that leaves until it has left.
+        // A panel waiting is out of the stack's layout, placed over it, so that the stack keeps the size of the child that leaves
+        // until it has left.
         private void SetWaiting(NodeHandle node, bool waiting)
         {
             LayoutStyle style = _tree.Nodes.GetRef(node).Layout.Style;

@@ -576,7 +576,7 @@ public static partial class Primitive
             );
 
             // Only the automatic form reads the view's width; a fixed form writes no size after a layout.
-            Element view = Row(strip, main, toggle, drawer);
+            Element view = Row(strip, main, toggle, drawer).MinHeight(0);
             return _options.Mode == NavigationViewMode.Auto ? view.LayoutSize(_size) : view;
         }
 
@@ -634,7 +634,7 @@ public static partial class Primitive
             _ = Effect.Create(() =>
                 _tree.SetPartAccessibility(node, new AccessibilityInfo { Role = SemanticsRole.Navigation, Name = _strings.Get().DrawerLabel })
             );
-            return Column(_options.Pane?.Invoke(_mode, band) ?? band, stack);
+            return Column(_options.Pane?.Invoke(_mode, band) ?? band, stack).MinHeight(0);
         }
 
         // The band's entry the box keeps shown (design §13.1, "上の形であふれた時"; WinUI's SelectOverflowItem, NavigationView.cpp

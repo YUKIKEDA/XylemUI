@@ -222,12 +222,12 @@ public static partial class Primitive
             _ = Effect.Create(() => ThemeLayout.Show(notice, _noMatch.Get()));
             if (!options.Search)
             {
-                return Column(notice, list);
+                return Column(notice, list).MinHeight(0);
             }
 
             var named = new SearchFieldOptions { FieldMade = NameSearch };
             Element search = options.SearchField is { } make ? make(_query, named) : SearchField(_query, named);
-            return Column(search, notice, list);
+            return Column(search, notice, list).MinHeight(0);
         }
 
         // Names the search field by the window's strings (Flutter's searchFieldLabel, material_en.arb line 437).

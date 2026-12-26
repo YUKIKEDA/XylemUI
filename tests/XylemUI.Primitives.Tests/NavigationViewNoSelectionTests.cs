@@ -63,6 +63,40 @@ public sealed class NavigationViewNoSelectionTests
     }
 
     /// <summary>
+    /// A change of the items never takes the content for no selection out: neither while it shows nor while an item is selected,
+    /// whose key the change keeps.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The view with nothing selected.
+    ///
+    /// Steps:
+    /// - Set the main list to home, music, and video; read the count of makes, whether the content is the node made first and is
+    ///   live, and whether it shows. Select home; set the main list to home and photos; write null; read the same.
+    ///
+    /// Expected:
+    /// - 1, the same live node, shown; 1, the same live node, shown.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task NoSelectionContent_ItemsChange_KeepTheContent()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        Element first = scene.Made();
+        string Read() => $"{scene.NoneMade} {scene.None.Node == first.Node && scene.IsLive(first)} {scene.IsShown(scene.None)}";
+
+        scene.Roots.Set(["home", "music", "video"]);
+        _ = scene.App.PumpAndSettle();
+        string shown = Read();
+        scene.Select("home");
+        scene.Roots.Set(["home", "photos"]);
+        _ = scene.App.PumpAndSettle();
+        scene.Select(null);
+
+        Assert.Equal(["1 True True", "1 True True"], [shown, Read()]);
+    }
+
+    /// <summary>
     /// While an item is selected, the content for no selection is hidden and its scope paused: its effect does not run when the
     /// app's signal it reads changes. When the selection is null again, it shows, the effect runs the change it missed, and its
     /// scroll position is kept.
@@ -359,6 +393,8 @@ public sealed class NavigationViewNoSelectionTests
 
         public HeadlessApp App { get; private set; } = null!;
 
+        public Signal<IReadOnlyList<string>> Roots { get; } = Signal.Create<IReadOnlyList<string>>(["home", "docs", "music"]);
+
         public Signal<string?> Selected { get; } = Signal.Create<string?>(null);
 
         public Signal<string> Query { get; } = Signal.Create(string.Empty);
@@ -398,7 +434,7 @@ public sealed class NavigationViewNoSelectionTests
                 {
                     scene.Before = Box().Width(50).Height(20).Focusable();
                     Element view = NavigationView(
-                        Signal.Create<IReadOnlyList<string>>(["home", "docs", "music"]),
+                        scene.Roots,
                         static s => s,
                         static s => Signal.Create<IReadOnlyList<string>>(s == "docs" ? ["d1"] : []),
                         static s => s == "docs",
