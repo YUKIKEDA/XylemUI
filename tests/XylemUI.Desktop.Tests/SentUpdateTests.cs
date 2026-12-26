@@ -28,7 +28,7 @@ public sealed partial class SentUpdateTests
     ///
     /// Expected:
     /// - The consumer takes every update; the whole tree has 4 GenericContainer nodes (each field's runs, the window's content) and 4
-    ///   TextRun nodes at first, the second field holding two lines.
+    ///   TextRun nodes at first, the second field holding two lines, and each of the 3 fields has the direction left to right.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -75,6 +75,9 @@ public sealed partial class SentUpdateTests
         // The container of each field's runs, and the node that holds the window's own content.
         Assert.Equal(3 + 1, whole.Split("role: GenericContainer").Length - 1);
         Assert.Equal(4, whole.Split("role: TextRun").Length - 1);
+
+        // Without a direction, AccessKit gives no boxes for the runs' characters (Issue #2002); the runs take their field's.
+        Assert.Equal(3, whole.Split("text_direction: LeftToRight").Length - 1);
     }
 
     /// <summary>
