@@ -222,6 +222,11 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     {
         var block = new VirtualBlock<T, TKey>(tree, box, key, render, state, options, horizontal, null);
         tree.SetVirtualHost(box, block);
+        if (KeptSignals.IsActive && state.Host is { } held)
+        {
+            VirtualListState.NoteMove(state, held);
+        }
+
         state.Host = block;
         block._maker = Scope.NameOf(Scope.CurrentRef);
         _ = Scope.Create(
@@ -258,6 +263,11 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     {
         var block = new VirtualBlock<T, TKey>(tree, box, items.Key, render, state, options, horizontal, items);
         tree.SetVirtualHost(box, block);
+        if (KeptSignals.IsActive && state.Host is { } held)
+        {
+            VirtualListState.NoteMove(state, held);
+        }
+
         state.Host = block;
         block._maker = Scope.NameOf(Scope.CurrentRef);
         _ = Scope.Create(
