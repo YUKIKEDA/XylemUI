@@ -249,6 +249,8 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public void Activate() { }
 
+        public void Announce(string message, AnnouncePriority priority) { }
+
         public void RequestClose() { }
 
         public void Minimize() { }

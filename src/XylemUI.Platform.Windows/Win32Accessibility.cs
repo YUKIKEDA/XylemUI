@@ -15,7 +15,7 @@ namespace XylemUI.Platform.Windows;
 /// scrolls), and its bounds are in its own coordinates, so that a move or a scroll changes that node alone; the window's node scales
 /// by the window's DPI, as AccessKit takes physical pixels.
 /// </summary>
-internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposable
+internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, IDisposable
 {
     // The name of the toolkit the tree comes from, which UIA reads as its framework (UTF-8).
     private static ReadOnlySpan<byte> ToolkitName => "XylemUI"u8;
@@ -171,6 +171,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         }
 
         _disposed = true;
+        _messageTimer?.Dispose();
         _window?.ScaleChanged -= OnScaleChanged;
         if (_tree.HasAccessibilityTree && ReferenceEquals(_tree.Accessibility.Bridge, this))
         {
@@ -472,6 +473,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
 
         AccessKit.TreeUpdateSetTreeInfo(update, info);
         PushTree(update, root);
+        PushMessageNodes(update);
         _pending.Clear();
         return update;
     }
@@ -545,6 +547,11 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         {
             _whole = false;
             return MakeWholeTree(_tree.Accessibility.Root!);
+        }
+
+        if (_handsMessages)
+        {
+            return MakeMessagesUpdate();
         }
 
         AccessibilityTree accessibility = _tree.Accessibility;
@@ -1271,7 +1278,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     {
         ReadOnlySpan<AccessibilityTree.KeptNode> kept = _tree.Accessibility.KeptButtons;
         int content = _tree.Accessibility.ContentCount;
-        int count = 1 + kept.Length + root.Children.Count - content;
+        int count = 2 + kept.Length + root.Children.Count - content;
         GrowChildren(count);
         int at = 0;
         _children[at++] = ContentId;
@@ -1285,6 +1292,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             _children[at++] = root.Children[i].Id.Value;
         }
 
+        _children[at] = MessagesId;
         fixed (ulong* ids = _children)
         {
             AccessKit.NodeSetChildren(made, (nuint)count, ids);
