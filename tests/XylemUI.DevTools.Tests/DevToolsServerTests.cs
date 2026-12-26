@@ -409,6 +409,48 @@ public sealed class DevToolsServerTests
     }
 
     /// <summary>
+    /// The pipe is open for the next program before the app serves the one that came, so that a connection which ends at once does not
+    /// take the pipe with it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The tools with a check that has a second program connect while it runs, and then refuses the first, whose instance closes.
+    ///
+    /// Steps:
+    /// - Connect the first program; read from both.
+    ///
+    /// Expected:
+    /// - The second connects during the check. The first gets the end of the connection, and the second the app's greeting.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AProgramRefusedAtOnce_LeavesThePipeToTheNext()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box());
+        Task<PipeClient>? second = null;
+        bool during = false;
+        string name = string.Empty;
+        using var tools = new Tools(app, _ =>
+        {
+            if (second is not null)
+            {
+                return true;
+            }
+
+            second = Task.Run(() => PipeClient.ConnectAsync(name));
+            during = second.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            return false;
+        });
+        name = tools.Name;
+        await using PipeClient first = await PipeClient.ConnectAsync(name);
+
+        Assert.Null(await first.ReadLineAsync());
+        await using PipeClient next = await second!;
+        Assert.True(during, "The second program had no instance to connect to.");
+        Assert.Equal(1, (await next.ReadAsync()).GetProperty("protocol").GetInt32());
+    }
+
+    /// <summary>
     /// The pipe lets in the user of the app only: on Windows the pipe's owner and the only one in its access list is the user, also in a
     /// program run as administrator, whose own objects belong to the group; elsewhere every instance has .NET's mark for that.
     /// </summary>

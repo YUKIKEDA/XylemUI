@@ -9,7 +9,8 @@ namespace XylemUI;
 /// its own wait for a connection on the pool, so on Windows the wait is the OS's.
 /// </summary>
 /// <remarks>
-/// There is an instance of the pipe for the next program at any time but between a connection and the next call of <see cref="Accept"/>.
+/// The instance for the next program is open before <see cref="Accept"/> gives a connection to its caller, who may close it at once: with
+/// no instance open the pipe is gone, and elsewhere than on Windows that cuts off the programs that wait in its queue (Issue #2005).
 /// Elsewhere than on Windows .NET's wait is used.
 /// </remarks>
 internal sealed class PipeListener : IDisposable
@@ -51,32 +52,37 @@ internal sealed class PipeListener : IDisposable
 
         if (OperatingSystem.IsWindows())
         {
-            if (!WindowsPipe.WaitForConnection(_handle!, stop))
+            SafePipeHandle handle = _handle!;
+            bool here = WindowsPipe.WaitForConnection(handle, stop);
+            OpenNext();
+            if (here)
             {
-                _handle!.Dispose();
-                _handle = null;
-                return null;
+                return new NamedPipeServerStream(PipeDirection.InOut, isAsync: true, isConnected: true, handle);
             }
 
-            var connected = new NamedPipeServerStream(PipeDirection.InOut, isAsync: true, isConnected: true, _handle!);
-            _handle = null;
-            return connected;
+            handle.Dispose();
+            return null;
         }
 
         NamedPipeServerStream stream = _stream!;
+        bool connected = true;
         try
         {
             stream.WaitForConnectionAsync(stop).GetAwaiter().GetResult();
         }
         catch (IOException)
         {
-            stream.Dispose();
-            _stream = null;
-            return null;
+            connected = false;
         }
 
-        _stream = null;
-        return stream;
+        OpenNext();
+        if (connected)
+        {
+            return stream;
+        }
+
+        stream.Dispose();
+        return null;
     }
 
     /// <summary>
@@ -86,6 +92,21 @@ internal sealed class PipeListener : IDisposable
     {
         _handle?.Dispose();
         _stream?.Dispose();
+    }
+
+    // One that cannot be opened is tried again, and the failure told, at the next call: the connection just taken is still served.
+    private void OpenNext()
+    {
+        _handle = null;
+        _stream = null;
+        try
+        {
+            Open(first: false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Both stay null.
+        }
     }
 
     private void Open(bool first)
