@@ -101,11 +101,11 @@ jobs:
         timeout-minutes: 45
         run: ./build.ps1 ${{ matrix.args }}
 
-      # The dump that build.ps1 writes when the Desktop tests hang (row Q5).
+      # The dump that build.ps1 writes when a test project hangs (row Q5, Issue #2001).
       - uses: actions/upload-artifact@v7
-        if: failure() && runner.os == 'Windows'
+        if: failure()
         with:
-          name: hangdump-${{ matrix.id }}-${{ github.run_attempt }}
+          name: hangdump-${{ matrix.id || matrix.os }}-${{ github.run_attempt }}
           path: artifacts/hangdump
           if-no-files-found: ignore
           retention-days: 14
