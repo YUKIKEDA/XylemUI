@@ -9,12 +9,18 @@ namespace XylemUI.Primitives;
 /// <param name="more">Makes the content of the button that opens the appointments the all-day row has no room for, from its text;
 /// <see langword="null"/> for the text alone.</param>
 /// <param name="popup">Makes the surface of the popup of those appointments around its content; <see langword="null"/> for none.</param>
+/// <param name="target">Takes the box that shows where a dragged appointment would go, and whether the app refuses that place;
+/// <see langword="null"/> for none.</param>
+/// <param name="timesFrom">The height from which the look of an appointment shows its times, in logical pixels: a drag's target of
+/// less has them next to it.</param>
 internal sealed class ScheduleDress(
     Action<Element, SchedulePart>? part = null,
     float axisWidth = 64,
     float allDayHeight = 24,
     Func<Element, Element>? more = null,
-    Func<Element, Element>? popup = null
+    Func<Element, Element>? popup = null,
+    Action<Element, IReadOnlySignal<bool>>? target = null,
+    float timesFrom = float.PositiveInfinity
 )
 {
     /// <summary>
@@ -41,4 +47,14 @@ internal sealed class ScheduleDress(
     /// Gets what makes the surface of the popup.
     /// </summary>
     public Func<Element, Element>? Popup { get; } = popup;
+
+    /// <summary>
+    /// Gets what takes the box of a drag's target.
+    /// </summary>
+    public Action<Element, IReadOnlySignal<bool>>? Target { get; } = target;
+
+    /// <summary>
+    /// Gets the height from which the look of an appointment shows its times.
+    /// </summary>
+    public float TimesFrom { get; } = timesFrom;
 }
