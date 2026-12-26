@@ -240,7 +240,15 @@ internal static unsafe class InputLatency
             int seconds = 5 + (int)Math.Ceiling(presses * 1.5);
             monitor = External.StartPresentMon(presentMon, csv, seconds, process.Id, session);
             long traceStart = Stopwatch.GetTimestamp();
+            // An idle app may present nothing after the click that activated it, and the wait then returns no marker color. Before
+            // 2026-12-26 that color was taken as shown, so the first key expected the color already on the screen and was counted at
+            // the next present of any window on the output. Each scene starts with the marker not pressed (the size check sees it).
             uint shown = WaitForMarker(duplication, context, pixel, point, Marker, PressedMarker, out _);
+            if (shown is not (Marker or PressedMarker))
+            {
+                shown = Marker;
+            }
+
             var random = new Random(seed);
             int lost = 0;
             int lostInRow = 0;
@@ -256,7 +264,10 @@ internal static unsafe class InputLatency
                 uint expected = shown == Marker ? PressedMarker : Marker;
                 long sent = Stopwatch.GetTimestamp();
                 Press(key);
-                if (WaitForMarker(duplication, context, pixel, point, expected, expected, out long presentQpc) == expected)
+                // Only an image presented after the key shows its change: an earlier one with the expected color means the color
+                // taken as shown was wrong, and the key is counted as lost.
+                uint seen = WaitForMarker(duplication, context, pixel, point, expected, expected, out long presentQpc);
+                if (seen == expected && presentQpc > sent)
                 {
                     toDisplay.Add(Stopwatch.GetElapsedTime(sent, presentQpc).TotalMilliseconds);
                     shown = expected;
@@ -267,7 +278,7 @@ internal static unsafe class InputLatency
                 {
                     lost++;
                     _keys?.WriteLine(string.Create(CultureInfo.InvariantCulture, $"key {seed} {i} {sent} 0"));
-                    shown = Settle(duplication, context, pixel, point, shown);
+                    shown = Settle(duplication, context, pixel, point, seen == expected ? seen : shown);
                     if (++lostInRow == LostInRow)
                     {
                         Console.Error.WriteLine($"Stopped after {LostInRow} lost keys in a row, at key {i + 1} of {presses}.");
