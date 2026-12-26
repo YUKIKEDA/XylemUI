@@ -43,13 +43,16 @@ internal sealed partial class WindowFrames
     private readonly TimeProvider _time;
     private static readonly Color RootText = Color.FromRgb(0x000000);
 
-    // The states whose looks lie over a node's values, the later the stronger (design §2.13), each just over the look of the same
-    // state of its group's mark: checked first, under the hovered and the pressed looks, so that a checked button still shows them
-    // (design §13.1); selected over checked and under hovered, so that a selected row still shows the pointer over it; open and drag
-    // over after pressed and under the focus states, so that a focus ring still shows over them; the focus states; and disabled
-    // last, so that its look wins: a disabled node is never pressed, and it is focused only when it takes the focus while disabled
-    // (design §13.1), when its look lies over the focus looks too. The inner ring takes the strongest that sets one, in this order.
-    private static readonly PseudoState[] LookOrder =
+    /// <summary>
+    /// The states whose looks lie over a node's values, the later the stronger (design §2.13), each just over the look of the same state of
+    /// its group's mark: checked first, under the hovered and the pressed looks, so that a checked button still shows them (design §13.1);
+    /// selected over checked and under hovered, so that a selected row still shows the pointer over it; open and drag over after pressed
+    /// and under the focus states, so that a focus ring still shows over them; the focus states; and disabled last, so that its look wins:
+    /// a disabled node is never pressed, and it is focused only when it takes the focus while disabled (design §13.1), when its look lies
+    /// over the focus looks too. The inner ring takes the strongest that sets one, in this order.
+    /// The tree reads them in this order too, for the visibility the looks set (design §2.13, "状態の間だけ見せる").
+    /// </summary>
+    internal static readonly PseudoState[] LookOrder =
     [
         PseudoState.Checked,
         PseudoState.Selected,

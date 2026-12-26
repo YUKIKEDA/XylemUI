@@ -370,7 +370,7 @@ v1: UiTree（§2.5） → ノードの上の AccessibilityInfo → 支援技術�
 - **文字の葉の費用の見積もり（コードを読んだもの。測ってはいない）:** Text の節 1 つにつき、見た目の行の数だけ TextRun の節が増える。1 行の葉なら節の数が 2 倍になる。AccessKit の側に載るのは、1 文字あたり約 9 B（長さ 1、単語の始まり約 0.2、位置と幅 8）と UTF-8 の文字である。20 文字の葉 3,000 個（6 万文字）なら、約 0.7 MB を GC の外に持つ。これに、AccessKit の節 1 つあたりの持ち分が加わる（測る）。木を作るのは支援技術がつないだ時だけなので、つないでいない窓の費用は増えない。
 - **1 文字（問い 3）:** `character_lengths` の 1 文字は、欄のキャレットが 1 回で進む単位（書記素のまとまり）にする。絵文字も 1 文字になる。AccessKit は、1 文字を「選べる最小の単位」とし、文字から求めない（`lib.rs` 2337〜2340 行目）。255 バイトを超えるまとまりは、コードポイントの境で分け、分けた字が 255 を超える時は、まとまりの途中でも次の run に続けて `next_on_line` でつなぐ（提案（オーナーの確認待ち））。AccessKit は 1 字の長さと字の番号を u8 で持つ（`accesskit/src/lib.rs` 1671 行目）ので、どこかで分けることは避けられず、アプリが選ぶものでもない。そのようなまとまりは、ふつうの文章には出てこない。
 - **単語（問い 4）:** `word_starts` は、欄の Ctrl+←・Ctrl+→（§4.9「キーの命令」）と同じ規則で求める。AccessKit は、欄の動きと合わないと利用者に予想外の結果になる、としている（`lib.rs` 2357〜2384 行目）。
-- **位置と幅（問い 5）:** `character_positions`・`character_widths` を、整形の結果から書く。書かないと、拡大鏡がキャレットを追えず、読み上げの強調も出ない（`lib.rs` 2389〜2424 行目）。
+- **位置と幅（問い 5）:** `character_positions`・`character_widths` を、整形の結果から書く。書かないと、拡大鏡がキャレットを追えず、読み上げの強調も出ない（`lib.rs` 2389〜2424 行目）。文字の向き（`text_direction`）も書く。向きが無いと、AccessKit は、位置と幅があっても、文字の範囲の箱を空で返し、点の下の文字も求めない（`text.rs` 761〜766・957〜962 行目、Issue #2002）。向きは欄の節に 1 つ書き、run が引き継ぐ（同 980〜986 行目）。行 P03b までは、いつも左から右である。
 - **長い文章（問い 6）:** 見えていない行も含めて、全部の行の run を出す。AccessKit の文書の範囲は、木にある run だけから作られる（`text.rs` 1416〜1431 行目）。そのため、見えている行だけを出すと、全文を読む命令が途中で切れる。
 - **パスワードの欄（問い 9）:** run の value に、欄が画面に描くのと同じ伏せ字（●、U+25CF。§13.1「伏せ字」）を書き、キャレットと選択も出す。本当の文字は run にも値にも出さない。部品が文字を見せている間も同じで、run は伏せ字のまま、文字の位置と幅も出さない（幅から文字が分かるため）。入れ物と run の箱は、文字の葉の箱ではなく欄の箱にし、欄の節のスクロールの位置と範囲は 0 にする。葉は中身の幅まで広がり、欄は打った文字の幅だけ横に動くので、どちらも 1 文字ずつの幅を伝えてしまうためである。幅を決めずに横並び（`Row`）に置いた欄は、見せている文字に合わせて欄そのものの幅が変わるので、欄と親の箱には幅が残る。画面に見える配置なので、そのまま出す（提案（オーナーの確認待ち））。WinUI の PasswordBox も、コードを読む限り、伸ばさない配置で幅が無ければ文字の幅を取る（`TextBoxView.cpp` 1673〜1692 行目、`TextBoxBase.cpp` 4681〜4692 行目）。Flutter の欄は、与えられた幅いっぱいに広がり（`rendering/editable.dart` 2412〜2414 行目と `widgets/editable_text.dart` 857 行目の `forceLine`）、幅の上限が無い時は例外にする（`material/input_decorator.dart` 965 行目）。AccessKit は run の文字を伏せない（accesskit_consumer 0.39.1 と accesskit_windows 0.35.1。`PasswordInput` は UIA の IsPassword になるだけ、`node.rs` 727〜728・1324 行目）ので、欄が伏せ字を書く。伏せ字は、キャレットの単位（書記素のまとまり）ごとに 1 つ置く。Flutter は UTF-16 の長さの数だけ並べるが、XylemUI では run の文字の番号とキャレットの位置を同じ単位で数えるため、その数え方はとらない（提案（オーナーの確認待ち））。伏せた欄の `word_starts` は空にする。単語の境を渡すと、伏せた文字の区切りが分かってしまうためである（提案（オーナーの確認待ち））。WinUI の PasswordBox が何を返すかは、確かめていない。
 - **変換中の文字（問い 10）:** IME で変換中の文字は、画面に描いているとおりに run に含め、キャレットは変換の中の位置に置く（§4.7）。
@@ -564,8 +564,8 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
   | 普通 | All | POLITE | Medium |
   | 重要 | ImportantAll | ASSERTIVE | High |
 
-  UIA の Kind は Core-AAM と同じ ActionCompleted である（Core-AAM に従った結果）。activityId は空にする（内部の選択。読み上げソフトが同じ種類の知らせをまとめる印で、アプリの口には出さない）。Chromium の、途中を切るかの指定（`interrupt`）は、Chromium でもまだ実験のフラグ `AriaNotifyV2` の下にあり（chromium main の `third_party/blink/renderer/core/accessibility/aria_notification_options.idl`）、ARIA に無いので持たない。NVDA は、ImportantAll を今の話の次に読み（NVDA 2027.1 から、nvaccess/nvda master の `source/NVDAObjects/UIA/__init__.py` 2592〜2596 行目）、All を待ち行列の後ろに足す。
-- **前面に無い窓（問い 4）:** 決定: 前面に無い窓からも出す。読むかどうかは読み上げソフトが決める。WinUI と Chromium も窓が前面かどうかを見ない。NVDA は、フォーカスのあるアプリと同じプロセスの通知は、どの窓からでも読み、違うアプリの通知は捨てる（同 2576〜2578 行目）。提案: 聞いている client がいない時は出さず、文字の確保も呼び出しもしない。Windows では `UiaClientsAreListening` が false の時である。WPF（dotnet/wpf main の `AutomationPeer.cs` 368〜384 行目の `HasRegisteredEvent`）と Chromium（chromium main の `ui/accessibility/platform/browser_accessibility_manager_win.cc` 181〜184 行目）も、聞く client がいない時は出さない。
+  UIA の Kind は Core-AAM と同じ ActionCompleted である（Core-AAM に従った結果）。UIA の列は、下の「Windows での届け方」の、替えた後の形で使う。Chromium の、途中を切るかの指定（`interrupt`）は、Chromium でもまだ実験のフラグ `AriaNotifyV2` の下にあり（chromium main の `third_party/blink/renderer/core/accessibility/aria_notification_options.idl`）、ARIA に無いので持たない。NVDA は、ImportantAll を今の話の次に読み（NVDA 2027.1 から、nvaccess/nvda master の `source/NVDAObjects/UIA/__init__.py` 2592〜2596 行目）、All を待ち行列の後ろに足す。
+- **前面に無い窓（問い 4）:** 決定: 前面に無い窓からも出す。読むかどうかは読み上げソフトが決める。WinUI と Chromium も窓が前面かどうかを見ない。NVDA は、フォーカスのあるアプリと同じプロセスの通知は、どの窓からでも読み、違うアプリの通知は捨てる（同 2576〜2578 行目）。導いた: 聞いている client がいない時は出さず、文字の確保も呼び出しもしない。読む相手がいないので、利用者に見える違いは無く、仕事だけが減る。Windows では、読み上げソフトが窓の木をまだ聞いていない時である。WPF（dotnet/wpf main の `AutomationPeer.cs` 368〜384 行目の `HasRegisteredEvent`）と Chromium（chromium main の `ui/accessibility/platform/browser_accessibility_manager_win.cc` 181〜184 行目）も、聞く client がいない時は出さない。
 - **部品（問い 5）:** 決定: WinUI と同じ分け方にする。WinUI が UIA の通知のイベントを出す場面は通知の口で出し、画面に出る文字はライブリージョンのままにする。決定: 次の表の 7 つの場面で読ませる（2026-12-23 にオーナーが推奨の案「WinUI と同じ 7 つ」を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997128621)）。表とライブリージョンのままの一覧は、WinUI のソースを読んで作った。部品は、WinUI と同じ Kind と Processing を、公開しない部品用の口で選ぶ（公開の口の重さは 2 つのまま）。
 
   | 部品の場面 | Kind | Processing | WinUI の行（microsoft-ui-xaml main 316f5db7） |
@@ -578,27 +578,50 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
   | Calendar の表示の月・年・十年を移した時（見出しの文字） | ActionCompleted | MostRecent | `dxaml/xcp/dxaml/lib/CalendarView_Partial.cpp` 1359〜1363 行目 |
   | Table の列の幅をキーで変えた時（新しい幅） | Other | MostRecent | `controls/dev/TableView/TableView_Keyboard.cpp` 179〜200 行目、`TableViewAutomationHelpers.h` 240〜253 行目 |
 
+  - 今読ませる場面: 決定: 上の表のうち、今も読まれている 3 つ（InfoBar を開いた時、TeachingTip を開いた時、Calendar の見出し）は、今のライブの節のまま残し、AccessKit に通知の口が入った時に移す（2026-12-26 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8089964482)）。残りの 4 つ（InfoBar を閉じた時、ペインの開閉、文字数の上限、列の幅）は、今の届け方（下の「Windows での届け方」）で読ませる。重さは、WinUI の Processing が Important の物が重要、ほかは普通である（導いた）。
+  - 続けて起きた時: 決定: 最初の 1 つはすぐ出し、続く間は出さず、止まってから最後の 1 つを出す（2026-12-26 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8089964817)）。最後の文が最初と同じなら出さない。決定: 止まったとみるのは、最後の変化から 0.5 秒後である（2026-12-26 にオーナーが推奨の案を選んで決定、[PR #2057 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/2057#issuecomment-8090640370)）。WinUI は MostRecent で、古い知らせを読み上げソフトに捨てさせる。今の届け方ではその指定ができないので、部品の側で減らす。4 つの場面は、公開しない `BurstAnnouncer` 1 つを使う。
+  - 文（決定。2026-12-26 にオーナーが推奨の案を選んで決定、[PR #2057 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/2057#issuecomment-8090641210)。英語は WinUI の `Strings/en-us/Resources.resw` と `Microsoft.UI.Xaml.Common.rc` の文と同じで、日本語は XylemUI の訳）: 「InfoBar dismissed」「通知を閉じました」。「Navigation pane opened」「ナビゲーションのペインを開きました」と「Navigation pane closed」「ナビゲーションのペインを閉じました」。「not added because the maximum character count was reached.」「文字数の上限に達したため、追加されませんでした。」。「Column Name width: 150 pixels.」「列 Name の幅: 150 ピクセル」。
+  - ペインの開閉で出す時（導いた）: 利用者が開閉した時だけである（開閉のボタン、Esc と背景、仕切りの Enter）。アプリの書き込み、窓の幅で形が変わった時、項目を選んで引き出しが閉じた時は出さない。WinUI も同じ分け方である（`NavigationView.cpp` 1885〜1888・4959〜4968 行目。仕切りは WinUI に無い）。
+  - 列の幅で出す時（導いた。決めた場面が「キーで変えた時」なので）: Alt+左右、「列の幅を変更」の間の左右、Esc で戻した時、「内容に合わせる」をキーで選んだ時である。ドラッグでは出さない。WinUI は、ドラッグを離した時にも出す（`TableView_Keyboard.cpp` 207〜222 行目）。
+
   ライブリージョンのまま: PropertyGrid・TabOverview（と、PR #1765 の TreeSelect・Cascader）の「見つからない」、StatusPage（§13.1）、Status・Alert・Log の役の節。通知の口へ移す部品は、前のライブリージョン（TeachingTip の Polite、Calendar の見出しの文字の Polite）をやめる。
-- **呼び方（2026-12-23 にオーナーが推奨の案「先に引いておく」を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997010199)）:** 決定: ファイルのダイアログと同じく、窓の根が鍵 `Announcer.Current`（`Context<IAnnouncer>`、既定値なし）に、その窓へ出す `IAnnouncer` を置く。`IAnnouncer` のメソッドは `Announce(string message, AnnouncePriority priority = AnnouncePriority.Normal)` の 1 つで、`AnnouncePriority` は `Normal`・`Important` の列挙である。アプリは、`FileDialogs.Current`・`Launcher.Current` と同じく、部品を作る時か、ハンドラの中の `await` の前に引き（§6.0「ファイルのダイアログ」の「持ち主」、§2.13「引ける所」）、引いた物は `await` の後も呼べる。窓の外のコード（`XylemApp.Run` の `start` など）からは `WindowHandle.Announce(string message, AnnouncePriority priority = AnnouncePriority.Normal)` で呼ぶ。呼ぶのは UI スレッドだけで、フレームの道には入らない。提案（オーナーの確認待ち。ほかの名前と一緒に聞く）: 型と鍵の名前（`Announcer.Current`・`IAnnouncer`・`AnnouncePriority`）。決定: 閉じた窓の `IAnnouncer` と `WindowHandle` の `Announce` は、何もしない（2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997130071)）。閉じた後の `WindowHandle.SetState` が何もしないのと揃う（§6.0.1 の `WindowHandle`）。
+- **呼び方（2026-12-23 にオーナーが推奨の案「先に引いておく」を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997010199)）:** 決定: ファイルのダイアログと同じく、窓の根が鍵 `Announcer.Current`（`Context<IAnnouncer>`、既定値なし）に、その窓へ出す `IAnnouncer` を置く。`IAnnouncer` のメソッドは `Announce(string message, AnnouncePriority priority = AnnouncePriority.Normal)` の 1 つで、`AnnouncePriority` は `Normal`・`Important` の列挙である。アプリは、`FileDialogs.Current`・`Launcher.Current` と同じく、部品を作る時か、ハンドラの中の `await` の前に引き（§6.0「ファイルのダイアログ」の「持ち主」、§2.13「引ける所」）、引いた物は `await` の後も呼べる。窓の外のコード（`XylemApp.Run` の `start` など）からは `WindowHandle.Announce(string message, AnnouncePriority priority = AnnouncePriority.Normal)` で呼ぶ。呼ぶのは UI スレッドだけで、フレームの道には入らない。決定: 型と鍵の名前は `Announcer.Current`・`IAnnouncer.Announce`・`AnnouncePriority`（`Normal`・`Important`）である（2026-12-26 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8088126048)）。空の文字は知らせにしない（導いた。読む物が無い）。決定: 閉じた窓の `IAnnouncer` と `WindowHandle` の `Announce` は、何もしない（2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997130071)）。閉じた後の `WindowHandle.SetState` が何もしないのと揃う（§6.0.1 の `WindowHandle`）。
   - なぜ鍵か: 主な使い方は、保存やコピーが終わった時の知らせで、`await` の後に呼ぶ。ハンドラは登録した Scope の中で動く（`src/XylemUI.Core/Input/WindowInput.cs` 1321 行目、`ActionDispatch.cs` 353 行目の `Scope.TryEnter`）が、`await` の後の継続には今の Scope が無い（§2.3「`await` の後」）。今の Scope から窓を探す static の口は、`await` の後で投げる。
   - 比べた形: Flutter は、呼ぶ側が窓（`FlutterView`）を渡す（`semantics_service.dart` 81〜95 行目の `sendAnnouncement`）。WinUI と WPF は、部品の automation peer で出す（WPF の `AutomationPeer.cs` 368〜384 行目の `RaiseNotificationEvent`）。Avalonia 12.1.4 と GPUI には命令で読ませる口が無い（下の「ほかのフレームワーク」）。
   - 採らなかった形: static の `Announcer.Announce` が今の Scope から窓を見つける形は、`await` の後で投げる（却下の記録「命令で読ませる口」）。
-- **ほかの OS（2026-12-23 にオーナーが推奨の案「同じ行で入れる」を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997129361)）:** 決定: macOS と AT-SPI も、この行で命令から出す。AccessKit の macOS の adapter には `NSAccessibilityAnnouncementRequestedNotification` を出す事象が（accesskit の `adapters/macos/src/event.rs` 28〜99 行目）、AT-SPI には `Announcement(String, Politeness)` が（`adapters/atspi-common/src/events.rs` 48 行目）もうある。どちらも今はライブリージョンの変化からしか作らないので、命令から作る口を足す。写し方は上の表である。
+- **ほかの OS（2026-12-23 にオーナーが推奨の案「同じ行で入れる」を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997129361)）:** 決定: macOS と AT-SPI も、この行で命令から出す。AccessKit の macOS の adapter には `NSAccessibilityAnnouncementRequestedNotification` を出す事象が（accesskit の `adapters/macos/src/event.rs` 28〜99 行目）、AT-SPI には `Announcement(String, Politeness)` が（`adapters/atspi-common/src/events.rs` 48 行目）もうある。どちらもライブリージョンの節が足された時に作るので、Windows の今の形と同じ節で足りる見込みである（3 つ目の PR で確かめる）。
 - **InfoBar の二重の読み（提案。12-24 の窓の時間に NVDA と Narrator で確かめてから決める）:** InfoBar を開いた時に通知を出すので、InfoBar の節の Live は Off にし、役（Alert・Status）が継がせるライブの読みで二重に読まれないようにする。中のボタンも Off を継ぐので、通知の文に、題と本文に続けて操作の名前を入れる（操作も読ませることは決定、[Issue #1935](https://github.com/YUKIKEDA/XylemUI/issues/1935#issuecomment-8069837913)）。「閉じる」は入れない。二重に読まれないことは、窓の時間に NVDA と Narrator で確かめる。
-- **Windows で出す provider（問い 3。オーナーの確認待ち、測ってから聞く）:** UIA の `UiaRaiseNotificationEvent` は、通知が起きた節の provider を取る（Microsoft Learn の `UiaRaiseNotificationEvent`）。WinUI（`dxaml/xcp/win/shared/UIAWindow.cpp` 1953〜2001 行目）、WPF（`AutomationPeer.cs` 368〜384 行目）、Chromium（`browser_accessibility_manager_win.cc` 165〜174 行目）は、どれも読ませたい節の provider で出す。AccessKit 0.35.1 の節の provider は `pub(crate)`（`adapters/windows/src/node.rs` 805 行目）で、accesskit-c 0.23.2 の `accesskit.h`（3062〜3108 行目）にも provider を返す関数が無い。XylemUI は accesskit-c の発行物をそのまま使う（`vendor/versions.lock` 27 行目）。案は 3 つである。
-  - (a) 読ませたい節の provider。AccessKit に、provider を取る口か通知の口を足す変更を出す（上流への変更は、オーナーが書いて出す。却下の記録「AccessKit の上流」）。accesskit-c の新しい版が出るまで、知らせは読まれない。
-  - (b) 窓のホストの provider（`UiaHostProviderFromHwnd`）。上流を待たない。どの節の知らせかは伝わらない。
-  - (c) XylemUI が作る、どの木にも入らない小さな provider（UIA チームのブログ "Can your desktop app leverage the new UIA Notification event…" の WinForms の例の形）。上流を待たない。窓のホストを持たせるかどうかで 2 つに分ける。
-  - 測ること: AccessKit が WM_GETOBJECT に答える XylemUI の窓で、(b) と (c) の 2 つの形の知らせを NVDA と Narrator が読むか、重要な知らせの次に来た普通の知らせを切るか。プローブと台本は `.dev/night/ax5-notify`（組む前。窓の時間はオーナーに頼む）。(b) か (c) を両方が読むなら、それを今の形にし、同時に (a) の変更を上流に出す見込みである。読まないなら (a) だけになる。
+- **Windows での届け方（問い 3。2026-12-26 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8089185882)）:** 決定: 今は、知らせごとに見えないライブの節を 1 つ足して読ませる。AccessKit に通知の口が入ったら、UIA の通知のイベントに替える。アプリの口は、替えても同じである。
+  - 測ったこと（CI の windows-latest、NVDA 2026.3.2、枝 `spike/1768-announce` の run 51920289091 と 51923265736、各 2 ジョブ）:
+
+    | 出し方 | NVDA |
+    | --- | --- |
+    | 対照: WPF の部品の peer の `RaiseNotificationEvent` | 読んだ |
+    | 窓のホストの provider（`UiaHostProviderFromHwnd`） | イベントが来ない（戻り値は S_OK） |
+    | XylemUI が作る provider（窓のホストなし、あり、木の根の形） | 同上 |
+    | 1 px の子の窓と、その provider（見える、隠す、木の根の形） | 同上 |
+    | AccessKit の節の provider（プローブの中で、AccessKit が渡す provider を横取りした） | 読んだ |
+    | 見えないライブの節を、知らせごとに 1 つ足す | 読んだ。同じ文の 2 回目も読んだ |
+    | 見えないライブの節 1 つの文を書き換える | 同じ文の 2 回目と、続けて出した 2 件の 1 件目を読まない |
+
+  - 今の形: 窓の節の下に、知らせを持つ `GenericContainer` の節を 1 つ、いつも置く（UIA の木には出ない）。知らせは、その子の Label の節で、値が知らせの文、live が重さである（普通は Polite、重要は Assertive）。画面の上の位置は持たない。木を聞かれていない窓では、節を作らず、何も確保しない。
+  - 1 件ずつ別の更新で渡す。1 つの更新に 2 件を入れると、AccessKit はイベントを逆の順に出し、NVDA は後の知らせを先に読んだ（2 ジョブとも）。
+  - 決定: 知らせの節は 5 秒で木から外す（2026-12-26 にオーナーが推奨の案を選んで決定、[PR #2057 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/2057#issuecomment-8090592339)）。読み上げソフトはイベントの後に文を取りに来るので、忙しくて遅れても読めるだけ残す。残っている間は、読み上げソフトの木をたどる操作で、その文に行き当たることがある。採らなかった案:
+    - 次の知らせが出るまで残す: タイマーが要らない。最後の知らせは、次が出るまでいつまでも木に残り、古い文に行き当たる。続けて出た時は、前の節がすぐ外れるので、忙しい読み上げソフトが前の文を取り損ねることがある。
+    - もっと短くする（1 秒など）: 行き当たる時間は短くなる。読み上げソフトが忙しい時に、取り損ねやすくなる。CI の NVDA は、0.1 秒で外した節も読んだ。Narrator と、忙しい時の NVDA では測っていない。
+  - Issue #872 で却下した形との違い: 却下したのは、窓ごとに隠した節 1 つを置き、その名前を書き換える形である。上の表の最後の行のとおり、同じ文の 2 回目が読まれない。今の形は知らせごとに新しい節を足すので、同じ文でも変化になる。
+  - 替えた後の形: 窓の節の provider から、上の表の Kind と Processing で通知のイベントを出す。部品の Kind と Processing の区別（MostRecent など）は、ライブの節では伝えられず、この時に使えるようになり、上の「続けて起きた時」の減らし方は MostRecent に替える。activityId は空にせず、知らせごとに別の値にする。対照の WPF で、同じ値の 2 件を間を空けずに出すと 2 件目が来ないことがあり（同じ名前では 4 ジョブ中 3、空では 2 ジョブ中 1）、別々の値では 2 ジョブとも両方来た。空のままでは「順に全部読ませる」の決定を守れない。AccessKit 0.35.1 の節の provider は `pub(crate)`（`adapters/windows/src/node.rs` 805 行目）で、accesskit-c 0.23.2 にも取る関数が無い。上流への依頼は、オーナーが出す。
+  - まだ確かめていないこと: Narrator が読むか。読んでいる途中の知らせを、重要な知らせが切るか（CI の NVDA は音を出さず、すぐ読み終わる）。
 - **ほかのフレームワーク（Issue #1768 の比べる点）:**
   - Avalonia 12.1.4: 命令で読ませる口は無い。部品の `AutomationProperties.LiveSetting`（`src/Avalonia.Controls/Automation/AutomationProperties.cs` 239 行目）が Off でない時、名前が変わると `LiveRegionChanged` を出すだけである（`src/Windows/Avalonia.Win32.Automation/AutomationNode.cs` 267〜271・296〜299 行目）。`UiaRaiseNotificationEvent` は呼ばない（`UiaCoreProviderApi.cs` に無い）。
   - GPUI（zed 8dd255c3 の `crates/gpui`、0.2.2）: 命令で読ませる口も、ライブリージョンを付ける口も無い。`div` の読み上げの口（`src/elements/div.rs` 1310〜1475 行目の `role`・`aria_label` など）に live の口は無い。
   - Flutter: 窓を渡す `sendAnnouncement`（上の問い 1）。WinUI・WPF: 部品の peer の `RaiseNotificationEvent`（上の Windows の provider）。
 - **試験（文ごと）:**
-  - 重さの写し方: 普通と重要が、UIA・AT-SPI・macOS の上の表の値になる単体の試験。
+  - 重さの写し方: 普通が Polite、重要が Assertive の節になる試験（AccessKit に渡す更新を読み返す）。
   - 呼ぶ相手: 部品を作る時に引いた `Announcer.Current` を、ハンドラの `await` の後に呼んでも、その窓に出る試験。持ち主のある窓の中で引けば、その窓に出る試験。`WindowHandle.Announce` がその窓に出る試験。窓の外で `Announcer.Current` を引くと例外になる試験。閉じた窓の `IAnnouncer` が何もしない試験。UI スレッドの外から呼ぶと例外になる試験（どれもヘッドレス）。
-  - 聞く client がいない時: 何も確保しない Zero-Alloc の試験と、OS の口を呼ばない試験（呼び出しを数える偽の OS の口）。
-  - 前面に無い窓: 前面でない窓から呼んでも出る試験（偽の OS の口）。
+  - 聞く client がいない時: 何も確保せず、更新を渡さない試験。
+  - 前面に無い窓: 前面でない窓から呼んでも出る試験（ヘッドレス）。
+  - 順と繰り返し: 1 件ずつ別の更新で渡し、しばらくして木から外れる試験。NVDA の試験で、同じ文の 2 回が 2 回とも読まれ、続けて出した 2 件が出した順に読まれること。
   - 部品: 表の各場面が、その Kind・Processing・文字で 1 回だけ出す試験と、ライブリージョンのままの部品が通知を出さない試験。Windows では、CI で UIA の client（`AddNotificationEventHandler`）が、表の場面の通知を受ける試験。NVDA の試験（行 Q27 の形）で、InfoBar の開閉と TeachingTip の知らせが読まれ、二重に読まれないこと。
   - macOS と AT-SPI: AccessKit の adapter が announcement の事象を出す試験。
 
@@ -858,7 +881,7 @@ public static class AppFonts
 
 同梱フォントは SIL Open Font License（OFL、静的リンク・改変・同梱に制約なし）のもので、OS のフォールバックがどのフォントも返さなかったときの終点にだけ使う（F1 の Grill で決定）。中身は `.notdef`（幅 1 em の矩形）と基本ラテン文字（U+0020–007E）だけで、Regular の 1 つ。Noto Sans（`notofonts/latin-greek-cyrillic`、OFL 1.1、Reserved Font Name なし）の Regular から fontTools で抜き、`.notdef` を幅 1 em の矩形に描き直し、ファミリー名を「XylemUI Fallback」に変える。作り方のコマンドと元のファイルの SHA-256 は、テスト用のフォントと同じ形で README に書く。CJK・絵文字・キリル文字などは同梱しない。比べる相手のどれも CJK のフォールバック用のフォントを同梱せず、デスクトップ版の Windows は日本語（Yu Gothic など）と絵文字（Segoe UI Emoji）のフォントを持つ（Server Core やコンテナの Windows は持たないことがあり、そこでは日本語が豆腐になる）。CJK の基本範囲（約 2 万字）のサブセットだけで数 MB になり、配布物の目安（§11.3 の受け入れ、5 MB 以下、今は 4.1 MB）を超える。同梱フォントは埋め込みリソースとして実行ファイルに含め、リソースのストリームから `byte[]` へ 1 回だけ写し、その配列を写さずに HarfBuzz とラスタライザに渡す（Windows は DirectWrite の `IDWriteInMemoryFontFileLoader`、Linux は FreeType の `FT_New_Memory_Face`、§5.0.3）。OS のフォントは、ファイルを読み取り専用で写像して開き（`Font.FromFile`）、バイト列を写さない。日本語・韓国語・絵文字のフォントは 1 つ 13〜14 MB あり、読んで写すと、最初のフォールバックで private bytes が 65.0 MB 増え、39.7 ms かかった。写像すると、ページはファイルのもので DirectWrite の写像とも共有され、+0.6 MB（プロバイダを作る分を含む）、1.2 ms 前後になった（NativeAOT、`XylemUI.E2E` の `font-fallback`、`docs/benchmarks/f1-fallback.md`）。
 
-**テストのフォント（S8 の Grill でオーナーが決定）:** テキストのテストは、OS のフォントに依らないよう、Noto Sans JP（OFL）から ASCII とテストで使う日本語だけを抜いた小さなサブセットをテストに置き、ライセンスと作り方（`pyftsubset` のコマンド）を添える。省略記号（U+2026）も持つ。切った文字の golden に「…」を描くためである（行 T17、PR #1576。前は持たず、golden の「…」は `.notdef` の空白だった）。足した字形は最後の番号（472〜474）に置き、ほかの字形の番号とテストの期待値を変えない。製品の同梱フォントと DirectWrite のフォールバックは行 F1（上の「F1 の方式」）
+**テストのフォント（S8 の Grill でオーナーが決定）:** テキストのテストは、OS のフォントに依らないよう、Noto Sans JP（OFL）から ASCII とテストで使う日本語だけを抜いた小さなサブセットをテストに置き、ライセンスと作り方（`pyftsubset` のコマンド）を添える。省略記号（U+2026）も持つ。切った文字の golden に「…」を描くためである（行 T17、PR #1576。前は持たず、golden の「…」は `.notdef` の空白だった）。足した字形は最後の番号（472〜474）に置き、ほかの字形の番号とテストの期待値を変えない。同じ形で、期間の書式が使う en dash（U+2013）も 475 番に持つ（PR #1940。前は、日付と時刻の期間の golden で「–」の所が空白だった）。製品の同梱フォントと DirectWrite のフォールバックは行 F1（上の「F1 の方式」）
 
 **フォールバック解決の終端保証**: OSフォントにも同梱フォールバックフォントにもグリフが存在しない文字（未知の言語、最新のUnicode絵文字、未インストールの特殊記号等）が入力された場合の挙動を定義する。対策なしでは、フォールバック解決が終端せず無限ループに陥るか、HarfBuzzがグリフID`0`（`.notdef`、いわゆる「豆腐」）を返した後のアドバンス幅計算が想定外の値になり、以降の文字の配置座標がすべてずれるリスクがある。
 
@@ -970,7 +993,7 @@ internal interface ITextInputPlatform
 
 - 文字と選択の知らせは、欄が `Changed` の道（§4.9「値の流れ」）で送る。アプリの書き込み・貼り付け・元に戻す・キーやポインタによる選択の移動が当たる。OS が `Replace`・`Compose`・`Selection` で変えた分は送らない。TSF も、文書の口のメソッドで変えた分には `OnTextChange` を呼ばない（Microsoft Learn の OnTextChange の説明）
 - 位置の知らせは、フレームの後に、欄の矩形かスクロールの位置が変わったときに送る。`BoundsOf` が `TS_E_NOLAYOUT` を返したときも、レイアウトが済んだら送る（TSF が求める。Microsoft Learn の OnLayoutChange の説明）
-- TSF では、OS は文書を読み書きする前にロックを求める（`RequestLock`、同期と非同期がある）。ロックの間に文書を変えるのは、OS が呼ぶ文書の口のメソッドだけである。アプリはロックの間に文書を変えず、知らせも送らない（Microsoft Learn の RequestLock の説明）。TSF の実装は、ロックの間に欄から来た知らせを溜め、ロックが終わってから送る。ロックの間と、溜めた知らせを送っていて残りがある間は、同期のロックを断り（`TS_E_SYNCHRONOUS`）、非同期のロックだけを受ける。ロックの間に求められた非同期のロックは、そのロックのすぐ後、溜めた知らせより先に渡す。知らせを送っている間に求められた物は、送り終えてから渡す。その間に欄が変わった分は、溜めた知らせの後ろに並べる。ロックや知らせの中で欄が消えて文書が閉じることがある（確定した文字を受けたアプリが欄を消す時など）。閉じた後は、残りのロックも知らせも OS へ渡さない（Issue #1158）
+- TSF では、OS は文書を読み書きする前にロックを求める（`RequestLock`、同期と非同期がある）。ロックの間に文書を変えるのは、OS が呼ぶ文書の口のメソッドだけである。アプリはロックの間に文書を変えず、知らせも送らない（Microsoft Learn の RequestLock の説明）。TSF の実装は、ロックの間に欄から来た知らせを溜め、ロックが終わってから送る。ロックの間と、溜めた知らせを送っていて残りがある間は、同期のロックを断り（`TS_E_SYNCHRONOUS`）、非同期のロックだけを受ける。ロックの間に求められた非同期のロックは、そのロックのすぐ後、溜めた知らせより先に渡す。溜めた知らせの残りがある間に求められた物は、送り終えてから渡す。その間に欄が変わった分は、溜めた知らせの後ろに並べる。ロックや知らせの中で欄が消えて文書が閉じることがある（確定した文字を受けたアプリが欄を消す時など）。閉じた後は、残りのロックも知らせも OS へ渡さない（Issue #1158）
 
 **変換中の文字の描き方:** 欄は、変換中の文字を選択の位置に入れて文字の葉に書き、文節ごとに下線を付ける。線の形・太さ・色は、IME が表示の属性（`GUID_PROP_ATTRIBUTE` の `TF_DISPLAYATTRIBUTE`）で示すとおりにする。Google 日本語入力は、変換中の文節を太い実線、未変換の文字とほかの文節を点線で示した（スパイク #510）。Chromium も WPF も、IME の線の形（実線・点線・破線・波線）と太さのとおりに描く（Chromium の `ui/base/ime/win/tsf_text_store.cc` 1708〜1751 行目、86c7d7a6。WPF の `CompositionAdorner.cs` 159〜228 行目、bd4acbb1）。Chromium は、IME が示した文字の色と線の色も使う。比べた 3 つの UI フレームワークは下線 1 本だけで、文節を見分けない。下線は範囲のスタイル（§4.8 の `TextDecoration`）で描く。太い線は、ふつうの線の 2 倍の太さにする（Blink は 1 px と 2 px、`third_party/blink/renderer/core/paint/styleable_marker_painter.cc` 176〜188 行目、19cfb62b）。波線（`TF_LS_SQUIGGLE`）は、`DecorationStyle.Wavy` を足す行 R5 までは実線で描く。文節の下線は、両端を 1 論理画素ずつ縮める。変換中の文字の最初の文節の左端と最後の文節の右端も縮める（Blink と同じ。Blink のコメントは、これを害のない副作用と書く）。同じ形の文節が隣り合っても区切りが見えるためで、Google 日本語入力は未変換の文字とほかの文節を同じ点線で示した。Blink も両端を 1 px ずつ縮め（`styleable_marker_painter.cc` 163〜170 行目、19cfb62b）、WPF も文字の高さの 0.09 倍の隙間を空ける（`CompositionAdorner.cs` 178・421 行目、bd4acbb1）。縮めるのは変換中の文節の範囲だけで、公開の `TextDecoration` には足さない（Issue #518）。同じ見た目の文節が隣り合っても、範囲を 1 つにつながず、文節ごとに範囲を持つ。つなぐと、間の端が縮まない（PR #523 のレビュー）。文節の印は `DecorationLines` の使っていないビットに持たせ、範囲の大きさ（§4.8）を変えない。`bool` を足すと、見た目の範囲が 60 バイトから 64 バイトに、リンクが 144 バイトから 152 バイトになった（P02c の 1 つ目の PR）。文節の下線は、字形と重なる所も空けずに引く。範囲の装飾の下線は字形を避けるが（§4.8）、漢字の下端が下線に掛かると、太い下線が字の下で途切れた（P02c の 1 つ目の PR の画素のテスト）。Blink は文節の下線を行の下端に引くので、字形と重ならない（`styleable_marker_painter.cc` 195〜198 行目、19cfb62b）。キャレットは変換中の文字の中の、IME が示す位置に描く。
 
@@ -1318,6 +1341,7 @@ public static Element KeepsFocusOnPress(this Element element, bool keeps = true)
 - 命令にしたキーは止める（§7 の `StopPropagation`）。命令にしないキーは止めないので、Tab のフォーカスの移動（§7.1）とスクロールのキー（§7 の既定の動作）は欄の外へ届く
 - Enter で、フォーカスは欄に残す。Flutter の 1 行の欄は `onSubmitted` を呼んでフォーカスを手放す（`editable_text.dart` 3738〜3763 行目）が、Avalonia は `AcceptsReturn` でなければ Enter を扱わずに親へ送り、zed の 1 行の編集は `menu::Confirm` へ渡す（`assets/keymaps/default-windows.json` 18 行目）。Todo で続けて項目を足すには、フォーカスが残るほうがよい
 - **単語の境界:** UAX #29 の単語の規則を `XylemUI.Text` に足し、`tools/UnicodeTableGen` で表を作る。Flutter は UAX #29 の境界を使う（`painting/text_painter.dart` 164〜186 行目）。Avalonia は文字を空白・英数字・その他の 3 つに分けて歩き、サロゲートを扱わない（`Utils/StringUtils.cs` 237〜250 行目）。単語の移動は、Flutter と同じく、空白と句読点で終わる境界を飛ばす。辞書を持たないので、漢字とひらがなは 1 字ずつ分かれ、続いたカタカナは 1 語になる
+- **クラスタを 1 つずつ戻る時（作り手の選択、Issue #1772）:** 国旗（地域指示子）が続く所で、境目は続きの先頭から数えた偶奇で決まる（UAX #29 の GB12・GB13）。そのため、`Graphemes.PreviousBoundary` を 1 回呼ぶと、続きを先頭まで読む。←キーを押し続けたり、Backspace を繰り返したりして 1 つずつ戻ると、続きの長さの 2 乗の時間がかかる（国旗 5,000 個で、続きを約 2,500 万回読む）。そこで `TextEditor` は、前の呼び出しが見つけた続き（地域指示子と InCB Extend の続き。`Graphemes.Runs`）を持つ。持った続きの中を戻る間は、続きを読み直さない。持つのは、カーソルの移動（←・→）と、カーソルをクラスタの頭へ寄せる所（`Snap`）の両方である。→で進む時は、前に見つけた続きの終わりまで戻れば、その先頭をそのまま使う。文字を編集すると（Backspace・Delete、単語ごとの削除、貼り付け、IME の変換、元に戻す、アプリからの書き込み）、新しい文字と前の文字の、頭から同じ部分を比べ、続きをそこで切って持ち続ける。続きが見るのは、その終わりより前と先頭の 1 つ前の文字だけなので、編集より前の部分は正しいままである。比べるのは SIMD の比較で、編集が文字を写す量より多くは読まない。そのため、Backspace を押し続けても、続きを 1 回しか読まない。Chromium も、戻るたびに続きを数える（`backward_grapheme_boundary_state_machine.cc` の `kCountRIS`）。ICU は BreakCache が境界を覚えるので、戻り続ければほぼ線形になる（ソースからの推測）。持つのは欄の中だけで、外からは見えないので、作り手の選択とする
 
 **ポインタ:** 回数は `PointerEvent.ClickCount`（OS のダブルクリックの時間と範囲、§7）で数える。Flutter の Windows の動きにする（`widgets/text_selection.dart` 3055〜3071 行目）。
 
@@ -2396,7 +2420,7 @@ $$
 
 #### 両端揃え（行 T19、Issue #1787）
 
-折り返した行の字の間を広げ、行の両端を内容の箱の両端に合わせる。空白の無い日本語の行も揃う。オーナーが 2026-12-23 に問い 1〜9 を決めた。退けた案は `docs/design-decisions.md` の「両端揃え」に書いた。比べた上流は、Chromium `87b2475f`、Skia `fae1d2bd`、Avalonia `2d79ba55`、CSS Text 3（csswg-drafts `59cadb25`）、JLREQ `ba7b2b7c`、zed `8dd255c3` である。
+折り返した行の字の間を広げ、行の両端を内容の箱の両端に合わせる。空白の無い日本語の行も揃う。オーナーが 2026-12-23 に問い 1〜10 を決めた。退けた案は `docs/design-decisions.md` の「両端揃え」に書いた。比べた上流は、Chromium `87b2475f`、Skia `fae1d2bd`、Avalonia `2d79ba55`、CSS Text 3（csswg-drafts `59cadb25`）、JLREQ `ba7b2b7c`、zed `8dd255c3` である。
 
 - **公開の口（決定（[問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997606445)））:** `TextAlignment` の末尾に `Justify` を足す。既定は Start のままで、受け継ぎと印（`ChangeKind.Layout`）はほかの値と同じである。広げる場所を選ぶ口は持たない。Flutter、Avalonia、WinUI、DirectWrite も揃え方の値 1 つで表す。GPUI は両端揃えを持たない（`crates/gpui/src/style.rs` 423〜433 行目）
 
@@ -2416,6 +2440,7 @@ $$
 
   - $w_i$ は広げる前の幅である。広げた行は幅の値（`LaidLine.Width`）も $W$ に書き換えるので、同じ式 $W - \text{Width}$ が 0 になる。描画、キャレット、当たり判定、インラインオブジェクトは、広げた後の値を読む。広げる前の $w_i$ で置くと、右から左の行が箱の右へ余りの分だけはみ出す
 - **広げる所（決定（[問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997541721)、[問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997542332)））:** 行の中で隣り合う 2 つの書記素の境のうち、次のどちらかに当たるもの。行の最初の字の前、最後の字の後、行末の空白の中には無い
+  - 行の頭の空白（字下げ）も広げない（決定（[問い 10](https://github.com/YUKIKEDA/XylemUI/pull/1819#issuecomment-8001221347)））。広げると、段落の最初の行の字下げの幅が、行の長さによって変わる
   - 前の書記素が、語を区切る空白（U+0020、U+00A0）である
   - どちらかが漢字、仮名、日本語の約物、全角の字、絵文字で、そこが折り返せる位置である。折り返せるかは UAX #14 の候補で決めるので、閉じる括弧と句読点の前、開く括弧の後、「――」と「……」の間は広がらない
   - 小さい仮名と「ー」（UAX #14 の CJ）は、普通の仮名として扱い、前も後も広げる。折り返す位置は変えない
