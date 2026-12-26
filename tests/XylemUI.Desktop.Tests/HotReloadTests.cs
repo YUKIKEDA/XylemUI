@@ -950,6 +950,67 @@ public sealed class HotReloadTests
     }
 
     /// <summary>
+    /// In an owned window under the app's wrapper, a key pressed with no focus starts at the window's own app root, inside the wrapper:
+    /// at the new one after a rebuild, and still at the old one after a rebuild that another window's root failed once the owned
+    /// window's new root was made (design §7.2, "配る経路", §2.13, "作り直しで例外が出た時").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. An app whose wrapper puts the root in a box that records a key coming up to it. Its window has a Window
+    ///   element, open, whose root is a box that records a key with the number of the run that made it. A second top-level window,
+    ///   opened later, whose root throws at version 1.
+    ///
+    /// Steps:
+    /// - Press F in the owned window. Rebuild; pump; press F. Set the version to 1; rebuild; pump; press F. Set the version to 2;
+    ///   rebuild; pump; press F.
+    ///
+    /// Expected:
+    /// - Each key reaches the owned root's box, then the wrapper's: the box of run 1, of run 2, of run 2 again, though run 3 was made,
+    ///   and of run 4. One report, of the failed rebuild.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Key_WithNoFocusInAnOwnedWindow_StartsAtItsAppRoot_AfterARebuildAndAFailedOne()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        int version = 0;
+        int runs = 0;
+        var log = new List<string>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Window(Signal.Create(true), () => Recording(Box(), "run " + ++runs)),
+            new HeadlessOptions { RootWrapper = root => Recording(Box(root()), "wrapper") }
+        );
+        _ = app.PumpAndSettle();
+        _ = app.OpenWindow(() => version == 1 ? throw new InvalidOperationException("The edit's root throws.") : Box());
+        _ = app.PumpAndSettle();
+        HeadlessWindow owned = app.Windows.Single(static window => window.Owner is not null);
+
+        _ = owned.Keyboard.Press(Key.F);
+        Rebuild();
+        version = 1;
+        Rebuild();
+        ErrorReport report = Assert.Single(app.TakeExceptions());
+        version = 2;
+        Rebuild();
+
+        string[] expected = ["run 1", "wrapper", "run 2", "wrapper", "run 2", "wrapper", "run 4", "wrapper"];
+        Assert.Equal(expected, log);
+        Assert.Equal(4, runs);
+        Assert.Equal("The edit's root throws.", report.Exception.Message);
+        Assert.Empty(app.TakeExceptions());
+
+        void Rebuild()
+        {
+            HotReload.RebuildAll();
+            _ = app.PumpAndSettle();
+            _ = owned.Keyboard.Press(Key.F);
+        }
+
+        Element Recording(Element box, string name) =>
+            box.Width(100).Height(100).On(KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent _) => log.Add(name));
+    }
+
+    /// <summary>
     /// A part inside the root that throws in a rebuild becomes the error node in its place, as outside a rebuild; the rest of the
     /// root is made again.
     /// </summary>
