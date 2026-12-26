@@ -370,6 +370,75 @@ public sealed class FluentScheduleTests
     }
 
     /// <summary>
+    /// A week that takes the boxes of another one looks like a week made anew (Issue #2074).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - WARP; the schedule of <see cref="Schedule_EachVariant_MatchesItsGolden"/>, light, at the week after, whose appointments have
+    ///   other titles, times an hour later, other categories, and repeat where those of the golden's week do not.
+    ///
+    /// Steps:
+    /// - Show the golden's week, and select the review of Wednesday; settle.
+    ///
+    /// Expected:
+    /// - The frame matches the golden of the week made anew.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OtherWeek_InTheBoxesOfTheOneBefore_MatchesTheGolden()
+    {
+        IReadOnlyList<Appointment<string>> data = Week();
+        AppointmentCategory?[] categories = [.. data.Select(static item => item.Category)];
+        Appointment<string>[] others =
+        [
+            .. data.Select(
+                (item, i) =>
+                    new Appointment<string>(
+                        "other " + item.Key,
+                        "Another appointment " + i,
+                        item.Start.AddDays(7).AddHours(item.AllDay ? 0 : 1),
+                        item.End.AddDays(7).AddHours(item.AllDay ? 0 : 1)
+                    )
+                    {
+                        AllDay = item.AllDay,
+                        Repeats = !item.Repeats,
+                        Category = categories[(i + 1) % categories.Length],
+                    }
+            ),
+        ];
+        var shownFirst = new DateOnly(2000, 1, 12);
+        Signal<DateOnly> date = Signal.Create(shownFirst);
+        Signal<Appointment<string>?> selected = Signal.Create<Appointment<string>?>(null);
+        Signal<bool> shown = Signal.Create(false);
+        var options = new ScheduleOptions<string> { Date = date, Selected = selected };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Elements.Show(shown, () => Fluent.Schedule(range => range.Start < Monday.AddDays(6) ? data : others, options).Width(960).Height(640)),
+            Options(Light) with
+            {
+                Width = 960,
+                Height = 640,
+                Renderer = () => new WarpRenderer(),
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        app.Time.Advance(new DateTimeOffset(2000, 1, 5, 10, 20, 0, TimeSpan.Zero) - app.Time.GetUtcNow());
+        shown.Set(true);
+        selected.Set(others[0]);
+        _ = app.PumpAndSettle();
+        Element before = Assert.Single(app.FindByRole(SemanticsRole.ListItem), item =>
+            app.AccessibilityOf(item).Name!.StartsWith("Another appointment 2,", StringComparison.Ordinal)
+        );
+
+        date.Set(shownFirst.AddDays(-7));
+        selected.Set(data[0]);
+        _ = app.PumpAndSettle();
+
+        Assert.Contains(app.FindByRole(SemanticsRole.ListItem), item => item.Node == before.Node);
+        await app.MatchesGoldenAsync("fluent-schedule-light.png");
+    }
+
+    /// <summary>
     /// The target of a drag in each variant, the target the app refuses, and the handles a long press leaves.
     /// </summary>
     /// <remarks>

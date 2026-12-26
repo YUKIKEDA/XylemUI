@@ -1731,15 +1731,27 @@ internal sealed partial class UiTree
         _virtualHosts.Count > 0 && _virtualHosts.TryGetValue(node, out IVirtualHost? host) ? host : null;
 
     /// <summary>
+    /// Gets a value indicating whether the tree has a virtualized list.
+    /// </summary>
+    internal bool HasVirtualHosts => _virtualHosts.Count > 0;
+
+    /// <summary>
     /// Returns how far the draw stage moves a node from its place in its parent: a virtualized list's row that stays at the viewport's
-    /// start (<see cref="IVirtualHost.StuckShift"/>) is moved along the list's axis; any other node is not. A pinned child of a
-    /// scroll container is not moved by the container's scroll (<see cref="IntoParent"/>).
+    /// start (<see cref="IVirtualHost.StuckShift"/>) is moved along the list's axis; a frozen column's cell of a row (<see
+    /// cref="VirtualColumns.FrozenCount"/>) across by the list's position across, which keeps it at the viewport's start; any other
+    /// node is not. A pinned child of a scroll container is not moved by the container's scroll (<see cref="IntoParent"/>).
     /// </summary>
     /// <param name="node">A live node.</param>
     /// <returns>The distance, in logical pixels.</returns>
     internal Vector2 StuckShiftOf(NodeHandle node)
     {
         NodeHandle parent = Nodes.GetRef(node).Parent;
+
+        if (!parent.IsNone && Nodes.GetRef(parent).Layout.Style.Algorithm is LayoutAlgorithm.Cells { Host: { FrozenCells: > 0 } cells })
+        {
+            return new Vector2(cells.ShiftOf(node), 0);
+        }
+
         if (parent.IsNone || VirtualHostOf(parent) is not { StickyCount: > 0 } host)
         {
             return Vector2.Zero;
