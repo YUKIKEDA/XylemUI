@@ -521,7 +521,7 @@ internal sealed class Scene : IDisposable
         gray ? window.TextRendering with { Coverage = GlyphCoverage.Gray, IsAliased = false } : window.TextRendering;
 
     // The test font, inside the executable.
-    private static Font ReadFont()
+    internal static Font ReadFont()
     {
         using Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("XylemUITestSans.ttf")!;
         byte[] bytes = new byte[stream.Length];

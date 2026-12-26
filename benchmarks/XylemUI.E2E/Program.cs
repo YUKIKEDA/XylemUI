@@ -333,6 +333,7 @@
 //   startup-draw [runs]        the start with no window: launch to the first frame drawn in a texture on the hardware, and the
 //                              first frame with a clip after it (StartupDraw.cs)
 //   startup-draw-child         the child of startup-draw
+//   paint-gpu [frames]         no window: the GPU time of large fills that do not move, on the hardware (PaintGpu.cs)
 //   startup-child [--idle]     the child of startup and idle
 //   app [--static] [--period ms]  the scene as an app, animated (at most one frame per period) or drawn once, for `external`;
 //                              the space key switches its marker's color (for `input-latency`); --tree draws it from a UI tree with
@@ -468,6 +469,7 @@ return SceneErrors.Finish(
         "startup-child" => Startup.Child(idle: args.Contains("--idle"), gray: args.Contains("--gray"), scopes: Scopes()),
         "startup-draw" => StartupDraw.Launch(Number(1, 10)),
         "startup-draw-child" => StartupDraw.Child(),
+        "paint-gpu" => PaintGpu.Run(Number(1, 300)),
         "idle" => Startup.Idle(Number(1, 3), gray: args.Contains("--gray")),
         "startup-check" => Startup.Check(Number(1, 5)),
         "frames" when Option("--windows", 0) is int windows and > 0 => StaThread.Run(() =>

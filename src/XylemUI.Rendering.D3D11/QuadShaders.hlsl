@@ -60,9 +60,6 @@ SamplerState Trilinear : register(s0);
 #else
 #define FADE(alpha)
 #endif
-// MIXED adds the gradients of a transition on its way (row AN2) to the shapes' shaders; the renderer draws with them the
-// lists that have one alone. In every list the branch cost 1,000 gradients that do not move 6.5 % of their GPU time
-// (docs/benchmarks/an2-gradient-transitions.md).
 struct VertexIn
 {
     float4 rect : RECT; uint color : COLOR; uint atlasOrigin : ATLAS; uint page : PAGE; uint shape : SHAPE; uint vertexId : SV_VertexID;
@@ -195,13 +192,10 @@ float3 OklabToLinear(float3 lab)
         -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s);
 }
 float Noise(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
-// A gradient's premultiplied sRGB color at p in box: header rows (kind, space, stops, angle) and (center, radius), then a
-// premultiplied color and an offset per stop.
-float4 OneGradient(int row, float2 p, float4 box)
+// The premultiplied sRGB color at p in box of the gradient at row: header rows head (kind, space, stops, angle) and shape
+// (center, radius, share), then a premultiplied color and an offset per stop. The kind is given apart (see PaintColor).
+float4 OneGradient(int row, float4 head, float4 shape, int kind, float2 p, float4 box)
 {
-    float4 head = Brushes.Load(row);
-    float4 shape = Brushes.Load(row + 1);
-    int kind = int(head.x);
     int count = int(head.z);
     float2 center = box.xy + shape.xy * box.zw;
     float2 d = p - center;
@@ -245,30 +239,33 @@ float4 OneGradient(int row, float2 p, float4 box)
     }
     return color;
 }
-// A brush's color with the dither: one gradient's; in a shader compiled with MIXED also (kind 3, the gradients of a
-// transition: their number, then a row for each with its first row and its share) the sum of each one's by its share.
-float4 GradientColor(int row, float2 p, float4 box)
+float4 Dithered(float4 color, float2 p)
 {
-#ifdef MIXED
-    float4 head = Brushes.Load(row);
-    float4 color = 0;
-    if (head.x > 2.5)
-    {
-        for (int i = 1; i <= int(head.y); i++)
-        {
-            float4 one = Brushes.Load(row + i);
-            color += OneGradient(int(one.x), p, box) * one.y;
-        }
-    }
-    else
-    {
-        color = OneGradient(row, p, box);
-    }
-#else
-    float4 color = OneGradient(row, p, box);
-#endif
     float dither = (Noise(p) - Noise(p + 17.3)) / 255;
     return float4(clamp(color.rgb + dither * color.a, 0, color.a), color.a);
+}
+// The color of a curve's or a text's brush, which is one gradient.
+float4 GradientColor(int row, float2 p, float4 box)
+{
+    float4 head = Brushes.Load(row);
+    return Dithered(OneGradient(row, head, Brushes.Load(row + 1), int(head.x), p, box), p);
+}
+// The color of a shape's fill or border: a gradient, or the gradients of a transition (row AN2), one after another, each times
+// its share. A gradient with another after it has 3 added to its kind. The loop ends in its middle: the compiler writes the body
+// of a do loop twice, which makes the shader 7 KB longer (docs/benchmarks/an2-gradient-transitions.md).
+float4 PaintColor(int row, float2 p, float4 box)
+{
+    float4 color = 0;
+    [loop] for (;;)
+    {
+        float4 head = Brushes.Load(row);
+        float4 shape = Brushes.Load(row + 1);
+        bool more = head.x > 2.5;
+        color += OneGradient(row, head, shape, int(head.x) - (more ? 3 : 0), p, box) * shape.w;
+        if (!more) { break; }
+        row += 2 + 2 * int(head.z);
+    }
+    return Dithered(color, p);
 }
 float4 Premultiply(float4 c) { return float4(c.rgb * c.a, c.a); }
 // The distance past the ends of a dash, `along` (> 0 beyond them) and `across` (from the middle of the line): a flat cap
@@ -506,14 +503,18 @@ float4 ShapeColor(float2 p, uint row, float4 straight)
     if (kind.x < 1.5)
     {
         float outer = Coverage(p, rect, radii);
-        float4 fill = kind.y >= 0 ? GradientColor(int(kind.y), p, rect) : Premultiply(straight);
+        // With `?:` in place of the two branches, every box with a border works out both gradients at each pixel, a plain one too, and
+        // drops them: the GPU time of plain boxes with a border was 2.4 times as long (docs/benchmarks/an2-gradient-transitions.md).
+        float4 fill = Premultiply(straight);
+        [branch] if (kind.y >= 0) { fill = PaintColor(int(kind.y), p, rect); }
         float4 widths = second;
         if (any(widths > 0))
         {
             float4 inner = float4(rect.xy + widths.xy, rect.zw - widths.xy - widths.zw);
             float4 innerRadii = max(0, radii - float4(max(widths.x, widths.y), max(widths.z, widths.y), max(widths.z, widths.w), max(widths.x, widths.w)));
             float inside = inner.z > 0 && inner.w > 0 ? Coverage(p, inner, innerRadii) : 0;
-            float4 border = kind.z >= 0 ? GradientColor(int(kind.z), p, rect) : Premultiply(borderColor);
+            float4 border = Premultiply(borderColor);
+            [branch] if (kind.z >= 0) { border = PaintColor(int(kind.z), p, rect); }
             // The border lies over the fill, which covers the whole box, as CSS, Flutter, Avalonia, and GPUI draw it
             // (GPUI's over, shaders.hlsl lines 840 to 844): a translucent border shows the fill under it.
             fill = lerp(border + fill * (1 - border.a), fill, inside);

@@ -153,9 +153,6 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private int _empty;
     private int _joins;
 
-    // Whether the list being drawn has a transition's gradients to add up (WriteMix): its shapes take the shaders with MIXED.
-    private bool _mixed;
-
     // The texture an offscreen renderer draws into in place of a swap chain's back buffer (design §12.3, row P02a2); null with a
     // swap chain.
     private ID3D11Texture2D* _offscreen;
@@ -1354,13 +1351,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 _context->VSSetShader(statedBound ? _statedVertexShader : _vertexShader, null, 0);
             }
 
-            PixelKind kind = draw.Pixel switch
-            {
-                PixelKind.Main when _mixed => PixelKind.Mixed,
-                PixelKind.Faded when _mixed => PixelKind.MixedFaded,
-                _ => draw.Pixel,
-            };
-            ID3D11PixelShader* shader = _pixelShaders![(int)kind + (draw.Stated ? QuadShaderBytecode.PixelKinds : 0)];
+            ID3D11PixelShader* shader = _pixelShaders![(int)draw.Pixel + (draw.Stated ? QuadShaderBytecode.PixelKinds : 0)];
             bool clearType = draw.Pixel is PixelKind.ClearType or PixelKind.ClearTypeText;
             _context->PSSetShader(shader, null, 0);
             _context->OMSetBlendState(clearType ? _clearTypeBlend : _blend, null, uint.MaxValue);
@@ -1992,7 +1983,6 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
             DisplayListReader reader = list.GetReader();
             Span<Vector4> shapes = list.ShapeCount > 0 ? _shapeRows.Map(_context, list.ShapeCount * ShapeRows) : default;
-            _mixed = false;
             if (reader.Brushes.Length > 0)
             {
                 WriteBrushes(reader.Brushes, list.BrushRowCount);
@@ -2634,7 +2624,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             ReadOnlySpan<GradientStop> stops = brush.Stops;
             bool oklab = brush.ColorSpace == GradientColorSpace.Oklab;
             destination[row++] = new Vector4((float)brush.Kind, oklab ? 1 : 0, stops.Length, brush.Angle * (MathF.PI / 180));
-            destination[row++] = new Vector4(brush.Center.X, brush.Center.Y, brush.Radius, 0);
+            destination[row++] = new Vector4(brush.Center.X, brush.Center.Y, brush.Radius, 1);
             foreach (GradientStop stop in stops)
             {
                 destination[row++] = GradientColors.Premultiplied(stop.Color, oklab);
@@ -2645,24 +2635,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _brushRows.Unmap(_context);
     }
 
-    // A transition's picture (design §2.14, "グラデーションの混ぜ方"): one gradient alone as a brush's rows; otherwise a header (3 for the
-    // kind, and the number of gradients), a row for each with where its rows start and its share, and the rows of each.
-    private int WriteMix(Span<Vector4> destination, int row, GradientMix mix)
+    // A transition's picture (design §2.14, "グラデーションの混ぜ方"): its gradients one after another, each as a brush's rows with its
+    // share in place of 1. Each but the last has 3 added to its kind, for the shader to go on (QuadShaders.hlsl, PaintColor).
+    private static int WriteMix(Span<Vector4> destination, int row, GradientMix mix)
     {
-        int drawn = 0;
-        foreach (GradientLayer? layer in mix.Layers)
-        {
-            drawn += layer is { Weight: > 0 } ? 1 : 0;
-        }
-
-        int entry = row + 1;
-        if (drawn != 1)
-        {
-            _mixed = true;
-            destination[row] = new Vector4(3, drawn, 0, 0);
-            row += 1 + drawn;
-        }
-
+        int last = row;
+        Vector4 header = default;
         foreach (GradientLayer? layer in mix.Layers)
         {
             if (layer is not { Weight: > 0 })
@@ -2670,15 +2648,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 continue;
             }
 
-            if (drawn != 1)
-            {
-                destination[entry++] = new Vector4(row, layer.Weight, 0, 0);
-            }
-
+            last = row;
             ReadOnlySpan<GradientRow> stops = layer.Rows;
             float oklab = layer.ColorSpace == GradientColorSpace.Oklab ? 1 : 0;
-            destination[row++] = new Vector4((float)layer.Kind, oklab, stops.Length, layer.Angle * (MathF.PI / 180));
-            destination[row++] = new Vector4(layer.Center.X, layer.Center.Y, layer.Radius, 0);
+            header = new Vector4((float)layer.Kind, oklab, stops.Length, layer.Angle * (MathF.PI / 180));
+            destination[row++] = header with { X = header.X + 3 };
+            destination[row++] = new Vector4(layer.Center.X, layer.Center.Y, layer.Radius, layer.Weight);
             foreach (ref readonly GradientRow stop in stops)
             {
                 destination[row++] = stop.Color;
@@ -2686,6 +2661,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             }
         }
 
+        // The shares add up to 1, so a picture has at least one gradient. The buffer is only written, never read.
+        Debug.Assert(last < row, "A transition's picture has no gradient.");
+        destination[last] = header;
         return row;
     }
 

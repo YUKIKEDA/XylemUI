@@ -3,10 +3,9 @@ namespace XylemUI.Rendering.D3D11;
 /// <summary>
 /// The pixel shader of a draw: the rectangles', shapes', and grayscale and color glyphs'; ClearType glyphs'; lines', ellipses',
 /// and arcs'; the two for glyphs with a gradient; a layer's composite; the variants (Faded) that multiply a gradient by the
-/// opacity a group gave its children (row R4c); an image's (row IM1); and the shapes' for the lists with a transition between
-/// gradients (Mixed, row AN2), which the renderer takes in place of Main and Faded, so no draw is stored with them. Each kind added
-/// in row R4b has a shader of its own, so that the main one does not grow with it (docs/benchmarks/r4b-curves.md): a draw starts
-/// where the kind changes. <c>tools/ShaderGen</c> names the shader of each kind by it.
+/// opacity a group gave its children (row R4c); and an image's (row IM1). Each kind
+/// added in row R4b has a shader of its own, so that the main one does not grow with it (docs/benchmarks/r4b-curves.md): a draw
+/// starts where the kind changes. <c>tools/ShaderGen</c> names the shader of each kind by it.
 /// </summary>
 internal enum PixelKind : byte
 {
@@ -39,10 +38,4 @@ internal enum PixelKind : byte
 
     /// <summary>An image.</summary>
     Image,
-
-    /// <summary><see cref="Main"/> that also adds up the gradients of a transition.</summary>
-    Mixed,
-
-    /// <summary><see cref="Mixed"/> with a group's opacity.</summary>
-    MixedFaded,
 }
