@@ -39,7 +39,7 @@ public sealed class McpToolsTests
         Assert.Equal(["key", "window", "app"], find.GetProperty("properties").EnumerateObject().Select(property => property.Name));
         Assert.Equal("key", Assert.Single(find.GetProperty("required").EnumerateArray()).GetString());
         Assert.Equal(
-            ["click", "press", "type"],
+            ["click", "press", "set_style", "type", "unset_style"],
             tools.Where(tool => tool.ProtocolTool.Annotations?.ReadOnlyHint != true).Select(tool => tool.Name).Order(StringComparer.Ordinal)
         );
     }

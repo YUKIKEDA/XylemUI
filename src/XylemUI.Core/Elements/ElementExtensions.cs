@@ -494,7 +494,7 @@ public static partial class ElementExtensions
     {
         UiThread.VerifyAccess();
         UiTree tree = element.TreeOrThrow();
-        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        LayoutStyle style = tree.WrittenStyleOf(element.Node);
         LayoutAlgorithm algorithm = style.Algorithm.WithReversedDirection()
             ?? throw new InvalidOperationException("Reverse works on a row or a column only.");
         if (!ReferenceEquals(algorithm, style.Algorithm))
@@ -2248,7 +2248,7 @@ public static partial class ElementExtensions
         var host = new CellsHost(tree, row.Node, columns);
         columns.Add(host);
         Scope.OnCleanup(() => columns.Remove(host));
-        tree.SetStyle(row.Node, tree.Nodes.GetRef(row.Node).Layout.Style with { Algorithm = new LayoutAlgorithm.Cells(host) });
+        tree.SetStyle(row.Node, tree.WrittenStyleOf(row.Node) with { Algorithm = new LayoutAlgorithm.Cells(host) });
         Computed<IReadOnlyList<TColumn>> window = Computed.Create(() => host.Window(items.Get(), columns.Range.Get(), key));
         ForBlock<TColumn, TColumnKey>.Create(tree, row.Node, window, key, render, null);
         return row;
@@ -2265,7 +2265,7 @@ public static partial class ElementExtensions
     )
     {
         UiTree tree = container.TreeOrThrow();
-        LayoutStyle style = tree.Nodes.GetRef(container.Node).Layout.Style;
+        LayoutStyle style = tree.WrittenStyleOf(container.Node);
         bool scrollsX = style.OverflowX >= XylemUI.Overflow.Hidden;
         bool scrollsY = style.OverflowY >= XylemUI.Overflow.Hidden;
         if (!scrollsX && !scrollsY)
@@ -2839,7 +2839,7 @@ public static partial class ElementExtensions
     private static ref readonly LayoutStyle StyleOf(Element element, out UiTree tree)
     {
         tree = element.TreeOrThrow();
-        return ref tree.Nodes.GetRef(element.Node).Layout.Style;
+        return ref tree.WrittenStyleOf(element.Node);
     }
 
     // Writes a style that differs from the node's through the tree's one setter, which checks it and marks the layout.

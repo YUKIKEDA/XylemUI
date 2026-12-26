@@ -766,7 +766,7 @@ public static partial class Primitive
 
         private void SetPlace(NodeHandle node, EdgeInsets<LengthPercentageAuto> inset, Length width, Length height)
         {
-            LayoutStyle style = _tree.Nodes.GetRef(node).Layout.Style;
+            LayoutStyle style = _tree.WrittenStyleOf(node);
             _tree.SetStyle(node, style with { Position = Position.Absolute, Inset = inset, Width = width, Height = height });
         }
 
