@@ -1,3 +1,5 @@
+using System.IO.Pipes;
+using System.Text;
 using XylemUI.DevToolsCli;
 
 namespace XylemUI.DevToolsTests;
@@ -126,24 +128,30 @@ public sealed class AppFinderTests
         await using (new FakeApp(prefix, 200, "Todo"))
         await using (new FakeApp(prefix, 30, "Counter"))
         {
-            IReadOnlyList<AppInfo> apps = await Step.EndsAsync("the list of the two apps", ListAsync());
+            IReadOnlyList<AppInfo> apps = await Step.EndsAsync("the list of the two apps", ListAsync(pipes: 3));
 
             Assert.Equal([(30, "Counter"), (200, "Todo")], apps.Select(app => (app.Process, app.Name)));
             Assert.Equal(new AppWindow(1, "Main"), Assert.Single(apps[0].Windows));
         }
 
-        Assert.Empty(await Step.EndsAsync("the list without the apps", ListAsync()));
+        Assert.Empty(await Step.EndsAsync("the list without the apps", ListAsync(pipes: 1)));
 
-        async Task<IReadOnlyList<AppInfo>> ListAsync()
+        // A wait begins after a first attempt to connect, for each pipe at its own time; the silent one can have two, one after the other.
+        async Task<IReadOnlyList<AppInfo>> ListAsync(int pipes)
         {
             CancellationToken stop = TestContext.Current.CancellationToken;
+            int begun = clock.Begun;
             Task<IReadOnlyList<AppInfo>> list = finder.ListAsync(stop);
-            while (clock.Waiting > 1)
+            while (!list.IsCompleted)
             {
+                if (clock.Begun - begun >= pipes && clock.Waiting <= 1)
+                {
+                    clock.Pass();
+                }
+
                 await Task.Delay(1, stop);
             }
 
-            clock.Pass();
             return await list;
         }
     }
@@ -168,10 +176,87 @@ public sealed class AppFinderTests
         var clock = new HeldClock();
         Task<AppConnection?> open = AppConnection.TryOpenAsync(FakeApp.NewPrefix() + "10", clock, TestContext.Current.CancellationToken);
 
+        // The wait begins after a first attempt.
+        while (clock.Waiting == 0 && !open.IsCompleted)
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
+
         Assert.Equal(1, clock.Waiting);
         clock.Pass();
         Assert.Null(await Step.EndsAsync("the connection", open));
         Assert.Equal(0, clock.Waiting);
+    }
+
+    /// <summary>
+    /// An app that takes connections is found also when the time to wait is over before the tool gets to connect, as on a crowded machine.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A pipe that takes a connection and greets. A clock on which a wait that begins before the connection is over at once.
+    ///
+    /// Steps:
+    /// - Connect.
+    ///
+    /// Expected:
+    /// - A connection, with what the app says of itself.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [Fact]
+    public async Task Open_TriesOnceHoweverLateItIs()
+    {
+        string name = FakeApp.NewPrefix() + "10";
+        await using NamedPipeServerStream pipe = FakeApp.OpenPipe(name);
+        Task connected = pipe.WaitForConnectionAsync(TestContext.Current.CancellationToken);
+
+        Task<AppConnection?> open = Task.Run(() => AppConnection.TryOpenAsync(name, new LateClock(connected), TestContext.Current.CancellationToken));
+        await Step.EndsAsync("the tool connects", Task.WhenAny(connected, open));
+        Assert.True(connected.IsCompletedSuccessfully, "The tool gave up without a connection.");
+        await GreetAsync(pipe);
+
+        await using AppConnection? connection = await Step.EndsAsync("the connection", open);
+        Assert.Equal("Notes", connection?.Info.Name);
+    }
+
+    /// <summary>
+    /// An app whose pipe is there but takes no connection now, because each of its instances has one, is waited for.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Windows, where such a pipe is busy; a pipe whose one instance has a connection. A clock that never passes.
+    ///
+    /// Steps:
+    /// - Connect; once the tool waits, open a second instance, and greet on it.
+    ///
+    /// Expected:
+    /// - One wait on the clock while the pipe is busy; then a connection.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [Fact]
+    public async Task Open_WaitsForAPipeThatIsBusy()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Elsewhere a connection waits in the socket's queue.");
+        CancellationToken stop = TestContext.Current.CancellationToken;
+        string name = FakeApp.NewPrefix() + "10";
+        await using NamedPipeServerStream taken = FakeApp.OpenPipe(name);
+        await using var other = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
+        await other.ConnectAsync(stop);
+        await taken.WaitForConnectionAsync(stop);
+        var clock = new HeldClock();
+
+        Task<AppConnection?> open = AppConnection.TryOpenAsync(name, clock, stop);
+        while (clock.Waiting == 0 && !open.IsCompleted)
+        {
+            await Task.Delay(1, stop);
+        }
+
+        Assert.Equal(1, clock.Waiting);
+        await using NamedPipeServerStream free = FakeApp.OpenPipe(name);
+        await free.WaitForConnectionAsync(stop);
+        await GreetAsync(free);
+
+        await using AppConnection? connection = await Step.EndsAsync("the connection", open);
+        Assert.Equal("Notes", connection?.Info.Name);
     }
 
     /// <summary>
@@ -203,5 +288,26 @@ public sealed class AppFinderTests
         Assert.Empty(app.Requests);
         await using AppConnection? own = await Step.EndsAsync("the user's connection", AppConnection.TryOpenAsync(prefix + "10", clock, stop), app);
         Assert.NotNull(own);
+    }
+
+    private static async Task GreetAsync(NamedPipeServerStream pipe) =>
+        await pipe.WriteAsync(
+            Encoding.UTF8.GetBytes("""{"protocol":1,"version":"1.2.3","app":"Notes","process":10,"windows":[],"commands":[]}""" + "\n"),
+            TestContext.Current.CancellationToken
+        );
+
+    // A clock on which a wait that begins before the connection is there is over at once, and one that begins after it never ends. The
+    // pipe learns of the connection a little after the tool, so a wait gives it a few seconds.
+    private sealed class LateClock(Task connected) : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            if (dueTime != Timeout.InfiniteTimeSpan && !connected.Wait(TimeSpan.FromSeconds(5)))
+            {
+                callback(state);
+            }
+
+            return base.CreateTimer(callback, state, Timeout.InfiniteTimeSpan, period);
+        }
     }
 }
