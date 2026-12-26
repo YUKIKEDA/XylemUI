@@ -811,7 +811,7 @@ public static bool Dispatch(this Element element, IAction action, Element? from)
 - **部品の動作:** 部品は、動作の基底の型にハンドラを 1 つ付ける（行 KM2b の `OnActionsOf<T>`）。そのままでは、選択が空のコピーも、履歴が空の取り消しも、読み取り専用の欄の貼り付けも「実行できる」になる（PR #817 のレビュー）。`OnActionsOf<T>` に、動作を今受けられるかを答える関数を渡せるようにし、`CanDispatch(IAction)` がそれを聞く。
   - 欄: 切り取り・コピー・貼り付け・すべて選ぶは、§4.9「右クリックのメニュー」の「使える条件」。取り消しとやり直しは、履歴がある。ほかの動作は、ハンドラが受ける条件（読み取り専用の欄の編集は受けない、など）と同じ。
   - 選択の領域: コピーは選択が空でない。すべて選ぶは、加わる葉に文字がある。
-  - 候補の一覧（行 PP1、§13.1「候補の一覧」）: `candidates::Close` と、旗 `candidates` の行の `menu::…`・`select::PageUp`・`PageDown` は、一覧が見えている（旗が立っている）。`menu::Confirm` は、さらに選んでいる候補がある。`SelectsFirst` が `false` の一覧で何も選んでいない時の Enter は、一覧を閉じてから欄の `text::Submit` に届く（§13.1「候補の一覧」の「先頭を選ばない一覧」。提案）。
+  - 候補の一覧（行 PP1、§13.1「候補の一覧」）: `candidates::Close` と、旗 `candidates` の行の `menu::…`・`select::PageUp`・`PageDown` は、一覧が見えている（旗が立っている）。`menu::Confirm` は、さらに選んでいる候補がある。`SelectsFirst` が `false` の一覧で何も選んでいない時の Enter は、一覧を閉じてから欄の `text::Submit` に届く（§13.1「候補の一覧」の「先頭を選ばない一覧」）。
   - Avalonia は `CanCut`・`CanCopy`・`CanPaste`・`CanUndo`・`CanRedo` を持つ（`Avalonia.Controls/TextBox.cs` 261〜305 行目）。Flutter は `cutEnabled`・`copyEnabled`・`pasteEnabled` を持つ（`widgets/editable_text.dart` 2649〜2670 行目）。GPUI は、型のハンドラがあるかだけを見て（`crates/gpui/src/key_dispatch.rs` 382〜394 行目）、zed のアプリのメニューは無効を項目ごとに渡す（`application_menu.rs` 140〜146 行目）。
   - 答える関数は、読む側の計算の中で走る。選択が変わると、ツールバーのボタンのような、開いたままの読み手も変わる。
   - 型で読む `CanDispatch<T>()` は、値が無いので、ハンドラがあれば真を返す。状態を見るのは、値で読む口だけである。型で読む口を「引数なしで作って値で読む」形には寄せない。名前を付けていない動作と、引数なしでは作れない動作があるからである。違いは XML コメントに書く（PR #819 のレビュー）。
