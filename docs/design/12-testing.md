@@ -107,7 +107,7 @@ app.AssertNoLeakedScopes();                            // ScopeTracker（§2.3�
 人と AI エージェントが、動いているアプリの部品の木、箱、フレームの時間、描き直した理由を見て、入力を送るための道具である。パッケージは `XylemUI.DevTools`。オーナーが 2026-12-23 に Issue #171 で決めたのは、[1 巡目の 5 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7990885083)、[2 巡目の 6 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7991008783)、[名前の 3 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7992259218)（`XylemUI.DevTools`、`DevTools.Enable()`、`xylemui-devtools`）、[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224)である。下で「提案（オーナーの確認待ち）」と書いた物は、まだ決まっていない。「作り手の選択」は、使う人から見えない物である。
 
 - **形:** アプリの中の画面と、外からつなぐ口の 2 つ。どちらも同じ 1 つの「調べる層」の上に載せるので、同じ物を見た時の数は食い違わない
-- **できること:** 見ることと、入力を送ること。動いている値の書き換え（余白、色など）は入れない（行 DT5、Issue #1744）
+- **できること:** 見ること、入力を送ること、配置と見た目の値を変えて試すこと（行 DT5、Issue #1744。下の「動いているアプリの値を変えて試す」）
 - **動くビルド:** 開発中の実行（JIT）と、アプリが頼んだ発行だけ。普通の発行には残らない
 
 #### 入れ方
@@ -338,6 +338,68 @@ src\Todo.cs:42 App.Todo.Toggle: 1 write, 200 nodes in 1 frame (paint 200)
 
 指定か環境変数で相手を選ぶ形は `adb` と `playwright-cli` に、2 つ以上ある時に止まる形は `adb` と `flutter` に合わせ、機械が読む形は `playwright-cli` に合わせた。
 
+#### 動いているアプリの値を変えて試す（行 DT5）
+
+アプリを止めず、コードも書き換えずに、1 つの部品の配置と見た目の値を変えて、結果を画面で見る。道具で変えた値を「試した値」、アプリのコードが書いた値を「アプリの値」と呼ぶ。オーナーが 2026-12-26 に Issue #1744 で 2 巡の 8 件を決めた。
+
+- **使える人とビルド:** ほかの命令と同じである（上の「外からの口」と「普通の発行から外す」）。端末と MCP の両方から使える。これは、AI がもう入力を送れること（[Issue #171 の 1 巡目の問い 4](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7990885083)）と、端末の命令が同じ名前で MCP の道具になること（上の「端末と AI から使うコマンド」）から導いた。端末の命令は AI も動かせるので、MCP だけ断っても守れる物が無い
+- **変えられる値（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087251788)）:** 余白、すき間、大きさ、並べる向きとそろえ方、色、枠、角の丸み、影、透明度、文字の大きさと太さ。文字の中身、無効の印、クリックの処理は変えられない。アプリの状態と動作を変える物で、見た目の調整ではないからである
+
+  | 種類 | 名前（部品に書くメソッドの名前と同じ。大文字と小文字は区別しない。[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087574852)） |
+  | --- | --- |
+  | 余白とすき間 | `Padding`、`Margin`、`Gap` |
+  | 大きさ | `Width`、`Height`、`MinWidth`、`MinHeight`、`MaxWidth`、`MaxHeight`、`WidthFraction`、`HeightFraction`、`FlexGrow`、`FlexShrink`、`FlexBasis` |
+  | 向きとそろえ方 | `Direction`、`AlignItems`、`AlignSelf`、`AlignContent`、`JustifyContent`、`JustifyItems`、`JustifySelf` |
+  | 見た目 | `Background`、`Foreground`、`Border`、`BorderPaint`、`CornerRadius`、`Shadow`、`Opacity` |
+  | 文字 | `FontSize`、`FontWeight` |
+
+  - `Direction` だけは、同じ名前のメソッドが無い。向きは `Row` と `Column` で決まるからである。一覧の貼れる形も、`Row` か `Column` で出す
+  - 値の書き方は、メソッドの引数と同じである（`Padding` に `12, 8`）。色は `#RRGGBB` か `#RRGGBBAA`、列挙は名前で書く。グラデーションは、今の値としては見せるが、試せるのは 1 つの色だけである（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087575143)）
+  - 範囲と形は、部品に書く時と同じ検査で確かめる。合わない値は書かず、`bad_request` で理由を返す（作り手の選択）
+- **アプリが同じ値を書いた時（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087251155)）:** 試した値を見せ続ける。アプリの値は裏で新しくし、取り消すと、その最新の値に戻す。道具には両方の値を出す
+  - アプリの値は、木の setter で別に持つ。`Padding` などは、今の `LayoutStyle` を読み、一部だけを変えて書き戻す（§3）。試した値を混ぜたまま読ませると、試した値がアプリの値として書かれてしまうので、書く側にはアプリの値を読ませる
+  - layout と描画は、試した値を重ねた後の値を、今と同じ場所から読む。段には枝を足さない（作り手の選択）
+- **状態ごとの見た目（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087320917)）:** 乗せた時（`Hovered`）や押した時（`Pressed`）の `PaintStyle` は、`state` を付けて変える。頼むと、その部品を、その状態の見た目に見せ続ける。見た目だけの話で、handler は走らず、支援技術の状態も、フォーカスも変わらない。`state` を付けずに背景を変えた時は、アプリが `Background` を書いた時と同じで、乗せた時の色がある部品では、乗せるとその色になる
+- **どの部品に効くか（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087320621)）:** 頼んだ 1 つの部品に効く。`all` を付けると、同じ行のコードが作った、同じ窓の部品すべてに効き、答えに数を出す。後からその行が作った部品にも効く。作った行が分からない部品では `all` を使えず、`failed` で理由を返す
+- **部品が作り直された時（「[アプリが終わるまで残す](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087321287)」という決定から導いた）:** 部品が木から消えても、試した値は覚えておき、同じ部品が作り直されたら付け直す
+  - **一覧の行でない部品:** 閉じたダイアログや、`Show` で消した部品である。上の「選んだ部品の覚え方」で同じ部品を選び直す。消えている間は値を覚えておき、アプリの値がその間に変わっていても、付け直した後のアプリの値は新しい物になる。ホットリロードで作り直された時は、下の「ホットリロードの後」の決まりに従う
+  - **一覧の行の中の部品（`For` と `VirtualFor`）:** 行を、位置ではなく項目のキーで見分ける。仮想化した一覧で、スクロールして消えた行が戻ると、同じ項目の行に付け直す。項目が一覧から無くなった時は外し、`style_changes` の「外した値」に出す
+- **ホットリロードの後（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087251490)）:** コードで変えた値だけを外し、ほかは残す
+  - 作り直す直前のアプリの値と、作り直した後のアプリの値を比べ、違えば外す。コードに書いた値が試した値と同じなら、画面は変わらない。Signal の値はホットリロードで残る（§2.13）ので、値が違うのは、ふつうコードを変えた時である
+  - 同じ部品が見つからない時も外し、そのことを一覧に出す。上に行を足しただけでは見失わないように、部品は、行ではなく、行を持つ関数の名前の元（呼び出しのあるメンバー、呼ぶ関数、その中での順番）で探す（作り手の選択）
+- **いつ消えるか（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087321287)）:** 取り消すか、アプリが終わるまで残る。端末の命令は 1 回ごとに口を閉じるので、口が閉じても消さない。忘れたままにしないように、`tree` と `screenshot` の答えに、試した値の数を出す。0 の時は書かない
+- **コードへの移し方（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087252146)）:** 道具はソースを書き換えない。変えた値の一覧を出し、直すのは人か AI である。1 件は、部品を作ったファイルと行、アプリの値、試した値、貼れる形（`.Padding(12, 8)`）を持つ。1 つの行が一覧の全部の部品を作ることや、値がテーマや計算から来ることがあり、どこを直すかは道具には決められない。ファイルのパスの形は `invalidations` と同じで、端末では今のフォルダーから、JSON と MCP では完全なパスである
+  - 行は、部品を作った呼び出しの行である。`.Padding(...)` を書いた行とは違うことがある。作った行が無い部品（NativeAOT で道具を残した発行など）では、行を出さない
+
+命令（名前は[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087321618)。欄の名前は作り手の選択）:
+
+| 命令 | 欄 | すること |
+| --- | --- | --- |
+| `styles` | `node`、`state` | 部品の、変えられる値の一覧。名前、アプリの値、試した値 |
+| `set_style` | `node`、`name`、`value`、`state`、`all` | 値を試す。答えは、変えた部品の数と、アプリの値 |
+| `unset_style` | `node`、`name`、`state`。どれも無ければ全部 | 試した値を取り消す |
+| `style_changes` | — | 試している値と、外した値の一覧。コードに移すための形 |
+
+```text
+xylemui-devtools set_style 42.7 Padding "12, 8"
+xylemui-devtools style_changes
+
+src\Todo.cs:42 App.Todo.Row  42.7 #row
+  Padding  8 -> 12, 8   .Padding(12, 8)
+```
+
+- 値を変える 2 つの命令は、入力の命令と同じに、次のフレームが落ち着くまで待ってから答える。続けて `screenshot` を撮ると、変えた後の画面が写る（作り手の選択）
+- **費用:** 値を書く所の枝は `XylemUI.DevTools.IsSupported` で囲み、普通の NativeAOT の発行には残さない。道具を入れない開発中の実行に足されるのは、値を書くたびに static を 1 つ読むことだけで、割り当ては無い
+
+比べたもの:
+
+| | アプリが値を書いた時 | 変えられる値 | コードへの移し方 |
+| --- | --- | --- | --- |
+| Chrome（devtools-frontend 15245625 と[公式の手引き](https://developer.chrome.com/docs/devtools/changes)） | 読んでいない | CSS のすべて。`:hover` などは、[その状態を保って](https://developer.chrome.com/docs/devtools/css/reference)変えられる（`front_end/panels/elements/ElementStatePaneWidget.ts` 220 行目） | Changes の画面で差分をコピーする。Workspaces なら、ファイルに直に書く |
+| Flutter 3.50.4 | 次の作り直しで、アプリの値に戻る（`widgets/basic.dart` 5494〜5505 行目） | 動いているアプリでは flex の値（`widgets/widget_inspector.dart` の 2385・2403・2421 行目の 3 つの関数） | エディターの画面が、コードの引数を書き換える（devtools 7dc4b4f3 の `property_editor_controller.dart` 145〜159 行目） |
+| Avalonia 12.1.4 | つないだ元の次の値が、直に書いた値を上書きする（`PropertyStore/LocalValueBindingObserverBase.cs` 53〜63 行目）。道具のコードは公開のリポジトリに無く、読んでいない | [公式の手引き](https://docs.avaloniaui.net/tools/developer-tools/mcp)の `set-prop` でプロパティを、`pseudo-class` で状態を変える | 手引きに記述が無い |
+| GPUI（zed v1.25.3） | 選んでいる部品では、描くたびに道具のスタイルで置き換える（`crates/gpui/src/elements/div.rs` 2217〜2232 行目）。別の部品を選ぶと消える（`crates/gpui/src/inspector.rs` 103〜114 行目） | `div` の普段のスタイル（同 `div.rs` 1857〜1870 行目） | 手で移す。コードの書き換えは今後の案（`crates/inspector_ui/README.md`） |
+
 #### 画面
 
 行 MW1（複数の窓）の後に作る。
@@ -357,7 +419,7 @@ src\Todo.cs:42 App.Todo.Toggle: 1 write, 200 nodes in 1 frame (paint 200)
 | DT2 | 直前のフレームの時間と割り当てを見て、どの部品と段が遅いかを調べる | DT1 |
 | DT3 | 描き直した理由を、書き換えたコードの行まで見て、部品を作った行を知る | DT1 |
 | DT4 | F12 で画面を開き、同じ物を目で見て選ぶ | DT1〜DT3、MW1 |
-| DT5 | 動いているアプリの値を変えて試す（Issue #1744。Grill から） | DT1 |
+| DT5 | 動いているアプリの値を変えて試し、変えた値の一覧をコードに移す（Issue #1744） | DT1、DT3（作った行） |
 
 #### 測ること
 
@@ -375,6 +437,8 @@ src\Todo.cs:42 App.Todo.Toggle: 1 write, 200 nodes in 1 frame (paint 200)
 | DT3 | 10,000 個のノードを作る時間と、場所の表のメモリ。記録ありと無し | 上の「部品と、作ったコードの行」の線 |
 | DT3 | 理由の記録の間の、`Signal.Set` 1 回の時間 | 数を書く |
 | DT4 | 枠とグラフを出した時の、「道具」の段の時間と、ほかの段の時間の差 | ほかの段の差は測る誤差の中 |
+| DT5 | 道具を入れない開発中の実行の、10,000 個の部品の値を書く時間と、1 フレームの時間と割り当て（前と後） | 時間の差は測る誤差の中、割り当て 0 |
+| DT5 | 普通の NativeAOT の発行の大きさを、この PR の前と比べる。ILC の map に、試した値のコードが無いこと | 差は 4 KiB まで。map に 0 件 |
 
 #### テスト（文ごと）
 
@@ -386,5 +450,8 @@ src\Todo.cs:42 App.Todo.Toggle: 1 write, 200 nodes in 1 frame (paint 200)
 - **理由（DT3）:** `Set` の行が出る。Computed を 1 つ挟んでも、batch の中の 2 つの `Set` でも出る。アニメーションとスクロールは種類が出る。4,096 件を超えると捨てた数が出る。頼まない間はスタックを取らない（取った回数が 0）
 - **場所（DT3）:** 部品を作った行が出る。アプリの関数を 1 つ挟んだ時は、その関数の中の行が出る。XylemUI の関数をそのまま渡した時は、行が無い。発行用のビルドと Release のビルドでは、生成器に行を頼まない。生成器は、引数のどの形の関数も差し替え、変えていないメソッドの関数の名前を変えない。消したノードの番号を別のノードが使っても、前の場所が出ない。作り直した木で、同じ部品を選び直せる
 - **画面（DT4）:** F12 で開いて閉じる。変えたキーで開く。道具の窓のノードが、木、検索、フレームの数に入らない。枠とグラフがポインタを受けない。止まっているアプリで、グラフを出したままフレームの数が増えない。最後のアプリの窓を閉じると、アプリが終わる
+- **値を試す（DT5）:** 表の名前ごとに、値を変え、同じ値をコードに書いた時と同じ箱と画素になり、取り消すと元に戻る。試した後にアプリが Signal で同じ値を書いても画面は変わらず、取り消すとアプリの新しい値になる。`Padding` を試した後に、アプリが `Margin` だけを書いても、試した `Padding` がアプリの値にならない。範囲の外の値は書かずに断る
+- **値を試す、作り直し（DT5）:** 2 つの値を試し、1 つをコードに書いてホットリロードすると、その 1 つだけが外れる。上に行を足しただけでは外れない。`Show` を閉じて開くと、付け直される。`VirtualFor` の行をスクロールで消して戻すと、同じ項目の行だけに付け直される。項目を一覧から消すと外れ、`style_changes` に出る。`all` は、後から作った部品にも効く
+- **値を試す、一覧（DT5）:** ファイルと行、アプリの値、試した値、貼れる形が出る。貼れる形をコンパイルして部品に書くと、同じ値になる。`tree` と `screenshot` の答えに、試した値の数が出る。口を閉じても残る。`state` で見せている間、handler は走らず、支援技術の状態は変わらない
 
 ---

@@ -6,6 +6,10 @@ namespace XylemUI.DevToolsTests;
 // The tools' pipe on a headless app, under a name of its own, so that tests of two processes do not meet.
 internal sealed class Tools : IDisposable
 {
+    // On the system's clock, so that a reply does not become "in time or not" on a machine under load. A test of the limit itself gives
+    // its own clock, on which the limit is the app's.
+    private static readonly TimeSpan Patience = 20 * DevToolsServer.FrameLimit;
+
     private readonly DevToolsServer _server;
 
     // The windows open now, numbered from 1 in the order they opened, until they close. With a clock of the frames, their frames and the
@@ -29,7 +33,8 @@ internal sealed class Tools : IDisposable
             HeadlessSession.Dispatcher,
             () => Array.FindAll(windows, window => !window.Core.IsClosed),
             isLocal,
-            time ?? new PatientClock()
+            time,
+            time is null ? Patience : null
         );
         _server.Start();
     }
@@ -54,17 +59,5 @@ internal sealed class Tools : IDisposable
         _server.Dispose();
         UiWork.Current = null;
         ChangeLog.Current = null;
-    }
-
-    // The system's clock with its limits 20 times as long, so that a reply does not become "in time or not" on a machine under load. The
-    // waits between two looks, a few milliseconds, stay.
-    private sealed class PatientClock : TimeProvider
-    {
-        private const int Times = 20;
-
-        public override long GetTimestamp() => base.GetTimestamp() / Times;
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
-            base.CreateTimer(callback, state, dueTime >= TimeSpan.FromSeconds(1) ? dueTime * Times : dueTime, period);
     }
 }
