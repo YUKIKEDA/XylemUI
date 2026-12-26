@@ -29,6 +29,7 @@ jobs:
         timeout-minutes: 25
         shell: bash
         run: |
+          set +e +o pipefail
           dotnet tool install -g dotnet-stack > /dev/null 2>&1 || echo "no dotnet-stack"
           export PATH="$PATH:$HOME/.dotnet/tools"
           sysctl hw.ncpu hw.memsize
