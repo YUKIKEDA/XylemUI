@@ -260,6 +260,8 @@ public abstract class Computation : ReactiveNode
         }
     }
 
+    // Most computations read one node: 75 % of the 7,140 that a week of 504 appointments makes. Room for four at once was 16 % of what
+    // showing that week allocated (Issue #2074).
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private void GrowSources() => Array.Resize(ref _sources, Math.Max(4, _sources.Length * 2));
+    private void GrowSources() => Array.Resize(ref _sources, _sources.Length == 0 ? 1 : Math.Max(4, _sources.Length * 2));
 }

@@ -209,4 +209,41 @@ public sealed class ReactiveDependencyTests(UiThreadFixture ui)
             InvalidOperationException second = Assert.Throws<InvalidOperationException>(() => self.Get());
             Assert.Same(first, second);
         });
+
+    /// <summary>
+    /// A computation that reads one node allocates room for one edge, not for more that never come (Issue #2074).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A signal with two readers, whose own array of readers has room for more; one effect of each kind made before, as warm-up.
+    ///
+    /// Steps:
+    /// - Measure the bytes allocated by making an effect that reads nothing, and by making one that reads the signal.
+    ///
+    /// Expected:
+    /// - The one that reads allocates 48 bytes more at most: an array of one edge of 24 bytes with its header.
+    /// </remarks>
+    [Fact]
+    public void OneSource_TakesRoomForOneEdge() =>
+        ui.Invoke(() =>
+        {
+            Signal<int> a = Signal.Create(0);
+            Action none = static () => { };
+            Action one = () => _sink += a.Get();
+            using Effect first = Effect.Create(one);
+            using Effect second = Effect.Create(one);
+            long Bytes(Action run)
+            {
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                Effect made = Effect.Create(run);
+                long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+                made.Dispose();
+                return bytes;
+            }
+
+            (_, _) = (Bytes(none), Bytes(one));
+            (long nothing, long reads) = (Bytes(none), Bytes(one));
+
+            Assert.InRange(reads - nothing, 24, 48);
+        });
 }
