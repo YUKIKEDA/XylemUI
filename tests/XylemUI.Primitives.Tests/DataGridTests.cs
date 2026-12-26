@@ -316,17 +316,19 @@ public sealed class DataGridTests
     }
 
     /// <summary>
-    /// The look of a cell is told whether the cell is current, and the cell it makes is the grid's cell.
+    /// The look of a cell is told whether the cell is current and whether the last column meets the box's end, one signal for the
+    /// grid, and the cell it makes is the grid's cell.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A single grid whose look wraps each cell's content in a box and keeps the signal of whether it is current; r0 focused.
+    /// - A single grid of 20 columns wider than its box, whose look wraps each cell's content in a box and keeps the signals of
+    ///   whether it is current and whether the end meets the box's; r0 focused.
     ///
     /// Steps:
     /// - Right; read the signals of r0's cells of columns 0 and 1, and the role of the look of r0's cell of column 1.
     ///
     /// Expected:
-    /// - False, true; GridCell.
+    /// - False, true; one signal of the end for both cells, false, as the columns go past the box; GridCell.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -334,6 +336,7 @@ public sealed class DataGridTests
     {
         var current = new Dictionary<NodeHandle, IReadOnlySignal<bool>>();
         var looks = new Dictionary<NodeHandle, Element>();
+        var ends = new Dictionary<NodeHandle, IReadOnlySignal<bool>>();
         await using Scene scene = await Scene.StartAsync(
             options: new()
             {
@@ -341,6 +344,7 @@ public sealed class DataGridTests
                 {
                     Element cell = Box(look.Content);
                     current[look.Content.Node] = look.IsCurrent;
+                    ends[look.Content.Node] = look.MeetsEnd;
                     looks[look.Content.Node] = cell;
                     return cell;
                 },
@@ -353,6 +357,8 @@ public sealed class DataGridTests
 
         Assert.False(current[scene.Cell("r0", 0).Node].Get());
         Assert.True(current[scene.Cell("r0", 1).Node].Get());
+        Assert.Same(ends[scene.Cell("r0", 0).Node], ends[scene.Cell("r0", 1).Node]);
+        Assert.False(ends[scene.Cell("r0", 0).Node].Get());
         Assert.Equal(SemanticsRole.GridCell, scene.App.AccessibilityTree().Find(looks[scene.Cell("r0", 1).Node].Node)!.Role);
     }
 

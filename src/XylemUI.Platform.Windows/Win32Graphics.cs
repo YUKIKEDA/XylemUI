@@ -4,7 +4,7 @@ namespace XylemUI.Platform.Windows;
 
 /// <summary>
 /// The Direct3D device of the Windows host, one for the process, which the renderers of its windows borrow (design §6.0.1,
-/// "デバイス、アトラス、資源"). It is made with the first window's renderer; the windows after it compile no shader. When the device is
+/// "デバイス、アトラス、資源"). It is made with the first window's renderer; the windows after it make no shader. When the device is
 /// lost, it is made again once and every window's renderer on it (design §5.0.2, "デバイスの喪失からの復帰"): the loop waits for the
 /// driver's event of the loss, and the windows' frames wait until the renderers are made again. On a WARP that the GPU's failure
 /// chose, the loop also waits for the system's change of the adapters, and the renderers go back to the GPU.

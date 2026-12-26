@@ -29,14 +29,18 @@ internal sealed class FakeApp : IAsyncDisposable
     // The requests, in the order they came.
     public List<JsonElement> Requests { get; } = [];
 
+    // What it does now, for a test that waited in vain.
+    public string Doing { get; private set; } = "starts";
+
     public static string NewPrefix() => "xylemui-test-" + Guid.NewGuid().ToString("N")[..12] + "-";
 
-    public static AppFinder Finder(string prefix) => new(TimeProvider.System, prefix);
+    // On a clock that never passes, a slow machine loses no app. A test where nobody answers gives its own, and ends the wait.
+    public static AppFinder Finder(string prefix, HeldClock? clock = null) => new(clock ?? new HeldClock(), prefix);
 
     // As DevToolsServer opens it: the tool answers to a pipe of the user only.
     public static NamedPipeServerStream OpenPipe(string name) =>
         OperatingSystem.IsWindows()
-            ? WindowsPipe.Open(name, first: false)
+            ? new NamedPipeServerStream(PipeDirection.InOut, isAsync: true, isConnected: false, WindowsPipe.Open(name, first: false))
             : new(
                 name,
                 PipeDirection.InOut,
@@ -54,40 +58,66 @@ internal sealed class FakeApp : IAsyncDisposable
 
     private async Task ServeAsync(NamedPipeServerStream pipe)
     {
-        NamedPipeServerStream? next = pipe;
+        NamedPipeServerStream next = pipe;
+        var answering = new List<Task>();
         try
         {
             while (true)
             {
-                await using NamedPipeServerStream current = next;
-                next = null;
+                bool connected = true;
                 try
                 {
-                    await current.WaitForConnectionAsync(_stop.Token);
-
-                    // Before this one closes, as the app does: the pipe is there at any time.
-                    next = OpenPipe(_pipeName);
-                    await AnswerAsync(current);
+                    Doing = "waits for a connection";
+                    await next.WaitForConnectionAsync(_stop.Token);
                 }
                 catch (IOException)
                 {
-                    // The tool left.
-                    next ??= OpenPipe(_pipeName);
+                    // The tool left before it was let in.
+                    connected = false;
+                }
+
+                NamedPipeServerStream current = next;
+
+                // Before this one closes, as the app does: the pipe is there at any time.
+                next = OpenPipe(_pipeName);
+                if (connected)
+                {
+                    answering.Add(ServeOneAsync(current));
+                }
+                else
+                {
+                    await current.DisposeAsync();
                 }
             }
         }
         catch (OperationCanceledException)
         {
-            if (next is not null)
+            await next.DisposeAsync();
+        }
+
+        await Task.WhenAll(answering);
+    }
+
+    private async Task ServeOneAsync(NamedPipeServerStream pipe)
+    {
+        await using (pipe)
+        {
+            try
             {
-                await next.DisposeAsync();
+                await AnswerAsync(pipe);
+            }
+            catch (Exception exception) when (exception is IOException or OperationCanceledException)
+            {
+                // The tool left, or the app ends.
             }
         }
     }
 
     private async Task AnswerAsync(NamedPipeServerStream pipe)
     {
+        Doing = "greets";
         await pipe.WriteAsync(Encoding.UTF8.GetBytes(_greeting + "\n"), _stop.Token);
+        Doing = "waits for a request, or for the tool to leave";
         using var reader = new StreamReader(pipe, Encoding.UTF8, leaveOpen: true);
         while (await reader.ReadLineAsync(_stop.Token) is { } line)
         {

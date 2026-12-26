@@ -773,7 +773,11 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
 
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() => Presents++;
+        public PresentResult Present()
+        {
+            Presents++;
+            return PresentResult.Shown;
+        }
     }
 
     private sealed class OneFrameScheduler : IFrameScheduler
@@ -813,5 +817,12 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
         }
 
         public IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language) => [];
+
+        // Its fonts never change.
+        public event Action? FontsChanged
+        {
+            add { }
+            remove { }
+        }
     }
 }

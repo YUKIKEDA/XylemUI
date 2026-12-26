@@ -182,6 +182,10 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public void Wake() { }
 
+        public ISessionEnd? SessionEnd { get; set; }
+
+        public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => throw new NotSupportedException();
+
         public void Dispose() => _fonts.Dispose();
 
         public void ThrowAt(Step step)
@@ -231,6 +235,8 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public ITextInputPlatform? TextInput => null;
 
+        public IFileDialogHost FileDialogs { get; } = new NoFileDialogs();
+
         public void Attach() => host.ThrowAt(Step.Attach);
 
         public void RootMounted() => host.ThrowAt(Step.RootMounted);
@@ -240,6 +246,8 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
         public void Detach() { }
 
         public void Activate() { }
+
+        public void Announce(string message, AnnouncePriority priority) { }
 
         public void RequestClose() { }
 
@@ -252,6 +260,12 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
         public void Dispose() => IsDisposed = true;
     }
 
+    // A window's dialogs that close at once without a choice.
+    private sealed class NoFileDialogs : IFileDialogHost
+    {
+        public Task<string[]?> ShowAsync(FileDialogRequest request, CancellationToken close) => Task.FromResult<string[]?>(null);
+    }
+
     private sealed class FakeTarget(FakeHost host) : IRenderTarget
     {
         public int Draws { get; private set; }
@@ -262,7 +276,7 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
             Draws++;
         }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     // Keeps the frame asked for until the test runs it.

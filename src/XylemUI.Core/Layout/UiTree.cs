@@ -28,6 +28,9 @@ internal sealed partial class UiTree
     private MeasureCache[] _measures = new MeasureCache[256];
     private OverflowMemo[] _overflows = new OverflowMemo[256];
 
+    // The line of the app that made each node, by its slot; null when no lines are kept, as without the developer tools.
+    private ChangePlace?[]? _madeAt;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="UiTree"/> class.
     /// </summary>
@@ -49,6 +52,10 @@ internal sealed partial class UiTree
         Animations = new AnimationClock(this);
         Popups = new OverlayPopupHost(this);
         CachedImages = new WindowImageCache(Images, this);
+        if (CreationPlaces.IsActive)
+        {
+            _madeAt = [];
+        }
     }
 
     /// <summary>
@@ -74,10 +81,26 @@ internal sealed partial class UiTree
     internal WindowImageCache CachedImages { get; }
 
     /// <summary>
+    /// Gets the elements that show an app's pictures (design §5.0.5).
+    /// </summary>
+    internal List<ExternalSurfaceBlock> Surfaces { get; } = [];
+
+    /// <summary>
+    /// Gets a value indicating whether the window is neither hidden nor minimized (<see cref="SetWindowVisible"/>).
+    /// </summary>
+    internal bool IsWindowVisible { get; private set; } = true;
+
+    /// <summary>
     /// Gets or sets a value indicating whether animated images play; <see langword="true"/> unless a test's host turns it off, where
     /// an animated image shows its first frame and keeps no timer (design §5.0.4, "Headless").
     /// </summary>
     internal bool AnimatesImages { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets what measures the layout and the drawing of each node; <see langword="null"/> but while the developer tools ask
+    /// for it (design §12.6).
+    /// </summary>
+    internal NodeTimes? NodeTimes { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether the parts that show today read it again at the next midnight with a timer;
@@ -120,8 +143,9 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Gets or sets the node a key and an action are routed from while no node has the focus, when it is alive; the root
-    /// otherwise. A window sets it to the node its root function returned, which is a child of the window's own root: a handler
-    /// the app adds to its root is then on the route with no focus (design §7, "Shortcuts and actions").
+    /// otherwise. A window sets it to the node its root function returned, a child of the window's own root or, under a theme's
+    /// wrapper, of the wrapper's nodes: a handler the app adds to its root is then on the route with no focus, before the wrapper's
+    /// (design §7, "Shortcuts and actions"; design §7.2, "配る経路").
     /// </summary>
     internal NodeHandle KeyRoot
     {
@@ -363,6 +387,13 @@ internal sealed partial class UiTree
     internal AccessibilityTree Accessibility => _a11y.Tree ??= new AccessibilityTree(this);
 
     /// <summary>
+    /// Returns the accessible text of a node (<see cref="AccessibilityTree.TextOf"/>), without making the tree for it.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The text; empty for a node with none.</returns>
+    internal string AccessibleTextOf(NodeHandle node) => (_a11y.Tree ?? new AccessibilityTree(this)).TextOf(node);
+
+    /// <summary>
     /// Runs the accessibility stage of a frame (<see cref="AccessibilityTree.Update"/>) when the tree is made; a window nobody reads
     /// makes nothing.
     /// </summary>
@@ -394,6 +425,7 @@ internal sealed partial class UiTree
         bool changed = Note(_a11y.ExcludedByApp, node, info.Excluded);
         MarkAccessibility(node);
         TellExcluded(node, changed);
+        FramedInfoChanged(node);
     }
 
     /// <summary>
@@ -407,6 +439,7 @@ internal sealed partial class UiTree
         bool changed = Note(_a11y.ExcludedByPart, node, info.Excluded);
         MarkAccessibility(node);
         TellExcluded(node, changed);
+        FramedInfoChanged(node);
     }
 
     /// <summary>
@@ -434,6 +467,7 @@ internal sealed partial class UiTree
             bool changed = _a11y.ExcludedByPart.Remove(node);
             MarkAccessibility(node);
             TellExcluded(node, changed);
+            FramedInfoChanged(node);
         }
     }
 
@@ -627,11 +661,12 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Returns the accessibility information the app gave a node (<c>Accessible</c>), apart from its part's: the name the app gives
-    /// comes before a relation's, and a relation's before the part's (design §4.4.1, "Folding on Windows").
+    /// comes before a relation's, and a relation's before the part's (design §4.4.1, "Folding on Windows"). A node a part's frame
+    /// passes its focus to has the app's information of the frame under its own (design §4.4.1, "枠に付けた情報").
     /// </summary>
     /// <param name="node">The node.</param>
     /// <returns>The information, or <see langword="null"/> for none.</returns>
-    internal AccessibilityInfo? AppAccessibilityOf(NodeHandle node) => _a11y.Info.Count > 0 ? _a11y.Info.GetValueOrDefault(node) : null;
+    internal AccessibilityInfo? AppAccessibilityOf(NodeHandle node) => FramedOrOwnInfo(node);
 
     /// <summary>
     /// Returns the accessibility information a node's part gave it, apart from the app's.
@@ -971,9 +1006,28 @@ internal sealed partial class UiTree
     /// <param name="state">The state.</param>
     internal void SetScrollState(NodeHandle node, ScrollState state)
     {
+        SetScrollStateCore(node, state);
+    }
+
+    // A failed rebuild gives the state back to the node of the old tree, when it is alive (design §2.13, "作り直しで例外が出た時").
+    private void SetScrollStateIfAlive(NodeHandle node, ScrollState state)
+    {
+        if (Nodes.IsAlive(node))
+        {
+            SetScrollStateCore(node, state);
+        }
+    }
+
+    private void SetScrollStateCore(NodeHandle node, ScrollState state)
+    {
         if (state.Tree is { } previousTree && previousTree.Nodes.IsAlive(state.Node))
         {
             _ = previousTree._scrollStates.Remove(state.Node);
+            if (KeptSignals.IsActive && (previousTree != this || state.Node != node))
+            {
+                NodeHandle from = state.Node;
+                HotReloadKeys.NoteMove(() => previousTree.SetScrollStateIfAlive(from, state));
+            }
 
             // The node it leaves is drawn again, at no scroll.
             if (previousTree != this || state.Node != node)
@@ -1018,6 +1072,17 @@ internal sealed partial class UiTree
         if (state.Tree is { } previousTree && previousTree.Nodes.IsAlive(state.Node))
         {
             _ = previousTree._layoutSizeStates.Remove(state.Node);
+            if (KeptSignals.IsActive && (previousTree != this || state.Node != node))
+            {
+                NodeHandle from = state.Node;
+                HotReloadKeys.NoteMove(() =>
+                {
+                    if (previousTree.Nodes.IsAlive(from))
+                    {
+                        previousTree.SetLayoutSizeState(from, state);
+                    }
+                });
+            }
         }
 
         if (_layoutSizeStates.Remove(node, out LayoutSizeState? replaced) && replaced != state)
@@ -1175,7 +1240,7 @@ internal sealed partial class UiTree
     /// </summary>
     internal void PublishLayoutValues()
     {
-        if (_scrollStates.Count == 0 && _layoutSizeStates.Count == 0 && _columns.Count == 0 && !TrimmedToPublish)
+        if (_scrollStates.Count == 0 && _layoutSizeStates.Count == 0 && _columns.Count == 0 && Surfaces.Count == 0 && !TrimmedToPublish)
         {
             return;
         }
@@ -1212,6 +1277,11 @@ internal sealed partial class UiTree
                 }
             }
 
+            foreach (ExternalSurfaceBlock surface in Surfaces)
+            {
+                surface.Measure();
+            }
+
             if (TrimmedToPublish)
             {
                 PublishTrimmed();
@@ -1227,6 +1297,37 @@ internal sealed partial class UiTree
             {
                 columns.PublishRowsStart();
                 columns.PublishMeasured();
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
+    }
+
+    /// <summary>
+    /// Tells the surfaces the tree shows whether the window is neither hidden nor minimized (design §5.0.5, "窓が見えているか").
+    /// </summary>
+    /// <param name="visible">Whether it is.</param>
+    internal void SetWindowVisible(bool visible)
+    {
+        if (visible == IsWindowVisible)
+        {
+            return;
+        }
+
+        IsWindowVisible = visible;
+        if (Surfaces.Count == 0)
+        {
+            return;
+        }
+
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            foreach (ExternalSurfaceBlock view in Surfaces)
+            {
+                view.Surface.PublishShown();
             }
         }
         finally
@@ -1449,6 +1550,12 @@ internal sealed partial class UiTree
     internal Action<NodeHandle>? ForgetPress { get; set; }
 
     /// <summary>
+    /// Gets or sets what takes the capture from the pointers captured by a node or one of its descendants: the window's input, which a
+    /// movable content that is shown nowhere asks (design §2.7, "移せる中身").
+    /// </summary>
+    internal Action<NodeHandle>? LosePointer { get; set; }
+
+    /// <summary>
     /// Gets the number of times the app's fonts changed (<see cref="MeasureTextAgain"/>): widths of text measured before a change are
     /// not those after it.
     /// </summary>
@@ -1530,6 +1637,13 @@ internal sealed partial class UiTree
     /// <returns>Whether a list made or took out a row, or must be laid out again since its length changed.</returns>
     internal bool Materialize(int round)
     {
+        // A table's rows let go of the cells kept outside the columns' range that nothing holds any longer, before the lists' rows
+        // are made or taken out (design §3.4, "2 軸の仮想化の残り"): the focus or a KeepAlive signal changes with no layout.
+        if (round == 0 && _columns.Count > 0)
+        {
+            LetGoOfCells();
+        }
+
         if (_virtualHosts.Count == 0)
         {
             return false;
@@ -1563,6 +1677,23 @@ internal sealed partial class UiTree
 
         _hostsToRun.Clear();
         return changed;
+    }
+
+    // In one batch, so that the cells' windows change when every row has looked at its cells.
+    private void LetGoOfCells()
+    {
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            foreach (VirtualColumns columns in _columns)
+            {
+                columns.LetGoOfCells();
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
     }
 
     /// <summary>
@@ -1638,7 +1769,30 @@ internal sealed partial class UiTree
 
         // A slot used again would keep the freed node's edges as known (design §3.4.1).
         _overflows[handle.Index] = default;
+        if (_madeAt is not null && CreationPlaces.IsActive)
+        {
+            KeepPlace(handle);
+        }
+
         return handle;
+    }
+
+    /// <summary>
+    /// Returns the line of the app's code that made a node, for the developer tools (design §12.6).
+    /// </summary>
+    /// <param name="node">The node, which is alive.</param>
+    /// <returns>The line, or <see langword="null"/> when none is known: XylemUI made it by itself, the build has no lines, or the tools do not run.</returns>
+    internal ChangePlace? PlaceOf(NodeHandle node) => _madeAt is { } places && node.Index < places.Length ? places[node.Index] : null;
+
+    // By the slot alone: the node that takes a freed one writes its own place over the last.
+    private void KeepPlace(NodeHandle node)
+    {
+        if (node.Index >= _madeAt!.Length)
+        {
+            Array.Resize(ref _madeAt, Math.Max(_madeAt.Length * 2, node.Index + 1));
+        }
+
+        _madeAt[node.Index] = CreationPlaces.Now;
     }
 
     /// <summary>
@@ -2188,7 +2342,7 @@ internal sealed partial class UiTree
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="style">The hovered look, or <see langword="null"/>.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public void SetHoveredStyle(NodeHandle node, PaintStyle? style)
     {
         CheckStyle(style, nameof(style));
@@ -2197,6 +2351,7 @@ internal sealed partial class UiTree
         {
             states.Hovered = style;
             Invalidation.Invalidate(this, node, ChangeKind.Color);
+            ShowLooksChanged(node);
         }
     }
 
@@ -2206,7 +2361,7 @@ internal sealed partial class UiTree
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="style">The pressed look, or <see langword="null"/>.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public void SetPressedStyle(NodeHandle node, PaintStyle? style)
     {
         CheckStyle(style, nameof(style));
@@ -2215,6 +2370,7 @@ internal sealed partial class UiTree
         {
             states.Pressed = style;
             Invalidation.Invalidate(this, node, ChangeKind.Color);
+            ShowLooksChanged(node);
         }
     }
 
@@ -2224,7 +2380,7 @@ internal sealed partial class UiTree
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="style">The checked look, or <see langword="null"/>.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public void SetCheckedStyle(NodeHandle node, PaintStyle? style)
     {
         CheckStyle(style, nameof(style));
@@ -2233,6 +2389,7 @@ internal sealed partial class UiTree
         {
             states.Checked = style;
             Invalidation.Invalidate(this, node, ChangeKind.Color);
+            ShowLooksChanged(node);
         }
     }
 
@@ -2242,7 +2399,7 @@ internal sealed partial class UiTree
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="style">The selected look, or <see langword="null"/>.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public void SetSelectedStyle(NodeHandle node, PaintStyle? style)
     {
         CheckStyle(style, nameof(style));
@@ -2251,6 +2408,7 @@ internal sealed partial class UiTree
         {
             states.Selected = style;
             Invalidation.Invalidate(this, node, ChangeKind.Color);
+            ShowLooksChanged(node);
         }
     }
 
@@ -2260,7 +2418,7 @@ internal sealed partial class UiTree
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="style">The open look, or <see langword="null"/>.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public void SetOpenStyle(NodeHandle node, PaintStyle? style)
     {
         CheckStyle(style, nameof(style));
@@ -2269,6 +2427,7 @@ internal sealed partial class UiTree
         {
             states.Open = style;
             Invalidation.Invalidate(this, node, ChangeKind.Color);
+            ShowLooksChanged(node);
         }
     }
 
@@ -2278,7 +2437,7 @@ internal sealed partial class UiTree
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="style">The drag-over look, or <see langword="null"/>.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public void SetDragOverStyle(NodeHandle node, PaintStyle? style)
     {
         CheckStyle(style, nameof(style));
@@ -2287,6 +2446,7 @@ internal sealed partial class UiTree
         {
             states.DragOver = style;
             Invalidation.Invalidate(this, node, ChangeKind.Color);
+            ShowLooksChanged(node);
         }
     }
 
@@ -2450,7 +2610,7 @@ internal sealed partial class UiTree
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="style">The focus-within look, or <see langword="null"/>.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public void SetFocusWithinStyle(NodeHandle node, PaintStyle? style)
     {
         CheckStyle(style, nameof(style));
@@ -2459,6 +2619,7 @@ internal sealed partial class UiTree
         {
             states.FocusWithin = style;
             Invalidation.Invalidate(this, node, ChangeKind.Color);
+            ShowLooksChanged(node);
         }
     }
 
@@ -2468,7 +2629,7 @@ internal sealed partial class UiTree
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="style">The focused look, or <see langword="null"/>.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public void SetFocusedStyle(NodeHandle node, PaintStyle? style)
     {
         CheckStyle(style, nameof(style));
@@ -2477,6 +2638,7 @@ internal sealed partial class UiTree
         {
             states.Focused = style;
             Invalidation.Invalidate(this, node, ChangeKind.Color);
+            ShowLooksChanged(node);
         }
     }
 
@@ -2486,7 +2648,7 @@ internal sealed partial class UiTree
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="style">The focus-visible look, or <see langword="null"/>.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public void SetFocusVisibleStyle(NodeHandle node, PaintStyle? style)
     {
         CheckStyle(style, nameof(style));
@@ -2495,6 +2657,7 @@ internal sealed partial class UiTree
         {
             states.FocusVisible = style;
             Invalidation.Invalidate(this, node, ChangeKind.Color);
+            ShowLooksChanged(node);
         }
     }
 
@@ -2878,7 +3041,7 @@ internal sealed partial class UiTree
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="style">The disabled look, or <see langword="null"/>.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
     public void SetDisabledStyle(NodeHandle node, PaintStyle? style)
     {
         CheckStyle(style, nameof(style));
@@ -2887,6 +3050,7 @@ internal sealed partial class UiTree
         {
             states.Disabled = style;
             Invalidation.Invalidate(this, node, ChangeKind.Color);
+            ShowLooksChanged(node);
         }
     }
 
@@ -3024,11 +3188,20 @@ internal sealed partial class UiTree
     /// <param name="on"><see langword="true"/> to set <paramref name="state"/>; <see langword="false"/> to clear it.</param>
     internal void SetPseudoState(NodeHandle node, PseudoState state, bool on)
     {
+        if (WriteState(node, state, on))
+        {
+            ShowOnStateChange(node, state);
+        }
+    }
+
+    // SetPseudoState but for the visibility its looks set: returns whether the change may set one, which the caller sets.
+    private bool WriteState(NodeHandle node, PseudoState state, bool on)
+    {
         ref UiNode n = ref Nodes.GetRef(node);
         PseudoState next = on ? n.Pseudo | state : n.Pseudo & ~state;
         if (next == n.Pseudo)
         {
-            return;
+            return false;
         }
 
         n.Pseudo = next;
@@ -3042,6 +3215,11 @@ internal sealed partial class UiTree
         {
             MarkAccessibilitySelf(node);
         }
+
+        // A look that sets a visibility sets the node's, or its group's dependents', again (design §2.13, "状態の間だけ見せる"): only
+        // where one can change, so that a change of a node with none walks nothing.
+        ref UiNode changed = ref Nodes.GetRef(node);
+        return changed.Visual?.States is { OwnShows: true } || changed.Input is { GroupShowDependents: > 0 };
     }
 
     /// <summary>
@@ -3071,6 +3249,23 @@ internal sealed partial class UiTree
         {
             _frameRequested = true;
             FrameNeeded?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// Asks for a frame when the pointer's capture or a drag ends while a table's row keeps a cell outside the columns' range: a cell it
+    /// held goes in that frame's materialization stage (design §3.4, "2 軸の仮想化の残り"), also when the release changes nothing else.
+    /// A tree that keeps no cell asks for nothing.
+    /// </summary>
+    internal void NotePointerLetGo()
+    {
+        foreach (VirtualColumns columns in _columns)
+        {
+            if (columns.KeepsCells)
+            {
+                NoteWork();
+                return;
+            }
         }
     }
 
@@ -3362,7 +3557,7 @@ internal sealed partial class UiTree
         try
         {
             NodeHandle focused = Focus.Focused;
-            if (Nodes.IsAlive(focused) && focused != parent && IsInSubtree(focused, parent))
+            if (Nodes.IsAlive(focused) && focused != parent && IsInSubtree(focused, parent) && !WaitsForPlace(focused, parent))
             {
                 Focus.Lose(focused);
             }
@@ -3417,6 +3612,9 @@ internal sealed partial class UiTree
     /// <param name="node">The node, alive.</param>
     internal void Remove(NodeHandle node)
     {
+        // First: a movable content below stays alive, and keeps the focus in it.
+        LetContentsGo(node);
+
         // The focused node gets its focus-out while it is still in the tree (design §7, "Removed, hidden, or disabled").
         Focus.Lose(node);
         ref UiNode n = ref Nodes.GetRef(node);
@@ -3468,6 +3666,12 @@ internal sealed partial class UiTree
         if (n.IsOverflowRow)
         {
             CheckOverflowRowStyle(in style, nameof(style));
+        }
+
+        // The part that holds the place may show it again: the box stays out of the layout for as long as it is empty.
+        if (!style.Hidden && IsEmptyPlace(node))
+        {
+            style = style with { Hidden = true };
         }
 
         if (!n.Parent.IsNone && n.Layout.Style.IsInFlow != style.IsInFlow)
@@ -3709,6 +3913,20 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Has the next frame build the window's list again (<see cref="MarkRootsToBuild"/>), and tells the developer tools that all of
+    /// the window is drawn again (design §12.6, "描き直した理由"). A screenshot of the tools has it built without telling.
+    /// </summary>
+    internal void RebuildWindow()
+    {
+        if (ChangeLog.Current is { } log && DevToolsSupport.IsSupported && Nodes.IsAlive(WindowRoot))
+        {
+            log.Add(this, WindowRoot, ChangeLog.WindowChange);
+        }
+
+        MarkRootsToBuild();
+    }
+
+    /// <summary>
     /// Records that the next frame builds the window's list again: a render root went away, or a popup's list alone was built and
     /// the glyph atlas refused glyphs (design §7.3, "Display lists").
     /// </summary>
@@ -3766,41 +3984,26 @@ internal sealed partial class UiTree
     /// Sets whether a node and its subtree are shown while the node keeps its place (design §3.2, "Nodes not shown"); equal to the
     /// value there, nothing changes. Another runs no layout: it marks the node to be drawn again, tells the moves of the focus that
     /// the nodes they go to changed, and marks the node for the accessibility tree. A focused node in a subtree that becomes hidden
-    /// loses the focus, as when it is removed.
+    /// loses the focus, as when it is removed. While a look of the node's states sets a visibility (<see cref="PaintStyle.Visibility"/>),
+    /// the look's holds, and the value set here comes back when the look no longer does (design §2.13, "状態の間だけ見せる").
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="visibility">The visibility.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="visibility"/> is not a value of <see cref="Visibility"/>.</exception>
     public void SetVisibility(NodeHandle node, Visibility visibility)
     {
-        if (visibility is not (Visibility.Visible or Visibility.Hidden))
-        {
-            throw new ArgumentOutOfRangeException(nameof(visibility), visibility, "The visibility is not Visible or Hidden.");
-        }
+        CheckVisibility(visibility, nameof(visibility));
 
         // A node with no input part is visible: writing Visible to it makes no part (a list's rows bound to a signal would make one
         // each).
         bool invisible = visibility == Visibility.Hidden;
-        if ((Nodes.GetRef(node).Input?.Invisible ?? false) == invisible)
+        if ((Nodes.GetRef(node).Input?.OwnInvisible ?? false) == invisible)
         {
             return;
         }
 
-        NodeInput input = InputOf(node);
-
-        input.Invisible = invisible;
-        Invalidation.Invalidate(this, node, ChangeKind.Color);
-        Actions.OrderChanged();
-        ItemsChanged(Nodes.GetRef(node).Parent);
-
-        // The focus goes where it goes from a removed node: nowhere, so the keys go to the root and the next Tab starts from the first
-        // node (design §7, "Removed, hidden, or disabled").
-        if (invisible)
-        {
-            Focus.Lose(node);
-        }
-
-        MarkAccessibility(node);
+        InputOf(node).OwnInvisible = invisible;
+        Show(node);
     }
 
     /// <summary>
@@ -3856,6 +4059,18 @@ internal sealed partial class UiTree
             }
 
             CheckTransform(s.Transform, name);
+            if (s.Visibility is { } visibility)
+            {
+                CheckVisibility(visibility, name);
+            }
+        }
+    }
+
+    private static void CheckVisibility(Visibility visibility, string name)
+    {
+        if (visibility is not (Visibility.Visible or Visibility.Hidden))
+        {
+            throw new ArgumentOutOfRangeException(name, visibility, "The visibility is not Visible or Hidden.");
         }
     }
 
@@ -4034,6 +4249,8 @@ internal sealed partial class UiTree
             _ = _a11y.Setters.Remove(node);
         }
 
+        FreeFocusTarget(node);
+
         if (_a11y.Anchors.Count > 0)
         {
             _ = _a11y.Anchors.Remove(node);
@@ -4057,6 +4274,12 @@ internal sealed partial class UiTree
         if (_a11y.Tree is { IsActive: true, RelationTargetCount: > 0 } named)
         {
             named.ForgetTarget(node);
+        }
+
+        // A node kept while it was hidden goes: it is never shown again.
+        if (_a11y.Tree is { IsActive: true, HiddenCount: > 0 } hidden)
+        {
+            hidden.ForgetHidden(node);
         }
 
         // Its watches stop now: a freed node gets no later update that would take its node away.
@@ -4147,13 +4370,22 @@ internal sealed partial class UiTree
             Actions.OrderChanged();
         }
 
-        SetPseudoState(node, PseudoState.Disabled, disabled);
+        // The visibility the looks set follows with the focus where it is: SetDisabled takes the focus from a subtree it disables
+        // afterwards (LoseIfDisabled), and a subtree put under a disabled parent holds no focus (ShowJoined).
+        if (WriteState(node, PseudoState.Disabled, disabled))
+        {
+            ShowOnStateChangeKeepingFocus(node, PseudoState.Disabled);
+        }
 
         // A disabled node is neither hovered nor pressed (design §7): a press a key made, which no pointer's up clears, ends here
         // (PR #360's review). The pointer's press list clears its own nodes on the up.
         if (disabled)
         {
-            SetPseudoState(node, PseudoState.Pressed, on: false);
+            if (WriteState(node, PseudoState.Pressed, on: false))
+            {
+                ShowOnStateChangeKeepingFocus(node, PseudoState.Pressed);
+            }
+
             if (PressedByKey == node)
             {
                 PressedByKey = default;
@@ -4175,6 +4407,15 @@ internal sealed partial class UiTree
         ref UiNode n = ref Nodes.GetRef(node);
         n.Depth = depth;
         n.IsAttached = attached;
+
+        // A content keeps its depth and its attachment until its place hangs from the root, as a node taken out does: the parts made
+        // around the place are put together from the inside, and each step would walk the content.
+        // One that comes to the depth it had is right already.
+        if (IsPlace(node) && (!attached || (Nodes.GetRef(n.FirstChild).Depth == depth + 1 && Nodes.GetRef(n.FirstChild).IsAttached)))
+        {
+            return;
+        }
+
         NodeHandle child = n.FirstChild;
         while (!child.IsNone)
         {

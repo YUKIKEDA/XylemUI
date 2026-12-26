@@ -49,6 +49,12 @@ internal sealed partial class CommandLine
     public string? Out { get; private set; }
 
     /// <summary>
+    /// Gets how many seconds the app measures before it answers; 0 for a command that it answers at once.
+    /// </summary>
+    public int Seconds =>
+        _fields.Find(static given => given.Field.Name == "seconds").Value is { } value ? int.Parse(value, CultureInfo.InvariantCulture) : 0;
+
+    /// <summary>
     /// Returns whether the arguments ask for JSON, for an error found before they are read to the end.
     /// </summary>
     /// <param name="arguments">The arguments.</param>
@@ -94,17 +100,25 @@ internal sealed partial class CommandLine
     }
 
     /// <summary>
-    /// Writes the fields of the command's request.
+    /// Writes the fields of the command's request. The seconds of a recording are this tool's, which starts and stops it.
     /// </summary>
     /// <param name="json">Where they go, inside the request.</param>
     public void WriteFields(Utf8JsonWriter json)
     {
         foreach ((CommandField field, string value) in _fields)
         {
+            if (Command == AppCommand.Invalidations && field.Name == "seconds")
+            {
+                continue;
+            }
+
             switch (field.Kind)
             {
                 case FieldKind.Count:
                     json.WriteNumber(field.Name, int.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture));
+                    break;
+                case FieldKind.Flag:
+                    json.WriteBoolean(field.Name, true);
                     break;
                 case FieldKind.Coordinate:
                     json.WriteNumber(field.Name, float.Parse(value, NumberStyles.Float, CultureInfo.InvariantCulture));
@@ -151,9 +165,13 @@ internal sealed partial class CommandLine
             Add("x", point[0]);
             Add("y", point[1]);
         }
+        else if (name == "for" && Command?.Fields.Any(static field => field.Name == "seconds") == true)
+        {
+            Add("seconds", value());
+        }
         else if (Command?.Fields.FirstOrDefault(field => field.Place == FieldPlace.Option && field.Name == name) is { } field)
         {
-            Add(field.Name, value());
+            Add(field.Name, field.Kind == FieldKind.Flag ? "true" : value());
         }
         else
         {
@@ -200,7 +218,19 @@ internal sealed partial class CommandLine
     {
         if (Command?.Fields.FirstOrDefault(field => field.IsRequired && !_fields.Exists(given => given.Field == field)) is { } missing)
         {
-            throw Wrong(Name, "The command " + Name + " wants its " + missing.Name);
+            throw Wrong(Name, "The command " + Name + " wants " + (missing.Name == "seconds" ? "--for" : "its " + missing.Name));
+        }
+
+        bool isTimed = _fields.Exists(static given => given.Field.Name == "seconds");
+        if (Name == "frames" && isTimed != _fields.Exists(static given => given.Field.Name == "details"))
+        {
+            throw Wrong(Name, "--details and --for go together");
+        }
+
+        // The app refuses it for frames too, but the wait for its answer would be longer than a wait can be.
+        if (isTimed && Seconds is not (>= 1 and <= 60))
+        {
+            throw Wrong(Name, "--for is from 1 to 60");
         }
 
         if (Name == "click")

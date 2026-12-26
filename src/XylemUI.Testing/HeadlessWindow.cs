@@ -50,6 +50,7 @@ public sealed class HeadlessWindow
         {
             _renderer?.Connect(app.Time, () => _core!.Frames.TargetLost(), () => _core!.Frames.TargetRecreated());
             float scale = app.Options.Scale;
+            _scheduler.RefreshInterval = app.Options.FrameInterval;
             _target = new HeadlessTarget(_renderer);
             _rasterizer = _renderer?.CreateRasterizer() ?? new HeadlessGlyphs();
             _atlas = new GlyphAtlas(_rasterizer);
@@ -61,7 +62,18 @@ public sealed class HeadlessWindow
 
             // The headless parts as the window tier (design §6.0, "Headless"): from it the core gives the tree the input method, and
             // takes that the window shows. The core gives the tree the options' settings in Connect.
-            _window = new HeadlessPlatformWindow(this, _target, _scheduler, _platform, Ime, options, scale, app.Options.Screen, active);
+            _window = new HeadlessPlatformWindow(
+                this,
+                _target,
+                _scheduler,
+                _platform,
+                Ime,
+                app.FileDialogs,
+                options,
+                scale,
+                app.Options.Screen,
+                active
+            );
             _renderer?.Resize(_window.ClientSize.Width, _window.ClientSize.Height);
 
             // The core owns the window and the atlas from Connect on, also when Connect throws (design §6.0).
@@ -383,6 +395,12 @@ public sealed class HeadlessWindow
     /// one monitor (<see cref="HeadlessOptions.Screen"/>); a window with no <see cref="WindowOptions.Position"/> opens at its corner.
     /// </summary>
     public WindowPlacement Placement => _window.Placement;
+
+    /// <summary>
+    /// Gets the messages the app had assistive technology read for the window, in order (<see cref="IAnnouncer.Announce"/>,
+    /// <see cref="WindowHandle.Announce"/>). A headless window takes them as if assistive technology listened; nothing is read.
+    /// </summary>
+    public IReadOnlyList<HeadlessAnnouncement> Announcements => _window.Announcements;
 
     /// <summary>
     /// Moves the window, or changes its size or its state, as the user does: <see cref="WindowHandle.PlacementChanged"/> is raised
