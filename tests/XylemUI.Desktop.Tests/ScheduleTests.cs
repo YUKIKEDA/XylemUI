@@ -780,7 +780,7 @@ public sealed class ScheduleTests
     ///
     /// Steps:
     /// - Show the week after. Read the nodes, the ids, the places, the texts, and the selected ones; press Tab from the box before.
-    ///   Show the first week again.
+    ///   Focus the box before, select b, and show the first week again.
     ///
     /// Expected:
     /// - c has a's node, e b's, and leave trip's, under new ids; d has a node of its own. c is 5 hours under a's place, d twice as high
@@ -793,13 +793,14 @@ public sealed class ScheduleTests
     {
         Signal<DateOnly> date = Signal.Create(Monday);
         Appointment<string> b = At("b", 10, 11, day: 1);
+        Signal<Appointment<string>?> selected = Signal.Create<Appointment<string>?>(b);
         Appointment<string>[] first = [At("a", 9, 10), b, AllDay("trip", 2, 3)];
         Appointment<string>[] after = [At("c", 14, 15, day: 7), At("d", 16, 18, day: 7), At("e", 8, 9, day: 8), AllDay("leave", 11, 12)];
         var options = new ScheduleOptions<string>
         {
             Date = date,
             FirstDayOfWeek = DayOfWeek.Monday,
-            Selected = Signal.Create<Appointment<string>?>(b),
+            Selected = selected,
         };
         await using Scene scene = await Scene.StartAsync(() => Schedule(range => range.Start < Monday.AddDays(7) ? first : after, options));
         _ = scene.App.AccessibilityTree();
@@ -826,6 +827,7 @@ public sealed class ScheduleTests
         Assert.StartsWith("leave, ", scene.Press(Key.Tab), StringComparison.Ordinal);
 
         _ = scene.App.Focus(scene.Before);
+        selected.Set(b);
         date.Set(Monday);
         _ = scene.App.PumpAndSettle();
         Assert.Equal(places, names.Select(scene.BoxOf));
