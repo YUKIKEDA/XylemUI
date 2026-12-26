@@ -557,7 +557,14 @@ public static partial class Primitive
                     NavigationViewMode mode = _mode.Get();
                     double width = mode == NavigationViewMode.Left && _open.Get() ? _options.OpenPaneLength : _options.CompactPaneLength;
                     LayoutStyle style = _tree.Nodes.GetRef(node).Layout.Style;
-                    LayoutStyle next = style with { Width = Length.Px((float)width), Hidden = mode == NavigationViewMode.LeftMinimal };
+
+                    // The least width too, so that a wide content does not press the pane below its width (Issue #2098).
+                    LayoutStyle next = style with
+                    {
+                        Width = Length.Px((float)width),
+                        MinWidth = Length.Px((float)width),
+                        Hidden = mode == NavigationViewMode.LeftMinimal,
+                    };
                     if (next != style)
                     {
                         _tree.SetStyle(node, next);
