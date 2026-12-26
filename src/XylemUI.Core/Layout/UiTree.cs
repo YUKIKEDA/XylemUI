@@ -1556,6 +1556,13 @@ internal sealed partial class UiTree
     /// <returns>Whether a list made or took out a row, or must be laid out again since its length changed.</returns>
     internal bool Materialize(int round)
     {
+        // A table's rows let go of the cells kept outside the columns' range that nothing holds any longer, before the lists' rows
+        // are made or taken out (design §3.4, "2 軸の仮想化の残り"): the focus or a KeepAlive signal changes with no layout.
+        if (round == 0 && _columns.Count > 0)
+        {
+            LetGoOfCells();
+        }
+
         if (_virtualHosts.Count == 0)
         {
             return false;
@@ -1589,6 +1596,23 @@ internal sealed partial class UiTree
 
         _hostsToRun.Clear();
         return changed;
+    }
+
+    // In one batch, so that the cells' windows change when every row has looked at its cells.
+    private void LetGoOfCells()
+    {
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            foreach (VirtualColumns columns in _columns)
+            {
+                columns.LetGoOfCells();
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
     }
 
     /// <summary>
@@ -3053,6 +3077,23 @@ internal sealed partial class UiTree
 
     /// <inheritdoc cref="UiWindow.NoteWork"/>
     internal void NoteWork() => MainWindow.NoteWork();
+
+    /// <summary>
+    /// Asks for a frame when the pointer's capture or a drag ends while a table's row keeps a cell outside the columns' range: a cell it
+    /// held goes in that frame's materialization stage (design §3.4, "2 軸の仮想化の残り"), also when the release changes nothing else.
+    /// A tree that keeps no cell asks for nothing.
+    /// </summary>
+    internal void NotePointerLetGo()
+    {
+        foreach (VirtualColumns columns in _columns)
+        {
+            if (columns.KeepsCells)
+            {
+                NoteWork();
+                return;
+            }
+        }
+    }
 
     /// <inheritdoc cref="UiWindow.ClearFrameRequest"/>
     internal void ClearFrameRequest() => MainWindow.ClearFrameRequest();
