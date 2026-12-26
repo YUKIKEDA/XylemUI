@@ -164,7 +164,11 @@ internal static class GalleryApp
             look => Text(() => LabelOf(look.Item.Get(), strings.Get())),
             item => GalleryPages.Content(nav, item.Get()),
             IconsOf,
-            new NavigationViewOptions<string, string> { FooterItems = Signal.Create<IReadOnlyList<string>>([SettingsKey]) }
+            new NavigationViewOptions<string, string>
+            {
+                FooterItems = Signal.Create<IReadOnlyList<string>>([SettingsKey]),
+                NoSelectionContent = () => GalleryPages.Results(nav),
+            }
         );
     }
 
@@ -191,8 +195,7 @@ internal static class GalleryApp
 }
 
 /// <summary>
-/// Where the Gallery is: the selected navigation item, and the search whose results show over it (WG keeps the item selected while
-/// its results page shows).
+/// Where the Gallery is: the selected navigation item, or none while the results page of a search shows (design §13.3, "検索").
 /// </summary>
 internal sealed class GalleryNavigation
 {
@@ -210,10 +213,14 @@ internal sealed class GalleryNavigation
             string? key = Selected.Get();
             if (key != last)
             {
-                // Another item takes the page from the results, and the samples of the page left take the window's theme again
+                // An item takes the page from the results, and the samples of the page left take the window's theme again
                 // (Issue #1795, proposal 4).
                 last = key;
-                Query.Set(null);
+                if (key is not null)
+                {
+                    Query.Set(null);
+                }
+
                 SamplesVariant.Set(null);
             }
 
@@ -235,7 +242,7 @@ internal sealed class GalleryNavigation
     public Signal<string?> Selected { get; } = Signal.Create<string?>(GalleryApp.HomeKey);
 
     /// <summary>
-    /// Gets the text whose results page shows; <see langword="null"/> while the selected item's page shows.
+    /// Gets the text whose results page shows; <see langword="null"/> while an item's page shows.
     /// </summary>
     public Signal<string?> Query { get; } = Signal.Create<string?>(null);
 
@@ -253,5 +260,15 @@ internal sealed class GalleryNavigation
     {
         Query.Set(null);
         Selected.Set(key);
+    }
+
+    /// <summary>
+    /// Opens the results page of a text, with no navigation item selected.
+    /// </summary>
+    /// <param name="query">The text.</param>
+    public void Search(string query)
+    {
+        Query.Set(query);
+        Selected.Set(null);
     }
 }

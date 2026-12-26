@@ -109,32 +109,32 @@ internal sealed class GallerySearchField(GalleryNavigation nav)
                 _chosen.Set(null);
             }
         });
-        return GalleryPages
-            .Localized(s =>
-                _field = Fluent.AutoComplete(
-                    _text,
-                    _chosen,
-                    hits,
-                    static row => Text(() => row.Get().Label),
-                    static hit => hit.Label,
-                    new AutoCompleteOptions<SearchHit> { Placeholder = s.SearchPlaceholder, Filter = static (_, _) => true }
-                )
-            )
-            .OnAction<TextActions.Submit>(
-                (in ActionEvent<TextActions.Submit> e) =>
+        return GalleryPages.Localized(s =>
+            _field = Fluent.AutoComplete(
+                _text,
+                _chosen,
+                hits,
+                static row => Text(() => row.Get().Label),
+                static hit => hit.Label,
+                new AutoCompleteOptions<SearchHit>
                 {
-                    // Enter with no candidate chosen opens the results page of the text (WG's SearchResultsPage). While the list
-                    // shows, the field has chosen its first candidate (design §13.1, "選んでいる候補"), so Enter still opens that one
-                    // until a field that chooses none before an arrow key moves comes (Issue #1975).
-                    string query = _text.Get().Trim();
-                    if (query.Length == 0)
-                    {
-                        e.Propagate();
-                        return;
-                    }
-
-                    nav.Query.Set(query);
+                    Placeholder = s.SearchPlaceholder,
+                    Filter = static (_, _) => true,
+                    SelectsFirst = false,
+                    OnSubmit = Submit,
                 }
-            );
+            )
+        );
+    }
+
+    // Enter with no candidate chosen opens the results page of the text (WG's SearchResultsPage), which no navigation item holds
+    // (design §13.3, "検索"); an empty text opens none.
+    private void Submit(string text)
+    {
+        string query = text.Trim();
+        if (query.Length > 0)
+        {
+            nav.Search(query);
+        }
     }
 }

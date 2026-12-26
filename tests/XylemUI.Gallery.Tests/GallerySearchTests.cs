@@ -5,7 +5,8 @@ using static XylemUI.Gallery.Tests.GalleryHeadless;
 namespace XylemUI.Gallery.Tests;
 
 // The search field of the title bar (design §13.3, "検索"; Issue #1795, proposal 3): Ctrl+F enters it, a chosen candidate opens its
-// control's page, and Enter opens the results page of the text, over the item that stays selected (WG's search).
+// control's page, and Enter with no candidate chosen opens the results page of the text, with no navigation item selected (WG's
+// search).
 public sealed class GallerySearchTests
 {
     /// <summary>
@@ -44,20 +45,20 @@ public sealed class GallerySearchTests
     }
 
     /// <summary>
-    /// Ctrl+F gives the search field the focus; Enter on the open list chooses its first candidate, which opens its control's page
-    /// (design §13.1, "The candidate list"), and Enter after Esc closed the list opens the results page of the text over the selected
-    /// item, as WG's QuerySubmitted with no chosen suggestion does (MainWindow.xaml.cs lines 507 to 524).
+    /// Ctrl+F gives the search field the focus; Enter on the open list with no candidate chosen opens the results page of the text,
+    /// with no navigation item selected, as WG's QuerySubmitted with no chosen suggestion does (MainWindow.xaml.cs lines 507 to
+    /// 524); Down then Enter chooses the first candidate, which opens its control's page (design §13.3, "検索").
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - The Gallery headless in English, on the home page, with the focus on the tile "Buttons".
     ///
     /// Steps:
-    /// - Press Ctrl+F; type "segment"; press Esc and Enter. Then press Ctrl+F, select all, type "HoldB", press Enter.
+    /// - Press Ctrl+F; type "segment"; press Enter. Then press Ctrl+F, select all, type "HoldB", press Down and Enter.
     ///
     /// Expected:
-    /// - The field has the focus after Ctrl+F; Esc and Enter show the heading "Results for "segment"", and home stays selected;
-    ///   Enter on the list selects HoldButton's page, with no results page.
+    /// - The field has the focus after Ctrl+F. Enter shows the heading "Results for "segment"", no item is selected, and no item of
+    ///   the navigation is read as selected or as the current page. Down and Enter select HoldButton's page, with no results page.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -72,17 +73,20 @@ public sealed class GallerySearchTests
         Assert.True(app.AccessibilityOf(app.FindByRole(SemanticsRole.ComboBox)[0]).IsFocused, Describe(app));
         _ = app.Keyboard.Type("segment");
         _ = app.PumpAndSettle();
-        _ = app.Keyboard.Press(Key.Escape);
         _ = app.Keyboard.Press(Key.Enter);
         _ = app.PumpAndSettle();
         Assert.Equal("segment", nav.Query.Get());
-        Assert.Equal(GalleryApp.HomeKey, nav.Selected.Get());
+        Assert.Null(nav.Selected.Get());
         Assert.NotEmpty(app.FindAll("Results for \"segment\""));
+        Assert.DoesNotContain(app.FindByRole(SemanticsRole.ListItem).Select(app.AccessibilityOf), static info =>
+            info.Current == SemanticsCurrent.Page || info.States.HasFlag(SemanticsStates.Selected)
+        );
 
         _ = app.Keyboard.Press(Key.F, KeyModifiers.Control);
         _ = app.Keyboard.Press(Key.A, KeyModifiers.Control);
         _ = app.Keyboard.Type("HoldB");
         _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Down);
         _ = app.Keyboard.Press(Key.Enter);
         _ = app.PumpAndSettle();
 
@@ -102,7 +106,8 @@ public sealed class GallerySearchTests
     /// - Press Ctrl+F; type "zzz"; press Enter; click "View all controls".
     ///
     /// Expected:
-    /// - The line "No results found for "zzz""; then the page of every control is selected and the results are gone.
+    /// - The line "No results found for "zzz"", with no item selected; then the page of every control is selected and the results
+    ///   are gone.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -117,6 +122,7 @@ public sealed class GallerySearchTests
         _ = app.Keyboard.Press(Key.Enter);
         _ = app.PumpAndSettle();
         Assert.NotEmpty(app.FindAll("No results found for \"zzz\""));
+        Assert.Null(nav.Selected.Get());
         app.Pointer.Click(app.FindByRole(SemanticsRole.Button, "View all controls")[^1]);
         _ = app.PumpAndSettle();
 

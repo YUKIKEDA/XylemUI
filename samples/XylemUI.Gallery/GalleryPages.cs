@@ -11,16 +11,12 @@ namespace Gallery;
 internal static class GalleryPages
 {
     /// <summary>
-    /// Makes the content of a navigation item: its page, or the results page while a search's results show.
+    /// Makes the content of a navigation item: its page.
     /// </summary>
     /// <param name="nav">Where the Gallery is.</param>
     /// <param name="key">The item's key.</param>
     /// <returns>The content.</returns>
-    public static Element Content(GalleryNavigation nav, string key)
-    {
-        Computed<bool> searching = Computed.Create(() => nav.Query.Get() is not null);
-        return Show(searching, () => Results(nav), () => PageOf(nav, key)).FlexGrow(1);
-    }
+    public static Element Content(GalleryNavigation nav, string key) => PageOf(nav, key).FlexGrow(1);
 
     /// <summary>
     /// Makes an element again each time the language changes: for a part that takes a fixed text, such as a button's label.
@@ -120,11 +116,16 @@ internal static class GalleryPages
         );
     }
 
-    // The heading of the text, then the tiles of the controls that match it, or a line that none does and a button to every control
-    // (WG's SearchResultsPage, without its band of the groups).
+    /// <summary>
+    /// Makes the results page of the search, which shows while no navigation item is selected: the heading of the text, then the
+    /// tiles of the controls that match it, or a line that none does and a button to every control (WG's SearchResultsPage, without
+    /// its band of the groups).
+    /// </summary>
+    /// <param name="nav">Where the Gallery is.</param>
+    /// <returns>The page.</returns>
     // 決定 (Issue #1795, question 8): Enter with no candidate chosen opens the results page. The owner's answer:
     // https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8082164568.
-    private static Element Results(GalleryNavigation nav)
+    public static Element Results(GalleryNavigation nav)
     {
         IReadOnlySignal<GalleryStrings> strings = GalleryStrings.Use();
         Computed<IReadOnlyList<GalleryPart>> parts = Computed.Create(() => GallerySearch.Parts(nav.Query.Get() ?? string.Empty, strings.Get()));
