@@ -14,7 +14,8 @@ namespace XylemUI.Platform.Windows;
 /// new choice. Qt reads it the same way (<c>qwindowssystemtrayicon.cpp</c> lines 378 to 388).</item>
 /// <item>Enter sends <c>NIN_KEYSELECT</c> twice; Space sends it once. Microsoft Learn's <c>Shell_NotifyIconW</c> does not say
 /// so; OpenJDK's note does, and it keeps the first of two that come in the same millisecond (<c>awt_TrayIcon.cpp</c> lines 418 to
-/// 429). Here the second is the one that comes within the double-click time of the first with no other choice between (提案).</item>
+/// 429). Here the second is the one that comes within the double-click time of the first with no other choice between
+/// (decided, PR #1912 comment 8088159113).</item>
 /// </list>
 /// </summary>
 internal sealed class TrayIconInput
