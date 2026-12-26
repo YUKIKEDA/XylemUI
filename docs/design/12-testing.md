@@ -453,7 +453,7 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
 
 **画面で選ぶ**
 
-- この間は、ポインタの下の部品に枠を出し、押すと選ぶ。枠のそばに、部品の名前と大きさを出す（例: `Button "Save"  96×32`。[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8096932858)）
+- この間は、ポインタの下の部品に枠を出し、押すと選ぶ。枠のそばに、部品の名前と大きさを出す（例: `Button "Save" 96×32`。[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8096932858)）
 - 選ぶのは、左ボタン、タッチ、ペンである。この間、クリックもホイールもアプリに届かず、マウスの形は矢印のままである。キーは、終わらせる物のほかはアプリに届く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8096932858)）。始めた時にアプリで続いていた押下は、取り消す（作り手の選択）
 - 道具の窓のボタンか、アプリの窓での Ctrl+Shift+C で始まる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088221387)）。このキーは、道具の窓でも効く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8096932858)）。キーが効くのは、道具の窓が開いている間だけで、アプリが同じキーに付けた動作より先に取る。閉じている間は、アプリの動作が働く
 - 1 つ選ぶと終わる。Alt を押しながら選ぶと続く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088221052)）。Esc、同じキー、同じボタンで、選ばずに終わり、前の枠に戻る（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8096932858)）
