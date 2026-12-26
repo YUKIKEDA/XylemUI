@@ -358,8 +358,9 @@ internal sealed class CandidateRows(
         Selected = index;
         if (index < 0)
         {
-            // 提案（オーナーの確認待ち）: going back to none scrolls the list to its top, as WinUI's AutoSuggestBox does
-            // (AutoSuggestBox_Partial.cpp, lines 2311 to 2333), so that the next Down selects a first candidate in view.
+            // Going back to none scrolls the list to its top, as WinUI's AutoSuggestBox does (AutoSuggestBox_Partial.cpp, lines 2311
+            // to 2333), so that the next Down selects a first candidate in view (design §13.1, "選びが外れた時のスクロール", decided in
+            // https://github.com/YUKIKEDA/XylemUI/pull/1995#issuecomment-8085998999).
             if (_scroll.OffsetValue != Vector2.Zero)
             {
                 _scroll.ScrollTo(Vector2.Zero);
