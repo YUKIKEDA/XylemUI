@@ -19,6 +19,9 @@ public sealed class VirtualColumns
     private readonly Signal<int> _widthVersion = Signal.Create(0);
     private readonly Signal<int> _measureVersion = Signal.Create(0);
     private readonly List<CellsHost> _hosts = [];
+
+    // The rows that keep a cell outside the range, which look in each frame for one that nothing holds any longer.
+    private readonly List<CellsHost> _keeping = [];
     private float[] _widths = [];
 
     // The widths' cumulative sums, a Fenwick tree from index 1, in doubles so that the changes of one width add up with no drift that
@@ -247,7 +250,42 @@ public sealed class VirtualColumns
     internal void Remove(CellsHost host)
     {
         _ = _hosts.Remove(host);
+        _ = _keeping.Remove(host);
         _measureStale = true;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether a row keeps a cell outside the range.
+    /// </summary>
+    internal bool KeepsCells => _keeping.Count > 0;
+
+    /// <summary>
+    /// Notes whether a row keeps a cell outside the range.
+    /// </summary>
+    /// <param name="host">The row's cells.</param>
+    /// <param name="keeps">Whether it keeps one.</param>
+    internal void Keeps(CellsHost host, bool keeps)
+    {
+        if (keeps)
+        {
+            _keeping.Add(host);
+        }
+        else
+        {
+            _ = _keeping.Remove(host);
+        }
+    }
+
+    /// <summary>
+    /// Lets the rows go of the cells kept outside the range that nothing holds any longer, in the materialization stage of the frame (design
+    /// §3.4, "2 軸の仮想化の残り").
+    /// </summary>
+    internal void LetGoOfCells()
+    {
+        for (int i = _keeping.Count - 1; i >= 0; i--)
+        {
+            _keeping[i].LetGoOfCells();
+        }
     }
 
     /// <summary>
