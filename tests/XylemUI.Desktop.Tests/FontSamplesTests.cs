@@ -133,22 +133,15 @@ public sealed class FontSamplesTests
     {
         public const string Family = "Scripts";
 
+        private readonly TestFontProvider _own = new();
+        private readonly TestFontProvider _fallback = new();
+
         public event Action? FontsChanged;
 
         // The characters the family's font renders, which a test changes as the OS's fonts change.
         public string Has { get; set; } = has;
 
         public void RaiseFontsChanged() => FontsChanged?.Invoke();
-
-        private readonly TestFontProvider _own = new();
-        private readonly TestFontProvider _fallback = new();
-
-        // Its fonts never change.
-        public event Action? FontsChanged
-        {
-            add { }
-            remove { }
-        }
 
         public FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request)
         {
