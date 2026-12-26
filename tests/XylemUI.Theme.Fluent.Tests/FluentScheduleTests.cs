@@ -90,6 +90,46 @@ public sealed class FluentScheduleTests
     }
 
     /// <summary>
+    /// The sample's schedule fills its window, so its hours are on the screen: they scroll and have no height of their own, and in a
+    /// column with no height they are 0 tall, which NVDA then reads without the day and the place among its appointments.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The root function of samples/Schedule in a window of 960 by 640.
+    ///
+    /// Steps:
+    /// - Settle; read the box of the schedule's scroller and that of the appointment at 9:00.
+    ///
+    /// Expected:
+    /// - The scroller is more than 400 tall and ends at the window's bottom; the appointment is within it.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Sample_ShowsItsHours()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => global::Schedule.ScheduleApp.Root(),
+            Options(Light) with
+            {
+                Width = 960,
+                Height = 640,
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        Rect hours = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.ScrollViewer))).Bounds;
+        Rect review = app.FindByRole(SemanticsRole.ListItem)
+            .Select(e => app.AccessibilityOf(e))
+            .Single(static info => info.Name!.StartsWith("Review", StringComparison.Ordinal))
+            .Bounds;
+
+        Assert.True(hours.Height > 400, $"The hours are {hours.Height} tall.");
+        Assert.Equal(640, hours.Y + hours.Height, 0.01);
+        Assert.InRange(review.Y, hours.Y, hours.Y + hours.Height - review.Height);
+    }
+
+    /// <summary>
     /// The one live region of a schedule is the heading of its bar, which has no node below it, and a change of the days reads it
     /// alone: Narrator reads every node under a live one, so a live grid was read with all it holds (Issue #1933). Without the bar
     /// nothing is live.

@@ -17,14 +17,19 @@ public static partial class Primitive
     /// that scrolls, with the appointments of a day side by side where they overlap; or the six weeks of a month, each day with the lines
     /// it has room for and a button that opens all of the day's where some are left out. A press selects an appointment, or moves the
     /// slot to a free time; the arrows move from the slot or the appointment that has the focus, and Page Up and Page Down show the
-    /// days before and after. Tab stops at one appointment and at the slot. Give it a height: the grid of the hours takes what the
-    /// heads and the all-day row leave, and the weeks of a month share it equally.
+    /// days before and after. Tab stops at one appointment and at the slot. The schedule takes the height its parent gives it: the grid
+    /// of the hours takes what the heads and the all-day row leave of it, and the weeks of a month share it equally.
     /// </summary>
     /// <remarks>
     /// Assistive technology reads the schedule as a grid named by the days shown, but a change of the days is not read out by itself:
     /// show the days in a text of its own, as a heading above the schedule, with <see cref="SemanticsLive.Polite"/>
     /// (<see cref="AccessibilityInfo.Live"/>). Give that setting to no element around the schedule: Narrator would read every
     /// appointment shown each time the days change.
+    ///
+    /// The grid of the hours scrolls, so it has no height of its own: where neither the schedule nor its parent has a height, as in a
+    /// column that is as tall as its content, the grid is 0 tall and shows no hours. Set a height, or let the schedule grow
+    /// (<see cref="ElementExtensions.FlexGrow(Element, float)"/>) in a column with a height, such as one of the window's
+    /// (<see cref="ElementExtensions.HeightFraction(Element, float)"/> of 1).
     /// </remarks>
     /// <typeparam name="TKey">The type of an appointment's key.</typeparam>
     /// <param name="appointments">Returns the appointments of the days shown, the first and the last included; those outside are left
@@ -167,6 +172,7 @@ public static partial class Primitive
         // appointments share it.
         private readonly Computed<DateFormatter> _timeFormat;
         private readonly Computed<DateFormatter> _dayFormat;
+        private readonly Computed<DateFormatter> _dateFormat;
 
         // The boxes made and what each shows, by their nodes.
         private readonly Dictionary<NodeHandle, ScheduleSegment<TKey>> _boxes = [];
@@ -202,6 +208,7 @@ public static partial class Primitive
             _fit = Computed.Create(() => _month.Get().Fit(_lines.Get()));
             _timeFormat = Computed.Create(() => DateFormatter.FromSkeleton(_locale.Get(), "jm", Use24));
             _dayFormat = Computed.Create(() => DateFormatter.FromSkeleton(_locale.Get(), "yMMMMd", use24HourFormat: false));
+            _dateFormat = Computed.Create(() => DateFormatter.FromSkeleton(_locale.Get(), "yMMMMEEEEd", use24HourFormat: false));
         }
 
         private bool Use24 => _use24?.Get() ?? false;
@@ -577,11 +584,16 @@ public static partial class Primitive
         private string TitleOf(Appointment<TKey> appointment) =>
             appointment.Title.Length > 0 ? appointment.Title : _strings.Get().ScheduleNoTitleLabel;
 
-        // The title, the times, the category, and whether it repeats (design §13.1, "予定表", "キーと a11y").
+        // The title, the times, the date where the times have none, the category, and whether it repeats (design §13.1, "予定表", "キーと a11y").
         private string NameOf(Appointment<TKey> appointment)
         {
             PrimitiveStrings strings = _strings.Get();
             string name = strings.CalendarDayLabel(TitleOf(appointment), TimesOf(appointment));
+            if (!appointment.AllDay && appointment.Start.Date == appointment.End.Date)
+            {
+                name = strings.CalendarDayLabel(name, _dateFormat.Get().Of(DateOnly.FromDateTime(appointment.Start)).ToString());
+            }
+
             if (appointment.Category is { } category)
             {
                 name = strings.CalendarDayLabel(name, category.Name);

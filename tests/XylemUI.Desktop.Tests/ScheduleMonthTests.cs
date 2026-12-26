@@ -548,7 +548,7 @@ public sealed class ScheduleMonthTests
         Assert.Equal(
             [
                 "trip, All day, January 1\u2009\u2013\u20092, 2000",
-                "line, 9:00\u2009\u2013\u200910:00\u202fAM",
+                "line, 9:00\u2009\u2013\u200910:00\u202fAM, Saturday, January 1, 2000",
                 "trip, All day, January 1\u2009\u2013\u20092, 2000",
             ],
             scene.Names(SemanticsRole.ListItem)
