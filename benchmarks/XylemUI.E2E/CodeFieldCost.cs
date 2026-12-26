@@ -17,7 +17,8 @@ namespace XylemUI.E2E;
 // - enter_: Enter there; then an untimed Control+Z.
 // - scroll3_: a scroll by 3 lines, so that 3 lines come in; scroll_page_: by 40 lines, so that all are new.
 // - paint_: the same lines drawn again.
-// - down_: the caret moved to the next line; then an untimed Up.
+// - down_: the caret walked on from the start by one line a sample, which scrolls the field once the caret is past the lines shown; over
+//   fewer than 420 lines it stops at the last.
 //
 // With --long each line has 10,000 characters: the most a line gives to assistive technology, for the most lines given around the caret.
 // *_us is the whole of a sample; *_input_us_p50 the delivery of its input; *_bytes the bytes it allocates on this thread, the median.
@@ -63,8 +64,9 @@ internal static class CodeFieldCost
             Measure(report, "scroll3", i => scene.ScrollTo(i * 3), null);
             Measure(report, "scroll_page", i => scene.ScrollTo(i * 40), null);
             Measure(report, "paint", _ => scene.Repaint(), null);
-            scene.CaretToMiddle(lines);
-            Measure(report, "down", _ => scene.Press(Key.Down), () => scene.Press(Key.Up));
+            scene.Press(Key.Home, KeyModifiers.Control);
+            scene.Settle();
+            Measure(report, "down", _ => scene.Press(Key.Down), null);
 
             void Measure(Report into, string name, Action<int> input, Action? after)
             {
@@ -193,14 +195,7 @@ internal static class CodeFieldCost
                 _accessibility.StartIfAsked();
             }
 
-            CaretToMiddle(lines);
-        }
-
-        public int UpdateNodes => _accessibility?.LastUpdateNodes ?? 0;
-
-        // By a press on the text scrolled there.
-        public void CaretToMiddle(int lines)
-        {
+            // The caret goes to the middle by a press on the text scrolled there.
             ScrollTo(lines / 2);
             Settle();
             _input.Handle(Pointer(PointerInputKind.Move, PointerButtons.None));
@@ -208,6 +203,8 @@ internal static class CodeFieldCost
             _input.Handle(Pointer(PointerInputKind.Up, PointerButtons.None));
             Settle();
         }
+
+        public int UpdateNodes => _accessibility?.LastUpdateNodes ?? 0;
 
         public void Type(string text) => _ = _input.Handle(new TextInput(text, _clock.Next()));
 
