@@ -52,7 +52,7 @@ internal sealed partial class UiTree
         Animations = new AnimationClock(this);
         Popups = new OverlayPopupHost(this);
         CachedImages = new WindowImageCache(Images, this);
-        if (DevToolsSupport.IsSupported && AppCode.RecordsNodes)
+        if (CreationPlaces.IsActive)
         {
             _places = [];
         }
@@ -1651,7 +1651,7 @@ internal sealed partial class UiTree
 
         // A slot used again would keep the freed node's edges as known (design §3.4.1).
         _overflows[handle.Index] = default;
-        if (_places is not null && DevToolsSupport.IsSupported)
+        if (_places is not null && CreationPlaces.IsActive)
         {
             KeepPlace(handle);
         }
@@ -1663,7 +1663,7 @@ internal sealed partial class UiTree
     /// Returns the line of the app's code that made a node, for the developer tools (design §12.6).
     /// </summary>
     /// <param name="node">The node, which is alive.</param>
-    /// <returns>The line, or <see langword="null"/> when XylemUI made it by itself, or the tools do not run.</returns>
+    /// <returns>The line, or <see langword="null"/> when none is known: XylemUI made it by itself, the build has no lines, or the tools do not run.</returns>
     internal ChangePlace? PlaceOf(NodeHandle node) => _places is { } places && node.Index < places.Length ? places[node.Index] : null;
 
     // By the slot alone: the node that takes a freed one writes its own place over the last.
@@ -1674,7 +1674,7 @@ internal sealed partial class UiTree
             Array.Resize(ref _places, Math.Max(_places.Length * 2, node.Index + 1));
         }
 
-        _places[node.Index] = AppCode.Here();
+        _places[node.Index] = CreationPlaces.Now;
     }
 
     /// <summary>

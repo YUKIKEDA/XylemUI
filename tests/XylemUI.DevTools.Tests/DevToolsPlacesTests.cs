@@ -2,15 +2,17 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
+using static XylemUI.Primitives.Primitive;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.DevToolsTests;
 
 // The line of the app's code that made a node (design §12.6, "部品と、作ったコードの行"): which line it is, and that it stays the node's own.
 public sealed class DevToolsPlacesTests : IDisposable
 {
-    public DevToolsPlacesTests() => AppCode.RecordsNodes = true;
+    public DevToolsPlacesTests() => CreationPlaces.SetActive(true);
 
-    public void Dispose() => AppCode.RecordsNodes = false;
+    public void Dispose() => CreationPlaces.SetActive(false);
 
     /// <summary>
     /// A node has the line of the app that made it: in the function that makes a part, that function's line, and not its caller's.
@@ -77,6 +79,61 @@ public sealed class DevToolsPlacesTests : IDisposable
     }
 
     /// <summary>
+    /// What a control of XylemUI makes has the line of the app that calls the control; a part that XylemUI makes later by itself, from a
+    /// method of its own given as a delegate, has none.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A checkbox "check" with a box "content", in a window; and what a signal shows, made by <c>Elements.Box</c> given as a delegate.
+    ///
+    /// Steps:
+    /// - Start the app; then set the signal and run the frames.
+    ///
+    /// Expected:
+    /// - The checkbox's nodes have its line, also those inside it that the app did not make. The box shown has no line.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ControlsNodes_HaveTheAppsLine_AndAMethodOfXylemUIGivenAsADelegateHasNone()
+    {
+        int line = 0;
+        var shown = Signal.Create(false);
+        var isChecked = Signal.Create(false);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(Checkbox(Box().TestId("content"), isChecked).TestId(Here("check", out line)), Show(shown, Box).TestId("shown"))
+        );
+        UiTree tree = app.Core.Tree;
+        NodeHandle check = app.Find("check").Node;
+
+        Assert.Equal(line, tree.PlaceOf(check)?.Line);
+        Assert.All(Below(tree, check), node => Assert.Equal(line, tree.PlaceOf(node)?.Line));
+
+        var before = new HashSet<NodeHandle>(Below(tree, tree.Root));
+        shown.Set(true);
+        _ = app.PumpAndSettle();
+
+        NodeHandle made = Assert.Single(Below(tree, tree.Root), node => !before.Contains(node));
+        Assert.Null(tree.PlaceOf(made));
+    }
+
+    /// <summary>
+    /// The line of the app that runs, which a written signal is shown with, is not in the code that the generator puts into the app.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A method in the namespace of the generated code, in this assembly, that asks for the line.
+    ///
+    /// Steps:
+    /// - Call it.
+    ///
+    /// Expected:
+    /// - The method of the line is this one.
+    /// </remarks>
+    [UiFact]
+    public void TheAppsLine_IsNotTheGeneratorsCode() =>
+        Assert.Equal("XylemUI.DevToolsTests.DevToolsPlacesTests.TheAppsLine_IsNotTheGeneratorsCode", Generated.AsGenerated.Ask()?.Method);
+
+    /// <summary>
     /// A node made while nothing is recorded has no line in the tree.
     /// </summary>
     /// <remarks>
@@ -93,7 +150,7 @@ public sealed class DevToolsPlacesTests : IDisposable
     [UiFact]
     public async Task Tree_WithoutTheRecording_HasNoLine()
     {
-        AppCode.RecordsNodes = false;
+        CreationPlaces.SetActive(false);
         await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(Box().TestId("a")));
 
         Assert.Empty(await PlacesAsync(app));
@@ -118,6 +175,18 @@ public sealed class DevToolsPlacesTests : IDisposable
     {
         line = here;
         return id;
+    }
+
+    private static List<NodeHandle> Below(UiTree tree, NodeHandle node)
+    {
+        List<NodeHandle> all = [];
+        for (NodeHandle child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            all.Add(child);
+            all.AddRange(Below(tree, child));
+        }
+
+        return all;
     }
 
     private static (int Line, string? Method) LineOf(JsonElement place) =>

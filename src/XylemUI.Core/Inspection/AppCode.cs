@@ -38,15 +38,9 @@ internal static class AppCode
         ("XylemUI.XylemApp", "Run"),
     ];
 
-    // The lines looked up, by the method with its parameters and the place in it. Reading the symbols of one takes some 50 µs, and the
-    // nodes of a list are made on the same few lines.
+    // The lines looked up, by the method with its parameters and the place in it. Reading the symbols of one takes some 50 µs, and a
+    // line that writes in a loop is asked for each time.
     private static readonly Dictionary<(string Method, int Offset), ChangePlace> Known = [];
-
-    /// <summary>
-    /// Gets or sets a value indicating whether the nodes of the trees made from here on keep the line that made them (<see cref="UiTree.PlaceOf"/>). The
-    /// tools set it before the app makes its first node.
-    /// </summary>
-    internal static bool RecordsNodes { get; set; }
 
     /// <summary>
     /// Returns the line of the app's code that runs, down to what began to run it. It belongs to the UI thread.
@@ -77,7 +71,8 @@ internal static class AppCode
                 continue;
             }
 
-            if (assembly.StartsWith("System.", StringComparison.Ordinal))
+            // The generator's code is in the app's assembly, around the calls it intercepts.
+            if (assembly.StartsWith("System.", StringComparison.Ordinal) || type.StartsWith("XylemUI.Generated.", StringComparison.Ordinal))
             {
                 continue;
             }

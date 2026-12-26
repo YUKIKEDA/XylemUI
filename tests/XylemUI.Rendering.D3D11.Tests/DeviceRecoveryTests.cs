@@ -497,14 +497,14 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
             using D3D11Renderer renderer = device.CreateRenderer(0, 64, 48, composed: false);
             IRenderTarget target = renderer;
             target.MeasureGpu(true);
-            _ = DrawAndRead(device, renderer, Red);
-            _ = DrawAndRead(device, renderer, Red);
+            _ = DrawAndRead(renderer, Red);
+            _ = DrawAndRead(renderer, Red);
 
             Lose(renderer, DXGI.DXGI_ERROR_DEVICE_HUNG);
             renderer.Draw(Frame(Red), Clear);
             time.Advance(TimeSpan.FromMilliseconds(350));
             Assert.False(renderer.IsLost);
-            _ = DrawAndRead(device, renderer, Red);
+            _ = DrawAndRead(renderer, Red);
             int draw = -1;
             Assert.True(SpinWait.SpinUntil(() => target.TryReadGpu(out draw, out _), TimeSpan.FromSeconds(10)));
 
@@ -540,7 +540,7 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
             using var device = new D3D11SharedDevice(useWarp: true, time);
             using D3D11Renderer renderer = device.CreateRenderer(0, 64, 48, composed: false);
             IRenderTarget target = renderer;
-            Color[] before = DrawAndRead(device, renderer, Red);
+            Color[] before = DrawAndRead(renderer, Red);
 
             DeviceLossFaults.FailNextCall();
             Assert.Null(target.ReadBack(out _, out _));
@@ -548,7 +548,7 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
             Assert.Null(target.ReadBack(out _, out _));
             time.Advance(TimeSpan.FromMilliseconds(350));
 
-            _ = DrawAndRead(device, renderer, Red);
+            _ = DrawAndRead(renderer, Red);
             Assert.Equal(before, target.ReadBack(out _, out _));
         });
 
