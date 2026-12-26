@@ -132,19 +132,28 @@ internal static class TaffyFixture
     private static NodeHandle Build(UiTree tree, XElement element)
     {
         LayoutStyle style = StyleOf(element);
+        NodeHandle node;
         if (element.Elements().Any())
         {
-            NodeHandle node = tree.CreateNode(style);
+            node = tree.CreateNode(style);
             foreach (XElement child in element.Elements())
             {
                 tree.AppendChild(node, Build(tree, child));
             }
-
-            return node;
+        }
+        else
+        {
+            string text = element.Value.Trim();
+            node = text.Length == 0 ? tree.CreateNode(style) : tree.CreateNode(style, AhemMeasure(text), AhemWidths(text));
         }
 
-        string text = element.Value.Trim();
-        return text.Length == 0 ? tree.CreateNode(style) : tree.CreateNode(style, AhemMeasure(text), AhemWidths(text));
+        OptionalSize intrinsic = ContainIntrinsicSizeOf(element);
+        if (!float.IsNaN(intrinsic.Width) || !float.IsNaN(intrinsic.Height))
+        {
+            tree.SetContainIntrinsicSize(node, intrinsic);
+        }
+
+        return node;
     }
 
     // The content widths of Ahem text, as AhemMeasure gives them under a min-content and a max-content width; they do not
@@ -277,7 +286,34 @@ internal static class TaffyFixture
             OverflowX = ParseOverflow(e.Attribute("overflow-x")?.Value),
             OverflowY = ParseOverflow(e.Attribute("overflow-y")?.Value),
             ScrollbarWidth = ParseFloat(e.Attribute("scrollbar-width")?.Value, 0),
+            Contain = ParseContain(e.Attribute("contain")?.Value),
         };
+
+    // CSS's contain: the kinds the design takes (§3.2, "containment"); the scope leaves out a fixture with another.
+    private static Containment ParseContain(string? value)
+    {
+        Containment containment = Containment.None;
+        foreach (string kind in (value ?? "none").Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            containment |= kind switch
+            {
+                "none" => Containment.None,
+                "size" => Containment.Size,
+                "inline-size" => Containment.InlineSize,
+                "layout" => Containment.Layout,
+                _ => throw new InvalidOperationException($"The containment {kind} is not read by these tests."),
+            };
+        }
+
+        return containment;
+    }
+
+    // CSS's contain-intrinsic-width and contain-intrinsic-height, in pixels; NaN for none.
+    private static OptionalSize ContainIntrinsicSizeOf(XElement e) =>
+        new(ParsePixels(e.Attribute("contain-intrinsic-width")?.Value), ParsePixels(e.Attribute("contain-intrinsic-height")?.Value));
+
+    private static float ParsePixels(string? value) =>
+        value is null ? float.NaN : float.Parse(value.AsSpan(0, value.Length - 2), System.Globalization.CultureInfo.InvariantCulture);
 
     private static GridProps GridPropsOf(XElement e) =>
         new()

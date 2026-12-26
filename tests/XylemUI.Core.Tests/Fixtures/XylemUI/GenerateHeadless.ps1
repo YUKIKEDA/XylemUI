@@ -28,13 +28,25 @@ foreach ($file in 'test_helper.js', 'test_base_style.css') {
 # One run of the headless shell opens an index page with each page in a frame of 800 x 600 (the window gentest's ChromeDriver
 # opens), reads getTestData() from each once all are loaded, and puts the results, as JSON text, in an element that --dump-dom
 # prints. Frames of file: pages may read each other only with --allow-file-access-from-files. A start of the shell per page took
-# about 20 s on a loaded PC.
+# about 20 s on a loaded PC. gentest's helper does not read contain-intrinsic-size (design §3.2, "containment"), so the reader adds
+# each element's contain-intrinsic-width and -height to the border-box, left-to-right description, which mirrors the elements.
 $reader = @'
 <script>
+function addIntrinsic(element, node) {
+  for (const [name, key] of [['containIntrinsicWidth', 'containIntrinsicWidth'], ['containIntrinsicHeight', 'containIntrinsicHeight']]) {
+    const value = element.style[name];
+    if (value && value !== 'none') node.style[key] = value;
+  }
+  Array.from(element.children).forEach((child, i) => addIntrinsic(child, node.children[i]));
+}
 addEventListener('load', () => {
   const out = {};
   for (const frame of document.querySelectorAll('iframe')) {
-    try { out[frame.dataset.name] = frame.contentWindow.getTestData(); } catch (e) { out[frame.dataset.name] = 'error: ' + e; }
+    try {
+      const data = JSON.parse(frame.contentWindow.getTestData());
+      addIntrinsic(frame.contentDocument.getElementById('test-root'), data.borderBoxLtrData);
+      out[frame.dataset.name] = JSON.stringify(data);
+    } catch (e) { out[frame.dataset.name] = 'error: ' + e; }
   }
   const p = document.createElement('pre');
   p.id = 'gentest-data';
@@ -213,6 +225,8 @@ function Write-Node($node) {
     Write-Attribute 'overflow-y' $overflowY
     if ($null -ne $overflowX -or $null -ne $overflowY) { Write-Attribute 'scrollbar-width' (Get-NumAttr $style['scrollbarWidth'] $null) }
     Write-Attribute 'contain' (Get-StrAttr $style['contain'] 'none')
+    Write-Attribute 'contain-intrinsic-width' (Get-StrAttr $style['containIntrinsicWidth'] 'none')
+    Write-Attribute 'contain-intrinsic-height' (Get-StrAttr $style['containIntrinsicHeight'] 'none')
     Write-Attribute 'text-align' (Get-StrAttr $style['textAlign'] $null)
     Write-Attribute 'align-items' (Get-StrAttr $style['alignItems'] $null)
     Write-Attribute 'align-self' (Get-StrAttr $style['alignSelf'] $null)

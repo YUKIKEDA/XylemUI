@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A min-content parent reads a size-contained child as its padding and border
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: flex; width: 300px; align-items: flex-start;">
+  <div style="display: block; width: min-content;">
+    <div style="display: block; contain: size; padding-left: 7px;">
+      <div style="display: block; width: 100px; height: 10px;"></div>
+    </div>
+    <div style="display: block; width: 20px; height: 5px;"></div>
+  </div>
+</div>
+
+</body>
+</html>

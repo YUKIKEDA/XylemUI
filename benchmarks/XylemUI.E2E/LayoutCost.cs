@@ -8,7 +8,8 @@ namespace XylemUI.E2E;
 // with the four times S6b measured: the first layout, a relayout after one leaf changes, a change inside a row of fixed size,
 // and a window width change; and since row L5 a relayout after one leaf's content changes at the same size. Three scenes of that tree: S6b's meaning (no automatic minimum: every flex item has a minimum of
 // 0), CSS's defaults (the automatic minimum measures every item's min-content size), and one that also uses percentages and
-// padding. A fourth scene, wrap, is one row that wraps 10,000 leaves (row L1b).
+// padding. A fourth scene, wrap, is one row that wraps 10,000 leaves (row L1b). A fifth, contained, is auto_min whose fixed rows
+// have size and layout containment (row L11): its fixed_row_change is auto_min's with the rows as layout boundaries.
 internal static class LayoutCost
 {
     private const int Rows = 100;
@@ -25,7 +26,7 @@ internal static class LayoutCost
         report.Number("measure_cache_bytes_per_node", Unsafe.SizeOf<MeasureCache>());
         (UiTree sized, _, _) = Build("s6b", fixedRows: false);
         report.Number("measure_cache_bytes", sized.MeasureCacheBytes);
-        foreach (string scene in new[] { "s6b", "auto_min", "percent", "wrap" })
+        foreach (string scene in new[] { "s6b", "auto_min", "percent", "wrap", "contained" })
         {
             Measure(report, scene, samples);
         }
@@ -178,6 +179,17 @@ internal static class LayoutCost
         Invalidation.Invalidate(countTree, countTarget, ChangeKind.TextContent);
         LayoutEngine.RunLayoutPass(countTree);
         report.Number($"{scene}_content_runs", runs);
+        if (scene != "wrap")
+        {
+            (UiTree fixedCount, NodeHandle fixedCountRoot, NodeHandle fixedCountTarget) = Build(scene, fixedRows: true);
+            Invalidation.NotifyWindowResized(fixedCount, fixedCountRoot, new Size(2_000, 2_000));
+            LayoutEngine.RunLayoutPass(fixedCount);
+            runs = 0;
+            fixedCount.LayoutRunHook = _ => runs++;
+            fixedCount.SetStyle(fixedCountTarget, fixedCount.Nodes.GetRef(fixedCountTarget).Layout.Style with { Width = Length.Px(20) });
+            LayoutEngine.RunLayoutPass(fixedCount);
+            report.Number($"{scene}_fixed_row_change_runs", runs);
+        }
 
         report.Series($"{scene}_first_us", first);
         report.Series($"{scene}_change_us", change);
@@ -600,6 +612,10 @@ internal static class LayoutCost
         if (fixedRows)
         {
             rowStyle = rowStyle with { Width = Length.Px(2_000), Height = Length.Px(10) };
+            if (scene == "contained")
+            {
+                rowStyle = rowStyle with { Contain = Containment.Size | Containment.Layout };
+            }
         }
 
         LayoutStyle leafStyle = scene switch

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A box with layout containment gives its parent no baseline
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: flex; width: 200px; align-items: baseline;">
+  <div style="display: block; width: 20px; padding-top: 30px;">
+    <div style="display: block; width: 10px; height: 10px;">
+      <div style="display: block; width: 10px; height: 0px;"></div>
+    </div>
+  </div>
+  <div style="display: flex; contain: layout; width: 20px; padding-top: 10px;">
+    <div style="display: block; width: 10px; height: 10px;">
+      <div style="display: block; width: 10px; height: 0px;"></div>
+    </div>
+  </div>
+  <div style="display: flex; width: 20px; padding-top: 10px;">
+    <div style="display: block; width: 10px; height: 10px;">
+      <div style="display: block; width: 10px; height: 0px;"></div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

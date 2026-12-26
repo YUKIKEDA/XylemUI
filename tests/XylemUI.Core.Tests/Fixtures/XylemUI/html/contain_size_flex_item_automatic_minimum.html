@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    Size containment takes the content out of the automatic minimum of a flex item
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: flex; width: 100px; height: 50px;">
+  <div style="display: block; flex: 1 1 0px; contain: size;">
+    <div style="display: block; width: 200px; height: 10px;"></div>
+  </div>
+  <div style="display: block; flex: 1 1 0px;">
+    <div style="display: block; width: 200px; height: 10px;"></div>
+  </div>
+</div>
+
+</body>
+</html>

@@ -101,7 +101,9 @@ internal static partial class LayoutEngine
         if (TKind.Subgrids && (props.SubgridColumns || props.SubgridRows))
         {
             subgrids = _subgrids ??= new SubgridStack();
-            int frame = subgrids.Find(tree.Nodes.GetRef(firstChild).Parent);
+
+            // No child: a grid with size containment measured as if it had no items (ComputeContained) reads no frame.
+            int frame = firstChild.IsNone ? -1 : subgrids.Find(tree.Nodes.GetRef(firstChild).Parent);
             if (frame >= 0)
             {
                 ref SubgridFrame f = ref subgrids.Frames[frame];
@@ -169,7 +171,7 @@ internal static partial class LayoutEngine
 
         // Where no child is hidden or absolutely positioned, the usual case, every child is an item and no child's style is read
         // to find them (LayoutState.OutOfFlowChildren).
-        bool anyOutOfFlow = tree.Nodes.GetRef(tree.Nodes.GetRef(firstChild).Parent).Layout.OutOfFlowChildren > 0;
+        bool anyOutOfFlow = !firstChild.IsNone && tree.Nodes.GetRef(tree.Nodes.GetRef(firstChild).Parent).Layout.OutOfFlowChildren > 0;
         int count = 0;
         for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
         {
@@ -517,7 +519,7 @@ internal static partial class LayoutEngine
                 }
             }
 
-            if (tree.Nodes.GetRef(tree.Nodes.GetRef(firstChild).Parent).Layout.OutOfFlowChildren > 0)
+            if (!firstChild.IsNone && tree.Nodes.GetRef(tree.Nodes.GetRef(firstChild).Parent).Layout.OutOfFlowChildren > 0)
             {
                 var columnLines = new GridAxisLines(columns, columnCounts, columnNames);
                 var rowLines = new GridAxisLines(rows, rowCounts, rowNames);

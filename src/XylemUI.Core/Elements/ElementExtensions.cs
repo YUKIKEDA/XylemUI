@@ -1460,6 +1460,57 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Sets the node's CSS containment (<c>contain</c>, design §3.2, "containment"). <see cref="Containment.Size"/> and
+    /// <see cref="Containment.InlineSize"/> measure the node as if it had no content on their axes, so that its parent reads none;
+    /// <see cref="Containment.Layout"/> gives the node no baseline and keeps its overflow out of the range an ancestor scrolls. A
+    /// node with both <see cref="Containment.Size"/> and <see cref="Containment.Layout"/> is a layout boundary: a change inside it
+    /// lays out the node alone.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="containment">The kinds of containment, combined; <see cref="Containment.None"/> takes them away.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="containment"/> holds a flag that is not a value of <see cref="Containment"/>.</exception>
+    [UiThreadOnly]
+    public static Element Contain(this Element element, Containment containment)
+    {
+        const Containment all = Containment.Size | Containment.InlineSize | Containment.Layout;
+        if ((containment & ~all) != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(containment), "The containment is a combination of Size, InlineSize, and Layout.");
+        }
+
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Contain == containment ? element : Write(element, tree, style with { Contain = containment });
+    }
+
+    /// <summary>
+    /// Sets the size the layout takes for the node's content on an axis that <see cref="Contain"/> contains, in place of none
+    /// (CSS's <c>contain-intrinsic-size</c>, design §3.2, "containment"): the node's automatic size there is this size plus its
+    /// padding and border. It has no effect on an axis without size containment.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="width">The content's width in logical pixels, or null for none (a content width of 0).</param>
+    /// <param name="height">The content's height in logical pixels, or null for none (a content height of 0).</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A size is negative, infinite, or NaN.</exception>
+    [UiThreadOnly]
+    public static Element ContainIntrinsicSize(this Element element, float? width, float? height)
+    {
+        if (width is { } w && !(float.IsFinite(w) && w >= 0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(width), w, "The width is a finite length of 0 or more.");
+        }
+
+        if (height is { } h && !(float.IsFinite(h) && h >= 0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(height), h, "The height is a finite length of 0 or more.");
+        }
+
+        element.TreeOrThrow().SetContainIntrinsicSize(element.Node, new OptionalSize(width ?? float.NaN, height ?? float.NaN));
+        return element;
+    }
+
+    /// <summary>
     /// Attaches a scroll state to the node: the wheel and <see cref="XylemUI.ScrollState.ScrollTo"/> write its position, and the
     /// layout its range (design §3.4.1). A state attached to another node is moved to this one.
     /// </summary>

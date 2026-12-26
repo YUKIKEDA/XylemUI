@@ -4112,6 +4112,8 @@ internal sealed partial class UiTree
             _ = focusTargets.Remove(node);
         }
 
+        ForgetContainIntrinsicSize(node);
+
         if (_a11y.Anchors.Count > 0)
         {
             _ = _a11y.Anchors.Remove(node);
