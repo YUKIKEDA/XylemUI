@@ -669,8 +669,15 @@ internal sealed class WindowCore : IDisposable
             );
             return content;
         }
-        catch (Exception exception) when (exception is not InvariantViolationException && !(KeptSignals.IsActive && HotReloadKeys.IsRebuilding))
+        catch (Exception exception) when (exception is not InvariantViolationException)
         {
+            // A rebuild takes the throw (design §2.13, "作り直しで例外が出た時"). In the catch, not in the filter: a NativeAOT publish
+            // folds the branch here and leaves out the switch's getter, which a filter keeps.
+            if (KeptSignals.IsActive && HotReloadKeys.IsRebuilding)
+            {
+                throw;
+            }
+
             return ErrorNode.Create(Tree, exception, scopeName);
         }
     }
