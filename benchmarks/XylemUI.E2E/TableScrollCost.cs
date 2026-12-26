@@ -14,7 +14,9 @@ namespace XylemUI.E2E;
 // drops them). A frame is timed in three stages: the input (the position's write), the materialization with its layout passes and
 // the batch after them, and the rest of the frame (the draw stage); with the median and the largest of each over the samples. Then
 // over 1,000 such frames: the bytes each stage allocates, the cells made, the frames whose batch after the layout asked for
-// another layout, and the frames that made no cell with the bytes they allocated (0 is the threshold: making cells allocates).
+// another layout, and the frames that made no cell with the bytes they allocated (0 is the threshold: making cells allocates). Then
+// the same over 100,000 rows and 50 columns with the first two frozen (design §3.4, "先頭の列の固定", "測ること"), as "frozen_across"
+// and "frozen_down".
 internal static class TableScrollCost
 {
     private const int Samples = 31;
@@ -23,17 +25,32 @@ internal static class TableScrollCost
     private const int Columns = 100;
     private const float Width = 400;
     private const float Height = 600;
+    private const int FrozenRows = 100_000;
+    private const int FrozenColumns = 50;
+    private const int Frozen = 2;
 
     public static int Run()
     {
         UiThread.Initialize();
         _ = Stopwatch.GetTimestamp();
         using var report = new Report("table-scroll");
-        using var scene = new TableScene();
         report.Number("rows", Rows);
         report.Number("columns", Columns);
-        scene.Write(report, "across", across: true);
-        scene.Write(report, "down", across: false);
+        report.Number("frozen_rows", FrozenRows);
+        report.Number("frozen_columns", FrozenColumns);
+        report.Number("frozen", Frozen);
+        using (var scene = new TableScene(Rows, Columns, frozen: 0))
+        {
+            scene.Write(report, "across", across: true);
+            scene.Write(report, "down", across: false);
+        }
+
+        using (var scene = new TableScene(FrozenRows, FrozenColumns, Frozen))
+        {
+            scene.Write(report, "frozen_across", across: true);
+            scene.Write(report, "frozen_down", across: false);
+        }
+
         return 0;
     }
 
@@ -56,7 +73,7 @@ internal static class TableScrollCost
         private int _step;
         private int _made;
 
-        public TableScene()
+        public TableScene(int rowCount, int columnCount, int frozen)
         {
             _tree = new UiTree(new TextContext(_fonts));
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
@@ -64,16 +81,16 @@ internal static class TableScrollCost
 
             // The window's size first, as a window lays its root out before the app's function mounts.
             _frames.Resize(new Size(Width, Height), 1);
-            IReadOnlySignal<IReadOnlyList<int>> rows = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, Rows)]);
-            IReadOnlySignal<IReadOnlyList<int>> columns = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, Columns)]);
+            IReadOnlySignal<IReadOnlyList<int>> rows = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, rowCount)]);
+            IReadOnlySignal<IReadOnlyList<int>> columns = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, columnCount)]);
             var state = new VirtualListState();
             UiTree.Current = _tree;
             try
             {
                 _scope = Scope.Create(() =>
                 {
-                    var table = new VirtualColumns(state);
-                    table.SetWidths([.. Enumerable.Repeat(100f, Columns)]);
+                    var table = new VirtualColumns(state) { FrozenCount = frozen };
+                    table.SetWidths([.. Enumerable.Repeat(100f, columnCount)]);
 
                     // A cell's key is its column, and a row's its item, so one read is the cell's color (XYLEM110).
 #pragma warning disable XYLEM110
