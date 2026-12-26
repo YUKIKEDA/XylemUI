@@ -144,7 +144,7 @@ internal sealed partial class WindowInput
     /// <returns>Whether the key was handled: a handler stopped it, Tab moved the focus, or the developer tools took it. The platform passes the others to the OS.</returns>
     public bool Handle(in KeyInput input)
     {
-        if (DevToolsSupport.IsSupported && DevToolsSupport.Host is { } tools && tools.TakesKey(input))
+        if (DevToolsSupport.IsSupported && DevToolsSupport.Host is { } tools && tools.TakesKey(_tree, input))
         {
             return true;
         }
