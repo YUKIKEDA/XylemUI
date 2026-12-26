@@ -18,11 +18,31 @@ namespace XylemUI.E2E;
 // - realign_set_ms, realign_layout_ms, realign_draw_ms: the first of those two changes, cut into the setter (the walk and the
 //   marks), the layout pass, and the frame that draws.
 //
-// "text-align start", "text-align center", or "text-align end" runs one alignment in a process of its own.
+// "text-align start", "center", "end", or "justify" runs one alignment in a process of its own.
+//
+// "text-align-body start" or "text-align-body justify" is one screen of Japanese body text (row T19): 40 paragraphs, 640 px wide.
+// A widened character stands at a fraction of a pixel, so the atlas keeps up to four images of it. In the default font, whose
+// kana have widths of their own, the characters do so at Start too; a third argument names another font, such as "Yu Gothic", whose
+// characters are all 14 px wide and stand on whole pixels at Start.
+//
+// - body_layout_ms: the first layout pass.
+// - body_first_draw_ms: the first frame, which rasterizes every glyph of the text.
+// - body_draw_us: a frame whose glyphs are all in the atlas.
+// - glyph_images, atlas_gray_pages, atlas_rgb_pages, atlas_evictions: what the first frame put in the atlas.
 internal static class TextAlignCost
 {
     private const string Word = "日本語のテキスト";
     private const int Samples = 51;
+
+    private static readonly string[] Sentences =
+    [
+        "朝の駅前では、店の人が看板を出し、通りを掃いていた。",
+        "雨が上がったので、傘を畳んで川沿いの道を歩くことにした。",
+        "「この橋は、昔もっと低かったんですよ」と、隣の人が教えてくれた。",
+        "予定の時刻まで 30 分ほどあったから、小さな喫茶店でコーヒーを頼んだ。",
+        "窓の外を、赤い自転車と白いバスがゆっくり通り過ぎていく。",
+        "友人からのメールには、写真が 3 枚と短い手紙が付いていた。",
+    ];
 
     public static int Run(string? which)
     {
@@ -30,6 +50,7 @@ internal static class TextAlignCost
         {
             "center" => TextAlignment.Center,
             "end" => TextAlignment.End,
+            "justify" => TextAlignment.Justify,
             _ => TextAlignment.Start,
         };
         UiThread.Initialize();
@@ -106,6 +127,68 @@ internal static class TextAlignCost
         report.Series("realign_draw_ms", realignDraw);
         report.Number("alignment", (int)alignment);
         report.Number("nodes", 10_101);
+        GC.KeepAlive(tree);
+        return 0;
+    }
+
+    /// <summary>One screen of Japanese body text at Start or justified: the layout, the first frame, and the atlas.</summary>
+    public static int Body(string? which, string? family)
+    {
+        TextAlignment alignment = which == "justify" ? TextAlignment.Justify : TextAlignment.Start;
+        UiThread.Initialize();
+        using var report = new Report("text-align-body");
+        using var provider = new DirectWriteFontProvider();
+        using var context = new TextContext(provider);
+        using var rasterizer = new DirectWriteGlyphRasterizer();
+        using var atlas = new GlyphAtlas(rasterizer);
+        var style = new TextStyle(FontRequest.Default with { Family = family }, 14, TextLanguage.FromTag("ja"), float.NaN);
+        var tree = new UiTree(context);
+        NodeHandle root = tree.CreateNode(new LayoutStyle { Algorithm = LayoutAlgorithm.Flex.Column });
+        int characters = 0;
+        for (int p = 0; p < 40; p++)
+        {
+            NodeHandle leaf = tree.CreateTextNode(new LayoutStyle(), style, TextStyleFields.All & ~TextStyleFields.Alignment);
+
+            // Each paragraph starts at another sentence, so that the lines do not all break at the same characters.
+            string text = string.Concat(Enumerable.Range(0, Sentences.Length).Select(i => Sentences[(i + p) % Sentences.Length]));
+            characters += text.Length;
+            tree.SetText(leaf, text);
+            tree.AppendChild(root, leaf);
+        }
+
+        tree.SetTextStyleField(root, new InheritedTextStyle { Fields = TextStyleFields.Alignment, Alignment = alignment });
+        var frames = new WindowFrames(tree, root, new NoTarget(), atlas, new HeldFrames(), Color.FromRgb(0xFFFFFF));
+        long start = Stopwatch.GetTimestamp();
+        Invalidation.NotifyWindowResized(tree, root, new Size(640, 4_000));
+        LayoutEngine.RunLayoutPass(tree);
+        report.Number("body_layout_ms", Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+
+        frames.Resize(new Size(640, 4_000), 1);
+        Invalidation.Invalidate(tree, root, ChangeKind.Color);
+        start = Stopwatch.GetTimestamp();
+        frames.RunFrame();
+        report.Number("body_first_draw_ms", Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        report.Number("glyph_images", atlas.RasterizeCount);
+        report.Number("atlas_gray_pages", atlas.GetPageCount(GlyphCoverage.Gray));
+        report.Number("atlas_rgb_pages", atlas.GetPageCount(GlyphCoverage.Rgb));
+        report.Number("atlas_evictions", atlas.EvictionCount);
+
+        var draw = new List<double>(Samples);
+        for (int i = 0; i < Samples + 5; i++)
+        {
+            Invalidation.Invalidate(tree, root, ChangeKind.Color);
+            start = Stopwatch.GetTimestamp();
+            frames.RunFrame();
+            if (i >= 5)
+            {
+                draw.Add(Stopwatch.GetElapsedTime(start).TotalMicroseconds);
+            }
+        }
+
+        report.Series("body_draw_us", draw);
+        report.Number("alignment", (int)alignment);
+        report.Text("font", family ?? "default");
+        report.Number("characters", characters);
         GC.KeepAlive(tree);
         return 0;
     }
