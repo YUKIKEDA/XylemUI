@@ -573,7 +573,14 @@ public sealed class HeadlessWindow
     {
         // The size is the logical one, given as it is: no rounding. The wrapper is the headless options' alone: the one an
         // app's assembly set for its desktop windows (WindowRoot) stays in the test process and is not read (design §13.2).
-        _core.Mount(root, _core.Tool is { } tool ? tool.Wrapper : _app.Options.RootWrapper, _app.Settings.Appearance, scopeName, _window.Size, _app.Options.Scale);
+        _core.Mount(
+            root,
+            _core.Tool is { } tool ? tool.Wrapper : _app.Options.RootWrapper,
+            _app.Settings.Appearance,
+            scopeName,
+            _window.Size,
+            _app.Options.Scale
+        );
         _core.AfterFirstFrame(() =>
         {
             _window.RootMounted();

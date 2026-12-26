@@ -1,5 +1,6 @@
 using System.Globalization;
 using XylemUI.Primitives;
+using XylemUI.Text;
 using XylemUI.Theme.Fluent;
 using static XylemUI.Elements;
 
@@ -13,13 +14,11 @@ namespace XylemUI;
 /// <param name="dispatcher">The queue of the UI thread.</param>
 /// <param name="editors">What starts the editor.</param>
 /// <param name="folder">The folder the window's place is kept in.</param>
-internal sealed class ToolScreen(
-    Func<IReadOnlyList<InspectedWindow>> windows,
-    UiDispatcher dispatcher,
-    IEditorPrograms editors,
-    string folder
-)
+internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, UiDispatcher dispatcher, IEditorPrograms editors, string folder)
 {
+    // The space at the sides of the values, as wide as the padding of a hyperlink button: the link's text starts where the others do.
+    private const float Inset = 12;
+
     /// <summary>
     /// The shortest time between two readings of the app.
     /// </summary>
@@ -256,13 +255,17 @@ internal sealed class ToolScreen(
             return;
         }
 
-        _timer ??= _time.CreateTimer(static state => ((ToolScreen)state!).Post(((ToolScreen)state).ReadAgain), this, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _timer ??= _time.CreateTimer(
+            static state => ((ToolScreen)state!).Post(((ToolScreen)state).ReadAgain),
+            this,
+            Timeout.InfiniteTimeSpan,
+            Timeout.InfiniteTimeSpan
+        );
         _ = _timer.Change(rest, Timeout.InfiniteTimeSpan);
     }
 
     // Out of what runs now, and not as work of the app.
-    private void Post(Action action) =>
-        dispatcher.PostCallback(static state => ((Action)state!)(), action, batched: false, fromTools: true);
+    private void Post(Action action) => dispatcher.PostCallback(static state => ((Action)state!)(), action, batched: false, fromTools: true);
 
     private void ReadAgain()
     {
@@ -407,7 +410,7 @@ internal sealed class ToolScreen(
                 _parts.Expanded,
                 _selection,
                 PartValues.LabelOf,
-                look => Text(() => LabelOf(look.Item.Get())).TextTrimming(TextTrimming.End)
+                look => Elements.Text(() => LabelOf(look.Item.Get())).TextTrimming(TextTrimming.End)
             )
             .Accessible(new AccessibilityInfo { Name = "Parts" })
             .TestId("parts");
@@ -427,7 +430,7 @@ internal sealed class ToolScreen(
             panes,
             static pane => pane,
             static pane => new SplitPane(Signal.Create(1d)) { Minimum = 160, Name = pane == "parts" ? "Parts" : "Values" },
-            pane => pane.Peek() == "parts" ? _tree.WidthFraction(1).HeightFraction(1) : ValuesPane(quiet)
+            pane => pane.Get() == "parts" ? _tree.WidthFraction(1).HeightFraction(1) : ValuesPane(quiet)
         );
         return Column(
                 Row(
@@ -435,17 +438,13 @@ internal sealed class ToolScreen(
                             .SearchField(_key, new SearchFieldOptions { Placeholder = "Test ID or text", OnSubmit = _ => Post(FindNext) })
                             .FlexGrow(1)
                             .TestId("search"),
-                        Text(() => _found.Get()).Foreground(quiet).TestId("found"),
+                        Elements.Text(() => _found.Get()).Foreground(quiet).TestId("found"),
                         Fluent
-                            .ToggleButton(
-                                Text("Show library parts"),
-                                _library,
-                                () =>
-                                {
-                                    _treeChanged = true;
-                                    Post(ReadAgain);
-                                }
-                            )
+                            .ToggleButton(Elements.Text("Show library parts"), _library, () =>
+                            {
+                                _treeChanged = true;
+                                Post(ReadAgain);
+                            })
                             .Disabled(Computed.Create(() => !_tellsParts.Get()))
                             .TestId("library")
                     )
@@ -468,32 +467,19 @@ internal sealed class ToolScreen(
     {
         IReadOnlySignal<bool> hasFile = Computed.Create(() => _place.Get()?.File is not null);
         IReadOnlySignal<bool> hasMessage = Computed.Create(() => _message.Get().Length > 0);
-        Element lines = Column()
-            .For(
-                _values,
-                static line => line.Path,
-                line =>
-                    Row(
-                            Text(() => line.Get().Name).Foreground(quiet).Width(140).FlexShrink(0),
-                            Text(() => line.Get().Text).FlexGrow(1).FlexShrink(1).MinWidth(0)
-                        )
-                        .Gap(8)
-                        .Padding(line.Peek().Level * 16, 2, 0, 2)
-            );
+        Element lines = Column().For(_values, static line => line.Path, line => ValueLine(line, quiet));
         return Column(
-                Text(() => _label.Get()).FontWeight(FontWeight.SemiBold).TextTrimming(TextTrimming.End).TestId("part"),
-                Show(
-                    hasFile,
-                    () =>
-                        Fluent
-                            .HyperlinkButton(Text(() => PlaceText(_place.Get())).TextTrimming(TextTrimming.Start), () => Post(OpenPlace))
-                            .AlignSelf(AlignItems.FlexStart)
-                            .TestId("place"),
-                    () => Text(() => PlaceText(_place.Get())).Foreground(quiet)
+                Elements.Text(() => _label.Get()).FontWeight(new FontWeight(600)).TextTrimming(TextTrimming.End).TestId("part"),
+                Show(hasFile, () =>
+                    Fluent
+                        .HyperlinkButton(Elements.Text(() => PlaceText(_place.Get())), () => Post(OpenPlace))
+                        .AlignSelf(AlignItems.FlexStart)
+                        .Margin(-Inset, 0, 0, 0)
+                        .TestId("place")
                 ),
-                Show(
-                    hasMessage,
-                    () => Text(() => _message.Get()).Accessible(new AccessibilityInfo { Live = SemanticsLive.Polite }).TestId("message")
+                Elements.Text(() => _place.Get()?.Method ?? "Its line in the code is not known.").Foreground(quiet).TextTrimming(TextTrimming.End),
+                Show(hasMessage, () =>
+                    Elements.Text(() => _message.Get()).Accessible(new AccessibilityInfo { Live = SemanticsLive.Polite }).TestId("message")
                 ),
                 ScrollView(Primitive.SelectionArea(lines))
                     .ScrollBars(Fluent.ScrollBarOptions())
@@ -505,14 +491,23 @@ internal sealed class ToolScreen(
                     .TestId("values")
             )
             .Gap(4)
-            .Padding(8)
+            .Padding(Inset, 8, Inset, 0)
             .WidthFraction(1)
             .HeightFraction(1);
     }
 
+    private static Element ValueLine(IReadOnlySignal<(string Path, int Level, string Name, string Text)> line, IReadOnlySignal<Color> quiet)
+    {
+        Element row = Row(
+                Elements.Text(() => line.Get().Name).Foreground(quiet).Width(140).FlexShrink(0),
+                Elements.Text(() => line.Get().Text).FlexGrow(1).FlexShrink(1).MinWidth(0)
+            )
+            .Gap(8);
+        _ = Effect.Create(() => row.Padding(line.Get().Level * 16, 2, 0, 2));
+        return row;
+    }
+
     // The file without its folders: the full path is what the editor and the clipboard get.
     private static string PlaceText(ChangePlace? place) =>
-        place is null ? "Its line in the code is not known."
-        : place.File is null ? place.Method
-        : string.Create(CultureInfo.InvariantCulture, $"{Path.GetFileName(place.File)}:{place.Line} {place.Method}");
+        place?.File is null ? string.Empty : string.Create(CultureInfo.InvariantCulture, $"{Path.GetFileName(place.File)}:{place.Line}");
 }

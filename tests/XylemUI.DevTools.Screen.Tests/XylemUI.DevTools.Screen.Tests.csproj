@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- The tools' window shows text and icons, which the build has on Windows only. -->
+    <TargetFramework>net10.0-windows10.0.22000.0</TargetFramework>
+    <RootNamespace>XylemUI.DevToolsScreenTests</RootNamespace>
+    <!-- The lines that made the parts, as a development build of an app has them, in a Release build of the tests too. -->
+    <XylemUICreationPlaces>true</XylemUICreationPlaces>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\XylemUI.DevTools\XylemUI.DevTools.csproj" />
+    <ProjectReference Include="..\..\src\XylemUI.Testing.XUnit\XylemUI.Testing.XUnit.csproj" />
+    <!-- The pictures of the window are drawn headless on WARP (design §12.3). -->
+    <ProjectReference Include="..\..\src\XylemUI.Testing.D3D11\XylemUI.Testing.D3D11.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <!-- What an app gets from the package. The icons' targets are not among them: the tools bring their own icons (IconsTests). -->
+  <Import Project="..\..\src\XylemUI.Core\XylemUI.Core.targets" />
+</Project>

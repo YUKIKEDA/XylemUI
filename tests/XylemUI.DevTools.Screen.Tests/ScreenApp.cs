@@ -1,4 +1,4 @@
-namespace XylemUI.DevToolsTests;
+namespace XylemUI.DevToolsScreenTests;
 
 // A headless app that enabled the tools, as XylemApp.Run tells them of its windows, with a folder of its own for the place of the tools'
 // window and editors that only write down what they are asked.
@@ -61,7 +61,7 @@ internal sealed class ScreenApp : IAsyncDisposable
     // Presses the key in the app's first window, and runs what it leads to.
     public void Toggle()
     {
-        App.Keyboard.Press("f12");
+        _ = App.Keyboard.Press(Key.F12);
         _ = App.PumpAndSettle();
     }
 
@@ -69,7 +69,7 @@ internal sealed class ScreenApp : IAsyncDisposable
     public string[] Rows()
     {
         var rows = new List<string>();
-        Add(Screen.Parts.Roots.Peek(), 0, rows);
+        Add(Screen.Parts.Windows, 0, rows);
         return [.. rows];
     }
 
@@ -104,7 +104,7 @@ internal sealed class ScreenApp : IAsyncDisposable
             rows.Add(new string(' ', level * 2) + PartValues.LabelOf(part));
             if (Screen.Parts.Expanded.Peek().Contains(part))
             {
-                Add(part.Children.Peek(), level + 1, rows);
+                Add(part.Rows, level + 1, rows);
             }
         }
     }

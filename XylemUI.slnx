@@ -70,6 +70,7 @@
     <Project Path="tests/XylemUI.Analyzers.Tests/XylemUI.Analyzers.Tests.csproj" />
     <Project Path="tests/XylemUI.Core.Tests/XylemUI.Core.Tests.csproj" />
     <Project Path="tests/XylemUI.Desktop.Tests/XylemUI.Desktop.Tests.csproj" />
+    <Project Path="tests/XylemUI.DevTools.Screen.Tests/XylemUI.DevTools.Screen.Tests.csproj" />
     <Project Path="tests/XylemUI.DevTools.Tests/XylemUI.DevTools.Tests.csproj" />
     <Project Path="tests/XylemUI.Generators.Tests/XylemUI.Generators.Tests.csproj" />
     <Project Path="tests/XylemUI.HotReload.Tests/XylemUI.HotReload.Tests.csproj" />

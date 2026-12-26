@@ -12,6 +12,9 @@ internal sealed class PartTree
     private readonly List<(int Window, NodeHandle Node)> _gone = [];
     private readonly Signal<IReadOnlyList<PartRow>> _roots = Signal.Create<IReadOnlyList<PartRow>>([]);
 
+    // The rows a walk put in the place of others, whose parts came under another row.
+    private readonly Dictionary<PartRow, PartRow> _moved = [];
+
     // The windows of the walk before.
     private readonly HashSet<PartRow> _known = [];
     private int _walk;
@@ -20,6 +23,11 @@ internal sealed class PartTree
     /// Gets the rows of the windows, in the order the windows opened.
     /// </summary>
     public IReadOnlySignal<IReadOnlyList<PartRow>> Roots => _roots;
+
+    /// <summary>
+    /// Gets the rows of the windows now, without following them.
+    /// </summary>
+    public IReadOnlyList<PartRow> Windows => _roots.Peek();
 
     /// <summary>
     /// Gets the keys of the open rows.
@@ -86,13 +94,19 @@ internal sealed class PartTree
 
         // A window comes open; a branch stays open while its node is there, also while its row is hidden.
         IReadOnlySet<PartRow> expanded = Expanded.Peek();
-        if (roots.Exists(root => !_known.Contains(root)) || expanded.Any(static row => !row.IsAlive))
+        if (roots.Exists(root => !_known.Contains(root)) || expanded.Any(row => !row.IsAlive || _moved.ContainsKey(row)))
         {
             Expanded.Set(
-                new HashSet<PartRow>(expanded.Where(static row => row.IsAlive).Concat(roots.Where(root => !_known.Contains(root))))
+                new HashSet<PartRow>(
+                    expanded
+                        .Where(static row => row.IsAlive)
+                        .Select(row => _moved.GetValueOrDefault(row, row))
+                        .Concat(roots.Where(root => !_known.Contains(root)))
+                )
             );
         }
 
+        _moved.Clear();
         _known.Clear();
         _known.UnionWith(roots);
     }
@@ -159,7 +173,7 @@ internal sealed class PartTree
             }
 
             index++;
-            if (Expanded.Peek().Contains(row) && Count(row.Children.Peek(), until, ref index))
+            if (Expanded.Peek().Contains(row) && Count(row.Rows, until, ref index))
             {
                 return true;
             }
@@ -183,6 +197,15 @@ internal sealed class PartTree
         {
             row = new PartRow(window, node);
             _rows.Add((window.Id, node), row);
+        }
+        else if (row.Parent != parent)
+        {
+            // Another row, and so another key: the lists of the two rows change one after the other, and the tree would meet one key in
+            // both between the two.
+            var other = new PartRow(window, node);
+            _rows[(window.Id, node)] = other;
+            _moved.Add(row, other);
+            row = other;
         }
 
         row.Walk = _walk;

@@ -29,7 +29,7 @@ internal static class EditorLauncher
         if (programs.Chosen is { } chosen)
         {
             // Windows runs a batch file by the shell, which would read the characters of the path as its own.
-            string extension = Path.GetExtension(chosen);
+            string extension = Path.GetExtension(chosen.TrimEnd(' ', '.'));
             if (extension.Equals(".cmd", StringComparison.OrdinalIgnoreCase) || extension.Equals(".bat", StringComparison.OrdinalIgnoreCase))
             {
                 return EditorPrograms.Variable + " names a batch file; it takes the editor's .exe.";

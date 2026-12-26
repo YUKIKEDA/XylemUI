@@ -8,12 +8,7 @@ namespace XylemUI;
 /// <param name="wrapper">The wrapper of the root function, in place of the theme the app chose for its windows.</param>
 /// <param name="options">The window.</param>
 /// <param name="closing">Takes the window's last place when it closes.</param>
-internal sealed class ToolWindow(
-    Func<Element> root,
-    Func<Func<Element>, Element> wrapper,
-    WindowOptions options,
-    Action<WindowPlacement> closing
-)
+internal sealed class ToolWindow(Func<Element> root, Func<Func<Element>, Element> wrapper, WindowOptions options, Action<WindowPlacement> closing)
 {
     /// <summary>
     /// Gets the root function.

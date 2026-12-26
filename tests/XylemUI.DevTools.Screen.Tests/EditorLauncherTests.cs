@@ -1,4 +1,4 @@
-namespace XylemUI.DevToolsTests;
+namespace XylemUI.DevToolsScreenTests;
 
 // Which editor opens a line, and what it is given (design §12.6, "作った場所を押した時").
 public sealed class EditorLauncherTests
@@ -85,9 +85,56 @@ public sealed class EditorLauncherTests
         Assert.Equal("XYLEMUI_DEVTOOLS_EDITOR names a batch file; it takes the editor's .exe.", EditorLauncher.Open(batch, File, 1));
         var missing = new ScreenApp.FakeEditors { Chosen = "Code.exe", HasFiles = false };
         Assert.Equal("The file is not on this machine.", EditorLauncher.Open(missing, File, 1));
-        Assert.Empty([.. batch.Started, .. missing.Started]);
+        Assert.Empty(batch.Started);
+        Assert.Empty(missing.Started);
 
         var broken = new ScreenApp.FakeEditors { Chosen = "Code.exe", Starts = false };
         Assert.Equal("The editor \"Code.exe\" did not start.", EditorLauncher.Open(broken, File, 1));
+    }
+
+    /// <summary>
+    /// The line that Windows gives a program holds each argument whole; what would end its quotation marks early is not started.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Arguments with blanks and an ampersand, with a quotation mark, and with a backslash at the end.
+    ///
+    /// Steps:
+    /// - Write the line of each.
+    ///
+    /// Expected:
+    /// - Each part in quotation marks; no line for the other two.
+    /// </remarks>
+    [Fact]
+    public void CommandLine_KeepsTheArgumentsWhole()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The line is Windows' own.");
+        Assert.Equal("\"Code.exe\" \"-g\" \"" + File + ":41\"", WindowsPrograms.CommandLineOf("Code.exe", ["-g", File + ":41"]));
+        Assert.Null(WindowsPrograms.CommandLineOf("Code.exe", ["a\" & calc.exe"]));
+        Assert.Null(WindowsPrograms.CommandLineOf("Code.exe", ["C:\\folder\\"]));
+    }
+
+    /// <summary>
+    /// The programs of the machine: this test's own is found among those that run, by its name without the extension.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The process of this test.
+    ///
+    /// Steps:
+    /// - Look for its name, and for one that nothing has.
+    ///
+    /// Expected:
+    /// - Its path is in the first answer; the second is empty.
+    /// </remarks>
+    [Fact]
+    public void Running_FindsAProgramByItsName()
+    {
+        string path = Environment.ProcessPath!;
+        var programs = new EditorPrograms();
+
+        Assert.Contains(path, programs.Running(Path.GetFileNameWithoutExtension(path)), StringComparer.OrdinalIgnoreCase);
+        Assert.Empty(programs.Running("no-program-has-this-name"));
+        Assert.False(programs.Start("no-program-has-this-name.exe", []));
     }
 }

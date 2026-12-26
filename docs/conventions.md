@@ -80,6 +80,7 @@ docs/                        設計・判断・ロードマップ・規約（本
 | `tests/Fixtures` | テストと計測が参照するライブラリ（テストのプロジェクトではない。`tests/Directory.Build.props` を取り込まない）。`XylemUI.Fixtures.Messages` は別のアセンブリのメッセージの辞書、`XylemUI.Fixtures.MessageTranslations` はその翻訳である（行 LC3）。`XylemUI.Fixtures.DevToolsPublish` は、発行した後に開発者の道具の口が開くかを答えるプログラムで、`XylemUI.DevTools.Tests` が発行して走らせる（行 DT1） |
 | `tests/XylemUI.Testing.Tests` | テスト基盤のテスト。文字を使わない木で、3 つの OS で動く |
 | `tests/XylemUI.DevTools.Tests` | 開発者の道具（アプリの側と `xylemui-devtools`）のテスト。文字を使わない木で、3 つの OS で動く。文字の検索と `XylemApp` とのつなぎは `XylemUI.Desktop.Tests` で確かめる |
+| `tests/XylemUI.DevTools.Screen.Tests` | 開発者の道具の窓（設計書 §12.6「画面」）のテスト。窓は文字とアイコンを使うので、Windows のみ。ヘッドレスのアプリで、F12、部品の木、検索、値、作った場所を確かめ、画像を WARP で描く |
 | `tests/XylemUI.Core.Tests` | Core の単体テスト。UI スレッドが要るテストは `UiThreadFixture` の上で走る |
 | `tests/XylemUI.Platform.Windows.Tests` | Win32 バックエンドのテスト。UI スレッド（`UiThreadFixture`）で実行する |
 | `tests/XylemUI.Text.Tests` | テキストのテスト。テストのフォント（`src/XylemUI.Testing/Fonts/` と `Fonts/`、OFL のサブセット）の値を fontTools で読んだ独立の基準と比べる。Unicode の適合のテスト（`Unicode/`、生成器が UCD から写す）を 1 行 1 ケースで流す。文字の葉の layout（Core の内部の `UiTree` と `LayoutEngine`、行 V1a）も、HarfBuzz で整形するのでここで確かめる。UI スレッドは `UiThreadFixture` が持つ（ネイティブのビルドが Windows だけなので、P04 / P06 まで Windows のみ） |

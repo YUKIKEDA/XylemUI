@@ -1,8 +1,8 @@
 namespace XylemUI;
 
 /// <summary>
-/// A part of an app in the tree of the tools' window (design §12.6, "画面"): the same row for the same node while the tree shows it, so
-/// that the row's selection and its open branches stay.
+/// A part of an app in the tree of the tools' window (design §12.6, "画面"): the same row for the same node while it is under
+/// the same row, so that its selection and its open branches stay.
 /// </summary>
 /// <param name="window">The window the part is in.</param>
 /// <param name="node">The part's node.</param>
@@ -29,6 +29,11 @@ internal sealed class PartRow(InspectedWindow window, NodeHandle node)
     /// Gets the rows under the part.
     /// </summary>
     public IReadOnlySignal<IReadOnlyList<PartRow>> Children => _children;
+
+    /// <summary>
+    /// Gets the rows under the part now, without following them.
+    /// </summary>
+    public IReadOnlyList<PartRow> Rows => _children.Peek();
 
     /// <summary>
     /// Gets a value indicating whether the part's node is there.

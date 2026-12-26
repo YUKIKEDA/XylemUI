@@ -356,8 +356,7 @@ public static class XylemApp
             return core;
         }
 
-        public WindowCore OpenToolWindow(ToolWindow tool) =>
-            XylemApp.OpenWindow(platform, text, tool.Root, tool.Options, show: true, tool);
+        public WindowCore OpenToolWindow(ToolWindow tool) => XylemApp.OpenWindow(platform, text, tool.Root, tool.Options, show: true, tool);
 
         public void Quit(int exitCode)
         {
