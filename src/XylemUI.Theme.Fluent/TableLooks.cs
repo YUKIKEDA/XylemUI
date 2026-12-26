@@ -35,7 +35,8 @@ internal sealed class TableLooks
 
         // The border of a data grid's cell whose value was refused (the owner's decision, Issue #1822's comment 8082076484): WCT's
         // InvalidBrush, #C50500 in the light dictionary and #FFFF00 in the default (dark) one (DataGrid.xaml lines 20 and 54); in high
-        // contrast WindowText, as proposed (WCT's high-contrast dictionary has #FFFF00, line 37).
+        // contrast WindowText, the owner's decision on PR #1937's comment 8087841034 (WCT's high-contrast dictionary has #FFFF00, line
+        // 37).
         Invalid = theme.Variant switch
         {
             ThemeVariant.HighContrast => c.ColorNeutralForeground1,
