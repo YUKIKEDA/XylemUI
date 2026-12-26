@@ -140,6 +140,69 @@ internal sealed class ActionDispatch
     }
 
     /// <summary>
+    /// Sends an action to the app's handlers alone (<c>XylemApp.OnAction</c>), in the order they were added, as the end of a route
+    /// does: for a tray icon's menu while no window is open (design §6.0.3, "トレイ", "メニュー"). The tree is one of no node: a
+    /// handler's <see cref="ActionEvent{TAction}.Target"/> and <see cref="ActionEvent{TAction}.CurrentTarget"/> are no element.
+    /// </summary>
+    /// <param name="action">The action.</param>
+    /// <returns>Whether a handler handled the action.</returns>
+    public bool DispatchToApp(IAction action)
+    {
+        if (AppCore.Current is not { } app)
+        {
+            return false;
+        }
+
+        Type type = action.GetType();
+        bool stopped = _stopped;
+        bool propagate = _propagate;
+        _stopped = false;
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            foreach (ActionHandlerEntry entry in app.Actions)
+            {
+                if (!_stopped && entry.Handles(type, action))
+                {
+                    Invoke(entry, action, default, default);
+                }
+            }
+
+            return _stopped;
+        }
+        finally
+        {
+            _stopped = stopped;
+            _propagate = propagate;
+            ReactiveRuntime.ExitBatch();
+        }
+    }
+
+    /// <summary>
+    /// Returns whether <see cref="DispatchToApp"/> would find a handler that can take the action now.
+    /// </summary>
+    /// <param name="action">The action.</param>
+    /// <returns>Whether an app's handler would take it.</returns>
+    public static bool IsAvailableToApp(IAction action)
+    {
+        if (AppCore.Current is not { } app)
+        {
+            return false;
+        }
+
+        Type type = action.GetType();
+        foreach (ActionHandlerEntry entry in app.Actions)
+        {
+            if (entry.Handles(type, action) && entry.CanHandle(action))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Returns whether a dispatch of an action of a type from a node would find a handler: an enabled node of the route has one, in
     /// either phase.
     /// </summary>

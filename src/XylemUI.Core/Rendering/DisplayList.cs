@@ -196,6 +196,12 @@ public sealed partial class DisplayList
         _brushRows = 0;
         _usedCurves = 0;
         _usedImages = 0;
+        if (_usedSurfaces > 0)
+        {
+            Array.Clear(_shapeStreams!.Surfaces, 0, _usedSurfaces);
+            _usedSurfaces = 0;
+        }
+
         _textPaintCount = 0;
         _brushedRuns = 0;
         _groupDepth = 0;
@@ -1143,8 +1149,8 @@ public sealed partial class DisplayList
     internal ReadOnlySpan<ShapeRecord> Shapes => _shapeStreams is null ? default : _shapeStreams.Records.AsSpan(0, _usedShapes);
 
     /// <summary>
-    /// Gets the rows the renderer writes for <see cref="Brushes"/>: 2 for each brush and 2 for each of its stops, counted as the
-    /// brushes are added, so that the renderer grows its buffer without walking them.
+    /// Gets the rows the renderer writes for <see cref="Brushes"/> (<see cref="GradientBrush.RowCount"/>), counted as the brushes
+    /// are added, so that the renderer grows its buffer without walking them.
     /// </summary>
     internal int BrushRowCount => _brushRows;
 
@@ -1622,7 +1628,7 @@ public sealed partial class DisplayList
         brush.ListFrame = _brushFrame;
         brush.ListIndex = _brushCount;
         streams.Brushes[_brushCount] = brush;
-        _brushRows += 2 + (2 * brush.Stops.Length);
+        _brushRows += brush.RowCount;
         return _brushCount++;
     }
 
@@ -1746,6 +1752,7 @@ public sealed partial class DisplayList
         public CurveRecord[] Curves = new CurveRecord[64];
         public TextPaint[] TextPaints = new TextPaint[16];
         public ImageRecord[] Images = new ImageRecord[16];
+        public ExternalSurface?[] Surfaces = [];
     }
 
     // The scopes pushed and not popped, innermost last: the kind of each, and the frames of the groups and of the clips and

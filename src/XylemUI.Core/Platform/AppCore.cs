@@ -17,12 +17,16 @@ internal sealed class AppCore : IDisposable
     private readonly IAppHost? _host;
     private readonly bool _quitsWithLastWindow;
     private readonly List<WindowHandle> _windows = [];
+    private readonly List<TrayIcon> _trayIcons = [];
 
     // The cores of the windows that closed inside a batch, an effect, or a frame: their OS windows go after it, or with the app.
     private readonly Queue<WindowCore> _toDestroy = new();
 
     // The developer tools' windows, which no rule of the app counts (design §12.6, "画面").
     private readonly List<WindowCore> _tools = [];
+
+    // What dispatches to the app's handlers alone, with no window open.
+    private ActionDispatch? _appDispatch;
     private Signal<int>? _actionsEpoch;
     private int _actionsEpochValue;
     private int _question;
@@ -281,6 +285,71 @@ internal sealed class AppCore : IDisposable
     }
 
     /// <summary>
+    /// Gets the app's tray icons, in the order they were added.
+    /// </summary>
+    public IReadOnlyList<TrayIcon> TrayIcons => _trayIcons;
+
+    /// <summary>
+    /// Adds an icon to the OS's notification area (design §6.0.3, "トレイ"). It stays until it is removed or the app ends.
+    /// </summary>
+    /// <param name="options">The icon's picture, tooltip, menu, and handler.</param>
+    /// <returns>The handle that changes and removes the icon.</returns>
+    /// <exception cref="InvalidOperationException">The app has ended.</exception>
+    [UiThreadOnly]
+    public TrayIcon AddTrayIcon(TrayIconOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(options.Icon);
+        ArgumentNullException.ThrowIfNull(options.ToolTip);
+        UiThread.VerifyAccess();
+        if (_host is null || ExitCode is not null || _disposed)
+        {
+            throw new InvalidOperationException("The app has ended: it adds no tray icon.");
+        }
+
+        var icon = new TrayIcon(this, options);
+        icon.Attach(_host.AddTrayIcon(icon));
+        _trayIcons.Add(icon);
+        return icon;
+    }
+
+    /// <summary>
+    /// Sends an action of a tray icon's menu through the window that was active last, from its focused node, or with no window
+    /// open, to the app's handlers alone (design §6.0.3, "トレイ", "メニュー").
+    /// </summary>
+    /// <param name="action">The action.</param>
+    /// <returns>Whether a handler handled the action.</returns>
+    [UiThreadOnly]
+    public bool Dispatch(IAction action)
+    {
+        if (Front() is { } window)
+        {
+            UiTree tree = window.Core.Tree;
+            return tree.Actions.Dispatch(Start(window), action);
+        }
+
+        return (_appDispatch ??= new ActionDispatch(new UiTree())).DispatchToApp(action);
+    }
+
+    /// <summary>
+    /// Returns whether <see cref="Dispatch"/> would find a handler that can take the action now.
+    /// </summary>
+    /// <param name="action">The action.</param>
+    /// <returns>Whether a handler would take it.</returns>
+    [UiThreadOnly]
+    public bool CanDispatch(IAction action)
+    {
+        UiThread.VerifyAccess();
+        return Front() is { } window ? window.Core.Tree.Actions.IsAvailable(Start(window), action) : ActionDispatch.IsAvailableToApp(action);
+    }
+
+    /// <summary>
+    /// Forgets a tray icon that was removed.
+    /// </summary>
+    /// <param name="icon">The icon.</param>
+    internal void Forget(TrayIcon icon) => _trayIcons.Remove(icon);
+
+    /// <summary>
     /// Asks a window whether it may close, and closes it when it may (design §6.0.1, "閉じる順と取り消し").
     /// </summary>
     /// <param name="handle">The window.</param>
@@ -381,12 +450,13 @@ internal sealed class AppCore : IDisposable
         }
     }
 
-    // Closes every window in the reverse of the order they opened, disposes the app's root, and ends the loop.
+    // Closes every window in the reverse of the order they opened, removes the tray icons, disposes the app's root, and ends the loop.
     private void End(int exitCode)
     {
         // Set first: the last window that closes ends nothing, and a handler of Closed opens none.
         ExitCode = exitCode;
         List<Exception>? errors = null;
+        RemoveTrayIcons(ref errors);
         while (_windows.Count > 0)
         {
             Try(() => CloseNow(_windows[^1]), ref errors);
@@ -475,6 +545,8 @@ internal sealed class AppCore : IDisposable
         }
 
         Try(() => Scope.Dispose(RootScope), ref errors);
+
+        RemoveTrayIcons(ref errors);
 
         // The loop can end with windows open (the host's own quit, or a start function that threw after it opened one).
         while (_windows.Count > 0)
@@ -715,6 +787,36 @@ internal sealed class AppCore : IDisposable
         }
 
         return null;
+    }
+
+    // The window that was active last, among the open ones; null when none is open.
+    private WindowHandle? Front()
+    {
+        WindowHandle? front = null;
+        foreach (WindowHandle window in _windows)
+        {
+            if (front is null || window.Core.ActivatedAt > front.Core.ActivatedAt)
+            {
+                front = window;
+            }
+        }
+
+        return front;
+    }
+
+    // Where a route of the window starts: its focused node, or its root.
+    private static NodeHandle Start(WindowHandle window)
+    {
+        NodeHandle focus = window.Core.Tree.Focus.KeyTarget;
+        return focus.IsNone ? window.Core.RootNode : focus;
+    }
+
+    private void RemoveTrayIcons(ref List<Exception>? errors)
+    {
+        while (_trayIcons.Count > 0)
+        {
+            Try(_trayIcons[^1].Remove, ref errors);
+        }
     }
 
     private void RemoveActionHandler(ActionHandlerEntry entry)

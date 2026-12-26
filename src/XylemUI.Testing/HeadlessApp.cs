@@ -24,6 +24,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     private readonly IFontProvider _fonts;
     private readonly UiDispatcher _dispatcher;
     private readonly AppCore _app;
+    private readonly List<HeadlessTrayIcon> _trayIcons = [];
     private readonly bool _trackerWasEnabled;
 
     // Every window opened, whose renderers go with the app; those that are open, in the order they opened; and the open ones in the
@@ -126,6 +127,9 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// <inheritdoc cref="HeadlessWindow.Ime"/>
     public HeadlessIme Ime => _main.Ime;
 
+    /// <inheritdoc cref="HeadlessWindow.Announcements"/>
+    public IReadOnlyList<HeadlessAnnouncement> Announcements => _main.Announcements;
+
     /// <inheritdoc cref="HeadlessWindow.Popups"/>
     [UiThreadOnly]
     public IReadOnlyList<Element> Popups => _main.Popups;
@@ -181,6 +185,11 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// Gets the windows that are open, in the order they opened: the one of <see cref="StartAsync"/> first, until it closes.
     /// </summary>
     public IReadOnlyList<HeadlessWindow> Windows => _windows;
+
+    /// <summary>
+    /// Gets the app's tray icons, in the order it added them (<c>XylemApp.AddTrayIcon</c>), until each is removed or the app ends.
+    /// </summary>
+    public IReadOnlyList<HeadlessTrayIcon> TrayIcons => _trayIcons;
 
     /// <summary>
     /// Gets the code the app ended with, which <c>XylemApp.Run</c> would return; <see langword="null"/> while it runs. An app ends when
@@ -323,6 +332,20 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// Nothing: a headless app has no loop (<see cref="ExitCode"/>).
     /// </remarks>
     void IAppHost.Quit(int exitCode) { }
+
+    /// <inheritdoc/>
+    IPlatformTrayIcon IAppHost.AddTrayIcon(TrayIcon icon)
+    {
+        var shown = new HeadlessTrayIcon(this, icon);
+        _trayIcons.Add(shown);
+        return shown;
+    }
+
+    /// <summary>
+    /// Forgets a tray icon that was removed.
+    /// </summary>
+    /// <param name="icon">The icon.</param>
+    internal void RemoveTrayIcon(HeadlessTrayIcon icon) => _trayIcons.Remove(icon);
 
     /// <inheritdoc/>
     void IAppHost.Post(Action callback) => Post(callback);
@@ -891,10 +914,14 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// <returns><see langword="true"/> when it ran something.</returns>
     internal bool DrainQueue()
     {
+        // The pictures an app gave its external surfaces are copied on another thread, which then posts to the queue: a frame run after
+        // this shows them, whatever that thread's speed (design §5.0.5, "テストの `Pump`").
         bool ran = false;
+        ExternalSurface.WaitForCopies();
         while (_dispatcher.Drain() > 0)
         {
             ran = true;
+            ExternalSurface.WaitForCopies();
         }
 
         return ran;

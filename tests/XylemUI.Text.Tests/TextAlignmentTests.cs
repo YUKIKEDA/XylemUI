@@ -546,7 +546,7 @@ public sealed class TextAlignmentTests(UiThreadFixture ui) : IDisposable
             Assert.InRange(runs[4][0].X - runs[0][0].X, (2 * N) - 1, (2 * N) + 1);
             Assert.Equal(runs[1][0].X, runs[3][0].X);
             Assert.Equal(runs[1][0].X, runs[5][0].X);
-            Assert.Throws<ArgumentOutOfRangeException>(() => layout.SetAlignment((TextAlignment)3, Direction.Ltr));
+            Assert.Throws<ArgumentOutOfRangeException>(() => layout.SetAlignment((TextAlignment)4, Direction.Ltr));
             Assert.Throws<ArgumentOutOfRangeException>(() => layout.SetAlignment(TextAlignment.Start, (Direction)2));
         });
 
@@ -558,7 +558,7 @@ public sealed class TextAlignmentTests(UiThreadFixture ui) : IDisposable
     /// - A text, mounted.
     ///
     /// Steps:
-    /// - Set the alignment 3; read the leaf's alignment.
+    /// - Set the alignment 4; read the leaf's alignment.
     ///
     /// Expected:
     /// - <see cref="ArgumentOutOfRangeException"/>; the alignment is still Start.
@@ -571,7 +571,7 @@ public sealed class TextAlignmentTests(UiThreadFixture ui) : IDisposable
             Element text = default;
             scene.Mount(() => text = Elements.Text("nn"));
 
-            Assert.Throws<ArgumentOutOfRangeException>(() => text.TextAlignment((TextAlignment)3));
+            Assert.Throws<ArgumentOutOfRangeException>(() => text.TextAlignment((TextAlignment)4));
             Assert.Equal(TextAlignment.Start, scene.Leaf(text).Alignment);
         });
 

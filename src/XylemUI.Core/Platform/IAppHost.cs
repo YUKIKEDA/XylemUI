@@ -32,6 +32,14 @@ internal interface IAppHost
     void Quit(int exitCode);
 
     /// <summary>
+    /// Shows a tray icon in the notification area (design §6.0.3, "トレイ"), with what <paramref name="icon"/> holds.
+    /// </summary>
+    /// <param name="icon">The icon.</param>
+    /// <returns>The host's icon; it shows the icon from the next time Explorer makes the taskbar when it could not now.</returns>
+    [UiThreadOnly]
+    IPlatformTrayIcon AddTrayIcon(TrayIcon icon);
+
+    /// <summary>
     /// Runs a callback on the UI thread after what runs on it now, outside a batch: a call to the OS that sends messages back to the
     /// app's windows waits there for the end of the reactive flow.
     /// </summary>

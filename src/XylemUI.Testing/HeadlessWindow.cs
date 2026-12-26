@@ -401,6 +401,12 @@ public sealed class HeadlessWindow
     public WindowPlacement Placement => _window.Placement;
 
     /// <summary>
+    /// Gets the messages the app had assistive technology read for the window, in order (<see cref="IAnnouncer.Announce"/>,
+    /// <see cref="WindowHandle.Announce"/>). A headless window takes them as if assistive technology listened; nothing is read.
+    /// </summary>
+    public IReadOnlyList<HeadlessAnnouncement> Announcements => _window.Announcements;
+
+    /// <summary>
     /// Moves the window, or changes its size or its state, as the user does: <see cref="WindowHandle.PlacementChanged"/> is raised
     /// once, as at the end of the user's operation. The position does not change where the pointer's input goes: its coordinates are
     /// the window's.
