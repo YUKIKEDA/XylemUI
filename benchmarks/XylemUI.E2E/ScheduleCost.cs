@@ -252,7 +252,7 @@ internal static class ScheduleCost
             }
         }
 
-        // The appointments of the week asked for: other keys for each week, so that none of the other week's boxes stays.
+        // The appointments of the week asked for: other keys and titles for each week, so that no appointment and no title stays.
         private Appointment<int>[] Week(DateRange range)
         {
             _made += _appointments;
@@ -261,7 +261,7 @@ internal static class ScheduleCost
             for (int i = 0; i < week.Length; i++)
             {
                 DateTime start = first.AddDays(i % 7).AddMinutes(((i / 7) % 45) * 30);
-                week[i] = new Appointment<int>((range.Start.DayNumber * 10_000) + i, $"Appointment {i}", start, start.AddHours(1));
+                week[i] = new Appointment<int>((range.Start.DayNumber * 10_000) + i, $"Appointment {i + range.Start.Day}", start, start.AddHours(1));
             }
 
             return week;
