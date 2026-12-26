@@ -50,6 +50,11 @@ internal sealed class UiWork
     }
 
     /// <summary>
+    /// Gets what the run that goes on brings; <see cref="WorkKind.None"/> for none, in a frame too.
+    /// </summary>
+    internal static WorkKind CurrentKind => _current is { _inFrame: false } work ? work._kind : WorkKind.None;
+
+    /// <summary>
     /// Gets the long runs, the oldest first: those that took longer than the refresh interval, <see cref="Kept"/> at most.
     /// </summary>
     internal IEnumerable<WorkRecord> LongRuns

@@ -357,6 +357,96 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A frame that waits for the GPU when a native view replaces the window's swap chain is not presented, as it was drawn for the
+    /// swap chain before: the window asks for a frame that draws everything again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Win32 platform app on WARP with a hidden opaque window that shows an empty box, no frame asked for, and an event that is
+    ///   not set, for the GPU's end of the frame before.
+    ///
+    /// Steps:
+    /// - Ask the window's scheduler for a present that waits for the event. Draw and present a frame with a native view with the
+    ///   renderer. Set the event.
+    ///
+    /// Expected:
+    /// - Before the frame, the present waits. After it, none waits and the present did not run; a frame is asked for, and the
+    ///   scheduler waits on the new swap chain's object.
+    /// </remarks>
+    [Fact]
+    public void PlatformWindow_DropsTheWaitingPresent_WhenTheSwapChainIsReplaced() =>
+        RunMounted(
+            (core, window, gpu) =>
+            {
+                Win32FrameScheduler frames = window.Window.Frames!;
+                nint before = window.Renderer.FrameLatencyWaitableObject;
+                int presents = 0;
+                frames.RequestPresent((nint)gpu, () => presents++);
+                Assert.True(frames.IsPresentWaiting);
+                using var view = new ColorView(red: true);
+                var list = new DisplayList();
+                list.NativeView(view, 20, 20, 40, 40);
+
+                window.Renderer.Render(list, Clear);
+                _ = SetEvent(gpu);
+
+                Assert.Equal((false, 0, true), (frames.IsPresentWaiting, presents, frames.HasPendingFrame));
+                Assert.NotEqual(before, window.Renderer.FrameLatencyWaitableObject);
+                Assert.Equal(window.Renderer.FrameLatencyWaitableObject, (nint)frames.WaitHandle);
+                core.Dispose();
+            }
+        );
+
+    /// <summary>
+    /// When the size changes while the first frame with a native view waits for the GPU, that frame is not presented; the frame of
+    /// the new size is, and it moves the window to the new swap chain.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Win32 platform app on WARP with a hidden opaque window that shows an empty box, no frame asked for, and an event that is
+    ///   not set, for the GPU's end of the frame before.
+    ///
+    /// Steps:
+    /// - Draw a frame with a native view with the renderer, and ask the window's scheduler for its present, which waits for the
+    ///   event. Wait up to 5 s for the GPU's end of the box's frame. Resize the window to 360 x 240 with <c>SetWindowPos</c>, which
+    ///   sends <c>WM_SIZE</c> before it returns. Set the event.
+    ///
+    /// Expected:
+    /// - Before the resize, the present waits. After it, none waits and that present did not run; the window presented one frame.
+    /// - The renderer has the window's new size, and the scheduler's clock is the new swap chain's object.
+    /// </remarks>
+    [Fact]
+    public void PlatformWindow_DropsTheWaitingPresentOfTheMove_WhenTheSizeChanges() =>
+        RunMounted(
+            (core, window, gpu) =>
+            {
+                Win32FrameScheduler frames = window.Window.Frames!;
+                nint before = window.Renderer.FrameLatencyWaitableObject;
+                using var view = new ColorView(red: true);
+                var list = new DisplayList();
+                list.NativeView(view, 20, 20, 40, 40);
+                window.Renderer.Draw(list, Clear);
+                int presents = 0;
+                frames.RequestPresent((nint)gpu, () => presents++);
+                Assert.True(frames.IsPresentWaiting);
+                int shown = core.Frames.PresentCount;
+
+                // The resize waits at most 100 ms for the GPU's end of the mounted frame: it has finished here.
+                Assert.Equal(WAIT.WAIT_OBJECT_0, WaitForSingleObject((HANDLE)window.Renderer.LastFrameDoneEvent, 5_000));
+
+                const uint flags = SWP.SWP_NOMOVE | SWP.SWP_NOZORDER | SWP.SWP_NOACTIVATE;
+                Assert.True(SetWindowPos(window.Window.Hwnd, HWND.NULL, 0, 0, 360, 240, flags));
+                _ = SetEvent(gpu);
+
+                Assert.Equal((false, 0, shown + 1), (frames.IsPresentWaiting, presents, core.Frames.PresentCount));
+                Assert.Equal(window.ClientSize, (window.Renderer.Width, window.Renderer.Height));
+                Assert.NotEqual(before, window.Renderer.FrameLatencyWaitableObject);
+                Assert.Equal(window.Renderer.FrameLatencyWaitableObject, (nint)frames.WaitHandle);
+                core.Dispose();
+            }
+        );
+
+    /// <summary>
     /// Frames that draw the same native view in the same place allocate nothing.
     /// </summary>
     /// <remarks>
@@ -430,6 +520,40 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
 
             Assert.Equal(Picture, renderer.ReadPixel(12, 12));
             Assert.Equal(["refused"], view.Calls);
+        });
+
+    // A core mounted with a box in a hidden window of the host's path on WARP, with no frame asked for, and an event that is not set. The
+    // test disposes the core, which closes the window, before its native view goes. A test presents once on each swap chain: the
+    // compositor may take no frame of a hidden window, and a second present may then not return (Issue #1809).
+    private void RunMounted(Action<WindowCore, Win32PlatformWindow, HANDLE> test) =>
+        ui.Invoke(() =>
+        {
+            HANDLE gpu = CreateEventW(null, BOOL.TRUE, BOOL.FALSE, null);
+            Assert.NotEqual(HANDLE.NULL, gpu);
+            try
+            {
+                using var app = new Win32PlatformApp { UseWarp = true };
+                using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+                var spec = new WindowSpec
+                {
+                    Title = "Waits",
+                    Width = 200,
+                    Height = 100,
+                };
+                var window = (Win32PlatformWindow)app.OpenWindow(core, spec);
+                core.Connect(window, new GlyphAtlas(app.CreateRasterizer, threads: 1), Clear);
+                window.Attach();
+                (int width, int height) = window.ClientSize;
+                float scale = window.ScaleFactor;
+                core.Mount(Elements.Box, null, default, "NativeViewTests", new Size(width / scale, height / scale), scale);
+                window.Window.Frames!.CancelFrame();
+                Assert.False(window.Window.Frames.HasPendingFrame);
+                test(core, window, gpu);
+            }
+            finally
+            {
+                _ = CloseHandle(gpu);
+            }
         });
 
     // A window shown without activation, at an exact client size, whose every frame is filled green.

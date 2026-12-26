@@ -136,7 +136,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
             _frames = Win32MessageLoop.AddFrameScheduler();
             Window.Frames = _frames;
             UseSwapChainClock();
-            Renderer.SwapChainReplaced = UseSwapChainClock;
+            Renderer.SwapChainReplaced = SwapChainReplaced;
 
             // The OS's input method through TSF (design §4.7); without it, the fields take WM_CHAR's committed text (§4.9).
             _textInput = TsfTextInput.TryCreate(Window);
@@ -385,6 +385,18 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     private void UseSwapChainClock() =>
         _frames?.SetFrameClock((HANDLE)Renderer.FrameLatencyWaitableObject, Renderer.TryReadLastRefresh, Renderer.RefreshRate);
 
+    // A native view moved the window to another swap chain (design §5.0.6). A frame that still waited for its present was drawn for
+    // the one before: the clock drops it, and the next frame draws everything again.
+    private void SwapChainReplaced()
+    {
+        bool waiting = Frames.IsPresentWaiting;
+        UseSwapChainClock();
+        if (waiting)
+        {
+            _core.Frames.PresentDropped();
+        }
+    }
+
     private static bool IsMicaBuild() => OperatingSystem.IsWindowsVersionAtLeast(10, 0, MicaBuild);
 
     private static unsafe bool ReadsSystemBackdrop() => SystemBackdropSupported();
@@ -428,16 +440,35 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
             return;
         }
 
-        Renderer.Resize(width, height);
-        float scale = window.ScaleFactor;
-        int presents = _core.Frames.PresentCount;
-        _core.Resize(new Size(width / scale, height / scale), scale);
-        if (_core.Frames.PresentCount != presents)
+        // The GPU is waited for before the buffers take the new size and before the new size's present, 100 ms in all from here
+        // (design §2.11, "同期のリサイズ"); a frame drawn and not presented is dropped. Past the limit the frame is not presented,
+        // and the next frame draws it again.
+        Win32FrameScheduler frames = Frames;
+        frames.BeginResize();
+        bool dropped;
+        try
         {
-            WorkKind waiting = UiWork.Pause();
-            WaitForComposition();
-            UiWork.Resume(waiting);
-            Frames.TakeOwedSignals();
+            _ = frames.WaitForGpuInResize(Renderer.LastFrameDoneEvent);
+            Renderer.Resize(width, height);
+            float scale = window.ScaleFactor;
+            int presents = _core.Frames.PresentCount;
+            _core.Resize(new Size(width / scale, height / scale), scale);
+            if (_core.Frames.PresentCount != presents)
+            {
+                WorkKind waiting = UiWork.Pause();
+                WaitForComposition();
+                UiWork.Resume(waiting);
+                frames.TakeOwedSignals();
+            }
+        }
+        finally
+        {
+            dropped = frames.EndResize();
+        }
+
+        if (dropped)
+        {
+            _core.Frames.PresentDropped();
         }
     }
 
