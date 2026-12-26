@@ -15,7 +15,8 @@
 //   startup-check [runs]       in one run, the desktop image with the marker against the frame statistics (the outside check)
 //   frames [frames] [--warp]   CPU stages, GPU time, present latency, intervals, missed frames of the scene
 //                              (--gray draws its text in grayscale instead of the window's ClearType, row T2; --shapes draws each
-//                              rectangle rounded, with a gradient, a border, and a shadow, row R4a; --curves draws each as a
+//                              rectangle rounded, with a gradient, a border, and a shadow, row R4a, and with --cross-fade
+//                              a gradient halfway to one of another kind, row AN2; --curves draws each as a
 //                              dashed line, an ellipse, and an arc, and 1,000 glyphs with a gradient, row R4b; --groups puts
 //                              them in 100 groups of opacity 0.8, 50 of them layers or as many as --layers N, row R4c;
 //                              --scopes cards|rect|rounded|rotated|nested|nested-heavy|zoom|zoom-still puts them in clips
@@ -63,8 +64,10 @@
 //   event-latency [samples] [--presentmon <exe>]   a posted message to the present call and to the display (the stand-in for input latency)
 //   resize-text [passes]       relayout of 10,101 text leaves after a window resize, cache hits and misses
 //   resize-long-text [lines] [passes]  no window: one text of N lines (10,000 by default) broken again at a new width at each pass
-//   text-align [start|center|end]  no window: resize-text's tree with the root column's alignment: the first layout, the
+//   text-align [start|center|end|justify]  no window: resize-text's tree with the root column's alignment: the first layout, the
 //                              resizes, the draw stage, and a change of the alignment (row T18, TextAlignCost.cs)
+//   text-align-body [start|justify] [font]  no window: one screen of Japanese body text: the layout, the first frame, and the glyph
+//                              images it puts in the atlas (row T19, TextAlignCost.cs)
 //   text-trim [none|end|end2|start|middle]  no window: resize-text's tree with the root column's trimming: the first layout, the
 //                              resizes, the draw stage, and a row moved with trimmed states on the rows (row T17, TextTrimCost.cs)
 //   text-buffer N [string|rope [chunk]]  no window: a character typed into a text of N characters held by a string or by a
@@ -84,6 +87,9 @@
 //   locale-wrap                no window: 10, 100, and 1,000 text rows each wrapped in Localization.Provide with a signal of
 //                              its own, against one shared signal: the locale effects and heap they keep after they are
 //                              disposed, over 5 builds, and a change of one row's and of every row's locale (Issue #1345)
+//   a11y-hide-show             no window: the accessibility update of a frame that hides or shows a box of 1 button, 100
+//                              buttons, a heading with a side object and a relation, or a text field, with the tree made:
+//                              its time and bytes (Issue #1279, HiddenNodeCost.cs)
 //   layout [samples]           the four layout times of 10,101 nodes in three scenes (design §3.2, row L1a)
 //   layout-loop scene kind N   one of them (kind change, fixed_row, content, or width; scene absolute: its change; scenes grid, subgrid, subgrid_flat, the same with _2500, and subgrid_depthN: change or width) repeated N times on one tree, for a profile
 //   glyph-refused [requests]   a request refused at the atlas's page limit, against a cached one
@@ -93,6 +99,8 @@
 //   input                      delivering a pointer move through routes of depth 1 and 50, and one that changes the hover (row V1c)
 //   group-draw                 the draw stage of 1,000 leaves 1 and 10 below a state group's mark, plain, with a group look, and
 //                              with the mark hovered, with no window (row P02d5)
+//   group-show                 one hover change of a row of 1,000 whose button its group's look shows, with the accessibility
+//                              tree made, and its control with a group look of a color, with no window (row G1)
 //   image-upload [runs]        an image's upload with its mipmaps, by size: the CPU time of the draw that uploads it and the
 //                              time until the GPU has done its frame (row IM1)
 //   image-decode <file> [runs] one image file decoded at its size and at the widths 1,024, 400, and 100 (row IM1, 1b-2)
@@ -143,6 +151,9 @@
 //   calendar [--a11y-tree]     a calendar of one day over the todo sample, without a look and in the Fluent one: the frames of an arrow
 //                              inside the month, of an arrow over its end, and of Page Down and Page Up, in stages, with their
 //                              bytes; with --a11y-tree, with the accessibility tree alone (row B12, CalendarCost.cs)
+//   schedule [--appointments N] [--a11y-tree]  a week of N appointments (500), without a look and in the Fluent one: the frames that
+//                              make it, show the week after or before, and scroll the hours, in stages, with their bytes; with
+//                              --a11y-tree, with the accessibility tree alone (row SC2, ScheduleCost.cs)
 //   datetimefield              a segmented date and time field over the todo sample: the frames of its arrows, a digit, and Enter,
 //                              in stages, with their bytes (row B12, DateTimeFieldCost.cs)
 //   rollingpicker [--a11y-tree]  a date picker and a time picker over the todo sample, without a look and in the Fluent one: the frames that open and close their
@@ -338,6 +349,7 @@
 //   startup-draw [runs]        the start with no window: launch to the first frame drawn in a texture on the hardware, and the
 //                              first frame with a clip after it (StartupDraw.cs)
 //   startup-draw-child         the child of startup-draw
+//   paint-gpu [frames]         no window: the GPU time of large fills that do not move, on the hardware (PaintGpu.cs)
 //   startup-child [--idle]     the child of startup and idle
 //   app [--static] [--period ms]  the scene as an app, animated (at most one frame per period) or drawn once, for `external`;
 //                              the space key switches its marker's color (for `input-latency`); --tree draws it from a UI tree with
@@ -427,6 +439,7 @@ int RunFrames(bool wmSize)
             warp: args.Contains("--warp"),
             gray: args.Contains("--gray"),
             shapes: args.Contains("--shapes"),
+            crossFade: args.Contains("--cross-fade"),
             curves: args.Contains("--curves"),
             groups: args.Contains("--groups"),
             layers: Option("--layers", 50),
@@ -474,6 +487,7 @@ return SceneErrors.Finish(
         "startup-child" => Startup.Child(idle: args.Contains("--idle"), gray: args.Contains("--gray"), scopes: Scopes()),
         "startup-draw" => StartupDraw.Launch(Number(1, 10)),
         "startup-draw-child" => StartupDraw.Child(),
+        "paint-gpu" => PaintGpu.Run(Number(1, 300)),
         "idle" => Startup.Idle(Number(1, 3), gray: args.Contains("--gray")),
         "startup-check" => Startup.Check(Number(1, 5)),
         "frames" when Option("--windows", 0) is int windows and > 0 => StaThread.Run(() =>
@@ -490,6 +504,7 @@ return SceneErrors.Finish(
         "image-play" => ImagePlay.Run(args[1], Number(2, 10), args.Contains("--warp")),
         "input" => InputCost.Run(),
         "group-draw" => StateGroupDrawCost.Run(),
+        "group-show" => GroupShowCost.Run(),
         "move-content" => MoveContent.Run(),
         "touchpad" => TouchpadCost.Run(),
         "lists" => ListCost.Run(testIds: args.Contains("--test-ids")),
@@ -497,6 +512,7 @@ return SceneErrors.Finish(
         "context" => ContextCost.Run(),
         "theme-follow" => ThemeFollowCost.Run(),
         "locale-wrap" => LocaleWrapCost.Run(),
+        "a11y-hide-show" => HiddenNodeCost.Run(),
         "a11y" => A11yCost.Run(
             Number(1, 1_000),
             accessKit: args.Contains("--accesskit"),
@@ -529,6 +545,7 @@ return SceneErrors.Finish(
         : args.Length > 2 && args[1] == "--opens" ? DatePickerCost.Profile(Number(2, 2_000))
         : DatePickerCost.Run(),
         "calendar" => CalendarCost.Run(a11yTree: args.Contains("--a11y-tree")),
+        "schedule" => ScheduleCost.Run(Option("--appointments", 500), a11yTree: args.Contains("--a11y-tree")),
         "datetimefield" => DateTimeFieldCost.Run(),
         "rollingpicker" => RollingPickerCost.Run(a11yTree: args.Contains("--a11y-tree")),
         "button-make" => ButtonMakeCost.Run(),
@@ -610,6 +627,7 @@ return SceneErrors.Finish(
         "resize-long-text" => CoreCosts.ResizeLongText(Number(1, 10_000), Number(2, 51)),
         "text-style" => TextStyleCost.Run(Number(1, 21)),
         "text-align" => TextAlignCost.Run(args.Length > 1 ? args[1] : null),
+        "text-align-body" => TextAlignCost.Body(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-trim" => TextTrimCost.Run(args.Length > 1 ? args[1] : null),
         "text-style-buttons" => TextStyleCost.Buttons(Number(1, 1_000), Number(2, 21)),
         "layout" => LayoutCost.Run(Number(1, 15)),

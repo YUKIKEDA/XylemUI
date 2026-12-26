@@ -17,6 +17,9 @@ namespace XylemUI.Platform.Windows;
 /// </remarks>
 internal sealed unsafe class Win32SessionWindow : IDisposable
 {
+    /// <summary>The message the tray icons' callbacks come as (<c>uCallbackMessage</c>, design §6.0.3, "トレイ").</summary>
+    public const uint TrayMessage = WM.WM_APP + 1;
+
     private const string ClassName = "XylemUI.Session";
 
     [ThreadStatic]
@@ -29,15 +32,14 @@ internal sealed unsafe class Win32SessionWindow : IDisposable
     /// calling thread, which is the UI thread.
     /// </summary>
     /// <param name="sessionEnd">What gives the app's answer to the session's end; it may give <see langword="null"/>, which lets the
-    /// session end and closes nothing.</param>
+    /// session end and closes nothing. <see langword="null"/> for a window that serves the tray only.</param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the class could not be registered or
     /// the window could not be made.</exception>
     [UiThreadOnly]
-    public Win32SessionWindow(Func<ISessionEnd?> sessionEnd)
+    public Win32SessionWindow(Func<ISessionEnd?>? sessionEnd = null)
     {
-        ArgumentNullException.ThrowIfNull(sessionEnd);
         UiThread.VerifyAccess();
-        _answer = new Win32SessionAnswer(sessionEnd, TimeProvider.System, Win32SessionAnswer.Win32Reasons.Instance);
+        _answer = new Win32SessionAnswer(sessionEnd ?? (static () => null), TimeProvider.System, Win32SessionAnswer.Win32Reasons.Instance);
         HINSTANCE instance = GetModuleHandleW(null);
         fixed (char* name = ClassName)
         {
@@ -67,11 +69,39 @@ internal sealed unsafe class Win32SessionWindow : IDisposable
             throw new InvalidOperationException($"CreateWindowExW failed for the session window (error {Marshal.GetLastSystemError()}).");
         }
 
+        fixed (char* name = "TaskbarCreated")
+        {
+            TaskbarCreatedMessage = RegisterWindowMessageW(name);
+        }
+
+        // Explorer runs at medium integrity; an app run as administrator lets its message through, as Avalonia does
+        // (src/Windows/Avalonia.Win32/TrayIconImpl.cs lines 32 to 37).
+        _ = ChangeWindowMessageFilterEx(Hwnd, TaskbarCreatedMessage, MSGFLT_ALLOW, null);
         _current = this;
     }
 
+    /// <summary>Gets the window that the UI thread's loop runs with, or <see langword="null"/> outside the loop.</summary>
+    public static Win32SessionWindow? Current => _current;
+
     /// <summary>Gets the window's handle.</summary>
     public HWND Hwnd { get; private set; }
+
+    /// <summary>Gets the message <c>TaskbarCreated</c> comes as (<c>RegisterWindowMessageW</c>).</summary>
+    public uint TaskbarCreatedMessage { get; }
+
+    /// <summary>
+    /// Gets or sets what <c>TaskbarCreated</c> calls: Explorer made the taskbar again, or on Windows 10 the primary monitor's DPI
+    /// changed, and every tray icon is to be added again (Microsoft Learn, "The Taskbar").
+    /// </summary>
+    public Action? TaskbarCreated { get; set; }
+
+    /// <summary>
+    /// Gets or sets what a tray icon's callback calls, with version 4's parts: the icon's ID (the high word of <c>lParam</c>), the
+    /// event (its low word: <c>NIN_SELECT</c>, <c>NIN_KEYSELECT</c>, <c>WM_CONTEXTMENU</c>, and the mouse messages), and the
+    /// point in screen coordinates (<c>wParam</c>), which is the icon's top-left corner when the keyboard opened the menu
+    /// (Microsoft Learn, <c>NOTIFYICONDATAW</c>).
+    /// </summary>
+    public Action<ushort, uint, int, int>? TrayCallback { get; set; }
 
     /// <summary>
     /// Answers <c>WM_QUERYENDSESSION</c> and handles <c>WM_ENDSESSION</c> for a window of the UI thread, the app's or this one; does
@@ -139,9 +169,29 @@ internal sealed unsafe class Win32SessionWindow : IDisposable
         bool timed = UiWork.Begin(WorkKind.Window);
         try
         {
-            if (_current is { } window && window.Hwnd == hwnd && HandleMessage(message, wParam, lParam, out LRESULT result))
+            if (_current is { } window && window.Hwnd == hwnd)
             {
-                return result;
+                if (HandleMessage(message, wParam, lParam, out LRESULT result))
+                {
+                    return result;
+                }
+
+                if (message == TrayMessage)
+                {
+                    window.TrayCallback?.Invoke(
+                        (ushort)((nuint)lParam >> 16),
+                        (uint)((nuint)lParam & 0xFFFF),
+                        (short)((nuint)wParam & 0xFFFF),
+                        (short)(((nuint)wParam >> 16) & 0xFFFF)
+                    );
+                    return 0;
+                }
+
+                if (message == window.TaskbarCreatedMessage && message != 0)
+                {
+                    window.TaskbarCreated?.Invoke();
+                    return 0;
+                }
             }
         }
         catch (Exception exception)

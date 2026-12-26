@@ -2722,10 +2722,16 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         {
             GradientBrush brush = brushes[b];
             _brushStarts[b] = row;
+            if (brush.Mix is { } mix)
+            {
+                row = WriteMix(destination, row, mix);
+                continue;
+            }
+
             ReadOnlySpan<GradientStop> stops = brush.Stops;
             bool oklab = brush.ColorSpace == GradientColorSpace.Oklab;
             destination[row++] = new Vector4((float)brush.Kind, oklab ? 1 : 0, stops.Length, brush.Angle * (MathF.PI / 180));
-            destination[row++] = new Vector4(brush.Center.X, brush.Center.Y, brush.Radius, 0);
+            destination[row++] = new Vector4(brush.Center.X, brush.Center.Y, brush.Radius, 1);
             foreach (GradientStop stop in stops)
             {
                 destination[row++] = GradientColors.Premultiplied(stop.Color, oklab);
@@ -2734,6 +2740,38 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         _brushRows.Unmap(_context);
+    }
+
+    // A transition's picture (design §2.14, "グラデーションの混ぜ方"): its gradients one after another, each as a brush's rows with its
+    // share in place of 1. Each but the last has 3 added to its kind, for the shader to go on (QuadShaders.hlsl, PaintColor).
+    private static int WriteMix(Span<Vector4> destination, int row, GradientMix mix)
+    {
+        int last = row;
+        Vector4 header = default;
+        foreach (GradientLayer? layer in mix.Layers)
+        {
+            if (layer is not { Weight: > 0 })
+            {
+                continue;
+            }
+
+            last = row;
+            ReadOnlySpan<GradientRow> stops = layer.Rows;
+            float oklab = layer.ColorSpace == GradientColorSpace.Oklab ? 1 : 0;
+            header = new Vector4((float)layer.Kind, oklab, stops.Length, layer.Angle * (MathF.PI / 180));
+            destination[row++] = header with { X = header.X + 3 };
+            destination[row++] = new Vector4(layer.Center.X, layer.Center.Y, layer.Radius, layer.Weight);
+            foreach (ref readonly GradientRow stop in stops)
+            {
+                destination[row++] = stop.Color;
+                destination[row++] = new Vector4(stop.Offset, 0, 0, 0);
+            }
+        }
+
+        // The shares add up to 1, so a picture has at least one gradient. The buffer is only written, never read.
+        Debug.Assert(last < row, "A transition's picture has no gradient.");
+        destination[last] = header;
+        return row;
     }
 
     // The draw of the instance at `start`: the last one when its pixel shader (and, for a composite, its layer) is the same, else

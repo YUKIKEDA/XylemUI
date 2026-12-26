@@ -20,6 +20,9 @@ internal sealed class FontChanges : IDisposable
 
     // The windows of the UI thread that draw with these text tools, and how many of them have yet to draw after the last change.
     private readonly List<WindowFrames> _windows = [];
+
+    // The number of changes so far, which what lists the fonts reads (the font picker's families and samples, design §4.5).
+    private readonly Signal<int> _changes = Signal.Create(0);
     private int _waiting;
 
     /// <summary>
@@ -39,6 +42,17 @@ internal sealed class FontChanges : IDisposable
     /// Gets the number of windows that have yet to draw a frame after the last change before the fonts it retired are closed.
     /// </summary>
     internal int Waiting => _waiting;
+
+    /// <summary>
+    /// Gets the number of changes the provider has raised: a computation that lists the fonts reads it, so that it lists them again
+    /// after a change, also while it is shown (the font picker, design §4.5, "OS のフォントの変化").
+    /// </summary>
+    internal IReadOnlySignal<int> Changes => _changes;
+
+    /// <summary>
+    /// Gets the number of changes the provider has raised, without following it.
+    /// </summary>
+    internal int Count => _changes.Peek();
 
     /// <summary>
     /// Counts a window that draws with the text tools, from when it is connected until it closes.
@@ -79,6 +93,7 @@ internal sealed class FontChanges : IDisposable
     {
         FontGeneration.NoteSystemChange();
         AppFonts.MeasureAllAgain();
+        _changes.Set(_changes.Peek() + 1);
 
         // A change during the wait for the last waits again: the fonts it retired join the ones before.
         _waiting = 0;
