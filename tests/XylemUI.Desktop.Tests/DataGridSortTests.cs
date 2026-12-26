@@ -426,7 +426,7 @@ public sealed class DataGridSortTests
         {
             for (NodeHandle at = _headers[column].Node; ; at = App.Tree.Nodes.GetRef(at).Parent)
             {
-                if (App.AccessibilityOf(new Element(App.Tree, at)).Role == SemanticsRole.ColumnHeader)
+                if (App.AccessibilityTree().Find(at) is { Role: SemanticsRole.ColumnHeader })
                 {
                     return new Element(App.Tree, at);
                 }
@@ -442,7 +442,7 @@ public sealed class DataGridSortTests
         {
             for (NodeHandle at = _markers[row].Node; ; at = App.Tree.Nodes.GetRef(at).Parent)
             {
-                if (App.AccessibilityOf(new Element(App.Tree, at)).Role == SemanticsRole.Row)
+                if (App.AccessibilityTree().Find(at) is { Role: SemanticsRole.Row })
                 {
                     return at;
                 }

@@ -1,4 +1,3 @@
-using System.Numerics;
 using XylemUI.Primitives;
 
 namespace XylemUI.Theme.Fluent;
@@ -279,13 +278,15 @@ public static partial class Fluent
         // 1625 to 1642 and 1742 to 1803; the owner's decision in Issue #1095's comment 7994914944); the focus ring with the
         // corners 4; the grip's line of 1 at the end while it is dragged (GX lines 29 to 56, GR line 9). A header that cannot sort does
         // not change while hovered or pressed (TableViewColumnHeader.cpp lines 301 to 315). A sorted column's arrow, Arrow Sort Up
-        // Lines of 16 in the header's text color at the end, 4 after the content, turned upside down while the rows fall
+        // Lines of 16 in the header's text color at the end, 4 after the content, and its mirror, Arrow Sort Down Lines, while the rows fall
         // (SortIndicator.xaml lines 21 to 60, TableView.xaml lines 244 to 251, TableViewFallbackMetrics.h line 12).
         private Element HeaderCell(TableHeaderLook look)
         {
             // The header row's line below is always drawn, and its pixel comes out of the header's height and padding below.
             float padding = Metrics.Padding;
-            Element arrow = Primitive.Icon(FluentIcons.ArrowSortUpLines16Regular, 16).Margin(4, 0, 0, 0).HitTestVisible(false);
+            Element up = Primitive.Icon(FluentIcons.ArrowSortUpLines16Regular, 16).HitTestVisible(false);
+            Element down = Primitive.Icon(FluentIcons.ArrowSortDownLines16Regular, 16).HitTestVisible(false);
+            Element arrow = Elements.Row(up, down).Margin(4, 0, 0, 0);
             Element content = Elements
                 .Row(look.Content, Elements.Box().FlexGrow(1), arrow)
                 .AlignItems(AlignItems.Center)
@@ -300,8 +301,8 @@ public static partial class Fluent
             _ = Effect.Create(() =>
             {
                 SortDirection? direction = sort.Get();
-                _ = ThemeLayout.Show(arrow, direction.HasValue);
-                _ = arrow.Transform(Matrix3x2.CreateScale(1, direction == SortDirection.Descending ? -1 : 1));
+                _ = ThemeLayout.Show(up, direction == SortDirection.Ascending);
+                _ = ThemeLayout.Show(down, direction == SortDirection.Descending);
             });
             IReadOnlySignal<bool> isLast = look.IsLast;
             IReadOnlySignal<bool> meets = look.MeetsEnd;

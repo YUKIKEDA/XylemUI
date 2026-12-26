@@ -233,6 +233,7 @@ public sealed class PrimitiveStringsArbTests
         "scheduleWeekLabel",
         "scheduleWorkWeekLabel",
         "scheduleDaysLabel",
+        "clearSortLabel",
     ];
 
     /// <summary>

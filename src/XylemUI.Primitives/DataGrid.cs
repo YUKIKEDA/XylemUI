@@ -522,7 +522,7 @@ public static partial class Primitive
             _order.Toggle(columnKey, extend);
         }
 
-        // The column menu's "並べ替えを解除" (design §13.1, "並べ替えの順"): an editing cell commits first, as for a sort.
+        // The column menu's "並べ替えを解除" (design §13.1, "並べ替えの順"; the owner's decision on Issue #2024's comment 8092679472): an editing cell commits first, as for a sort.
         private bool ClearSortBy(TColumnKey columnKey) => End(commit: true) && _order.Clear(columnKey);
 
         // A column the current cell is at that leaves the columns (the app hides it, design §13.1, "列を隠す") ends its editing first:
@@ -1328,7 +1328,7 @@ public static partial class Primitive
         where TColumnKey : notnull
     {
         private readonly ListSignal<T, TKey> _source;
-        private T[] _buffer = [];
+        private readonly List<(int Start, int Removed, T[] Items)> _pending = [];
         private bool _sorted;
 
         public ShownRows(
@@ -1364,6 +1364,8 @@ public static partial class Primitive
 
         void IListSpliceListener.Inserted(int start, int count) { }
 
+        // A list signal cannot be written while another of its type is (ListSignal.BeginWrite), so a splice of the app's list is
+        // kept here and made on the shown list by Follow, which the same change runs before the effects that read the rows.
         void IListSpliceListener.Spliced(int start, int removed, int inserted)
         {
             if (_sorted)
@@ -1371,24 +1373,22 @@ public static partial class Primitive
                 return;
             }
 
-            if (_buffer.Length < inserted)
-            {
-                _buffer = new T[Math.Max(inserted, _buffer.Length * 2)];
-            }
-
+            var items = new T[inserted];
             ListSignal<T, TKey>.Reader reader = inserted > 0 ? _source.From(start) : default;
             for (int i = 0; i < inserted; i++)
             {
-                _ = reader.Next(out _buffer[i]);
+                _ = reader.Next(out items[i]);
             }
 
-            Rows.Splice(start, removed, _buffer.AsSpan(0, inserted));
-            Array.Clear(_buffer, 0, inserted);
+            _pending.Add((start, removed, items));
         }
 
-        // The sorted rows replace the shown ones; and once, the app's order when the rows stop being sorted.
+        // The sorted rows replace the shown ones, and once the app's order when the rows stop being sorted; while they are not sorted, the
+        // splices of the app's list are made on the shown one.
         private void Follow()
         {
+            // The app's list itself, as the rows in its order are the same list after a splice, which tells Rows' readers nothing.
+            _ = _source.Get();
             IReadOnlyList<T> rows = Order.Rows.Get();
             bool sorted = Order.Sorts;
             if (sorted || _sorted)
@@ -1396,6 +1396,15 @@ public static partial class Primitive
                 T[] list = rows as T[] ?? [.. rows];
                 Rows.Set(list);
             }
+            else
+            {
+                foreach ((int start, int removed, T[] items) in _pending)
+                {
+                    Rows.Splice(start, removed, items);
+                }
+            }
+
+            _pending.Clear();
 
             _sorted = sorted;
         }
