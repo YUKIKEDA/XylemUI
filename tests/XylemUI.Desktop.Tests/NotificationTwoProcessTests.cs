@@ -27,7 +27,7 @@ public sealed class NotificationTwoProcessTests
     /// Steps:
     /// - Write the keys for the fixture. Start process A and wait until it is ready; then process B.
     /// - Press twice, "1" and "2", as the notification platform does: <c>CoCreateInstance(CLSCTX_LOCAL_SERVER)</c> of the app's
-    ///   CLSID and <c>Activate</c>. Wait for each press to arrive.
+    ///   CLSID and <c>Activate</c> with the app's ID. Wait for each press to arrive.
     /// - Quit the process that took "2" and wait for it to end; press "3". Quit the other; remove the keys; press "4". Write which
     ///   process took each press to the test's output and to the run's summary.
     ///
@@ -59,14 +59,14 @@ public sealed class NotificationTwoProcessTests
             using Process b = Start(appId, "B", lines);
             Assert.Equal("ready B", Next(lines, "B's start"));
 
-            string tookFirst = PressAndRead(clsid, "1", lines);
-            string tookSecond = PressAndRead(clsid, "2", lines);
+            string tookFirst = PressAndRead(appId, clsid, "1", lines);
+            string tookSecond = PressAndRead(appId, clsid, "2", lines);
             bool secondToA = tookSecond == "activated A 2";
             await QuitAsync(secondToA ? a : b);
-            string tookThird = PressAndRead(clsid, "3", lines);
+            string tookThird = PressAndRead(appId, clsid, "3", lines);
             await QuitAsync(secondToA ? b : a);
             Assert.True(NotificationRegistration.User.Remove(appId), "The keys were not removed.");
-            int fourth = Press(clsid, "4");
+            int fourth = Press(appId, clsid, "4");
             string report =
                 $"Two processes of one app: \"1\" went to {Taker(tookFirst)}, \"2\" to {Taker(tookSecond)}, \"3\" to {Taker(tookThird)} after {Taker(tookSecond)} quit; "
                 + $"with none left and no keys, CoCreateInstance gave 0x{fourth:X8}.";
@@ -90,9 +90,9 @@ public sealed class NotificationTwoProcessTests
     }
 
     // A press that must return S_OK, and the line of the process that took it.
-    private static string PressAndRead(Guid clsid, string arguments, BlockingCollection<string> lines)
+    private static string PressAndRead(string appId, Guid clsid, string arguments, BlockingCollection<string> lines)
     {
-        int result = Press(clsid, arguments);
+        int result = Press(appId, clsid, arguments);
         Assert.True(result == S.S_OK, $"The press \"{arguments}\" gave 0x{result:X8}.");
         return Next(lines, $"the press \"{arguments}\"");
     }
@@ -155,8 +155,9 @@ public sealed class NotificationTwoProcessTests
     }
 
     // A press as the notification platform makes it, from a thread of its own in the multithreaded apartment: the class object
-    // of the CLSID from COM's table of running servers, and its Activate.
-    private static unsafe int Press(Guid clsid, string arguments)
+    // of the CLSID from COM's table of running servers, and its Activate with the app's ID and an empty array of inputs. The
+    // proxy refuses a null ID or array (RPC_X_NULL_REF_POINTER, 0x800706F4, CI's run of ade72122).
+    private static unsafe int Press(string appId, Guid clsid, string arguments)
     {
         int result = 0;
         var thread = new Thread(() =>
@@ -170,9 +171,13 @@ public sealed class NotificationTwoProcessTests
                 result = CoCreateInstance(&id, null, (uint)CLSCTX.CLSCTX_LOCAL_SERVER, &iid, (void**)&callback);
                 if (result >= 0)
                 {
-                    fixed (char* text = arguments)
+                    NOTIFICATION_USER_INPUT_DATA none = default;
+                    fixed (char* name = appId)
                     {
-                        result = callback->Activate(null, text, null, 0);
+                        fixed (char* text = arguments)
+                        {
+                            result = callback->Activate(name, text, &none, 0);
+                        }
                     }
 
                     _ = callback->Release();
