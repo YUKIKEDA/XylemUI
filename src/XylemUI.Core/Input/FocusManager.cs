@@ -85,6 +85,9 @@ internal sealed class FocusManager
     /// </summary>
     internal Action? KeyCaptureChanged { get; set; }
 
+    // The node that had the focus when the window last stopped being active; none when no node had it, or before the first time.
+    private NodeHandle _leftWithWindow;
+
     // The client of the text input attached to the tree's platform: the focused node's (design §4.7).
     private ITextInputClient? _attached;
 
@@ -899,6 +902,8 @@ internal sealed class FocusManager
     /// Sets whether the window is active (design §7, "The window's activation"): when it stops being active, the focused node gets a
     /// focus-out and loses its focus states but is kept; when it is active again, the node kept takes them back with a focus-in. A
     /// node kept that is removed, hidden, or made not focusable meanwhile empties the focus then (<see cref="Lose"/>), with no event.
+    /// The focus-in says whether the focus comes back to the node it left (<see cref="FocusEvent.IsWindowReturn"/>): one that another
+    /// node took while the window was not active enters that node now.
     /// </summary>
     /// <param name="active">Whether the window is active.</param>
     public void SetActive(bool active)
@@ -916,6 +921,7 @@ internal sealed class FocusManager
             NodeHandle focused = Focused;
             if (!active)
             {
+                _leftWithWindow = focused;
                 EndKeyCapture(KeyCaptureEnd.FocusLost);
                 if (Tree.Nodes.IsAlive(focused))
                 {
@@ -927,7 +933,7 @@ internal sealed class FocusManager
             {
                 // A node that stops being able to take the focus loses it at once (Lose), active or not, so the node kept can.
                 SetStates(focused, on: true, keepWithin: default);
-                Send(FocusEventKind.FocusIn, focused);
+                Send(FocusEventKind.FocusIn, focused, windowReturn: focused == _leftWithWindow);
             }
 
             // A node focused by a handler as the window stops being active is kept, as one focused while it is not active is.
@@ -1393,7 +1399,7 @@ internal sealed class FocusManager
 
     // Routes a focus event from a node: the capture phase from the root down, then the bubble phase back up, until a handler stops
     // it. Moves of the focus asked for meanwhile wait (design §7, "Focus events", as the window's rehit, PR #327's review).
-    private void Send(FocusEventKind kind, NodeHandle target)
+    private void Send(FocusEventKind kind, NodeHandle target, bool windowReturn = false)
     {
         int start = _routeCount;
         bool stopped = _stopped;
@@ -1415,12 +1421,12 @@ internal sealed class FocusManager
             int end = _routeCount;
             for (int i = end - 1; i >= start && !_stopped; i--)
             {
-                Invoke(kind, EventPhase.Capture, target, _route[i]);
+                Invoke(kind, EventPhase.Capture, target, _route[i], windowReturn);
             }
 
             for (int i = start; i < end && !_stopped; i++)
             {
-                Invoke(kind, EventPhase.Bubble, target, _route[i]);
+                Invoke(kind, EventPhase.Bubble, target, _route[i], windowReturn);
             }
         }
         finally
@@ -1433,7 +1439,7 @@ internal sealed class FocusManager
 
     // Calls the focus handlers of one node for the kind and phase, in the scope each was added in; an exception goes to
     // ErrorReporting, and the next handler is called (as the pointer's).
-    private void Invoke(FocusEventKind kind, EventPhase phase, NodeHandle target, NodeHandle node)
+    private void Invoke(FocusEventKind kind, EventPhase phase, NodeHandle target, NodeHandle node, bool windowReturn)
     {
         // A disabled node's handlers and its descendants' are not called (design §7, "Disabled").
         if (!Tree.Nodes.IsAlive(node))
@@ -1460,7 +1466,7 @@ internal sealed class FocusManager
                 continue;
             }
 
-            var e = new FocusEvent(this, kind, target, node);
+            var e = new FocusEvent(this, kind, target, node, windowReturn);
             try
             {
                 entry.Handler(in e);

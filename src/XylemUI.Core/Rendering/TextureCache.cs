@@ -248,6 +248,14 @@ internal sealed class TextureCache
     }
 
     /// <summary>
+    /// Returns whether an image waits for its upload, with its pixels: a renderer made again after a loss of its device uploads it
+    /// with the next draw, so it is not decoded again (design §5.0.2, "Core との契約").
+    /// </summary>
+    /// <param name="image">The image.</param>
+    /// <returns>Whether it is queued for an upload.</returns>
+    public bool IsUploadQueued(ImageHandle image) => IsAlive(image) && _slots[image.Index].UploadQueued && _slots[image.Index].Pixels is not null;
+
+    /// <summary>
     /// Returns whether a handle points to an image of the cache.
     /// </summary>
     /// <param name="image">The handle.</param>

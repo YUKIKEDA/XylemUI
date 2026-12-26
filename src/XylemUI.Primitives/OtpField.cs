@@ -273,10 +273,10 @@ public static partial class Primitive
         }
 
         // The focus coming selects from the last slot's place to the end (input-otp's input.tsx lines 313 to 322), over the selection
-        // of all the field makes.
+        // of all the field makes. The window becoming active again keeps the selection, as the field does.
         private void FocusIn(in FocusEvent e)
         {
-            if (e.TargetNode != _node)
+            if (e.TargetNode != _node || e.IsWindowReturn)
             {
                 return;
             }
