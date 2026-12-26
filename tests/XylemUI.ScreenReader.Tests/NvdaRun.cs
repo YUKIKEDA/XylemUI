@@ -167,6 +167,9 @@ internal static partial class NvdaRun
         }
         finally
         {
+            // The spike keeps the whole log: the runner is no person's machine.
+            Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
+            File.Copy(log, kept + ".whole", overwrite: true);
             Directory.Delete(config, recursive: true);
         }
     }

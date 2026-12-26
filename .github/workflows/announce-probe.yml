@@ -1,0 +1,55 @@
+# A probe, not to be merged (Issue #1768, row AX5): which forms of an announcement NVDA reads. Nothing but the probe's test runs.
+name: Announce probe
+on:
+  push:
+    branches: [spike/1768-announce]
+permissions:
+  contents: read
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: ./.github/actions/caches
+        id: caches
+        with:
+          screen-reader: "true"
+      - if: steps.caches.outputs.vendor-hit != 'true'
+        run: ./vendor/build.ps1
+      - run: ./tests/XylemUI.ScreenReader.Tests/get-nvda.ps1
+      - run: dotnet build tests/XylemUI.ScreenReader.Tests -c Release
+      - name: Probe
+        env:
+          XYLEM_NVDA_TESTS: "1"
+        run: |
+          $exe = Get-ChildItem tests/XylemUI.ScreenReader.Tests/bin/Release -Recurse -Filter XylemUI.ScreenReader.Tests.exe | Select-Object -First 1
+          & $exe.FullName -class XylemUI.ScreenReader.Tests.AnnounceProbeTests -showliveoutput
+      - name: What NVDA took
+        if: always()
+        run: |
+          Get-Content samples/AnnounceProbe/bin/Release/net10.0-windows10.0.22000.0/probe.log -ErrorAction Ignore
+          foreach ($log in Get-ChildItem tests/XylemUI.ScreenReader.Tests/bin/Release -Recurse -Filter *.whole) {
+            "== $($log.Name)"
+            Select-String -Path $log.FullName -Pattern 'handleNotificationEvent|HandleNotificationEvent|LiveRegionChanged|^Speaking|^Input|Windows version' | ForEach-Object { $_.Line.Substring(0, [Math]::Min(260, $_.Line.Length)) }
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: announce-probe-${{ matrix.run }}
+          path: tests/XylemUI.ScreenReader.Tests/bin/**/NvdaLogs
+          retention-days: 14
