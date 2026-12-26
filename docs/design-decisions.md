@@ -4020,6 +4020,8 @@ Rejected:
   - 放した物を「更新」に渡した時、何もせずに捨てる（絵が更新されないだけなので、作者が間違いに気づきにくい。https://github.com/YUKIKEDA/XylemUI/pull/1792#issuecomment-8013756036 ）
   - 画面の倍率を、窓の倍率を読む別の口で渡す（Avalonia の `TopLevel.RenderScaling`、Flutter の `devicePixelRatio`。絵の大きさと倍率が別々に届き、描くスレッドが読む口も別に要る。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8014649243 ）
   - 描くテストで、写しの終わりをテストのコードが待つ（待つコードが各テストに要り、忘れると、絵が出るかどうかが回によって変わる。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8014651253 ）
+  - 止め忘れた `FrameCallback` を、作った画面が閉じた時にエラーで知らせる（Flutter 3.50.4 の `Ticker` の形、`packages/flutter/lib/src/widgets/ticker_provider.dart` 360〜374 行目。https://github.com/YUKIKEDA/XylemUI/pull/1872#issuecomment-8019830270 ）
+  - 動いている `FrameCallback` の `Start` をエラーにする（Flutter 3.50.4 の `packages/flutter/lib/src/scheduler/ticker.dart` 185〜196 行目。https://github.com/YUKIKEDA/XylemUI/pull/1872#issuecomment-8019830791 ）
 
 ---
 

@@ -432,9 +432,10 @@ internal sealed partial class ShapingResult
     /// <summary>
     /// Returns the content widths of the text: the least, the widest piece between two break opportunities (a soft hyphen counting
     /// its hyphen); the most, the widest line between hard line breaks. Spaces at a piece's or a line's end do not count, as CSS does
-    /// not count the spaces that wrap at a line's end.
+    /// not count the spaces that wrap at a line's end. Each width is one that both Pass1 and Pass2 fit, so a text laid out at either
+    /// keeps its pieces or its lines whole (Issue #2019).
     /// </summary>
-    /// <param name="shaper">The shaper, of this thread, for the width of a hyphen.</param>
+    /// <param name="shaper">The shaper, of this thread, for the width of a hyphen and the ends shaped again.</param>
     /// <returns>The least and the most content width, in logical pixels.</returns>
     public (float Min, float Max) IntrinsicWidths(TextShaper shaper)
     {
@@ -446,11 +447,11 @@ internal sealed partial class ShapingResult
         {
             LineBreakOpportunity opportunity = _breaks[k];
             bool hyphen = !opportunity.Mandatory && EndsWithSoftHyphen(opportunity.Position);
-            min = MathF.Max(min, TrimmedWidth(piece, opportunity.Position) + (hyphen ? HyphenWidth(opportunity.Position - 1, shaper) : 0));
+            min = MathF.Max(min, LaidWidth(new LineSpan(piece, opportunity.Position, hyphen, opportunity.Mandatory, false), shaper));
             piece = opportunity.Position;
             if (opportunity.Mandatory)
             {
-                max = MathF.Max(max, TrimmedWidth(line, opportunity.Position));
+                max = MathF.Max(max, LaidWidth(new LineSpan(line, opportunity.Position, false, true, false), shaper));
                 line = opportunity.Position;
             }
         }
@@ -458,8 +459,20 @@ internal sealed partial class ShapingResult
         return (min, max);
     }
 
-    // One line's glyphs: the head and the tail shaped again where needed, the rest as shaped once. Returns its widths.
-    private (float Width, float WithSpaces) LayLine(in LineSpan line, TextShaper shaper, LineLayoutResult result)
+    // The width that both passes fit a line of the span in: Pass1's difference of the running sums (and its soft hyphen), and
+    // Pass2's width where it shapes the line's ends again, which loses the kerning across them. A content width of Pass1's alone
+    // can be narrower than the line laid out at it, which Lay then cuts inside the piece; one of Pass2's alone can be narrower
+    // than Pass1's, which Wrap then cuts (Issue #2019).
+    private float LaidWidth(in LineSpan line, TextShaper shaper)
+    {
+        float width = TrimmedWidth(line.Start, line.End) + (line.Hyphenated ? HyphenWidth(line.End - 1, shaper) : 0);
+        bool again = line.Hyphenated || (line.Start > 0 && IsUnsafe(line.Start)) || (line.End < Length && IsUnsafe(line.End));
+        return again ? MathF.Max(width, LayLine(line, shaper, null).Width) : width;
+    }
+
+    // One line's glyphs: the head and the tail shaped again where needed, the rest as shaped once. Returns its widths; with no
+    // result, only measures them.
+    private (float Width, float WithSpaces) LayLine(in LineSpan line, TextShaper shaper, LineLayoutResult? result)
     {
         int headEnd = line.Start;
         if (line.Start > 0 && IsUnsafe(line.Start))
@@ -538,7 +551,7 @@ internal sealed partial class ShapingResult
         int contextEnd,
         int hyphenAt,
         TextShaper shaper,
-        LineLayoutResult result,
+        LineLayoutResult? result,
         int trimmed,
         ref float width,
         ref float withSpaces
@@ -590,9 +603,9 @@ internal sealed partial class ShapingResult
     private static float Spacing(ReadOnlySpan<ShapedGlyph> shaped, int index, float spacing) =>
         spacing != 0 && (index + 1 == shaped.Length || shaped[index + 1].Cluster != shaped[index].Cluster) ? spacing : 0;
 
-    private static void Append(in LaidGlyph glyph, LineLayoutResult result, int trimmed, ref float width, ref float withSpaces)
+    private static void Append(in LaidGlyph glyph, LineLayoutResult? result, int trimmed, ref float width, ref float withSpaces)
     {
-        result.AddGlyph(glyph);
+        result?.AddGlyph(glyph);
         withSpaces += glyph.Advance;
         if (glyph.Cluster < trimmed)
         {

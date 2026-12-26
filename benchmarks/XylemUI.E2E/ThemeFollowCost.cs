@@ -868,6 +868,8 @@ internal static class ThemeFollowCost
 
         public void Activate() { }
 
+        public void Announce(string message, AnnouncePriority priority) { }
+
         public void RequestClose() { }
 
         public void Minimize() { }
