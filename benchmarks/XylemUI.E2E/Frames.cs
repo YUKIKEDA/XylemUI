@@ -149,6 +149,7 @@ internal static class Frames
                 Win32MessageLoop.Quit(1);
             }
         };
+
         // The plain scene's frame presents as WindowFrames does (row R2, design §2.11, "待つ順"): at once when the GPU finished the
         // frame presented before, or through the scheduler's RequestPresent, which handles messages until it has. Each frame posts a
         // callback after its draw, and message_delay_ms is the time until the loop ran it: the delay of input meanwhile.
@@ -405,6 +406,7 @@ internal static class Frames
         {
             report.Series("message_delay_ms", [.. messageDelay.Skip(Warm)]);
         }
+
         report.Number("gpu_frames_skipped", scene.Renderer.GpuFramesSkipped);
 
         // What shows that the tree scene drew through the host, and the host's parts that were made (.cursor/rules/bench.mdc, a
