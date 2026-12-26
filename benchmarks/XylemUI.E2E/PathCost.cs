@@ -106,9 +106,10 @@ internal static unsafe class PathCost
         UiThread.Initialize();
         using var report = new Report("path-mask");
         report.Text("scene", scene);
-        var shapes = new Shapes(scene);
+        bool plain = scene.EndsWith("-plain", StringComparison.Ordinal);
+        var shapes = new Shapes(plain ? scene[..^6] : scene);
         var list = new DisplayList();
-        var mask = new PathMask();
+        var mask = new PathMask { Plain = plain };
         List<double> outline = [];
         List<double> raster = [];
         List<double> cells = [];
@@ -180,6 +181,9 @@ internal static unsafe class PathCost
         renderer.Draw(list, Color.FromRgb(0));
         int most = 0;
         long over = 0;
+        long over8 = 0;
+        long over32 = 0;
+        long sum = 0;
         long compared = 0;
         ref readonly PathRecord last = ref list.Paths[^1];
         int left = (int)MathF.Floor((last.Low + last.Offset).X) - 1;
@@ -199,12 +203,18 @@ internal static unsafe class PathCost
             int difference = Math.Abs(renderer.ReadPixel(px, py).R - pixels[i]);
             most = Math.Max(most, difference);
             over += difference > 1 ? 1 : 0;
+            over8 += difference > 8 ? 1 : 0;
+            over32 += difference > 32 ? 1 : 0;
+            sum += difference;
             compared++;
         }
 
         report.Number("compared", compared);
         report.Number("most_difference", (long)most);
         report.Number("pixels_over_1", over);
+        report.Number("pixels_over_8", over8);
+        report.Number("pixels_over_32", over32);
+        report.Number("sum_of_differences", sum);
         return 0;
     }
 

@@ -21,6 +21,9 @@ internal sealed class PathMask
 
     public int Counted { get; private set; }
 
+    // The sum of the areas alone, never the 32 points: where edges overlap in a pixel its share is wrong.
+    public bool Plain { get; set; }
+
     // The edges are in pixels of the mask, and all inside it with a pixel to spare on each side.
     public void Rasterize(ReadOnlySpan<Vector4> edges, FillRule rule, int width, int height, Span<byte> target, int stride)
     {
@@ -44,7 +47,7 @@ internal sealed class PathMask
             float sum = 0;
             int topLeft = 0;
             int lowLeft = 0;
-            bool isRunning = Overlaps(row, width);
+            bool isRunning = !Plain && Overlaps(row, width);
             if (isRunning)
             {
                 running.Clear();
@@ -241,6 +244,12 @@ internal sealed class PathMask
             int at = start + column;
             _areas[at] += tall * share;
             _areas[at + 1] += tall * (1 - share);
+            if (Plain)
+            {
+                _heads[at] = 1;
+                continue;
+            }
+
             int fromRow = Rows(y0 - row);
             int toRow = Rows(y1 - row);
             uint rows = Below(toRow) & ~Below(fromRow);
