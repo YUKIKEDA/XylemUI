@@ -6896,7 +6896,7 @@ public sealed record DockLayout                              // 不変。メソ�
     public IReadOnlyList<DockWindow> Floating { get; }
     public IReadOnlyList<DockHidden> Hidden { get; }          // 閉じた道具と、覚えた場所
 
-    public DockLayout Open(string id, DockTarget target);
+    public DockLayout Open(string id, DockTarget target = default);   // default は DockTarget.Documents
     public DockLayout Close(string id);
     public DockLayout Show(string id);
     public DockLayout Move(string id, DockTarget target);
@@ -6904,7 +6904,7 @@ public sealed record DockLayout                              // 不変。メソ�
     public DockLayout AutoHide(string id, bool hidden);
     public DockLayout Select(string id);
 
-    public string ToJson();
+    public string ToJson(int version);                        // version はアプリの配置の版
     public static DockLayout? FromJson(string json, int version, Func<string, DockPanel?> panels);   // 読めない時、版が違う時は null
 }
 
@@ -6917,7 +6917,7 @@ public sealed record DockHidden(string Id, DockTarget Place);
 
 public readonly struct DockTarget
 {
-    public static DockTarget Documents { get; }                // 最後に使っていた文書の区画
+    public static DockTarget Documents { get; }                // 最後に使っていた文書の区画。default(DockTarget) と同じ
     public static DockTarget Tabs(string id);                  // そのパネルの区画のタブに入れる
     public static DockTarget Split(string id, DockSide side);  // そのパネルの区画の横に分ける
     public static DockTarget Edge(DockSide side);
@@ -6968,7 +6968,7 @@ DockPanel? PanelOf(string id) => id switch
 
 Dock(layout, new DockOptions { CloseRequested = id => AskToSave(id, () => layout.Set(layout.Peek().Close(id))), Empty = () => Welcome() });
 
-string saved = layout.Peek().ToJson();                                        // アプリがファイルに書く
+string saved = layout.Peek().ToJson(version: 3);                             // アプリがファイルに書く
 DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayout;
 ```
 
@@ -6993,7 +6993,7 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 
 | メソッド | すること |
 | --- | --- |
-| `Open(id, target)` | パネルを置いて選ぶ。もう置いてあれば選ぶだけ |
+| `Open(id, target)` | パネルを置いて選ぶ。もう置いてあれば選ぶだけ。`target` を省くと、最後に使っていた文書の区画（`DockTarget.Documents`）に開く |
 | `Close(id)` | 文書は配置から外す。道具は `Hidden` に移し、場所を覚える（問い 4 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090671115)） |
 | `Show(id)` | 隠した道具を覚えた場所に出す。初めてなら `DefaultPlace` の端に出す |
 | `Move(id, target)` | 別の所へ移す |
@@ -7004,15 +7004,15 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 - **メソッドと制限（作り手の選択）:** メソッドは、制限（`CanMove` など）を見ない。制限は利用者の操作を止めるもので、アプリは自分の配置を自由に組めなければならない。`Places` だけは見る。置けない所へ置いた配置は、保存して戻した時に、利用者が直せない形になるからである。定義の無い ID と置けない所には、`ArgumentException` を投げる。アプリの書き誤りなので、黙って直さない
 - **`Float` の既定の位置（導いた）:** `OwnedWindowOptions.Position` が null の時の既定（持ち主の中央、§6.0.1）と同じにする。キーとメニューで浮かせた時にも、この位置を使う（ドラッグの時は下の「窓の外へ出す時」）
 - **落とす先（[2-9 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090912679)）:** `DockTarget` は、パネルの ID で区画を指す（`Tabs(id)`、`Split(id, side)`）。区画はタブを動かすと消えたりできたりするので、区画に ID を持たせると、アプリがその ID を追い続けることになる
-- **初めて開く文書の行き先（[2-10 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090912679)）:** 最後にフォーカスのあった文書の区画へ（`DockTarget.Documents`）。今の区画は、`Select` とフォーカスで決まり、保存した最近使った順からも戻る（導いた）
+- **初めて開く文書の行き先（[2-10 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090912679)）:** 最後にフォーカスのあった文書の区画へ（`DockTarget.Documents`）。`Open` の `target` を省いた時の行き先で、`layout.Open("main.cs")` と書ける（導いた。決定の例の形。`DockTarget` の既定の値を `Documents` にする）。今の区画は、`Select` とフォーカスで決まり、保存した最近使った順からも戻る（導いた）
 - **閉じる要求（導いた）:** 文書は、利用者がタブを閉じても、すぐには配置から外さない。`DockOptions.CloseRequested` に ID を渡し、アプリが `Close(id)` を呼ぶ。保存していない文書を、アプリが止められる。§13.1「Tabs」の `TabStripOptions.CloseRequested` と同じ形である。`CloseRequested` が無い時は、ドックが `Close(id)` を呼ぶ（導いた。Tabs と違い、ドックは配置のシグナルを持っているので、自分で閉じられる）。道具は、閉じる要求を出さずに隠す（導いた。隠すだけで、中身は残る）
 - **空の文書の区画（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)）:** 文書が 1 つも無い時、文書の区画には `DockOptions.Empty` の中身を出す。渡さなければ何も描かない
 - **広げる区画（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)）:** `DockOptions.Zoomed` に、広げている区画のパネルの ID を書く。アプリが書けば広がり、利用者が広げるとドックが書く。null は広げていない。渡さなければ、ドックが自分で持つ（導いた。`Signal` を受けるほかの部品と同じ）。広げている区画から、そのパネルが外れた時は null に戻す（導いた）
 
 **保存と読み戻し:**
 
-- **形（[2-11 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090912679)）:** JSON の文字列。`ToJson()` と `FromJson(json, version, panels)`。アプリの設定ファイルにそのまま入り、壊れた時に人が読める。書くのはアプリで、フレームワークはファイルを読み書きしない（13 巡目の決定）。JSON の項目の名前は、型の欄の名前を camelCase にした物である（作り手の選択。`System.Text.Json` のソース生成で書き、NativeAOT でリフレクションを使わない）
-- **版（[2-12 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090912679)）:** データに 2 つの版を書く。フレームワークの形の版（`format`、最初は 1）と、アプリが渡す `version` である。どちらかが違えば、`FromJson` は null を返し、アプリは既定の配置を使う（導いた。2-11 の例の形）。Qt の `restoreState` も、アプリが渡す版が違えば戻さない。アプリの版を上げれば、利用者の配置は既定に戻る
+- **形（[2-11 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090912679)）:** JSON の文字列。`ToJson(version)` と `FromJson(json, version, panels)`。アプリの設定ファイルにそのまま入り、壊れた時に人が読める。書くのはアプリで、フレームワークはファイルを読み書きしない（13 巡目の決定）。JSON の項目の名前は、型の欄の名前を camelCase にした物である（作り手の選択。`System.Text.Json` のソース生成で書き、NativeAOT でリフレクションを使わない）
+- **版（[2-12 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090912679)）:** データに 2 つの版を書く。フレームワークの形の版（`format`、最初は 1）と、アプリが `ToJson(version)` に渡す版である（導いた。2-12 の「アプリの版も書く」には、書く時に版を受ける口が要る）。`FromJson(json, version, panels)` は、書いてある 2 つの版を、今の形の版とアプリが渡す `version` と比べる。どちらかが違えば null を返し、アプリは既定の配置を使う（導いた。2-11 の例の形）。Qt の `restoreState` も、アプリが渡す版が違えば戻さない。アプリの版を上げれば、利用者の配置は既定に戻る
 - **読めない時（導いた）:** JSON として読めない時、形が合わない時も null を返し、例外にしない（2-11 の例の形）。設定ファイルが壊れていても、アプリは既定の配置で起動できる
 - **入れる物（[2-13 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090925400)）:** 木、大きさ、選んでいるタブ、最近使った順、隠した道具の場所、畳んだ状態、浮いた窓の位置・大きさ・状態。広げている区画は入れない（問い 13 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090718907)）。`panels` が null を返す ID は落とし、空になった区画をたたむ（13 巡目の決定）。浮いた窓が今は無い画面の上にあった時は、行 MW1 の決まり（§6.0.1）で見える所へ寄せる（導いた）。読み戻しは最初のフレームの前に行う（13 巡目の決定）
 - **窓の大きさを変えた時（[2-14 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090925400)）:** 端は画素の大きさ（`DockEdge.Size`）を保ち、文書の区画が伸び縮みする。文書の区画の中の分け方は割合（`DockSplit.Sizes`）で保つ。端の区画は `KeepsPixels` の区画として SplitView に渡す（導いた）
