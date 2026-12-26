@@ -269,6 +269,12 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
     /// </summary>
     internal (long Count, double LatestMilliseconds) LateWakes { get; private set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether a present waits for the GPU with the messages (<see cref="RequestPresent"/>); the
+    /// tests and the benchmarks turn it off to compare with presenting at once, which stops the thread inside <c>Present</c>.
+    /// </summary>
+    internal static bool WaitsForGpu { get; set; } = true;
+
     /// <summary>Gets or sets a value indicating whether frames start late; the benchmarks turn it off to compare.</summary>
     internal static bool LateStartEnabled { get; set; } = true;
 
@@ -353,7 +359,7 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
         ArgumentNullException.ThrowIfNull(present);
         UiThread.VerifyAccess();
         var done = (HANDLE)gpuDone;
-        if (_disposed || done == HANDLE.NULL || WaitForSingleObject(done, 0) == WAIT.WAIT_OBJECT_0)
+        if (_disposed || !WaitsForGpu || done == HANDLE.NULL || WaitForSingleObject(done, 0) == WAIT.WAIT_OBJECT_0)
         {
             present();
             return;

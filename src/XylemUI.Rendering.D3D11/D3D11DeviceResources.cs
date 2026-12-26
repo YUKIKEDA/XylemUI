@@ -56,7 +56,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             Blend = CreateBlendState(device);
             ClearTypeBlend = CreateClearTypeBlendState(device);
             LossEvent = RegisterLossEvent(device, out _lossCookie);
-            _fence = CreateFence(device, context, out _context4);
+            _fence = FenceRefused ? null : CreateFence(device, context, out _context4);
             if (_fence is null)
             {
                 IDXGIDevice2* dxgiDevice;
@@ -114,6 +114,15 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     /// The resources close it.
     /// </summary>
     public HANDLE LossEvent { get; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the devices made from here on make no fence, as a driver that cannot: a test seam,
+    /// which the product never sets, for the tests of <c>EnqueueSetEvent</c> in its place.
+    /// </summary>
+    internal static bool FenceRefused { get; set; }
+
+    /// <summary>Gets a value indicating whether the device marks with its fence, not with <c>EnqueueSetEvent</c>.</summary>
+    public bool HasFence => _fence is not null;
 
     /// <summary>
     /// Gets a value indicating whether the device can tell when the GPU finished a frame's commands (<see cref="SetDoneEvent"/>). A
