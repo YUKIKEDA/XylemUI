@@ -80,7 +80,9 @@ internal static partial class NvdaRun
     /// <param name="steps">
     /// The steps, comma-separated: a key chord (<c>tab</c>, <c>shift+tab</c>, <c>alt+down</c>, <c>f6</c>, a letter, a digit, or
     /// <c>nvda+&lt;key&gt;</c> with NVDA's modifier: <c>nvda+tab</c> reads the focus, and <c>nvda+period</c> the review cursor's
-    /// character in the laptop layout), or <c>wait:&lt;ms&gt;</c>.
+    /// character in the laptop layout), <c>hold:&lt;downs&gt;:&lt;chord&gt;</c>, a chord held while its last key goes down that many times,
+    /// <c>drag:&lt;x&gt;:&lt;y&gt;:&lt;x&gt;:&lt;y&gt;</c>, a drag with the left button from one point of the sample's client area to another in
+    /// logical pixels, or <c>wait:&lt;ms&gt;</c>.
     /// </param>
     /// <param name="test">The test's name, which names the log in NvdaLogs with the locale.</param>
     /// <returns>The speech, by step.</returns>
@@ -100,7 +102,11 @@ internal static partial class NvdaRun
         string[] parsed = [.. steps.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
         foreach (string step in parsed)
         {
-            if (!step.StartsWith("wait:", StringComparison.Ordinal))
+            if (step.StartsWith("drag:", StringComparison.Ordinal))
+            {
+                _ = ToDrag(step);
+            }
+            else if (!step.StartsWith("wait:", StringComparison.Ordinal))
             {
                 _ = ToStep(step);
             }
@@ -257,9 +263,19 @@ internal static partial class NvdaRun
 
                 step.Feed(tail.ReadToEnd(), clock.Elapsed);
                 TimeSpan sent = clock.Elapsed;
-                step.Start(sent);
-                (ushort[] chord, int downs) = ToStep(parsed[i]);
-                SendChord(chord, downs);
+                if (parsed[i].StartsWith("drag:", StringComparison.Ordinal))
+                {
+                    // NVDA logs no input for a drag: the step runs from the release.
+                    SendDrag(window, ToDrag(parsed[i]));
+                    step.Start(clock.Elapsed, isKey: false);
+                }
+                else
+                {
+                    step.Start(sent);
+                    (ushort[] chord, int downs) = ToStep(parsed[i]);
+                    SendChord(chord, downs);
+                }
+
                 while (true)
                 {
                     Thread.Sleep(PollMs);
@@ -450,6 +466,52 @@ internal static partial class NvdaRun
         return parts is ["hold", { } downs, { } held]
             ? (ToChord(held), int.Parse(downs, NumberStyles.None, CultureInfo.InvariantCulture))
             : (ToChord(step), 1);
+    }
+
+    // The two points of a drag step, x and y each.
+    private static int[] ToDrag(string step)
+    {
+        int[] points = [.. step.Split(':').Skip(1).Select(static part => int.Parse(part, CultureInfo.InvariantCulture))];
+        return points.Length == 4 ? points : throw new ArgumentException($"The step '{step}' is not drag:<x>:<y>:<x>:<y>.", nameof(step));
+    }
+
+    // Presses the left button at the first point, moves to the second in steps, as a hand does, and releases it. The pointer then goes
+    // back to the screen's corner.
+    private static unsafe void SendDrag(HWND window, int[] points)
+    {
+        const int Moves = 8;
+        const int MoveMs = 16;
+        float scale = GetDpiForWindow(window) / 96f;
+        for (int i = 0; i <= Moves; i++)
+        {
+            float part = i / (float)Moves;
+            POINT at;
+            at.x = (int)((points[0] + ((points[2] - points[0]) * part)) * scale);
+            at.y = (int)((points[1] + ((points[3] - points[1]) * part)) * scale);
+            _ = ClientToScreen(window, &at);
+            _ = SetCursorPos(at.x, at.y);
+            Thread.Sleep(MoveMs);
+            if (i == 0)
+            {
+                Button(MOUSEEVENTF.MOUSEEVENTF_LEFTDOWN);
+                Thread.Sleep(MoveMs);
+            }
+        }
+
+        Button(MOUSEEVENTF.MOUSEEVENTF_LEFTUP);
+        Thread.Sleep(MoveMs);
+        _ = SetCursorPos(0, 0);
+
+        static void Button(int flags)
+        {
+            INPUT input = default;
+            input.type = INPUT.INPUT_MOUSE;
+            input.mi.dwFlags = (uint)flags;
+            if (SendInput(1, &input, sizeof(INPUT)) != 1)
+            {
+                throw new InvalidOperationException("The desktop refused the mouse's button.");
+            }
+        }
     }
 
     private static ushort[] ToChord(string chord)
