@@ -151,7 +151,6 @@ internal sealed partial class ShapingResult
         _breakCount = breaks.Length;
         _hasPunctuationPair = breaker.HasPunctuationPair;
         _trimUnsafeCount = 0;
-        PunctuationWalks = 0;
         int covered = 0;
         int room = 0;
         for (int r = 0; r < runs.Length; r++)

@@ -214,7 +214,7 @@ public sealed class PunctuationTrimTests : IDisposable
     /// - The punctuation test font at 1,000 px, the spacing of punctuation on.
     ///
     /// Steps:
-    /// - Shape the text, lay it out on one line and at 2,000 px, and read the walks since the shaping; lay it out with the spacing
+    /// - Shape the text, lay it out on one line and at 2,000 px, and read the walks of the thread during it; lay it out with the spacing
     ///   off.
     ///
     /// Expected:
@@ -229,12 +229,13 @@ public sealed class PunctuationTrimTests : IDisposable
     {
         Shape(text, trim: false);
         float full = OneLine();
+        int walks = ShapingResult.PunctuationWalks;
         Shape(text, trim: true);
         float width = OneLine();
         _shaped.Wrap(2 * Full, _shaper, _lines);
         _shaped.Lay(_lines, _shaper, _laid);
 
-        Assert.Equal(0, _shaped.PunctuationWalks);
+        Assert.Equal(walks, ShapingResult.PunctuationWalks);
         Assert.Equal(full, width, 0.01f);
     }
 
@@ -246,7 +247,7 @@ public sealed class PunctuationTrimTests : IDisposable
     /// - "日」「日" in the punctuation test font at 1,000 px, the spacing of punctuation on.
     ///
     /// Steps:
-    /// - Shape the text and read the walks.
+    /// - Shape the text and read the walks of the thread during it.
     ///
     /// Expected:
     /// - 1 walk, of the one run.
@@ -254,9 +255,10 @@ public sealed class PunctuationTrimTests : IDisposable
     [Fact]
     public void MarksNextToEachOther_WalkTheClassesAndPassTheirRange()
     {
+        int walks = ShapingResult.PunctuationWalks;
         Shape("日」「日", trim: true);
 
-        Assert.Equal(1, _shaped.PunctuationWalks);
+        Assert.Equal(walks + 1, ShapingResult.PunctuationWalks);
     }
 
     /// <summary>

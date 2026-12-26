@@ -13,11 +13,15 @@ internal sealed partial class ShapingResult
     private int _trimUnsafeCount;
     private bool _hasPunctuationPair;
 
+    // On the thread, not in each result: a field would add 8 bytes to every text leaf.
+    [ThreadStatic]
+    private static int _punctuationWalks;
+
     /// <summary>
-    /// Gets the number of runs and line ends whose classes of punctuation were walked since the last <see cref="Shape"/>, for the
-    /// tests of design §4.14, "費用". Only a walk gives the shaper halt ranges.
+    /// Gets the number of runs and line ends whose classes of punctuation the results of this thread have walked, for the tests of
+    /// design §4.14, "費用". Only a walk gives the shaper halt ranges.
     /// </summary>
-    internal int PunctuationWalks { get; private set; }
+    internal static int PunctuationWalks => _punctuationWalks;
 
     // The code units of the part [start, end) of `text` that take halt, the neighbors read in [low, high), as positions in
     // `text`; empty when the run does not trim. With `note`, also keeps the position after each trimmed pair, before which a break
@@ -46,7 +50,7 @@ internal sealed partial class ShapingResult
             return default;
         }
 
-        PunctuationWalks++;
+        _punctuationWalks++;
         PunctuationClass type = ClassAt(text, start, punctuation);
         if (start > low && Opens(type, ClassAt(text, start - 1, punctuation)))
         {
