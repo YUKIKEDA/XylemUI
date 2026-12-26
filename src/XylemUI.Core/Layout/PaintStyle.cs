@@ -15,7 +15,9 @@ public readonly record struct PaintStyle
     // the style 112 bytes, past its 104, and the state looks, which hold three styles, past their 344. The runtime lays the plain
     // fields first and pads them to 8, so they must stay within 24 bytes: the ring's second color made them 19 and the style 104
     // with a nullable transform (28 bytes), and a plain transform (24) keeps it 96 (design §13.1, "The two remaining parts of
-    // focus-visible"). The second ring's own width, a half with a flag, makes them 21, and the visibility (row G1) 22.
+    // focus-visible"). The second ring's own width, a half with a flag, makes them 21, the ring's insets, three bytes of quarter pixels,
+    // 24 (Issue #1800), and the visibility (row G1) takes the flags' last two bits: a side's inset is kept as its quarters plus one,
+    // 0 for none, so that it needs no flag of its own.
     private const byte HasForeground = 1;
     private const byte HasOpacity = 2;
     private const byte HasRing = 4;
@@ -23,6 +25,10 @@ public readonly record struct PaintStyle
     private const byte HasTransform = 16;
     private const byte HasRingInsideWidth = 32;
     private const byte HasVisibility = 64;
+    private const byte VisibilityHidden = 128;
+
+    // What a visibility that is neither Visible nor Hidden reads back as.
+    private const Visibility Undefined = (Visibility)byte.MaxValue;
 
     private readonly uint _foreground;
     private readonly float _opacity;
@@ -30,8 +36,10 @@ public readonly record struct PaintStyle
     private readonly uint _ringInside;
     private readonly Half _ringWidth;
     private readonly Half _ringInsideWidth;
+    private readonly byte _ringInset;
+    private readonly byte _ringInsetLeft;
+    private readonly byte _ringInsetRight;
     private readonly byte _set;
-    private readonly Visibility _visibility;
     private readonly Matrix3x2 _transform;
 
     /// <inheritdoc/>
@@ -51,18 +59,42 @@ public readonly record struct PaintStyle
     // The flags with one set or cleared.
     private static byte Mark(byte set, byte flag, bool on) => on ? (byte)(set | flag) : (byte)(set & ~flag);
 
-    // A ring's color, its inside color, its width and its inside width as halves, and the flags with the ring's, its inside color's,
-    // and its inside width's set or cleared.
-    private static (uint Color, uint Inside, Half Width, Half InsideWidth, byte Set) Pack(InnerRing? ring, byte set)
+    // A ring's color, its inside color, its width and its inside width as halves, its insets as quarter pixels, and the flags with
+    // the ring's, its inside color's, and its inside width's set or cleared.
+    private static (uint Color, uint Inside, Half Width, Half InsideWidth, byte Inset, byte Left, byte Right, byte Set) Pack(
+        InnerRing? ring,
+        byte set
+    )
     {
         InnerRing value = ring.GetValueOrDefault();
-        byte marked = Mark(
-            Mark(Mark(set, HasRing, ring.HasValue), HasRingInside, value.Inside.HasValue),
-            HasRingInsideWidth,
-            value.InsideWidth.HasValue
+        byte marked = Mark(set, HasRing, ring.HasValue);
+        marked = Mark(Mark(marked, HasRingInside, value.Inside.HasValue), HasRingInsideWidth, value.InsideWidth.HasValue);
+        return (
+            value.Color.Packed,
+            value.Inside.GetValueOrDefault().Packed,
+            (Half)value.Width,
+            (Half)value.InsideWidth.GetValueOrDefault(),
+            Quarters(value.Inset, nameof(XylemUI.InnerRing.Inset)),
+            Side(value.InsetLeft, nameof(XylemUI.InnerRing.InsetLeft)),
+            Side(value.InsetRight, nameof(XylemUI.InnerRing.InsetRight)),
+            marked
         );
-        return (value.Color.Packed, value.Inside.GetValueOrDefault().Packed, (Half)value.Width, (Half)value.InsideWidth.GetValueOrDefault(), marked);
     }
+
+    // An inset as a byte of quarter pixels.
+    private static byte Quarters(float inset, string name)
+    {
+        float quarters = inset * 4;
+        if (!(quarters is >= 0 and < byte.MaxValue) || quarters != MathF.Round(quarters))
+        {
+            throw new ArgumentOutOfRangeException(name, inset, "A ring's inset is from 0 to 63.5 in steps of 0.25.");
+        }
+
+        return (byte)quarters;
+    }
+
+    // A side's inset as its quarter pixels plus one; 0 for none.
+    private static byte Side(float? inset, string name) => inset is { } given ? (byte)(Quarters(given, name) + 1) : (byte)0;
 
     /// <summary>
     /// Gets the background; <see langword="null"/> keeps the one below.
@@ -108,9 +140,11 @@ public readonly record struct PaintStyle
     /// </summary>
     public InnerRing? InnerRing
     {
-        get => (_set & HasRing) != 0 ? new InnerRing(Unpack(_ringColor), (float)_ringWidth, RingInside, RingInsideWidth) : null;
-        init => (_ringColor, _ringInside, _ringWidth, _ringInsideWidth, _set) = Pack(value, _set);
+        get => (_set & HasRing) != 0 ? Ring : null;
+        init => (_ringColor, _ringInside, _ringWidth, _ringInsideWidth, _ringInset, _ringInsetLeft, _ringInsetRight, _set) = Pack(value, _set);
     }
+
+    private InnerRing Ring => new(Unpack(_ringColor), (float)_ringWidth, RingInside, RingInsideWidth, _ringInset / 4f, RingInsetLeft, RingInsetRight);
 
     /// <summary>
     /// Gets the visibility that replaces the node's own (<see cref="ElementExtensions.Visibility(Element, XylemUI.Visibility)"/>)
@@ -120,17 +154,36 @@ public readonly record struct PaintStyle
     /// in the order of Tab while hidden, so that Shift+Tab from the next row does not pass it. The draw stage does not read it: a
     /// change of the states that changes what the looks resolve to sets the node's visibility then. A look of a state that the
     /// pointer's hit sets, such as the node's own hovered look, cannot show a hidden node, which takes no hit; a group's look or a
-    /// look of the focus can.
+    /// look of the focus can. A value that is neither Visible nor Hidden reads back as <c>(Visibility)255</c>, which the setters that
+    /// take the style refuse.
     /// </summary>
     public Visibility? Visibility
     {
-        get => (_set & HasVisibility) != 0 ? _visibility : null;
-        init => (_visibility, _set) = (value.GetValueOrDefault(), Mark(_set, HasVisibility, value.HasValue));
+        get => (_set & (HasVisibility | VisibilityHidden)) != 0 ? Shown : null;
+        init => _set = WithVisibility(_set, value);
     }
+
+    // Visible is HasVisibility alone, Hidden both flags; a value that is neither is VisibilityHidden alone, which reads back as
+    // Undefined, so that the setters that take the look refuse it as they refuse the node's own (design §2, "輪を置く内側の距離").
+    private Visibility Shown =>
+        (_set & HasVisibility) == 0 ? Undefined
+        : (_set & VisibilityHidden) != 0 ? XylemUI.Visibility.Hidden
+        : XylemUI.Visibility.Visible;
+
+    private static byte WithVisibility(byte set, Visibility? value) =>
+        Mark(
+            Mark(set, HasVisibility, value is XylemUI.Visibility.Visible or XylemUI.Visibility.Hidden),
+            VisibilityHidden,
+            value is { } v && v != XylemUI.Visibility.Visible
+        );
 
     private Color? RingInside => (_set & HasRingInside) != 0 ? Unpack(_ringInside) : null;
 
     private float? RingInsideWidth => (_set & HasRingInsideWidth) != 0 ? (float)_ringInsideWidth : null;
+
+    private float? RingInsetLeft => _ringInsetLeft != 0 ? (_ringInsetLeft - 1) / 4f : null;
+
+    private float? RingInsetRight => _ringInsetRight != 0 ? (_ringInsetRight - 1) / 4f : null;
 }
 
 /// <summary>

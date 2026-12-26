@@ -121,7 +121,10 @@ public sealed record FluentTheme
                     throw new ArgumentNullException(nameof(contrast), "A high-contrast theme needs the OS's high-contrast colors.");
                 }
 
-                colors = FluentColors.HighContrast(system);
+                // Every focus ring takes the window's text color rather than Fluent's Highlight (highContrastColor.ts), as WinUI's outer
+                // ring does (Common_themeresources_any.xaml line 484, FocusStrokeColorOuterBrush): a ring in Highlight is lost against a
+                // selected ground in Highlight (Issue #1814).
+                colors = FluentColors.HighContrast(system) with { ColorStrokeFocus2 = system.WindowText };
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(variant), variant, "The variant is not a value of ThemeVariant.");

@@ -56,7 +56,7 @@ public sealed class RecordTextTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A color, a box shadow, eight high-contrast colors that are one color, and an appearance with high contrast on, an accent
+    /// - A color, a box shadow, an inner ring of 2 at an inset of 1 (Issue #1800), eight high-contrast colors that are one color, and an appearance with high contrast on, an accent
     ///   color, and those colors.
     ///
     /// Steps:
@@ -71,6 +71,7 @@ public sealed class RecordTextTests
     {
         var color = new Color(0x12, 0x34, 0x56, 0x78);
         var shadow = new BoxShadow(new Color(0, 0, 0, 0x40), new Vector2(0, 2), 4, 1, Inset: true);
+        var ring = new InnerRing(new Color(0, 0, 0, 0x40), 2, Inset: 1);
         var one = new Color(0x10, 0x20, 0x30);
         var contrast = new HighContrastColors(one, one, one, one, one, one, one, one);
         var appearance = new SystemAppearance(ColorScheme.Dark, true, new Color(0x00, 0x78, 0xD4), contrast);
@@ -104,6 +105,10 @@ public sealed class RecordTextTests
         Assert.Equal(
             "BoxShadow { Color = Color { R = 0, G = 0, B = 0, A = 64, Packed = 1073741824 }, Offset = <0, 2>, BlurRadius = 4, Spread = 1, Inset = True }",
             shadow.ToString()
+        );
+        Assert.Equal(
+            "InnerRing { Color = Color { R = 0, G = 0, B = 0, A = 64, Packed = 1073741824 }, Width = 2, Inside = , InsideWidth = , Inset = 1, InsetLeft = , InsetRight =  }",
+            ring.ToString()
         );
         Assert.Equal(ContrastText, contrast.ToString());
         Assert.Equal(AppearanceText, appearance.ToString());

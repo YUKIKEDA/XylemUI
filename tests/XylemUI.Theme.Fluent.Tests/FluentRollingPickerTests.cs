@@ -894,7 +894,8 @@ public sealed class FluentRollingPickerTests
     ///
     /// Expected:
     /// - Each read shows one ring, on the stop the focus is on, in the order of the columns, OK, and Cancel: colorStrokeFocus2, 2
-    ///   wide; in high contrast the theme's ring of the OS's colors.
+    ///   wide; in high contrast the theme's ring of the OS's colors, white (the window's text) outside black (the window)
+    ///   (Issue #1814).
     /// - None after the pointer's press.
     /// </remarks>
     /// <param name="variant">The variant of the OS's appearance.</param>
@@ -908,7 +909,7 @@ public sealed class FluentRollingPickerTests
         FluentTheme theme = FluentTheme.Create(variant, Density.Standard, null, appearance.Contrast);
         InnerRing ring =
             variant == ThemeVariant.HighContrast
-                ? new InnerRing(Color.FromRgb(0x263B50), 1, Color.FromRgb(0x8EE3F0))
+                ? new InnerRing(Color.FromRgb(0xFFFFFF), 1, Color.FromRgb(0x000000))
                 : new InnerRing(theme.Colors.ColorStrokeFocus2, 2);
         Element picker = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(
