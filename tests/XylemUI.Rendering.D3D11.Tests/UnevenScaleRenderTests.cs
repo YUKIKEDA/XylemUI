@@ -175,6 +175,60 @@ public sealed class UnevenScaleRenderTests(UiThreadFixture ui)
             Assert.InRange(pixels[(100 * Width) + 80].R, 127, 128);
         });
 
+    /// <summary>
+    /// The edges of an image are a pixel wide on the screen too, whatever the scales in x and y.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer, a display list at scale 1, and a white image of 16 by 16.
+    ///
+    /// Steps:
+    /// - Push the transform as for the shapes; draw the image in (100, 50, 40, 60); read every pixel.
+    ///
+    /// Expected:
+    /// - Each pixel more than two from a corner of the moved rectangle, where two edges are near, is within 3 of 255 of the reference.
+    /// </remarks>
+    /// <param name="across">The scale in x.</param>
+    /// <param name="down">The scale in y.</param>
+    /// <param name="angle">The turn, in radians.</param>
+    [Theory]
+    [InlineData(4f, 1f, 0f)]
+    [InlineData(1f, 0.3f, 0f)]
+    [InlineData(0.4f, 1.1f, 0.5f)]
+    public void Edge_OfAnImage_IsAPixelWide(float across, float down, float angle) =>
+        ui.Invoke(() =>
+        {
+            Matrix3x2 transform =
+                Matrix3x2.CreateRotation(angle == 0 ? 0 : 0.3f, Middle)
+                * Matrix3x2.CreateScale(across, down, Middle)
+                * Matrix3x2.CreateRotation(angle, Middle);
+            Vector2[] corners = [new(100, 50), new(140, 50), new(140, 110), new(100, 110)];
+            Vector2[] outline = [.. corners.Select(p => Vector2.Transform(p, transform))];
+            using var renderer = D3D11Renderer.CreateOffscreen(Width, Height);
+            var cache = new TextureCache();
+            byte[] texels = new byte[16 * 16 * 4];
+            texels.AsSpan().Fill(255);
+            ImageHandle image = cache.Add(16, 16, texels);
+            var list = new DisplayList();
+            list.PushTransform(transform);
+            list.DrawImage(100, 50, 40, 60, image, new Vector4(0, 0, 16, 16));
+            list.Pop();
+            renderer.Draw([list], Black, null, cache);
+            Color[] pixels = renderer.CaptureFrame();
+
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                var p = new Vector2((i % Width) + 0.5f, (i / Width) + 0.5f);
+                if (outline.Any(corner => Vector2.Distance(corner, p) <= 2))
+                {
+                    continue;
+                }
+
+                float expected = 255 * Math.Clamp(0.5f - Distance([outline], p), 0, 1);
+                Assert.True(MathF.Abs(pixels[i].R - expected) <= 3, $"pixel {p} is {pixels[i].R}, not {expected}");
+            }
+        });
+
     private static void Write(DisplayList list, Shape shape)
     {
         switch (shape)
