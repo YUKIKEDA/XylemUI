@@ -141,7 +141,7 @@ public sealed class AnnouncerTests
         Assert.False(app.Windows[0].IsActive);
         first!.Announce("first");
         second!.Announce("second");
-        window.Handle.Announce("handle", AnnouncePriority.Important);
+        window.Handle!.Announce("handle", AnnouncePriority.Important);
 
         Assert.Equal([new HeadlessAnnouncement("first", AnnouncePriority.Normal)], app.Announcements);
         Assert.Equal(
@@ -175,7 +175,7 @@ public sealed class AnnouncerTests
             announcer = Announcer.Current.Use();
             return Box();
         });
-        WindowHandle handle = window.Handle;
+        WindowHandle handle = window.Handle!;
         window.Close();
         _ = app.PumpAndSettle();
 
