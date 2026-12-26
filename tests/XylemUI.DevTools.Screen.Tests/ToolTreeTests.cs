@@ -172,7 +172,7 @@ public sealed class ToolTreeTests
         Assert.Null(app.Window.Owner);
 
         Search(app, "inside");
-        Assert.Contains("1 of 1, Box #inside", app.Window.Announcements.Select(static said => said.Message));
+        Assert.Equal(["1 of 1, Box #inside"], app.Window.Announcements.Select(static said => said.Message));
 
         open.Set(false);
         _ = app.App.PumpAndSettle();
