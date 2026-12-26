@@ -50,6 +50,8 @@ internal sealed class LineBreaker
     private byte[] _flags = new byte[64];
     private LineBreakOpportunity[] _breaks = new LineBreakOpportunity[64];
     private bool[] _gaps = [];
+    private int[] _closeMarks = new int[16];
+    private int _closeMarkCount;
     private int _count;
 
     /// <summary>
@@ -62,6 +64,13 @@ internal sealed class LineBreaker
     public bool HasPunctuationPair { get; private set; }
 
     /// <summary>
+    /// Gets the positions, in order, of the characters of the last <see cref="Find"/>'s text that may be a close mark in some font
+    /// (design §4.14, "行の終わり"): a full-width close bracket, a dot, a colon, a semicolon, or a close quote. Only these may be halved
+    /// at a line's end, so the shaping looks at them alone. Valid until the next call.
+    /// </summary>
+    public ReadOnlySpan<int> CloseMarks => _closeMarks.AsSpan(0, _closeMarkCount);
+
+    /// <summary>
     /// Returns the line break opportunities of a text, in order, the end of the text last.
     /// </summary>
     /// <param name="text">The text, in UTF-16.</param>
@@ -69,6 +78,7 @@ internal sealed class LineBreaker
     public ReadOnlySpan<LineBreakOpportunity> Find(ReadOnlySpan<char> text)
     {
         HasPunctuationPair = false;
+        _closeMarkCount = 0;
         if (text.IsEmpty)
         {
             return default;
@@ -142,6 +152,9 @@ internal sealed class LineBreaker
     private static bool MayPair(PunctuationClass last, PunctuationClass type) =>
         last != PunctuationClass.Other && type != PunctuationClass.Other && !(NeverTrims(last) && NeverTrims(type));
 
+    private static bool MayClose(PunctuationClass type) =>
+        type is PunctuationClass.Close or PunctuationClass.CloseQuote or PunctuationClass.Dot or PunctuationClass.Colon or PunctuationClass.Semicolon;
+
     private static bool NeverTrims(PunctuationClass type) =>
         type is PunctuationClass.Middle or PunctuationClass.OpenNarrow or PunctuationClass.CloseNarrow;
 
@@ -170,6 +183,16 @@ internal sealed class LineBreaker
             PunctuationClass punctuation = UnicodeData.Punctuation(properties);
             HasPunctuationPair |= MayPair(last, punctuation);
             last = punctuation;
+            if (!kanaBreaks && MayClose(punctuation))
+            {
+                if (_closeMarkCount == _closeMarks.Length)
+                {
+                    Array.Resize(ref _closeMarks, _closeMarkCount * 2);
+                }
+
+                _closeMarks[_closeMarkCount++] = start;
+            }
+
             CategoryOfInterest category = UnicodeData.Category(properties);
             LineBreakClass original = UnicodeData.LineBreak(properties);
             LineBreakClass resolved = kanaBreaks && (original == CJ || IsIterationMark(codePoint)) ? ID : Resolve(original, category);

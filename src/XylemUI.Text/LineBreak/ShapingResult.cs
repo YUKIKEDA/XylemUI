@@ -222,6 +222,7 @@ internal sealed partial class ShapingResult
 
         MarkTrimmedPairs();
         SumAdvances();
+        FindEndMarks(shaper, breaker.CloseMarks);
     }
 
     /// <summary>
@@ -277,6 +278,17 @@ internal sealed partial class ShapingResult
                     lastFitHyphen = hyphen;
                 }
 
+                k++;
+                continue;
+            }
+
+            // A close mark that ends the line halved fits it, at this opportunity (design §4.14, "行の終わり").
+            float saving = hyphen ? 0 : EndSaving(opportunity.Position);
+            if (saving > 0 && lineWidth - saving <= width + Tolerance)
+            {
+                result.Add(new LineSpan(lineStart, opportunity.Position, false, opportunity.Mandatory, false));
+                lineStart = opportunity.Position;
+                lastFit = -1;
                 k++;
                 continue;
             }
@@ -337,6 +349,18 @@ internal sealed partial class ShapingResult
             {
                 result.EndLine(line, start, width, withSpaces);
                 continue;
+            }
+
+            // A line Pass1 fitted by halving its last close mark is laid out with the mark halved (design §4.14, "行の終わり").
+            if (!line.Hyphenated && EndSaving(line.End) > 0)
+            {
+                result.Rewind(start);
+                (width, withSpaces) = LayLine(line, shaper, result, halfEnd: true);
+                if (width <= lines.Width + (2 * Tolerance))
+                {
+                    result.EndLine(line, start, width, withSpaces);
+                    continue;
+                }
             }
 
             // Wider after Pass2: one emergency cut, each part laid out once more and never cut again.
@@ -464,7 +488,8 @@ internal sealed partial class ShapingResult
         {
             LineBreakOpportunity opportunity = _breaks[k];
             bool hyphen = !opportunity.Mandatory && EndsWithSoftHyphen(opportunity.Position);
-            min = MathF.Max(min, LaidWidth(new LineSpan(piece, opportunity.Position, hyphen, opportunity.Mandatory, false), shaper));
+            var span = new LineSpan(piece, opportunity.Position, hyphen, opportunity.Mandatory, false);
+            min = MathF.Max(min, LaidWidth(span, shaper, halfEnd: true));
             piece = opportunity.Position;
             if (opportunity.Mandatory)
             {
@@ -480,16 +505,19 @@ internal sealed partial class ShapingResult
     // Pass2's width where it shapes the line's ends again, which loses the kerning across them. A content width of Pass1's alone
     // can be narrower than the line laid out at it, which Lay then cuts inside the piece; one of Pass2's alone can be narrower
     // than Pass1's, which Wrap then cuts (Issue #2019).
-    private float LaidWidth(in LineSpan line, TextShaper shaper)
+    // With `halfEnd`, a close mark at the span's end counts halved, as a line that does not fit otherwise lays it out (design
+    // §4.14, "行の終わり").
+    private float LaidWidth(in LineSpan line, TextShaper shaper, bool halfEnd = false)
     {
-        float width = TrimmedWidth(line.Start, line.End) + (line.Hyphenated ? HyphenWidth(line.End - 1, shaper) : 0);
-        bool again = line.Hyphenated || (line.Start > 0 && IsUnsafe(line.Start)) || (line.End < Length && IsUnsafe(line.End));
-        return again ? MathF.Max(width, LayLine(line, shaper, null).Width) : width;
+        float saving = halfEnd && !line.Hyphenated ? EndSaving(line.End) : 0;
+        float width = TrimmedWidth(line.Start, line.End) + (line.Hyphenated ? HyphenWidth(line.End - 1, shaper) : 0) - saving;
+        bool again = saving > 0 || line.Hyphenated || (line.Start > 0 && IsUnsafe(line.Start)) || (line.End < Length && IsUnsafe(line.End));
+        return again ? MathF.Max(width, LayLine(line, shaper, null, saving > 0).Width) : width;
     }
 
     // One line's glyphs: the head and the tail shaped again where needed, the rest as shaped once. Returns its widths; with no
-    // result, only measures them.
-    private (float Width, float WithSpaces) LayLine(in LineSpan line, TextShaper shaper, LineLayoutResult? result)
+    // result, only measures them. With `halfEnd`, the line's last character, a close mark, is shaped again with halt.
+    private (float Width, float WithSpaces) LayLine(in LineSpan line, TextShaper shaper, LineLayoutResult? result, bool halfEnd = false)
     {
         int headEnd = line.Start;
         if (line.Start > 0 && IsUnsafe(line.Start))
@@ -506,6 +534,13 @@ internal sealed partial class ShapingResult
         if (line.End < Length && IsUnsafe(line.End))
         {
             tailStart = Math.Min(tailStart, PreviousSafe(line.End, line.Start));
+        }
+
+        int haltAt = -1;
+        if (halfEnd)
+        {
+            haltAt = line.End - 1;
+            tailStart = Math.Min(tailStart, haltAt > line.Start && IsUnsafe(haltAt) ? PreviousSafe(haltAt, line.Start) : haltAt);
         }
 
         tailStart = Math.Max(tailStart, headEnd);
@@ -526,6 +561,7 @@ internal sealed partial class ShapingResult
                 contextStart: line.Start,
                 contextEnd: line.End,
                 hyphenAt,
+                haltAt,
                 shaper,
                 result,
                 trimmed,
@@ -550,6 +586,7 @@ internal sealed partial class ShapingResult
                 contextStart: line.Start,
                 contextEnd: line.End,
                 hyphenAt,
+                haltAt,
                 shaper,
                 result,
                 trimmed,
@@ -567,6 +604,7 @@ internal sealed partial class ShapingResult
         int contextStart,
         int contextEnd,
         int hyphenAt,
+        int haltAt,
         TextShaper shaper,
         LineLayoutResult? result,
         int trimmed,
@@ -600,7 +638,8 @@ internal sealed partial class ShapingResult
                 _runs[run].Font,
                 style,
                 shaper,
-                note: false
+                note: false,
+                haltAt < 0 ? -1 : haltAt - contextStart
             );
             ReadOnlySpan<ShapedGlyph> shaped = shaper.ShapeRange(
                 _runs[run].Font,

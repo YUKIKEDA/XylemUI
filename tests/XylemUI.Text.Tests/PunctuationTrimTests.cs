@@ -2,7 +2,8 @@ using XylemUI.Text.LineBreak;
 
 namespace XylemUI.Text.Tests;
 
-// The trimming of the spaces of punctuation marks that follow each other (roadmap row T22, design §4.14, "詰める組" and "行の頭").
+// The trimming of the spaces of punctuation marks that follow each other and at a line's end (roadmap row T22, design §4.14, "詰める
+// 組", "行の頭", and "行の終わり").
 // The punctuation test font (Fonts/README.md, "Punctuation test font") is shaped at 1,000 px per em, so a font unit is a pixel. The
 // expected widths come from its hmtx and its GPOS halt values read with fontTools, not from HarfBuzz: every full-width mark and 日 is
 // 1,000 wide; halt takes 500 off an open bracket's left (x placement −500, advance −500), 500 off a close bracket's or a dot's right
@@ -313,6 +314,116 @@ public sealed class PunctuationTrimTests : IDisposable
         Shape(text, trim: true);
 
         Assert.Equal(full - trimmed, OneLine(), 0.01f);
+    }
+
+    /// <summary>
+    /// A line that does not fit up to its next opportunity ends with its close mark halved when that fits it, and stays on its line
+    /// (design §4.14, "行の終わり"; CSS Text 4's allow-end, Chromium's shaping_line_breaker.cc lines 346 to 356).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "日日日。日日" in the punctuation test font at 1,000 px, the spacing of punctuation on. The opportunities are before each
+    ///   日 after the first and at the end; none is before 。.
+    ///
+    /// Steps:
+    /// - Wrap at 3,500 px and lay out.
+    ///
+    /// Expected:
+    /// - The lines [0, 4), 3,500 px (。 halved), and [4, 6), 2,000 px; neither cut in an emergency.
+    /// </remarks>
+    [Fact]
+    public void LineEnd_HalvesTheCloseMarkThatWouldNotFit()
+    {
+        Shape("日日日。日日", trim: true);
+
+        LaidLine[] lines = Lines((3 * Full) + Half);
+
+        Assert.Equal([(0, 4, false), (4, 6, false)], lines.Select(l => (l.Span.Start, l.Span.End, l.Span.Emergency)));
+        Assert.Equal([(3 * Full) + Half, 2 * Full], lines.Select(l => l.Width));
+    }
+
+    /// <summary>
+    /// A line whose close mark fits at full width keeps it full: the line's end is not evened out (design §4.14, "行の終わり").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "日日日。日日" in the punctuation test font at 1,000 px, the spacing of punctuation on.
+    ///
+    /// Steps:
+    /// - Wrap at 4,000 px and lay out.
+    ///
+    /// Expected:
+    /// - The lines [0, 4), 4,000 px, and [4, 6), 2,000 px.
+    /// </remarks>
+    [Fact]
+    public void LineEnd_ThatFits_KeepsTheMarkFull()
+    {
+        Shape("日日日。日日", trim: true);
+
+        LaidLine[] lines = Lines(4 * Full);
+
+        Assert.Equal([(0, 4), (4, 6)], lines.Select(l => (l.Span.Start, l.Span.End)));
+        Assert.Equal([4 * Full, 2 * Full], lines.Select(l => l.Width));
+    }
+
+    /// <summary>
+    /// A close mark is halved at a line's end only before a break opportunity, and only with the spacing of punctuation on (design
+    /// §4.14, "行の終わり").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The punctuation test font at 1,000 px. "日日日。ょ日", where the small ょ may not start a line, so no opportunity
+    ///   follows 。; and "日日日。日日" with the spacing of punctuation off.
+    ///
+    /// Steps:
+    /// - Wrap each at 3,500 px and lay out.
+    ///
+    /// Expected:
+    /// - Both first lines are [0, 2), 2,000 px: the break before the last 日 that fits, with no mark halved.
+    /// </remarks>
+    [Fact]
+    public void LineEnd_WithNoOpportunityAfterTheMark_OrTheSpacingOff_DoesNotHalve()
+    {
+        Shape("日日日。ょ日", trim: true);
+        LaidLine before = Lines((3 * Full) + Half)[0];
+        Shape("日日日。日日", trim: false);
+        LaidLine off = Lines((3 * Full) + Half)[0];
+
+        Assert.Equal([(0, 2, 2 * Full), (0, 2, 2 * Full)], new[] { before, off }.Select(l => (l.Span.Start, l.Span.End, l.Width)));
+    }
+
+    /// <summary>
+    /// The least content width counts a close mark at a piece's end halved, and the text laid out at it keeps every piece whole
+    /// with the mark halved; the most counts it full (design §4.14, "行の端の整形し直しとの関係").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "日。日日" in the punctuation test font at 1,000 px, the spacing of punctuation on: the pieces "日。", "日", and "日".
+    ///
+    /// Steps:
+    /// - Read the content widths; wrap at the least and lay out.
+    ///
+    /// Expected:
+    /// - The least 1,500 px, the most 4,000 px. The lines [0, 2), 1,500 px, [2, 3), and [3, 4), none cut in an emergency.
+    /// </remarks>
+    [Fact]
+    public void IntrinsicWidths_CountAPiecesLastCloseMarkHalved()
+    {
+        Shape("日。日日", trim: true);
+
+        (float min, float max) = _shaped.IntrinsicWidths(_shaper);
+        LaidLine[] lines = Lines(min);
+
+        Assert.Equal((Full + Half, 4 * Full), (min, max));
+        Assert.Equal([(0, 2, false), (2, 3, false), (3, 4, false)], lines.Select(l => (l.Span.Start, l.Span.End, l.Span.Emergency)));
+        Assert.Equal(Full + Half, lines[0].Width);
+    }
+
+    private LaidLine[] Lines(float width)
+    {
+        _shaped.Wrap(width, _shaper, _lines);
+        _shaped.Lay(_lines, _shaper, _laid);
+        return _laid.Lines.ToArray();
     }
 
     private void Shape(string text, bool trim, Font? font = null, FontFeatures? features = null)

@@ -24,6 +24,11 @@ internal sealed class FontPunctuation
     private readonly PunctuationClass _semicolon;
     private readonly bool _fullWidthQuotes;
 
+    // The close marks whose halved advance was read (design §4.14, "行の終わり"), and what halt takes off each, in font units.
+    private char[] _halved = [];
+    private int[] _savings = [];
+    private int _halvedCount;
+
     private FontPunctuation(
         TextLanguage language,
         bool trims,
@@ -135,6 +140,45 @@ internal sealed class FontPunctuation
             ClassOf(advances, lefts, rights, QuotesAt, 2) == PunctuationClass.Open
             && ClassOf(advances, lefts, rights, QuotesAt + 2, 2) == PunctuationClass.Close;
         return new FontPunctuation(language, true, dot, colon, semicolon, fullWidthQuotes);
+    }
+
+    /// <summary>
+    /// Returns what <c>halt</c> takes off the advance of a close mark alone, in font units: the half a line's last mark gives up so
+    /// that the line fits (design §4.14, "行の終わり"). Shaped once for each mark, without and with <c>halt</c>, and kept.
+    /// </summary>
+    /// <param name="font">The font the classes were read for.</param>
+    /// <param name="mark">The close mark.</param>
+    /// <param name="shaper">The shaper, of this thread.</param>
+    /// <returns>The saving; 0 when the mark is not one glyph or <c>halt</c> does not narrow it.</returns>
+    public int SavingOf(Font font, char mark, TextShaper shaper)
+    {
+        for (int i = 0; i < _halvedCount; i++)
+        {
+            if (_halved[i] == mark)
+            {
+                return _savings[i];
+            }
+        }
+
+        ReadOnlySpan<char> text = [mark];
+        ReadOnlySpan<ShapedGlyph> full = shaper.ShapeRange(font, text, 0, 1, Language);
+        int saving = 0;
+        if (full.Length == 1)
+        {
+            int advance = full[0].XAdvance;
+            ReadOnlySpan<ShapedGlyph> halved = shaper.ShapeRange(font, text, 0, 1, Language, null, [0]);
+            saving = halved.Length == 1 ? Math.Max(0, advance - halved[0].XAdvance) : 0;
+        }
+
+        if (_halvedCount == _halved.Length)
+        {
+            Array.Resize(ref _halved, Math.Max(4, _halvedCount * 2));
+            Array.Resize(ref _savings, _halved.Length);
+        }
+
+        _halved[_halvedCount] = mark;
+        _savings[_halvedCount++] = saving;
+        return saving;
     }
 
     private static FontPunctuation With(TextLanguage language) =>

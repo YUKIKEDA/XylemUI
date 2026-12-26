@@ -1,3 +1,4 @@
+using XylemUI.RecordTextSwitches.Text;
 using XylemUI.Text.Unicode;
 
 namespace XylemUI.Text.LineBreak;
@@ -23,9 +24,14 @@ internal sealed partial class ShapingResult
     /// </summary>
     internal static int PunctuationWalks => _punctuationWalks;
 
+    // The close marks at the end of a piece that halt can halve when the line does not fit otherwise (design §4.14, "行の終わり"),
+    // in the order of the text, with the width each gives up.
+    private EndMark[] _endMarks = [];
+    private int _endMarkCount;
+
     // The code units of the part [start, end) of `text` that take halt, the neighbors read in [low, high), as positions in
     // `text`; empty when the run does not trim. With `note`, also keeps the position after each trimmed pair, before which a break
-    // changes the shaping, for MarkTrimmedPairs.
+    // changes the shaping, for MarkTrimmedPairs. `haltAt`, when in the part, also takes halt: a line's last close mark, halved.
     private ReadOnlySpan<int> TrimmedPunctuation(
         ReadOnlySpan<char> text,
         int start,
@@ -35,7 +41,8 @@ internal sealed partial class ShapingResult
         Font font,
         in RunStyle style,
         TextShaper shaper,
-        bool note
+        bool note,
+        int haltAt = -1
     )
     {
         _haltCount = 0;
@@ -76,6 +83,11 @@ internal sealed partial class ShapingResult
             Trim(end - 1, end, note);
         }
 
+        if (haltAt >= start && haltAt < end)
+        {
+            Trim(haltAt, haltAt, false);
+        }
+
         return _halt.AsSpan(0, _haltCount);
     }
 
@@ -93,6 +105,87 @@ internal sealed partial class ShapingResult
         }
 
         _trimUnsafeCount = 0;
+    }
+
+    // Finds the close marks at the end of a piece that halt can halve (design §4.14, "行の終わり"): a mark of the close class just
+    // before a break opportunity, one glyph, not trimmed already, in a run that trims; each with the width halt takes off it.
+    private void FindEndMarks(TextShaper shaper, ReadOnlySpan<int> closeMarks)
+    {
+        _endMarkCount = 0;
+        int k = 0;
+        foreach (int mark in closeMarks)
+        {
+            // Only a mark before a break opportunity may be halved: both lists are in order, so one walk over each.
+            while (k < _breakCount && _breaks[k].Position <= mark)
+            {
+                k++;
+            }
+
+            if (k == _breakCount || _breaks[k].Position != mark + 1 || mark >= Length)
+            {
+                continue;
+            }
+
+            int glyph = _glyphAt[mark];
+            if (glyph < 0 || (glyph + 1 < _glyphCount && _glyphs[glyph + 1].Cluster == mark) || (mark + 1 < Length && _glyphAt[mark + 1] < 0))
+            {
+                continue;
+            }
+
+            int run = _glyphs[glyph].Run;
+            RunStyle style = _styles[run];
+            Font font = _runs[run].Font;
+            if (!style.TrimPunctuation || SetsTheSpacing(style.Features))
+            {
+                continue;
+            }
+
+            FontPunctuation punctuation = FontPunctuation.Of(font, style.Language, shaper);
+            if (!punctuation.Trims || ClassAt(_text, mark, punctuation) != PunctuationClass.Close)
+            {
+                continue;
+            }
+
+            // A mark trimmed by the one after it is half already.
+            if (mark + 1 < Length && Closes(ClassAt(_text, mark + 1, punctuation), PunctuationClass.Close))
+            {
+                continue;
+            }
+
+            int saving = punctuation.SavingOf(font, _text[mark], shaper);
+            if (saving > 0)
+            {
+                Grow(ref _endMarks, _endMarkCount + 1);
+                _endMarks[_endMarkCount++] = new EndMark(mark + 1, saving * _scales[run]);
+            }
+        }
+    }
+
+    // The width the close mark before a break opportunity gives up when halved at a line's end; 0 when there is none.
+    private float EndSaving(int position)
+    {
+        int low = 0;
+        int high = _endMarkCount - 1;
+        while (low <= high)
+        {
+            int middle = (low + high) >>> 1;
+            int at = _endMarks[middle].Position;
+            if (at == position)
+            {
+                return _endMarks[middle].Saving;
+            }
+
+            if (at < position)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+
+        return 0;
     }
 
     private void Trim(int position, int pair, bool note)
@@ -154,11 +247,27 @@ internal sealed partial class ShapingResult
                 or 0x7668616C // vhal
                 or 0x7670616C; // vpal
 
-    private static void Grow(ref int[] array, int length)
+    private static void Grow<T>(ref T[] array, int length)
     {
         if (array.Length < length)
         {
             Array.Resize(ref array, Math.Max(length, array.Length * 2));
+        }
+    }
+
+    // A close mark at the end of a piece: the break opportunity after it, and the width halt takes off it.
+    private readonly record struct EndMark(int Position, float Saving)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "EndMark";
+            }
+
+            var text = RecordText.Begin("EndMark");
+            return RecordText.End(text, PrintMembers(text));
         }
     }
 }
