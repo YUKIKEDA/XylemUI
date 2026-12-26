@@ -12,20 +12,58 @@ namespace XylemUI.E2E;
 // 656 ms after a launch whose first frame was on screen at about 270 ms), so it is not used for startup.
 internal static unsafe class ScreenWatch
 {
-    // Makes the app's main window topmost once it exists, so that the compositor shows every frame: a window that a background
+    // How long BringToFront waits. The time to the window is no part of what its callers measure, and an app that measures well took
+    // more than 10 s to its window on a busy machine (PR #1652).
+    private static readonly TimeSpan WindowTimeout = TimeSpan.FromSeconds(30);
+
+    // Makes the app's main window topmost once it exists, and returns it, so that the compositor shows every frame: a window that a background
     // process starts may open behind another one, and the frames of a covered window are not displayed (M1a: 210 of 582).
-    public static void BringToFront(Process process)
+    // With `title`, the window is the app's visible one with that title: the main window of an app that opens several is whichever is
+    // topmost or shows first. An app with no window by the timeout throws, with whether it still ran and the CPU time it had used,
+    // which tell an app that ended, one that waited, and one that worked apart.
+    public static HWND BringToFront(Process process, string? title = null)
     {
         long start = Stopwatch.GetTimestamp();
         HWND window = HWND.NULL;
-        while (window == HWND.NULL && Stopwatch.GetElapsedTime(start).TotalSeconds < 10)
+        while (window == HWND.NULL && !process.HasExited && Stopwatch.GetElapsedTime(start) < WindowTimeout)
         {
             Thread.Sleep(10);
             process.Refresh();
-            window = (HWND)process.MainWindowHandle;
+            window = title is null ? (HWND)process.MainWindowHandle : Titled(process.Id, title);
+        }
+
+        if (window == HWND.NULL)
+        {
+            string state = process.HasExited
+                ? $"it ended with exit code {process.ExitCode}"
+                : $"it still runs, with {process.TotalProcessorTime.TotalMilliseconds:F0} ms of CPU time";
+            throw new InvalidOperationException(
+                $"The app showed no window in {Stopwatch.GetElapsedTime(start).TotalSeconds:F1} s after its launch; {state}."
+            );
         }
 
         _ = SetWindowPos(window, HWND.HWND_TOPMOST, 0, 0, 0, 0, SWP.SWP_NOMOVE | SWP.SWP_NOSIZE | SWP.SWP_SHOWWINDOW);
+        return window;
+    }
+
+    // The process's visible top-level window with this title, or null.
+    private static HWND Titled(int processId, string title)
+    {
+        HWND window = HWND.NULL;
+        fixed (char* name = title)
+        {
+            while ((window = FindWindowExW(HWND.NULL, window, null, name)) != HWND.NULL)
+            {
+                uint owner;
+                _ = GetWindowThreadProcessId(window, &owner);
+                if (owner == (uint)processId && IsWindowVisible(window) != BOOL.FALSE)
+                {
+                    return window;
+                }
+            }
+        }
+
+        return HWND.NULL;
     }
 
     // Launches the app and returns the milliseconds from just before the launch to the first read of the marker on screen, or

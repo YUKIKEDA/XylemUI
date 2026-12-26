@@ -573,8 +573,8 @@ public sealed partial class DisplayList
 
         Span<GlyphInstance> destination = ReserveGlyphs(glyphs.Length);
         glyphs.CopyTo(destination);
-        int dx = (int)MathF.Round(_shift.X);
-        int dy = (int)MathF.Round(_shift.Y);
+        int dx = (int)RoundToPixel(_shift.X);
+        int dy = (int)RoundToPixel(_shift.Y);
         if (dx != 0 || dy != 0)
         {
             foreach (ref GlyphInstance glyph in destination)

@@ -1,10 +1,11 @@
 using System.Text.Json;
+using XylemUI.Testing.D3D11;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 
 namespace XylemUI.Desktop.Tests;
 
-// The developer tools (design §12.6) where they need a shaped text: the search by text. What XylemApp tells the tools is in
+// The developer tools (design §12.6) where they need a shaped text or a real renderer: the search by text, and a picture. What XylemApp tells the tools is in
 // DevToolsWindowTests, and the rest in XylemUI.DevTools.Tests.
 [Collection(UiThreadGroup.Name)]
 public sealed class DevToolsTests
@@ -46,6 +47,91 @@ public sealed class DevToolsTests
         Assert.Contains(treeJson.RootElement.GetProperty("nodes").EnumerateArray(), node =>
             node.TryGetProperty("text", out JsonElement text) && text.GetString() == "x\uFFFD"
         );
+    }
+
+    /// <summary>
+    /// A screenshot of the real renderer is the harness's picture of the same window, and a click finds a button by the text in it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app of 60 by 40 on WARP: a blue button with the text "OK" that counts its clicks.
+    ///
+    /// Steps:
+    /// - Take the picture in a frame as the command screenshot does, and read the frame back with the harness; click the text "OK".
+    ///
+    /// Expected:
+    /// - The same pixels, some of them blue; one click.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ScreenshotAndClick_OnTheRealRenderer()
+    {
+        int clicks = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Box(Elements.Text(() => "OK")).Background(Color.FromRgb(0x0000FF)).OnClick(() => clicks++),
+            new HeadlessOptions
+            {
+                Width = 60,
+                Height = 40,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        Color[]? taken = null;
+        app.Core.Frames.CaptureNextFrame((pixels, _, _) => taken = pixels);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(app.Capture(out _, out _), taken);
+        Assert.Contains(Color.FromRgb(0x0000FF), taken!);
+
+        var request = new DevToolsRequest();
+        request.Read("""{"id":1,"command":"click","key":"OK"}"""u8);
+        _ = DevToolsInput.Run(new InspectedWindow(1, "Headless", app.Core), request);
+        Assert.Equal(1, clicks);
+        _ = app.PumpAndSettle();
+    }
+
+    /// <summary>
+    /// The picture of a window that does not show is the one it shows when it is back, also of what changed while it did not show.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app of 60 by 40 on WARP, red. It is hidden, and then turns blue.
+    ///
+    /// Steps:
+    /// - Take the picture; show the window, and read the frame back with the harness.
+    ///
+    /// Expected:
+    /// - The picture is there without a pump, 60 by 40 and blue; no frame was presented for it. The frame shown has the same pixels.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Screenshot_OfAHiddenWindow_IsWhatItShowsLater()
+    {
+        Signal<Paint> color = Signal.Create(new Paint(Color.FromRgb(0xFF0000)));
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Box().Width(60).Height(40).Background(color),
+            new HeadlessOptions
+            {
+                Width = 60,
+                Height = 40,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        app.SetVisible(false);
+        color.Set(new Paint(Color.FromRgb(0x0000FF)));
+        int presents = app.PresentCount;
+        Color[]? taken = null;
+        (int Width, int Height) size = default;
+        app.Core.Frames.CaptureNextFrame((pixels, width, height) => (taken, size) = (pixels, (width, height)));
+
+        Assert.Equal((60, 40), size);
+        Assert.All(taken!, pixel => Assert.Equal(Color.FromRgb(0x0000FF), pixel));
+        Assert.Equal(presents, app.PresentCount);
+
+        app.SetVisible(true);
+        _ = app.PumpAndSettle();
+        Assert.Equal(presents + 1, app.PresentCount);
+        Assert.Equal(app.Capture(out _, out _), taken);
     }
 
     private static string Run(DevToolsCommands commands, string line)

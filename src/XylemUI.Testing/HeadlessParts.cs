@@ -17,6 +17,11 @@ internal sealed class HeadlessScheduler : IFrameScheduler
     /// </summary>
     public bool Pending => _callback is not null;
 
+    /// <summary>
+    /// Gets or sets the screen's refresh interval that the developer tools compare a frame with.
+    /// </summary>
+    public TimeSpan? RefreshInterval { get; set; }
+
     /// <inheritdoc/>
     public void RequestFrame(Action callback)
     {
@@ -84,8 +89,8 @@ internal sealed class HeadlessPlatform : IPointerPlatform
 /// Counts the presents of a headless app's frames, and hands each frame to the renderer's target when the app has one; with none,
 /// it draws nothing (design §12.3).
 /// </summary>
-/// <param name="inner">The renderer's target, or <see langword="null"/>.</param>
-internal sealed class HeadlessTarget(IRenderTarget? inner) : IRenderTarget
+/// <param name="renderer">The renderer, whose target is read when a frame draws: it has none before its first size. Or <see langword="null"/>.</param>
+internal sealed class HeadlessTarget(HeadlessRenderer? renderer) : IRenderTarget
 {
     /// <summary>
     /// Gets the number of frames presented.
@@ -94,23 +99,42 @@ internal sealed class HeadlessTarget(IRenderTarget? inner) : IRenderTarget
 
     /// <inheritdoc/>
     public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
-        inner?.Draw(lists, clearColor, atlas, images);
+        renderer?.Target.Draw(lists, clearColor, atlas, images);
 
     /// <inheritdoc/>
     public void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
-        inner?.CaptureInto(list, image, clearColor, atlas, images);
+        renderer?.Target.CaptureInto(list, image, clearColor, atlas, images);
 
     /// <inheritdoc/>
-    public bool DroppedLastDraw => inner?.DroppedLastDraw ?? false;
+    public Color[]? ReadBack(out int width, out int height)
+    {
+        width = 0;
+        height = 0;
+        return renderer?.Target.ReadBack(out width, out height);
+    }
 
     /// <inheritdoc/>
-    public bool DroppedLastCapture => inner?.DroppedLastCapture ?? false;
+    public bool DroppedLastDraw => renderer?.Target.DroppedLastDraw ?? false;
+
+    /// <inheritdoc/>
+    public bool DroppedLastCapture => renderer?.Target.DroppedLastCapture ?? false;
 
     /// <inheritdoc/>
     public void Present()
     {
-        inner?.Present();
+        renderer?.Target.Present();
         Presents++;
+    }
+
+    /// <inheritdoc/>
+    public void MeasureGpu(bool measure) => renderer?.Target.MeasureGpu(measure);
+
+    /// <inheritdoc/>
+    public bool TryReadGpu(out int draw, out double milliseconds)
+    {
+        draw = 0;
+        milliseconds = 0;
+        return renderer is not null && renderer.Target.TryReadGpu(out draw, out milliseconds);
     }
 }
 

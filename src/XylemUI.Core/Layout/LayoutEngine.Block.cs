@@ -31,10 +31,21 @@ internal static partial class LayoutEngine
         OptionalSize max = MaxSize(in style, parent);
         OptionalSize styleSize = StyleSize(in style, parent);
         OptionalSize clampedStyleSize = input.SizingMode == SizingMode.InherentSize ? styleSize.Clamp(min, max) : OptionalSize.None;
+        OptionalSize given = input.KnownDimensions;
+
+        // A content-height run's known height is only the basis of the children's percentages, and its height is the content's,
+        // unclamped (SizingMode.ContentHeight).
+        float heightBasis = float.NaN;
+        if (input.SizingMode == SizingMode.ContentHeight)
+        {
+            heightBasis = given.Height;
+            given = given with { Height = float.NaN };
+            min = min with { Height = float.NaN };
+            max = max with { Height = float.NaN };
+        }
 
         // A size the parent decided on one axis gives the other through the aspect ratio (CSS Sizing 4, as Taffy's
         // compute_block_layout): only a newly filled axis is clamped, and a measuring run that decides neither gets none.
-        OptionalSize given = input.KnownDimensions;
         if (style.HasAspectRatio)
         {
             given = given.Or(WithAspectRatio(given, style.AspectRatio).Clamp(min, max));
@@ -56,7 +67,7 @@ internal static partial class LayoutEngine
         }
 
         // Percentages of the children resolve against the content box, the height only when it is definite.
-        var percentBasis = new OptionalSize(known.Width, input.KnownHeightIsDefinite ? known.Height : float.NaN);
+        var percentBasis = new OptionalSize(known.Width, input.KnownHeightIsDefinite ? Maybe.Or(known.Height, heightBasis) : float.NaN);
         OptionalSize contentBox = percentBasis.Minus(contentInset);
 
         float outerWidth = known.Width;
@@ -168,7 +179,8 @@ internal static partial class LayoutEngine
                     childSize,
                     contentBox,
                     new Size(float.NaN, float.NaN),
-                    contentHeights: false,
+                    heightIsFlexMain: false,
+                    heightStretched: false,
                     ref min,
                     ref max
                 );
@@ -260,7 +272,8 @@ internal static partial class LayoutEngine
                     size,
                     parentSize,
                     stretch,
-                    contentHeights: false,
+                    heightIsFlexMain: false,
+                    heightStretched: childStyle.Height.Kind == LengthKind.Stretch,
                     ref min,
                     ref max
                 );

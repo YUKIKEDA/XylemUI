@@ -173,6 +173,16 @@ internal sealed partial class VirtualBlock<T, TKey>
         _below = null;
     }
 
+    /// <inheritdoc/>
+    public void TakeBack(object? left)
+    {
+        if (KnowsEnd)
+        {
+            _below = left is EndLeft end ? end.Below : _below;
+            _state.SetEnd(_following, _below?.Count ?? 0);
+        }
+    }
+
     private Dictionary<TKey, int> KeysNow()
     {
         if (_list is null)

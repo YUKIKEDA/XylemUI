@@ -280,7 +280,15 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
     // Takes the state, whose end the last list may have written.
     private void Bind()
     {
-        _state.Host?.Leave();
+        if (_state.Host is { } held)
+        {
+            held.Leave();
+            if (KeptSignals.IsActive)
+            {
+                VirtualListState.NoteMove(_state, held, _state.Left);
+            }
+        }
+
         _state.Host = this;
         _maker = Scope.NameOf(Scope.CurrentRef);
         Start();
@@ -766,6 +774,9 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         _lastOffset = offset;
         _tree.NoteWork();
     }
+
+    /// <inheritdoc/>
+    public bool PositionIsValue => false;
 
     /// <inheritdoc/>
     public bool RevealRow(NodeHandle row)
@@ -1548,6 +1559,12 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             ReactiveRuntime.Current = running;
             UiTree.Current = previousTree;
             Scope.Exit(previousScope);
+        }
+
+        // The row's node is found by its item's key when a hot reload puts the focus and the scroll back (design §2.13, "フォーカス、キャレット、スクロール").
+        if (KeptSignals.IsActive)
+        {
+            HotReloadPlaces.MarkRow(_tree, element.Node, _key(item), 0);
         }
 
         var row = new Row(KeyAt(index), element.Node, scope, value, item)

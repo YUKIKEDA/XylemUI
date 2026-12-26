@@ -13,13 +13,13 @@ internal static class Program
     // the window's locale whatever the user's languages are: the NVDA tests pass "--locale ja" and "--locale en" (Issues #1444 and
     // #1470), since a CI runner has English alone.
     [STAThread]
-    private static int Main(string[] args) =>
-        XylemApp.Run(
-            TodoApp.Todo,
-            new WindowOptions("Todo", 420, 360)
-            {
-                SupportedLocales = [CldrLocales.En, CldrLocales.Ja],
-                ResolveLocale = args is ["--locale", string tag] ? (_, _) => Locale.Parse(tag) : null,
-            }
-        );
+    private static int Main(string[] args)
+    {
+        var options = new WindowOptions("Todo", 420, 360)
+        {
+            SupportedLocales = [CldrLocales.En, CldrLocales.Ja],
+            ResolveLocale = args is ["--locale", string tag] ? (_, _) => Locale.Parse(tag) : null,
+        };
+        return XylemApp.Run(() => TodoApp.Start(options));
+    }
 }

@@ -246,7 +246,7 @@
   "searchFieldLabel": "Search",
   "@searchFieldLabel": {"description": "The name of a property grid's search field (design §13.1, \"一覧とデータの組\", \"PropertyGrid\"); Flutter's label of a search field, which its SearchDelegate shows as the field's hint (material/search.dart line 649).", "x-xylem-flutter": "material"},
   "noResultsFound": "No results found",
-  "@noResultsFound": {"description": "The text a property grid shows, and assistive technology reads politely, while no item matches what is typed in its search field (design §13.1, \"一覧とデータの組\", \"PropertyGrid\"); Flutter's announcement when an Autocomplete's results become unavailable.", "x-xylem-flutter": "widgets"},
+  "@noResultsFound": {"description": "The text a property grid, a tree select, and an auto-complete field show, and assistive technology reads politely, while no item matches what is typed in their field (design §13.1, \"一覧とデータの組\", \"PropertyGrid\"; \"文字の入力の組\", \"合う候補が無い時\"); Flutter's announcement when an Autocomplete's results become unavailable.", "x-xylem-flutter": "widgets"},
   "resetToDefaultLabel": "Reset to default",
   "@resetToDefaultLabel": {"description": "The name and the tooltip of a property grid item's button that puts its value back to the default (design §13.1, \"一覧とデータの組\", \"PropertyGrid\"); zed's settings name it \"Reset to Default\" (settings_ui.rs lines 1445 to 1446). English and Japanese only, as Flutter has no text of the same meaning."},
   "previousPageTooltip": "Previous page",
@@ -394,5 +394,7 @@
   "transferCheckedCountLabel": "{checked}/{count} {count, plural, one {item} other {items}}",
   "@transferCheckedCountLabel": {"description": "The count in a Fluent transfer list's header while some of its items are checked: the number checked and the number the list shows (design §13.1, \"選ぶ組の残り\", \"Transfer の見た目\"); Ant Design's \"3/10 items\" (components/transfer/list.tsx lines 285 to 290, the unit by the number shown); English and Japanese only.", "placeholders": {"checked": {"type": "int"}, "count": {"type": "int"}}},
   "transferEmptyLabel": "No items",
-  "@transferEmptyLabel": {"description": "The text a Fluent transfer list shows while it shows no item (design §13.1, \"選ぶ組の残り\", \"Transfer の見た目\"); Ant Design shows its Empty there (components/transfer/ListBody.tsx); English and Japanese only."}
+  "@transferEmptyLabel": {"description": "The text a Fluent transfer list shows while it shows no item (design §13.1, \"選ぶ組の残り\", \"Transfer の見た目\"); Ant Design shows its Empty there (components/transfer/ListBody.tsx); English and Japanese only."},
+  "autoCompleteLoading": "Loading…",
+  "@autoCompleteLoading": {"description": "The text of the row an auto-complete field's open list shows while the app loads its candidates and none matches (design §13.1, \"文字の入力の組\", \"読み込み中\"); MUI's Autocomplete's loadingText \"Loading…\"; English and Japanese only, as Flutter has no text of the same meaning."}
 }

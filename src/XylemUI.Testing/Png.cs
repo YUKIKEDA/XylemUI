@@ -31,11 +31,11 @@ internal static class Png
             byte g = bgra[(i * 4) + 1];
             byte r = bgra[(i * 4) + 2];
             byte a = bgra[(i * 4) + 3];
-            colors[i] = a is 0 or 255 ? new Color(r, g, b, a) : new Color(Unpremultiply(r, a), Unpremultiply(g, a), Unpremultiply(b, a), a);
+            colors[i] = a is 0 or 255
+                ? new Color(r, g, b, a)
+                : new Color(PngWriter.Unpremultiply(r, a), PngWriter.Unpremultiply(g, a), PngWriter.Unpremultiply(b, a), a);
         }
 
         return colors;
     }
-
-    private static byte Unpremultiply(byte value, byte alpha) => (byte)Math.Min(255, ((value * 255) + (alpha / 2)) / alpha);
 }

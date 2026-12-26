@@ -13,6 +13,14 @@ internal static class PngWriter
     private static readonly uint[] CrcTable = MakeCrcTable();
 
     /// <summary>
+    /// Returns a channel with the alpha that was multiplied into it taken out, as a PNG file holds it.
+    /// </summary>
+    /// <param name="value">The channel, premultiplied.</param>
+    /// <param name="alpha">The alpha, above 0.</param>
+    /// <returns>The channel.</returns>
+    public static byte Unpremultiply(byte value, byte alpha) => (byte)Math.Min(255, ((value * 255) + (alpha / 2)) / alpha);
+
+    /// <summary>
     /// Returns a PNG file of an image.
     /// </summary>
     /// <param name="pixels">The colors from the top left, row by row.</param>

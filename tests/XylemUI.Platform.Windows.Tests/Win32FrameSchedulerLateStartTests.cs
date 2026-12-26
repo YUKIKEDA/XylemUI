@@ -65,7 +65,7 @@ public sealed unsafe class Win32FrameSchedulerLateStartTests(UiThreadFixture ui)
                 scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
                 Assert.Equal((1, true), (animation.Runs, scheduler.HasPendingFrame));
                 Assert.NotEqual(clock, scheduler.WaitHandle);
-                Assert.Equal(INFINITE, scheduler.WaitTimeoutMilliseconds);
+                Assert.Equal(INFINITE, Win32FrameSchedulerTests.Timeout(scheduler));
 
                 scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
                 Assert.Equal((2, 1L), (animation.Runs, scheduler.LateStarts));

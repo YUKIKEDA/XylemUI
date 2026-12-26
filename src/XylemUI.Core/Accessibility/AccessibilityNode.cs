@@ -553,6 +553,85 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     public int OutlineCount => More?.Outline?.Count ?? 0;
 
     /// <summary>
+    /// Puts a node in <see cref="Outline"/> in place of the ones from a place to the end of its part: the items of the node's own list,
+    /// or those below the node in the list it is a row of.
+    /// </summary>
+    /// <param name="own">Whether the part is the items of the node's own list.</param>
+    /// <param name="at">The place in the part.</param>
+    /// <param name="item">The node.</param>
+    /// <returns>Whether the list changed.</returns>
+    internal bool PlaceInOutline(bool own, int at, AccessibilityNode item)
+    {
+        List<AccessibilityNode> outline = Outline;
+        int place = (own ? 0 : OwnOutlineCount) + at;
+        if (place < (own ? OwnOutlineCount : outline.Count) && outline[place] == item)
+        {
+            return false;
+        }
+
+        _ = EndOutline(own, at);
+        outline.Insert(place, item);
+        if (own)
+        {
+            MoreOf().OwnOutlineCount++;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Takes the nodes from a place to the end of a part out of <see cref="Outline"/>.
+    /// </summary>
+    /// <param name="own">Whether the part is the items of the node's own list.</param>
+    /// <param name="at">The place in the part; 0 for the whole part.</param>
+    /// <returns>Whether the list changed.</returns>
+    internal bool EndOutline(bool own, int at)
+    {
+        int start = (own ? 0 : OwnOutlineCount) + at;
+        int end = own ? OwnOutlineCount : OutlineCount;
+        if (start >= end)
+        {
+            return false;
+        }
+
+        Outline.RemoveRange(start, end - start);
+        if (own)
+        {
+            MoreOf().OwnOutlineCount = at;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Takes a node out of <see cref="Outline"/>.
+    /// </summary>
+    /// <param name="item">The node.</param>
+    /// <returns>Whether it was there.</returns>
+    internal bool TakeFromOutline(AccessibilityNode item)
+    {
+        int at = OutlineCount > 0 ? Outline.IndexOf(item) : -1;
+        if (at < 0)
+        {
+            return false;
+        }
+
+        Outline.RemoveAt(at);
+        if (at < OwnOutlineCount)
+        {
+            MoreOf().OwnOutlineCount--;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Gets how many nodes of <see cref="Outline"/>, from its start, are the items of the node's own list. The rest are the items below
+    /// the node in the list it is a row of: a row that is itself a list that nests its rows has both.
+    /// </summary>
+    internal int OwnOutlineCount => More?.OwnOutlineCount ?? 0;
+
+    /// <summary>
     /// Gets or sets a value indicating whether the node is in its parent's <see cref="Outline"/>: a row of a list that nests its rows,
     /// or a node written for an item with no row, whose box is found from the list's.
     /// </summary>
@@ -980,6 +1059,11 @@ internal sealed class AccessibilityNodeMore
     /// Gets or sets the nodes of a virtualized list's items under the node; <see langword="null"/> until it has one.
     /// </summary>
     public List<AccessibilityNode>? Outline { get; set; }
+
+    /// <summary>
+    /// Gets or sets how many of the nodes in <see cref="Outline"/>, from its start, are the items of the node's own list.
+    /// </summary>
+    public int OwnOutlineCount { get; set; }
 
     /// <summary>
     /// Gets or sets the place of a drawn node in its parent's list of them.

@@ -119,6 +119,35 @@ public sealed class TextLinkTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
+    /// A touch's long press on a link opens no link at its release: the long press takes the press (design §7, "Gestures").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The text and its link; the text logs its long presses. A clock the test advances.
+    ///
+    /// Steps:
+    /// - Touch down at (25, 10) on the link; advance 500 ms; touch up there.
+    ///
+    /// Expected:
+    /// - "long" alone, and no "click".
+    /// </remarks>
+    [Fact]
+    public void LongPress_OnALink_OpensNoLink() =>
+        ui.Invoke(() =>
+        {
+            var time = new TestTime();
+            using var scene = new TextScene(_font, time: time);
+            Element text = Mount(scene);
+            scene.Tree.AddPointerHandler(text.Node, PointerEventKind.LongPress, EventPhase.Bubble, (in PointerEvent e) => _log.Add("long"));
+
+            scene.Touch(PointerInputKind.Down, 25, 10);
+            time.Advance(TimeSpan.FromMilliseconds(500));
+            scene.Touch(PointerInputKind.Up, 25, 10);
+
+            Assert.Equal(["long"], _log);
+        });
+
+    /// <summary>
     /// A builder that writes the text again while its link is hovered, with another look for another range, keeps the link
     /// hovered and drawn in its hovered look.
     /// </summary>

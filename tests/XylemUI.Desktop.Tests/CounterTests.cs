@@ -34,7 +34,7 @@ public sealed class CounterTests(UiThreadFixture ui)
         {
             using var window = new TestWindow(CounterApp.Counter, Options, useWarp: true);
             Assert.Equal(1, window.Frames.Builds);
-            Assert.False(((Win32FrameScheduler)Win32MessageLoop.FrameScheduler).HasPendingFrame);
+            Assert.False(window.Scheduler.HasPendingFrame);
         });
 
     /// <summary>
@@ -60,7 +60,7 @@ public sealed class CounterTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// Disposing a window cancels the frame its tree asked for: the loop's scheduler holds no frame for a window that is gone.
+    /// Disposing a window cancels the frame its tree asked for: the loop has no frame of a window that is gone.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -68,7 +68,7 @@ public sealed class CounterTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Send <c>WM_LBUTTONDOWN</c> and <c>WM_LBUTTONUP</c> at the button's center, which changes the text and asks for a frame;
-    ///   read whether the loop's scheduler holds a frame. Dispose the window; read it again.
+    ///   read whether its scheduler holds a frame. Dispose the window; read it again.
     ///
     /// Expected:
     /// - A frame is pending before the window is disposed, and none after.
@@ -78,6 +78,7 @@ public sealed class CounterTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             bool before;
+            Win32FrameScheduler scheduler;
             using (var window = new TestWindow(CounterApp.Counter, Options, useWarp: true))
             {
                 (_, NodeHandle button) = Parts(window.Tree);
@@ -85,11 +86,12 @@ public sealed class CounterTests(UiThreadFixture ui)
                 nint point = (y << 16) | (x & 0xFFFF);
                 _ = SendMessageW(window.Window.Hwnd, WM.WM_LBUTTONDOWN, MK.MK_LBUTTON, point);
                 _ = SendMessageW(window.Window.Hwnd, WM.WM_LBUTTONUP, 0, point);
-                before = ((Win32FrameScheduler)Win32MessageLoop.FrameScheduler).HasPendingFrame;
+                scheduler = window.Scheduler;
+                before = scheduler.HasPendingFrame;
             }
 
             Assert.True(before);
-            Assert.False(((Win32FrameScheduler)Win32MessageLoop.FrameScheduler).HasPendingFrame);
+            Assert.False(scheduler.HasPendingFrame);
         });
 
     /// <summary>
@@ -145,13 +147,13 @@ public sealed class CounterTests(UiThreadFixture ui)
                 window.Frames.RunFrame();
                 if (++ran < 3)
                 {
-                    Win32MessageLoop.FrameScheduler.RequestFrame(Frame);
+                    window.Scheduler.RequestFrame(Frame);
                 }
             }
 
             using (var watchdog = new LoopWatchdog())
             {
-                LoopTestHelpers.RunLoop(watchdog, () => ran == 3, () => Win32MessageLoop.FrameScheduler.RequestFrame(Frame));
+                LoopTestHelpers.RunLoop(watchdog, () => ran == 3, () => window.Scheduler.RequestFrame(Frame));
                 Assert.False(watchdog.Expired);
             }
 
@@ -183,7 +185,7 @@ public sealed class CounterTests(UiThreadFixture ui)
             Assert.True(Scope.IsAlive(scope));
             bool closed = false;
             window.Closed += (_, _) => closed = true;
-            XylemApp.Open(window.Core, window.Host);
+            window.Closed += (_, _) => window.Host.Quit(0);
 
             using (var watchdog = new LoopWatchdog())
             {

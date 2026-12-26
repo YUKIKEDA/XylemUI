@@ -697,6 +697,54 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A loop that ends with the exception of a device that could not be made again (design §5.0.2, "作り直しの時と回数", 4) closes
+    /// the queue it opened, as a loop that ends on Quit does: a worker's Send after it is given up and does not wait.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A host was made and disposed. The loop's first iteration ends the loop with an exception.
+    ///
+    /// Steps:
+    /// - Run the loop. After it, a worker sends a callback.
+    ///
+    /// Expected:
+    /// - The run throws that exception. The worker's Send throws OperationCanceledException within 30 s, and the callback did not run.
+    /// </remarks>
+    [Fact]
+    public void Send_AfterALoopThatEndedWithAnException_IsGivenUp() =>
+        ui.Invoke(() =>
+        {
+            using (new Win32PlatformApp()) { }
+
+            SynchronizationContext context = Win32MessageLoop.Dispatcher.SynchronizationContext;
+            var lost = new InvalidOperationException("The device could not be made again.");
+            Exception? run;
+            Win32MessageLoop.IterationHook = () => Win32MessageLoop.End(lost);
+            try
+            {
+                run = Xunit.Record.Exception(() => Win32MessageLoop.Run());
+            }
+            finally
+            {
+                Win32MessageLoop.IterationHook = null;
+            }
+
+            bool ran = false;
+            Exception? afterRun = null;
+            var worker = new Thread(() => afterRun = Xunit.Record.Exception(() => context.Send(_ => Volatile.Write(ref ran, true), null)))
+            {
+                IsBackground = true,
+            };
+            worker.Start();
+            bool ended = worker.Join(TimeSpan.FromSeconds(30));
+
+            Assert.Same(lost, run);
+            Assert.True(ended, "The worker's Send did not return.");
+            _ = Assert.IsType<OperationCanceledException>(afterRun);
+            Assert.False(Volatile.Read(ref ran));
+        });
+
+    /// <summary>
     /// Send from another thread throws the callback's exception to the caller, not to the callback exception handler.
     /// </summary>
     /// <remarks>

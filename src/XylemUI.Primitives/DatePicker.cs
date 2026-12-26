@@ -182,7 +182,7 @@ public static partial class Primitive
 
             // A theme that shares the field among the texts has the row fill the field.
             Element row = Row(texts);
-            return _options.Look?.FieldText is null ? row : ThemeLayout.Grow(row);
+            return _options.Look?.FieldText is null ? row : row.FlexGrow(1).MinWidth(0);
         }
 
         private static PickerPart PartOf(DatePart part) =>

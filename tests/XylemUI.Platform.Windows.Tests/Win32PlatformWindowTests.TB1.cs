@@ -38,14 +38,31 @@ public sealed partial class Win32PlatformWindowTests
             (string, TitleBarKind) customControls;
             using (first)
             {
-                IPlatformWindow window = app.OpenWindow(first, "Notes", 200, 100, TitleBarKind.Custom, WindowBackdrop.Solid);
+                IPlatformWindow window = app.OpenWindow(
+                    first,
+                    new WindowSpec
+                    {
+                        Title = "Notes",
+                        Width = 200,
+                        Height = 100,
+                        TitleBar = TitleBarKind.Custom,
+                    }
+                );
                 first.Connect(window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1), Color.FromRgb(0xFFFFFF));
                 custom = (window.Title, window.TitleBar);
                 customNative = (window.Title, ((Win32PlatformWindow)window).Window.TitleBar);
                 customControls = (first.Controls.Title, first.Controls.TitleBar);
             }
 
-            IPlatformWindow plain = app.OpenWindow(second, "Plain", 200, 100, TitleBarKind.System, WindowBackdrop.Solid);
+            IPlatformWindow plain = app.OpenWindow(
+                second,
+                new WindowSpec
+                {
+                    Title = "Plain",
+                    Width = 200,
+                    Height = 100,
+                }
+            );
             second.Connect(plain, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1), Color.FromRgb(0xFFFFFF));
 
             Assert.Equal(("Notes", TitleBarKind.Custom), custom);
@@ -265,9 +282,7 @@ public sealed partial class Win32PlatformWindowTests
             using var settings = new Win32PlatformSettings();
             using var core = new WindowCore(null, settings, null, null, null, null);
 
-            Exception? undefined = Record.Exception(() =>
-                new Win32PlatformWindow(core, settings, "x", 200, 100, useWarp: true, titleBar: (TitleBarKind)7)
-            );
+            Exception? undefined = Record.Exception(() => new Win32PlatformWindow(core, settings, "x", 200, 100, titleBar: (TitleBarKind)7));
 
             Assert.Equal("titleBar", Assert.IsType<ArgumentOutOfRangeException>(undefined).ParamName);
         });

@@ -219,6 +219,7 @@ internal sealed partial class WindowInput
         }
 
         Route(PointerEventKind.Move, Target(pointer), input, bubbleOnly: false);
+        LongPressMove(pointer, input);
         if (driving && pointer.Drag is { } drag && drag.Active == input.PointerId)
         {
             Vector2 moved = new Vector2(input.X - previousX, input.Y - previousY) / _frames.Scale;

@@ -63,6 +63,48 @@ public sealed unsafe class GlyphRenderTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// Text keeps its distance to the box around it as both move by whole pixels (Issue #247): the box's edge is rounded before the
+    /// move is added, and the text's row after it, which gave different rows with ties to even.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The test font, a shaper, an atlas, and a display list at the scale.
+    ///
+    /// Steps:
+    /// - Under moves of 0, −1, −2, …, −60 physical pixels down, fill a box at y and draw "H" on the baseline y: at 150 % both are at
+    ///   31.5 pixels, halfway between two; at 125 % both are at 56.499996, which is 56.5 less the last bit of a font's ascent, and
+    ///   which the sum with the move rounds to the middle itself for some moves.
+    ///
+    /// Expected:
+    /// - The glyph's top less the box's is the same under every move.
+    /// </remarks>
+    [Theory]
+    [InlineData(1.5f, 21f)]
+    [InlineData(1.25f, 45.199997f)]
+    public void DrawText_MovedByWholePixels_StaysWithItsBox(float scale, float y)
+    {
+        using var font = new Font(FontBytes);
+        using var shaper = new TextShaper();
+        using var rasterizer = new DirectWriteGlyphRasterizer();
+        var atlas = new GlyphAtlas(rasterizer);
+        var list = new DisplayList();
+        var distances = new List<float>();
+        for (int move = 0; move >= -60; move--)
+        {
+            list.Reset(scale);
+            list.PushTransform(System.Numerics.Matrix3x2.CreateTranslation(0, move / scale));
+            list.FillRect(10, y, 20, 10, Paper);
+            _ = list.DrawText(shaper.Shape(font, "H", Japanese), font, 32, atlas, 10, y, Ink);
+            list.Pop();
+            list.ResolveGlyphs(atlas);
+            GlyphInstance glyph = Assert.Single(list.Glyphs.ToArray());
+            distances.Add(glyph.Y - list.Rects[1]);
+        }
+
+        _ = Assert.Single(distances.Distinct());
+    }
+
+    /// <summary>
     /// The display list's order is the painting order: an opaque rectangle written after a glyph run hides the glyphs under it,
     /// and the glyphs outside it are still drawn.
     /// </summary>

@@ -489,10 +489,26 @@ public sealed class Win32PlatformAppTests(UiThreadFixture ui)
                 using var firstCore = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
                 using var secondCore = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
                 first = app.Fonts;
-                IPlatformWindow window = app.OpenWindow(firstCore, "first", 200, 100, TitleBarKind.System, WindowBackdrop.Solid);
+                IPlatformWindow window = app.OpenWindow(
+                    firstCore,
+                    new WindowSpec
+                    {
+                        Title = "first",
+                        Width = 200,
+                        Height = 100,
+                    }
+                );
                 whileFirst = app.Fonts;
                 window.Dispose();
-                window = app.OpenWindow(secondCore, "second", 200, 100, TitleBarKind.System, WindowBackdrop.Solid);
+                window = app.OpenWindow(
+                    secondCore,
+                    new WindowSpec
+                    {
+                        Title = "second",
+                        Width = 200,
+                        Height = 100,
+                    }
+                );
                 whileSecond = app.Fonts;
                 window.Dispose();
                 afterBoth = app.Fonts;

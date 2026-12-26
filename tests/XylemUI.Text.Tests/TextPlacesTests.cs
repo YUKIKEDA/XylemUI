@@ -325,6 +325,67 @@ public sealed class TextPlacesTests(UiThreadFixture ui) : IDisposable
             Assert.Equal(2, Assert.Single(Runs(scene)).Length);
         });
 
+    /// <summary>
+    /// A text that scrolls by whole pixels keeps its places and stays with its box at 125 % and 150 %, also when both are at the middle
+    /// of a pixel, where rounding to even moved one of them and not the other (Issue #247).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box that draws a rectangle and a layout of one glyph whose baseline is on the rectangle's lower edge, half way between two
+    ///   pixels, at the case's scale.
+    ///
+    /// Steps:
+    /// - Draw twice. Move the kept quad by 100 px across, which only a frame that reads it shows.
+    /// - Draw 40 frames, both a device pixel lower in each: by their own coordinates, or by a transform around them.
+    ///
+    /// Expected:
+    /// - In each frame the quad has the 100 px, and is one pixel lower than in the last one, as the lower edge is.
+    /// </remarks>
+    /// <param name="scale">The window's scale.</param>
+    /// <param name="inTransform">Whether a transform moves them.</param>
+    [Theory]
+    [InlineData(1.25f, false)]
+    [InlineData(1.5f, false)]
+    [InlineData(1.25f, true)]
+    [InlineData(1.5f, true)]
+    public void AScrolledText_KeepsItsPlaces_AndStaysWithItsBox(float scale, bool inTransform) =>
+        ui.Invoke(() =>
+        {
+            var layout = new TextLayout("n", Style);
+            float top = 0;
+            float height = 0;
+            float scrolled = 0;
+            using var scene = new TextScene(_font);
+            Mount(scene, context =>
+            {
+                using DrawingScope scope = context.PushTransform(Matrix3x2.CreateTranslation(0, inTransform ? scrolled : 0));
+                float y = top + (inTransform ? 0 : scrolled);
+                context.FillRect(10, y, 20, height, Ink);
+                Draw(context, layout, new Vector2(10, y), 0);
+            });
+            scene.Window.Resize(new Size(400, 300), scale);
+            Redraw(scene);
+            height = layout.Placed!.OriginY / scale;
+            top = (30.5f / scale) - height;
+            Redraw(scene);
+            Redraw(scene);
+            GlyphInstance first = Assert.Single(Assert.Single(Runs(scene)));
+            float edge = LowerEdge(scene);
+            Assert.Equal(31, edge);
+            Shift(layout.Placed!);
+
+            for (int i = 1; i <= 40; i++)
+            {
+                scrolled = i / scale;
+                Redraw(scene);
+                GlyphInstance glyph = Assert.Single(Assert.Single(Runs(scene)));
+                Assert.Equal(first with { X = first.X + 100, Y = first.Y + i }, glyph);
+                Assert.Equal(edge + i, LowerEdge(scene));
+            }
+        });
+
+    private static float LowerEdge(TextScene scene) => scene.Window.List.Rects[1] + scene.Window.List.Rects[3];
+
     private static void Mount(TextScene scene, Action<DrawingContext> draw) =>
         scene.Mount(() => Box().Width(400).Height(300).Draw((DrawingContext context, Rect box) => draw(context)));
 

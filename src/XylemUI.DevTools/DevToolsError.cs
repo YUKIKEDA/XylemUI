@@ -23,6 +23,12 @@ internal static class DevToolsError
     /// <summary>More than one node matches, and the command wants one.</summary>
     public const string Ambiguous = "ambiguous";
 
+    /// <summary>Another node takes the pointer at the point to press; the reply has its number.</summary>
+    public const string Covered = "covered";
+
+    /// <summary>The window or the node does not show, so there is nothing to press or to take a picture of.</summary>
+    public const string NotShown = "not_shown";
+
     /// <summary>The command threw.</summary>
     public const string Failed = "failed";
 }

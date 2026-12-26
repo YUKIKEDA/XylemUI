@@ -139,6 +139,11 @@ internal sealed class LoopBlock : IVirtualHost
         var source = new LoopItems<T, TKey>(key, render);
         var block = new LoopBlock(tree, box, source, state, options, horizontal);
         tree.SetVirtualHost(box, block);
+        if (KeptSignals.IsActive && state.Host is { } held)
+        {
+            VirtualListState.NoteMove(state, held, null);
+        }
+
         state.Host = block;
         block._maker = Scope.NameOf(Scope.CurrentRef);
         _ = Scope.Create(
@@ -362,6 +367,9 @@ internal sealed class LoopBlock : IVirtualHost
     public void Leave() { }
 
     /// <inheritdoc/>
+    public void TakeBack(object? left) { }
+
+    /// <inheritdoc/>
     public bool EntersAtEnd => false;
 
     /// <inheritdoc/>
@@ -524,6 +532,10 @@ internal sealed class LoopBlock : IVirtualHost
     public bool RevealRow(NodeHandle row) => false;
 
     /// <inheritdoc/>
+    /// <remarks>The lists that reuse their rows are the columns of a date and a time picker.</remarks>
+    public bool PositionIsValue => _reused is not null;
+
+    /// <inheritdoc/>
     public void SetOverlay(NodeHandle node) => throw new InvalidOperationException("A list whose rows loop holds no node over its rows.");
 
     /// <inheritdoc/>
@@ -653,6 +665,12 @@ internal sealed class LoopBlock : IVirtualHost
         {
             ReactiveRuntime.Current = running;
             UiTree.Current = previousTree;
+        }
+
+        // The row's node is found by its item's key when a hot reload puts the focus and the scroll back (design §2.13, "フォーカス、キャレット、スクロール").
+        if (KeptSignals.IsActive)
+        {
+            HotReloadPlaces.MarkRow(_tree, element.Node, _items.KeyOf(item), slot / _count);
         }
 
         _items.Keep();

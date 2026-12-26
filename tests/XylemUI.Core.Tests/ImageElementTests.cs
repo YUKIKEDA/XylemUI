@@ -63,7 +63,7 @@ public sealed class ImageElementTests(UiThreadFixture ui)
     /// - Mount two such boxes in a row: Contain, then Cover. Read the frame's image commands.
     ///
     /// Expected:
-    /// - Contain: (5, 17.5, 50, 25), its edges on the nearest pixels as a rectangle's (17.5 to 18, 42.5 to 42): (5, 18, 50, 24), the
+    /// - Contain: (5, 17.5, 50, 25), its edges on the nearest pixels as a rectangle's (17.5 to 18, 42.5 to 43): (5, 18, 50, 25), the
     ///   whole image. Cover: (65, 5, 50, 50), the part (10, 0, 20, 20).
     /// </remarks>
     [Fact]
@@ -81,7 +81,7 @@ public sealed class ImageElementTests(UiThreadFixture ui)
 
                 List<ImageCommand> images = Images(scene.Frames.List);
                 Assert.Equal(2, images.Count);
-                Assert.Equal((5f, 18f, 50f, 24f, new Vector4(0, 0, 40, 20)), Of(images[0]));
+                Assert.Equal((5f, 18f, 50f, 25f, new Vector4(0, 0, 40, 20)), Of(images[0]));
                 Assert.Equal((65f, 5f, 50f, 50f, new Vector4(10, 0, 20, 20)), Of(images[1]));
             })
         );

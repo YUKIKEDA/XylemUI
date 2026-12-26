@@ -178,6 +178,13 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     void Leave();
 
     /// <summary>
+    /// Takes the state back after a hot reload's rebuild that failed (<see cref="VirtualListState.NoteMove"/>): the list goes on from
+    /// what it left.
+    /// </summary>
+    /// <param name="left">What it left of its end; <see langword="null"/> for a list that keeps nothing of it.</param>
+    void TakeBack(object? left);
+
+    /// <summary>
     /// Takes a move of the box's scroll state by an input or the app, as it happens: a list that follows its end stops, or follows
     /// again (design §3.4, "下にそろえる一覧"). A position a layout writes is no move.
     /// </summary>
@@ -326,6 +333,13 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     /// <param name="row">A child of the list's box.</param>
     /// <returns>Whether the list scrolled to a row kept outside its range.</returns>
     bool RevealRow(NodeHandle row);
+
+    /// <summary>
+    /// Gets a value indicating whether the list's position is a value the user chose, as in a rolling column of a date or a time
+    /// picker, whose row in the middle is its value. Bringing a row into view, which must not change a value, then leaves the list
+    /// where it is and brings the list itself into view (design §3.4, "行を使い回す列"; Issue #1934).
+    /// </summary>
+    bool PositionIsValue { get; }
 
     /// <summary>
     /// Gets the node the list's box holds over its rows, apart from them (design §13.1, "The list and data group", the answer to
