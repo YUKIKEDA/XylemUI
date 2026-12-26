@@ -474,6 +474,41 @@ public sealed class DateTimeFieldTests
     }
 
     /// <summary>
+    /// A field under a clipboard the app provided for a part of the tree uses that one, and leaves the window's as it was (design
+    /// §4.9, "The clipboard").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of no value inside a <see cref="HeadlessClipboard"/> provided for it, which holds "2/3/2000, 1:05 PM"; "window" on
+    ///   the window's clipboard.
+    ///
+    /// Steps:
+    /// - Focus the month; press Control+V, then Enter; read the value. Put "x" on the provided one and press Control+C.
+    ///
+    /// Expected:
+    /// - The value is 2000-02-03 13:05; the provided one holds "2/3/2000, 1:05 PM" (en's U+202F before PM); the window's still holds
+    ///   "window".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Clipboard_ProvidedForAPartOfTheTree_IsTheOneTheFieldUses()
+    {
+        Signal<DateTime?> value = Signal.Create<DateTime?>(null);
+        var part = new HeadlessClipboard { Text = "2/3/2000, 1:05 PM" };
+        await using Scene scene = await Scene.StartAsync(() => Clipboard.Current.Provide(part, () => DateTimeField(value)));
+        scene.App.Clipboard.Text = "window";
+        _ = scene.App.Focus(scene.Segment(0));
+
+        _ = scene.App.Keyboard.Press(Key.V, KeyModifiers.Control);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        part.Text = "x";
+        _ = scene.App.Keyboard.Press(Key.C, KeyModifiers.Control);
+
+        Assert.Equal(new DateTime(2000, 2, 3, 13, 5, 0), value.Peek());
+        Assert.Equal(("2/3/2000, 1:05\u202FPM", "window"), (part.Text, scene.App.Clipboard.Text));
+    }
+
+    /// <summary>
     /// Control+V and Shift+Insert read the text of a date and a time into the segments, and text that is not one leaves them and is
     /// unreadable; Control+C and Control+Insert write the value of the segments as the field's text, and nothing while they make none; a field with seconds reads
     /// and writes them (design §13.1, "文字の解析の使い所"; Issue #1002, PR 3's questions 5 and 11).
