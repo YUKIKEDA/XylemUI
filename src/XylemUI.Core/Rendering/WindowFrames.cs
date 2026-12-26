@@ -43,13 +43,16 @@ internal sealed partial class WindowFrames
     private readonly TimeProvider _time;
     private static readonly Color RootText = Color.FromRgb(0x000000);
 
-    // The states whose looks lie over a node's values, the later the stronger (design §2.13), each just over the look of the same
-    // state of its group's mark: checked first, under the hovered and the pressed looks, so that a checked button still shows them
-    // (design §13.1); selected over checked and under hovered, so that a selected row still shows the pointer over it; open and drag
-    // over after pressed and under the focus states, so that a focus ring still shows over them; the focus states; and disabled
-    // last, so that its look wins: a disabled node is never pressed, and it is focused only when it takes the focus while disabled
-    // (design §13.1), when its look lies over the focus looks too. The inner ring takes the strongest that sets one, in this order.
-    private static readonly PseudoState[] LookOrder =
+    /// <summary>
+    /// The states whose looks lie over a node's values, the later the stronger (design §2.13), each just over the look of the same state of
+    /// its group's mark: checked first, under the hovered and the pressed looks, so that a checked button still shows them (design §13.1);
+    /// selected over checked and under hovered, so that a selected row still shows the pointer over it; open and drag over after pressed
+    /// and under the focus states, so that a focus ring still shows over them; the focus states; and disabled last, so that its look wins:
+    /// a disabled node is never pressed, and it is focused only when it takes the focus while disabled (design §13.1), when its look lies
+    /// over the focus looks too. The inner ring takes the strongest that sets one, in this order.
+    /// The tree reads them in this order too, for the visibility the looks set (design §2.13, "状態の間だけ見せる").
+    /// </summary>
+    internal static readonly PseudoState[] LookOrder =
     [
         PseudoState.Checked,
         PseudoState.Selected,
@@ -382,6 +385,10 @@ internal sealed partial class WindowFrames
 
         // The animations first, at the frame's time: what they set is laid out and drawn in this frame (design §2.14).
         _tree.Animations.Tick(FrameTime);
+        ExternalSurface.SendHeldBack();
+
+        // The pictures of apps that are copied by now, before the layout: one of another size marks its node in this frame.
+        bool pictures = _tree.Surfaces.Count > 0 && ExternalSurface.ShowNewest(_tree.Surfaces);
 
         // Before the layout pass: a touchpad's pan scrolls with this frame's time, and its changes are this frame's (row I1c). The
         // next frame it needs is asked for once a resize's frame no longer holds the requests back.
@@ -457,14 +464,18 @@ internal sealed partial class WindowFrames
         _tree.UpdateAccessibility();
         Mark(FrameStage.Accessibility);
 
+        // The pictures copied since the start of the frame: what a frame callback drew may be shown in its own frame (design §5.0.5).
+        pictures |= _tree.Surfaces.Count > 0 && ExternalSurface.ShowNewest(_tree.Surfaces);
         bool rootsChanged = _tree.TakePopupsChanged();
-        if (!layout && _tree.PaintUpdates.Count == 0 && !rootsChanged && !captured)
+        bool changed = layout || _tree.PaintUpdates.Count > 0 || rootsChanged || captured;
+        if (!changed && !pictures)
         {
             return;
         }
 
-        // The marks go before the list is built, so that one made while it is built asks for the next frame.
-        bool main = mainLayout || rootsChanged || captured || _tree.Popups.Count == 0;
+        // The marks go before the list is built, so that one made while it is built asks for the next frame. With another picture of
+        // an app alone, no list is built: the commands of the last frame draw it.
+        bool main = mainLayout || rootsChanged || captured || (changed && _tree.Popups.Count == 0);
         foreach (NodeHandle node in _tree.TakePaintUpdates())
         {
             if (_tree.Nodes.IsAlive(node))
@@ -477,7 +488,7 @@ internal sealed partial class WindowFrames
             }
         }
 
-        if (!Build(main))
+        if (!Build(main, pictures))
         {
             return;
         }
@@ -556,6 +567,7 @@ internal sealed partial class WindowFrames
     public void SetVisible(bool visible)
     {
         _visible = visible;
+        _tree.SetWindowVisible(visible);
 
         // A window hidden before it drew after a change of the OS's fonts is not waited for (design §4.5, "退いたフォント").
         if (!visible && FontsPending)
@@ -684,8 +696,9 @@ internal sealed partial class WindowFrames
 
     // Builds the lists that changed and draws them all, the window's first. With the window's, every popup's is built too, since
     // their frames were placed again; with a popup's alone, the atlas does not start a frame, so that the glyphs the other lists drew
-    // with stay in it (design §7.3, "Display lists"). Returns whether a list was built and drawn.
-    private bool Build(bool main)
+    // with stay in it (design §7.3, "Display lists"). With `redraw`, they are drawn also when none changed. Returns whether they were
+    // drawn.
+    private bool Build(bool main, bool redraw)
     {
         IReadOnlyList<PopupHandle> open = _tree.Popups.Opened;
         int count = 1 + open.Count;
@@ -718,7 +731,7 @@ internal sealed partial class WindowFrames
             _drawn[i + 1] = popup.List;
         }
 
-        if (!built)
+        if (!built && !redraw)
         {
             return false;
         }
