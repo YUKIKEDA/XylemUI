@@ -187,8 +187,19 @@ internal sealed class Win32PlatformApp : IPlatformApp
     public IGlyphRasterizer CreateRasterizer() => new DirectWriteGlyphRasterizer();
 
     /// <inheritdoc />
+    public ISessionEnd? SessionEnd { get; set; }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Makes the hidden top-level window that receives the session's end first (<see cref="Win32SessionWindow"/>, design §6.0.3,
+    /// "受ける窓"), and destroys it when the loop ends.
+    /// </remarks>
     [UiThreadOnly]
-    public int Run() => Win32MessageLoop.Run();
+    public int Run()
+    {
+        using var session = new Win32SessionWindow(() => SessionEnd);
+        return Win32MessageLoop.Run();
+    }
 
     /// <inheritdoc />
     [UiThreadOnly]

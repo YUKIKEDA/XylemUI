@@ -843,6 +843,10 @@ public sealed unsafe partial class Win32Window : IDisposable
                 }
 
                 return true;
+            case WM.WM_QUERYENDSESSION:
+            case WM.WM_ENDSESSION:
+                // One answer for every window of the app, whichever receives the query first (design §6.0.3, "受ける窓").
+                return Win32SessionWindow.HandleMessage(message, wParam, lParam, out result);
             case WmToggleMaximize:
                 ToggleMaximizeNow();
                 return true;
@@ -877,6 +881,7 @@ public sealed unsafe partial class Win32Window : IDisposable
                 MoveMonitor(hwnd);
                 return false;
             case WmDestroy:
+                Win32SessionWindow.WindowDestroyed(hwnd);
                 KeepLastPlacement();
                 DestroyTouchpad();
                 DestroyDropTarget(hwnd);
