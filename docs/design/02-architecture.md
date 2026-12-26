@@ -1505,14 +1505,14 @@ public interface IFrameScheduler
 
 **GPU が重いときの Present（S8b で測定、Grill でオーナーが決定）:** GPU 律速のフレームでは、UI スレッドが `Present` の中で止まる。NativeAOT・ハードウェアでウィンドウ全体を半透明で 20,000 回塗り、GPU が 1 フレームに約 67 ms かかる状態にすると、待機オブジェクトはすぐ鳴り（50 ms のタイムアウトは関係しない）、`Present` が 66.6 ms（中央値）戻らず、その間メッセージを処理しなかった。上の「待機中も OS メッセージは割り込めること」に反する。バッファを 3 つにしても 57 ms 止まった。前のフレームの GPU 完了を待ってから `Present` すると `Present` は 0.1 ms になったが、イベントクエリを回して待つ素朴な実装では、GPU 律速のフレーム間隔が 67 ms から 77〜83 ms に延びた（`Flush` を足しても同じ）。通常の負荷（1,000 矩形）では `Present` は 0.05 ms で、間隔は 16.67 ms のまま。Flutter（raster スレッド）・Avalonia と WPF（レンダースレッド）・Chromium（GPU プロセス）は UI スレッドの外で Present するので UI スレッドは GPU を待たず、GPUI は描画もメインスレッドで行う（macOS では `nextDrawable` の待ちがメインスレッドに出る）。決定: 1 スレッドの今の設計のまま、`ID3D11Fence`（Windows 10 1703 以降）のイベントを `MsgWaitForMultipleObjectsEx` の多重待機に加え、前のフレームの GPU 完了までメッセージを処理しながら待ってから `Present` する。フレームの契約（描画と Present の間で待てるように分ける）、フェンスのないデバイスでの扱い、GPU 律速の間隔を落とさない形は行 R2 で、設計 PR から決める。描画スレッドを分ける案（Flutter / Avalonia の方式）は、DisplayList の受け渡し・アトラスの所有・同期リサイズ描画（§2.11.1）が変わるので採らなかった。測定は `samples/HelloWindow --auto --heavy 20000`（M1a で `benchmarks/XylemUI.E2E frames-heavy 20000` に移した。同じ場面で GPU 66 ms、Present 66 ms、`docs/benchmarks/m1-baseline.md`）。
 
-**GPU を待つ間も UI スレッドを止めない（行 R2、Issue #1955。提案。問い 1〜3 はオーナーの確認待ち）:** 上の S8b の決定を、フレームの契約に直す。Present の前に、前のフレームの GPU の完了を、メッセージと一緒に待つ。待つ間も入力を処理する。
+**GPU を待つ間も UI スレッドを止めない（行 R2、Issue #1955。問い 1〜3 は、2026-12-26 にオーナーが推奨の案 (A) を選んで決定、[Issue #1955 のコメント 8082120094](https://github.com/YUKIKEDA/XylemUI/issues/1955#issuecomment-8082120094)。下で「提案」と書いた所は決定ではない）:** 上の S8b の決定を、フレームの契約に直す。Present の前に、前のフレームの GPU の完了を、メッセージと一緒に待つ。待つ間も入力を処理する。
 
 - **待つ順（窓ごと）:** 1 つの窓のスケジューラが待つのは、いつも 1 つの物だけである（`Win32FrameClocks` の 1 窓 1 ハンドルは変えない）。
   1. フレームが頼まれたら、今と同じく、スワップチェーンの待機オブジェクト（またはタイマー）を待つ。
   2. 鳴ったら、フレームのコールバックが、layout から `IRenderTarget.Draw` までを走らせる。`Draw` は命令を GPU に出し、最後に完了の印を置く（下の「完了の印」）。
   3. 前のフレームの GPU がもう終わっていれば、その場で `Present` する。GPU が軽い時はいつもこの道で、今と同じ 1 回のコールバックで終わる。
   4. 終わっていなければ、コールバックは Present せずに戻る。スケジューラは、前のフレームの完了のイベントを待つ物にし、ループはそれをメッセージと一緒に待つ。鳴ったら Present する。
-- **描いて出していないフレーム（問い 1 の案 (A)、推奨）:** 窓ごとに 1 つまでにする。それが出るまでは、次のフレームを頼まれても描かない。頼まれたことだけを覚えておき、Present の後に 1 の待ちから始める。待つ間に来た入力は処理し、その変更は次のフレームに入る。描いたフレームは描き直さない。
+- **描いて出していないフレーム（問い 1 の案 (A)。決定）:** 窓ごとに 1 つまでにする。それが出るまでは、次のフレームを頼まれても描かない。頼まれたことだけを覚えておき、Present の後に 1 の待ちから始める。待つ間に来た入力は処理し、その変更は次のフレームに入る。描いたフレームは描き直さない。
   - GPU が重い時、次のフレームの命令は、前のフレームの GPU が動いている間に出ている。そのため GPU は休まず、間隔は GPU の時間（S8b で 67 ms）のままである。S8b の素朴な形（77〜83 ms）は、イベントの問い合わせを回して待ち、GPU が休む間があった。
   - 費用: GPU が重い時だけ、入力が画面に出るまでが最大 1 フレーム分長くなる。マウスが当たる部品は、まだ画面に出ていないフレームの配置で決まる（差は最大 1 フレーム）。Flutter も、ポインタは UI スレッドで最新の木に当てる。
   - 上流: Flutter は、組み立てるスレッドと描くスレッドの間に 2 フレームまで溜め、満ちていれば組み立てない（`shell/common/animator.cc` 37〜41・119〜127 行目、`shell/common/pipeline.h` 131〜145 行目、3.50.4）。Avalonia は、描くスレッドが前のまとまりを受け取るまで、次の変更を 1 つのまとまりに足し続ける（`src/Avalonia.Base/Rendering/Composition/Compositor.cs` 90〜107・179〜196 行目、`src/Avalonia.Base/Media/MediaContext.Compositor.cs` 65〜83 行目、12.2.2）。
@@ -1542,13 +1542,13 @@ public interface IFrameScheduler
   }
   ```
 
-- **Present が返す状態（Issue #441、D3 の Grill）:** `Present` は `Shown`・`Occluded`（`DXGI_STATUS_OCCLUDED`）・`Lost`（デバイスを失った）を返す。`WindowFrames` は `Shown` の時だけ `FramePresented` を呼び、`PresentCount` を進める。`Occluded` は出したと数えないので、待機オブジェクトの数え方（上の「Present しないフレーム」）は、次のフレームを 16 ms のタイマーで回す（問い 2 の案 (A)、推奨）。`Lost` は、行 R1 の復帰（§5.0「デバイスの喪失からの復帰」、PR #1659）に、今の例外と同じ入口で渡す。
+- **Present が返す状態（Issue #441、D3 の Grill）:** `Present` は `Shown`・`Occluded`（`DXGI_STATUS_OCCLUDED`）・`Lost`（デバイスを失った）を返す。`WindowFrames` は `Shown` の時だけ `FramePresented` を呼び、`PresentCount` を進める。`Occluded` は出したと数えないので、待機オブジェクトの数え方（上の「Present しないフレーム」）は、次のフレームを 16 ms のタイマーで回す（問い 2 の案 (A)。決定）。`Lost` は、行 R1 の復帰（§5.0「デバイスの喪失からの復帰」、PR #1659）に、今の例外と同じ入口で渡す。
   - 上流: Chromium は `DXGI_STATUS_OCCLUDED` を誤りとせず、Present を続ける（`ui/gl/swap_chain_presenter.cc` 1187〜1193 行目）。GPUI も見ない（`crates/gpui_windows/src/directx_renderer.rs` 253 行目、zed v1.25.3）。
   - 案 (B) は、隠した窓と同じく止め、100 ms ごとに `DXGI_PRESENT_TEST` で確かめる形である（Microsoft Learn の `DXGI_STATUS_OCCLUDED` の説明）。
 - **遅く描き始めるフレーム（上の R3）との関係:** 前のフレームの GPU が終わっていない時は、遅く描き始めない。待つと、GPU に次の命令が届くのが遅れるためである。
 - **同期のリサイズ（§2.11.1）:** `WM_SIZE` の中では、メッセージを処理できない。
   - 描いて出していないフレームがあれば、それは捨てる。古い大きさの絵であり、`ResizeBuffers` がバックバッファの中身を捨てるためである。
-  - `ResizeBuffers` の前と、新しい大きさの `Present` の前に、GPU の完了をイベントで待つ。待つのは、`WM_SIZE` に入ってから合わせて 100 ms までにする（問い 3 の案 (A)、推奨）。過ぎたら、その大きさの絵は出さずに戻り、次のフレームを頼む。
+  - `ResizeBuffers` の前と、新しい大きさの `Present` の前に、GPU の完了をイベントで待つ。待つのは、`WM_SIZE` に入ってから合わせて 100 ms までにする（問い 3 の案 (A)。決定）。過ぎたら、その大きさの絵は出さずに戻り、次のフレームを頼む。
   - 上流: Flutter は、新しい大きさのフレームを最大 100 ms 待つ（`shell/platform/windows/flutter_windows_view.cc` 29・248〜257 行目）。
 - **待ちの上限:** 前のフレームの完了のイベントは、500 ms 待っても鳴らなければ、そのまま Present する。デバイスを失った時は、行 R1 のイベントがループの待ちに入っているので、そちらが先に鳴る。
 - **DirectComposition の窓（行 NV1、PR #1948）:** 主の木とポップアップの層の 2 つのスワップチェーンを、同じ完了の印の後に続けて Present し、それから `Commit` する。待つのは主のスワップチェーンの待機オブジェクトと、1 つの完了のイベントである。
