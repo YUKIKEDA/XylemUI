@@ -145,7 +145,13 @@ public static partial class Primitive
         // The times next to a target whose look has no room for them: under it, or over it at the end of the day.
         private Element TargetTimes(Signal<ScheduleSegment<TKey>> segment)
         {
-            Element times = Elements.Text(() => TimesOf(segment.Get().Appointment));
+            Element times = Elements.Text(
+                (ref NodeTextWriter text) =>
+                {
+                    Appointment<TKey> at = segment.Get().Appointment;
+                    WriteTimes(ref text, at.Start, at.End, at.AllDay);
+                }
+            );
             Element label = Elements.Row(times);
             Tell(label, SchedulePart.TargetTimes);
             _ = Effect.Create(() =>

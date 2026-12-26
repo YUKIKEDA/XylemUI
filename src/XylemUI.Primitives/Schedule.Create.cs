@@ -53,7 +53,15 @@ public static partial class Primitive
             // The times are in the first day alone.
             Element box = Elements.Row(
                 Elements.Show(Computed.Create(() => range.Get() is { } at && DateOnly.FromDateTime(at.Start) == date), () =>
-                    Elements.Text(() => range.Get() is { } at ? TimesOf(at) : string.Empty)
+                    Elements.Text(
+                        (ref NodeTextWriter text) =>
+                        {
+                            if (range.Get() is { } at)
+                            {
+                                WriteTimes(ref text, at.Start, at.End, at.AllDay);
+                            }
+                        }
+                    )
                 )
             );
             Tell(box, SchedulePart.Range);

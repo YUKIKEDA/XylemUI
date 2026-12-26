@@ -166,6 +166,7 @@ public static partial class Primitive
         // The formats of the appointments' times and days. A format reads its locale's patterns of a range at its first one, so the
         // appointments share it.
         private readonly Computed<DateFormatter> _timeFormat;
+        private readonly Computed<DateFormatter> _dayTimeFormat;
         private readonly Computed<DateFormatter> _dayFormat;
         private readonly Computed<DateFormatter> _dateFormat;
 
@@ -198,6 +199,7 @@ public static partial class Primitive
             _dates = Computed.Create(DatesShown, SameDates);
             _layout = Computed.Create(Place);
             _timeFormat = Computed.Create(() => DateFormatter.FromSkeleton(_locale.Get(), "jm", Use24));
+            _dayTimeFormat = Computed.Create(() => DateFormatter.FromSkeletons(_locale.Get(), "yMMMMd", "jm", Use24));
             _dayFormat = Computed.Create(() => DateFormatter.FromSkeleton(_locale.Get(), "yMMMMd", use24HourFormat: false));
             _dateFormat = Computed.Create(() => DateFormatter.FromSkeleton(_locale.Get(), "yMMMMEEEEd", use24HourFormat: false));
         }
@@ -667,8 +669,21 @@ public static partial class Primitive
                 return _timeFormat.Get().OfRange(start, end).ToString();
             }
 
-            var both = DateFormatter.FromSkeletons(_locale.Get(), "yMMMMd", "jm", Use24);
+            DateFormatter both = _dayTimeFormat.Get();
             return _strings.Get().ScheduleRangeLabel(both.Format(start), both.Format(end));
+        }
+
+        // The same times into a text that changes with each slot of a drag: those of one day without a string.
+        private void WriteTimes(ref NodeTextWriter text, DateTime start, DateTime end, bool allDay)
+        {
+            if (!allDay && start.Date == end.Date)
+            {
+                text.Write($"{_timeFormat.Get().OfRange(start, end)}");
+            }
+            else
+            {
+                text.Write(TimesOf(start, end, allDay));
+            }
         }
 
         // Fills the parent, whatever else is in it.
