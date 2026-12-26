@@ -220,7 +220,7 @@ public static partial class Fluent
 
             // The chevron at the end of a row that is a button (SCS line 73: E974, ChevronRight; SC's action icon holder).
             _chevron = Box(Primitive.Icon(FluentIcons.ChevronRight12Regular, SettingsSizes.ActionSize)).Margin(SettingsSizes.ActionBefore, 0, 0, 0);
-            _ = ThemeLayout.Grow(body);
+            _ = body.FlexGrow(1).MinWidth(0);
             return Row(body, _chevron).AlignItems(AlignItems.Center);
         }
 
@@ -298,7 +298,7 @@ public static partial class Fluent
                 return text;
             }
 
-            _ = ThemeLayout.Share(text, 1).Margin(0, 0, SettingsSizes.HeaderAfter, 0);
+            _ = text.Flex(1).MinWidth(0).Margin(0, 0, SettingsSizes.HeaderAfter, 0);
             Element row = Row(text, control).AlignItems(AlignItems.Center);
             if (_nested)
             {

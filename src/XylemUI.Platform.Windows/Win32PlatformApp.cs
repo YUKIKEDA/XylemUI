@@ -37,9 +37,10 @@ internal sealed class Win32PlatformApp : IPlatformApp
         // Checks the thread first, so that a thread that is not the UI thread throws with OLE untouched and no fonts made.
         Dispatcher = Win32MessageLoop.Dispatcher;
 
-        // The UI thread's one font provider (design §3.2). DirectWrite's shared factory needs no COM apartment, and a provider that
+        // The UI thread's one font provider (design §3.2), which follows the OS's fonts through the loop's queue (design §4.5, "OS
+        // のフォントの変化"). DirectWrite's shared factory needs no COM apartment, and a provider that
         // throws has released what it made, so it comes before OLE: a failure here leaves nothing to put back.
-        _fonts = new DirectWriteFontProvider();
+        _fonts = new DirectWriteFontProvider(Dispatcher.SynchronizationContext);
 
         // Before the first window, which makes its DirectManipulation viewport with COM and registers its drop target with OLE
         // (design §7, "Touch and pen", I1c; "Drag and drop"). It throws before the dispatcher and the context change, so a
@@ -187,8 +188,19 @@ internal sealed class Win32PlatformApp : IPlatformApp
     public IGlyphRasterizer CreateRasterizer() => new DirectWriteGlyphRasterizer();
 
     /// <inheritdoc />
+    public ISessionEnd? SessionEnd { get; set; }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Makes the hidden top-level window that receives the session's end first (<see cref="Win32SessionWindow"/>, design §6.0.3,
+    /// "受ける窓"), and destroys it when the loop ends.
+    /// </remarks>
     [UiThreadOnly]
-    public int Run() => Win32MessageLoop.Run();
+    public int Run()
+    {
+        using var session = new Win32SessionWindow(() => SessionEnd);
+        return Win32MessageLoop.Run();
+    }
 
     /// <inheritdoc />
     [UiThreadOnly]

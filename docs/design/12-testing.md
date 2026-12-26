@@ -163,6 +163,7 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
     | 窓のメッセージ（`Win32Window.HandleMessage`） | ポインタ、タッチパッド、キー、`WM_CHAR` の文字 | `pointer`、`key`、`text` |
     | 同じ | UIA の操作（`WmAccessKitAction`）と、木を初めて渡す時（`WM_GETOBJECT`） | `accessibility` |
     | 同じ | 大きさ、倍率、アクティブ、OS の設定、タイトルバーのボタン、閉じる時の callback | `window` |
+    | 終了の知らせを受ける隠し窓（`Win32SessionWindow`、§6.0.3） | サインアウトとシャットダウンの時に、閉じてよいかを聞く callback | `window` |
     | 翻訳の前に渡すキー（`Win32Window.DeliverKeyBeforeTranslate`） | キーとショートカット。窓の関数を通らない | `key` |
     | OLE の callback（`OleDropTarget` の 4 つ） | OS のファイルや、ほかの アプリからの drop | `drop` |
     | TSF の callback（`TsfTextStore`、`TsfEditSink`） | IME の文字と、選択の変化 | `text` |
@@ -244,7 +245,7 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
 - `click` は、隠れているノード、大きさの無いノード、スクロールしない箱に切られて真ん中が見えないノードを、押さずに `not_shown` を返す。隠れているか最小化した窓でも同じである（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1884#issuecomment-8068135740)）
 - 欄は、`click` が `node`・`key`・`x` と `y`（窓の座標、論理ピクセル）のどれか 1 つ、`press` が `stroke`（`ctrl-s` のキー割り当ての書き方と、`Ctrl+S` の両方。[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1884#issuecomment-8068136885)）、`type` が `text` である。`press` の文字のキーは、US 配列で探す（**提案、オーナーの確認待ち**）。答えは、`click` が押した点と当たったノード、`press` と `type` が、部品が受けたか（`handled`）である（**提案、オーナーの確認待ち**）
 - 役と名前は、支援技術と同じ木（§4.4.1）から読む。支援技術が動いていない窓では、木を見る命令（`tree`、`find`、`find_all`、`find_by_role`）の最初の 1 回がその木を作り、後のフレームに a11y の段の時間が加わる。フレームの時間を測る時は、先に使わない
-- 入力の命令は、起きたフレームが終わり、次のフレームの頼みが無くなるか 1 秒たつまで待ってから答える（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-8065817269)）。Flutter の道具は止まるまで待ち、動き続けるアプリでは時間切れになる（Flutter 3.50.4 の `packages/flutter_driver/lib/src/driver/driver.dart` 779〜782 行目）。続けて `find` を呼んでも、前の木を見ない。1 秒で落ち着かなければ、答えの `settled` を false にする。終わらないアニメーションがある画面では、入力のたびに 1 秒待つ
+- 入力の命令は、起きたフレームが終わり、次のフレームの頼みが無くなるか 1 秒たつまで待ってから答える（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-8065817269)）。Flutter の道具は止まるまで待ち、動き続けるアプリでは時間切れになる（Flutter 3.50.4 の `packages/flutter_driver/lib/src/driver/driver.dart` 779〜782 行目）。続けて `find` を呼んでも、前の木を見ない。1 秒で落ち着かなければ、答えの `settled` を false にする。終わらないアニメーションがある画面では、入力のたびに 1 秒待つ。入力でアプリが終わる時（最後の窓の「閉じる」を押した時など）も、答えを返してから口を閉じる。`settled` は true にする（提案。オーナーの確認待ち）。答えを読まない相手のために、アプリの終わりが待つのは 0.5 秒まで（作り手の選択）
 - **`click`（[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224) でオーナーが決定）:** 2 巡目で選んだ名前の一覧には無かったが、足す。テストの `Press` はキーを押す命令なので、ボタンをポインタで押す命令が要る。名前は、テストの `Pointer.Click` にそろえた
 - `screenshot` は、窓とポップアップを 1 フレーム描き直し、Present の前に写す。Present の後のバックバッファは中身が決まっておらず、前の表示リストだけを描き直すと、その間に手放した画像を指すことがあるからである。答えは PNG を base64 にした文字で、ファイルに書くのは道具の側である。アプリは、ほかのプログラムが言う場所に書かない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1884#issuecomment-8068137415)）。Mica の窓では、後ろの素材は写らず、透けた画素になる。PNG の書き手（`PngWriter`）は、Core の `Inspection` にあり、`XylemUI.Testing` と同じ物を使う。描けなかったフレーム（GPU の上限を超えたもの）では、`not_shown` を返す（**提案、オーナーの確認待ち**）
   - 隠れているか最小化した窓も、窓を出さずに描いて返す。最小化した窓は、元に戻した時の大きさで描く（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1884#issuecomment-8066328574)）

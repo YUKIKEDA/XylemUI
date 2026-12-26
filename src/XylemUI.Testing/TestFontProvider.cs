@@ -124,6 +124,18 @@ public sealed class TestFontProvider : IFontProvider, IStandInFonts, IDisposable
             ? char.ConvertToUtf32(text[index], text[index + 1])
             : text[index];
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// The test font never changes: the tests that follow a change of the OS's fonts raise it themselves, and install no font
+    /// (design §4.5, "OS のフォントの変化").
+    /// </remarks>
+    public event Action? FontsChanged;
+
+    /// <summary>
+    /// Raises <see cref="FontsChanged"/>, as a provider does after the OS's fonts changed.
+    /// </summary>
+    internal void RaiseFontsChanged() => FontsChanged?.Invoke();
+
     /// <summary>
     /// Disposes the test font if this provider opened it; a font given to the constructor stays its owner's.
     /// </summary>
