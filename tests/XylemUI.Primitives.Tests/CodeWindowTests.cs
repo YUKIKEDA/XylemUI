@@ -115,11 +115,11 @@ public sealed class CodeWindowTests
     {
         var buffer = new TextBuffer(string.Join('\n', Enumerable.Repeat(new string('w', 10_000), 300)));
         var window = new CodeWindow(buffer);
-        string copy = string.Empty;
+        var copy = new Copy();
         for (int caret = 100; caret <= 160; caret++)
         {
             int top = away ? 250 : caret;
-            copy = Settle(window, buffer, top, top + 2, caret, copy);
+            Settle(window, buffer, top, top + 2, caret, copy);
             for (int line = caret - CodeWindow.Near; line <= caret + CodeWindow.Near; line++)
             {
                 Assert.Equal(line, window.First + window.Rows[window.IndexOf(line)]);
