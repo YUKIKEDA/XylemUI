@@ -32,6 +32,12 @@ internal sealed class CurrentDispatcher
     }
 
     /// <summary>
+    /// Gets the dispatcher that is set now, or <see langword="null"/> when none is: a hot reload's update arrives also when no
+    /// host runs.
+    /// </summary>
+    public IUiDispatcher? ValueOrNull => Volatile.Read(ref _value);
+
+    /// <summary>
     /// Replaces the dispatcher and returns the one it replaced. Any thread may call it.
     /// </summary>
     /// <param name="value">The new dispatcher; <see langword="null"/> for none.</param>

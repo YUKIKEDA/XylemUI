@@ -159,7 +159,10 @@ public sealed class TodoTests
         _ = headless.Keyboard.Press(Key.C, KeyModifiers.Control);
         app.Settle();
 
-        Assert.Equal("todos: 2\nleft: 2\nAdd\nAll\nActive\nDone\nOldest first\n[ ] Buy milk\n×\n[ ] Call Bob\n×", headless.Clipboard.Text);
+        Assert.Equal(
+            "todos: 2\nleft: 2\nAdd\nAll\nActive\nDone\nOldest first\nExport\nImport\n[ ] Buy milk\n×\n[ ] Call Bob\n×",
+            headless.Clipboard.Text
+        );
     }
 
     /// <summary>
@@ -542,7 +545,8 @@ public sealed class TodoTests
 
         public NodeHandle Order => Child(Buttons, 3);
 
-        public NodeHandle List => Child(Column, 3);
+        // The list comes after the heading, the field's row, the filters' row, and the row of Export and Import.
+        public NodeHandle List => Child(Column, 4);
 
         // The column inside the selection area at the root.
         private NodeHandle Column => Tree.Nodes.GetRef(Tree.Nodes.GetRef(Tree.Root).FirstChild).FirstChild;

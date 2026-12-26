@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A minimum of min-content is the border box of the laid-out content, its padding and border included
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: block; width: 200px;">
+  <div style="display: block; width: 20px; height: 10px; min-height: min-content; padding-top: 4px; border-bottom-width: 2px;">
+    <div style="height: 30px;"></div>
+  </div>
+</div>
+
+</body>
+</html>
