@@ -23,7 +23,8 @@ namespace XylemUI.ScreenReader.Tests;
 /// </remarks>
 internal static partial class NvdaRun
 {
-    // The wait after the window is read at the start. After each key, the next goes when NVDA has finished the step (StepWatch).
+    // The longest wait for NVDA to read the window at its start, and the wait before another attempt. The first key goes when NVDA has
+    // read the window, and each next one when NVDA has finished the step (StepWatch).
     private const int StartupSettleMs = 2500;
 
     // How often a step reads what NVDA's log gained.
@@ -76,7 +77,8 @@ internal static partial class NvdaRun
     /// <param name="steps">
     /// The steps, comma-separated: a key chord (<c>tab</c>, <c>shift+tab</c>, <c>alt+down</c>, <c>f6</c>, a letter, a digit, or
     /// <c>nvda+&lt;key&gt;</c> with NVDA's modifier: <c>nvda+tab</c> reads the focus, and <c>nvda+period</c> the review cursor's
-    /// character in the laptop layout), or <c>wait:&lt;ms&gt;</c>.
+    /// character in the laptop layout), <c>drag:&lt;x&gt;:&lt;y&gt;:&lt;x&gt;:&lt;y&gt;</c>, a drag with the left button from one point of
+    /// the sample's client area to another in logical pixels, or <c>wait:&lt;ms&gt;</c>.
     /// </param>
     /// <param name="test">The test's name, which names the log in NvdaLogs with the locale.</param>
     /// <returns>The speech, by step.</returns>
@@ -96,7 +98,11 @@ internal static partial class NvdaRun
         string[] parsed = [.. steps.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
         foreach (string step in parsed)
         {
-            if (!step.StartsWith("wait:", StringComparison.Ordinal))
+            if (step.StartsWith("drag:", StringComparison.Ordinal))
+            {
+                _ = ToDrag(step);
+            }
+            else if (!step.StartsWith("wait:", StringComparison.Ordinal))
             {
                 _ = ToChord(step);
             }
@@ -219,10 +225,22 @@ internal static partial class NvdaRun
             reader = Process.Start(start)!;
             process.Reader = reader.Id;
             WaitForLog(reader, log, "NVDA initialized");
-            Thread.Sleep(StartupSettleMs);
             tail = new StreamReader(new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), Encoding.UTF8);
             var step = new StepWatch();
             var clock = Stopwatch.StartNew();
+            app.Refresh();
+            step.StartWindow(app.MainWindowTitle, clock.Elapsed);
+            step.Feed(tail.ReadToEnd(), clock.Elapsed);
+            while (!step.IsDone(clock.Elapsed) && clock.ElapsedMilliseconds < StartupSettleMs)
+            {
+                Thread.Sleep(PollMs);
+                step.Feed(tail.ReadToEnd(), clock.Elapsed);
+            }
+
+            string waited = step.IsDone(clock.Elapsed) ? "it had read the window" : $"it still waited for {step.Waiting}";
+            TestContext.Current.TestOutputHelper?.WriteLine(
+                string.Create(CultureInfo.InvariantCulture, $"The first key went {clock.ElapsedMilliseconds} ms after NVDA started: {waited}.")
+            );
 
             for (int i = 0; i < parsed.Length; i++)
             {
@@ -240,8 +258,19 @@ internal static partial class NvdaRun
                 }
 
                 step.Feed(tail.ReadToEnd(), clock.Elapsed);
-                step.Start(clock.Elapsed);
-                SendChord(ToChord(parsed[i]));
+                TimeSpan sent = clock.Elapsed;
+                if (parsed[i].StartsWith("drag:", StringComparison.Ordinal))
+                {
+                    // NVDA logs no input for a drag: the step runs from the release.
+                    SendDrag(window, ToDrag(parsed[i]));
+                    step.Start(clock.Elapsed, isKey: false);
+                }
+                else
+                {
+                    step.Start(sent);
+                    SendChord(ToChord(parsed[i]));
+                }
+
                 while (true)
                 {
                     Thread.Sleep(PollMs);
@@ -256,6 +285,14 @@ internal static partial class NvdaRun
                         unsettled[i + 1] = step.Waiting;
                         break;
                     }
+                }
+
+                if (i == 0)
+                {
+                    string end = unsettled.ContainsKey(1) ? $"did not finish: it waited for {step.Waiting}" : "finished";
+                    TestContext.Current.TestOutputHelper?.WriteLine(
+                        string.Create(CultureInfo.InvariantCulture, $"The first key {end} ({(clock.Elapsed - sent).TotalMilliseconds:0} ms).")
+                    );
                 }
             }
 
@@ -415,6 +452,52 @@ internal static partial class NvdaRun
     {
         using Process? quit = Process.Start(new ProcessStartInfo(nvda, "-q") { UseShellExecute = false });
         _ = quit?.WaitForExit(StopLimit);
+    }
+
+    // The two points of a drag step, x and y each.
+    private static int[] ToDrag(string step)
+    {
+        int[] points = [.. step.Split(':').Skip(1).Select(static part => int.Parse(part, CultureInfo.InvariantCulture))];
+        return points.Length == 4 ? points : throw new ArgumentException($"The step '{step}' is not drag:<x>:<y>:<x>:<y>.", nameof(step));
+    }
+
+    // Presses the left button at the first point, moves to the second in steps, as a hand does, and releases it. The pointer then goes
+    // back to the screen's corner.
+    private static unsafe void SendDrag(HWND window, int[] points)
+    {
+        const int Moves = 8;
+        const int MoveMs = 16;
+        float scale = GetDpiForWindow(window) / 96f;
+        for (int i = 0; i <= Moves; i++)
+        {
+            float part = i / (float)Moves;
+            POINT at;
+            at.x = (int)((points[0] + ((points[2] - points[0]) * part)) * scale);
+            at.y = (int)((points[1] + ((points[3] - points[1]) * part)) * scale);
+            _ = ClientToScreen(window, &at);
+            _ = SetCursorPos(at.x, at.y);
+            Thread.Sleep(MoveMs);
+            if (i == 0)
+            {
+                Button(MOUSEEVENTF.MOUSEEVENTF_LEFTDOWN);
+                Thread.Sleep(MoveMs);
+            }
+        }
+
+        Button(MOUSEEVENTF.MOUSEEVENTF_LEFTUP);
+        Thread.Sleep(MoveMs);
+        _ = SetCursorPos(0, 0);
+
+        static void Button(int flags)
+        {
+            INPUT input = default;
+            input.type = INPUT.INPUT_MOUSE;
+            input.mi.dwFlags = (uint)flags;
+            if (SendInput(1, &input, sizeof(INPUT)) != 1)
+            {
+                throw new InvalidOperationException("The desktop refused the mouse's button.");
+            }
+        }
     }
 
     private static ushort[] ToChord(string chord)

@@ -52,7 +52,7 @@ namespace XylemUI.Rendering.D3D11;
 /// drawn with its texture bound, so the draws split at each image, and sampled between its mipmaps (trilinear).
 /// </para>
 /// </remarks>
-public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
+public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 {
     // The rows of one command in the shape buffer, and the kinds QuadShaders' ShapeColor tells apart (row R4). Brushed text's rows
     // have the kind of text, which only the text shaders read.
@@ -80,6 +80,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
     // The bit of a draw's key that tells the stated shaders' draws apart (row R4d), between the pixel shader's and the layer's.
     private const int StatedKey = 1 << 11;
+
+    // The layer of the draw of an app's first surface (design §5.0.5), the next ones after it: past every slot of the images, and
+    // within the bits a draw's key has for a layer.
+    private const int SurfaceLayer = 1 << 17;
 
     private const uint SwapChainFlags = (uint)DXGI_SWAP_CHAIN_FLAG.DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
     private const DXGI_FORMAT BackBufferFormat = DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -204,6 +208,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private ImageTexture[] _images = new ImageTexture[16];
     private uint _lastReportedPresent;
     private bool _disposed;
+
+    // The copies of the apps' pictures that this renderer's lists draw (design §5.0.5); null until a list draws one.
+    private SurfaceViews? _surfaces;
 
     // The color last given to the opaque window's swap chain as its background (design §2.11.1, "画面に出る時期", row RS1); null
     // before the first frame and without such a swap chain.
@@ -694,6 +701,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _inputLayout = null;
         _statedVertexShader = null;
         _statedInputLayout = null;
+        _stretchedVertexShader = null;
         _pixelShaders = null;
         _trilinear = null;
         _blend = null;
@@ -710,6 +718,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _inputLayout = shared.InputLayout;
         _statedVertexShader = shared.StatedVertexShader;
         _statedInputLayout = shared.StatedInputLayout;
+        _stretchedVertexShader = shared.StretchedVertexShader;
         _pixelShaders = shared.PixelShaders;
         _trilinear = shared.Trilinear;
         _blend = shared.Blend;
@@ -782,6 +791,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _gpuTimer?.Dispose();
         _gpuTimer = null;
         _measuring = false;
+        _surfaces?.Dispose();
+        _surfaces = null;
         foreach (ref ImageTexture image in _images.AsSpan())
         {
             ReleaseImage(ref image);
@@ -973,6 +984,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         Draw(lists, clearColor, atlas, images);
 
     /// <inheritdoc/>
+    SurfaceHost? IRenderTarget.SurfaceHost => _lost ? null : SurfaceRelay.For(_device, _shared);
+
+    /// <inheritdoc/>
     bool IRenderTarget.DroppedLastDraw => _dropped;
 
     /// <inheritdoc/>
@@ -1097,7 +1111,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         foreach (DisplayList list in lists)
         {
             ArgumentNullException.ThrowIfNull(list, nameof(lists));
-            if (atlas is null && list.GlyphCount > 0)
+            if (atlas is null && list.GlyphCount + list.StretchedGlyphCount > 0)
             {
                 throw new ArgumentException("The display list has glyph runs; pass the glyph atlas they were written from.", nameof(atlas));
             }
@@ -1139,6 +1153,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         LastDrawCount = drawCalls;
+        _surfaces?.LetUndrawnGo();
         _gpuTimer?.End();
         _measuring = false;
         if (_picturesReleased)
@@ -1287,11 +1302,32 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _context->ClearRenderTargetView(_root, clear);
     }
 
-    // One list over the back buffer: its instances written, and its draws recorded. Returns the number of draw calls.
+    // One list over the back buffer, with the apps' pictures it draws taken from the thread that copies them for as long as its
+    // draws are recorded (design §5.0.5). Returns the number of draw calls.
     private int DrawList(DisplayList list)
     {
+        if (list.Surfaces.Length == 0)
+        {
+            return DrawCommands(list);
+        }
+
+        _surfaces ??= new SurfaceViews(_device);
+        try
+        {
+            _surfaces.Take(list.Surfaces);
+            return DrawCommands(list);
+        }
+        finally
+        {
+            _surfaces.GiveBack();
+        }
+    }
+
+    // One list: its instances written, and its draws recorded.
+    private int DrawCommands(DisplayList list)
+    {
         // The buffers were grown for the list before the target was cleared (Reserve).
-        int bound = list.CommandCount + list.GlyphCount;
+        int bound = list.CommandCount + list.GlyphCount + list.StretchedGlyphCount;
         int draws = bound > 0 ? WriteInstances(list, bound) : 0;
         int drawCalls = 0;
         foreach (DrawRange range in _draws.AsSpan(0, draws))
@@ -1341,7 +1377,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             _context->IASetVertexBuffers(1, 1, &stream, &streamStride, &offset);
         }
 
-        bool statedBound = false;
+        var vertexBound = VertexKind.Plain;
         int targets = 0;
         float* transparent = stackalloc float[4];
         foreach (DrawRange draw in _draws.AsSpan(0, draws))
@@ -1374,11 +1410,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 continue;
             }
 
-            if (draw.Stated != statedBound)
+            if (VertexOf(draw) != vertexBound)
             {
-                statedBound = draw.Stated;
-                _context->IASetInputLayout(statedBound ? _statedInputLayout : _inputLayout);
-                _context->VSSetShader(statedBound ? _statedVertexShader : _vertexShader, null, 0);
+                vertexBound = VertexOf(draw);
+                BindVertex(vertexBound);
             }
 
             ID3D11PixelShader* shader = _pixelShaders![(int)draw.Pixel + (draw.Stated ? QuadShaderBytecode.PixelKinds : 0)];
@@ -1397,7 +1432,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
             if (draw.Pixel == PixelKind.Image)
             {
-                ID3D11ShaderResourceView* image = _images[draw.Layer].View;
+                ID3D11ShaderResourceView* image = draw.Layer >= SurfaceLayer ? _surfaces!.View(draw.Layer - SurfaceLayer) : _images[draw.Layer].View;
                 _context->PSSetShaderResources(ImageRegister, 1, &image);
             }
 
@@ -1605,10 +1640,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         ArgumentOutOfRangeException.ThrowIfNegative(y);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(x, Width);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(y, Height);
-        ID3D11Texture2D* staging = CaptureBackBuffer();
+
+        // The pixel alone, so that a scene that ends each frame with it does not time a copy of the whole back buffer.
+        ID3D11Texture2D* staging = CaptureBackBuffer(new D3D11_BOX(x, y, 0, x + 1, y + 1, 1));
         try
         {
-            return ReadCapturedPixel(staging, x, y);
+            return ReadCapturedPixel(staging, 0, 0);
         }
         finally
         {
@@ -1621,8 +1658,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <see cref="ReadCapturedPixel"/> later, a test sees what the draws recorded before the capture produced, even when later
     /// work changed what they read.
     /// </summary>
-    /// <returns>The staging texture.</returns>
-    internal ID3D11Texture2D* CaptureBackBuffer()
+    /// <param name="part">The part to copy; the whole back buffer when <see langword="null"/>.</param>
+    /// <returns>The staging texture, of the part's size.</returns>
+    internal ID3D11Texture2D* CaptureBackBuffer(D3D11_BOX? part = null)
     {
         if (_lost)
         {
@@ -1636,11 +1674,13 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         description.BindFlags = 0;
         description.CPUAccessFlags = (uint)D3D11_CPU_ACCESS_FLAG.D3D11_CPU_ACCESS_READ;
         description.MiscFlags = 0;
+        D3D11_BOX box = part ?? new D3D11_BOX(0, 0, 0, (int)description.Width, (int)description.Height, 1);
+        (description.Width, description.Height) = ((uint)(box.right - box.left), (uint)(box.bottom - box.top));
         try
         {
             ID3D11Texture2D* staging;
             HResults.ThrowIfFailed(_device->CreateTexture2D(&description, null, &staging), "ID3D11Device::CreateTexture2D");
-            _context->CopyResource((ID3D11Resource*)staging, (ID3D11Resource*)backBuffer);
+            _context->CopySubresourceRegion((ID3D11Resource*)staging, 0, 0, 0, 0, (ID3D11Resource*)backBuffer, 0, &box);
             return staging;
         }
         finally
@@ -2120,11 +2160,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                     );
                     continue;
                 }
-                else if (TMode.Scoped ? tag <= CommandTag.Sector : tag != CommandTag.Image)
+                else if (tag <= CommandTag.Sector)
                 {
-                    // Without groups every tag left but an image is a curve, so a curve is compared once more than before images,
-                    // and the command goes straight to WriteCurve: a local copy of it cost a Memmove per curve (R4c profile of the
-                    // curves scene).
+                    // Every tag up to Sector left here is a curve. Without groups the command goes straight to WriteCurve: a local
+                    // copy of it cost a Memmove per curve (R4c profile of the curves scene).
                     if (TMode.Scoped)
                     {
                         CurveCommand command = Moved(tag, reader.ReadCurve(), at);
@@ -2145,6 +2184,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 {
                     draws = WriteImage<TMode>(ref reader, destination, i, shapes, shape, draws, alpha, at, stream, state);
                     shape += ShapeRows;
+                }
+                else if (tag == CommandTag.StretchedGlyphs)
+                {
+                    i = WriteStretched<TMode>(ref reader, destination, i, ref draws, alpha, at, stream, state, textScale);
+                    continue;
                 }
                 else if (TMode.Scoped && tag == CommandTag.PushOpacity)
                 {
@@ -2358,12 +2402,17 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         where TMode : struct, IListMode
     {
         ImageCommand command = reader.ReadImage();
-        draws =
-            TMode.States && state >= 0
-                ? AddToStated(draws, i, PixelKind.Image, stream, command.Image.Index)
-                : AddToDraw(draws, i, PixelKind.Image, command.Image.Index);
-        Stated<TMode>(stream, i, state, 1);
         ImageHandle handle = command.Image;
+        int surface = DisplayList.SurfaceOf(handle);
+        int layer = surface >= 0 ? SurfaceLayer + surface : handle.Index;
+        draws = TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Image, stream, layer) : AddToDraw(draws, i, PixelKind.Image, layer);
+        Stated<TMode>(stream, i, state, 1);
+        if (surface >= 0)
+        {
+            WriteSurface<TMode>(command, surface, rows, row, alpha, move, out destination[i]);
+            return draws;
+        }
+
         if ((uint)handle.Index >= (uint)_images.Length || _images[handle.Index].View is null || _images[handle.Index].Generation != handle.Generation)
         {
             Invariant.Fail("A display list draws an image the renderer has no texture of.");
@@ -2395,6 +2444,35 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             Shape = (uint)row,
         };
         return draws;
+    }
+
+    // The picture of an app's surface (design §5.0.5), as an image's instance. One the surface no longer shows (its device was lost,
+    // or it was closed, while this list was not built again) has no area.
+    private void WriteSurface<TMode>(
+        in ImageCommand command,
+        int surface,
+        Span<Vector4> rows,
+        int row,
+        float alpha,
+        Vector4 move,
+        out QuadInstance instance
+    )
+        where TMode : struct, IListMode
+    {
+        bool shown = _surfaces!.SizeOf(surface, out int width, out int height);
+        Vector4 rect = shown ? Moved<TMode>(new Vector4(command.X, command.Y, command.Width, command.Height), move) : default;
+        Vector4 source = command.Source;
+        rows[row] = rect;
+        rows[row + 1] = shown
+            ? new Vector4(source.X / width, source.Y / height, (source.X + source.Z) / width, (source.Y + source.W) / height)
+            : default;
+        instance = new QuadInstance
+        {
+            Rect = rect,
+            Color = Faded<TMode>(command.Color, alpha),
+            Page = QuadInstance.SolidPage,
+            Shape = (uint)row,
+        };
     }
 
     // The six rows of a shadow: the radii of the blurred rectangle, the shape's rectangle, nothing, the kind with the sigma, the
@@ -2621,6 +2699,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 break;
             case CommandTag.Image:
                 _ = reader.ReadImage();
+                break;
+            case CommandTag.StretchedGlyphs:
+                _ = reader.ReadStretchedGlyphs(out _);
                 break;
             default:
                 _ = reader.ReadCurve();
@@ -3072,10 +3153,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     }
 
     // Grows every buffer a list writes before the target is cleared: one that cannot grow leaves the target as it was and no buffer
-    // mapped. A glyph run is one command and one instance per glyph, so the commands and the glyphs bound the instances.
+    // mapped. A run of glyphs is one command and one instance per glyph, so the commands and the glyphs bound the instances.
     private void Reserve(DisplayList list)
     {
-        int bound = list.CommandCount + list.GlyphCount;
+        int bound = list.CommandCount + list.GlyphCount + list.StretchedGlyphCount;
         if (bound > _instanceCapacity)
         {
             GrowInstances(bound);
