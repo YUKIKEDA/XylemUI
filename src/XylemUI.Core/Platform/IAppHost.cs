@@ -7,14 +7,16 @@ namespace XylemUI;
 internal interface IAppHost
 {
     /// <summary>
-    /// Opens a top-level window: makes its core and its window, runs the root function under the app's root scope, and shows the
-    /// window after its first frame.
+    /// Opens a window: makes its core and its window, runs the root function under the app's root scope, or under the opener's for a
+    /// window that another one owns, and shows the window after its first frame.
     /// </summary>
     /// <param name="root">The root function.</param>
     /// <param name="options">The window; <see langword="null"/> for the defaults.</param>
+    /// <param name="owned">What declared the window, for one that another window owns; <see langword="null"/> for a top-level
+    /// one.</param>
     /// <returns>The window's core. What was made is gone when the call throws.</returns>
     [UiThreadOnly]
-    WindowCore OpenWindow(Func<Element> root, WindowOptions? options);
+    WindowCore OpenWindow(Func<Element> root, WindowOptions? options, OwnedWindow? owned);
 
     /// <summary>
     /// Ends the app's loop, if it runs.
@@ -22,6 +24,14 @@ internal interface IAppHost
     /// <param name="exitCode">The app's exit code.</param>
     [UiThreadOnly]
     void Quit(int exitCode);
+
+    /// <summary>
+    /// Shows a tray icon in the notification area (design §6.0.3, "トレイ"), with what <paramref name="icon"/> holds.
+    /// </summary>
+    /// <param name="icon">The icon.</param>
+    /// <returns>The host's icon; it shows the icon from the next time Explorer makes the taskbar when it could not now.</returns>
+    [UiThreadOnly]
+    IPlatformTrayIcon AddTrayIcon(TrayIcon icon);
 
     /// <summary>
     /// Runs a callback on the UI thread after what runs on it now, outside a batch: a call to the OS that sends messages back to the

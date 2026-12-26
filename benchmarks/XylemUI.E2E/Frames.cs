@@ -8,7 +8,8 @@ namespace XylemUI.E2E;
 // each present call to the refresh that showed it (frame statistics); and the interval between frames. A frame whose interval
 // is more than 1.5 times the median missed a refresh. `heavy` loads the GPU with full-window translucent rectangles. The text is
 // ClearType where the window allows it, or grayscale with --gray (roadmap row T2); the report names it and the draws of a frame.
-// --shapes, --curves, and --groups change the scene's rectangles (rows R4a, R4b, and R4c, Scene.Build); --scopes puts them in clips
+// --shapes, --curves, and --groups change the scene's rectangles (rows R4a, R4b, and R4c, Scene.Build), and
+// --cross-fade gives those of --shapes a gradient halfway to one of another kind (row AN2); --scopes puts them in clips
 // and transforms (row R4d), or draws avatars in place of them (row R11, Scene.BuildAvatars); --images draws them as images (row
 // IM1). The plain scene's report adds the last frame's instances, commands, and states, and frame_bytes, the bytes its frames
 // allocate from the build to the present. --tree draws the plain scene from a UI tree with WindowFrames (row V1b, TreeScene): build_ms is then the
@@ -71,7 +72,8 @@ internal static class Frames
         int resizesLate = 0,
         bool images = false,
         bool wmSize = false,
-        bool mica = false
+        bool mica = false,
+        bool crossFade = false
     )
     {
         UiThread.Initialize();
@@ -151,7 +153,59 @@ internal static class Frames
                 Win32MessageLoop.Quit(1);
             }
         };
+
+        // The plain scene's frame presents as WindowFrames does (row R2, design §2.11, "待つ順"): at once when the GPU finished the
+        // frame presented before, or through the scheduler's RequestPresent, which handles messages until it has. Each frame posts a
+        // callback after its draw, and message_delay_ms is the time until the loop ran it: the delay of input meanwhile.
+        var messageDelay = new List<double>(frames);
+        long drawnAt = 0;
+        long frameStart = 0;
+        long buildEnd = 0;
+        long bytesBeforePresent = 0;
+        long probeSent = 0;
+        SendOrPostCallback probe = _ => messageDelay.Add(Stopwatch.GetElapsedTime(probeSent).TotalMilliseconds);
         Action? step = null;
+        Action presentPlain = null!;
+        void Finish(long t0, long t1, long t2, long t3)
+        {
+            build.Add(Stopwatch.GetElapsedTime(t0, t1).TotalMilliseconds);
+            draw.Add(Stopwatch.GetElapsedTime(t1, t2).TotalMilliseconds);
+            present.Add(Stopwatch.GetElapsedTime(t2, t3).TotalMilliseconds);
+            cpu.Add(Stopwatch.GetElapsedTime(t0, t3).TotalMilliseconds);
+            while (scene.Renderer.TryReadGpuMilliseconds(out double gpuMs))
+            {
+                gpu.Add(gpuMs);
+            }
+
+            if (scene.Renderer.TryReadPresentLatency(out double latencyMs, out _))
+            {
+                latency.Add(latencyMs);
+            }
+
+            if (++frame < frames)
+            {
+                scene.Frames.RequestFrame(step!);
+            }
+            else
+            {
+                Win32MessageLoop.Quit();
+            }
+        }
+
+        presentPlain = () =>
+        {
+            // A frame that waited for its present counts the wait in present_ms, from its draw's end: cpu_frame_ms is the frame's
+            // time on the thread and in the loop's wait, as Present held it on main.
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            scene.Renderer.Present();
+            long t3 = Stopwatch.GetTimestamp();
+            frameBytes += frame >= Warm ? bytesBeforePresent + GC.GetAllocatedBytesForCurrentThread() - before : 0;
+
+            // A callback that presents says so, or the next frame waits on the 16 ms timer in place of the swap chain (design
+            // §2.11, I1c).
+            scene.Frames.FramePresented();
+            Finish(frameStart, buildEnd, drawnAt, t3);
+        };
         step = () =>
         {
             long t0 = Stopwatch.GetTimestamp();
@@ -190,7 +244,7 @@ internal static class Frames
             else
             {
                 long bytes = GC.GetAllocatedBytesForCurrentThread();
-                scene.Build(frame, heavy, shapes, curves, groups, layers, scopes, nested, noText, images);
+                scene.Build(frame, heavy, shapes, curves, groups, layers, scopes, nested, noText, images, crossFade);
                 t1 = Stopwatch.GetTimestamp();
                 if (scene.Images is not null)
                 {
@@ -202,37 +256,24 @@ internal static class Frames
                 }
 
                 t2 = Stopwatch.GetTimestamp();
-                scene.Renderer.Present();
-                t3 = Stopwatch.GetTimestamp();
-                frameBytes += frame >= Warm ? GC.GetAllocatedBytesForCurrentThread() - bytes : 0;
+                bytesBeforePresent = GC.GetAllocatedBytesForCurrentThread() - bytes;
+                (frameStart, buildEnd, drawnAt) = (t0, t1, t2);
+                probeSent = t2;
+                Win32MessageLoop.Dispatcher.PostCallback(probe, null, batched: false);
+                nint gpuDone = scene.Renderer.LastFrameDoneEvent;
+                if (gpuDone == 0)
+                {
+                    presentPlain();
+                }
+                else
+                {
+                    scene.Frames.RequestPresent(gpuDone, presentPlain);
+                }
 
-                // A callback that presents says so, or the next frame waits on the 16 ms timer in place of the swap chain (design
-                // §2.11, I1c).
-                scene.Frames.FramePresented();
-            }
-
-            build.Add(Stopwatch.GetElapsedTime(t0, t1).TotalMilliseconds);
-            draw.Add(Stopwatch.GetElapsedTime(t1, t2).TotalMilliseconds);
-            present.Add(Stopwatch.GetElapsedTime(t2, t3).TotalMilliseconds);
-            cpu.Add(Stopwatch.GetElapsedTime(t0, t3).TotalMilliseconds);
-            while (scene.Renderer.TryReadGpuMilliseconds(out double gpuMs))
-            {
-                gpu.Add(gpuMs);
-            }
-
-            if (scene.Renderer.TryReadPresentLatency(out double latencyMs, out _))
-            {
-                latency.Add(latencyMs);
+                return;
             }
 
-            if (++frame < frames)
-            {
-                scene.Frames.RequestFrame(step!);
-            }
-            else
-            {
-                Win32MessageLoop.Quit();
-            }
+            Finish(t0, t1, t2, t3);
         };
 
         // Every frame is the callback's, as on main: a request of the tree between frames (an activation, the OS's pointer) would
@@ -289,6 +330,7 @@ internal static class Frames
         report.Number("heavy", heavy);
         report.Text("coverage", scene.Coverage.ToString());
         report.Text("shapes", shapes ? "yes" : "no");
+        report.Text("cross_fade", crossFade ? "yes" : "no");
         report.Text("curves", curves ? "yes" : "no");
         report.Text("groups", groups ? "yes" : "no");
         report.Text("images", images ? "yes" : "no");
@@ -364,6 +406,15 @@ internal static class Frames
         report.Number("late_wakes", lateWakes);
         report.Number("latest_wake_ms", latestWake);
         report.Number("frames_measured", interval.Count - Warm);
+        report.Number("gpu_waits", scene.Frames.GpuWaits);
+        report.Number("gpu_wait_timeouts", scene.Frames.GpuWaitTimeouts);
+        report.Number("gpu_end_checks", scene.Frames.GpuEndChecks);
+        report.Number("gpu_end_watches", scene.Frames.GpuEndWatches);
+        if (!tree)
+        {
+            report.Series("message_delay_ms", [.. messageDelay.Skip(Warm)]);
+        }
+
         report.Number("gpu_frames_skipped", scene.Renderer.GpuFramesSkipped);
 
         // What shows that the tree scene drew through the host, and the host's parts that were made (.cursor/rules/bench.mdc, a

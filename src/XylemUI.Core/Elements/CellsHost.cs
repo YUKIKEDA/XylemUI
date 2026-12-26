@@ -2,13 +2,26 @@ namespace XylemUI;
 
 /// <summary>
 /// The cells of one row of a table (<see cref="ElementExtensions.VirtualCells"/>, design §13.1, "列の仮想化"): the row's node, the
-/// table's columns, the first column of the cells its <c>For</c> holds now, and what the last layout measured of the cells. The
-/// row's layout (<see cref="LayoutAlgorithm.Cells"/>) gives the k-th cell the column <see cref="Start"/> + k.
+/// table's columns, the column of each cell its <c>For</c> holds now, and what the last layout measured of the cells. The cells are
+/// those of the columns' range, and those of the columns outside it whose cell something holds (design §3.4, "2 軸の仮想化の残り"): a
+/// cell with the focus, the pointer's capture, or a drag's source, or whose KeepAlive signal is true. The row's layout (<see
+/// cref="LayoutAlgorithm.Cells"/>) gives the k-th cell the column <see cref="ColumnAt"/>(k), and lays out no cell kept outside the
+/// range.
 /// </summary>
 internal sealed class CellsHost
 {
+    // Written when a cell kept outside the range is no longer held, so that the next window lets it go.
+    private readonly Signal<int> _keptVersion = Signal.Create(0);
+
     private float[] _measured = [];
     private int _measuredCount;
+
+    // The column of each cell of the last window, in the columns' order, and the columns' range it was made for.
+    private int[] _columns = [];
+    private int[] _nextColumns = [];
+    private int _count;
+    private IndexRange _range;
+    private int _kept;
 
     // The two windows a range's change takes in turn, so that a change makes no window: the For's computation sees another object
     // each time and compares by reference (Computed.cs line 170), and neither it (it keeps the last value only, line 173) nor the For
@@ -46,29 +59,89 @@ internal sealed class CellsHost
     internal VirtualColumns Columns { get; }
 
     /// <summary>
-    /// Gets the column of the row's first cell.
+    /// Gets a value indicating whether the row keeps a cell outside the columns' range.
     /// </summary>
-    internal int Start { get; private set; }
+    internal bool KeepsCells => _kept > 0;
 
     /// <summary>
-    /// Returns the columns' items of the range, from the columns that are both in the range and among the items, and notes where they
-    /// start. A new start always changes the cells, so the row's <c>For</c> lays the row out again; what the cells measured now
-    /// belongs to other columns.
+    /// Returns the column of the row's k-th cell.
+    /// </summary>
+    /// <param name="cell">The cell's place among the row's cells.</param>
+    /// <returns>The column.</returns>
+    internal int ColumnAt(int cell) => cell < _count ? _columns[cell] : int.MaxValue;
+
+    /// <summary>
+    /// Returns whether the row's k-th cell is kept outside the columns' range, and is neither laid out nor drawn.
+    /// </summary>
+    /// <param name="cell">The cell's place among the row's cells.</param>
+    /// <returns>Whether the cell is kept outside the range.</returns>
+    internal bool IsKeptAt(int cell) => cell < _count && !In(_range, _columns[cell]);
+
+    /// <summary>
+    /// Returns the columns' items of the cells to make: those of the range that are among the items, and those of the columns outside
+    /// the range whose cell the row holds now (design §3.4, "2 軸の仮想化の残り"), in the columns' order. A change of the cells' columns
+    /// changes what the cells measure, which the columns are told of.
     /// </summary>
     /// <typeparam name="T">The type of a column's item.</typeparam>
+    /// <typeparam name="TKey">The type of a column's key.</typeparam>
     /// <param name="items">The columns' items.</param>
-    /// <param name="range">The columns whose cells the rows make.</param>
+    /// <param name="range">The columns' range.</param>
+    /// <param name="key">The key of a column's item.</param>
     /// <returns>The items of the cells.</returns>
-    internal IReadOnlyList<T> Window<T>(IReadOnlyList<T> items, IndexRange range)
+    internal IReadOnlyList<T> Window<T, TKey>(IReadOnlyList<T> items, IndexRange range, Func<T, TKey> key)
+        where TKey : notnull
     {
+        _ = _keptVersion.Get();
         int end = Math.Min(range.End, items.Count);
         int start = Math.Min(range.Start, end);
-        if (start != Start)
+        var made = new IndexRange(start, end);
+
+        // The cells the row holds now are the For's children, one for each item of the last window, in its order.
+        CellWindow<T>? last = _window as CellWindow<T>;
+        int count = 0;
+        int kept = 0;
+        NodeHandle child = last is null ? default : Tree.Nodes.GetRef(Node).FirstChild;
+        int column = start;
+        for (int k = 0; last is not null && k < _count && !child.IsNone; k++, child = Tree.Nodes.GetRef(child).NextSibling)
         {
-            Start = start;
+            // A cell whose column stays in the range of the same items stays without a look at what holds it.
+            if (ReferenceEquals(last.Items, items) && In(made, _columns[k]))
+            {
+                continue;
+            }
+
+            if (Held(child) && IndexOf(items, last.ItemAt(k), _columns[k], key) is int index && !In(made, index))
+            {
+                // A held cell outside the range takes its place among the range's columns, in the columns' order.
+                while (column < end && column < index)
+                {
+                    Add(ref count, column++);
+                }
+
+                Add(ref count, index);
+                kept++;
+            }
+        }
+
+        while (column < end)
+        {
+            Add(ref count, column++);
+        }
+
+        if (count != _count || made != _range || !_nextColumns.AsSpan(0, count).SequenceEqual(_columns.AsSpan(0, count)))
+        {
             Columns.Measured();
         }
 
+        (_columns, _nextColumns) = (_nextColumns, _columns);
+        _count = count;
+        _range = made;
+        if ((kept > 0) != (_kept > 0))
+        {
+            Columns.Keeps(this, kept > 0);
+        }
+
+        _kept = kept;
         (_window, _otherWindow) = (_otherWindow, _window);
         if (_window is not CellWindow<T> window)
         {
@@ -76,8 +149,30 @@ internal sealed class CellsHost
             _window = window;
         }
 
-        window.Set(items, start, end - start);
+        window.Set(items, _columns, count);
         return window;
+    }
+
+    /// <summary>
+    /// Lets go of the cells kept outside the range that nothing holds any longer: the next window leaves them out, and their scopes
+    /// end. The columns call it in the materialization stage of each frame for the rows that keep a cell.
+    /// </summary>
+    internal void LetGoOfCells()
+    {
+        if (_kept == 0 || !Tree.Nodes.IsAlive(Node))
+        {
+            return;
+        }
+
+        NodeHandle child = Tree.Nodes.GetRef(Node).FirstChild;
+        for (int k = 0; k < _count && !child.IsNone; k++, child = Tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (!In(_range, _columns[k]) && !Held(child))
+            {
+                _keptVersion.Set(_keptVersion.Peek() + 1);
+                return;
+            }
+        }
     }
 
     /// <summary>
@@ -135,9 +230,9 @@ internal sealed class CellsHost
             return;
         }
 
-        for (int k = 0; k < _measuredCount; k++)
+        for (int k = 0; k < _measuredCount && k < _count; k++)
         {
-            int column = Start + k;
+            int column = _columns[k];
             if (column < count && !float.IsNaN(_measured[k]) && !(widest[column] >= _measured[k]))
             {
                 widest[column] = _measured[k];
@@ -145,21 +240,67 @@ internal sealed class CellsHost
         }
     }
 
-    // The items of a range of columns, as a For reads them: by index and count. The host writes it again for a later range.
+    private static bool In(IndexRange range, int column) => column >= range.Start && column < range.End;
+
+    // Where a cell's item is among the columns' items now: at its column when the item there has the same key, as after a scroll;
+    // else found by its key, as after a change of the columns. Null when the column left the items.
+    private static int? IndexOf<T, TKey>(IReadOnlyList<T> items, T item, int column, Func<T, TKey> key)
+        where TKey : notnull
+    {
+        TKey wanted = key(item);
+        if (column < items.Count && EqualityComparer<TKey>.Default.Equals(key(items[column]), wanted))
+        {
+            return column;
+        }
+
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (EqualityComparer<TKey>.Default.Equals(key(items[i]), wanted))
+            {
+                return i;
+            }
+        }
+
+        return null;
+    }
+
+    // A cell outside the range stays while it holds the focus, the pointer's capture, or a drag's source, or while its KeepAlive
+    // signal is true: a list's rule for its rows (VirtualBlock.Held, design §3.4, "範囲の外へ出た行").
+    private bool Held(NodeHandle cell)
+    {
+        NodeHandle focused = Tree.Focus.Focused;
+        return (Tree.Nodes.IsAlive(focused) && Tree.IsInSubtree(focused, cell)) || Tree.HoldsPointer?.Invoke(cell) == true || Tree.KeepsAlive(cell);
+    }
+
+    private void Add(ref int count, int column)
+    {
+        if (count == _nextColumns.Length)
+        {
+            Array.Resize(ref _nextColumns, Math.Max(8, count * 2));
+        }
+
+        _nextColumns[count++] = column;
+    }
+
+    // The items of the cells' columns, as a For reads them: by index and count. The host writes it again for a later window.
     private sealed class CellWindow<T> : IReadOnlyList<T>
     {
         private IReadOnlyList<T> _items = [];
-        private int _start;
+        private int[] _columns = [];
         private int _count;
 
         public int Count => _count;
 
-        public T this[int index] => (uint)index < (uint)_count ? _items[_start + index] : throw new ArgumentOutOfRangeException(nameof(index));
+        public IReadOnlyList<T> Items => _items;
 
-        public void Set(IReadOnlyList<T> items, int start, int count)
+        public T this[int index] => (uint)index < (uint)_count ? _items[_columns[index]] : throw new ArgumentOutOfRangeException(nameof(index));
+
+        public T ItemAt(int index) => _items[_columns[index]];
+
+        public void Set(IReadOnlyList<T> items, int[] columns, int count)
         {
             _items = items;
-            _start = start;
+            _columns = columns;
             _count = count;
         }
 
@@ -167,7 +308,7 @@ internal sealed class CellsHost
         {
             for (int i = 0; i < _count; i++)
             {
-                yield return _items[_start + i];
+                yield return _items[_columns[i]];
             }
         }
 
