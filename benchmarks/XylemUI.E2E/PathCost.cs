@@ -190,6 +190,12 @@ internal static unsafe class PathCost
         int top = (int)MathF.Floor((last.Low + last.Offset).Y) - 1;
         int wide = (int)MathF.Ceiling((last.High + last.Offset).X) + 2 - left;
         int tall = (int)MathF.Ceiling((last.High + last.Offset).Y) + 2 - top;
+        if (Environment.GetEnvironmentVariable("XYLEMUI_MASK_DUMP") is { Length: > 0 } file)
+        {
+            File.WriteAllText(file + ".txt", $"{wide} {tall}");
+            File.WriteAllBytes(file, pixels[..(wide * tall)]);
+        }
+
         int step = Math.Max(1, wide * tall / 40_000);
         for (int i = 0; i < wide * tall; i += step)
         {
