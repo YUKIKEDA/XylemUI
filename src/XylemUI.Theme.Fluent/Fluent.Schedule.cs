@@ -182,7 +182,8 @@ public static partial class Fluent
                 monthDay: MonthDay,
                 weekWidth: 48,
                 target: Target,
-                timesFrom: hasOwnLook ? float.PositiveInfinity : TwoLines
+                timesFrom: hasOwnLook ? float.PositiveInfinity : TwoLines,
+                reusesLooks: !hasOwnLook
             );
         }
 

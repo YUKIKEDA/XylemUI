@@ -191,6 +191,7 @@
   "@okButtonLabel": {"x-xylem-flutter": "material"},
   "openButtonLabel": "開く",
   "openCalendarLabel": "カレンダーを開く",
+  "openTimePickerLabel": "時間の選択を開く",
   "overflowListLabel": "残りの項目",
   "pagerLabel": "ページ送り",
   "pagerPage": "{page} ページ",

@@ -109,6 +109,7 @@ public sealed class PrimitiveStringsArbTests
         "calendarDayLabel",
         "calendarWeekNumberLabel",
         "openCalendarLabel",
+        "openTimePickerLabel",
         "dateFieldYearHint",
         "dateFieldMonthHint",
         "dateFieldDayHint",

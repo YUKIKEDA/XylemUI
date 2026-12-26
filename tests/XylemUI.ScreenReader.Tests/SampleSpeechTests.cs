@@ -2001,6 +2001,36 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// The button of row B12's time picker that opens its columns is read with its name and its state (Issue #2091).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Calendar: the time picker of 13:05 in 24 hours in a form field named Time, the stop of Tab before the last. Tab has
+    ///   stopped nowhere yet.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Press Shift+Tab twice, to the time picker's last segment; read the object after it (NVDA+Shift+Right).
+    ///
+    /// Expected:
+    /// - The button "時間の選択を開く" ("Open time picker"), collapsed. NVDA+Enter does not press it: AccessKit gives a node that
+    ///   expands no Invoke pattern (accesskit_consumer/src/node.rs, is_invocable); NVDA's user opens the columns with Alt+Down.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Calendar_TimePickersButton_IsReadWithItsState(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("shift+tab", 2);
+        int button = keys.Add("nvda+shift+right");
+
+        SpeechLog log = NvdaRun.Run("Calendar", locale, keys.Text);
+
+        log.AssertSaid(button, "時間の選択を開く ボタン 折りたたみ", "Open time picker button collapsed");
+    }
+
+    /// <summary>
     /// Row B9's number boxes and password field (PR #1403's checklist) are read with their values, their problem, and the button
     /// that shows the password, whose state Alt+F8 turns, and the password itself is never read.
     /// </summary>

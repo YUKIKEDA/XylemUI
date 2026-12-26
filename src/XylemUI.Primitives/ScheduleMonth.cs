@@ -221,7 +221,7 @@ public static partial class Primitive
 
             // The place of an appointment is the one among all of the day, as the popup counts it, those without a line included.
             Computed<IReadOnlyList<ScheduleSegment<TKey>>> all = Computed.Create<IReadOnlyList<ScheduleSegment<TKey>>>(() => _fit.Get().Days[index]);
-            Element list = Box().For(starts, KeyOf, segment => AppointmentBox(segment, all, segment.Get().End == 0, PlaceInMonth));
+            Element list = Box().For(starts, KeyOf, segment => AppointmentBox(segment, all, segment.Get().End == 0, _placeInMonth));
             Fill(list.Node);
             _ = Effect.Create(() =>
                 _tree.SetPartAccessibility(
