@@ -198,8 +198,28 @@ internal static class DevToolsInput
             }
         };
 
-        void Send(PointerInputKind kind, PointerButton button, PointerButtons held, int count) =>
-            core.Input.Handle(new PointerInput(kind, px, py, button, held, KeyModifiers.None, count, Now(core), PointerType.Mouse));
+        void Send(PointerInputKind kind, PointerButton button, PointerButtons held, int count) => Timed(WorkKind.Pointer, () =>
+            {
+                core.Input.Handle(new PointerInput(kind, px, py, button, held, KeyModifiers.None, count, Now(core), PointerType.Mouse));
+                return true;
+            });
+    }
+
+    // Each input is a run of the app's code, as one of the OS is: the times of the frames show what it cost (design §12.6).
+    private static bool Timed(WorkKind kind, Func<bool> input)
+    {
+        bool timed = UiWork.Begin(kind);
+        try
+        {
+            return input();
+        }
+        finally
+        {
+            if (timed)
+            {
+                UiWork.End();
+            }
+        }
     }
 
     private static (int X, int Y) PixelOf(WindowCore core, Vector2 point)
@@ -219,8 +239,10 @@ internal static class DevToolsInput
         }
 
         WindowCore core = window.Core;
-        bool handled = core.Input.Handle(UsKeyboard.MakeKey(KeyEventKind.Down, key, modifiers, isRepeat: false, Now(core)));
-        _ = core.Input.Handle(UsKeyboard.MakeKey(KeyEventKind.Up, key, modifiers, isRepeat: false, Now(core)));
+        bool handled = Timed(WorkKind.Key, () =>
+            core.Input.Handle(UsKeyboard.MakeKey(KeyEventKind.Down, key, modifiers, isRepeat: false, Now(core)))
+        );
+        _ = Timed(WorkKind.Key, () => core.Input.Handle(UsKeyboard.MakeKey(KeyEventKind.Up, key, modifiers, isRepeat: false, Now(core))));
         return json => json.WriteBoolean("handled", handled);
     }
 
@@ -234,7 +256,7 @@ internal static class DevToolsInput
         {
             if (UsKeyboard.IsTyped(rune))
             {
-                handled &= core.Input.Handle(new TextInput(rune.ToString(), Now(core)));
+                handled &= Timed(WorkKind.Text, () => core.Input.Handle(new TextInput(rune.ToString(), Now(core))));
             }
         }
 
