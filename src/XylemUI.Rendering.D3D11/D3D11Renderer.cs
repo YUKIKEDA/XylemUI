@@ -127,6 +127,16 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // The device's resources the renderer made for itself; null when it borrows a host's.
     private D3D11DeviceResources? _owned;
 
+    // The resources the renderer draws with, its own or borrowed; null while the device is lost.
+    private D3D11DeviceResources? _resources;
+
+    // The window's completion mark (design §2.11, "GPU の完了を待つ形"): the manual-reset event the GPU sets when it has finished
+    // the last frame drawn, kept over a loss; the fence's value of that frame; and whether the frame has a mark. A renderer with no
+    // swap chain, or on a device that cannot mark, has none.
+    private HANDLE _doneEvent;
+    private ulong _doneValue;
+    private bool _marked;
+
     // The device that makes the renderer again after a loss (design §5.0.2); null for a renderer that owns its device or borrows
     // resources nobody recovers, which throws GpuDeviceLostException as before.
     private D3D11SharedDevice? _shared;
@@ -684,6 +694,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         ReleaseOwn();
+        _resources = null;
+        _marked = false;
         _device = null;
         _context = null;
         _vertexShader = null;
@@ -700,6 +712,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // Borrowed: the renderer keeps its own copies of the pointers, so a draw reads them as it reads its other fields.
     private void Borrow(D3D11DeviceResources shared)
     {
+        _resources = shared;
         _device = shared.Device;
         _context = shared.Context;
         _vertexShader = shared.VertexShader;
@@ -962,6 +975,13 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         _owned?.Dispose();
+        _resources = null;
+        _marked = false;
+        if (_doneEvent != HANDLE.NULL)
+        {
+            _ = CloseHandle(_doneEvent);
+            _doneEvent = HANDLE.NULL;
+        }
     }
 
     /// <inheritdoc/>
@@ -970,6 +990,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
     /// <inheritdoc/>
     bool IRenderTarget.DroppedLastDraw => _dropped;
+
+    /// <inheritdoc/>
+    bool IRenderTarget.LastFrameDone => LastFrameDone;
+
+    /// <inheritdoc/>
+    nint IRenderTarget.LastFrameDoneEvent => LastFrameDoneEvent;
 
     /// <inheritdoc/>
     bool IRenderTarget.DroppedLastCapture => _droppedCapture;
@@ -1049,7 +1075,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         // A loss found in the frame drops it, and the shared device makes the renderers again (design §5.0.2, "見つけ方").
         try
         {
+            _marked = false;
             DrawLists(lists, clearColor, atlas, images);
+            if (!_dropped)
+            {
+                MarkDone();
+            }
         }
         catch (GpuDeviceLostException lost) when (_shared is not null)
         {
@@ -1397,6 +1428,40 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         };
         _context->RSSetViewports(1, &viewport);
         WriteTargetConstants(bounds);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the GPU has finished the last frame <see cref="Draw(ReadOnlySpan{DisplayList}, Color, GlyphAtlas?, TextureCache?)"/>
+    /// drew, read without waiting (design §2.11, "GPU の完了を待つ形"). <see langword="true"/> for a frame with no mark: an offscreen
+    /// renderer's, a dropped one, one on a lost device, or one on a device that cannot mark.
+    /// </summary>
+    internal bool LastFrameDone => !_marked || _resources is null || _resources.IsDone(_doneValue, _doneEvent);
+
+    /// <summary>
+    /// Gets the event the GPU sets when it has finished the last frame drawn, for the frame clock to wait on with the window's
+    /// messages; 0 for a frame with no mark (<see cref="LastFrameDone"/>). The renderer closes it.
+    /// </summary>
+    internal nint LastFrameDoneEvent => _marked && _resources is not null ? (nint)_doneEvent : 0;
+
+    // The mark after a frame's commands, which flushes them (design §2.11): a window's frame only, on a device that can mark.
+    private void MarkDone()
+    {
+        if (_swapChain is null || _resources is null || !_resources.CanMarkDone)
+        {
+            return;
+        }
+
+        if (_doneEvent == HANDLE.NULL)
+        {
+            _doneEvent = CreateEventW(null, BOOL.TRUE, BOOL.FALSE, null);
+            if (_doneEvent == HANDLE.NULL)
+            {
+                return;
+            }
+        }
+
+        _doneValue = _resources.MarkDone(_doneEvent);
+        _marked = true;
     }
 
     /// <summary>
