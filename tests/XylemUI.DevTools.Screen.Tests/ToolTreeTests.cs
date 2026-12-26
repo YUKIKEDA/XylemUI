@@ -154,10 +154,7 @@ public sealed class ToolTreeTests
     {
         var open = Signal.Create(false);
         await using ScreenApp app = await ScreenApp.StartAsync(() =>
-            Column(
-                Box().TestId("main"),
-                Window(open, () => Box().TestId("inside"), new OwnedWindowOptions("Owned") { IsModal = true })
-            )
+            Column(Box().TestId("main"), Window(open, () => Box().TestId("inside"), new OwnedWindowOptions("Owned") { IsModal = true }))
         );
         app.Toggle();
         open.Set(true);

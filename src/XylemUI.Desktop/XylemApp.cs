@@ -362,7 +362,7 @@ public static class XylemApp
 
         public WindowCore OpenWindow(Func<Element> root, WindowOptions? options, OwnedWindow? owned)
         {
-            WindowCore core = XylemApp.OpenWindow(platform, text, root, options ?? new WindowOptions(), show: true, owned);
+            WindowCore core = XylemApp.OpenWindow(platform, text, root, options ?? new WindowOptions(), show: true, owned: owned);
 
             // The developer tools list every window of the app; they are not told of one that closed while it opened.
             if (DevToolsSupport.IsSupported && !core.IsClosed)
@@ -374,7 +374,7 @@ public static class XylemApp
             return core;
         }
 
-        public WindowCore OpenToolWindow(ToolWindow tool) => XylemApp.OpenWindow(platform, text, tool.Root, tool.Options, show: true, tool);
+        public WindowCore OpenToolWindow(ToolWindow tool) => XylemApp.OpenWindow(platform, text, tool.Root, tool.Options, show: true, tool: tool);
 
         public void Quit(int exitCode)
         {
