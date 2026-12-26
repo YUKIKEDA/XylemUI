@@ -473,6 +473,8 @@ public sealed class XylemAppTests(UiThreadFixture ui)
 
         public IRenderTarget Target => inner.Target;
 
+        public IFileDialogHost FileDialogs => inner.FileDialogs;
+
         public IFrameScheduler FrameScheduler => inner.FrameScheduler;
 
         public IPointerPlatform Pointer => inner.Pointer;

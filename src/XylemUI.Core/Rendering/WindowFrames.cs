@@ -303,6 +303,7 @@ internal sealed partial class WindowFrames
             _running--;
         }
 
+        _tree.SettleContents();
         if (AfterFrame is { } after)
         {
             AfterFrame = null;
@@ -572,6 +573,7 @@ internal sealed partial class WindowFrames
     // Returns whether there was a request to lay out after the materialization stage, and notes the display lists its roots are in.
     private bool LayOut(bool popups, ref bool mainLayout)
     {
+        _tree.ArriveContents();
         _ = _tree.Materialize(0);
         bool layout = _tree.LayoutRoots.Count > 0;
         mainLayout |= layout && (!popups || NoteLayoutRoots());

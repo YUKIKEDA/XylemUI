@@ -72,6 +72,7 @@ public sealed class HeadlessWindow
                 _scheduler,
                 _platform,
                 Ime,
+                app.FileDialogs,
                 options,
                 scale,
                 app.Options.Screen,

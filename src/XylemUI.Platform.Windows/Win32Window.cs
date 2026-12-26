@@ -42,7 +42,14 @@ public sealed unsafe partial class Win32Window : IDisposable
     private static bool _classRegistered;
 
     private readonly nint _id;
+    private readonly Win32Window? _owner;
     private HWND _hwnd;
+
+    // The windows this one owns that wait for their file dialog before they are destroyed, whether this one waits for them to be
+    // destroyed itself, and whether its own owner counts it among those that wait.
+    private int _ownedWaiting;
+    private bool _destroyAfterOwned;
+    private bool _waitsForDialog;
     private Action? _renderPendingResize;
     private bool _resizePending;
 
@@ -120,6 +127,7 @@ public sealed unsafe partial class Win32Window : IDisposable
         // Before the window exists: its WM_NCCALCSIZE and WM_CREATE come from inside CreateWindowExW.
         _titleBar = titleBar;
         _mica = mica;
+        _owner = owner;
         _openState = state;
         EnsureClassRegistered();
 
@@ -435,10 +443,53 @@ public sealed unsafe partial class Win32Window : IDisposable
     public void Dispose()
     {
         UiThread.VerifyAccess();
-        if (IsAlive)
+        if (!IsAlive || DeferDestroy())
         {
-            _ = DestroyWindow(_hwnd);
+            return;
         }
+
+        _ = DestroyWindow(_hwnd);
+        if (!_waitsForDialog || _owner is not { } owner)
+        {
+            return;
+        }
+
+        _waitsForDialog = false;
+        if (--owner._ownedWaiting == 0 && owner._destroyAfterOwned)
+        {
+            owner.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets what keeps the window from being destroyed while it owns an open file dialog: it returns
+    /// <see langword="true"/> when one is open, and then destroys the window with <see cref="Dispose"/> once the dialog has closed
+    /// (design §6.0.3, "持ち主の窓が閉じる時").
+    /// </summary>
+    internal Func<bool>? DestroyDeferral { get; set; }
+
+    // Hides the window instead of destroying it while a dialog it owns is open, or a window it owns waits for one: Windows destroys the
+    // windows a window owns with it. The last of those windows to go destroys this one (Dispose).
+    private bool DeferDestroy()
+    {
+        bool dialog = DestroyDeferral?.Invoke() == true;
+        if (!dialog && _ownedWaiting == 0)
+        {
+            return false;
+        }
+
+        _destroyAfterOwned = !dialog;
+        if (!_waitsForDialog)
+        {
+            _waitsForDialog = true;
+            if (_owner is { } owner)
+            {
+                owner._ownedWaiting++;
+            }
+        }
+
+        _ = ShowWindow(_hwnd, SW.SW_HIDE);
+        return true;
     }
 
     // A command of the system menu, posted: a click's handler runs inside the input's dispatch, where ShowWindow would run the
@@ -584,7 +635,7 @@ public sealed unsafe partial class Win32Window : IDisposable
     // WM_CLOSE for a window with an owner that decides. One that has none left by now closes as a plain window does.
     private void AskToClose()
     {
-        if (IsAlive && CloseRequested?.Invoke() != true)
+        if (IsAlive && CloseRequested?.Invoke() != true && !DeferDestroy())
         {
             _ = DestroyWindow(_hwnd);
         }
@@ -832,7 +883,10 @@ public sealed unsafe partial class Win32Window : IDisposable
             case WmClose:
                 if (CloseRequested is null)
                 {
-                    _ = DestroyWindow(hwnd);
+                    if (!DeferDestroy())
+                    {
+                        _ = DestroyWindow(hwnd);
+                    }
                 }
                 else
                 {
@@ -841,6 +895,10 @@ public sealed unsafe partial class Win32Window : IDisposable
                 }
 
                 return true;
+            case WM.WM_QUERYENDSESSION:
+            case WM.WM_ENDSESSION:
+                // One answer for every window of the app, whichever receives the query first (design §6.0.3, "受ける窓").
+                return Win32SessionWindow.HandleMessage(message, wParam, lParam, out result);
             case WmToggleMaximize:
                 ToggleMaximizeNow();
                 return true;
@@ -875,6 +933,7 @@ public sealed unsafe partial class Win32Window : IDisposable
                 MoveMonitor(hwnd);
                 return false;
             case WmDestroy:
+                Win32SessionWindow.WindowDestroyed(hwnd);
                 KeepLastPlacement();
                 DestroyTouchpad();
                 DestroyDropTarget(hwnd);

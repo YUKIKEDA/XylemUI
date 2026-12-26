@@ -1152,11 +1152,12 @@ public sealed record PickFolderOptions
 // XylemUI.Testing（公開）。HeadlessApp.FileDialogs が持つ
 public sealed class HeadlessFileDialogs   // 窓の待ちの列（本物と同じ）の後ろで、頼みを記録する
 {
-    public IReadOnlyList<HeadlessFileDialogRequest> Requests { get; }   // 開いている頼み。窓は 1 つずつ開くので、多くて 1 つ
+    public IReadOnlyList<HeadlessFileDialogRequest> Requests { get; }   // 開いている頼み。開いた順。1 つの窓は 1 つずつ開くので、窓ごとに多くて 1 つ
 }
 
 public sealed class HeadlessFileDialogRequest
 {
+    public HeadlessWindow Window { get; }      // どの窓の頼みか。FileDialogs.Current を読んだ部品のある窓（提案、PR #1641）
     public FileDialogKind Kind { get; }        // OpenFile・OpenFiles・SaveFile・PickFolder・PickFolders
     public object Options { get; }             // 渡した options。null なら既定の値
     public void Choose(params string[] paths); // 利用者が選んだことにする
@@ -1173,12 +1174,20 @@ public sealed class HeadlessFileDialogRequest
 - **取り消し（問い 6・9）:** `CancellationToken` で閉じると、`Task` は `OperationCanceledException` で終わる。.NET の `CancellationToken` を取るメソッドの決まりで、アプリは利用者が閉じたのか自分が閉じたのかを区別できる。Windows App SDK は `Show` の後に取り消しを見て null を返す（`FileOpenPicker.cpp` 148 行目）が、ここではそうしない。場面ごとの振る舞いは次のとおり
   - 呼んだ時にもう取り消されていれば、スレッドを作らず、すぐ `OperationCanceledException` で終える
   - 下の「2 つ目」で待っている間に取り消されたら、待つのをやめ、開かずに `OperationCanceledException` で終える（オーナーが 2 巡目で書くように指示した）
-  - 開いている間に取り消されたら、ダイアログのスレッドで `IFileDialog::Close(HRESULT_FROM_WIN32(ERROR_CANCELLED))` を呼ぶ。Learn の `IFileDialog::Close` は、開いている間にコールバックから呼べると書く。ダイアログのスレッドは、OS のモーダルループの中にいるので、そのスレッドの `SetTimer`（窓なし、`TIMERPROC`）を 100 ms ごとに回し、取り消しの印を見たら `Close` を呼ぶ（提案）。GPUI も、ダイアログのスレッドで 100 ms のタイマーを回して取り消しを見る（`dialog.rs` 175〜194 行目）。GPUI はダイアログの窓（クラス `#32770`）に `WM_CLOSE` を送る（同 196〜204・234〜244 行目）が、ここでは文書のある `Close` を使う。上書きの確認のように、ダイアログがさらに開いた窓も閉じるかは、実装の PR の本物の窓のテストで確かめる
+  - 開いている間に取り消されたら、ダイアログのスレッドで `IFileDialog::Close(HRESULT_FROM_WIN32(ERROR_CANCELLED))` を呼ぶ。Learn の `IFileDialog::Close` は、開いている間にコールバックから呼べると書く。ダイアログのスレッドは、OS のモーダルループの中にいるので、そのスレッドの `SetTimer`（窓なし、`TIMERPROC`）を 100 ms ごとに回し、取り消しの印を見たら `Close` を呼ぶ（提案）。ただし、ダイアログが最初のフォルダーを知らせる（`IFileDialogEvents::OnFolderChange` の最初の 1 回）までは呼ばない。それより前の `Close` は、S_OK を返してもダイアログを閉じないことがあった（PR #1641 の CI、run 51276430533: 窓が出て 63 ms 後の `Close` が S_OK で、10 秒後も開いたまま）。最初のフォルダーが 2 秒（20 回）来なければ、待たずに呼ぶ。失敗した `Close` は次の回にまた呼ぶ。GitHub Actions の窓のある実行器では、最初のフォルダーより後でも、`Close` が 100 ms ごとに S_OK を返したまま、10 秒たってもダイアログが閉じなかった（PR #1641 の CI、run 51295729095。窓は見えていて使える状態で、前に別の窓は無かった）。そのため、成功した `Close` の 2 回目からは、利用者のキャンセルと同じ道を使う。ダイアログの窓（`IOleWindow::GetWindow`）に `WM_COMMAND` の `IDCANCEL` を送り、`Show` が返るまで、タイマーの回ごとに送り直す。回数に上限は付けない。PC がどれだけ遅くても、取り消しはダイアログを閉じなければならないからである。同じ CI の実行器では、窓が出てから約 1 秒は、送ったコマンドにダイアログが応えなかった（PR #1641 の CI、run 51481087981: 開いて 100 ms 後の取り消しは 1 回あたり約 1.4 秒かかり、1 秒後の取り消しは約 0.3 秒で閉じた）。取り消しを待っていない時は、タイマーの回は印を見るだけで、ほかに何もしない。`Show` が返るとタイマーを止めるので、送り直しもそこで止まる。ダイアログが持つ使える窓が前にあれば（`GetWindow` の `GW_ENABLEDPOPUP`。上書きの確認）、先にその窓へ `WM_CLOSE` を送る（提案。本物の窓のテストで確かめる）。GPUI も、ダイアログのスレッドで 100 ms のタイマーを回して取り消しを見る（`dialog.rs` 175〜194 行目）。GPUI はダイアログの窓（クラス `#32770`）に `WM_CLOSE` を送る（同 196〜204・234〜244 行目）。ここでは、まず文書のある `Close` を使い、それが S_OK を返しても閉じない時だけ、上の窓への `IDCANCEL` と `WM_CLOSE` を使う（PR #1641 の 3c4df31d の CI で、`Close` は毎回 S_OK を返し、ダイアログは開いたままだった）。採らなかった形は 3 つある。
+    - `Close` の回数や待つ時間を増やす形: 同じ CI で、最初のフォルダーから 10 秒呼び続けても閉じなかったので、増やしても閉じない。
+    - 窓を `DestroyWindow` や `EndDialog` で壊す形: ダイアログの COM の中の状態を飛ばす。`Show` の戻りも、文書に無い。
+    - 初めから `WM_CLOSE` だけを送る形（GPUI の形）: `Close` が効く環境では、文書のある道を先に使う。
+    - ダイアログが手前に開いた問いの箱（上書きの確認など）には、安全な答えを返して閉じる。答えは Yes にしない。取り消したダイアログがファイルを書かないためである。CI（PR #1641 のジョブ 160112326608）で、上書きの確認に `WM_CLOSE` を 100 ms ごとに 10 秒送っても閉じなかった。Yes と No だけの箱は Cancel を持たず、閉じるボタンを使えなくするので、`WM_CLOSE` と Esc を受けない。そのため、ダイアログのスレッドの箱（クラス `#32770`）は、その箱のボタンと同じく `EndDialog` で終える。答えは、箱の Cancel、無ければ No、Yes が無い時だけ OK の順に選ぶ。どのボタンも窓として見えない箱は Cancel で終える。ほかのスレッドの窓には、今までどおり `WM_CLOSE` を送る。ダイアログ自身の窓を `EndDialog` で壊さない理由（上）は、問いの箱には当たらない。箱は自分のボタンでも `EndDialog` で終わるからである
+      - ファイルを置き換えるか（`FOS_OVERWRITEPROMPT`）: No
+      - 無いファイルを作るか（`FOS_CREATEPROMPT`）: No
+      - Yes・No・Cancel の箱: Cancel
+      - 名前やパスの誤り、読み取り専用（`FOS_PATHMUSTEXIST`・`FOS_FILEMUSTEXIST`・`FOS_NOREADONLYRETURN`）の OK だけの箱: OK。ダイアログに戻り、次の刻みでダイアログを取り消す
   - 取り消しの印がダイアログのスレッドに届く前に、利用者が選んで `Show` が戻ったら、選んだ物を返す（提案）。利用者の選んだ結果を捨てないためである。GPUI はこの時も取り消しにする（`dialog.rs` 121〜127 行目）
 - **2 つ目（問い 10）:** 窓ごとに、開いているダイアログを 1 つにする。開いている間に同じ窓で頼まれた物は、頼まれた順に待ち、前の物の `Show` が戻ってから開く。UI スレッドは止めない。違う窓のダイアログは、同時に開ける。GPUI は持ち主ごとの非同期の鍵で同じことをする（`dialog.rs` 32〜36・101〜108 行目）。理由は GPUI の注釈（同 99〜100 行目）のとおりで、モーダルループが重なると、先に閉じた方が持ち主を使えるように戻してしまう
-- **持ち主を使えなくすること:** `Show(owner)` は、開いている間、持ち主を使えなくし、閉じる時に戻す。行 MW1 の `OwnedWindowOptions.IsModal`（§6.0.1「モーダルの持ち主のある窓」）も、持ち主を `EnableWindow(false)` にする。片方が閉じた時にもう片方の分まで戻さないように、窓の核は、持ち主を使えなくしている物の数（モーダルの持ち主のある窓と、開いているダイアログ）を持つ（提案）。この数は、`IsModal` を入れる行 MW1 の実装の 3 つ目が足した（`WindowCore.AddModal`・`RemoveModal`）。`Show` が戻ったら、UI スレッドで、数が 0 でなければもう一度 `EnableWindow(false)` にする。`Show` が戻してから UI スレッドが直すまでの間、持ち主は使える状態になる。この間に入力が届くかを、実装の PR の本物の窓のテストで確かめる
-- **持ち主の窓が閉じる時（提案）:** ダイアログが開いている間に持ち主が閉じたら（コードの `Close`、`Window` の要素の Signal、OS の終了）、上の取り消しと同じ道でダイアログを閉じる。`Task` は利用者が閉じた時と同じ値（null か空の一覧）で終える。アプリが取り消したのではないので、`OperationCanceledException` にはしない。持ち主の HWND は、隠してから、ダイアログのスレッドが終わった後に壊す。GPUI も、隠して、ダイアログが終わるのを待ってから `DestroyWindow` を呼ぶ（`window.rs` 611〜631 行目）。開いている間に持ち主を壊すと、ダイアログの持ち主が無くなるためである
-- **ヘッドレス（提案）:** 本物の窓とヘッドレスの窓は、同じ待ちの列（2 つ目、取り消し、持ち主が閉じる時の決まり）を通り、その後ろの OS の口だけが違う。ヘッドレスの窓の口は `HeadlessFileDialogs` で、`HeadlessApp.FileDialogs` から読める。どの窓の頼みかを示す `Window` は、行 MW1 の実装の 2 つ目が公開の `HeadlessWindow` を足す時に足す。頼まれた物は `Requests` に積まれ、テストが `Choose` か `Cancel` で答えるまで、`Task` は終わらない。2 つ目と取り消しの決まりは本物と同じにする（同じ窓の 2 つ目は `Requests` に入らずに待ち、取り消すと `Requests` から消える）。`DisposeAsync` の時に答えていない頼みが残っていれば、終わりの検査（§12.2）の失敗にする。Avalonia のヘッドレスの層には、ストレージの偽物が無い（`src/Headless/Avalonia.Headless` に `IStorageProvider` の実装が無い）
+- **持ち主を使えなくすること:** `Show(owner)` は、開いている間、持ち主を使えなくし、閉じる時に戻す。行 MW1 の `OwnedWindowOptions.IsModal`（§6.0.1「モーダルの持ち主のある窓」）も、持ち主を `EnableWindow(false)` にする。片方が閉じた時にもう片方の分まで戻さないように、窓の核は、持ち主を使えなくしている物の数（モーダルの持ち主のある窓と、開いているダイアログ）を持つ（提案）。この数は、`IsModal` を入れる行 MW1 の実装の 3 つ目が足した（`WindowCore.AddModal`・`RemoveModal`）。ダイアログは数えるだけで、使えなくするのは `Show` に任せる。先に使えなくすると、`Show` が持ち主を戻すかが分からないためである。`Show` が戻ったら、UI スレッドで、数が 0 なら使えるようにし、0 でなければもう一度 `EnableWindow(false)` にする。`Show` が戻してから UI スレッドが直すまでの間、持ち主は使える状態になる。この間に入力が届くかを、実装の PR の本物の窓のテストで確かめる
+- **持ち主の窓が閉じる時（提案）:** ダイアログが開いている間に持ち主が閉じたら（コードの `Close`、`Window` の要素の Signal、OS の終了）、上の取り消しと同じ道でダイアログを閉じる。`Task` は利用者が閉じた時と同じ値（null か空の一覧）で終える。アプリが取り消したのではないので、`OperationCanceledException` にはしない。持ち主の HWND は、隠してから、ダイアログのスレッドが終わった後に壊す。GPUI も、隠して、ダイアログが終わるのを待ってから `DestroyWindow` を呼ぶ（`window.rs` 611〜631 行目）。開いている間に持ち主を壊すと、ダイアログの持ち主が無くなるためである。持ち主のある窓（§6.0.1）がダイアログを待っている間は、その持ち主の窓も隠して待つ。Windows は、窓を壊す時に、その窓が持つ窓も壊すためである
+- **ヘッドレス（提案）:** 本物の窓とヘッドレスの窓は、同じ待ちの列（2 つ目、取り消し、持ち主が閉じる時の決まり）を通り、その後ろの OS の口だけが違う。ヘッドレスの窓の口は `HeadlessFileDialogs` で、`HeadlessApp.FileDialogs` から読める。どの窓の頼みかは `Window` が示す（PR #1641。行 MW1 の実装の 2 つ目、PR #1702 が公開の `HeadlessWindow` を足したので、同じ PR に入れた）。窓が 2 つあれば、2 つの窓の頼みは同時に `Requests` に並び、テストは `Window` で見分ける。頼まれた物は `Requests` に積まれ、テストが `Choose` か `Cancel` で答えるまで、`Task` は終わらない。2 つ目と取り消しの決まりは本物と同じにする（同じ窓の 2 つ目は `Requests` に入らずに待ち、取り消すと `Requests` から消える）。`DisposeAsync` の時に答えていない頼みが残っていれば、終わりの検査（§12.2）の失敗にする。Avalonia のヘッドレスの層には、ストレージの偽物が無い（`src/Headless/Avalonia.Headless` に `IStorageProvider` の実装が無い）
 
 #### OS の終了
 
@@ -1194,19 +1203,20 @@ public sealed class WindowClosingEventArgs : EventArgs
 {
     public WindowCloseReason Reason { get; }
     public bool Cancel { get; set; }
-    public string? ShutdownBlockReason { get; set; }   // 行 D6（提案）。OSShutdown で取り消す時に、OS の画面に出す文。ほかの理由では使わない
+    public string? ShutdownBlockReason { get; set; }   // 行 D6（Issue #164 の issuecomment-7999602817）。OSShutdown で取り消す時に、OS の画面に出す文。ほかの理由では使わない
 }
 ```
 
 - **受ける窓（提案）:** `Win32PlatformApp` は、`Run` の初めに、見えない一番上の窓（`WS_POPUP`、一度も見せない）を 1 つ作る。ループの起床の窓はメッセージ専用の窓（§2.11）だが、Learn の「Window Features」は、メッセージ専用の窓はブロードキャストを受けないと書く。`WM_QUERYENDSESSION` と下のトレイの `TaskbarCreated` は一番上の窓に送られる。GPUI も同じ理由で、見えない一番上の窓を作る（`crates/gpui_windows/src/platform.rs` 220〜222 行目）。アプリの窓も `WM_QUERYENDSESSION` を受けるので、どの窓が先に受けても、1 回の問い合わせでは 1 回だけ窓に聞き、その答えを全部の窓で返す。`WM_ENDSESSION` を受けたら、覚えた答えを消す
+- **覚えた答えの期限（作り手の選択）:** 覚えた答えは 5 秒で消し、それより後の問い合わせは、別の問い合わせとして窓に聞き直す。理由は 2 つある。1 つは、終了を止めたアプリに `WM_ENDSESSION` が届くかを、Learn（`WM_QUERYENDSESSION`・`WM_ENDSESSION`・「Shutdown Changes for Windows Vista」）が書いていないことである。届かなければ、止めた答えが残り続け、後の終了を、窓に聞かずに止めてしまう。もう 1 つは、Learn の「Shutdown Changes for Windows Vista」が、OS が答えを待つ時間を 5 秒と書くことである。1 回の問い合わせが全部の窓に届くのは、この間である
 - **聞く順（問い 4）:** `XylemApp.Quit`（§6.0.1「アプリが終わる時」）と同じ手順で、開いている一番上の窓すべてに、開いた順に `Closing`（理由 `OSShutdown`）を聞く。持ち主のある窓は、§6.0.1「聞く順」のとおり持ち主より先に聞き、子にも理由 `OSShutdown` を渡す（`OwnerClosing` にしない。閉じる元は持ち主ではなく OS であるため）。1 つでも取り消せば `FALSE` を返し、どの窓も閉じない。どれも取り消さなければ `TRUE` を返し、その時は窓を閉じない。Avalonia も `WM_QUERYENDSESSION` で窓に聞き、取り消せば 0 を返す（`Win32Platform.cs` 151〜175 行目）。GPUI は聞かずに 1 を返す（`platform.rs` 1198〜1199 行目）
-- **止める理由（問い 4）:** 取り消したハンドラが `ShutdownBlockReason` に文を入れていれば、最初に入れた窓の HWND で `ShutdownBlockReasonCreate` を呼んでから `FALSE` を返す（提案）。文が無ければ、XylemUI は理由を作らない。理由は、次の問い合わせの初め、`WM_ENDSESSION` を受けた時、その窓が閉じた時に `ShutdownBlockReasonDestroy` で消す。Learn の `ShutdownBlockReasonCreate` は、窓を作ったスレッドから呼ぶこと（ほかのスレッドからは `ERROR_ACCESS_DENIED`）と、長い文は `MAX_STR_BLOCKREASON` 文字で切って表示することを書く。Learn は、止める作業を始める時に呼ぶように勧めるが、XylemUI が理由を知るのは `Closing` の中なので、問い合わせの中で呼ぶ。この形で OS の画面に文が出るかは、実装の PR の手の確かめ（実機でサインアウトを試す）で見る
+- **止める理由（問い 4）:** 取り消したハンドラが `ShutdownBlockReason` に文を入れていれば、最初に入れた窓の HWND で `ShutdownBlockReasonCreate` を呼んでから `FALSE` を返す（Issue #164 の issuecomment-7999602817）。文が無ければ、XylemUI は理由を作らない。理由は、次の問い合わせの初め、`WM_ENDSESSION` を受けた時、その窓が閉じた時に `ShutdownBlockReasonDestroy` で消す。Learn の `ShutdownBlockReasonCreate` は、窓を作ったスレッドから呼ぶこと（ほかのスレッドからは `ERROR_ACCESS_DENIED`）と、長い文は `MAX_STR_BLOCKREASON` 文字で切って表示することを書く。Learn は、止める作業を始める時に呼ぶように勧めるが、XylemUI が理由を知るのは `Closing` の中なので、問い合わせの中で呼ぶ。この形で OS の画面に文が出るかは、実装の PR の手の確かめ（実機でサインアウトを試す）で見る
 - **時間:** Learn の「Shutdown Changes for Windows Vista」は、`WM_QUERYENDSESSION` と、`TRUE` を返した後の `WM_ENDSESSION` に、それぞれ 5 秒まで待つと書く。その後は利用者が、続けるか取り消すかを選ぶ。`Closing` は同期のハンドラなので、アプリはその中で重い仕事をしない。この決まりを `OSShutdown` の XML の文書に書く
 - **終わる時:** `WM_ENDSESSION` の `wParam` が `TRUE` なら、`Closing` を聞き直さずに、開いた順の逆に窓を閉じ（`Closed` を上げる）、トレイのアイコンを消し、アプリの根を破棄して 0 を返す。その後 OS がプロセスを終えるので、`Run` は戻らないことがある（Learn の `WM_ENDSESSION` は、戻った後いつでもセッションが終わると書く）。GPUI の注釈も、この時点の終了は取り消せないと書く（`crates/gpui/src/app.rs` 2713 行目）。`FALSE`（ほかのアプリが止めた）なら、止める理由を消すだけにする
-- **開いているファイルのダイアログ（提案、オーナーの確認待ち）:** ダイアログが開いているだけでは、終了を止めない。窓には上の順で聞く。ダイアログの窓は別のスレッドにあり、`WM_QUERYENDSESSION` には Windows のダイアログ自身が答える。`WM_ENDSESSION` で窓を閉じる時は、上の「持ち主の窓が閉じる時」のとおり、待っている呼び出しは null で終わり、窓は隠れて、ダイアログが閉じた後に壊れる。その前に OS がプロセスを終えることがあるが、Learn の `WM_ENDSESSION` のとおり、それで構わない
-- **`lParam` の印（提案）:** `ENDSESSION_LOGOFF`・`ENDSESSION_CLOSEAPP`・0（シャットダウンと再起動）は、どれも同じに聞く。`ENDSESSION_CRITICAL` が立っていれば、窓に聞かずに `TRUE` を返し、`WM_ENDSESSION` で上と同じに閉じる。Learn はこの印を「The application is forced to shut down」と書き、取り消せるかは書いていない。Avalonia は `lParam` が 0 かどうかだけを見る（`Win32Platform.cs` 151〜175 行目）
+- **開いているファイルのダイアログ（Issue #164 の issuecomment-7999607095）:** ダイアログが開いているだけでは、終了を止めない。窓には上の順で聞く。ダイアログの窓は別のスレッドにあり、`WM_QUERYENDSESSION` には Windows のダイアログ自身が答える。`WM_ENDSESSION` で窓を閉じる時は、上の「持ち主の窓が閉じる時」のとおり、待っている呼び出しは null で終わり、窓は隠れて、ダイアログが閉じた後に壊れる。その前に OS がプロセスを終えることがあるが、Learn の `WM_ENDSESSION` のとおり、それで構わない
+- **`lParam` の印（`ENDSESSION_CRITICAL` は Issue #164 の issuecomment-7999603820）:** `ENDSESSION_LOGOFF`・`ENDSESSION_CLOSEAPP`・0（シャットダウンと再起動）は、どれも同じに聞く。`ENDSESSION_CRITICAL` が立っていれば、窓に聞かずに `TRUE` を返し、`WM_ENDSESSION` で上と同じに閉じる。Learn はこの印を「The application is forced to shut down」と書き、取り消せるかは書いていない。Avalonia は `lParam` が 0 かどうかだけを見る（`Win32Platform.cs` 151〜175 行目）
 - **窓が無い時:** `QuitMode.Explicit` で窓が 1 つも無ければ、聞く窓が無いので `TRUE` を返す。Learn は、見える窓の無いアプリは終了を取り消せないと書く（「Shutdown Changes for Windows Vista」）ので、トレイだけのアプリが取り消せないのは OS の決まりのとおりである
-- **ヘッドレス（提案）:** `HeadlessApp.EndSession()` が、上の聞く順で聞き、取り消されなければ窓を閉じて `true` を返す。取り消されれば、窓を残して `false` を返し、`HeadlessApp.ShutdownBlockReason` に文を残す
+- **ヘッドレス（Issue #164 の issuecomment-7999683403）:** `HeadlessApp.EndSession()` が、上の聞く順で聞き、取り消されなければ窓を閉じて `true` を返す。取り消されれば、窓を残して `false` を返し、`HeadlessApp.ShutdownBlockReason` に文を残す
 
 #### トレイ
 
@@ -1309,7 +1319,7 @@ public readonly record struct NotificationActivation(string Arguments, bool Laun
 
 問い 1 のとおり、次の 4 つに分け、この順に入れる。どの PR も単独で入れられ、公開の機能を半分だけ出さない。
 
-1. **ファイルのダイアログ:** `IFileDialogs`・`FileDialogs.Current`・3 つのオプションの型・`FileTypeChoice`、Win32 の STA のスレッドと `IFileOpenDialog`・`IFileSaveDialog`、窓ごとの待ち、取り消し、`HeadlessFileDialogs`。サンプル: Todo に「書き出す」と「読み込む」を足す。この PR に入れず、行 MW1 の後に足す物が 2 つある。`HeadlessFileDialogRequest.Window`（どの窓の頼みか）は、公開の `HeadlessWindow` を足す行 MW1 の実装の 2 つ目の後に足す。それまでヘッドレスの窓は 1 つなので、テストから見て困ることは無い。窓の核の、持ち主を使えなくしている物の数は、`IsModal` を入れる行 MW1 の実装の 3 つ目で足す。それまで持ち主を使えなくする物はダイアログだけで、窓のダイアログは 1 つずつ開くので、`Show` が使えなくして戻すだけで足りる
+1. **ファイルのダイアログ:** `IFileDialogs`・`FileDialogs.Current`・3 つのオプションの型・`FileTypeChoice`、Win32 の STA のスレッドと `IFileOpenDialog`・`IFileSaveDialog`、窓ごとの待ち、取り消し、`HeadlessFileDialogs`。サンプル: Todo に「書き出す」と「読み込む」を足す。`HeadlessFileDialogRequest.Window`（どの窓の頼みか）も、この PR に入れる。行 MW1 の実装の 2 つ目（PR #1702）が先に main に入り、ヘッドレスの窓が 2 つ以上開けるようになったためである。この PR に入れず、行 MW1 の後に足す物が 1 つある。窓の核の、持ち主を使えなくしている物の数は、`IsModal` を入れる行 MW1 の実装の 3 つ目で足す。それまで持ち主を使えなくする物はダイアログだけで、窓のダイアログは 1 つずつ開くので、`Show` が使えなくして戻すだけで足りる
 2. **OS の終了:** 見えない一番上の窓、`WindowCloseReason.OSShutdown`、`ShutdownBlockReason`、`HeadlessApp.EndSession`。行 MW1 の実装の 2 つ目の後
 3. **トレイ:** `XylemApp.AddTrayIcon`・`TrayIconOptions`・`TrayIcon`、`HMENU` のメニュー、`TaskbarCreated`、`HeadlessApp.TrayIcons`。行 MW1 の実装の 2 つ目と、行 B8 のメニューのデータの型の後
 4. **通知:** `AppOptions.AppId`・`AppDisplayName`・`NotificationActivated`、`ShowNotification`・`RemoveNotificationRegistration`、HKCU の登録、COM の起動、`HeadlessApp.Notifications`。行 MW1 の実装の 2 つ目の後

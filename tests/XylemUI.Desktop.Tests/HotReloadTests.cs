@@ -344,6 +344,46 @@ public sealed class HotReloadTests
     }
 
     /// <summary>
+    /// The rebuilt root reads the window's file dialogs as the first one did (design §6.0.3, "持ち主"): a dialog it opens is the
+    /// window's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A headless window whose root reads <see cref="FileDialogs.Current"/> each time it runs.
+    ///
+    /// Steps:
+    /// - Rebuild the open windows; pump; open a file through what the second run read; pump; cancel the request; pump.
+    ///
+    /// Expected:
+    /// - The root ran twice and read a value both times; one request was recorded, over the window, and the call returned null.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RebuiltRoot_ReadsTheWindowsFileDialogs()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        var read = new List<IFileDialogs?>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            read.Add(FileDialogs.Current.Use());
+            return Box();
+        });
+
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+        Task<string?> opened = read[^1]!.OpenFileAsync();
+        _ = app.PumpAndSettle();
+        HeadlessFileDialogRequest request = Assert.Single(app.FileDialogs.Requests);
+        request.Cancel();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(2, read.Count);
+        Assert.All(read, Assert.NotNull);
+        Assert.Same(app.Windows[0], request.Window);
+        Assert.Null(await opened);
+    }
+
+    /// <summary>
     /// A window that closed is not rebuilt.
     /// </summary>
     /// <remarks>
