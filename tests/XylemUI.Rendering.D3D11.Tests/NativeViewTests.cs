@@ -102,7 +102,8 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - An opaque window that shows a green frame with a line of ClearType text.
+    /// - An opaque window that shows a green frame with a line of black ClearType text on white. The text rendering is set to
+    ///   RGB subpixels, whatever the machine's setting is.
     ///
     /// Steps:
     /// - Read all the pixels the window shows. Draw the same frame with a native view in the bottom right corner, wait until it shows,
@@ -110,7 +111,7 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
     ///
     /// Expected:
     /// - Outside the view's box the pixels are equal, and some of them have a red that differs from their blue, which text drawn in
-    ///   gray on this background has not.
+    ///   gray on white has not.
     /// </remarks>
     [Fact]
     public void MovingToDirectComposition_ChangesNoPixelOfThePicture() =>
@@ -122,6 +123,7 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
             using var shaper = new TextShaper();
             using var rasterizer = new DirectWriteGlyphRasterizer();
             shown.Atlas = new GlyphAtlas(rasterizer);
+            shown.Renderer.TextRendering = new(GlyphCoverage.Rgb, false, Gamma: 1.8f, GrayscaleContrast: 1.0f, ClearTypeContrast: 0.5f);
             shown.Render(Text);
             Assert.True(shown.WaitFor((190, 90, Green)));
             uint[] before = shown.ReadShown();
@@ -149,7 +151,10 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
 
             Assert.True(colored > 20, $"{colored} pixels have the subpixels of ClearType.");
 
-            void Text(DisplayList list) =>
+            // On the green of the frame, black text has neither red nor blue, however it is drawn.
+            void Text(DisplayList list)
+            {
+                list.FillRect(0, 0, 180, 80, Color.FromRgb(0xFFFFFF));
                 _ = list.DrawText(
                     shaper.Shape(font, "HWMil", TextLanguage.FromTag("en")),
                     font,
@@ -160,6 +165,7 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
                     Color.FromRgb(0),
                     GlyphCoverage.Rgb
                 );
+            }
         });
 
     /// <summary>
@@ -317,7 +323,7 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Read the waitable object of the window's renderer. Draw and present a frame with a native view. Read it again, and the handle
-    ///   the window's frame scheduler waits on. Dispose the app.
+    ///   the window's frame scheduler waits on. Dispose the window, and then the app, as the host does.
     ///
     /// Expected:
     /// - The object is another one, and the scheduler waits on it. The view is detached.
@@ -336,7 +342,7 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
                     Width = 200,
                     Height = 100,
                 };
-                var window = (Win32PlatformWindow)app.OpenWindow(core, spec);
+                using var window = (Win32PlatformWindow)app.OpenWindow(core, spec);
                 nint before = window.Renderer.FrameLatencyWaitableObject;
                 var list = new DisplayList();
                 list.NativeView(view, 20, 20, 40, 40);
