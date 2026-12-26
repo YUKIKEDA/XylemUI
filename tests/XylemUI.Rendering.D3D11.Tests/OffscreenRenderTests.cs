@@ -17,6 +17,72 @@ public sealed class OffscreenRenderTests(UiThreadFixture ui)
     private static readonly Color Light = Color.FromRgb(0xE8E8E8);
 
     /// <summary>
+    /// The GPU's time of each draw comes back with the draw's number, also when a draw between them had no free query, and nothing is
+    /// measured after the measuring stopped.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen renderer that measures, and a rectangle.
+    ///
+    /// Steps:
+    /// - Draw 20 frames without reading a time, more than there are queries; read the times that are ready; draw one more and wait for
+    ///   its time. Stop measuring and draw again.
+    ///
+    /// Expected:
+    /// - The numbers go up, from 0, and the last is 20; no time is below 0. No time after the stop.
+    /// </remarks>
+    [Fact]
+    public void MeasureGpu_GivesEachTimeItsDraw() =>
+        ui.Invoke(() =>
+        {
+            using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(64, 64);
+            using var rasterizer = new DirectWriteGlyphRasterizer();
+            var atlas = new GlyphAtlas(rasterizer);
+            var list = new DisplayList();
+            list.FillRect(0, 0, 40, 40, Accent);
+            IRenderTarget target = renderer;
+            List<int> draws = [];
+
+            target.MeasureGpu(true);
+            for (int i = 0; i < 20; i++)
+            {
+                renderer.Draw(list, Clear, atlas);
+            }
+
+            _ = renderer.CaptureFrame();
+            Read();
+            int seen = draws.Count;
+            renderer.Draw(list, Clear, atlas);
+            _ = renderer.CaptureFrame();
+            Read();
+
+            Assert.Equal(0, draws[0]);
+            Assert.InRange(seen, 1, 19);
+            Assert.Equal(draws.Distinct().Order(), draws);
+            Assert.Equal(20, draws[^1]);
+
+            target.MeasureGpu(false);
+            renderer.Draw(list, Clear, atlas);
+            _ = renderer.CaptureFrame();
+            Assert.False(target.TryReadGpu(out _, out _));
+
+            // The queries of a frame that was read back are ready soon after it.
+            void Read()
+            {
+                for (int tries = 0; tries < 200; tries++)
+                {
+                    while (target.TryReadGpu(out int draw, out double milliseconds))
+                    {
+                        Assert.True(milliseconds >= 0);
+                        draws.Add(draw);
+                    }
+
+                    Thread.Sleep(1);
+                }
+            }
+        });
+
+    /// <summary>
     /// An offscreen renderer is WARP with no swap chain: it draws a rectangle and a line of text into its texture, its present
     /// does nothing, and the frame read back is the size asked for, with the rectangle's color and the text's ink.
     /// </summary>
