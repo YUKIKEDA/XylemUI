@@ -1974,6 +1974,52 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row DV3's code field is read as an edit with the keys that leave it, then by lines, characters, and words, also at the end of a
+    /// text of which only the lines around the screen are given.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Code: the code field "Source" of 20,003 lines, from "first line" and "second line" to "final line", and the text field
+    ///   "Notes" after it.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to Source; Down; Right; Ctrl+Right; Ctrl+End, which goes 20,001 lines down, and Home; Ctrl+M, and Tab.
+    ///
+    /// Expected:
+    /// - Source is read with the description of the keys that leave it and its first line; then "second line", "e", "line", the first
+    ///   character of "final line", and Notes.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Code_WalkedWithTheKeys_ReadsLinesCharactersAndTheWayOut(string locale)
+    {
+        var keys = new KeySteps();
+        int source = keys.Add("tab");
+        int second = keys.Add("down");
+        int character = keys.Add("right");
+        int word = keys.Add("ctrl+right");
+        _ = keys.Add("ctrl+end");
+        _ = keys.Add("wait:400");
+        int last = keys.Add("home");
+        _ = keys.Add("ctrl+m");
+        int notes = keys.Add("tab");
+
+        SpeechLog log = NvdaRun.Run("Code", locale, keys.Text);
+
+        log.AssertSaid(source, "Source", "Source");
+        log.AssertSaid(source, "Tab で次へ移るには、先に Ctrl+M を押します", "To leave with Tab, press Ctrl+M first");
+        log.AssertSaid(source, "first line", "first line");
+        log.AssertSaid(second, "second line", "second line");
+        log.AssertSaid(character, "e", "e");
+        log.AssertSaid(word, "line", "line");
+        log.AssertSaid(last, "f", "f");
+        log.AssertSaid(notes, "Notes", "Notes");
+    }
+
+    /// <summary>
     /// Row B9's one-time code field (PR #1507's question 76) is one edit named by its label, whose description is the count of the
     /// characters left to type, read when the focus comes and again after typing.
     /// </summary>

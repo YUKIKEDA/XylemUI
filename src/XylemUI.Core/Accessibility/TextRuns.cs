@@ -33,6 +33,9 @@ internal sealed class TextRuns
     private byte[] _words = new byte[64];
     private int[] _wordOffsets = new int[64];
     private int[] _lineStarts = new int[16];
+
+    // The places of the characters of the line being given places, from the line's start.
+    private int[] _lineOffsets = [];
     private int _utf8Count;
     private int _characterCount;
     private int _wordCount;
@@ -153,7 +156,7 @@ internal sealed class TextRuns
     /// <summary>
     /// Makes the runs of a part of a laid-out text leaf's text again, and keeps the others: the result is the one that a build of the
     /// whole leaf gives. The caller answers for the parts before and after: their text and their glyphs are those the runs were built
-    /// from last, by the same call (<see cref="AccessibilityTextRuns.Build"/>).
+    /// from last, by the same call (<see cref="AccessibilityTextRuns.Build(TextLeaf, string?, Rect)"/>).
     /// </summary>
     /// <param name="leaf">The leaf.</param>
     /// <param name="words">Whether to give the words' starts, as in the last build.</param>
@@ -186,7 +189,7 @@ internal sealed class TextRuns
         }
 
         float top = Open(start, replacedEnd);
-        AddLines(text, _lineStarts.AsSpan(0, count), words, end);
+        AddLines(text, _lineStarts.AsSpan(0, count), words, end, EndsEmpty(text));
         if (layout is not null && !lines.IsEmpty)
         {
             top = Place(leaf, layout, top);
@@ -214,7 +217,7 @@ internal sealed class TextRuns
         Grow(ref _lineStarts, 1);
         _lineStarts[0] = 0;
         _ = Open(0, _length);
-        AddLines(bullets, _lineStarts.AsSpan(0, bullets.Length == 0 ? 0 : 1), words: false, bullets.Length);
+        AddLines(bullets, _lineStarts.AsSpan(0, bullets.Length == 0 ? 0 : 1), words: false, bullets.Length, lastEmpty: false);
         for (int i = Count; i < Count + Added; i++)
         {
             _runs[i] = _runs[i] with { Bounds = box };
@@ -240,8 +243,115 @@ internal sealed class TextRuns
     public void Build(ReadOnlySpan<char> text, ReadOnlySpan<int> lineStarts, bool words)
     {
         _ = Open(0, _length);
-        AddLines(text, lineStarts, words, text.Length);
+        AddLines(text, lineStarts, words, text.Length, EndsEmpty(text));
         Close(text.Length, 0, 0);
+    }
+
+    /// <summary>
+    /// Makes the runs of a part of lines of one height (<see cref="ITextRunLines"/>) again, and keeps the others. The characters of the
+    /// runs made have no places until <see cref="PlaceLine"/> gives them.
+    /// </summary>
+    /// <param name="text">The lines' text.</param>
+    /// <param name="lineStarts">Where each line starts; an empty last line starts at the text's end.</param>
+    /// <param name="start">Where the part starts, at a line's start.</param>
+    /// <param name="end">Where it ends: the text's end, or a line's start.</param>
+    /// <param name="replacedEnd">Where the part it replaces ended in the text the runs were built from.</param>
+    /// <param name="lineHeight">The height of each line.</param>
+    public void Build(ReadOnlySpan<char> text, ReadOnlySpan<int> lineStarts, int start, int end, int replacedEnd, float lineHeight)
+    {
+        Builds++;
+        Masked = false;
+        int firstLine = LineOf(lineStarts, start);
+        int endLine = end == text.Length ? lineStarts.Length : LineOf(lineStarts, end);
+        bool lastEmpty = lineStarts[^1] == text.Length;
+        ReadOnlySpan<int> part = start == end ? default : lineStarts[firstLine..(lastEmpty && end == text.Length ? endLine - 1 : endLine)];
+        _ = Open(start, replacedEnd);
+        AddLines(text, part, words: true, end, lastEmpty);
+        int rest = First + _replacedCount;
+        Close(text.Length, rest < Count ? _runs[rest].Top : 0, 0);
+
+        // The lines are of one height, so a line's top is its number's: summed heights would drift from where the lines are drawn.
+        int line = firstLine;
+        for (int i = First; i < Count; i++)
+        {
+            ref Run run = ref _runs[i];
+            float top = line * lineHeight;
+            if (i >= First + Added)
+            {
+                if (run.Top == top && run.Bounds.Height == lineHeight)
+                {
+                    break;
+                }
+
+                RestMoved = true;
+                Touched++;
+            }
+
+            run = run with { Top = top, Bounds = new Rect(run.Bounds.X, top, run.Bounds.Width, lineHeight) };
+            line += run.ContinuesOnNext ? 0 : 1;
+        }
+    }
+
+    /// <summary>
+    /// Gives the characters of a line their places (<see cref="ITextRunLines.PlaceCharacters"/>), when they have none.
+    /// </summary>
+    /// <param name="index">The line's first run.</param>
+    /// <param name="lines">The lines.</param>
+    /// <param name="line">The line.</param>
+    /// <param name="next">The index after the line's last run.</param>
+    /// <returns>Whether the runs were given places now.</returns>
+    public bool PlaceLine(int index, ITextRunLines lines, int line, out int next)
+    {
+        next = index + 1;
+        while (_runs[next - 1].ContinuesOnNext)
+        {
+            next++;
+        }
+
+        if (_runs[index].Placed)
+        {
+            return false;
+        }
+
+        // The runs of a line are made together, so their characters follow one another in the buffers.
+        int from = _runs[index].CharacterStart;
+        int count = _runs[next - 1].CharacterStart + _runs[next - 1].CharacterCount - from;
+        int lineStart = StartOf(index);
+        Grow(ref _lineOffsets, count);
+        for (int i = index; i < next; i++)
+        {
+            Run run = _runs[i];
+            int start = StartOf(i) - lineStart;
+            for (int c = run.CharacterStart; c < run.CharacterStart + run.CharacterCount; c++)
+            {
+                _lineOffsets[c - from] = start + _starts[c];
+            }
+        }
+
+        Span<float> positions = _positions.AsSpan(from, count);
+        lines.PlaceCharacters(line, _lineOffsets.AsSpan(0, count), this[next - 1].End - lineStart, positions, _widths.AsSpan(from, count));
+        for (int i = index; i < next; i++)
+        {
+            ref Run run = ref _runs[i];
+            float left = 0;
+            float right = 0;
+            if (run.CharacterCount > 0)
+            {
+                int last = run.CharacterStart + run.CharacterCount - 1;
+                left = _positions[run.CharacterStart];
+                right = _positions[last] + _widths[last];
+                for (int c = run.CharacterStart; c <= last; c++)
+                {
+                    _positions[c] -= left;
+                }
+            }
+
+            run = run with { Placed = true, Bounds = new Rect(left, run.Bounds.Y, right - left, run.Bounds.Height) };
+            run = run with { Hash = HashOf(run) };
+        }
+
+        Touched += next - index;
+        return true;
     }
 
     /// <summary>
@@ -525,7 +635,7 @@ internal sealed class TextRuns
                 pen += width;
             }
 
-            run = run with { Top = top, Bounds = new Rect(edges.Left + left, edges.Top + top, pen - left, height) };
+            run = run with { Placed = true, Top = top, Bounds = new Rect(edges.Left + left, edges.Top + top, pen - left, height) };
         }
 
         return top + height;
@@ -552,8 +662,12 @@ internal sealed class TextRuns
         return low;
     }
 
-    // Adds the runs of the lines of a part of the text, which starts at the first line start and ends at `end`.
-    private void AddLines(ReadOnlySpan<char> text, ReadOnlySpan<int> lineStarts, bool words, int end)
+    // Whether the text ends with a hard line break, after which the layout has an empty line (ShapingResult.Wrap).
+    private static bool EndsEmpty(ReadOnlySpan<char> text) => !text.IsEmpty && ShapingResult.IsHardBreak(text[^1]);
+
+    // Adds the runs of the lines of a part of the text, which starts at the first line start and ends at `end`, and of the empty line
+    // after the text's last line break.
+    private void AddLines(ReadOnlySpan<char> text, ReadOnlySpan<int> lineStarts, bool words, int end, bool lastEmpty)
     {
         if (text.IsEmpty)
         {
@@ -562,7 +676,7 @@ internal sealed class TextRuns
         }
 
         int offsets = 0;
-        if (words)
+        if (words && !lineStarts.IsEmpty)
         {
             // A word never goes over a line feed, so the boundaries from a paragraph's start are those from the text's.
             for (int start = lineStarts[0]; start < end; )
@@ -591,9 +705,8 @@ internal sealed class TextRuns
             word = AddLine(text, start, lineEnd, _wordOffsets.AsSpan(0, offsets), word);
         }
 
-        // The caret after a last hard line break is on the empty line that the layout has there (ShapingResult.Wrap), which only an
-        // empty run holds.
-        if (end == text.Length && ShapingResult.IsHardBreak(text[^1]))
+        // The caret after a last hard line break is on the empty line there, which only an empty run holds.
+        if (end == text.Length && lastEmpty)
         {
             Add(new Run(end, end, _utf8Count, 0, _characterCount, 0, _wordCount, 0, false));
         }
@@ -659,6 +772,12 @@ internal sealed class TextRuns
 
         EndRun(end, continues: false);
         return word;
+    }
+
+    private static int LineOf(ReadOnlySpan<int> lineStarts, int offset)
+    {
+        int found = lineStarts.BinarySearch(offset);
+        return found >= 0 ? found : ~found - 1;
     }
 
     // Adds the run from the start kept to a place, and starts the next there.
@@ -760,6 +879,12 @@ internal sealed class TextRuns
         /// Gets the run's box in its leaf's border box; empty for runs made from a text alone.
         /// </summary>
         public Rect Bounds { get; init; }
+
+        /// <summary>
+        /// Gets a value indicating whether the run's characters have places and widths: not those of a text alone or of a line that has
+        /// not been on the screen.
+        /// </summary>
+        public bool Placed { get; init; }
 
         /// <summary>
         /// Gets the top of the run's line from the first line's, the sum of the heights of the lines above it.

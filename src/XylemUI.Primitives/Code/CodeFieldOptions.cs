@@ -5,7 +5,7 @@ namespace XylemUI.Primitives;
 /// <summary>
 /// What a code field does beyond holding code (design §13.1, "文書とコードの表示").
 /// </summary>
-internal sealed record CodeFieldOptions
+public sealed record CodeFieldOptions
 {
     /// <summary>
     /// Gets what tells the kinds of the parts of each line; <see langword="null"/> for text in one color.

@@ -2105,10 +2105,11 @@ internal sealed class AccessibilityTree(UiTree tree)
     // or its selection.
     private bool SyncTextRuns(AccessibilityNode node)
     {
-        NodeHandle shown =
-            node.Role == SemanticsRole.Edit && node.ChildKey is null && tree.TextInputClientOf(node.Node) is { } found ? found.ShownText : default;
-        ITextInputClient? client = shown.IsNone ? null : tree.TextInputClientOf(node.Node);
-        if (client is null || !tree.Nodes.IsAlive(shown) || tree.Nodes.GetRef(shown).Text is not { } leaf)
+        ITextInputClient? client = node.Role == SemanticsRole.Edit && node.ChildKey is null ? tree.TextInputClientOf(node.Node) : null;
+        ITextRunLines? lines = client?.RunLines;
+        NodeHandle shown = client is null || lines is not null ? default : client.ShownText;
+        TextLeaf? leaf = !shown.IsNone && tree.Nodes.IsAlive(shown) ? tree.Nodes.GetRef(shown).Text : null;
+        if (client is null || (leaf is null && lines is null))
         {
             if (node.TextRuns is not { } gone)
             {
@@ -2132,6 +2133,12 @@ internal sealed class AccessibilityTree(UiTree tree)
             changed = true;
         }
 
+        if (lines is not null)
+        {
+            SyncLines(node, runs, lines);
+            return Locate(runs, client.ShownSelection, lines.Text.Length) || changed;
+        }
+
         // A password field's runs are its bullets, with no word starts and no characters' places, whether its part shows the text or
         // not, and their box is the field's: the leaf's is as wide as the text, so its change would tell the width of each character
         // typed (design §4.4.1, question 9).
@@ -2143,24 +2150,85 @@ internal sealed class AccessibilityTree(UiTree tree)
             Changed(runs.Container);
         }
 
-        if (runs.Differs(leaf, masked, box))
+        if (runs.Differs(leaf!, masked, box))
         {
-            runs.Build(leaf, masked, box);
+            runs.Build(leaf!, masked, box);
             MatchRuns(runs);
         }
 
-        TextSelection selection = client.ShownSelection;
-        int length = masked?.Length ?? leaf.Length;
+        return Locate(runs, client.ShownSelection, masked?.Length ?? leaf!.Length) || changed;
+    }
+
+    // The runs of a field that lays out the lines it shows alone: built step by step, and then the characters of the lines on the screen
+    // given their places. A line that left the screen keeps those of its characters until it is written again.
+    private void SyncLines(AccessibilityNode node, AccessibilityTextRuns runs, ITextRunLines lines)
+    {
+        for (bool more = true; more; )
+        {
+            more = lines.Advance();
+            if (runs.Build(lines))
+            {
+                MatchRuns(runs);
+            }
+        }
+
+        (int first, int last) = lines.Laid;
+        for (int line = first, at = last < first ? 0 : runs.Builder.Locate(lines.Starts[first]).Run; line <= last; line++)
+        {
+            int from = at;
+            if (runs.Builder.PlaceLine(from, lines, line, out at))
+            {
+                for (int i = from; i < at; i++)
+                {
+                    runs.Nodes[i].Bounds = runs.Builder[i].Bounds;
+                    Changed(runs.Nodes[i]);
+                }
+            }
+        }
+
+        // After the lines are laid out, which can widen the box.
+        (NodeHandle holder, Rect box) = lines.Place;
+        Rect held = BoundsIn(holder, node.Node);
+        box = new Rect(held.X + box.X, held.Y + box.Y, box.Width, box.Height);
+        if (runs.Container.Bounds != box)
+        {
+            runs.Container.Bounds = box;
+            Changed(runs.Container);
+        }
+    }
+
+    // Writes where the selection is in the runs. Returns whether it moved.
+    private static bool Locate(AccessibilityTextRuns runs, TextSelection selection, int length)
+    {
         (int anchorRun, int anchor) = runs.Builder.Locate(Math.Clamp(selection.Anchor, 0, length));
         (int focusRun, int focus) = runs.Builder.Locate(Math.Clamp(selection.Caret, 0, length));
         var located = new TextRunSelection(runs.Nodes[anchorRun].Id, anchor, runs.Nodes[focusRun].Id, focus);
-        if (runs.Selection != located)
+        if (runs.Selection == located)
         {
-            runs.Selection = located;
-            changed = true;
+            return false;
         }
 
-        return changed;
+        runs.Selection = located;
+        return true;
+    }
+
+    /// <summary>
+    /// Scrolls to a run of a field's text, as assistive technology's ScrollIntoView of a part of the text asks. The field itself is
+    /// brought into view by its node.
+    /// </summary>
+    /// <param name="run">The run's node.</param>
+    public void ScrollToRun(AccessibilityNode run)
+    {
+        if (
+            run.TextPart == TextRunPart.Run
+            && run.Parent?.Parent?.TextRuns is { } runs
+            && tree.TextInputClientOf(run.Node)?.RunLines is { } lines
+            && runs.Builder.OffsetOf(run.TextRunIndex, 0) is >= 0 and int offset
+        )
+        {
+            int line = lines.Starts.BinarySearch(offset);
+            lines.ScrollTo(line >= 0 ? line : ~line - 1);
+        }
     }
 
     // Matches the runs built last to the nodes of the runs they replaced: the same runs from the start and from the end keep their

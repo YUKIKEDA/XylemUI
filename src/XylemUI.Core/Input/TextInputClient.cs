@@ -50,6 +50,12 @@ internal interface ITextInputClient
     NodeHandle ShownText => default;
 
     /// <summary>
+    /// Gets the lines the field's text runs are made from, for a field that has no leaf of its whole text; <see langword="null"/> for
+    /// one that has (<see cref="ShownText"/>). The positions of the runs' text are then those of <see cref="ITextRunLines.Text"/>.
+    /// </summary>
+    ITextRunLines? RunLines => null;
+
+    /// <summary>
     /// Gets the text that stands for a password field's text, one bullet for each cluster, which the field's runs give in place of the
     /// leaf's text whether the leaf shows the text or not, with no word starts and no characters' places; <see langword="null"/> for a
     /// field that hides nothing.

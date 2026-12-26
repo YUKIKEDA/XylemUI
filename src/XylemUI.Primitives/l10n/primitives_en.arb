@@ -395,6 +395,8 @@
   "@transferCheckedCountLabel": {"description": "The count in a Fluent transfer list's header while some of its items are checked: the number checked and the number the list shows (design §13.1, \"選ぶ組の残り\", \"Transfer の見た目\"); Ant Design's \"3/10 items\" (components/transfer/list.tsx lines 285 to 290, the unit by the number shown); English and Japanese only.", "placeholders": {"checked": {"type": "int"}, "count": {"type": "int"}}},
   "transferEmptyLabel": "No items",
   "@transferEmptyLabel": {"description": "The text a Fluent transfer list shows while it shows no item (design §13.1, \"選ぶ組の残り\", \"Transfer の見た目\"); Ant Design shows its Empty there (components/transfer/ListBody.tsx); English and Japanese only."},
+  "codeFieldLeaveHint": "To leave with Tab, press {keys} first",
+  "@codeFieldLeaveHint": {"description": "The description of a code field in which Tab indents, which assistive technology reads as the focus enters it: the keys that make Tab move the focus (design §13.1, \"コードの欄\"); English and Japanese only.", "placeholders": {"keys": {"type": "String"}}},
   "autoCompleteLoading": "Loading…",
   "@autoCompleteLoading": {"description": "The text of the row an auto-complete field's open list shows while the app loads its candidates and none matches (design §13.1, \"文字の入力の組\", \"読み込み中\"); MUI's Autocomplete's loadingText \"Loading…\"; English and Japanese only, as Flutter has no text of the same meaning."}
 }
