@@ -1,0 +1,37 @@
+namespace XylemUI.Primitives;
+
+/// <summary>
+/// A node of a schedule that a theme lays its look on (the internal overload of <c>Primitive.Schedule</c>).
+/// </summary>
+internal enum SchedulePart : byte
+{
+    /// <summary>The row of the days' heads.</summary>
+    Header,
+
+    /// <summary>The head of a day's column.</summary>
+    DayHeader,
+
+    /// <summary>The row of the all-day appointments, with its label.</summary>
+    AllDayRow,
+
+    /// <summary>The label of the all-day row.</summary>
+    AllDayLabel,
+
+    /// <summary>The box that scrolls the hours.</summary>
+    Body,
+
+    /// <summary>The box of the days' columns, under the appointments: a look draws the lines of the hours there.</summary>
+    Days,
+
+    /// <summary>A day's column.</summary>
+    Day,
+
+    /// <summary>The slot the keys are on, which takes the focus and lies over the columns.</summary>
+    Slot,
+
+    /// <summary>The line of the time it is now, of no height at its time.</summary>
+    Now,
+
+    /// <summary>An appointment's box, which takes the focus and the press.</summary>
+    Appointment,
+}

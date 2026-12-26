@@ -64,6 +64,48 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A transition between gradients drawn before a loss is drawn the same after it: the shaders of the transitions are made again on
+    /// the new device (row AN2).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen renderer of the shared device on WARP, with a test clock; it drew a rectangle a quarter of the way from a linear
+    ///   to a radial gradient.
+    ///
+    /// Steps:
+    /// - Read the frame. Lose the device in a frame, advance the clock by 350 ms, draw the frame again, and read it back.
+    ///
+    /// Expected:
+    /// - The frame after equals the frame before.
+    /// </remarks>
+    [Fact]
+    public void LossDuringAGradientTransition_DrawsItTheSameAfterwards() =>
+        ui.Invoke(() =>
+        {
+            var time = new TestTime();
+            using var device = new D3D11SharedDevice(useWarp: true, time);
+            using D3D11Renderer renderer = device.CreateRenderer(0, 64, 48, composed: false);
+            var mix = new GradientMix();
+            mix.Start(ShapeRenderTests.Brush("linear 45"), ShapeRenderTests.Brush("radial"));
+            mix.Move(0.25f);
+            Color[] before = Draw();
+
+            Lose(renderer, DXGI.DXGI_ERROR_DEVICE_HUNG);
+            time.Advance(TimeSpan.FromMilliseconds(350));
+
+            Assert.False(renderer.IsLost);
+            Assert.Equal(before, Draw());
+
+            Color[] Draw()
+            {
+                var list = new DisplayList();
+                list.FillRect(8, 8, 40, 30, mix.Brush, default);
+                renderer.Draw(list, Clear);
+                return renderer.CaptureFrame();
+            }
+        });
+
+    /// <summary>
     /// A loss that one of two renderers finds loses both, and both are made again on one new device: a size set while lost is
     /// kept, and a renderer made while lost is made with them.
     /// </summary>
@@ -473,6 +515,51 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
                 renderer.Draw(list, Clear);
                 renderer.Present();
             });
+        });
+
+    /// <summary>
+    /// The GPU's times go on over a loss with the number of their draw, the dropped one counted too, and a renderer made again after
+    /// the measuring stopped does not start it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen renderer of the shared device on WARP, with a test clock, that measures and drew two frames.
+    ///
+    /// Steps:
+    /// - Lose the device in the third frame, and draw a fourth while it is lost. Advance the clock by 350 ms. Draw a fifth, read it
+    ///   back, and wait for its time. Stop measuring, lose the device in a frame, and advance the clock by 350 ms.
+    ///
+    /// Expected:
+    /// - The first time after the loss is that of draw 4, from 0. After the stop, the renderer made again measures nothing.
+    /// </remarks>
+    [Fact]
+    public void MeasureGpu_GoesOnOverALoss_UntilItIsStopped() =>
+        ui.Invoke(() =>
+        {
+            var time = new TestTime();
+            using var device = new D3D11SharedDevice(useWarp: true, time);
+            using D3D11Renderer renderer = device.CreateRenderer(0, 64, 48, composed: false);
+            IRenderTarget target = renderer;
+            target.MeasureGpu(true);
+            _ = DrawAndRead(renderer, Red);
+            _ = DrawAndRead(renderer, Red);
+
+            Lose(renderer, DXGI.DXGI_ERROR_DEVICE_HUNG);
+            renderer.Draw(Frame(Red), Clear);
+            time.Advance(TimeSpan.FromMilliseconds(350));
+            Assert.False(renderer.IsLost);
+            _ = DrawAndRead(renderer, Red);
+            int draw = -1;
+            Assert.True(SpinWait.SpinUntil(() => target.TryReadGpu(out draw, out _), TimeSpan.FromSeconds(10)));
+
+            Assert.Equal(4, draw);
+
+            target.MeasureGpu(false);
+            Lose(renderer, DXGI.DXGI_ERROR_DEVICE_HUNG);
+            time.Advance(TimeSpan.FromMilliseconds(350));
+
+            Assert.False(renderer.IsLost);
+            Assert.False(renderer.MeasuresFrames);
         });
 
     private static void Lose(D3D11Renderer renderer, int reason)

@@ -52,6 +52,12 @@ internal struct ScopeData
     internal bool Paused;
 
     /// <summary>
+    /// Whether the scope is that of a <see cref="MovableContent"/> (design §2.7, "移せる中身"): it has no parent, and a pause reaches
+    /// it from the place that shows it (<see cref="Scope.SetPlace"/>).
+    /// </summary>
+    internal bool Moves;
+
+    /// <summary>
     /// Whether the scope belongs to nothing, or hangs under one that does: an effect made with no current scope, or what was
     /// made under a disposed parent. A lookup of a context that finds no value throws there (design §2.13).
     /// </summary>

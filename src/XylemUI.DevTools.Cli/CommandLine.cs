@@ -49,6 +49,12 @@ internal sealed partial class CommandLine
     public string? Out { get; private set; }
 
     /// <summary>
+    /// Gets how many seconds the app measures before it answers; 0 for a command that it answers at once.
+    /// </summary>
+    public int Seconds =>
+        _fields.Find(static given => given.Field.Name == "seconds").Value is { } value ? int.Parse(value, CultureInfo.InvariantCulture) : 0;
+
+    /// <summary>
     /// Returns whether the arguments ask for JSON, for an error found before they are read to the end.
     /// </summary>
     /// <param name="arguments">The arguments.</param>
@@ -106,6 +112,9 @@ internal sealed partial class CommandLine
                 case FieldKind.Count:
                     json.WriteNumber(field.Name, int.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture));
                     break;
+                case FieldKind.Flag:
+                    json.WriteBoolean(field.Name, true);
+                    break;
                 case FieldKind.Coordinate:
                     json.WriteNumber(field.Name, float.Parse(value, NumberStyles.Float, CultureInfo.InvariantCulture));
                     break;
@@ -151,9 +160,13 @@ internal sealed partial class CommandLine
             Add("x", point[0]);
             Add("y", point[1]);
         }
+        else if (name == "for" && Name == "frames")
+        {
+            Add("seconds", value());
+        }
         else if (Command?.Fields.FirstOrDefault(field => field.Place == FieldPlace.Option && field.Name == name) is { } field)
         {
-            Add(field.Name, value());
+            Add(field.Name, field.Kind == FieldKind.Flag ? "true" : value());
         }
         else
         {
@@ -201,6 +214,18 @@ internal sealed partial class CommandLine
         if (Command?.Fields.FirstOrDefault(field => field.IsRequired && !_fields.Exists(given => given.Field == field)) is { } missing)
         {
             throw Wrong(Name, "The command " + Name + " wants its " + missing.Name);
+        }
+
+        bool isTimed = _fields.Exists(static given => given.Field.Name == "seconds");
+        if (Name == "frames" && isTimed != _fields.Exists(static given => given.Field.Name == "details"))
+        {
+            throw Wrong(Name, "--details and --for go together");
+        }
+
+        // The app refuses it too, but the wait for its answer would be longer than a wait can be.
+        if (isTimed && Seconds is not (>= 1 and <= 60))
+        {
+            throw Wrong(Name, "--for is from 1 to 60");
         }
 
         if (Name == "click")

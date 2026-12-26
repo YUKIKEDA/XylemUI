@@ -11,11 +11,8 @@ namespace NativeViews;
 /// </summary>
 internal static unsafe class WebViewPart
 {
-    // The page's color: #2060E0.
-    private const float PageR = 0x20 / 255f;
-    private const float PageG = 0x60 / 255f;
-    private const float PageB = 0xE0 / 255f;
-
+    // The browser converts the page's colors from sRGB to the monitor's profile, and the window's frame is not converted, so the page
+    // on the screen has another color than its #2060E0: the steps compare with the color read before the first of them.
     private const string Page =
         "<!doctype html><html><head><style>html,body{margin:0;height:100%;background:#2060E0;overflow:hidden}</style></head><body></body></html>";
 
@@ -38,13 +35,22 @@ internal static unsafe class WebViewPart
 
         float g = Marker.Gray;
         uint gray = Marker.Rgb(g, g, g);
-        uint page = Marker.Rgb(PageR, PageG, PageB);
-        uint half = Marker.Rgb((PageR + g) / 2, (PageG + g) / 2, (PageB + g) / 2);
         const int cx = (WebViewHost.ViewLeft + WebViewHost.ViewRight) / 2;
         const int cy = (WebViewHost.ViewTop + WebViewHost.ViewBottom) / 2;
         const float w = WebViewHost.ViewRight - WebViewHost.ViewLeft;
         const float h = WebViewHost.ViewBottom - WebViewHost.ViewTop;
         var center = new Vector2(w / 2, h / 2);
+        uint page = 0;
+        host.Composition.Commit();
+        host.Window.PumpFor(settle);
+        _ = capture.Poll(frame =>
+        {
+            (int X, int Y) client = host.Window.ClientOriginInCapture();
+            page = frame.Pixel(client.X + cx, client.Y + cy);
+        });
+        Report.Line("webview_page", ("srgb", "#2060E0"), ("shown", Marker.Hex(page)), ("over_the_frame", page != 0 && !Marker.Near(page, gray, 8)));
+        float Half(int shift) => ((((page >> shift) & 0xFF) / 255f) + g) / 2;
+        uint half = Marker.Rgb(Half(16), Half(8), Half(0));
 
         Step(
             host,

@@ -2,7 +2,7 @@
 
 `XylemUITestSans.ttf` (in `src/XylemUI.Testing/Fonts/`, which embeds it for the headless tests, design §12.3) is a subset of Noto Sans JP (SIL Open Font License 1.1, `OFL.txt`) for the text tests (design §4.5). It
 holds printable ASCII (U+0020–U+007E), the characters of `日本語のテキスト`, the ellipsis (U+2026, for the trimmed text of row
-T17), and `.notdef`; the euro sign (U+20AC) is left out on purpose, so the tests have a character the font lacks. Units per em:
+T17), the en dash (U+2013, for a range of dates or times), and `.notdef`; the euro sign (U+20AC) is left out on purpose, so the tests have a character the font lacks. Units per em:
 1000.
 
 Made with fontTools 4.61.1 from `NotoSansJP[wght].ttf` of <https://github.com/google/fonts/tree/main/ofl/notosansjp> (SHA-256
@@ -14,7 +14,8 @@ python -m fontTools.subset NotoSansJP-Regular-full.ttf --unicodes="U+0020-007E" 
     --layout-features='*' --no-hinting --desubroutinize --output-file=without-ellipsis.ttf
 python -m fontTools.subset NotoSansJP-Regular-full.ttf --unicodes="U+0020-007E,U+2026" --text="日本語のテキスト" \
     --layout-features='*' --no-hinting --desubroutinize --output-file=with-ellipsis.ttf
-python last.py without-ellipsis.ttf with-ellipsis.ttf XylemUITestSans.ttf
+python last.py without-ellipsis.ttf with-ellipsis.ttf with-both.ttf
+python -I endash.py with-both.ttf XylemUITestSans.ttf
 ```
 
 The ellipsis came after the first two commands, so the font first had no U+2026. Subsetting with it puts its glyph at 96 and two
@@ -50,12 +51,43 @@ font.setGlyphOrder([name for name in order if name not in added] + added)
 font.save(out)
 ```
 
+The en dash came last: a golden of a range of dates showed `.notdef`'s blank in its place. `endash.py` draws it from the font itself,
+as the hyphen's rectangle made as wide as 536 units leave with the hyphen's own side bearing. It is glyph 475, and no other glyph,
+advance, or layout table changes.
+
+```python
+import sys
+
+from fontTools.pens.ttGlyphPen import TTGlyphPen
+from fontTools.ttLib import TTFont
+
+font = TTFont(sys.argv[1], recalcTimestamp=False)
+hyphen = font["glyf"]["hyphen"]
+left, bottom, top, advance = hyphen.xMin, hyphen.yMin, hyphen.yMax, 536
+pen = TTGlyphPen(None)
+pen.moveTo((left, bottom))
+for point in ((left, top), (advance - left, top), (advance - left, bottom)):
+    pen.lineTo(point)
+pen.closePath()
+for tag in font.keys():
+    if tag != "GlyphOrder":
+        font[tag]  # read every table by glyph name before the glyph is added
+font.setGlyphOrder([*font.getGlyphOrder(), "endash"])
+font["glyf"].glyphs["endash"] = pen.glyph()
+font["hmtx"]["endash"] = (advance, left)
+font["vmtx"]["endash"] = font["vmtx"]["hyphen"]
+for table in font["cmap"].tables:
+    if table.isUnicode():
+        table.cmap[0x2013] = "endash"
+font.save(sys.argv[2])
+```
+
 The expected glyph ids and advances in the tests were read from this file with fontTools (`TTFont.getGlyphID`, `hmtx`), not with
 HarfBuzz, so they are an independent reference.
 
 ## Color test font
 
-`XylemUITestColor.ttf` is `XylemUITestSans.ttf` (with the ellipsis) with a COLRv0 table and a palette, for the tests of color glyphs (roadmap row
+`XylemUITestColor.ttf` is `XylemUITestSans.ttf` (with the ellipsis, before the en dash) with a COLRv0 table and a palette, for the tests of color glyphs (roadmap row
 T6): "H" (glyph 41) is two layers, "H" in the text's color (palette index 0xFFFF) and "I" in red (palette entry 0); "O" (glyph 48)
 is one layer, "O" in blue (palette entry 1). Made with fontTools 4.61.1:
 
