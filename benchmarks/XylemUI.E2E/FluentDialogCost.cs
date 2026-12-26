@@ -105,6 +105,7 @@ internal static class FluentDialogCost
         private readonly ThemeFollowCost.FlagScheduler _scheduler = new();
         private readonly ThemeFollowCost.NoWindow _window;
         private readonly WindowCore _core;
+        private readonly GlyphAtlas _atlas;
         private readonly UiTree _tree;
         private readonly StepClock _time = new();
         private readonly Signal<bool> _open = Signal.Create(false);
@@ -117,7 +118,8 @@ internal static class FluentDialogCost
             _window = new ThemeFollowCost.NoWindow(_scheduler);
             _core = new WindowCore(_text, new ThemeFollowCost.SceneSettings(Os), null, null, null, null);
             _tree = _core.Tree;
-            _core.Connect(_window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer()), Color.FromRgb(0xFFFFFF), _time);
+            _atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer());
+            _core.Connect(_window, _atlas, Color.FromRgb(0xFFFFFF), _time);
             _window.Attach();
             _core.Mount(Root, FluentRoot.Wrap, Os, "fluent-dialog", new Size(800, Height), 1);
             _window.RootMounted();
@@ -208,6 +210,7 @@ internal static class FluentDialogCost
         public void Dispose()
         {
             _core.Dispose();
+            _atlas.Dispose();
             _text.Dispose();
             _fonts.Dispose();
         }

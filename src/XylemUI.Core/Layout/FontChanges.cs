@@ -107,9 +107,13 @@ internal sealed class FontChanges : IDisposable
         }
 
         IReadOnlyCollection<Font> retired = retiring.Retired;
-        foreach (WindowFrames frames in _windows)
+        for (int i = 0; i < _windows.Count; i++)
         {
-            frames.Atlas.ForgetFonts(retired);
+            // The windows of an app share one atlas; a headless window has its own.
+            if (_windows.FindIndex(0, i, other => other.Atlas == _windows[i].Atlas) < 0)
+            {
+                _windows[i].Atlas.ForgetFonts(retired);
+            }
         }
 
         _intercepts.Forget(retired);

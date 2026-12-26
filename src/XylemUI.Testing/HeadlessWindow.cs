@@ -26,7 +26,8 @@ public sealed class HeadlessWindow
     private readonly HeadlessTarget _target;
     private readonly HeadlessRenderer? _renderer;
 
-    // The atlas's one rasterizer, which the atlas leaves to the window that made it (GlyphAtlas.Dispose).
+    // The atlas and its one rasterizer, which it leaves to the window that made it (GlyphAtlas.Dispose). A desktop app's windows share
+    // one atlas; here each window has a renderer, and so textures, of its own (design §6.0.1, "グリフアトラス").
     private readonly IGlyphRasterizer _rasterizer;
     private readonly GlyphAtlas _atlas;
     private readonly WindowCore _core;
@@ -76,7 +77,7 @@ public sealed class HeadlessWindow
             );
             _renderer?.Resize(_window.ClientSize.Width, _window.ClientSize.Height);
 
-            // The core owns the window and the atlas from Connect on, also when Connect throws (design §6.0).
+            // The core owns the window from Connect on, also when Connect throws (design §6.0).
             connected = true;
             _core.Connect(_window, _atlas, Color.FromRgb(0xFFFFFF), app.Time);
             _window.Attach();
@@ -85,14 +86,9 @@ public sealed class HeadlessWindow
         }
         catch
         {
-            // From Connect on, the core disposes the atlas; before, the atlas is still the window's.
             if (connected)
             {
                 _core!.Dispose();
-            }
-            else
-            {
-                _atlas?.Dispose();
             }
 
             FreeRenderer();
@@ -635,10 +631,11 @@ public sealed class HeadlessWindow
     }
 
     /// <summary>
-    /// Frees the renderer and what it made; the core and its atlas, which draw with them, are disposed before.
+    /// Frees the atlas, the renderer, and what it made; the core, which draws with them, is disposed before.
     /// </summary>
     internal void FreeRenderer()
     {
+        _atlas?.Dispose();
         (_rasterizer as IDisposable)?.Dispose();
         _renderer?.Dispose();
     }

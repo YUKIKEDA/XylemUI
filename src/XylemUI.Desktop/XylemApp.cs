@@ -115,7 +115,7 @@ public static class XylemApp
                 }
 
                 using var text = new TextContext(platform.Fonts);
-                var host = new Host(platform, text);
+                using var host = new Host(platform, text);
 
                 // The app's root scope comes before the first window, whose root belongs to it; it goes after the loop, with the
                 // windows still open (design §6.0.1, "Scope の持ち主とアプリの根").
@@ -234,6 +234,7 @@ public static class XylemApp
     /// </remarks>
     /// <param name="app">The host that opens the window.</param>
     /// <param name="text">The text tools of the UI thread; the caller disposes them after the core.</param>
+    /// <param name="atlas">The glyph atlas of the UI thread's windows; the caller disposes it after the cores.</param>
     /// <param name="root">The root function.</param>
     /// <param name="options">The window.</param>
     /// <param name="show"><see langword="true"/> to show the window after its first frame; the tests keep it hidden.</param>
@@ -243,7 +244,7 @@ public static class XylemApp
     /// the values of <see cref="WindowBackdrop"/>.</exception>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the window, its renderer, or the root
     /// wrapper failed.</exception>
-    internal static WindowCore OpenWindow(IPlatformApp app, TextContext text, Func<Element> root, WindowOptions options, bool show)
+    internal static WindowCore OpenWindow(IPlatformApp app, TextContext text, GlyphAtlas atlas, Func<Element> root, WindowOptions options, bool show)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(root);
@@ -266,18 +267,6 @@ public static class XylemApp
                     Backdrop = options.Backdrop,
                 }
             );
-            GlyphAtlas atlas;
-            try
-            {
-                atlas = new GlyphAtlas(app.CreateRasterizer);
-            }
-            catch
-            {
-                // Not yet the core's: it owns the window from Connect on.
-                window.Dispose();
-                throw;
-            }
-
             core.Connect(window, atlas, Background);
             window.Attach();
 
@@ -326,14 +315,23 @@ public static class XylemApp
         public void End() => core.EndSession();
     }
 
-    // The app core's way to the OS: the host, with the UI thread's one set of text tools.
-    private sealed class Host(IPlatformApp platform, TextContext text) : IAppHost
+    // The app core's way to the OS: the host, with the UI thread's one set of text tools and one glyph atlas, made with the first window
+    // and disposed after the last (design §6.0.1, "グリフアトラス").
+    private sealed class Host(IPlatformApp platform, TextContext text) : IAppHost, IDisposable
     {
+        private GlyphAtlas? _atlas;
         private bool _loopRuns;
 
         public WindowCore OpenWindow(Func<Element> root, WindowOptions? options)
         {
-            WindowCore core = XylemApp.OpenWindow(platform, text, root, options ?? new WindowOptions(), show: true);
+            WindowCore core = XylemApp.OpenWindow(
+                platform,
+                text,
+                _atlas ??= new GlyphAtlas(platform.CreateRasterizer),
+                root,
+                options ?? new WindowOptions(),
+                show: true
+            );
 
             // The developer tools list every window of the app; they are not told of one that closed while it opened.
             if (DevToolsSupport.IsSupported && !core.IsClosed)
@@ -344,6 +342,8 @@ public static class XylemApp
 
             return core;
         }
+
+        public void Dispose() => _atlas?.Dispose();
 
         public void Quit(int exitCode)
         {

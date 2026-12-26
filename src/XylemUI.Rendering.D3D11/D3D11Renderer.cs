@@ -90,9 +90,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // reported once, and a fitting capture clears its own record only.
     private readonly object _captureReports = new();
 
-    private readonly AtlasTextures _grayAtlas = new(GlyphCoverage.Gray, DXGI_FORMAT.DXGI_FORMAT_R8_UNORM);
-    private readonly AtlasTextures _rgbAtlas = new(GlyphCoverage.Rgb, DXGI_FORMAT.DXGI_FORMAT_R8G8B8A8_UNORM);
-    private readonly AtlasTextures _colorAtlas = new(GlyphCoverage.Color, DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM);
+    // The textures of the glyph atlas, borrowed with the device's other resources (Borrow); null while the device is lost.
+    private AtlasTextures? _grayAtlas;
+    private AtlasTextures? _rgbAtlas;
+    private AtlasTextures? _colorAtlas;
 
     // The layers of opacity groups (row R4c). 32 MB holds two layers of a 2,560 x 1,440 window.
     private readonly LayerPool _layers = new(32L << 20);
@@ -408,27 +409,27 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <summary>
     /// Gets the number of slices of the grayscale atlas texture array, for the tests of the atlas upload; 0 before the first glyph.
     /// </summary>
-    internal int AtlasSlices => _grayAtlas.Slices;
+    internal int AtlasSlices => _grayAtlas?.Slices ?? 0;
 
     /// <summary>
     /// Gets the number of slices of the ClearType atlas texture array; 0 before the first ClearType glyph.
     /// </summary>
-    internal int ClearTypeAtlasSlices => _rgbAtlas.Slices;
+    internal int ClearTypeAtlasSlices => _rgbAtlas?.Slices ?? 0;
 
     /// <summary>
     /// Gets the number of slices of the color atlas texture array; 0 before the first color glyph.
     /// </summary>
-    internal int ColorAtlasSlices => _colorAtlas.Slices;
+    internal int ColorAtlasSlices => _colorAtlas?.Slices ?? 0;
 
     /// <summary>
     /// Gets the number of whole pages uploaded so far, of both kinds, for the tests of the atlas upload.
     /// </summary>
-    internal int AtlasPageUploads => _grayAtlas.PageUploads + _rgbAtlas.PageUploads + _colorAtlas.PageUploads;
+    internal int AtlasPageUploads => (_grayAtlas?.PageUploads ?? 0) + (_rgbAtlas?.PageUploads ?? 0) + (_colorAtlas?.PageUploads ?? 0);
 
     /// <summary>
     /// Gets the number of dirty regions uploaded so far, of both kinds, for the tests of the atlas upload.
     /// </summary>
-    internal int AtlasRegionUploads => _grayAtlas.RegionUploads + _rgbAtlas.RegionUploads + _colorAtlas.RegionUploads;
+    internal int AtlasRegionUploads => (_grayAtlas?.RegionUploads ?? 0) + (_rgbAtlas?.RegionUploads ?? 0) + (_colorAtlas?.RegionUploads ?? 0);
 
     /// <summary>
     /// Gets the number of images' textures the renderer holds (row IM1).
@@ -698,6 +699,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _trilinear = null;
         _blend = null;
         _clearTypeBlend = null;
+        _grayAtlas = null;
+        _rgbAtlas = null;
+        _colorAtlas = null;
         _lost = true;
     }
 
@@ -714,6 +718,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _trilinear = shared.Trilinear;
         _blend = shared.Blend;
         _clearTypeBlend = shared.ClearTypeBlend;
+        _grayAtlas = shared.GrayAtlas;
+        _rgbAtlas = shared.RgbAtlas;
+        _colorAtlas = shared.ColorAtlas;
         IsWarp = shared.IsWarp;
         FeatureLevel = shared.FeatureLevel;
     }
@@ -787,9 +794,6 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             ReleaseImage(ref image);
         }
 
-        _grayAtlas.Dispose();
-        _rgbAtlas.Dispose();
-        _colorAtlas.Dispose();
         ComReference.Release((IUnknown*)_instances);
         _instances = null;
         ComReference.Release((IUnknown*)_stateStream);
@@ -1021,7 +1025,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <param name="clearColor">The color of the area no command covers.</param>
     /// <param name="atlas">
     /// The glyph atlas the glyph runs of <paramref name="list"/> were written from; null when it has none. Its dirty regions are
-    /// cleared after the upload, so an atlas is drawn by one renderer only.
+    /// cleared after the upload, so an atlas is drawn only by renderers that share one device's resources.
     /// </param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     /// <exception cref="ArgumentException">The list has glyph runs and <paramref name="atlas"/> is null.</exception>
@@ -1040,7 +1044,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <param name="clearColor">The color of the area no command covers.</param>
     /// <param name="atlas">
     /// The glyph atlas the glyph runs of the lists were written from; null when they have none. Its dirty regions are cleared after
-    /// the upload, so an atlas is drawn by one renderer only.
+    /// the upload, so an atlas is drawn only by renderers that share one device's resources.
     /// </param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     /// <exception cref="ArgumentException">A list has glyph runs and <paramref name="atlas"/> is null.</exception>
@@ -1258,9 +1262,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
         if (atlas is not null)
         {
-            _grayAtlas.Upload(_device, _context, atlas);
-            _rgbAtlas.Upload(_device, _context, atlas);
-            _colorAtlas.Upload(_device, _context, atlas);
+            _grayAtlas!.Upload(_device, _context, atlas);
+            _rgbAtlas!.Upload(_device, _context, atlas);
+            _colorAtlas!.Upload(_device, _context, atlas);
             atlas.ClearDirtyRegions();
         }
 
@@ -1316,9 +1320,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _context->PSSetConstantBuffers(0, 1, &constants);
         ID3D11ShaderResourceView** atlasViews = stackalloc ID3D11ShaderResourceView*[5]
         {
-            _grayAtlas.View,
-            _rgbAtlas.View,
-            _colorAtlas.View,
+            _grayAtlas!.View,
+            _rgbAtlas!.View,
+            _colorAtlas!.View,
             _shapeRows.View,
             _brushRows.View,
         };
@@ -3157,138 +3161,5 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     {
         public uint State;
         public float TextScale;
-    }
-
-    // The texture array of one kind of the atlas's pages, a slice per page, and the id of the page each slice holds.
-    private sealed class AtlasTextures(GlyphCoverage coverage, DXGI_FORMAT format)
-    {
-        private ID3D11Texture2D* _texture;
-        private int _pageSize;
-        private long[] _pageIds = [];
-
-        public ID3D11ShaderResourceView* View { get; private set; }
-
-        public int Slices { get; private set; }
-
-        public int PageUploads { get; private set; }
-
-        public int RegionUploads { get; private set; }
-
-        // The kind's changes since the last upload (design §5.0.3). The array is made again, keeping the slices that are still
-        // valid, when the kind has more pages than slices, or when its extra pages were dropped (so that the GPU memory goes back to
-        // MaxPages pages, design §5.3).
-        public void Upload(ID3D11Device* device, ID3D11DeviceContext* context, GlyphAtlas atlas)
-        {
-            int pages = atlas.GetPageCount(coverage);
-            if (pages == 0)
-            {
-                return;
-            }
-
-            int pageSize = atlas.GetPageSize(coverage);
-            int slices = Math.Max(pages, atlas.GetMaxPages(coverage));
-            if (_texture is null || pageSize != _pageSize || pages > Slices || Slices > slices)
-            {
-                Resize(device, context, pageSize, _texture is null || pages > Slices ? pages : slices);
-            }
-
-            UploadPages(context, atlas, pages);
-        }
-
-        public void Dispose()
-        {
-            ComReference.Release((IUnknown*)View);
-            ComReference.Release((IUnknown*)_texture);
-            View = null;
-            _texture = null;
-        }
-
-        private void UploadPages(ID3D11DeviceContext* context, GlyphAtlas atlas, int pages)
-        {
-            int rowBytes = _pageSize * GlyphAtlas.BytesPerPixel(coverage);
-            int bytesPerPixel = GlyphAtlas.BytesPerPixel(coverage);
-
-            // Whole pages first: a page whose id changed is another page (new, or dropped and added again); its regions are in it.
-            ulong wholePages = 0;
-            for (int page = 0; page < pages; page++)
-            {
-                long id = atlas.GetPageId(coverage, page);
-                if (_pageIds[page] == id)
-                {
-                    continue;
-                }
-
-                fixed (byte* pixels = atlas.GetPagePixels(coverage, page))
-                {
-                    context->UpdateSubresource((ID3D11Resource*)_texture, (uint)page, null, pixels, (uint)rowBytes, 0);
-                }
-
-                _pageIds[page] = id;
-                wholePages |= page < 64 ? 1UL << page : 0;
-                PageUploads++;
-            }
-
-            foreach (AtlasRegion region in atlas.DirtyRegions)
-            {
-                if (region.Coverage != coverage || (region.Page < 64 && (wholePages & (1UL << region.Page)) != 0))
-                {
-                    continue;
-                }
-
-                var box = new D3D11_BOX(region.X, region.Y, 0, region.X + region.Width, region.Y + region.Height, 1);
-                fixed (byte* pixels = atlas.GetPagePixels(coverage, region.Page))
-                {
-                    byte* first = pixels + ((long)region.Y * rowBytes) + ((long)region.X * bytesPerPixel);
-                    context->UpdateSubresource((ID3D11Resource*)_texture, (uint)region.Page, &box, first, (uint)rowBytes, 0);
-                }
-
-                RegionUploads++;
-            }
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        private void Resize(ID3D11Device* device, ID3D11DeviceContext* context, int pageSize, int slices)
-        {
-            var description = new D3D11_TEXTURE2D_DESC
-            {
-                Width = (uint)pageSize,
-                Height = (uint)pageSize,
-                MipLevels = 1,
-                ArraySize = (uint)slices,
-                Format = format,
-                SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
-                Usage = D3D11_USAGE.D3D11_USAGE_DEFAULT,
-                BindFlags = (uint)D3D11_BIND_FLAG.D3D11_BIND_SHADER_RESOURCE,
-            };
-            ID3D11Texture2D* texture;
-            HResults.ThrowIfFailed(device->CreateTexture2D(&description, null, &texture), "ID3D11Device::CreateTexture2D");
-            ID3D11ShaderResourceView* view;
-            HRESULT result = device->CreateShaderResourceView((ID3D11Resource*)texture, null, &view);
-            if (result < 0)
-            {
-                _ = texture->Release();
-                HResults.ThrowIfFailed(result, "ID3D11Device::CreateShaderResourceView");
-            }
-
-            // The slices that stay valid are copied on the GPU; the others are uploaded whole by UploadPages (their id is 0).
-            long[] ids = new long[slices];
-            if (_texture is not null && pageSize == _pageSize)
-            {
-                int kept = Math.Min(slices, Slices);
-                for (int slice = 0; slice < kept; slice++)
-                {
-                    context->CopySubresourceRegion((ID3D11Resource*)texture, (uint)slice, 0, 0, 0, (ID3D11Resource*)_texture, (uint)slice, null);
-                }
-
-                Array.Copy(_pageIds, ids, kept);
-            }
-
-            Dispose();
-            _texture = texture;
-            View = view;
-            _pageSize = pageSize;
-            Slices = slices;
-            _pageIds = ids;
-        }
     }
 }

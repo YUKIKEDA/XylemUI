@@ -340,9 +340,11 @@
 //                              WindowFrames, the path of an app (row R3), in a window of the Windows host (row PL1); --mica
 //                              with --tree shows Mica behind it (row TB1); --beside with --tree opens a second window of the
 //                              host whose scene moves all the time, to the right (row MW1)
-//   atlas-windows N [frames]   no window: N copies of the todo sample's window, each with a tree, an atlas, and an offscreen
+//   atlas-windows N [frames]   no window: N copies of the todo sample's window with one glyph atlas, each with a tree and an offscreen
 //                              renderer on one device: their memory, and the time of a Draw that sends 20 new glyphs (row MW1,
 //                              AtlasCost.cs)
+//   atlas-rest [rounds]        no window: a frame of such a window with its glyphs in the atlas, and after another window's glyphs
+//                              took their room (row MW1)
 //   actions                    an action made by its name from the generated table, and the cost of dispatching it through
 //                              chains of boxes 1 and 50 deep (row KM1a, ActionCost.cs)
 //   keymap                     a key through the chain of 50 boxes with no row in the keymap, with 200 rows it does not match,
@@ -656,6 +658,7 @@ return SceneErrors.Finish(
         "text-capture" => TextCapture.Run(args[1], args[2], string.Join(' ', args.Skip(3))),
         "app" => RunApp(),
         "atlas-windows" => AtlasCost.Run(Number(1, 2), Number(2, 200)),
+        "atlas-rest" => AtlasCost.Rest(Number(1, 30)),
         "external" => External.Run(args),
         "app-startup" => AppStartup.Run(args),
         "input-latency" => InputLatency.Run(args),

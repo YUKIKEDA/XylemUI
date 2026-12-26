@@ -66,7 +66,7 @@ public sealed class HotReloadWindowsTests(UiThreadFixture ui)
             Assert.False(alive);
         });
 
-    // A core connected to a fake window, owning its atlas, and mounted with a root that makes one signal and records it.
+    // A core connected to a fake window and mounted with a root that makes one signal and records it.
     private static WindowCore Open(List<Signal<int>> made)
     {
         var core = new WindowCore(null, new FakeSettings(), null, null, null, null);
