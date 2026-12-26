@@ -27,20 +27,19 @@ public sealed unsafe class Win32FrameSchedulerPresentTests(UiThreadFixture ui)
     ///   object with its 50 ms timeout.
     /// </remarks>
     [Fact]
-    public void GpuDone_PresentsInsideTheCallback() =>
-        Run(
-            gpuSet: true,
-            (scheduler, clock, gpu, frame) =>
-            {
-                frame.AsksNext = true;
-                scheduler.RequestFrame(frame.Run);
-                scheduler.RunFrame();
+    public void GpuDone_PresentsInsideTheCallback() => Run(gpuSet: true, (scheduler, clock, gpu, frame) =>
+        {
+            frame.AsksNext = true;
+            scheduler.RequestFrame(frame.Run);
+            scheduler.RunFrame();
 
-                Assert.Equal((1, 1, 0L), (frame.Runs, frame.Presents, scheduler.GpuWaits));
-                Assert.False(scheduler.IsPresentWaiting);
-                Assert.Equal((clock, Win32FrameScheduler.SwapChainWaitTimeoutMilliseconds), (scheduler.WaitHandle, Win32FrameSchedulerTests.Timeout(scheduler)));
-            }
-        );
+            Assert.Equal((1, 1, 0L), (frame.Runs, frame.Presents, scheduler.GpuWaits));
+            Assert.False(scheduler.IsPresentWaiting);
+            Assert.Equal(
+                (clock, Win32FrameScheduler.SwapChainWaitTimeoutMilliseconds),
+                (scheduler.WaitHandle, Win32FrameSchedulerTests.Timeout(scheduler))
+            );
+        });
 
     /// <summary>
     /// While the GPU has not finished, the frame drawn waits for its present on the GPU's event, for at most 500 ms, and the frame
@@ -63,34 +62,33 @@ public sealed unsafe class Win32FrameSchedulerPresentTests(UiThreadFixture ui)
     ///   the GPU and no timeout are counted.
     /// </remarks>
     [Fact]
-    public void GpuBusy_WaitsOnTheEventWithTheMessages_ThenPresents() =>
-        Run(
-            gpuSet: false,
-            (scheduler, clock, gpu, frame) =>
-            {
-                frame.AsksNext = true;
-                scheduler.RequestFrame(frame.Run);
-                scheduler.RunFrame();
+    public void GpuBusy_WaitsOnTheEventWithTheMessages_ThenPresents() => Run(gpuSet: false, (scheduler, clock, gpu, frame) =>
+        {
+            frame.AsksNext = true;
+            scheduler.RequestFrame(frame.Run);
+            scheduler.RunFrame();
 
-                Assert.Equal((1, 0), (frame.Runs, frame.Presents));
-                Assert.True(scheduler.HasPendingFrame);
-                Assert.True(scheduler.IsPresentWaiting);
-                Assert.Equal(gpu, scheduler.WaitHandle);
-                Assert.Equal(500u, Win32FrameSchedulerTests.Timeout(scheduler));
-                Assert.False(scheduler.IsClockRunning);
+            Assert.Equal((1, 0), (frame.Runs, frame.Presents));
+            Assert.True(scheduler.HasPendingFrame);
+            Assert.True(scheduler.IsPresentWaiting);
+            Assert.Equal(gpu, scheduler.WaitHandle);
+            Assert.Equal(500u, Win32FrameSchedulerTests.Timeout(scheduler));
+            Assert.False(scheduler.IsClockRunning);
 
-                scheduler.RunFrame();
-                Assert.Equal((1, 0), (frame.Runs, frame.Presents));
+            scheduler.RunFrame();
+            Assert.Equal((1, 0), (frame.Runs, frame.Presents));
 
-                _ = SetEvent(gpu);
-                scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
-                Assert.Equal((1, 1), (frame.Runs, frame.Presents));
-                Assert.False(scheduler.IsPresentWaiting);
-                Assert.True(scheduler.HasPendingFrame);
-                Assert.Equal((clock, Win32FrameScheduler.SwapChainWaitTimeoutMilliseconds), (scheduler.WaitHandle, Win32FrameSchedulerTests.Timeout(scheduler)));
-                Assert.Equal((1L, 0L), (scheduler.GpuWaits, scheduler.GpuWaitTimeouts));
-            }
-        );
+            _ = SetEvent(gpu);
+            scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+            Assert.Equal((1, 1), (frame.Runs, frame.Presents));
+            Assert.False(scheduler.IsPresentWaiting);
+            Assert.True(scheduler.HasPendingFrame);
+            Assert.Equal(
+                (clock, Win32FrameScheduler.SwapChainWaitTimeoutMilliseconds),
+                (scheduler.WaitHandle, Win32FrameSchedulerTests.Timeout(scheduler))
+            );
+            Assert.Equal((1L, 0L), (scheduler.GpuWaits, scheduler.GpuWaitTimeouts));
+        });
 
     /// <summary>
     /// A GPU event that is not set within 500 ms does not hold the frame longer: the loop's timeout presents it, and so does a run
@@ -109,28 +107,24 @@ public sealed unsafe class Win32FrameSchedulerPresentTests(UiThreadFixture ui)
     /// - The run at 499 ms presents nothing; the run at 501 ms presents the second frame, and counts the second timeout.
     /// </remarks>
     [Fact]
-    public void GpuEventNotSetIn500ms_PresentsOnTheTimeout() =>
-        Run(
-            gpuSet: false,
-            (scheduler, clock, gpu, frame) =>
-            {
-                scheduler.RequestFrame(frame.Run);
-                scheduler.RunFrame();
-                scheduler.RunFrame(WAIT.WAIT_TIMEOUT);
-                Assert.Equal((1, 1L), (frame.Presents, scheduler.GpuWaitTimeouts));
+    public void GpuEventNotSetIn500ms_PresentsOnTheTimeout() => Run(gpuSet: false, (scheduler, clock, gpu, frame) =>
+        {
+            scheduler.RequestFrame(frame.Run);
+            scheduler.RunFrame();
+            scheduler.RunFrame(WAIT.WAIT_TIMEOUT);
+            Assert.Equal((1, 1L), (frame.Presents, scheduler.GpuWaitTimeouts));
 
-                scheduler.RequestFrame(frame.Run);
-                scheduler.RunFrame();
-                long start = scheduler.Now();
-                scheduler.Now = () => start + (long)(499 * Tick);
-                scheduler.RunFrame();
-                Assert.Equal(1, frame.Presents);
+            scheduler.RequestFrame(frame.Run);
+            scheduler.RunFrame();
+            long start = scheduler.Now();
+            scheduler.Now = () => start + (long)(499 * Tick);
+            scheduler.RunFrame();
+            Assert.Equal(1, frame.Presents);
 
-                scheduler.Now = () => start + (long)(501 * Tick);
-                scheduler.RunFrame();
-                Assert.Equal((2, 2L), (frame.Presents, scheduler.GpuWaitTimeouts));
-            }
-        );
+            scheduler.Now = () => start + (long)(501 * Tick);
+            scheduler.RunFrame();
+            Assert.Equal((2, 2L), (frame.Presents, scheduler.GpuWaitTimeouts));
+        });
 
     /// <summary>
     /// A present that waited and did not show the frame (the window was occluded) does not count as a present: the next frame waits
@@ -147,23 +141,19 @@ public sealed unsafe class Win32FrameSchedulerPresentTests(UiThreadFixture ui)
     /// - The next frame waits on a handle other than the swap chain's object, with no timeout, and the timer runs.
     /// </remarks>
     [Fact]
-    public void WaitedPresentThatDidNotShow_NextFrameWaitsOnTheTimer() =>
-        Run(
-            gpuSet: false,
-            (scheduler, clock, gpu, frame) =>
-            {
-                frame.Shows = false;
-                frame.AsksNext = true;
-                scheduler.RequestFrame(frame.Run);
-                scheduler.RunFrame();
-                _ = SetEvent(gpu);
-                scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+    public void WaitedPresentThatDidNotShow_NextFrameWaitsOnTheTimer() => Run(gpuSet: false, (scheduler, clock, gpu, frame) =>
+        {
+            frame.Shows = false;
+            frame.AsksNext = true;
+            scheduler.RequestFrame(frame.Run);
+            scheduler.RunFrame();
+            _ = SetEvent(gpu);
+            scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
 
-                Assert.Equal(1, frame.Presents);
-                Assert.NotEqual(clock, scheduler.WaitHandle);
-                Assert.Equal((INFINITE, true), (Win32FrameSchedulerTests.Timeout(scheduler), scheduler.IsClockRunning));
-            }
-        );
+            Assert.Equal(1, frame.Presents);
+            Assert.NotEqual(clock, scheduler.WaitHandle);
+            Assert.Equal((INFINITE, true), (Win32FrameSchedulerTests.Timeout(scheduler), scheduler.IsClockRunning));
+        });
 
     /// <summary>
     /// The synchronous resize path drops a frame that waits for its present; inside it, a present waits for the GPU in place, for
@@ -184,36 +174,32 @@ public sealed unsafe class Win32FrameSchedulerPresentTests(UiThreadFixture ui)
     /// - In the second resize, the present runs at once, and its end says that no frame was given up.
     /// </remarks>
     [Fact]
-    public void Resize_DropsTheWaitingPresent_AndGivesUpAfter100ms() =>
-        Run(
-            gpuSet: false,
-            (scheduler, clock, gpu, frame) =>
-            {
-                frame.AsksNext = true;
-                scheduler.RequestFrame(frame.Run);
-                scheduler.RunFrame();
-                Assert.True(scheduler.IsPresentWaiting);
+    public void Resize_DropsTheWaitingPresent_AndGivesUpAfter100ms() => Run(gpuSet: false, (scheduler, clock, gpu, frame) =>
+        {
+            frame.AsksNext = true;
+            scheduler.RequestFrame(frame.Run);
+            scheduler.RunFrame();
+            Assert.True(scheduler.IsPresentWaiting);
 
-                long start = scheduler.Now();
-                scheduler.BeginResize();
-                Assert.False(scheduler.IsPresentWaiting);
-                Assert.Equal(clock, scheduler.WaitHandle);
+            long start = scheduler.Now();
+            scheduler.BeginResize();
+            Assert.False(scheduler.IsPresentWaiting);
+            Assert.Equal(clock, scheduler.WaitHandle);
 
-                int resizePresents = 0;
-                scheduler.Now = () => start + (long)(Win32FrameScheduler.ResizeWaitLimitMilliseconds * Tick);
-                scheduler.RequestPresent((nint)gpu, () => resizePresents++);
-                Assert.Equal(0, frame.Presents);
-                Assert.Equal(0, resizePresents);
-                Assert.True(scheduler.EndResize());
-                Assert.Equal(1L, scheduler.ResizeFramesDropped);
+            int resizePresents = 0;
+            scheduler.Now = () => start + (long)(Win32FrameScheduler.ResizeWaitLimitMilliseconds * Tick);
+            scheduler.RequestPresent((nint)gpu, () => resizePresents++);
+            Assert.Equal(0, frame.Presents);
+            Assert.Equal(0, resizePresents);
+            Assert.True(scheduler.EndResize());
+            Assert.Equal(1L, scheduler.ResizeFramesDropped);
 
-                scheduler.BeginResize();
-                _ = SetEvent(gpu);
-                scheduler.RequestPresent((nint)gpu, () => resizePresents++);
-                Assert.Equal(1, resizePresents);
-                Assert.False(scheduler.EndResize());
-            }
-        );
+            scheduler.BeginResize();
+            _ = SetEvent(gpu);
+            scheduler.RequestPresent((nint)gpu, () => resizePresents++);
+            Assert.Equal(1, resizePresents);
+            Assert.False(scheduler.EndResize());
+        });
 
     /// <summary>
     /// The frame after a present that waited for the GPU runs on its signal at once, where the same frame after a present that did
