@@ -35,11 +35,6 @@ internal sealed partial class WindowFrames
     private readonly NodeHandle _root;
     private readonly IRenderTarget _target;
     private readonly GlyphAtlas _atlas;
-
-    // The atlas's frame the window's lists were last built in, all of them, and the generation of the atlas when they were last drawn:
-    // another window's glyphs may have taken the room of theirs since (design §6.0.1, "フレームの番号").
-    private long _atlasFrame;
-    private long _atlasGeneration;
     private readonly IFrameScheduler _scheduler;
     private readonly Action _runFrame;
 
@@ -84,6 +79,12 @@ internal sealed partial class WindowFrames
     private DisplayList[] _drawn = new DisplayList[4];
     private float _scale = 1;
     private TextRenderingParameters _textRendering;
+
+    // The atlas's frame the window's lists were last built in, all of them, and the generation of the atlas when they were last drawn:
+    // another window's glyphs may have taken the room of theirs since (design §6.0.1, "フレームの番号").
+    private long _atlasFrame;
+    private long _atlasGeneration;
+
     private bool _resizing;
 
     // The color the text of the popups' roots starts from: the theme's (WindowSurface.SetForeground), black until it is told.
