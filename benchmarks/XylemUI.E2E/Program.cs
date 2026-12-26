@@ -69,6 +69,8 @@
 //   text-style [passes]        no window: a size, then a weight, set on the root column of resize-text's 10,000 text leaves,
 //                              against the same value set on each leaf: the setters' time, the layout pass after them, the
 //                              leaves marked and resolved, and the setters' bytes (row TS1, TextStyleCost.cs)
+//   font-picks [rows] [passes] [--ask]  no window: a layout pass over N rows (500) of new texts of mixed scripts, with the fonts
+//                              DirectWrite picked remembered, or asked for each time (Issue #1968, FontPicksCost.cs)
 //   text-style-buttons [buttons] [passes]  no window: the three setters Fluent.Button's effect writes on N centering rows (1,000
 //                              by default), with the values they hold and with others: their time, the leaves resolved (three
 //                              walks a button) and marked, and the layout pass after a change of the typography (row TS1)
@@ -602,6 +604,7 @@ return SceneErrors.Finish(
         "resize-text" => CoreCosts.ResizeText(Number(1, 51)),
         "resize-long-text" => CoreCosts.ResizeLongText(Number(1, 10_000), Number(2, 51)),
         "text-style" => TextStyleCost.Run(Number(1, 21)),
+        "font-picks" => FontPicksCost.Run(Number(1, 500), Number(2, 51), args.Contains("--ask")),
         "text-align" => TextAlignCost.Run(args.Length > 1 ? args[1] : null),
         "text-trim" => TextTrimCost.Run(args.Length > 1 ? args[1] : null),
         "text-style-buttons" => TextStyleCost.Buttons(Number(1, 1_000), Number(2, 21)),
