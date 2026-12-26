@@ -1384,7 +1384,7 @@ public interface IClipboard
 }
 ```
 
-HTML と画像を読むメンバーと、HTML を書くメンバーは、書式のある文字を編集する欄（行 RT1、§13.1「書式のある文字を編集する欄」）のために足す。画像を書くメンバーと、アプリに渡す鍵 `Clipboard.Current` は、行 PL4 で足す。
+HTML と画像を読むメンバーと、HTML を書くメンバーは、書式のある文字を編集する欄（行 RT1、§13.1「書式のある文字を編集する欄」）のために足した（Issue #2090）。画像を書くメンバーと、アプリに渡す鍵 `Clipboard.Current` は、行 PL4 で足す。
 
 - 欄と `SelectionArea` も、行 PL4 で `Clipboard.Current` から引く（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)）。作る時に 1 回引いて持つ。鍵の無い木（窓の核を通さないテスト）では、今と同じく何もしない。アプリが木の一部に偽物を置くと、その中の欄も偽物を使う。`UiTree` の内部の口 `Clipboard` は消す。`HyperlinkButton` が `Launcher.Current` を引くのと同じ形で、道が 1 本になる
 
