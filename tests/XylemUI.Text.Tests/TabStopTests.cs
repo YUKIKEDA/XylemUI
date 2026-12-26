@@ -163,6 +163,34 @@ public sealed class TabStopTests : IDisposable
     }
 
     /// <summary>
+    /// A combining mark that HarfBuzz merges into a tab's cluster takes the tab to its stop once: the cluster's first glyph takes the
+    /// stop, the mark's none, and the content width agrees with the laid line.
+    /// </summary>
+    /// <remarks>
+    /// Steps:
+    /// - Lay out "a\t\u0301b" at the interval 400; read the content widths.
+    ///
+    /// Expected:
+    /// - The tab's cluster has two glyphs, 400 less a's advance and 0 wide; "b" starts at 400; the most content width is the line's
+    ///   width, 400 plus b's advance.
+    /// </remarks>
+    [Fact]
+    public void Lay_MarkMergedIntoATab_GoesToTheStopOnce()
+    {
+        float a = Advance("a");
+        float b = Advance("b");
+        Lay("a\t\u0301b", 400, float.PositiveInfinity);
+
+        float[] tab = [.. _laid.Glyphs.ToArray().Where(static g => g.Cluster == 1).Select(static g => g.Advance)];
+        Assert.Equal(2, tab.Length);
+        Assert.Equal(400 - a, tab[0], 3);
+        Assert.Equal(0, tab[1], 3);
+        Assert.Equal(400, StartOf(3), 3);
+        Assert.Equal(400 + b, _laid.Lines[0].Width, 3);
+        Assert.Equal(400 + b, _shaped.IntrinsicWidths(_shaper).Max, 3);
+    }
+
+    /// <summary>
     /// A justified line widens only the gaps after its last tab, so that the column the tab lines up stays.
     /// </summary>
     /// <remarks>

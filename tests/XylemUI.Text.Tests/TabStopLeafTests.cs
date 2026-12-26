@@ -60,14 +60,16 @@ public sealed class TabStopLeafTests(UiThreadFixture ui) : IDisposable
     /// <remarks>
     /// Preconditions:
     /// - End: "n\tnnnnnnnnnn" 100 wide. Middle: 25 "n" and "\tn", 220 wide: the room of 206 keeps 16 "n" (136.64) before the
-    ///   ellipsis and "\tn" after it, whose width from the part's start (64.54) fits the 69 left.
+    ///   ellipsis, which ends at 150.64, and 69.36 after it. Counted from the part's start, "nn\tn" would fit it (its tab to 56,
+    ///   64.54 in all); counted from the line's start, its "nn" ends at 167.72, less than half a space before 168, and its tab goes
+    ///   to 224, past the line.
     ///
     /// Steps:
     /// - Lay each out.
     ///
     /// Expected:
-    /// - End: the second "n" starts at 56, and the line ends with the ellipsis. Middle: the text hidden ends at the tab, and the last
-    ///   "n" starts at 168, the stop after the 150.64 of the part before and the ellipsis.
+    /// - End: the second "n" starts at 56, and the line ends with the ellipsis. Middle: the text hidden ends at 24, so "n\tn" is
+    ///   after the ellipsis, and its last "n" starts at 168, the stop after the 159.18 its first "n" ends at.
     /// </remarks>
     [Fact]
     public void Trimmed_KeepsTheStopsOfTheLine() =>
@@ -90,11 +92,43 @@ public sealed class TabStopLeafTests(UiThreadFixture ui) : IDisposable
             Assert.True(endLeaf.Shaped!.Result!.IsEllipsis(layout.Glyphs[layout.Glyphs.Length - 1]));
 
             TextLeaf middleLeaf = scene.Leaf(middle);
-            Assert.Equal(25, Committed(middleLeaf).Trim.HiddenEnd);
+            Assert.Equal(24, Committed(middleLeaf).Trim.HiddenEnd);
             Assert.Equal(3 * Stop, StartOf(middleLeaf, 26), 3);
         });
 
     private static LineBreakEntry Committed(TextLeaf leaf) => leaf.LineBreaks![leaf.LineBreaks.Committed];
+
+    /// <summary>
+    /// The caret takes a tab's room as one character: it stands before the tab at the room's start and after it at the stop, and a
+    /// press in the left half of the room puts it before the tab, in the right half after.
+    /// </summary>
+    /// <remarks>
+    /// Steps:
+    /// - Mount "n\tn" and lay out; read the caret of 1 and 2; hit-test the first line half a pixel left and right of the room's
+    ///   middle.
+    ///
+    /// Expected:
+    /// - The caret of 1 is at n's advance, the caret of 2 at 56. Left of the middle the hit is 1, right of it 2.
+    /// </remarks>
+    [Fact]
+    public void Caret_TakesTheTabsRoomByHalves() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            Element text = default;
+            scene.Mount(() => text = Elements.Text("n\tn"));
+            scene.Draw();
+            TextLeaf leaf = scene.Leaf(text);
+
+            float before = TextCaret.CaretGeometry(leaf, 1, Affinity.Downstream).Rect.X;
+            float after = TextCaret.CaretGeometry(leaf, 2, Affinity.Downstream).Rect.X;
+            float middle = (before + after) / 2;
+
+            Assert.Equal(StartOf(leaf, 1), before, 3);
+            Assert.Equal(Stop, after, 3);
+            Assert.Equal(1, TextCaret.HitTestText(leaf, 0, middle - 0.5f).TextOffset);
+            Assert.Equal(2, TextCaret.HitTestText(leaf, 0, middle + 0.5f).TextOffset);
+        });
 
     // Where the glyph of a cluster starts on the committed first line, from its start.
     private static float StartOf(TextLeaf leaf, int cluster)

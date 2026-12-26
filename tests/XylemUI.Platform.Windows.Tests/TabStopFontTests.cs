@@ -34,7 +34,7 @@ public sealed class TabStopFontTests(UiThreadFixture ui)
             var tree = new UiTree(context);
             NodeHandle root = tree.CreateNode(new LayoutStyle { Algorithm = LayoutAlgorithm.Flex.Column });
             var request = new FontRequest("Segoe UI", FontWeight.Normal, FontSlant.Normal, FontStretch.Normal);
-            NodeHandle leaf = tree.CreateTextNode(new LayoutStyle(), new TextStyle(request, 14, English, null), TextStyleFields.None);
+            NodeHandle leaf = tree.CreateTextNode(new LayoutStyle(), new TextStyle(request, 14, English, float.NaN), TextStyleFields.None);
             tree.AppendChild(root, leaf);
 
             tree.SetText(leaf, "Name\tValue\nWidth\tHeight");

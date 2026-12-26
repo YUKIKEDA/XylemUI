@@ -65,6 +65,10 @@ internal sealed partial class ShapingResult
     private bool _lineTabs;
     private float _lineOrigin;
 
+    // The tab whose stop the line took last: a mark that HarfBuzz merges into a tab's cluster is a second glyph of it, which takes
+    // no advance (Hidden), and the tab goes to its stop once.
+    private int _lineTab;
+
     // The runs of the ellipses after the text's runs (design §4.13, "The ellipsis"): a run of a font and a style the lines of a
     // trimmed text draw U+2026 in, which no character of the text has. Shaping the text again forgets them.
     private int _ellipsisRunCount;
@@ -537,6 +541,7 @@ internal sealed partial class ShapingResult
         tailStart = Math.Max(tailStart, headEnd);
         int trimmed = TrimEnd(line.Start, line.End);
         _lineTabs = HasTab(line.Start, line.End);
+        _lineTab = -1;
         float width = 0;
         float withSpaces = 0;
 
@@ -655,8 +660,9 @@ internal sealed partial class ShapingResult
     // A glyph of the line, `withSpaces` from the line's start; a tab is taken to its stop from there.
     private void Append(LaidGlyph glyph, LineLayoutResult? result, int trimmed, ref float width, ref float withSpaces)
     {
-        if (_lineTabs && _text[glyph.Cluster] == '\t')
+        if (_lineTabs && _text[glyph.Cluster] == '\t' && glyph.Cluster != _lineTab)
         {
+            _lineTab = glyph.Cluster;
             glyph = glyph with { Advance = TabAdvance(_lineOrigin + withSpaces, glyph.Advance) };
         }
 
