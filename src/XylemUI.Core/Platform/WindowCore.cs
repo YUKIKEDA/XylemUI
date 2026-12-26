@@ -183,6 +183,10 @@ internal sealed class WindowCore : IDisposable
         Color clear = window.UsesMica ? default : background;
         Frames = new WindowFrames(Tree, RootNode, window.Target, atlas, scheduler, clear, window.TextRendering, time);
         Input = new WindowInput(Tree, Frames, window.Pointer);
+
+        // Until the window closes, a change of the OS's fonts builds its lists again, and waits for its frame before the fonts the
+        // change retired are closed (design §4.5, "退いたフォント").
+        Tree.Text?.FontChanges.Attach(Frames);
         _scheduler = scheduler;
 
         // The values now: a window shown, minimized, or activated before there were frames and input told nobody, and its later
@@ -469,6 +473,12 @@ internal sealed class WindowCore : IDisposable
         Tree.FrameNeeded = null;
         Input?.StopTimers();
 
+        // A window that closed is not waited for: its lists are never drawn again (design §4.5, "退いたフォント").
+        if (Frames is not null)
+        {
+            Tree.Text?.FontChanges.Detach(Frames);
+        }
+
         // The settings are the app's and outlive the window: a change after it closed reaches no tree of it.
         _settings.Changed -= _onSettingsChanged;
 
@@ -555,6 +565,54 @@ internal sealed class WindowCore : IDisposable
     /// the rebuild ends. A hidden window runs none, and its lists make their rows with new signals when it shows.
     /// </summary>
     internal void LayOutRebuiltRoot() => Frames.RunFrame();
+
+    /// <summary>
+    /// Reads, before a rebuild, what the rebuilt root takes back at the same places (design §2.13, "フォーカス、キャレット、スクロール"):
+    /// the focus, the scroll positions, and the nodes' own state. A press that goes on is cancelled first: its node goes with the old
+    /// root.
+    /// </summary>
+    /// <returns>The values with their places; none for a window with no root.</returns>
+    internal HotReloadPlaces.Saved SavePlaces()
+    {
+        NodeHandle content = Tree.Nodes.GetRef(RootNode).FirstChild;
+        if (_disposed || content.IsNone)
+        {
+            return new HotReloadPlaces.Saved();
+        }
+
+        Input.CancelPresses();
+        return HotReloadPlaces.Save(Tree, content);
+    }
+
+    /// <summary>
+    /// Puts back, after a rebuild's layout, what <see cref="SavePlaces"/> read, runs the frame that shows it, and tests the pointers
+    /// again where they last were, so that the hovered state comes back without a move.
+    /// </summary>
+    /// <param name="saved">What <see cref="SavePlaces"/> read.</param>
+    internal void RestorePlaces(HotReloadPlaces.Saved saved)
+    {
+        UiTree? previous = UiTree.Current;
+        UiTree.Current = Tree;
+        try
+        {
+            // The scroll first, and a frame that makes the rows of a virtualized list there; then the focus and the caret, which may
+            // be in such a row.
+            ReactiveRuntime.Batch(() => HotReloadPlaces.RestoreScrolls(Tree, Tree.Nodes.GetRef(RootNode).FirstChild, saved));
+            Frames.RunFrame();
+            ReactiveRuntime.Batch(() => HotReloadPlaces.RestoreFocusAndStates(Tree, Tree.Nodes.GetRef(RootNode).FirstChild, saved));
+
+            // The frame in which the focus and the caret bring their nodes into view; then the positions as they were.
+            Frames.RunFrame();
+            ReactiveRuntime.Batch(() => HotReloadPlaces.RestoreScrolls(Tree, Tree.Nodes.GetRef(RootNode).FirstChild, saved));
+        }
+        finally
+        {
+            UiTree.Current = previous;
+        }
+
+        Frames.RunFrame();
+        Input.Rehit();
+    }
 
     // Makes the root scope: the root function inside the wrapper, the launcher, the file dialogs, the surface, the controls, the
     // appearance, and the locale; returns the node the root returned. A rebuild after a hot reload makes the same, so the rebuilt

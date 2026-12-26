@@ -84,6 +84,7 @@ public sealed unsafe partial class Win32Window
             return false;
         }
 
+        bool timed = UiWork.Begin(WorkKind.Key);
         try
         {
             nint id = GetWindowLongPtrW(message->hwnd, GWLP.GWLP_USERDATA);
@@ -103,6 +104,13 @@ public sealed unsafe partial class Win32Window
         catch (Exception exception)
         {
             ErrorReporting.Report(exception, ExceptionSource.Window);
+        }
+        finally
+        {
+            if (timed)
+            {
+                UiWork.End();
+            }
         }
 
         return false;
