@@ -18,6 +18,11 @@ internal sealed partial class UiTree
 
     // The columns of the tables whose cells are in the tree (VirtualColumns), in the order they came.
     private readonly List<VirtualColumns> _columns = [];
+
+    // The strips of spans in the tree (design §3.4, "列をまたぐ項目"), whose places in their lists are written after each layout, and
+    // those that keep an item outside their range.
+    private readonly List<SpansHost> _spans = [];
+    private readonly List<SpansHost> _keepingSpans = [];
     private List<LayoutRequest> _layoutRoots = [];
     private List<LayoutRequest> _layoutRootsSpare = [];
     private List<NodeHandle> _paintUpdates = [];
@@ -1229,7 +1234,14 @@ internal sealed partial class UiTree
     /// </summary>
     internal void PublishLayoutValues()
     {
-        if (_scrollStates.Count == 0 && _layoutSizeStates.Count == 0 && _columns.Count == 0 && Surfaces.Count == 0 && !TrimmedToPublish)
+        if (
+            _scrollStates.Count == 0
+            && _layoutSizeStates.Count == 0
+            && _columns.Count == 0
+            && _spans.Count == 0
+            && Surfaces.Count == 0
+            && !TrimmedToPublish
+        )
         {
             return;
         }
@@ -1287,6 +1299,12 @@ internal sealed partial class UiTree
                 columns.PublishRowsStart();
                 columns.PublishMeasured();
             }
+
+            // Where each strip of spans is in its list's content, from which it finds the items to make (design §3.4, "列をまたぐ項目").
+            foreach (SpansHost spans in _spans)
+            {
+                spans.PublishPlace();
+            }
         }
         finally
         {
@@ -1336,6 +1354,64 @@ internal sealed partial class UiTree
     /// </summary>
     /// <param name="columns">The columns.</param>
     internal void RemoveColumns(VirtualColumns columns) => _ = _columns.Remove(columns);
+
+    /// <summary>
+    /// Takes in a strip of spans, whose place in its list is written after each layout.
+    /// </summary>
+    /// <param name="spans">The strip's items.</param>
+    internal void AddSpans(SpansHost spans) => _spans.Add(spans);
+
+    /// <summary>
+    /// Lets go of a strip of spans whose scope ended.
+    /// </summary>
+    /// <param name="spans">The strip's items.</param>
+    internal void RemoveSpans(SpansHost spans)
+    {
+        _ = _spans.Remove(spans);
+        _ = _keepingSpans.Remove(spans);
+    }
+
+    /// <summary>
+    /// Notes whether a strip of spans keeps an item outside its range, which the materialization stage of each frame then looks at.
+    /// </summary>
+    /// <param name="spans">The strip's items.</param>
+    /// <param name="keeps">Whether it keeps one.</param>
+    internal void KeepsSpans(SpansHost spans, bool keeps)
+    {
+        if (keeps)
+        {
+            _keepingSpans.Add(spans);
+        }
+        else
+        {
+            _ = _keepingSpans.Remove(spans);
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the number of children marked to stay at the visible start of their span (<see
+    /// cref="ElementExtensions.PinToSpanStart"/>): the strips look for them after a scroll only while there is one.
+    /// </summary>
+    internal int SpanPins { get; set; }
+
+    /// <summary>
+    /// Marks a child of a strip's item to stay at the visible start of its span (<see cref="ElementExtensions.PinToSpanStart"/>), and
+    /// counts it.
+    /// </summary>
+    /// <param name="node">The child.</param>
+    /// <returns>Whether the node had no mark before.</returns>
+    internal bool PinToSpanStart(NodeHandle node)
+    {
+        NodeVisual visual = VisualOf(node);
+        if (visual.Pin is not null)
+        {
+            return false;
+        }
+
+        visual.Pin = new SpanPin();
+        SpanPins++;
+        return true;
+    }
 
     // The positions of the snapping containers whose viewport the layout changed, kept on their pages.
     private void KeepSnappedPages()
@@ -1563,7 +1639,8 @@ internal sealed partial class UiTree
     /// start (<see cref="IVirtualHost.StuckShift"/>) is moved along the list's axis; a pinned child of a scroll container
     /// (<see cref="LayoutStyle.Pinned"/>) by the container's scroll position, which cancels the translation of the container's
     /// children; a frozen column's cell of a row (<see cref="VirtualColumns.FrozenCount"/>) across by the list's position across, which
-    /// keeps it at the viewport's start; any other node is not.
+    /// keeps it at the viewport's start; a child of a strip's item marked to stay at the visible start of its span (<see
+    /// cref="ElementExtensions.PinToSpanStart"/>) across, by <see cref="SpansHost.PinShiftOf"/>; any other node is not.
     /// </summary>
     /// <param name="node">A live node.</param>
     /// <returns>The distance, in logical pixels.</returns>
@@ -1579,6 +1656,11 @@ internal sealed partial class UiTree
         if (!parent.IsNone && Nodes.GetRef(parent).Layout.Style.Algorithm is LayoutAlgorithm.Cells { Host: { FrozenCells: > 0 } cells })
         {
             return new Vector2(cells.ShiftOf(node), 0);
+        }
+
+        if (n.Visual?.Pin is not null)
+        {
+            return new Vector2(SpansHost.PinShiftOf(this, node), 0);
         }
 
         if (parent.IsNone || VirtualHostOf(parent) is not { StickyCount: > 0 } host)
@@ -1634,7 +1716,7 @@ internal sealed partial class UiTree
     {
         // A table's rows let go of the cells kept outside the columns' range that nothing holds any longer, before the lists' rows
         // are made or taken out (design §3.4, "2 軸の仮想化の残り"): the focus or a KeepAlive signal changes with no layout.
-        if (round == 0 && _columns.Count > 0)
+        if (round == 0 && (_columns.Count > 0 || _keepingSpans.Count > 0))
         {
             LetGoOfCells();
         }
@@ -1684,6 +1766,11 @@ internal sealed partial class UiTree
             {
                 columns.LetGoOfCells();
             }
+
+            for (int i = _keepingSpans.Count - 1; i >= 0; i--)
+            {
+                _keepingSpans[i].LetGoOfItems();
+            }
         }
         finally
         {
@@ -1715,6 +1802,19 @@ internal sealed partial class UiTree
     /// <param name="node">The node.</param>
     /// <returns>Whether it is kept.</returns>
     internal bool KeepsAlive(NodeHandle node) => _keepAlive.Count > 0 && _keepAlive.TryGetValue(node, out bool keep) && keep;
+
+    /// <summary>
+    /// Returns whether a table's cell or a strip's item outside its range stays (design §3.4, "2 軸の仮想化の残り"): while it holds the
+    /// focus, the pointer's capture, or a drag's source, or while its KeepAlive signal is true, a list's rule for its rows
+    /// (VirtualBlock.Held, design §3.4, "範囲の外へ出た行").
+    /// </summary>
+    /// <param name="node">The cell's or the item's node.</param>
+    /// <returns>Whether it stays.</returns>
+    internal bool HoldsKept(NodeHandle node)
+    {
+        NodeHandle focused = Focus.Focused;
+        return (Nodes.IsAlive(focused) && IsInSubtree(focused, node)) || HoldsPointer?.Invoke(node) == true || KeepsAlive(node);
+    }
 
     /// <summary>
     /// Creates a node that is not in the tree yet. It needs a layout. A leaf with content has <paramref name="measure"/>, and
@@ -3254,6 +3354,12 @@ internal sealed partial class UiTree
     /// </summary>
     internal void NotePointerLetGo()
     {
+        if (_keepingSpans.Count > 0)
+        {
+            NoteWork();
+            return;
+        }
+
         foreach (VirtualColumns columns in _columns)
         {
             if (columns.KeepsCells)

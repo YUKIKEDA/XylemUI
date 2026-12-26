@@ -97,6 +97,13 @@ internal sealed class NodeVisual
     public NodeDrawnSize? DrawnSize { get; internal set; }
 
     /// <summary>
+    /// Gets or sets the mark of a child of a strip's item that stays at the visible start of its span (<see
+    /// cref="ElementExtensions.PinToSpanStart"/>, design §3.4, "項目の中の子を、見えている始まりの端に留める"); <see langword="null"/>
+    /// for none. The draw stage, the hit test, and the accessibility tree move the node across by <see cref="SpansHost.PinShiftOf"/>.
+    /// </summary>
+    public SpanPin? Pin { get; internal set; }
+
+    /// <summary>
     /// Gets or sets the looks of the node's pseudo-states; <see langword="null"/> for none.
     /// </summary>
     public PseudoStyles? States { get; internal set; }
@@ -155,6 +162,18 @@ internal sealed class NodeClipOut(Rect box, CornerRadii radii)
     /// Gets the radius of each corner.
     /// </summary>
     public CornerRadii Radii { get; } = radii;
+}
+
+/// <summary>
+/// The mark of a child of a strip's item that stays at the visible start of its span (<see cref="ElementExtensions.PinToSpanStart"/>),
+/// with the shift its node of the accessibility tree took last, so that a scroll that leaves the shift marks nothing.
+/// </summary>
+internal sealed class SpanPin
+{
+    /// <summary>
+    /// Gets or sets the shift the node's box for assistive technology was last marked for.
+    /// </summary>
+    public float Marked { get; set; }
 }
 
 /// <summary>
