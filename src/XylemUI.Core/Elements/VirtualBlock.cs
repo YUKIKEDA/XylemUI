@@ -724,6 +724,9 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     }
 
     /// <inheritdoc/>
+    public bool PositionIsValue => false;
+
+    /// <inheritdoc/>
     public bool RevealRow(NodeHandle row)
     {
         if (!_rowOf.TryGetValue(row, out Row? r))

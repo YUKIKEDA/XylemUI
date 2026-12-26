@@ -20,4 +20,10 @@ internal interface ISubtreePictures
     /// </summary>
     /// <param name="frames">The window's frames.</param>
     void DrawLive(WindowFrames frames);
+
+    /// <summary>
+    /// Lets every picture go, as the GPU device that held them was lost and made again (design §5.0.2, "木の絵"): each is drawn again
+    /// as when the pictures were first made, and until then shows as one not drawn yet.
+    /// </summary>
+    void PicturesLost();
 }

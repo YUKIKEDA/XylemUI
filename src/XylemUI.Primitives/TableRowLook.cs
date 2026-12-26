@@ -11,7 +11,16 @@ namespace XylemUI.Primitives;
 /// <param name="Item">The item, written again when the item of the row's key changes.</param>
 /// <param name="IsSelected">Whether the row's item is selected.</param>
 /// <param name="Cells">The row of the cells of the columns' range, which the row holds.</param>
-public readonly record struct TableRowLook<T>(IReadOnlySignal<T> Item, IReadOnlySignal<bool> IsSelected, Element Cells)
+/// <param name="MeetsBottom">Whether the row's end meets the bottom of the rows' box: of the rows, the one whose end is nearest the
+/// box's bottom, within half a pixel (a pixel at the end of the scroll); false for every row while the box keeps room for its scroll
+/// bar below. A look that frames the table leaves out the row's line below while it is true (design §13.1, "表と列のあるツリーの値").
+/// When the row changes, only the row that left and the row that came are told.</param>
+public readonly record struct TableRowLook<T>(
+    IReadOnlySignal<T> Item,
+    IReadOnlySignal<bool> IsSelected,
+    Element Cells,
+    IReadOnlySignal<bool> MeetsBottom
+)
 {
     /// <summary>
     /// Gets the row's index among the rows, from 0, as a signal the table sets when the index changes (an item inserted or removed
