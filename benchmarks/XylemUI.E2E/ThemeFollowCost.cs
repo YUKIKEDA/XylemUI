@@ -870,6 +870,8 @@ internal static class ThemeFollowCost
 
         public void SetEnabled(bool enabled) { }
 
+        public bool HearsAnnouncements => false;
+
         public void Announce(string message, AnnouncePriority priority) { }
 
         public void RequestClose() { }

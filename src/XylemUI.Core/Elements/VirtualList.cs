@@ -52,12 +52,25 @@ public sealed record VirtualOptions
 
     /// <summary>
     /// Gets a value indicating whether the list follows its end (design §3.4, "下にそろえる一覧"): while it is at the end, it stays there
-    /// when an item comes, when the last row grows, and when the box changes its size. The least scroll up stops it, and a scroll
+    /// when an item comes, when the last row grows, and when the box changes its size. Assistive technology reads each item that comes
+    /// after the last one, once: its row's name, or for an item with no row the name <see cref="AccessibleItem"/> gives. It does not
+    /// read what comes while the window is hidden or minimized. The rows are
+    /// then no live regions unless they say so (<see cref="AccessibilityInfo.Live"/>). The least scroll up stops it, and a scroll
     /// back to within 1 logical pixel of the end makes it follow again; so does <see cref="VirtualListState.ScrollToEnd"/>. While it
     /// is stopped, the rows that show stay where they are, whatever comes over or under them. Only a list of rows that go down takes
     /// it, with neither <see cref="Loop"/> nor <see cref="Tiles"/>.
     /// </summary>
     public bool FollowEnd { get; init; }
+
+    /// <summary>
+    /// Gets the function that tells whether an item is still being written, as an answer that streams in; with
+    /// <see langword="null"/>, the default, none is. A list with <see cref="FollowEnd"/> has assistive technology read each item that
+    /// comes after the last one, once (design §3.4, "下にそろえる一覧"); it reads an item this function returns <see langword="true"/>
+    /// for when the function returns <see langword="false"/>, and the items after it do not wait for it. The function takes the item's
+    /// index and is called for the items that wait only, in an effect: read a signal in it, so that the list learns of the change. Only
+    /// a list of rows that go down takes it, with neither <see cref="Loop"/> nor <see cref="Tiles"/>.
+    /// </summary>
+    public Func<int, bool>? Growing { get; init; }
 
     /// <summary>
     /// Gets the axis the list virtualizes in a box that scrolls along both axes (design §3.4, "行 B4 で広げること"): the rows go along

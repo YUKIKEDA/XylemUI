@@ -312,6 +312,9 @@ internal sealed partial class UiTree
     private IReadOnlySignal<Locale>? _lastLocale;
     private LocaleText _lastLanguage;
 
+    // The virtualized lists with new items for assistive technology to read after the next layout (NoteUnread); made with the first.
+    private List<IVirtualHost>? _unread;
+
     /// <summary>
     /// Gets or sets the scope the effects that shape the text of the default language again are made in: the window's root
     /// scope (<see cref="WindowLocale.Provide"/>); none for a tree with no window, where they are made in the scope of the text.
@@ -397,6 +400,42 @@ internal sealed partial class UiTree
     /// <param name="node">The node.</param>
     /// <returns>The text; empty for a node with none.</returns>
     internal string AccessibleTextOf(NodeHandle node) => (_a11y.Tree ?? new AccessibilityTree(this)).TextOf(node);
+
+    /// <summary>
+    /// Returns the name a node has in the accessibility tree, without making the tree for it: the name its information gives, or its
+    /// text (<see cref="AccessibleTextOf"/>).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The name; empty for a node with none.</returns>
+    internal string AccessibleNameOf(NodeHandle node) => (_a11y.Tree ?? new AccessibilityTree(this)).NameIn(node);
+
+    /// <summary>
+    /// Notes a virtualized list whose new items assistive technology is to read after the next frame's layout
+    /// (<see cref="IVirtualHost.ReadNewItems"/>), and asks for that frame.
+    /// </summary>
+    /// <param name="list">The list.</param>
+    internal void NoteUnread(IVirtualHost list)
+    {
+        if (!(_unread ??= []).Contains(list))
+        {
+            _unread.Add(list);
+        }
+
+        NoteWork();
+    }
+
+    /// <summary>
+    /// Has the lists noted read their new items. Those noted while it runs wait for the next frame.
+    /// </summary>
+    internal void ReadNewItems()
+    {
+        for (int count = _unread?.Count ?? 0; count > 0; count--)
+        {
+            IVirtualHost list = _unread![0];
+            _unread.RemoveAt(0);
+            list.ReadNewItems();
+        }
+    }
 
     /// <summary>
     /// Runs the accessibility stage of a frame (<see cref="AccessibilityTree.Update"/>) when the tree is made; a window nobody reads

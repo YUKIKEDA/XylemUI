@@ -473,6 +473,9 @@ internal sealed partial class WindowFrames
         // The accessibility tree, once made, takes this frame's changes after the layout and the popups' frames (design §2.10).
         SkipToMark();
         _tree.UpdateAccessibility();
+
+        // Then the items that came to the end of a virtualized list are read: their rows have their names (design §3.4, "下にそろえる一覧").
+        _tree.ReadNewItems();
         Mark(FrameStage.Accessibility);
 
         // The pictures copied since the start of the frame: what a frame callback drew may be shown in its own frame (design §5.0.5).

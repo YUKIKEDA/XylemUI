@@ -370,6 +370,12 @@ internal sealed class LoopBlock : IVirtualHost
     public void TakeBack(object? left) { }
 
     /// <inheritdoc/>
+    public bool ReadsNewItems => false;
+
+    /// <inheritdoc/>
+    public void ReadNewItems() { }
+
+    /// <inheritdoc/>
     public bool EntersAtEnd => false;
 
     /// <inheritdoc/>

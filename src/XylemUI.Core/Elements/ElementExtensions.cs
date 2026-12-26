@@ -2292,7 +2292,7 @@ public static partial class ElementExtensions
             throw new ArgumentException("A virtualized list whose rows loop has no StickyParent or AccessibleParent.", nameof(options));
         }
 
-        if (options.BottomAligned || options.FollowEnd)
+        if (options.BottomAligned || options.FollowEnd || options.Growing is not null)
         {
             CheckEnd(options, alongX);
         }
@@ -2344,7 +2344,10 @@ public static partial class ElementExtensions
             : null;
         if (other is not null)
         {
-            string given = options.BottomAligned ? nameof(VirtualOptions.BottomAligned) : nameof(VirtualOptions.FollowEnd);
+            string given =
+                options.BottomAligned ? nameof(VirtualOptions.BottomAligned)
+                : options.FollowEnd ? nameof(VirtualOptions.FollowEnd)
+                : nameof(VirtualOptions.Growing);
             throw new ArgumentException(
                 $"VirtualOptions.{given} is for a list of rows that go down; it does not go with VirtualOptions.{other}"
                     + (alongX && other == nameof(VirtualOptions.Axis) ? " along the horizontal axis." : "."),

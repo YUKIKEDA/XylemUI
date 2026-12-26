@@ -143,6 +143,12 @@ internal interface IPlatformWindow : IDisposable
     void SetEnabled(bool enabled);
 
     /// <summary>
+    /// Gets a value indicating whether <see cref="Announce"/> does anything now: a message that has to be put together first is not
+    /// when nothing listens.
+    /// </summary>
+    bool HearsAnnouncements { get; }
+
+    /// <summary>
     /// Has assistive technology read a message, when any listens (design §4.4.1, "命令で読ませる口"). The core calls it for a window
     /// that is open, in front or not.
     /// </summary>
