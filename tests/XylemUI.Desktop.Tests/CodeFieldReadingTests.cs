@@ -85,11 +85,12 @@ public sealed class CodeFieldReadingTests
     /// - A code field over the number of lines given, the caret in the middle one; the tree made.
     ///
     /// Steps:
-    /// - Move the caret right; type "x" three times; settle after each and count.
+    /// - Move the caret right; type "x" four times; settle after each and count.
     ///
     /// Expected:
     /// - The caret sends the field's node and builds nothing. Each character writes its line's run twice, once for the text and once for
-    ///   the places, and sends the run, the field, and the box of the runs, as its line is now the widest.
+    ///   the places, and sends the run, the field, and the box of the runs, as its line is now the widest. The first one after the lines
+    ///   given moved sends no more, but may pass the runs between the place of that move and its own, whose offsets it settles.
     /// </remarks>
     /// <param name="lines">The number of lines.</param>
     /// <returns>A task that completes when the test ends.</returns>
@@ -112,13 +113,14 @@ public sealed class CodeFieldReadingTests
         _ = app.PumpAndSettle();
         Assert.Equal((0, 0, 0, 1, 0), (runs.Touched - touched, runs.Builds - builds, counts.Added, counts.Updated, counts.Removed));
 
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < 4; i++)
         {
             counts.Clear();
             touched = runs.Touched;
             _ = app.Keyboard.Type("x");
             _ = app.PumpAndSettle();
-            Assert.Equal((2, 0, 3, 0), (runs.Touched - touched, counts.Added, counts.Updated, counts.Removed));
+            Assert.Equal((0, 3, 0), (counts.Added, counts.Updated, counts.Removed));
+            Assert.InRange(runs.Touched - touched, 2, i == 0 ? 2 + runs.Count : 2);
         }
     }
 
@@ -224,8 +226,8 @@ public sealed class CodeFieldReadingTests
         AccessibilityTextRuns runs = node.TextRuns!;
         AccessibilityNodeId caret = runs.Nodes[3].Id;
 
-        app.Mouse.Move(100, 100);
-        app.Mouse.Wheel(new System.Numerics.Vector2(0, 40_000 * LineHeight));
+        app.Pointer.Move(100, 100);
+        app.Pointer.Wheel(new System.Numerics.Vector2(0, 40_000 * LineHeight));
         _ = app.PumpAndSettle();
 
         Assert.Equal(
@@ -245,7 +247,8 @@ public sealed class CodeFieldReadingTests
                 Assert.Equal((line * LineHeight, line * LineHeight), (runs.Builder[i].Bounds.Y, runs.Nodes[i].Bounds.Y));
                 if (runs.Builder[i].Placed && client.BoundsOf(buffer.LineStart(line), buffer.LineStart(line) + 1, out Rect drawn))
                 {
-                    Assert.Equal(drawn.Y, runs.Container.Bounds.Y + runs.Nodes[i].Bounds.Y);
+                    // The box of the runs is in the field, whose scroll position is the offset of its children.
+                    Assert.Equal(drawn.Y, runs.Container.Bounds.Y + runs.Nodes[i].Bounds.Y + node.ChildOffset.Y);
                     placed++;
                 }
             }
@@ -283,8 +286,8 @@ public sealed class CodeFieldReadingTests
     public async Task ReadingOnWithTheCaret_PassesTheLinesLeftOut()
     {
         await using HeadlessApp app = await StartAsync(Numbered(100_000), out Holder field);
-        app.Mouse.Move(100, 100);
-        app.Mouse.Wheel(new System.Numerics.Vector2(0, 40_000 * LineHeight));
+        app.Pointer.Move(100, 100);
+        app.Pointer.Wheel(new System.Numerics.Vector2(0, 40_000 * LineHeight));
         _ = app.PumpAndSettle();
         AccessibilityTree tree = app.AccessibilityTree();
         AccessibilityNode node = tree.Find(field.Node)!;
@@ -367,7 +370,7 @@ public sealed class CodeFieldReadingTests
         Element label = default;
         var options = new CodeFieldOptions { GoToLineBar = bar ? look => TextField(look.Line) : null };
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            Field(label = Text("Source"), () => Column(part = CodeField(new TextBuffer("n"), options).Width(300).Height(100)))
+            Field(label = Elements.Text("Source"), () => Column(part = CodeField(new TextBuffer("n"), options).Width(300).Height(100)))
         );
         _ = app.PumpAndSettle();
         Assert.True(app.Focus(part));
