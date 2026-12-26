@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The measurement that chooses the engine of the Unicode Bidirectional Algorithm (design §4.12, row P03a): the conformance, the
+    time, the allocations, and the executable's size of XylemUI's own code, SheenBidi 3.1.0, and ICU 79.1's ubidi. publish.ps1
+    builds the two C libraries from their sources, which are not in the repository, and publishes each variant; the project is
+    not in XylemUI.slnx for that reason. Variant: all (conformance and times), or none, own, sheen, and icu for the size.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PublishAot>true</PublishAot>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>BidiEngines</RootNamespace>
+    <Variant Condition="'$(Variant)' == ''">all</Variant>
+    <DefineConstants Condition="'$(Variant)' == 'all'">$(DefineConstants);ALL;OWN;SHEEN;ICU</DefineConstants>
+    <DefineConstants Condition="'$(Variant)' != 'all'">$(DefineConstants);$(Variant.ToUpperInvariant())</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Variant)' == 'all' Or '$(Variant)' == 'own'">
+    <Compile Include="..\..\src\XylemUI.Text\Bidi\*.cs" Link="Own\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\XylemUI.Text\Unicode\UnicodeData*.cs" Link="Own\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Variant)' == 'all' Or '$(Variant)' == 'sheen'">
+    <DirectPInvoke Include="sheenbidi" />
+    <NativeLibrary Include="$(BidiNative)\sheenbidi.lib" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Variant)' == 'all' Or '$(Variant)' == 'icu'">
+    <DirectPInvoke Include="icubidi" />
+    <NativeLibrary Include="$(BidiNative)\icubidi.lib" />
+  </ItemGroup>
+</Project>
