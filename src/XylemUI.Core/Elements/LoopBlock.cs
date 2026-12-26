@@ -139,6 +139,11 @@ internal sealed class LoopBlock : IVirtualHost
         var source = new LoopItems<T, TKey>(key, render);
         var block = new LoopBlock(tree, box, source, state, options, horizontal);
         tree.SetVirtualHost(box, block);
+        if (KeptSignals.IsActive && state.Host is { } held)
+        {
+            VirtualListState.NoteMove(state, held);
+        }
+
         state.Host = block;
         block._maker = Scope.NameOf(Scope.CurrentRef);
         _ = Scope.Create(
@@ -629,6 +634,12 @@ internal sealed class LoopBlock : IVirtualHost
         {
             ReactiveRuntime.Current = running;
             UiTree.Current = previousTree;
+        }
+
+        // The row's node is found by its item's key when a hot reload puts the focus and the scroll back (design §2.13, "フォーカス、キャレット、スクロール").
+        if (KeptSignals.IsActive)
+        {
+            HotReloadPlaces.MarkRow(_tree, element.Node, _items.KeyOf(item), slot / _count);
         }
 
         _items.Keep();
