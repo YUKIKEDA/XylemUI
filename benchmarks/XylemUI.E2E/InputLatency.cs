@@ -293,7 +293,10 @@ internal static unsafe class InputLatency
 
             double traced = Stopwatch.GetElapsedTime(traceStart).TotalSeconds;
             External.Kill(process);
-            monitor.WaitForExit();
+
+            // The trace ends with the keys, not at its length: waiting for that made each run of 100 keys last 155 s, however fast
+            // its keys were (2026-12-26). A stopped session keeps the rows it recorded (PresentMon 2.6.0, tried on dwm's presents).
+            External.StopPresentMon(presentMon, session, monitor);
             int rows = 0;
             foreach (Dictionary<string, string> row in External.Rows(csv, process.Id))
             {
