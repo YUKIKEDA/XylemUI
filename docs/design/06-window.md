@@ -629,6 +629,7 @@ sequenceDiagram
 
 - **モード:** `AppOptions.QuitMode`。`Default` は、macOS で `Explicit`、ほかで `LastWindowClosed` である。GPUI の `QuitMode`（`crates/gpui/src/app.rs` 457〜466 行目。`Default` を読む所は 3181〜3183 行目の `cfg!(not(target_os = "macos"))`）と同じ 3 つにする。Avalonia の `ShutdownMode`（`src/Avalonia.Controls/ShutdownMode.cs` 13・18・23 行目）の `OnMainWindowClose` は持たない。どれを主の窓とするかの印を API に足すことになり、決定の Q28 に無い
 - **数え方:** 数えるのは一番上の窓だけである。持ち主のある窓が残っていても、一番上の窓が 0 になれば終える（その時には、持ち主のある窓は持ち主と一緒に閉じている）。GPUI は窓が空になったら `quit` を呼ぶ（`app.rs` 3186〜3188 行目）
+  - 開発者の道具の窓（§12.6「画面」、行 DT4）は、アプリの窓に数えない。`XylemApp.Windows` にも出ず、`Closing` を聞く相手でもない。アプリの最後の窓が閉じたら、道具の窓も閉じる
 - **最後の窓で終える時:** 最後の窓の `Closed` の後に `IPlatformApp.Quit` を呼ぶ。`Closing` を聞き直すことはしない（その窓は聞き終えて閉じている）
 - **ループを終える順:** 最後の窓が閉じても、`IPlatformApp.Quit` は OS の窓を壊し終えてから呼ぶ。先に `WM_QUIT` を入れると、窓を壊す途中で OS か COM がメッセージを回した時に取られ、ループが終わらなくなるおそれがある
 - **`Closed` のハンドラが次の窓を開く時（[PR #1702 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1702#issuecomment-7994379987)でオーナーが決定）:** 最後の窓の `Closed` の中で別の窓を開くと、アプリは終わらない。始まりの画面から本体の窓へ移るアプリのためである
