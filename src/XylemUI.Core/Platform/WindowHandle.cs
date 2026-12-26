@@ -139,6 +139,19 @@ public sealed class WindowHandle
     }
 
     /// <summary>
+    /// Has assistive technology read a message for the window, as <see cref="IAnnouncer.Announce"/> does, from code outside the
+    /// window's tree; a part of the window reads <see cref="Announcer.Current"/>. It does nothing after the window closed.
+    /// </summary>
+    /// <param name="message">The message, in the language of the window's locale; an empty one is not read.</param>
+    /// <param name="priority">How much the message matters.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="message"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="priority"/> is none of the values of
+    /// <see cref="AnnouncePriority"/>.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public void Announce(string message, AnnouncePriority priority = AnnouncePriority.Normal) => Core.Announcer.Announce(message, priority);
+
+    /// <summary>
     /// Changes how the window is shown. A window made normal, maximized, or shown over the full screen comes to the front; one
     /// minimized does not. With the state the window has, it does nothing, and after the window closed neither.
     /// </summary>

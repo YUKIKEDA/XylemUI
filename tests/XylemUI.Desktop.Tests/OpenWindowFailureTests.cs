@@ -358,6 +358,8 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public void SetEnabled(bool enabled) => IsEnabled = enabled;
 
+        public void Announce(string message, AnnouncePriority priority) { }
+
         public void RequestClose() { }
 
         public void Minimize() { }

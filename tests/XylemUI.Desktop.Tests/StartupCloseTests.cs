@@ -400,6 +400,8 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public void Activate() { }
 
+        public void Announce(string message, AnnouncePriority priority) { }
+
         public void SetState(WindowState state) { }
 
         public void SetEnabled(bool enabled) { }

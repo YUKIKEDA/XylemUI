@@ -295,6 +295,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     public void Activate() => Window.Activate();
 
     /// <inheritdoc/>
+    public void Announce(string message, AnnouncePriority priority) => _accessibility?.Announce(message, priority);
+
+    /// <inheritdoc/>
     public void SetState(WindowState state) => Window.SetState(state);
 
     /// <inheritdoc/>

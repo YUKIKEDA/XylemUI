@@ -36,6 +36,7 @@ internal sealed class HeadlessPlatformWindow(
     HeadlessPlatformWindow? owner = null
 ) : IPlatformWindow
 {
+    private readonly List<HeadlessAnnouncement> _announcements = [];
     private ScreenPoint _position = options.Position
         ?? owner?.Center((int)MathF.Ceiling(options.Width * scale), (int)MathF.Ceiling(options.Height * scale))
         ?? new ScreenPoint((int)screen.X, (int)screen.Y);
@@ -106,6 +107,11 @@ internal sealed class HeadlessPlatformWindow(
     /// <see cref="SetMaximized"/> changes it: the window core's <see cref="WindowCore.SetMaximized"/>, set by the app.
     /// </summary>
     public Action<bool>? MaximizedChanged { get; set; }
+
+    /// <summary>
+    /// Gets the messages given to <see cref="Announce"/>, in order.
+    /// </summary>
+    public IReadOnlyList<HeadlessAnnouncement> Announcements => _announcements;
 
     /// <summary>
     /// Gets the number of times <see cref="Minimize"/> was called.
@@ -277,6 +283,9 @@ internal sealed class HeadlessPlatformWindow(
     /// Gets the number of times <see cref="SetState"/> was called: the changes asked of the OS.
     /// </summary>
     public int SetStateCalls { get; private set; }
+
+    /// <inheritdoc/>
+    public void Announce(string message, AnnouncePriority priority) => _announcements.Add(new HeadlessAnnouncement(message, priority));
 
     /// <inheritdoc/>
     public void SetState(WindowState state)

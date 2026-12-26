@@ -80,6 +80,7 @@ internal sealed class WindowCore : IDisposable
         _supportedLocales = supportedLocales;
         _resolveLocale = resolveLocale;
         _launcher = launcher;
+        Announcer = new WindowAnnouncer(this);
         Tree = new UiTree(text) { Clipboard = clipboard, Window = this };
         RootNode = Tree.CreateNode(new LayoutStyle());
         Tree.WindowRoot = RootNode;
@@ -101,6 +102,11 @@ internal sealed class WindowCore : IDisposable
     /// top-level one.
     /// </summary>
     public OwnedWindow? Owned { get; set; }
+
+    /// <summary>
+    /// Gets the announcer the root provides under <see cref="XylemUI.Announcer.Current"/>, which the handle calls too.
+    /// </summary>
+    public IAnnouncer Announcer { get; }
 
     /// <summary>
     /// Gets a value indicating whether the OS window closed (<see cref="WindowClosed"/>), which it can also do while it opens.
@@ -671,13 +677,14 @@ internal sealed class WindowCore : IDisposable
         return ProvideWindow(wrapped);
     }
 
-    // The values of the window alone. Its dialogs are among them: a part that reads the key opens them over this window, not over the
-    // one that owns it (design §6.0.3, "持ち主").
+    // The values of the window alone. Its dialogs and its announcer are among them: a part that reads the keys opens the dialogs over
+    // this window, not over the one that owns it (design §6.0.3, "持ち主"), and announces in this one (design §4.4.1, "呼び方").
     private Element ProvideWindow(Func<Element> body)
     {
         FileDialogQueue? fileDialogs = _fileDialogs;
         Func<Element> inner = fileDialogs is null ? body : () => FileDialogs.Current.Provide(fileDialogs, body);
-        return WindowSurface.Current.Provide(Surface, () => WindowControls.Current.Provide(Controls, inner));
+        Func<Element> announced = () => XylemUI.Announcer.Current.Provide(Announcer, inner);
+        return WindowSurface.Current.Provide(Surface, () => WindowControls.Current.Provide(Controls, announced));
     }
 
     /// <summary>
