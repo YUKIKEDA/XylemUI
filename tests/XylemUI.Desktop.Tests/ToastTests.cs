@@ -216,6 +216,40 @@ public sealed class ToastTests
     }
 
     /// <summary>
+    /// The action of a toast is read out with the toast, and its close button is not: the action's button takes the toast's live
+    /// setting, and the close button's is Off (design §13.1, "Toast"; Issue #1935).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A host whose panel lays out the title, the action, and the close button.
+    ///
+    /// Steps:
+    /// - Show "Deleted" of the severity with the action "Undo"; read the live settings of the two buttons.
+    ///
+    /// Expected:
+    /// - Undo: Polite for Informational, Assertive for Error; Close: Off for both.
+    /// </remarks>
+    /// <param name="severity">The severity.</param>
+    /// <param name="live">The live setting expected of the action's button.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(InfoSeverity.Informational, SemanticsLive.Polite)]
+    [InlineData(InfoSeverity.Error, SemanticsLive.Assertive)]
+    public async Task Buttons_TheActionIsReadWithTheToast_AndTheCloseButtonIsNot(InfoSeverity severity, SemanticsLive live)
+    {
+        await using Scene scene = await Scene.StartAsync(
+            new ToastHostOptions { Panel = static parts => Row(parts.Title, parts.Action!.Value, parts.CloseButton) }
+        );
+
+        _ = scene.Host.Show(new ToastRequest("Deleted") { Severity = severity, Action = new ToastAction("Undo", static () => { }) });
+        scene.Settle();
+
+        Element undo = Assert.Single(scene.App.FindByRole(SemanticsRole.Button, "Undo"));
+        Element close = Assert.Single(scene.App.FindByRole(SemanticsRole.Button, "Close"));
+        Assert.Equal((live, SemanticsLive.Off), (scene.App.AccessibilityOf(undo).Live, scene.App.AccessibilityOf(close).Live));
+    }
+
+    /// <summary>
     /// A toast that closes leaves with its motion: its task ends once it has left, the next toast shows only after that, and while
     /// it leaves, its key shows a new toast (design §13.1, "Toast"; decided on PR #1418's questions 2 and 4, and PR #1303's
     /// question 7, "shows or waits").

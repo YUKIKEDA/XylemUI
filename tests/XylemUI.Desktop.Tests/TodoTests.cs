@@ -1,3 +1,4 @@
+using System.Globalization;
 using Todo;
 using XylemUI.Testing.XUnit;
 using XylemUI.Text;
@@ -63,6 +64,70 @@ public sealed class TodoTests
     }
 
     /// <summary>
+    /// The sample's own start: Ctrl+N in a window opens another one, whose list is its own (row MW1, design §6.0.1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app with a window of a box, that reads <see cref="Keymap.Default"/>, as a real app does.
+    ///
+    /// Steps:
+    /// - Run <see cref="TodoApp.Start"/>. In the window it opened, type "Buy milk" in the field, press Enter, then Ctrl+N.
+    ///
+    /// Expected:
+    /// - Start opened one window. Ctrl+N was taken and opened one more. The first shows "todos: 1" and the new one "todos: 0".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Start_CtrlN_OpensAWindowWithItsOwnList()
+    {
+        KeyBinding[] before = [.. Keymap.Default.Bindings];
+        try
+        {
+            await using HeadlessApp headless = await HeadlessApp.StartAsync(
+                static () => Elements.Column(),
+                Headless with
+                {
+                    Keymap = Keymap.Default,
+                }
+            );
+            TodoApp.Start(new WindowOptions("Todo", 420, 360));
+            int started = headless.Windows.Count;
+            HeadlessWindow window = headless.Windows[1];
+            headless.PumpAndSettle();
+            Assert.True(window.Focus(Assert.Single(window.FindByRole(SemanticsRole.Edit))));
+            window.Keyboard.Type("Buy milk");
+            _ = window.Keyboard.Press(Key.Enter);
+
+            bool taken = window.Keyboard.Press(Key.N, KeyModifiers.Control);
+            headless.PumpAndSettle();
+
+            Assert.Equal(2, started);
+            Assert.True(taken);
+            Assert.Equal(3, headless.Windows.Count);
+            Assert.Equal((1, 0), (Todos(window), Todos(headless.Windows[2])));
+        }
+        finally
+        {
+            foreach (KeyBinding added in Keymap.Default.Bindings.Except(before).ToArray())
+            {
+                _ = Keymap.Default.Remove(added);
+            }
+        }
+
+        // The number of the heading's "todos: n", the first text of the sample's column.
+        static int Todos(HeadlessWindow window)
+        {
+            NodeHandle node = window.Tree.Root;
+            while (window.Tree.Nodes.GetRef(node).Text is null)
+            {
+                node = window.Tree.Nodes.GetRef(node).FirstChild;
+            }
+
+            return int.Parse(window.Tree.Nodes.GetRef(node).Text!.Text.ToString()["todos: ".Length..], CultureInfo.InvariantCulture);
+        }
+    }
+
+    /// <summary>
     /// The list is a selection area (row P02b2): a click on the heading's text gives it the focus, Control+A selects the text of
     /// the heading, the buttons, and the items, and Control+C copies it a leaf to a line; the field's text is left out.
     /// </summary>
@@ -94,7 +159,10 @@ public sealed class TodoTests
         _ = headless.Keyboard.Press(Key.C, KeyModifiers.Control);
         app.Settle();
 
-        Assert.Equal("todos: 2\nleft: 2\nAdd\nAll\nActive\nDone\nOldest first\n[ ] Buy milk\n[ ] Call Bob", headless.Clipboard.Text);
+        Assert.Equal(
+            "todos: 2\nleft: 2\nAdd\nAll\nActive\nDone\nOldest first\nExport\nImport\n[ ] Buy milk\n[ ] Call Bob",
+            headless.Clipboard.Text
+        );
     }
 
     /// <summary>
@@ -538,7 +606,8 @@ public sealed class TodoTests
 
         public NodeHandle Order => Child(Buttons, 3);
 
-        public NodeHandle List => Child(Column, 3);
+        // The list comes after the heading, the field's row, the filters' row, and the row of Export and Import.
+        public NodeHandle List => Child(Column, 4);
 
         // The column inside the selection area at the root.
         private NodeHandle Column => Tree.Nodes.GetRef(Tree.Nodes.GetRef(Tree.Root).FirstChild).FirstChild;

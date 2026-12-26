@@ -119,6 +119,17 @@ public sealed class Context<T> : IContextStore
         return _hasDefault;
     }
 
+    /// <summary>
+    /// Puts <paramref name="value"/> on a scope that holds no body to wrap: the app's root (design §6.0.1, "アプリの根に値を置く口"). The
+    /// scopes made under it from now on find the value.
+    /// </summary>
+    /// <param name="scope">The scope.</param>
+    /// <param name="value">The value.</param>
+    internal void ProvideIn(ScopeRef scope, T value) => Scope.PutContext(scope, this, Store(value));
+
+    /// <inheritdoc/>
+    int IContextStore.Copy(int slot) => Store(_values[slot]);
+
     /// <inheritdoc/>
     void IContextStore.Release(int slot)
     {

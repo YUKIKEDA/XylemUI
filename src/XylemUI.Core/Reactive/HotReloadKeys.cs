@@ -30,6 +30,13 @@ internal static class HotReloadKeys
     private static Dictionary<SignalKey, Kept>? _previous;
     private static Mark _next;
     private static int _windows;
+    private static int _trees;
+
+    /// <summary>
+    /// Gets the number of the tree being made, or made last: 0 for the first, one more at each rebuild; 0 while signals are not kept.
+    /// An object that one part of a tree may hold, given to the app's code outside the root, records it when a part takes it.
+    /// </summary>
+    internal static int TreeNumber => KeptSignals.IsActive ? _trees : 0;
 
     /// <summary>
     /// Gets the number of scopes that have a key, for the tests.
@@ -65,6 +72,7 @@ internal static class HotReloadKeys
         Scopes.Clear();
         _live.Clear();
         _previous = null;
+        _trees = 0;
         _next = default;
     }
 
@@ -165,7 +173,17 @@ internal static class HotReloadKeys
     {
         _previous = _live;
         _live = [];
+        _trees++;
     }
+
+    /// <summary>
+    /// Tells whether a part of the tree being made may take an object that one part may hold from the part that holds it: only while a
+    /// rebuild makes a new tree, from a part of an older tree, which the rebuild replaces (design §2.13, "窓の外でアプリが持つ物"). Two
+    /// parts of the same tree still may not.
+    /// </summary>
+    /// <param name="heldIn">The <see cref="TreeNumber"/> of the tree whose part holds it.</param>
+    /// <returns>Whether the new part takes it.</returns>
+    internal static bool TakesOver(int heldIn) => KeptSignals.IsActive && _previous is not null && heldIn != _trees;
 
     /// <summary>
     /// Ends a rebuild: the signals of the tree before that no call took are dropped.
