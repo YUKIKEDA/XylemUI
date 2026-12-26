@@ -33,10 +33,10 @@ public sealed class CodeWindowTests
         TextBuffer buffer = Numbered(50_000);
         var window = new CodeWindow(buffer);
         List<(int First, int Count)> given = [];
-        string copy = string.Empty;
+        var copy = new Copy();
         foreach (int top in (int[])[20_000, 20_400, 20_600, 0])
         {
-            copy = Settle(window, buffer, top, top + 20, top, copy);
+            Settle(window, buffer, top, top + 20, top, copy);
             given.Add((window.First, window.Starts.Length));
         }
 
@@ -71,10 +71,10 @@ public sealed class CodeWindowTests
             lines = buffer.LineCount;
         };
         List<(int Count, int LastRow)> given = [];
-        string copy = string.Empty;
+        var copy = new Copy();
         foreach (int top in (int[])[10_000, 11_200, 20_000, 11_200, 10_000, 20_000])
         {
-            copy = Settle(window, buffer, top, top + 20, 10_000, copy);
+            Settle(window, buffer, top, top + 20, 10_000, copy);
             given.Add((window.Starts.Length, window.Rows[^1]));
         }
 
@@ -82,12 +82,14 @@ public sealed class CodeWindowTests
         Assert.All((int[])[0, 1, 3, 4], i => Assert.Equal(given[i].Count - 1, given[i].LastRow));
         Assert.Equal(given[2], given[^1]);
         int gap = window.Starts[1_001];
-        Assert.Equal(CodeWindow.Gap, copy.Substring(gap, CodeWindow.Gap.Length));
+        Assert.Equal(CodeWindow.Gap, copy.Text.Slice(gap, CodeWindow.Gap.Length));
         Assert.Equal((1_001, 9_500), (window.Rows[1_001], window.Rows[1_002]));
         Assert.Equal((buffer.LineStart(10_501), gap), (window.ToBuffer(gap + 1), window.FromBuffer(buffer.LineStart(15_000) + 3)));
 
         buffer.Replace(buffer.LineStart(15_000), 10, []);
-        Assert.Equal(copy, Settle(window, buffer, 19_999, 20_019, 10_000, copy));
+        string before = copy.Text.ToString();
+        Settle(window, buffer, 19_999, 20_019, 10_000, copy);
+        Assert.Equal(before, copy.Text);
         Assert.Equal((21_019 - 9_500, 9_499), (window.Rows[^1], window.Rows[1_002]));
     }
 
@@ -135,7 +137,7 @@ public sealed class CodeWindowTests
         };
         int top = 0;
         int caret = 0;
-        string copy = string.Empty;
+        var copy = new Copy();
         for (int i = 0; i < 300; i++)
         {
             int near = random.Next(3) switch
@@ -155,32 +157,32 @@ public sealed class CodeWindowTests
                 1 => random.Next(buffer.LineCount),
                 _ => Math.Min(caret, buffer.LineCount - 1),
             };
-            copy = Settle(window, buffer, top, Math.Min(top + 20, buffer.LineCount - 1), caret, copy);
+            Settle(window, buffer, top, Math.Min(top + 20, buffer.LineCount - 1), caret, copy);
         }
     }
 
     // Takes steps until none follows, applying those that name a part to a copy of the text before, and checks what is given then.
-    private static string Settle(CodeWindow window, TextBuffer buffer, int top, int bottom, int caret, string copy)
+    private static void Settle(CodeWindow window, TextBuffer buffer, int top, int bottom, int caret, Copy copy)
     {
         int steps = 0;
         for (bool more = true; more; )
         {
             more = window.Advance(top, bottom, caret);
-            string now = window.Text.ToString();
             if (window.Step is { } step)
             {
-                Assert.Equal(
-                    now,
-                    string.Concat(copy.AsSpan(0, step.Start), now.AsSpan(step.Start, step.End - step.Start), copy.AsSpan(step.ReplacedEnd))
-                );
+                copy.Replace(step.Start, step.ReplacedEnd, window.Text[step.Start..step.End]);
+                Assert.True(copy.Text.SequenceEqual(window.Text), "The step changed another part than the one it names.");
+            }
+            else
+            {
+                copy.Replace(0, copy.Text.Length, window.Text);
             }
 
-            copy = now;
             Assert.True(++steps < 12, "The steps do not end.");
         }
 
         // Every line from the screen's first to its last and the caret's are given, and a line stands for others where the rows skip.
-        int[] rows = window.Rows.ToArray();
+        ReadOnlySpan<int> rows = window.Rows;
         int last = window.First + rows[^1];
         for (int line = top; line <= bottom; line++)
         {
@@ -193,48 +195,87 @@ public sealed class CodeWindowTests
             string.Create(CultureInfo.InvariantCulture, $"The caret's line {caret} is not at its place, for {window.First}..{last}.")
         );
         int gaps = 0;
-        var expected = new StringBuilder();
-        var starts = new List<int>();
+        ReadOnlySpan<char> given = copy.Text;
+        int length = 0;
         for (int i = 0; i < rows.Length; i++)
         {
             int line = window.First + rows[i];
-            starts.Add(expected.Length);
+            Assert.Equal(length, window.Starts[i]);
             if (i + 1 < rows.Length && rows[i + 1] != rows[i] + 1)
             {
                 gaps++;
-                _ = expected.Append(CodeWindow.Gap);
+                Assert.Equal(CodeWindow.Gap, given.Slice(length, CodeWindow.Gap.Length));
+                length += CodeWindow.Gap.Length;
                 continue;
             }
 
             int from = buffer.LineStart(line);
             int to = line + 1 < buffer.LineCount ? buffer.LineStart(line + 1) : buffer.Length;
-            string whole = buffer.GetText(from, to - from);
-            string content = whole.TrimEnd('\r', '\n');
+            ReadOnlySpan<char> whole = copy.Line(buffer, from, to);
+            ReadOnlySpan<char> content = whole.TrimEnd("\r\n");
+            ReadOnlySpan<char> end = whole[content.Length..];
             if (buffer.Length > CodeWindow.Whole && content.Length > CodeLine.Longest)
             {
-                int cut = char.IsHighSurrogate(content[CodeLine.Longest - 1]) ? CodeLine.Longest - 1 : CodeLine.Longest;
-                whole = content[..cut] + whole[content.Length..];
+                content = content[..(char.IsHighSurrogate(content[CodeLine.Longest - 1]) ? CodeLine.Longest - 1 : CodeLine.Longest)];
             }
 
-            _ = expected.Append(whole);
+            if (!given[length..].StartsWith(content) || !given[(length + content.Length)..].StartsWith(end))
+            {
+                Assert.Fail(string.Create(CultureInfo.InvariantCulture, $"The text of line {line} is not the buffer's."));
+            }
+
+            length += content.Length + end.Length;
         }
 
         Assert.InRange(gaps, 0, 1);
-        Assert.Equal(expected.ToString(), copy);
-        Assert.Equal(starts, window.Starts.ToArray());
-        for (int at = 0; at <= copy.Length; at += 97)
+        Assert.Equal((given.Length, rows.Length), (length, window.Starts.Length));
+        for (int at = 0; at <= given.Length; at += 97)
         {
             int there = window.ToBuffer(at);
             Assert.InRange(there, 0, buffer.Length);
-            if (at == copy.Length || copy[at] is not ('\r' or '\n' or '\u2026'))
+            if (at == given.Length || given[at] is not ('\r' or '\n' or '\u2026'))
             {
                 Assert.Equal(at, window.FromBuffer(there));
             }
         }
-
-        return copy;
     }
 
     private static TextBuffer Numbered(int lines) =>
         new(string.Join('\n', Enumerable.Range(0, lines).Select(i => i.ToString("D9", CultureInfo.InvariantCulture))));
+
+    // A copy of the text given, and room for one line of the buffer. They are used again for every check: these texts are longer than
+    // 85,000 bytes, and a string for each starts background collections, which add bytes to the tests that count allocations beside
+    // this one (PerformanceAssert.EndBackgroundGc).
+    private sealed class Copy
+    {
+        private char[] _text = new char[1_000_000];
+        private char[] _line = new char[100_000];
+        private int _length;
+
+        public ReadOnlySpan<char> Text => _text.AsSpan(0, _length);
+
+        public void Replace(int start, int end, ReadOnlySpan<char> piece)
+        {
+            int length = _length - (end - start) + piece.Length;
+            if (length > _text.Length)
+            {
+                Array.Resize(ref _text, 2 * length);
+            }
+
+            _text.AsSpan(end, _length - end).CopyTo(_text.AsSpan(start + piece.Length));
+            piece.CopyTo(_text.AsSpan(start));
+            _length = length;
+        }
+
+        public ReadOnlySpan<char> Line(TextBuffer buffer, int start, int end)
+        {
+            if (end - start > _line.Length)
+            {
+                _line = new char[2 * (end - start)];
+            }
+
+            buffer.CopyTo(start, _line.AsSpan(0, end - start));
+            return _line.AsSpan(0, end - start);
+        }
+    }
 }
