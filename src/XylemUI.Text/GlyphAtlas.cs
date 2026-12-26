@@ -477,7 +477,7 @@ public sealed class GlyphAtlas : IDisposable
         }
 
         GlyphWorkers? workers = _batch.ItemCount >= _batch.ParallelFrom ? Workers() : null;
-        _batch.ActiveThreads = workers?.Count ?? 1;
+        Share(workers?.Count ?? 1);
         Run(workers, _batch.MeasureStep);
         bool rasterize = false;
         for (int i = 0; i < _batch.ItemCount; i++)
@@ -665,14 +665,45 @@ public sealed class GlyphAtlas : IDisposable
         }
     }
 
-    // Step 1 on one thread: the boxes of the items with index worker, worker + threads, and so on. A color glyph asked for as
-    // grayscale or ClearType is measured again as its color key.
+    // Gives each item its thread. A thread makes a font's face the first time it draws from the font, which takes about 0.6 ms, so a
+    // font's glyphs stay on one thread, the same in every frame, and a frame that opens many fonts makes each face once (roadmap row
+    // T23). A font with more than one thread's part of the items is split over all of them: it alone would hold the frame up (one
+    // font with 431 glyphs, row T5).
+    private void Share(int threads)
+    {
+        Span<Item> items = _batch.Items.AsSpan(0, _batch.ItemCount);
+        _batch.OfFont.Clear();
+        if (threads > 1)
+        {
+            foreach (ref Item item in items)
+            {
+                CollectionsMarshal.GetValueRefOrAddDefault(_batch.OfFont, item.Key.Font.Id, out _)++;
+            }
+        }
+
+        int next = 0;
+        foreach (ref Item item in items)
+        {
+            int font = item.Key.Font.Id;
+            item.Thread =
+                threads == 1 ? 0
+                : (long)_batch.OfFont[font] * threads > items.Length ? next++ % threads
+                : font % threads;
+        }
+    }
+
+    // Step 1 on one thread: the boxes of its items. A color glyph asked for as grayscale or ClearType is measured again as its color
+    // key.
     private void MeasureWork(int worker)
     {
         IGlyphRasterizer rasterizer = _batch.Rasterizers[worker];
-        for (int i = worker; i < _batch.ItemCount; i += _batch.ActiveThreads)
+        foreach (ref Item item in _batch.Items.AsSpan(0, _batch.ItemCount))
         {
-            ref Item item = ref _batch.Items[i];
+            if (item.Thread != worker)
+            {
+                continue;
+            }
+
             GlyphBox box = rasterizer.Measure(item.Key);
             if (box.IsColor && item.Key.Coverage != GlyphCoverage.Color)
             {
@@ -689,14 +720,13 @@ public sealed class GlyphAtlas : IDisposable
         }
     }
 
-    // Step 3 on one thread: the items of step 1's partition that took a region are rasterized into it.
+    // Step 3 on one thread: its items that took a region are rasterized into it.
     private void RasterizeWork(int worker)
     {
         IGlyphRasterizer rasterizer = _batch.Rasterizers[worker];
-        for (int i = worker; i < _batch.ItemCount; i += _batch.ActiveThreads)
+        foreach (ref Item item in _batch.Items.AsSpan(0, _batch.ItemCount))
         {
-            ref Item item = ref _batch.Items[i];
-            if (item.Page is not null)
+            if (item.Thread == worker && item.Page is not null)
             {
                 rasterizer.Rasterize(item.Final, item.Page.AsSpan(item.Start, item.Length), item.Stride);
             }
@@ -903,12 +933,13 @@ public sealed class GlyphAtlas : IDisposable
     }
 
     // The rasterizers (the first is the atlas's own; the others are made with the workers), the worker threads, the refusals of
-    // frame RefusedFrame, and the new glyphs of the current GetMany call, partitioned over ActiveThreads by index.
+    // frame RefusedFrame, and the new glyphs of the current GetMany call, with the number of them of each font, by its id.
     private sealed class Batch(IGlyphRasterizer rasterizer, Func<IGlyphRasterizer>? createRasterizer, int threads)
     {
         public readonly Func<IGlyphRasterizer>? CreateRasterizer = createRasterizer;
         public readonly int Threads = threads;
         public readonly HashSet<GlyphKey> Refused = [];
+        public readonly Dictionary<int, int> OfFont = [];
         public long RefusedFrame;
         public int ParallelFrom = ParallelThreshold;
         public Func<int, GlyphWorkers?> StartWorkers = TryStartWorkers;
@@ -920,13 +951,14 @@ public sealed class GlyphAtlas : IDisposable
         public bool Disposed;
         public Item[] Items = new Item[64];
         public int ItemCount;
-        public int ActiveThreads;
     }
 
-    // A new glyph of a GetMany call: its request, its key and the color key it stands for, its box, and the region step 2 took.
+    // A new glyph of a GetMany call: its request, the thread that draws it, its key and the color key it stands for, its box, and the
+    // region step 2 took.
     private struct Item
     {
         public int Request;
+        public int Thread;
         public GlyphKey Key;
         public uint TextColor;
         public GlyphKey Final;

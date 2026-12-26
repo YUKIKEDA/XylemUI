@@ -22,6 +22,8 @@ internal sealed class TestRasterizer : IGlyphRasterizer, IDisposable
 
     public List<int> MeasureThreads { get; } = [];
 
+    public List<GlyphKey> Rasterized { get; } = [];
+
     public uint? RasterizeFails { get; set; }
 
     public bool IsDisposed { get; private set; }
@@ -57,6 +59,7 @@ internal sealed class TestRasterizer : IGlyphRasterizer, IDisposable
     public void Rasterize(in GlyphKey glyph, Span<byte> destination, int stride)
     {
         ObjectDisposedException.ThrowIf(glyph.Font.IsDisposed, glyph.Font);
+        Rasterized.Add(glyph);
         if (glyph.GlyphId == RasterizeFails)
         {
             throw new InvalidOperationException($"The test rasterizer was told to fail on glyph {glyph.GlyphId}.");

@@ -108,6 +108,57 @@ public sealed class GlyphAtlasManyTests
     }
 
     /// <summary>
+    /// A font stays with one of the rasterizers, the same in every frame, so that a frame with many new fonts makes each font's face
+    /// once; only a font with more than a thread's part of the new glyphs is split over all of them (roadmap row T23).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 9 fonts, and an atlas with 4 threads and test rasterizers.
+    ///
+    /// Steps:
+    /// - Ask with one GetMany for 5 new glyphs of each font, the fonts in turn. In the next frame ask for 5 others of each, the fonts
+    ///   in the other order, and 60 of the first font.
+    ///
+    /// Expected:
+    /// - After the first frame each font was measured and rasterized by one rasterizer, and the four of them took 2 or 3 fonts each.
+    /// - After the second the first font was measured by all four, and each other font still by the one it had.
+    /// </remarks>
+    [Fact]
+    public void GetMany_ManyFonts_KeepsEachOnOneRasterizer_ButForTheOneWithMostGlyphs()
+    {
+        Font[] fonts = [.. Enumerable.Range(0, 9).Select(static _ => TestFont.Open())];
+        var made = new List<TestRasterizer>();
+        using var atlas = new GlyphAtlas(() => NewRasterizer(made), threads: 4);
+
+        _ = GetMany(atlas, [.. from glyph in Enumerable.Range(2, 5) from font in fonts select Request(font, glyph)]);
+        int[][] first = [.. fonts.Select(font => Users(font, static rasterizer => rasterizer.Measured))];
+        int[][] drawn = [.. fonts.Select(font => Users(font, static rasterizer => rasterizer.Rasterized))];
+        atlas.BeginFrame();
+        _ = GetMany(
+            atlas,
+            [
+                .. from glyph in Enumerable.Range(7, 5) from font in fonts.Reverse() select Request(font, glyph),
+                .. Enumerable.Range(60, 60).Select(glyph => Request(fonts[0], glyph)),
+            ]
+        );
+        int[][] second = [.. fonts.Select(font => Users(font, static rasterizer => rasterizer.Measured))];
+
+        Assert.All(first, static users => Assert.Single(users));
+        Assert.Equal(first, drawn);
+        Assert.Equal([2, 2, 2, 3], first.GroupBy(static users => users[0]).Select(static group => group.Count()).Order());
+        Assert.Equal([0, 1, 2, 3], second[0]);
+        Assert.Equal(first[1..], second[1..]);
+        foreach (Font font in fonts)
+        {
+            font.Dispose();
+        }
+
+        int[] Users(Font font, Func<TestRasterizer, List<GlyphKey>> keys) =>
+            [.. Enumerable.Range(0, made.Count).Where(i => keys(made[i]).Exists(key => key.Font == font))];
+        static GlyphRequest Request(Font font, int glyph) => new(new GlyphKey(font, (uint)glyph, 24, 0), Ink);
+    }
+
+    /// <summary>
     /// An atlas made with one rasterizer rasterizes every new glyph on the calling thread.
     /// </summary>
     /// <remarks>

@@ -447,21 +447,24 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
     // Takes the reference MapCharacters returned, and releases it. A font whose file is not on the disk (a cloud font Windows has not downloaded: its loader is not the local one) cannot be
     // mapped, so it counts as no font, and the range goes to the bundled font: the fallback still ends (design §4.5), where
     // throwing would stop every split of such a text (PR #152's review). When the request's base collection was the app fonts'
-    // (app), a registered file is mapped back to its registered font.
+    // (app), a registered file is mapped back to its registered font. The file is read from the font's reference, not from its face:
+    // making a face took about 60 µs of each call (roadmap row T23).
     private Font? FontOf(IDWriteFont* mapped, bool app)
     {
-        IDWriteFontFace* face = null;
+        IDWriteFont3* font3 = null;
+        IDWriteFontFaceReference* reference = null;
         IDWriteFontFile* file = null;
         try
         {
-            ThrowIfFailed(mapped->CreateFontFace(&face), "IDWriteFont::CreateFontFace");
-            uint files = 1;
-            ThrowIfFailed(face->GetFiles(&files, &file), "IDWriteFontFace::GetFiles");
+            Guid iid = IID.IID_IDWriteFont3;
+            ThrowIfFailed(mapped->QueryInterface(&iid, (void**)&font3), "IDWriteFont::QueryInterface(IDWriteFont3)");
+            ThrowIfFailed(font3->GetFontFaceReference(&reference), "IDWriteFont3::GetFontFaceReference");
+            ThrowIfFailed(reference->GetFontFile(&file), "IDWriteFontFaceReference::GetFontFile");
             void* key;
             uint keySize;
             ThrowIfFailed(file->GetReferenceKey(&key, &keySize), "IDWriteFontFile::GetReferenceKey");
             var keyBytes = new ReadOnlySpan<byte>(key, (int)keySize);
-            uint index = face->GetIndex();
+            uint index = reference->GetFontFaceIndex();
 
             // Only a request with the app fonts as its base collection can get one of them back: the system's fallback maps to
             // the OS's fonts, so a request of another family asks the file nothing more (PR #713's review).
@@ -490,7 +493,8 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
         finally
         {
             Release(ref file);
-            Release(ref face);
+            Release(ref reference);
+            Release(ref font3);
             _ = mapped->Release();
         }
     }
