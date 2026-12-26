@@ -483,4 +483,4 @@ f2 | ListBox && datagrid | datagrid::Edit
 enter | DataGridEdit | datagrid::CommitDown
 tab | DataGridEdit | datagrid::CommitNext
 shift-tab | DataGridEdit | datagrid::CommitPrevious
-escape | DataGridEdit | datagrid::CancelEdit
+escape | DataGridEdit | datagrid::Cancel

@@ -968,7 +968,7 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("enter", new DataGridActions.CommitDown(), Edit);
         _ = keymap.Bind("tab", new DataGridActions.CommitNext(), Edit);
         _ = keymap.Bind("shift-tab", new DataGridActions.CommitPrevious(), Edit);
-        _ = keymap.Bind("escape", new DataGridActions.CancelEdit(), Edit);
+        _ = keymap.Bind("escape", new DataGridActions.Cancel(), Edit);
     }
 
     /// <summary>
