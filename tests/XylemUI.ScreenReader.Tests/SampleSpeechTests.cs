@@ -1526,6 +1526,52 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row SC2's schedule reads an appointment's title, times, category, and repetition, and the slot's time and date (design §13.1,
+    /// "予定表", "キーと a11y").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Schedule: the week of Sunday 2000-01-02 with Review, 9:00 to 10:00 of the category Work, that repeats, and Dentist,
+    ///   14:00 to 15:00 of the category Home, on Monday; the slot at 6:00 of Sunday.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab past the bar's three buttons and its choice of the view to the appointments; Down; Tab to the slot; Down.
+    ///
+    /// Expected:
+    /// - Review with its times, its date, its category, and that it repeats; Dentist with its times, its date, and its category;
+    ///   6:00 and 6:30 of Sunday the 2nd as data items.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Schedule_WalkedWithTheKeys_ReadsTheAppointmentsAndTheSlot(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 4);
+        int review = keys.Add("tab");
+        int dentist = keys.Add("down");
+        int slot = keys.Add("tab");
+        int next = keys.Add("down");
+
+        SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
+
+        log.AssertSaid(
+            review,
+            "Review、9時00分～10時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
+            "Review, 9:00\u2009–\u200910:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
+        );
+        log.AssertSaid(
+            dentist,
+            "Dentist、14時00分～15時00分、2000年1月3日月曜日、Home 2の2",
+            "Dentist, 2:00\u2009–\u20093:00\u202fPM, Monday, January 3, 2000, Home 2 of 2"
+        );
+        log.AssertSaid(slot, "6:00、2000年1月2日日曜日 データ項目", "6:00\u202fAM, Sunday, January 2, 2000 data item");
+        log.AssertSaid(next, "6:30、2000年1月2日日曜日 データ項目", "6:30\u202fAM, Sunday, January 2, 2000 data item");
+    }
+
+    /// <summary>
     /// Row B12's calendar (Issue #1459) is read cell by cell: a row of the grid is not an object of its own, so NVDA speaks no
     /// unnamed data item between the grid and its days, and the year and decade grids read the same way. A new month reads
     /// its name once and the day the focus moves to, and no other day (Issues #1449 and #1933).
@@ -2132,13 +2178,13 @@ public sealed class SampleSpeechTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/TextInput: after the auto-complete field "Food", the empty search field the app names "Fruit search" and describes
+    /// - samples/TextInput: after the auto-complete field "Search", the empty search field the app names "Fruit search" and describes
     ///   "Type the start of a fruit" with <c>Accessible</c> on the box <c>SearchField</c> returns, which holds the field and its
     ///   clear button.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab eleven times, past Food, to the search field.
+    /// - Tab twelve times, past Search, to the search field.
     ///
     /// Expected:
     /// - One utterance holds both "Fruit search" and "Type the start of a fruit": NVDA reads an edit's name and its description
@@ -2151,12 +2197,48 @@ public sealed class SampleSpeechTests
     public void TextInput_ASearchFieldNamedOnItsBox_IsReadWithTheNameAndTheDescription(string locale)
     {
         var keys = new KeySteps();
-        int search = keys.Add("tab", 11);
+        int search = keys.Add("tab", 12);
 
         SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
         TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
 
         AssertSaidWith(log, search, "Fruit search", "Type the start of a fruit");
+    }
+
+    /// <summary>
+    /// A range of dates with no label, named and described only by the app's accessibility information on the box the part returns,
+    /// is read with that name when the focus enters its start field: the name goes to the group of its two fields, not to the start
+    /// field (Issue #1952, design §4.4.1, "枠に付けた情報", the owner's decision on PR #2045).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: after the search field "Fruit search", the empty range of dates the app names "Trip dates" and describes
+    ///   "The first and the last day" with <c>Accessible</c> on the box <c>CalendarDatePicker</c> returns, which holds the two fields
+    ///   and the button that opens the calendar.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab thirteen times, past the search field, to the start field of the range.
+    ///
+    /// Expected:
+    /// - An utterance after the step holds "Trip dates": NVDA reads the name of a group the focus enters.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_ARangeOfDatesNamedOnItsBox_IsReadWithTheGroupsName(string locale)
+    {
+        var keys = new KeySteps();
+        int start = keys.Add("tab", 13);
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        if (!log[start].Any(said => said.Contains("Trip dates", StringComparison.Ordinal)))
+        {
+            log.Fail($"After step {start}, NVDA said nothing with \"Trip dates\".");
+        }
     }
 
     /// <summary>
@@ -2224,6 +2306,51 @@ public sealed class SampleSpeechTests
         log.AssertSaid(green, "緑 スピンボタン 0", "Green spin button 0");
         log.AssertSaid(blue, "青 スピンボタン 255", "Blue spin button 255");
         log.AssertSaid(alpha, "不透明度 スピンボタン 100", "Opacity spin button 100");
+    }
+
+    /// <summary>
+    /// An auto-complete field that selects no first candidate has no active descendant while it selects none: the candidates are not
+    /// read as the list opens, the one Down selects is read, and Up on the first, which selects none again, reads no candidate (Issue
+    /// #1975, design §13.1, "先頭を選ばない一覧", "読み上げ"; §7.3, "種類 2", a11y).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: after "Food", the auto-complete field "Search" of Apple, Banana, and Cherry filtered by their start,
+    ///   which selects no first candidate.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab eleven times, to Search; type "a" and wait; press Down and wait; press Up and wait.
+    ///
+    /// Expected:
+    /// - Search is read as a combo box. No utterance holds "Apple" after the a, one does after Down, and none does after Up.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_AutoCompleteWithNoFirstChoice_ReadsACandidateOnlyOnceSelected(string locale)
+    {
+        var keys = new KeySteps();
+        int search = keys.Add("tab", 11);
+        int typed = keys.Add("a");
+        int typedEnd = keys.Add("wait:1500");
+        int down = keys.Add("down");
+        int downEnd = keys.Add("wait:1500");
+        int up = keys.Add("up");
+        int upEnd = keys.Add("wait:1500");
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        AssertSaidWith(log, search, "Search", log.InLocale("コンボボックス", "combo box"));
+        int Said(int first, int last) =>
+            Enumerable.Range(first, last - first + 1).Sum(step => log[step].Count(said => said.Contains("Apple", StringComparison.Ordinal)));
+        (int, int, int) said = (Said(typed, typedEnd), Said(down, downEnd), Said(up, upEnd));
+        if (said != (0, 1, 0))
+        {
+            log.Fail($"NVDA spoke Apple after Search's a, Down, and Up {said} times, not (0, 1, 0).");
+        }
     }
 
     // Fails unless one utterance after the step holds both parts: NVDA reads an edit's name, role, states, and description in one

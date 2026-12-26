@@ -52,6 +52,7 @@ internal sealed class DevToolsServer : IDisposable
     private readonly Func<IReadOnlyList<InspectedWindow>> _windows;
     private readonly Func<NamedPipeServerStream, bool> _isLocal;
     private readonly TimeProvider _time;
+    private readonly TimeSpan _frameLimit;
     private readonly DevToolsCommands _commands;
     private readonly CancellationTokenSource _stop = new();
 
@@ -67,12 +68,14 @@ internal sealed class DevToolsServer : IDisposable
     /// <param name="windows">Returns the app's open windows; called on any thread.</param>
     /// <param name="isLocal">Tells whether a client runs on this machine; <see langword="null"/> for <see cref="PipePeer.IsLocal"/>.</param>
     /// <param name="time">The clock of the waits for a frame; the system's when not given.</param>
+    /// <param name="frameLimit">How long a command waits for the window's frames; <see cref="FrameLimit"/> when not given.</param>
     public DevToolsServer(
         string name,
         UiDispatcher dispatcher,
         Func<IReadOnlyList<InspectedWindow>> windows,
         Func<NamedPipeServerStream, bool>? isLocal = null,
-        TimeProvider? time = null
+        TimeProvider? time = null,
+        TimeSpan? frameLimit = null
     )
     {
         _name = name;
@@ -80,6 +83,7 @@ internal sealed class DevToolsServer : IDisposable
         _windows = windows;
         _isLocal = isLocal ?? PipePeer.IsLocal;
         _time = time ?? TimeProvider.System;
+        _frameLimit = frameLimit ?? FrameLimit;
         _commands = new DevToolsCommands(windows);
     }
 
@@ -143,17 +147,25 @@ internal sealed class DevToolsServer : IDisposable
                     connected = false;
                 }
 
-                if (connected)
+                // The next instance first: the end of this connection may close its own at once, and with no instance open the pipe is
+                // gone. Elsewhere than on Windows that cuts off the programs that wait in its queue.
+                NamedPipeServerStream taken = pipe;
+                try
                 {
-                    _ = serving.RemoveAll(static connection => connection.IsCompleted);
-                    serving.Add(ServeAsync(pipe));
+                    pipe = Open();
                 }
-                else
+                finally
                 {
-                    await pipe.DisposeAsync();
+                    if (connected)
+                    {
+                        _ = serving.RemoveAll(static connection => connection.IsCompleted);
+                        serving.Add(ServeAsync(taken));
+                    }
+                    else
+                    {
+                        await taken.DisposeAsync();
+                    }
                 }
-
-                pipe = Open();
             }
         }
         catch (OperationCanceledException)
@@ -304,7 +316,7 @@ internal sealed class DevToolsServer : IDisposable
                 return true;
             }
 
-            if (!visible || _time.GetElapsedTime(start) >= FrameLimit)
+            if (!visible || _time.GetElapsedTime(start) >= _frameLimit)
             {
                 return false;
             }
@@ -342,7 +354,7 @@ internal sealed class DevToolsServer : IDisposable
         Screenshot screenshot;
         try
         {
-            screenshot = await taken.Task.WaitAsync(FrameLimit, _time, stop);
+            screenshot = await taken.Task.WaitAsync(_frameLimit, _time, stop);
         }
         catch (TimeoutException)
         {

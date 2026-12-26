@@ -139,8 +139,8 @@ public sealed class TodoTests
     /// - Click on the heading's "todos: 2"; Control+A; Control+C.
     ///
     /// Expected:
-    /// - The clipboard holds the heading's two texts, the buttons' labels, and each item's label and its remove button's "×", one
-    ///   to a line, in the order of the tree; not "draft".
+    /// - The clipboard holds the heading's two texts, the buttons' labels, and each item's label, one to a line, in the order of the
+    ///   tree; not "draft", and not the remove buttons' "×", hidden while the pointer is over no row (row G1).
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -159,10 +159,7 @@ public sealed class TodoTests
         _ = headless.Keyboard.Press(Key.C, KeyModifiers.Control);
         app.Settle();
 
-        Assert.Equal(
-            "todos: 2\nleft: 2\nAdd\nAll\nActive\nDone\nOldest first\nExport\nImport\n[ ] Buy milk\n×\n[ ] Call Bob\n×",
-            headless.Clipboard.Text
-        );
+        Assert.Equal("todos: 2\nleft: 2\nAdd\nAll\nActive\nDone\nOldest first\nExport\nImport\n[ ] Buy milk\n[ ] Call Bob", headless.Clipboard.Text);
     }
 
     /// <summary>
@@ -202,6 +199,65 @@ public sealed class TodoTests
     }
 
     /// <summary>
+    /// An item's remove button is shown only while its row is hovered or has the focus within (row G1, design §13.3, "一覧の行の小さなボタン";
+    /// TodoMVC's <c>.destroy</c>): hidden, it keeps its place and is not in the accessibility tree, and Tab and Shift+Tab still reach
+    /// it, which shows it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The todo app, headless, with three items added by the model; the pointer over no row; the accessibility tree made.
+    ///
+    /// Steps:
+    /// - Read which remove buttons are hidden and the buttons named "×". Move the pointer over the second row, away from its buttons;
+    ///   settle; read them again. Move it out; settle. Focus the first item's button; Tab; read the focus and the hidden buttons;
+    ///   Tab; Shift+Tab; read them again. Read the second remove button's rectangle before and after it shows.
+    ///
+    /// Expected:
+    /// - All three hidden and no "×" button; over the second row, only its button shown and one "×" button. Tab from the first
+    ///   item's button focuses the first remove button, which alone is shown; Tab then Shift+Tab come back to it, the second
+    ///   item's button between. The rectangle does not change.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RemoveButton_ShowsWhileTheRowIsHoveredOrHasTheFocusWithin()
+    {
+        var model = new TodoModel();
+        await using HeadlessApp headless = await HeadlessApp.StartAsync(() => TodoApp.Todo(model), Headless);
+        var app = App.Of(headless, model);
+        AddThree(app);
+        List<NodeHandle> removes = [.. Enumerable.Range(0, 3).Select(i => app.Tree.Nodes.GetRef(app.ItemButton(i)).NextSibling)];
+        string Hidden() => string.Concat(removes.Select(node => app.Tree.Nodes.GetRef(node).Input!.Invisible ? 'h' : 's'));
+        int Named() => headless.FindByRole(SemanticsRole.Button, "×").Count;
+        var seen = new List<(string Hidden, int Named)> { (Hidden(), Named()) };
+        Rect hiddenRect = app.Tree.GetRect(removes[1]);
+
+        Rect row = app.Tree.GetRect(app.Rows()[1]);
+        (int x, int y) = headless.CenterOf(new Element(app.Tree, app.Rows()[1]));
+        headless.Pointer.Move((int)(x + (row.Width / 2) - 2), y);
+        app.Settle();
+        seen.Add((Hidden(), Named()));
+        Rect shownRect = app.Tree.GetRect(removes[1]);
+        headless.Pointer.Move(1, 1);
+        app.Settle();
+        _ = headless.Focus(new Element(app.Tree, app.ItemButton(0)));
+        _ = headless.Keyboard.Press(Key.Tab);
+        (NodeHandle Focused, string Hidden) tabbed = (app.Tree.Focus.Focused, Hidden());
+        app.Settle();
+        _ = headless.Keyboard.Press(Key.Tab);
+        NodeHandle between = app.Tree.Focus.Focused;
+        app.Settle();
+        _ = headless.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
+        (NodeHandle Focused, string Hidden) back = (app.Tree.Focus.Focused, Hidden());
+        app.Settle();
+
+        Assert.Equal([("hhh", 0), ("hsh", 1)], seen);
+        Assert.Equal((removes[0], "shh"), tabbed);
+        Assert.Equal(app.ItemButton(1), between);
+        Assert.Equal((removes[0], "shh"), back);
+        Assert.Equal(hiddenRect, shownRect);
+    }
+
+    /// <summary>
     /// The remove button of an item opens a dialog that asks about it (row P02d): Cancel and Esc keep the item, and Remove removes it,
     /// and only it.
     /// </summary>
@@ -210,8 +266,8 @@ public sealed class TodoTests
     /// - The todo app, headless, with three items added by the model.
     ///
     /// Steps:
-    /// - Click the second item's remove button; read the popups, the question, and the focus; click Cancel. Click the remove button
-    ///   again and press Esc. Click it again and click Remove.
+    /// - Click the second item's remove button, with the pointer brought over it first so that its row shows it; read the popups,
+    ///   the question, and the focus; click Cancel. Click the remove button again and press Esc. Click it again and click Remove.
     ///
     /// Expected:
     /// - The dialog is the one popup, asks "Remove "Item 2"?", and its Cancel button has the focus, as removing destroys the item
@@ -229,18 +285,18 @@ public sealed class TodoTests
         AddThree(app);
         NodeHandle remove = app.Tree.Nodes.GetRef(app.ItemButton(1)).NextSibling;
 
-        app.Click(remove);
+        app.ClickShown(remove);
         int asked = headless.Popups.Count;
         NodeHandle question = headless.Find("Remove \"Item 2\"?").Node;
         NodeHandle cancel = app.Tree.Nodes.GetRef(headless.Find("Cancel").Node).Parent;
         bool cancelFocused = app.Tree.Focus.Focused == cancel;
         app.Click(headless.Find("Cancel").Node);
         var kept = new List<(int Popups, int Items)> { (headless.Popups.Count, app.Labels().Count) };
-        app.Click(remove);
+        app.ClickShown(remove);
         _ = headless.Keyboard.Press(Key.Escape);
         app.Settle();
         kept.Add((headless.Popups.Count, app.Labels().Count));
-        app.Click(remove);
+        app.ClickShown(remove);
         app.Click(headless.Find("Remove").Node);
 
         Assert.Equal(1, asked);
@@ -525,13 +581,15 @@ public sealed class TodoTests
     private sealed class App
     {
         private readonly Action<NodeHandle> _click;
+        private readonly Action<NodeHandle> _hover;
         private readonly Action _settle;
 
-        private App(UiTree tree, TodoModel model, Action<NodeHandle> click, Action settle)
+        private App(UiTree tree, TodoModel model, Action<NodeHandle> click, Action<NodeHandle> hover, Action settle)
         {
             Tree = tree;
             Model = model;
             _click = click;
+            _hover = hover;
             _settle = settle;
         }
 
@@ -564,12 +622,26 @@ public sealed class TodoTests
                     headless.Pointer.Click(new Element(headless.Tree, node));
                     _ = headless.PumpAndSettle();
                 },
+                node =>
+                {
+                    (int x, int y) = headless.CenterOf(new Element(headless.Tree, node));
+                    headless.Pointer.Move(x, y);
+                    _ = headless.PumpAndSettle();
+                },
                 () => _ = headless.PumpAndSettle()
             );
 
         public static string Label(UiTree tree, NodeHandle button) => tree.Nodes.GetRef(tree.Nodes.GetRef(button).FirstChild).Text!.Text.ToString();
 
         public void Click(NodeHandle node) => _click(node);
+
+        // A click on an item's remove button, which the row shows while the pointer is over it (row G1): the pointer comes to it,
+        // and the frames draw it, before the press, as a person's does.
+        public void ClickShown(NodeHandle node)
+        {
+            _hover(node);
+            _click(node);
+        }
 
         public void Settle() => _settle();
 

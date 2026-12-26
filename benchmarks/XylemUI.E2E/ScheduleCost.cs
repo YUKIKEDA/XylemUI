@@ -1,0 +1,323 @@
+using System.Diagnostics;
+using System.Numerics;
+using XylemUI.Platform.Windows;
+using XylemUI.Primitives;
+using XylemUI.Text;
+using XylemUI.Theme.Fluent;
+using static XylemUI.Elements;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+
+namespace XylemUI.E2E;
+
+// The costs of a schedule (row SC2, design §13.1, "予定表", "測ること"): the week of 2000-01-02 with N appointments of an hour (500 when
+// none is given), spread over its days and half hours, in the "en" locale, in a window of 960 x 640 with text and no GPU; first the
+// schedule of the Primitives without a look, then the Fluent one under a light theme. Timed are the frame that makes the schedule
+// (it is shown and hidden), the frame that shows the week after and before, each with as many appointments, and the frame of a wheel
+// of 48 over the hours. Each is timed in four stages, as the scene calendar does: the input, the materialization and the layout
+// pass, the accessibility tree's update (with --a11y-tree, the tree alone, handed to no adapter), and the rest of the frame, with
+// the most bytes each stage allocates. Of the longest frame, its number, its stages, the collections during it, and the cycles its
+// thread ran are written beside the median frame's cycles: a frame that was only kept waiting has no more cycles. A step that asked for no
+// appointments, or did not move the hours, throws.
+internal static class ScheduleCost
+{
+    private static readonly DateOnly Sunday = new(2000, 1, 2);
+
+    public static int Run(int appointments, bool a11yTree)
+    {
+        UiThread.Initialize();
+        using var report = new Report(a11yTree ? "schedule-a11y-tree" : "schedule");
+        report.Number("appointments", appointments);
+        foreach ((bool fluent, string name) in new[] { (false, "plain_"), (true, "fluent_") })
+        {
+            using var scene = new ScheduleScene(fluent, a11yTree, appointments);
+            scene.MeasureOpen(report, name + "open_");
+            scene.MeasureWeek(report, name + "week_");
+            scene.MeasureWheel(report, name + "wheel_");
+        }
+
+        return 0;
+    }
+
+    // One step's frame: the microseconds and the bytes of its four stages.
+    private readonly record struct Stage(
+        double InputUs,
+        double LayoutUs,
+        double A11yUs,
+        double DrawUs,
+        long InputBytes,
+        long LayoutBytes,
+        long A11yBytes,
+        long DrawBytes,
+        ulong Cycles,
+        int Collections
+    );
+
+    // The cycles the calling thread has run, without the time it waited for a processor.
+    private static ulong Cycles() =>
+        ThreadCycleTime.Query(-2, out ulong cycles)
+            ? cycles
+            : throw new InvalidOperationException("QueryThreadCycleTime did not return the thread's cycles.");
+
+    private sealed class ScheduleScene : IDisposable
+    {
+        private readonly DirectWriteFontProvider _fonts = new();
+        private readonly GlyphAtlas _atlas = new(static () => new DirectWriteGlyphRasterizer());
+        private readonly UiTree _tree;
+        private readonly WindowFrames _frames;
+        private readonly WindowInput _input;
+        private readonly ScopeHandle _scope;
+        private readonly bool _a11y;
+        private readonly int _appointments;
+        private readonly Signal<bool> _shown = Signal.Create(true);
+        private readonly Signal<DateOnly> _date = Signal.Create(Sunday);
+        private int _made;
+
+        public ScheduleScene(bool fluent, bool a11y, int appointments)
+        {
+            (_a11y, _appointments) = (a11y, appointments);
+            _tree = new UiTree(new TextContext(_fonts));
+            NodeHandle root = _tree.CreateNode(new LayoutStyle());
+            _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
+            _input = new WindowInput(_tree, _frames, new NoPlatform());
+            var options = new ScheduleOptions<int> { Date = _date };
+            UiTree.Current = _tree;
+            try
+            {
+                _scope = Scope.Create(() =>
+                {
+                    Element Window() =>
+                        Show(_shown, () => (fluent ? Fluent.Schedule(Week, options) : Primitive.Schedule(Week, options)).Width(960).Height(640));
+
+                    Signal<FluentTheme> theme = Signal.Create(FluentTheme.Create(ThemeVariant.Light, Density.Standard, null));
+                    Element Themed() => fluent ? FluentTheme.Current.Provide(theme, Window) : Window();
+                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), Themed).Node);
+                });
+            }
+            finally
+            {
+                UiTree.Current = null;
+            }
+
+            _input.SetActive(true);
+            _frames.Resize(new Size(960, 640), 1);
+            _frames.RunFrame();
+            if (a11y)
+            {
+                _tree.Accessibility.Start();
+                _tree.Accessibility.Update();
+            }
+        }
+
+        // The frame that makes the schedule: what an app waits for when it opens the page of one.
+        public void MeasureOpen(Report report, string prefix) => Measure(report, prefix, samples: 31, sample =>
+            {
+                _ = Time(() => _shown.Set(false));
+                int made = _made;
+                Stage stage = Time(() => _shown.Set(true));
+                Require(_made >= made + _appointments, "The schedule was not made.");
+                return stage;
+            });
+
+        // The frame that shows the week after or before.
+        public void MeasureWeek(Report report, string prefix)
+        {
+            int week = 0;
+            Measure(report, prefix, samples: 31, sample =>
+            {
+                int made = _made;
+                week = 7 - week;
+                Stage stage = Time(() => _date.Set(Sunday.AddDays(week)));
+                Require(_made >= made + _appointments, "The other week was not made.");
+                return stage;
+            });
+        }
+
+        // The frame of a wheel over the hours, down and back.
+        public void MeasureWheel(Report report, string prefix)
+        {
+            NodeHandle body = Hours();
+            float step = -48;
+            Measure(report, prefix, samples: 501, sample =>
+            {
+                float before = _tree.ScrollOffsetOf(body).Y;
+                step = -step;
+                Stage stage = Time(() => _input.Handle(Wheel(step)));
+                Require(_tree.ScrollOffsetOf(body).Y != before, "The wheel did not move the hours.");
+                return stage;
+            });
+        }
+
+        public void Dispose()
+        {
+            Scope.Dispose(_scope);
+            _atlas.Dispose();
+            _fonts.Dispose();
+        }
+
+        private static PointerInput Wheel(float step) =>
+            new(PointerInputKind.Wheel, 500, 400, PointerButton.None, 0, 0, 0, TimeSpan.Zero, PointerType.Mouse, new Vector2(0, step));
+
+        private static void Require(bool holds, string message)
+        {
+            if (!holds)
+            {
+                throw new InvalidOperationException(message);
+            }
+        }
+
+        // The appointments of the week asked for: other keys for each week, so that none of the other week's boxes stays.
+        private Appointment<int>[] Week(DateRange range)
+        {
+            _made += _appointments;
+            DateTime first = range.Start.ToDateTime(TimeOnly.MinValue);
+            var week = new Appointment<int>[_appointments];
+            for (int i = 0; i < week.Length; i++)
+            {
+                DateTime start = first.AddDays(i % 7).AddMinutes(((i / 7) % 45) * 30);
+                week[i] = new Appointment<int>((range.Start.DayNumber * 10_000) + i, $"Appointment {i}", start, start.AddHours(1));
+            }
+
+            return week;
+        }
+
+        // The box that scrolls the hours: the nearest one that scrolls around a stop of Tab.
+        private NodeHandle Hours()
+        {
+            for (int i = 0; i < 20; i++)
+            {
+                _ = _tree.Focus.MoveInTabOrder(backward: false);
+                _frames.RunFrame();
+                for (NodeHandle node = _tree.Focus.Focused; !node.IsNone; node = _tree.Nodes.GetRef(node).Parent)
+                {
+                    if (_tree.ScrollStateOf(node) is not null)
+                    {
+                        return node;
+                    }
+                }
+            }
+
+            throw new InvalidOperationException("No stop of Tab is in a box that scrolls.");
+        }
+
+        // Runs a step over the samples, after 100 that are not counted (10 of the ones that make boxes), and writes the medians, the
+        // longest frame, and the most bytes of each stage.
+        private static void Measure(Report report, string prefix, int samples, Func<int, Stage> step)
+        {
+            int warmUp = samples > 100 ? 100 : 10;
+            var stages = new Stage[samples];
+            for (int i = -warmUp; i < samples; i++)
+            {
+                Stage stage = step(i);
+                if (i >= 0)
+                {
+                    stages[i] = stage;
+                }
+            }
+
+            double Median(Func<Stage, double> read)
+            {
+                double[] sorted = [.. stages.Select(read)];
+                Array.Sort(sorted);
+                return sorted[sorted.Length / 2];
+            }
+
+            static double Whole(Stage s) => s.InputUs + s.LayoutUs + s.A11yUs + s.DrawUs;
+            report.Number(prefix + "input_us_p50", Median(static s => s.InputUs));
+            report.Number(prefix + "layout_us_p50", Median(static s => s.LayoutUs));
+            report.Number(prefix + "a11y_us_p50", Median(static s => s.A11yUs));
+            report.Number(prefix + "draw_stage_us_p50", Median(static s => s.DrawUs));
+            report.Number(prefix + "frame_us_p50", Median(Whole));
+            report.Number(prefix + "frame_us_max", stages.Max(Whole));
+            report.Number(prefix + "frame_cycles_p50", Median(static s => s.Cycles));
+            int slowest = Array.IndexOf(stages, stages.MaxBy(Whole));
+            report.Number(prefix + "slowest_number", slowest);
+            report.Number(prefix + "slowest_input_us", stages[slowest].InputUs);
+            report.Number(prefix + "slowest_layout_us", stages[slowest].LayoutUs);
+            report.Number(prefix + "slowest_a11y_us", stages[slowest].A11yUs);
+            report.Number(prefix + "slowest_draw_stage_us", stages[slowest].DrawUs);
+            report.Number(prefix + "slowest_cycles", stages[slowest].Cycles);
+            report.Number(prefix + "slowest_collections", stages[slowest].Collections);
+            report.Number(prefix + "input_bytes_max", stages.Max(static s => s.InputBytes));
+            report.Number(prefix + "layout_bytes_max", stages.Max(static s => s.LayoutBytes));
+            report.Number(prefix + "a11y_bytes_max", stages.Max(static s => s.A11yBytes));
+            report.Number(prefix + "draw_stage_bytes_max", stages.Max(static s => s.DrawBytes));
+        }
+
+        private Stage Time(Action input)
+        {
+            int collections = GC.CollectionCount(0);
+            ulong cycles = Cycles();
+            long bytes0 = GC.GetAllocatedBytesForCurrentThread();
+            long start = Stopwatch.GetTimestamp();
+            input();
+            long read = Stopwatch.GetTimestamp();
+            long bytes1 = GC.GetAllocatedBytesForCurrentThread();
+
+            // The materialization and the layout pass, as the frame runs them (WindowFrames.RunFrame).
+            _ = _tree.Materialize(0);
+            bool layout = _tree.LayoutRoots.Count > 0;
+            LayoutEngine.RunLayoutPass(_tree);
+            for (int round = 1; round <= 32 && _tree.Materialize(round); round++)
+            {
+                LayoutEngine.RunLayoutPass(_tree);
+            }
+
+            if (layout)
+            {
+                _tree.TellWatchersAfterLayout();
+                _tree.PublishLayoutValues();
+            }
+
+            long laidOut = Stopwatch.GetTimestamp();
+            long bytes2 = GC.GetAllocatedBytesForCurrentThread();
+            if (_a11y)
+            {
+                _tree.Accessibility.Update();
+            }
+
+            long updated = Stopwatch.GetTimestamp();
+            long bytes3 = GC.GetAllocatedBytesForCurrentThread();
+            _frames.RunFrame();
+            long drawn = Stopwatch.GetTimestamp();
+            long bytes4 = GC.GetAllocatedBytesForCurrentThread();
+            cycles = Cycles() - cycles;
+            return new Stage(
+                Stopwatch.GetElapsedTime(start, read).TotalMicroseconds,
+                Stopwatch.GetElapsedTime(read, laidOut).TotalMicroseconds,
+                Stopwatch.GetElapsedTime(laidOut, updated).TotalMicroseconds,
+                Stopwatch.GetElapsedTime(updated, drawn).TotalMicroseconds,
+                bytes1 - bytes0,
+                bytes2 - bytes1,
+                bytes3 - bytes2,
+                bytes4 - bytes3,
+                cycles,
+                GC.CollectionCount(0) - collections
+            );
+        }
+    }
+
+    private sealed class NoTarget : IRenderTarget
+    {
+        public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
+
+        public void Present() { }
+    }
+
+    private sealed class NoScheduler : IFrameScheduler
+    {
+        public void RequestFrame(Action callback) { }
+
+        public void CancelFrame() { }
+    }
+
+    private sealed class NoPlatform : IPointerPlatform
+    {
+        public void Capture() { }
+
+        public void ReleaseCapture() { }
+
+        public void SetCursor(CursorKind cursor) { }
+
+        public int ReadHistory(int pointerId, Span<PointerHistoryPoint> destination) => 0;
+    }
+}

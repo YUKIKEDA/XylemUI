@@ -147,8 +147,8 @@ internal sealed partial class UiTree
     // accessibility tree (no role), the nearer frame first, and marks the node. A frame with a role of its own is its own node. A node
     // that SetAccessibleTarget names, also of itself, is a group while it has such information and no role of its own: a date range's
     // two fields are a group then, as in a form field.
-    // 提案（オーナーの確認待ち）: every value of the frame's information, over its name and description alone; the nearer frame
-    // first, over the farther.
+    // Every value of the frame's information goes, and the nearer frame comes first: the owner's decisions,
+    // https://github.com/YUKIKEDA/XylemUI/pull/2045#issuecomment-8089629810 and https://github.com/YUKIKEDA/XylemUI/pull/2045#issuecomment-8089630684.
     private void ReadFrames(NodeHandle target)
     {
         if (!Nodes.IsAlive(target))

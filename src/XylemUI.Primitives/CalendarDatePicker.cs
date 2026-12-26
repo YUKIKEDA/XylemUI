@@ -147,7 +147,7 @@ public static partial class Primitive
 
             // The information the app gives the anchor of a range goes to the row of the two fields, a group then, as a form field's
             // label names it, not to the start field (design §4.4.1, "枠に付けた情報"). The anchor may be the row itself.
-            // 提案（オーナーの確認待ち）: the group of the two fields, over the start field alone and over both fields.
+            // The owner's decision: https://github.com/YUKIKEDA/XylemUI/pull/2045#issuecomment-8089630269
             if (TwoFields)
             {
                 _tree.SetAccessibleTarget(anchor.Node, fields.Node);
