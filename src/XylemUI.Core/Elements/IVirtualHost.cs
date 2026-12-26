@@ -13,6 +13,23 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     float? FixedExtent { get; }
 
     /// <summary>
+    /// Gets a value indicating whether the app gives each row its length (<see cref="VirtualOptions.ExtentOf"/>): the layout takes
+    /// <see cref="LengthOf"/> for the row and does not measure it.
+    /// </summary>
+    bool GivesExtents { get; }
+
+    /// <summary>
+    /// Reads the length the app gives for a row again (<see cref="VirtualListState.InvalidateExtent"/>).
+    /// </summary>
+    /// <param name="index">The row's index.</param>
+    void InvalidateExtent(int index);
+
+    /// <summary>
+    /// Reads the length the app gives for every row again (<see cref="VirtualListState.InvalidateExtents"/>).
+    /// </summary>
+    void InvalidateExtents();
+
+    /// <summary>
     /// Gets a value indicating whether the list's box scrolls along the horizontal axis; along the vertical one otherwise.
     /// </summary>
     bool Horizontal { get; }

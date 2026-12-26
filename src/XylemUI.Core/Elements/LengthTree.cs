@@ -52,6 +52,50 @@ internal sealed class LengthTree
     internal void Set(int index, float length) => _tree.Set(index, length);
 
     /// <summary>
+    /// Sets every row's length.
+    /// </summary>
+    /// <param name="lengths">The lengths, as many as the rows.</param>
+    internal void SetAll(ReadOnlySpan<float> lengths)
+    {
+        SummedTree<float, LengthSum, LengthSum>.Leaf? leaf = SummedTree<float, LengthSum, LengthSum>.FirstLeaf(_tree.Root);
+        for (int start = 0; leaf is not null; leaf = SummedTree<float, LengthSum, LengthSum>.NextLeaf(leaf))
+        {
+            lengths.Slice(start, leaf.Count).CopyTo(leaf.Items);
+            start += leaf.Count;
+        }
+
+        _tree.SumAll();
+    }
+
+    /// <summary>
+    /// Finds the first row not measured, in the logarithm of the count.
+    /// </summary>
+    /// <returns>The row's index, or -1 when every row is measured.</returns>
+    internal int FirstUnmeasured()
+    {
+        SummedTree<float, LengthSum, LengthSum>.Node node = _tree.Root;
+        if (node.Summary.Measured == node.Count)
+        {
+            return -1;
+        }
+
+        int index = 0;
+        while (node is SummedTree<float, LengthSum, LengthSum>.Branch branch)
+        {
+            int i = 0;
+            while (branch.Summaries[i].Measured == branch.Counts[i])
+            {
+                index += branch.Counts[i];
+                i++;
+            }
+
+            node = branch.Children[i];
+        }
+
+        return index + Array.FindIndex(((SummedTree<float, LengthSum, LengthSum>.Leaf)node).Items, float.IsNaN);
+    }
+
+    /// <summary>
     /// Gets the sum of the measured lengths of the rows before an index, and their number.
     /// </summary>
     /// <param name="index">The index; the count for every row.</param>

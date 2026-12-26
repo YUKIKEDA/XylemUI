@@ -161,6 +161,7 @@ internal static partial class LayoutEngine
         ref float widest
     )
     {
+        bool given = host.GivesExtents;
         for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
         {
             if (!host.LaysOut(child, out int index))
@@ -172,7 +173,8 @@ internal static partial class LayoutEngine
             float marginCross = horizontal ? margin.Vertical : margin.Horizontal;
             float marginMain = horizontal ? margin.Horizontal : margin.Vertical;
             float rowCross = Math.Max(0, innerCross - marginCross);
-            float rowMain = fixedExtent is { } length ? Math.Max(0, length - marginMain) : float.NaN;
+            float? extent = given ? host.LengthOf(index) : fixedExtent;
+            float rowMain = extent is { } length ? Math.Max(0, length - marginMain) : float.NaN;
             if (crossScrolls)
             {
                 rowCross = Math.Max(rowCross, WantedCross(tree, child, horizontal, rowMain));

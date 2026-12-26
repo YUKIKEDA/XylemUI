@@ -953,10 +953,10 @@ public sealed class VirtualListState
     ```
 
     - 理由: タイムラインの行の高さは、重なる予定の数で決まり（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088254644)）、予定から計算できる。見積もりは全部の行で 1 つの値なので、スクロールで行を測るたびに、つまみの大きさと位置がずれる
-    - 並びが変わった時に、関数を全部の行に 1 回ずつ呼び、番号ごとの長さと累積の和を作り直す（O(n)）。`InvalidateExtent` は、差を累積の和に足す（O(log n)）。スクロールのフレームでは呼ばない（内部の選択）
+    - 並びが変わった時に、関数を全部の行に 1 回ずつ呼び、番号ごとの長さと累積の和を作り直す（O(n)）。リストの signal（`ListSignal`）の一部の差し替えでは、入った行にだけ呼び、残った行は長さを持ち続ける。全部の行に呼ぶと、差し替えの手間が並び全体の数に比例するからである。残った行の長さも変わる時は、アプリが `InvalidateExtent` か `InvalidateExtents` を呼ぶ。`InvalidateExtent` は、差を累積の和に足す（O(log n)）。スクロールのフレームでは呼ばない（内部の選択）
     - 行の箱の長さは、渡した値にする。layout が測った値で書き換えない。中身が渡した長さを越えても、行は伸びない。`FixedExtent` の行と同じである（導いた）
     - 基準の行は、上の行の長さが変わっても画面の同じ位置に残る（導いた。上の「スクロールの基準」）
-    - 0 以下か、有限でない値を返したら `InvalidOperationException` にする。`FixedExtent`・`EstimatedExtent`・`FillsViewport`・`Tiles` と一緒に渡したら `ArgumentException` にする（内部の選択）
+    - 0 以下か、有限でない値を返したら `InvalidOperationException` にする。`FixedExtent`・`EstimatedExtent`・`FillsViewport`・`Tiles`・`Loop` と一緒に渡したら `ArgumentException` にする（内部の選択）。回る一覧は、行の長さが 1 つだからである。関数を持たない一覧で `InvalidateExtent` と `InvalidateExtents` を呼んだら `InvalidOperationException` にする（内部の選択）
     - Flutter の `SliverVariedExtentList` も、番号から長さを返す `itemExtentBuilder` を受け、子をその長さに固定する（3.50.4 の `packages/flutter/lib/src/widgets/sliver.dart` 603〜674 行目、`rendering/sliver_fixed_extent_list.dart` 49〜50 行目）。累積の和は持たず、位置を求めるたびに始めから足す（同 74〜96 行目）
   - **項目の中の子を、見えている始まりの端に留める（内部の口）:** `VirtualSpans` の項目の中の 1 つの子に印を付けると、描画とヒットの段で、その子を横へ平行移動する。項目の始まりが見えている端より前にある時、ずらす量は min(見えている端 − 項目の始まり, 項目の長さ − 子の長さ) で、0 より小さくしない
     - 理由: 題名は、見えている部分の左端に留まる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088407429)）
