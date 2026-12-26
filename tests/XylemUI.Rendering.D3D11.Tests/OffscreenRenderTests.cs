@@ -17,6 +17,72 @@ public sealed class OffscreenRenderTests(UiThreadFixture ui)
     private static readonly Color Light = Color.FromRgb(0xE8E8E8);
 
     /// <summary>
+    /// The GPU's time of each draw comes back with the draw's number, also when a draw between them had no free query, and nothing is
+    /// measured after the measuring stopped.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen renderer that measures, and a rectangle.
+    ///
+    /// Steps:
+    /// - Draw 20 frames without reading a time, more than there are queries; read the times that are ready; draw one more and wait for
+    ///   its time. Stop measuring and draw again.
+    ///
+    /// Expected:
+    /// - The numbers go up, from 0, and the last is 20; no time is below 0. No time after the stop.
+    /// </remarks>
+    [Fact]
+    public void MeasureGpu_GivesEachTimeItsDraw() =>
+        ui.Invoke(() =>
+        {
+            using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(64, 64);
+            using var rasterizer = new DirectWriteGlyphRasterizer();
+            var atlas = new GlyphAtlas(rasterizer);
+            var list = new DisplayList();
+            list.FillRect(0, 0, 40, 40, Accent);
+            IRenderTarget target = renderer;
+            List<int> draws = [];
+
+            target.MeasureGpu(true);
+            for (int i = 0; i < 20; i++)
+            {
+                renderer.Draw(list, Clear, atlas);
+            }
+
+            _ = renderer.CaptureFrame();
+            Read();
+            int seen = draws.Count;
+            renderer.Draw(list, Clear, atlas);
+            _ = renderer.CaptureFrame();
+            Read();
+
+            Assert.Equal(0, draws[0]);
+            Assert.InRange(seen, 1, 19);
+            Assert.Equal(draws.Distinct().Order(), draws);
+            Assert.Equal(20, draws[^1]);
+
+            target.MeasureGpu(false);
+            renderer.Draw(list, Clear, atlas);
+            _ = renderer.CaptureFrame();
+            Assert.False(target.TryReadGpu(out _, out _));
+
+            // The queries of a frame that was read back are ready soon after it.
+            void Read()
+            {
+                for (int tries = 0; tries < 200; tries++)
+                {
+                    while (target.TryReadGpu(out int draw, out double milliseconds))
+                    {
+                        Assert.True(milliseconds >= 0);
+                        draws.Add(draw);
+                    }
+
+                    Thread.Sleep(1);
+                }
+            }
+        });
+
+    /// <summary>
     /// An offscreen renderer is WARP with no swap chain: it draws a rectangle and a line of text into its texture, its present
     /// does nothing, and the frame read back is the size asked for, with the rectangle's color and the text's ink.
     /// </summary>
@@ -72,6 +138,204 @@ public sealed class OffscreenRenderTests(UiThreadFixture ui)
             }
 
             Assert.True(ink);
+        });
+
+    /// <summary>
+    /// The picture of a transition between two gradients of different kinds or color spaces is the sum of both, each by its share,
+    /// and that of two of a kind is one gradient (design §2.14, "グラデーションの混ぜ方").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A <c>GradientMix</c> from one brush of <see cref="ShapeRenderTests.Brush"/> to another, a quarter of the way.
+    ///
+    /// Steps:
+    /// - Fill a rectangle of 60 x 40 in an offscreen frame of 120 x 80 with the mix's brush.
+    ///
+    /// Expected:
+    /// - Each pixel is within 2 of three quarters of the first gradient's premultiplied sRGB color and a quarter of the second's: for
+    ///   other kinds, for another color space, and with a stop of no alpha. The two linear ones of the same angle, stops, and
+    ///   offsets give the same sum.
+    /// </remarks>
+    /// <param name="from">The brush the move starts from.</param>
+    /// <param name="to">The brush the move goes to.</param>
+    [Theory]
+    [InlineData("linear 45", "radial")]
+    [InlineData("conic", "fade")]
+    [InlineData("fade", "oklab")]
+    [InlineData("linear 90", "hard")]
+    public void GradientMix_AQuarterOfTheWay_IsTheSumOfBoth(string from, string to) =>
+        ui.Invoke(() =>
+        {
+            GradientBrush first = ShapeRenderTests.Brush(from);
+            GradientBrush second = ShapeRenderTests.Brush(to);
+            var mix = new GradientMix();
+            mix.Start(first, second);
+            mix.Move(0.25f);
+            var rect = new Vector4(30, 20, 60, 40);
+            using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(120, 80);
+            var list = new DisplayList();
+            list.FillRect(30, 20, 60, 40, mix.Brush, default);
+            renderer.Draw(list, Clear);
+            Color[] frame = renderer.CaptureFrame();
+            for (int y = 0; y < 80; y++)
+            {
+                for (int x = 0; x < 120; x++)
+                {
+                    var p = new Vector2(x + 0.5f, y + 0.5f);
+                    Vector4 sum = Vector4.Lerp(ShapeReference.Gradient(first, p, rect), ShapeReference.Gradient(second, p, rect), 0.25f);
+                    Color expected = ShapeReference.Over(sum * ShapeReference.Coverage(p, rect, Vector4.Zero), Clear);
+                    Color actual = frame[(y * 120) + x];
+                    int difference = Math.Max(
+                        Math.Abs(expected.R - actual.R),
+                        Math.Max(Math.Abs(expected.G - actual.G), Math.Abs(expected.B - actual.B))
+                    );
+                    Assert.True(difference <= 2, $"pixel ({x}, {y}): expected {expected}, got {actual}");
+                }
+            }
+        });
+
+    /// <summary>
+    /// A transition's picture is the sum of its gradients inside a group's opacity and inside a clip too, and the list after it, whose
+    /// gradient does not move, is drawn as before (design §2.14, "グラデーションの混ぜ方").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A <c>GradientMix</c> a quarter of the way from a linear to a radial gradient, and an offscreen renderer of 120 x 80.
+    ///
+    /// Steps:
+    /// - Fill a rectangle of 60 x 40 with the first gradient, then with the mix, then with the first gradient again, one frame each,
+    ///   with an opacity of 0.5 around it, a clip of its left 30 columns, both, or neither.
+    ///
+    /// Expected:
+    /// - Each pixel of the mix's frame is within 2 of the sum of the gradients' colors by their shares, times the opacity, inside the
+    ///   clip, and of the clear color outside. The third frame equals the first.
+    /// </remarks>
+    /// <param name="faded">Whether a group's opacity is around the rectangle.</param>
+    /// <param name="clipped">Whether a clip is around the rectangle.</param>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void GradientMix_InAGroupOrAClip_IsTheSumOfBoth_AndLeavesTheNextListAlone(bool faded, bool clipped) =>
+        ui.Invoke(() =>
+        {
+            GradientBrush first = ShapeRenderTests.Brush("linear 45");
+            GradientBrush second = ShapeRenderTests.Brush("radial");
+            var mix = new GradientMix();
+            mix.Start(first, second);
+            mix.Move(0.25f);
+            var rect = new Vector4(30, 20, 60, 40);
+            using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(120, 80);
+
+            Color[] before = Frame(first);
+            Color[] frame = Frame(mix.Brush);
+            Color[] after = Frame(first);
+
+            for (int y = 0; y < 80; y++)
+            {
+                for (int x = 0; x < 120; x++)
+                {
+                    var p = new Vector2(x + 0.5f, y + 0.5f);
+                    Vector4 sum = Vector4.Lerp(ShapeReference.Gradient(first, p, rect), ShapeReference.Gradient(second, p, rect), 0.25f);
+                    float shown = clipped && x >= 60 ? 0 : ShapeReference.Coverage(p, rect, Vector4.Zero) * (faded ? 0.5f : 1);
+                    Color expected = ShapeReference.Over(sum * shown, Clear);
+                    Color actual = frame[(y * 120) + x];
+                    int difference = Math.Max(
+                        Math.Abs(expected.R - actual.R),
+                        Math.Max(Math.Abs(expected.G - actual.G), Math.Abs(expected.B - actual.B))
+                    );
+                    Assert.True(difference <= 2, $"pixel ({x}, {y}): expected {expected}, got {actual}");
+                }
+            }
+
+            Assert.Equal(before, after);
+
+            Color[] Frame(GradientBrush brush)
+            {
+                var list = new DisplayList();
+                if (clipped)
+                {
+                    list.PushClip(0, 0, 60, 80, default);
+                }
+
+                if (faded)
+                {
+                    list.PushOpacity(0.5f);
+                }
+
+                list.FillRect(30, 20, 60, 40, brush, default);
+                if (faded)
+                {
+                    list.Pop();
+                }
+
+                if (clipped)
+                {
+                    list.Pop();
+                }
+
+                renderer.Draw(list, Clear);
+                return renderer.CaptureFrame();
+            }
+        });
+
+    /// <summary>
+    /// A transition's picture in a border is the sum of its gradients there, over a fill of one color and over a gradient, and the fill
+    /// inside it is as without it (design §5.0, "Shapes, brushes, and shadows"; §2.14, "グラデーションの混ぜ方").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A <c>GradientMix</c> a quarter of the way from a linear to a radial gradient, and an offscreen renderer of 120 x 80.
+    ///
+    /// Steps:
+    /// - Fill a rectangle of 60 x 40 with one color, or with a conic gradient, with a border 10 wide of the mix's brush.
+    ///
+    /// Expected:
+    /// - Each pixel is within 2 of the sum of the gradients' colors by their shares over the fill in the border, of the fill inside it,
+    ///   and of the clear color outside the rectangle.
+    /// </remarks>
+    /// <param name="gradient">Whether the fill is a gradient.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GradientMix_InABorder_IsTheSumOfBothOverTheFill(bool gradient) =>
+        ui.Invoke(() =>
+        {
+            GradientBrush first = ShapeRenderTests.Brush("linear 45");
+            GradientBrush second = ShapeRenderTests.Brush("radial");
+            GradientBrush under = ShapeRenderTests.Brush("conic");
+            var solid = Color.FromRgb(0x3366CC);
+            var mix = new GradientMix();
+            mix.Start(first, second);
+            mix.Move(0.25f);
+            var rect = new Vector4(30, 20, 60, 40);
+            using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(120, 80);
+            var list = new DisplayList();
+            list.FillRect(30, 20, 60, 40, gradient ? under : new Paint(solid), default, new Border(new BorderWidths(10), mix.Brush));
+            renderer.Draw(list, Clear);
+            Color[] frame = renderer.CaptureFrame();
+            for (int y = 0; y < 80; y++)
+            {
+                for (int x = 0; x < 120; x++)
+                {
+                    var p = new Vector2(x + 0.5f, y + 0.5f);
+                    Vector4 color = gradient ? ShapeReference.Gradient(under, p, rect) : new Vector4(solid.R, solid.G, solid.B, 255) / 255;
+                    if (x is < 40 or >= 80 || y is < 30 or >= 50)
+                    {
+                        Vector4 sum = Vector4.Lerp(ShapeReference.Gradient(first, p, rect), ShapeReference.Gradient(second, p, rect), 0.25f);
+                        color = sum + (color * (1 - sum.W));
+                    }
+
+                    Color expected = ShapeReference.Over(color * ShapeReference.Coverage(p, rect, Vector4.Zero), Clear);
+                    Color actual = frame[(y * 120) + x];
+                    int difference = Math.Max(
+                        Math.Abs(expected.R - actual.R),
+                        Math.Max(Math.Abs(expected.G - actual.G), Math.Abs(expected.B - actual.B))
+                    );
+                    Assert.True(difference <= 2, $"pixel ({x}, {y}): expected {expected}, got {actual}");
+                }
+            }
         });
 
     /// <summary>

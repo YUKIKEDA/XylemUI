@@ -107,6 +107,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         {
             Window = new Win32Window(title, width, height, titleBar, mica, position, state);
             Window.SettingsMessageReceived = settings.ReadAgain;
+            var fileDialogs = new Win32FileDialogs(Window);
+            FileDialogs = fileDialogs;
+            Window.DestroyDeferral = fileDialogs.DeferDestroy;
 
             // The settings were read when the app was made; a message that came before the window existed reached no window.
             settings.ReadAgain();
@@ -148,6 +151,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     /// Gets the Win32 window.
     /// </summary>
     public Win32Window Window { get; } = null!;
+
+    /// <inheritdoc/>
+    public IFileDialogHost FileDialogs { get; } = null!;
 
     /// <summary>
     /// Gets the renderer.
@@ -287,6 +293,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     public void Activate() => Window.Activate();
 
     /// <inheritdoc/>
+    public void Announce(string message, AnnouncePriority priority) => _accessibility?.Announce(message, priority);
+
+    /// <inheritdoc/>
     public void SetState(WindowState state) => Window.SetState(state);
 
     /// <inheritdoc/>
@@ -421,7 +430,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         _core.Resize(new Size(width / scale, height / scale), scale);
         if (_core.Frames.PresentCount != presents)
         {
+            WorkKind waiting = UiWork.Pause();
             WaitForComposition();
+            UiWork.Resume(waiting);
             Frames.TakeOwedSignals();
         }
     }

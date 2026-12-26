@@ -21,6 +21,8 @@ internal sealed class Win32PlatformApp : IPlatformApp
     private readonly Win32PlatformSettings _settings;
     private readonly DirectWriteFontProvider _fonts;
     private Win32Graphics? _graphics;
+    private Win32SessionWindow? _session;
+    private Win32TrayIcons? _trayIcons;
     private bool _disposed;
 
     /// <summary>
@@ -37,9 +39,10 @@ internal sealed class Win32PlatformApp : IPlatformApp
         // Checks the thread first, so that a thread that is not the UI thread throws with OLE untouched and no fonts made.
         Dispatcher = Win32MessageLoop.Dispatcher;
 
-        // The UI thread's one font provider (design §3.2). DirectWrite's shared factory needs no COM apartment, and a provider that
+        // The UI thread's one font provider (design §3.2), which follows the OS's fonts through the loop's queue (design §4.5, "OS
+        // のフォントの変化"). DirectWrite's shared factory needs no COM apartment, and a provider that
         // throws has released what it made, so it comes before OLE: a failure here leaves nothing to put back.
-        _fonts = new DirectWriteFontProvider();
+        _fonts = new DirectWriteFontProvider(Dispatcher.SynchronizationContext);
 
         // Before the first window, which makes its DirectManipulation viewport with COM and registers its drop target with OLE
         // (design §7, "Touch and pen", I1c; "Drag and drop"). It throws before the dispatcher and the context change, so a
@@ -187,8 +190,32 @@ internal sealed class Win32PlatformApp : IPlatformApp
     public IGlyphRasterizer CreateRasterizer() => new DirectWriteGlyphRasterizer();
 
     /// <inheritdoc />
+    public ISessionEnd? SessionEnd { get; set; }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Makes the hidden top-level window that receives the session's end (<see cref="Win32SessionWindow"/>, design §6.0.3, "受ける窓")
+    /// when no tray icon made it before; <see cref="Dispose"/> destroys it.
+    /// </remarks>
     [UiThreadOnly]
-    public int Run() => Win32MessageLoop.Run();
+    public int Run()
+    {
+        _ = Session();
+        return Win32MessageLoop.Run();
+    }
+
+    /// <inheritdoc />
+    [UiThreadOnly]
+    public IPlatformTrayIcon AddTrayIcon(TrayIcon icon)
+    {
+        ArgumentNullException.ThrowIfNull(icon);
+        UiThread.VerifyAccess();
+        return (_trayIcons ??= new Win32TrayIcons(Session(), _settings)).Add(icon);
+    }
+
+    // The hidden window, made when first needed: at the start of the loop, or for a tray icon that the app's start function adds
+    // before it (作り手の選択: the start function runs before the loop).
+    private Win32SessionWindow Session() => _session ??= new Win32SessionWindow(() => SessionEnd);
 
     /// <inheritdoc />
     [UiThreadOnly]
@@ -219,8 +246,11 @@ internal sealed class Win32PlatformApp : IPlatformApp
 
         _disposed = true;
 
-        // The windows and their renderers are gone by now (design §6.0, "The order of creation", step 8).
+        // The windows and their renderers are gone by now (design §6.0, "The order of creation", step 8). The app removed its tray
+        // icons as it ended; what is left goes with the window that receives their messages.
         _graphics?.Dispose();
+        _trayIcons?.Dispose();
+        _session?.Dispose();
 
         // The headless tests run a real window's loop inside work of their own UI thread, whose queue they post to afterwards.
         SynchronizationContext.SetSynchronizationContext(_previousContext);

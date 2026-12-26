@@ -5,7 +5,9 @@ namespace XylemUI.Text;
 /// Text on macOS (P06), fontconfig on Linux (P04).
 /// </summary>
 /// <remarks>
-/// The provider owns the fonts it returns and keeps them open while it lives. It is used on one thread, as <see cref="Font"/> is.
+/// The provider owns the fonts it returns and keeps them open while it lives, or until the OS removes them: a font the OS no
+/// longer has is closed once every window that draws has drawn a frame after <see cref="FontsChanged"/>, and reading it then
+/// throws <see cref="ObjectDisposedException"/> (design §4.5, "OS のフォントの変化"). It is used on one thread, as <see cref="Font"/> is.
 /// </remarks>
 public interface IFontProvider
 {
@@ -28,8 +30,15 @@ public interface IFontProvider
     /// <param name="language">The language of the names to show; a family without a name in it shows its English name.</param>
     /// <returns>
     /// The families, in the OS's order: a font picker sorts them by the shown name in the user's language. The fonts an app
-    /// registered (<see cref="AppFontSet"/>) are not in the list. The list does not change while the provider lives: a font
-    /// installed while the app runs is in the list, and found by <see cref="ResolveFont"/>, from the app's next start.
+    /// registered (<see cref="AppFontSet"/>) are not in the list. The list is the same until the OS's fonts change: a font
+    /// installed or removed while the app runs changes the list after <see cref="FontsChanged"/>.
     /// </returns>
     IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language);
+
+    /// <summary>
+    /// Occurs once after the OS's fonts were installed, removed, or updated, when <see cref="ResolveFont"/> and
+    /// <see cref="FontFamilies"/> see the new set (design §4.5, "OS のフォントの変化"); raised on the thread <see cref="ResolveFont"/>
+    /// is called on. A provider whose fonts never change raises it never.
+    /// </summary>
+    event Action? FontsChanged;
 }

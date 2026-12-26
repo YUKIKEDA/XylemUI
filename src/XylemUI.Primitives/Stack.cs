@@ -13,10 +13,11 @@ public static partial class Primitive
     /// <summary>
     /// Makes a stack (design §13.1, "The container group"): a box that shows the child of the selected key alone. A child is made
     /// the first time its key is selected, and kept after: while another key is selected, it is hidden (it takes no room, and the
-    /// layout skips it) and the scope it was made in is paused, so that its effects run when it shows again. The stack takes the
-    /// size of the child it shows. The child of a key that leaves the items is taken out and its scope disposed: the nodes that scope
-    /// owns are freed, and content an outer scope owns is only taken out of the tree, alive. A selected key that no item has shows
-    /// nothing. The stack has no look and no role of its own.
+    /// layout skips it) and the scope it was made in is paused, so that its effects run when it shows again. The child shown
+    /// fills the stack's height where the stack has one, of its own or from its parent; else the stack is as tall as the child. The
+    /// child of a key that leaves the items is taken out and its scope disposed: the nodes that scope owns are freed, and content an
+    /// outer scope owns is only taken out of the tree, alive. A selected key that no item has shows nothing. The stack has no look
+    /// and no role of its own.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key, which tells the children apart.</typeparam>
@@ -204,6 +205,18 @@ public static partial class Primitive
         public StackNeighbor<TKey>? NeighborOf { get; init; }
 
         /// <summary>
+        /// Gets the key of the page that no item has, which <see cref="ExtraContent"/> makes: a navigation view's content for no
+        /// selection (design §13.1, "NavigationView", "何も選ばない時の中身"). It is made the first time its key is shown, and kept,
+        /// hidden and paused, while another is, as an item's page is; a change of the items never takes it out.
+        /// </summary>
+        public TKey ExtraKey { get; private init; } = default!;
+
+        /// <summary>
+        /// Gets what makes the page of <see cref="ExtraKey"/>; <see langword="null"/> for none, so that the key shows nothing.
+        /// </summary>
+        public Func<Element>? ExtraContent { get; private init; }
+
+        /// <summary>
         /// Makes a stack in a scope of its own under the current one.
         /// </summary>
         /// <param name="items">The items.</param>
@@ -224,6 +237,8 @@ public static partial class Primitive
         /// <param name="select">What writes the key a swipe moves to; <see langword="null"/> for a stack that cannot swipe. A stack
         /// whose options swipe swipes only with it.</param>
         /// <param name="neighborOf">What finds the page a swipe shows; <see langword="null"/> for the items' order.</param>
+        /// <param name="extraKey">The key of the page that no item has.</param>
+        /// <param name="extraContent">What makes the page of <paramref name="extraKey"/>; <see langword="null"/> for none.</param>
         /// <returns>The stack.</returns>
         public static StackState<T, TKey> Create(
             IReadOnlySignal<IReadOnlyList<T>> items,
@@ -238,7 +253,9 @@ public static partial class Primitive
             bool focusOnEveryShow = false,
             Func<IReadOnlyList<T>?, IReadOnlyList<T>, TimeSpan>? delayOf = null,
             Action<TKey>? select = null,
-            StackNeighbor<TKey>? neighborOf = null
+            StackNeighbor<TKey>? neighborOf = null,
+            TKey extraKey = default!,
+            Func<Element>? extraContent = null
         )
         {
             var stack = new StackState<T, TKey>(items, key, selected, content, options)
@@ -250,6 +267,8 @@ public static partial class Primitive
                 FocusOnEveryShow = focusOnEveryShow,
                 DelayOf = delayOf,
                 NeighborOf = neighborOf,
+                ExtraKey = extraKey,
+                ExtraContent = extraContent,
             };
             Element box = Box();
             stack._tree = box.Tree!;
@@ -344,7 +363,7 @@ public static partial class Primitive
                 {
                     pair.Value.Item.Set(list[index]);
                 }
-                else
+                else if (!IsExtra(pair.Key))
                 {
                     _gone.Add(pair.Value);
                 }
@@ -501,7 +520,9 @@ public static partial class Primitive
         // focus asked for. A page stack with no pages selects the default key, null for a reference type.
         private Child? Reveal(TKey target)
         {
-            if (target is null || !_indexOf.TryGetValue(target, out int index))
+            int index = -1;
+            bool extra = IsExtra(target);
+            if (target is null || (!extra && !_indexOf.TryGetValue(target, out index)))
             {
                 _focusOnShow = false;
                 return null;
@@ -509,13 +530,16 @@ public static partial class Primitive
 
             if (!_children.TryGetValue(target, out Child? child))
             {
-                return Build(target, _list![index]);
+                return Build(target, extra ? default! : _list![index], extra);
             }
 
             Scope.Resume(child.Scope);
             SetHidden(child.Panel, hidden: false);
             return child;
         }
+
+        // Whether a key is that of the page no item has, while a function makes it.
+        private bool IsExtra(TKey key) => ExtraContent is not null && Keys.Equals(key, ExtraKey);
 
         // The child of a key waits, while the child that leaves goes out: wholly out, out of the stack's layout over the top of it,
         // and with the focus and its place in the accessibility tree (Issue #1428).
@@ -633,8 +657,9 @@ public static partial class Primitive
 
         // Makes a child in a scope of its own under the stack's, with the tree as the current one, and with no effect reading what
         // the content reads. The panel's last cleanup to run takes the content out of it first, so that the panel's removal frees
-        // only what the child's scope owns (design §13.1, round 4's question 8-3).
-        private Child Build(TKey key, T item)
+        // only what the child's scope owns (design §13.1, round 4's question 8-3). The page no item has takes no item: its function
+        // makes it.
+        private Child Build(TKey key, T item, bool extra = false)
         {
             var child = new Child(key, Signal.Create(item));
             UiTree? previousTree = UiTree.Current;
@@ -654,7 +679,7 @@ public static partial class Primitive
                         Element element;
                         try
                         {
-                            element = _content(child.Item);
+                            element = extra ? ExtraContent!() : _content(child.Item);
                             ErrorNode.Verify(_tree, element, "A child of Stack must return a node of the same tree with no parent.");
                         }
                         catch (Exception exception) when (exception is not InvariantViolationException)
@@ -662,7 +687,11 @@ public static partial class Primitive
                             element = ErrorNode.Create(_tree, exception, _maker);
                         }
 
-                        Element panel = Box(element)
+                        // One cell of the stack's height, where it has one: the child fills it, as WinUI's content fills its row of
+                        // `*` and Flutter's Overlay gives its child tight constraints. Else the cell is as tall as the child.
+                        TrackSize fill = Track.MinMax(Track.Px(0), Track.Fr(1));
+                        Element panel = Grid([fill], [fill], element)
+                            .HeightFraction(1)
                             .On(FocusEventKind.FocusIn, EventPhase.Bubble, (in FocusEvent e) =>
                             {
                                 child.LastFocused = e.TargetNode;
@@ -703,8 +732,8 @@ public static partial class Primitive
             }
         }
 
-        // A panel waiting is out of the stack's layout, placed at its top and across its width, so that the stack keeps the size of
-        // the child that leaves until it has left.
+        // A panel waiting is out of the stack's layout, placed over it, so that the stack keeps the size of the child that leaves
+        // until it has left.
         private void SetWaiting(NodeHandle node, bool waiting)
         {
             LayoutStyle style = _tree.Nodes.GetRef(node).Layout.Style;

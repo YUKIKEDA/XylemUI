@@ -17,6 +17,11 @@ internal sealed class HeadlessScheduler : IFrameScheduler
     /// </summary>
     public bool Pending => _callback is not null;
 
+    /// <summary>
+    /// Gets or sets the screen's refresh interval that the developer tools compare a frame with.
+    /// </summary>
+    public TimeSpan? RefreshInterval { get; set; }
+
     /// <inheritdoc/>
     public void RequestFrame(Action callback)
     {
@@ -101,6 +106,9 @@ internal sealed class HeadlessTarget(HeadlessRenderer? renderer) : IRenderTarget
         renderer?.Target.CaptureInto(list, image, clearColor, atlas, images);
 
     /// <inheritdoc/>
+    public SurfaceHost? SurfaceHost => renderer is null ? NoSurfaceHost.Instance : renderer.Target.SurfaceHost;
+
+    /// <inheritdoc/>
     public Color[]? ReadBack(out int width, out int height)
     {
         width = 0;
@@ -119,6 +127,17 @@ internal sealed class HeadlessTarget(HeadlessRenderer? renderer) : IRenderTarget
     {
         renderer?.Target.Present();
         Presents++;
+    }
+
+    /// <inheritdoc/>
+    public void MeasureGpu(bool measure) => renderer?.Target.MeasureGpu(measure);
+
+    /// <inheritdoc/>
+    public bool TryReadGpu(out int draw, out double milliseconds)
+    {
+        draw = 0;
+        milliseconds = 0;
+        return renderer is not null && renderer.Target.TryReadGpu(out draw, out milliseconds);
     }
 }
 
