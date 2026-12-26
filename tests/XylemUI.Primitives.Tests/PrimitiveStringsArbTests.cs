@@ -233,6 +233,11 @@ public sealed class PrimitiveStringsArbTests
         "scheduleWeekLabel",
         "scheduleWorkWeekLabel",
         "scheduleDaysLabel",
+        "infoBarClosedMessage",
+        "navigationPaneOpenedMessage",
+        "navigationPaneClosedMessage",
+        "textLimitReachedMessage",
+        "columnWidthMessage",
     ];
 
     /// <summary>
