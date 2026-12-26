@@ -108,6 +108,88 @@ public sealed partial class VirtualListTests
     }
 
     /// <summary>
+    /// A cell that holds the pointer's capture stays outside the range while the button is down, and goes after its release.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table of <see cref="Columns_RowsMakeTheCellsOfTheRange_AtTheirColumns"/>, whose cell of row 0 and column 1 captures the
+    ///   pointer on a press; settled; its node read.
+    ///
+    /// Steps:
+    /// - Press on the cell and hold; scroll to 2,000 across; settle; read the cell's node. Release; settle; look for the cell.
+    ///
+    /// Expected:
+    /// - The same node while the button is down; none after the release.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Columns_ACellHoldingTheCapture_StaysUntilTheRelease()
+    {
+        var table = new TableScene(
+            decorate: static (row, column, cell) =>
+                row == 0 && column == 1 ? cell.On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) => e.Capture(cell)) : cell
+        );
+        await using HeadlessApp app = await HeadlessApp.StartAsync(table.Build);
+        _ = app.PumpAndSettle();
+        NodeHandle node = app.Find("c0_1").Node;
+        (int x, int y) = app.CenterOf(app.Find("c0_1"));
+
+        app.Pointer.Move(x, y);
+        app.Pointer.Down();
+        table.State.Scroll.ScrollTo(new Vector2(2_000, 0));
+        _ = app.PumpAndSettle();
+        NodeHandle held = app.Find("c0_1").Node;
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(node, held);
+        Assert.Empty(app.FindAll("c0_1"));
+    }
+
+    /// <summary>
+    /// A cell that is the source of a drag stays outside the range while the drag goes on, also when the pointer's capture left it,
+    /// and goes after the drag ends.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table of <see cref="Columns_RowsMakeTheCellsOfTheRange_AtTheirColumns"/>, whose cell of row 0 and column 1 is a drag
+    ///   source; settled; its node read.
+    ///
+    /// Steps:
+    /// - Press on the cell, move 10 px right, so that a drag starts; release the pointer's capture, which the source took, as a
+    ///   handler's <c>PointerEvent.Capture(null)</c> does; scroll to 2,000 across; settle; read whether a drag goes on and the cell's
+    ///   node. Release; settle; look for the cell.
+    ///
+    /// Expected:
+    /// - A drag goes on, and the same node; none after the release.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Columns_ACellThatIsADragsSource_StaysUntilTheDragEnds()
+    {
+        var table = new TableScene(decorate: static (row, column, cell) => row == 0 && column == 1 ? cell.DragSource(() => "c0_1") : cell);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(table.Build);
+        _ = app.PumpAndSettle();
+        NodeHandle node = app.Find("c0_1").Node;
+        (int x, int y) = app.CenterOf(app.Find("c0_1"));
+
+        app.Pointer.Move(x, y);
+        app.Pointer.Down();
+        app.Pointer.Move(x + 10, y);
+        app.Input.CapturePointer(0, default);
+        table.State.Scroll.ScrollTo(new Vector2(2_000, 0));
+        _ = app.PumpAndSettle();
+        bool dragging = app.Input.Dragging;
+        NodeHandle held = app.Find("c0_1").Node;
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.True(dragging);
+        Assert.Equal(node, held);
+        Assert.Empty(app.FindAll("c0_1"));
+    }
+
+    /// <summary>
     /// A scroll across within the range, while a row keeps a cell outside it, makes nothing and allocates nothing.
     /// </summary>
     /// <remarks>
