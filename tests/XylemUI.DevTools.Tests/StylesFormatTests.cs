@@ -13,7 +13,8 @@ public sealed class StylesFormatTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A node made in a file of the folder with two changes, one of them in a state, and one with no place.
+    /// - A node made in a file of the folder with two changes, one of them in a state, and one with no place. A change of all the nodes of a
+    ///   line, one of a part that is gone now, and a value that was taken away.
     ///
     /// Steps:
     /// - Write the result, and one with no change.
@@ -33,10 +34,13 @@ public sealed class StylesFormatTests
             )}},"line":42,"method":"App.Todo.Row"},"values":[
               {"name":"Padding","app":"8","tried":"12, 8","code":".Padding(12, 8)"},
               {"name":"Opacity","state":"Hovered","app":null,"tried":"0.5","code":".Hovered(new PaintStyle { Opacity = 0.5f })"}]},
-             {"window":1,"id":"5.1","values":[{"name":"Gap","app":"0","tried":"4","code":".Gap(4)"}]}]}
+             {"window":1,"id":"5.1","values":[{"name":"Gap","app":"0","tried":"4","code":".Gap(4)"}]},
+             {"window":1,"id":"6.1","all":true,"nodes":3,"values":[{"name":"Gap","app":"0","tried":"4","code":".Gap(4)"}]},
+             {"window":1,"id":"7.1","shown":false,"values":[{"name":"Gap","app":"0","tried":"4","code":".Gap(4)"}]}],
+             "dropped":[{"window":1,"id":"8.1","testId":"old","name":"Gap","app":"2","tried":"4","code":".Gap(4)","reason":"code_changed"}]}
             """
         );
-        using var none = JsonDocument.Parse("""{"changes":[]}""");
+        using var none = JsonDocument.Parse("""{"changes":[],"dropped":[]}""");
 
         Assert.Equal(
             [
@@ -45,6 +49,12 @@ public sealed class StylesFormatTests
                 "  Hovered Opacity  none -> 0.5   .Hovered(new PaintStyle { Opacity = 0.5f })",
                 "5.1",
                 "  Gap  0 -> 4   .Gap(4)",
+                "6.1  all: 3 nodes",
+                "  Gap  0 -> 4   .Gap(4)",
+                "7.1  not shown now",
+                "  Gap  0 -> 4   .Gap(4)",
+                "8.1 #old  taken away: the app's code gives another value",
+                "  Gap  2 -> 4   .Gap(4)",
             ],
             TextFormat.Of("style_changes", result.RootElement, folder).ReplaceLineEndings("\n").Split('\n')
         );
@@ -69,6 +79,7 @@ public sealed class StylesFormatTests
     /// <param name="text">The text.</param>
     [Theory]
     [InlineData("set_style", """{"window":1,"nodes":1,"app":null,"tried":"#FF0000","settled":true}""", "none -> #FF0000.")]
+    [InlineData("set_style", """{"window":1,"nodes":3,"app":"8","tried":"4","settled":true}""", "8 -> 4 on 3 nodes.")]
     [InlineData("unset_style", """{"window":1,"values":0,"settled":true}""", "No such value was tried.")]
     [InlineData("unset_style", """{"window":1,"values":1,"settled":true}""", "1 value was taken away.")]
     [InlineData("unset_style", """{"window":1,"values":3,"settled":false}""", "3 values were taken away. The window still draws after 1 second.")]
@@ -88,7 +99,7 @@ public sealed class StylesFormatTests
     /// - None.
     ///
     /// Steps:
-    /// - Read set_style with a number, a name, a value, and a state; unset_style with a number alone.
+    /// - Read set_style with a number, a name, a value, a state, and all; unset_style with a number alone.
     ///
     /// Expected:
     /// - The fields of the request.
@@ -97,8 +108,8 @@ public sealed class StylesFormatTests
     public void Arguments_GoToTheFieldsInOrder()
     {
         Assert.Equal(
-            """{"node":"42.7","name":"Margin","value":"-3, 8","state":"Hovered"}""",
-            FieldsOf("set_style", "42.7", "Margin", "-3, 8", "--state", "Hovered")
+            """{"node":"42.7","name":"Margin","value":"-3, 8","state":"Hovered","all":true}""",
+            FieldsOf("set_style", "42.7", "Margin", "-3, 8", "--state", "Hovered", "--all")
         );
         Assert.Equal("""{"node":"42.7"}""", FieldsOf("unset_style", "42.7"));
         Assert.Equal("{}", FieldsOf("unset_style"));

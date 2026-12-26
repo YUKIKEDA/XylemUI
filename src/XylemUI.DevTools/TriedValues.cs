@@ -9,7 +9,7 @@ namespace XylemUI;
 /// <param name="windows">The open windows.</param>
 internal sealed class TriedValues(Func<IReadOnlyList<InspectedWindow>> windows)
 {
-    private readonly List<Entry> _entries = [];
+    private readonly TriedParts _parts = new(windows);
 
     /// <summary>
     /// Returns whether a command changes values, so that its reply waits for the frame that shows them.
@@ -23,11 +23,7 @@ internal sealed class TriedValues(Func<IReadOnlyList<InspectedWindow>> windows)
     /// </summary>
     /// <param name="window">The window.</param>
     /// <returns>The number.</returns>
-    public int CountIn(InspectedWindow window)
-    {
-        Forget();
-        return _entries.Count(entry => entry.Window == window);
-    }
+    public int CountIn(InspectedWindow window) => _parts.Values().Count(value => value.Window == window);
 
     /// <summary>
     /// Runs <c>set_style</c> or <c>unset_style</c>.
@@ -65,9 +61,9 @@ internal sealed class TriedValues(Func<IReadOnlyList<InspectedWindow>> windows)
             json.WriteStartObject();
             json.WriteString("name", value.Name);
             json.WriteString("app", value.AppValueOf(tree, node));
-            if (Find(window, node, state, value) is { } entry)
+            if (_parts.Find(window, node, state, value) is { } tried)
             {
-                json.WriteString("tried", entry.Text);
+                json.WriteString("tried", tried.Text);
             }
 
             json.WriteEndObject();
@@ -78,56 +74,87 @@ internal sealed class TriedValues(Func<IReadOnlyList<InspectedWindow>> windows)
     }
 
     /// <summary>
-    /// Writes the values that are tried now, with what it takes to move them to the code: a node after another, in the order they were
-    /// first changed.
+    /// Writes the values that are tried now, with what it takes to move them to the code: a part after another, in the order they were
+    /// first changed; then those that the tools took away by themselves, and why.
     /// </summary>
     /// <param name="json">Where the result goes.</param>
     public void WriteChanges(Utf8JsonWriter json)
     {
-        Forget();
         json.WriteStartObject();
         json.WriteStartArray("changes");
-        foreach (IGrouping<(InspectedWindow Window, NodeHandle Node), Entry> changed in _entries.GroupBy(entry => (entry.Window, entry.Node)))
+        var left = new List<TriedValue>(_parts.Values());
+        while (left.Count > 0)
         {
-            UiTree tree = changed.Key.Window.Core.Tree;
-            NodeHandle node = changed.Key.Node;
+            TriedValue first = left[0];
             json.WriteStartObject();
-            json.WriteNumber("window", changed.Key.Window.Id);
-            json.WriteString("id", NodeWriter.IdOf(node));
-            if (tree.TestIdOf(node) is { } testId)
+            WritePart(first, json);
+            if (first.ForAll)
             {
-                json.WriteString("testId", testId);
+                json.WriteBoolean("all", true);
+                json.WriteNumber("nodes", first.Nodes.Count);
             }
 
-            if (tree.PlaceOf(node) is { } place)
+            if (first.Nodes.Count == 0)
             {
-                json.WriteStartObject("madeAt");
-                NodeWriter.WritePlace(place, json);
-                json.WriteEndObject();
+                json.WriteBoolean("shown", false);
             }
 
             json.WriteStartArray("values");
-            foreach (Entry entry in changed)
+            foreach (TriedValue value in left.FindAll(first.HasPartOf))
             {
                 json.WriteStartObject();
-                json.WriteString("name", entry.Value.Name);
-                if (entry.State != PseudoState.None)
-                {
-                    json.WriteString("state", entry.State.ToString());
-                }
-
-                json.WriteString("app", entry.Value.AppValueOf(tree, node));
-                json.WriteString("tried", entry.Text);
-                json.WriteString("code", entry.Value.CodeOf(entry.Text));
+                WriteValue(value, value.AppValue(), json);
                 json.WriteEndObject();
             }
 
             json.WriteEndArray();
             json.WriteEndObject();
+            _ = left.RemoveAll(first.HasPartOf);
+        }
+
+        json.WriteEndArray();
+        json.WriteStartArray("dropped");
+        foreach (DroppedValue dropped in _parts.Dropped)
+        {
+            json.WriteStartObject();
+            WritePart(dropped.Value, json);
+            WriteValue(dropped.Value, dropped.App, json);
+            json.WriteString("reason", dropped.Reason);
+            json.WriteEndObject();
         }
 
         json.WriteEndArray();
         json.WriteEndObject();
+    }
+
+    private static void WritePart(TriedValue value, Utf8JsonWriter json)
+    {
+        json.WriteNumber("window", value.Window.Id);
+        json.WriteString("id", value.Id);
+        if (value.TestId is { } testId)
+        {
+            json.WriteString("testId", testId);
+        }
+
+        if (value.Place is { } place)
+        {
+            json.WriteStartObject("madeAt");
+            NodeWriter.WritePlace(place, json);
+            json.WriteEndObject();
+        }
+    }
+
+    private static void WriteValue(TriedValue value, string? app, Utf8JsonWriter json)
+    {
+        json.WriteString("name", value.Value.Name);
+        if (value.State != PseudoState.None)
+        {
+            json.WriteString("state", value.State.ToString());
+        }
+
+        json.WriteString("app", app);
+        json.WriteString("tried", value.Text);
+        json.WriteString("code", value.Value.CodeOf(value.Text));
     }
 
     private static PseudoState StateOf(DevToolsRequest request)
@@ -169,37 +196,28 @@ internal sealed class TriedValues(Func<IReadOnlyList<InspectedWindow>> windows)
         PseudoState state = StateOf(request);
         StyleValue value = ValueOf(DevToolsCommands.Required(request.Name, "name", request), state);
         string wanted = DevToolsCommands.Required(request.Value, "value", request);
+        if (request.All && tree.PlaceOf(node)?.Id is null)
+        {
+            throw new DevToolsException(
+                DevToolsError.Failed,
+                "The line that made the node " + request.Node + " is not known, so neither are the other parts it made: no value was changed."
+            );
+        }
 
-        // From the first tried value on: until then each write in the app reads one flag, as with no tools.
-        TriedStyles.SetActive(true);
         string? app = value.AppValueOf(tree, node);
-        string text = value.Try(tree, node, wanted);
-        if (Find(window, node, state, value) is { } entry)
-        {
-            entry.Text = text;
-        }
-        else
-        {
-            if (state != PseudoState.None && !TriesLookOf(window, node, state))
-            {
-                tree.ShowLookOf(node, state, on: true);
-            }
-
-            _entries.Add(new Entry(window, node, state, value, text));
-        }
-
+        var tried = new TriedValue(window, state, value, wanted, node, request.All);
+        _parts.Add(tried, node);
+        int count = tried.Nodes.Count;
         return json =>
         {
-            json.WriteNumber("nodes", 1);
+            json.WriteNumber("nodes", count);
             json.WriteString("app", app);
-            json.WriteString("tried", text);
+            json.WriteString("tried", tried.Text);
         };
     }
 
     private Action<Utf8JsonWriter> Unset(InspectedWindow window, DevToolsRequest request)
     {
-        UiTree tree = window.Core.Tree;
-        NodeHandle? node = request.Node is { } id ? NodeWriter.Parse(tree, id) : null;
         PseudoState? state = request.State is null ? null : StateOf(request);
         if (request.Name is { } name)
         {
@@ -207,51 +225,59 @@ internal sealed class TriedValues(Func<IReadOnlyList<InspectedWindow>> windows)
             _ = ValueOf(name, state ?? PseudoState.None);
         }
 
-        Forget();
-        int undone = 0;
-        for (int i = _entries.Count - 1; i >= 0; i--)
+        List<TriedValue> asked =
+        [
+            .. _parts
+                .Values()
+                .Where(value =>
+                    (state is null || value.State == state)
+                    && (request.Name is null || string.Equals(value.Value.Name, request.Name, StringComparison.OrdinalIgnoreCase))
+                ),
+        ];
+        if (request.Node is { } id)
         {
-            Entry entry = _entries[i];
-            if (
-                (node is null || (entry.Window == window && entry.Node == node))
-                && (request.Window is null || entry.Window == window)
-                && (state is null || entry.State == state)
-                && (request.Name is null || string.Equals(entry.Value.Name, request.Name, StringComparison.OrdinalIgnoreCase))
-            )
+            asked = OfNode(asked.FindAll(value => value.Window == window), window, id);
+        }
+        else if (request.Window is not null)
+        {
+            _ = asked.RemoveAll(value => value.Window != window);
+        }
+        else if (request.Name is null && state is null)
+        {
+            _parts.ForgetDropped();
+        }
+
+        for (int i = asked.Count - 1; i >= 0; i--)
+        {
+            _parts.Remove(asked[i]);
+        }
+
+        return json => json.WriteNumber("values", asked.Count);
+    }
+
+    // What the node shows: under its own value, the one for all the parts of its line stays. A part that is not in the tree now goes by its
+    // last number.
+    private static List<TriedValue> OfNode(List<TriedValue> values, InspectedWindow window, string id)
+    {
+        List<TriedValue> own = values.FindAll(value => !value.ForAll && value.Id == id);
+        NodeHandle node = default;
+        if (own.Count == 0 || values.Exists(static value => value.ForAll))
+        {
+            try
             {
-                _ = entry.Value.Undo(entry.Window.Core.Tree, entry.Node);
-                _entries.RemoveAt(i);
-                undone++;
-                if (entry.State != PseudoState.None && !TriesLookOf(entry.Window, entry.Node, entry.State))
-                {
-                    entry.Window.Core.Tree.ShowLookOf(entry.Node, entry.State, on: false);
-                }
+                node = NodeWriter.Parse(window.Core.Tree, id);
+            }
+            catch (DevToolsException) when (own.Count > 0)
+            {
+                return own;
             }
         }
 
-        return json => json.WriteNumber("values", undone);
-    }
-
-    private Entry? Find(InspectedWindow window, NodeHandle node, PseudoState state, StyleValue value) =>
-        _entries.Find(entry => entry.Window == window && entry.Node == node && entry.State == state && entry.Value == value);
-
-    // The tree has forgotten the values of a node that was freed.
-    private void Forget() => _entries.RemoveAll(entry => !windows().Contains(entry.Window) || !entry.Window.Core.Tree.Nodes.IsAlive(entry.Node));
-
-    // A node shows the look of a state as long as a value of that look is tried.
-    private bool TriesLookOf(InspectedWindow window, NodeHandle node, PseudoState state) =>
-        _entries.Exists(entry => entry.Window == window && entry.Node == node && entry.State == state);
-
-    private sealed class Entry(InspectedWindow window, NodeHandle node, PseudoState state, StyleValue value, string text)
-    {
-        public InspectedWindow Window { get; } = window;
-
-        public NodeHandle Node { get; } = node;
-
-        public PseudoState State { get; } = state;
-
-        public StyleValue Value { get; } = value;
-
-        public string Text { get; set; } = text;
+        own.AddRange(
+            values.FindAll(value =>
+                value.ForAll && value.Nodes.Contains(node) && !own.Exists(single => single.State == value.State && single.Value == value.Value)
+            )
+        );
+        return own;
     }
 }

@@ -84,7 +84,7 @@ public sealed class DevToolsStylesTests
             Column(Row(Box().Width(10).Height(10), Box().Width(10).Height(10)).Gap(2).TestId("row"))
         );
         using var tools = new Tools(app);
-        await using PipeClient client = await ConnectAsync(tools);
+        await using PipeClient client = await tools.ConnectAsync();
         string node = NodeWriter.IdOf(app.Find("row").Node);
         string before = await StylesAsync(client, node);
 
@@ -148,7 +148,7 @@ public sealed class DevToolsStylesTests
     {
         await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box().Width(10).Height(10).TestId("box"));
         using var tools = new Tools(app);
-        await using PipeClient client = await ConnectAsync(tools);
+        await using PipeClient client = await tools.ConnectAsync();
         string node = NodeWriter.IdOf(app.Find("box").Node);
 
         Assert.Equal("bad_request", await client.ErrorOfAsync(SetRequest(node, name, value)));
@@ -177,7 +177,7 @@ public sealed class DevToolsStylesTests
         var color = Signal.Create<Paint>(Red);
         await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box().Width(10).Height(10).Background(color).TestId("box"));
         using var tools = new Tools(app);
-        await using PipeClient client = await ConnectAsync(tools);
+        await using PipeClient client = await tools.ConnectAsync();
         var box = app.Find("box").Node;
         string node = NodeWriter.IdOf(box);
 
@@ -219,7 +219,7 @@ public sealed class DevToolsStylesTests
             Box().Width(10).Height(10).Background(Red).Hovered(new PaintStyle { Background = Green }).OnClick(() => clicks++).TestId("box")
         );
         using var tools = new Tools(app);
-        await using PipeClient client = await ConnectAsync(tools);
+        await using PipeClient client = await tools.ConnectAsync();
         UiTree tree = app.Core.Tree;
         var box = app.Find("box").Node;
         string node = NodeWriter.IdOf(box);
@@ -272,7 +272,7 @@ public sealed class DevToolsStylesTests
     {
         await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(Box().Width(10).Height(10).TestId("box")).Width(100));
         using var tools = new Tools(app);
-        await using PipeClient client = await ConnectAsync(tools);
+        await using PipeClient client = await tools.ConnectAsync();
         var box = app.Find("box").Node;
         string node = NodeWriter.IdOf(box);
 
@@ -282,13 +282,6 @@ public sealed class DevToolsStylesTests
 
         _ = await Tools.AskAsync(app, client, $$"""{"id":3,"command":"unset_style","node":"{{node}}","name":"WidthFraction"}""");
         Assert.Equal(40, app.Core.Tree.WindowBoxOf(box).Width);
-    }
-
-    private static async Task<PipeClient> ConnectAsync(Tools tools)
-    {
-        PipeClient client = await PipeClient.ConnectAsync(tools.Name);
-        _ = await client.ReadAsync();
-        return client;
     }
 
     private static string SetRequest(string node, string name, string value, string? state = null) =>

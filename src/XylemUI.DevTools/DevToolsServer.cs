@@ -346,7 +346,7 @@ internal sealed class DevToolsServer : IDisposable
                         }
                         else
                         {
-                            taken.SetResult(new Screenshot(window.Id, pixels, width, height));
+                            taken.SetResult(new Screenshot(window.Id, pixels, width, height, _commands.Tried.CountIn(window)));
                         }
                     }
                 );
@@ -372,6 +372,7 @@ internal sealed class DevToolsServer : IDisposable
             json.WriteNumber("window", screenshot.Window);
             json.WriteNumber("width", screenshot.Width);
             json.WriteNumber("height", screenshot.Height);
+            DevToolsCommands.WriteTried(screenshot.Tried, json);
             json.WriteBase64String("png", png);
             json.WriteEndObject();
         });

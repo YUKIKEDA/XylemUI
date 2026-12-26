@@ -143,8 +143,8 @@ internal sealed record AppCommand(string Name, string Usage, string Description,
         ),
         new(
             "set_style",
-            "<number> <name> <value> [--state <state>]",
-            "Tries a value on one node of the running app, in place of the app's, without a change of its code. The node keeps showing it, also when the app writes the value, until unset_style takes it away or the app ends.",
+            "<number> <name> <value> [--state <state>] [--all]",
+            "Tries a value on one node of the running app, in place of the app's, without a change of its code. The node keeps showing it, also when the app writes the value or makes the part again, until unset_style takes it away or the app ends.",
             false,
             [
                 StyleNode,
@@ -163,6 +163,12 @@ internal sealed record AppCommand(string Name, string Usage, string Description,
                     true
                 ),
                 State,
+                new CommandField(
+                    "all",
+                    FieldKind.Flag,
+                    FieldPlace.Option,
+                    "Tries it on all the parts of the window that the same line of the app's code makes, also those it makes later, as the rows of a list."
+                ),
                 Window,
             ]
         ),
@@ -181,7 +187,7 @@ internal sealed record AppCommand(string Name, string Usage, string Description,
         new(
             "style_changes",
             string.Empty,
-            "Lists the values that are tried now, to move them to the app's code: the line that made the node, the app's value, the tried one, and the call that writes it.",
+            "Lists the values that are tried now, to move them to the app's code: the line that made the node, the app's value, the tried one, and the call that writes it. Then those that were taken away because the code changed, or the part or its item is gone.",
             true,
             []
         ),

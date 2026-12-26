@@ -3275,6 +3275,10 @@ internal sealed partial class UiTree
         ItemsChanged(parent);
         NoteAttached(child);
         GroupSubtreeJoined(child);
+        if (TriedStyles.IsActive && Nodes.GetRef(child).IsAttached)
+        {
+            PartWatcher?.Attached(child);
+        }
     }
 
     /// <summary>
@@ -3347,6 +3351,10 @@ internal sealed partial class UiTree
         ItemsChanged(parent);
         NoteAttached(child);
         GroupSubtreeJoined(child);
+        if (TriedStyles.IsActive && Nodes.GetRef(child).IsAttached)
+        {
+            PartWatcher?.Attached(child);
+        }
     }
 
     /// <summary>
@@ -3405,6 +3413,11 @@ internal sealed partial class UiTree
     /// <param name="parent">The parent.</param>
     internal void DetachChildren(NodeHandle parent)
     {
+        if (TriedStyles.IsActive)
+        {
+            PartWatcher?.Leaving(parent);
+        }
+
         NodeHandle child = Nodes.GetRef(parent).FirstChild;
         if (GroupLookNodes > 0)
         {
@@ -3519,6 +3532,11 @@ internal sealed partial class UiTree
     /// <param name="node">The node, alive.</param>
     internal void Remove(NodeHandle node)
     {
+        if (TriedStyles.IsActive)
+        {
+            PartWatcher?.Leaving(node);
+        }
+
         // First: a movable content below stays alive, and keeps the focus in it.
         LetContentsGo(node);
 
@@ -3681,6 +3699,10 @@ internal sealed partial class UiTree
 
         Root = node;
         SetDepth(node, 0, attached: true);
+        if (TriedStyles.IsActive)
+        {
+            PartWatcher?.Attached(node);
+        }
     }
 
     /// <summary>
@@ -3822,6 +3844,10 @@ internal sealed partial class UiTree
         }
 
         SetDepth(node, 0, attached: true);
+        if (TriedStyles.IsActive)
+        {
+            PartWatcher?.Attached(node);
+        }
     }
 
     /// <summary>
@@ -4026,6 +4052,11 @@ internal sealed partial class UiTree
     // Takes node out of parent's list of children, given the child right before it.
     private void Detach(NodeHandle parent, NodeHandle previous, NodeHandle node, bool inFlow)
     {
+        if (TriedStyles.IsActive)
+        {
+            PartWatcher?.Leaving(node);
+        }
+
         GroupSubtreeLeaving(node);
         ref UiNode p = ref Nodes.GetRef(parent);
         NodeHandle next = Nodes.GetRef(node).NextSibling;

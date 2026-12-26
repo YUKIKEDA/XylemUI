@@ -127,6 +127,7 @@ internal static class HotReload
             foreach ((WindowCore window, _, _) in made)
             {
                 saved.Add(window.SavePlaces());
+                window.Tree.PartWatcher?.Rebuilding();
             }
 
             foreach ((WindowCore window, ScopeHandle scope, NodeHandle content) in made)
@@ -144,6 +145,7 @@ internal static class HotReload
             for (int i = 0; i < made.Count; i++)
             {
                 made[i].Window.RestorePlaces(saved[i]);
+                made[i].Window.Tree.PartWatcher?.Rebuilt();
             }
         }
         finally

@@ -100,6 +100,11 @@ internal sealed class DevToolsRequest
     public string? Value { get; private set; }
 
     /// <summary>
+    /// Gets a value indicating whether a value is tried on all the parts that the node's line makes: <c>all</c>.
+    /// </summary>
+    public bool All { get; private set; }
+
+    /// <summary>
     /// Gets the names of the fields that were read, other than the number and the command. One that the command does not have is no
     /// error of the line: the request may be for a command of a later version, whose reply says that the app does not have it.
     /// </summary>
@@ -156,6 +161,11 @@ internal sealed class DevToolsRequest
             ? value
             : throw WrongType(field, "a number");
 
+    private static bool ReadFlag(ref Utf8JsonReader reader, string field) =>
+        reader.TokenType is JsonTokenType.True or JsonTokenType.False
+            ? reader.TokenType == JsonTokenType.True
+            : throw WrongType(field, "true or false");
+
     private static DevToolsException WrongType(string field, string wanted) =>
         new(DevToolsError.BadRequest, "The field \"" + field + "\" is " + wanted + ".");
 
@@ -208,9 +218,7 @@ internal sealed class DevToolsRequest
                 Last = ReadCount(ref reader, field);
                 break;
             case "details":
-                Details = reader.TokenType is JsonTokenType.True or JsonTokenType.False
-                    ? reader.TokenType == JsonTokenType.True
-                    : throw WrongType(field, "true or false");
+                Details = ReadFlag(ref reader, field);
                 break;
             case "seconds":
                 Seconds = ReadCount(ref reader, field);
@@ -220,6 +228,9 @@ internal sealed class DevToolsRequest
                 break;
             case "state":
                 State = ReadText(ref reader, field);
+                break;
+            case "all":
+                All = ReadFlag(ref reader, field);
                 break;
             case "value":
                 Value = ReadText(ref reader, field);
