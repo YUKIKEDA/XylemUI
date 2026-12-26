@@ -415,10 +415,29 @@ public sealed unsafe partial class Win32Window : IDisposable
     public void Dispose()
     {
         UiThread.VerifyAccess();
-        if (IsAlive)
+        if (IsAlive && !DeferDestroy())
         {
             _ = DestroyWindow(_hwnd);
         }
+    }
+
+    /// <summary>
+    /// Gets or sets what keeps the window from being destroyed while it owns an open file dialog: it returns
+    /// <see langword="true"/> when one is open, and then destroys the window with <see cref="Dispose"/> once the dialog has closed
+    /// (design §6.0.3, "持ち主の窓が閉じる時").
+    /// </summary>
+    internal Func<bool>? DestroyDeferral { get; set; }
+
+    // Hides the window instead of destroying it while a dialog it owns is open.
+    private bool DeferDestroy()
+    {
+        if (DestroyDeferral?.Invoke() != true)
+        {
+            return false;
+        }
+
+        _ = ShowWindow(_hwnd, SW.SW_HIDE);
+        return true;
     }
 
     // A command of the system menu, posted: a click's handler runs inside the input's dispatch, where ShowWindow would run the
@@ -564,7 +583,7 @@ public sealed unsafe partial class Win32Window : IDisposable
     // WM_CLOSE for a window with an owner that decides. One that has none left by now closes as a plain window does.
     private void AskToClose()
     {
-        if (IsAlive && CloseRequested?.Invoke() != true)
+        if (IsAlive && CloseRequested?.Invoke() != true && !DeferDestroy())
         {
             _ = DestroyWindow(_hwnd);
         }
@@ -812,7 +831,10 @@ public sealed unsafe partial class Win32Window : IDisposable
             case WmClose:
                 if (CloseRequested is null)
                 {
-                    _ = DestroyWindow(hwnd);
+                    if (!DeferDestroy())
+                    {
+                        _ = DestroyWindow(hwnd);
+                    }
                 }
                 else
                 {
