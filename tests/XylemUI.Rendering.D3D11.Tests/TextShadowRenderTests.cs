@@ -285,7 +285,7 @@ public sealed class TextShadowRenderTests(UiThreadFixture ui)
 
     /// <summary>
     /// After a lost device is made again (design §5.0.2, "デバイスの喪失からの復帰"), the shadows are drawn as before, outside a clip and
-    /// in one, with no shader compiled again.
+    /// in one.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -297,7 +297,7 @@ public sealed class TextShadowRenderTests(UiThreadFixture ui)
     ///   the frame.
     ///
     /// Expected:
-    /// - The renderer is lost, then not. The two frames are equal, and not all black; the number of compiles did not change.
+    /// - The renderer is lost, then not. The two frames are equal, and not all black.
     /// </remarks>
     [Fact]
     public void Shadows_AfterALostDevice_AreDrawnAsBefore() =>
@@ -311,7 +311,6 @@ public sealed class TextShadowRenderTests(UiThreadFixture ui)
             using var rasterizer = new DirectWriteGlyphRasterizer();
             var atlas = new GlyphAtlas(rasterizer);
             Color[] before = Read();
-            int compiles = ShaderCompiler.Compiles;
 
             DeviceLossFaults.FailNextCall();
             Draw();
@@ -321,11 +320,9 @@ public sealed class TextShadowRenderTests(UiThreadFixture ui)
             Assert.False(renderer.IsLost);
             Assert.Equal(before, Read());
             Assert.Contains(before, static pixel => pixel.R > 0);
-            Assert.Equal(compiles, ShaderCompiler.Compiles);
 
             Color[] Read()
             {
-                device.Resources!.Stated?.Wait();
                 Draw();
                 return renderer.CaptureFrame();
             }

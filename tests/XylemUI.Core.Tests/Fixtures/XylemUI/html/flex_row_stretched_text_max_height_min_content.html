@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A stretched text item of a row of definite height stops at the text height for a min-content maximum
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: block; width: 200px;">
+  <div style="display: flex; height: 100px;">
+    <div style="display: block; width: 20px; max-height: min-content;">HH&#8203;HHHH</div>
+  </div>
+</div>
+
+</body>
+</html>

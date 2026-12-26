@@ -10,7 +10,7 @@ namespace XylemUI.Rendering.D3D11;
 /// <summary>
 /// A Direct3D 11 device, its immediate context, and the objects of the device that do not change once made: the shaders, the sampler,
 /// and the blend states (design §6.0.1, "デバイスの共有の物"). The renderers of the windows of a process borrow one, so the second
-/// window compiles no shader.
+/// window makes no shader.
 /// </summary>
 /// <remarks>
 /// It belongs to the UI thread, which alone uses the immediate context. The owner disposes it after the last renderer that borrows
@@ -20,6 +20,7 @@ namespace XylemUI.Rendering.D3D11;
 internal sealed unsafe class D3D11DeviceResources : IDisposable
 {
     private readonly ID3D11InputLayout* _inputLayout;
+    private readonly ID3D11InputLayout* _statedInputLayout;
     private readonly uint _lossCookie;
     private bool _disposed;
 
@@ -30,22 +31,21 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         IsWarp = isWarp;
         FeatureLevel = device->GetFeatureLevel();
 
-        // A failure part way (a shader that does not compile) releases what was made, so that the device is not leaked.
+        // A failure part way (a shader that cannot be made) releases what was made, so that the device is not leaked.
         try
         {
-            VertexShader = ShaderCompiler.CreateVertexShader(device, out _inputLayout);
+            VertexShader = QuadShaders.CreateVertexShader(device, out _inputLayout);
+            StatedVertexShader = QuadShaders.CreateStatedVertexShader(device, out _statedInputLayout);
+            StretchedVertexShader = QuadShaders.CreateStretchedVertexShader(device);
+            for (int i = 0; i < PixelShaders.Length; i++)
+            {
+                PixelShaders[i] = QuadShaders.CreatePixelShader(
+                    device,
+                    (PixelKind)(i % QuadShaderBytecode.PixelKinds),
+                    stated: i >= QuadShaderBytecode.PixelKinds
+                );
+            }
 
-            // The device creates shaders on any thread (ID3D11Device is free-threaded).
-            Stated = StatedShaders.Start(device);
-            PixelShader = ShaderCompiler.CreatePixelShader(device, QuadShaders.PixelEntry);
-            ClearTypePixelShader = ShaderCompiler.CreatePixelShader(device, QuadShaders.ClearTypePixelEntry);
-            CurvePixelShader = ShaderCompiler.CreatePixelShader(device, QuadShaders.CurvePixelEntry);
-            TextPixelShader = ShaderCompiler.CreatePixelShader(device, QuadShaders.TextPixelEntry);
-            ClearTypeTextPixelShader = ShaderCompiler.CreatePixelShader(device, QuadShaders.ClearTypeTextPixelEntry);
-            LayerPixelShader = ShaderCompiler.CreatePixelShader(device, QuadShaders.LayerPixelEntry);
-            FadedPixelShader = ShaderCompiler.CreatePixelShader(device, QuadShaders.PixelEntry, faded: true);
-            FadedCurvePixelShader = ShaderCompiler.CreatePixelShader(device, QuadShaders.CurvePixelEntry, faded: true);
-            FadedTextPixelShader = ShaderCompiler.CreatePixelShader(device, QuadShaders.TextPixelEntry, faded: true);
             Trilinear = CreateTrilinearSampler(device);
             Blend = CreateBlendState(device);
             ClearTypeBlend = CreateClearTypeBlendState(device);
@@ -76,42 +76,22 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     /// <summary>Gets the input layout of <see cref="VertexShader"/>.</summary>
     public ID3D11InputLayout* InputLayout => _inputLayout;
 
+    /// <summary>Gets the vertex shader of the commands inside a clip or a transform (row R4d).</summary>
+    public ID3D11VertexShader* StatedVertexShader { get; }
+
+    /// <summary>Gets the input layout of <see cref="StatedVertexShader"/>, with the state stream.</summary>
+    public ID3D11InputLayout* StatedInputLayout => _statedInputLayout;
+
     /// <summary>
-    /// Gets the shaders of the commands inside a clip or a transform (row R4d), and the image's shader outside them (row IM1). They
-    /// are compiled on threads from here on, and waited for by the first draw of a state or an image: compiled with the others, the
-    /// ten of R4d made the time from the launch to the first frame on the display 1,420 ms against 730 ms (row R4d).
+    /// Gets the vertex shader of stretched glyphs outside every state (row T14); it reads the instances through <see cref="InputLayout"/>.
     /// </summary>
-    public StatedShaders? Stated { get; }
+    public ID3D11VertexShader* StretchedVertexShader { get; }
 
-    /// <summary>Gets the shaders of stretched glyphs, which the first draw of one compiles.</summary>
-    public StretchedShaders Stretched { get; } = new();
-
-    /// <summary>Gets the pixel shader of <see cref="PixelKind.Main"/>.</summary>
-    public ID3D11PixelShader* PixelShader { get; }
-
-    /// <summary>Gets the pixel shader of <see cref="PixelKind.ClearType"/>.</summary>
-    public ID3D11PixelShader* ClearTypePixelShader { get; }
-
-    /// <summary>Gets the pixel shader of <see cref="PixelKind.Curve"/>.</summary>
-    public ID3D11PixelShader* CurvePixelShader { get; }
-
-    /// <summary>Gets the pixel shader of <see cref="PixelKind.Text"/>.</summary>
-    public ID3D11PixelShader* TextPixelShader { get; }
-
-    /// <summary>Gets the pixel shader of <see cref="PixelKind.ClearTypeText"/>.</summary>
-    public ID3D11PixelShader* ClearTypeTextPixelShader { get; }
-
-    /// <summary>Gets the pixel shader of <see cref="PixelKind.Layer"/>.</summary>
-    public ID3D11PixelShader* LayerPixelShader { get; }
-
-    /// <summary>Gets the pixel shader of <see cref="PixelKind.Faded"/>.</summary>
-    public ID3D11PixelShader* FadedPixelShader { get; }
-
-    /// <summary>Gets the pixel shader of <see cref="PixelKind.CurveFaded"/>.</summary>
-    public ID3D11PixelShader* FadedCurvePixelShader { get; }
-
-    /// <summary>Gets the pixel shader of <see cref="PixelKind.TextFaded"/>.</summary>
-    public ID3D11PixelShader* FadedTextPixelShader { get; }
+    /// <summary>
+    /// Gets the pixel shader of each <see cref="PixelKind"/> outside every state, and after them, in the same order, those of the
+    /// commands in a state.
+    /// </summary>
+    public ID3D11PixelShader*[] PixelShaders { get; } = new ID3D11PixelShader*[2 * QuadShaderBytecode.PixelKinds];
 
     /// <summary>Gets the sampler of the images.</summary>
     public ID3D11SamplerState* Trilinear { get; }
@@ -187,8 +167,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     }
 
     /// <summary>
-    /// Releases the objects, the context, and the device. The threads that still compile the stated shaders are not waited for: they
-    /// release what they make.
+    /// Releases the objects, the context, and the device.
     /// </summary>
     public void Dispose()
     {
@@ -213,17 +192,14 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         ComReference.Release((IUnknown*)ClearTypeBlend);
         ComReference.Release((IUnknown*)Blend);
         ComReference.Release((IUnknown*)Trilinear);
-        Stated?.Abandon();
-        Stretched.Dispose();
-        ComReference.Release((IUnknown*)FadedTextPixelShader);
-        ComReference.Release((IUnknown*)FadedCurvePixelShader);
-        ComReference.Release((IUnknown*)FadedPixelShader);
-        ComReference.Release((IUnknown*)LayerPixelShader);
-        ComReference.Release((IUnknown*)ClearTypeTextPixelShader);
-        ComReference.Release((IUnknown*)TextPixelShader);
-        ComReference.Release((IUnknown*)CurvePixelShader);
-        ComReference.Release((IUnknown*)ClearTypePixelShader);
-        ComReference.Release((IUnknown*)PixelShader);
+        foreach (ID3D11PixelShader* shader in PixelShaders)
+        {
+            ComReference.Release((IUnknown*)shader);
+        }
+
+        ComReference.Release((IUnknown*)StretchedVertexShader);
+        ComReference.Release((IUnknown*)_statedInputLayout);
+        ComReference.Release((IUnknown*)StatedVertexShader);
         ComReference.Release((IUnknown*)_inputLayout);
         ComReference.Release((IUnknown*)VertexShader);
         ComReference.Release((IUnknown*)Context);

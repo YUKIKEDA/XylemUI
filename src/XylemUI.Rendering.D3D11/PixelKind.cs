@@ -3,9 +3,9 @@ namespace XylemUI.Rendering.D3D11;
 /// <summary>
 /// The pixel shader of a draw: the rectangles', shapes', and grayscale and color glyphs'; ClearType glyphs'; lines', ellipses',
 /// and arcs'; the two for glyphs with a gradient; a layer's composite; the variants (Faded) that multiply a gradient by the
-/// opacity a group gave its children (row R4c); an image's (row IM1), made on a thread (<see cref="StatedShaders"/>); and a
-/// stretched glyph's (row T14). Each kind added in row R4b has a shader of its own, so that the main one does not grow with it (docs/benchmarks/r4b-curves.md): a draw
-/// starts where the kind changes.
+/// opacity a group gave its children (row R4c); an image's (row IM1); and a stretched glyph's (row T14). Each kind
+/// added in row R4b has a shader of its own, so that the main one does not grow with it (docs/benchmarks/r4b-curves.md): a draw
+/// starts where the kind changes. <c>tools/ShaderGen</c> names the shader of each kind by it.
 /// </summary>
 internal enum PixelKind : byte
 {
@@ -39,6 +39,6 @@ internal enum PixelKind : byte
     /// <summary>An image.</summary>
     Image,
 
-    /// <summary>Stretched glyphs, whose shaders are apart from the other kinds' (<see cref="StretchedShaders"/>).</summary>
+    /// <summary>Stretched glyphs (<see cref="StretchedGlyph"/>), such as the shadows of text.</summary>
     Stretched,
 }

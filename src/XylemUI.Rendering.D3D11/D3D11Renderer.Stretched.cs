@@ -7,7 +7,7 @@ namespace XylemUI.Rendering.D3D11;
 public sealed unsafe partial class D3D11Renderer
 {
     // The device's, shared by its renderers (D3D11DeviceResources); null while the device is lost.
-    private StretchedShaders? _stretched;
+    private ID3D11VertexShader* _stretchedVertexShader;
 
     // The vertex shader of a draw, with its input layout: outside states, in one, or a stretched glyph's outside states. Inside a
     // state, a stretched glyph's quad is a state's.
@@ -25,12 +25,12 @@ public sealed unsafe partial class D3D11Renderer
 
     private void BindVertex(VertexKind kind)
     {
-        _context->IASetInputLayout(kind == VertexKind.Stated ? Stated().Layout : _inputLayout);
+        _context->IASetInputLayout(kind == VertexKind.Stated ? _statedInputLayout : _inputLayout);
         _context->VSSetShader(
             kind switch
             {
-                VertexKind.Stated => Stated().Vertex,
-                VertexKind.Stretched => _stretched!.Vertex(_device),
+                VertexKind.Stated => _statedVertexShader,
+                VertexKind.Stretched => _stretchedVertexShader,
                 _ => _vertexShader,
             },
             null,

@@ -173,10 +173,12 @@ public static partial class Fluent
         }
 
         // The table's frame (BX lines 24 to 28, BR line 62): a line of 1 with the corners 4 around the table, which it clips; none
-        // with the borderless style (BR lines 244 to 246). The rows' and the headers' text is body1 (BR lines 178 and 180).
+        // with the borderless style (BR lines 244 to 246). The rows' and the headers' text is body1 (BR lines 178 and 180). The table
+        // fills the frame and may be lower than its rows (min-height 0), so that its rows' box scrolls within the frame's height and
+        // makes only the rows it shows; without it, the table grows to all its rows' height and the frame only clips them (Issue #1883).
         public Element Frame(Element table)
         {
-            _ = ThemeLayout.Grow(table);
+            _ = ThemeLayout.ShrinkingColumn(ThemeLayout.Grow(table));
             Element frame = Elements.Column(table).CornerRadius(4).Overflow(Overflow.Clip, Overflow.Clip);
             _ = Effect.Create(() =>
             {
@@ -189,7 +191,9 @@ public static partial class Fluent
             return frame;
         }
 
-        // A row (BX lines 276 to 571): at least the density's height, a line of 1 below it with the horizontal lines (BX line 290);
+        // A row (BX lines 276 to 571): at least the density's height, a line of 1 below it with the horizontal lines (BX line 290),
+        // left out in a frame while the row's end meets the frame's bottom (BV lines 1804 to 1845 and 1847 to 2010; the owner's
+        // decision in Issue #1095's comment 7994914944). A line left out keeps its pixel, so that the row's height and its content do not move;
         // its ground behind the cells and the selection's frame over them, both inset; every other row's ground the band's with the
         // banded style, from the second (BW line 2564).
         private Element Row(TableRowLook<T> look) => Row(look, focusRing: true);
@@ -211,6 +215,7 @@ public static partial class Fluent
                 .Transition(NodeProperties.Opacity, IndicatorFade, Curve.Linear);
             Element root = Elements.Column(ground, look.Cells, indicator).MinHeight(Metrics.Height).StateGroup(RowGroup);
             IReadOnlySignal<int>? index = _style.Banded ? look.RowIndex() : null;
+            IReadOnlySignal<bool>? meets = lines && !_style.Borderless ? look.MeetsBottom : null;
             _ = Effect.Create(() =>
             {
                 TableLooks looks = TableLooks.Of(theme.Get());
@@ -220,7 +225,8 @@ public static partial class Fluent
                     selected ? looks.Selected
                     : band ? looks.Band
                     : looks.Ground;
-                _ = root.Foreground(looks.Text).Border(new BorderWidths(0, 0, 0, lines ? 1 : 0), looks.Line);
+                Color line = meets is not null && meets.Get() ? default : looks.Line;
+                _ = root.Foreground(looks.Text).Border(new BorderWidths(0, 0, 0, lines ? 1 : 0), line);
                 _ = ground
                     .Background(rest)
                     .GroupHovered(RowGroup, selected ? looks.SelectedHovered : looks.Hovered)
@@ -237,7 +243,8 @@ public static partial class Fluent
 
         // A cell: its content 12 in from the sides and the density's padding above and below (BR lines 198 to 200), after the lead
         // of a tree table's expander column, which the padding follows (BW lines 1623 to 1636); a line of 1 at its end with the
-        // vertical lines, but the last column's in a frame (BW lines 2437 to 2528).
+        // vertical lines, but the last column's in a frame while its end meets the frame's end (BV lines 1742 to 1803; the owner's
+        // decision in Issue #1095's comment 7994914944). A line left out keeps its pixel, so that the content does not move.
         private Element Cell(TableCellLook look)
         {
             float padding = Metrics.Padding;
@@ -255,17 +262,20 @@ public static partial class Fluent
             }
 
             IReadOnlySignal<bool> isLast = look.IsLast;
+            IReadOnlySignal<bool> meets = look.MeetsEnd;
             bool borderless = _style.Borderless;
             _ = Effect.Create(() =>
             {
                 TableLooks looks = TableLooks.Of(theme.Get());
-                _ = cell.Border(new BorderWidths(0, 0, isLast.Get() && !borderless ? 0 : 1, 0), looks.Line);
+                bool leftOut = !borderless && isLast.Get() && meets.Get();
+                _ = cell.Border(new BorderWidths(0, 0, 1, 0), leftOut ? default : looks.Line);
             });
             return cell;
         }
 
         // A column's header (BX lines 97 to 268, BR lines 34 to 46 and 207 to 209): its content in the secondary text, 12 in from the
-        // sides; a line of 1 at its end, but the last column's in a frame (TableView.cpp lines 1625 to 1642); the focus ring with the
+        // sides; a line of 1 at its end, but the last column's in a frame while its end meets the frame's end (TableView.cpp lines
+        // 1625 to 1642 and 1742 to 1803; the owner's decision in Issue #1095's comment 7994914944); the focus ring with the
         // corners 4; the grip's line of 1 at the end while it is dragged (GX lines 29 to 56, GR line 9). A header that cannot sort does
         // not change while hovered or pressed (TableViewColumnHeader.cpp lines 301 to 315).
         private Element HeaderCell(TableHeaderLook look)
@@ -280,12 +290,13 @@ public static partial class Fluent
             _ = ThemeLayout.Append(look.Grip, line).StateGroup(GripGroup);
             Element root = Elements.Row(content, separator, ring, look.Grip).MinHeight(Metrics.Height - 1).StateGroup(HeaderGroup);
             IReadOnlySignal<bool> isLast = look.IsLast;
+            IReadOnlySignal<bool> meets = look.MeetsEnd;
             bool borderless = _style.Borderless;
             _ = Effect.Create(() =>
             {
                 TableLooks looks = TableLooks.Of(theme.Get());
                 _ = root.Foreground(looks.HeaderText);
-                _ = ThemeLayout.Show(separator, !isLast.Get() || borderless);
+                _ = ThemeLayout.Show(separator, borderless || !isLast.Get() || !meets.Get());
                 _ = separator.Background(looks.Line);
                 _ = ring.GroupFocusVisible(HeaderGroup, looks.Focus);
                 _ = line.GroupPressed(GripGroup, looks.GripPressed);
