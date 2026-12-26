@@ -37,6 +37,12 @@ internal static class ListExtentCost
             string kind = signal ? "list_" : string.Empty;
             Measure(report, "measured_" + kind, signal, new VirtualOptions());
             Measure(report, "fixed_" + kind, signal, new VirtualOptions { FixedExtent = 31 });
+        }
+
+        // Last: what they allocate, and the collection it brings, would else come before a form that a build without them runs too.
+        foreach (bool signal in (bool[])[false, true])
+        {
+            string kind = signal ? "list_" : string.Empty;
             Measure(report, "given_" + kind, signal, new VirtualOptions { ExtentOf = static index => LengthOf(index) + (index == 10 ? _longer : 0) });
         }
 
