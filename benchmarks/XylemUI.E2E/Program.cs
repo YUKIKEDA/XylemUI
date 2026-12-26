@@ -30,7 +30,7 @@
 //                              --resizes N presents N frames on the synchronous resize path first, as a resize drag does, row R3;
 //                              --resizes-late N presents N of them after frame 300 while a frame waits for its late start)
 //                              (--tree --windows N opens N windows of one host side by side, each with the tree scene, all of
-//                              them moving: the time to open each, the shaders each compiled, each one's intervals and missed
+//                              them moving: the time to open each, each one's intervals and missed
 //                              frames, and the bytes the loop allocated, row MW1, SeveralWindows.cs)
 //                              (with --tree the window is the Windows host's and the tree its window core's, on a thread in COM's
 //                              single-threaded apartment, row PL1; with --mica the window shows Mica behind a composition swap
@@ -329,6 +329,9 @@
 //   font-fallback [splits]     the font fallback of a line: the first split, a split again, one match, the bytes (row F1)
 //   dependency-order [sets]    an effect that alternates the order it reads two computed chains of 1, 10, 100
 //   scope-cost                 ADR 0001: four ways to hold cleanups, and scopes rebuilt each frame
+//   startup-draw [runs]        the start with no window: launch to the first frame drawn in a texture on the hardware, and the
+//                              first frame with a clip after it (StartupDraw.cs)
+//   startup-draw-child         the child of startup-draw
 //   startup-child [--idle]     the child of startup and idle
 //   app [--static] [--period ms]  the scene as an app, animated (at most one frame per period) or drawn once, for `external`;
 //                              the space key switches its marker's color (for `input-latency`); --tree draws it from a UI tree with
@@ -461,6 +464,8 @@ return SceneErrors.Finish(
     {
         "startup" => Startup.Launch(Number(1, 10), Scopes()),
         "startup-child" => Startup.Child(idle: args.Contains("--idle"), gray: args.Contains("--gray"), scopes: Scopes()),
+        "startup-draw" => StartupDraw.Launch(Number(1, 10)),
+        "startup-draw-child" => StartupDraw.Child(),
         "idle" => Startup.Idle(Number(1, 3), gray: args.Contains("--gray")),
         "startup-check" => Startup.Check(Number(1, 5)),
         "frames" when Option("--windows", 0) is int windows and > 0 => StaThread.Run(() =>
