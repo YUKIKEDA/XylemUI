@@ -788,13 +788,13 @@ public sealed unsafe partial class Win32Window : IDisposable
 
             nint id = GetWindowLongPtrW(hwnd, GWLP.GWLP_USERDATA);
             LRESULT result = 0;
-            if (
-                id != 0
-                && NativeHandleTable.TryResolve(id, out Win32Window? window)
-                && window.HandleMessage(hwnd, message, wParam, lParam, ref result)
-            )
+            if (id != 0 && NativeHandleTable.TryResolve(id, out Win32Window? window))
             {
-                return result;
+                UiWork.LeaveOut(window.IsTool);
+                if (window.HandleMessage(hwnd, message, wParam, lParam, ref result))
+                {
+                    return result;
+                }
             }
         }
         catch (Exception exception)

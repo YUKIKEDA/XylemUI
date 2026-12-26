@@ -69,6 +69,12 @@ internal sealed class FrameLog
     public bool IsDetailed { get; private set; }
 
     /// <summary>
+    /// Gets or sets what the tools' window is told at the end of each frame while it is open: whether the frame drew, and the number of
+    /// its layout passes. It asks for no frame and changes no tree.
+    /// </summary>
+    public Action<bool, int>? Ended { get; set; }
+
+    /// <summary>
     /// Returns a frame.
     /// </summary>
     /// <param name="index">Its index among those kept, the oldest at 0.</param>
@@ -156,6 +162,7 @@ internal sealed class FrameLog
         }
 
         _work.FrameEnded();
+        Ended?.Invoke(drawn, layouts);
     }
 
     /// <summary>

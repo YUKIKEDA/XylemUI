@@ -13,7 +13,8 @@ namespace XylemUI.Generators;
 /// <summary>
 /// Writes an interceptor for each call that makes a part, so that the developer tools can show the line that made it (design §12.6):
 /// a call of another assembly's static method that returns an <c>Element</c> and is not an extension. The interceptor calls the
-/// method between <c>CreationPlaces.Enter</c> and <c>Leave</c> while the tools run, and only the method otherwise.
+/// method between <c>CreationPlaces.Enter</c> and <c>Leave</c> and tells the part it returned to <c>Made</c> while the tools run, and
+/// calls only the method otherwise.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -260,9 +261,9 @@ public sealed class CreationPlacesGenerator : IIncrementalGenerator
                     .AppendLine(");")
                     .AppendLine("            try")
                     .AppendLine("            {")
-                    .Append("                return ")
+                    .Append("                return global::XylemUI.CreationPlaces.Made(")
                     .Append(call.Target)
-                    .AppendLine(";")
+                    .AppendLine(");")
                     .AppendLine("            }")
                     .AppendLine("            finally")
                     .AppendLine("            {")

@@ -13,6 +13,12 @@ public sealed record DevToolsOptions
     /// </summary>
     public bool AllowConnections { get; init; } = true;
 
+    /// <summary>
+    /// Gets the key that opens the tools' window, and closes it, in every window of the app; F12 by default. The tools take it before
+    /// the app does. With <see langword="null"/> no key opens the window.
+    /// </summary>
+    public Keystroke? OpenKey { get; init; } = new Keystroke(Key.F12);
+
     /// <inheritdoc/>
     public override string ToString()
     {

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22000.0</TargetFramework>
+    <PublishAot>true</PublishAot>
+    <!-- The lines that make the parts, as a development build has them, in a Release build too: CI runs the NVDA tests in Release. -->
+    <XylemUICreationPlaces Condition="'$(_IsPublishing)' != 'true'">true</XylemUICreationPlaces>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\XylemUI.Desktop\XylemUI.Desktop.csproj" />
+    <ProjectReference Include="..\..\src\XylemUI.DevTools\XylemUI.DevTools.csproj" />
+    <ProjectReference Include="..\..\src\XylemUI.Theme.Fluent\XylemUI.Theme.Fluent.csproj" />
+  </ItemGroup>
+  <Import Project="..\..\src\XylemUI.Core\XylemUI.Core.targets" />
+  <Import Project="..\..\src\XylemUI.Text\XylemUI.Text.targets" />
+  <Import Project="..\..\src\XylemUI.Theme.Fluent\XylemUI.Theme.Fluent.targets" />
+  <Import Project="..\PlatformHost.targets" />
+</Project>

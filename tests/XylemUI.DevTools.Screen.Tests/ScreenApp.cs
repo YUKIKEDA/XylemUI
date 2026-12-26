@@ -1,0 +1,134 @@
+namespace XylemUI.DevToolsScreenTests;
+
+// A headless app that enabled the tools, as XylemApp.Run tells them of its windows, with a folder of its own for the place of the tools'
+// window and editors that only write down what they are asked.
+internal sealed class ScreenApp : IAsyncDisposable
+{
+    private readonly IDevToolsHost? _before = DevToolsSupport.Host;
+    private readonly bool _keepsFolder;
+
+    private ScreenApp(DevToolsOptions options, string? folder)
+    {
+        _keepsFolder = folder is not null;
+        Folder = folder ?? Path.Combine(Path.GetTempPath(), "xylemui-test-" + Guid.NewGuid().ToString("N")[..12]);
+        Host = new DevToolsHost(options) { Folder = Folder, Editors = Editors };
+        DevToolsSupport.Host = Host;
+        Host.RunStarted(HeadlessSession.Dispatcher);
+    }
+
+    public DevToolsHost Host { get; }
+
+    public string Folder { get; }
+
+    public FakeEditors Editors { get; } = new();
+
+    public HeadlessApp App { get; private set; } = null!;
+
+    // The tools' window, which is open.
+    public HeadlessWindow Window => Assert.Single(App.ToolWindows);
+
+    public ToolScreen Screen => Host.Screen!;
+
+    public static async Task<ScreenApp> StartAsync(
+        Func<Element> root,
+        DevToolsOptions? tools = null,
+        HeadlessOptions? options = null,
+        string? folder = null
+    )
+    {
+        var app = new ScreenApp(tools ?? new DevToolsOptions { AllowConnections = false }, folder);
+        try
+        {
+            app.App = await HeadlessApp.StartAsync(root, options);
+            app.Tell(app.App.Windows[0]);
+        }
+        catch
+        {
+            await app.DisposeAsync();
+            throw;
+        }
+
+        return app;
+    }
+
+    public HeadlessWindow OpenWindow(Func<Element> root, string title)
+    {
+        HeadlessWindow window = App.OpenWindow(root, new WindowOptions(title));
+        Tell(window);
+        return window;
+    }
+
+    // Presses the key in the app's first window, and runs what it leads to.
+    public void Toggle()
+    {
+        _ = App.Keyboard.Press(Key.F12);
+        _ = App.PumpAndSettle();
+    }
+
+    // What the tree of the tools' window shows: the texts of the rows that are open, each a level in from its parent's.
+    public string[] Rows()
+    {
+        var rows = new List<string>();
+        Add(Screen.Parts.Windows, 0, rows);
+        return [.. rows];
+    }
+
+    public PartRow RowOf(HeadlessWindow window, Element part) =>
+        Screen.Parts.Nearest(Host.Windows.Single(open => open.Core == window.Core), part.Node)!;
+
+    public async ValueTask DisposeAsync()
+    {
+        if (App is { } app)
+        {
+            await app.DisposeAsync();
+        }
+
+        Host.RunEnded();
+        DevToolsSupport.Host = _before;
+        if (!_keepsFolder && Directory.Exists(Folder))
+        {
+            Directory.Delete(Folder, recursive: true);
+        }
+    }
+
+    private void Tell(HeadlessWindow window)
+    {
+        Host.WindowOpened(window.Core);
+        window.Core.Closed += (_, _) => Host.WindowClosed(window.Core);
+    }
+
+    private void Add(IReadOnlyList<PartRow> parts, int level, List<string> rows)
+    {
+        foreach (PartRow part in parts)
+        {
+            rows.Add(new string(' ', level * 2) + PartValues.LabelOf(part));
+            if (Screen.Parts.Expanded.Peek().Contains(part))
+            {
+                Add(part.Rows, level + 1, rows);
+            }
+        }
+    }
+
+    internal sealed class FakeEditors : IEditorPrograms
+    {
+        public string? Chosen { get; set; }
+
+        public Dictionary<string, string> Programs { get; } = [];
+
+        public List<(string Program, IReadOnlyList<string> Arguments)> Started { get; } = [];
+
+        public bool HasFiles { get; set; } = true;
+
+        public bool Starts { get; set; } = true;
+
+        public IReadOnlyList<string> Running(string name) => Programs.TryGetValue(name, out string? path) ? [path] : [];
+
+        public bool Exists(string path) => HasFiles;
+
+        public bool Start(string program, IReadOnlyList<string> arguments)
+        {
+            Started.Add((program, arguments));
+            return Starts;
+        }
+    }
+}

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    How long the developer tools' window takes to read an app of 10,000 parts once (row DT4a, design §12.6, the table of figures), in a
+    headless app. It keeps the lines that make the parts, as a development build does, in a Release build too.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- The tools' window shows text and icons, which the build has on Windows only. -->
+    <TargetFramework>net10.0-windows10.0.22000.0</TargetFramework>
+    <RootNamespace>DevToolsWindow</RootNamespace>
+    <XylemUICreationPlaces>true</XylemUICreationPlaces>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\XylemUI.DevTools\XylemUI.DevTools.csproj" />
+    <ProjectReference Include="..\..\src\XylemUI.Testing\XylemUI.Testing.csproj" />
+  </ItemGroup>
+  <Import Project="..\..\src\XylemUI.Core\XylemUI.Core.targets" />
+</Project>

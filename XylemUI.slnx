@@ -5,12 +5,14 @@
     <Project Path="benchmarks/MessagesRegistration/MessagesRegistration.csproj" />
     <Project Path="benchmarks/PrimitiveTranslationsSize/PrimitiveTranslationsSize.csproj" />
     <Project Path="benchmarks/EmojiPickerSize/EmojiPickerSize.csproj" />
+    <Project Path="benchmarks/DevToolsWindow/DevToolsWindow.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Counter/Counter.csproj" />
     <Project Path="samples/Todo/Todo.csproj" />
     <Project Path="samples/HelloText/HelloText.csproj" />
     <Project Path="samples/HelloWindow/HelloWindow.csproj" />
+    <Project Path="samples/Inspected/Inspected.csproj" />
     <Project Path="samples/ThemeFollow/ThemeFollow.csproj" />
     <Project Path="samples/Buttons/Buttons.csproj" />
     <Project Path="samples/Selection/Selection.csproj" />
@@ -72,6 +74,7 @@
     <Project Path="tests/XylemUI.Analyzers.Tests/XylemUI.Analyzers.Tests.csproj" />
     <Project Path="tests/XylemUI.Core.Tests/XylemUI.Core.Tests.csproj" />
     <Project Path="tests/XylemUI.Desktop.Tests/XylemUI.Desktop.Tests.csproj" />
+    <Project Path="tests/XylemUI.DevTools.Screen.Tests/XylemUI.DevTools.Screen.Tests.csproj" />
     <Project Path="tests/XylemUI.DevTools.Tests/XylemUI.DevTools.Tests.csproj" />
     <Project Path="tests/XylemUI.Generators.Tests/XylemUI.Generators.Tests.csproj" />
     <Project Path="tests/XylemUI.HotReload.Tests/XylemUI.HotReload.Tests.csproj" />

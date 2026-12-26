@@ -7,10 +7,17 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="XylemUI.DevTools.Tests" />
+    <InternalsVisibleTo Include="XylemUI.DevTools.Screen.Tests" />
     <!-- The search by text needs a shaped text, which the Windows-only tests have. -->
     <InternalsVisibleTo Include="XylemUI.Desktop.Tests" />
+    <!-- The time of one reading of a large app. -->
+    <InternalsVisibleTo Include="DevToolsWindow" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\XylemUI.Core\XylemUI.Core.csproj" />
+    <!-- The tools' own window. An app's windows take the theme that the app's assembly names, and no other (design §13.2). -->
+    <ProjectReference Include="..\XylemUI.Theme.Fluent\XylemUI.Theme.Fluent.csproj" />
   </ItemGroup>
+  <!-- The icons of the tools' window, in the tools' own assembly: an app without Theme.Fluent keeps none. -->
+  <Import Project="..\XylemUI.Theme.Fluent\XylemUI.Theme.Fluent.targets" />
 </Project>

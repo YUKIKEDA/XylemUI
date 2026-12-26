@@ -33,6 +33,9 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     private readonly List<HeadlessWindow> _windows = [];
     private readonly List<HeadlessWindow> _activated = [];
 
+    // The developer tools' open windows, whose frames run with the app's.
+    private readonly List<HeadlessWindow> _tools = [];
+
     // The window StartAsync opened.
     private readonly HeadlessWindow _main = null!;
 
@@ -298,6 +301,33 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     }
 
     /// <inheritdoc/>
+    WindowCore IAppHost.OpenToolWindow(ToolWindow tool)
+    {
+        tool.Options.Verify(nameof(tool));
+        var window = new HeadlessWindow(this, tool.Options, active: false, tool);
+        _made.Add(window);
+        try
+        {
+            window.Mount(tool.Root, "HeadlessApp.OpenToolWindow", tool.Options);
+        }
+        catch
+        {
+            _made.Remove(window);
+            _activated.Remove(window);
+            window.Core.Dispose();
+            window.FreeRenderer();
+            throw;
+        }
+
+        if (!window.Core.IsClosed)
+        {
+            _tools.Add(window);
+        }
+
+        return window.Core;
+    }
+
+    /// <inheritdoc/>
     /// <remarks>
     /// Nothing: a headless app has no loop (<see cref="ExitCode"/>).
     /// </remarks>
@@ -330,7 +360,16 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// Takes a window that closes out of the open ones.
     /// </summary>
     /// <param name="window">The window.</param>
-    internal void RemoveWindow(HeadlessWindow window) => _windows.Remove(window);
+    internal void RemoveWindow(HeadlessWindow window)
+    {
+        _ = _windows.Remove(window);
+        _ = _tools.Remove(window);
+    }
+
+    /// <summary>
+    /// Gets the developer tools' windows that are open, which are none of the app's (design §12.6, "画面").
+    /// </summary>
+    internal IReadOnlyList<HeadlessWindow> ToolWindows => _tools;
 
     /// <summary>
     /// Activates a window as the OS does: the one that was active becomes inactive first. A window that goes away while it is active
@@ -931,7 +970,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             }
         }
 
-        return false;
+        return _tools.Exists(static window => window.FramePending);
     }
 
     // One frame of each window that asked for one, in the order the windows opened. A frame may open and close windows.
@@ -940,6 +979,11 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
         for (int i = 0; i < _windows.Count; i++)
         {
             _windows[i].RunPendingFrame();
+        }
+
+        for (int i = 0; i < _tools.Count; i++)
+        {
+            _tools[i].RunPendingFrame();
         }
     }
 
