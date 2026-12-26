@@ -2,6 +2,8 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>XylemUI.DevToolsTests</RootNamespace>
+    <!-- The allocation tests measure under JIT; tiered compilation adds one-off allocations (.cursor/rules/bench.mdc). -->
+    <TieredCompilation>false</TieredCompilation>
     <!-- The generated marshalling of LibraryImport, for the rights of the pipe on Windows. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
