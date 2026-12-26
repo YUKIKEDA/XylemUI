@@ -11,6 +11,10 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\XylemUI.Rendering.D3D11\XylemUI.Rendering.D3D11.csproj" />
     <ProjectReference Include="..\..\src\XylemUI.Platform.Windows\XylemUI.Platform.Windows.csproj" />
+    <!-- Compiled in: ShaderBytecodeTests compiles the shaders as the tool does. -->
+    <Compile Include="..\..\tools\ShaderGen\Compiler.cs" Link="ShaderGen\Compiler.cs" />
+    <Compile Include="..\..\tools\ShaderGen\Shader.cs" Link="ShaderGen\Shader.cs" />
+    <Compile Include="..\..\tools\ShaderGen\ShaderOutput.cs" Link="ShaderGen\ShaderOutput.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- The glyph tests draw with the text tests' font (tests/XylemUI.Text.Tests/Fonts/README.md). -->
