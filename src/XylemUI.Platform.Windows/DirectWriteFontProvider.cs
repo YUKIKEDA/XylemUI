@@ -33,16 +33,16 @@ namespace XylemUI.Platform.Windows;
 /// </remarks>
 public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFontProvider, IDisposable
 {
-    // How long the first try after a failure to take the collection waits, and the longest wait: each failure doubles it.
-    private static readonly TimeSpan FirstRetry = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan LastRetry = TimeSpan.FromMinutes(1);
-
     // The emoji font of Windows, which draws the characters that are emoji (design §4.5, "The font of an emoji"). MapCharacters, asked
     // for the UI font, gives a text font for some of them, and none for the emoji of the newest Unicode this font has.
     private const string EmojiFamily = "Segoe UI Emoji";
     private const int GrinningFace = 0x1F600;
     private const int ZeroWidthJoiner = 0x200D;
     private const int EmojiSelector = 0xFE0F;
+
+    // How long the first try after a failure to take the collection waits, and the longest wait: each failure doubles it.
+    private static readonly TimeSpan FirstRetry = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan LastRetry = TimeSpan.FromMinutes(1);
 
     // The fonts DirectWrite returned, by the reference key of the font's file (the local loader's key holds the path) and the
     // face index, compared in place so that finding one allocates nothing. DirectWrite returns a new IDWriteFont for every match
