@@ -102,7 +102,7 @@ public static partial class Fluent
                 .TreeDisclosure();
             _ = disclosure.AlignSelf(AlignItems.Stretch);
             Element body = Elements.Row(content).AlignItems(AlignItems.Center).MinHeight(20);
-            _ = ThemeLayout.Grow(body);
+            _ = body.FlexGrow(1).MinWidth(0);
             if (check is { } c)
             {
                 if (_checks)
@@ -115,7 +115,7 @@ public static partial class Fluent
 
             Element lineUp = check is { } box ? Elements.Row(box.Box, disclosure, body) : Elements.Row(disclosure, body);
             _ = lineUp.AlignItems(AlignItems.Center).Padding((look.Level - 1) * 16, 0, 0, 0);
-            _ = ThemeLayout.Grow(lineUp);
+            _ = lineUp.FlexGrow(1).MinWidth(0);
             Element bar = Elements.Box().Width(3).Height(16).CornerRadius(2).Opacity(0);
             Element place = Elements.Column(bar).Absolute(0, 0, null, 0).JustifyContent(JustifyContent.Center).HitTestVisible(false);
 
@@ -127,7 +127,7 @@ public static partial class Fluent
                 _ = lineUp.MinHeight(28);
             }
 
-            _ = ThemeLayout.Grow(ground);
+            _ = ground.FlexGrow(1).MinWidth(0);
             Element root = Elements.Row(ground).MinHeight(28).Padding(4, 2, 4, 2).StateGroup(RowGroup);
             Computed<bool>? disabled = _isEnabled is { } isEnabled ? Computed.Create(() => !isEnabled(look.Item.Get())) : null;
             bool hasBar = !SelectionBox;

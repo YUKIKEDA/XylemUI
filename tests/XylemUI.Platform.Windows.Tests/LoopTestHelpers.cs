@@ -65,28 +65,37 @@ public sealed class WakeTicker : IDisposable
 // message to the UI thread, which does not go through Win32MessageLoop.Wake, so that a test of Wake fails by its assertion when
 // Wake does nothing, instead of hanging (PR #926's review); and Win32MessageLoop.Wake, whose message to a window a modal loop
 // (a resize drag, DoDragDrop) does not drop as it may drop a thread message. A watchdog made off the UI thread has no thread to
-// post to and uses Wake alone.
+// post to and uses Wake alone. Restart counts the timeout again from the call, for a test whose limit starts at a point the OS sets
+// (a file dialog's first folder).
 public sealed class LoopWatchdog : IDisposable
 {
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
     private readonly ManualResetEventSlim _finished = new();
     private readonly Thread _thread;
     private volatile bool _expired;
+    private long _deadline = Environment.TickCount64 + (long)Timeout.TotalMilliseconds;
 
     public LoopWatchdog()
     {
         uint uiThread = UiThread.CheckAccess() ? GetCurrentThreadId() : 0;
         _thread = new Thread(() =>
         {
-            if (!_finished.Wait(TimeSpan.FromSeconds(5)))
+            long left;
+            while ((left = Interlocked.Read(ref _deadline) - Environment.TickCount64) > 0)
             {
-                _expired = true;
-                if (uiThread != 0)
+                if (_finished.Wait(TimeSpan.FromMilliseconds(left)))
                 {
-                    _ = PostThreadMessageW(uiThread, WM.WM_NULL, default, default);
+                    return;
                 }
-
-                Win32MessageLoop.Wake();
             }
+
+            _expired = true;
+            if (uiThread != 0)
+            {
+                _ = PostThreadMessageW(uiThread, WM.WM_NULL, default, default);
+            }
+
+            Win32MessageLoop.Wake();
         })
         {
             IsBackground = true,
@@ -95,6 +104,9 @@ public sealed class LoopWatchdog : IDisposable
     }
 
     public bool Expired => _expired;
+
+    // Counts the timeout again from now; after it expired, it does nothing.
+    public void Restart() => Interlocked.Exchange(ref _deadline, Environment.TickCount64 + (long)Timeout.TotalMilliseconds);
 
     public void Dispose()
     {
