@@ -60,8 +60,10 @@
 //   event-latency [samples] [--presentmon <exe>]   a posted message to the present call and to the display (the stand-in for input latency)
 //   resize-text [passes]       relayout of 10,101 text leaves after a window resize, cache hits and misses
 //   resize-long-text [lines] [passes]  no window: one text of N lines (10,000 by default) broken again at a new width at each pass
-//   text-align [start|center|end]  no window: resize-text's tree with the root column's alignment: the first layout, the
+//   text-align [start|center|end|justify]  no window: resize-text's tree with the root column's alignment: the first layout, the
 //                              resizes, the draw stage, and a change of the alignment (row T18, TextAlignCost.cs)
+//   text-align-body [start|justify] [font]  no window: one screen of Japanese body text: the layout, the first frame, and the glyph
+//                              images it puts in the atlas (row T19, TextAlignCost.cs)
 //   text-trim [none|end|end2|start|middle]  no window: resize-text's tree with the root column's trimming: the first layout, the
 //                              resizes, the draw stage, and a row moved with trimmed states on the rows (row T17, TextTrimCost.cs)
 //   text-buffer N [string|rope [chunk]]  no window: a character typed into a text of N characters held by a string or by a
@@ -618,6 +620,7 @@ return SceneErrors.Finish(
         "resize-long-text" => CoreCosts.ResizeLongText(Number(1, 10_000), Number(2, 51)),
         "text-style" => TextStyleCost.Run(Number(1, 21)),
         "text-align" => TextAlignCost.Run(args.Length > 1 ? args[1] : null),
+        "text-align-body" => TextAlignCost.Body(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-trim" => TextTrimCost.Run(args.Length > 1 ? args[1] : null),
         "text-style-buttons" => TextStyleCost.Buttons(Number(1, 1_000), Number(2, 21)),
         "layout" => LayoutCost.Run(Number(1, 15)),
