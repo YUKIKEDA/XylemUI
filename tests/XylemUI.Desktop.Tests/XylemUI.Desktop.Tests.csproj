@@ -18,6 +18,7 @@
     <!-- The tests run the sample's own root function (row V1d). -->
     <ProjectReference Include="..\..\samples\Counter\Counter.csproj" />
     <ProjectReference Include="..\..\samples\Todo\Todo.csproj" />
+    <ProjectReference Include="..\..\samples\ExternalPlot\ExternalPlot.csproj" />
     <!-- The tests run the tree list's root function: the sample sets no root wrapper, so loading it runs nothing. -->
     <ProjectReference Include="..\..\samples\TreeList\TreeList.csproj" />
     <!-- The samples a person checks with Narrator; a test reads the locales they declare, and runs none of their code. -->
