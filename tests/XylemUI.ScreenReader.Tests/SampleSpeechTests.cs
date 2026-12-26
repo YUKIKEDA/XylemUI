@@ -1900,6 +1900,43 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// The button of row B12's time picker that opens its columns is read with its name and its state, and pressing it opens the
+    /// columns (Issue #2091).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Calendar: the time picker of 13:05 in 24 hours in a form field named Time, the stop of Tab before the last. Tab has
+    ///   stopped nowhere yet.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Press Shift+Tab twice, to the time picker's last segment; read the object after it (NVDA+Shift+Right), and press it
+    ///   (NVDA+Enter).
+    ///
+    /// Expected:
+    /// - The button "時間の選択を開く" ("Open time picker"), collapsed; the dialog "時間の選択" ("Select time") and its first column, the
+    ///   list 時 (Hour) and 13, 14 of 24.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Calendar_TimePickersButton_OpensItsColumns(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("shift+tab", 2);
+        int button = keys.Add("nvda+shift+right");
+        int open = keys.Add("nvda+enter");
+        _ = keys.Add("wait:400");
+
+        SpeechLog log = NvdaRun.Run("Calendar", locale, keys.Text);
+
+        log.AssertSaid(button, "時間の選択を開く ボタン 折りたたみ", "Open time picker button collapsed");
+        log.AssertSaid(open, "時間の選択 ダイアログ", "Select time dialog");
+        log.AssertSaid(open, "時 リスト", "Hour list");
+        log.AssertSaid(open, "13 14の24", "13 14 of 24");
+    }
+
+    /// <summary>
     /// Row B9's number boxes and password field (PR #1403's checklist) are read with their values, their problem, and the button
     /// that shows the password, whose state Alt+F8 turns, and the password itself is never read.
     /// </summary>
