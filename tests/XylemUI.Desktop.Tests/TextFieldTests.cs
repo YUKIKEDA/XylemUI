@@ -131,6 +131,86 @@ public sealed class TextFieldTests
     }
 
     /// <summary>
+    /// Control+Left, Control+Right, Control+Backspace, and Control+Delete held down over a long line go a word a step, in a field of
+    /// one line and in a field of many, and each walk reads each word about once, not the line before the caret once a step
+    /// (Issue #2061).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of one line holding "word " 2,000 times (10,000 code units), and a field of many lines holding 4 lines of "word "
+    ///   500 times each, joined by LF; each bound to a text signal and a selection signal, with the focus; Control+End puts the caret
+    ///   at the end.
+    ///
+    /// Steps:
+    /// - Press Control+Left until the caret is at 0, then Control+Right until it is at the end, reading the caret after each key; then
+    ///   Control+Backspace until the text is empty, reading its length after each key. Write the text again from the app, press
+    ///   Control+Home, and press Control+Delete until the text is empty. Over each walk, read the code points the word break rules
+    ///   read (a debug build only).
+    ///
+    /// Expected:
+    /// - Each walk goes a word a step: 2,000 steps back and 2,001 forward (the last goes over the space at the end), with the
+    ///   steps adding up to the text's length. In a debug build, each walk read at most 10 code points a code unit of the text; a
+    ///   walk that read the line before the caret again at each step would read about 25 million in the field of one line.
+    /// </remarks>
+    /// <param name="multiline">Whether the field holds many lines.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HeldWordKeys_OverALongLine_ReadEachWordAboutOnceAWalk(bool multiline)
+    {
+        string line = string.Concat(Enumerable.Repeat("word ", multiline ? 500 : 2_000));
+        string start = multiline ? string.Join('\n', line, line, line, line) : line;
+        var text = Signal.Create(start);
+        var selection = Signal.Create(default(TextSelection));
+        await using Field field = await Field.StartAsync(text, new TextFieldOptions { Selection = selection, Multiline = multiline });
+        _ = field.App.Keyboard.Press(Key.End, KeyModifiers.Control);
+        Assert.Equal(start.Length, selection.Get().Caret);
+
+        // Presses a key until the value it reads stops at the end it is given, and returns the size of each step and the code points
+        // the word break rules read.
+        (List<int> Steps, long Read) Walk(Key key, Func<int> read, int to)
+        {
+            var steps = new List<int>();
+#if DEBUG
+            long before = XylemUI.Text.Unicode.Words.CodePointsRead;
+#endif
+            for (int at = read(); at != to && steps.Count <= 2_001; )
+            {
+                _ = field.App.Keyboard.Press(key, KeyModifiers.Control);
+                int now = read();
+                steps.Add(Math.Abs(now - at));
+                at = now;
+            }
+
+#if DEBUG
+            return (steps, XylemUI.Text.Unicode.Words.CodePointsRead - before);
+#else
+            return (steps, 0);
+#endif
+        }
+
+        int Caret() => selection.Get().Caret;
+        int Length() => text.Get().Length;
+        var walks = new List<(List<int> Steps, long Read)>
+        {
+            Walk(Key.Left, Caret, 0),
+            Walk(Key.Right, Caret, start.Length),
+            Walk(Key.Back, Length, 0),
+        };
+        text.Set(start);
+        _ = field.App.Keyboard.Press(Key.Home, KeyModifiers.Control);
+        walks.Add(Walk(Key.Delete, Length, 0));
+
+        Assert.Equal([2_000, 2_001, 2_000, 2_001], walks.Select(walk => walk.Steps.Count));
+        Assert.All(walks, walk =>
+        {
+            Assert.Equal(start.Length, walk.Steps.Sum());
+            Assert.InRange(walk.Read, 0, 10L * start.Length);
+        });
+    }
+
+    /// <summary>
     /// The moves of the keys' table: by cluster, by word with Control, to the line's ends with Home and End and to the text's with
     /// Control, Shift to extend, and a selection collapsed to its end by an arrow; Control+A selects all. Up, Down, PageUp, and
     /// PageDown in a field of one line are not stopped.
