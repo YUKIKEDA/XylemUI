@@ -110,6 +110,24 @@ internal static unsafe class QuadShaders
         }
     }
 
+    /// <summary>
+    /// Makes the vertex shader of stretched glyphs outside every state (row T14). It reads the instance as the first one does, so that
+    /// the input layout of <see cref="CreateVertexShader"/> serves both.
+    /// </summary>
+    /// <param name="device">The device.</param>
+    /// <returns>The shader; the caller releases it.</returns>
+    /// <exception cref="InvalidOperationException">Direct3D could not make the shader.</exception>
+    public static ID3D11VertexShader* CreateStretchedVertexShader(ID3D11Device* device)
+    {
+        ReadOnlySpan<byte> bytecode = QuadShaderBytecode.StretchedVertex;
+        fixed (byte* code = bytecode)
+        {
+            ID3D11VertexShader* shader;
+            HResults.ThrowIfFailed(device->CreateVertexShader(code, (nuint)bytecode.Length, null, &shader), "ID3D11Device::CreateVertexShader");
+            return shader;
+        }
+    }
+
     // CreateInputLayout, through the test hook (CreationFaults), which fails it as a device lost or out of memory does.
     private static HRESULT CreateInputLayout(
         ID3D11Device* device,
