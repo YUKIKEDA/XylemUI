@@ -23,7 +23,6 @@ namespace XylemUI.E2E;
 //    the return until nothing is pending (the atlas's pages and the images sent again, the pictures drawn again), with the number
 //    of frames, of decodes, and of pictures drawn.
 // 2. The private memory and the image textures after the first recovery and after 20 more.
-// 3. The bytes of the shaders' bytecode the process keeps, so that a recovery compiles nothing.
 internal static class DeviceRecoveryCost
 {
     private const int Recoveries = 11;
@@ -82,7 +81,6 @@ internal static class DeviceRecoveryCost
             }
         }
 
-        report.Number("shader_bytecode_bytes", ShaderCompiler.CompiledBytes);
         return 0;
     }
 
