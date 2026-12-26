@@ -261,6 +261,7 @@ internal sealed partial class UiTree
     // The snaps of scroll containers (design §3.4.1, "スナップ", row B4): few containers snap, so they are kept apart from UiNode, and
     // a scroll state attached later leaves them as they are.
     private readonly Dictionary<NodeHandle, SnapPoints> _snaps = [];
+    private readonly Dictionary<NodeHandle, ZoomRange> _zooms = [];
 
     // What a touch's horizontal drag moves on the nodes that swipe (design §13.1, "The content's touch swipe"): few stacks swipe, so
     // they are kept apart from UiNode too; the node's input marks it (NodeInput.Swipes), which the frame reads for its hit region.
@@ -1069,6 +1070,149 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Lets a scroll container's content zoom from a factor to another (design §7, "Gestures", the box's zoom), or changes them: the
+    /// container gets a scroll state if it has none, whose factor is kept in the range.
+    /// </summary>
+    /// <param name="node">The container.</param>
+    /// <param name="minimum">The smallest factor, above 0.</param>
+    /// <param name="maximum">The largest factor, at least <paramref name="minimum"/>.</param>
+    internal void SetZoom(NodeHandle node, float minimum, float maximum)
+    {
+        UiThread.VerifyAccess();
+        _ = Nodes.GetRef(node);
+        _zooms[node] = new ZoomRange(minimum, maximum);
+        ScrollStateFor(node).KeepZoomIn(minimum, maximum);
+    }
+
+    /// <summary>
+    /// Returns the axes the wheel, a drag, and the keys move a scroll container along: those that scroll (<see cref="Overflow.Scroll"/>),
+    /// and, while a box that zooms shows its content at a factor other than 1, an axis the zoomed content overflows too (design §7,
+    /// "Gestures", the box's zoom).
+    /// </summary>
+    /// <param name="node">A live node.</param>
+    /// <returns>Whether it moves horizontally, and vertically.</returns>
+    internal (bool X, bool Y) ScrollAxesOf(NodeHandle node)
+    {
+        ref readonly LayoutStyle style = ref Nodes.GetRef(node).Layout.Style;
+        bool x = style.OverflowX == Overflow.Scroll;
+        bool y = style.OverflowY == Overflow.Scroll;
+        if ((x == y) || _zooms.Count == 0 || !_zooms.ContainsKey(node) || ScrollStateOf(node) is not { ZoomValue: not 1 } state)
+        {
+            return (x, y);
+        }
+
+        Vector2 max = state.MaxOffsetValue;
+        return (x || max.X > 0, y || max.Y > 0);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether a scroll container of the tree zooms.
+    /// </summary>
+    internal bool HasZoom => _zooms.Count > 0;
+
+    /// <summary>
+    /// Returns the range of a scroll container's zoom, or <see langword="null"/> for one that does not zoom.
+    /// </summary>
+    /// <param name="node">The container.</param>
+    /// <returns>The range.</returns>
+    internal ZoomRange? ZoomRangeOf(NodeHandle node) => _zooms.Count > 0 && _zooms.TryGetValue(node, out ZoomRange range) ? range : null;
+
+    /// <summary>
+    /// Returns the transform a scroll container draws its children with (design §3.4.1 and §7, "Gestures"): its scroll position's
+    /// translation, and with a zoom other than 1 the scale about the start of its padding box, moved by the room the smaller content
+    /// leaves (<see cref="ScrollState.ZoomShift"/>). <see cref="ScrolledPoint"/> moves one point the same way.
+    /// </summary>
+    /// <param name="node">The container.</param>
+    /// <param name="box">The start of the container's border box, in the coordinates its children's boxes are in.</param>
+    /// <returns>The transform.</returns>
+    internal Matrix3x2 ContentTransformOf(NodeHandle node, Vector2 box)
+    {
+        if (ScrollStateOf(node) is not { } state)
+        {
+            return Matrix3x2.Identity;
+        }
+
+        Vector2 offset = state.OffsetValue;
+        float zoom = state.ZoomValue;
+        if (zoom == 1)
+        {
+            return Matrix3x2.CreateTranslation(-offset);
+        }
+
+        Edges border = Nodes.GetRef(node).Layout.Border;
+        return Matrix3x2.CreateScale(zoom, box + new Vector2(border.Left, border.Top)) * Matrix3x2.CreateTranslation(state.ZoomShift - offset);
+    }
+
+    /// <summary>
+    /// Moves a point of a scroll container's content, in the coordinates of its children's boxes, to where the container shows it, in
+    /// its border box: as <see cref="ContentTransformOf"/> with the border box at 0.
+    /// </summary>
+    /// <param name="node">The container.</param>
+    /// <param name="point">The point of the content.</param>
+    /// <returns>The point in the container's border box.</returns>
+    internal Vector2 ScrolledPoint(NodeHandle node, Vector2 point)
+    {
+        if (ScrollStateOf(node) is not { } state)
+        {
+            return point;
+        }
+
+        Vector2 offset = state.OffsetValue;
+        float zoom = state.ZoomValue;
+        if (zoom == 1)
+        {
+            return point - offset;
+        }
+
+        Edges border = Nodes.GetRef(node).Layout.Border;
+        var start = new Vector2(border.Left, border.Top);
+        return start + ((point - start) * zoom) - offset + state.ZoomShift;
+    }
+
+    /// <summary>
+    /// Moves a point in the coordinates of a node's box and its siblings' to its parent's border box: a scroll container moves it as
+    /// it shows its content (<see cref="ScrolledPoint"/>), except a pinned child (<see cref="LayoutStyle.Pinned"/>), which it draws
+    /// outside the scroll; another parent does not move it.
+    /// </summary>
+    /// <param name="node">A live node.</param>
+    /// <param name="point">The point.</param>
+    /// <returns>The point in the parent's border box.</returns>
+    internal Vector2 IntoParent(NodeHandle node, Vector2 point)
+    {
+        ref UiNode n = ref Nodes.GetRef(node);
+        NodeHandle parent = n.Parent;
+        return parent.IsNone || n.Layout.Style.Pinned || !Nodes.GetRef(parent).Layout.Style.IsScrollContainer ? point : ScrolledPoint(parent, point);
+    }
+
+    /// <summary>
+    /// Moves a point in a node's parent's border box to the coordinates of the node's box and its siblings': the inverse of
+    /// <see cref="IntoParent"/>, which a scroll container's zoom and scroll position are taken back from, except for a pinned child.
+    /// </summary>
+    /// <param name="node">A live node.</param>
+    /// <param name="point">The point in the parent's border box.</param>
+    /// <returns>The point in the coordinates of the node's box.</returns>
+    internal Vector2 FromParent(NodeHandle node, Vector2 point)
+    {
+        ref UiNode n = ref Nodes.GetRef(node);
+        NodeHandle parent = n.Parent;
+        if (parent.IsNone || n.Layout.Style.Pinned || !Nodes.GetRef(parent).Layout.Style.IsScrollContainer || ScrollStateOf(parent) is not { } state)
+        {
+            return point;
+        }
+
+        Vector2 offset = state.OffsetValue;
+        float zoom = state.ZoomValue;
+        if (zoom == 1)
+        {
+            return point + offset;
+        }
+
+        Edges border = Nodes.GetRef(parent).Layout.Border;
+        var start = new Vector2(border.Left, border.Top);
+        return start + ((point - start + offset - state.ZoomShift) / zoom);
+    }
+
+    /// <summary>
     /// Makes a vertical wheel move a snapping container that scrolls only across (<see cref="SnapPoints.WheelAcross"/>).
     /// </summary>
     /// <param name="node">The container, given a snap by <see cref="SetScrollSnap"/>.</param>
@@ -1279,11 +1423,16 @@ internal sealed partial class UiTree
     }
 
     // Writes the range a laid-out node's last layout gave it to its state: the largest position, and the viewport (the padding box
-    // less the scrollbars' room).
+    // less the scrollbars' room). A box that zooms also gets its content's size, which a content smaller than the viewport makes
+    // other than the two together; another box needs none, and walks no overflow again.
     private void PublishScrollRange(NodeHandle node, ScrollState state)
     {
-        Size max = MaxScrollOffsetOf(node);
-        state.Publish(new Vector2(max.Width, max.Height), ViewportOf(node));
+        Vector2 reach = ScrollReachOf(node);
+        Vector2 max = Vector2.Max(Vector2.Zero, reach);
+        Size viewport = ViewportOf(node);
+        Vector2 size = new(viewport.Width, viewport.Height);
+        Vector2 extent = _zooms.Count > 0 && _zooms.ContainsKey(node) ? Vector2.Max(Vector2.Zero, reach + size) : max + size;
+        state.Publish(max, viewport, extent);
     }
 
     /// <summary>
@@ -1329,15 +1478,22 @@ internal sealed partial class UiTree
     /// <returns>The largest position on each axis.</returns>
     internal Size MaxScrollOffsetOf(NodeHandle node)
     {
+        Vector2 reach = ScrollReachOf(node);
+        return new Size(Math.Max(0, reach.X), Math.Max(0, reach.Y));
+    }
+
+    // The end of a node's scrollable overflow less its viewport's end: the largest position, before it is kept at 0 or more.
+    private Vector2 ScrollReachOf(NodeHandle node)
+    {
         (float right, float bottom) = LayoutEngine.ScrollableOverflowOf(this, node);
         ref readonly LayoutState layout = ref Nodes.GetRef(node).Layout;
         Size gutter = layout.Style.ScrollbarGutter;
         Rect rect = layout.Rect;
         Edges border = layout.Border;
         float trailing = gutter.Width - layout.Style.ScrollbarGutterLeft;
-        return new Size(
-            Math.Max(0, right + Math.Min(trailing, rect.Width) - rect.Width + border.Left + border.Right),
-            Math.Max(0, bottom + Math.Min(gutter.Height, rect.Height) - rect.Height + border.Top + border.Bottom)
+        return new Vector2(
+            right + Math.Min(trailing, rect.Width) - rect.Width + border.Left + border.Right,
+            bottom + Math.Min(gutter.Height, rect.Height) - rect.Height + border.Top + border.Bottom
         );
     }
 
@@ -1464,21 +1620,14 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Returns how far the draw stage moves a node from its place in its parent: a virtualized list's row that stays at the viewport's
-    /// start (<see cref="IVirtualHost.StuckShift"/>) is moved along the list's axis; a pinned child of a scroll container
-    /// (<see cref="LayoutStyle.Pinned"/>) by the container's scroll position, which cancels the translation of the container's
-    /// children; any other node is not.
+    /// start (<see cref="IVirtualHost.StuckShift"/>) is moved along the list's axis; any other node is not. A pinned child of a
+    /// scroll container is not moved by the container's scroll (<see cref="IntoParent"/>).
     /// </summary>
     /// <param name="node">A live node.</param>
     /// <returns>The distance, in logical pixels.</returns>
     internal Vector2 StuckShiftOf(NodeHandle node)
     {
-        ref UiNode n = ref Nodes.GetRef(node);
-        NodeHandle parent = n.Parent;
-        if (n.Layout.Style.Pinned && !parent.IsNone && Nodes.GetRef(parent).Layout.Style.IsScrollContainer)
-        {
-            return ScrollOffsetOf(parent);
-        }
-
+        NodeHandle parent = Nodes.GetRef(node).Parent;
         if (parent.IsNone || VirtualHostOf(parent) is not { StickyCount: > 0 } host)
         {
             return Vector2.Zero;
@@ -1486,6 +1635,23 @@ internal sealed partial class UiTree
 
         float shift = host.StuckShift(node);
         return host.Horizontal ? new Vector2(shift, 0) : new Vector2(0, shift);
+    }
+
+    /// <summary>
+    /// Refuses a virtualized list on a box that zooms (design §7, "Gestures", the box's zoom): the list makes its rows for the
+    /// viewport at a factor of 1.
+    /// </summary>
+    /// <param name="tree">The tree the box is in.</param>
+    /// <param name="box">The box.</param>
+    /// <exception cref="NotSupportedException">The box zooms.</exception>
+    internal static void RefuseZoomedVirtualHost(UiTree tree, NodeHandle box)
+    {
+        if (tree.ZoomRangeOf(box) is not null)
+        {
+            throw new NotSupportedException(
+                "A box that zooms does not take a virtualized list: the list makes its rows for the viewport at a factor of 1."
+            );
+        }
     }
 
     /// <summary>
@@ -2155,8 +2321,6 @@ internal sealed partial class UiTree
             var origin = new Vector2(box.X, box.Y) + StuckShiftOf(at);
             Matrix3x2? transform = n.Visual?.Transform;
             var center = new Vector2(box.X + (box.Width * 0.5f), box.Y + (box.Height * 0.5f));
-            NodeHandle parent = n.Parent;
-            Vector2 scroll = !parent.IsNone && Nodes.GetRef(parent).Layout.Style.IsScrollContainer ? ScrollOffsetOf(parent) : Vector2.Zero;
             for (int c = 0; c < corners.Length; c++)
             {
                 Vector2 p = corners[c] + origin;
@@ -2165,7 +2329,7 @@ internal sealed partial class UiTree
                     p = Vector2.Transform(p - center, matrix) + center;
                 }
 
-                corners[c] = p - scroll;
+                corners[c] = IntoParent(at, p);
             }
         }
 
@@ -3952,6 +4116,11 @@ internal sealed partial class UiTree
         if (_snaps.Count > 0)
         {
             _ = _snaps.Remove(node);
+        }
+
+        if (_zooms.Count > 0)
+        {
+            _ = _zooms.Remove(node);
         }
 
         if (_swipeHosts.Count > 0)

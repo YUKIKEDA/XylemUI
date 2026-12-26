@@ -136,6 +136,7 @@ internal sealed class LoopBlock : IVirtualHost
     )
         where TKey : notnull
     {
+        UiTree.RefuseZoomedVirtualHost(tree, box);
         var source = new LoopItems<T, TKey>(key, render);
         var block = new LoopBlock(tree, box, source, state, options, horizontal);
         tree.SetVirtualHost(box, block);

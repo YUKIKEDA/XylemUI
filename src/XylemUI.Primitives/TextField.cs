@@ -1102,13 +1102,14 @@ public static partial class Primitive
         private Vector2 CaretCorner()
         {
             Vector2 layer = WindowOrigin(_tree, _caret);
+            float scale = WindowScale(_tree, _caret);
             if (!LaidOut(out TextLeaf leaf))
             {
-                return layer + new Vector2(0, _tree.Nodes.GetRef(_field).Layout.Rect.Height);
+                return layer + new Vector2(0, _tree.Nodes.GetRef(_field).Layout.Rect.Height * scale);
             }
 
             Rect caret = TextCaret.CaretGeometry(leaf, ToShown(_editor.Selection.Caret), Affinity.Downstream).Rect;
-            return layer + LeafOrigin() + new Vector2(caret.X, caret.Y + caret.Height);
+            return layer + ((LeafOrigin() + new Vector2(caret.X, caret.Y + caret.Height)) * scale);
         }
 
         // Whether the field can take an action now (design §7, "Menu items that name actions"), for a menu item to show itself
@@ -1611,12 +1612,15 @@ public static partial class Primitive
             int length = _editor.Text.Length;
             Rect first = TextCaret.CaretGeometry(leaf, ToShown(Math.Clamp(start, 0, length)), Affinity.Downstream).Rect;
             Rect last = TextCaret.CaretGeometry(leaf, ToShown(Math.Clamp(end, 0, length)), Affinity.Upstream).Rect;
-            Vector2 origin = WindowOrigin(_tree, _caret) + LeafOrigin();
+
+            // The frame moves and scales the field with the boxes that zoom above it (UiTree.IntoParent).
+            float scale = WindowScale(_tree, _caret);
+            Vector2 origin = WindowOrigin(_tree, _caret) + (LeafOrigin() * scale);
             float left = Math.Min(first.X, last.X);
             float top = Math.Min(first.Y, last.Y);
             float right = Math.Max(first.X + first.Width, last.X + last.Width);
             float bottom = Math.Max(first.Y + first.Height, last.Y + last.Height);
-            bounds = new Rect(origin.X + left, origin.Y + top, Math.Max(right - left, 1), bottom - top);
+            bounds = new Rect(origin.X + (left * scale), origin.Y + (top * scale), Math.Max((right - left) * scale, 1), (bottom - top) * scale);
             return true;
         }
 
@@ -1629,7 +1633,7 @@ public static partial class Primitive
             }
 
             // A pointer's local position starts at the field's border box.
-            position = OffsetAt(point - WindowOrigin(_tree, _field));
+            position = OffsetAt(LocalPoint(_tree, _field, point));
             return true;
         }
 

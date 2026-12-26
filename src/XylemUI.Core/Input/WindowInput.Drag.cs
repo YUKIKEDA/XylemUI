@@ -98,7 +98,8 @@ internal sealed partial class WindowInput
             }
         }
 
-        return more;
+        // The factor's flow after a pinch (decision 14).
+        return AdvanceZoomFling(frameTime) | more;
     }
 
     // One frame of a swipe's spring toward where its release sent the pages, as a snapping container's (Settle): the pages move by
@@ -210,6 +211,7 @@ internal sealed partial class WindowInput
         }
 
         Track(pointer, input, reset: false);
+        PinchMove(pointer, input);
 
         // A drag armed or running moves first (design §7, "Drag and drop"); the move then goes to the capture, the source's once a
         // drag starts.
@@ -337,7 +339,8 @@ internal sealed partial class WindowInput
         return true;
     }
 
-    // The pointer of a move that may turn into a drag: a touch or a pen in contact, pressed, in no drag yet.
+    // The pointer of a move that may turn into a drag: a touch or a pen in contact, pressed, in no drag yet, and not held by a
+    // pinch.
     private PointerState? DragCandidate(in PointerInput input)
     {
         PointerState pointer = _pointers[input.PointerId];
@@ -347,6 +350,7 @@ internal sealed partial class WindowInput
             pointer.Type != PointerType.Mouse
             && pointer.Pressing
             && pointer.Drag is null
+            && !HeldByPinch(pointer)
             && (input.Buttons & PointerButtons.Left) != 0
             && _dragSession?.PointerId != input.PointerId
             ? pointer
@@ -373,9 +377,7 @@ internal sealed partial class WindowInput
     // drag. A press's node then gets a cancel and no click, and the container takes the capture.
     private bool TakeScroll(NodeHandle node, PointerState pointer, in PointerInput input, float dx, float dy, bool cancelPress)
     {
-        ref readonly LayoutStyle style = ref _tree.Nodes.GetRef(node).Layout.Style;
-        bool horizontal = style.OverflowX == Overflow.Scroll;
-        bool vertical = style.OverflowY == Overflow.Scroll;
+        (bool horizontal, bool vertical) = _tree.ScrollAxesOf(node);
         if ((!horizontal && !vertical) || FindDrag(node) is not null)
         {
             return false;
@@ -645,6 +647,7 @@ internal sealed partial class WindowInput
     /// <param name="node">The scroll container.</param>
     internal void StopFling(NodeHandle node)
     {
+        StopZoomFling(node);
         if (_drags.Count > 0 && FindDrag(node) is { Flinging: true } drag)
         {
             Release(drag);

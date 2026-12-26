@@ -17,7 +17,8 @@ namespace XylemUI.E2E;
 // --hover (with --tree, row V1c) keeps the boxes still with a hovered background and moves the pointer between two of them each
 // frame: input_ms is the input's delivery of the move, and the frame draws for the change of color alone.
 // --scroll (with --tree, row V2) keeps the boxes still in a scroll container and changes its scroll position each frame: the frame
-// draws them moved with no layout (layout_ms is the pass that finds nothing to do).
+// draws them moved with no layout (layout_ms is the pass that finds nothing to do). --zoom (with --scroll, row I2) lets the container
+// zoom and sets it at 1.5: the frame draws the boxes scaled as well as moved.
 // --list virtual and --list for (with --tree, row P02e) put a box over 10,000 rows 20 high in place of the boxes, made with
 // VirtualFor or with For, and scroll it 7 px each frame: layout_ms is the materialization stage with its layout passes. --list sticky
 // (row B4) is the virtualized list in groups of 100 whose headers stay at the viewport's start. --bars (row B10, design §13.1, "The
@@ -62,6 +63,7 @@ internal static class Frames
         bool noText = false,
         bool hover = false,
         bool scroll = false,
+        bool zoom = false,
         bool bars = false,
         int avatars = 0,
         string list = "",
@@ -85,7 +87,7 @@ internal static class Frames
             scene.StartFrameClock();
         }
 
-        using TreeScene? treeScene = tree ? new TreeScene(scene, noText, hover, scroll, list, bars, avatars) : null;
+        using TreeScene? treeScene = tree ? new TreeScene(scene, noText, hover, scroll, list, bars, avatars, zoom) : null;
         HostResize? hostResize = wmSize && treeScene is not null ? new HostResize(scene, treeScene.Target, resizes + resizesLate) : null;
         var layout = new List<double>(frames);
         var barsPhase = new List<int>(frames);
@@ -297,6 +299,7 @@ internal static class Frames
         report.Text("text", noText ? "no" : "yes");
         report.Text("hover", hover ? "yes" : "no");
         report.Text("scroll", scroll ? "yes" : "no");
+        report.Text("zoom", zoom ? "yes" : "no");
         report.Text("bars", bars ? "yes" : "no");
         report.Text("list", list.Length > 0 ? list : "none");
         report.Number("avatars", avatars);

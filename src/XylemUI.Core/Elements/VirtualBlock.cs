@@ -220,6 +220,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         bool horizontal
     )
     {
+        UiTree.RefuseZoomedVirtualHost(tree, box);
         var block = new VirtualBlock<T, TKey>(tree, box, key, render, state, options, horizontal, null);
         tree.SetVirtualHost(box, block);
         state.Host = block;

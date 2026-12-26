@@ -565,6 +565,7 @@ internal sealed partial class WindowInput
             pointer.Pressing = false;
             pointer.PastSlop = false;
             pointer.Drag = null;
+            pointer.InPinch = false;
             pointer.LinkLeaf = default;
             pointer.Link = -1;
             pointer.LinkLeave = null;
@@ -644,6 +645,7 @@ internal sealed partial class WindowInput
 
         Route(PointerEventKind.Down, target, input, bubbleOnly: false);
         ArmLongPress(pointer, input, target);
+        PinchDown(pointer, input);
     }
 
     private void Up(PointerState pointer, in PointerInput input)
@@ -654,6 +656,7 @@ internal sealed partial class WindowInput
         DragUp(input);
         Route(PointerEventKind.Up, Target(pointer), input, bubbleOnly: false);
         LongPressUp(pointer, input);
+        PinchLift(pointer, input);
         if (input.Button == PointerButton.Left)
         {
             ClearPressed(pointer);
@@ -737,6 +740,8 @@ internal sealed partial class WindowInput
         {
             EndDrag(pointer, input, fling: false);
         }
+
+        PinchLift(pointer, input);
 
         NodeHandle captured = CapturedNode(pointer);
         pointer.Capture = default;
@@ -1215,6 +1220,13 @@ internal sealed partial class WindowInput
                 return;
             }
 
+            // The wheel with Ctrl zooms a box that zooms, and goes no further (decision 6).
+            if (WheelZoom(_route[i], input))
+            {
+                _stopped = true;
+                return;
+            }
+
             Vector2 left = Scroll(_route[i], input);
             if (left == input.Delta)
             {
@@ -1507,9 +1519,7 @@ internal sealed partial class WindowInput
             return delta;
         }
 
-        ref readonly LayoutStyle style = ref _tree.Nodes.GetRef(node).Layout.Style;
-        bool horizontal = style.OverflowX == Overflow.Scroll;
-        bool vertical = style.OverflowY == Overflow.Scroll;
+        (bool horizontal, bool vertical) = _tree.ScrollAxesOf(node);
         if (!horizontal && !vertical)
         {
             return delta;
@@ -1673,9 +1683,7 @@ internal sealed partial class WindowInput
             return false;
         }
 
-        ref readonly LayoutStyle style = ref n.Layout.Style;
-        bool horizontal = style.OverflowX == Overflow.Scroll;
-        bool vertical = style.OverflowY == Overflow.Scroll;
+        (bool horizontal, bool vertical) = _tree.ScrollAxesOf(node);
         if (!horizontal && !vertical)
         {
             return false;
@@ -1714,12 +1722,9 @@ internal sealed partial class WindowInput
             return false;
         }
 
-        ref readonly LayoutStyle style = ref _tree.Nodes.GetRef(node).Layout.Style;
+        (bool horizontal, bool vertical) = _tree.ScrollAxesOf(node);
         Vector2 current = _tree.ScrollOffsetOf(node);
-        Vector2 delta = new(
-            style.OverflowX == Overflow.Scroll ? offset.X - current.X : 0,
-            style.OverflowY == Overflow.Scroll ? offset.Y - current.Y : 0
-        );
+        Vector2 delta = new(horizontal ? offset.X - current.X : 0, vertical ? offset.Y - current.Y : 0);
         StopFling(node);
         return delta != default && ScrollBy(node, delta, ScrollSource.App);
     }
@@ -1930,6 +1935,9 @@ internal sealed partial class WindowInput
 
         // A touchpad's pan since its start, in logical pixels (row I1c).
         public Vector2 PanTotal;
+
+        // Whether the touch is one of those a pinch is counted from (row I2).
+        public bool InPinch;
 
         // The link the pointer is over (its leaf, and its index in the leaf's ranges or -1) and that link's leave; and the link the
         // left button was pressed over (row T12).

@@ -37,11 +37,11 @@ public sealed class RecordTextTests
     /// - No switch set by the test.
     ///
     /// Steps:
-    /// - Read RecordText.IsEnabled, and the text of a rectangle and of a flex row's layout.
+    /// - Read RecordText.IsEnabled, and the text of a rectangle, of a flex row's layout, and of a zoom's range.
     ///
     /// Expected:
     /// - IsEnabled is true; the rectangle writes its four values in the compiler's order, and the derived layout record writes its
-    ///   own name and its flex properties.
+    ///   own name and its flex properties; the range writes its two factors.
     /// </remarks>
     [Fact]
     public void ToString_SwitchOn_WritesTheCompilersText()
@@ -49,6 +49,7 @@ public sealed class RecordTextTests
         Assert.True(RecordText.IsEnabled);
         Assert.Equal("Rect { X = 1, Y = 2, Width = 3, Height = 4 }", new Rect(1, 2, 3, 4).ToString());
         Assert.StartsWith("Flex { Props = FlexProps { Direction = Row, ", LayoutAlgorithm.Flex.Row.ToString(), StringComparison.Ordinal);
+        Assert.Equal("ZoomRange { Minimum = 0.5, Maximum = 4 }", new ZoomRange(0.5f, 4).ToString());
     }
 
     /// <summary>
