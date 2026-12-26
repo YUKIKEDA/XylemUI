@@ -574,6 +574,57 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Messages the screen does not show (row AX5, design §4.4.1, "命令で読ませる口") are read: one said twice in the same words, and
+    /// two at once in the order they were announced, with an important one.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Status, whose button "Copy link" after "Show files" announces "Link copied", and whose "Save all" announces "Notes
+    ///   saved", "Pictures saved", and, as important, "The disk is almost full" after a wait of 100 ms.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab 17 times to Copy link; press Space and wait a second, twice; Tab to Save all, press Space, and wait 2.5 seconds; wait 5
+    ///   seconds more, in which the messages leave the tree.
+    ///
+    /// Expected:
+    /// - "Link copied" is read once after each Space.
+    /// - "Notes saved" is read once and "Pictures saved" once after it, and "The disk is almost full" once.
+    /// - Nothing is read while the messages leave.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Announcements_AreReadInOrder_AndAgainInTheSameWords(string locale)
+    {
+        var keys = new KeySteps();
+        int copy = keys.Add("tab", 17);
+        int first = keys.Add("space");
+        int firstEnd = keys.Add("wait:1000");
+        int second = keys.Add("space");
+        int secondEnd = keys.Add("wait:1000");
+        int save = keys.Add("tab");
+        int saved = keys.Add("space");
+        int savedEnd = keys.Add("wait:2500");
+        int gone = keys.Add("wait:5000");
+
+        SpeechLog log = NvdaRun.Run("Status", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        string[] Said(int from, int to) =>
+            [.. Enumerable.Range(from, to - from + 1).SelectMany(step => log[step]).Where(static said => said.Length > 0)];
+
+        log.AssertSaid(copy, "Copy link ボタン", "Copy link button");
+        log.AssertSaid(save, "Save all ボタン", "Save all button");
+        Assert.Equal(["Link copied"], Said(first, firstEnd));
+        Assert.Equal(["Link copied"], Said(second, secondEnd));
+        string[] all = Said(saved, savedEnd);
+        Assert.Equal(["Notes saved", "Pictures saved"], all.Where(static said => said != "The disk is almost full"));
+        Assert.Equal(3, all.Length);
+        Assert.Empty(Said(gone, gone));
+    }
+
+    /// <summary>
     /// A toast shown while a modal dialog is open is announced behind it, and not again when the dialog closes, which brings back
     /// the toast's buttons (design §4.4.1, "Behind a modal popup"; Issue #1747).
     /// </summary>
