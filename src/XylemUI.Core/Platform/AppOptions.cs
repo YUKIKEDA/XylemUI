@@ -7,6 +7,9 @@ namespace XylemUI;
 /// </summary>
 public sealed record AppOptions
 {
+    private readonly string? _appId;
+    private readonly Func<IPlatformNotifications, string, Action<NotificationActivation>, Action>? _notificationStart;
+
     /// <summary>
     /// Gets when the app ends by itself; <see cref="XylemUI.QuitMode.Default"/> by default.
     /// </summary>
@@ -17,7 +20,24 @@ public sealed record AppOptions
     /// app's AppUserModelID. <see langword="null"/>, the default, shows no notification: <c>XylemApp.ShowNotification</c> throws.
     /// The ID is used for the notifications only, not for the grouping of the taskbar's buttons.
     /// </summary>
-    public string? AppId { get; init; }
+    public string? AppId
+    {
+        get => _appId;
+        init
+        {
+            _appId = value;
+
+            // The start of the notifications is reached only from here, so that NativeAOT drops it, with the registration and the
+            // activator, from an app that writes no ID (design §6.0.3, "通知"; an app without notifications pays as for the tray).
+            _notificationStart = value is null
+                ? null
+                : static (notifications, id, activated) =>
+                {
+                    notifications.Start(id, activated);
+                    return notifications.Stop;
+                };
+        }
+    }
 
     /// <summary>
     /// Gets the app's name in its notifications; <see langword="null"/>, the default, for the executable's name.
@@ -31,6 +51,12 @@ public sealed record AppOptions
     /// presses.
     /// </summary>
     public Action<NotificationActivation>? NotificationActivated { get; init; }
+
+    /// <summary>
+    /// Gets what starts the notifications of an app with an <see cref="AppId"/>: it registers the activator and returns what stops
+    /// it; <see langword="null"/> without an ID.
+    /// </summary>
+    internal Func<IPlatformNotifications, string, Action<NotificationActivation>, Action>? NotificationStart => _notificationStart;
 
     /// <inheritdoc/>
     public override string ToString()

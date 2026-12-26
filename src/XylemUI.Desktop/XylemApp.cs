@@ -380,7 +380,7 @@ public static class XylemApp
     private sealed class Host(IPlatformApp platform, TextContext text, AppOptions? app) : IAppHost
     {
         private bool _loopRuns;
-        private bool _notifications;
+        private Action? _stopNotifications;
 
         public WindowCore OpenWindow(Func<Element> root, WindowOptions? options)
         {
@@ -414,20 +414,19 @@ public static class XylemApp
 
         public void StartNotifications()
         {
-            if (app?.AppId is { } id)
+            if (app?.NotificationStart is { } start)
             {
                 Action<NotificationActivation>? activated = app.NotificationActivated;
-                platform.Notifications.Start(id, press => activated?.Invoke(press));
-                _notifications = true;
+                _stopNotifications = start(platform.Notifications, app.AppId!, press => activated?.Invoke(press));
             }
         }
 
         public void StopNotifications()
         {
-            if (_notifications)
+            if (_stopNotifications is { } stop)
             {
-                _notifications = false;
-                platform.Notifications.Stop();
+                _stopNotifications = null;
+                stop();
             }
         }
 
