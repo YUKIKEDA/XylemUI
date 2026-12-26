@@ -1751,17 +1751,31 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             return;
         }
 
-        bool given = GivesExtents;
-        for (int i = 0; i < _count; i++)
+        if (GivesExtents)
         {
-            float length = given ? _given[i] : 0;
-            if (given || _lengths.TryGetValue(_keys[i], out length))
+            for (int i = 0; i < _count; i++)
             {
+                float length = _given[i];
                 _extents[i] = length;
-                _lengthTree[i + 1] += length;
-                _countTree[i + 1]++;
+                _lengthTree[i + 1] = length;
+                _countTree[i + 1] = 1;
                 _measuredTotal += length;
-                _measuredRows++;
+            }
+
+            _measuredRows = _count;
+        }
+        else
+        {
+            for (int i = 0; i < _count; i++)
+            {
+                if (_lengths.TryGetValue(_keys[i], out float length))
+                {
+                    _extents[i] = length;
+                    _lengthTree[i + 1] += length;
+                    _countTree[i + 1]++;
+                    _measuredTotal += length;
+                    _measuredRows++;
+                }
             }
         }
 
