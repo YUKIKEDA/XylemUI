@@ -36,11 +36,7 @@ public static partial class Primitive
         private const int FirstRecent = EmojiTable.Count;
         private const int RecentGroup = -1;
 
-        // The emoji whose fonts are checked before the picker shows, and the cells its first frame makes: twelve rows of a picker 400
-        // wide, more than one 500 high shows. The rows that a list keeps past its window come with the rest.
-        private const int CheckedFirst = 120;
-
-        // The emoji checked in each turn after.
+        // The emoji checked in each turn after the first frame, which checks the ones that show (ListWhatShows).
         private const int CheckedAtOnce = 160;
         private const int Tones = EmojiTable.ToneCount + 1;
 
@@ -48,8 +44,8 @@ public static partial class Primitive
         private readonly Signal<bool> _noMatch = Signal.Create(false);
         private readonly Signal<IReadOnlyList<int>> _shown = Signal.Create<IReadOnlyList<int>>([]);
 
-        // The number of emoji the list is made of: those of the first check, then all of them.
-        private readonly Signal<int> _listed = Signal.Create(CheckedFirst);
+        // The number of emoji the list is made of: those that show in the first frame, then all of them.
+        private readonly Signal<int> _listed = Signal.Create(0);
         private readonly EmojiPickerDress? _dress = options.Dress;
         private readonly EmojiSearch _search = new();
         private readonly bool[] _matches = new bool[EmojiTable.Count];
@@ -84,7 +80,9 @@ public static partial class Primitive
                 new ListBoxOptions<int, int> { OnInvoke = Invoke, ScrollBars = _dress?.ScrollBars }
             );
             Element grid = WithTones(_grid.Tiled(new TileLayout { MinTileExtent = CellSize, TileExtent = CellSize }).Build());
-            _tree.SetStyle(grid.Node, _tree.Nodes.GetRef(grid.Node).Layout.Style with { FlexGrow = 1, MinHeight = Length.Px(0) });
+            _ = grid.FlexGrow(1).MinHeight(0);
+
+            ListWhatShows(_tree.ScrollStateOf(grid.Node) ?? throw new InvalidOperationException("The grid does not scroll."));
 
             // The text shown while nothing matches, which assistive technology reads politely as it appears, as a property grid's.
             Element empty = Elements.Text(() => _noMatch.Get() ? _strings.Get().NoResultsFound : string.Empty);
@@ -170,6 +168,34 @@ public static partial class Primitive
                 _shown.Set(_items.ToArray());
             }
         }
+
+        // Lists the emoji that show, and at most a row more, as soon as the layout of the first frame gives the grid's size: an effect
+        // on the viewport that changes the tree has the frame lay out again before it draws (design §3.4.1). A heading takes the place
+        // of a part of a row, so the rows the grid's height has room for are one more than show. The rows a list keeps past its window
+        // come with the rest.
+        private void ListWhatShows(ScrollState scroll) =>
+            _ = Effect.Create(() =>
+            {
+                Size viewport = scroll.Viewport.Get();
+                if (_listed.Peek() == EmojiTable.Count || viewport.Width <= 0 || viewport.Height <= 0)
+                {
+                    return;
+                }
+
+                int columns = Math.Max(1, (int)(viewport.Width / CellSize));
+                int cells = columns * (int)MathF.Ceiling(viewport.Height / CellSize);
+                int missing = cells - ((_recent.Count + columns - 1) / columns * columns);
+                int listed = 0;
+                while (missing > 0 && listed < EmojiTable.Count)
+                {
+                    ReadOnlySpan<bool> drawn = EmojiFonts.Drawn(_tree.Text, _language, Math.Min(listed + missing, EmojiTable.Count));
+                    int end = Math.Min(listed + missing, EmojiTable.Count);
+                    missing -= drawn[listed..end].Count(true);
+                    listed = end;
+                }
+
+                _listed.Set(Math.Max(_listed.Peek(), listed));
+            });
 
         // Checks the fonts of the emoji after the first ones, a part in each turn of the UI thread, and then lists them, once.
         private void CheckTheRest()

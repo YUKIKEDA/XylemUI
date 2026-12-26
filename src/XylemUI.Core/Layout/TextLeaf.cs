@@ -476,9 +476,9 @@ internal sealed class ShapedTextCache
     public bool Valid { get; private set; }
 
     /// <summary>
-    /// Gets or sets the number of app font files (<see cref="XylemUI.Text.AppFontSet.Generation"/>) when the caches were last
-    /// made: a file registered since may give the leaf's family another font (design §4.5, "App fonts"). It is kept here, not on the
-    /// leaf, so that it does not make the leaf larger (design §3.2, "Memory").
+    /// Gets or sets the font generation (<see cref="XylemUI.Text.FontGeneration.Current"/>) when the caches were last made: a file
+    /// registered since, or a change of the OS's fonts, may give the leaf's family another font (design §4.5, "App fonts" and "OS の
+    /// フォントの変化"). It is kept here, not on the leaf, so that it does not make the leaf larger (design §3.2, "Memory").
     /// </summary>
     public int FontGeneration { get; set; }
 

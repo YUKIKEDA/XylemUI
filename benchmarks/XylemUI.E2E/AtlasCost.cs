@@ -33,7 +33,6 @@ internal static unsafe class AtlasCost
 
         using D3D11DeviceResources shared = D3D11DeviceResources.TryCreateHardware(featureLevel10: false)
             ?? throw new InvalidOperationException("No hardware device.");
-        shared.Stated!.Wait();
         using var fonts = new DirectWriteFontProvider();
         using var report = new Report("atlas-windows");
         report.Number("windows", count);

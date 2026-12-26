@@ -5,26 +5,32 @@ using XylemUI.Text;
 namespace XylemUI;
 
 /// <summary>
-/// Starts an app (design §2.13, "The window"): opens a window, builds its tree from the root function, and runs the UI thread's
-/// message loop until the last window closes.
+/// The app (design §2.13, "The window"; §6.0.1): <see cref="Run(Func{Element}, WindowOptions?, AppOptions?)"/> opens a window, builds
+/// its tree from the root function, and runs the UI thread's message loop until the app ends; the other members open more windows,
+/// give values and actions to all of them, and end the app.
 /// </summary>
+/// <remarks>
+/// The members other than <c>Run</c> work while an app runs: in the start function, and later until <c>Run</c> returns; also in an
+/// app that a test runs headless. Before and after, they throw <see cref="InvalidOperationException"/>.
+/// </remarks>
 public static class XylemApp
 {
     // The color behind the tree. The text that sets no color is black (WindowFrames), so the window is white, as Avalonia's light
     // theme draws a window.
     private static readonly Color Background = Color.FromRgb(0xFFFFFF);
 
-    private static int _openWindows;
     private static bool _running;
 
     /// <summary>
-    /// Opens a window whose content <paramref name="root"/> makes, and runs the message loop until the last window is closed. The
-    /// calling thread becomes the UI thread. <paramref name="root"/> runs once, in the window's root scope; closing the window
+    /// Opens a window whose content <paramref name="root"/> makes, and runs the message loop until the app ends: with the default
+    /// <see cref="QuitMode"/>, when the last window closed. The calling thread becomes the UI thread. <paramref name="root"/> runs
+    /// once, in the window's root scope; closing the window
     /// disposes that scope, which takes out every node, handler, and effect it made.
     /// </summary>
     /// <param name="root">The root function: makes the window's content with <see cref="Elements"/> and returns it.</param>
     /// <param name="options">The window; <see langword="null"/> for the defaults of <see cref="WindowOptions"/>.</param>
-    /// <returns>The exit code of the message loop: 0 when the last window closed.</returns>
+    /// <param name="app">What holds for all the windows; <see langword="null"/> for the defaults of <see cref="AppOptions"/>.</param>
+    /// <returns>The exit code: 0 when the last window closed, or the one <see cref="Quit"/> was given.</returns>
     /// <exception cref="InvalidOperationException">
     /// Another thread is the UI thread, a message loop already runs, no platform host is registered for the runtime identifier
     /// (the app references no host for it, or is built without the source generator of <c>XylemUI.Core</c>; design §6.0), the
@@ -35,10 +41,40 @@ public static class XylemApp
     /// </exception>
     /// <exception cref="ArgumentException">The options' size is not a positive number, their
     /// <see cref="WindowOptions.SupportedLocales"/> hold a <see langword="null"/>, or their <see cref="WindowOptions.TitleBar"/> is
-    /// none of the values of <see cref="TitleBarKind"/>.</exception>
-    public static int Run(Func<Element> root, WindowOptions? options = null)
+    /// none of the values of <see cref="TitleBarKind"/>, or <paramref name="app"/>'s quit mode is none of the values of
+    /// <see cref="QuitMode"/>.</exception>
+    [UiThreadOnly]
+    public static int Run(Func<Element> root, WindowOptions? options = null, AppOptions? app = null)
     {
         ArgumentNullException.ThrowIfNull(root);
+        return Run(() => _ = OpenWindow(root, options), app);
+    }
+
+    /// <summary>
+    /// Runs an app that <paramref name="start"/> begins: it gives values to every window (<see cref="Provide"/>), adds the actions of
+    /// the app (<see cref="OnAction"/>), and opens the first windows (<see cref="OpenWindow(Func{Element}, WindowOptions?)"/>). It runs
+    /// once, in the app's root scope, before the message loop; the loop then runs until the app ends. The calling thread becomes the
+    /// UI thread.
+    /// </summary>
+    /// <remarks>
+    /// An app that opened no window in <paramref name="start"/> goes on until a window it opened later closed, or until
+    /// <see cref="Quit"/>.
+    /// </remarks>
+    /// <param name="start">What begins the app.</param>
+    /// <param name="app">What holds for all the windows; <see langword="null"/> for the defaults of <see cref="AppOptions"/>.</param>
+    /// <returns>The exit code: 0 when the last window closed, or the one <see cref="Quit"/> was given.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The app cannot run, as <see cref="Run(Func{Element}, WindowOptions?, AppOptions?)"/> lists; what <paramref name="start"/> throws
+    /// comes out too.
+    /// </exception>
+    /// <exception cref="ArgumentException"><paramref name="app"/>'s quit mode is none of the values of
+    /// <see cref="QuitMode"/>.</exception>
+    [UiThreadOnly]
+    public static int Run(Action start, AppOptions? app = null)
+    {
+        ArgumentNullException.ThrowIfNull(start);
+        QuitMode mode = app?.QuitMode ?? QuitMode.Default;
+        AppCore.Verify(mode, nameof(app));
         Keymap.RequireDefaults();
         UiThread.Initialize();
         if (_running)
@@ -49,46 +85,55 @@ public static class XylemApp
         // The host the app was built with, which its module initializer registered (design §6.0, "ホストの選び方"). Read before the
         // loop counts as running, so that a run that throws for want of one leaves, as the throw above does, only the calling
         // thread recorded as the UI thread: no loop counts as running, and no dispatcher or window is made.
-        Func<IPlatformApp> host = PlatformHostRegistry.Factory
+        Func<IPlatformApp> factory = PlatformHostRegistry.Factory
             ?? throw new InvalidOperationException(
                 "No platform host is registered for the runtime identifier '"
                     + RuntimeInformation.RuntimeIdentifier
                     + "': the app references no host for it, or is built without the source generator of XylemUI.Core."
             );
 
-        // The loop can end with windows open (Win32MessageLoop.Quit from the app); the next run starts with none counted.
         _running = true;
         try
         {
             // The host sets its dispatcher and the loop's synchronization context before the window, whose root function makes
             // elements that use them, and the Windows host initializes OLE (design §6.0, "The order of creation"). Declared first,
-            // it is disposed after the window core (which disposes the window) and the text tools, and puts back what it replaced
+            // it is disposed after the app core (which disposes the windows) and the text tools, and puts back what it replaced
             // when anything from here on throws too, so that the app can run again. A host that throws while it is made has
             // changed nothing. The text tools are the UI thread's one set, made from the host's fonts, which the host disposes
             // after them.
-            using IPlatformApp app = host();
+            using IPlatformApp platform = factory();
 
             // The menus read the characters of the keys that have no name from the host while the loop runs (design §7, "名前の無い
             // キー"); the source before it comes back when the run ends.
-            Func<Key, Rune>? keys = KeyCharacters.Use(app.KeyCharacter);
+            Func<Key, Rune>? keys = KeyCharacters.Use(platform.KeyCharacter);
             try
             {
                 // The developer tools the app enabled (design §12.6). A publish leaves these calls out (DevToolsSupport.IsSupported).
                 if (DevToolsSupport.IsSupported)
                 {
-                    DevToolsSupport.RunStarted(app.Dispatcher);
+                    DevToolsSupport.RunStarted(platform.Dispatcher);
                 }
 
-                using var text = new TextContext(app.Fonts);
+                using var text = new TextContext(platform.Fonts);
+                var host = new Host(platform, text);
 
-                // The app's root scope comes before the first window, whose root belongs to it, and goes after the loop and before the
-                // window core; when the window throws, after the core (design §6.0.1, "Scope の持ち主とアプリの根").
-                using var appCore = new AppCore("XylemApp.Run");
-                using WindowCore core = OpenWindow(app, text, root, options ?? new WindowOptions(), show: true);
-                Open(core, app);
-                int exitCode = app.Run();
-                appCore.Dispose();
-                return exitCode;
+                // The app's root scope comes before the first window, whose root belongs to it; it goes after the loop, with the
+                // windows still open (design §6.0.1, "Scope の持ち主とアプリの根").
+                using var core = new AppCore("XylemApp.Run", host, mode);
+
+                // The OS asks the windows when the user's session ends, while the loop runs (design §6.0.3, "OS の終了").
+                platform.SessionEnd = new SessionEnd(core);
+                try
+                {
+                    core.Start(start);
+
+                    // An app that ended in its start function runs no loop.
+                    return core.ExitCode ?? host.RunLoop();
+                }
+                finally
+                {
+                    platform.SessionEnd = null;
+                }
             }
             finally
             {
@@ -103,9 +148,77 @@ public static class XylemApp
         finally
         {
             _running = false;
-            _openWindows = 0;
         }
     }
+
+    /// <summary>
+    /// Opens a top-level window whose content <paramref name="root"/> makes, draws its first frame, and shows it. The window belongs to
+    /// the app, wherever the call stands: a window opened in a button's handler stays when the button goes.
+    /// </summary>
+    /// <remarks>
+    /// Inside another window's frame, as in an effect a layout value runs, the window is made at once and shows after the loop drew its
+    /// first frame.
+    /// </remarks>
+    /// <param name="root">The root function: makes the window's content with <see cref="Elements"/> and returns it.</param>
+    /// <param name="options">The window; <see langword="null"/> for the defaults of <see cref="WindowOptions"/>.</param>
+    /// <returns>The window.</returns>
+    /// <exception cref="InvalidOperationException">No app runs, or it has ended; the calling thread is not the UI thread; a computed
+    /// value is computing; or the window, its renderer, or the root wrapper failed, which leaves the other windows as they
+    /// were.</exception>
+    /// <exception cref="ArgumentException">The options are none a window can have, as
+    /// <see cref="Run(Func{Element}, WindowOptions?, AppOptions?)"/> lists.</exception>
+    [UiThreadOnly]
+    public static WindowHandle OpenWindow(Func<Element> root, WindowOptions? options = null) =>
+        AppCore.Require(nameof(OpenWindow)).OpenWindow(root, options);
+
+    /// <summary>
+    /// Gets the top-level windows that are open, in the order they opened. The list follows the windows as they open and close.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No app runs, or the calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static IReadOnlyList<WindowHandle> Windows => AppCore.Require(nameof(Windows)).Windows;
+
+    /// <summary>
+    /// Ends the app when every window agrees: raises <see cref="WindowHandle.Closing"/> of each with
+    /// <see cref="WindowCloseReason.AppQuit"/>, in the order they opened, also after one cancelled. When none did, it closes the
+    /// windows, the last opened first, disposes the app's root scope, and ends the loop.
+    /// </summary>
+    /// <param name="exitCode">What <c>Run</c> returns.</param>
+    /// <returns><see langword="true"/> when the app ends, also when it had ended already. <see langword="false"/> when a window stays
+    /// open, and every other one with it; also inside a handler of <see cref="WindowHandle.Closing"/>, where a window is being
+    /// asked.</returns>
+    /// <exception cref="InvalidOperationException">No app runs, or the calling thread is not the UI thread.</exception>
+    /// <exception cref="AggregateException">One or more cleanups or handlers of <see cref="WindowHandle.Closed"/> threw; the app
+    /// ends.</exception>
+    [UiThreadOnly]
+    public static bool Quit(int exitCode = 0) => AppCore.Require(nameof(Quit)).Quit(exitCode);
+
+    /// <summary>
+    /// Gives a value to every window of the app: <see cref="Context{T}.Use"/> finds it in each window's tree, behind a value the
+    /// window provides itself.
+    /// </summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <param name="key">The context.</param>
+    /// <param name="value">The value.</param>
+    /// <exception cref="InvalidOperationException">It is not called in the start function of
+    /// <see cref="Run(Action, AppOptions?)"/>, or a window opened already; no app runs; or the calling thread is not the UI
+    /// thread.</exception>
+    [UiThreadOnly]
+    public static void Provide<T>(Context<T> key, T value) => AppCore.Require(nameof(Provide)).Provide(key, value);
+
+    /// <summary>
+    /// Handles an action in every window, such as Ctrl+N for a new one: the handler runs when no element between the focus and the
+    /// root of the active window took the action. It belongs to the current scope and goes with it: added in the start function, it
+    /// stays as long as the app.
+    /// </summary>
+    /// <typeparam name="TAction">The type of the action.</typeparam>
+    /// <param name="handler">The handler.</param>
+    /// <param name="can">What answers whether the handler can take an action now, for the menus and the command palette, which read it
+    /// again when a signal it read changes; <see langword="null"/> when it always can.</param>
+    /// <exception cref="InvalidOperationException">No app runs, or the calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static void OnAction<TAction>(ActionHandler<TAction> handler, Func<TAction, bool>? can = null)
+        where TAction : class, IAction => AppCore.Require(nameof(OnAction)).AddActionHandler(handler, can);
 
     /// <summary>
     /// Makes a window core, has <paramref name="app"/> open its window hidden, connects them, runs the root function, draws the
@@ -135,24 +248,7 @@ public static class XylemApp
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(options.Title);
-        if (!(options.Width > 0 && options.Height > 0 && float.IsFinite(options.Width) && float.IsFinite(options.Height)))
-        {
-            throw new ArgumentException("The window's width and height are finite numbers above 0.", nameof(options));
-        }
-
-        if (options.TitleBar is not (TitleBarKind.System or TitleBarKind.Custom))
-        {
-            throw new ArgumentException("The window's title bar is neither the OS's nor the tree's.", nameof(options));
-        }
-
-        if (options.Backdrop is not (WindowBackdrop.Solid or WindowBackdrop.Mica))
-        {
-            throw new ArgumentException("The window's backdrop is neither the theme's color nor Mica.", nameof(options));
-        }
-
-        WindowLocale.VerifySupported(options.SupportedLocales, nameof(options));
-
+        options.Verify(nameof(options));
         UiThread.VerifyAccess();
         var core = new WindowCore(text, app.Settings, app.Clipboard, new PlatformLauncher(app), options.SupportedLocales, options.ResolveLocale);
         try
@@ -165,6 +261,8 @@ public static class XylemApp
                     Width = options.Width,
                     Height = options.Height,
                     TitleBar = options.TitleBar,
+                    Position = options.Position,
+                    State = options.State,
                     Backdrop = options.Backdrop,
                 }
             );
@@ -194,14 +292,17 @@ public static class XylemApp
             core.Mount(root, WindowRoot.ReadWrapper(), app.Settings.Appearance, "XylemApp.Run", size, scale);
 
             // The tree has its root now: assistive technology that asked before then gets the tree.
-            window.RootMounted();
-
             // The first frame was presented in Mount, with the title bar and the backdrop the wrapper told: the window shows with
-            // them, not with a light title bar and an empty client area first (Issue #907).
-            if (show)
+            // them, not with a light title bar and an empty client area first (Issue #907). A window opened inside another one's
+            // frame gets both after its first frame, which the loop runs (design §6.0.1, "フレームの中の OpenWindow").
+            core.AfterFirstFrame(() =>
             {
-                window.Show();
-            }
+                window.RootMounted();
+                if (show && !core.IsClosed)
+                {
+                    window.Show();
+                }
+            });
 
             return core;
         }
@@ -212,31 +313,53 @@ public static class XylemApp
         }
     }
 
-    /// <summary>
-    /// Counts the window of <paramref name="core"/> as open until it closes, and tells the developer tools of both; the last window to
-    /// close quits the loop of <paramref name="app"/> with 0.
-    /// </summary>
-    /// <param name="core">The window core of the window that was opened.</param>
-    /// <param name="app">The host whose loop runs the window.</param>
-    internal static void Open(WindowCore core, IPlatformApp app)
+    // What the host asks the app core when the user's session ends (design §6.0.3, "OS の終了").
+    private sealed class SessionEnd(AppCore core) : ISessionEnd
     {
-        _openWindows++;
-        if (DevToolsSupport.IsSupported)
+        public bool Query(out IPlatformWindow? blocker, out string? reason)
         {
-            DevToolsSupport.Host?.WindowOpened(core);
+            bool agreed = core.QueryEndSession(out WindowHandle? window, out reason);
+            blocker = window?.Core.Window;
+            return agreed;
         }
 
-        core.Closed += (_, _) =>
+        public void End() => core.EndSession();
+    }
+
+    // The app core's way to the OS: the host, with the UI thread's one set of text tools.
+    private sealed class Host(IPlatformApp platform, TextContext text) : IAppHost
+    {
+        private bool _loopRuns;
+
+        public WindowCore OpenWindow(Func<Element> root, WindowOptions? options)
         {
-            if (DevToolsSupport.IsSupported)
+            WindowCore core = XylemApp.OpenWindow(platform, text, root, options ?? new WindowOptions(), show: true);
+
+            // The developer tools list every window of the app; they are not told of one that closed while it opened.
+            if (DevToolsSupport.IsSupported && !core.IsClosed)
             {
-                DevToolsSupport.Host?.WindowClosed(core);
+                DevToolsSupport.Host?.WindowOpened(core);
+                core.Closed += (_, _) => DevToolsSupport.Host?.WindowClosed(core);
             }
 
-            if (--_openWindows == 0)
+            return core;
+        }
+
+        public void Quit(int exitCode)
+        {
+            // Before the loop there is nothing to end, and the message would wait for the next run.
+            if (_loopRuns)
             {
-                app.Quit(0);
+                platform.Quit(exitCode);
             }
-        };
+        }
+
+        public void Post(Action callback) => platform.Dispatcher.PostCallback(static state => ((Action)state!)(), callback, batched: false);
+
+        public int RunLoop()
+        {
+            _loopRuns = true;
+            return platform.Run();
+        }
     }
 }

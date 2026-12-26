@@ -375,6 +375,13 @@ public sealed class FontFallbackTests
     {
         public List<string> Seen { get; } = [];
 
+        // Its fonts never change.
+        public event Action? FontsChanged
+        {
+            add { }
+            remove { }
+        }
+
         public FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request)
         {
             Seen.Add(text.ToString());
@@ -403,6 +410,13 @@ public sealed class FontFallbackTests
 
     private sealed class OneCharacterProvider(Font font) : IFontProvider
     {
+        // Its fonts never change.
+        public event Action? FontsChanged
+        {
+            add { }
+            remove { }
+        }
+
         public FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request) => new(font, 1, 1);
 
         public IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language) => [];
@@ -421,5 +435,12 @@ public sealed class FontFallbackTests
         }
 
         public IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language) => [];
+
+        // Its fonts never change.
+        public event Action? FontsChanged
+        {
+            add { }
+            remove { }
+        }
     }
 }
