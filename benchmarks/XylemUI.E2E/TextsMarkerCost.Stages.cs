@@ -43,6 +43,48 @@ internal static partial class TextsMarkerCost
 
     private sealed partial class MarkerScene
     {
+        // UIA's object id of the provider of a window's root (UiaRootObjectId, UIAutomationCoreApi.h).
+        private const int UiaRootObjectId = -25;
+
+        private XylemUI.Platform.Windows.Win32Window? _a11yWindow;
+        private XylemUI.Platform.Windows.Win32Accessibility? _provider;
+
+        // "tree": the core's accessibility tree, as a UIA client's first request starts it; "accesskit": that and AccessKit's provider
+        // of a hidden window, which a WM_GETOBJECT starts (ModalA11yCost's way). No UIA client listens, so AccessKit raises no event.
+        partial void StartAccessibility(string accessibility)
+        {
+            UiTree tree = _core.Tree;
+            switch (accessibility)
+            {
+                case "none":
+                    return;
+                case "tree":
+                    tree.Accessibility.Start();
+                    break;
+                case "accesskit":
+                    _a11yWindow = new XylemUI.Platform.Windows.Win32Window("texts-marker", Width, Height);
+                    _provider = new XylemUI.Platform.Windows.Win32Accessibility(_a11yWindow, tree);
+                    _a11yWindow.Accessibility = _provider;
+                    _ = TerraFX.Interop.Windows.Windows.SendMessageW(_a11yWindow.Hwnd, TerraFX.Interop.Windows.WM.WM_GETOBJECT, 0, UiaRootObjectId);
+                    break;
+                default:
+                    throw new ArgumentException($"--a11y is none, tree, or accesskit, not '{accessibility}'.");
+            }
+
+            if (!tree.AccessibilityActive)
+            {
+                throw new InvalidOperationException("The accessibility tree did not start.");
+            }
+
+            _core.Frames.RunFrame();
+        }
+
+        partial void StopAccessibility()
+        {
+            _provider?.Dispose();
+            _a11yWindow?.Dispose();
+        }
+
         partial void AttachLog()
         {
             if (DevToolsSupport.IsSupported)

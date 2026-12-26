@@ -28,14 +28,15 @@ internal static partial class TextsMarkerCost
 
     private static readonly SystemAppearance OsDark = new(ColorScheme.Dark, false, Color.FromRgb(0x0078D4), null);
 
-    public static int Run(bool language)
+    public static int Run(bool language, string accessibility)
     {
         UiThread.Initialize();
         _ = Stopwatch.GetTimestamp();
         _ = Stopwatch.Frequency;
         using var report = new Report("texts-marker");
         report.Number("language", language ? 1 : 0);
-        using var scene = new MarkerScene(language);
+        report.Text("accessibility", accessibility);
+        using var scene = new MarkerScene(language, accessibility);
         report.Number("first_frame_ms", scene.FirstFrameMs);
         var total = new List<double>(Switches);
         var build = new List<double>(Switches);
@@ -89,7 +90,7 @@ internal static partial class TextsMarkerCost
         private readonly Signal<bool> _marked = Signal.Create(false);
         private readonly Signal<bool> _other = Signal.Create(false);
 
-        public MarkerScene(bool language)
+        public MarkerScene(bool language, string accessibility)
         {
             _text = new TextContext(_fonts);
             Renderer = D3D11Renderer.CreateOffscreen((int)(Width * Scale), (int)(Height * Scale), useWarp: false);
@@ -113,6 +114,7 @@ internal static partial class TextsMarkerCost
             _ = Renderer.ReadPixel(0, 0);
             FirstFrameMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
             AttachLog();
+            StartAccessibility(accessibility);
         }
 
         public D3D11Renderer Renderer { get; }
@@ -161,6 +163,7 @@ internal static partial class TextsMarkerCost
 
         public void Dispose()
         {
+            StopAccessibility();
             _core.Dispose();
             Renderer.Dispose();
             _text.Dispose();
@@ -168,6 +171,10 @@ internal static partial class TextsMarkerCost
         }
 
         partial void AttachLog();
+
+        partial void StartAccessibility(string accessibility);
+
+        partial void StopAccessibility();
     }
 
     // Passes the draws on to the renderer, and keeps when the last one started and ended.

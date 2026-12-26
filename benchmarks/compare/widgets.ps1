@@ -143,10 +143,14 @@ function Read-ClientSize([string]$App, [string]$Arguments, [string]$Picture) {
     }
 }
 
-# The order of the apps in a round: shifted by one each round, so that no app always runs first.
+# The order of the apps in a round: the other frameworks shifted by one each round, so that none always runs first, and XylemUI
+# last, so that a run that stops at XylemUI's window has measured the others (2026-12-26).
 function Get-Order([int]$Round) {
-    $shift = ($Round - 1) % $apps.Count
-    return @($apps[$shift..($apps.Count - 1)]) + @(if ($shift -gt 0) { $apps[0..($shift - 1)] })
+    $others = @($apps | Where-Object { $_.Name -ne 'XylemUI' })
+    $ours = @($apps | Where-Object { $_.Name -eq 'XylemUI' })
+    if ($others.Count -eq 0) { return $ours }
+    $shift = ($Round - 1) % $others.Count
+    return @($others[$shift..($others.Count - 1)]) + @(if ($shift -gt 0) { $others[0..($shift - 1)] }) + $ours
 }
 
 if ($Check) {

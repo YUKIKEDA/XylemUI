@@ -39,6 +39,10 @@ internal static unsafe class InputLatency
     private const uint AncestorRoot = 2;
     private const uint PeekRemove = 1;
 
+    // A run stops after this many lost keys in a row, each of which costs `Lost` and `Quiet`: the app takes no key, and the rest of
+    // the run would only wait (the texts window of 2026-12-26 lost 38 keys in 4 minutes).
+    private const int LostInRow = 5;
+
     // A key whose change does not reach the screen in 5 s is counted as lost. The limit was 1 s until the widget windows of row M1b:
     // the change of every text took about 1.1 s in Flutter and more in XylemUI's build of d4b7e5d5c, so most of their keys were
     // counted as lost (2026-12-26), and a key sent while the frame of the one before was still being made could be drawn in the
@@ -55,6 +59,9 @@ internal static unsafe class InputLatency
 
     // The monitor the app's window was on after it was placed, its refresh rate, and the window's DPI (MonitorChoice.Of).
     private static (string Device, int RefreshHz, uint Dpi) _windowMonitor = ("none", 0, 0);
+
+    // The keys a run stopped at, after `LostInRow` lost keys in a row; 0 when every run sent all its keys.
+    private static int _stoppedAt;
 
     public static int Run(string[] args)
     {
@@ -139,6 +146,7 @@ internal static unsafe class InputLatency
         report.Number("covered", covered ? 1 : 0);
         report.Number("presses", presses * runs);
         report.Number("lost", lost);
+        report.Number("stopped_at", _stoppedAt);
         report.Text("window_monitor", _windowMonitor.Device);
         report.Number("window_monitor_hz", _windowMonitor.RefreshHz);
         report.Number("window_dpi", _windowMonitor.Dpi);
@@ -235,6 +243,7 @@ internal static unsafe class InputLatency
             uint shown = WaitForMarker(duplication, context, pixel, point, Marker, PressedMarker, out _);
             var random = new Random(seed);
             int lost = 0;
+            int lostInRow = 0;
             for (int i = 0; i < presses; i++)
             {
                 if (GetForegroundWindow() != window)
@@ -251,6 +260,7 @@ internal static unsafe class InputLatency
                 {
                     toDisplay.Add(Stopwatch.GetElapsedTime(sent, presentQpc).TotalMilliseconds);
                     shown = expected;
+                    lostInRow = 0;
                     _keys?.WriteLine(string.Create(CultureInfo.InvariantCulture, $"key {seed} {i} {sent} {presentQpc}"));
                 }
                 else
@@ -258,6 +268,12 @@ internal static unsafe class InputLatency
                     lost++;
                     _keys?.WriteLine(string.Create(CultureInfo.InvariantCulture, $"key {seed} {i} {sent} 0"));
                     shown = Settle(duplication, context, pixel, point, shown);
+                    if (++lostInRow == LostInRow)
+                    {
+                        Console.Error.WriteLine($"Stopped after {LostInRow} lost keys in a row, at key {i + 1} of {presses}.");
+                        _stoppedAt = i + 1;
+                        break;
+                    }
                 }
 
                 // 100 ms and a random part of a refresh, so that the keys fall evenly over the refresh.
