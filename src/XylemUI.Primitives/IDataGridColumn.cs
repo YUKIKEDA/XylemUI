@@ -1,0 +1,69 @@
+namespace XylemUI.Primitives;
+
+/// <summary>
+/// A column of a data grid (design §13.1, "編集できる表", "編集の公開の形"): a <see cref="TableColumn{T, TColumnKey}"/>, which only
+/// shows its cells, or a <see cref="DataGridColumn{T, TColumnKey, TValue}"/>, which holds a value of its own type and can edit it.
+/// The grid takes columns of different value types in one list. Only these two types are data grid columns.
+/// </summary>
+/// <typeparam name="T">The type of a row's item.</typeparam>
+/// <typeparam name="TColumnKey">The type of a column's key.</typeparam>
+public interface IDataGridColumn<T, TColumnKey>
+    where TColumnKey : notnull
+{
+    /// <summary>
+    /// Gets the column's key; the keys of a grid's columns differ.
+    /// </summary>
+    TColumnKey Key { get; }
+
+    /// <summary>
+    /// Gets the column as a table's column: its key, header, cells, and width, which the grid lays out as a table does.
+    /// </summary>
+    internal TableColumn<T, TColumnKey> Table { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the column's cells can be edited.
+    /// </summary>
+    internal bool IsEditable { get; }
+
+    /// <summary>
+    /// Starts editing a row's cell of the column: the editor, on a copy of the cell's value.
+    /// </summary>
+    /// <param name="item">The row's item.</param>
+    /// <param name="atEnd">Whether F2 started the editing, which puts the caret at the end of a text; a press selects it all.</param>
+    /// <param name="commit">Commits the editing and moves down, as Enter does; the default text editor's Enter calls it.</param>
+    /// <param name="cancel">Cancels the editing.</param>
+    /// <param name="textField">What makes the default text editor's field; <see langword="null"/> for
+    /// <see cref="Primitive.TextField(Signal{string}, TextFieldOptions?)"/>.</param>
+    /// <returns>The editing.</returns>
+    /// <exception cref="InvalidOperationException">The column cannot edit.</exception>
+    internal DataGridEdit Edit(T item, bool atEnd, Action commit, Action cancel, Func<Signal<string>, TextFieldOptions, Element>? textField);
+}
+
+/// <summary>
+/// The editing of one cell, made by its column: the editor and the commit of the copy it edits.
+/// </summary>
+internal abstract class DataGridEdit
+{
+    /// <summary>
+    /// Gets the editor, the cell's content while the editing lasts.
+    /// </summary>
+    public abstract Element Editor { get; }
+
+    /// <summary>
+    /// Gets why the last commit was refused, for the editor's input error or by the column; <see langword="null"/> while none was.
+    /// </summary>
+    public abstract IReadOnlySignal<string?> Error { get; }
+
+    /// <summary>
+    /// Commits the edited value through the column's commit function unless the editor reports an input error, and writes the reason
+    /// to <see cref="Error"/>.
+    /// </summary>
+    /// <returns>Whether the column accepted the value.</returns>
+    public abstract bool Commit();
+
+    /// <summary>
+    /// Tells the editing that its editor took the focus, after which a text field places its caret (a field that takes the focus
+    /// selects its text).
+    /// </summary>
+    public virtual void Focused() { }
+}

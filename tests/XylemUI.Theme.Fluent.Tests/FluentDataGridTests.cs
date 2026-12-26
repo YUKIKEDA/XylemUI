@@ -258,6 +258,256 @@ public sealed class FluentDataGridTests
         await app.MatchesGoldenAsync(golden);
     }
 
+    /// <summary>
+    /// The editing cell holds the Fluent text field, as wide and as high as the cell, with the text where the cell's text was, and
+    /// the row keeps its height (the owner's form D, PR #1937's comment 8086111458).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of the grid whose columns edit with the default editor; r1 selected and focused, the current cell (r1, 1).
+    ///
+    /// Steps:
+    /// - F2; settle; compare the window with the golden.
+    ///
+    /// Expected:
+    /// - The golden of the variant.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, "fluent-datagrid-editing-light.png")]
+    [InlineData(ThemeVariant.Dark, "fluent-datagrid-editing-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, "fluent-datagrid-editing-high-contrast.png")]
+    public async Task Editing_EachVariant_MatchesItsGoldens(ThemeVariant variant, string golden)
+    {
+        await using HeadlessApp app = await StartEditingAsync(variant, 100, renders: true);
+        _ = app.Keyboard.Press(Key.F2);
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync(golden);
+    }
+
+    /// <summary>
+    /// A refused value draws a border over the cell, of 1 in #C50500 in light and in #FFFF00 in dark, and of 2 in WindowText in high
+    /// contrast, whose lines are of 1 in the same color (the owner's answer, PR #1937's comment 8086112169), over the current
+    /// cell's ring, and its reason in the theme's tooltip below the editor.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of the grid whose columns edit with the default editor and refuse an empty value with "Enter a size"; r1
+    ///   selected and focused, the current cell (r1, 1).
+    ///
+    /// Steps:
+    /// - F2; Ctrl+A and Backspace; Enter; settle; compare the window with the golden.
+    ///
+    /// Expected:
+    /// - The golden of the variant.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, "fluent-datagrid-invalid-light.png")]
+    [InlineData(ThemeVariant.Dark, "fluent-datagrid-invalid-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, "fluent-datagrid-invalid-high-contrast.png")]
+    public async Task RefusedValue_EachVariant_MatchesItsGoldens(ThemeVariant variant, string golden)
+    {
+        await using HeadlessApp app = await StartEditingAsync(variant, 100, renders: true);
+        _ = app.Keyboard.Press(Key.F2);
+        _ = app.Keyboard.Press(Key.A, KeyModifiers.Control);
+        _ = app.Keyboard.Press(Key.Back);
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync(golden);
+    }
+
+    /// <summary>
+    /// The default editor stands where the cell's text was: its field starts its text's inset (its room of 12 and its border of 1)
+    /// before the text, ends at the cell's line at its end, and stands in the middle of the cell's content, as the cell's text does; a row that
+    /// is high because its text wraps keeps its height while it is edited and after, and no row moves (the owner's answers, PR
+    /// #1937's comments 8086111458 and 8086111827).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of the grid, light, whose columns edit with the default editor; column 1 100 wide, or 60 wide so that r1's
+    ///   text "r1 longer size text" wraps; r1 selected and focused, the current cell (r1, 1).
+    ///
+    /// Steps:
+    /// - Read the boxes of rows r0 to r3 and of (r1, 1)'s text; F2; read the rows and the field, the cell's first child; Esc; read
+    ///   the rows again.
+    ///
+    /// Expected:
+    /// - The field's left is the text's left less 13, its right the cell's right less its line of 1, its height 32, and its middle the middle of the
+    ///   cell's content box (the cell less 6 above and 5 below); the rows' boxes are the same in the three readings; a wrapped r1 is
+    ///   higher than 32.
+    /// </remarks>
+    /// <param name="width">Column 1's width.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(100f)]
+    [InlineData(60f)]
+    public async Task DefaultEditor_StandsWhereTheTextWas_AndTheRowKeepsItsHeight(float width)
+    {
+        await using HeadlessApp app = await StartEditingAsync(ThemeVariant.Light, width, renders: false);
+        NodeHandle row = FocusedRow(app);
+        NodeHandle cell = CellOf(app, row, 1);
+        Rect[] before = Rows(app);
+        Rect text = app.Frames.WindowBox(app.Tree.Nodes.GetRef(cell).FirstChild);
+
+        _ = app.Keyboard.Press(Key.F2);
+        _ = app.PumpAndSettle();
+        Rect[] editing = Rows(app);
+        Rect field = app.Frames.WindowBox(app.Tree.Nodes.GetRef(cell).FirstChild);
+        Rect box = app.Frames.WindowBox(cell);
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+        Rect[] after = Rows(app);
+
+        Assert.Equal((text.X - 13, box.X + box.Width - 1, 32f), (field.X, field.X + field.Width, field.Height));
+        Assert.Equal(box.Y + 6 + ((box.Height - 11) / 2), field.Y + (field.Height / 2), 0.01f);
+        Assert.Equal(before, editing);
+        Assert.Equal(before, after);
+        Assert.Equal(width < 100, before[1].Height > 32);
+    }
+
+    /// <summary>
+    /// In a compact grid, whose rows are 24 high, the default editor of 32 makes the editing row 32 high while it stands, and the
+    /// rows below move down by 8; when the editing ends, the row is 24 again and the rows are where they were (derived from the
+    /// owner's decision that an editor higher than its row makes the row higher while it stands, Issue #1822's comment 8066329112).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of the grid, light, of the compact density, whose columns edit with the default editor; r1 selected and
+    ///   focused, the current cell (r1, 1).
+    ///
+    /// Steps:
+    /// - Read the boxes of rows r0 to r3; F2; read them; Esc; read them.
+    ///
+    /// Expected:
+    /// - Before: r1 24 high. Editing: r0 where it was, r1 at the same top and 32 high, r2 and r3 8 lower. After: as before.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CompactGrid_EditingRowGrowsToTheEditor_AndBackWhenItEnds()
+    {
+        await using HeadlessApp app = await StartEditingAsync(
+            ThemeVariant.Light,
+            100,
+            renders: false,
+            new TableStyle { Density = TableDensity.Compact }
+        );
+        Rect[] before = Rows(app);
+
+        _ = app.Keyboard.Press(Key.F2);
+        _ = app.PumpAndSettle();
+        Rect[] editing = Rows(app);
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+        Rect[] after = Rows(app);
+
+        Assert.Equal(24f, before[1].Height);
+        Assert.Equal(before[0], editing[0]);
+        Assert.Equal((before[1].Y, 32f), (editing[1].Y, editing[1].Height));
+        Assert.Equal([before[2].Y + 8, before[3].Y + 8], [editing[2].Y, editing[3].Y]);
+        Assert.Equal(before, after);
+    }
+
+    // A wrapped app of the grid: three columns that edit with the default editor and refuse an empty value with "Enter a size",
+    // column 1 of the width given and the others 100 wide; r1's value in column 1 "r1 longer size text" when the column is narrow;
+    // r1 selected and focused, the current cell (r1, 1); the grid's style given, else the default.
+    private static async Task<HeadlessApp> StartEditingAsync(ThemeVariant variant, float width, bool renders, TableStyle? style = null)
+    {
+        string[] names = ["Name", "Size", "Kind"];
+        var columns = new IDataGridColumn<string, int>[3];
+        for (int i = 0; i < 3; i++)
+        {
+            int column = i;
+            columns[i] = new DataGridColumn<string, int, string>(
+                column,
+                () => Elements.Text(names[column]),
+                s =>
+                    column == 0 ? s
+                    : column == 1 && width < 100 && s == "r1" ? "r1 longer size text"
+                    : $"{s}.{column}",
+                Signal.Create(ColumnWidth.Fixed(column == 1 ? width : 100))
+            )
+            {
+                Commit = static (_, value) => value.Length == 0 ? "Enter a size" : null,
+            };
+        }
+
+        var selection = new SelectionModel<string>(SelectionMode.Single);
+        var current = Signal.Create<DataGridCellKey<string, int>?>(null);
+        HeadlessOptions options = Options(Appearance(variant)) with { Width = 320, Height = 240 };
+        HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Elements
+                    .Box(
+                        Fluent
+                            .DataGrid(
+                                Items(8),
+                                s => s,
+                                Signal.Create<IReadOnlyList<IDataGridColumn<string, int>>>(columns),
+                                selection,
+                                new DataGridOptions<string, string, int> { CurrentCell = current },
+                                style
+                            )
+                            .Width(304)
+                            .Height(228)
+                    )
+                    .Padding(6),
+            renders ? options with { Renderer = () => new WarpRenderer() } : options
+        );
+        _ = app.PumpAndSettle();
+        selection.Select("r1");
+        current.Set(new DataGridCellKey<string, int>("r1", 1));
+        _ = app.PumpAndSettle();
+        _ = app.Focus(new Element(app.Tree, FocusedRow(app)));
+        _ = app.PumpAndSettle();
+        return app;
+    }
+
+    // The selected row, which takes the focus.
+    private static NodeHandle FocusedRow(HeadlessApp app) =>
+        app.FindByRole(SemanticsRole.Row)
+            .First(r => app.AccessibilityOf(r).IsFocusable && app.AccessibilityOf(r).States.HasFlag(SemanticsStates.Selected))
+            .Node;
+
+    // The row's cell of a column: the node with the role GridCell at that place among the cells below the row, in the tree's order.
+    private static NodeHandle CellOf(HeadlessApp app, NodeHandle row, int column)
+    {
+        AccessibilityTree tree = app.AccessibilityTree();
+        var cells = new List<NodeHandle>();
+        void Visit(NodeHandle node)
+        {
+            for (NodeHandle child = app.Tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = app.Tree.Nodes.GetRef(child).NextSibling)
+            {
+                if (tree.Find(child) is { Role: SemanticsRole.GridCell })
+                {
+                    cells.Add(child);
+                }
+                else
+                {
+                    Visit(child);
+                }
+            }
+        }
+
+        Visit(row);
+        return column < cells.Count ? cells[column] : throw new InvalidOperationException($"The row has no cell {column}.");
+    }
+
+    // The window boxes of the rows r0 to r3.
+    private static Rect[] Rows(HeadlessApp app) =>
+        [
+            .. app.FindByRole(SemanticsRole.Row)
+                .Where(r => app.AccessibilityOf(r).PositionInSet is >= 1 and <= 4)
+                .OrderBy(r => app.AccessibilityOf(r).PositionInSet)
+                .Select(r => app.Frames.WindowBox(r.Node)),
+        ];
+
     private static Signal<IReadOnlyList<string>> Items(int count) =>
         Signal.Create<IReadOnlyList<string>>([.. Enumerable.Range(0, count).Select(i => $"r{i}")]);
 

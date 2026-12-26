@@ -199,6 +199,11 @@ public static class PrimitiveKeyBindings
     public const string DataGridContext = "datagrid";
 
     /// <summary>
+    /// The key context of the box that holds a data grid's cell of an editable column, around its editor while it edits.
+    /// </summary>
+    public const string DataGridEditContext = "DataGridEdit";
+
+    /// <summary>
     /// The context of a table's header row, whose cells take the focus: the left and the right arrows, Home, and End move among them,
     /// and Alt and the arrows change the focused column's width. While a header changes a width from the keyboard, the row also has
     /// <see cref="ResizingContext"/>.
@@ -955,6 +960,15 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("ctrl-end", new ListActions.SelectLast(), Grid);
         _ = keymap.Bind("ctrl-shift-home", new ListActions.SelectFirst { Extend = true }, Grid);
         _ = keymap.Bind("ctrl-shift-end", new ListActions.SelectLast { Extend = true }, Grid);
+        _ = keymap.Bind("f2", new DataGridActions.Edit(), Grid);
+
+        // In an editor (design §13.1, "編集の終わり方"): Enter, Tab, and Shift with Tab commit and move; Esc cancels. An editor's own
+        // keys win over these, as a text field's Enter does, which commits through the editor's look.
+        const string Edit = DataGridEditContext;
+        _ = keymap.Bind("enter", new DataGridActions.CommitDown(), Edit);
+        _ = keymap.Bind("tab", new DataGridActions.CommitNext(), Edit);
+        _ = keymap.Bind("shift-tab", new DataGridActions.CommitPrevious(), Edit);
+        _ = keymap.Bind("escape", new DataGridActions.CancelEdit(), Edit);
     }
 
     /// <summary>
