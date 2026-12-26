@@ -897,6 +897,19 @@ Rejected:
 
 ---
 
+## アプリから使うクリップボード（行 PL4）
+
+Decision（[Issue #2090 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2090#issuecomment-8096779318) でオーナーが決定。設計書 §6.0「アプリから使うクリップボード」）:
+  `IClipboardBackend` を `IClipboard` に改め、鍵 `Clipboard.Current` でアプリに渡す。画像は `SetImage(image, text, html)` と `ClipboardImage.FromPixels` で書き、コピーした時にすぐ書く。
+
+Why:
+  WinUI・Avalonia・Flutter・GPUI のどれにも、アプリから文字を書く口がある。画像は WinUI・Avalonia・GPUI にある。形を `Launcher.Current` にそろえると、テストが木の一部に偽物を置ける。
+
+Rejected:
+  - 名前を `IClipboardBackend` のままにする。アプリの作り手が使う型の名前として、内部の裏側に見える
+  - `SetImage` が `ImageSource` を受ける。`ImageSource` はファイルや埋め込みのリソースも指すので、`SetImage` が UI スレッドでファイルを読むことになる。自分で描いた画素も渡せない
+  - 貼られた時に初めて画像を作る（Avalonia の形、`ClipboardImpl.cs` 71 行目と `OleDataObjectHelper.cs` 370〜451 行目）。Windows では、`WM_RENDERFORMAT` の時に UI スレッドで作ることになり、貼る側のアプリも待つ。アプリが終わる時は、残りの形を全部作ってから終わる。形はどれも元の画素から作れるので、先に書く費用は、その分のメモリと時間だけである
+
 ## 開発者向け API
 
 Decision:
