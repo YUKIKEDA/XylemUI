@@ -621,22 +621,20 @@ public sealed class FluentScheduleEditorTests
     public async Task AnotherComes_TheFocusStaysWithTheEdited(bool deletes)
     {
         Scene scene = null!;
-        scene = await Scene.StartAsync(
-            [At("A", 9, 10), At("B", 9, 10, day: 1)],
-            given =>
-                given with
+        scene = await Scene.StartAsync([At("A", 9, 10), At("B", 9, 10, day: 1)], given =>
+            given with
+            {
+                Change = change =>
                 {
-                    Change = change =>
-                    {
-                        scene.Data.Set([change.After, At("B", 9, 10, day: 1), At("C", 9, 10)]);
-                        return null;
-                    },
-                    Delete = _ =>
-                    {
-                        scene.Data.Set([At("B", 9, 10, day: 1), At("C", 9, 10)]);
-                        return null;
-                    },
-                }
+                    scene.Data.Set([change.After, At("B", 9, 10, day: 1), At("C", 9, 10)]);
+                    return null;
+                },
+                Delete = _ =>
+                {
+                    scene.Data.Set([At("B", 9, 10, day: 1), At("C", 9, 10)]);
+                    return null;
+                },
+            }
         );
         await using Scene ends = scene;
         scene.FocusBox("A");
@@ -664,6 +662,65 @@ public sealed class FluentScheduleEditorTests
             Assert.StartsWith("A", focused, StringComparison.Ordinal);
             Assert.Equal(At("A", 9, 10, day: 2), scene.Selected.Get());
         }
+    }
+
+    /// <summary>
+    /// The focus does not come back to an appointment that took the place of the edited one while the editor was open.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A on Monday, 9:00 to 10:00, its editor opened with Enter: the mouse is not on A, which would keep its box too.
+    ///
+    /// Steps:
+    /// - Write data that has C at A's times in place of A; press Escape.
+    ///
+    /// Expected:
+    /// - The dialog is closed, and C does not have the focus.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AnotherInItsPlace_DoesNotTakeTheFocus()
+    {
+        await using Scene scene = await Scene.StartAsync([At("A", 9, 10)]);
+        scene.OpenByKey("A");
+        scene.Data.Set([At("C", 9, 10)]);
+        scene.Settle();
+        scene.Press(Key.Escape);
+
+        Assert.Null(scene.Dialog);
+        string focused = scene.Focused.Name ?? string.Empty;
+        Assert.False(focused.StartsWith('C'), focused);
+    }
+
+    /// <summary>
+    /// Where the app takes no new appointment, the keys stretch no times from the slot: there is nothing to ask for them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A schedule with a function for a change; with or without one for a new appointment.
+    ///
+    /// Steps:
+    /// - Press Tuesday 9:00, then Shift+Down; read the slot's name before and after.
+    ///
+    /// Expected:
+    /// - The name differs only with the function for a new appointment.
+    /// </remarks>
+    /// <param name="create">Whether the app has a function for a new appointment.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ShiftArrow_StretchesOnlyWithCreate(bool create)
+    {
+        await using Scene scene = await Scene.StartAsync([At("A", 9, 10)], o => create ? o : o with { Create = null });
+        (int x, int y) = scene.TuesdayNine();
+        scene.App.Pointer.Click(x, y);
+        scene.Settle();
+        string? before = scene.Focused.Name;
+        scene.Press(Key.Down, KeyModifiers.Shift);
+
+        Assert.NotNull(before);
+        Assert.Equal(create, before != scene.Focused.Name);
     }
 
     /// <summary>
