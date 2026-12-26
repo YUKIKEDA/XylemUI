@@ -181,6 +181,54 @@ public sealed class UiWindowTests(UiThreadFixture ui)
             Assert.Empty(second.LayoutRoots);
         });
 
+    /// <summary>
+    /// The node the accessibility tree of a window keeps for a hidden node is dropped when another window takes the node, and a node
+    /// taken while it is shown is not kept.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A tree with two windows, each with a root. The first's holds two boxes named "a" and "b"; its accessibility tree is made.
+    ///
+    /// Steps:
+    /// - Hide "a"; update the first's accessibility tree. Move both boxes to the second window; update the first's again.
+    ///
+    /// Expected:
+    /// - One node is kept after "a" is hidden; none after the move, before the update and after it.
+    /// </remarks>
+    [Fact]
+    public void MovedNode_IsNotKeptByTheAccessibilityOfTheWindowItLeft() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            UiWindow first = tree.MainWindow;
+            var second = new UiWindow(tree);
+            NodeHandle firstRoot = tree.CreateNode(new LayoutStyle());
+            NodeHandle a = Box(tree, firstRoot, Fixed(20, 10));
+            NodeHandle b = Box(tree, firstRoot, Fixed(20, 10));
+            tree.SetAccessibility(a, new AccessibilityInfo { Role = SemanticsRole.Button, Name = "a" });
+            tree.SetAccessibility(b, new AccessibilityInfo { Role = SemanticsRole.Button, Name = "b" });
+            NodeHandle secondRoot = tree.CreateNode(new LayoutStyle());
+            LayOut(first, firstRoot);
+            LayOut(second, secondRoot);
+            first.Accessibility.Start();
+            Assert.NotNull(first.Accessibility.Find(b));
+
+            tree.SetVisibility(a, Visibility.Hidden);
+            first.UpdateAccessibility();
+            Assert.Equal(1, first.Accessibility.HiddenCount);
+
+            tree.DetachAfter(firstRoot, a, b);
+            tree.DetachAfter(firstRoot, default, a);
+            tree.AppendChild(secondRoot, a);
+            tree.AppendChild(secondRoot, b);
+            Assert.Equal(0, first.Accessibility.HiddenCount);
+
+            LayoutEngine.RunLayoutPass(first);
+            first.UpdateAccessibility();
+            Assert.Equal(0, first.Accessibility.HiddenCount);
+            Assert.Null(first.Accessibility.Find(b));
+        });
+
     private static void LayOut(UiWindow window, NodeHandle root)
     {
         Invalidation.NotifyWindowResized(window, root, new Size(400, 300));

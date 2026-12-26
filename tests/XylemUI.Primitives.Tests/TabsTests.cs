@@ -336,6 +336,62 @@ public sealed class TabsTests
         _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
     }
 
+    /// <summary>
+    /// The content of a set of tabs or a stepper fills the height the strip leaves, so that a list in it scrolls; where the set has no
+    /// height, it is as tall as its content (the owner's decision in Issue #2003).
+    /// </summary>
+    /// <param name="stepper">Whether the part is a stepper.</param>
+    /// <param name="orientation">Which way the strip runs.</param>
+    /// <param name="height">The height of the column the part is in; 0 for none.</param>
+    /// <param name="expected">The list's height.</param>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of 400 wide, 300 high or as tall as its content, with the part and no size set on it. One tab of 40 x 20, whose
+    ///   content is a list of 100 rows of 20.
+    ///
+    /// Steps:
+    /// - Read the heights of the tab and the list, and how far the list scrolls.
+    ///
+    /// Expected:
+    /// - 20; 280 under the tab and 300 beside it, in the column of 300, or 2,000 in the other; the rest of 2,000.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false, SemanticsOrientation.Horizontal, 300, 280)]
+    [InlineData(false, SemanticsOrientation.Vertical, 300, 300)]
+    [InlineData(false, SemanticsOrientation.Horizontal, 0, 2_000)]
+    [InlineData(false, SemanticsOrientation.Vertical, 0, 2_000)]
+    [InlineData(true, SemanticsOrientation.Horizontal, 300, 280)]
+    [InlineData(true, SemanticsOrientation.Vertical, 300, 300)]
+    [InlineData(true, SemanticsOrientation.Horizontal, 0, 2_000)]
+    [InlineData(true, SemanticsOrientation.Vertical, 0, 2_000)]
+    public async Task Content_FillsTheHeightTheStripLeaves(bool stepper, SemanticsOrientation orientation, float height, float expected)
+    {
+        IReadOnlySignal<IReadOnlyList<string>> items = Signal.Create<IReadOnlyList<string>>(["a"]);
+        IReadOnlySignal<IReadOnlyList<int>> rows = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 100)]);
+        Signal<string> selected = Signal.Create("a");
+        Element tab = default;
+        Element list = default;
+        Element Tab() => tab = Box().Width(40).Height(20);
+        Element List() => list = ListBox(rows, static i => i, new SelectionModel<int>(SelectionMode.Single), static _ => Box().Width(40).Height(20));
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Element column = Column(
+                    stepper
+                        ? Stepper(items, static s => s, selected, _ => Tab(), _ => List(), new StepperOptions<string> { Orientation = orientation })
+                        : Tabs(items, static s => s, selected, _ => Tab(), _ => List(), new TabStripOptions<string> { Orientation = orientation })
+                )
+                .Width(400);
+            return Row(height > 0 ? column.Height(height) : column).AlignItems(AlignItems.Start);
+        });
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(
+            (20f, expected, 2_000 - expected),
+            (app.Tree.GetRect(tab.Node).Height, app.Tree.GetRect(list.Node).Height, app.Tree.ScrollStateOf(list.Node)!.MaxOffset.Get().Y)
+        );
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         public HeadlessApp App { get; private set; } = null!;

@@ -71,8 +71,9 @@ internal sealed class UiWindow
 
     /// <summary>
     /// Gets or sets the node a key and an action are routed from while no node has the focus, when it is alive; the root
-    /// otherwise. A window sets it to the node its root function returned, which is a child of the window's own root: a handler
-    /// the app adds to its root is then on the route with no focus (design §7, "Shortcuts and actions").
+    /// otherwise. A window sets it to the node its root function returned, a child of the window's own root or, under a theme's
+    /// wrapper, of the wrapper's nodes: a handler the app adds to its root is then on the route with no focus, before the wrapper's
+    /// (design §7, "Shortcuts and actions"; design §7.2, "配る経路").
     /// </summary>
     internal NodeHandle KeyRoot
     {
@@ -397,6 +398,11 @@ internal sealed class UiWindow
     {
         UiWindow before = _tree.WindowOf(in node);
         node.Dirty.Window = Number;
+        if (before.MadeAccessibility is { IsActive: true, HiddenCount: > 0 } hidden)
+        {
+            hidden.ForgetHidden(handle);
+        }
+
         int snapshot = node.Layout.ContentSnapshotSlot - 1;
         if (snapshot >= 0)
         {

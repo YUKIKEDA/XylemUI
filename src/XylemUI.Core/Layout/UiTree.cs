@@ -3886,6 +3886,12 @@ internal sealed partial class UiTree
             named.ForgetTarget(node);
         }
 
+        // A node kept while it was hidden goes: it is never shown again.
+        if (WindowOf(node).MadeAccessibility is { IsActive: true, HiddenCount: > 0 } hidden)
+        {
+            hidden.ForgetHidden(node);
+        }
+
         // Its watches stop now: a freed node gets no later update that would take its node away.
         if (WindowOf(node).MadeAccessibility is { IsActive: true, WatchCount: > 0 } watched)
         {
