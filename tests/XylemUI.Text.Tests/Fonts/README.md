@@ -168,6 +168,38 @@ os.remove(f"{out}/collection-regular.tmp.ttf")
 os.remove(f"{out}/collection-bold.tmp.ttf")
 ```
 
+## Emoji app font
+
+`XylemUITestEmoji.ttf` is a font of an app made for emoji, "XylemUI Test Emoji" (design §4.5, "The font of an emoji"): the bundled
+fallback font (as above) with two of its glyphs only, "O" as U+1F600 and "H" as U+2764, and no letters. Made with fontTools 4.61.1
+(`python make_emoji.py XylemUIFallback.ttf <out>`):
+
+```python
+import sys
+from fontTools.subset import Options, Subsetter
+from fontTools.ttLib import TTFont
+from fontTools.ttLib.tables._c_m_a_p import CmapSubtable
+
+src, out = sys.argv[1], sys.argv[2]
+font = TTFont(src, recalcTimestamp=False)
+subsetter = Subsetter(Options(notdef_outline=True, layout_features=[]))
+subsetter.populate(unicodes=[ord("O"), ord("H")])
+subsetter.subset(font)
+glyphs = font.getBestCmap()
+table = CmapSubtable.newSubtable(12)
+table.platformID, table.platEncID, table.language = 3, 10, 0
+table.cmap = {0x1F600: glyphs[ord("O")], 0x2764: glyphs[ord("H")]}
+font["cmap"].tables = [table]
+family = "XylemUI Test Emoji"
+name = font["name"]
+name.names = []
+for nid, value in ((1, family), (2, "Regular"), (3, f"{family};test"), (4, family), (6, family.replace(" ", "-"))):
+    name.setName(value, nid, 3, 1, 0x409)
+if "STAT" in font:
+    del font["STAT"]
+font.save(f"{out}/XylemUITestEmoji.ttf")
+```
+
 ## Icon test font
 
 `XylemUITestIcons.ttf` holds four shapes of our own at U+E700 to U+E703 (a square, a triangle, a diamond, and a bar) and no letter, for

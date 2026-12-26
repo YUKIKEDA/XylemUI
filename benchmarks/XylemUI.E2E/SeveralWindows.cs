@@ -6,8 +6,7 @@ namespace XylemUI.E2E;
 
 // `frames N --tree --windows K` (row MW1, design §6.0.1, "測ること"): K windows of one host, side by side, each with the plain tree
 // scene, whose boxes all move in every frame. The windows run on one loop, each paced by its own swap chain, and draw on one device.
-// For each window the report has the time from its Scene to the end of its first frame (open_ms) and the shaders compiled meanwhile
-// (open_compiles; the first window's go on after its first frame, on threads, so the scene waits for them before the second opens),
+// For each window the report has the time from its Scene to the end of its first frame (open_ms),
 // the intervals between its frames, the frames longer than 1.5 of its median, the CPU time of its frames by stage, and the waits that ended on
 // their deadline. The stages are those of `frames --tree`: layout_ms and a11y_ms are timed apart, and build_ms, draw_ms, and present_ms
 // make up cpu_frame_ms, so that a window's figures compare with that scene's. step_ms is the whole callback, the moves of the boxes
@@ -27,17 +26,10 @@ internal static class SeveralWindows
         {
             for (int i = 0; i < count; i++)
             {
-                if (!SpinWait.SpinUntil(static () => ThreadedShaders.Compiling == 0, TimeSpan.FromMinutes(1)))
-                {
-                    throw new TimeoutException("A thread still compiles a shader after a minute.");
-                }
-
-                int compiles = ShaderCompiler.Compiles;
                 long start = Stopwatch.GetTimestamp();
                 var scene = new Scene($"XylemUI E2E window {i + 1}", warp, hosted: true, beside: i == 0 ? null : windows[^1].Scene);
                 windows.Add(new Moving(scene, frames, windows));
                 windows[^1].OpenMilliseconds = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-                windows[^1].OpenCompiles = ShaderCompiler.Compiles - compiles;
             }
 
             foreach (Moving window in windows)
@@ -85,7 +77,6 @@ internal static class SeveralWindows
                 List<double> intervals = [.. window.Intervals.Skip(Warm)];
                 double median = intervals.Order().ElementAt(intervals.Count / 2);
                 report.Number(name + "open_ms", window.OpenMilliseconds);
-                report.Number(name + "open_compiles", window.OpenCompiles);
                 report.Series(name + "interval_ms", intervals);
                 report.Number(name + "missed_frames", intervals.Count(ms => ms > 1.5 * median));
                 report.Series(name + "layout_ms", [.. window.Layout.Skip(Warm)]);
@@ -158,8 +149,6 @@ internal static class SeveralWindows
         public List<double> Steps { get; }
 
         public double OpenMilliseconds { get; set; }
-
-        public int OpenCompiles { get; set; }
 
         public int Frames { get; private set; }
 
