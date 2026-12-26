@@ -43,6 +43,11 @@ public sealed class CliTests
         "1.1 at 0,0 4 x 3|    layout|      width: 40px|      padding|        left: 1px|    look|      opacity: 1"
     )]
     [InlineData("find|save", """{"window":1,"node":""" + Node + "}", """2.1 Button "Save" #save text "Save\nall" at 0,10.13 40 x 20""")]
+    [InlineData(
+        "find|part",
+        """{"window":1,"node":{"id":"1.1","box":{"x":0,"y":0,"width":4,"height":3},"hidden":true,"madeAt":{"method":"App.Part"}}}""",
+        "1.1 at 0,0 4 x 3 hidden from App.Part"
+    )]
     [InlineData("find_all|x", """{"window":1,"nodes":[]}""", "No node.")]
     [InlineData("find_by_role|Button", """{"window":1,"nodes":[""" + Root + "]}", "1.1 at 0,0 40 x 30 hidden")]
     [InlineData("click|save", """{"window":1,"x":20,"y":5.5,"hit":"2.1","settled":true}""", "Pressed 20,5.5, node 2.1.")]
@@ -229,7 +234,7 @@ public sealed class CliTests
         Assert.Equal((ExitCode.Usage, string.Empty), ((await RunAsync(prefix, [])).Exit, (await RunAsync(prefix, [])).Output));
         Run help = await RunAsync(prefix, ["click", "--help"]);
         Assert.Equal(ExitCode.Success, help.Exit);
-        Assert.All(AppCommand.All, command => Assert.Contains(command.Name + " " + command.Usage, help.Output, StringComparison.Ordinal));
+        Assert.All(AppCommand.Terminal, command => Assert.Contains(command.Name + " " + command.Usage, help.Output, StringComparison.Ordinal));
         Assert.Equal(new Run(ExitCode.Success, Cli.Version, string.Empty), await RunAsync(prefix, ["--version"]));
     }
 

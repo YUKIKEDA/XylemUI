@@ -130,7 +130,7 @@ public sealed class Signal<T> : ReactiveNode, IReadOnlySignal<T>
         ReactiveRuntime.EnterBatch();
         try
         {
-            MarkObserversDirty();
+            MarkReadersOfWrite();
         }
         finally
         {

@@ -485,5 +485,12 @@ up | Schedule | schedule::Up
 down | Schedule | schedule::Down
 pageup | Schedule | schedule::PreviousPage
 pagedown | Schedule | schedule::NextPage
+escape | Schedule | schedule::CancelDrag
+enter | Schedule | schedule::Open
+delete | Schedule | schedule::Delete
+shift-up | Schedule | schedule::StretchUp
+shift-down | Schedule | schedule::StretchDown
+shift-left | Schedule | schedule::StretchPrevious
+shift-right | Schedule | schedule::StretchNext
 alt-pageup | Schedule | schedule::PreviousPage
 alt-pagedown | Schedule | schedule::NextPage
