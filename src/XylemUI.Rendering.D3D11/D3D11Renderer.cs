@@ -73,7 +73,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // The period of a line without dashes: one dash as long as the line, and a gap no frame reaches.
     private const float NoDashGap = 1e9f;
 
-    private const int StateRows = ShaderCompiler.StateRows;
+    private const int StateRows = QuadShaders.StateRows;
 
     // The register of an image's texture, after the state buffer's (QuadShaders' Image).
     private const uint ImageRegister = 7;
@@ -112,19 +112,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private IDCompositionTarget* _compositionTarget;
     private IDCompositionVisual* _compositionVisual;
     private ID3D11VertexShader* _vertexShader;
-    private ID3D11PixelShader* _pixelShader;
-    private ID3D11PixelShader* _clearTypePixelShader;
-    private ID3D11PixelShader* _curvePixelShader;
-    private ID3D11PixelShader* _textPixelShader;
-    private ID3D11PixelShader* _clearTypeTextPixelShader;
-    private ID3D11PixelShader* _layerPixelShader;
-    private ID3D11PixelShader* _fadedPixelShader;
-    private ID3D11PixelShader* _fadedCurvePixelShader;
-    private ID3D11PixelShader* _fadedTextPixelShader;
-
     private ID3D11InputLayout* _inputLayout;
+    private ID3D11VertexShader* _statedVertexShader;
+    private ID3D11InputLayout* _statedInputLayout;
 
-    private StatedShaders? _statedShaders;
+    // D3D11DeviceResources.PixelShaders: one of each kind, and after them those of the commands in a state.
+    private ID3D11PixelShader*[]? _pixelShaders;
     private ID3D11SamplerState* _trilinear;
     private ID3D11Buffer* _targetConstants;
     private ID3D11BlendState* _blend;
@@ -159,8 +152,6 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private int _lone;
     private int _empty;
     private int _joins;
-
-    private bool _statedReady;
 
     // The texture an offscreen renderer draws into in place of a swap chain's back buffer (design §12.3, row P02a2); null with a
     // swap chain.
@@ -200,6 +191,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private RowBuffer _brushRows;
     private int[] _brushStarts = new int[16];
     private GpuFrameTimer? _gpuTimer;
+
+    // The draws since the measuring started, the dropped ones too: the developer tools tell a frame's GPU time by its draw, also
+    // after a loss, whose new device has a new timer.
+    private int _measuredDraws;
 
     // Whether the state stream is mapped in WriteInstances, so that its finally unmaps only a stream that was.
     private bool _streamMapped;
@@ -567,7 +562,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     }
 
     /// <summary>
-    /// Creates a renderer on a device whose resources it borrows: a window after the first one of a process, which compiles no
+    /// Creates a renderer on a device whose resources it borrows: a window after the first one of a process, which makes no
     /// shader (design §6.0.1, "デバイスの共有の物").
     /// </summary>
     /// <param name="shared">The device's resources; the caller disposes them after the renderer.</param>
@@ -697,17 +692,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _context = null;
         _vertexShader = null;
         _inputLayout = null;
-        _pixelShader = null;
-        _clearTypePixelShader = null;
-        _curvePixelShader = null;
-        _textPixelShader = null;
-        _clearTypeTextPixelShader = null;
-        _layerPixelShader = null;
-        _fadedPixelShader = null;
-        _fadedCurvePixelShader = null;
-        _fadedTextPixelShader = null;
-        _statedShaders = null;
-        _statedReady = false;
+        _statedVertexShader = null;
+        _statedInputLayout = null;
+        _pixelShaders = null;
         _trilinear = null;
         _blend = null;
         _clearTypeBlend = null;
@@ -721,17 +708,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _context = shared.Context;
         _vertexShader = shared.VertexShader;
         _inputLayout = shared.InputLayout;
-        _pixelShader = shared.PixelShader;
-        _clearTypePixelShader = shared.ClearTypePixelShader;
-        _curvePixelShader = shared.CurvePixelShader;
-        _textPixelShader = shared.TextPixelShader;
-        _clearTypeTextPixelShader = shared.ClearTypeTextPixelShader;
-        _layerPixelShader = shared.LayerPixelShader;
-        _fadedPixelShader = shared.FadedPixelShader;
-        _fadedCurvePixelShader = shared.FadedCurvePixelShader;
-        _fadedTextPixelShader = shared.FadedTextPixelShader;
-        _statedShaders = shared.Stated!;
-        _statedReady = false;
+        _statedVertexShader = shared.StatedVertexShader;
+        _statedInputLayout = shared.StatedInputLayout;
+        _pixelShaders = shared.PixelShaders;
         _trilinear = shared.Trilinear;
         _blend = shared.Blend;
         _clearTypeBlend = shared.ClearTypeBlend;
@@ -1004,6 +983,29 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         CaptureInto(list, image, clearColor, atlas, images);
 
     /// <inheritdoc/>
+    void IRenderTarget.MeasureGpu(bool measure)
+    {
+        if (measure)
+        {
+            StartMeasuringFrames();
+        }
+        else
+        {
+            _measureFrames = false;
+            _gpuTimer?.Dispose();
+            _gpuTimer = null;
+        }
+    }
+
+    /// <inheritdoc/>
+    bool IRenderTarget.TryReadGpu(out int draw, out double milliseconds)
+    {
+        draw = 0;
+        milliseconds = 0;
+        return _gpuTimer is not null && _gpuTimer.TryRead(out draw, out milliseconds);
+    }
+
+    /// <inheritdoc/>
     Color[]? IRenderTarget.ReadBack(out int width, out int height)
     {
         width = Width;
@@ -1068,6 +1070,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         // While the device is lost, a frame is dropped (design §5.0.2, "失った後、作り直すまでのレンダラ").
         if (_lost)
         {
+            _measuredDraws++;
             return;
         }
 
@@ -1080,6 +1083,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         {
             _shared.DeviceLost(lost);
         }
+
+        _measuredDraws++;
     }
 
     private void DrawLists(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas? atlas, TextureCache? images)
@@ -1244,7 +1249,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         if (!_measuring)
         {
             _measuring = true;
-            _gpuTimer?.Begin();
+            _gpuTimer?.Begin(_measuredDraws);
 
             // Once a frame, for all of its lists and captures: a list of its own frame let the pool release the textures the lists
             // before it had used, to make them again in the next frame (Issue #1189).
@@ -1372,26 +1377,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             if (draw.Stated != statedBound)
             {
                 statedBound = draw.Stated;
-                StatedShaders? stated = statedBound ? Stated() : null;
-                _context->IASetInputLayout(statedBound ? stated!.Layout : _inputLayout);
-                _context->VSSetShader(statedBound ? stated!.Vertex : _vertexShader, null, 0);
+                _context->IASetInputLayout(statedBound ? _statedInputLayout : _inputLayout);
+                _context->VSSetShader(statedBound ? _statedVertexShader : _vertexShader, null, 0);
             }
 
-            ID3D11PixelShader* shader =
-                draw.Pixel == PixelKind.Image ? (draw.Stated ? Stated().Pixel(PixelKind.Image) : Stated().PlainImage)
-                : draw.Stated ? _statedShaders!.Pixel(draw.Pixel)
-                : draw.Pixel switch
-                {
-                    PixelKind.ClearType => _clearTypePixelShader,
-                    PixelKind.Curve => _curvePixelShader,
-                    PixelKind.Text => _textPixelShader,
-                    PixelKind.ClearTypeText => _clearTypeTextPixelShader,
-                    PixelKind.Layer => _layerPixelShader,
-                    PixelKind.Faded => _fadedPixelShader,
-                    PixelKind.CurveFaded => _fadedCurvePixelShader,
-                    PixelKind.TextFaded => _fadedTextPixelShader,
-                    _ => _pixelShader,
-                };
+            ID3D11PixelShader* shader = _pixelShaders![(int)draw.Pixel + (draw.Stated ? QuadShaderBytecode.PixelKinds : 0)];
             bool clearType = draw.Pixel is PixelKind.ClearType or PixelKind.ClearTypeText;
             _context->PSSetShader(shader, null, 0);
             _context->OMSetBlendState(clearType ? _clearTypeBlend : _blend, null, uint.MaxValue);
@@ -1493,11 +1483,18 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// </summary>
     internal void StartMeasuringFrames()
     {
+        if (_measureFrames)
+        {
+            return;
+        }
+
+        // Also while the device is lost: the renderer made again makes the timer.
         _measureFrames = true;
-        if (_gpuTimer is null && !_lost)
+        _measuredDraws = 0;
+        _presents = new (uint, long)[8];
+        if (!_lost)
         {
             _gpuTimer = new GpuFrameTimer(_device, _context);
-            _presents = new (uint, long)[8];
         }
     }
 
@@ -1882,18 +1879,6 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             ComReference.Release((IUnknown*)adapter);
             ComReference.Release((IUnknown*)dxgiDevice);
         }
-    }
-
-    // The stated shaders, waiting for the threads that compile them the first time; a failure to compile is thrown here.
-    private StatedShaders Stated()
-    {
-        if (!_statedReady)
-        {
-            _statedShaders!.Wait();
-            _statedReady = true;
-        }
-
-        return _statedShaders!;
     }
 
     private static ID3D11Buffer* CreateBuffer(ID3D11Device* device, int bytes, D3D11_BIND_FLAG bind)

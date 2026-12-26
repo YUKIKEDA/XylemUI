@@ -368,7 +368,8 @@ public sealed class TableLooksTests
     ///
     /// Steps:
     /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: scroll 4 px down or up by the iteration's
-    ///   number, and settle. The same across.
+    ///   number, and settle; at 40 the end of r15 meets the box's bottom and at 44 no row's does, so each step tells two rows or
+    ///   one. The same across.
     ///
     /// Expected:
     /// - 0 bytes in every window.
@@ -403,6 +404,103 @@ public sealed class TableLooksTests
         _ = PerformanceAssert.DoesNotAllocate(1_000, Across);
     }
 
+    /// <summary>
+    /// A row's MeetsBottom is true for the one row whose end meets the bottom of the rows' box, and a cell's and a header's MeetsEnd
+    /// while the last column's end meets the box's end across, as WinUI's table reads them from the bounds after the layout
+    /// (TableView.cpp lines 1742 to 1803 and 1847 to 2010; Issue #1751). They follow the scroll position, the columns' widths, and
+    /// the number of rows, are false while the box keeps room for its scroll bars, and a change tells only the rows it changes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table with the four looks; its box is 280 high under the header of 20, and 400 wide; the scroll bars hide.
+    ///
+    /// Steps:
+    /// - Settle; read r13's and r12's MeetsBottom and r0 0's MeetsEnd. Scroll to (600, 10); read r13's, MeetsEnd, and how many
+    ///   times r5's effect has run. Scroll to the largest position; read r99's. Scroll to (0, 0); set the columns' widths to 30,
+    ///   then column 9's to 130; read MeetsEnd after each. Keep only r0 to r4; read r4's. Keep the 100 rows again; let the OS show
+    ///   the scroll bars; read r13's and MeetsEnd.
+    ///
+    /// Expected:
+    /// - true, false, false. false, true, r5's once (r13 left, and r5 was not told). true. false, true. false. false, false.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task EdgeSignals_FollowTheScrollTheWidthsAndTheRows()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        ScrollState scroll = scene.Scroll;
+        IReadOnlySignal<bool> end = scene.CellLooks[("r0", 0)].MeetsEnd;
+        (bool r13, bool r12, bool endAtStart) = (scene.Bottom["r13"].Get(), scene.Bottom["r12"].Get(), end.Get());
+        scroll.ScrollTo(new Vector2(600, 10));
+        _ = scene.App.PumpAndSettle();
+        (bool between, bool endScrolled) = (scene.Bottom["r13"].Get(), end.Get());
+        int r5Runs = scene.BottomRuns["r5"];
+        scroll.ScrollTo(scroll.MaxOffset.Get());
+        _ = scene.App.PumpAndSettle();
+        bool last = scene.Bottom["r99"].Get();
+        scroll.ScrollTo(Vector2.Zero);
+        _ = scene.App.PumpAndSettle();
+        foreach (TableColumn<string, int> column in scene.Columns.Peek())
+        {
+            column.Width.Set(ColumnWidth.Fixed(30));
+        }
+
+        _ = scene.App.PumpAndSettle();
+        bool narrow = end.Get();
+        scene.Columns.Peek()[9].Width.Set(ColumnWidth.Fixed(130));
+        _ = scene.App.PumpAndSettle();
+        bool fills = end.Get();
+        IReadOnlyList<string> all = scene.Items.Peek();
+        scene.Items.Set([.. all.Take(5)]);
+        _ = scene.App.PumpAndSettle();
+        bool few = scene.Bottom["r4"].Get();
+        scene.Items.Set(all);
+        _ = scene.App.PumpAndSettle();
+        scene.App.SetAutoHideScrollBars(false);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((true, false, false), (r13, r12, endAtStart));
+        Assert.Equal((false, true), (between, endScrolled));
+        Assert.True(last);
+        Assert.Equal((false, true), (narrow, fills));
+        Assert.False(few);
+        Assert.Equal((false, false), (scene.Bottom["r13"].Get(), scene.CellLooks[("r0", 9)].MeetsEnd.Get()));
+        Assert.Equal(1, r5Runs);
+    }
+
+    /// <summary>
+    /// A reorder that keeps the number of rows and their heights moves MeetsBottom to the row that now ends at the box's bottom: the
+    /// row at the bottom is found again when the items change, not only when the scroll, the viewport, or the visible range does
+    /// (Issue #1751, the review of PR #1794 at 326f4c96).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table with the four looks; its box is 280 high under the header of 20, so that r13's end meets its bottom.
+    ///
+    /// Steps:
+    /// - Settle; swap r12 and r13 in the items; settle; read r12's and r13's MeetsBottom. Swap them back; settle; read them again.
+    ///
+    /// Expected:
+    /// - r12 true and r13 false after the swap; r12 false and r13 true after the swap back.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task MeetsBottom_FollowsAReorderOfTheSameRows()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        IReadOnlyList<string> all = scene.Items.Peek();
+        string[] swapped = [.. all];
+        (swapped[12], swapped[13]) = (swapped[13], swapped[12]);
+        scene.Items.Set(swapped);
+        _ = scene.App.PumpAndSettle();
+        (bool r12, bool r13) = (scene.Bottom["r12"].Get(), scene.Bottom["r13"].Get());
+        scene.Items.Set(all);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((true, false), (r12, r13));
+        Assert.Equal((false, true), (scene.Bottom["r12"].Get(), scene.Bottom["r13"].Get()));
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private readonly Dictionary<NodeHandle, int> _headerColumn = [];
@@ -435,6 +533,11 @@ public sealed class TableLooksTests
         public Dictionary<string, int> IndexRuns { get; } = [];
 
         public Dictionary<string, int> RowCalls { get; } = [];
+
+        // The made rows' TableRowLook.MeetsBottom, and how many times an effect that reads it ran.
+        public Dictionary<string, IReadOnlySignal<bool>> Bottom { get; } = [];
+
+        public Dictionary<string, int> BottomRuns { get; } = [];
 
         public List<int> Menus { get; } = [];
 
@@ -493,6 +596,13 @@ public sealed class TableLooksTests
                     string key = look.Item.Get();
                     (scene.Rows[key], scene.CellsOf[key], scene.SeenSelected[key]) = (row, look.Cells.Node, look.IsSelected);
                     scene.RowCalls[key] = scene.RowCalls.GetValueOrDefault(key) + 1;
+                    IReadOnlySignal<bool> bottom = look.MeetsBottom;
+                    scene.Bottom[key] = bottom;
+                    _ = Effect.Create(() =>
+                    {
+                        _ = bottom.Get();
+                        scene.BottomRuns[key] = scene.BottomRuns.GetValueOrDefault(key) + 1;
+                    });
                     if (!ask)
                     {
                         return row;

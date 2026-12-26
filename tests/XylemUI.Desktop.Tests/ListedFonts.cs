@@ -18,6 +18,13 @@ internal sealed class ListedFonts(IReadOnlyList<FontFamilyName> families, IReadO
     private readonly Dictionary<string, Font> _fonts = files?.ToDictionary(file => file.Key, file => Font.FromFile(file.Value)) ?? [];
 
     /// <inheritdoc/>
+    public event Action? FontsChanged
+    {
+        add { }
+        remove { }
+    }
+
+    /// <inheritdoc/>
     public FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request)
     {
         if (request.Family is not { } family || !_fonts.TryGetValue(family, out Font? font) || !font.HasGlyph(text[start]))

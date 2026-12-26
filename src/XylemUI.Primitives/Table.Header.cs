@@ -101,7 +101,7 @@ public static partial class Primitive
                 return Row(content, grip);
             }
 
-            Element cell = look(new TableHeaderLook(content, grip, IsLast(columnKey)));
+            Element cell = look(new TableHeaderLook(content, grip, IsLast(columnKey), _meetsEnd!));
             ErrorNode.Verify(Tree, cell, "The header a table's look makes must be a node of the same tree with no parent.");
             return cell;
         }

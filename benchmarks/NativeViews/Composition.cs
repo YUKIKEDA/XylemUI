@@ -42,9 +42,12 @@ internal sealed unsafe class Composition : IDisposable
         return visual3;
     }
 
-    /// <summary>Adds <paramref name="child"/> above the children <paramref name="parent"/> has.</summary>
+    /// <summary>
+    /// Adds <paramref name="child"/> above the children <paramref name="parent"/> has: with no reference visual, insertAbove FALSE is
+    /// above all siblings and TRUE below them (Microsoft Learn, IDCompositionVisual::AddVisual, remarks).
+    /// </summary>
     public static void Add(IDCompositionVisual3* parent, IDCompositionVisual3* child) =>
-        Native.Check(((IDCompositionVisual*)parent)->AddVisual((IDCompositionVisual*)child, BOOL.TRUE, null), "AddVisual");
+        Native.Check(((IDCompositionVisual*)parent)->AddVisual((IDCompositionVisual*)child, BOOL.FALSE, null), "AddVisual");
 
     public static void Remove(IDCompositionVisual3* parent, IDCompositionVisual3* child) =>
         Native.Check(((IDCompositionVisual*)parent)->RemoveVisual((IDCompositionVisual*)child), "RemoveVisual");

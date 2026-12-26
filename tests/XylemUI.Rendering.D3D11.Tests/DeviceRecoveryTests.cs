@@ -18,7 +18,7 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
 
     /// <summary>
     /// A loss in the middle of a frame drops the frame without an exception, and the renderer is made again 0.35 s later on a new
-    /// device, with no shader compiled again, and draws the picture it drew before.
+    /// device, and draws the picture it drew before.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -26,13 +26,13 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
     ///   opacity group.
     ///
     /// Steps:
-    /// - Read the frame and the number of compiles. Make the next checked call fail as on a lost device, and draw the frame. Read the
+    /// - Read the frame. Make the next checked call fail as on a lost device, and draw the frame. Read the
     ///   frame back. Advance the clock by 349 ms, then by 1 ms. Draw the frame and read it back.
     ///
     /// Expected:
     /// - The draw throws nothing, and the renderer and the device are lost; the read while lost throws
     ///   <see cref="InvalidOperationException"/>. The renderer was told lost once. At 349 ms it is still lost; at 350 ms it was made
-    ///   again once and told so once. The frame after equals the frame before, and the number of compiles did not change.
+    ///   again once and told so once. The frame after equals the frame before.
     /// </remarks>
     [Fact]
     public void LossInAFrame_DropsIt_AndTheRendererIsMadeAgainWithTheSamePicture() =>
@@ -45,8 +45,7 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
             device.RendererLost = _ => lost++;
             device.RendererRecreated = _ => recreated++;
             using D3D11Renderer renderer = device.CreateRenderer(0, 64, 48, composed: false);
-            Color[] before = DrawAndRead(device, renderer, Red);
-            int compiles = ShaderCompiler.Compiles;
+            Color[] before = DrawAndRead(renderer, Red);
 
             DeviceLossFaults.FailNextCall();
             renderer.Draw(Frame(Red), Clear);
@@ -59,8 +58,7 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
 
             Assert.False(renderer.IsLost);
             Assert.Equal((1, 1, 1), (lost, recreated, device.Recoveries));
-            Assert.Equal(before, DrawAndRead(device, renderer, Red));
-            Assert.Equal(compiles, ShaderCompiler.Compiles);
+            Assert.Equal(before, DrawAndRead(renderer, Red));
         });
 
     /// <summary>
@@ -87,8 +85,8 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
             using var device = new D3D11SharedDevice(useWarp: true, time);
             using D3D11Renderer first = device.CreateRenderer(0, 64, 48, composed: false);
             using D3D11Renderer second = device.CreateRenderer(0, 48, 32, composed: false);
-            Color[] firstBefore = DrawAndRead(device, first, Red);
-            _ = DrawAndRead(device, second, Blue);
+            Color[] firstBefore = DrawAndRead(first, Red);
+            _ = DrawAndRead(second, Blue);
 
             DeviceLossFaults.FailNextCall();
             first.Draw(Frame(Red), Clear);
@@ -102,9 +100,9 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
             Assert.Equal((40, 40), (second.Width, second.Height));
             using var alone = D3D11Renderer.CreateOffscreen(40, 40);
             alone.Draw(Frame(Blue), Clear);
-            Assert.Equal(firstBefore, DrawAndRead(device, first, Red));
-            Assert.Equal(alone.CaptureFrame(), DrawAndRead(device, second, Blue));
-            Assert.Equal(alone.CaptureFrame(), DrawAndRead(device, third, Blue));
+            Assert.Equal(firstBefore, DrawAndRead(first, Red));
+            Assert.Equal(alone.CaptureFrame(), DrawAndRead(second, Blue));
+            Assert.Equal(alone.CaptureFrame(), DrawAndRead(third, Blue));
         });
 
     /// <summary>
@@ -425,7 +423,7 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
             using var device = new D3D11SharedDevice(useWarp: false, new TestTime()) { CreateHardware = static _ => null };
             using D3D11Renderer renderer = device.CreateRenderer(0, 64, 48, composed: false);
             Assert.True(renderer.IsWarp);
-            Color[] before = DrawAndRead(device, renderer, Red);
+            Color[] before = DrawAndRead(renderer, Red);
             HANDLE adapters = device.AdaptersChangedEvent;
             Assert.NotEqual(HANDLE.NULL, adapters);
             device.AdaptersChanged();
@@ -440,7 +438,7 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
             Assert.False(renderer.IsLost);
             Assert.Equal(1, device.ReturnsToHardware);
             Assert.Equal(HANDLE.NULL, device.AdaptersChangedEvent);
-            Assert.Equal(before, DrawAndRead(device, renderer, Red));
+            Assert.Equal(before, DrawAndRead(renderer, Red));
             using var asked = new D3D11SharedDevice(useWarp: true, new TestTime());
             using D3D11Renderer onWarp = asked.CreateRenderer(0, 64, 48, composed: false);
             Assert.Equal(HANDLE.NULL, asked.AdaptersChangedEvent);
@@ -467,12 +465,57 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
             using var device = new D3D11SharedDevice(useWarp: true, new TestTime());
             using D3D11Renderer renderer = device.CreateRenderer(0, 64, 48, composed: false);
             DisplayList list = Frame(Red);
-            _ = DrawAndRead(device, renderer, Red);
+            _ = DrawAndRead(renderer, Red);
             PerformanceAssert.DoesNotAllocate(100, _ =>
             {
                 renderer.Draw(list, Clear);
                 renderer.Present();
             });
+        });
+
+    /// <summary>
+    /// The GPU's times go on over a loss with the number of their draw, the dropped one counted too, and a renderer made again after
+    /// the measuring stopped does not start it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen renderer of the shared device on WARP, with a test clock, that measures and drew two frames.
+    ///
+    /// Steps:
+    /// - Lose the device in the third frame, and draw a fourth while it is lost. Advance the clock by 350 ms. Draw a fifth, read it
+    ///   back, and wait for its time. Stop measuring, lose the device in a frame, and advance the clock by 350 ms.
+    ///
+    /// Expected:
+    /// - The first time after the loss is that of draw 4, from 0. After the stop, the renderer made again measures nothing.
+    /// </remarks>
+    [Fact]
+    public void MeasureGpu_GoesOnOverALoss_UntilItIsStopped() =>
+        ui.Invoke(() =>
+        {
+            var time = new TestTime();
+            using var device = new D3D11SharedDevice(useWarp: true, time);
+            using D3D11Renderer renderer = device.CreateRenderer(0, 64, 48, composed: false);
+            IRenderTarget target = renderer;
+            target.MeasureGpu(true);
+            _ = DrawAndRead(renderer, Red);
+            _ = DrawAndRead(renderer, Red);
+
+            Lose(renderer, DXGI.DXGI_ERROR_DEVICE_HUNG);
+            renderer.Draw(Frame(Red), Clear);
+            time.Advance(TimeSpan.FromMilliseconds(350));
+            Assert.False(renderer.IsLost);
+            _ = DrawAndRead(renderer, Red);
+            int draw = -1;
+            Assert.True(SpinWait.SpinUntil(() => target.TryReadGpu(out draw, out _), TimeSpan.FromSeconds(10)));
+
+            Assert.Equal(4, draw);
+
+            target.MeasureGpu(false);
+            Lose(renderer, DXGI.DXGI_ERROR_DEVICE_HUNG);
+            time.Advance(TimeSpan.FromMilliseconds(350));
+
+            Assert.False(renderer.IsLost);
+            Assert.False(renderer.MeasuresFrames);
         });
 
     private static void Lose(D3D11Renderer renderer, int reason)
@@ -482,10 +525,8 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
         Assert.True(renderer.IsLost);
     }
 
-    // Draws the frame once the device's stated shaders are made, so that the commands in a state are drawn as on every later frame.
-    private static Color[] DrawAndRead(D3D11SharedDevice device, D3D11Renderer renderer, Color color)
+    private static Color[] DrawAndRead(D3D11Renderer renderer, Color color)
     {
-        device.Resources!.Stated?.Wait();
         renderer.Draw(Frame(color), Clear);
         return renderer.CaptureFrame();
     }
