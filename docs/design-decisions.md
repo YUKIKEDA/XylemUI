@@ -897,6 +897,19 @@ Rejected:
 
 ---
 
+## アプリから使うクリップボード（行 PL4）
+
+Decision（[Issue #2090 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2090#issuecomment-8096779318) と [PR #2113 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034) でオーナーが決定。設計書 §6.0「アプリから使うクリップボード」）:
+  `IClipboardBackend` を `IClipboard` に改め、鍵 `Clipboard.Current` でアプリに渡す。画像は `SetImage(image, text, html)` と `ClipboardImage.FromPixels` で書き、コピーした時にすぐ書く。
+
+Why:
+  WinUI・Avalonia・Flutter・GPUI のどれにも、アプリから文字を書く口がある。画像は WinUI・Avalonia・GPUI にある。形を `Launcher.Current` にそろえると、テストが木の一部に偽物を置ける。
+
+Rejected:
+  - 名前を `IClipboardBackend` のままにする。アプリの作り手が使う型の名前として、内部の裏側に見える
+  - `SetImage` が `ImageSource` を受ける。`ImageSource` はファイルや埋め込みのリソースも指すので、`SetImage` が UI スレッドでファイルを読むことになる。自分で描いた画素も渡せない
+  - 貼られた時に初めて画像を作る（Avalonia の形、`ClipboardImpl.cs` 71 行目と `OleDataObjectHelper.cs` 370〜451 行目）。Windows では、`WM_RENDERFORMAT` の時に UI スレッドで作ることになり、貼る側のアプリも待つ。アプリが終わる時は、残りの形を全部作ってから終わる。形はどれも元の画素から作れるので、先に書く費用は、その分のメモリと時間だけである
+
 ## 開発者向け API
 
 Decision:
@@ -5528,6 +5541,13 @@ Rejected:
   - 1 マスの初めの値を 60 分にする（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085804002)）。Syncfusion の初めの値である（`settings/time_slot_view_settings.dart` 65 行目）。30 分の予定を、押すだけでは作れない
   - 短い予定を、実際の長さの高さで描く（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085804374)）。Syncfusion の初めの形である。5 分の予定が高さ 4 になり、題名が読めず、押せない
   - ドラッグ、開く、消すための関数の名前に On を付ける（2026-12-26 に却下、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086171294)、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086171712)）。`Change`・`CanChange`・`Delete`・`OpenEditor` にする。FullCalendar の同じ働きの名前も、`eventAllow` や `eventRemove` で、On が付かない（`options.ts` 876・2290 行目）
+  - 日をまたいでなぞった時に、最初の日だけを選ぶ（2026-12-26 に却下、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086172071)）。日をまたぐ予定を、なぞって作れない
+  - 動かせない予定（`ReadOnly`）の 2 回押しと Enter で、何もしない（同じ日に却下、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086172492)）。予定の中身を見る画面を、アプリが出せない
+  - なぞりが終日の段と時間の格子の境を越えた時に、1 つの範囲につなぐ（同じ日に却下、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086296156)）。FullCalendar の形である（`interactions/DateSelecting.ts` 131〜180 行目）
+  - なぞっている範囲に時刻を書かない（同じ日に却下、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086296511)）。FullCalendar の初めの形である（`timegrid/components/TimeGridCol.tsx` 67〜72 行目）
+  - 離した後も範囲の色を残す（同じ日に却下、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086296837)）。FullCalendar は、次にほかの所を押すまで残す（`interactions/UnselectAuto.ts` 46〜62 行目）
+  - Shift と矢印が見えている日の端まで来たら、次の週へ進む（同じ日に却下、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086329363)）
+  - 予定を Delete で消した後、フォーカスを消した時刻のマスへ移す（同じ日に却下、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086329711)）。続けて次の予定へ動くのに、もう 1 度 Tab が要る
   - ドラッグの間、元の場所の予定を隠す（同じ日に却下、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086295861)）。FullCalendar の形である（`timegrid/components/TimeGridCol.tsx` 245〜257 行目）。どこから動かしているかが見えなくなる
   - ドラッグで端として働く幅を 50 にする（同じ日に却下、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086328594)）。FullCalendar の自動スクロールの幅である（`dnd/AutoScroller.ts` 27 行目）
   - 時刻のある予定を終日の段へ上げた時に、日数を保つ（同じ日に却下、[PR #1965](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086328986)）。FullCalendar では、`allDayMaintainDuration` を選んだ時の形である
@@ -5738,6 +5758,18 @@ Rejected:
   - 100 ms。GPU が 1 フレームに 100 ms 以上かかるアプリでは、毎フレーム上限に当たり、UI スレッドが Present で止まる。待つ形の効き目がほぼ無くなる
   - 2 秒。Windows の TDR の既定（2 秒）と同じ長さで、その前にデバイスの喪失の方が先に知らされるので、上限がほぼ働かない。イベントが鳴らない不具合の時は、画面が最大 2 秒止まって見える
   - `RequestPresent` を、既定の実装の無い、必ず書くメンバーにする。今ある `IFrameScheduler` の実装が、すべて書き直しになる
+
+## 開いているファイルのダイアログと、持ち主の窓が閉じる時（行 D6・行 MW1、Issue #1630）
+
+Decision（[2026-12-26 にオーナーが推奨の案を選んで決定](https://github.com/YUKIKEDA/XylemUI/pull/1943#issuecomment-8085998620)。設計書 §6.0.3「持ち主の窓が閉じる時」）:
+  アプリのコードなどが窓を閉じる時、その窓の上に開いているファイルのダイアログも一緒に閉じる。アプリには、利用者が取り消した時と同じ値（null か空の一覧）を返す。
+
+Reason:
+  閉じた窓の問いは、答えても使う所が無い。GPUI も、窓が無くなる時にダイアログを取り消し、窓を隠し、ダイアログが終わってから壊す（zed v1.25.3 の `crates/gpui_windows/src/window.rs` 611〜631 行目）。
+
+Rejected:
+  - ダイアログを残し、利用者が答えるまで待つ。窓は隠れ、ダイアログだけが画面に残る。アプリの終了も、答えるまで延びる
+  - ダイアログが開いている間は、窓を閉じない。`Window` の Signal に false を書いた時に、Signal と画面が食い違う
 
 ## 2 軸の仮想化の残り（行 V2D、Issue #2021）
 

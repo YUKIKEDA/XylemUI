@@ -337,6 +337,19 @@ internal sealed class CellsHost
         }
     }
 
+    // Adds the columns made before a limit: the frozen ones, then the range's from its start.
+    private void AddUpTo(ref int count, ref int column, int limit, int frozen, int start, int end)
+    {
+        while ((column < frozen || column < end) && column < limit)
+        {
+            Add(ref count, column++);
+            if (column == frozen && column < start)
+            {
+                column = start;
+            }
+        }
+    }
+
     private void Add(ref int count, int column)
     {
         if (count == _nextColumns.Length)

@@ -13,12 +13,13 @@ namespace XylemUI.E2E;
 // none is given), spread over its days and half hours, in the "en" locale, in a window of 960 x 640 with text and no GPU; first the
 // schedule of the Primitives without a look, then the Fluent one under a light theme. Timed are the frame that makes the schedule
 // (it is shown and hidden), the frame that shows the week after and before, each with as many appointments, the frame of a wheel
-// of 48 over the hours, and the frames of a drag of an appointment (row SC4): of a move to another slot, whose input makes the
-// appointment the app is asked about, and of a move within one. Each is timed in four stages, as the scene calendar does: the input, the materialization and the layout
-// pass, the accessibility tree's update (with --a11y-tree, the tree alone, handed to no adapter), and the rest of the frame, with
-// the most bytes each stage allocates. Of the longest frame, its number, its stages, the collections during it, and the cycles its
-// thread ran are written beside the median frame's cycles: a frame that was only kept waiting has no more cycles. A step that asked for no
-// appointments, or did not move the hours, throws.
+// of 48 over the hours, and the frames of two drags (row SC4): of an appointment, a move to another slot, whose input makes the
+// appointment the app is asked about, and a move within one; and over free time, a move that stretches the range by a slot or takes
+// it back. Each is timed in four stages, as the scene calendar does: the input, the materialization and the layout pass, the
+// accessibility tree's update (with --a11y-tree, the tree alone, handed to no adapter), and the rest of the frame, with the most
+// bytes each stage allocates. Of the longest frame, its number, its stages, the collections during it, and the cycles its thread
+// ran are written beside the median frame's cycles: a frame that was only kept waiting has no more cycles. A step that asked for
+// no appointments, or did not move the hours, throws.
 internal static class ScheduleCost
 {
     private static readonly DateOnly Sunday = new(2000, 1, 2);
@@ -35,6 +36,7 @@ internal static class ScheduleCost
             scene.MeasureWeek(report, name + "week_");
             scene.MeasureWheel(report, name + "wheel_");
             scene.MeasureDrag(report, name + "drag_");
+            scene.MeasureTrace(report, name + "trace_");
         }
 
         return 0;
@@ -68,18 +70,20 @@ internal static class ScheduleCost
         private readonly WindowFrames _frames;
         private readonly WindowInput _input;
         private readonly ScopeHandle _scope;
+        private readonly NodeHandle _root;
         private readonly bool _a11y;
         private readonly int _appointments;
         private readonly Signal<bool> _shown = Signal.Create(true);
         private readonly Signal<DateOnly> _date = Signal.Create(Sunday);
         private int _made;
         private int _asked;
+        private AppointmentDraft? _draft;
 
         public ScheduleScene(bool fluent, bool a11y, int appointments)
         {
             (_a11y, _appointments) = (a11y, appointments);
             _tree = new UiTree(new TextContext(_fonts));
-            NodeHandle root = _tree.CreateNode(new LayoutStyle());
+            NodeHandle root = _root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             var options = new ScheduleOptions<int>
@@ -91,6 +95,7 @@ internal static class ScheduleCost
                     _asked++;
                     return true;
                 },
+                OpenEditor = request => _draft = request.Draft,
             };
             UiTree.Current = _tree;
             try
@@ -142,6 +147,7 @@ internal static class ScheduleCost
                 Require(_made >= made + _appointments, "The other week was not made.");
                 return stage;
             });
+            Require(TitlesShown(Sunday.AddDays(week).Day) == _appointments, "The other week's titles do not show.");
         }
 
         // The frame of a wheel over the hours, down and back.
@@ -192,6 +198,31 @@ internal static class ScheduleCost
             _frames.RunFrame();
         }
 
+        // The frames of a drag over the last hour of a day, which no appointment covers: from its second slot to its first and back.
+        public void MeasureTrace(Report report, string prefix)
+        {
+            for (int i = 0; i < 40; i++)
+            {
+                _input.Handle(Wheel(480));
+                _frames.RunFrame();
+            }
+
+            _input.Handle(Mouse(PointerInputKind.Move, 500, 628));
+            _input.Handle(Mouse(PointerInputKind.Down, 500, 628));
+            _input.Handle(Mouse(PointerInputKind.Move, 500, 604));
+            _frames.RunFrame();
+            int slot = 1;
+            Measure(report, prefix, samples: 501, sample =>
+            {
+                slot = 1 - slot;
+                return Time(() => _input.Handle(Mouse(PointerInputKind.Move, 500, 628 - (slot * 24))));
+            });
+            _input.Handle(Mouse(PointerInputKind.Up, 500, 628 - (slot * 24)));
+            _frames.RunFrame();
+            TimeSpan traced = _draft is { } draft ? draft.End - draft.Start : TimeSpan.Zero;
+            Require(traced == TimeSpan.FromMinutes(30 * (slot + 1)), $"The drag over free time gave {traced}.");
+        }
+
         public void Dispose()
         {
             Scope.Dispose(_scope);
@@ -223,7 +254,7 @@ internal static class ScheduleCost
             }
         }
 
-        // The appointments of the week asked for: other keys for each week, so that none of the other week's boxes stays.
+        // The appointments of the week asked for: other keys and titles for each week, so that no appointment and no title stays.
         private Appointment<int>[] Week(DateRange range)
         {
             _made += _appointments;
@@ -232,10 +263,32 @@ internal static class ScheduleCost
             for (int i = 0; i < week.Length; i++)
             {
                 DateTime start = first.AddDays(i % 7).AddMinutes(((i / 7) % 45) * 30);
-                week[i] = new Appointment<int>((range.Start.DayNumber * 10_000) + i, $"Appointment {i}", start, start.AddHours(1));
+                week[i] = new Appointment<int>((range.Start.DayNumber * 10_000) + i, $"Appointment {i + range.Start.Day}", start, start.AddHours(1));
             }
 
             return week;
+        }
+
+        // How many appointments of the week that starts on a day of the month have their title laid out in a text.
+        private int TitlesShown(int day)
+        {
+            var wanted = Enumerable.Range(day, _appointments).Select(static i => $"Appointment {i}").ToHashSet();
+            var open = new Stack<NodeHandle>([_root]);
+            while (open.TryPop(out NodeHandle node))
+            {
+                ref UiNode at = ref _tree.Nodes.GetRef(node);
+                if (at.Text is { } leaf && LayoutEngine.IsShaped(leaf))
+                {
+                    _ = wanted.Remove(leaf.Text.ToString());
+                }
+
+                for (NodeHandle child = at.FirstChild; !child.IsNone; child = _tree.Nodes.GetRef(child).NextSibling)
+                {
+                    open.Push(child);
+                }
+            }
+
+            return _appointments - wanted.Count;
         }
 
         // The box that scrolls the hours: the nearest one that scrolls around a stop of Tab.

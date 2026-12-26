@@ -131,6 +131,9 @@
 //   virtual-auto-length        no window: a list of 10,000 rows in a box whose length its rows give, up to a MaxHeight of 300,
 //                              with an estimate right, too small, and too large: the first frame, a frame after a resize, its
 //                              bytes, and the rows made (Issue #1188's item 5a, VirtualAutoLengthCost.cs)
+//   chatlist                   no window: lists of 10,000 and 100,000 rows that keep to their end, against ones that do not: the first
+//                              frame, an item added at the end, and the last row growing, with their bytes (row CT1a,
+//                              ChatListCost.cs)
 //   layout-roots [leaves]      no window: a root column of text leaves (10,000 by default) whose size the root sets, set to another
 //                              value and back: the setter's time and the layout pass after it (Issue #1558, LayoutRootsCost.cs)
 //   item-sets                  no window: a list of 10,000 rows that scrolls a row and a page a frame, and 1,000 boxes added
@@ -332,6 +335,10 @@
 //   date-format [--calls N]    no window: the same two ways and figures for en's and ja's yMd and yMMMMEEEEd with a DateOnly, jm
 //                              12-hour and 24-hour with a TimeOnly, jmz with a DateTimeOffset at +9 h, and yMd joined with jm
 //                              with a DateTime (row LC2, DateFormatCost.cs)
+//   recurrence [--calls N]     no window: the dates of 500 recurrence rules in one week and six, started 1 year and 20 years before,
+//                              with no end and with a count, and one endless daily rule over a month, started up to 2,000 years
+//                              before; per case the µs of a pass (median, min, max of 15 batches of N passes), its bytes, and its
+//                              dates (row SC7, RecurrenceCost.cs)
 //   messages-switch            no window and no GPU, the frames of a tree of 800 x 600: the frame that switches 1,000 text leaves of a stand-in
 //                              message dictionary from en to ja and back, its bytes, and frames with no change (row LC3,
 //                              design §4.11 "決める前に測ること" 1, MessagesCost.cs); --same-text: each leaf reads its message
@@ -571,6 +578,7 @@ return SceneErrors.Finish(
         "cascader-fit" => CascaderFitCost.Run(),
         "flipview" => FlipViewCost.Run(),
         "virtual-auto-length" => VirtualAutoLengthCost.Run(),
+        "chatlist" => ChatListCost.Run(),
         "layout-roots" => LayoutRootsCost.Run(Number(1, 10_000)),
         "item-sets" => ItemSetsCost.Run(),
         "swipe" => SwipeCost.Run(),
@@ -686,6 +694,7 @@ return SceneErrors.Finish(
         "record-text" => RecordTextScene.Run(),
         "number-format" => NumberFormatCost.Run(Option("--calls", 200_000)),
         "date-format" => DateFormatCost.Run(Option("--calls", 200_000)),
+        "recurrence" => RecurrenceCost.Run(Option("--calls", 20)),
         "messages-switch" => MessagesCost.Switch(
             sameText: args.Contains("--same-text"),
             reader: Array.IndexOf(args, "--reader") is int readerAt and >= 0 && readerAt + 1 < args.Length ? args[readerAt + 1] : "switch"
