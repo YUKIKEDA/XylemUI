@@ -58,6 +58,13 @@ internal sealed class ScreenApp : IAsyncDisposable
         return window;
     }
 
+    // XylemApp's host tells the tools of a window however it opened; the headless one tells nobody.
+    public void Tell(HeadlessWindow window)
+    {
+        Host.WindowOpened(window.Core);
+        window.Core.Closed += (_, _) => Host.WindowClosed(window.Core);
+    }
+
     // Presses the key in the app's first window, and runs what it leads to.
     public void Toggle()
     {
@@ -89,12 +96,6 @@ internal sealed class ScreenApp : IAsyncDisposable
         {
             Directory.Delete(Folder, recursive: true);
         }
-    }
-
-    private void Tell(HeadlessWindow window)
-    {
-        Host.WindowOpened(window.Core);
-        window.Core.Closed += (_, _) => Host.WindowClosed(window.Core);
     }
 
     private void Add(IReadOnlyList<PartRow> parts, int level, List<string> rows)

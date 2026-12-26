@@ -59,6 +59,53 @@ public sealed class DevToolsServerTests
     }
 
     /// <summary>
+    /// A window that another one owns has a number of its own: a command answers from the window it names, and from the app's window when
+    /// it names none; one that closed is not found.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app's window with a box "main", which owns an open window with a box "owned".
+    ///
+    /// Steps:
+    /// - Read the greeting; ask for the tree of window 2, of none, and for "owned" in window 1; close the owned window, and ask window 2.
+    ///
+    /// Expected:
+    /// - Windows 1 and 2. Window 2 has "owned" only, the tree of none is window 1's with "main" only, and "owned" is not in window 1.
+    ///   After it closed, window 2 is not found.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OwnedWindow_IsAWindowOfItsOwn()
+    {
+        var open = Signal.Create(true);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(Box().TestId("main"), Window(open, () => Box().TestId("owned"), new OwnedWindowOptions("Owned")))
+        );
+        _ = app.PumpAndSettle();
+        Assert.Same(app.Windows[0], app.Windows[1].Owner);
+        using var tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        JsonElement greeting = await client.ReadAsync();
+        Assert.Equal([1, 2], greeting.GetProperty("windows").EnumerateArray().Select(window => window.GetProperty("id").GetInt32()));
+
+        JsonElement owned = await client.AskAsync("""{"id":1,"command":"tree","window":2}""");
+        JsonElement first = await client.AskAsync("""{"id":2,"command":"tree"}""");
+        JsonElement elsewhere = await client.AskAsync("""{"id":3,"command":"find","window":1,"key":"owned"}""");
+        Assert.Equal(2, owned.GetProperty("result").GetProperty("window").GetInt32());
+        Assert.Equal(["owned"], TestIds(owned));
+        Assert.Equal(1, first.GetProperty("result").GetProperty("window").GetInt32());
+        Assert.Equal(["main"], TestIds(first));
+        Assert.True(elsewhere.TryGetProperty("error", out _));
+
+        open.Set(false);
+        _ = app.PumpAndSettle();
+        JsonElement closed = await client.AskAsync("""{"id":4,"command":"tree","window":2}""");
+        Assert.True(closed.TryGetProperty("error", out _));
+
+        static string[] TestIds(JsonElement reply) => [.. NodesOf(reply).Select(TestIdOf).OfType<string>()];
+    }
+
+    /// <summary>
     /// The command tree lists the nodes in preorder, each with its number, its parent, its box in the window, its test ID, and its role
     /// and name.
     /// </summary>

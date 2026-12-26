@@ -135,6 +135,55 @@ public sealed class ToolTreeTests
     }
 
     /// <summary>
+    /// A window that another one owns is in the tree beside its owner, with its own parts, also when it is modal, and leaves it when it
+    /// closes; the tools' window stays open and is owned by none.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app with the tools' window open, whose column declares a modal window with a box "inside".
+    ///
+    /// Steps:
+    /// - Open the owned window and all the rows; choose the part "inside" by a search in the tools' window; close the owned window.
+    ///
+    /// Expected:
+    /// - The rows of both windows, "inside" under the owned one only; it is the part chosen; then the app's window alone.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OwnedWindow_IsBesideItsOwner_WithItsOwnParts()
+    {
+        var open = Signal.Create(false);
+        await using ScreenApp app = await ScreenApp.StartAsync(() =>
+            Column(
+                Box().TestId("main"),
+                Window(open, () => Box().TestId("inside"), new OwnedWindowOptions("Owned") { IsModal = true })
+            )
+        );
+        app.Toggle();
+        open.Set(true);
+        _ = app.App.PumpAndSettle();
+        app.Tell(app.App.Windows[1]);
+        _ = app.App.PumpAndSettle();
+        OpenAll(app);
+
+        string[] rows = app.Rows();
+        int owned = Array.IndexOf(rows, "Window \"Owned\"");
+        Assert.Equal("Window \"XylemUI\"", rows[0]);
+        Assert.Contains(rows[..owned], row => row.EndsWith("Box #main", StringComparison.Ordinal));
+        Assert.DoesNotContain(rows[..owned], row => row.Contains("#inside", StringComparison.Ordinal));
+        Assert.Equal("  Box #inside", rows[owned + 1]);
+        Assert.Null(app.Window.Owner);
+
+        Search(app, "inside");
+        Assert.Contains("1 of 1, Box #inside", app.Window.Announcements.Select(static said => said.Message));
+
+        open.Set(false);
+        _ = app.App.PumpAndSettle();
+        Assert.Equal(["Window \"XylemUI\""], app.Rows().Where(row => row[0] != ' '));
+        Assert.Single(app.App.ToolWindows);
+    }
+
+    /// <summary>
     /// The window reads the app at most five times a second while it changes, and not at all while it does not.
     /// </summary>
     /// <remarks>

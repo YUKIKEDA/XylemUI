@@ -72,6 +72,60 @@ public sealed class DevToolsWindowTests(UiThreadFixture ui)
             Assert.Equal(["started", "ended"], host.Log);
         });
 
+    /// <summary>
+    /// The tools are told of a window that another one owns, as of any window, and that it closed before its owner.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Tools that record what they are told; an app whose window declares an open window that it owns. The message loop's iteration
+    ///   hook closes the app's window once the owned one opened, and quits 5 s after its first iteration.
+    ///
+    /// Steps:
+    /// - Run the app.
+    ///
+    /// Expected:
+    /// - "started", "opened", "opened owned", "closed owned", "closed", "ended".
+    /// </remarks>
+    [Fact]
+    public void Run_TellsTheToolsOfAnOwnedWindow() =>
+        ui.Invoke(() =>
+        {
+            LoopWatchdog? watchdog = null;
+            var host = new RecordingHost();
+            IDevToolsHost? before = DevToolsSupport.Host;
+            DevToolsSupport.Host = host;
+            try
+            {
+                Win32MessageLoop.IterationHook = () =>
+                {
+                    watchdog ??= new LoopWatchdog();
+                    if (watchdog.Expired)
+                    {
+                        Win32MessageLoop.Quit(1);
+                        return;
+                    }
+
+                    if (host.Core is { Owned: not null })
+                    {
+                        XylemApp.Windows[0].Close();
+                    }
+                };
+                _ = XylemApp.Run(
+                    () => Column(Window(Signal.Create(true), Box, new OwnedWindowOptions("Developer tools test, owned"))),
+                    new WindowOptions("Developer tools test", 100, 80)
+                );
+            }
+            finally
+            {
+                Win32MessageLoop.IterationHook = null;
+                DevToolsSupport.Host = before;
+                watchdog?.Dispose();
+            }
+
+            Assert.False(watchdog!.Expired);
+            Assert.Equal(["started", "opened", "opened owned", "closed owned", "closed", "ended"], host.Log);
+        });
+
     private sealed class RecordingHost : IDevToolsHost
     {
         public List<string> Log { get; } = [];
@@ -83,13 +137,13 @@ public sealed class DevToolsWindowTests(UiThreadFixture ui)
         public void WindowOpened(WindowCore core)
         {
             Core = core;
-            Log.Add("opened");
+            Log.Add(core.Owned is null ? "opened" : "opened owned");
         }
 
         public void WindowClosed(WindowCore core)
         {
             Core = null;
-            Log.Add("closed");
+            Log.Add(core.Owned is null ? "closed" : "closed owned");
         }
 
         public bool TakesKey(UiTree tree, in KeyInput input) => false;
