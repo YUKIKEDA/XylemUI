@@ -42,6 +42,23 @@ public sealed record AutoCompleteOptions<T>
     public bool DropDownButton { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether the list selects its first candidate when it opens and when it filters again
+    /// (<see cref="CandidateListOptions{T}.SelectsFirst"/>); <see langword="true"/> by default. With <see langword="false"/>, no
+    /// candidate is selected until an arrow key moves, and Enter with none selected closes the list and sends the text the user
+    /// typed to <see cref="OnSubmit"/>. A list the open button opens with every candidate follows it too.
+    /// </summary>
+    public bool SelectsFirst { get; init; } = true;
+
+    /// <summary>
+    /// Gets what runs with the field's text when Enter sends it (design §13.1, "文字の入力の組", "先頭を選ばない AutoComplete と、打った文字の
+    /// 確定"; <see cref="TextFieldOptions.OnSubmit"/>): Enter while the list is closed, while it is hidden with no candidate, while it
+    /// selects none, and while it shows "No results found" or the loading row, which closes it first. Enter that chooses a candidate
+    /// does not run it. <see langword="null"/>, the default, lets Enter go on to the field's ancestors, as a closed field's Enter
+    /// does, and leaves a list that shows a row in place of the candidates open.
+    /// </summary>
+    public Action<string>? OnSubmit { get; init; }
+
+    /// <summary>
     /// Gets where the list is placed against the field; <see cref="PopupPlacement.Below"/> by default, which goes above when it does
     /// not fit below.
     /// </summary>
