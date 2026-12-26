@@ -244,27 +244,7 @@ public static partial class Primitive
                 _tree.SetTextLineLimits(_leaf, options.MinLines, options.MaxLines ?? 0);
             }
 
-            _ = Effect.Create(() =>
-            {
-                // While text is being composed, a write of the value the signal has already ends the composition too
-                // (Signal.TellsEqualWrites, set by SetComposition), as any write does.
-                string value = text.Get();
-                if (!_writing && text.Version != _ownVersion && (_composition is not null || value != _editor.Text))
-                {
-                    // An app's write is no user's edit: a candidate list does not open on it (design §13.1, "The candidate list").
-                    _appWrite = true;
-                    try
-                    {
-                        CommitComposition();
-                        _editor.Reset(value);
-                        Changed(selectionOnly: false);
-                    }
-                    finally
-                    {
-                        _appWrite = false;
-                    }
-                }
-            });
+            _ = Effect.Create(() => TakeWrite(text.Get()));
             if (options.Editing is { } kept)
             {
                 // After the field took its first text, whose reset would take away the ranges a field before it left.
@@ -827,11 +807,17 @@ public static partial class Primitive
                 return;
             }
 
+            // A change of the selection alone writes no text: the signal may hold an app's write the field has not taken yet, which
+            // the field's text would put back.
             _writing = true;
             try
             {
-                text.Set(_editor.Text);
-                _ownVersion = text.Version;
+                if (!selectionOnly)
+                {
+                    text.Set(_editor.Text);
+                    _ownVersion = text.Version;
+                }
+
                 options.Selection?.Set(_editor.Selection);
             }
             finally
@@ -998,12 +984,38 @@ public static partial class Primitive
             return Color.FromRgb(0x000000);
         }
 
+        // Takes the text an app wrote to the signal into the field.
+        private void TakeWrite(string value)
+        {
+            // While text is being composed, a write of the value the signal has already ends the composition too
+            // (Signal.TellsEqualWrites, set by SetComposition), as any write does.
+            if (!_writing && text.Version != _ownVersion && (_composition is not null || value != _editor.Text))
+            {
+                // An app's write is no user's edit: a candidate list does not open on it (design §13.1, "The candidate list").
+                _appWrite = true;
+                try
+                {
+                    CommitComposition();
+                    _editor.Reset(value);
+                    Changed(selectionOnly: false);
+                }
+                finally
+                {
+                    _appWrite = false;
+                }
+            }
+        }
+
         private void FocusIn(in FocusEvent e)
         {
             if (e.TargetNode != _field)
             {
                 return;
             }
+
+            // A write made as the focus moved (in the batch that focuses the field, or by the field the focus left) has not reached
+            // the reaction that takes it: it is taken before the selection is made, which the reset for the new text would undo.
+            TakeWrite(text.Peek());
 
             // A field of one line selects all when it takes the focus (Flutter's selectAllOnFocus on the desktop); a press then puts
             // the caret where it is. The focus its own context menu gives back keeps the selection the menu's command works on,

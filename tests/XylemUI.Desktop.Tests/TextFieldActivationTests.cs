@@ -212,6 +212,40 @@ public sealed class TextFieldActivationTests
         };
     }
 
+    /// <summary>
+    /// Text the field the focus leaves writes to the next field's signal, as the focus moves, is taken and selected when the next
+    /// field takes the focus, so that typing replaces it (design §4.9: a field of one line selects all when it takes the focus).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two fields of one line, "first" and "second"; the first writes "written" to the second's signal when it loses the focus.
+    ///
+    /// Steps:
+    /// - Tab twice; read the second's signal, its text, and its selection. Type "X".
+    ///
+    /// Expected:
+    /// - "written", "written", all selected; then the signal is "X".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task WrittenAsTheFocusComes_IsKeptAndSelected()
+    {
+        var first = Signal.Create("first");
+        var second = Signal.Create("second");
+        await using Scene scene = await Scene.StartAsync(() =>
+            Column(TextField(first).On(FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => second.Set("written")), TextField(second))
+        );
+
+        scene.Press(Key.Tab);
+        scene.Press(Key.Tab);
+        (string Signal, string Field, TextSelection Selection) entered = (second.Get(), scene.Text, scene.Selection);
+        _ = scene.App.Keyboard.Type("X");
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(("written", "written", new TextSelection(0, 7)), entered);
+        Assert.Equal("X", second.Get());
+    }
+
     private sealed class Scene(HeadlessApp app) : IAsyncDisposable
     {
         public HeadlessApp App => app;
