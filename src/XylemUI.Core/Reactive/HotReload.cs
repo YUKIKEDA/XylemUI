@@ -95,20 +95,34 @@ internal static class HotReload
         // A copy: a root that closes its own window while it is made again changes the list.
         WindowCore[] open = [.. Windows];
         Remade.Clear();
+        var saved = new Dictionary<WindowCore, HotReloadPlaces.Saved>(open.Length);
         HotReloadKeys.BeginRebuild();
         try
         {
             // Each window in a batch of its own, with its tree as the current one (WindowCore.RebuildRoot).
             foreach (WindowCore window in open)
             {
+                // What is no signal is read at its place before (design §2.13, "フォーカス、キャレット、スクロール"); a window's own windows
+                // are made again within it, so theirs is read first too.
+                SavePlaces(window, saved);
                 _ = window.RebuildRoot();
             }
 
             // Laid out before the rebuild ends: a virtualized list makes its rows in the layout pass, and they take their signals
             // there (design §2.13, the table of scope keys, "VirtualFor の行").
-            foreach (WindowCore window in (WindowCore[])[.. Remade])
+            WindowCore[] remade = [.. Remade];
+            foreach (WindowCore window in remade)
             {
                 window.LayOutRebuiltRoot();
+            }
+
+            foreach (WindowCore window in remade)
+            {
+                // A window that opened during the rebuild has no place to take back, and one that closed takes none.
+                if (!window.IsClosed && saved.TryGetValue(window, out HotReloadPlaces.Saved? places))
+                {
+                    window.RestorePlaces(places);
+                }
             }
         }
         finally
@@ -116,6 +130,19 @@ internal static class HotReload
             Remade.Clear();
             HotReloadKeys.EndRebuild();
             RebuildCount++;
+        }
+    }
+
+    // Reads what a window and the windows it owns, at any depth, take back after the rebuild.
+    private static void SavePlaces(WindowCore window, Dictionary<WindowCore, HotReloadPlaces.Saved> saved)
+    {
+        saved[window] = window.SavePlaces();
+        if (window.Handle is { } handle)
+        {
+            foreach (WindowHandle owned in handle.Owns)
+            {
+                SavePlaces(owned.Core, saved);
+            }
         }
     }
 
