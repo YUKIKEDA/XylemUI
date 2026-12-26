@@ -44,7 +44,7 @@ public static partial class Fluent
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
         ScheduleStyle given = style ?? new ScheduleStyle();
         ScheduleOptions<TKey> settings = options ?? new ScheduleOptions<TKey>();
-        var look = new ScheduleLook(theme, settings.HourHeight);
+        var look = new ScheduleLook(theme, settings.HourHeight, hasOwnLook: settings.Appointment is not null);
         settings = settings with
         {
             View = settings.View ?? Signal.Create(ScheduleView.Week),
@@ -150,15 +150,24 @@ public static partial class Fluent
         // The dot of an appointment within a day of a month.
         private const float Dot = 8;
 
+        // The height from which an appointment's box has the times under the title.
+        private const float TwoLines = 36 + Space;
+
+        // The round handle at an end of an appointment that a touch selected.
+        private const float HandleSize = 12;
+
         // How much of a category's color its light ground has: enough that two categories differ, with the text's contrast kept.
         private const float LightTint = 0.16f;
         private const float DarkTint = 0.32f;
+
+        // How much of the ground under the times traced shows, of 255: 20 %.
+        private const byte RangeAlpha = 51;
 
         private readonly IReadOnlySignal<FluentTheme> _theme;
         private readonly float _hour;
         private readonly Computed<DateFormatter> _timeFormat;
 
-        public ScheduleLook(IReadOnlySignal<FluentTheme> theme, float hour)
+        public ScheduleLook(IReadOnlySignal<FluentTheme> theme, float hour, bool hasOwnLook)
         {
             (_theme, _hour) = (theme, hour);
             IReadOnlySignal<LocaleData> locale = Localization.Data.Use();
@@ -171,7 +180,9 @@ public static partial class Fluent
                 more: More,
                 popup: content => PopoverSurface(theme, content.MinWidth(160)),
                 monthDay: MonthDay,
-                weekWidth: 48
+                weekWidth: 48,
+                target: Target,
+                timesFrom: hasOwnLook ? float.PositiveInfinity : TwoLines
             );
         }
 
@@ -325,7 +336,7 @@ public static partial class Fluent
             Element face = Elements.Column(first);
             if (!look.InAllDayRow)
             {
-                Computed<bool> tall = Computed.Create(() => HoursOf(look) * _hour >= 36 + Space);
+                Computed<bool> tall = Computed.Create(() => HoursOf(look) * _hour >= TwoLines);
                 _ = ThemeLayout.Append(
                     face,
                     Elements.Show(tall, () =>
@@ -428,6 +439,20 @@ public static partial class Fluent
             return button;
         }
 
+        // The place a dragged appointment would go to: it floats over the others, and where the app refuses it, it has the frame of an
+        // error and fades.
+        private void Target(Element node, IReadOnlySignal<bool> refused) =>
+            _ = Effect.Create(() =>
+            {
+                FluentTheme t = _theme.Get();
+                bool isRefused = refused.Get();
+                float stroke = t.Sizes.StrokeWidths.StrokeWidthThick;
+                _ = node.CornerRadius(t.Radii.BorderRadiusMedium)
+                    .Shadow(t.Shadows.Shadow8.Key)
+                    .Border(isRefused ? stroke : 0, isRefused ? t.Colors.ColorPaletteRedBorder2 : t.Colors.ColorTransparentStroke)
+                    .Opacity(isRefused ? 0.6f : 1);
+            });
+
         private void Part(Element node, SchedulePart part)
         {
             if (part == SchedulePart.Body)
@@ -500,6 +525,35 @@ public static partial class Fluent
                     break;
                 case SchedulePart.Appointment:
                     _ = node.CornerRadius(theme.Radii.BorderRadiusMedium).FocusVisible(ring);
+                    break;
+                case SchedulePart.TargetTimes:
+                    _ = Set(node, theme.Typography.Caption1)
+                        .Foreground(c.ColorNeutralForeground1)
+                        .Background(c.ColorNeutralBackground1)
+                        .CornerRadius(theme.Radii.BorderRadiusMedium)
+                        .Border(stroke, c.ColorNeutralStroke1)
+                        .Padding(theme.Spacing.SpacingHorizontalXS, 0);
+                    break;
+                case SchedulePart.Handle:
+                    _ = node.Width(HandleSize)
+                        .Height(HandleSize)
+                        .CornerRadius(HandleSize / 2)
+                        .Background(c.ColorNeutralBackground1)
+                        .Border(theme.Sizes.StrokeWidths.StrokeWidthThick, c.ColorCompoundBrandStroke);
+                    break;
+                case SchedulePart.Range:
+                    // The lines of the hours and the appointments show through it, but for a high contrast, which has the frame alone.
+                    Color brand = c.ColorCompoundBrandStroke;
+                    _ = Set(node, theme.Typography.Caption1)
+                        .Foreground(c.ColorNeutralForeground1)
+                        .Background(
+                            theme.Variant == ThemeVariant.HighContrast
+                                ? c.ColorTransparentBackground
+                                : new Color(brand.R, brand.G, brand.B, RangeAlpha)
+                        )
+                        .CornerRadius(theme.Radii.BorderRadiusMedium)
+                        .Border(theme.Variant == ThemeVariant.HighContrast ? theme.Sizes.StrokeWidths.StrokeWidthThick : stroke, brand)
+                        .Padding(theme.Spacing.SpacingHorizontalXS, 1);
                     break;
                 default:
                     break;

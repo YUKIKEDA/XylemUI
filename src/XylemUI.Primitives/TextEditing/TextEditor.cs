@@ -57,6 +57,11 @@ internal sealed class TextEditor(bool multiline)
     public IReadOnlyList<TextFormatter>? Formatters { get; set; }
 
     /// <summary>
+    /// Gets or sets what runs when <see cref="MaxLength"/> dropped a part of the text an edit put in, before the edit is written.
+    /// </summary>
+    public Action? OverLimit { get; set; }
+
+    /// <summary>
     /// Gets or sets the atomic ranges the edits move, in order of their starts, none overlapping; <see langword="null"/> for a field
     /// that has none (no <see cref="TextEditing"/>).
     /// </summary>
@@ -193,8 +198,9 @@ internal sealed class TextEditor(bool multiline)
 
         if (forward)
         {
-            // From the text's start: NextBoundary starts at a boundary.
-            for (int start = 0; start < Text.Length; )
+            // From the boundary at or before the offset: NextBoundary starts at a boundary, and the words before it end before the
+            // offset, so a held Control+Right reads each word about once (Issue #2061).
+            for (int start = Words.AtOrBefore(Text, offset); start < Text.Length; )
             {
                 int end = Words.NextBoundary(Text, start);
                 if (end > offset && !IsSpaceOrPunctuation(start, end))
@@ -743,7 +749,12 @@ internal sealed class TextEditor(bool multiline)
 
         if (_limit is { } limit)
         {
+            int length = after.Text.Length;
             after = Checked(limit(in before, in after));
+            if (after.Text.Length < length)
+            {
+                OverLimit?.Invoke();
+            }
         }
 
         return after;

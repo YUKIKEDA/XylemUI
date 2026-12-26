@@ -380,6 +380,48 @@ public sealed class ScheduleTests
     }
 
     /// <summary>
+    /// Alt with Page Down and Page Up shows the days after and before in each view, from the slot and from an appointment, as the keys
+    /// without Alt do.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A day, three days, the week, and the week without its weekend, each of Monday 2000-01-03 with a, 9:00 to 10:00, on that Monday.
+    ///
+    /// Steps:
+    /// - Focus the slot and press Alt and Page Down, then Alt and Page Up. Focus a and press Alt and Page Down.
+    ///
+    /// Expected:
+    /// - The slot the view's days after the first day shown, then back on it; and on 9:00 AM the view's days after Monday the 3rd.
+    /// </remarks>
+    /// <param name="view">The view.</param>
+    /// <param name="first">The first day shown, which has the slot.</param>
+    /// <param name="firstAfter">The first of the days after.</param>
+    /// <param name="after">The day the view's days after Monday the 3rd.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("day", "Monday, January 3, 2000", "Tuesday, January 4, 2000", "Tuesday, January 4, 2000")]
+    [InlineData("three days", "Monday, January 3, 2000", "Thursday, January 6, 2000", "Thursday, January 6, 2000")]
+    [InlineData("week", "Sunday, January 2, 2000", "Sunday, January 9, 2000", "Monday, January 10, 2000")]
+    [InlineData("work week", "Monday, January 3, 2000", "Monday, January 10, 2000", "Monday, January 10, 2000")]
+    public async Task AltPageKeys_ShowTheDaysAfterAndBefore_InEachView(string view, string first, string firstAfter, string after)
+    {
+        ScheduleView shown = view switch
+        {
+            "day" => ScheduleView.Days(1),
+            "three days" => ScheduleView.Days(3),
+            "week" => ScheduleView.Week,
+            _ => ScheduleView.WorkWeek,
+        };
+        await using Scene scene = await Scene.StartAsync([At("a", 9, 10)], At(Monday) with { View = Signal.Create(shown) });
+        _ = scene.App.Focus(scene.Slot());
+
+        Assert.EndsWith(firstAfter, scene.Press(Key.PageDown, KeyModifiers.Alt), StringComparison.Ordinal);
+        Assert.EndsWith(first, scene.Press(Key.PageUp, KeyModifiers.Alt), StringComparison.Ordinal);
+        _ = scene.App.Focus(scene.Box("a"));
+        Assert.Equal($"9:00\u202fAM, {after}", scene.Press(Key.PageDown, KeyModifiers.Alt));
+    }
+
+    /// <summary>
     /// Tab stops at one appointment, the selected one or the first, and at the slot.
     /// </summary>
     /// <remarks>
@@ -838,9 +880,9 @@ public sealed class ScheduleTests
 
         public string Focused() => App.AccessibilityOf(new Element(App.Tree, App.Tree.Focus.Focused)).Name ?? string.Empty;
 
-        public string Press(Key key)
+        public string Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
         {
-            _ = App.Keyboard.Press(key);
+            _ = App.Keyboard.Press(key, modifiers);
             _ = App.PumpAndSettle();
             return Focused();
         }

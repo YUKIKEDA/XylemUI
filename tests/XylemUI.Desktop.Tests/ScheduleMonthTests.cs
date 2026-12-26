@@ -762,6 +762,137 @@ public sealed class ScheduleMonthTests
     }
 
     /// <summary>
+    /// A second press and Enter ask the app to open an appointment, a later part of its band included, or a new one of the whole day.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A trip, all day from Thursday the 6th to Monday the 10th, whose band goes on in a second week. The app has an editor.
+    ///
+    /// Steps:
+    /// - Press the trip's later part once, then twice; press Enter on the trip.
+    /// - Press the free place of the 5th once, then twice; press Enter.
+    ///
+    /// Expected:
+    /// - The trip twice, then a new appointment of the whole 5th twice. A single press opens nothing.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task EnterAndSecondPress_Open()
+    {
+        List<AppointmentRequest<string>> asked = [];
+        Appointment<string> trip = AllDay("trip", 6, 11);
+        await using Scene scene = await Scene.StartAsync([trip], 720, Month() with { OpenEditor = asked.Add });
+        int top = (int)scene.Top();
+
+        PressTwice(scene, 50, top + 240 + 34, asked);
+        _ = scene.App.Focus(scene.Item("trip"));
+        _ = scene.Press(Key.Enter);
+        PressTwice(scene, 350, top + 120 + 80, asked);
+        _ = scene.Press(Key.Enter);
+
+        var existing = new AppointmentRequest<string>(trip, new AppointmentDraft("trip", trip.Start, trip.End, true, null));
+        Appointment<string> day = AllDay(string.Empty, 5, 6);
+        var created = new AppointmentRequest<string>(null, new AppointmentDraft(string.Empty, day.Start, day.End, true, null));
+        Assert.Equal([existing, existing, created, created], asked);
+    }
+
+    /// <summary>
+    /// Delete asks the app to delete the appointment that has the focus, and the focus goes to the next one shown of the day, then to
+    /// the day.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - a, b, and c on the 5th, one after the other, in weeks with room for all.
+    ///
+    /// Steps:
+    /// - Focus b, then press Delete three times.
+    ///
+    /// Expected:
+    /// - b, c, and a are deleted; the focus is on c, on a, then on the day.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Delete_MovesTheFocusOn()
+    {
+        List<string> deleted = [];
+        Signal<IReadOnlyList<Appointment<string>>> data = Signal.Create<IReadOnlyList<Appointment<string>>>([
+            At("a", 5, 9, 10),
+            At("b", 5, 10, 11),
+            At("c", 5, 11, 12),
+        ]);
+        ScheduleOptions<string> options = Month() with
+        {
+            Delete = one =>
+            {
+                deleted.Add(one.Key);
+                data.Set([.. data.Peek().Where(other => other.Key != one.Key)]);
+                return null;
+            },
+        };
+        await using Scene scene = await Scene.StartAsync(() => Schedule(_ => data.Get(), options).Height(740));
+        _ = scene.App.Focus(scene.Item("b"));
+        string[] names = [.. Enumerable.Range(0, 3).Select(_ => scene.Press(Key.Delete)[..2])];
+
+        Assert.Equal(["b", "c", "a"], deleted);
+        Assert.Equal(["c,", "a,"], names[..2]);
+        Assert.Equal(scene.Day().Node, scene.App.Tree.Focus.Focused);
+    }
+
+    /// <summary>
+    /// A drag in the month moves nothing and traces nothing, and the app is asked for its appointments no more than it was.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - a on the 5th; the app takes changes and has an editor, and counts the ranges it is asked for.
+    ///
+    /// Steps:
+    /// - Drag a to the next week, then drag over free places.
+    ///
+    /// Expected:
+    /// - No change and no request; one range asked for.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_ChangesNothing()
+    {
+        int asked = 0;
+        int calls = 0;
+        ScheduleOptions<string> options = Month() with
+        {
+            Change = _ =>
+            {
+                calls++;
+                return null;
+            },
+            OpenEditor = _ => calls++,
+        };
+        await using Scene scene = await Scene.StartAsync(() =>
+            Schedule(
+                    _ =>
+                    {
+                        asked++;
+                        return [At("a", 5, 9, 10)];
+                    },
+                    options
+                )
+                .Height(740)
+        );
+        Rect a = scene.Boxes("a").Single();
+        foreach (int y in new[] { (int)a.Y + 5, (int)a.Y + 60 })
+        {
+            scene.App.Pointer.Move((int)a.X + 20, y);
+            scene.App.Pointer.Down();
+            scene.App.Pointer.Move((int)a.X + 90, y + 40);
+            scene.App.Pointer.Move((int)a.X + 150, y + 120);
+            scene.App.Pointer.Up();
+            _ = scene.App.PumpAndSettle();
+        }
+
+        Assert.Equal((0, 1), (calls, asked));
+        Assert.Equal(a, scene.Boxes("a").Single());
+    }
+
+    /// <summary>
     /// A month of 500 appointments makes the elements it shows alone, and a frame that only draws it allocates nothing.
     /// </summary>
     /// <remarks>
@@ -798,6 +929,17 @@ public sealed class ScheduleMonthTests
         PerformanceAssert.DoesNotAllocate(1_000, Step);
         Assert.True(scene.App.Frames.PresentCount >= before + 1_000);
         Assert.Equal((84, 42), (items, buttons));
+    }
+
+    // The first press opens nothing; the second of the two does.
+    private static void PressTwice(Scene scene, int x, int y, List<AppointmentRequest<string>> asked)
+    {
+        int before = asked.Count;
+        scene.App.Pointer.Click(x, y);
+        Assert.Equal(before, asked.Count);
+        scene.App.Pointer.Down(clickCount: 2);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
     }
 
     private static ScheduleOptions<string> Month(DateOnly? date = null) =>
