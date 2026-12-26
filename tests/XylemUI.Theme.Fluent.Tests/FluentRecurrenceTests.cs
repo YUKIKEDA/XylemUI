@@ -248,6 +248,52 @@ public sealed class FluentRecurrenceTests
         Assert.Equal(before, second.Peek());
     }
 
+    /// <summary>
+    /// The sample shows every part of its field in its window: the NVDA test walks them there.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The root function of samples/Recurrence in a window of the sample's options, in "en".
+    ///
+    /// Steps:
+    /// - Settle; read the boxes of the list, the box of the interval, the seven weekdays, and the three ends.
+    ///
+    /// Expected:
+    /// - Each has a height and lies within the window.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Sample_ShowsEveryPart()
+    {
+        WindowOptions window = global::Recurrence.RecurrenceApp.Options;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            global::Recurrence.RecurrenceApp.Root,
+            Options(Light) with
+            {
+                Width = window.Width,
+                Height = window.Height,
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        var parts = new[] { SemanticsRole.ComboBox, SemanticsRole.SpinButton, SemanticsRole.RadioButton }
+            .SelectMany(role => app.FindByRole(role))
+            .Concat(app.FindByRole(SemanticsRole.Button).Where(e => app.AccessibilityOf(e).States.HasFlag(SemanticsStates.Checkable)))
+            .Select(app.AccessibilityOf)
+            .ToList();
+
+        Assert.Equal(12, parts.Count);
+        Assert.All(
+            parts,
+            part =>
+            {
+                Assert.True(part.Bounds.Height > 10, $"{part.Name} is {part.Bounds.Height} tall.");
+                Assert.InRange(part.Bounds.Y, 0, window.Height - part.Bounds.Height);
+            }
+        );
+    }
+
     private static Signal<RecurrenceRule?> Rule(string rrule) => Signal.Create<RecurrenceRule?>(RecurrenceRule.Parse(rrule));
 
     private static async Task<HeadlessApp> StartAsync(Signal<RecurrenceRule?> value, Signal<DateOnly> start, RecurrenceFieldOptions? options = null)
