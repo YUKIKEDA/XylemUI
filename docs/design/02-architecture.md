@@ -1224,7 +1224,7 @@ public sealed class MovableContent : IDisposable
 - `AppCore` が木を作り、窓の核（`WindowCore`）は、その木に `UiWindow` を 1 つ足す。`HeadlessApp` も同じ形にする
 - 言語、OS の見た目、「動きを減らす」は、今までどおり窓の根の値として渡す
 
-**木を鍵にした表の持ち主:** 部品の側は、`ConditionalWeakTable<UiTree, …>` で「窓ごとの物」を持っている。1 つの木では、そのままだと全部の窓で共有になる。たとえば、窓 A の通知が、窓 B の通知が消えるのを待つ。`src` と `tools` の、木を鍵にした静的な表を全部（11 個。main の e8beb684）調べ、次の決まりで持ち主を決めた。
+**木を鍵にした表の持ち主:** 部品の側は、`ConditionalWeakTable<UiTree, …>` で「窓ごとの物」を持っている。1 つの木では、そのままだと全部の窓で共有になる。たとえば、窓 A の通知が、窓 B の通知が消えるのを待つ。`src` と `tools` の、木を鍵にした静的な表を全部（13 個。main の f26aaaeaf）調べ、次の決まりで持ち主を決めた。
 
 - 窓に 1 つの値（今出ている物、待ち行列、開いている物の一覧、時計に載る物）は、窓が持つ。表の鍵を `UiWindow` に替える
 - ノードごとの行を、ノードから引くだけの表は、木が持つ。ノードの番号は窓をまたいで重ならず、部分木が窓を移っても、行を移さなくてよい
@@ -1243,6 +1243,7 @@ public sealed class MovableContent : IDisposable
 | `HoldButton.HoldButtons` | 長押しのボタンのノード | 木 |
 | `Icon.IconsOf` | アイコンのノード、色を付ける部品のノード | 木 |
 | `StackPages.Tables` | `Stack` のノード。探す時は、渡された根の下にある物だけを選ぶ | 木 |
+| `HotReloadPlaces` の `Rows`・`States`（開発用。NativeAOT には入らない） | 一覧の行の項目のキー、自分の状態を持つノード。作り直しの前後に、窓の根からたどって引くか、窓の根の下にある物だけを選ぶ | 木 |
 | `ButtonDress._joinable`、`Fluent.Card._cardParts`（鍵は `Primitive.TreeKey`） | つなげるボタンのノード、カードの部分のノード | 木 |
 
 - `ConditionalWeakTable` のうち、鍵がテーマ（`FluentTheme`）とシグナルの物は、木と関わらない
