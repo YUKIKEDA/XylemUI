@@ -320,6 +320,8 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public ISessionEnd? SessionEnd { get; set; }
 
+        public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => throw new NotSupportedException();
+
         public void Dispose() => _fonts.Dispose();
     }
 
@@ -396,6 +398,8 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
         public void Detach() { }
 
         public void Activate() { }
+
+        public void Announce(string message, AnnouncePriority priority) { }
 
         public void SetState(WindowState state) { }
 

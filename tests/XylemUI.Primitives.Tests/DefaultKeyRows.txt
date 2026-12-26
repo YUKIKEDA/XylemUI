@@ -480,7 +480,19 @@ ctrl-end | ListBox && datagrid | list::SelectLast Extend=False,Keep=False
 ctrl-shift-home | ListBox && datagrid | list::SelectFirst Extend=True,Keep=False
 ctrl-shift-end | ListBox && datagrid | list::SelectLast Extend=True,Keep=False
 f2 | ListBox && datagrid | datagrid::Edit
+enter | TableHeader && !resizing && datagrid | datagrid::SortColumn Extend=False
+shift-enter | TableHeader && !resizing && datagrid | datagrid::SortColumn Extend=True
+space | TableHeader && !resizing && datagrid | datagrid::SortColumn Extend=False
+shift-space | TableHeader && !resizing && datagrid | datagrid::SortColumn Extend=True
 enter | DataGridEdit | datagrid::CommitDown
 tab | DataGridEdit | datagrid::CommitNext
 shift-tab | DataGridEdit | datagrid::CommitPrevious
 escape | DataGridEdit | datagrid::Cancel
+left | Schedule | schedule::Previous
+right | Schedule | schedule::Next
+up | Schedule | schedule::Up
+down | Schedule | schedule::Down
+pageup | Schedule | schedule::PreviousPage
+pagedown | Schedule | schedule::NextPage
+alt-pageup | Schedule | schedule::PreviousPage
+alt-pagedown | Schedule | schedule::NextPage

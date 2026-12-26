@@ -1204,7 +1204,7 @@ public sealed class WindowClosingEventArgs : EventArgs
 }
 ```
 
-- **受ける窓（提案）:** `Win32PlatformApp` は、`Run` の初めに、見えない一番上の窓（`WS_POPUP`、一度も見せない）を 1 つ作る。ループの起床の窓はメッセージ専用の窓（§2.11）だが、Learn の「Window Features」は、メッセージ専用の窓はブロードキャストを受けないと書く。`WM_QUERYENDSESSION` と下のトレイの `TaskbarCreated` は一番上の窓に送られる。GPUI も同じ理由で、見えない一番上の窓を作る（`crates/gpui_windows/src/platform.rs` 220〜222 行目）。アプリの窓も `WM_QUERYENDSESSION` を受けるので、どの窓が先に受けても、1 回の問い合わせでは 1 回だけ窓に聞き、その答えを全部の窓で返す。`WM_ENDSESSION` を受けたら、覚えた答えを消す
+- **受ける窓（作り手の選択: 下のとおり、メッセージ専用の窓ではブロードキャストが届かないため。アプリの外からは見えない）:** `Win32PlatformApp` は、見えない一番上の窓（`WS_POPUP`、一度も見せない）を、初めて要った時に 1 つ作り、`Dispose` で壊す。初めて要るのは、`Run` の初めか、それより前に足された最初のトレイのアイコンである（作り手の選択: アプリの開始の関数はループの前に走り、そこで `AddTrayIcon` を呼べるため）。ループの起床の窓はメッセージ専用の窓（§2.11）だが、Learn の「Window Features」は、メッセージ専用の窓はブロードキャストを受けないと書く。`WM_QUERYENDSESSION` と下のトレイの `TaskbarCreated` は一番上の窓に送られる。GPUI も同じ理由で、見えない一番上の窓を作る（`crates/gpui_windows/src/platform.rs` 220〜222 行目）。アプリの窓も `WM_QUERYENDSESSION` を受けるので、どの窓が先に受けても、1 回の問い合わせでは 1 回だけ窓に聞き、その答えを全部の窓で返す。`WM_ENDSESSION` を受けたら、覚えた答えを消す
 - **覚えた答えの期限（作り手の選択）:** 覚えた答えは 5 秒で消し、それより後の問い合わせは、別の問い合わせとして窓に聞き直す。理由は 2 つある。1 つは、終了を止めたアプリに `WM_ENDSESSION` が届くかを、Learn（`WM_QUERYENDSESSION`・`WM_ENDSESSION`・「Shutdown Changes for Windows Vista」）が書いていないことである。届かなければ、止めた答えが残り続け、後の終了を、窓に聞かずに止めてしまう。もう 1 つは、Learn の「Shutdown Changes for Windows Vista」が、OS が答えを待つ時間を 5 秒と書くことである。1 回の問い合わせが全部の窓に届くのは、この間である
 - **聞く順（問い 4）:** `XylemApp.Quit`（§6.0.1「アプリが終わる時」）と同じ手順で、開いている一番上の窓すべてに、開いた順に `Closing`（理由 `OSShutdown`）を聞く。持ち主のある窓は、§6.0.1「聞く順」のとおり持ち主より先に聞き、子にも理由 `OSShutdown` を渡す（`OwnerClosing` にしない。閉じる元は持ち主ではなく OS であるため）。1 つでも取り消せば `FALSE` を返し、どの窓も閉じない。どれも取り消さなければ `TRUE` を返し、その時は窓を閉じない。Avalonia も `WM_QUERYENDSESSION` で窓に聞き、取り消せば 0 を返す（`Win32Platform.cs` 151〜175 行目）。GPUI は聞かずに 1 を返す（`platform.rs` 1198〜1199 行目）
 - **止める理由（問い 4）:** 取り消したハンドラが `ShutdownBlockReason` に文を入れていれば、最初に入れた窓の HWND で `ShutdownBlockReasonCreate` を呼んでから `FALSE` を返す（Issue #164 の issuecomment-7999602817）。文が無ければ、XylemUI は理由を作らない。理由は、次の問い合わせの初め、`WM_ENDSESSION` を受けた時、その窓が閉じた時に `ShutdownBlockReasonDestroy` で消す。Learn の `ShutdownBlockReasonCreate` は、窓を作ったスレッドから呼ぶこと（ほかのスレッドからは `ERROR_ACCESS_DENIED`）と、長い文は `MAX_STR_BLOCKREASON` 文字で切って表示することを書く。Learn は、止める作業を始める時に呼ぶように勧めるが、XylemUI が理由を知るのは `Closing` の中なので、問い合わせの中で呼ぶ。この形で OS の画面に文が出るかは、実装の PR の手の確かめ（実機でサインアウトを試す）で見る
@@ -1218,19 +1218,19 @@ public sealed class WindowClosingEventArgs : EventArgs
 #### トレイ
 
 ```csharp
-// XylemUI.Desktop。XylemApp に足す
+// XylemUI.Desktop。XylemApp に足す。下の 2 つの型は、行 MW1 の WindowOptions と同じく XylemUI.Core に置く（作り手の選択: AppCore と HeadlessApp が扱うため）
 [UiThreadOnly] public static TrayIcon AddTrayIcon(TrayIconOptions options);   // 問い 12
 
 public sealed record TrayIconOptions(ImageSource Icon, string ToolTip)
 {
-    public ImageSource? HighContrastIcon { get; init; }   // 提案。ハイコントラストの間はこれを出す。null なら Icon
+    public ImageSource? HighContrastIcon { get; init; }   // Issue #164 の issuecomment-8001254465。ハイコントラストの間は XylemUI がこれに取り替える。null なら Icon
     public Func<IReadOnlyList<AppMenuItem>>? Menu { get; init; }   // 開くたびに呼ぶ。型の名前は行 B8 の実装の 6 つ目が決める（ここでは仮の名前）
     public Action? Invoked { get; init; }   // 左クリック、Enter、Space（NIN_SELECT・NIN_KEYSELECT）
 }
 
 public sealed class TrayIcon
 {
-    [UiThreadOnly] public bool IsAdded { get; }                                                   // 提案（オーナーの確認待ち）
+    [UiThreadOnly] public bool IsAdded { get; }                                                   // 決定、[Issue #164 のコメント 8001253667](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-8001253667)
     [UiThreadOnly] public void SetIcon(ImageSource icon, ImageSource? highContrastIcon = null);   // 決定、[Issue #164 のコメント 7996495756](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7996495756)
     [UiThreadOnly] public void SetToolTip(string toolTip);                                        // 決定、[Issue #164 のコメント 7996495756](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7996495756)
     [UiThreadOnly] public void Remove();   // 2 回目は何もしない
@@ -1238,11 +1238,11 @@ public sealed class TrayIcon
 ```
 
 - **形（問い 12）:** アプリの段の関数で足し、返った持ち手で変えて消す。トレイは窓が無くても残るので、窓の木の中には置かない。`XylemApp.Run` の外で呼ぶと、`OpenWindow` と同じく `InvalidOperationException` を投げる（§6.0.1 MW1-c）。アプリが終わる時（`Run` が戻る時と、上の `WM_ENDSESSION`）は、残っているアイコンを全部消す
-- **Win32（提案）:** 上の見えない一番上の窓を、`NOTIFYICONDATAW.hWnd` にする。アイコンは `uID`（アプリの中の連番。版 4 では 16 ビットまで、Learn の `NOTIFYICONDATAW`）で区別し、`NIF_GUID` は使わない。Learn の `NOTIFYICONDATAW` は、GUID の登録が実行ファイルのパスに結び付き、変えられないと書く。1 つのファイルの実行ファイルは、利用者が動かせる。`NIM_ADD` のたびに `NIM_SETVERSION` で `NOTIFYICON_VERSION_4` にする（Learn の `Shell_NotifyIconW` は、版は `NIM_ADD` のたびに設定すると書く）。版 4 の既定では標準のツールチップが出ないので、`NIF_SHOWTIP` を付ける。`szTip` は終端を含めて 128 文字で、長い文は 127 文字で切る
-- **キー操作:** 版 4 では、通知領域でキーで選んで Enter か Space を押すと `NIN_KEYSELECT`、マウスで選ぶと `NIN_SELECT`、メニューのキー（Shift+F10 など）で `WM_CONTEXTMENU` が届く（Learn の `Shell_NotifyIconW`）。`NIN_SELECT` と `NIN_KEYSELECT` は `Invoked` を呼び、`WM_CONTEXTMENU` はメニューを出す。メニューの位置は `wParam` の座標で、キーで出した時はアイコンの左上になる（Learn の `NOTIFYICONDATAW`）。メニューを Esc で閉じたら、`NIM_SETFOCUS` で通知領域にフォーカスを返す。Avalonia は `WM_LBUTTONUP` と `WM_RBUTTONUP` だけを受け（`TrayIconImpl.cs` 206〜214 行目）、キーでは使えない
-- **メニュー（問い 7）:** `Menu` が返したデータから `HMENU` を作り、`SetForegroundWindow`（見えない窓）、`TrackPopupMenuEx`（`TPM_RETURNCMD`）、`PostMessageW(WM_NULL)` の順に呼ぶ。システムメニュー（§6.0.2「システムメニュー、ダブルクリック、キー」）と同じ形である。選んだ項目は、戻った後に UI スレッドで動作を送る（`XylemApp.OnAction` の道、§6.0.1 MW1-f）。チェック、区切り、サブメニュー、使えない項目はメニューの印で出し、キーの表示は付けない（トレイのメニューでは、そのキーは効かないため。提案）。`TrackPopupMenuEx` は UI スレッドでモーダルループを回すので、メニューが開いている間はディスパッチャの取り出しが止まる（§2.12「取り出し」）。システムメニューと同じで、メニューを閉じれば続きが走る
-- **DPI とハイコントラスト（提案）:** アイコンの絵は、`GetSystemMetricsForDpi(SM_CXSMICON, dpi)` の大きさに縮めて `CreateIconIndirect` で作る。dpi は、見えない窓を置いた主のモニターの値である。`TaskbarCreated`（`RegisterWindowMessageW`）を受けたら、アイコンを作り直して全部を足し直す。Learn の「The Taskbar」は、エクスプローラーが作り直された時と、Windows 10 では主のモニターの DPI が変わった時にもこれを送ると書く。Avalonia は、この知らせを `ChangeWindowMessageFilterEx` で窓に通す（`TrayIconImpl.cs` 32〜37 行目）ので、同じにする。`SystemAppearance.HighContrast`（§13.2）が変わったら、`HighContrastIcon` と取り替える
-- **ヘッドレス（提案）:** `HeadlessApp.TrayIcons` が今あるアイコン（`HeadlessTrayIcon`: `Icon`、`ToolTip`、`Invoke()`、`OpenMenu()` がデータを返し、`Choose(item)` が動作を送る）を持つ。Avalonia のヘッドレスの層は、トレイを作らない（`AvaloniaHeadlessPlatform.cs` 24 行目の `CreateTrayIcon() => null`）
+- **Win32（作り手の選択: どれもアプリの外から見えない作りで、理由は各文に書いたとおり。説明の 127 文字は OS の上限）:** 上の見えない一番上の窓を、`NOTIFYICONDATAW.hWnd` にする。アイコンは `uID`（アプリの中の連番。版 4 では 16 ビットまで、Learn の `NOTIFYICONDATAW`）で区別し、`NIF_GUID` は使わない。Learn の `NOTIFYICONDATAW` は、GUID の登録が実行ファイルのパスに結び付き、変えられないと書く。1 つのファイルの実行ファイルは、利用者が動かせる。`NIM_ADD` のたびに `NIM_SETVERSION` で `NOTIFYICON_VERSION_4` にする（Learn の `Shell_NotifyIconW` は、版は `NIM_ADD` のたびに設定すると書く）。版 4 の既定では標準のツールチップが出ないので、`NIF_SHOWTIP` を付ける。`szTip` は終端を含めて 128 文字で、長い文は 127 文字で切る。`NIM_ADD` や `NIM_MODIFY` が失敗しても、アイコンが通知領域に残っていることがある。そのため、アプリがアイコンを消す時は、成否にかかわらず必ず `NIM_DELETE` を送る（無いアイコンの `NIM_DELETE` は何もしない）。`NIM_MODIFY` が失敗しても、アイコンは出ているものとして扱う。変更は覚えておき、次の `NIM_ADD` で渡す。`TaskbarCreated` の後は、各アイコンに `NIM_DELETE` を送ってから `NIM_ADD` する。主の画面の DPI が変わった時は、通知領域がまだアイコンを持っていることがあり、同じ ID の `NIM_ADD` は失敗するためである。Chromium も同じく、`NIM_DELETE` の後に `NIM_ADD` する（`chrome/browser/ui/views/status_icons/status_icon_win.cc` の `StatusIconWin::ResetIcon`）。WinForms の `NotifyIcon` は消さずに足し、結果を見ない
+- **キー操作:** 版 4 では、通知領域でキーで選んで Enter か Space を押すと `NIN_KEYSELECT`、マウスで選ぶと `NIN_SELECT`、メニューのキー（Shift+F10 など）で `WM_CONTEXTMENU` が届く（Learn の `Shell_NotifyIconW`）。`NIN_SELECT` と `NIN_KEYSELECT` は `Invoked` を呼び、`WM_CONTEXTMENU` はメニューを出す。メニューの位置は `wParam` の座標で、キーで出した時はアイコンの左上になる（Learn の `NOTIFYICONDATAW`）。メニューを Esc で閉じたら、`NIM_SETFOCUS` で通知領域にフォーカスを返す。Enter では `NIN_KEYSELECT` が 2 回届く（Learn は書かず、OpenJDK の `awt_TrayIcon.cpp` 418〜429 行目の注釈が書く）。1 回目からダブルクリックの時間（既定 0.5 秒）の内に、ほかの選択を挟まずに来た同じアイコンの物は、同じ押下として 1 回と数える（決定、[PR #1912 のコメント 8088159113](https://github.com/YUKIKEDA/XylemUI/pull/1912#issuecomment-8088159113)。OpenJDK は同じミリ秒の物だけを 1 回と数える）。Avalonia は `WM_LBUTTONUP` と `WM_RBUTTONUP` だけを受け（`TrayIconImpl.cs` 206〜214 行目）、キーでは使えない
+- **メニュー（問い 7）:** `Menu` が返したデータから `HMENU` を作り、`SetForegroundWindow`（見えない窓）、`TrackPopupMenuEx`（`TPM_RETURNCMD`）、`PostMessageW(WM_NULL)` の順に呼ぶ。システムメニュー（§6.0.2「システムメニュー、ダブルクリック、キー」）と同じ形である。選んだ項目は、戻った後に UI スレッドで動作を送る（`XylemApp.OnAction` の道、§6.0.1 MW1-f）。送り先は、最後に前面になった窓の木で、フォーカスのある部品（無ければ根）から送る。トレイを押すと見えない窓が前面になり、アプリの窓はどれも前面でなくなるためである。窓が 1 つも無ければ、アプリのハンドラだけに送り、ハンドラの `Target` は要素を持たない（決定、[PR #1912 のコメント 8068768322](https://github.com/YUKIKEDA/XylemUI/pull/1912#issuecomment-8068768322)）。チェック、区切り、サブメニュー、使えない項目はメニューの印で出し、キーの表示は付けない（トレイのメニューでは、そのキーは効かないため。決定、[PR #1912 のコメント 8088158789](https://github.com/YUKIKEDA/XylemUI/pull/1912#issuecomment-8088158789)）。`TrackPopupMenuEx` は UI スレッドでモーダルループを回すので、メニューが開いている間はディスパッチャの取り出しが止まる（§2.12「取り出し」）。システムメニューと同じで、メニューを閉じれば続きが走る。開いている間は、開発者の道具の単位の外にする（§12.6「引く時間」。システムメニューと同じく、利用者が開いたままにする時間は、アプリの仕事ではないため）
+- **DPI とハイコントラスト（読めない画像は決定、[PR #1912 のコメント 8068767888](https://github.com/YUKIKEDA/XylemUI/pull/1912#issuecomment-8068767888)。ハイコントラストの絵は Issue #164 の issuecomment-8001254465 で決定。絵を読み終えてから足す順は決定、[PR #1912 のコメント 8088158347](https://github.com/YUKIKEDA/XylemUI/pull/1912#issuecomment-8088158347)。ほかは作り手の選択: 大きさは OS の小さいアイコンの値、足し直しは Learn の「The Taskbar」のとおりで、選べる形が無い）:** アイコンの絵は、画像のデコードの列のワーカーで読み（大きな画像を読む間も UI スレッドを止めない）、読み終えてから通知領域に足す。読めない画像は透明の四角にして、説明とメニューは使えるようにする。`GetSystemMetricsForDpi(SM_CXSMICON, dpi)` の大きさに縮めて `CreateIconIndirect` で作る。dpi は、見えない窓を置いた主のモニターの値である。`TaskbarCreated`（`RegisterWindowMessageW`）を受けたら、アイコンを作り直して全部を足し直す。Learn の「The Taskbar」は、エクスプローラーが作り直された時と、Windows 10 では主のモニターの DPI が変わった時にもこれを送ると書く。Avalonia は、この知らせを `ChangeWindowMessageFilterEx` で窓に通す（`TrayIconImpl.cs` 32〜37 行目）ので、同じにする。`SystemAppearance.HighContrast`（§13.2）が変わったら、`HighContrastIcon` と取り替える
+- **ヘッドレス（決定、[PR #1912 のコメント 8068767477](https://github.com/YUKIKEDA/XylemUI/pull/1912#issuecomment-8068767477)）:** `HeadlessApp.TrayIcons` が今あるアイコン（`HeadlessTrayIcon`: `Icon`、`ToolTip`、`Invoke()`、`OpenMenu()` がデータを返し、`Choose(item)` が動作を送る）を持つ。Avalonia のヘッドレスの層は、トレイを作らない（`AvaloniaHeadlessPlatform.cs` 24 行目の `CreateTrayIcon() => null`）
 
 #### 通知
 
@@ -1299,8 +1299,10 @@ public readonly record struct NotificationActivation(string Arguments, bool Laun
 | --- | --- | --- | --- |
 | ファイルのダイアログ | +10〜30 KB（TerraFX の vtable） | 呼ぶたびにスレッド 1 つ（既定のスタック） | ボタンの見本の NativeAOT の大きさ（前と後、ILC の map の内訳）、開くまでの時間（`Show` を呼んでから窓が見えるまで） |
 | OS の終了 | 数 KB | 見えない窓 1 つ | 大きさ。窓を 1 つ足しても、起動の時間が変わらないこと |
-| トレイ | +5〜15 KB | アイコン 1 つに HICON 1 つ | 大きさ、`AddTrayIcon` の時間 |
+| トレイ | +約 19 KB（測った値、下の注）。画像を読まないアプリは、画像のデコーダーの分（約 20 KB）も増える | アイコン 1 つに HICON 1 つ | 大きさ、`AddTrayIcon` の時間 |
 | 通知 | +30〜80 KB（WinRT の vtable） | レジストリの値 1 つを起動ごとに読む | 大きさ、起動の時間の差、最初の `ShowNotification` の時間 |
+
+トレイの大きさの注（PR #1912、645ebfcb の NativeAOT、Release、win-x64）: samples/Counter に 32×32 の PNG のトレイのアイコンを 1 つ足すと、同じ PNG を `Image` で出す Counter より 18,944 B 大きい（5,947,392 B と 5,928,448 B）。2 つは同じ画像のデコーダーを持つので、これがトレイの分である。NativeAOT の map ファイルで見ると、トレイの型（`Win32NotifyArea`、`Win32TrayIcons`、`TrayIconList`、`TrayIconPixels`、`Win32TrayMenu`、`TrayIcon`、`TrayIconOptions`、`TrayIconInput` と、それぞれの `List` の型の情報）が約 22 KB、メタデータと表が約 4 KB、ほかの XylemUI（`ActionDispatch` など）が約 5 KB、`ushort` を受ける委譲の型が約 3 KB、ほかのランタイムが約 2 KB で、合わせて 35,879 B である。ここから、`Image` の部品の分（18,757 B）を引くと 17,122 B になる。exe の差との違いの 1,822 B は、リンカーの map（`/MAP`）で確かめた。内訳は次のとおりで、合わせて 1,822 B になる。ベースの再配置の表（`.reloc`）が +1,316 B、関数の表（`.pdata`）が +432 B である。`.managedcode` の外の `.text` が +288 B で、うちアプリのオブジェクトが +296 B、ほかのライブラリは並びがずれた分の −8 B である。NativeAOT の map に出る節（`.managedcode`・`.unbox`・`.rdata`・`.xdata`・`.data`）はファイルの中で +17,192 B になり、map の 17,122 B より 70 B 多い。これは、物と物の間の並びの余白から、ファイルに場所を取らない静的なデータ（`.bss` の +608 B）を除いた分である。exe の名前が長い分の版の情報（`.rsrc`）が +40 B で、これはトレイの分ではない。リンカーと CRT の小さな節が +24 B ある。節を 512 B にそろえる余白は −348 B である。最初の見込みは +5〜15 KB だった。最初の実装は、`ushort` を鍵にする辞書と並べ替えで、さらに約 22 KB 大きかった。アイコンは数個なので、今は順に探すリストにしている。
 
 - どれもフレームの道に入らない。フレームの割り当て 0 の検査（`perf`）は変わらない
 - CsWinRT を使えば通知の呼び出しは短く書けるが、実行ファイルが MB の単位で増える（`design-decisions.md` の「OS の統合（行 D6）」）
