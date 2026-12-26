@@ -26,11 +26,15 @@ internal static class HotReload
     // The open top-level windows, in the order they opened; the UI thread's. A window that another one owns is made again with it.
     private static readonly List<WindowCore> Windows = [];
 
-    // The windows the running rebuild has made again, those that others own among them.
-    private static readonly List<WindowCore> Remade = [];
+    // The new roots the running rebuild has made, each owner before the windows it owns, and what opens windows once it has ended.
+    private static readonly List<(WindowCore Window, ScopeHandle Scope, NodeHandle Content, OwnedWindow? Owned)> Made = [];
+    private static readonly List<Action> Opening = [];
 
     // The work the UI thread's queue runs; made once.
     private static readonly SendOrPostCallback Rebuild = static _ => RebuildAll();
+
+    // What the first new root that threw threw, and the name of its scope.
+    private static (Exception Exception, string ScopeName)? _failure;
 
     /// <summary>
     /// Gets the number of rebuilds that ran, for the tests.
@@ -50,10 +54,24 @@ internal static class HotReload
     internal static void Closed(WindowCore window) => _ = Windows.Remove(window);
 
     /// <summary>
-    /// Notes a window whose root was made again, to lay it out before the rebuild ends.
+    /// Makes the new root of a window that another one owns, for the element that declares it in its owner's new tree. It is called
+    /// in an effect of that tree, whose exceptions go to the app's reports: one of the root's is kept, and fails the rebuild.
     /// </summary>
     /// <param name="window">The window's core.</param>
-    internal static void Rebuilt(WindowCore window) => Remade.Add(window);
+    /// <param name="owned">The element.</param>
+    internal static void MakeOwned(WindowCore window, OwnedWindow owned)
+    {
+        if (_failure is null)
+        {
+            Make(window, owned);
+        }
+    }
+
+    /// <summary>
+    /// Runs what opens a window when the rebuild that asks for it has ended.
+    /// </summary>
+    /// <param name="open">Opens the window; does nothing when the part that asked is gone.</param>
+    internal static void AfterRebuild(Action open) => Opening.Add(open);
 
     /// <summary>
     /// Called by the runtime before <see cref="UpdateApplication"/>: XylemUI keeps nothing by type that an update makes stale.
@@ -94,55 +112,129 @@ internal static class HotReload
 
         // A copy: a root that closes its own window while it is made again changes the list.
         WindowCore[] open = [.. Windows];
-        Remade.Clear();
-        var saved = new Dictionary<WindowCore, HotReloadPlaces.Saved>(open.Length);
+        Made.Clear();
+        _failure = null;
         HotReloadKeys.BeginRebuild();
+        bool aborted = false;
         try
         {
-            // Each window in a batch of its own, with its tree as the current one (WindowCore.RebuildRoot).
+            // Every new root first, each window in a batch of its own with its tree as the current one; the old roots stay until all are
+            // made, so that one that throws keeps every window as it was (design §2.13, "作り直しで例外が出た時"). A window that another
+            // one owns is made with its owner's root, for the element there that declares it.
             foreach (WindowCore window in open)
             {
-                // What is no signal is read at its place before (design §2.13, "フォーカス、キャレット、スクロール"); a window's own windows
-                // are made again within it, so theirs is read first too.
-                SavePlaces(window, saved);
-                _ = window.RebuildRoot();
+                if (window.CanRebuild && _failure is null)
+                {
+                    Make(window, null);
+                }
+            }
+
+            if (_failure is { } failure)
+            {
+                aborted = true;
+                HotReloadKeys.AbortRebuild();
+                for (int i = Made.Count - 1; i >= 0; i--)
+                {
+                    Made[i].Window.DropRebuiltRoot(Made[i].Scope);
+                }
+
+                ReactiveRuntime.Batch(HotReloadKeys.UndoMoves);
+
+                Opening.Clear();
+                ErrorReporting.Report(failure.Exception, ExceptionSource.Build, failure.ScopeName);
+                return;
+            }
+
+            // What is no signal is read at its place before (design §2.13, "フォーカス、キャレット、スクロール"): once every root was
+            // made and none threw, so that a rebuild that throws leaves the presses and the focus as they were, and before the old
+            // roots go.
+            var saved = new HotReloadPlaces.Saved[Made.Count];
+            for (int i = 0; i < saved.Length; i++)
+            {
+                saved[i] = Made[i].Window.SavePlaces();
+            }
+
+            foreach ((_, _, _, OwnedWindow? owned) in Made)
+            {
+                owned?.Take();
+            }
+
+            // A window goes before its owner, whose old root scope holds the window's old one. A window that is closed here was closed by
+            // a new root.
+            for (int i = Made.Count - 1; i >= 0; i--)
+            {
+                (WindowCore window, ScopeHandle scope, NodeHandle content, OwnedWindow? owned) = Made[i];
+                if (window.IsClosed)
+                {
+                    window.DropRebuiltRoot(scope);
+                }
+                else
+                {
+                    window.SwapRebuiltRoot(scope, content, owned);
+                }
             }
 
             // Laid out before the rebuild ends: a virtualized list makes its rows in the layout pass, and they take their signals
             // there (design §2.13, the table of scope keys, "VirtualFor の行").
-            WindowCore[] remade = [.. Remade];
-            foreach (WindowCore window in remade)
+            foreach ((WindowCore window, _, _, OwnedWindow? owned) in Made)
             {
-                window.LayOutRebuiltRoot();
+                owned?.FollowSignals();
+                if (!window.IsClosed)
+                {
+                    window.LayOutRebuiltRoot();
+                }
             }
 
-            foreach (WindowCore window in remade)
+            for (int i = 0; i < saved.Length; i++)
             {
-                // A window that opened during the rebuild has no place to take back, and one that closed takes none.
-                if (!window.IsClosed && saved.TryGetValue(window, out HotReloadPlaces.Saved? places))
+                if (!Made[i].Window.IsClosed)
                 {
-                    window.RestorePlaces(places);
+                    Made[i].Window.RestorePlaces(saved[i]);
                 }
             }
         }
         finally
         {
-            Remade.Clear();
-            HotReloadKeys.EndRebuild();
+            Made.Clear();
+            _failure = null;
+            if (!aborted)
+            {
+                HotReloadKeys.EndRebuild();
+            }
+
             RebuildCount++;
+        }
+
+        OpenWaiting();
+    }
+
+    // Makes a window's new root and lists it before those of the windows it owns, which its batch makes.
+    private static void Make(WindowCore window, OwnedWindow? owned)
+    {
+        int index = Made.Count;
+        try
+        {
+            ScopeHandle scope = window.MakeRebuiltRoot(owned, out NodeHandle content);
+            Made.Insert(index, (window, scope, content, owned));
+        }
+        catch (Exception exception) when (exception is not InvariantViolationException)
+        {
+            _failure ??= (exception, window.ScopeName);
         }
     }
 
-    // Reads what a window and the windows it owns, at any depth, take back after the rebuild.
-    private static void SavePlaces(WindowCore window, Dictionary<WindowCore, HotReloadPlaces.Saved> saved)
+    private static void OpenWaiting()
     {
-        saved[window] = window.SavePlaces();
-        if (window.Handle is { } handle)
+        if (Opening.Count == 0)
         {
-            foreach (WindowHandle owned in handle.Owns)
-            {
-                SavePlaces(owned.Core, saved);
-            }
+            return;
+        }
+
+        Action[] opening = [.. Opening];
+        Opening.Clear();
+        foreach (Action open in opening)
+        {
+            open();
         }
     }
 
@@ -152,6 +244,7 @@ internal static class HotReload
     internal static void Clear()
     {
         Windows.Clear();
+        Opening.Clear();
         RebuildCount = 0;
     }
 }

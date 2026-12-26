@@ -12,6 +12,11 @@ public abstract class FieldValidation
     // The tree whose field holds it, for a hot reload's rebuild (HotReloadKeys.TreeNumber).
     private int _heldIn;
 
+    // The field of the tree before, while a rebuild's new field holds it: a rebuild that fails disposes the new field, and the old
+    // one, which stays, holds it again (design §2.13, "作り直しで例外が出た時").
+    private FieldEntry? _before;
+    private int _beforeHeldIn;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="FieldValidation"/> class.
     /// </summary>
@@ -113,9 +118,15 @@ public abstract class FieldValidation
     /// hot reload's rebuild runs (design §2.13, "窓の外でアプリが持つ物").</exception>
     internal void Bind(FieldEntry field)
     {
-        if (Field is not null && !HotReloadKeys.TakesOver(_heldIn))
+        if (Field is not null)
         {
-            throw new InvalidOperationException("A FieldValidation is given to one field only; make one for each field.");
+            if (!HotReloadKeys.TakesOver(_heldIn))
+            {
+                throw new InvalidOperationException("A FieldValidation is given to one field only; make one for each field.");
+            }
+
+            _before = Field;
+            _beforeHeldIn = _heldIn;
         }
 
         Field = field;
@@ -123,14 +134,21 @@ public abstract class FieldValidation
     }
 
     /// <summary>
-    /// Takes the validation from the field that holds it, when the field is disposed.
+    /// Takes the validation from the field that holds it, when the field is disposed. When a rebuild's new field goes and the field
+    /// of the tree before stays, that field holds it again.
     /// </summary>
     /// <param name="field">The field.</param>
     internal void Unbind(FieldEntry field)
     {
         if (ReferenceEquals(Field, field))
         {
-            Field = null;
+            Field = _before;
+            _heldIn = _beforeHeldIn;
+            _before = null;
+        }
+        else if (ReferenceEquals(_before, field))
+        {
+            _before = null;
         }
     }
 

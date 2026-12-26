@@ -13,6 +13,9 @@ internal sealed class OwnedWindow
     private readonly ScopeRef _opener;
     private WindowHandle? _handle;
 
+    // The open window whose root a hot reload's rebuild made for this element, until the rebuild takes the new roots.
+    private WindowHandle? _taken;
+
     // The window waits until its owner has opened and shows.
     private bool _waits;
     private bool _disabledOwner;
@@ -156,13 +159,49 @@ internal sealed class OwnedWindow
     /// </summary>
     public void WriteClosed() => _isOpen.Set(false);
 
+    /// <summary>
+    /// Takes the window from the element of the old tree, once a rebuild has made every root and none threw. The rebuild takes every
+    /// window before it disposes an old tree, whose elements close the windows they still have.
+    /// </summary>
+    internal void Take()
+    {
+        if (_taken is not { } open || open.Core.Owned is not { } before)
+        {
+            return;
+        }
+
+        _taken = null;
+        _handle = open;
+        _disabledOwner = before._disabledOwner;
+        before._handle = null;
+        before._disabledOwner = false;
+    }
+
+    /// <summary>
+    /// Gives the window what the signals hold now: the root function may have written to them, whose effects had no window yet.
+    /// </summary>
+    internal void FollowSignals()
+    {
+        if (_handle is { IsOpen: true } handle)
+        {
+            if (!_isOpen.Peek())
+            {
+                CloseWithoutAsking();
+            }
+            else if (Options.State?.Peek() is { } state && state != handle.Placement.State)
+            {
+                handle.SetState(state);
+            }
+        }
+    }
+
     private void Change(bool open)
     {
         if (!open)
         {
             CloseWithoutAsking();
         }
-        else if (_handle is not { IsOpen: true } && !_waits)
+        else if (_handle is not { IsOpen: true } && !_waits && _taken is null)
         {
             if (KeptSignals.IsActive && TakeOver())
             {
@@ -176,7 +215,8 @@ internal sealed class OwnedWindow
 
     // On a hot reload, the window that the same Window element of the owner's old tree opened stays open, with its place on the screen
     // and its size, and its root is made again as its owner's is (design §2.13, "ホットリロード"). Closed and opened again, it would jump
-    // back to where it opened first, and the windows it owns would come after the rebuild, without their signals.
+    // back to where it opened first, and the windows it owns would come after the rebuild, without their signals. The window stays the
+    // old element's until every root is made (Take): a rebuild that fails leaves it as it was.
     private bool TakeOver()
     {
         if (!HotReloadKeys.IsRebuilding || Owner.Handle is not { } owner)
@@ -191,25 +231,14 @@ internal sealed class OwnedWindow
                 continue;
             }
 
-            _handle = open;
-            _disabledOwner = before._disabledOwner;
-            before._handle = null;
-            before._disabledOwner = false;
-            bool rebuilt = false;
-            try
+            if (!open.Core.CanRebuild)
             {
-                XylemUI.Scope.RunOutside(() => rebuilt = open.Core.RebuildRoot(this));
-            }
-            finally
-            {
-                if (!rebuilt)
-                {
-                    CloseWithoutAsking();
-                }
+                return false;
             }
 
-            FollowSignals();
-            return rebuilt;
+            _taken = open;
+            XylemUI.Scope.RunOutside(() => HotReload.MakeOwned(open.Core, this));
+            return true;
         }
 
         return false;
@@ -236,22 +265,6 @@ internal sealed class OwnedWindow
         }
 
         FollowSignals();
-    }
-
-    // The root function may have written to the signals, whose effects had no window yet.
-    private void FollowSignals()
-    {
-        if (_handle is { IsOpen: true } handle)
-        {
-            if (!_isOpen.Peek())
-            {
-                CloseWithoutAsking();
-            }
-            else if (Options.State?.Peek() is { } state && state != handle.Placement.State)
-            {
-                handle.SetState(state);
-            }
-        }
     }
 
     // The app decided it already, so nobody is asked (design §6.0.1, "Signal で閉じる時").
