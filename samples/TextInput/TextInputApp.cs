@@ -12,7 +12,9 @@ namespace TextInput;
 /// one-time code field of the fourth (PR #1507), whose description is the count of the characters left (question 76). Last, the two
 /// selects of row B2b that search a tree, whose text for a search with no match is read as it appears (Issue #1742), and two
 /// auto-complete fields of fruits, whose "No results found" is read as it appears and whose loading row is not (Issue #1776): Fruit
-/// never loads, and Food always does. The fields are plain boxes: the parts have no look of their own.
+/// never loads, and Food always does. Last of all, a search field with no label, named and described only by the app's
+/// accessibility information on the box the part returns (Issue #1952). The fields are plain boxes: the parts have no look of their
+/// own.
 /// </summary>
 public static class TextInputApp
 {
@@ -23,7 +25,7 @@ public static class TextInputApp
     private static readonly Place[] Places = [new("Japan", [new("Tokyo", []), new("Osaka", [])]), new("France", [new("Paris", [])])];
 
     /// <summary>
-    /// Makes the root: the line of the values, then the nine fields, each with its label.
+    /// Makes the root: the line of the values, then the nine fields, each with its label, and the search field.
     /// </summary>
     /// <returns>The column.</returns>
     public static Element Root()
@@ -38,6 +40,7 @@ public static class TextInputApp
         var trip = Signal.Create<IReadOnlyList<string>>(["France", "Paris"]);
         var fruit = Signal.Create(string.Empty);
         var food = Signal.Create(string.Empty);
+        var search = Signal.Create(string.Empty);
 
         return Column(
                 Text(
@@ -95,7 +98,8 @@ public static class TextInputApp
                     )
                 ),
                 Field(Text("Fruit"), () => Framed(FruitField(fruit, null))),
-                Field(Text("Food"), () => Framed(FruitField(food, Signal.Create(true))))
+                Field(Text("Food"), () => Framed(FruitField(food, Signal.Create(true)))),
+                Framed(SearchField(search)).Accessible(new AccessibilityInfo { Name = "Fruit search", Description = "Type the start of a fruit" })
             )
             .Padding(24)
             .Gap(12)
