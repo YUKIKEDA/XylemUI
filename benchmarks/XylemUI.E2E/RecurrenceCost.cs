@@ -65,7 +65,7 @@ internal static class RecurrenceCost
                 },
                 _ => new RecurrenceRule(RecurrenceFrequency.Yearly)
                 {
-                    Month = 1 + (i / 5 % 12),
+                    Month = 1 + ((i / 5) % 12),
                     DayOfMonth = 10,
                     End = end,
                 },

@@ -6714,25 +6714,27 @@ public RecurrenceScope? Scope { get; init; }                       // 開く前�
 - **日の決め方（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089462836)）:** 毎日、毎週（曜日は 2 つ以上選べる）、毎月、毎年と、その間隔を持つ。毎月と毎年は、日付か「第何の何曜日」で決める。「第何の」は、第 1〜第 4 と「最後」である（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089743753)）。月の最後の日も選べる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089743383)）
 - **終わり方（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089463242)）:** なし、日付、回数の 3 つである。終わりの日付は、その日を含む（導いた。RFC 5545 の `UNTIL` も含む）
 - **書いていない日（導いた。RFC 5545 の 3.3.10 節）:** 曜日の無い毎週、日の無い毎月、月と日の無い毎年は、始まりの日から決める。`RecurrenceField` は、いつも省かずに書く
-- **等しさ（導いた。値として比べられないと、保存が要るかを調べられない）:** 中身で比べる。`DaysOfWeek` は、並びと重なりを見ない。record の既定は一覧を参照で比べるので、`Equals` を書く
-- **悪い値（導いた）:** 0 以下の間隔と回数、範囲の外の日と月は、`ArgumentOutOfRangeException` にする。`Week` と `DayOfMonth` の両方がある決まり、`Week` に曜日が 1 つでない決まり、毎年で日だけがあり月の無い決まりは、日を 1 つに決められない。欄の組はそろうまで調べられないので、`GetDates`・`FirstDate`・`Split`・`ToRRule` が `InvalidOperationException` にする
+- **等しさ（導いた。値として比べられないと、保存が要るかを調べられない）:** 中身で比べる。`DaysOfWeek` は、並びと重なりを見ない。`WeekStart` は、出る日付を変える決まりでだけ比べる。変えない決まりでは `ToRRule` が書かないので、保存して読むと、違う決まりに見えてしまう。record の既定は一覧を参照で比べるので、`Equals` を書く
+- **悪い値（導いた）:** 0 以下の間隔と回数、範囲の外の日と月は、`ArgumentOutOfRangeException` にする。`Week` と `DayOfMonth` の両方がある決まり、`Week` に曜日が 1 つでない決まり、毎年で日だけがあり月の無い決まりは、日を 1 つに決められない。毎月と毎年で `Week` の無い曜日がある決まりと、その単位で使わない項目がある決まり（毎日に曜日がある、毎月に月がある、など）も同じである。欄の組はそろうまで調べられないので、`GetDates`・`FirstDate`・`Split`・`ToRRule` が `InvalidOperationException` にする
 - 型とその計算は、どのスレッドからも呼べる（導いた。変わらない値で、UI の状態を読まない）
 
 **`RRULE` の文字:**
 
 - `Parse` は、`FREQ=WEEKLY;BYDAY=MO` の形を読む。項目はどの順でもよい（導いた。RFC 5545 の 3.3.10 節）。頭の `RRULE:` は、決まりの値ではないので受けない（導いた）
 - 知らない項目、2 度書いた項目、`COUNT` と `UNTIL` の両方、その単位では使えない項目は、`FormatException` にする（導いた）。読み飛ばすと、違う日に予定が出る
-- **日が単位の決まりは、画面で表せなくても読む（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089744138)）:** 「毎月 1 日と 15 日」や「毎月の最後の平日」は、`IsEditable` が false、`HasDates` が true である。元の項目を持ち続け、`ToRRule` で同じ意味の文字に戻す（導いた。[決まりは残す決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606569)）。日の決め方の欄（`DaysOfWeek`・`Week`・`DayOfMonth`・`Month`）に書くと、持っていた項目は捨てる（導いた。混ざると、どちらでもない決まりになる）
-- **1 日より細かい決まり（[同じ決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089744138)）:** 「1 時間ごと」や「毎日 9 時と 15 時」は、`HasDates` が false である。`GetDates`・`FirstDate`・`Split` は `InvalidOperationException` にする（導いた。空の一覧を返すと、予定が黙って消える）。時刻の項目が 1 つずつなら 1 日に 1 回なので、日付を出す（導いた）。時刻は、アプリが予定の始まりから付ける
+- **日が単位の決まりは、画面で表せなくても読む（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089744138)）:** 「毎月 1 日と 15 日」や「毎月の最後の平日」は、`IsEditable` が false、`HasDates` が true である。元の項目を持ち続け、`ToRRule` で同じ意味の文字に戻す（導いた。[決まりは残す決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606569)）。日の決め方の欄（`Frequency`・`DaysOfWeek`・`Week`・`DayOfMonth`・`Month`）に書くと、持っていた項目は捨てる（導いた。混ざると、どちらでもない決まりになる）
+- **欄で表せる書き方は、欄に読む（導いた。`IsEditable` は、欄で表せるかを言う）:** `BYDAY=MO;BYSETPOS=2` は第 2 月曜、`FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR` は毎週の平日として読む。`ToRRule` は、同じ意味の短い形で書く
+- **1 日より細かい決まり（[同じ決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089744138)）:** 「1 時間ごと」や「毎日 9 時と 15 時」は、`HasDates` が false である。`GetDates`・`FirstDate`・`Split` は `InvalidOperationException` にする（導いた。空の一覧を返すと、予定が黙って消える）。時刻の項目が 1 つずつなら 1 日に 1 回なので、日付を出す（導いた）。時刻は、アプリが予定の始まりから付ける。欄は時刻を表せないので、`IsEditable` は false である（導いた）
 - **終わりの日時を読む:** `UNTIL` が UTC の日時なら、`toLocal` で画面の時刻に直してから、その日付を使う（導いた。予定表は画面に出す時刻だけを持つ）
 - **`toLocal` を渡さずに UTC の日時を読んだ時（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090068467)）:** `FormatException` にする。日付だけを取ると、時間帯によって、最後の回が 1 つ増えるか減る
 - **予定の始まりの時刻 `startTime`（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090068837)）:** `UNTIL` の時刻がこれより前なら、その日の回は含まない。10 時の予定を 31 日の 9 時で終えると、最後は 30 日までの回である。渡さないと、31 日の回も出る
-- **書く（導いた）:** `UNTIL` は、始まりが日付なら日付、時間帯のある日時なら UTC で書く決まりである。`ToRRule` は初めは日付で書き、`until` を渡すと、返した日時で書く。`Kind` が `Utc` なら UTC の印を付ける。`WKST` は、結果が変わる決まり（間隔が 2 以上の毎週と、週の番号を使う毎年）でだけ書く
+- **書く（導いた）:** `UNTIL` は、始まりが日付なら日付、時間帯のある日時なら UTC で書く決まりである。`ToRRule` は初めは日付で書き、`until` を渡すと、返した日時で書く。`Kind` が `Utc` なら UTC の印を付ける。1 日より細かい決まりの `UNTIL` は、時刻を日付に縮めると意味が変わるので、読んだ文字のまま書く。`WKST` は、結果が変わる決まり（間隔が 2 以上の毎週、`BYSETPOS` のある毎週、週の番号を使う毎年）でだけ書く
 
 **日付を出す:**
 
 - **関数（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089462038)）:** アプリが `GetDates` を呼び、範囲に入る日付を古い順に受け取る。範囲は両端を含む。予定表は、決まりを受け取らない。日付を返すサーバーを使うアプリは、呼ばなくてよい
 - 決まりに合う日だけを出す（導いた。[始まりを動かす決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606198)）。始まりが合わない時は、その後の最初の合う日が 1 回目になる
+- `BYWEEKNO` のある毎年の決まりでも、間隔と `BYSETPOS` は暦の年で数える（作り手の選択。RFC 5545 は、年をまたぐ週の日がどちらの年に入るかを書いていない）。2025 年 12 月 29 日は 2026 年の第 1 週の日で、2025 年に数える
 - **31 日の無い月（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089605839)）:** 飛ばし、回数にも数えない。29 日と 30 日の 2 月も同じである。Syncfusion も飛ばす（`appointment_engine/recurrence_helper.dart` 804〜821 行目）
 - **`except`（導いた。RFC 5545 の 3.8.5.1 節）:** 1 回だけ消した回と変えた回の、元の日付を渡す。回数を数えた後で抜くので、「10 回」のうち 1 回を消すと 9 回になる。決まりに無い日付は、何も抜かない
 - **`FirstDate`（導いた。[始まりを動かす決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606198)）:** 間隔と終わりを見ない。水曜から「2 週ごとの月曜」にすると、次の月曜が 1 回目である。間隔は、その日から数える。合う日が無い決まり（2 月 30 日）では null を返す
@@ -6827,7 +6829,7 @@ Syncfusion の WinUI 用は、直す時と消す時に部品が聞く（help.syn
 - 選ぶ画面は役 Dialog で、開くと「この回だけ」にフォーカスが行く。上下の矢印で選び、Enter で OK、Esc で取り消す（導いた。§13.1 の Dialog と RadioGroup の決まり）。閉じると、元の予定にフォーカスが戻る。予定が消えていれば、同じ時刻のマスへ移す
 - 曜日のボタンは、Tab で 1 つに止まり、矢印で動いて Space で切り替える（導いた。§13.1 の SegmentedButton の、複数を選ぶ設定）
 
-**費用（作り手の選択）:** `GetDates` は `appointments` の中で呼ばれるので、走るのは範囲かデータが変わった時だけである。範囲の始まりの近くへ飛んでから数え、始まりからの年数に費用が比例しないようにする。回数で終わる決まりだけは、始まりから数える。どの決まりも `DateOnly.MaxValue` で止まる。`RRULE` は外から来る文字なので、項目ごとの値の数を、その項目が取れる値の数までに抑える。ドラッグの間のフレームは、今と同じく割り当て 0 である。
+**費用（作り手の選択）:** `GetDates` は `appointments` の中で呼ばれるので、走るのは範囲かデータが変わった時だけである。範囲の始まりの近くへ飛んでから数え、始まりからの年数に費用が比例しないようにする。回数で終わる決まりだけは、始まりから数える。どの決まりも `DateOnly.MaxValue` で止まる。測った時間は [sc7-recurrence.md](../benchmarks/sc7-recurrence.md) にある。`RRULE` は外から来る文字なので、項目ごとの値の数を、その項目が取れる値の数までに抑える。ドラッグの間のフレームは、今と同じく割り当て 0 である。
 
 **文言（行 LC4 の辞書に足すもの。英語と日本語）:** 「しない」「毎日」「毎週」「毎月」「毎年」「間隔」「第 1」〜「第 4」「最後」「月の最後の日」「終わり」「なし」「日付」「回数」「この回だけ」「これ以降」「全部」、選ぶ画面の題名（直す時と消す時）、決まりの文、始まりの日を動かした知らせ、誤りの文。「平日」「繰り返し」は今ある物を使う。ほかの言語は英語に落とす（§4.11「Flutter に対応する文が無いメッセージ」）。言い回しは作り手の選択で、初めの画像と一緒にオーナーに見せる。
 

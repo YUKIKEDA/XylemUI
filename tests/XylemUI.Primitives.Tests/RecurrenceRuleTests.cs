@@ -188,11 +188,11 @@ public sealed class RecurrenceRuleTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Rules of every second week and month, an end before the day, February 30, and February 29 when it is a Monday, which comes
-    ///   once in 28 years.
+    /// - Rules of every second week and month, an end before the day, February 30, and February 29 when it is a Monday, which
+    ///   comes once in 28 years, and in 40 across 2100, which is not a leap year.
     ///
     /// Steps:
-    /// - Ask for the first date from Wednesday, 2026-01-14, and from days that match.
+    /// - Ask for the first date from Wednesday, 2026-01-14, from days that match, and from the day after a Monday, February 29.
     ///
     /// Expected:
     /// - The next matching day, the day itself when it matches, and null for February 30.
@@ -216,7 +216,9 @@ public sealed class RecurrenceRuleTests
         Assert.Equal(from, new RecurrenceRule(RecurrenceFrequency.Yearly).FirstDate(from));
         Assert.Null(new RecurrenceRule(RecurrenceFrequency.Yearly) { Month = 2, DayOfMonth = 30 }.FirstDate(from));
         Assert.Null(RecurrenceRule.Parse("FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30").FirstDate(from));
-        Assert.Equal(new DateOnly(2044, 2, 29), RecurrenceRule.Parse("FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29;BYDAY=MO").FirstDate(from));
+        RecurrenceRule leapMonday = RecurrenceRule.Parse("FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29;BYDAY=MO");
+        Assert.Equal(new DateOnly(2044, 2, 29), leapMonday.FirstDate(from));
+        Assert.Equal(new DateOnly(2112, 2, 29), leapMonday.FirstDate(new DateOnly(2072, 3, 1)));
     }
 
     /// <summary>
