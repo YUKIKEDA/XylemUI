@@ -28,7 +28,8 @@ namespace XylemUI.E2E;
 // battery, its processor, and its screens. --adapter takes one of those GPUs. Neither writes a name of the computer, of its user, or a path.
 internal static unsafe class PathCost
 {
-    private const int Warm = 60;
+    // Past the first turns of the scenes whose shapes change: their arrays have grown to the largest shape by then.
+    private const int Warm = 400;
 
     public static int Run(string scene, int frames, bool warp, int adapter)
     {
