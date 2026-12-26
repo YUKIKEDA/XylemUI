@@ -78,11 +78,13 @@ internal static class WidgetApps
         return Keys(Elements.Column(rows).Gap(2).FontFamily("Segoe UI"), marked, Key.T, () => isDark.Set(!isDark.Get()));
     }
 
-    private static Element TextsRoot()
+    private static Element TextsRoot() => TextsTree(language: true, Signal.Create(false), Signal.Create(false));
+
+    // The tree of `app --texts`, with the signals of the marker and of the texts given, so that a scene with no window can switch
+    // them as the keys do (TextsMarkerCost); without `language`, the leaves take no language of their own.
+    internal static Element TextsTree(bool language, Signal<bool> marked, Signal<bool> other)
     {
-        Signal<bool> other = Signal.Create(false);
         TextLanguage japanese = TextLanguage.FromTag("ja");
-        Signal<bool> marked = Signal.Create(false);
         var rows = new Element[TextRows + 1];
         rows[0] = MarkerBox(marked);
         for (int r = 0; r < TextRows; r++)
@@ -93,7 +95,8 @@ internal static class WidgetApps
                 int index = (r * TextColumns) + c;
                 string first = "日本語の文字" + KanjiDigits(index);
                 string second = "日本語の言葉" + KanjiDigits(index);
-                cells[c] = Elements.Text(() => other.Get() ? second : first).WidthFraction(0.01f).Language(japanese);
+                Element leaf = Elements.Text(() => other.Get() ? second : first).WidthFraction(0.01f);
+                cells[c] = language ? leaf.Language(japanese) : leaf;
             }
 
             rows[r + 1] = Elements.Row(cells);

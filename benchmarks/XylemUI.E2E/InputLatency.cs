@@ -39,8 +39,15 @@ internal static unsafe class InputLatency
     private const uint AncestorRoot = 2;
     private const uint PeekRemove = 1;
 
-    // A key whose change does not reach the screen in 1 s is counted as lost.
-    private static readonly TimeSpan Lost = TimeSpan.FromSeconds(1);
+    // A key whose change does not reach the screen in 5 s is counted as lost. The limit was 1 s until the widget windows of row M1b:
+    // the change of every text took about 1.1 s in Flutter and more in XylemUI's build of d4b7e5d5c, so most of their keys were
+    // counted as lost (2026-12-26), and a key sent while the frame of the one before was still being made could be drawn in the
+    // same frame, which then showed the color before both, and the keys after it were lost too.
+    private static readonly TimeSpan Lost = TimeSpan.FromSeconds(5);
+
+    // After a lost key, the screen is read until no new image comes for this long, and the color it shows then is the one the
+    // next key switches from.
+    private static readonly TimeSpan Quiet = TimeSpan.FromSeconds(1);
 
     public static int Run(string[] args)
     {
@@ -182,9 +189,10 @@ internal static unsafe class InputLatency
             point.y -= output.top;
 
             // The trace covers every key: the wait between keys (at most 117 ms) and the wait for the display (up to about 50 ms
-            // in the slowest scene). 0.13 s a key cut the slow runs short (PR #674's review). PresentMon's --terminate_on_proc_exit
+            // in the slowest scene of R3, and about 1.2 s in the change of every text of row M1b's widget windows). 0.13 s a key cut
+            // the slow runs short (PR #674's review). PresentMon's --terminate_on_proc_exit
             // would end it with the app, but then it wrote no file.
-            int seconds = 5 + (int)Math.Ceiling(presses * 0.2);
+            int seconds = 5 + (int)Math.Ceiling(presses * 1.5);
             monitor = External.StartPresentMon(presentMon, csv, seconds, process.Id, session);
             long traceStart = Stopwatch.GetTimestamp();
             uint shown = WaitForMarker(duplication, context, pixel, point, Marker, PressedMarker, out _);
@@ -210,7 +218,7 @@ internal static unsafe class InputLatency
                 else
                 {
                     lost++;
-                    shown = WaitForMarker(duplication, context, pixel, point, Marker, PressedMarker, out _);
+                    shown = Settle(duplication, context, pixel, point, shown);
                 }
 
                 // 100 ms and a random part of a refresh, so that the keys fall evenly over the refresh.
@@ -331,6 +339,54 @@ internal static unsafe class InputLatency
         }
 
         return color;
+    }
+
+    // Reads the desktop images until none comes for `Quiet`, and returns the marker's color in the last one that showed either
+    // color, or `shown` when none did.
+    private static uint Settle(IDXGIOutputDuplication* duplication, ID3D11DeviceContext* context, ID3D11Texture2D* pixel, POINT point, uint shown)
+    {
+        long last = Stopwatch.GetTimestamp();
+        while (Stopwatch.GetElapsedTime(last) < Quiet)
+        {
+            DXGI_OUTDUPL_FRAME_INFO info;
+            IDXGIResource* resource;
+            HRESULT result = duplication->AcquireNextFrame(50, &info, &resource);
+            if (result == DXGI.DXGI_ERROR_WAIT_TIMEOUT)
+            {
+                continue;
+            }
+
+            ThrowIfFailed(result);
+            try
+            {
+                if (info.LastPresentTime.QuadPart == 0)
+                {
+                    continue;
+                }
+
+                last = Stopwatch.GetTimestamp();
+                ID3D11Texture2D* image;
+                ThrowIfFailed(resource->QueryInterface(__uuidof<ID3D11Texture2D>(), (void**)&image));
+                var box = new D3D11_BOX(point.x, point.y, 0, point.x + 1, point.y + 1, 1);
+                context->CopySubresourceRegion((ID3D11Resource*)pixel, 0, 0, 0, 0, (ID3D11Resource*)image, 0, &box);
+                _ = image->Release();
+                D3D11_MAPPED_SUBRESOURCE mapped;
+                ThrowIfFailed(context->Map((ID3D11Resource*)pixel, 0, D3D11_MAP.D3D11_MAP_READ, 0, &mapped));
+                uint color = *(uint*)mapped.pData & 0x00FFFFFF;
+                context->Unmap((ID3D11Resource*)pixel, 0);
+                if (color is Marker or PressedMarker)
+                {
+                    shown = color;
+                }
+            }
+            finally
+            {
+                _ = resource->Release();
+                _ = duplication->ReleaseFrame();
+            }
+        }
+
+        return shown;
     }
 
     // A key down and up, injected into the OS input queue.
