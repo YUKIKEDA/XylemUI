@@ -643,12 +643,16 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     /// Gets the number of the nodes under this one in an update for the platform (<see cref="SentAt"/>).
     /// </summary>
     internal int SentCount =>
-        TextPart == TextRunPart.Container && Parent?.TextRuns is { } runs
-            ? runs.Nodes.Count
-            : Children.Count + Links.Count + SyntheticCount + OutlineCount + (TextRuns is null ? 0 : 1);
+        TextPart switch
+        {
+            TextRunPart.Container when Parent?.TextRuns is { } runs => runs.Groups.Count > 0 ? runs.Groups.Count : runs.Nodes.Count,
+            TextRunPart.Group when Parent?.Parent?.TextRuns is { } runs => runs.EndOf(runs.GroupOf(TextRunIndex)) - TextRunIndex,
+            _ => Children.Count + Links.Count + SyntheticCount + OutlineCount + (TextRuns is null ? 0 : 1),
+        };
 
     /// <summary>
-    /// Gets or sets which part of a field's text runs the node is: its container, or a run of it (<see cref="TextRunIndex"/>).
+    /// Gets or sets which part of a field's text runs the node is: its container, a group of its runs, or a run of it
+    /// (<see cref="TextRunIndex"/>).
     /// </summary>
     internal TextRunPart TextPart
     {
@@ -657,7 +661,12 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     }
 
     /// <summary>
-    /// Gets or sets the index of a run's node in its field's runs (<see cref="AccessibilityTextRuns.Nodes"/>).
+    /// Gets the text runs of the field a run's node belongs to: the run is under their container, or under a group in it.
+    /// </summary>
+    internal AccessibilityTextRuns? RunsOfField => (Parent?.TextPart == TextRunPart.Group ? Parent.Parent : Parent)?.Parent?.TextRuns;
+
+    /// <summary>
+    /// Gets or sets the index of a run's node, or of a group's first run, in its field's runs (<see cref="AccessibilityTextRuns.Nodes"/>).
     /// </summary>
     internal int TextRunIndex
     {
@@ -718,7 +727,12 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     {
         if (TextPart == TextRunPart.Container && Parent?.TextRuns is { } runs)
         {
-            return runs.Nodes[index];
+            return runs.Groups.Count > 0 ? runs.Groups[index] : runs.Nodes[index];
+        }
+
+        if (TextPart == TextRunPart.Group && Parent?.Parent?.TextRuns is { } held)
+        {
+            return held.Nodes[TextRunIndex + index];
         }
 
         if (index < Children.Count)
@@ -967,7 +981,7 @@ internal sealed class AccessibilityNodeMore
     public TextRunPart TextPart { get; set; }
 
     /// <summary>
-    /// Gets or sets a run's index in its field's runs.
+    /// Gets or sets a run's index in its field's runs, or that of a group's first run.
     /// </summary>
     public int TextRunIndex { get; set; }
 

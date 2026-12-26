@@ -305,7 +305,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     internal static byte RoleOf(AccessibilityNode node) =>
         node.TextPart switch
         {
-            TextRunPart.Container => AccessKit.RoleGenericContainer,
+            TextRunPart.Container or TextRunPart.Group => AccessKit.RoleGenericContainer,
             TextRunPart.Run => AccessKit.RoleTextRun,
             _ => RoleOfRole(node),
         };
@@ -753,7 +753,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             return;
         }
 
-        if (node.TextPart != TextRunPart.Run || node.Parent?.Parent?.TextRuns is not { } runs)
+        if (node.TextPart != TextRunPart.Run || node.RunsOfField is not { } runs)
         {
             return;
         }

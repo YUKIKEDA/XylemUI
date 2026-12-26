@@ -23,8 +23,8 @@ public sealed partial class SentUpdateTests
     /// - A column of three text fields, the second of many lines and the third a password's, shown by a signal.
     ///
     /// Steps:
-    /// - Make the native update of the whole tree; add lines to the second field; show the password and take the lines away; take the
-    ///   fields away and bring them back; after each, make the native update of the changes, and again of the whole tree.
+    /// - Make the native update of the whole tree; add lines to the second field, then enough for groups of runs, and one more line; show
+    ///   the password and take the lines away; take the fields away and bring them back; after each, make the native update of the changes, and again of the whole tree.
     ///
     /// Expected:
     /// - The consumer takes every update; the whole tree has 4 GenericContainer nodes (each field's runs, the window's content) and 4
@@ -55,6 +55,8 @@ public sealed partial class SentUpdateTests
         Action[] changes =
         [
             () => lines.Set("a\nb\nc\nd"),
+            () => lines.Set(string.Join('\n', Enumerable.Range(0, 250))),
+            () => lines.Set(string.Join('\n', Enumerable.Range(-1, 251))),
             () =>
             {
                 revealed.Set(true);

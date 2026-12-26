@@ -148,9 +148,10 @@
 //   form                       100 labelled text fields as fields of a form with a validation, and as plain rows: making them,
 //                              a keystroke that runs a validation, and FormState.Validate (row B9, FormCost.cs); with --accesskit,
 //                              the keystrokes' accessibility stage in a hidden window's tree; with --a11y-tree, in the tree alone
-//   textruns [--lines N] [--samples N] [--a11y-tree]  a focused field of 10,000 lines: the accessibility stage after a caret move, a
-//                              character, Enter, and a scroll, in a hidden window's tree; with --a11y-tree, in the tree alone (row
-//                              P02g2, TextRunCost.cs)
+//   textruns [--lines N] [--samples N] [--a11y-tree] [--no-edits]
+//                              a focused field of 10,000 lines: the accessibility stage after a scroll, a caret move, a character,
+//                              and Enter, in a hidden window's tree; with --a11y-tree, in the tree alone; with --no-edits, only the
+//                              first two (row P02g2, TextRunCost.cs)
 //   dragdrop                   a drag over the todo sample's rows: the frame of each move that changes the drop target (row DD1)
 //   hovercard                  a hover card over the todo sample: a move over its anchor and over it, with it open (row B7)
 //   tooltip [fluent]           a tooltip over the todo sample: the frame that shows it, with its bytes, and a move with it shown
@@ -502,7 +503,12 @@ return SceneErrors.Finish(
             drawn: Option("--drawn", 0),
             owned: Option("--owned", 0)
         ),
-        "textruns" => TextRunCost.Run(lines: Option("--lines", 10_000), samples: Option("--samples", 101), treeOnly: args.Contains("--a11y-tree")),
+        "textruns" => TextRunCost.Run(
+            lines: Option("--lines", 10_000),
+            samples: Option("--samples", 101),
+            treeOnly: args.Contains("--a11y-tree"),
+            edits: !args.Contains("--no-edits")
+        ),
         "menu" => MenuCost.Run(),
         "listbox" => ListBoxCost.Run(accessibility: args.Contains("--a11y")),
         "tree" => args.Length > 1 ? TreeCost.Run(args[1], Number(2, 1)) : TreeCost.Run(),
