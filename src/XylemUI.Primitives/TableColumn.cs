@@ -26,13 +26,12 @@ public sealed record TableColumn<T, TColumnKey>(
 
     bool IDataGridColumn<T, TColumnKey>.IsEditable => false;
 
-    DataGridEdit IDataGridColumn<T, TColumnKey>.Edit(
-        T item,
-        bool atEnd,
-        Action commit,
-        Action cancel,
-        Func<Signal<string>, TextFieldOptions, Element>? textField
-    ) => throw new InvalidOperationException("A table's column only shows its cells; a data grid edits a DataGridColumn's.");
+    bool IDataGridColumn<T, TColumnKey>.Turns => false;
+
+    void IDataGridColumn<T, TColumnKey>.Turn(T item) => throw new InvalidOperationException("A table's column only shows its cells.");
+
+    DataGridEdit IDataGridColumn<T, TColumnKey>.Edit(T item, bool atEnd, Action commit, Action cancel, DataGridEditors editors) =>
+        throw new InvalidOperationException("A table's column only shows its cells; a data grid edits a DataGridColumn's.");
 
     /// <inheritdoc/>
     public override string ToString()

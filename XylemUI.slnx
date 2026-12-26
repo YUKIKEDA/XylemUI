@@ -4,6 +4,7 @@
     <Project Path="benchmarks/XylemUI.E2E/XylemUI.E2E.csproj" />
     <Project Path="benchmarks/MessagesRegistration/MessagesRegistration.csproj" />
     <Project Path="benchmarks/PrimitiveTranslationsSize/PrimitiveTranslationsSize.csproj" />
+    <Project Path="benchmarks/DataGridSize/DataGridSize.csproj" />
     <Project Path="benchmarks/EmojiPickerSize/EmojiPickerSize.csproj" />
   </Folder>
   <Folder Name="/samples/">

@@ -881,6 +881,62 @@ public sealed class NumberBoxTests
         _ = Assert.IsType<ArgumentException>(thrown);
     }
 
+    /// <summary>
+    /// A number box of a decimal reads, keeps, and moves a value with more digits than a double holds (design §13.1, "NumberBox",
+    /// "decimal の値"): Enter with the text unchanged keeps the value as it is, Up moves it by the step, and a typed value of 20
+    /// significant digits is read as typed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A number box of a decimal whose value is 0.12345678901234567890123, with a step of 0.01, which writes 2 fraction digits.
+    ///
+    /// Steps:
+    /// - Focus the field; read the text; Enter; read the value. Up; read the value and the text. Type "12345678901234567.89"
+    ///   over the text; Tab; read the value. Make a box with a Format; read the exception's type.
+    ///
+    /// Expected:
+    /// - "0.12"; 0.12345678901234567890123. 0.13, "0.13". 12345678901234567.89. ArgumentException.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Decimal_LosesNoDigit()
+    {
+        Signal<decimal?> value = Signal.Create<decimal?>(0.12345678901234567890123m);
+        Type? refused = null;
+        await using Scene scene = await Scene.StartAsync(() =>
+        {
+            try
+            {
+                _ = NumberBox(Signal.Create<decimal?>(null), new NumberBoxOptions { Format = n => n.ToString() });
+            }
+            catch (ArgumentException e)
+            {
+                refused = e.GetType();
+            }
+
+            return NumberBox(value, new NumberBoxOptions { Step = 0.01 });
+        });
+
+        _ = scene.App.Focus(scene.Field());
+        _ = scene.App.PumpAndSettle();
+        string? shown = scene.Text();
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+        decimal? unchanged = value.Peek();
+        _ = scene.App.Keyboard.Press(Key.Up);
+        _ = scene.App.PumpAndSettle();
+        (decimal?, string?) moved = (value.Peek(), scene.Text());
+        ReplaceText(scene, "12345678901234567.89");
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("0.12", shown);
+        Assert.Equal(0.12345678901234567890123m, unchanged);
+        Assert.Equal((0.13m, "0.13"), moved);
+        Assert.Equal(12345678901234567.89m, value.Peek());
+        Assert.Equal(typeof(ArgumentException), refused);
+    }
+
     private static void ReplaceText(Scene scene, string text)
     {
         _ = scene.App.Keyboard.Press(Key.A, KeyModifiers.Control);

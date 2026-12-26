@@ -125,7 +125,7 @@ public static partial class Primitive
             // The read is on the node the form field relates to, added before the form field's own handler of the focus leaving: it
             // reads the text first, so that a validation that runs when the focus leaves runs once, on the value read (design §13.1,
             // "フォーカスが離れた時と Enter の順").
-            _ = fields.On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
+            _ = fields.On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut).OnAction<EditorActions.ReadInput>(ReadNow);
             _ = Effect.Create(() => MarkFields(_strings.Get()));
             if (_field is { } field)
             {
@@ -246,6 +246,7 @@ public static partial class Primitive
         {
             Read();
             _field?.Submitted();
+            _options.Submitted?.Invoke();
         }
 
         // The first and the last day the picker takes: the calendar's, or 100 years around today.
@@ -258,6 +259,13 @@ public static partial class Primitive
 
         // The text of the problem found, which the form field shows: the app's, or the strings of the window's locale with the dates
         // in a year of four digits (design §13.1, "誤り"). It is written when the problem or the locale changes, not in a frame.
+        // A data grid reads the fields before it commits its editing, as the focus leaving would (design §13.1, "確定の前に読む").
+        private void ReadNow(in ActionEvent<EditorActions.ReadInput> e)
+        {
+            Read();
+            e.Propagate();
+        }
+
         private string? ProblemText()
         {
             if (_problem.Get() is not { } problem)
@@ -521,6 +529,10 @@ public static partial class Primitive
         private void Report(DateInputProblem? problem, bool start, bool end)
         {
             _problem.Set(problem);
+
+            // A data grid's editor refuses to commit with the reason, at once, before the grid's commit that follows the read in the
+            // same dispatch (design §13.1, "編集の公開の形").
+            _options.InputError?.Set(problem is null ? null : ProblemText());
             if (_startInvalid == start && _endInvalid == end)
             {
                 return;

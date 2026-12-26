@@ -165,7 +165,7 @@ public static partial class Primitive
             // The read is on the node the form field relates to, added before the form field's own handler of the focus leaving, also
             // when the app's look wraps the row: it reads the segments first, so that a validation that runs when the focus leaves
             // runs once, on the value read (design §13.1, "フォーカスが離れた時と Enter の順").
-            _ = row.On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
+            _ = row.On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut).OnAction<EditorActions.ReadInput>(ReadNow);
 
             // A form field relates to the node that holds the segments, which stays when they are made again (design §13.1, "行 B9 の
             // `Field` との結び方"): the group of one field, or of a range's two when a form field names them (question 4 of the hookup).
@@ -440,6 +440,7 @@ public static partial class Primitive
                     // The form field's validation runs after the reading, on the value read (question 5 of the hookup).
                     Read();
                     _field?.Submitted();
+                    _options.Submitted?.Invoke();
                     break;
                 default:
                     e.Propagate();
@@ -666,6 +667,13 @@ public static partial class Primitive
         // The text of the problem found, which the form field shows: the app's, or the strings of the window's locale with the dates
         // in the locale's short date with a year of four digits (design §13.1, "誤り"). It is written when the problem or the locale
         // changes, not in a frame.
+        // A data grid reads the segments before it commits its editing, as the focus leaving would (design §13.1, "確定の前に読む").
+        private void ReadNow(in ActionEvent<EditorActions.ReadInput> e)
+        {
+            Read();
+            e.Propagate();
+        }
+
         private string? ProblemText()
         {
             if (_problem.Get() is not { } problem)
@@ -705,6 +713,10 @@ public static partial class Primitive
         private void Report(DateInputProblem? problem, bool start, bool end)
         {
             _problem.Set(problem);
+
+            // A data grid's editor refuses to commit with the reason, at once, before the grid's commit that follows the read in the
+            // same dispatch (design §13.1, "編集の公開の形").
+            _options.InputError?.Set(problem is null ? null : ProblemText());
             for (int i = 0; i < _sides.Length; i++)
             {
                 bool invalid = i == 0 ? start : end;

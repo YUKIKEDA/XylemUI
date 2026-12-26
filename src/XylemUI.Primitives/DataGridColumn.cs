@@ -16,6 +16,9 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
     private readonly Signal<ColumnWidth> _width;
     private TableColumn<T, TColumnKey>? _table;
 
+    // The formats of the grid's text of the column's type, which the column's cells share.
+    private CellFormats _formats;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="DataGridColumn{T, TColumnKey, TValue}"/> class.
     /// </summary>
@@ -45,8 +48,11 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
     public Func<T, TValue> Value { get; }
 
     /// <summary>
-    /// Gets how a value shows as the text of its cell; the text itself for a column of <see cref="string"/>, where
-    /// <see langword="null"/> shows as no text. A column of another type gives it.
+    /// Gets how a value shows as the text of its cell; <see langword="null"/>, the default, for the grid's text of the column's type
+    /// (design §13.1, "列の型ごとの既定の編集の部品"): a <see cref="string"/> as it is; an <see cref="int"/> with the locale's grouping;
+    /// a <see cref="double"/> or a <see cref="decimal"/> with the grouping and at most 3 fraction digits; a <see cref="DateOnly"/> as a
+    /// date picker writes it and a <see cref="DateTime"/> as a date and time field writes it; <see langword="null"/> as no text. A column
+    /// of another type gives it.
     /// </summary>
     public Func<TValue, string>? Format { get; init; }
 
@@ -59,8 +65,11 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
 
     /// <summary>
     /// Gets what makes the editor of a cell (the owner's decision on Issue #931's comment 8068584343), which edits the look's value;
-    /// <see langword="null"/>, the default, makes a text field for a column of <see cref="string"/>. A column of another type that
-    /// edits gives it.
+    /// <see langword="null"/>, the default, makes the grid's editor of the column's type (design §13.1, "列の型ごとの既定の編集の部品"): a
+    /// text field for a <see cref="string"/>; a number box for an <see cref="int"/>, a <see cref="double"/>, or a <see cref="decimal"/>,
+    /// which shows every digit; a date picker for a <see cref="DateOnly"/>; a date and time field for a <see cref="DateTime"/>; their
+    /// nullable types take an empty text as <see langword="null"/>, which the others refuse. A column of another type that edits gives
+    /// it.
     /// </summary>
     public Func<DataGridEditorLook<TValue>, Element>? Editor { get; init; }
 
@@ -113,33 +122,63 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
 
     bool IDataGridColumn<T, TColumnKey>.IsEditable => Commit is not null;
 
-    DataGridEdit IDataGridColumn<T, TColumnKey>.Edit(
-        T item,
-        bool atEnd,
-        Action commit,
-        Action cancel,
-        Func<Signal<string>, TextFieldOptions, Element>? textField
-    )
+    bool IDataGridColumn<T, TColumnKey>.Turns => Commit is not null && Format is null && DataGridDefaults.Checks<TValue>();
+
+    // A press or Space on a cell of a check box turns the value and commits it at once, with no editing (the owner's answers on Issue
+    // #1822's comments 8087930676 and 8087929688; WCT's DataGridCheckBoxColumn.cs lines 152 to 197 and 316 to 327). A value the
+    // column refuses leaves the cell as the app holds it.
+    void IDataGridColumn<T, TColumnKey>.Turn(T item) =>
+        _ = (Commit ?? throw new InvalidOperationException("A data grid's column with no commit function only shows its cells."))(
+            item,
+            DataGridDefaults.Turned(Value(item))
+        );
+
+    // The check box of a cell of bool, which shows the row's value: assistive technology reads its state in the cell, and it takes
+    // neither the presses, which are the grid's, nor a stop of Tab.
+    private Element CheckCell(IReadOnlySignal<T> item)
+    {
+        Func<Signal<bool?>, CheckboxOptions, Element>? make = DataGridDefaults.CheckCell.Use();
+        Signal<bool?> shown = Signal.Create<bool?>(null);
+        _ = Effect.Create(() => shown.Set(DataGridDefaults.CheckOf(Value(item.Get()))));
+        var options = new CheckboxOptions { ThreeState = typeof(TValue) == typeof(bool?) };
+        Element box = make?.Invoke(shown, options) ?? Primitive.Checkbox(Elements.Box(), shown, options);
+        return box.HitTestVisible(false).TabStop(false);
+    }
+
+    DataGridEdit IDataGridColumn<T, TColumnKey>.Edit(T item, bool atEnd, Action commit, Action cancel, DataGridEditors editors)
     {
         Func<T, TValue, string?> take = Commit
             ?? throw new InvalidOperationException("A data grid's column with no commit function only shows its cells.");
-        return new Editing(this, item, take, atEnd, commit, cancel, textField);
+        return new Editing(this, item, take, atEnd, commit, cancel, editors);
     }
 
-    // The cell's text, which follows the row's item.
+    // The cell's text, which follows the row's item, and the locale and the form of the hours for the grid's text of a type.
     private Element ShowCell(IReadOnlySignal<T> item)
     {
-        Func<TValue, string> format = FormatOrThrow();
-        return Elements.Text(() => format(Value(item.Get())));
-    }
+        if (Format is { } format)
+        {
+            return Elements.Text(() => format(Value(item.Get())));
+        }
 
-    private Func<TValue, string> FormatOrThrow() =>
-        Format
-        ?? (
-            typeof(TValue) == typeof(string)
-                ? static value => (string?)(object?)value ?? string.Empty
-                : throw new InvalidOperationException("A data grid's column of a type other than string gives its Format.")
-        );
+        if (typeof(TValue) == typeof(string))
+        {
+            return Elements.Text(() => (string?)(object?)Value(item.Get()) ?? string.Empty);
+        }
+
+        if (DataGridDefaults.Checks<TValue>())
+        {
+            return CheckCell(item);
+        }
+
+        if (!DataGridDefaults.Knows<TValue>())
+        {
+            throw new InvalidOperationException("A data grid's column of a type it has no text for gives its Format.");
+        }
+
+        IReadOnlySignal<LocaleData> locale = Localization.Data.Use();
+        IReadOnlySignal<bool>? use24 = Localization.Use24HourFormat.TryUse(out IReadOnlySignal<bool>? given) ? given : null;
+        return Elements.Text(() => DataGridDefaults.Text(Value(item.Get()), ref _formats, locale.Get(), use24?.Get() ?? false));
+    }
 
     // One cell's editing: a copy of the value, which the editor edits and the commit function takes.
     private sealed class Editing : DataGridEdit
@@ -154,6 +193,9 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
         private readonly Signal<TextSelection>? _selection;
         private readonly bool _atEnd;
 
+        // What writes the value of a default editor's part, which holds another type, to the copy before a commit.
+        private readonly Action? _sync;
+
         public Editing(
             DataGridColumn<T, TColumnKey, TValue> column,
             T item,
@@ -161,7 +203,7 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
             bool atEnd,
             Action commit,
             Action cancel,
-            Func<Signal<string>, TextFieldOptions, Element>? textField
+            DataGridEditors editors
         )
         {
             _item = item;
@@ -173,10 +215,16 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
             {
                 Editor = make(look);
             }
-            else
+            else if (typeof(TValue) == typeof(string))
             {
                 _selection = Signal.Create(default(TextSelection));
-                Editor = TextEditor(look, _selection, textField);
+                Editor = TextEditor(look, _selection, editors.Text);
+            }
+            else
+            {
+                Editor = DataGridDefaults.Knows<TValue>()
+                    ? DataGridDefaults.Editor(look, editors, out _sync)
+                    : throw new InvalidOperationException("A data grid's column of a type it has no editor for that edits gives its Editor.");
             }
         }
 
@@ -188,6 +236,7 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
         // editing element's binding error, DataGrid.cs lines 5895 to 5902 and 6015 to 6019).
         public override bool Commit()
         {
+            _sync?.Invoke();
             string? reason = _inputError.Peek() ?? _take(_item, _value.Peek());
             _error.Set(reason);
             return reason is null;
