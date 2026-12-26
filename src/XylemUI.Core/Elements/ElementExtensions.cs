@@ -2270,6 +2270,11 @@ public static partial class ElementExtensions
             throw new ArgumentException("A virtualized list whose rows loop has no StickyParent or AccessibleParent.", nameof(options));
         }
 
+        if (options.BottomAligned || options.FollowEnd)
+        {
+            CheckEnd(options, alongX);
+        }
+
         LengthPercentage gap = style.Algorithm switch
         {
             LayoutAlgorithm.Flex flex => alongX ? flex.Props.ColumnGap : flex.Props.RowGap,
@@ -2305,6 +2310,25 @@ public static partial class ElementExtensions
         state.SetCacheExtent(options.CacheExtent);
         horizontal = alongX;
         return tree;
+    }
+
+    // A list that keeps to its end is one of rows that go down and do not loop (design §3.4, "下にそろえる一覧").
+    private static void CheckEnd(VirtualOptions options, bool alongX)
+    {
+        string? other =
+            options.Loop ? nameof(VirtualOptions.Loop)
+            : options.Tiles is not null ? nameof(VirtualOptions.Tiles)
+            : alongX ? nameof(VirtualOptions.Axis)
+            : null;
+        if (other is not null)
+        {
+            string given = options.BottomAligned ? nameof(VirtualOptions.BottomAligned) : nameof(VirtualOptions.FollowEnd);
+            throw new ArgumentException(
+                $"VirtualOptions.{given} is for a list of rows that go down; it does not go with VirtualOptions.{other}"
+                    + (alongX && other == nameof(VirtualOptions.Axis) ? " along the horizontal axis." : "."),
+                nameof(options)
+            );
+        }
     }
 
     // The combinations a grid of tiles does not take (design §3.4, "タイルの格子", PR #1505's proposal 3): each length and space has one

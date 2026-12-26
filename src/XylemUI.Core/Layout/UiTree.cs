@@ -1463,6 +1463,11 @@ internal sealed partial class UiTree
         _virtualHosts.Count > 0 && _virtualHosts.TryGetValue(node, out IVirtualHost? host) ? host : null;
 
     /// <summary>
+    /// Gets a value indicating whether the tree has a virtualized list.
+    /// </summary>
+    internal bool HasVirtualHosts => _virtualHosts.Count > 0;
+
+    /// <summary>
     /// Returns how far the draw stage moves a node from its place in its parent: a virtualized list's row that stays at the viewport's
     /// start (<see cref="IVirtualHost.StuckShift"/>) is moved along the list's axis; a pinned child of a scroll container
     /// (<see cref="LayoutStyle.Pinned"/>) by the container's scroll position, which cancels the translation of the container's

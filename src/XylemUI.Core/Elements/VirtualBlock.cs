@@ -9,7 +9,7 @@ namespace XylemUI;
 /// </summary>
 /// <typeparam name="T">The type of an item.</typeparam>
 /// <typeparam name="TKey">The type of an item's key.</typeparam>
-internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
+internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     where TKey : notnull
 {
     private readonly UiTree _tree;
@@ -98,6 +98,9 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     private TKey? _anchorKey;
     private bool _hasAnchorKey;
     private float _shift;
+
+    // Whether the anchor is the first row and the shift a position given before any length was known (SyncAnchor).
+    private bool _anchorUnmeasured;
     private float _lastOffset;
 
     // A move by index waiting for its row to be measured: its item's key, kept by key as the anchor is, so that a change of the
@@ -222,8 +225,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     {
         var block = new VirtualBlock<T, TKey>(tree, box, key, render, state, options, horizontal, null);
         tree.SetVirtualHost(box, block);
-        state.Host = block;
-        block._maker = Scope.NameOf(Scope.CurrentRef);
+        block.Bind();
         _ = Scope.Create(
             () =>
             {
@@ -258,14 +260,14 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     {
         var block = new VirtualBlock<T, TKey>(tree, box, items.Key, render, state, options, horizontal, items);
         tree.SetVirtualHost(box, block);
-        state.Host = block;
-        block._maker = Scope.NameOf(Scope.CurrentRef);
+        block.Bind();
         _ = Scope.Create(
             () =>
             {
                 _ = Scope.Create(() => block._rowsOwner = Scope.CurrentRef, "VirtualFor rows");
                 _ = Scope.Create(() => Scope.OnCleanup(block.Teardown), "VirtualFor teardown");
                 block._count = items.Count;
+                block.NoteItems(0, []);
                 block._spliceLengths.Reset(block._count);
                 block._tiles?.Reset(block._count, options.Tiles!.FullLine, default);
                 items.AddListener(block);
@@ -273,6 +275,15 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             },
             "VirtualFor"
         );
+    }
+
+    // Takes the state, whose end the last list may have written.
+    private void Bind()
+    {
+        _state.Host?.Leave();
+        _state.Host = this;
+        _maker = Scope.NameOf(Scope.CurrentRef);
+        Start();
     }
 
     /// <inheritdoc/>
@@ -454,8 +465,8 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         }
     }
 
-    /// <inheritdoc/>
-    public float PositionOf(int index)
+    // The position of a row without the space a list that keeps to its bottom leaves before the first one.
+    private float PositionOf(int index)
     {
         if (_tiles is not null)
         {
@@ -496,6 +507,23 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         }
 
         SyncAnchor();
+        if (_following || _toEnd)
+        {
+            StartWherePlaced();
+        }
+
+        if (_following || _toEnd)
+        {
+            PlaceEnd();
+        }
+
+        if (_anchorUnmeasured && EstimateKnown)
+        {
+            // The position given before any length was known has its row now, which the anchor keeps in place from here on.
+            _anchorUnmeasured = false;
+            PlaceAt(AnchorOffset());
+        }
+
         bool changed = _changed;
         _changed = false;
         int first = -1;
@@ -578,7 +606,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         }
 
         // A move by index whose row is laid out now: the position again, with the row's measured length.
-        if (_hasPending && _rows.TryGetValue(_pendingKey!, out Row? target) && target.Live)
+        if (!KeepEnd() && _hasPending && _rows.TryGetValue(_pendingKey!, out Row? target) && target.Live)
         {
             PlaceIndex(target.Index, _pendingAlign);
             _hasPending = false;
@@ -586,7 +614,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
 
         float offset = Math.Max(0, AnchorOffset());
         Vector2 now = _state.Scroll.OffsetValue;
-        Vector2 next = _horizontal ? now with { X = offset } : now with { Y = offset };
+        Vector2 next = OnAxis(offset);
         if (next != now)
         {
             _ = _state.Scroll.SetOffset(next);
@@ -599,6 +627,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     public void NotePosition()
     {
         SyncAnchor();
+        FollowAtEnd();
         WriteVisibleRange(_lastOffset);
         if (_options.StickyParent is not null)
         {
@@ -716,9 +745,24 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         _hasPending = !measured;
         _pendingKey = KeyAt(index);
         _pendingAlign = align;
+        if (_hasPending)
+        {
+            // A row that is not laid out is where the app wants the list, also when the position does not move for it: before the first
+            // layout, whose lengths are not known. Shown at the end, it makes the list follow again (FollowAtEnd).
+            StopAtEnd();
+        }
+
         float offset = AnchorOffset();
-        Vector2 now = _state.Scroll.OffsetValue;
-        _ = _state.Scroll.SetOffset(_horizontal ? now with { X = offset } : now with { Y = offset }, ScrollSource.App);
+        _movingByIndex = true;
+        try
+        {
+            _ = _state.Scroll.SetOffset(OnAxis(offset), ScrollSource.App);
+        }
+        finally
+        {
+            _movingByIndex = false;
+        }
+
         _lastOffset = offset;
         _tree.NoteWork();
     }
@@ -847,6 +891,16 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     // Puts the anchor where an alignment puts a row: the row at the position the alignment gives, and how far into it.
     private void PlaceIndex(int index, ScrollAlign align)
     {
+        if (!EstimateKnown)
+        {
+            // No row has a length yet: the row itself, which is measured first and placed again (AfterLayout).
+            _anchor = index;
+            _shift = 0;
+            _anchorUnmeasured = false;
+            SetAnchorKey();
+            return;
+        }
+
         float start = PositionOf(index);
         float length = LengthOf(index);
         float view = ViewportLength();
@@ -870,9 +924,14 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             ScrollAlign.Center => start - ((view - length) / 2),
             _ => start + length - view,
         };
-        target = Math.Max(0, target);
-        _anchor = IndexAt(target);
-        _shift = target - PositionOf(_anchor);
+        PlaceAt(Math.Max(0, target));
+    }
+
+    // Puts the anchor on the row at a position, and how far into it.
+    private void PlaceAt(float offset)
+    {
+        _anchor = IndexAt(offset);
+        _shift = offset - PositionOf(_anchor);
         SetAnchorKey();
     }
 
@@ -925,6 +984,10 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         Array.Clear(_nextKeys, 0, Math.Min(oldCount, _nextKeys.Length));
         _items = items;
         _count = count;
+        if (KnowsEnd)
+        {
+            NoteItems(oldCount, _nextIndexOf);
+        }
 
         // The places of the rows that stay at the start name indices of the items before: none until the next placing.
         _stickyCount = 0;
@@ -1005,6 +1068,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     void IListSpliceListener.Removing(int start, int count)
     {
         BeginSplice();
+        NoteRemoving(start, count);
         ListSignal<T, TKey> list = _list!;
 
         // The measured lengths of the rows removed, kept by key until the batch ends (question 17).
@@ -1065,6 +1129,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     void IListSpliceListener.Inserted(int start, int count)
     {
         BeginSplice();
+        NoteInserted(start, count);
         _spliceLengths.Insert(start, count);
         _tiles?.Insert(start, count, _options.Tiles!.FullLine);
         _count += count;
@@ -1122,6 +1187,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         SyncAnchor();
         _batchOpen = true;
         _anchorBeforeBatch = _anchor;
+        _countBeforeBatch = _count;
     }
 
     // After a splice: the places of the rows that stay at the start name indices from before it, and the rows are laid out again.
@@ -1199,6 +1265,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
                 _hasPending = false;
             }
 
+            NoteBatch();
             _batchOpen = false;
             Relink();
             _changed = true;
@@ -1253,8 +1320,8 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         return (first, last);
     }
 
-    /// <inheritdoc/>
-    public int IndexAt(float position)
+    // The row at such a position.
+    private int IndexAt(float position)
     {
         if (_count == 0)
         {
@@ -1367,9 +1434,17 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             return;
         }
 
-        _anchor = IndexAt(offset);
-        _shift = offset - PositionOf(_anchor);
-        SetAnchorKey();
+        if (!EstimateKnown)
+        {
+            // The first row is measured first, and the position kept until a row is at it (Materialize).
+            _anchor = 0;
+            _shift = offset;
+            _anchorUnmeasured = true;
+            SetAnchorKey();
+            return;
+        }
+
+        PlaceAt(offset);
     }
 
     private void SetAnchorKey()
@@ -1871,7 +1946,9 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         // The state can outlive the list, and can be another list's already (Issue #1168).
         if (ReferenceEquals(_state.Host, this))
         {
+            Leave();
             _state.Host = null;
+            _state.SetEnd(false, 0);
         }
 
         if (!_tree.Nodes.IsAlive(_box))

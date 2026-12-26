@@ -18,6 +18,9 @@ public sealed class ScrollState : IScrollable
     private readonly Signal<Size> _viewport = Signal.Create(default(Size));
     private bool _hasRange;
 
+    // Whether a position was given since the state has no range (MoveTo), also one it had already.
+    private bool _placed;
+
     /// <summary>
     /// Gets the scroll position, in logical pixels: how far the content is moved up and to the left, from 0 to
     /// <see cref="MaxOffset"/>.
@@ -121,6 +124,7 @@ public sealed class ScrollState : IScrollable
             throw new ArgumentOutOfRangeException(nameof(offset), offset, "The scroll position's coordinates are numbers.");
         }
 
+        _placed = !_hasRange;
         Vector2 max = _hasRange ? _maxOffset.Peek() : new Vector2(float.PositiveInfinity);
         if (SetOffset(Vector2.Clamp(offset, Vector2.Zero, max), source))
         {
@@ -183,6 +187,18 @@ public sealed class ScrollState : IScrollable
     }
 
     /// <summary>
+    /// Returns whether a position was given before the state's range, also the one it had, and forgets it: a list that starts at its
+    /// end starts there instead (design §3.4, "下にそろえる一覧").
+    /// </summary>
+    /// <returns><see langword="true"/> when one was given since the last call.</returns>
+    internal bool TakePlaced()
+    {
+        bool placed = _placed;
+        _placed = false;
+        return placed;
+    }
+
+    /// <summary>
     /// Attaches the state to a node; a state attached to another node is moved to this one.
     /// </summary>
     /// <param name="tree">The node's tree.</param>
@@ -215,11 +231,13 @@ public sealed class ScrollState : IScrollable
     /// <returns><see langword="true"/> when the position changed.</returns>
     internal bool SetOffset(Vector2 offset, ScrollSource source)
     {
+        Vector2 before = _offset.Peek();
         if (!SetOffset(offset))
         {
             return false;
         }
 
+        Tree?.VirtualHostOf(Node)?.ScrollMoved(before, offset);
         Scrolled?.Invoke(source);
         return true;
     }
@@ -256,6 +274,7 @@ public sealed class ScrollState : IScrollable
     internal void Publish(Vector2 maxOffset, Size viewport)
     {
         _hasRange = true;
+        _placed = false;
         _maxOffset.Set(maxOffset);
         _viewport.Set(viewport);
         _ = SetOffset(Vector2.Clamp(_offset.Peek(), Vector2.Zero, maxOffset));

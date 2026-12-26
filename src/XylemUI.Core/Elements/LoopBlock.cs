@@ -353,6 +353,34 @@ internal sealed class LoopBlock : IVirtualHost
     }
 
     /// <inheritdoc/>
+    public void ScrollToEnd() => throw new InvalidOperationException("A list whose rows loop has no end to scroll to.");
+
+    /// <inheritdoc/>
+    public void ScrollMoved(Vector2 from, Vector2 to) { }
+
+    /// <inheritdoc/>
+    public void Leave() { }
+
+    /// <inheritdoc/>
+    public bool EntersAtEnd => false;
+
+    /// <inheritdoc/>
+    public void NoteFocus(NodeHandle row) { }
+
+    /// <inheritdoc/>
+    public NodeHandle MakeEntryRow(out bool made)
+    {
+        made = false;
+        return default;
+    }
+
+    /// <inheritdoc/>
+    public void DropRow(NodeHandle row) { }
+
+    /// <inheritdoc/>
+    public void SetContent(float content) { }
+
+    /// <inheritdoc/>
     public void AfterLayout() { }
 
     /// <inheritdoc/>
