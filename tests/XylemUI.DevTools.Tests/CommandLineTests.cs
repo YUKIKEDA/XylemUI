@@ -36,6 +36,9 @@ public sealed class CommandLineTests
     [InlineData("type|--|--json", """{"text":"--json"}""")]
     [InlineData("type|", """{"text":""}""")]
     [InlineData("screenshot|--out|a.png", "{}")]
+    [InlineData("frames", "{}")]
+    [InlineData("frames|--last|30", """{"last":30}""")]
+    [InlineData("frames|--details|--for|5|--top|3", """{"details":true,"seconds":5,"top":3}""")]
     public void Read_MakesTheRequestsFields(string line, string fields)
     {
         string[] arguments = line.Split('|');
@@ -109,6 +112,12 @@ public sealed class CommandLineTests
     [InlineData("click|save|42.7", "takes one of its arguments")]
     [InlineData("click|--at|12", "wants a point")]
     [InlineData("click|--at|1,NaN", "\"NaN\" is no number")]
+    [InlineData("frames|--for|5", "--details and --for go together")]
+    [InlineData("frames|--details", "--details and --for go together")]
+    [InlineData("frames|--details|--for|0", "--for is from 1 to 60")]
+    [InlineData("frames|--details|--for|61", "--for is from 1 to 60")]
+    [InlineData("frames|--details|--for|2147483647", "--for is from 1 to 60")]
+    [InlineData("frames|--details|--for|2147483648", "\"2147483648\" is no whole number from 0")]
     [InlineData("apps|--app|1", "no option --app")]
     [InlineData("apps|x", "takes no \"x\"")]
     [InlineData("mcp|--json", "no option --json")]
