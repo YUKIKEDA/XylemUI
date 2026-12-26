@@ -437,11 +437,13 @@ public sealed class XylemAppTests(UiThreadFixture ui)
         public void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
             inner.CaptureInto(list, image, clearColor, atlas, images);
 
-        public void Present()
+        public nint LastFrameDoneEvent => inner.LastFrameDoneEvent;
+
+        public PresentResult Present()
         {
             HWND hwnd = window().Window.Hwnd;
             log.Add("present " + VisibilityOf(hwnd) + " " + TitleBar(hwnd));
-            inner.Present();
+            return inner.Present();
         }
     }
 
@@ -473,6 +475,8 @@ public sealed class XylemAppTests(UiThreadFixture ui)
 
         public IRenderTarget Target => inner.Target;
 
+        public IFileDialogHost FileDialogs => inner.FileDialogs;
+
         public IFrameScheduler FrameScheduler => inner.FrameScheduler;
 
         public IPointerPlatform Pointer => inner.Pointer;
@@ -496,6 +500,10 @@ public sealed class XylemAppTests(UiThreadFixture ui)
         public void Detach() => inner.Detach();
 
         public void Activate() => inner.Activate();
+
+        public void SetEnabled(bool enabled) => inner.SetEnabled(enabled);
+
+        public void Announce(string message, AnnouncePriority priority) => inner.Announce(message, priority);
 
         public void RequestClose() => inner.RequestClose();
 

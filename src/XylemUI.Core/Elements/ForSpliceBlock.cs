@@ -230,6 +230,12 @@ internal sealed class ForSpliceBlock<T, TKey> : IListSpliceListener
             Scope.Exit(previousScope);
         }
 
+        // The row's node is found by its item's key when a hot reload puts the focus and the scroll back (design §2.13, "フォーカス、キャレット、スクロール").
+        if (KeptSignals.IsActive)
+        {
+            HotReloadPlaces.MarkRow(_tree, element.Node, _list.Key(item), 0);
+        }
+
         return new Row(element.Node, scope, value, index, item);
     }
 

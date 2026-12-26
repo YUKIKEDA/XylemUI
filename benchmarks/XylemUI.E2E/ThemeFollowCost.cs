@@ -850,6 +850,8 @@ internal static class ThemeFollowCost
 
         public IFrameScheduler FrameScheduler => scheduler;
 
+        public IFileDialogHost FileDialogs { get; } = new NoFileDialogs();
+
         public IPointerPlatform Pointer { get; } = new NoPlatform();
 
         public ITextInputPlatform? TextInput => null;
@@ -866,6 +868,10 @@ internal static class ThemeFollowCost
 
         public void Activate() { }
 
+        public void SetEnabled(bool enabled) { }
+
+        public void Announce(string message, AnnouncePriority priority) { }
+
         public void RequestClose() { }
 
         public void Minimize() { }
@@ -875,6 +881,12 @@ internal static class ThemeFollowCost
         public void SetDarkTitleBar(bool dark) => DarkTitleBar = dark;
 
         public void Dispose() { }
+    }
+
+    // The scene's file dialogs: the scene opens none, and one asked for closes at once without a choice.
+    internal sealed class NoFileDialogs : IFileDialogHost
+    {
+        public Task<string[]?> ShowAsync(FileDialogRequest request, CancellationToken close) => Task.FromResult<string[]?>(null);
     }
 
     // The OS's settings of the scene: a change of the appearance that differs from the one before raises Changed, as the Windows
@@ -915,7 +927,7 @@ internal static class ThemeFollowCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoPlatform : IPointerPlatform

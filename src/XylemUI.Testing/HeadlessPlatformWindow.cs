@@ -15,23 +15,31 @@ namespace XylemUI.Testing;
 /// <param name="scheduler">The frame scheduler that <see cref="HeadlessApp.PumpAndSettle"/> runs.</param>
 /// <param name="pointer">The capture, the cursor, and the drags handed to the OS.</param>
 /// <param name="ime">The OS's input method.</param>
+/// <param name="fileDialogs">The recorder of the file dialogs the app opens.</param>
 /// <param name="options">The options whose size, title, and title bar the window has.</param>
 /// <param name="scale">The scale of the screen.</param>
 /// <param name="screen">The one monitor, in physical pixels, whose work area is all of it.</param>
 /// <param name="active">Whether the window is active from the start.</param>
+/// <param name="owner">The window that owns the window, which it opens centered on; <see langword="null"/> for a top-level
+/// one.</param>
 internal sealed class HeadlessPlatformWindow(
     HeadlessWindow window,
     HeadlessTarget target,
     HeadlessScheduler scheduler,
     HeadlessPlatform pointer,
     HeadlessIme ime,
+    HeadlessFileDialogs fileDialogs,
     WindowOptions options,
     float scale,
     Rect screen,
-    bool active
+    bool active,
+    HeadlessPlatformWindow? owner = null
 ) : IPlatformWindow
 {
-    private ScreenPoint _position = options.Position ?? new ScreenPoint((int)screen.X, (int)screen.Y);
+    private readonly List<HeadlessAnnouncement> _announcements = [];
+    private ScreenPoint _position = options.Position
+        ?? owner?.Center((int)MathF.Ceiling(options.Width * scale), (int)MathF.Ceiling(options.Height * scale))
+        ?? new ScreenPoint((int)screen.X, (int)screen.Y);
 
     // The size the window has or returns to, in logical pixels, and the state it returns to from the minimized one.
     private Size _normal = new(options.Width, options.Height);
@@ -43,6 +51,9 @@ internal sealed class HeadlessPlatformWindow(
     private bool _shown;
 
     /// <inheritdoc/>
+    public IFileDialogHost FileDialogs { get; } = fileDialogs.For(window);
+
+    /// <inheritdoc/>
     public (int Width, int Height) ClientSize => ((int)MathF.Ceiling(Size.Width * scale), (int)MathF.Ceiling(Size.Height * scale));
 
     /// <summary>
@@ -52,6 +63,16 @@ internal sealed class HeadlessPlatformWindow(
 
     /// <inheritdoc/>
     public WindowPlacement Placement => new(_position, _normal.Width, _normal.Height, _wanted ?? _state);
+
+    /// <summary>
+    /// Gets a value indicating whether the window takes input: not while a modal window that it owns is open.
+    /// </summary>
+    public bool IsEnabled { get; private set; } = true;
+
+    /// <summary>
+    /// Gets a value indicating whether the window is minimized, or hidden with a window above it that is, as the OS hides it.
+    /// </summary>
+    public bool IsHidden => _state == WindowState.Minimized || owner is { IsHidden: true };
 
     /// <inheritdoc/>
     public float ScaleFactor => scale;
@@ -86,6 +107,11 @@ internal sealed class HeadlessPlatformWindow(
     /// <see cref="SetMaximized"/> changes it: the window core's <see cref="WindowCore.SetMaximized"/>, set by the app.
     /// </summary>
     public Action<bool>? MaximizedChanged { get; set; }
+
+    /// <summary>
+    /// Gets the messages given to <see cref="Announce"/>, in order.
+    /// </summary>
+    public IReadOnlyList<HeadlessAnnouncement> Announcements => _announcements;
 
     /// <summary>
     /// Gets the number of times <see cref="Minimize"/> was called.
@@ -205,6 +231,26 @@ internal sealed class HeadlessPlatformWindow(
     }
 
     /// <inheritdoc/>
+    public void SetEnabled(bool enabled) => IsEnabled = enabled;
+
+    // The corner of a window centered on this one, by its placement, as a headless window has no frame; on the screen while this one is
+    // minimized.
+    private ScreenPoint Center(int width, int height)
+    {
+        WindowPlacement placement = Placement;
+        Rect around =
+            _state == WindowState.Minimized
+                ? screen
+                : new Rect(placement.Position.X, placement.Position.Y, placement.Width * scale, placement.Height * scale);
+        return WindowCentering.Corner(around, width, height, screen);
+    }
+
+    /// <summary>
+    /// Runs the frames of the window only while it is not hidden.
+    /// </summary>
+    public void UpdateVisible() => window.Frames.SetVisible(!IsHidden);
+
+    /// <inheritdoc/>
     /// <remarks>
     /// It counts the request (<see cref="CloseRequests"/>), and the window is asked to close from the queue of the UI thread, as the
     /// OS's message comes from the loop.
@@ -233,9 +279,18 @@ internal sealed class HeadlessPlatformWindow(
         window.ActivateNext();
     }
 
+    /// <summary>
+    /// Gets the number of times <see cref="SetState"/> was called: the changes asked of the OS.
+    /// </summary>
+    public int SetStateCalls { get; private set; }
+
+    /// <inheritdoc/>
+    public void Announce(string message, AnnouncePriority priority) => _announcements.Add(new HeadlessAnnouncement(message, priority));
+
     /// <inheritdoc/>
     public void SetState(WindowState state)
     {
+        SetStateCalls++;
         if (!_shown)
         {
             _wanted = state;
@@ -315,7 +370,7 @@ internal sealed class HeadlessPlatformWindow(
             MaximizedChanged?.Invoke(maximized);
         }
 
-        window.Frames.SetVisible(state != WindowState.Minimized);
+        window.UpdateVisible();
     }
 
     /// <inheritdoc/>

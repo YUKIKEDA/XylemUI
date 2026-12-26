@@ -14,6 +14,27 @@ namespace XylemUI;
 internal static class ImageFitting
 {
     /// <summary>
+    /// Returns the content box of a node inside the bounds its draw function is given: the bounds less the border and the padding.
+    /// </summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="node">The node, laid out.</param>
+    /// <param name="bounds">The bounds.</param>
+    /// <returns>The left and top edges, the width, and the height; a width or height of 0 or less holds nothing.</returns>
+    public static Vector4 ContentBox(UiTree tree, NodeHandle node, Rect bounds)
+    {
+        ref LayoutState layout = ref tree.Nodes.GetRef(node).Layout;
+        float basis = layout.LastInput.ParentSize.Width;
+        Edges padding = EdgeInsets.ResolveOrZero(layout.Style.Padding, float.IsNaN(basis) ? 0 : basis);
+        Edges border = layout.Border;
+        return new Vector4(
+            bounds.X + border.Left + padding.Left,
+            bounds.Y + border.Top + padding.Top,
+            bounds.Width - border.Left - border.Right - padding.Left - padding.Right,
+            bounds.Height - border.Top - border.Bottom - padding.Top - padding.Bottom
+        );
+    }
+
+    /// <summary>
     /// Returns the rectangle the image is drawn over and the part of the image drawn.
     /// </summary>
     /// <param name="box">The box: left, top, width, and height, in logical pixels.</param>

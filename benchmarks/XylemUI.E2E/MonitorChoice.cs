@@ -83,6 +83,32 @@ internal static unsafe class MonitorChoice
         }
     }
 
+    // The monitor a window is on (the one that holds most of it), its refresh rate, and the window's DPI, for the report: the chosen
+    // monitor is where Place puts it, and this reads where it is.
+    public static (string Device, int RefreshHz, uint Dpi) Of(nint window)
+    {
+        HMONITOR monitor = MonitorFromWindow((HWND)window, MONITOR.MONITOR_DEFAULTTONEAREST);
+        MONITORINFOEXW info = default;
+        info.Base.cbSize = (uint)sizeof(MONITORINFOEXW);
+        if (!GetMonitorInfoW(monitor, (MONITORINFO*)&info))
+        {
+            return ("none", 0, GetDpiForWindow((HWND)window));
+        }
+
+        string device = new((char*)&info.szDevice);
+        var mode = new DEVMODEW { dmSize = (ushort)sizeof(DEVMODEW) };
+        int refresh = 0;
+        fixed (char* name = device)
+        {
+            if (EnumDisplaySettingsW(name, EnumCurrentSettings, &mode))
+            {
+                refresh = (int)mode.dmDisplayFrequency;
+            }
+        }
+
+        return (device, refresh, GetDpiForWindow((HWND)window));
+    }
+
     // Whether a window is still topmost, for the report.
     public static bool IsTopmost(nint window) => (GetWindowLongW((HWND)window, GWL.GWL_EXSTYLE) & WS.WS_EX_TOPMOST) != 0;
 

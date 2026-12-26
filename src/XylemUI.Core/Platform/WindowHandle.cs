@@ -10,8 +10,11 @@ namespace XylemUI;
 /// </remarks>
 public sealed class WindowHandle
 {
-    private readonly AppCore _app;
     private bool _isOpen = true;
+
+    // Never added to: Own makes the window's own list.
+    private static readonly List<WindowHandle> NoWindows = [];
+    private List<WindowHandle>? _owns;
 
     // The placement when the window closed: the OS's window is gone when an app reads it then.
     private WindowPlacement _last;
@@ -33,7 +36,7 @@ public sealed class WindowHandle
     /// <param name="core">The window's core, whose window is open.</param>
     internal WindowHandle(AppCore app, WindowCore core)
     {
-        _app = app;
+        App = app;
         Core = core;
         _state = core.Window.Placement.State;
     }
@@ -86,14 +89,25 @@ public sealed class WindowHandle
     internal WindowCore Core { get; }
 
     /// <summary>
-    /// Gets a value indicating whether <see cref="Closing"/> is being raised.
+    /// Gets the app the window belongs to.
     /// </summary>
-    internal bool IsAsking { get; private set; }
+    internal AppCore App { get; }
 
     /// <summary>
-    /// Gets or sets the number of the <see cref="AppCore.Quit"/> that asked the window last.
+    /// Gets the window that owns this one; <see langword="null"/> for a top-level window. The app holds no handle of an owned window:
+    /// the calls that would come through one come from its <see cref="OwnedWindow"/>.
     /// </summary>
-    internal int AskedBy { get; set; }
+    internal WindowHandle? Owner => Core.Owned?.Owner.Handle;
+
+    /// <summary>
+    /// Gets the open windows this one owns, in the order they opened; empty for a window that never owned one.
+    /// </summary>
+    internal List<WindowHandle> Owns => _owns ?? NoWindows;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the window is being asked whether it may close: itself, or a window it owns.
+    /// </summary>
+    internal bool IsAsking { get; set; }
 
     /// <summary>
     /// Closes the window: raises <see cref="Closing"/> with <see cref="WindowCloseReason.Code"/>, and, when no handler cancels,
@@ -106,7 +120,7 @@ public sealed class WindowHandle
     public void Close()
     {
         UiThread.VerifyAccess();
-        _app.Close(this, WindowCloseReason.Code);
+        App.Close(this, WindowCloseReason.Code);
     }
 
     /// <summary>
@@ -123,6 +137,19 @@ public sealed class WindowHandle
             Core.Window.Activate();
         }
     }
+
+    /// <summary>
+    /// Has assistive technology read a message for the window, as <see cref="IAnnouncer.Announce"/> does, from code outside the
+    /// window's tree; a part of the window reads <see cref="Announcer.Current"/>. It does nothing after the window closed.
+    /// </summary>
+    /// <param name="message">The message, in the language of the window's locale; an empty one is not read.</param>
+    /// <param name="priority">How much the message matters.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="message"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="priority"/> is none of the values of
+    /// <see cref="AnnouncePriority"/>.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public void Announce(string message, AnnouncePriority priority = AnnouncePriority.Normal) => Core.Announcer.Announce(message, priority);
 
     /// <summary>
     /// Changes how the window is shown. A window made normal, maximized, or shown over the full screen comes to the front; one
@@ -158,7 +185,7 @@ public sealed class WindowHandle
             if (!_posted)
             {
                 _posted = true;
-                _app.Post(ApplyWanted);
+                App.Post(ApplyWanted);
             }
 
             return;
@@ -177,7 +204,7 @@ public sealed class WindowHandle
     {
         try
         {
-            _app.Close(this, WindowCloseReason.User);
+            App.Close(this, WindowCloseReason.User);
         }
         catch (Exception exception) when (exception is not InvariantViolationException)
         {
@@ -186,26 +213,34 @@ public sealed class WindowHandle
     }
 
     /// <summary>
-    /// Raises <see cref="Closing"/>.
+    /// Adds a window that this one owns.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    internal void Own(WindowHandle window) => (_owns ??= []).Add(window);
+
+    /// <summary>
+    /// Asks <see cref="Closing"/> whether the window may close, and gives the text to block the session's end with that a handler
+    /// wrote when it cancelled (<see cref="WindowClosingEventArgs.ShutdownBlockReason"/>).
     /// </summary>
     /// <param name="reason">Why the window is asked.</param>
+    /// <param name="blockReason">The text a handler wrote when the window stays open; <see langword="null"/> otherwise.</param>
     /// <returns>Whether the window may close.</returns>
-    internal bool Ask(WindowCloseReason reason)
+    internal bool Ask(WindowCloseReason reason, out string? blockReason)
     {
-        if (Closing is not { } closing)
-        {
-            return true;
-        }
-
+        blockReason = null;
         var question = new WindowClosingEventArgs(reason);
-        IsAsking = true;
-        try
+        if (Core.Owned is { } owned)
+        {
+            owned.Ask(question);
+        }
+        else if (Closing is { } closing)
         {
             Scope.RunOutside(() => closing(this, question));
         }
-        finally
+
+        if (question.Cancel)
         {
-            IsAsking = false;
+            blockReason = question.ShutdownBlockReason;
         }
 
         return !question.Cancel;
@@ -221,6 +256,7 @@ public sealed class WindowHandle
             _isOpen = false;
             _last = Core.Window.Placement;
             _wanted = null;
+            Core.Owned?.Closed();
         }
     }
 
@@ -293,8 +329,14 @@ public sealed class WindowHandle
 
     private void RaisePlacementChanged(WindowState state)
     {
+        bool stateChanged = _state != state;
         _state = state;
-        if (PlacementChanged is { } changed)
+        if (Core.Owned is { } owned)
+        {
+            // While a handler of the OS's activation asked for another state, that one stays in the signal (rule 7).
+            owned.PlacementChanged(this, stateChanged && _wanted is null);
+        }
+        else if (PlacementChanged is { } changed)
         {
             Scope.RunOutside(() => changed(this, EventArgs.Empty));
         }

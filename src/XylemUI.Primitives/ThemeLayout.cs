@@ -5,8 +5,8 @@ namespace XylemUI.Primitives;
 
 /// <summary>
 /// The layouts a theme's parts set that the elements' methods do not (design §13.1, "Theme"): a surface as wide as the room up to a
-/// width, a drawer's surface, a button row that stacks, a row whose end wraps below its start, an element that grows along its row,
-/// a grid with a gap of its own on each axis, an element taken out of the layout, and the color of a part's text.
+/// width, a drawer's surface, a button row that stacks, a row whose end wraps below its start, an element kept at
+/// its size, a grid with a gap of its own on each axis, an element taken out of the layout, and the color of a part's text.
 /// </summary>
 internal static class ThemeLayout
 {
@@ -112,19 +112,6 @@ internal static class ThemeLayout
     }
 
     /// <summary>
-    /// Makes an element take the room its row leaves (CSS's <c>flex-grow: 1</c>), and lets it shrink below its content's width
-    /// (<c>min-width: 0</c>): a settings row's title and description before its part.
-    /// </summary>
-    /// <param name="element">The element.</param>
-    /// <returns>The same element.</returns>
-    public static Element Grow(Element element)
-    {
-        UiTree tree = element.Tree!;
-        tree.SetStyle(element.Node, tree.Nodes.GetRef(element.Node).Layout.Style with { FlexGrow = 1, MinWidth = Length.Px(0) });
-        return element;
-    }
-
-    /// <summary>
     /// Keeps an element's size when its row or column has less room than its content needs (CSS's <c>flex-shrink: 0</c>): a text on one
     /// line in a box that clips it.
     /// </summary>
@@ -144,28 +131,6 @@ internal static class ThemeLayout
     /// <param name="text">The text.</param>
     /// <returns>The font.</returns>
     public static XylemUI.Text.FontRequest FontOf(Element text) => text.Tree!.TextStyleOf(text.Node).Font;
-
-    /// <summary>
-    /// Makes an element take a share of the room its row has, from a basis of 0 (CSS's <c>flex: weight 1 0</c>), and lets it shrink
-    /// below its content's width: WinUI's date picker's columns, which share the picker's width as 78, 132, and 78 stars.
-    /// </summary>
-    /// <param name="element">The element.</param>
-    /// <param name="weight">Its share against its siblings'.</param>
-    /// <returns>The same element.</returns>
-    public static Element Share(Element element, float weight)
-    {
-        UiTree tree = element.Tree!;
-        tree.SetStyle(
-            element.Node,
-            tree.Nodes.GetRef(element.Node).Layout.Style with
-            {
-                FlexGrow = weight,
-                FlexBasis = Length.Px(0),
-                MinWidth = Length.Px(0),
-            }
-        );
-        return element;
-    }
 
     /// <summary>
     /// Makes a row wrap its children onto more lines when they do not fit, as CSS's <c>flex-wrap: wrap</c>: Fluent v9's message bar,
@@ -403,7 +368,7 @@ internal static class ThemeLayout
         public BarWrap(Element bar, Element start, Element text, Element? actions, Element? end, BarWrapSpacing spacing)
         {
             (_bar, _start, _text, _actions, _end, _spacing) = (bar, start, text, actions, end, spacing);
-            _ = Grow(text);
+            _ = text.FlexGrow(1).MinWidth(0);
             Lay();
         }
 

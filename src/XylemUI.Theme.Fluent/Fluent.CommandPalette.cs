@@ -138,7 +138,7 @@ public static partial class Fluent
         // The box clips and does not scroll, so that it is no scroll viewer.
         Element title = Elements.Row(ThemeLayout.Keep(EmphasizedTitle(theme, row))).Overflow(Overflow.Clip, Overflow.Visible);
         Element keys = Elements.Box(ThemeLayout.Keep(Elements.Text(() => row.KeysText!.Get() ?? string.Empty))).Padding(2, 0);
-        Element content = ThemeLayout.Grow(Elements.Row(ThemeLayout.Grow(title), ThemeLayout.Keep(keys)).AlignItems(AlignItems.Center));
+        Element content = Elements.Row(title.FlexGrow(1).MinWidth(0), ThemeLayout.Keep(keys)).AlignItems(AlignItems.Center).FlexGrow(1).MinWidth(0);
         _ = Effect.Create(() =>
         {
             FluentTheme t = theme.Get();

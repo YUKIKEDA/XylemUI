@@ -138,4 +138,55 @@ public sealed class FontTests
 
         Assert.False(File.Exists(path));
     }
+
+    /// <summary>
+    /// While a font opened from a file is open, the OS can neither delete, rename, nor overwrite the file; after the dispose it can
+    /// (design §4.5, "退いたフォント": why a retired font is closed).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Windows. A copy of the test font in a temporary file, opened with Font.FromFile.
+    ///
+    /// Steps:
+    /// - Delete the file, rename it, and copy another file over it, as removing or updating a font does. Dispose the font; delete
+    ///   the file again.
+    ///
+    /// Expected:
+    /// - Each of the three throws IOException and leaves the file in place (the mapping's handle shares reading only); after the
+    ///   dispose the delete removes it.
+    /// </remarks>
+    [Fact]
+    public void FromFile_HoldsTheFileAgainstDeletingUntilDisposed()
+    {
+        // Linux and macOS unlink a file that is open, and a mapping keeps the data; the hold is Windows's sharing of the handle.
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows refuses to delete a file that is open.");
+        string source = Path.Combine(AppContext.BaseDirectory, "Fonts", "XylemUITestSans.ttf");
+        string path = Path.Combine(Path.GetTempPath(), $"xylemui-font-{Guid.NewGuid():N}.ttf");
+        string moved = path + ".moved";
+        File.Copy(source, path);
+        try
+        {
+            Font font = Font.FromFile(path);
+            try
+            {
+                _ = Assert.ThrowsAny<IOException>(() => File.Delete(path));
+                _ = Assert.ThrowsAny<IOException>(() => File.Move(path, moved));
+                _ = Assert.ThrowsAny<IOException>(() => File.Copy(source, path, overwrite: true));
+                Assert.True(File.Exists(path));
+                Assert.False(File.Exists(moved));
+            }
+            finally
+            {
+                font.Dispose();
+            }
+
+            File.Delete(path);
+            Assert.False(File.Exists(path));
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(moved);
+        }
+    }
 }

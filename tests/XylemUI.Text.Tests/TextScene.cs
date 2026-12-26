@@ -29,6 +29,8 @@ internal sealed class TextScene : IDisposable
 
     public WindowFrames Window => _frames;
 
+    public TextContext Text => _text;
+
     public Frames Scheduler { get; } = new();
 
     /// <summary>
@@ -201,5 +203,5 @@ internal sealed class NoTarget : IRenderTarget
 {
     public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-    public void Present() { }
+    public PresentResult Present() => PresentResult.Shown;
 }

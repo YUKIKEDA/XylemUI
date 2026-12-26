@@ -42,7 +42,7 @@ namespace XylemUI.Text;
 /// <see cref="Dispose"/>.
 /// </para>
 /// </remarks>
-public sealed class GlyphAtlas : IDisposable
+public sealed partial class GlyphAtlas : IDisposable
 {
     /// <summary>
     /// The number of new glyphs from which <see cref="GetMany"/> hands them to the worker threads (design §5.0.3, "Glyphs seen for
@@ -219,6 +219,17 @@ public sealed class GlyphAtlas : IDisposable
                 if (value.Plot < 0)
                 {
                     count++;
+                }
+            }
+
+            if (_shadows is { } shadows)
+            {
+                foreach ((ShadowGlyph Glyph, int Plot) value in shadows.Glyphs.Values)
+                {
+                    if (value.Plot < 0)
+                    {
+                        count++;
+                    }
                 }
             }
 
@@ -539,6 +550,67 @@ public sealed class GlyphAtlas : IDisposable
     internal GlyphWorkers? RunningWorkers => _batch.Running;
 
     /// <summary>
+    /// Forgets the glyphs of fonts that are about to be closed, and has the rasterizers, the workers' too, let go of what they keep
+    /// for them (design §4.5, "退いたフォント"). The room of a forgotten glyph is taken until its plot is evicted. Called between frames,
+    /// when no worker runs.
+    /// </summary>
+    /// <param name="fonts">The fonts.</param>
+    internal void ForgetFonts(IReadOnlyCollection<Font> fonts)
+    {
+        ArgumentNullException.ThrowIfNull(fonts);
+        if (fonts.Count == 0)
+        {
+            return;
+        }
+
+        // A dictionary's Remove leaves its enumeration valid.
+        bool forgot = false;
+        foreach (KeyValuePair<GlyphKey, (AtlasGlyph Glyph, int Plot)> entry in _glyphs)
+        {
+            if (!Contains(fonts, entry.Key.Font))
+            {
+                continue;
+            }
+
+            forgot = true;
+            _ = _glyphs.Remove(entry.Key);
+            if (entry.Value.Plot >= 0)
+            {
+                _ = PagesOf(entry.Key.Coverage).PlotAt(entry.Value.Plot).Keys.Remove(entry.Key);
+            }
+            else if (_plotless > 0)
+            {
+                _plotless--;
+            }
+        }
+
+        // A line that kept the places of its glyphs (PlacedLine) finds them again, and does not draw a forgotten one where it was.
+        if (forgot)
+        {
+            Generation++;
+        }
+
+        _ = _batch.Refused.RemoveWhere(key => Contains(fonts, key.Font));
+        foreach (IGlyphRasterizer rasterizer in _batch.Rasterizers)
+        {
+            (rasterizer as IFontForgettingRasterizer)?.Forget(fonts);
+        }
+
+        static bool Contains(IReadOnlyCollection<Font> fonts, Font font)
+        {
+            foreach (Font each in fonts)
+            {
+                if (ReferenceEquals(each, font))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Stops the worker threads and disposes the rasterizers the atlas created. An atlas made with one rasterizer leaves it to the
     /// caller.
     /// </summary>
@@ -840,6 +912,17 @@ public sealed class GlyphAtlas : IDisposable
             }
         }
 
+        if (_shadows is { } shadows)
+        {
+            foreach (KeyValuePair<ShadowKey, (ShadowGlyph Glyph, int Plot)> entry in shadows.Glyphs)
+            {
+                if (entry.Value.Plot < 0)
+                {
+                    _ = shadows.Glyphs.Remove(entry.Key);
+                }
+            }
+        }
+
         _plotless = 0;
     }
 
@@ -1025,11 +1108,7 @@ public sealed class GlyphAtlas : IDisposable
         private void Evict(int plotIndex)
         {
             ref Plot plot = ref PlotAt(plotIndex);
-            foreach (GlyphKey key in CollectionsMarshal.AsSpan(plot.Keys))
-            {
-                _ = atlas._glyphs.Remove(key);
-            }
-
+            atlas.ForgetGlyphsOf(plot);
             byte[] page = Pixels[plot.Page];
             int stride = Side * BytesPerPixel;
             int plotSize = atlas.PlotSize;
@@ -1063,11 +1142,7 @@ public sealed class GlyphAtlas : IDisposable
             int page = Pixels.Count - 1;
             for (int i = _plots.Count - 1; i >= page * _plotsPerPage; i--)
             {
-                foreach (GlyphKey key in CollectionsMarshal.AsSpan(_plots[i].Keys))
-                {
-                    _ = atlas._glyphs.Remove(key);
-                }
-
+                atlas.ForgetGlyphsOf(_plots[i]);
                 _plots.RemoveAt(i);
             }
 
@@ -1094,6 +1169,9 @@ public sealed class GlyphAtlas : IDisposable
         public readonly int X = x;
         public readonly int Y = y;
         public readonly List<GlyphKey> Keys = [];
+
+        // The shadows of glyphs in the plot (row T14), or null when it never held one.
+        public List<ShadowKey>? Shadows;
         public long LastUsedFrame;
         private readonly int _size = size;
         private int _shelfX = Padding;
@@ -1103,6 +1181,7 @@ public sealed class GlyphAtlas : IDisposable
         public void Reset()
         {
             Keys.Clear();
+            Shadows?.Clear();
             LastUsedFrame = 0;
             _shelfX = Padding;
             _shelfY = Padding;

@@ -37,6 +37,12 @@ public sealed class TextLayout
     internal PlacedLine? Placed { get; set; }
 
     /// <summary>
+    /// Gets or sets the width <c>DrawingContext.LayoutText</c> last broke the lines at: a change of the fonts since lays the text
+    /// out again at it before it is drawn (design §4.5, "フォントを持つ物と、閉じた後も安全な形").
+    /// </summary>
+    internal float LaidWidth { get; set; }
+
+    /// <summary>
     /// Replaces the text; a text equal to the one there changes nothing. Lay it out again before drawing it.
     /// </summary>
     /// <param name="text">The text.</param>
@@ -60,7 +66,7 @@ public sealed class TextLayout
     /// <paramref name="direction"/> is not a value of <see cref="Direction"/>.</exception>
     public void SetAlignment(TextAlignment alignment, Direction direction)
     {
-        if ((uint)alignment > (uint)TextAlignment.End)
+        if ((uint)alignment > (uint)TextAlignment.Justify)
         {
             throw new ArgumentOutOfRangeException(nameof(alignment), alignment, "The alignment is a value of TextAlignment.");
         }

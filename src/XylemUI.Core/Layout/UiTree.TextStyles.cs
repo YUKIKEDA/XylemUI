@@ -280,7 +280,8 @@ internal sealed partial class UiTree
             MarkResolved(node, shaped, placed || trimmed);
         }
 
-        if (changed == TextStyleFields.None)
+        // A content just placed is resolved once its place is in the tree, and only from other values than those it had (ArriveContents).
+        if (changed == TextStyleFields.None || IsNewPlace(node))
         {
             return;
         }

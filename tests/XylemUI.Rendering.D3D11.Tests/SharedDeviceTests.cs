@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
@@ -17,34 +18,30 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
     private static readonly Color Blue = Color.FromRgb(0x2040CC);
 
     /// <summary>
-    /// A second renderer on the device of the first calls <c>D3DCompile</c> 0 times, also when it draws a command in a state, whose
-    /// shader is compiled with the device's resources.
+    /// A second renderer on the device of the first draws with the first one's shaders, also a command in a state.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The resources of a WARP device; their shaders and those of the tests before are made, so that no thread compiles.
+    /// - The resources of a WARP device.
     ///
     /// Steps:
-    /// - Create a renderer that borrows them and draw a rectangle inside a clip. Read the number of compiles. Create a second one,
-    ///   draw the same, and read it again.
+    /// - Create a renderer that borrows them and draw a rectangle inside a clip. Create a second one, and draw the same.
     ///
     /// Expected:
-    /// - The number is above 0 and did not change. Both renderers drew on the resources' device and drew the rectangle.
+    /// - Both renderers hold the resources' pixel shaders, and both drew the rectangle.
     /// </remarks>
     [Fact]
-    public void SecondRenderer_OnTheSameDevice_CompilesNothing() =>
+    public void SecondRenderer_OnTheSameDevice_TakesItsShaders() =>
         ui.Invoke(() =>
         {
             using D3D11DeviceResources shared = Resources();
             using var first = D3D11Renderer.Create(shared, 0, 64, 32, composed: false);
             Draw(first, Red, x: 0);
-            int compiles = ShaderCompiler.Compiles;
 
             using var second = D3D11Renderer.Create(shared, 0, 48, 40, composed: false);
             Draw(second, Blue, x: 8);
 
-            Assert.True(compiles > 0);
-            Assert.Equal(compiles, ShaderCompiler.Compiles);
+            Assert.True(ShadersOf(first) == shared.PixelShaders && ShadersOf(second) == shared.PixelShaders);
             Assert.Equal((Red, Clear), (first.ReadPixel(4, 4), first.ReadPixel(40, 4)));
             Assert.Equal((Clear, Blue), (second.ReadPixel(4, 4), second.ReadPixel(12, 4)));
         });
@@ -187,17 +184,18 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// The Windows host makes one device for its windows: the second window it opens draws on the first one's, and compiles nothing.
+    /// The Windows host makes one device for its windows: the second window it opens draws on the first one's, with its
+    /// shaders.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A Windows host whose windows draw on WARP, with one hidden window; the threads that compile shaders ended.
+    /// - A Windows host whose windows draw on WARP, with one hidden window.
     ///
     /// Steps:
     /// - Open a second hidden window, and draw a rectangle in each.
     ///
     /// Expected:
-    /// - The two renderers hold the same device, and <c>D3DCompile</c> ran no more times than before the second. Each drew.
+    /// - The two renderers hold the same device and the same pixel shaders. Each drew.
     /// </remarks>
     [Fact]
     public void WindowsOfAHost_DrawOnOneDevice() =>
@@ -207,17 +205,13 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
             using var firstCore = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             using IPlatformWindow first = app.OpenWindow(firstCore, Hidden("first"));
             D3D11Renderer firstRenderer = ((Win32PlatformWindow)first).Renderer;
-            Assert.True(SpinWait.SpinUntil(static () => StatedShaders.Compiling == 0, TimeSpan.FromSeconds(30)), "A thread still compiles a shader.");
-            int compiles = ShaderCompiler.Compiles;
-
             using var secondCore = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             using IPlatformWindow second = app.OpenWindow(secondCore, Hidden("second"));
             D3D11Renderer secondRenderer = ((Win32PlatformWindow)second).Renderer;
             Draw(firstRenderer, Red, x: 0);
             Draw(secondRenderer, Blue, x: 0);
 
-            Assert.True(compiles > 0);
-            Assert.Equal(compiles, ShaderCompiler.Compiles);
+            Assert.True(ShadersOf(firstRenderer) == ShadersOf(secondRenderer));
             Assert.NotSame(firstRenderer, secondRenderer);
             Assert.Equal((nint)DeviceOf(firstRenderer), (nint)DeviceOf(secondRenderer));
 
@@ -232,6 +226,9 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_device")]
     private static extern ref ID3D11Device* DeviceOf(D3D11Renderer renderer);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_pixelShaders")]
+    private static extern ref ID3D11PixelShader*[]? ShadersOf(D3D11Renderer renderer);
 
     /// <summary>
     /// A renderer that cannot be made on a device others use throws, is not made on WARP in place of the device, and leaves no object
@@ -273,15 +270,79 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
             Assert.Equal((Red, Blue), (first.ReadPixel(4, 4), third.ReadPixel(4, 4)));
         });
 
-    private static D3D11DeviceResources Resources()
-    {
-        var resources = D3D11DeviceResources.CreateOn(D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_WARP, featureLevel10: false);
+    /// <summary>
+    /// The renderers of two windows on one device show the same external surface, whose copies come from a device of their own
+    /// (design §5.0.5, "2 つの場所", "裏のスレッドとデバイス"), and leave nothing of them on the shared one.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two renderers on the resources of a WARP device, and a surface that both draw at 16 x 16.
+    ///
+    /// Steps:
+    /// - Read the device's reference count before the renderers are made. Give a red picture and draw with both; give a blue one and
+    ///   draw with both. Dispose the first renderer, give a red one, and draw with the second. Dispose all and read the count again.
+    ///
+    /// Expected:
+    /// - Each frame has the picture's color where the surface is. The two counts are equal.
+    /// </remarks>
+    [Fact]
+    public void Renderers_OnTheSameDevice_ShowOneExternalSurface() =>
+        ui.Invoke(() =>
+        {
+            using D3D11DeviceResources shared = Resources();
+            OpenAndClose(shared);
+            uint before = References(shared);
+            var first = D3D11Renderer.Create(shared, 0, 64, 32, composed: false);
+            var second = D3D11Renderer.Create(shared, 0, 48, 40, composed: false);
+            ExternalSurface.AddTarget(second);
+            var tree = new UiTree();
+            UiTree.Current = tree;
+            ExternalSurface surface = null!;
+            ScopeHandle scope = Scope.Create(
+                () =>
+                {
+                    surface = new ExternalSurface();
+                    Scope.OnCleanup(surface.Dispose);
+                    _ = Elements.ExternalSurfaceView(surface);
+                },
+                nameof(SharedDeviceTests)
+            );
+            UiTree.Current = null;
+            var list = new DisplayList();
+            list.DrawSurface(8, 8, 16, 16, surface, new Vector4(0, 0, 16, 16));
 
-        // The threads of the tests before may still compile for a renderer that is gone.
-        resources.Stated!.Wait();
-        Assert.True(SpinWait.SpinUntil(static () => StatedShaders.Compiling == 0, TimeSpan.FromSeconds(30)), "A thread still compiles a shader.");
-        return resources;
-    }
+            // Each window has a cache of its own, whose queues its renderer empties.
+            (TextureCache firstImages, TextureCache secondImages) = (new TextureCache(), new TextureCache());
+
+            foreach (Color color in new[] { Red, Blue })
+            {
+                Give(color);
+                first.Draw([list], Clear, null, firstImages);
+                second.Draw([list], Clear, null, secondImages);
+                Assert.Equal((color, Clear), (first.ReadPixel(12, 12), first.ReadPixel(30, 12)));
+                Assert.Equal((color, Clear), (second.ReadPixel(12, 12), second.ReadPixel(30, 12)));
+            }
+
+            first.Dispose();
+            Give(Red);
+            second.Draw([list], Clear, null, secondImages);
+            Assert.Equal(Red, second.ReadPixel(12, 12));
+
+            Scope.Dispose(scope);
+            ExternalSurface.RemoveTarget(second);
+            second.Dispose();
+            Assert.Equal(before, References(shared));
+
+            void Give(Color color)
+            {
+                byte[] pixels = [.. Enumerable.Repeat((byte[])[color.B, color.G, color.R, 255], 16 * 16).SelectMany(static pixel => pixel)];
+                _ = surface.UpdatePixels(pixels, 16, 16, 64, ExternalImageFormat.Bgra8);
+                ExternalSurface.WaitForCopies();
+                Assert.True(ExternalSurface.ShowNewest(tree.Surfaces));
+            }
+        });
+
+    private static D3D11DeviceResources Resources() => D3D11DeviceResources.CreateOn(D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_WARP, featureLevel10: false);
 
     private static uint References(D3D11DeviceResources shared)
     {

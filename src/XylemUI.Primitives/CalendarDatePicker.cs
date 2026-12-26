@@ -129,13 +129,30 @@ public static partial class Primitive
             _ = Effect.Create(() => MarkFields(_strings.Get()));
             if (_field is { } field)
             {
-                field.Attach(fields);
+                // One field relates the form field to its text field, not to the frame a theme puts around it, which has no role
+                // (question 4 of the hookup); two relate it to the row of both.
+                field.Attach(TwoFields ? fields : new Element(_tree, _start));
                 field.ReportProblem(Computed.Create(ProblemText));
             }
 
             // A theme's button sits in the last field's box (Fields); the primitive's own sits beside the fields.
             Element row = _options.ButtonContent is null ? Row(fields, OpenButton(Elements.Text("▾"))) : fields;
             Element anchor = _options.Field?.Invoke(row) ?? row;
+
+            // The app holds the anchor: its Focus() gives the start field the focus (design §7.1, "`Element.Focus()` と `IsFocused()`").
+            if (anchor.Node != _start)
+            {
+                _tree.SetFocusTarget(anchor.Node, _start);
+            }
+
+            // The information the app gives the anchor of a range goes to the row of the two fields, a group then, as a form field's
+            // label names it, not to the start field (design §4.4.1, "枠に付けた情報"). The anchor may be the row itself.
+            // The owner's decision: https://github.com/YUKIKEDA/XylemUI/pull/2045#issuecomment-8089630269
+            if (TwoFields)
+            {
+                _tree.SetAccessibleTarget(anchor.Node, fields.Node);
+            }
+
             _block = PopupBlock.Create(
                 _tree,
                 anchor.Node,

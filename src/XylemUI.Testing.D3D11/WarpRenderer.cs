@@ -15,6 +15,21 @@ namespace XylemUI.Testing.D3D11;
 public sealed class WarpRenderer : HeadlessRenderer
 {
     private D3D11Renderer? _renderer;
+    private D3D11SharedDevice? _device;
+    private TimeProvider? _time;
+    private Action? _lost;
+    private Action? _recreated;
+
+    /// <summary>
+    /// Gets the device the frames are drawn on, which finds a loss and makes the device again (design §5.0.2); made with the first
+    /// <see cref="Resize"/>.
+    /// </summary>
+    internal D3D11SharedDevice? Device => _device;
+
+    /// <summary>
+    /// Gets the renderer; made with the first <see cref="Resize"/>.
+    /// </summary>
+    internal D3D11Renderer? Renderer => _renderer;
 
     /// <inheritdoc/>
     internal override IRenderTarget Target =>
@@ -24,11 +39,24 @@ public sealed class WarpRenderer : HeadlessRenderer
     internal override IGlyphRasterizer CreateRasterizer() => new DirectWriteGlyphRasterizer();
 
     /// <inheritdoc/>
+    internal override void Connect(TimeProvider time, Action lost, Action recreated)
+    {
+        _time = time;
+        _lost = lost;
+        _recreated = recreated;
+    }
+
+    /// <inheritdoc/>
     internal override void Resize(int width, int height)
     {
         if (_renderer is null)
         {
-            _renderer = D3D11Renderer.CreateOffscreen(width, height);
+            _device = new D3D11SharedDevice(useWarp: true, _time)
+            {
+                RendererLost = _ => _lost?.Invoke(),
+                RendererRecreated = _ => _recreated?.Invoke(),
+            };
+            _renderer = _device.CreateRenderer(0, width, height, composed: false);
         }
         else
         {
@@ -52,6 +80,8 @@ public sealed class WarpRenderer : HeadlessRenderer
         {
             _renderer?.Dispose();
             _renderer = null;
+            _device?.Dispose();
+            _device = null;
         }
 
         base.Dispose(disposing);

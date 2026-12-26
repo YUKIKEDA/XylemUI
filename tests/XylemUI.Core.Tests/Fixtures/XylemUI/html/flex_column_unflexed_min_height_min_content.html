@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A column keeps a minimum of min-content: its items unflexed, though one may shrink to its height
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: block; width: 200px;">
+  <div style="flex-direction: column; width: 20px; height: 10px; min-height: min-content;">
+    <div style="height: 30px; min-height: 0;"></div>
+    <div style="height: 30px; flex-shrink: 0;"></div>
+  </div>
+</div>
+
+</body>
+</html>

@@ -295,7 +295,8 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public IGlyphRasterizer CreateRasterizer() => new HeadlessGlyphs();
 
-        public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec) => Window = new ClosingWindow(core, spec.Title, at, Log, OnWindowGone);
+        public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec, IPlatformWindow? owner = null) =>
+            Window = new ClosingWindow(core, spec.Title, at, Log, OnWindowGone);
 
         public int Run()
         {
@@ -318,10 +319,20 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public void Wake() { }
 
+        public ISessionEnd? SessionEnd { get; set; }
+
+        public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => throw new NotSupportedException();
+
         public void Dispose() => _fonts.Dispose();
     }
 
     // A window that closes at one point of its opening.
+    // A window's dialogs that close at once without a choice.
+    private sealed class NoFileDialogs : IFileDialogHost
+    {
+        public Task<string[]?> ShowAsync(FileDialogRequest request, CancellationToken close) => Task.FromResult<string[]?>(null);
+    }
+
     private sealed class ClosingWindow(WindowCore core, string title, string at, List<string> log, Action? onGone) : IPlatformWindow
     {
         private readonly HeadlessTarget _target = new(null);
@@ -336,6 +347,8 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
         public int Presents => _target.Presents;
 
         public (int Width, int Height) ClientSize => (100, 80);
+
+        public IFileDialogHost FileDialogs { get; } = new NoFileDialogs();
 
         public float ScaleFactor => 1;
 
@@ -387,7 +400,11 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public void Activate() { }
 
+        public void Announce(string message, AnnouncePriority priority) { }
+
         public void SetState(WindowState state) { }
+
+        public void SetEnabled(bool enabled) { }
 
         public void RequestClose() { }
 

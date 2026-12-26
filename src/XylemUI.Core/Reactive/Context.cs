@@ -128,6 +128,9 @@ public sealed class Context<T> : IContextStore
     internal void ProvideIn(ScopeRef scope, T value) => Scope.PutContext(scope, this, Store(value));
 
     /// <inheritdoc/>
+    int IContextStore.Copy(int slot) => Store(_values[slot]);
+
+    /// <inheritdoc/>
     void IContextStore.Release(int slot)
     {
         _values[slot] = default!;

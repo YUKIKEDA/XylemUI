@@ -155,6 +155,10 @@ public sealed class SubtreePicturesTests(UiThreadFixture ui)
         public void DrawDue(WindowFrames frames) => due(frames);
 
         public void DrawLive(WindowFrames frames) => live?.Invoke(frames);
+
+        public int Lost { get; private set; }
+
+        public void PicturesLost() => Lost++;
     }
 
     private sealed class CapturingTarget : IRenderTarget
@@ -178,6 +182,10 @@ public sealed class SubtreePicturesTests(UiThreadFixture ui)
             }
         }
 
-        public void Present() => Presents++;
+        public PresentResult Present()
+        {
+            Presents++;
+            return PresentResult.Shown;
+        }
     }
 }

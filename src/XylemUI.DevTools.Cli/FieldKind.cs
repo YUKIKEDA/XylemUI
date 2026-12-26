@@ -13,4 +13,9 @@ internal enum FieldKind
 
     /// <summary>A number of logical pixels.</summary>
     Coordinate,
+
+    /// <summary>
+    /// True or false; an option without a value.
+    /// </summary>
+    Flag,
 }

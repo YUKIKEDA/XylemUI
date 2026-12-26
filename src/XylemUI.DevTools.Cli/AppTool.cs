@@ -13,6 +13,7 @@ internal sealed class AppTool : McpServerTool
     private readonly AppFinder _finder;
     private readonly AppCommand? _command;
     private readonly string? _app;
+    private readonly KeptConnection _recording;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AppTool"/> class.
@@ -20,8 +21,10 @@ internal sealed class AppTool : McpServerTool
     /// <param name="finder">Finds the apps.</param>
     /// <param name="command">The command; <see langword="null"/> for the list of the apps.</param>
     /// <param name="app">The app that a call without <c>app</c> is for; <see langword="null"/> or empty when none was given.</param>
-    public AppTool(AppFinder finder, AppCommand? command, string? app)
+    /// <param name="recording">The connection that the tools of the server share for a recording.</param>
+    public AppTool(AppFinder finder, AppCommand? command, string? app, KeptConnection recording)
     {
+        _recording = recording;
         _finder = finder;
         _command = command;
         _app = app;
@@ -53,7 +56,7 @@ internal sealed class AppTool : McpServerTool
             string? wanted = null;
             foreach ((string name, JsonElement value) in arguments)
             {
-                if (_command is not null && name == "app")
+                if (_command is not null && name == "app" && !StopsRecording)
                 {
                     wanted = value.ToString();
                 }
@@ -78,8 +81,23 @@ internal sealed class AppTool : McpServerTool
                 );
             }
 
-            await using AppConnection connection = await _finder.ConnectAsync(string.IsNullOrEmpty(wanted) ? _app : wanted, cancellation);
-            var result = AppResult.Of(await connection.AskAsync(_command.Name, json => WriteFields(arguments, json), cancellation));
+            string? app = string.IsNullOrEmpty(wanted) ? _app : wanted;
+            if (StopsRecording)
+            {
+                return Result(await _recording.StopAsync(cancellation));
+            }
+
+            if (_command.Name == AppCommand.StartInvalidations)
+            {
+                return Result(
+                    await _recording.StartAsync(() => _finder.ConnectAsync(app, cancellation), json => WriteFields(arguments, json), cancellation)
+                );
+            }
+
+            await using AppConnection connection = await _finder.ConnectAsync(app, cancellation);
+            var result = AppResult.Of(
+                await connection.AskAsync(_command.Name, json => WriteFields(arguments, json), cancellation, SecondsOf(arguments))
+            );
             CallToolResult reply = Result(result.Json);
             if (result.Png is { } png)
             {
@@ -110,6 +128,15 @@ internal sealed class AppTool : McpServerTool
         CancellationToken cancellationToken = default
     ) => await CallAsync(request.Params.Arguments ?? new Dictionary<string, JsonElement>(), cancellationToken);
 
+    // Which app it is for, the recording knows.
+    private bool StopsRecording => _command?.Name == AppCommand.StopInvalidations;
+
+    // How long the app measures before it answers; a wrong value, which the app refuses at once, waits no longer.
+    private static int SecondsOf(IDictionary<string, JsonElement> arguments) =>
+        arguments.TryGetValue("seconds", out JsonElement value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int seconds)
+            ? Math.Clamp(seconds, 0, 60)
+            : 0;
+
     // The app checks the types, as it does for the terminal, and its error says what a field is.
     private static void WriteFields(IDictionary<string, JsonElement> arguments, Utf8JsonWriter json)
     {
@@ -138,7 +165,7 @@ internal sealed class AppTool : McpServerTool
                 Property(field.Name, field.Kind, field.Description);
             }
 
-            if (command is not null)
+            if (command is not null && command.Name != AppCommand.StopInvalidations)
             {
                 Property(
                     "app",
@@ -170,6 +197,7 @@ internal sealed class AppTool : McpServerTool
                     {
                         FieldKind.Count => "integer",
                         FieldKind.Coordinate => "number",
+                        FieldKind.Flag => "boolean",
                         _ => "string",
                     }
                 );
