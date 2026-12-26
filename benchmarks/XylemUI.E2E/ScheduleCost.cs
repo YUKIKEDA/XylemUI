@@ -70,6 +70,7 @@ internal static class ScheduleCost
         private readonly WindowFrames _frames;
         private readonly WindowInput _input;
         private readonly ScopeHandle _scope;
+        private readonly NodeHandle _root;
         private readonly bool _a11y;
         private readonly int _appointments;
         private readonly Signal<bool> _shown = Signal.Create(true);
@@ -82,7 +83,7 @@ internal static class ScheduleCost
         {
             (_a11y, _appointments) = (a11y, appointments);
             _tree = new UiTree(new TextContext(_fonts));
-            NodeHandle root = _tree.CreateNode(new LayoutStyle());
+            NodeHandle root = _root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             var options = new ScheduleOptions<int>
@@ -146,6 +147,7 @@ internal static class ScheduleCost
                 Require(_made >= made + _appointments, "The other week was not made.");
                 return stage;
             });
+            Require(TitlesShown(Sunday.AddDays(week).Day) == _appointments, "The other week's titles do not show.");
         }
 
         // The frame of a wheel over the hours, down and back.
@@ -252,7 +254,7 @@ internal static class ScheduleCost
             }
         }
 
-        // The appointments of the week asked for: other keys for each week, so that none of the other week's boxes stays.
+        // The appointments of the week asked for: other keys and titles for each week, so that no appointment and no title stays.
         private Appointment<int>[] Week(DateRange range)
         {
             _made += _appointments;
@@ -261,10 +263,32 @@ internal static class ScheduleCost
             for (int i = 0; i < week.Length; i++)
             {
                 DateTime start = first.AddDays(i % 7).AddMinutes(((i / 7) % 45) * 30);
-                week[i] = new Appointment<int>((range.Start.DayNumber * 10_000) + i, $"Appointment {i}", start, start.AddHours(1));
+                week[i] = new Appointment<int>((range.Start.DayNumber * 10_000) + i, $"Appointment {i + range.Start.Day}", start, start.AddHours(1));
             }
 
             return week;
+        }
+
+        // How many appointments of the week that starts on a day of the month have their title laid out in a text.
+        private int TitlesShown(int day)
+        {
+            var wanted = Enumerable.Range(day, _appointments).Select(static i => $"Appointment {i}").ToHashSet();
+            var open = new Stack<NodeHandle>([_root]);
+            while (open.TryPop(out NodeHandle node))
+            {
+                ref UiNode at = ref _tree.Nodes.GetRef(node);
+                if (at.Text is { } leaf && LayoutEngine.IsShaped(leaf))
+                {
+                    _ = wanted.Remove(leaf.Text.ToString());
+                }
+
+                for (NodeHandle child = at.FirstChild; !child.IsNone; child = _tree.Nodes.GetRef(child).NextSibling)
+                {
+                    open.Push(child);
+                }
+            }
+
+            return _appointments - wanted.Count;
         }
 
         // The box that scrolls the hours: the nearest one that scrolls around a stop of Tab.

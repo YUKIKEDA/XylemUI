@@ -9,6 +9,8 @@
     <ProjectReference Include="..\..\src\XylemUI.Analyzers\XylemUI.Analyzers.csproj" />
     <ProjectReference Include="..\..\src\XylemUI.Analyzers.CodeFixes\XylemUI.Analyzers.CodeFixes.csproj" />
     <ProjectReference Include="..\..\src\XylemUI.Core\XylemUI.Core.csproj" />
+    <!-- The generated icons, which carry [UiThreadOnly] (row A2). -->
+    <ProjectReference Include="..\..\src\XylemUI.Theme.Fluent\XylemUI.Theme.Fluent.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The sources of the projects whose public APIs carry [UiThreadOnly], which a test reads to keep the attribute and the
