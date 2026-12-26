@@ -21,8 +21,10 @@ namespace XylemUI.Generators;
 /// full paths of the app's files.
 /// </para>
 /// <para>
-/// An extension method takes the part it returns, so it makes none. A method passed as a delegate is no call, so the line of what that
-/// delegate makes is not known, unless the method is the app's own and calls something here.
+/// An extension method takes the part it returns, so it makes none, and neither does a generic method that returns its type parameter,
+/// such as one that finds a part in a list. One that takes a pointer is left alone too, since the app's code may not allow unsafe code.
+/// A method passed as a delegate is no call, so the line of what that delegate makes is not known, unless the method is the app's own and
+/// calls something here.
 /// </para>
 /// <para>
 /// Each interceptor is named by the member it is called in, with the types of its parameters, the method it calls, and its number among
@@ -67,14 +69,18 @@ public sealed class CreationPlacesGenerator : IIncrementalGenerator
     {
         var invocation = (InvocationExpressionSyntax)syntax.Node;
         SemanticModel model = syntax.SemanticModel;
+
+        // As it is declared, since the interceptor is declared so: for one that returns its type parameter the Element is the call's alone.
         if (
-            model.GetSymbolInfo(invocation, cancel).Symbol is not IMethodSymbol { MethodKind: MethodKind.Ordinary, IsStatic: true } method
+            model.GetSymbolInfo(invocation, cancel).Symbol
+                is not IMethodSymbol { OriginalDefinition: { MethodKind: MethodKind.Ordinary, IsStatic: true, RefKind: RefKind.None } method }
             || method.IsExtensionMethod
             || method.ContainingType.IsGenericType
             || method.ReturnType.Name != "Element"
             || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, model.Compilation.Assembly)
             || method.ReturnType.ToDisplayString() != PartType
-            || !model.Compilation.IsSymbolAccessibleWithin(method.OriginalDefinition, model.Compilation.Assembly)
+            || method.Parameters.Any(static p => p.Type is IPointerTypeSymbol or IFunctionPointerTypeSymbol)
+            || !model.Compilation.IsSymbolAccessibleWithin(method, model.Compilation.Assembly)
             || Owner(model.GetEnclosingSymbol(invocation.SpanStart, cancel)) is not { ContainingType: { } type } owner
             || model.GetInterceptableLocation(invocation, cancel) is not { } location
         )
@@ -82,7 +88,6 @@ public sealed class CreationPlacesGenerator : IIncrementalGenerator
             return null;
         }
 
-        method = method.OriginalDefinition;
         string types = method.TypeParameters.IsEmpty ? string.Empty : "<" + string.Join(", ", method.TypeParameters.Select(static t => t.Name)) + ">";
         string arguments = types + "(" + string.Join(", ", method.Parameters.Select(static p => Pass(p.RefKind) + "@" + p.Name)) + ")";
         string signature =
@@ -127,7 +132,7 @@ public sealed class CreationPlacesGenerator : IIncrementalGenerator
     }
 
     private static string Declare(IParameterSymbol p) =>
-        (p.ScopedKind == ScopedKind.ScopedValue ? "scoped " : string.Empty)
+        (p.ScopedKind == ScopedKind.ScopedValue || (p.ScopedKind == ScopedKind.ScopedRef && p.RefKind != RefKind.Out) ? "scoped " : string.Empty)
         + (p.RefKind == RefKind.RefReadOnlyParameter ? "ref readonly " : Pass(p.RefKind))
         + p.Type.ToDisplayString(Full)
         + " @"

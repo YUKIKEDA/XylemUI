@@ -29,7 +29,13 @@ public sealed partial class CreationPlacesGeneratorTests
             public static Element Generic<T, TKey>(IReadOnlyList<T> items, Func<T, TKey> key, T? first = default) where T : class?, new() where TKey : notnull, IComparable<TKey> => default;
             public static Element Values<T, U>(T value, U? other) where T : unmanaged where U : struct => default;
             public static Element Spans<T>(Part<T>? part) where T : allows ref struct => default;
+            public static Element Shapes<T>(T[] all, (T Item, int Count) pair, Dictionary<string, T>? named = null, params IEnumerable<T> more) => default;
+            public static Element Scoped(scoped ref int a, scoped in int b) => default;
+            public static unsafe Element Pointer(int* at) => default;
+            public static ref Element Shared(Element[] all) => ref all[0];
             public static Element Dress(this Element element) => element;
+            public static T Same<T>(T value) => value;
+            public static T First<T>(IEnumerable<T> items) where T : struct => default;
             public static string NoPart() => "";
             internal static Element Hidden() => default;
             [Obsolete("old")]
@@ -39,6 +45,12 @@ public sealed partial class CreationPlacesGeneratorTests
         public static class Of<T>
         {
             public static Element Make() => default;
+            public static T Give() => default!;
+
+            public static class Inner
+            {
+                public static Element Make() => default;
+            }
         }
         """;
 
@@ -58,15 +70,17 @@ public sealed partial class CreationPlacesGeneratorTests
     /// <remarks>
     /// Preconditions:
     /// - A library with static methods that return an <c>Element</c>: with a name that is a keyword and a default value, with
-    ///   <c>params</c>, with each kind of reference, generic with constraints, obsolete; and with an extension, a method that returns a
-    ///   text, and one in a generic type.
-    /// - An app that calls each once, and a function of its own that returns an <c>Element</c>.
+    ///   <c>params</c>, with each kind of reference, generic with constraints, with its type parameter inside other types, obsolete; and with
+    ///   an extension, a method that returns a text, two that return their type parameter, one that returns a reference, one that takes a
+    ///   pointer, and those of a generic type and of a type inside it.
+    /// - An app that calls each once, the generic ones for an <c>Element</c> where they return their type parameter, and one also from a
+    ///   generic function; and a function of its own that returns an <c>Element</c>.
     ///
     /// Steps:
     /// - Run the generator; compile the result.
     ///
     /// Expected:
-    /// - No diagnostic from the generator and no error or new warning from the compiler. The calls of the seven methods of the first
+    /// - No diagnostic from the generator and no error or new warning from the compiler. The calls of the nine methods of the first
     ///   kind are intercepted, and no other.
     /// </remarks>
     [Fact]
@@ -97,9 +111,20 @@ public sealed partial class CreationPlacesGeneratorTests
                     _ = Controls.Old();
             #pragma warning restore CS0618
                     _ = Controls.NoPart();
+                    _ = Controls.Shapes(new[] { new Item() }, (new Item(), 1));
+                    _ = Controls.Scoped(ref a, in c);
+                    unsafe { _ = Controls.Pointer(&a); }
+                    _ = Controls.Shared([Own()]);
+                    _ = Controls.Same(Own());
+                    _ = Controls.First([Own()]);
                     _ = Of<int>.Make();
+                    _ = Of<Element>.Give();
+                    _ = Of<int>.Inner.Make();
+                    _ = Each(1);
                     return Own().Dress();
                 }
+
+                private static Element Each<T>(T item) where T : unmanaged => Controls.Values(item, (int?)2);
 
                 private static Element Own() => default;
             }
@@ -109,7 +134,7 @@ public sealed partial class CreationPlacesGeneratorTests
         Assert.Empty(result.GeneratorDiagnostics);
         Assert.Empty(result.Problems);
         Assert.Equal(
-            ["Generic", "Many", "Old", "Plain", "Refs", "Spans", "Values"],
+            ["Generic", "Many", "Old", "Plain", "Refs", "Scoped", "Shapes", "Spans", "Values", "Values"],
             Places(result).Select(static p => p.Method).Order(StringComparer.Ordinal)
         );
     }
@@ -280,7 +305,11 @@ public sealed partial class CreationPlacesGeneratorTests
             "Demo",
             [CSharpSyntaxTree.ParseText(source.ReplaceLineEndings("\n"), options, Folder + "App.cs", cancellationToken: cancel)],
             references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)
+            new CSharpCompilationOptions(
+                OutputKind.DynamicallyLinkedLibrary,
+                allowUnsafe: true,
+                nullableContextOptions: NullableContextOptions.Enable
+            )
         );
         string[] before = Problems(compilation, cancel);
         GeneratorDriver driver = CSharpGeneratorDriver.Create([new CreationPlacesGenerator().AsSourceGenerator()], parseOptions: options);
@@ -302,7 +331,11 @@ public sealed partial class CreationPlacesGeneratorTests
             name,
             [CSharpSyntaxTree.ParseText(source, Release, cancellationToken: cancel)],
             references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)
+            new CSharpCompilationOptions(
+                OutputKind.DynamicallyLinkedLibrary,
+                allowUnsafe: true,
+                nullableContextOptions: NullableContextOptions.Enable
+            )
         );
         using var image = new MemoryStream();
         Assert.Empty(compilation.Emit(image, cancellationToken: cancel).Diagnostics.Where(static d => d.Severity == DiagnosticSeverity.Error));
