@@ -154,6 +154,23 @@ internal static class ScheduleDragMath
     }
 
     /// <summary>
+    /// Returns the times from one cell to another, both included, in whichever order they are.
+    /// </summary>
+    /// <param name="from">The cell the trace started in.</param>
+    /// <param name="to">The cell it is in, of the same kind.</param>
+    /// <param name="slotMinutes">The minutes of a slot.</param>
+    /// <returns>The times, which end where the calendar does at the latest.</returns>
+    public static ScheduleRange RangeOf(ScheduleCell from, ScheduleCell to, int slotMinutes)
+    {
+        bool forward = (from.Date, from.Minute).CompareTo((to.Date, to.Minute)) <= 0;
+        (ScheduleCell first, ScheduleCell last) = forward ? (from, to) : (to, from);
+        bool allDay = from.IsDay;
+        long start = (first.Date.DayNumber * TimeSpan.TicksPerDay) + (allDay ? 0 : first.Minute * TimeSpan.TicksPerMinute);
+        long end = (last.Date.DayNumber * TimeSpan.TicksPerDay) + ((allDay ? DayMinutes : last.Minute + slotMinutes) * TimeSpan.TicksPerMinute);
+        return new ScheduleRange(new DateTime(start), new DateTime(Math.Min(end, DateTime.MaxValue.Ticks)), allDay);
+    }
+
+    /// <summary>
     /// Returns the cell of a slot from a place in the grid of the hours.
     /// </summary>
     /// <param name="date">The day.</param>

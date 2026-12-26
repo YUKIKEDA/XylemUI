@@ -73,14 +73,18 @@ public static partial class Primitive
         // What the drag puts on the root: the press, the moves, and the release of every box, so that a box costs no handler of its own.
         private Element WithDrag(Element root)
         {
-            if (!Changes)
+            if (Changes || _options.Delete is not null)
+            {
+                _ = Effect.Create(Land);
+                _ = Effect.Create(FocusLanded);
+            }
+
+            if (!Changes && !Opens)
             {
                 return root;
             }
 
             _ = Effect.Create(FollowDays);
-            _ = Effect.Create(Land);
-            _ = Effect.Create(FocusLanded);
             if (WindowControls.Current.TryUse(out WindowControls? controls))
             {
                 IReadOnlySignal<bool> active = controls.IsActive;
@@ -141,7 +145,13 @@ public static partial class Primitive
         // The times next to a target whose look has no room for them: under it, or over it at the end of the day.
         private Element TargetTimes(Signal<ScheduleSegment<TKey>> segment)
         {
-            Element times = Elements.Text(() => TimesOf(segment.Get().Appointment));
+            Element times = Elements.Text(
+                (ref NodeTextWriter text) =>
+                {
+                    Appointment<TKey> at = segment.Get().Appointment;
+                    WriteTimes(ref text, at.Start, at.End, at.AllDay);
+                }
+            );
             Element label = Elements.Row(times);
             Tell(label, SchedulePart.TargetTimes);
             _ = Effect.Create(() =>
@@ -258,7 +268,7 @@ public static partial class Primitive
                 if (e.Button == PointerButton.Left && !_dragging.Peek() && segment.Get() is { } at)
                 {
                     e.StopPropagation();
-                    Arm(e, at, grip);
+                    Arm(e, at.Appointment, grip);
                     Start();
                 }
             });
@@ -302,32 +312,48 @@ public static partial class Primitive
         private void Down(in PointerEvent e)
         {
             _reasonOpen.Set(false);
+            _wasTraced = false;
             if (e.PointerType != PointerType.Touch)
             {
                 _touched.Set(false);
             }
 
             // A touch and a pen start with a long press, as a drag and drop does.
-            if (e.Button != PointerButton.Left || e.PointerType != PointerType.Mouse || _dragging.Peek())
+            if (e.Button != PointerButton.Left || e.PointerType != PointerType.Mouse || Drags)
             {
                 return;
             }
 
             NodeHandle box = BoxAt(e.TargetNode);
-            if (box.IsNone || _boxes[box].Appointment.ReadOnly)
+            if (box.IsNone && TakesTrace(e.TargetNode))
+            {
+                e.StopPropagation();
+                Arm(e, null, ScheduleGrip.Whole);
+                return;
+            }
+
+            if (!Changes || box.IsNone || _boxes[box].Appointment.ReadOnly)
             {
                 return;
             }
 
             // The press is the schedule's: a drag source around it starts none.
             e.StopPropagation();
-            Arm(e, _boxes[box], GripOf(box, e.Position, e.Input));
+            Arm(e, _boxes[box].Appointment, GripOf(box, e.Position, e.Input));
         }
 
         private void LongPressed(in PointerEvent e)
         {
             NodeHandle box = BoxAt(e.TargetNode);
-            if (box.IsNone || _dragging.Peek())
+            if (box.IsNone && !Drags && TakesTrace(e.TargetNode))
+            {
+                e.StopPropagation();
+                Arm(e, null, ScheduleGrip.Whole);
+                Start();
+                return;
+            }
+
+            if (box.IsNone || Drags)
             {
                 return;
             }
@@ -336,19 +362,25 @@ public static partial class Primitive
             ScheduleSegment<TKey> at = _boxes[box];
             _ = _tree.Focus.Focus(box);
             _selected.Set(at.Appointment);
-            _touched.Set(true);
-            if (!at.Appointment.ReadOnly)
+            if (Changes && !at.Appointment.ReadOnly)
             {
-                Arm(e, at, ScheduleGrip.Whole);
+                _touched.Set(true);
+                Arm(e, at.Appointment, ScheduleGrip.Whole);
                 Start();
             }
         }
 
-        private void Arm(in PointerEvent e, in ScheduleSegment<TKey> at, ScheduleGrip grip)
+        // Whether a drag has begun: of an appointment, or over free times.
+        private bool Drags => _dragging.Peek() || _traced.Peek() is not null;
+
+        // Whether the press holds no appointment: its drag traces the times of a new one.
+        private bool Traces => _before is null;
+
+        private void Arm(in PointerEvent e, Appointment<TKey>? appointment, ScheduleGrip grip)
         {
             (_armed, _given, _turned, _slotForDrag) = (true, true, false, false);
             _grip = grip;
-            _before = at.Appointment;
+            _before = appointment;
             _pressedAt = e.Position;
             _pointer = e.Position;
             _pointerId = e.PointerId;
@@ -369,7 +401,7 @@ public static partial class Primitive
             }
 
             _pointer = e.Position;
-            if (!_dragging.Peek())
+            if (!Drags)
             {
                 // Past the OS's drag size, in physical pixels, as a drag and drop.
                 Vector2 moved = Vector2.Abs(e.Position - _pressedAt) * e.Input.Frames.Scale;
@@ -389,7 +421,7 @@ public static partial class Primitive
         // The resize cursor over an edge of a box, before a press.
         private void ShowEdge(in PointerEvent e)
         {
-            NodeHandle box = e.PointerType == PointerType.Mouse ? BoxAt(e.TargetNode) : default;
+            NodeHandle box = Changes && e.PointerType == PointerType.Mouse ? BoxAt(e.TargetNode) : default;
             CursorKind? cursor =
                 box.IsNone || _boxes[box].Appointment.ReadOnly || GripOf(box, e.Position, e.Input) == ScheduleGrip.Whole ? null
                 : IsInRow(_boxes[box]) ? CursorKind.ResizeEW
@@ -408,9 +440,25 @@ public static partial class Primitive
 
         private void Start()
         {
-            Appointment<TKey> before = _before!;
             _from = CellAt(_pressedAt);
             _to = _from;
+            if (_before is not { } before)
+            {
+                _ = ClearStretch();
+
+                // The keys go to what has the focus, Escape for the trace included. The slot takes it where it is, with no scroll.
+                _slotDate.Set(_from.Date);
+                if (!_from.IsDay)
+                {
+                    _slotIndex.Set(_from.Minute / _options.SlotMinutes);
+                }
+
+                _ = _tree.Focus.Focus(_slot);
+                _traced.Set(ScheduleDragMath.RangeOf(_from, _from, _options.SlotMinutes));
+                _input!.CapturePointer(_pointerId, _root);
+                return;
+            }
+
             _after = before;
             _refused.Set(false);
             for (int i = 0; i < TargetParts; i++)
@@ -468,7 +516,16 @@ public static partial class Primitive
         private void Follow()
         {
             ScheduleCell to = CellAt(_pointer);
-            if (to != _to)
+            if (Traces)
+            {
+                to = TraceCell(to);
+                if (to != _to)
+                {
+                    _to = to;
+                    _traced.Set(ScheduleDragMath.RangeOf(_from, to, _options.SlotMinutes));
+                }
+            }
+            else if (to != _to)
             {
                 _to = to;
                 Appointment<TKey> after = ScheduleDragMath.Apply(_before!, _grip, _from, to, _options.SlotMinutes);
@@ -487,7 +544,7 @@ public static partial class Primitive
                 }
             }
 
-            if (_dragging.Peek() && PastEdge() != 0)
+            if (Drags && PastEdge() != 0)
             {
                 _scroller ??= new DragScroller(this);
                 _tree.Animations.Add(_scroller);
@@ -652,7 +709,7 @@ public static partial class Primitive
             Rect body = _input!.Frames.WindowBox(_body);
             float top = _pointer.Y - body.Y;
             float bottom = body.Y + body.Height - _pointer.Y;
-            if (_from.IsDay && _grip != ScheduleGrip.Whole)
+            if (_from.IsDay && (Traces || _grip != ScheduleGrip.Whole))
             {
                 return 0;
             }
@@ -664,7 +721,7 @@ public static partial class Primitive
 
         private bool ScrollAtEdge(TimeSpan elapsed)
         {
-            float past = _dragging.Peek() ? PastEdge() : 0;
+            float past = Drags ? PastEdge() : 0;
             if (past == 0)
             {
                 return false;
@@ -684,13 +741,25 @@ public static partial class Primitive
             }
 
             Follow();
-            return _dragging.Peek();
+            return Drags;
         }
 
         private void Up(in PointerEvent e)
         {
             if (!_armed || e.PointerId != _pointerId || e.Button != PointerButton.Left)
             {
+                return;
+            }
+
+            if (Traces)
+            {
+                ScheduleRange? traced = _traced.Peek();
+                EndDrag();
+                if (traced is { } range)
+                {
+                    EndTrace(range);
+                }
+
                 return;
             }
 
@@ -779,6 +848,7 @@ public static partial class Primitive
         {
             _ = _landing.Get();
             ScheduleLayout<TKey> layout = _layout.Get();
+            LeaveDeleted();
             if (_landed is not { } landed)
             {
                 return;
@@ -859,6 +929,16 @@ public static partial class Primitive
 
             bool sameDays = ReferenceEquals(_shown, layout.Dates);
             _shown = layout.Dates;
+            if (Traces)
+            {
+                if (!sameDays)
+                {
+                    _ = CancelDrag();
+                }
+
+                return;
+            }
+
             Appointment<TKey>? now = InLayout(layout, _before!.Key);
 
             bool turned = !sameDays && _turned;
@@ -890,7 +970,7 @@ public static partial class Primitive
             {
                 EndDrag();
             }
-            else if (!_dragging.Peek())
+            else if (!Drags)
             {
                 _armed = false;
             }
@@ -904,7 +984,7 @@ public static partial class Primitive
                 return false;
             }
 
-            (bool dragged, WindowInput? input, int pointer) = (_dragging.Peek(), _input, _pointerId);
+            (bool dragged, WindowInput? input, int pointer) = (Drags, _input, _pointerId);
             EndDrag();
             if (dragged)
             {
@@ -926,6 +1006,7 @@ public static partial class Primitive
                 _refused.Set(false);
             }
 
+            _traced.Set(null);
             _armed = false;
             (_before, _after, _input) = (null, null, null);
         }

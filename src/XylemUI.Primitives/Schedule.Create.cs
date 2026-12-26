@@ -1,0 +1,298 @@
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+
+namespace XylemUI.Primitives;
+
+/// <content>
+/// The times a user traces in a schedule, the requests for an editor, and the deletion of an appointment (design §13.1, "予定表",
+/// "ドラッグ" and "キーと a11y"). The pointer's part is the drag's (Schedule.Drag.cs): a press on a free time is one that holds no
+/// appointment.
+/// </content>
+public static partial class Primitive
+{
+    private sealed partial class ScheduleState<TKey>
+    {
+        // The times traced by the pointer, and those the keys stretched from the slot; each is none between.
+        private readonly Signal<ScheduleRange?> _traced = Signal.Create<ScheduleRange?>(null);
+        private readonly Signal<ScheduleRange?> _stretched = Signal.Create<ScheduleRange?>(null);
+
+        // The slot the stretch started from.
+        private ScheduleCell? _anchor;
+
+        // Set from the end of a trace to the next press: the click of its release opens nothing, and leaves the focus.
+        private bool _wasTraced;
+        private NodeHandle _allDayArea;
+
+        // The appointment the app deleted, whose box had the focus, and the one that takes the focus once the data has no more of it.
+        private (NodeHandle Box, TKey Key, Appointment<TKey>? Next)? _deleted;
+
+        private bool Opens => _options.OpenEditor is not null;
+
+        // The look of the times traced or stretched: a box in each of their days, or one over whole days.
+        private Element RangeLayer(bool allDay)
+        {
+            Computed<ScheduleRange?> range = Computed.Create(() =>
+                (_traced.Get() ?? _stretched.Get()) is { } at && at.AllDay == allDay ? at : (ScheduleRange?)null
+            );
+            Element layer = Elements
+                .Row(Elements.Show(Computed.Create(() => range.Get() is not null), () => allDay ? RangeBar(range) : RangeDays(range)))
+                .HitTestVisible(false);
+            Fill(layer.Node);
+            _tree.SetPartAccessibility(layer.Node, new AccessibilityInfo { Excluded = true });
+            return layer;
+        }
+
+        private Element RangeDays(Computed<ScheduleRange?> range)
+        {
+            Element days = Elements.Row().For(_dates, static date => date, date => RangeDay(range, date.Get()));
+            Fill(days.Node);
+            return days;
+        }
+
+        private Element RangeDay(Computed<ScheduleRange?> range, DateOnly date)
+        {
+            // The times are in the first day alone.
+            Element box = Elements.Row(
+                Elements.Show(Computed.Create(() => range.Get() is { } at && DateOnly.FromDateTime(at.Start) == date), () =>
+                    Elements.Text(
+                        (ref NodeTextWriter text) =>
+                        {
+                            if (range.Get() is { } at)
+                            {
+                                WriteTimes(ref text, at.Start, at.End, at.AllDay);
+                            }
+                        }
+                    )
+                )
+            );
+            Tell(box, SchedulePart.Range);
+            _ = Effect.Create(() =>
+            {
+                int day = IndexOf(_dates.Get(), date);
+                DateTime midnight = date.ToDateTime(TimeOnly.MinValue);
+                float start = 0;
+                float end = 0;
+                if (day >= 0 && range.Get() is { } at)
+                {
+                    start = (float)Math.Clamp((at.Start - midnight).TotalMinutes, 0, DayMinutes);
+                    end = (float)Math.Clamp((at.End - midnight).TotalMinutes, 0, DayMinutes);
+                }
+
+                _tree.SetVisibility(box.Node, end > start ? Visibility.Visible : Visibility.Hidden);
+                float width = 1f / _dates.Get().Count;
+                SetPlace(box.Node, day * width, start / DayMinutes, width, (end - start) / DayMinutes);
+            });
+            return box;
+        }
+
+        private Element RangeBar(Computed<ScheduleRange?> range)
+        {
+            Element box = Elements.Box();
+            Tell(box, SchedulePart.Range);
+            _ = Effect.Create(() =>
+            {
+                IReadOnlyList<DateOnly> dates = _dates.Get();
+                if (range.Get() is not { } at)
+                {
+                    return;
+                }
+
+                int first = Math.Max(IndexOf(dates, DateOnly.FromDateTime(at.Start)), 0);
+                int last = Math.Max(IndexOf(dates, DateOnly.FromDateTime(at.End.AddTicks(-1))), first);
+                float width = 1f / dates.Count;
+                SetPlace(box.Node, first * width, 0, (last - first + 1) * width, 1);
+            });
+            return box;
+        }
+
+        // The times as an appointment of them has.
+        private string TimesOf(in ScheduleRange range) => TimesOf(range.Start, range.End, range.AllDay);
+
+        // The cell a press on a free place starts a trace from, or none where the press is on a part that takes it.
+        private bool TakesTrace(NodeHandle target)
+        {
+            if (!Opens)
+            {
+                return false;
+            }
+
+            for (NodeHandle node = target; !node.IsNone && node != _root; node = _tree.Nodes.GetRef(node).Parent)
+            {
+                if (node == _days || node == _allDayArea)
+                {
+                    return true;
+                }
+
+                if (_tree.Focus.CanFocus(node))
+                {
+                    return false;
+                }
+            }
+
+            return false;
+        }
+
+        // The cell of a trace, which stays in the row of whole days or in the hours it started in.
+        private ScheduleCell TraceCell(ScheduleCell to) =>
+            to.IsDay == _from.IsDay ? to
+            : _from.IsDay ? to with { Minute = -1 }
+            : ScheduleDragMath.SlotAt(to.Date, _scroll.OffsetValue.Y / (24 * _options.HourHeight), _options.SlotMinutes);
+
+        private void EndTrace(ScheduleRange range)
+        {
+            _wasTraced = true;
+            if (!range.AllDay)
+            {
+                _selected.Set(null);
+                FocusSlot(DateOnly.FromDateTime(range.Start), MinuteOf(range.Start) / _options.SlotMinutes);
+            }
+
+            Request(range);
+        }
+
+        // A second press on a free day of the all-day row.
+        private void PressDay(in PointerEvent e)
+        {
+            if (e.ClickCount == 2 && !_wasTraced && TakesTrace(e.TargetNode))
+            {
+                Rect rect = _tree.GetRect(_allDayArea);
+                IReadOnlyList<DateOnly> dates = _dates.Get();
+                var cell = new ScheduleCell(dates[Math.Clamp((int)(e.LocalPosition.X / rect.Width * dates.Count), 0, dates.Count - 1)], -1);
+                Request(ScheduleDragMath.RangeOf(cell, cell, _options.SlotMinutes));
+            }
+        }
+
+        private void Request(in ScheduleRange range)
+        {
+            ClearStretch();
+            _options.OpenEditor?.Invoke(
+                new AppointmentRequest<TKey>(null, new AppointmentDraft(string.Empty, range.Start, range.End, range.AllDay, null))
+            );
+        }
+
+        private void Request(Appointment<TKey> appointment) =>
+            _options.OpenEditor?.Invoke(
+                new AppointmentRequest<TKey>(
+                    appointment,
+                    new AppointmentDraft(appointment.Title, appointment.Start, appointment.End, appointment.AllDay, appointment.Category)
+                )
+            );
+
+        private ScheduleCell SlotCell() => new(_dates.Get()[SlotDay(_dates.Get())], _slotIndex.Peek() * _options.SlotMinutes);
+
+        // Moves the end of the times that started at the slot, within the days shown.
+        private void Stretch(ScheduleStep step)
+        {
+            ScheduleCell from = _anchor ?? SlotCell();
+            ScheduleCell to = SlotCell();
+            IReadOnlyList<DateOnly> dates = _dates.Get();
+            int day = IndexOf(dates, to.Date);
+            int slot = _slotIndex.Peek();
+            (day, slot) = step switch
+            {
+                ScheduleStep.StretchUp => (day, slot - 1),
+                ScheduleStep.StretchDown => (day, slot + 1),
+                ScheduleStep.StretchPrevious => (day - 1, slot),
+                _ => (day + 1, slot),
+            };
+            slot = Math.Clamp(slot, 0, (DayMinutes / _options.SlotMinutes) - 1);
+            to = new ScheduleCell(dates[Math.Clamp(day, 0, dates.Count - 1)], slot * _options.SlotMinutes);
+            _stretched.Set(to == from ? null : ScheduleDragMath.RangeOf(from, to, _options.SlotMinutes));
+            _anchor = from;
+            PutSlot(to.Date, slot);
+        }
+
+        private bool ClearStretch()
+        {
+            _anchor = null;
+            bool had = _stretched.Peek() is not null;
+            _stretched.Set(null);
+            return had;
+        }
+
+        // Opens the slot, with the times stretched from it, or the appointment that has the focus. Returns whether the action was its.
+        private bool Open(NodeHandle target)
+        {
+            if (!Opens)
+            {
+                return false;
+            }
+
+            if (target == _slot)
+            {
+                ScheduleCell cell = SlotCell();
+                Request(_stretched.Peek() ?? ScheduleDragMath.RangeOf(cell, cell, _options.SlotMinutes));
+                return true;
+            }
+
+            if (_boxes.TryGetValue(target, out ScheduleSegment<TKey> at))
+            {
+                Request(at.Appointment);
+                return true;
+            }
+
+            return false;
+        }
+
+        // Asks the app to delete the appointment that has the focus. Returns whether the action was its.
+        private bool Delete(NodeHandle target)
+        {
+            if (_options.Delete is not { } delete || !_boxes.TryGetValue(target, out ScheduleSegment<TKey> at) || at.Appointment.ReadOnly)
+            {
+                return false;
+            }
+
+            // The focus goes to the next one of the day, else to the one before (ListBox's).
+            ScheduleLayout<TKey> layout = _layout.Get();
+            List<ScheduleSegment<TKey>> order = OrderOf(layout, Math.Max(IndexOf(layout.Dates, _activeDate), 0));
+            int place = order.IndexOf(at);
+            Appointment<TKey>? next =
+                place >= 0 && place + 1 < order.Count ? order[place + 1].Appointment
+                : place > 0 ? order[place - 1].Appointment
+                : null;
+            if (delete(at.Appointment) is { } reason)
+            {
+                ShowReason(at.Appointment.Key, reason);
+                return true;
+            }
+
+            _deleted = (target, at.Appointment.Key, next);
+            _landing.Set(_landing.Peek() + 1);
+            return true;
+        }
+
+        // Once the app's data has no more of the appointment deleted: the focus its box had goes to the next, or to the slot at its time.
+        private void LeaveDeleted()
+        {
+            if (_deleted is not { } deleted || InLayout(_layout.Get(), deleted.Key) is not null)
+            {
+                return;
+            }
+
+            _deleted = null;
+            NodeHandle focused = _tree.Focus.Focused;
+            if (focused != deleted.Box && _tree.Nodes.IsAlive(focused))
+            {
+                return;
+            }
+
+            if (_selected.Peek() is { } selected && Keys.Equals(selected.Key, deleted.Key))
+            {
+                _selected.Set(null);
+            }
+
+            if (deleted.Next is { } next)
+            {
+                foreach ((NodeHandle node, ScheduleSegment<TKey> at) in _boxes)
+                {
+                    if (Keys.Equals(at.Appointment.Key, next.Key))
+                    {
+                        _ = _tree.Focus.Focus(node);
+                        return;
+                    }
+                }
+            }
+
+            FocusSlot(_activeDate, _slotIndex.Peek());
+        }
+    }
+}

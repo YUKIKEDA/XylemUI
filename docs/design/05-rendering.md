@@ -693,7 +693,7 @@ internal Action? FrameNeeded;                // 印の無い状態から最初�
 internal interface IRenderTarget
 {
     void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas);   // P02d。奥から順に重ねる。消すのは最初の前だけ（§7.3）
-    void Present();   // 行 R2 で、状態を返し、前のフレームの GPU の完了を待てる形にする（§2.11「GPU を待つ間も UI スレッドを止めない」）
+    PresentResult Present();   // 行 R2（PR #1979）。出した・隠れていた・失ったを返す。前のフレームの GPU の完了はスケジューラがメッセージと一緒に待つ（§2.11「GPU を待つ間も UI スレッドを止めない」）
 }
 
 // ウィンドウ 1 つのフレームを動かす

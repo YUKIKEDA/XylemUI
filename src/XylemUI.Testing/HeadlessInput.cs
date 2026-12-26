@@ -12,6 +12,7 @@ public sealed class HeadlessPointer
 {
     private readonly HeadlessWindow _window;
     private PointerButtons _buttons;
+    private int _clickCount = 1;
     private int _x;
     private int _y;
 
@@ -89,6 +90,7 @@ public sealed class HeadlessPointer
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(clickCount, 1);
         _buttons |= Bit(button);
+        _clickCount = clickCount;
         Send(PointerInputKind.Down, button, modifiers, clickCount);
     }
 
@@ -101,7 +103,7 @@ public sealed class HeadlessPointer
     public void Up(PointerButton button = PointerButton.Left, KeyModifiers modifiers = KeyModifiers.None)
     {
         _buttons &= ~Bit(button);
-        Send(PointerInputKind.Up, button, modifiers, clickCount: 1);
+        Send(PointerInputKind.Up, button, modifiers, _clickCount);
     }
 
     /// <summary>

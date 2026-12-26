@@ -6657,10 +6657,26 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
   - 端の自動スクロールは、格子の上下の端の内側 20 で働く（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1965#issuecomment-8086328594)）。FullCalendar の幅は 50 である（`dnd/AutoScroller.ts` 27 行目）
   - 自動スクロールを端の内側で始めるのは、上の端のすぐ外が終日の段で、そこも置き先だからである（導いた）。速さは §7 と同じで、押した所からその端の方へ動いた時にだけ始まる（導いた。左右の端と同じ理由である）
   - 指とペンは、長押しで選んでから動かす。長押しの前に動かすと、格子がスクロールする（導いた。§7「ドラッグ＆ドロップ」の長押しと同じである）
-  - 置いた後は、フォーカスと選択が予定に付いていき、支援技術は予定を新しい時刻で 1 回読む（導いた）: フォーカスのある予定が選ばれている、というキーの決定を保つ
+  - 置いた後は、フォーカスと選択が予定に付いていき、支援技術は予定を新しい時刻で 1 回読む（導いた）: フォーカスのある予定が選ばれている、というキーの決定を保つ。アプリが後からデータを変えた時も同じで、その間に利用者がフォーカスを移していれば動かさない
   - 断られた時は、理由の吹き出しの文を polite のライブリージョンにして読ませる（作り手の選択。読み上げにも知らせることは、上の「断る」で決まっている）。予定は元の位置に戻るので、フォーカスは予定に残る（導いた）
   - ドラッグのフレームの割り当ては 0 である。置き先の時刻が変わった時のポインタのイベントだけが、`CanChange` に渡す新しい予定と、時刻の文字を作る（作り手の選択）
 - **空いた時間をなぞる（決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069110676)）:** なぞったマスに色を付け、離すと、始まりと終わりを入れた入力の画面を開く。閉じれば何も残らない。月の格子では、なぞった日の終日の予定になる
+- **公開の名前（決定、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086171712)）:** `OpenEditor`・`Delete`・`AppointmentRequest`（`Existing`・`Draft`）・`AppointmentDraft` と、`ScheduleActions` の `Open`・`Delete`・`StretchUp`・`StretchDown`・`StretchPrevious`・`StretchNext` にする
+- **日をまたいでなぞる（決定、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086172071)）:** 押したマスからポインタのマスまで、間の時間も全部入った 1 つの続いた範囲になる。両端のマスを含む。FullCalendar も、2 つのマスを 1 つの範囲につなぐ（`packages/preact/src/interaction-plugin/interactions/DateSelecting.ts` 131〜178 行目）
+- **動かせない予定を開く（決定、[PR #1966](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086172492)）:** `ReadOnly` の予定も、2 回押しと Enter で `OpenEditor` を呼ぶ。アプリは、見るだけの画面を出せる
+- **なぞる時と開く時の細かい決まり（行 SC4）:**
+  - 終日の段で始めたなぞりは段の日だけを、格子で始めたなぞりは格子の時間だけを選ぶ（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086296156)）。FullCalendar は、段と格子をまたいでも 1 つの範囲につなぎ、終日かどうかは始めた側で決める（同じファイル 131〜180 行目）
+  - 色を付けた範囲に、始まりと終わりの時刻を書く（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086296511)）。FullCalendar が時刻まで出すのは、`selectMirror` を選んだ時だけである（`timegrid/components/TimeGridCol.tsx` 67〜72 行目）
+  - なぞり始めると、フォーカスは時刻のマスへ移る。フォーカスが予定表の外にあっても、Esc で取り消せる（導いた）: Esc での取り消しは §7「ドラッグ＆ドロップ」と同じにすると決めている
+  - 離すと、時刻のマスとフォーカスが範囲の始まりへ移り、`OpenEditor` を呼ぶ。色はその時に消える（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086296837)）。FullCalendar は、次にほかの所を押すまで色を残す（`interactions/UnselectAuto.ts` 46〜62 行目、`options.ts` 2219 行目）
+  - 指とペンでは、空いた時間を長押ししてからなぞる（導いた。§7 の長押しと同じで、長押しの前の動きは格子をスクロールする）
+  - 空いた時間を 2 回押すと、その 1 マスの新しい予定になる。終日の段では、その日 1 日の予定になる（導いた）: 空いた時間の 2 回押しは新しい予定を開くと決めていて、押した所は 1 マスか 1 日である
+  - Shift と矢印は、見えている日の中だけで範囲を伸ばし、端で止まる（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086329363)）。FullCalendar には、範囲を伸ばすキーが見つからなかった
+  - 伸ばした範囲は、時刻のマスの名前が読む。矢印だけを押すか、Esc を押すと、1 マスに戻る（導いた）: 画面の色と同じことを、読み上げでも伝える
+  - Delete で消した後のフォーカスは、同じ日の次の予定、無ければ前の予定、それも無ければ時刻のマスへ移る（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086329711)）。FullCalendar には、予定を消すキーが見つからなかった
+  - `ReadOnly` の予定では、Delete は何もしない（導いた。直せない予定なので、消せない）
+  - 「他 N 件」の吹き出しの予定は、1 回押すか Space で選び、2 回押すか Enter で開く。開くと吹き出しは閉じる（導いた）: 吹き出しの中の予定も選べて開けると決めている（上の「入りきらない時」）。開いた画面の上に吹き出しを残さない
+  - `Create` と標準の入力の画面は行 SC5 で足す。それまで、`OpenEditor` を渡さない予定表では、なぞりと 2 回押しと Enter は何もしない（導いた。開く画面が無い）
 
 **入力の画面（決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069019917)）:** 標準の画面を用意し、アプリが自分の画面に替えられる。Syncfusion の WinUI 用も標準の画面を持ち、`AppointmentEditorOpening` で止めて替えられる（help.syncfusion.com の WinUI Scheduler「Appointment Editing」）。
 

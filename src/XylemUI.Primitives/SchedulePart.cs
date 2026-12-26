@@ -40,4 +40,7 @@ internal enum SchedulePart : byte
 
     /// <summary>The handle at an end of an appointment that a touch selected.</summary>
     Handle,
+
+    /// <summary>The times that a drag or the keys chose, in a day or over the days of the all-day row.</summary>
+    Range,
 }
