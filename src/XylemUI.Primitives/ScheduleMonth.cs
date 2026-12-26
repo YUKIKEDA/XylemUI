@@ -152,7 +152,6 @@ public static partial class Primitive
             });
             return grid.FlexGrow(1)
                 .FlexShrink(1)
-                .FlexBasis(0)
                 .MinHeight(0)
                 .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusInMonth)
                 .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOutOfMonth);

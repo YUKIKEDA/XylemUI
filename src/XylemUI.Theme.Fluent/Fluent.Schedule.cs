@@ -17,9 +17,10 @@ public static partial class Fluent
     /// <see cref="Primitive.Schedule{TKey}(Func{DateRange, IReadOnlyList{Appointment{TKey}}}, ScheduleOptions{TKey}?)"/> says.
     /// </summary>
     /// <remarks>
-    /// The schedule takes the height its parent gives it: without a height of its own or of its parent's, the grid of the hours is 0
-    /// tall and shows no hours. Set a height, or let the schedule grow (<see cref="ElementExtensions.FlexGrow(Element, float)"/>) in
-    /// a column with a height, such as one of the window's (<see cref="ElementExtensions.HeightFraction(Element, float)"/> of 1).
+    /// The schedule takes the height its parent gives it: without a height of its own or of its parent's, the grid of the hours is as
+    /// tall as its 24 hours and does not scroll, and a month has two lines a day. For one that fills the window, put it in a
+    /// column with the window's height (<see cref="ElementExtensions.HeightFraction(Element, float)"/> of 1) and let it grow
+    /// (<see cref="ElementExtensions.FlexGrow(Element, float)"/>).
     /// </remarks>
     /// <typeparam name="TKey">The type of the appointments' keys.</typeparam>
     /// <param name="appointments">Returns the appointments that touch a range of days, both ends included; called again when the
@@ -60,7 +61,7 @@ public static partial class Fluent
         }
 
         Element bar = ScheduleBar(theme, settings.View!, settings.Date!, settings.FirstDayOfWeek, given.Views);
-        Element root = Elements.Column(bar, schedule.FlexGrow(1).FlexShrink(1).FlexBasis(0));
+        Element root = Elements.Column(bar.FlexShrink(0), schedule.FlexGrow(1).FlexShrink(1).MinHeight(0)).MinHeight(0);
         look.Apply(root);
         return root;
     }

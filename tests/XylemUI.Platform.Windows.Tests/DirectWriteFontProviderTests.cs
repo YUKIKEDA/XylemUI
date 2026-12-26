@@ -107,6 +107,114 @@ public sealed class DirectWriteFontProviderTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A character drawn as an emoji gets the emoji font, also where another font has it and in the middle of a text, and one drawn
+    /// as text keeps the text's font (design §4.5, "The font of an emoji"; Issue #1597).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The provider, with a request without a family and one for Segoe UI.
+    ///
+    /// Steps:
+    /// - Resolve, from 0 to its end in Japanese, "No. 1️⃣ ok"; a person bouncing a ball, male; a pointing hand with a skin tone; a black
+    ///   heart suit with U+FE0F; and the same suit with U+FE0E and alone.
+    ///
+    /// Expected:
+    /// - Segoe UI Emoji for the keycap's three characters alone, and for each of the next three as a whole; another font for the
+    ///   suit with U+FE0E and alone.
+    /// </remarks>
+    /// <param name="family">The request's family.</param>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Segoe UI")]
+    public void Emoji_GetsTheEmojiFont(string? family) =>
+        ui.Invoke(() =>
+        {
+            SkipWithout("Segoe UI Emoji");
+            using var provider = new DirectWriteFontProvider();
+            List<(int Start, int Length)> Emoji(string text) =>
+                [
+                    .. Matches(provider, text, FontRequest.Default with { Family = family })
+                        .Where(static m => m.Family == "Segoe UI Emoji")
+                        .Select(static m => (m.Start, m.Length)),
+                ];
+
+            Assert.Equal([(4, 3)], Emoji("No. 1\uFE0F\u20E3 ok"));
+            Assert.Equal([(0, 5)], Emoji("\u26F9\uFE0F\u200D\u2642\uFE0F"));
+            Assert.Equal([(0, 3)], Emoji("\u261D\U0001F3FD"));
+            Assert.Equal([(0, 2)], Emoji("\u2665\uFE0F"));
+            Assert.Empty(Emoji("\u2665\uFE0E"));
+            Assert.Empty(Emoji("\u2665"));
+        });
+
+    /// <summary>
+    /// A provider that knows the emoji font of Windows answers for an emoji as DirectWrite does, which a provider asks for its first.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A provider that resolved the grinning face, and a new one for each text.
+    ///
+    /// Steps:
+    /// - Resolve the text with both, at a normal weight and at a bold one.
+    ///
+    /// Expected:
+    /// - The same family, length, and scale: also for a text the font has a part of, a face and then a code point with the property that
+    ///   no emoji has yet.
+    /// </remarks>
+    /// <param name="text">The text.</param>
+    [Theory]
+    [InlineData("\U0001F603")]
+    [InlineData("1\uFE0F\u20E3")]
+    [InlineData("\U0001F468\u200D\U0001F469\u200D\U0001F467")]
+    [InlineData("\U0001F1EF\U0001F1F5")]
+    [InlineData("\U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F")]
+    [InlineData("\U0001F603\U0001FAFF\uFE0F")]
+    public void Emoji_AfterTheFirst_MatchesAsDirectWriteDoes(string text) =>
+        ui.Invoke(() =>
+        {
+            SkipWithout("Segoe UI Emoji");
+            using var provider = new DirectWriteFontProvider();
+            _ = provider.ResolveFont("\U0001F600", 0, Japanese, FontRequest.Default);
+            foreach (FontWeight weight in new[] { FontWeight.Normal, FontWeight.Bold })
+            {
+                using var fresh = new DirectWriteFontProvider();
+                FontRequest request = FontRequest.Default with { Weight = weight };
+
+                FontMatch expected = fresh.ResolveFont(text, 0, Japanese, request);
+                FontMatch match = provider.ResolveFont(text, 0, Japanese, request);
+
+                Assert.Equal((expected.Font?.FamilyName, expected.Length, expected.Scale), (match.Font?.FamilyName, match.Length, match.Scale));
+            }
+        });
+
+    /// <summary>
+    /// A cluster that starts as text and is joined to an emoji by a ZWJ stays one run of one font (design §4.5, "The font of an
+    /// emoji"): the person bouncing a ball without the U+FE0F of the first character, as some keyboards write it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The provider.
+    ///
+    /// Steps:
+    /// - Resolve the cluster from 0 to its end; split it, with a letter on each side.
+    ///
+    /// Expected:
+    /// - One match of its four code units; one of the runs has the whole cluster.
+    /// </remarks>
+    [Fact]
+    public void JoinedClusterThatStartsAsText_KeepsOneFont() =>
+        ui.Invoke(() =>
+        {
+            const string cluster = "\u26F9\u200D\u2642\uFE0F";
+            using var provider = new DirectWriteFontProvider();
+            var runs = new List<FontRun>();
+
+            FontFallback.Split(provider, "a" + cluster + "b", Japanese, FontRequest.Default, runs);
+
+            Assert.Equal([(0, cluster.Length)], Matches(provider, cluster).Select(static m => (m.Start, m.Length)));
+            Assert.Contains(runs, static r => r.Start == 1 && r.Length == cluster.Length);
+        });
+
+    /// <summary>
     /// A request without a family gets the OS's UI font, the one <see cref="DirectWriteFontProvider.DefaultFamily"/> names.
     /// </summary>
     /// <remarks>
@@ -460,12 +568,19 @@ public sealed class DirectWriteFontProviderTests(UiThreadFixture ui)
             _ => true,
         };
 
-    private static List<(int Start, int Length, string? Family, float Scale)> Matches(DirectWriteFontProvider provider, string text)
+    private static List<(int Start, int Length, string? Family, float Scale)> Matches(DirectWriteFontProvider provider, string text) =>
+        Matches(provider, text, FontRequest.Default);
+
+    private static List<(int Start, int Length, string? Family, float Scale)> Matches(
+        DirectWriteFontProvider provider,
+        string text,
+        FontRequest request
+    )
     {
         var matches = new List<(int, int, string?, float)>();
         for (int start = 0; start < text.Length; )
         {
-            FontMatch match = provider.ResolveFont(text, start, Japanese, FontRequest.Default);
+            FontMatch match = provider.ResolveFont(text, start, Japanese, request);
             matches.Add((start, match.Length, match.Font?.FamilyName, match.Scale));
             start += match.Length;
         }

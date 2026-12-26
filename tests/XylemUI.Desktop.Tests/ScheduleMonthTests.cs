@@ -128,6 +128,31 @@ public sealed class ScheduleMonthTests
     }
 
     /// <summary>
+    /// A month where nothing gives it a height has the least height of its weeks: two lines a day.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A schedule of a month with five appointments on Wednesday the 5th, with no height, in a column with none.
+    ///
+    /// Steps:
+    /// - Read the height of the day the keys are on, a sixth of the weeks, and what shows.
+    ///
+    /// Expected:
+    /// - 64: the number's 24 and two lines of 20. One appointment, and 4 more.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task WithoutAHeight_ADayHasTwoLines()
+    {
+        Appointment<string>[] data = [.. Enumerable.Range(9, 5).Select(static hour => At($"h{hour}", 5, hour, hour + 1))];
+        await using Scene scene = await Scene.StartAsync(() => Schedule(_ => data, Month()));
+
+        Assert.Equal(64, scene.App.AccessibilityOf(scene.Day()).Bounds.Height, 0.01);
+        Assert.Single(scene.Names(SemanticsRole.ListItem));
+        Assert.StartsWith("+4 more", Assert.Single(scene.Names(SemanticsRole.Button)), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The button of a day opens all of its appointments, which a press, or Tab and Enter, selects.
     /// </summary>
     /// <remarks>
