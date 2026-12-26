@@ -2062,6 +2062,8 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
         public void SetEnabled(bool enabled) { }
 
+        public void Announce(string message, AnnouncePriority priority) => Requests.Add($"announce {message} {priority}");
+
         public void RequestClose() => Requests.Add("close");
 
         public void Minimize() => Requests.Add("minimize");
