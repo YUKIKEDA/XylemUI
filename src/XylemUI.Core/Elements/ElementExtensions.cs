@@ -1004,6 +1004,45 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Cuts the node and its subtree to a path (design §5.0, "An element's clip to a path"): the node's shadow, background and border, draw
+    /// function, and text, and its subtree, are drawn and hit only inside it. The node's own focus ring (<see cref="PaintStyle.InnerRing"/>)
+    /// is not cut, so that it is seen whole. The path is placed from the top left of the node's border box and moves and turns with the
+    /// node's transform. A node has one: a second call, or <see cref="ClipToSize"/>, replaces the first. It changes no layout. The node is
+    /// drawn into a layer: for a rectangle, or one with rounded corners, set the corner radii and <c>Overflow</c> instead.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="path">The path, whose <see cref="PathGeometry.FillRule"/> says what is inside; <see langword="null"/> for no clip. After
+    /// one that can be written again is written, call this again.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element Clip(this Element element, PathGeometry? path)
+    {
+        UiThread.VerifyAccess();
+        element.TreeOrThrow().SetClip(element.Node, path);
+        return element;
+    }
+
+    /// <summary>
+    /// Cuts the node and its subtree to a shape made for the node's size, as <see cref="Clip"/> cuts them to a path. The function is called
+    /// when the node is drawn, first and each time the size of its border box has changed. An exception from it goes to
+    /// <see cref="ErrorReporting"/>, and the shape before stays; before the first shape the node is not cut.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="shape">Writes the shape for a size.</param>
+    /// <param name="fillRule">Which points are inside where the shape overlaps itself.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element ClipToSize(this Element element, ClipShape shape, FillRule fillRule = FillRule.NonZero)
+    {
+        UiThread.VerifyAccess();
+        ArgumentNullException.ThrowIfNull(shape);
+        element.TreeOrThrow().SetClip(element.Node, shape, fillRule);
+        return element;
+    }
+
+    /// <summary>
     /// Cuts a rounded rectangle out of the node and its subtree (design §5.0, "The clip that cuts out", row R11): the node's shadow,
     /// background and border, draw function, and text, and its subtree, are drawn and hit only outside it. A circle is a rectangle
     /// whose radii are half its width and height. The rectangle is placed from the top left of the node's border box and moves and

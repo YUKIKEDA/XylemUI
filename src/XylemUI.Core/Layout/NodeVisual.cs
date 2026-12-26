@@ -15,7 +15,7 @@ internal sealed class NodeVisual
 {
     private float _opacity = 1;
     private Matrix3x2? _transform;
-    private NodeClipOut? _clipOut;
+    private NodeClips? _clips;
 
     /// <summary>
     /// Gets or sets the shadow under the box; <see langword="null"/> for none.
@@ -60,7 +60,7 @@ internal sealed class NodeVisual
     public float Opacity
     {
         get => _opacity;
-        internal set => SetScope(value, _transform, _clipOut);
+        internal set => SetScope(value, _transform);
     }
 
     /// <summary>
@@ -70,7 +70,7 @@ internal sealed class NodeVisual
     public Matrix3x2? Transform
     {
         get => _transform;
-        internal set => SetScope(_opacity, value, _clipOut);
+        internal set => SetScope(_opacity, value);
     }
 
     /// <summary>
@@ -79,12 +79,18 @@ internal sealed class NodeVisual
     /// </summary>
     public NodeClipOut? ClipOut
     {
-        get => _clipOut;
-        internal set => SetScope(_opacity, _transform, value);
+        get => _clips?.CutOut;
+        internal set => SetClipOut(value);
     }
 
     /// <summary>
-    /// Gets a value indicating whether the node has an opacity below 1, a transform, or a clip that cuts out, so that the draw stage
+    /// Gets the node's clips, or <see langword="null"/> when it never had one: the cut-out above, and the path the node and its subtree
+    /// are cut to (design §5.0, "An element's clip to a path", row R5).
+    /// </summary>
+    public NodeClips? Clips => _clips;
+
+    /// <summary>
+    /// Gets a value indicating whether the node has an opacity below 1, a transform, or a clip of its own, so that the draw stage
     /// pushes a scope around its subtree. The draw stage reads it instead of the two values, which a frame would otherwise copy for every node (row V1c).
     /// </summary>
     internal bool Scoped { get; private set; }
@@ -129,12 +135,50 @@ internal sealed class NodeVisual
     /// </summary>
     internal float PresenceScale { get; set; } = 1;
 
-    private void SetScope(float opacity, Matrix3x2? transform, NodeClipOut? clipOut)
+    /// <summary>
+    /// Sets the path the node is cut to.
+    /// </summary>
+    /// <param name="path">The path; <see langword="null"/> for none.</param>
+    /// <returns>Whether anything changed.</returns>
+    internal bool SetClipPath(PathGeometry? path)
+    {
+        if (path is null && _clips is null)
+        {
+            return false;
+        }
+
+        bool isChanged = (_clips ??= new NodeClips()).SetPath(path);
+        SetScope(_opacity, _transform);
+        return isChanged;
+    }
+
+    /// <summary>
+    /// Sets the function that writes the path the node is cut to for its size.
+    /// </summary>
+    /// <param name="shape">The function.</param>
+    /// <param name="fillRule">Which points are inside the path.</param>
+    /// <returns>Whether anything changed.</returns>
+    internal bool SetClipShape(ClipShape shape, FillRule fillRule)
+    {
+        bool isChanged = (_clips ??= new NodeClips()).SetShape(shape, fillRule);
+        SetScope(_opacity, _transform);
+        return isChanged;
+    }
+
+    private void SetClipOut(NodeClipOut? value)
+    {
+        if (value is not null || _clips is not null)
+        {
+            (_clips ??= new NodeClips()).CutOut = value;
+            SetScope(_opacity, _transform);
+        }
+    }
+
+    private void SetScope(float opacity, Matrix3x2? transform)
     {
         _opacity = opacity;
         _transform = transform;
-        _clipOut = clipOut;
-        Scoped = opacity != 1 || transform is not null || clipOut is not null;
+        Scoped = opacity != 1 || transform is not null || _clips is { CutOut: not null } or { IsCutToPath: true };
     }
 }
 

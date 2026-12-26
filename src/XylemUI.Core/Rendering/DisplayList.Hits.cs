@@ -231,8 +231,13 @@ public sealed partial class DisplayList
         // A clip's layer draws its children with its own clip alone; the clips around it are applied when it is composited.
         for (int group = entry.Group; group >= 0; group = _scopes!.Records[group].ClipLayer)
         {
-            int around = _scopes!.Records[group].State;
-            if (around >= 0 && !InClips(_scopes.States[around], point))
+            ref readonly GroupRecord layer = ref _scopes!.Records[group];
+            if (layer.State >= 0 && !InClips(_scopes.States[layer.State], point))
+            {
+                return false;
+            }
+
+            if (layer.Path >= 0 && !InClipPath(layer, point))
             {
                 return false;
             }

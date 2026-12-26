@@ -98,6 +98,63 @@ public sealed partial class DisplayList
     }
 
     /// <summary>
+    /// Starts a clip to a path: the commands written until the matching <see cref="Pop"/> draw only inside the path, given in logical pixels
+    /// in the coordinates of the transform open now, and inside the clips around it (design §5.0, "The clip to a path", row R5). They are
+    /// drawn into a layer, which is cut to the path as one, so that nothing under two of them shows at an edge; text in it is in grayscale.
+    /// When there is no memory for the layer, they are cut to the box around the path instead. An empty path shows nothing. A scope with no
+    /// command is left out. For a rectangle, or one with rounded corners, <see cref="PushClip(float, float, float, float, in CornerRadii)"/>
+    /// takes no layer.
+    /// </summary>
+    /// <param name="path">The path, whose <see cref="PathGeometry.FillRule"/> says what is inside. One that is written again cuts as it is
+    /// now.</param>
+    public void PushClip(PathGeometry path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        PushClip(path, Vector2.Zero, 1);
+    }
+
+    /// <summary>
+    /// Starts a clip to a path from another origin, with an opacity its layer takes as it is composited: a node's, whose opacity needs no
+    /// layer of its own then.
+    /// </summary>
+    /// <param name="path">The path.</param>
+    /// <param name="origin">Where the path's origin is, in logical pixels.</param>
+    /// <param name="alpha">The opacity, more than 0.</param>
+    internal void PushClip(PathGeometry path, Vector2 origin, float alpha)
+    {
+        ScopeStreams scopes = _scopes ??= new ScopeStreams();
+        Matrix3x2 physical = Physical;
+        Vector4 rect = Vector4.Zero;
+        bool layered = path.TryGetBounds(out Vector2 low, out Vector2 high) && low.X < high.X && low.Y < high.Y && physical.GetDeterminant() != 0;
+        if (layered)
+        {
+            // The box, on whole pixels outward, so that it cuts none of the edge's antialiasing. The clips around stay in the state: they
+            // are left out inside the layer, whose composite takes them, and hold when no layer could be made.
+            Vector2 shift = _shift + (origin * Scale);
+            Vector2 from = (low * Scale) + shift;
+            Vector2 to = (high * Scale) + shift;
+            var box = new Vector4(from, to.X, to.Y);
+            box = _transformed ? Bounds(physical, box) : box;
+            box = new Vector4(MathF.Floor(box.X), MathF.Floor(box.Y), MathF.Ceiling(box.Z), MathF.Ceiling(box.W));
+            rect = Intersection(_clipRect, box);
+            PushGroup(alpha, clip: true);
+            scopes.Records[_groupRecords - 1].Path = _usedPaths;
+            GrowthCount += Room(ref _paths, _usedPaths, 1);
+            PathRecord record = RecordOf(path, default, isStroke: false, low, high);
+            record.Offset = shift;
+            _paths[_usedPaths++] = record;
+        }
+
+        Span<ClipCommand> clips = stackalloc ClipCommand[MaxRoundedClips];
+        int count = CopyClips(clips);
+        ref StateFrame frame = ref PushStateFrame(scopes);
+        frame.Layered = layered;
+        _clipRect = rect;
+        WriteState(ref frame, scopes, physical, clips[..count]);
+        UpdateMode();
+    }
+
+    /// <summary>
     /// Appends the hit region of a node: the inside of a path, given in logical pixels, in the clips and the transform open now. A point
     /// on an edge hits, and one in a hole of the path does not.
     /// </summary>
@@ -237,7 +294,11 @@ public sealed partial class DisplayList
     // Whether a hit region's path holds a point given in the commands' coordinates, which is inside the region's box.
     private bool HoldsPath(int index, Vector2 point)
     {
-        ref readonly PathRecord record = ref _hitPaths[index];
+        return HoldsPath(_hitPaths[index], point);
+    }
+
+    private bool HoldsPath(in PathRecord record, Vector2 point)
+    {
         Vector2 local = (point - record.Offset) / Scale;
         if (record.Path.Version == record.Version)
         {
@@ -250,6 +311,28 @@ public sealed partial class DisplayList
         return record.IsStroke
             ? StrokeOutline<PathWinding>.Write(lines, points, record.Stroke, new PathWinding(local)).IsInside(FillRule.NonZero)
             : lines.FillContains(local, record.FillRule);
+    }
+
+    // Whether a physical point is inside the path a clip's layer is cut to. The path is the one asked for, though a layer that could not be
+    // made is cut to the box around it: what can be pressed does not follow the memory left.
+    private bool InClipPath(in GroupRecord layer, Vector2 point)
+    {
+        Vector2 local = point;
+        if (layer.State >= 0)
+        {
+            ref readonly Matrix3x2 transform = ref _scopes!.States[layer.State].Transform;
+            if (!transform.IsIdentity)
+            {
+                if (!Matrix3x2.Invert(transform, out Matrix3x2 inverse))
+                {
+                    return false;
+                }
+
+                local = Vector2.Transform(point, inverse);
+            }
+        }
+
+        return HoldsPath(_paths[layer.Path], local);
     }
 
     // Lines, ellipses, and arcs with dashes that the curves' shader does not draw: more than two lengths, or an ellipse's.
