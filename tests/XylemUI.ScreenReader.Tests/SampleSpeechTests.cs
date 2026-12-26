@@ -2249,9 +2249,11 @@ public sealed class SampleSpeechTests
         SpeechLog log = NvdaRun.Run("Code", locale, keys.Text);
 
         log.AssertSaid(current, "first line", "first line");
-        string[] reviewed = [.. Enumerable.Range(review, reviewEnd - review + 1).SelectMany(step => log[step])];
-        int gap = Array.FindIndex(reviewed, said => said.Contains('…', StringComparison.Ordinal));
-        if (gap < 0 || !reviewed.Skip(gap + 1).Any(said => said.Contains("// middle", StringComparison.Ordinal)))
+
+        // NVDA speaks the lines it reads ahead as one utterance.
+        string reviewed = string.Join('\n', Enumerable.Range(review, reviewEnd - review + 1).SelectMany(step => log[step]));
+        int gap = reviewed.IndexOf('…', StringComparison.Ordinal);
+        if (gap < 0 || !reviewed[gap..].Contains("// middle", StringComparison.Ordinal))
         {
             log.Fail("The reading does not pass the line that stands for those left out.");
         }
