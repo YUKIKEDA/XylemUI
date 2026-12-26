@@ -24,7 +24,8 @@ internal static class GallerySearch
     /// <param name="text">The text.</param>
     /// <param name="strings">The Gallery's words, in which a sample's title is.</param>
     /// <returns>The candidates.</returns>
-    // 提案（オーナーの確認待ち）: WG's matching and order, a row of the text alone (Issue #1795, question 7).
+    // 決定 (Issue #1795, question 7): the controls and the samples' titles, in WG's matching and order. The owner's answer:
+    // https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8082164568.
     public static IReadOnlyList<SearchHit> Find(string text, GalleryStrings strings)
     {
         string[] words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -122,7 +123,9 @@ internal sealed class GallerySearchField(GalleryNavigation nav)
             .OnAction<TextActions.Submit>(
                 (in ActionEvent<TextActions.Submit> e) =>
                 {
-                    // Enter with no candidate chosen opens the results page of the text (WG's SearchResultsPage).
+                    // Enter with no candidate chosen opens the results page of the text (WG's SearchResultsPage). While the list
+                    // shows, the field has chosen its first candidate (design §13.1, "選んでいる候補"), so Enter still opens that one
+                    // until a field that chooses none before an arrow key moves comes (Issue #1975).
                     string query = _text.Get().Trim();
                     if (query.Length == 0)
                     {

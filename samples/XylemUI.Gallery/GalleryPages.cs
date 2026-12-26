@@ -62,7 +62,8 @@ internal static class GalleryPages
 
     // The tiles of the groups, then the controls visited last, hidden while there is none, then the favorites, which say how to
     // add one while there is none (design §13.3, "ホームのページ"; Issue #1795, the answers to questions 1 and 3).
-    // 提案（オーナーの確認待ち）: the empty states as WG's (Issue #1795, question 3).
+    // 決定 (Issue #1795, question 3): the empty states as WG's. The owner's answer:
+    // https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8082164568.
     private static Element Home(GalleryNavigation nav)
     {
         GallerySettings settings = nav.Settings;
@@ -121,7 +122,8 @@ internal static class GalleryPages
 
     // The heading of the text, then the tiles of the controls that match it, or a line that none does and a button to every control
     // (WG's SearchResultsPage, without its band of the groups).
-    // 提案（オーナーの確認待ち）: the results page (Issue #1795, question 8).
+    // 決定 (Issue #1795, question 8): Enter with no candidate chosen opens the results page. The owner's answer:
+    // https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8082164568.
     private static Element Results(GalleryNavigation nav)
     {
         IReadOnlySignal<GalleryStrings> strings = GalleryStrings.Use();
@@ -181,7 +183,8 @@ internal static class GalleryPages
         return Column(Styled(Text(() => heading(strings.Get())), static t => t.Subtitle2), content).Gap(12);
     }
 
-    // 提案（オーナーの確認待ち）: a tile is a compound button of the name and a second line (Issue #1795, question 2).
+    // 決定 (Issue #1795, question 2): a tile is the name and a second line, with no picture. The owner's answer:
+    // https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8082164568.
     private static Element GroupTiles(GalleryNavigation nav)
     {
         Element grid = Grid([Track.Repeat(Repeat.AutoFill, Track.MinMax(Track.Px(240), Track.Fr(1)))], []).Gap(8);
