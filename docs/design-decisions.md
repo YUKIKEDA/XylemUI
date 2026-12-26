@@ -542,7 +542,7 @@ Rejected:
   - Windows で D3D12 / Vulkan を第一選択
   - Linux で blade（薄い Vulkan）へ回帰
   - Silk.NET / Vortice.Windows などの GPU 抽象・ラッパーへの依存（宣言だけの TerraFX は採用、Interop の節）
-  - 本番でランタイムの `D3DCompile` を使う
+  - 本番でランタイムの `D3DCompile` を使う（下の「前もって作るシェーダー」）
   - グリフアトラスを満杯で全消去する／Impeller のように拡大して最大なら作り直す（作り直すフレームでまとめてラスタライズし直し、フレーム予算を超える）
   - GPUI のようにアトラスのページを足し続け、自動では追い出さない（メモリが増え続ける）
   - D3D11 で Event Query の `IGpuSync` と FrameResourcePool を持つ（ランタイムが順序と寿命を保証する。Metal / wgpu で要る）
@@ -740,7 +740,7 @@ Decision（行 MW1。Grill の 8 巡目でオーナーが決定、Issue #914。�
   一番上の窓の根の Scope は 1 つのアプリの根の Scope の子、持ち主のある窓の根は開いた側の Scope の子。アプリの `Provide` はアプリの根、ロケールと OS の見た目は窓の根。
   Q25 が持ち主のある窓に並べた 3 つは、Scope の親の規則に従うが、作り方が違う。浮いたパネルは `Window` の要素（自分の窓の核と木を持つ）、窓のポップアップは行 P10 で持ち主の木の中の根、ダイアログを窓に出すかは行 B7 の問い（設計書 §6.0.1。行 B7 の Grill の 1 巡目の 5 で、窓に出さないと決まった、Issue #1065）。
   D3D11 のシェーダと状態はデバイスの共有の物に置き、2 つ目の窓でコンパイルしない。窓ごとの時計は、窓ごとのタイマーと 50 ms の期限を持ち、ループは最も早い期限で待つ（PR #921 のレビュー）。
-  D3D11 のデバイスはプロセスに 1 つ、スワップチェーンは窓ごと。グリフアトラスの共有は測ってから決める。
+  D3D11 のデバイスはプロセスに 1 つ、スワップチェーンは窓ごと。グリフアトラスも全部の窓で 1 つ（測ってから 2026-12-26 にオーナーが決定。下の「全部の窓で 1 つのグリフアトラス」）。
   一番上の窓は `XylemApp.OpenWindow` が返す `WindowHandle`（`Close`・取り消せる `Closing`・`Closed`）、持ち主のある窓は宣言する要素 `Window(Signal<bool> isOpen, …)`。持ち主を閉じると持ち主のある窓を先に閉じる。UI スレッドだけから呼ぶ。
   終わり方はモード（最後の窓・明示だけ）で、既定は macOS で明示、ほかで最後の窓。
   別の窓に出したポップアップの節は持ち主の窓の AccessKit の木に入れる。DD1 のドラッグはアプリの段に移す。`HeadlessApp` は窓の一覧、開く・閉じる、窓の間のフォーカスを持つ。
@@ -750,7 +750,7 @@ Reason:
   別ウィンドウのポップアップは開いた側の Context を引く（設計書 §7.3 の Q1、§2.13「ポップアップの中身は、宣言した場所の値を引く」）。窓を独立させると、この約束が窓のポップアップで破れる。
   ハンドラの中から開いた一番上の窓の根を、そのハンドラの Scope の子にすると、ハンドラを登録した部分が作り直されたときに窓まで消える。アプリの根の子にすれば、どこから開いても同じ寿命になる。
   GPUI（`globals_by_type`、zed v1.25.3 の `crates/gpui/src/app.rs` 871 行目）と Avalonia（`Application` の資源）は、アプリ全体の値の置き場を持つ。
-  GPUI はデバイスをプラットフォームに 1 つ持つ（`crates/gpui_windows/src/platform.rs` 100・319 行目）。2 つ目の窓を開く時に、もう 1 度シェーダのコンパイル（行 C0 までは実行時に約 0.6 秒）を払わないことが要件である。今の `D3D11Renderer` は、シェーダ・入力の並び・サンプラー・ブレンドの状態をレンダラごとに作る（`src/XylemUI.Rendering.D3D11/D3D11Renderer.cs` 181〜198 行目）ので、デバイスを共有するだけでは足りず、これらをデバイスに 1 つの `D3D11DeviceResources` に移す（PR #921 のレビュー）。共有できるのは、同じデバイスの子だからである。
+  GPUI はデバイスをプラットフォームに 1 つ持つ（`crates/gpui_windows/src/platform.rs` 100・319 行目）。2 つ目の窓を開く時に、もう 1 度シェーダを作らないことが要件である。今の `D3D11Renderer` は、シェーダ・入力の並び・サンプラー・ブレンドの状態をレンダラごとに作る（`src/XylemUI.Rendering.D3D11/D3D11Renderer.cs` 181〜198 行目）ので、デバイスを共有するだけでは足りず、これらをデバイスに 1 つの `D3D11DeviceResources` に移す（PR #921 のレビュー）。共有できるのは、同じデバイスの子だからである。
   macOS のアプリは窓が無くても動き続けるのが習わしで、GPUI の `QuitMode`（`app.rs` 457〜466 行目）と Avalonia の `ShutdownMode` はモードで選ぶ。
   フォーカスを取らないポップアップの窓に adapter を持たせると、その窓はフォーカスのイベントを出せず、メニューを動いても Narrator が黙る。Avalonia はポップアップの根の peer を `Popup` の peer の子にする（12.1.4 の `src/Avalonia.Controls/Automation/Peers/PopupAutomationPeer.cs` 18〜22 行目）。
   ドッキング（行 DK1）でパネルを別の窓へ動かすには、窓をまたぐドラッグが要る。GPUI の `active_drag` はアプリの段にある（`app.rs` 822 行目）。
@@ -1544,6 +1544,7 @@ Rejected:
   - 移した先のテーマと言語に合わせる（Issue #1897）
   - どこにも置かれていない間も Effect を動かし続ける（見えないパネルの更新が毎回走る。PR #1908）
   - 作った所が終わったら、別の所に置かれている中身も捨てる（見えているタブが、別の窓や区画を閉じただけで消える。Issue #1897）
+  - `Place()` が中身の根をそのまま返す（親の入れ物は、受け取ったノードを覚えて自分の設定を書く。`Stack` は隠したページに `Hidden` を、Grid は子にマスの番号を書き、`Show` は覚えたノードを次の部品と取り替える。根をそのまま渡すと、移した先でも前の `Hidden` とマスが残り、前の入れ物は自分の子でないノードを取り替えようとする。置き場所ごとの箱を返す形なら、設定は箱に残る。2026-12-26 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1945#issuecomment-8071998446）
 
 独立した窓の間の移動（2026-12-26 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1908#issuecomment-8071118929）:
   アプリ全体で 1 つの `UiTree` を持ち、窓はその木の根の 1 つにする。
@@ -2429,6 +2430,7 @@ Rejected:
   - 列の幅を、見えている行に合わせて変える（回すたびに列と隣の列が動く。同じ決定の選択肢）
   - 列の幅を、見た行の中で一番広いものまで広げるだけにする（初めて広い文字が出た時に、列が動く）
   - 列の幅を、一番長い文字の項目だけを測って決める（字ごとに幅が違うので、一番広い項目とは限らず、回すと文字が列からはみ出すことがある）
+  - 回る列の行への ScrollIntoView（UIA の ScrollItem）で、頼まれた行を真ん中へ回す（WinUI 3f2cbed9 の `dxaml/phone/lib/LoopingSelectorItemAutomationPeer_Partial.cpp` 276〜299 行目と `LoopingSelector_Partial.cpp` 2306〜2325 行目）（真ん中の行が値なので、見せるだけの頼みで値が変わる。読み上げソフトが行を順にたどると、2000 年が 1990 年になる。Issue #1934 の終わりの条件「開いた時、ナレーターが動いている時も、今の値が真ん中にある」から導いた。設計書 §3.4「行を使い回す列」）
 
 ---
 
@@ -3070,7 +3072,7 @@ Decision:
 Reason:
   Flutter / GPUI はウィンドウ内に留まるが、WPF / Avalonia / WinUI 3 / Qt は最終的に別ウィンドウに行き着いている。
   独立した描画ルート: 比べた 3 つとも、ポップアップのレイアウトを開いた側から切り離す（Flutter は窓の大きさの tight な制約、GPUI は `layout_as_root` と `prepaint_as_root` で自分を根にして測る）。別ウィンドウを出荷している Avalonia は、別ウィンドウを完全に独立した TopLevel にする。
-  v0.2 はオーバーレイだけ: 安定版の Flutter と GPUI は、メニューもダイアログもウィンドウ内で出荷している。別ウィンドウには、グリフアトラスを共有するかという行 P10 の決定が要る。
+  v0.2 はオーバーレイだけ: 安定版の Flutter と GPUI は、メニューもダイアログもウィンドウ内で出荷している。別ウィンドウには、グリフアトラスを共有するかという行 P10 の決定が要った（行 MW1 で 2026-12-26 にオーナーが決定）。
 
 Rejected:
   - オーバーレイだけで v1.0 を出す（メニューがウィンドウ端で切れる）
@@ -4848,7 +4850,6 @@ Rejected:
   - ホストがレンダラを捨てて作り直す。`WindowFrames` の的、ホストの包み、テストの包みを張り直すことになる。
   - 上限で落としたフレームを、`Draw` から例外で伝える（PR #1615 の提案の、退けた形）。ホストごとに `Present` を飛ばす処理が要る。そのうえ、例外がスケジューラの `catch` に落ちるので、同じ知らせを繰り返さない形にできない。
   - 落ちた絵を、自分でフレームを頼んで次のフレームで試す（PR #1615 の提案の、退けた形）。上限を超える絵は何度描いても超え、選んでいないタブの絵は描くたびに次のフレームを頼むので、フレームが止まらなくなる。
-  - 作り直すたびにシェーダをコンパイルし直す。行 C0 の前は、喪失のたびに約 0.6 秒かかる。
   - 喪失から戻れた時も `ErrorReporting` に知らせる。戻れたことはアプリが手を打つ事柄ではなく、GPUI と WinUI も記録に書くだけである。
   - 行 R1 で、アプリに公開のイベントを足す。今のアプリの絵は CPU の表示リストから描くので、知らせる相手が無い。外部サーフェスの知らせは行 XS1 が作る。
   - テストで `dxcap -forcetdr` やデバイスの無効化を使う。マシン全体に効き、管理者の権限が要るので、ゲートでは走らせられない。
@@ -5141,6 +5142,19 @@ Rejected:
 
 ---
 
+
+Decision（端の罫線、フォーカスの輪、表の見た目の 4 つ。2026-12-23 にオーナーが推奨の案を選んで決定。記録は [Issue #1095 のコメント 7994914944](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7994914944)。問いと WinUI の行は Issue #1751）:
+  最後の列の縦の線と最後の行の下の線は、WinUI と同じく、外の枠に重なる時だけ引かない（問い 1）。フォーカスの輪は行の地の周りに描く（問い 2）。アプリが選べる見た目は、高さ・罫線・しま模様・外枠なしの 4 つにする（問い 3）。
+
+Reason:
+  WinUI の TableView（`3f2cbed9` の `controls/dev/TableView/TableView.cpp` 1742〜1845 行目）は、レイアウトの後の位置で枠に重なるかを確かめ、届かない線は引く。前の XylemUI は、届かない最後の列の線を省き、枠と並んで二重になる最後の行の線を引いていた。
+
+Rejected:
+  - 今のまま（最後の列の線をいつも省き、最後の行の線をいつも引く。問い 1）
+  - フォーカスの輪を行の端まで広げる（WinUI の `FocusVisualMargin` の形。一覧とツリーの輪とそろわない。問い 2）
+  - しま模様の色もアプリが選べる（問い 3）
+  - 届いたかを、行の位置をレイアウトの後に読んで決める（WinUI の形）。作った行のすべてを毎回たどることになる。XylemUI は列の幅・スクロールの位置・表示域・一覧の行の位置から計算し、届く行が替わった時に 2 つの行だけを起こす（部品の中の選び方、提案）
+  - 省いた線の太さを 0 にする。線が切り替わるたびに行の高さか中身の位置が 1 動く
 ## アナライザー XYLEM120 の `await using`
 
 Decision（Issue #1186、PR #1694 でオーナーが決定: https://github.com/YUKIKEDA/XylemUI/pull/1694#issuecomment-7986779292 ）:
@@ -5191,6 +5205,7 @@ Rejected:
   - WebView2 の COM を source-generated COM（`[GeneratedComInterface]`、`[GeneratedComClass]` と `StrategyBasedComWrappers`）で宣言する（行 F1 と同じ理由。インターフェイスの属性をリフレクションで読み、F1 では実行ファイルが 0.43 MB 増え、値を `object` に箱詰めした。上の「OS から呼ばれる COM を source-generated COM で書く」と「source-generated COM（Avalonia の形）」、`.cursor/rules/interop.mdc` 23 行目。設計書 §5.0.6 の 11）
   - NuGet の .NET の包み `Microsoft.Web.WebView2.Core` で COM を呼ぶ（2026-12-23 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7999008541 。行 NV0 で、包みを使う exe は NativeAOT で発行できたが、ILC が包みの中に IL2104・IL3000・IL3002 を出し、走らせると環境を作る最初の呼び出しが「COM Interop requires ComWrapper instance registered for marshalling.」の `NotSupportedException` を投げた。動かすには `ComWrappers.RegisterForMarshalling` の COM ラッパーを書き、包みが型を変える先のインターフェイスをすべて実装し、handler ごとに vtable を作る。包み 1.0.3912.50 には `ICoreWebView2` で始まる名前が 443 個、うち handler が 89 個ある。試作は、関数ポインターと `[UnmanagedCallersOnly]` の handler で自分で宣言し、7 つのインターフェイス、429 行で足りた。Microsoft の公式の NativeAOT の対応は検索で見つからず、WebView2Feedback の issue の一覧は読んでいない。Avalonia も包みを使わず COM を直に呼ぶ。設計書 §5.0.6 の 11）
   - ローダーを C# で書き直す（公式のローダーのソースは無く、書き直した例の jchv/OpenWebView2Loader@fb3a1687 は文書に無い `EmbeddedBrowserWebView.dll` の出口を呼ぶ（`Source/WebView2Loader.cpp` 633〜665 行目）。ランタイムの更新で壊れうる）
+  - 頁の中身を窓の UIA の木に入れるために、子の窓（HWND）に置く形へ戻す（2026-12-25 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1808#issuecomment-8068834557 。visual の形を選んだ時の「provider をノードの下に置けば頁が木に入る」という前提は、行 NV0 の測りで成り立たなかった。WinUI 3 の `WebView2` も、頁を窓の木に入れず、ブラウザーのプロセスの別の最上位の要素に出す。子の窓にすると、頁は窓の木の子として入るが、上の理由のとおり、メニューとポップアップを頁の上に開けず、角の丸みと不透明度も効かない。NVDA は visual の形でも頁を読んだ。ナレーターが読めない時は改めて伺う。設計書 §5.0.6 の 8 の「前提の訂正」と 12）
   - XylemUI の中で AccessKit の根を包む provider を持つ（根の provider は外に出ない作りで、`accesskit_windows` 0.35.1 の `adapters/windows/src/adapter.rs` 618〜626 行目。`WM_GETOBJECT` の答え方から書き直し、AccessKit を上げるたびに確かめる。同じ問題は macOS にもある、AccessKit の issue #859）
 
 ## XylemUI Gallery の作り（行 G1、Issue #1795）
@@ -5397,3 +5412,83 @@ Rejected:
   - 高さの無い場所で、時間の格子を 0 にする（2026-12-26 にオーナーが却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8084160593)）。見出しと終日の段だけが出て、時間が見えない。`samples/Schedule` で実際に起き、NVDA のテストが落ちるまで気付かなかった
   - 今の時刻の線に縁を付けない（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8083237494)。FullCalendar は縁を付けない）。選んで塗った予定が線と同じ色だと、線が消えて見える
   - 上の棒を初めは出さない（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8083237083)）。アプリが棒を作るまで、週を移れない
+
+---
+
+## 前もって作るシェーダー（行 C0、Issue #1951）
+
+Decision（2026-12-26 にオーナーが決定、[#1892 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1892#issuecomment-8072503825)。設計書 §5.2「シェーダーのコンパイル」）:
+  すべてのシェーダーのバイトコードをリポジトリに置き、exe に入れる。HLSL とずれたら落ちるテストを置く。
+
+Reason:
+  実行時のコンパイルは、起動のたびに、最初のフレームの前で UI スレッドを約 0.6 秒止めていた。形のパスの画素シェーダーは 1 個で約 0.4 秒かかる（行 R5）。前もって作れば、起動にも、初めて描くフレームにも、この時間が入らない。リポジトリに置けば、`XylemUI` をビルドする人に Windows SDK が要らず、Linux と macOS でも `XylemUI.Rendering.D3D11` をビルドできる。
+
+Rejected:
+  - ビルドのたびに `fxc` で作る（GPUI のリリースのビルドの形。zed v1.25.3 の `crates/gpui_windows/build.rs` 14〜69 行目が `fxc.exe` で作り、`directx_renderer.rs` 1868〜1869 行目が埋め込む）。元とずれることは無いが、ビルドする人すべてに Windows SDK が要る。GPUI も、`fxc.exe` が見つからなければビルドを止める（同 140 行目）
+  - 実行時に、裏のスレッドでコンパイルする。最初のフレームに要るシェーダーは待つしかなく、初めてパスを描くフレームも待つ
+
+---
+
+## 先頭を選ばない一覧と、何も選ばない時の中身（Issue #1975・#1976）
+
+Decision（何も選ばずに Enter を押すと結果のページを開き、そのページではどの項目も選ばないことは、[PR #1921 のオーナーの答え (4)](https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8082164568)。端の矢印は [PR #1977 の答え 1](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083286102)、「見つかりません」の行の Enter は[答え 2](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083286606)、中身を保つことは[答え 3](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083287011)、名前は[答え 4](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083287594)。設計書 §13.1「候補の一覧」の「先頭を選ばない一覧」、「検索の欄・AutoComplete・打てる ComboBox」、「NavigationView」の「何も選ばない時の中身」）:
+  候補の一覧と AutoComplete に `SelectsFirst`（既定 `true`）を置き、`false` の一覧は矢印で選ぶまで候補を選ばない。先頭で Up、最後で Down を押すと、何も選ばない状態に戻る。何も選んでいない時の Enter は、一覧を閉じて `AutoCompleteOptions<T>.OnSubmit` に打った文字を渡す。NavigationView は、選択が null の間に `NavigationViewOptions<T, TKey>.NoSelectionContent` の中身を出し、Stack のページと同じに保つ。
+
+Reason:
+  検索の欄では、何も選ばない Enter で、打った文字の結果のページを開く。先頭を選ぶ一覧では、一覧が見えている間の Enter がいつも先頭の候補を開く。端で何も選ばない状態に戻れば、一覧を閉じずに打った文字の確定へ戻れる。WinUI の `AutoSuggestBox`（`AutoSuggestBox_Partial.cpp` 1076〜1116 行目）と Avalonia の `AutoCompleteBox`（`SelectingItemsControlSelectionAdapter.cs` 203〜231 行目）も戻る。結果のページはどの項目のページでもないので、項目を選んだまま出すと、今いる場所を誤って示す。中身を保てば、項目へ移って戻った時に、スクロールの位置と状態が残る。項目の中身も同じに保っている。
+
+Rejected:
+  - 何も選んでいない時の Up で先頭を選ぶ（Fluent v9 の Combobox、`useTriggerSlot.ts` 119〜133 行目）。先頭で Up を押すと何も選ばない状態に戻るので、同じキーで先頭と「選ばない」を行き来するだけになり、最後の候補へ 1 打で届かない
+  - `SelectsFirst` が `false` の一覧でも、端で止まる（既定の一覧の形）。一度矢印を押すと、打った文字で確定するには Esc で一覧を閉じるしかない
+  - 何も選ばない時の中身を、選択が null になるたびに作り直す。項目へ移って戻ると、結果のページのスクロールの位置と状態が消え、作り直すたびに割り当てる
+  - 何も選ばない時の中身を、隠した項目として `roots` に入れ、それを選ぶ。項目が木と a11y の木に入って、一覧の数と位置（`SizeOfSet`）、スワイプの隣、上の形の「その他」に数えられ、選んだ印と `Current` = Page が付く
+  - Gallery だけで Enter を横取りし、先頭の候補を開く前に結果のページを開く。部品の Enter と読み上げ（active-descendant が先頭を指す）がずれ、ほかのアプリは同じ形を作れない
+  - 名前 `ChoosesFirst`。この部品では「Choose」は確定（`onChoose`）を指し、先頭を確定するように読める
+  - 名前 `DisableAutoFocus`・`DisableAutoSelect`（Fluent v9 の `disableAutoFocus`、`ComboboxBase.types.ts` 39〜44 行目）。否定の bool で、フォーカスは欄から動かないので「Focus」も合わない
+  - 名前 `EmptyContent`。見た目だけの部品の「空の状態」（§13.1「Primitives とテーマ」）と紛れ、項目が 0 個の時の中身にも読める
+
+---
+
+## 全部の窓で 1 つのグリフアトラス（行 MW1、Issue #1630）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8082120441)。設計書 §6.0.1「デバイス、アトラス、資源」）:
+  グリフアトラスと GPU のテクスチャを、全部の窓で 1 つにする。
+
+Reason:
+  Todo の窓 4 つで、窓ごとの形より private bytes が 19.0 MB、GPU のメモリが 6.0 MB 小さく、描く時間は同じだった（`docs/benchmarks/mw1-atlas.md`）。
+
+Rejected:
+  - 窓ごとに 1 つ持つ（zed の形）。窓が増えるたびに、同じ字のアトラスのページとテクスチャが増える
+  - アトラスだけを 1 つにして、テクスチャを窓ごとに持つ。GPU のメモリが減らず、どのレンダラもほかの窓の字を送るので、窓 4 つの `Draw` が 0.036 ms から 0.100 ms に延びた
+
+---
+
+## GPU が重い時のフレームの待ち方（行 R2、Issue #1955）
+
+Decision（2026-12-26 にオーナーが推奨の案を選んで決定、[Issue #1955 のコメント 8082120094](https://github.com/YUKIKEDA/XylemUI/issues/1955#issuecomment-8082120094)。設計書 §2.11「GPU を待つ間も UI スレッドを止めない」）:
+  - 前のフレームの GPU が終わっていなくても、次のフレームを先に描き、`Present` の前に GPU の完了をメッセージと一緒に待つ。描いて出していないフレームは、窓ごとに 1 つまで。
+  - `Present` が `DXGI_STATUS_OCCLUDED` を返した時も、動き続ける画面のフレームは 16 ms のタイマーで続ける。
+  - `WM_SIZE` の中で新しい大きさの絵の GPU の完了を待つのは、合わせて 100 ms まで。
+Reason:
+  - 先に描く: GPU は休まず、GPU が重い時の間隔は GPU の時間（S8b で 67 ms）のままである。待つ間も入力を処理する。
+  - 16 ms で続ける: 隠れた窓の時計を止めると、見えた時に動きが飛ぶ。Chromium も `DXGI_STATUS_OCCLUDED` を誤りとせずに出し続ける（`swap_chain_presenter.cc` 1187〜1193 行目）。
+  - 100 ms: 大きさを変える間に UI スレッドが止まり続けない。Flutter も最大 100 ms 待つ（`flutter_windows_view.cc` 29・246〜258 行目）。
+Rejected:
+  - 前のフレームの GPU の完了を待ってから描く。CPU が描く間 GPU が休み、S8b の試作で間隔が 77〜83 ms になった
+  - `DXGI_STATUS_OCCLUDED` の間はフレームを止め、100 ms ごとに見えたかを確かめる。見えた時に動きが飛ぶ
+  - `WM_SIZE` の中で、描き終わるまで待つ。GPU が重い時、大きさを変える間に UI スレッドが 67 ms 以上止まる
+
+---
+
+## GPU の完了を待つ上限と、Present の口（行 R2、Issue #1955）
+
+Decision（2026-12-26 にオーナーが推奨の案を選んで決定、[PR #1958 のコメント 8083320587](https://github.com/YUKIKEDA/XylemUI/pull/1958#issuecomment-8083320587)・[8083321000](https://github.com/YUKIKEDA/XylemUI/pull/1958#issuecomment-8083321000)。設計書 §2.11「GPU を待つ間も UI スレッドを止めない」）:
+  - 前のフレームの完了のイベントは 500 ms まで待つ。過ぎたら、その 1 フレームだけ今と同じに Present する（GPU がバッファを空けるまで、UI スレッドが Present の中で止まる）。
+  - 公開の `IFrameScheduler` に `RequestPresent(nint gpuDone, Action present)` を足す。既定の実装は、すぐ `present` を呼ぶ。内部の `PresentResult` は `Shown`・`Occluded`・`Lost` の 3 つ。
+Reason:
+  - 500 ms: 1 フレームが 500 ms までの重さなら、待つ間も入力を処理できる。イベントが鳴らない不具合の時も、画面が止まって見えるのは 500 ms まで。比べた上流は、どれも GPU の完了を待つ上限を持たない。GPUI は `Present` の中で待つ（`crates/gpui_windows/src/directx_renderer.rs` 245〜253 行目）。Flutter と Avalonia は、別のスレッドで待つ。
+  - 既定の実装付き: アプリやテストが書いた `IFrameScheduler` は、変えずに動く。GPUI の `present` は成功か誤りだけを返す（同 245 行目）。XylemUI は、隠れた時の 16 ms のタイマー（上の決定）と、行 R1 の復帰の入口を分けるために、3 つの状態を返す。
+Rejected:
+  - 100 ms。GPU が 1 フレームに 100 ms 以上かかるアプリでは、毎フレーム上限に当たり、UI スレッドが Present で止まる。待つ形の効き目がほぼ無くなる
+  - 2 秒。Windows の TDR の既定（2 秒）と同じ長さで、その前にデバイスの喪失の方が先に知らされるので、上限がほぼ働かない。イベントが鳴らない不具合の時は、画面が最大 2 秒止まって見える
+  - `RequestPresent` を、既定の実装の無い、必ず書くメンバーにする。今ある `IFrameScheduler` の実装が、すべて書き直しになる

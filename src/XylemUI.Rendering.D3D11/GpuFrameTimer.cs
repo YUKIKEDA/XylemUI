@@ -5,11 +5,11 @@ namespace XylemUI.Rendering.D3D11;
 
 /// <summary>
 /// Measures how long the GPU takes for the work of a frame (the uploads and the draws), with timestamp queries read some frames later without waiting
-/// (design §11.3, GPU execution time; roadmap row M1a). For the benchmarks; off unless the renderer is asked to measure.
+/// (design §11.3, GPU execution time; roadmap row M1a). For the benchmarks and the developer tools; off unless the renderer is asked to measure.
 /// </summary>
 /// <remarks>
 /// A frame brackets its draws with <see cref="Begin"/> and <see cref="End"/>. The results come back in order through
-/// <see cref="TryRead"/> once the GPU has them; a frame begun while every slot still waits is not measured, so the CPU never
+/// <see cref="TryRead(out double)"/> once the GPU has them; a frame begun while every slot still waits is not measured, so the CPU never
 /// waits for the GPU here. A result whose disjoint query reports a changed clock (a power state change) is dropped.
 /// </remarks>
 internal sealed unsafe class GpuFrameTimer : IDisposable
@@ -20,6 +20,7 @@ internal sealed unsafe class GpuFrameTimer : IDisposable
     private readonly nint[] _disjoint = new nint[Slots];
     private readonly nint[] _start = new nint[Slots];
     private readonly nint[] _end = new nint[Slots];
+    private readonly int[] _numbers = new int[Slots];
     private int _oldest;
     private int _pending;
     private bool _open;
@@ -59,7 +60,8 @@ internal sealed unsafe class GpuFrameTimer : IDisposable
     /// <summary>
     /// Opens the measurement of a frame, before its first command.
     /// </summary>
-    public void Begin()
+    /// <param name="number">The number that <see cref="TryRead(out int, out double)"/> tells the frame by.</param>
+    public void Begin(int number)
     {
         if (_pending == Slots)
         {
@@ -68,6 +70,7 @@ internal sealed unsafe class GpuFrameTimer : IDisposable
         }
 
         int slot = (_oldest + _pending) % Slots;
+        _numbers[slot] = number;
         _context->Begin((ID3D11Asynchronous*)_disjoint[slot]);
         _context->End((ID3D11Asynchronous*)_start[slot]);
         _open = true;
@@ -95,8 +98,17 @@ internal sealed unsafe class GpuFrameTimer : IDisposable
     /// </summary>
     /// <param name="milliseconds">The time from the frame's first command to its last, on the GPU.</param>
     /// <returns><see langword="false"/> when no measured frame is finished yet.</returns>
-    public bool TryRead(out double milliseconds)
+    public bool TryRead(out double milliseconds) => TryRead(out _, out milliseconds);
+
+    /// <summary>
+    /// Returns the GPU time of the oldest measured frame, if the GPU has finished it, and which frame it was.
+    /// </summary>
+    /// <param name="number">The number that <see cref="Begin"/> was given.</param>
+    /// <param name="milliseconds">The time from the frame's first command to its last, on the GPU.</param>
+    /// <returns><see langword="false"/> when no measured frame is finished yet.</returns>
+    public bool TryRead(out int number, out double milliseconds)
     {
+        number = 0;
         milliseconds = 0;
         while (_pending > 0)
         {
@@ -119,6 +131,7 @@ internal sealed unsafe class GpuFrameTimer : IDisposable
             bool ready =
                 _context->GetData((ID3D11Asynchronous*)_start[slot], &start, sizeof(ulong), 0) == 0
                 && _context->GetData((ID3D11Asynchronous*)_end[slot], &end, sizeof(ulong), 0) == 0;
+            number = _numbers[slot];
             _oldest = (_oldest + 1) % Slots;
             _pending--;
             if (ready && !disjoint.Disjoint && disjoint.Frequency != 0)
