@@ -135,6 +135,46 @@ public sealed class PrimitiveTranslationsTests
     }
 
     /// <summary>
+    /// An app that declares ja says how an appointment repeats in the Japanese written by hand (design §13.1, "予定表の繰り返し",
+    /// "文").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - This test app, which declares ja; a headless app in ja.
+    ///
+    /// Steps:
+    /// - Read a rule from the RRULE text and write its sentence with the app's strings.
+    ///
+    /// Expected:
+    /// - The design's sentence: 平日 for the five weekdays, the weekdays joined with 、 and と, the date, the week, or the last day,
+    ///   the month for a year, the end after 、, and one sentence for a rule the field cannot show.
+    /// </remarks>
+    /// <param name="rrule">The rule's text.</param>
+    /// <param name="expected">The sentence.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("FREQ=DAILY", "毎日")]
+    [InlineData("FREQ=DAILY;INTERVAL=3", "3 日ごと")]
+    [InlineData("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", "平日")]
+    [InlineData("FREQ=WEEKLY;BYDAY=MO", "毎週月曜")]
+    [InlineData("FREQ=WEEKLY;BYDAY=MO,WE,FR", "毎週月曜、水曜と金曜")]
+    [InlineData("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;COUNT=10", "2 週ごとの月曜と水曜、10 回")]
+    [InlineData("FREQ=MONTHLY;BYMONTHDAY=15", "毎月 15 日")]
+    [InlineData("FREQ=MONTHLY;BYDAY=2MO", "毎月第 2 月曜")]
+    [InlineData("FREQ=MONTHLY;BYDAY=-1FR", "毎月最後の金曜")]
+    [InlineData("FREQ=MONTHLY;BYMONTHDAY=-1", "毎月の最後の日")]
+    [InlineData("FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=15", "毎年 1月15日")]
+    [InlineData("FREQ=YEARLY;BYMONTH=1;BYDAY=2MO", "毎年 1月の第 2 月曜")]
+    [InlineData("FREQ=DAILY;UNTIL=20270115", "毎日、2027年1月15日 まで")]
+    [InlineData("FREQ=MONTHLY;BYMONTHDAY=1,15", "この画面では直せない繰り返し")]
+    public async Task ADeclaredLocale_SaysARecurrenceInItsTranslation(string rrule, string expected)
+    {
+        PrimitiveStrings strings = await StringsOf(CldrLocales.Ja);
+
+        Assert.Equal(expected, Primitive.RecurrenceText(RecurrenceRule.Parse(rrule), strings, CldrLocales.Ja));
+    }
+
+    /// <summary>
     /// An app that declares ja reads the kinds of part of a switch and a split button in the Japanese written by hand (design §13.1,
     /// "種類の名前"; row LC4), as Narrator reads WinUI's, and the description of a split button's part that opens in Flutter's
     /// Japanese (design §13.1, "組み込みの文言").

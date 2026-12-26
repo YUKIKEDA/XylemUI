@@ -529,6 +529,8 @@
   "@recurrenceNoDaysMessage": {"description": "The error of a weekly rule with no weekday (design §13.1, \"予定表の繰り返し\"); English and Japanese only."},
   "recurrenceNoDateMessage": "No date matches.",
   "@recurrenceNoDateMessage": {"description": "The error of a rule no date fits (design §13.1, \"予定表の繰り返し\"); English and Japanese only."},
+  "recurrenceStartMovedAnnouncement": "The start moved to {date}",
+  "@recurrenceStartMovedAnnouncement": {"description": "Read when the recurrence rule moves the start of the appointment (design §13.1, \"予定表の繰り返し\"); English and Japanese only.", "placeholders": {"date": {"type": "String"}}},
   "recurrenceEndBeforeStartMessage": "The end is before the first date.",
   "@recurrenceEndBeforeStartMessage": {"description": "The error of a rule whose end is before its first date (design §13.1, \"予定表の繰り返し\"); English and Japanese only."}
 }

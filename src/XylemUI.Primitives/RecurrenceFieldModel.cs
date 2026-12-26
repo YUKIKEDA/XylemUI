@@ -69,6 +69,7 @@ internal sealed class RecurrenceFieldModel
     private readonly Signal<RecurrenceProblem?> _problem;
     private readonly IReadOnlySignal<LocaleData> _locale;
     private readonly DayOfWeek? _firstDay;
+    private readonly Action<DateOnly>? _startMoved;
 
     private bool _loaded;
     private RecurrenceRule? _tookValue;
@@ -89,13 +90,15 @@ internal sealed class RecurrenceFieldModel
     /// <param name="problem">What is wrong, written here.</param>
     /// <param name="locale">The locale.</param>
     /// <param name="firstDay">The day the weeks start with, or none for the locale's.</param>
+    /// <param name="startMoved">Told the new start when the rule moves it.</param>
     public RecurrenceFieldModel(
         Signal<RecurrenceRule?> value,
         Signal<DateOnly> start,
         Signal<RecurrenceProblem?> problem,
         IReadOnlySignal<LocaleData> locale,
-        DayOfWeek? firstDay
-    ) => (_value, _start, _problem, _locale, _firstDay) = (value, start, problem, locale, firstDay);
+        DayOfWeek? firstDay,
+        Action<DateOnly>? startMoved
+    ) => (_value, _start, _problem, _locale, _firstDay, _startMoved) = (value, start, problem, locale, firstDay, startMoved);
 
     /// <summary>Gets the kind chosen; <see langword="null"/> while the rule is one the parts cannot show.</summary>
     public Signal<RecurrenceKind?> Kind { get; } = Signal.Create<RecurrenceKind?>(RecurrenceKind.None);
@@ -376,6 +379,7 @@ internal sealed class RecurrenceFieldModel
         {
             _tookStart = fits;
             _start.Set(fits);
+            _startMoved?.Invoke(fits);
         }
 
         if (edited)

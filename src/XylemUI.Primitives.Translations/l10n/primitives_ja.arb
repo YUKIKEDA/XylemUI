@@ -247,6 +247,7 @@
   "recurrenceNoneLabel": "しない",
   "recurrenceOtherText": "この画面では直せない繰り返し",
   "recurrenceOutOfRangeMessage": "使える値を入れてください。",
+  "recurrenceStartMovedAnnouncement": "始まりを {date} に変えました",
   "recurrenceTimesLabel": "回",
   "recurrenceUnitDaysLabel": "日ごと",
   "recurrenceUnitMonthsLabel": "か月ごと",

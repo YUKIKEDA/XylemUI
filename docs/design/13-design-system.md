@@ -7008,15 +7008,18 @@ IEnumerable<Appointment<string>> Occurrences(Meeting meeting, DateRange range)
 - **置く所:** 標準の入力の画面の中に置く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089463979)）。単独の部品としても出し、アプリの画面に置ける（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089464279)）
 - **一覧（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089607955)）:** 「しない」「毎日」「平日」「毎週」「毎月」「毎年」の 6 つである。選ぶと、下に細かい欄が出る。細かい欄には、始まりの日から作った値が入っている。月曜に始まる予定で「毎週」を選ぶと、月曜が選ばれている
 - **平日（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095069287)）:** 毎週の決まりとして書き、曜日はロケールの週末を除いた日にする。間隔が 1 で、曜日がそれと同じ決まりを開くと、「平日」が選ばれている
-- **毎月と毎年の初めの値（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095069287)）:** 「日付」である。始まりが 31 日でも、「月の最後の日」ではなく「31 日」が入る。「第何の何曜日」に替えると、始まりの日の第何週かと曜日が入る。29 日か、それより後に始まる予定では「最後」が入る（導いた。[第 5 を並べない決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089743753)）
+- **毎月と毎年の初めの値（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095069287)）:** 「日付」である。始まりが 31 日でも、「月の最後の日」ではなく「31 日」が入る。「第何の何曜日」に替えると、始まりの日の第何週かと曜日が入る。29 日か、それより後に始まる予定では「最後」が入る（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097671602)。[第 5 を並べない決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089743753)）
 - **終わり（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089745460)）:** 「回数」に替えると 10、「日付」に替えると、その決まりの 10 回目の日が入っている
 - **始まりの日を動かす（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606198)）:** 決まりを変えて始まりが合わなくなると、`start` を `FirstDate` の日へ動かす
 - **使う人が始まりの日を変えた時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095069287)）:** 1 つだけ選んでいる曜日、日付、月は、新しい日に合わせて変わる。選んだ曜日が 2 つ以上で新しい日が合わない時は、始まりを次の合う日へ動かす
 - **表せない決まり（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606569)）:** 決まりを直せない形で見せ、そのまま残す。予定の題名と時刻は直せる。始まりの日は直せない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095073735)。日を動かすと、残した決まりと合わなくなる）。一覧から種類を選ぶと、新しい決まりに替わる
 - **文（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089607293)）:** 欄の下に「2 週ごとの月曜、10 回」と出す。英語では "Every 2 weeks on Monday, 10 times" である。文は言語ごとに書き、語を順につながない（日本語と英語で語順が違う）。文の形は次の 6 つである（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095073735)）。平日は、曜日を並べずに「平日」とする。曜日が 3 つ以上なら「毎週月曜、水曜と金曜」、毎月は「毎月 15 日」「毎月第 2 月曜」「毎月の最後の日」、毎年は「毎年 1月15日」「毎年 1月の第 2 月曜」とする。終わりは後ろに「、10 回」か「、2027年1月15日 まで」を足す。表せない決まりは「この画面では直せない繰り返し」と出す。同じ文を `RecurrenceText` で作れる
-- **曜日のボタン（導いた。予定表の週の始まりの決まり）:** 週の始まりの曜日から並べる。見た目は略した曜日、a11y の名前は略さない曜日にする。`WeekStart` も、一覧から種類を選んだ時に週の始まりから書く。読んだ決まりの `WeekStart` は、種類を選び直すまで変えない
+- **曜日のボタン（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097671602)）:** 週の始まりの曜日から並べる。見た目は略した曜日、a11y の名前は略さない曜日にする。`WeekStart` も、一覧から種類を選んだ時に週の始まりから書く。読んだ決まりの `WeekStart` は、種類を選び直すまで変えない
 - **誤り（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095069287)）:** 曜日が 1 つも無い、間隔か回数が空、合う日が無い、終わりが始まりより前の時は、欄を誤りにして文を出す。`value` には書かず、最後の正しい決まりを残す。空の間を null にすると、「しない」と見分けられない。標準の画面は、誤りがある間は保存しない
-- **見た目:** 種類は Select、間隔と回数は NumberBox、曜日は 2 つ以上を選べる SegmentedButton、日の決め方と終わり方は RadioGroup、終わりの日付は CalendarDatePicker で作る。どれも今ある部品なので、キーと読み上げは新しく決めない。`Primitive.RecurrenceField` は見た目を持たず、`Fluent.RecurrenceField` が付ける。欄の並びと、アプリが部品ごとの見た目を渡す欄の名前は、実装の 2 つ目の PR で、画像と一緒に問う
+- **見た目:** 種類は Select、間隔と回数は NumberBox、曜日は 2 つ以上を選べる SegmentedButton、日の決め方と終わり方は RadioGroup、終わりの日付は CalendarDatePicker で作る。どれも今ある部品なので、キーと読み上げは新しく決めない。`Primitive.RecurrenceField` は見た目を持たず、`Fluent.RecurrenceField` が付ける。見出しは欄の上に置く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097605933)。Fluent の `Field` の既定と同じ）
+- **幅と文言（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097605933)）:** 種類と月の選択欄は、欄全体の幅にする。曜日のボタンは幅 40 にし、7 つで 280 にする（Fluent の最小の 96 では 672 になり、幅 480 の画面に入らない）。表せない決まりの間、一覧には「その他」と出す。間隔と回数の欄は幅 88、第何週と曜日の選択欄は 128 にする（作り手の選択）
+- **誤りがある間の文（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097605933)）:** 直るまで隠す。残すと、曜日を 1 つも選んでいないのに「毎週月曜」と出る。まとまりの説明も空にし、誤りの文だけを読ませる
+- **アプリの部品（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097605933)）:** 自分の見た目を持つアプリは、`RecurrenceFieldParts` を継承して、替える部品の関数を override し、`RecurrenceFieldOptions.Parts` に渡す。替えない部品は `Primitive` の物になる。Fluent の見た目のまま一部だけを替える時は、`FluentRecurrenceFieldParts` を継承する。override しない部品は Fluent のままである（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097671602)。クラスの名前も[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097779999)）。`RecurrenceFieldParts` を直に継承した物を `Fluent.RecurrenceField` に渡すと、override しない部品は見た目の無い `Primitive` の物になる。渡したクラスが、全部の部品を作るからである（導いた）
 
 **どの回に効くかを選ぶ:**
 
@@ -7067,7 +7070,7 @@ Syncfusion の WinUI 用は、直す時と消す時に部品が聞く（help.syn
 **キーと a11y:**
 
 - 欄のまとまりは役 Group にし、名前は「繰り返し」、説明は決まりの文にする。文を読むのは、フォーカスがまとまりの外から中へ入った時だけである（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089745820)）。欄を変えても、文にライブの設定を付けない（導いた）
-- 始まりの日を動かした時は、新しい日を polite で 1 回読ませる（導いた。画面を見る人は、欄の変化で気づく）
+- 始まりの日を動かした時は、新しい日を 急がない優先度（`AnnouncePriority.Normal`）で 1 回読ませる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097671602)。画面を見る人は、欄の変化で気づく）。文は「始まりを 2027年1月6日 に変えました」、英語は "The start moved to Jan 6, 2027" である
 - 選ぶ画面は役 Dialog で、開くと「この回だけ」にフォーカスが行く。上下の矢印で選び、Enter で OK、Esc で取り消す（導いた。§13.1 の Dialog と RadioGroup の決まり）。閉じると、元の予定にフォーカスが戻る。予定が消えていれば、同じ時刻のマスへ移す
 - 曜日のボタンは、Tab で 1 つに止まり、矢印で動いて Space で切り替える（導いた。§13.1 の SegmentedButton の、複数を選ぶ設定）
 

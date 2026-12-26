@@ -370,7 +370,7 @@ public sealed class RecurrenceFieldModelTests
         public Harness(RecurrenceRule? rule, DateOnly start)
         {
             (Value, Start) = (Signal.Create(rule), Signal.Create(start));
-            Model = new RecurrenceFieldModel(Value, Start, Problem, Signal.Create(CldrLocales.En), firstDay: null);
+            Model = new RecurrenceFieldModel(Value, Start, Problem, Signal.Create(CldrLocales.En), firstDay: null, Moved.Add);
             _effect = Effect.Create(Model.Update);
         }
 
@@ -379,6 +379,8 @@ public sealed class RecurrenceFieldModelTests
         public Signal<DateOnly> Start { get; }
 
         public Signal<RecurrenceProblem?> Problem { get; } = Signal.Create<RecurrenceProblem?>(null);
+
+        public List<DateOnly> Moved { get; } = [];
 
         public RecurrenceFieldModel Model { get; }
 

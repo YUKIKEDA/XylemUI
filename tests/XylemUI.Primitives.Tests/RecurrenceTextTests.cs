@@ -1,7 +1,7 @@
 namespace XylemUI.Primitives.Tests;
 
-// The sentence of a recurrence rule (design §13.1, "予定表の繰り返し", "文"). The Japanese sentences are tested in FluentRecurrenceTests,
-// whose project has the translations.
+// The sentence of a recurrence rule (design §13.1, "予定表の繰り返し", "文"). The Japanese sentences are tested in
+// PrimitiveTranslationsTests (Desktop.Tests), whose project has the translations.
 public sealed class RecurrenceTextTests
 {
     /// <summary>

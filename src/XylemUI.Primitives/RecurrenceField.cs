@@ -12,7 +12,7 @@ public static partial class Primitive
     /// and below it the parts of the kind chosen, which take their first values from the start: the number of units between two
     /// dates, the weekdays or the day of the month or the year, and the end. A sentence below them says the rule
     /// (<see cref="RecurrenceText"/>), and assistive technology reads it as the group's description. While a part is wrong, it shows
-    /// why, <see cref="RecurrenceFieldOptions.Problem"/> says so, and the rule stays the last correct one. A rule the parts cannot
+    /// why, the sentence is hidden, <see cref="RecurrenceFieldOptions.Problem"/> says so, and the rule stays the last correct one. A rule the parts cannot
     /// show (<see cref="RecurrenceRule.IsEditable"/> is <see langword="false"/>) is kept as it is until the user chooses a kind. The
     /// field has no look of its own.
     /// </summary>
@@ -30,12 +30,12 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(start);
         RequireScope(nameof(RecurrenceField));
-        return new RecurrenceFieldParts(value, start, options ?? new RecurrenceFieldOptions()).Build();
+        return new RecurrenceFieldView(value, start, options ?? new RecurrenceFieldOptions()).Build();
     }
 
     // The parts of a recurrence field over its model. Each is made once and shown while the kind needs it, so that the focus and what
     // the user typed stay.
-    private sealed class RecurrenceFieldParts
+    private sealed class RecurrenceFieldView
     {
         private static readonly RecurrenceKind?[] Kinds =
         [
@@ -55,17 +55,19 @@ public static partial class Primitive
         private readonly Signal<RecurrenceProblem?> _problem;
         private readonly IReadOnlySignal<LocaleData> _locale;
         private readonly IReadOnlySignal<PrimitiveStrings> _strings;
-        private readonly RecurrenceFieldDress _dress;
+        private readonly RecurrenceFieldParts _parts;
         private readonly RecurrenceFieldModel _model;
+        private readonly IAnnouncer? _announcer;
 
-        public RecurrenceFieldParts(Signal<RecurrenceRule?> value, Signal<DateOnly> start, RecurrenceFieldOptions options)
+        public RecurrenceFieldView(Signal<RecurrenceRule?> value, Signal<DateOnly> start, RecurrenceFieldOptions options)
         {
             _value = value;
             _problem = options.Problem ?? Signal.Create<RecurrenceProblem?>(null);
+            _ = Announcer.Current.TryUse(out _announcer);
             _locale = Localization.Data.Use();
             _strings = PrimitiveStrings.Use();
-            _dress = options.Dress ?? new RecurrenceFieldDress();
-            _model = new RecurrenceFieldModel(value, start, _problem, _locale, options.FirstDayOfWeek);
+            _parts = options.Parts ?? new RecurrenceFieldParts();
+            _model = new RecurrenceFieldModel(value, start, _problem, _locale, options.FirstDayOfWeek, SayMoved);
             _ = Effect.Create(_model.Update);
         }
 
@@ -92,7 +94,7 @@ public static partial class Primitive
             Element kind = Part(
                 s => s.RecurrenceLabel,
                 () =>
-                    _dress.Select(
+                    _parts.Select(
                         _model.Kind,
                         Kinds,
                         one => Elements.Text(() => KindText(one)),
@@ -102,7 +104,7 @@ public static partial class Primitive
             );
             Element interval = Part(
                 s => s.RecurrenceIntervalLabel,
-                () => _dress.Line(Number(_model.Interval, s => s.RecurrenceIntervalLabel, int.MaxValue), Elements.Text(UnitText)),
+                () => _parts.Line(Number(_model.Interval, s => s.RecurrenceIntervalLabel, int.MaxValue), Elements.Text(UnitText)),
                 () => IsWrong(_model.Interval)
             );
             Element days = Part(s => s.RecurrenceDaysLabel, Weekdays, () => _problem.Get() == RecurrenceProblem.NoDays);
@@ -113,7 +115,7 @@ public static partial class Primitive
             );
             Element end = Part(s => s.RecurrenceEndLabel, End, EndIsWrong);
             Element sentence = Elements.Text(Sentence);
-            Element root = _dress.Stack(kind, interval, days, day, end, sentence);
+            Element root = _parts.Stack(kind, interval, days, day, end, sentence);
             _ = Effect.Create(() =>
             {
                 RecurrenceKind? shown = _model.Kind.Get();
@@ -122,7 +124,7 @@ public static partial class Primitive
                 _ = ThemeLayout.Show(days, shown == RecurrenceKind.Weekly);
                 _ = ThemeLayout.Show(day, shown is RecurrenceKind.Monthly or RecurrenceKind.Yearly);
                 _ = ThemeLayout.Show(end, repeats);
-                _ = ThemeLayout.Show(sentence, shown != RecurrenceKind.None);
+                _ = ThemeLayout.Show(sentence, shown != RecurrenceKind.None && _problem.Get() is null);
             });
             return root;
         }
@@ -138,7 +140,7 @@ public static partial class Primitive
 
         // A part with its label, and the text of the problem while the problem is its own.
         private Element Part(Func<PrimitiveStrings, string> label, Func<Element> control, Func<bool> isWrong) =>
-            _dress.Field(
+            _parts.Field(
                 Elements.Text(() => label(_strings.Get())),
                 control,
                 new FieldOptions
@@ -151,7 +153,7 @@ public static partial class Primitive
 
         private Element Number(Signal<double?> value, Func<PrimitiveStrings, string> name, int max)
         {
-            Element box = _dress.Number(value, new NumberBoxOptions { Min = 1, Max = max });
+            Element box = _parts.Number(value, new NumberBoxOptions { Min = 1, Max = max });
             _ = box.Accessible(Computed.Create(() => new AccessibilityInfo { Name = name(_strings.Get()) }));
             return box;
         }
@@ -173,7 +175,7 @@ public static partial class Primitive
                             days[i] = (DayOfWeek)(((int)d.Get() + i) % 7);
                         }
 
-                        return _dress.Weekdays(
+                        return _parts.Weekdays(
                             _model.Days,
                             days,
                             one => Elements.Text(() => DayName(one, "E")),
@@ -189,23 +191,23 @@ public static partial class Primitive
         private Element Day()
         {
             Element month = FieldContext.Current.Provide(null, () =>
-                Named(_dress.Select(_model.Month, Months, m => Elements.Text(() => MonthName(m)), new SelectOptions<int> { TextOf = MonthName }), s =>
+                Named(_parts.Select(_model.Month, Months, m => Elements.Text(() => MonthName(m)), new SelectOptions<int> { TextOf = MonthName }), s =>
                     s.RecurrenceMonthLabel
                 )
             );
             _ = Effect.Create(() => ThemeLayout.Show(month, _model.Kind.Get() == RecurrenceKind.Yearly));
-            return Grouped(DayWays, ways => _dress.Above(month, ways));
+            return Grouped(DayWays, ways => _parts.Above(month, ways));
         }
 
         private Element DayWays() => RadioGroup(_model.DayWay, () =>
             {
                 Element date = Number(_model.DayOfMonth, s => s.RecurrenceDateLabel, 31);
                 Element week = Named(
-                    _dress.Select(_model.Week, Weeks, w => Elements.Text(() => WeekName(w)), new SelectOptions<RecurrenceWeek> { TextOf = WeekName }),
+                    _parts.Select(_model.Week, Weeks, w => Elements.Text(() => WeekName(w)), new SelectOptions<RecurrenceWeek> { TextOf = WeekName }),
                     s => s.RecurrenceWeekLabel
                 );
                 Element weekday = Named(
-                    _dress.Select(
+                    _parts.Select(
                         _model.Weekday,
                         Days,
                         d => Elements.Text(() => DayName(d, "EEEE")),
@@ -216,8 +218,8 @@ public static partial class Primitive
                 ShowWhen(() => _model.DayWay.Get() == RecurrenceDayWay.Date, date);
                 ShowWhen(() => _model.DayWay.Get() == RecurrenceDayWay.Weekday, week, weekday);
                 return Column(
-                    _dress.Line(Radio(RecurrenceDayWay.Date, s => s.RecurrenceDateLabel), date),
-                    _dress.Line(Radio(RecurrenceDayWay.Weekday, s => s.RecurrenceWeekdayLabel), week, weekday),
+                    _parts.Line(Radio(RecurrenceDayWay.Date, s => s.RecurrenceDateLabel), date),
+                    _parts.Line(Radio(RecurrenceDayWay.Weekday, s => s.RecurrenceWeekdayLabel), week, weekday),
                     Radio(RecurrenceDayWay.LastDay, s => s.RecurrenceLastDayLabel)
                 );
             });
@@ -227,7 +229,7 @@ public static partial class Primitive
         private Element EndWays() => RadioGroup(_model.EndWay, () =>
             {
                 Element date = Named(
-                    _dress.Date(_model.EndDate, new CalendarDatePickerOptions { Required = true, Problem = _model.EndDateProblem }),
+                    _parts.Date(_model.EndDate, new CalendarDatePickerOptions { Required = true, Problem = _model.EndDateProblem }),
                     s => s.RecurrenceEndDateLabel
                 );
                 Element count = Number(_model.Count, s => s.RecurrenceEndCountLabel, int.MaxValue);
@@ -236,13 +238,13 @@ public static partial class Primitive
                 ShowWhen(() => _model.EndWay.Get() == RecurrenceEndWay.Count, count, times);
                 return Column(
                     Radio(RecurrenceEndWay.Never, s => s.RecurrenceEndNeverLabel),
-                    _dress.Line(Radio(RecurrenceEndWay.Date, s => s.RecurrenceEndDateLabel), date),
-                    _dress.Line(Radio(RecurrenceEndWay.Count, s => s.RecurrenceEndCountLabel), count, times)
+                    _parts.Line(Radio(RecurrenceEndWay.Date, s => s.RecurrenceEndDateLabel), date),
+                    _parts.Line(Radio(RecurrenceEndWay.Count, s => s.RecurrenceEndCountLabel), count, times)
                 );
             });
 
         private Element Radio<T>(T value, Func<PrimitiveStrings, string> text)
-            where T : notnull => _dress.Radio(value, Elements.Text(() => text(_strings.Get())));
+            where T : notnull => _parts.Radio(value, Elements.Text(() => text(_strings.Get())));
 
         private Element Named(Element part, Func<PrimitiveStrings, string> name)
         {
@@ -272,8 +274,10 @@ public static partial class Primitive
             && _model.DayWay.Get() == RecurrenceDayWay.Date
             && IsWrong(_model.DayOfMonth);
 
-        // The rule in words: the last correct one while a part is wrong. A rule that leaves its day to the start is said with it.
-        private string Sentence() => _value.Get() is { } rule ? RecurrenceText(_model.Complete(rule), _strings.Get(), _locale.Get()) : string.Empty;
+        // The rule in words, and nothing while a part is wrong: the rule is then the last correct one, which the parts do not show. A
+        // rule that leaves its day to the start is said with it.
+        private string Sentence() =>
+            _problem.Get() is null && _value.Get() is { } rule ? RecurrenceText(_model.Complete(rule), _strings.Get(), _locale.Get()) : string.Empty;
 
         private string KindText(RecurrenceKind? kind)
         {
@@ -315,6 +319,13 @@ public static partial class Primitive
                 _ => s.RecurrenceEndBeforeStartMessage,
             };
         }
+
+        // Reads the new start once, for a user who does not see that the field moved it. The model calls it in its effect, which must
+        // not run again for a change of the words.
+        private void SayMoved(DateOnly start) =>
+            Primitive.Untracked(() =>
+                _announcer?.Announce(_strings.Get().RecurrenceStartMovedAnnouncement(Name(start, "yMMMd")), AnnouncePriority.Normal)
+            );
 
         private static int Whole(double? number) => number is >= 1 and <= int.MaxValue ? (int)number.Value : 1;
 

@@ -34,7 +34,8 @@ public sealed record RecurrenceFieldOptions
     public Signal<RecurrenceProblem?>? Problem { get; init; }
 
     /// <summary>
-    /// Gets the theme's parts; <see langword="null"/> for the primitives' own.
+    /// Gets the parts the field is made of, for an app with a look of its own; <see langword="null"/>, the default, for the parts of
+    /// the function that makes the field: the primitives' own, or the theme's.
     /// </summary>
-    internal RecurrenceFieldDress? Dress { get; init; }
+    public RecurrenceFieldParts? Parts { get; init; }
 }

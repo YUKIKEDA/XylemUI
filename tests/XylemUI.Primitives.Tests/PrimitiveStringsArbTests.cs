@@ -274,6 +274,7 @@ public sealed class PrimitiveStringsArbTests
         "recurrenceEndNeverLabel",
         "recurrenceEndDateLabel",
         "recurrenceEndCountLabel",
+        "recurrenceStartMovedAnnouncement",
         "recurrenceTimesLabel",
         "recurrenceEmptyMessage",
         "recurrenceOutOfRangeMessage",
