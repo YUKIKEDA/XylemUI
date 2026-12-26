@@ -62,7 +62,18 @@ public sealed class HeadlessWindow
 
             // The headless parts as the window tier (design §6.0, "Headless"): from it the core gives the tree the input method, and
             // takes that the window shows. The core gives the tree the options' settings in Connect.
-            _window = new HeadlessPlatformWindow(this, _target, _scheduler, _platform, Ime, options, scale, app.Options.Screen, active);
+            _window = new HeadlessPlatformWindow(
+                this,
+                _target,
+                _scheduler,
+                _platform,
+                Ime,
+                app.FileDialogs,
+                options,
+                scale,
+                app.Options.Screen,
+                active
+            );
             _renderer?.Resize(_window.ClientSize.Width, _window.ClientSize.Height);
 
             // The core owns the window and the atlas from Connect on, also when Connect throws (design §6.0).
