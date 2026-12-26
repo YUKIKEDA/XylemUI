@@ -7,7 +7,7 @@ using static XylemUI.Primitives.Primitive;
 namespace Code;
 
 /// <summary>
-/// A code field over 20,003 lines, whose comments are green, with the bar that goes to a line, and a text field after it, which Tab
+/// A code field over 20,003 lines, whose comments are green and the 800th is told from the others, with the bar that goes to a line, and a text field after it, which Tab
 /// reaches after Control+M. The parts have no look of their own, so each is in a thin frame.
 /// </summary>
 public static class CodeApp
@@ -20,7 +20,7 @@ public static class CodeApp
     /// <returns>The column.</returns>
     public static Element Root()
     {
-        var buffer = new TextBuffer("first line\nsecond line\n" + string.Concat(Enumerable.Repeat("// middle\n", 20_000)) + "final line");
+        var buffer = new TextBuffer("first line\nsecond line\n" + string.Concat(Enumerable.Range(3, 20_000).Select(Middle)) + "final line");
         var options = new CodeFieldOptions
         {
             Tokenizer = new Comments(),
@@ -29,12 +29,18 @@ public static class CodeApp
                 Framed(TextField(look.Line).Width(80).Accessible(new AccessibilityInfo { Name = "Line" })).Background(Color.FromRgb(0xFFFFFF)),
         };
         return Column(
-                Framed(CodeField(buffer, options).Height(380).Accessible(new AccessibilityInfo { Name = "Source" })),
+                Field(Text("Source"), () => Framed(CodeField(buffer, options).Height(360))),
                 Framed(TextField(Signal.Create("notes")).Accessible(new AccessibilityInfo { Name = "Notes" }))
             )
             .Gap(12)
             .Padding(12);
     }
+
+    // The lines between: one is the 800th, and those far from the start are told from those near it.
+    private static string Middle(int line) =>
+        line == 800 ? "// eight hundred\n"
+        : line < 1_000 ? "// middle\n"
+        : "// far\n";
 
     private static Element Framed(Element part) => Column(part).Border(1, Edge).Padding(4);
 

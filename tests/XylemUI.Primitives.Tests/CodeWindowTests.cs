@@ -27,7 +27,7 @@ public sealed class CodeWindowTests
     public void Advance_GivesTheWholeOrTheLinesAroundTheScreen()
     {
         var small = new CodeWindow(Numbered(10_000));
-        Assert.False(small.Advance(5_000, 5_020));
+        Assert.False(small.Advance(5_000, 5_020, 0));
         Assert.Equal((0, 10_000, 99_999), (small.First, small.Starts.Length, small.Text.Length));
 
         TextBuffer buffer = Numbered(50_000);
@@ -36,11 +36,59 @@ public sealed class CodeWindowTests
         string copy = string.Empty;
         foreach (int top in (int[])[20_000, 20_400, 20_600, 0])
         {
-            copy = Settle(window, buffer, top, top + 20, copy);
+            copy = Settle(window, buffer, top, top + 20, top, copy);
             given.Add((window.First, window.Starts.Length));
         }
 
         Assert.Equal([(19_000, 2_021), (19_000, 2_021), (19_600, 2_021), (0, 1_021)], given);
+    }
+
+    /// <summary>
+    /// While the caret is away from the screen, its line is given with those around it, and one line stands for those between.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text of 50,000 lines of nine characters and LF, the caret at line 10,000.
+    ///
+    /// Steps:
+    /// - Move the lines on the screen from the caret's to 1,200 lines below it, to line 20,000, back to 11,200, and to the caret. Then
+    ///   from line 20,000 again, delete a line between the two parts.
+    ///
+    /// Expected:
+    /// - One part while the lines around both meet, then lines 9,500 to 10,500, the line with the ellipsis, and lines 19,000 to 21,020. A
+    ///   place in that line is the start of the first line left out, and the places of the lines left out are its start; its row and
+    ///   those after it are the lines' numbers. The deletion moves the rows after it by one, and the text stays.
+    /// </remarks>
+    [Fact]
+    public void Advance_GivesTheCaretsLinesToo_WithALineForThoseBetween()
+    {
+        TextBuffer buffer = Numbered(50_000);
+        var window = new CodeWindow(buffer);
+        int lines = buffer.LineCount;
+        buffer.Changed += change =>
+        {
+            window.Changed(LineChange.Of(buffer, change, lines));
+            lines = buffer.LineCount;
+        };
+        List<(int Count, int LastRow)> given = [];
+        string copy = string.Empty;
+        foreach (int top in (int[])[10_000, 11_200, 20_000, 11_200, 10_000, 20_000])
+        {
+            copy = Settle(window, buffer, top, top + 20, 10_000, copy);
+            given.Add((window.Starts.Length, window.Rows[^1]));
+        }
+
+        Assert.Equal((9_500, 1_001 + 1 + 2_021, 21_020 - 9_500), (window.First, given[^1].Count, given[^1].LastRow));
+        Assert.All((int[])[0, 1, 3, 4], i => Assert.Equal(given[i].Count - 1, given[i].LastRow));
+        Assert.Equal(given[2], given[^1]);
+        int gap = window.Starts[1_001];
+        Assert.Equal(CodeWindow.Gap, copy.Substring(gap, CodeWindow.Gap.Length));
+        Assert.Equal((1_001, 9_500), (window.Rows[1_001], window.Rows[1_002]));
+        Assert.Equal((buffer.LineStart(10_501), gap), (window.ToBuffer(gap + 1), window.FromBuffer(buffer.LineStart(15_000) + 3)));
+
+        buffer.Replace(buffer.LineStart(15_000), 10, []);
+        Assert.Equal(copy, Settle(window, buffer, 19_999, 20_019, 10_000, copy));
+        Assert.Equal((21_019 - 9_500, 9_499), (window.Rows[^1], window.Rows[1_002]));
     }
 
     /// <summary>
@@ -53,10 +101,11 @@ public sealed class CodeWindowTests
     ///
     /// Steps:
     /// - 300 times: replace a random range near the lines on the screen, near the start, or anywhere with a random text, at times a long
-    ///   one, or delete much; move the lines on the screen; take steps until none follows.
+    ///   one, or delete much; move the lines on the screen, and the caret with them or anywhere; take
+    ///   steps until none follows.
     ///
     /// Expected:
-    /// - After each: the lines on the screen are given; the text is that of the lines, each cut after 10,000 characters while the whole is
+    /// - After each: the lines on the screen and the caret's are given; the text is that of the lines, each cut after 10,000 characters while the whole is
     ///   longer than 100,000 code units; each step that names a part changes that part alone; a place in the text given goes to the
     ///   whole text and back to itself, but for one inside the line break after a cut.
     /// </remarks>
@@ -85,6 +134,7 @@ public sealed class CodeWindowTests
             lines = buffer.LineCount;
         };
         int top = 0;
+        int caret = 0;
         string copy = string.Empty;
         for (int i = 0; i < 300; i++)
         {
@@ -99,17 +149,23 @@ public sealed class CodeWindowTests
             string piece = random.Next(15) == 0 ? string.Concat(Enumerable.Repeat("a line of text\n", 2_000)) : pieces[random.Next(pieces.Length)];
             buffer.Replace(start, length, piece);
             top = random.Next(4) == 0 ? random.Next(buffer.LineCount) : Math.Clamp(top + random.Next(-300, 300), 0, buffer.LineCount - 1);
-            copy = Settle(window, buffer, top, Math.Min(top + 20, buffer.LineCount - 1), copy);
+            caret = random.Next(3) switch
+            {
+                0 => top,
+                1 => random.Next(buffer.LineCount),
+                _ => Math.Min(caret, buffer.LineCount - 1),
+            };
+            copy = Settle(window, buffer, top, Math.Min(top + 20, buffer.LineCount - 1), caret, copy);
         }
     }
 
     // Takes steps until none follows, applying those that name a part to a copy of the text before, and checks what is given then.
-    private static string Settle(CodeWindow window, TextBuffer buffer, int top, int bottom, string copy)
+    private static string Settle(CodeWindow window, TextBuffer buffer, int top, int bottom, int caret, string copy)
     {
         int steps = 0;
         for (bool more = true; more; )
         {
-            more = window.Advance(top, bottom);
+            more = window.Advance(top, bottom, caret);
             string now = window.Text.ToString();
             if (window.Step is { } step)
             {
@@ -120,19 +176,36 @@ public sealed class CodeWindowTests
             }
 
             copy = now;
-            Assert.True(++steps < 8, "The steps do not end.");
+            Assert.True(++steps < 12, "The steps do not end.");
         }
 
-        int last = window.First + window.Starts.Length - 1;
+        // Every line from the screen's first to its last and the caret's are given, and a line stands for others where the rows skip.
+        int[] rows = window.Rows.ToArray();
+        int last = window.First + rows[^1];
+        for (int line = top; line <= bottom; line++)
+        {
+            Assert.Equal(line, window.First + rows[window.IndexOf(line)]);
+        }
+
+        Assert.Equal(caret, window.First + rows[window.IndexOf(caret)]);
         Assert.True(
-            window.First <= top && last >= bottom,
-            string.Create(CultureInfo.InvariantCulture, $"{window.First}..{last} for {top}..{bottom}")
+            window.FromBuffer(buffer.LineStart(caret)) == window.Starts[window.IndexOf(caret)],
+            string.Create(CultureInfo.InvariantCulture, $"The caret's line {caret} is not at its place, for {window.First}..{last}.")
         );
+        int gaps = 0;
         var expected = new StringBuilder();
         var starts = new List<int>();
-        for (int line = window.First; line <= last; line++)
+        for (int i = 0; i < rows.Length; i++)
         {
+            int line = window.First + rows[i];
             starts.Add(expected.Length);
+            if (i + 1 < rows.Length && rows[i + 1] != rows[i] + 1)
+            {
+                gaps++;
+                _ = expected.Append(CodeWindow.Gap);
+                continue;
+            }
+
             int from = buffer.LineStart(line);
             int to = line + 1 < buffer.LineCount ? buffer.LineStart(line + 1) : buffer.Length;
             string whole = buffer.GetText(from, to - from);
@@ -146,13 +219,14 @@ public sealed class CodeWindowTests
             _ = expected.Append(whole);
         }
 
+        Assert.InRange(gaps, 0, 1);
         Assert.Equal(expected.ToString(), copy);
         Assert.Equal(starts, window.Starts.ToArray());
         for (int at = 0; at <= copy.Length; at += 97)
         {
             int there = window.ToBuffer(at);
             Assert.InRange(there, 0, buffer.Length);
-            if (at == copy.Length || copy[at] is not ('\r' or '\n'))
+            if (at == copy.Length || copy[at] is not ('\r' or '\n' or '\u2026'))
             {
                 Assert.Equal(at, window.FromBuffer(there));
             }

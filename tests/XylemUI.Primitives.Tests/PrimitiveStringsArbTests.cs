@@ -222,6 +222,8 @@ public sealed class PrimitiveStringsArbTests
         "transferCheckedCountLabel",
         "transferEmptyLabel",
         "codeFieldLeaveHint",
+        "codeFieldTabLeaves",
+        "codeFieldTabIndents",
         "scheduleAllDayLabel",
         "scheduleNoTitleLabel",
         "scheduleRepeatsLabel",

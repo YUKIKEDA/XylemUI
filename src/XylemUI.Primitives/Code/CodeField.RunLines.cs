@@ -34,6 +34,8 @@ public static partial class Primitive
 
         ReadOnlySpan<int> ITextRunLines.Starts => Read.Starts;
 
+        ReadOnlySpan<int> ITextRunLines.Rows => Read.Rows;
+
         (int Start, int End, int ReplacedEnd)? ITextRunLines.Step => Read.Step;
 
         int ITextRunLines.Looks => _readLooks;
@@ -45,11 +47,11 @@ public static partial class Primitive
             get
             {
                 float height = Measured ? LineHeight : 0;
-                return (_content, new Rect(_gutter, Read.First * height, _widest + CaretWidth, Read.Starts.Length * height));
+                return (_content, new Rect(_gutter, Read.First * height, _widest + CaretWidth, (Read.Rows[^1] + 1) * height));
             }
         }
 
-        (int First, int Last) ITextRunLines.Laid => Measured ? (_first - Read.First, _first + _shownCount - 1 - Read.First) : (0, -1);
+        (int First, int Last) ITextRunLines.Laid => Measured ? (Read.IndexOf(_first), Read.IndexOf(_first + _shownCount - 1)) : (0, -1);
 
         private CodeWindow Read => _read ??= new CodeWindow(_buffer);
 
@@ -72,11 +74,11 @@ public static partial class Primitive
 
             int last = _buffer.LineCount - 1;
             int first = Math.Min(_first, last);
-            return Read.Advance(first, Math.Clamp(_first + _shownCount - 1, first, last));
+            return Read.Advance(first, Math.Clamp(_first + _shownCount - 1, first, last), _buffer.LineAt(_editor.Selection.Caret));
         }
 
         void ITextRunLines.PlaceCharacters(int line, ReadOnlySpan<int> offsets, int end, Span<float> positions, Span<float> widths) =>
-            LineOf(Read.First + line).PlaceCharacters(offsets, end, positions, widths);
+            LineOf(Read.First + Read.Rows[line]).PlaceCharacters(offsets, end, positions, widths);
 
         void ITextRunLines.ScrollTo(int line)
         {
@@ -86,7 +88,7 @@ public static partial class Primitive
             }
 
             float height = LineHeight;
-            float y = ContentOrigin().Y + ((Read.First + line) * height);
+            float y = ContentOrigin().Y + ((Read.First + Read.Rows[line]) * height);
             Vector2 offset = _scroll.OffsetValue;
             float bottom = _scroll.ViewportValue.Height;
             if (y < offset.Y)

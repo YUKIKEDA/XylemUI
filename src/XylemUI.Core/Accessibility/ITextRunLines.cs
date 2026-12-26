@@ -3,7 +3,8 @@ namespace XylemUI;
 /// <summary>
 /// The lines of a field that lays out the lines it shows alone and so has no text leaf of its whole text (design §13.1, "コードの欄"):
 /// what the accessibility tree makes the field's text runs from in place of a leaf (design §4.4.1, "The shape P02g2 adds"). It gives
-/// all lines of a short text and some lines around those on the screen of a long one. Lines are counted from the first it gives.
+/// all lines of a short text, and of a long one some lines around those on the screen and around the caret. Lines are counted from the
+/// first it gives.
 /// </summary>
 internal interface ITextRunLines
 {
@@ -16,6 +17,11 @@ internal interface ITextRunLines
     /// Gets where each line starts in <see cref="Text"/>; an empty last line starts at its end.
     /// </summary>
     ReadOnlySpan<int> Starts { get; }
+
+    /// <summary>
+    /// Gets how many line heights each line is below the first: more than its number after a line that stands for lines left out.
+    /// </summary>
+    ReadOnlySpan<int> Rows { get; }
 
     /// <summary>
     /// Gets the part of <see cref="Text"/> that the last step wrote and where the part it replaced ended, when the step gave other
@@ -45,7 +51,7 @@ internal interface ITextRunLines
     (int First, int Last) Laid { get; }
 
     /// <summary>
-    /// Takes one step to the lines to give now: a change of the text first, and then lines left out or added at one end.
+    /// Takes one step to the lines to give now: a change of the text first, and then lines left out or added at one place.
     /// </summary>
     /// <returns><see langword="true"/> when another step is to follow, after the runs of this one are built.</returns>
     bool Advance();

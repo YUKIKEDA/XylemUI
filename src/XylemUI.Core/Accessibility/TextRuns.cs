@@ -53,6 +53,9 @@ internal sealed class TextRuns
     private int _split;
     private int _shift;
 
+    // Whether the lines last built had none left out between them.
+    private bool _together;
+
     // The characters and bytes of the buffers that a run refers to; the rest are those of the runs replaced.
     private int _liveCharacters;
     private int _liveBytes;
@@ -253,11 +256,20 @@ internal sealed class TextRuns
     /// </summary>
     /// <param name="text">The lines' text.</param>
     /// <param name="lineStarts">Where each line starts; an empty last line starts at the text's end.</param>
+    /// <param name="rows">How many line heights each line is below the first (<see cref="ITextRunLines.Rows"/>).</param>
     /// <param name="start">Where the part starts, at a line's start.</param>
     /// <param name="end">Where it ends: the text's end, or a line's start.</param>
     /// <param name="replacedEnd">Where the part it replaces ended in the text the runs were built from.</param>
     /// <param name="lineHeight">The height of each line.</param>
-    public void Build(ReadOnlySpan<char> text, ReadOnlySpan<int> lineStarts, int start, int end, int replacedEnd, float lineHeight)
+    public void Build(
+        ReadOnlySpan<char> text,
+        ReadOnlySpan<int> lineStarts,
+        ReadOnlySpan<int> rows,
+        int start,
+        int end,
+        int replacedEnd,
+        float lineHeight
+    )
     {
         Builds++;
         Masked = false;
@@ -270,17 +282,27 @@ internal sealed class TextRuns
         int rest = First + _replacedCount;
         Close(text.Length, rest < Count ? _runs[rest].Top : 0, 0);
 
-        // The lines are of one height, so a line's top is its number's: summed heights would drift from where the lines are drawn.
+        // The lines are of one height, so a line's top is its row's: summed heights would drift from where the lines are drawn. The lines
+        // after the part moved all alike or not at all, unless lines are left out between them, or were.
+        bool together = rows[^1] == rows.Length - 1;
+        bool alike = together && _together;
+        _together = together;
         int line = firstLine;
         for (int i = First; i < Count; i++)
         {
             ref Run run = ref _runs[i];
-            float top = line * lineHeight;
+            float top = rows[line] * lineHeight;
             if (i >= First + Added)
             {
                 if (run.Top == top && run.Bounds.Height == lineHeight)
                 {
-                    break;
+                    if (alike)
+                    {
+                        break;
+                    }
+
+                    line += run.ContinuesOnNext ? 0 : 1;
+                    continue;
                 }
 
                 RestMoved = true;

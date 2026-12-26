@@ -168,7 +168,7 @@ public sealed class CodeFieldReadingTests
             Assert.Equal(runs.Builder.Count, runs.Nodes.Count);
             for (int i = 0; i < runs.Builder.Count; i++)
             {
-                Assert.Equal((i * LineHeight, i), (runs.Builder[i].Bounds.Y, runs.Nodes[i].TextRunIndex));
+                Assert.Equal((lines.Rows[i] * LineHeight, i), (runs.Builder[i].Bounds.Y, runs.Nodes[i].TextRunIndex));
                 Assert.Equal(runs.Builder[i].Bounds, runs.Nodes[i].Bounds);
             }
         }
@@ -194,7 +194,118 @@ public sealed class CodeFieldReadingTests
     }
 
     /// <summary>
-    /// The field's description tells the keys that make Tab leave it, while Tab indents.
+    /// While a long text is scrolled away from the caret, the selection stays at the caret and its line is read, a line with an ellipsis
+    /// stands for the lines between, and the lines on the screen are read where they are drawn.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A code field over 100,000 numbered lines, the caret in line 3, the pointer over the field; the tree made.
+    ///
+    /// Steps:
+    /// - Turn the wheel down over 40,000 lines; read the runs and the selection. Delete a line between the two parts; read the runs'
+    ///   places. Put the caret by assistive technology's selection into the line with the ellipsis.
+    ///
+    /// Expected:
+    /// - The selection is in the node of line 3, the same node as before. The runs are lines 0 to 503, the ellipsis, and the lines around
+    ///   the screen, whose first line on the screen is where the field tells the input method. After the deletion each run is one line
+    ///   higher from there on. The caret goes to line 504, the first left out.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ScrolledAwayFromTheCaret_TheCaretsLineIsStillRead()
+    {
+        TextBuffer buffer = Numbered(100_000);
+        await using HeadlessApp app = await StartAsync(buffer, out Holder field);
+        ITextInputClient client = app.Tree.TextInputClientOf(field.Node)!;
+        client.Select(TextSelection.Collapsed((3 * 11) + 2));
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        AccessibilityNode node = tree.Find(field.Node)!;
+        AccessibilityTextRuns runs = node.TextRuns!;
+        AccessibilityNodeId caret = runs.Nodes[3].Id;
+
+        app.Mouse.Move(100, 100);
+        app.Mouse.Wheel(new System.Numerics.Vector2(0, 40_000 * LineHeight));
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(
+            (caret, 2, caret, 2),
+            (runs.Selection.Anchor, runs.Selection.AnchorCharacter, runs.Selection.Focus, runs.Selection.FocusCharacter)
+        );
+        string Line(int run) => Encoding.UTF8.GetString(runs.Builder.Value(runs.Builder[run]));
+        Assert.Equal(["0000000003\n", "0000000503\n", "\u2026\n", "0000039000\n"], (string[])[Line(3), Line(503), Line(504), Line(505)]);
+
+        void Check(int gone)
+        {
+            Assert.Equal(runs.Builder.Count, runs.Nodes.Count);
+            int placed = 0;
+            for (int i = 505; i < runs.Builder.Count; i++)
+            {
+                int line = int.Parse(Line(i), System.Globalization.CultureInfo.InvariantCulture) - gone;
+                Assert.Equal((line * LineHeight, line * LineHeight), (runs.Builder[i].Bounds.Y, runs.Nodes[i].Bounds.Y));
+                if (runs.Builder[i].Placed && client.BoundsOf(buffer.LineStart(line), buffer.LineStart(line) + 1, out Rect drawn))
+                {
+                    Assert.Equal(drawn.Y, runs.Container.Bounds.Y + runs.Nodes[i].Bounds.Y);
+                    placed++;
+                }
+            }
+
+            Assert.True(placed >= 10);
+        }
+
+        Check(gone: 0);
+        buffer.Replace(buffer.LineStart(20_000), 11, []);
+        _ = app.PumpAndSettle();
+        Check(gone: 1);
+
+        Assert.True(tree.SelectText(node, runs.Nodes[504].Id, 0, runs.Nodes[504].Id, 0));
+        _ = app.PumpAndSettle();
+        Assert.Equal(TextSelection.Collapsed(504 * 11), client.Selection);
+    }
+
+    /// <summary>
+    /// Assistive technology that reads on by lines and takes the caret along reads every line of a long text, also those left out when it
+    /// began: the lines given follow the caret before it reaches their end.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A code field over 100,000 numbered lines, the caret at the start, scrolled 40,000 lines down; the tree made.
+    ///
+    /// Steps:
+    /// - 1,500 times: take the node of the run after the caret's, put the caret at its start by assistive technology's selection, and
+    ///   settle.
+    ///
+    /// Expected:
+    /// - Each time the node is still among the runs, holds the selection, and shows the next line of the text.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ReadingOnWithTheCaret_PassesTheLinesLeftOut()
+    {
+        await using HeadlessApp app = await StartAsync(Numbered(100_000), out Holder field);
+        app.Mouse.Move(100, 100);
+        app.Mouse.Wheel(new System.Numerics.Vector2(0, 40_000 * LineHeight));
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        AccessibilityNode node = tree.Find(field.Node)!;
+        AccessibilityTextRuns runs = node.TextRuns!;
+        AccessibilityNode at = runs.Nodes[0];
+        for (int line = 1; line <= 1_500; line++)
+        {
+            at = runs.Nodes[at.TextRunIndex + 1];
+            Assert.True(tree.SelectText(node, at.Id, 0, at.Id, 0));
+            _ = app.PumpAndSettle();
+            Assert.Equal((at.Id, 0), (runs.Selection.Focus, runs.Selection.FocusCharacter));
+            Assert.Same(at, runs.Nodes[at.TextRunIndex]);
+            Assert.Equal(
+                line.ToString("D10", System.Globalization.CultureInfo.InvariantCulture) + "\n",
+                Encoding.UTF8.GetString(runs.Builder.Value(runs.Builder[at.TextRunIndex]))
+            );
+        }
+    }
+
+    /// <summary>
+    /// The field's description tells the keys that make Tab leave it, while Tab indents, and each press of them is announced.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -204,7 +315,7 @@ public sealed class CodeFieldReadingTests
     /// - Read the description; press Control+M; read it; press it again; read it. Read that of the read-only field.
     ///
     /// Expected:
-    /// - The sentence with "Ctrl+M"; none; the sentence. None.
+    /// - The sentence with "Ctrl+M"; none; the sentence. None. The presses announce "Tab moves to the next control" and "Tab indents".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -224,11 +335,48 @@ public sealed class CodeFieldReadingTests
             Assert.Null(Read());
             _ = app.Keyboard.Press(Key.M, KeyModifiers.Control);
             Assert.Equal(Hint, Read());
+            Assert.Equal(["Tab moves to the next control", "Tab indents"], app.Announcements.Select(said => said.Message));
         }
 
         await using HeadlessApp readOnly = await StartAsync(new TextBuffer("n"), out Holder other, new CodeFieldOptions { ReadOnly = true });
         _ = readOnly.PumpAndSettle();
         Assert.Null(readOnly.AccessibilityTree().Find(other.Node)!.Description);
+    }
+
+    /// <summary>
+    /// The label of a <see cref="Field"/> names the code field, also when a bar is with it in a box, and the box takes the focus to it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field with the label "Source" around a frame around a code field, with a bar that goes to a line or without.
+    ///
+    /// Steps:
+    /// - Focus the element that <see cref="CodeField"/> made; read what labels the node with the focus.
+    ///
+    /// Expected:
+    /// - The node is an edit, and the label is what labels it.
+    /// </remarks>
+    /// <param name="bar">Whether the code field has the bar.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheLabelOfAField_NamesTheCodeField(bool bar)
+    {
+        Element part = default;
+        Element label = default;
+        var options = new CodeFieldOptions { GoToLineBar = bar ? look => TextField(look.Line) : null };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Field(label = Text("Source"), () => Column(part = CodeField(new TextBuffer("n"), options).Width(300).Height(100)))
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(part));
+        _ = app.PumpAndSettle();
+
+        AccessibilityTree tree = app.AccessibilityTree();
+        AccessibilityNode node = tree.Find(app.Tree.Focus.Focused)!;
+        Assert.Equal(SemanticsRole.Edit, node.Role);
+        Assert.Equal(tree.Find(label.Node)!.Id, Assert.Single(node.LabelledBy!));
     }
 
     private static Task<HeadlessApp> StartAsync(TextBuffer buffer, out Holder field, CodeFieldOptions? options = null)

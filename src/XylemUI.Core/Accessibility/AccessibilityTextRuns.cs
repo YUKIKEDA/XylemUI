@@ -65,6 +65,9 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
     private Rect _box;
     private int _looks;
 
+    // How far the last line was below the first, in lines: it moves with the number of lines left out between.
+    private int _lastRow;
+
     /// <summary>
     /// Gets the container's node, whose children are the run nodes.
     /// </summary>
@@ -163,13 +166,20 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
             {
                 ReadOnlySpan<char> was = _text.AsSpan(0, _length);
                 int same = text.CommonPrefixLength(was);
-                if (same == text.Length && same == _length)
+                if (same < text.Length || same < _length)
+                {
+                    (start, end) = Paragraphs(text, was, same, Math.Min(SameAtTheEnd(text, was), Math.Min(text.Length, was.Length) - same));
+                    replacedEnd = _length - (text.Length - end);
+                }
+                else if (_lastRow != lines.Rows[^1])
+                {
+                    // The text changed among the lines left out alone: no run is made again, and those after them move.
+                    (end, replacedEnd) = (0, 0);
+                }
+                else
                 {
                     return false;
                 }
-
-                (start, end) = Paragraphs(text, was, same, Math.Min(SameAtTheEnd(text, was), Math.Min(text.Length, was.Length) - same));
-                replacedEnd = _length - (text.Length - end);
             }
         }
         else if (_length == 0 && text.IsEmpty && _looks == lines.Looks)
@@ -177,10 +187,11 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
             return false;
         }
 
-        Builder.Build(text, lines.Starts, start, end, replacedEnd, lines.LineHeight);
+        Builder.Build(text, lines.Starts, lines.Rows, start, end, replacedEnd, lines.LineHeight);
         Keep(text, ref _text);
         _length = text.Length;
         _looks = lines.Looks;
+        _lastRow = lines.Rows[^1];
         return true;
     }
 

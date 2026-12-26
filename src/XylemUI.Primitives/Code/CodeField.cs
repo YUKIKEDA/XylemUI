@@ -22,7 +22,10 @@ public static partial class Primitive
     /// </summary>
     /// <param name="buffer">The text. A change the app makes moves the selection with the text and forgets the undo.</param>
     /// <param name="options">What the field does beyond holding the text; <see langword="null"/> for the defaults.</param>
-    /// <returns>The field, or, with <see cref="CodeFieldOptions.GoToLineBar"/>, a box around the field and its bar.</returns>
+    /// <returns>
+    /// The field, or, with <see cref="CodeFieldOptions.GoToLineBar"/>, a box around the field and its bar: the label of a
+    /// <see cref="Field"/> names the field in both, and a name given to the box is not the field's.
+    /// </returns>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="CodeFieldOptions.TabSize"/> is less than 1 or more than 16.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     [UiThreadOnly]
@@ -122,6 +125,9 @@ public static partial class Primitive
         private Signal<int>? _canEpoch;
         private IReadOnlySignal<PrimitiveStrings> _strings = null!;
 
+        // The window's; none for a field made outside a window.
+        private IAnnouncer? _announcer;
+
         public CodeFieldState(TextBuffer buffer, CodeFieldOptions options)
         {
             _buffer = buffer;
@@ -186,6 +192,7 @@ public static partial class Primitive
                 .ScrollBars(_options.ScrollBars);
             _tree.SetTextInputClient(_field, this);
             _strings = PrimitiveStrings.Use();
+            _ = Announcer.Current.TryUse(out _announcer);
             _ = Effect.Create(() => Describe(_strings.Get()));
             _ = Effect.Create(TakeLooks);
             Scope.OnCleanup(_blink.Stop);
@@ -193,6 +200,11 @@ public static partial class Primitive
             if (_tokens is { } tokens)
             {
                 Scope.OnCleanup(tokens.Stop);
+            }
+
+            if (FieldContext.Current.Use() is { CanAttach: true } around)
+            {
+                around.Attach(field);
             }
 
             return (_options.GoToLineBar is { } bar ? WithBar(field, bar) : field).OnActionsOf<CodeFieldAction>(ActOnCode);
@@ -213,6 +225,7 @@ public static partial class Primitive
                 return made;
             });
             Element box = Column(field, part).PartKeyContext(PrimitiveKeyBindings.CodeFieldContext);
+            _tree.SetFocusTarget(box.Node, _field);
 
             // After the bar is in its place: it takes the focus.
             _ = Effect.Create(() =>
@@ -895,7 +908,9 @@ public static partial class Primitive
         private bool ToggleTab()
         {
             _tabMovesFocus = !_tabMovesFocus;
-            Describe(_strings.Get());
+            PrimitiveStrings strings = _strings.Get();
+            Describe(strings);
+            _announcer?.Announce(_tabMovesFocus ? strings.CodeFieldTabLeaves : strings.CodeFieldTabIndents);
             return true;
         }
 

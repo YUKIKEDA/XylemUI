@@ -78,7 +78,8 @@ internal static partial class NvdaRun
     /// The steps, comma-separated: a key chord (<c>tab</c>, <c>shift+tab</c>, <c>alt+down</c>, <c>f6</c>, a letter, a digit, or
     /// <c>nvda+&lt;key&gt;</c> with NVDA's modifier: <c>nvda+tab</c> reads the focus, and <c>nvda+period</c> the review cursor's
     /// character in the laptop layout), <c>drag:&lt;x&gt;:&lt;y&gt;:&lt;x&gt;:&lt;y&gt;</c>, a drag with the left button from one point of
-    /// the sample's client area to another in logical pixels, or <c>wait:&lt;ms&gt;</c>.
+    /// the sample's client area to another in logical pixels, <c>wheel:&lt;x&gt;:&lt;y&gt;:&lt;notches&gt;</c>, a turn of the wheel
+    /// down over a point, at most 273 notches, or <c>wait:&lt;ms&gt;</c>.
     /// </param>
     /// <param name="test">The test's name, which names the log in NvdaLogs with the locale.</param>
     /// <returns>The speech, by step.</returns>
@@ -101,6 +102,10 @@ internal static partial class NvdaRun
             if (step.StartsWith("drag:", StringComparison.Ordinal))
             {
                 _ = ToDrag(step);
+            }
+            else if (step.StartsWith("wheel:", StringComparison.Ordinal))
+            {
+                _ = ToWheel(step);
             }
             else if (!step.StartsWith("wait:", StringComparison.Ordinal))
             {
@@ -263,6 +268,11 @@ internal static partial class NvdaRun
                 {
                     // NVDA logs no input for a drag: the step runs from the release.
                     SendDrag(window, ToDrag(parsed[i]));
+                    step.Start(clock.Elapsed, isKey: false);
+                }
+                else if (parsed[i].StartsWith("wheel:", StringComparison.Ordinal))
+                {
+                    SendWheel(window, ToWheel(parsed[i]));
                     step.Start(clock.Elapsed, isKey: false);
                 }
                 else
@@ -498,6 +508,40 @@ internal static partial class NvdaRun
                 throw new InvalidOperationException("The desktop refused the mouse's button.");
             }
         }
+    }
+
+    // The point of a wheel step, x and y, and the notches.
+    private static int[] ToWheel(string step)
+    {
+        // The message holds 16 bits, 120 for a notch.
+        const int Most = short.MaxValue / 120;
+        int[] parts = [.. step.Split(':').Skip(1).Select(static part => int.Parse(part, CultureInfo.InvariantCulture))];
+        return parts is [_, _, > 0 and <= Most]
+            ? parts
+            : throw new ArgumentException($"The step '{step}' is not wheel:<x>:<y>:<1 to {Most}>.", nameof(step));
+    }
+
+    // Turns the wheel down over the point, and puts the pointer back in the screen's corner when the window has taken the turn.
+    private static unsafe void SendWheel(HWND window, int[] turn)
+    {
+        const int TakeMs = 100;
+        float scale = GetDpiForWindow(window) / 96f;
+        POINT at;
+        at.x = (int)(turn[0] * scale);
+        at.y = (int)(turn[1] * scale);
+        _ = ClientToScreen(window, &at);
+        _ = SetCursorPos(at.x, at.y);
+        INPUT input = default;
+        input.type = INPUT.INPUT_MOUSE;
+        input.mi.dwFlags = MOUSEEVENTF.MOUSEEVENTF_WHEEL;
+        input.mi.mouseData = unchecked((uint)(-120 * turn[2]));
+        if (SendInput(1, &input, sizeof(INPUT)) != 1)
+        {
+            throw new InvalidOperationException("The desktop refused the mouse's wheel.");
+        }
+
+        Thread.Sleep(TakeMs);
+        _ = SetCursorPos(0, 0);
     }
 
     private static ushort[] ToChord(string chord)
