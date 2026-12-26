@@ -5394,3 +5394,17 @@ Rejected:
   - 開いた時に今の時刻の少し前を見せる。開く時刻で見える範囲が変わり、朝の予定が隠れることがある
   - 選んだ予定を Alt+矢印で動かす。上流に見つからず、入力の画面から同じ変更ができる
   - タイムラインをこの行で出す。部屋や担当者ごとに行を分ける見せ方で、今の予定の型は部屋や担当者を持たない
+
+## 予定表の月の見た目とキー（行 SC3、Issue #1949）
+
+Decision（2026-12-26 にオーナーが決定、PR #1959 の [今日](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8083478127)・[他 N 件](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8083478630)・[月の外の日](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8083479028)・[InMonth](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8083479428)。設計書 §13.1「予定表」）:
+  今日の数字を、塗った丸で囲む。「他 N 件」には、その日の最後の予定から下の矢印で入り、Tab では止まらない。月の外の日を押すと、その日を選ぶだけで、月は移らない。アプリが自分で描く予定のために、月の 1 行かどうかを表す `AppointmentLook.InMonth` を公開する。
+
+Reason:
+  塗った丸は、WinUI の `CalendarView` が今日をアクセントの色で塗るのと同じ見せ方である（`CalendarView_themeresources.xaml` 46 行目）。「他 N 件」が増えても、表を抜けるまでの Tab の回数は変わらない。同じ日の予定を続けて調べる間、月が動かない。月の 1 行と、週の箱や帯は大きさも形も違うので、描く側が見分けられる必要がある。
+
+Rejected:
+  - 今日のマス全体に薄い色を敷く（FullCalendar の classic の形、`themes/classic/index.tsx` 41 行目）
+  - 「他 N 件」の 1 つずつに Tab で止まる（FullCalendar の形、`util/dom-event.ts` 98〜100 行目）。42 日あるので、表を抜けるまでに Tab を最大 42 回押す
+  - 月の外の日を押すと、その日の月へ移る。選ぶだけのつもりで押しても、見ていた月が替わる
+  - 印を公開しない。自分で描くアプリが、月の 1 行と週の箱を見分けられない
