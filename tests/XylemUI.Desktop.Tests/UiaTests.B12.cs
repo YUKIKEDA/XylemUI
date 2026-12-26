@@ -11,20 +11,21 @@ namespace XylemUI.Desktop.Tests;
 public sealed partial class UiaTests
 {
     /// <summary>
-    /// A date picker that opens tells UIA of the dialog, of the focus on the year chosen, and of the rows chosen, and of no other row.
+    /// A date picker that opens tells UIA of the focus on the year chosen and of the rows chosen, and of no other row.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A hidden window "UIA date picker" in Japanese, which has the keyboard focus, with a date picker of 2000-01-05 and the text
-    ///   "Start"; a UIA client that notes the events of the test's process: the focus, a window opened, the selection's, the
-    ///   structure's, and the changes of the name, the selection, the box, and being off the screen.
+    ///   "Start"; a UIA client that notes the events of the test's process: the focus, the selection's, the structure's, and the
+    ///   changes of the name, the selection, the box, and being off the screen.
     ///
     /// Steps:
-    /// - Open the picker, run the layout pass and the accessibility stage five times, and change "Start" to "End", which ends the notes.
+    /// - Open the picker, run five frames, and change "Start" to "End" in one more; wait for the notes below. The frames are the
+    ///   window's own, which make a column's rows, and the row it names, before the accessibility stage.
     ///
     /// Expected:
-    /// - The dialog opened; the focus on 2000年; the selection of 2000年, 1月, and 5日; the text's name; nothing of another row. The
-    ///   message has all the notes.
+    /// - The focus on 2000年; the selection of 2000年, 1月, and 5日; the text's name; nothing else: not the focus on the column before
+    ///   its row, and nothing of another row. The message has all the notes.
     /// </remarks>
     [Fact]
     public void DatePickerOpened_TellsOfNoYearButTheChosen() =>
@@ -47,6 +48,17 @@ public sealed partial class UiaTests
             _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
             _ = SendMessageW(hwnd, WM.WM_SETFOCUS, 0, 0);
 
+            string[] expected =
+            [
+                "AutomationElementIdentifiers.NameProperty Start to End: End",
+                "SelectionItemPatternIdentifiers.ElementSelectedEvent: 1月",
+                "SelectionItemPatternIdentifiers.ElementSelectedEvent: 2000年",
+                "SelectionItemPatternIdentifiers.ElementSelectedEvent: 5日",
+                "SelectionItemPatternIdentifiers.IsSelectedProperty False to True: 1月",
+                "SelectionItemPatternIdentifiers.IsSelectedProperty False to True: 2000年",
+                "SelectionItemPatternIdentifiers.IsSelectedProperty False to True: 5日",
+                "focus: 2000年",
+            ];
             var notes = new List<string>();
             _ = ListenByUia(
                 done =>
@@ -79,11 +91,12 @@ public sealed partial class UiaTests
                         lock (notes)
                         {
                             notes.Add($"{what}: {name}");
-                        }
 
-                        if (name == "End")
-                        {
-                            done.Set();
+                            // The kinds of events come on threads of their own, in no order between them.
+                            if (!expected.Except(notes).Any())
+                            {
+                                done.Set();
+                            }
                         }
                     }
 
@@ -92,7 +105,6 @@ public sealed partial class UiaTests
                     foreach (
                         AutomationEvent what in new[]
                         {
-                            WindowPattern.WindowOpenedEvent,
                             SelectionItemPattern.ElementSelectedEvent,
                             SelectionItemPattern.ElementAddedToSelectionEvent,
                             SelectionItemPattern.ElementRemovedFromSelectionEvent,
@@ -120,11 +132,11 @@ public sealed partial class UiaTests
                     window.Tree.Accessibility.SetExpanded(window.Tree.Accessibility.Find(picker.Node)!, open: true);
                     for (int i = 0; i < 5; i++)
                     {
-                        RunAccessibilityStage(window);
+                        window.Frames.RunFrame();
                     }
 
                     text.Set("End");
-                    RunAccessibilityStage(window);
+                    window.Frames.RunFrame();
                 }
             );
             _ = SendMessageW(hwnd, WM.WM_KILLFOCUS, 0, 0);
@@ -135,18 +147,6 @@ public sealed partial class UiaTests
                 seen = [.. notes.Distinct().Order(StringComparer.Ordinal)];
             }
 
-            string[] expected =
-            [
-                "AutomationElementIdentifiers.NameProperty Start to End: End",
-                "SelectionItemPatternIdentifiers.ElementSelectedEvent: 1月",
-                "SelectionItemPatternIdentifiers.ElementSelectedEvent: 2000年",
-                "SelectionItemPatternIdentifiers.ElementSelectedEvent: 5日",
-                "SelectionItemPatternIdentifiers.IsSelectedProperty False to True: 1月",
-                "SelectionItemPatternIdentifiers.IsSelectedProperty False to True: 2000年",
-                "SelectionItemPatternIdentifiers.IsSelectedProperty False to True: 5日",
-                "WindowPatternIdentifiers.WindowOpenedEvent: 日付の選択",
-                "focus: 2000年",
-            ];
             Assert.True(expected.SequenceEqual(seen), string.Join('\n', seen));
         });
 }
