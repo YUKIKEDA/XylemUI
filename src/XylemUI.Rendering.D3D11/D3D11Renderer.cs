@@ -90,11 +90,6 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // reported once, and a fitting capture clears its own record only.
     private readonly object _captureReports = new();
 
-    // The textures of the glyph atlas, borrowed with the device's other resources (Borrow); null while the device is lost.
-    private AtlasTextures? _grayAtlas;
-    private AtlasTextures? _rgbAtlas;
-    private AtlasTextures? _colorAtlas;
-
     // The layers of opacity groups (row R4c). 32 MB holds two layers of a 2,560 x 1,440 window.
     private readonly LayerPool _layers = new(32L << 20);
 
@@ -116,6 +111,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private ID3D11InputLayout* _inputLayout;
     private ID3D11VertexShader* _statedVertexShader;
     private ID3D11InputLayout* _statedInputLayout;
+
+    // The textures of the glyph atlas, borrowed with the device's other resources (Borrow); null while the device is lost.
+    private AtlasTextures? _grayAtlas;
+    private AtlasTextures? _rgbAtlas;
+    private AtlasTextures? _colorAtlas;
 
     // D3D11DeviceResources.PixelShaders: one of each kind, and after them those of the commands in a state.
     private ID3D11PixelShader*[]? _pixelShaders;
