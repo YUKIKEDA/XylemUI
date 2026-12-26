@@ -501,6 +501,8 @@ public sealed class XylemAppTests(UiThreadFixture ui)
 
         public void Activate() => inner.Activate();
 
+        public void SetEnabled(bool enabled) => inner.SetEnabled(enabled);
+
         public void Announce(string message, AnnouncePriority priority) => inner.Announce(message, priority);
 
         public void RequestClose() => inner.RequestClose();

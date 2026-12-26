@@ -59,6 +59,53 @@ public sealed class AnnouncerTests
     }
 
     /// <summary>
+    /// A part of a window that another one owns announces in the owned window, not in its owner, and does nothing once it closed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app whose window owns an open one; both contents read <see cref="Announcer.Current"/>.
+    ///
+    /// Steps:
+    /// - Announce "owned" with the owned window's announcer, and "owner" with the owner's. Close the owned window by its signal, and
+    ///   announce "late" with its announcer.
+    ///
+    /// Expected:
+    /// - The owned window has "owned" alone, and the owner "owner" alone.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OwnedWindowsAnnouncer_AnnouncesInTheOwnedWindow()
+    {
+        IAnnouncer owner = null!;
+        IAnnouncer inner = null!;
+        Signal<bool> open = Signal.Create(true);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            owner = Announcer.Current.Use();
+            return Window(
+                open,
+                () =>
+                {
+                    inner = Announcer.Current.Use();
+                    return Box();
+                },
+                new OwnedWindowOptions("owned")
+            );
+        });
+        _ = app.PumpAndSettle();
+        HeadlessWindow owned = app.Windows[1];
+
+        inner.Announce("owned");
+        owner.Announce("owner");
+        open.Set(false);
+        _ = app.PumpAndSettle();
+        inner.Announce("late");
+
+        Assert.Equal([new HeadlessAnnouncement("owned", AnnouncePriority.Normal)], owned.Announcements);
+        Assert.Equal([new HeadlessAnnouncement("owner", AnnouncePriority.Normal)], app.Announcements);
+    }
+
+    /// <summary>
     /// Each window has an announcer of its own, and <see cref="WindowHandle.Announce"/> goes to
     /// the handle's window. A window that is not in front takes messages.
     /// </summary>
@@ -94,7 +141,7 @@ public sealed class AnnouncerTests
         Assert.False(app.Windows[0].IsActive);
         first!.Announce("first");
         second!.Announce("second");
-        window.Handle.Announce("handle", AnnouncePriority.Important);
+        window.Handle!.Announce("handle", AnnouncePriority.Important);
 
         Assert.Equal([new HeadlessAnnouncement("first", AnnouncePriority.Normal)], app.Announcements);
         Assert.Equal(
@@ -128,7 +175,7 @@ public sealed class AnnouncerTests
             announcer = Announcer.Current.Use();
             return Box();
         });
-        WindowHandle handle = window.Handle;
+        WindowHandle handle = window.Handle!;
         window.Close();
         _ = app.PumpAndSettle();
 

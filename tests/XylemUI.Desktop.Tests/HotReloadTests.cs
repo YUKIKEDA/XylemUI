@@ -197,6 +197,152 @@ public sealed class HotReloadTests
     }
 
     /// <summary>
+    /// The windows a window owns stay open through a rebuild (row MW1, design §6.0.1), where the user put them: each is made again from
+    /// the code its owner's new root gives, keeps its signals, and follows its element of the new tree.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A headless window with a modal Window element, open; its content makes a signal, a virtualized list whose
+    ///   rows make signals, and another Window element, open, whose content makes a signal. Each records what it made. The second window
+    ///   is moved, and its first signal set to 5, the third window's to 7. The modal window's Closing records the run of the root it is of.
+    ///
+    /// Steps:
+    /// - Rebuild; pump. Close the second window as the user. Open it again with its signal.
+    ///
+    /// Expected:
+    /// - The same three windows, the moved one where it was, and the first still takes no input. Each content ran twice and took its
+    ///   signals back with their values, the rows of the list too. Nothing was reported.
+    /// - The close asks the new tree's Closing alone, closes the third window too, and gives the first its input back; the new tree's signal opens a new window.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OwnedWindows_StayOpen_AndAreRebuiltWithTheirOwner()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        Signal<bool> open = Signal.Create(true);
+        Signal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 5)]);
+        var counts = new List<Signal<int>>();
+        var inner = new List<Signal<int>>();
+        var rows = new List<Signal<int>>();
+        var asked = new List<int>();
+        int runs = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            int run = ++runs;
+            return Window(
+                open,
+                () =>
+                {
+                    var count = Signal.Create(0);
+                    counts.Add(count);
+                    return Column(
+                        Box()
+                            .Width(100)
+                            .Height(100)
+                            .Overflow(Overflow.Visible, Overflow.Scroll)
+                            .VirtualFor(
+                                items,
+                                static item => item,
+                                _ =>
+                                {
+                                    var mark = Signal.Create(0);
+                                    rows.Add(mark);
+                                    return Box().Height(20);
+                                },
+                                new VirtualListState(),
+                                new VirtualOptions { FixedExtent = 20 }
+                            ),
+                        Window(Signal.Create(true), () =>
+                        {
+                            var deep = Signal.Create(0);
+                            inner.Add(deep);
+                            return Box();
+                        })
+                    );
+                },
+                new OwnedWindowOptions { IsModal = true, Closing = _ => asked.Add(run) }
+            );
+        });
+        _ = app.PumpAndSettle();
+        HeadlessWindow[] before = [.. app.Windows];
+        var moved = new WindowPlacement(new ScreenPoint(700, 500), 300, 200, WindowState.Normal);
+        before[1].MoveTo(moved);
+        counts[0].Set(5);
+        inner[0].Set(7);
+        foreach (Signal<int> row in rows)
+        {
+            row.Set(9);
+        }
+
+        int made = rows.Count;
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(3, before.Length);
+        Assert.Equal(before, app.Windows);
+        Assert.Equal(moved, before[1].Placement);
+        Assert.False(before[0].TakesInput);
+        Assert.Equal([5, 5], counts.Select(count => count.Peek()));
+        Assert.Equal([7, 7], inner.Select(count => count.Peek()));
+        Assert.True(made > 0);
+        Assert.Equal(made * 2, rows.Count);
+        Assert.All(rows, row => Assert.Equal(9, row.Peek()));
+        Assert.Empty(app.TakeExceptions());
+
+        before[1].Close();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal([2], asked);
+        Assert.Same(before[0], Assert.Single(app.Windows));
+        Assert.True(before[0].TakesInput);
+        Assert.False(open.Peek());
+
+        open.Set(true);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(3, app.Windows.Count);
+        Assert.NotSame(before[1], app.Windows[1]);
+        app.AssertNoLeakedScopes();
+    }
+
+    /// <summary>
+    /// An owned window whose element the new code has no more closes with the old tree, and gives its owner the input back.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A headless window whose first root has a modal Window element, open, and whose second root has none.
+    ///
+    /// Steps:
+    /// - Rebuild; pump.
+    ///
+    /// Expected:
+    /// - The first window alone is open and takes input. Closing was not asked, and nothing was reported.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OwnedWindow_OfAnElementTakenOut_Closes()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        int runs = 0;
+        int asked = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            ++runs == 1 ? Window(Signal.Create(true), Box, new OwnedWindowOptions { IsModal = true, Closing = _ => asked++ }) : Box()
+        );
+        _ = app.PumpAndSettle();
+        HeadlessWindow main = app.Windows[0];
+        Assert.False(main.TakesInput);
+
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+
+        Assert.Same(main, Assert.Single(app.Windows));
+        Assert.True(main.TakesInput);
+        Assert.Equal(0, asked);
+        Assert.Empty(app.TakeExceptions());
+        app.AssertNoLeakedScopes();
+    }
+
+    /// <summary>
     /// The rebuilt root reads the window's file dialogs as the first one did (design §6.0.3, "持ち主"): a dialog it opens is the
     /// window's.
     /// </summary>
@@ -652,6 +798,219 @@ public sealed class HotReloadTests
     }
 
     /// <summary>
+    /// An owned window whose root throws in a rebuild fails the rebuild as a top-level window's does: every window keeps its screen and
+    /// its place, one report says it, and the next rebuild that does not throw makes the roots again (design §2.13, "作り直しで例外が
+    /// 出た時").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A headless window with a text of the version it was made at and a modal Window element, open; its content makes
+    ///   a signal, set to 5, and a text of its value. At version 1 the content throws after it made the signal, and the first window's
+    ///   root has another Window element, open.
+    ///
+    /// Steps:
+    /// - Set the version to 1; rebuild; pump. Set the signal to 6; pump.
+    /// - Set the version to 2; rebuild; pump. Close the owned window as the user; pump.
+    ///
+    /// Expected:
+    /// - After the first rebuild: one report, of the source Build, with the content's exception; the same two windows, with the texts
+    ///   "version 0" and "count 5", then "count 6"; the first takes no input.
+    /// - After the second: no report; the same two windows, with "version 2" and "count 6". The close gives the first its input back.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OwnedRootThatThrows_KeepsEveryWindowsScreen_UntilAnEditThatWorks()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        Signal<bool> open = Signal.Create(true);
+        int version = 0;
+        var made = new List<Signal<int>>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            int at = version;
+            Element owned = Window(
+                open,
+                () =>
+                {
+                    var count = Signal.Create(0);
+                    made.Add(count);
+                    if (version == 1)
+                    {
+                        throw new InvalidOperationException("The edit's content throws.");
+                    }
+
+                    return Elements.Text(() => "count " + count.Get());
+                },
+                new OwnedWindowOptions { IsModal = true }
+            );
+            return at == 1
+                ? Column(Elements.Text("version " + at), owned, Window(Signal.Create(true), Box))
+                : Column(Elements.Text("version " + at), owned);
+        });
+        _ = app.PumpAndSettle();
+        HeadlessWindow[] before = [.. app.Windows];
+        made[0].Set(5);
+        _ = app.PumpAndSettle();
+
+        version = 1;
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+        ErrorReport report = Assert.Single(app.TakeExceptions());
+        Assert.Equal(before, app.Windows);
+        _ = before[0].Find("version 0");
+        _ = before[1].Find("count 5");
+        Assert.False(before[0].TakesInput);
+        made[0].Set(6);
+        _ = app.PumpAndSettle();
+        _ = before[1].Find("count 6");
+
+        version = 2;
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(2, before.Length);
+        Assert.Equal(ExceptionSource.Build, report.Source);
+        Assert.Equal("The edit's content throws.", report.Exception.Message);
+        Assert.Empty(app.TakeExceptions());
+        Assert.Equal(before, app.Windows);
+        _ = before[0].Find("version 2");
+        _ = before[1].Find("count 6");
+        Assert.False(before[0].TakesInput);
+
+        before[1].Close();
+        _ = app.PumpAndSettle();
+
+        Assert.True(before[0].TakesInput);
+        Assert.False(open.Peek());
+        app.AssertNoLeakedScopes();
+    }
+
+    /// <summary>
+    /// A window that throws in a rebuild keeps the windows that another window owns too, whose new roots were made before it threw.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A headless window with a modal Window element, open, whose content makes a signal and a text of its value; and
+    ///   a second top-level window whose root throws at version 1.
+    ///
+    /// Steps:
+    /// - Set the signal to 5. Set the version to 1; rebuild; pump. Set the signal to 6; pump. Set the version to 2; rebuild; pump.
+    ///
+    /// Expected:
+    /// - The three windows stay open through both, and the first takes no input. The owned one shows "count 6" after the write, and after
+    ///   the second rebuild. One exception was reported, by the first rebuild.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RootThatThrows_KeepsTheWindowsAnotherWindowOwns()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        int version = 0;
+        var made = new List<Signal<int>>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Window(
+                Signal.Create(true),
+                () =>
+                {
+                    var count = Signal.Create(0);
+                    made.Add(count);
+                    return Elements.Text(() => "count " + count.Get());
+                },
+                new OwnedWindowOptions { IsModal = true }
+            )
+        );
+        _ = app.PumpAndSettle();
+        _ = app.OpenWindow(() => version == 1 ? throw new InvalidOperationException("The edit's root throws.") : Box());
+        _ = app.PumpAndSettle();
+        HeadlessWindow[] before = [.. app.Windows];
+        HeadlessWindow owned = before.Single(static window => window.Owner is not null);
+        made[0].Set(5);
+
+        version = 1;
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+        _ = Assert.Single(app.TakeExceptions());
+        made[0].Set(6);
+        _ = app.PumpAndSettle();
+        _ = owned.Find("count 6");
+        Assert.False(before[0].TakesInput);
+
+        version = 2;
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(3, before.Length);
+        Assert.Equal(before, app.Windows);
+        Assert.Equal(3, made.Count);
+        Assert.Same(made[0], made[2]);
+        _ = owned.Find("count 6");
+        Assert.False(before[0].TakesInput);
+        Assert.Empty(app.TakeExceptions());
+        app.AssertNoLeakedScopes();
+    }
+
+    /// <summary>
+    /// In an owned window under the app's wrapper, a key pressed with no focus starts at the window's own app root, inside the wrapper:
+    /// at the new one after a rebuild, and still at the old one after a rebuild that another window's root failed once the owned
+    /// window's new root was made (design §7.2, "配る経路", §2.13, "作り直しで例外が出た時").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. An app whose wrapper puts the root in a box that records a key coming up to it. Its window has a Window
+    ///   element, open, whose root is a box that records a key with the number of the run that made it. A second top-level window,
+    ///   opened later, whose root throws at version 1.
+    ///
+    /// Steps:
+    /// - Press F in the owned window. Rebuild; pump; press F. Set the version to 1; rebuild; pump; press F. Set the version to 2;
+    ///   rebuild; pump; press F.
+    ///
+    /// Expected:
+    /// - Each key reaches the owned root's box, then the wrapper's: the box of run 1, of run 2, of run 2 again, though run 3 was made,
+    ///   and of run 4. One report, of the failed rebuild.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Key_WithNoFocusInAnOwnedWindow_StartsAtItsAppRoot_AfterARebuildAndAFailedOne()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        int version = 0;
+        int runs = 0;
+        var log = new List<string>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Window(Signal.Create(true), () => Recording(Box(), "run " + ++runs)),
+            new HeadlessOptions { RootWrapper = root => Recording(Box(root()), "wrapper") }
+        );
+        _ = app.PumpAndSettle();
+        _ = app.OpenWindow(() => version == 1 ? throw new InvalidOperationException("The edit's root throws.") : Box());
+        _ = app.PumpAndSettle();
+        HeadlessWindow owned = app.Windows.Single(static window => window.Owner is not null);
+
+        _ = owned.Keyboard.Press(Key.F);
+        Rebuild();
+        version = 1;
+        Rebuild();
+        ErrorReport report = Assert.Single(app.TakeExceptions());
+        version = 2;
+        Rebuild();
+
+        string[] expected = ["run 1", "wrapper", "run 2", "wrapper", "run 2", "wrapper", "run 4", "wrapper"];
+        Assert.Equal(expected, log);
+        Assert.Equal(4, runs);
+        Assert.Equal("The edit's root throws.", report.Exception.Message);
+        Assert.Empty(app.TakeExceptions());
+
+        void Rebuild()
+        {
+            HotReload.RebuildAll();
+            _ = app.PumpAndSettle();
+            _ = owned.Keyboard.Press(Key.F);
+        }
+
+        Element Recording(Element box, string name) =>
+            box.Width(100).Height(100).On(KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent _) => log.Add(name));
+    }
+
+    /// <summary>
     /// A part inside the root that throws in a rebuild becomes the error node in its place, as outside a rebuild; the rest of the
     /// root is made again.
     /// </summary>
@@ -913,5 +1272,58 @@ public sealed class HotReloadTests
     }
 
     // The selection of the focused text field, as its input method reads it.
+    /// <summary>
+    /// A window that another one owns takes its focus, caret and selection, and scroll position back too: its root is made again with
+    /// its owner's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A headless window that owns an open one, whose root is a scroll view of 100 px high around a column of a text
+    ///   field "field" holding "hello" and a box of 400 px. The field has the focus and the selection from 1 to 2; the view is
+    ///   scrolled by 10 px.
+    ///
+    /// Steps:
+    /// - Rebuild; pump.
+    ///
+    /// Expected:
+    /// - The same second window; its content ran twice. The focused node of its tree is the new field, the selection is from 1 to 2, and
+    ///   the view's position is 10 px. Nothing was reported.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Rebuild_PutsTheFocusCaretAndScrollBack_InAnOwnedWindow()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        Signal<bool> open = Signal.Create(true);
+        Signal<string> text = Signal.Create("hello");
+        int runs = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Window(open, () =>
+            {
+                runs++;
+                return ScrollView(Column(TextField(text).TestId("field"), Box().Height(400))).Height(100).TestId("view");
+            }));
+        _ = app.PumpAndSettle();
+        HeadlessWindow owned = app.Windows[1];
+        Assert.True(owned.Focus(owned.Find("field")));
+        _ = app.PumpAndSettle();
+        _ = owned.Keyboard.Press(Key.Home);
+        _ = owned.Keyboard.Press(Key.Right);
+        _ = owned.Keyboard.Press(Key.Right, KeyModifiers.Shift);
+        owned.Tree.ScrollStateOf(owned.Find("view").Node)!.ScrollTo(new System.Numerics.Vector2(0, 10));
+        _ = app.PumpAndSettle();
+        TextSelection before = owned.Ime.Client!.Selection;
+
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+
+        Assert.Same(owned, app.Windows[1]);
+        Assert.Equal(2, runs);
+        Assert.Equal(new TextSelection(1, 2), before);
+        Assert.Equal(owned.Find("field").Node, owned.Tree.Focus.Focused);
+        Assert.Equal(new TextSelection(1, 2), owned.Ime.Client!.Selection);
+        Assert.Equal(10, owned.Tree.ScrollOffsetOf(owned.Find("view").Node).Y);
+        Assert.Empty(app.TakeExceptions());
+    }
+
     private static TextSelection SelectionOf(HeadlessApp app) => app.Ime.Client!.Selection;
 }

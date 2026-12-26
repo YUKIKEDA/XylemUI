@@ -140,7 +140,7 @@ public sealed class DevToolsInputTests
         _ = await Tools.AskAsync(app, client, """{"id":2,"command":"click","key":"target"}""");
         Assert.Equal((1, 1), (first, second));
 
-        app.Windows[0].Handle.Close();
+        app.Windows[0].Handle!.Close();
         _ = app.PumpAndSettle();
         _ = await Tools.AskAsync(app, client, """{"id":3,"command":"click","key":"target"}""");
         Assert.Equal((1, 2), (first, second));

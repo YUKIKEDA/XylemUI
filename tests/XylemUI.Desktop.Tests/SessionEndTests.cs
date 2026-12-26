@@ -112,4 +112,55 @@ public sealed class SessionEndTests
         Assert.Null(app.ShutdownBlockReason);
         Assert.Equal(0, app.ExitCode);
     }
+
+    /// <summary>
+    /// The windows a window owns are asked before it, with the same reason, and one that cancels keeps the session open with its own
+    /// text; its owner is not asked then (design §6.0.1, "聞く順", and §6.0.3, "OS の終了").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app whose window has a Window element, open. Both record their questions; the owned window cancels with a text.
+    ///
+    /// Steps:
+    /// - End the session; let the owned window agree, and end it again.
+    ///
+    /// Expected:
+    /// - The first end asks the owned window alone with OSShutdown, closes none, and keeps its text.
+    /// - The second asks the owned window and then its owner, and the app ends with the exit code 0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task EndSession_AsksTheOwnedWindowsFirst()
+    {
+        var log = new List<string>();
+        bool cancel = true;
+        var options = new OwnedWindowOptions
+        {
+            Closing = question =>
+            {
+                log.Add($"owned {question.Reason}");
+                question.Cancel = cancel;
+                question.ShutdownBlockReason = "Owned";
+            },
+        };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Window(Signal.Create(true), Box, options));
+        _ = app.PumpAndSettle();
+        app.Windows[0].Handle!.Closing += (_, question) => log.Add($"owner {question.Reason}");
+
+        bool first = app.EndSession();
+        string[] asked = [.. log];
+        int open = app.Windows.Count;
+        string? reason = app.ShutdownBlockReason;
+        log.Clear();
+        cancel = false;
+        bool second = app.EndSession();
+
+        Assert.False(first);
+        Assert.Equal(["owned OSShutdown"], asked);
+        Assert.Equal(2, open);
+        Assert.Equal("Owned", reason);
+        Assert.True(second);
+        Assert.Equal(["owned OSShutdown", "owner OSShutdown"], log);
+        Assert.Equal(0, app.ExitCode);
+    }
 }

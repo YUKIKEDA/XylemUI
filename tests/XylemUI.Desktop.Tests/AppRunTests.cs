@@ -13,7 +13,7 @@ namespace XylemUI.Desktop.Tests;
 // themselves are checked on headless windows (AppWindowsTests, WindowPlacementTests); here is what only the OS's messages show. The
 // tests open windows on screen.
 [Collection(UiThreadGroup.Name)]
-public sealed class AppRunTests(UiThreadFixture ui)
+public sealed partial class AppRunTests(UiThreadFixture ui)
 {
     private static readonly WindowOptions Small = new("AppRunTests", 320, 200);
 

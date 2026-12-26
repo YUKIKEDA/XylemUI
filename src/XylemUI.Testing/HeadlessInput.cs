@@ -140,7 +140,11 @@ public sealed class HeadlessPointer
     {
         _window.VerifyOpen();
         var input = new PointerInput(kind, _x, _y, button, _buttons, modifiers, clickCount, _window.Time.Elapsed, PointerType.Mouse, delta);
-        _window.Input.Handle(input);
+        if (_window.TakesInput)
+        {
+            _window.Input.Handle(input);
+        }
+
         _ = _window.DrainQueue();
     }
 }
@@ -214,7 +218,7 @@ public sealed class HeadlessKeyboard
                 continue;
             }
 
-            handled &= _window.Input.Handle(new TextInput(rune.ToString(), _window.Time.Elapsed));
+            handled &= _window.TakesInput && _window.Input.Handle(new TextInput(rune.ToString(), _window.Time.Elapsed));
             _ = _window.DrainQueue();
         }
 
@@ -225,7 +229,7 @@ public sealed class HeadlessKeyboard
     {
         _window.VerifyOpen();
         KeyInput input = UsKeyboard.MakeKey(kind, key, modifiers, isRepeat, _window.Time.Elapsed);
-        bool handled = _window.Input.Handle(input);
+        bool handled = _window.TakesInput && _window.Input.Handle(input);
         _ = _window.DrainQueue();
         return handled;
     }

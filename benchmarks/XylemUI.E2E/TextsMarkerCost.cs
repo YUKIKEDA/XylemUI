@@ -299,6 +299,8 @@ internal static partial class TextsMarkerCost
 
         public void Show() { }
 
+        public void SetEnabled(bool enabled) { }
+
         public void RequestClose() { }
 
         public void Minimize() { }

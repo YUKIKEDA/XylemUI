@@ -179,7 +179,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     public int CloseRequests => _main.CloseRequests;
 
     /// <summary>
-    /// Gets the windows that are open, in the order they opened: the one of <see cref="StartAsync"/> first, until it closes.
+    /// Gets the windows that are open, the owned ones among them, in the order they opened: the one of <see cref="StartAsync"/> first, until it closes.
     /// </summary>
     public IReadOnlyList<HeadlessWindow> Windows => _windows;
 
@@ -230,7 +230,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     }
 
     /// <summary>
-    /// Opens another window, as the app's code does with <c>XylemApp.OpenWindow</c>, at the scale and with the root wrapper of the
+    /// Opens another top-level window, as the app's code does with <c>XylemApp.OpenWindow</c>, at the scale and with the root wrapper of the
     /// app's <see cref="HeadlessOptions"/>, and makes it the active one.
     /// </summary>
     /// <param name="root">The root function: makes the window's content with <see cref="Elements"/> and returns it.</param>
@@ -245,7 +245,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
         VerifyRunning();
         WindowHandle handle = _app.OpenWindow(root, options);
         _ = DrainQueue();
-        return _made.Find(window => window.Core == handle.Core)!;
+        return WindowOf(handle.Core);
     }
 
     /// <summary>
@@ -264,12 +264,16 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     internal HeadlessSettings Settings { get; }
 
     /// <inheritdoc/>
-    WindowCore IAppHost.OpenWindow(Func<Element> root, WindowOptions? options)
+    WindowCore IAppHost.OpenWindow(Func<Element> root, WindowOptions? options, OwnedWindow? owned)
     {
         options ??= new WindowOptions();
         options.Verify(nameof(options));
         bool first = _made.Count == 0;
-        var window = new HeadlessWindow(this, options, active: first);
+        string scopeName =
+            first ? "HeadlessApp.StartAsync"
+            : owned is null ? "HeadlessApp.OpenWindow"
+            : "Elements.Window";
+        var window = new HeadlessWindow(this, options, active: first, owned);
         _made.Add(window);
         if (first)
         {
@@ -278,7 +282,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
 
         try
         {
-            window.Mount(root, first ? "HeadlessApp.StartAsync" : "HeadlessApp.OpenWindow", options);
+            window.Mount(root, scopeName, options);
         }
         catch
         {
@@ -327,6 +331,13 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     internal void Post(Action action) => _dispatcher.PostCallback(static state => ((Action)state!)(), action, batched: false);
 
     /// <summary>
+    /// Returns the window of a core.
+    /// </summary>
+    /// <param name="core">The core.</param>
+    /// <returns>The window.</returns>
+    internal HeadlessWindow WindowOf(WindowCore core) => _made.Find(window => window.Core == core)!;
+
+    /// <summary>
     /// Takes a window that closes out of the open ones.
     /// </summary>
     /// <param name="window">The window.</param>
@@ -362,7 +373,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             return;
         }
 
-        HeadlessWindow? next = _activated.FindLast(other => other != window && other.Placement.State != WindowState.Minimized);
+        HeadlessWindow? next = _activated.FindLast(other => other != window && !other.IsHidden);
         if (next is null)
         {
             window.TellActive(false);

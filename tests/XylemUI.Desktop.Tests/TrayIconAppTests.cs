@@ -114,6 +114,104 @@ public sealed class TrayIconAppTests
     }
 
     /// <summary>
+    /// An action of the icon's menu goes through the window that was active last also when another window owns it: a modal window's
+    /// handler takes it, not the owner's, and the owner's takes it once the owner was active last or the owned window has closed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app whose window handles an action and owns an open window, modal or not, that handles it too. An icon whose menu
+    ///   has the action.
+    ///
+    /// Steps:
+    /// - With the owned window active last, make no window active, as the notification area does, and choose the action. For a window
+    ///   that is not modal, activate the owner and choose again. Close the owned window and choose again.
+    ///
+    /// Expected:
+    /// - The first goes to the owned window's handler alone; the others to the owner's alone.
+    /// </remarks>
+    /// <param name="modal">Whether the owned window is modal.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Action_GoesThroughAnOwnedWindow_ThatWasActiveLast(bool modal)
+    {
+        var log = new List<string>();
+        Signal<bool> open = Signal.Create(true);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(Window(open, () => Handles("owned"), new OwnedWindowOptions("owned") { IsModal = modal }))
+                .OnAction((in ActionEvent<Ping> _) => log.Add("owner"))
+        );
+        _ = app.PumpAndSettle();
+        _ = XylemApp.AddTrayIcon(new TrayIconOptions(Picture, "Tray") { Menu = () => [new AppMenuAction(new Ping()) { Title = () => "Ping" }] });
+        HeadlessTrayIcon icon = app.TrayIcons[0];
+        HeadlessWindow main = app.Windows[0];
+        HeadlessWindow owned = app.Windows[1];
+        Assert.True(owned.IsActive);
+
+        owned.SetActive(false);
+        Assert.True(icon.Choose(icon.OpenMenu()![0]));
+        if (!modal)
+        {
+            main.SetActive(true);
+            Assert.True(icon.Choose(icon.OpenMenu()![0]));
+        }
+
+        open.Set(false);
+        _ = app.PumpAndSettle();
+        Assert.True(icon.Choose(icon.OpenMenu()![0]));
+
+        Assert.Equal(modal ? ["owned", "owner"] : ["owned", "owner", "owner"], log);
+
+        Element Handles(string name) => Box().OnAction((in ActionEvent<Ping> _) => log.Add(name));
+    }
+
+    /// <summary>
+    /// An icon and an owned window follow the quit mode: the last top-level window's close ends the app with
+    /// <see cref="QuitMode.LastWindowClosed"/>, and the icon goes with it; with <see cref="QuitMode.Explicit"/> the app and its icon stay.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app of the quit mode, whose window owns an open window, with an icon.
+    ///
+    /// Steps:
+    /// - Close the window by its handle. Dispose the app, as Run does when its loop has ended.
+    ///
+    /// Expected:
+    /// - After the close no window is open. With LastWindowClosed the app ended with 0; with Explicit it runs, and has the icon.
+    /// - After the disposal the icon is gone.
+    /// </remarks>
+    /// <param name="mode">The quit mode.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(QuitMode.LastWindowClosed)]
+    [InlineData(QuitMode.Explicit)]
+    public async Task LastWindowClosed_FollowsTheQuitMode_WithAnIconAndAnOwnedWindow(QuitMode mode)
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Window(Signal.Create(true), Box, new OwnedWindowOptions("owned")),
+            new HeadlessOptions { QuitMode = mode }
+        );
+        _ = app.PumpAndSettle();
+        TrayIcon icon = XylemApp.AddTrayIcon(new TrayIconOptions(Picture, "Tray"));
+        Assert.Equal(2, app.Windows.Count);
+
+        app.Windows[0].Handle!.Close();
+        _ = app.PumpAndSettle();
+
+        Assert.Empty(app.Windows);
+        Assert.Equal(mode == QuitMode.Explicit ? null : 0, app.ExitCode);
+        if (mode == QuitMode.Explicit)
+        {
+            Assert.True(icon.IsAdded);
+        }
+
+        await app.DisposeAsync();
+
+        Assert.False(icon.IsAdded);
+    }
+
+    /// <summary>
     /// The app's end removes its icons, and an app that has ended adds none.
     /// </summary>
     /// <remarks>
