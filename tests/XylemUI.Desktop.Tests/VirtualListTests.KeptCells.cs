@@ -108,7 +108,8 @@ public sealed partial class VirtualListTests
     }
 
     /// <summary>
-    /// A cell that holds the pointer's capture stays outside the range while the button is down, and goes after its release.
+    /// A cell that holds the pointer's capture stays outside the range while the button is down, and goes after its release, which
+    /// asks for a frame for that.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -116,10 +117,11 @@ public sealed partial class VirtualListTests
     ///   pointer on a press; settled; its node read.
     ///
     /// Steps:
-    /// - Press on the cell and hold; scroll to 2,000 across; settle; read the cell's node. Release; settle; look for the cell.
+    /// - Press on the cell and hold; scroll to 2,000 across; settle; read the cell's node. Release; read whether a frame is asked for;
+    ///   settle; look for the cell.
     ///
     /// Expected:
-    /// - The same node while the button is down; none after the release.
+    /// - The same node while the button is down; a frame asked for; none after the release.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -140,10 +142,47 @@ public sealed partial class VirtualListTests
         _ = app.PumpAndSettle();
         NodeHandle held = app.Find("c0_1").Node;
         app.Pointer.Up();
+        bool asked = app.Frames.IsFrameRequested;
         _ = app.PumpAndSettle();
 
         Assert.Equal(node, held);
+        Assert.True(asked);
         Assert.Empty(app.FindAll("c0_1"));
+    }
+
+    /// <summary>
+    /// The release of a capture while no row keeps a cell outside the range asks for no frame.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table of <see cref="Columns_ACellHoldingTheCapture_StaysUntilTheRelease"/>, settled, at the position 0.
+    ///
+    /// Steps:
+    /// - Press on the cell of row 0 and column 1; settle; release; read whether a frame is asked for.
+    ///
+    /// Expected:
+    /// - None.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Columns_AReleaseWithNoKeptCell_AsksForNoFrame()
+    {
+        var table = new TableScene(
+            decorate: static (row, column, cell) =>
+                row == 0 && column == 1 ? cell.On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) => e.Capture(cell)) : cell
+        );
+        await using HeadlessApp app = await HeadlessApp.StartAsync(table.Build);
+        _ = app.PumpAndSettle();
+        (int x, int y) = app.CenterOf(app.Find("c0_1"));
+
+        app.Pointer.Move(x, y);
+        app.Pointer.Down();
+        _ = app.PumpAndSettle();
+        app.Pointer.Up();
+        bool asked = app.Frames.IsFrameRequested;
+        _ = app.PumpAndSettle();
+
+        Assert.False(asked);
     }
 
     /// <summary>

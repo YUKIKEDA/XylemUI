@@ -3141,15 +3141,19 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
-    /// Asks for a frame when the pointer's capture or a drag ends while the tree has a virtualized list or a table's columns: a row or a
-    /// cell outside the range that it held goes in that frame's materialization stage (design §3.4, "範囲の外へ出た行" and "2 軸の
-    /// 仮想化の残り"), also when the release changes nothing else.
+    /// Asks for a frame when the pointer's capture or a drag ends while a table's row keeps a cell outside the columns' range: a cell it
+    /// held goes in that frame's materialization stage (design §3.4, "2 軸の仮想化の残り"), also when the release changes nothing else.
+    /// A tree that keeps no cell asks for nothing.
     /// </summary>
     internal void NotePointerLetGo()
     {
-        if (_virtualHosts.Count > 0 || _columns.Count > 0)
+        foreach (VirtualColumns columns in _columns)
         {
-            NoteWork();
+            if (columns.KeepsCells)
+            {
+                NoteWork();
+                return;
+            }
         }
     }
 
