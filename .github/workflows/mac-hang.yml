@@ -1,12 +1,13 @@
-# A probe, not to be merged (Issue #2001): where the gate stands still on macOS. The gate's output goes to a file, as the log of a job
-# whose runner is lost is cut at 2 MB; every 10 seconds one line tells the step, the memory, and the largest processes. When the
-# output has not grown for 2 minutes, the stacks of the test processes are printed, and the job ends.
+# A probe, not to be merged (Issue #2001): where the gate stands still on macOS. The log of a job whose runner is lost is cut at 2 MB,
+# so the gate runs as in the CI, with its output to the runner, and every 15 seconds a commit status tells the time, the step, the last
+# test, and the memory. The last status of a lost runner tells where it stood.
 name: Mac hang probe
 on:
   push:
     branches: [spike/2001-mac-hang]
 permissions:
   contents: read
+  statuses: write
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
@@ -15,8 +16,9 @@ jobs:
   probe:
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
-        run: [1, 2, 3]
+        run: [1, 2, 3, 4, 5, 6]
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -28,28 +30,24 @@ jobs:
       - name: Probe
         timeout-minutes: 25
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ matrix.run }}
         run: |
           set +e +o pipefail
-          dotnet tool install -g dotnet-stack > /dev/null 2>&1 || echo "no dotnet-stack"
-          export PATH="$PATH:$HOME/.dotnet/tools"
-          sysctl hw.ncpu hw.memsize
-          pwsh ./build.ps1 > gate.log 2>&1 &
-          gate=$!; size=0; still=0
-          while kill -0 $gate 2>/dev/null; do
-            sleep 10
-            now=$(stat -f %z gate.log)
-            if [ "$now" = "$size" ]; then still=$((still + 10)); else still=0; size=$now; fi
-            free=$(vm_stat | awk '/Pages free/{f=$3} /Pages inactive/{i=$3} /compressor:/{c=$5} END{printf "free %d inactive %d compressed %d MB", f/64, i/64, c/64}')
-            top=$(ps -Aco rss=,%cpu=,comm= | sort -rn | head -3 | awk '{printf "%d MB %s%% %s; ", $1/1024, $2, $3}')
-            echo "$(date -u +%H:%M:%S) still ${still}s, log $((size / 1024)) KB, load $(sysctl -n vm.loadavg), $free, $top $(grep -a '==>' gate.log | tail -1 | cut -c1-70)"
-            if [ $still -ge 120 ]; then
-              echo "=== the output stands still"; tail -5 gate.log | cut -c1-250
-              for p in $(pgrep -f 'XylemUI\..*Tests'); do
-                echo "=== process $p"; ps -o pid,%cpu,time,rss,command -p $p | cut -c1-250
-                (dotnet-stack report -p $p & s=$!; sleep 20; kill $s 2>/dev/null) 2>&1 | head -700
-                sample $p 2 -mayDie 2>/dev/null | head -250
-              done
-              exit 1
-            fi
-          done
-          wait $gate; code=$?; tail -15 gate.log | cut -c1-200; exit $code
+          beat() {
+            size=0; still=0
+            while sleep 15; do
+              now=$(stat -f %z gate.log)
+              if [ "$now" = "$size" ]; then still=$((still + 15)); else still=0; size=$now; fi
+              free=$(vm_stat | awk '/Pages free/{f=$3} /Pages inactive/{i=$3} /compressor:/{c=$5} END{printf "f%d i%d c%d", f/64, i/64, c/64}')
+              top=$(ps -Aco rss=,comm= | sort -rn | head -2 | awk '{printf "%d %s;", $1/1024, substr($2, 1, 22)}')
+              step=$(grep -a '==>' gate.log | tail -1 | sed 's/.*==> //; s/XylemUI\.//; s/\x1b\[[0-9;]*m//g' | cut -c1-34)
+              text="$(date -u +%H:%M:%S) s$still $((size / 1024))K $free $top $step"
+              curl -s -m 10 -o /dev/null -X POST -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+                -d "$(jq -n --arg c "beat $GITHUB_RUN_ID/$RUN" --arg d "${text:0:138}" '{state: "pending", context: $c, description: $d}')"
+            done
+          }
+          touch gate.log; beat & b=$!
+          pwsh ./build.ps1 2>&1 | tee gate.log; code=${PIPESTATUS[0]}
+          kill $b; exit $code
