@@ -121,7 +121,7 @@ public static partial class Fluent
             Element? timeColumn = opposite && time is { } aside ? Elements.Column(aside).AlignItems(AlignItems.FlexEnd) : null;
             _root = opposite
                 ? Elements.Grid([Track.Fr(1), Track.Px(TimelineIcon), Track.Fr(1)], [Track.Auto], timeColumn ?? Elements.Box(), gutter, body)
-                : Elements.Row(gutter, ThemeLayout.Grow(body));
+                : Elements.Row(gutter, body.FlexGrow(1).MinWidth(0));
             _ = _root.Accessible(new AccessibilityInfo { Role = SemanticsRole.ListItem });
 
             // Compared with the values the part wrote last, not with the nodes': the item is the element the app receives and the

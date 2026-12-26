@@ -186,6 +186,10 @@ internal sealed class TestHost(
 
     public void Wake() => Win32MessageLoop.Wake();
 
+    public ISessionEnd? SessionEnd { get; set; }
+
+    public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => throw new NotSupportedException();
+
     // In Win32PlatformApp.Dispose's order: the device, then the settings, which remove their AutoHideScrollBarsChanged handler, then
     // the fonts.
     public void Dispose()

@@ -160,7 +160,7 @@ public sealed partial class DisplayList
     /// Gets a value indicating whether <see cref="DrawText(ReadOnlySpan{ShapedGlyph}, Font, float, GlyphAtlas, float, float, Color, GlyphCoverage, bool)"/> left room for glyphs that <see cref="ResolveGlyphs"/> has not filled
     /// yet. Such a list cannot be read.
     /// </summary>
-    public bool HasPendingGlyphs => _pendingCount > 0;
+    public bool HasPendingGlyphs => _pendingCount + _pendingShadows > 0;
 
     /// <summary>
     /// Gets the scale of the frame: the window's <c>ScaleFactor</c>, by which the logical pixels the list is given are multiplied
@@ -191,11 +191,20 @@ public sealed partial class DisplayList
         _usedColors = 0;
         _usedRuns = 0;
         _pendingCount = 0;
+        _stretchedCount = 0;
+        _stretchedRuns = 0;
+        _pendingShadows = 0;
         _usedShapes = 0;
         _brushCount = 0;
         _brushRows = 0;
         _usedCurves = 0;
         _usedImages = 0;
+        if (_usedSurfaces > 0)
+        {
+            Array.Clear(_shapeStreams!.Surfaces, 0, _usedSurfaces);
+            _usedSurfaces = 0;
+        }
+
         _textPaintCount = 0;
         _brushedRuns = 0;
         _groupDepth = 0;
@@ -1072,11 +1081,19 @@ public sealed partial class DisplayList
     public void ResolveGlyphs(GlyphAtlas atlas)
     {
         ArgumentNullException.ThrowIfNull(atlas);
-        if (_pendingCount == 0)
+        if (_pendingCount > 0)
         {
-            return;
+            ResolveText(atlas);
         }
 
+        if (_pendingShadows > 0)
+        {
+            ResolveShadows(atlas);
+        }
+    }
+
+    private void ResolveText(GlyphAtlas atlas)
+    {
         int requests = _resolve.RequestIndex.Count;
         if (_resolve.Resolved.Length < requests)
         {
@@ -1096,7 +1113,7 @@ public sealed partial class DisplayList
     /// <returns>The reader. It must not outlive the next write.</returns>
     public DisplayListReader GetReader()
     {
-        if (_pendingCount > 0)
+        if (HasPendingGlyphs)
         {
             Invariant.Fail("The display list has glyphs left for ResolveGlyphs; resolve them before reading the list.");
         }
@@ -1143,8 +1160,8 @@ public sealed partial class DisplayList
     internal ReadOnlySpan<ShapeRecord> Shapes => _shapeStreams is null ? default : _shapeStreams.Records.AsSpan(0, _usedShapes);
 
     /// <summary>
-    /// Gets the rows the renderer writes for <see cref="Brushes"/>: 2 for each brush and 2 for each of its stops, counted as the
-    /// brushes are added, so that the renderer grows its buffer without walking them.
+    /// Gets the rows the renderer writes for <see cref="Brushes"/> (<see cref="GradientBrush.RowCount"/>), counted as the brushes
+    /// are added, so that the renderer grows its buffer without walking them.
     /// </summary>
     internal int BrushRowCount => _brushRows;
 
@@ -1267,22 +1284,7 @@ public sealed partial class DisplayList
             CommandTag tag = _commands[c];
             if (tag != CommandTag.GlyphRun)
             {
-                if (tag is CommandTag.PushOpacity or CommandTag.PushState)
-                {
-                    // A group by its record, a state as -2 less its record (row R4d).
-                    ScopeStreams scopes = _scopes!;
-                    if (open == scopes.Open.Length)
-                    {
-                        Array.Resize(ref scopes.Open, scopes.Open.Length * 2);
-                    }
-
-                    scopes.Open[open++] = tag == CommandTag.PushOpacity ? groupRecord++ : -2 - stateRecord++;
-                }
-                else if (tag == CommandTag.Pop)
-                {
-                    open--;
-                }
-
+                TrackScopes(tag, ref open, ref groupRecord, ref stateRecord);
                 _resolve.NextCommands[commands++] = tag;
                 _resolve.NextColors[colors++] = _colors[color++];
                 continue;
@@ -1311,7 +1313,7 @@ public sealed partial class DisplayList
                     instance = Place(resolved, room.Position, room.Pixel, room.Row);
                     if (open > 0)
                     {
-                        Widen(open, instance);
+                        Widen(open, new Vector4(instance.X, instance.Y, instance.X + instance.Width, instance.Y + instance.Height));
                     }
                 }
                 else
@@ -1349,8 +1351,29 @@ public sealed partial class DisplayList
         GlyphCount = glyphs;
     }
 
-    // Adds a glyph that ResolveGlyphs placed to the bounds of the `open` groups around it, through the innermost state around it.
-    private void Widen(int open, in GlyphInstance glyph)
+    // Keeps the scopes open while the commands are walked, innermost last: a group by its record, a state as -2 less its record (row
+    // R4d).
+    private void TrackScopes(CommandTag tag, ref int open, ref int groupRecord, ref int stateRecord)
+    {
+        if (tag is CommandTag.PushOpacity or CommandTag.PushState)
+        {
+            ScopeStreams scopes = _scopes!;
+            if (open == scopes.Open.Length)
+            {
+                Array.Resize(ref scopes.Open, scopes.Open.Length * 2);
+            }
+
+            scopes.Open[open++] = tag == CommandTag.PushOpacity ? groupRecord++ : -2 - stateRecord++;
+        }
+        else if (tag == CommandTag.Pop)
+        {
+            open--;
+        }
+    }
+
+    // Adds a glyph that ResolveGlyphs placed, given its left, top, right, and bottom, to the bounds of the `open` groups around it,
+    // through the innermost state around it.
+    private void Widen(int open, in Vector4 glyph)
     {
         ScopeStreams scopes = _scopes!;
         ReadOnlySpan<int> scopesOpen = scopes.Open.AsSpan(0, open);
@@ -1622,7 +1645,7 @@ public sealed partial class DisplayList
         brush.ListFrame = _brushFrame;
         brush.ListIndex = _brushCount;
         streams.Brushes[_brushCount] = brush;
-        _brushRows += 2 + (2 * brush.Stops.Length);
+        _brushRows += brush.RowCount;
         return _brushCount++;
     }
 
@@ -1746,6 +1769,7 @@ public sealed partial class DisplayList
         public CurveRecord[] Curves = new CurveRecord[64];
         public TextPaint[] TextPaints = new TextPaint[16];
         public ImageRecord[] Images = new ImageRecord[16];
+        public ExternalSurface?[] Surfaces = [];
     }
 
     // The scopes pushed and not popped, innermost last: the kind of each, and the frames of the groups and of the clips and

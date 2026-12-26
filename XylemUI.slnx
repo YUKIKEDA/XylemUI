@@ -29,6 +29,7 @@
     <Project Path="samples/Calendar/Calendar.csproj" />
     <Project Path="samples/TreeList/TreeList.csproj" />
     <Project Path="samples/DataGrid/DataGrid.csproj" />
+    <Project Path="samples/Schedule/Schedule.csproj" />
     <Project Path="samples/Table/Table.csproj" />
     <Project Path="samples/PropertyGrid/PropertyGrid.csproj" />
     <Project Path="samples/TitleBar/TitleBar.csproj" />
@@ -59,6 +60,7 @@
     <Project Path="tools/FluentTokensTool/FluentTokensTool.csproj" />
     <Project Path="tools/FlutterArbImport/FlutterArbImport.csproj" />
     <Project Path="tools/LanguageSubtagGen/LanguageSubtagGen.csproj" />
+    <Project Path="tools/ShaderGen/ShaderGen.csproj" />
     <Project Path="tools/UnicodeTableGen/UnicodeTableGen.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -71,6 +73,7 @@
     <Project Path="tests/XylemUI.Desktop.Tests/XylemUI.Desktop.Tests.csproj" />
     <Project Path="tests/XylemUI.DevTools.Tests/XylemUI.DevTools.Tests.csproj" />
     <Project Path="tests/XylemUI.Generators.Tests/XylemUI.Generators.Tests.csproj" />
+    <Project Path="tests/XylemUI.HotReload.Tests/XylemUI.HotReload.Tests.csproj" />
     <Project Path="tests/XylemUI.Imaging.Tests/XylemUI.Imaging.Tests.csproj" />
     <Project Path="tests/XylemUI.Platform.Windows.Tests/XylemUI.Platform.Windows.Tests.csproj" />
     <Project Path="tests/XylemUI.Primitives.Tests/XylemUI.Primitives.Tests.csproj" />

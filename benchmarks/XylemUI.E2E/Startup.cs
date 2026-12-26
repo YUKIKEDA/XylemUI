@@ -126,13 +126,7 @@ internal static class Startup
         var differences = new List<double>();
         for (int i = 0; i < runs; i++)
         {
-            _ = DisplayWatch.LaunchToMarkerOnScreen(
-                Environment.ProcessPath!,
-                "startup-child --idle",
-                out Process process,
-                out long seen,
-                output: MonitorChoice.Device
-            );
+            _ = DisplayWatch.LaunchToMarkerOnScreen(Environment.ProcessPath!, "startup-child --idle", out Process process, out long seen, out _);
             int id = process.Id;
             using (process)
             {
@@ -185,7 +179,7 @@ internal static class Startup
         timer.Start();
     }
 
-    private static JsonDocument RunChild(string exe, string arguments)
+    internal static JsonDocument RunChild(string exe, string arguments)
     {
         using var process = Process.Start(new ProcessStartInfo(exe, arguments) { RedirectStandardOutput = true, UseShellExecute = false })!;
         string output = process.StandardOutput.ReadToEnd();

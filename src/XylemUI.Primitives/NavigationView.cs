@@ -39,6 +39,8 @@ public static partial class Primitive
     /// a closed item over the selected one shows the selection (<see cref="NavigationItemLook{T}.IsChildSelected"/>). The selection
     /// may be <see langword="null"/>, and becomes so when its key leaves the items. Each content is made the first time its item is
     /// selected, and kept, hidden and paused, while another is, as in a <see cref="Stack{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, IReadOnlySignal{TKey}, Func{IReadOnlySignal{T}, Element}, StackOptions?)"/>.
+    /// With no selection the content's place is empty, or holds <see cref="NavigationViewOptions{T, TKey}.NoSelectionContent"/>,
+    /// kept in the same way.
     /// <para>
     /// The form (<see cref="NavigationViewMode"/>) follows the view's own width under <see cref="NavigationViewMode.Auto"/>. In the
     /// left form the pane pushes the content, and the button at its top closes it to the compact strip; in the compact form the
@@ -496,12 +498,9 @@ public static partial class Primitive
                 }
             });
 
-            IReadOnlySignal<NavigationKey<TKey>> shown = Computed.Create(() => _selected.Read(out TKey k) ? new NavigationKey<TKey>(k) : default);
-            Element stack = StackState<T, NavigationKey<TKey>>
-                .Create(_all, item => new NavigationKey<TKey>(_key(item)), shown, _content, StackOptions, select: Select, neighborOf: Neighbor)
-                .Element;
+            Element stack = ContentStack();
             _tree = stack.Tree!;
-            Grow(stack);
+            _ = stack.FlexGrow(1).MinWidth(0);
             Element main;
             Element strip;
             if (_options.Resizable)
@@ -538,7 +537,7 @@ public static partial class Primitive
                     item => Fill(Untracked(item) == 0 ? Pane(PaneKind.Inline) : stack),
                     new SplitViewOptions { Splitter = _options.Splitter }
                 );
-                Grow(main);
+                _ = main.FlexGrow(1).MinWidth(0);
                 strip = Show(Computed.Create(() => !_leftOpen.Get() && !_isMinimal.Get()), () =>
                     Slot(Pane(PaneKind.Inline), _options.CompactPaneLength)
                 );
@@ -577,7 +576,7 @@ public static partial class Primitive
             );
 
             // Only the automatic form reads the view's width; a fixed form writes no size after a layout.
-            Element view = Row(strip, main, toggle, drawer);
+            Element view = Row(strip, main, toggle, drawer).MinHeight(0);
             return _options.Mode == NavigationViewMode.Auto ? view.LayoutSize(_size) : view;
         }
 
@@ -588,12 +587,9 @@ public static partial class Primitive
         private Element BuildTop()
         {
             _ = Effect.Create(Flatten);
-            IReadOnlySignal<NavigationKey<TKey>> shown = Computed.Create(() => _selected.Read(out TKey k) ? new NavigationKey<TKey>(k) : default);
-            Element stack = StackState<T, NavigationKey<TKey>>
-                .Create(_all, item => new NavigationKey<TKey>(_key(item)), shown, _content, StackOptions, select: Select, neighborOf: Neighbor)
-                .Element;
+            Element stack = ContentStack();
             _tree = stack.Tree!;
-            _tree.SetStyle(stack.Node, _tree.Nodes.GetRef(stack.Node).Layout.Style with { FlexGrow = 1, MinHeight = Length.Px(0) });
+            _ = stack.FlexGrow(1).MinHeight(0);
 
             var view = new PaneView(this, PaneKind.Band, null);
             var parts = new List<Element>(9);
@@ -609,7 +605,7 @@ public static partial class Primitive
 
             parts.Add(new ItemList(view, _roots, 1, top: true).BuildBand(withMore: true));
             Element space = Box();
-            _tree.SetStyle(space.Node, _tree.Nodes.GetRef(space.Node).Layout.Style with { FlexGrow = 1 });
+            _ = space.FlexGrow(1);
             parts.Add(space);
             if (_options.PaneSearch is { } search)
             {
@@ -638,7 +634,7 @@ public static partial class Primitive
             _ = Effect.Create(() =>
                 _tree.SetPartAccessibility(node, new AccessibilityInfo { Role = SemanticsRole.Navigation, Name = _strings.Get().DrawerLabel })
             );
-            return Column(_options.Pane?.Invoke(_mode, band) ?? band, stack);
+            return Column(_options.Pane?.Invoke(_mode, band) ?? band, stack).MinHeight(0);
         }
 
         // The band's entry the box keeps shown (design §13.1, "上の形であふれた時"; WinUI's SelectOverflowItem, NavigationView.cpp
@@ -723,14 +719,6 @@ public static partial class Primitive
             : width > 0 && width < compact ? NavigationViewMode.LeftMinimal
             : NavigationViewMode.LeftCompact;
 
-        // A node that takes what is left of the row and may shrink below its content.
-        private static void Grow(Element element)
-        {
-            UiTree tree = element.Tree!;
-            LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
-            tree.SetStyle(element.Node, style with { FlexGrow = 1, MinWidth = Length.Px(0) });
-        }
-
         // A node as high as the box it is put in, whose height the split view or the drawer sets.
         private static Element Fill(Element element) => element.HeightFraction(1);
 
@@ -738,7 +726,7 @@ public static partial class Primitive
         // the pane takes the view's height: the list at the foot lies at its bottom, and the main list scrolls.
         private static Element Slot(Element pane, double width)
         {
-            Grow(pane);
+            _ = pane.FlexGrow(1).MinWidth(0);
             return Row(pane).Width((float)width).Overflow(Overflow.Hidden, Overflow.Visible).MinWidth((float)width);
         }
 
@@ -850,6 +838,27 @@ public static partial class Primitive
 
         private NavigationItemKind KindOf(T item) => _options.KindOf?.Invoke(item) ?? NavigationItemKind.Item;
 
+        // The stack of the content: the selected item's content, or, with no selection, NoSelectionContent's under the key of none,
+        // which no item has, so that it is kept and paused as an item's content is (design §13.1, "何も選ばない時の中身", PR #1977's
+        // answer 3).
+        private Element ContentStack()
+        {
+            IReadOnlySignal<NavigationKey<TKey>> shown = Computed.Create(() => _selected.Read(out TKey k) ? new NavigationKey<TKey>(k) : default);
+            return StackState<T, NavigationKey<TKey>>
+                .Create(
+                    _all,
+                    item => new NavigationKey<TKey>(_key(item)),
+                    shown,
+                    _content,
+                    StackOptions,
+                    select: Select,
+                    neighborOf: Neighbor,
+                    extraKey: default,
+                    extraContent: _options.NoSelectionContent
+                )
+                .Element;
+        }
+
         // A swipe of the content selects the item it moved to.
         private void Select(NavigationKey<TKey> key) => _selected.Write(key.Key);
 
@@ -953,7 +962,7 @@ public static partial class Primitive
             }
 
             Element lists = Lists(view);
-            _tree.SetStyle(lists.Node, _tree.Nodes.GetRef(lists.Node).Layout.Style with { FlexGrow = 1, MinHeight = Length.Px(0) });
+            _ = lists.FlexGrow(1).MinHeight(0);
             parts.Add(lists);
             Element column = Column([.. parts]);
             NodeHandle node = column.Node;
