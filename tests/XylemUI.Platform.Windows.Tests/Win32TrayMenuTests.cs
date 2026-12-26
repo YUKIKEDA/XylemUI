@@ -4,10 +4,14 @@ using static TerraFX.Interop.Windows.Windows;
 namespace XylemUI.Platform.Windows.Tests;
 
 // The tray icon's menu as a Win32 menu (row D6, design §6.0.3, "メニュー"; §13.1, "アプリのメニューのデータ"): the entries' marks,
-// titles, and IDs, and what a choice does once the menu has closed. The menu is made and read, never shown.
+// titles, and IDs, what a choice does once the menu has closed, and the menu's wait outside the developer tools' runs. The menu
+// is made and read, never shown.
 [Collection(UiThreadGroup.Name)]
 public sealed class Win32TrayMenuTests(UiThreadFixture ui)
 {
+    [ThreadStatic]
+    private static List<WorkKind>? _duringMenu;
+
     /// <summary>
     /// Each kind of entry becomes its Win32 entry: an action enabled by <c>CanDispatch</c>, a command by whether it can be chosen,
     /// a submenu by <c>Enabled</c>; checks and separators are the menu's marks, and the access keys become <c>&amp;</c> (§13.1,
@@ -154,6 +158,63 @@ public sealed class Win32TrayMenuTests(UiThreadFixture ui)
         Assert.Equal([action], sent);
         Assert.Equal(1, runs);
         Assert.Equal(1, focus);
+    }
+
+    /// <summary>
+    /// The menu's wait is outside every run of the developer tools, and the callback's run goes on after it (design §12.6): the user
+    /// may keep the menu open for seconds, which is not work of the app.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The developer tools' runs recorded, and a run of a window's message going on; the menu's tracking replaced by one that notes
+    ///   the kind of the run that goes on and returns the entry 3.
+    ///
+    /// Steps:
+    /// - Show a menu.
+    ///
+    /// Expected:
+    /// - No run while the menu waits; the entry 3 is returned, and the window's run goes on after it.
+    /// </remarks>
+    [Fact]
+    public unsafe void Show_WaitsOutsideEveryRun() =>
+        ui.Invoke(() =>
+        {
+            delegate* managed<HMENU, uint, int, int, HWND, int> tracker = Win32TrayMenu.Tracker;
+            UiWork? before = UiWork.Current;
+            _duringMenu = [];
+            try
+            {
+                Win32TrayMenu.Tracker = &NoteMenu;
+                UiWork.Current = new UiWork();
+                Assert.True(UiWork.Begin(WorkKind.Window));
+
+                uint chosen = Win32TrayMenu.Show(HWND.NULL, HMENU.NULL, 0, 0);
+
+                Assert.Equal([WorkKind.None], _duringMenu);
+                Assert.Equal(3u, chosen);
+                Assert.Equal(WorkKind.Window, Running());
+                UiWork.End();
+            }
+            finally
+            {
+                UiWork.Current = before;
+                Win32TrayMenu.Tracker = tracker;
+                _duringMenu = null;
+            }
+        });
+
+    // The kind of the run that goes on.
+    private static WorkKind Running()
+    {
+        WorkKind kind = UiWork.Pause();
+        UiWork.Resume(kind);
+        return kind;
+    }
+
+    private static int NoteMenu(HMENU menu, uint flags, int x, int y, HWND window)
+    {
+        _duringMenu!.Add(Running());
+        return 3;
     }
 
     // The entry's marks; a popup's high byte is its number of entries (Microsoft Learn, GetMenuState).

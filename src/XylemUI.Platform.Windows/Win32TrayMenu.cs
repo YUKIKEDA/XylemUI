@@ -41,6 +41,12 @@ internal sealed unsafe class Win32TrayMenu : IDisposable
     public HMENU Menu { get; private set; }
 
     /// <summary>
+    /// Gets or sets what shows a menu and returns the entry chosen (<c>TrackPopupMenuEx</c> with <c>TPM_RETURNCMD</c>), for the
+    /// tests, which cannot leave the menu's modal loop: the menu, the flags, the point in screen coordinates, and the window.
+    /// </summary>
+    internal static delegate* managed<HMENU, uint, int, int, HWND, int> Tracker { get; set; } = &Track;
+
+    /// <summary>
     /// Makes the menu, shows it, destroys it, and does what was chosen (design §6.0.3, "メニュー", "キー操作"): an action is sent
     /// after the menu closed, a command runs its callback, and a menu the keyboard opened and closed without a choice gives the
     /// focus back to the notification area (<c>NIM_SETFOCUS</c>).
@@ -128,7 +134,8 @@ internal sealed unsafe class Win32TrayMenu : IDisposable
     /// Shows a menu at a point of the screen and returns the ID of the entry chosen, 0 for none. The window is put in front first
     /// and a <c>WM_NULL</c> is posted to it after, so that a click outside the menu closes it and the next menu does not close at
     /// once (Microsoft Learn, <c>TrackPopupMenu</c>, Remarks). The menu opens to the side Windows' setting says
-    /// (<c>SM_MENUDROPALIGNMENT</c>).
+    /// (<c>SM_MENUDROPALIGNMENT</c>). The menu's wait is outside every run of the developer tools (design §12.6), as the system
+    /// menu's is: the user may keep it open for seconds, and what it sends after it closes runs in the run of the callback again.
     /// </summary>
     /// <param name="window">The window that owns the menu: the host's hidden top-level window.</param>
     /// <param name="menu">The menu.</param>
@@ -139,7 +146,9 @@ internal sealed unsafe class Win32TrayMenu : IDisposable
     {
         _ = SetForegroundWindow(window);
         int side = GetSystemMetrics(SM.SM_MENUDROPALIGNMENT) != 0 ? TPM.TPM_RIGHTALIGN : TPM.TPM_LEFTALIGN;
-        int chosen = TrackPopupMenuEx(menu, (uint)(side | TPM.TPM_RIGHTBUTTON | TPM.TPM_RETURNCMD | TPM.TPM_NONOTIFY), x, y, window, null);
+        WorkKind waiting = UiWork.Pause();
+        int chosen = Tracker(menu, (uint)(side | TPM.TPM_RIGHTBUTTON | TPM.TPM_RETURNCMD | TPM.TPM_NONOTIFY), x, y, window);
+        UiWork.Resume(waiting);
         _ = PostMessageW(window, WM.WM_NULL, 0, 0);
         return (uint)chosen;
     }
@@ -158,6 +167,8 @@ internal sealed unsafe class Win32TrayMenu : IDisposable
             Menu = HMENU.NULL;
         }
     }
+
+    private static int Track(HMENU menu, uint flags, int x, int y, HWND window) => TrackPopupMenuEx(menu, flags, x, y, window, null);
 
     private static HMENU Create()
     {
