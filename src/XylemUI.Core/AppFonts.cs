@@ -36,6 +36,15 @@ public static class AppFonts
     {
         UiThread.VerifyAccess();
         AppFontSet.Add(data);
+        MeasureAllAgain();
+    }
+
+    /// <summary>
+    /// Measures the text of every tree of the UI thread again in its next frame: the fonts its families resolve to may have changed
+    /// (design §4.5, "App fonts" and "OS のフォントの変化").
+    /// </summary>
+    internal static void MeasureAllAgain()
+    {
         if (_trees is not { } trees)
         {
             return;
