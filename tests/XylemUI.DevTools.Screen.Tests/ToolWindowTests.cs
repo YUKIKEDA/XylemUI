@@ -326,5 +326,66 @@ public sealed class ToolWindowTests
         Assert.Contains("#new", PartValues.LabelOf(app.RowOf(app.App.Windows[0], app.App.Find("new"))), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Tab goes through the window's parts, and each says its name to assistive technology; the values are texts under theirs.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app whose button "Save" has the focus, with the window open.
+    ///
+    /// Steps:
+    /// - Press Tab until the focus is where it was first; read the role and the name of each part it goes to, and the texts under the
+    ///   last one.
+    ///
+    /// Expected:
+    /// - The search field, the toggle, the button's row, the bar between the halves, the link to the line, and the values.
+    /// - The values' texts are the names and the texts of the values, in their order.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tab_GoesThroughTheParts_WhichHaveNames()
+    {
+        await using ScreenApp app = await ScreenApp.StartAsync(() =>
+            Column(Box().Focusable().Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "Save" }))
+        );
+        app.App.Focus(app.App.FindByRole(SemanticsRole.Button).Single());
+        app.Toggle();
+        UiTree tree = app.Window.Core.Tree;
+        tree.Accessibility.Start();
+        var stops = new List<string>();
+        var texts = new List<string>();
+        for (int i = 0; i < 7; i++)
+        {
+            _ = app.Window.Keyboard.Press(Key.Tab);
+            _ = app.App.PumpAndSettle();
+            tree.Accessibility.Update();
+            AccessibilityNode at = tree.Accessibility.Find(tree.Focus.Focused)!;
+            stops.Add($"{at.Role} \"{at.Name}\"");
+            if (at.Name == "Values")
+            {
+                texts.AddRange(Texts(tree, at.Node).Take(4));
+            }
+        }
+
+        Assert.Fail(string.Join(" | ", stops) + " / " + string.Join(" | ", texts));
+    }
+
+    // The texts below a node, in the order they are read.
+    private static IEnumerable<string> Texts(UiTree tree, NodeHandle node)
+    {
+        if (tree.Nodes.GetRef(node).Text is { } leaf)
+        {
+            yield return leaf.Text.ToString();
+        }
+
+        for (NodeHandle child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            foreach (string text in Texts(tree, child))
+            {
+                yield return text;
+            }
+        }
+    }
+
     private sealed class Mark : IAction;
 }

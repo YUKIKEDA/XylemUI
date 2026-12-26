@@ -10,6 +10,8 @@
     <InternalsVisibleTo Include="XylemUI.DevTools.Screen.Tests" />
     <!-- The search by text needs a shaped text, which the Windows-only tests have. -->
     <InternalsVisibleTo Include="XylemUI.Desktop.Tests" />
+    <!-- The time of one reading of a large app. -->
+    <InternalsVisibleTo Include="DevToolsWindow" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\XylemUI.Core\XylemUI.Core.csproj" />

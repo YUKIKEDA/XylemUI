@@ -200,6 +200,27 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
         _message.Set(reason + (copied ? " Copied " : " The clipboard did not take ") + where + ".");
     }
 
+    /// <summary>
+    /// Reads the app after a change: its trees when one was laid out, and the values of the selected part.
+    /// </summary>
+    internal void ReadAgain()
+    {
+        _waits = false;
+        if (_core is not { IsClosed: false })
+        {
+            return;
+        }
+
+        if (_treeChanged)
+        {
+            Read();
+            FindSelected();
+        }
+
+        ReactiveRuntime.Batch(ShowSelected);
+        _last = _time.GetTimestamp();
+    }
+
     private void Closing(WindowPlacement placement) =>
         ToolPlacement.Write(folder, placement.State == WindowState.Maximized ? placement : placement with { State = WindowState.Normal });
 
@@ -266,24 +287,6 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
 
     // Out of what runs now, and not as work of the app.
     private void Post(Action action) => dispatcher.PostCallback(static state => ((Action)state!)(), action, batched: false, fromTools: true);
-
-    private void ReadAgain()
-    {
-        _waits = false;
-        if (_core is not { IsClosed: false })
-        {
-            return;
-        }
-
-        if (_treeChanged)
-        {
-            Read();
-            FindSelected();
-        }
-
-        ReactiveRuntime.Batch(ShowSelected);
-        _last = _time.GetTimestamp();
-    }
 
     private void Read()
     {
@@ -435,7 +438,19 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
         return Column(
                 Row(
                         Fluent
-                            .SearchField(_key, new SearchFieldOptions { Placeholder = "Test ID or text", OnSubmit = _ => Post(FindNext) })
+                            .SearchField(
+                                _key,
+                                new SearchFieldOptions
+                                {
+                                    Placeholder = "Test ID or text",
+                                    OnSubmit = _ => Post(FindNext),
+                                    FieldMade = static field =>
+                                    {
+                                        AccessibilityInfo own = field.Tree!.PartAccessibilityOf(field.Node) ?? Roles.Edit;
+                                        field.Tree!.SetPartAccessibility(field.Node, own with { Name = "Search" });
+                                    },
+                                }
+                            )
                             .FlexGrow(1)
                             .TestId("search"),
                         Elements.Text(() => _found.Get()).Foreground(quiet).TestId("found"),
@@ -481,10 +496,8 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
                 Show(hasMessage, () =>
                     Elements.Text(() => _message.Get()).Accessible(new AccessibilityInfo { Live = SemanticsLive.Polite }).TestId("message")
                 ),
-                ScrollView(Primitive.SelectionArea(lines))
+                ScrollView(Primitive.SelectionArea(lines).Accessible(new AccessibilityInfo { Role = SemanticsRole.Group, Name = "Values" }))
                     .ScrollBars(Fluent.ScrollBarOptions())
-                    .Focusable()
-                    .Accessible(new AccessibilityInfo { Role = SemanticsRole.Group, Name = "Values" })
                     .FlexGrow(1)
                     .FlexShrink(1)
                     .MinHeight(0)
