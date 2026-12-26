@@ -10,7 +10,6 @@ namespace XylemUI;
 /// </remarks>
 public sealed class WindowHandle
 {
-    private readonly OwnedWindow? _owned;
     private bool _isOpen = true;
 
     // Never added to: Own makes the window's own list.
@@ -39,7 +38,6 @@ public sealed class WindowHandle
     {
         App = app;
         Core = core;
-        _owned = core.Owned;
         _state = core.Window.Placement.State;
     }
 
@@ -99,7 +97,7 @@ public sealed class WindowHandle
     /// Gets the window that owns this one; <see langword="null"/> for a top-level window. The app holds no handle of an owned window:
     /// the calls that would come through one come from its <see cref="OwnedWindow"/>.
     /// </summary>
-    internal WindowHandle? Owner => _owned?.Owner.Handle;
+    internal WindowHandle? Owner => Core.Owned?.Owner.Handle;
 
     /// <summary>
     /// Gets the open windows this one owns, in the order they opened; empty for a window that never owned one.
@@ -215,7 +213,7 @@ public sealed class WindowHandle
     internal bool Ask(WindowCloseReason reason)
     {
         var question = new WindowClosingEventArgs(reason);
-        if (_owned is { } owned)
+        if (Core.Owned is { } owned)
         {
             owned.Ask(question);
         }
@@ -237,7 +235,7 @@ public sealed class WindowHandle
             _isOpen = false;
             _last = Core.Window.Placement;
             _wanted = null;
-            _owned?.Closed();
+            Core.Owned?.Closed();
         }
     }
 
@@ -312,7 +310,7 @@ public sealed class WindowHandle
     {
         bool stateChanged = _state != state;
         _state = state;
-        if (_owned is { } owned)
+        if (Core.Owned is { } owned)
         {
             // While a handler of the OS's activation asked for another state, that one stays in the signal (rule 7).
             owned.PlacementChanged(this, stateChanged && _wanted is null);

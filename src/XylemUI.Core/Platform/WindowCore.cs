@@ -30,7 +30,11 @@ internal sealed class WindowCore : IDisposable
     private WindowAppearance? _appearance;
     private Signal<bool>? _motion;
     private ScopeHandle _rootScope;
-    private bool _mounted;
+    private Func<Element>? _body;
+    private Func<Func<Element>, Element>? _wrapper;
+    private ScopeRef _rootParent;
+    private string _scopeName = string.Empty;
+    private int _serial;
     private bool _firstFrameWaits;
     private bool _shown;
     private bool _disposed;
@@ -87,7 +91,7 @@ internal sealed class WindowCore : IDisposable
     /// Gets what declared the window, for one that another window owns (<see cref="Elements.Window"/>); <see langword="null"/> for a
     /// top-level one.
     /// </summary>
-    public OwnedWindow? Owned { get; init; }
+    public OwnedWindow? Owned { get; set; }
 
     /// <summary>
     /// Gets a value indicating whether the OS window closed (<see cref="WindowClosed"/>), which it can also do while it opens.
@@ -261,55 +265,44 @@ internal sealed class WindowCore : IDisposable
             ThrowHelper.ThrowWindowCoreNotConnected();
         }
 
-        if (_mounted)
+        if (_body is not null)
         {
             ThrowHelper.ThrowWindowCoreMountedTwice();
         }
 
         appearance = WindowAppearance.Check(appearance, nameof(appearance));
-        _mounted = true;
-        Func<Element> guarded = () => BuildRoot(root, scopeName);
-        Func<Element> wrapped = wrapper is null ? guarded : () => Wrap(wrapper, guarded);
-        Func<Element> provided = Owned is null ? ProvideForApp(wrapped, appearance) : () => ProvideForOwned(wrapped);
+        _wrapper = wrapper;
+        _scopeName = scopeName;
+        Func<Element> wrapped = Guard(root);
+        _body = Owned is null ? ProvideForApp(wrapped, appearance) : () => ProvideForOwned(wrapped);
+
+        // Under the app's root wherever the window was opened from: under a button's handler, the window would go when the part that
+        // has the button is made again (design §6.0.1, "Scope の持ち主とアプリの根"). An owned window belongs to the scope it was declared
+        // in, and goes with it. A rebuild makes the root under the same scope, and an owned window's under the one that declares it then.
+        _rootParent = Owned?.Scope ?? AppCore.Current?.RootScope.Value ?? default;
+
+        // The root's scope is keyed by the window's serial number (design §2.13, the table of scope keys), and the window is
+        // rebuilt on a hot reload under the same number. An owned window's scope is keyed as the scopes around its element are, and
+        // the window is rebuilt with its owner (OwnedWindow.TakeOver).
+        if (KeptSignals.IsActive && Owned is null)
+        {
+            _serial = HotReloadKeys.TakeWindowSerial();
+            HotReload.Opened(this);
+        }
+
+        // One batch around the scope: each signal the root writes would otherwise run every effect made before it, which grows
+        // with the square of the parts (Issue #1614). A root that throws has its scope disposed before the batch ends, so none of
+        // its effects runs again.
         UiTree? previous = UiTree.Current;
         UiTree.Current = Tree;
         try
         {
-            // The root's scope is keyed by the window's serial number (design §2.13, the table of scope keys).
-            // An owned window's scope is keyed as the scopes around its element are.
-            if (KeptSignals.IsActive && Owned is null)
-            {
-                HotReloadKeys.NextIsWindow(HotReloadKeys.TakeWindowSerial());
-            }
-
-            // Under the app's root wherever the window was opened from: under a button's handler, the window would go when the part
-            // that has the button is made again (design §6.0.1, "Scope の持ち主とアプリの根"). An owned window belongs to the scope it
-            // was declared in, and goes with it.
-            // One batch around the scope: each signal the root writes would otherwise run every effect made before it, which grows
-            // with the square of the parts (Issue #1614). A root that throws has its scope disposed before the batch ends, so none of
-            // its effects runs again.
             ReactiveRuntime.Batch(() =>
-                _rootScope = Scope.CreateUnder(
-                    Owned?.Scope ?? AppCore.Current?.RootScope.Value ?? default,
-                    () =>
-                    {
-                        Element content = provided();
-                        if (!ReferenceEquals(content.Tree, Tree))
-                        {
-                            throw new InvalidOperationException("The wrapper must return a node of the window's tree.");
-                        }
-
-                        if (!Tree.Nodes.GetRef(content.Node).Parent.IsNone)
-                        {
-                            throw new InvalidOperationException("The wrapper must return a node with no parent.");
-                        }
-
-                        Tree.AppendChild(RootNode, content.Node);
-                        Tree.KeyRoot = content.Node;
-                    },
-                    scopeName
-                )
-            );
+            {
+                _rootScope = MakeRoot(out NodeHandle content);
+                Tree.AppendChild(RootNode, content);
+                Tree.KeyRoot = content;
+            });
         }
         finally
         {
@@ -636,6 +629,113 @@ internal sealed class WindowCore : IDisposable
 
     private Element ProvideWindow(Func<Element> body) => WindowSurface.Current.Provide(Surface, () => WindowControls.Current.Provide(Controls, body));
 
+    /// <summary>
+    /// Makes the root again, for a hot reload (design §2.13, "どこから作り直すか"): the root function and its wrapper run in a new
+    /// root scope under the window's serial number, its node takes the old root's place, and the old root scope is disposed. The
+    /// caller runs it outside every computation, between <see cref="HotReloadKeys.BeginRebuild"/> and
+    /// <see cref="HotReloadKeys.EndRebuild"/>. A window that another one owns is made again while its owner's root is, for the part of
+    /// the owner's new tree that declares it (<see cref="OwnedWindow"/>).
+    /// </summary>
+    /// <remarks>
+    /// The new root is made before the old one is disposed, so that the old one's cleanup runs after the signals the new one took
+    /// from it are in the live table; the window's batch keeps the old effects from running for what the new root writes, and they
+    /// are stopped before it ends; the effects it runs at its end see the window's tree as the current one, as at Mount.
+    /// </remarks>
+    /// <param name="owned">What declares the window in its owner's new tree; <see langword="null"/> for a top-level window.</param>
+    /// <returns>Whether the root was made again: a window with no root, or closed, is not.</returns>
+    internal bool RebuildRoot(OwnedWindow? owned = null)
+    {
+        if (_disposed || _body is null || _rootScope.IsNone || !Scope.IsAlive(_rootScope))
+        {
+            return false;
+        }
+
+        NodeHandle old = Tree.Nodes.GetRef(RootNode).FirstChild;
+        ScopeHandle oldScope = _rootScope;
+        UiTree? previous = UiTree.Current;
+        UiTree.Current = Tree;
+        try
+        {
+            ReactiveRuntime.Batch(() =>
+            {
+                if (owned is not null)
+                {
+                    Func<Element> wrapped = Guard(owned.Render);
+                    _body = () => ProvideForOwned(wrapped);
+                    _rootParent = owned.Scope;
+                    Owned = owned;
+                }
+
+                _rootScope = MakeRoot(out NodeHandle content);
+                Tree.Focus.Lose(old);
+                Tree.ReplaceChild(old, content);
+                Tree.KeyRoot = content;
+
+                // An owned window's old root scope is under the owner's old one, which the owner disposes: a scope cannot be disposed
+                // in the effect that opens the window.
+                if (owned is null)
+                {
+                    Scope.Dispose(oldScope);
+                }
+            });
+        }
+        finally
+        {
+            UiTree.Current = previous;
+        }
+
+        HotReload.Rebuilt(this);
+        return true;
+    }
+
+    /// <summary>
+    /// Runs the frame that lays out a rebuilt root, so that a virtualized list makes its rows, and takes their signals, before
+    /// the rebuild ends. A hidden window runs none, and its lists make their rows with new signals when it shows.
+    /// </summary>
+    internal void LayOutRebuiltRoot() => Frames.RunFrame();
+
+    // Makes the root scope: the root function inside the wrapper and the values provided at the root (Mount); returns the node the
+    // root returned. The caller makes the tree the current one, around the batch it runs in, so that the effects the batch runs at
+    // its end see it too.
+    private ScopeHandle MakeRoot(out NodeHandle content)
+    {
+        Func<Element> body = _body!;
+        NodeHandle made = default;
+        if (KeptSignals.IsActive && Owned is null)
+        {
+            HotReloadKeys.NextIsWindow(_serial);
+        }
+
+        ScopeHandle scope = Scope.CreateUnder(
+            _rootParent,
+            () =>
+            {
+                Element element = body();
+                if (!ReferenceEquals(element.Tree, Tree))
+                {
+                    throw new InvalidOperationException("The wrapper must return a node of the window's tree.");
+                }
+
+                if (!Tree.Nodes.GetRef(element.Node).Parent.IsNone)
+                {
+                    throw new InvalidOperationException("The wrapper must return a node with no parent.");
+                }
+
+                made = element.Node;
+            },
+            _scopeName
+        );
+        content = made;
+        return scope;
+    }
+
+    // The root function inside its guard and the window's wrapper.
+    private Func<Element> Guard(Func<Element> root)
+    {
+        Func<Element> guarded = () => BuildRoot(root, _scopeName);
+        return _wrapper is { } wrapper ? () => Wrap(wrapper, guarded) : guarded;
+    }
+
     // Runs the root function. One that throws, or that returns no node of the window's tree with no parent, is reported, and the error
     // node is the root content (design §2.2.2, question 5).
     private Element BuildRoot(Func<Element> root, string scopeName)
@@ -690,6 +790,11 @@ internal sealed class WindowCore : IDisposable
     private void Close()
     {
         _scheduler?.CancelFrame();
+        if (KeptSignals.IsActive)
+        {
+            HotReload.Closed(this);
+        }
+
         if (_window is not null)
         {
             // The OS's window may stay a moment longer (AppCore.CloseNow): it gives the tree nothing more, and a frame of the window
