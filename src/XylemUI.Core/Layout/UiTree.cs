@@ -160,6 +160,11 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Gets the core of the window the tree is of; <see langword="null"/> for a tree without a window.
+    /// </summary>
+    internal WindowCore? Window { get; init; }
+
+    /// <summary>
     /// Gets or sets the window's own root, which every route of a key or an action ends at, known before the root function runs, when
     /// <see cref="Root"/> is not set yet; none for a tree without a window. A part of the whole window handles its action there
     /// wherever the focus is: the command palette's <c>palette::Toggle</c> (design §13.1, "The command palette").
@@ -387,6 +392,13 @@ internal sealed partial class UiTree
     internal AccessibilityTree Accessibility => _a11y.Tree ??= new AccessibilityTree(this);
 
     /// <summary>
+    /// Returns the accessible text of a node (<see cref="AccessibilityTree.TextOf"/>), without making the tree for it.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The text; empty for a node with none.</returns>
+    internal string AccessibleTextOf(NodeHandle node) => (_a11y.Tree ?? new AccessibilityTree(this)).TextOf(node);
+
+    /// <summary>
     /// Runs the accessibility stage of a frame (<see cref="AccessibilityTree.Update"/>) when the tree is made; a window nobody reads
     /// makes nothing.
     /// </summary>
@@ -418,6 +430,7 @@ internal sealed partial class UiTree
         bool changed = Note(_a11y.ExcludedByApp, node, info.Excluded);
         MarkAccessibility(node);
         TellExcluded(node, changed);
+        FramedInfoChanged(node);
     }
 
     /// <summary>
@@ -431,6 +444,7 @@ internal sealed partial class UiTree
         bool changed = Note(_a11y.ExcludedByPart, node, info.Excluded);
         MarkAccessibility(node);
         TellExcluded(node, changed);
+        FramedInfoChanged(node);
     }
 
     /// <summary>
@@ -458,6 +472,7 @@ internal sealed partial class UiTree
             bool changed = _a11y.ExcludedByPart.Remove(node);
             MarkAccessibility(node);
             TellExcluded(node, changed);
+            FramedInfoChanged(node);
         }
     }
 
@@ -651,11 +666,12 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Returns the accessibility information the app gave a node (<c>Accessible</c>), apart from its part's: the name the app gives
-    /// comes before a relation's, and a relation's before the part's (design §4.4.1, "Folding on Windows").
+    /// comes before a relation's, and a relation's before the part's (design §4.4.1, "Folding on Windows"). A node a part's frame
+    /// passes its focus to has the app's information of the frame under its own (design §4.4.1, "枠に付けた情報").
     /// </summary>
     /// <param name="node">The node.</param>
     /// <returns>The information, or <see langword="null"/> for none.</returns>
-    internal AccessibilityInfo? AppAccessibilityOf(NodeHandle node) => _a11y.Info.Count > 0 ? _a11y.Info.GetValueOrDefault(node) : null;
+    internal AccessibilityInfo? AppAccessibilityOf(NodeHandle node) => FramedOrOwnInfo(node);
 
     /// <summary>
     /// Returns the accessibility information a node's part gave it, apart from the app's.
@@ -1562,7 +1578,8 @@ internal sealed partial class UiTree
     /// Returns how far the draw stage moves a node from its place in its parent: a virtualized list's row that stays at the viewport's
     /// start (<see cref="IVirtualHost.StuckShift"/>) is moved along the list's axis; a pinned child of a scroll container
     /// (<see cref="LayoutStyle.Pinned"/>) by the container's scroll position, which cancels the translation of the container's
-    /// children; any other node is not.
+    /// children; a frozen column's cell of a row (<see cref="VirtualColumns.FrozenCount"/>) across by the list's position across, which
+    /// keeps it at the viewport's start; any other node is not.
     /// </summary>
     /// <param name="node">A live node.</param>
     /// <returns>The distance, in logical pixels.</returns>
@@ -1573,6 +1590,11 @@ internal sealed partial class UiTree
         if (n.Layout.Style.Pinned && !parent.IsNone && Nodes.GetRef(parent).Layout.Style.IsScrollContainer)
         {
             return ScrollOffsetOf(parent);
+        }
+
+        if (!parent.IsNone && Nodes.GetRef(parent).Layout.Style.Algorithm is LayoutAlgorithm.Cells { Host: { FrozenCells: > 0 } cells })
+        {
+            return new Vector2(cells.ShiftOf(node), 0);
         }
 
         if (parent.IsNone || VirtualHostOf(parent) is not { StickyCount: > 0 } host)
@@ -4238,10 +4260,7 @@ internal sealed partial class UiTree
             _ = _a11y.Setters.Remove(node);
         }
 
-        if (_focusTargets is { Count: > 0 } focusTargets)
-        {
-            _ = focusTargets.Remove(node);
-        }
+        FreeFocusTarget(node);
 
         if (_a11y.Anchors.Count > 0)
         {
