@@ -5514,7 +5514,7 @@ Rejected:
 
 ## 予定表の繰り返し（行 SC7、Issue #2039）
 
-Decision（2026-12-26 にオーナーがセッションで、3 巡の問いのすべてに推奨の案を選んで決定。記録は [Issue #2039](https://github.com/YUKIKEDA/XylemUI/issues/2039) のコメントに 1 問ずつある。設計書 §13.1「予定表の繰り返し」）:
+Decision（2026-12-26 にオーナーがセッションで、3 巡の問いと、設計の PR の問いのすべてに推奨の案を選んで決定。記録は [Issue #2039](https://github.com/YUKIKEDA/XylemUI/issues/2039) と [PR #2051](https://github.com/YUKIKEDA/XylemUI/pull/2051) のコメントにある。設計書 §13.1「予定表の繰り返し」）:
   決まりは C# の型で持ち、`RRULE` の文字と行き来できる。決まりから日付を出す計算と、「これ以降」で決まりを分ける計算を XylemUI が持つ。変更が「この回だけ」「これ以降」「全部」のどれに効くかは、XylemUI が聞く。決まりを入れる欄は、標準の入力の画面の中と、単独の部品の両方で出す。
 
 Reason:
@@ -5558,6 +5558,19 @@ Rejected:
   - 部品を `RecurrencePicker` と呼ぶ（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089800525)）。main の `DatePicker` は、押すと選ぶ面が開く部品である
   - `Change` と `Delete` に範囲を足す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089800884)）。範囲を見ないアプリが、全部の変更を 1 回分として保存する
   - 終わり方を `Until` と `Count` の 2 つの欄に分ける（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089801237)）。両方を書いた決まりを作れる。RFC 5545 は両方を認めない
+  - 終わりが UTC の決まりを `toLocal` を渡さずに読んだ時に、日付だけを取る（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090068467)）。時間帯によって最後の回が増えるか減り、アプリの作者は気づかない
+  - 終わりの時刻が予定の始まりより前でも、最後の日の回を出す（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090068837)）。ほかのカレンダーより 1 回多い
+  - 毎月と毎年の回をほかの日へ動かした時に、「この回だけ」しか選べなくする（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090069266)）。全部を動かすのに、開いて決まりを直すことになる
+  - 画面で表せない決まりの回をほかの日へ動かした時に、「全部」を選んだ後で断る（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090069661)）。できない選び方を見せてから断ることになる
+  - 同じ時に、聞かずにその回だけを動かす（同じ問い）。全部を動かしたつもりの人が気づかない
+  - `AppointmentRecurrence`（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090070013)）。決まった `Series`・`ChangeSeries` と語がそろわない
+  - `AppointmentSeriesChange` の前の分を `Remaining` と呼ぶ（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090070386)）。同じ物を `Split` は `Earlier` と呼ぶ
+  - 決まりの型に `ToText` を足す（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090070753)）。決まりの型が文言に結び付く
+  - 欄の誤りを、欄の中で見せるだけにする（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090071201)）。欄を自分の画面に置いたアプリが、誤りのまま保存できる
+  - `WeekOfMonth` と `MonthOfYear`（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090071593)）。`Week` の型が `RecurrenceWeek` なので、短い名前でも週の番号と読み違えない
+  - 週の区切りを `FirstDayOfWeek` と呼ぶ（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090072003)）。予定表の同じ名前の欄は、並べ方だけを変える
+  - 1 日より細かい決まりを、読む時に断る（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090072424)）。元の決まりを、そのまま書き戻せない
+  - `excludedDates` や `convertUntil` のような長い名前（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090073048)）。短い名前でも、呼ぶ所で意味が読める
 
 ---
 
