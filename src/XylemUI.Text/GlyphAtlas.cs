@@ -63,7 +63,7 @@ public sealed partial class GlyphAtlas : IDisposable
     private static long _lastPageId;
 
     private readonly IGlyphRasterizer _rasterizer;
-    private readonly Dictionary<GlyphKey, (AtlasGlyph Glyph, int Plot)> _glyphs = [];
+    private readonly Dictionary<GlyphKey, (AtlasGlyph Glyph, int Plot)> _glyphs = new(GlyphKeyComparer.Instance);
     private readonly List<AtlasRegion> _dirty = [];
 
     private readonly Pages _gray;
