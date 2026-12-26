@@ -66,17 +66,22 @@ public sealed class WakeTicker : IDisposable
 // Wake does nothing, instead of hanging (PR #926's review); and Win32MessageLoop.Wake, whose message to a window a modal loop
 // (a resize drag, DoDragDrop) does not drop as it may drop a thread message. A watchdog made off the UI thread has no thread to
 // post to and uses Wake alone. Restart counts the timeout again from the call, for a test whose limit starts at a point the OS sets
-// (a file dialog's first folder).
+// (a file dialog's first folder); such a test gives the time before that point a limit of its own.
 public sealed class LoopWatchdog : IDisposable
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
     private readonly ManualResetEventSlim _finished = new();
     private readonly Thread _thread;
     private volatile bool _expired;
-    private long _deadline = Environment.TickCount64 + (long)Timeout.TotalMilliseconds;
+    private long _deadline;
 
     public LoopWatchdog()
+        : this(Timeout) { }
+
+    // Expires after the first limit, or 5 s after the last Restart.
+    public LoopWatchdog(TimeSpan first)
     {
+        _deadline = Environment.TickCount64 + (long)first.TotalMilliseconds;
         uint uiThread = UiThread.CheckAccess() ? GetCurrentThreadId() : 0;
         _thread = new Thread(() =>
         {
