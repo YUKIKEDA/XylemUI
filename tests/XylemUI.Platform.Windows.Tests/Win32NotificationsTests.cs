@@ -15,7 +15,8 @@ public sealed class Win32NotificationsTests(UiThreadFixture ui)
     /// - A CI runner; an app ID of its own, whose keys the test deletes at the end.
     ///
     /// Steps:
-    /// - Show a notification with a tag; read the keys; show it again; remove the registration; read the keys.
+    /// - Show a notification with a tag; read the keys; show it again; remove the registration; read the keys. The time of each
+    ///   show goes to the run's summary page, and is not judged.
     ///
     /// Expected:
     /// - Not elevated: both shows return true; the app's key and the command of the current executable are there after them, and
@@ -35,9 +36,16 @@ public sealed class Win32NotificationsTests(UiThreadFixture ui)
             var notification = new AppNotification("XylemUI test", "A notification of a test") { Tag = "test" };
             try
             {
+                long start = TimeProvider.System.GetTimestamp();
                 bool[] shown = [notifications.Show(appId, "XylemUI tests", notification)];
+                TimeSpan first = TimeProvider.System.GetElapsedTime(start);
                 (bool, string?) written = (NotificationRegistration.User.HasAppKey(appId), NotificationRegistration.User.ReadCommand(appId));
+                start = TimeProvider.System.GetTimestamp();
                 shown = [.. shown, notifications.Show(appId, "XylemUI tests", notification)];
+                TimeSpan second = TimeProvider.System.GetElapsedTime(start);
+                Summary(
+                    $"ShowNotification on the runner: first {first.TotalMilliseconds:F1} ms (with the registration), second {second.TotalMilliseconds:F1} ms; elevated: {Win32Notifications.IsElevated()}."
+                );
                 notifications.RemoveRegistration(appId);
 
                 bool elevated = Win32Notifications.IsElevated();
@@ -51,4 +59,13 @@ public sealed class Win32NotificationsTests(UiThreadFixture ui)
                 _ = NotificationRegistration.User.Remove(appId);
             }
         });
+
+    // The run's summary page, where the times of the first show are read (PR #2059's measurements): the test does not judge them.
+    private static void Summary(string line)
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY") is { Length: > 0 } path)
+        {
+            File.AppendAllText(path, $"- {line}{Environment.NewLine}");
+        }
+    }
 }

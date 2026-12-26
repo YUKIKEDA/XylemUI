@@ -42,4 +42,17 @@ public sealed record AppNotification(string Title, string Body)
 /// <param name="LaunchedByNotification">
 /// Whether the press started the app: true for the first press of a process that the OS started for it, false for every other.
 /// </param>
-public readonly record struct NotificationActivation(string Arguments, bool LaunchedByNotification);
+public readonly record struct NotificationActivation(string Arguments, bool LaunchedByNotification)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "NotificationActivation";
+        }
+
+        var text = RecordText.Begin("NotificationActivation");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
