@@ -64,6 +64,12 @@ internal interface IPlatformWindow : IDisposable
     bool IsMaximized { get; }
 
     /// <summary>
+    /// Gets what shows the file dialogs this window owns (design §6.0.3, "ファイルのダイアログ"); the window core puts its queue in
+    /// front of it.
+    /// </summary>
+    IFileDialogHost FileDialogs { get; }
+
+    /// <summary>
     /// Gets where the window is and how it is shown (design §6.0.1, "窓の位置と状態"): the corner and the client size it has or
     /// returns to, also in the full screen, and its state. After the window is destroyed, it is the last one. When the user or the
     /// OS changes it, the host calls <see cref="WindowCore.PlacementChanged"/> once.

@@ -64,6 +64,7 @@ internal static class TextFormat
                 + " x "
                 + result.GetProperty("height").GetRawText()
                 + ")",
+            "frames" => FramesFormat.Of(result),
             _ => result.GetRawText(),
         };
 
@@ -139,8 +140,12 @@ internal static class TextFormat
     private static string Number(JsonElement value) =>
         value.ValueKind == JsonValueKind.Number ? value.GetDouble().ToString("0.##", CultureInfo.InvariantCulture) : "?";
 
-    // A line of the output is one node, whatever its text holds.
-    private static string OneLine(string value) =>
+    /// <summary>
+    /// Returns a text of the app with its line breaks written out: a line of the output is one node, whatever its text holds.
+    /// </summary>
+    /// <param name="value">The text.</param>
+    /// <returns>The text on one line.</returns>
+    public static string OneLine(string value) =>
         value
             .Replace("\r", "\\r", StringComparison.Ordinal)
             .Replace("\n", "\\n", StringComparison.Ordinal)

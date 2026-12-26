@@ -89,7 +89,7 @@ internal sealed class Cli(AppFinder finder, TextWriter output, TextWriter errors
     private async Task<string> AskAsync(CommandLine line, AppCommand command, CancellationToken cancellation)
     {
         await using AppConnection connection = await finder.ConnectAsync(line.App ?? app, cancellation);
-        var result = AppResult.Of(await connection.AskAsync(command.Name, line.WriteFields, cancellation));
+        var result = AppResult.Of(await connection.AskAsync(command.Name, line.WriteFields, cancellation, line.Seconds));
         JsonElement json = result.Png is { } png ? result.WithFile(Save(png, line.Out)) : result.Json;
         return line.IsJson ? Json.Text(json.WriteTo) : TextFormat.Of(command.Name, json);
     }
