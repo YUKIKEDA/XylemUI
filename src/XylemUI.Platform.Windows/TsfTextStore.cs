@@ -188,6 +188,7 @@ internal unsafe struct TsfTextStore
     [UnmanagedCallersOnly]
     private static int RequestLock(TsfTextStore* self, uint flags, int* session)
     {
+        bool timed = UiWork.Begin(WorkKind.Text);
         try
         {
             return Document(self) is { } document ? document.RequestLock(flags, session) : E.E_UNEXPECTED;
@@ -195,6 +196,13 @@ internal unsafe struct TsfTextStore
         catch (Exception exception)
         {
             return Fail(exception);
+        }
+        finally
+        {
+            if (timed)
+            {
+                UiWork.End();
+            }
         }
     }
 
@@ -240,6 +248,7 @@ internal unsafe struct TsfTextStore
     [UnmanagedCallersOnly]
     private static int SetSelection(TsfTextStore* self, uint count, TS_SELECTION_ACP* selection)
     {
+        bool timed = UiWork.Begin(WorkKind.Text);
         try
         {
             return Document(self) is { } document ? document.SetSelection(count, selection) : E.E_UNEXPECTED;
@@ -247,6 +256,13 @@ internal unsafe struct TsfTextStore
         catch (Exception exception)
         {
             return Fail(exception);
+        }
+        finally
+        {
+            if (timed)
+            {
+                UiWork.End();
+            }
         }
     }
 
@@ -279,6 +295,7 @@ internal unsafe struct TsfTextStore
     [UnmanagedCallersOnly]
     private static int SetText(TsfTextStore* self, uint flags, int start, int end, char* text, uint length, TS_TEXTCHANGE* change)
     {
+        bool timed = UiWork.Begin(WorkKind.Text);
         try
         {
             return Document(self) is { } document ? document.SetText(start, end, text, length, change) : E.E_UNEXPECTED;
@@ -286,6 +303,13 @@ internal unsafe struct TsfTextStore
         catch (Exception exception)
         {
             return Fail(exception);
+        }
+        finally
+        {
+            if (timed)
+            {
+                UiWork.End();
+            }
         }
     }
 
@@ -313,6 +337,7 @@ internal unsafe struct TsfTextStore
     [UnmanagedCallersOnly]
     private static int InsertTextAtSelection(TsfTextStore* self, uint flags, char* text, uint length, int* start, int* end, TS_TEXTCHANGE* change)
     {
+        bool timed = UiWork.Begin(WorkKind.Text);
         try
         {
             return Document(self) is { } document ? document.InsertTextAtSelection(flags, text, length, start, end, change) : E.E_UNEXPECTED;
@@ -320,6 +345,13 @@ internal unsafe struct TsfTextStore
         catch (Exception exception)
         {
             return Fail(exception);
+        }
+        finally
+        {
+            if (timed)
+            {
+                UiWork.End();
+            }
         }
     }
 
@@ -477,6 +509,7 @@ internal unsafe struct TsfTextStore
             return E.E_INVALIDARG;
         }
 
+        bool timed = UiWork.Begin(WorkKind.Text);
         try
         {
             *accept = Document(FromComposition(face))?.StartComposition(view) == true;
@@ -485,6 +518,13 @@ internal unsafe struct TsfTextStore
         catch (Exception exception)
         {
             return Fail(exception);
+        }
+        finally
+        {
+            if (timed)
+            {
+                UiWork.End();
+            }
         }
     }
 
@@ -495,6 +535,7 @@ internal unsafe struct TsfTextStore
     [UnmanagedCallersOnly]
     private static int OnEndComposition(void* face, ITfCompositionView* view)
     {
+        bool timed = UiWork.Begin(WorkKind.Text);
         try
         {
             Document(FromComposition(face))?.EndComposition();
@@ -503,6 +544,13 @@ internal unsafe struct TsfTextStore
         catch (Exception exception)
         {
             return Fail(exception);
+        }
+        finally
+        {
+            if (timed)
+            {
+                UiWork.End();
+            }
         }
     }
 
@@ -593,6 +641,7 @@ internal unsafe struct TsfEditSink
     [UnmanagedCallersOnly]
     private static int OnEndEdit(TsfEditSink* self, ITfContext* context, uint readOnly, void* record)
     {
+        bool timed = UiWork.Begin(WorkKind.Text);
         try
         {
             if (NativeHandleTable.TryResolve(self->_documentId, out TsfDocument? document))
@@ -606,6 +655,13 @@ internal unsafe struct TsfEditSink
         {
             ErrorReporting.Report(exception, ExceptionSource.Window);
             return unchecked((int)0x80004005);
+        }
+        finally
+        {
+            if (timed)
+            {
+                UiWork.End();
+            }
         }
     }
 }

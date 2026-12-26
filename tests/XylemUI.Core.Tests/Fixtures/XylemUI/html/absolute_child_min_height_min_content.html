@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    An absolutely positioned box keeps a minimum of min-content above its height
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: block; width: 200px;">
+  <div style="display: block; height: 100px;">
+    <div style="position: absolute; display: block; width: 20px; height: 10px; min-height: min-content;">
+      <div style="height: 30px;"></div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

@@ -403,6 +403,73 @@ public sealed class HoverCardTests
     }
 
     /// <summary>
+    /// The focus that comes back to the anchor with the window opens no card, whether a press or the keyboard moved it there before;
+    /// a card the pointer opens then closes as the pointer leaves after a press, and stays after the keyboard's focus.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focusable box, then a focusable anchor with a card with the default delays.
+    ///
+    /// Steps:
+    /// - Click the anchor, move the pointer away, and press the left Alt key, as Alt+Tab does; make the window not active, then
+    ///   active; pump 1,000 ms; count the cards. Move the pointer onto the anchor; pump 1,000 ms; count; move it away; pump 1,000 ms;
+    ///   count.
+    /// - Focus the box, press Tab, and before the delay ends make the window not active, then active; the same pumps, moves, and
+    ///   counts.
+    ///
+    /// Expected:
+    /// - 0, 1, 0 after the press; 0, 1, 1 after Tab, as the keyboard's focus is on the anchor.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoverCard_WindowReturn_OpensNoCard()
+    {
+        Element first = default;
+        Element anchor = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(
+                first = Box().Width(100).Height(30).Focusable(),
+                anchor = Box().Width(100).Height(30).Focusable().HoverCard(() => Box().Width(80).Height(40))
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Click(anchor);
+        app.Pointer.Move(700, 500);
+        _ = app.Keyboard.Press(Key.LeftAlt);
+        List<int> pressed = ReturnAndHover();
+        _ = app.Focus(first);
+        app.Pump(1_000 * Ms);
+        _ = app.Keyboard.Press(Key.Tab);
+        List<int> tabbed = ReturnAndHover();
+        app.SetActive(false);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal([0, 1, 0], pressed);
+        Assert.Equal([0, 1, 1], tabbed);
+
+        List<int> ReturnAndHover()
+        {
+            app.SetActive(false);
+            app.SetActive(true);
+            var seen = new List<int>();
+            Count();
+            app.Pointer.Move(150, 15);
+            Count();
+            app.Pointer.Move(700, 500);
+            Count();
+            return seen;
+
+            void Count()
+            {
+                app.Pump(1_000 * Ms);
+                app.Pump(1_000 * Ms);
+                seen.Add(app.Popups.Count);
+            }
+        }
+    }
+
+    /// <summary>
     /// A press on the anchor while the card waits to open stops the wait, and the focus the press moves to the anchor does not
     /// start another (design §13.1, "Hover card", "Press and focus").
     /// </summary>

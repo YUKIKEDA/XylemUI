@@ -36,9 +36,22 @@ internal static partial class LayoutEngine
         OptionalSize min = MinSize(in style, parent);
         OptionalSize max = MaxSize(in style, parent);
         OptionalSize clampedStyleSize = input.SizingMode == SizingMode.InherentSize ? StyleSize(in style, parent).Clamp(min, max) : OptionalSize.None;
-        OptionalSize known = input.KnownDimensions.Or(MinMaxDefinite(min, max).Or(clampedStyleSize).AtLeast(inset));
+        OptionalSize given = input.KnownDimensions;
+        OptionalSize fixedByLimits = MinMaxDefinite(min, max);
 
-        if (!commit && !wantsBaseline)
+        // A content-height run (SizingMode.ContentHeight) gives a row its line's cross size and a column none: a column's
+        // items keep their hypothetical sizes. The height is the content's, neither the known one nor one of the limits.
+        bool contentHeight = input.SizingMode == SizingMode.ContentHeight;
+        if (contentHeight)
+        {
+            bool isRow = props.Direction is FlexDirection.Row or FlexDirection.RowReverse;
+            given = isRow ? given : given with { Height = float.NaN };
+            fixedByLimits = fixedByLimits with { Height = float.NaN };
+        }
+
+        OptionalSize known = given.Or(fixedByLimits.Or(clampedStyleSize).AtLeast(inset));
+
+        if (!commit && !wantsBaseline && !contentHeight)
         {
             if (known.IsComplete)
             {
@@ -56,6 +69,7 @@ internal static partial class LayoutEngine
         bool heightIsDefinite = input.KnownHeightIsDefinite || float.IsNaN(input.KnownDimensions.Height);
 
         FlexConstants constants = FlexConstantsOf(in style, props, known, widthIsDefinite, heightIsDefinite, input, min, max);
+        constants.ContentHeight = contentHeight;
         constants.ContainerStyleVersion = tree.Nodes.GetRef(tree.Nodes.GetRef(firstChild).Parent).Versions.LayoutStyle;
         int count = 0;
         for (NodeHandle c = firstChild; !c.IsNone; c = tree.Nodes.GetRef(c).NextSibling)
@@ -183,6 +197,16 @@ internal static partial class LayoutEngine
                 ),
                 insetCross - constants.GutterCross
             );
+
+            // A content-height run's height is the content's: its lines as their items fill them (SizingMode.ContentHeight).
+            if (contentHeight && row)
+            {
+                outerCross = Math.Max(
+                    ContentCross(items, lines) + GapSum(constants.GapCross, lines.Length) + insetCross,
+                    insetCross - constants.GutterCross
+                );
+            }
+
             float innerCross = Math.Max(outerCross - insetCross, 0);
             Size containerSize = row ? new Size(constants.ContainerMain, outerCross) : new Size(outerCross, constants.ContainerMain);
             if (!commit)
@@ -370,7 +394,8 @@ internal static partial class LayoutEngine
     }
 
     // The minimum and the maximum an item's sizing keywords give it (row L3): stretch takes the container's content box less
-    // the item's margins, and a content keyword counts in a height only on a column's main axis (Chrome). A stretched item's
+    // the item's margins, and a content keyword in a height is the content's height, measured with no height of the item on a
+    // column's main axis, where the item's height is the flexed one (Chrome, Issue #1820). A stretched item's
     // maximum is the resolved one, before the aspect ratio (as StretchMaxCross is for a fixed maximum).
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void ResolveFlexKeywordLimits(UiTree tree, ref FlexItem item, in FlexConstants constants, float percentMain)
@@ -383,7 +408,18 @@ internal static partial class LayoutEngine
         OptionalSize min = item.Min;
         OptionalSize max = item.Max;
         var unratioed = limits with { AspectRatio = float.NaN };
-        ResolveKeywordLimits(tree, item.Node, unratioed, item.Size, constants.NodeInnerSize, stretch, contentHeights: !row, ref min, ref max);
+        ResolveKeywordLimits(
+            tree,
+            item.Node,
+            unratioed,
+            item.Size,
+            constants.NodeInnerSize,
+            stretch,
+            heightIsFlexMain: !row,
+            heightStretched: row && item.IsStretched(row),
+            ref min,
+            ref max
+        );
         if ((row ? limits.MaxHeight : limits.MaxWidth).IsSizingKeyword)
         {
             item.StretchMaxCross = max.Cross(row);
@@ -632,7 +668,7 @@ internal static partial class LayoutEngine
         bool row = constants.Row;
         float maxMain = constants.Max.Main(row);
         bool knownMain = !float.IsNaN(constants.NodeOuterSize.Main(row));
-        bool contentSize = constants.KnownMainIsContentSize;
+        bool contentSize = constants.KnownMainIsContentSize || (constants.ContentHeight && !row);
         if (!constants.Wrap || (contentSize && float.IsNaN(maxMain)))
         {
             lines[0] = new FlexLine { Start = 0, Count = items.Length };
@@ -708,6 +744,26 @@ internal static partial class LayoutEngine
         }
 
         return count == 0 ? EmptyLine(lines) : count;
+    }
+
+    // The height of a content-height run's lines (SizingMode.ContentHeight): each line's largest outer cross size of an item, as
+    // laid out in the line. An item stretched to a line the container's height gave counts that height, and a fixed one its own,
+    // also past the line (Chrome, Issue #1820).
+    private static float ContentCross(Span<FlexItem> items, Span<FlexLine> lines)
+    {
+        float total = 0;
+        foreach (ref FlexLine line in lines)
+        {
+            float largest = 0;
+            foreach (ref FlexItem item in items.Slice(line.Start, line.Count))
+            {
+                largest = Math.Max(largest, item.OuterTargetCross);
+            }
+
+            total += largest;
+        }
+
+        return total;
     }
 
     private static int EmptyLine(Span<FlexLine> lines)
@@ -811,7 +867,13 @@ internal static partial class LayoutEngine
             }
         }
 
-        outerMain = Math.Max(Maybe.Clamp(outerMain, constants.Min.Main(row), constants.Max.Main(row)), insetMain - constants.GutterMain);
+        // A content-height run's height is the content's, unclamped (SizingMode.ContentHeight).
+        if (!constants.ContentHeight || row)
+        {
+            outerMain = Maybe.Clamp(outerMain, constants.Min.Main(row), constants.Max.Main(row));
+        }
+
+        outerMain = Math.Max(outerMain, insetMain - constants.GutterMain);
         constants.ContainerMain = outerMain;
         constants.InnerContainerMain = Math.Max(outerMain - insetMain, 0);
     }
@@ -1638,6 +1700,10 @@ internal static partial class LayoutEngine
         // The known main size came from the container's own content (LayoutInput.KnownHeightIsContentSize): it does not bound
         // the lines.
         public bool KnownMainIsContentSize;
+
+        // The run measures the content's height (SizingMode.ContentHeight): a column breaks its lines at its maximum height or
+        // not at all, and neither axis's height is clamped.
+        public bool ContentHeight;
         public bool HasDefiniteMainSize;
         public bool HasDefiniteCrossSize;
         public bool CrossAvailableSpaceIsDefinite;

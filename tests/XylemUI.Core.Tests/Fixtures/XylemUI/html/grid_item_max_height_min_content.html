@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A grid item stretched to its row keeps a maximum of min-content
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: block; width: 200px;">
+  <div style="display: grid; width: 100px; grid-template-rows: 50px;">
+    <div style="max-height: min-content;">
+      <div style="width: 5px; height: 30px;"></div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

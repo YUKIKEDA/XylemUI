@@ -12,30 +12,28 @@ namespace XylemUI.Testing;
 /// <remarks>
 /// Every member runs on the UI thread of <see cref="HeadlessSession"/>: in a test's body that
 /// <see cref="HeadlessSession.Run(Func{Task})"/> or <c>[UiFact]</c> runs. Text is measured with the test font
-/// (<see cref="TestFontProvider"/>).
+/// (<see cref="TestFontProvider"/>). The members that act on a window or read its tree are those of the window
+/// <see cref="StartAsync"/> opened; other windows have the same members (<see cref="HeadlessWindow"/>). After that window closed,
+/// they throw <see cref="InvalidOperationException"/>.
 /// </remarks>
-public sealed class HeadlessApp : IAsyncDisposable
+public sealed class HeadlessApp : IAppHost, IAsyncDisposable
 {
     // What the apps give for the keys' characters, made once so that each app sets the same function.
     private static readonly Func<Key, Rune> UsKeys = static key => UsKeyboard.UnnamedCharOf(key);
 
-    private readonly HeadlessOptions _options;
     private readonly IFontProvider _fonts;
-    private readonly TextContext _text;
-
-    // The atlas's one rasterizer, which the atlas leaves to the app that made it (GlyphAtlas.Dispose).
-    private readonly IGlyphRasterizer _rasterizer;
-    private readonly GlyphAtlas _atlas;
-    private readonly HeadlessScheduler _scheduler = new();
-    private readonly HeadlessPlatform _platform = new();
-    private readonly HeadlessTarget _target;
-    private readonly HeadlessRenderer? _renderer;
     private readonly UiDispatcher _dispatcher;
-    private readonly HeadlessSettings _settings;
-    private readonly WindowCore _core;
     private readonly AppCore _app;
-    private readonly HeadlessWindow _window;
     private readonly bool _trackerWasEnabled;
+
+    // Every window opened, whose renderers go with the app; those that are open, in the order they opened; and the open ones in the
+    // order they were last active.
+    private readonly List<HeadlessWindow> _made = [];
+    private readonly List<HeadlessWindow> _windows = [];
+    private readonly List<HeadlessWindow> _activated = [];
+
+    // The window StartAsync opened.
+    private readonly HeadlessWindow _main = null!;
 
     // The source of the keys' characters the app replaced (design §7, "名前の無いキー"); Free puts it back.
     private readonly Func<Key, Rune>? _keysBefore;
@@ -45,62 +43,16 @@ public sealed class HeadlessApp : IAsyncDisposable
 
     private HeadlessApp(Func<Element> root, HeadlessOptions options)
     {
-        _options = options;
+        Options = options;
         _dispatcher = HeadlessSession.Dispatcher;
         _fonts = options.Fonts?.Invoke() ?? new TestFontProvider();
-        _text = new TextContext(_fonts);
-        _settings = new HeadlessSettings(options);
-        _renderer = options.Renderer?.Invoke();
-        bool connected = false;
+        Text = new TextContext(_fonts);
+        Settings = new HeadlessSettings(options);
+        Keymap = options.Keymap ?? new Keymap();
 
-        // A renderer that fails to size, or a part made after it that throws, does not leave its device behind (PR #469's review).
-        try
-        {
-            _renderer?.Resize((int)MathF.Ceiling(options.Width * options.Scale), (int)MathF.Ceiling(options.Height * options.Scale));
-            _target = new HeadlessTarget(_renderer?.Target);
-            _rasterizer = _renderer?.CreateRasterizer() ?? new HeadlessGlyphs();
-            _atlas = new GlyphAtlas(_rasterizer);
-            _core = new WindowCore(_text, _settings, Clipboard, Launcher, options.SupportedLocales, options.ResolveLocale);
-            Tree.AnimatesImages = options.ImageAnimation;
-            Tree.WatchesMidnight = options.TodayTimer;
-            Tree.Keymap = options.Keymap ?? new Keymap();
-            Ime = new HeadlessIme(this);
-
-            // The headless parts as the window tier (design §6.0, "Headless"): from it the core gives the tree the input method, and
-            // takes that the window shows and is active from the start. The core gives the tree the options' settings in Connect.
-            _window = new HeadlessWindow(_target, _scheduler, _platform, Ime, options);
-
-            // The core owns the window and the atlas from Connect on, also when Connect throws (design §6.0).
-            connected = true;
-            _core.Connect(_window, _atlas, Color.FromRgb(0xFFFFFF), Time);
-            _window.MaximizedChanged = _core.SetMaximized;
-            _window.Attach();
-            Pointer = new HeadlessPointer(this);
-            Keyboard = new HeadlessKeyboard(this);
-        }
-        catch
-        {
-            // From Connect on, the core disposes the atlas; before, the atlas is still the app's.
-            if (connected)
-            {
-                _core!.Dispose();
-            }
-            else
-            {
-                _atlas?.Dispose();
-            }
-
-            // After the atlas that draws with it, before the renderer that made it.
-            (_rasterizer as IDisposable)?.Dispose();
-            _renderer?.Dispose();
-            _text.Dispose();
-            (_fonts as IDisposable)?.Dispose();
-            throw;
-        }
-
-        // The app's root scope, which the window's belongs to (design §6.0.1, "Scope の持ち主とアプリの根"); it goes with the app, so
-        // it is no leak of the window either.
-        _app = new AppCore("HeadlessApp");
+        // The app's root scope, which the windows' belong to (design §6.0.1, "Scope の持ち主とアプリの根"); it goes with the app, so
+        // it is no leak of a window either.
+        _app = new AppCore("HeadlessApp", this, options.QuitMode);
 
         // Scopes made before the app are not its leaks (AssertNoLeakedScopes). The tracker keeps the scopes it recorded after it is
         // turned off, such as those of an app that was never disposed, so they are read with the tracker on or off (PR #1078).
@@ -117,11 +69,15 @@ public sealed class HeadlessApp : IAsyncDisposable
         // app held. A root function that throws, or returns a node it may not, is reported and shows the error node instead.
         try
         {
-            // The size is the options' logical size, given as it is: no rounding. The wrapper is the options' alone: the one an app's
-            // assembly set for its desktop windows (WindowRoot) stays in the test process and is not read (design §13.2).
-            var size = new Size(options.Width, options.Height);
-            _core.Mount(root, options.RootWrapper, options.SystemAppearance, "HeadlessApp.StartAsync", size, options.Scale);
-            _window.RootMounted();
+            var window = new WindowOptions(Width: options.Width, Height: options.Height)
+            {
+                SupportedLocales = options.SupportedLocales,
+                ResolveLocale = options.ResolveLocale,
+                TitleBar = options.TitleBar,
+                Backdrop = options.Backdrop,
+            };
+            _app.Start(() => _ = _app.OpenWindow(root, window));
+            _main = _made[0];
         }
         catch
         {
@@ -135,20 +91,16 @@ public sealed class HeadlessApp : IAsyncDisposable
     /// </summary>
     public TestTime Time { get; } = new();
 
-    /// <summary>
-    /// Gets the mouse of the window.
-    /// </summary>
-    public HeadlessPointer Pointer { get; }
+    /// <inheritdoc cref="HeadlessWindow.Pointer"/>
+    public HeadlessPointer Pointer => _main.Pointer;
 
-    /// <summary>
-    /// Gets the keyboard of the window.
-    /// </summary>
-    public HeadlessKeyboard Keyboard { get; }
+    /// <inheritdoc cref="HeadlessWindow.Keyboard"/>
+    public HeadlessKeyboard Keyboard => _main.Keyboard;
 
     /// <summary>
     /// Gets the keymap the app's keys are looked up in: <see cref="HeadlessOptions.Keymap"/>, or the app's own empty one.
     /// </summary>
-    public Keymap Keymap => Tree.Keymap;
+    public Keymap Keymap { get; }
 
     /// <summary>
     /// Gets the clipboard the app's text fields copy to and paste from: one in memory, empty at the start (design §4.9, "The
@@ -163,113 +115,284 @@ public sealed class HeadlessApp : IAsyncDisposable
     public HeadlessLauncher Launcher { get; } = new();
 
     /// <summary>
-    /// Gets the OS's input method of the window, which sends the focused field the calls an input method sends (design §12.4, "IME").
+    /// Gets the file dialogs the windows provide at their roots under <see cref="XylemUI.FileDialogs.Current"/>: they record the
+    /// dialogs the app opens, which the test answers (design §6.0.3, "ヘッドレス").
     /// </summary>
-    public HeadlessIme Ime { get; }
+    public HeadlessFileDialogs FileDialogs { get; } = new();
 
-    /// <summary>
-    /// Gets the roots of the popups open over the window, back to front (design §7.3, §12.4): the ones leaving with a motion
-    /// included. The nodes in a popup are found with <see cref="Find"/> too.
-    /// </summary>
+    /// <inheritdoc cref="HeadlessWindow.Ime"/>
+    public HeadlessIme Ime => _main.Ime;
+
+    /// <inheritdoc cref="HeadlessWindow.Popups"/>
     [UiThreadOnly]
-    public IReadOnlyList<Element> Popups
-    {
-        get
-        {
-            VerifyRunning();
-            IReadOnlyList<PopupHandle> open = Tree.Popups.Opened;
-            var roots = new Element[open.Count];
-            for (int i = 0; i < roots.Length; i++)
-            {
-                roots[i] = new Element(Tree, open[i].Root);
-            }
-
-            return roots;
-        }
-    }
+    public IReadOnlyList<Element> Popups => _main.Popups;
 
     /// <summary>
     /// Gets the number of frames that presented: a frame that changed nothing presents nothing (design §2.11).
     /// </summary>
-    public int PresentCount => _target.Presents;
+    public int PresentCount => _main.PresentCount;
 
     /// <summary>
     /// Gets the cursor the input set last over the pointer.
     /// </summary>
-    public CursorKind Cursor => _platform.Cursor;
+    public CursorKind Cursor => _main.Cursor;
 
     /// <summary>
     /// Gets the color the root wrapper told the host to paint behind the tree last (<see cref="WindowSurface.SetBackdrop"/>, design
     /// §13.2, "根の箱"); <see langword="null"/> before it told any.
     /// </summary>
-    public Color? Backdrop => _core.Surface.Backdrop;
+    public Color? Backdrop => _main.Backdrop;
 
     /// <summary>
     /// Gets whether the root wrapper told the host last that the title bar is dark (<see cref="WindowSurface.SetDarkTitleBar"/>,
     /// design §13.2, "題名の棒"); <see langword="null"/> before it told any. It is what the window core gave the headless window,
     /// as it gives a desktop window's title bar.
     /// </summary>
-    public bool? DarkTitleBar => _window.DarkTitleBar;
+    public bool? DarkTitleBar => _main.DarkTitleBar;
 
     /// <summary>
     /// Gets a value indicating whether the window is maximized: <see cref="SetMaximized"/> and
     /// <see cref="WindowControls.ToggleMaximize"/> change it. It is not maximized at the start.
     /// </summary>
-    public bool IsMaximized => _window.IsMaximized;
+    public bool IsMaximized => _main.IsMaximized;
 
     /// <summary>
     /// Gets the number of times the window was asked to minimize (<see cref="WindowControls.Minimize"/>, design §6.0.2,
     /// "ヘッドレス"). A headless window does not minimize.
     /// </summary>
-    public int MinimizeRequests => _window.MinimizeRequests;
+    public int MinimizeRequests => _main.MinimizeRequests;
 
     /// <summary>
     /// Gets the number of times the window was asked to maximize or restore (<see cref="WindowControls.ToggleMaximize"/>); each
     /// request changes <see cref="IsMaximized"/>.
     /// </summary>
-    public int ToggleMaximizeRequests => _window.ToggleMaximizeRequests;
+    public int ToggleMaximizeRequests => _main.ToggleMaximizeRequests;
 
     /// <summary>
     /// Gets the number of times the window was asked to close (<see cref="WindowControls.Close"/>). A headless window closes when the
     /// app is disposed.
     /// </summary>
-    public int CloseRequests => _window.CloseRequests;
+    public int CloseRequests => _main.CloseRequests;
 
     /// <summary>
-    /// Gets the tree.
+    /// Gets the windows that are open, in the order they opened: the one of <see cref="StartAsync"/> first, until it closes.
     /// </summary>
-    internal UiTree Tree => _core.Tree;
+    public IReadOnlyList<HeadlessWindow> Windows => _windows;
+
+    /// <summary>
+    /// Gets the code the app ended with, which <c>XylemApp.Run</c> would return; <see langword="null"/> while it runs. An app ends when
+    /// its last window closed (<see cref="HeadlessOptions.QuitMode"/>), or with <c>XylemApp.Quit</c>.
+    /// </summary>
+    public int? ExitCode => _app.ExitCode;
+
+    /// <summary>
+    /// Gets the text the window that kept the session open gave at the last <see cref="EndSession"/>
+    /// (<see cref="WindowClosingEventArgs.ShutdownBlockReason"/>), which Windows would show; <see langword="null"/> when none gave one,
+    /// or when the session ended.
+    /// </summary>
+    public string? ShutdownBlockReason { get; private set; }
+
+    /// <summary>
+    /// Ends the user's session, as Windows does at a sign-out or a shutdown (design §6.0.3, "OS の終了"): asks every window, in the
+    /// order they opened, with <see cref="WindowCloseReason.OSShutdown"/>. When none stays open, closes them in the reverse of that
+    /// order without asking again, and the app ends with the exit code 0. When one stays open, closes none and keeps the text of
+    /// the first window that gave one in <see cref="ShutdownBlockReason"/>.
+    /// </summary>
+    /// <returns><see langword="true"/> when the session ended, also when the app had ended or had no window; <see langword="false"/>
+    /// when a window kept it open.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    /// <exception cref="ObjectDisposedException">The app was disposed.</exception>
+    /// <exception cref="AggregateException">One or more cleanups or handlers of <see cref="WindowHandle.Closed"/> threw; the app
+    /// ends.</exception>
+    [UiThreadOnly]
+    public bool EndSession()
+    {
+        VerifyRunning();
+        ShutdownBlockReason = null;
+        if (!_app.QueryEndSession(out _, out string? reason))
+        {
+            ShutdownBlockReason = reason;
+            return false;
+        }
+
+        _app.EndSession();
+        _ = DrainQueue();
+        return true;
+    }
+
+    /// <summary>
+    /// Opens another window, as the app's code does with <c>XylemApp.OpenWindow</c>, at the scale and with the root wrapper of the
+    /// app's <see cref="HeadlessOptions"/>, and makes it the active one.
+    /// </summary>
+    /// <param name="root">The root function: makes the window's content with <see cref="Elements"/> and returns it.</param>
+    /// <param name="options">The window; <see langword="null"/> for the defaults of <see cref="WindowOptions"/>.</param>
+    /// <returns>The window.</returns>
+    /// <exception cref="ArgumentException">The options are none a window can have.</exception>
+    /// <exception cref="InvalidOperationException">The app has ended, or the calling thread is not the UI thread.</exception>
+    /// <exception cref="ObjectDisposedException">The app was disposed.</exception>
+    [UiThreadOnly]
+    public HeadlessWindow OpenWindow(Func<Element> root, WindowOptions? options = null)
+    {
+        VerifyRunning();
+        WindowHandle handle = _app.OpenWindow(root, options);
+        _ = DrainQueue();
+        return _made.Find(window => window.Core == handle.Core)!;
+    }
+
+    /// <summary>
+    /// Gets the app's options.
+    /// </summary>
+    internal HeadlessOptions Options { get; }
+
+    /// <summary>
+    /// Gets the text tools of the app's windows.
+    /// </summary>
+    internal TextContext Text { get; }
+
+    /// <summary>
+    /// Gets the OS's settings of the app.
+    /// </summary>
+    internal HeadlessSettings Settings { get; }
+
+    /// <inheritdoc/>
+    WindowCore IAppHost.OpenWindow(Func<Element> root, WindowOptions? options)
+    {
+        options ??= new WindowOptions();
+        options.Verify(nameof(options));
+        bool first = _made.Count == 0;
+        var window = new HeadlessWindow(this, options, active: first);
+        _made.Add(window);
+        if (first)
+        {
+            _activated.Add(window);
+        }
+
+        try
+        {
+            window.Mount(root, first ? "HeadlessApp.StartAsync" : "HeadlessApp.OpenWindow", options);
+        }
+        catch
+        {
+            _made.Remove(window);
+            _activated.Remove(window);
+            window.Core.Dispose();
+            window.FreeRenderer();
+            throw;
+        }
+
+        if (!window.Core.IsClosed)
+        {
+            _windows.Add(window);
+        }
+
+        return window.Core;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Nothing: a headless app has no loop (<see cref="ExitCode"/>).
+    /// </remarks>
+    void IAppHost.Quit(int exitCode) { }
+
+    /// <inheritdoc/>
+    void IAppHost.Post(Action callback) => Post(callback);
+
+    /// <summary>
+    /// Queues work on the UI thread, outside a batch as a message of the OS's loop runs.
+    /// </summary>
+    /// <param name="action">The work.</param>
+    internal void Post(Action action) => _dispatcher.PostCallback(static state => ((Action)state!)(), action, batched: false);
+
+    /// <summary>
+    /// Takes a window that closes out of the open ones.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    internal void RemoveWindow(HeadlessWindow window) => _windows.Remove(window);
+
+    /// <summary>
+    /// Activates a window as the OS does: the one that was active becomes inactive first. A window that goes away while it is active
+    /// leaves the activation to the open window that had it last.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    /// <param name="active">Whether the window is active; <see langword="false"/> leaves no window active.</param>
+    internal void SetActiveWindow(HeadlessWindow window, bool active)
+    {
+        HeadlessWindow? before = _activated.Find(other => other.IsActive && other != window);
+        if (active)
+        {
+            _activated.Remove(window);
+            _activated.Add(window);
+            before?.TellActive(false);
+        }
+
+        window.TellActive(active);
+    }
+
+    /// <summary>
+    /// Gives the activation of a window that was minimized to the window that had it last, or to none.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    internal void ActivateNext(HeadlessWindow window)
+    {
+        if (!window.IsActive)
+        {
+            return;
+        }
+
+        HeadlessWindow? next = _activated.FindLast(other => other != window && other.Placement.State != WindowState.Minimized);
+        if (next is null)
+        {
+            window.TellActive(false);
+        }
+        else
+        {
+            SetActiveWindow(next, active: true);
+        }
+    }
+
+    /// <summary>
+    /// Takes the notice that the OS's window of a window is gone.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    internal void WindowGone(HeadlessWindow window)
+    {
+        _activated.Remove(window);
+        if (window.IsActive && !_disposed && _activated.Count > 0)
+        {
+            SetActiveWindow(_activated[^1], active: true);
+        }
+    }
 
     /// <summary>
     /// Gets the window's core, for the tests of the developer tools, which join a window by it (design §12.6).
     /// </summary>
-    internal WindowCore Core => _core;
+    internal WindowCore Core => _main.Core;
+
+    /// <inheritdoc cref="HeadlessWindow.Tree"/>
+    internal UiTree Tree => _main.Tree;
 
     /// <summary>
-    /// Gets the frames.
+    /// Gets the app's font provider, which a test of a change of the OS's fonts raises the change on: the test provider, unless
+    /// <see cref="HeadlessOptions.Fonts"/> gave another.
     /// </summary>
-    internal WindowFrames Frames => _core.Frames;
+    /// <exception cref="InvalidOperationException">The options gave a provider of their own.</exception>
+    internal TestFontProvider Fonts =>
+        _fonts as TestFontProvider ?? throw new InvalidOperationException("The app's fonts are the ones HeadlessOptions.Fonts gave.");
 
-    /// <summary>
-    /// Gets a value indicating whether a frame is asked for and not run yet (a part that says it runs no frame while it waits is
-    /// tested with it).
-    /// </summary>
-    internal bool FramePending => _scheduler.Pending;
+    /// <inheritdoc cref="HeadlessWindow.Frames"/>
+    internal WindowFrames Frames => _main.Frames;
 
-    /// <summary>
-    /// Gets the input.
-    /// </summary>
-    internal WindowInput Input => _core.Input;
+    /// <inheritdoc cref="HeadlessWindow.FramePending"/>
+    internal bool FramePending => _main.FramePending;
 
-    /// <summary>
-    /// Gets what the window asks of the platform: the capture, the cursor, and the drags handed to the OS.
-    /// </summary>
-    internal HeadlessPlatform Platform => _platform;
+    /// <inheritdoc cref="HeadlessWindow.Input"/>
+    internal WindowInput Input => _main.Input;
 
-    /// <summary>
-    /// Gets the node the root function's node is appended to.
-    /// </summary>
-    internal NodeHandle RootNode => _core.RootNode;
+    /// <inheritdoc cref="HeadlessWindow.Platform"/>
+    internal HeadlessPlatform Platform => _main.Platform;
+
+    /// <inheritdoc cref="HeadlessWindow.RootNode"/>
+    internal NodeHandle RootNode => _main.RootNode;
 
     /// <summary>
     /// Starts an app: runs its root function, lays the tree out, and runs the first frame.
@@ -311,6 +434,7 @@ public sealed class HeadlessApp : IAsyncDisposable
         }
 
         WindowLocale.VerifySupported(options.SupportedLocales, nameof(options));
+        AppCore.Verify(options.QuitMode, nameof(options));
         _ = WindowAppearance.Check(options.SystemAppearance, nameof(options));
 
         _ = HeadlessSession.Dispatcher;
@@ -322,126 +446,24 @@ public sealed class HeadlessApp : IAsyncDisposable
         return Task.FromResult(new HeadlessApp(root, options));
     }
 
-    /// <summary>
-    /// Finds the one node whose test ID is <paramref name="key"/>, or, when no node has that ID, the one text leaf whose text is
-    /// <paramref name="key"/> (design §12.5, "The keys").
-    /// </summary>
-    /// <param name="key">The test ID or the text.</param>
-    /// <returns>The node.</returns>
-    /// <exception cref="InvalidOperationException">No node, or more than one node, matches.</exception>
+    /// <inheritdoc cref="HeadlessWindow.Find"/>
     [UiThreadOnly]
-    public Element Find(string key)
-    {
-        IReadOnlyList<Element> found = FindAll(key);
-        return found.Count switch
-        {
-            1 => found[0],
-            0 => throw new InvalidOperationException($"No node has the test ID or the text \"{key}\"."),
-            _ => throw new InvalidOperationException(
-                string.Create(CultureInfo.InvariantCulture, $"{found.Count} nodes have the test ID or the text \"{key}\"; Find wants one.")
-            ),
-        };
-    }
+    public Element Find(string key) => _main.Find(key);
 
-    /// <summary>
-    /// Finds the nodes whose test ID is <paramref name="key"/>, or, when no node has that ID, the text leaves whose text is
-    /// <paramref name="key"/>, in preorder, the order of the a11y tree (design §12.5): the window's tree first, then each open popup's,
-    /// back to front.
-    /// </summary>
-    /// <param name="key">The test ID or the text.</param>
-    /// <returns>The nodes; empty when none matches.</returns>
+    /// <inheritdoc cref="HeadlessWindow.FindAll"/>
     [UiThreadOnly]
-    public IReadOnlyList<Element> FindAll(string key)
-    {
-        ArgumentNullException.ThrowIfNull(key);
-        VerifyRunning();
-        return TreeSearch.FindAll(Tree, _core.RootNode, key);
-    }
+    public IReadOnlyList<Element> FindAll(string key) => _main.FindAll(key);
 
-    /// <summary>
-    /// Finds the nodes of the accessibility tree that have a role, and a name when one is given, in the tree's preorder (design
-    /// §12.5): the window's tree first, then each open popup's, back to front. What a modal popup hides is left out. The accessibility tree is made at the first call, as
-    /// when assistive technology first asks for it, and brought up to date with the frame drawn last.
-    /// </summary>
-    /// <param name="role">The role.</param>
-    /// <param name="name">The name, or <see langword="null"/> for any.</param>
-    /// <returns>The nodes; empty when none matches.</returns>
+    /// <inheritdoc cref="HeadlessWindow.FindByRole"/>
     [UiThreadOnly]
-    public IReadOnlyList<Element> FindByRole(SemanticsRole role, string? name = null)
-    {
-        VerifyRunning();
-        _ = AccessibilityTree();
-        return TreeSearch.FindByRole(Tree, role, name);
-    }
+    public IReadOnlyList<Element> FindByRole(SemanticsRole role, string? name = null) => _main.FindByRole(role, name);
 
-    /// <summary>
-    /// Returns what assistive technology reads of a node (design §12.5): its role, name, value, and states, its box in the window, its
-    /// live setting, orientation, level, place and count (each from 1), the nodes its relations name that are in the tree, its table's
-    /// numbers (from 1), sort, shortcut, and access key, and the scrolling it offers.
-    /// </summary>
-    /// <param name="element">The node.</param>
-    /// <returns>What the accessibility tree holds of it.</returns>
-    /// <exception cref="InvalidOperationException">The node is not in the accessibility tree: it has no role, is in a hidden
-    /// subtree, or is hidden by a modal popup in front of it.</exception>
+    /// <inheritdoc cref="HeadlessWindow.AccessibilityOf"/>
     [UiThreadOnly]
-    public AccessibilityNodeInfo AccessibilityOf(Element element)
-    {
-        VerifyRunning();
-        AccessibilityTree accessibility = AccessibilityTree();
-        if (accessibility.Find(element.Node) is not { } node || accessibility.IsHidden(node))
-        {
-            throw new InvalidOperationException(
-                "The node is not in the accessibility tree: it has no role, is in a hidden subtree, or is hidden by a modal popup in front of it."
-            );
-        }
-
-        System.Numerics.Vector2 origin = new(node.Bounds.X, node.Bounds.Y);
-        for (AccessibilityNode? parent = node.Parent; parent is not null; parent = parent.Parent)
-        {
-            origin += new System.Numerics.Vector2(parent.Bounds.X, parent.Bounds.Y) + parent.ChildOffset;
-        }
-
-        AccessibilityStates states = node.States;
-        return new AccessibilityNodeInfo(
-            node.Role,
-            node.Name,
-            node.Description,
-            node.Value,
-            OwnStates(states),
-            (states & AccessibilityStates.Disabled) != 0,
-            (states & AccessibilityStates.Focused) != 0,
-            (states & AccessibilityStates.Focusable) != 0,
-            (states & AccessibilityStates.Expandable) != 0 ? (states & AccessibilityStates.Expanded) != 0 : null,
-            node.Range,
-            new Rect(origin.X, origin.Y, node.Bounds.Width, node.Bounds.Height),
-            node.Children.Count + node.OutlineCount,
-            LiveOf(node),
-            node.Orientation,
-            node.Level + 1,
-            node.PositionInSet + 1,
-            Math.Max(node.SizeOfSet, 0),
-            node.Current,
-            node.Popup,
-            ElementsOf(accessibility, node.LabelledBy),
-            ElementsOf(accessibility, node.DescribedBy),
-            ElementsOf(accessibility, node.Controls),
-            ElementOf(accessibility, node.ErrorMessage),
-            ElementOf(accessibility, node.ActiveDescendant),
-            node.RowIndex + 1,
-            node.ColumnIndex + 1,
-            node.RowCount,
-            node.ColumnCount,
-            node.RowSpan,
-            node.ColumnSpan,
-            node.SortDirection,
-            node.KeyboardShortcut,
-            node.AccessKey,
-            ScrollActionsOf(states)
-        );
-    }
+    public AccessibilityNodeInfo AccessibilityOf(Element element) => _main.AccessibilityOf(element);
 
     /// <summary>
-    /// Gets or sets what makes the bridge of an app's accessibility tree when <see cref="AccessibilityTree"/> starts it and it has none:
+    /// Gets or sets what makes the bridge of a window's accessibility tree when <see cref="AccessibilityTree"/> starts it and it has none:
     /// the repository's tests check each update there. <see langword="null"/>, no bridge, in an app's tests.
     /// </summary>
     internal static Func<AccessibilityTree, IAccessibilityBridge>? MakeBridge { get; set; }
@@ -450,74 +472,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     /// Gets the accessibility tree, made and brought up to date with the frame drawn last.
     /// </summary>
     /// <returns>The tree.</returns>
-    internal AccessibilityTree AccessibilityTree()
-    {
-        AccessibilityTree accessibility = Tree.Accessibility;
-        bool made = !accessibility.IsActive;
-        accessibility.Start();
-        if (made && accessibility.Bridge is null)
-        {
-            accessibility.Bridge = MakeBridge?.Invoke(accessibility);
-        }
-
-        accessibility.Update();
-        return accessibility;
-    }
-
-    private static AccessibilityScrollActions ScrollActionsOf(AccessibilityStates states) =>
-        ((states & AccessibilityStates.ScrollsUp) != 0 ? AccessibilityScrollActions.Up : AccessibilityScrollActions.None)
-        | ((states & AccessibilityStates.ScrollsDown) != 0 ? AccessibilityScrollActions.Down : AccessibilityScrollActions.None)
-        | ((states & AccessibilityStates.ScrollsLeft) != 0 ? AccessibilityScrollActions.Left : AccessibilityScrollActions.None)
-        | ((states & AccessibilityStates.ScrollsRight) != 0 ? AccessibilityScrollActions.Right : AccessibilityScrollActions.None)
-        | ((states & AccessibilityStates.SetsScrollOffset) != 0 ? AccessibilityScrollActions.SetOffset : AccessibilityScrollActions.None);
-
-    private static SemanticsStates OwnStates(AccessibilityStates states) =>
-        ((states & AccessibilityStates.Checked) != 0 ? SemanticsStates.Checked : SemanticsStates.None)
-        | ((states & AccessibilityStates.Mixed) != 0 ? SemanticsStates.Mixed : SemanticsStates.None)
-        | ((states & AccessibilityStates.Selected) != 0 ? SemanticsStates.Selected : SemanticsStates.None)
-        | ((states & AccessibilityStates.ReadOnly) != 0 ? SemanticsStates.ReadOnly : SemanticsStates.None)
-        | ((states & AccessibilityStates.Required) != 0 ? SemanticsStates.Required : SemanticsStates.None)
-        | ((states & AccessibilityStates.Invalid) != 0 ? SemanticsStates.Invalid : SemanticsStates.None)
-        | ((states & AccessibilityStates.Multiselectable) != 0 ? SemanticsStates.Multiselectable : SemanticsStates.None)
-        | ((states & AccessibilityStates.Busy) != 0 ? SemanticsStates.Busy : SemanticsStates.None)
-        | ((states & AccessibilityStates.Modal) != 0 ? SemanticsStates.Modal : SemanticsStates.None)
-        | ((states & AccessibilityStates.Checkable) != 0 ? SemanticsStates.Checkable : SemanticsStates.None)
-        | ((states & AccessibilityStates.Selectable) != 0 ? SemanticsStates.Selectable : SemanticsStates.None);
-
-    // The setting that reads out a change of the node's name, with Inherit taken from the nodes above: Off when none gives one.
-    private static SemanticsLive LiveOf(AccessibilityNode node)
-    {
-        for (AccessibilityNode? at = node; at is not null; at = at.Parent)
-        {
-            if (at.Live != SemanticsLive.Inherit)
-            {
-                return at.Live;
-            }
-        }
-
-        return SemanticsLive.Off;
-    }
-
-    private List<Element> ElementsOf(AccessibilityTree accessibility, List<AccessibilityNodeId>? ids)
-    {
-        var elements = new List<Element>();
-        if (ids is not null)
-        {
-            foreach (AccessibilityNodeId id in ids)
-            {
-                if (ElementOf(accessibility, id) is { IsNone: false } element)
-                {
-                    elements.Add(element);
-                }
-            }
-        }
-
-        return elements;
-    }
-
-    // The element of a node of the tree; none for no node, and for a node a draw function added, which has no element of its own.
-    private Element ElementOf(AccessibilityTree accessibility, AccessibilityNodeId id) =>
-        id.Value != 0 && accessibility.Find(id) is { ChildKey: null } node && !accessibility.IsHidden(node) ? new Element(Tree, node.Node) : default;
+    internal AccessibilityTree AccessibilityTree() => _main.AccessibilityTree();
 
     /// <summary>
     /// Writes the frame drawn last to a PNG file (design §12.3): what an agent looks at to judge the UI.
@@ -529,7 +484,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     public async Task SaveScreenshotAsync(string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        Color[] pixels = Capture(out int width, out int height);
+        Color[] pixels = _main.Capture(out int width, out int height);
         string? folder = Path.GetDirectoryName(Path.GetFullPath(path));
         if (folder is not null)
         {
@@ -552,23 +507,13 @@ public sealed class HeadlessApp : IAsyncDisposable
     [UiThreadOnly]
     public Task MatchesGoldenAsync(string name, GoldenTolerance? tolerance = null)
     {
-        Color[] pixels = Capture(out int width, out int height);
+        Color[] pixels = _main.Capture(out int width, out int height);
         return Goldens.MatchAsync(name, pixels, width, height, tolerance ?? GoldenTolerance.Default);
     }
 
-    /// <summary>
-    /// Moves the focus to a node, as <see cref="ElementExtensions.Focus"/> does, then runs the work that queued.
-    /// </summary>
-    /// <param name="element">The node.</param>
-    /// <returns><see langword="true"/> when the node took the focus; <see langword="false"/> when it cannot take it.</returns>
+    /// <inheritdoc cref="HeadlessWindow.Focus"/>
     [UiThreadOnly]
-    public bool Focus(Element element)
-    {
-        VerifyRunning();
-        bool focused = element.Focus();
-        _ = DrainQueue();
-        return focused;
-    }
+    public bool Focus(Element element) => _main.Focus(element);
 
     /// <summary>
     /// Changes the languages the app sees as the OS's, as a change of the OS's settings does while a desktop window is open
@@ -586,7 +531,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(tags);
         VerifyRunning();
-        _settings.SetUiLanguages(tags);
+        Settings.SetUiLanguages(tags);
         _ = DrainQueue();
     }
 
@@ -603,7 +548,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     public void SetUse24HourFormat(bool use24HourFormat)
     {
         VerifyRunning();
-        _settings.SetUse24HourFormat(use24HourFormat);
+        Settings.SetUse24HourFormat(use24HourFormat);
         _ = DrainQueue();
     }
 
@@ -620,7 +565,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     public void SetSystemAppearance(SystemAppearance value)
     {
         VerifyRunning();
-        _settings.SetAppearance(value);
+        Settings.SetAppearance(value);
         _ = DrainQueue();
     }
 
@@ -635,7 +580,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     internal void SetKeyboardRepeat(KeyboardRepeat value)
     {
         VerifyRunning();
-        _settings.SetKeyboardRepeat(value);
+        Settings.SetKeyboardRepeat(value);
         _ = DrainQueue();
     }
 
@@ -650,7 +595,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     internal void SetMessageDuration(TimeSpan value)
     {
         VerifyRunning();
-        _settings.SetMessageDuration(value);
+        Settings.SetMessageDuration(value);
         _ = DrainQueue();
     }
 
@@ -665,7 +610,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     internal void SetAutoHideScrollBars(bool value)
     {
         VerifyRunning();
-        _settings.SetAutoHideScrollBars(value);
+        Settings.SetAutoHideScrollBars(value);
         _ = DrainQueue();
     }
 
@@ -680,22 +625,18 @@ public sealed class HeadlessApp : IAsyncDisposable
     internal void SetPasswordRevealDisabled(bool value)
     {
         VerifyRunning();
-        _settings.SetPasswordRevealDisabled(value);
+        Settings.SetPasswordRevealDisabled(value);
         _ = DrainQueue();
     }
 
     /// <summary>
-    /// Makes the window active or inactive, as the OS does when another window takes the keyboard (design §7, "Keys and the
-    /// focus"): the input takes it, and <see cref="WindowControls.IsActive"/> changes when it differs; it is active from the start.
+    /// Makes the window of <see cref="StartAsync"/> active or inactive (<see cref="HeadlessWindow.SetActive"/>).
     /// </summary>
     /// <param name="active">Whether the window is active.</param>
+    /// <exception cref="InvalidOperationException">The window closed, or the calling thread is not the UI thread.</exception>
+    /// <exception cref="ObjectDisposedException">The app was disposed.</exception>
     [UiThreadOnly]
-    public void SetActive(bool active)
-    {
-        VerifyRunning();
-        _core.SetActive(active);
-        _ = DrainQueue();
-    }
+    public void SetActive(bool active) => _main.SetActive(active);
 
     /// <summary>
     /// Returns what the OS's hit test of a desktop window whose tree draws its title bar answers at a point of the window (design
@@ -710,17 +651,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     /// (<see cref="HeadlessOptions.TitleBar"/>), whose host reads no mark (design §6.0.2, "OS のタイトルバーの窓").</returns>
     /// <exception cref="InvalidOperationException">The app is not running.</exception>
     [UiThreadOnly]
-    public WindowControlArea? WindowControlAt(float x, float y)
-    {
-        VerifyRunning();
-        if (_options.TitleBar != TitleBarKind.Custom)
-        {
-            return null;
-        }
-
-        float scale = _options.Scale;
-        return _core.HitTestWindowControl((int)MathF.Floor(x * scale), (int)MathF.Floor(y * scale));
-    }
+    public WindowControlArea? WindowControlAt(float x, float y) => _main.WindowControlAt(x, y);
 
     /// <summary>
     /// Maximizes the window or restores it, as the OS does (design §6.0.2, "ヘッドレス"): <see cref="WindowControls.IsMaximized"/>
@@ -729,12 +660,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     /// <param name="maximized">Whether the window is maximized.</param>
     /// <exception cref="InvalidOperationException">The app is not running.</exception>
     [UiThreadOnly]
-    public void SetMaximized(bool maximized)
-    {
-        VerifyRunning();
-        _window.SetMaximized(maximized);
-        _ = DrainQueue();
-    }
+    public void SetMaximized(bool maximized) => _main.SetMaximized(maximized);
 
     /// <summary>
     /// Gives the window a new size, as the OS does when the user drags its edge: the window lays out again at the next frame, and
@@ -744,30 +670,11 @@ public sealed class HeadlessApp : IAsyncDisposable
     /// <param name="height">The height, in logical pixels.</param>
     /// <exception cref="InvalidOperationException">The app is not running.</exception>
     [UiThreadOnly]
-    internal void Resize(float width, float height)
-    {
-        VerifyRunning();
-        float scale = _options.Scale;
-        _renderer?.Resize((int)MathF.Ceiling(width * scale), (int)MathF.Ceiling(height * scale));
-        _core.Resize(new Size(width, height), scale);
-        _ = DrainQueue();
-    }
+    internal void Resize(float width, float height) => _main.Resize(width, height);
 
-    /// <summary>
-    /// Hides the window or shows it again, as the OS does when a window is hidden or minimized and when it is back (design §2.11,
-    /// "Frames of hidden and minimized windows"); it shows from the start. A hidden window runs no frame: its transitions do not
-    /// advance and <see cref="PumpAndSettle"/> settles, and the first frame after it shows again advances them to that time.
-    /// </summary>
-    /// <param name="visible"><see langword="false"/> to hide or minimize the window; <see langword="true"/> to bring it
-    /// back.</param>
-    /// <exception cref="InvalidOperationException">The app is not running.</exception>
+    /// <inheritdoc cref="HeadlessWindow.SetVisible"/>
     [UiThreadOnly]
-    public void SetVisible(bool visible)
-    {
-        VerifyRunning();
-        Frames.SetVisible(visible);
-        _ = DrainQueue();
-    }
+    public void SetVisible(bool visible) => _main.SetVisible(visible);
 
     /// <summary>
     /// Runs frames and timers on the virtual clock until nothing is left to run (design §12.2). Each iteration runs the UI queue;
@@ -785,14 +692,14 @@ public sealed class HeadlessApp : IAsyncDisposable
         while (true)
         {
             bool queued = DrainQueue();
-            bool frame = _scheduler.Pending;
+            bool frame = AnyFramePending();
             TimeSpan? timer = Time.UntilNextTimer();
             if (!queued && !frame && timer is null)
             {
                 return iterations;
             }
 
-            if (iterations == _options.MaxIterations)
+            if (iterations == Options.MaxIterations)
             {
                 throw new InvalidOperationException(
                     string.Create(
@@ -805,8 +712,8 @@ public sealed class HeadlessApp : IAsyncDisposable
             iterations++;
             if (frame)
             {
-                Time.Advance(_options.FrameInterval);
-                _scheduler.Run();
+                Time.Advance(Options.FrameInterval);
+                RunPendingFrames();
             }
             else if (timer is { } until)
             {
@@ -826,9 +733,9 @@ public sealed class HeadlessApp : IAsyncDisposable
         VerifyRunning();
         Time.Advance(duration);
         _ = DrainQueue();
-        if (_scheduler.Pending)
+        if (AnyFramePending())
         {
-            _scheduler.Run();
+            RunPendingFrames();
             _ = DrainQueue();
         }
     }
@@ -843,7 +750,11 @@ public sealed class HeadlessApp : IAsyncDisposable
     public void AssertNoLeakedScopes()
     {
         VerifyRunning();
-        _core.DisposeRoot();
+        foreach (HeadlessWindow window in _made)
+        {
+            window.Core.DisposeRoot();
+        }
+
         _ = PumpAndSettle();
         var leaked = new List<TrackedScope>();
         ScopeTracker.ForEachActiveScope(scope =>
@@ -893,12 +804,12 @@ public sealed class HeadlessApp : IAsyncDisposable
 
     /// <summary>
     /// Closes the window and frees what the app holds. A report the test did not take (<see cref="TakeExceptions"/>), and a frame
-    /// or a timer that is still due, fail the test (design §12.2, "The check at the end"): a timer left running moves another
-    /// test's clock.
+    /// or a timer that is still due, and a file dialog the test did not answer, fail the test (design §12.2, "The check at the end";
+    /// §6.0.3, "ヘッドレス"): a timer left running moves another test's clock.
     /// </summary>
     /// <returns>A task that has completed.</returns>
     /// <exception cref="AggregateException">Reports were left; what the app held is freed first.</exception>
-    /// <exception cref="InvalidOperationException">A frame or a timer was left; what the app held is freed first.</exception>
+    /// <exception cref="InvalidOperationException">A frame, a timer, or a file dialog was left; what the app held is freed first.</exception>
     [UiThreadOnly]
     public ValueTask DisposeAsync()
     {
@@ -907,8 +818,9 @@ public sealed class HeadlessApp : IAsyncDisposable
             return ValueTask.CompletedTask;
         }
 
-        bool frame = _scheduler.Pending;
+        bool frame = AnyFramePending();
         int timers = Time.PendingTimers;
+        int dialogs = FileDialogs.Requests.Count;
         Free();
 
         // What the framework reported in the test, work on the UI thread that no test awaited included: the test sees it here.
@@ -921,6 +833,13 @@ public sealed class HeadlessApp : IAsyncDisposable
                     CultureInfo.InvariantCulture,
                     $"The app ended with {(frame ? "a frame" : "no frame")} and {timers} timers still due; call PumpAndSettle first."
                 )
+            );
+        }
+
+        if (dialogs > 0)
+        {
+            throw new InvalidOperationException(
+                "The app ended with a file dialog open; answer it with HeadlessFileDialogRequest.Choose or Cancel first."
             );
         }
 
@@ -947,37 +866,15 @@ public sealed class HeadlessApp : IAsyncDisposable
     /// </summary>
     /// <param name="element">The node.</param>
     /// <returns>The point.</returns>
-    internal (int X, int Y) CenterOf(Element element)
-    {
-        VerifyRunning();
-        UiTree tree = element.TreeOrThrow();
-        if (!ReferenceEquals(tree, Tree))
-        {
-            throw new ArgumentException("The node is not in this app's tree.", nameof(element));
-        }
-
-        return TreeSearch.CenterOf(tree, element.Node, _options.Scale);
-    }
+    internal (int X, int Y) CenterOf(Element element) => _main.CenterOf(element);
 
     /// <summary>
-    /// Reads back the frame drawn last.
+    /// Reads back the frame the window of <see cref="StartAsync"/> drew last (<see cref="HeadlessWindow"/>).
     /// </summary>
-    /// <param name="width">Its width, in physical pixels.</param>
-    /// <param name="height">Its height.</param>
-    /// <returns>Its colors.</returns>
-    /// <exception cref="InvalidOperationException">The app has no renderer.</exception>
-    internal Color[] Capture(out int width, out int height)
-    {
-        VerifyRunning();
-        if (_renderer is null)
-        {
-            throw new InvalidOperationException(
-                "The app draws no pixels: give HeadlessOptions.Renderer a renderer, such as XylemUI.Testing.D3D11's WARP renderer."
-            );
-        }
-
-        return _renderer.Capture(out width, out height);
-    }
+    /// <param name="width">The width of the frame.</param>
+    /// <param name="height">The height of the frame.</param>
+    /// <returns>The colors, row by row.</returns>
+    internal Color[] Capture(out int width, out int height) => _main.Capture(out width, out height);
 
     /// <summary>
     /// Throws when the app is disposed, or when the caller is not on the UI thread.
@@ -997,33 +894,52 @@ public sealed class HeadlessApp : IAsyncDisposable
             _ => "a timer",
         };
 
+    private bool AnyFramePending()
+    {
+        foreach (HeadlessWindow window in _windows)
+        {
+            if (window.FramePending)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // One frame of each window that asked for one, in the order the windows opened. A frame may open and close windows.
+    private void RunPendingFrames()
+    {
+        for (int i = 0; i < _windows.Count; i++)
+        {
+            _windows[i].RunPendingFrame();
+        }
+    }
+
     // Frees what the app holds and gives the tracker back the state it had; the app is disposed after it.
     private void Free()
     {
         _disposed = true;
 
-        // The app's root scope goes before the window core, as after a desktop app's loop. The core cancels the frame, disposes the root, then the window and the atlas; the atlas's rasterizer, and the renderer
-        // behind the target and that made the rasterizer, go after.
-        // What the app set on the thread goes back, and what it made is disposed, even when a cleanup of the root throws, so that
+        // The app disposes its root scope, then the windows still open, as after a desktop app's loop; each core cancels its frame and
+        // disposes its root, the window, and the atlas. The atlases' rasterizers, and the renderers behind the targets and that made
+        // the rasterizers, go after.
+        // What the app set on the thread goes back, and what it made is disposed, even when a cleanup of a root throws, so that
         // the next app on the thread reads neither this one's source of the keys' characters nor its scope tracker.
         try
         {
-            try
-            {
-                _app.Dispose();
-            }
-            finally
-            {
-                _core.Dispose();
-            }
+            _app.Dispose();
         }
         finally
         {
             _ = KeyCharacters.Use(_keysBefore);
             ScopeTracker.IsEnabled = _trackerWasEnabled;
-            (_rasterizer as IDisposable)?.Dispose();
-            _renderer?.Dispose();
-            _text.Dispose();
+            foreach (HeadlessWindow window in _made)
+            {
+                window.FreeRenderer();
+            }
+
+            Text.Dispose();
             (_fonts as IDisposable)?.Dispose();
         }
     }

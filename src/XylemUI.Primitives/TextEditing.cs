@@ -7,7 +7,8 @@ namespace XylemUI.Primitives;
 /// The text a field shows, the text being composed included, which the app reads and the field writes (design §4.7, "The signal with
 /// the text being composed"): the app makes one, gives it to one field (<see cref="TextFieldOptions.Editing"/>), and reads
 /// <see cref="Value"/>, as Flutter's <c>TextEditingController</c> holds its <c>composing</c> range. The field's own text signal still
-/// takes committed text only. A candidate list filters by it (design §13.1, "The candidate list"). It also holds the field's atomic
+/// takes committed text only. A field that is disposed (hidden by a <c>Show</c>) gives it back: it keeps the text last shown and the
+/// atomic ranges, and the next field that takes it goes on with them; at one time it belongs to one field. A candidate list filters by it (design §13.1, "The candidate list"). It also holds the field's atomic
 /// ranges (design §13.1, "文字の入力の組", "不可分の範囲の API").
 /// </summary>
 public sealed class TextEditing
@@ -16,6 +17,9 @@ public sealed class TextEditing
     private readonly List<AtomicRange> _ranges = [];
     private readonly ReadOnlyCollection<AtomicRange> _rangeView;
     private readonly Signal<IReadOnlyList<AtomicRange>> _rangeSignal;
+
+    // The tree whose field holds it, for a hot reload's rebuild (HotReloadKeys.TreeNumber).
+    private int _heldIn;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TextEditing"/> class, on the UI thread (design §2.12).
@@ -32,13 +36,15 @@ public sealed class TextEditing
     /// Gets the field's atomic ranges, in order of their starts, none overlapping: the field moves them at each edit, takes away the
     /// ones an edit overlaps, takes all away when the app writes the field's text, and brings them back with undo (design §13.1,
     /// "不可分の範囲の API"). The signal holds one list, which the field changes in place and then tells its readers of: a reader that
-    /// keeps the ranges past the next edit copies them.
+    /// keeps the ranges past the next edit copies them. While no field has this the ranges stay as they were; the next field keeps them
+    /// when its text is <see cref="Value"/>'s, and takes them all away when it is not, as for a write of the app.
     /// </summary>
     public IReadOnlySignal<IReadOnlyList<AtomicRange>> AtomicRanges => _rangeSignal;
 
     /// <summary>
     /// Gets the text the field shows and the range of the text being composed in it, which the field writes after each edit and each
-    /// change of the composition; <c>("", null)</c> before the field is made.
+    /// change of the composition; <c>("", null)</c> before the field is made. After the field is disposed it keeps the text last shown,
+    /// with no composition, and does not follow the field's text signal until another field takes this.
     /// </summary>
     public IReadOnlySignal<TextEditingValue> Value => _value;
 
@@ -49,12 +55,12 @@ public sealed class TextEditing
 
     /// <summary>
     /// Gets the field's text signal, for a part that writes the field's text as the app does (a candidate list's
-    /// <see cref="CandidateListOptions{T}.TextOf"/>); <see langword="null"/> before the field is made.
+    /// <see cref="CandidateListOptions{T}.TextOf"/>); <see langword="null"/> while no field has this.
     /// </summary>
     internal Signal<string>? Text { get; private set; }
 
     /// <summary>
-    /// Gets the field's node; none before the field is made.
+    /// Gets the field's node; none while no field has this.
     /// </summary>
     internal Handle<UiNode> Field { get; private set; }
 
@@ -116,7 +122,7 @@ public sealed class TextEditing
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="text"/> is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="range"/> is not inside the field's text.</exception>
-    /// <exception cref="InvalidOperationException">No field took this yet, or the calling thread is not the UI thread.</exception>
+    /// <exception cref="InvalidOperationException">No field has this now, or the calling thread is not the UI thread.</exception>
     [UiThreadOnly]
     public void InsertAtomic(TextSelection range, string text, object? tag)
     {
@@ -124,7 +130,7 @@ public sealed class TextEditing
         UiThread.VerifyAccess();
         if (Inserter is not { } insert)
         {
-            throw new InvalidOperationException("An atomic range is inserted into a text field after the field took this TextEditing.");
+            throw new InvalidOperationException("An atomic range is inserted while a text field has this TextEditing.");
         }
 
         insert(range, text, string.Empty, tag);
@@ -136,20 +142,50 @@ public sealed class TextEditing
     internal void RangesChanged() => _rangeSignal.Set(_rangeView);
 
     /// <summary>
-    /// Binds the field that writes this, once.
+    /// Binds the field that writes this, until <see cref="Unbind"/>. The value takes the field's text, and the atomic ranges a field
+    /// before it left stay when that is the text they were in.
     /// </summary>
     /// <param name="field">The field's node.</param>
     /// <param name="text">The field's text signal.</param>
-    /// <exception cref="InvalidOperationException">Another field took it already.</exception>
+    /// <exception cref="InvalidOperationException">Another field took it already: a field of the same tree, or of the tree before when
+    /// no hot reload's rebuild runs (design §2.13, "窓の外でアプリが持つ物").</exception>
     internal void Bind(Handle<UiNode> field, Signal<string> text)
     {
-        if (Text is not null)
+        if (Text is not null && !HotReloadKeys.TakesOver(_heldIn))
         {
             throw new InvalidOperationException("A TextEditing is given to one text field only; make one for each field.");
         }
 
         Text = text;
         Field = field;
+        _heldIn = HotReloadKeys.TreeNumber;
+        string shown = text.Peek();
+        if (_ranges.Count > 0 && _value.Peek().Text != shown)
+        {
+            _ranges.Clear();
+            RangesChanged();
+        }
+
+        Selection = TextSelection.Collapsed(shown.Length);
+        Write(shown, null);
+    }
+
+    /// <summary>
+    /// Takes this from the field that has it, when the field is disposed.
+    /// </summary>
+    /// <param name="field">The field's node.</param>
+    internal void Unbind(Handle<UiNode> field)
+    {
+        if (Field != field)
+        {
+            return;
+        }
+
+        Text = null;
+        Field = default;
+        Inserter = null;
+        ForgetUndo = null;
+        Write(_value.Peek().Text, null);
     }
 
     /// <summary>

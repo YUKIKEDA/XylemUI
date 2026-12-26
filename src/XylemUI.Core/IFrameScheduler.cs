@@ -37,4 +37,10 @@ public interface IFrameScheduler
     /// The default does nothing: a scheduler whose clock does not count presents (a timer, a test's) needs nothing of it.
     /// </remarks>
     void FramePresented() { }
+
+    /// <summary>
+    /// Gets the time between two refreshes of the screen the frames are shown on, which the developer tools compare a frame's time
+    /// with; <see langword="null"/>, the default, when the scheduler does not know it.
+    /// </summary>
+    TimeSpan? RefreshInterval => null;
 }

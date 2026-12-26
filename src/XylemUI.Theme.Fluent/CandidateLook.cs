@@ -159,6 +159,30 @@ internal sealed class CandidateLook
     }
 
     /// <summary>
+    /// Makes the row that shows in place of the candidates, "No results found" or the loading row (design §13.1, "文字の入力の組", "2 つの
+    /// 行の見た目"): an option that cannot be chosen, of the candidates' shape, in colorNeutralForeground3.
+    /// </summary>
+    /// <param name="theme">The theme.</param>
+    /// <param name="text">The row's text.</param>
+    /// <returns>The row.</returns>
+    internal static Element Status(IReadOnlySignal<FluentTheme> theme, Element text)
+    {
+        // O's option that cannot be chosen (O lines 26 to 28 and 63 to 64): the shape of the others, with neither the hover nor the
+        // pressed background, and no hand. Its text is a notice to read rather than a candidate to pass, so it takes the secondary
+        // text's colorNeutralForeground3 (6.19:1 against colorNeutralBackground1 in light, 6.48:1 in dark; WindowText in high
+        // contrast, as the candidates' text) for O's colorNeutralForegroundDisabled (1.88:1 and 2.18:1).
+        Element option = Elements.Row(text).AlignItems(AlignItems.Center);
+        Element row = RowOf(option);
+        _ = Effect.Create(() =>
+        {
+            FluentTheme t = theme.Get();
+            DressOption(t, row, option, enabled: false);
+            _ = option.Foreground(t.Colors.ColorNeutralForeground3);
+        });
+        return row;
+    }
+
+    /// <summary>
     /// Makes a row around its content.
     /// </summary>
     /// <param name="content">The content.</param>
