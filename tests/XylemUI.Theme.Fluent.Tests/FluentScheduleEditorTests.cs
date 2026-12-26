@@ -232,7 +232,7 @@ public sealed class FluentScheduleEditorTests
     /// - Press the end's hour and Enter; type 8 and press Enter; press Save.
     ///
     /// Expected:
-    /// - The editor is open each time. After 8, "Invalid range." shows, and after Save the focus is in the fields of the times.
+    /// - The editor is open each time. After 8, "The end is before the start." shows, and after Save the focus is in the fields of the times.
     /// - No change.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -245,11 +245,11 @@ public sealed class FluentScheduleEditorTests
         scene.PressSegment("Hour", 1);
         scene.Press(Key.Enter);
         Assert.NotNull(scene.Dialog);
-        Assert.Empty(scene.App.FindByRole(SemanticsRole.Text, "Invalid range."));
+        Assert.Empty(scene.App.FindByRole(SemanticsRole.Text, "The end is before the start."));
         scene.PressSegment("Hour", 1);
         scene.Type("8");
         scene.Press(Key.Enter);
-        _ = Assert.Single(scene.App.FindByRole(SemanticsRole.Text, "Invalid range."));
+        _ = Assert.Single(scene.App.FindByRole(SemanticsRole.Text, "The end is before the start."));
         scene.PressButton("Save");
 
         Assert.NotNull(scene.Dialog);

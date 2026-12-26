@@ -857,7 +857,7 @@ public sealed class DateTimeFieldTests
     /// - Type 09 into the end's day and 07 into the start's, press Enter; read the start, the message, and the days seen.
     ///
     /// Expected:
-    /// - The outer group labelled by "Stay" and invalid, the end's group invalid and the start's not; "Invalid range.".
+    /// - The outer group labelled by "Stay" and invalid, the end's group invalid and the start's not; "The end is before the start.".
     /// - 2000-01-07 13:05 and "Taken"; 5 (the first Enter, which reads no range) and then 7 once.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -898,7 +898,7 @@ public sealed class DateTimeFieldTests
         Assert.Equal([parts.Label!.Value], outer.LabelledBy);
         Assert.True(outer.States.HasFlag(SemanticsStates.Invalid));
         Assert.Equal((false, true), sides);
-        Assert.Equal("Invalid range.", range);
+        Assert.Equal("The end is before the start.", range);
         Assert.Equal((new DateTime(2000, 1, 7, 13, 5, 0), "Taken"), (start.Peek(), Message(scene, parts)));
         Assert.Equal([5, 7], seen);
     }
