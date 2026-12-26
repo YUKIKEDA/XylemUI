@@ -137,8 +137,9 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
     internal bool HasTextShadows => _textShadows is not null;
 
     /// <summary>
-    /// Replaces the resolved shadows of the text with those to draw with in this frame, after <see cref="Apply(TimeSpan, ref Paint?, ref Paint?, ref Color?, ref float, ref Matrix3x2?, ref CornerRadii, ref BoxShadow?)"/>, for a node of
-    /// <see cref="HasTextShadows"/>.
+    /// Replaces the resolved shadows of the text with those to draw with in this frame, for a node of <see cref="HasTextShadows"/>.
+    /// The frame calls it after
+    /// <see cref="Apply(TimeSpan, ref Paint?, ref Paint?, ref Color?, ref float, ref Matrix3x2?, ref CornerRadii, ref BoxShadow?)"/>.
     /// </summary>
     /// <param name="now">The time of the frame.</param>
     /// <param name="shadows">The node's shadows, or <see langword="null"/> for those around it.</param>
