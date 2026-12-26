@@ -5455,6 +5455,16 @@ Rejected:
   - 開いた時に今の時刻の少し前を見せる。開く時刻で見える範囲が変わり、朝の予定が隠れることがある
   - 選んだ予定を Alt+矢印で動かす。上流に見つからず、入力の画面から同じ変更ができる
   - タイムラインをこの行で出す。部屋や担当者ごとに行を分ける見せ方で、今の予定の型は部屋や担当者を持たない
+  - 高さの無い場所で、時間の格子を 0 にする（2026-12-26 にオーナーが却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8084160593)）。見出しと終日の段だけが出て、時間が見えない。`samples/Schedule` で実際に起き、NVDA のテストが落ちるまで気付かなかった
+  - 今の時刻の線に縁を付けない（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8083237494)。FullCalendar は縁を付けない）。選んで塗った予定が線と同じ色だと、線が消えて見える
+  - 上の棒を初めは出さない（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8083237083)）。アプリが棒を作るまで、週を移れない
+  - 予定 1 件ごとに Tab で止まる（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085191856)）。FullCalendar（v7.2.0 の `util/dom-event.ts` 98〜100 行目）と Syncfusion（339cdc24 の `views/calendar_view.dart` 5157〜5172 行目）の形である。予定 500 件の週を抜けるまでに 500 回押す。ARIA APG も、組になった部品の中は矢印で動く形を勧める
+  - 矢印で動くだけでは選ばず、Space で選ぶ（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085192272)）。FullCalendar は、フォーカスでは何もせず、Enter か Space で `eventClick` を呼ぶ（`util/dom-event.ts` 101〜106 行目）。Syncfusion は、キーで移った予定を選んだ状態にする（`views/calendar_view.dart` 5216〜5254 行目）。Space で選ぶと、`Selected` につないだ詳細の欄が、今いる予定とずれる
+  - 予定の上の左右の矢印で、前か次の日のマスへ動く（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085192799)）。Syncfusion の形である（`views/calendar_view.dart` 5519〜5525・5569〜5572 行目）。予定から予定へ、矢印だけで日をまたげない
+  - 終日と指定した予定だけを終日の段に描く（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085193261)）。FullCalendar の形である（`timegrid/AllDaySplitter.ts` 22〜31 行目）。何日も続く予定が、格子の縦いっぱいの箱になる。Syncfusion は 24 時間で分ける（`appointment_engine/appointment_helper.dart` 81〜93 行目）
+  - ハイコントラストの選んだ予定を、塗らずに太い枠で示す（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085126917)）。右上の「週」は塗って選択を示すので、1 つの画面で示し方が 2 つになる
+  - 1 マスの初めの値を 60 分にする（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085804002)）。Syncfusion の初めの値である（`settings/time_slot_view_settings.dart` 65 行目）。30 分の予定を、押すだけでは作れない
+  - 短い予定を、実際の長さの高さで描く（同じ日に却下、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085804374)）。Syncfusion の初めの形である。5 分の予定が高さ 4 になり、題名が読めず、押せない
 
 ---
 

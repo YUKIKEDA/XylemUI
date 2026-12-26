@@ -6327,7 +6327,7 @@ public sealed class MarkdownDocument
 - 測ること: 10 万行の欄での 1 打とスクロールのフレーム、描くだけのフレームの割り当て 0、10 万文字の文書への追記 1 回の UI スレッドの時間
 - 画素とスクリーンリーダー: Fluent の見た目のゴールデン（ライト、ダーク、ハイコントラスト）、NVDA での見出し・コード・検索の件数
 
-**予定表（行 SC1、Issue #1915）:** 予定を日・週・月の格子に並べ、押して選び、ドラッグと入力の画面で直す部品を足す。繰り返しの決まりを入力する画面（行 SC7）と、時間が横に進む表示（タイムライン、行 SC6）は含まない。上流は、FullCalendar v7.2.0（MIT、`packages/preact/src/` から）と、Syncfusion の Flutter 用の予定表（`syncfusion/flutter-widgets` のコミット `339cdc24`、`packages/syncfusion_flutter_calendar/lib/src/calendar/` から。独自のライセンスなので、見える動きだけを使う）で読んだ。WinUI の CalendarView は日付を選ぶ部品で、予定は日ごとの色の帯だけである。Flutter 3.47.8 と Avalonia 12.1.4 の本体、Fluent v9 には、時間の格子に予定を並べる部品が見つからなかった。印の無い文と名前は、すべて提案（オーナーの確認待ち）である。
+**予定表（行 SC1、Issue #1915）:** 予定を日・週・月の格子に並べ、押して選び、ドラッグと入力の画面で直す部品を足す。繰り返しの決まりを入力する画面（行 SC7）と、時間が横に進む表示（タイムライン、行 SC6）は含まない。上流は、FullCalendar v7.2.0（MIT、`packages/preact/src/` から）と、Syncfusion の Flutter 用の予定表（`syncfusion/flutter-widgets` のコミット `339cdc24`、`packages/syncfusion_flutter_calendar/lib/src/calendar/` から。独自のライセンスなので、見える動きだけを使う）で読んだ。WinUI の CalendarView は日付を選ぶ部品で、予定は日ごとの色の帯だけである。Flutter 3.47.8 と Avalonia 12.1.4 の本体、Fluent v9 には、時間の格子に予定を並べる部品が見つからなかった。行 SC2 の公開の名前（`Schedule`、`Appointment`、`AppointmentCategory`、`AppointmentLook`、`ScheduleOptions`、`ScheduleView`、`ScheduleStyle`、`ScheduleActions` と、そのメンバー）は決定である（[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085127713)）。行 SC2 の分に、提案は残っていない。その印の無い文は、作りの細部である。月の格子、ドラッグ、入力の画面（行 SC3〜SC5）では、印の無い文と名前は、すべて提案（オーナーの確認待ち）である。
 
 ```csharp
 // XylemUI.Primitives（行 SC2〜SC5）
@@ -6359,10 +6359,11 @@ public sealed record ScheduleOptions<TKey> where TKey : notnull
     public Signal<DateOnly>? Date { get; init; }                   // 見せる範囲に入る日。null は部品が持ち、今日から始める
     public Signal<Appointment<TKey>?>? Selected { get; init; }     // 選んだ予定
     public DayOfWeek? FirstDayOfWeek { get; init; }                // null はロケールの既定
-    public bool ShowWeekNumbers { get; init; }
+    public bool ShowWeekNumbers { get; init; }                     // 月の格子の週の番号。行 SC3 で足す
     public bool ShowNow { get; init; } = true;                     // 今の時刻の線
     public TimeOnly InitialTime { get; init; } = new(6, 0);        // 開いた時に上の端に来る時刻
     public int SlotMinutes { get; init; } = 30;                    // 5・10・15・20・30・60
+    public float HourHeight { get; init; } = 48;                   // 1 時間の高さ
     public IReadOnlyList<AppointmentCategory> Categories { get; init; } = [];   // 標準の入力の画面が選ばせる分類
 
     public Func<AppointmentChange<TKey>, string?>? Change { get; init; }   // null は、動かせず直せない
@@ -6372,6 +6373,8 @@ public sealed record ScheduleOptions<TKey> where TKey : notnull
     public Action<AppointmentRequest<TKey>>? OpenEditor { get; init; }     // null は標準の入力の画面
 
     public Func<AppointmentLook<TKey>, Element>? Appointment { get; init; }   // 予定の見た目。テーマが渡す
+    public Func<DateOnly, IReadOnlySignal<bool>, Element>? DayHeader { get; init; }   // 日の見出し。2 つ目は今日かどうか
+    public Func<TimeOnly, Element>? TimeLabel { get; init; }       // 時刻の見出し
 }
 
 public readonly struct AppointmentChange<TKey> where TKey : notnull { public Appointment<TKey> Before { get; } public Appointment<TKey> After { get; } }
@@ -6383,7 +6386,7 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 
 - **範囲を渡して受け取る（決定、[Issue #931](https://github.com/YUKIKEDA/XylemUI/issues/931)）:** 部品は、見えている日の範囲（両端を含む `DateRange`。月の表示なら 6 週の 42 日）で `appointments` を呼ぶ。範囲が変わった時と、関数が読んだシグナルが変わった時に、もう 1 度呼ぶ。サーバーから読むアプリは、手元にある物をすぐ返して読み込みを始め、届いたらシグナルに書く。FullCalendar の関数の元（`event-sources/func-event-source.ts`）も、範囲を受けて予定を返す
 - **予定の型（決定、同じ Issue）:** 題名、始まり、終わり、終日、分類を持つ。アプリのデータとは `Key` で結ぶ。1 回の答えに同じ `Key` が 2 つあれば `ArgumentException` にする
-- **終わりは含まない:** 10:00〜11:00 の予定と 11:00〜12:00 の予定は重ならない。終日の予定の `End` は、最後の日の次の日である。`End` が `Start` より前なら `ArgumentException`、同じなら長さ 0 の予定として、1 マスの高さで描く
+- **終わりは含まない:** 10:00〜11:00 の予定と 11:00〜12:00 の予定は重ならない。終日の予定の `End` は、最後の日の次の日である。`End` が `Start` より前なら `ArgumentException`、同じなら長さ 0 の予定である。15 分（1 マスがそれより短ければ 1 マス）より短い予定は、その高さで描き（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085804374)）、重なりもその高さで数える。高さが 0 や数画素では、題名が読めず、押せない
 - **時刻は画面に出す時刻（決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069160834)）:** `DateTime` は、日付と時刻の組と同じ、時間帯を持たない壁時計の時刻で、`Kind` は見ない。ほかの時間帯で決めた予定は、アプリが画面に出す時刻に直して渡す。夏時間が終わる日に 2 回ある 1 時間では、1 回目と 2 回目の予定が同じ場所に出る。夏時間が始まる日の、飛ぶ 1 時間もマスを描く
   - 予定に時間帯の ID を持たせると、OS をまたぐアプリは ID の対応表を同梱することになる。`InvariantGlobalization` の下では、Windows は Windows の ID だけ、Linux と macOS は IANA の ID だけを引け、2 つの間の変換はどの OS でも `false` を返す（dotnet/runtime v10.0.0 の `TimeZoneInfo.FullGlobalizationData.cs` 16〜17・46 行目、[Issue #1915 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069028962)）
   - そのため、`DateTimeOffset` の期間の書式（行 LC2 からの問い、[Issue #931 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/931#issuecomment-7232884721)）は足さない
@@ -6393,17 +6396,18 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 
 - 平日だけの週は、`LocaleData.WeekendStart` から `WeekendEnd` までの日を除く。週の始まりは Calendar と同じ決まりである
 - 前と次へは、日数の表示では見せている日数だけ、週では 1 週、月では 1 か月動く
-- テーマの `Fluent.Schedule` は、格子の上に、「今日」「前」「次」のボタン、範囲の見出し（行 LC2 の期間の書式）、表示の選択を並べた段を持つ。アプリは段を消して、`View` と `Date` のシグナルで自分の物を作れる
+- テーマの `Fluent.Schedule` は、格子の上に、「今日」「前」「次」のボタン、範囲の見出し（行 LC2 の期間の書式）、表示の選択を並べた段を持つ。段の形は `ScheduleStyle` で変える（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085127361)）。`ShowBar = false` で段を消し、`Views` で選ばせる表示を決める。既定は日・平日・週で、行 SC3 で月を足す。アプリは段を消して、`View` と `Date` のシグナルで自分の物を作れる
 
 **日と週の格子:**
 
 - 左に時刻、上に日付、その下に終日の予定の段を置く。残りは 0 時から 24 時までの格子で、縦にスクロールする。見出しと終日の段は動かない
+- **高さ（決定、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8084160593)）:** 親がくれる高さを取り、格子は見出しと終日の段の残りを取る。親にも自分にも高さが無い時は、格子を 24 時間分の高さ（1 時間 48 で 1,152）にし、スクロールしない。ListBox、ScrollView、Table、DataGrid も、同じ所では中身の高さになる
 - **終日の予定の段（決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069313825)）:** いつも出し、5 行まで見せて、残りは「他 N 件」の吹き出しにする。FullCalendar も段を出し（`timegrid/index.ts` の `allDaySlot: true`）、件数を抑える設定では 5 行にする（`timegrid/components/TimeGridLayout.tsx` 325 行目）
 - **開いた時の時刻（決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069313470)）:** 6 時を上の端に置き、`InitialTime` で変えられる。範囲を移っても、スクロールの位置は動かさない。FullCalendar の既定も 6 時である（`scrollTime`、`options.ts` 2204 行目）。1 時間を 48 で描くと、高さ 700 の格子に 6 時から 20 時半までが入る
-- 1 マスは 30 分で、ドラッグもこの刻みで動く。FullCalendar の既定も、マスが 30 分で、刻みはマスと同じである（`timegrid/index.ts` 14 行目、`timegrid/components/TimeGridCols.tsx` 167〜168 行目）
+- 1 マスは 30 分で（初めの値。[決定](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085804002)）、ドラッグもこの刻みで動く。FullCalendar の既定も、マスが 30 分で、刻みはマスと同じである（`timegrid/index.ts` 14 行目、`timegrid/components/TimeGridCols.tsx` 167〜168 行目）
 - **重なる予定（決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069020347)）:** 横に等分して、重ねずに並べる。つながって重なる予定を 1 つの組にし、組の中で同時に重なる数の最大で、日の幅を割る。始まりの早い物から（同じなら長い物から）、空いているいちばん左の列に置く。Syncfusion も、重なりの数で幅を割る（`appointment_layout/appointment_layout.dart` 844 行目）
-- 日をまたぐ予定は、24 時間より短ければ日ごとに分けて格子に描き、24 時間以上なら終日の段に描く
-- **今の時刻の線（決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069161172)）:** 初めから出し、`ShowNow` で消せる。線は今日の列にだけ描く。窓の `TimeProvider` で読み、次に分が変わる時までタイマーで待つので、待つ間はフレームを回さない。窓が見えない間はタイマーを置かず、活性になった時に読み直す。ヘッドレスでは、Calendar の今日と同じ `HeadlessOptions.TodayTimer` に従う
+- 日をまたぐ予定は、24 時間より短ければ日ごとに分けて格子に描き、24 時間以上なら終日の段に描く（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085193261)）
+- **今の時刻の線（決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069161172)）:** 初めから出し、`ShowNow` で消せる。線は今日の列にだけ描く。窓の `TimeProvider` で読み、次に分が変わる時までタイマーで待つので、待つ間はフレームを回さない。窓が見えない間も、起きるのは 1 分に 1 回だけなので、タイマーは止めない。今は、窓が見えるかを部品が読む口も無い。窓が活性になった時は、時計と時間帯が動いたかもしれないので読み直す。今日が見えていない時は、次の午前 0 時まで待つ。ヘッドレスでは、Calendar の今日と同じ `HeadlessOptions.TodayTimer` に従う
 
 **月の格子:**
 
@@ -6435,17 +6439,23 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 
 **キーと a11y:**
 
-- Tab で止まる所は、時刻のマス（1 つ）と、見えている予定（1 つ）の 2 つである。どちらも、中は矢印で動く
+- Tab で止まる所は、時刻のマス（1 つ）と、見えている予定（1 つ）の 2 つである（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085191856)）。どちらも、中は矢印で動く
 - マスの上では、上下で 1 マス、左右で 1 日動く。Shift を付けると範囲を伸ばす。Enter で、その範囲の新しい予定を開く。クラシックの Outlook も、日の表示で上下が時間のマスを選び、Shift を付けると選んだ時間を伸ばす（Microsoft サポート「Keyboard shortcuts for Outlook」）
-- 予定の上では、上下で同じ日の前と次の予定、左右で前と次の日のいちばん近い時刻の予定へ動く。Enter で開き、Delete で消す。新しい Outlook も Delete で消す（同じページ）
+- 予定の上では、上下で同じ日の前と次の予定、左右で前と次の日のいちばん近い時刻の予定へ動く（左右は[決定](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085192799)）。Enter で開き、Delete で消す。新しい Outlook も Delete で消す（同じページ）
 - **予定をキーで動かす（決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069313161)）:** 専用のキーを持たない。Enter で入力の画面を開いて時刻を打つ。Outlook のキーの一覧と FullCalendar のソースに、予定を動かすキーは見つからなかった
 - PageUp と PageDown は前と次の範囲へ動く
-- 日ごとの予定の並びは役 List、予定は ListItem にする。List の名前は日付と件数、ListItem の名前は題名、始まりと終わり、分類、繰り返しである。FullCalendar も、日のマスの中に予定の一覧を置く（`timegrid/components/TimeGridCol.tsx` 146・251 行目）。時刻のマスは、フォーカスのある 1 つだけを a11y の木に出し、名前は日付と時刻にする。月の格子は Calendar と同じ Grid にする
+- 日ごとの予定の並びは役 List、予定は ListItem にする。List の名前は日付と件数、ListItem の名前は題名、始まりと終わり、日付（曜日も付ける）、分類、繰り返しである。日付を入れるのは決定（[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8082260977)）で、終日と、日をまたぐ予定では、始まりと終わりがすでに日付を持つ。ListItem には一覧の中の位置、List には数を付け、支援技術が「1の2」のように読めるようにする（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8083237871)）。FullCalendar も、日のマスの中に予定の一覧を置く（`timegrid/components/TimeGridCol.tsx` 146・251 行目）。時刻のマスは、フォーカスのある 1 つだけを a11y の木に出し、名前は日付と時刻にする。部品の全体は Grid で、名前は見えている日の範囲である。範囲が変わった時は、範囲を見せる文字の節（`Fluent.Schedule` の帯の見出し。役 Text で、子を持たない）を polite のライブリージョンにして、1 回読ませる。Grid にはライブの設定を付けない。付けると、ナレーターが、その下の予定を全部読む（§4.4.1「どの節に付けるか」、Issue #1933）。帯の無い `Primitive.Schedule` と `ShowBar = false` では、範囲の変化だけでは何も読まない。アプリが、範囲を見せる文字に自分で polite を付ける。XML ドキュメントにそう書く。月の格子も Calendar と同じ Grid にする
+- 予定は、フォーカスが来た時にも選ぶ（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085192272)）。矢印で動くたびに `Selected` が変わるので、選んだ予定のために何かを読み込むアプリは、少し待ってから始める。XML ドキュメントにそう書く。Tab で止まる予定は、選んだ予定、無ければ最初の予定である。予定から PageUp と PageDown で移ると、その予定の箱は消えるので、フォーカスは同じ時刻のマスへ移す
 - ドラッグの間、置き先の時刻は読み上げない。置いた後と断った後に 1 回知らせる
 
 **費用:** 作る要素は見えている範囲の予定だけなので、2 軸の仮想化（行 V2D）は使わない。ドラッグの間のフレームと、縦のスクロールのフレームは割り当て 0 にする。並べ方の計算は、予定か範囲が変わった時だけ行う（予定 n 件で O(n log n)）。
 
-**Fluent の見た目（`Fluent.Schedule`）:** Fluent v9 と WinUI に手本が無い。地、線、文字、選んだ物の輪は、今ある表と Calendar のトークンを使う。分類の色の使い方（薄い地に左の線か、濃い地か）と、今の時刻の線の色は、行 SC2 の PR でライトとダークの画像を見せて問う。ハイコントラストでは、分類の色を使わず、枠と文字の色で描く。
+**Fluent の見た目（`Fluent.Schedule`）:** Fluent v9 と WinUI に手本が無い。地、線、文字は、今ある表と Calendar のトークンを使う。
+
+- **分類の色（決定、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8071406896)）:** 予定の箱は、分類の色を薄く混ぜた地に、左の太い線を分類の色で描く。文字はいつも標準の色なので、アプリがどの色を選んでも読める。分類の無い予定はブランドの色で描く。ハイコントラストでは、分類の色を使わず、枠と文字の色で描く
+- **今の時刻の線（決定、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8071407237)）:** アクセントの色（`ColorCompoundBrandStroke`）で描く。今日の見出しの印と同じ色である。Syncfusion も、今日を強調する色を線に使う（`calendar_view.dart` 9909〜9916 行目、339cdc24）。線は予定の箱より上に描き、日の列の左の端に丸を付ける。ブランドの色の予定に重なっても、丸で位置が分かる。線と丸には、地の色の縁を 1 付ける（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8083237494)）。選んで塗った予定が線と同じ色でも、線が見える。FullCalendar の線には縁が無い（`themes/classic/index.tsx` 473〜474 行目）
+- **選んだ予定（決定、[Issue #1930](https://github.com/YUKIKEDA/XylemUI/issues/1930#issuecomment-8082076119)）:** 箱を分類の色で塗り、題名を太くする。分類の無い予定はブランドの色で塗る。FullCalendar は、予定の外に線を引いて影を付ける（`themes/classic/index.tsx` 174〜180 行目）。文字は白で、地との比が 4.5 に届かない色では黒にする（導いた。WCAG 2.2 の 1.4.3 が、普通の大きさの文字に求める比である）。ハイコントラストでは Highlight の色で塗り、文字と繰り返しの印を HighlightText の色にする（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085126917)）。WinUI の一覧も、選んだ行を同じ色で塗る（`ListViewItem_themeresources.xaml` 85 行目）。今の時刻の線は、塗りと同じ色でも、地の色の縁で見える。中身の位置は動かさない
+- **上の棒（決定、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8083237083)）:** 「今日」、前と次、見えている範囲、表示の選択を並べる。選べる表示は `ScheduleStyle.Views` で変え、`ShowBar` で棒を消せる
 
 **文言（行 LC4 の辞書に足すもの）:** 「今日」「日」「週」「平日」「月」「{0} 日間」「終日」「他 {0} 件」「新しい予定」「予定の編集」「題名」「（無題）」「開始」「終了」「分類」「保存」「削除」「繰り返し」「予定 {0} 件」。今ある文言と同じ物は使い回す。
 
@@ -6455,7 +6465,7 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 
 - Primitives: 重なる予定の並べ方を、乱数の予定で、「どの 2 つも重ならない」「組の中の幅が同じ」の 2 つで確かめる。日をまたぐ予定、長さ 0 の予定、終日の予定。平日だけの週と週の始まりは、週末の違う地域で確かめる。夏時間の始まりと終わりの日。`appointments` が呼ばれる範囲と回数。断られた変更が元に戻る。`CanChange` を呼ぶ回数が、置き先のマスが変わった回数と同じになる。端の当たりは、高さ 12・24・48 の予定で、真ん中の半分が移動になる
 - 月: 行の高さごとの「他 N 件」の数、週をまたぐ帯
-- 測ること: 1 週に予定 500 件での、開く時間、縦のスクロールとドラッグのフレーム、割り当て 0。標準の入力の画面を使わないアプリの実行ファイルに、その画面のコードが残るか（行 SC5）
+- 測ること: 1 週に予定 500 件での、開く時間、縦のスクロールとドラッグのフレーム、割り当て 0。行 SC2 の分の結果は `docs/benchmarks/sc2-schedule.md` にある。標準の入力の画面を使わないアプリの実行ファイルに、その画面のコードが残るか（行 SC5）
 - 画素とスクリーンリーダー: Fluent の見た目のゴールデン（ライト、ダーク、ハイコントラスト）、NVDA での日と予定の読み方、断られた時の知らせ
 
 **予定表のタイムライン（行 SC6、Issue #2030）:** 部屋や担当者を縦に並べ、時間を左から右へ進めて予定を見せる。上の予定表の部品 `Primitive.Schedule` に、4 つの表示として足す。予定の型、選び方、断り方、入力の画面は、上の予定表と同じである。上流は、上と同じ版の Syncfusion（見える動きだけを使う）と、FullCalendar v7.2.0 の公開の文書（[Timeline View](https://fullcalendar.io/docs/timeline-view) から。タイムラインは有償の拡張なので、コードは読んでいない）で読んだ。Core に足す口は §3.4「2 軸の仮想化の残り」にある。文ごとに、決定・導いた・内部の選択・作り手の選択の印を付ける。
