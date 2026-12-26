@@ -263,20 +263,27 @@ public static partial class Fluent
                 bool contrast = t.Variant == ThemeVariant.HighContrast;
                 bool selected = look.IsSelected.Get();
                 Color color = appointment.Get().Category?.Color ?? c.ColorBrandBackground;
-                Color line = contrast ? c.ColorNeutralForeground1 : color;
-                bool filled = selected && !contrast;
-                float edge = selected && contrast ? 2 : 1;
+
+                // In high contrast a category has no color of its own: Highlight and HighlightText are the selected one's, as WinUI's
+                // list has them (ListViewItem_themeresources.xaml line 85).
+                (Color line, Color ground, Color text) = (contrast, selected) switch
+                {
+                    (true, true) => (c.ColorBrandBackgroundHover, c.ColorBrandBackgroundHover, c.ColorNeutralForeground1Hover),
+                    (true, false) => (c.ColorNeutralForeground1, c.ColorNeutralBackground1, c.ColorNeutralForeground1),
+                    (false, true) => (color, color, TextOn(color)),
+                    (false, false) => (
+                        color,
+                        Tint(color, c.ColorNeutralBackground1, t.Variant == ThemeVariant.Dark ? DarkTint : LightTint),
+                        c.ColorNeutralForeground1
+                    ),
+                };
                 float start = look.ContinuesBefore.Get() && look.InAllDayRow ? 1 : Line;
                 _ = Set(face, t.Typography.Caption1)
-                    .Foreground(filled ? TextOn(color) : c.ColorNeutralForeground1)
-                    .Background(
-                        filled ? color
-                        : contrast ? c.ColorNeutralBackground1
-                        : Tint(color, c.ColorNeutralBackground1, t.Variant == ThemeVariant.Dark ? DarkTint : LightTint)
-                    )
+                    .Foreground(text)
+                    .Background(ground)
                     .CornerRadius(t.Radii.BorderRadiusMedium)
-                    .Border(new BorderWidths(Math.Max(start, edge), edge, edge, edge), selected && contrast ? c.ColorCompoundBrandStroke : line)
-                    .Padding(t.Spacing.SpacingHorizontalXS, 2 - edge, t.Spacing.SpacingHorizontalXS + 1 - edge, 2 - edge);
+                    .Border(new BorderWidths(start, 1, 1, 1), line)
+                    .Padding(t.Spacing.SpacingHorizontalXS, 1);
                 _ = title.FontWeight(selected ? t.Typography.Caption1Strong.Weight : t.Typography.Caption1.Weight);
                 _ = box.Padding(0, 0, Space, Space);
             });
