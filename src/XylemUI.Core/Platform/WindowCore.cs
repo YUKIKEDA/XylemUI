@@ -662,7 +662,7 @@ internal sealed class WindowCore : IDisposable
             );
             return content;
         }
-        catch (Exception exception) when (exception is not InvariantViolationException && !HotReloadKeys.IsRebuilding)
+        catch (Exception exception) when (exception is not InvariantViolationException && !(KeptSignals.IsActive && HotReloadKeys.IsRebuilding))
         {
             return ErrorNode.Create(Tree, exception, scopeName);
         }
