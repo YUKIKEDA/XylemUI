@@ -476,6 +476,11 @@ internal sealed partial class WindowFrames
         // The marks go before the list is built, so that one made while it is built asks for the next frame. With another picture of
         // an app alone, no list is built: the commands of the last frame draw it.
         bool main = mainLayout || rootsChanged || captured || (changed && _tree.Popups.Count == 0);
+        if (_log is not null && DevToolsSupport.IsSupported)
+        {
+            _log.Taken();
+        }
+
         foreach (NodeHandle node in _tree.TakePaintUpdates())
         {
             if (_tree.Nodes.IsAlive(node))
@@ -741,7 +746,7 @@ internal sealed partial class WindowFrames
         // #552's review).
         if (!main && _atlas.RefusedCount != refused)
         {
-            _tree.MarkRootsToBuild();
+            _tree.RebuildWindow();
         }
 
         SkipToMark();
@@ -1020,7 +1025,7 @@ internal sealed partial class WindowFrames
     /// <returns>Whether the window draws, and so is waited for before the fonts the change retired are closed.</returns>
     internal bool NoteFontsChanged()
     {
-        _tree.MarkRootsToBuild();
+        _tree.RebuildWindow();
         if (!_visible)
         {
             DropLists();
@@ -1044,14 +1049,30 @@ internal sealed partial class WindowFrames
     {
         _targetLost = false;
         _frameWanted = false;
-        _tree.CachedImages.TargetRecreated();
-        foreach (ISubtreePictures pictures in _tree.Pictures)
+        ChangeLog? log = DevToolsSupport.IsSupported ? ChangeLog.Current : null;
+        ChangeSource before = log?.Enter(ChangeSource.Device) ?? ChangeSource.None;
+        try
         {
-            pictures.PicturesLost();
+            _tree.CachedImages.TargetRecreated();
+            foreach (ISubtreePictures pictures in _tree.Pictures)
+            {
+                pictures.PicturesLost();
+            }
+
+            _tree.RebuildWindow();
+        }
+        finally
+        {
+            log?.Leave(before);
         }
 
-        _tree.MarkRootsToBuild();
         RequestFrame();
+
+        // A picture asked for while the target was lost: a hidden window runs no other frame (CaptureNextFrame).
+        if (DevToolsSupport.IsSupported && !_visible && _capture is not null)
+        {
+            RunFrame();
+        }
     }
 
     /// <summary>
@@ -1084,7 +1105,19 @@ internal sealed partial class WindowFrames
         }
         else
         {
-            Color[]? pixels = _target.ReadBack(out int width, out int height);
+            (Color[]? pixels, int width, int height) = (null, 0, 0);
+            if (!_targetLost)
+            {
+                pixels = _target.ReadBack(out width, out height);
+            }
+
+            if (_targetLost)
+            {
+                // The draw or the read found the GPU device lost: the first frame of the target made again gives the picture.
+                _capture = captured;
+                return _visible;
+            }
+
             _log?.NoteCapture();
             captured(pixels, width, height);
         }

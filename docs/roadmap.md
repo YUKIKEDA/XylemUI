@@ -141,7 +141,7 @@ GitHub Issue は着手中の作業単位だけ切る。完了条件の詳細は 
 | D8  | 開発者の道具（実行中のアプリを調べる手順、アプリ内のインスペクタ、フレームのプロファイル）の Grill。`XylemUI.Testing` の木の検索と H1 との関係（Issue #174 で行にした） | done | [#171](https://github.com/YUKIKEDA/XylemUI/issues/171) | 決定 11 件。設計書 §12.6。実装は行 DT1〜DT5 |
 | DT1 | 開発者の道具の 1 つ目（D8 の設計、設計書 §12.6）: パッケージ `XylemUI.DevTools` と `DevTools.Enable()`、調べる層、同じ利用者だけの OS の口、端末と AI の道具 `xylemui-devtools`（木、検索、クリック、キー、文字、画面の写し）、普通の発行から外すスイッチ。端末の副命令と MCP の両方 | done | [#1771](https://github.com/YUKIKEDA/XylemUI/issues/1771) | §12.6 |
 | DT2 | 開発者の道具の 2 つ目: フレームの段の時間と割り当ての記録（いつも）、ノードごとの時間と GPU の時間（頼んだ時）。`cpu-profile` スキルに、最初に見る道具として足す。行 DT1 の後 | done | [#1801](https://github.com/YUKIKEDA/XylemUI/issues/1801) | §12.6 |
-| DT3 | 開発者の道具の 3 つ目: 描き直した理由を書き換えたコードの場所まで、部品を作ったコードの行。行 DT1 の後 | not-started | — | §12.6 |
+| DT3 | 開発者の道具の 3 つ目: 描き直した理由を書き換えたコードの場所まで、部品を作ったコードの行。行 DT1 の後 | done | [#1899](https://github.com/YUKIKEDA/XylemUI/issues/1899) | §12.6 |
 | DT4 | 開発者の道具の画面: もう 1 つの窓（F12）と、アプリの窓に重ねる枠とグラフ。実装は行 DT4a〜DT4d に分ける。行 DT1〜DT3 と MW1 の後 | in-progress | [#2029](https://github.com/YUKIKEDA/XylemUI/issues/2029) | §12.6 |
 | DT4a | 開発者の道具の画面の 1 つ目: F12 と `OpenKey`、道具の窓、全部の窓の部品の木と検索、選んだ部品の値と作った場所（押すとエディターで開く）。行 DT1〜DT3 と MW1 の後 | not-started | — | §12.6 |
 | DT4b | 開発者の道具の画面の 2 つ目: 選んだ部品の枠、「画面で選ぶ」と Ctrl+Shift+C、開いたメニューを閉じない切り替え。行 DT4a の後 | not-started | — | §12.6 |

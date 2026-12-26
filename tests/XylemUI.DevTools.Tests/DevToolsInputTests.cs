@@ -537,6 +537,63 @@ public sealed class DevToolsInputTests
     }
 
     /// <summary>
+    /// A screenshot whose frame finds the GPU device lost, in its draw or as it is read back, waits for the device to be made again and
+    /// gives the picture of the frame after it, of a hidden window too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app on a renderer that loses its device in the next draw, or in the next read.
+    ///
+    /// Steps:
+    /// - Ask for a screenshot; when the device is lost, make it again.
+    ///
+    /// Expected:
+    /// - No reply while the device is lost; then the picture, drawn once more and read from that draw.
+    /// </remarks>
+    /// <param name="call">The call that finds the loss.</param>
+    /// <param name="visible">Whether the window shows.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("draw", true)]
+    [InlineData("read", true)]
+    [InlineData("draw", false)]
+    [InlineData("read", false)]
+    public async Task Screenshot_WhileTheDeviceIsLost_WaitsForTheNewOne(string call, bool visible)
+    {
+        var log = new List<string>();
+        var renderer = new FakeRenderer(log);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box(), new HeadlessOptions { Renderer = () => renderer });
+        using var tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+        app.SetVisible(visible);
+        log.Clear();
+        renderer.LosesAt = call;
+
+        Task<JsonElement> reply = client.AskAsync("""{"id":1,"command":"screenshot"}""");
+        while (renderer.LosesAt is not null)
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+            _ = app.PumpAndSettle();
+        }
+
+        Assert.False(reply.IsCompleted);
+        Assert.Equal(call == "draw" ? ["draw"] : ["draw", "read"], log.Where(static made => made != "present"));
+        log.Clear();
+        renderer.MakeAgain();
+        while (!reply.IsCompleted)
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+            _ = app.PumpAndSettle();
+        }
+
+        Assert.Equal(2, (await reply).GetProperty("result").GetProperty("width").GetInt32());
+        Assert.Equal(["draw", "read"], log.Where(static made => made != "present"));
+        app.SetVisible(true);
+        _ = app.PumpAndSettle();
+    }
+
+    /// <summary>
     /// A window that draws nothing has no picture, and a hidden one is not pressed.
     /// </summary>
     /// <remarks>

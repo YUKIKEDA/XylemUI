@@ -58,5 +58,6 @@ internal sealed class Tools : IDisposable
     {
         _server.Dispose();
         UiWork.Current = null;
+        ChangeLog.Current = null;
     }
 }
