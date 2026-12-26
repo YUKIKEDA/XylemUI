@@ -12,7 +12,9 @@ public static partial class Primitive
     /// Makes an auto-complete field (design §13.1, "文字の入力の組", "打てる ComboBox"): a text field of one line with a candidate list
     /// that opens as the user types and filters by <see cref="AutoCompleteOptions{T}.Filter"/>. Choosing a candidate writes its text
     /// with <paramref name="textOf"/> and sends nothing; Esc closes the open list alone and goes on to the field's ancestors while it
-    /// is closed; Tab closes it without choosing. With <see cref="AutoCompleteOptions{T}.DropDownButton"/>, the field is an editable
+    /// is closed; Tab closes it without choosing. While no candidate matches, the open list shows a row that says so, or, while the
+    /// app loads the candidates, a row that says it loads (<see cref="AutoCompleteOptions{T}.NoResultsText"/>,
+    /// <see cref="AutoCompleteOptions{T}.Loading"/>). With <see cref="AutoCompleteOptions{T}.DropDownButton"/>, the field is an editable
     /// combo box: a button after the text, and Alt+Down, Alt+Up, and F4, open the list with every candidate until the user's next
     /// edit, and close it. The field is a combo box the user types in to assistive technology. It has no look of its own.
     /// </summary>
@@ -189,6 +191,10 @@ public static partial class Primitive
                         MaxDropDownHeight = options.MaxDropDownHeight,
                         Panel = options.Panel,
                         ScrollBars = options.ScrollBars,
+                        NoResultsText = options.NoResultsText is "" ? null : NoResults,
+                        Loading = options.Loading,
+                        LoadingText = options.LoadingText is "" ? null : LoadingText,
+                        StatusLook = options.StatusLook,
                     }
                 );
 
@@ -215,6 +221,12 @@ public static partial class Primitive
             return field;
         }
 
+        // The rows in place of the candidates (design §13.1, "文字の入力の組", "合う候補が無い時", "読み込み中"): the app's text, else the
+        // strings'.
+        private string NoResults() => options.NoResultsText ?? _strings.Get().NoResultsFound;
+
+        private string LoadingText() => options.LoadingText ?? _strings.Get().AutoCompleteLoading;
+
         private void Made(Element field)
         {
             _tree = field.Tree!;
@@ -236,9 +248,9 @@ public static partial class Primitive
 
         private void ToggleKey(in ActionEvent<SelectActions.Toggle> e) => Toggle();
 
-        // Closes the list that shows candidates; opens a closed one, or one open and hidden with no candidate left, with every
-        // candidate, the focus moved to the field first, as Fluent's expand icon does (useCombobox.tsx, lines 145 to 186). The field
-        // has the pseudo-state Open while the list shows candidates.
+        // Closes the list that shows, with candidates or with a row in their place; opens a closed one, or one open and hidden with no
+        // candidate left, with every candidate, the focus moved to the field first, as Fluent's expand icon does (useCombobox.tsx,
+        // lines 145 to 186). The field has the pseudo-state Open while the list shows.
         private void Toggle()
         {
             if (_open.Peek() && (_tree.Nodes.GetRef(_field).Pseudo & PseudoState.Open) != 0)

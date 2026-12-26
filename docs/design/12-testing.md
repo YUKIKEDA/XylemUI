@@ -240,13 +240,13 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
   - 動かし方（提案、オーナーの確認待ち）は、フォーカスや支援技術が使う「見える所へ動かす」（§7 の Bring into view）と同じである。ノードを囲むスクロールの容器を内側から順に、全体が見える最小の距離だけ、動きを付けずに動かす。容器より大きいノードは、真ん中が見える所まで動かす。真ん中がもう見えていれば動かさない
   - 動かした後に、重なりをもう一度調べる。上に残る見出しなどが重なれば、押さずに `covered` を返し、文にスクロールしたことを書く。モーダルの後ろのノードは、動かしても押せないので、動かさずに `covered` を返す
   - 動かした後は、次のフレームの頼みが無くなるか 1 秒たつまで待ってから押す。動き続ける画面では、押した後の待ちと合わせて 2 秒かかる
-  - 仮想化した一覧（§3.4）で、まだ作っていない行にはノードが無いので、`not_found` を返す。範囲の外でも、フォーカスがあるなどで残している行は、スクロールして押す
-- `click` は、隠れているノード、大きさの無いノード、スクロールしない箱に切られて真ん中が見えないノードを、押さずに `not_shown` を返す。隠れているか最小化した窓でも同じである（**提案、オーナーの確認待ち**）
-- 欄は、`click` が `node`・`key`・`x` と `y`（窓の座標、論理ピクセル）のどれか 1 つ、`press` が `stroke`（`ctrl-s` のキー割り当ての書き方と、`Ctrl+S`）、`type` が `text` である。`press` の文字のキーは、US 配列で探す。答えは、`click` が押した点と当たったノード、`press` と `type` が、部品が受けたか（`handled`）である（**提案、オーナーの確認待ち**）
+  - 仮想化した一覧（§3.4）で、まだ作っていない行にはノードが無いので、`not_found` を返す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1884#issuecomment-8068136296)）。範囲の外でも、フォーカスがあるなどで残している行は、スクロールして押す
+- `click` は、隠れているノード、大きさの無いノード、スクロールしない箱に切られて真ん中が見えないノードを、押さずに `not_shown` を返す。隠れているか最小化した窓でも同じである（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1884#issuecomment-8068135740)）
+- 欄は、`click` が `node`・`key`・`x` と `y`（窓の座標、論理ピクセル）のどれか 1 つ、`press` が `stroke`（`ctrl-s` のキー割り当ての書き方と、`Ctrl+S` の両方。[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1884#issuecomment-8068136885)）、`type` が `text` である。`press` の文字のキーは、US 配列で探す（**提案、オーナーの確認待ち**）。答えは、`click` が押した点と当たったノード、`press` と `type` が、部品が受けたか（`handled`）である（**提案、オーナーの確認待ち**）
 - 役と名前は、支援技術と同じ木（§4.4.1）から読む。支援技術が動いていない窓では、木を見る命令（`tree`、`find`、`find_all`、`find_by_role`）の最初の 1 回がその木を作り、後のフレームに a11y の段の時間が加わる。フレームの時間を測る時は、先に使わない
 - 入力の命令は、起きたフレームが終わり、次のフレームの頼みが無くなるか 1 秒たつまで待ってから答える（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-8065817269)）。Flutter の道具は止まるまで待ち、動き続けるアプリでは時間切れになる（Flutter 3.50.4 の `packages/flutter_driver/lib/src/driver/driver.dart` 779〜782 行目）。続けて `find` を呼んでも、前の木を見ない。1 秒で落ち着かなければ、答えの `settled` を false にする。終わらないアニメーションがある画面では、入力のたびに 1 秒待つ
 - **`click`（[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224) でオーナーが決定）:** 2 巡目で選んだ名前の一覧には無かったが、足す。テストの `Press` はキーを押す命令なので、ボタンをポインタで押す命令が要る。名前は、テストの `Pointer.Click` にそろえた
-- `screenshot` は、窓とポップアップを 1 フレーム描き直し、Present の前に写す。Present の後のバックバッファは中身が決まっておらず、前の表示リストだけを描き直すと、その間に手放した画像を指すことがあるからである。答えは PNG を base64 にした文字で、ファイルに書くのは道具の側である。アプリは、ほかのプログラムが言う場所に書かない（**提案、オーナーの確認待ち**）。Mica の窓では、後ろの素材は写らず、透けた画素になる。PNG の書き手（`PngWriter`）は、Core の `Inspection` にあり、`XylemUI.Testing` と同じ物を使う。描けなかったフレーム（GPU の上限を超えたもの）では、`not_shown` を返す（**提案、オーナーの確認待ち**）
+- `screenshot` は、窓とポップアップを 1 フレーム描き直し、Present の前に写す。Present の後のバックバッファは中身が決まっておらず、前の表示リストだけを描き直すと、その間に手放した画像を指すことがあるからである。答えは PNG を base64 にした文字で、ファイルに書くのは道具の側である。アプリは、ほかのプログラムが言う場所に書かない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1884#issuecomment-8068137415)）。Mica の窓では、後ろの素材は写らず、透けた画素になる。PNG の書き手（`PngWriter`）は、Core の `Inspection` にあり、`XylemUI.Testing` と同じ物を使う。描けなかったフレーム（GPU の上限を超えたもの）では、`not_shown` を返す（**提案、オーナーの確認待ち**）
   - 隠れているか最小化した窓も、窓を出さずに描いて返す。最小化した窓は、元に戻した時の大きさで描く（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1884#issuecomment-8066328574)）
   - その大きさは、窓が最後に見えていた時の大きさである。一度も表示していない窓では、作った時の大きさである。最小化の `WM_SIZE` では、木の大きさもバックバッファの大きさも変えないので、`GetWindowPlacement` は読まない。その通常の矩形は、最大化から最小化した窓では、元に戻した時の大きさと違う
   - 命令の中で 1 フレームを走らせ、バックバッファに描いて読み、Present しない。`ShowWindow` もフォーカスの移動もしない。アニメーションは、その時刻まで進む。描いた変化はまだ誰も見ていないので、窓が見えた時に全部を描き直す。写しを頼まれていないフレームには、何も足さない
@@ -254,7 +254,7 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
 
 #### 端末と AI から使うコマンド
 
-コマンドの名前 `xylemui-devtools` は決まっている（[名前の 3 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7992259218)）。出力の既定と、アプリが 2 つ以上ある時の動きも、[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224) でオーナーが決めた。この節のほかの物は、**提案（オーナーの確認待ち）** である。
+コマンドの名前 `xylemui-devtools` は決まっている（[名前の 3 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7992259218)）。出力の既定と、アプリが 2 つ以上ある時の動きも、[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224) でオーナーが決めた。この節で「決定」と書いていない物は、**提案（オーナーの確認待ち）** である。
 
 - **配り方:** .NET tool。パッケージの名前は `XylemUI.DevTools.Cli`。端末と MCP の両方が入るので、`Mcp` とは付けない。アプリの依存には入らない
 - **形:** 上の表の命令が、同じつづりの副命令になる。`mcp` は、標準入出力の MCP のサーバーを始める。端末でも MCP でも、名前が 1 つで済む
@@ -274,22 +274,26 @@ xylemui-devtools frames --details --for <秒> [--top <数>]
 xylemui-devtools invalidations --for <秒>
 xylemui-devtools mcp
 
-すべての副命令: [--app <プロセスの番号 | アプリの名前>] [--json]
+すべての副命令: [--app <プロセスの番号 | アプリの名前>] [--window <窓の番号>] [--json]
+`--` の後ろは、`--` で始まっていても文字として読む（例: type -- --json）
 ```
 
-- **相手のアプリ:** 1 つだけ動いていれば、それを使う。2 つ以上なら、一覧を出して止まり、`--app` で選ばせる（決定）。`--app` の無い時は、環境変数 `XYLEMUI_DEVTOOLS_APP` を読む。同じ名前のアプリが 2 つある時は、番号で選ぶ
+- **相手のアプリ:** 1 つだけ動いていれば、それを使う。2 つ以上なら、一覧を出して止まり、`--app` で選ばせる（決定）。`--app` の無い時は、環境変数 `XYLEMUI_DEVTOOLS_APP` を読む（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-8065818266)）。同じ名前のアプリが 2 つある時は、番号で選ぶ。数字だけの値は、プロセスの番号と読む
+- **`click` の相手:** `42.7` の形はノードの番号と読む。その形の文字を持つノードは、`find` で番号を調べて押す
 - **出力:** 既定は人が読む文字（決定）で、木は字下げで、一覧は表で出す。`--json` を付けると、答えを 1 つの JSON で標準出力に出す。失敗も JSON で出す。文字の形は変わることがあるので、スクリプトは `--json` を使う。`--json` の無い時の誤りの文は、標準エラーに出す
-- **終わりの番号:** 0 は成功、1 は命令の失敗（見つからない、2 つ以上見つかった、押す所に別の物が重なっている）、2 は書き方の誤り、3 はつなぐ相手が決まらない（動いていない、2 つ以上ある、つながらない）
-- **1 回ごとにつなぐ:** 副命令は、つないで、1 つ頼み、終わる。ノードの番号は世代を含むので、次の回でも使え、消えたノードなら失敗になる。記録は口がつながっている間だけなので、端末の `invalidations` は、`--for` の秒だけ記録して結果を出す。MCP はつないだままなので、始めと終わりを別に頼める
+- **終わりの番号（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-8065818837)）:** 0 は成功、1 は命令の失敗（見つからない、2 つ以上見つかった、押す所に別の物が重なっている）、2 は書き方の誤り、3 はつなぐ相手が決まらない（動いていない、2 つ以上ある、つながらない、話し方の版が違う）。道具が出す誤りの種類は `usage`、`no_app`、`many_apps`、`refused`（アプリが断った。管理者として動くアプリか、別の利用者のアプリ）、`no_connection`、`other_protocol`、`cannot_write` で、ほかはアプリの答えのままである。アプリが 30 秒答えなければ `no_connection` にする（作り手の選択）
+- **1 回ごとにつなぐ:** 副命令は、つないで、1 つ頼み、終わる。ノードの番号は世代を含むので、次の回でも使え、消えたノードなら失敗になる。記録は口がつながっている間だけなので、端末の `invalidations` は、`--for` の秒だけ記録して結果を出す。MCP も、DT1 では呼び出しごとにつなぐ。記録の始めと終わりを別に頼めるように、行 DT3 でつないだままにする
 - **`frames` の中身（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7998929391)）:** 何も指定しない時は、まとめと、遅かった 5 枚を出す。まとめは、段ごと、フレームの合計、フレームの外の処理の、中央の値・95 % の値・最大と、割り当ての最大、更新間隔を超えた枚数である。5 枚は、「遅い」の印と同じ時間で、長い順に並べる。全部の表は `--last <数>` で出し、新しい物を後に置く
   - 描かなかったフレーム（layout だけで終わったもの）も記録には残すが、まとめの値には入れない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8000770465)）。すぐ終わる物が多く混ざると、中央の値が下がり、描く時の遅さが見えなくなるからである。除いた枚数を書く
   - 更新間隔を超えたフレームの外の処理は、始まりの時刻、種類、長さを、長い順に 5 件まで出す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8000772737)）
-- **`frames` の答えの形:** 項目の名前は短い物にする（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8014298394)）。 時間はミリ秒の数で、名前に単位を付けない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001261168)）。単位は説明に書く。無い値は欄ごと書かない。`window`、`interval`（画面の更新間隔）、`summary`（段の名前ごとの `p50`・`p95`・`max`、`frames`、`slow`、`notDrawn`、`detailed`、`captured`）、`frames`（1 枚ごとの `number`、`start`、`total`、段の名前ごとの時間、`outside` の `total`・`longest`・`kind`、`allocated`、`layouts`、`gpu`、`slow`）、`work`（フレームの外の長い処理の `start`・`kind`・`duration`）を持つ。`details` では `nodes`（ノードの番号、テスト ID、`self`、`total`、`count`、`max`、`share`）が加わる
+- **`frames` の答えの形:** 項目の名前は短い物にする（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8014298394)）。時間はミリ秒の数で、名前に単位を付けない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001261168)）。単位は説明に書く。無い値は欄ごと書かない。`window`、`interval`（画面の更新間隔）、`summary`（段の名前ごとの `p50`・`p95`・`max`、`frames`、`slow`、`notDrawn`、`detailed`、`captured`）、`frames`（1 枚ごとの `number`、`start`、`total`、段の名前ごとの時間、`outside` の `total`・`longest`・`kind`、`allocated`、`layouts`、`gpu`、`slow`）、`work`（フレームの外の長い処理の `start`・`kind`・`duration`）を持つ。`details` では `nodes`（ノードの番号、テスト ID、`self`、`total`、`count`、`max`、`share`）が加わる
 - **ノードごとの時間:** `--for` の秒だけ記録し（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7999128781)）、自分だけの時間が長い順に 20 個を出す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7999131608)）。`--top <数>` で変えられる。端末は 1 回ごとに口を閉じるので、始めと終わりを別の命令に分けると、記録を止める物が無くなる
   - 自分だけの時間は、そのノードの layout と描画の時間から、子の分を引いた物である。1 つのノードに、測った間の合計、回数、最大の 1 回を出し、全体に占める割合も付ける
   - 記録の間は、ノードごとに時計を読むので、フレームが遅くなる。その間のフレームには印を付け、まとめに入れない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001257865)）。`--for` は 60 秒まで（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001258683)）で、1 秒からの整数だけを受け、ほかは断る（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8014297832)）
-- `screenshot` は、`--out` が無ければ、今のフォルダーに時刻の付いた名前で書き、その名前を出す
-- MCP の口を手で書くか、パッケージを使うかは、行 DT1 で `dependencies` の規則に照らして決める
+- `screenshot` は、`--out` が無ければ、今のフォルダーに時刻の付いた名前（`xylemui-20261224-093015.png`）で書き、その名前を出す。同じ名前があれば、番号を付けて別のファイルにする。`--out` のファイルは上書きする
+- **MCP（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7997449475)）:** 公式のパッケージ `ModelContextProtocol.Core` 2.5.0 を使う（取得も[決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7997450193)）。参照するのは `XylemUI.DevTools.Cli` だけで、アプリとアプリのパッケージには入らない（§0 の表）
+  - 上の表の命令が、`apps` も含めて 1 つずつ MCP の道具になる。引数は、口の頼みの欄と `app` である。答えは、`--json` と同じ JSON を、構造のある中身（`structuredContent`）と文字の両方で返す。違うのは 2 つで、`apps` は一覧を `apps` という欄に入れ（古い版の相手は、物の形しか受けない）、`screenshot` は画像を直に返してファイルを書かない。失敗は `isError` と、`--json` と同じ誤りである（作り手の選択）
+  - `xylemui-devtools mcp --app <相手>` と環境変数は、`app` の無い呼び出しの相手になる
 
 比べたもの:
 

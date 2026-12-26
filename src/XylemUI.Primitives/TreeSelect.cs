@@ -220,6 +220,8 @@ public static partial class Primitive
 
             // A box that takes the search is a combo box the user types in (design §13.1, "文字の入力の組", "候補の一覧を付けた欄の役"):
             // the field holds the focus and the tree's active row, and the field's name and placeholder stay its own.
+            // The app holds the box: its Focus() gives the field the focus (design §7.1, "`Element.Focus()` と `IsFocused()`").
+            _tree.SetFocusTarget(_box, _field);
             AccessibilityInfo own = _tree.PartAccessibilityOf(_field) ?? Roles.Edit;
             _tree.SetPartAccessibility(
                 _field,

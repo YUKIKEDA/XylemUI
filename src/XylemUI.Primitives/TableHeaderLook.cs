@@ -11,7 +11,11 @@ namespace XylemUI.Primitives;
 /// <param name="Grip">The band at the header's right edge that a press drags the column's width from, 8 wide, placed over the edge;
 /// it has the pseudo-state <c>Pressed</c> while it is pressed.</param>
 /// <param name="IsLast">Whether the header's column is the last of the columns.</param>
-public readonly record struct TableHeaderLook(Element Content, Element Grip, IReadOnlySignal<bool> IsLast)
+/// <param name="MeetsEnd">Whether the last column's end meets the end of the rows' box across, within half a pixel, as the columns'
+/// widths, the box's width, and the scroll position across leave it; false while the box keeps room for its scroll bar across. A
+/// look that frames the table leaves out the last column's line while it is true and the header's column is the last (design §13.1,
+/// "表と列のあるツリーの値"). One signal for the table.</param>
+public readonly record struct TableHeaderLook(Element Content, Element Grip, IReadOnlySignal<bool> IsLast, IReadOnlySignal<bool> MeetsEnd)
 {
     /// <inheritdoc/>
     public override string ToString()

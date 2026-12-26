@@ -465,6 +465,10 @@ public sealed class XylemAppTests(UiThreadFixture ui)
 
         public bool IsMaximized => inner.IsMaximized;
 
+        public WindowPlacement Placement => inner.Placement;
+
+        public void SetState(WindowState state) => inner.SetState(state);
+
         public TextRenderingParameters TextRendering => inner.TextRendering;
 
         public IRenderTarget Target => inner.Target;
@@ -488,6 +492,10 @@ public sealed class XylemAppTests(UiThreadFixture ui)
             log.Add("show");
             inner.Show();
         }
+
+        public void Detach() => inner.Detach();
+
+        public void Activate() => inner.Activate();
 
         public void RequestClose() => inner.RequestClose();
 

@@ -15,6 +15,16 @@ internal enum SizingMode : byte
     /// size and its automatic minimum size, CSS Flexbox §9.2 and §4.5).
     /// </summary>
     ContentSize,
+
+    /// <summary>
+    /// The height of the node's content, for a content keyword in its minimum or maximum height (design §3.2, Issue #1820): the
+    /// node's size styles are ignored, as for <see cref="ContentSize"/>. A known height is the node's own height in its parent, and
+    /// only the basis of its content's percentages and the cross size of a single-line row's line (CSS Flexbox §9.4, step 8); the
+    /// result's height is the content's, clamped by neither that height nor the node's minimum and maximum heights. A column's
+    /// items keep their hypothetical main sizes, and a wrapping column breaks its lines at its maximum height only. Only a block
+    /// and a flex container read the known height; another node is measured as for <see cref="ContentSize"/> with no height.
+    /// </summary>
+    ContentHeight,
 }
 
 /// <summary>

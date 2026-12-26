@@ -496,6 +496,10 @@ internal sealed class LoopBlock : IVirtualHost
     public bool RevealRow(NodeHandle row) => false;
 
     /// <inheritdoc/>
+    /// <remarks>The lists that reuse their rows are the columns of a date and a time picker.</remarks>
+    public bool PositionIsValue => _reused is not null;
+
+    /// <inheritdoc/>
     public void SetOverlay(NodeHandle node) => throw new InvalidOperationException("A list whose rows loop holds no node over its rows.");
 
     /// <inheritdoc/>

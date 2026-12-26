@@ -840,6 +840,10 @@ internal static class ThemeFollowCost
 
         public bool IsMaximized => false;
 
+        public WindowPlacement Placement => default;
+
+        public void SetState(WindowState state) { }
+
         public TextRenderingParameters TextRendering => TextRenderingParameters.Default;
 
         public IRenderTarget Target { get; } = new NoTarget();
@@ -857,6 +861,10 @@ internal static class ThemeFollowCost
         public void RootMounted() { }
 
         public void Show() { }
+
+        public void Detach() { }
+
+        public void Activate() { }
 
         public void RequestClose() { }
 

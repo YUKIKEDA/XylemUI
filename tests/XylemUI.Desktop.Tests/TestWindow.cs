@@ -82,15 +82,23 @@ internal sealed class TestWindow : IDisposable
 // are DirectWrite's, made with it and disposed with it, and its rasterizers DirectWrite's, as the Windows host's. It records the
 // codes it is asked to quit with, quitting the message loop with each as the Windows host does, and the URIs it is asked to open,
 // opening none. The function that wraps the renderer and the message hook, when given, go to each window it opens (as
-// Win32PlatformApp.WrapTarget does, and Win32Window.MessageHook), before the window core connects.
-internal sealed class TestHost(bool useWarp, Func<IRenderTarget, IRenderTarget>? wrapTarget = null, Func<Win32Window, uint, bool>? messageHook = null)
-    : IPlatformApp
+// Win32PlatformApp.WrapTarget does, and Win32Window.MessageHook), before the window core connects. The clock, when given, is the
+// device's, whose waits between the tries to make it again after a loss the test advances (design §5.0.2).
+internal sealed class TestHost(
+    bool useWarp,
+    Func<IRenderTarget, IRenderTarget>? wrapTarget = null,
+    Func<Win32Window, uint, bool>? messageHook = null,
+    TimeProvider? time = null
+) : IPlatformApp
 {
     private readonly Win32PlatformSettings _settings = new();
     private readonly DirectWriteFontProvider _fonts = new();
-    private readonly Win32Graphics _graphics = new(useWarp);
+    private readonly Win32Graphics _graphics = new(useWarp, time);
 
     public List<int> Quits { get; } = [];
+
+    // The device of the windows it opens.
+    public Win32Graphics Graphics => _graphics;
 
     // The window opened last; kept after it is disposed.
     public Win32PlatformWindow? Window { get; private set; }

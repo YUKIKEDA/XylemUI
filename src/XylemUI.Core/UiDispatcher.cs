@@ -58,6 +58,11 @@ public sealed class UiDispatcher : IUiDispatcher
     public static IUiDispatcher Current => CurrentValue.Value;
 
     /// <summary>
+    /// Gets the dispatcher of the UI thread, or <see langword="null"/> when no host has set one.
+    /// </summary>
+    internal static IUiDispatcher? CurrentOrNull => CurrentValue.ValueOrNull;
+
+    /// <summary>
     /// Gets the number of messages that were dropped because every receiver of their type had been removed before they were
     /// drained: the result of a worker that arrived after the scope that asked for it was disposed. For diagnostics; read on the
     /// UI thread.

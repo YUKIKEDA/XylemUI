@@ -121,7 +121,11 @@ public static partial class Primitive
             _ = Effect.Create(Keep);
             _ = Effect.Create(Completed);
             _ = Effect.Create(Describe);
-            return Row(field, slots).KeepsFocusOnPress().On(PointerEventKind.Down, EventPhase.Bubble, Pressed);
+
+            // The app holds the row: its Focus() gives the field the focus (design §7.1, "`Element.Focus()` と `IsFocused()`").
+            Element row = Row(field, slots);
+            _tree.SetFocusTarget(row.Node, _node);
+            return row.KeepsFocusOnPress().On(PointerEventKind.Down, EventPhase.Bubble, Pressed);
         }
 
         private void Made(Element field)
@@ -269,10 +273,10 @@ public static partial class Primitive
         }
 
         // The focus coming selects from the last slot's place to the end (input-otp's input.tsx lines 313 to 322), over the selection
-        // of all the field makes.
+        // of all the field makes. The window becoming active again keeps the selection, as the field does.
         private void FocusIn(in FocusEvent e)
         {
-            if (e.TargetNode != _node)
+            if (e.TargetNode != _node || e.IsWindowReturn)
             {
                 return;
             }

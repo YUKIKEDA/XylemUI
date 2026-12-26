@@ -51,6 +51,14 @@
   <ItemGroup Condition="$(XylemUIHotReloadTests.Contains(';$(MSBuildProjectName);'))">
     <Compile Include="$(MSBuildThisFileDirectory)Shared/HotReloadGroup.cs" Link="HotReloadGroup.cs" />
   </ItemGroup>
+  <!-- The collection of the tests that read the action registry's list of names as one list (Issue #1891), for the test projects
+       that have such tests only (xUnit1073). -->
+  <PropertyGroup>
+    <XylemUIActionNamesTests>;XylemUI.Core.Tests;XylemUI.Testing.Tests;</XylemUIActionNamesTests>
+  </PropertyGroup>
+  <ItemGroup Condition="$(XylemUIActionNamesTests.Contains(';$(MSBuildProjectName);'))">
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/ActionNamesGroup.cs" Link="ActionNamesGroup.cs" />
+  </ItemGroup>
   <!-- The package imports it in an app's test project; the repository's import it here (the goldens' folder, design §12.3). -->
   <Import Project="$(MSBuildThisFileDirectory)../src/XylemUI.Testing/build/XylemUI.Testing.targets" />
 </Project>
