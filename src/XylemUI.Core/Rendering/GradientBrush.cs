@@ -51,6 +51,17 @@ public sealed class GradientBrush
     }
 
     /// <summary>
+    /// Initializes a new instance of the <see cref="GradientBrush"/> class that draws a transition's picture between two paints. It
+    /// has no stops of its own, and no app sees it.
+    /// </summary>
+    /// <param name="mix">The picture.</param>
+    internal GradientBrush(GradientMix mix)
+    {
+        Mix = mix;
+        _stops = [];
+    }
+
+    /// <summary>
     /// Gets the shape of the gradient.
     /// </summary>
     public GradientKind Kind { get; }
@@ -79,6 +90,17 @@ public sealed class GradientBrush
     /// Gets the color space the colors are interpolated in.
     /// </summary>
     public GradientColorSpace ColorSpace { get; }
+
+    /// <summary>
+    /// Gets the transition's picture this brush draws, or <see langword="null"/> for a gradient of an app.
+    /// </summary>
+    internal GradientMix? Mix { get; }
+
+    /// <summary>
+    /// Gets the rows of four numbers the renderer writes for the brush: 2 for the shape and 2 for each stop, or those of the
+    /// transition's picture now (<see cref="GradientMix.RowCount"/>).
+    /// </summary>
+    internal int RowCount => Mix?.RowCount ?? (2 + (2 * _stops.Length));
 
     /// <summary>
     /// Gets or sets the last display list frame that wrote this brush, and <see cref="ListIndex"/> its place in that frame's
