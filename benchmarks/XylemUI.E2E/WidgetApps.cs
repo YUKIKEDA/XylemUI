@@ -81,6 +81,7 @@ internal static class WidgetApps
     private static Element TextsRoot()
     {
         Signal<bool> other = Signal.Create(false);
+        TextLanguage japanese = TextLanguage.FromTag("ja");
         Signal<bool> marked = Signal.Create(false);
         var rows = new Element[TextRows + 1];
         rows[0] = MarkerBox(marked);
@@ -92,13 +93,15 @@ internal static class WidgetApps
                 int index = (r * TextColumns) + c;
                 string first = "日本語の文字" + KanjiDigits(index);
                 string second = "日本語の言葉" + KanjiDigits(index);
-                cells[c] = Elements.Text(() => other.Get() ? second : first).WidthFraction(0.01f);
+                cells[c] = Elements.Text(() => other.Get() ? second : first).WidthFraction(0.01f).Language(japanese);
             }
 
             rows[r + 1] = Elements.Row(cells);
         }
 
-        Element column = Elements.Column(rows).FontFamily("Yu Gothic UI").FontSize(14).Language(TextLanguage.FromTag("ja"));
+        // The language is a text node's own (UiTree.SetTextLanguage throws for any other node), so each leaf takes it; the family and
+        // the size are inherited from the column.
+        Element column = Elements.Column(rows).FontFamily("Yu Gothic UI").FontSize(14);
         return Keys(column, marked, Key.C, () => other.Set(!other.Get()));
     }
 
