@@ -218,6 +218,14 @@ internal sealed class HeadlessPlatformWindow(
     }
 
     /// <summary>
+    /// Gets the number of times the window was put over the others without the keyboard.
+    /// </summary>
+    public int BroughtToFront { get; private set; }
+
+    /// <inheritdoc/>
+    public void BringToFront() => BroughtToFront++;
+
+    /// <summary>
     /// Takes that the OS made the window active or inactive.
     /// </summary>
     /// <param name="value">Whether the window is active.</param>

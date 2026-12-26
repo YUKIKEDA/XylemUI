@@ -110,11 +110,35 @@ internal sealed partial class WindowInput
     internal CursorKind Cursor => _cursor;
 
     /// <summary>
+    /// Gets what takes the pointers in the place of the app; <see langword="null"/> but while the developer tools pick a part.
+    /// </summary>
+    internal IPointerTaker? Taker { get; private set; }
+
+    // Whether the developer tools pick a part of the window (design §12.6, "画面で選ぶ").
+    private bool IsPicking => Taker is { IsPicking: true };
+
+    /// <summary>
+    /// Sets what takes the pointers in the place of the app.
+    /// </summary>
+    /// <param name="taker">What takes them; <see langword="null"/> for the app itself.</param>
+    internal void SetTaker(IPointerTaker? taker)
+    {
+        Taker = taker;
+        UpdateCursor();
+    }
+
+    /// <summary>
     /// Delivers one input of a pointer.
     /// </summary>
     /// <param name="input">The input, in the window's physical pixels.</param>
     public void Handle(in PointerInput input)
     {
+        if (Taker is not null && DevToolsSupport.IsSupported && Taker.Takes(input))
+        {
+            _altAlone &= input.Kind != PointerInputKind.Down;
+            return;
+        }
+
         ReactiveRuntime.EnterBatch();
         _dispatch = ++_nextDispatch;
         try
@@ -216,6 +240,11 @@ internal sealed partial class WindowInput
     /// </summary>
     internal void Rehit()
     {
+        if (IsPicking && DevToolsSupport.IsSupported)
+        {
+            return;
+        }
+
         ReactiveRuntime.EnterBatch();
         try
         {
@@ -1086,6 +1115,11 @@ internal sealed partial class WindowInput
                 cursor = CursorKind.IBeam;
                 break;
             }
+        }
+
+        if (IsPicking && DevToolsSupport.IsSupported)
+        {
+            cursor = CursorKind.Arrow;
         }
 
         if (cursor != _cursor)
