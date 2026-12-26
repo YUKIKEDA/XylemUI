@@ -2963,6 +2963,8 @@ internal sealed class AccessibilityTree(UiTree tree)
         return changed;
     }
 
+    private static Rect Offset(Rect rect, Vector2 offset) => new(rect.X - offset.X, rect.Y - offset.Y, rect.Width, rect.Height);
+
     private static Rect Offset(Rect rect, Rect parent) => new(rect.X - parent.X, rect.Y - parent.Y, rect.Width, rect.Height);
 
     // A rectangle in a node's border box, in the coordinates of its children: its scroll and zoom taken back.
