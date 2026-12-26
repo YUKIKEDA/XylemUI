@@ -485,6 +485,8 @@ up | Schedule | schedule::Up
 down | Schedule | schedule::Down
 pageup | Schedule | schedule::PreviousPage
 pagedown | Schedule | schedule::NextPage
+alt-pageup | Schedule | schedule::PreviousPage
+alt-pagedown | Schedule | schedule::NextPage
 tab | TextField && CodeField | code::Indent
 shift-tab | TextField && CodeField | code::Outdent
 ctrl-m | TextField && CodeField | code::ToggleTabMovesFocus
