@@ -14,6 +14,7 @@ public static partial class Primitive
         private SegmentedFieldState _field = null!;
         private NodeHandle _anchor;
         private IReadOnlySignal<bool>? _use24;
+        private IReadOnlySignal<PrimitiveStrings> _strings = null!;
 
         // What the open popup's columns are.
         private SegmentKind[] _kinds = [];
@@ -34,6 +35,9 @@ public static partial class Primitive
             {
                 _use24 = use24;
             }
+
+            // The field makes the button, whose name is read before the picker's own start below.
+            _strings = PrimitiveStrings.Use();
 
             // The field is the one a DateTimeField of the time is, with the popup's state for assistive technology (design §13.1,
             // "TimePicker の欄").
@@ -56,6 +60,7 @@ public static partial class Primitive
                 Expanded = IsOpenSignal,
                 Expand = Expand,
                 Collapse = Close,
+                Button = OpenButton,
             };
             Element anchor = Box(_field.Build(null, null, value));
             Start(anchor.Tree!);
@@ -63,6 +68,19 @@ public static partial class Primitive
             MakeBlock(_anchor);
             return anchor.PartKeyContext(PrimitiveKeyBindings.DatePickerContext).OnActionsOf<SelectAction>(FieldAction);
         }
+
+        // The button that opens the popup, for the pointer (Issue #2091): as a calendar date picker's, it takes no focus and is no stop
+        // of Tab, and assistive technology's Expand and Collapse open and close it.
+        private Element OpenButton() =>
+            FieldButton(options.ButtonContent?.Invoke() ?? Elements.Text("▾"), Toggle, ButtonAccessibility).OnExpand(Expand).OnCollapse(Close);
+
+        private AccessibilityInfo ButtonAccessibility() =>
+            new()
+            {
+                Role = SemanticsRole.Button,
+                Name = _strings.Get().OpenTimePickerLabel,
+                States = SemanticsStates.Expandable | (IsOpenSignal.Get() ? SemanticsStates.Expanded : 0),
+            };
 
         protected override string DialogName(PrimitiveStrings strings) => strings.TimePickerDialHelpText;
 
