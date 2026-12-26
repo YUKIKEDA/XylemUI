@@ -1147,11 +1147,12 @@ public sealed record PickFolderOptions
 // XylemUI.Testing（公開）。HeadlessApp.FileDialogs が持つ
 public sealed class HeadlessFileDialogs   // 窓の待ちの列（本物と同じ）の後ろで、頼みを記録する
 {
-    public IReadOnlyList<HeadlessFileDialogRequest> Requests { get; }   // 開いている頼み。窓は 1 つずつ開くので、多くて 1 つ
+    public IReadOnlyList<HeadlessFileDialogRequest> Requests { get; }   // 開いている頼み。開いた順。1 つの窓は 1 つずつ開くので、窓ごとに多くて 1 つ
 }
 
 public sealed class HeadlessFileDialogRequest
 {
+    public HeadlessWindow Window { get; }      // どの窓の頼みか。FileDialogs.Current を読んだ部品のある窓（提案、PR #1641）
     public FileDialogKind Kind { get; }        // OpenFile・OpenFiles・SaveFile・PickFolder・PickFolders
     public object Options { get; }             // 渡した options。null なら既定の値
     public void Choose(params string[] paths); // 利用者が選んだことにする
@@ -1181,7 +1182,7 @@ public sealed class HeadlessFileDialogRequest
 - **2 つ目（問い 10）:** 窓ごとに、開いているダイアログを 1 つにする。開いている間に同じ窓で頼まれた物は、頼まれた順に待ち、前の物の `Show` が戻ってから開く。UI スレッドは止めない。違う窓のダイアログは、同時に開ける。GPUI は持ち主ごとの非同期の鍵で同じことをする（`dialog.rs` 32〜36・101〜108 行目）。理由は GPUI の注釈（同 99〜100 行目）のとおりで、モーダルループが重なると、先に閉じた方が持ち主を使えるように戻してしまう
 - **持ち主を使えなくすること:** `Show(owner)` は、開いている間、持ち主を使えなくし、閉じる時に戻す。行 MW1 の `OwnedWindowOptions.IsModal`（§6.0.1「モーダルの持ち主のある窓」）も、持ち主を `EnableWindow(false)` にする。片方が閉じた時にもう片方の分まで戻さないように、窓の核は、持ち主を使えなくしている物の数（モーダルの持ち主のある窓と、開いているダイアログ）を持つ（提案）。この数は、`IsModal` を入れる行 MW1 の実装の 3 つ目が足す。それまでは、窓のダイアログは 1 つずつしか開かないので、`Show` が自分で使えなくして戻すだけで足りる。`Show` が戻ったら、UI スレッドで、数が 0 でなければもう一度 `EnableWindow(false)` にする。`Show` が戻してから UI スレッドが直すまでの間、持ち主は使える状態になる。この間に入力が届くかを、実装の PR の本物の窓のテストで確かめる
 - **持ち主の窓が閉じる時（提案）:** ダイアログが開いている間に持ち主が閉じたら（コードの `Close`、`Window` の要素の Signal、OS の終了）、上の取り消しと同じ道でダイアログを閉じる。`Task` は利用者が閉じた時と同じ値（null か空の一覧）で終える。アプリが取り消したのではないので、`OperationCanceledException` にはしない。持ち主の HWND は、隠してから、ダイアログのスレッドが終わった後に壊す。GPUI も、隠して、ダイアログが終わるのを待ってから `DestroyWindow` を呼ぶ（`window.rs` 611〜631 行目）。開いている間に持ち主を壊すと、ダイアログの持ち主が無くなるためである
-- **ヘッドレス（提案）:** 本物の窓とヘッドレスの窓は、同じ待ちの列（2 つ目、取り消し、持ち主が閉じる時の決まり）を通り、その後ろの OS の口だけが違う。ヘッドレスの窓の口は `HeadlessFileDialogs` で、`HeadlessApp.FileDialogs` から読める。どの窓の頼みかを示す `Window` は、行 MW1 の実装の 2 つ目が公開の `HeadlessWindow` を足す時に足す。頼まれた物は `Requests` に積まれ、テストが `Choose` か `Cancel` で答えるまで、`Task` は終わらない。2 つ目と取り消しの決まりは本物と同じにする（同じ窓の 2 つ目は `Requests` に入らずに待ち、取り消すと `Requests` から消える）。`DisposeAsync` の時に答えていない頼みが残っていれば、終わりの検査（§12.2）の失敗にする。Avalonia のヘッドレスの層には、ストレージの偽物が無い（`src/Headless/Avalonia.Headless` に `IStorageProvider` の実装が無い）
+- **ヘッドレス（提案）:** 本物の窓とヘッドレスの窓は、同じ待ちの列（2 つ目、取り消し、持ち主が閉じる時の決まり）を通り、その後ろの OS の口だけが違う。ヘッドレスの窓の口は `HeadlessFileDialogs` で、`HeadlessApp.FileDialogs` から読める。どの窓の頼みかは `Window` が示す（PR #1641。行 MW1 の実装の 2 つ目、PR #1702 が公開の `HeadlessWindow` を足したので、同じ PR に入れた）。窓が 2 つあれば、2 つの窓の頼みは同時に `Requests` に並び、テストは `Window` で見分ける。頼まれた物は `Requests` に積まれ、テストが `Choose` か `Cancel` で答えるまで、`Task` は終わらない。2 つ目と取り消しの決まりは本物と同じにする（同じ窓の 2 つ目は `Requests` に入らずに待ち、取り消すと `Requests` から消える）。`DisposeAsync` の時に答えていない頼みが残っていれば、終わりの検査（§12.2）の失敗にする。Avalonia のヘッドレスの層には、ストレージの偽物が無い（`src/Headless/Avalonia.Headless` に `IStorageProvider` の実装が無い）
 
 #### OS の終了
 
@@ -1312,7 +1313,7 @@ public readonly record struct NotificationActivation(string Arguments, bool Laun
 
 問い 1 のとおり、次の 4 つに分け、この順に入れる。どの PR も単独で入れられ、公開の機能を半分だけ出さない。
 
-1. **ファイルのダイアログ:** `IFileDialogs`・`FileDialogs.Current`・3 つのオプションの型・`FileTypeChoice`、Win32 の STA のスレッドと `IFileOpenDialog`・`IFileSaveDialog`、窓ごとの待ち、取り消し、`HeadlessFileDialogs`。サンプル: Todo に「書き出す」と「読み込む」を足す。この PR に入れず、行 MW1 の後に足す物が 2 つある。`HeadlessFileDialogRequest.Window`（どの窓の頼みか）は、公開の `HeadlessWindow` を足す行 MW1 の実装の 2 つ目の後に足す。それまでヘッドレスの窓は 1 つなので、テストから見て困ることは無い。窓の核の、持ち主を使えなくしている物の数は、`IsModal` を入れる行 MW1 の実装の 3 つ目で足す。それまで持ち主を使えなくする物はダイアログだけで、窓のダイアログは 1 つずつ開くので、`Show` が使えなくして戻すだけで足りる
+1. **ファイルのダイアログ:** `IFileDialogs`・`FileDialogs.Current`・3 つのオプションの型・`FileTypeChoice`、Win32 の STA のスレッドと `IFileOpenDialog`・`IFileSaveDialog`、窓ごとの待ち、取り消し、`HeadlessFileDialogs`。サンプル: Todo に「書き出す」と「読み込む」を足す。`HeadlessFileDialogRequest.Window`（どの窓の頼みか）も、この PR に入れる。行 MW1 の実装の 2 つ目（PR #1702）が先に main に入り、ヘッドレスの窓が 2 つ以上開けるようになったためである。この PR に入れず、行 MW1 の後に足す物が 1 つある。窓の核の、持ち主を使えなくしている物の数は、`IsModal` を入れる行 MW1 の実装の 3 つ目で足す。それまで持ち主を使えなくする物はダイアログだけで、窓のダイアログは 1 つずつ開くので、`Show` が使えなくして戻すだけで足りる
 2. **OS の終了:** 見えない一番上の窓、`WindowCloseReason.OSShutdown`、`ShutdownBlockReason`、`HeadlessApp.EndSession`。行 MW1 の実装の 2 つ目の後
 3. **トレイ:** `XylemApp.AddTrayIcon`・`TrayIconOptions`・`TrayIcon`、`HMENU` のメニュー、`TaskbarCreated`、`HeadlessApp.TrayIcons`。行 MW1 の実装の 2 つ目と、行 B8 のメニューのデータの型の後
 4. **通知:** `AppOptions.AppId`・`AppDisplayName`・`NotificationActivated`、`ShowNotification`・`RemoveNotificationRegistration`、HKCU の登録、COM の起動、`HeadlessApp.Notifications`。行 MW1 の実装の 2 つ目の後

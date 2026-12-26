@@ -45,7 +45,7 @@ internal sealed class HeadlessPlatformWindow(
     private bool _shown;
 
     /// <inheritdoc/>
-    public IFileDialogHost FileDialogs => fileDialogs;
+    public IFileDialogHost FileDialogs { get; } = fileDialogs.For(window);
 
     /// <inheritdoc/>
     public (int Width, int Height) ClientSize => ((int)MathF.Ceiling(Size.Width * scale), (int)MathF.Ceiling(Size.Height * scale));

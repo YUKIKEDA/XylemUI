@@ -144,8 +144,9 @@ public sealed class FileDialogTests
     }
 
     /// <summary>
-    /// Two windows open their dialogs at the same time, each in its own queue: neither waits for the other's, and a window that
-    /// closes closes its own dialog and leaves the other's open (design §6.0.3, "2 つ目", decided in question 10, and "持ち主の窓が閉じる時").
+    /// Two windows open their dialogs at the same time, each in its own queue: neither waits for the other's, each request names the
+    /// window it opened over, and a window that closes closes its own dialog and leaves the other's open (design §6.0.3, "2 つ目",
+    /// decided in question 10, "ヘッドレス", and "持ち主の窓が閉じる時").
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -156,7 +157,8 @@ public sealed class FileDialogTests
     /// - Close the second window; choose <see cref="Report"/> in the request left, and pump.
     ///
     /// Expected:
-    /// - Both requests are recorded before either is answered, the open one and then the save one.
+    /// - Both requests are recorded before either is answered, the open one and then the save one; the open one's
+    ///   <see cref="HeadlessFileDialogRequest.Window"/> is the first window and the save one's is the second.
     /// - Closing the second window ends its task with null and leaves only the first window's request; the first task returns
     ///   <see cref="Report"/>.
     /// </remarks>
@@ -182,6 +184,8 @@ public sealed class FileDialogTests
         Task<string?> saved = second!.SaveFileAsync();
         _ = app.PumpAndSettle();
         FileDialogKind[] kinds = [.. app.FileDialogs.Requests.Select(request => request.Kind)];
+        HeadlessWindow[] owners = [.. app.FileDialogs.Requests.Select(request => request.Window)];
+        HeadlessWindow main = app.Windows[0];
         window.Close();
         _ = app.PumpAndSettle();
         bool closedEnded = saved.IsCompleted;
@@ -191,6 +195,7 @@ public sealed class FileDialogTests
         _ = app.PumpAndSettle();
 
         Assert.Equal([FileDialogKind.OpenFile, FileDialogKind.SaveFile], kinds);
+        Assert.Equal([main, window], owners);
         Assert.True(closedEnded);
         Assert.Null(fromClosed);
         Assert.Equal(FileDialogKind.OpenFile, left.Kind);

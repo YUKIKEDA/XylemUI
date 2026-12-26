@@ -1,16 +1,17 @@
 namespace XylemUI.Testing;
 
 /// <summary>
-/// The file dialogs of the headless app's window (design §6.0.3, "ヘッドレス"): a dialog the app opens through
+/// The file dialogs of the headless app's windows (design §6.0.3, "ヘッドレス"): a dialog the app opens through
 /// <see cref="FileDialogs.Current"/> is recorded in <see cref="Requests"/>, and its task does not complete until the test answers it
 /// with <see cref="HeadlessFileDialogRequest.Choose"/> or <see cref="HeadlessFileDialogRequest.Cancel"/>.
 /// </summary>
 /// <remarks>
-/// The window's queue keeps the rules of the real dialogs: a second dialog of the window is not recorded until the first was
-/// answered, and a dialog the app cancels or the window closes leaves <see cref="Requests"/>. A request still unanswered when the app
+/// Each window's queue keeps the rules of the real dialogs: a second dialog of a window is not recorded until the first was
+/// answered, and a dialog the app cancels or the window closes leaves <see cref="Requests"/>. Dialogs of different windows are
+/// open together, and <see cref="HeadlessFileDialogRequest.Window"/> tells them apart. A request still unanswered when the app
 /// is disposed fails the test (design §12.2, "終わりの検査").
 /// </remarks>
-public sealed class HeadlessFileDialogs : IFileDialogHost
+public sealed class HeadlessFileDialogs
 {
     private readonly List<HeadlessFileDialogRequest> _requests = [];
 
@@ -20,14 +21,26 @@ public sealed class HeadlessFileDialogs : IFileDialogHost
     internal HeadlessFileDialogs() { }
 
     /// <summary>
-    /// Gets the dialogs open now, in the order they opened; the window shows one at a time, so there is at most one.
+    /// Gets the dialogs open now, in the order they opened; a window shows one at a time, so there is at most one for each window.
     /// </summary>
     public IReadOnlyList<HeadlessFileDialogRequest> Requests => _requests;
 
-    /// <inheritdoc/>
-    Task<string[]?> IFileDialogHost.ShowAsync(FileDialogRequest request, CancellationToken close)
+    /// <summary>
+    /// Makes the dialogs of <paramref name="window"/>: what its queue opens is recorded here with the window.
+    /// </summary>
+    /// <param name="window">The window the dialogs open over.</param>
+    /// <returns>The window's dialogs.</returns>
+    internal IFileDialogHost For(HeadlessWindow window) => new WindowDialogs(this, window);
+
+    /// <summary>
+    /// Takes an answered or closed dialog out of <see cref="Requests"/>.
+    /// </summary>
+    /// <param name="request">The dialog.</param>
+    internal void Remove(HeadlessFileDialogRequest request) => _requests.Remove(request);
+
+    private Task<string[]?> Show(HeadlessWindow window, FileDialogRequest request, CancellationToken close)
     {
-        var open = new HeadlessFileDialogRequest(this, request);
+        var open = new HeadlessFileDialogRequest(this, window, request);
         _requests.Add(open);
         if (close.CanBeCanceled)
         {
@@ -37,11 +50,10 @@ public sealed class HeadlessFileDialogs : IFileDialogHost
         return open.Task;
     }
 
-    /// <summary>
-    /// Takes an answered or closed dialog out of <see cref="Requests"/>.
-    /// </summary>
-    /// <param name="request">The dialog.</param>
-    internal void Remove(HeadlessFileDialogRequest request) => _requests.Remove(request);
+    private sealed class WindowDialogs(HeadlessFileDialogs owner, HeadlessWindow window) : IFileDialogHost
+    {
+        public Task<string[]?> ShowAsync(FileDialogRequest request, CancellationToken close) => owner.Show(window, request, close);
+    }
 }
 
 /// <summary>
@@ -56,13 +68,21 @@ public sealed class HeadlessFileDialogRequest
     /// Initializes a new instance of the <see cref="HeadlessFileDialogRequest"/> class.
     /// </summary>
     /// <param name="owner">The recorder whose list holds the dialog.</param>
+    /// <param name="window">The window the dialog opened over.</param>
     /// <param name="request">What the window's queue asked for.</param>
-    internal HeadlessFileDialogRequest(HeadlessFileDialogs owner, FileDialogRequest request)
+    internal HeadlessFileDialogRequest(HeadlessFileDialogs owner, HeadlessWindow window, FileDialogRequest request)
     {
         _owner = owner;
+        Window = window;
         Kind = request.Kind;
         Options = request.Options;
     }
+
+    /// <summary>
+    /// Gets the window the dialog opened over: the window of the part that read <see cref="FileDialogs.Current"/> (design §6.0.3,
+    /// "持ち主").
+    /// </summary>
+    public HeadlessWindow Window { get; }
 
     /// <summary>
     /// Gets the kind of the dialog.
