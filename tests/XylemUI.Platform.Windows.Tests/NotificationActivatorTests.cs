@@ -105,4 +105,66 @@ public sealed class NotificationActivatorTests(UiThreadFixture ui)
 
             Assert.False(NotificationActivator.IsRegistered);
         });
+
+    /// <summary>
+    /// A callback held over the revoke stays usable: its <c>Activate</c> returns <c>S_OK</c> and runs nothing, and the objects are
+    /// freed by the last release, not by the revoke (design §6.0.3, "押された時").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A CI runner: the test registers a class object with COM. A Windows host on the UI thread; the activator registered under
+    ///   a CLSID of the test's own.
+    ///
+    /// Steps:
+    /// - Make the callback with <c>CoCreateInstance(CLSCTX_INPROC_SERVER)</c> and keep it. Revoke. Call <c>Activate</c> on it; post
+    ///   a mark and run the loop until the mark runs; release the callback.
+    ///
+    /// Expected:
+    /// - After the revoke, the callback is alive (at least one object); its <c>Activate</c> returns <c>S_OK</c>.
+    /// - The handler never ran, and the loop did not need its watchdog; after the release no object is alive.
+    /// </remarks>
+    [Fact]
+    public unsafe void Revoke_LeavesAHeldCallbackUsable_UntilItsLastRelease() =>
+        ui.Invoke(() =>
+        {
+            Assert.SkipUnless(
+                Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true",
+                "Registers a class object with COM: runs on CI's runners only."
+            );
+            using var app = new Win32PlatformApp();
+            Guid clsid = NotificationClsid.NameBased(NotificationClsid.AppIds, "XylemUI.Tests." + Guid.NewGuid().ToString("N"));
+            var calls = new List<(string, bool)>();
+            NotificationActivator.Register(clsid, startedByNotification: false, (text, first) => calls.Add((text, first)));
+            INotificationActivationCallback* callback = null;
+            try
+            {
+                Guid iid = __uuidof<INotificationActivationCallback>();
+                int made = CoCreateInstance(&clsid, null, (uint)CLSCTX.CLSCTX_INPROC_SERVER, &iid, (void**)&callback);
+                Assert.True(made >= 0, $"CoCreateInstance failed (0x{made:X8}).");
+            }
+            finally
+            {
+                NotificationActivator.Revoke();
+            }
+
+            int aliveAfterRevoke = NotificationActivator.LiveObjects;
+            int late;
+            fixed (char* a = "late")
+            {
+                late = callback->Activate(null, a, null, 0);
+            }
+
+            // The queue runs in order: once a mark posted after the call has run, anything the call posted has run too.
+            bool marked = false;
+            ((UiDispatcher)UiDispatcher.Current).PostCallback(static state => ((Action)state!)(), (Action)(() => marked = true));
+            using var watchdog = new LoopWatchdog();
+            LoopTestHelpers.RunLoop(watchdog, () => marked, () => { });
+            _ = callback->Release();
+
+            Assert.True(aliveAfterRevoke >= 1, $"{aliveAfterRevoke} objects were alive after the revoke.");
+            Assert.Equal(S.S_OK, late);
+            Assert.Empty(calls);
+            Assert.False(watchdog.Expired);
+            Assert.Equal(0, NotificationActivator.LiveObjects);
+        });
 }

@@ -39,14 +39,20 @@ internal static unsafe class NotificationActivator
     private static readonly void** FactoryTable = CreateFactoryTable();
     private static readonly void** CallbackTable = CreateCallbackTable();
 
-    private static void** _factory;
-    private static void** _callback;
+    private static ComObject* _factory;
+    private static ComObject* _callback;
     private static uint _cookie;
     private static ActivationOrder? _order;
     private static Action<string, bool>? _activated;
 
     /// <summary>Gets a value indicating whether the activator is registered.</summary>
     public static bool IsRegistered => _cookie != 0;
+
+    /// <summary>
+    /// Gets how many of the activator's native objects are alive: those of the registration, and those COM or a caller still holds
+    /// after the revoke.
+    /// </summary>
+    internal static int LiveObjects { get; private set; }
 
     /// <summary>
     /// Registers the activator of <paramref name="clsid"/> with COM, before the loop runs and after the app's first function has
@@ -68,17 +74,15 @@ internal static unsafe class NotificationActivator
             throw new InvalidOperationException("The notification activator is registered already.");
         }
 
-        _factory = (void**)NativeMemory.Alloc((nuint)sizeof(void*));
-        *_factory = FactoryTable;
-        _callback = (void**)NativeMemory.Alloc((nuint)sizeof(void*));
-        *_callback = CallbackTable;
+        _factory = New(FactoryTable);
+        _callback = New(CallbackTable);
         _order = new ActivationOrder(startedByNotification);
         _activated = activated;
         uint cookie;
         int result = CoRegisterClassObject(&clsid, (IUnknown*)_factory, (uint)CLSCTX.CLSCTX_LOCAL_SERVER, (uint)REGCLS.REGCLS_MULTIPLEUSE, &cookie);
         if (result < 0)
         {
-            Free();
+            Drop();
             Com.ThrowIfFailed(result, "CoRegisterClassObject for the notification activator");
         }
 
@@ -97,19 +101,44 @@ internal static unsafe class NotificationActivator
 
         _ = CoRevokeClassObject(_cookie);
         _cookie = 0;
-        Free();
+        Drop();
     }
 
-    // The two objects live from Register to Revoke and count no references: COM's references end with the revoke, and an
-    // activation in flight holds the callback only during the call.
-    private static void Free()
+    // Gives up the registration's reference to each object and forgets the handler. The revoke does not end every reference:
+    // the callback that CreateInstance gave out is held by the caller's proxy, through the stub, until it releases it, and a call
+    // can still come in through it; a client that got the class object before the revoke holds it too.
+    // Each object is freed by its last Release, and Activate after the revoke does nothing.
+    private static void Drop()
     {
-        NativeMemory.Free(_factory);
-        NativeMemory.Free(_callback);
-        _factory = null;
-        _callback = null;
         _order = null;
         _activated = null;
+        ComObject* factory = _factory;
+        ComObject* callback = _callback;
+        _factory = null;
+        _callback = null;
+        _ = ReleaseObject(factory);
+        _ = ReleaseObject(callback);
+    }
+
+    private static ComObject* New(void** table)
+    {
+        var made = (ComObject*)NativeMemory.Alloc((nuint)sizeof(ComObject));
+        made->Table = table;
+        made->References = 1;
+        LiveObjects++;
+        return made;
+    }
+
+    private static uint ReleaseObject(ComObject* self)
+    {
+        uint left = (uint)Interlocked.Decrement(ref self->References);
+        if (left == 0)
+        {
+            NativeMemory.Free(self);
+            LiveObjects--;
+        }
+
+        return left;
     }
 
     private static void** CreateFactoryTable()
@@ -139,23 +168,35 @@ internal static unsafe class NotificationActivator
     private static int FactoryQueryInterface(void* self, Guid* iid, void** result)
     {
         bool known = *iid == IID.IID_IUnknown || *iid == __uuidof<IClassFactory>();
-        *result = known ? self : null;
-        return known ? S.S_OK : E.E_NOINTERFACE;
+        return Give(self, known, result);
     }
 
     [UnmanagedCallersOnly]
     private static int CallbackQueryInterface(void* self, Guid* iid, void** result)
     {
         bool known = *iid == IID.IID_IUnknown || *iid == __uuidof<INotificationActivationCallback>();
-        *result = known ? self : null;
-        return known ? S.S_OK : E.E_NOINTERFACE;
+        return Give(self, known, result);
+    }
+
+    // Gives the object out with a reference of the caller's, as QueryInterface and CreateInstance do.
+    private static int Give(void* self, bool known, void** result)
+    {
+        if (!known)
+        {
+            *result = null;
+            return E.E_NOINTERFACE;
+        }
+
+        _ = Interlocked.Increment(ref ((ComObject*)self)->References);
+        *result = self;
+        return S.S_OK;
     }
 
     [UnmanagedCallersOnly]
-    private static uint AddRef(void* self) => 2;
+    private static uint AddRef(void* self) => (uint)Interlocked.Increment(ref ((ComObject*)self)->References);
 
     [UnmanagedCallersOnly]
-    private static uint Release(void* self) => 1;
+    private static uint Release(void* self) => ReleaseObject((ComObject*)self);
 
     [UnmanagedCallersOnly]
     private static int CreateInstance(void* self, IUnknown* outer, Guid* iid, void** result)
@@ -172,8 +213,7 @@ internal static unsafe class NotificationActivator
         }
 
         bool known = *iid == IID.IID_IUnknown || *iid == __uuidof<INotificationActivationCallback>();
-        *result = known ? _callback : null;
-        return known ? S.S_OK : E.E_NOINTERFACE;
+        return Give(_callback, known, result);
     }
 
     [UnmanagedCallersOnly]
@@ -206,5 +246,14 @@ internal static unsafe class NotificationActivator
         }
 
         return S.S_OK;
+    }
+
+    // A native COM object: its table, then its count of references, which COM's calls change on the UI thread and a proxy's
+    // release may change on another.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ComObject
+    {
+        public void** Table;
+        public int References;
     }
 }
