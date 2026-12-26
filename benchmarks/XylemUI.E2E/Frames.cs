@@ -8,7 +8,8 @@ namespace XylemUI.E2E;
 // each present call to the refresh that showed it (frame statistics); and the interval between frames. A frame whose interval
 // is more than 1.5 times the median missed a refresh. `heavy` loads the GPU with full-window translucent rectangles. The text is
 // ClearType where the window allows it, or grayscale with --gray (roadmap row T2); the report names it and the draws of a frame.
-// --shapes, --curves, and --groups change the scene's rectangles (rows R4a, R4b, and R4c, Scene.Build); --scopes puts them in clips
+// --shapes, --curves, and --groups change the scene's rectangles (rows R4a, R4b, and R4c, Scene.Build), and
+// --cross-fade gives those of --shapes a gradient halfway to one of another kind (row AN2); --scopes puts them in clips
 // and transforms (row R4d), or draws avatars in place of them (row R11, Scene.BuildAvatars); --images draws them as images (row
 // IM1). The plain scene's report adds the last frame's instances, commands, and states, and frame_bytes, the bytes its frames
 // allocate from the build to the present. --tree draws the plain scene from a UI tree with WindowFrames (row V1b, TreeScene): build_ms is then the
@@ -69,7 +70,8 @@ internal static class Frames
         int resizesLate = 0,
         bool images = false,
         bool wmSize = false,
-        bool mica = false
+        bool mica = false,
+        bool crossFade = false
     )
     {
         UiThread.Initialize();
@@ -188,7 +190,7 @@ internal static class Frames
             else
             {
                 long bytes = GC.GetAllocatedBytesForCurrentThread();
-                scene.Build(frame, heavy, shapes, curves, groups, layers, scopes, nested, noText, images);
+                scene.Build(frame, heavy, shapes, curves, groups, layers, scopes, nested, noText, images, crossFade);
                 t1 = Stopwatch.GetTimestamp();
                 if (scene.Images is not null)
                 {
@@ -289,6 +291,7 @@ internal static class Frames
         report.Number("heavy", heavy);
         report.Text("coverage", scene.Coverage.ToString());
         report.Text("shapes", shapes ? "yes" : "no");
+        report.Text("cross_fade", crossFade ? "yes" : "no");
         report.Text("curves", curves ? "yes" : "no");
         report.Text("groups", groups ? "yes" : "no");
         report.Text("images", images ? "yes" : "no");

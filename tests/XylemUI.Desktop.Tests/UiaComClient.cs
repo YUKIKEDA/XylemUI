@@ -4,7 +4,7 @@ namespace XylemUI.Desktop.Tests;
 
 /// <summary>
 /// A COM UI Automation client for the properties UIAutomationClient's managed classes do not read (AriaProperties, ControllerFor,
-/// LiveSetting, FullDescription, Level): <c>CUIAutomation8</c> called by its vtable slots, as the Windows SDK's
+/// LiveSetting, FullDescription, Level) and for the boxes they turn into others: <c>CUIAutomation8</c> called by its vtable slots, as the Windows SDK's
 /// <c>UIAutomationClient.h</c> (10.0.26100.0) lays them out. It runs on the thread that made it, an MTA thread of the test's client.
 /// </summary>
 internal sealed unsafe partial class UiaComClient : IDisposable
@@ -21,6 +21,14 @@ internal sealed unsafe partial class UiaComClient : IDisposable
     // IUIAutomationElementArray (IUIAutomationElementArrayVtbl): get_Length is slot 3, GetElement slot 4.
     private const int LengthSlot = 3;
     private const int GetElementSlot = 4;
+
+    // IUIAutomationElement: GetCurrentPattern is slot 16. IUIAutomationTextPattern: GetSelection is slot 5.
+    // IUIAutomationTextRangeArray: GetElement is slot 4, as in IUIAutomationElementArray. IUIAutomationTextRange:
+    // GetBoundingRectangles is slot 10.
+    private const int GetCurrentPatternSlot = 16;
+    private const int GetSelectionSlot = 5;
+    private const int GetBoundingRectanglesSlot = 10;
+    private const int TextPatternId = 10014;
 
     // IUnknown.
     private const int QueryInterfaceSlot = 0;
@@ -49,6 +57,8 @@ internal sealed unsafe partial class UiaComClient : IDisposable
     private static readonly Guid IidIuiAutomation = new("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee");
     private static readonly Guid IidIuiAutomationElement = new("d22108aa-8ac5-49a5-837b-37bbb3d7591e");
     private static readonly Guid IidIuiAutomationElementArray = new("14314595-b4bc-4055-95f2-58f2e42c9855");
+
+    private static readonly Guid IidIuiAutomationTextPattern = new("32eba289-3583-42c9-9c59-3b6d9a1e9b6a");
 
     private readonly bool _initialized;
     private void* _automation;
@@ -102,6 +112,48 @@ internal sealed unsafe partial class UiaComClient : IDisposable
             controlTypeId.ToString(System.Globalization.CultureInfo.InvariantCulture),
             propertyId
         );
+
+    /// <summary>
+    /// Reads the boxes of the selected range of the first descendant with a name. The managed client gives an empty rectangle for a
+    /// box of no width, as a caret's is (dotnet/wpf, <c>UiaCoreApi.TextRange_GetBoundingRectangles</c>).
+    /// </summary>
+    /// <param name="name">The descendant's name.</param>
+    /// <returns>The left, the top, the width, and the height of each box, one after another, in the screen's pixels.</returns>
+    public double[] ReadSelectionBoxes(string name)
+    {
+        void* element = null;
+        void* unknown = null;
+        void* pattern = null;
+        void* ranges = null;
+        void* range = null;
+        var match = new Variant { Vt = VtBstr, Pointer = Marshal.StringToBSTR(name) };
+        try
+        {
+            element = Find(NamePropertyId, match, name);
+            Check(((delegate* unmanaged<void*, int, void**, int>)Slot(element, GetCurrentPatternSlot))(element, TextPatternId, &unknown));
+            if (unknown == null)
+            {
+                throw new InvalidOperationException($"\"{name}\" has no TextPattern.");
+            }
+
+            Guid iid = IidIuiAutomationTextPattern;
+            Check(((delegate* unmanaged<void*, Guid*, void**, int>)Slot(unknown, QueryInterfaceSlot))(unknown, &iid, &pattern));
+            Check(((delegate* unmanaged<void*, void**, int>)Slot(pattern, GetSelectionSlot))(pattern, &ranges));
+            Check(((delegate* unmanaged<void*, int, void**, int>)Slot(ranges, GetElementSlot))(ranges, 0, &range));
+            void* boxes;
+            Check(((delegate* unmanaged<void*, void**, int>)Slot(range, GetBoundingRectanglesSlot))(range, &boxes));
+            return boxes == null ? [] : DoublesOf(boxes);
+        }
+        finally
+        {
+            Release(range);
+            Release(ranges);
+            Release(pattern);
+            Release(unknown);
+            Release(element);
+            Marshal.FreeBSTR(match.Pointer);
+        }
+    }
 
     /// <summary>
     /// Releases the elements and the client.
@@ -276,6 +328,31 @@ internal sealed unsafe partial class UiaComClient : IDisposable
         return [.. names];
     }
 
+    // The values of a SAFEARRAY of doubles, which it frees.
+    private static double[] DoublesOf(void* array)
+    {
+        try
+        {
+            int lower;
+            int upper;
+            Check(SafeArrayGetLBound(array, 1, &lower));
+            Check(SafeArrayGetUBound(array, 1, &upper));
+            double[] values = new double[upper - lower + 1];
+            for (int i = lower; i <= upper; i++)
+            {
+                double value;
+                Check(SafeArrayGetElement(array, &i, &value));
+                values[i - lower] = value;
+            }
+
+            return values;
+        }
+        finally
+        {
+            _ = SafeArrayDestroy(array);
+        }
+    }
+
     private static void* Slot(void* instance, int slot) => (*(void***)instance)[slot];
 
     private static void Release(void* instance)
@@ -308,6 +385,9 @@ internal sealed unsafe partial class UiaComClient : IDisposable
 
     [LibraryImport("oleaut32.dll")]
     private static partial int SafeArrayGetElement(void* array, int* indices, void* value);
+
+    [LibraryImport("oleaut32.dll")]
+    private static partial int SafeArrayDestroy(void* array);
 
     // A VARIANT (oaidl.h): its type at 0, three reserved words, and the value at 8; 24 bytes on x64.
     [StructLayout(LayoutKind.Explicit, Size = 24)]
