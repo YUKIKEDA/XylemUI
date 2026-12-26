@@ -49,8 +49,9 @@ foreach ($name in $Skip) {
     if ($name -notin $apps.Name) { throw "-Skip $name is none of the apps: $($apps.Name -join ', ')." }
 }
 $apps = @($apps | Where-Object { $_.Name -notin $Skip })
-$scenes = @(@{ Flag = '--buttons'; Keys = @('space', 't') }, @{ Flag = '--texts'; Keys = @('space', 'c') } | Where-Object { $_.Flag -in $Scenes })
-if ($scenes.Count -eq 0) { throw "-Scenes $($Scenes -join ',') names none of --buttons, --texts." }
+# Not $scenes: PowerShell's names ignore case, and that would assign to the parameter -Scenes, a [string[]] (2026-12-26).
+$sceneList = @(@{ Flag = '--buttons'; Keys = @('space', 't') }, @{ Flag = '--texts'; Keys = @('space', 'c') } | Where-Object { $_.Flag -in $Scenes })
+if ($sceneList.Count -eq 0) { throw "-Scenes $($Scenes -join ',') names none of --buttons, --texts." }
 $results = Join-Path $Built 'widgets.jsonl'
 $sizeStop = Join-Path $Built 'widgets-size-stop.txt'
 Remove-Item -Force -ErrorAction SilentlyContinue $sizeStop
@@ -160,13 +161,13 @@ function Add-Scale($Lines) {
 $script:scale = $null
 $wrongSizes = @()
 if (-not $Check) {
-    [ordered]@{ scenario = 'widgets-run'; apps = @($apps.Name); skipped = @($Skip); scenes = @($scenes.Flag); keys_only = [bool]$KeysOnly; rounds = $Rounds; presses = $Presses; started = (Get-Date).ToString('s') } |
+    [ordered]@{ scenario = 'widgets-run'; apps = @($apps.Name); skipped = @($Skip); scenes = @($sceneList.Flag); keys_only = [bool]$KeysOnly; rounds = $Rounds; presses = $Presses; started = (Get-Date).ToString('s') } |
         ConvertTo-Json -Compress | Add-Content -Path $results -Encoding utf8
 }
 $shell = New-Object -ComObject Shell.Application
 $shell.MinimizeAll()
 try {
-    foreach ($scene in $scenes) {
+    foreach ($scene in $sceneList) {
         foreach ($app in $apps) {
             $picture = if ($Check) { Join-Path $pictures "$($app.Name)$($scene.Flag).png" } else { $null }
             $size = Read-ClientSize $app.App ($app.Prefix + $scene.Flag) $picture
@@ -201,7 +202,7 @@ try {
     if ($Check) {
         if ($wrongSizes.Count -gt 0) { throw ($wrongSizes -join ' ') }
         $unseen = @()
-        foreach ($scene in $scenes) {
+        foreach ($scene in $sceneList) {
             foreach ($app in $apps) {
                 $lines = @(& $e2e app-startup $app.App --app-args ($app.Prefix + $scene.Flag) --at 20,20 --runs 1 2>&1 | ForEach-Object { "$_" })
                 $report = $lines | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1
@@ -220,7 +221,7 @@ try {
     }
 
     for ($round = 1; $round -le $Rounds; $round++) {
-        foreach ($scene in $scenes) {
+        foreach ($scene in $sceneList) {
             foreach ($app in $(if ($KeysOnly) { @() } else { Get-Order $round })) {
                 $arguments = ($app.Prefix + $scene.Flag)
                 Assert-Time "round $round, $($app.Name) $($scene.Flag) external"
