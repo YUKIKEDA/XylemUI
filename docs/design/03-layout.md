@@ -944,7 +944,7 @@ public sealed class VirtualListState
   - a11y の木には、作った項目だけを載せる。今の一覧と同じである（下の §3.4.2「v1 a11yとの契約」）
   - Flutter の TableView だけが、またがるセルを仮想化する。またがる範囲のどのマスも同じセルを返し、最初に見えたマスがそのセルを作る（`table.dart` 1724〜1740 行目の `_mergedVicinities`）。WCT のセルの a11y は、行と列の広がりをいつも 1 と答え（`Automation/DataGridCellAutomationPeer.cs` 229〜257 行目）、Avalonia の DataGrid と TreeDataGrid と zed の表には、またがるセルが無い。時刻の範囲から項目を引く仕組みは、どの上流にも無い
 - **予定表のタイムラインが足す 2 つの口（行 SC6、[Issue #2030](https://github.com/YUKIKEDA/XylemUI/issues/2030)）:** タイムライン（§13.1「予定表」）は、行ごとに高さが違い、長い予定の題名を見えている左端に残す。上の形だけでは、どちらも書けない。
-  - **行ごとの長さを、作る前に渡す口（提案）:** `VirtualOptions` に、行の番号から長さを返す関数を足す。`FixedExtent` の行ごとの形で、行を測らない。
+  - **行ごとの長さを、作る前に渡す口（名前は[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088620812)）:** `VirtualOptions` に、行の番号から長さを返す関数を足す。`FixedExtent` の行ごとの形で、行を測らない。
 
     ```csharp
     public Func<int, float>? ExtentOf { get; init; }              // VirtualOptions。行の番号から長さ（論理画素、0 より大きい）

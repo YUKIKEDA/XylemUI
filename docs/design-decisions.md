@@ -5442,7 +5442,7 @@ Rejected:
 
 ## 予定表のタイムライン（行 SC6、Issue #2030）
 
-Decision（2026-12-26 にオーナーがセッションで、24 の問いのすべてに推奨の案を選んで決定。記録は [Issue #2030](https://github.com/YUKIKEDA/XylemUI/issues/2030) のコメントに 1 問ずつある。設計書 §13.1「予定表のタイムライン」）:
+Decision（2026-12-26 にオーナーがセッションで、33 の問いのすべてに推奨の案を選んで決定。記録は [Issue #2030](https://github.com/YUKIKEDA/XylemUI/issues/2030) のコメントに 1 問ずつある。設計書 §13.1「予定表のタイムライン」）:
   日・週・平日だけの週・月の 4 つを出す。1 つの予定を 2 つ以上の行に出せ、重なる予定は行を高くして積む。行はまとめて畳め、左の欄は列を分ける。ドラッグでは、つかんだ行の人だけが替わる。PageDown は行を 1 画面分、Alt+PageDown は期間を移す。
 
 Reason:
@@ -5471,6 +5471,15 @@ Rejected:
   - 初めから 5 件で積むのを止める（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088473208)）。6 件目からが、押すまで見えない
   - 期間を移すキーを Ctrl+矢印にする（Syncfusion の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088473520)）。文字の欄では、単語ごとの移動である
   - 行の ID を、予定の `Key` と同じ型にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088473864)）。予定と部屋で ID の型が違うアプリは、どちらかを変えることになる
+  - 月で、時刻のある予定を時間どおりの幅で描く（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088601916)）。1 時間の予定が幅 1.7 になり、押せない
+  - 週の表示を、週の初めの日から見せる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088602262)）。金曜に開いても、月曜が見える
+  - 一覧に無い ID だけを持つ予定を出さない（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088602576)）。行を消した時に、予定が黙って見えなくなる
+  - 上下の矢印で、まとまりの見出しも通る（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088602938)）。マスを動く途中で、時刻の位置を見失う
+  - 行の一覧を渡さない時に、空の表示にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088603302)）。行を用意するまで、予定が見えない
+  - まとまりに入らない行を、まとまりの下に置く（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088603641)）。最後のまとまりの続きに見える
+  - 使う人が左の欄の幅を引いて変えられる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088604196)）。幅はアプリが決める
+  - 標準の入力の画面に、行を選ぶ欄を足さない（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088604601)）。使う人が 2 人目を足せない
+  - 行の長さの関数を `ItemExtentBuilder` と呼ぶ（Flutter の名前。[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088620812)）。返すのは長さだけで、何も作らない
   - 行を Row と呼ぶ（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088474224)）。担当者を横に並べる表示では、行ではなく列になる
 
 ---
