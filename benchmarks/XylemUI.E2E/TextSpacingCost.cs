@@ -18,22 +18,29 @@ namespace XylemUI.E2E;
 //   leaf shaped and broken again, as the first layout does, but sampled many times in one process. The first layout is one
 //   sample a process, and its spread between processes (10 ms and more) hides a cost of that size.
 //
-// "text-spacing <noto|meiryo> <plain|punct>" runs one case in a process of its own. Noto Sans JP has the halt feature; Meiryo
-// does not.
+// "text-spacing <noto|meiryo> <plain|punct|sentence>" runs one case in a process of its own. Noto Sans JP has the halt feature;
+// Meiryo does not. "punct" is the worst case, a trimmed pair (」、) in every leaf; "sentence" has a comma and a full stop between
+// words, as most Japanese sentences, and no two marks next to each other, so it trims nothing.
 internal static class TextSpacingCost
 {
     private const string Plain = "日本語のテキスト";
     private const string Punctuated = "「日本語」、テキスト。";
     private const string PlainOther = "日本語のテクスト";
     private const string PunctuatedOther = "「日本語」、テクスト。";
+    private const string Sentence = "日本語の文、テキスト。";
+    private const string SentenceOther = "日本語の文、テクスト。";
     private const int Samples = 51;
     private const int Warmup = 5;
 
     public static int Run(string? font, string? text)
     {
         string family = font == "meiryo" ? "Meiryo" : "Noto Sans JP";
-        string word = text == "punct" ? Punctuated : Plain;
-        string other = text == "punct" ? PunctuatedOther : PlainOther;
+        (string word, string other) = text switch
+        {
+            "punct" => (Punctuated, PunctuatedOther),
+            "sentence" => (Sentence, SentenceOther),
+            _ => (Plain, PlainOther),
+        };
         UiThread.Initialize();
         using var report = new Report("text-spacing");
         using var provider = new DirectWriteFontProvider();

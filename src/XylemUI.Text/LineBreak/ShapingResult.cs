@@ -144,13 +144,14 @@ internal sealed partial class ShapingResult
         _ellipsisRunCount = 0;
         _glyphCount = 0;
 
-        // The opportunities are found first: their walk tells whether the text has punctuation that may be trimmed.
+        // The opportunities are found first: their walk tells whether the text has a pair of punctuation marks that may be trimmed.
         ReadOnlySpan<LineBreakOpportunity> breaks = breaker.Find(text);
         Ensure(ref _breaks, breaks.Length);
         breaks.CopyTo(_breaks);
         _breakCount = breaks.Length;
-        _hasPunctuation = breaker.HasPunctuation;
+        _hasPunctuationPair = breaker.HasPunctuationPair;
         _trimUnsafeCount = 0;
+        PunctuationWalks = 0;
         int covered = 0;
         int room = 0;
         for (int r = 0; r < runs.Length; r++)

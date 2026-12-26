@@ -205,6 +205,114 @@ public sealed class PunctuationTrimTests : IDisposable
         Assert.All(lines, line => Assert.True(line.Width <= min + ShapingResult.Tolerance && !line.Span.Emergency));
     }
 
+    /// <summary>
+    /// A text whose marks never stand next to each other pays nothing for the trimming (design §4.14, "費用"): no run or line end
+    /// walks the classes, so the shaper gets no halt range, and the widths are the font's. A text with a pair walks.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The punctuation test font at 1,000 px, the spacing of punctuation on.
+    ///
+    /// Steps:
+    /// - Shape the text, lay it out on one line and at 2,000 px, and read the walks since the shaping; lay it out with the spacing
+    ///   off.
+    ///
+    /// Expected:
+    /// - No walk, and the width of the line the same as with the spacing off.
+    /// </remarks>
+    [Theory]
+    [InlineData("日本語、テキスト。")]
+    [InlineData("「日本語」と東京。")]
+    [InlineData("日・日：日")]
+    [InlineData("・・")] // Two middle marks never pair.
+    public void MarksNeverNextToEachOther_WalkNoClassAndPassNoHalt(string text)
+    {
+        Shape(text, trim: false);
+        float full = OneLine();
+        Shape(text, trim: true);
+        float width = OneLine();
+        _shaped.Wrap(2 * Full, _shaper, _lines);
+        _shaped.Lay(_lines, _shaper, _laid);
+
+        Assert.Equal(0, _shaped.PunctuationWalks);
+        Assert.Equal(full, width, 0.01f);
+    }
+
+    /// <summary>
+    /// The contrast of <see cref="MarksNeverNextToEachOther_WalkNoClassAndPassNoHalt"/>: a text with a pair walks its classes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "日」「日" in the punctuation test font at 1,000 px, the spacing of punctuation on.
+    ///
+    /// Steps:
+    /// - Shape the text and read the walks.
+    ///
+    /// Expected:
+    /// - 1 walk, of the one run.
+    /// </remarks>
+    [Fact]
+    public void MarksNextToEachOther_WalkTheClassesAndPassTheirRange()
+    {
+        Shape("日」「日", trim: true);
+
+        Assert.Equal(1, _shaped.PunctuationWalks);
+    }
+
+    /// <summary>
+    /// A pair whose marks are in two runs of one text trims as in one run (design §4.14, "詰める組"): the run of the first mark reads
+    /// the second as its neighbor.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "日」「日" in the punctuation test font at 1,000 px as two runs, "日」" and "「日", the spacing of punctuation on.
+    ///
+    /// Steps:
+    /// - Shape the text and lay it out on one line.
+    ///
+    /// Expected:
+    /// - 3,500 px: 「 trimmed after 」, as in one run.
+    /// </remarks>
+    [Fact]
+    public void PairAcrossTwoRuns_TrimsAsInOneRun()
+    {
+        FontRun[] runs = [new FontRun(_font, 0, 2, 1), new FontRun(_font, 2, 2, 1)];
+        var style = new RunStyle(Size, TestFont.Japanese, 0, null, true);
+        _shaped.Shape("日」「日", runs, [style, style], _shaper, _breaker);
+
+        Assert.Equal((3 * Full) + Half, OneLine(), 0.01f);
+    }
+
+    /// <summary>
+    /// The full-width space (U+3000) is a middle mark (design §4.14, "字の種類"; Chromium's table): a close mark before it and an open
+    /// mark after it trim a half, and two of it trim nothing. The test font has no glyph for it, so the widths are compared with the
+    /// spacing off.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The punctuation test font at 1,000 px.
+    ///
+    /// Steps:
+    /// - Lay the text out on one line with the spacing of punctuation on and off.
+    ///
+    /// Expected:
+    /// - The width with the spacing on is the trimmed amount less than with it off.
+    /// </remarks>
+    [Theory]
+    [InlineData("」\u3000", Half)] // A close before a middle mark.
+    [InlineData("\u3000「", Half)] // An open after a middle mark.
+    [InlineData("、\u3000", Half)] // A dot (a close of this font) before a middle mark.
+    [InlineData("\u3000\u3000", 0)] // Two middle marks: no pair.
+    [InlineData("日\u3000日", 0)]
+    public void FullWidthSpace_IsAMiddleMark(string text, int trimmed)
+    {
+        Shape(text, trim: false);
+        float full = OneLine();
+        Shape(text, trim: true);
+
+        Assert.Equal(full - trimmed, OneLine(), 0.01f);
+    }
+
     private void Shape(string text, bool trim, Font? font = null, FontFeatures? features = null)
     {
         FontRun[] runs = [new FontRun(font ?? _font, 0, text.Length, 1)];

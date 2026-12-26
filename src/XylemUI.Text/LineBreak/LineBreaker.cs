@@ -53,11 +53,13 @@ internal sealed class LineBreaker
     private int _count;
 
     /// <summary>
-    /// Gets a value indicating whether the text of the last <see cref="Find"/> has a character that may start or end a pair of punctuation marks whose
-    /// space is trimmed (design §4.14, "費用"): a full-width bracket, a dot, a colon, or a quote. A text without one pays nothing
-    /// for the trimming. The walk that finds the opportunities reads it from the properties it reads anyway.
+    /// Gets a value indicating whether the text of the last <see cref="Find"/> has two characters next to each other that may be a
+    /// pair of punctuation marks whose space is trimmed (design §4.14, "費用"): both have a class other than "other", and not both
+    /// are middle or narrow marks, which never pair. Which dots, colons, and quotes pair depends on the font, so they count here
+    /// whatever their class in it. A text without such two characters, as most sentences with a comma and a full stop between words,
+    /// pays nothing for the trimming. The walk that finds the opportunities reads it from the properties it reads anyway.
     /// </summary>
-    public bool HasPunctuation { get; private set; }
+    public bool HasPunctuationPair { get; private set; }
 
     /// <summary>
     /// Returns the line break opportunities of a text, in order, the end of the text last.
@@ -66,7 +68,7 @@ internal sealed class LineBreaker
     /// <returns>The opportunities; empty for an empty text. Valid until the next call.</returns>
     public ReadOnlySpan<LineBreakOpportunity> Find(ReadOnlySpan<char> text)
     {
-        HasPunctuation = false;
+        HasPunctuationPair = false;
         if (text.IsEmpty)
         {
             return default;
@@ -135,6 +137,14 @@ internal sealed class LineBreaker
     private bool IsCjk(int unit) =>
         _classes[unit] is ID or EB or EM or RI || ((_flags[unit] & EastAsian) != 0 && _classes[unit] is not (H2 or H3 or JL or JV or JT));
 
+    // Whether two characters next to each other may be a trimmed pair, in some font (design §4.14, "詰める組"): every pair has an open
+    // or a close mark, or a dot, a colon, or a quote, which a font may make one, and a neighbor of a class other than "other".
+    private static bool MayPair(PunctuationClass last, PunctuationClass type) =>
+        last != PunctuationClass.Other && type != PunctuationClass.Other && !(NeverTrims(last) && NeverTrims(type));
+
+    private static bool NeverTrims(PunctuationClass type) =>
+        type is PunctuationClass.Middle or PunctuationClass.OpenNarrow or PunctuationClass.CloseNarrow;
+
     // The iteration marks of kanji and kana, which UAX #14 keeps off a line's start as it does small kana (CJ).
     private static bool IsIterationMark(int codePoint) => codePoint is 0x3005 or 0x303B or 0x309D or 0x309E or 0x30FD or 0x30FE;
 
@@ -150,15 +160,16 @@ internal sealed class LineBreaker
     private void TakeUnits(ReadOnlySpan<char> text, bool kanaBreaks = false)
     {
         _count = 0;
+        PunctuationClass last = PunctuationClass.Other;
         for (int position = 0; position < text.Length; )
         {
             int start = position;
             int codePoint = UnicodeData.CodePointAt(text, position, out int length);
             position += length;
             uint properties = UnicodeData.Properties(codePoint);
-            HasPunctuation |=
-                UnicodeData.Punctuation(properties)
-                    is not (PunctuationClass.Other or PunctuationClass.Middle or PunctuationClass.OpenNarrow or PunctuationClass.CloseNarrow);
+            PunctuationClass punctuation = UnicodeData.Punctuation(properties);
+            HasPunctuationPair |= MayPair(last, punctuation);
+            last = punctuation;
             CategoryOfInterest category = UnicodeData.Category(properties);
             LineBreakClass original = UnicodeData.LineBreak(properties);
             LineBreakClass resolved = kanaBreaks && (original == CJ || IsIterationMark(codePoint)) ? ID : Resolve(original, category);
