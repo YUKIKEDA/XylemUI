@@ -5439,3 +5439,18 @@ Rejected:
   - 前のフレームの GPU の完了を待ってから描く。CPU が描く間 GPU が休み、S8b の試作で間隔が 77〜83 ms になった
   - `DXGI_STATUS_OCCLUDED` の間はフレームを止め、100 ms ごとに見えたかを確かめる。見えた時に動きが飛ぶ
   - `WM_SIZE` の中で、描き終わるまで待つ。GPU が重い時、大きさを変える間に UI スレッドが 67 ms 以上止まる
+
+---
+
+## GPU の完了を待つ上限と、Present の口（行 R2、Issue #1955）
+
+Decision（2026-12-26 にオーナーが推奨の案を選んで決定、[PR #1958 のコメント 8083320587](https://github.com/YUKIKEDA/XylemUI/pull/1958#issuecomment-8083320587)・[8083321000](https://github.com/YUKIKEDA/XylemUI/pull/1958#issuecomment-8083321000)。設計書 §2.11「GPU を待つ間も UI スレッドを止めない」）:
+  - 前のフレームの完了のイベントは 500 ms まで待つ。過ぎたら、その 1 フレームだけ今と同じに Present する（GPU がバッファを空けるまで、UI スレッドが Present の中で止まる）。
+  - 公開の `IFrameScheduler` に `RequestPresent(nint gpuDone, Action present)` を足す。既定の実装は、すぐ `present` を呼ぶ。内部の `PresentResult` は `Shown`・`Occluded`・`Lost` の 3 つ。
+Reason:
+  - 500 ms: 1 フレームが 500 ms までの重さなら、待つ間も入力を処理できる。イベントが鳴らない不具合の時も、画面が止まって見えるのは 500 ms まで。比べた上流は、どれも GPU の完了を待つ上限を持たない。GPUI は `Present` の中で待つ（`crates/gpui_windows/src/directx_renderer.rs` 245〜253 行目）。Flutter と Avalonia は、別のスレッドで待つ。
+  - 既定の実装付き: アプリやテストが書いた `IFrameScheduler` は、変えずに動く。GPUI の `present` は成功か誤りだけを返す（同 245 行目）。XylemUI は、隠れた時の 16 ms のタイマー（上の決定）と、行 R1 の復帰の入口を分けるために、3 つの状態を返す。
+Rejected:
+  - 100 ms。GPU が 1 フレームに 100 ms 以上かかるアプリでは、毎フレーム上限に当たり、UI スレッドが Present で止まる。待つ形の効き目がほぼ無くなる
+  - 2 秒。Windows の TDR の既定（2 秒）と同じ長さで、その前にデバイスの喪失の方が先に知らされるので、上限がほぼ働かない。イベントが鳴らない不具合の時は、画面が最大 2 秒止まって見える
+  - `RequestPresent` を、既定の実装の無い、必ず書くメンバーにする。今ある `IFrameScheduler` の実装が、すべて書き直しになる

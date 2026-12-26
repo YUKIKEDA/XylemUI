@@ -1505,7 +1505,7 @@ public interface IFrameScheduler
 
 **GPU が重いときの Present（S8b で測定、Grill でオーナーが決定）:** GPU 律速のフレームでは、UI スレッドが `Present` の中で止まる。NativeAOT・ハードウェアでウィンドウ全体を半透明で 20,000 回塗り、GPU が 1 フレームに約 67 ms かかる状態にすると、待機オブジェクトはすぐ鳴り（50 ms のタイムアウトは関係しない）、`Present` が 66.6 ms（中央値）戻らず、その間メッセージを処理しなかった。上の「待機中も OS メッセージは割り込めること」に反する。バッファを 3 つにしても 57 ms 止まった。前のフレームの GPU 完了を待ってから `Present` すると `Present` は 0.1 ms になったが、イベントクエリを回して待つ素朴な実装では、GPU 律速のフレーム間隔が 67 ms から 77〜83 ms に延びた（`Flush` を足しても同じ）。通常の負荷（1,000 矩形）では `Present` は 0.05 ms で、間隔は 16.67 ms のまま。Flutter（raster スレッド）・Avalonia と WPF（レンダースレッド）・Chromium（GPU プロセス）は UI スレッドの外で Present するので UI スレッドは GPU を待たず、GPUI は描画もメインスレッドで行う（macOS では `nextDrawable` の待ちがメインスレッドに出る）。決定: 1 スレッドの今の設計のまま、`ID3D11Fence`（Windows 10 1703 以降）のイベントを `MsgWaitForMultipleObjectsEx` の多重待機に加え、前のフレームの GPU 完了までメッセージを処理しながら待ってから `Present` する。フレームの契約（描画と Present の間で待てるように分ける）、フェンスのないデバイスでの扱い、GPU 律速の間隔を落とさない形は行 R2 で、設計 PR から決める。描画スレッドを分ける案（Flutter / Avalonia の方式）は、DisplayList の受け渡し・アトラスの所有・同期リサイズ描画（§2.11.1）が変わるので採らなかった。測定は `samples/HelloWindow --auto --heavy 20000`（M1a で `benchmarks/XylemUI.E2E frames-heavy 20000` に移した。同じ場面で GPU 66 ms、Present 66 ms、`docs/benchmarks/m1-baseline.md`）。
 
-**GPU を待つ間も UI スレッドを止めない（行 R2、Issue #1955。問い 1〜3 は、2026-12-26 にオーナーが推奨の案 (A) を選んで決定、[Issue #1955 のコメント 8082120094](https://github.com/YUKIKEDA/XylemUI/issues/1955#issuecomment-8082120094)。下で「提案」と書いた所は決定ではない）:** 上の S8b の決定を、フレームの契約に直す。Present の前に、前のフレームの GPU の完了を、メッセージと一緒に待つ。待つ間も入力を処理する。
+**GPU を待つ間も UI スレッドを止めない（行 R2、Issue #1955。問い 1〜3 は、2026-12-26 にオーナーが推奨の案 (A) を選んで決定、[Issue #1955 のコメント 8082120094](https://github.com/YUKIKEDA/XylemUI/issues/1955#issuecomment-8082120094)。下の `IRenderTarget` の形と待ちの上限も、同じ日に決定）:** 上の S8b の決定を、フレームの契約に直す。Present の前に、前のフレームの GPU の完了を、メッセージと一緒に待つ。待つ間も入力を処理する。
 
 - **待つ順（窓ごと）:** 1 つの窓のスケジューラが待つのは、いつも 1 つの物だけである（`Win32FrameClocks` の 1 窓 1 ハンドルは変えない）。
   1. フレームが頼まれたら、今と同じく、スワップチェーンの待機オブジェクト（またはタイマー）を待つ。
@@ -1522,7 +1522,7 @@ public interface IFrameScheduler
   - 値はデバイスで 1 つの列なので、ほかの窓の GPU の仕事は、自分の値の前にある分だけ待ちに入る。ほかの窓の待ちには入らない。
 - **フェンスの無いデバイス:** Windows 11（§1）では `ID3D11Device5` は必ずあるが、ドライバや機能レベル 10 のデバイスで `CreateFence` が失敗することがある。その時は `IDXGIDevice2::EnqueueSetEvent` を、`Draw` の後に窓のイベントにかける。前に出した命令がすべて終わると鳴る。待ち方は同じで、終わったかは `WaitForSingleObject(イベント, 0)` で読む。どちらも作れなければ、今と同じく待たずに Present する（Present の中で止まる）。
   - 上流: Chromium は、最初の Present の前の GPU の待ちに `EnqueueSetEvent` を使う（`gpu/command_buffer/service/shared_image/dxgi_swap_chain_image_backing.cc` 275〜294 行目、main の be9dbdaa）。CPU から `ID3D11Fence` を待つ上流は無い。`GLFenceWin` は GPU の側でだけ待つ（`ui/gl/gl_fence_win.cc` 138〜167 行目）。
-- **`IRenderTarget` の形（提案）:**
+- **`IRenderTarget` の形（公開の `IFrameScheduler.RequestPresent` を既定の実装付きで足すことと、内部の `PresentResult` を `Shown`・`Occluded`・`Lost` の 3 つにすることは、2026-12-26 にオーナーが決定、[コメント 8083321000](https://github.com/YUKIKEDA/XylemUI/pull/1958#issuecomment-8083321000)。`IRenderTarget` の内部のメンバーの名前は行 R2 の設計が選んだもの）:**
 
   ```csharp
   internal interface IRenderTarget
@@ -1550,7 +1550,7 @@ public interface IFrameScheduler
   - 描いて出していないフレームがあれば、それは捨てる。古い大きさの絵であり、`ResizeBuffers` がバックバッファの中身を捨てるためである。
   - `ResizeBuffers` の前と、新しい大きさの `Present` の前に、GPU の完了をイベントで待つ。待つのは、`WM_SIZE` に入ってから合わせて 100 ms までにする（問い 3 の案 (A)。決定）。過ぎたら、その大きさの絵は出さずに戻り、次のフレームを頼む。
   - 上流: Flutter は、新しい大きさのフレームを最大 100 ms 待つ（`shell/platform/windows/flutter_windows_view.cc` 29・248〜257 行目）。
-- **待ちの上限（提案。500 ms の値はオーナーの確認待ち）:** 前のフレームの完了のイベントは、500 ms 待っても鳴らなければ、そのまま Present する。デバイスを失った時は、行 R1 のイベントがループの待ちに入っているので、そちらが先に鳴る。
+- **待ちの上限（500 ms。2026-12-26 にオーナーが決定、[コメント 8083320587](https://github.com/YUKIKEDA/XylemUI/pull/1958#issuecomment-8083320587)）:** 前のフレームの完了のイベントは、500 ms 待っても鳴らなければ、そのまま Present する。デバイスを失った時は、行 R1 のイベントがループの待ちに入っているので、そちらが先に鳴る。
 - **DirectComposition の窓（行 NV1、PR #1948）:** 主の木とポップアップの層の 2 つのスワップチェーンを、同じ完了の印の後に続けて Present し、それから `Commit` する。待つのは主のスワップチェーンの待機オブジェクトと、1 つの完了のイベントである。
 - **開発者ツールの写し（§12.6）:** `ReadBack` はもともと GPU を待つので、変えない。
 - **比べたもの:**
