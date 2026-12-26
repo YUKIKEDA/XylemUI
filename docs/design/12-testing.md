@@ -188,7 +188,7 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
   - Effect を通らない無効化には、呼び出しのスタックを直に付ける
   - アプリのコードは、スタックを上から見て、XylemUI のアセンブリ、`System.*`、生成器が書いたコード（`XylemUI.Generated`）の外にある最初のフレームである。`UiDispatcher.Drain`、`WindowFrames.RunFrame`、`WindowInput.Handle`、窓のメッセージの受け口、`XylemApp.Run` より下は見ない。`XylemApp.Run` を呼んだ行が、どの変化にも出てしまうからである。ラムダや非同期のメソッドは、それを書いたメソッドの名前で出す
   - アプリの行が無い時は、代わりに出どころの名前を出す。`animation`（動きと変わり目）、`scroll`、OS が持って来た物の種類（`frames` の「外」と同じ `pointer`・`key` など）、`frame`（フレームの中で、ほかのどれでもない物）である
-  - **窓全体の描き直し:** ノードを 1 つも無効にせず、窓を全部描き直すことがある。この時は、理由には原因の名前を出し、OS のフォントの変化（§4.5）は `fonts`、失った GPU デバイスの作り直し（§5.0.2）は `device` とする（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8084160989)）。記録は、窓の根のノードの 1 件で、変化の種類は `window` である（`changes` に出る名前。**提案、オーナーの確認待ち**）。閉じたポップアップは、閉じたコードの行が理由になる。道具の画面の写しのための描き直しは、アプリの変化ではないので残さない
+  - **窓全体の描き直し:** ノードを 1 つも無効にせず、窓を全部描き直すことがある。この時は、理由には原因の名前を出し、OS のフォントの変化（§4.5）は `fonts`、失った GPU デバイスの作り直し（§5.0.2）は `device` とする（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8084160989)）。記録は、窓の根のノードの 1 件で、変化の種類は `window` である（`changes` に出る名前。[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088409330)）。閉じたポップアップは、閉じたコードの行が理由になる。道具の画面の写しのための描き直しは、アプリの変化ではないので残さない
   - スタックを取るのは、頼まれた間だけである。頼んでいない間に足されるのは、`Signal` の書き込み、Effect の実行、無効化の所で static を 1 つ読むことだけで、普通の発行ではそれも消える
 - **理由の記録の始めと終わり:** 始めと終わりを別に頼む（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8068486374)）。記録は、始めを頼んだ口に結び付ける
   - 口が閉じたら、アプリが記録を止めて捨てる。相手のプログラムが落ちても、止め忘れても、アプリは遅いままにならない。アプリが先に終わった時は、終わりの頼みが `no_connection` で失敗する
@@ -233,7 +233,7 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
   - 命令に無い欄は誤りにする（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8016085299)）。書き間違いに、別の答えを返さないためである
   - 誤りの種類は `bad_json`、`bad_request`、`unknown_command`、`line_too_long`、`not_found`、`ambiguous`、`covered`（押す所に別の物が重なっている）、`not_shown`（窓かノードが見えていない）、`failed` の 9 つで、名前で返す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8017939831)）。つなぐ側のプログラムが、説明の文を読まずに分けて扱えるようにするためである
   - ノードの番号は、番号と世代をつないだ文字（例: `42.7`）で渡す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8017940896)）。消えたノードの番号を、後で別のノードが使っても、取り違えないためである
-  - **答えの中身:** 木は平らな一覧で返す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8017938117)）。 `tree`・`find_all`・`find_by_role` は `{"window":1,"nodes":[…]}`、`find` は `{"window":1,"node":{…}}` を返す。ノードは番号 `id` と箱 `box` を持ち、あれば `parent`・`text`・`testId`・`role`・`name`・`hidden` も持つ。1 つのノードの番号で `tree` を頼むと、そのノードに `layout` と `look` が加わる。無い値は欄ごと書かない。木を入れ子にせず親の番号で表すのは、深い木でも、1 つのノードをそのまま取り出せるようにするためである
+  - **答えの中身:** 木は平らな一覧で返す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8017938117)）。 `tree`・`find_all`・`find_by_role` は `{"window":1,"nodes":[…]}`、`find` は `{"window":1,"node":{…}}` を返す。ノードは番号 `id` と箱 `box` を持ち、あれば `parent`・`text`・`testId`・`role`・`name`・`hidden`・`madeAt` も持つ。`madeAt` は部品を作ったコードの場所で、`file`・`line`・`method` を持つ（名前は[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088408545)）。1 つのノードの番号で `tree` を頼むと、そのノードに `layout` と `look` が加わる。無い値は欄ごと書かない。木を入れ子にせず親の番号で表すのは、深い木でも、1 つのノードをそのまま取り出せるようにするためである
   - 命令は後から足せる。頼みに答える形のほかに、アプリから知らせる形（例: 作り直しが終わった）の場所を空けておく。行 H1 と DT5 が使う
 - **走る所:** 読み書きは口のスレッドで行い、命令は UI スレッドのキュー（§2.12）に入れて、フレームとフレームの間に走らせる。1 つの命令は 1 つのバッチである。フレームの途中の木は見えない
   - 口は、専用のスレッドで接続を待つ（作り手の選択）。道具は 1 秒でつながらないと「アプリが無い」と答えるので、スレッドプールの上で待つと、アプリがプールをふさいでいる間は見つからなくなる。.NET の `WaitForConnection` は、非同期の口では待ちの終わりをプールで受けるので、Windows では `ConnectNamedPipe` の終わりを直に待つ。ほかの OS は .NET の待ちのままで、ふさがっている間はつながらない
@@ -304,9 +304,10 @@ xylemui-devtools mcp
 - **出力:** 既定は人が読む文字（決定）で、木は字下げで、一覧は表で出す。`--json` を付けると、答えを 1 つの JSON で標準出力に出す。失敗も JSON で出す。文字の形は変わることがあるので、スクリプトは `--json` を使う。`--json` の無い時の誤りの文は、標準エラーに出す
 - **終わりの番号（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-8065818837)）:** 0 は成功、1 は命令の失敗（見つからない、2 つ以上見つかった、押す所に別の物が重なっている）、2 は書き方の誤り、3 はつなぐ相手が決まらない（動いていない、2 つ以上ある、つながらない、話し方の版が違う）。道具が出す誤りの種類は `usage`、`no_app`、`many_apps`、`refused`（アプリが断った。管理者として動くアプリか、別の利用者のアプリ）、`no_connection`、`other_protocol`、`cannot_write` で、ほかはアプリの答えのままである。アプリが 30 秒答えなければ `no_connection` にする（作り手の選択）
 - **1 回ごとにつなぐ:** 副命令は、つないで、1 つ頼み、終わる。ノードの番号は世代を含むので、次の回でも使え、消えたノードなら失敗になる。記録は口がつながっている間だけなので、端末の `invalidations` は、`--for` の秒だけ記録して結果を出す。端末の側が、始めを頼み、待ち、終わりを頼むので、待つ間に Ctrl+C で止めると、口が閉じて記録も止まる。`--for` は `frames` と同じ 1〜60 である（作り手の選択）。MCP も呼び出しごとにつなぐが、`invalidations_start` の口だけは、`invalidations_stop` まで開けておく。止めずにもう一度始めると、前の記録を捨てて始め直す（作り手の選択）
+- **`tree` に出す、作ったコードの場所:** 行の終わりに `from ファイル:行 メソッド` と書く（例: `from Views\Editor.cs:41 Editor.Toolbar`。[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088408949)）
 - **`invalidations` の中身:** 書き換えたコードの 1 行を 1 件にする。描き直した部品の数と、部品の例を付ける（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8068485063)）。多い順に並べ、例は 3 つまで出す（作り手の選択）
   - 端末では、ファイルの場所を今のフォルダーから書く。フォルダーの外の物は、完全なパスで書く。JSON と MCP は、いつも完全なパスである（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8068485560)）
-  - 答えは `window`、`seconds`（記録した長さ）、`dropped`（捨てた数）、`reasons` を持つ。理由は、起きた順に全部ではなく、コードの行ごとに 1 件にまとめる（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088094750)）。1 件は、`file`・`line`・`method`（アプリの行が無い時は `source`）、`writes`（書いた回数）、`nodes`（描き直したノードの数）、`frames`（描き直したフレームの数）、`changes`（変化の種類ごとの数）、`examples`（ノードの番号、テスト ID、文字）である（欄の名前は**提案、オーナーの確認待ち**）
+  - 答えは `window`、`seconds`（記録した長さ）、`dropped`（捨てた数）、`reasons` を持つ。理由は、起きた順に全部ではなく、コードの行ごとに 1 件にまとめる（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088094750)）。1 件は、`file`・`line`・`method`（アプリの行が無い時は `source`）、`writes`（書いた回数）、`nodes`（描き直したノードの数）、`frames`（描き直したフレームの数）、`changes`（変化の種類ごとの数）、`examples`（ノードの番号、テスト ID、文字）である（欄の名前は[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088409684)）
 
 ```text
 src\Todo.cs:42 App.Todo.Toggle: 1 write, 200 nodes in 1 frame (paint 200)

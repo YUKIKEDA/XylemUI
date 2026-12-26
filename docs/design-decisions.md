@@ -3347,6 +3347,7 @@ Rejected（作り手の案。採った形は、設計書 §12.6 の作り手の�
 Decision（描き直した理由と、部品を作ったコードの行、行 DT3。2026-12-25 と 2026-12-26 にオーナーが推奨の案を選んで決定。記録は [Issue #1899](https://github.com/YUKIKEDA/XylemUI/issues/1899) のコメントで、設計書 §12.6 の各項からたどれる）:
   理由は、書き換えたコードの 1 行を 1 件にまとめる。端末は今のフォルダーからの場所を書く。AI の道具は、始めと終わりを別に頼む。止め忘れた記録は 5 分で止まる。
   窓全体の描き直しには、原因の名前（`fonts`、`device`）を出す。部品を作ったコードの行は、開発用のビルドの時に入れる。
+  記録は 4,096 件まで残す。名前は、欄の `madeAt`、変化の種類の `window`、プロパティの `XylemUICreationPlaces`、数の `writes`・`nodes`・`frames` にする。
 
 Rejected（オーナーが選ばなかった案）:
   - 描き直した部品 1 つを 1 件にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8068485063)）: 1 行の書き換えで 200 個が変わると、同じ理由が 200 回並ぶ
@@ -3355,6 +3356,13 @@ Rejected（オーナーが選ばなかった案）:
   - 頼まれるまで記録を止めない（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8082268191)）: 止め忘れると、アプリが遅いままになる
   - 窓全体の描き直しを、どれも `(window)` と出す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8084160989)）: フォントの変化か、GPU デバイスの作り直しかが分からない
   - 部品を作ったコードの行を、動いている時にスタックから調べる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8082085244)）: 10,002 個の部品を作る時間が 13〜43 ms から 369〜1,019 ms になった
+  - 記録を 65,536 件まで残す（[問い](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088094025)）
+  - 起きた順に、全部を 1 件ずつ返す（[問い](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088094750)）
+  - プロパティの名前を `XylemUITrackElementCreation` にする（[問い](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088094409)）
+  - 作った場所の欄を、Flutter 3.50.4 と同じ `creationLocation` にする（[問い](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088408545)）
+  - 端末の場所を `ファイル(行)` と書く（[問い](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088408949)）: `invalidations` の行と形が変わる
+  - 窓全体の描き直しの種類を `redraw` にする（[問い](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088409330)）: ほかの種類も描き直しなので、見分けにくい
+  - 数の欄を `writeCount`・`nodeCount`・`frameCount` にする（[問い](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088409684)）
 
 ## デザインシステム / Gallery
 
