@@ -235,31 +235,30 @@ public sealed class HotReloadTests
                 {
                     var count = Signal.Create(0);
                     counts.Add(count);
-                    return Column()
-                        .Children(
-                            Box()
-                                .Width(100)
-                                .Height(100)
-                                .Overflow(Overflow.Visible, Overflow.Scroll)
-                                .VirtualFor(
-                                    items,
-                                    static item => item,
-                                    _ =>
-                                    {
-                                        var mark = Signal.Create(0);
-                                        rows.Add(mark);
-                                        return Box().Height(20);
-                                    },
-                                    new VirtualListState(),
-                                    new VirtualOptions { FixedExtent = 20 }
-                                ),
-                            Window(Signal.Create(true), () =>
-                            {
-                                var deep = Signal.Create(0);
-                                inner.Add(deep);
-                                return Box();
-                            })
-                        );
+                    return Column(
+                        Box()
+                            .Width(100)
+                            .Height(100)
+                            .Overflow(Overflow.Visible, Overflow.Scroll)
+                            .VirtualFor(
+                                items,
+                                static item => item,
+                                _ =>
+                                {
+                                    var mark = Signal.Create(0);
+                                    rows.Add(mark);
+                                    return Box().Height(20);
+                                },
+                                new VirtualListState(),
+                                new VirtualOptions { FixedExtent = 20 }
+                            ),
+                        Window(Signal.Create(true), () =>
+                        {
+                            var deep = Signal.Create(0);
+                            inner.Add(deep);
+                            return Box();
+                        })
+                    );
                 },
                 new OwnedWindowOptions { IsModal = true, Closing = _ => asked.Add(run) }
             );
