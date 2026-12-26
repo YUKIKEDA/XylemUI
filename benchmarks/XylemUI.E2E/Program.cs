@@ -576,6 +576,7 @@ return SceneErrors.Finish(
         : TabsCost.Run(),
         "palette" => PaletteCost.Run(),
         "tab-overview" => TabOverviewCost.Run(),
+        "path-warm" => PathWarm.Run(args),
         "paths" => PathCost.Run(args.Length > 1 ? args[1] : "links", Number(2, 600), args.Contains("--warp"), Option("--adapter", -1)),
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "box-frame" => BoxFrameCost.Run(),

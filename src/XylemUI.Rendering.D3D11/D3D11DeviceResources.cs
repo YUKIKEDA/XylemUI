@@ -26,8 +26,19 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     private readonly uint _lossCookie;
     private bool _disposed;
 
+    internal static Func<int, bool>? Skip;
+
+    internal static D3D11DeviceResources? First;
+
+    internal void Set(ID3D11DeviceContext* context, bool stated, bool path)
+    {
+        context->IASetInputLayout(path ? (stated ? _statedPathInputLayout : _pathInputLayout) : stated ? _statedInputLayout : _inputLayout);
+        context->VSSetShader(path ? (stated ? StatedPathVertexShader : PathVertexShader) : stated ? StatedVertexShader : VertexShader, null, 0);
+    }
+
     private D3D11DeviceResources(ID3D11Device* device, ID3D11DeviceContext* context, bool isWarp)
     {
+        First ??= this;
         Device = device;
         Context = context;
         IsWarp = isWarp;
@@ -42,6 +53,11 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             StatedPathVertexShader = QuadShaders.CreateStatedVertexShader(device, QuadShaderBytecode.StatedPathVertex, out _statedPathInputLayout);
             for (int i = 0; i < PixelShaders.Length; i++)
             {
+                if (Skip?.Invoke(i) == true)
+                {
+                    continue;
+                }
+
                 PixelShaders[i] = QuadShaders.CreatePixelShader(
                     device,
                     (PixelKind)(i % QuadShaderBytecode.PixelKinds),

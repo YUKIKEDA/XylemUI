@@ -16,6 +16,20 @@ if (!OperatingSystem.IsWindows())
 
 string root = ShaderOutput.FindRoot(AppContext.BaseDirectory);
 string source = await File.ReadAllTextAsync(Path.Combine(root, ShaderOutput.SourcePath));
+if (args.Length > 1 && args[0] == "--variants")
+{
+    foreach (string stated in new[] { "", "STATED" })
+    foreach (string names in new[] { "", "NOGRADIENT", "NOCOUNT", "NOCOUNT NOGRADIENT", "LOOPED", "LOOPED NOGRADIENT" })
+    {
+        string name = "path" + (stated.Length > 0 ? "-stated" : string.Empty) + (names.Length > 0 ? "-" + names.Replace(' ', '-') : string.Empty);
+        byte[] made = Compiler.Compile(source, new Shader(name, "PSPath", "ps_4_0", ["PATH", .. (stated + " " + names).Split(' ', StringSplitOptions.RemoveEmptyEntries)]));
+        await File.WriteAllBytesAsync(Path.Combine(args[1], name + ".cso"), made);
+        Console.WriteLine($"{name}: {made.Length} bytes");
+    }
+
+    return 0;
+}
+
 var bytecode = new List<byte[]>();
 foreach (Shader shader in ShaderOutput.Shaders)
 {

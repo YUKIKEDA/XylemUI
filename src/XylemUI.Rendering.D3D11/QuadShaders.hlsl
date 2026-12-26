@@ -721,6 +721,11 @@ uint PathMask(uint rows) { return rows >= 32 ? 0xFFFFFFFF : (1u << rows) - 1; }
 // of areas, exact for straight edges, and is the share while the turns stay in 0 and 1, or in 0 and -1. That is so when no row
 // of the pixel crosses two edges and the turns around its corners are such; other pixels count 32 points, and use the count
 // when the turns around these are not, corrected by the sum (design, "How a path is drawn").
+#ifdef LOOPED
+#define PATH_UNROLL [loop]
+#else
+#define PATH_UNROLL [unroll]
+#endif
 float PathCoverage(float2 corner, float2 unit, float left, uint start, uint count, int turns, bool evenOdd, bool aliased)
 {
     float sum = turns;
@@ -764,12 +769,13 @@ float PathCoverage(float2 corner, float2 unit, float left, uint start, uint coun
     int least = min(min(corners.x, corners.y), min(corners.z, corners.w));
     int most = max(max(corners.x, corners.y), max(corners.z, corners.w));
     float share = min(abs(sum), 1);
+#ifndef NOCOUNT
     [branch]
     if (twice != 0 || least < -1 || most > 1 || most - least > 1)
     {
         int4 around[8];
         uint k;
-        [unroll] for (k = 0; k < 8; k++) { around[k] = turns; }
+        PATH_UNROLL for (k = 0; k < 8; k++) { around[k] = turns; }
         [loop]
         for (n = 0; n < count; n++)
         {
@@ -778,7 +784,7 @@ float PathCoverage(float2 corner, float2 unit, float left, uint start, uint coun
             [branch]
             if (enters || leaves || (min(a.y, b.y) < 1 && max(a.y, b.y) > 0))
             {
-                [unroll]
+                PATH_UNROLL
                 for (k = 0; k < 8; k++)
                 {
                     around[k] += PathTurns(
@@ -790,7 +796,7 @@ float PathCoverage(float2 corner, float2 unit, float left, uint start, uint coun
         int4 highest = 0;
         float inside = 0;
         float3 moments = 0;
-        [unroll]
+        PATH_UNROLL
         for (k = 0; k < 8; k++)
         {
             lowest = min(lowest, around[k]);
@@ -813,6 +819,7 @@ float PathCoverage(float2 corner, float2 unit, float left, uint start, uint coun
             share = saturate(inside + slope * (sum - moments.x));
         }
     }
+#endif
     return share;
 }
 float4 PSPath(PathVertexOut input) : SV_Target
@@ -846,7 +853,9 @@ float4 PSPath(PathVertexOut input) : SV_Target
     }
     // With `?:` in place of the branch, a path of one color works out a gradient at each pixel and drops it (see ShapeColor).
     float4 color = Premultiply(input.color);
+#ifndef NOGRADIENT
     [branch] if (gradient >= 0) { color = GradientColor(int(gradient), p, Shapes.Load(input.shape + 2)) * input.color.a; }
+#endif
     return color * coverage CLIPPED;
 }
 #endif

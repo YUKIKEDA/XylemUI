@@ -12,6 +12,10 @@ public static class UiThread
     // 0 means not initialized. Managed thread ids start at 1.
     private static int _threadId;
 
+    /// <summary>A probe's.</summary>
+    [ThreadStatic]
+    public static bool Bypass;
+
     /// <summary>
     /// Gets a value indicating whether a UI thread has been recorded.
     /// </summary>
@@ -38,7 +42,7 @@ public static class UiThread
     /// Returns a value indicating whether the calling thread is the UI thread.
     /// </summary>
     /// <returns><see langword="true"/> on the UI thread; otherwise <see langword="false"/>.</returns>
-    public static bool CheckAccess() => Volatile.Read(ref _threadId) == Environment.CurrentManagedThreadId;
+    public static bool CheckAccess() => Bypass || Volatile.Read(ref _threadId) == Environment.CurrentManagedThreadId;
 
     /// <summary>
     /// Throws when the calling thread is not the UI thread.
