@@ -1046,7 +1046,7 @@ internal sealed partial class WindowFrames
     /// <returns>Whether the window draws, and so is waited for before the fonts the change retired are closed.</returns>
     internal bool NoteFontsChanged()
     {
-        _tree.MarkRootsToBuild();
+        _window.MarkRootsToBuild();
         if (!_visible)
         {
             DropLists();
@@ -1129,12 +1129,12 @@ internal sealed partial class WindowFrames
     private void DropLists()
     {
         _list.Reset(_scale);
-        foreach (PopupHandle popup in _tree.Popups.Opened)
+        foreach (PopupHandle popup in _window.Popups.Opened)
         {
             popup.List.Reset(_scale);
         }
 
-        _tree.MarkRootsToBuild();
+        _window.MarkRootsToBuild();
     }
 
     /// <summary>
