@@ -171,7 +171,7 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
     | UI スレッドの待ち行列の仕事 1 つ（`UiDispatcher.Drain`） | `await` の続き、タイマー、`UiMessage` の受け手、別のスレッドで受けた OS の知らせ（スクロールバーを隠す設定など） | `work` |
 
   - **単位にしない物:** フレームの中で走る物（動き、慣性のスクロール、端でのスクロール、描いた後の hover の見直し、layout の値を読む Effect）は、フレームの時間に入っている。最初の窓を開く前の処理は、止まる画面がまだ無いので測らない。フォントを読む callback（`FontDataOwner`、`TextAnalysisSource`、`GlyphIntercepts`）、ドラッグを続けるかを OS に答える `QueryContinueDrag`、COM の `AddRef` などは、アプリのコードを呼ばず、ほかの単位かフレームの中で走る
-  - **引く時間:** 単位の中でフレームが走った時は、フレームの前と後を別の単位にし、フレームの時間はどちらにも入れない。入れると、同じ時間を 2 回数える。前の単位はそのフレームの、後の単位は次のフレームの「外」になる。単位の中から OS を待つ 3 か所（`DoDragDrop`、`TrackPopupMenu`、大きさを変えた後の `DwmFlush`）では時計を止める。その間に来た呼び出しは、別の単位として測る。大きさを変える OS の輪は `DefWindowProcW` の中で回り、`HandleMessage` の外なので、待つ時間は入らない
+  - **引く時間:** 単位の中でフレームが走った時は、フレームの前と後を別の単位にし、フレームの時間はどちらにも入れない。入れると、同じ時間を 2 回数える。前の単位はそのフレームの、後の単位は次のフレームの「外」になる。単位の中から OS を待つ 4 か所（`DoDragDrop`、システムメニューの `TrackPopupMenu`、トレイのメニューの `TrackPopupMenuEx`、大きさを変えた後の `DwmFlush`）では時計を止める。その間に来た呼び出しは、別の単位として測る。大きさを変える OS の輪は `DefWindowProcW` の中で回り、`HandleMessage` の外なので、待つ時間は入らない
   - **道具の命令を分ける:** 道具の命令も `UiDispatcher` を通る。`DevToolsServer` は自分の仕事に印を付けて渡し、`Drain` は印のある仕事を単位にしない。道具の `await` の続きは UI スレッドの外で走るので、印が要るのは渡す仕事だけである。`tree` の a11y の木を作る時間も、答えを書く時間も入らない（作り手の選択）。道具が無ければ起きない時間で、入れると、調べるたびにアプリが遅く見えるからである
     - `click`・`type`・`press` が `WindowInput` に渡す入力は、アプリの handler を走らせるので、`DevToolsInput` が、人の入力と同じ種類の単位を開く。道具で押してから `frames` で遅さを見る、という使い方のためである（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8000767883)）
     - `screenshot` が頼んだフレームは、画素を読み戻す分だけ遅いので、印を付けてまとめに入れない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001257865)）。除いた枚数を書く

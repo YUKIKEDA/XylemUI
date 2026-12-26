@@ -10,6 +10,10 @@ namespace XylemUI.E2E;
 // by 16 ms and runs a frame; it is timed in two parts: the animation list's move (the effects of the bound values run in it) and the
 // whole frame. Then one box's width is bound to an animation, and the layout pass of its frame is timed: a layout value that moves
 // lays out each frame.
+//
+// The transitions of row AN2 (design §2.14, "グラデーションの混ぜ方") are timed the same way, with the backgrounds of the first N boxes on
+// their way over an hour: solid_ from a color to another, same_ from a linear gradient to a linear one, and cross_ from a linear
+// gradient to a radial one, which draws both.
 internal static class AnimationCost
 {
     private const int Boxes = 1_000;
@@ -25,6 +29,29 @@ internal static class AnimationCost
             (double tick, double frame, _) = scene.Time(Samples);
             report.Number($"tick_us_p50_{count}", tick);
             report.Number($"frame_us_p50_{count}", frame);
+        }
+
+        GradientStop[] stops = [new(0, Color.FromRgb(0x204080)), new(1, Color.FromRgb(0x80C0FF))];
+        GradientStop[] others = [new(0, Color.FromRgb(0x802040)), new(1, Color.FromRgb(0xFFC080))];
+        (string Name, Paint From, Paint To)[] moves =
+        [
+            ("solid", Color.FromRgb(0x204080), Color.FromRgb(0xFFC080)),
+            ("same", GradientBrush.Linear(0, stops), GradientBrush.Linear(90, others)),
+            ("cross", GradientBrush.Linear(0, stops), GradientBrush.Radial(new System.Numerics.Vector2(0.5f), 1, others)),
+        ];
+        foreach ((string name, Paint from, Paint to) in moves)
+        {
+            foreach (int count in new[] { 1, 100 })
+            {
+                using var scene = new AnimationScene(0, widthAnimated: false, count, from, to);
+                (_, double frame, _) = scene.Time(Samples);
+                if (!scene.Moves)
+                {
+                    throw new InvalidOperationException($"The {name} transitions ended before the last sample.");
+                }
+
+                report.Number($"{name}_frame_us_p50_{count}", frame);
+            }
         }
 
         using (var width = new AnimationScene(0, widthAnimated: true))
@@ -47,8 +74,9 @@ internal static class AnimationCost
         private readonly ScopeHandle _scope;
         private readonly List<Animation> _animations = [];
 
-        public AnimationScene(int animated, bool widthAnimated)
+        public AnimationScene(int animated, bool widthAnimated, int painted = 0, Paint from = default, Paint to = default)
         {
+            var paint = Signal.Create(from);
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default, time: _time);
             UiTree.Current = _tree;
@@ -74,6 +102,11 @@ internal static class AnimationCost
                             _ = Effect.Create(() => target.Width(100 + (200 * animation.Value.Get())));
                         }
 
+                        if (i < painted)
+                        {
+                            box = box.Background(paint).Transition(NodeProperties.Background, TimeSpan.FromHours(1));
+                        }
+
                         boxes[i] = box;
                     }
 
@@ -90,11 +123,17 @@ internal static class AnimationCost
             {
                 animation.AnimateTo(1);
             }
+
+            paint.Set(to);
         }
+
+        // Whether something still moves: a frame that moves nothing is not what the fields name.
+        public bool Moves => _tree.Animations.Count > 0;
 
         // The medians of the list's move, of the frame (the move included), and of the layout pass, in microseconds. Each sample is
         // a frame 16 ms after the one before; the frame runs the list's move itself, so the move is timed apart on a frame of its
-        // own first, and the frame after it is timed whole.
+        // own first, and the frame after it is timed whole. A scene of transitions alone has no move of its own: a transition whose node no
+        // frame drew since the last move ends, so a second move between two frames would end every one.
         public (double Tick, double Frame, double Layout) Time(int samples)
         {
             var ticks = new double[samples];
@@ -104,7 +143,11 @@ internal static class AnimationCost
             {
                 _time.Now += TimeSpan.FromMilliseconds(16);
                 long start = Stopwatch.GetTimestamp();
-                _tree.Animations.Tick(_time.Now);
+                if (_animations.Count > 0)
+                {
+                    _tree.Animations.Tick(_time.Now);
+                }
+
                 long ticked = Stopwatch.GetTimestamp();
                 LayoutEngine.RunLayoutPass(_tree);
                 long laidOut = Stopwatch.GetTimestamp();
