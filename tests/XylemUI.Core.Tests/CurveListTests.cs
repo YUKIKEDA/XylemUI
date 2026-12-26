@@ -243,7 +243,6 @@ public sealed class CurveListTests
     [InlineData("radius -1")]
     [InlineData("radius NaN")]
     [InlineData("angle NaN")]
-    [InlineData("dashed ellipse")]
     public void InvalidValues_AreRefused(string call)
     {
         var list = new DisplayList();
@@ -258,8 +257,7 @@ public sealed class CurveListTests
             "dash offset NaN" => () => list.DrawLine(0, 0, 1, 1, new Stroke(Red, 1, LineCap.Flat, new Dash(1, 1, float.NaN))),
             "radius -1" => () => list.FillEllipse(0, 0, -1, 5, Red),
             "radius NaN" => () => list.FillSector(0, 0, float.NaN, 0, 90, Red),
-            "angle NaN" => () => list.DrawArc(0, 0, 5, float.NaN, 90, new Stroke(Red, 1)),
-            _ => () => list.DrawEllipse(0, 0, 10, 5, new Stroke(Red, 1, LineCap.Flat, new Dash(2, 2))),
+            _ => () => list.DrawArc(0, 0, 5, float.NaN, 90, new Stroke(Red, 1)),
         };
 
         bool argument = call.StartsWith("dash", StringComparison.Ordinal);

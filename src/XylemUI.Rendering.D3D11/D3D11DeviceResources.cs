@@ -21,6 +21,8 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
 {
     private readonly ID3D11InputLayout* _inputLayout;
     private readonly ID3D11InputLayout* _statedInputLayout;
+    private readonly ID3D11InputLayout* _pathInputLayout;
+    private readonly ID3D11InputLayout* _statedPathInputLayout;
     private readonly uint _lossCookie;
     private bool _disposed;
 
@@ -34,8 +36,10 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         // A failure part way (a shader that cannot be made) releases what was made, so that the device is not leaked.
         try
         {
-            VertexShader = QuadShaders.CreateVertexShader(device, out _inputLayout);
-            StatedVertexShader = QuadShaders.CreateStatedVertexShader(device, out _statedInputLayout);
+            VertexShader = QuadShaders.CreateVertexShader(device, QuadShaderBytecode.Vertex, out _inputLayout);
+            StatedVertexShader = QuadShaders.CreateStatedVertexShader(device, QuadShaderBytecode.StatedVertex, out _statedInputLayout);
+            PathVertexShader = QuadShaders.CreateVertexShader(device, QuadShaderBytecode.PathVertex, out _pathInputLayout);
+            StatedPathVertexShader = QuadShaders.CreateStatedVertexShader(device, QuadShaderBytecode.StatedPathVertex, out _statedPathInputLayout);
             for (int i = 0; i < PixelShaders.Length; i++)
             {
                 PixelShaders[i] = QuadShaders.CreatePixelShader(
@@ -80,6 +84,18 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
 
     /// <summary>Gets the input layout of <see cref="StatedVertexShader"/>, with the state stream.</summary>
     public ID3D11InputLayout* StatedInputLayout => _statedInputLayout;
+
+    /// <summary>Gets the vertex shader of the paths outside every state (row R5).</summary>
+    public ID3D11VertexShader* PathVertexShader { get; }
+
+    /// <summary>Gets the input layout of <see cref="PathVertexShader"/>.</summary>
+    public ID3D11InputLayout* PathInputLayout => _pathInputLayout;
+
+    /// <summary>Gets the vertex shader of the paths inside a clip or a transform.</summary>
+    public ID3D11VertexShader* StatedPathVertexShader { get; }
+
+    /// <summary>Gets the input layout of <see cref="StatedPathVertexShader"/>, with the state stream.</summary>
+    public ID3D11InputLayout* StatedPathInputLayout => _statedPathInputLayout;
 
     /// <summary>
     /// Gets the pixel shader of each <see cref="PixelKind"/> outside every state, and after them, in the same order, those of the
@@ -128,15 +144,16 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     /// </summary>
     /// <param name="driver">The hardware's driver type or WARP's.</param>
     /// <param name="featureLevel10"><see langword="true"/> to ask for feature level 10.0 only, for the tests.</param>
+    /// <param name="adapter">The GPU, for a benchmark on one of several; null for the system's choice.</param>
     /// <returns>The device's resources.</returns>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or Direct3D could not create the device
     /// or the shaders.</exception>
-    public static D3D11DeviceResources CreateOn(D3D_DRIVER_TYPE driver, bool featureLevel10)
+    public static D3D11DeviceResources CreateOn(D3D_DRIVER_TYPE driver, bool featureLevel10, IDXGIAdapter* adapter = null)
     {
         UiThread.VerifyAccess();
         bool warp = driver == D3D_DRIVER_TYPE_WARP;
         HResults.ThrowIfFailed(
-            TryCreateDevice(driver, featureLevel10, out ID3D11Device* device, out ID3D11DeviceContext* context),
+            TryCreateDevice(driver, featureLevel10, out ID3D11Device* device, out ID3D11DeviceContext* context, adapter),
             warp ? "D3D11CreateDevice (WARP)" : "D3D11CreateDevice (hardware)"
         );
         return new D3D11DeviceResources(device, context, warp);
@@ -191,6 +208,10 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             ComReference.Release((IUnknown*)shader);
         }
 
+        ComReference.Release((IUnknown*)_statedPathInputLayout);
+        ComReference.Release((IUnknown*)StatedPathVertexShader);
+        ComReference.Release((IUnknown*)_pathInputLayout);
+        ComReference.Release((IUnknown*)PathVertexShader);
         ComReference.Release((IUnknown*)_statedInputLayout);
         ComReference.Release((IUnknown*)StatedVertexShader);
         ComReference.Release((IUnknown*)_inputLayout);
@@ -234,7 +255,13 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         }
     }
 
-    private static HRESULT TryCreateDevice(D3D_DRIVER_TYPE driver, bool featureLevel10, out ID3D11Device* device, out ID3D11DeviceContext* context)
+    private static HRESULT TryCreateDevice(
+        D3D_DRIVER_TYPE driver,
+        bool featureLevel10,
+        out ID3D11Device* device,
+        out ID3D11DeviceContext* context,
+        IDXGIAdapter* adapter = null
+    )
     {
         D3D_FEATURE_LEVEL* levels = stackalloc D3D_FEATURE_LEVEL[] { D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0 };
         uint levelCount = 3;
@@ -248,8 +275,8 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         ID3D11Device* createdDevice;
         ID3D11DeviceContext* createdContext;
         HRESULT result = D3D11CreateDevice(
-            null,
-            driver,
+            adapter,
+            adapter is null ? driver : D3D_DRIVER_TYPE_UNKNOWN,
             HMODULE.NULL,
             flags,
             levels,

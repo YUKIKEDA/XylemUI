@@ -15,6 +15,8 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
     private static readonly Color Clear = Color.FromRgb(0x2A2A2A);
     private static readonly Color Red = Color.FromRgb(0xCC2020);
     private static readonly Color Blue = Color.FromRgb(0x2040CC);
+    private static readonly PathGeometry Triangle = PathGeometry.Parse("M6 2L16 2L6 12Z");
+    private static readonly PathGeometry Corner = PathGeometry.Parse("M48 30L60 30L60 44Z");
 
     /// <summary>
     /// A loss in the middle of a frame drops the frame without an exception, and the renderer is made again 0.35 s later on a new
@@ -22,8 +24,8 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - An offscreen renderer of the shared device on WARP, with a test clock; it drew a frame of rectangles in a clip and an
-    ///   opacity group.
+    /// - An offscreen renderer of the shared device on WARP, with a test clock; it drew a frame of rectangles and paths, in a clip,
+    ///   in an opacity group, and outside both.
     ///
     /// Steps:
     /// - Read the frame. Make the next checked call fail as on a lost device, and draw the frame. Read the
@@ -531,18 +533,23 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
         return renderer.CaptureFrame();
     }
 
-    // A 16 x 16 rectangle cut by a clip of its size, and a group at half the opacity of two rectangles.
+    // A 16 x 16 rectangle cut by a clip of its size with a path in it, a group at half the opacity of two rectangles, and a path outside.
     private static DisplayList Frame(Color color)
     {
         var list = new DisplayList();
         list.PushClip(4, 0, 16, 16, default);
         list.FillRect(4, 0, 32, 32, color);
+        list.FillPath(Triangle, Blue);
         list.Pop();
         list.PushOpacity(0.5f);
         list.FillRect(4, 20, 16, 8, color);
         list.FillRect(8, 20, 4, 8, color);
         list.Pop();
         list.FillRect(30, 30, 10, 10, Blue);
+        list.PushTransform(System.Numerics.Matrix3x2.CreateTranslation(24, 0));
+        list.FillPath(Triangle, color);
+        list.Pop();
+        list.FillPath(Corner, color);
         return list;
     }
 }

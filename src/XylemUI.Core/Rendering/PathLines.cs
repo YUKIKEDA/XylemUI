@@ -7,13 +7,20 @@ namespace XylemUI;
 /// </summary>
 internal sealed class PathLines
 {
-    // The most lines one curve becomes. A full circle is 8 curves, so one with a radius of 10,000 still keeps the tolerance.
+    // The most lines one curve becomes. A full circle is 8 curves, so one with a radius of 8,000 still keeps the tolerance of lengths, and
+    // one of 3,000 device pixels that of a picture.
     private const int CurveLines = 256;
 
+    /// <summary>
+    /// How far a drawn line may lie from its curve, in device pixels. The design allows an edge to be off by 2 of 255, and cells are drawn
+    /// at up to twice the scale they were made for.
+    /// </summary>
+    internal const float DrawnTolerance = 1f / 256;
+
     private PathLine[] _items = [];
+    private PathContour[] _contours = [];
     private int _count;
-    private Vector2 _low;
-    private Vector2 _high;
+    private int _contourCount;
 
     /// <summary>
     /// Gets the version of the path these lines were cut from.
@@ -31,17 +38,48 @@ internal sealed class PathLines
     internal ReadOnlySpan<PathLine> Items => _items.AsSpan(0, _count);
 
     /// <summary>
+    /// Gets the contours, in the order of the path.
+    /// </summary>
+    internal ReadOnlySpan<PathContour> Contours => _contours.AsSpan(0, _contourCount);
+
+    /// <summary>
+    /// Gets the top left of the box around the contours; it is right of <see cref="High"/> when there are none.
+    /// </summary>
+    internal Vector2 Low { get; private set; }
+
+    /// <summary>
+    /// Gets the bottom right of the box around the contours.
+    /// </summary>
+    internal Vector2 High { get; private set; }
+
+    /// <summary>
+    /// Gets how far a line may lie from its curve.
+    /// </summary>
+    internal float Tolerance { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether some of the lines are parts of curves, which another scale cuts otherwise.
+    /// </summary>
+    internal bool HasCurves { get; private set; }
+
+    /// <summary>
     /// Cuts a path into lines, in the arrays of the last call when they are large enough.
     /// </summary>
     /// <param name="verbs">The commands of the path.</param>
     /// <param name="points">The points of the commands.</param>
     /// <param name="version">The version of the path.</param>
-    internal void Set(ReadOnlySpan<PathVerb> verbs, ReadOnlySpan<Vector2> points, int version)
+    /// <param name="scale">How many device pixels one logical pixel is, to cut as finely as a picture needs; 0 to cut as finely as lengths
+    /// and hits need, whatever the scale.</param>
+    internal void Set(ReadOnlySpan<PathVerb> verbs, ReadOnlySpan<Vector2> points, int version, float scale = 0)
     {
         Version = version;
         _count = 0;
+        _contourCount = 0;
         Length = 0;
-        float tolerance = Tolerance(points);
+        HasCurves = false;
+        float tolerance = scale > 0 ? DrawnTolerance / scale : ToleranceOf(points);
+        Tolerance = tolerance;
+        int first = 0;
         int next = 0;
         Vector2 start = default;
         bool isOpen = false;
@@ -51,7 +89,8 @@ internal sealed class PathLines
             switch (verb)
             {
                 case PathVerb.Move:
-                    CloseForFill(isOpen, at, points, start);
+                    EndOpenContour(isOpen, at, points, start, first);
+                    first = _count;
                     start = points[next++];
                     isOpen = true;
                     break;
@@ -60,21 +99,24 @@ internal sealed class PathLines
                     next++;
                     break;
                 case PathVerb.Quad:
+                    HasCurves = true;
                     AddQuad(points.Slice(at, 3), at, tolerance);
                     next += 2;
                     break;
                 case PathVerb.Cubic:
+                    HasCurves = true;
                     AddCubic(points.Slice(at, 4), at, tolerance);
                     next += 3;
                     break;
                 default:
                     Add(points[at], start, at, 1, 0, 1);
+                    AddContour(start, first, isClosed: true);
                     isOpen = false;
                     break;
             }
         }
 
-        CloseForFill(isOpen, next - 1, points, start);
+        EndOpenContour(isOpen, next - 1, points, start, first);
         SetBounds();
     }
 
@@ -87,7 +129,7 @@ internal sealed class PathLines
     internal bool FillContains(Vector2 point, FillRule fillRule)
     {
         // Written so that NaN fails.
-        if (_count == 0 || !(point.X >= _low.X && point.X <= _high.X && point.Y >= _low.Y && point.Y <= _high.Y))
+        if (_count == 0 || !(point.X >= Low.X && point.X <= High.X && point.Y >= Low.Y && point.Y <= High.Y))
         {
             return false;
         }
@@ -100,6 +142,15 @@ internal sealed class PathLines
 
         return winding.IsInside(fillRule);
     }
+
+    /// <summary>
+    /// Returns whether a point is in the box around the contours, grown on each side.
+    /// </summary>
+    /// <param name="point">The point.</param>
+    /// <param name="margin">How far the box is grown.</param>
+    /// <returns><see langword="false"/> when no stroke that reaches as far as the margin holds the point.</returns>
+    internal bool IsNear(Vector2 point, float margin) =>
+        point.X >= Low.X - margin && point.X <= High.X + margin && point.Y >= Low.Y - margin && point.Y <= High.Y + margin;
 
     /// <summary>
     /// Finds the line at a distance along the path: at the end of a line, the line after it.
@@ -151,7 +202,7 @@ internal sealed class PathLines
 
     // How far a line may lie from its curve: 0.01 of a pixel, and less for a small shape, such as an icon in a box of 1 by 1 that a
     // transform makes larger.
-    private static float Tolerance(ReadOnlySpan<Vector2> points)
+    private static float ToleranceOf(ReadOnlySpan<Vector2> points)
     {
         if (points.IsEmpty)
         {
@@ -212,12 +263,23 @@ internal sealed class PathLines
     }
 
     // A fill closes an open contour; its length does not count the line.
-    private void CloseForFill(bool isOpen, int at, ReadOnlySpan<Vector2> points, Vector2 start)
+    private void EndOpenContour(bool isOpen, int at, ReadOnlySpan<Vector2> points, Vector2 start, int first)
     {
         if (isOpen)
         {
+            AddContour(start, first, isClosed: false);
             Add(points[at], start, at, 0, 0, 1);
         }
+    }
+
+    private void AddContour(Vector2 start, int first, bool isClosed)
+    {
+        if (_contourCount == _contours.Length)
+        {
+            Array.Resize(ref _contours, Math.Max(4, _contourCount * 2));
+        }
+
+        _contours[_contourCount++] = new PathContour(start, first, _count - first, isClosed);
     }
 
     private void Add(Vector2 from, Vector2 to, int start, int degree, float fromT, float toT)
@@ -242,15 +304,21 @@ internal sealed class PathLines
         _items[_count++] = new PathLine(from, to, Length, start, degree, fromT, toT);
     }
 
-    // The contours are closed for the fill, so the starts of the lines are all the points.
+    // The contours are closed for the fill, so the starts of the lines are all the points, but for a contour of a single point.
     private void SetBounds()
     {
-        _low = new Vector2(float.PositiveInfinity);
-        _high = new Vector2(float.NegativeInfinity);
+        Low = new Vector2(float.PositiveInfinity);
+        High = new Vector2(float.NegativeInfinity);
         foreach (ref readonly PathLine line in Items)
         {
-            _low = Vector2.Min(_low, line.From);
-            _high = Vector2.Max(_high, line.From);
+            Low = Vector2.Min(Low, line.From);
+            High = Vector2.Max(High, line.From);
+        }
+
+        foreach (ref readonly PathContour contour in Contours)
+        {
+            Low = Vector2.Min(Low, contour.Start);
+            High = Vector2.Max(High, contour.Start);
         }
     }
 }

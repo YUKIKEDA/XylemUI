@@ -14,7 +14,6 @@ namespace XylemUI;
 /// </remarks>
 public sealed class PathGeometry
 {
-    private readonly bool _isRewritable;
     private PathVerb[] _verbs;
     private Vector2[] _points;
     private int _verbCount;
@@ -27,7 +26,7 @@ public sealed class PathGeometry
     /// </summary>
     public PathGeometry()
     {
-        _isRewritable = true;
+        IsRewritable = true;
         _verbs = [];
         _points = [];
     }
@@ -62,6 +61,16 @@ public sealed class PathGeometry
     /// again only then.
     /// </summary>
     internal int Version { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="PathBuilder.BuildInto"/> may write the shape again.
+    /// </summary>
+    internal bool IsRewritable { get; }
+
+    /// <summary>
+    /// Gets the cells the shape is drawn with. Only a renderer, on the UI thread, uses them.
+    /// </summary>
+    internal PathCellSet CellSet => field ??= new PathCellSet();
 
     /// <summary>
     /// Gets the commands. Each contour starts with <see cref="PathVerb.Move"/>.
@@ -118,6 +127,25 @@ public sealed class PathGeometry
     public bool FillContains(Vector2 point) => Lines().FillContains(point, FillRule);
 
     /// <summary>
+    /// Returns whether a point is inside a stroke along the shape: its width, its ends, its corners, and its dashes, but not the spaces
+    /// between them. The paint does not matter.
+    /// </summary>
+    /// <param name="point">The point, in the coordinates of the shape.</param>
+    /// <param name="stroke">The stroke. For a thin line that is easy to press, pass a wider one than is drawn.</param>
+    /// <returns><see langword="true"/> when the point is inside.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The width is negative or not a finite number, or the miter limit is less than 1 or not a finite number.
+    /// </exception>
+    /// <exception cref="ArgumentException">A length of the dashes is negative or not a finite number, or all are 0.</exception>
+    public bool StrokeContains(Vector2 point, in Stroke stroke)
+    {
+        StrokeValues.Check(stroke, nameof(stroke));
+        PathLines lines = Lines();
+        return lines.IsNear(point, StrokeValues.Reach(stroke))
+            && StrokeOutline<PathWinding>.Write(lines, Points, stroke, new PathWinding(point)).IsInside(FillRule.NonZero);
+    }
+
+    /// <summary>
     /// Finds the point at a distance along the shape, and the way the shape goes there. After the end of a contour comes the start of
     /// the next.
     /// </summary>
@@ -148,35 +176,32 @@ public sealed class PathGeometry
             return true;
         }
 
-        direction = default;
+        direction = PathCurve.Normalize(line.To - line.From);
         if (line.Degree == 1)
         {
             point = Vector2.Lerp(line.From, line.To, (float)part);
-        }
-        else
-        {
-            float t = float.Lerp(line.FromT, line.ToT, (float)part);
-            ReadOnlySpan<Vector2> curve = _points.AsSpan(line.Start, line.Degree + 1);
-            if (line.Degree == 2)
-            {
-                point = PathCurve.QuadAt(curve, t);
-                direction = PathCurve.QuadDirection(curve, t);
-            }
-            else
-            {
-                point = PathCurve.CubicAt(curve, t);
-                direction = PathCurve.CubicDirection(curve, t);
-            }
+            return true;
         }
 
-        // A curve stops where a control point is on its end; the short line there still has a direction.
-        if (direction == default)
-        {
-            direction = line.To - line.From;
-        }
-
-        direction = Normalize(direction);
+        float t = float.Lerp(line.FromT, line.ToT, (float)part);
+        ReadOnlySpan<Vector2> curve = _points.AsSpan(line.Start, line.Degree + 1);
+        point = PathCurve.PointAt(curve, t);
+        direction = PathCurve.DirectionAt(curve, t, direction);
         return true;
+    }
+
+    /// <summary>
+    /// Returns the box around the shape's lines and curves.
+    /// </summary>
+    /// <param name="low">The top left.</param>
+    /// <param name="high">The bottom right.</param>
+    /// <returns><see langword="false"/> when the shape is empty.</returns>
+    internal bool TryGetBounds(out Vector2 low, out Vector2 high)
+    {
+        PathLines lines = Lines();
+        low = lines.Low;
+        high = lines.High;
+        return low.X <= high.X;
     }
 
     /// <summary>
@@ -188,7 +213,7 @@ public sealed class PathGeometry
     /// <exception cref="InvalidOperationException">The shape does not change.</exception>
     internal void Set(ReadOnlySpan<PathVerb> verbs, ReadOnlySpan<Vector2> points, FillRule fillRule)
     {
-        if (!_isRewritable)
+        if (!IsRewritable)
         {
             ThrowHelper.ThrowPathDoesNotChange();
         }
@@ -201,26 +226,15 @@ public sealed class PathGeometry
         Version++;
     }
 
-    private static void Copy<T>(ReadOnlySpan<T> from, ref T[] to)
-    {
-        if (to.Length < from.Length)
-        {
-            to = new T[Math.Max(from.Length, to.Length * 2)];
-        }
-
-        from.CopyTo(to);
-    }
-
-    // Vector2.Normalize squares the components in float, which is 0 or infinite for a very small or very large direction.
-    private static Vector2 Normalize(Vector2 direction)
-    {
-        double length = Math.Sqrt(((double)direction.X * direction.X) + ((double)direction.Y * direction.Y));
-        return new Vector2((float)(direction.X / length), (float)(direction.Y / length));
-    }
-
-    // Two threads that both read a shape for the first time each cut it, and one result stays: the lines of a shape that does not
-    // change are not written after another thread can see them.
-    private PathLines Lines()
+    /// <summary>
+    /// Returns the lines the shape is cut into, cut again when the shape was written.
+    /// </summary>
+    /// <returns>The lines, valid until the shape is written again.</returns>
+    /// <remarks>
+    /// Two threads that both read a shape for the first time each cut it, and one result stays: the lines of a shape that does not
+    /// change are not written after another thread can see them.
+    /// </remarks>
+    internal PathLines Lines()
     {
         PathLines? lines = Volatile.Read(ref _lines);
         if (lines is not null && lines.Version == Version)
@@ -232,5 +246,15 @@ public sealed class PathGeometry
         lines.Set(Verbs, Points, Version);
         Volatile.Write(ref _lines, lines);
         return lines;
+    }
+
+    private static void Copy<T>(ReadOnlySpan<T> from, ref T[] to)
+    {
+        if (to.Length < from.Length)
+        {
+            to = new T[Math.Max(from.Length, to.Length * 2)];
+        }
+
+        from.CopyTo(to);
     }
 }

@@ -17,14 +17,15 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
     private static readonly Color Blue = Color.FromRgb(0x2040CC);
 
     /// <summary>
-    /// A second renderer on the device of the first draws with the first one's shaders, also a command in a state.
+    /// A second renderer on the device of the first draws with the first one's shaders, also a command in a state and paths.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - The resources of a WARP device.
     ///
     /// Steps:
-    /// - Create a renderer that borrows them and draw a rectangle inside a clip. Create a second one, and draw the same.
+    /// - Create a renderer that borrows them and draw a rectangle and a path inside a clip, and a path outside.
+    ///   Create a second one, and draw the same.
     ///
     /// Expected:
     /// - Both renderers hold the resources' pixel shaders, and both drew the rectangle.
@@ -191,7 +192,7 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
     /// - A Windows host whose windows draw on WARP, with one hidden window.
     ///
     /// Steps:
-    /// - Open a second hidden window, and draw a rectangle in each.
+    /// - Open a second hidden window, and draw rectangles and paths in it.
     ///
     /// Expected:
     /// - The two renderers hold the same device and the same pixel shaders. Each drew.
@@ -204,10 +205,11 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
             using var firstCore = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             using IPlatformWindow first = app.OpenWindow(firstCore, Hidden("first"));
             D3D11Renderer firstRenderer = ((Win32PlatformWindow)first).Renderer;
+            Draw(firstRenderer, Red, x: 0);
+
             using var secondCore = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             using IPlatformWindow second = app.OpenWindow(secondCore, Hidden("second"));
             D3D11Renderer secondRenderer = ((Win32PlatformWindow)second).Renderer;
-            Draw(firstRenderer, Red, x: 0);
             Draw(secondRenderer, Blue, x: 0);
 
             Assert.True(ShadersOf(firstRenderer) == ShadersOf(secondRenderer));
@@ -286,13 +288,19 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
 
     private static void Draw(D3D11Renderer renderer, Color color, float x) => renderer.Draw(Stated(color, x), Clear);
 
-    // A 16 x 16 rectangle at (x, 0), cut by a clip of its size, and a group at half the opacity of two rectangles.
+    // A 16 x 16 rectangle at (x, 0) and a path in it, cut by a clip of its size, a group at half the opacity of two rectangles, and a path
+    // outside every state: every kind of shader the resources hold for paths.
     private static DisplayList Stated(Color color, float x)
     {
         var list = new DisplayList();
         list.PushClip(x, 0, 16, 16, default);
         list.FillRect(x, 0, 32, 32, color);
+        PathGeometry triangle = PathGeometry.Parse("M0 0L6 0L0 6Z");
+        list.PushTransform(System.Numerics.Matrix3x2.CreateTranslation(x + 8, 8));
+        list.FillPath(triangle, Clear);
         list.Pop();
+        list.Pop();
+        list.FillPath(triangle, color);
         list.PushOpacity(0.5f);
         list.FillRect(x, 20, 16, 8, color);
         list.FillRect(x + 4, 20, 4, 8, color);

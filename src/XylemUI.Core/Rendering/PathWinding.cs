@@ -7,7 +7,7 @@ namespace XylemUI;
 /// paths").
 /// </summary>
 /// <param name="point">The point.</param>
-internal struct PathWinding(Vector2 point)
+internal struct PathWinding(Vector2 point) : IEdgeSink
 {
     private int _turns;
     private bool _isOnEdge;
@@ -19,11 +19,7 @@ internal struct PathWinding(Vector2 point)
     /// <returns><see langword="true"/> when the point is inside.</returns>
     public readonly bool IsInside(FillRule fillRule) => _isOnEdge || (fillRule == FillRule.EvenOdd ? (_turns & 1) != 0 : _turns != 0);
 
-    /// <summary>
-    /// Takes an edge.
-    /// </summary>
-    /// <param name="from">The start of the edge.</param>
-    /// <param name="to">The end of the edge.</param>
+    /// <inheritdoc/>
     public void Add(Vector2 from, Vector2 to)
     {
         bool isFromAbove = from.Y <= point.Y;

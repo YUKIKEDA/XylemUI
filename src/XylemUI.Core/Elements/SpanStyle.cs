@@ -89,7 +89,7 @@ public enum DecorationLines : byte
 }
 
 /// <summary>
-/// The shape of a <see cref="TextDecoration"/>'s lines (design §4.8). A wavy line comes with the curves of row R5.
+/// The shape of a <see cref="TextDecoration"/>'s lines (design §4.8).
 /// </summary>
 public enum DecorationStyle : byte
 {
@@ -112,6 +112,11 @@ public enum DecorationStyle : byte
     /// Dashes of four fourteenths of the size, gaps half as long.
     /// </summary>
     Dashed,
+
+    /// <summary>
+    /// A wavy line, as under a spelling error: a wave is four times as long as the line is thick.
+    /// </summary>
+    Wavy,
 }
 
 /// <summary>

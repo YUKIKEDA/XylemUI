@@ -43,4 +43,7 @@ public enum CommandTag : byte
 
     /// <summary>An image drawn over a rectangle (design §5.0.4, row IM1).</summary>
     Image,
+
+    /// <summary>A filled or stroked path (design §5.0, "How a path is drawn", row R5).</summary>
+    Path,
 }

@@ -20,28 +20,36 @@ internal static class ShaderOutput
     private const string VertexTarget = "vs_4_0";
     private const string PixelTarget = "ps_4_0";
 
-    // The entry point of each PixelKind, in the order of the enum, and whether it is compiled with FADED.
-    private static readonly (string Kind, string Entry, bool Faded)[] Kinds =
+    // The entry point of each PixelKind, in the order of the enum, and the macro it is compiled with.
+    private static readonly (string Kind, string Entry, string? Macro)[] Kinds =
     [
-        ("Main", "PS", false),
-        ("ClearType", "PSClearType", false),
-        ("Curve", "PSCurve", false),
-        ("Text", "PSText", false),
-        ("ClearTypeText", "PSClearTypeText", false),
-        ("Layer", "PSLayer", false),
-        ("Faded", "PS", true),
-        ("CurveFaded", "PSCurve", true),
-        ("TextFaded", "PSText", true),
-        ("Image", "PSImage", false),
+        ("Main", "PS", null),
+        ("ClearType", "PSClearType", null),
+        ("Curve", "PSCurve", null),
+        ("Text", "PSText", null),
+        ("ClearTypeText", "PSClearTypeText", null),
+        ("Layer", "PSLayer", null),
+        ("Faded", "PS", "FADED"),
+        ("CurveFaded", "PSCurve", "FADED"),
+        ("TextFaded", "PSText", "FADED"),
+        ("Image", "PSImage", null),
+        ("Path", "PSPath", "PATH"),
     ];
 
-    /// <summary>Gets every shader: the vertex shader and a pixel shader of each kind, outside a state and in one (STATED).</summary>
+    /// <summary>Gets every shader: the vertex shaders of the commands and of the paths, and a pixel shader of each kind, outside a state and in one (STATED).</summary>
     public static IReadOnlyList<Shader> Shaders { get; } =
     [
         new("Vertex", "VS", VertexTarget, []),
-        .. Kinds.Select(static kind => new Shader(kind.Kind, kind.Entry, PixelTarget, kind.Faded ? ["FADED"] : [])),
+        new("PathVertex", "VSPath", VertexTarget, []),
+        .. Kinds.Select(static kind => new Shader(kind.Kind, kind.Entry, PixelTarget, kind.Macro is { } macro ? [macro] : [])),
         new("StatedVertex", "VSStated", VertexTarget, ["STATED"]),
-        .. Kinds.Select(static kind => new Shader("Stated" + kind.Kind, kind.Entry, PixelTarget, kind.Faded ? ["FADED", "STATED"] : ["STATED"])),
+        new("StatedPathVertex", "VSPath", VertexTarget, ["STATED"]),
+        .. Kinds.Select(static kind => new Shader(
+            "Stated" + kind.Kind,
+            kind.Entry,
+            PixelTarget,
+            kind.Macro is { } macro ? [macro, "STATED"] : ["STATED"]
+        )),
     ];
 
     /// <summary>
