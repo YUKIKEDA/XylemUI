@@ -71,6 +71,7 @@ const int CodePoints = 0x110000;
 byte[] lineBreak = new byte[CodePoints];
 byte[] grapheme = new byte[CodePoints];
 bool[] pictographic = new bool[CodePoints];
+bool[] emojiPresentation = new bool[CodePoints];
 bool[] eastAsian = new bool[CodePoints];
 byte[] indic = new byte[CodePoints];
 byte[] category = new byte[CodePoints];
@@ -80,6 +81,7 @@ Fill(Read(zip, "LineBreak.txt"), null, value => (byte)IndexOf(lineBreakNames, va
 Fill(Read(zip, "auxiliary/GraphemeBreakProperty.txt"), null, value => (byte)IndexOf(graphemeNames, value), grapheme);
 Fill(Read(zip, "auxiliary/WordBreakProperty.txt"), null, value => (byte)IndexOf(wordNames, value), word);
 FillFlag(Read(zip, "emoji/emoji-data.txt"), "Extended_Pictographic", pictographic);
+FillFlag(Read(zip, "emoji/emoji-data.txt"), "Emoji_Presentation", emojiPresentation);
 var eastAsianValues = new byte[CodePoints];
 Fill(Read(zip, "EastAsianWidth.txt"), null, value => value is "F" or "W" or "H" ? (byte)1 : (byte)0, eastAsianValues);
 for (int c = 0; c < CodePoints; c++)
@@ -96,7 +98,7 @@ Fill(
 );
 
 // One 32-bit value a code point: the line break class (6 bits), the grapheme cluster break (4), Extended_Pictographic (1), an East
-// Asian width of F, W, or H (1), Indic_Conjunct_Break (2), the general categories the rules read (3), and the word break (5).
+// Asian width of F, W, or H (1), Indic_Conjunct_Break (2), the general categories the rules read (3), the word break (5), and Emoji_Presentation (1).
 uint[] values = new uint[CodePoints];
 for (int c = 0; c < CodePoints; c++)
 {
@@ -107,10 +109,11 @@ for (int c = 0; c < CodePoints; c++)
         | (eastAsian[c] ? 1u << 11 : 0)
         | ((uint)indic[c] << 12)
         | ((uint)category[c] << 14)
-        | ((uint)word[c] << 17);
+        | ((uint)word[c] << 17)
+        | (emojiPresentation[c] ? 1u << 22 : 0);
 }
 
-// The distinct values are few (150 in Unicode 18.0.0, with the word breaks): the second stage holds a byte, the index of a value in a palette.
+// The distinct values are few (151 in Unicode 18.0.0): the second stage holds a byte, the index of a value in a palette.
 uint[] palette = [.. values.Distinct().Order()];
 if (palette.Length > 256)
 {

@@ -8,6 +8,22 @@ namespace XylemUI;
 /// </summary>
 internal static class UsKeyboard
 {
+    private static readonly Key[] UnnamedKeys =
+    [
+        Key.OemSemicolon,
+        Key.OemPlus,
+        Key.OemComma,
+        Key.OemMinus,
+        Key.OemPeriod,
+        Key.OemQuestion,
+        Key.OemTilde,
+        Key.OemOpenBrackets,
+        Key.OemPipe,
+        Key.OemCloseBrackets,
+        Key.OemQuotes,
+        Key.OemBackslash,
+    ];
+
     /// <summary>
     /// Returns the character a key without a name types (design §7, "名前の無いキー"): the keys that are neither letters, digits of the
     /// top row, nor function keys, which the menus write without reading the layout. Every other key gives the default rune.
@@ -65,6 +81,38 @@ internal static class UsKeyboard
             Key.Subtract => new Rune('-'),
             _ => UnnamedCharOf(key, shift),
         };
+    }
+
+    /// <summary>
+    /// Returns the key without a name that types a character: the inverse of <see cref="UnnamedCharOf"/>, for the first key that types
+    /// it.
+    /// </summary>
+    /// <param name="character">The character.</param>
+    /// <param name="shift">Whether the key types it with Shift.</param>
+    /// <returns>The key; <see cref="Key.None"/> when no such key types it.</returns>
+    public static Key KeyOf(Rune character, out bool shift)
+    {
+        shift = false;
+        if (character == default)
+        {
+            return Key.None;
+        }
+
+        foreach (Key key in UnnamedKeys)
+        {
+            if (UnnamedCharOf(key) == character)
+            {
+                return key;
+            }
+
+            if (UnnamedCharOf(key, shift: true) == character)
+            {
+                shift = true;
+                return key;
+            }
+        }
+
+        return Key.None;
     }
 
     /// <summary>
