@@ -5526,6 +5526,23 @@ Rejected:
 
 ---
 
+## トレイのアイコンの 3 つの振る舞い（行 D6、PR #1912）
+
+Decision（2026-12-25 にオーナーが推奨の案を選んで決定、[コメント 8068767477](https://github.com/YUKIKEDA/XylemUI/pull/1912#issuecomment-8068767477)・[8068767888](https://github.com/YUKIKEDA/XylemUI/pull/1912#issuecomment-8068767888)・[8068768322](https://github.com/YUKIKEDA/XylemUI/pull/1912#issuecomment-8068768322)）:
+  - ヘッドレスに `HeadlessApp.TrayIcons` と `HeadlessTrayIcon` を出し、アプリの作者が窓を出さずにトレイのメニューと動作を確かめられるようにする（設計 §6.0.3「トレイ」の「ヘッドレス」）。
+  - アイコンの画像が読めない時は、透明の絵で通知領域に足し、説明の文字とメニューは使えるようにする（同「DPI とハイコントラスト」）。
+  - 開いた窓が 1 つも無い時、メニューで選んだ動作はアプリのハンドラだけに届ける（同「メニュー」）。
+Reason:
+  - ヘッドレス: トレイだけで動くアプリでも、メニューの中身と動作をテストできる。
+  - 読めない画像: アイコンが無いと、利用者はメニューを開けず、トレイだけで動くアプリを操作できない。Avalonia 12 の Win32 も、絵が無い時は 32×32 の透明な絵で足す（`src/Windows/Avalonia.Win32/TrayIconImpl.cs` 141 行目、169〜176 行目）。
+  - 窓が無い時: トレイだけで動くアプリは、窓が無い時にこそメニューを使う。Avalonia の `NativeMenuItem.RaiseClicked` も、窓を経ずに項目の handler を呼ぶ（`src/Avalonia.Controls/NativeMenuItem.cs` 195〜202 行目）。
+Rejected:
+  - トレイをヘッドレスに出さない（Avalonia の形。`AvaloniaHeadlessPlatform.cs` 24 行目の `CreateTrayIcon() => null`）。アプリの作者がトレイのメニューをテストできない
+  - 読めない画像の時はアイコンを足さず、`TrayIcon.IsAdded` を false のままにする。メニューも説明も使えなくなる
+  - 窓が無い時の動作を捨てる。トレイだけで動くアプリのメニューが効かなくなる
+
+---
+
 ## 先頭を選ばない一覧と、何も選ばない時の中身（Issue #1975・#1976）
 
 Decision（何も選ばずに Enter を押すと結果のページを開き、そのページではどの項目も選ばないことは、[PR #1921 のオーナーの答え (4)](https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8082164568)。端の矢印は [PR #1977 の答え 1](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083286102)、何も選ばない状態に戻った時のスクロールは [PR #1995 の答え](https://github.com/YUKIKEDA/XylemUI/pull/1995#issuecomment-8085998999)、「見つかりません」の行の Enter は[答え 2](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083286606)、中身を保つことは[答え 3](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083287011)、名前は[答え 4](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083287594)。設計書 §13.1「候補の一覧」の「先頭を選ばない一覧」、「検索の欄・AutoComplete・打てる ComboBox」、「NavigationView」の「何も選ばない時の中身」）:
