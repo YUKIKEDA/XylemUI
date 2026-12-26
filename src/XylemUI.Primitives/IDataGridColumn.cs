@@ -32,9 +32,11 @@ public interface IDataGridColumn<T, TColumnKey>
     /// <param name="atEnd">Whether F2 started the editing, which puts the caret at the end of a text; a press selects it all.</param>
     /// <param name="commit">Commits the editing and moves down, as Enter does; the default text editor's Enter calls it.</param>
     /// <param name="cancel">Cancels the editing.</param>
+    /// <param name="textField">What makes the default text editor's field; <see langword="null"/> for
+    /// <see cref="Primitive.TextField(Signal{string}, TextFieldOptions?)"/>.</param>
     /// <returns>The editing.</returns>
     /// <exception cref="InvalidOperationException">The column cannot edit.</exception>
-    internal DataGridEdit Edit(T item, bool atEnd, Action commit, Action cancel);
+    internal DataGridEdit Edit(T item, bool atEnd, Action commit, Action cancel, Func<Signal<string>, TextFieldOptions, Element>? textField);
 }
 
 /// <summary>

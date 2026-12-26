@@ -143,6 +143,10 @@ public static partial class Primitive
         private ScopeHandle _editScope;
         private NodeHandle _editor;
 
+        // The node the editor stands in, and the least height it had before the editing held it at its height.
+        private NodeHandle _editHolder;
+        private Length _heldMin;
+
         // The cell that was current when a press came down on it, which the click then edits (design §13.1, "編集の始め方").
         private DataGridCellKey<TKey, TColumnKey>? _pressedCurrent;
 
@@ -281,7 +285,7 @@ public static partial class Primitive
                 if (_edit is not null && _editAt.Equals(at))
                 {
                     // The row went (its item left the items): its editing goes with its scope, which held the editor's.
-                    (_edit, _editScope, _editor) = (null, default, default);
+                    (_edit, _editScope, _editor, _editHolder) = (null, default, default, default);
                     _errorShown.Set(false);
                     _editError.Set(null);
                 }
@@ -664,7 +668,7 @@ public static partial class Primitive
                         () =>
                         {
                             frame = TooltipFrame.Use();
-                            edit = cell.Column.Edit(item, atEnd, CommitDown, CancelEdit);
+                            edit = cell.Column.Edit(item, atEnd, CommitDown, CancelEdit, _options.TextEditor);
                         },
                         "Data grid editor"
                     )
@@ -678,6 +682,7 @@ public static partial class Primitive
 
             Element editor = edit!.Editor;
             ErrorNode.Verify(Tree, editor, "The editor of a data grid's column must be a node of the same tree with no parent.");
+            Hold(cell.Content);
             Tree.ReplaceChild(cell.Content, editor.Node);
             (_edit, _editAt, _editScope, _editor) = (edit, at, made, editor.Node);
             ShowsReason(editor, made, frame);
@@ -714,7 +719,10 @@ public static partial class Primitive
             if (_editableOf.TryGetValue(_editAt, out EditableCell cell))
             {
                 Tree.ReplaceChild(_editor, cell.Content);
+                Release();
             }
+
+            _editHolder = default;
 
             ScopeHandle scope = _editScope;
             (_edit, _editScope, _editor) = (null, default, default);
@@ -725,6 +733,37 @@ public static partial class Primitive
             }
 
             return true;
+        }
+
+        // The node the content stands in keeps at least the height it was laid out at while the editor stands in it, so that a row
+        // does not shrink when an editing begins and no other row moves (the owner's answer, PR #1937's comment 8086111827: a row
+        // that is high because its text wraps keeps its height); an editor higher than the row still makes it higher while it stands
+        // (the owner's decision, Issue #1822's comment 8066329112). A node not laid out yet is left free.
+        private void Hold(NodeHandle content)
+        {
+            NodeHandle holder = Tree.Nodes.GetRef(content).Parent;
+            float height = holder.IsNone ? 0 : Tree.Nodes.GetRef(holder).Layout.Rect.Height;
+            if (height <= 0)
+            {
+                return;
+            }
+
+            LayoutStyle style = Tree.Nodes.GetRef(holder).Layout.Style;
+            (_editHolder, _heldMin) = (holder, style.MinHeight);
+            Tree.SetStyle(holder, style with { MinHeight = Length.Px(height) });
+        }
+
+        // The editing ended: the node the content stands in takes its own least height again, so that a row whose committed text
+        // needs another height takes it.
+        private void Release()
+        {
+            if (_editHolder.IsNone)
+            {
+                return;
+            }
+
+            LayoutStyle style = Tree.Nodes.GetRef(_editHolder).Layout.Style;
+            Tree.SetStyle(_editHolder, style with { MinHeight = _heldMin });
         }
 
         private void CancelEdit() => _ = End(commit: false);

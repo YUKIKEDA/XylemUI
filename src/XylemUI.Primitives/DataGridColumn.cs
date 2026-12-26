@@ -113,11 +113,17 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
 
     bool IDataGridColumn<T, TColumnKey>.IsEditable => Commit is not null;
 
-    DataGridEdit IDataGridColumn<T, TColumnKey>.Edit(T item, bool atEnd, Action commit, Action cancel)
+    DataGridEdit IDataGridColumn<T, TColumnKey>.Edit(
+        T item,
+        bool atEnd,
+        Action commit,
+        Action cancel,
+        Func<Signal<string>, TextFieldOptions, Element>? textField
+    )
     {
         Func<T, TValue, string?> take = Commit
             ?? throw new InvalidOperationException("A data grid's column with no commit function only shows its cells.");
-        return new Editing(this, item, take, atEnd, commit, cancel);
+        return new Editing(this, item, take, atEnd, commit, cancel, textField);
     }
 
     // The cell's text, which follows the row's item.
@@ -148,7 +154,15 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
         private readonly Signal<TextSelection>? _selection;
         private readonly bool _atEnd;
 
-        public Editing(DataGridColumn<T, TColumnKey, TValue> column, T item, Func<T, TValue, string?> take, bool atEnd, Action commit, Action cancel)
+        public Editing(
+            DataGridColumn<T, TColumnKey, TValue> column,
+            T item,
+            Func<T, TValue, string?> take,
+            bool atEnd,
+            Action commit,
+            Action cancel,
+            Func<Signal<string>, TextFieldOptions, Element>? textField
+        )
         {
             _item = item;
             _take = take;
@@ -162,7 +176,7 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
             else
             {
                 _selection = Signal.Create(default(TextSelection));
-                Editor = TextEditor(look, _selection);
+                Editor = TextEditor(look, _selection, textField);
             }
         }
 
@@ -190,8 +204,13 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
             }
         }
 
-        // A text field for a column of string, whose selection the editing places when the field has the focus; Enter commits.
-        private static Element TextEditor(DataGridEditorLook<TValue> look, Signal<TextSelection> selection)
+        // A text field for a column of string, the theme's when the grid has one, whose selection the editing places when the field
+        // has the focus; Enter commits.
+        private static Element TextEditor(
+            DataGridEditorLook<TValue> look,
+            Signal<TextSelection> selection,
+            Func<Signal<string>, TextFieldOptions, Element>? textField
+        )
         {
             if (look.Value is not Signal<string> text)
             {
@@ -200,7 +219,8 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
 
             text.Set(text.Peek() ?? string.Empty);
             Action commit = look.Commit;
-            return Primitive.TextField(text, new TextFieldOptions { Selection = selection, OnSubmit = _ => commit() });
+            var options = new TextFieldOptions { Selection = selection, OnSubmit = _ => commit() };
+            return textField is null ? Primitive.TextField(text, options) : textField(text, options);
         }
     }
 }

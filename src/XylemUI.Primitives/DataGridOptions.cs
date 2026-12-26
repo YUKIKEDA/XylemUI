@@ -127,6 +127,14 @@ public sealed record DataGridOptions<T, TKey, TColumnKey>
     public Func<IReadOnlySignal<bool>, Element>? ErrorFrame { get; init; }
 
     /// <summary>
+    /// Gets what makes the field of the default editor, which a column of strings with no <c>Editor</c> edits in (design §13.1,
+    /// "編集中のセルの見た目"): it is given the copy of the cell's text and the field's options, the selection and the submit that
+    /// commits, and returns the field, which takes the content's place in the cell. <see langword="null"/>, the default, for
+    /// <see cref="Primitive.TextField(Signal{string}, TextFieldOptions?)"/>.
+    /// </summary>
+    public Func<Signal<string>, TextFieldOptions, Element>? TextEditor { get; init; }
+
+    /// <summary>
     /// Gets what makes a column's header around the content its column made and the grip at its right edge (design §13.1, "Table",
     /// "The table's looks"): the element it returns holds <see cref="TableHeaderLook.Content"/> and <see cref="TableHeaderLook.Grip"/>
     /// and is the column header, which takes the focus, the role ColumnHeader, and the column menu. <see langword="null"/>, the
