@@ -419,9 +419,9 @@ public sealed class WatchTests
         }
 
         // Ends the process and those below it. On macOS, Process.Kill(entireProcessTree: true) of .NET 10 stops each process before it
-        // ends it, and when the parent of a stopped process has ended, the system sends SIGHUP to the whole process group: the CI's
-        // runner is in that group, and it ended too (dotnet/runtime#131944, Issue #2001). So there the processes are listed first, and
-        // each is ended without being stopped.
+        // ends it; dotnet/runtime#131944 reports that the system can then send SIGHUP to the whole process group, and that GitHub's
+        // runner, which is in that group, ends too. CI lost its runner in this test (Issue #2001). So there the processes are listed
+        // first, and each is ended without being stopped.
         private static void EndTree(Process process)
         {
             if (!OperatingSystem.IsMacOS())
