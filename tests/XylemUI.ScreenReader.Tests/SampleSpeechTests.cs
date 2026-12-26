@@ -1525,7 +1525,12 @@ public sealed class SampleSpeechTests
 
         string Width(int width) => log.InLocale($"列 Name の幅: {width} ピクセル", $"Column Name width: {width} pixels.");
         string[] Widths(int from, int to) =>
-            [.. Enumerable.Range(from, to - from + 1).SelectMany(step => log[step]).Where(said => said.Contains(log.InLocale("の幅", "width"), StringComparison.Ordinal))];
+            [
+                .. Enumerable
+                    .Range(from, to - from + 1)
+                    .SelectMany(step => log[step])
+                    .Where(said => said.Contains(log.InLocale("の幅", "width"), StringComparison.Ordinal)),
+            ];
 
         log.AssertSaid(header, "Name データ項目", "Name data item");
         Assert.Equal([Width(150), Width(260)], Widths(held, stopped));

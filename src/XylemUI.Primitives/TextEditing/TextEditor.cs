@@ -59,7 +59,7 @@ internal sealed class TextEditor(bool multiline)
     /// <summary>
     /// Gets or sets what runs when <see cref="MaxLength"/> dropped a part of the text an edit put in, before the edit is written.
     /// </summary>
-    public Action? Cut { get; set; }
+    public Action? OverLimit { get; set; }
 
     /// <summary>
     /// Gets or sets the atomic ranges the edits move, in order of their starts, none overlapping; <see langword="null"/> for a field
@@ -752,7 +752,7 @@ internal sealed class TextEditor(bool multiline)
             after = Checked(limit(in before, in after));
             if (after.Text.Length < length)
             {
-                Cut?.Invoke();
+                OverLimit?.Invoke();
             }
         }
 

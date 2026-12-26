@@ -89,7 +89,7 @@ public sealed class TextFieldEditPathTests
         Settle();
         field.App.Keyboard.Type("456");
         Settle();
-        _ = field.App.Keyboard.Press(Key.Backspace);
+        _ = field.App.Keyboard.Press(Key.Back);
         field.App.Clipboard.Text = "78";
         _ = field.App.Keyboard.Press(Key.V, KeyModifiers.Control);
         Settle();
@@ -98,10 +98,8 @@ public sealed class TextFieldEditPathTests
 
         Assert.Equal("127", text.Get());
         Assert.Equal([0, 1, 2, 3], counts);
-        Assert.All(
-            field.App.Announcements,
-            static said =>
-                Assert.Equal(new HeadlessAnnouncement("not added because the maximum character count was reached.", AnnouncePriority.Normal), said)
+        Assert.All(field.App.Announcements, static said =>
+            Assert.Equal(new HeadlessAnnouncement("not added because the maximum character count was reached.", AnnouncePriority.Normal), said)
         );
     }
 

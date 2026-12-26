@@ -137,10 +137,12 @@ public static partial class Primitive
             _leaf = leaf.Node;
 
             // Nothing shows that the length limit dropped what was typed, so it is announced (row AX5).
-            if (options.MaxLength is not null
-                && BurstAnnouncer.Use(_tree, AnnouncePriority.Normal, static strings => strings.TextLimitReachedMessage) is { } limited)
+            if (
+                options.MaxLength is not null
+                && BurstAnnouncer.Use(_tree, AnnouncePriority.Normal, static strings => strings.TextLimitReachedMessage) is { } limited
+            )
             {
-                _editor.Cut = limited.Changed;
+                _editor.OverLimit = limited.Changed;
             }
 
             Element caret = Box().Draw(DrawCaret);

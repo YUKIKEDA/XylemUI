@@ -1039,7 +1039,7 @@ public sealed partial class TableTests
 
         private Element MakeHeader(int column, float width, string? text)
         {
-            Element header = (text is null ? Box() : Box(Text(text))).Width(width).Height(20);
+            Element header = (text is null ? Box() : Box(Elements.Text(text))).Width(width).Height(20);
             _headers[column] = header;
             return header;
         }

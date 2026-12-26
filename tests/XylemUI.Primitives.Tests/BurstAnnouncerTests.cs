@@ -185,17 +185,12 @@ public sealed class BurstAnnouncerTests
         public static async Task<Part> StartAsync(AnnouncePriority priority = AnnouncePriority.Normal)
         {
             var part = new Part();
-            part.App = await HeadlessApp.StartAsync(() =>
-                Show(
-                    part.Shown,
-                    () =>
-                    {
-                        Element box = Box();
-                        part._announcer = BurstAnnouncer.Use(box.Tree!, priority, _ => part._text)!;
-                        return box;
-                    }
-                )
-            );
+            part.App = await HeadlessApp.StartAsync(() => Show(part.Shown, () =>
+                {
+                    Element box = Box();
+                    part._announcer = BurstAnnouncer.Use(box.Tree!, priority, _ => part._text)!;
+                    return box;
+                }));
             _ = part.App.PumpAndSettle();
             return part;
         }
@@ -206,6 +201,11 @@ public sealed class BurstAnnouncerTests
             _announcer.Changed();
         }
 
-        public ValueTask DisposeAsync() => App.DisposeAsync();
+        // The last burst's timer runs out first: an app that ends with a timer due throws.
+        public ValueTask DisposeAsync()
+        {
+            _ = App.PumpAndSettle();
+            return App.DisposeAsync();
+        }
     }
 }

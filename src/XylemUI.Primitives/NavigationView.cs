@@ -503,10 +503,8 @@ public static partial class Primitive
 
             Element stack = ContentStack();
             _tree = stack.Tree!;
-            _paneAnnouncer = BurstAnnouncer.Use(
-                _tree,
-                AnnouncePriority.Important,
-                strings => _open.Get() ? strings.NavigationPaneOpenedMessage : strings.NavigationPaneClosedMessage
+            _paneAnnouncer = BurstAnnouncer.Use(_tree, AnnouncePriority.Important, strings =>
+                _open.Get() ? strings.NavigationPaneOpenedMessage : strings.NavigationPaneClosedMessage
             );
             _ = stack.FlexGrow(1).MinWidth(0);
             Element main;
@@ -934,7 +932,9 @@ public static partial class Primitive
         private Element Toggle()
         {
             Element icon = _options.PaneToggleIcon?.Invoke() ?? Box();
-            Element button = Button(icon, () => SetPaneByUser(!_open.Peek())).OnExpand(() => SetPaneByUser(true)).OnCollapse(() => SetPaneByUser(false));
+            Element button = Button(icon, () => SetPaneByUser(!_open.Peek()))
+                .OnExpand(() => SetPaneByUser(true))
+                .OnCollapse(() => SetPaneByUser(false));
             Dress?.Toggle(button, icon);
             NodeHandle node = button.Node;
             _ = Effect.Create(() => _tree.SetPartAccessibility(node, ToggleInfo(_strings.Get(), _open.Get())));

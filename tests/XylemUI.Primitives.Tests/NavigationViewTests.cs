@@ -263,7 +263,7 @@ public sealed class NavigationViewTests
         {
             _ = scene.App.PumpAndSettle();
             scene.App.Pump(TimeSpan.FromSeconds(1));
-            said.Add(string.Join(" ", scene.App.Announcements.Skip(read).Select(static one => one.Message.Split(' ')[^1])));
+            said.Add(string.Join(" ", scene.App.Announcements.Skip(read).Select(static one => one.Message.Split(' ')[^1]).DefaultIfEmpty("none")));
             read = scene.App.Announcements.Count;
         }
 
@@ -294,7 +294,7 @@ public sealed class NavigationViewTests
         Take();
 
         Assert.True(chosen);
-        Assert.Equal(["closed", "opened", "closed", "", "", "opened", "closed", "opened", "", "opened"], said);
+        Assert.Equal(["closed", "opened", "closed", "none", "none", "opened", "closed", "opened", "none", "opened"], said);
         Assert.Equal(new HeadlessAnnouncement("Navigation pane closed", AnnouncePriority.Important), scene.App.Announcements[0]);
         Assert.All(scene.App.Announcements, static one => Assert.Equal(AnnouncePriority.Important, one.Priority));
     }
