@@ -101,7 +101,7 @@ public static partial class Fluent
         private Element GridCell(DataGridCellLook look)
         {
             Element ring = Elements.Box().Absolute(0, 1, 0, 0).CornerRadius(4).HitTestVisible(false);
-            Element cell = ThemeLayout.Append(Cell(new TableCellLook(look.Content, null, look.IsLast)), ring);
+            Element cell = ThemeLayout.Append(Cell(new TableCellLook(look.Content, null, look.IsLast, look.MeetsEnd)), ring);
             IReadOnlySignal<bool> isCurrent = look.IsCurrent;
             _ = Effect.Create(() =>
             {
