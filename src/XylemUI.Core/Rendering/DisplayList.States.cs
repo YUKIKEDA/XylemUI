@@ -188,8 +188,12 @@ public sealed partial class DisplayList
         if (total.M11 == 1 && total.M12 == 0 && total.M21 == 0 && total.M22 == 1)
         {
             // Only a move: the commands are moved as they are written, on pixels when the move is by whole pixels.
-            _shift = new Vector2(total.M31 * Scale, total.M32 * Scale);
-            _snap = _shift.X == MathF.Round(_shift.X) && _shift.Y == MathF.Round(_shift.Y);
+            // A whole number of pixels divided by the scale and multiplied by it again may miss the whole number by the last bits of a
+            // float (at 175 %, for 262 of the first 4,000), so a move within the tolerance of RoundToPixel is taken as whole.
+            var shift = new Vector2(total.M31 * Scale, total.M32 * Scale);
+            var whole = new Vector2(MathF.Round(shift.X), MathF.Round(shift.Y));
+            _snap = MathF.Abs(shift.X - whole.X) <= HalvesTolerance / 2 && MathF.Abs(shift.Y - whole.Y) <= HalvesTolerance / 2;
+            _shift = _snap ? whole : shift;
             _transformed = false;
             _textScale = 1;
         }

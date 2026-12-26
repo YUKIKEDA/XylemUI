@@ -87,6 +87,64 @@ public sealed class ClipListTests
     }
 
     /// <summary>
+    /// A move by whole physical pixels stays one when its logical distance, a float, does not come back to the whole number: a scroll
+    /// at 175 % keeps the edges on pixels at every pixel (Issue #1807).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A display list at each of the scales 1.25, 1.5, 1.75, 2.25, and 2.5.
+    ///
+    /// Steps:
+    /// - For each whole number of pixels from 1 to 3,999, push the move up by that number divided by the scale; fill (10.3, 5.2, 20,
+    ///   10); pop.
+    /// - Push the move by 1/64 of a pixel; fill the same; pop.
+    ///
+    /// Expected:
+    /// - Each rectangle has its edges on pixels, at the place it has without the move less the number of pixels. The last one is moved
+    ///   by 1/64, off pixels.
+    /// </remarks>
+    [Theory]
+    [InlineData(1.25f)]
+    [InlineData(1.5f)]
+    [InlineData(1.75f)]
+    [InlineData(2.25f)]
+    [InlineData(2.5f)]
+    public void Transform_MoveByWholePixels_KeepsTheEdgesOnPixels(float scale)
+    {
+        var list = new DisplayList();
+        list.Reset(scale);
+        list.FillRect(10.3f, 5.2f, 20, 10, Red);
+        FillRectCommand still = Read(list);
+        var off = new List<int>();
+        for (int pixels = 1; pixels < 4_000; pixels++)
+        {
+            list.Reset(scale);
+            list.PushTransform(Matrix3x2.CreateTranslation(0, -(pixels / scale)));
+            list.FillRect(10.3f, 5.2f, 20, 10, Red);
+            list.Pop();
+            if (Read(list) != still with { Y = still.Y - pixels })
+            {
+                off.Add(pixels);
+            }
+        }
+
+        list.Reset(scale);
+        list.PushTransform(Matrix3x2.CreateTranslation(0, 1 / (64 * scale)));
+        list.FillRect(10.3f, 5.2f, 20, 10, Red);
+        list.Pop();
+
+        Assert.Empty(off);
+        Assert.Equal((5.2f * scale) + (1 / 64f), Read(list).Y, 4);
+
+        static FillRectCommand Read(DisplayList list)
+        {
+            DisplayListReader reader = list.GetReader();
+            Assert.True(reader.TryNext(out _));
+            return reader.ReadFillRect();
+        }
+    }
+
+    /// <summary>
     /// A transform other than a move starts a state: the transform of the commands' positions to physical pixels, its move times
     /// the scale, and the text's scale, the larger of the transform's scales along its axes.
     /// </summary>

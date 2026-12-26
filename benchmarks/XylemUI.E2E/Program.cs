@@ -86,6 +86,7 @@
 //   glyph-resolve [runs]       ResolveGlyphs for a frame of 1 to 431 new glyphs, and of emoji, on 1, 2, and 4 threads (row T5)
 //   glyph-resolve-child N T [--emoji] [--from F]  one sample of it: N new glyphs on T threads, to the workers from F on
 //   hit-region                 writing a hit region, and testing a point against 1,000 that miss it, rounded, square, and in a clip (rows R4e, HT1)
+//   push-move                  writing a rectangle in a move by whole pixels, and the move's push and pop, at 100 % and 175 % (Issue #1807)
 //   input                      delivering a pointer move through routes of depth 1 and 50, and one that changes the hover (row V1c)
 //   group-draw                 the draw stage of 1,000 leaves 1 and 10 below a state group's mark, plain, with a group look, and
 //                              with the mark hovered, with no window (row P02d5)
@@ -618,6 +619,7 @@ return SceneErrors.Finish(
         ),
         "hit-region" => HitCost.Run(),
         "nchittest" => StaThread.Run(() => NcHitTestCost.Run(Option("--calls", 10_000), args.Contains("--warp"), args.Contains("--fluent"))),
+        "push-move" => HitCost.RunMoves(),
         "segment" => SegmentCost.Run(),
         "record-text" => RecordTextScene.Run(),
         "number-format" => NumberFormatCost.Run(Option("--calls", 200_000)),
