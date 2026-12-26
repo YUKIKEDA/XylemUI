@@ -4570,9 +4570,9 @@ public static Element MenuBar(IReadOnlyList<AppSubmenu> menus);     // 作り手
 - **開いた時に作る、作り直す:** どの所も、項目はメニューを開く時に読む。窓の中のメニューは、`MenuBarItem` の `panel` と同じく、開く時に `Items` を呼んで中身を作る。トレイは、`WM_CONTEXTMENU` を受けるたびに `TrayIconOptions.Menu` と `Items` を呼び、`HMENU` を作り直して `TrackPopupMenuEx` で出す（§6.0.3「トレイ」）。使えるかどうかの `CanDispatch` も、そのたびに聞く。macOS は、行 P06 で、データが変わった時に `NSMenu` を作り、開く時（`validateMenuItem:` と `menuNeedsUpdate:`）に使えるかどうかと題名とチェックを読み直す
 - **`CanDispatch` を聞くノード:**
   - 窓の中のメニューバー: 今と同じく、一番外のメニューが開く前にフォーカスがあったノード（文脈のノード）から聞き、選んだらそこから送る（§7「文脈のノード」）
-  - トレイ（提案（オーナーの確認待ち）。上流の部品に同じ形は見つけていない）: アプリの段だけに聞く。経路は `XylemApp.OnAction` の受け手だけで（§6.0.1、`AppCore` の一覧）、選んだ時もそこへ送る。トレイのメニューを出す時は、見えない窓が前に出るので（§6.0.3「トレイ」の `SetForegroundWindow`）、アプリの窓にフォーカスは無い。窓が 1 つも開いていないこともある（`QuitMode.Explicit`）。最後に使った窓のフォーカスから聞く形は退けた。トレイの同じ項目が、どの窓を最後に使ったかで使えたり使えなかったりするからである
+  - トレイ（§6.0.3「トレイ」の「メニュー」、行 D6 の問い 7 と PR #1912 の実装のとおり。窓が無い時は決定、[PR #1912 のコメント 8068768322](https://github.com/YUKIKEDA/XylemUI/pull/1912#issuecomment-8068768322)）: 最後に前面になった窓の木で、フォーカスのある部品（無ければ根）から聞き、選んだ時もそこから送る。トレイを押すと見えない窓が前に出て（§6.0.3「トレイ」の `SetForegroundWindow`）、アプリの窓はどれも前面でなくなるため、前面の窓ではなく、最後に前面だった窓を使う。窓が 1 つも開いていなければ（`QuitMode.Explicit`）、アプリの段だけに聞き、`XylemApp.OnAction` の受け手（§6.0.1、`AppCore` の一覧）へ送る。その時、ハンドラの `Target` は要素を持たない
   - macOS のメニューバー: 行 P06 で、前にある窓のフォーカスから聞き、窓が無ければアプリの段に聞く。GPUI も、前にある窓が無ければアプリの段に送る（`cx.dispatch_action`、`app_menu.rs` 350〜357 行目）
-- **マージの順:** `ActionRegistry.TitleOf` は main にある（main 19e38310 の `src/XylemUI.Core/Input/ActionRegistry.cs` 205 行目）ので、実装の PR はそれを待たない。`TrayIconOptions.Menu` は PR #1627（トレイの設計）にあり、まだ main に無い。#1627 は、この PR の後に、仮の名前 `AppMenuItem` をここで決めた型に合わせる。トレイの実装は、この行の実装の PR の型を使うので、その後に入れる
+- **マージの順:** `ActionRegistry.TitleOf` は main にある（main 19e38310 の `src/XylemUI.Core/Input/ActionRegistry.cs` 205 行目）ので、実装の PR はそれを待たない。トレイの実装（PR #1912）は、この行の型 `AppMenuItem` を使って、その後に入った
 - **フレームごとの費用:** 0 である。データはアプリが一度作って渡し、項目の関数はメニューを開く時だけ呼ぶ。窓の中の `MenuBar` が毎フレーム読むものは無い。段の題名の計算が走るのは言語が変わった時だけで、チェックのシグナルを読むのは開いたメニューだけである。メニューを開く時の割り当て（項目と要素を作る）は、今のメニューと同じく認める
 - **コマンドパレット（PR #1582）との関係:** 重ならない。パレットは `ActionRegistry.Names` のすべての動作から作り、`CanDispatch` で絞る（§13.1「コマンドパレット」）。メニューのデータは、アプリが選んだ動作を並べる。2 つが同じ動作を並べた時は、題名（`ActionRegistry.TitleOf`、動作の名前で引く）とキー（`KeyBindingFor`）が同じ道から来るので、同じに見える。メニューのデータはパレットに何も足さず、パレットもメニューのデータを読まない
 - **退けた案:**
