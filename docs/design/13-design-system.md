@@ -2365,6 +2365,7 @@ public sealed record CheckRowOptions
     - 決定（[マウスでも出す](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8022661499)）: 輪は、今のセルの行がフォーカスを持つ間に出す。キーで動かした時だけでなく、押した後も出す。ほかの部品の輪はフォーカスが見える時（focus-visible）だけ出すが、表はわざとそれと違えている。WCT は表がフォーカスを持てば CurrentWithFocus にし（`DataGridCell.cs` 286〜295 行目）、Avalonia の DataGrid は `:focus` で輪を出す（`Themes/Fluent.xaml` 151 行目）。見出しがフォーカスを持つ間は、どのセルにも輪を出さない（WCT の Regular）
     - 決定（[残さない](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8022661084)）: フォーカスが表の外へ移ったら、今いたセルに印を残さない。WCT（`DataGrid.xaml` 74 行目）と Avalonia（`Themes/Fluent.xaml` 69 行目）の CurrencyVisual は色が透明で、既定では何も見えない
     - 導いた: Fluent の輪は外が 2 px の colorStrokeFocus2、内が 1 px の colorStrokeFocus1 で、ハイコントラストでは外が WindowText、内が Window である（WCT の輪の 2 本と、#1814 の決定）
+    - 導いた（[Issue #1095 のコメント 7994914944](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7994914944) の問い 1 の表の決まりから）: DataGrid の端の罫線は、読むだけの表と同じに引く。最後の列の右の線は、最後の列の終わりが表の枠に届く時だけ省き、届かない時は引く。そのため `DataGridCellLook` も、表の `TableCellLook` と同じ `MeetsEnd` を持つ（[PR #1794 のコメント 8065870198](https://github.com/YUKIKEDA/XylemUI/pull/1794#issuecomment-8065870198) で、渡すことをオーナーが決定）
     - 決定（[半径 4 で丸める](https://github.com/YUKIKEDA/XylemUI/pull/1876#issuecomment-8065763936)）: 輪の角は 4（TableView の行の地の角、`TableView.xaml` 8 行目と 502〜508 行目。WCT は四角）
     - 決定（[罫線の内側に収める](https://github.com/YUKIKEDA/XylemUI/pull/1876#issuecomment-8065764416)）: 輪はセルの上から 1 px 下げ、右の縦の線の内側に収める（WCT はセルいっぱい）
   - **今のセルのキー（決定（[5 巡目の 2](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8015293964)））:** 左右は今の行の中で今のセルを動かし、行の選択は変えない。Home と End は今の行の最初と最後のセルへ、Ctrl+Home と Ctrl+End は最初の行と最後の行の同じ端のセルへ動く。WCT の Home は今の行の最初のセルへ（`DataGrid.cs` 7181 行目の `ProcessLeftMost`）、Ctrl+Home は最初の行の最初のセルへ動く（7188 行目）。End も同じである（7051・7058 行目）。一覧の Ctrl+Home・Ctrl+End の「選ばずにフォーカスだけ動かす」は、編集できる表では持たない
@@ -2604,16 +2605,16 @@ public sealed record CheckRowOptions
   | 値 | 値の中身 |
   | --- | --- |
   | 表の枠 | 太さ 1 の `colorNeutralStroke2`（WinUI は `DividerStrokeColorDefault`）、角 4（`ControlCornerRadius`。BX 24・27〜28 行目、BR 62 行目）。表の地は `colorSubtleBackground`（BR 12 行目） |
-  | 行の高さ | 32 以上（Standard。BR 195 行目）。セルの余白は横 12・縦 6、文字だけのセルは上 5・下 7（BR 199・203 行目）。文字は body1（14、BR 178 行目）。提案（オーナーの確認待ち）: WinUI の `Density` と同じく 3 つの高さを `TableStyle.Density`（`TableDensity`） で選べる。Compact は 24 以上で余白は縦 2、Comfortable は 40 以上で縦 10、既定は Standard（BI 41〜47・323〜324 行目、BR 194〜204・207〜213 行目）。見出しの余白も同じ値を取る。提案（オーナーの確認待ち）: 行と見出しの行の下の線は、行の高さの中に入れる（WinUI の MinHeight も、行の下の枠線 `0,0,0,1` を含む。BX 289〜290 行目）。線の 1 は下の余白から引く。WinUI の文字のセルは 5 + 19 + 7 + 1 = 32 で、19 は WinUI の文字の行の高さ。XylemUI の body1 は行の高さが 20 で、セルの関数が文字を返すかも表には分からないので、セルの余白 6 を使い 6 + 20 + 5 + 1 = 32 とし、行の間隔を WinUI と同じ 32 にする。Compact は 2 + 20 + 1 + 1 = 24、Comfortable は 10 + 20 + 9 + 1 = 40。横の線を引かない時（`TableGridLines.Vertical` と `None`）は下の余白を引かず、6 + 20 + 6 = 32 で、間隔は線の設定で変わらない。見出しの行の下の線はいつも引くので、見出しは 6 + 20 + 5 + 1 = 32。選んだ行の細い枠とフォーカスの輪は、行の地と同じ絶対位置か描くだけの輪なので、中身を動かさない |
+  | 行の高さ | 32 以上（Standard。BR 195 行目）。セルの余白は横 12・縦 6、文字だけのセルは上 5・下 7（BR 199・203 行目）。文字は body1（14、BR 178 行目）。決定（[Issue #1095 のコメント 7994914944](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7994914944) の問い 3）: WinUI の `Density` と同じく 3 つの高さを `TableStyle.Density`（`TableDensity`） で選べる。Compact は 24 以上で余白は縦 2、Comfortable は 40 以上で縦 10、既定は Standard（BI 41〜47・323〜324 行目、BR 194〜204・207〜213 行目）。見出しの余白も同じ値を取る。提案（オーナーの確認待ち）: 行と見出しの行の下の線は、行の高さの中に入れる（WinUI の MinHeight も、行の下の枠線 `0,0,0,1` を含む。BX 289〜290 行目）。線の 1 は下の余白から引く。WinUI の文字のセルは 5 + 19 + 7 + 1 = 32 で、19 は WinUI の文字の行の高さ。XylemUI の body1 は行の高さが 20 で、セルの関数が文字を返すかも表には分からないので、セルの余白 6 を使い 6 + 20 + 5 + 1 = 32 とし、行の間隔を WinUI と同じ 32 にする。Compact は 2 + 20 + 1 + 1 = 24、Comfortable は 10 + 20 + 9 + 1 = 40。横の線を引かない時（`TableGridLines.Vertical` と `None`）は下の余白を引かず、6 + 20 + 6 = 32 で、間隔は線の設定で変わらない。見出しの行の下の線はいつも引くので、見出しは 6 + 20 + 5 + 1 = 32。選んだ行の細い枠とフォーカスの輪は、行の地と同じ絶対位置か描くだけの輪なので、中身を動かさない |
   | 行の地 | 行の端から横 3・縦 2 の内側、角 4（BX 8・502〜508 行目） |
   | 行の地の色 | 普段 `colorSubtleBackground`、ホバー `colorSubtleBackgroundHover`、押下 `colorSubtleBackgroundPressed`。選んだ行は `colorSubtleBackgroundHover`、そのホバーは `colorSubtleBackgroundPressed`、その押下は `colorSubtleBackgroundHover`（BR 12〜18 行目）。文字はどの状態も `colorNeutralForeground1`（BR 25〜30 行目） |
   | 選んだ印 | WinUI は、行の地と同じ内側に、太さ 1・角 4 の `AccentFillColorDefault`（`colorCompoundBrandBackground`）の枠を 83 ms で出す（BX 383〜401・561〜568 行目、BR 21 行目）。左の短い棒は無い。決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7977088267)）: 表と列のあるツリーは、この薄い地と細い枠にする。一覧とツリーは左の短い棒のまま（13a の問い 1）。棒と同じく、出る時は 83 ms で現れ、押しても縮めない（枠に押下の形は無い。BX 423〜442 行目） |
   | 見出し | 地は `colorSubtleBackground`、文字は `colorNeutralForeground2` の 14・Regular（BR 34〜35・180・182 行目）、余白は横 12・縦 6（BR 208 行目）。並べ替えのできない見出しは、ホバーでも押下でも変わらない（BH 301〜315 行目）。XylemUI の表にはまだ並べ替えが無い（行 DG1）ので、見出しは状態で変わらない。外の端の見出しの角は 4（BR 189〜191 行目） |
-  | 見出しの線 | 見出しの行の下に太さ 1、見出しの間に太さ 1 の縦の線を、`colorNeutralStroke2` で引く（BX 58〜62・254〜260 行目、BR 36 行目）。縦の線は罫線の設定にかかわらず引き、外の枠に重なる最後の線だけを引かない（BV 1625〜1642 行目） |
-  | 罫線 | 既定は All で、行の下の横の線とセルの間の縦の線を、太さ 1 の `colorNeutralStroke2` で引く（BI 31〜37・300〜301 行目、BX 290 行目、BR 61 行目）。外の枠に重なる最後の線は引かない（BW 2437〜2528 行目、BV 1742〜1803 行目）。提案（オーナーの確認待ち）: `TableStyle.GridLines`（`TableGridLines`） で WinUI の 4 つ（All・Horizontal・Vertical・None）を選べ、既定は All。提案（オーナーの確認待ち）: `TableStyle.Banded` で、番号が奇数の行（2 行目から 1 行おき。BW 2564 行目）の地を `colorSubtleBackgroundPressed`（WinUI は `SubtleFillColorTertiary`、BR 13・240〜242 行目）にする。提案（オーナーの確認待ち）: `TableStyle.Borderless` で外の枠を消す（BR 63・244〜246 行目）。外の枠が無い時は、最後の線も引く（BV 1745〜1750 行目）。提案（オーナーの確認待ち）: XylemUI は最後の列の縦の線を、その列が表の端に届かない時も引かない（WinUI は届かない時は引く。BV 1742〜1803 行目。届いたかを読むには、行のレイアウトの後の位置が要る）。提案（オーナーの確認待ち）: XylemUI は最後の行の下の横の線も引く（WinUI は外の枠に重なる最後の行の線を引かない。BW 2437〜2528 行目。最後の行かを知るには、行の見た目が項目の数も読む必要があり、数が変わるたびに作った行のすべてに知らせが行く。線は表の枠の 1 つ内側に重なって見える） |
+  | 見出しの線 | 見出しの行の下に太さ 1、見出しの間に太さ 1 の縦の線を、`colorNeutralStroke2` で引く（BX 58〜62・254〜260 行目、BR 36 行目）。縦の線は罫線の設定にかかわらず引き、外の枠に重なる最後の線だけを引かない（BV 1625〜1642 行目）。最後の列が表の端に届かない時は引く（下の「罫線」の問い 1 の決定） |
+  | 罫線 | 既定は All で、行の下の横の線とセルの間の縦の線を、太さ 1 の `colorNeutralStroke2` で引く（BI 31〜37・300〜301 行目、BX 290 行目、BR 61 行目）。外の枠に重なる最後の線は引かない（BW 2437〜2528 行目、BV 1742〜1803 行目）。決定（[Issue #1095 のコメント 7994914944](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7994914944) の問い 3）: `TableStyle.GridLines`（`TableGridLines`） で WinUI の 4 つ（All・Horizontal・Vertical・None）を選べ、既定は All。決定（[Issue #1095 のコメント 7994914944](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7994914944) の問い 3）: `TableStyle.Banded` で、番号が奇数の行（2 行目から 1 行おき。BW 2564 行目）の地を `colorSubtleBackgroundPressed`（WinUI は `SubtleFillColorTertiary`、BR 13・240〜242 行目）にする。決定（[Issue #1095 のコメント 7994914944](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7994914944) の問い 3）: `TableStyle.Borderless` で外の枠を消す（BR 63・244〜246 行目）。外の枠が無い時は、最後の線も引く（BV 1745〜1750 行目）。決定（[Issue #1095 のコメント 7994914944](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7994914944) の問い 1）: 最後の列の縦の線と、最後の行の下の横の線は、WinUI と同じく、外の枠に重なる時だけ引かない。最後の列の終わりが表の端に届かない時（列の幅の合計が表より狭い時や、横にスクロールの途中の時）は縦の線を引き、行が少なく、行の終わりが枠に届かない時は横の線を引く。WinUI は、レイアウトの後に最後のセルと、終わりが内側の枠の下に一番近い行の位置を読み、差が許す幅（半ピクセルと 1/64、スクロールの終わりではその 2 倍）以内の時だけ省く（BV 398〜423・1742〜1845・1847〜2010 行目）。表の枠が無い時は省かない（BV 1749・1816 行目）。箱がスクロールバーの場所を空けている時（`ScrollBarVisibility.Always`）も省かない。列や行の終わりと枠の間にバーがあり、WinUI の位置の比べ方でも届かないためである。提案（オーナーの確認待ち。部品の中の選び方）: Primitives の表は、届いたかを、行の位置を読まずに、列の幅の合計・箱の始めの余白・スクロールの位置・表示域の大きさと、一覧の行の位置（`VirtualListState.PositionOf`・`IndexAt`）から計算する。`TableCellLook` と `TableHeaderLook` に、表に 1 つの `MeetsEnd`（最後の列の終わりが箱の端に届いているか）を、`TableRowLook<T>` に、行ごとの `MeetsBottom`（行の終わりが箱の下に届いているか）を足す。`MeetsBottom` は作った行ごとのシグナルで、届く行が替わると、離れた行と来た行の 2 つだけに知らせ、ほかの行は起こさない。省いた線は、太さ 1 を残して色だけを消すので、線が切り替わっても行の高さと中身の位置は変わらない |
   | 列の幅のつまみ | 幅 8（BR 187 行目）。ドラッグしている間だけ、見出しの右の端に太さ 1 の線を出す（GX 29〜56 行目、GR 9 行目）。WinUI の色は `ControlStrongStrokeColorDefault`（GR 15 行目）。決定（[Issue #1095 のコメント 7995362930](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7995362930)）: Fluent 2 の太い線の `colorNeutralStrokeAccessible` に写す。見せるのはドラッグの間（つまみの疑似状態 Pressed）だけで、キーボードで幅を変えるモードでは出さない（WinUI もフォーカスを見出しに置き、つまみには出さない。GX 8〜11 行目） |
   | 開け閉めの印（列のあるツリー） | 字下げの後の、幅 24 の区画の中央に、ツリーと同じ `ChevronRight12Regular` と `ChevronDown12Regular` を 12 で描く（BX 270・532〜545 行目。WinUI は E76C と E70D）。子の無い行も区画の幅を残す（BX 486〜492 行目）。字下げは深さ 1 つにつき 16（BX 274 行目。13a の問い 3） |
-  | フォーカスの輪 | 行に置く（セルにはフォーカスを置かない。上の「表」の 1 巡目の 17）。提案（オーナーの確認待ち）: 一覧とツリーと同じく、行の地（横 3・縦 2 の内側、角 4）の周りに描く。WinUI は行の `FocusVisualMargin` の `0,-1,0,-1`（BX 292 行目、BR 186 行目）でシステムのフォーカスの輪を描き、輪は行の端まで広がって、行の地（BX 8 行目の `3,2,3,2`）は囲まない |
+  | フォーカスの輪 | 行に置く（セルにはフォーカスを置かない。上の「表」の 1 巡目の 17）。決定（[Issue #1095 のコメント 7994914944](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7994914944) の問い 2）: 一覧とツリーと同じく、行の地（横 3・縦 2 の内側、角 4）の周りに描く。WinUI は行の `FocusVisualMargin` の `0,-1,0,-1`（BX 292 行目、BR 186 行目）でシステムのフォーカスの輪を描き、輪は行の端まで広がって、行の地（BX 8 行目の `3,2,3,2`）は囲まない |
   | ハイコントラスト | 表の地と見出しは Window の地に WindowText、線と罫線と枠は GrayText（BR 122・144〜146・171〜172 行目）。行はどの状態でも地を塗らず、ホバー・押下・選んだ行は枠だけを Highlight で、選んだ行のホバーと押下は ButtonText で描く（BX 304〜334 行目、BW 1375〜1384 行目）。つまみの線は Highlight（GR 22 行目） |
 
   - 表にはグループも、使えない行の設定も無い。並べ替えの印と固定した列の境目は、その仕組みが出る行で決める
@@ -4458,7 +4459,7 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
   - **複数の語（提案）:** 空白か記号で分けた語のすべてが合う絵文字だけを残す。順は問わない。GTK も同じで（`match_tokens`、`gtkemojichooser.c` 852〜876 行目）、名前・検索の語 × 今の言語・英語の 4 つの一覧のどれか 1 つの中で、すべての語が合うことを求める。XylemUI は、1 つの言語の中では名前と検索の語を合わせて見て、2 つの言語にはまたがらない。使う人には、ある語が名前と検索の語のどちらにあるかが見えないからである。33 個目からの語は見ない
   - **字の違い（提案）:** 大文字と小文字は区別しない。記号の付いた字は、コマンドパレットの「アクセントの正規化」と同じ規則と同じ表（`LatinLetters`）で読む
   - **並び（提案）:** 見つかった絵文字は一覧の順のままで、組の見出しも残す（GTK と同じ）。「最近使ったもの」の組は、検索の間は出さない。同じ絵文字が 2 回並ぶのを避けるためである。合うものが無い時は、PropertyGrid と同じ文（`noResultsFound`）を出し、読み上げソフトに伝える
-- **描けない絵文字（[Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7949851237) で決定）:** フォントが正しく描けない絵文字は並べない。検索、肌の色の一覧、アプリが渡した「最近使ったもの」でも出さない。1 つも残らない組は、見出しも出ない。描けるかは、文字の描画と同じく最初の文字のフォントで整形した結果で決める。欠けた字形が無く、部品がつながっていれば描けるとする。部品が 2 つ以上ある絵文字で、ある部品が 1 つだけの時と同じ字形のまま幅を持って残れば、つながっていないとする。Windows の国旗は文字 2 つの字形のままになるので、これで外れる。家族や恋人は、Windows のフォントが人ごとの専用の字形を重ねて 1 つの絵にするので、字形がいくつあっても残る（この決め方は [Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7959160473) で決定）。答えはプロセスで 1 回だけ作り、フォントの提供元かアプリのフォントが変わるまで使う。テストのフォント（`TestFontProvider`）は OS のフォントの代わりなので、その下ではすべて描けるとする（提案）。確かめるのは、開いた時に一覧に入る数で、残りは UI スレッドの 1 回の処理ごとに 160 個である。全部終わったら、一覧に 1 度で足す（提案）。最初に並べる数は、一覧の大きさに合わせて入る数にする（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1616#issuecomment-8014213379)）。最初のフレームの中で一覧の大きさが決まった時に数え、足りない分を確かめて並べ、同じフレームでもう一度 layout する。どの大きさでも、下は空かない。すべてを 1 度に確かめると、最初のフレームの中央値が約 20 ms になる。160 個ずつに分けると 9.7 ms だった（`docs/benchmarks/b8-emoji-picker.md`）。Windows 11 26300 の Segoe UI Emoji 1.70 では、1,923 個のうち 288 個を並べない（旗 262 個とほか 26 個）
+- **描けない絵文字（[Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7949851237) で決定）:** フォントが正しく描けない絵文字は並べない。検索、肌の色の一覧、アプリが渡した「最近使ったもの」でも出さない。1 つも残らない組は、見出しも出ない。描けるかは、文字の描画と同じく最初の文字のフォントで整形した結果で決める。欠けた字形が無く、部品がつながっていれば描けるとする。部品が 2 つ以上ある絵文字で、ある部品が 1 つだけの時と同じ字形のまま幅を持って残れば、つながっていないとする。Windows の国旗は文字 2 つの字形のままになるので、これで外れる。家族や恋人は、Windows のフォントが人ごとの専用の字形を重ねて 1 つの絵にするので、字形がいくつあっても残る（この決め方は [Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7959160473) で決定）。答えはプロセスで 1 回だけ作り、フォントの提供元かアプリのフォントが変わるまで使う。テストのフォント（`TestFontProvider`）は OS のフォントの代わりなので、その下ではすべて描けるとする（提案）。確かめるのは、開いた時に一覧に入る数で、残りは UI スレッドの 1 回の処理ごとに 160 個である。全部終わったら、一覧に 1 度で足す（提案）。最初に並べる数は、一覧の大きさに合わせて入る数にする（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1616#issuecomment-8014213379)）。最初のフレームの中で一覧の大きさが決まった時に数え、足りない分を確かめて並べ、同じフレームでもう一度 layout する。どの大きさでも、下は空かない。すべてを 1 度に確かめると、最初のフレームの中央値が約 20 ms になる。160 個ずつに分けると 9.7 ms だった（`docs/benchmarks/b8-emoji-picker.md`）。Windows 11 26300 の Segoe UI Emoji 1.70 では、1,923 個のうち 271 個を並べない（旗 262 個と、このフォントに無い 9 個）
 - **組へ飛ぶボタン（[Issue #1324](https://github.com/YUKIKEDA/XylemUI/issues/1324) の 2026-12-23 のコメントで決定）:** 一覧の下に、組ごとのボタンを 1 列に並べる。GTK と同じ場所である（`gtkemojichooser.ui` の 221 行目から）。先頭は「最近使ったもの」で、その後に 8 組が続く。押すと、その組の見出しが一覧の一番上に来る。一覧が終わりに着いて見出しが上まで来ない組では、見出しが見える所まで動く
   - **今の組:** 一覧の一番上に見えている行の組を、今の組とする。一覧の終わりでは、最後に押したボタンの組の見出しが見えていれば、その組にする。旗のように短い最後の組を押した時に、手前の組が今の組に見えるのを避けるためである（提案）
   - **キーと読み上げ:** 左右の矢印はボタンの間を移るだけで、一覧は動かない。Enter・Space・クリックで飛ぶ（決定）。Tab で止まるのは 1 回だけで、今の組のボタンに止まる。Home と End は両端へ移る。役は Toolbar と Button で、今の組のボタンに「現在の項目」の印（`SemanticsCurrent.True`）を付ける。飛んでもフォーカスは動かず、次に一覧へ入ると、その組の最初の絵文字に止まる。GTK の Ctrl+N と Ctrl+P（1392〜1395 行目）は、アプリのキーとぶつかりやすいので入れない（矢印とクリックのほかは提案）
@@ -6068,8 +6069,12 @@ public sealed class TextBuffer
     public string GetText(int start, int length);
     public void Replace(int start, int length, ReadOnlySpan<char> text);   // UI スレッドだけ
     public TextBufferSnapshot Snapshot();                          // 変わらない写し。木を共有するので O(1)。どのスレッドからも読める
-    public event Action<TextBufferChange>? Changed;                // (Start, OldLength, NewLength)
+    public event Action<TextBufferChange>? Changed;                // 変えた後に呼ぶ。受け手の中では Replace できない
 }
+
+public sealed class TextBufferSnapshot { }                         // Length、LineCount、LineStart、LineAt、CopyTo、GetText は TextBuffer と同じ
+
+public readonly record struct TextBufferChange(int Start, int OldLength, int NewLength) { public int OldEnd { get; } public int NewEnd { get; } }
 
 // XylemUI.Primitives（行 DV3）
 public abstract class LineTokenizer
@@ -6101,6 +6106,18 @@ public sealed record CodeFieldOptions
     public Func<FindBarLook, Element>? FindBar { get; init; }      // null は検索の欄を出さない。テーマが渡す
 }
 
+// 検索の欄の見た目が読む物と、押した時に呼ぶ物
+public sealed record FindBarLook(
+    Signal<string> Query,
+    Signal<bool> MatchCase,
+    Signal<bool> WholeWord,
+    IReadOnlySignal<int> Current,                                  // 今の所の番号。1 から。無ければ 0
+    IReadOnlySignal<int> Count,                                    // 見つけた所の数
+    Action Next,
+    Action Previous,
+    Action Close
+);
+
 // XylemUI.Primitives（行 DV4）
 public sealed class Document
 {
@@ -6126,6 +6143,15 @@ public readonly record struct DocumentPosition(BlockId Block, int Offset);   // 
 
 public static Element DocumentView(Document document, DocumentViewOptions? options = null);
 
+public sealed record DocumentViewOptions
+{
+    public Func<string, LineTokenizer?>? TokenizerFor { get; init; }   // コードブロックの言語の名前から。null は色なし
+    public Func<TokenKind, SpanStyle>? TokenStyle { get; init; }       // CodeFieldOptions と同じ
+    public Action<string>? LinkClicked { get; init; }                  // null は http・https・mailto だけを開く
+    public Func<string, ImageSource?>? ImageFor { get; init; }         // 番地から。null は代わりの文字
+    public Func<FindBarLook, Element>? FindBar { get; init; }          // CodeFieldOptions と同じ
+}
+
 // XylemUI.Markdown（行 DV5）
 public sealed class MarkdownDocument
 {
@@ -6139,9 +6165,22 @@ public sealed class MarkdownDocument
 
 **大きな文字の入れ物（rope は Issue #931 の決定）:**
 
-- 塊は変わらない配列で、編集は通り道の節と触った塊だけを作り直す。写し（`Snapshot`）は根を持つだけなので、色分けと検索を背景のスレッドで読める。zed の `Chunk` は 128 バイトの塊である（`rope/src/chunk.rs` 9〜14 行目の `u128` のビットの数）。XylemUI の塊の大きさは UTF-16 で 256・512・1,024 を比べ、行 DV2 で測って決める
+- 塊は変わらない配列で、編集は通り道の節と触った塊だけを作り直す。写し（`Snapshot`）は根を持つだけなので、色分けと検索を背景のスレッドで読める。zed の `Chunk` は 128 バイトの塊である（`rope/src/chunk.rs` 9〜14 行目の `u128` のビットの数）。XylemUI の塊は、UTF-16 で最大 512 である（下の表）
 - 改行は LF・CR・CRLF を 1 つの行の終わりとして数え、文字は変えずに持つ。塊の境は、サロゲートの組と CRLF を分けない
-- 測ること（Issue #931 の残り）: 1 千・10 万・100 万・1 千万文字で、`string` と rope の 1 打からフレームまでの時間（編集、行の索引、整形、layout、描画に分ける）と、1 MB あたりのメモリ。行 DV2 の PR で測る
+- **塊の大きさは 512（行 DV2 の計測）:** 1 打からフレームまでの時間は、どの大きさでも約 0.1 ms で、差は計測の幅の中にある。そこで、メモリと読み取りの時間で選んだ。256 はメモリが多く、1,024 は位置から行を引くのが遅い。512 は、どちらも両者の間に収まる。NativeAOT、窓なし、PC 1 台で、5 回ずつ走らせた中央値
+
+  | 1 千万文字（UTF-16 で 20 MB） | `string` と行の表 | 256 | **512** | 1,024 |
+  | --- | --- | --- | --- | --- |
+  | 1 打からフレームまで | 2,592 µs | 103 µs | **102 µs** | 103 µs |
+  | そのうち、文字の編集 | 2,453 µs | 4.4 µs | **4.3 µs** | 4.6 µs |
+  | 1 打の割り当て | 20 MB | 7.2 KB | **7.1 KB** | 7.7 KB |
+  | 1 MB あたりのメモリ（行の索引を含む） | 1.05 MB | 1.17 MB | **1.08 MB** | 1.04 MB |
+  | 同じく、10 万回足して 10 万回消した後 | 測っていない | 1.30 MB | **1.16 MB** | 1.08 MB |
+  | 行の始まりを引く | 2.2 ns | 222 ns | **249 ns** | 290 ns |
+  | 位置から行を引く | 112 ns | 304 ns | **375 ns** | 528 ns |
+  | 1 行を写す | 31 ns | 183 ns | **158 ns** | 127 ns |
+
+  1 打からフレームまでの時間は、rope（512）なら 10 万文字で 97 µs、100 万文字で 103 µs、1 千万文字で 102 µs である。`string` は 135 µs、360 µs、2,592 µs と、長さとともに伸びる。1 千文字では、どちらも 66〜67 µs である
 
 **コードの欄:**
 
