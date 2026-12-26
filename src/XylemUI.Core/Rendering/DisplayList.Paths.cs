@@ -193,6 +193,7 @@ public sealed partial class DisplayList
         GrowthCount += Room(ref _hitEntries, _hitCount, 1);
         Vector2 from = (low * Scale) + _shift;
         Vector2 to = (high * Scale) + _shift;
+        _hitsAreNear &= Vector4.LessThanOrEqualAll(Vector4.Abs(new Vector4(from, to.X, to.Y)), new Vector4(Near));
         _hitEntries[_hitCount++] = new HitTestEntry(node, from.X, from.Y, to.X, to.Y, default, _state, _clipLayer, _usedHitPaths - 1);
     }
 

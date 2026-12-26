@@ -36,7 +36,7 @@ internal sealed partial class WindowFrames
     internal bool Capture(NodeHandle node, ImageHandle image, float scale)
     {
         DisplayList list = _pictureList ??= new DisplayList();
-        list.Clear(scale);
+        list.ClearCommands(scale);
         _building = list;
         _noHitDepth = 1;
         IsBuilding = true;
@@ -48,7 +48,7 @@ internal sealed partial class WindowFrames
             // for its kept shapes: a frame for each let go the shapes of the picture before it, to make them again in the next frame.
             if (_captured)
             {
-                list.Clear(scale);
+                list.ClearCommands(scale);
             }
             else
             {

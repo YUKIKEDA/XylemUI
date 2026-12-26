@@ -179,7 +179,7 @@ public sealed partial class DisplayList
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="scale"/> is not a positive number.</exception>
     public void Reset(float scale = 1)
     {
-        Clear(scale);
+        ClearCommands(scale);
         _curves?.BeginFrame();
         _waves?.BeginFrame();
     }
@@ -190,7 +190,7 @@ public sealed partial class DisplayList
     /// </summary>
     /// <param name="scale">The scale, as for <see cref="Reset"/>.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="scale"/> is not a positive number.</exception>
-    internal void Clear(float scale)
+    internal void ClearCommands(float scale)
     {
         if (!(scale > 0) || !float.IsFinite(scale))
         {
