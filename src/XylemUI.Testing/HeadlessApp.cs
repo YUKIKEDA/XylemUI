@@ -886,10 +886,14 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// <returns><see langword="true"/> when it ran something.</returns>
     internal bool DrainQueue()
     {
+        // The pictures an app gave its external surfaces are copied on another thread, which then posts to the queue: a frame run after
+        // this shows them, whatever that thread's speed (design §5.0.5, "テストの `Pump`").
         bool ran = false;
+        ExternalSurface.WaitForCopies();
         while (_dispatcher.Drain() > 0)
         {
             ran = true;
+            ExternalSurface.WaitForCopies();
         }
 
         return ran;
