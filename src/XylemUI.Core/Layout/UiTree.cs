@@ -1509,7 +1509,8 @@ internal sealed partial class UiTree
     /// Returns how far the draw stage moves a node from its place in its parent: a virtualized list's row that stays at the viewport's
     /// start (<see cref="IVirtualHost.StuckShift"/>) is moved along the list's axis; a pinned child of a scroll container
     /// (<see cref="LayoutStyle.Pinned"/>) by the container's scroll position, which cancels the translation of the container's
-    /// children; any other node is not.
+    /// children; a frozen column's cell of a row (<see cref="VirtualColumns.FrozenCount"/>) across by the list's position across, which
+    /// keeps it at the viewport's start; any other node is not.
     /// </summary>
     /// <param name="node">A live node.</param>
     /// <returns>The distance, in logical pixels.</returns>

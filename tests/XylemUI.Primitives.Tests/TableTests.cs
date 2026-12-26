@@ -231,6 +231,48 @@ public sealed partial class TableTests
     }
 
     /// <summary>
+    /// With two columns frozen, a frozen column's header takes the focus where it is, and another column's header scrolls into the part
+    /// of the viewport past the frozen ones (design §3.4, "先頭の列の固定").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table with two columns frozen (200 wide of the viewport's 400) and a cache extent of 0; the header of column 0 focused.
+    ///
+    /// Steps:
+    /// - End; Home; Right; Right; read the focus and the position across after each, before a frame runs. Scroll to 500 across;
+    ///   focus the header of column 7; settle; Left; read.
+    ///
+    /// Expected:
+    /// - Column 19 at 1,600; column 0 and column 1 at 1,600 still; column 2 at 0, its start right after the frozen ones; column 7
+    ///   stays at 500, and column 6, hidden under the frozen ones, brings the box to 400.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HeaderKeys_WithFrozenColumns_ScrollPastTheFrozenOnes()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            options: new()
+            {
+                FrozenCount = 2,
+                Virtual = new VirtualOptions { CacheExtent = 0 },
+            }
+        );
+        _ = scene.App.Focus(new Element(scene.App.Tree, scene.Header(0)));
+        _ = scene.App.PumpAndSettle();
+
+        string[] seen = [scene.HeaderStep(Key.End), scene.HeaderStep(Key.Home), scene.HeaderStep(Key.Right), scene.HeaderStep(Key.Right)];
+        scene.Scroll.ScrollTo(new Vector2(500, 0));
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Focus(new Element(scene.App.Tree, scene.Header(7)));
+        _ = scene.App.PumpAndSettle();
+        float kept = scene.Scroll.Offset.Get().X;
+        string under = scene.HeaderStep(Key.Left);
+
+        Assert.Equal(["header 19 1600", "header 0 1600", "header 1 1600", "header 2 0"], seen);
+        Assert.Equal((500f, "header 6 400"), (kept, under));
+    }
+
+    /// <summary>
     /// Alt and an arrow across change the focused header's column by the keyboard step, four times as much with Shift; a column that
     /// does not resize keeps its width.
     /// </summary>

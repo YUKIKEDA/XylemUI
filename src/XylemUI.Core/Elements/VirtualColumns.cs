@@ -84,7 +84,9 @@ public sealed class VirtualColumns
     /// <summary>
     /// Gets the columns whose cells the rows make: those that show in the list's viewport across, and those within the list's
     /// <see cref="VirtualOptions.CacheExtent"/> before and after it. The position counts from the list's content box, where its rows
-    /// start (its left padding is taken off). A position across that keeps the same columns writes nothing.
+    /// start (its left padding is taken off). A position across that keeps the same columns writes nothing. While columns are frozen
+    /// (<see cref="Frozen"/>), the range holds none of them: it starts past them and at the first column that shows after their width
+    /// at the viewport's start, and the rows make the frozen columns' cells besides.
     /// </summary>
     public IReadOnlySignal<IndexRange> Range => _range;
 

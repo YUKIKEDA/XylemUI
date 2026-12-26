@@ -224,7 +224,8 @@
 //                              and frame stages, the bytes per frame, and the frames that lay the bar out (row B10, ScrollBarCost.cs)
 //   table-scroll               no window: 10,000 rows of VirtualFor with 100 virtualized columns (VirtualCells) set 3 px a frame
 //                              across, then down: the input, layout, and frame stages, the bytes per frame, the cells made, and the
-//                              frames laid out again (row B4, TableScrollCost.cs)
+//                              frames laid out again (row B4, TableScrollCost.cs); then 100,000 rows of 50 columns with two
+//                              frozen (row V2D)
 //   table                      no window: Primitive.Table over 100,000 rows and 100 columns set 3 px a frame across, then down,
 //                              beside the same rows with every column's cell made, and drags of a column's edge in a table of
 //                              shares that grows and in one that redistributes: the input, layout, and frame stages, the bytes
