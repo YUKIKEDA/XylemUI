@@ -256,9 +256,14 @@ public static class FontFallback
         }
     }
 
-    // Whether a character draws nothing and needs no font: a control character (Unicode's Cc, which holds LF, VT, FF, CR, and NEL)
-    // or the line and paragraph separators U+2028 and U+2029, the other hard line breaks of UAX #14.
-    private static bool DrawsNothing(char character) =>
+    /// <summary>
+    /// Returns whether a character draws nothing and needs no font: a control character (Unicode's Cc, which holds LF, VT, FF, CR,
+    /// NEL, and the tab) or the line and paragraph separators U+2028 and U+2029, the other hard line breaks of UAX #14. Its glyph is
+    /// the space of its run's font (<c>ShapingResult</c>).
+    /// </summary>
+    /// <param name="character">The character.</param>
+    /// <returns><see langword="true"/> for U+0000 to U+001F, U+007F to U+009F, U+2028, and U+2029.</returns>
+    internal static bool DrawsNothing(char character) =>
         character < '\u0020' || (character >= '\u007F' && character <= '\u009F') || character is '\u2028' or '\u2029';
 
     private static Font OpenBundled()

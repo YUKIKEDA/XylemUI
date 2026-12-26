@@ -4,15 +4,20 @@ namespace XylemUI.Text.Tests;
 
 // The hard line breaks and the control characters draw nothing and take the font of the text around them (Issue #2079, design
 // §4.1, "Line breaking", and §4.5). The bundled font draws its .notdef (glyph 0) as a rectangle 1 em wide and its space is glyph 1
-// (fontTools, src/XylemUI.Text/Fonts/README.md), so a break drawn with the .notdef shows. Its cmap maps none of the breaks.
+// (fontTools, src/XylemUI.Text/Fonts/README.md), 260 units wide, so a break drawn with the .notdef shows. Its cmap maps none of the
+// breaks and no control character.
 public sealed class HardBreakTests : IDisposable
 {
     private const float Size = 1000;
     private const uint Notdef = 0;
     private const uint BundledSpace = 1;
+    private const float BundledSpaceAdvance = 260;
 
     // The hard line breaks of UAX #14 (LB4, LB5), CR LF as one.
     private static readonly string[] Breaks = ["\n", "\r\n", "\r", "\u000B", "\u000C", "\u0085", "\u2028", "\u2029"];
+
+    // Control characters that are no line break.
+    private static readonly string[] Controls = ["\t", "\u0001", "\u001F", "\u007F", "\u009F"];
 
     private readonly TextShaper _shaper = new();
     private readonly LineBreaker _breaker = new();
@@ -23,8 +28,9 @@ public sealed class HardBreakTests : IDisposable
     public void Dispose() => _shaper.Dispose();
 
     /// <summary>
-    /// The glyph of each hard line break is the font's space, which draws nothing, on every line; the other glyphs are as shaped,
-    /// and the break's advance hangs past the line's width.
+    /// The glyph of each hard line break is the font's space, which draws nothing, on every line, as wide as the space (the band of
+    /// a selected break, PR #2096's comment 8094479391); the line feed of a CR LF takes no width. The other glyphs are as shaped, and
+    /// the break's advance hangs past the line's width.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -35,8 +41,8 @@ public sealed class HardBreakTests : IDisposable
     ///   limit, and lay the lines out.
     ///
     /// Expected:
-    /// - Three lines; no laid glyph is the .notdef; each glyph of a break's code unit is glyph 1, the space; each line's width is
-    ///   the advances of its two letters, without the break's.
+    /// - Three lines; no laid glyph is the .notdef; each glyph of a break's code unit is glyph 1, the space, 260 wide, and 0 wide
+    ///   for the line feed after a carriage return; each line's width is the advances of its two letters, without the break's.
     /// </remarks>
     [Fact]
     public void Lay_HardBreaks_DrawTheSpaceNotTheNotdef()
@@ -54,6 +60,11 @@ public sealed class HardBreakTests : IDisposable
             {
                 Assert.NotEqual(Notdef, glyph.GlyphId);
                 Assert.Equal(ShapingResult.IsHardBreak(text[glyph.Cluster]), glyph.GlyphId == BundledSpace);
+                if (glyph.GlyphId == BundledSpace)
+                {
+                    bool pair = text[glyph.Cluster] == '\n' && text[glyph.Cluster - 1] == '\r';
+                    Assert.Equal(pair ? 0 : BundledSpaceAdvance, glyph.Advance, 3);
+                }
             }
 
             foreach (LaidLine line in _laid.Lines)
@@ -66,6 +77,50 @@ public sealed class HardBreakTests : IDisposable
 
                 Assert.Equal(letters, line.Width, 3);
             }
+        }
+    }
+
+    /// <summary>
+    /// A control character in a line, a tab among them, draws the font's space and is as wide as it, until tabs go to tab stops
+    /// (Issue #2097); the line's width takes it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The bundled font at 1,000 px.
+    ///
+    /// Steps:
+    /// - For a tab, U+0001, U+001F, U+007F, and U+009F: shape "ab" + c + "cd" in one run of the bundled font, wrap it at no width
+    ///   limit, and lay it out.
+    ///
+    /// Expected:
+    /// - One line; no laid glyph is the .notdef; the glyph of c is glyph 1, the space, 260 wide; the line is as wide as its five
+    ///   glyphs, c's included.
+    /// </remarks>
+    [Fact]
+    public void Lay_ControlCharacters_DrawTheSpaceAndTakeItsWidth()
+    {
+        Font font = FontFallback.Bundled;
+        foreach (string c in Controls)
+        {
+            string text = "ab" + c + "cd";
+            _shaped.Shape(text, [new FontRun(font, 0, text.Length, 1)], [new RunStyle(Size, TestFont.Japanese, 0, null)], _shaper, _breaker);
+            _shaped.Wrap(float.PositiveInfinity, _shaper, _lines);
+            _shaped.Lay(_lines, _shaper, _laid);
+
+            Assert.Single(_laid.Lines.ToArray());
+            float all = 0;
+            foreach (LaidGlyph glyph in _laid.Glyphs)
+            {
+                Assert.NotEqual(Notdef, glyph.GlyphId);
+                if (glyph.Cluster == 2)
+                {
+                    Assert.Equal((BundledSpace, BundledSpaceAdvance), (glyph.GlyphId, glyph.Advance));
+                }
+
+                all += glyph.Advance;
+            }
+
+            Assert.Equal(all, _laid.Lines[0].Width, 3);
         }
     }
 

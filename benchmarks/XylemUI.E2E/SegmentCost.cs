@@ -10,7 +10,10 @@ namespace XylemUI.E2E;
 // The cost of the grapheme clusters (UAX #29) and the line break opportunities (UAX #14) of a screen of text, 40 lines of 80
 // characters (row T1, design §4.1): Japanese, English, and English with emoji, per character. And the split of the screen into
 // font runs with the fonts of Windows, which checks each run's end against the grapheme clusters (PR #285's review). And the
-// screen shaped once at 16 px, wrapped at 640 px (Pass1), laid out (Pass2), and wrapped again at 480 px (row T1b).
+// screen shaped once at 16 px, wrapped at 640 px (Pass1), laid out (Pass2), and wrapped again at 480 px (row T1b). The text "lines"
+// is the English one with a tab in each sentence and a line feed after it, whose glyphs the shaping and the layout give the space
+// (Issue #2079); *_shape_bytes and *_lay_bytes are the managed bytes of 20 calls after the timed ones, counted apart from the timing, whose
+// median allocates.
 internal static class SegmentCost
 {
     private const int ScreenCharacters = 40 * 80;
@@ -22,6 +25,7 @@ internal static class SegmentCost
             "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。"
         ),
         ("english", "The quick brown fox jumps over the lazy dog, and then (quite suddenly) runs off into the woods at 9:45 p.m. "),
+        ("lines", "The quick brown fox jumps over the lazy dog,\tand then (quite suddenly) runs off into the woods at 9:45 p.m.\n"),
         ("emoji", "Party time 🎉 with friends 👨‍👩‍👧 and flags 🇯🇵🇫🇷 — thumbs up 👍🏽 and hearts ❤️ for everyone! "),
     ];
 
@@ -107,9 +111,25 @@ internal static class SegmentCost
         FontRun[] fontRuns = [.. runs];
         RunStyle[] styles = Styles(fontRuns, language);
         report.Number($"{name}_shape_us_p50", Median(() => Time(() => shaped.Shape(text, fontRuns, styles, shaper, breaker))));
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 20; i++)
+        {
+            shaped.Shape(text, fontRuns, styles, shaper, breaker);
+        }
+
+        long shapeBytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        report.Number($"{name}_shape_bytes", shapeBytes);
         report.Number($"{name}_wrap_us_p50", Median(() => Time(() => shaped.Wrap(640, shaper, lines))));
         report.Number($"{name}_lines", lines.Lines.Length);
         report.Number($"{name}_lay_us_p50", Median(() => Time(() => shaped.Lay(lines, shaper, laid))));
+        before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 20; i++)
+        {
+            shaped.Lay(lines, shaper, laid);
+        }
+
+        long layBytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        report.Number($"{name}_lay_bytes", layBytes);
         report.Number($"{name}_rewrap_us_p50", Median(() => Time(() => shaped.Wrap(480, shaper, lines))));
     }
 

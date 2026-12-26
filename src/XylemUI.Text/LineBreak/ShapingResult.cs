@@ -31,8 +31,14 @@ internal sealed partial class ShapingResult
     internal const float Tolerance = 1f / 64;
     private const string Hyphen = "-";
 
-    // The hard line breaks (UAX #14's BK, CR, LF, and NL), to find a run that has one without reading each glyph's class.
-    private static readonly SearchValues<char> HardBreaks = SearchValues.Create("\n\v\f\r\u0085\u2028\u2029");
+    // The characters that draw nothing (FontFallback.DrawsNothing): the control characters, U+2028, and U+2029. A run is searched for
+    // them at once, so that a text without one reads no glyph's character.
+    private static readonly SearchValues<char> Invisible = SearchValues.Create(
+        "\u0000\u0001\u0002\u0003\u0004\u0005\u0006\u0007\u0008\u0009\u000A\u000B\u000C\u000D\u000E\u000F"
+            + "\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001A\u001B\u001C\u001D\u001E\u001F"
+            + "\u007F\u0080\u0081\u0082\u0083\u0084\u0085\u0086\u0087\u0088\u0089\u008A\u008B\u008C\u008D\u008E\u008F"
+            + "\u0090\u0091\u0092\u0093\u0094\u0095\u0096\u0097\u0098\u0099\u009A\u009B\u009C\u009D\u009E\u009F\u2028\u2029"
+    );
 
     // Empty until the first text: each array is made at the size its first text needs (design §3.2, "Text leaves", the memory of
     // a leaf), and grows to the larger of the need and twice its size.
@@ -199,9 +205,9 @@ internal sealed partial class ShapingResult
                 AddGlyph(new LaidGlyph(glyph.GlyphId, glyph.Cluster, advance, glyph.XOffset * scale, glyph.YOffset * scale, r));
             }
 
-            if (text.Slice(run.Start, run.Length).ContainsAny(HardBreaks))
+            if (text.Slice(run.Start, run.Length).ContainsAny(Invisible))
             {
-                HideHardBreaks(runGlyphs, _glyphCount);
+                HideInvisible(runGlyphs, _glyphCount);
             }
         }
 
@@ -594,13 +600,18 @@ internal sealed partial class ShapingResult
             {
                 ShapedGlyph glyph = shaped[g];
                 var laid = new LaidGlyph(
-                    Visible(glyph.GlyphId, glyph.Cluster + contextStart, run),
+                    glyph.GlyphId,
                     glyph.Cluster + contextStart,
                     (glyph.XAdvance * scale) + Spacing(shaped, g, style.LetterSpacing),
                     glyph.XOffset * scale,
                     glyph.YOffset * scale,
                     run
                 );
+                if (FontFallback.DrawsNothing(_text[laid.Cluster]))
+                {
+                    laid = Hidden(laid);
+                }
+
                 Append(laid, result, trimmed, ref width, ref withSpaces);
             }
 
@@ -696,32 +707,41 @@ internal sealed partial class ShapingResult
     internal static bool IsHardBreak(char character) =>
         UnicodeData.LineBreak(UnicodeData.Properties(character)) is LineBreakClass.BK or LineBreakClass.CR or LineBreakClass.LF or LineBreakClass.NL;
 
-    // The glyphs of the hard line breaks among glyphs just shaped, which draw nothing (Issue #2079): HarfBuzz gives a line break the
+    // The glyphs of the characters that draw nothing among glyphs just shaped (Issue #2079): HarfBuzz gives such a character the
     // glyph its font maps it to, and the cmap tables of Consolas, Segoe UI, Arial, Yu Gothic, and the bundled font map none of LF,
-    // VT, FF, and NEL, so it was the font's .notdef, a box in most fonts; CR, U+2028, and U+2029 are mapped in some of them only.
-    // SkParagraph draws a line without the
-    // hard break at its end (TextLine::paint takes trimmedText, src/TextLine.cpp lines 227 to 262 and 1194 to 1200), and WinUI makes
-    // the break an end-of-line run with no glyph (ParagraphTextSource.cpp lines 409 to 434).
-    private void HideHardBreaks(int from, int to)
+    // VT, FF, NEL, and the tab, so it was the font's .notdef, a box in most fonts; CR, U+2028, and U+2029 are mapped in some of them
+    // only. SkParagraph draws a line without the hard break at its end (TextLine::paint takes trimmedText, src/TextLine.cpp lines
+    // 227 to 262 and 1194 to 1200), and WinUI makes the break an end-of-line run with no glyph (ParagraphTextSource.cpp lines 409
+    // to 434).
+    private void HideInvisible(int from, int to)
     {
         for (int g = from; g < to; g++)
         {
-            LaidGlyph glyph = _glyphs[g];
-            uint id = Visible(glyph.GlyphId, glyph.Cluster, glyph.Run);
-            if (id != glyph.GlyphId)
+            if (FontFallback.DrawsNothing(_text[_glyphs[g].Cluster]))
             {
-                _glyphs[g] = glyph with { GlyphId = id };
+                _glyphs[g] = Hidden(_glyphs[g]);
             }
         }
     }
 
-    // The glyph a cluster draws: for a hard line break, the space of the run's font, which has no outline, as the joined line of a
-    // trimmed text draws it (LayJoinedPart); the shaped glyph otherwise, and also for a font with no space, which none of the fonts
-    // of the OS or the bundled one is. The advance stays the one shaped, which the line's width does not take (TrimEnd) and the
-    // selection of the break shows.
-    // 提案（オーナーの確認待ち）: 改行の送りは、整形した送り（その run のフォントの .notdef の送り）のままにする。
-    private uint Visible(uint glyph, int cluster, int run) =>
-        IsHardBreak(_text[cluster]) && _runs[run].Font.TryGetGlyph(' ', out uint space) ? space : glyph;
+    // The glyph of a character that draws nothing: the space of the run's font, which has no outline, as wide as the space with the
+    // run's letter spacing, as the joined line of a trimmed text draws a break (LayJoinedPart). The selection of a hard line break
+    // shows that width past the line, which does not take it (TrimEnd): the owner chose one space (PR #2096's comment 8094479391).
+    // The line feed of a CR LF takes no width, as the pair is one break. A tab is as wide as a space until it goes to tab stops
+    // (Issue #2097). A font with no space keeps the shaped glyph; none of the fonts of the OS or the bundled one lacks it.
+    private LaidGlyph Hidden(in LaidGlyph glyph)
+    {
+        Font font = _runs[glyph.Run].Font;
+        if (!font.TryGetGlyph(' ', out uint space))
+        {
+            return glyph;
+        }
+
+        int c = glyph.Cluster;
+        bool pair = _text[c] == '\n' && c > 0 && _text[c - 1] == '\r';
+        float advance = pair ? 0 : (font.NominalAdvance(' ')!.Value * font.UnitsPerEm * _scales[glyph.Run]) + _styles[glyph.Run].LetterSpacing;
+        return new LaidGlyph(space, c, advance, 0, 0, glyph.Run);
+    }
 
     private bool EndsWithSoftHyphen(int position) => position > 0 && position < Length && _text[position - 1] == SoftHyphen;
 
