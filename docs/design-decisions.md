@@ -5308,6 +5308,8 @@ Rejected:
   - 切り抜いた要素自身のフォーカスの輪も、形で切る（Avalonia の既定。形によっては、キーボードで移った所が一部しか見えない。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014934154 ）
   - 要素の切り抜きを、決まった形だけにする（Avalonia の `Clip`。大きさが変わる要素では、アプリが大きさを調べて形を作り直すことになる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014933674 ）
   - 毎フレーム変わる形を、`PathBuilder` のまま描く命令に渡す（描く・切り抜く・当たり・長さの関数に、組み立て役を受け取る版がそれぞれ要る。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014934657 ）
+  - 影をぼかす層を作れない時に、CPU でぼかし直す（Skia の `GrBlurUtils.cpp` 1449〜1477 行目。CPU で作った絵にもテクスチャが要り、メモリが足りなければ同じく失敗しうる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8086979787 ）
+  - 同じ時に、影をぼかさずに描く（薄い影のはずの所に、濃い縁の形が出る。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8086979787 ）
   - 円弧を、SVG と同じ「終わりの点と半径」だけで書く（設計の最初の案。扇形を書くアプリが、終わりの点を自分で計算することになる。Flutter は `arcTo` と `arcToPoint` の両方を持つ。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016354773 ）
   - 始まりの点を決めずに引いた線を、(0, 0) から始める（Skia の `SkPathBuilder.h` 1030〜1037 行目の `ensureMove`。書き忘れると、左上から余分な線が出る。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016352923 ）
   - 間違いのある SVG の文字列を、間違いの手前まで描く（SVG の表示の決まり。書き間違いに気付けない。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016351791 ）

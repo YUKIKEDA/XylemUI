@@ -195,6 +195,9 @@ public readonly ref struct DrawingContext
     public void DrawShadow(float x, float y, float width, float height, in CornerRadii radii, in BoxShadow shadow) =>
         _list.DrawShadow(x, y, width, height, radii, shadow);
 
+    /// <inheritdoc cref="DisplayList.DrawShadow(PathGeometry, in PathShadow)"/>
+    public void DrawShadow(PathGeometry path, in PathShadow shadow) => _list.DrawShadow(path, shadow);
+
     /// <inheritdoc cref="DisplayList.DrawLine(float, float, float, float, in Stroke)"/>
     public void DrawLine(float x1, float y1, float x2, float y2, in Stroke stroke) => _list.DrawLine(x1, y1, x2, y2, stroke);
 

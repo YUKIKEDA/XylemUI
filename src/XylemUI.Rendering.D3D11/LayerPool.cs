@@ -1,3 +1,4 @@
+using System.Numerics;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 
@@ -208,6 +209,13 @@ internal sealed unsafe class LayerPool : IDisposable
     /// <param name="index">The texture's index.</param>
     /// <returns>The view.</returns>
     public ID3D11ShaderResourceView* View(int index) => _entries[index].View;
+
+    /// <summary>
+    /// Returns how large a texel of a texture given out this frame is in the texture's coordinates (0 to 1).
+    /// </summary>
+    /// <param name="index">The texture's index.</param>
+    /// <returns>One over its width and its height.</returns>
+    public Vector2 Texel(int index) => new(1f / _entries[index].Width, 1f / _entries[index].Height);
 
     /// <summary>
     /// Releases every texture.

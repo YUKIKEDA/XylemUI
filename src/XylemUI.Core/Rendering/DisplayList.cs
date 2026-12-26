@@ -214,6 +214,7 @@ public sealed partial class DisplayList
         Array.Clear(_paths, 0, _usedPaths);
         Array.Clear(_hitPaths, 0, _usedHitPaths);
         _usedPaths = 0;
+        _usedPathShadows = 0;
         _usedHitPaths = 0;
         _usedVerbs = 0;
         _usedPoints = 0;

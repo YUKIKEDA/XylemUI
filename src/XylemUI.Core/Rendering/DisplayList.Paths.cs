@@ -10,7 +10,9 @@ public sealed partial class DisplayList
     private PathRecord[] _hitPaths = [];
     private PathVerb[] _pathVerbs = [];
     private Vector2[] _pathPoints = [];
+    private PathShadowRecord[] _pathShadows = [];
     private int _usedPaths;
+    private int _usedPathShadows;
     private int _usedHitPaths;
     private int _usedVerbs;
     private int _usedPoints;
@@ -31,6 +33,11 @@ public sealed partial class DisplayList
     /// Gets the records of the path commands, for <see cref="PathCellBuilder"/> to give them their cells.
     /// </summary>
     internal Span<PathRecord> PathsToPrepare => _paths.AsSpan(0, _usedPaths);
+
+    /// <summary>
+    /// Gets the record of each path's shadow, whose paths are two of <see cref="Paths"/>.
+    /// </summary>
+    internal ReadOnlySpan<PathShadowRecord> PathShadows => _pathShadows.AsSpan(0, _usedPathShadows);
 
     /// <summary>
     /// Gets the shapes of the wavy lines under the list's text. They are the list's own, since a popup's list is built without the
@@ -94,6 +101,68 @@ public sealed partial class DisplayList
         if (stroke.Width > 0 && path.TryGetBounds(out Vector2 low, out Vector2 high))
         {
             AppendPath(path, stroke.Paint, stroke, isStroke: true, low, high, stroke.Width / 2);
+        }
+    }
+
+    /// <summary>
+    /// Appends the shadow of the inside of a path, given in logical pixels (design §5.0, "How the shadow of a path is drawn"). It is not drawn
+    /// inside the shape, so it does not show through a translucent fill. Write it before the shape. A turn or a stretch of the transform turns
+    /// and stretches the offset and the blur too. An empty path has no shadow, and none is drawn when there is no memory for the layers it is
+    /// blurred in.
+    /// </summary>
+    /// <param name="path">The path. One that is written again casts the shadow it has now.</param>
+    /// <param name="shadow">The shadow.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The blur is negative or not a finite number, or the offset is not finite.
+    /// </exception>
+    public void DrawShadow(PathGeometry path, in PathShadow shadow)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (!(shadow.BlurRadius >= 0) || !float.IsFinite(shadow.BlurRadius))
+        {
+            throw new ArgumentOutOfRangeException(nameof(shadow), shadow.BlurRadius, "The blur is negative or not a finite number.");
+        }
+
+        if (!float.IsFinite(shadow.Offset.X) || !float.IsFinite(shadow.Offset.Y))
+        {
+            throw new ArgumentOutOfRangeException(nameof(shadow), shadow.Offset, "The offset is not finite.");
+        }
+
+        if (shadow.Color.A == 0 || !path.TryGetBounds(out Vector2 low, out Vector2 high) || low.X >= high.X || low.Y >= high.Y)
+        {
+            return;
+        }
+
+        if (CommandCount == _commands.Length)
+        {
+            Grow();
+        }
+
+        _commands[CommandCount++] = CommandTag.PathShadow;
+        _colors[_usedColors++] = shadow.Color.Packed;
+        _shapeStreams ??= new ShapeStreams();
+        float sigma = shadow.BlurRadius * 0.5f * Scale;
+        var blur = PathBlur.Of(sigma, _transform);
+
+        // The picture that is blurred has larger pixels the wider the blur is, and its shape's cells are made for them.
+        PathRecord shape = RecordOf(path, default, isStroke: false, low, high);
+        PathRecord cast = shape;
+        cast.Offset += shadow.Offset * Scale;
+        cast.Span /= blur.Step;
+        cast.LongSpan /= blur.Step;
+        shape.IsCutOut = true;
+        GrowthCount += Room(ref _paths, _usedPaths, 2) + Room(ref _pathShadows, _usedPathShadows, 1);
+        _paths[_usedPaths++] = shape;
+        _paths[_usedPaths++] = cast;
+
+        // With the pixel an edge is smoothed over.
+        var reach = new Vector2((3 * sigma) + 1);
+        Vector2 from = (low * Scale) + cast.Offset - reach;
+        Vector2 to = (high * Scale) + cast.Offset + reach;
+        _pathShadows[_usedPathShadows++] = new PathShadowRecord(blur, from, to);
+        if (_opacityDepth > 0)
+        {
+            AccumulateLocal(from.X, from.Y, to.X, to.Y);
         }
     }
 

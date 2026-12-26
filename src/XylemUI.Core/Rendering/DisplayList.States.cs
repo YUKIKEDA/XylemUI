@@ -229,6 +229,26 @@ public sealed partial class DisplayList
             ? new Matrix3x2(_transform.M11, _transform.M12, _transform.M21, _transform.M22, _transform.M31 * Scale, _transform.M32 * Scale)
             : Matrix3x2.Identity;
 
+    /// <summary>
+    /// Returns the box around a transformed rectangle.
+    /// </summary>
+    /// <param name="transform">The transform.</param>
+    /// <param name="rect">The rectangle: left, top, right, and bottom.</param>
+    /// <returns>The box: left, top, right, and bottom.</returns>
+    internal static Vector4 Bounds(in Matrix3x2 transform, Vector4 rect)
+    {
+        Vector2 a = Vector2.Transform(new Vector2(rect.X, rect.Y), transform);
+        Vector2 b = Vector2.Transform(new Vector2(rect.Z, rect.Y), transform);
+        Vector2 c = Vector2.Transform(new Vector2(rect.Z, rect.W), transform);
+        Vector2 d = Vector2.Transform(new Vector2(rect.X, rect.W), transform);
+        return new Vector4(
+            MathF.Min(MathF.Min(a.X, b.X), MathF.Min(c.X, d.X)),
+            MathF.Min(MathF.Min(a.Y, b.Y), MathF.Min(c.Y, d.Y)),
+            MathF.Max(MathF.Max(a.X, b.X), MathF.Max(c.X, d.X)),
+            MathF.Max(MathF.Max(a.Y, b.Y), MathF.Max(c.Y, d.Y))
+        );
+    }
+
     private void PopState()
     {
         ScopeStreams scopes = _scopes!;
@@ -460,21 +480,6 @@ public sealed partial class DisplayList
 
     private static Vector4 Intersection(Vector4 a, Vector4 b) =>
         new(MathF.Max(a.X, b.X), MathF.Max(a.Y, b.Y), MathF.Min(a.Z, b.Z), MathF.Min(a.W, b.W));
-
-    // The bounds (left, top, right, bottom) of a rectangle given the same way, transformed.
-    private static Vector4 Bounds(in Matrix3x2 transform, Vector4 rect)
-    {
-        Vector2 a = Vector2.Transform(new Vector2(rect.X, rect.Y), transform);
-        Vector2 b = Vector2.Transform(new Vector2(rect.Z, rect.Y), transform);
-        Vector2 c = Vector2.Transform(new Vector2(rect.Z, rect.W), transform);
-        Vector2 d = Vector2.Transform(new Vector2(rect.X, rect.W), transform);
-        return new Vector4(
-            MathF.Min(MathF.Min(a.X, b.X), MathF.Min(c.X, d.X)),
-            MathF.Min(MathF.Min(a.Y, b.Y), MathF.Min(c.Y, d.Y)),
-            MathF.Max(MathF.Max(a.X, b.X), MathF.Max(c.X, d.X)),
-            MathF.Max(MathF.Max(a.Y, b.Y), MathF.Max(c.Y, d.Y))
-        );
-    }
 
     // The physical pixels a unit of a transform's coordinates spans: the square root of its area's scale.
     private static float Spans(in Matrix3x2 transform) => MathF.Sqrt(MathF.Abs(transform.GetDeterminant()));

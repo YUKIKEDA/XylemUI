@@ -50,6 +50,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             }
 
             Trilinear = CreateTrilinearSampler(device);
+            Bordered = CreateBorderedSampler(device);
             Blend = CreateBlendState(device);
             ClearTypeBlend = CreateClearTypeBlendState(device);
             LossEvent = RegisterLossEvent(device, out _lossCookie);
@@ -105,6 +106,9 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
 
     /// <summary>Gets the sampler of the images.</summary>
     public ID3D11SamplerState* Trilinear { get; }
+
+    /// <summary>Gets the sampler of the shadows' layers: nothing is outside one.</summary>
+    public ID3D11SamplerState* Bordered { get; }
 
     /// <summary>Gets the blend state of every draw but the ClearType glyphs'.</summary>
     public ID3D11BlendState* Blend { get; }
@@ -203,6 +207,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         ComReference.Release((IUnknown*)ClearTypeBlend);
         ComReference.Release((IUnknown*)Blend);
         ComReference.Release((IUnknown*)Trilinear);
+        ComReference.Release((IUnknown*)Bordered);
         foreach (ID3D11PixelShader* shader in PixelShaders)
         {
             ComReference.Release((IUnknown*)shader);
@@ -344,6 +349,23 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             AddressU = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_CLAMP,
             AddressV = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_CLAMP,
             AddressW = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_CLAMP,
+            ComparisonFunc = D3D11_COMPARISON_FUNC.D3D11_COMPARISON_NEVER,
+            MaxLOD = float.MaxValue,
+        };
+        ID3D11SamplerState* sampler;
+        HResults.ThrowIfFailed(device->CreateSamplerState(&description, &sampler), "ID3D11Device::CreateSamplerState");
+        return sampler;
+    }
+
+    // Linear between the texels, with nothing past the texture's edge: the blur of a shadow reads past its layer.
+    private static ID3D11SamplerState* CreateBorderedSampler(ID3D11Device* device)
+    {
+        var description = new D3D11_SAMPLER_DESC
+        {
+            Filter = D3D11_FILTER.D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT,
+            AddressU = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_BORDER,
+            AddressV = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_BORDER,
+            AddressW = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_BORDER,
             ComparisonFunc = D3D11_COMPARISON_FUNC.D3D11_COMPARISON_NEVER,
             MaxLOD = float.MaxValue,
         };

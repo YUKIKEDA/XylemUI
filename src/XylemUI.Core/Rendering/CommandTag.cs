@@ -46,4 +46,7 @@ public enum CommandTag : byte
 
     /// <summary>A filled or stroked path (design §5.0, "How a path is drawn", row R5).</summary>
     Path,
+
+    /// <summary>The shadow of a path (design §5.0, "How the shadow of a path is drawn", row R5).</summary>
+    PathShadow,
 }

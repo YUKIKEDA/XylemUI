@@ -34,6 +34,7 @@ internal static class ShaderOutput
         ("TextFaded", "PSText", "FADED"),
         ("Image", "PSImage", null),
         ("Path", "PSPath", "PATH"),
+        ("Blur", "PSBlur", null),
     ];
 
     /// <summary>Gets every shader: the vertex shaders of the commands and of the paths, and a pixel shader of each kind, outside a state and in one (STATED).</summary>

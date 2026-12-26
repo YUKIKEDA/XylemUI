@@ -41,4 +41,7 @@ internal enum PixelKind : byte
 
     /// <summary>A path's cells, whose vertex shader is another one too.</summary>
     Path,
+
+    /// <summary>One direction of the blur of a path's shadow.</summary>
+    Blur,
 }

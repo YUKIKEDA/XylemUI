@@ -56,6 +56,16 @@ internal sealed class PathCells
     internal Vector2 Origin { get; private set; }
 
     /// <summary>
+    /// Gets the number of columns of cells, empty ones too.
+    /// </summary>
+    internal int Columns => _columns;
+
+    /// <summary>
+    /// Gets the number of rows of cells.
+    /// </summary>
+    internal int Rows => _rows;
+
+    /// <summary>
     /// Gets how many units one logical pixel of the path is.
     /// </summary>
     internal float Scale { get; private set; }
