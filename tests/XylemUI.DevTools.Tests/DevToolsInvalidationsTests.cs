@@ -163,20 +163,26 @@ public sealed class DevToolsInvalidationsTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A box with a popup that is open.
+    /// - A box with a popup that is open. Its color follows the number of changes of the fonts, as the font picker's list does.
     ///
     /// Steps:
     /// - Record. Raise a change of the fonts; lose the device, and make it again; close the popup, each with its frame. Stop.
     ///
     /// Expected:
-    /// - The sources "fonts" and "device", and the line that closed the popup; each has a change of the window in one frame.
+    /// - The sources "fonts" and "device", and the line that closed the popup; each has a change of the window in one frame. The box's
+    ///   new color has "fonts" as its only reason too.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task RedrawOfTheWindow_HasItsReason()
     {
         var open = Signal.Create(true);
-        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box().Width(40).Height(20).Popup(open, () => Box().Width(20).Height(10)));
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            IReadOnlySignal<int> changes = UiTree.Current!.Text!.FontChanges.Changes;
+            Computed<Paint> color = Computed.Create<Paint>(() => changes.Get() == 0 ? Red : Blue);
+            return Box().Width(40).Height(20).Background(color).Popup(open, () => Box().Width(20).Height(10));
+        });
         using var tools = new Tools(app);
         _ = app.PumpAndSettle();
         await using PipeClient client = await StartedAsync(tools);
@@ -194,6 +200,8 @@ public sealed class DevToolsInvalidationsTests
         string all = string.Join(", ", reasons.Select(reason => reason.GetRawText()));
         Assert.True(WindowsOf(reasons, "fonts") == 1, all);
         Assert.True(WindowsOf(reasons, "device") == 1, all);
+        JsonElement painted = Assert.Single(reasons, static reason => reason.GetProperty("changes").TryGetProperty("paint", out _));
+        Assert.True(painted.TryGetProperty("source", out JsonElement source) && source.GetString() == "fonts", all);
         JsonElement closed = reasons.Single(reason => reason.TryGetProperty("line", out JsonElement at) && at.GetInt32() == line);
         Assert.Equal(1, closed.GetProperty("changes").GetProperty("window").GetInt32());
     }
