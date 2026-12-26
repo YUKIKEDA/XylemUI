@@ -7,7 +7,17 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\XylemUI.DevTools\XylemUI.DevTools.csproj" />
+    <ProjectReference Include="..\..\src\XylemUI.DevTools.Cli\XylemUI.DevTools.Cli.csproj" />
     <ProjectReference Include="..\..\src\XylemUI.Testing.XUnit\XylemUI.Testing.XUnit.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The project files that DevToolsPackagesTests reads. -->
+    <None
+      Include="..\..\src\**\*.csproj;..\..\samples\**\*.csproj"
+      Exclude="..\..\**\obj\**;..\..\**\bin\**"
+      LinkBase="projects"
+      CopyToOutputDirectory="PreserveNewest"
+    />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />

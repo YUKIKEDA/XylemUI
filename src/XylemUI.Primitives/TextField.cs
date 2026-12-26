@@ -376,7 +376,8 @@ public static partial class Primitive
         // as Avalonia's InnerLeftContent and InnerRightContent sit in the TextBox's border; a field a theme dresses is in the row also
         // with neither, so that the theme draws its box on the row in every case. The row takes no focus from a press: a
         // press on a frame gives the field the focus, unless it falls on a node there that takes the focus itself. A field around
-        // this one relates to the edit, not to the row.
+        // this one relates to the edit, not to the row. Focus() on the row gives the field the focus, as Avalonia's AutoCompleteBox
+        // passes its focus to its TextBox (AutoCompleteBox.cs lines 753 to 762).
         private Element Framed(Element field)
         {
             Element? before = options.Leading?.Invoke();
@@ -393,6 +394,7 @@ public static partial class Primitive
             }
 
             NodeHandle row = box.Node;
+            _tree.SetFocusTarget(row, _field);
             return box.KeepsFocusOnPress().On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) => FramePressed(e, row));
         }
 
@@ -987,8 +989,9 @@ public static partial class Primitive
             }
 
             // A field of one line selects all when it takes the focus (Flutter's selectAllOnFocus on the desktop); a press then puts
-            // the caret where it is. The focus its own context menu gives back keeps the selection the menu's command works on.
-            if (!options.Multiline && _menu is not { IsOpen: true })
+            // the caret where it is. The focus its own context menu gives back keeps the selection the menu's command works on,
+            // and the window becoming active again keeps the caret and the selection the user left (Flutter's _justResumed).
+            if (!options.Multiline && !e.IsWindowReturn && _menu is not { IsOpen: true })
             {
                 _editor.SelectAll();
             }

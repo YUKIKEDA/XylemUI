@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A column of text with a height below the text takes the text height for a min-content minimum
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: block; width: 200px;">
+  <div style="display: flex; flex-direction: column; width: 20px; height: 10px; min-height: min-content;">HH&#8203;HHHH</div>
+</div>
+
+</body>
+</html>

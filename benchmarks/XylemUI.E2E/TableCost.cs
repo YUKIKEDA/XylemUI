@@ -3,6 +3,7 @@ using System.Numerics;
 using XylemUI.Platform.Windows;
 using XylemUI.Primitives;
 using XylemUI.Text;
+using XylemUI.Theme.Fluent;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
@@ -31,6 +32,8 @@ namespace XylemUI.E2E;
 // forms: read-only columns (TableColumn) and editable ones (DataGridColumn with a commit function, TableCost.Editable.cs), each with a
 // cell look around the content and with none; a cell of an editable column with no look is held in one box more, which an editor
 // replaces (Issue #1822).
+// With "table-fluent" (RunFluent), the scene is Fluent.Table in the light theme with the same rows, columns, and scrolls: the rows'
+// and the cells' looks, with the lines a table leaves out where they meet its frame (Issue #1751), whose cost the scene times.
 internal static partial class TableCost
 {
     private const int Samples = 31;
@@ -51,6 +54,7 @@ internal static partial class TableCost
         GridBare,
         GridEdit,
         GridEditBare,
+        Fluent,
     }
 
     public static int Run()
@@ -117,6 +121,20 @@ internal static partial class TableCost
 
     private static string TextOf(int row, int column) => Texts[(row + column) % Texts.Length];
 
+    // Fluent.Table over the same rows and columns, scrolled across and down.
+    public static int RunFluent()
+    {
+        UiThread.Initialize();
+        _ = Stopwatch.GetTimestamp();
+        using var report = new Report("table-fluent");
+        report.Number("rows", Rows);
+        report.Number("columns", Columns);
+        using var scene = new TableScene(Form.Fluent);
+        scene.Write(report, "fluent_across", Motion.Across);
+        scene.Write(report, "fluent_down", Motion.Down);
+        return 0;
+    }
+
     private static double Median(double[] values)
     {
         double[] sorted = [.. values];
@@ -177,6 +195,14 @@ internal static partial class TableCost
                             MakeEditable(form, rows, ref grid);
                             body = _tree.Nodes.GetRef(_tree.Nodes.GetRef(grid.Node).FirstChild).NextSibling;
                             return grid;
+                        }
+
+                        if (form == Form.Fluent)
+                        {
+                            Element frame = FluentTable(rows);
+                            NodeHandle inner = _tree.Nodes.GetRef(frame.Node).FirstChild;
+                            body = _tree.Nodes.GetRef(_tree.Nodes.GetRef(inner).FirstChild).NextSibling;
+                            return frame;
                         }
 
                         Element table = Table(form, rows);
@@ -356,6 +382,35 @@ internal static partial class TableCost
                 )
                 .Width(Width)
                 .Height(Height);
+        }
+
+        // The Fluent table in the light theme: 100 columns 100 wide, its frame holding the table.
+        private Element FluentTable(IReadOnlySignal<IReadOnlyList<int>> rows)
+        {
+            var columns = new TableColumn<int, int>[Columns];
+            for (int i = 0; i < Columns; i++)
+            {
+                int column = i;
+                columns[i] = new TableColumn<int, int>(
+                    column,
+                    () => Box().Height(HeaderHeight),
+                    item => Cell(item.Get(), column).Height(20),
+                    Signal.Create(ColumnWidth.Fixed(100))
+                );
+            }
+
+            var theme = Signal.Create(FluentTheme.Create(ThemeVariant.Light, Density.Standard, null));
+            return FluentTheme.Current.Provide(theme, () =>
+                Fluent
+                    .Table(
+                        rows,
+                        static i => i,
+                        Signal.Create<IReadOnlyList<TableColumn<int, int>>>(columns),
+                        new SelectionModel<int>(SelectionMode.Single)
+                    )
+                    .Width(Width)
+                    .Height(Height)
+            );
         }
 
         // Every column's cell made: rows of VirtualFor, each a row of 100 boxes made with For, under a header row of the same that
