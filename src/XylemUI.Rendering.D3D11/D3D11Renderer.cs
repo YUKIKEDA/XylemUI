@@ -108,9 +108,6 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private ID3D11Device* _device;
     private ID3D11DeviceContext* _context;
     private IDXGISwapChain2* _swapChain;
-    private IDCompositionDevice* _composition;
-    private IDCompositionTarget* _compositionTarget;
-    private IDCompositionVisual* _compositionVisual;
     private ID3D11VertexShader* _vertexShader;
     private ID3D11InputLayout* _inputLayout;
     private ID3D11VertexShader* _statedVertexShader;
@@ -123,6 +120,17 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private ID3D11BlendState* _blend;
     private ID3D11BlendState* _clearTypeBlend;
     private HANDLE _frameLatencyWaitable;
+
+    // The window's DirectComposition tree: a Mica window's, and that of a window a native view was put in, which moved to it (design
+    // §5.0.6). It outlives a lost device. The swap chain the move replaced stays until the new one's first frame shows.
+    private WindowComposition? _composition;
+    private bool _moved;
+    private IDXGISwapChain2* _replacedSwapChain;
+    private HANDLE _replacedWaitable;
+
+    // Whether the window could not move on this device, and the native views told so.
+    private bool _refusesViews;
+    private List<INativeView>? _refusedViews;
 
     // The device's resources the renderer made for itself; null when it borrows a host's.
     private D3D11DeviceResources? _owned;
@@ -248,6 +256,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     public bool IsComposed { get; private set; }
 
     /// <summary>
+    /// Gets a value indicating whether a native view moved the opaque window to DirectComposition (design §5.0.6), for the benchmarks.
+    /// </summary>
+    internal bool IsMoved => _moved;
+
+    /// <summary>
     /// Gets or sets a value indicating whether the renderers made from here on refuse a composition swap chain, as if
     /// DirectComposition had failed. A test seam, which the product never sets: for the tests of the opaque window a Mica window
     /// falls back to (design §6.0.2, "寿命").
@@ -337,6 +350,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// platform waits on it before it renders. The renderer owns and closes it.
     /// </summary>
     public nint FrameLatencyWaitableObject => _frameLatencyWaitable;
+
+    /// <summary>
+    /// Gets or sets what runs when a native view moved the window to another swap chain (design §5.0.6): the host gives its frame clock
+    /// the new <see cref="FrameLatencyWaitableObject"/>, as the one before is closed when this returns.
+    /// </summary>
+    internal Action? SwapChainReplaced { get; set; }
 
     /// <summary>
     /// Gets the refresh rate, in Hz, of the monitor the window was on when the swap chain was made; 60 when it could not be read
@@ -724,6 +743,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         Borrow(shared);
         ID3D11Device* device = _device;
         IsComposed = false;
+        _refusesViews = false;
         if (_window == HWND.NULL)
         {
             _offscreen = CreateOffscreenTexture(device, Width, Height);
@@ -732,29 +752,23 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         {
             // A Mica window that cannot have a composition swap chain gets the opaque one, and the host draws the theme's color
             // (design §6.0.2, "寿命"), also when it is made again after a loss (design §5.0.2).
-            if (
-                _composedAsked
-                && TryCreateComposition(
-                    device,
-                    _window,
-                    Width,
-                    Height,
-                    out _composition,
-                    out _compositionTarget,
-                    out _compositionVisual,
-                    out _swapChain
-                )
-            )
+            // A window that moved for a native view stays moved (§5.0.6).
+            if (_composedAsked || _moved)
             {
-                IsComposed = true;
+                _swapChain = TryCompose(device, _moved ? DXGI_ALPHA_MODE.DXGI_ALPHA_MODE_IGNORE : DXGI_ALPHA_MODE.DXGI_ALPHA_MODE_PREMULTIPLIED);
+            }
+
+            if (_swapChain is null)
+            {
+                _moved = false;
+                _swapChain = CreateSwapChain(device, _window, Width, Height);
             }
             else
             {
-                _swapChain = CreateSwapChain(device, _window, Width, Height);
+                IsComposed = !_moved;
             }
 
-            _ = _swapChain->SetMaximumFrameLatency(1);
-            _frameLatencyWaitable = _swapChain->GetFrameLatencyWaitableObject();
+            TakeSwapChainClock();
             RefreshRate = ReadRefreshRate(_window);
         }
 
@@ -809,16 +823,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             _frameLatencyWaitable = HANDLE.NULL;
         }
 
-        // DirectComposition's objects after the swap chain they show (design §6.0.2, "寿命"): the visual, the target, then the
-        // device. A renderer made again for the window binds a new target only after this one is let go.
+        // The window's DirectComposition tree lets the swap chain go and stays, with its native views, for the renderer made again
+        // on the next device (design §5.0.6); Dispose releases it.
+        ReleaseReplaced();
+        _composition?.ReleaseSwapChains();
         ComReference.Release((IUnknown*)_swapChain);
         _swapChain = null;
-        ComReference.Release((IUnknown*)_compositionVisual);
-        _compositionVisual = null;
-        ComReference.Release((IUnknown*)_compositionTarget);
-        _compositionTarget = null;
-        ComReference.Release((IUnknown*)_composition);
-        _composition = null;
         ComReference.Release((IUnknown*)_offscreen);
         _offscreen = null;
         _background = null;
@@ -956,6 +966,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         ReleaseOwn();
+        _composition?.Dispose();
+        _composition = null;
 
         // Released, the views, buffers, and swap chains of the flip model are destroyed only when the context next flushes
         // (Microsoft's page of ID3D11DeviceContext::Flush, "Deferred Destruction Issues with Flip Presentation Swap Chains"). The
@@ -1094,9 +1106,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             ThrowNoRenderTarget();
         }
 
+        bool views = false;
         foreach (DisplayList list in lists)
         {
             ArgumentNullException.ThrowIfNull(list, nameof(lists));
+            views |= list.NativeViews.Length > 0;
             if (atlas is null && list.GlyphCount > 0)
             {
                 throw new ArgumentException("The display list has glyph runs; pass the glyph atlas they were written from.", nameof(atlas));
@@ -1106,6 +1120,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             {
                 throw new ArgumentException("The display list has images; pass the texture cache they are in.", nameof(images));
             }
+        }
+
+        if (views && _composition is null && !_refusesViews)
+        {
+            MoveToComposition();
         }
 
         _dropped = false;
@@ -1141,6 +1160,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         LastDrawCount = drawCalls;
         _gpuTimer?.End();
         _measuring = false;
+        if (views || _composition is { HasViews: true })
+        {
+            PlaceViews(lists);
+        }
+
         if (_picturesReleased)
         {
             // The driver keeps the memory of released textures: over 60 openings and closings of a tab overview of 20 tabs it grew to
@@ -1475,6 +1499,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 _presents[count % (uint)_presents.Length] = (count, called.QuadPart);
             }
         }
+
+        if (_composition is { IsChanged: true })
+        {
+            ShowComposition();
+        }
     }
 
     /// <summary>
@@ -1715,11 +1744,19 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
     // The opaque window's swap chain shows the area its frame does not cover, while a resize waits for its frame, in its background
     // color: the color behind the tree. It is given only when it changes, and takes effect with the frame's present (design
-    // §2.11.1, "画面に出る時期", row RS1). The Mica window's swap chain is cleared transparent and has none.
+    // §2.11.1, "画面に出る時期", row RS1). A window that moved to DirectComposition has a layer of that color under its frame. The Mica
+    // window's swap chain is cleared transparent and has none.
     private void SetBackground(Color color)
     {
-        if (_swapChain is null || _composition is not null || _background == color)
+        if (_swapChain is null || IsComposed || _background == color)
         {
+            return;
+        }
+
+        if (_moved)
+        {
+            _composition!.SetBacking(_device, _context, color);
+            _background = color;
             return;
         }
 
@@ -1787,97 +1824,122 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
     }
 
-    // A composition swap chain as the content of a visual bound to the window, committed (design §6.0.2, "スワップチェーン"; GPUI's
-    // directx_renderer.rs lines 1017 and 1300 to 1330). Microsoft Learn's page of CreateSwapChainForComposition requires
-    // FLIP_SEQUENTIAL and STRETCH. Anything that fails releases what was made and returns false.
-    private static bool TryCreateComposition(
-        ID3D11Device* device,
-        HWND window,
-        int width,
-        int height,
-        out IDCompositionDevice* madeComposition,
-        out IDCompositionTarget* madeTarget,
-        out IDCompositionVisual* madeVisual,
-        out IDXGISwapChain2* madeSwapChain
-    )
+    // A composition swap chain in the window's DirectComposition tree (design §6.0.2, "スワップチェーン"; GPUI's directx_renderer.rs
+    // lines 1017 and 1300 to 1330), made and committed; the tree of a renderer made again is still there. Anything that fails leaves
+    // neither and returns null.
+    private IDXGISwapChain2* TryCompose(ID3D11Device* device, DXGI_ALPHA_MODE alpha)
     {
-        madeComposition = null;
-        madeTarget = null;
-        madeVisual = null;
-        madeSwapChain = null;
-        if (RefuseComposition)
+        IDXGISwapChain2* swapChain = TryPutInTree(device, alpha);
+        if (swapChain is not null)
         {
-            return false;
+            _composition!.Commit(wait: false);
         }
 
-        IDXGIDevice* dxgiDevice = null;
-        IDXGIAdapter* adapter = null;
-        IDXGIFactory2* factory = null;
-        IDXGISwapChain1* swapChain1 = null;
-        IDXGISwapChain2* swapChain = null;
-        IDCompositionDevice* composition = null;
-        IDCompositionTarget* target = null;
-        IDCompositionVisual* visual = null;
-        bool made = false;
-        try
+        return swapChain;
+    }
+
+    // The same, shown only with the next commit.
+    private IDXGISwapChain2* TryPutInTree(ID3D11Device* device, DXGI_ALPHA_MODE alpha)
+    {
+        if (!RefuseComposition)
         {
-            if (
-                device->QueryInterface(__uuidof<IDXGIDevice>(), (void**)&dxgiDevice) < 0
-                || dxgiDevice->GetAdapter(&adapter) < 0
-                || adapter->GetParent(__uuidof<IDXGIFactory2>(), (void**)&factory) < 0
-            )
+            _composition ??= WindowComposition.TryCreate(_window);
+            IDXGISwapChain2* swapChain = _composition is null
+                ? null
+                : WindowComposition.TryCreateSwapChain(device, Width, Height, alpha, SwapChainFlags);
+            if (swapChain is not null)
             {
-                return false;
-            }
+                if (_composition!.TrySetFrame(swapChain))
+                {
+                    return swapChain;
+                }
 
-            var description = new DXGI_SWAP_CHAIN_DESC1
-            {
-                Width = (uint)width,
-                Height = (uint)height,
-                Format = BackBufferFormat,
-                SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
-                BufferUsage = DXGI.DXGI_USAGE_RENDER_TARGET_OUTPUT,
-                BufferCount = 2,
-                Scaling = DXGI_SCALING.DXGI_SCALING_STRETCH,
-                SwapEffect = DXGI_SWAP_EFFECT.DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
-                AlphaMode = DXGI_ALPHA_MODE.DXGI_ALPHA_MODE_PREMULTIPLIED,
-                Flags = SwapChainFlags,
-            };
-            if (
-                factory->CreateSwapChainForComposition((IUnknown*)device, &description, null, &swapChain1) < 0
-                || swapChain1->QueryInterface(__uuidof<IDXGISwapChain2>(), (void**)&swapChain) < 0
-                || DCompositionCreateDevice(dxgiDevice, __uuidof<IDCompositionDevice>(), (void**)&composition) < 0
-                || composition->CreateTargetForHwnd(window, BOOL.TRUE, &target) < 0
-                || composition->CreateVisual(&visual) < 0
-                || visual->SetContent((IUnknown*)swapChain) < 0
-                || target->SetRoot((IDCompositionVisual*)visual) < 0
-                || composition->Commit() < 0
-            )
-            {
-                return false;
+                _ = swapChain->Release();
             }
-
-            madeComposition = composition;
-            madeTarget = target;
-            madeVisual = visual;
-            madeSwapChain = swapChain;
-            made = true;
-            return true;
         }
-        finally
-        {
-            if (!made)
-            {
-                ComReference.Release((IUnknown*)visual);
-                ComReference.Release((IUnknown*)target);
-                ComReference.Release((IUnknown*)composition);
-                ComReference.Release((IUnknown*)swapChain);
-            }
 
-            ComReference.Release((IUnknown*)swapChain1);
-            ComReference.Release((IUnknown*)factory);
-            ComReference.Release((IUnknown*)adapter);
-            ComReference.Release((IUnknown*)dxgiDevice);
+        _composition?.Dispose();
+        _composition = null;
+        return null;
+    }
+
+    // Moves an opaque window to DirectComposition for its first native view (design §5.0.6, "DirectComposition に移す所"): this frame
+    // is drawn into a new swap chain, whose alpha the compositor ignores, and the window's own shows until ShowComposition. A window
+    // that cannot move draws as before.
+    private void MoveToComposition()
+    {
+        IDXGISwapChain2* swapChain = _window == HWND.NULL ? null : TryPutInTree(_device, DXGI_ALPHA_MODE.DXGI_ALPHA_MODE_IGNORE);
+        if (swapChain is null)
+        {
+            _refusesViews = true;
+            return;
+        }
+
+        _moved = true;
+        _replacedSwapChain = _swapChain;
+        _replacedWaitable = _frameLatencyWaitable;
+        _swapChain = swapChain;
+        TakeSwapChainClock();
+        _presents.AsSpan().Clear();
+        _lastReportedPresent = 0;
+        _background = null;
+        _context->OMSetRenderTargets(0, null, null);
+        ComReference.Release((IUnknown*)_renderTarget);
+        _renderTarget = null;
+        CreateRenderTarget();
+    }
+
+    private void TakeSwapChainClock()
+    {
+        _ = _swapChain->SetMaximumFrameLatency(1);
+        _frameLatencyWaitable = _swapChain->GetFrameLatencyWaitableObject();
+    }
+
+    // Shows what changed in the window's tree with the frame just presented. With the first frame after the move, the compositor has
+    // taken the tree before the window's own swap chain goes, and the host's frames wait on the new one's object from here on.
+    private void ShowComposition()
+    {
+        bool replaces = _replacedSwapChain is not null;
+        _composition!.Commit(wait: replaces);
+        if (replaces)
+        {
+            SwapChainReplaced?.Invoke();
+            ReleaseReplaced();
+            _context->Flush();
+        }
+    }
+
+    private void ReleaseReplaced()
+    {
+        ComReference.Release((IUnknown*)_replacedSwapChain);
+        _replacedSwapChain = null;
+        if (_replacedWaitable != HANDLE.NULL)
+        {
+            _ = CloseHandle(_replacedWaitable);
+            _replacedWaitable = HANDLE.NULL;
+        }
+    }
+
+    // Gives the frame's native views their layers, or tells those that were not told before that this window has none.
+    private void PlaceViews(ReadOnlySpan<DisplayList> lists)
+    {
+        if (_composition is not null)
+        {
+            _composition.Place(lists);
+            return;
+        }
+
+        _refusedViews ??= [];
+        foreach (DisplayList list in lists)
+        {
+            foreach (ref readonly NativeViewEntry entry in list.NativeViews)
+            {
+                if (!_refusedViews.Contains(entry.View))
+                {
+                    _refusedViews.Add(entry.View);
+                    entry.View.Refused();
+                }
+            }
         }
     }
 

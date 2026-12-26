@@ -285,6 +285,8 @@ internal static class Frames
             : "frames-heavy"
         );
         report.Text("gpu", scene.Renderer.IsWarp ? "warp" : "hardware");
+        report.Number("moved", scene.Renderer.IsMoved ? 1 : 0);
+        report.Number("move_ms", scene.MoveMilliseconds);
         report.Text("swap_chain", scene.Renderer.IsComposed ? "composition" : "hwnd");
         report.Number("heavy", heavy);
         report.Text("coverage", scene.Coverage.ToString());

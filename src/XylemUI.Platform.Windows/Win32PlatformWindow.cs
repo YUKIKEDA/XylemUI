@@ -135,7 +135,8 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
             // The frames are paced by the swap chain, and each starts late (design §2.11, "Frames that start late").
             _frames = Win32MessageLoop.AddFrameScheduler();
             Window.Frames = _frames;
-            _frames.SetFrameClock((HANDLE)Renderer.FrameLatencyWaitableObject, Renderer.TryReadLastRefresh, Renderer.RefreshRate);
+            UseSwapChainClock();
+            Renderer.SwapChainReplaced = UseSwapChainClock;
 
             // The OS's input method through TSF (design §4.7); without it, the fields take WM_CHAR's committed text (§4.9).
             _textInput = TsfTextInput.TryCreate(Window);
@@ -366,7 +367,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     /// </summary>
     internal void DeviceRecreated()
     {
-        _frames?.SetFrameClock((HANDLE)Renderer.FrameLatencyWaitableObject, Renderer.TryReadLastRefresh, Renderer.RefreshRate);
+        UseSwapChainClock();
         bool mica = UsesMica;
         UsesMica = Renderer.IsComposed;
         if (mica && !UsesMica)
@@ -377,6 +378,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
 
         _core.Frames.TargetRecreated();
     }
+
+    private void UseSwapChainClock() =>
+        _frames?.SetFrameClock((HANDLE)Renderer.FrameLatencyWaitableObject, Renderer.TryReadLastRefresh, Renderer.RefreshRate);
 
     private static bool IsMicaBuild() => OperatingSystem.IsWindowsVersionAtLeast(10, 0, MicaBuild);
 

@@ -1685,7 +1685,7 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
 
 **決定（2026-12-25 にオーナーが決定、[Issue #1808 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1808#issuecomment-8068834557)）:**
 
-12. **前提が成り立たなかった後の置き方:** 1 の visual の形のままにする。WinUI 3 と同じ形で、同じ限界である。ナレーターは、この形の頁を読む（2026-12-26 にオーナーが手で確かめた、[PR #1925 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1925#issuecomment-8069781616)）。頁のボタンと入力欄は、Tab で順に読まれ、ナレーターの枠も正しい場所に出た。NVDA も読む。そのため、この決定はそのまま保つ。Tab で頁の外へ出られるか（頁の中の `document.activeElement`）は、行 NV0 の次の窓の時間に確かめる。同じ確かめで、次の 2 つが分かった。どちらも、XylemUI の WebView の部品を作る時に守る。
+12. **前提が成り立たなかった後の置き方:** 1 の visual の形のままにする。WinUI 3 と同じ形で、同じ限界である。ナレーターは、この形の頁を読む（2026-12-26 にオーナーが手で確かめた、[PR #1925 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1925#issuecomment-8069781616)）。頁のボタンと入力欄は、Tab で順に読まれ、ナレーターの枠も正しい場所に出た。NVDA も読む。そのため、この決定はそのまま保つ。頁の最後の欄で Tab を押すと、頁の外へ出る知らせが来る（下の「フォーカスとキー」）。同じ確かめで、次の 2 つが分かった。どちらも、XylemUI の WebView の部品を作る時に守る。
     - **窓へ戻った時のフォーカス:** 題の帯をクリックして窓を前に出すと、その後の Tab で何も動かず、ナレーターも何も読まなかった。窓を始めた時は読まれた。試しの道具は、始めた時に 1 度だけ `ICoreWebView2Controller::MoveFocus(PROGRAMMATIC)` を呼び、窓の手続きは `WM_SETFOCUS` と `WM_ACTIVATE` を扱わない（`benchmarks/NativeViews/Window.cs` の `WndProc`）。visual の形の頁は自分の窓を持たないので、窓がフォーカスを受けても、頁へは届かない。XylemUI は、窓が `WM_SETFOCUS` を受けた時、フォーカスのあるノードが WebView なら、`MoveFocus(PROGRAMMATIC)` で頁へ渡す。
     - **閉じる順:** 窓を × で閉じると、試しの道具は `put_RootVisualTarget failed: 0x8007139F`（`ERROR_INVALID_STATE`）で終わった。道具は、窓を壊した後に、`put_RootVisualTarget(null)` から後始末を始める（`benchmarks/NativeViews/WebViewHost.cs` の `Dispose`）。親の窓が壊れた時に WebView2 の controller が先に閉じた、と見ている（まだ確かめていない。次の窓の時間に、閉じる時の controller の状態を書き出す）。XylemUI は、`WM_CLOSE` か `WM_DESTROY` の前に、controller の `Close` を呼び、その後に visual を外す。
 
@@ -1772,10 +1772,14 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
 - **DirectComposition に移す所:** 最初のネイティブの部品が表示リストに出たフレームで移す。
   - 新しいスワップチェーンにそのフレームを描いて出し、木を `Commit` してから、前のスワップチェーンを放す。行 NV0 では、この順も逆の順も、読めた絵に乱れは無かった（下の「行 NV0 の値」）。
   - Mica の窓は初めから DirectComposition で描く（§6.0.2）ので、移さず、層を足すだけである。
-  - DirectComposition の装置は、`DCompositionCreateDevice3` に null を渡して作り、D3D11 のデバイスに結び付けない。GPU のデバイスを失っても visual の木とネイティブの部品は残り、スワップチェーンだけを作り直してつなぎ直せる見込みである（PR 1 で、デバイスを失わせるテストで確かめる）。
-  - 移せない時（DirectComposition の装置や的を作れない時）は、窓は前の描き方のまま続け、部品には置けなかったことを知らせる。人にどう見せるかは行 WV1 で決める。
-  - 不透明の窓では、主の木の文字は移した後も同じ描き方（§5.0.3「ClearType」）にする。スワップチェーンの `AlphaMode` を `IGNORE` にできるかと、移す前後で画素が同じかを、PR 1 で確かめる。ポップアップの層は透明なので、背景が不透明であることを求める §5.0.3 の条件から、その文字は ClearType でなくグレーになる。
+  - DirectComposition の装置は、`DCompositionCreateDevice3` に null を渡して作り、D3D11 のデバイスに結び付けない。GPU のデバイスを失っても visual の木とネイティブの部品は残り、スワップチェーンだけを作り直してつなぎ直す（`NativeViewTests` の `LostDevice_KeepsTheNativeView`）。Mica の窓も同じ作りにして、道を 1 つにする（`WindowComposition`）。
+  - 移す時だけは、合成が新しい木を受け取るまで待ってから、前のスワップチェーンを放す。窓のフレームの時計も、この時に新しいスワップチェーンの物に替える。
+  - 移せない時（DirectComposition の装置や的を作れない時）は、窓は前の描き方のまま続け、部品には置けなかったことを 1 度だけ知らせる。人にどう見せるかは行 WV1 で決める。窓を持たない描き方（テストの headless）も同じである。
+  - **窓を大きくした直後の余白:** 移す前の窓は、前の絵が届かない所を、スワップチェーンの地の色で塗る（§2.11.1「画面に出る時期」、行 RS1）。DirectComposition のスワップチェーンにはこの色が無いので、窓の絵の下に、地の色の 1 画素を引き伸ばした visual を 1 つ置く。Mica の窓には置かない。
+  - 不透明の窓では、主の木の文字は移した後も同じ描き方（§5.0.3「ClearType」）にする。スワップチェーンの `AlphaMode` は `IGNORE` にする。移す前後で画素が同じことは、ClearType の文字を描いた窓を `PrintWindow` で読んで確かめる（`MovingToDirectComposition_ChangesNoPixelOfThePicture`）。ポップアップの層は透明なので、背景が不透明であることを求める §5.0.3 の条件から、その文字は ClearType でなくグレーになる。
   - 最後の部品を外しても、窓を閉じるまで元に戻さない（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1809#issuecomment-8072544878)）。2 度目の切り替えと、置き直した時の切り替えが要らない。入力から画面までの遅れ（決定 10）は、窓を閉じるまで残る。
+- **部品の口（`INativeView`、内部）:** 描く関数が `DrawingContext.NativeView(部品, 箱)` を呼び、表示リストに 1 件書く。レンダラは、部品ごとに visual を 1 つ作り、`Attached`（visual を渡す）、`Resized`（物理画素の大きさ）、`Detached`（フレームに出なくなった時と、窓を閉じる時）、`Refused`（置けない時）で知らせる。前のフレームと同じなら、何も呼ばず、何も割り当てない。ノードの種類は増やさないので、部品の無い窓のノードごとの処理は変わらない。
+  - 開発者の道具の画面の写しは、XylemUI の絵だけを読む。部品の絵は写らない。
 - **位置・切り抜き・変形・不透明度:** 部品のノードは、表示リストに、自分の箱と、その時の状態（変形、切り抜き、不透明度の組。当たり判定の領域と同じ物）を 1 件書く。リストを作り直したフレームの後に、前のフレームの値と比べ、変わった物だけを visual に写す。
   - 不透明度は、祖先の値を掛けた 1 つの値にする。1 つの部品だけに効くので、掛けても結果は同じである。
   - 切り抜きは、軸にそろった矩形どうしは 1 つにまとめる。角の丸い物と、回転の内側の物は、入れ子の visual に 1 つずつ持たせる。visual は部品ごとに使い回し、切り抜きの段が前より深くなった時だけ足す。
