@@ -75,12 +75,12 @@ public sealed partial class GlyphAtlas : IDisposable
     // before (row T5).
     private readonly Batch _batch;
 
+    // The glyphs found last, one for each slot of the key's hash, in front of the dictionary (#2053 measurement, variant B).
+    private readonly Recent[] _recent = new Recent[RecentCount];
+
     // The glyphs cached with no plot, which no eviction forgets: those with no ink and the keys that stand for a color glyph. Over
     // PlotlessLimit, the next frame forgets them all (ForgetPlotless).
     private int _plotless;
-
-    // The glyphs found last, one for each slot of the key's hash, in front of the dictionary (#2053 measurement, variant B).
-    private readonly Recent[] _recent = new Recent[RecentCount];
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GlyphAtlas"/> class.
