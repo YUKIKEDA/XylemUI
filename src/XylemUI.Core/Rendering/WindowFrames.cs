@@ -1406,6 +1406,10 @@ internal sealed partial class WindowFrames
         {
             rest = DrawScrolled(handle, child, list, box, text, hitsOnly, rest);
         }
+        else if (container.Layout.Style.Algorithm is LayoutAlgorithm.Cells { Host: { FrozenCells: > 0 } cells })
+        {
+            DrawFrozenRow(cells, child, box, text, hitsOnly);
+        }
         else
         {
             // The inline objects a trimmed text hid are neither drawn nor hit (design §4.13, "Inline objects").
@@ -1445,6 +1449,40 @@ internal sealed partial class WindowFrames
         if ((rest & 1) != 0)
         {
             _noHitDepth--;
+        }
+    }
+
+    // A table's row with frozen columns (design §3.4, "先頭の列の固定"): the other cells first, cut at the frozen cells' end where they
+    // stay, then the frozen cells, its first ones, moved by the scroll across to their place at the position 0 and over the others;
+    // out of DrawNode, which every node calls.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void DrawFrozenRow(CellsHost cells, NodeHandle first, Rect box, Color text, bool hitsOnly)
+    {
+        VirtualColumns columns = cells.Columns;
+        float shift = columns.FrozenShift;
+        int frozen = cells.FrozenCells;
+        float edge = box.X + cells.ContentLeft + columns.PositionValue(frozen) + shift;
+        _building.PushClip(
+            edge,
+            box.Y - UnclippedReach,
+            Math.Max(0, box.X + box.Width + UnclippedReach - edge),
+            box.Height + (2 * UnclippedReach),
+            default
+        );
+        NodeHandle child = first;
+        for (int k = 0; !child.IsNone; k++, child = _tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (k >= frozen)
+            {
+                DrawNode(child, box.X, box.Y, text, hitsOnly);
+            }
+        }
+
+        _building.Pop();
+        child = first;
+        for (int k = 0; k < frozen && !child.IsNone; k++, child = _tree.Nodes.GetRef(child).NextSibling)
+        {
+            DrawNode(child, box.X + shift, box.Y, text, hitsOnly);
         }
     }
 

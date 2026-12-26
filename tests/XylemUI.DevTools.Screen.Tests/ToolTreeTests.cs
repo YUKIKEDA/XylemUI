@@ -143,7 +143,8 @@ public sealed class ToolTreeTests
     /// - An app with the tools' window open, whose column declares a modal window with a box "inside".
     ///
     /// Steps:
-    /// - Open the owned window and all the rows; choose the part "inside" by a search in the tools' window; close the owned window.
+    /// - Open the owned window and all the rows; activate the tools' window, and choose the part "inside" by a search; close the owned
+    ///   window.
     ///
     /// Expected:
     /// - The rows of both windows, "inside" under the owned one only; it is the part chosen; then the app's window alone.
@@ -171,8 +172,10 @@ public sealed class ToolTreeTests
         Assert.Equal("  Box #inside", rows[owned + 1]);
         Assert.Null(app.Window.Owner);
 
+        // The window that opened took the activation; a press in the tools' window takes it back.
+        app.Window.SetActive(true);
         Search(app, "inside");
-        Assert.Contains("1 of 1, Box #inside", app.Window.Announcements.Select(static said => said.Message));
+        Assert.Equal(["1 of 1, Box #inside"], app.Window.Announcements.Select(static said => said.Message));
 
         open.Set(false);
         _ = app.App.PumpAndSettle();

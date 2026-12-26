@@ -221,7 +221,9 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
         private readonly Queue<Action> _posted = new();
 
         public WindowCore OpenWindow(Func<Element> root, WindowOptions? options, OwnedWindow? owned) =>
-            XylemApp.OpenWindow(host, text, root, options ?? new WindowOptions(), show: true, owned);
+            XylemApp.OpenWindow(host, text, root, options ?? new WindowOptions(), show: true, owned: owned);
+
+        public WindowCore OpenToolWindow(ToolWindow tool) => throw new NotSupportedException();
 
         public void Quit(int exitCode) { }
 
