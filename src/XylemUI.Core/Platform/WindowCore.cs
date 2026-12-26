@@ -18,6 +18,9 @@ namespace XylemUI;
 /// </remarks>
 internal sealed class WindowCore : IDisposable
 {
+    [ThreadStatic]
+    private static int _activations;
+
     private readonly IPlatformSettings _settings;
     private readonly Action<PlatformSettingsChanges> _onSettingsChanged;
     private readonly IReadOnlyList<LocaleData>? _supportedLocales;
@@ -28,6 +31,10 @@ internal sealed class WindowCore : IDisposable
     private GlyphAtlas? _atlas;
     private IFrameScheduler? _scheduler;
     private WindowLocale? _locale;
+
+    // The node the app's root function returned the last time, under the theme's wrapper when there is one. It becomes the tree's key
+    // root when the root made with it goes into the tree, so a rebuild that fails leaves the key root as it was.
+    private NodeHandle _appRoot;
     private WindowAppearance? _appearance;
     private Signal<bool>? _motion;
     private ScopeHandle _rootScope;
@@ -118,6 +125,12 @@ internal sealed class WindowCore : IDisposable
     /// Gets the node the root function's node is appended to, which takes the window's size.
     /// </summary>
     public NodeHandle RootNode { get; }
+
+    /// <summary>
+    /// Gets when the window last became active, counted over the UI thread's windows; 0 for a window that never was. The tray's menu
+    /// sends its actions through the window that was active last (design §6.0.3, "トレイ", "メニュー").
+    /// </summary>
+    public int ActivatedAt { get; private set; }
 
     /// <summary>
     /// Gets the window's frames; made by <see cref="Connect"/>.
@@ -308,7 +321,9 @@ internal sealed class WindowCore : IDisposable
             {
                 _rootScope = MakeRoot(out NodeHandle content);
                 Tree.AppendChild(RootNode, content);
-                Tree.KeyRoot = content;
+
+                // From the app's root, then the wrapper's nodes, then the window's root (design §7.2, "配る経路", Issue #1953).
+                Tree.KeyRoot = _appRoot;
             });
         }
         finally
@@ -392,6 +407,11 @@ internal sealed class WindowCore : IDisposable
     /// <param name="active">Whether the window is active.</param>
     public void SetActive(bool active)
     {
+        if (active)
+        {
+            ActivatedAt = ++_activations;
+        }
+
         // The window's value is written even when the input's part throws (a FocusOut handler can): IsActive follows the OS, as
         // the other state of the window does.
         try
@@ -589,7 +609,7 @@ internal sealed class WindowCore : IDisposable
                 _rootScope = scope;
                 Tree.Focus.Lose(old);
                 Tree.ReplaceChild(old, content);
-                Tree.KeyRoot = content;
+                Tree.KeyRoot = _appRoot;
                 Scope.Dispose(oldScope);
             });
         }
@@ -737,11 +757,14 @@ internal sealed class WindowCore : IDisposable
                 },
                 scopeName
             );
+            _appRoot = content.Node;
             return content;
         }
         catch (Exception exception) when (exception is not InvariantViolationException && !rebuilding)
         {
-            return ErrorNode.Create(Tree, exception, scopeName);
+            Element error = ErrorNode.Create(Tree, exception, scopeName);
+            _appRoot = error.Node;
+            return error;
         }
     }
 
