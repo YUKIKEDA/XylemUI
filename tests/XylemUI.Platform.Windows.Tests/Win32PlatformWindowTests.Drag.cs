@@ -108,7 +108,8 @@ public sealed unsafe partial class Win32PlatformWindowTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Two windows next to each other, above every other window of the desktop; the pointer's left button is down over the first. The
+    /// - A host, which initializes OLE on the thread. Two windows next to each other, above every other window of the desktop; the
+    ///   pointer's left button is down over the first, and the thread has read it, as when a drag begins from the button's moves. The
     ///   second takes everything with Move. A desktop that takes input.
     ///
     /// Steps:
@@ -123,6 +124,7 @@ public sealed unsafe partial class Win32PlatformWindowTests
     public void OleDrag_BetweenTwoWindows_ComesBackAsTheAppsOwn() =>
         ui.Invoke(() =>
         {
+            using var app = new Win32PlatformApp { UseWarp = true };
             using var first = new Win32Window("first", 200, 100);
             using var second = new Win32Window("second", 200, 100);
             var calls = new Recorder();
@@ -133,6 +135,10 @@ public sealed unsafe partial class Win32PlatformWindowTests
             Vector2 to = second.ToScreen(new Vector2(50, 40));
             Assert.True(SetCursorPos((int)from.X, (int)from.Y));
             Button(MOUSEEVENTF.MOUSEEVENTF_LEFTDOWN);
+
+            // OLE ends a drag whose button is up in the state of the thread's queue, which changes as the thread reads the message.
+            PumpUntil(static () => GetKeyState(VK.VK_LBUTTON) < 0, TimeSpan.FromSeconds(10));
+            bool pressed = GetKeyState(VK.VK_LBUTTON) < 0;
             var mover = new Thread(() =>
             {
                 // OLE's loop takes each step; the last ones are inside the second window.
@@ -157,6 +163,7 @@ public sealed unsafe partial class Win32PlatformWindowTests
                 mover.Join();
             }
 
+            Assert.True(pressed);
             Assert.Equal(["return", "drop"], calls.Names.Where(static name => name != "over"));
             Assert.Equal(DragEffects.Move, effect);
         });
