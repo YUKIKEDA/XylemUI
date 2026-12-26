@@ -182,7 +182,7 @@ public sealed unsafe class TextEditingPlatformTests(UiThreadFixture ui)
                 string? html = null;
                 Assert.True(Eventually(() => (html = clipboard.GetHtml()) is not null));
                 Assert.Contains("<i>alt</i>", html, StringComparison.Ordinal);
-                foreach (uint format in (uint[])[PngFormat(), CF.CF_DIBV5, CF.CF_DIB])
+                foreach (uint format in (uint[])[PngFormat(), (uint)CF.CF_DIBV5, (uint)CF.CF_DIB])
                 {
                     Assert.True(IsClipboardFormatAvailable(format) != BOOL.FALSE);
                 }
