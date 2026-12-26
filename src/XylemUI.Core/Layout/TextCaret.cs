@@ -278,10 +278,12 @@ internal static class TextCaret
         leaf.Shaped?.Result is not null && leaf.LineBreaks is { Committed: >= 0 } cache ? cache[cache.Committed].Layout : null;
 
     // A caret's x: a line placed off the left edge keeps a caret after its trailing spaces inside the content box (design §4.12,
-    // "Trailing spaces"), or at the line's end when the line is wider than the box; a line at the left edge does not, so that a
-    // field's caret moves with the spaces typed at its end.
+    // "Trailing spaces"), or at the line's end when the line is wider than the box, and so does a line widened to the box; another
+    // line at the left edge does not, so that a field's caret moves with the spaces typed at its end.
     private static float Inside(TextLeaf leaf, in LaidLine line, float x) =>
-        leaf.LeftAligned ? x : Math.Min(x, Math.Max(leaf.ContentWidth, leaf.LineLeft(line.Width) + line.Width));
+        leaf.LeftAligned && (leaf.Alignment != TextAlignment.Justify || line.Span.Mandatory)
+            ? x
+            : Math.Min(x, Math.Max(leaf.ContentWidth, leaf.LineLeft(line.Width) + line.Width));
 
     // The top and the height of a line, the lines above it stacked as the measurement stacks them.
     private static float Top(TextLeaf leaf, ReadOnlySpan<LaidLine> lines, int index, out float height)

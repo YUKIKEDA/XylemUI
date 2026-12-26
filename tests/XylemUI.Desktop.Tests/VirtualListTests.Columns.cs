@@ -588,7 +588,8 @@ public sealed partial class VirtualListTests
         float cache = 250,
         Signal<float>? padding = null,
         bool header = true,
-        float borderLeft = 0
+        float borderLeft = 0,
+        Func<int, int, Element, Element>? decorate = null
     )
     {
         private readonly Signal<IReadOnlyList<int>> _columns = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 100)]);
@@ -624,7 +625,7 @@ public sealed partial class VirtualListTests
                                 Columns,
                                 _columns,
                                 static c => c,
-                                column => Cell($"c{r}_{column.Get()}", r == 2 && column.Get() == 2 ? wide : null)
+                                column => Decorate(r, column.Get(), Cell($"c{r}_{column.Get()}", r == 2 && column.Get() == 2 ? wide : null))
                             );
                     },
                     State,
@@ -642,6 +643,9 @@ public sealed partial class VirtualListTests
 
             return header ? Column(headerRow, list) : Column(list);
         }
+
+        // A row's cell as the test changes it: focusable, or kept by a signal.
+        private Element Decorate(int row, int column, Element cell) => decorate is null ? cell : decorate(row, column, cell);
 
         // A header's cell holds a box 24 high, which the header's height comes from.
         private Element HeaderCell(string id)

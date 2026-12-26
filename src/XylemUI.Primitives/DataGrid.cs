@@ -269,6 +269,7 @@ public static partial class Primitive
             }
 
             _ = _grid.MarkCell(cell, columnKey);
+
             NodeHandle node = cell.Node;
             _cellOf[at] = cell;
             _cellAt[node] = at;
@@ -519,12 +520,26 @@ public static partial class Primitive
             ShowActive();
         }
 
-        // The made element of the current cell, for the current row's active descendant.
+        // The made element of the current cell, for the current row's active descendant. The current cell alone is kept when its
+        // column scrolls out of the range (design §3.4, "2 軸の仮想化の残り"): its editing, and the row's active descendant that
+        // assistive technology reads, stay with it. One mark on the current cell, and none on the others, so that a cell costs no
+        // binding of its own.
         private void ShowActive()
         {
             Element active = _written is { } cell && _cellOf.TryGetValue(cell, out Element made) ? made : default;
-            if (active.Node != _active.Peek().Node)
+            NodeHandle before = _active.Peek().Node;
+            if (active.Node != before)
             {
+                if (Tree.Nodes.IsAlive(before))
+                {
+                    Tree.SetKeepAlive(before, false);
+                }
+
+                if (!active.Node.IsNone)
+                {
+                    Tree.SetKeepAlive(active.Node, true);
+                }
+
                 _active.Set(active);
             }
         }

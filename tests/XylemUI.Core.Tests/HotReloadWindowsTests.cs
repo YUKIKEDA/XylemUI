@@ -189,6 +189,77 @@ public sealed class HotReloadWindowsTests(UiThreadFixture ui)
             }
         });
 
+    /// <summary>
+    /// A rebuild moves the start of the keys pressed with no focus to the node the root function returned this time, inside the theme's
+    /// wrapper (design §7.2, "配る経路", Issue #1953); a rebuild whose root function throws leaves it where it was.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept; the reports are recorded. A window core mounted with a wrapper that puts the root's node in a box,
+    ///   and a root that returns a new box, and throws the third time it runs.
+    ///
+    /// Steps:
+    /// - Read the tree's key root after the mount, a rebuild, a rebuild in which the root throws, and one more rebuild.
+    ///
+    /// Expected:
+    /// - The key root is the box of the first run, then that of the second, still that one after the failed rebuild, then the box of
+    ///   the fourth run. It is never the wrapper's box. One report, of the failed rebuild.
+    /// </remarks>
+    [Fact]
+    public void Rebuild_UnderAWrapper_StartsKeysAtTheNewAppRoot() =>
+        ui.Invoke(() =>
+        {
+            using IDisposable keep = HotReloadGroup.KeepSignals();
+            Action<ErrorReport> before = ErrorReporting.Handler;
+            var reports = new List<ErrorReport>();
+            ErrorReporting.Handler = reports.Add;
+            var inner = new List<NodeHandle>();
+            int runs = 0;
+            var core = new WindowCore(null, new FakeSettings(), null, null, null, null);
+            core.Connect(new FakeWindow(), new GlyphAtlas(new NoGlyphs()), Gray);
+            try
+            {
+                core.Mount(
+                    () =>
+                    {
+                        if (++runs == 3)
+                        {
+                            throw new InvalidOperationException("The third run fails.");
+                        }
+
+                        Element root = Box();
+                        inner.Add(root.Node);
+                        return root;
+                    },
+                    static root => Box(root()),
+                    default,
+                    "HotReloadWindowsTests",
+                    new Size(200, 100),
+                    1
+                );
+
+                NodeHandle mounted = core.Tree.KeyRoot;
+                HotReload.RebuildAll();
+                NodeHandle rebuilt = core.Tree.KeyRoot;
+                HotReload.RebuildAll();
+                NodeHandle failed = core.Tree.KeyRoot;
+                HotReload.RebuildAll();
+                NodeHandle mended = core.Tree.KeyRoot;
+
+                Assert.Equal(3, inner.Count);
+                Assert.Equal(inner[0], mounted);
+                Assert.Equal(inner[1], rebuilt);
+                Assert.Equal(inner[1], failed);
+                Assert.Equal(inner[2], mended);
+                Assert.Single(reports);
+            }
+            finally
+            {
+                core.Dispose();
+                ErrorReporting.Handler = before;
+            }
+        });
+
     // A core connected to a fake window, owning its atlas, and mounted with a root that makes one signal, records it, and runs the
     // step given.
     private static WindowCore Open(List<Signal<int>> made, string name = "HotReloadWindowsTests", Action? step = null)
