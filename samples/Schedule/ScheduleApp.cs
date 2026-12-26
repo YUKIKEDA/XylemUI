@@ -22,23 +22,24 @@ public static class ScheduleApp
     {
         Signal<IReadOnlyList<Appointment<int>>> appointments = Signal.Create(count > 0 ? Many(count) : Few());
         return Column(
-            Fluent
-                .Schedule(
-                    range => InRange(appointments.Get(), range),
-                    new ScheduleOptions<int>
-                    {
-                        Date = Signal.Create(DateOnly.FromDateTime(Monday)),
-                        FirstDayOfWeek = DayOfWeek.Sunday,
-                        Change = change =>
+                Fluent
+                    .Schedule(
+                        range => InRange(appointments.Get(), range),
+                        new ScheduleOptions<int>
                         {
-                            appointments.Set([.. appointments.Get().Select(one => one.Key == change.After.Key ? change.After : one)]);
-                            return null;
-                        },
-                    }
-                )
-                .FlexGrow(1)
-                .FlexBasis(0)
-        );
+                            Date = Signal.Create(DateOnly.FromDateTime(Monday)),
+                            FirstDayOfWeek = DayOfWeek.Sunday,
+                            Change = change =>
+                            {
+                                appointments.Set([.. appointments.Get().Select(one => one.Key == change.After.Key ? change.After : one)]);
+                                return null;
+                            },
+                        }
+                    )
+                    .FlexGrow(1)
+                    .FlexBasis(0)
+            )
+            .HeightFraction(1);
     }
 
     private static IReadOnlyList<Appointment<int>> InRange(IReadOnlyList<Appointment<int>> all, DateRange range) =>
