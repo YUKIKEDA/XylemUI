@@ -445,7 +445,7 @@ public sealed class FluentScheduleEditorTests
     {
         Appointment<string> one = allDay ? AllDay("A", from, to) : At("A", from, to);
         await using Scene scene = await Scene.StartAsync([one]);
-        scene.OpenBox("A");
+        scene.OpenByKey("A");
         for (int i = 0; i < presses; i++)
         {
             scene.App.Pointer.Click(Assert.Single(scene.App.FindByRole(SemanticsRole.Switch, "All day")));
@@ -477,7 +477,7 @@ public sealed class FluentScheduleEditorTests
     public async Task AllDay_OfOneDay_EndsInTheNext()
     {
         await using Scene scene = await Scene.StartAsync([At("A", 22, 25)]);
-        scene.OpenBox("A");
+        scene.OpenByKey("A");
         void Turn()
         {
             scene.App.Pointer.Click(Assert.Single(scene.App.FindByRole(SemanticsRole.Switch, "All day")));
@@ -838,6 +838,14 @@ public sealed class FluentScheduleEditorTests
             PressTwice(x, y);
         }
 
+        // For an appointment at hours the schedule does not show yet: the focus scrolls to it.
+        public void OpenByKey(string title)
+        {
+            _ = ElementOf(title).Focus();
+            Settle();
+            Press(Key.Enter);
+        }
+
         // Tuesday 9:00, one column to the right of A, which starts at Monday 9:00.
         public (int X, int Y) TuesdayNine()
         {
@@ -851,12 +859,10 @@ public sealed class FluentScheduleEditorTests
             return App.DisposeAsync();
         }
 
-        private Rect BoxOf(string title) =>
-            App.Tree.WindowBoxOf(
-                App.FindByRole(SemanticsRole.ListItem)
-                    .First(e => App.AccessibilityOf(e).Name!.StartsWith(title + ", ", StringComparison.Ordinal))
-                    .Node
-            );
+        private Element ElementOf(string title) =>
+            App.FindByRole(SemanticsRole.ListItem).First(e => App.AccessibilityOf(e).Name!.StartsWith(title, StringComparison.Ordinal));
+
+        private Rect BoxOf(string title) => App.Tree.WindowBoxOf(ElementOf(title).Node);
 
         private (int X, int Y) Middle(string title)
         {

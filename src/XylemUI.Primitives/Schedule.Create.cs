@@ -3,9 +3,9 @@ using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 namespace XylemUI.Primitives;
 
 /// <content>
-/// The times a user traces in a schedule, the requests for an editor, what the theme's one asks, and the deletion of an appointment (design §13.1, "予定表",
-/// "ドラッグ" and "キーと a11y"). The pointer's part is the drag's (Schedule.Drag.cs): a press on a free time is one that holds no
-/// appointment.
+/// The times a user traces in a schedule, the requests for an editor, what the theme's editor asks for, and the deletion of an
+/// appointment (design §13.1, "予定表", "ドラッグ" and "キーと a11y"). The pointer's part is the drag's (Schedule.Drag.cs): a press on a
+/// free time is one that holds no appointment.
 /// </content>
 public static partial class Primitive
 {

@@ -6536,7 +6536,7 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 - 測ること（NativeAOT）: 1 万ブロックの文書と、1 万項目の一覧 1 つの文書での、1 打からフレームまでの時間。描くだけのフレームの割り当て 0。1 MB の HTML の貼り付け
 - 実機: Word などとの受け渡し、日本語の IME での入力、NVDA での書式と見出し・一覧・表の読み上げ
 
-**予定表（行 SC1、Issue #1915）:** 予定を日・週・月の格子に並べ、押して選び、ドラッグと入力の画面で直す部品を足す。繰り返しの決まりを入力する画面（行 SC7。下の「予定表の繰り返し」）と、時間が横に進む表示（タイムライン、行 SC6）は含まない。上流は、FullCalendar v7.2.0（MIT、`packages/preact/src/` から）と、Syncfusion の Flutter 用の予定表（`syncfusion/flutter-widgets` のコミット `339cdc24`、`packages/syncfusion_flutter_calendar/lib/src/calendar/` から。独自のライセンスなので、見える動きだけを使う）で読んだ。WinUI の CalendarView は日付を選ぶ部品で、予定は日ごとの色の帯だけである。Flutter 3.47.8 と Avalonia 12.1.4 の本体、Fluent v9 には、時間の格子に予定を並べる部品が見つからなかった。行 SC2 の公開の名前（`Schedule`、`Appointment`、`AppointmentCategory`、`AppointmentLook`、`ScheduleOptions`、`ScheduleView`、`ScheduleStyle`、`ScheduleActions` と、そのメンバー）は決定である（[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085127713)）。行 SC2 の分に、提案は残っていない。その印の無い文は、作りの細部である。行 SC4 の分では、月の格子で動かす時と、月の格子でなぞる時の決まりだけが提案（オーナーの確認待ち）である。入力の画面（行 SC5）の動きは決定で、公開の名前 `Create`・`Categories` と、画面を外す口 `XylemUIScheduleEditorSupport` だけが提案（オーナーの確認待ち）である。月の格子（行 SC3）では、印の無い文と名前は、すべて提案（オーナーの確認待ち）である。
+**予定表（行 SC1、Issue #1915）:** 予定を日・週・月の格子に並べ、押して選び、ドラッグと入力の画面で直す部品を足す。繰り返しの決まりを入力する画面（行 SC7。下の「予定表の繰り返し」）と、時間が横に進む表示（タイムライン、行 SC6）は含まない。上流は、FullCalendar v7.2.0（MIT、`packages/preact/src/` から）と、Syncfusion の Flutter 用の予定表（`syncfusion/flutter-widgets` のコミット `339cdc24`、`packages/syncfusion_flutter_calendar/lib/src/calendar/` から。独自のライセンスなので、見える動きだけを使う）で読んだ。WinUI の CalendarView は日付を選ぶ部品で、予定は日ごとの色の帯だけである。Flutter 3.47.8 と Avalonia 12.1.4 の本体、Fluent v9 には、時間の格子に予定を並べる部品が見つからなかった。行 SC2 の公開の名前（`Schedule`、`Appointment`、`AppointmentCategory`、`AppointmentLook`、`ScheduleOptions`、`ScheduleView`、`ScheduleStyle`、`ScheduleActions` と、そのメンバー）は決定である（[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085127713)）。行 SC2 の分に、提案は残っていない。その印の無い文は、作りの細部である。行 SC4 の分では、月の格子で動かす時と、月の格子でなぞる時の決まりだけが提案（オーナーの確認待ち）である。入力の画面（行 SC5）は、動きも、公開の名前 `Create`・`Categories`・`XylemUIScheduleEditorSupport` も決定である。月の格子（行 SC3）では、印の無い文と名前は、すべて提案（オーナーの確認待ち）である。
 
 ```csharp
 // XylemUI.Primitives（行 SC2〜SC5）
@@ -6691,6 +6691,7 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 - 読むだけの予定（`ReadOnly`）では、標準の画面を開かない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094327833)）。`OpenEditor` は、中を見せるために呼ぶ
 - 繰り返しの 1 回では、画面を開く前と Delete で消す前に、どの回に効くかを聞く。標準の画面には「繰り返し」の欄が加わる（下の「予定表の繰り返し」）
 - `OpenEditor` を渡すと、標準の画面は開かず、部品はその関数を呼ぶ。保存はアプリが自分のデータに書く
+- 標準の画面を使わないアプリは、プロジェクトに `XylemUIScheduleEditorSupport=false` と書くと、そのコードを実行ファイルから外せる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8096778461)）。何も書かなければ、`OpenEditor` を渡したアプリにも残り、予定表だけのアプリで約 1 MB 大きい（`docs/benchmarks/sc5-editor-size.md`）
 - `Create`・`Change`・`OpenEditor` のどれも渡さないと、読むだけの予定表になり、2 回押しても何も開かない
 
 **キーと a11y:**
@@ -6721,7 +6722,7 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 
 - Primitives: 重なる予定の並べ方を、乱数の予定で、「どの 2 つも重ならない」「組の中の幅が同じ」の 2 つで確かめる。日をまたぐ予定、長さ 0 の予定、終日の予定。平日だけの週と週の始まりは、週末の違う地域で確かめる。夏時間の始まりと終わりの日。`appointments` が呼ばれる範囲と回数。断られた変更が元に戻る。`CanChange` を呼ぶ回数が、置き先のマスが変わった回数と同じになる。端の当たりは、高さ 12・24・48 の予定で、真ん中の半分が移動になる
 - 月: 行の高さごとの「他 N 件」の数、週をまたぐ帯
-- 測ること: 1 週に予定 500 件での、開く時間、縦のスクロールとドラッグのフレーム、割り当て 0。行 SC2 の分の結果は `docs/benchmarks/sc2-schedule.md` にある。標準の入力の画面を使わないアプリの実行ファイルに、その画面のコードが残るか（行 SC5）
+- 測ること: 1 週に予定 500 件での、開く時間、縦のスクロールとドラッグのフレーム、割り当て 0。行 SC2 の分の結果は `docs/benchmarks/sc2-schedule.md` にある。標準の入力の画面を使わないアプリの実行ファイルに、その画面のコードが残るか（行 SC5。結果は `docs/benchmarks/sc5-editor-size.md`）
 - 画素とスクリーンリーダー: Fluent の見た目のゴールデン（ライト、ダーク、ハイコントラスト）、NVDA での日と予定の読み方、断られた時の知らせ
 
 **予定表のタイムライン（行 SC6、Issue #2030）:** 部屋や担当者を縦に並べ、時間を左から右へ進めて予定を見せる。上の予定表の部品 `Primitive.Schedule` に、4 つの表示として足す。予定の型、選び方、断り方、入力の画面は、上の予定表と同じである。上流は、上と同じ版の Syncfusion（見える動きだけを使う）と、FullCalendar v7.2.0 の公開の文書（[Timeline View](https://fullcalendar.io/docs/timeline-view) から。タイムラインは有償の拡張なので、コードは読んでいない）で読んだ。Core に足す口は §3.4「2 軸の仮想化の残り」にある。文ごとに、決定・導いた・内部の選択・作り手の選択の印を付ける。

@@ -120,6 +120,11 @@ public sealed record ScheduleOptions<TKey>
     /// for a new appointment with <see cref="Create"/> and for one there is with <see cref="Change"/>; a schedule of no theme has
     /// none, and opens nothing.
     /// </summary>
+    /// <remarks>
+    /// The code of the Fluent theme's standard editor stays in the NativeAOT binary of an app that sets this, about 1 MB in a small
+    /// app, unless the app's project sets the property <c>XylemUIScheduleEditorSupport</c> to <c>false</c>. With nothing written, the
+    /// standard editor is there and opens.
+    /// </remarks>
     public Action<AppointmentRequest<TKey>>? OpenEditor { get; init; }
 
     /// <summary>

@@ -262,9 +262,12 @@ internal sealed class AppointmentEditor
     }
 
     // Why the app refused, which is read out as it comes and shown where a short window had scrolled it away.
-    private static Element Reason(string reason)
+    private Element Reason(string reason)
     {
         Element bar = Fluent.InfoBar(Signal.Create(true), new InfoBarContent(reason) { Severity = InfoSeverity.Error, IsClosable = false });
+
+        // As far above the buttons as below the category.
+        _ = Effect.Create(() => bar.Margin(0, 0, 0, _theme.Get().Spacing.SpacingVerticalM));
         ThemeLayout.BringIntoView(bar);
         return bar;
     }
