@@ -2060,6 +2060,8 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
         public void Activate() => Requests.Add("activate");
 
+        public void SetEnabled(bool enabled) { }
+
         public void Announce(string message, AnnouncePriority priority) => Requests.Add($"announce {message} {priority}");
 
         public void RequestClose() => Requests.Add("close");
@@ -2113,9 +2115,17 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
     {
         public string? GetText() => null;
 
+        public string? GetHtml() => null;
+
+        public ClipboardImage? GetImage() => null;
+
+        public bool HasImage() => false;
+
         public bool HasText() => false;
 
         public bool SetText(string text) => false;
+
+        public bool SetText(string text, string? html) => false;
     }
 
     private sealed class NoPlatform : IPointerPlatform

@@ -5,7 +5,8 @@ namespace XylemUI.Tools.FluentIcons;
 
 /// <summary>
 /// Writes <c>FluentIcons.g.cs</c>: a property for each icon of each font, written with an expression body so that NativeAOT drops
-/// the getters an app does not call; an initializer would make a static constructor build every one (spike #716).
+/// the getters an app does not call; an initializer would make a static constructor build every one (spike #716). Each property
+/// carries <c>[UiThreadOnly]</c>: its first read registers the font, which checks the thread (design §2.2, row A2).
 /// </summary>
 internal static class Generator
 {
@@ -48,7 +49,7 @@ internal static class Generator
                 );
                 string property = string.Create(
                     CultureInfo.InvariantCulture,
-                    $"    public static IconGlyph {icon.Property} => new(FluentIconFonts.{style}, 0x{icon.CodePoint:X4}, {icon.Size});\n\n"
+                    $"    [UiThreadOnly]\n    public static IconGlyph {icon.Property} => new(FluentIconFonts.{style}, 0x{icon.CodePoint:X4}, {icon.Size});\n\n"
                 );
                 _ = code.Append(summary).Append(property);
             }

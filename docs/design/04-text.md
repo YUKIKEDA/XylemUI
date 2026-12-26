@@ -541,6 +541,16 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
 - **名前のバッファー（Issue #1535。2026-12-22 にオーナーが推奨の「バッファーに持つ」を選んで決定、[Issue #1535 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1535#issuecomment-7933896695)）:** a11y の木が文字から組む名前、つまり中身のたたみ、labelled-by の相手の文字、子の名前のつなぎ（上の「行の名前」）は、組んだ文字を節ごとのバッファー（`char` の配列。先頭の 2 文字に長さを入れる）に写して持つ。前の名前とは文字で比べ、違う時だけ写す。バッファーは使い回し、名前が長くなった時だけ広げ、縮めない。そのため、名前が変わっても文字列を作らない。アプリの `AccessibilityInfo.Name` や部品の名前のように文字列で渡された名前は、その文字列のまま持ち、写さない。`AccessibilityNode.Name` は文字列の property のまま残す。バッファーの名前は読まれた時に初めて文字列にし、名前が変わるまでその文字列を持っておく。名前は、文字列かバッファーのどちらかを持つ 1 つの欄に入れる。文字列を渡された時と、バッファーの名前が文字列にされた時は、その文字列がバッファーと置き換わる。そのため、文字列の名前を持つ節はバッファーを持たない。Windows の経路（`Win32Accessibility` が AccessKit に label と、Text の節の value を書く所）は、文字列にせずにバッファーの文字を読み、自分の UTF-8 の配列に写して渡す。説明（上の「割り当て」）とリンクの名前は文字列のままで、説明が相手の節の名前 1 つだけでできる時は、その名前が文字列ならその文字列を使い、バッファーなら文字列にせず、説明の文字列を作る（上の「割り当て」と同じく、文字が変わった時だけ）。節の大きさは変わらない（x64 の JIT の Release で `AccessibilityNode` 1 つの割り当ては、前と同じ 288 B。文字列とバッファーを別の欄にすると 304 B だった）。費用は、名前を組む節ごとのバッファー（24 + 2 × (容量 + 2) B）で、その節が前に持っていた名前の文字列（22 + 2 × 長さ B）と、ほぼ置き換わる。比べたもの: WinUI は名前を持っておかず、UIA に聞かれた時に作る（`FrameworkElementAutomationPeer::GetNameCore`、microsoft-ui-xaml の `dxaml/xcp/dxaml/lib/FrameworkElementAutomationPeer_Partial.cpp` 440〜472 行目）。Avalonia は、部品が持つ文字列をそのまま返す（`TextBlockAutomationPeer.GetNameCore`、Avalonia 12 の `src/Avalonia.Controls/Automation/Peers/TextBlockAutomationPeer.cs` 29 行目）。XylemUI は AccessKit に先に渡す形なので（AccessKit の `TreeUpdate.nodes` は変わらない値も全部を載せる、`accesskit/src/lib.rs` 3209〜3214 行目）、聞かれた時に作る形は取れない。文字の葉は文字列を持たず、自分の配列に写して持つので（`TextLeaf.SetContent`）、Avalonia の形も、文字列で書いた葉にしか効かない
 - **行 AX2 の後:** AccessKit が LabeledBy・DescribedBy・IsDataValidForForm を出すようになったら、説明への折り込みを続けるかを行 AX2 で決める。名前への折り込みは、Avalonia と同じく残す
 
+
+**枠に付けた情報（Issue #1952）:** 部品が欄を囲む枠の箱を返す時、アプリが枠に `Accessible` で付けた情報は、枠がフォーカスを渡す先のノードが受ける。部品は §7.1「`Element.Focus()` と `IsFocused()`」と同じで、飾りの付いた文字の欄、AutoComplete、TokenField、OtpField、日付の欄、検索できる TreeSelect、EditableLabel である。枠は役を持たず a11y の木に入らないので、この形が無いと、見える名札（`Field`）を付けない限り欄に名前を付けられなかった。
+
+- **受けるノード:** フォーカスが移る先である。文字の欄では欄、EditableLabel では見えている方（ボタンか、編集中の欄）が受け、先が替わると情報も移る。日付の範囲では、2 つの欄を包む節が受け、始まりの欄は自分の名前（en では「Start Date」）を保つ（決定、[PR #2045 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/2045#issuecomment-8089630269)）。包む節は、§13.1 の問い 4 のとおり `Field` に包まれている時に役 Group になるほか、アプリの情報を受けている間も役 Group になる。情報の無い範囲は、今どおり組を作らない
+- **受ける値:** 枠の情報の全部である（名前、説明、状態、キーなど）。先のノードにアプリが自分で付けた情報が上に来て、それが空けた値を枠の情報が埋める（部品の情報の上にアプリの情報を重ねる時と同じ重ね方。決定、[PR #2045 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/2045#issuecomment-8089629810)）。枠の中に枠がある時は、先に近い枠が上に来る（決定、[PR #2045 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/2045#issuecomment-8089630684)）
+- **順:** 先のノードの名前と説明は、上の「名前」「説明」の順で決まる。アプリの名前はフォームの欄のラベル（labelled-by）より先に来て、説明は誤り、アプリの説明、ヘルプの順になる。枠の無い欄に付けた時と同じである
+- **枠に役を付けた時:** 枠はその役の節になり、情報は枠のものとして残る。先には渡さない
+- **仕組み:** 部品は、§7.1 のフォーカスの表に枠と先を登録する。範囲の 2 つの欄を包む節のように、フォーカスの先と情報の先が違う時は、別の表で情報の先を指す（枠がその節そのものの時も指す）。`UiTree` は、枠か先の情報が変わった時と先が替わった時に、先のノードの情報を作り直して覚え、その節に印を付ける。先から根まで親をたどり、先を指す枠の情報を重ねる。枠は先を中に持つ。表に無いノードは、空の表を見るだけである
+- **比べたもの（Fluent v9 と Flutter は読んでいない）:** WinUI の `AutoSuggestBox` は、テンプレートを当てた時に、自分の `AutomationProperties.Name` を中の `TextBox` に写す（microsoft-ui-xaml `3f2cbed` の `dxaml/xcp/dxaml/lib/AutoSuggestBox_Partial.cpp` 277〜283 行目）。写すのは名前だけで、後の変更は追わない。Avalonia の `AutoCompleteBox` は、自分が役 Group の節になり、名前はその節に付く（`2d79ba5` の `src/Avalonia.Controls/Automation/Peers/AutoCompleteBoxAutomationPeer.cs` 38〜41 行目）。XylemUI の枠は節を持たないので、WinUI と同じく中の欄が受け、名前の外の値と後の変更も渡す
+
 **ライブリージョン:** `AccessibilityInfo.Live` で宣言する。画面に出ない知らせを命令でその場に読ませる口は、下の「命令で読ませる口」（行 AX5）に書く。
 
 - **役の無いノード:** 役の無いノードは a11y の木に入らないので、`Live` を付けてもどこにも届かない。`Polite` か `Assertive` を付けたノードに役が無い時は、Debug のビルドで不変条件の失敗にし、Release のビルドでは何もしない。中身の文字から名前を作るノードの下は調べない。その中の文字のノードは、役が無くても、上のノードの名前として読まれる（Issue #1740）
@@ -1363,10 +1373,10 @@ public static Element KeepsFocusOnPress(this Element element, bool keeps = true)
 - 1 行の欄は、フォーカスを得ると全体を選ぶ。複数行の欄は選択を変えない。Flutter のデスクトップと同じである（`selectAllOnFocus`、`editable_text.dart` 1824〜1832・2115〜2125・4963〜4983 行目）。クリックで得たときは、その後のクリックの処理がキャレットを置き直す
 - **押してもフォーカスを移さない印:** `.KeepsFocusOnPress()` を付けたノードとその子孫を押すと、§7「押したときのフォーカス」はフォーカスを動かさない。押した所から祖先へたどり、各ノードでこの印を、フォーカスできるかより先に見る。フォーカスできるノードより先にこの印のノードに着けば（そのノード自身がフォーカスできても）動かさず、印の中のフォーカスできる子孫を押したときは、その子孫がフォーカスを取る。zed のボタンは、マウスの Down で `prevent_default` を呼び（`ui/src/components/button/button_like.rs` 877〜885 行目）、祖先へのフォーカスの移動を止める（`gpui/src/elements/div.rs` 2771〜2786 行目）。Avalonia は `Focusable=false` のときだけ、ボタンがフォーカスを取らない。Flutter のボタンは押してもフォーカスを取らないが、デスクトップの欄は外を押されるとフォーカスを手放す（`editable_text.dart` 6898〜6904 行目）。`Primitive.Button` の既定では付けない。Windows では、押したボタンがフォーカスを取るのがふつうの動きだからである
 
-**クリップボード:** §6.0 の `IClipboardBackend` は同期で、プレーンテキストだけを扱う。
+**クリップボード:** §6.0 の `IClipboard` を使う。同期で、文字・HTML・画像を扱う。行 PL4 の前の名前は `IClipboardBackend` で、欄が使うのは次の 3 つである。全部の宣言は §6.0「アプリから使うクリップボード」にある。
 
 ```csharp
-public interface IClipboardBackend
+public interface IClipboard
 {
     string? GetText();          // 文字が無い、または開けなければ null
     bool SetText(string text);  // 開けなければ false
@@ -1374,7 +1384,9 @@ public interface IClipboardBackend
 }
 ```
 
-書式のある文字を編集する欄（行 RT1）のために、HTML と画像を読み書きするメンバーを足す。形は §13.1「書式のある文字を編集する欄」にある。
+HTML と画像を読むメンバーと、HTML を書くメンバーは、書式のある文字を編集する欄（行 RT1、§13.1「書式のある文字を編集する欄」）のために足した（Issue #2090）。画像を書くメンバーと、アプリに渡す鍵 `Clipboard.Current` は、行 PL4 で足す。
+
+- 欄と `SelectionArea` も、行 PL4 で `Clipboard.Current` から引く（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)）。作る時に 1 回引いて持つ。鍵の無い木（窓の核を通さないテスト）では、今と同じく何もしない。アプリが木の一部に偽物を置くと、その中の欄も偽物を使う。`UiTree` の内部の口 `Clipboard` は消す。`HyperlinkButton` が `Launcher.Current` を引くのと同じ形で、道が 1 本になる
 
 - Windows は `OpenClipboard` を 1 回だけ呼び、`CF_UNICODETEXT` を読み書きする。開けなければ、やり直さずに失敗を返し、欄は何もしない。GPUI と同じ形である（`clipboard.rs` 346〜355 行目）。Avalonia は 100 ms おきに 10 回やり直してから例外を投げる（`ClipboardImpl.cs` 16〜39 行目）が、待ちながらやり直すと UI スレッドが止まる。Flutter と Avalonia の API は非同期だが、Windows のクリップボードは同期で開くので、非同期の形は要らない
 - 1 行の欄への貼り付けは、最初の改行より前だけを残す。打ち込みと IME の確定も同じで、入れる文字が改行から始まれば何も変えない（提案、Issue #1191、オーナーの確認待ち）。IME が指定した範囲（`ReplaceRange`・`Compose`）は、書記素の境界に広げず、指定のとおりに書く（決定、[PR #1710 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1710#issuecomment-7987553357)）。IME は結合文字など書記素の途中から書き直すことがあり、広げると、IME の持つ写しと欄の文字がずれる。ただし、サロゲートの組の片方だけが残る時は、組の全体に広げる（同じ決定）。広げた時は IME の写しと欄の文字がずれるので、欄の文字との違いを IME に伝える（`TextChanged`）。入れる文字が残りの片方を補う時は、組が割れないので広げない。範囲が空で組の途中にある時は、組を消さずに、組の前に入れる。編集の後のキャレットは、書記素の境界に置く。Avalonia と同じ形である（`TextBox.cs` 1257〜1279 行目）。Flutter は `\n` を取り除くだけなので（`editable_text.dart` 967〜972 行目、`services/text_formatter.dart` 425 行目）、2 行が間に何も挟まずにつながる
@@ -1475,7 +1487,7 @@ public static Element Unselectable(this Element element);   // 子孫の文字�
 
 **選択が消える時:** ウィンドウの中で、領域がフォーカスを失ったときに消す。別のウィンドウへ移っただけなら残す。Flutter と同じである（`selectable_region.dart` 526〜542 行目）。フォーカスを取る別の部品を押すと消え、何も無い所を押しても、フォーカスは動かないので残る。Avalonia もフォーカスを失うと消し（`SelectableTextBlock.cs` 180〜191 行目）、zed は外を押すと消してフォーカスを失っても残す（`markdown.rs` 2414〜2418 行目）。
 
-**コピー:** 選んだ範囲の文字を、葉ごとに切り出し、葉と葉の間に改行（`\n`）を 1 つ入れてつなぐ。葉の中の改行はそのまま残す。インラインオブジェクトの空き（§4.8）の文字は入れない。zed も段落を改行 1 つでつなぐ（`markdown.rs` 5062〜5094 行目）。Flutter は区切りを入れない（`selectable_region.dart` 2829〜2842 行目）ので、Todo の見出しの「todos: 3」と「left: 3」が 1 語につながる。クリップボードは §4.9 の `IClipboardBackend` を使う。
+**コピー:** 選んだ範囲の文字を、葉ごとに切り出し、葉と葉の間に改行（`\n`）を 1 つ入れてつなぐ。葉の中の改行はそのまま残す。インラインオブジェクトの空き（§4.8）の文字は入れない。zed も段落を改行 1 つでつなぐ（`markdown.rs` 5062〜5094 行目）。Flutter は区切りを入れない（`selectable_region.dart` 2829〜2842 行目）ので、Todo の見出しの「todos: 3」と「left: 3」が 1 語につながる。クリップボードは §4.9 の `IClipboard` を使う。
 
 **描き方:** 文字の葉（Core）が、選択の範囲（葉の文字の中の始まりと終わり）を持つ。描く段は、その範囲の行ごとの矩形を文字の後ろに塗り、選んだ文字を選択の文字の色で描く。範囲の変更は描画だけの変更（`ChangeKind.Color`）で、レイアウトをやり直さない。Flutter（`rendering/paragraph.dart` 1043〜1054 行目、3625〜3641 行目）も zed（`markdown.rs` 4400〜4415 行目）も、文字を描く部品が自分の選択を、文字より先に塗る。
 

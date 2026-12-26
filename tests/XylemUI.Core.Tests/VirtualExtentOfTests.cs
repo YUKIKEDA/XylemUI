@@ -329,6 +329,43 @@ public sealed class VirtualExtentOfTests(UiThreadFixture ui)
             _ = Assert.Throws<ArgumentOutOfRangeException>(() => given.List.InvalidateExtent(Count));
         });
 
+    /// <summary>
+    /// A list that follows its end stays at it when the last row, or one far above, changes its given length.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The list with FollowEnd, drawn once.
+    ///
+    /// Steps:
+    /// - Read the offset; make the last row 40 longer, tell the list, run a frame, and read it; make the row 100 5 longer, tell the
+    ///   list, run a frame, and read it.
+    ///
+    /// Expected:
+    /// - The offset is each time the last row's end less the viewport's 100, and the list still follows.
+    /// </remarks>
+    /// <param name="signal">Whether the items are in a list signal.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InvalidateExtent_KeepsAListThatFollowsItsEnd_AtTheEnd(bool signal) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(signal, follow: true);
+            float end = PositionOf(Count) - Gap - 100;
+            float first = scene.List.Scroll.OffsetValue.Y;
+
+            scene.Longer[Count - 1] = 40;
+            scene.List.InvalidateExtent(Count - 1);
+            scene.Frame();
+            float grown = scene.List.Scroll.OffsetValue.Y;
+            scene.Longer[100] = 5;
+            scene.List.InvalidateExtent(100);
+            scene.Frame();
+
+            Assert.Equal([end, end + 40, end + 45], new[] { first, grown, scene.List.Scroll.OffsetValue.Y });
+            Assert.True(scene.List.IsFollowing.Get());
+        });
+
     private static float LengthOf(int index) => 10 + ((index * 7) % 23);
 
     // The position of a row's start, or with the count the end of the last row's gap.
@@ -353,12 +390,17 @@ public sealed class VirtualExtentOfTests(UiThreadFixture ui)
         private readonly ListSignal<int, int>? _list;
         private int _next = -1;
 
-        public Scene(bool signal, float content = 5, VirtualOptions? options = null)
+        public Scene(bool signal, float content = 5, VirtualOptions? options = null, bool follow = false)
         {
             NodeHandle root = Tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(Tree, root, new CountingTarget(), _atlas, Scheduler, Color.FromRgb(0x808080));
             int[] items = [.. Enumerable.Range(0, Count)];
-            options ??= new VirtualOptions { CacheExtent = 0, ExtentOf = Extent };
+            options ??= new VirtualOptions
+            {
+                CacheExtent = 0,
+                ExtentOf = Extent,
+                FollowEnd = follow,
+            };
             if (signal)
             {
                 _list = Signal.CreateList<int, int>(items, static item => item);
