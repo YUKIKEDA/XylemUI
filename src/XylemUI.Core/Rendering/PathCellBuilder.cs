@@ -121,6 +121,12 @@ internal sealed class PathCellBuilder
 
     private void Fill(DisplayList list, in PathRecord record, float scale, PathCells cells)
     {
+        ReadOnlySpan<System.Numerics.Vector4> edges = Outline(list, record);
+        cells.Set(edges, record.IsStroke ? FillRule.NonZero : record.FillRule, scale, record.Low, record.High);
+    }
+
+    internal ReadOnlySpan<System.Numerics.Vector4> Outline(DisplayList list, in PathRecord record)
+    {
         BuildCount++;
         PathLines lines = _drawnLines;
         list.GetPath(record, out ReadOnlySpan<PathVerb> verbs, out ReadOnlySpan<Vector2> points);
@@ -146,6 +152,6 @@ internal sealed class PathCellBuilder
             }
         }
 
-        cells.Set(_edges.Items, record.IsStroke ? FillRule.NonZero : record.FillRule, scale, record.Low, record.High);
+        return _edges.Items;
     }
 }

@@ -100,6 +100,114 @@ internal static unsafe class PathCost
         return 0;
     }
 
+    // Scratch: the masks of a scene's paths on the CPU: the time of the outlines and of the masks, and the difference from WARP's cells.
+    public static int Masks(string scene, int frames)
+    {
+        UiThread.Initialize();
+        using var report = new Report("path-mask");
+        report.Text("scene", scene);
+        var shapes = new Shapes(scene);
+        var list = new DisplayList();
+        var mask = new PathMask();
+        List<double> outline = [];
+        List<double> raster = [];
+        List<double> cells = [];
+        byte[] pixels = new byte[1920 * 1200];
+        Vector4[] moved = [];
+        int counted = 0;
+        long bytes = 0;
+        long masks = 0;
+        for (int frame = 0; frame < 30 + frames; frame++)
+        {
+            shapes.Update(frame);
+            list.Reset(1);
+            shapes.Write(list, frame);
+            long made = Stopwatch.GetTimestamp();
+            PathCellBuilder.Shared.BeginFrame();
+            PathCellBuilder.Shared.Prepare(list);
+            double cell = Stopwatch.GetElapsedTime(made).TotalMilliseconds;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            double lines = 0;
+            double filled = 0;
+            counted = 0;
+            masks = 0;
+            foreach (ref readonly PathRecord record in list.Paths)
+            {
+                long start = Stopwatch.GetTimestamp();
+                ReadOnlySpan<Vector4> edges = PathCellBuilder.Shared.Outline(list, record);
+                long outlined = Stopwatch.GetTimestamp();
+                Vector2 low = record.Low + record.Offset;
+                Vector2 high = record.High + record.Offset;
+                int x = (int)MathF.Floor(low.X) - 1;
+                int y = (int)MathF.Floor(low.Y) - 1;
+                int width = (int)MathF.Ceiling(high.X) + 2 - x;
+                int height = (int)MathF.Ceiling(high.Y) + 2 - y;
+                if (moved.Length < edges.Length)
+                {
+                    moved = new Vector4[edges.Length * 2];
+                }
+
+                var move = new Vector4(record.Offset.X - x, record.Offset.Y - y, record.Offset.X - x, record.Offset.Y - y);
+                for (int i = 0; i < edges.Length; i++)
+                {
+                    moved[i] = edges[i] + move;
+                }
+
+                mask.Rasterize(moved.AsSpan(0, edges.Length), record.IsStroke ? FillRule.NonZero : record.FillRule, width, height, pixels, width);
+                filled += Stopwatch.GetElapsedTime(outlined).TotalMilliseconds;
+                lines += Stopwatch.GetElapsedTime(start, outlined).TotalMilliseconds;
+                counted += mask.Counted;
+                masks += width * height;
+            }
+
+            if (frame >= 30)
+            {
+                outline.Add(lines);
+                raster.Add(filled);
+                cells.Add(cell);
+                bytes += GC.GetAllocatedBytesForCurrentThread() - before;
+            }
+        }
+
+        Write(report, "cells_ms", cells);
+        Write(report, "outline_ms", outline);
+        Write(report, "mask_ms", raster);
+        report.Number("paths", (long)list.Paths.Length);
+        report.Number("mask_bytes", masks);
+        report.Number("counted_pixels", (long)counted);
+        report.Number("bytes_per_frame", (double)bytes / frames);
+        using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(1920, 1200, useWarp: true);
+        renderer.Draw(list, Color.FromRgb(0));
+        int most = 0;
+        long over = 0;
+        long compared = 0;
+        ref readonly PathRecord last = ref list.Paths[^1];
+        int left = (int)MathF.Floor((last.Low + last.Offset).X) - 1;
+        int top = (int)MathF.Floor((last.Low + last.Offset).Y) - 1;
+        int wide = (int)MathF.Ceiling((last.High + last.Offset).X) + 2 - left;
+        int tall = (int)MathF.Ceiling((last.High + last.Offset).Y) + 2 - top;
+        int step = Math.Max(1, wide * tall / 40_000);
+        for (int i = 0; i < wide * tall; i += step)
+        {
+            int px = left + (i % wide);
+            int py = top + (i / wide);
+            if (px < 0 || py < 0 || px >= 1920 || py >= 1200)
+            {
+                continue;
+            }
+
+            int difference = Math.Abs(renderer.ReadPixel(px, py).R - pixels[i]);
+            most = Math.Max(most, difference);
+            over += difference > 1 ? 1 : 0;
+            compared++;
+        }
+
+        report.Number("compared", compared);
+        report.Number("most_difference", (long)most);
+        report.Number("pixels_over_1", over);
+        return 0;
+    }
+
     // The first frame draws a rectangle in a clip and no path, so that the shaders of the other commands are there.
     private static void TimeFirstPaths(Report report, D3D11Renderer renderer, DisplayList list)
     {
@@ -238,7 +346,7 @@ internal static unsafe class PathCost
         private const int Links = 500;
         private const int Icons = 200;
 
-        private static readonly Color Ink = Color.FromRgb(0x60A0F0);
+        private static readonly Color Ink = Color.FromRgb(0xFFFFFF);
         private static readonly Color Box = Color.FromRgb(0x806040);
 
         private readonly string _scene;
