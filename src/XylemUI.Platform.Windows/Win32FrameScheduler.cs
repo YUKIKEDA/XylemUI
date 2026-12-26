@@ -223,6 +223,9 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
     /// <summary>Gets or sets a value indicating whether frames start late; the benchmarks turn it off to compare.</summary>
     internal static bool LateStartEnabled { get; set; } = true;
 
+    /// <inheritdoc/>
+    public TimeSpan? RefreshInterval => TimeSpan.FromSeconds((_period > 0 ? _period : _nominalPeriod) / Stopwatch.Frequency);
+
     /// <summary>Gets the refresh period derived from the statistics, in milliseconds; zero before it is derived.</summary>
     internal double DerivedPeriodMilliseconds => _period * 1000.0 / Stopwatch.Frequency;
 
