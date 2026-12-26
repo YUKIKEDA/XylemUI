@@ -16,7 +16,7 @@ public sealed partial class UiaTests
     /// <remarks>
     /// Preconditions:
     /// - A hidden window "UIA date picker" in Japanese, which has the keyboard focus, with a date picker of 2000-01-05 and the text
-    ///   "Start"; a UIA client that notes the events of the window's subtree: the focus, a window opened, the selection's, the
+    ///   "Start"; a UIA client that notes the events of the test's process: the focus, a window opened, the selection's, the
     ///   structure's, and the changes of the name, the selection, the box, and being off the screen.
     ///
     /// Steps:
@@ -54,13 +54,25 @@ public sealed partial class UiaTests
                     AutomationElement root = AutomationElement.FromHandle((nint)hwnd);
                     void Note(object sender, string what)
                     {
+                        // The changes of the focus come from the whole desktop.
                         string name;
                         try
                         {
-                            name = ((AutomationElement)sender).Current.Name;
+                            AutomationElement.AutomationElementInformation element = ((AutomationElement)sender).Current;
+                            if (element.ProcessId != Environment.ProcessId)
+                            {
+                                return;
+                            }
+
+                            name = element.Name;
                         }
                         catch (ElementNotAvailableException)
                         {
+                            if (what == "focus")
+                            {
+                                return;
+                            }
+
                             name = "(gone)";
                         }
 
