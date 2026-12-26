@@ -64,6 +64,14 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
     public Func<T, TValue, string?>? Commit { get; init; }
 
     /// <summary>
+    /// Gets whether a row's cell of a column with <see cref="Commit"/> can be edited (design §13.1, "行ごとに直せるか"; the owner's
+    /// decision on Issue #1822's comment 8088015154), read when its editing would start: a cell it refuses is read-only as a cell of a
+    /// column with no <see cref="Commit"/>, so that F2 and a second press start no editing, a check box's press and Space do not turn it,
+    /// and Tab passes it on its way to the next editable cell. <see langword="null"/>, the default, lets every cell of the column edit.
+    /// </summary>
+    public Func<T, bool>? CanEdit { get; init; }
+
+    /// <summary>
     /// Gets what makes the editor of a cell (the owner's decision on Issue #931's comment 8068584343), which edits the look's value;
     /// <see langword="null"/>, the default, makes the grid's editor of the column's type (design §13.1, "列の型ごとの既定の編集の部品"): a
     /// text field for a <see cref="string"/>; a number box for an <see cref="int"/>, a <see cref="double"/>, or a <see cref="decimal"/>,
@@ -121,6 +129,8 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
         };
 
     bool IDataGridColumn<T, TColumnKey>.IsEditable => Commit is not null;
+
+    bool IDataGridColumn<T, TColumnKey>.Edits(T item) => Commit is not null && (CanEdit?.Invoke(item) ?? true);
 
     bool IDataGridColumn<T, TColumnKey>.Turns => Commit is not null && Format is null && DataGridDefaults.Checks<TValue>();
 
