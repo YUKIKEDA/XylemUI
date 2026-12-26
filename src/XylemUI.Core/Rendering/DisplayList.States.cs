@@ -650,17 +650,15 @@ public sealed partial class DisplayList
 
     // A glyph that ResolveGlyphs placed, in the text's pixels of `state` (or physical pixels, for none), in physical pixels and cut
     // to the state's clips; empty when the clips hide it.
-    private Vector4 GlyphBounds(in GlyphInstance glyph, int state)
+    private Vector4 GlyphBounds(in Vector4 glyph, int state)
     {
-        var bounds = new Vector4(glyph.X, glyph.Y, glyph.X + glyph.Width, glyph.Y + glyph.Height);
         if (state < 0)
         {
-            return bounds;
+            return glyph;
         }
 
         StateRecord record = _scopes!.States[state];
-        bounds = Intersection(Bounds(record.Transform, bounds / record.TextScale), record.Bounds);
-        return bounds;
+        return Intersection(Bounds(record.Transform, glyph / record.TextScale), record.Bounds);
     }
 
     // A clip or a transform pushed and not popped: what its push changed, which Pop restores, and its PushState command and records
