@@ -502,6 +502,59 @@ public sealed partial class AccessibilityTests
     }
 
     /// <summary>
+    /// A field whose runs are in groups, shown again after it was hidden, has its groups in the tree under new ids, also when its text
+    /// became short while it was hidden (design §4.4.1, "A hidden node"; review of PR #1907).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box whose visibility is a signal, holding a field of many lines, 300 px wide, with 300 lines of one run each; the tree made
+    ///   with the consumer that takes each update by AccessKit's rules, and throws where AccessKit ends the process.
+    ///
+    /// Steps:
+    /// - Read the groups' ids. Hide the box; settle; show it; settle; read the field's runs. Hide it; settle; set the text to three
+    ///   lines; show it; settle; read the runs.
+    ///
+    /// Expected:
+    /// - Shown: the groups start at 0, 100, and 200, none under an id it had, and each is found by its id.
+    /// - With three lines: three runs, each found by its id, in the group that is left when one is.
+    /// - The consumer throws at no update, and holds as many nodes as the tree each time.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HideAndShow_AFieldWithGroups_NamesItsGroupsAgain()
+    {
+        Signal<string> text = Signal.Create(string.Join('\n', Enumerable.Range(0, 300).Select(i => $"line {i:D3}")));
+        Signal<Visibility> visibility = Signal.Create(Visibility.Visible);
+        Element field = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box(field = TextField(text, new TextFieldOptions { Multiline = true, MaxLines = 8 }).Width(300)).Visibility(visibility)
+        );
+        _ = app.PumpAndSettle();
+        AccessibilityNodeId[] before = [.. CheckRuns(app, field, "made").Groups.Select(group => group.Id)];
+        AccessibilityConsumer consumer = Assert.IsType<AccessibilityConsumer>(app.AccessibilityTree().Bridge);
+
+        Set(Visibility.Hidden);
+        Set(Visibility.Visible);
+
+        AccessibilityTextRuns shown = CheckRuns(app, field, "shown");
+        Assert.Equal([0, 100, 200], shown.Groups.Select(group => group.TextRunIndex));
+        Assert.Empty(before.Intersect(shown.Groups.Select(group => group.Id)));
+
+        Set(Visibility.Hidden);
+        text.Set("a\nb\nc");
+        Set(Visibility.Visible);
+
+        Assert.Equal(3, CheckRuns(app, field, "shortened").Nodes.Count);
+
+        void Set(Visibility value)
+        {
+            visibility.Set(value);
+            _ = app.PumpAndSettle();
+            Assert.Equal(CountNodes(app.AccessibilityTree().Root!).All, consumer.Count);
+        }
+    }
+
+    /// <summary>
     /// Every update of fields that come, go, and change their text gives AccessKit only nodes it can place, and so does the whole tree.
     /// </summary>
     /// <remarks>

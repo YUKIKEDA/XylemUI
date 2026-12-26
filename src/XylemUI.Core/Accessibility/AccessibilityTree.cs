@@ -2464,11 +2464,16 @@ internal sealed class AccessibilityTree(UiTree tree)
         }
     }
 
-    // Names again the nodes of the runs of a field shown again after it was hidden, as nodes added: what they hold is still the
-    // text's, and the field's update matches the runs to the text as it is now (SyncTextRuns).
+    // Names again the nodes of the runs, and of their groups, of a field shown again after it was hidden, as nodes added: what they hold
+    // is still the text's, and the field's update matches the runs to the text as it is now (SyncTextRuns).
     private void RenewTextRuns(AccessibilityTextRuns runs)
     {
         Renamed(runs.Container);
+        foreach (AccessibilityNode group in runs.Groups)
+        {
+            Renamed(group);
+        }
+
         foreach (AccessibilityNode run in runs.Nodes)
         {
             Renamed(run);
