@@ -100,7 +100,14 @@ internal static partial class TextsMarkerCost
             _core.Connect(_window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer()), Color.FromRgb(0x000000));
             _window.Attach();
             long start = Stopwatch.GetTimestamp();
-            _core.Mount(() => WidgetApps.TextsTree(language, _marked, _other), FluentRoot.Wrap, OsDark, "texts-marker", new Size(Width, Height), Scale);
+            _core.Mount(
+                () => WidgetApps.TextsTree(language, _marked, _other),
+                FluentRoot.Wrap,
+                OsDark,
+                "texts-marker",
+                new Size(Width, Height),
+                Scale
+            );
             _window.RootMounted();
             _core.Frames.RunFrame();
             _ = Renderer.ReadPixel(0, 0);
