@@ -458,5 +458,15 @@
   "recurrenceEveryMonthsText": "{interval, plural, =1 {Every month} other {Every # months}}",
   "@recurrenceEveryMonthsText": {"description": "The sentence of a monthly recurrence rule that names no day (design §13.1, \"予定表の繰り返し\"); English and Japanese only.", "placeholders": {"interval": {"type": "int"}}},
   "recurrenceEveryYearsText": "{interval, plural, =1 {Every year} other {Every # years}}",
-  "@recurrenceEveryYearsText": {"description": "The sentence of a yearly recurrence rule that names no day (design §13.1, \"予定表の繰り返し\"); English and Japanese only.", "placeholders": {"interval": {"type": "int"}}}
+  "@recurrenceEveryYearsText": {"description": "The sentence of a yearly recurrence rule that names no day (design §13.1, \"予定表の繰り返し\"); English and Japanese only.", "placeholders": {"interval": {"type": "int"}}},
+  "infoBarClosedMessage": "InfoBar dismissed",
+  "@infoBarClosedMessage": {"description": "What a screen reader reads when an info bar closes, which the screen does not show (design §4.4.1, \"命令で読ませる口\"); WinUI's InfoBar raises the same notice; English and Japanese only."},
+  "navigationPaneOpenedMessage": "Navigation pane opened",
+  "@navigationPaneOpenedMessage": {"description": "What a screen reader reads when the user opens a navigation view's pane (design §4.4.1, \"命令で読ませる口\"); WinUI's NavigationViewPaneOpenedNotification; English and Japanese only."},
+  "navigationPaneClosedMessage": "Navigation pane closed",
+  "@navigationPaneClosedMessage": {"description": "What a screen reader reads when the user closes a navigation view's pane (design §4.4.1, \"命令で読ませる口\"); WinUI's NavigationViewPaneClosedNotification; English and Japanese only."},
+  "textLimitReachedMessage": "not added because the maximum character count was reached.",
+  "@textLimitReachedMessage": {"description": "What a screen reader reads when a text field drops what was typed over its maximum length (design §4.4.1, \"命令で読ませる口\"), after the character it has read itself: \"k, not added because…\"; WinUI's UIA_TEXT_MAX_CHARACTER_COUNT_REACHED; English and Japanese only."},
+  "columnWidthMessage": "Column {name} width: {width} pixels.",
+  "@columnWidthMessage": {"description": "What a screen reader reads when a key changes the width of a table's column (design §4.4.1, \"命令で読ませる口\"): the header's text and the width; WinUI's TableViewColumnWidthChanged; English and Japanese only.", "placeholders": {"name": {"type": "String"}, "width": {"type": "int", "format": "decimalPattern"}}}
 }

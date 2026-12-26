@@ -252,6 +252,11 @@ public sealed class PrimitiveStringsArbTests
         "recurrenceEveryWeeksText",
         "recurrenceEveryMonthsText",
         "recurrenceEveryYearsText",
+        "infoBarClosedMessage",
+        "navigationPaneOpenedMessage",
+        "navigationPaneClosedMessage",
+        "textLimitReachedMessage",
+        "columnWidthMessage",
     ];
 
     /// <summary>
