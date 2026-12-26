@@ -22,6 +22,7 @@
       CopyToOutputDirectory="PreserveNewest"
     />
     <None Include="..\XylemUI.Text.Tests\Fonts\XylemUITestApp-Bold.ttf" Link="Fonts\XylemUITestApp-Bold.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\XylemUI.Text.Tests\Fonts\XylemUITestEmoji.ttf" Link="Fonts\XylemUITestEmoji.ttf" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\XylemUI.Text.Tests\Fonts\XylemUITestGabriola.ttf" Link="Fonts\XylemUITestGabriola.ttf" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

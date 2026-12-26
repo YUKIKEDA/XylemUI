@@ -254,6 +254,61 @@ public sealed class SystemFontChangeTests(UiThreadFixture ui) : IDisposable
             Assert.True(retired.IsDisposed);
         });
 
+    /// <summary>
+    /// A change while the window's target has lost its GPU device waits for the window until the target is made again: the fonts
+    /// the change retired stay open while no frame can draw, and the first frame after the target is made again lays out the text
+    /// with the new font and closes them (design §4.5, "退いたフォント"; design §5.0.2, "作り直しの時と回数").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of the text "nn", drawn once, whose text resolves to the test font until the change, which retires it, and then
+    ///   to another font.
+    ///
+    /// Steps:
+    /// - The target loses its device. Switch the font and raise the change; read the windows waited for, the frame asked for, and
+    ///   the retired font. Make the target again; run the frame it asks for.
+    ///
+    /// Expected:
+    /// - While the device is lost: one window is waited for, no frame is asked of the scheduler, the list was not built
+    ///   again, and the retired font is open.
+    /// - After the frame: the list was built once more, the leaf was shaped at the new generation, its glyph run is not the one
+    ///   before the change, nothing is waited for, and the retired font is closed.
+    /// </remarks>
+    [Fact]
+    public void Change_WhileTheTargetIsLost_ClosesTheRetiredFontsAfterItIsMadeAgain() =>
+        ui.Invoke(() =>
+        {
+            var retired = TestFont.Open();
+            using var other = new Font(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fonts", "XylemUITestApp-Regular.ttf")));
+            using var fonts = new SwitchingFonts(retired, other);
+            using var scene = new TextScene(fonts);
+            scene.Text.FontChanges.Attach(scene.Window);
+            Element text = default;
+            scene.Mount(() => text = Elements.Text("nn"));
+            int builds = scene.Window.MainBuilds;
+            int generation = scene.Leaf(text).Shaped!.FontGeneration;
+            GlyphInstance[][] before = Runs(scene);
+            int requests = scene.Scheduler.Requests;
+
+            scene.Window.TargetLost();
+            fonts.Switch();
+            (int Waiting, int Asked, int Builds, bool Closed) lost = (
+                scene.Text.FontChanges.Waiting,
+                scene.Scheduler.Requests - requests,
+                scene.Window.MainBuilds - builds,
+                retired.IsDisposed
+            );
+            scene.Window.TargetRecreated();
+            scene.Scheduler.Run();
+
+            Assert.Equal((1, 0, 0, false), lost);
+            Assert.Equal(builds + 1, scene.Window.MainBuilds);
+            Assert.Equal(generation + 1, scene.Leaf(text).Shaped!.FontGeneration);
+            Assert.NotEqual(before[0], Runs(scene)[0]);
+            Assert.Equal(0, scene.Text.FontChanges.Waiting);
+            Assert.True(retired.IsDisposed);
+        });
+
     private static void Redraw(TextScene scene)
     {
         // A frame with nothing marked draws nothing.
