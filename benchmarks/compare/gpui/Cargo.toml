@@ -6,7 +6,9 @@ publish = false
 description = "The comparison scene in GPUI (XylemUI roadmap row M1a)."
 
 [dependencies]
-gpui = "=0.2.2"
+gpui = "=0.3.0"
+# The platforms of GPUI 0.3.0 are crates of their own; `application()` starts the one of the OS (Windows here).
+gpui_platform = "=0.3.0"
 
 [profile.release]
 lto = "thin"
