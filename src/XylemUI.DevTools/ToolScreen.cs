@@ -163,7 +163,7 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
 
         if (found.Count == 0)
         {
-            _found.Set("No part");
+            TellFound("No part", null);
             return;
         }
 
@@ -176,7 +176,7 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
 
         Read();
         Select(at, node);
-        _found.Set(string.Create(CultureInfo.InvariantCulture, $"{next + 1} of {found.Count}"));
+        TellFound(string.Create(CultureInfo.InvariantCulture, $"{next + 1} of {found.Count}"), _selected);
     }
 
     /// <summary>
@@ -219,6 +219,13 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
 
         ReactiveRuntime.Batch(ShowSelected);
         _last = _time.GetTimestamp();
+    }
+
+    // Shown beside the field, which keeps the focus; so a screen reader is told, and which part the tree has selected.
+    private void TellFound(string result, PartRow? part)
+    {
+        _found.Set(result);
+        _core?.Announcer.Announce(part is null ? result : result + ", " + PartValues.LabelOf(part));
     }
 
     private void Closing(WindowPlacement placement) =>
@@ -438,19 +445,8 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
         return Column(
                 Row(
                         Fluent
-                            .SearchField(
-                                _key,
-                                new SearchFieldOptions
-                                {
-                                    Placeholder = "Test ID or text",
-                                    OnSubmit = _ => Post(FindNext),
-                                    FieldMade = static field =>
-                                    {
-                                        AccessibilityInfo own = field.Tree!.PartAccessibilityOf(field.Node) ?? Roles.Edit;
-                                        field.Tree!.SetPartAccessibility(field.Node, own with { Name = "Search" });
-                                    },
-                                }
-                            )
+                            .SearchField(_key, new SearchFieldOptions { Placeholder = "Test ID or text", OnSubmit = _ => Post(FindNext) })
+                            .Accessible(new AccessibilityInfo { Name = "Search" })
                             .FlexGrow(1)
                             .TestId("search"),
                         Elements.Text(() => _found.Get()).Foreground(quiet).TestId("found"),

@@ -1126,11 +1126,12 @@ public sealed class SampleSpeechTests
     ///
     /// Steps:
     /// - Tab to the button and press F12; Tab through the window's parts up to the values; read the first value with NVDA's keys for objects, and the
-    ///   text beside it; press F12.
+    ///   text beside it; go back to the search field, type save, and press Enter; press F12.
     ///
     /// Expected:
     /// - The search field, "Show library parts", the button's row in the tree "Parts", the link to InspectedApp.cs, and the group
     ///   "Values" are read; then the name of the first value, "id", and its text, a number.
+    /// - Enter reads the search's result with the row of the part it found.
     /// - F12 gives the focus back to the button.
     /// </remarks>
     /// <param name="locale">The run's locale.</param>
@@ -1150,6 +1151,14 @@ public sealed class SampleSpeechTests
         int values = keys.Add("tab");
         int name = keys.Add("nvda+shift+down");
         int text = keys.Add("nvda+shift+right");
+        _ = keys.Add("shift+tab", 4);
+        foreach (char letter in "save")
+        {
+            _ = keys.Add(letter.ToString());
+        }
+
+        int found = keys.Add("enter");
+        int foundEnd = keys.Add("wait:2000");
         int closed = keys.Add("f12");
         int closedEnd = keys.Add("wait:1000");
 
@@ -1167,6 +1176,7 @@ public sealed class SampleSpeechTests
             log.Fail($"Step {text} does not read the number of the part.");
         }
 
+        log.AssertSaid(found, foundEnd, "1 of 1, Button \"Save\" #save");
         log.AssertSaid(closed, closedEnd, "Save ボタン", "Save button");
     }
 

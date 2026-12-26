@@ -212,10 +212,12 @@ public sealed class ToolTreeTests
     /// - Two boxes with one test ID, and a button with a node of XylemUI's inside, which gets a test ID here, all in a column.
     ///
     /// Steps:
-    /// - Type the test ID and press Enter three times; search for the inner node's.
+    /// - Type the test ID and press Enter three times; search for the inner node's, and for one that nothing has.
     ///
     /// Expected:
     /// - The first, the second, the first, with their places among two; then the inner node, and the button is on.
+    /// - A search for what nothing has leaves the selection.
+    /// - Each result is announced, with the row of the part it selected.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -243,6 +245,12 @@ public sealed class ToolTreeTests
         Assert.Contains(app.Rows(), row => row.EndsWith("#inner", StringComparison.Ordinal));
         Search(app, "none");
         Assert.Equal((inner, "No part"), (app.Screen.Selected!.Node, Found(app)));
+
+        string label = PartValues.LabelOf(app.Screen.Selected);
+        Assert.Equal(
+            ["1 of 2, Box #same", "2 of 2, Box #same", "1 of 2, Box #same", "1 of 1, " + label, "No part"],
+            app.Window.Announcements.Select(static said => said.Message)
+        );
     }
 
     /// <summary>
