@@ -29,6 +29,7 @@ public sealed class ScrollState : IScrollable
     // of another factor is found from them with no layout (design §7, "Gestures", the box's zoom).
     private Vector2 _layoutMax;
     private Vector2 _extent;
+
     // Whether a position was given since the state has no range (MoveTo), also one it had already.
     private bool _placed;
 
