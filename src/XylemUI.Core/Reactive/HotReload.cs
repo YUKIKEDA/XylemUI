@@ -86,15 +86,19 @@ internal static class HotReload
         // A copy: a root that closes its own window while it is made again changes the list.
         WindowCore[] open = [.. Windows];
         var rebuilt = new List<WindowCore>(open.Length);
+        var saved = new List<HotReloadPlaces.Saved>(open.Length);
         HotReloadKeys.BeginRebuild();
         try
         {
             // Each window in a batch of its own, with its tree as the current one (WindowCore.RebuildRoot).
             foreach (WindowCore window in open)
             {
+                // What is no signal is read at its place before (design §2.13, "フォーカス、キャレット、スクロール").
+                HotReloadPlaces.Saved places = window.SavePlaces();
                 if (window.RebuildRoot())
                 {
                     rebuilt.Add(window);
+                    saved.Add(places);
                 }
             }
 
@@ -103,6 +107,11 @@ internal static class HotReload
             foreach (WindowCore window in rebuilt)
             {
                 window.LayOutRebuiltRoot();
+            }
+
+            for (int i = 0; i < rebuilt.Count; i++)
+            {
+                rebuilt[i].RestorePlaces(saved[i]);
             }
         }
         finally

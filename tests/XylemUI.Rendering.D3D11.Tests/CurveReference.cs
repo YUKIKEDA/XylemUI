@@ -9,6 +9,13 @@ namespace XylemUI.Rendering.D3D11.Tests;
 // shader covers it; flat and square ends measure the distance past them along the line and across it, and take the larger.
 internal static class CurveReference
 {
+    // The cosine and the sine of each angle Ellipse samples. Worked out again for each pixel, they made the tests with ellipses take
+    // most of the Debug run's time (Issue #1994).
+    private static readonly Vector2[] EllipseSamples =
+    [
+        .. Enumerable.Range(0, 4096).Select(static i => new Vector2(MathF.Cos(i * MathF.Tau / 4096), MathF.Sin(i * MathF.Tau / 4096))),
+    ];
+
     public static float Coverage(float distance, float width) =>
         Math.Clamp(0.5f - distance, 0, 1) - (width > 0 ? Math.Clamp(0.5f - distance - width, 0, 1) : 0);
 
@@ -118,18 +125,20 @@ internal static class CurveReference
     {
         Vector2 q = p - center;
         float Distance(float t) => Vector2.Distance(q, new Vector2(radii.X * MathF.Cos(t), radii.Y * MathF.Sin(t)));
-        const int Samples = 4096;
+        ReadOnlySpan<Vector2> samples = EllipseSamples;
         int best = 0;
-        for (int i = 1; i < Samples; i++)
+        float nearest = float.PositiveInfinity;
+        for (int i = 0; i < samples.Length; i++)
         {
-            if (Distance(i * MathF.Tau / Samples) < Distance(best * MathF.Tau / Samples))
+            float sampled = Vector2.Distance(q, radii * samples[i]);
+            if (sampled < nearest)
             {
-                best = i;
+                (best, nearest) = (i, sampled);
             }
         }
 
-        float low = (best - 1) * MathF.Tau / Samples;
-        float high = (best + 1) * MathF.Tau / Samples;
+        float low = (best - 1) * MathF.Tau / samples.Length;
+        float high = (best + 1) * MathF.Tau / samples.Length;
         for (int i = 0; i < 60; i++)
         {
             float a = low + ((high - low) / 3);

@@ -115,6 +115,12 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// </summary>
     public HeadlessLauncher Launcher { get; } = new();
 
+    /// <summary>
+    /// Gets the file dialogs the windows provide at their roots under <see cref="XylemUI.FileDialogs.Current"/>: they record the
+    /// dialogs the app opens, which the test answers (design §6.0.3, "ヘッドレス").
+    /// </summary>
+    public HeadlessFileDialogs FileDialogs { get; } = new();
+
     /// <inheritdoc cref="HeadlessWindow.Ime"/>
     public HeadlessIme Ime => _main.Ime;
 
@@ -384,6 +390,14 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
 
     /// <inheritdoc cref="HeadlessWindow.Tree"/>
     internal UiTree Tree => _main.Tree;
+
+    /// <summary>
+    /// Gets the app's font provider, which a test of a change of the OS's fonts raises the change on: the test provider, unless
+    /// <see cref="HeadlessOptions.Fonts"/> gave another.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The options gave a provider of their own.</exception>
+    internal TestFontProvider Fonts =>
+        _fonts as TestFontProvider ?? throw new InvalidOperationException("The app's fonts are the ones HeadlessOptions.Fonts gave.");
 
     /// <inheritdoc cref="HeadlessWindow.Frames"/>
     internal WindowFrames Frames => _main.Frames;
@@ -810,12 +824,12 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
 
     /// <summary>
     /// Closes the window and frees what the app holds. A report the test did not take (<see cref="TakeExceptions"/>), and a frame
-    /// or a timer that is still due, fail the test (design §12.2, "The check at the end"): a timer left running moves another
-    /// test's clock.
+    /// or a timer that is still due, and a file dialog the test did not answer, fail the test (design §12.2, "The check at the end";
+    /// §6.0.3, "ヘッドレス"): a timer left running moves another test's clock.
     /// </summary>
     /// <returns>A task that has completed.</returns>
     /// <exception cref="AggregateException">Reports were left; what the app held is freed first.</exception>
-    /// <exception cref="InvalidOperationException">A frame or a timer was left; what the app held is freed first.</exception>
+    /// <exception cref="InvalidOperationException">A frame, a timer, or a file dialog was left; what the app held is freed first.</exception>
     [UiThreadOnly]
     public ValueTask DisposeAsync()
     {
@@ -826,6 +840,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
 
         bool frame = AnyFramePending();
         int timers = Time.PendingTimers;
+        int dialogs = FileDialogs.Requests.Count;
         Free();
 
         // What the framework reported in the test, work on the UI thread that no test awaited included: the test sees it here.
@@ -838,6 +853,13 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
                     CultureInfo.InvariantCulture,
                     $"The app ended with {(frame ? "a frame" : "no frame")} and {timers} timers still due; call PumpAndSettle first."
                 )
+            );
+        }
+
+        if (dialogs > 0)
+        {
+            throw new InvalidOperationException(
+                "The app ended with a file dialog open; answer it with HeadlessFileDialogRequest.Choose or Cancel first."
             );
         }
 
