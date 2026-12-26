@@ -56,6 +56,7 @@
 //                              fields, and wm_resizes, wm_sizes, dropped_nested_resizes, and the series wm_size_to_present_ms,
 //                              set_window_pos_ms, to_wm_size_ms, wm_size_to_draw_ms, resize_draw_ms, resize_present_ms
 //   frames-heavy N [frames]    the same with N full-window translucent rectangles (Present under GPU load, row R2)
+//   gpu-fence [rounds] [copies] how the UI thread learns that the GPU finished: fence, event, EnqueueSetEvent (row R2, no window)
 //   event-latency [samples] [--presentmon <exe>]   a posted message to the present call and to the display (the stand-in for input latency)
 //   resize-text [passes]       relayout of 10,101 text leaves after a window resize, cache hits and misses
 //   resize-long-text [lines] [passes]  no window: one text of N lines (10,000 by default) broken again at a new width at each pass
@@ -593,6 +594,7 @@ return SceneErrors.Finish(
         "transitions" => TransitionCost.Run(),
         "show-motion" => ShowMotionCost.Run(),
         "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
+        "gpu-fence" => GpuFenceCost.Run(Number(1, 50), Number(2, 64)),
         "event-latency" => EventLatency.Run(Number(1, 100), External.Option(args, "--presentmon")),
         "resize-text" => CoreCosts.ResizeText(Number(1, 51)),
         "resize-long-text" => CoreCosts.ResizeLongText(Number(1, 10_000), Number(2, 51)),
