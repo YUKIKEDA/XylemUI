@@ -674,10 +674,16 @@ internal static partial class LayoutEngine
             // A virtualized list's box, with its rows or none made yet (design §3.4).
             size = ComputeVirtual(tree, handle, in style, list.Props, firstChild, in input, commit);
         }
-        else if (firstChild.IsNone || text is not null)
+        else if (firstChild.IsNone || text is not null || (measure is not null && !HasInFlowChild(tree, firstChild)))
         {
-            // A text node's children are its inline objects, which its lines place (design §4.8).
+            // A text node's children are its inline objects, which its lines place (design §4.8). A measured node whose children
+            // are all out of the flow is a leaf of its measured size, its children placed over its box: an image's loading part
+            // while it is decoded again after a loss of the GPU device (design §5.0.2, "画像").
             size = ComputeLeaf(tree, handle, in style, measure, text, in input, commit, wantsBaseline, out baseline);
+            if (commit && text is null && !firstChild.IsNone)
+            {
+                LayOutLeafOutOfFlowChildren(tree, firstChild, in style, size, input.ParentSize.Width);
+            }
         }
         else if (style.Algorithm is LayoutAlgorithm.Flex flex)
         {
