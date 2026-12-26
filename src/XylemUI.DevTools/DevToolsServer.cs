@@ -143,17 +143,25 @@ internal sealed class DevToolsServer : IDisposable
                     connected = false;
                 }
 
-                if (connected)
+                // The next instance first: the end of this connection may close its own at once, and with no instance open the pipe is
+                // gone. Elsewhere than on Windows that cuts off the programs that wait in its queue.
+                NamedPipeServerStream taken = pipe;
+                try
                 {
-                    _ = serving.RemoveAll(static connection => connection.IsCompleted);
-                    serving.Add(ServeAsync(pipe));
+                    pipe = Open();
                 }
-                else
+                finally
                 {
-                    await pipe.DisposeAsync();
+                    if (connected)
+                    {
+                        _ = serving.RemoveAll(static connection => connection.IsCompleted);
+                        serving.Add(ServeAsync(taken));
+                    }
+                    else
+                    {
+                        await taken.DisposeAsync();
+                    }
                 }
-
-                pipe = Open();
             }
         }
         catch (OperationCanceledException)
