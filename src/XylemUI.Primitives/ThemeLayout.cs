@@ -99,18 +99,23 @@ internal static class ThemeLayout
     }
 
     /// <summary>
-    /// Makes an element a column whose height may go below its content's, so that a box that scrolls inside shrinks to the room.
+    /// Makes an element a column whose height may go below its content's, so that a box that scrolls inside shrinks to the room. The
+    /// gaps between its children stay (Issue #2109).
     /// </summary>
     /// <param name="element">The element to lay out.</param>
     /// <returns>The same element.</returns>
     public static Element ShrinkingColumn(Element element)
     {
         UiTree tree = element.Tree!;
+        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        LayoutAlgorithm.Flex column = LayoutAlgorithm.Flex.Column;
         tree.SetStyle(
             element.Node,
-            tree.Nodes.GetRef(element.Node).Layout.Style with
+            style with
             {
-                Algorithm = LayoutAlgorithm.Flex.Column,
+                Algorithm = style.Algorithm is LayoutAlgorithm.Flex { Props: var props }
+                    ? new LayoutAlgorithm.Flex(column.Props with { RowGap = props.RowGap, ColumnGap = props.ColumnGap })
+                    : column,
                 MinHeight = Length.Px(0),
             }
         );
