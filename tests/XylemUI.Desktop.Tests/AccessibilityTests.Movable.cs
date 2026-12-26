@@ -110,4 +110,59 @@ public sealed partial class AccessibilityTests
             Assert.Equal(ids, (tree.Find(panel.Node)!.Id, tree.Find(run.Node)!.Id));
         }
     }
+
+    /// <summary>
+    /// A node in a content that another node owns follows what happens around the content's new place, and a move keeps its id.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A group "owner", and two groups "left" and "right" with a Show in each. The content is a button "run" that the owner owns, in a
+    ///   column, placed in the left group; the tree made.
+    ///
+    /// Steps:
+    /// - Move it to the right group. Hide the right group, and show it again. After each, settle, and compare the tree with one
+    ///   made from scratch.
+    ///
+    /// Expected:
+    /// - The button is under the owner with the id it had after the move, in no place while the group is hidden, then under the
+    ///   owner. The trees are the same.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task MovableContent_WithANodeOwned_FollowsItsNewPlace()
+    {
+        var left = Signal.Create(true);
+        var right = Signal.Create(false);
+        var visible = Signal.Create(Visibility.Visible);
+        Element run = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Element owner = Named("owner", SemanticsRole.Group);
+            var content = MovableContent.Create(() => Column(run = Named("run", SemanticsRole.Button).AccessibleOwner(Signal.Create(owner))));
+            Element Group(string name, Signal<bool> shown) =>
+                Column(Show(shown, () => Column(content.Place()))).Accessible(new AccessibilityInfo { Role = SemanticsRole.Group, Name = name });
+            return Column(owner, Group("left", left), Group("right", right).Visibility(visible));
+        });
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        AccessibilityNodeId id = tree.Find(run.Node)!.Id;
+        Assert.Equal("owner", tree.Find(run.Node)!.Parent!.Name);
+
+        right.Set(true);
+        left.Set(false);
+        Check("owner");
+        Assert.Equal(id, tree.Find(run.Node)!.Id);
+        visible.Set(Visibility.Hidden);
+        Check(null);
+        visible.Set(Visibility.Visible);
+        Check("owner");
+
+        void Check(string? parent)
+        {
+            _ = app.PumpAndSettle();
+            AssertEachNodeOnce(tree);
+            AssertSameAsATreeMadeFromScratch(app);
+            Assert.Equal(parent, tree.Find(run.Node)?.Parent?.Name);
+        }
+    }
 }

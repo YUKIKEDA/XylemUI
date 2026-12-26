@@ -169,6 +169,40 @@ public sealed partial class TableTests
     }
 
     /// <summary>
+    /// A table whose header has the focus stays where it was scrolled when its window is active again (design §7, "The window's
+    /// activation"); only entering the header scrolls its column into view.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 20 columns of 100 in a table 400 wide; the header of column 0 has the focus.
+    ///
+    /// Steps:
+    /// - Scroll to 50 across, which cuts the header and leaves it made; make the window not active, then active; read the focus and
+    ///   the position across.
+    ///
+    /// Expected:
+    /// - The header of column 0, and 50.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task WindowReturn_WithTheFocusInTheHeader_KeepsTheScroll()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        _ = scene.App.Focus(scene.Before);
+        _ = scene.App.PumpAndSettle();
+        scene.Press(Key.Tab);
+        scene.Scroll.ScrollTo(new Vector2(50, 0));
+        _ = scene.App.PumpAndSettle();
+
+        scene.App.SetActive(false);
+        scene.App.SetActive(true);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("header 0", scene.Focused());
+        Assert.Equal(50, scene.Scroll.Offset.Get().X);
+    }
+
+    /// <summary>
     /// In the header, the arrows across, Home, and End move among the headers and scroll their column into view, the headers of
     /// columns the range did not hold included, in the same key.
     /// </summary>
