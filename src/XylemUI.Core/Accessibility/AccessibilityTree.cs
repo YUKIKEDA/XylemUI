@@ -2615,7 +2615,7 @@ internal sealed class AccessibilityTree(UiWindow window)
     internal string TextOf(NodeHandle node)
     {
         var text = new StringBuilder();
-        if (!AppendTargetText(text, node, out _) && !node.IsNone && tree.Nodes.IsAlive(node))
+        if (!AppendTargetText(text, node, out _) && !node.IsNone && _tree.Nodes.IsAlive(node))
         {
             AppendGivenNames(text, node);
         }
@@ -2626,14 +2626,14 @@ internal sealed class AccessibilityTree(UiWindow window)
     // The names the app and the parts gave to the nodes of the tree under a node, in preorder; a named node's own are left out.
     private void AppendGivenNames(StringBuilder text, NodeHandle handle)
     {
-        for (NodeHandle child = tree.Nodes.GetRef(handle).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        for (NodeHandle child = _tree.Nodes.GetRef(handle).FirstChild; !child.IsNone; child = _tree.Nodes.GetRef(child).NextSibling)
         {
-            if (tree.Nodes.GetRef(child).HidesSubtree || IsExcluded(child))
+            if (_tree.Nodes.GetRef(child).HidesSubtree || IsExcluded(child))
             {
                 continue;
             }
 
-            if (RoleOf(child, folding: true) != SemanticsRole.None && tree.AccessibilityInfoOf(child)?.Name is { Length: > 0 } name)
+            if (RoleOf(child, folding: true) != SemanticsRole.None && _tree.AccessibilityInfoOf(child)?.Name is { Length: > 0 } name)
             {
                 Append(text, name);
                 continue;
