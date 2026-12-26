@@ -361,35 +361,45 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A hidden opaque window that moved for a native view, and a list that draws the view.
+    /// - An opaque window that shows and moved for a native view, and a list that draws the view. The window shows because the
+    ///   compositor may take no frame of a hidden one, and a present that waits for it then does not return (Issue #1809).
     ///
     /// Steps:
-    /// - Render the list 10 times, then 20 times more while the thread's allocations are counted.
+    /// - Render the list 10 times, then 20 times more while the thread's allocations are counted. After each frame, wait up to 5 s
+    ///   until the compositor took it.
     ///
     /// Expected:
-    /// - No byte is allocated in the 20 frames.
+    /// - Each frame was taken. No byte is allocated in the 20 frames.
     /// </remarks>
     [Fact]
     public void FramesWithANativeView_AllocateNothing() =>
         ui.Invoke(() =>
         {
-            using var window = new Win32Window("allocations", 200, 100);
-            using var renderer = D3D11Renderer.Create(window.Handle, 200, 100, useWarp: true);
+            using var shown = new ShownWindow(200, 100);
             using var view = new ColorView(red: true);
             var list = new DisplayList();
             list.NativeView(view, 20, 20, 40, 40);
-            for (int i = 0; i < 10; i++)
+            shown.Renderer.Render(list, Clear);
+
+            // The new swap chain's object starts signaled once, before any frame.
+            Assert.True(shown.WaitUntilTaken());
+            Assert.True(shown.WaitUntilTaken());
+            for (int i = 0; i < 9; i++)
             {
-                renderer.Render(list, Clear);
+                shown.Renderer.Render(list, Clear);
+                Assert.True(shown.WaitUntilTaken());
             }
 
+            int taken = 0;
             long start = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 20; i++)
+            for (int i = 0; i < 20 && taken == i; i++)
             {
-                renderer.Render(list, Clear);
+                shown.Renderer.Render(list, Clear);
+                taken += shown.WaitUntilTaken() ? 1 : 0;
             }
 
-            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - start);
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+            Assert.Equal((20, 0L), (taken, allocated));
         });
 
     /// <summary>
@@ -472,6 +482,9 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
             Assert.Equal((width, height), _window.ClientSize);
             (_width, _height) = (width, height);
         }
+
+        // Whether the compositor took a frame of the swap chain within 5 s: one signal of the swap chain's object.
+        public bool WaitUntilTaken() => WaitForSingleObject((HANDLE)Renderer.FrameLatencyWaitableObject, 5_000) == WAIT.WAIT_OBJECT_0;
 
         // Whether the window comes to show these colors (0x00BBGGRR) within 60 compositions.
         public bool WaitFor(params ReadOnlySpan<(int X, int Y, uint Color)> expected)
