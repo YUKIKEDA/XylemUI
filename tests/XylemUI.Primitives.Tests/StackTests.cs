@@ -279,7 +279,7 @@ public sealed class StackTests
     ///   "a"'s panel is inert and left out of the accessibility tree. Settle; read the same.
     ///
     /// Expected:
-    /// - 40 × 20; "b" at the stack's top left across its width (40 × 60), out of the layout; "a" inert and left out. 80 × 60; "b" in the layout; "a" neither.
+    /// - 40 × 20; "b" over the stack (40 × 20), out of the layout; "a" inert and left out. 80 × 60; "b" in the layout; "a" neither.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -305,8 +305,72 @@ public sealed class StackTests
         _ = scene.App.PumpAndSettle();
         var after = (scene.Size(), tree.Nodes.GetRef(b).Layout.Style.Position, tree.Nodes.GetRef(a).IsInert, tree.IsAccessibilityExcluded(a));
 
-        Assert.Equal((new Size(40, 20), new Rect(0, 0, 40, 60), Position.Absolute, true, true), during);
+        Assert.Equal((new Size(40, 20), new Rect(0, 0, 40, 20), Position.Absolute, true, true), during);
         Assert.Equal((new Size(80, 60), Position.Relative, false, false), after);
+    }
+
+    /// <summary>
+    /// The child shown fills the stack's height where the stack has one, so that a list in it scrolls; a child that waits is as tall;
+    /// where the stack has no height, it is as tall as the child (design §13.1, "Stack"; the owner's decision in Issue #2003).
+    /// </summary>
+    /// <param name="height">The height of the column the stack fills; 0 for none.</param>
+    /// <param name="expected">The height of the list shown, and that of the one waiting.</param>
+    /// <param name="scrolls">How far the list scrolls.</param>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of 100 wide, 300 high or as tall as its content, with a stack that grows in it. Two children, each a list of 100
+    ///   rows of 20 with no size of its own; a fade of 100 ms.
+    ///
+    /// Steps:
+    /// - Read the first list's size and how far it scrolls. Select the second; 3 frames of 1/60 s; read the waiting list's size.
+    ///   Settle; read the second list's size.
+    ///
+    /// Expected:
+    /// - 100 x 300 at each step, scrolling 1,700, in the column of 300. 100 x 2,000, scrolling 0, in the other.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(300, 300, 1_700)]
+    [InlineData(0, 2_000, 0)]
+    public async Task Child_FillsTheStacksHeight_WhereItHasOne(float height, float expected, float scrolls)
+    {
+        Signal<string> selected = Signal.Create("a");
+        var lists = new Dictionary<string, Element>();
+        IReadOnlySignal<IReadOnlyList<int>> rows = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 100)]);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Element column = Column(
+                    Stack(
+                            Signal.Create<IReadOnlyList<string>>(["a", "b"]),
+                            static s => s,
+                            selected,
+                            item =>
+                                lists[item.Get()] = ListBox(
+                                    rows,
+                                    static i => i,
+                                    new SelectionModel<int>(SelectionMode.Single),
+                                    static _ => Box().Height(20)
+                                ),
+                            new StackOptions { Motion = ShowMotion.Fade(TimeSpan.FromMilliseconds(100), Curve.Linear) }
+                        )
+                        .FlexGrow(1)
+                        .MinHeight(0)
+                )
+                .Width(100);
+            return Row(height > 0 ? column.Height(height) : column).AlignItems(AlignItems.Start);
+        });
+        _ = app.PumpAndSettle();
+        Size SizeOf(string key) => app.Tree.GetRect(lists[key].Node) is var rect ? new Size(rect.Width, rect.Height) : default;
+        (Size first, float max) = (SizeOf("a"), app.Tree.ScrollStateOf(lists["a"].Node)!.MaxOffset.Get().Y);
+
+        selected.Set("b");
+        app.Pump(TimeSpan.FromSeconds(3.0 / 60));
+        app.Pump(TimeSpan.FromSeconds(1.0 / 60));
+        Size waiting = SizeOf("b");
+        _ = app.PumpAndSettle();
+
+        var full = new Size(100, expected);
+        Assert.Equal((full, scrolls, full, full), (first, max, waiting, SizeOf("b")));
     }
 
     /// <summary>
