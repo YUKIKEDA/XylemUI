@@ -554,7 +554,7 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
 - **費用:** 木がある間だけで、文字が変わった時だけ節を 1 つ直す（変わった節のある受け渡し 1 回で約 25 µs、上の「イベント」）
 - **比べたもの（GPUI は読んでいない）:** Flutter は `liveRegion` を bool で持つ（3.47.8 の `packages/flutter/lib/src/semantics/semantics.dart` 1960 行目）。Avalonia の `AutomationLiveSetting` は Off・Polite・Assertive の 3 つである（12.1.4 の `src/Avalonia.Controls/Automation/AutomationLiveSetting.cs` 6〜26 行目）。XylemUI は、役の既定と親から継ぐことを残すために `Inherit` を足す
 
-**命令で読ませる口（行 AX5、Issue #1768。問い 1・2・4・5 と、その後に聞いた呼び方・続けて出た知らせ・場面・ほかの OS・閉じた窓は 2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7994726410)。オーナーが決めたのは各項目の「決定」の文だけで、「提案」と書いた所は作者の案である）:** 画面に出ない知らせ（「コピーしました」、閉じた InfoBar など）を、読み上げソフトにその場で読ませる。画面に出る文字は、今のとおりライブリージョンで読ませる。
+**命令で読ませる口（行 AX5、Issue #1768。問い 1・2・4・5 と、その後に聞いた呼び方・続けて出た知らせ・場面・閉じた窓は 2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7994726410)。オーナーが決めたのは各項目の「決定」の文だけで、「提案」と書いた所は作者の案である）:** 画面に出ない知らせ（「コピーしました」、閉じた InfoBar など）を、読み上げソフトにその場で読ませる。画面に出る文字は、今のとおりライブリージョンで読ませる。
 
 - **呼ぶ相手（問い 1）:** 決定: 窓ごとに呼ぶ。Flutter は、窓を渡さない `SemanticsService.announce` を「複数の窓と両立しない」として非推奨にし、窓を渡す `sendAnnouncement(FlutterView view, …)` に替えた（flutter/flutter 3.47.8 の `packages/flutter/lib/src/semantics/semantics_service.dart` 51〜56・81〜95 行目）。ARIA の `ariaNotify` も、要素と document に付く（w3c/aria main の `index.html` 16827 行目からの `ARIANotifyMixin`。w3c/aria PR #2577 で 2026-02-11 に入った）。
 - **重さ（問い 2）:** 決定: 普通と重要の 2 つ。ARIA の `priority`（"normal"・"high"）と同じである。決定: 普通の知らせが続けて出た時は、順に全部読ませる（UIA の All。2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997127720)）。OS への写し方は Core-AAM（w3c/aria main の `core-aam/index.html` 13207 行目から）に合わせ、重要の写し方と、下の Kind は、問いで聞いた普通の写し方と同じく Core-AAM に従った結果である。
@@ -589,7 +589,7 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
   - なぜ鍵か: 主な使い方は、保存やコピーが終わった時の知らせで、`await` の後に呼ぶ。ハンドラは登録した Scope の中で動く（`src/XylemUI.Core/Input/WindowInput.cs` 1321 行目、`ActionDispatch.cs` 353 行目の `Scope.TryEnter`）が、`await` の後の継続には今の Scope が無い（§2.3「`await` の後」）。今の Scope から窓を探す static の口は、`await` の後で投げる。
   - 比べた形: Flutter は、呼ぶ側が窓（`FlutterView`）を渡す（`semantics_service.dart` 81〜95 行目の `sendAnnouncement`）。WinUI と WPF は、部品の automation peer で出す（WPF の `AutomationPeer.cs` 368〜384 行目の `RaiseNotificationEvent`）。Avalonia 12.1.4 と GPUI には命令で読ませる口が無い（下の「ほかのフレームワーク」）。
   - 採らなかった形: static の `Announcer.Announce` が今の Scope から窓を見つける形は、`await` の後で投げる（却下の記録「命令で読ませる口」）。
-- **ほかの OS（2026-12-23 にオーナーが推奨の案「同じ行で入れる」を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997129361)）:** 決定: macOS と AT-SPI も、この行で命令から出す。AccessKit の macOS の adapter には `NSAccessibilityAnnouncementRequestedNotification` を出す事象が（accesskit の `adapters/macos/src/event.rs` 28〜99 行目）、AT-SPI には `Announcement(String, Politeness)` が（`adapters/atspi-common/src/events.rs` 48 行目）もうある。どちらもライブリージョンの節が足された時に作るので、Windows の今の形と同じ節で足りる見込みである（3 つ目の PR で確かめる）。
+- **ほかの OS（2026-12-26 にオーナーが推奨の案「各 OS の土台の行へ移す」を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8091832020)。2026-12-23 の「同じ行で入れる」を置き換える）:** 決定: macOS の分は行 P06、Linux（AT-SPI）の分は行 P04 で、命令から出す。行 AX5 は Windows の分で終わる。その 2 つの OS で窓を出す土台がまだ無く、今は作れないためである。AccessKit の macOS の adapter には `NSAccessibilityAnnouncementRequestedNotification` を出す事象が（accesskit の `adapters/macos/src/event.rs` 28〜99 行目）、AT-SPI には `Announcement(String, Politeness)` が（`adapters/atspi-common/src/events.rs` 48 行目）もうある。どちらもライブリージョンの節が足された時に作るので、Windows の今の形と同じ節で足りる見込みである（それぞれの行で確かめる）。
 - **InfoBar の二重の読み（提案。12-24 の窓の時間に NVDA と Narrator で確かめてから決める）:** InfoBar を開いた時に通知を出すので、InfoBar の節の Live は Off にし、役（Alert・Status）が継がせるライブの読みで二重に読まれないようにする。中のボタンも Off を継ぐので、通知の文に、題と本文に続けて操作の名前を入れる（操作も読ませることは決定、[Issue #1935](https://github.com/YUKIKEDA/XylemUI/issues/1935#issuecomment-8069837913)）。「閉じる」は入れない。二重に読まれないことは、窓の時間に NVDA と Narrator で確かめる。
 - **Windows での届け方（問い 3。2026-12-26 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8089185882)）:** 決定: 今は、知らせごとに見えないライブの節を 1 つ足して読ませる。AccessKit に通知の口が入ったら、UIA の通知のイベントに替える。アプリの口は、替えても同じである。
   - 測ったこと（CI の windows-latest、NVDA 2026.3.2、枝 `spike/1768-announce` の run 51920289091 と 51923265736、各 2 ジョブ）:
@@ -623,7 +623,7 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
   - 前面に無い窓: 前面でない窓から呼んでも出る試験（ヘッドレス）。
   - 順と繰り返し: 1 件ずつ別の更新で渡し、しばらくして木から外れる試験。NVDA の試験で、同じ文の 2 回が 2 回とも読まれ、続けて出した 2 件が出した順に読まれること。
   - 部品: 表の各場面が、その Kind・Processing・文字で 1 回だけ出す試験と、ライブリージョンのままの部品が通知を出さない試験。Windows では、CI で UIA の client（`AddNotificationEventHandler`）が、表の場面の通知を受ける試験。NVDA の試験（行 Q27 の形）で、InfoBar の開閉と TeachingTip の知らせが読まれ、二重に読まれないこと。
-  - macOS と AT-SPI: AccessKit の adapter が announcement の事象を出す試験。
+  - macOS（行 P06）と AT-SPI（行 P04）: AccessKit の adapter が announcement の事象を出す試験。
 
 **深さ・位置・数:** `Level`・`PositionInSet`・`SizeOfSet` は 1 から数える整数で、0 は「無し」、負は `ArgumentOutOfRangeException` にする。検査は init アクセサーで行い、`with` の式でも効く。UIA と ARIA は 1 から数え、Avalonia の `PositionInSet`・`SizeOfSet` も `int` である（`AutomationProperties.cs` 266・282 行目）。
 
