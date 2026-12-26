@@ -428,11 +428,15 @@ internal sealed partial class WindowFrames
 
         // A frame the target could not hold (a GPU buffer over its limit) is not presented: the window keeps its last picture, and
         // its animated images ask for no next frame, which would be dropped too (design §5.0.2, "インスタンスのバッファの上限").
+        // Only a frame that is shown is counted, so that the frame clock goes to its timer after one that other windows hid
+        // (design §2.11, "Present が返す状態"); a loss went to the recovery inside the target.
         if (!_target.DroppedLastDraw)
         {
-            _target.Present();
-            _scheduler.FramePresented();
-            PresentCount++;
+            if (_target.Present() == PresentResult.Shown)
+            {
+                _scheduler.FramePresented();
+                PresentCount++;
+            }
 
             // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").
             _tree.CachedImages.FrameEnded();

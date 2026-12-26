@@ -272,7 +272,7 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
             Draws++;
         }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     // Keeps the frame asked for until the test runs it.

@@ -596,11 +596,16 @@ internal sealed class TreeScene : IDisposable
         public void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
             inner.CaptureInto(list, image, clearColor, atlas, images);
 
-        public void Present()
+        public bool LastFrameDone => inner.LastFrameDone;
+
+        public nint LastFrameDoneEvent => inner.LastFrameDoneEvent;
+
+        public PresentResult Present()
         {
-            inner.Present();
+            PresentResult result = inner.Present();
             PresentEnd = Stopwatch.GetTimestamp();
             Presents++;
+            return result;
         }
     }
 }

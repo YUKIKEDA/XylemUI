@@ -77,5 +77,5 @@ internal interface IRenderTarget
     /// <summary>
     /// Shows the back buffer.
     /// </summary>
-    void Present();
+    PresentResult Present();
 }

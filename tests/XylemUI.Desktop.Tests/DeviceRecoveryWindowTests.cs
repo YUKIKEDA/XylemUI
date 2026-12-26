@@ -173,11 +173,15 @@ public sealed class DeviceRecoveryWindowTests(UiThreadFixture ui)
         public void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
             inner.CaptureInto(list, image, clearColor, atlas, images);
 
-        public void Present()
+        public bool LastFrameDone => inner.LastFrameDone;
+
+        public nint LastFrameDoneEvent => inner.LastFrameDoneEvent;
+
+        public PresentResult Present()
         {
             D3D11Renderer target = renderer();
             Last = target.IsLost ? null : target.CaptureFrame();
-            inner.Present();
+            return inner.Present();
         }
     }
 }

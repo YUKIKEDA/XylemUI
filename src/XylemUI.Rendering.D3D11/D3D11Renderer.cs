@@ -1471,28 +1471,39 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     /// <exception cref="GpuDeviceLostException">The device was lost.</exception>
     [UiThreadOnly]
-    public void Present()
+    public void Present() => _ = PresentAndTell();
+
+    /// <inheritdoc/>
+    PresentResult IRenderTarget.Present() => PresentAndTell();
+
+    // The present, and what it did (design §2.11, "Present が返す状態"): a loss goes to the shared device as before, and the frame
+    // is not counted.
+    private PresentResult PresentAndTell()
     {
         UiThread.VerifyAccess();
+        if (_lost)
+        {
+            return PresentResult.Lost;
+        }
 
-        // An offscreen renderer's frame is in its texture already; nothing shows it. A lost renderer has no swap chain either, and a
-        // dropped draw shows nothing new.
+        // An offscreen renderer's frame is in its texture already; nothing shows it. A dropped draw shows nothing new.
         if (_swapChain is null || _dropped)
         {
-            return;
+            return PresentResult.Shown;
         }
 
         try
         {
-            PresentFrame();
+            return PresentFrame() == DXGI.DXGI_STATUS_OCCLUDED ? PresentResult.Occluded : PresentResult.Shown;
         }
         catch (GpuDeviceLostException lost) when (_shared is not null)
         {
             _shared.DeviceLost(lost);
+            return PresentResult.Lost;
         }
     }
 
-    private void PresentFrame()
+    private HRESULT PresentFrame()
     {
         // The time of the call, only while frames are measured (the frame path makes no call for the measurement otherwise).
         LARGE_INTEGER called = default;
@@ -1512,6 +1523,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 _presents[count % (uint)_presents.Length] = (count, called.QuadPart);
             }
         }
+
+        return result;
     }
 
     /// <summary>

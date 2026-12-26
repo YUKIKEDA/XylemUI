@@ -49,7 +49,11 @@ internal static class FrameDoubles
             images.TakeUploads();
         }
 
-        public void Present() => Presents++;
+        public PresentResult Present()
+        {
+            Presents++;
+            return PresentResult.Shown;
+        }
     }
 
     // Holds the one callback a frame scheduler holds, and runs it when asked.
