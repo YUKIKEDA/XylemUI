@@ -296,7 +296,7 @@ internal sealed partial class ShapingResult
             float withSpaces = 0;
             if (cut < Length)
             {
-                (kept, withSpaces) = LayJoinedPart(cut, Length, shaper, glyphs, layout);
+                (kept, withSpaces) = LayJoinedPart(cut, Length, shaper, glyphs, layout, ellipsis.Advance);
             }
 
             if (kept + ellipsis.Advance <= width + (2 * Tolerance) || cut >= end)
@@ -353,7 +353,7 @@ internal sealed partial class ShapingResult
             float withSpaces = 0;
             if (back < Length)
             {
-                (after, withSpaces) = LayJoinedPart(back, Length, shaper, glyphs, layout);
+                (after, withSpaces) = LayJoinedPart(back, Length, shaper, glyphs, layout, before + ellipsis.Advance);
             }
 
             float lineWidth = before + ellipsis.Advance + after;
@@ -376,12 +376,22 @@ internal sealed partial class ShapingResult
     }
 
     // A part of the joined line laid out, its hard line breaks given a space's advance for the first of each run of them and none
-    // for the rest; their glyphs become the space, which draws nothing (design §4.13, "How it is drawn"). Returns its width without
-    // the spaces at its end and with them.
-    private (float Width, float WithSpaces) LayJoinedPart(int start, int end, TextShaper shaper, TrimGlyphs glyphs, LineLayoutResult layout)
+    // for the rest; their glyphs become the space, which draws nothing (design §4.13, "How it is drawn"). Its tabs go to the stops
+    // of the line it is in, `origin` past the line's start (design §4.12, "Tab stops"). Returns its width without the spaces at its
+    // end and with them.
+    private (float Width, float WithSpaces) LayJoinedPart(
+        int start,
+        int end,
+        TextShaper shaper,
+        TrimGlyphs glyphs,
+        LineLayoutResult layout,
+        float origin = 0
+    )
     {
         int first = layout.NextGlyph;
+        _lineOrigin = origin;
         (float width, float withSpaces) = LayLine(new LineSpan(start, end, false, false, false), shaper, layout);
+        _lineOrigin = 0;
         if (_breakCount == 0 || !HasHardBreak(start, end))
         {
             return (width, withSpaces);
