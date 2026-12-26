@@ -77,5 +77,9 @@ internal interface IRenderTarget
     /// <summary>
     /// Shows the back buffer.
     /// </summary>
+    /// <returns>
+    /// What the present did (design §2.11, "Present が返す状態"): <see cref="PresentResult.Lost"/> after the target gave a loss to the
+    /// recovery; a target that shows nothing, as the tests' doubles and an offscreen one, returns <see cref="PresentResult.Shown"/>.
+    /// </returns>
     PresentResult Present();
 }
