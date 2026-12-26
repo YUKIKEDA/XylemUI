@@ -415,10 +415,29 @@ public sealed unsafe partial class Win32Window : IDisposable
     public void Dispose()
     {
         UiThread.VerifyAccess();
-        if (IsAlive)
+        if (IsAlive && !DeferDestroy())
         {
             _ = DestroyWindow(_hwnd);
         }
+    }
+
+    /// <summary>
+    /// Gets or sets what keeps the window from being destroyed while it owns an open file dialog: it returns
+    /// <see langword="true"/> when one is open, and then destroys the window with <see cref="Dispose"/> once the dialog has closed
+    /// (design §6.0.3, "持ち主の窓が閉じる時").
+    /// </summary>
+    internal Func<bool>? DestroyDeferral { get; set; }
+
+    // Hides the window instead of destroying it while a dialog it owns is open.
+    private bool DeferDestroy()
+    {
+        if (DestroyDeferral?.Invoke() != true)
+        {
+            return false;
+        }
+
+        _ = ShowWindow(_hwnd, SW.SW_HIDE);
+        return true;
     }
 
     // A command of the system menu, posted: a click's handler runs inside the input's dispatch, where ShowWindow would run the
@@ -564,7 +583,7 @@ public sealed unsafe partial class Win32Window : IDisposable
     // WM_CLOSE for a window with an owner that decides. One that has none left by now closes as a plain window does.
     private void AskToClose()
     {
-        if (IsAlive && CloseRequested?.Invoke() != true)
+        if (IsAlive && CloseRequested?.Invoke() != true && !DeferDestroy())
         {
             _ = DestroyWindow(_hwnd);
         }
@@ -756,6 +775,8 @@ public sealed unsafe partial class Win32Window : IDisposable
     [UnmanagedCallersOnly]
     private static LRESULT WindowProcedure(HWND hwnd, uint message, WPARAM wParam, LPARAM lParam)
     {
+        // DefWindowProc, whose loops wait for the user, is outside the run.
+        bool timed = UiWork.Begin(WorkKindOf(message));
         try
         {
             if (message == WmNcCreate)
@@ -780,9 +801,34 @@ public sealed unsafe partial class Win32Window : IDisposable
         {
             ErrorReporting.Report(exception, ExceptionSource.Window);
         }
+        finally
+        {
+            if (timed)
+            {
+                UiWork.End();
+            }
+        }
 
         return DefWindowProcW(hwnd, message, wParam, lParam);
     }
+
+    /// <summary>
+    /// Returns what a message brings, for the developer tools' times (design §12.6).
+    /// </summary>
+    /// <param name="message">The message.</param>
+    /// <returns>The kind; <see cref="WorkKind.Window"/> for all but the input and the requests of assistive technology.</returns>
+    internal static WorkKind WorkKindOf(uint message) =>
+        message switch
+        {
+            WM.WM_GETOBJECT or WmAccessKitAction => WorkKind.Accessibility,
+            WM.WM_CHAR => WorkKind.Text,
+            >= WM.WM_KEYFIRST and <= WM.WM_KEYLAST => WorkKind.Key,
+            >= WM.WM_NCMOUSEMOVE and <= WM.WM_NCXBUTTONDBLCLK => WorkKind.Pointer,
+            >= WM.WM_MOUSEFIRST and <= WM.WM_MOUSELAST => WorkKind.Pointer,
+            >= WM.WM_NCPOINTERUPDATE and <= WM.WM_POINTERROUTEDRELEASED => WorkKind.Pointer,
+            WM.WM_NCHITTEST or WM.WM_SETCURSOR or WM.WM_CAPTURECHANGED or WM.WM_MOUSELEAVE or WM.WM_NCMOUSELEAVE => WorkKind.Pointer,
+            _ => WorkKind.Window,
+        };
 
     // Returns whether the message was handled; a handled message returns result, 0 unless the handler sets another. A handler that
     // answers 0 does not set it: result comes in as 0, and only WM_GETOBJECT's handler sets it before, to 0 when it does not handle
@@ -812,7 +858,10 @@ public sealed unsafe partial class Win32Window : IDisposable
             case WmClose:
                 if (CloseRequested is null)
                 {
-                    _ = DestroyWindow(hwnd);
+                    if (!DeferDestroy())
+                    {
+                        _ = DestroyWindow(hwnd);
+                    }
                 }
                 else
                 {
@@ -821,6 +870,10 @@ public sealed unsafe partial class Win32Window : IDisposable
                 }
 
                 return true;
+            case WM.WM_QUERYENDSESSION:
+            case WM.WM_ENDSESSION:
+                // One answer for every window of the app, whichever receives the query first (design §6.0.3, "受ける窓").
+                return Win32SessionWindow.HandleMessage(message, wParam, lParam, out result);
             case WmToggleMaximize:
                 ToggleMaximizeNow();
                 return true;
@@ -855,6 +908,7 @@ public sealed unsafe partial class Win32Window : IDisposable
                 MoveMonitor(hwnd);
                 return false;
             case WmDestroy:
+                Win32SessionWindow.WindowDestroyed(hwnd);
                 KeepLastPlacement();
                 DestroyTouchpad();
                 DestroyDropTarget(hwnd);

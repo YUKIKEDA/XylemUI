@@ -38,6 +38,17 @@ internal sealed partial class UiTree
         if (state.Tree is { } previousTree && previousTree.Nodes.IsAlive(state.Node))
         {
             _ = previousTree._textTrimmedStates.Remove(state.Node);
+            if (KeptSignals.IsActive && (previousTree != this || state.Node != node))
+            {
+                NodeHandle from = state.Node;
+                HotReloadKeys.NoteMove(() =>
+                {
+                    if (previousTree.Nodes.IsAlive(from))
+                    {
+                        previousTree.SetTextTrimmedState(from, state);
+                    }
+                });
+            }
         }
 
         if (_textTrimmedStates.Remove(node, out TextTrimmedState? replaced) && replaced != state)

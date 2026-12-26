@@ -312,6 +312,13 @@ public sealed class TextRunsRebuildTests(UiThreadFixture ui) : IDisposable
     // font before them; the other characters are in the first. Only the text after the start is read.
     private sealed class TwoFonts(Font font, Font capitals) : IFontProvider
     {
+        // Its fonts never change.
+        public event Action? FontsChanged
+        {
+            add { }
+            remove { }
+        }
+
         public FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request)
         {
             bool capital = char.IsAsciiLetterUpper(text[start]);

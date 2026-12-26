@@ -314,6 +314,61 @@ public sealed class FontPickerTests
         }
     }
 
+    /// <summary>
+    /// When the OS's fonts change, the list has the families again: a closed list when it next opens, and an open one at once, which
+    /// stays open with the focus on the same family; the value stays when its family is gone.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The five families in a window in Japanese, whose fonts the test changes; the value Verdana; the box focused.
+    ///
+    /// Steps:
+    /// - Closed: take Verdana out, add Calibri, and raise the change; open the list and read its rows and the box's name.
+    /// - Open: press Down to consolas, the third row; add Bahnschrift and Cambria and take Arial out, and raise the change, which
+    ///   moves consolas to the fourth row; read the rows, the open lists, and the focused row.
+    ///
+    /// Expected:
+    /// - After the first change: Arial, Calibri, consolas, メイリオ, ＭＳ ゴシック; the box still Verdana.
+    /// - After the second: Bahnschrift, Calibri, Cambria, consolas, メイリオ, ＭＳ ゴシック, one list open, and the focus on consolas, not
+    ///   on Cambria, the third row.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FontsChanged_ListsTheFamiliesAgain_AlsoWhileOpen()
+    {
+        Signal<string?> value = Signal.Create<string?>("Verdana");
+
+        // The app disposes the fonts it was given.
+        var fonts = new ListedFonts(Few);
+        await using Picker picker = await Picker.StartAsync(value, Few, "ja", fonts: fonts);
+
+        fonts.Families = [.. Few.Where(family => family.Name != "Verdana"), new("Calibri", "Calibri", false)];
+        fonts.RaiseFontsChanged();
+        _ = picker.App.PumpAndSettle();
+        picker.Open();
+        string[] closed = picker.RowNames();
+        string? box = picker.BoxName();
+
+        _ = picker.App.Keyboard.Press(Key.Down);
+        _ = picker.App.Keyboard.Press(Key.Down);
+        _ = picker.App.PumpAndSettle();
+        string? before = picker.FocusedName();
+        fonts.Families =
+        [
+            .. fonts.Families.Where(family => family.Name != "Arial"),
+            new("Bahnschrift", "Bahnschrift", false),
+            new("Cambria", "Cambria", false),
+        ];
+        fonts.RaiseFontsChanged();
+        _ = picker.App.PumpAndSettle();
+
+        Assert.Equal(["Arial", "Calibri", "consolas", "メイリオ", "ＭＳ ゴシック"], closed);
+        Assert.Equal("Verdana", box);
+        Assert.Equal("consolas", before);
+        Assert.Equal(["Bahnschrift", "Calibri", "Cambria", "consolas", "メイリオ", "ＭＳ ゴシック"], picker.RowNames());
+        Assert.Equal((1, "consolas"), (picker.App.Popups.Count, picker.FocusedName()));
+    }
+
     private static FontFamilyName[] Many() =>
         [
             .. Enumerable
@@ -335,7 +390,8 @@ public sealed class FontPickerTests
             Signal<string?> value,
             FontFamilyName[] families,
             string language,
-            FontPickerOptions? options = null
+            FontPickerOptions? options = null,
+            ListedFonts? fonts = null
         )
         {
             Element box = default;
@@ -343,7 +399,7 @@ public sealed class FontPickerTests
                 () => Column(box = FontPicker(value, family => Elements.Text(family.DisplayName).Height(20), options).Width(150)),
                 new HeadlessOptions
                 {
-                    Fonts = () => new ListedFonts(families),
+                    Fonts = () => fonts ?? new ListedFonts(families),
                     SupportedLocales = [CldrLocales.En, CldrLocales.Ja],
                     SystemLocales = [language],
                 }

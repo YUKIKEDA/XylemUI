@@ -120,9 +120,27 @@ internal interface IPlatformApp : IDisposable
     /// Handles the OS's messages, drains <see cref="Dispatcher"/>, and runs the frames, until <see cref="Quit"/> is called.
     /// </summary>
     /// <returns>The exit code passed to <see cref="Quit"/>.</returns>
-    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the window that receives the
+    /// session's end could not be made.</exception>
     [UiThreadOnly]
     int Run();
+
+    /// <summary>
+    /// Gets or sets what the host asks when the user's session ends (design §6.0.3, "OS の終了"); with none, the host lets the
+    /// session end and closes nothing. The app sets it while it runs.
+    /// </summary>
+    ISessionEnd? SessionEnd { get; set; }
+
+    /// <summary>
+    /// Shows a tray icon in the OS's notification area (design §6.0.3, "トレイ"), with what <paramref name="icon"/> holds: its
+    /// picture at the size of a small icon, its tooltip, its menu, and what choosing it does.
+    /// </summary>
+    /// <param name="icon">The icon.</param>
+    /// <returns>The host's icon.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the window that receives the icon's
+    /// messages could not be made.</exception>
+    [UiThreadOnly]
+    IPlatformTrayIcon AddTrayIcon(TrayIcon icon);
 
     /// <summary>
     /// Makes <see cref="Run"/> return once the messages already queued are handled.

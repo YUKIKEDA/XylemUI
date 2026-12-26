@@ -80,7 +80,7 @@ public static partial class Primitive
                 new ListBoxOptions<int, int> { OnInvoke = Invoke, ScrollBars = _dress?.ScrollBars }
             );
             Element grid = WithTones(_grid.Tiled(new TileLayout { MinTileExtent = CellSize, TileExtent = CellSize }).Build());
-            _tree.SetStyle(grid.Node, _tree.Nodes.GetRef(grid.Node).Layout.Style with { FlexGrow = 1, MinHeight = Length.Px(0) });
+            _ = grid.FlexGrow(1).MinHeight(0);
 
             ListWhatShows(_tree.ScrollStateOf(grid.Node) ?? throw new InvalidOperationException("The grid does not scroll."));
 
@@ -89,7 +89,7 @@ public static partial class Primitive
             _dress?.Empty?.Invoke(empty);
             _tree.SetPartAccessibility(empty.Node, new AccessibilityInfo { Live = SemanticsLive.Polite });
             _ = Effect.Create(() => ThemeLayout.Show(empty, _noMatch.Get()));
-            return Column(search, empty, grid, GroupRow());
+            return Column(search, empty, grid, GroupRow()).MinHeight(0);
         }
 
         private static int RecentItem(int index, int tone) => FirstRecent + (index * Tones) + tone;

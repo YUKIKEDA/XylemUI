@@ -20,8 +20,9 @@ public static partial class Primitive
     /// of one page, or none, cannot go back, and leaves them to the page stacks around it. A guard of the last page can stop going
     /// back (<see cref="GuardBack"/>), and a <see cref="BackButton"/> in its pages, or joined to it by
     /// <see cref="PageStackOptions.Link"/>, goes back as the keys do. There is no forward history. A page shown takes the focus, but
-    /// the first, made with the stack: the node in it that had the focus last, else its first node that can. The stack has no look
-    /// and no role of its own.
+    /// the first, made with the stack: the node in it that had the focus last, else its first node that can. The page
+    /// shown fills the stack's height where the stack has one, as a stack's child does; else the stack is as tall as the page. The
+    /// stack has no look and no role of its own.
     /// </summary>
     /// <typeparam name="T">The type of a page.</typeparam>
     /// <typeparam name="TKey">The type of a page's key, which tells the pages apart.</typeparam>

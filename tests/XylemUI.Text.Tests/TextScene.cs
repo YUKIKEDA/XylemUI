@@ -30,6 +30,8 @@ internal sealed class TextScene : IDisposable
 
     public WindowFrames Window => _frames;
 
+    public TextContext Text => _text;
+
     public Frames Scheduler { get; } = new();
 
     /// <summary>
