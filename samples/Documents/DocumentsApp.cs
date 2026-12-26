@@ -17,8 +17,7 @@ public static class DocumentsApp
     /// Makes the root: the button and the document's view.
     /// </summary>
     /// <returns>The column.</returns>
-    public static Element Root() =>
-        Column(Fluent.Button(Text("Start"), static () => { }), DocumentView(Content()).Height(240)).Gap(12).Padding(24);
+    public static Element Root() => Column(Fluent.Button(Text("Start"), static () => { }), DocumentView(Content()).Height(240)).Gap(12).Padding(24);
 
     /// <summary>
     /// Makes the document: the heading "Notes", the paragraph "Before the quote.", a quote of the paragraph "Quoted words.", and the
