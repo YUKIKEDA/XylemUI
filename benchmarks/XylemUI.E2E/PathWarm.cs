@@ -40,7 +40,7 @@ internal static unsafe class PathWarm
                 Create(report, args[2] == "with");
                 break;
             case "late":
-                Late(report, int.Parse(args[2], System.Globalization.CultureInfo.InvariantCulture));
+                Late(report, args[2], int.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture));
                 break;
             case "window":
                 Window(report, args[2], int.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture));
@@ -339,8 +339,9 @@ internal static unsafe class PathWarm
     }
 
     // A window without the paths' shaders. Frame 60 makes them on the UI thread, where the driver may finish them on threads of its own;
-    // the frames after it draw the box alone for `wait` ms; then one draws a path, and the next one a path in a transform.
-    private static void Late(Report report, int wait)
+    // the frames after it draw the box alone for `wait` ms ("busy"), or no frame comes in that time ("idle"); then one draws a path, and
+    // the next one a path in a transform. "query" draws a pixel with each shader in frame 60 too, and asks a query when it is done.
+    private static void Late(Report report, string between, int wait)
     {
         D3D11DeviceResources.Skip = static i => i % Kinds == PathKind;
         using var scene = new Scene("XylemUI E2E path-warm");
@@ -348,6 +349,7 @@ internal static unsafe class PathWarm
         PathGeometry triangle = PathGeometry.Parse("M0 0L16 0L0 16Z");
         var list = new DisplayList();
         double make = 0;
+        var tests = new (double Draw, double Flush, double Done)[2];
         double plain = 0;
         double stated = 0;
         double others = 0;
@@ -363,14 +365,21 @@ internal static unsafe class PathWarm
             if (frame == 60)
             {
                 D3D11DeviceResources device = D3D11DeviceResources.First!;
+                var probes = new Probe?[2];
                 for (int i = 0; i < 2; i++)
                 {
                     var probe = new Probe(device, stated: i == 1, path: true);
                     _ = probe.Make(Code(i == 1 ? "StatedPath" : "Path", out _, out _));
+                    probes[i] = probe;
                     device.PixelShaders[PathKind + (i * Kinds)] = probe.Shader;
                 }
 
                 make = Since(start);
+                for (int i = 0; between == "query" && i < 2; i++)
+                {
+                    tests[i] = probes[i]!.Draw();
+                }
+
                 made = Stopwatch.GetTimestamp();
             }
             else if (made != 0 && used < 0 && Since(made) >= wait)
@@ -408,6 +417,11 @@ internal static unsafe class PathWarm
             }
 
             scene.Frames.FramePresented();
+            if (frame == 60 && between == "idle")
+            {
+                Thread.Sleep(wait);
+            }
+
             frame++;
             if (used >= 0 && frame > used + 30)
             {
@@ -421,6 +435,12 @@ internal static unsafe class PathWarm
         _ = Win32MessageLoop.Run();
         Scene.StopFrameClock();
         report.Number("make_both_ms", make);
+        if (between == "query")
+        {
+            Write(report, "test", tests[0]);
+            Write(report, "stated_test", tests[1]);
+        }
+
         report.Number("first_path_frame_ms", plain);
         report.Number("first_stated_frame_ms", stated);
         report.Number("longest_other_ms", others);
