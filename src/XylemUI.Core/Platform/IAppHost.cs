@@ -32,6 +32,23 @@ internal interface IAppHost
     IPlatformTrayIcon AddTrayIcon(TrayIcon icon);
 
     /// <summary>
+    /// Shows a notification of the app (design §6.0.3, "通知").
+    /// </summary>
+    /// <param name="notification">The notification.</param>
+    /// <returns><see langword="false"/> when the OS shows none.</returns>
+    /// <exception cref="InvalidOperationException">The app has no <see cref="AppOptions.AppId"/>.</exception>
+    /// <exception cref="ArgumentException">A text holds a character that a notification cannot hold.</exception>
+    [UiThreadOnly]
+    bool ShowNotification(AppNotification notification);
+
+    /// <summary>
+    /// Removes the app's registration for notifications and its notifications in the notification center (design §6.0.3, "消す口").
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The app has no <see cref="AppOptions.AppId"/>.</exception>
+    [UiThreadOnly]
+    void RemoveNotificationRegistration();
+
+    /// <summary>
     /// Runs a callback on the UI thread after what runs on it now, outside a batch: a call to the OS that sends messages back to the
     /// app's windows waits there for the end of the reactive flow.
     /// </summary>

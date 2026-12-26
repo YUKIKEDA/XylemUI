@@ -25,6 +25,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     private readonly UiDispatcher _dispatcher;
     private readonly AppCore _app;
     private readonly List<HeadlessTrayIcon> _trayIcons = [];
+    private readonly List<AppNotification> _notifications = [];
     private readonly bool _trackerWasEnabled;
 
     // Every window opened, whose renderers go with the app; those that are open, in the order they opened; and the open ones in the
@@ -79,6 +80,12 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             };
             _app.Start(() => _ = _app.OpenWindow(root, window));
             _main = _made[0];
+
+            // A press that started the app comes after its start, as XylemApp.Run's does once the start function has returned.
+            if (options.LaunchedByNotification is { } arguments)
+            {
+                Activated(new NotificationActivation(arguments, LaunchedByNotification: true));
+            }
         }
         catch
         {
@@ -187,6 +194,13 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// Gets the app's tray icons, in the order it added them (<c>XylemApp.AddTrayIcon</c>), until each is removed or the app ends.
     /// </summary>
     public IReadOnlyList<HeadlessTrayIcon> TrayIcons => _trayIcons;
+
+    /// <summary>
+    /// Gets the notifications the app shows (<c>XylemApp.ShowNotification</c>), in the order it showed them, as the notification
+    /// center would hold them (design §6.0.3, "ヘッドレス"): one with the <see cref="AppNotification.Tag"/> of a shown one takes its
+    /// place, and <c>XylemApp.RemoveNotificationRegistration</c> clears them.
+    /// </summary>
+    public IReadOnlyList<AppNotification> Notifications => _notifications;
 
     /// <summary>
     /// Gets the code the app ended with, which <c>XylemApp.Run</c> would return; <see langword="null"/> while it runs. An app ends when
@@ -310,6 +324,66 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
         _trayIcons.Add(shown);
         return shown;
     }
+
+    /// <inheritdoc/>
+    bool IAppHost.ShowNotification(AppNotification notification)
+    {
+        _ = AppId(nameof(IAppHost.ShowNotification));
+        int shown = notification.Tag is { } tag ? _notifications.FindIndex(n => n.Tag == tag) : -1;
+        if (shown >= 0)
+        {
+            _notifications[shown] = notification;
+        }
+        else
+        {
+            _notifications.Add(notification);
+        }
+
+        return true;
+    }
+
+    /// <inheritdoc/>
+    void IAppHost.RemoveNotificationRegistration()
+    {
+        _ = AppId(nameof(IAppHost.RemoveNotificationRegistration));
+        _notifications.Clear();
+    }
+
+    /// <summary>
+    /// Presses one of the app's notifications, as the user does in the notification center (design §6.0.3, "ヘッドレス"):
+    /// <see cref="HeadlessOptions.NotificationActivated"/> runs once with its arguments, from the queue, as a desktop app's does.
+    /// The notification stays in <see cref="Notifications"/>.
+    /// </summary>
+    /// <param name="notification">A notification of <see cref="Notifications"/>.</param>
+    /// <returns><see langword="false"/> when <see cref="Notifications"/> does not hold it, and nothing runs.</returns>
+    [UiThreadOnly]
+    public bool Activate(AppNotification notification)
+    {
+        ArgumentNullException.ThrowIfNull(notification);
+        UiThread.VerifyAccess();
+        if (!_notifications.Contains(notification))
+        {
+            return false;
+        }
+
+        Activated(new NotificationActivation(notification.Arguments, LaunchedByNotification: false));
+        return true;
+    }
+
+    // A press, which runs the app's handler from the queue.
+    private void Activated(NotificationActivation press)
+    {
+        if (Options.NotificationActivated is { } handler)
+        {
+            Post(() => handler(press));
+        }
+    }
+
+    private string AppId(string call) =>
+        Options.AppId
+        ?? throw new InvalidOperationException(
+            $"XylemApp.{call} needs AppOptions.AppId: the OS shows an app's notifications under its ID (HeadlessOptions.AppId)."
+        );
 
     /// <summary>
     /// Forgets a tray icon that was removed.

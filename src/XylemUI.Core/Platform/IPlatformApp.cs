@@ -143,6 +143,11 @@ internal interface IPlatformApp : IDisposable
     IPlatformTrayIcon AddTrayIcon(TrayIcon icon);
 
     /// <summary>
+    /// Gets the OS's notifications (design §6.0.3, "通知").
+    /// </summary>
+    IPlatformNotifications Notifications { get; }
+
+    /// <summary>
     /// Makes <see cref="Run"/> return once the messages already queued are handled.
     /// </summary>
     /// <param name="exitCode">The value <see cref="Run"/> returns.</param>

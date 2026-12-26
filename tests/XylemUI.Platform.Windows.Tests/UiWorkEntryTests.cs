@@ -14,6 +14,8 @@ public sealed class UiWorkEntryTests
     // - AutoHideScrollBarsHandler.Invoke and Win32Accessibility.OnAction run on another thread: what they queue is timed when the UI
     //   thread runs it. OnActivate and OnUpdate run inside WM_GETOBJECT, or inside a frame.
     // - FileDialogEvents' and Win32FileDialog's run on the dialog's own thread, and its result comes through the queue.
+    // - NotificationActivator's answer COM with constants and its own tables, and Activate copies the arguments and queues them: the
+    //   app's handler is timed when the UI thread runs it.
     // - TextAnalysisSource answers while DirectWrite lays a text out, and TsfInputScope as TSF asks what a text field takes.
     // - The rest of TsfTextStore's read the field's text and the places of its characters, and change nothing.
     private static readonly string[] Untimed =
@@ -22,6 +24,8 @@ public sealed class UiWorkEntryTests
         .. Of("FileDialogEvents", "QueryInterface", "AddRef", "Release"),
         .. Of("FileDialogEvents", "Accept", "Default", "FolderChange", "FolderChanging"),
         .. Of("Win32FileDialog", "OnTimer"),
+        .. Of("NotificationActivator", "FactoryQueryInterface", "CallbackQueryInterface", "AddRef", "Release"),
+        .. Of("NotificationActivator", "CreateInstance", "LockServer", "Activate"),
         .. Of("FontDataOwner", "QueryInterface", "AddRef", "Release"),
         .. Of("OleDropSource", "QueryInterface", "AddRef", "ReleaseCallback"),
         .. Of("OleDropTarget", "QueryInterface", "AddRef", "ReleaseCallback"),

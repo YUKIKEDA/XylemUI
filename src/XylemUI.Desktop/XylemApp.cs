@@ -115,7 +115,7 @@ public static class XylemApp
                 }
 
                 using var text = new TextContext(platform.Fonts);
-                var host = new Host(platform, text);
+                var host = new Host(platform, text, app);
 
                 // The app's root scope comes before the first window, whose root belongs to it; it goes after the loop, with the
                 // windows still open (design §6.0.1, "Scope の持ち主とアプリの根").
@@ -128,10 +128,19 @@ public static class XylemApp
                     core.Start(start);
 
                     // An app that ended in its start function runs no loop.
-                    return core.ExitCode ?? host.RunLoop();
+                    if (core.ExitCode is { } code)
+                    {
+                        return code;
+                    }
+
+                    // The presses of the app's notifications come from here on (design §6.0.3, "押された時"): a process that a
+                    // press started has given COM its class within 60 seconds once the start function has returned.
+                    host.StartNotifications();
+                    return host.RunLoop();
                 }
                 finally
                 {
+                    host.StopNotifications();
                     platform.SessionEnd = null;
                 }
             }
@@ -205,6 +214,34 @@ public static class XylemApp
     /// thread.</exception>
     [UiThreadOnly]
     public static TrayIcon AddTrayIcon(TrayIconOptions options) => AppCore.Require(nameof(AddTrayIcon)).AddTrayIcon(options);
+
+    /// <summary>
+    /// Shows a notification of the app (design §6.0.3, "通知"): on Windows, a toast in the corner of the screen that stays in the
+    /// notification center under <see cref="AppOptions.AppDisplayName"/>. A press of it runs
+    /// <see cref="AppOptions.NotificationActivated"/>, and starts the app when it has closed. The first call of a process registers
+    /// the app under the current user (no administrator is needed); <see cref="RemoveNotificationRegistration"/> removes it.
+    /// </summary>
+    /// <param name="notification">The notification.</param>
+    /// <returns><see langword="false"/> when the OS shows nothing: on Windows, when the app runs elevated.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="notification"/>, its title, its body, or its arguments is
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The title, the body, or the arguments hold a character that XML 1.0 cannot hold: a
+    /// control character other than tab, line feed, and carriage return, or a surrogate without its pair.</exception>
+    /// <exception cref="InvalidOperationException">No app runs, or it has ended; it has no <see cref="AppOptions.AppId"/>; or the
+    /// calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static bool ShowNotification(AppNotification notification) => AppCore.Require(nameof(ShowNotification)).ShowNotification(notification);
+
+    /// <summary>
+    /// Removes what <see cref="ShowNotification"/> registered, and the app's notifications in the notification center (design §6.0.3,
+    /// "消す口"): in place of an uninstaller, which a single executable does not have, or for a setting that stops the app's
+    /// notifications. Nothing is registered again until the next <see cref="ShowNotification"/>, also across starts; an app that
+    /// stops its notifications keeps them stopped by not calling it.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No app runs, or it has ended; it has no <see cref="AppOptions.AppId"/>; or the
+    /// calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static void RemoveNotificationRegistration() => AppCore.Require(nameof(RemoveNotificationRegistration)).RemoveNotificationRegistration();
 
     /// <summary>
     /// Gives a value to every window of the app: <see cref="Context{T}.Use"/> finds it in each window's tree, behind a value the
@@ -340,9 +377,10 @@ public static class XylemApp
     }
 
     // The app core's way to the OS: the host, with the UI thread's one set of text tools.
-    private sealed class Host(IPlatformApp platform, TextContext text) : IAppHost
+    private sealed class Host(IPlatformApp platform, TextContext text, AppOptions? app) : IAppHost
     {
         private bool _loopRuns;
+        private bool _notifications;
 
         public WindowCore OpenWindow(Func<Element> root, WindowOptions? options)
         {
@@ -369,6 +407,30 @@ public static class XylemApp
 
         public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => platform.AddTrayIcon(icon);
 
+        public bool ShowNotification(AppNotification notification) =>
+            platform.Notifications.Show(AppId(nameof(ShowNotification)), app!.AppDisplayName, notification);
+
+        public void RemoveNotificationRegistration() => platform.Notifications.RemoveRegistration(AppId(nameof(RemoveNotificationRegistration)));
+
+        public void StartNotifications()
+        {
+            if (app?.AppId is { } id)
+            {
+                Action<NotificationActivation>? activated = app.NotificationActivated;
+                platform.Notifications.Start(id, press => activated?.Invoke(press));
+                _notifications = true;
+            }
+        }
+
+        public void StopNotifications()
+        {
+            if (_notifications)
+            {
+                _notifications = false;
+                platform.Notifications.Stop();
+            }
+        }
+
         public void Post(Action callback) => platform.Dispatcher.PostCallback(static state => ((Action)state!)(), callback, batched: false);
 
         public int RunLoop()
@@ -376,5 +438,9 @@ public static class XylemApp
             _loopRuns = true;
             return platform.Run();
         }
+
+        private string AppId(string call) =>
+            app?.AppId
+            ?? throw new InvalidOperationException($"XylemApp.{call} needs AppOptions.AppId: the OS shows an app's notifications under its ID.");
     }
 }

@@ -235,15 +235,46 @@ internal sealed class AppCore : IDisposable
         ArgumentNullException.ThrowIfNull(options.Icon);
         ArgumentNullException.ThrowIfNull(options.ToolTip);
         UiThread.VerifyAccess();
-        if (_host is null || ExitCode is not null || _disposed)
-        {
-            throw new InvalidOperationException("The app has ended: it adds no tray icon.");
-        }
+        IAppHost host = Running("adds no tray icon");
 
         var icon = new TrayIcon(this, options);
-        icon.Attach(_host.AddTrayIcon(icon));
+        icon.Attach(host.AddTrayIcon(icon));
         _trayIcons.Add(icon);
         return icon;
+    }
+
+    /// <summary>
+    /// Shows a notification of the app (design §6.0.3, "通知").
+    /// </summary>
+    /// <param name="notification">The notification.</param>
+    /// <returns><see langword="false"/> when the OS shows none: on Windows, when the app runs elevated.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="notification"/>, its title, its body, or its arguments is
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A text holds a character that XML 1.0 cannot hold.</exception>
+    /// <exception cref="InvalidOperationException">The app has ended, or it has no <see cref="AppOptions.AppId"/>.</exception>
+    [UiThreadOnly]
+    public bool ShowNotification(AppNotification notification)
+    {
+        ArgumentNullException.ThrowIfNull(notification);
+        ArgumentNullException.ThrowIfNull(notification.Title);
+        ArgumentNullException.ThrowIfNull(notification.Body);
+        ArgumentNullException.ThrowIfNull(notification.Arguments);
+        NotificationText.Verify(notification.Title, nameof(AppNotification.Title));
+        NotificationText.Verify(notification.Body, nameof(AppNotification.Body));
+        NotificationText.Verify(notification.Arguments, nameof(AppNotification.Arguments));
+        UiThread.VerifyAccess();
+        return Running("shows no notification").ShowNotification(notification);
+    }
+
+    /// <summary>
+    /// Removes the app's registration for notifications, and its notifications in the notification center (design §6.0.3, "消す口").
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The app has ended, or it has no <see cref="AppOptions.AppId"/>.</exception>
+    [UiThreadOnly]
+    public void RemoveNotificationRegistration()
+    {
+        UiThread.VerifyAccess();
+        Running("removes no registration").RemoveNotificationRegistration();
     }
 
     /// <summary>
@@ -281,6 +312,10 @@ internal sealed class AppCore : IDisposable
     /// </summary>
     /// <param name="icon">The icon.</param>
     internal void Forget(TrayIcon icon) => _trayIcons.Remove(icon);
+
+    // The host of an app that runs; one that has ended does nothing more that the OS shows.
+    private IAppHost Running(string what) =>
+        _host is not null && ExitCode is null && !_disposed ? _host : throw new InvalidOperationException($"The app has ended: it {what}.");
 
     /// <summary>
     /// Asks a window whether it may close, and closes it when it may (design §6.0.1, "閉じる順と取り消し").
