@@ -42,15 +42,18 @@ internal static class External
             bool framesOnly = args.Contains("--frames-only");
             var toScreen = new List<double>();
             var toContent = new List<double>();
+            var startupMonitors = new SortedSet<string>(StringComparer.Ordinal);
             for (int i = 0; i < (framesOnly ? 0 : runs); i++)
             {
                 // To the screen (the definition of the startup target), then to the window's composed content (robust when the
                 // window is covered), each from its own launch.
-                Measure(toScreen, DisplayWatch.LaunchToMarkerOnScreen(app, staticArgs, out Process screen), screen);
-                Measure(toContent, ScreenWatch.LaunchToMarker(app, staticArgs, out Process content), content);
+                Measure(toScreen, DisplayWatch.LaunchToMarkerOnScreen(app, staticArgs, out Process screen), screen, startupMonitors);
+                Measure(toContent, ScreenWatch.LaunchToMarker(app, staticArgs, out Process content), content, startupMonitors);
             }
 
-            (double cpu, double workingSet, double privateBytes) = framesOnly ? (0, 0, 0) : Idle(app, staticArgs);
+            (double cpu, double workingSet, double privateBytes, (string Device, int RefreshHz, uint Dpi) idleMonitor) = framesOnly
+                ? (0, 0, 0, ("none", 0, 0))
+                : Idle(app, staticArgs);
             string framesCsv = Path.Combine(work, "frames.csv");
 
             // The app runs for 2 s before the trace starts and names it by animated id: a PresentMon started by this animated
@@ -83,11 +86,18 @@ internal static class External
                 report.Number("startup_screen_missed", framesOnly ? 0 : runs - toScreen.Count);
                 report.Number("startup_content_missed", framesOnly ? 0 : runs - toContent.Count);
                 report.Number("startup_runs", runs);
+
+                // Where the startup and idle windows opened, as the key runs report theirs (InputLatency): these windows are not
+                // moved, so Windows opens them on the primary monitor, which can differ from the chosen one in `monitor`.
+                report.Text("startup_window_monitors", string.Join("; ", startupMonitors));
                 if (!framesOnly)
                 {
                     report.Number("idle_cpu_ms", cpu);
                     report.Number("idle_working_set_mb", workingSet);
                     report.Number("idle_private_mb", privateBytes);
+                    report.Text("idle_window_monitor", idleMonitor.Device);
+                    report.Number("idle_window_monitor_hz", idleMonitor.RefreshHz);
+                    report.Number("idle_window_dpi", idleMonitor.Dpi);
                 }
 
                 report.Series("until_displayed_ms", untilDisplayed);
@@ -241,10 +251,19 @@ internal static class External
         }
     }
 
-    private static void Measure(List<double> into, double? milliseconds, Process process)
+    // The launch's milliseconds, if any, and the monitor its window is on ("\\.\DISPLAY2 59 Hz 120 DPI"), read before the app is
+    // closed.
+    private static void Measure(List<double> into, double? milliseconds, Process process, SortedSet<string> monitors)
     {
         using (process)
         {
+            process.Refresh();
+            if (process.MainWindowHandle != 0)
+            {
+                (string device, int hz, uint dpi) = MonitorChoice.Of(process.MainWindowHandle);
+                _ = monitors.Add(string.Create(CultureInfo.InvariantCulture, $"{device} {hz} Hz {dpi} DPI"));
+            }
+
             Thread.Sleep(500);
             Kill(process);
         }
@@ -258,10 +277,13 @@ internal static class External
         Thread.Sleep(1_000);
     }
 
-    private static (double CpuMs, double WorkingSetMb, double PrivateMb) Idle(string app, string staticArgs)
+    private static (double CpuMs, double WorkingSetMb, double PrivateMb, (string Device, int RefreshHz, uint Dpi) Monitor) Idle(
+        string app,
+        string staticArgs
+    )
     {
         using Process process = Process.Start(new ProcessStartInfo(app, staticArgs) { UseShellExecute = false })!;
-        ScreenWatch.BringToFront(process);
+        (string Device, int RefreshHz, uint Dpi) monitor = MonitorChoice.Of(ScreenWatch.BringToFront(process));
         Thread.Sleep(3_000);
         process.Refresh();
         TimeSpan before = process.TotalProcessorTime;
@@ -271,7 +293,7 @@ internal static class External
         double workingSet = process.WorkingSet64 / 1048576.0;
         double privateBytes = process.PrivateMemorySize64 / 1048576.0;
         Kill(process);
-        return (cpu, workingSet, privateBytes);
+        return (cpu, workingSet, privateBytes, monitor);
     }
 
     // `session` names the ETW session, so that StopPresentMon can end this trace alone. It returns without waiting for the
