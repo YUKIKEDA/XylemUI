@@ -114,8 +114,8 @@ internal sealed class CellsHost
 
     /// <summary>
     /// Returns the columns' items of the cells to make: those of the frozen columns and of the range that are among the items, and
-    /// those of the columns outside the range whose cell the row holds now (design §3.4, "2 軸の仮想化の残り"), in the columns' order. A change of the cells' columns
-    /// changes what the cells measure, which the columns are told of.
+    /// those of the columns outside the range whose cell the row holds now (design §3.4, "2 軸の仮想化の残り"), in the columns' order. A
+    /// change of the cells' columns changes what the cells measure, which the columns are told of.
     /// </summary>
     /// <typeparam name="T">The type of a column's item.</typeparam>
     /// <typeparam name="TKey">The type of a column's key.</typeparam>
