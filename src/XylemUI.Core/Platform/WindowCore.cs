@@ -24,6 +24,7 @@ internal sealed class WindowCore : IDisposable
     private readonly Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? _resolveLocale;
     private readonly ILauncher? _launcher;
     private IPlatformWindow? _window;
+    private FileDialogQueue? _fileDialogs;
     private GlyphAtlas? _atlas;
     private IFrameScheduler? _scheduler;
     private WindowLocale? _locale;
@@ -39,7 +40,8 @@ internal sealed class WindowCore : IDisposable
     private bool _shown;
     private bool _disposed;
 
-    // The windows this one owns that wait to open (WhenOwns), and how many open modal ones it has.
+    // The windows this one owns that wait to open (WhenOwns), and what keeps it from taking input: its open modal windows and file
+    // dialog.
     private List<Action>? _waiting;
     private int _modals;
 
@@ -187,6 +189,7 @@ internal sealed class WindowCore : IDisposable
 
         _window = window;
         _atlas = atlas;
+        _fileDialogs = new FileDialogQueue(window.FileDialogs, () => _modals++, FileDialogClosed);
         IFrameScheduler scheduler = window.FrameScheduler;
 
         // A Mica window clears with transparency, so the OS's material shows behind the tree (design §6.0.2, "色").
@@ -384,12 +387,13 @@ internal sealed class WindowCore : IDisposable
     }
 
     /// <summary>
-    /// Counts a modal window that this one owns, or a dialog of the OS: the window takes no input while there is one (design §6.0.3,
+    /// Counts a modal window that this one owns: the window takes no input while there is one, or a file dialog (design §6.0.3,
     /// "持ち主を使えなくすること"). It is not called in the reactive flow.
     /// </summary>
     public void AddModal()
     {
-        if (_modals++ == 0 && !IsClosed)
+        _modals++;
+        if (!IsClosed)
         {
             Window.SetEnabled(false);
         }
@@ -539,6 +543,9 @@ internal sealed class WindowCore : IDisposable
 
         _rootScope = default;
 
+        // No frame comes to end this one: a movable content that outlived the scope that made it goes with the window that showed it.
+        Tree.SettleContents();
+
         // The tree is thrown away with its window: the images its cache kept for a later element go too (design §5.0.4, "Cache").
         Tree.CachedImages.ReleaseAll();
     }
@@ -627,7 +634,14 @@ internal sealed class WindowCore : IDisposable
         return ProvideWindow(wrapped);
     }
 
-    private Element ProvideWindow(Func<Element> body) => WindowSurface.Current.Provide(Surface, () => WindowControls.Current.Provide(Controls, body));
+    // The values of the window alone. Its dialogs are among them: a part that reads the key opens them over this window, not over the
+    // one that owns it (design §6.0.3, "持ち主").
+    private Element ProvideWindow(Func<Element> body)
+    {
+        FileDialogQueue? fileDialogs = _fileDialogs;
+        Func<Element> inner = fileDialogs is null ? body : () => FileDialogs.Current.Provide(fileDialogs, body);
+        return WindowSurface.Current.Provide(Surface, () => WindowControls.Current.Provide(Controls, inner));
+    }
 
     /// <summary>
     /// Makes the root again, for a hot reload (design §2.13, "どこから作り直すか"): the root function and its wrapper run in a new
@@ -695,8 +709,8 @@ internal sealed class WindowCore : IDisposable
     internal void LayOutRebuiltRoot() => Frames.RunFrame();
 
     // Makes the root scope: the root function inside the wrapper and the values provided at the root (Mount); returns the node the
-    // root returned. The caller makes the tree the current one, around the batch it runs in, so that the effects the batch runs at
-    // its end see it too.
+    // root returned. A rebuild after a hot reload makes the same, so the rebuilt parts open their dialogs over the same window. The
+    // caller makes the tree the current one, around the batch it runs in, so that the effects the batch runs at its end see it too.
     private ScopeHandle MakeRoot(out NodeHandle content)
     {
         Func<Element> body = _body!;
@@ -785,11 +799,26 @@ internal sealed class WindowCore : IDisposable
         return content;
     }
 
+    // The OS disabled the window while its dialog was open, and enabled it again as the dialog closed, also when a modal window that this
+    // one owns is still open; and a modal window that closed before the dialog left the window disabled (design §6.0.3,
+    // "持ち主を使えなくすること").
+    private void FileDialogClosed()
+    {
+        bool enabled = --_modals == 0;
+        if (!IsClosed)
+        {
+            Window.SetEnabled(enabled);
+        }
+    }
+
     // No frame of the window's scheduler runs for a root that is gone. The frame is cancelled before the root scope is disposed;
     // DisposeRoot's first step, which stops the tree from asking for frames, only clears a delegate, so it may come after.
     private void Close()
     {
         _scheduler?.CancelFrame();
+
+        // A dialog open over the window closes with it, and the ones waiting do not open (design §6.0.3, "持ち主の窓が閉じる時").
+        _fileDialogs?.WindowClosed();
         if (KeptSignals.IsActive)
         {
             HotReload.Closed(this);

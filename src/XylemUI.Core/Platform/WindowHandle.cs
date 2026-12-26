@@ -206,12 +206,15 @@ public sealed class WindowHandle
     internal void Own(WindowHandle window) => (_owns ??= []).Add(window);
 
     /// <summary>
-    /// Raises <see cref="Closing"/>, or asks the options of an owned window.
+    /// Asks <see cref="Closing"/> whether the window may close, and gives the text to block the session's end with that a handler
+    /// wrote when it cancelled (<see cref="WindowClosingEventArgs.ShutdownBlockReason"/>).
     /// </summary>
     /// <param name="reason">Why the window is asked.</param>
+    /// <param name="blockReason">The text a handler wrote when the window stays open; <see langword="null"/> otherwise.</param>
     /// <returns>Whether the window may close.</returns>
-    internal bool Ask(WindowCloseReason reason)
+    internal bool Ask(WindowCloseReason reason, out string? blockReason)
     {
+        blockReason = null;
         var question = new WindowClosingEventArgs(reason);
         if (Core.Owned is { } owned)
         {
@@ -220,6 +223,11 @@ public sealed class WindowHandle
         else if (Closing is { } closing)
         {
             Scope.RunOutside(() => closing(this, question));
+        }
+
+        if (question.Cancel)
+        {
+            blockReason = question.ShutdownBlockReason;
         }
 
         return !question.Cancel;
