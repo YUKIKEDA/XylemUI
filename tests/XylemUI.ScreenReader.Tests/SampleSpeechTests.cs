@@ -1705,6 +1705,61 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row SC5's standard editor of a schedule reads its name, its fields, and its buttons, and the appointment that it was opened
+    /// from once it closes (design §13.1, "予定表", "入力の画面").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Schedule, as in <see cref="Schedule_WalkedWithTheKeys_ReadsTheAppointmentsAndTheSlot"/>.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to Review; Enter; Tab through the switch, the start, the end, the category, and the three buttons; Escape.
+    ///
+    /// Expected:
+    /// - The dialog Edit appointment and its field Title with the text Review; the switch All day; the groups Start Date and End Date,
+    ///   each with its first segment; the category Work; Save, Delete, and Cancel; then Review with its times.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Schedule_EditorOpened_ReadsItsFieldsAndButtons(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 5);
+        int open = keys.Add("enter");
+        _ = keys.Add("wait:600");
+        int allDay = keys.Add("tab");
+        int start = keys.Add("tab");
+        int end = keys.Add("tab");
+        int category = keys.Add("tab");
+        int save = keys.Add("tab");
+        int delete = keys.Add("tab");
+        int cancel = keys.Add("tab");
+        int closed = keys.Add("escape");
+        _ = keys.Add("wait:600");
+
+        SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
+
+        log.AssertSaid(open, "予定の編集 ダイアログ", "Edit appointment dialog");
+        AssertSaidWith(log, open, log.InLocale("題名 エディット", "Title edit"), "Review");
+        AssertSaidWith(log, allDay, log.InLocale("終日", "All day"), string.Empty);
+        log.AssertSaid(start, "開始日 グループ", "Start Date grouping");
+        log.AssertSaid(start, "年 スピンボタン 2000", "Month spin button 1");
+        log.AssertSaid(end, "終了日 グループ", "End Date grouping");
+        AssertSaidWith(log, category, log.InLocale("分類 コンボボックス", "Category combo box"), "Work");
+        log.AssertSaid(save, "保存 ボタン", "Save button");
+        log.AssertSaid(delete, "削除 ボタン", "Delete button");
+        log.AssertSaid(cancel, "キャンセル ボタン", "Cancel button");
+        log.AssertSaid(
+            closed,
+            "Review、9時00分～10時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
+            "Review, 9:00\u2009–\u200910:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
+        );
+    }
+
+    /// <summary>
     /// Row B12's calendar (Issue #1459) is read cell by cell: a row of the grid is not an object of its own, so NVDA speaks no
     /// unnamed data item between the grid and its days, and the year and decade grids read the same way. A new month reads
     /// its name once and the day the focus moves to, and no other day (Issues #1449 and #1933).

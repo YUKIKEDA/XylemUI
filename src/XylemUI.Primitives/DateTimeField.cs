@@ -88,6 +88,9 @@ public static partial class Primitive
         private DateFormatter? _fourDigits;
         private LocaleData? _fourDigitsLocale;
 
+        // The start the length of the range counts from, where the end moves along (DateTimeFieldOptions.MovesEnd).
+        private DateTime? _movedFrom;
+
         // Whether the values were written by a reading, whose report the reaction that shows them then keeps.
         private bool _keepReport;
 
@@ -199,7 +202,7 @@ public static partial class Primitive
             }
 
             SyncTabStops();
-
+            KeepStart();
             return fields.Length == 1 ? fields[0] : Row(fields);
         }
 
@@ -300,6 +303,7 @@ public static partial class Primitive
                 }
             }
 
+            KeepStart();
             if (_keepReport)
             {
                 _keepReport = false;
@@ -307,6 +311,33 @@ public static partial class Primitive
             }
 
             Report(null, false, false);
+        }
+
+        // Takes the start shown as the one the length counts from.
+        private void KeepStart() =>
+            _movedFrom = _options.MovesEnd && _sides[0].Segments?.Read(out DateTime start) == SegmentsRead.Value ? start : null;
+
+        // Moves the end by as much as the start was changed since the last time, so that the length stays (design §13.1, "予定表",
+        // "入力の画面"). A side that is empty or incomplete moves nothing; the next start that is a time counts from the same one.
+        private void MoveEnd()
+        {
+            if (!_options.MovesEnd || !_sides[0].Edited || _sides[0].Segments!.Read(out DateTime start) != SegmentsRead.Value)
+            {
+                return;
+            }
+
+            DateTime? from = _movedFrom;
+            _movedFrom = start;
+            Side side = _sides[1];
+            if (from is not { } before || start == before || side.Segments!.Read(out DateTime end) != SegmentsRead.Value)
+            {
+                return;
+            }
+
+            long moved = Math.Clamp(end.Ticks + (start - before).Ticks, 0, DateTime.MaxValue.Ticks);
+            side.Segments.Load(new DateTime(moved));
+            side.Edited = true;
+            Render(side);
         }
 
         // Writes each segment's text, or its hint while empty, and marks what assistive technology reads of it. The field's own
@@ -576,6 +607,7 @@ public static partial class Primitive
         /// </summary>
         internal void Read()
         {
+            MoveEnd();
             bool range = _sides.Length == 2;
             DateInputProblem? first = Check(_sides[0], out DateTime? start, out bool startEmpty);
             bool startWrong = first is not null;
@@ -742,7 +774,13 @@ public static partial class Primitive
         // The focus leaving the fields for a node outside them reads them.
         private void FocusOut(in FocusEvent e)
         {
-            if (!Within(_tree.Focus.Focused, _root))
+            NodeHandle focused = _tree.Focus.Focused;
+            if (_options.MovesEnd && !Within(focused, _sides[0].Root))
+            {
+                MoveEnd();
+            }
+
+            if (!Within(focused, _root))
             {
                 Read();
                 foreach (Side side in _sides)

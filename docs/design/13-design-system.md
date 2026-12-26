@@ -6536,7 +6536,7 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 - 測ること（NativeAOT）: 1 万ブロックの文書と、1 万項目の一覧 1 つの文書での、1 打からフレームまでの時間。描くだけのフレームの割り当て 0。1 MB の HTML の貼り付け
 - 実機: Word などとの受け渡し、日本語の IME での入力、NVDA での書式と見出し・一覧・表の読み上げ
 
-**予定表（行 SC1、Issue #1915）:** 予定を日・週・月の格子に並べ、押して選び、ドラッグと入力の画面で直す部品を足す。繰り返しの決まりを入力する画面（行 SC7。下の「予定表の繰り返し」）と、時間が横に進む表示（タイムライン、行 SC6）は含まない。上流は、FullCalendar v7.2.0（MIT、`packages/preact/src/` から）と、Syncfusion の Flutter 用の予定表（`syncfusion/flutter-widgets` のコミット `339cdc24`、`packages/syncfusion_flutter_calendar/lib/src/calendar/` から。独自のライセンスなので、見える動きだけを使う）で読んだ。WinUI の CalendarView は日付を選ぶ部品で、予定は日ごとの色の帯だけである。Flutter 3.47.8 と Avalonia 12.1.4 の本体、Fluent v9 には、時間の格子に予定を並べる部品が見つからなかった。行 SC2 の公開の名前（`Schedule`、`Appointment`、`AppointmentCategory`、`AppointmentLook`、`ScheduleOptions`、`ScheduleView`、`ScheduleStyle`、`ScheduleActions` と、そのメンバー）は決定である（[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085127713)）。行 SC2 の分に、提案は残っていない。その印の無い文は、作りの細部である。行 SC4 の分では、月の格子で動かす時と、月の格子でなぞる時の決まりだけが提案（オーナーの確認待ち）である。月の格子と入力の画面（行 SC3・SC5）では、印の無い文と名前は、すべて提案（オーナーの確認待ち）である。
+**予定表（行 SC1、Issue #1915）:** 予定を日・週・月の格子に並べ、押して選び、ドラッグと入力の画面で直す部品を足す。繰り返しの決まりを入力する画面（行 SC7。下の「予定表の繰り返し」）と、時間が横に進む表示（タイムライン、行 SC6）は含まない。上流は、FullCalendar v7.2.0（MIT、`packages/preact/src/` から）と、Syncfusion の Flutter 用の予定表（`syncfusion/flutter-widgets` のコミット `339cdc24`、`packages/syncfusion_flutter_calendar/lib/src/calendar/` から。独自のライセンスなので、見える動きだけを使う）で読んだ。WinUI の CalendarView は日付を選ぶ部品で、予定は日ごとの色の帯だけである。Flutter 3.47.8 と Avalonia 12.1.4 の本体、Fluent v9 には、時間の格子に予定を並べる部品が見つからなかった。行 SC2 の公開の名前（`Schedule`、`Appointment`、`AppointmentCategory`、`AppointmentLook`、`ScheduleOptions`、`ScheduleView`、`ScheduleStyle`、`ScheduleActions` と、そのメンバー）は決定である（[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085127713)）。行 SC2 の分に、提案は残っていない。その印の無い文は、作りの細部である。行 SC4 の分では、月の格子で動かす時と、月の格子でなぞる時の決まりだけが提案（オーナーの確認待ち）である。入力の画面（行 SC5）の動きは決定で、公開の名前 `Create`・`Categories` と、画面を外す口 `XylemUIScheduleEditorSupport` だけが提案（オーナーの確認待ち）である。月の格子（行 SC3）では、印の無い文と名前は、すべて提案（オーナーの確認待ち）である。
 
 ```csharp
 // XylemUI.Primitives（行 SC2〜SC5）
@@ -6677,12 +6677,18 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
   - Delete で消した後のフォーカスは、同じ日の次の予定、無ければ前の予定、それも無ければ時刻のマスへ移る（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086329711)）。FullCalendar には、予定を消すキーが見つからなかった
   - `ReadOnly` の予定では、Delete は何もしない（導いた。直せない予定なので、消せない）
   - 「他 N 件」の吹き出しの予定は、1 回押すか Space で選び、2 回押すか Enter で開く。開くと吹き出しは閉じる（導いた）: 吹き出しの中の予定も選べて開けると決めている（上の「入りきらない時」）。開いた画面の上に吹き出しを残さない
-  - `Create` と標準の入力の画面は行 SC5 で足す。それまで、`OpenEditor` を渡さない予定表では、なぞりと 2 回押しと Enter は何もしない（導いた。開く画面が無い）
+  - `OpenEditor` を渡さない予定表では、`Create` があればなぞりと空いた時間の 2 回押しと Enter が、`Change` があれば予定の 2 回押しと Enter が、標準の画面を開く。どれも無い部分は何も開かない。`Primitive.Schedule` は標準の画面を持たず、`OpenEditor` が無ければ何も開かない（導いた。画面はテーマの部品で作る）
 
 **入力の画面（決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069019917)）:** 標準の画面を用意し、アプリが自分の画面に替えられる。Syncfusion の WinUI 用も標準の画面を持ち、`AppointmentEditorOpening` で止めて替えられる（help.syncfusion.com の WinUI Scheduler「Appointment Editing」）。
 
 - 標準の画面は、テーマの Dialog に、題名の欄、終日の切り替え、始まりと終わりの欄（`DateTimeRangeField`。終日なら日付の範囲の CalendarDatePicker）、分類の Select（`Categories` が空なら出さない）、保存と取り消しのボタンを並べる。編集の時は、削除のボタンも出す
 - 保存を押すと、新しい予定なら `Create`、編集なら `Change` を呼ぶ。文字が返ったら、画面を開いたまま、その文を出す。題名が空でも保存でき、格子では「（無題）」と描く
+- 並びは、題名、終日、開始と終了、（行 SC7 の「繰り返し」）、分類、断られた文、ボタンの順で、初めのフォーカスは題名に置く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094302298)）。文言は「新しい予定」「予定の編集」「題名」「開始」「終了」「分類」「なし」「保存」「削除」である（導いた。この節の語をそのまま使う）
+- 始まりを変えると、長さを保って終わりも動く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094302298)）。終わりが始まりより前の時は、欄に誤りを出し、保存しない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094327833)）。日付と時刻の欄の Enter は値を決めるだけで、題名の Enter は保存する（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094327833)）
+- 終日を切ると、終日にする前の時刻へ戻す。初めから終日の予定は 9:00〜10:00 にする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094327833)）
+- 削除は、もう一度聞かずに `Delete` を呼ぶ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094302298)）。取り返しのつかないボタンの印は付けない。付けると初めのフォーカスが取り消しへ移る（導いた）
+- 何も変えずに保存すると、`Change` を呼ばずに閉じる。分類の先頭は「なし」で、`Categories` に無い分類の付いた予定では、その分類も選べる。断られた文は、ボタンの上の InfoBar に出し、読み上げる。閉じた後のフォーカスは、編集した予定か、開く前のマスへ戻る。開いている間に予定が無くなっても、画面は開いたままにする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094327833)）
+- 読むだけの予定（`ReadOnly`）では、標準の画面を開かない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094327833)）。`OpenEditor` は、中を見せるために呼ぶ
 - 繰り返しの 1 回では、画面を開く前と Delete で消す前に、どの回に効くかを聞く。標準の画面には「繰り返し」の欄が加わる（下の「予定表の繰り返し」）
 - `OpenEditor` を渡すと、標準の画面は開かず、部品はその関数を呼ぶ。保存はアプリが自分のデータに書く
 - `Create`・`Change`・`OpenEditor` のどれも渡さないと、読むだけの予定表になり、2 回押しても何も開かない

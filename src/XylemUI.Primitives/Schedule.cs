@@ -316,7 +316,7 @@ public static partial class Primitive
             Element area = Row(more, bars).FlexGrow(1);
             AddLayers(area, allDay: true);
             _allDayArea = area.Node;
-            if (Opens)
+            if (OpensNew)
             {
                 _ = area.On(PointerEventKind.Click, EventPhase.Bubble, PressDay);
             }
@@ -389,19 +389,23 @@ public static partial class Primitive
             Element item = Content(segment, list, allDay: true, out _).Height(_dress.AllDayHeight);
             void OpenIt()
             {
-                open.Set(false);
-                Request(segment.Get().Appointment);
+                Appointment<TKey> appointment = segment.Get().Appointment;
+                if (CanOpen(appointment))
+                {
+                    open.Set(false);
+                    Request(appointment);
+                }
             }
 
             _ = item.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
             {
                 _selected.Set(segment.Get().Appointment);
-                if (e.ClickCount == 2 && Opens)
+                if (e.ClickCount == 2)
                 {
                     OpenIt();
                 }
             });
-            if (Opens)
+            if (OpensExisting)
             {
                 _ = item.On(KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent e) =>
                 {
@@ -414,7 +418,7 @@ public static partial class Primitive
                 });
             }
 
-            return WithButtonKeys(item, acceptsEnter: !Opens);
+            return WithButtonKeys(item, acceptsEnter: !OpensExisting);
         }
 
         private static bool Covers(in ScheduleSegment<TKey> segment, int day) => day >= segment.Day && day < segment.Day + segment.Days;
@@ -441,7 +445,7 @@ public static partial class Primitive
             _slot = slot.Node;
             Tell(slot, SchedulePart.Slot);
             _ = Effect.Create(ShowSlot);
-            if (Opens)
+            if (OpensNew)
             {
                 // The slot has the focus during a trace, whose times show where it is.
                 _ = Effect.Create(() => _tree.SetOpacity(slot.Node, _traced.Get() is null ? 1 : 0));
@@ -465,7 +469,7 @@ public static partial class Primitive
         // The layers of what a drag shows, over the appointments: only those of the drags the app takes.
         private void AddLayers(Element parent, bool allDay)
         {
-            if (Opens)
+            if (OpensNew)
             {
                 _tree.AppendChild(parent.Node, RangeLayer(allDay).Node);
             }
@@ -871,7 +875,7 @@ public static partial class Primitive
             }
             else if (step is ScheduleStep.StretchUp or ScheduleStep.StretchDown or ScheduleStep.StretchPrevious or ScheduleStep.StretchNext)
             {
-                if (Opens && e.TargetNode == _slot)
+                if (OpensNew && e.TargetNode == _slot)
                 {
                     Stretch(step);
                 }

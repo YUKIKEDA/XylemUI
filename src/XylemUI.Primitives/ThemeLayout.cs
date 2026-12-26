@@ -6,7 +6,7 @@ namespace XylemUI.Primitives;
 /// <summary>
 /// The layouts a theme's parts set that the elements' methods do not (design §13.1, "Theme"): a surface as wide as the room up to a
 /// width, a drawer's surface, a button row that stacks, a row whose end wraps below its start, an element kept at
-/// its size, a grid with a gap of its own on each axis, an element taken out of the layout, and the color of a part's text.
+/// its size, a grid with a gap of its own on each axis, an element taken out of the layout, one scrolled into view, and the color of a part's text.
 /// </summary>
 internal static class ThemeLayout
 {
@@ -22,6 +22,12 @@ internal static class ThemeLayout
         text.Tree!.SetForeground(text.Node, color);
         return text;
     }
+
+    /// <summary>
+    /// Asks the next frame to scroll an element into view, without the focus.
+    /// </summary>
+    /// <param name="element">The element, which may be placed later in the frame.</param>
+    public static void BringIntoView(Element element) => element.Tree!.Focus.BringIntoView(element.Node);
 
     /// <summary>
     /// Makes an element a column as wide as the room up to a width, whose height may go below its content's: Fluent v9's dialog

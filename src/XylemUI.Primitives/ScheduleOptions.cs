@@ -77,7 +77,27 @@ public sealed record ScheduleOptions<TKey>
     /// and is not awaited: an app that saves slowly changes its data first, and changes it back when the save fails.
     /// <see langword="null"/>, the default, lets no appointment be dragged.
     /// </summary>
+    /// <remarks>
+    /// The standard editor of a theme's schedule asks it too, when it saves an appointment that it changed; why the app does not
+    /// write the change then shows in the editor, which stays open. Without an <see cref="OpenEditor"/>, it lets Enter and a second
+    /// press on an appointment that is not read only open that editor.
+    /// </remarks>
     public Func<AppointmentChange<TKey>, string?>? Change { get; init; }
+
+    /// <summary>
+    /// Gets what the standard editor of a theme's schedule asks as it saves a new appointment: the app gives the draft a key, writes
+    /// it to its data, and returns <see langword="null"/>, or returns why it does not, which shows in the editor, which stays open.
+    /// The title may be empty. It runs on the UI thread and is not awaited. Without an <see cref="OpenEditor"/>, it lets Enter on a
+    /// free time, a second press on it, and a drag over the times of the new appointment open the editor. <see langword="null"/>,
+    /// the default, lets no appointment be made there.
+    /// </summary>
+    public Func<AppointmentDraft, string?>? Create { get; init; }
+
+    /// <summary>
+    /// Gets the categories the standard editor of a theme's schedule lets the user choose from, after the choice of none; empty, the
+    /// default, leaves the choice out. An appointment whose category is none of them keeps it among the choices.
+    /// </summary>
+    public IReadOnlyList<AppointmentCategory> Categories { get; init; } = [];
 
     /// <summary>
     /// Gets what a drag asks each time it comes to other times: whether the appointment may go there. Where it may not, the target
@@ -96,7 +116,9 @@ public sealed record ScheduleOptions<TKey>
     /// <summary>
     /// Gets what opens the app's editor: for a new appointment, from Enter on a free time, a second press on it, or a drag over the
     /// times it is to have; and for an appointment, from Enter or a second press on it, one that is read only included. The app
-    /// writes what the editor saves to its data. <see langword="null"/>, the default, opens nothing.
+    /// writes what the editor saves to its data. <see langword="null"/>, the default, opens the standard editor of a theme's schedule,
+    /// for a new appointment with <see cref="Create"/> and for one there is with <see cref="Change"/>; a schedule of no theme has
+    /// none, and opens nothing.
     /// </summary>
     public Action<AppointmentRequest<TKey>>? OpenEditor { get; init; }
 

@@ -100,4 +100,10 @@ public sealed record DateTimeFieldOptions
     /// look reads; <see langword="null"/> for none.
     /// </summary>
     internal (Signal<bool> Start, Signal<bool> End)? Invalid { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether a range's end moves along when its start is changed, so that the length stays: the standard
+    /// editor of a schedule (design §13.1, "予定表", "入力の画面").
+    /// </summary>
+    internal bool MovesEnd { get; init; }
 }
