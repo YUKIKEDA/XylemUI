@@ -51,8 +51,8 @@ public sealed class DocumentViewTests
     /// <summary>
     /// Each kind of block shows with its role in the accessibility tree (design §13.1, "文書の表示", a11y): the view is a document, a
     /// heading has its level, a list and its items have their places and count, an item's box is a check box that cannot change,
-    /// the marks of a list's items are left out, code is code, a table is a table of rows, header cells, and cells with their places
-    /// and counts, and a rule is a separator.
+    /// the marks of a list's items are left out, a quote is a blockquote over its blocks, code is code, a table is a table of rows,
+    /// header cells, and cells with their places and counts, and a rule is a separator.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -67,7 +67,7 @@ public sealed class DocumentViewTests
     /// - One Document; a Heading "Title" of level 2; Paragraphs, each a node over its own Text, "Plain bold", "three", "four",
     ///   "done", "todo", and "quoted", the Texts "Plain bold" and "quoted" among them; two Lists, whose ListItems, the only ones of
     ///   the tree (the view's rows are none), are at 1 and 2 of 2; no Text "3." or "4."; a CheckBox checked and one unchecked, both
-    ///   read-only; a Code; a Table of 2 rows and 2 columns, its Rows at 1 and 2, ColumnHeaders "A" and "B" at columns 1 and 2,
+    ///   read-only; one Blockquote, over the Paragraph "quoted"; a Code; a Table of 2 rows and 2 columns, its Rows at 1 and 2, ColumnHeaders "A" and "B" at columns 1 and 2,
     ///   Cells "1" and "2"; a Separator.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -114,6 +114,8 @@ public sealed class DocumentViewTests
             [SemanticsStates.Checkable | SemanticsStates.Checked | SemanticsStates.ReadOnly, SemanticsStates.Checkable | SemanticsStates.ReadOnly],
             boxes
         );
+        Element quote = Assert.Single(app.FindByRole(SemanticsRole.Blockquote));
+        Assert.Equal("quoted", TextUnder(app, Assert.Single(app.FindByRole(SemanticsRole.Paragraph), p => Holds(app, quote.Node, p.Node))));
         _ = Assert.Single(app.FindByRole(SemanticsRole.Code));
         AccessibilityNodeInfo table = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Table)));
         Assert.Equal((2, 2), (table.RowCount, table.ColumnCount));
@@ -462,6 +464,19 @@ public sealed class DocumentViewTests
 
     // The text of the first text leaf under a node, the node itself included, in the tree's order.
     private static string TextUnder(HeadlessApp app, Element element) => FirstLeaf(app, element.Node)?.Text.ToString() ?? string.Empty;
+
+    private static bool Holds(HeadlessApp app, NodeHandle node, NodeHandle inner)
+    {
+        for (NodeHandle child = app.Tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = app.Tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (child == inner || Holds(app, child, inner))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static TextLeaf? FirstLeaf(HeadlessApp app, NodeHandle node)
     {

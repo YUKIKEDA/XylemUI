@@ -157,6 +157,9 @@ internal static unsafe partial class AccessKit
     /// <summary><c>ACCESSKIT_ROLE_ARTICLE</c>.</summary>
     public const byte RoleArticle = 47;
 
+    /// <summary><c>ACCESSKIT_ROLE_BLOCKQUOTE</c>.</summary>
+    public const byte RoleBlockquote = 50;
+
     /// <summary><c>ACCESSKIT_ROLE_CODE</c>.</summary>
     public const byte RoleCode = 54;
 

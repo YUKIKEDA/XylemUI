@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Primitives;
+
 namespace XylemUI.Primitives;
 
 /// <summary>
@@ -77,7 +79,20 @@ public readonly record struct InlineRun(
     string? Link = null,
     InlineImage? Image = null,
     InlineStyle? Style = null
-);
+)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "InlineRun";
+        }
+
+        var text = RecordText.Begin("InlineRun");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// A range's own look, which an editor of rich text sets (design §13.1, "文書の形"); each <see langword="null"/> value takes the look
@@ -87,7 +102,20 @@ public readonly record struct InlineRun(
 /// <param name="Background">The color behind the text; <see langword="null"/> for none of its own.</param>
 /// <param name="Size">The font's size in logical pixels per em, finite and above 0; <see langword="null"/> for the size around it.</param>
 /// <param name="FontFamily">The font's family, not empty; <see langword="null"/> for the family around it.</param>
-public sealed record InlineStyle(Color? Color = null, Color? Background = null, float? Size = null, string? FontFamily = null);
+public sealed record InlineStyle(Color? Color = null, Color? Background = null, float? Size = null, string? FontFamily = null)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "InlineStyle";
+        }
+
+        var text = RecordText.Begin("InlineStyle");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// How a range of text is drawn.
@@ -119,7 +147,20 @@ public enum InlineMarks : byte
 /// </summary>
 /// <param name="Source">The image's address, as the source writes it.</param>
 /// <param name="Alternative">The text that stands for the image when it does not show, and that a screen reader reads.</param>
-public sealed record InlineImage(string Source, string Alternative);
+public sealed record InlineImage(string Source, string Alternative)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "InlineImage";
+        }
+
+        var text = RecordText.Begin("InlineImage");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// A position in a document: a block that has text, or a cell of a table, and a UTF-16 offset in its text (design §13.1, "文書の形").
@@ -127,4 +168,17 @@ public sealed record InlineImage(string Source, string Alternative);
 /// </summary>
 /// <param name="Block">The block.</param>
 /// <param name="Offset">The offset in the block's text, in UTF-16 units.</param>
-public readonly record struct DocumentPosition(BlockId Block, int Offset);
+public readonly record struct DocumentPosition(BlockId Block, int Offset)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "DocumentPosition";
+        }
+
+        var text = RecordText.Begin("DocumentPosition");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

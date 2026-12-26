@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Primitives;
+
 namespace XylemUI.Primitives;
 
 /// <summary>
@@ -14,6 +16,18 @@ public readonly record struct BlockId(long Value)
     /// </summary>
     /// <returns>The identity.</returns>
     internal static BlockId Next() => new(Interlocked.Increment(ref _last));
+
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "BlockId";
+        }
+
+        var text = RecordText.Begin("BlockId");
+        return RecordText.End(text, PrintMembers(text));
+    }
 }
 
 /// <summary>

@@ -20,6 +20,8 @@ internal static class DocumentBlocks
 
     private static readonly AccessibilityInfo ParagraphInfo = new() { Role = SemanticsRole.Paragraph };
 
+    private static readonly AccessibilityInfo QuoteInfo = new() { Role = SemanticsRole.Blockquote };
+
     private static readonly AccessibilityInfo CodeInfo = new() { Role = SemanticsRole.Code };
 
     private static readonly AccessibilityInfo ListInfo = new() { Role = SemanticsRole.List };
@@ -63,7 +65,7 @@ internal static class DocumentBlocks
             HeadingBlock heading => TextOf(heading.Text, look, look.Heading(heading.Level)).Accessible(HeadingInfo[heading.Level - 1]),
             ListBlock list => List(list, look),
             ListItemBlock item => Blocks(item.Blocks, look),
-            QuoteBlock quote => look.Quote(Blocks(quote.Blocks, look)),
+            QuoteBlock quote => look.Quote(Blocks(quote.Blocks, look)).Accessible(QuoteInfo),
             CodeBlock code => Code(code, look),
             TableBlock table => Table(table, look),
             TableCellBlock cell => TextOf(cell.Text, look, default),

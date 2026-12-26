@@ -2283,6 +2283,53 @@ public sealed class SampleSpeechTests
         }
     }
 
+    /// <summary>
+    /// A quote in a document is read as a quote as NVDA's object navigation reaches it, and its paragraph as the navigation goes in
+    /// (design §13.1, "文書の表示", a11y; §4.4.1, the role Blockquote; the owner's decision on PR #2016, comment 8090998505).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Documents: the button "Start", and after it a document of the heading "Notes", the paragraph "Before the quote.", a
+    ///   quote of the paragraph "Quoted words.", and the paragraph "After the quote.".
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab, to Start; with NVDA's object navigation, the next object (the document), its first child (the heading), the next object
+    ///   twice (the paragraph, then the quote), and the quote's first child.
+    ///
+    /// Expected:
+    /// - One utterance after the step that reaches the quote holds NVDA's word for a quote (ブロック引用, block quote), and one after the
+    ///   step into it holds "Quoted words.".
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Documents_ObjectNavigationIntoAQuote_ReadsTheQuote(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        _ = keys.Add("nvda+shift+right");
+        _ = keys.Add("nvda+shift+down");
+        _ = keys.Add("nvda+shift+right");
+        int quote = keys.Add("nvda+shift+right");
+        int inside = keys.Add("nvda+shift+down");
+
+        SpeechLog log = NvdaRun.Run("Documents", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        string word = log.InLocale("ブロック引用", "block quote");
+        if (!log[quote].Any(said => said.Contains(word, StringComparison.Ordinal)))
+        {
+            log.Fail($"After step {quote}, the quote, NVDA said nothing with \"{word}\".");
+        }
+
+        if (!log[inside].Any(said => said.Contains("Quoted words.", StringComparison.Ordinal)))
+        {
+            log.Fail($"After step {inside}, into the quote, NVDA said nothing with \"Quoted words.\".");
+        }
+    }
+
     // Fails unless one utterance after the step holds both parts: NVDA reads an edit's name, role, states, and description in one
     // utterance, and the states between them (フォーカス, focused, on NVDA+Tab) depend on the key.
     private static void AssertSaidWith(SpeechLog log, int step, string first, string second)

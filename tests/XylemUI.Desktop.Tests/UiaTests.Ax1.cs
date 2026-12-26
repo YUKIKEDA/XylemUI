@@ -88,6 +88,7 @@ public sealed unsafe partial class UiaTests
         [SemanticsRole.Code] = 54,
         [SemanticsRole.Figure] = 73,
         [SemanticsRole.Pane] = 20,
+        [SemanticsRole.Blockquote] = 50,
     };
 
     /// <summary>
@@ -423,6 +424,7 @@ public sealed unsafe partial class UiaTests
                 [SemanticsRole.Code] = ControlType.Text,
                 [SemanticsRole.Figure] = ControlType.Group,
                 [SemanticsRole.Pane] = ControlType.Pane,
+                [SemanticsRole.Blockquote] = ControlType.Group,
             };
             using var window = new TestWindow(
                 () => Column([.. expected.Keys.Select(r => Box().Height(6).Accessible(new AccessibilityInfo { Role = r, Name = r.ToString() }))]),
