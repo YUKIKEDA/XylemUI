@@ -104,6 +104,120 @@ internal sealed class ScheduleTimelineLayout<TKey>
     /// <returns>The height.</returns>
     public float HeightOf(int row, float lane, float padding) => (Rows[row].Lanes * lane) + (2 * padding);
 
+    /// <summary>
+    /// Returns the row the slot goes to with an arrow up or down: the next one that is no heading.
+    /// </summary>
+    /// <param name="row">The row the slot is in.</param>
+    /// <param name="sign">1 for down, -1 for up.</param>
+    /// <returns>The row; the same one at the end.</returns>
+    public int NextRow(int row, int sign)
+    {
+        for (int i = row + sign; i >= 0 && i < Rows.Length; i += sign)
+        {
+            if (Rows[i].Kind != ScheduleTimelineRowKind.Group)
+            {
+                return i;
+            }
+        }
+
+        return row;
+    }
+
+    /// <summary>
+    /// Returns the row the slot goes to with Page Up or Page Down: the farthest one, no heading, whose top is no more than the view
+    /// from the row's, but at least the next one.
+    /// </summary>
+    /// <param name="row">The row the slot is in.</param>
+    /// <param name="sign">1 for down, -1 for up.</param>
+    /// <param name="view">The height the rows show in.</param>
+    /// <param name="lane">The height of a line, as <see cref="HeightOf"/> takes it.</param>
+    /// <param name="padding">The space over the first line and under the last.</param>
+    /// <returns>The row; the same one at the end.</returns>
+    public int PageRow(int row, int sign, float view, float lane, float padding)
+    {
+        int to = NextRow(row, sign);
+        float moved = 0;
+        for (int i = row; i + sign >= 0 && i + sign < Rows.Length; i += sign)
+        {
+            moved += HeightOf(sign > 0 ? i : i - 1, lane, padding);
+            if (moved > view)
+            {
+                break;
+            }
+
+            if (Rows[i + sign].Kind != ScheduleTimelineRowKind.Group)
+            {
+                to = i + sign;
+            }
+        }
+
+        return to;
+    }
+
+    /// <summary>
+    /// Returns the appointment the focus goes to with an arrow up or down: the one nearest in time of the next row that has one.
+    /// </summary>
+    /// <param name="row">The row of the appointment that has the focus.</param>
+    /// <param name="item">Its index in the row's <see cref="ScheduleTimelineRow{TKey}.Items"/>.</param>
+    /// <param name="sign">1 for down, -1 for up.</param>
+    /// <returns>The row and the index of the appointment; the same ones when no row that way has one.</returns>
+    public (int Row, int Item) NextItem(int row, int item, int sign) => FirstFrom(row + sign, Rows[row].Items[item].Span.Start, sign) ?? (row, item);
+
+    /// <summary>
+    /// Returns the appointment the focus goes to with Page Up or Page Down: the one nearest in time of the first row that has one, from
+    /// the row a page away on, and of the last one before it where none after has.
+    /// </summary>
+    /// <param name="row">The row of the appointment that has the focus.</param>
+    /// <param name="item">Its index in the row's <see cref="ScheduleTimelineRow{TKey}.Items"/>.</param>
+    /// <param name="sign">1 for down, -1 for up.</param>
+    /// <param name="view">The height the rows show in.</param>
+    /// <param name="lane">The height of a line, as <see cref="HeightOf"/> takes it.</param>
+    /// <param name="padding">The space over the first line and under the last.</param>
+    /// <returns>The row and the index of the appointment; the same ones when no row that way has one.</returns>
+    public (int Row, int Item) PageItem(int row, int item, int sign, float view, float lane, float padding)
+    {
+        float time = Rows[row].Items[item].Span.Start;
+        int page = PageRow(row, sign, view, lane, padding);
+        if (page == row)
+        {
+            return (row, item);
+        }
+
+        if (FirstFrom(page, time, sign) is { } after)
+        {
+            return after;
+        }
+
+        // Back from the page: a row between is nearer to it than the one the focus is in, which ends the way back.
+        return FirstFrom(page - sign, time, -sign) is { } before && before.Row != row ? before : (row, item);
+    }
+
+    // The appointment nearest in time of the first row that has one, from a row on; the earlier of two as near.
+    private (int Row, int Item)? FirstFrom(int row, float time, int sign)
+    {
+        for (int i = row; i >= 0 && i < Rows.Length; i += sign)
+        {
+            ScheduleTimelineItem<TKey>[] items = Rows[i].Items;
+            int nearest = -1;
+            for (int at = 0; at < items.Length; at++)
+            {
+                float distance = Math.Abs(items[at].Span.Start - time);
+                float least = nearest < 0 ? float.MaxValue : Math.Abs(items[nearest].Span.Start - time);
+                if (distance < least || (distance == least && items[at].Span.Start < items[nearest].Span.Start))
+                {
+                    nearest = at;
+                }
+            }
+
+            if (nearest >= 0)
+            {
+                return (i, nearest);
+            }
+        }
+
+        return null;
+    }
+
     // The appointments with a part in the days shown, in the order they take their lines: the all-day ones, then by the earlier start,
     // then the longer, then the app's order. A row's appointments are in that order too, so that no row sorts its own.
     private static ScheduleTimelineItem<TKey>[] Place(IReadOnlyList<Appointment<TKey>> appointments, ScheduleTimelineAxis axis)

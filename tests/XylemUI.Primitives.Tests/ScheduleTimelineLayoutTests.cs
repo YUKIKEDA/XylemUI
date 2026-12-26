@@ -348,6 +348,79 @@ public sealed class ScheduleTimelineLayoutTests
         _ = Assert.Throws<ArgumentException>(static () => Create(People, [At("a", 10, 9)]));
     }
 
+    /// <summary>
+    /// The slot goes over the headings with the arrows and with Page Up and Page Down, a page goes no farther than the view, and it
+    /// stops at the first and the last row.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The rows a, the group G with b and c, the folded group H with d, and the group I with e; b has two appointments at one time. A
+    ///   line is 20 high with no space around it: the rows' tops are at 0 (a), 20 (G), 40 (b), 80 (c), 100 (H), 120 (I), and 140 (e).
+    ///
+    /// Steps:
+    /// - Step down and up from each end, and page by views of 10, 80, 119, 140, and 1,000.
+    ///
+    /// Expected:
+    /// - Down goes a, b, c, e, e and up goes back to a, a. From a, the views reach b, c, c, e, and e; from e, a view of 10 reaches c, of
+    ///   80 reaches c, of 119 reaches b, and of 140 reaches a.
+    /// </remarks>
+    [Fact]
+    public void TheSlot_GoesOverHeadings_ByRowsAndPages()
+    {
+        ScheduleResource[] resources =
+        [
+            new("a", "a"),
+            new("b", "b") { Group = "G" },
+            new("c", "c") { Group = "G" },
+            new("d", "d") { Group = "H" },
+            new("e", "e") { Group = "I" },
+        ];
+        ScheduleTimelineLayout<string> layout = Create(resources, [At("1", 9, 10, "b"), At("2", 9, 10, "b")], null, "H");
+
+        Assert.Equal([2, 3, 6, 6], Walk(0, 1));
+        Assert.Equal([3, 2, 0, 0], Walk(6, -1));
+        Assert.Equal([2, 3, 3, 6, 6], new[] { 10f, 80, 119, 140, 1_000 }.Select(view => layout.PageRow(0, 1, view, 20, 0)));
+        Assert.Equal([3, 3, 2, 0], new[] { 10f, 80, 119, 140 }.Select(view => layout.PageRow(6, -1, view, 20, 0)));
+        Assert.Equal(6, layout.PageRow(6, 1, 1_000, 20, 0));
+
+        IEnumerable<int> Walk(int row, int sign) => Enumerable.Range(0, 4).Select(_ => row = layout.NextRow(row, sign));
+    }
+
+    /// <summary>
+    /// From an appointment the arrows and the pages reach the one nearest in time of a row that has one, over the rows with none.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Six rows of one line, 20 high. The first has an appointment at 10:00; the second none; the third at 9:00 and at 12:00; the
+    ///   fourth at 8:00 and at 12:00; the last two none.
+    ///
+    /// Steps:
+    /// - Go down from 10:00 by an arrow, and from there to the end and back. Page down by 1, 3, and 5 rows, and up from the fourth by 5.
+    ///
+    /// Expected:
+    /// - The arrow goes to 9:00 of the third, then 8:00 of the fourth, and stays; back it goes to 9:00 and 10:00. A page of one row goes
+    ///   to the third, one of three to the fourth at 8:00 (as near as 12:00, and earlier), and one of five, where no row after has any,
+    ///   to the fourth too. Up it goes to 10:00.
+    /// </remarks>
+    [Fact]
+    public void AnAppointment_GoesToTheNearestInTime_OfARowThatHasOne()
+    {
+        ScheduleTimelineLayout<string> layout = Create(
+            [.. "abcdef".Select(static name => new ScheduleResource($"{name}", $"{name}"))],
+            [At("1", 10, 11, "a"), At("2", 9, 10, "c"), At("3", 12, 13, "c"), At("4", 8, 9, "d"), At("5", 12, 13, "d")]
+        );
+
+        Assert.Equal((2, 0), layout.NextItem(0, 0, 1));
+        Assert.Equal((3, 0), layout.NextItem(2, 0, 1));
+        Assert.Equal((3, 0), layout.NextItem(3, 0, 1));
+        Assert.Equal((2, 0), layout.NextItem(3, 0, -1));
+        Assert.Equal((0, 0), layout.NextItem(2, 0, -1));
+        Assert.Equal((0, 0), layout.NextItem(0, 0, -1));
+        Assert.Equal([(2, 0), (3, 0), (3, 0)], new[] { 20f, 60, 100 }.Select(view => layout.PageItem(0, 0, 1, view, 20, 0)));
+        Assert.Equal((0, 0), layout.PageItem(3, 0, -1, 100, 20, 0));
+        Assert.Equal((3, 1), layout.PageItem(3, 1, 1, 100, 20, 0));
+    }
+
     private static string Name(ScheduleTimelineRow<string> row) => row.Resource?.Key ?? row.Group ?? string.Empty;
 
     private static DateOnly[] Days(int count) => [.. Enumerable.Range(0, count).Select(static day => Monday.AddDays(day))];
