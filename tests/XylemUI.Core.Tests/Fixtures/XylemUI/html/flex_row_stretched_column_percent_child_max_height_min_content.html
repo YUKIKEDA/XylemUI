@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A stretched column item with a min-content maximum places its percent child and ends its content at its own end
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: flex; width: 200px; height: 100px;">
+  <div style="display: flex; flex-direction: column; justify-content: flex-end; width: 20px; max-height: min-content;">
+    <div style="width: 5px; height: 50%; flex-shrink: 0;"></div>
+    <div style="width: 5px; height: 10px; flex-shrink: 0;"></div>
+  </div>
+</div>
+
+</body>
+</html>
