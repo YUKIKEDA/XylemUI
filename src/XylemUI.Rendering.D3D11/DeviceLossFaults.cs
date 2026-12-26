@@ -15,6 +15,7 @@ internal static class DeviceLossFaults
     private static int _reason;
     private static int _eventReason;
     private static int _eventThread;
+    private static int _copies;
 
     /// <summary>
     /// Gets a value indicating whether a loss is asked for on some thread. <see cref="HResults.ThrowIfFailed"/> reads it on each call,
@@ -49,6 +50,24 @@ internal static class DeviceLossFaults
     {
         (_eventThread, _eventReason) = (Environment.CurrentManagedThreadId, reason);
         device.RingLossEventForTest();
+    }
+
+    /// <summary>
+    /// Makes the next look for pictures to copy, on the thread of the external surfaces, fail as on a lost device
+    /// (<see cref="SurfaceRelay"/>): the renderers' device stays.
+    /// </summary>
+    public static void FailNextCopies() => Volatile.Write(ref _copies, 1);
+
+    /// <summary>
+    /// Throws when <see cref="FailNextCopies"/> was called, once.
+    /// </summary>
+    /// <exception cref="GpuDeviceLostException">The failure was asked for.</exception>
+    public static void ThrowIfCopiesAsked()
+    {
+        if (Volatile.Read(ref _copies) != 0 && Interlocked.Exchange(ref _copies, 0) != 0)
+        {
+            throw new GpuDeviceLostException("A test lost the device of the external surfaces.");
+        }
     }
 
     /// <summary>
@@ -93,6 +112,7 @@ internal static class DeviceLossFaults
     /// </summary>
     public static void Reset()
     {
+        Volatile.Write(ref _copies, 0);
         if (_thread == Environment.CurrentManagedThreadId)
         {
             Armed = false;
