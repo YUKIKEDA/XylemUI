@@ -7,8 +7,8 @@ using static XylemUI.Primitives.Primitive;
 namespace Code;
 
 /// <summary>
-/// A code field over 20,003 lines, whose comments are green and the 800th is told from the others, with the bar that goes to a line, and a text field after it, which Tab
-/// reaches after Control+M. The parts have no look of their own, so each is in a thin frame.
+/// A code field over 20,003 lines, whose comments are green and four near the start are long, with the bar that goes to a line, and a text
+/// field after it, which Tab reaches after Control+M. The parts have no look of their own, so each is in a thin frame.
 /// </summary>
 public static class CodeApp
 {
@@ -36,11 +36,8 @@ public static class CodeApp
             .Padding(12);
     }
 
-    // The lines between: one is the 800th, and those far from the start are told from those near it.
-    private static string Middle(int line) =>
-        line == 800 ? "// eight hundred\n"
-        : line < 1_000 ? "// middle\n"
-        : "// far\n";
+    // The lines between. Those after "second line" are so long that few of them are read around a caret at the start.
+    private static string Middle(int line) => line < 7 ? $"// long {string.Concat(Enumerable.Repeat("word ", 1_200))}\n" : "// middle\n";
 
     private static Element Framed(Element part) => Column(part).Border(1, Edge).Padding(4);
 

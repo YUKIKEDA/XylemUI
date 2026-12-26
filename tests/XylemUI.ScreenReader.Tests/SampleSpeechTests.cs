@@ -2194,9 +2194,14 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Code", locale, keys.Text);
 
-        log.AssertSaid(source, "Source", "Source");
-        log.AssertSaid(source, "Tab で次へ移るには、先に Ctrl+M を押します", "To leave with Tab, press Ctrl+M first");
-        log.AssertSaid(source, "first line", "first line");
+        string edit = log.InLocale("エディット", "edit");
+        string leave = log.InLocale("Tab で次へ移るには、先に Ctrl+M を押します", "To leave with Tab, press Ctrl+M first");
+        AssertSaidWith(log, source, $"Source {edit}", leave);
+        if (!log[source].Any(said => said.Contains("first line", StringComparison.Ordinal)))
+        {
+            log.Fail("NVDA did not read the line of the caret with the field.");
+        }
+
         log.AssertSaid(second, "second line", "second line");
         log.AssertSaid(character, "e", "e");
         log.AssertSaid(word, "second", "second");
@@ -2204,27 +2209,28 @@ public sealed class SampleSpeechTests
         log.AssertSaid(last, "f", "f");
         log.AssertSaid(leaves, "Tab で次の部品へ移ります", "Tab moves to the next control");
         log.AssertSaid(indents, "Tab で字下げします", "Tab indents");
-        log.AssertSaid(notes, "Notes", "Notes");
+        AssertSaidWith(log, notes, $"Notes {edit}", "notes");
     }
 
     /// <summary>
     /// While the code field is scrolled away from the caret, NVDA reads the caret's line as the current one. Reading on from there with
-    /// the review cursor, which moves nothing, passes the line that stands for those left out and goes on with those around the screen;
-    /// reading on with the caret takes every line, as the lines given follow the caret.
+    /// the review cursor, which moves nothing, passes the line that stands for those left out and goes on with those around the screen.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/Code: the code field "Source" of 20,003 lines, more than 100,000 characters: "first line", "second line", "// middle" to
-    ///   line 999 but for "// eight hundred", the 800th, and "// far" after them.
+    /// - samples/Code: the code field "Source" of 20,003 lines, more than 100,000 characters: "first line", "second line", four lines of
+    ///   6,000 characters, of which the 25,000 characters read after the caret hold no more, and "// middle" after them.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA, in NVDA's laptop layout.
+    /// - NVDA's silent synthesizer never tells that a line was spoken, so NVDA stops after the 10 lines it reads ahead
+    ///   (<c>sayAll.py</c>, <c>MAX_BUFFERED_LINES</c>): the sample has the line for those left out among them, and reading on with the
+    ///   caret is checked with no window (<c>CodeFieldReadingTests</c>).
     ///
     /// Steps:
     /// - Tab to Source; turn the wheel down over it by thousands of lines; read the current line (NVDA+L); read all from the review
-    ///   cursor (NVDA+Shift+A) for some seconds, and stop it (Ctrl); read all from the caret (NVDA+A) for some seconds, and stop it.
+    ///   cursor (NVDA+Shift+A).
     ///
     /// Expected:
-    /// - The current line is "first line". The review cursor's reading says "…" and then "// far". The caret's reading says "// eight
-    ///   hundred", which was left out, and no "…".
+    /// - The current line is "first line". The reading says "…" and then "// middle".
     /// </remarks>
     /// <param name="locale">The case's locale.</param>
     [Theory]
@@ -2238,27 +2244,16 @@ public sealed class SampleSpeechTests
         _ = keys.Add("wait:400");
         int current = keys.Add("nvda+l");
         int review = keys.Add("nvda+shift+a");
-        int reviewEnd = keys.Add("wait:10000");
-        _ = keys.Add("ctrl");
-        int caret = keys.Add("nvda+a");
-        int caretEnd = keys.Add("wait:15000");
-        _ = keys.Add("ctrl");
+        int reviewEnd = keys.Add("wait:1000");
 
         SpeechLog log = NvdaRun.Run("Code", locale, keys.Text);
-        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
 
         log.AssertSaid(current, "first line", "first line");
         string[] reviewed = [.. Enumerable.Range(review, reviewEnd - review + 1).SelectMany(step => log[step])];
         int gap = Array.FindIndex(reviewed, said => said.Contains('…', StringComparison.Ordinal));
-        Assert.True(gap >= 0, $"The line that stands for those left out is not read.\n{log}");
-        Assert.True(
-            reviewed.Skip(gap).Any(said => said.Contains("// far", StringComparison.Ordinal)),
-            $"The reading does not go on after the line that stands for those left out.\n{log}"
-        );
-        log.AssertSaid(caret, caretEnd, "// eight hundred", "// eight hundred");
-        for (int step = caret; step <= caretEnd; step++)
+        if (gap < 0 || !reviewed.Skip(gap + 1).Any(said => said.Contains("// middle", StringComparison.Ordinal)))
         {
-            log.AssertNotSaid(step, "…");
+            log.Fail("The reading does not pass the line that stands for those left out.");
         }
     }
 
