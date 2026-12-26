@@ -528,6 +528,15 @@ internal sealed partial class WindowInput
             case PointerInputKind.PanEnd:
                 PanEnd(pointer, input);
                 break;
+            case PointerInputKind.PinchStart:
+                TouchpadPinchStart(pointer, input);
+                break;
+            case PointerInputKind.PinchUpdate:
+                TouchpadPinchUpdate(pointer, input);
+                break;
+            case PointerInputKind.PinchEnd:
+                TouchpadPinchEnd(pointer, input);
+                break;
             default:
                 break;
         }
@@ -1938,6 +1947,11 @@ internal sealed partial class WindowInput
 
         // Whether the touch is one of those a pinch is counted from (row I2).
         public bool InPinch;
+
+        // Whether a touchpad's pinch was left to the pan a scroll container took first, and where its last update was, in physical
+        // pixels (row I2).
+        public bool PinchScrolls;
+        public Vector2 PinchAt;
 
         // The link the pointer is over (its leaf, and its index in the leaf's ranges or -1) and that link's leave; and the link the
         // left button was pressed over (row T12).

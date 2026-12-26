@@ -62,18 +62,18 @@ internal sealed unsafe class DirectManipulationViewport : ITouchpadViewport
     }
 
     /// <inheritdoc />
-    public (float X, float Y) ReadTranslation()
+    public (float X, float Y, float Scale) ReadTransform()
     {
         IDirectManipulationContent* content = null;
         Guid iid = __uuidof<IDirectManipulationContent>();
         if (_viewport->GetPrimaryContent(&iid, (void**)&content) < 0)
         {
-            return (0, 0);
+            return (0, 0, 1);
         }
 
         try
         {
-            return Translation(content);
+            return Transform(content);
         }
         finally
         {
@@ -126,15 +126,15 @@ internal sealed unsafe class DirectManipulationViewport : ITouchpadViewport
     }
 
     /// <summary>
-    /// Returns the translation of a content's transform: a 3 x 2 matrix whose fifth and sixth values move it (Flutter's
-    /// <c>direct_manipulation.cc</c> lines 49 to 63).
+    /// Returns the translation and the scale of a content's transform: a 3 x 2 matrix whose fifth and sixth values move it and
+    /// whose first scales it (Flutter's <c>direct_manipulation.cc</c> lines 49 to 63).
     /// </summary>
     /// <param name="content">The content.</param>
-    /// <returns>The translation, or (0, 0) when the transform cannot be read.</returns>
-    internal static (float X, float Y) Translation(IDirectManipulationContent* content)
+    /// <returns>The translation and the scale, or (0, 0, 1) when the transform cannot be read.</returns>
+    internal static (float X, float Y, float Scale) Transform(IDirectManipulationContent* content)
     {
         float* matrix = stackalloc float[6];
-        return content->GetContentTransform(matrix, 6) >= 0 ? (matrix[4], matrix[5]) : (0, 0);
+        return content->GetContentTransform(matrix, 6) >= 0 ? (matrix[4], matrix[5], matrix[0]) : (0, 0, 1);
     }
 
     private bool Create(nint windowId, int width, int height)
@@ -165,12 +165,14 @@ internal sealed unsafe class DirectManipulationViewport : ITouchpadViewport
 
         _viewport = viewport;
 
-        // No SCALING: the zoom comes with row I2. No RAILS: a box that scrolls both ways moves along the pan's vector, as a touch's
-        // drag does (design §7, "Touch and pen", I1c).
+        // SCALING for the touchpad's pinch (row I2, design §7, "Gestures"), as Flutter configures it (direct_manipulation.cc lines
+        // 188 to 193). No RAILS: a box that scrolls both ways moves along the pan's vector, as a touch's drag does (design §7,
+        // "Touch and pen", I1c).
         DIRECTMANIPULATION_CONFIGURATION configuration =
             DIRECTMANIPULATION_CONFIGURATION.DIRECTMANIPULATION_CONFIGURATION_INTERACTION
             | DIRECTMANIPULATION_CONFIGURATION.DIRECTMANIPULATION_CONFIGURATION_TRANSLATION_X
             | DIRECTMANIPULATION_CONFIGURATION.DIRECTMANIPULATION_CONFIGURATION_TRANSLATION_Y
+            | DIRECTMANIPULATION_CONFIGURATION.DIRECTMANIPULATION_CONFIGURATION_SCALING
             | DIRECTMANIPULATION_CONFIGURATION.DIRECTMANIPULATION_CONFIGURATION_TRANSLATION_INERTIA;
         if (
             _viewport->ActivateConfiguration(configuration) < 0
@@ -352,8 +354,8 @@ internal unsafe struct ViewportEventHandler
         {
             if (NativeHandleTable.TryResolve(self->_windowId, out Win32Window? window))
             {
-                (float x, float y) = DirectManipulationViewport.Translation(content);
-                window.TouchpadContentUpdated(x, y);
+                (float x, float y, float scale) = DirectManipulationViewport.Transform(content);
+                window.TouchpadContentUpdated(x, y, scale);
             }
         }
         catch (Exception exception)
