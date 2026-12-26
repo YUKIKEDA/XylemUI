@@ -247,13 +247,12 @@ foreach ($config in @("Release", "Debug") | Where-Object { $Configuration -eq "A
         # reach this output. The text tests, 21,000 and more, stay quiet.
         [string[]]$output = $project.BaseName -eq 'XylemUI.Text.Tests' ? @() : @('--output', 'Detailed')
 
-        # The Desktop tests stopped on the Windows runner until the job's 30-minute limit, four times by PR #426, with no stack
-        # (row Q5). A run that passes takes well under a minute; after 5 minutes the hang dump names the tests still running, writes
-        # a full dump of the process, and ends the run. The CI uploads the dump. A dump of the heap alone held no metadata of the
-        # modules, so dotnet-dump named no method of the stuck thread (PR #432's run, #415).
-        if ($project.BaseName -eq 'XylemUI.Desktop.Tests') {
-            $output += @('--hangdump', '--hangdump-timeout', '5m', '--hangdump-type', 'Full', '--results-directory', (Join-Path $PSScriptRoot 'artifacts' 'hangdump'))
-        }
+        # After 5 minutes in which no test started or ended, the hang dump names the tests still running, writes a full dump of the
+        # process, and ends the run; the CI uploads the dump. The Desktop tests stopped on the Windows runner until the job's
+        # 30-minute limit, four times by PR #426, with no stack (row Q5), and the gate on macOS until its 45-minute limit, which did
+        # not end it either (Issue #2001). A dump of the heap alone held no metadata of the modules, so dotnet-dump named no method
+        # of the stuck thread (PR #432's run, #415).
+        $output += @('--hangdump', '--hangdump-timeout', '5m', '--hangdump-type', 'Full', '--results-directory', (Join-Path $PSScriptRoot 'artifacts' 'hangdump'))
         if ($Parallel) {
             $runs += , @($project, $output)
             continue
