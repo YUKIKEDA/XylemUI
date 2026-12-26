@@ -127,33 +127,39 @@ public sealed class HeadlessAppAppearanceTests
     }
 
     /// <summary>
-    /// The window draws in high contrast, where no text has a shadow (design §4.8), as the OS's appearance says, from its start and after
-    /// each change.
+    /// A window, one that another window owns too, draws in high contrast, where no text has a shadow (design §4.8), as the OS's
+    /// appearance says, from its start and after each change.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - An app whose options give high contrast on, with the black theme's colors.
+    /// - An app whose options give high contrast on, with the black theme's colors; its window owns another, open from the start.
     ///
     /// Steps:
-    /// - Read whether the window draws in high contrast; set the default appearance; read it; set the first one; read it.
+    /// - Read whether each window draws in high contrast; set the default appearance; read it; set the first one; read it.
     ///
     /// Expected:
-    /// - It does, does not, and does.
+    /// - Each does, does not, and does.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task SystemAppearance_TellsTheWindowOfHighContrast()
     {
         var contrast = new SystemAppearance(ColorScheme.Dark, true, null, Black);
-        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box(), new HeadlessOptions { SystemAppearance = contrast });
-        bool atStart = app.Frames.HighContrast;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Window(Signal.Create(true), Box),
+            new HeadlessOptions { SystemAppearance = contrast }
+        );
+        _ = app.PumpAndSettle();
+        bool[] atStart = [.. app.Windows.Select(window => window.Frames.HighContrast)];
         app.SetSystemAppearance(default);
-        bool off = app.Frames.HighContrast;
+        bool[] off = [.. app.Windows.Select(window => window.Frames.HighContrast)];
         app.SetSystemAppearance(contrast);
-        bool on = app.Frames.HighContrast;
+        bool[] on = [.. app.Windows.Select(window => window.Frames.HighContrast)];
         _ = app.PumpAndSettle();
 
-        Assert.Equal((true, false, true), (atStart, off, on));
+        Assert.Equal([true, true], atStart);
+        Assert.Equal([false, false], off);
+        Assert.Equal([true, true], on);
     }
 
     /// <summary>
