@@ -126,7 +126,7 @@ internal sealed class ScheduleMonthLayout<TKey>
         {
             int at = i < 0 ? last : i;
             int day = from;
-            while (day < end && !taken[day, at] && at < (Counts[day] > lines ? lines - 1 : lines))
+            while (day < end && at < (Counts[day] > lines ? lines - 1 : lines) && !taken[day, at])
             {
                 day++;
             }
