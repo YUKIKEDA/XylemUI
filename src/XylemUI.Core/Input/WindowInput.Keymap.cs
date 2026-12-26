@@ -52,12 +52,12 @@ internal sealed partial class WindowInput
             return false;
         }
 
-        if (_pendingCount > 0 && _tree.Focus.KeyTarget != _pendingTarget)
+        if (_pendingCount > 0 && _window.Focus.KeyTarget != _pendingTarget)
         {
             ClearPendingKeys();
         }
 
-        if (_pendingCount == 0 && (_tree.Keymap.Rows.Length == 0 || TextTakesKey(input)))
+        if (_pendingCount == 0 && (_window.Keymap.Rows.Length == 0 || TextTakesKey(input)))
         {
             return false;
         }
@@ -89,7 +89,7 @@ internal sealed partial class WindowInput
     // have no binding there. A row that waits for its part's action is passed over, as a row whose action nobody handles is.
     private bool DispatchMatches()
     {
-        NodeHandle target = _tree.Focus.KeyTarget;
+        NodeHandle target = _window.Focus.KeyTarget;
 
         // A handler may change the keymap or press keys, which fills the rows again: the rest of these rows is not tried then.
         int count = _matchCount;
@@ -106,7 +106,7 @@ internal sealed partial class WindowInput
                 return false;
             }
 
-            if (_tree.Actions.Dispatch(target, action))
+            if (_window.Actions.Dispatch(target, action))
             {
                 return true;
             }
@@ -128,7 +128,7 @@ internal sealed partial class WindowInput
         _matchCount = 0;
         _longerCount = 0;
         _matchGeneration++;
-        KeyBinding[] rows = _tree.Keymap.Rows;
+        KeyBinding[] rows = _window.Keymap.Rows;
         if (rows.Length == 0)
         {
             return;
@@ -160,7 +160,7 @@ internal sealed partial class WindowInput
             if (!collected)
             {
                 collected = true;
-                CollectContexts(_tree.Focus.KeyTarget);
+                CollectContexts(_window.Focus.KeyTarget);
                 contexts = _contexts.AsSpan(0, _contextCount);
             }
 
@@ -253,7 +253,7 @@ internal sealed partial class WindowInput
     // method composes (design §7, "The order of keys and text input"): the keymap is not tried for it.
     private bool TextTakesKey(in KeyInput input)
     {
-        FocusManager focus = _tree.Focus;
+        FocusManager focus = _window.Focus;
         if (!focus.IsWindowActive || _tree.TextInputClientOf(focus.Focused) is not { ReadOnly: false } client)
         {
             return false;
@@ -282,11 +282,11 @@ internal sealed partial class WindowInput
         }
 
         _pendingKeys[_pendingCount++] = input;
-        _pendingTarget = _tree.Focus.KeyTarget;
+        _pendingTarget = _window.Focus.KeyTarget;
         _pendingUi = SynchronizationContext.Current;
         if (_pendingTimer is null)
         {
-            _pendingTimer = _tree.Time.CreateTimer(
+            _pendingTimer = _window.Time.CreateTimer(
                 static state => ((WindowInput)state!).PendingKeysTick(),
                 this,
                 PendingKeysDelay,
@@ -324,7 +324,7 @@ internal sealed partial class WindowInput
             return;
         }
 
-        if (_tree.Focus.KeyTarget != _pendingTarget)
+        if (_window.Focus.KeyTarget != _pendingTarget)
         {
             ClearPendingKeys();
             return;
@@ -357,7 +357,7 @@ internal sealed partial class WindowInput
         int at = 0;
 
         // A key capture that one of the keys begins drops the rest, as one that begins while they are kept does.
-        while (at < count && _tree.Focus.KeyCapture is not { Active: true })
+        while (at < count && _window.Focus.KeyCapture is not { Active: true })
         {
             int taken = 0;
             for (int length = count - at; length > 0 && taken == 0; length--)
@@ -378,7 +378,7 @@ internal sealed partial class WindowInput
             KeyInput key = keys[at++];
             if (!DeliverKey(key, altUpAlone: false) && TypesCharacter(key))
             {
-                _ = RouteText(_tree.Focus.KeyTarget, new TextInput(key.KeyChar.ToString(), key.Timestamp));
+                _ = RouteText(_window.Focus.KeyTarget, new TextInput(key.KeyChar.ToString(), key.Timestamp));
             }
         }
     }

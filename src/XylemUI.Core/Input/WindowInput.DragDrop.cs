@@ -38,7 +38,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
             drag.Modifiers = modifiers;
             _dragSession = drag;
             Retarget(drag);
-            _tree.NoteWork();
+            _window.NoteWork();
             return drag.Effect;
         }
         finally
@@ -146,10 +146,10 @@ internal sealed partial class WindowInput : IExternalDropTarget
         if (!_arm.Mouse)
         {
             _arm.Ui = SynchronizationContext.Current;
-            _arm.DueAt = _tree.Time.GetElapsedTime(0) + LongPressDelay;
+            _arm.DueAt = _window.Time.GetElapsedTime(0) + LongPressDelay;
             if (_arm.Timer is null)
             {
-                _arm.Timer = _tree.Time.CreateTimer(
+                _arm.Timer = _window.Time.CreateTimer(
                     static state => ((WindowInput)state!).LongPressTick(),
                     this,
                     LongPressDelay,
@@ -325,7 +325,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
                 // starts the clock again (Issue #1241).
                 if (drag.ScrolledAt is null && !drag.Scroll.IsNone && _tree.Nodes.IsAlive(drag.Scroll) && EdgeOverscroll(drag) != default)
                 {
-                    _tree.NoteWork();
+                    _window.NoteWork();
                 }
 
                 if (pointer.Type == PointerType.Mouse && (input.Buttons & PointerButtons.Left) != 0 && !drag.ExternalRead && OutsideWindow(input))
@@ -387,7 +387,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
             _dragSession = null;
             LeaveTarget(drag);
             drag.Entry.PreviewOpen?.Set(false);
-            _tree.NoteWork();
+            _window.NoteWork();
         }
         finally
         {
@@ -414,12 +414,12 @@ internal sealed partial class WindowInput : IExternalDropTarget
     // Whether a position is outside the window's client area.
     private bool OutsideWindow(in PointerInput input)
     {
-        if (_tree.Root.IsNone)
+        if (_window.Root.IsNone)
         {
             return false;
         }
 
-        Rect window = _tree.Nodes.GetRef(_tree.Root).Layout.Rect;
+        Rect window = _tree.Nodes.GetRef(_window.Root).Layout.Rect;
         var at = new Vector2(input.X, input.Y) / _frames.Scale;
         return at.X < 0 || at.Y < 0 || at.X >= window.Width || at.Y >= window.Height;
     }
@@ -525,7 +525,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
         }
 
         // A callback posted before this press finds time left, and waits for it.
-        if (TimerWait.Left(_arm.DueAt, _tree.Time.GetElapsedTime(0)) is { } left)
+        if (TimerWait.Left(_arm.DueAt, _window.Time.GetElapsedTime(0)) is { } left)
         {
             _ = _arm.Timer?.Change(left, Timeout.InfiniteTimeSpan);
             return;
@@ -571,7 +571,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
         CapturePointer(input.PointerId, source);
         entry.PreviewOpen?.Set(true);
         Retarget(drag);
-        _tree.NoteWork();
+        _window.NoteWork();
     }
 
     // Hit tests the drag's last position for the drop target, sends it the enter, the over, or the leave, and moves the preview.
@@ -687,7 +687,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
 
         drag.Entry.PreviewOpen?.Set(false);
         drag.Entry.End(effect);
-        _tree.NoteWork();
+        _window.NoteWork();
     }
 
     // Puts the preview's top left where the pointer is, less where the source was pressed.
@@ -695,7 +695,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
     {
         if (drag.Entry.Preview is { } preview)
         {
-            _tree.Popups.MoveDragImage(preview.Popup, position - drag.Grab);
+            _window.Popups.MoveDragImage(preview.Popup, position - drag.Grab);
         }
     }
 

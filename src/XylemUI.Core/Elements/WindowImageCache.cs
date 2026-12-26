@@ -29,7 +29,7 @@ internal sealed class WindowImageCache
     // The entries Evict and Clear took out of the index that elements still show or wait for: the tree releases them with the rest.
     private readonly List<ImageEntry> _outside = [];
     private readonly Action<ImageRequest> _complete;
-    private readonly UiTree _tree;
+    private readonly UiWindow _window;
 
     // The animations a frame drew, which ask for their next frames when the frame ends.
     private readonly List<ImagePlayback> _drawn = [];
@@ -42,10 +42,10 @@ internal sealed class WindowImageCache
     /// </summary>
     /// <param name="images">The window's images, which the cache adds to and releases from.</param>
     /// <param name="tree">The window's tree, whose frame clock and timers the animated images play on.</param>
-    public WindowImageCache(TextureCache images, UiTree tree)
+    public WindowImageCache(TextureCache images, UiWindow window)
     {
         _images = images;
-        _tree = tree;
+        _window = window;
         _complete = Complete;
         ImageCache.Track(this, out int count, out long bytes);
         MaximumCount = count;
@@ -128,7 +128,7 @@ internal sealed class WindowImageCache
     /// <summary>
     /// Gets the frame clock the animated images join when their next frame is due.
     /// </summary>
-    public AnimationClock Clock => _tree.Animations;
+    public AnimationClock Clock => _window.Animations;
 
     /// <summary>
     /// Notes an animation that the frame running drew.
@@ -149,7 +149,7 @@ internal sealed class WindowImageCache
         bool reduce = Clock.ReduceMotion;
         foreach (ImagePlayback playback in CollectionsMarshal.AsSpan(_drawn))
         {
-            playback.AfterDrawn(_images, _tree.Time, reduce);
+            playback.AfterDrawn(_images, _window.Time, reduce);
         }
 
         _drawn.Clear();
@@ -433,7 +433,7 @@ internal sealed class WindowImageCache
 
         // An animation plays where a loop runs and the tree's images play; elsewhere its first frame is a still image.
         IAnimationFrames? frames = result.Frames;
-        if (frames is not null && (context is null || !_tree.AnimatesImages))
+        if (frames is not null && (context is null || !_window.Tree.AnimatesImages))
         {
             frames.Dispose();
             frames = null;

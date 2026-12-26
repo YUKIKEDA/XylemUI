@@ -62,7 +62,7 @@ internal sealed partial class WindowFrames
         _captured = true;
         _atlas.BeginFrame();
         list.ResolveGlyphs(_atlas);
-        _target.CaptureInto(list, image, ClearColor, _atlas, _tree.Images);
+        _target.CaptureInto(list, image, ClearColor, _atlas, _window.Images);
         return !_target.DroppedLastCapture;
     }
 
@@ -101,13 +101,13 @@ internal sealed partial class WindowFrames
     private bool DrawPictures(bool popups, ref bool layout, ref bool mainLayout)
     {
         _captured = false;
-        List<ISubtreePictures> pictures = _tree.Pictures;
+        List<ISubtreePictures> pictures = _window.Pictures;
         for (int i = 0; i < pictures.Count; i++)
         {
             pictures[i].DrawDue(this);
         }
 
-        if (_tree.LayoutRoots.Count > 0)
+        if (_window.LayoutRoots.Count > 0)
         {
             bool laidOut = LayOut(popups, ref mainLayout);
             LayoutPasses++;
@@ -115,7 +115,7 @@ internal sealed partial class WindowFrames
             layout |= Settle(laidOut, popups, ref mainLayout);
         }
 
-        if (layout || _captured || _tree.PaintUpdates.Count > 0 || _tree.PopupsChanged)
+        if (layout || _captured || _window.PaintUpdates.Count > 0 || _window.PopupsChanged)
         {
             for (int i = 0; i < pictures.Count; i++)
             {

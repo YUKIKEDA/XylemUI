@@ -37,8 +37,8 @@ internal abstract class Ticking
 /// before the layout pass, with the frame's time; while the list is not empty, each frame asks for the next one, and when it is
 /// empty no frame is asked for.
 /// </summary>
-/// <param name="tree">The window's tree, which asks for the frames.</param>
-internal sealed class AnimationClock(UiTree tree)
+/// <param name="window">The window, which asks for the frames.</param>
+internal sealed class AnimationClock(UiWindow window)
 {
     // A thing taken out while the list moves leaves a hole (null), filled when the move ends, so that no thing changes its place
     // during the move: a thing moved into a gap would be moved twice, or one put in during the move would move in it.
@@ -87,7 +87,7 @@ internal sealed class AnimationClock(UiTree tree)
 
         item.Slot = _running.Count;
         _running.Add(item);
-        tree.NoteWork();
+        window.NoteWork();
     }
 
     /// <summary>
@@ -201,7 +201,7 @@ internal sealed class AnimationClock(UiTree tree)
             _reduceMotion = value;
 
             // The animated images stop on the frame they show, or go on from it (design §5.0.4, "When it stops").
-            tree.CachedImages.MotionChanged();
+            window.CachedImages.MotionChanged();
 
             // From the end, so that one that stops watching here skips none.
             for (int i = _motionWatchers.Count - 1; i >= 0; i--)

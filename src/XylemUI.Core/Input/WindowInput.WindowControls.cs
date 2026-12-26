@@ -35,7 +35,7 @@ internal sealed partial class WindowInput
             return null;
         }
 
-        if (_tree.Popups.Count > 0 && FrontPopupAt(x, y, out NodeHandle inPopup) is { } popup)
+        if (_window.Popups.Count > 0 && FrontPopupAt(x, y, out NodeHandle inPopup) is { } popup)
         {
             if (!PassesModalBackdrop(popup, inPopup, x, y))
             {

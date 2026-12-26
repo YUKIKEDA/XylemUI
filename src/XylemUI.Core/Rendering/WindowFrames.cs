@@ -31,6 +31,7 @@ internal sealed partial class WindowFrames
     // Signal に書く時"; Avalonia's LayoutManager.MaxPasses, 10).
     private const int MaxLayoutPasses = 10;
 
+    private readonly UiWindow _window;
     private readonly UiTree _tree;
     private readonly NodeHandle _root;
     private readonly IRenderTarget _target;
@@ -129,10 +130,10 @@ internal sealed partial class WindowFrames
         ClearColor = clearColor;
         _textRendering = CheckTextRendering(textRendering ?? TextRenderingParameters.Default, nameof(textRendering));
         _time = time ?? TimeProvider.System;
-        tree.Time = _time;
+        _window.Time = _time;
         _runFrame = RunFrame;
         _building = _list;
-        tree.FrameNeeded = RequestFrame;
+        _window.FrameNeeded = RequestFrame;
     }
 
     /// <summary>
@@ -242,7 +243,7 @@ internal sealed partial class WindowFrames
             return null;
         }
 
-        IReadOnlyList<PopupHandle> open = _tree.Popups.Opened;
+        IReadOnlyList<PopupHandle> open = _window.Popups.Opened;
         for (int i = 0; i < open.Count; i++)
         {
             if (open[i].List.Build == build)
@@ -259,7 +260,7 @@ internal sealed partial class WindowFrames
     /// </summary>
     /// <param name="node">A live node.</param>
     /// <returns>The list.</returns>
-    internal DisplayList ListFor(NodeHandle node) => _tree.Popups.PopupContaining(node)?.List ?? _list;
+    internal DisplayList ListFor(NodeHandle node) => _window.Popups.PopupContaining(node)?.List ?? _list;
 
     /// <summary>
     /// Gets the time of the frame running, or of the last one: read once from the clock at the start of each frame, so that what
@@ -313,20 +314,20 @@ internal sealed partial class WindowFrames
         FrameTime = _time.GetElapsedTime(0);
 
         // The popups asked for while their anchors were in no root open now, and are laid out in this frame (design §7.3).
-        if (_tree.Popups.HasWaiting)
+        if (_window.Popups.HasWaiting)
         {
-            _tree.Popups.OpenWaiting();
+            _window.Popups.OpenWaiting();
         }
 
         // The animations first, at the frame's time: what they set is laid out and drawn in this frame (design §2.14).
-        _tree.Animations.Tick(FrameTime);
+        _window.Animations.Tick(FrameTime);
 
         // Before the layout pass: a touchpad's pan scrolls with this frame's time, and its changes are this frame's (row I1c). The
         // next frame it needs is asked for once a resize's frame no longer holds the requests back.
         bool gestures = Input?.UpdateGestures(FrameTime) == true;
 
         // The materialization stage and the layout pass, after the changes of this frame's positions.
-        bool popups = _tree.Popups.Count > 0;
+        bool popups = _window.Popups.Count > 0;
         bool mainLayout = false;
         MaterializationRounds = 0;
         bool layout = LayOut(popups, ref mainLayout);
@@ -335,13 +336,13 @@ internal sealed partial class WindowFrames
         // Cleared after the pass: the requests a pass puts back after an exception, or leaves at its cycle limit, ask for no frame
         // of their own, and are tried by the next frame something else asks for (design §2.4.1); a leaf that keeps throwing would
         // otherwise draw and present every frame (PR #313's review). A mark made from here on asks for the next frame.
-        _tree.ClearFrameRequest();
+        _window.ClearFrameRequest();
         _resizing = false;
 
         // An animation that still runs asks for the next frame; with none running, no frame is asked for (design §2.14).
-        if (_tree.Animations.Count > 0)
+        if (_window.Animations.Count > 0)
         {
-            _tree.NoteWork();
+            _window.NoteWork();
         }
 
         if (gestures)
@@ -375,31 +376,31 @@ internal sealed partial class WindowFrames
             RequestFrame();
         }
 
-        _tree.Focus.RevealPending(Input);
+        _window.Focus.RevealPending(Input);
 
         // The pictures of subtrees that are due (design §13.1, "タブの一覧"), once the scroll positions of this frame are known: what
         // they change is laid out in this frame.
-        bool captured = _tree.Pictures.Count > 0 && DrawPictures(popups, ref layout, ref mainLayout);
+        bool captured = _window.Pictures.Count > 0 && DrawPictures(popups, ref layout, ref mainLayout);
 
         // After the layout: each popup's frame against its anchor, which may close a popup whose anchor scrolled (design §7.3). A
         // scroll marks the container for paint alone, so a frame with paint updates places them too.
-        if (popups && (layout || _tree.PaintUpdates.Count > 0))
+        if (popups && (layout || _window.PaintUpdates.Count > 0))
         {
             PlacePopups();
         }
 
         // The accessibility tree, once made, takes this frame's changes after the layout and the popups' frames (design §2.10).
-        _tree.UpdateAccessibility();
+        _window.UpdateAccessibility();
 
-        bool rootsChanged = _tree.TakePopupsChanged();
-        if (!layout && _tree.PaintUpdates.Count == 0 && !rootsChanged && !captured)
+        bool rootsChanged = _window.TakePopupsChanged();
+        if (!layout && _window.PaintUpdates.Count == 0 && !rootsChanged && !captured)
         {
             return;
         }
 
         // The marks go before the list is built, so that one made while it is built asks for the next frame.
-        bool main = mainLayout || rootsChanged || captured || _tree.Popups.Count == 0;
-        foreach (NodeHandle node in _tree.TakePaintUpdates())
+        bool main = mainLayout || rootsChanged || captured || _window.Popups.Count == 0;
+        foreach (NodeHandle node in _window.TakePaintUpdates())
         {
             if (_tree.Nodes.IsAlive(node))
             {
@@ -431,7 +432,7 @@ internal sealed partial class WindowFrames
             PresentCount++;
 
             // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").
-            _tree.CachedImages.FrameEnded();
+            _window.CachedImages.FrameEnded();
         }
 
         // The hit regions changed: a pointer that did not move may be over other nodes now (design §7, "Pointer input").
@@ -465,9 +466,9 @@ internal sealed partial class WindowFrames
     internal void SetSize(Size size, float scale)
     {
         _scale = scale;
-        _tree.Scale = scale;
+        _window.Scale = scale;
         Invalidation.NotifyWindowResized(_tree, _root, size);
-        _tree.Popups.ResizeAll(size);
+        _window.Popups.ResizeAll(size);
     }
 
     /// <summary>
@@ -536,7 +537,7 @@ internal sealed partial class WindowFrames
         bool layout = false;
         while (true)
         {
-            int requests = _tree.LayoutRequestsMade;
+            int requests = _window.LayoutRequestsMade;
             if (laidOut)
             {
                 _tree.PublishLayoutValues();
@@ -547,7 +548,7 @@ internal sealed partial class WindowFrames
                 _tree.NoteVirtualPositions();
             }
 
-            if (requests == _tree.LayoutRequestsMade || LayoutPasses == MaxLayoutPasses)
+            if (requests == _window.LayoutRequestsMade || LayoutPasses == MaxLayoutPasses)
             {
                 break;
             }
@@ -555,7 +556,7 @@ internal sealed partial class WindowFrames
             // The effect's request asked for the next frame, unless it marked a node whose request was put back after an exception
             // (the request was there, so the mark added none and asked for nothing): a later pass always runs with the next frame
             // asked for, so that what its watchers write joins that request (design §3.4.1).
-            _tree.NoteWork();
+            _window.NoteWork();
             laidOut = LayOut(popups, ref mainLayout);
             layout |= laidOut;
             LayoutPasses++;
@@ -570,7 +571,7 @@ internal sealed partial class WindowFrames
     private bool LayOut(bool popups, ref bool mainLayout)
     {
         _ = _tree.Materialize(0);
-        bool layout = _tree.LayoutRoots.Count > 0;
+        bool layout = _window.LayoutRoots.Count > 0;
         mainLayout |= layout && (!popups || NoteLayoutRoots());
         LayoutEngine.RunLayoutPass(_tree);
 
@@ -600,7 +601,7 @@ internal sealed partial class WindowFrames
     // with stay in it (design §7.3, "Display lists"). Returns whether a list was built and drawn.
     private bool Build(bool main)
     {
-        IReadOnlyList<PopupHandle> open = _tree.Popups.Opened;
+        IReadOnlyList<PopupHandle> open = _window.Popups.Opened;
         int count = 1 + open.Count;
         if (_drawn.Length < count)
         {
@@ -641,10 +642,10 @@ internal sealed partial class WindowFrames
         // #552's review).
         if (!main && _atlas.RefusedCount != refused)
         {
-            _tree.MarkRootsToBuild();
+            _window.MarkRootsToBuild();
         }
 
-        _target.Draw(_drawn.AsSpan(0, count), ClearColor, _atlas, _tree.Images);
+        _target.Draw(_drawn.AsSpan(0, count), ClearColor, _atlas, _window.Images);
         _drawn.AsSpan(0, count).Clear();
         return true;
     }
@@ -675,7 +676,7 @@ internal sealed partial class WindowFrames
     private bool NoteLayoutRoots()
     {
         bool main = false;
-        foreach (LayoutRequest request in CollectionsMarshal.AsSpan(_tree.LayoutRoots))
+        foreach (LayoutRequest request in CollectionsMarshal.AsSpan(_window.LayoutRoots))
         {
             if (_tree.Nodes.IsAlive(request.Node))
             {
@@ -689,7 +690,7 @@ internal sealed partial class WindowFrames
     // Marks the popup a node is in to be built; returns whether the node is in the window's tree instead.
     private bool NoteRootToBuild(NodeHandle node)
     {
-        if (_tree.Popups.PopupContaining(node) is { } popup)
+        if (_window.Popups.PopupContaining(node) is { } popup)
         {
             popup.NeedsBuild = true;
             return false;
@@ -705,7 +706,7 @@ internal sealed partial class WindowFrames
     {
         Rect window = _tree.Nodes.GetRef(_root).Layout.Rect;
         var bounds = new Rect(0, 0, window.Width, window.Height);
-        IReadOnlyList<PopupHandle> open = _tree.Popups.Opened;
+        IReadOnlyList<PopupHandle> open = _window.Popups.Opened;
         for (int i = 0; i < open.Count; i++)
         {
             PopupHandle popup = open[i];
@@ -718,7 +719,7 @@ internal sealed partial class WindowFrames
             if (popup.Options.IsDragImage)
             {
                 ref LayoutState image = ref _tree.Nodes.GetRef(popup.Frame).Layout;
-                Vector2 at = _tree.Popups.DragImageAt;
+                Vector2 at = _window.Popups.DragImageAt;
                 if (image.Rect.X != at.X || image.Rect.Y != at.Y)
                 {
                     image.Rect = image.Rect with { X = at.X, Y = at.Y };
@@ -900,7 +901,7 @@ internal sealed partial class WindowFrames
     internal void CaptureNextFrame(FrameCaptured captured)
     {
         _capture += captured;
-        _tree.MarkRootsToBuild();
+        _window.MarkRootsToBuild();
         if (!_visible)
         {
             RunFrame();
@@ -927,7 +928,7 @@ internal sealed partial class WindowFrames
         if (!_visible)
         {
             // The frame took the tree's changes, and nobody saw them: the window draws all of it again when it shows.
-            _tree.MarkRootsToBuild();
+            _window.MarkRootsToBuild();
         }
 
         return _visible;

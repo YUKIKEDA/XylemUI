@@ -37,10 +37,10 @@ internal sealed partial class WindowInput
         // long press then cancels the drag (design §7, "Gestures", decision 13; WinUI's ContextMenuProcessor waits a timer of its own
         // over a part that drags).
         TimeSpan delay = _arm.Active && _arm.PointerId == input.PointerId ? LongPressDelay + LongPressDelay : LongPressDelay;
-        _longPress.DueAt = _tree.Time.GetElapsedTime(0) + delay;
+        _longPress.DueAt = _window.Time.GetElapsedTime(0) + delay;
         if (_longPress.Timer is null)
         {
-            _longPress.Timer = _tree.Time.CreateTimer(static state => ((WindowInput)state!).HoldTimerTick(), this, delay, Timeout.InfiniteTimeSpan);
+            _longPress.Timer = _window.Time.CreateTimer(static state => ((WindowInput)state!).HoldTimerTick(), this, delay, Timeout.InfiniteTimeSpan);
         }
         else
         {
@@ -142,7 +142,7 @@ internal sealed partial class WindowInput
         }
 
         // A tick posted before this press finds time left, and waits for it (the drag's long press, Issue #1191).
-        if (TimerWait.Left(_longPress.DueAt, _tree.Time.GetElapsedTime(0)) is { } left)
+        if (TimerWait.Left(_longPress.DueAt, _window.Time.GetElapsedTime(0)) is { } left)
         {
             _ = _longPress.Timer?.Change(left, Timeout.InfiniteTimeSpan);
             return;
@@ -164,7 +164,7 @@ internal sealed partial class WindowInput
 
         // The drag the press started gives way to the long press, with no drop.
         CancelDrag(_longPress.PointerId);
-        int popups = _tree.Popups.Count;
+        int popups = _window.Popups.Count;
         ReactiveRuntime.EnterBatch();
         try
         {
@@ -176,7 +176,7 @@ internal sealed partial class WindowInput
         }
 
         // A handler opened a popup (a context menu): the finger is over it now, and its moves and release go to no long press.
-        if (_tree.Popups.Count > popups)
+        if (_window.Popups.Count > popups)
         {
             DisarmLongPress();
         }

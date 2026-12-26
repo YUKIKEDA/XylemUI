@@ -24,6 +24,7 @@ internal sealed partial class WindowInput
     // The most coalesced points a message's history gives (Avalonia's MaxPointerHistorySize, WindowImpl.cs line 113).
     private const int MaxHistory = 512;
 
+    private readonly UiWindow _window;
     private readonly UiTree _tree;
     private readonly WindowFrames _frames;
     private readonly IPointerPlatform _platform;
@@ -71,22 +72,27 @@ internal sealed partial class WindowInput
     /// <param name="tree">The window's tree.</param>
     /// <param name="frames">The window's frames, whose last display list the hit tests read.</param>
     /// <param name="platform">The window, which captures the pointer and shows the cursor.</param>
-    public WindowInput(UiTree tree, WindowFrames frames, IPointerPlatform platform)
+    public WindowInput(WindowFrames frames, IPointerPlatform platform)
     {
-        ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(platform);
-        _tree = tree;
+        _window = frames.Window;
+        _tree = _window.Tree;
         _frames = frames;
         _platform = platform;
         frames.Input = this;
-        tree.Popups.ModalOpened = ReleaseCapturesBehind;
-        tree.HoldsPointer = HoldsPointerIn;
-        tree.ForgetPress = ForgetPressIn;
-        tree.Actions.Fallback = RunCoreAction;
-        tree.Focus.KeyCaptureChanged = ForgetKeys;
-        tree.Actions.FallbackCan = CanRunCoreAction;
+        _window.Popups.ModalOpened = ReleaseCapturesBehind;
+        _window.HoldsPointer = HoldsPointerIn;
+        _window.ForgetPress = ForgetPressIn;
+        _window.Actions.Fallback = RunCoreAction;
+        _window.Focus.KeyCaptureChanged = ForgetKeys;
+        _window.Actions.FallbackCan = CanRunCoreAction;
     }
+
+    /// <summary>
+    /// Gets the window.
+    /// </summary>
+    internal UiWindow Window => _window;
 
     /// <summary>
     /// Gets the window's tree.
@@ -166,7 +172,7 @@ internal sealed partial class WindowInput
         try
         {
             // Text that no key made (SendInput's) is dropped while a node captures the keys (design §7).
-            return _tree.Focus.KeyCapture is { Active: true } || RouteText(_tree.Focus.KeyTarget, input);
+            return _window.Focus.KeyCapture is { Active: true } || RouteText(_window.Focus.KeyTarget, input);
         }
         finally
         {
@@ -187,12 +193,12 @@ internal sealed partial class WindowInput
         }
 
         // A popup that is not modal closes when the window stops being active (design §7.3, "Closing").
-        if (!active && _tree.Popups.Count > 0)
+        if (!active && _window.Popups.Count > 0)
         {
             ReactiveRuntime.EnterBatch();
             try
             {
-                _tree.Popups.CloseNonModal();
+                _window.Popups.CloseNonModal();
             }
             finally
             {
@@ -200,7 +206,7 @@ internal sealed partial class WindowInput
             }
         }
 
-        _tree.Focus.SetActive(active);
+        _window.Focus.SetActive(active);
     }
 
     /// <summary>
@@ -369,7 +375,7 @@ internal sealed partial class WindowInput
 
     private bool HandleKeyInBatch(in KeyInput input)
     {
-        FocusManager focus = _tree.Focus;
+        FocusManager focus = _window.Focus;
 
         // While a drag runs, Esc cancels it and a change of the modifiers chooses its effect again (design §7, "Drag and drop").
         if (Dragging && DragKey(input))
@@ -392,7 +398,7 @@ internal sealed partial class WindowInput
             // Alt shows the access keys (design §13.1, "Access keys"), as Windows' menus do.
             if (input.Key is Key.LeftAlt or Key.RightAlt)
             {
-                _tree.ShowAccessKeyCues();
+                _window.ShowAccessKeyCues();
                 if (!input.IsRepeat)
                 {
                     _altAlone = (input.Modifiers & ~KeyModifiers.Alt) == 0;
@@ -424,14 +430,14 @@ internal sealed partial class WindowInput
     // a node does.
     private bool TakeCaptured(in KeyInput input)
     {
-        if (_tree.Focus.KeyCapture is not { Active: true } capture)
+        if (_window.Focus.KeyCapture is not { Active: true } capture)
         {
             return false;
         }
 
         if (capture.Deliver(this, input))
         {
-            _tree.Focus.EndKeyCapture(KeyCaptureEnd.Escaped);
+            _window.Focus.EndKeyCapture(KeyCaptureEnd.Escaped);
         }
 
         return true;
@@ -449,7 +455,7 @@ internal sealed partial class WindowInput
     // scrolling keys are rows of the keymap (CoreKeyBindings), not defaults here.
     private bool DeliverKey(in KeyInput input, bool altUpAlone)
     {
-        FocusManager focus = _tree.Focus;
+        FocusManager focus = _window.Focus;
         if (RouteKey(focus.KeyTarget, input))
         {
             return true;
@@ -460,7 +466,7 @@ internal sealed partial class WindowInput
         if (
             input.Kind == KeyEventKind.Down
             && (input.Modifiers & (KeyModifiers.Alt | KeyModifiers.Control)) == KeyModifiers.Alt
-            && _tree.AccessKeys is { } accessKeys
+            && _window.AccessKeys is { } accessKeys
             && input.KeyChar.IsBmp
             && System.Text.Rune.IsLetterOrDigit(input.KeyChar)
         )
@@ -470,7 +476,7 @@ internal sealed partial class WindowInput
 
         // Alt alone and F10 select the menu bar or leave it, after no handler stopped them (design §13.1, "The menu bar"). A down of
         // Alt that leaves it does not select it again on its up (Avalonia's AccessKeyHandler.cs lines 203 to 214).
-        if (_tree.MenuBarKeys is { } menuBar)
+        if (_window.MenuBarKeys is { } menuBar)
         {
             if (input.Kind == KeyEventKind.Down && input.Key is Key.LeftAlt or Key.RightAlt)
             {
@@ -499,7 +505,7 @@ internal sealed partial class WindowInput
         switch (input.Kind)
         {
             case PointerInputKind.Move:
-                _tree.Focus.SetLastInputWasKeyboard(false);
+                _window.Focus.SetLastInputWasKeyboard(false);
                 Move(pointer, input);
                 break;
             case PointerInputKind.Down:
@@ -595,13 +601,13 @@ internal sealed partial class WindowInput
             Disarm();
         }
 
-        _tree.Focus.SetLastPress(input.PointerType);
-        _tree.HideAccessKeyCues();
+        _window.Focus.SetLastPress(input.PointerType);
+        _window.HideAccessKeyCues();
         _altAlone = false;
         Point(pointer, input);
 
         // A press outside a popup closes it, and goes on to the node under it unless the popup consumes it (design §7.3, "Closing").
-        if (_tree.Popups.Count > 0 && PressOutsidePopups(pointer, input))
+        if (_window.Popups.Count > 0 && PressOutsidePopups(pointer, input))
         {
             return;
         }
@@ -632,11 +638,11 @@ internal sealed partial class WindowInput
 
             // Before the route, from the node the press starts at (design §7, "Focus on a press", Avalonia's FocusManager). A tree
             // with a node that takes the focus while disabled starts from the node hit, which may be disabled (design §13.1).
-            _tree.Focus.FocusFromPress(_tree.FocusableWhenDisabledNodes > 0 && !captured ? PressStart(input, target) : target);
+            _window.Focus.FocusFromPress(_tree.FocusableWhenDisabledNodes > 0 && !captured ? PressStart(input, target) : target);
 
             // A part that a key holds pressed, and kept the focus: the first press alone counts, so this one makes no click (design
             // §7, "The button's keys", Issue #1707).
-            if (!_tree.PressedByKey.IsNone && IsSelfOrDescendant(target, _tree.PressedByKey))
+            if (!_window.PressedByKey.IsNone && IsSelfOrDescendant(target, _window.PressedByKey))
             {
                 pointer.ClickOrigin = default;
             }
@@ -1049,7 +1055,7 @@ internal sealed partial class WindowInput
         for (int i = 0; i < count; i++)
         {
             NodeHandle node = pointer.Pressed[i];
-            if (_tree.Nodes.IsAlive(node) && node != _tree.PressedByKey && !HeldByAnother(pointer, node, pressed: true))
+            if (_tree.Nodes.IsAlive(node) && node != _window.PressedByKey && !HeldByAnother(pointer, node, pressed: true))
             {
                 _tree.SetPseudoState(node, PseudoState.Pressed, on: false);
             }
@@ -1094,15 +1100,15 @@ internal sealed partial class WindowInput
     private bool PressOutsidePopups(PointerState pointer, in PointerInput input)
     {
         NodeHandle hit = LiveHit(pointer);
-        PopupHandle? pressed = hit.IsNone ? null : _tree.Popups.PopupContaining(hit);
+        PopupHandle? pressed = hit.IsNone ? null : _window.Popups.PopupContaining(hit);
         bool onBackdrop = pressed is not null && hit == pressed.Root;
-        int open = _tree.Popups.Count;
-        if (_tree.Popups.PressOutside(pressed, hit, onBackdrop))
+        int open = _window.Popups.Count;
+        if (_window.Popups.PressOutside(pressed, hit, onBackdrop))
         {
             return true;
         }
 
-        if (_tree.Popups.Count != open)
+        if (_window.Popups.Count != open)
         {
             UpdateHover(pointer, input);
         }
@@ -1121,7 +1127,7 @@ internal sealed partial class WindowInput
             {
                 PointerState pointer = _pointers[i];
                 NodeHandle captured = pointer.Live ? CapturedNode(pointer) : default;
-                if (!captured.IsNone && _tree.Popups.PopupContaining(captured)?.Root != modalRoot)
+                if (!captured.IsNone && _window.Popups.PopupContaining(captured)?.Root != modalRoot)
                 {
                     ReleaseOsCapture(pointer);
                     CaptureLost(pointer, pointer.Last);
@@ -1748,7 +1754,7 @@ internal sealed partial class WindowInput
         }
 
         // A pending reveal inside the container yields to the scroll that moves it (design §7, "Bring into view").
-        _tree.Focus.YieldReveal(node);
+        _window.Focus.YieldReveal(node);
         return (state ?? _tree.ScrollStateFor(node)).SetOffset(next, source) ? next - current : Vector2.Zero;
     }
 
@@ -1757,7 +1763,7 @@ internal sealed partial class WindowInput
     // "Disabled", as Avalonia's hit test skips disabled elements). None when that node was removed since.
     private NodeHandle HitAt(in PointerInput input)
     {
-        NodeHandle hit = _tree.Popups.Count > 0 ? HitPopups(input) : default;
+        NodeHandle hit = _window.Popups.Count > 0 ? HitPopups(input) : default;
         if (hit.IsNone)
         {
             hit = _frames.List.HitTest(input.X, input.Y);
@@ -1776,7 +1782,7 @@ internal sealed partial class WindowInput
     [MethodImpl(MethodImplOptions.NoInlining)]
     private NodeHandle PressStart(in PointerInput input, NodeHandle target)
     {
-        NodeHandle hit = _tree.Popups.Count > 0 ? HitPopups(input) : default;
+        NodeHandle hit = _window.Popups.Count > 0 ? HitPopups(input) : default;
         if (hit.IsNone)
         {
             hit = _frames.List.HitTest(input.X, input.Y);
@@ -1795,7 +1801,7 @@ internal sealed partial class WindowInput
     internal NodeHandle FrontNodeAt(int x, int y)
     {
         NodeHandle hit = default;
-        if (_tree.Popups.Count > 0)
+        if (_window.Popups.Count > 0)
         {
             _ = FrontPopupAt(x, y, out hit);
         }
@@ -1825,7 +1831,7 @@ internal sealed partial class WindowInput
     // the OS's (HitTestWindowControl) share it, so that both find the same popup.
     private PopupHandle? FrontPopupAt(int x, int y, out NodeHandle hit)
     {
-        IReadOnlyList<PopupHandle> open = _tree.Popups.Opened;
+        IReadOnlyList<PopupHandle> open = _window.Popups.Opened;
         for (int i = open.Count - 1; i >= 0; i--)
         {
             PopupHandle popup = open[i];
