@@ -104,6 +104,20 @@ public sealed record VirtualOptions
     }
 
     /// <summary>
+    /// Gets the function that gives, for an item's index, the length of its row along the axis that scrolls, margins included, when
+    /// the app knows each row's length before the row is made (design §3.4, "予定表のタイムラインが足す 2 つの口"): the per-row form
+    /// of <see cref="FixedExtent"/>, as Flutter's <c>itemExtentBuilder</c>. The rows are given it and are not measured, so that the
+    /// content's length and every position are exact from the first frame, and content longer than its row does not stretch the row.
+    /// With <see langword="null"/>, the default, no row's length is given. The list keeps the lengths: it calls the function once for
+    /// each item when the items change, for a <see cref="ListSignal{T, TKey}"/> only for the items put in, and never while it scrolls;
+    /// <see cref="VirtualListState.InvalidateExtent"/> and <see cref="VirtualListState.InvalidateExtents"/> tell it that a length
+    /// changed. A signal the function reads is not tracked. A length that is not a finite number above 0 throws
+    /// <see cref="InvalidOperationException"/>. A list with it takes neither <see cref="FixedExtent"/>, <see cref="EstimatedExtent"/>,
+    /// <see cref="Tiles"/>, nor <see cref="Loop"/>.
+    /// </summary>
+    public Func<int, float>? ExtentOf { get; init; }
+
+    /// <summary>
     /// Gets the length taken for a row not measured yet; with <see langword="null"/>, the default, the mean of the rows measured.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a finite length above 0.</exception>
@@ -307,6 +321,35 @@ public sealed class VirtualListState
         }
 
         return host.Count == 0 ? -1 : host.IndexAt(position);
+    }
+
+    /// <summary>
+    /// Tells the list that the length <see cref="VirtualOptions.ExtentOf"/> gives for an item's row changed: the list reads it again,
+    /// and the next frame moves the rows after it by the difference. The row at the top of the viewport stays where it is.
+    /// </summary>
+    /// <param name="index">The item's index.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not an index of the items.</exception>
+    /// <exception cref="InvalidOperationException">The state is not the state of a list, or its list went away; or the list has no
+    /// <see cref="VirtualOptions.ExtentOf"/>, or it gave a length that is not a finite number above 0.</exception>
+    [UiThreadOnly]
+    public void InvalidateExtent(int index)
+    {
+        UiThread.VerifyAccess();
+        HostOrThrow().InvalidateExtent(index);
+    }
+
+    /// <summary>
+    /// Tells the list that the lengths <see cref="VirtualOptions.ExtentOf"/> gives changed: the list reads every row's again, and
+    /// the next frame lays the rows out with them. The row at the top of the viewport stays where it is.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The state is not the state of a list, or its list went away; or the list has no
+    /// <see cref="VirtualOptions.ExtentOf"/>, or it gave a length that is not a finite number above 0; the list then keeps the
+    /// lengths before.</exception>
+    [UiThreadOnly]
+    public void InvalidateExtents()
+    {
+        UiThread.VerifyAccess();
+        HostOrThrow().InvalidateExtents();
     }
 
     /// <summary>
