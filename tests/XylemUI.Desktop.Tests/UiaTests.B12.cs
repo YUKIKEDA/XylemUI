@@ -21,7 +21,7 @@ public sealed partial class UiaTests
     ///
     /// Steps:
     /// - Open the picker, run five frames, and change "Start" to "End" in one more; wait for the notes below. The frames are the
-    ///   window's own, which make a column's rows, and the row it names, before the accessibility stage.
+    ///   window's own, through the loop's scheduler: they make a column's rows, and the row it names, before the accessibility stage.
     ///
     /// Expected:
     /// - The focus on 2000年; the selection of 2000年, 1月, and 5日; the text's name; nothing else: not the focus on the column before
@@ -130,13 +130,23 @@ public sealed partial class UiaTests
                 () =>
                 {
                     window.Tree.Accessibility.SetExpanded(window.Tree.Accessibility.Find(picker.Node)!, open: true);
-                    for (int i = 0; i < 5; i++)
+                    int ran = 0;
+                    void Frame()
                     {
                         window.Frames.RunFrame();
+                        ran++;
+                        if (ran == 5)
+                        {
+                            text.Set("End");
+                        }
+
+                        if (ran < 6)
+                        {
+                            window.Scheduler.RequestFrame(Frame);
+                        }
                     }
 
-                    text.Set("End");
-                    window.Frames.RunFrame();
+                    window.Scheduler.RequestFrame(Frame);
                 }
             );
             _ = SendMessageW(hwnd, WM.WM_KILLFOCUS, 0, 0);
