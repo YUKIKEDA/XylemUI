@@ -37,7 +37,7 @@
 
 **1 回の反復（P02a の Grill、Issue #456）:** UI キューを空にする。予約したフレームがあれば、時計を 1 フレーム分（`HeadlessOptions.FrameInterval`、既定 1/60 秒）進めて 1 フレーム回す。無ければ、次のタイマーの時刻まで時計を飛ばしてそのタイマーを動かす（GPUI の `advance_clock_to_next_timer` と同じ。zed v1.25.3 の `crates/scheduler/src/test_scheduler.rs` 442〜449 行目）。どちらも無く UI キューも空なら静止とする。上限を超えたら `InvalidOperationException` を投げ、残っている待ちの種類を書く。時間を決めて進める `Pump(TimeSpan)` も出す（Flutter の `pump(duration)`、`flutter_test` 3.47.8 の `lib/src/binding.dart` 2249〜2265 行目）。
 
-**`FrameCallback`（行 XS1、§5.0.5。提案、オーナーの確認待ち）:** `Start` した `FrameCallback` は、`Stop` まで次のフレームを予約し続ける。そのため `PumpAndSettle` は静止にならず、反復の上限で失敗する。無限アニメーションと同じ扱いで、テストは `Pump(TimeSpan)` を使う。Flutter の `pumpAndSettle` も、終わらない時計があると例外になる（3.47.8 の `packages/flutter_test/lib/src/widget_tester.dart` 717 行目）。
+**`FrameCallback`（行 XS1）:** 登録がある間はフレームの時計が回る（§5.0.5）。`Start` した `FrameCallback` は、`Stop` まで次のフレームを予約し続ける。そのため `PumpAndSettle` は静止にならず、反復の上限で失敗する。無限アニメーションと同じ扱いで、テストは `Pump(TimeSpan)` を使う。Flutter の `pumpAndSettle` も、終わらない時計があると例外になる（3.47.8 の `packages/flutter_test/lib/src/widget_tester.dart` 717 行目）。
 
 **終わりの検査:** `DisposeAsync` のとき、予約したフレームかタイマーが残っていればテストを失敗させる（Flutter の「A Timer is still pending」と同じ。`lib/src/binding.dart` 2543 行目）。止め忘れたタイマーは、別のテストの時計を動かすためである。点滅するキャレットはタイマーを持ち続けるので、`HeadlessApp` の既定では点滅させない（`HeadlessOptions.CaretBlink`、§4.9）。無限に繰り返すアニメーションの画像もタイマーを持ち続けるので、既定では再生せず、最初のフレームを出す（`HeadlessOptions.ImageAnimation`、既定は false、§5.0.4「アニメーション」の「ヘッドレス」、行 IM1 の 3c）。
 
