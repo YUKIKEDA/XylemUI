@@ -63,6 +63,9 @@
 //                              resizes, the draw stage, and a change of the alignment (row T18, TextAlignCost.cs)
 //   text-trim [none|end|end2|start|middle]  no window: resize-text's tree with the root column's trimming: the first layout, the
 //                              resizes, the draw stage, and a row moved with trimmed states on the rows (row T17, TextTrimCost.cs)
+//   text-buffer N [string|rope [chunk]]  no window: a character typed into a text of N characters held by a string or by a
+//                              TextBuffer, with the 40 lines around it: each stage to the frame's end, the bytes the text keeps,
+//                              and its reads (row DV2, TextBufferCost.cs)
 //   text-style [passes]        no window: a size, then a weight, set on the root column of resize-text's 10,000 text leaves,
 //                              against the same value set on each leaf: the setters' time, the layout pass after them, the
 //                              leaves marked and resolved, and the setters' bytes (row TS1, TextStyleCost.cs)
@@ -211,6 +214,8 @@
 //                              beside the same rows with every column's cell made, and drags of a column's edge in a table of
 //                              shares that grows and in one that redistributes: the input, layout, and frame stages, the bytes
 //                              per frame, the cells made, and the frames laid out again (row B4, TableCost.cs)
+//   table-fluent               no window: Fluent.Table over the same rows and columns set 3 px a frame across, then down: the same
+//                              figures, with the looks' rows and cells and the lines left out at the frame (row B4, Issue #1751)
 //   propertygrid               no window: Primitive.PropertyGrid of 1,000 items in 10 categories: a letter typed and Backspace in
 //                              its search field that keep the items and that filter them, the list's scroll, and Tab across its
 //                              editors: the input, layout, and frame stages and the bytes of each step (row B4, PropertyGridCost.cs)
@@ -497,7 +502,8 @@ return SceneErrors.Finish(
             accessText: args.Contains("--access-text"),
             tableRows: args.Contains("--table-rows"),
             focusableBox: Option("--focusable-box", 0),
-            drawn: Option("--drawn", 0)
+            drawn: Option("--drawn", 0),
+            owned: Option("--owned", 0)
         ),
         "textruns" => TextRunCost.Run(lines: Option("--lines", 10_000), samples: Option("--samples", 101), treeOnly: args.Contains("--a11y-tree")),
         "menu" => MenuCost.Run(),
@@ -520,6 +526,11 @@ return SceneErrors.Finish(
         "rollingpicker" => RollingPickerCost.Run(a11yTree: args.Contains("--a11y-tree")),
         "button-make" => ButtonMakeCost.Run(),
         "text-edit" => TextEditCost.Run(),
+        "text-buffer" => TextBufferCost.Run(
+            int.Parse(args[1], CultureInfo.InvariantCulture),
+            rope: args.Length < 3 || args[2] == "rope",
+            args.Length > 3 ? int.Parse(args[3], CultureInfo.InvariantCulture) : XylemUI.Text.TextBuffer.DefaultChunk
+        ),
         "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
         "actions" => ActionCost.Run(),
         "keymap" => args.Contains("--first-pieces") ? KeymapCost.FirstPieces() : KeymapCost.Run(countFaults: !args.Contains("--no-faults")),
@@ -556,6 +567,7 @@ return SceneErrors.Finish(
         "scrollbar" => ScrollBarCost.Run(),
         "table-scroll" => TableScrollCost.Run(),
         "table" => TableCost.Run(),
+        "table-fluent" => TableCost.RunFluent(),
         "propertygrid" => PropertyGridCost.Run(),
         "tree-table" => TreeTableCost.Run(Option("--roots", 100), Option("--children", 1_000)),
         "modal-a11y" => ModalA11yCost.Run(accessKit: args.Contains("--accesskit")),
