@@ -8,7 +8,8 @@ using static XylemUI.Elements;
 namespace XylemUI.DevToolsTests;
 
 // Why the nodes were drawn again (design §12.6, "描き直した理由"), asked over the pipe. The app's code is this file's, so the lines are
-// its own.
+// its own. A write whose line a test tells from others is in code that the JIT does not optimize, as an app's is while it is written: in
+// optimized code, which this project's is in Release, the runtime knows the line of a call only roughly.
 public sealed class DevToolsInvalidationsTests
 {
     private const string Start = """{"id":1,"command":"invalidations_start"}""";
@@ -43,7 +44,7 @@ public sealed class DevToolsInvalidationsTests
         await using PipeClient client = await StartedAsync(tools);
 
         int line = 0;
-        ReactiveRuntime.Batch(() =>
+        ReactiveRuntime.Batch([MethodImpl(MethodImplOptions.NoOptimization)] () =>
         {
             first.Set(1);
             second.Set(Line(out line));
@@ -193,7 +194,7 @@ public sealed class DevToolsInvalidationsTests
         app.Core.Frames.TargetLost();
         Task.Yield().GetAwaiter().OnCompleted(app.Core.Frames.TargetRecreated);
         _ = app.PumpAndSettle();
-        open.Set(Line(out int line) == 0);
+        int line = Close();
         _ = app.PumpAndSettle();
         JsonElement[] reasons = await ReasonsAsync(client);
 
@@ -203,6 +204,13 @@ public sealed class DevToolsInvalidationsTests
         Assert.True(ChangesOf(reasons, "fonts", "paint") == 1, all);
         JsonElement closed = reasons.Single(reason => reason.TryGetProperty("line", out JsonElement at) && at.GetInt32() == line);
         Assert.Equal(1, closed.GetProperty("changes").GetProperty("window").GetInt32());
+
+        [MethodImpl(MethodImplOptions.NoOptimization)]
+        int Close()
+        {
+            open.Set(Line(out int line) == 0);
+            return line;
+        }
     }
 
     /// <summary>
@@ -227,7 +235,7 @@ public sealed class DevToolsInvalidationsTests
         using var tools = new Tools(app);
         await using PipeClient client = await StartedAsync(tools);
 
-        items.Splice(Line(out int line), 0, ["c"]);
+        int line = Insert();
         JsonElement reason = Assert.Single(await ReasonsAsync(client));
 
         _ = app.PumpAndSettle();
@@ -237,6 +245,13 @@ public sealed class DevToolsInvalidationsTests
             "list",
             reason.GetProperty("examples").EnumerateArray().Select(node => node.TryGetProperty("testId", out JsonElement id) ? id.GetString() : null)
         );
+
+        [MethodImpl(MethodImplOptions.NoOptimization)]
+        int Insert()
+        {
+            items.Splice(Line(out int line), 0, ["c"]);
+            return line;
+        }
     }
 
     /// <summary>
@@ -261,17 +276,23 @@ public sealed class DevToolsInvalidationsTests
         using var tools = new Tools(app);
         await using PipeClient client = await StartedAsync(tools);
 
-        for (int i = 0; i < 4100; i++)
-        {
-            color.Set(i % 2 == 0 ? Blue : Red);
-        }
-
-        color.Set(Blue);
+        Write();
         JsonElement result = (await client.AskAsync(Stop)).GetProperty("result");
 
         _ = app.PumpAndSettle();
         Assert.Equal(5, result.GetProperty("dropped").GetInt64());
         Assert.Equal([1, 4095], result.GetProperty("reasons").EnumerateArray().Select(reason => reason.GetProperty("writes").GetInt32()).Order());
+
+        [MethodImpl(MethodImplOptions.NoOptimization)]
+        void Write()
+        {
+            for (int i = 0; i < 4100; i++)
+            {
+                color.Set(i % 2 == 0 ? Blue : Red);
+            }
+
+            color.Set(Blue);
+        }
     }
 
     /// <summary>
@@ -410,7 +431,7 @@ public sealed class DevToolsInvalidationsTests
             await Task.Delay(1, TestContext.Current.CancellationToken);
         }
 
-        color.Set(Next(out int line));
+        int line = Change();
         string id = NodeWriter.IdOf(TreeSearch.FindAll(app.Core.Tree, app.Core.RootNode, "box")[0].Node);
 
         Assert.Equal((ExitCode.Success, string.Empty), (await run, errors.ToString()));
@@ -427,6 +448,13 @@ public sealed class DevToolsInvalidationsTests
         {
             line = here;
             return Blue;
+        }
+
+        [MethodImpl(MethodImplOptions.NoOptimization)]
+        int Change()
+        {
+            color.Set(Next(out int line));
+            return line;
         }
     }
 
