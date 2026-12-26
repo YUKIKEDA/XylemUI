@@ -5429,7 +5429,7 @@ Rejected:
 
 ## 先頭を選ばない一覧と、何も選ばない時の中身（Issue #1975・#1976）
 
-Decision（何も選ばずに Enter を押すと結果のページを開き、そのページではどの項目も選ばないことは、[PR #1921 のオーナーの答え (4)](https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8082164568)。端の矢印は [PR #1977 の答え 1](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083286102)、「見つかりません」の行の Enter は[答え 2](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083286606)、中身を保つことは[答え 3](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083287011)、名前は[答え 4](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083287594)。設計書 §13.1「候補の一覧」の「先頭を選ばない一覧」、「検索の欄・AutoComplete・打てる ComboBox」、「NavigationView」の「何も選ばない時の中身」）:
+Decision（何も選ばずに Enter を押すと結果のページを開き、そのページではどの項目も選ばないことは、[PR #1921 のオーナーの答え (4)](https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8082164568)。端の矢印は [PR #1977 の答え 1](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083286102)、何も選ばない状態に戻った時のスクロールは [PR #1995 の答え](https://github.com/YUKIKEDA/XylemUI/pull/1995#issuecomment-8085998999)、「見つかりません」の行の Enter は[答え 2](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083286606)、中身を保つことは[答え 3](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083287011)、名前は[答え 4](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083287594)。設計書 §13.1「候補の一覧」の「先頭を選ばない一覧」、「検索の欄・AutoComplete・打てる ComboBox」、「NavigationView」の「何も選ばない時の中身」）:
   候補の一覧と AutoComplete に `SelectsFirst`（既定 `true`）を置き、`false` の一覧は矢印で選ぶまで候補を選ばない。先頭で Up、最後で Down を押すと、何も選ばない状態に戻る。何も選んでいない時の Enter は、一覧を閉じて `AutoCompleteOptions<T>.OnSubmit` に打った文字を渡す。NavigationView は、選択が null の間に `NavigationViewOptions<T, TKey>.NoSelectionContent` の中身を出し、Stack のページと同じに保つ。
 
 Reason:
@@ -5444,6 +5444,7 @@ Rejected:
   - 名前 `ChoosesFirst`。この部品では「Choose」は確定（`onChoose`）を指し、先頭を確定するように読める
   - 名前 `DisableAutoFocus`・`DisableAutoSelect`（Fluent v9 の `disableAutoFocus`、`ComboboxBase.types.ts` 39〜44 行目）。否定の bool で、フォーカスは欄から動かないので「Focus」も合わない
   - 名前 `EmptyContent`。見た目だけの部品の「空の状態」（§13.1「Primitives とテーマ」）と紛れ、項目が 0 個の時の中身にも読める
+  - 何も選ばない状態に戻った時に、一覧のスクロールの位置を保つ（Avalonia 12.1.4 の形。`Primitives/SelectingItemsControl.cs` 1230〜1236 行目の `AutoScrollToSelectedItemIfNecessary` は、選びが -1 ならスクロールしない）。最後の候補で Down を押して戻ると、一覧の末尾が見えたままになり、次の Down が選ぶ先頭の候補が見えない。WinUI の `AutoSuggestBox` は先頭の候補を `ScrollIntoView` する（`AutoSuggestBox_Partial.cpp` 2311〜2333 行目）。一番上に戻すことは[PR #1995 のオーナーの答え](https://github.com/YUKIKEDA/XylemUI/pull/1995#issuecomment-8085998999)で決定
 
 ---
 
