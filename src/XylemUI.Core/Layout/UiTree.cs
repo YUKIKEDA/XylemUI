@@ -4080,6 +4080,11 @@ internal sealed partial class UiTree
             _ = _a11y.Setters.Remove(node);
         }
 
+        if (_focusTargets is { Count: > 0 } focusTargets)
+        {
+            _ = focusTargets.Remove(node);
+        }
+
         if (_a11y.Anchors.Count > 0)
         {
             _ = _a11y.Anchors.Remove(node);
