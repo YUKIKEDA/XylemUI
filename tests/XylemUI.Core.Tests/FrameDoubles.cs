@@ -33,8 +33,6 @@ internal static class FrameDoubles
 
         public PresentResult Result { get; set; } = PresentResult.Shown;
 
-        public bool LastFrameDone => !Busy;
-
         // A stand-in for the event: the scheduler doubles never wait on it.
         public nint LastFrameDoneEvent => Busy ? 1 : 0;
 

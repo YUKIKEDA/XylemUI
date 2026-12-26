@@ -130,11 +130,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // The resources the renderer draws with, its own or borrowed; null while the device is lost.
     private D3D11DeviceResources? _resources;
 
-    // The window's completion marks (design §2.11, "完了の印"): the fence's value of the frame drawn last, and of the frame presented
-    // last, whether that one has a mark, and the manual-reset event set when the GPU has finished it, kept over a loss. A renderer
-    // with no swap chain, or on a device that cannot mark, has none.
+    // The window's completion marks (design §2.11, "完了の印"): the fence's value of the frame drawn last, whether the frame presented
+    // last has a mark, and the manual-reset event set when the GPU has finished it, kept over a loss. A renderer with no swap chain,
+    // or on a device that cannot mark, has none.
     private ulong _drawnValue;
-    private ulong _presentedValue;
     private bool _presentedMarked;
     private HANDLE _doneEvent;
 
@@ -997,9 +996,6 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     bool IRenderTarget.DroppedLastDraw => _dropped;
 
     /// <inheritdoc/>
-    bool IRenderTarget.LastFrameDone => LastFrameDone;
-
-    /// <inheritdoc/>
     nint IRenderTarget.LastFrameDoneEvent => LastFrameDoneEvent;
 
     /// <inheritdoc/>
@@ -1461,15 +1457,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     }
 
     /// <summary>
-    /// Gets a value indicating whether the GPU has finished the frame presented last, read without waiting (design §2.11, "待つ順"):
-    /// the frame drawn since is presented at once when it has. <see langword="true"/> with no such mark: an offscreen renderer, a
-    /// window before its first present or after a loss, or a device that cannot mark.
-    /// </summary>
-    internal bool LastFrameDone => !_presentedMarked || _resources is null || _resources.IsDone(_presentedValue, _doneEvent);
-
-    /// <summary>
-    /// Gets the event the GPU sets when it has finished the frame presented last, for the frame clock to wait on with the window's
-    /// messages; 0 with no mark (<see cref="LastFrameDone"/>). The renderer closes it.
+    /// Gets the event the GPU sets when it has finished the frame presented last, for the frame clock to read and to wait on with
+    /// the window's messages (design §2.11, "待つ順"); 0 with no mark: an offscreen renderer, a window before its first present or
+    /// after a loss, or a device that cannot mark. The renderer closes it.
     /// </summary>
     internal nint LastFrameDoneEvent => _presentedMarked && _resources is not null ? (nint)_doneEvent : 0;
 
@@ -1492,7 +1482,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         _resources.SetDoneEvent(_drawnValue, _doneEvent);
-        (_presentedValue, _presentedMarked) = (_drawnValue, true);
+        _presentedMarked = true;
     }
 
     /// <summary>

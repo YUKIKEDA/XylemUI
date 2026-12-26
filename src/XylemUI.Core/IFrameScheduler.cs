@@ -53,6 +53,11 @@ public interface IFrameScheduler
     /// The default runs <paramref name="present"/> at once: a scheduler that cannot wait (a timer, a test's) presents as before. Pass
     /// a delegate that is created once, so that a request does not allocate.
     /// </para>
+    /// <para>
+    /// A frame is asked for with the event also when it is set already: <paramref name="present"/> then runs at once, and the event
+    /// is the target's event of the frame presented last, which from then on tells when the GPU finishes this frame. The Windows
+    /// scheduler reads that end for the next frame's late start (design §2.11, "待たない場合", row R2).
+    /// </para>
     /// </remarks>
     /// <param name="gpuDone">The event (a Win32 <c>HANDLE</c>) that is set when the GPU has finished; never 0.</param>
     /// <param name="present">The present, which calls <see cref="FramePresented"/> when the frame was shown.</param>

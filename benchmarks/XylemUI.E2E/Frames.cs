@@ -256,7 +256,7 @@ internal static class Frames
                 (frameStart, buildEnd, drawnAt) = (t0, t1, t2);
                 probeSent = t2;
                 Win32MessageLoop.Dispatcher.PostCallback(probe, null, batched: false);
-                nint gpuDone = scene.Renderer.LastFrameDone ? 0 : scene.Renderer.LastFrameDoneEvent;
+                nint gpuDone = scene.Renderer.LastFrameDoneEvent;
                 if (gpuDone == 0)
                 {
                     presentPlain();
@@ -402,6 +402,8 @@ internal static class Frames
         report.Number("frames_measured", interval.Count - Warm);
         report.Number("gpu_waits", scene.Frames.GpuWaits);
         report.Number("gpu_wait_timeouts", scene.Frames.GpuWaitTimeouts);
+        report.Number("gpu_end_checks", scene.Frames.GpuEndChecks);
+        report.Number("gpu_end_watches", scene.Frames.GpuEndWatches);
         if (!tree)
         {
             report.Series("message_delay_ms", [.. messageDelay.Skip(Warm)]);

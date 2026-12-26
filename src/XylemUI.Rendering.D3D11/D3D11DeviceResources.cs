@@ -134,7 +134,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     /// Places the completion mark after the commands sent so far, a frame's, and flushes them to the GPU, so that it starts them
     /// while the UI thread waits for the frame before (design §2.11, "完了の印"): the fence's next value, one sequence for the device.
     /// </summary>
-    /// <returns>The mark's value, which <see cref="SetDoneEvent"/> and <see cref="IsDone"/> take; 0 with no fence.</returns>
+    /// <returns>The mark's value, which <see cref="SetDoneEvent"/> takes; 0 with no fence.</returns>
     /// <exception cref="GpuDeviceLostException">The device was lost.</exception>
     public ulong Signal()
     {
@@ -178,16 +178,6 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         HRESULT enqueued = _dxgiDevice->EnqueueSetEvent(done);
         HResults.ThrowIfFailed(enqueued, "IDXGIDevice2::EnqueueSetEvent", RemovedReason(enqueued));
     }
-
-    /// <summary>
-    /// Returns whether the GPU has finished the frame of a mark, without waiting: the fence's completed value against the mark's,
-    /// or, with no fence, the state of the event <see cref="SetDoneEvent"/> was given.
-    /// </summary>
-    /// <param name="value">The mark's value.</param>
-    /// <param name="done">The event given to <see cref="SetDoneEvent"/>.</param>
-    /// <returns><see langword="true"/> when it has finished, or the device was removed (the fence's value is then the largest).</returns>
-    public bool IsDone(ulong value, HANDLE done) =>
-        _fence is not null ? _fence->GetCompletedValue() >= value : WaitForSingleObject(done, 0) == WAIT.WAIT_OBJECT_0;
 
     /// <summary>
     /// Returns why the device was removed (<c>GetDeviceRemovedReason</c>): <c>S_OK</c> while it is not.

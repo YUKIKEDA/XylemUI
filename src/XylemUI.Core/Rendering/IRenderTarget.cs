@@ -81,16 +81,10 @@ internal interface IRenderTarget
     bool DroppedLastCapture => false;
 
     /// <summary>
-    /// Gets a value indicating whether the GPU has finished the frame presented last, read without waiting (design §2.11, "待つ順"):
-    /// the frame <see cref="Draw"/> drew since is presented at once when it has, and the frame clock waits on
-    /// <see cref="LastFrameDoneEvent"/> with the window's messages when it has not. A target that cannot tell, as the tests' doubles,
-    /// returns <see langword="true"/>.
-    /// </summary>
-    bool LastFrameDone => true;
-
-    /// <summary>
-    /// Gets the event that is set when the GPU has finished the frame presented last; 0 when the target cannot be waited for, and its
-    /// frames are presented as they are drawn. The target owns it.
+    /// Gets the event that is set when the GPU has finished the frame presented last, which the frame clock reads without waiting
+    /// (design §2.11, "待つ順"): the frame <see cref="Draw"/> drew since is presented at once when it is set, and after the clock has
+    /// waited on it with the window's messages when it is not. 0 when the target cannot be waited for, and its frames are presented
+    /// as they are drawn. The target owns it.
     /// </summary>
     nint LastFrameDoneEvent => 0;
 

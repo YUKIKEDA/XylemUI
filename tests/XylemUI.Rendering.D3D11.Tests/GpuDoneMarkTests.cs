@@ -16,7 +16,7 @@ public sealed unsafe class GpuDoneMarkTests(UiThreadFixture ui)
 
     /// <summary>
     /// A window's renderer has no mark before its first present; after a present, the event is set once the GPU has finished
-    /// that frame, and the mark says so; each present moves the mark to the frame it showed, on one sequence for the device.
+    /// that frame; each present moves the mark to the frame it showed, on one sequence for the device.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -28,8 +28,8 @@ public sealed unsafe class GpuDoneMarkTests(UiThreadFixture ui)
     ///
     /// Expected:
     /// - The device has a fence only when it is not refused, and can mark either way.
-    /// - Before the first present, the frame counts as done and there is no event.
-    /// - After each present the event is the same handle, it is set within 5 s, and the frame then counts as done.
+    /// - Before the first present there is no event.
+    /// - After each present the event is the same handle, and it is set within 5 s.
     /// </remarks>
     /// <param name="refuseFence">Whether the device makes no fence.</param>
     [Theory]
@@ -55,7 +55,7 @@ public sealed unsafe class GpuDoneMarkTests(UiThreadFixture ui)
             {
                 Assert.Equal((!refuseFence, true), (shared.HasFence, shared.CanMarkDone));
                 using var renderer = D3D11Renderer.Create(shared, window.Handle, width, height, composed: false);
-                Assert.Equal((true, (nint)0), (renderer.LastFrameDone, renderer.LastFrameDoneEvent));
+                Assert.Equal(0, renderer.LastFrameDoneEvent);
 
                 nint first = DrawPresentAndWait(renderer);
                 Assert.Equal(first, DrawPresentAndWait(renderer));
@@ -63,7 +63,7 @@ public sealed unsafe class GpuDoneMarkTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// An offscreen renderer has no mark: its frames count as done, and there is no event to wait for.
+    /// An offscreen renderer has no mark: there is no event to wait for.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -73,7 +73,7 @@ public sealed unsafe class GpuDoneMarkTests(UiThreadFixture ui)
     /// - Draw and present.
     ///
     /// Expected:
-    /// - The frame counts as done, and the event is 0.
+    /// - The event is 0.
     /// </remarks>
     [Fact]
     public void OffscreenRenderer_HasNoMark() =>
@@ -82,7 +82,7 @@ public sealed unsafe class GpuDoneMarkTests(UiThreadFixture ui)
             using var renderer = D3D11Renderer.CreateOffscreen(64, 32);
             renderer.Draw(Rectangle(), Clear);
             renderer.Present();
-            Assert.Equal((true, (nint)0), (renderer.LastFrameDone, renderer.LastFrameDoneEvent));
+            Assert.Equal(0, renderer.LastFrameDoneEvent);
         });
 
     private static nint DrawPresentAndWait(D3D11Renderer renderer)
@@ -92,7 +92,6 @@ public sealed unsafe class GpuDoneMarkTests(UiThreadFixture ui)
         nint done = renderer.LastFrameDoneEvent;
         Assert.NotEqual(0, done);
         Assert.Equal(WAIT.WAIT_OBJECT_0, WaitForSingleObject((HANDLE)done, 5000));
-        Assert.True(renderer.LastFrameDone);
         return done;
     }
 
