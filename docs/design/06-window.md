@@ -77,7 +77,7 @@ OS ごとの機能（窓、ループ、フレームの時計、描画、文字�
 **4a の形（Issue #928 でオーナーが決定）:**
 
 - **クリップボードの持ち主:** ループの起床の窓（`XylemUI.Wake`）でなく、クリップボード専用のメッセージ専用の窓（`XylemUI.Clipboard`）にする。最初にクリップボードを開く時に UI スレッドで作り、起床の窓と同じくプロセスの間残す。起床の窓を使うと、それをループの開始前に作ることになり、「ループの開始前の `Wake` は何もしない」が正しくなくなるためである
-  - 作れない時（PR #937 のレビュー）: UI スレッドの外の呼び出しは窓を作らない。窓は作ったスレッドのもので、そのスレッドが終わると消えるためである。窓が無い時、`GetText` は持ち主なしで開いて読み（読むのに持ち主は要らない）、`SetText` は `false` を返す。`IClipboardBackend` の「開けなければ null か false」に合わせ、投げない。作れなかった時は、次の UI スレッドの呼び出しが作り直す。クラスが登録済み（`ERROR_CLASS_ALREADY_EXISTS`。前の試みがクラスだけを登録した）なら、そのクラスで作る。ループの起床の窓も同じ作り方で、作れなければ `Run` が投げ、次の `Run` が作り直す
+  - 作れない時（PR #937 のレビュー）: UI スレッドの外の呼び出しは窓を作らない。窓は作ったスレッドのもので、そのスレッドが終わると消えるためである。窓が無い時、`GetText` は持ち主なしで開いて読み（読むのに持ち主は要らない）、`SetText` は `false` を返す（行 PL4 からは、UI スレッドの外の呼び出しは投げる。下の「アプリから使うクリップボード」）。`IClipboard` の「開けなければ null か false」に合わせ、投げない。作れなかった時は、次の UI スレッドの呼び出しが作り直す。クラスが登録済み（`ERROR_CLASS_ALREADY_EXISTS`。前の試みがクラスだけを登録した）なら、そのクラスで作る。ループの起床の窓も同じ作り方で、作れなければ `Run` が投げ、次の `Run` が作り直す
 - **PR 5 までの OS の設定（PR 5、Issue #945 で替えた）:** 4a と行 LC2 の実装の 3 つ目では、設定はまだ窓ごとの値（`Win32Window` の `ReducesMotion`・`TextEditing`・`UiLanguages`・`Use24HourFormat`）で、`Win32PlatformWindow.Attach` が今の値を木に渡し、変わった知らせを窓の核（`SetSystemLocales`・`SetUse24HourFormat`）につないでいた。最初の `Mount` に渡す OS の言語と 24 時間表示は、具体のホストの internal のメンバー（`Win32PlatformApp.UiLanguages`・`Use24HourFormat`。開いている窓が読んだ値）から読んでいた。PR 5 で、アプリの段の 1 つのオブジェクト（`IPlatformSettings`。Windows は `Win32PlatformSettings`）に替え、これらの値、知らせ、つなぎ、internal のメンバー、窓の核の 2 つのメソッド、`Mount` の 2 つの引数を外した。今の形は下の「機能ごとの置き場所」の「OS の設定」である
 - **窓の核の寿命:** 窓の核は `Connect` から窓とアトラスを持ち（`Connect` が引数の null を確かめた後に投げた時も持つ）、自分の `Dispose` で、フレームを取り消し、根を捨て、窓、アトラスの順に捨てる。`WindowClosed` はフレームを取り消し、根を捨て、`Closed` を上げる。`DisposeRoot` はフレームを取り消さない。`HeadlessApp.AssertNoLeakedScopes` は根を捨てた後に、残ったフレームを回すためである
 - **`Connect` と `Mount` は 1 回ずつ:** `Mount` は `Connect` の後に呼ぶ。2 回目の呼び出し（1 回目が始まった後に投げた時も）と、`Connect` の前の `Mount` は `InvalidOperationException` を投げ、窓もアトラスも受け取らず、根の関数も呼ばない。2 回目を通すと、設定の知らせを 2 度たどり、1 つ目の窓と根の Scope を誰も捨てなくなる（PR #948 のレビュー）。`Connect` は引数の null を、`Mount` は外観を確かめた後に始まり、確かめで投げた時はやり直せる
@@ -95,7 +95,7 @@ internal interface IPlatformApp : IDisposable
     IFontProvider Fonts { get; }              // UI スレッドに 1 つ（§3.2）。TextContext は XylemApp.Run が 1 つ作る
     IGlyphRasterizer CreateRasterizer();      // GlyphAtlas に Func<IGlyphRasterizer> として渡す。スレッドごとに 1 つ作られる（§5.0.3）
     IPlatformSettings Settings { get; }       // OS の設定。文字の描き方を除く
-    IClipboardBackend Clipboard { get; }      // 同期、プレーンテキストだけ（P02b、§4.9）。持ち主はクリップボード専用のメッセージ専用の窓
+    IClipboard Clipboard { get; }             // 同期。文字・HTML・画像（§4.9、下の「アプリから使うクリップボード」。行 PL4 の前の名前は IClipboardBackend）。持ち主はクリップボード専用のメッセージ専用の窓
     Rune KeyCharacter(Key key);               // 今の配列でそのキーが打つ文字。無ければ default。キーの表示を組み立てる時だけ引く（行 LC4 の実装の 1 つ目、§7「名前の無いキー」）
     Task<bool> LaunchUriAsync(Uri uri);       // URI を OS の既定のアプリで開く。UI スレッドから。拒んだ URI と OS が受け付けなかった時は false（行 PL2、下の「URI を開く口」）
     Task<bool> LaunchFileAsync(string path);  // ファイルかフォルダを OS の既定のアプリで開く。UI スレッドから。完全修飾でないパスと OS が受け付けなかった時は false（行 PL3、下の「ファイルを開く口と選んで示す口」）
@@ -180,7 +180,7 @@ internal interface IPlatformWindow : IDisposable
 // 窓の核: OS によらない窓の半分。本物の窓と HeadlessApp が使う（Core、internal sealed）
 internal sealed class WindowCore : IDisposable
 {
-    public WindowCore(TextContext text, IPlatformSettings settings, IClipboardBackend clipboard,
+    public WindowCore(TextContext text, IPlatformSettings settings, IClipboard clipboard,
         IReadOnlyList<Locale>? supportedLocales, Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? resolveLocale);
 
     public UiTree Tree { get; }
@@ -345,6 +345,53 @@ public sealed class HeadlessLauncher : ILauncher
   - 走らせる所（[オーナーの決定](https://github.com/YUKIKEDA/XylemUI/issues/1093#issuecomment-7456642255)の問 3 の (b)）: HKCU にスキームか種類を登録するテストと、シェルに URI かパスを渡すテストは、CI の runner でだけ走らせ、ほかの機械では飛ばす（`GITHUB_ACTIONS` が `true` の時だけ走る。`Win32LauncherTests.SkipUnlessCi`）。開発者の機械のファイルの関連付けに触れないためである。行 PL2 の URI のテストも同じにした。オーナーの Windows 11 での振る舞いは、下の手での確かめで見る。継ぎ目のテスト、パスのそろえ方、親のフォルダの求め方、拒むパスのテストは、OS を呼ばないので、どこでも走る
   - 本物の `SHOpenFolderAndSelectItems`: 実装の PR #1102 の中で、オーナーが手で確かめた。一時のフォルダのファイルを示し、エクスプローラがそのフォルダを開いてそのファイルを選んだことを PR に記録した。続けてドライブの根を示し、選ぶ呼び出しが失敗するか（問い 21 の前提）も読んだ。関連付けの無いファイルを開いた時の戻り値（問い 11）も、同じく手で読んだ。2026-12-06 にオーナーが読んだ結果（[結果](https://github.com/YUKIKEDA/XylemUI/pull/1102#issuecomment-7459168512)）: 示す口はエクスプローラで一時のフォルダを開いてそのファイルを選び、`true` を返した。ドライブの根と問い 11 の結果は、上の「選べなかった時」と「関連付けの無いファイル」に書いた。1 回目の示す口は 13483.1 ms かかった。その内訳を見るため、示す口の手での確かめは、段ごとの時間（スレッドの始まりから解析まで、`SHParseDisplayName`、`SHOpenFolderAndSelectItems`）と、先に開いていたエクスプローラの窓の数を書くようにした（実装の PR #1102 の問い 24 の (a)、[決定](https://github.com/YUKIKEDA/XylemUI/pull/1102#issuecomment-7459247344)）。2 回目（head 7a5c970、[結果](https://github.com/YUKIKEDA/XylemUI/pull/1102#issuecomment-7459389690)）では、ファイルの示す口は 3440.2 ms で、うち `SHOpenFolderAndSelectItems` が 3342.8 ms、`SHParseDisplayName` が 89.4 ms、スレッドの始まりが 3.9 ms だった（先に開いていた窓は 1 つ）。根は 1327.9 ms で、うち `SHOpenFolderAndSelectItems` が 1302.9 ms だった。時間のほとんどは、エクスプローラが窓を開いて項目を選ぶ `SHOpenFolderAndSelectItems` の中にあり、XylemUI のコードは関わらない。同じ呼び出しの時間は走りごとに揺れた（ファイルの示す口の全体で 13483.1 ms、10994.4 ms、3440.2 ms）。エクスプローラの窓が 1 つも開いていない時の内訳は取っていない。どの場合も呼び出しは背景の STA のスレッドで走るので、UI スレッドは止まらず、task の完了が遅れるだけである。どちらも `Win32LauncherTests.HandCheck_*` で、`XYLEMUI_HAND_CHECK` が `1` の時だけ走る。手での確かめは、`.cursor/rules/consent.mdc` のとおり、何を見るかを先に書いてから始める。比べた 4 つのフレームワークも、この呼び出しをテストで確かめていない
 - **測ること（実装の PR）:** フレームの道は変えない。`samples/Counter` の NativeAOT の発行で、警告が 0 であることと、実行ファイルの大きさを main と比べ、増えた分を `docs/benchmarks/pl2-launch-uri.md` と同じ 4 段で分ける（`.cursor/rules/aot.mdc`）。実装の PR #1102 で測った結果: 警告は main（5612a6a）とブランチ（0fe949d）のどちらも 0 だった。`Counter.exe` は 5,784,576 バイトのまま（+0）で、ILC の map の合計は +7 バイトだった。`Counter` は 3 つの口のどれも呼ばないので、ファイルを開く口と示す口のコードは入らない。map の差は名前の変更と、URI を開く呼び出しを `Execute` に分けたことだけなので、4 段に分ける増えた分は無い
+
+**アプリから使うクリップボード（行 PL4）:** アプリの自分のボタンやメニューから、クリップボードを読み書きする。「リンクをコピー」や「画像をコピー」がこれに当たる。行 PL4 の前は、使えるのは文字の欄などの部品だけである。鍵 `Clipboard.Current`、型の名前 `IClipboard`、画像を書く `SetImage` と `ClipboardImage.FromPixels`、コピーした時にすぐ書くことは決定（[オーナーの答え](https://github.com/YUKIKEDA/XylemUI/issues/2090#issuecomment-8096779318)）。細かい決まりも、オーナーが決定した（[8 つ](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)、[残りの 4 つ](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8097406009)）。
+
+```csharp
+// XylemUI.Core（公開）。どれも UI スレッドから呼ぶ。ほかのスレッドからは InvalidOperationException
+public interface IClipboard
+{
+    [UiThreadOnly] string? GetText();            // 無い、または開けなければ null
+    [UiThreadOnly] string? GetHtml();            // 同じ
+    [UiThreadOnly] ClipboardImage? GetImage();   // 同じ
+    [UiThreadOnly] bool HasText();               // 読まずに調べる。ほかのアプリが開いていても答える
+    [UiThreadOnly] bool HasImage();              // 同じ
+
+    // 書くメンバーは、前の中身を全部置き換える。書けなければ false
+    [UiThreadOnly] bool SetText(string text);
+    [UiThreadOnly] bool SetText(string text, string? html);
+    [UiThreadOnly] bool SetImage(ClipboardImage image, string? text = null, string? html = null);   // 行 PL4
+}
+
+public static class Clipboard
+{
+    public static Context<IClipboard> Current { get; }   // 窓が根で置く。既定値なし（窓の外の Use は投げる）
+}
+
+// Data はファイルのバイト列、MediaType は "image/png" など
+public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
+{
+    // 行 PL4。左上から行ごとに並べた色から PNG を作る。どのスレッドからでも呼べる
+    public static ClipboardImage FromPixels(ReadOnlySpan<Color> pixels, int width, int height);
+}
+```
+
+- **届き方:** 窓の核が、`Launcher.Current` と同じく、根で置く。クリップボードは OS に 1 つなので、どの窓でも同じ物である。トレイのメニューなど、窓の外で使うアプリは、窓の中で引いた `IClipboard` を持っておく（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)。`ILauncher` と同じ）
+- **ほかのアプリが開いている時:** 読むメンバーは `null`、書くメンバーは `false` を返し、やり直さず、投げない（§4.9 の決まりと同じ）。この時は、前の中身が残る。アプリは `false` を見て、「コピーできませんでした」と出せる
+- **途中で書けなくなった時:** 前の中身を消した後に、メモリの不足などで 1 つの形でも書けなければ、クリップボードを空にして `false` を返す。形の一部だけが残ることはない（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)。HTML の付いた `SetText` と同じ）
+- **UI スレッドの外:** `InvalidOperationException` を投げる（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)。`ILauncher` と同じ）。Windows では、書いた物の持ち主の窓が UI スレッドにあるためである
+- **OS の実装が無い時:** 窓を開ける OS のホストは、必ず `IPlatformApp.Clipboard` を持つ。無いホストは作らない。ある形（画像など）を書けないホストは `false` を返す（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8097406009)）。今あるのは Windows だけで、Linux は行 P04、macOS は行 P06 で作る
+- **`FromPixels` の引数:** 色は、アルファを掛けていない `Color` である。`width × height` が 67,108,864（8,192 × 8,192）を超えると `ArgumentOutOfRangeException`（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)）。`width` か `height` が 1 より小さい時も同じ例外、`pixels` の長さが `width × height` でなければ `ArgumentException`（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8097406009)）。上限の時の画素は 4 × 67,108,864 = 268,435,456 バイト（256 MiB）で、Windows に渡す 1 つのメモリに収まる。4K の画面を横に 3 枚並べた写し（11,520 × 2,160 = 24,883,200 画素）は通る。辺ごとの上限は置かない
+- **PNG にする所:** `FromPixels` の中で PNG にする（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)）。どのスレッドからでも呼べるので、大きな画像を持つアプリは、スレッドプールで `FromPixels` を呼び、できた `ClipboardImage` を UI スレッドで `SetImage` に渡せる。`SetImage` は、できた物を写すだけになる。`ClipboardImage` は、写す時に使う画素も内部に持つ
+- **ファイルのバイト列から作った画像:** アプリは、手元の PNG や JPEG のファイルから `new ClipboardImage(bytes, "image/jpeg")` を作って `SetImage` に渡せる。読める形は、画像の要素（§5.0.4）と同じである（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)）。形は中身で見分け、`MediaType` は見ない（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8097406009)）。読めない物と、上の画素の上限を超える物は、前の中身を残して `false` を返す（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)）。この時は、画像を開く処理が UI スレッドで走る
+- **`text` と `html`:** 画像と同じ物を文字と HTML でも置く。画像を貼れないアプリは文字を貼る。空の文字は、置かないのと同じにする（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8097406009)）
+- **Windows の形:** `PNG`（登録した形）、`CF_DIBV5`、`HTML Format`、`CF_UNICODETEXT` の順に書く（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)）。`PNG` は透明を保ち、`CF_DIBV5` は 32 ビットで、アルファを掛けない値と、アルファのマスクを持つ（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)）。`CF_DIB` と `CF_BITMAP` は、Windows が `CF_DIBV5` から作る（Microsoft の「Clipboard Formats」の「Synthesized Clipboard Formats」）。同じページは、作られる形を自分で置く利点は無いと書く。Chromium も PNG、DIBV5 の順である（`ui/base/clipboard/clipboard_win.cc` の `WriteBitmap`。初めに合う形を取るアプリがあり、Word は PNG の方をうまく扱う、というコメントがある）。ペイント・Word・Excel がどれを読むかは、確かめていない
+- **比べた物:** Avalonia 12 は `SetBitmapAsync`（`ClipboardExtensions.cs` 213 行目）で書き、`image/png`・`PNG`・`CF_DIB`・`CF_DIBV5`・`CF_BITMAP` を並べる（`ClipboardFormatRegistry.cs` 25 行目）。GPUI は `ClipboardItem::new_image`（`crates/gpui/src/platform.rs` 3047 行目）で、元の形と PNG の写しをすぐ書き、DIB は書かない（`crates/gpui_windows/src/clipboard.rs` 200〜220 行目）。WinUI は `DataPackage.SetBitmap` で、符号化した画像の流れを渡す。Flutter の標準の口は文字だけである（`platform_handler.cc` 204 行目）
+- **ヘッドレス:** `HeadlessClipboard` は `SetImage` の画像・文字・HTML を持ち、`Image`・`Text`・`Html` で読める。`Fails`（`bool`、初めは `false`）を `true` にすると、ほかのアプリが開いている時と同じ値を返す（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034)）。アプリは、コピーに失敗した時の画面をテストできる
+- **テスト:** 窓の中の `Clipboard.Current`、窓の外で投げること、UI スレッドの外で投げること、`FromPixels` の上限と引数、作った PNG と DIB の画素（半分透けた色と、透けた色を含む）、`Fails` は、窓を出さずに確かめる。本物のクリップボードの往復は、ホストのテストにして CI で走らせる
+- **手で確かめること（実装の PR）:** 書いた画像を、ペイント・Word・Excel・ブラウザーに貼る。透けた所の見え方も見る
+- **測ること（実装の PR）:** 実行ファイルの大きさ（main と比べる）と、3,840 × 2,160 の画像の `FromPixels` と `SetImage` の時間。フレームの道は変えない
 
 **作る順（`XylemApp.Run`）:** 行 PL1 の前の `XylemApp.Run` と `DesktopWindow` のコンストラクタの順を保つ。ただし窓を見せるのは、最初のフレームを Present した後である（Issue #907 でオーナーが決定）。手順 4〜7 は `XylemApp.OpenWindow` で、本物の窓のテストも通る（4a）。§2.13「ウィンドウ」はここを指す。
 
@@ -538,6 +585,7 @@ public sealed record OwnedWindowOptions(string Title = "", float Width = 400, fl
     public ScreenPoint? Position { get; init; }                     // MW1-h。null は持ち主の中央
     public Signal<WindowState>? State { get; init; }                // 両方向。開く時の値が初めの状態、null は Normal（PR #921 でオーナーが決定）
     public Action<WindowPlacement>? PlacementChanged { get; init; } // PR #921 でオーナーが決定。下の「窓の位置と状態」
+    public bool IsModal { get; init; }                              // 行 B7 の Grill（Issue #1065）でオーナーが決定。下の「モーダルの持ち主のある窓」
     public TitleBarKind TitleBar { get; init; } = TitleBarKind.System; // 行 TB1（§6.0.2）。行 TB1 が先に入るので、この型を入れる 3 つ目の PR が一緒に入れる。PR #1012 の問い 1・24 で決定
     public WindowBackdrop Backdrop { get; init; } = WindowBackdrop.Solid;   // 同じ。PR #1012 の問い 2 で決定
 }
@@ -552,12 +600,15 @@ public sealed record OwnedWindowOptions(string Title = "", float Width = 400, fl
 - **アプリが走っていない時（MW1-c、PR #921 でオーナーが決定）:** `XylemApp.Run` の外（`Main` の中で `Run` より前、`Run` が戻った後）で `OpenWindow`・`Windows`・`Quit`・`Provide` を呼ぶと、`InvalidOperationException` を投げる。最初の窓は `Run` の引数で開くか、`Run(Action start)` の `start` の中で開く。Avalonia はライフタイムを作る前の `Window.Show` を許す。GPUI は `Application::run` のコールバックの中だけで窓を開ける（`App` がそこにしか無い）。XylemUI は GPUI の形にする。走る前に開いた窓には、フレームの時計もディスパッチャも無いためである。アプリが終わった後（`Quit` の後など）で `Run` が戻る前の `OpenWindow` も、同じ例外を投げる（[PR #1702 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1702#issuecomment-7994586219)でオーナーが決定）
 - **`Windows`:** 一番上の窓だけを開いた順に返す。持ち主のある窓は入れない（`Window` の要素の持ち主が持つ）。GPUI の `windows()`（`app.rs` 1476 行目）は全部の窓を返す。Avalonia の `ClassicDesktopStyleApplicationLifetime.Windows`（`src/Avalonia.Controls/ApplicationLifetimes/ClassicDesktopStyleApplicationLifetime.cs` 51 行目）も、開いた窓を持ち主によらず入れる（85〜93 行目。終える時に `w.Owner is null` で選び分ける、203 行目）。持ち主のある窓はアプリが `WindowHandle` を持たないので、XylemUI の一覧には入れない
 - **`Window` の要素:** `Dialog`（§13.1）と同じく、大きさ 0 で流れの外のアンカーのノードを返す。開閉の Signal が true の間、窓を開き、開いた側の Scope の子で `render` を呼んで、窓の木の根に付ける。false になるか開いた側の Scope が破棄されたら、窓を閉じる（`Closing` は上げない。アプリが決めたので）。利用者が閉じるボタンで閉じ、取り消されなければ、Signal に false を書く（`Popup` と同じく書き込める Signal、§7.3「開閉の signal は書き込める」）。持ち主は、アンカーのある木の窓である。持ち主のある窓は、自分の `UiTree`・`WindowFrames`・`WindowInput`・a11y の木を持つ（窓の核を 1 つ持つ）。ポップアップ（§7.3）は持ち主の木の中の根であり、持ち主のある窓とは違う
+  - 開く時（導いた）: 開いた側の窓がまだ開いている途中（根の関数の中で、Signal が初めから true の時）なら、その窓が出た後に開く。先に開くと、持ち主のある窓が持ち主より先に画面に出る。Signal への書き込みは Effect で窓に届くので、窓と木はその場で作り、画面に出すことと `IsModal` で持ち主を使えなくすることは、流れの後に UI スレッドのキューで行う。`ShowWindow` は持ち主に `WM_ACTIVATE` を同期で送り、持ち主の FocusOut のハンドラが流れの途中で走るためである（下の「反応の流れの中で閉じる時」と同じ理由）
+  - 開けなかった時（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1943#issuecomment-8072888477)）: レンダラを作れないなどで窓が開かないか画面に出せなければ、作りかけた窓を閉じて `ErrorReporting` に知らせ、Signal は true のまま変えない。アプリが false と true を書けば、もう一度開く
 - **Win32 の持ち主のある窓:** `CreateWindowEx` の親に持ち主の HWND を渡す。Microsoft の「Window Features」の頁の「Owned Windows」は、持ち主のある窓はいつも持ち主より z の順で上にあり、持ち主を壊すと OS が壊し、持ち主を最小化すると隠れる、と書く。XylemUI は、持ち主の HWND を壊す前に、持ち主のある窓を自分で閉じる（下の「閉じる順」）ので、OS が壊すのを当てにしない。持ち主の最小化で隠れたことは、§2.11「隠した窓と最小化した窓のフレーム」の `WM_WINDOWPOSCHANGED` で読めるかを、実装の PR の本物の窓のテストで確かめる
 - **モーダルの持ち主のある窓（MW1-g、PR #921 でオーナーが決定）:** 行 MW1 の `Window` の要素は、持ち主を使えなくしない（モードレス）。持ち主を使えなくする窓（Avalonia の `ShowDialog`、`src/Avalonia.Controls/Window.cs` 1153 行目。持ち主を `UpdateEnabled` で使えなくする、1194〜1206 行目）を足すかは、ダイアログを窓に出すかと一緒に、行 B7 の Grill の問いにした（行 B7 の文）。答え（行 B7 の Grill の 1 巡目の 5、2026-12-05 にオーナーが決定、Issue #1065）: 行 B7 のダイアログは窓の中のモーダルのままで、OS の窓に出さない（§7.3 Q2、§13.1「ダイアログとフライアウトの組」）。持ち主を使えなくする窓は、行 MW1 の実装の 3 つ目で `OwnedWindowOptions.IsModal` として足す。開いている間、持ち主の窓を Avalonia の `UpdateEnabled` と同じく使えなくする（Win32 では持ち主の `EnableWindow(false)`、閉じたら戻す）。WinUI の `ContentDialog` も既定は窓の中で、窓に出すのは `UnconstrainedPopup` の時だけである（`ContentDialog_Partial.cpp` 670 行目）
+  - 使えなくするのは、モーダルの窓を出す直前である。戻すのは、モーダルの窓を閉じると決まった時、その OS の窓を壊す前である。使えない持ち主のまま壊すと、OS はほかのアプリの窓を活性にする。持ち主のコードと描画は止めない。ヘッドレスでは、使えない窓へ注入したポインタとキーは届かない。本物の窓では、`EnableWindow(false)` にした窓へ OS が入力を届けないので、同じにする（導いた）
 
 #### 窓の位置と状態（MW1-h、PR #921 でオーナーが決定）
 
-- **開く時の位置と状態:** `WindowOptions` と `OwnedWindowOptions` に、窓の左上の位置（`Position`）と状態（`State`: 通常・最大化・最小化・全画面）を足す。`WindowOptions.State` は初めの値、`OwnedWindowOptions.State` は両方向の `Signal<WindowState>?` で、開く時の値が初めの状態である（下の「持ち主のある窓の状態の Signal」）。一番上の窓の `Position` が null なら OS の既定の位置（Win32 は `CW_USEDEFAULT`）、持ち主のある窓の `Position` が null なら持ち主の窓の中央に出す。Avalonia の `WindowStartupLocation.CenterOwner`（`src/Avalonia.Controls/Window.cs` 1265・1281・1339 行目）に当たる。`State` が通常でなければ、`Width`・`Height`・`Position` は元に戻した時の大きさと位置である。GPUI の `WindowBounds`（`crates/gpui/src/platform.rs` 2629〜2638 行目）も、最大化と全画面に元に戻す時の矩形を持つ
+- **開く時の位置と状態:** `WindowOptions` と `OwnedWindowOptions` に、窓の左上の位置（`Position`）と状態（`State`: 通常・最大化・最小化・全画面）を足す。`WindowOptions.State` は初めの値、`OwnedWindowOptions.State` は両方向の `Signal<WindowState>?` で、開く時の値が初めの状態である（下の「持ち主のある窓の状態の Signal」）。一番上の窓の `Position` が null なら OS の既定の位置（Win32 は `CW_USEDEFAULT`）、持ち主のある窓の `Position` が null なら持ち主の窓の中央に出す。Avalonia の `WindowStartupLocation.CenterOwner`（`src/Avalonia.Controls/Window.cs` 1265・1281・1339 行目）に当たる。中央に置くと持ち主のモニタの作業領域からはみ出す時は、作業領域の中へ寄せる（Avalonia の `ApplyScreenConstraint`、同 1357〜1371 行目、WPF も同じ。題名の棒と閉じるボタンにマウスが届くように、2026-12-26 に[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1943#issuecomment-8094684816)）。窓が作業領域より大きい軸では、作業領域の始まり（左か上）にそろえる。題名の棒と閉じるボタンに、マウスが届くようにするためである。WPF と同じで（dotnet/wpf 6bdc37ec の `Window.cs` 3842〜3849 行目）、Avalonia は持ち主の中央のまま両端がはみ出す（1364〜1367 行目。[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1943#issuecomment-8072889412)）。持ち主が最小化されている時は、持ち主のモニタの作業領域の中央にする（Avalonia の 1281〜1289・1331 行目と、WPF の 3803〜3806 行目と同じ。[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1943#issuecomment-8072889812)）。`State` が通常でなければ、`Width`・`Height`・`Position` は元に戻した時の大きさと位置である。GPUI の `WindowBounds`（`crates/gpui/src/platform.rs` 2629〜2638 行目）も、最大化と全画面に元に戻す時の矩形を持つ
 - **全画面（PR #921 でオーナーが決定）:** `WindowState.FullScreen` を持つ。窓の枠を外し、窓のあるモニタ全体を覆う。GPUI の `WindowBounds::Fullscreen`（同 2637 行目）と Avalonia の `WindowState.FullScreen`（`src/Avalonia.Controls/WindowState.cs` 26 行目）も持つ。持たないと、動画や発表の画面を作るアプリが Win32 を直に呼ぶことになる。枠を外すのは、行 TB1 の自前のタイトルバーと同じ窓の様式（`WS_OVERLAPPEDWINDOW`）を変える操作なので、TB1 はこの状態を前提に設計する（行 TB1 の文）
   - **入り方と出方（Win32）:** Windows には全画面の表示の状態が無い（`ShowWindow` の値にも `showCmd` にも無い）。The Old New Thing の「How do I switch a window between normal and fullscreen?」（2010-04-12）の形で、入る時は `GetWindowPlacement` で今の配置を取っておき、様式から `WS_OVERLAPPEDWINDOW` を外し、`MonitorFromWindow` と `GetMonitorInfo` で得た窓のモニタの矩形へ `SetWindowPos`（`SWP_FRAMECHANGED`）で広げる。出る時は様式を戻し、取っておいた配置の元に戻した時の矩形を `SetWindowPlacement` で戻す。出た先の状態（通常か最大化）は、出る時に求められた状態で決まる（下の「開いた後に状態を変える」）
   - **全画面の間の `Placement`:** 全画面の間、窓は表示の状態が「通常」のままモニタの矩形に置かれているので、`GetWindowPlacement` の `showCmd` は `SW_SHOWNORMAL`、`rcNormalPosition` は全画面の矩形になる。そのまま返すと、行 DK1 は全画面の矩形を元の位置として保存してしまう。そこでホストは、入る時に取っておいた配置（元に戻した時の矩形と、通常か最大化か）を持ち、全画面の間の `Placement` は、その矩形から作った `Position`・`Width`・`Height` と `State = FullScreen` を返す。出たら、その配置を捨て、また `GetWindowPlacement` から読む。全画面の間に `WM_EXITSIZEMOVE` は来ない（枠が無く、動かせない）が、モニタの倍率か配置が変わって窓が動いても、取っておいた配置は変えない
@@ -617,8 +668,9 @@ sequenceDiagram
 ```
 
 - **聞く順:** 閉じる窓の持ち主のある窓（子）に、開いた順に 1 つずつ聞く。子に聞く時は、先にその子の子に同じ順で聞き、最後にその子自身の `Closing` を上げる（子の部分木ごとに深さ優先）。子の理由は、閉じる窓の理由が `User` か `Code` なら `OwnerClosing`、`AppQuit` なら `AppQuit`、`OSShutdown`（行 D6、§6.0.3「OS の終了」）なら `OSShutdown` のままである（Avalonia も、`WindowClosing` の時だけ子に `OwnerWindowClosing` を渡す、`Window.cs` 650〜652 行目）。ある部分木で誰かが取り消せば、その部分木の上の窓には聞かない。1 つの子が取り消しても、残りの子の部分木には聞き続ける。子のどれも取り消さなければ、閉じる窓自身の `Closing` を聞く。1 つでも取り消しがあれば、何も閉じず、閉じる窓自身の `Closing` は上げない。Avalonia の既定（`WindowClosingBehavior.OwnerAndChildWindows`、`Window.cs` 73〜86 行目）の `ShouldCancelClose`（641〜680 行目）と同じ順である。Avalonia も、子のループ（654〜660 行目）で取り消しを覚えたまま残りの子に聞き続け、各子の `ShouldCancelClose` がその子の子に先に聞く。聞き続けるので、保存していない窓が 2 つあれば、利用者は 2 つの問いを 1 度に見る。テスト（層 5）: 子 2 つ（1 つ目が取り消す）と孫 1 つで、`Closing` を受けた窓の順（孫、1 つ目の子、2 つ目の子）と、持ち主の `Closing` が上がらないこと
-- **閉じる順:** 聞き終えたら、持ち主のある窓を深い方から閉じ、最後に自分を閉じる。Avalonia の `CloseInternal` も子を先に閉じる（`Window.cs` 627〜639 行目）。窓 1 つを閉じる手順は §6.0 の窓の核の `DisposeRoot` とホストの壊す順のとおりで、`Closed` は根の Scope を破棄した後に上げる
+- **閉じる順:** 聞き終えたら、持ち主のある窓を深い方から閉じ、最後に自分を閉じる。Avalonia の `CloseInternal` も子を先に閉じる（`Window.cs` 627〜639 行目）。同じ持ち主の窓どうしは、開いた順に閉じる。窓 1 つを閉じる手順は §6.0 の窓の核の `DisposeRoot` とホストの壊す順のとおりで、`Closed` は根の Scope を破棄した後に上げる
 - **取り消された時の子:** 子の `Closing` が呼ばれた後に、別の子か持ち主が取り消すと、先の子は `Closing` を受けたまま閉じない。Avalonia と同じで、`Closing` は「閉じてよいか」の問いであり、閉じたことの知らせは `Closed` だけである
+- **聞いている途中の閉じ方（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1943#issuecomment-8072890583)）:** 持ち主のある窓に聞いている間、その上の窓も聞いている途中と数える。持ち主のある窓の `Closing` の中で、持ち主の `Close()` や `XylemApp.Quit` を呼んでも、何も閉じない。1 つの窓の `Closing` の中でその窓の `Close()` が何もしないのと同じである
 - **Signal で閉じる時:** `Window` の Signal に false を書いた時と、開いた側の Scope が破棄された時は、`Closing` を聞かずに閉じる（その窓の子も聞かずに閉じる）。アプリのコードがすでに閉じると決めているためである。`Popup` も同じ
 - **反応の流れの中で閉じる時:** 開いた側の Scope の破棄（Effect の中の `Show` の作り直しなど）と Signal への false は、バッチと Effect の流れの途中で起きる。そこで窓の核は、根の Scope の破棄、フレームを止めること、`Closed` までをその場で行い、OS の窓を隠して壊すこと（`IPlatformWindow.Dispose`）は UI スレッドのキュー（`IUiDispatcher.Post`）に回し、流れが終わった後のループで行う。活性の窓を隠すか壊すと、OS は同じ入力の待ち行列の窓に `WM_ACTIVATE` を同期で送る（Microsoft の `WM_ACTIVATE` の頁: 非活性になる窓、活性になる窓の順に同期で送る）。その場で壊すと、ほかの窓の `SetActive` と FocusIn・FocusOut のハンドラが、流れの途中で呼び返される。回している間、OS の窓は最後に描いた画を出したまま、入力を窓の核へ渡さない（根が無い。`IPlatformWindow.Detach`）。`WM_CLOSE` からの閉じ方（下）は、ループのメッセージの中で、流れの外なので、その場で壊す。窓の根の cleanup か `Closed` のハンドラが、別の窓を閉じた時は、どちらの OS の窓も、外側の窓を閉じ終えてから壊す。内側で壊すと、まだ cleanup が走っている外側の窓まで壊れるためである。テスト（本物の窓、3 つ目の PR）: 活性の持ち主のある窓を Effect の中で閉じると、持ち主の窓の FocusIn が Effect の流れの外（バッチの深さ 0）で届くこと
 - **OS の閉じる要求:** `WM_CLOSE` は今 `DestroyWindow` をすぐ呼ぶ（`src/XylemUI.Platform.Windows/Win32Window.cs` 525〜527 行目）。行 MW1 から、ホストは `WM_CLOSE` を窓の核へ渡し（`WindowCore.CloseRequested`、下の「変わる契約」）、窓の核が上の手順で決め、閉じる時だけ `IPlatformWindow.Dispose` を呼ぶ。`WM_CLOSE` が同期の描画の中で来たら、`SynchronousRenderGuard.RunOrDefer` で描画の後に回す。窓が開いている途中（根の関数か `Show` が自分でループを回した時）に来たら、`OpenWindow` が戻った後に、UI スレッドのキューから聞く。OS の窓そのものが途中で壊れたら、`OpenWindow` は閉じた窓を返し、終わり方のモードの判定もふつうに行う（Issue #1180）
@@ -710,7 +762,7 @@ sequenceDiagram
 - `IPlatformWindow` に `Activate()`、`Detach()`、`Placement`、`SetState(WindowState)`、`ClientToScreen(Vector2)`・`ScreenToClient(Vector2)`（物理画素）を足す。`RequestClose()` は、今どおり利用者の閉じる操作と同じ要求（`WM_CLOSE`）を出す。座標の 2 つは 4 つ目の PR、ほかは 2 つ目の PR。窓を壊す口は、新しい `Destroy()` でなく今の `Dispose()` のままにした（2 つ目の PR、内部の選択）。窓を壊すこととレンダラと時計を片付けることの間に、ほかの仕事が無いためである。`Detach()` は、窓の核が閉じた時に入力と知らせを止める。OS の窓は、反応の流れの中で閉じた時、流れの後の `Dispose()` まで残る
 - `WindowCore` に `CloseRequested()`（ホストが `WM_CLOSE` で呼ぶ）を足し、`AppCore` に窓を登録する入口を足す。2 つ目の PR
 - Windows のホストの中: `Win32FrameScheduler` を窓ごとの項目にし、時計は窓のスケジューラの `SetFrameClock` で渡し、`Win32FrameClocks` がループの待つ物を窓ごとに集め、窓ごとの期限の最も早いものをタイムアウトにする。シェーダと状態を `D3D11DeviceResources` に移し、`D3D11Renderer.Create` にそれを渡す（上の「デバイスの共有の物」）。1 つ目の PR
-- 変えないもの: `IPlatformSettings`（アプリの段に 1 つのまま）、`IClipboardBackend`（アプリの段に 1 つのまま。持ち主は窓の数によって変わらず、§6.0 が名指す窓である。今はループのメッセージ専用の窓で、行 PL1 の PR 4a（Issue #928）が、クリップボードだけのメッセージ専用の窓に移す。どちらの PR が先に入っても、行 MW1 は持ち主に触れない）、`IAccessibilityBridge`（窓ごと）、`ITextInputPlatform`（窓ごと）
+- 変えないもの: `IPlatformSettings`（アプリの段に 1 つのまま）、`IClipboard`（アプリの段に 1 つのまま。持ち主は窓の数によって変わらず、§6.0 が名指す窓である。今はループのメッセージ専用の窓で、行 PL1 の PR 4a（Issue #928）が、クリップボードだけのメッセージ専用の窓に移す。どちらの PR が先に入っても、行 MW1 は持ち主に触れない）、`IAccessibilityBridge`（窓ごと）、`ITextInputPlatform`（窓ごと）
 - TSF: `TsfTextInput` は窓ごとに `ITfThreadMgr` を作って活性化する。同じスレッドで 2 回活性化した時の振る舞いは確かめていない（`a11y-multiwindow.md` の MW-Q9 の記録）。2 つ目の PR の本物の窓のテストで、欄を持つ窓を 2 つ開き、両方で IME の変換が確定することを確かめる
 
 #### ヘッドレス
@@ -739,7 +791,7 @@ public sealed class HeadlessWindow
 }
 ```
 
-- **ヘッドレスの位置:** ヘッドレスには OS の画面が無いので、モニタが 1 つの仮の画面を持つ。`HeadlessOptions.Screen`（物理画素の矩形、既定は (0, 0) から 1920 × 1080）が、仮想画面とそのモニタの矩形で、作業領域もそれと同じにする（作業領域の座標と画面の座標の変換は本物の窓のテストで確かめる）。「位置」は、この仮の画面の物理画素の座標で、描画にも入力の座標にも効かない（ヘッドレスの入力の座標は今どおり窓の論理画素、§12.4）。`Position` が null の一番上の窓は (0, 0) に、持ち主のある窓は持ち主の `Placement` の矩形の中央に置く。全画面は仮の画面の矩形を覆う。`MoveTo` は、OS の操作の代わりで、`Width`・`Height` が変われば窓の大きさを変えて `Resize` を通す
+- **ヘッドレスの位置:** ヘッドレスには OS の画面が無いので、モニタが 1 つの仮の画面を持つ。`HeadlessOptions.Screen`（物理画素の矩形、既定は (0, 0) から 1920 × 1080）が、仮想画面とそのモニタの矩形で、作業領域もそれと同じにする（作業領域の座標と画面の座標の変換は本物の窓のテストで確かめる）。「位置」は、この仮の画面の物理画素の座標で、描画にも入力の座標にも効かない（ヘッドレスの入力の座標は今どおり窓の論理画素、§12.4）。`Position` が null の一番上の窓は (0, 0) に、持ち主のある窓は持ち主の `Placement` の矩形の中央に置く。全画面は仮の画面の矩形を覆う。持ち主を最小化すると、本物の窓と同じく、持ち主のある窓も隠れてフレームを回さず、活性にならない（本物の窓と同じにする。2026-12-26 に[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1943#issuecomment-8094684816)）。`MoveTo` は、OS の操作の代わりで、`Width`・`Height` が変われば窓の大きさを変えて `Resize` を通す
 
 - **道:** ヘッドレスの窓も、アプリのコードの `XylemApp.OpenWindow` と `Window` の要素から開く（`AppCore.Current` がヘッドレスのアプリを指す）。ヘッドレスの窓は、窓ごとに `HeadlessScheduler` を持ち、`PumpAndSettle` はすべての窓のフレームを、開いた順に、どの窓にも保留のフレームが無くなるまで回す
 - **終わり方:** モードは本物と同じ規則で動き、`ExitCode` に値が入る。`HeadlessOptions.QuitMode`（既定は `LastWindowClosed`。テストは走らせる OS によらない）を足す
@@ -792,11 +844,11 @@ public sealed class HeadlessWindow
 
 #### 実装の PR
 
-行 MW1 の実装は次の 5 つに分け、この順に入れる。行 PL1 の 7 つの PR の後で、1 つ目と 2 つ目は今、3 つ目から 5 つ目は行 G1 の後に始める（オーナーが決定、Issue #1630。行 D6 の OS の終了・トレイ・通知が、2 つ目の PR を待つため）。どの PR も単独で入れられ、公開の機能を半分だけ出さない。
+行 MW1 の実装は次の 5 つに分け、この順に入れる。行 PL1 の 7 つの PR の後で、1 つ目から 3 つ目は今、4 つ目と 5 つ目は行 G1 の後に始める（オーナーが決定、Issue #1630。行 D6 の OS の終了・トレイ・通知が、2 つ目の PR を待つため。3 つ目を今にしたのは[Issue #1630 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8069139101)）。どの PR も単独で入れられ、公開の機能を半分だけ出さない。
 
 1. **ループの中の窓ごとのフレームと、プロセスに 1 つのデバイス（公開の API は変えない）:** `Win32FrameScheduler` の窓ごとの項目と、ループが待つ物を集めること、窓ごとのタイマーと期限、`Win32PlatformApp` のデバイスと `D3D11DeviceResources` をレンダラが借りること、`AppCore` とアプリの根の Scope（`AppCore.Current` の置き換えと戻し）、`IPlatformApp.OpenWindow` の 2 つ目を投げるのをやめること。テスト: 本物の窓（`XylemUI.Platform.Windows.Tests`、テストから internal の口で窓を 2 つ開く）で、2 つの窓が両方フレームを受けること、片方を閉じてももう片方の時計が動き続けること、2 つのレンダラが 1 つのデバイスを使い、2 つ目が 1 つ目と同じシェーダを使うこと、Present しない窓の 50 ms の期限が、ほかの窓が動いていても期限どおりに回ること。スケジューラの層のテストで、62 の窓が頼んでいても 2 回の待ちのうちに全部が回ること（窓に使える待つ物は 61、行 R1 の 2 つのイベントの後）。層 2 で、`AppCore` のアプリの根と窓の根の親子。測る: 1 つの窓が main と変わらないこと、2 つ目の窓を開く時間、2 つの窓のフレームの間隔、アトラスの測定（決定はオーナー）
 2. **一番上の窓の公開の API とヘッドレス:** `XylemApp.OpenWindow`・`Windows`・`Run` の 2 つ目の形・`Quit`・`Provide`・`OnAction`、`WindowHandle`、`WindowOptions` の Core への移動と位置・状態（全画面の入り方と出方、`WindowHandle.Placement` と `PlacementChanged`、`HeadlessWindow.Placement` と `MoveTo`、`HeadlessOptions.Screen`、`WindowHandle.SetState`）、`AppOptions` と `QuitMode`、`WM_CLOSE` から `Closing` への道、`Activate`、`HeadlessApp.Windows`・`OpenWindow`・`ExitCode`・`HeadlessWindow`。テスト: 上の「ヘッドレス」のうち持ち主のある窓とドラッグを除くもの、本物の窓で `WM_CLOSE` の取り消し、2 つの窓の IME の確かめ。サンプル: Todo に「新しい窓」の動作を足す
-3. **持ち主のある窓:** `Window` の要素、`OwnedWindowOptions`、Win32 の持ち主の HWND、聞く順と閉じる順、持ち主のある窓のロケールとテーマ、持ち主の中央に出すこと、`OwnedWindowOptions.PlacementChanged`、両方向の `OwnedWindowOptions.State`。テスト: 持ち主を閉じると持ち主のある窓が消えること、部分木のロケールから開いた窓がそのロケールで出ること、取り消しの連鎖、Signal で閉じる時に `Closing` を聞かないこと、本物の窓で持ち主の最小化と z の順
+3. **持ち主のある窓:** `Window` の要素、`OwnedWindowOptions`、Win32 の持ち主の HWND、聞く順と閉じる順、持ち主のある窓のロケールとテーマ、持ち主の中央に出すこと、`OwnedWindowOptions.PlacementChanged`、両方向の `OwnedWindowOptions.State`、`OwnedWindowOptions.IsModal`。テスト: 持ち主を閉じると持ち主のある窓が消えること、部分木のロケールから開いた窓がそのロケールで出ること、取り消しの連鎖、Signal で閉じる時に `Closing` を聞かないこと、本物の窓で持ち主の最小化と z の順
 4. **窓をまたぐドラッグ:** ドラッグの状態をアプリの段へ移すこと、`IPlatformApp.WindowAt`、座標の変換、像を窓ごとに作り直すこと。テスト: 窓 A から窓 B へのドロップ、窓を移る時の Leave と Enter、どの窓の上でもない時の OS への持ち出し、ドラッグ元の窓を閉じた時の取り消し。測る: 窓をまたいで動くフレームの割り当て 0
 5. **全部の窓で 1 つのグリフアトラス（決定は上の「デバイス、アトラス、資源」）:** アトラスと GPU のテクスチャを 1 つにし、レンダラが借りる。テスト: 2 つの窓が同じ字を 1 度だけラスタライズすること、片方の窓が追い出した字を使う窓が作り直した一覧で正しく描くこと。測る: 1 つ目の PR と同じ場面と、追い出しの後に動かない窓を描き直す費用
 
@@ -1182,8 +1234,8 @@ public sealed class HeadlessFileDialogRequest
       - 名前やパスの誤り、読み取り専用（`FOS_PATHMUSTEXIST`・`FOS_FILEMUSTEXIST`・`FOS_NOREADONLYRETURN`）の OK だけの箱: OK。ダイアログに戻り、次の刻みでダイアログを取り消す
   - 取り消しの印がダイアログのスレッドに届く前に、利用者が選んで `Show` が戻ったら、選んだ物を返す（提案）。利用者の選んだ結果を捨てないためである。GPUI はこの時も取り消しにする（`dialog.rs` 121〜127 行目）
 - **2 つ目（問い 10）:** 窓ごとに、開いているダイアログを 1 つにする。開いている間に同じ窓で頼まれた物は、頼まれた順に待ち、前の物の `Show` が戻ってから開く。UI スレッドは止めない。違う窓のダイアログは、同時に開ける。GPUI は持ち主ごとの非同期の鍵で同じことをする（`dialog.rs` 32〜36・101〜108 行目）。理由は GPUI の注釈（同 99〜100 行目）のとおりで、モーダルループが重なると、先に閉じた方が持ち主を使えるように戻してしまう
-- **持ち主を使えなくすること:** `Show(owner)` は、開いている間、持ち主を使えなくし、閉じる時に戻す。行 MW1 の `OwnedWindowOptions.IsModal`（§6.0.1「モーダルの持ち主のある窓」）も、持ち主を `EnableWindow(false)` にする。片方が閉じた時にもう片方の分まで戻さないように、窓の核は、持ち主を使えなくしている物の数（モーダルの持ち主のある窓と、開いているダイアログ）を持つ（提案）。この数は、`IsModal` を入れる行 MW1 の実装の 3 つ目が足す。それまでは、窓のダイアログは 1 つずつしか開かないので、`Show` が自分で使えなくして戻すだけで足りる。`Show` が戻ったら、UI スレッドで、数が 0 でなければもう一度 `EnableWindow(false)` にする。`Show` が戻してから UI スレッドが直すまでの間、持ち主は使える状態になる。この間に入力が届くかを、実装の PR の本物の窓のテストで確かめる
-- **持ち主の窓が閉じる時（提案）:** ダイアログが開いている間に持ち主が閉じたら（コードの `Close`、`Window` の要素の Signal、OS の終了）、上の取り消しと同じ道でダイアログを閉じる。`Task` は利用者が閉じた時と同じ値（null か空の一覧）で終える。アプリが取り消したのではないので、`OperationCanceledException` にはしない。持ち主の HWND は、隠してから、ダイアログのスレッドが終わった後に壊す。GPUI も、隠して、ダイアログが終わるのを待ってから `DestroyWindow` を呼ぶ（`window.rs` 611〜631 行目）。開いている間に持ち主を壊すと、ダイアログの持ち主が無くなるためである
+- **持ち主を使えなくすること:** `Show(owner)` は、開いている間、持ち主を使えなくし、閉じる時に戻す。行 MW1 の `OwnedWindowOptions.IsModal`（§6.0.1「モーダルの持ち主のある窓」）も、持ち主を `EnableWindow(false)` にする。片方が閉じた時にもう片方の分まで戻さないように、窓の核は、持ち主を使えなくしている物の数（モーダルの持ち主のある窓と、開いているダイアログ）を持つ。両方が閉じるまで、持ち主は使えない（2026-12-26 に[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1943#issuecomment-8094684816)）。この数は、`IsModal` を入れる行 MW1 の実装の 3 つ目が足した（`WindowCore.AddModal`・`RemoveModal`）。ダイアログは数えるだけで、使えなくするのは `Show` に任せる。先に使えなくすると、`Show` が持ち主を戻すかが分からないためである。`Show` が戻ったら、UI スレッドで、数が 0 なら使えるようにし、0 でなければもう一度 `EnableWindow(false)` にする。`Show` が戻してから UI スレッドが直すまでの間、持ち主は使える状態になる。この間に入力が届くかを、実装の PR の本物の窓のテストで確かめる
+- **持ち主の窓が閉じる時（2026-12-26 に[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1943#issuecomment-8085998620)）:** ダイアログが開いている間に持ち主が閉じたら（コードの `Close`、`Window` の要素の Signal、OS の終了）、上の取り消しと同じ道でダイアログを閉じる。`Task` は利用者が閉じた時と同じ値（null か空の一覧）で終える。アプリが取り消したのではないので、`OperationCanceledException` にはしない。持ち主の HWND は、隠してから、ダイアログのスレッドが終わった後に壊す。GPUI も、隠して、ダイアログが終わるのを待ってから `DestroyWindow` を呼ぶ（`window.rs` 611〜631 行目）。開いている間に持ち主を壊すと、ダイアログの持ち主が無くなるためである。持ち主のある窓（§6.0.1）がダイアログを待っている間は、その持ち主の窓も隠して待つ（導いた。Windows は、窓を壊す時に、その窓が持つ窓も壊す。持ち主を先に壊すと、待っている窓も、ダイアログが開いている間に壊れる）
 - **ヘッドレス（提案）:** 本物の窓とヘッドレスの窓は、同じ待ちの列（2 つ目、取り消し、持ち主が閉じる時の決まり）を通り、その後ろの OS の口だけが違う。ヘッドレスの窓の口は `HeadlessFileDialogs` で、`HeadlessApp.FileDialogs` から読める。どの窓の頼みかは `Window` が示す（PR #1641。行 MW1 の実装の 2 つ目、PR #1702 が公開の `HeadlessWindow` を足したので、同じ PR に入れた）。窓が 2 つあれば、2 つの窓の頼みは同時に `Requests` に並び、テストは `Window` で見分ける。頼まれた物は `Requests` に積まれ、テストが `Choose` か `Cancel` で答えるまで、`Task` は終わらない。2 つ目と取り消しの決まりは本物と同じにする（同じ窓の 2 つ目は `Requests` に入らずに待ち、取り消すと `Requests` から消える）。`DisposeAsync` の時に答えていない頼みが残っていれば、終わりの検査（§12.2）の失敗にする。Avalonia のヘッドレスの層には、ストレージの偽物が無い（`src/Headless/Avalonia.Headless` に `IStorageProvider` の実装が無い）
 
 #### OS の終了
@@ -1204,7 +1256,7 @@ public sealed class WindowClosingEventArgs : EventArgs
 }
 ```
 
-- **受ける窓（提案）:** `Win32PlatformApp` は、`Run` の初めに、見えない一番上の窓（`WS_POPUP`、一度も見せない）を 1 つ作る。ループの起床の窓はメッセージ専用の窓（§2.11）だが、Learn の「Window Features」は、メッセージ専用の窓はブロードキャストを受けないと書く。`WM_QUERYENDSESSION` と下のトレイの `TaskbarCreated` は一番上の窓に送られる。GPUI も同じ理由で、見えない一番上の窓を作る（`crates/gpui_windows/src/platform.rs` 220〜222 行目）。アプリの窓も `WM_QUERYENDSESSION` を受けるので、どの窓が先に受けても、1 回の問い合わせでは 1 回だけ窓に聞き、その答えを全部の窓で返す。`WM_ENDSESSION` を受けたら、覚えた答えを消す
+- **受ける窓（作り手の選択: 下のとおり、メッセージ専用の窓ではブロードキャストが届かないため。アプリの外からは見えない）:** `Win32PlatformApp` は、見えない一番上の窓（`WS_POPUP`、一度も見せない）を、初めて要った時に 1 つ作り、`Dispose` で壊す。初めて要るのは、`Run` の初めか、それより前に足された最初のトレイのアイコンである（作り手の選択: アプリの開始の関数はループの前に走り、そこで `AddTrayIcon` を呼べるため）。ループの起床の窓はメッセージ専用の窓（§2.11）だが、Learn の「Window Features」は、メッセージ専用の窓はブロードキャストを受けないと書く。`WM_QUERYENDSESSION` と下のトレイの `TaskbarCreated` は一番上の窓に送られる。GPUI も同じ理由で、見えない一番上の窓を作る（`crates/gpui_windows/src/platform.rs` 220〜222 行目）。アプリの窓も `WM_QUERYENDSESSION` を受けるので、どの窓が先に受けても、1 回の問い合わせでは 1 回だけ窓に聞き、その答えを全部の窓で返す。`WM_ENDSESSION` を受けたら、覚えた答えを消す
 - **覚えた答えの期限（作り手の選択）:** 覚えた答えは 5 秒で消し、それより後の問い合わせは、別の問い合わせとして窓に聞き直す。理由は 2 つある。1 つは、終了を止めたアプリに `WM_ENDSESSION` が届くかを、Learn（`WM_QUERYENDSESSION`・`WM_ENDSESSION`・「Shutdown Changes for Windows Vista」）が書いていないことである。届かなければ、止めた答えが残り続け、後の終了を、窓に聞かずに止めてしまう。もう 1 つは、Learn の「Shutdown Changes for Windows Vista」が、OS が答えを待つ時間を 5 秒と書くことである。1 回の問い合わせが全部の窓に届くのは、この間である
 - **聞く順（問い 4）:** `XylemApp.Quit`（§6.0.1「アプリが終わる時」）と同じ手順で、開いている一番上の窓すべてに、開いた順に `Closing`（理由 `OSShutdown`）を聞く。持ち主のある窓は、§6.0.1「聞く順」のとおり持ち主より先に聞き、子にも理由 `OSShutdown` を渡す（`OwnerClosing` にしない。閉じる元は持ち主ではなく OS であるため）。1 つでも取り消せば `FALSE` を返し、どの窓も閉じない。どれも取り消さなければ `TRUE` を返し、その時は窓を閉じない。Avalonia も `WM_QUERYENDSESSION` で窓に聞き、取り消せば 0 を返す（`Win32Platform.cs` 151〜175 行目）。GPUI は聞かずに 1 を返す（`platform.rs` 1198〜1199 行目）
 - **止める理由（問い 4）:** 取り消したハンドラが `ShutdownBlockReason` に文を入れていれば、最初に入れた窓の HWND で `ShutdownBlockReasonCreate` を呼んでから `FALSE` を返す（Issue #164 の issuecomment-7999602817）。文が無ければ、XylemUI は理由を作らない。理由は、次の問い合わせの初め、`WM_ENDSESSION` を受けた時、その窓が閉じた時に `ShutdownBlockReasonDestroy` で消す。Learn の `ShutdownBlockReasonCreate` は、窓を作ったスレッドから呼ぶこと（ほかのスレッドからは `ERROR_ACCESS_DENIED`）と、長い文は `MAX_STR_BLOCKREASON` 文字で切って表示することを書く。Learn は、止める作業を始める時に呼ぶように勧めるが、XylemUI が理由を知るのは `Closing` の中なので、問い合わせの中で呼ぶ。この形で OS の画面に文が出るかは、実装の PR の手の確かめ（実機でサインアウトを試す）で見る
@@ -1218,19 +1270,19 @@ public sealed class WindowClosingEventArgs : EventArgs
 #### トレイ
 
 ```csharp
-// XylemUI.Desktop。XylemApp に足す
+// XylemUI.Desktop。XylemApp に足す。下の 2 つの型は、行 MW1 の WindowOptions と同じく XylemUI.Core に置く（作り手の選択: AppCore と HeadlessApp が扱うため）
 [UiThreadOnly] public static TrayIcon AddTrayIcon(TrayIconOptions options);   // 問い 12
 
 public sealed record TrayIconOptions(ImageSource Icon, string ToolTip)
 {
-    public ImageSource? HighContrastIcon { get; init; }   // 提案。ハイコントラストの間はこれを出す。null なら Icon
+    public ImageSource? HighContrastIcon { get; init; }   // Issue #164 の issuecomment-8001254465。ハイコントラストの間は XylemUI がこれに取り替える。null なら Icon
     public Func<IReadOnlyList<AppMenuItem>>? Menu { get; init; }   // 開くたびに呼ぶ。型の名前は行 B8 の実装の 6 つ目が決める（ここでは仮の名前）
     public Action? Invoked { get; init; }   // 左クリック、Enter、Space（NIN_SELECT・NIN_KEYSELECT）
 }
 
 public sealed class TrayIcon
 {
-    [UiThreadOnly] public bool IsAdded { get; }                                                   // 提案（オーナーの確認待ち）
+    [UiThreadOnly] public bool IsAdded { get; }                                                   // 決定、[Issue #164 のコメント 8001253667](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-8001253667)
     [UiThreadOnly] public void SetIcon(ImageSource icon, ImageSource? highContrastIcon = null);   // 決定、[Issue #164 のコメント 7996495756](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7996495756)
     [UiThreadOnly] public void SetToolTip(string toolTip);                                        // 決定、[Issue #164 のコメント 7996495756](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7996495756)
     [UiThreadOnly] public void Remove();   // 2 回目は何もしない
@@ -1238,11 +1290,11 @@ public sealed class TrayIcon
 ```
 
 - **形（問い 12）:** アプリの段の関数で足し、返った持ち手で変えて消す。トレイは窓が無くても残るので、窓の木の中には置かない。`XylemApp.Run` の外で呼ぶと、`OpenWindow` と同じく `InvalidOperationException` を投げる（§6.0.1 MW1-c）。アプリが終わる時（`Run` が戻る時と、上の `WM_ENDSESSION`）は、残っているアイコンを全部消す
-- **Win32（提案）:** 上の見えない一番上の窓を、`NOTIFYICONDATAW.hWnd` にする。アイコンは `uID`（アプリの中の連番。版 4 では 16 ビットまで、Learn の `NOTIFYICONDATAW`）で区別し、`NIF_GUID` は使わない。Learn の `NOTIFYICONDATAW` は、GUID の登録が実行ファイルのパスに結び付き、変えられないと書く。1 つのファイルの実行ファイルは、利用者が動かせる。`NIM_ADD` のたびに `NIM_SETVERSION` で `NOTIFYICON_VERSION_4` にする（Learn の `Shell_NotifyIconW` は、版は `NIM_ADD` のたびに設定すると書く）。版 4 の既定では標準のツールチップが出ないので、`NIF_SHOWTIP` を付ける。`szTip` は終端を含めて 128 文字で、長い文は 127 文字で切る
-- **キー操作:** 版 4 では、通知領域でキーで選んで Enter か Space を押すと `NIN_KEYSELECT`、マウスで選ぶと `NIN_SELECT`、メニューのキー（Shift+F10 など）で `WM_CONTEXTMENU` が届く（Learn の `Shell_NotifyIconW`）。`NIN_SELECT` と `NIN_KEYSELECT` は `Invoked` を呼び、`WM_CONTEXTMENU` はメニューを出す。メニューの位置は `wParam` の座標で、キーで出した時はアイコンの左上になる（Learn の `NOTIFYICONDATAW`）。メニューを Esc で閉じたら、`NIM_SETFOCUS` で通知領域にフォーカスを返す。Avalonia は `WM_LBUTTONUP` と `WM_RBUTTONUP` だけを受け（`TrayIconImpl.cs` 206〜214 行目）、キーでは使えない
-- **メニュー（問い 7）:** `Menu` が返したデータから `HMENU` を作り、`SetForegroundWindow`（見えない窓）、`TrackPopupMenuEx`（`TPM_RETURNCMD`）、`PostMessageW(WM_NULL)` の順に呼ぶ。システムメニュー（§6.0.2「システムメニュー、ダブルクリック、キー」）と同じ形である。選んだ項目は、戻った後に UI スレッドで動作を送る（`XylemApp.OnAction` の道、§6.0.1 MW1-f）。チェック、区切り、サブメニュー、使えない項目はメニューの印で出し、キーの表示は付けない（トレイのメニューでは、そのキーは効かないため。提案）。`TrackPopupMenuEx` は UI スレッドでモーダルループを回すので、メニューが開いている間はディスパッチャの取り出しが止まる（§2.12「取り出し」）。システムメニューと同じで、メニューを閉じれば続きが走る
-- **DPI とハイコントラスト（提案）:** アイコンの絵は、`GetSystemMetricsForDpi(SM_CXSMICON, dpi)` の大きさに縮めて `CreateIconIndirect` で作る。dpi は、見えない窓を置いた主のモニターの値である。`TaskbarCreated`（`RegisterWindowMessageW`）を受けたら、アイコンを作り直して全部を足し直す。Learn の「The Taskbar」は、エクスプローラーが作り直された時と、Windows 10 では主のモニターの DPI が変わった時にもこれを送ると書く。Avalonia は、この知らせを `ChangeWindowMessageFilterEx` で窓に通す（`TrayIconImpl.cs` 32〜37 行目）ので、同じにする。`SystemAppearance.HighContrast`（§13.2）が変わったら、`HighContrastIcon` と取り替える
-- **ヘッドレス（提案）:** `HeadlessApp.TrayIcons` が今あるアイコン（`HeadlessTrayIcon`: `Icon`、`ToolTip`、`Invoke()`、`OpenMenu()` がデータを返し、`Choose(item)` が動作を送る）を持つ。Avalonia のヘッドレスの層は、トレイを作らない（`AvaloniaHeadlessPlatform.cs` 24 行目の `CreateTrayIcon() => null`）
+- **Win32（作り手の選択: どれもアプリの外から見えない作りで、理由は各文に書いたとおり。説明の 127 文字は OS の上限）:** 上の見えない一番上の窓を、`NOTIFYICONDATAW.hWnd` にする。アイコンは `uID`（アプリの中の連番。版 4 では 16 ビットまで、Learn の `NOTIFYICONDATAW`）で区別し、`NIF_GUID` は使わない。Learn の `NOTIFYICONDATAW` は、GUID の登録が実行ファイルのパスに結び付き、変えられないと書く。1 つのファイルの実行ファイルは、利用者が動かせる。`NIM_ADD` のたびに `NIM_SETVERSION` で `NOTIFYICON_VERSION_4` にする（Learn の `Shell_NotifyIconW` は、版は `NIM_ADD` のたびに設定すると書く）。版 4 の既定では標準のツールチップが出ないので、`NIF_SHOWTIP` を付ける。`szTip` は終端を含めて 128 文字で、長い文は 127 文字で切る。`NIM_ADD` や `NIM_MODIFY` が失敗しても、アイコンが通知領域に残っていることがある。そのため、アプリがアイコンを消す時は、成否にかかわらず必ず `NIM_DELETE` を送る（無いアイコンの `NIM_DELETE` は何もしない）。`NIM_MODIFY` が失敗しても、アイコンは出ているものとして扱う。変更は覚えておき、次の `NIM_ADD` で渡す。`TaskbarCreated` の後は、各アイコンに `NIM_DELETE` を送ってから `NIM_ADD` する。主の画面の DPI が変わった時は、通知領域がまだアイコンを持っていることがあり、同じ ID の `NIM_ADD` は失敗するためである。Chromium も同じく、`NIM_DELETE` の後に `NIM_ADD` する（`chrome/browser/ui/views/status_icons/status_icon_win.cc` の `StatusIconWin::ResetIcon`）。WinForms の `NotifyIcon` は消さずに足し、結果を見ない
+- **キー操作:** 版 4 では、通知領域でキーで選んで Enter か Space を押すと `NIN_KEYSELECT`、マウスで選ぶと `NIN_SELECT`、メニューのキー（Shift+F10 など）で `WM_CONTEXTMENU` が届く（Learn の `Shell_NotifyIconW`）。`NIN_SELECT` と `NIN_KEYSELECT` は `Invoked` を呼び、`WM_CONTEXTMENU` はメニューを出す。メニューの位置は `wParam` の座標で、キーで出した時はアイコンの左上になる（Learn の `NOTIFYICONDATAW`）。メニューを Esc で閉じたら、`NIM_SETFOCUS` で通知領域にフォーカスを返す。Enter では `NIN_KEYSELECT` が 2 回届く（Learn は書かず、OpenJDK の `awt_TrayIcon.cpp` 418〜429 行目の注釈が書く）。1 回目からダブルクリックの時間（既定 0.5 秒）の内に、ほかの選択を挟まずに来た同じアイコンの物は、同じ押下として 1 回と数える（決定、[PR #1912 のコメント 8088159113](https://github.com/YUKIKEDA/XylemUI/pull/1912#issuecomment-8088159113)。OpenJDK は同じミリ秒の物だけを 1 回と数える）。Avalonia は `WM_LBUTTONUP` と `WM_RBUTTONUP` だけを受け（`TrayIconImpl.cs` 206〜214 行目）、キーでは使えない
+- **メニュー（問い 7）:** `Menu` が返したデータから `HMENU` を作り、`SetForegroundWindow`（見えない窓）、`TrackPopupMenuEx`（`TPM_RETURNCMD`）、`PostMessageW(WM_NULL)` の順に呼ぶ。システムメニュー（§6.0.2「システムメニュー、ダブルクリック、キー」）と同じ形である。選んだ項目は、戻った後に UI スレッドで動作を送る（`XylemApp.OnAction` の道、§6.0.1 MW1-f）。送り先は、最後に前面になった窓の木で、フォーカスのある部品（無ければ根）から送る。持ち主のある窓（§6.0.1）も数える（2026-12-26 に[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1943#issuecomment-8094684816)。理由: 前面になる窓であり、モーダルな窓が開いている間、入力を受けない持ち主へ動作を送らないため）。トレイを押すと見えない窓が前面になり、アプリの窓はどれも前面でなくなるためである。窓が 1 つも無ければ、アプリのハンドラだけに送り、ハンドラの `Target` は要素を持たない（決定、[PR #1912 のコメント 8068768322](https://github.com/YUKIKEDA/XylemUI/pull/1912#issuecomment-8068768322)）。チェック、区切り、サブメニュー、使えない項目はメニューの印で出し、キーの表示は付けない（トレイのメニューでは、そのキーは効かないため。決定、[PR #1912 のコメント 8088158789](https://github.com/YUKIKEDA/XylemUI/pull/1912#issuecomment-8088158789)）。`TrackPopupMenuEx` は UI スレッドでモーダルループを回すので、メニューが開いている間はディスパッチャの取り出しが止まる（§2.12「取り出し」）。システムメニューと同じで、メニューを閉じれば続きが走る。開いている間は、開発者の道具の単位の外にする（§12.6「引く時間」。システムメニューと同じく、利用者が開いたままにする時間は、アプリの仕事ではないため）
+- **DPI とハイコントラスト（読めない画像は決定、[PR #1912 のコメント 8068767888](https://github.com/YUKIKEDA/XylemUI/pull/1912#issuecomment-8068767888)。ハイコントラストの絵は Issue #164 の issuecomment-8001254465 で決定。絵を読み終えてから足す順は決定、[PR #1912 のコメント 8088158347](https://github.com/YUKIKEDA/XylemUI/pull/1912#issuecomment-8088158347)。ほかは作り手の選択: 大きさは OS の小さいアイコンの値、足し直しは Learn の「The Taskbar」のとおりで、選べる形が無い）:** アイコンの絵は、画像のデコードの列のワーカーで読み（大きな画像を読む間も UI スレッドを止めない）、読み終えてから通知領域に足す。読めない画像は透明の四角にして、説明とメニューは使えるようにする。`GetSystemMetricsForDpi(SM_CXSMICON, dpi)` の大きさに縮めて `CreateIconIndirect` で作る。dpi は、見えない窓を置いた主のモニターの値である。`TaskbarCreated`（`RegisterWindowMessageW`）を受けたら、アイコンを作り直して全部を足し直す。Learn の「The Taskbar」は、エクスプローラーが作り直された時と、Windows 10 では主のモニターの DPI が変わった時にもこれを送ると書く。Avalonia は、この知らせを `ChangeWindowMessageFilterEx` で窓に通す（`TrayIconImpl.cs` 32〜37 行目）ので、同じにする。`SystemAppearance.HighContrast`（§13.2）が変わったら、`HighContrastIcon` と取り替える
+- **ヘッドレス（決定、[PR #1912 のコメント 8068767477](https://github.com/YUKIKEDA/XylemUI/pull/1912#issuecomment-8068767477)）:** `HeadlessApp.TrayIcons` が今あるアイコン（`HeadlessTrayIcon`: `Icon`、`ToolTip`、`Invoke()`、`OpenMenu()` がデータを返し、`Choose(item)` が動作を送る）を持つ。Avalonia のヘッドレスの層は、トレイを作らない（`AvaloniaHeadlessPlatform.cs` 24 行目の `CreateTrayIcon() => null`）
 
 #### 通知
 
@@ -1299,8 +1351,10 @@ public readonly record struct NotificationActivation(string Arguments, bool Laun
 | --- | --- | --- | --- |
 | ファイルのダイアログ | +10〜30 KB（TerraFX の vtable） | 呼ぶたびにスレッド 1 つ（既定のスタック） | ボタンの見本の NativeAOT の大きさ（前と後、ILC の map の内訳）、開くまでの時間（`Show` を呼んでから窓が見えるまで） |
 | OS の終了 | 数 KB | 見えない窓 1 つ | 大きさ。窓を 1 つ足しても、起動の時間が変わらないこと |
-| トレイ | +5〜15 KB | アイコン 1 つに HICON 1 つ | 大きさ、`AddTrayIcon` の時間 |
+| トレイ | +約 19 KB（測った値、下の注）。画像を読まないアプリは、画像のデコーダーの分（約 20 KB）も増える | アイコン 1 つに HICON 1 つ | 大きさ、`AddTrayIcon` の時間 |
 | 通知 | +30〜80 KB（WinRT の vtable） | レジストリの値 1 つを起動ごとに読む | 大きさ、起動の時間の差、最初の `ShowNotification` の時間 |
+
+トレイの大きさの注（PR #1912、645ebfcb の NativeAOT、Release、win-x64）: samples/Counter に 32×32 の PNG のトレイのアイコンを 1 つ足すと、同じ PNG を `Image` で出す Counter より 18,944 B 大きい（5,947,392 B と 5,928,448 B）。2 つは同じ画像のデコーダーを持つので、これがトレイの分である。NativeAOT の map ファイルで見ると、トレイの型（`Win32NotifyArea`、`Win32TrayIcons`、`TrayIconList`、`TrayIconPixels`、`Win32TrayMenu`、`TrayIcon`、`TrayIconOptions`、`TrayIconInput` と、それぞれの `List` の型の情報）が約 22 KB、メタデータと表が約 4 KB、ほかの XylemUI（`ActionDispatch` など）が約 5 KB、`ushort` を受ける委譲の型が約 3 KB、ほかのランタイムが約 2 KB で、合わせて 35,879 B である。ここから、`Image` の部品の分（18,757 B）を引くと 17,122 B になる。exe の差との違いの 1,822 B は、リンカーの map（`/MAP`）で確かめた。内訳は次のとおりで、合わせて 1,822 B になる。ベースの再配置の表（`.reloc`）が +1,316 B、関数の表（`.pdata`）が +432 B である。`.managedcode` の外の `.text` が +288 B で、うちアプリのオブジェクトが +296 B、ほかのライブラリは並びがずれた分の −8 B である。NativeAOT の map に出る節（`.managedcode`・`.unbox`・`.rdata`・`.xdata`・`.data`）はファイルの中で +17,192 B になり、map の 17,122 B より 70 B 多い。これは、物と物の間の並びの余白から、ファイルに場所を取らない静的なデータ（`.bss` の +608 B）を除いた分である。exe の名前が長い分の版の情報（`.rsrc`）が +40 B で、これはトレイの分ではない。リンカーと CRT の小さな節が +24 B ある。節を 512 B にそろえる余白は −348 B である。最初の見込みは +5〜15 KB だった。最初の実装は、`ushort` を鍵にする辞書と並べ替えで、さらに約 22 KB 大きかった。アイコンは数個なので、今は順に探すリストにしている。
 
 - どれもフレームの道に入らない。フレームの割り当て 0 の検査（`perf`）は変わらない
 - CsWinRT を使えば通知の呼び出しは短く書けるが、実行ファイルが MB の単位で増える（`design-decisions.md` の「OS の統合（行 D6）」）

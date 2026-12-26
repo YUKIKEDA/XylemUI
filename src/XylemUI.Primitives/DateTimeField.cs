@@ -18,8 +18,8 @@ public static partial class Primitive
     /// a day period also takes the character that tells am from pm. Enter and the focus leaving the field read the segments: a
     /// date and time in the range and not on a disabled day becomes the value. Segments that make no value stay as they are, the
     /// value does not change, and the problem is written to <see cref="DateTimeFieldOptions.Problem"/> and marks the field invalid.
-    /// Control+V reads the text of a date and a time into the segments; Control+C writes the segments' value as text. The field has
-    /// no look of its own.
+    /// Control+V reads the text of a date and a time into the segments; Control+C writes the segments' value as text. A press beside
+    /// the segments gives the first one the focus. The field has no look of its own.
     /// </summary>
     /// <param name="value">The date and time, with the Kind Unspecified, <see langword="null"/> for none, written both ways.</param>
     /// <param name="options">The dates it takes, the seconds and the hours, and the looks; the defaults when <see langword="null"/>.</param>
@@ -107,6 +107,12 @@ public static partial class Primitive
         /// </summary>
         public Action? Collapse { get; set; }
 
+        /// <summary>
+        /// Gets or sets what makes a time picker's button that opens its popup, after the segments: at the end of a theme's box
+        /// (<see cref="DateTimeFieldOptions.SideDress"/>), or beside the segments with none. It is made again with the segments.
+        /// </summary>
+        public Func<Element>? Button { get; set; }
+
         public SegmentedFieldState(SegmentedFieldMode mode, DateTimeFieldOptions? options)
         {
             _mode = mode;
@@ -181,6 +187,11 @@ public static partial class Primitive
             }
 
             Element field = _options.Field?.Invoke(row) ?? row;
+            if (_options.SideDress is null)
+            {
+                TakeBlankPresses(field);
+            }
+
             return field
                 .PartKeyContext(PrimitiveKeyBindings.DateTimeFieldContext)
                 .OnActionsOf<TextAction>(TextAct)
@@ -259,7 +270,17 @@ public static partial class Primitive
 
             Element field = Row(pieces);
             side.Root = field.Node;
-            Element boxed = _options.SideDress?.Invoke(index, field) ?? field;
+            Element? button = Button?.Invoke();
+            side.Button = button?.Node ?? default;
+            Element boxed =
+                _options.SideDress is { } box ? box(index, field, button)
+                : button is { } beside ? Row(field, beside)
+                : field;
+            if (_options.SideDress is not null)
+            {
+                TakeBlankPresses(boxed);
+            }
+
             side.Active = 0;
 
             side.Index = index;
@@ -751,6 +772,48 @@ public static partial class Primitive
             SyncTabStops();
         }
 
+        // The presses on the blank part are a theme's box's, or the whole field's with no theme, the app's look included.
+        private void TakeBlankPresses(Element box)
+        {
+            NodeHandle node = box.Node;
+            _ = box.KeepsFocusOnPress().On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) => BlankPressed(e, node));
+        }
+
+        // A left press on a field's blank part, which is its box and the pattern's text between the segments, gives its first segment
+        // the focus and starts its typing again (design §13.1, "区切られた欄", "余白の押下"), as a press on a text field's box gives the
+        // text the focus (TextField.cs, FramePressed). A press on a segment or another focusable node is that node's, and one on a
+        // time picker's button leaves the focus where it is.
+        private void BlankPressed(in PointerEvent e, NodeHandle box)
+        {
+            if (e.Button != PointerButton.Left)
+            {
+                return;
+            }
+
+            for (NodeHandle node = e.TargetNode; !node.IsNone && node != box; node = _tree.Nodes.GetRef(node).Parent)
+            {
+                if (node == _sides[0].Button || _tree.Focus.CanFocus(node))
+                {
+                    return;
+                }
+            }
+
+            // The field of a range the press is in: the end's in its own box, or with no theme from where its segments start.
+            Side side = _sides[0];
+            if (_sides.Length == 2 && Within(_sides[1].Root, box) && (!Within(side.Root, box) || e.Position.X >= _tree.WindowBoxOf(_sides[1].Root).X))
+            {
+                side = _sides[1];
+            }
+
+            if (_tree.Focus.Focused == side.Nodes[0])
+            {
+                Activate(side, 0);
+                return;
+            }
+
+            _ = _tree.Focus.Focus(side.Nodes[0]);
+        }
+
         // The focus leaving the fields for a node outside them reads them.
         private void FocusOut(in FocusEvent e)
         {
@@ -880,6 +943,9 @@ public static partial class Primitive
             public Signal<bool>[] Empty { get; set; } = [];
 
             public NodeHandle Root { get; set; }
+
+            // A time picker's button, or none.
+            public NodeHandle Button { get; set; }
 
             public int Index { get; set; }
 
