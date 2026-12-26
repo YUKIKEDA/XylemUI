@@ -5,7 +5,10 @@
 // the windows on \\.\DISPLAYN, else on the monitor with the highest refresh rate (MonitorChoice); the report names it, and the
 // child processes of XylemUI.E2E (startup-check's, external's when the app is XylemUI.E2E) take the same monitor.
 // `--no-late-start` runs each frame when the swap chain's object signals, without the late start (design §2.11, row R3), to
-// compare with it.
+// compare with it. `--no-gpu-wait` presents each frame at once, so that the thread stops inside Present while the GPU has not
+// finished the frame before, as before row R2 (design §2.11, "GPU を待つ間も UI スレッドを止めない"), to compare with the wait.
+// `--no-gpu-end` decides the late start's 2 ms rule by the callback's length alone, as before row R2, to compare with the rule
+// that counts to the GPU's end (design §2.11, "待たない場合").
 //   startup [runs]             launch to the first frame on the display, launch to Main, and the executable's size
 //                              (--scopes as frames' draws the first frame in clips and transforms, row R4d)
 //   idle [runs] [--gray]       CPU time and memory of 10 idle seconds after the first frame (--gray: grayscale text)
@@ -57,13 +60,19 @@
 //                              fields, and wm_resizes, wm_sizes, dropped_nested_resizes, and the series wm_size_to_present_ms,
 //                              set_window_pos_ms, to_wm_size_ms, wm_size_to_draw_ms, resize_draw_ms, resize_present_ms
 //   frames-heavy N [frames]    the same with N full-window translucent rectangles (Present under GPU load, row R2)
+//   gpu-fence [rounds] [copies] how the UI thread learns that the GPU finished: fence, event, EnqueueSetEvent (row R2, no window)
 //   event-latency [samples] [--presentmon <exe>]   a posted message to the present call and to the display (the stand-in for input latency)
 //   resize-text [passes]       relayout of 10,101 text leaves after a window resize, cache hits and misses
 //   resize-long-text [lines] [passes]  no window: one text of N lines (10,000 by default) broken again at a new width at each pass
-//   text-align [start|center|end]  no window: resize-text's tree with the root column's alignment: the first layout, the
+//   text-align [start|center|end|justify]  no window: resize-text's tree with the root column's alignment: the first layout, the
 //                              resizes, the draw stage, and a change of the alignment (row T18, TextAlignCost.cs)
+//   text-align-body [start|justify] [font]  no window: one screen of Japanese body text: the layout, the first frame, and the glyph
+//                              images it puts in the atlas (row T19, TextAlignCost.cs)
 //   text-trim [none|end|end2|start|middle]  no window: resize-text's tree with the root column's trimming: the first layout, the
 //                              resizes, the draw stage, and a row moved with trimmed states on the rows (row T17, TextTrimCost.cs)
+//   text-shadow [--plain]      no window: 2,960 glyphs drawn into a texture by the hardware, alone and with a shadow at blur radii of 4
+//                              and 16, with a shadow whose blur moves, and 1,000 lines; --plain leaves the shadows out (row T14,
+//                              TextShadowCost.cs)
 //   text-buffer N [string|rope [chunk]]  no window: a character typed into a text of N characters held by a string or by a
 //                              TextBuffer, with the 40 lines around it: each stage to the frame's end, the bytes the text keeps,
 //                              and its reads (row DV2, TextBufferCost.cs)
@@ -97,6 +106,9 @@
 //                              tree made, and its control with a group look of a color, with no window (row G1)
 //   image-upload [runs]        an image's upload with its mipmaps, by size: the CPU time of the draw that uploads it and the
 //                              time until the GPU has done its frame (row IM1)
+//   external-surface <form> <width> <height> <app GPU ms> [seconds]
+//   external-surface-window <folder>   the same in a real window for about 40 s (opens a window; ExternalSurfaceWindow.cs)
+//                              pictures of an app's own device: the frames that show them, and how late they come (row XS1)
 //   image-decode <file> [runs] one image file decoded at its size and at the widths 1,024, 400, and 100 (row IM1, 1b-2)
 //   image-tree [frames]        a frame of 100 image elements against 100 boxes, its CPU time and bytes (row IM1, 1b-2)
 //   image-scroll [frames]      the 100 images of design §11.3 scrolled under the default limits of the image cache: the frame's
@@ -200,6 +212,13 @@
 //                              draw the pictures, their stages and GPU time, the frames after them, and the memory (row B5, TabOverviewCost.cs)
 //   device-recovery <jpeg>     the recovery from a lost device, offscreen on WARP and the hardware: its parts, its frames, the
 //                              memory after 31 recoveries, and the shaders' bytecode (row R1, DeviceRecoveryCost.cs)
+//   texts-marker [nolanguage] [--a11y none|tree|accesskit]
+//                              no window: row M1b's texts window on the hardware's device, 200 frames that switch its marker
+//                              alone: whole, to the draw, the draw, the GPU, the bytes, and the frame log's stages; --a11y starts
+//                              the accessibility tree, or AccessKit's provider of a hidden window (TextsMarkerCost.cs)
+//   buttons-theme [switches]   no window: row M1b's buttons window on the hardware's device at scale 1, the theme and the marker
+//                              switched as the T key switches them (100 times by default): the switched frame whole, to the draw,
+//                              the draw, the GPU, the bytes, and the frames after it (TextsMarkerCost.cs)
 //   tile-clip [--first-unclipped]  no window: 100 dark Fluent tiles with pictures on the hardware's device, with and without the
 //                              rounded clip of their corners, alternating every 60 frames: the build stage, the draw, the GPU time,
 //                              the bytes, and the layers (row B4's 13a, TileClipCost.cs)
@@ -353,6 +372,11 @@
 //   atlas-windows N [frames]   no window: N copies of the todo sample's window, each with a tree, an atlas, and an offscreen
 //                              renderer on one device: their memory, and the time of a Draw that sends 20 new glyphs (row MW1,
 //                              AtlasCost.cs)
+//   app --buttons | --texts    the windows of row M1b (WidgetApps.cs): 1,000 small Fluent.Buttons whose theme the T key
+//                              switches, or 10,000 Japanese text leaves whose texts the C key changes, with the marker of `app`
+//                              [--trace <file>]: the key and frame times of the window, in QPC ticks (WidgetTrace.cs)
+//   node-size                  the size of a node and its parts, the managed heap of 10,000 text leaves, and every leaf's text
+//                              changed at once (row M1b, NodeSizeCost.cs)
 //   actions                    an action made by its name from the generated table, and the cost of dispatching it through
 //                              chains of boxes 1 and 50 deep (row KM1a, ActionCost.cs)
 //   keymap                     a key through the chain of 50 boxes with no row in the keymap, with 200 rows it does not match,
@@ -371,8 +395,9 @@
 //   titlebar [--mica]          a window whose tree draws its title bar, for the owner's checks on real hardware (row TB1);
 //                              --mica shows Mica behind it
 //   app-startup <exe> [--app-args <args>] [--at x,y | --at-logical x,y] [--runs N] [--idle]   an app's launch to its marker color on the display, and its close (row V1d)
-//   input-latency --presentmon <exe> --app <exe> [--app-args a] [--static] [--covered] [--presses N] [--runs N]
-//                              the space key, injected, to the display of the marker it switches (row R3, InputLatency.cs);
+//   input-latency [--presentmon <exe>] --app <exe> [--app-args a] [--static] [--covered] [--presses N] [--runs N] [--key k]
+//                              the space key (or T or C of the widget windows), injected, to the display of the marker it
+//                              switches (rows R3 and M1b, InputLatency.cs); with --presentmon, its columns, and
 //                              presents_seen (the app's presents PresentMon traced, all runs) and presents_per_second_min (the
 //                              lowest run's presents over its trace) show whether the app animated: about one a refresh when
 //                              animated; with --static, PresentMon can count fewer presents than the keys shown
@@ -397,6 +422,8 @@ string scenario = args.Length > 0 ? args[0] : "frames";
 SceneErrors.Watch();
 MonitorChoice.Configure(args);
 XylemUI.Platform.Windows.Win32FrameScheduler.LateStartEnabled = !args.Contains("--no-late-start");
+XylemUI.Platform.Windows.Win32FrameScheduler.WaitsForGpu = !args.Contains("--no-gpu-wait");
+XylemUI.Platform.Windows.Win32FrameScheduler.ReadsGpuEnd = !args.Contains("--no-gpu-end");
 float Scale() => Array.IndexOf(args, "--scale") is int at and >= 0 ? float.Parse(args[at + 1], System.Globalization.CultureInfo.InvariantCulture) : 0;
 
 string Scopes() => Array.IndexOf(args, "--scopes") is int at and >= 0 && at + 1 < args.Length ? args[at + 1] : string.Empty;
@@ -459,6 +486,16 @@ int RunFrames(bool wmSize)
 
 int RunApp()
 {
+    if (args.Contains("--buttons"))
+    {
+        return WidgetApps.Buttons(External.Option(args, "--trace"));
+    }
+
+    if (args.Contains("--texts"))
+    {
+        return WidgetApps.Texts(External.Option(args, "--trace"));
+    }
+
     int Run() =>
         External.App(
             isStatic: args.Contains("--static"),
@@ -496,6 +533,8 @@ return SceneErrors.Finish(
         "image-decode" => ImageCost.Decode(args[1], Number(2, 20)),
         "image-tree" => ImageCost.Tree(Number(1, 600)),
         "image-scroll" => ImageCost.Scroll(Number(1, 600)),
+        "external-surface-window" => ExternalSurfaceWindow.Run(args.Length > 1 ? args[1] : "."),
+        "external-surface" => ExternalSurfaceCost.Run(args[1], Number(2, 1280), Number(3, 720), Number(4, 6), Number(5, 10)),
         "image-play" => ImagePlay.Run(args[1], Number(2, 10), args.Contains("--warp")),
         "input" => InputCost.Run(),
         "group-draw" => StateGroupDrawCost.Run(),
@@ -578,6 +617,8 @@ return SceneErrors.Finish(
         "tab-overview" => TabOverviewCost.Run(),
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "box-frame" => BoxFrameCost.Run(),
+        "texts-marker" => TextsMarkerCost.Run(language: !args.Contains("nolanguage"), External.Option(args, "--a11y") ?? "none"),
+        "buttons-theme" => TextsMarkerCost.RunButtons(Number(1, 100)),
         "page-stack" => PageStackCost.Run(),
         "slider" => SliderCost.Run(),
         "number-box" => NumberBoxCost.Run(),
@@ -616,12 +657,15 @@ return SceneErrors.Finish(
         "transitions" => TransitionCost.Run(),
         "show-motion" => ShowMotionCost.Run(),
         "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
+        "gpu-fence" => GpuFenceCost.Run(Number(1, 50), Number(2, 64)),
         "event-latency" => EventLatency.Run(Number(1, 100), External.Option(args, "--presentmon")),
         "resize-text" => CoreCosts.ResizeText(Number(1, 51)),
         "resize-long-text" => CoreCosts.ResizeLongText(Number(1, 10_000), Number(2, 51)),
         "text-style" => TextStyleCost.Run(Number(1, 21)),
         "text-align" => TextAlignCost.Run(args.Length > 1 ? args[1] : null),
+        "text-align-body" => TextAlignCost.Body(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-trim" => TextTrimCost.Run(args.Length > 1 ? args[1] : null),
+        "text-shadow" => TextShadowCost.Run(args.Contains("--plain")),
         "text-style-buttons" => TextStyleCost.Buttons(Number(1, 1_000), Number(2, 21)),
         "layout" => LayoutCost.Run(Number(1, 15)),
         "input-loop" => InputLoop.Run(args.Length > 1 ? args[1] : "wheel", Number(2, 10_000)),
@@ -664,6 +708,7 @@ return SceneErrors.Finish(
         "font-fallback" => CoreCosts.FontFallbackCost(Number(1, 2_000)),
         "dependency-order" => CoreCosts.DependencyOrder(Number(1, 10_000)),
         "scope-cost" => ScopeCost.Run(),
+        "node-size" => NodeSizeCost.Run(),
         "text" => TextQuality.Run(
             dark: args.Contains("--dark"),
             gray: args.Contains("--gray"),

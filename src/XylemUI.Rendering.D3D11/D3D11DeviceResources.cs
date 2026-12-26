@@ -22,6 +22,13 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     private readonly ID3D11InputLayout* _inputLayout;
     private readonly ID3D11InputLayout* _statedInputLayout;
     private readonly uint _lossCookie;
+
+    // The GPU's completion marks (design §2.11, "GPU の完了を待つ形"): one fence of the device, whose value each mark advances, or
+    // IDXGIDevice2::EnqueueSetEvent on a device with no fence. Both null on neither.
+    private readonly ID3D11Fence* _fence;
+    private readonly ID3D11DeviceContext4* _context4;
+    private readonly IDXGIDevice2* _dxgiDevice;
+    private ulong _fenceValue;
     private bool _disposed;
 
     private D3D11DeviceResources(ID3D11Device* device, ID3D11DeviceContext* context, bool isWarp)
@@ -36,6 +43,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         {
             VertexShader = QuadShaders.CreateVertexShader(device, out _inputLayout);
             StatedVertexShader = QuadShaders.CreateStatedVertexShader(device, out _statedInputLayout);
+            StretchedVertexShader = QuadShaders.CreateStretchedVertexShader(device);
             for (int i = 0; i < PixelShaders.Length; i++)
             {
                 PixelShaders[i] = QuadShaders.CreatePixelShader(
@@ -49,6 +57,12 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             Blend = CreateBlendState(device);
             ClearTypeBlend = CreateClearTypeBlendState(device);
             LossEvent = RegisterLossEvent(device, out _lossCookie);
+            _fence = FenceRefused ? null : CreateFence(device, context, out _context4);
+            if (_fence is null)
+            {
+                IDXGIDevice2* dxgiDevice;
+                _dxgiDevice = device->QueryInterface(__uuidof<IDXGIDevice2>(), (void**)&dxgiDevice) >= 0 ? dxgiDevice : null;
+            }
         }
         catch
         {
@@ -82,6 +96,11 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     public ID3D11InputLayout* StatedInputLayout => _statedInputLayout;
 
     /// <summary>
+    /// Gets the vertex shader of stretched glyphs outside every state (row T14); it reads the instances through <see cref="InputLayout"/>.
+    /// </summary>
+    public ID3D11VertexShader* StretchedVertexShader { get; }
+
+    /// <summary>
     /// Gets the pixel shader of each <see cref="PixelKind"/> outside every state, and after them, in the same order, those of the
     /// commands in a state.
     /// </summary>
@@ -103,10 +122,77 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     public HANDLE LossEvent { get; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the devices made from here on make no fence, as a driver that cannot: a test seam,
+    /// which the product never sets, for the tests of <c>EnqueueSetEvent</c> in its place.
+    /// </summary>
+    internal static bool FenceRefused { get; set; }
+
+    /// <summary>Gets a value indicating whether the device marks with its fence, not with <c>EnqueueSetEvent</c>.</summary>
+    public bool HasFence => _fence is not null;
+
+    /// <summary>
+    /// Gets a value indicating whether the device can tell when the GPU finished a frame's commands (<see cref="SetDoneEvent"/>). A
+    /// device with neither a fence nor <c>EnqueueSetEvent</c> cannot, and its frames are presented as they are drawn.
+    /// </summary>
+    public bool CanMarkDone => _fence is not null || _dxgiDevice is not null;
+
+    /// <summary>
+    /// Places the completion mark after the commands sent so far, a frame's, and flushes them to the GPU, so that it starts them
+    /// while the UI thread waits for the frame before (design §2.11, "完了の印"): the fence's next value, one sequence for the device.
+    /// </summary>
+    /// <returns>The mark's value, which <see cref="SetDoneEvent"/> takes; 0 with no fence.</returns>
+    /// <exception cref="GpuDeviceLostException">The device was lost.</exception>
+    public ulong Signal()
+    {
+        ulong value = 0;
+        if (_fence is not null)
+        {
+            value = ++_fenceValue;
+            HRESULT signaled = _context4->Signal(_fence, value);
+            HResults.ThrowIfFailed(signaled, "ID3D11DeviceContext4::Signal", RemovedReason(signaled));
+        }
+
+        Context->Flush();
+        return value;
+    }
+
+    /// <summary>
+    /// Makes <paramref name="done"/> be set when the GPU has finished the frame of a mark, once the frame is presented: the fence's
+    /// <c>SetEventOnCompletion</c> with the mark's value, or <c>EnqueueSetEvent</c> on a device with no fence, which is set when
+    /// every command sent so far has finished (design §2.11, "フェンスの無いデバイス"). The event is reset first; it must be a
+    /// manual-reset event of the caller's.
+    /// </summary>
+    /// <param name="value">The value <see cref="Signal"/> returned for the frame.</param>
+    /// <param name="done">The event.</param>
+    /// <exception cref="InvalidOperationException">The device cannot mark (<see cref="CanMarkDone"/>).</exception>
+    /// <exception cref="GpuDeviceLostException">The device was lost.</exception>
+    public void SetDoneEvent(ulong value, HANDLE done)
+    {
+        _ = ResetEvent(done);
+        if (_fence is not null)
+        {
+            HRESULT set = _fence->SetEventOnCompletion(value, done);
+            HResults.ThrowIfFailed(set, "ID3D11Fence::SetEventOnCompletion", RemovedReason(set));
+            return;
+        }
+
+        if (_dxgiDevice is null)
+        {
+            throw new InvalidOperationException("The device has neither a fence nor EnqueueSetEvent.");
+        }
+
+        HRESULT enqueued = _dxgiDevice->EnqueueSetEvent(done);
+        HResults.ThrowIfFailed(enqueued, "IDXGIDevice2::EnqueueSetEvent", RemovedReason(enqueued));
+    }
+
+    /// <summary>
     /// Returns why the device was removed (<c>GetDeviceRemovedReason</c>): <c>S_OK</c> while it is not.
     /// </summary>
     /// <returns>The reason.</returns>
     public int RemovedReason() => Device->GetDeviceRemovedReason();
+
+    // The reason of a call's result that says the device was lost; 0 for another result.
+    private int RemovedReason(HRESULT result) => HResults.IsDeviceLost(result) ? RemovedReason() : 0;
 
     /// <summary>
     /// Creates a hardware device and its objects.
@@ -183,6 +269,9 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             _ = CloseHandle(LossEvent);
         }
 
+        ComReference.Release((IUnknown*)_dxgiDevice);
+        ComReference.Release((IUnknown*)_fence);
+        ComReference.Release((IUnknown*)_context4);
         ComReference.Release((IUnknown*)ClearTypeBlend);
         ComReference.Release((IUnknown*)Blend);
         ComReference.Release((IUnknown*)Trilinear);
@@ -191,6 +280,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             ComReference.Release((IUnknown*)shader);
         }
 
+        ComReference.Release((IUnknown*)StretchedVertexShader);
         ComReference.Release((IUnknown*)_statedInputLayout);
         ComReference.Release((IUnknown*)StatedVertexShader);
         ComReference.Release((IUnknown*)_inputLayout);
@@ -231,6 +321,41 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         finally
         {
             _ = device4->Release();
+        }
+    }
+
+    // The device's fence (ID3D11Device5::CreateFence and ID3D11DeviceContext4::Signal), or null with its context when the device has
+    // none: WARP and the hardware on this machine made one (row R2's spike, benchmarks/XylemUI.E2E/GpuFenceCost.cs).
+    private static ID3D11Fence* CreateFence(ID3D11Device* device, ID3D11DeviceContext* context, out ID3D11DeviceContext4* context4)
+    {
+        context4 = null;
+        ID3D11Device5* device5;
+        if (device->QueryInterface(__uuidof<ID3D11Device5>(), (void**)&device5) < 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            ID3D11DeviceContext4* signaling;
+            if (context->QueryInterface(__uuidof<ID3D11DeviceContext4>(), (void**)&signaling) < 0)
+            {
+                return null;
+            }
+
+            ID3D11Fence* fence;
+            if (device5->CreateFence(0, D3D11_FENCE_FLAG.D3D11_FENCE_FLAG_NONE, __uuidof<ID3D11Fence>(), (void**)&fence) < 0)
+            {
+                _ = signaling->Release();
+                return null;
+            }
+
+            context4 = signaling;
+            return fence;
+        }
+        finally
+        {
+            _ = device5->Release();
         }
     }
 

@@ -25,7 +25,11 @@ Invoke-Step 'Avalonia (NativeAOT)' {
     dotnet publish (Join-Path $root 'Avalonia') -c Release -r win-x64 -o (Join-Path $Out 'avalonia')
 }
 
-# Flutter: the Windows runner comes from `flutter create`, with the window set to 800 x 600 like the others.
+# Flutter: the Windows runner comes from `flutter create`, with the window set to 800 x 600 like the others. The widget windows of
+# row M1b (--buttons, --texts) take a client area of 1,860 x 980 at 96 DPI, scaled by the monitor's DPI, as the other apps do. The
+# runner's size is the whole window's, and Win32Window::Create scales all of it, its frame too, which left the client area 4 and 11
+# pixels larger at 125 % (the check of 2026-12-25). So after Create the runner sets the outer size from the scaled client area,
+# with the frame at the window's own DPI (AdjustWindowRectExForDpi).
 $flutter = Join-Path $root 'flutter'
 Push-Location $flutter
 try {
@@ -36,7 +40,14 @@ try {
     }
 
     $main = Join-Path $flutter 'windows\runner\main.cpp'
-    (Get-Content $main -Raw) -replace 'Win32Window::Size size\(\d+, \d+\);', 'Win32Window::Size size(800, 600);' | Set-Content $main -NoNewline
+    $size = 'Win32Window::Size size(800, 600); bool widgets = wcsstr(command_line, L"--buttons") || wcsstr(command_line, L"--texts");'
+    $fit = 'if (widgets) { HWND hwnd = window.GetHandle(); UINT dpi = ::GetDpiForWindow(hwnd); RECT client{0, 0, ::MulDiv(1860, dpi, 96), ::MulDiv(980, dpi, 96)}; ::AdjustWindowRectExForDpi(&client, static_cast<DWORD>(::GetWindowLong(hwnd, GWL_STYLE)), FALSE, static_cast<DWORD>(::GetWindowLong(hwnd, GWL_EXSTYLE)), dpi); ::SetWindowPos(hwnd, nullptr, 0, 0, client.right - client.left, client.bottom - client.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); }'
+    $text = (Get-Content $main -Raw) -replace 'Win32Window::Size size\(\d+, \d+\);[^\r\n]*', $size.Replace('$', '$$')
+    # The line after Create's check, once: a runner patched before has the fit already.
+    if (-not $text.Contains('AdjustWindowRectExForDpi')) {
+        $text = $text.Replace('window.SetQuitOnClose(true);', $fit + "`r`n  window.SetQuitOnClose(true);")
+    }
+    $text | Set-Content $main -NoNewline
     Invoke-Step 'Flutter (release)' { flutter build windows --release }
     $built = Join-Path $flutter 'build\windows\x64\runner\Release'
     Copy-Item -Recurse -Force (Join-Path $built '*') (New-Item -ItemType Directory -Force (Join-Path $Out 'flutter')).FullName

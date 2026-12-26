@@ -12,12 +12,14 @@ namespace XylemUI.E2E;
 // The costs of a schedule (row SC2, design §13.1, "予定表", "測ること"): the week of 2000-01-02 with N appointments of an hour (500 when
 // none is given), spread over its days and half hours, in the "en" locale, in a window of 960 x 640 with text and no GPU; first the
 // schedule of the Primitives without a look, then the Fluent one under a light theme. Timed are the frame that makes the schedule
-// (it is shown and hidden), the frame that shows the week after and before, each with as many appointments, and the frame of a wheel
-// of 48 over the hours. Each is timed in four stages, as the scene calendar does: the input, the materialization and the layout
-// pass, the accessibility tree's update (with --a11y-tree, the tree alone, handed to no adapter), and the rest of the frame, with
-// the most bytes each stage allocates. Of the longest frame, its number, its stages, the collections during it, and the cycles its
-// thread ran are written beside the median frame's cycles: a frame that was only kept waiting has no more cycles. A step that asked for no
-// appointments, or did not move the hours, throws.
+// (it is shown and hidden), the frame that shows the week after and before, each with as many appointments, the frame of a wheel
+// of 48 over the hours, and the frames of two drags (row SC4): of an appointment, a move to another slot, whose input makes the
+// appointment the app is asked about, and a move within one; and over free time, a move that stretches the range by a slot or takes
+// it back. Each is timed in four stages, as the scene calendar does: the input, the materialization and the layout pass, the
+// accessibility tree's update (with --a11y-tree, the tree alone, handed to no adapter), and the rest of the frame, with the most
+// bytes each stage allocates. Of the longest frame, its number, its stages, the collections during it, and the cycles its thread
+// ran are written beside the median frame's cycles: a frame that was only kept waiting has no more cycles. A step that asked for
+// no appointments, or did not move the hours, throws.
 internal static class ScheduleCost
 {
     private static readonly DateOnly Sunday = new(2000, 1, 2);
@@ -33,6 +35,8 @@ internal static class ScheduleCost
             scene.MeasureOpen(report, name + "open_");
             scene.MeasureWeek(report, name + "week_");
             scene.MeasureWheel(report, name + "wheel_");
+            scene.MeasureDrag(report, name + "drag_");
+            scene.MeasureTrace(report, name + "trace_");
         }
 
         return 0;
@@ -71,6 +75,8 @@ internal static class ScheduleCost
         private readonly Signal<bool> _shown = Signal.Create(true);
         private readonly Signal<DateOnly> _date = Signal.Create(Sunday);
         private int _made;
+        private int _asked;
+        private AppointmentDraft? _draft;
 
         public ScheduleScene(bool fluent, bool a11y, int appointments)
         {
@@ -79,7 +85,17 @@ internal static class ScheduleCost
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
-            var options = new ScheduleOptions<int> { Date = _date };
+            var options = new ScheduleOptions<int>
+            {
+                Date = _date,
+                Change = static _ => null,
+                CanChange = _ =>
+                {
+                    _asked++;
+                    return true;
+                },
+                OpenEditor = request => _draft = request.Draft,
+            };
             UiTree.Current = _tree;
             try
             {
@@ -147,6 +163,64 @@ internal static class ScheduleCost
             });
         }
 
+        // The frames of a drag of the appointment that Tab stops at: to the slot below and the one after it in turn, then a pixel to
+        // the side and back.
+        public void MeasureDrag(Report report, string prefix)
+        {
+            _ = Hours();
+            Rect box = _tree.WindowBoxOf(_tree.Focus.Focused);
+            (int x, int y) = ((int)(box.X + (box.Width / 2)), (int)(box.Y + (box.Height / 2)));
+            _input.Handle(Mouse(PointerInputKind.Move, x, y));
+            _input.Handle(Mouse(PointerInputKind.Down, x, y));
+            _input.Handle(Mouse(PointerInputKind.Move, x, y + 24));
+            _frames.RunFrame();
+            int slot = 0;
+            Measure(report, prefix + "slot_", samples: 501, sample =>
+            {
+                int asked = _asked;
+                slot = 1 - slot;
+                Stage stage = Time(() => _input.Handle(Mouse(PointerInputKind.Move, x, y + 24 + (slot * 24))));
+                Require(_asked == asked + 1, "The drag did not come to another slot.");
+                return stage;
+            });
+            int side = 0;
+            Measure(report, prefix + "stay_", samples: 501, sample =>
+            {
+                int asked = _asked;
+                side = 1 - side;
+                Stage stage = Time(() => _input.Handle(Mouse(PointerInputKind.Move, x + side, y + 24 + (slot * 24))));
+                Require(_asked == asked, "The drag left its slot.");
+                return stage;
+            });
+            _input.Handle(Mouse(PointerInputKind.Up, x, y));
+            _frames.RunFrame();
+        }
+
+        // The frames of a drag over the last hour of a day, which no appointment covers: from its second slot to its first and back.
+        public void MeasureTrace(Report report, string prefix)
+        {
+            for (int i = 0; i < 40; i++)
+            {
+                _input.Handle(Wheel(480));
+                _frames.RunFrame();
+            }
+
+            _input.Handle(Mouse(PointerInputKind.Move, 500, 628));
+            _input.Handle(Mouse(PointerInputKind.Down, 500, 628));
+            _input.Handle(Mouse(PointerInputKind.Move, 500, 604));
+            _frames.RunFrame();
+            int slot = 1;
+            Measure(report, prefix, samples: 501, sample =>
+            {
+                slot = 1 - slot;
+                return Time(() => _input.Handle(Mouse(PointerInputKind.Move, 500, 628 - (slot * 24))));
+            });
+            _input.Handle(Mouse(PointerInputKind.Up, 500, 628 - (slot * 24)));
+            _frames.RunFrame();
+            TimeSpan traced = _draft is { } draft ? draft.End - draft.Start : TimeSpan.Zero;
+            Require(traced == TimeSpan.FromMinutes(30 * (slot + 1)), $"The drag over free time gave {traced}.");
+        }
+
         public void Dispose()
         {
             Scope.Dispose(_scope);
@@ -156,6 +230,19 @@ internal static class ScheduleCost
 
         private static PointerInput Wheel(float step) =>
             new(PointerInputKind.Wheel, 500, 400, PointerButton.None, 0, 0, 0, TimeSpan.Zero, PointerType.Mouse, new Vector2(0, step));
+
+        private static PointerInput Mouse(PointerInputKind kind, int x, int y) =>
+            new(
+                kind,
+                x,
+                y,
+                kind == PointerInputKind.Move ? PointerButton.None : PointerButton.Left,
+                kind == PointerInputKind.Up ? PointerButtons.None : PointerButtons.Left,
+                0,
+                1,
+                TimeSpan.Zero,
+                PointerType.Mouse
+            );
 
         private static void Require(bool holds, string message)
         {
@@ -300,7 +387,7 @@ internal static class ScheduleCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

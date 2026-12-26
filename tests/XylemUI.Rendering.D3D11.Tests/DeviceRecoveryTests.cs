@@ -455,7 +455,7 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
     ///
     /// Expected:
     /// - The first check leaves the renderer on WARP. After the second, the renderer is on the hardware with no wait, not lost, and
-    ///   draws the same frame; the device went back once and waits for the adapters no longer. The device on the app's WARP has no
+    ///   draws the same frame; an external surface was told Lost once; the device went back once and waits for the adapters no longer. The device on the app's WARP has no
     ///   event of the adapters.
     /// </remarks>
     [Fact]
@@ -466,10 +466,15 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
             using D3D11Renderer renderer = device.CreateRenderer(0, 64, 48, composed: false);
             Assert.True(renderer.IsWarp);
             Color[] before = DrawAndRead(renderer, Red);
+            ExternalSurface.AddTarget(renderer);
+            using var surface = new ExternalSurface();
+            int told = 0;
+            surface.Lost += () => told++;
             HANDLE adapters = device.AdaptersChangedEvent;
             Assert.NotEqual(HANDLE.NULL, adapters);
             device.AdaptersChanged();
             Assert.True(renderer.IsWarp);
+            Assert.Equal(0, told);
 
             device.CreateHardware = D3D11DeviceResources.CreateWarpAsHardware;
             device.RingAdaptersChangedForTest();
@@ -478,7 +483,8 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
 
             Assert.False(renderer.IsWarp);
             Assert.False(renderer.IsLost);
-            Assert.Equal(1, device.ReturnsToHardware);
+            Assert.Equal((1, 1), (device.ReturnsToHardware, told));
+            ExternalSurface.RemoveTarget(renderer);
             Assert.Equal(HANDLE.NULL, device.AdaptersChangedEvent);
             Assert.Equal(before, DrawAndRead(renderer, Red));
             using var asked = new D3D11SharedDevice(useWarp: true, new TestTime());
@@ -558,6 +564,40 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
 
             Assert.False(renderer.IsLost);
             Assert.False(renderer.MeasuresFrames);
+        });
+
+    /// <summary>
+    /// A frame read back for the developer tools that finds the loss gives no picture and starts the recovery, and none is given while
+    /// the device is lost.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen renderer of the shared device on WARP, with a test clock, that drew a frame.
+    ///
+    /// Steps:
+    /// - Make the next checked call fail, and read the frame back; read again. Advance the clock by 350 ms, draw, and read.
+    ///
+    /// Expected:
+    /// - No picture twice, and the renderer is lost. Made again, the picture of the frame.
+    /// </remarks>
+    [Fact]
+    public void ReadBack_FindsTheLoss_AndGivesNoPicture() =>
+        ui.Invoke(() =>
+        {
+            var time = new TestTime();
+            using var device = new D3D11SharedDevice(useWarp: true, time);
+            using D3D11Renderer renderer = device.CreateRenderer(0, 64, 48, composed: false);
+            IRenderTarget target = renderer;
+            Color[] before = DrawAndRead(renderer, Red);
+
+            DeviceLossFaults.FailNextCall();
+            Assert.Null(target.ReadBack(out _, out _));
+            Assert.True(renderer.IsLost);
+            Assert.Null(target.ReadBack(out _, out _));
+            time.Advance(TimeSpan.FromMilliseconds(350));
+
+            _ = DrawAndRead(renderer, Red);
+            Assert.Equal(before, target.ReadBack(out _, out _));
         });
 
     private static void Lose(D3D11Renderer renderer, int reason)

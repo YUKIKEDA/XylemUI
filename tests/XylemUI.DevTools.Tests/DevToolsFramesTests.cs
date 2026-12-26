@@ -1,4 +1,5 @@
 using System.Text.Json;
+using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 
@@ -352,10 +353,10 @@ public sealed class DevToolsFramesTests
     /// - An app of a box, with the tools' times.
     ///
     /// Steps:
-    /// - Write 1,000 frames, each after a run of the app's code.
+    /// - Write more than 1,000 frames, each after a run of the app's code.
     ///
     /// Expected:
-    /// - 600 frames, from number 401 to number 1,000; no byte allocated on the UI thread.
+    /// - The 600 frames written last; no byte allocated on the UI thread.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -365,31 +366,22 @@ public sealed class DevToolsFramesTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box());
         using var tools = new Tools(app, frames: clock);
         FrameLog log = app.Core.Frames.Log!;
-        Write(1);
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Write(999);
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-        Assert.Equal(0, allocated);
-        Assert.Equal(FrameLog.Kept, log.Count);
-        Assert.Equal((401, 1000), (log[0].Number, log[FrameLog.Kept - 1].Number));
-
-        void Write(int count)
+        int written = PerformanceAssert.DoesNotAllocate(1000, _ =>
         {
-            for (int i = 0; i < count; i++)
+            if (UiWork.Begin(WorkKind.Key))
             {
-                if (UiWork.Begin(WorkKind.Key))
-                {
-                    clock.Advance(20);
-                    UiWork.End();
-                }
-
-                log.Begin();
-                log.Mark(FrameStage.Layout);
-                log.End(drawn: true, layouts: 1);
+                clock.Advance(20);
+                UiWork.End();
             }
-        }
+
+            log.Begin();
+            log.Mark(FrameStage.Layout);
+            log.End(drawn: true, layouts: 1);
+        });
+
+        Assert.Equal(FrameLog.Kept, log.Count);
+        Assert.Equal((written - FrameLog.Kept + 1, written), (log[0].Number, log[FrameLog.Kept - 1].Number));
     }
 
     /// <summary>

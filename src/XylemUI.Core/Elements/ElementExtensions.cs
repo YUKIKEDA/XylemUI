@@ -798,7 +798,8 @@ public static partial class ElementExtensions
     /// Sets where each line of text is placed in its node's content box (design §4.12): a text node's own, or, on another node, the
     /// alignment the text nodes below it take where neither they nor a nearer node set one; <see cref="TextAlignment.Start"/> where
     /// none does. Start and End change places in text that runs right to left. A text node's size does not change; its lines move
-    /// in the room its box has past them. The same value again changes nothing.
+    /// in the room its box has past them, or, with <see cref="TextAlignment.Justify"/>, its wrapped lines widen to fill it. The
+    /// same value again changes nothing.
     /// </summary>
     /// <param name="element">The node.</param>
     /// <param name="value">The alignment.</param>
@@ -812,7 +813,7 @@ public static partial class ElementExtensions
         UiThread.VerifyAccess();
 
         // A range check, not Enum.IsDefined (FontSlant above).
-        if ((uint)value > (uint)global::XylemUI.TextAlignment.End)
+        if ((uint)value > (uint)global::XylemUI.TextAlignment.Justify)
         {
             throw new ArgumentOutOfRangeException(nameof(value), value, "The alignment is a value of TextAlignment.");
         }
@@ -2217,7 +2218,9 @@ public static partial class ElementExtensions
     /// <summary>
     /// Fills an empty row of a table with a cell for each column in the columns' range (<see cref="VirtualColumns.Range"/>), and keeps
     /// only those (design §13.1, "列の仮想化"): a cell is found again by its column's key, as <c>For</c> finds a row, and is made in a
-    /// scope of its own, so that a scroll across keeps the cells of the columns that stay. Each cell stands at its column's start, as
+    /// scope of its own, so that a scroll across keeps the cells of the columns that stay. A cell whose column leaves the range stays
+    /// while it holds the focus, the pointer's capture, or a drag's source, or while its <see cref="KeepAlive"/> signal is true, as a
+    /// row of a list does; it is neither laid out nor drawn there, and keeps its state (design §3.4, "2 軸の仮想化の残り"). Each cell stands at its column's start, as
     /// wide as the column and as tall as the row; the row is as wide as all the columns and as tall as its tallest cell. A header row
     /// outside the list's box takes the same columns, and makes the cells of the same range.
     /// </summary>
@@ -2250,7 +2253,7 @@ public static partial class ElementExtensions
         columns.Add(host);
         Scope.OnCleanup(() => columns.Remove(host));
         tree.SetStyle(row.Node, tree.Nodes.GetRef(row.Node).Layout.Style with { Algorithm = new LayoutAlgorithm.Cells(host) });
-        Computed<IReadOnlyList<TColumn>> window = Computed.Create(() => host.Window(items.Get(), columns.Range.Get()));
+        Computed<IReadOnlyList<TColumn>> window = Computed.Create(() => host.Window(items.Get(), columns.Range.Get(), key));
         ForBlock<TColumn, TColumnKey>.Create(tree, row.Node, window, key, render, null);
         return row;
     }
@@ -2393,9 +2396,10 @@ public static partial class ElementExtensions
     /// <summary>
     /// Keeps a row of a virtualized list after it leaves the list's range while a signal is true (design §3.4, "The rows that leave
     /// the range"), as Flutter's <c>AutomaticKeepAlive</c> keeps one: the row is neither laid out nor drawn there, and keeps its
-    /// state. When the signal turns false, the next frame disposes the row if it is still outside the range.
+    /// state. When the signal turns false, the next frame disposes the row if it is still outside the range. A cell of a table's row
+    /// (<see cref="VirtualCells"/>) is kept the same way after its column leaves the columns' range (design §3.4, "2 軸の仮想化の残り").
     /// </summary>
-    /// <param name="row">The node a row's render returns.</param>
+    /// <param name="row">The node a row's render returns, or a cell's render.</param>
     /// <param name="keep">Whether to keep the row.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>

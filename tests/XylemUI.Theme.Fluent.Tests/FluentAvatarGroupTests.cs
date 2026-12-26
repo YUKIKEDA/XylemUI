@@ -730,7 +730,7 @@ public sealed class FluentAvatarGroupTests
             Counts = counts;
         }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class EmptyGlyphs : IGlyphRasterizer

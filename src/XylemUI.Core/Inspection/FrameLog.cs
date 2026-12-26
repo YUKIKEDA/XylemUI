@@ -24,6 +24,7 @@ internal sealed class FrameLog
     private long _start;
     private long _mark;
     private long _allocated;
+    private bool _taken;
 
     // The app's code since the frame before, from what asked for the next one on.
     private float _outsideTotal;
@@ -45,6 +46,12 @@ internal sealed class FrameLog
     /// Gets the number of frames written since the start, the ones no longer kept included.
     /// </summary>
     public int Written { get; private set; }
+
+    /// <summary>
+    /// Gets the number of the frame that shows a change made now: the one that runs until it takes the changes (<see cref="Taken"/>), and
+    /// the one after it from there on.
+    /// </summary>
+    public int Next => Written + (_taken ? 2 : 1);
 
     /// <summary>
     /// Gets the number of frames kept.
@@ -119,6 +126,11 @@ internal sealed class FrameLog
     }
 
     /// <summary>
+    /// The frame took the changes it draws.
+    /// </summary>
+    internal void Taken() => _taken = true;
+
+    /// <summary>
     /// The frame's pixels were read back.
     /// </summary>
     internal void NoteCapture() => _frame.Marks |= FrameMarks.Captured;
@@ -137,6 +149,7 @@ internal sealed class FrameLog
         _frame.Marks |= drawn ? FrameMarks.Drawn : FrameMarks.None;
         _records[Written % Kept] = _frame;
         Written++;
+        _taken = false;
         if (IsDetailed)
         {
             ReadGpu();

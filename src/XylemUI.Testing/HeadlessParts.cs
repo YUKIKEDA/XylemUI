@@ -106,6 +106,9 @@ internal sealed class HeadlessTarget(HeadlessRenderer? renderer) : IRenderTarget
         renderer?.Target.CaptureInto(list, image, clearColor, atlas, images);
 
     /// <inheritdoc/>
+    public SurfaceHost? SurfaceHost => renderer is null ? NoSurfaceHost.Instance : renderer.Target.SurfaceHost;
+
+    /// <inheritdoc/>
     public Color[]? ReadBack(out int width, out int height)
     {
         width = 0;
@@ -120,10 +123,11 @@ internal sealed class HeadlessTarget(HeadlessRenderer? renderer) : IRenderTarget
     public bool DroppedLastCapture => renderer?.Target.DroppedLastCapture ?? false;
 
     /// <inheritdoc/>
-    public void Present()
+    public PresentResult Present()
     {
-        renderer?.Target.Present();
+        PresentResult result = renderer?.Target.Present() ?? PresentResult.Shown;
         Presents++;
+        return result;
     }
 
     /// <inheritdoc/>

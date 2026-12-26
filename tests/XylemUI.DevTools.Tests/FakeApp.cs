@@ -40,7 +40,7 @@ internal sealed class FakeApp : IAsyncDisposable
     // As DevToolsServer opens it: the tool answers to a pipe of the user only.
     public static NamedPipeServerStream OpenPipe(string name) =>
         OperatingSystem.IsWindows()
-            ? WindowsPipe.Open(name, first: false)
+            ? new NamedPipeServerStream(PipeDirection.InOut, isAsync: true, isConnected: false, WindowsPipe.Open(name, first: false))
             : new(
                 name,
                 PipeDirection.InOut,
@@ -58,34 +58,57 @@ internal sealed class FakeApp : IAsyncDisposable
 
     private async Task ServeAsync(NamedPipeServerStream pipe)
     {
-        NamedPipeServerStream? next = pipe;
+        NamedPipeServerStream next = pipe;
+        var answering = new List<Task>();
         try
         {
             while (true)
             {
-                await using NamedPipeServerStream current = next;
-                next = null;
+                bool connected = true;
                 try
                 {
                     Doing = "waits for a connection";
-                    await current.WaitForConnectionAsync(_stop.Token);
-
-                    // Before this one closes, as the app does: the pipe is there at any time.
-                    next = OpenPipe(_pipeName);
-                    await AnswerAsync(current);
+                    await next.WaitForConnectionAsync(_stop.Token);
                 }
                 catch (IOException)
                 {
-                    // The tool left.
-                    next ??= OpenPipe(_pipeName);
+                    // The tool left before it was let in.
+                    connected = false;
+                }
+
+                NamedPipeServerStream current = next;
+
+                // Before this one closes, as the app does: the pipe is there at any time.
+                next = OpenPipe(_pipeName);
+                if (connected)
+                {
+                    answering.Add(ServeOneAsync(current));
+                }
+                else
+                {
+                    await current.DisposeAsync();
                 }
             }
         }
         catch (OperationCanceledException)
         {
-            if (next is not null)
+            await next.DisposeAsync();
+        }
+
+        await Task.WhenAll(answering);
+    }
+
+    private async Task ServeOneAsync(NamedPipeServerStream pipe)
+    {
+        await using (pipe)
+        {
+            try
             {
-                await next.DisposeAsync();
+                await AnswerAsync(pipe);
+            }
+            catch (Exception exception) when (exception is IOException or OperationCanceledException)
+            {
+                // The tool left, or the app ends.
             }
         }
     }

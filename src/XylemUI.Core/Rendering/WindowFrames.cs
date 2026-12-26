@@ -38,6 +38,9 @@ internal sealed partial class WindowFrames
     private readonly IFrameScheduler _scheduler;
     private readonly Action _runFrame;
 
+    // The present of a frame drawn, made once (RequestPresent).
+    private readonly Action _presentDrawn;
+
     // The frames that run now, of every window of the UI thread.
     private static int _running;
     private readonly TimeProvider _time;
@@ -83,6 +86,10 @@ internal sealed partial class WindowFrames
     private float _scale = 1;
     private TextRenderingParameters _textRendering;
     private bool _resizing;
+
+    // Whether a frame is drawn and not presented yet (design §2.11, "描いて出していないフレーム"), and whether the frame's stages run now.
+    private bool _unpresented;
+    private bool _inStages;
 
     // The color the text of the popups' roots starts from: the theme's (WindowSurface.SetForeground), black until it is told.
     private Color _popupText = RootText;
@@ -140,6 +147,7 @@ internal sealed partial class WindowFrames
         _time = time ?? TimeProvider.System;
         tree.Time = _time;
         _runFrame = RunFrame;
+        _presentDrawn = PresentDrawn;
         _building = _list;
         tree.FrameNeeded = RequestFrame;
     }
@@ -331,6 +339,7 @@ internal sealed partial class WindowFrames
         }
 
         _running++;
+        _inStages = true;
         try
         {
             if (_log is not null && DevToolsSupport.IsSupported)
@@ -344,6 +353,7 @@ internal sealed partial class WindowFrames
         }
         finally
         {
+            _inStages = false;
             _running--;
         }
 
@@ -367,7 +377,8 @@ internal sealed partial class WindowFrames
         }
         finally
         {
-            log.End(PresentCount != presents, LayoutPasses);
+            // A frame whose present waits for the GPU drew too.
+            log.End(PresentCount != presents || _unpresented, LayoutPasses);
         }
     }
 
@@ -385,6 +396,10 @@ internal sealed partial class WindowFrames
 
         // The animations first, at the frame's time: what they set is laid out and drawn in this frame (design §2.14).
         _tree.Animations.Tick(FrameTime);
+        ExternalSurface.SendHeldBack();
+
+        // The pictures of apps that are copied by now, before the layout: one of another size marks its node in this frame.
+        bool pictures = _tree.Surfaces.Count > 0 && ExternalSurface.ShowNewest(_tree.Surfaces);
 
         // Before the layout pass: a touchpad's pan scrolls with this frame's time, and its changes are this frame's (row I1c). The
         // next frame it needs is asked for once a resize's frame no longer holds the requests back.
@@ -460,14 +475,23 @@ internal sealed partial class WindowFrames
         _tree.UpdateAccessibility();
         Mark(FrameStage.Accessibility);
 
+        // The pictures copied since the start of the frame: what a frame callback drew may be shown in its own frame (design §5.0.5).
+        pictures |= _tree.Surfaces.Count > 0 && ExternalSurface.ShowNewest(_tree.Surfaces);
         bool rootsChanged = _tree.TakePopupsChanged();
-        if (!layout && _tree.PaintUpdates.Count == 0 && !rootsChanged && !captured)
+        bool changed = layout || _tree.PaintUpdates.Count > 0 || rootsChanged || captured;
+        if (!changed && !pictures)
         {
             return;
         }
 
-        // The marks go before the list is built, so that one made while it is built asks for the next frame.
-        bool main = mainLayout || rootsChanged || captured || _tree.Popups.Count == 0;
+        // The marks go before the list is built, so that one made while it is built asks for the next frame. With another picture of
+        // an app alone, no list is built: the commands of the last frame draw it.
+        bool main = mainLayout || rootsChanged || captured || (changed && _tree.Popups.Count == 0);
+        if (_log is not null && DevToolsSupport.IsSupported)
+        {
+            _log.Taken();
+        }
+
         foreach (NodeHandle node in _tree.TakePaintUpdates())
         {
             if (_tree.Nodes.IsAlive(node))
@@ -480,7 +504,7 @@ internal sealed partial class WindowFrames
             }
         }
 
-        if (!Build(main))
+        if (!Build(main, pictures))
         {
             return;
         }
@@ -492,28 +516,82 @@ internal sealed partial class WindowFrames
         }
 
         // A frame the target could not hold (a GPU buffer over its limit) is not presented: the window keeps its last picture, and
-        // its animated images ask for no next frame, which would be dropped too (design §5.0.2, "インスタンスのバッファの上限").
+        // its animated images ask for no next frame, which would be dropped too (design §5.0.2, "インスタンスのバッファの上限"). The
+        // frame is presented at once when the GPU has finished the one presented before; otherwise the scheduler presents it when
+        // the GPU has, handling the window's messages meanwhile (design §2.11, "待つ順"). The scheduler reads the event either way,
+        // and after the present it tells when the GPU finishes this frame (row R2's 2 ms rule).
         if (!_target.DroppedLastDraw)
         {
-            SkipToMark();
-            _target.Present();
-            Mark(FrameStage.Present);
-            _scheduler.FramePresented();
-            PresentCount++;
-
-            // The first frame after a change of the OS's fonts drew every list again, with no font the change retired (design §4.5,
-            // "退いたフォント"). A frame not presented counts for nothing: the next one draws again.
-            if (FontsPending)
+            _unpresented = true;
+            nint gpuDone = _target.LastFrameDoneEvent;
+            if (gpuDone == 0)
             {
-                _tree.Text?.FontChanges.Drew(this);
+                PresentDrawn();
             }
-
-            // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").
-            _tree.CachedImages.FrameEnded();
+            else
+            {
+                _scheduler.RequestPresent(gpuDone, _presentDrawn);
+            }
         }
 
         // The hit regions changed: a pointer that did not move may be over other nodes now (design §7, "Pointer input").
         Input?.Rehit();
+    }
+
+    /// <summary>
+    /// Tells the frames that the frame drawn last will not be presented: the synchronous resize path waited for the GPU as long as
+    /// it may and gave up (design §2.11, "同期のリサイズ"). The next frame, which this asks for, builds and draws every list again.
+    /// </summary>
+    internal void PresentDropped()
+    {
+        _unpresented = false;
+        _tree.MarkRootsToBuild();
+        RequestFrame();
+    }
+
+    // The present of the frame drawn last, at once or when the GPU finished the frame before (the scheduler's RequestPresent). Only
+    // a frame that is shown is counted, so that the frame clock goes to its timer after one that was hidden by other windows
+    // (design §2.11, "Present が返す状態"); a loss went to the recovery inside the target.
+    private void PresentDrawn()
+    {
+        // A frame given up (PresentDropped), or one of a window that closed or lost its target since it was drawn.
+        if (!_unpresented || _closed || _targetLost)
+        {
+            _unpresented = false;
+            return;
+        }
+
+        _unpresented = false;
+
+        // The present's time is a stage of the frame when it runs inside it; one that waited for the GPU runs after the frame's
+        // log ended, and the wait is not a stage (design §12.6).
+        bool logged = _inStages;
+        if (logged)
+        {
+            SkipToMark();
+        }
+
+        PresentResult result = _target.Present();
+        if (logged)
+        {
+            Mark(FrameStage.Present);
+        }
+
+        if (result == PresentResult.Shown)
+        {
+            _scheduler.FramePresented();
+            PresentCount++;
+
+            // The first frame after a change of the OS's fonts drew every list again, with no font the change retired (design §4.5,
+            // "退いたフォント"). A frame not shown counts for nothing: the next one draws again.
+            if (FontsPending)
+            {
+                _tree.Text?.FontChanges.Drew(this);
+            }
+        }
+
+        // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").
+        _tree.CachedImages.FrameEnded();
     }
 
     /// <summary>
@@ -559,6 +637,7 @@ internal sealed partial class WindowFrames
     public void SetVisible(bool visible)
     {
         _visible = visible;
+        _tree.SetWindowVisible(visible);
 
         // A window hidden before it drew after a change of the OS's fonts is not waited for (design §4.5, "退いたフォント").
         if (!visible && FontsPending)
@@ -687,8 +766,9 @@ internal sealed partial class WindowFrames
 
     // Builds the lists that changed and draws them all, the window's first. With the window's, every popup's is built too, since
     // their frames were placed again; with a popup's alone, the atlas does not start a frame, so that the glyphs the other lists drew
-    // with stay in it (design §7.3, "Display lists"). Returns whether a list was built and drawn.
-    private bool Build(bool main)
+    // with stay in it (design §7.3, "Display lists"). With `redraw`, they are drawn also when none changed. Returns whether they were
+    // drawn.
+    private bool Build(bool main, bool redraw)
     {
         IReadOnlyList<PopupHandle> open = _tree.Popups.Opened;
         int count = 1 + open.Count;
@@ -721,7 +801,7 @@ internal sealed partial class WindowFrames
             _drawn[i + 1] = popup.List;
         }
 
-        if (!built)
+        if (!built && !redraw)
         {
             return false;
         }
@@ -731,7 +811,7 @@ internal sealed partial class WindowFrames
         // #552's review).
         if (!main && _atlas.RefusedCount != refused)
         {
-            _tree.MarkRootsToBuild();
+            _tree.RebuildWindow();
         }
 
         SkipToMark();
@@ -1010,7 +1090,7 @@ internal sealed partial class WindowFrames
     /// <returns>Whether the window draws, and so is waited for before the fonts the change retired are closed.</returns>
     internal bool NoteFontsChanged()
     {
-        _tree.MarkRootsToBuild();
+        _tree.RebuildWindow();
         if (!_visible)
         {
             DropLists();
@@ -1034,14 +1114,30 @@ internal sealed partial class WindowFrames
     {
         _targetLost = false;
         _frameWanted = false;
-        _tree.CachedImages.TargetRecreated();
-        foreach (ISubtreePictures pictures in _tree.Pictures)
+        ChangeLog? log = DevToolsSupport.IsSupported ? ChangeLog.Current : null;
+        ChangeSource before = log?.Enter(ChangeSource.Device) ?? ChangeSource.None;
+        try
         {
-            pictures.PicturesLost();
+            _tree.CachedImages.TargetRecreated();
+            foreach (ISubtreePictures pictures in _tree.Pictures)
+            {
+                pictures.PicturesLost();
+            }
+
+            _tree.RebuildWindow();
+        }
+        finally
+        {
+            log?.Leave(before);
         }
 
-        _tree.MarkRootsToBuild();
         RequestFrame();
+
+        // A picture asked for while the target was lost: a hidden window runs no other frame (CaptureNextFrame).
+        if (DevToolsSupport.IsSupported && !_visible && _capture is not null)
+        {
+            RunFrame();
+        }
     }
 
     /// <summary>
@@ -1074,7 +1170,19 @@ internal sealed partial class WindowFrames
         }
         else
         {
-            Color[]? pixels = _target.ReadBack(out int width, out int height);
+            (Color[]? pixels, int width, int height) = (null, 0, 0);
+            if (!_targetLost)
+            {
+                pixels = _target.ReadBack(out width, out height);
+            }
+
+            if (_targetLost)
+            {
+                // The draw or the read found the GPU device lost: the first frame of the target made again gives the picture.
+                _capture = captured;
+                return _visible;
+            }
+
             _log?.NoteCapture();
             captured(pixels, width, height);
         }
