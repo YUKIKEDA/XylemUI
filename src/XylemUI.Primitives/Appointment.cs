@@ -32,7 +32,8 @@ public sealed record Appointment<TKey>(TKey Key, string Title, DateTime Start, D
     public bool Repeats { get; init; }
 
     /// <summary>
-    /// Gets a value indicating whether the schedule leaves the appointment as it is: a drag neither moves it nor changes its length.
+    /// Gets a value indicating whether the schedule leaves the appointment as it is: a drag neither moves it nor changes its length,
+    /// and the Delete key does not delete it.
     /// </summary>
     public bool ReadOnly { get; init; }
 

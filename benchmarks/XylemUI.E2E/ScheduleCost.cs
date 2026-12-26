@@ -13,12 +13,13 @@ namespace XylemUI.E2E;
 // none is given), spread over its days and half hours, in the "en" locale, in a window of 960 x 640 with text and no GPU; first the
 // schedule of the Primitives without a look, then the Fluent one under a light theme. Timed are the frame that makes the schedule
 // (it is shown and hidden), the frame that shows the week after and before, each with as many appointments, the frame of a wheel
-// of 48 over the hours, and the frames of a drag of an appointment (row SC4): of a move to another slot, whose input makes the
-// appointment the app is asked about, and of a move within one. Each is timed in four stages, as the scene calendar does: the input, the materialization and the layout
-// pass, the accessibility tree's update (with --a11y-tree, the tree alone, handed to no adapter), and the rest of the frame, with
-// the most bytes each stage allocates. Of the longest frame, its number, its stages, the collections during it, and the cycles its
-// thread ran are written beside the median frame's cycles: a frame that was only kept waiting has no more cycles. A step that asked for no
-// appointments, or did not move the hours, throws.
+// of 48 over the hours, and the frames of two drags (row SC4): of an appointment, a move to another slot, whose input makes the
+// appointment the app is asked about, and a move within one; and over free time, a move that stretches the range by a slot or takes
+// it back. Each is timed in four stages, as the scene calendar does: the input, the materialization and the layout pass, the
+// accessibility tree's update (with --a11y-tree, the tree alone, handed to no adapter), and the rest of the frame, with the most
+// bytes each stage allocates. Of the longest frame, its number, its stages, the collections during it, and the cycles its thread
+// ran are written beside the median frame's cycles: a frame that was only kept waiting has no more cycles. A step that asked for
+// no appointments, or did not move the hours, throws.
 internal static class ScheduleCost
 {
     private static readonly DateOnly Sunday = new(2000, 1, 2);
@@ -35,6 +36,7 @@ internal static class ScheduleCost
             scene.MeasureWeek(report, name + "week_");
             scene.MeasureWheel(report, name + "wheel_");
             scene.MeasureDrag(report, name + "drag_");
+            scene.MeasureTrace(report, name + "trace_");
         }
 
         return 0;
@@ -74,6 +76,7 @@ internal static class ScheduleCost
         private readonly Signal<DateOnly> _date = Signal.Create(Sunday);
         private int _made;
         private int _asked;
+        private AppointmentDraft? _draft;
 
         public ScheduleScene(bool fluent, bool a11y, int appointments)
         {
@@ -91,6 +94,7 @@ internal static class ScheduleCost
                     _asked++;
                     return true;
                 },
+                OpenEditor = request => _draft = request.Draft,
             };
             UiTree.Current = _tree;
             try
@@ -190,6 +194,31 @@ internal static class ScheduleCost
             });
             _input.Handle(Mouse(PointerInputKind.Up, x, y));
             _frames.RunFrame();
+        }
+
+        // The frames of a drag over the last hour of a day, which no appointment covers: from its second slot to its first and back.
+        public void MeasureTrace(Report report, string prefix)
+        {
+            for (int i = 0; i < 40; i++)
+            {
+                _input.Handle(Wheel(480));
+                _frames.RunFrame();
+            }
+
+            _input.Handle(Mouse(PointerInputKind.Move, 500, 628));
+            _input.Handle(Mouse(PointerInputKind.Down, 500, 628));
+            _input.Handle(Mouse(PointerInputKind.Move, 500, 604));
+            _frames.RunFrame();
+            int slot = 1;
+            Measure(report, prefix, samples: 501, sample =>
+            {
+                slot = 1 - slot;
+                return Time(() => _input.Handle(Mouse(PointerInputKind.Move, 500, 628 - (slot * 24))));
+            });
+            _input.Handle(Mouse(PointerInputKind.Up, 500, 628 - (slot * 24)));
+            _frames.RunFrame();
+            TimeSpan traced = _draft is { } draft ? draft.End - draft.Start : TimeSpan.Zero;
+            Require(traced == TimeSpan.FromMinutes(30 * (slot + 1)), $"The drag over free time gave {traced}.");
         }
 
         public void Dispose()
