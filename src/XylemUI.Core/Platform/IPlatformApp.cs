@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Text;
 
 namespace XylemUI;
@@ -117,6 +118,15 @@ internal interface IPlatformApp : IDisposable
     /// values of its type.</exception>
     [UiThreadOnly]
     IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec, IPlatformWindow? owner = null);
+
+    /// <summary>
+    /// Returns the app's window in front at a point of the screen, for a drag that goes over it (design §6.0.1, "窓をまたぐドラッグ").
+    /// </summary>
+    /// <param name="screenPoint">The point, in physical pixels of the screen.</param>
+    /// <returns>The window's core, of a disabled window too; <see langword="null"/> when another app's window is in front there, or
+    /// none.</returns>
+    [UiThreadOnly]
+    WindowCore? WindowAt(Vector2 screenPoint);
 
     /// <summary>
     /// Handles the OS's messages, drains <see cref="Dispatcher"/>, and runs the frames, until <see cref="Quit"/> is called.

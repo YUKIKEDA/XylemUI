@@ -79,6 +79,7 @@ internal sealed partial class WindowInput
         _tree = tree;
         _frames = frames;
         _platform = platform;
+        _appDrag = AppCore.Current?.Drag ?? new AppDrag(null);
         frames.Input = this;
         tree.Popups.ModalOpened = ReleaseCapturesBehind;
         tree.HoldsPointer = HoldsPointerIn;
@@ -181,10 +182,10 @@ internal sealed partial class WindowInput
     /// <param name="active">Whether the window is active.</param>
     public void SetActive(bool active)
     {
-        // A drag ends with the window's activation (design §7, "Drag and drop").
+        // A drag ends with the app's activation (design §7, "Drag and drop").
         if (!active)
         {
-            CancelDrag(pointerId: -1);
+            DragWindowDeactivated();
         }
 
         // A popup that is not modal closes when the window stops being active (design §7.3, "Closing").
@@ -373,7 +374,7 @@ internal sealed partial class WindowInput
         FocusManager focus = _tree.Focus;
 
         // While a drag runs, Esc cancels it and a change of the modifiers chooses its effect again (design §7, "Drag and drop").
-        if (Dragging && DragKey(input))
+        if (DragKey(input))
         {
             return true;
         }
@@ -773,7 +774,7 @@ internal sealed partial class WindowInput
             }
         }
 
-        return _dragSession is { } drag && _tree.Nodes.IsAlive(drag.Source) && _tree.IsInSubtree(drag.Source, node);
+        return SourceDrag is { } drag && _tree.Nodes.IsAlive(drag.Source) && _tree.IsInSubtree(drag.Source, node);
     }
 
     // A press on the node or in its subtree shows no more and makes no click at its release; the pointer keeps its capture.
@@ -1060,14 +1061,20 @@ internal sealed partial class WindowInput
     }
 
     // The cursor of the first node from the capture's node, or the node hit, of the pointer that chooses it (the mouse, or the pen
-    // that moved last) up to the root that sets one; the arrow when none does.
+    // that moved last) up to the root that sets one; the arrow when none does. While that pointer drags a value that nothing takes where it
+    // is, in whichever window of the app, the "not allowed" one (design §7, "Drag and drop").
     private void UpdateCursor()
     {
         PointerState pointer = _pointers[_cursorPointer < _pointers.Length && _pointers[_cursorPointer].Live ? _cursorPointer : 0];
 
+        bool refused = SourceDrag is { TargetEntry: null } drag && _pointers[drag.PointerId] == pointer;
+
         // Over a link, the hand, before the cursors of its leaf and the leaf's ancestors (design §4.8, as Flutter's TextSpan).
-        CursorKind cursor = pointer.Link >= 0 ? CursorKind.Hand : CursorKind.Arrow;
-        for (NodeHandle node = pointer.Link >= 0 ? default : Target(pointer); !node.IsNone; node = _tree.Nodes.GetRef(node).Parent)
+        CursorKind cursor =
+            refused ? CursorKind.NotAllowed
+            : pointer.Link >= 0 ? CursorKind.Hand
+            : CursorKind.Arrow;
+        for (NodeHandle node = refused || pointer.Link >= 0 ? default : Target(pointer); !node.IsNone; node = _tree.Nodes.GetRef(node).Parent)
         {
             if (_tree.Nodes.GetRef(node).Input?.Cursor is { } set)
             {

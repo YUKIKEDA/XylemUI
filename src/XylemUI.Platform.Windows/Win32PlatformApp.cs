@@ -13,7 +13,7 @@ namespace XylemUI.Platform.Windows;
 /// The loop is <see cref="Win32MessageLoop"/>, which is static: the process has one UI thread. The exceptions that callbacks throw
 /// go to Core's <see cref="ErrorReporting"/> (design §2.2.2, "未処理の例外の行き先").
 /// </remarks>
-internal sealed class Win32PlatformApp : IPlatformApp
+internal sealed partial class Win32PlatformApp : IPlatformApp
 {
     private readonly IUiDispatcher? _previousDispatcher;
     private readonly SynchronizationContext? _previousContext;
@@ -171,7 +171,7 @@ internal sealed class Win32PlatformApp : IPlatformApp
         UiThread.VerifyAccess();
         ArgumentNullException.ThrowIfNull(spec);
         _graphics ??= new Win32Graphics(UseWarp);
-        return new Win32PlatformWindow(
+        var window = new Win32PlatformWindow(
             core,
             _settings,
             spec.Title,
@@ -185,6 +185,8 @@ internal sealed class Win32PlatformApp : IPlatformApp
             state: spec.State,
             owner: (owner as Win32PlatformWindow)?.Window
         );
+        Keep(window.Window, core);
+        return window;
     }
 
     /// <inheritdoc />
