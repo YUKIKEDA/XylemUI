@@ -216,6 +216,10 @@ public sealed partial class DisplayList
         _hitCount = 0;
         _hitsAreNear = true;
         _clipLayer = -1;
+        if (_nativeViewCount > 0)
+        {
+            ResetNativeViews();
+        }
     }
 
     /// <summary>

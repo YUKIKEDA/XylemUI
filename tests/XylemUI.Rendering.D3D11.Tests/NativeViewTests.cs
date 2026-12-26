@@ -1,0 +1,584 @@
+using TerraFX.Interop.DirectX;
+using TerraFX.Interop.Windows;
+using XylemUI.Platform.Windows;
+using XylemUI.Text;
+using static TerraFX.Interop.DirectX.D3D_DRIVER_TYPE;
+using static TerraFX.Interop.Windows.Windows;
+
+namespace XylemUI.Rendering.D3D11.Tests;
+
+// Row NV1's first implementation PR (design §5.0.6, "行 NV1 の作り"): a window moves to DirectComposition with the first frame that
+// has a native view and shows the view over its picture; the move changes no pixel of the picture; the view follows its box, stays
+// through a resize and a lost device, and is told what happens to it. The view is a layer of one color, on a device of its own as a
+// web view's is. What a window shows is read with PrintWindow, as in MicaWindowTests.
+[Collection(UiThreadGroup.Name)]
+[Trait("Category", "Gpu")]
+public sealed unsafe class NativeViewTests(UiThreadFixture ui)
+{
+    private const uint Red = 0x0000FF;
+    private const uint Green = 0x00FF00;
+    private const uint Blue = 0xFF0000;
+    private static readonly Color Clear = Color.FromRgb(0x0000FF);
+    private static readonly Color Picture = Color.FromRgb(0x00FF00);
+    private static readonly byte[] FontBytes = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fonts", "XylemUITestSans.ttf"));
+
+    /// <summary>
+    /// A native view shows over the window's picture inside its box, follows the box, and goes when a frame does not draw it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An opaque window of 200 by 100 pixels that shows a green frame, and a red native view.
+    ///
+    /// Steps:
+    /// - Draw the green frame with the view at (20, 20, 40, 40); the same with the view at (100, 20, 60, 40); the same without the
+    ///   view. After each, read the window's pixels at (30, 30) and (130, 30).
+    ///
+    /// Expected:
+    /// - Red and green, green and red, green and green. The view was attached once, sized 40 by 40 and 60 by 40, and detached once.
+    ///   The renderer is not the transparent one of a Mica window.
+    /// </remarks>
+    [Fact]
+    public void NativeView_ShowsOverThePictureInItsBox() =>
+        ui.Invoke(() =>
+        {
+            using var shown = new ShownWindow(200, 100);
+            using var view = new ColorView(red: true);
+
+            shown.Render(list => { });
+            bool before = shown.WaitFor((30, 30, Green), (130, 30, Green));
+            shown.Render(list => list.NativeView(view, 20, 20, 40, 40));
+            bool placed = shown.WaitFor((30, 30, Red), (130, 30, Green));
+            shown.Render(list => list.NativeView(view, 100, 20, 60, 40));
+            bool moved = shown.WaitFor((30, 30, Green), (130, 30, Red));
+            shown.Render(list => { });
+            bool removed = shown.WaitFor((30, 30, Green), (130, 30, Green));
+
+            Assert.Equal((true, true, true, true), (before, placed, moved, removed));
+            Assert.Equal(["attached", "40x40", "60x40", "detached"], view.Calls);
+            Assert.False(shown.Renderer.IsComposed);
+        });
+
+    /// <summary>
+    /// Native views lie over each other in the order the frame draws them, also when that order changes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An opaque window that shows a green frame; a red native view and a blue one.
+    ///
+    /// Steps:
+    /// - Draw the red view and then the blue one over it, both at (20, 20, 40, 40); then the blue one first. Read (30, 30) after each.
+    ///
+    /// Expected:
+    /// - Blue, then red. Neither view was attached again.
+    /// </remarks>
+    [Fact]
+    public void NativeViews_LieInTheOrderTheyAreDrawn() =>
+        ui.Invoke(() =>
+        {
+            using var shown = new ShownWindow(200, 100);
+            using var red = new ColorView(red: true);
+            using var blue = new ColorView(red: false);
+
+            shown.Render(list =>
+            {
+                list.NativeView(red, 20, 20, 40, 40);
+                list.NativeView(blue, 20, 20, 40, 40);
+            });
+            bool blueOver = shown.WaitFor((30, 30, Blue));
+            shown.Render(list =>
+            {
+                list.NativeView(blue, 20, 20, 40, 40);
+                list.NativeView(red, 20, 20, 40, 40);
+            });
+            bool redOver = shown.WaitFor((30, 30, Red));
+
+            Assert.Equal((true, true), (blueOver, redOver));
+            Assert.Equal(["attached", "40x40"], red.Calls);
+            Assert.Equal(["attached", "40x40"], blue.Calls);
+        });
+
+    /// <summary>
+    /// The move to DirectComposition changes no pixel of the window's picture, the subpixels of ClearType text included.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An opaque window that shows a green frame with a line of ClearType text.
+    ///
+    /// Steps:
+    /// - Read all the pixels the window shows. Draw the same frame with a native view in the bottom right corner, wait until it shows,
+    ///   and read them again.
+    ///
+    /// Expected:
+    /// - Outside the view's box the pixels are equal, and some of them have a red that differs from their blue, which text drawn in
+    ///   gray on this background has not.
+    /// </remarks>
+    [Fact]
+    public void MovingToDirectComposition_ChangesNoPixelOfThePicture() =>
+        ui.Invoke(() =>
+        {
+            using var shown = new ShownWindow(200, 100);
+            using var view = new ColorView(red: true);
+            using var font = new Font(FontBytes);
+            using var shaper = new TextShaper();
+            using var rasterizer = new DirectWriteGlyphRasterizer();
+            shown.Atlas = new GlyphAtlas(rasterizer);
+            shown.Render(Text);
+            Assert.True(shown.WaitFor((190, 90, Green)));
+            uint[] before = shown.ReadShown();
+            shown.Render(list =>
+            {
+                Text(list);
+                list.NativeView(view, 180, 80, 20, 20);
+            });
+            Assert.True(shown.WaitFor((190, 90, Red)));
+            uint[] after = shown.ReadShown();
+
+            int colored = 0;
+            for (int y = 0; y < 100; y++)
+            {
+                for (int x = 0; x < 200; x++)
+                {
+                    if (x < 180 || y < 80)
+                    {
+                        uint pixel = before[(y * 200) + x];
+                        colored += (pixel & 0xFF) != (pixel >> 16) ? 1 : 0;
+                        Assert.True(pixel == after[(y * 200) + x], $"({x}, {y}) was {pixel:X6} and is {after[(y * 200) + x]:X6}.");
+                    }
+                }
+            }
+
+            Assert.True(colored > 20, $"{colored} pixels have the subpixels of ClearType.");
+
+            void Text(DisplayList list) =>
+                _ = list.DrawText(
+                    shaper.Shape(font, "HWMil", TextLanguage.FromTag("en")),
+                    font,
+                    32,
+                    shown.Atlas!,
+                    10,
+                    50,
+                    Color.FromRgb(0),
+                    GlyphCoverage.Rgb
+                );
+        });
+
+    /// <summary>
+    /// A window that moved shows its frames at a new size, and the color behind its tree where the last frame does not reach.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An opaque window of 200 by 100 pixels with a green frame, a clear color of blue, and a native view.
+    ///
+    /// Steps:
+    /// - Make the window 300 by 160 and read (30, 80) and (250, 130) before any frame. Resize the renderer, draw the green frame at the
+    ///   new size with the view at (200, 100, 40, 40), and read (220, 120) and (280, 150).
+    ///
+    /// Expected:
+    /// - Green and blue; then red and green.
+    /// </remarks>
+    [Fact]
+    public void ResizedWindow_ShowsTheClearColorAndThenTheNewFrame() =>
+        ui.Invoke(() =>
+        {
+            using var shown = new ShownWindow(200, 100);
+            using var view = new ColorView(red: true);
+            shown.Render(list => list.NativeView(view, 20, 20, 40, 40));
+            Assert.True(shown.WaitFor((30, 30, Red), (30, 80, Green)));
+
+            shown.SetSize(300, 160);
+            bool waiting = shown.WaitFor((30, 80, Green), (250, 130, Blue));
+            shown.Renderer.Resize(300, 160);
+            shown.Render(list => list.NativeView(view, 200, 100, 40, 40));
+            bool drawn = shown.WaitFor((220, 120, Red), (280, 150, Green));
+
+            Assert.Equal((true, true), (waiting, drawn));
+        });
+
+    /// <summary>
+    /// A native view stays in its layer when the window's Direct3D device is lost, and shows with the renderer made again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A shared WARP device with a renderer of an opaque window that moved for a native view.
+    ///
+    /// Steps:
+    /// - Lose the device, wait until it is made again, and draw the frame again. Then draw it with the view in another place.
+    ///
+    /// Expected:
+    /// - The renderer is on a new device; the window shows the frame and the view, also in the new place; the view was attached once and
+    ///   not detached.
+    /// </remarks>
+    [Fact]
+    public void LostDevice_KeepsTheNativeView() =>
+        ui.Invoke(() =>
+        {
+            var time = new TestTime();
+            using var device = new D3D11SharedDevice(useWarp: true, time);
+            using var shown = new ShownWindow(200, 100, device);
+            using var view = new ColorView(red: true);
+            shown.Render(list => list.NativeView(view, 20, 20, 40, 40));
+            Assert.True(shown.WaitFor((30, 30, Red), (130, 30, Green)));
+
+            DeviceLossFaults.RingLossEvent(device);
+            device.LossEventSignaled();
+            Assert.True(shown.Renderer.IsLost);
+            time.Advance(D3D11SharedDevice.FirstWait);
+            Assert.False(shown.Renderer.IsLost);
+            shown.Render(list => list.NativeView(view, 20, 20, 40, 40));
+            bool again = shown.WaitFor((30, 30, Red), (130, 30, Green));
+            shown.Render(list => list.NativeView(view, 120, 20, 40, 40));
+            bool moved = shown.WaitFor((30, 30, Green), (130, 30, Red));
+
+            Assert.Equal((true, true), (again, moved));
+            Assert.Equal(["attached", "40x40"], view.Calls);
+            Assert.False(shown.Renderer.IsComposed);
+        });
+
+    /// <summary>
+    /// A Mica window, which DirectComposition shows from the start, takes a native view without another swap chain.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Windows 11 build 22621 or later; a Mica window that shows a green frame.
+    ///
+    /// Steps:
+    /// - Read the frame's waitable object. Draw the frame with a red native view at (20, 20, 40, 40).
+    ///
+    /// Expected:
+    /// - The window shows the view over its picture; the renderer is composed as before, with the same waitable object.
+    /// </remarks>
+    [Fact]
+    public void MicaWindow_TakesANativeViewWithoutMoving()
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
+        {
+            Assert.Skip("Windows draws the system backdrop from build 22621 on.");
+        }
+
+        ui.Invoke(() =>
+        {
+            using var shown = new ShownWindow(200, 100, mica: true);
+            using var view = new ColorView(red: true);
+            shown.Render(list => { });
+            Assert.True(shown.WaitFor((30, 30, Green)));
+            nint clock = shown.Renderer.FrameLatencyWaitableObject;
+
+            shown.Render(list => list.NativeView(view, 20, 20, 40, 40));
+            bool placed = shown.WaitFor((30, 30, Red), (130, 30, Green));
+
+            Assert.True(placed);
+            Assert.True(shown.Renderer.IsComposed);
+            Assert.Equal(clock, shown.Renderer.FrameLatencyWaitableObject);
+        });
+    }
+
+    /// <summary>
+    /// A window that cannot move goes on as before: it shows its picture, and the native view is told once.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An opaque window whose renderer refuses a composition swap chain.
+    ///
+    /// Steps:
+    /// - Draw a green frame with a native view, two times.
+    ///
+    /// Expected:
+    /// - The window shows the frame where the view would be; the view was refused once and nothing else.
+    /// </remarks>
+    [Fact]
+    public void WindowThatCannotMove_ShowsItsPicture() =>
+        ui.Invoke(() =>
+        {
+            D3D11Renderer.RefuseComposition = true;
+            try
+            {
+                using var shown = new ShownWindow(200, 100);
+                using var view = new ColorView(red: true);
+
+                shown.Render(list => list.NativeView(view, 20, 20, 40, 40));
+                shown.Render(list => list.NativeView(view, 20, 20, 40, 40));
+                bool picture = shown.WaitFor((30, 30, Green));
+
+                Assert.True(picture);
+                Assert.Equal(["refused"], view.Calls);
+            }
+            finally
+            {
+                D3D11Renderer.RefuseComposition = false;
+            }
+        });
+
+    /// <summary>
+    /// The host's frames wait on the new swap chain after the move, and closing the window detaches the view.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Win32 platform app on WARP with an opaque window.
+    ///
+    /// Steps:
+    /// - Read the waitable object of the window's renderer. Draw and present a frame with a native view. Read it again, and the handle
+    ///   the window's frame scheduler waits on. Dispose the app.
+    ///
+    /// Expected:
+    /// - The object is another one, and the scheduler waits on it. The view is detached.
+    /// </remarks>
+    [Fact]
+    public void PlatformWindow_WaitsOnTheNewSwapChain() =>
+        ui.Invoke(() =>
+        {
+            using var view = new ColorView(red: true);
+            using (var app = new Win32PlatformApp { UseWarp = true })
+            {
+                using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+                var spec = new WindowSpec
+                {
+                    Title = "Moves",
+                    Width = 200,
+                    Height = 100,
+                };
+                var window = (Win32PlatformWindow)app.OpenWindow(core, spec);
+                nint before = window.Renderer.FrameLatencyWaitableObject;
+                var list = new DisplayList();
+                list.NativeView(view, 20, 20, 40, 40);
+                window.Renderer.Render(list, Clear);
+
+                nint after = window.Renderer.FrameLatencyWaitableObject;
+                Assert.NotEqual(before, after);
+                Assert.Equal(after, (nint)window.Window.Frames!.WaitHandle);
+            }
+
+            Assert.Equal(["attached", "40x40", "detached"], view.Calls);
+        });
+
+    /// <summary>
+    /// Frames that draw the same native view in the same place allocate nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden opaque window that moved for a native view, and a list that draws the view.
+    ///
+    /// Steps:
+    /// - Render the list 10 times, then 20 times more while the thread's allocations are counted.
+    ///
+    /// Expected:
+    /// - No byte is allocated in the 20 frames.
+    /// </remarks>
+    [Fact]
+    public void FramesWithANativeView_AllocateNothing() =>
+        ui.Invoke(() =>
+        {
+            using var window = new Win32Window("allocations", 200, 100);
+            using var renderer = D3D11Renderer.Create(window.Handle, 200, 100, useWarp: true);
+            using var view = new ColorView(red: true);
+            var list = new DisplayList();
+            list.NativeView(view, 20, 20, 40, 40);
+            for (int i = 0; i < 10; i++)
+            {
+                renderer.Render(list, Clear);
+            }
+
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 20; i++)
+            {
+                renderer.Render(list, Clear);
+            }
+
+            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - start);
+        });
+
+    /// <summary>
+    /// A renderer without a window refuses a native view, once, and draws the rest.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen renderer on WARP.
+    ///
+    /// Steps:
+    /// - Draw a green rectangle and a native view over it, two times. Read the pixel under the view.
+    ///
+    /// Expected:
+    /// - Green, and the view was refused once.
+    /// </remarks>
+    [Fact]
+    public void OffscreenRenderer_RefusesANativeView() =>
+        ui.Invoke(() =>
+        {
+            using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(64, 32);
+            using var view = new ColorView(red: true);
+            var list = new DisplayList();
+            list.FillRect(0, 0, 64, 32, Picture);
+            list.NativeView(view, 8, 8, 16, 16);
+
+            renderer.Render(list, Clear);
+            renderer.Render(list, Clear);
+
+            Assert.Equal(Picture, renderer.ReadPixel(12, 12));
+            Assert.Equal(["refused"], view.Calls);
+        });
+
+    // A window shown without activation, at an exact client size, whose every frame is filled green.
+    private sealed class ShownWindow : IDisposable
+    {
+        private readonly Win32Window _window;
+        private readonly DisplayList _list = new();
+        private int _width;
+        private int _height;
+
+        public ShownWindow(int width, int height, D3D11SharedDevice? device = null, bool mica = false)
+        {
+            _window = new Win32Window("native view", width, height, TitleBarKind.System, mica);
+            BOOL off = BOOL.TRUE;
+            _ = DwmSetWindowAttribute(_window.Hwnd, (uint)DWMWINDOWATTRIBUTE.DWMWA_TRANSITIONS_FORCEDISABLED, &off, (uint)sizeof(BOOL));
+            SetSize(width, height);
+            _ = ShowWindow(_window.Hwnd, SW.SW_SHOWNOACTIVATE);
+            Renderer = device?.CreateRenderer(_window.Handle, width, height, composed: mica)
+                ?? D3D11Renderer.Create(_window.Handle, width, height, useWarp: true, composed: mica);
+            Renderer.TextRendering = _window.TextRendering;
+        }
+
+        public D3D11Renderer Renderer { get; }
+
+        public GlyphAtlas? Atlas { get; set; }
+
+        public void Render(Action<DisplayList> draw)
+        {
+            _list.Reset();
+            _list.FillRect(0, 0, _width, _height, Picture);
+            draw(_list);
+            if (Atlas is not null)
+            {
+                _list.ResolveGlyphs(Atlas);
+            }
+
+            Renderer.Render(_list, Clear, Atlas);
+        }
+
+        // The client area gets the size whatever the window's frame takes.
+        public void SetSize(int width, int height)
+        {
+            RECT outer;
+            RECT client;
+            _ = GetWindowRect(_window.Hwnd, &outer);
+            _ = GetClientRect(_window.Hwnd, &client);
+            int wide = outer.right - outer.left - client.right + width;
+            int high = outer.bottom - outer.top - client.bottom + height;
+            _ = SetWindowPos(_window.Hwnd, HWND.NULL, 0, 0, wide, high, SWP.SWP_NOMOVE | SWP.SWP_NOZORDER | SWP.SWP_NOACTIVATE);
+            Assert.Equal((width, height), _window.ClientSize);
+            (_width, _height) = (width, height);
+        }
+
+        // Whether the window comes to show these colors (0x00BBGGRR) within 60 compositions.
+        public bool WaitFor(params ReadOnlySpan<(int X, int Y, uint Color)> expected)
+        {
+            for (int i = 0; i < 60; i++)
+            {
+                _ = DwmFlush();
+                uint[] pixels = ReadShown();
+                bool all = true;
+                foreach ((int x, int y, uint color) in expected)
+                {
+                    all &= pixels[(y * _width) + x] == color;
+                }
+
+                if (all)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public uint[] ReadShown()
+        {
+            HWND hwnd = _window.Hwnd;
+            HDC windowDc = GetDC(hwnd);
+            HDC memory = CreateCompatibleDC(windowDc);
+            HBITMAP bitmap = CreateCompatibleBitmap(windowDc, _width, _height);
+            HGDIOBJ previous = SelectObject(memory, bitmap);
+            try
+            {
+                _ = PrintWindow(hwnd, memory, PW_CLIENTONLY | PW_RENDERFULLCONTENT);
+                uint[] pixels = new uint[_width * _height];
+                for (int i = 0; i < pixels.Length; i++)
+                {
+                    pixels[i] = (uint)GetPixel(memory, i % _width, i / _width);
+                }
+
+                return pixels;
+            }
+            finally
+            {
+                _ = SelectObject(memory, previous);
+                _ = DeleteObject(bitmap);
+                _ = DeleteDC(memory);
+                _ = ReleaseDC(hwnd, windowDc);
+            }
+        }
+
+        public void Dispose()
+        {
+            Renderer.Dispose();
+            _window.Dispose();
+        }
+    }
+
+    // A native view of one color, which writes down what it is told. Its swap chain is on a device of its own.
+    private sealed class ColorView(bool red) : INativeView, IDisposable
+    {
+        private readonly D3D11DeviceResources _device = D3D11DeviceResources.CreateOn(D3D_DRIVER_TYPE_WARP, featureLevel10: false);
+        private IDCompositionVisual* _layer;
+        private IDXGISwapChain2* _content;
+
+        public List<string> Calls { get; } = [];
+
+        public void Attached(nint layer)
+        {
+            Calls.Add("attached");
+            _layer = (IDCompositionVisual*)layer;
+        }
+
+        public void Resized(int width, int height)
+        {
+            Calls.Add($"{width}x{height}");
+            ReleaseContent();
+            _content = WindowComposition.TryCreateSwapChain(_device.Device, width, height, DXGI_ALPHA_MODE.DXGI_ALPHA_MODE_IGNORE, 0);
+            Assert.True(_content is not null, "The view's swap chain could not be made.");
+            ID3D11Texture2D* buffer;
+            ID3D11RenderTargetView* target;
+            Check(_content->GetBuffer(0, __uuidof<ID3D11Texture2D>(), (void**)&buffer));
+            Check(_device.Device->CreateRenderTargetView((ID3D11Resource*)buffer, null, &target));
+            float* color = stackalloc float[] { red ? 1 : 0, 0, red ? 0 : 1, 1 };
+            _device.Context->ClearRenderTargetView(target, color);
+            _ = target->Release();
+            _ = buffer->Release();
+            Check(_content->Present(0, 0));
+            Check(_layer->SetContent((IUnknown*)_content));
+        }
+
+        public void Detached()
+        {
+            Calls.Add("detached");
+            _layer = null;
+        }
+
+        public void Refused() => Calls.Add("refused");
+
+        public void Dispose()
+        {
+            ReleaseContent();
+            _device.Dispose();
+        }
+
+        private static void Check(HRESULT result) => Assert.True(result >= 0, $"0x{(int)result:X8}");
+
+        private void ReleaseContent()
+        {
+            if (_content is not null)
+            {
+                _ = _content->Release();
+                _content = null;
+            }
+        }
+    }
+}
