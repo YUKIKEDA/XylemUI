@@ -334,10 +334,10 @@ public sealed class ToolWindowTests
     /// - An app whose button "Save" has the focus, with the window open.
     ///
     /// Steps:
-    /// - Press Tab seven times; read the role and the name of each part it goes to, and the first four texts under the values.
+    /// - Press Tab nine times; read the role and the name of each part it goes to, and the first four texts under the values.
     ///
     /// Expected:
-    /// - The search field, the toggle, the button's row, the link to the button's line in this file, the values, the bar between the
+    /// - The search field, the three toggles, the button's row, the link to the button's line in this file, the values, the bar between the
     ///   halves, which has the values' name as the part it sizes, and the search field again.
     /// - The values' texts are each value's name and then its text, in their order: the part's number, then its parent's.
     /// </remarks>
@@ -354,7 +354,7 @@ public sealed class ToolWindowTests
         tree.Accessibility.Start();
         var stops = new List<string>();
         var texts = new List<string>();
-        for (int i = 0; i < 7; i++)
+        for (int i = 0; i < 9; i++)
         {
             _ = app.Window.Keyboard.Press(Key.Tab);
             _ = app.App.PumpAndSettle();
@@ -367,9 +367,18 @@ public sealed class ToolWindowTests
             }
         }
 
-        Assert.Equal(["SearchBox \"Search\"", "Button \"Show library parts\"", "TreeItem \"Button \"Save\"\""], stops.Take(3));
-        Assert.StartsWith("Hyperlink \"ToolWindowTests.cs:", stops[3], StringComparison.Ordinal);
-        Assert.Equal(["Group \"Values\"", "Separator \"Values\"", "SearchBox \"Search\""], stops.Skip(4));
+        Assert.Equal(
+            [
+                "SearchBox \"Search\"",
+                "Button \"Select in app\"",
+                "Button \"Keep popups open\"",
+                "Button \"Show library parts\"",
+                "TreeItem \"Button \"Save\"\"",
+            ],
+            stops.Take(5)
+        );
+        Assert.StartsWith("Hyperlink \"ToolWindowTests.cs:", stops[5], StringComparison.Ordinal);
+        Assert.Equal(["Group \"Values\"", "Separator \"Values\"", "SearchBox \"Search\""], stops.Skip(6));
         Assert.Equal(["id", "1.1", "parent", "2.1"], texts);
     }
 

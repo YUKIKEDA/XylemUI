@@ -294,7 +294,7 @@ public sealed class ToolPickTests
     /// - Select it by a search, or point at it while picking; draw the app's window.
     ///
     /// Expected:
-    /// - The golden picture.
+    /// - The golden picture. The tests' font has no "×", which stays blank.
     /// </remarks>
     /// <param name="name">The picture's name.</param>
     /// <param name="degrees">The turn.</param>
@@ -374,6 +374,7 @@ public sealed class ToolPickTests
         app.App.Pointer.Click((int)box.X + 4, (int)(box.Y + (box.Height / 2)));
         _ = app.App.PumpAndSettle();
         Assert.Equal("Button \"Save\" #save", PartValues.LabelOf(app.Screen.Selected!));
+        Assert.Equal("Button \"Save\" #save 800×32", PartPicker.LabelOf(app.Screen.Selected!, box));
 
         StartPicking(app);
         app.App.Pointer.Click((int)(box.X + (box.Width / 2)), (int)(box.Y + (box.Height / 2)));
@@ -497,7 +498,7 @@ public sealed class ToolPickTests
         Matrix3x2 before = frames.DrawnMatrixOf(row);
         Assert.True(frames.IsDrawn(row));
 
-        app.App.Pointer.Wheel(new Vector2(0, -1));
+        app.App.Pointer.Wheel(new Vector2(0, 30));
         _ = app.App.PumpAndSettle();
         Matrix3x2 after = frames.DrawnMatrixOf(row);
 
@@ -534,18 +535,23 @@ public sealed class ToolPickTests
 
         MoveTo(app.App, app.App.Find("anchor"));
         app.App.Pump(TimeSpan.FromSeconds(1));
+        _ = app.App.PumpAndSettle();
         Assert.Single(app.App.Popups);
         app.App.Pointer.Move(250, 250);
         app.App.Pump(TimeSpan.FromSeconds(1));
+        _ = app.App.PumpAndSettle();
         app.App.Pointer.Click(250, 250);
         app.App.Pump(TimeSpan.FromSeconds(1));
+        _ = app.App.PumpAndSettle();
         Assert.Single(app.App.Popups);
 
         app.Window.Pointer.Click(app.Window.Find("keep"));
         MoveTo(app.App, app.App.Find("anchor"));
         app.App.Pump(TimeSpan.FromSeconds(1));
+        _ = app.App.PumpAndSettle();
         app.App.Pointer.Move(250, 250);
         app.App.Pump(TimeSpan.FromSeconds(1));
+        _ = app.App.PumpAndSettle();
         Assert.Empty(app.App.Popups);
     }
 

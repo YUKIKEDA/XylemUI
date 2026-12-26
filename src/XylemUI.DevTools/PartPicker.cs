@@ -128,9 +128,14 @@ internal sealed class PartPicker(
         _on.Clear();
     }
 
-    // The text beside the frame of the part under the pointer.
-    private static string LabelOf(PartRow row, Rect box) =>
-        string.Create(CultureInfo.InvariantCulture, $"{PartValues.LabelOf(row)}  {box.Width:0.#}×{box.Height:0.#}");
+    /// <summary>
+    /// Returns the text beside the frame of the part under the pointer.
+    /// </summary>
+    /// <param name="row">The part.</param>
+    /// <param name="box">Its box, in logical pixels.</param>
+    /// <returns>Its name and its size.</returns>
+    internal static string LabelOf(PartRow row, Rect box) =>
+        string.Create(CultureInfo.InvariantCulture, $"{PartValues.LabelOf(row)} {box.Width:0.#}×{box.Height:0.#}");
 
     private void Follow()
     {
