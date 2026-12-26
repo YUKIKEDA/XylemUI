@@ -6069,8 +6069,12 @@ public sealed class TextBuffer
     public string GetText(int start, int length);
     public void Replace(int start, int length, ReadOnlySpan<char> text);   // UI スレッドだけ
     public TextBufferSnapshot Snapshot();                          // 変わらない写し。木を共有するので O(1)。どのスレッドからも読める
-    public event Action<TextBufferChange>? Changed;                // (Start, OldLength, NewLength)
+    public event Action<TextBufferChange>? Changed;                // 変えた後に呼ぶ。受け手の中では Replace できない
 }
+
+public sealed class TextBufferSnapshot { }                         // Length、LineCount、LineStart、LineAt、CopyTo、GetText は TextBuffer と同じ
+
+public readonly record struct TextBufferChange(int Start, int OldLength, int NewLength) { public int OldEnd { get; } public int NewEnd { get; } }
 
 // XylemUI.Primitives（行 DV3）
 public abstract class LineTokenizer
@@ -6102,6 +6106,18 @@ public sealed record CodeFieldOptions
     public Func<FindBarLook, Element>? FindBar { get; init; }      // null は検索の欄を出さない。テーマが渡す
 }
 
+// 検索の欄の見た目が読む物と、押した時に呼ぶ物
+public sealed record FindBarLook(
+    Signal<string> Query,
+    Signal<bool> MatchCase,
+    Signal<bool> WholeWord,
+    IReadOnlySignal<int> Current,                                  // 今の所の番号。1 から。無ければ 0
+    IReadOnlySignal<int> Count,                                    // 見つけた所の数
+    Action Next,
+    Action Previous,
+    Action Close
+);
+
 // XylemUI.Primitives（行 DV4）
 public sealed class Document
 {
@@ -6127,6 +6143,15 @@ public readonly record struct DocumentPosition(BlockId Block, int Offset);   // 
 
 public static Element DocumentView(Document document, DocumentViewOptions? options = null);
 
+public sealed record DocumentViewOptions
+{
+    public Func<string, LineTokenizer?>? TokenizerFor { get; init; }   // コードブロックの言語の名前から。null は色なし
+    public Func<TokenKind, SpanStyle>? TokenStyle { get; init; }       // CodeFieldOptions と同じ
+    public Action<string>? LinkClicked { get; init; }                  // null は http・https・mailto だけを開く
+    public Func<string, ImageSource?>? ImageFor { get; init; }         // 番地から。null は代わりの文字
+    public Func<FindBarLook, Element>? FindBar { get; init; }          // CodeFieldOptions と同じ
+}
+
 // XylemUI.Markdown（行 DV5）
 public sealed class MarkdownDocument
 {
@@ -6140,9 +6165,22 @@ public sealed class MarkdownDocument
 
 **大きな文字の入れ物（rope は Issue #931 の決定）:**
 
-- 塊は変わらない配列で、編集は通り道の節と触った塊だけを作り直す。写し（`Snapshot`）は根を持つだけなので、色分けと検索を背景のスレッドで読める。zed の `Chunk` は 128 バイトの塊である（`rope/src/chunk.rs` 9〜14 行目の `u128` のビットの数）。XylemUI の塊の大きさは UTF-16 で 256・512・1,024 を比べ、行 DV2 で測って決める
+- 塊は変わらない配列で、編集は通り道の節と触った塊だけを作り直す。写し（`Snapshot`）は根を持つだけなので、色分けと検索を背景のスレッドで読める。zed の `Chunk` は 128 バイトの塊である（`rope/src/chunk.rs` 9〜14 行目の `u128` のビットの数）。XylemUI の塊は、UTF-16 で最大 512 である（下の表）
 - 改行は LF・CR・CRLF を 1 つの行の終わりとして数え、文字は変えずに持つ。塊の境は、サロゲートの組と CRLF を分けない
-- 測ること（Issue #931 の残り）: 1 千・10 万・100 万・1 千万文字で、`string` と rope の 1 打からフレームまでの時間（編集、行の索引、整形、layout、描画に分ける）と、1 MB あたりのメモリ。行 DV2 の PR で測る
+- **塊の大きさは 512（行 DV2 の計測）:** 1 打からフレームまでの時間は、どの大きさでも約 0.1 ms で、差は計測の幅の中にある。そこで、メモリと読み取りの時間で選んだ。256 はメモリが多く、1,024 は位置から行を引くのが遅い。512 は、どちらも両者の間に収まる。NativeAOT、窓なし、PC 1 台で、5 回ずつ走らせた中央値
+
+  | 1 千万文字（UTF-16 で 20 MB） | `string` と行の表 | 256 | **512** | 1,024 |
+  | --- | --- | --- | --- | --- |
+  | 1 打からフレームまで | 2,592 µs | 103 µs | **102 µs** | 103 µs |
+  | そのうち、文字の編集 | 2,453 µs | 4.4 µs | **4.3 µs** | 4.6 µs |
+  | 1 打の割り当て | 20 MB | 7.2 KB | **7.1 KB** | 7.7 KB |
+  | 1 MB あたりのメモリ（行の索引を含む） | 1.05 MB | 1.17 MB | **1.08 MB** | 1.04 MB |
+  | 同じく、10 万回足して 10 万回消した後 | 測っていない | 1.30 MB | **1.16 MB** | 1.08 MB |
+  | 行の始まりを引く | 2.2 ns | 222 ns | **249 ns** | 290 ns |
+  | 位置から行を引く | 112 ns | 304 ns | **375 ns** | 528 ns |
+  | 1 行を写す | 31 ns | 183 ns | **158 ns** | 127 ns |
+
+  1 打からフレームまでの時間は、rope（512）なら 10 万文字で 97 µs、100 万文字で 103 µs、1 千万文字で 102 µs である。`string` は 135 µs、360 µs、2,592 µs と、長さとともに伸びる。1 千文字では、どちらも 66〜67 µs である
 
 **コードの欄:**
 

@@ -63,6 +63,9 @@
 //                              resizes, the draw stage, and a change of the alignment (row T18, TextAlignCost.cs)
 //   text-trim [none|end|end2|start|middle]  no window: resize-text's tree with the root column's trimming: the first layout, the
 //                              resizes, the draw stage, and a row moved with trimmed states on the rows (row T17, TextTrimCost.cs)
+//   text-buffer N [string|rope [chunk]]  no window: a character typed into a text of N characters held by a string or by a
+//                              TextBuffer, with the 40 lines around it: each stage to the frame's end, the bytes the text keeps,
+//                              and its reads (row DV2, TextBufferCost.cs)
 //   text-style [passes]        no window: a size, then a weight, set on the root column of resize-text's 10,000 text leaves,
 //                              against the same value set on each leaf: the setters' time, the layout pass after them, the
 //                              leaves marked and resolved, and the setters' bytes (row TS1, TextStyleCost.cs)
@@ -514,6 +517,11 @@ return SceneErrors.Finish(
         "rollingpicker" => RollingPickerCost.Run(a11yTree: args.Contains("--a11y-tree")),
         "button-make" => ButtonMakeCost.Run(),
         "text-edit" => TextEditCost.Run(),
+        "text-buffer" => TextBufferCost.Run(
+            int.Parse(args[1], CultureInfo.InvariantCulture),
+            rope: args.Length < 3 || args[2] == "rope",
+            args.Length > 3 ? int.Parse(args[3], CultureInfo.InvariantCulture) : XylemUI.Text.TextBuffer.DefaultChunk
+        ),
         "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
         "actions" => ActionCost.Run(),
         "keymap" => args.Contains("--first-pieces") ? KeymapCost.FirstPieces() : KeymapCost.Run(countFaults: !args.Contains("--no-faults")),
