@@ -66,6 +66,7 @@ internal sealed class WindowCore : IDisposable
         _supportedLocales = supportedLocales;
         _resolveLocale = resolveLocale;
         _launcher = launcher;
+        Announcer = new WindowAnnouncer(this);
         Tree = new UiTree(text) { Clipboard = clipboard };
         RootNode = Tree.CreateNode(new LayoutStyle());
         Tree.WindowRoot = RootNode;
@@ -81,6 +82,11 @@ internal sealed class WindowCore : IDisposable
     /// opens, and for a window that belongs to no app.
     /// </summary>
     public WindowHandle? Handle { get; set; }
+
+    /// <summary>
+    /// Gets the announcer the root provides under <see cref="XylemUI.Announcer.Current"/>, which the handle calls too.
+    /// </summary>
+    public IAnnouncer Announcer { get; }
 
     /// <summary>
     /// Gets a value indicating whether the OS window closed (<see cref="WindowClosed"/>), which it can also do while it opens.
@@ -275,7 +281,8 @@ internal sealed class WindowCore : IDisposable
 
         // The window's own dialogs: a part that reads the key opens them over this window (design §6.0.3, "持ち主").
         FileDialogQueue? fileDialogs = _fileDialogs;
-        _body = fileDialogs is null ? launched : () => FileDialogs.Current.Provide(fileDialogs, launched);
+        Func<Element> dialogs = fileDialogs is null ? launched : () => FileDialogs.Current.Provide(fileDialogs, launched);
+        _body = () => XylemUI.Announcer.Current.Provide(Announcer, dialogs);
         _scopeName = scopeName;
 
         // Under the app's root wherever the window was opened from: under a button's handler, the window would go when the part that

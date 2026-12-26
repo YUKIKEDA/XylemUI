@@ -123,6 +123,9 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// <inheritdoc cref="HeadlessWindow.Ime"/>
     public HeadlessIme Ime => _main.Ime;
 
+    /// <inheritdoc cref="HeadlessWindow.Announcements"/>
+    public IReadOnlyList<HeadlessAnnouncement> Announcements => _main.Announcements;
+
     /// <inheritdoc cref="HeadlessWindow.Popups"/>
     [UiThreadOnly]
     public IReadOnlyList<Element> Popups => _main.Popups;

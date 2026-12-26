@@ -33,6 +33,7 @@ internal sealed class HeadlessPlatformWindow(
     bool active
 ) : IPlatformWindow
 {
+    private readonly List<HeadlessAnnouncement> _announcements = [];
     private ScreenPoint _position = options.Position ?? new ScreenPoint((int)screen.X, (int)screen.Y);
 
     // The size the window has or returns to, in logical pixels, and the state it returns to from the minimized one.
@@ -91,6 +92,11 @@ internal sealed class HeadlessPlatformWindow(
     /// <see cref="SetMaximized"/> changes it: the window core's <see cref="WindowCore.SetMaximized"/>, set by the app.
     /// </summary>
     public Action<bool>? MaximizedChanged { get; set; }
+
+    /// <summary>
+    /// Gets the messages given to <see cref="Announce"/>, in order.
+    /// </summary>
+    public IReadOnlyList<HeadlessAnnouncement> Announcements => _announcements;
 
     /// <summary>
     /// Gets the number of times <see cref="Minimize"/> was called.
@@ -237,6 +243,9 @@ internal sealed class HeadlessPlatformWindow(
         ChangeByUser(WindowState.Minimized);
         window.ActivateNext();
     }
+
+    /// <inheritdoc/>
+    public void Announce(string message, AnnouncePriority priority) => _announcements.Add(new HeadlessAnnouncement(message, priority));
 
     /// <inheritdoc/>
     public void SetState(WindowState state)

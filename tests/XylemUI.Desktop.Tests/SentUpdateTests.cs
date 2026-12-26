@@ -27,7 +27,7 @@ public sealed partial class SentUpdateTests
     ///   fields away and bring them back; after each, make the native update of the changes, and again of the whole tree.
     ///
     /// Expected:
-    /// - The consumer takes every update; the whole tree has 4 GenericContainer nodes (each field's runs, the window's content) and 4
+    /// - The consumer takes every update; the whole tree has 5 GenericContainer nodes (each field's runs, the window's content, the messages) and 4
     ///   TextRun nodes at first, the second field holding two lines.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -72,9 +72,92 @@ public sealed partial class SentUpdateTests
             sent.TakeWhole();
         }
 
-        // The container of each field's runs, and the node that holds the window's own content.
-        Assert.Equal(3 + 1, whole.Split("role: GenericContainer").Length - 1);
+        // The container of each field's runs, the node that holds the window's own content, and the one that holds the messages.
+        Assert.Equal(3 + 1 + 1, whole.Split("role: GenericContainer").Length - 1);
         Assert.Equal(4, whole.Split("role: TextRun").Length - 1);
+    }
+
+    /// <summary>
+    /// Each message an app has read out reaches AccessKit in an update of its own, as a new live node under the node that holds the
+    /// messages, polite or assertive by its priority, and leaves the tree after a while (row AX5, design §4.4.1, "命令で読ませる口").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window with a text, whose tree AccessKit has.
+    ///
+    /// Steps:
+    /// - Announce "Saved" twice and "Failed" as important; change the text; wait until the messages have gone.
+    ///
+    /// Expected:
+    /// - Three updates, and the consumer takes each: they name one, two, and three Label nodes, of which the last alone is new, with
+    ///   the words announced; the first two are polite and the third is assertive.
+    /// - The update of the text's change names no message; the last update has the holder alone, with no child.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Announcements_AreSentOneByOne_AndLeaveTheTree()
+    {
+        Signal<string> text = Signal.Create("text");
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Elements.Text(() => text.Get()));
+        _ = app.PumpAndSettle();
+        using var sent = new Sent(app);
+        int before = sent.Updates;
+
+        sent.Announce("Saved", AnnouncePriority.Normal);
+        sent.Announce("Saved", AnnouncePriority.Normal);
+        sent.Announce("Failed", AnnouncePriority.Important);
+        string[] told = [.. sent.All.Skip(before)];
+        text.Set("changed");
+        app.Pump(TimeSpan.FromMilliseconds(100));
+        string changed = sent.Last;
+        app.Pump(Win32Accessibility.MessageStays);
+        string last = sent.Last;
+
+        Assert.Equal(3, told.Length);
+        Assert.Equal([1, 2, 3], told.Select(static update => update.Split("role: Label").Length - 1));
+        Assert.Equal([1, 2, 2], told.Select(static update => update.Split("value: \"Saved\"").Length - 1));
+        Assert.Equal([0, 0, 1], told.Select(static update => update.Split("value: \"Failed\"").Length - 1));
+        Assert.Equal([1, 2, 2], told.Select(static update => update.Split("live: Polite").Length - 1));
+        Assert.Equal([0, 0, 1], told.Select(static update => update.Split("live: Assertive").Length - 1));
+        Assert.Contains("value: \"changed\"", changed, StringComparison.Ordinal);
+        Assert.DoesNotContain("live: ", changed, StringComparison.Ordinal);
+        Assert.Contains("role: GenericContainer", last, StringComparison.Ordinal);
+        Assert.DoesNotContain("role: Label", last, StringComparison.Ordinal);
+        Assert.DoesNotContain("children: ", last, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A message announced while no assistive technology has asked the window for its tree makes no update and allocates nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window whose tree nothing has asked for.
+    ///
+    /// Steps:
+    /// - Announce "Saved" 100 times.
+    ///
+    /// Expected:
+    /// - No update, no accessibility tree, and 0 bytes allocated.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AnAnnouncementNobodyListensTo_DoesNothing()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(static () => Elements.Text("text"));
+        int updates = 0;
+        using var maker = new Win32Accessibility(app.Tree, _ => updates++);
+        maker.Announce("Saved", AnnouncePriority.Normal);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+        {
+            maker.Announce("Saved", AnnouncePriority.Normal);
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0, allocated);
+        Assert.Equal(0, updates);
+        Assert.False(app.Tree.HasAccessibilityTree);
     }
 
     /// <summary>
@@ -182,6 +265,8 @@ public sealed partial class SentUpdateTests
         public int Updates => All.Count;
 
         public void TakeWhole() => Take(_maker.MakeWholeUpdate());
+
+        public void Announce(string message, AnnouncePriority priority) => _maker.Announce(message, priority);
 
         public void Dispose() => _maker.Dispose();
 
