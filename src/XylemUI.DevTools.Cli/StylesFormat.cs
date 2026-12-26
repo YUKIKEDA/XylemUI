@@ -105,7 +105,7 @@ internal static class StylesFormat
     /// <param name="result">The result of the command <c>tree</c> or <c>screenshot</c>.</param>
     /// <returns>The line after the text, or nothing when no value is tried.</returns>
     public static string Count(JsonElement result) =>
-        result.TryGetProperty("tried", out JsonElement tried)
+        result.TryGetProperty("triedValues", out JsonElement tried)
             ? Environment.NewLine + (tried.GetInt32() == 1 ? "1 value is" : tried.GetRawText() + " values are") + " tried; style_changes lists them."
             : string.Empty;
 

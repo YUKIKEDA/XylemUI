@@ -120,7 +120,7 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
     {
         if (count > 0)
         {
-            json.WriteNumber("tried", count);
+            json.WriteNumber("triedValues", count);
         }
     }
 

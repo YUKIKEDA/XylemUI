@@ -349,17 +349,17 @@ public sealed class DevToolsRemadePartsTests : IDisposable
         using var tools = new Tools(app);
         await using (PipeClient first = await tools.ConnectAsync())
         {
-            Assert.False((await TreeAsync(first)).TryGetProperty("tried", out _));
+            Assert.False((await TreeAsync(first)).TryGetProperty("triedValues", out _));
             _ = await tools.SetAsync(first, "a", "Padding", "9");
             _ = await tools.SetAsync(first, "b", "Padding", "9");
         }
 
         await using PipeClient client = await tools.ConnectAsync();
-        Assert.Equal(2, (await TreeAsync(client)).GetProperty("tried").GetInt32());
-        Assert.Equal(2, (await PictureAsync()).GetProperty("tried").GetInt32());
+        Assert.Equal(2, (await TreeAsync(client)).GetProperty("triedValues").GetInt32());
+        Assert.Equal(2, (await PictureAsync()).GetProperty("triedValues").GetInt32());
         _ = await Tools.AskAsync(app, client, """{"id":3,"command":"unset_style"}""");
-        Assert.False((await TreeAsync(client)).TryGetProperty("tried", out _));
-        Assert.False((await PictureAsync()).TryGetProperty("tried", out _));
+        Assert.False((await TreeAsync(client)).TryGetProperty("triedValues", out _));
+        Assert.False((await PictureAsync()).TryGetProperty("triedValues", out _));
 
         async Task<JsonElement> PictureAsync() => (await Tools.AskAsync(app, client, """{"id":4,"command":"screenshot"}""")).GetProperty("result");
     }
