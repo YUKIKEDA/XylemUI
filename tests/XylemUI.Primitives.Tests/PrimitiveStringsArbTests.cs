@@ -221,6 +221,7 @@ public sealed class PrimitiveStringsArbTests
         "transferCountLabel",
         "transferCheckedCountLabel",
         "transferEmptyLabel",
+        "codeFieldLeaveHint",
     ];
 
     /// <summary>
