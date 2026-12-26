@@ -38,6 +38,9 @@ internal sealed partial class WindowFrames
     private readonly IFrameScheduler _scheduler;
     private readonly Action _runFrame;
 
+    // The present of a frame drawn, made once (RequestPresent).
+    private readonly Action _presentDrawn;
+
     // The frames that run now, of every window of the UI thread.
     private static int _running;
     private readonly TimeProvider _time;
@@ -83,6 +86,10 @@ internal sealed partial class WindowFrames
     private float _scale = 1;
     private TextRenderingParameters _textRendering;
     private bool _resizing;
+
+    // Whether a frame is drawn and not presented yet (design §2.11, "描いて出していないフレーム"), and whether the frame's stages run now.
+    private bool _unpresented;
+    private bool _inStages;
 
     // The color the text of the popups' roots starts from: the theme's (WindowSurface.SetForeground), black until it is told.
     private Color _popupText = RootText;
@@ -140,6 +147,7 @@ internal sealed partial class WindowFrames
         _time = time ?? TimeProvider.System;
         tree.Time = _time;
         _runFrame = RunFrame;
+        _presentDrawn = PresentDrawn;
         _building = _list;
         tree.FrameNeeded = RequestFrame;
     }
@@ -331,6 +339,7 @@ internal sealed partial class WindowFrames
         }
 
         _running++;
+        _inStages = true;
         try
         {
             if (_log is not null && DevToolsSupport.IsSupported)
@@ -344,6 +353,7 @@ internal sealed partial class WindowFrames
         }
         finally
         {
+            _inStages = false;
             _running--;
         }
 
@@ -367,7 +377,8 @@ internal sealed partial class WindowFrames
         }
         finally
         {
-            log.End(PresentCount != presents, LayoutPasses);
+            // A frame whose present waits for the GPU drew too.
+            log.End(PresentCount != presents || _unpresented, LayoutPasses);
         }
     }
 
@@ -505,28 +516,82 @@ internal sealed partial class WindowFrames
         }
 
         // A frame the target could not hold (a GPU buffer over its limit) is not presented: the window keeps its last picture, and
-        // its animated images ask for no next frame, which would be dropped too (design §5.0.2, "インスタンスのバッファの上限").
+        // its animated images ask for no next frame, which would be dropped too (design §5.0.2, "インスタンスのバッファの上限"). The
+        // frame is presented at once when the GPU has finished the one presented before; otherwise the scheduler presents it when
+        // the GPU has, handling the window's messages meanwhile (design §2.11, "待つ順"). The scheduler reads the event either way,
+        // and after the present it tells when the GPU finishes this frame (row R2's 2 ms rule).
         if (!_target.DroppedLastDraw)
         {
-            SkipToMark();
-            _target.Present();
-            Mark(FrameStage.Present);
-            _scheduler.FramePresented();
-            PresentCount++;
-
-            // The first frame after a change of the OS's fonts drew every list again, with no font the change retired (design §4.5,
-            // "退いたフォント"). A frame not presented counts for nothing: the next one draws again.
-            if (FontsPending)
+            _unpresented = true;
+            nint gpuDone = _target.LastFrameDoneEvent;
+            if (gpuDone == 0)
             {
-                _tree.Text?.FontChanges.Drew(this);
+                PresentDrawn();
             }
-
-            // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").
-            _tree.CachedImages.FrameEnded();
+            else
+            {
+                _scheduler.RequestPresent(gpuDone, _presentDrawn);
+            }
         }
 
         // The hit regions changed: a pointer that did not move may be over other nodes now (design §7, "Pointer input").
         Input?.Rehit();
+    }
+
+    /// <summary>
+    /// Tells the frames that the frame drawn last will not be presented: the synchronous resize path waited for the GPU as long as
+    /// it may and gave up (design §2.11, "同期のリサイズ"). The next frame, which this asks for, builds and draws every list again.
+    /// </summary>
+    internal void PresentDropped()
+    {
+        _unpresented = false;
+        _tree.MarkRootsToBuild();
+        RequestFrame();
+    }
+
+    // The present of the frame drawn last, at once or when the GPU finished the frame before (the scheduler's RequestPresent). Only
+    // a frame that is shown is counted, so that the frame clock goes to its timer after one that was hidden by other windows
+    // (design §2.11, "Present が返す状態"); a loss went to the recovery inside the target.
+    private void PresentDrawn()
+    {
+        // A frame given up (PresentDropped), or one of a window that closed or lost its target since it was drawn.
+        if (!_unpresented || _closed || _targetLost)
+        {
+            _unpresented = false;
+            return;
+        }
+
+        _unpresented = false;
+
+        // The present's time is a stage of the frame when it runs inside it; one that waited for the GPU runs after the frame's
+        // log ended, and the wait is not a stage (design §12.6).
+        bool logged = _inStages;
+        if (logged)
+        {
+            SkipToMark();
+        }
+
+        PresentResult result = _target.Present();
+        if (logged)
+        {
+            Mark(FrameStage.Present);
+        }
+
+        if (result == PresentResult.Shown)
+        {
+            _scheduler.FramePresented();
+            PresentCount++;
+
+            // The first frame after a change of the OS's fonts drew every list again, with no font the change retired (design §4.5,
+            // "退いたフォント"). A frame not shown counts for nothing: the next one draws again.
+            if (FontsPending)
+            {
+                _tree.Text?.FontChanges.Drew(this);
+            }
+        }
+
+        // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").
+        _tree.CachedImages.FrameEnded();
     }
 
     /// <summary>
