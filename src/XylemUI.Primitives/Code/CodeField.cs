@@ -192,10 +192,8 @@ public static partial class Primitive
                 .ScrollBars(_options.ScrollBars);
             _tree.SetTextInputClient(_field, this);
             _strings = PrimitiveStrings.Use();
-            _tabAnnouncer = BurstAnnouncer.Use(
-                _tree,
-                AnnouncePriority.Normal,
-                strings => _tabMovesFocus ? strings.CodeFieldTabLeaves : strings.CodeFieldTabIndents
+            _tabAnnouncer = BurstAnnouncer.Use(_tree, AnnouncePriority.Normal, strings =>
+                _tabMovesFocus ? strings.CodeFieldTabLeaves : strings.CodeFieldTabIndents
             );
             _ = Effect.Create(() => Describe(_strings.Get()));
             _ = Effect.Create(TakeLooks);

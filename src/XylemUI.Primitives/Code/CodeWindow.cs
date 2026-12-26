@@ -515,5 +515,17 @@ internal sealed class CodeWindow(TextBuffer buffer)
     private readonly record struct Part(int First, int Last)
     {
         public int Count => Last - First + 1;
+
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Part";
+            }
+
+            var text = RecordText.Begin("Part");
+            return RecordText.End(text, PrintMembers(text));
+        }
     }
 }
