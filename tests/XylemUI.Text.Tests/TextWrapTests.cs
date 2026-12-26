@@ -489,6 +489,35 @@ public sealed class TextWrapTests : IDisposable
     }
 
     /// <summary>
+    /// A piece that ends where a kerned pair is broken is as wide as Pass2 lays it out, and the text laid out at its least content
+    /// width keeps the piece whole (Issue #2019).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "nn-TT" shaped at 1,000 px: the opportunity after the hyphen, where the hyphen is kerned against T by -55, so Pass1 counts
+    ///   "nn-" as 1,512 px and Pass2, which shapes the hyphen again at the line's end, as 1,567.
+    ///
+    /// Steps:
+    /// - Read the content widths; wrap at the least and lay out.
+    ///
+    /// Expected:
+    /// - The least is 1,567 px ("nn-" without the kerning). The laid lines are [0, 3) and [3, 5), neither cut in an emergency.
+    /// </remarks>
+    [Fact]
+    public void IntrinsicWidths_PieceEndingInAKernedPair_IsTheWidthPass2LaysOut()
+    {
+        Shape("nn-TT");
+
+        (float min, _) = _shaped.IntrinsicWidths(_shaper);
+        _shaped.Wrap(min, _shaper, _lines);
+        _shaped.Lay(_lines, _shaper, _laid);
+        LaidLine[] lines = _laid.Lines.ToArray();
+
+        Assert.Equal((2 * N) + Hyphen, min);
+        Assert.Equal([(0, 3, false), (3, 5, false)], lines.Select(l => (l.Span.Start, l.Span.End, l.Span.Emergency)));
+    }
+
+    /// <summary>
     /// A width less than a line by no more than the tolerance (1/64 px) still fits the line, in Pass1 and in the emergency cut: a
     /// width that came back from a layout less its padding can be one bit under the line (PR #301's review).
     /// </summary>
