@@ -30,6 +30,12 @@ public sealed unsafe partial class Win32Window
     internal IExternalDropTarget? ExternalDrops { get; set; }
 
     /// <summary>
+    /// Gets or sets what runs a drag that the OS has and waits for its end: <c>DoDragDrop</c>, or a test's stand-in, as a real drag
+    /// needs a pressed mouse button.
+    /// </summary>
+    internal static delegate* managed<IDataObject*, IDropSource*, uint, uint*, int> DragRunner { get; set; } = &RunDrag;
+
+    /// <summary>
     /// Hands a drag that left the window to the OS (design §7, "Drag and drop", "Out to the OS"): a data object of the shell
     /// (<c>SHCreateDataObject</c>, which takes any format by <c>SetData</c>) holding the files as <c>CF_HDROP</c> and the text as
     /// <c>CF_UNICODETEXT</c>, and <c>DoDragDrop</c> with the window's drop source. A timer runs the frames meanwhile.
@@ -54,7 +60,9 @@ public sealed unsafe partial class Win32Window
             source = OleDropSource.Create();
             _ = SetTimer(_hwnd, DragFrameTimer, DragFrameMilliseconds, null);
             uint effect = 0;
-            int result = DoDragDrop(dataObject, (IDropSource*)source, (uint)allowed, &effect);
+            WorkKind waiting = UiWork.Pause();
+            int result = DragRunner(dataObject, (IDropSource*)source, (uint)allowed, &effect);
+            UiWork.Resume(waiting);
             return result == Ole.DragDropDrop ? (DragEffects)(effect & (uint)allowed) : DragEffects.None;
         }
         finally
@@ -68,6 +76,8 @@ public sealed unsafe partial class Win32Window
             Com.Release(ref dataObject);
         }
     }
+
+    private static int RunDrag(IDataObject* data, IDropSource* source, uint allowed, uint* effect) => DoDragDrop(data, source, allowed, effect);
 
     /// <summary>
     /// Makes a data object of the shell (<c>SHCreateDataObject</c>) holding the files as <c>CF_HDROP</c> and the text as
