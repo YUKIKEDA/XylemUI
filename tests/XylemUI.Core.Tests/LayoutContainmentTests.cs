@@ -163,4 +163,61 @@ public sealed class LayoutContainmentTests(UiThreadFixture ui)
                 UiTree.Current = null;
             }
         });
+
+    /// <summary>
+    /// Containment and the stand-in size changed after the first layout lay the node out again: turned on, the stand-in size set
+    /// and changed, and turned off (design §3.2, "containment").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column, window 300 x 100, holds row R, which holds box C (no size) over a box of 100 x 10. Laid out: C is 100 x 10.
+    ///
+    /// Steps:
+    /// - With the public methods, one change and one layout pass at a time: <c>Contain(Size)</c>; <c>ContainIntrinsicSize(40, 20)</c>;
+    ///   <c>ContainIntrinsicSize(60, null)</c>; <c>Contain(None)</c>.
+    ///
+    /// Expected:
+    /// - C is 0 x 0 (no content; R's height follows it), then 40 x 20, then 60 x 0 (the height is none), then 100 x 10 again. The
+    ///   box inside stays 100 x 10 at C's top left each time, and no request is left after a pass.
+    /// </remarks>
+    [Fact]
+    public void ContainmentChangedAfterTheFirstLayout_LaysTheNodeOutAgain() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            UiTree.Current = tree;
+            try
+            {
+                Element root = default;
+                Element box = default;
+                Element inner = default;
+                ScopeHandle scope = Scope.Create(() =>
+                    root = Elements.Column(Elements.Row(box = Elements.Box(inner = Elements.Box().Width(100).Height(10))))
+                );
+                LayOut(tree, root.Node, 300, 100);
+                Assert.Equal(new Rect(0, 0, 100, 10), tree.GetRect(box.Node));
+
+                (Action Change, Rect Want)[] steps =
+                [
+                    (() => box.Contain(Containment.Size), new Rect(0, 0, 0, 0)),
+                    (() => box.ContainIntrinsicSize(40, 20), new Rect(0, 0, 40, 20)),
+                    (() => box.ContainIntrinsicSize(60, null), new Rect(0, 0, 60, 0)),
+                    (() => box.Contain(Containment.None), new Rect(0, 0, 100, 10)),
+                ];
+                foreach ((Action change, Rect want) in steps)
+                {
+                    change();
+                    LayoutEngine.RunLayoutPass(tree);
+                    Assert.Equal(want, tree.GetRect(box.Node));
+                    Assert.Equal(new Rect(0, 0, 100, 10), tree.GetRect(inner.Node));
+                    Assert.Empty(tree.LayoutRoots);
+                }
+
+                Scope.Dispose(scope);
+            }
+            finally
+            {
+                UiTree.Current = null;
+            }
+        });
 }
