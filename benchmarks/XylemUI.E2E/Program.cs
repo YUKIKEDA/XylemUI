@@ -80,6 +80,9 @@
 //   locale-wrap                no window: 10, 100, and 1,000 text rows each wrapped in Localization.Provide with a signal of
 //                              its own, against one shared signal: the locale effects and heap they keep after they are
 //                              disposed, over 5 builds, and a change of one row's and of every row's locale (Issue #1345)
+//   a11y-hide-show             no window: the accessibility update of a frame that hides or shows a box of 1 button, 100
+//                              buttons, a heading with a side object and a relation, or a text field, with the tree made:
+//                              its time and bytes (Issue #1279, HiddenNodeCost.cs)
 //   layout [samples]           the four layout times of 10,101 nodes in three scenes (design §3.2, row L1a)
 //   layout-loop scene kind N   one of them (kind change, fixed_row, content, or width; scene absolute: its change; scenes grid, subgrid, subgrid_flat, the same with _2500, and subgrid_depthN: change or width) repeated N times on one tree, for a profile
 //   glyph-refused [requests]   a request refused at the atlas's page limit, against a cached one
@@ -235,6 +238,8 @@
 //                              a plain bar's (row B10, AnnotatedBarCost.cs); `annotated-bar fluent` with the Fluent looks
 //   selection                  no window: row B2a's Fluent parts over the todo sample: the input, layout, and frame stages of
 //                              drags and keys, the bytes per frame with a drag's press and move frames apart, and the layouts
+//   frame-times                no window: what the developer tools' times add to a frame, to an entry of the OS, and to a frame of
+//                              10,000 nodes measured one by one; publish it with -p:XylemUIDevToolsSupport=true (row DT2)
 //   card-hover                 no window: 20 selectable Fluent cards over the todo sample: the input, layout, and frame stages
 //                              of the pointer moved onto and off a card, the bytes per frame, the layouts, and the shadow's changes (row B11)
 //   fluent-dialog              no window: the Fluent confirm dialog over 1,000 buttons: the stages of the frame that opens it, the
@@ -476,6 +481,7 @@ return SceneErrors.Finish(
         ),
         "frames" => RunFrames(wmSize: false),
         "wm-size" => RunFrames(wmSize: true),
+        "file-dialog-open" => StaThread.Run(() => FileDialogOpenCost.Run(Number(1, 10))),
         "device-recovery" => DeviceRecoveryCost.Run(args[1]),
         "image-upload" => ImageUpload.Run(Number(1, 20)),
         "image-decode" => ImageCost.Decode(args[1], Number(2, 20)),
@@ -486,12 +492,14 @@ return SceneErrors.Finish(
         "image-play" => ImagePlay.Run(args[1], Number(2, 10), args.Contains("--warp")),
         "input" => InputCost.Run(),
         "group-draw" => StateGroupDrawCost.Run(),
+        "move-content" => MoveContent.Run(),
         "touchpad" => TouchpadCost.Run(),
         "lists" => ListCost.Run(testIds: args.Contains("--test-ids")),
         "todo" => TodoCost.Run(),
         "context" => ContextCost.Run(),
         "theme-follow" => ThemeFollowCost.Run(),
         "locale-wrap" => LocaleWrapCost.Run(),
+        "a11y-hide-show" => HiddenNodeCost.Run(),
         "a11y" => A11yCost.Run(
             Number(1, 1_000),
             accessKit: args.Contains("--accesskit"),
@@ -595,6 +603,7 @@ return SceneErrors.Finish(
         "breadcrumb" => BreadcrumbCost.Run(),
         "pager" => PagerCost.Run(),
         "animations" => AnimationCost.Run(),
+        "frame-times" => FrameTimesCost.Run(),
         "transitions" => TransitionCost.Run(),
         "show-motion" => ShowMotionCost.Run(),
         "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),

@@ -874,6 +874,7 @@ public sealed record CandidateListOptions<T>(TextEditing Editing)   // Editing �
     public PopupPlacement Placement { get; init; } = PopupPlacement.Below;   // 決定（3 巡目の問い 21）
     public float MaxDropDownHeight { get; init; } = 200;                 // 決定（3 巡目の問い 20）。Select と同じ
     public Func<Element, Element>? Panel { get; init; }                  // 一覧の見た目。Select の SelectOptions.Panel と同じ形
+    public bool SelectsFirst { get; init; } = true;                      // 決定（PR #1977 の答え 4）。false は矢印で選ぶまで候補を選ばない（下の「選んでいる候補」）
 }
 ```
 
@@ -892,6 +893,14 @@ public sealed record CandidateListOptions<T>(TextEditing Editing)   // Editing �
 - **開く時（決定（[行 PP1 の 2 巡目の問い 13](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)））:** 欄にフォーカスがある間に、利用者の入力（打鍵、貼り付け、変換の更新）で欄に見えている文字が変わった時に開く。アプリと部品が文字のシグナルに書いた時は開かない（上の「選んだ時」）。`IsOpen` を渡したアプリは、それに true を書いても開ける。閉じ方は §7.3 の種類 2 の表のとおりで、閉じた時は `IsOpen` に false を書く
 - **0 件の時（決定（[行 PP1 の 2 巡目の問い 11](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)））:** 絞った結果が 0 件なら、ポップアップは開いたまま中身を `Hidden` にし、a11y の木とヒット領域から外し、欄の Expanded も外す。次の 1 打で候補が戻っても作り直さないので、割り当てない。隠した間は、§7.3 の旗 `candidates` も下ろす（旗は一覧が見えている間だけ立つ）。下ろすので、Enter は候補の無い `menu::Confirm` でなく欄の `text::Submit` に届き、Esc は欄とダイアログの行に届く。Flutter（`widgets/autocomplete.dart` 425 行目の `_canShowOptionsView`）と Avalonia（`AutoCompleteBox.cs` 1529〜1533 行目）は 0 件なら出さないので、利用者に見える振る舞いは同じである。AutoComplete は、この形の代わりに、選べない「見つかりません」の行を出す（§13.1「検索の欄・AutoComplete・打てる ComboBox」の「合う候補が無い時」、Issue #1776）
 - **選んでいる候補（決定（[行 PP1 の 2 巡目の問い 14](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）:** 開いた時と絞り直した時は、先頭の候補を選ぶ。上下キーで移り、端で止まる（§13.1 の Select の一覧と同じ）。Flutter の `RawAutocomplete` も先頭の番号 0 から始め（`widgets/autocomplete.dart` 392 行目）、端で止め（542 行目）、Enter でその候補を選ぶ（517 行目）
+  - **先頭を選ばない一覧（何も選ばない Enter で打った文字を確定することは決定（[PR #1921 のオーナーの答え (4)](https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8082164568)）。名前と既定は決定（[PR #1977 の答え 4](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083287594)）。下の各項の印は、その項の決め方を示す）:** `CandidateListOptions<T>.SelectsFirst`（`bool`、既定 `true`）を `false` にした一覧は、開いた時と絞り直した時（`items` が変わった時を含む）に、どの候補も選ばない。既定の `true` は上のとおり先頭を選ぶ（行 PP1 の問い 14 のまま）。名前の「Select」は、この部品の「選んでいる候補」（行の疑似状態 `Selected`）を指し、`onChoose` の「選ぶ」（確定）とは別である。退けた形は `docs/design-decisions.md` の「先頭を選ばない一覧と、何も選ばない時の中身」にある
+    - 上流: WinUI の `AutoSuggestBox` は、利用者が打つたびに選びを外し（`dxaml/xcp/dxaml/lib/AutoSuggestBox_Partial.cpp` 484〜497 行目）、一覧を閉じる時も外す（404〜409 行目）。Avalonia 12.1.4 の `AutoCompleteBox` も、一覧を閉じる時に外し（`AutoCompleteBox.cs` 1132〜1139 行目）、確定と取り消しの後にも外す（`Utils/SelectingItemsControlSelectionAdapter.cs` 322〜330 行目）。Fluent v9 の Combobox は、既定では開いた時に先頭を選び、`disableAutoFocus`（既定 false）で選ばなくなる（fluentui `f9720c35` の `react-combobox/library/src/utils/useComboboxBaseState.ts` 172〜178 行目、`utils/ComboboxBase.types.ts` 39〜44 行目）。Flutter 3.47.8 の `RawAutocomplete` は、一覧が見えている間いつも 1 つを選び（`widgets/autocomplete.dart` 392・541〜543 行目）、選ばない設定を持たない
+    - 上下キー: 先頭で Up を、最後で Down を押すと、選びを外して何も選ばない状態に戻る（決定（[PR #1977 の答え 1](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083286102)））。何も選んでいない時、Down は先頭を、Up は最後を選ぶ（導いた: 答え 1 で、先頭と最後の外が「何も選ばない状態」になったので、そこからの Down と Up は、その隣の先頭と最後へ進む）。一覧を閉じずに、打った文字のままの確定へ戻れるようにするためである。WinUI（`AutoSuggestBox_Partial.cpp` 1076〜1116 行目。一覧が欄の下にある時）と Avalonia（`SelectingItemsControlSelectionAdapter.cs` 203〜231 行目）が、この形である。Fluent v9 は、何も選んでいない時の Down と Up がどちらも先頭を選ぶ（`utils/useTriggerSlot.ts` 119〜133 行目）。既定の `true` の一覧は、今のまま端で止まる
+    - 選びが外れた時のスクロール（決定（[PR #1995 のオーナーの答え](https://github.com/YUKIKEDA/XylemUI/pull/1995#issuecomment-8085998999)））: 先頭で Up、最後で Down を押して何も選ばない状態に戻ると、一覧を一番上までスクロールする。利用者には、最後の候補で Down を押すと、選んだ印が消えて一覧の先頭が見え、次の Down で選ぶ先頭の候補が見えている、と見える。WinUI の `AutoSuggestBox` は、選んだ候補が無い時に先頭の候補を `ScrollIntoView` する（microsoft-ui-xaml `3f2cbed9` の `dxaml/xcp/dxaml/lib/AutoSuggestBox_Partial.cpp` 2311〜2333 行目。「We fallback on the first item in order to bring the viewport to the beginning.」）。Avalonia 12.1.4 は選びが -1 の時にスクロールしない（`Primitives/SelectingItemsControl.cs` 1230〜1236 行目の `AutoScrollToSelectedItemIfNecessary` は `anchorIndex >= 0` でなければ戻る）ので、位置を保つ。Flutter の `RawAutocomplete` は何も選ばない状態を持たない。退けた形（位置を保つ）は `docs/design-decisions.md` の「先頭を選ばない一覧と、何も選ばない時の中身」にある
+    - Ctrl+Home・Ctrl+End・PageUp・PageDown（導いた: 既定の一覧の「端で止まる」と、上の「何も選ばない状態は先頭の前」から）: 何も選んでいない時、Ctrl+Home は先頭を、Ctrl+End は最後を選ぶ。PageDown は、先頭の 1 つ前から 1 ページ分進めた候補を選び、PageUp は先頭を選ぶ。ページの移りは端で止まり、何も選ばない状態には戻らない。WinUI の `AutoSuggestBox_Partial.cpp` と Avalonia の `AutoCompleteBox.cs`・`SelectingItemsControlSelectionAdapter.cs` は、PageUp・PageDown・Home・End を扱わない（3 つのファイルを `PageUp`・`PageDown`・`Home`・`End` で探した）ので、比べる形が無い
+    - Enter: 何も選んでいない時の Enter は、打った文字を確定する（決定（[PR #1921 の答え (4)](https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8082164568)））。一覧を閉じてから欄の `text::Submit` へ通す（導いた: 「見つかりません」の行の Enter で一覧を閉じて確定すると決めた [PR #1977 の答え 2](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083286606) と同じ順にする。§7「動作が使える時」）。欄に `OnSubmit` があればそれが受け、無ければ閉じた欄の Enter と同じく外へ通る（行 B7 の既定のボタン）。WinUI も、何も選んでいない時の Enter で `QuerySubmitted` を `ChosenSuggestion` が null のまま出し、一覧を閉じる（`AutoSuggestBox_Partial.cpp` 1149〜1159・857〜878 行目）。Avalonia は Enter で一覧を閉じるだけで、確定の知らせを持たない（`SelectingItemsControlSelectionAdapter.cs` 247〜250 行目、`AutoCompleteBox.cs` 739〜745・1725〜1735 行目）。Fluent v9 は、何も選んでいない時の Enter で何も選ばない（`useTriggerSlot.ts` 196〜201 行目）
+    - Tab と Esc は、既定の一覧と同じである（行 B9 の問い 32 と問い 6）。行の押下は、その行の候補を選ぶ
+    - 読み上げ（導いた: active-descendant は「選んでいる候補」を指す（§7.3「種類 2」の a11y）ので、選んでいる候補が無ければ付けない）: 何も選んでいない間は、欄に active-descendant を付けない。欄の Expanded と、欄から一覧への controls は付ける。AccessKit は、active-descendant の無い時はフォーカスのある節そのものをフォーカスとして渡す（accesskit_consumer 0.39.1 の `src/tree.rs` 538〜543 行目）ので、打っている間は欄の文字が読まれ、候補の読み上げで切られない。上下キーで選ぶと、その候補へ active-descendant を付け、読み上げは候補へ移る。選びを外すと active-descendant を外し、フォーカスは欄に戻る。行の疑似状態 `Selected` も、選んだ行にだけ付く。確かめは NVDA のテストで、開いた時、Down、先頭での Up のそれぞれで読む節と文を見る（Issue #1975 の 3 つ目）
 - **スレッドと引数:** 部品の関数は UI スレッドで呼ぶ（§2.12）。null の関数・シグナル・options は `ArgumentNullException`。`MaxDropDownHeight` が正でなければ、init アクセサーで `ArgumentOutOfRangeException`
 - **options の record の `ToString`:** `CandidateListOptions<T>` と §4.7 の `TextEditingValue` は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
 
@@ -1553,13 +1562,13 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
 ```
 
 - **帯と中身（1 巡目の 1 で決定）:** Tabs は、`TabStrip` と Stack が 1 つの `Signal<TKey>` を分け合う組み合わせである。中身の保ち方と Scope の止め方は Stack の 1 か所に置き、Tabs・Stack・Stepper・行 B5 が同じ動きをする。比べた 4 つとも帯と中身を分けられる（Flutter の `TabBar`（`material/tabs.dart` 989 行目）と `TabBarView`（同 2213 行目）は、どちらも `TabController` を受ける（同 1110・2231 行目）。Avalonia は帯だけの `Primitives/TabStrip.cs` と `TabControl` を、WinUI は `SelectorBar` と `TabView` を持ち、Fluent v9 は `TabList` だけを持つ）
-- **Stack（1 巡目の 2 で決定。中身の保ち方は 9 巡目）:** 選ばれたキーの子だけを見せる。子は初めて選ばれた時に作り、その後は `Hidden` で隠して保ち、隠している間は子の Scope を止める（`Scope.Pause`）。大きさは今の子の大きさで、ほかの子は `Hidden` なので layout に入らない。WinUI の `TabView` も選ばれた中身だけを 1 つの `ContentPresenter` に入れ（`TabView.cpp` 964〜994 行目）、Avalonia の `TabControl` も 1 つの presenter に出す（`TabControl.cs` 484〜485 行目）。Flutter の `IndexedStack` は一番大きい子の大きさになる（`widgets/indexed_stack.dart` 23 行目）が、それには隠した子を毎回 layout することになる。切り替えの動きは `StackOptions.Motion` で任意に渡し、既定は動かない（WinUI の `TabContentPresenter` と zed の `Pane` も動かない）
+- **Stack（1 巡目の 2 で決定。中身の保ち方は 9 巡目）:** 選ばれたキーの子だけを見せる。子は初めて選ばれた時に作り、その後は `Hidden` で隠して保ち、隠している間は子の Scope を止める（`Scope.Pause`）。高さが決まっている所（自分の高さ、または親がくれる高さ）では、見せている子がその高さいっぱいに広がる。決まっていない所では、今の子の大きさになる（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2003)。前は、いつも今の子の大きさだった）。だから、NavigationView の頁に置いた一覧も、残りの高さの中でスクロールする。WinUI の NavigationView は中身を `*` の行に置き（`NavigationView.xaml` の `ContentGrid`）、Flutter の `Overlay` は子に tight な制約を渡す（`widgets/overlay.dart` 1391〜1394 行目）。Tabs と Stepper の中身も、帯の残りの高さに広がる（[同じ日にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2003#issuecomment-8086442629)）。WinUI の TabView も、中身を `*` の行に置く（`TabView.xaml` 14〜17・45 行目、13dc8e5d）。PageStack は同じ Stack の上に作るので、そのページも同じく広がる（導いた）。ほかの子は `Hidden` なので layout に入らない。WinUI の `TabView` も選ばれた中身だけを 1 つの `ContentPresenter` に入れ（`TabView.cpp` 964〜994 行目）、Avalonia の `TabControl` も 1 つの presenter に出す（`TabControl.cs` 484〜485 行目）。Flutter の `IndexedStack` は一番大きい子の大きさになる（`widgets/indexed_stack.dart` 23 行目）が、それには隠した子を毎回 layout することになる。切り替えの動きは `StackOptions.Motion` で任意に渡し、既定は動かない（WinUI の `TabContentPresenter` と zed の `Pane` も動かない）
   - 中身は、Tabs が持たない Scope の中身（行 DK1 のドックが持ち、グループの間を動く中身）も受ける（9 巡目）。生きた部分木を Scope ごと移す Core の操作は行 RP1 で作る
   - Stack が止めるのは、自分が作った Scope だけである。外の Scope が持つ中身は、隠している間も止めない。止めるかどうかは中身の持ち主が決める。決定（Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7476234290 ）
   - 実装の形（実装の 2 つ目の提案。オーナーの決定ではない）: 各子は Stack が自分の Scope の中で作る箱（パネル）に入れ、隠すことと止めることはパネルとその Scope にだけ掛ける。子のキーが一覧から消えた時は、パネルの Scope を捨てる前に中身をパネルから外すので、外の Scope が持つ中身は生きたまま木から外れる
   - Stack は単独では役を持たない。Tabs と組んだ時だけ、各パネルを TabPanel にし、タブとパネルを Controls と LabelledBy でつなぐ（4 巡目の 4）
   - **動きのある切り替えの間（Issue #1428、2026-12-19 にオーナーが問い 1〜4 をすべて推奨のとおりに決定）:** `StackOptions.Motion` のある Stack で選択が変わったら、描く順は「今の子が出てから、次の子が入る」のままにし、フォーカスと a11y の木だけを先に次の子へ移す。WinUI の `Frame` は進むとすぐ中身を新しいページにし（microsoft-ui-xaml 3f2cbed9 の `dxaml/xcp/dxaml/lib/Frame_Partial.cpp` 646 行目）、Flutter の `ModalRoute.didPush` は動きを始める前に新しいルートへフォーカスを渡す（`packages/flutter/lib/src/widgets/routes.dart` 1690〜1695 行目）。これより前は、去る子が出終わるまでフォーカスがどこにも無く、窓に置かれた（Narrator が窓の名前を読んだ）
-    1. **待つ間の置き場所と大きさ（問い 1）:** 次の子は、選択が変わった時に作り（または Hidden を外して Scope を動かし）、見えない度合い（presence 0）で待たせる。待つ間は layout の流れから外し（`Position.Absolute`）、Stack の左上に Stack の幅で重ねる（置き方の細部、`Inset` の左・上・右を 0、下を自動にすることは、PR #1436 の実装の提案で、オーナーの決定ではない）。Stack の大きさと流れは、去る子が出終わるまで去る子のものである。出終わったら、去る子を Hidden にし、次の子を流れに戻して入れる。周りの部品が動くのは、今と同じく出終わった時である。次の子をすぐ流れに入れる形（WinUI の `Frame` に近い）は、周りの部品が去り始めに動き、今の見た目が変わるので採らない。2 つの大きい方（Flutter の `IndexedStack`）は、大きさが 2 回変わるので採らない
+    1. **待つ間の置き場所と大きさ（問い 1）:** 次の子は、選択が変わった時に作り（または Hidden を外して Scope を動かし）、見えない度合い（presence 0）で待たせる。待つ間は layout の流れから外し（`Position.Absolute`）、Stack の左上に、Stack の幅と高さで重ねる（高さは、子が Stack の高さに広がる決定から導いた。Issue #2003。置き方の細部、`Inset` の左・上・右を 0、下を自動にすることは、PR #1436 の実装の提案で、オーナーの決定ではない）。Stack の大きさと流れは、去る子が出終わるまで去る子のものである。出終わったら、去る子を Hidden にし、次の子を流れに戻して入れる。周りの部品が動くのは、今と同じく出終わった時である。次の子をすぐ流れに入れる形（WinUI の `Frame` に近い）は、周りの部品が去り始めに動き、今の見た目が変わるので採らない。2 つの大きい方（Flutter の `IndexedStack`）は、大きさが 2 回変わるので採らない
     2. **去る子（問い 2）:** 去り始めに inert（ポインタもフォーカスも取らない。閉じる途中のポップアップと同じ、`src/XylemUI.Core/Popups/OverlayPopupHost.cs` 327 行目）にし、a11y の木からも外す。Flutter も戻る途中のルートにフォーカスを取らせず、ポインタも通さない（`routes.dart` 1154〜1157・1220〜1222 行目）。出終わった時と、入り直す時に、元に戻す
     3. **待つ子の Scope（問い 3）:** 作った時から動かす。フォーカスを持つ子の効果が止まっていると、フォーカスを受けた時の処理が走らない
     4. **去る途中でまた選択が変わった時（問い 4）:** 去る子のキーに戻ったら、待っていた子を Hidden にして Scope を止め、去る子は今の位置から入り直してフォーカスを取り戻す（下の「Stepper」の問い 5）。3 つ目のキーなら、待っていた子を同じく隠して止め、3 つ目の子を作って待たせ、フォーカスを渡す。去る動きは最初からやり直さない。去る子のキーが一覧から消えたら、去る子をすぐ捨て、待っていた子がすぐ入り始める
@@ -2045,6 +2054,7 @@ public sealed class VirtualColumns
     public float WidthOf(int index);
     public float PositionOf(int index);                     // 0 から列の数まで（数は最後の列の終わり）
     public float MeasuredWidth(int index);                  // 作ったセルの内容の最大幅。作ったセルが無ければ NaN（問い 3）
+    public int FrozenCount { get; set; }                    // 先頭から固定する列の数（行 V2D。名前は決定、§3.4）
 }
 
 public static Element VirtualCells<TColumn, TColumnKey>(this Element row, VirtualColumns columns,
@@ -2054,12 +2064,12 @@ public static Element VirtualCells<TColumn, TColumnKey>(this Element row, Virtua
 
 - 列の仮想化の Core の形は、表が持つ列の範囲を各行のセルの入れ物が読む TreeDataGrid の形である（3 巡目の 11 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。型は実装の 2 つ目（PR #1393）が問い、2026-12-19 にオーナーが 6 つの問いすべてを推奨の (A) に決めた（[PR #1393 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1393#issuecomment-7845408190)。下のコードの塊と、`docs/design-decisions.md`「一覧とデータの組の細部（行 B4）」）
   - **列の範囲（問い 1）:** Core の公開の型 `VirtualColumns` が持つ。表が作り、`VirtualFor` の箱の `ScrollState` の横の位置と見える幅を読む Effect を 1 つ持つ。列の幅は Fenwick 木に持ち、範囲は表で 1 回だけ引く。範囲が変わらない横のスクロールでは何も書かず、行の Effect も layout も走らない
-  - **セルの入れ物（問い 2）:** `row.VirtualCells(columns, items, key, render)` である。行の中は `For` と同じく列のキーでセルを見分け、項目の並びのうち範囲の中の列だけを渡す。範囲が動くと、入ってきた列のセルだけを作り、出た列のセルを捨て、残る列のセルはそのまま残す。行の layout（`LayoutAlgorithm.Cells`）は、k 番目のセルを範囲の始めから k 番目の列の始めに、列の幅で置き、セルの高さは行の内容の高さにする。行の幅は全部の列の幅の和に行の padding を足した値、高さは最も高いセルである。layout の置き方と、行の幅と高さの決め方は、#1393 のマージの後にオーナーが決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7859062223)。Flutter の表と TreeDataGrid に揃える）
+  - **セルの入れ物（問い 2）:** `row.VirtualCells(columns, items, key, render)` である。行の中は `For` と同じく列のキーでセルを見分け、項目の並びのうち範囲の中の列だけを渡す。範囲が動くと、入ってきた列のセルだけを作り、出た列のセルを捨て、残る列のセルはそのまま残す。ただし、フォーカス・キャプチャ・D&D の元を含むセルと `.KeepAlive` のセルは、範囲の外でも捨てずに持つ（行 V2D、§3.4「2 軸の仮想化の残り」）。行の layout（`LayoutAlgorithm.Cells`）は、k 番目のセルを範囲の始めから k 番目の列の始めに、列の幅で置き、セルの高さは行の内容の高さにする。行の幅は全部の列の幅の和に行の padding を足した値、高さは最も高いセルである。layout の置き方と、行の幅と高さの決め方は、#1393 のマージの後にオーナーが決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7859062223)。Flutter の表と TreeDataGrid に揃える）
   - **幅と「中身に合わせる」（問い 3）:** Core は画素の幅だけを受ける。layout はセルを置いた後、各セルを内容の大きさで測り、layout の後の batch で、列ごとの最大を書く。値が変わった時だけ読み手が走る。#1393 のマージの後にオーナーが決定したこと（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7859062223)）: 口の名前は `SetWidths`・`SetWidth`・`WidthOf`・`Count`・`MeasuredWidth` にする。測る幅にセルの margin を含める（Avalonia と WinUI の DesiredSize に揃える）。作ったセルが無い列は NaN にする（TreeDataGrid の測る前の列の幅に揃える）。隠れたセルは幅 0 を測ったことにし、全部のセルが隠れた列は 0 になる（Avalonia の見えない要素の DesiredSize と、Flutter の Offstage に揃える）
   - **前後に作る長さ（問い 4）:** 箱の `VirtualOptions.CacheExtent` を使う
   - **見出しの行（問い 5）:** 箱の外の見出しの行も、同じ `VirtualColumns` で `VirtualCells` を使い、本体と同じ範囲の列だけを作る
   - 範囲は、箱の内容の箱の始め（行が始まる位置。箱の左の padding を引いた位置）からの横の位置で引く。表で 1 回だけ引く形のまま、TreeDataGrid が各 presenter の箱で切った viewport から引くのと同じく、padding の分のずれを持たない。#1393 のマージの後にオーナーが決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7859062223)）
-  - 行 V2D は、この行の実装の 2 つ目が入れる交差軸のスクロールと列の仮想化の上に、編集できる表（行 DG1）と予定表のタイムライン（行 SC6）に要る残り（作る範囲の外のセルへのフォーカス、列の固定の区画）を足す行にする。2 つの形の比べは、この行の実装の 7 つ目（10 万行 × 100 列）が測る（3 巡目の 22 で決定）
+  - 行 V2D（Issue #2021）は、この行の実装の 2 つ目が入れた交差軸のスクロールと列の仮想化の上に、編集できる表（行 DG1）と予定表のタイムライン（行 SC6）に要る残りを足す。範囲の外で持つセル、先頭の列の固定（`FrozenCount`）、列をまたぐ項目の仮想化（`VirtualSpans`）である。形は §3.4「2 軸の仮想化の残り」にある。2 つの形の比べは、この行の実装の 7 つ目（10 万行 × 100 列）が測った（3 巡目の 22 で決定）
 
 ```csharp
 // XylemUI.Primitives に足す。モードの 4 つ（10 巡目）、補集合を持つ自分の型と読む口（1 巡目の 2）、
@@ -2309,7 +2319,7 @@ public sealed record CheckRowOptions
     - **つないだチェックの祖先（問い 43）:** 祖先は、子が全部チェックの時だけチェックの集合に入れ、一部やなしでは外す。一部の節で Space（とチェックの節の Click）を押すと、子孫を全部チェックにする。WinUI の TreeView の形で、選んだ節の一覧は Selected の節だけを持ち（`controls/dev/TreeView/ViewModel.cpp` 1076〜1084 行目）、Selected でない節で Space を押すとチェックにする（`TreeViewItem.cpp` 54〜60 行目）。祖先を集合に書かない形（アプリが「全部がチェック済み」を集合から読めない）と、一部の節の切り替えで全部を外す形は退けた
 - **表（9 巡目、1 巡目の 15〜17・20 で決定）:** 読むだけの表と行 DG1 の編集できる表は、1 つの列と行の形にする。列は安定したキーを持つ型付きの定義で、セルは（行のキー、列のキー）で見分け、列の幅は行の外の状態に持つ。見出しには並べ替えの印と絞り込みのボタンの場所を置き、見出しを押しての並べ替えは行 DG1 である。行の入れ物は、固定の区画に分けられる形にする。キーの文脈の名前は `Table` である
   - **横のスクロール（1 巡目の 15）:** `VirtualFor` の箱が、スクロールの軸のほかに交差軸もスクロールする（交差軸は仮想化しない）。行の交差軸の大きさは、箱の内容の幅か、行が求める幅の大きい方である。見出しは箱の外に置き、同じ横の位置を読む。Avalonia の TableView は 1 つの ScrollViewer で縦と横にスクロールし（`src/Avalonia.Themes.Fluent/Controls/TableView.xaml` 84 行目）、見出しは横の位置に付いていく（`Presenters/TableViewColumnHeadersPresenter.cs` 71・101 行目）。設計の PR で、縦の箱を横の箱で包む形と費用を比べた（下の「設計の PR で測ったこと」の 3）
-  - **列の仮想化（2 巡目の 7）:** 行の中のセルは、見えている列と、その前後の `CacheExtent` の列だけを作る。列の幅の累積の和（行の大きさのキャッシュと同じ Fenwick 木）から見えている列の範囲を引く。セルの同一性は（行のキー、列のキー）なので、横にスクロールしても残る列のセルは作り直さない。「中身に合わせる」の列は作ったセルだけを測り、まだ作っていない列は見積もりの幅にする。TreeDataGrid の形である（`Primitives/TreeDataGridCellsPresenter.cs` 12・32 行目、`Primitives/TreeDataGridColumnarPresenterBase.cs` 26〜34 行目）。設計の PR で、作る列の数と隠し方で縦のスクロールの費用がどう変わるかを測った（下の「設計の PR で測ったこと」の 3）。列を仮想化した形と全部の列を作る形の比べは、実装の 7 つ目が 10 万行 × 100 列で測り（2 巡目の 16 の 7）、仮想化した形が縦のスクロールで遅ければ持ち帰る
+  - **列の仮想化（2 巡目の 7）:** 行の中のセルは、見えている列と、その前後の `CacheExtent` の列だけを作る（範囲の外でも持つセルと、固定した列のセルは、行 V2D の §3.4「2 軸の仮想化の残り」）。列の幅の累積の和（行の大きさのキャッシュと同じ Fenwick 木）から見えている列の範囲を引く。セルの同一性は（行のキー、列のキー）なので、横にスクロールしても残る列のセルは作り直さない。「中身に合わせる」の列は作ったセルだけを測り、まだ作っていない列は見積もりの幅にする。TreeDataGrid の形である（`Primitives/TreeDataGridCellsPresenter.cs` 12・32 行目、`Primitives/TreeDataGridColumnarPresenterBase.cs` 26〜34 行目）。設計の PR で、作る列の数と隠し方で縦のスクロールの費用がどう変わるかを測った（下の「設計の PR で測ったこと」の 3）。列を仮想化した形と全部の列を作る形の比べは、実装の 7 つ目が 10 万行 × 100 列で測り（2 巡目の 16 の 7）、仮想化した形が縦のスクロールで遅ければ持ち帰る
   - **列の幅のドラッグ（1 巡目の 16）:** ドラッグした列を画素の幅にし、比率の列が残りを分け、和が表の幅を越えたら表が横にスクロールする（`ColumnResizeMode.Grow`、既定。Avalonia の `TableViewColumnHeader.cs` 55〜67 行目と `Presenters/TableViewLayoutHelper.cs` 39〜58 行目）。表の幅を保って隣の列と分け合う形（`Redistribute`。zed の `ui/src/components/data_table.rs` 231〜239 行目の `Redistributable`）も設定で選べる
   - **フォーカス（1 巡目の 17）:** 行にフォーカスを置き、キーは ListBox と同じにする。セルにはフォーカスを置かない。セルの中のボタンなどは、行の中の Tab の順で届く。Avalonia の TableView の行は `ListBoxItem` の派生で（`TableViewRow.cs` 13 行目）、zed の表も行を単位に描く。セルを単位に動くのは行 DG1 の Grid の役と一緒に入れる
   - **行の名前（Issue #1460。2026-12-20 にオーナーが推奨の「WinUI 式」と「訳文に足す、ja は「、」」を選んだ、[Issue #1460 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1460#issuecomment-7880767708)）:** 行にはフォーカスが止まる（上の「フォーカス」）。名前の無い役 Row を AccessKit は UIA の名前の無い DataItem に出す（§4.4.1 の役の表）ので、名前が無いと、NVDA は行を移るたびに名前の無い「データ項目」を読む。そこで行の名前は WinUI の TableView と同じに決める。行に名前が与えられていれば、それを使う（アプリの名前、labelled-by の相手の文字、部品の名前。§4.4.1「Windows での折り込み」の順）。アプリが行に名前を付ける口は `TableOptions.RowName` で、行の項目から名前を返す関数である。表はその名前を行の部品の名前にする。関数が `null` か空の文字を返した行は、下のとおりセルの名前をつなぐ（2026-12-20 にオーナーが推奨の「オプションに足す」を選んだ、[PR #1475 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1475#issuecomment-7882562190)。WinUI でもアプリの `AutomationProperties.Name` がセルの文字より勝つ。`TableViewRowAutomationPeer.cpp` 504〜508 行目）。関数は行の項目が変わった時と、関数が読むシグナルが変わった時に呼び直し、名前が前と同じなら行の情報を作り直さない。無ければ、行の作ったセルの名前（セルは中身の文字をたたむ）を列の順に、`PrimitiveStrings.TableCellSeparator`（英語 ", "、日本語「、」）でつなぐ。名前の無いセルと空のセルは飛ばし、どのセルにも名前が無ければ行も名前を持たない。隠したセルと、列の一覧から外した列のセルは、a11y の木に載らないので入らない。見出しの行は a11y の木に節を持たない（役 `SemanticsRole.None`）。列の見出しは表の節の直下に並ぶ。見出しの行を役 Row で出すと、AccessKit は UIA の名前の無い DataItem にするので、NVDA が表に入るたびに名前の無い「データ項目」を読んだ（2026-12-20 にオーナーが推奨の「出さない」を選んだ、[PR #1475 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1475#issuecomment-7882562190)。WinUI の TableView は列の見出しの `TableViewColumnHeaderAutomationPeer` だけを持ち、見出しの行の peer を持たない。Calendar の週の行を外した Issue #1459 の決定と同じ形）。見出しの行はフォーカスを取るが、フォーカスを受けるとすぐ列の見出しへ移す（下の「見出しの行」）。WinUI の `controls/dev/TableView/TableViewRowAutomationPeer.cpp`（microsoft-ui-xaml `3f2cbed9`）の `GetNameCore` は、`AutomationProperties.Name`、LabeledBy の相手の名前の順に使い、無ければセルの入れ物の子（作ったセル）のうち見える列のセルの文字を、空のものを飛ばして区切りでつなぐ（492〜573 行目）。区切りは訳文の `TableViewCellTextSeparator` で、日本語は「,」である（`Strings/ja-JP/Resources.resw` 115〜116 行目）が、XylemUI は日本語の文の区切りの「、」にする（オーナーの決定）
@@ -2333,14 +2343,14 @@ public sealed record CheckRowOptions
   - **絞り込み（決定（[1 巡目の 3](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8013631446)、[2 巡目の 3](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8013782601)））:** 表が絞り込みの操作を持つ。見出しの絞り込みのボタンが、その列の値の一覧を印つきで出す。数と日付の列にも、条件の欄（より大きい、の間など）は出さない。アプリは条件の関数でも絞れる。zed の表の見出しも、列の値の一覧から選ぶ（`tabular_data_preview/src/renderer/table_header.rs`。見える動きだけを使う）。TV（`TableViewSource.idl` 22 行目の `Filter(predicate)`）と WCT は条件の関数だけで、操作の部品を持たない
     - 決定（[7 巡目、提案 1](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8016619164)）: 値の一覧の上に、一覧を文字で探す欄を置く
   - **行のグループ（決定（[1 巡目の 4](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8013631887)、[2 巡目の 2](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8013782144)））:** v1 に入れる。アプリが項目からグループの鍵を返す関数を渡し、使う人はグループを開閉する。TV も、アプリが `GroupBy(keySelector)` を渡し（`TableViewSource.idl` 26 行目）、表が開閉する（`TableView.idl` 347〜348 行目）
-  - **列の固定（決定（[1 巡目の 4](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8013631887)、[2 巡目の 1](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8013781665)））:** v1 に入れる。アプリが列の定義で、先頭の側の列を固定する。使う人の操作は無い。TV の `FrozenEdge` も None と Leading の 2 つだけで（`TableView.idl` 6〜10・109〜110 行目）、WCT も `FrozenColumnCount`（`DataGrid.cs` 965 行目）である
+  - **列の固定（決定（[1 巡目の 4](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8013631887)、[2 巡目の 1](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8013781665)））:** v1 に入れる。アプリが列の定義で、先頭の側の列を固定する。使う人の操作は無い。Core の形（`VirtualColumns.FrozenCount`、境の見た目、固定した列が見える幅以上の時）は、行 V2D の §3.4「2 軸の仮想化の残り」にある。TV の `FrozenEdge` も None と Leading の 2 つだけで（`TableView.idl` 6〜10・109〜110 行目）、WCT も `FrozenColumnCount`（`DataGrid.cs` 965 行目）である
   - **編集の終わり方（決定（[3 巡目の 3](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8014900039)））:** Enter は確定して下のセルへ、Tab は確定して右のセルへ（行の最後では次の行の最初の編集できるセルへ）、Esc は取り消しである。Enter・Esc・Tab で確定か取り消しをするのは WCT と同じである（`DataGrid.cs` 7069〜7116・7118〜7139・7664 行目）。行の最後の Tab は次の行の最初の編集できるセルへ、表の最後の Tab は表の外へ出る。WCT も、行の最後の Tab で次の行へ移り、最後の行では Tab を表の外へ渡す（`DataGrid.cs` 7664 行目からの `ProcessTabKey`、7728〜7730・7743〜7746 行目）
     - 決定（[7 巡目、提案 2](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8016568816)）: 編集の途中でほかのセルを押すと、確定してからそのセルへ動く。値が誤っていて確定できない時は動かず、値はそのセルに残る
   - **列の型ごとの既定の編集の部品（決定（[3 巡目の 4](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8014900478)））:** 文字は TextField、数は NumberBox、日付は DatePicker、真偽はチェックボックスである。アプリは列の定義で替えられる（Issue #931 の「編集の部品」）。WCT も、真偽の列のセルをチェックボックスとして読み上げに出す（`Automation/DataGridCellAutomationPeer.cs` 86 行目）
     - 決定（[7 巡目、提案 3](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8016569254)）: 真偽のチェックボックスは、1 回押すとすぐ値を切り替えて確定し、F2 は要らない
   - **絞り込みと並べ替えと編集（決定（[3 巡目の 2](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8014899543)））:** 編集で値が変わった行は、確定の後に、今の並べ替えと絞り込みで置き直す。絞り込みで見えなくなる行は、確定の時に消える。Avalonia の DataGrid も、確定の時に行を一度外して並び順の位置へ入れ直し、絞り込みに合わない行は入れ直さない（`Collections/DataGridCollectionView.cs` 1497〜1500・1535 行目）
     - 決定（[7 巡目、提案 4](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8016645501)）: 絞り込みで消えた行の今のセルは、次の行の同じ列へ動く。次の行が無ければ前の行へ動く
-  - **編集の途中の行が見えなくなる時（決定（[6 巡目の 1](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8016203920)））:** 編集の途中に見出しで並べ替えるか、絞り込みを替えると、表は先に編集を確定してから並べ替えるか絞り込む。値が誤っていて確定できない時は、並べ替えも絞り込みもせず、値はそのセルに残る（1 巡目の 2 の決まりのとおり）。スクロールで行が見える所から出ても、編集の途中の行は作り続け、打った値を残す。WCT は、編集の途中の行を使い回さず（`DataGridRows.cs` 447 行目の `IsRowRecyclable`）、見出しで並べ替える前に確定し、確定できなければ並べ替えない（`DataGridColumnHeader.cs` 315 行目）。Avalonia の DataGrid も同じである（`DataGridRows.cs` 326〜329 行目、`DataGridColumnHeader.cs` 231 行目）
+  - **編集の途中の行が見えなくなる時（決定（[6 巡目の 1](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8016203920)））:** 編集の途中に見出しで並べ替えるか、絞り込みを替えると、表は先に編集を確定してから並べ替えるか絞り込む。値が誤っていて確定できない時は、並べ替えも絞り込みもせず、値はそのセルに残る（1 巡目の 2 の決まりのとおり）。スクロールで行が見える所から出ても、編集の途中の行は作り続け、打った値を残す。横のスクロールで列が見える所から出ても、今のセル（編集の途中かどうかによらない）は作り続ける（行 V2D、[Issue #2021 のコメント 8087788586](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087788586)）。WCT は、編集の途中の行を使い回さず（`DataGridRows.cs` 447 行目の `IsRowRecyclable`）、見出しで並べ替える前に確定し、確定できなければ並べ替えない（`DataGridColumnHeader.cs` 315 行目）。Avalonia の DataGrid も同じである（`DataGridRows.cs` 326〜329 行目、`DataGridColumnHeader.cs` 231 行目）
   - **a11y（決定（[3 巡目の 1](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8014899102)））:** 編集できる表は役 Grid で、今のセルを Cell として、行と列の番号と数（上の「a11y の行と列の番号」）を書く。編集の部品はセルの子として出し、確定と取り消しで節を戻す。読むだけの表は今の Table のままである。WCT の DataGrid も、DataGrid の種類で出し（`Automation/DataGridAutomationPeer.cs` 161 行目）、Grid と Table の 2 つの形を持つ（同 236〜238 行目）
   - **部品（決定（[5 巡目の 1](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8015293529)））:** 編集できる表は、読むだけの `Table` と別の部品 `Primitive.DataGrid` で、設定は `DataGridOptions` である。列と行の形（列のキー、（行のキー、列のキー）のセル、行の外の列の幅、見出しの行、列の仮想化）は `Table` と分け合い、確定の関数や今のセルのような編集だけの設定は `DataGridOptions` にだけ置く。WinUI も、読むだけの TableView と編集できる WCT の DataGrid を別の部品にしている
   - **編集の公開の形（Issue #931 の 4 つの問いで決定、2026-12-25）:** 型の名前とメンバーの名前は提案（オーナーの確認待ち）で、形はオーナーの決定である
@@ -2452,7 +2462,7 @@ public sealed record CheckRowOptions
     1. 押せる行は `SettingsCardOptions.OnClick` を持つ行で、行そのものが Button（名前は題、説明は説明）になり、右に `ChevronRight12Regular` を 13 で出す（`SettingsCard.cs` 73 行目の E974、`SettingsCard.xaml` 107〜108 行目）。中の部品は自分の押下とキーを受ける。子の行を開く行の見出しも同じで、見出しの部品を押しても子の行は開かない
     2. 大きさは SettingsCard と SettingsExpander の値を写す（`SettingsCard.xaml` 98〜110 行目と 124・411 行目: 余白 16、高さ 68 以上、幅 148 以上、枠 1、角 4、説明は Caption1、題の後ろ 24、折り返した部品は 8 下、閾値 476。`SettingsExpander.xaml` 15〜19・30 行目: 子の行は上だけの枠、余白 58・8・44・8（押せる子の行は右 16）、高さ 52 以上、子の行の箱は余白なしで高さ 16 以上）。見出しは行 B3 の Expander の見出しの形（左の余白 16、矢印のボタン 32）に、SettingsCard の右の余白 4 と上下の余白 16 を足す
     3. 色は SettingsCard の WinUI の資源を、行 B3 の Expander と同じ対応で Fluent 2 のトークンへ写す: 地は `colorNeutralCardBackground`、ポインタの下は `colorNeutralCardBackgroundHover`（`ControlFillColorSecondary`）、押した時は `colorNeutralCardBackgroundPressed`（`ControlFillColorTertiary`）、枠は `colorNeutralStroke2`、題は `colorNeutralForeground1`（押した時は `colorNeutralForeground2`）、説明は `colorNeutralForeground2`（`TextFillColorSecondary`）。ハイコントラストは ButtonFace・ButtonText・Highlight・HighlightText（`SettingsCard.xaml` 68〜96 行目）を、Expander と同じトークンから読む。使えない行は、題・説明・矢印を `colorNeutralForegroundDisabled`（`TextFillColorDisabled`。ハイコントラストは GrayText）で描き、地と枠は変えない（`SettingsCard.xaml` 268〜295 行目。使えない時の地と枠の資源は 17・18・35・36 行目にあるが、どの状態も使わない）。題の色は行に付け、文字の葉の自分の色にしない。自分の色は状態の色より先なので、使えない時と、ポインタの下と押した時の題の色が届かなくなる（Issue #1095）。上の「テーマ」の値の表と golden は実装の 13 番目で書き、その時に見直す
-    4. 折り返しは行の幅（`LayoutSizeState`）で決め、476 未満（`SettingsCard.xaml` 110 行目の `SettingsCardWrapThreshold`）で部品を題の下の左に置く。Toolkit の 286 未満の段（111 行目の `SettingsCardWrapNoIconThreshold`、313〜342 行目の `RightWrappedNoIcon`）も部品を題の下に置いたまま、題の前の印を隠す段で、印を持たない XylemUI の行には無い。折り返さない時は、題と説明の列が、basis 0 から部品の残りの幅を取り、部品は自分の幅を保つ（`ThemeLayout.Share(text, 1)`）。Toolkit は列を Auto・*・Auto・Auto に分け（`SettingsCard.xaml` 199〜205 行目）、部品を Auto の列に置く（452〜454 行目）ので、長い説明は折り返し、部品は縮まない。basis を中身の幅にすると、行に入りきらない説明の横で部品も縮む（Issue #1584）
+    4. 折り返しは行の幅（`LayoutSizeState`）で決め、476 未満（`SettingsCard.xaml` 110 行目の `SettingsCardWrapThreshold`）で部品を題の下の左に置く。Toolkit の 286 未満の段（111 行目の `SettingsCardWrapNoIconThreshold`、313〜342 行目の `RightWrappedNoIcon`）も部品を題の下に置いたまま、題の前の印を隠す段で、印を持たない XylemUI の行には無い。折り返さない時は、題と説明の列が、basis 0 から部品の残りの幅を取り、部品は自分の幅を保つ（`text.Flex(1).MinWidth(0)`）。Toolkit は列を Auto・*・Auto・Auto に分け（`SettingsCard.xaml` 199〜205 行目）、部品を Auto の列に置く（452〜454 行目）ので、長い説明は折り返し、部品は縮まない。basis を中身の幅にすると、行に入りきらない説明の横で部品も縮む（Issue #1584）
 - **a11y の役と状態:**
 
   | 部品 | 役 | 状態・関係 |
@@ -2791,6 +2801,7 @@ public sealed record NavigationViewOptions<T, TKey> where TKey : notnull
     public Func<Element>? MoreIcon { get; init; }              // 上の形の「その他」のボタンの中身（Q10）
     public Func<IReadOnlySignal<NavigationViewMode>, Element, Element>? Pane { get; init; }   // ペインの箱の見た目。中身を受けて包む
     public Func<SplitterLook, Element>? Splitter { get; init; }   // Resizable の区切りの線（行 B3 と同じ口）
+    public Func<Element>? NoSelectionContent { get; init; }   // 名前は決定（PR #1977 の答え 4）。選択が null の間に中身の場所に出す。null は何も出さない（下の「何も選ばない時の中身」）
 }
 
 public static Element BreadcrumbBar<T>(IReadOnlySignal<IReadOnlyList<T>> items, Func<BreadcrumbItemLook<T>, Element> item,
@@ -2872,9 +2883,16 @@ public sealed record TabOverviewOptions<T>
   - 「利用者が閉じた」の印は部品の中に持つ（[レビューの後の 8 項の問い](https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647650335)で決定）。部品が区分の切り替えで書いた false のほかの閉じ（開閉のボタン、Drawer の Esc と背景の押下、アプリが `PaneOpen` に書いた false）で付け、開いた時に外す。WinUI も、窓の大きさで SplitView が閉じた時のほかの閉じ（API で閉じた時を含む）を `m_wasForceClosed` にし、開くと外す（`NavigationView.cpp` 4882〜4904 行目の `OnIsPaneOpenChanged`）
   - 細い形と最小の形の Drawer で、子を持たない項目を選ぶと Drawer を閉じる（[レビューの後の 8 項の問い](https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647650335)で決定）。WinUI も、左の形（Expanded）でない時に子を持たない項目を押すとペインを閉じる（`NavigationView.cpp` 5390〜5396 行目の `ClosePaneIfNeccessaryAfterItemIsClicked`、1125 行目から呼ぶ）
 - **幅のドラッグ（Q3 で決定）:** `Resizable` は既定 off で、on なら左の形の開いたペインと中身の間に行 B3 の SplitView の区切りを置き、`PaneLength` に幅を書く。細い形と最小の形の Drawer は区切りを持たない（PR の問い 1 で決定）。WinUI は `OpenPaneLength`（320）と `CompactPaneLength`（48）だけを持ち（`NavigationView.idl` 195〜200 行目）、ドラッグで変えられない
-- **中身（Q4 で決定）:** `content` を行 B3 の Stack に渡し、選んだキーの中身だけを見せる。初めて選んだ時に作り、以後は `Hidden` で保って Scope を止める（行 B3 の「Stack」。Tabs と同じ）。選択が null なら Stack は何も見せない（Q6）。行 NS1 のページの積み重ねは、各中身の中に置く。WinUI は 1 つの `ContentPresenter` を持ち（`NavigationView/NavigationView.xaml` 405 行目）、GTK の `GtkStackSidebar` は別の `GtkStack` を切り替える（`gtk/gtkstacksidebar.c` 70 行目）
+- **中身（Q4 で決定）:** `content` を行 B3 の Stack に渡し、選んだキーの中身だけを見せる。初めて選んだ時に作り、以後は `Hidden` で保って Scope を止める（行 B3 の「Stack」。Tabs と同じ）。選択が null なら Stack は何も見せない（Q6）。`NoSelectionContent` を渡した時は、その中身を見せる（下の「何も選ばない時の中身」）。行 NS1 のページの積み重ねは、各中身の中に置く。WinUI は 1 つの `ContentPresenter` を持ち（`NavigationView/NavigationView.xaml` 405 行目）、GTK の `GtkStackSidebar` は別の `GtkStack` を切り替える（`gtk/gtkstacksidebar.c` 70 行目）
 - **項目（Q5 で決定）:** 項目は行 B4 の Tree と同じ形（`roots`・`key`・`children`・`hasChildren`、開いた節は `Signal<IReadOnlySet<TKey>>`）で受ける。`roots` と `children` は、行 B4 のツリーと同じく `ListSignal<T, TKey>` の差し替えも受ける（行 P02e3 の問い 12、§3.4「並びの一部の差し替え」）。見出しと区切りは `KindOf`（Item・Header・Separator）で同じ一覧に置く。下の項目は、選択を分け合う 2 つ目の一覧（`FooterItems`）である。組み込みの「設定」の項目は持たず、アプリが下の一覧に置く。WinUI は見出しと区切りを別の型にし（`NavigationView.idl` 377・384 行目）、`FooterMenuItems`（182 行目）、`PaneFooter`（184 行目）、既定 true の `IsSettingsVisible`（189〜190 行目）を持ち、設定の項目は `TKey` の外の `SettingsItem`（205 行目）になる
 - **何も選ばない状態（Q6 で決定）:** 選択は `Signal<TKey?>` で null を許す。WinUI の NavigationView は選択を必須にしない（`NavigationViewAutomationPeer.cpp` 34〜36 行目）。Flutter の `selectedIndex` も `int?` である（`navigation_rail.dart` 176 行目）。選んだキーが一覧から消えた時は、選び直さずに null にする（PR の問い 2 で決定。行 B3 の Tabs の選び直しは、何も選ばない状態を持たない部品の規則である）
+  - **何も選ばない時の中身（結果のページでどの項目も選ばないことは決定（[PR #1921 の答え (4)](https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8082164568)）。口 `NoSelectionContent` を足すことと名前は決定（[PR #1977 の答え 4](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083287594)）。下の各項の印は、その項の決め方を示す）:** `NavigationViewOptions<T, TKey>.NoSelectionContent`（`Func<Element>?`、既定 null）を渡すと、選択が null の間、中身の場所にこの関数が作ったノードを出す。どの項目にも選んだ印（`IsSelected`・`IsChildSelected`・`Current` = Page）は付かない（導いた: 選択が null だから）。null（既定）の時は、今のまま何も見せない（導いた: 既定は今の振る舞いを変えない）。項目に無いページ（検索の結果など）を、今いる場所を誤って示さずに出すための口である。退けた名前と形は `docs/design-decisions.md` の「先頭を選ばない一覧と、何も選ばない時の中身」にある
+    - 上流: WinUI の NavigationView は `ContentControl` で（microsoft-ui-xaml `3f2cbed9` の `controls/dev/NavigationView/NavigationView.idl` 170 行目）、中身はアプリが渡す 1 つの `Content` である（`NavigationView.xaml` 405 行目）。`SelectedItem` は null にでき（idl 202 行目）、null の時は選択の印を外す（`NavigationView.cpp` 2661〜2697 行目）。中身は選択と別なので、何も選ばずにページを出せる。Fluent v9 の `Nav` も中身を持たず、`selectedValue` は省ける（fluentui `f9720c35` の `react-nav/library/src/components/Nav/Nav.types.ts` 20〜26・55〜59 行目）。Avalonia 12.1.4 は NavigationView を持たず、引き出しの `DrawerPage` は、引き出しと中身を別々にアプリから受ける（`src/Avalonia.Controls/Page/DrawerPage.cs` 56〜63 行目）。`TabControl` は、選択が無い時に中身を空にする（`TabControl.cs` 263〜272 行目）。Flutter の `NavigationRail` も中身を持たない（上の Q6 の `selectedIndex` の `int?`）
+    - 作る時と保ち方（決定（[PR #1977 の答え 3](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083287011)））: Stack のページと同じにする。選択が初めて null になった時（最初から null なら作る時）に 1 度だけ作り、項目を選んでいる間は `Hidden` で保って Scope を止める（行 B3 の「Stack」）。選択がまた null になると、隠すのを外して Scope を動かす。作り直さないので、スクロールの位置と中の状態は残る。関数は引数を取らず、出す内容（検索の言葉など）はアプリのシグナルから読む。選択が一度も null にならなければ作らない。中身を Stack のどのページとして持つかは作り手の選択で、アプリからは見えない
+    - 戻る操作（導いた: 答え 3 で中身を保つので、戻ると保った中身が出る）: 部品は戻る履歴を持たない（下の「ペインの口とボタン」）。アプリが戻る時に元の項目のキーを `selected` に書くと、保ってあったその項目の中身がそのまま出て、項目に選んだ印が付く。結果のページへ進み直す時は、null を書く
+    - 切り替えとフォーカス（導いた: 答え 3 で Stack のページと同じに持つので、切り替えも Stack の規則に従う。フォーカスは今の NavigationView の振る舞いのまま）: 項目の中身との切り替えは、Stack のページどうしの切り替えと同じ規則に従う。`StackOptions.Motion` があれば同じ動きで替わり、動きの間のフォーカスと a11y の木の移り方も同じである（行 B3 の「動きのある切り替えの間」）。NavigationView は、選択が変わった時に中身へフォーカスを移さない（Stack の `FocusOnNextShow` を使わない、`src/XylemUI.Primitives/NavigationView.cs`）ので、選択を null にした操作が中身の外にある時（`PaneSearch` の欄の Enter など）、フォーカスはその欄に残る
+    - スワイプ（導いた: スワイプの隣は木の順で決まり（下の「中身のタッチのスワイプ」の問い 6）、この中身は木の中に無い）: 何も選ばない時の中身は、木の順の中に位置を持たない。中身のスワイプ（下の「中身のタッチのスワイプ」）では、そこから項目へも、項目からそこへも動かない
+    - 読み上げと上の形（導いた: 選択が null の時の今の規則のまま）: 中身の場所には、項目の中身と同じく役を足さない。ペインの一覧には選んだ項目が無く、どの項目も `Selected` と `Current` を持たない。Tab は、各一覧の最初の項目で止まる（今の、選択が null の時と同じ）。上の形の帯は、下の「上の形の置き方」の T1 のとおり最初の子を残す
 - **子を持つ項目（Q7 で決定）:** 押すと、選んだうえで開け閉めを切り替える。選ばない項目は `SelectsOnInvoked` で示す。閉じた親の中に選んだ子がある時は、見えている一番深い祖先の `IsChildSelected` を true にし、その祖先に `aria-current=page` を付ける。WinUI の `SelectsOnInvoked` は既定 true で（`NavigationView.idl` 337〜338 行目）、押すと選択と開け閉めをし（`NavigationView.cpp` 1100〜1124 行目）、印は見えている一番深い祖先に付ける（6141 行目からの `FindLowestLevelContainerToDisplaySelectionIndicator`）。Fluent v9 の NavCategoryItem は開け閉めだけで（`react-nav/library/src/components/NavCategoryItem/useNavCategoryItem.tsx` 83〜87 行目）、閉じていて選んだ子を含むと `aria-current=page` にする（90〜92 行目）
 - **細い形と上の形の子（Q8 で決定）:** ペインを閉じた細い形の一番上の項目の子と、上の形の項目の子は、行 B7 の Flyout に出す（WinUI の `ShouldRepeaterShowInFlyout`、`NavigationView/NavigationViewItem.cpp` 1080〜1083 行目）。Flyout の中で子を持たない項目を選ぶと Flyout を閉じ、子を持つ項目は Q7 のとおり開け閉めして Flyout を開いたままにする（PR の問い 1 で決定）。WinUI も、子を持たない項目を選んだ時だけ閉じる（`CloseFlyoutIfRequired`、`NavigationView.cpp` 385〜414 行目、1129 行目から呼ぶ）
 - **上の形であふれた時（Q10 で決定）:** 帯を下の「Overflow の仕組み」の上に作る。収まらない項目は末尾から「その他」のメニュー（行 B7 の Flyout の中の一覧）へ移す。メニューの中の項目を選ぶと、その項目に `OverflowKeep` を付けて帯に残し、代わりに帯の末尾の項目がメニューへ移る。WinUI も選んだあふれの項目を主の一覧へ移す（`NavigationView.cpp` 354〜382 行目の `SelectandMoveOverflowItem`、4244 行目の `MoveItemsToPrimaryList`）。帯の中のスクロール（行 B3 の `TabStrip` の形）にしないのは、WinUI も Fluent v9 もメニューへ逃がし、スクロールでは項目の数が一目で分からないためである
@@ -4976,6 +4994,14 @@ public readonly record struct NumberBoxRange   // NaN の端と、Min が Max �
 - **Esc（問い 6 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** 一覧が開いていれば、閉じるだけにする（行 PP1 の `TextField && candidates` の行）。閉じている検索の欄では文字を消す。AutoComplete では何もしない。何も消さない時（文字が空の検索の欄、閉じた AutoComplete）は止めずに外へ通し、行 B7 のダイアログの取り消しへ届ける。APG は、閉じている時に Esc で欄を消すことを「任意」としている。行は、検索の欄の部品の文脈の `escape`（§7「既定のキーと動作」の、変換していない欄の Esc）である
 - **候補を選んだ時（問い 31 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** 検索の欄では、候補を選ぶと（Enter か押下）、`TextOf` で文字を書き、`onChoose` を呼び、続けて `OnSubmit(text)` も呼ぶ。AutoComplete と打てる ComboBox は、選ぶだけで送らない。WinUI の `AutoSuggestBox` も、Enter で選んだ候補を `SubmitQuery` に渡し（`AutoSuggestBox_Partial.cpp` 1149〜1157 行目）、`QueryText` と `ChosenSuggestion` を一緒に渡す（857〜872 行目）
 - **一覧が開いている時の Tab（問い 32 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** AutoComplete・検索の欄・`@` の欄とも、Tab は候補を選ばずに一覧を閉じ、フォーカスを次へ進める。欄の文字は変えない。行 PP1 で、`TextOf` は選んだ時だけ書くと決めたので、結果は WinUI と同じになる。WinUI は Tab で打った文字に戻して閉じる（`AutoSuggestBox_Partial.cpp` 1127〜1146 行目）。Avalonia は Tab を扱わず、フォーカスを失った時に閉じる（`AutoCompleteBox/AutoCompleteBox.cs` 700〜748・765〜767 行目）。zed のエディタは Tab で候補を入れる（`assets/keymaps/default-windows.json` 844 行目）
+- **先頭を選ばない AutoComplete と、打った文字の確定（何も選ばない Enter で打った文字を確定することは決定（[PR #1921 の答え (4)](https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8082164568)）。`SelectsFirst`（既定 `true`）と `OnSubmit` の名前は決定（[PR #1977 の答え 4](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083287594)））:** `AutoCompleteOptions<T>.SelectsFirst`（`bool`、既定 `true`）を、行 PP1 の `CandidateListOptions<T>.SelectsFirst` に渡す（§13.1「候補の一覧」の「選んでいる候補」の「先頭を選ばない一覧」）。`false` の欄は、矢印で選ぶまで候補を選ばない。打った文字の確定は、`AutoCompleteOptions<T>.OnSubmit`（`Action<string>?`、既定 null）で受ける。検索の欄の `SearchFieldOptions.OnSubmit` と同じ形で、部品は `TextFieldOptions.OnSubmit` に渡す
+  - （導いた: `OnSubmit` は `text::Submit` で呼ぶ欄の口（`TextFieldOptions.OnSubmit`）で、問い 31 は候補を選んだ時に送らないと決めている）`OnSubmit` は、欄の `text::Submit` が届いた時に、欄の文字の Signal の値で呼ぶ。届くのは、一覧が閉じている時、0 件で隠れている時、`SelectsFirst` が `false` で何も選んでいない時の Enter である。候補を選んだ Enter では呼ばない（問い 31 のまま、AutoComplete は選ぶだけで送らない）。既定の `true` の欄では、一覧が見えている間の Enter は選んでいる候補を選ぶので、`OnSubmit` は閉じた欄と隠れた欄の Enter でだけ呼ばれる
+  - （導いた: `text::Submit` は `OnSubmit` の無い欄では受けない、`TextActions.cs`）`OnSubmit` が null の欄の Enter は、今のまま止めずに外へ通す（§7「既定のキーと動作」の `text::Submit`、行 B7 の既定のボタン）
+  - WinUI の `AutoSuggestBox` は、Enter でいつも `QuerySubmitted` を出し、選んだ候補を `ChosenSuggestion` に入れ、選んでいなければ null にする（`AutoSuggestBox_Partial.cpp` 1149〜1159・857〜878 行目）。XylemUI は、選んだ候補を `selected` の Signal と `TextOf` が書いた文字で渡し（下の「打てる ComboBox の値」）、打った文字の確定だけを `OnSubmit` で渡す。Gallery の検索の欄は、`SelectsFirst = false` と `OnSubmit` で結果のページを開く（§13.3「検索」の提案 3）
+  - 「見つかりません」と「読み込み中」の行が出ている時の Enter（決定（[PR #1977 の答え 2](https://github.com/YUKIKEDA/XylemUI/pull/1977#issuecomment-8083286606)））: `OnSubmit` を渡した欄では、一覧を閉じてから `OnSubmit` を呼ぶ。渡さない欄では、下の「合う候補が無い時」のとおり何もせず、一覧も閉じない。WinUI は、候補の有無にかかわらず Enter で `QuerySubmitted` を出す（`AutoSuggestBox_Partial.cpp` 1149〜1159 行目）
+  - 打てる ComboBox（`DropDownButton`）の Alt+Down・F4 で全部の候補を開いた時も、`SelectsFirst` に従う（導いた: 全部を開くのも「開いた時」である）
+  - テーマの `Fluent.AutoComplete` は同じ options を受けるので、2 つの欄もそのまま渡る
+  - `MentionFieldOptions<T>` と `TokenFieldOptions<T>` には足さない（提案）。トークンの欄の開いた一覧の Enter は問い 70 で「選んでいる候補をチップにする」と決まっており、何も選ばない一覧はその結果を変えるので、別に決める。`@` の欄の、何も選んでいない時の Enter（改行か確定か）も、まだ決まっていない。検索の欄は、`.CandidateList` に渡す `CandidateListOptions<T>` で同じ設定を使える
 - **検索の欄の細部（実装の 5 つ目の 1 つ目）:**
   - 消すボタンは、欄にフォーカスがあり文字が空でない間だけ出す。Flutter の `SearchAnchor` の消すボタンも、文字がある時だけ出る（`material/search_anchor.dart` 1048〜1054 行目）。パスワードの欄の見せるボタンと同じく、フォーカスの無い欄には出さない。名前は Flutter の `clearButtonTooltip`（「Clear text」、「テキストを消去」）で、行 LC4 の辞書に足す（`material_en.arb` 24 行目、82 言語）
   - 消すボタンと Esc は、すべて選んで後ろを消すユーザーの編集で文字を空にする。1 回の取り消しで戻る。Fluent v9 の `SearchBox` も、消すボタンで `onChange` を呼び、欄にフォーカスを戻す（`react-search/library/src/components/SearchBox/useSearchBox.tsx` 90〜99 行目）
@@ -4986,7 +5012,7 @@ public readonly record struct NumberBoxRange   // NaN の端と、Min が Max �
   - `.CandidateList` を付けた欄は、役 ComboBox と内部の状態 `Editable` にし、AccessKit には `EditableComboBox` で渡す（§4.4.1 の役の表）。APG の combobox と同じく、文字は値で、名前にはたたまない。子の節も持たない
   - 候補を選んだ時の `OnSubmit(text)` は、`TextOf` が書いた文字を渡す。欄の送信は、欄の中の文字でなく文字の Signal を読む（同じバッチでアプリが書いた文字が、欄に届く前でも送られる）。ほかの時は、欄が見せる文字と同じである。利用者の編集は formatter と `MaxLength` を通してから Signal に書き、アプリが書いた文字はどちらも通さない（上の「formatter」）。違うのは変換中の文字だけで、それは Signal に入らない（PR #1482 のレビューの O2）
 - **打てる ComboBox（問い 3 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** AutoComplete に「開くボタン」と「絞らない」設定を足して作る。Select は選ぶだけの部品のままにする。AutoComplete は行 PP1 の `CandidateList` の上に作るので、フォーカスと IME は欄に残る。Flutter も、選ぶだけの `DropdownButton` とは別に、文字の欄を持つ `DropdownMenu<T>` を置く（`material/dropdown_menu.dart` 176・366 行目）。Select に `Editable` を足す形（Avalonia の `ComboBox.IsEditableProperty`、`ComboBox.cs` 47 行目。WinUI の `ComboBox::IsEditable`、`ComboBox_Partial.cpp` 182 行目）は、formatter・IME・`TextEditing` の道を Select にもう 1 つ通すことになる
-  - `AutoCompleteOptions<T>` は、`Placeholder`、`Filter`（`null` は絞らない。行 PP1 の `CandidateListOptions.Filter` に渡す）、`DropDownButton`（`bool`。開くボタンを `Trailing` に置く）、開くボタンの見た目の口 `DropDownButtonLook`（`Func<Element, Element>?`。検索の欄の `ClearButton` と同じ形）、行 PP1 の `Placement`・`MaxDropDownHeight`・`Panel`・`ScrollBars` を持つ。選んだ項目（下の「値」）は options でなく、`AutoComplete` の多重定義の引数 `Signal<T?> selected` で受け、値型用（`where T : struct`）と参照型用（`where T : class`）の 2 つにする。options の 1 つの欄では、制約の無い `T` の `T?` が値型で「無し」を表せない（決定（[実装の 5 つ目の問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7886665752)）。Accordion の `Signal<TKey?> expanded` と同じ形）。開くボタンは Tab で止まらず、Alt+Down と F4 で一覧を全部開く（Select と同じキー）（決定（[PR #1212 の問い 6](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））
+  - `AutoCompleteOptions<T>` は、`Placeholder`、`Filter`（`null` は絞らない。行 PP1 の `CandidateListOptions.Filter` に渡す）、`DropDownButton`（`bool`。開くボタンを `Trailing` に置く）、開くボタンの見た目の口 `DropDownButtonLook`（`Func<Element, Element>?`。検索の欄の `ClearButton` と同じ形）、行 PP1 の `Placement`・`MaxDropDownHeight`・`Panel`・`ScrollBars` を持つ。先頭を選ばない設定 `SelectsFirst` と、打った文字の確定 `OnSubmit` も持つ（上の「先頭を選ばない AutoComplete と、打った文字の確定」。提案）。選んだ項目（下の「値」）は options でなく、`AutoComplete` の多重定義の引数 `Signal<T?> selected` で受け、値型用（`where T : struct`）と参照型用（`where T : class`）の 2 つにする。options の 1 つの欄では、制約の無い `T` の `T?` が値型で「無し」を表せない（決定（[実装の 5 つ目の問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7886665752)）。Accordion の `Signal<TKey?> expanded` と同じ形）。開くボタンは Tab で止まらず、Alt+Down と F4 で一覧を全部開く（Select と同じキー）（決定（[PR #1212 の問い 6](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））
   - 開くボタンとキー（決定（[実装の 5 つ目の問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7886665752)））: キーの行は、`DropDownButton` がオンの時だけ欄に足す部品の文脈 `EditableComboBox` の `alt-down`・`alt-up`・`f4` → `select::Toggle` で、閉じていれば一覧を全部開き、開いていれば閉じる。WinUI の `ComboBox` も、開いている時は Alt と矢印か F4 で閉じ、閉じている時は開く（`ComboBox_Partial.cpp` 2900〜2906・3098〜3103 行目）。全部を開いた一覧は、利用者の次の編集まで `Filter` を使わない（Flutter の `dropdown_menu.dart` 1098〜1112 行目）。開くボタンは役 Button で、名前は Fluent v9 と同じ「Open」/「開く」（新しい鍵 `openButtonLabel`。英語と日本語だけ。Fluent の `useComboboxExpandIconSlot.tsx` 56〜68 行目。Flutter の `DropdownMenu` のボタンは名前を持たない）。押すとフォーカスを欄へ移してから開く（Fluent の `useCombobox.tsx` 145〜186 行目）。一覧を置く相手の行（ボタンを含む）の押下は、種類 2 の「欄の押下」と同じく中として扱う（§7.3）ので、開いている時の押下は一覧を閉じるだけになる。打った文字に合う候補が無く、一覧が開いたまま隠れている時（行 PP1 の「0 件の時」）は、閉じているものとして扱い、最初の押下と Alt+Down で全部の候補を見せる（#1490 のレビューの B1）
   - 選んでも送らない（問い 31）。閉じている時の Esc は外へ通す（問い 6）
 - **打てる ComboBox の値（問い 33 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** 値は、文字の `Signal<string>` と、選んだ項目の `Signal<T?>`（`AutoComplete` の多重定義の引数 `selected`。値型用と参照型用の 2 つ。上の「打てる ComboBox」）の 2 つである。文字が変わるたびに、`TextOf(項目)` が文字と Ordinal で一致する最初の項目を書き、無ければ `null` を書く。比べ方を Ordinal にするのは、`InvariantGlobalization` で動かすことと、行 LC2 の「並べ替えは Ordinal」に合わせるためである。Avalonia の `ComboBox` は、`IsEditable` の時に合う項目を `SelectedItem` に書き（`ComboBox.cs` 683〜712 行目）、比べ方は `CurrentCultureIgnoreCase` である。WinUI は `TextSubmitted` を出す（`ComboBox_Partial.cpp` 2529・4313 行目）。Flutter の `DropdownMenu` は、文字の controller と `onSelected(T?)` を別に持つ（`dropdown_menu.dart` 429・458 行目）
@@ -4995,7 +5021,7 @@ public readonly record struct NumberBoxRange   // NaN の端と、Min が Max �
   - 行は選べず、押しても何も起きず、上下の矢印でも止まらない。一覧の active-descendant にもならない。欄の Expanded は、この行が出ている間も立てる（一覧が開いて見えているため）
   - キー（Esc は決定、[PR #1861 のコメント 8017414610](https://github.com/YUKIKEDA/XylemUI/pull/1861#issuecomment-8017414610)。ほかのキーは、選べる候補が無いことから導いた）: 旗 `candidates`（§7「既定のキーと動作」の `TextField && candidates` の行）は「一覧が見えている」の印のまま、この行が出ている間も立てる。選べる行があるかは、旗でなく、行 PP1 の候補の一覧が持つ別の状態（選べる行の数）で見る。旗を下ろすと、Esc が見えている一覧を閉じずに、奥のダイアログの取り消しへ届くからである（§7.3「種類 2 のキー」）。旗の行のキーは、次のようにする
     - `escape`（`candidates::Close`）: 一覧を閉じる。次の Esc は、閉じた AutoComplete と同じに外へ通す
-    - `enter`（`menu::Confirm`）: 選ぶ行が無いので、何も選ばず、文字も変えず、一覧も閉じない。§7「動作が使える時」のとおり、`menu::Confirm` は選んでいる候補がある時だけ使える
+    - `enter`（`menu::Confirm`）: 選ぶ行が無いので、何も選ばず、文字も変えず、一覧も閉じない。§7「動作が使える時」のとおり、`menu::Confirm` は選んでいる候補がある時だけ使える。`OnSubmit` を渡した欄は、一覧を閉じて `OnSubmit` を呼ぶ（上の「先頭を選ばない AutoComplete と、打った文字の確定」。提案）
     - `up`・`down`（`menu::SelectPrevious`・`SelectNext`）、`ctrl-home`・`ctrl-end`（`SelectFirst`・`SelectLast`）、`pageup`・`pagedown`（`select::PageUp`・`PageDown`）: 動く先が無いので何もしない。キャレットも動かさず、ページもスクロールしない。候補がある時と同じく一覧のキーなので、見えている一覧の上でキーの意味が変わらない（§7「メニューが使わない矢印は、ページをスクロールしない」と同じ考え）
     - `tab`: 今と同じく、一覧を閉じてフォーカスを次へ進める
     - 打てる ComboBox の開くボタンと `alt-down`・`alt-up`・`f4`（`select::Toggle`）: 行が出ている一覧は開いて見えているので、候補の行がある時と同じく閉じる（「打てる ComboBox」の「開いていれば閉じる」から導いた）。全部の候補を開くのは、行を出さずに隠した一覧（`NoResultsText` が空の文字の時と、読み込みの 400 ms の待ちの間）だけである
@@ -6416,6 +6442,143 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 - 測ること: 1 週に予定 500 件での、開く時間、縦のスクロールとドラッグのフレーム、割り当て 0。標準の入力の画面を使わないアプリの実行ファイルに、その画面のコードが残るか（行 SC5）
 - 画素とスクリーンリーダー: Fluent の見た目のゴールデン（ライト、ダーク、ハイコントラスト）、NVDA での日と予定の読み方、断られた時の知らせ
 
+**予定表のタイムライン（行 SC6、Issue #2030）:** 部屋や担当者を縦に並べ、時間を左から右へ進めて予定を見せる。上の予定表の部品 `Primitive.Schedule` に、4 つの表示として足す。予定の型、選び方、断り方、入力の画面は、上の予定表と同じである。上流は、上と同じ版の Syncfusion（見える動きだけを使う）と、FullCalendar v7.2.0 の公開の文書（[Timeline View](https://fullcalendar.io/docs/timeline-view) から。タイムラインは有償の拡張なので、コードは読んでいない）で読んだ。Core に足す口は §3.4「2 軸の仮想化の残り」にある。文ごとに、決定・導いた・内部の選択・作り手の選択の印を付ける。
+
+公開の形は次のとおりである（名前は[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088474224)。型と既定の値は、下の各項の決定から導いた）。
+
+```csharp
+// XylemUI.Primitives（行 SC8・SC9）
+public readonly struct ScheduleView
+{
+    public static ScheduleView TimelineDay { get; }
+    public static ScheduleView TimelineWeek { get; }
+    public static ScheduleView TimelineWorkWeek { get; }
+    public static ScheduleView TimelineMonth { get; }
+}
+
+public sealed record ScheduleResource(string Key, string Name)     // 1 つの行。部屋や担当者
+{
+    public string? Group { get; init; }                            // まとまりの名前。null はまとまりに入らない
+}
+
+public sealed record ScheduleResourceColumn(string Header, Func<ScheduleResource, string> Text)   // Text は、出す文字と読み上げの両方に使う
+{
+    public float Width { get; init; } = 80;
+}
+
+// Appointment<TKey> に足す
+public IReadOnlyList<string> Resources { get; init; } = [];        // 予定が出る行の Key
+
+// ScheduleOptions<TKey> に足す
+public Func<IReadOnlyList<ScheduleResource>>? Resources { get; init; }         // 渡した順に並べる。読んだシグナルが変わると呼び直す
+public IReadOnlyList<ScheduleResourceColumn> ResourceColumns { get; init; } = [];   // 名前の列の後に並ぶ
+public Signal<IReadOnlySet<string>>? CollapsedGroups { get; init; }            // 畳んだまとまり。null は部品が持ち、全部を開いて始める
+public float TimelineHourWidth { get; init; } = 60;                // 日と週の、1 時間の幅の下限
+public float TimelineDayWidth { get; init; } = 40;                 // 月の、1 日の幅の下限
+public int? TimelineMaxStack { get; init; }                        // 1 つの行に積む数の上限。null は無し
+
+// AppointmentLook<TKey> に足す
+public ScheduleResource? Resource { get; }                         // 今描いている行。「割り当てなし」の行と、ほかの表示では null
+
+// AppointmentDraft に足す（行 SC9）
+public IReadOnlyList<string> Resources { get; init; } = [];        // なぞった行か、入力の画面で選んだ行の Key
+
+// ScheduleActions に足す（キーは PageUp と PageDown）
+public sealed class PageUp; public sealed class PageDown;
+```
+
+**表示と時間の幅:**
+
+- **見せる期間（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088252726)）:** 日、週、平日だけの週、月の 4 つである。Syncfusion の 4 つと同じである（`common/enums.dart` 28〜46 行目）。週の始まりと平日の決まりは、上の週の表示と同じである。月は、その月の 1 日から末日までで、前後の月の日は足さない（導いた。1 本の時間の帯に、週の形をそろえる理由が無い）。`appointments` には、見えている期間の日を渡す
+- **幅（[日と週の決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088352750)、[月の決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088353120)）:** 日と週は 1 時間 60、月は 1 日 40 を下限にする。値はアプリが変えられ、0 以下か有限でない値は `ArgumentOutOfRangeException` にする。Syncfusion の初めの値は、1 時間が 60、月の 1 日が PC の幅で 160 である（`views/calendar_view.dart` 11625〜11642 行目）
+- **広い時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088466377)）:** 期間の全部が見える幅より狭い時は、時間の幅を等しく広げて、右の端まで使う。見える幅は、固定した左の欄を除いた幅である（導いた）。FullCalendar も広げる（[slotMinWidth](https://fullcalendar.io/docs/slotMinWidth)）。Syncfusion は、初めの設定では幅を変えない（同 11645〜11672 行目）
+- **月での予定の幅（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088601916)）:** 時刻のある予定も、掛かる日の全部の幅で描く。1 日 40 だと、1 時間の予定は時間どおりでは幅 1.7 になり、押せず、読めない。重なりも日で数える（導いた）。Syncfusion も日の単位の幅で描く（`appointment_layout/appointment_layout.dart` 1041・1060 行目）
+- **開いた時の横の位置（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088602262)）:** `Date` の日の `InitialTime`（初めは 6 時）を、左の端に置く。月では、`Date` の日を左の端に置く（導いた）。期間を移った時は、横の位置を保つ（導いた。上の日の表示の[決定](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069313470)と同じ）
+- 1 マスは `SlotMinutes`（初めは 30 分）で、月では 1 日である（導いた。上の日の表示と月の格子の決まり）
+- 見出しの段は、横のスクロールで本体と一緒に動き、縦のスクロールでは上に残る。日は時刻、週は日付と時刻の 2 段、月は日を出す。日付には `DayHeader`、時刻には `TimeLabel` を使う（導いた）
+- **今の時刻の線:** 日と週では、縦の線を今日の所にだけ描く。色と、消す設定と、読み直す時は、上の今の時刻の線と同じである（導いた）。月では線を描かず、今日の見出しに印を付ける（導いた。予定を日の単位で描くので、日の中の位置に意味が無い）
+
+**行と左の欄:**
+
+- **1 つの予定を 2 つ以上の行に出す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088253995)）:** `Appointment.Resources` に `Key` を並べると、その行の全部に箱を出す。予定は 1 つなので、時刻を変えると、全部の行の箱が同じ時刻へ動く。同じ `Key` が 2 度あっても、箱は 1 つである（導いた）。日・週・月の今の表示は `Resources` を見ず、予定を 1 度だけ出す（導いた）
+- **行の ID（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088473864)）:** `string` である。`Resources` の関数が同じ `Key` の行を 2 つ返したら `ArgumentException` にする（導いた。予定の `Key` と同じ決まり）。Syncfusion は `Object`（`resource_view/calendar_resource.dart` 162 行目）で、FullCalendar は渡した値を文字に変える（[resource parsing](https://fullcalendar.io/docs/resource-parsing)）
+- **左の欄（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088256568)）:** 名前の列の後に、`ResourceColumns` の列（定員や階）を並べる。初めの幅は、名前の列が 160、ほかの列が 80 で、どちらもアプリが変えられる。ほかの列は `Width` で変える。名前の列の幅を渡す欄の名前は、行 SC8 の PR で問う。使う人は、境を引いて変えられない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088604196)）。引いて変える形は、FullCalendar の [resourceColumns](https://fullcalendar.io/docs/resourceColumns) と [resourceAreaWidth](https://fullcalendar.io/docs/resourceAreaWidth) の文書と、Syncfusion の `settings/resource_view_settings.dart` に見つからなかった。左の欄の列の全部を、行 V2D の `FrozenCount` で固定する。左の欄だけで幅が埋まる狭い窓では、固定をやめて全体を横に動かす（[行 V2D の決定](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087840075)）
+- **まとまり（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088255854)）:** `Group` が同じ行を 1 つにまとめ、見出しの行を付ける。使う人は、見出しを押して畳み、もう 1 度押して開く。中の行が見えている間は、見出しを時間の見出しの下に残す（導いた。ListBox の「グループの見出し」の決定と同じ）。`CollapsedGroups` に、並びに無い名前があっても投げない（導いた。行の一覧が後から届くことがある）
+- **まとまりの順（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088603641)）:** まとまりは、アプリが渡した一覧で初めて出た順に並べる。まとまりに入らない行は、まとまりより上に置く
+- **畳んだ行（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088352406)）:** まとまりの名前と行の数を出し、時間の側には、中の予定のどれかがある時間を細い帯で描く。帯は、重なる予定と隣り合う予定をつないだ区間である。帯は押せず、a11y の木に載せない（導いた。どの予定かを言えない。中の予定は、開くと届く）。見出しの a11y の名前は、まとまりの名前、行の数、予定の件数にする（導いた）
+- **割り当てなし（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088256948)）:** `Resources` が空の予定がある時だけ、一番上に「割り当てなし」の行を足す。まとまりより上に置く（導いた）。一覧に無い `Key` だけを持つ予定も、この行に出す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088602576)）。行を消した時に、予定が黙って見えなくならない。予定の `Resources` は書き換えない（導いた）。Syncfusion は、割り当ての無い予定を出さない（`appointment_layout/appointment_layout.dart` 955〜969 行目）
+- **一覧を渡さない時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088603302)）:** 左の欄を出さず、1 行に全部の予定を積む。FullCalendar にも行の無いタイムラインがあり（[timeline-view-no-resources](https://fullcalendar.io/docs/timeline-view-no-resources)）、Syncfusion も、担当者が無ければ全部の予定をまとめて並べる（同 981〜989 行目）
+
+**予定を積む:**
+
+- **重なり（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088254644)）:** 同じ行で時間の重なる予定は、行を高くして縦に積む。予定の高さは変えない。始まりの早い物から（同じなら長い物から）、空いているいちばん上の段に置く。Syncfusion は、行の高さを変えずに予定を低くする（同 1036〜1039 行目）
+- **終日の予定（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088407032)）:** 行のいつも一番上の段に置き、時刻のある予定はその下の段から積む。段は、見えている期間の終日の予定で数えるので、横にスクロールしても変わらない（導いた）
+- **日をまたぐ予定（導いた）:** 始まりから終わりまでの 1 本の帯にする。24 時間以上でも、終日の段へは移さない。時間が横に続くので、日ごとに分ける必要が無い。平日だけの週では、土日の幅を 0 とし、金曜から月曜までの予定は 1 本でつながる
+- **短い予定（導いた。[PR #1940 の決定](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085804374)と同じ）:** 日と週では、15 分（1 マスがそれより短ければ 1 マス）より短い予定を、その幅で描き、重なりもその幅で数える
+- **上限（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088473208)）:** 初めは付けない。`TimelineMaxStack` を渡すと、そこまでの段を描き、超えた予定は、その時間の所の「他 N 件」にまとめる。押すと、月の格子と同じ吹き出しで見せる。「他 N 件」の段は、超えた予定のある行にだけ足す（導いた）。1 より小さい値は `ArgumentOutOfRangeException` にする。FullCalendar も、初めは上限が無い（[eventMaxStack](https://fullcalendar.io/docs/eventMaxStack)）
+- **行の高さ:** 段の数と段の高さから、行を作る前に計算し、`VirtualOptions.ExtentOf`（§3.4）で渡す。予定の無い行は 1 段の高さである。予定か期間が変わった時だけ計算し直す（内部の選択）
+- **題名（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088407429)）:** 長い予定の始まりが左へ出たら、題名を、見えている左の端に留める。予定の終わりが近づくと、題名は予定と一緒に外へ出る。描画の段で動かすだけで、layout は走らない（§3.4「項目の中の子を、見えている始まりの端に留める」）
+
+**選択とドラッグ:**
+
+- **選んだ見た目（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088465379)）:** 2 つ以上の行に出る予定を選ぶと、全部の箱を選んだ見た目にする。フォーカスの枠は、押した箱にだけ出す。Syncfusion は、選んだ箱を 1 つだけ覚える（`views/calendar_view.dart` 13915 行目）
+- **行をまたぐ移動（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088257254)）:** `Change` を渡した予定表では、予定を時間の向きにも、ほかの行へも動かせる。新しい `Resources` は `AppointmentChange.After` に入る。移せない相手は `CanChange` で断る。聞くのは、置き先のマスか行が変わった時だけである
+- **替わる人:** 田中さんと佐藤さんの打ち合わせを、田中さんの行でつかんだ時の結果は次のとおりである
+
+| 落とした行 | `Resources` | 印 |
+| --- | --- | --- |
+| 鈴木さん（参加していない） | 田中さんが鈴木さんに替わり、佐藤さんは残る | [決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088352092) |
+| 佐藤さん（もう参加している） | 変わらない。時刻をずらしていれば、時刻だけが変わる | [決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088465730) |
+| 割り当てなし | 田中さんだけが外れ、佐藤さんは残る | [決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088466081) |
+| 同じ田中さんの行 | 変わらない。時刻だけが変わる | 導いた |
+
+- 割り当ての無い予定を鈴木さんの行へ落とすと、鈴木さんだけの予定になる（導いた）。替わった人は、元の人と同じ番号の所に入れる（内部の選択）。時刻も行も変わらない所で離した時は、`Change` を呼ばない（導いた）
+- まとまりの見出しの行と畳んだ行には落とせない。置けない印を出す（導いた。どの人かが決まらない）
+- ドラッグでは、終日の予定と時刻のある予定は入れ替わらない（導いた。タイムラインには、終日の段という落とす先が無い）。月では日だけが変わり、時刻は残る（上の月の格子と同じ）
+- **長さを変える（導いた）:** 予定の左と右の端をつかむ。当たりの大きさと、いちばん短い長さは、上の「長さを変える」と同じである。長さを変えている間は、行をまたいでも、行は変わらない
+- **空いた時間をなぞる（導いた）:** 1 つの行の中で左右になぞると、その行の人の新しい予定になる。月では、なぞった日の終日の予定になる。「割り当てなし」の行でなぞると、割り当ての無い予定になる。ほかの行へ出ても、範囲は始めた行のままである
+- **入力の画面（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088604601)）:** 標準の画面は、`Resources` を渡した予定表でだけ、行を 2 つ以上選べる欄を出す。新しい予定の行は `AppointmentDraft.Resources` で渡す。欄が無いと、使う人は 2 人目を足せない
+- 端の自動スクロールは、縦（行）と横（時間）の両方で働く（導いた。§7「ドラッグ＆ドロップ」）
+
+**キーと a11y:**
+
+- **矢印（導いた）:** 上の日の表示の、縦と横を入れ替える。マスの上では、左右で 1 マス、上下で隣の行の同じ時刻へ動き、Shift と左右で範囲を伸ばす。予定の上では、左右で同じ行の前と次の予定、上下で、予定のある隣の行の、いちばん近い時刻の予定へ動く。Syncfusion も、上下で行を動く（同 4619・4759 行目）。画面の外の予定へ動く時は、フォーカスの前に、縦と横の両方で見える所まで動かす
+- **まとまりの開閉（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088602938)）:** Tab で止まる所を、まとまりがある時だけ 1 つ足す。上下で見出しを動き、Enter か Space で開閉する。マスと予定の上の矢印は、見出しを飛ばす（導いた）。途中に見出しが挟まると、時刻の位置を見失う
+- **PageDown と PageUp（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088407823)）:** 行を 1 画面分動かし、時刻は変えない。予定の上では、1 画面先の行から先で、予定のある最初の行へ動く（導いた）。Syncfusion も、担当者の並ぶ表示では縦にスクロールする（同 4997〜5075 行目）
+- **前と次の期間（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088473520)）:** Alt+PageDown で次、Alt+PageUp で前へ移る。どの表示でも同じキーである。日・週・月の今の表示では、PageDown と PageUp も今までどおり期間を移す
+- **読み上げ:** 行は役 List、予定は ListItem にする（導いた。日ごとの並びと同じ）。別の行に移ると、名前、予定の件数、残りの列の順に全部を読む（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088408178)）。例は「第1会議室、予定 3 件、定員 8、2 階」である。同じ行の中を動く間は、行の名前を繰り返さない。残りの列は、見出しと値の組で読む（導いた。「8」だけでは、何の数か分からない）
+- a11y の木には、作った行と予定だけを載せる。行と予定には、作っていない物も数えた位置と数を付ける（導いた。今の一覧と同じ）。まとまりは名前付きの Group にし、行の位置はまとまりの中で数える（導いた。ListBox と同じ）
+
+**費用（内部の選択）:** 行は `VirtualFor`、左の欄は `VirtualColumns`、予定と畳んだ帯は `VirtualSpans` で作る。見出しの段は、一覧の中の上に残る行（`VirtualOptions.StickyParent`）にして、横の位置を本体と共有する。
+
+- 時刻の縦の線は、行ごとに描かない。見えている線だけを、行の後ろに 1 度ずつ、見える高さで描く。1 週間を行ごとに 30 分で描くと 1 行に 336 本になる
+- 段の計算は、予定か期間が変わった時に、行ごとに 1 度だけ行う（1 行に n 件で O(n log n)）。時間の幅が変わっても、段は変わらない。短い予定の幅は、分で決めるからである
+- 縦と横のスクロール、ドラッグの間のフレームのうち、作る物が変わらないフレームは、割り当て 0 にする
+- 上の予定表の「費用」が言う「2 軸の仮想化は使わない」は、日・週・月の格子だけの決まりである
+
+**Fluent の見た目と文言:** 予定の箱、選んだ予定、今の時刻の線は、上の `Fluent.Schedule` と同じである。段の高さと、畳んだ帯の太さと色は、行 SC8 の PR で、ライト・ダーク・ハイコントラストの画像を見せて問う。`ScheduleStyle.Views` で、タイムラインの 4 つも選ばせられる。初めの並びには入れない（導いた。`Resources` を渡さないアプリには要らない）。足す文言は「割り当てなし」「タイムライン（日）」「タイムライン（週）」「タイムライン（平日）」「タイムライン（月）」「{0} 行」である（言い回しは作り手の選択。初めの画像と一緒にオーナーに見せる）。
+
+**実装の分け方:** 行 SC8（4 つの表示、行、左の欄、まとまり、積み方、選択、キー、a11y、Fluent の見た目。Alt+PageDown と Alt+PageUp は、どの表示にも足す）→ 行 SC9（移動、長さ、なぞる作成、標準の入力の画面の行の欄）。どちらも、行 V2D の固定の列、`VirtualSpans`、§3.4 の行 SC6 の 2 つの口が入った後に始める。時間が縦の日の表示に担当者を横に並べる形（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088257589)）は、行 SC10 にする。
+
+**確かめ方:**
+
+- **表示と幅（Primitives）:** 4 つの表示が渡す期間。31 日、30 日、28 日の月。月の、時刻のある予定の幅が 1 日の幅であること。開いた時の横の位置（週の途中の日と、月の途中の日）と、期間を移っても横の位置が変わらないこと。月に今の時刻の線が出ないこと。見える幅が期間より 1 狭い時は下限の幅、1 広い時は端まで広がること。左の欄が見える幅を埋めた時に、固定をやめること。悪い幅と悪い上限で投げること。見出しの日付と時刻が、横にスクロールしても、下のマスと同じ位置にあること。今の時刻の線が、今日の無い期間に出ないこと
+- **行（Primitives）:** 2 つの行に出る予定の箱が 2 つで、日の表示では 1 つであること。同じ行の `Key` が 2 つで投げること。割り当ての無い予定が現れると行が足され、無くなると消えること。一覧に無い `Key` だけの予定がこの行に出て、`Resources` が変わらないこと。一覧を渡さない時に、左の欄が無く 1 行であること。まとまりの順と、入らない行の位置。左の欄の列の初めの幅と、`Width` を渡した時の幅。まとまりを畳むと中の行が無くなり、開くと戻ること。`CollapsedGroups` をアプリが書いた時と、使う人が押した時の両方。まとまりの見出しが、中の行が見えている間だけ上に残ること。畳んだ帯が、中の予定の区間の和と同じこと（乱数の予定で、1 分ごとに比べる）
+- **積み方（Primitives）:** 乱数の予定で、「同じ段の 2 つは重ならない」「どの予定も、上の段に空きが無い」「終日の予定が、時刻のある予定より上にある」を確かめる。深夜をまたぐ予定と 24 時間以上の予定が 1 本であること。平日だけの週で、金曜から月曜への帯がつながること。長さ 0 の予定の幅。上限のある時の「他 N 件」の数と、吹き出しの中身。計算した行の高さが、行の実際の高さと同じこと
+- **題名（Core の §3.4 のテストと、Primitives の 1 件）:** 予定の始まりが左へ出ても、題名の枠が左の欄の右の端にあること
+- **ドラッグ（Primitives、行 SC9）:** 上の表の 4 行と、割り当てなしからの移動。時刻も動かした時に、全部の行の箱が動くこと。`CanChange` を呼ぶ回数が、マスか行の変わった回数と同じこと。断られたら行も時刻も戻ること。見出しの行に落とせないこと。長さを変える間に行が変わらないこと。なぞった行が `AppointmentDraft.Resources` で `OpenEditor` に渡ること。標準の画面の欄が、一覧を渡した時だけ出て、2 つ選んで保存すると 2 つの `Key` が渡ること。変わらない所で離すと `Change` を呼ばないこと
+- **キー（Primitives）:** 矢印、Shift と左右、PageDown と PageUp、端の行での止まり方。Tab で見出しへ移り、上下と Enter と Space が働くこと。まとまりが無い時は、Tab で止まる所が 2 つであること。画面の外の予定への移動で、縦と横の両方が動くこと。Alt+PageDown と Alt+PageUp は、全部の表示で確かめる
+- **a11y:** 行の名前の順と、作っていない行を数えた位置（ヘッドレス）。NVDA で、別の行へ移った時に残りの列まで読むことと、同じ行の中では行の名前を繰り返さないこと（CI）
+- **画素:** Fluent のゴールデン（日・週・月、畳んだまとまり、選んだ 2 つの箱、左へ出た題名。ライト、ダーク、ハイコントラスト）
+- **割り当て 0:** 作る物が変わらない縦と横のスクロールのフレームと、ドラッグの間のフレーム
+
+**測ること:** 場面 `schedule-timeline`（300 行 × 1 週間、1 行 60 件、左の欄 3 列、10 行ごとのまとまり）を足し、次を段ごとの時間と割り当てで記録する。
+
+- 開く時間と、期間を移る時間（18,000 件の段と、行の高さの計算を分けて出す）
+- 縦と横のスクロールのフレーム。時刻の線を消した場面と比べ、線の費用を出す。題名を留めない場面と比べ、留める費用を出す
+- 窓の幅を変えて、時間の幅が変わるフレーム（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088466377)の費用）
+- まとまりを開閉するフレームと、2 つの行に出る予定をドラッグするフレーム
+
 ### 13.2 XylemUI.Theme.Fluent
 
 **目標:** Microsoft の **Fluent 2 のデザイントークン**（色・角丸・余白・タイポグラフィ・モーション・エレベーション）に準拠する。モーションのトークンは、8 つの長さ（`durationUltraFast` 50 ms 〜 `durationUltraSlow` 500 ms）と 9 つの 3 次ベジェのカーブ（`curveAccelerate*`・`curveDecelerate*`・`curveEasyEase*`・`curveLinear`）で、Core の `Curve` と `TimeSpan` の定数として持つ（§2.14「カーブ」）。WinUI 3 とピクセル単位で同一の見た目は約束しない。**全OSで同じ見た目**にし、OS ごとにネイティブ風へ切り替えることはしない。トークンは C# の静的な値として持つ。テーマ（ライト・ダーク・ハイコントラスト）の値の形、鍵、切り替え方、部品がテーマに付いていく形は、下の「テーマの土台」に書く。テーマの鍵は既定値を持たない（§2.13「値が無い時」）。この節の前の版は「既定値を持つ」と書き、§2.13 と食い違っていた（行 TH1 で直した。Issue #868）。
@@ -6735,7 +6898,7 @@ WinUI 3 Gallery に相当するショーケースアプリ `samples/XylemUI.Gall
 - **部品のページ（決定（[提案 2](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8016728215)））:** ページの上に見出し（部品の名前と一行の説明、見本のテーマを替えるボタン、ソースの場所）を置き、その下に見本のカードを縦に並べる。カードは、見本の題、見本そのもの、右に見本の値を変える欄（無い見本もある）、下に畳んだ「ソースコード」の欄を持つ。WG の `ControlExample.xaml` も、見本（124〜170 行目）、値を変える欄（172〜185 行目）、畳んだ「Source code」（190〜268 行目）でできる。WG は XAML と C# の 2 つを選んで見せる（同 217〜257 行目）が、XylemUI は C# だけなので選ぶ欄を持たない
 - **ソースコード（決定（[Issue #1795 のコメント 7999679373](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-7999679373)））:** カードに出すコードは、動いている見本のコードそのものを、ビルドの時に取り出して埋める。手で書き写した文字は持たない。WG は `Samples/**/*.txt` を出力に写す（`WinUIGallery.csproj` 114 行目）
 - **検索（決定（[Issue #1795 のコメント 8001030936](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8001030936)））:** 部品を探す欄を、タイトルバーの中央に置く。Ctrl+F で欄に入る。WG も、タイトルバーの中に AutoSuggestBox を置き（`MainWindow.xaml` 24〜62 行目。幅の上限 580、Ctrl+F）、AC は左の引き出しの下に置く（`MainView.xaml` 170〜182 行目。引き出しが開いている間だけ見える）。タイトルバーに置くと、ナビゲーションを畳んでも探せる
-  - 決定（[提案 3](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8016728792)）: 欄は `Fluent.AutoComplete` で、部品の名前と見本の題を、打った文字を含む順に候補に出す。候補を選ぶとそのページへ移り、Enter で確定すると、合う部品を並べた結果のページを開く（WG の `SearchResultsPage.xaml` と同じ役）。合う物が無い時は、AutoComplete の「合う物が無い」の文字と読み上げに任せる
+  - 決定（[提案 3](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8016728792)）: 欄は `Fluent.AutoComplete` で、部品の名前と見本の題を、打った文字を含む順に候補に出す。候補を選ぶとそのページへ移り、Enter で確定すると、合う部品を並べた結果のページを開く（WG の `SearchResultsPage.xaml` と同じ役）。そのために、欄は `SelectsFirst = false` と `OnSubmit` を使い（§13.1「先頭を選ばない AutoComplete と、打った文字の確定」、Issue #1975）、結果のページは、どの項目も選ばずに NavigationView の `NoSelectionContent` に出す（§13.1「何も選ばない時の中身」、Issue #1976）。名前は決定（PR #1977 の答え 4）である。合う物が無い時は、AutoComplete の「合う物が無い」の文字と読み上げに任せる
 - **ダークとライト（決定（[Issue #1795 のコメント 8001032643](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8001032643)））:** アプリ全体のテーマを設定のページで替え、加えて、部品のページの見出しのボタンで、そのページの見本だけを替える。WG も、見出しのボタン（`PageHeader.xaml` 225〜230 行目）が、そのページの見本の `RequestedTheme` だけを替える（`ItemPage.xaml.cs` 160〜181 行目）。FM は全体の 1 つだけ（`home.dart` 141〜148 行目の `BrightnessButton`）である。見本だけを替えるのは、テーマの `Provide`（§13.2）を見本のカードの部分木に置いて替える
   - 決定（[提案 4](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8016729294)）: 設定のテーマは「ライト」「ダーク」「OS に従う」の 3 つで、既定は「OS に従う」。ハイコントラストは OS に従い、Gallery の中では替えない。見出しのボタンで替えた見本のテーマは、ページを離れると戻る
 - **言語（決定（[Issue #1795 のコメント 8001034938](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8001034938)））:** 日本語と英語を、設定のページで替える。再起動しない。ロケールはシグナルで配られ、文字は替わった時に整形し直す（04-text.md の「配り方」と「整形し直す仕組み」）ので、Gallery はロケールのシグナルを書くだけである。WG には言語の切り替えが無い（`PrimaryLanguageOverride` を使わない。`Helpers/Language` は見本の部品の一覧である）

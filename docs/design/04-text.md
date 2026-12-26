@@ -316,6 +316,7 @@ v1: UiTree（§2.5） → ノードの上の AccessibilityInfo → 支援技術�
 - **外すノード（IC1 の Grill の Q9、Issue #720）:** `AccessibilityInfo.Excluded` が true のノードは、自分も子孫も節にならず、祖先の名前のたたみにも文字を出さない。フォーカスを取れる子孫も節にならない。飾りの中にフォーカスを取れるノードを置くのは誤りで、Debug のビルドでは、そこへフォーカスが移ると不変条件の失敗にする。Release のビルドでは、外していない最も近い祖先の節に焦点を伝える（AccessKit に伝える焦点の節が無くならないように）。飾りの画像・アイコン・区切りに付ける。`label` 無しの `Icon`（§5.0.4）が付ける。付けないと、ボタンの中のアイコンの私用領域の文字が、ボタンの名前に入る。Flutter は `Icon` の字形を `ExcludeSemantics` で包み（3.47.8 の `packages/flutter/lib/src/widgets/icon.dart` 347〜350 行目）、Avalonia は `AutomationProperties.AccessibilityView` を `Raw` にして Control と Content の木から外す（12.1.4 の `src/Avalonia.Controls/Automation/AutomationProperties.cs` 10〜31・57 行目）
 - **直し方:** ノードの `AccessibilityInfo`・名前になる文字・a11y の状態になる疑似状態（Disabled・Focused・Open）・子の並び・`Hidden`・矩形が変わったら、そのノードに a11y の印（`DirtyFlags.Semantics`、§2.4 の `ChangeKind.A11yLabel`）を付ける（木が無い間は付けない）。印は 3 種類ある。節があるかどうかが変わりうる変化には、ノードの印を付ける。`Invalidation.Invalidate` と `MarkDirty` の入口で、変化が layout・文字・a11y の段に及ぶ時（木の構造・`Hidden`・大きさ・文字はどれかを通る。文字の葉の中身の変化は、道を印さない速い道を通るので `Invalidate` の側で付ける）、layout の矩形の変化（`OnRectChanged`）、`.Accessible` と部品の情報、`SetFocusable`（役の無いノードの節があるかが変わる）と、まだ節の無いノードへの `AccessibleChildren`（役の無いノードは描く関数で Group の節になる。行 AX3 の PR #919 のレビュー）で付け、開いているポップアップの根の並びの変化は a11y の段が窓の根を印す。見た目だけの変化（ホバーの色）は印を付けない。印を付けると、親の側の節を書き直し、そのノードの部分の子の並びと矩形を求め直すからである。自分の節の中だけが変わる変化には、自分だけの印を付ける。疑似状態の Disabled・Focused・Open の変化、Click のハンドラを足すか外すこと、文字の欄の値の signal の登録、ポップアップのアンカーの登録、スクロールの位置の変化がこれに当たる。木が無い間は、どれも bool を 1 つ見るだけで、`AccessibilityTree` の物も作らない。子の並びだけが変わる変化には、子の並びの印を付ける。子を足す・外す・消す（`AppendChild`・`InsertAfter`・`DetachAfter`・`DetachChildren`・`Remove`）と、仮想化した並びの行の出入り（`MarkMaterialized`）がこれに当たる。子のスタイルの変化（`SetStyle`）は、子自身のノードの印が親の側の節まで直すので、親には layout の印だけを付け、a11y の印は付けない。ノードに節があるかどうかは、役・情報・`Hidden`・フォーカスを取れるか・仮想化の主かで決まり、子の並びでは変わらないので、子の節を持つ節（そのノード自身の節、無ければ祖先の節）だけを直せば足りる。ノードの印のように親の側の節まで直すと、役の無い箱の下の仮想化した並びで行が 1 つ入れ替わるたびに窓の節を直し、窓の子を全部集め直して矩形を求め直すので、a11y の段が木の全体の節の数に比例した（行 AX3、Issue #902）。仮想化の主を外す（`SetVirtualHost`）と箱の役は List でなくなるが、仮想化した並びの箱は必ずスクロールするので ScrollViewer の節として残り、節があるかは変わらない。役の変化は、行を外す時の子の並びの印が直す箱自身の節に書かれる。a11y の段は、ノードの印ごとに、そのノード自身の節があればそれを直し、上の最も近い節（ノードに節があれば親の側の、無ければノードの側の最も近い節。owner と呼ぶ）では、子の並びのうち、そのノードの部分木から出る部分だけを集め直す（行 Q23、Issue #1236）。ノードの印の変化（役・情報・`Hidden`・除外・フォーカスを取れるか・矩形・文字）は、そのノードの部分木から出る owner の子しか変えないからである。部分の根は印のノードで、部分が空かどうかは、印のノードから owner のノードまで上がる道で決める。道の途中が隠れている・除外されている・仮想化した並びの範囲の外でフォーカスも持たない時は、部分を空にする。前の部分（部分の根の下で、最初に節を持つノードの節。隠れた部分木の中も見る。この更新で消える節があるからである）と今の部分（`Collect` と同じ規則で集める）が同じなら、その子の矩形だけを書き直し、owner の下の残りは辿らない。違えば、owner の子の並びのその範囲だけを差し替える（残る節はそのまま、無くなった節は消し、新しい節を作る）。同じ owner の部分の開始が、ほかの部分の開始の部分木の中にある時は、その部分を取らない。外の部分が、その部分木を集め直すからである。全部作り直す owner の部分は読まない。同じ更新で、先の印で全部作り直すと決まった owner には、後の印の部分を積みもしない（窓の大きさが変わると、窓の根と、その下で矩形の動いたノードがすべて印される）。窓の大きさが変わると、矩形の動いたノードがすべて印され、役の無い箱が入れ子になっていれば、それぞれの部分が自分の部分木を歩き直す（PR #1265 のレビュー、`docs/benchmarks/q23-a11y-part.md` の「矩形が動く変化」）。多くのノードが一度に動く relayout では、部分の道は owner を全部作り直すより長い。役の無い窓の下で 100 行が 1 px 動く `form --a11y-tree` の relayout（`plain_toggle_`）で、a11y の段は 1 回 29.2 µs から 32.0 µs になる。印ごとに部分を積み、部分の開始の重なりを確かめ、前の子を owner の子の並びと比べる分である（`docs/benchmarks/q23-a11y-part.md` の「5 回目」）。部分が多い owner を全部作り直す道に切り替えるしきい値は置かず、この費用を受け入れる（[PR #1265 のオーナーの決定](https://github.com/YUKIKEDA/XylemUI/pull/1265#issuecomment-7664348331)。`main` を取り込んだ head の 6 回目の数字で、2026-12-19 に[オーナーが確かめ直した](https://github.com/YUKIKEDA/XylemUI/pull/1265#issuecomment-7857608799)）。1 打の文字の変化は 25 µs から 3 µs になり、relayout の差は 1〜3 µs（約 5〜10 %）である。しきい値は、場面ごとに最適な値の無い調整の数になる。Flutter 3.47.8 も、印の付いた子だけを直す（下の段落）。前の部分が空の時は、部分の根より後で最初に owner の子の節を持つノードを前順に探し、その前に入れる（隠れた部分木の中も見る。そこで見つかる節はこの更新で消えるので、その前に入れても残る節の順は同じである）。前の部分の節は、`Collect` が前順に集めたので、owner の子の並びで続いている。前の部分の節の親は owner である。道の上に owner のほかの節が無いからである。owner 自身は書き直す（名前・状態・スクロールの範囲など、自分の値だけ）。次の時は、部分を使わず、今までどおり owner を全部作り直す: owner の役が中身から名前を取る（名前のたたみが中身を全部歩く）か、子を持たない役の時、道の上に仮想化した並びの入れ子の行（行は並びの関数が置く）がある時、道が owner に届かない時（ポップアップの中身。窓の子は木の子の後にポップアップの子が来る）、ポップアップを開いた窓の並びの終わりに入れる時。道の途中に、役を持つノードや節を持つノードは来ない。owner は印を読んだ時に最も近い節なので、道の途中で役を持つのは、この更新で役を得たか、隠れ・除外から出たノードだけである（並びの範囲に入った行は、並びの子の並びの印で owner を全部作り直す）。その変化はそのノード自身を印すので、その部分の開始が下の開始を含み、下の部分は取らない（PR #1265 の再レビューの変異。前は道の上の役のノードまで部分の根を上げ、道の上の、同じ更新で作った節で部分を止めていたが、どちらも外しても結果が変わらなかった）。子の並びの印も、今までどおり owner を全部作り直す。Show・For で、ノードが別の箱へ移ることがあり、木の今の形からは前の並びとの対応が取れないからである。役の無い大きな窓でこれを部分に限るかは、行 Q28 で測ってから決める（[#1236 の問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1236) でオーナーが決定、Issue #1257）。前は、ノードの印ごとに owner を全部作り直していたので、owner の下の役の無いノードを全部辿って子の並びを比べ、owner の子全部の矩形を求め直した。行 B9 の場面 `form --a11y-tree` では、行・列・`Field` に役が無いので owner は窓の根で、文字の葉の文字が変わる 1 打の a11y の段が 22〜25 µs かかった（`docs/benchmarks/b9-form.md`。直した後の値は `docs/benchmarks/q23-a11y-part.md`）。Flutter 3.47.8 も同じ考え方である。`markNeedsUpdate` は、変わった RenderObject から semantics の境界までの道の parentData だけを消し（`packages/flutter/lib/src/rendering/object.dart` 6476〜6546 行目、道を消すのは 6498〜6503 行目）、境界の `updateChildren`（5805 行目〜）は直下の子ごとに `_didUpdateParentData` を呼ぶ。parentData が同じ子はすぐ戻り（6088〜6096 行目）、前の `_children` を連結する（5895〜5898 行目）。矩形は印の付いた子だけ求め直す（`_updateChildGeometry(onlyDirtyChildren: true)`、6114〜6129 行目）。Flutter は境界の子の並びを毎回連結し直すが、XylemUI は部分が同じなら並びに触らない。Avalonia 12.1.4 は、どのコントロールもピアを持ち、ピアの子は視覚の子そのものなので、平らにする歩きが無い。子を読み直すのは、視覚の子の集まりが変わった時と子の `IsVisible` が変わった時だけで（`src/Avalonia.Controls/Automation/Peers/ControlAutomationPeer.cs` 80〜99・283・287〜294 行目）、矩形の変化はそのピアの property-changed だけである（同 295〜302 行目）。GPUI（zed v1.25.3）は、毎フレーム prepaint で木を全部作って送り（`crates/gpui/src/window/a11y.rs` 45〜65 行目）、子の並びを直す仕組みは無い。子の並びの印は、役を持つ最も近いノードの節だけを直す。自分だけの印は、そのノードの節があればそれだけを直す。行 AX1 で、操作のハンドラを足すか外すこと、active-descendant の Signal の変化、関係の相手の節の出入りと名前の変化（関係を持つ側に付ける）を、自分だけの印に足す（下の「AX1 で足す形」）。直す節は上から順に直し、直した節の子の節の矩形を書き直す（#627 の実装）。フレームの layout の段の後、描画の段の前に、a11y の段が印のある節だけを AccessKit の節に作り直して 1 つの `TreeUpdate` で渡し、AccessKit が積んだイベントを出す（`accesskit_windows_queued_events_raise`、§2.10）。AccessKit の `transform`（`accesskit_node_set_transform`）は、その節の子孫だけでなく自分の `bounds` にも掛かる（accesskit 0.25.1 の `accesskit/src/lib.rs` 2509〜2533 行目）。そこで各節は、親の節の座標での自分の原点への平行移動を `transform` に、自分の座標での矩形を `bounds` に書く。スクロールする箱は、平行移動にスクロールのずれ（`ChildOffset`）を足し、`bounds` からずれを引く。窓の節は DPI の倍率を `transform` に書き、AccessKit が求める物理ピクセルにする。親が動いても子の節は直さず、スクロールで直すのはその箱の節 1 つである（#633 の実装）。Flutter も印の付いた節だけを送る（`packages/flutter/lib/src/semantics/semantics.dart` 4975〜5068 行目）。GPUI は毎フレーム全部を送る
 - **別のものを指すようになった節:** 部品は、ノードの節を新しい id で作り直させられる（内部の `UiTree.RenewAccessibility`）。次の更新で、古い節とその下を消し、親の子の並びの同じ位置に新しい節を作る。カレンダーのセルが別の日を見せる時に使う。名前を変えるだけでは、AccessKit が名前の変化（`node_updated`）をフォーカスの移動（`focus_moved`）より先に知らせる（`accesskit_consumer/src/tree.rs` 645〜649・672 行目）。そのため、フォーカスのあったセルが新しい日付で先に読まれた。WinUI の CalendarView の項目は日付ごとに作られ（`CalendarViewGeneratorHost.cpp` 240〜253・292 行目）、Flutter の日のセルは日付をキーに持つ（`calendar_date_picker.dart` 1150〜1153 行目）。決定（[PR #1456 のオーナーのコメント](https://github.com/YUKIKEDA/XylemUI/pull/1456#issuecomment-7869643677)、案 A）: UI のノードは位置ごとに残し、a11y の節だけを日付ごとにする。状態か言語だけが変わったセルは、節を残して名前を変える
+- **隠したノードの節（Issue #1279。2026-12-25 にオーナーが推奨の「隠した分を使い回す」を選んで決定、[Issue #1279 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1279#issuecomment-8068728833)）:** 節を消す時、その UI のノードが生きていれば（隠した・役が無くなった・`.Visibility` や状態の間だけ見せる見た目で隠れた時）、節を木から外し、UI のノードごとに持っておく（`AccessibilityTree` の `_hidden`）。ノードがまた節を持つ時は、持っておいた節を新しい id で作り直す（`AccessibilityNode.Renew`）。節は作った時と同じ値に戻すが、物は使い回す。子と関係の並びは空にし、組んだ名前のバッファーには名前なしの印を入れ、追加の値の物（`AccessibilityNodeMore`）は既定の値に戻して、その中の並びを空にする。文字の欄の文字の連なり（`AccessibilityTextRuns`）は、入れ物と連なりの節を持ったまま、それぞれに新しい id を振って `Added` を出す。中身は文字のものなので、欄の更新が今の文字と比べ、変わった所だけを書き直す。id の決まりは変えない。戻った節は新しい id を持ち、`Added` を出し、古い id は隠した時に `Removed` を出す。UI のノードを解放すると、持っておいた節を捨てる（`UiTree` の解放の道が `ForgetHidden` を呼ぶ）。そのため、木がある窓で出し入れを繰り返すフレームも、割り当ては 0 になる（§11.3 の Zero-Alloc。前は戻った節ごとに `AccessibilityNode` の 288 B を割り当てた）。0 にならないのは 2 つで、描く関数が足す節（`Synthetic`）と、行を入れ子にした一覧の行の節（`InOutline`）である。どちらも、戻った時に作り直す（0 にするかは [Issue #1923](https://github.com/YUKIKEDA/XylemUI/issues/1923)）。前者は描く関数がフレームごとに鍵で節を作り直す道、後者は一覧が行の番号を配り直す道を通るからである。費用は、隠している間も持つ分で、隠したノード 1 つにつき、節の 288 B（x64 の JIT の Release）、その節が持つ子の並びの配列、名前のバッファー、追加の値の物、文字の連なりと、辞書の 1 項目の 32 B である。前は、これらを隠した時に捨てていた
 - **開閉できるアンカー:** ポップアップ（`PopupBlock`）を開くアンカーは、ツールチップと D&D の像のポップアップと、行 PP1 のフォーカスを取らない種類（§7.3「ポップアップの 3 つの種類」の「a11y」）を除き、開閉できる節として木に書く。閉じている間も Expanded が false と読める（#627 の実装）。行 PP1 の候補の一覧の種類のアンカー（欄）は、開閉できる節に書く
 - **プレースホルダー:** 文字の欄の `TextFieldOptions.Placeholder` を `accesskit_node_set_placeholder` で渡す。AccessKit は、欄が空の間だけ UIA の HelpText に出す（accesskit_windows 0.35.1 の `adapters/windows/src/node.rs` 1313 行目、accesskit_consumer の `placeholder_should_be_exposed_on_empty_text_input`）。Flutter は `hintText` を semantics の hint に入れる。プレースホルダーは欄を作る時の設定から決まり、アプリは変えられないので、節を直すかどうかの比べには入れない（P02g の実装の 3 つ目の PR でオーナーが決定、Issue #641）
 - **Text の名前:** AccessKit は Label（Text の節）の名前を label ではなく value から読む（accesskit_consumer 0.39.1 の `accesskit_consumer/src/node.rs` 744〜746 行目、accesskit_windows 0.35.1 の `adapters/windows/src/node.rs` 404〜413 行目）。そこで Text の節は名前を value にも書く。label だけでは、Narrator が文字を読まなかった（Issue #641）
@@ -619,7 +620,7 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
     - 理由: 位置と数を `AccessibilityInfo`（変えられない型、行 B13 の時に 1 つ 128 B。行 AX4 は表の欄を参照の後ろにまとめた、「AX4 で足す形」の問い P11）で渡すと、部品が位置ごと、選ばれているかごとに記録を作って持つことになる。行 B4 の 4b のグループの一覧は、記録を 1,024 まで持ち、それより大きいグループではキーの 1 歩ごとに 128〜384 B を割り当てた（`docs/benchmarks/b4b-listbox.md`、Issue #1229）。int で渡せば記録は要らず、どのグループの大きさでも割り当てない。WinUI も記録を持たず、UIA に問われた時に、パネルのグループの情報から位置と数を計算して返す（microsoft-ui-xaml 3f2cbed9 の `dxaml/xcp/dxaml/lib/ItemAutomationPeer_Partial.cpp` 869〜923 行目から `ItemsControlAutomationPeer_Partial.cpp` 1011〜1102 行目の `GetPositionInSetHelper`・`GetSizeOfSetHelper`）。AccessKit はアプリが与えた値だけを使い、計算しない（accesskit-v0.25.1 の `accesskit_consumer/src/node.rs` 643〜651 行目、「TODO: compute this if it is not provided (#9)」）
     - 実装の 4 点（PR #1238 のレビューの後、2026-12-12 にオーナーが「4 点ともこの形で決める」と決定、[PR #1238 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1238#issuecomment-7645138225)）: (1) 行の `Accessible` や `AccessibleItem` の情報が位置や数を与えた時は、関数より情報の値を使う。(2) 関数が返す 0 以下の値は「無し」とみなす。(3) `AccessibleCount` に渡す番号 -1 は、リストの節を指す。(4) TabStrip も、タブの数をタブでなく帯の節に書く（グループの一覧と同じ「数は入れ物に」の直し）
     - 関数は a11y の段が節を書くたびに呼ぶ。部品は持っている番号の表から返し、呼ぶたびに数えない。兄弟を数えるのは部品のままで、問い 15 (b) で退けた「Core が数える」形とは違う
-  - **節の作り方:** a11y の段は、作る範囲の中の行とフォーカスを持つ行から親をたどり、行の節を親の行の節の下に置く。親の行を作っていなければ、その項目の節を、行のノードなしで `AccessibleItem` から書く（無ければ名前の無い Group）。行を作っていない節は、項目のキーで同じ節の番号を保つので、スクロールしても AccessKit の節は作り直されない。その節の矩形は、最初の行の交差軸の矩形と、項目の位置（`PositionOf` の見積もり）と長さから書く。作る範囲の外へ出た行と、子の行を持たなくなった祖先の節は、次の a11y の段で外す。上に残る行（§3.4.2）は、作る範囲の中なら元の行の節が、上に残る場所の矩形で使われる。範囲の外なら、行を作っていない項目と同じ節で書く。どちらでも、節は 1 つである
+  - **節の作り方:** a11y の段は、作る範囲の中の行とフォーカスを持つ行から親をたどり、行の節を親の行の節の下に置く。親の行を作っていなければ、その項目の節を、行のノードなしで `AccessibleItem` から書く（無ければ名前の無い Group）。行を作っていない節は、項目のキーで同じ節の番号を保つので、スクロールしても AccessKit の節は作り直されない。その節の矩形は、最初の行の交差軸の矩形と、項目の位置（`PositionOf` の見積もり）と長さから書く。作る範囲の外へ出た行と、子の行を持たなくなった祖先の節は、次の a11y の段で外す。上に残る行（§3.4.2）は、作る範囲の中なら元の行の節が、上に残る場所の矩形で使われる。範囲の外なら、行を作っていない項目と同じ節で書く。どちらでも、節は 1 つである。行の箱が、それ自体も入れ子にするリストの時は、その行の節が 2 つの並びを持つ。先に自分のリストの項目、後に外のリストで行の下にある項目を置く（2026-12-23 にオーナーが推奨の案「行の中の一覧が先」を選んで決定、[PR #1834 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1834#issuecomment-8013756507)）。自分のリストの項目は行の中身なので、行の子と同じく先に読む
   - **入れ子にするリストは子を切り抜かない（行 B4 の実装の 1 つ目の問い 17 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7459068871)）:** スクロールする箱の節は、ふだん `ClipsChildren` を持つ。AccessKit は、子を切り抜く節の子のうち、自分の矩形も前後の兄弟の矩形も親の矩形の外にある子を、その子孫ごと UIA に出さない（accesskit_consumer 0.39.1（タグ accesskit-v0.25.1）の `accesskit_consumer/src/filters.rs` 54〜92 行目）。入れ子にすると、ビューポートより上にある親の項目の節（矩形は親の行の 1 行分）が、見えている行をまとめて抱える。親に兄弟が無いか、兄弟も外にあれば、見えている行まで UIA から消える。そこで、`AccessibleParent` を渡したリストの節には `ClipsChildren` を付けない。作る範囲の中の行（見える範囲と前後の `CacheExtent`）と祖先の節は、ビューポートの外にあっても UIA に出る。WinUI と Avalonia も、作った行を、画面の外のものも含めて UIA に出す（AccessKit には `IsOffscreen` が無いので、外にあることは伝わらない）。WinUI（`.repos/microsoft-ui-xaml` の 3f2cbed9）の `dxaml/xcp/dxaml/lib/FrameworkElementAutomationPeer_partial.cpp` 241〜300 行目 `GetChildrenCore` と `GetAutomationPeerChildren` は子の要素をすべて peer にし、外すのは 810〜831 行目 `ChildIsAcceptable` が見る `Visibility` と閉じた Popup だけで、切り抜きでは外さない。画面の外であることは IsOffscreen で伝え（同 595〜598 行目 `IsOffscreenCore`）、`dxaml/xcp/core/core/elements/FrameworkElementAutomationPeer.cpp` 175 行目からの `IsOffscreenHelper` が切り抜いた後の矩形が空かどうかで決める。Avalonia（`.repos/avalonia12` の 2d79ba55）も `src/Avalonia.Controls/Automation/Peers/ControlAutomationPeer.cs` 80〜100 行目 `GetChildrenCore` で見える子をすべて peer にし、248〜259 行目 `IsOffscreenCore` で外にあることを伝える
     - **列で階層を見せる一覧の箱も子を切り抜かない（Issue #1434 でオーナーが決定、2026-12-19）:** 列の表示（§13.1「列で階層を見せる一覧」）の箱は横にスクロールし、列と各列の箱は a11y の節にならないので、すべての列の項目（TreeItem）の AccessKit の親は Tree の節になる。この箱に `ClipsChildren` を付けると、上の `filters.rs` が、横にスクロールして箱の左の外に出た列の項目を外す。行 B10 の見本（`samples/Columns`、道筋の深さ 4、列の幅 200、箱の幅 560）の UIA の木では、根の列（Documents・Music・Pictures）と 2 つ目の列（Work）の項目が消え、Letters は次の兄弟 Reports が箱に重なるので残った（PR #1430）。ヘッドレスの a11y の木には 14 の項目がすべてあり、子の位置のずれは (-440, 0) だった。そこで、入れ子にするリストと同じく、列の表示の箱の節には `ClipsChildren` を付けない。Core は、持ち主（`AccessibleOwner`、§13.1「列をまたぐ a11y の入れ子」）を中に持つスクロールする箱すべてに `ClipsChildren` を付けない。持った節は持ち主の所に無く、外に出た持ち主が見えている節を抱えるからである。列の表示の箱は、道筋の行を持ち主として中に持つ。木に載る項目は、道筋の列の数と、各列が作る範囲の行（各列は `VirtualFor` で縦に仮想化している）で上限があり、Core の木と同じ大きさになる。画面の外にあることは、WinUI と Avalonia と同じく、項目の「画面外」の状態で伝える。ただし、同梱の AccessKit（accesskit-v0.25.1、`accesskit_windows` 0.35.1）にはこの状態が無い。`adapters/windows/src/node.rs` 1306〜1330 行目の `properties!` に IsOffscreen は無く、`.repos/accesskit` のどこにも `offscreen` の語は無い。AccessKit の `hidden` は節を子孫ごと UIA から外す（`accesskit_consumer/src/filters.rs` 22 行目）ので、代わりにならない。そのため、状態を上流に足して同梱の版を上げるまでは、画面の外の項目も外にあることを伝えずに UIA に出る。上流に足すのは行 AX2 である。この状態は部品を区別せず、子を切り抜かない箱すべてに当てる。入れ子にするリストの、ビューポートの外の行と祖先の節にも同じく付ける（WinUI の `IsOffscreenHelper` と Avalonia の `ControlAutomationPeer.cs` 248〜259 行目は、どちらも切り抜いた後の矩形が空なら画面外とする。AX2 を待つことと、この範囲は、[PR #1437 でオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1437#issuecomment-7863196177)、2026-12-19）
 
@@ -806,7 +807,7 @@ static FontMatch ResolveWithFallback(IFontProvider provider, ReadOnlySpan<char> 
 - **絵文字のフォント（[Issue #1597](https://github.com/YUKIKEDA/XylemUI/issues/1597)。形は提案（オーナーの確認待ち））:** 絵文字として表示する文字は、先に OS の絵文字のフォントに頼む。Windows では、`MapCharacters` に `Segoe UI Emoji` を名指しし、そこに無ければ今のフォールバックに回る。文字の範囲だけを渡すと、`MapCharacters` は一部の絵文字に色の無い文字のフォントを返し、新しい絵文字には、Segoe UI Emoji にあってもフォントが無いと答える。Windows 11 26300 の Segoe UI Emoji 1.70 で、肌の色の無い 1,923 個のうち、色の無いフォントになるのは 87 個から 0 個に、フォントが無いと答えるのは 23 個から 9 個に減る
   - **絵文字として表示する文字（UTS #51）:** 絵文字が既定の文字（Emoji_Presentation）、U+FE0F か肌の色が続く Extended_Pictographic の文字、数字のキー（`1`・U+FE0F・U+20E3）、旗である。U+FE0E が続く文字と、文字が既定で何も続かない記号（❤ や ©）は、今のとおり `MapCharacters` に任せる。UI のフォントに無い文字では、この場合も Segoe UI Emoji が返ることがある（❤ と、U+FE0E の付いた ⌚）
   - **探し方:** 返ってきた範囲の中に絵文字があれば、範囲をそこで切る。絵文字が必ず持つコード単位（U+FE0F、U+10000 より下の Emoji_Presentation の文字、絵文字の面の上位サロゲート）を探す。それらを含む 2 つの範囲（U+231A〜U+2B55 と、絵文字の面の上位サロゲートから U+FE0F まで）を、範囲ごとの `SearchValues` で順に探す。どちらの範囲の文字も無い部分は、日本語でも CPU のいちばん広い SIMD の幅でまとめて読み飛ばす。①■○★ のような記号は範囲の中にあるので、1 文字ずつ表で調べて先へ進む。探すのは 256 文字ずつで、絵文字にならない目印が続いても、残り全部を何度も読まない。`SearchValues` で目印の文字を直に探した最初の形は、■ と ① を含む 552 文字の段落の範囲分けが 6.6 µs から 8.6 µs に延びた。3 つの範囲を `Vector<ushort>` で 1 回に比べた 2 つ目の形は、NativeAOT で 128 ビットの幅になり、520 文字の段落が 6.40 µs から 6.61 µs に延びた。切るのは書記素の境界だけである。U+FE0F の無い ⛹ に ZWJ で ♂️ が続くような、文字で始まる塊は、全体を 1 つのフォントで描く
-  - **2 回目からの問い合わせ:** 一度返った Segoe UI Emoji は覚えておき、続く絵文字の文字がすべてそのフォントにあれば、DirectWrite に聞かずに答える。答えは DirectWrite と同じである（`DirectWriteFontProviderTests`）。絵文字の一覧のように多くの絵文字を出す画面で、1 つずつ DirectWrite に聞かないためである
+  - **2 回目からの問い合わせ:** 一度返った Segoe UI Emoji は覚えておき、続く絵文字の文字がすべてそのフォントにあれば、DirectWrite に聞かずに答える。答えは DirectWrite と同じである（`DirectWriteFontProviderTests`）。絵文字の一覧のように多くの絵文字を出す画面で、1 つずつ DirectWrite に聞かないためである。OS のフォントが変わった時（下の「OS のフォントの変化」）は、覚えたフォントも捨てる。覚えたフォントは開いたフォントの 1 つなので、ほかと一緒に退いた組に移る。次の絵文字は DirectWrite に聞き直し、同じフォントが選ばれれば退いた組から戻す（`DirectWriteFontChangeTests`、PR #1827 のレビュー）
   - **アプリのフォント（[PR #1613 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1613#issuecomment-7973582361) で決定）:** 登録したフォントに絵文字があり、そのフォントが絵文字のためのものなら、先に使う。絵文字が既定の文字を持つか、😀（U+1F600）を持てば、絵文字のためのものとする。文字のフォントも数字や ❤ を持つので、持つかだけでは決められない
   - **比べたもの:** Skia は、絵文字の並びの始まりを見分けて、絵文字用の探し方に分ける（`modules/skparagraph/src/OneLineShaper.cpp` 480〜515 行目）。GPUI は `GetSystemFontFallback` に任せ、絵文字を分けない（`crates/gpui_windows/src/direct_write.rs` 398〜452 行目）
 - **既定のフォント:** アプリもテーマもフォントを指定しないときは、OS の UI のフォント。Windows は GPUI と同じく `SystemParametersInfoW(SPI_GETICONTITLELOGFONT)` の `lfFaceName` で、取れなければ Segoe UI（Zed v1.24.3 の `direct_write.rs` の `get_system_ui_font_name`）。英語の Windows では Segoe UI、日本語の Windows（ja-JP）では Yu Gothic UI になる（F1 で確かめた）。Flutter・Avalonia・GPUI も OS の既定のフォントを使う。§13 の Fluent テーマは自分のフォント（Windows 11 の Segoe UI Variable）を指定し、それが無い環境ではこの既定に戻る。同梱するフォントは既定の見た目には使わない
@@ -838,14 +839,15 @@ public static class AppFonts
 - **比べたもの:** Flutter 3.47.8 は付いていく。アプリのひな形の窓が `WM_FONTCHANGE` を受けると `ReloadSystemFonts` を呼ぶ（`packages/flutter_tools/templates/app/windows.tmpl/runner/flutter_window.cpp` 65〜67 行目）。エンジンは、OS のフォントの管理役を作り直し、ファミリーのキャッシュを捨て、フレームワークに `fontsChange` を送る（`engine/src/flutter/shell/common/shell.cc` 2394〜2407 行目、`engine/src/flutter/txt/src/txt/font_collection.cc` 34〜38 行目と 85〜89 行目）。フレームワークは、文字を描く RenderObject の `systemFontsDidChange` を次のフレームの初めに呼び、配置をやり直す（`packages/flutter/lib/src/rendering/object.dart` 4687〜4752 行目の `RelayoutWhenSystemFontsChangeMixin`、`paragraph.dart` 884〜887 行目）。WinUI（microsoft-ui-xaml）は、最初に取った OS の集まりを持ち続ける（`dxaml/xcp/pal/win/DWriteFontAndScriptServices.cpp` 101〜104 行目。捨てるのは 209〜216 行目のテスト用の差し替えの時だけ）。Chromium（`efc05156aa`）のブラウザーのプロセスのフォントの窓口は、つながりごとに作られ、最初の 1 回に取った OS の集まりを持ち続ける（`content/browser/renderer_host/dwrite_font_proxy_impl_win.cc` 126〜131 行目、201〜205 行目、580〜603 行目）。Avalonia 12.1.4 は `WM_FONTCHANGE` の番号を定義するだけで（`UnmanagedMethods.cs` 611 行目）、GPUI（zed v1.25.3）には扱うコードが見つからない
 - **知り方（内部の選択。アプリから見える違いは無い）:** Windows は、窓の `WM_FONTCHANGE` でなく、DirectWrite の OS の集まりの期限切れのイベント（`IDWriteFontCollection3::GetExpirationEvent`）で知る。Windows SDK 10.0.26100 の `dwrite_3.h` 3492〜3526 行目は、このイベントを「フォントが入った・消えた・更新されて古くなった時に立つ」とし、新しい組を取り直すよう書く。窓が 1 つも無い間も受けられ、フォントの更新も拾える。集まりは、取った時の写しで、それ自身は変わらない（同じヘッダーの 505〜515 行目の `checkForUpdates` の説明）
 - **待ち方（内部の選択。アプリから見える違いは無い。どの形でも、変化は UI スレッドの次の作業で 1 回扱われ、何も変わらない間は CPU を使わない）:** イベントは `RegisterWaitForSingleObject`（.NET の `ThreadPool.RegisterWaitForSingleObject`、1 回だけ）で待つ。OS の待ちのスレッドが 1 つで多くのハンドルを待つので、何も変わらない間は、XylemUI のスレッドも CPU も使わない。イベントのハンドルは集まりが持つので、閉じない（`dwrite_3.h` の同じ行の注意）。待ちの関数はスレッドプールのスレッドで呼ばれるので、そこでは UI スレッドの列に 1 つの作業を積むことしかしない（§2.12）。集まりを取り直すのも、知らせるのも、UI スレッドの作業の中である
-- **UI スレッドの作業:** 新しく入ったフォントは、指定したフォントに無い文字の代わりにも、すぐ使う（2026-12-23 にオーナーが決定、[Issue #1750 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7994247635)）。そのために `DirectWriteFontProvider` は、OS の集まりを取り直し（`GetSystemFontCollection` の `checkForUpdates` は TRUE。古くなったと知った後なので、すぐに確かめる）、フォールバック（`GetSystemFontFallback`）も取り直す。フォールバックが、作った後に入ったフォントを選ぶかは確かめていないので、両方を同じ時に替える。言語ごとのファミリーの一覧は捨て、次に読んだ時に作る。新しい集まりの期限切れのイベントを待ち直してから、`FontsChanged` を 1 回知らせる。`FontsChanged` は `IFontProvider` の必須のメンバーで、アプリが作る提供元も書く（2026-12-23 にオーナーが決定、[Issue #1750 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7993573716)）。変わることの無い提供元は、知らせない空のイベントを書けばよい。続けて何度も変わった時は、待ちが 1 回なので、作業も 1 回にまとまる
+- **UI スレッドの作業:** 新しく入ったフォントは、指定したフォントに無い文字の代わりにも、すぐ使う（2026-12-23 にオーナーが決定、[Issue #1750 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7994247635)）。そのために `DirectWriteFontProvider` は、OS の集まりを取り直し（`GetSystemFontCollection` の `checkForUpdates` は TRUE。古くなったと知った後なので、すぐに確かめる）、フォールバック（`GetSystemFontFallback`）も取り直す。フォールバックが、作った後に入ったフォントを選ぶかは確かめていないので、両方を同じ時に替える。言語ごとのファミリーの一覧は捨て、次に読んだ時に作る。新しい集まりの期限切れのイベントを待ち直してから、`FontsChanged` を 1 回知らせる。`FontsChanged` は `IFontProvider` の必須のメンバーで、アプリが作る提供元も書く（2026-12-23 にオーナーが決定、[Issue #1750 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7993573716)）。変わることの無い提供元は、知らせない空のイベントを書けばよい。続けて何度も変わった時は、待ちが 1 回なので、作業も 1 回にまとまる。集まりを取り直せなかった時は、古い集まり・フォント・フォールバックをそのまま使い、何も知らせない。古い集まりのイベントは期限切れのまま立っているので、待ち直すとすぐにまた起き、作業が止まらなくなる。なので待ち直さず、タイマーで取り直す。待つ時間は 1 秒から始め、失敗するたびに倍にし、1 分を上限とする（取れたら 1 秒に戻す）
 - **測り直し（内部の選択。アプリから見える違いは無い。開いている窓の文字が次のフレームで測り直されることは決定のとおりで、印の数を 1 つにするか 2 つにするかは結果を変えない）:** Core は `FontsChanged` を受けると、アプリのフォントを登録した時（上の「アプリのフォント」）と同じく、開いている窓のすべての木の文字の葉のキャッシュを捨て、次のフレームで測り直す（`UiTree.MeasureTextAgain`）。ほかのスレッドの木が次に測る時に気づく印（`ShapedTextCache.FontGeneration`）は、アプリのフォントと OS のフォントの両方の変化で進む 1 つの数にする。行 T21 の前は、アプリのフォントの数だけだった
-- **退いたフォント:** OS から消されたフォントは、すべての窓が描き直したら閉じる（2026-12-23 にオーナーが決定、[Issue #1750 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7994247635)）。変化の時、提供元が開いていたフォント（`Font`）は、捨てずに「退いた」組に移す。測り直しで同じファイルと面がまた選ばれれば、退いた組から戻して使う（開き直さない）。描いている窓がすべて変化の後のフレームを描き終えた時に（隠した窓と最小化した窓は下のとおり）、戻らなかったフォントのグリフをアトラスから捨て、フォントを閉じる（ファイルのマップを外す）。グリフを捨ててからフォントを閉じるこの手順は、行 T21 が作る 1 つの仕組みで、まだ入っているが使われていないフォントを閉じる行 T20（PR #1683）もそれを使う。行 T21 が閉じるのは、OS から退いたフォントだけである。それまでの間は、前のフレームの表示リストが同じフォントのグリフを指しうるためである。隠した窓と最小化した窓は、フレームを描かない。そのような窓は、変化の時に持っている表示リストを捨て、次に見える時に木から作り直す。その窓の文字の葉は `MeasureTextAgain` が、描画関数の `TextLayout` は描く時の比べる印が、新しいフォントで整形し直す。なので、閉じる手順はそのような窓を待たず、描いている窓がすべて変化の後のフレームを描いた時に閉じる。描いている窓が 1 つも無ければ、変化を扱った UI スレッドの作業の終わりに閉じる。こうして、隠した窓のためにフォントを開いたままにせず、戻った窓が閉じたフォントで描くこともない。開いたフォントを閉じないと、マップしたファイルを OS が消せないことがある（確かめていない。行 T21 の実装で、フォントを消す操作と同じ形のテストで確かめる）
+- **退いたフォント:** OS から消されたフォントは、すべての窓が描き直したら閉じる（2026-12-23 にオーナーが決定、[Issue #1750 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7994247635)）。変化の時、提供元が開いていたフォント（`Font`）は、捨てずに「退いた」組に移す。測り直しで同じファイルと面がまた選ばれれば、退いた組から戻して使う（開き直さない）。描いている窓がすべて変化の後のフレームを描き終えた時に（隠した窓と最小化した窓は下のとおり）、戻らなかったフォントのグリフをアトラスから捨て、フォントを閉じる（ファイルのマップを外す）。グリフを捨ててからフォントを閉じるこの手順は、行 T21 が作る 1 つの仕組みで、まだ入っているが使われていないフォントを閉じる行 T20（PR #1683）もそれを使う。行 T21 が閉じるのは、OS から退いたフォントだけである。それまでの間は、前のフレームの表示リストが同じフォントのグリフを指しうるためである。隠した窓と最小化した窓は、フレームを描かない。そのような窓は、変化の時に持っている表示リストを捨て、次に見える時に木から作り直す。その窓の文字の葉は `MeasureTextAgain` が、描画関数の `TextLayout` は描く時の比べる印が、新しいフォントで整形し直す。なので、閉じる手順はそのような窓を待たず、描いている窓がすべて変化の後のフレームを描いた時に閉じる。描いている窓が 1 つも無ければ、変化を扱った UI スレッドの作業の終わりに閉じる。GPU のデバイスを失った窓（§5.0.2「作り直しの時と回数」）も、作り直されるまではフレームを描かない。ただし、これは見えている窓なので、閉じる手順はこの窓を待つ。退いたフォントは、デバイスを作り直した後の最初のフレームが新しいフォントで描き終えた時に閉じる。待つ間に閉じたフォントで描くことはないので、閉じるのが遅れるだけである。作り直しで新しくなるのは GPU のアトラスのテクスチャで、これはページの画素しか持たない。グリフの鍵とラスタライザの面を持つアトラスは、作り直しの前後で同じ物なので、閉じる手順の届かない所に面が残ることはない。こうして、隠した窓のためにフォントを開いたままにせず、戻った窓が閉じたフォントで描くこともない。Windows では、開いたフォントを閉じないと、OS はそのファイルを消すことも、名前を変えることも、上書きすることもできない。`Font.FromFile` が開くハンドルは、ほかの読み取りだけを許すからである。閉じれば消せる（`FontTests.FromFile_HoldsTheFileAgainstDeletingUntilDisposed`、2026-12-26。テストはフォントの写しだけを使い、フォントを入れない）
 - **フォントを持つ物と、閉じた後も安全な形（PR #1764 のレビューの B1）:** アプリが持ち続ける `TextLayout` は、描く時に組み直す（2026-12-23 にオーナーが決定、[Issue #1750 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7994247635)）。 退いたフォントを閉じた後に、その中身（HarfBuzz の面と、写像したファイル）を読む所が残ってはならない。`Font` を指す物は次のとおりで、それぞれ次の形で安全にする
   - **木の文字の葉:** `ShapedTextCache` の `ShapingResult` が、フォントの run（`FontRun`）を持つ。変化の時に `UiTree.MeasureTextAgain` が捨て、次のフレームで整形し直す。文字の欄のカーソルと選択も、この葉の結果を読む（`TextCaret.cs` 243 行目）ので、測り直しの前に入力が位置を尋ねた時は、整形し直してから読む
   - **アプリが持つ `TextLayout`:** 描画関数の `DrawingContext.LayoutText` と `DrawText` の文字で、Theme.Fluent の `GlyphText` も同じ形で持つ。木のノードでないので `MeasureTextAgain` に測り直されず、`DrawText` は最後の `LayoutText` が作った行をそのまま描く（`DrawingContext.cs` 87〜96 行目）。今のままでは、閉じたフォントのグリフがアトラスに無いと、ラスタライザが `Font.Data` を読み、`ObjectDisposedException` でフレームが止まる（`Font.cs` 160〜165 行目、`DirectWriteGlyphRasterizer.cs` 740〜744 行目）。そこで、`TextLayout` は整形した時の印（葉の `ShapedTextCache.FontGeneration`）と、最後の `LayoutText` の幅を持つ。`DrawText` は、描く前に印を今の数と比べ、違えばその幅で整形し直してから描く。整形し直した文字は、新しいフォントで描かれる。描かれずに持たれている `TextLayout` は、閉じた `Font` を指したままでも、次の `LayoutText` か `DrawText` が整形し直すまで、そのフォントの中身を読まない。変化の時は、開いているすべての窓にフレームを頼むので、描画関数は次のフレームで走り直す
   - **表示リスト:** 1 つのフレームの中で、アトラスに渡すグリフの鍵（`GlyphKey` の `Font`）を持つ。フレームごとに作り直すので、変化の後のフレームからは退いたフォントを指さない
   - **アトラス・ラスタライザ・下線の輪郭:** アトラスの鍵（`GlyphKey`）、ラスタライザの面（`DirectWriteGlyphRasterizer` の `_faces` と `_colorFonts`。作業スレッドのラスタライザもそれぞれ持つ）、下線が避ける輪郭（`GlyphIntercepts`、`Font.Id` で引く）。退いたフォントを閉じる時に、この順に捨ててから `Font` を閉じる。作業スレッドはアトラスの 1 回の仕事の中でだけ動き、アトラスはその仕事が終わるまで待つ（`GlyphAtlas.cs` 398〜417 行目と 498〜508 行目）ので、フレームの間に閉じる時、ほかのスレッドは退いたフォントを使っていない。閉じる手順は、そのフォントを開いた提供元の UI スレッドで、その提供元の描いている窓がすべて変化の後のフレームを描いた後に走る（`IFontProvider` は 1 つのスレッドで使う）
+  - **提供元が覚えたフォント:** Windows の提供元は、開いたフォントの表（`_fonts`）と、一度返った絵文字のフォント（`_emoji`、#1613）を持つ。変化の時に、表のフォントを退いた組に移し、絵文字のフォントを忘れる。次の問い合わせは DirectWrite に聞き直し、同じファイルと面が選ばれれば、退いた組から戻して使う（`DirectWriteFontChangeTests`）。`Font` を覚える欄を提供元に足す時は、この一覧に足し、変化の後のテストを足す（PR #1827 の振り返り）
   - **アプリが直に持つ `Font`:** `IFontProvider.ResolveFont` や `TextShaper.Shape` を直に使うアプリは、`Font` を持てる。閉じた後に中身を読むと `ObjectDisposedException` になる（今も `Dispose` の後はそうである。`Font.cs` 160〜165 行目と 199〜217 行目）。`IFontProvider` の「提供元が生きている間は開いている」という約束は、「OS から退いて閉じるまで」に変え、XML ドキュメントに書く
   - **費用:** フレームの道で増えるのは、`DrawText` 1 回につき数の比較 1 つ（`LayoutEngine.Text.cs` 100〜104 行目の葉の比較と同じ）と、フレームごとに退いた組が空かを見る比較 1 つである。割り当ては無く、グリフごとの検索も無い。アトラスの鍵を歩いて捨てるのは、退いたフォントを閉じる時の 1 回だけである
   - **比べたもの:** Skia と Flutter と DirectWrite は、参照の数で面を生かしておく。Skia（`fae1d2bdc4`）の `SkFont` は `sk_sp<SkTypeface>` を持ち（`include/core/SkFont.h` 517 行目）、`SkTypeface` は参照を数える（`include/core/SkTypeface.h` 54 行目）。文字の塊の run も、段落の `Run` も `SkFont` を持つ（`src/core/SkTextBlobPriv.h` 171 行目、`modules/skparagraph/src/Run.h` 183 行目）。DirectWrite の `IDWriteFontFace` は COM の参照の数を持ち（Windows SDK 10.0.26100 の `dwrite.h` 1047 行目）、グリフの並びが面を指す（同じファイルの 3043 行目）。Flutter 3.47.7 は、文字を描く RenderObject を測り直す（上の「比べたもの」）が、アプリが持つ `TextPainter` は測り直さず、古い面のまま描き続ける。測り直すには、アプリが `PaintingBinding.instance.systemFonts` を聞く（`packages/flutter/lib/src/cupertino/date_picker.dart` 753 行目と 772 行目）
@@ -1316,6 +1318,7 @@ public static Element KeepsFocusOnPress(this Element element, bool keeps = true)
 - 命令にしたキーは止める（§7 の `StopPropagation`）。命令にしないキーは止めないので、Tab のフォーカスの移動（§7.1）とスクロールのキー（§7 の既定の動作）は欄の外へ届く
 - Enter で、フォーカスは欄に残す。Flutter の 1 行の欄は `onSubmitted` を呼んでフォーカスを手放す（`editable_text.dart` 3738〜3763 行目）が、Avalonia は `AcceptsReturn` でなければ Enter を扱わずに親へ送り、zed の 1 行の編集は `menu::Confirm` へ渡す（`assets/keymaps/default-windows.json` 18 行目）。Todo で続けて項目を足すには、フォーカスが残るほうがよい
 - **単語の境界:** UAX #29 の単語の規則を `XylemUI.Text` に足し、`tools/UnicodeTableGen` で表を作る。Flutter は UAX #29 の境界を使う（`painting/text_painter.dart` 164〜186 行目）。Avalonia は文字を空白・英数字・その他の 3 つに分けて歩き、サロゲートを扱わない（`Utils/StringUtils.cs` 237〜250 行目）。単語の移動は、Flutter と同じく、空白と句読点で終わる境界を飛ばす。辞書を持たないので、漢字とひらがなは 1 字ずつ分かれ、続いたカタカナは 1 語になる
+- **クラスタを 1 つずつ戻る時（作り手の選択、Issue #1772）:** 国旗（地域指示子）が続く所で、境目は続きの先頭から数えた偶奇で決まる（UAX #29 の GB12・GB13）。そのため、`Graphemes.PreviousBoundary` を 1 回呼ぶと、続きを先頭まで読む。←キーを押し続けたり、Backspace を繰り返したりして 1 つずつ戻ると、続きの長さの 2 乗の時間がかかる（国旗 5,000 個で、続きを約 2,500 万回読む）。そこで `TextEditor` は、前の呼び出しが見つけた続き（地域指示子と InCB Extend の続き。`Graphemes.Runs`）を持つ。持った続きの中を戻る間は、続きを読み直さない。持つのは、カーソルの移動（←・→）と、カーソルをクラスタの頭へ寄せる所（`Snap`）の両方である。→で進む時は、前に見つけた続きの終わりまで戻れば、その先頭をそのまま使う。文字を編集すると（Backspace・Delete、単語ごとの削除、貼り付け、IME の変換、元に戻す、アプリからの書き込み）、新しい文字と前の文字の、頭から同じ部分を比べ、続きをそこで切って持ち続ける。続きが見るのは、その終わりより前と先頭の 1 つ前の文字だけなので、編集より前の部分は正しいままである。比べるのは SIMD の比較で、編集が文字を写す量より多くは読まない。そのため、Backspace を押し続けても、続きを 1 回しか読まない。Chromium も、戻るたびに続きを数える（`backward_grapheme_boundary_state_machine.cc` の `kCountRIS`）。ICU は BreakCache が境界を覚えるので、戻り続ければほぼ線形になる（ソースからの推測）。持つのは欄の中だけで、外からは見えないので、作り手の選択とする
 
 **ポインタ:** 回数は `PointerEvent.ClickCount`（OS のダブルクリックの時間と範囲、§7）で数える。Flutter の Windows の動きにする（`widgets/text_selection.dart` 3055〜3071 行目）。
 
@@ -2426,7 +2429,7 @@ e_i = \frac{W - w_i}{n_i} \qquad (n_i > 0,\ W > w_i)
 $$
 
   - 上流は、Chromium の `auto` が空白の後と漢字・仮名の前後に等しく配り（`justification_opportunity.cc` 34〜124 行目）、Avalonia が折り返せる所に等しく配る（`InterWordJustification.cs`）。SkParagraph は、余りに元の空白の幅も合わせて配り直し、語の間と漢字の前後を同じ幅にする（`TextLine.cpp` 488〜600 行目）。ICU を使うビルドの漢字の判定は Unicode の Ideographic なので（`SkUnicode_icu.cpp` 462〜463 行目）、仮名どうしの間は広がらない。JLREQ は、語の間、和欧の間、日本語の字の間の順に限りを付けて広げる。XylemUI には、その前提になる和欧の間の四分アキが無い
-- **縮めない（決定（[問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997543950)））:** 約物の空きを詰めて次の行の字を入れる調整は、折り返す位置を変え、揃え方によらず日本語の文すべてに効く。行 T22 で決める
+- **縮めない（決定（[問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997543950)））:** 約物の空きを詰めて次の行の字を入れる調整は、折り返す位置を変え、揃え方によらず日本語の文すべてに効く。行 T22 で決めた（§4.14「約物の空き」）
 - **広げた分の置き場所（作り手の選択）:** layout が $W$ を確定した時に、広げる所の前の書記素の最後の字形の送り（`LaidGlyph.Advance`）に $e_i$ を足す。描画、範囲の背景、下線、選択、キャレット、当たり判定、リンクの矩形、インラインオブジェクトは、どれも送りを足して位置を求めるので、同じ隙間に従う。選択の背景と下線は、隙間でも途切れない。隙間を押した時は、前の書記素と隙間を合わせた幅の半分より左なら前、右なら後のキャレットになる
   - 折り返しと計測は変えない。葉の返す大きさ、内容の幅、`LineBreakCache` の鍵は、広げる前の値で決まる
   - 広げた記録は、その時の $W$ を持つ。同じ $W$ で確定し直した時は何もしない。$W$ か揃え方が変わった時は、`ShapingResult` から行を書き直してから広げる。足した分を引いて戻すと、浮動小数点の誤差が残るためである
@@ -2522,5 +2525,132 @@ public static Element TextTrimmed(this Element e, TextTrimmedState state);   // 
   - 揃え方と一緒の $x_i$、受け継ぎの順、TextField に効かないこと
   - 変えた時に整形をやり直さないこと（キャッシュが当たる）、等しい値で印が付かないこと、幅の変わらないフレームの割り当てが 0 であること
   - `TextLayout` も同じ表で確かめる
+
+### 4.14 約物の空き（行 T22、Issue #2020）
+
+全角の約物（括弧、句読点、中黒）は、字面の外側に半分の空きを持つ。この空きを、約物が続く所と、収まらない行の終わりで詰める。また、アプリが頼んだ要素では、和文と欧文の間に少し空きを足す。揃え方によらず、日本語の文すべてに効く。
+
+オーナーが 2026-12-26 に、問いをすべて推奨の案で決めた（[問い 1](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087774311)、[問い 2](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087774627)、[問い 3](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087774961)、[問い 4](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087865788)、[設定する所](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087866399)、[空ける相手](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087866698)、[両端揃え](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8087867538)）。退けた案は `docs/design-decisions.md` の「約物の空き」に書いた。
+
+比べた上流と読んだ版:
+
+- JLREQ（W3C、日本語組版処理の要件）の §3.1.4〜3.1.9、§3.2.6、§3.8.2〜3.8.4
+- CSS Text 4 の §8.4〜8.6（`text-autospace`、`text-spacing-trim`）
+- Chromium `320d40ac`（`han_kerning.cc`、`han_kerning.h`、`text_spacing_trim.h`、`shaping_line_breaker.cc`、`core/layout/inline/text_auto_space.cc`）
+- DirectWrite と WinUI は、アプリが `halt` を付けた時だけ半角にし、自分では詰めない。Flutter（SkParagraph の `TextLine.cpp` 549〜551 行目は両端揃えの隙間だけ）と Avalonia（`InterWordJustification.cs` 8〜11 行目）は、この機能を持たない
+
+#### 字の種類
+
+Chromium と同じく、CSS Text 4 の字の種類で分ける（`han_kerning.cc` 142〜167 行目）。
+
+- **始め:** 全角の始め括弧。「『（〔［｛〈《【 など
+- **終わり:** 全角の終わり括弧。」』）〕］｝〉》】 など
+- **中:** 中黒「・」など、字面が中央にある全角の約物
+- **書体で決まる字:** 句読点「、。，．」、「：」「；」、引用符“”‘’。字面の位置が書体で違う（中国語の書体は句読点を中央に置く）。そのため、書体ごとに 1 回だけ、これらの字の字形の箱を読んで決める。箱が送りの左半分に収まれば終わり、右半分なら始め、幅が半分以下で中央なら中、ほかは「その他」である（`han_kerning.cc` 48〜74 行目）。引用符は、全角の書体では始めか終わり、比べの幅の書体では「狭い始め」か「狭い終わり」になる。狭い字は、詰める相手にはなるが、自分は詰めない
+- **その他:** 上のどれでもない字
+
+字の種類は、文字の表（`UnicodeData`）の 1 ビットで引く。書体で決まる字の結果は、書体（`Font`）ごとに 1 回だけ求め、書体が持つ。
+
+#### 詰める組（決定、問い 1）
+
+続く 2 字が次の組の時、その約物の半分の空きを詰める（`han_kerning.h` 164〜174 行目の `ShouldKern` と `ShouldKernLast`、CSS Text 4 §8.6.2）。
+
+- 始めの前の字が、始め、中、終わり、狭い始めの時は、始めの左の空きを詰める。「」（」の「（」、「、「」の「「」がこれに当たる
+- 終わりの後の字が、終わり、中、狭い終わりの時は、終わりの右の空きを詰める。「。」」の「。」がこれに当たる
+
+詰めるのは、書体の OpenType の `halt` で行う。`halt` は字形を変えず、送りと位置だけを変える。詰める字を、整形に渡す機能の範囲（1 字の長さ）として HarfBuzz に渡す。run は分けない。
+
+#### 行の頭（決定、問い 2）
+
+行の頭の始め括弧は詰めない。最初の行も、折り返した行も、強制改行の後の行も、全角のまま置く。Chromium の初めの設定と同じである（`text_spacing_trim.h`）。CSS Text 4 の `normal`（`space-first`）は折り返した行の頭を詰めるが、Chromium はそうしない。
+
+#### 行の終わり（決定、問い 3）
+
+次の字までが行に収まらない時、行の最後の字が終わりの約物で、それを半分にすれば収まるなら、半分にして同じ行に置く（CSS Text 4 の `allow-end`、Chromium の `shaping_line_breaker.cc` 346〜356 行目）。
+
+- 半分にするのは、その字の後が折り返せる所の時だけである
+- 収まる行の終わりは、全角のまま置く。行の終わりをそろえる働きはしない
+- 行の中の空き（約物の間、和文と欧文の間）は縮めない。JLREQ §3.8.3 の縮める順は取らない
+
+#### halt を持たない書体
+
+`halt` を持たない書体では、何もしない。約物は書体の送りのまま置く。Chromium と同じである（`han_kerning.cc` 401〜410 行目）。
+
+- Windows 11 で調べた書体のうち、`halt` を持つのは游ゴシックと游明朝だけである。Yu Gothic UI、メイリオ、Meiryo UI、MS ゴシック系、BIZ UD 系は持たない。`chws` を持つ書体は無かった（GSUB と GPOS の機能の表を、XylemUI のコードで読んだ）
+- XylemUI の初めの書体（Yu Gothic UI）は、約物が初めから狭い（「、」「。」が 664/1000 em、「「」「」」が 500/1000 em）。そのため、初めの書体の文字の見た目は変わらない
+- Chromium は、Windows の Yu Gothic UI を、字形の不具合のため除く（`han_kerning.cc` 410〜416 行目、crbug 331123676）。XylemUI も同じ名前の書体を除く。今の版は `halt` を持たないので、この除外は今は働かない
+- 字形の送りを自分で半分にし、字をずらす形は取らない。字面が送りの半分に収まらない書体では、隣の字と重なる。Chromium がこの形を使うのは、書体の代わりで字の種類が変わった時の後始末だけである（`han_kerning.cc` 362 行目からの `ApplyKerning`）
+- 書体で決まる字の字形が 1 字 1 字形でない書体は、詰めない（Chromium と同じ、`han_kerning.cc` 465 行目）
+- アプリが範囲に、送りを変える機能（`halt`、`hwid`、`palt`、`pwid`、`qwid`、`twid`、`valt`、`vhal`、`vpal`）を付けた所では、詰めない。アプリの指定を優先する（`han_kerning.cc` 24〜36 行目）
+
+#### 和文と欧文の間（決定、問い 4 と空ける相手）
+
+初めは空けない。アプリが頼んだ要素だけ、和文の字と欧文の字の間に、1/8 em を足す（CSS Text 4 §8.4〜8.5、Chromium `simple_font_data.cc` 476 行目の `/ 8`）。
+
+- **和文の字:** 漢字、仮名、全角の英数字。東アジアの幅が W か F の字で、約物ではない字
+- **欧文の字:** 文字（Unicode の L と M）と半角の数字（Nd）。東アジアの幅が W でも F でもない字
+- 全角の英数字（「１０」「ＡＢ」）は和文の側なので、隣の仮名との間は空けない
+- 約物、空白、記号の隣には足さない。「XylemUI は .NET」の「は」と「.」の間は空けない
+- 空きの大きさは、空きの前の字の大きさの 1/8 である
+- 行の頭と終わりには足さない。折り返した所に来た空きは、行の終わりの空白と同じく、行の幅に入れない（Chromium の `shaping_line_breaker.cc` 337〜344 行目）
+- Chromium は字を広い・狭い・その他に分け、広いと狭いの境に空きを入れる（`text_auto_space.cc` 279〜281 行目）。XylemUI もこの分け方を使う
+
+#### 空きは字ではない（導いた）
+
+詰めた空きと足した空きは、どちらも字ではない。コピーした文字、読み上げの文字、IME の位置、キャレットの止まる所は変わらない。
+
+- 足した空きは、前の字の最後の字形の送りに入る。選択の背景は、その字と一緒に空きを覆う。キャレットは空きを 1 歩で越える
+- オーナーに聞かず、次の 2 つから導いた。CSS Text 4 §8.4 は、この空きが字として文書に入らないとする。XylemUI の設計では、文字はアプリの物で、組版は見た目だけを変える（§4.9）
+
+#### 両端揃え（決定、両端揃え）
+
+詰めと空きは、折り返しの前に決まり、行の幅 $w_i$ に入る。両端揃え（§4.12「両端揃え」）は、その後の余りを、今の決まりのとおり広げる所に等しく配る。和文と欧文の間を先に広げる JLREQ §3.8.4 の順は取らない。行の終わりで半分にした約物の後は、行の最後なので広げない。
+
+#### 公開の口（決定（[名前](https://github.com/YUKIKEDA/XylemUI/issues/2020#issuecomment-8088015813)））
+
+要素ごとに付け、中の要素へ受け継ぐ（設定する所の決定）。詰めと空きを、1 つの値 `TextSpacing` で持つ（名前の決定）。
+
+```csharp
+[Flags]
+public enum TextSpacing : byte
+{
+    None = 0,
+    TrimPunctuation = 1, // 続く約物と、収まらない行の終わりを詰める
+    AutoSpace = 2,       // 和文と欧文の間に 1/8 em を足す
+    Default = TrimPunctuation,
+}
+
+// どの要素にも呼べる。受け継ぎは、葉の値、最も近い容器の値、遠い容器の値、Default の順
+element.TextSpacing(TextSpacing.TrimPunctuation | TextSpacing.AutoSpace);
+```
+
+- 値は組で置き換わる。`.TextSpacing(TextSpacing.AutoSpace)` だけを書くと、和欧の空きが入り、約物の詰めは切れる。詰めを残して空きを足すには、`TextSpacing.TrimPunctuation | TextSpacing.AutoSpace` と書く。`TextSpacing.None` は両方を切る
+- 受け継ぎと変えた時の印は、揃え方（§4.12）と同じ形である。値が変わった葉は、整形からやり直す（`ShapedTextCache` を捨てる。`ChangeKind.Layout`）。同じ値では印を付けない
+- 理由: 決めた働きは、どちらも入りと切りだけである。1 バイトで持て、受け継ぎの道が 1 本で済む。CSS のほかの値は、要る時に列挙の値として後から足せる。退けた名前は `docs/design-decisions.md` の「約物の空き」にある
+
+#### 行の端の整形し直しとの関係（Issue #2019）
+
+- 詰める組の 2 字目の前は、整形が隣の字で変わる所である。そこを、HarfBuzz の unsafe-to-break と同じく「切ると危ない」所として印を付ける（Chromium も `unsafe_to_break_before_` に入れる）
+- そのため、詰める組の間で折り返すと、Pass2 が行の端を隣の字なしで整形し直す。行の頭の始め括弧は全角に戻り、問い 2 の決まりと合う
+- 内容の幅は、Issue #2019 の直しのとおり、Pass1 の幅と Pass2 の幅の広いほうで測る。詰めた幅で測った並びが、並べた時に広がって緊急ブレークで割れることは無い
+- 行の終わりで半分にする約物は、整形の時に、半分の送りも 1 つ求めて持つ（後が折り返せる所の、終わりの約物だけ）。Pass1 はこの値で収まるかを比べ、Pass2 は行の終わりを、その字に `halt` を付けて整形し直す（Chromium の `han_kerning_end`）
+- 最小の内容の幅は、終わりの約物を半分にした並びの幅である。その幅で並べると、最も広い並びは全角では収まらず、半分にして収まる（作り手の選択）。最大の内容の幅では、どの行も収まるので半分にしない
+
+#### 費用
+
+- **払う文字:** 全角の約物を 1 つも含まない文字は、何も払わない。それは、改行の候補を探す時に、字ごとに引いている文字の表のビットで分かる（候補探しは、どの文字でも 1 回字を歩く。新しい歩きは足さない）。結果を整形の結果に 1 ビットで持ち、無ければ、詰める処理に入らない。Chromium も、8 ビットの文字と、始めと終わりの候補が無い文字は飛ばす（`han_kerning.h` 152〜156 行目の `MayApply`）
+- 約物を含んでも、書体が `halt` を持たなければ、書体ごとに 1 回だけの調べで止まる
+- 約物を含み、`halt` を持つ書体では、詰める字を機能の範囲として、同じ HarfBuzz の呼び出しに渡す。整形の呼び出しの数は増えない
+- 行の終わりの約物の半分の送りは、整形の結果の配列に、その字の数だけ持つ。配列は使い回し、変わらないフレームの割り当ては 0 である
+- 和欧の空きは、`AutoSpace` を付けた葉だけが、整形の時に字を 1 回歩く。付けない葉は払わない
+- どれも整形の時の 1 回で、結果は `ShapedTextCache` が持つ。幅だけが変わるフレームは払わない。グリフのアトラスの鍵（`GlyphKey`）は変わらない（`halt` は字形を変えない）。`LineBreakCache` の鍵（幅）も変わらない
+- 実装の PR では、文字の整形と折り返し（`resize-text`）の時間を、`halt` を持つ書体と持たない書体、約物を含む文字と含まない文字で、NativeAOT で前と後を測る。含まない文字では main と見分けられないこと、割り当てが増えないことを書く
+
+#### 確かめ方
+
+- **第 2 層（Text）:** テストのフォントに、`halt` と全角の約物の字形を足す（`tests/XylemUI.Text.Tests/Fonts/README.md` の作り方で）。詰める組の一覧（始め・中・終わり・狭い字のそれぞれの組と、詰めない組）、行の頭、行の終わりの半分（収まる時と収まらない時、後が折り返せない時）、内容の幅、`halt` の無い書体で変わらないこと、アプリが `halt` を付けた範囲で変わらないこと、和欧の空き（相手の字の一覧、全角の英数字、約物の隣、行の端）を確かめる
+- **JLREQ の例の行:** JLREQ の例の行で、空きと折り返す位置を確かめる（行 T22 の終わりの条件）
+- **画像（Windows、WARP）:** 游ゴシック（`halt` あり）とメイリオ（なし）で、詰めた行と空けた行を描く
+- **キャレットと選択:** コピーした文字と読み上げの文字が変わらないこと、キャレットが空きを 1 歩で越えること
 
 ---

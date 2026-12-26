@@ -90,6 +90,12 @@ internal sealed partial class UiTree
     internal bool AnimatesImages { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets what measures the layout and the drawing of each node; <see langword="null"/> but while the developer tools ask
+    /// for it (design §12.6).
+    /// </summary>
+    internal NodeTimes? NodeTimes { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the parts that show today read it again at the next midnight with a timer;
     /// <see langword="true"/> unless a test's host turns it off, where such a part keeps no timer (design §13.1, "The date and time
     /// group", "Today").
@@ -130,8 +136,9 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Gets or sets the node a key and an action are routed from while no node has the focus, when it is alive; the root
-    /// otherwise. A window sets it to the node its root function returned, which is a child of the window's own root: a handler
-    /// the app adds to its root is then on the route with no focus (design §7, "Shortcuts and actions").
+    /// otherwise. A window sets it to the node its root function returned, a child of the window's own root or, under a theme's
+    /// wrapper, of the wrapper's nodes: a handler the app adds to its root is then on the route with no focus, before the wrapper's
+    /// (design §7, "Shortcuts and actions"; design §7.2, "配る経路").
     /// </summary>
     internal NodeHandle KeyRoot
     {
@@ -981,9 +988,28 @@ internal sealed partial class UiTree
     /// <param name="state">The state.</param>
     internal void SetScrollState(NodeHandle node, ScrollState state)
     {
+        SetScrollStateCore(node, state);
+    }
+
+    // A failed rebuild gives the state back to the node of the old tree, when it is alive (design §2.13, "作り直しで例外が出た時").
+    private void SetScrollStateIfAlive(NodeHandle node, ScrollState state)
+    {
+        if (Nodes.IsAlive(node))
+        {
+            SetScrollStateCore(node, state);
+        }
+    }
+
+    private void SetScrollStateCore(NodeHandle node, ScrollState state)
+    {
         if (state.Tree is { } previousTree && previousTree.Nodes.IsAlive(state.Node))
         {
             _ = previousTree._scrollStates.Remove(state.Node);
+            if (KeptSignals.IsActive && (previousTree != this || state.Node != node))
+            {
+                NodeHandle from = state.Node;
+                HotReloadKeys.NoteMove(() => previousTree.SetScrollStateIfAlive(from, state));
+            }
 
             // The node it leaves is drawn again, at no scroll.
             if (previousTree != this || state.Node != node)
@@ -1028,6 +1054,17 @@ internal sealed partial class UiTree
         if (state.Tree is { } previousTree && previousTree.Nodes.IsAlive(state.Node))
         {
             _ = previousTree._layoutSizeStates.Remove(state.Node);
+            if (KeptSignals.IsActive && (previousTree != this || state.Node != node))
+            {
+                NodeHandle from = state.Node;
+                HotReloadKeys.NoteMove(() =>
+                {
+                    if (previousTree.Nodes.IsAlive(from))
+                    {
+                        previousTree.SetLayoutSizeState(from, state);
+                    }
+                });
+            }
         }
 
         if (_layoutSizeStates.Remove(node, out LayoutSizeState? replaced) && replaced != state)
@@ -1493,6 +1530,12 @@ internal sealed partial class UiTree
     /// input, which a row that takes another item asks (design §3.4, "行を使い回す列").
     /// </summary>
     internal Action<NodeHandle>? ForgetPress { get; set; }
+
+    /// <summary>
+    /// Gets or sets what takes the capture from the pointers captured by a node or one of its descendants: the window's input, which a
+    /// movable content that is shown nowhere asks (design §2.7, "移せる中身").
+    /// </summary>
+    internal Action<NodeHandle>? LosePointer { get; set; }
 
     /// <summary>
     /// Gets the number of times the app's fonts changed (<see cref="MeasureTextAgain"/>): widths of text measured before a change are
@@ -3408,7 +3451,7 @@ internal sealed partial class UiTree
         try
         {
             NodeHandle focused = Focus.Focused;
-            if (Nodes.IsAlive(focused) && focused != parent && IsInSubtree(focused, parent))
+            if (Nodes.IsAlive(focused) && focused != parent && IsInSubtree(focused, parent) && !WaitsForPlace(focused, parent))
             {
                 Focus.Lose(focused);
             }
@@ -3463,6 +3506,9 @@ internal sealed partial class UiTree
     /// <param name="node">The node, alive.</param>
     internal void Remove(NodeHandle node)
     {
+        // First: a movable content below stays alive, and keeps the focus in it.
+        LetContentsGo(node);
+
         // The focused node gets its focus-out while it is still in the tree (design §7, "Removed, hidden, or disabled").
         Focus.Lose(node);
         ref UiNode n = ref Nodes.GetRef(node);
@@ -3514,6 +3560,12 @@ internal sealed partial class UiTree
         if (n.IsOverflowRow)
         {
             CheckOverflowRowStyle(in style, nameof(style));
+        }
+
+        // The part that holds the place may show it again: the box stays out of the layout for as long as it is empty.
+        if (!style.Hidden && IsEmptyPlace(node))
+        {
+            style = style with { Hidden = true };
         }
 
         if (!n.Parent.IsNone && n.Layout.Style.IsInFlow != style.IsInFlow)
@@ -4110,6 +4162,12 @@ internal sealed partial class UiTree
             named.ForgetTarget(node);
         }
 
+        // A node kept while it was hidden goes: it is never shown again.
+        if (_a11y.Tree is { IsActive: true, HiddenCount: > 0 } hidden)
+        {
+            hidden.ForgetHidden(node);
+        }
+
         // Its watches stop now: a freed node gets no later update that would take its node away.
         if (_a11y.Tree is { IsActive: true, WatchCount: > 0 } watched)
         {
@@ -4226,6 +4284,15 @@ internal sealed partial class UiTree
         ref UiNode n = ref Nodes.GetRef(node);
         n.Depth = depth;
         n.IsAttached = attached;
+
+        // A content keeps its depth and its attachment until its place hangs from the root, as a node taken out does: the parts made
+        // around the place are put together from the inside, and each step would walk the content.
+        // One that comes to the depth it had is right already.
+        if (IsPlace(node) && (!attached || (Nodes.GetRef(n.FirstChild).Depth == depth + 1 && Nodes.GetRef(n.FirstChild).IsAttached)))
+        {
+            return;
+        }
+
         NodeHandle child = n.FirstChild;
         while (!child.IsNone)
         {

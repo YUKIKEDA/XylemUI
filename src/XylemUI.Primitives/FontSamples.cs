@@ -13,7 +13,9 @@ namespace XylemUI.Primitives;
 /// than the font found for a family that no machine has, which is the fallback's.
 /// </remarks>
 /// <param name="fonts">The window's fonts.</param>
-internal sealed class FontSamples(IFontProvider fonts)
+/// <param name="changes">The changes of the OS's fonts: the drawings found before a change are found again after it, since a family
+/// may have gained or lost its fonts; <see langword="null"/> for fonts that do not change.</param>
+internal sealed class FontSamples(IFontProvider fonts, FontChanges? changes = null)
 {
     // A name no family has: what a text in it takes is the fallback's font.
     private const string NoFamily = "XylemUI: no such family";
@@ -62,13 +64,19 @@ internal sealed class FontSamples(IFontProvider fonts)
 
     private readonly Dictionary<string, Drawing> _drawings = new(StringComparer.OrdinalIgnoreCase);
 
+    // The number of changes the drawings were found after.
+    private int _foundAfter;
+
     /// <summary>
     /// Returns the samples of the fonts of the window whose root function is running.
     /// </summary>
     /// <returns>The samples.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or the window has no fonts.</exception>
-    public static FontSamples OfWindow() =>
-        new((UiTree.Current?.Text ?? throw new InvalidOperationException("A font picker is in a window with fonts.")).Fonts);
+    public static FontSamples OfWindow()
+    {
+        TextContext text = UiTree.Current?.Text ?? throw new InvalidOperationException("A font picker is in a window with fonts.");
+        return new(text.Fonts, text.FontChanges);
+    }
 
     /// <summary>
     /// Returns how the name of a family is drawn; found once for each family.
@@ -78,6 +86,13 @@ internal sealed class FontSamples(IFontProvider fonts)
     /// family with none of the samples' characters, such as one the machine does not have.</returns>
     public Drawing Of(string family)
     {
+        // Read without following it: the rows that ask are made again by the list's own change.
+        if (changes?.Count is int seen && seen != _foundAfter)
+        {
+            _drawings.Clear();
+            _foundAfter = seen;
+        }
+
         if (!_drawings.TryGetValue(family, out Drawing drawing))
         {
             drawing = Find(family);
