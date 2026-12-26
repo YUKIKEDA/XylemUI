@@ -5444,6 +5444,17 @@ Rejected:
   - 設定を列挙型 `SoftBreak` にする。2 つしか値の無い型が増える
   - HTML の img の width と height を今は読まない。HTML で書いた大きさが効かない
 
+Decision（2026-12-26 にオーナーが決定、[Issue #2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8093900055)。設計書 §13.1「Markdown」）:
+  `LinkClicked` を渡さない時、「#見出し」のリンクはその見出しへ移り、見出しの名前と同じ名前の扱いは GitHub に合わせる。大きさの書いてある画像は読み終わる前から場所を空け、片方だけの大きさは縦横の比から決め、単位は HTML の width と同じにする。「Markdown としてコピー」は元の記号で書く。読み終わりを知らせる公開の口は足さない。
+
+Reason:
+  README の目次のリンクが、アプリのコードなしで動く。GitHub で書いた README のリンクが、そのまま合う。先に場所を空ければ、画像が読めた時に下の文がずれない。読み終わりは `Document.Version` で分かる。
+
+Rejected:
+  - 「#見出し」のリンクを、既定では何もしない。目次のリンクごとにアプリのコードが要る
+  - 画像が読めてから場所を取る。読めた時に、下の文がずれる
+  - 読み終わりを知らせる `Task` や signal を公開で足す。`Document.Version` と同じことを知らせる口が 2 つになる
+
 ---
 
 ## 予定表の表示と操作（行 SC1、Issue #1915）
