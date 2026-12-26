@@ -95,7 +95,7 @@ internal interface IPlatformApp : IDisposable
     IFontProvider Fonts { get; }              // UI スレッドに 1 つ（§3.2）。TextContext は XylemApp.Run が 1 つ作る
     IGlyphRasterizer CreateRasterizer();      // GlyphAtlas に Func<IGlyphRasterizer> として渡す。スレッドごとに 1 つ作られる（§5.0.3）
     IPlatformSettings Settings { get; }       // OS の設定。文字の描き方を除く
-    IClipboardBackend Clipboard { get; }      // 同期、プレーンテキストだけ（P02b、§4.9）。持ち主はクリップボード専用のメッセージ専用の窓
+    IClipboardBackend Clipboard { get; }      // 同期。文字（P02b、§4.9）、HTML と画像（RT1、§13.1）。持ち主はクリップボード専用のメッセージ専用の窓
     Rune KeyCharacter(Key key);               // 今の配列でそのキーが打つ文字。無ければ default。キーの表示を組み立てる時だけ引く（行 LC4 の実装の 1 つ目、§7「名前の無いキー」）
     Task<bool> LaunchUriAsync(Uri uri);       // URI を OS の既定のアプリで開く。UI スレッドから。拒んだ URI と OS が受け付けなかった時は false（行 PL2、下の「URI を開く口」）
     Task<bool> LaunchFileAsync(string path);  // ファイルかフォルダを OS の既定のアプリで開く。UI スレッドから。完全修飾でないパスと OS が受け付けなかった時は false（行 PL3、下の「ファイルを開く口と選んで示す口」）
