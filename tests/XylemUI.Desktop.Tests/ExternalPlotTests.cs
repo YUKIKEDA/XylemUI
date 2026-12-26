@@ -106,7 +106,7 @@ public sealed class ExternalPlotTests
         AssertCurve(app, -2);
 
         ExternalSurface.LoseAll();
-        ExternalSurface.Restore(renderer.Target);
+        ExternalSurface.Restore(() => renderer.Target.SurfaceHost!);
         _ = app.PumpAndSettle();
         AssertCurve(app, -2);
     }
