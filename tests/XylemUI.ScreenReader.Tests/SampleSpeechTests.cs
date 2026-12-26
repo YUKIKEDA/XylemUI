@@ -1493,6 +1493,51 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// The width a held key gives a table's column is read as it starts and as it stops, and not in between (row AX5, design §4.4.1,
+    /// "命令で読ませる口", the table of the parts' scenes).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Table: a Fluent table whose columns are 140 wide, and whose keyboard step is 10.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the header Name; hold Alt+Right for 12 downs, one each 33 ms, and wait 1.5 seconds; press Alt+Right and wait 1.5
+    ///   seconds.
+    ///
+    /// Expected:
+    /// - The widths read for the held key are 150 and 260, in that order; for the one press, 270 alone.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Table_WidthOfAHeldKey_IsReadAtItsStartAndItsEnd(string locale)
+    {
+        var keys = new KeySteps();
+        int header = keys.Add("tab");
+        int held = keys.Add("hold:12:alt+right");
+        int stopped = keys.Add("wait:1500");
+        int pressed = keys.Add("alt+right");
+        int end = keys.Add("wait:1500");
+
+        SpeechLog log = NvdaRun.Run("Table", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        string Width(int width) => log.InLocale($"列 Name の幅: {width} ピクセル", $"Column Name width: {width} pixels.");
+        string[] Widths(int from, int to) =>
+            [
+                .. Enumerable
+                    .Range(from, to - from + 1)
+                    .SelectMany(step => log[step])
+                    .Where(said => said.Contains(log.InLocale("の幅", "width"), StringComparison.Ordinal)),
+            ];
+
+        log.AssertSaid(header, "Name データ項目", "Name data item");
+        Assert.Equal([Width(150), Width(260)], Widths(held, stopped));
+        Assert.Equal([Width(270)], Widths(pressed, end));
+    }
+
+    /// <summary>
     /// Row B4's table, in the Fluent look (13c), reads each row the focus moves to by its cells' text, joined by the locale's
     /// separator (the ideographic comma in ja, ", " in en), the empty cell left out, and no nameless data item for the header row
     /// (design §13.1, "Table", Issue #1460 and the owner's decision on PR #1475): the theme's looks of the rows, the cells, and the
@@ -2362,6 +2407,76 @@ public sealed class SampleSpeechTests
         if (said != (1, 0, 0))
         {
             log.Fail($"NVDA spoke no match after Fruit's z and q, and the loading row after Food's z, {said} times, not (1, 0, 0).");
+        }
+    }
+
+    /// <summary>
+    /// A search field with no label, named and described only by the app's accessibility information on the box the part returns, is
+    /// read with that name and description (Issue #1952, design §4.4.1, "枠に付けた情報"): the box has no role, and its field takes
+    /// them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: after the auto-complete field "Search", the empty search field the app names "Fruit search" and describes
+    ///   "Type the start of a fruit" with <c>Accessible</c> on the box <c>SearchField</c> returns, which holds the field and its
+    ///   clear button.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab twelve times, past Search, to the search field.
+    ///
+    /// Expected:
+    /// - One utterance holds both "Fruit search" and "Type the start of a fruit": NVDA reads an edit's name and its description
+    ///   together when the focus comes to it.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_ASearchFieldNamedOnItsBox_IsReadWithTheNameAndTheDescription(string locale)
+    {
+        var keys = new KeySteps();
+        int search = keys.Add("tab", 12);
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        AssertSaidWith(log, search, "Fruit search", "Type the start of a fruit");
+    }
+
+    /// <summary>
+    /// A range of dates with no label, named and described only by the app's accessibility information on the box the part returns,
+    /// is read with that name when the focus enters its start field: the name goes to the group of its two fields, not to the start
+    /// field (Issue #1952, design §4.4.1, "枠に付けた情報", the owner's decision on PR #2045).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: after the search field "Fruit search", the empty range of dates the app names "Trip dates" and describes
+    ///   "The first and the last day" with <c>Accessible</c> on the box <c>CalendarDatePicker</c> returns, which holds the two fields
+    ///   and the button that opens the calendar.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab thirteen times, past the search field, to the start field of the range.
+    ///
+    /// Expected:
+    /// - An utterance after the step holds "Trip dates": NVDA reads the name of a group the focus enters.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_ARangeOfDatesNamedOnItsBox_IsReadWithTheGroupsName(string locale)
+    {
+        var keys = new KeySteps();
+        int start = keys.Add("tab", 13);
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        if (!log[start].Any(said => said.Contains("Trip dates", StringComparison.Ordinal)))
+        {
+            log.Fail($"After step {start}, NVDA said nothing with \"Trip dates\".");
         }
     }
 
