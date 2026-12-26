@@ -121,7 +121,20 @@ internal static partial class LayoutEngine
         {
             var areaSize = new OptionalSize(area.Width, area.Height);
             OptionalSize styleMin = MinSize(in s, areaSize);
-            ResolveKeywordLimits(tree, item.Node, KeywordLimits.Of(in s), inherent, areaSize, stretch, contentHeights: false, ref styleMin, ref max);
+            bool heightStretched =
+                vertical.Keyword == AlignItemsKeyword.Stretch && float.IsNaN(inherent.Height) && !margin.Top.IsAuto && !margin.Bottom.IsAuto;
+            ResolveKeywordLimits(
+                tree,
+                item.Node,
+                KeywordLimits.Of(in s),
+                inherent,
+                areaSize,
+                stretch,
+                heightIsFlexMain: false,
+                heightStretched,
+                ref styleMin,
+                ref max
+            );
             min = styleMin.Or(new OptionalSize(paddingBorder.Width, paddingBorder.Height)).AtLeast(paddingBorder);
         }
 

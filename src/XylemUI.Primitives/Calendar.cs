@@ -411,6 +411,7 @@ public static partial class Primitive
 
             Element heading = Elements.Text(string.Empty);
             _headings[month] = heading.Node;
+            _tree.SetPartAccessibility(_headings[month], new AccessibilityInfo { Live = SemanticsLive.Polite });
             _part?.Invoke(heading, CalendarPart.MonthHeading);
             return Column(heading, grid);
         }
@@ -682,7 +683,6 @@ public static partial class Primitive
                     Role = SemanticsRole.GridCell,
                     Name = name,
                     States = state.IsSelected ? SemanticsStates.Selectable | SemanticsStates.Selected : SemanticsStates.Selectable,
-                    Live = SemanticsLive.Off,
                 }
             );
 
@@ -711,7 +711,6 @@ public static partial class Primitive
                 Roles.ColumnHeader with
                 {
                     Name = locale.Names.Weekday(weekday, DateNameWidth.Wide, standAlone: true),
-                    Live = SemanticsLive.Off,
                 }
             );
         }
@@ -727,7 +726,7 @@ public static partial class Primitive
             cell.Strings = strings;
             string text = strings.CalendarWeekNumberLabel;
             Fill(cell, () => Elements.Text(text));
-            _tree.SetPartAccessibility(cell.Node, Roles.ColumnHeader with { Name = text, Live = SemanticsLive.Off });
+            _tree.SetPartAccessibility(cell.Node, Roles.ColumnHeader with { Name = text });
         }
 
         private void ShowWeekNumber(CalendarCell cell, int week, LocaleData locale)
@@ -741,7 +740,7 @@ public static partial class Primitive
             Func<int, Element>? head = _options.WeekNumber;
             string text = locale.DecimalFormat.Format(week);
             Fill(cell, head is null ? () => Elements.Text(text) : () => head(week));
-            _tree.SetPartAccessibility(cell.Node, Roles.RowHeader with { Name = text, Live = SemanticsLive.Off });
+            _tree.SetPartAccessibility(cell.Node, Roles.RowHeader with { Name = text });
             _tree.SetVisibility(cell.Node, Visibility.Visible);
         }
 
@@ -829,7 +828,6 @@ public static partial class Primitive
                     Role = SemanticsRole.GridCell,
                     Name = Format(locale, view == CalendarView.Year ? "yMMMM" : "y", first),
                     States = state.IsSelected ? SemanticsStates.Selectable | SemanticsStates.Selected : SemanticsStates.Selectable,
-                    Live = SemanticsLive.Off,
                 }
             );
             _tree.SetVisibility(cell.Node, Visibility.Visible);
@@ -900,10 +898,18 @@ public static partial class Primitive
             _tree.SetPartAccessibility(_next, Roles.Button with { Name = next });
             _tree.SetPartAccessibility(_title, Roles.Button with { Name = _view == CalendarView.Decade ? title : strings.SelectYearSemanticsLabel });
 
-            // Each grid is named by its month's title, and its name is read as it changes (PR #1003's question 10): a polite live
-            // region, as APG's date picker's heading. The cells and the heads under it set their own live setting off: a node without
-            // one takes its parent's in AccessKit (accesskit_consumer's Node.live), so each cell a new month renames was read too, and
-            // WinUI's CalendarView raises no event for its items' names either (Issue #1449).
+            // A new title is read as it shows (PR #1003's question 10): the text that shows it is a polite live region, as APG's date
+            // picker's heading and Fluent v9's calendar's title inside its button (CalendarDay.tsx, aria-live on the span). The setting
+            // is never on the grid, which has the same name: Narrator reads every node under a live one, so a new month was read with
+            // its 42 days (Issue #1933), and the cells took the setting too (Issue #1449). With more than one month, each month's
+            // heading above its grid is read, and the title, which spans them, is not.
+            bool headings = _months > 1 && _view == CalendarView.Month;
+            _tree.SetPartAccessibility(
+                _titleText,
+                new AccessibilityInfo { Role = SemanticsRole.Text, Live = headings ? SemanticsLive.Inherit : SemanticsLive.Polite }
+            );
+
+            // Each grid is named by its month's title.
             SemanticsStates many = _mode is CalendarMode.Range or CalendarMode.Multiple ? SemanticsStates.Multiselectable : SemanticsStates.None;
             for (int month = 0; month < _months; month++)
             {
@@ -920,20 +926,11 @@ public static partial class Primitive
                         Role = SemanticsRole.Grid,
                         Name = name,
                         States = many,
-                        Live = SemanticsLive.Polite,
                     }
                 );
             }
 
-            _tree.SetPartAccessibility(
-                _periodGrid,
-                new AccessibilityInfo
-                {
-                    Role = SemanticsRole.Grid,
-                    Name = title,
-                    Live = SemanticsLive.Polite,
-                }
-            );
+            _tree.SetPartAccessibility(_periodGrid, new AccessibilityInfo { Role = SemanticsRole.Grid, Name = title });
         }
 
         private static string Format(LocaleData locale, string skeleton, DateOnly date) =>

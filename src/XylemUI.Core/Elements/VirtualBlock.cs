@@ -724,6 +724,9 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     }
 
     /// <inheritdoc/>
+    public bool PositionIsValue => false;
+
+    /// <inheritdoc/>
     public bool RevealRow(NodeHandle row)
     {
         if (!_rowOf.TryGetValue(row, out Row? r))
@@ -1473,6 +1476,12 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             ReactiveRuntime.Current = running;
             UiTree.Current = previousTree;
             Scope.Exit(previousScope);
+        }
+
+        // The row's node is found by its item's key when a hot reload puts the focus and the scroll back (design §2.13, "フォーカス、キャレット、スクロール").
+        if (KeptSignals.IsActive)
+        {
+            HotReloadPlaces.MarkRow(_tree, element.Node, _key(item), 0);
         }
 
         var row = new Row(KeyAt(index), element.Node, scope, value, item)

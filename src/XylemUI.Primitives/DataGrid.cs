@@ -220,7 +220,7 @@ public static partial class Primitive
         private Element LookCell(Func<DataGridCellLook, Element> look, Element content, DataGridCellKey<TKey, TColumnKey> at)
         {
             Computed<bool> isCurrent = Computed.Create(() => _current.Get() is { } cell && cell.Equals(at));
-            Element cell = look(new DataGridCellLook(content, _grid.IsLast(at.Column), isCurrent));
+            Element cell = look(new DataGridCellLook(content, _grid.IsLast(at.Column), _grid.MeetsEnd, isCurrent));
             ErrorNode.Verify(Tree, cell, "The cell a data grid's look makes must be a node of the same tree with no parent.");
             return cell;
         }

@@ -70,6 +70,26 @@ internal sealed class DevToolsRequest
     public string? Text { get; private set; }
 
     /// <summary>
+    /// Gets how many of the last frames to list; <see langword="null"/> for the slowest.
+    /// </summary>
+    public int? Last { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the time of each node is asked for.
+    /// </summary>
+    public bool Details { get; private set; }
+
+    /// <summary>
+    /// Gets how many seconds the nodes are measured.
+    /// </summary>
+    public int? Seconds { get; private set; }
+
+    /// <summary>
+    /// Gets how many nodes to list.
+    /// </summary>
+    public int? Top { get; private set; }
+
+    /// <summary>
     /// Gets the names of the fields that were read, other than the number and the command. One that the command does not have is no
     /// error of the line: the request may be for a command of a later version, whose reply says that the app does not have it.
     /// </summary>
@@ -173,6 +193,20 @@ internal sealed class DevToolsRequest
                 break;
             case "text":
                 Text = ReadText(ref reader, field);
+                break;
+            case "last":
+                Last = ReadCount(ref reader, field);
+                break;
+            case "details":
+                Details = reader.TokenType is JsonTokenType.True or JsonTokenType.False
+                    ? reader.TokenType == JsonTokenType.True
+                    : throw WrongType(field, "true or false");
+                break;
+            case "seconds":
+                Seconds = ReadCount(ref reader, field);
+                break;
+            case "top":
+                Top = ReadCount(ref reader, field);
                 break;
             default:
                 reader.Skip();

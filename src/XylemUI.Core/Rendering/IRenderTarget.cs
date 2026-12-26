@@ -48,6 +48,26 @@ internal interface IRenderTarget
     }
 
     /// <summary>
+    /// Starts or stops measuring the GPU's time of each <see cref="Draw"/>, for the developer tools (design §12.6). A target that
+    /// draws nothing measures nothing.
+    /// </summary>
+    /// <param name="measure">Whether to measure.</param>
+    void MeasureGpu(bool measure) { }
+
+    /// <summary>
+    /// Returns the GPU's time of the oldest draw measured that the GPU has finished; the next call returns the next one's.
+    /// </summary>
+    /// <param name="draw">Which draw since <see cref="MeasureGpu"/> it was, from 0.</param>
+    /// <param name="milliseconds">The time.</param>
+    /// <returns>Whether one was ready.</returns>
+    bool TryReadGpu(out int draw, out double milliseconds)
+    {
+        draw = 0;
+        milliseconds = 0;
+        return false;
+    }
+
+    /// <summary>
     /// Gets a value indicating whether the last <see cref="Draw"/> drew nothing because the target could not hold the frame: a GPU
     /// buffer over its limit, or one that could not grow (design §5.0.2, "インスタンスのバッファの上限"). The frame is then not
     /// presented, and the window keeps its last picture. A target that always draws returns <see langword="false"/>.

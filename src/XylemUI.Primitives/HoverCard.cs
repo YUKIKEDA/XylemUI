@@ -124,6 +124,9 @@ public static partial class Primitive
         private bool _focusOnAnchor;
         private bool _focusInCard;
 
+        // The keyboard's focus was on the anchor when the window stopped being active.
+        private bool _focusLeftWithWindow;
+
         // The card closed while the focus was on the anchor or in it: the focus that comes back to the anchor when it closes does
         // not open it again. The focus leaving the anchor, or the pointer coming onto it, ends this.
         private bool _closedNearFocus;
@@ -205,9 +208,16 @@ public static partial class Primitive
             LeftBoth();
         }
 
-        // The keyboard's focus came to the anchor (WCAG 2.2's 1.4.13): the card opens after the delay too. A press's focus does not.
+        // The keyboard's focus came to the anchor (WCAG 2.2's 1.4.13): the card opens after the delay too. A press's focus does not,
+        // nor does the focus that comes back when the window is active again: the user did not move it.
         public void AnchorFocusIn(in FocusEvent e)
         {
+            if (e.IsWindowReturn)
+            {
+                _focusOnAnchor = _focusLeftWithWindow;
+                return;
+            }
+
             if (!_tree.Focus.LastInputWasKeyboard)
             {
                 return;
@@ -222,8 +232,9 @@ public static partial class Primitive
 
         public void AnchorFocusOut(in FocusEvent e)
         {
+            _focusLeftWithWindow = _focusOnAnchor && !_tree.Focus.IsWindowActive;
             _focusOnAnchor = false;
-            EndMarkUnlessInactive();
+            _closedNearFocus = false;
             LeftBoth();
         }
 
@@ -262,17 +273,6 @@ public static partial class Primitive
         {
             _focusInCard = false;
             LeftBoth();
-        }
-
-        // The anchor's focus-out ends the mark of a card closed near the focus, unless the window stopped being active: then the
-        // focus is kept where it is and comes back with a focus-in when the window is active again (FocusManager.SetActive). The
-        // deactivation closed the card first (WindowInput.SetActive), and the focus that comes back must not open it again.
-        private void EndMarkUnlessInactive()
-        {
-            if (_tree.Focus.IsWindowActive)
-            {
-                _closedNearFocus = false;
-            }
         }
 
         private bool Near => _overAnchor || _overCard || _focusOnAnchor || _focusInCard;
