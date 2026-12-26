@@ -717,6 +717,42 @@ public sealed class DataGridEditingTests
         Assert.Equal(cell.Node, scene.App.AccessibilityOf(row).ActiveDescendant.Node);
     }
 
+    /// <summary>
+    /// The cell that was current goes once the current cell moved, when its column is outside the columns' range.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid of <see cref="ACellInEditing_ScrolledOutAndBack_KeepsItsTextAndCaret"/>; r0 focused, so (r0, 0) is current; its cell
+    ///   read; scrolled to 1,500 across and settled, so that the cell is kept outside the range.
+    ///
+    /// Steps:
+    /// - Make (r0, 112), the column at x 1,500, current; settle; read whether the old cell's node is alive, and the row's active
+    ///   descendant.
+    ///
+    /// Expected:
+    /// - Not alive; the active descendant is the cell of (r0, 112).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TheFormerCurrentCell_GoesWhenTheCurrentCellMoves()
+    {
+        await using Scene scene = await Scene.StartAsync(wide: 20);
+        scene.FocusRow("r0");
+        Element cell = scene.Cell("r0", 0);
+        Element row = scene.RowElement("r0");
+        scene.Scroll.ScrollTo(new System.Numerics.Vector2(1_500, 0));
+        _ = scene.App.PumpAndSettle();
+        bool kept = scene.App.Tree.Nodes.IsAlive(cell.Node);
+
+        scene.Current.Set(new DataGridCellKey<string, int>("r0", 112));
+        _ = scene.App.PumpAndSettle();
+
+        Assert.True(kept);
+        Assert.False(scene.App.Tree.Nodes.IsAlive(cell.Node));
+        Element active = scene.App.AccessibilityOf(row).ActiveDescendant;
+        Assert.Equal(15, scene.App.AccessibilityTree().Find(active.Node)?.ColumnIndex);
+    }
+
     // Where the scene's grid is.
     public enum Host
     {
