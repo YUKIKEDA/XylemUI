@@ -12,7 +12,8 @@
 //   startup-check [runs]       in one run, the desktop image with the marker against the frame statistics (the outside check)
 //   frames [frames] [--warp]   CPU stages, GPU time, present latency, intervals, missed frames of the scene
 //                              (--gray draws its text in grayscale instead of the window's ClearType, row T2; --shapes draws each
-//                              rectangle rounded, with a gradient, a border, and a shadow, row R4a; --curves draws each as a
+//                              rectangle rounded, with a gradient, a border, and a shadow, row R4a, and with --cross-fade
+//                              a gradient halfway to one of another kind, row AN2; --curves draws each as a
 //                              dashed line, an ellipse, and an arc, and 1,000 glyphs with a gradient, row R4b; --groups puts
 //                              them in 100 groups of opacity 0.8, 50 of them layers or as many as --layers N, row R4c;
 //                              --scopes cards|rect|rounded|rotated|nested|nested-heavy|zoom|zoom-still puts them in clips
@@ -144,6 +145,9 @@
 //   calendar [--a11y-tree]     a calendar of one day over the todo sample, without a look and in the Fluent one: the frames of an arrow
 //                              inside the month, of an arrow over its end, and of Page Down and Page Up, in stages, with their
 //                              bytes; with --a11y-tree, with the accessibility tree alone (row B12, CalendarCost.cs)
+//   schedule [--appointments N] [--a11y-tree]  a week of N appointments (500), without a look and in the Fluent one: the frames that
+//                              make it, show the week after or before, and scroll the hours, in stages, with their bytes; with
+//                              --a11y-tree, with the accessibility tree alone (row SC2, ScheduleCost.cs)
 //   datetimefield              a segmented date and time field over the todo sample: the frames of its arrows, a digit, and Enter,
 //                              in stages, with their bytes (row B12, DateTimeFieldCost.cs)
 //   rollingpicker [--a11y-tree]  a date picker and a time picker over the todo sample, without a look and in the Fluent one: the frames that open and close their
@@ -339,6 +343,7 @@
 //   startup-draw [runs]        the start with no window: launch to the first frame drawn in a texture on the hardware, and the
 //                              first frame with a clip after it (StartupDraw.cs)
 //   startup-draw-child         the child of startup-draw
+//   paint-gpu [frames]         no window: the GPU time of large fills that do not move, on the hardware (PaintGpu.cs)
 //   startup-child [--idle]     the child of startup and idle
 //   app [--static] [--period ms]  the scene as an app, animated (at most one frame per period) or drawn once, for `external`;
 //                              the space key switches its marker's color (for `input-latency`); --tree draws it from a UI tree with
@@ -426,6 +431,7 @@ int RunFrames(bool wmSize)
             warp: args.Contains("--warp"),
             gray: args.Contains("--gray"),
             shapes: args.Contains("--shapes"),
+            crossFade: args.Contains("--cross-fade"),
             curves: args.Contains("--curves"),
             groups: args.Contains("--groups"),
             layers: Option("--layers", 50),
@@ -473,6 +479,7 @@ return SceneErrors.Finish(
         "startup-child" => Startup.Child(idle: args.Contains("--idle"), gray: args.Contains("--gray"), scopes: Scopes()),
         "startup-draw" => StartupDraw.Launch(Number(1, 10)),
         "startup-draw-child" => StartupDraw.Child(),
+        "paint-gpu" => PaintGpu.Run(Number(1, 300)),
         "idle" => Startup.Idle(Number(1, 3), gray: args.Contains("--gray")),
         "startup-check" => Startup.Check(Number(1, 5)),
         "frames" when Option("--windows", 0) is int windows and > 0 => StaThread.Run(() =>
@@ -530,6 +537,7 @@ return SceneErrors.Finish(
         : args.Length > 2 && args[1] == "--opens" ? DatePickerCost.Profile(Number(2, 2_000))
         : DatePickerCost.Run(),
         "calendar" => CalendarCost.Run(a11yTree: args.Contains("--a11y-tree")),
+        "schedule" => ScheduleCost.Run(Option("--appointments", 500), a11yTree: args.Contains("--a11y-tree")),
         "datetimefield" => DateTimeFieldCost.Run(),
         "rollingpicker" => RollingPickerCost.Run(a11yTree: args.Contains("--a11y-tree")),
         "button-make" => ButtonMakeCost.Run(),
