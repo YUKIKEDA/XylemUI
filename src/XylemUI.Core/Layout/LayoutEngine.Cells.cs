@@ -4,7 +4,8 @@ internal static partial class LayoutEngine
 {
     // A row of a table whose columns are virtualized (design §13.1, "列の仮想化", the layout `LayoutAlgorithm.Cells`): its size as a
     // block's, with an automatic width of all the columns and an automatic height of its tallest cell; the k-th cell in column
-    // host.Start + k, at the column's start and as wide as the column, as tall as the content box. The widths are the table's, so a
+    // host.ColumnAt(k), at the column's start and as wide as the column, as tall as the content box. A cell kept outside the columns'
+    // range is neither measured nor laid out, as a list's kept row is not (design §3.4, "2 軸の仮想化の残り"). The widths are the table's, so a
     // cell's content does not widen its column; after the cells are placed, each is measured with its content's width for the column
     // that fits its content (VirtualColumns.MeasuredWidth), as the cells of Avalonia's TreeDataGrid report their measure to the
     // columns (Models/TreeDataGrid/ColumnList.cs lines 23 to 28 at 914572f).
@@ -30,11 +31,12 @@ internal static partial class LayoutEngine
         if (float.IsNaN(height))
         {
             float tallest = 0;
-            int column = host.Start;
-            for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling, column++)
+            int k = 0;
+            for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling, k++)
             {
                 ref readonly LayoutStyle s = ref tree.Nodes.GetRef(child).Layout.Style;
-                if (s.Hidden || column >= columns.CountValue)
+                int column = host.ColumnAt(k);
+                if (s.Hidden || column >= columns.CountValue || host.IsKeptAt(k))
                 {
                     continue;
                 }
@@ -57,17 +59,19 @@ internal static partial class LayoutEngine
         float innerWidth = width - inset.Width;
         float innerHeight = height - inset.Height;
 
-        // The k-th cell's measure is noted at k, as the k-th cell is the column Start + k. A hidden cell measures 0, as a hidden
-        // element's desired size is (the owner's decision of Issue #1095); a cell past the last column notes not a number.
+        // The k-th cell's measure is noted at k, as the k-th cell is the column ColumnAt(k). A hidden cell measures 0, as a hidden
+        // element's desired size is (the owner's decision of Issue #1095); a cell past the last column, or kept outside the range,
+        // notes not a number.
         int cell = 0;
-        int at = host.Start;
-        for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling, at++)
+        for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
         {
             ref readonly LayoutStyle s = ref tree.Nodes.GetRef(child).Layout.Style;
-            if (s.Hidden || at >= columns.CountValue)
+            int at = host.ColumnAt(cell);
+            if (s.Hidden || at >= columns.CountValue || host.IsKeptAt(cell))
             {
                 HideSubtree(tree, child);
-                host.Measured(cell++, s.Hidden && at < columns.CountValue ? 0 : float.NaN);
+                host.Measured(cell, s.Hidden && at < columns.CountValue && !host.IsKeptAt(cell) ? 0 : float.NaN);
+                cell++;
                 continue;
             }
 

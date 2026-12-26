@@ -168,17 +168,18 @@ public sealed class TrayIconAppTests
 
     /// <summary>
     /// An icon and an owned window follow the quit mode: the last top-level window's close ends the app with
-    /// <see cref="QuitMode.LastWindowClosed"/>, and takes the icon away; with <see cref="QuitMode.Explicit"/> the app and its icon stay.
+    /// <see cref="QuitMode.LastWindowClosed"/>, and the icon goes with it; with <see cref="QuitMode.Explicit"/> the app and its icon stay.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A headless app of the quit mode, whose window owns an open window, with an icon.
     ///
     /// Steps:
-    /// - Close the window by its handle.
+    /// - Close the window by its handle. Dispose the app, as Run does when its loop has ended.
     ///
     /// Expected:
-    /// - No window is open. With LastWindowClosed the app ended with 0; with Explicit it runs, and has the icon.
+    /// - After the close no window is open. With LastWindowClosed the app ended with 0; with Explicit it runs, and has the icon.
+    /// - After the disposal the icon is gone.
     /// </remarks>
     /// <param name="mode">The quit mode.</param>
     /// <returns>A task that completes when the test ends.</returns>
@@ -200,7 +201,14 @@ public sealed class TrayIconAppTests
 
         Assert.Empty(app.Windows);
         Assert.Equal(mode == QuitMode.Explicit ? null : 0, app.ExitCode);
-        Assert.Equal(mode == QuitMode.Explicit, icon.IsAdded);
+        if (mode == QuitMode.Explicit)
+        {
+            Assert.True(icon.IsAdded);
+        }
+
+        await app.DisposeAsync();
+
+        Assert.False(icon.IsAdded);
     }
 
     /// <summary>

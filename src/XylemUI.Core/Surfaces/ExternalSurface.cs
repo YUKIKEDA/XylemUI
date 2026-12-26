@@ -21,8 +21,12 @@ namespace XylemUI;
 /// up to three pictures for each surface: about 95 MiB for one that fills a 4K display.
 /// </para>
 /// <para>
-/// To follow the window's frames, draw in a <see cref="FrameCallback"/>, once for each picture that is shown. An app that draws
-/// without a pause does best with three textures: with one, it waits for the copy before it can draw again.
+/// Draw in a <see cref="FrameCallback"/>, once for each picture that is shown, or on a clock of the app no faster than the display: a
+/// picture drawn in a callback is shown one frame later. An app that draws without a pause fills the GPU's queue. Its pictures then
+/// come about three frames after their drawing began (about 50 ms at 60 Hz, for pictures that take the GPU 6 ms), some are never
+/// shown, and the window's own drawing waits for its turn on the GPU. Such an app does best with three textures: with one, it waits
+/// for the copy before it can draw again. It keeps the queue short when it draws the next picture only once
+/// <see cref="CompletedUpdate"/> is at most one behind the number <see cref="Update"/> returned last.
 /// </para>
 /// </remarks>
 public sealed class ExternalSurface : IDisposable
