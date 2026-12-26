@@ -84,4 +84,12 @@ internal sealed class ImageEntry(ImageKey key)
     /// Gets or sets the last element that waits for the decode.
     /// </summary>
     public ImageBlock? LastWaiting { get; set; }
+
+    /// <summary>
+    /// Gets or sets the first element that shows the image; the elements are linked both ways through
+    /// <see cref="ImageBlock.NextShowing"/> and <see cref="ImageBlock.PreviousShowing"/>, so that an element leaves the list in
+    /// constant time. After a loss of the GPU device, these are the elements that show the loading part while the image is decoded
+    /// again (design §5.0.2, "画像").
+    /// </summary>
+    public ImageBlock? FirstShowing { get; set; }
 }

@@ -82,7 +82,7 @@
 //   glyph-refused [requests]   a request refused at the atlas's page limit, against a cached one
 //   glyph-resolve [runs]       ResolveGlyphs for a frame of 1 to 431 new glyphs, and of emoji, on 1, 2, and 4 threads (row T5)
 //   glyph-resolve-child N T [--emoji] [--from F]  one sample of it: N new glyphs on T threads, to the workers from F on
-//   hit-region                 writing a hit region, and testing a point against 1,000 that miss it, plain and in a clip (row R4e)
+//   hit-region                 writing a hit region, and testing a point against 1,000 that miss it, rounded, square, and in a clip (rows R4e, HT1)
 //   input                      delivering a pointer move through routes of depth 1 and 50, and one that changes the hover (row V1c)
 //   group-draw                 the draw stage of 1,000 leaves 1 and 10 below a state group's mark, plain, with a group look, and
 //                              with the mark hovered, with no window (row P02d5)
@@ -186,6 +186,8 @@
 //                              keys that move the selection, and the frames that open and close it (row B8, PaletteCost.cs)
 //   tab-overview               no window: a tab overview of 20 and 50 tabs at 100, 150, and 200 % on the hardware's device: the frames that
 //                              draw the pictures, their stages and GPU time, the frames after them, and the memory (row B5, TabOverviewCost.cs)
+//   device-recovery <jpeg>     the recovery from a lost device, offscreen on WARP and the hardware: its parts, its frames, the
+//                              memory after 31 recoveries, and the shaders' bytecode (row R1, DeviceRecoveryCost.cs)
 //   tile-clip [--first-unclipped]  no window: 100 dark Fluent tiles with pictures on the hardware's device, with and without the
 //                              rounded clip of their corners, alternating every 60 frames: the build stage, the draw, the GPU time,
 //                              the bytes, and the layers (row B4's 13a, TileClipCost.cs)
@@ -461,6 +463,7 @@ return SceneErrors.Finish(
         ),
         "frames" => RunFrames(wmSize: false),
         "wm-size" => RunFrames(wmSize: true),
+        "device-recovery" => DeviceRecoveryCost.Run(args[1]),
         "image-upload" => ImageUpload.Run(Number(1, 20)),
         "image-decode" => ImageCost.Decode(args[1], Number(2, 20)),
         "image-tree" => ImageCost.Tree(Number(1, 600)),
