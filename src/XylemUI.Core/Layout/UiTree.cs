@@ -28,6 +28,9 @@ internal sealed partial class UiTree
     private MeasureCache[] _measures = new MeasureCache[256];
     private OverflowMemo[] _overflows = new OverflowMemo[256];
 
+    // The line of the app that made each node, by its slot; null when no lines are kept, as without the developer tools.
+    private ChangePlace?[]? _madeAt;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="UiTree"/> class.
     /// </summary>
@@ -49,6 +52,10 @@ internal sealed partial class UiTree
         Animations = new AnimationClock(this);
         Popups = new OverlayPopupHost(this);
         CachedImages = new WindowImageCache(Images, this);
+        if (CreationPlaces.IsActive)
+        {
+            _madeAt = [];
+        }
     }
 
     /// <summary>
@@ -72,6 +79,16 @@ internal sealed partial class UiTree
     /// <see cref="Images"/>.
     /// </summary>
     internal WindowImageCache CachedImages { get; }
+
+    /// <summary>
+    /// Gets the elements that show an app's pictures (design §5.0.5).
+    /// </summary>
+    internal List<ExternalSurfaceBlock> Surfaces { get; } = [];
+
+    /// <summary>
+    /// Gets a value indicating whether the window is neither hidden nor minimized (<see cref="SetWindowVisible"/>).
+    /// </summary>
+    internal bool IsWindowVisible { get; private set; } = true;
 
     /// <summary>
     /// Gets or sets a value indicating whether animated images play; <see langword="true"/> unless a test's host turns it off, where
@@ -1212,7 +1229,7 @@ internal sealed partial class UiTree
     /// </summary>
     internal void PublishLayoutValues()
     {
-        if (_scrollStates.Count == 0 && _layoutSizeStates.Count == 0 && _columns.Count == 0 && !TrimmedToPublish)
+        if (_scrollStates.Count == 0 && _layoutSizeStates.Count == 0 && _columns.Count == 0 && Surfaces.Count == 0 && !TrimmedToPublish)
         {
             return;
         }
@@ -1249,6 +1266,11 @@ internal sealed partial class UiTree
                 }
             }
 
+            foreach (ExternalSurfaceBlock surface in Surfaces)
+            {
+                surface.Measure();
+            }
+
             if (TrimmedToPublish)
             {
                 PublishTrimmed();
@@ -1264,6 +1286,37 @@ internal sealed partial class UiTree
             {
                 columns.PublishRowsStart();
                 columns.PublishMeasured();
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
+    }
+
+    /// <summary>
+    /// Tells the surfaces the tree shows whether the window is neither hidden nor minimized (design §5.0.5, "窓が見えているか").
+    /// </summary>
+    /// <param name="visible">Whether it is.</param>
+    internal void SetWindowVisible(bool visible)
+    {
+        if (visible == IsWindowVisible)
+        {
+            return;
+        }
+
+        IsWindowVisible = visible;
+        if (Surfaces.Count == 0)
+        {
+            return;
+        }
+
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            foreach (ExternalSurfaceBlock view in Surfaces)
+            {
+                view.Surface.PublishShown();
             }
         }
         finally
@@ -1711,7 +1764,30 @@ internal sealed partial class UiTree
 
         // A slot used again would keep the freed node's edges as known (design §3.4.1).
         _overflows[handle.Index] = default;
+        if (_madeAt is not null && CreationPlaces.IsActive)
+        {
+            KeepPlace(handle);
+        }
+
         return handle;
+    }
+
+    /// <summary>
+    /// Returns the line of the app's code that made a node, for the developer tools (design §12.6).
+    /// </summary>
+    /// <param name="node">The node, which is alive.</param>
+    /// <returns>The line, or <see langword="null"/> when none is known: XylemUI made it by itself, the build has no lines, or the tools do not run.</returns>
+    internal ChangePlace? PlaceOf(NodeHandle node) => _madeAt is { } places && node.Index < places.Length ? places[node.Index] : null;
+
+    // By the slot alone: the node that takes a freed one writes its own place over the last.
+    private void KeepPlace(NodeHandle node)
+    {
+        if (node.Index >= _madeAt!.Length)
+        {
+            Array.Resize(ref _madeAt, Math.Max(_madeAt.Length * 2, node.Index + 1));
+        }
+
+        _madeAt[node.Index] = CreationPlaces.Now;
     }
 
     /// <summary>
@@ -3829,6 +3905,20 @@ internal sealed partial class UiTree
         }
 
         SetDepth(node, 0, attached: true);
+    }
+
+    /// <summary>
+    /// Has the next frame build the window's list again (<see cref="MarkRootsToBuild"/>), and tells the developer tools that all of
+    /// the window is drawn again (design §12.6, "描き直した理由"). A screenshot of the tools has it built without telling.
+    /// </summary>
+    internal void RebuildWindow()
+    {
+        if (ChangeLog.Current is { } log && DevToolsSupport.IsSupported && Nodes.IsAlive(WindowRoot))
+        {
+            log.Add(this, WindowRoot, ChangeLog.WindowChange);
+        }
+
+        MarkRootsToBuild();
     }
 
     /// <summary>

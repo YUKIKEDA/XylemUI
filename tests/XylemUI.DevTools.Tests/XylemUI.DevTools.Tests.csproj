@@ -2,12 +2,17 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>XylemUI.DevToolsTests</RootNamespace>
+    <!-- The allocation tests measure under JIT; tiered compilation adds one-off allocations (.cursor/rules/bench.mdc). -->
+    <TieredCompilation>false</TieredCompilation>
     <!-- The generated marshalling of LibraryImport, for the rights of the pipe on Windows. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The lines that made the parts, as a development build of an app has them, in a Release build of the tests too. -->
+    <XylemUICreationPlaces>true</XylemUICreationPlaces>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\XylemUI.DevTools\XylemUI.DevTools.csproj" />
     <ProjectReference Include="..\..\src\XylemUI.DevTools.Cli\XylemUI.DevTools.Cli.csproj" />
+    <ProjectReference Include="..\..\src\XylemUI.Primitives\XylemUI.Primitives.csproj" />
     <ProjectReference Include="..\..\src\XylemUI.Testing.XUnit\XylemUI.Testing.XUnit.csproj" />
   </ItemGroup>
   <ItemGroup>
@@ -22,6 +27,15 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
+  <!-- Where PublishTests finds an app's project. -->
+  <ItemGroup>
+    <AssemblyMetadata
+      Include="XylemUI.DevToolsTests.RepositoryRoot"
+      Value="$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '..', '..'))"
+    />
+  </ItemGroup>
+  <!-- What an app gets from the package. -->
+  <Import Project="..\..\src\XylemUI.Core\XylemUI.Core.targets" />
   <!-- PublishTests runs this program as an app's publish leaves it: built here, published below. -->
   <ItemGroup>
     <ProjectReference

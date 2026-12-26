@@ -1,7 +1,7 @@
 namespace XylemUI.DevToolsCli;
 
 /// <summary>
-/// A command that a running app answers (design §12.6): the one table that the command line, its help, and the MCP tools are made from.
+/// A command (design §12.6): the one table that the command line, its help, and the MCP tools are made from.
 /// </summary>
 /// <param name="Name">The name, in the terminal, in MCP, and in the request.</param>
 /// <param name="Usage">Its arguments, for the help.</param>
@@ -10,6 +10,16 @@ namespace XylemUI.DevToolsCli;
 /// <param name="Fields">The fields of its request.</param>
 internal sealed record AppCommand(string Name, string Usage, string Description, bool IsReadOnly, IReadOnlyList<CommandField> Fields)
 {
+    /// <summary>
+    /// The command that begins a recording of the reasons; for an agent, whose connection stays open until <see cref="StopInvalidations"/>.
+    /// </summary>
+    public const string StartInvalidations = "invalidations_start";
+
+    /// <summary>
+    /// The command that ends the recording and gives what it has.
+    /// </summary>
+    public const string StopInvalidations = "invalidations_stop";
+
     // The two fields come before the table, whose initializer reads them.
     private static readonly CommandField Window = new(
         "window",
@@ -21,7 +31,7 @@ internal sealed record AppCommand(string Name, string Usage, string Description,
     private static readonly CommandField Key = new("key", FieldKind.Text, FieldPlace.Argument, "The test ID or the text of the node.", true);
 
     /// <summary>
-    /// Gets the commands, in the order of the help.
+    /// Gets the commands that a running app answers, each of which is a tool of an agent.
     /// </summary>
     public static IReadOnlyList<AppCommand> All { get; } =
     [
@@ -95,12 +105,45 @@ internal sealed record AppCommand(string Name, string Usage, string Description,
                 Window,
             ]
         ),
+        new(
+            StartInvalidations,
+            string.Empty,
+            "Starts to record why the nodes of a window are drawn again. The recording goes on until invalidations_stop, for 5 minutes at most, and the app is slower. Starting again throws away what was recorded.",
+            true,
+            [Window]
+        ),
+        new(
+            StopInvalidations,
+            string.Empty,
+            "Ends the recording of invalidations_start and tells why nodes were drawn again: one entry for each line of the app's code that wrote a signal or a node, with how often it wrote, how many nodes and frames that led to, the kinds of change, and a few of the nodes; a change that no code of the app made has a source, such as animation or scroll. Only the last 4,096 changes are kept, and dropped counts the others.",
+            true,
+            []
+        ),
     ];
 
     /// <summary>
-    /// Returns the command of a name.
+    /// Gets the command that records for some seconds: what a terminal has in place of the two of an agent, as each of its commands ends
+    /// its connection.
+    /// </summary>
+    public static AppCommand Invalidations { get; } =
+        new(
+            "invalidations",
+            "--for <seconds>",
+            "Records for some seconds why the nodes of a window are drawn again, in which the app is slower, and lists the lines of the app's code that led to it, with the number of the nodes and a few of them.",
+            true,
+            [new CommandField("seconds", FieldKind.Count, FieldPlace.Special, "How many seconds to record, from 1 to 60.", true), Window]
+        );
+
+    /// <summary>
+    /// Gets the commands of a terminal, in the order of the help.
+    /// </summary>
+    public static IReadOnlyList<AppCommand> Terminal { get; } =
+    [.. All.Where(static command => command.Name is not (StartInvalidations or StopInvalidations)), Invalidations];
+
+    /// <summary>
+    /// Returns the command of a terminal that has a name.
     /// </summary>
     /// <param name="name">The name.</param>
     /// <returns>The command; <see langword="null"/> when there is none.</returns>
-    public static AppCommand? Find(string name) => All.FirstOrDefault(command => command.Name == name);
+    public static AppCommand? Find(string name) => Terminal.FirstOrDefault(command => command.Name == name);
 }

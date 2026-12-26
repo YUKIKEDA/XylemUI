@@ -149,15 +149,57 @@ public sealed class McpToolsTests
         }
     }
 
+    /// <summary>
+    /// A recording's connection stays open from its start to its stop, on one connection with the app; one that goes on when another
+    /// starts is stopped first; and a stop without a start, or after the app is gone, is an error.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app that answers with an empty result.
+    ///
+    /// Steps:
+    /// - Stop; start twice, call find, and stop; start, end the app, and stop.
+    ///
+    /// Expected:
+    /// - The error "failed"; the requests in the order start, stop, start, find, stop; the error "no_connection".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [Fact]
+    public async Task Recording_KeepsItsConnection()
+    {
+        string prefix = FakeApp.NewPrefix();
+        await using Agent agent = await Agent.StartAsync(prefix);
+        await using (var app = new FakeApp(prefix, 10, "Todo"))
+        {
+            Assert.Equal("failed", CodeOf(await agent.CallAsync("invalidations_stop")));
+            Assert.NotEqual(true, (await agent.CallAsync("invalidations_start", ("window", 2))).IsError);
+            Assert.NotEqual(true, (await agent.CallAsync("invalidations_start")).IsError);
+            Assert.NotEqual(true, (await agent.CallAsync("find", ("key", "a"))).IsError);
+            Assert.NotEqual(true, (await agent.CallAsync("invalidations_stop")).IsError);
+            Assert.Equal(
+                ["invalidations_start", "invalidations_stop", "invalidations_start", "find", "invalidations_stop"],
+                app.Requests.Select(request => request.GetProperty("command").GetString())
+            );
+            Assert.Equal(2, app.Requests[0].GetProperty("window").GetInt32());
+            Assert.NotEqual(true, (await agent.CallAsync("invalidations_start")).IsError);
+        }
+
+        Assert.Equal("no_connection", CodeOf(await agent.CallAsync("invalidations_stop")));
+
+        static string? CodeOf(CallToolResult result) => result.StructuredContent!.Value.GetProperty("error").GetProperty("code").GetString();
+    }
+
     // The server and its client, joined by two pipes of this process.
     private sealed class Agent : IAsyncDisposable
     {
         private readonly McpServer _server;
+        private readonly KeptConnection _recording;
         private readonly Task _serving;
 
-        private Agent(McpServer server, Task serving, McpClient client)
+        private Agent(McpServer server, KeptConnection recording, Task serving, McpClient client)
         {
             _server = server;
+            _recording = recording;
             _serving = serving;
             Client = client;
         }
@@ -169,7 +211,8 @@ public sealed class McpToolsTests
             CancellationToken stop = TestContext.Current.CancellationToken;
             var toServer = new AnonymousPipeServerStream(PipeDirection.Out);
             var toClient = new AnonymousPipeServerStream(PipeDirection.Out);
-            McpServerOptions options = McpTools.Options(FakeApp.Finder(prefix), null);
+            var recording = new KeptConnection();
+            McpServerOptions options = McpTools.Options(FakeApp.Finder(prefix), null, recording);
             var transport = new StreamServerTransport(new AnonymousPipeClientStream(PipeDirection.In, toServer.ClientSafePipeHandle), toClient);
             var server = McpServer.Create(transport, options);
             Task serving = server.RunAsync(stop);
@@ -177,7 +220,7 @@ public sealed class McpToolsTests
                 new StreamClientTransport(toServer, new AnonymousPipeClientStream(PipeDirection.In, toClient.ClientSafePipeHandle)),
                 cancellationToken: stop
             );
-            return new Agent(server, serving, client);
+            return new Agent(server, recording, serving, client);
         }
 
         public async Task<CallToolResult> CallAsync(string tool, params (string Name, object Value)[] arguments) =>
@@ -197,6 +240,7 @@ public sealed class McpToolsTests
             await Client.DisposeAsync();
             await _server.DisposeAsync();
             await _serving;
+            await _recording.DisposeAsync();
         }
     }
 }

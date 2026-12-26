@@ -107,5 +107,7 @@
     <InternalsVisibleTo Include="XylemUI.DevTools.Tests" />
     <!-- A published program with no window tells the tools that an app starts, as XylemApp does. -->
     <InternalsVisibleTo Include="XylemUI.Fixtures.DevToolsPublish" />
+    <!-- The app of the hot reload tests keeps the lines that make its parts, as the tools have it do, and prints its box's (row DT3). -->
+    <InternalsVisibleTo Include="XylemUI.HotReload.WatchedApp" />
   </ItemGroup>
 </Project>

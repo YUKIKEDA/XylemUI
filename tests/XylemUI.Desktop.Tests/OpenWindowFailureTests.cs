@@ -247,6 +247,8 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public void Activate() { }
 
+        public void Announce(string message, AnnouncePriority priority) { }
+
         public void RequestClose() { }
 
         public void Minimize() { }
@@ -274,7 +276,7 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
             Draws++;
         }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     // Keeps the frame asked for until the test runs it.
