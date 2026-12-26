@@ -25,10 +25,10 @@ public static partial class Primitive
     /// (<see cref="AccessibilityInfo.Live"/>). Give that setting to no element around the schedule: Narrator would read every
     /// appointment shown each time the days change.
     ///
-    /// The grid of the hours scrolls, so it has no height of its own: where neither the schedule nor its parent has a height, as in a
-    /// column that is as tall as its content, the grid is 0 tall and shows no hours. Set a height, or let the schedule grow
-    /// (<see cref="ElementExtensions.FlexGrow(Element, float)"/>) in a column with a height, such as one of the window's
-    /// (<see cref="ElementExtensions.HeightFraction(Element, float)"/> of 1).
+    /// Where neither the schedule nor its parent has a height, as in a column that is as tall as its content, the grid is as tall as
+    /// its 24 hours and does not scroll. For a schedule that fills the window, put it in a column with the window's height
+    /// (<see cref="ElementExtensions.HeightFraction(Element, float)"/> of 1) and let it grow
+    /// (<see cref="ElementExtensions.FlexGrow(Element, float)"/>).
     /// </remarks>
     /// <typeparam name="TKey">The type of an appointment's key.</typeparam>
     /// <param name="appointments">Returns the appointments of the days shown, the first and the last included; those outside are left
@@ -208,10 +208,12 @@ public static partial class Primitive
         {
             // The first call throws the app's mistake to the caller; a later one goes to ErrorReporting.
             _ = _layout.Get();
-            Element header = Header();
-            Element allDay = AllDayRow();
+            Element header = Header().FlexShrink(0);
+            Element allDay = AllDayRow().FlexShrink(0);
             Element body = Body();
-            Element root = Column(header, allDay, body);
+
+            // A column would else keep it as tall as its hours, past the height the column has.
+            Element root = Column(header, allDay, body).MinHeight(0);
             _root = root.Node;
             _ = Effect.Create(DescribeRoot);
             _ = Effect.Create(SyncStop);
@@ -398,7 +400,9 @@ public static partial class Primitive
             Tell(days, SchedulePart.Days);
             var scroll = new ScrollState();
             scroll.ScrollTo(new Vector2(0, MinuteOf(_options.InitialTime) * _options.HourHeight / 60));
-            Element body = ScrollView(Row(axis, days), scroll).FlexGrow(1).FlexShrink(1).FlexBasis(0);
+
+            // As tall as the hours where no height is given, as a list; in a height, what the rows above leave of it.
+            Element body = ScrollView(Row(axis, days), scroll).FlexGrow(1).FlexShrink(1);
             Tell(body, SchedulePart.Body);
             return body;
         }
