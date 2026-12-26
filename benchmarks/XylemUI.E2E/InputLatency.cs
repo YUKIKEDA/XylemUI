@@ -240,6 +240,7 @@ internal static unsafe class InputLatency
             int seconds = 5 + (int)Math.Ceiling(presses * 1.5);
             monitor = External.StartPresentMon(presentMon, csv, seconds, process.Id, session);
             long traceStart = Stopwatch.GetTimestamp();
+
             // An idle app may present nothing after the click that activated it, and the wait then returns no marker color. Before
             // 2026-12-26 that color was taken as shown, so the first key expected the color already on the screen and was counted at
             // the next present of any window on the output. Each scene starts with the marker not pressed (the size check sees it).
@@ -264,6 +265,7 @@ internal static unsafe class InputLatency
                 uint expected = shown == Marker ? PressedMarker : Marker;
                 long sent = Stopwatch.GetTimestamp();
                 Press(key);
+
                 // Only an image presented after the key shows its change: an earlier one with the expected color means the color
                 // taken as shown was wrong, and the key is counted as lost.
                 uint seen = WaitForMarker(duplication, context, pixel, point, expected, expected, out long presentQpc);
