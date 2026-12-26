@@ -1118,7 +1118,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
     ///
     /// Expected:
     /// - The log is "wrap ja dark core's surface", "root ja dark core's surface", "wrapped". The wrapper's box is the root node's
-    ///   child and the tree's key root, and the root's box is the wrapper's box's child.
+    ///   child, and the root's box is the wrapper's box's child and the tree's key root (design §7.2, "配る経路", Issue #1953).
     /// </remarks>
     [Fact]
     public void Mount_RunsTheWrapperInsideTheRootValues_AroundTheRoot() =>
@@ -1152,7 +1152,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             string[] expected = ["wrap ja dark core's surface", "root ja dark core's surface", "wrapped"];
             Assert.Equal(expected, log);
             Assert.Equal(core.RootNode, outerParent);
-            Assert.Equal(outer.Node, keyRoot);
+            Assert.Equal(inner.Node, keyRoot);
             Assert.Equal(outer.Node, innerParent);
 
             string Seen() =>
@@ -1940,7 +1940,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
     // The app tier's settings, whose values the test sets and whose notices the test tells, marked as the test says: a host tells a
     // change only, which Change* do.
     // A value whose error is set throws it when read, as a setter of the tree that throws would.
-    private sealed class FakeSettings : IPlatformSettings
+    internal sealed class FakeSettings : IPlatformSettings
     {
         private TextEditingSettings _textEditing = TextEditingSettings.Default;
         private IReadOnlyList<string> _uiLanguages = [];
@@ -1994,9 +1994,15 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         }
     }
 
+    // A window's dialogs that close at once without a choice.
+    private sealed class NoFileDialogs : IFileDialogHost
+    {
+        public Task<string[]?> ShowAsync(FileDialogRequest request, CancellationToken close) => Task.FromResult<string[]?>(null);
+    }
+
     // A window tier whose target and scheduler count, whose values the test sets, and that records the operations it is asked for
     // and its disposal.
-    private sealed class FakeWindow(List<string>? disposals = null) : IPlatformWindow
+    internal sealed class FakeWindow(List<string>? disposals = null) : IPlatformWindow
     {
         public List<string> Disposals { get; } = disposals ?? [];
 
@@ -2029,6 +2035,9 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         public ITextInputPlatform? TextInput { get; init; }
 
         IRenderTarget IPlatformWindow.Target => Target;
+
+        // The core makes the window's dialog queue in Connect; no test here opens a dialog.
+        public IFileDialogHost FileDialogs { get; } = new NoFileDialogs();
 
         public IFrameScheduler FrameScheduler => Scheduler;
 

@@ -430,6 +430,52 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A focus-in tells the return of the window from an entry of the node: only the window becoming active with the focus on the node
+    /// that had it when the window stopped being active is a return (Issue #1889).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two focusable boxes, a and b, whose focus-in handlers log the box and IsWindowReturn, in the capture phase at the root and in
+    ///   the bubble phase at the box; the window is not active yet and a has the focus.
+    ///
+    /// Steps:
+    /// - Make the window active. Not active, then active. Focus b. Not active; focus a; active. Not active; focus b, then a; active.
+    ///
+    /// Expected:
+    /// - An entry of a; a return to a; an entry of b; an entry of a; a return to a; each logged alike in both phases.
+    /// </remarks>
+    [Fact]
+    public void FocusIn_OnActivation_IsAWindowReturnOnlyForTheNodeTheWindowLeft() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle a = scene.Focusable(scene.Root, 0, 0, 50, 50);
+            NodeHandle b = scene.Focusable(scene.Root, 60, 0, 50, 50);
+            var log = new List<string>();
+            scene.Tree.AddFocusHandler(scene.Root, FocusEventKind.FocusIn, EventPhase.Capture, Log);
+            scene.Tree.AddFocusHandler(a, FocusEventKind.FocusIn, EventPhase.Bubble, Log);
+            scene.Tree.AddFocusHandler(b, FocusEventKind.FocusIn, EventPhase.Bubble, Log);
+            scene.Frames.Resize(new Size(200, 100), 1);
+
+            Assert.True(scene.Tree.Focus.Focus(a));
+            scene.Input.SetActive(true);
+            scene.Input.SetActive(false);
+            scene.Input.SetActive(true);
+            Assert.True(scene.Tree.Focus.Focus(b));
+            scene.Input.SetActive(false);
+            Assert.True(scene.Tree.Focus.Focus(a));
+            scene.Input.SetActive(true);
+            scene.Input.SetActive(false);
+            Assert.True(scene.Tree.Focus.Focus(b));
+            Assert.True(scene.Tree.Focus.Focus(a));
+            scene.Input.SetActive(true);
+
+            Assert.Equal(["a entry", "a entry", "a return", "a return", "b entry", "b entry", "a entry", "a entry", "a return", "a return"], log);
+
+            void Log(in FocusEvent e) => log.Add($"{(e.TargetNode == a ? "a" : "b")} {(e.IsWindowReturn ? "return" : "entry")}");
+        });
+
+    /// <summary>
     /// A move of the focus sends the old node a focus-out and then the new one a focus-in, each routed from its node in the capture and
     /// the bubble phase, after the states and the signals changed.
     /// </summary>

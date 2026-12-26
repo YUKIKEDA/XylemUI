@@ -17,7 +17,7 @@ public sealed class CalendarTests
 
     /// <summary>
     /// The month view shows six weeks from the locale's first weekday, the days of the months around as disabled cells that take no
-    /// focus; assistive technology reads a grid named by the month, a polite live region, its heads and cells right under it with no
+    /// focus; assistive technology reads a grid named by the month, its heads and cells right under it with no
     /// row between, the weekdays' wide names as heads, and each day's number before its whole date, with today's name after it.
     /// </summary>
     /// <remarks>
@@ -25,11 +25,11 @@ public sealed class CalendarTests
     /// - A calendar of one day, none chosen, in January 2000 ("en": the weeks start on Sunday).
     ///
     /// Steps:
-    /// - Read the grid's role, name, live setting, and number of children; the heads' roles and names; the cells of 1999-12-26,
+    /// - Read the grid's role, name, and number of children; the heads' roles and names; the cells of 1999-12-26,
     ///   2000-01-01, and 2000-02-05.
     ///
     /// Expected:
-    /// - A grid "January 2000", polite, of 49 children (the 7 heads and the 42 cells, design §13.1, "Calendar", a11y); 7 column
+    /// - A grid "January 2000" of 49 children (the 7 heads and the 42 cells, design §13.1, "Calendar", a11y); 7 column
     ///   heads, "Sunday" first; 42 cells from 1999-12-26 to 2000-02-05; the
     ///   first and the last disabled and not focusable; 2000-01-01 named "1, Saturday, January 1, 2000, Today", enabled and
     ///   focusable.
@@ -48,7 +48,7 @@ public sealed class CalendarTests
         AccessibilityNodeInfo today = scene.App.AccessibilityOf(scene.Day(Today));
         AccessibilityNodeInfo last = scene.App.AccessibilityOf(scene.Day(new DateOnly(2000, 2, 5)));
 
-        Assert.Equal((SemanticsRole.Grid, "January 2000", SemanticsLive.Polite, 49), (grid.Role, grid.Name, grid.Live, grid.ChildCount));
+        Assert.Equal((SemanticsRole.Grid, "January 2000", 49), (grid.Role, grid.Name, grid.ChildCount));
         Assert.Equal(7, heads.Count);
         Assert.Equal("Sunday", scene.App.AccessibilityOf(heads[0]).Name);
         Assert.Equal(42, cells.Count);
@@ -266,7 +266,7 @@ public sealed class CalendarTests
     }
 
     /// <summary>
-    /// A change of the period shown is read out once, by the grid's new name: the cells and the heads it renames are not live
+    /// A change of the period shown is read out once, by the title's new text: the cells and the heads it renames are not live
     /// regions, so the screen reader then reads only the day the focus moves to (Issue #1449; WinUI's CalendarView raises no event
     /// for its items' names).
     /// </summary>
@@ -280,11 +280,11 @@ public sealed class CalendarTests
     ///   name. Press Control and Up (the year view) and Page Down, and list them again after Page Down.
     ///
     /// Expected:
-    /// - Only "February 2000", the grid; the focus on "15, Tuesday, February 15, 2000"; then only "2001", the period grid.
+    /// - Only "February 2000", the title; the focus on "15, Tuesday, February 15, 2000"; then only "2001", the title.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task PageChange_ReadsOutTheGridsNameAlone()
+    public async Task PageChange_ReadsOutTheTitleAlone()
     {
         Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
         await using Scene scene = await Scene.StartAsync(() => Calendar(value, new CalendarOptions { ShowWeekNumbers = true }));
@@ -355,8 +355,8 @@ public sealed class CalendarTests
     }
 
     /// <summary>
-    /// A change of the window's language, which renames every cell and head of the grid, is read out once too, by the grid's new
-    /// name.
+    /// A change of the window's language, which renames every cell and head of the grid, is read out once too, by the title's new
+    /// text.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -367,11 +367,11 @@ public sealed class CalendarTests
     ///   head's name.
     ///
     /// Expected:
-    /// - Only "2000年1月", the grid; the head renamed to "日曜日" all the same.
+    /// - Only "2000年1月", the title; the head renamed to "日曜日" all the same.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task LanguageChange_ReadsOutTheGridsNameAlone()
+    public async Task LanguageChange_ReadsOutTheTitleAlone()
     {
         Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
         await using Scene scene = await Scene.StartAsync(() => Calendar(value, new CalendarOptions { ShowWeekNumbers = true }), also: CldrLocales.Ja);
@@ -382,36 +382,107 @@ public sealed class CalendarTests
         Assert.Equal("日曜日", scene.App.AccessibilityOf(scene.App.FindByRole(SemanticsRole.ColumnHeader)[1]).Name);
     }
 
-    // Runs a change and returns the names of the live nodes whose name the frames after it changed, or that they added with a name.
+    /// <summary>
+    /// A calendar's live regions are the texts that show the period, with no node below them, in every view and with months side by
+    /// side: Narrator reads every node under a live one, so that a live grid was read with its 42 days (Issue #1933). A change of the
+    /// view and of the period reads each text that shows a new period once.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A calendar of one day with week numbers, the 15th of the last month shown focused: January 2000 alone, and January and
+    ///   February 2000 side by side.
+    ///
+    /// Steps:
+    /// - Read the live nodes, those with a setting of their own or one from the nodes above, with their role and number of children;
+    ///   press Page Down (the next month), Control and Up (the year view), Page Down (the next year), Control and Up (the decade
+    ///   view), Page Down, and Control and Down twice (the month view again), and read after each the live nodes and what the frames
+    ///   read out.
+    ///
+    /// Expected:
+    /// - Each live node is a text of no children. One month: February 2000, 2000, 2001, 2000 – 2009, 2010 – 2019, 2011, and
+    ///   February 2011 read out, one each time. Two months: February 2000 and March 2000 at first, March 2011 and April
+    ///   2011 at last, one after the other, and the rest as with one month.
+    /// </remarks>
+    /// <param name="months">The number of months side by side.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task LiveNodes_AreTheTextsOfThePeriod_WithNothingBelow(int months)
+    {
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
+        var options = new CalendarOptions { ShowWeekNumbers = true, MonthCount = months };
+        await using Scene scene = await Scene.StartAsync(() => Calendar(value, options));
+        _ = scene.App.Focus(scene.Day(new DateOnly(2000, months, 15)));
+        _ = scene.App.PumpAndSettle();
+        List<(SemanticsRole, int)> live = [.. LiveNodes(scene).Select(static n => (n.Role, n.Children.Count))];
+        var read = new List<string>();
+        foreach (
+            (Key key, KeyModifiers modifiers) in new[]
+            {
+                (Key.PageDown, KeyModifiers.None),
+                (Key.Up, KeyModifiers.Control),
+                (Key.PageDown, KeyModifiers.None),
+                (Key.Up, KeyModifiers.Control),
+                (Key.PageDown, KeyModifiers.None),
+                (Key.Down, KeyModifiers.Control),
+                (Key.Down, KeyModifiers.Control),
+            }
+        )
+        {
+            read.Add(string.Join(" + ", Announced(scene, () => _ = scene.App.Keyboard.Press(key, modifiers))));
+            live.AddRange(LiveNodes(scene).Select(static n => (n.Role, n.Children.Count)));
+        }
+
+        Assert.All(live, static n => Assert.Equal((SemanticsRole.Text, 0), n));
+        Assert.Equal(
+            [
+                months == 1 ? "February 2000" : "February 2000 + March 2000",
+                "2000",
+                "2001",
+                "2000 – 2009",
+                "2010 – 2019",
+                "2011",
+                months == 1 ? "February 2011" : "March 2011 + April 2011",
+            ],
+            read.Select(static r => r.Replace('\u2009', ' '))
+        );
+    }
+
+    // The nodes of the accessibility tree that are live: by their own setting, or by the one AccessKit takes from the nodes above
+    // (accesskit_consumer's Node.live).
+    private static List<AccessibilityNode> LiveNodes(Scene scene)
+    {
+        var live = new List<AccessibilityNode>();
+        Add(scene.App.AccessibilityTree().Root!, SemanticsLive.Off);
+        return live;
+
+        void Add(AccessibilityNode node, SemanticsLive above)
+        {
+            SemanticsLive setting = node.Live == SemanticsLive.Inherit ? above : node.Live;
+            if (setting != SemanticsLive.Off)
+            {
+                live.Add(node);
+            }
+
+            foreach (AccessibilityNode child in node.Children)
+            {
+                Add(child, setting);
+            }
+        }
+    }
+
+    // Runs a change and returns the names of the live nodes that the frames after it added, or whose name or setting they changed:
+    // each is a live region change AccessKit raises (accesskit_windows 0.35.1, adapter.rs lines 256 to 263 and 313 to 324).
     private static List<string?> Announced(Scene scene, Action change)
     {
-        SemanticsRole[] roles = [SemanticsRole.Grid, SemanticsRole.Row, SemanticsRole.ColumnHeader, SemanticsRole.RowHeader, SemanticsRole.GridCell];
-        Dictionary<NodeHandle, string?> before = [];
-        foreach (SemanticsRole role in roles)
-        {
-            foreach (Element node in scene.App.FindByRole(role))
-            {
-                before[node.Node] = scene.App.AccessibilityOf(node).Name;
-            }
-        }
-
+        Dictionary<AccessibilityNodeId, string?> before = LiveNodes(scene).ToDictionary(static n => n.Id, static n => n.Name);
         change();
         _ = scene.App.PumpAndSettle();
-        List<string?> announced = [];
-        foreach (SemanticsRole role in roles)
-        {
-            foreach (Element node in scene.App.FindByRole(role))
-            {
-                AccessibilityNodeInfo info = scene.App.AccessibilityOf(node);
-                bool renamed = !before.TryGetValue(node.Node, out string? old) || old != info.Name;
-                if (renamed && info.Name is not null && info.Live != SemanticsLive.Off)
-                {
-                    announced.Add(info.Name);
-                }
-            }
-        }
-
-        return announced;
+        return
+        [
+            .. LiveNodes(scene).Where(n => n.HasName && !(before.TryGetValue(n.Id, out string? old) && old == n.Name)).Select(static n => n.Name),
+        ];
     }
 
     /// <summary>

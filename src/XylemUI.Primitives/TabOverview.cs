@@ -194,7 +194,7 @@ public static partial class Primitive
             _tree = host.Tree!;
             _host = host.Node;
             _tree.SetStyle(_host, _tree.Nodes.GetRef(_host).Layout.Style with { FlexGrow = 1, MinWidth = Length.Px(0), MinHeight = Length.Px(0) });
-            Element root = Column(host, Elements.Show(isOpen, Open));
+            Element root = Column(host, Elements.Show(isOpen, Open)).MinHeight(0);
 
             // After the effect of Show: the cards are made before the focus goes to one, and gone before it comes back.
             _ = Effect.Create(() =>
@@ -977,6 +977,21 @@ public static partial class Primitive
                 _ = Draw(frames, picture);
                 _liveTime = tree.Time.GetElapsedTime(start);
             }
+        }
+
+        /// <inheritdoc/>
+        public void PicturesLost()
+        {
+            // Each card shows as before its first picture, with no image to draw, and is drawn again as at the opening, in the
+            // frames' budget (design §5.0.2, "木の絵").
+            foreach (TabPicture picture in _pictures.Values)
+            {
+                Release(picture);
+                picture.Stale = true;
+                picture.Has.Set(false);
+            }
+
+            tree.NoteWork();
         }
 
         /// <summary>

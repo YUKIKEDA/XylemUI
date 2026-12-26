@@ -36,9 +36,9 @@ internal interface IRenderTarget
     /// <summary>
     /// Gets what copies the apps' pictures for this renderer's adapter (design §5.0.5), one that is there already or a new one. Only
     /// an <see cref="ExternalSurface"/> asks for it, with its gate held, and the one that asked counts itself in at once. A target
-    /// that draws nothing has the host that copies nothing.
+    /// that draws nothing has the host that copies nothing, and one whose device is lost has none (<see langword="null"/>).
     /// </summary>
-    SurfaceHost SurfaceHost => NoSurfaceHost.Instance;
+    SurfaceHost? SurfaceHost => NoSurfaceHost.Instance;
 
     /// <summary>
     /// Copies what <see cref="Draw"/> drew last into memory and waits for it: called after it and before <see cref="Present"/>, for
@@ -52,6 +52,26 @@ internal interface IRenderTarget
         width = 0;
         height = 0;
         return null;
+    }
+
+    /// <summary>
+    /// Starts or stops measuring the GPU's time of each <see cref="Draw"/>, for the developer tools (design §12.6). A target that
+    /// draws nothing measures nothing.
+    /// </summary>
+    /// <param name="measure">Whether to measure.</param>
+    void MeasureGpu(bool measure) { }
+
+    /// <summary>
+    /// Returns the GPU's time of the oldest draw measured that the GPU has finished; the next call returns the next one's.
+    /// </summary>
+    /// <param name="draw">Which draw since <see cref="MeasureGpu"/> it was, from 0.</param>
+    /// <param name="milliseconds">The time.</param>
+    /// <returns>Whether one was ready.</returns>
+    bool TryReadGpu(out int draw, out double milliseconds)
+    {
+        draw = 0;
+        milliseconds = 0;
+        return false;
     }
 
     /// <summary>

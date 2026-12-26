@@ -87,8 +87,6 @@
   <ItemGroup>
     <PackageReference Include="TerraFX.Interop.Windows" />
     <PackageReference Include="xunit.v3" />
-    <!-- build.ps1 dumps the process and names the tests running when the run hangs (row Q5). -->
-    <PackageReference Include="Microsoft.Testing.Extensions.HangDump" />
   </ItemGroup>
   <!-- The tests that read the Fluent parts through UIA draw icons, and keep the glyphs they use as an app does (design §12.5). -->
   <Import Project="..\..\src\XylemUI.Theme.Fluent\XylemUI.Theme.Fluent.targets" />

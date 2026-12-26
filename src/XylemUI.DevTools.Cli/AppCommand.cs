@@ -77,6 +77,24 @@ internal sealed record AppCommand(string Name, string Usage, string Description,
             [new CommandField("text", FieldKind.Text, FieldPlace.Argument, "The text.", true), Window]
         ),
         new("screenshot", "[--out <file>]", "Takes a picture of a window, as a PNG, also of one that is hidden or minimized.", true, [Window]),
+        new(
+            "frames",
+            "[--last <number>] | --details --for <seconds> [--top <number>]",
+            "Tells where the time of a window's last 600 frames went, in milliseconds: the median, the 95th percentile, and the maximum of each stage and of the app's code between frames, the five slowest frames, and the longest runs of the app's code outside frames. A frame is slow when it and the longest run before it took more than one refresh of the screen. The time that the OS and other components took on the UI thread is not in it. With details, measures the layout and the drawing of each node, and the GPU, for some seconds, in which the app is slower.",
+            true,
+            [
+                new CommandField(
+                    "last",
+                    FieldKind.Count,
+                    FieldPlace.Option,
+                    "Lists this many of the last frames, the newest last, instead of the slowest."
+                ),
+                new CommandField("details", FieldKind.Flag, FieldPlace.Option, "Measures each node; wants seconds."),
+                new CommandField("seconds", FieldKind.Count, FieldPlace.Special, "How many seconds to measure the nodes, from 1 to 60."),
+                new CommandField("top", FieldKind.Count, FieldPlace.Option, "How many nodes to list, the longest first; 20 when not given."),
+                Window,
+            ]
+        ),
     ];
 
     /// <summary>

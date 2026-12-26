@@ -18,6 +18,9 @@ internal sealed class FocusManager
     // A handler that keeps moving the focus from the focus events is not followed past a few moves (as the window's rehit).
     private const int PendingMoves = 4;
 
+    // The most frames one focus passes through to its field (UiTree.SetFocusTarget): a part's frame in another part's frame.
+    private const int MaxFocusTargets = 4;
+
     // The scopes of the open popups, the first pushed first, over the window's scope.
     private readonly List<FocusScope> _scopes = [];
 
@@ -81,6 +84,9 @@ internal sealed class FocusManager
     /// the keys before.
     /// </summary>
     internal Action? KeyCaptureChanged { get; set; }
+
+    // The node that had the focus when the window last stopped being active; none when no node had it, or before the first time.
+    private NodeHandle _leftWithWindow;
 
     // The client of the text input attached to the tree's platform: the focused node's (design §4.7).
     private ITextInputClient? _attached;
@@ -153,8 +159,9 @@ internal sealed class FocusManager
             top = at;
         }
 
-        // A child taken out of its parent keeps its depth: it, and what is in it, is in no window until it is put back.
-        if (Tree.Nodes.GetRef(top).Depth > 0)
+        // A child taken out of its parent keeps its depth: it, and what is in it, is in no window until it is put back. Nor is a
+        // movable content whose new place is in no window yet.
+        if (Tree.Nodes.GetRef(top) is { Depth: > 0 } or { IsAttached: false })
         {
             return false;
         }
@@ -414,12 +421,17 @@ internal sealed class FocusManager
     /// focus when it is active again. A move asked for while the focus events are sent waits for them to end.
     /// </summary>
     /// <param name="node">The node.</param>
-    /// <returns>Whether the node can take the focus; nothing changes when it cannot.</returns>
+    /// <returns>Whether the node, or the node it passes the focus to, can take the focus; nothing changes when neither can.</returns>
     public bool Focus(NodeHandle node)
     {
-        if (!CanFocus(node))
+        // A part's frame passes the focus to its field (design §7.1, "`Element.Focus()` と `IsFocused()`"), through a frame inside a
+        // frame too; the node a target names is checked as any other, so a disabled field or one outside the modal scope takes none.
+        for (int hops = 0; !CanFocus(node); hops++)
         {
-            return false;
+            if (hops == MaxFocusTargets || !Tree.TryGetFocusTarget(node, out node))
+            {
+                return false;
+            }
         }
 
         Request(node);
@@ -494,7 +506,8 @@ internal sealed class FocusManager
 
     /// <summary>
     /// Asks the next frame to scroll a node into view, whether it has the focus or not, as <see cref="RevealPending"/> scrolls the
-    /// focused node: assistive technology's ScrollIntoView (design §4.4.1, "States and actions").
+    /// focused node: assistive technology's ScrollIntoView (design §4.4.1, "States and actions"). A list whose position is a value
+    /// (<see cref="IVirtualHost.PositionIsValue"/>) does not scroll for a row.
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="center">Whether a node larger than a viewport shows its center there by the least move, and not its start: the
@@ -550,6 +563,16 @@ internal sealed class FocusManager
             Overflow x = layout.Style.OverflowX;
             Overflow y = layout.Style.OverflowY;
             Vector2 origin = new(layout.Rect.X, layout.Rect.Y);
+
+            // A row of a rolling column: scrolling the column would choose another value, so the column stays and is itself brought
+            // into view by the containers around it. A screen reader that walks the rows past the ends asked for each of them, and the
+            // year went from 2000 to 1990 (Issue #1934). The developer tools press the row next, which chooses it (center).
+            if (!center && Tree.VirtualHostOf(parent) is { PositionIsValue: true })
+            {
+                start = origin;
+                size = new Vector2(layout.Rect.Width, layout.Rect.Height);
+                continue;
+            }
 
             // A pinned child does not move with its container's content: the container is not scrolled for it (design §13.1).
             if ((x >= Overflow.Hidden || y >= Overflow.Hidden) && !Tree.Nodes.GetRef(below).Layout.Style.Pinned)
@@ -880,6 +903,8 @@ internal sealed class FocusManager
     /// Sets whether the window is active (design §7, "The window's activation"): when it stops being active, the focused node gets a
     /// focus-out and loses its focus states but is kept; when it is active again, the node kept takes them back with a focus-in. A
     /// node kept that is removed, hidden, or made not focusable meanwhile empties the focus then (<see cref="Lose"/>), with no event.
+    /// The focus-in says whether the focus comes back to the node it left (<see cref="FocusEvent.IsWindowReturn"/>): one that another
+    /// node took while the window was not active enters that node now.
     /// </summary>
     /// <param name="active">Whether the window is active.</param>
     public void SetActive(bool active)
@@ -897,6 +922,7 @@ internal sealed class FocusManager
             NodeHandle focused = Focused;
             if (!active)
             {
+                _leftWithWindow = focused;
                 EndKeyCapture(KeyCaptureEnd.FocusLost);
                 if (Tree.Nodes.IsAlive(focused))
                 {
@@ -908,7 +934,7 @@ internal sealed class FocusManager
             {
                 // A node that stops being able to take the focus loses it at once (Lose), active or not, so the node kept can.
                 SetStates(focused, on: true, keepWithin: default);
-                Send(FocusEventKind.FocusIn, focused);
+                Send(FocusEventKind.FocusIn, focused, windowReturn: focused == _leftWithWindow);
             }
 
             // A node focused by a handler as the window stops being active is kept, as one focused while it is not active is.
@@ -1055,6 +1081,12 @@ internal sealed class FocusManager
     {
         NodeHandle focused = Focused;
         if (!Tree.Nodes.IsAlive(focused) || !IsSelfOrDescendant(focused, node))
+        {
+            return;
+        }
+
+        // A movable content under the node may be placed elsewhere in this frame, and keeps its focus then: the frame's end tells.
+        if (subtree && Tree.WaitsForPlace(focused, node))
         {
             return;
         }
@@ -1374,7 +1406,7 @@ internal sealed class FocusManager
 
     // Routes a focus event from a node: the capture phase from the root down, then the bubble phase back up, until a handler stops
     // it. Moves of the focus asked for meanwhile wait (design §7, "Focus events", as the window's rehit, PR #327's review).
-    private void Send(FocusEventKind kind, NodeHandle target)
+    private void Send(FocusEventKind kind, NodeHandle target, bool windowReturn = false)
     {
         int start = _routeCount;
         bool stopped = _stopped;
@@ -1396,12 +1428,12 @@ internal sealed class FocusManager
             int end = _routeCount;
             for (int i = end - 1; i >= start && !_stopped; i--)
             {
-                Invoke(kind, EventPhase.Capture, target, _route[i]);
+                Invoke(kind, EventPhase.Capture, target, _route[i], windowReturn);
             }
 
             for (int i = start; i < end && !_stopped; i++)
             {
-                Invoke(kind, EventPhase.Bubble, target, _route[i]);
+                Invoke(kind, EventPhase.Bubble, target, _route[i], windowReturn);
             }
         }
         finally
@@ -1414,7 +1446,7 @@ internal sealed class FocusManager
 
     // Calls the focus handlers of one node for the kind and phase, in the scope each was added in; an exception goes to
     // ErrorReporting, and the next handler is called (as the pointer's).
-    private void Invoke(FocusEventKind kind, EventPhase phase, NodeHandle target, NodeHandle node)
+    private void Invoke(FocusEventKind kind, EventPhase phase, NodeHandle target, NodeHandle node, bool windowReturn)
     {
         // A disabled node's handlers and its descendants' are not called (design §7, "Disabled").
         if (!Tree.Nodes.IsAlive(node))
@@ -1441,7 +1473,7 @@ internal sealed class FocusManager
                 continue;
             }
 
-            var e = new FocusEvent(this, kind, target, node);
+            var e = new FocusEvent(this, kind, target, node, windowReturn);
             try
             {
                 entry.Handler(in e);

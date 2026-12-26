@@ -32,6 +32,7 @@ internal sealed unsafe class SurfaceRelay : SurfaceHost
     private const uint GpuPatience = 1000;
 
     private static readonly SendOrPostCallback ShowCopies = static state => ((SurfaceRelay)state!).RequestFrames();
+    private static readonly SendOrPostCallback TellOfLoss = static state => ((SurfaceRelay)state!).TellOwner();
 
     // The one that runs now. Under the gate.
     private static SurfaceRelay? _current;
@@ -47,6 +48,9 @@ internal sealed unsafe class SurfaceRelay : SurfaceHost
 
     // The surfaces with a new copy, for RequestFrames: one list for every call, so that a picture allocates nothing on the UI thread.
     private readonly List<ExternalSurface> _ready = [];
+
+    // What the loss of the device is told to; null for a renderer with resources nobody recovers.
+    private readonly D3D11SharedDevice? _owner;
 
     // The adapter, which the thread makes its device on and then releases.
     private IDXGIAdapter* _adapter;
@@ -64,8 +68,12 @@ internal sealed unsafe class SurfaceRelay : SurfaceHost
     // The device could not be made, or was lost: every import is lost, and every update dropped, until the surfaces move on.
     private bool _dead;
 
-    private SurfaceRelay(IDXGIAdapter* adapter, long luid)
+    // An import found the device lost, which the thread has not noticed.
+    private bool _found;
+
+    private SurfaceRelay(IDXGIAdapter* adapter, long luid, D3D11SharedDevice? owner)
     {
+        _owner = owner;
         _adapter = adapter;
         AdapterLuid = luid;
         new Thread(Run) { IsBackground = true, Name = "XylemUI external surfaces" }.Start();
@@ -81,9 +89,10 @@ internal sealed unsafe class SurfaceRelay : SurfaceHost
     /// Returns the relay for the adapter of a renderer's device, with the gate held: the one that runs, or a new one.
     /// </summary>
     /// <param name="device">The renderer's device.</param>
+    /// <param name="owner">What is told when the relay's own device is lost, on the UI thread.</param>
     /// <returns>The relay.</returns>
     /// <exception cref="InvalidOperationException">The device did not tell its adapter.</exception>
-    public static SurfaceRelay For(ID3D11Device* device)
+    public static SurfaceRelay For(ID3D11Device* device, D3D11SharedDevice? owner)
     {
         IDXGIDevice* dxgi;
         HResults.ThrowIfFailed(device->QueryInterface(__uuidof<IDXGIDevice>(), (void**)&dxgi), "QueryInterface(IDXGIDevice)");
@@ -106,7 +115,7 @@ internal sealed unsafe class SurfaceRelay : SurfaceHost
             HResults.ThrowIfFailed(result, "IDXGIAdapter::GetDesc");
         }
 
-        return _current = new SurfaceRelay(adapter, luid);
+        return _current = new SurfaceRelay(adapter, luid, owner);
     }
 
     /// <inheritdoc/>
@@ -128,6 +137,9 @@ internal sealed unsafe class SurfaceRelay : SurfaceHost
         {
             if (HResults.IsDeviceLost(result) || _device->GetDeviceRemovedReason() < 0)
             {
+                // An app that gives no picture before its import succeeds would never make the thread look at the device.
+                Volatile.Write(ref _found, true);
+                _ = _wake.Set();
                 return null;
             }
 
@@ -299,6 +311,12 @@ internal sealed unsafe class SurfaceRelay : SurfaceHost
             {
                 try
                 {
+                    if (Volatile.Read(ref _found))
+                    {
+                        throw new GpuDeviceLostException("An import found the device of the external surfaces lost.");
+                    }
+
+                    DeviceLossFaults.ThrowIfCopiesAsked();
                     waits = CopyAll();
                 }
                 catch (Exception exception) when (exception is GpuDeviceLostException or InvalidOperationException or OutOfMemoryException)
@@ -614,6 +632,29 @@ internal sealed unsafe class SurfaceRelay : SurfaceHost
     {
         Trace.TraceError($"The pictures of external surfaces are no longer copied: {exception}");
         Volatile.Write(ref _dead, true);
+        lock (ExternalSurface.Gate)
+        {
+            // Without a surface no one waits for the relay, and the next surface gets a new one.
+            if (Surfaces.Count > 0)
+            {
+                Surfaces[0].Post(TellOfLoss, this);
+            }
+        }
+    }
+
+    // On the UI thread. The surfaces may have left meanwhile, with the renderers' device.
+    private void TellOwner()
+    {
+        bool closed;
+        lock (ExternalSurface.Gate)
+        {
+            closed = _closed;
+        }
+
+        if (!closed)
+        {
+            _owner?.SurfacesLost();
+        }
     }
 
     // Drops every update of a relay whose device is gone; a surface goes on with the renderer made after the loss.
