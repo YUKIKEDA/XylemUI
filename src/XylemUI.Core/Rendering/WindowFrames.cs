@@ -947,13 +947,13 @@ internal sealed partial class WindowFrames
     {
         _targetLost = false;
         _frameWanted = false;
-        _tree.CachedImages.TargetRecreated();
+        _window.CachedImages.TargetRecreated();
         foreach (ISubtreePictures pictures in _tree.Pictures)
         {
             pictures.PicturesLost();
         }
 
-        _tree.MarkRootsToBuild();
+        _window.MarkRootsToBuild();
         RequestFrame();
     }
 

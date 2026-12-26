@@ -1,0 +1,204 @@
+using static XylemUI.Tests.LayoutTestTree;
+
+namespace XylemUI.Tests;
+
+// Several windows whose nodes are in one tree (design §2.7, "窓をまたぐ移動", Issue #1897): each node knows its window, and a change
+// of it goes to that window's queues, focus, and next frame alone.
+[Collection(UiThreadGroup.Name)]
+public sealed class UiWindowTests(UiThreadFixture ui)
+{
+    /// <summary>
+    /// A node put under a window's root, with its whole subtree, is that window's, and what it needs waits for that window alone.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A tree with two windows, each with a root 400 x 300 that holds a box of 200 x 100 with a leaf of 10 x 10. The second window's box
+    ///   got its leaf before it was put under the root. Both are laid out, and their paint updates taken.
+    ///
+    /// Steps:
+    /// - Change the second leaf's size, then its color. Lay out the first window, then the second.
+    ///
+    /// Expected:
+    /// - The nodes are of their roots' windows.
+    /// - The second window alone asked for a frame, at each change, and holds one layout root, the box, and one paint update, the leaf.
+    /// - The first window's pass leaves the request; the second's takes it.
+    /// </remarks>
+    [Fact]
+    public void Change_GoesToTheWindowOfTheNode() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            UiWindow first = tree.MainWindow;
+            var second = new UiWindow(tree);
+            NodeHandle firstRoot = tree.CreateNode(new LayoutStyle());
+            NodeHandle firstLeaf = Leaf(tree, Box(tree, firstRoot, Fixed(200, 100)), 10, 10);
+            NodeHandle box = tree.CreateNode(Fixed(200, 100));
+            NodeHandle leaf = Leaf(tree, box, 10, 10);
+            NodeHandle secondRoot = tree.CreateNode(new LayoutStyle());
+            LayOut(first, firstRoot);
+            LayOut(second, secondRoot);
+            tree.AppendChild(secondRoot, box);
+            LayoutEngine.RunLayoutPass(second);
+            Clean(first);
+            Clean(second);
+            int firstFrames = 0;
+            int secondFrames = 0;
+            first.FrameNeeded = () => firstFrames++;
+            second.FrameNeeded = () => secondFrames++;
+
+            Assert.Same(first, tree.WindowOf(firstLeaf));
+            Assert.Same(second, tree.WindowOf(secondRoot));
+            Assert.Same(second, tree.WindowOf(box));
+            Assert.Same(second, tree.WindowOf(leaf));
+
+            Invalidation.Invalidate(tree, leaf, ChangeKind.Size);
+            Clean(second, layout: false);
+            Invalidation.Invalidate(tree, leaf, ChangeKind.Color);
+
+            Assert.Equal(box, Assert.Single(second.LayoutRoots).Node);
+            Assert.Equal([leaf], second.PaintUpdates);
+            Assert.Empty(first.LayoutRoots);
+            Assert.Empty(first.PaintUpdates);
+            Assert.Equal((0, 2), (firstFrames, secondFrames));
+
+            LayoutEngine.RunLayoutPass(first);
+            Assert.Single(second.LayoutRoots);
+            LayoutEngine.RunLayoutPass(second);
+            Assert.Empty(second.LayoutRoots);
+            Assert.True(IsLayoutClean(tree, box));
+        });
+
+    /// <summary>
+    /// A subtree put under another window's root takes the work that waits for it along: a layout request, a kept content, and a paint
+    /// update; the window it left no longer lays it out.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A tree with two windows. The first one's root holds a box of 200 x 100 with a leaf whose content is 40 x 10; the second's holds
+    ///   nothing. Both are laid out, and their paint updates taken.
+    ///
+    /// Steps:
+    /// - Make the leaf's content 60 x 10 and invalidate it as a text change; take the box out of the first root and append it to the
+    ///   second. Lay out the first window, then the second.
+    ///
+    /// Expected:
+    /// - Before the passes, the first window keeps no snapshot, and the second has the leaf's snapshot, its request, and its paint update.
+    /// - The first window's pass runs the first root alone. After the second's, the leaf is 60 wide, both are clean, and the second keeps
+    ///   no snapshot.
+    /// </remarks>
+    [Fact]
+    public void MovedSubtree_TakesItsWorkToTheOtherWindow() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            UiWindow first = tree.MainWindow;
+            var second = new UiWindow(tree);
+            NodeHandle firstRoot = tree.CreateNode(new LayoutStyle());
+            NodeHandle box = Box(tree, firstRoot, Fixed(200, 100) with { Algorithm = LayoutAlgorithm.Flex.Row });
+            var content = new Size(40, 10);
+            NodeHandle leaf = tree.CreateNode(
+                new LayoutStyle(),
+                (_, _) => MeasureResult.Of(content.Width, content.Height),
+                _ => new IntrinsicWidths(content.Width, content.Width, DependsOnHeight: false)
+            );
+            tree.AppendChild(box, leaf);
+            NodeHandle secondRoot = tree.CreateNode(new LayoutStyle());
+            LayOut(first, firstRoot);
+            LayOut(second, secondRoot);
+            Clean(first);
+            Clean(second);
+
+            content = new Size(60, 10);
+            Invalidation.Invalidate(tree, leaf, ChangeKind.TextContent);
+            Assert.Single(first.ContentSnapshots);
+            tree.DetachAfter(firstRoot, default, box);
+            tree.AppendChild(secondRoot, box);
+
+            Assert.Empty(first.ContentSnapshots);
+            Assert.Equal(leaf, Assert.Single(second.ContentSnapshots).Node);
+            Assert.Contains(second.LayoutRoots, request => request.Node == leaf);
+            Assert.Contains(leaf, second.PaintUpdates);
+
+            var ran = new List<NodeHandle>();
+            tree.LayoutRunHook = ran.Add;
+            LayoutEngine.RunLayoutPass(first);
+            Assert.All(ran, node => Assert.Equal(firstRoot, node));
+            Assert.NotEmpty(second.LayoutRoots);
+
+            LayoutEngine.RunLayoutPass(second);
+            Assert.Equal(60, tree.GetRect(leaf).Width);
+            Assert.True(IsLayoutClean(tree, firstRoot));
+            Assert.True(IsLayoutClean(tree, secondRoot));
+            Assert.Empty(second.ContentSnapshots);
+        });
+
+    /// <summary>
+    /// A node hidden or removed takes the focus of its own window, and a removed node leaves no request in any window.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A tree with two windows, each with a root and a focusable box in it that has its window's focus. Both are laid out.
+    ///
+    /// Steps:
+    /// - Hide the second window's box. Focus it again after it is shown; change the size of both boxes; remove the second's.
+    ///
+    /// Expected:
+    /// - Each time, the second window's focus alone is gone.
+    /// - After the removal, no window's requests name the removed node, and both passes run.
+    /// </remarks>
+    [Fact]
+    public void Focus_IsTheWindowsOwn() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            UiWindow first = tree.MainWindow;
+            var second = new UiWindow(tree);
+            NodeHandle firstRoot = tree.CreateNode(new LayoutStyle());
+            NodeHandle secondRoot = tree.CreateNode(new LayoutStyle());
+            NodeHandle firstBox = Box(tree, firstRoot, Fixed(200, 100));
+            NodeHandle secondBox = Box(tree, secondRoot, Fixed(200, 100));
+            LayOut(first, firstRoot);
+            LayOut(second, secondRoot);
+            tree.SetFocusable(firstBox, true);
+            tree.SetFocusable(secondBox, true);
+            Assert.True(first.Focus.Focus(firstBox));
+            Assert.True(second.Focus.Focus(secondBox));
+
+            tree.SetVisibility(secondBox, Visibility.Hidden);
+            Assert.Equal((firstBox, default), (first.Focus.Focused, second.Focus.Focused));
+
+            tree.SetVisibility(secondBox, Visibility.Visible);
+            Assert.True(second.Focus.Focus(secondBox));
+            Invalidation.Invalidate(tree, firstBox, ChangeKind.Size);
+            Invalidation.Invalidate(tree, secondBox, ChangeKind.Size);
+            tree.Remove(secondBox);
+
+            Assert.Equal((firstBox, default), (first.Focus.Focused, second.Focus.Focused));
+            Assert.All(first.LayoutRoots.Concat(second.LayoutRoots), request => Assert.True(tree.Nodes.IsAlive(request.Node)));
+            LayoutEngine.RunLayoutPass(first);
+            LayoutEngine.RunLayoutPass(second);
+            Assert.Empty(first.LayoutRoots);
+            Assert.Empty(second.LayoutRoots);
+        });
+
+    private static void LayOut(UiWindow window, NodeHandle root)
+    {
+        Invalidation.NotifyWindowResized(window, root, new Size(400, 300));
+        LayoutEngine.RunLayoutPass(window);
+    }
+
+    // What a frame does with the paint updates, and with the frame asked for.
+    private static void Clean(UiWindow window, bool layout = true)
+    {
+        foreach (NodeHandle node in window.TakePaintUpdates())
+        {
+            window.Tree.Nodes.GetRef(node).Dirty.SelfDirty &= DirtyFlags.Layout;
+        }
+
+        window.ClearFrameRequest();
+        if (layout)
+        {
+            Assert.Empty(window.LayoutRoots);
+        }
+    }
+}
