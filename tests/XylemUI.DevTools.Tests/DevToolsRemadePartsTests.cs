@@ -255,11 +255,11 @@ public sealed class DevToolsRemadePartsTests : IDisposable
         var items = Signal.Create<IReadOnlyList<int>>([0, 1, 2]);
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
         {
-            Element above = isLater ? Box().Height(5) : default;
             Element a = Box().Padding(isLater ? 3 : 1).TestId("a");
             Element b = Box().Padding(1).TestId("b");
             Element list = List().VirtualFor(items, item => item, item => Box().Padding(1).Height(10).TestId("item" + item.Get()));
-            return isLater ? Column(above, a, b, list) : Column(a, b, list, Box().Padding(1).TestId("gone"));
+            Element[] parts = isLater ? [Box().Height(5), a, b, list] : [a, b, list, Box().Padding(1).TestId("gone")];
+            return Column(parts);
         });
         using var tools = new Tools(app);
         await using PipeClient client = await tools.ConnectAsync();

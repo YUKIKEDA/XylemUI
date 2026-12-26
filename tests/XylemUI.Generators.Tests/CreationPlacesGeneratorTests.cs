@@ -263,7 +263,7 @@ public sealed partial class CreationPlacesGeneratorTests
                 )),
         ];
 
-    [GeneratedRegex("Element (\\w+)_Kept[<(][^{]*\\{[^{}]*?Enter\\(\"([^\"]*)\", \"([^\"]*)\", ([0-9]+)\\)")]
+    [GeneratedRegex("Element (\\w+)_Kept[<(][^{]*\\{[^{}]*?Enter\\(\"([^\"]*)\", \"([^\"]*)\", ([0-9]+), \"\\1\"\\)")]
     private static partial Regex PlacePattern();
 
     private static Result Run(string source, CSharpParseOptions? options = null, MetadataReference[]? references = null)
