@@ -370,7 +370,7 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
 
 #### 画面
 
-行 DT4。オーナーが 2026-12-26 に [Issue #2029](https://github.com/YUKIKEDA/XylemUI/issues/2029) で 2 巡の 15 件を決めた。下で「提案（オーナーの確認待ち）」と書いた物は、まだ決まっていない。
+行 DT4。オーナーが 2026-12-26 に [Issue #2029](https://github.com/YUKIKEDA/XylemUI/issues/2029) で 2 巡の 15 件と、名前などの 5 件を決めた。
 
 **道具の窓**
 
@@ -381,7 +381,7 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
 - **開いた直後（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088321123)）:** アプリでフォーカスのあった部品を選ぶ。無ければ、F12 を押した窓を選ぶ
 - **色（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088320747)）:** OS の設定（明るい、暗い、ハイコントラスト）に合わせる。アプリが自分のテーマを変えても、道具の色は変わらない
 - **位置と大きさ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088320046)）:** 閉じた時に覚え、アプリを起動し直しても同じ所に出す。覚えた所が今の画面の外なら、見える所に出す。利用者ごとのフォルダーに、小さなファイルを 1 つ書く。書くのは、道具の窓を閉じた時（アプリが終わって閉じる時も含む）だけである。読めないファイルは無い物として扱い、書けなくても、道具もアプリも動き続ける（作り手の選択）
-- **文言（提案、オーナーの確認待ち）:** 英語だけにする。端末の道具の出力と同じ言葉で読めるからである。もう 1 つの案は、OS の言葉に合わせることである。日本語でも読めるが、文言の組を言葉ごとに持つ
+- **文言（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088434770)）:** 英語だけにする。端末の道具の出力と同じ言葉で読めるからである
 - 画面は、XylemUI の部品（Theme.Fluent）で作る。`XylemUI.DevTools` は `XylemUI.Theme.Fluent` を参照する（作り手の選択）。テーマの包みは、アプリが自分のアセンブリに書いた `[assembly: WindowTheme]` だけで選ばれる（§13.2「根で置くもの」）ので、参照を足してもアプリの窓の見た目は変わらない。道具の窓は、アプリの包みを使わず、いつも `FluentRoot.Wrap` で包む
 - **アプリの窓に数えない（作り手の選択）:** 道具の窓は、アプリの窓の一覧に入れない。`XylemApp.Windows` に出ず、`QuitMode` の「最後の窓」にも、アプリやセッションの終わりを聞く相手にも数えず、`XylemApp.OnAction` の受け手も働かない。根の Scope は、アプリの根の子にしない。アプリの根に置いた値が、道具に届かないようにするためである。ホットリロードの作り直しにも入れないので、アプリを作り直しても道具の画面は残る
 
@@ -439,20 +439,21 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
 
 エディターの探し方は、launch-editor（a9827c9b）が、設定、環境変数、動いているエディターの順に探す（`packages/launch-editor/guess.ts` 61〜115 行目）。
 
-**名前（提案、オーナーの確認待ち）**
+**名前**
 
-どれも、使う開発者から見える名前である。
+どれも、使う開発者から見える名前である。5 つのボタンの名前は、押すと何が起きるかを言う（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088445753)）。
 
-| 物 | 提案 | もう 1 つの案 |
-| --- | --- | --- |
-| エディターの設定 | 環境変数 `XYLEMUI_DEVTOOLS_EDITOR`。相手のアプリを選ぶ `XYLEMUI_DEVTOOLS_APP` とつづりがそろい、開発者ごとに決められる | `DevToolsOptions.Editor`。アプリのコードに書くので、同じアプリを作る人の全員に同じ物が効く |
-| 位置と大きさのファイル | `%LOCALAPPDATA%\XylemUI\DevTools\window.json`。すべてのアプリで 1 つなので、新しいアプリでも、いつもの所に開く | 同じフォルダーの `<アプリの名前>.json`。2 つのアプリを並べて調べる時に、別々の所に開くが、アプリごとに 1 度は動かす |
-| 公開の設定 | `DevToolsOptions` に足すのは、決まっている `OpenKey` だけ | 「画面で選ぶ」のキーを変える `PickKey` も足す。アプリが Ctrl+Shift+C を使っていても、道具を開いたまま試せる |
-| 中の部品も出すボタン | `Show library parts` | `Show all` |
-| 画面で選ぶボタン | `Select in app` | `Pick` |
-| 開いた物を閉じない切り替え | `Keep popups open` | `Freeze popups`（Avalonia の呼び方。`Views/MainView.xaml` 300 行目） |
-| アプリに重ねるグラフのボタン | `Graph over app` | `Show overlay` |
-| 描き直した理由の記録のボタン | `Record redraws`、動いている間は `Stop` | `Record`、`Stop` |
+| 物 | 名前 |
+| --- | --- |
+| エディターの設定（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088433835)） | 環境変数 `XYLEMUI_DEVTOOLS_EDITOR`。相手のアプリを選ぶ `XYLEMUI_DEVTOOLS_APP` とつづりがそろい、開発者ごとに決められる |
+| 位置と大きさを覚える単位（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088434153)） | すべてのアプリで 1 つ。新しいアプリでも、いつもの所に開く |
+| そのファイル（作り手の選択） | `%LOCALAPPDATA%\XylemUI\DevTools\window.json`。書いた PC の画面に合わせた値なので、PC の間で写されない LocalAppData に置く |
+| 公開の設定（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088434455)） | `DevToolsOptions` に足すのは `OpenKey` だけ。「画面で選ぶ」のキーは、アプリから変えられない |
+| 中の部品も出すボタン | `Show library parts` |
+| 画面で選ぶボタン | `Select in app` |
+| 開いた物を閉じない切り替え | `Keep popups open` |
+| アプリに重ねるグラフのボタン | `Graph over app` |
+| 描き直した理由の記録のボタン | `Record redraws`。動いている間は `Stop`（作り手の選択） |
 
 **実装の分け方**
 
