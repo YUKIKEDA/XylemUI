@@ -105,7 +105,7 @@ public static partial class Primitive
                 buttons = options.OneWay ? Column(toTarget) : Column(toTarget, toSource);
             }
 
-            Element transfer = Row(_source.Panel, buttons, _target.Panel);
+            Element transfer = Row(_source.Panel, buttons, _target.Panel).MinHeight(0);
             tree.SetNodeWatcher(transfer.Node, this);
             return transfer;
         }
