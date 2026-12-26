@@ -189,9 +189,17 @@ internal static partial class TextFieldCost
 
         public string? GetText() => Text;
 
+        public string? GetHtml() => null;
+
+        public ClipboardImage? GetImage() => null;
+
+        public bool HasImage() => false;
+
         public bool HasText() => !string.IsNullOrEmpty(Text);
 
-        public bool SetText(string text)
+        public bool SetText(string text) => SetText(text, null);
+
+        public bool SetText(string text, string? html)
         {
             Text = text;
             return true;
