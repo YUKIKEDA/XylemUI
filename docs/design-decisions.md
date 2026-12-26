@@ -3379,6 +3379,26 @@ Rejected（作り手の案。採った形は、設計書 §12.6 の作り手の�
   - ループの 1 周を測る: 大きさを変える間やドラッグの間は OS の輪が回り、1 周が終わらない。OS を待つ時間も入る
   - 道具の命令も アプリの仕事として残す: `tree` を呼ぶたびに、アプリが遅いように見える
 
+Decision（描き直した理由と、部品を作ったコードの行、行 DT3。2026-12-25 と 2026-12-26 にオーナーが推奨の案を選んで決定。記録は [Issue #1899](https://github.com/YUKIKEDA/XylemUI/issues/1899) のコメントで、設計書 §12.6 の各項からたどれる）:
+  理由は、書き換えたコードの 1 行を 1 件にまとめる。端末は今のフォルダーからの場所を書く。AI の道具は、始めと終わりを別に頼む。止め忘れた記録は 5 分で止まる。
+  窓全体の描き直しには、原因の名前（`fonts`、`device`）を出す。部品を作ったコードの行は、開発用のビルドの時に入れる。
+  記録は 4,096 件まで残す。名前は、欄の `madeAt`、変化の種類の `window`、プロパティの `XylemUICreationPlaces`、数の `writes`・`nodes`・`frames` にする。
+
+Rejected（オーナーが選ばなかった案）:
+  - 描き直した部品 1 つを 1 件にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8068485063)）: 1 行の書き換えで 200 個が変わると、同じ理由が 200 回並ぶ
+  - 端末でも、いつも完全なパスを書く（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8068485560)）: 行が長くなり、読みにくい
+  - AI の道具で、記録を秒数で頼む（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8068486374)）: 待つ間、AI は同じ呼び出しの中で操作を送れない
+  - 頼まれるまで記録を止めない（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8082268191)）: 止め忘れると、アプリが遅いままになる
+  - 窓全体の描き直しを、どれも `(window)` と出す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8084160989)）: フォントの変化か、GPU デバイスの作り直しかが分からない
+  - 部品を作ったコードの行を、動いている時にスタックから調べる（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8082085244)）: 10,002 個の部品を作る時間が 13〜43 ms から 369〜1,019 ms になった
+  - 記録を 65,536 件まで残す（[問い](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088094025)）
+  - 起きた順に、全部を 1 件ずつ返す（[問い](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088094750)）
+  - プロパティの名前を `XylemUITrackElementCreation` にする（[問い](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088094409)）
+  - 作った場所の欄を、Flutter 3.50.4 と同じ `creationLocation` にする（[問い](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088408545)）
+  - 端末の場所を `ファイル(行)` と書く（[問い](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088408949)）: `invalidations` の行と形が変わる
+  - 窓全体の描き直しの種類を `redraw` にする（[問い](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088409330)）: ほかの種類も描き直しなので、見分けにくい
+  - 数の欄を `writeCount`・`nodeCount`・`frameCount` にする（[問い](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088409684)）
+
 ## デザインシステム / Gallery
 
 Decision:
@@ -5771,3 +5791,18 @@ Rejected:
 
 導いた（オーナーに聞いていない）:
   詰めた空きと足した空きは字ではない。コピーした文字、読み上げの文字、IME の位置、キャレットの止まる所は変わらない。CSS Text 4 §8.4 がこの空きを字としないこと、XylemUI の文字はアプリの物で組版は見た目だけを変えること（設計書 §4.9）から導いた。
+
+---
+
+## 2 ms の判定の GPU の時間の読み方（行 R2）
+
+Decision（作り手の選択。設計書 §2.11 の「待たない場合」が、2 ms の判定を行 R2 で GPU の時間で決め直すと決めていた。判定の境い目は余裕の半分の 2 ms のまま、測る長さをコールバックの始まりから GPU の仕事の終わりまでにする）:
+  - コールバックの終わりに、その場で Present したフレームの完了のイベントを、待たずに読む。もう鳴っていれば、そのフレームの時間はコールバックの時間である。
+  - 鳴っていない時だけ、スレッドプールの待ち（`SetThreadpoolWait`）をイベントにかけ、鳴った時の `QueryPerformanceCounter` をフレームの番号と一緒に残す。遅く描き始めることが後に続かない時（切ってある、統計を読む口が無い、次のフレームが頼まれていない、静止の画面のキー、コールバックだけで 2 ms を超えた）は、かけない。
+Reason:
+  - 60 Hz で GPU の仕事が 10 ms のフレームは、次の合図の時にはもう終わっている。終わったかどうかだけを見ても、10 ms かかったことは分からない。D3D11 のフェンスには、終わった時刻を返す口が無い（D3D12 の `GetClockCalibration` に当たるものが無く、GPU のタイムスタンプを QPC に直せない）。
+  - 費用（手元の console、20,000 回）: イベントの状態を読むのは 1 回約 0.26 µs。スレッドプールの待ちは、鳴ってから呼ばれるまでが中央値 5.2 µs、p99 12.7 µs で、CPU は 1 回 9.4 µs（待たない形は 0.8 µs。差には、確かめるために待ったスレッドが起きる分も入る）。待ちをかけるのは、コールバックの終わりに GPU が終わっていないフレームだけである。#1901 で測ったフレームの CPU は 38 µs。
+Rejected:
+  - UI スレッドのメッセージループが、GPU のイベントも一緒に待つ。費用は上と同じくらいで、待ちをかけたフレームごとに UI スレッドが 1 回余分に起きる。`Win32FrameClocks` の 1 窓 1 ハンドルが 2 ハンドルになり、ループを広く直すことになる
+  - タイムスタンプのクエリ（`GpuFrameTimer`）を、いつも動かす。測れるのは GPU が動いた時間だけで、列で待った時間が入らない。値も 1〜3 フレーム遅れて届く
+  - フレーム統計で、前のフレームが狙ったリフレッシュに間に合ったかを見る。費用は掛からないが、取りこぼしが 1 回出てから効く。しかも揺れる。早く描き始めたフレームは早く終わり、間に合って見えるので、次はまた遅く描き始めて取りこぼす

@@ -621,7 +621,7 @@ public sealed class ExternalSurfaceTests(UiThreadFixture ui)
 
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     // A window's frames on a host with no GPU.

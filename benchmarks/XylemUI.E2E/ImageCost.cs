@@ -237,7 +237,7 @@ internal static class ImageCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     // Takes the uploads and the releases of each draw as a renderer does, so that the cache drops the pixels of an image drawn.
@@ -251,7 +251,11 @@ internal static class ImageCost
             images.TakeUploads();
         }
 
-        public void Present() => Presents++;
+        public PresentResult Present()
+        {
+            Presents++;
+            return PresentResult.Shown;
+        }
     }
 
     private sealed class NoScheduler : IFrameScheduler

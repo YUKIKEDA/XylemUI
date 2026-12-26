@@ -100,13 +100,18 @@ internal sealed partial class CommandLine
     }
 
     /// <summary>
-    /// Writes the fields of the command's request.
+    /// Writes the fields of the command's request. The seconds of a recording are this tool's, which starts and stops it.
     /// </summary>
     /// <param name="json">Where they go, inside the request.</param>
     public void WriteFields(Utf8JsonWriter json)
     {
         foreach ((CommandField field, string value) in _fields)
         {
+            if (Command == AppCommand.Invalidations && field.Name == "seconds")
+            {
+                continue;
+            }
+
             switch (field.Kind)
             {
                 case FieldKind.Count:
@@ -160,7 +165,7 @@ internal sealed partial class CommandLine
             Add("x", point[0]);
             Add("y", point[1]);
         }
-        else if (name == "for" && Name == "frames")
+        else if (name == "for" && Command?.Fields.Any(static field => field.Name == "seconds") == true)
         {
             Add("seconds", value());
         }
@@ -213,7 +218,7 @@ internal sealed partial class CommandLine
     {
         if (Command?.Fields.FirstOrDefault(field => field.IsRequired && !_fields.Exists(given => given.Field == field)) is { } missing)
         {
-            throw Wrong(Name, "The command " + Name + " wants its " + missing.Name);
+            throw Wrong(Name, "The command " + Name + " wants " + (missing.Name == "seconds" ? "--for" : "its " + missing.Name));
         }
 
         bool isTimed = _fields.Exists(static given => given.Field.Name == "seconds");
@@ -222,7 +227,7 @@ internal sealed partial class CommandLine
             throw Wrong(Name, "--details and --for go together");
         }
 
-        // The app refuses it too, but the wait for its answer would be longer than a wait can be.
+        // The app refuses it for frames too, but the wait for its answer would be longer than a wait can be.
         if (isTimed && Seconds is not (>= 1 and <= 60))
         {
             throw Wrong(Name, "--for is from 1 to 60");

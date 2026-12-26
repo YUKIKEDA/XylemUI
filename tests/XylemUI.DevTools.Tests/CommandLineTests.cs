@@ -39,6 +39,7 @@ public sealed class CommandLineTests
     [InlineData("frames", "{}")]
     [InlineData("frames|--last|30", """{"last":30}""")]
     [InlineData("frames|--details|--for|5|--top|3", """{"details":true,"seconds":5,"top":3}""")]
+    [InlineData("invalidations|--for|5|--window|2", """{"window":2}""")]
     public void Read_MakesTheRequestsFields(string line, string fields)
     {
         string[] arguments = line.Split('|');
@@ -118,6 +119,9 @@ public sealed class CommandLineTests
     [InlineData("frames|--details|--for|61", "--for is from 1 to 60")]
     [InlineData("frames|--details|--for|2147483647", "--for is from 1 to 60")]
     [InlineData("frames|--details|--for|2147483648", "\"2147483648\" is no whole number from 0")]
+    [InlineData("invalidations", "wants --for")]
+    [InlineData("invalidations|--for|61", "--for is from 1 to 60")]
+    [InlineData("invalidations_start", "no command \"invalidations_start\"")]
     [InlineData("apps|--app|1", "no option --app")]
     [InlineData("apps|x", "takes no \"x\"")]
     [InlineData("mcp|--json", "no option --json")]
