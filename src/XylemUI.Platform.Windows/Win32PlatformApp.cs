@@ -177,7 +177,9 @@ internal sealed class Win32PlatformApp : IPlatformApp
             wrapTarget: WrapTarget,
             titleBar: spec.TitleBar,
             backdrop: spec.Backdrop,
-            graphics: _graphics
+            graphics: _graphics,
+            position: spec.Position,
+            state: spec.State
         );
     }
 

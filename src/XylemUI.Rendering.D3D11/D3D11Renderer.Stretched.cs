@@ -6,8 +6,8 @@ namespace XylemUI.Rendering.D3D11;
 // The runs of stretched glyphs (StretchedGlyph, design §5.0.3; the shadows of text, roadmap row T14).
 public sealed unsafe partial class D3D11Renderer
 {
-    // The device's, shared by its renderers (D3D11DeviceResources).
-    private readonly StretchedShaders _stretched;
+    // The device's, shared by its renderers (D3D11DeviceResources); null while the device is lost.
+    private StretchedShaders? _stretched;
 
     // The vertex shader of a draw, with its input layout: outside states, in one, or a stretched glyph's outside states. Inside a
     // state, a stretched glyph's quad is a state's.
@@ -30,7 +30,7 @@ public sealed unsafe partial class D3D11Renderer
             kind switch
             {
                 VertexKind.Stated => Stated().Vertex,
-                VertexKind.Stretched => _stretched.Vertex(_device),
+                VertexKind.Stretched => _stretched!.Vertex(_device),
                 _ => _vertexShader,
             },
             null,

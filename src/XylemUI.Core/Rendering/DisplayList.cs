@@ -217,6 +217,7 @@ public sealed partial class DisplayList
         _state = -1;
         _clipRect = NoClip;
         _hitCount = 0;
+        _hitsAreNear = true;
         _clipLayer = -1;
     }
 

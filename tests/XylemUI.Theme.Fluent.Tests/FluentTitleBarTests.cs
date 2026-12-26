@@ -571,6 +571,9 @@ public sealed class FluentTitleBarTests
             {
                 Width = 300,
                 Height = 40,
+
+                // A maximized window takes the screen: the size of the other states.
+                Screen = new Rect(0, 0, 300, 40),
                 TitleBar = TitleBarKind.Custom,
                 Renderer = () => new WarpRenderer(),
             }

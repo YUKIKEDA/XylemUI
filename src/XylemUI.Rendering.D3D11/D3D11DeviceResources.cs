@@ -3,6 +3,7 @@ using TerraFX.Interop.Windows;
 using static TerraFX.Interop.DirectX.D3D_DRIVER_TYPE;
 using static TerraFX.Interop.DirectX.D3D_FEATURE_LEVEL;
 using static TerraFX.Interop.DirectX.DirectX;
+using static TerraFX.Interop.Windows.Windows;
 
 namespace XylemUI.Rendering.D3D11;
 
@@ -13,11 +14,13 @@ namespace XylemUI.Rendering.D3D11;
 /// </summary>
 /// <remarks>
 /// It belongs to the UI thread, which alone uses the immediate context. The owner disposes it after the last renderer that borrows
-/// it.
+/// it. It binds an event to the device that the driver sets when it removes the device (<c>RegisterDeviceRemovedEvent</c>, design
+/// §5.0.2, "見つけ方"): the loop waits for it, so that a window that draws nothing finds the loss too.
 /// </remarks>
 internal sealed unsafe class D3D11DeviceResources : IDisposable
 {
     private readonly ID3D11InputLayout* _inputLayout;
+    private readonly uint _lossCookie;
     private bool _disposed;
 
     private D3D11DeviceResources(ID3D11Device* device, ID3D11DeviceContext* context, bool isWarp)
@@ -46,6 +49,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             Trilinear = CreateTrilinearSampler(device);
             Blend = CreateBlendState(device);
             ClearTypeBlend = CreateClearTypeBlendState(device);
+            LossEvent = RegisterLossEvent(device, out _lossCookie);
         }
         catch
         {
@@ -119,6 +123,18 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     public ID3D11BlendState* ClearTypeBlend { get; }
 
     /// <summary>
+    /// Gets the auto-reset event the driver sets when it removes the device; <see cref="HANDLE.NULL"/> when the device takes none.
+    /// The resources close it.
+    /// </summary>
+    public HANDLE LossEvent { get; }
+
+    /// <summary>
+    /// Returns why the device was removed (<c>GetDeviceRemovedReason</c>): <c>S_OK</c> while it is not.
+    /// </summary>
+    /// <returns>The reason.</returns>
+    public int RemovedReason() => Device->GetDeviceRemovedReason();
+
+    /// <summary>
     /// Creates a hardware device and its objects.
     /// </summary>
     /// <param name="featureLevel10"><see langword="true"/> to ask for feature level 10.0 only, for the tests.</param>
@@ -153,6 +169,24 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     }
 
     /// <summary>
+    /// Creates a WARP device that tells itself apart as the hardware's (<see cref="IsWarp"/> is <see langword="false"/>): a test seam,
+    /// for the tests of the recovery on a hardware device on a machine whose hardware device may be WARP or absent.
+    /// </summary>
+    /// <param name="featureLevel10"><see langword="true"/> to ask for feature level 10.0 only.</param>
+    /// <returns>The device's resources.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or Direct3D could not create the device
+    /// or the shaders.</exception>
+    internal static D3D11DeviceResources CreateWarpAsHardware(bool featureLevel10)
+    {
+        UiThread.VerifyAccess();
+        HResults.ThrowIfFailed(
+            TryCreateDevice(D3D_DRIVER_TYPE_WARP, featureLevel10, out ID3D11Device* device, out ID3D11DeviceContext* context),
+            "D3D11CreateDevice (WARP as the hardware)"
+        );
+        return new D3D11DeviceResources(device, context, isWarp: false);
+    }
+
+    /// <summary>
     /// Releases the objects, the context, and the device. The threads that still compile the stated shaders are not waited for: they
     /// release what they make.
     /// </summary>
@@ -164,6 +198,18 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         }
 
         _disposed = true;
+        if (LossEvent != HANDLE.NULL)
+        {
+            ID3D11Device4* device4;
+            if (Device->QueryInterface(__uuidof<ID3D11Device4>(), (void**)&device4) >= 0)
+            {
+                device4->UnregisterDeviceRemoved(_lossCookie);
+                _ = device4->Release();
+            }
+
+            _ = CloseHandle(LossEvent);
+        }
+
         ComReference.Release((IUnknown*)ClearTypeBlend);
         ComReference.Release((IUnknown*)Blend);
         ComReference.Release((IUnknown*)Trilinear);
@@ -182,6 +228,41 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         ComReference.Release((IUnknown*)VertexShader);
         ComReference.Release((IUnknown*)Context);
         ComReference.Release((IUnknown*)Device);
+    }
+
+    // The event of the device's removal (ID3D11Device4, which every Windows 11 has, design §1). A device that takes none is found
+    // lost by the results of its calls alone.
+    private static HANDLE RegisterLossEvent(ID3D11Device* device, out uint cookie)
+    {
+        cookie = 0;
+        ID3D11Device4* device4;
+        if (device->QueryInterface(__uuidof<ID3D11Device4>(), (void**)&device4) < 0)
+        {
+            return HANDLE.NULL;
+        }
+
+        try
+        {
+            HANDLE lost = CreateEventW(null, BOOL.FALSE, BOOL.FALSE, null);
+            if (lost == HANDLE.NULL)
+            {
+                return HANDLE.NULL;
+            }
+
+            uint registered;
+            if (device4->RegisterDeviceRemovedEvent(lost, &registered) < 0)
+            {
+                _ = CloseHandle(lost);
+                return HANDLE.NULL;
+            }
+
+            cookie = registered;
+            return lost;
+        }
+        finally
+        {
+            _ = device4->Release();
+        }
     }
 
     private static HRESULT TryCreateDevice(D3D_DRIVER_TYPE driver, bool featureLevel10, out ID3D11Device* device, out ID3D11DeviceContext* context)

@@ -283,6 +283,67 @@ public sealed class TextShadowRenderTests(UiThreadFixture ui)
             }
         });
 
+    /// <summary>
+    /// After a lost device is made again (design §5.0.2, "デバイスの喪失からの復帰"), the shadows are drawn as before, outside a clip and
+    /// in one, with no shader compiled again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen renderer of the shared device on WARP, with a test clock, the test font, an atlas, and a frame of "n" at 24 px with
+    ///   a shadow of a blur radius of 4 and one of 16 in a clip.
+    ///
+    /// Steps:
+    /// - Draw and read the frame. Make the next checked call fail as on a lost device, and draw. Advance the clock by 350 ms; draw and read
+    ///   the frame.
+    ///
+    /// Expected:
+    /// - The renderer is lost, then not. The two frames are equal, and not all black; the number of compiles did not change.
+    /// </remarks>
+    [Fact]
+    public void Shadows_AfterALostDevice_AreDrawnAsBefore() =>
+        ui.Invoke(() =>
+        {
+            var time = new TestTime();
+            using var device = new D3D11SharedDevice(useWarp: true, time);
+            using D3D11Renderer renderer = device.CreateRenderer(0, Width, Height, composed: false);
+            using var font = new Font(FontBytes);
+            using var shaper = new TextShaper();
+            using var rasterizer = new DirectWriteGlyphRasterizer();
+            var atlas = new GlyphAtlas(rasterizer);
+            Color[] before = Read();
+            int compiles = ShaderCompiler.Compiles;
+
+            DeviceLossFaults.FailNextCall();
+            Draw();
+            Assert.True(renderer.IsLost);
+            time.Advance(TimeSpan.FromMilliseconds(350));
+
+            Assert.False(renderer.IsLost);
+            Assert.Equal(before, Read());
+            Assert.Contains(before, static pixel => pixel.R > 0);
+            Assert.Equal(compiles, ShaderCompiler.Compiles);
+
+            Color[] Read()
+            {
+                device.Resources!.Stated?.Wait();
+                Draw();
+                return renderer.CaptureFrame();
+            }
+
+            void Draw()
+            {
+                atlas.BeginFrame();
+                var list = new DisplayList();
+                ReadOnlySpan<ShapedGlyph> glyphs = shaper.Shape(font, "n", Japanese);
+                list.DrawTextShadow(glyphs, font, 24, atlas, 20, 60, Vector2.Zero, 4, White);
+                list.PushClip(50, 0, 60, 100, new CornerRadii(8));
+                list.DrawTextShadow(glyphs, font, 24, atlas, 70, 60, Vector2.Zero, 16, White);
+                list.Pop();
+                list.ResolveGlyphs(atlas);
+                renderer.Draw(list, Black, atlas);
+            }
+        });
+
     // The frame a shadow should give, 0 to 255: the glyph's coverage placed with its pen at (pen, baseline), blurred along the rows and
     // the columns.
     private static double[] Blurred(DirectWriteGlyphRasterizer rasterizer, in GlyphKey key, int pen, int baseline, double sigma)
