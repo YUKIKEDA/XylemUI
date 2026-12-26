@@ -2275,6 +2275,51 @@ public sealed class SampleSpeechTests
         log.AssertSaid(alpha, "不透明度 スピンボタン 100", "Opacity spin button 100");
     }
 
+    /// <summary>
+    /// An auto-complete field that selects no first candidate has no active descendant while it selects none: the candidates are not
+    /// read as the list opens, the one Down selects is read, and Up on the first, which selects none again, reads no candidate (Issue
+    /// #1975, design §13.1, "先頭を選ばない一覧", "読み上げ"; §7.3, "種類 2", a11y).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: after "Food", the auto-complete field "Search" of Apple, Banana, and Cherry filtered by their start,
+    ///   which selects no first candidate.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab eleven times, to Search; type "a" and wait; press Down and wait; press Up and wait.
+    ///
+    /// Expected:
+    /// - Search is read as a combo box. No utterance holds "Apple" after the a, one does after Down, and none does after Up.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_AutoCompleteWithNoFirstChoice_ReadsACandidateOnlyOnceSelected(string locale)
+    {
+        var keys = new KeySteps();
+        int search = keys.Add("tab", 11);
+        int typed = keys.Add("a");
+        int typedEnd = keys.Add("wait:1500");
+        int down = keys.Add("down");
+        int downEnd = keys.Add("wait:1500");
+        int up = keys.Add("up");
+        int upEnd = keys.Add("wait:1500");
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        AssertSaidWith(log, search, "Search", log.InLocale("コンボボックス", "combo box"));
+        int Said(int first, int last) =>
+            Enumerable.Range(first, last - first + 1).Sum(step => log[step].Count(said => said.Contains("Apple", StringComparison.Ordinal)));
+        (int, int, int) said = (Said(typed, typedEnd), Said(down, downEnd), Said(up, upEnd));
+        if (said != (0, 1, 0))
+        {
+            log.Fail($"NVDA spoke Apple after Search's a, Down, and Up {said} times, not (0, 1, 0).");
+        }
+    }
+
     // Fails unless one utterance after the step holds both parts: NVDA reads an edit's name, role, states, and description in one
     // utterance, and the states between them (フォーカス, focused, on NVDA+Tab) depend on the key.
     private static void AssertSaidWith(SpeechLog log, int step, string first, string second)
