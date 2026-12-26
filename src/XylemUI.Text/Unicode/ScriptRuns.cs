@@ -179,8 +179,10 @@ internal ref struct ScriptRuns
         End = _end;
         if (script == 0)
         {
-            int feed = _text[_end..].IndexOf('\n');
-            script = First(feed < 0 ? _text[_end..] : _text.Slice(_end, feed));
+            // The rest of the paragraph, of which nothing is left after its line feed.
+            ReadOnlySpan<char> rest = _text[(_end - 1)..];
+            int feed = rest.IndexOf('\n');
+            script = First(feed < 0 ? rest : rest[..feed]);
             script = script == 0 ? Before : script;
         }
 

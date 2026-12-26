@@ -330,7 +330,7 @@ public sealed class FontFallbackTests
     }
 
     /// <summary>
-    /// After any edit the runs are those of a split of the whole text, which cover it in order.
+    /// After any edit the runs are those of a split of the whole text, which cover it in order; a range over paragraphs has them too.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -339,10 +339,10 @@ public sealed class FontFallbackTests
     ///
     /// Steps:
     /// - 2,000 times: replace up to 8 characters at a random place, which may cut a surrogate pair or a "\r\n", by up to 4 pieces.
-    ///   Split the edited text from the runs of the text before it, and as a whole.
+    ///   Split the edited text from the runs of the text before it, as a whole, and as one range of a text with styles.
     ///
     /// Expected:
-    /// - Both give the same runs each time.
+    /// - All three give the same runs each time.
     /// </remarks>
     [Fact]
     public void SplitEdited_RandomEdits_EqualASplitOfTheWhole()
@@ -368,6 +368,9 @@ public sealed class FontFallbackTests
 
             FontFallback.Split(provider, text, TestFont.Japanese, FontRequest.Default, whole);
             Assert.True(whole.SequenceEqual(runs), $"Edit {i}: {removed} characters at {at} replaced by \"{added}\".");
+            var range = new List<FontRun>();
+            FontFallback.SplitRange(provider, text, 0, text.Length, TestFont.Japanese, FontRequest.Default, range);
+            Assert.True(whole.SequenceEqual(range), $"Edit {i}: \"{text}\" as a range.");
             (was, known) = (text, runs);
         }
     }

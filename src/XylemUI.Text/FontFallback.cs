@@ -239,7 +239,7 @@ public static class FontFallback
         int first
     )
     {
-        var scripts = new Unicode.ScriptRuns(text, start, end, runs.Count > 0 ? runs[^1].Script : 0);
+        Unicode.ScriptRuns scripts = ScriptsOf(text, start, end, runs);
         while (start < end)
         {
             FontMatch match = ResolveWithFallback(provider, text, start, language, request);
@@ -259,8 +259,10 @@ public static class FontFallback
 
             while (start < stop)
             {
-                if (scripts.End <= start)
+                if (scripts.End <= start && !scripts.MoveNext())
                 {
+                    // A part of a text with styles can go on in the next paragraph.
+                    scripts = ScriptsOf(text, start, end, runs);
                     _ = scripts.MoveNext();
                 }
 
@@ -269,6 +271,13 @@ public static class FontFallback
                 start = cut;
             }
         }
+    }
+
+    // The scripts of the paragraph a place is in, from the place on, as far as the part goes.
+    private static Unicode.ScriptRuns ScriptsOf(ReadOnlySpan<char> text, int start, int end, List<FontRun> runs)
+    {
+        int feed = text[start..end].IndexOf('\n');
+        return new Unicode.ScriptRuns(text, start, feed < 0 ? end : start + feed + 1, runs.Count > 0 ? runs[^1].Script : 0);
     }
 
     private static Font OpenBundled()
