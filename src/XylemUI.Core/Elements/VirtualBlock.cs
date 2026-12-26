@@ -633,7 +633,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     {
         _overlay = node;
         ref UiNode n = ref _tree.Nodes.GetRef(node);
-        _tree.SetStyle(node, n.Layout.Style with { Position = Position.Absolute, Hidden = true });
+        _tree.SetStyle(node, _tree.WrittenStyleOf(node) with { Position = Position.Absolute, Hidden = true });
 
         // Before the box's pinned children, where Relink puts it, so that the order of drawing and of hits is the same before the
         // first relink and after it: the bars over the overlay.
@@ -658,7 +658,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             return;
         }
 
-        LayoutStyle style = _tree.Nodes.GetRef(_overlay).Layout.Style;
+        LayoutStyle style = _tree.WrittenStyleOf(_overlay);
         LayoutStyle placed;
         if (rect is not { } r)
         {

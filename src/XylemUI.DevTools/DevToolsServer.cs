@@ -218,6 +218,7 @@ internal sealed class DevToolsServer : IDisposable
             request.Read(line.Span);
             DevToolsCommands.Check(request);
             return DevToolsInput.Has(request.Command) ? await InputAsync(request, stop)
+                : TriedValues.Changes(request.Command) ? await ChangeStyleAsync(request, stop)
                 : request.Command == "screenshot" ? await ScreenshotAsync(request, stop)
                 : request.Command == "frames" ? await FramesAsync(request, stop)
                 : request.Command == "invalidations_start" ? await StartRecordingAsync(request, connection, stop)
@@ -271,6 +272,28 @@ internal sealed class DevToolsServer : IDisposable
             settled = true;
         }
 
+        return Result(request, json =>
+        {
+            json.WriteStartObject();
+            json.WriteNumber("window", window.Id);
+            fields(json);
+            json.WriteBoolean("settled", settled);
+            json.WriteEndObject();
+        });
+    }
+
+    // Changes a value, then waits as an input does, so that a picture taken next shows it.
+    private async Task<ReadOnlyMemory<byte>> ChangeStyleAsync(DevToolsRequest request, CancellationToken stop)
+    {
+        (InspectedWindow window, Action<Utf8JsonWriter> fields) = await OnUiAsync(
+            () =>
+            {
+                InspectedWindow found = _commands.WindowOf(request);
+                return (found, _commands.Tried.Change(found, request));
+            },
+            stop
+        );
+        bool settled = await SettleAsync(window, stop);
         return Result(request, json =>
         {
             json.WriteStartObject();

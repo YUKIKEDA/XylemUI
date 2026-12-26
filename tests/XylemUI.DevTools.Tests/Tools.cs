@@ -54,6 +54,7 @@ internal sealed class Tools : IDisposable
         _server.Dispose();
         UiWork.Current = null;
         ChangeLog.Current = null;
+        TriedStyles.SetActive(false);
     }
 
     // The system's clock with its limits 20 times as long, so that a reply does not become "in time or not" on a machine under load. The

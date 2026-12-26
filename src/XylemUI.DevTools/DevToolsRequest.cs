@@ -90,6 +90,16 @@ internal sealed class DevToolsRequest
     public int? Top { get; private set; }
 
     /// <summary>
+    /// Gets the state whose look a value is tried in: <c>state</c>.
+    /// </summary>
+    public string? State { get; private set; }
+
+    /// <summary>
+    /// Gets the value to try, written as the arguments of the chain's method: <c>value</c>.
+    /// </summary>
+    public string? Value { get; private set; }
+
+    /// <summary>
     /// Gets the names of the fields that were read, other than the number and the command. One that the command does not have is no
     /// error of the line: the request may be for a command of a later version, whose reply says that the app does not have it.
     /// </summary>
@@ -207,6 +217,12 @@ internal sealed class DevToolsRequest
                 break;
             case "top":
                 Top = ReadCount(ref reader, field);
+                break;
+            case "state":
+                State = ReadText(ref reader, field);
+                break;
+            case "value":
+                Value = ReadText(ref reader, field);
                 break;
             default:
                 reader.Skip();

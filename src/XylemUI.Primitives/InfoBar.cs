@@ -54,7 +54,7 @@ public static partial class Primitive
         _ = Effect.Create(() =>
         {
             bool hidden = !isOpen.Get();
-            LayoutStyle style = tree.Nodes.GetRef(node).Layout.Style;
+            LayoutStyle style = tree.WrittenStyleOf(node);
             if (style.Hidden != hidden)
             {
                 tree.SetStyle(node, style with { Hidden = hidden });

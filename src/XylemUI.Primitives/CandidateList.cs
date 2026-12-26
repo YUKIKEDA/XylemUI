@@ -516,13 +516,13 @@ public static partial class Primitive
             _visible = visible;
             if (IsOpen && tree.Nodes.IsAlive(_content))
             {
-                LayoutStyle style = tree.Nodes.GetRef(_content).Layout.Style;
+                LayoutStyle style = tree.WrittenStyleOf(_content);
                 if (style.Hidden == visible)
                 {
                     tree.SetStyle(_content, style with { Hidden = !visible });
                 }
 
-                LayoutStyle rows = tree.Nodes.GetRef(_rows.List).Layout.Style;
+                LayoutStyle rows = tree.WrittenStyleOf(_rows.List);
                 if (rows.Hidden == shown)
                 {
                     tree.SetStyle(_rows.List, rows with { Hidden = !shown });

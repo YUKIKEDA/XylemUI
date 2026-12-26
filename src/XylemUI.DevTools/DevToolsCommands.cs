@@ -26,12 +26,21 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
         ("frames", ["window", "last", "details", "seconds", "top"]),
         ("invalidations_start", ["window"]),
         ("invalidations_stop", []),
+        ("styles", ["window", "node", "state"]),
+        ("set_style", ["window", "node", "name", "value", "state"]),
+        ("unset_style", ["window", "node", "name", "state"]),
+        ("style_changes", []),
     ];
 
     /// <summary>
     /// Gets the names of the commands, which the app tells a program that connects.
     /// </summary>
     public static IReadOnlyList<string> Names { get; } = [.. Table.Select(command => command.Name)];
+
+    /// <summary>
+    /// Gets the values that are tried on the app.
+    /// </summary>
+    public TriedValues Tried { get; } = new(windows);
 
     /// <summary>
     /// Checks that the app has a request's command, and the command its fields: a field written wrongly would otherwise give the answer
@@ -89,6 +98,12 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
                 break;
             case "find_all":
                 WriteNodes(WindowOf(request), window => FindAll(window, request), json);
+                break;
+            case "styles":
+                Tried.WriteStyles(WindowOf(request), request, json);
+                break;
+            case "style_changes":
+                Tried.WriteChanges(json);
                 break;
             default:
                 WriteNodes(WindowOf(request), window => FindByRole(window, request), json);

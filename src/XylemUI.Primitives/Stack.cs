@@ -260,7 +260,7 @@ public static partial class Primitive
                 // The page next to the one shown lies beside it while it follows the finger, and the stack cuts what lies outside, as
                 // Flutter's PageView does by default (Clip.hardEdge, widgets/page_view.dart line 695).
                 stack._swiper = new Swiper(stack, select);
-                LayoutStyle style = stack._tree.Nodes.GetRef(box.Node).Layout.Style;
+                LayoutStyle style = stack._tree.WrittenStyleOf(box.Node);
                 stack._tree.SetStyle(box.Node, style with { OverflowX = Overflow.Clip, OverflowY = Overflow.Clip });
                 stack._tree.SetSwipeHost(box.Node, stack._swiper);
             }
@@ -696,7 +696,7 @@ public static partial class Primitive
 
         private void SetHidden(NodeHandle node, bool hidden)
         {
-            LayoutStyle style = _tree.Nodes.GetRef(node).Layout.Style;
+            LayoutStyle style = _tree.WrittenStyleOf(node);
             if (style.Hidden != hidden)
             {
                 _tree.SetStyle(node, style with { Hidden = hidden });
@@ -707,7 +707,7 @@ public static partial class Primitive
         // the child that leaves until it has left.
         private void SetWaiting(NodeHandle node, bool waiting)
         {
-            LayoutStyle style = _tree.Nodes.GetRef(node).Layout.Style;
+            LayoutStyle style = _tree.WrittenStyleOf(node);
             Position position = waiting ? Position.Absolute : Position.Relative;
             if (style.Position != position)
             {

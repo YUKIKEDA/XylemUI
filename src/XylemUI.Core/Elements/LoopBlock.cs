@@ -277,7 +277,7 @@ internal sealed class LoopBlock : IVirtualHost
         {
             _sized = true;
             float length = (_viewportRows * Stride) - _gap + _paddingStart + _paddingEnd;
-            LayoutStyle style = _tree.Nodes.GetRef(_box).Layout.Style;
+            LayoutStyle style = _tree.WrittenStyleOf(_box);
             _tree.SetStyle(_box, _horizontal ? style with { Width = Length.Px(length) } : style with { Height = Length.Px(length) });
             Invalidation.MarkMaterialized(_tree, _box);
             return true;

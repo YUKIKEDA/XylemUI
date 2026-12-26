@@ -470,7 +470,7 @@ public static partial class Primitive
             Element chosen = Look(chosenText, true);
             _tree.SetStyle(
                 chosen.Node,
-                _tree.Nodes.GetRef(chosen.Node).Layout.Style with
+                _tree.WrittenStyleOf(chosen.Node) with
                 {
                     Position = Position.Absolute,
                     Inset = new EdgeInsets<LengthPercentageAuto>(
@@ -560,7 +560,7 @@ public static partial class Primitive
             }
 
             _tree.SetText(row.PlainText, _labels[row.Item]);
-            _tree.SetStyle(Node, _tree.Nodes.GetRef(Node).Layout.Style with { Width = Length.Px(width) });
+            _tree.SetStyle(Node, _tree.WrittenStyleOf(Node) with { Width = Length.Px(width) });
         }
 
         // The chosen look moves to the row at the middle position. A position the column jumped to has no row until the list placed

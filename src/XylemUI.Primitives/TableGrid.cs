@@ -107,7 +107,7 @@ public static partial class Primitive
             _body = body.Node;
             _ = Effect.Create(TrackFit);
             _ = Effect.Create(ResolveWidths);
-            Tree.SetStyle(_body, Tree.Nodes.GetRef(_body).Layout.Style with { FlexGrow = 1, MinHeight = Length.Px(0), MinWidth = Length.Px(0) });
+            Tree.SetStyle(_body, Tree.WrittenStyleOf(_body) with { FlexGrow = 1, MinHeight = Length.Px(0), MinWidth = Length.Px(0) });
             Element header = MakeHeader();
             Element root = Column(header, body).PartKeyContext(PrimitiveKeyBindings.TableContext);
             _root = root.Node;

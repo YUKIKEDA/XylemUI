@@ -67,6 +67,10 @@ internal static class TextFormat
                 + ")",
             "frames" => FramesFormat.Of(result),
             "invalidations" => InvalidationsFormat.Of(result, folder),
+            "styles" => StylesFormat.Styles(result),
+            "set_style" => StylesFormat.Set(result) + Rest(result),
+            "unset_style" => StylesFormat.Unset(result) + Rest(result),
+            "style_changes" => StylesFormat.Changes(result, folder),
             _ => result.GetRawText(),
         };
 

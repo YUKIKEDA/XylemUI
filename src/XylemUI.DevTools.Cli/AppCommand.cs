@@ -20,7 +20,7 @@ internal sealed record AppCommand(string Name, string Usage, string Description,
     /// </summary>
     public const string StopInvalidations = "invalidations_stop";
 
-    // The two fields come before the table, whose initializer reads them.
+    // The shared fields come before the table, whose initializer reads them.
     private static readonly CommandField Window = new(
         "window",
         FieldKind.Count,
@@ -29,6 +29,21 @@ internal sealed record AppCommand(string Name, string Usage, string Description,
     );
 
     private static readonly CommandField Key = new("key", FieldKind.Text, FieldPlace.Argument, "The test ID or the text of the node.", true);
+
+    private static readonly CommandField StyleNode = new(
+        "node",
+        FieldKind.Text,
+        FieldPlace.Argument,
+        "The number of the node, as 42.7; tree and find give it.",
+        true
+    );
+
+    private static readonly CommandField State = new(
+        "state",
+        FieldKind.Text,
+        FieldPlace.Option,
+        "The state whose look is meant, Hovered or Pressed; the node shows that look while a value of it is tried. The plain look when not given."
+    );
 
     /// <summary>
     /// Gets the commands that a running app answers, each of which is a tool of an agent.
@@ -116,6 +131,57 @@ internal sealed record AppCommand(string Name, string Usage, string Description,
             StopInvalidations,
             string.Empty,
             "Ends the recording of invalidations_start and tells why nodes were drawn again: one entry for each line of the app's code that wrote a signal or a node, with how often it wrote, how many nodes and frames that led to, the kinds of change, and a few of the nodes; a change that no code of the app made has a source, such as animation or scroll. Only the last 4,096 changes are kept, and dropped counts the others.",
+            true,
+            []
+        ),
+        new(
+            "styles",
+            "<number> [--state <state>]",
+            "Lists the values of a node's layout and look that set_style can change: the value the app gave each, none when it gave none, and the tried one.",
+            true,
+            [StyleNode, State, Window]
+        ),
+        new(
+            "set_style",
+            "<number> <name> <value> [--state <state>]",
+            "Tries a value on one node of the running app, in place of the app's, without a change of its code. The node keeps showing it, also when the app writes the value, until unset_style takes it away or the app ends.",
+            false,
+            [
+                StyleNode,
+                new CommandField(
+                    "name",
+                    FieldKind.Text,
+                    FieldPlace.Argument,
+                    "The name of the value, which is the name of the method that writes it in the app's code, as Padding or Background; styles lists them.",
+                    true
+                ),
+                new CommandField(
+                    "value",
+                    FieldKind.Text,
+                    FieldPlace.Argument,
+                    "The value, written as the arguments of that method: 12, 8 for Padding, #RRGGBB or #RRGGBBAA for a color, Center for an alignment.",
+                    true
+                ),
+                State,
+                Window,
+            ]
+        ),
+        new(
+            "unset_style",
+            "[<number>] [<name>] [--state <state>]",
+            "Takes tried values away, so that the node shows the app's again: one, those of a node, or all of the app when neither is given.",
+            false,
+            [
+                new CommandField("node", FieldKind.Text, FieldPlace.Argument, "The number of the node, as 42.7; all nodes when not given."),
+                new CommandField("name", FieldKind.Text, FieldPlace.Argument, "The name of the value; all values when not given."),
+                State,
+                Window,
+            ]
+        ),
+        new(
+            "style_changes",
+            string.Empty,
+            "Lists the values that are tried now, to move them to the app's code: the line that made the node, the app's value, the tried one, and the call that writes it.",
             true,
             []
         ),
