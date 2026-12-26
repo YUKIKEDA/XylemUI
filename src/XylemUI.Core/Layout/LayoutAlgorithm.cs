@@ -220,8 +220,8 @@ internal abstract record LayoutAlgorithm
 
     /// <summary>
     /// Places the cells a row of a table made each in its column (design §13.1, "列の仮想化"): the k-th child at the start of column
-    /// <see cref="CellsHost.Start"/> + k and as wide as the column, all as tall as the row, which is as tall as its tallest cell and
-    /// as wide as all the columns.
+    /// <see cref="CellsHost.ColumnAt"/>(k) and as wide as the column, all as tall as the row, which is as tall as its tallest cell and
+    /// as wide as all the columns. A cell kept outside the columns' range is not laid out (design §3.4, "2 軸の仮想化の残り").
     /// </summary>
     /// <param name="Host">The row's cells and the table's columns.</param>
     public sealed record Cells(CellsHost Host) : LayoutAlgorithm

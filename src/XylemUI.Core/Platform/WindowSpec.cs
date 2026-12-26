@@ -16,7 +16,8 @@ internal sealed class WindowSpec
     public required float Height { get; init; }
 
     /// <summary>
-    /// Gets the window's corner on the virtual screen, in physical pixels; <see langword="null"/> for where the OS puts it.
+    /// Gets the window's corner on the virtual screen, in physical pixels; <see langword="null"/> for where the OS puts it,
+    /// or for the center of the window that owns it.
     /// </summary>
     public ScreenPoint? Position { get; init; }
 

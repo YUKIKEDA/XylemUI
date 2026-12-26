@@ -226,7 +226,7 @@ internal static class BoxFrameCost
             DrawEnd = Stopwatch.GetTimestamp();
         }
 
-        void IRenderTarget.Present() => _inner.Present();
+        PresentResult IRenderTarget.Present() => _inner.Present();
     }
 
     private sealed class HeldFrames : IFrameScheduler

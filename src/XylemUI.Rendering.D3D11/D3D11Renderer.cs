@@ -52,7 +52,7 @@ namespace XylemUI.Rendering.D3D11;
 /// drawn with its texture bound, so the draws split at each image, and sampled between its mipmaps (trilinear).
 /// </para>
 /// </remarks>
-public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
+public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 {
     // The rows of one command in the shape buffer, and the kinds QuadShaders' ShapeColor tells apart (row R4). Brushed text's rows
     // have the kind of text, which only the text shaders read.
@@ -130,6 +130,16 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
     // The device's resources the renderer made for itself; null when it borrows a host's.
     private D3D11DeviceResources? _owned;
+
+    // The resources the renderer draws with, its own or borrowed; null while the device is lost.
+    private D3D11DeviceResources? _resources;
+
+    // The window's completion marks (design §2.11, "完了の印"): the fence's value of the frame drawn last, whether the frame presented
+    // last has a mark, and the manual-reset event set when the GPU has finished it, kept over a loss. A renderer with no swap chain,
+    // or on a device that cannot mark, has none.
+    private ulong _drawnValue;
+    private bool _presentedMarked;
+    private HANDLE _doneEvent;
 
     // The device that makes the renderer again after a loss (design §5.0.2); null for a renderer that owns its device or borrows
     // resources nobody recovers, which throws GpuDeviceLostException as before.
@@ -695,12 +705,15 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         ReleaseOwn();
+        _resources = null;
+        _presentedMarked = false;
         _device = null;
         _context = null;
         _vertexShader = null;
         _inputLayout = null;
         _statedVertexShader = null;
         _statedInputLayout = null;
+        _stretchedVertexShader = null;
         _pixelShaders = null;
         _trilinear = null;
         _blend = null;
@@ -711,12 +724,14 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // Borrowed: the renderer keeps its own copies of the pointers, so a draw reads them as it reads its other fields.
     private void Borrow(D3D11DeviceResources shared)
     {
+        _resources = shared;
         _device = shared.Device;
         _context = shared.Context;
         _vertexShader = shared.VertexShader;
         _inputLayout = shared.InputLayout;
         _statedVertexShader = shared.StatedVertexShader;
         _statedInputLayout = shared.StatedInputLayout;
+        _stretchedVertexShader = shared.StretchedVertexShader;
         _pixelShaders = shared.PixelShaders;
         _trilinear = shared.Trilinear;
         _blend = shared.Blend;
@@ -975,6 +990,13 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         _owned?.Dispose();
+        _resources = null;
+        _presentedMarked = false;
+        if (_doneEvent != HANDLE.NULL)
+        {
+            _ = CloseHandle(_doneEvent);
+            _doneEvent = HANDLE.NULL;
+        }
     }
 
     /// <inheritdoc/>
@@ -986,6 +1008,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
     /// <inheritdoc/>
     bool IRenderTarget.DroppedLastDraw => _dropped;
+
+    /// <inheritdoc/>
+    nint IRenderTarget.LastFrameDoneEvent => LastFrameDoneEvent;
 
     /// <inheritdoc/>
     bool IRenderTarget.DroppedLastCapture => _droppedCapture;
@@ -1022,7 +1047,21 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     {
         width = Width;
         height = Height;
-        return CaptureFrame();
+        if (_lost)
+        {
+            return null;
+        }
+
+        // A loss found here has the shared device make the renderers again, as one found in a draw does.
+        try
+        {
+            return CaptureFrame();
+        }
+        catch (GpuDeviceLostException lost) when (_shared is not null)
+        {
+            _shared.DeviceLost(lost);
+            return null;
+        }
     }
 
     /// <summary>
@@ -1090,6 +1129,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         try
         {
             DrawLists(lists, clearColor, atlas, images);
+            if (!_dropped && _swapChain is not null && _resources is not null && _resources.CanMarkDone)
+            {
+                _drawnValue = _resources.Signal();
+            }
         }
         catch (GpuDeviceLostException lost) when (_shared is not null)
         {
@@ -1109,7 +1152,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         foreach (DisplayList list in lists)
         {
             ArgumentNullException.ThrowIfNull(list, nameof(lists));
-            if (atlas is null && list.GlyphCount > 0)
+            if (atlas is null && list.GlyphCount + list.StretchedGlyphCount > 0)
             {
                 throw new ArgumentException("The display list has glyph runs; pass the glyph atlas they were written from.", nameof(atlas));
             }
@@ -1325,7 +1368,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private int DrawCommands(DisplayList list)
     {
         // The buffers were grown for the list before the target was cleared (Reserve).
-        int bound = list.CommandCount + list.GlyphCount;
+        int bound = list.CommandCount + list.GlyphCount + list.StretchedGlyphCount;
         int draws = bound > 0 ? WriteInstances(list, bound) : 0;
         int drawCalls = 0;
         foreach (DrawRange range in _draws.AsSpan(0, draws))
@@ -1375,7 +1418,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             _context->IASetVertexBuffers(1, 1, &stream, &streamStride, &offset);
         }
 
-        bool statedBound = false;
+        var vertexBound = VertexKind.Plain;
         int targets = 0;
         float* transparent = stackalloc float[4];
         foreach (DrawRange draw in _draws.AsSpan(0, draws))
@@ -1408,11 +1451,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 continue;
             }
 
-            if (draw.Stated != statedBound)
+            if (VertexOf(draw) != vertexBound)
             {
-                statedBound = draw.Stated;
-                _context->IASetInputLayout(statedBound ? _statedInputLayout : _inputLayout);
-                _context->VSSetShader(statedBound ? _statedVertexShader : _vertexShader, null, 0);
+                vertexBound = VertexOf(draw);
+                BindVertex(vertexBound);
             }
 
             ID3D11PixelShader* shader = _pixelShaders![(int)draw.Pixel + (draw.Stated ? QuadShaderBytecode.PixelKinds : 0)];
@@ -1464,33 +1506,73 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     }
 
     /// <summary>
+    /// Gets the event the GPU sets when it has finished the frame presented last, for the frame clock to read and to wait on with
+    /// the window's messages (design §2.11, "待つ順"); 0 with no mark: an offscreen renderer, a window before its first present or
+    /// after a loss, or a device that cannot mark. The renderer closes it.
+    /// </summary>
+    internal nint LastFrameDoneEvent => _presentedMarked && _resources is not null ? (nint)_doneEvent : 0;
+
+    // After a present: the frame presented is the one the next present waits for (design §2.11, "完了の印"); a window's frame
+    // only, on a device that can mark.
+    private void MarkPresented()
+    {
+        if (_resources is null || !_resources.CanMarkDone)
+        {
+            return;
+        }
+
+        if (_doneEvent == HANDLE.NULL)
+        {
+            _doneEvent = CreateEventW(null, BOOL.TRUE, BOOL.FALSE, null);
+            if (_doneEvent == HANDLE.NULL)
+            {
+                return;
+            }
+        }
+
+        _resources.SetDoneEvent(_drawnValue, _doneEvent);
+        _presentedMarked = true;
+    }
+
+    /// <summary>
     /// Presents the back buffer, waiting for the display's refresh.
     /// </summary>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     /// <exception cref="GpuDeviceLostException">The device was lost.</exception>
     [UiThreadOnly]
-    public void Present()
+    public void Present() => _ = PresentAndTell();
+
+    /// <inheritdoc/>
+    PresentResult IRenderTarget.Present() => PresentAndTell();
+
+    // The present, and what it did (design §2.11, "Present が返す状態"): a loss goes to the shared device as before, and the frame
+    // is not counted.
+    private PresentResult PresentAndTell()
     {
         UiThread.VerifyAccess();
+        if (_lost)
+        {
+            return PresentResult.Lost;
+        }
 
-        // An offscreen renderer's frame is in its texture already; nothing shows it. A lost renderer has no swap chain either, and a
-        // dropped draw shows nothing new.
+        // An offscreen renderer's frame is in its texture already; nothing shows it. A dropped draw shows nothing new.
         if (_swapChain is null || _dropped)
         {
-            return;
+            return PresentResult.Shown;
         }
 
         try
         {
-            PresentFrame();
+            return PresentFrame() == DXGI.DXGI_STATUS_OCCLUDED ? PresentResult.Occluded : PresentResult.Shown;
         }
         catch (GpuDeviceLostException lost) when (_shared is not null)
         {
             _shared.DeviceLost(lost);
+            return PresentResult.Lost;
         }
     }
 
-    private void PresentFrame()
+    private HRESULT PresentFrame()
     {
         // The time of the call, only while frames are measured (the frame path makes no call for the measurement otherwise).
         LARGE_INTEGER called = default;
@@ -1501,6 +1583,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
         HRESULT result = _swapChain->Present(1, 0);
         HResults.ThrowIfFailed(result, "IDXGISwapChain::Present", RemovedReason(result));
+        MarkPresented();
         if (_gpuTimer is not null)
         {
             uint count;
@@ -1509,6 +1592,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 _presents[count % (uint)_presents.Length] = (count, called.QuadPart);
             }
         }
+
+        return result;
     }
 
     /// <summary>
@@ -2159,11 +2244,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                     );
                     continue;
                 }
-                else if (TMode.Scoped ? tag <= CommandTag.Sector : tag != CommandTag.Image)
+                else if (tag <= CommandTag.Sector)
                 {
-                    // Without groups every tag left but an image is a curve, so a curve is compared once more than before images,
-                    // and the command goes straight to WriteCurve: a local copy of it cost a Memmove per curve (R4c profile of the
-                    // curves scene).
+                    // Every tag up to Sector left here is a curve. Without groups the command goes straight to WriteCurve: a local
+                    // copy of it cost a Memmove per curve (R4c profile of the curves scene).
                     if (TMode.Scoped)
                     {
                         CurveCommand command = Moved(tag, reader.ReadCurve(), at);
@@ -2184,6 +2268,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 {
                     draws = WriteImage<TMode>(ref reader, destination, i, shapes, shape, draws, alpha, at, stream, state);
                     shape += ShapeRows;
+                }
+                else if (tag == CommandTag.StretchedGlyphs)
+                {
+                    i = WriteStretched<TMode>(ref reader, destination, i, ref draws, alpha, at, stream, state, textScale);
+                    continue;
                 }
                 else if (TMode.Scoped && tag == CommandTag.PushOpacity)
                 {
@@ -2695,6 +2784,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             case CommandTag.Image:
                 _ = reader.ReadImage();
                 break;
+            case CommandTag.StretchedGlyphs:
+                _ = reader.ReadStretchedGlyphs(out _);
+                break;
             default:
                 _ = reader.ReadCurve();
                 break;
@@ -3145,10 +3237,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     }
 
     // Grows every buffer a list writes before the target is cleared: one that cannot grow leaves the target as it was and no buffer
-    // mapped. A glyph run is one command and one instance per glyph, so the commands and the glyphs bound the instances.
+    // mapped. A run of glyphs is one command and one instance per glyph, so the commands and the glyphs bound the instances.
     private void Reserve(DisplayList list)
     {
-        int bound = list.CommandCount + list.GlyphCount;
+        int bound = list.CommandCount + list.GlyphCount + list.StretchedGlyphCount;
         if (bound > _instanceCapacity)
         {
             GrowInstances(bound);
