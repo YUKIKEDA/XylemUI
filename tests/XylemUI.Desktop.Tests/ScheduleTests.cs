@@ -403,8 +403,8 @@ public sealed class ScheduleTests
         Assert.Equal(
             [
                 "Trip, All day, January 6\u2009\u2013\u20097, 2000",
-                "Review, 9:00\u2009\u2013\u200910:00\u202fAM, Work, Repeats",
-                "Late, 12:00\u2009\u2013\u20091:00\u202fPM",
+                "Review, 9:00\u2009\u2013\u200910:00\u202fAM, Monday, January 3, 2000, Work, Repeats",
+                "Late, 12:00\u2009\u2013\u20091:00\u202fPM, Monday, January 3, 2000",
                 "(No title), January 4, 2000 at 10:00\u202fPM to January 5, 2000 at 2:00\u202fAM",
                 "(No title), January 4, 2000 at 10:00\u202fPM to January 5, 2000 at 2:00\u202fAM",
             ],

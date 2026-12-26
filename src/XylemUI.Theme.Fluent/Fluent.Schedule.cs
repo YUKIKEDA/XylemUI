@@ -16,6 +16,11 @@ public static partial class Fluent
     /// (<see cref="ScheduleStyle.ShowBar"/>), the app shows the days in a text that is read, as
     /// <see cref="Primitive.Schedule{TKey}(Func{DateRange, IReadOnlyList{Appointment{TKey}}}, ScheduleOptions{TKey}?)"/> says.
     /// </summary>
+    /// <remarks>
+    /// The schedule takes the height its parent gives it: without a height of its own or of its parent's, the grid of the hours is 0
+    /// tall and shows no hours. Set a height, or let the schedule grow (<see cref="ElementExtensions.FlexGrow(Element, float)"/>) in
+    /// a column with a height, such as one of the window's (<see cref="ElementExtensions.HeightFraction(Element, float)"/> of 1).
+    /// </remarks>
     /// <typeparam name="TKey">The type of the appointments' keys.</typeparam>
     /// <param name="appointments">Returns the appointments that touch a range of days, both ends included; called again when the
     /// range or a signal it read changes.</param>
@@ -243,14 +248,15 @@ public static partial class Fluent
                 bool selected = look.IsSelected.Get();
                 Color color = appointment.Get().Category?.Color ?? c.ColorBrandBackground;
                 Color line = contrast ? c.ColorNeutralForeground1 : color;
-                float edge = selected ? 2 : 1;
+                bool filled = selected && !contrast;
+                float edge = selected && contrast ? 2 : 1;
                 float start = look.ContinuesBefore.Get() && look.InAllDayRow ? 1 : Line;
                 _ = Set(face, t.Typography.Caption1)
-                    .Foreground(c.ColorNeutralForeground1)
+                    .Foreground(filled ? TextOn(color) : c.ColorNeutralForeground1)
                     .Background(
-                        contrast
-                            ? c.ColorNeutralBackground1
-                            : Tint(color, c.ColorNeutralBackground1, t.Variant == ThemeVariant.Dark ? DarkTint : LightTint)
+                        filled ? color
+                        : contrast ? c.ColorNeutralBackground1
+                        : Tint(color, c.ColorNeutralBackground1, t.Variant == ThemeVariant.Dark ? DarkTint : LightTint)
                     )
                     .CornerRadius(t.Radii.BorderRadiusMedium)
                     .Border(new BorderWidths(Math.Max(start, edge), edge, edge, edge), selected && contrast ? c.ColorCompoundBrandStroke : line)
@@ -276,6 +282,19 @@ public static partial class Fluent
         {
             byte Mix(byte a, byte b) => (byte)MathF.Round((a * part) + (b * (1 - part)));
             return new Color(Mix(color.R, ground.R), Mix(color.G, ground.G), Mix(color.B, ground.B));
+        }
+
+        // White, or black where white would have less than 4.5:1 against the ground (WCAG 2.2, 1.4.3): one of the two always has it.
+        private static Color TextOn(Color ground)
+        {
+            static double Linear(byte channel)
+            {
+                double value = channel / 255.0;
+                return value <= 0.04045 ? value / 12.92 : Math.Pow((value + 0.055) / 1.055, 2.4);
+            }
+
+            double luminance = (0.2126 * Linear(ground.R)) + (0.7152 * Linear(ground.G)) + (0.0722 * Linear(ground.B));
+            return 1.05 / (luminance + 0.05) >= 4.5 ? Color.FromRgb(0xFFFFFF) : Color.FromRgb(0x000000);
         }
 
         private static Element Set(Element element, FluentTextStyle text) =>
@@ -342,11 +361,14 @@ public static partial class Fluent
                         .FocusVisible(ring);
                     break;
                 case SchedulePart.Now:
-                    // The line has no height at its time: it is drawn around it, with a dot at the day's start.
-                    Color now = c.ColorCompoundBrandStroke;
+                    // The line has no height at its time: it is drawn around it, with a dot at the day's start. An edge of the ground
+                    // keeps it seen on a selected appointment of the line's own color.
+                    (Color now, Color ground) = (c.ColorCompoundBrandStroke, c.ColorNeutralBackground1);
                     _ = node.Draw(
                         (context, bounds) =>
                         {
+                            context.FillRect(bounds.X, bounds.Y - 2, bounds.Width, 4, ground);
+                            context.FillEllipse(bounds.X, bounds.Y, 5, 5, ground);
                             context.FillRect(bounds.X, bounds.Y - 1, bounds.Width, 2, now);
                             context.FillEllipse(bounds.X, bounds.Y, 4, 4, now);
                         }
