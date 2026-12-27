@@ -1763,6 +1763,10 @@ internal sealed partial class WindowFrames
             Color? moving = own ?? foreground;
             transitions.Apply(FrameTime, ref background, ref borderPaint, ref moving, ref opacity, ref transform, ref radii, ref shadow);
             foreground = own is null ? moving : foreground;
+            if (transitions.HasTextShadows)
+            {
+                FollowShadows(transitions, _tree.Nodes.GetRef(handle).Text, ref textShadows);
+            }
         }
 
         // A Show's part on its way in or out: its own opacity times how far in it is, scaled about its center toward its scale when
@@ -1853,7 +1857,7 @@ internal sealed partial class WindowFrames
         int depth = list.ScopeDepth;
         list.HitsSuppressed = _noHitDepth > 0;
         TextShadows? around = _textShadows;
-        _textShadows = _tree.Nodes.GetRef(handle).Text?.Shadows ?? around;
+        _textShadows = _tree.Nodes.GetRef(handle).Text is { } leaf ? OwnShadows(leaf) : around;
         try
         {
             draw(new DrawingContext(list, handle, this, text), box);

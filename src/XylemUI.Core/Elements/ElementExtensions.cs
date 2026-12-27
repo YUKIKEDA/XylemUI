@@ -1419,7 +1419,7 @@ public static partial class ElementExtensions
     /// Makes one of the node's paint values follow its changes over a duration (design §2.14, "Transitions"): when the value the
     /// node draws with changes, from a binding or from a pseudo-state's look, it moves there from the value on the screen along the
     /// curve, with the duration started again. The values are the background, the border's paint, the color of the text, the
-    /// opacity, the transform, the corner radii, and the shadow; a layout value moves with an <see cref="Animation"/> bound to it.
+    /// opacity, the transform, the corner radii, the shadow, and the shadows of the text; a layout value moves with an <see cref="Animation"/> bound to it.
     /// </summary>
     /// <typeparam name="T">The value's type.</typeparam>
     /// <param name="element">The node.</param>
@@ -1442,6 +1442,7 @@ public static partial class ElementExtensions
             _ when ReferenceEquals(property, NodeProperties.Transform) => NodeTransitions.Kind.Transform,
             _ when ReferenceEquals(property, NodeProperties.CornerRadius) => NodeTransitions.Kind.CornerRadius,
             _ when ReferenceEquals(property, NodeProperties.Shadow) => NodeTransitions.Kind.Shadow,
+            _ when ReferenceEquals(property, NodeProperties.TextShadows) => NodeTransitions.Kind.TextShadows,
             _ => throw new ArgumentException(
                 $"A transition moves a paint value; {property.Name} is not one (bind an Animation to it instead).",
                 nameof(property)
@@ -2173,7 +2174,9 @@ public static partial class ElementExtensions
     /// <see cref="VirtualOptions.ViewportRows"/>, with a gap on the box, or with a state that has <see cref="VirtualColumns"/>; or the
     /// tiles set both or neither of <see cref="TileLayout.Columns"/> and <see cref="TileLayout.MinTileExtent"/>, both or neither of
     /// <see cref="TileLayout.TileExtent"/> and <see cref="TileLayout.AspectRatio"/>, or <see cref="TileLayout.Columns"/> with
-    /// <see cref="TileStretch.None"/>.</exception>
+    /// <see cref="TileStretch.None"/>; or the options give the rows' lengths (<see cref="VirtualOptions.ExtentOf"/>) with
+    /// <see cref="VirtualOptions.FixedExtent"/>, <see cref="VirtualOptions.EstimatedExtent"/>, <see cref="VirtualOptions.Tiles"/>, or
+    /// <see cref="VirtualOptions.Loop"/>.</exception>
     /// <exception cref="InvalidOperationException">There is no current scope. A change of the items that gives a key twice is reported
     /// to <see cref="ErrorReporting"/> with this type, and the list keeps the items before it.</exception>
     [UiThreadOnly]
@@ -2231,7 +2234,9 @@ public static partial class ElementExtensions
     /// <see cref="VirtualOptions.ViewportRows"/>, with a gap on the box, or with a state that has <see cref="VirtualColumns"/>; or the
     /// tiles set both or neither of <see cref="TileLayout.Columns"/> and <see cref="TileLayout.MinTileExtent"/>, both or neither of
     /// <see cref="TileLayout.TileExtent"/> and <see cref="TileLayout.AspectRatio"/>, or <see cref="TileLayout.Columns"/> with
-    /// <see cref="TileStretch.None"/>.</exception>
+    /// <see cref="TileStretch.None"/>; or the options give the rows' lengths (<see cref="VirtualOptions.ExtentOf"/>) with
+    /// <see cref="VirtualOptions.FixedExtent"/>, <see cref="VirtualOptions.EstimatedExtent"/>, <see cref="VirtualOptions.Tiles"/>, or
+    /// <see cref="VirtualOptions.Loop"/>.</exception>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
     [UiThreadOnly]
     public static Element VirtualFor<T, TKey>(
@@ -2339,6 +2344,25 @@ public static partial class ElementExtensions
         if (options is { Loop: true } && (options.StickyParent is not null || options.AccessibleParent is not null))
         {
             throw new ArgumentException("A virtualized list whose rows loop has no StickyParent or AccessibleParent.", nameof(options));
+        }
+
+        if (
+            options.ExtentOf is not null
+            && (
+                options.FixedExtent is not null
+                || options.EstimatedExtent is not null
+                || options.Tiles is not null
+                || options.Loop
+                || options.FillsViewport
+                || options.ViewportRows > 0
+            )
+        )
+        {
+            throw new ArgumentException(
+                "A virtualized list whose ExtentOf gives the rows' lengths takes no FixedExtent, EstimatedExtent, Tiles, Loop, "
+                    + "FillsViewport, or ViewportRows.",
+                nameof(options)
+            );
         }
 
         if (options.BottomAligned || options.FollowEnd)

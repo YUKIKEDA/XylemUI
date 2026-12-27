@@ -1623,6 +1623,7 @@ Rejected:
   - 文書の無い文書の区画をいつも空にする、広げる操作を利用者だけにする、アプリが `MovableContent` を渡す、F6 を画面の左上から巡る、文書の区画に広げるボタンを置かない、メニューを「フロート」「ドッキング」「区画の最大化」の言葉にする、項目を `Pinned`・`Closed` の名前にする（設計を書く時の 7 問）
   - 分けるとまとめるの境を外側の 3 分の 1 にする、「移動」で隣に区画が無い時に「新しい区画」と別の言葉で出す、フォーカスの無い区画の印を `colorNeutralForeground3` にする、制限で使えないボタンを灰色で残す（設計を書く時の最後の 4 問。最後のボタンは、消しても並びが崩れない）
   - パネルの定義を、定義の要るメソッドが毎回受け取る（`layout.Close(id, panels)`）（呼ぶたびに同じ関数を書き、違う関数を渡すと配置と画面が食い違う）。開く時に種類を書く（`Open(id, target, kind)`）（同じ事を定義と `Open` の 2 か所に書き、置けない所に置いても例外にならない）。`Dock(layout, panel, options)` の `panel` と `FromJson` の `known` を持つ形（配置が文書か道具かを知らず、`Close`・`Show`・`Open`・`Move` が決まったとおりに動けない）（https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091271777）
+  - 外れた区画の割合を、隣の区画だけが受け取る（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2137#issuecomment-8111025311)、PR #2137。残りの区画どうしの比が変わり、どの区画が広がるかが、外れた区画の位置で決まる。オーナーは比例して分ける形を選んだ。ほかの製品とは比べていない）
 
 ---
 
@@ -5465,6 +5466,8 @@ Rejected:
   - 形の組み立てを、`Open` で書き始める（Avalonia 12.1.4 の `StreamGeometry.cs` 59 行目。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016691810 ）
   - 切り抜きの層を作れない時に、中の絵を描かない（中身が消える。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016085760 ）
   - 型の名前を `Path` にする（`System.IO.Path` とぶつかる）、`VectorPath` にする（https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-7991789342 ）
+  - パスのシェーダの用意が終わるまでの約 1 秒も、大きい形の重なる画素を 32 点で調べて正確に塗る（1,000 点の線で 12.3〜12.8 ms、95 % 点で 18.0 ms まで。軽い塗り方は 3.3〜3.4 ms。Core i7-1065G7 の PC、3 回。軽い塗り方では、線が自分と重なる縁が、その間だけ少し濃く見える。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8110967638 ）
+  - パスのシェーダの用意ができたかを、1 画素の試し描きと問い合わせで調べる（作り手の選択。同じ PC で、試し描きの呼び出し自体が 125〜131 ms 止まった。代わりに 1 秒待つ）
 
 ---
 
