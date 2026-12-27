@@ -312,6 +312,8 @@ Rejected:
   - ファイナライザ / `SafeHandle` の解放タイミングに後始末を任せる（実行時期・スレッドが不定）
   - 破棄の途中の Scope への `OnCleanup` を、走らせずに捨てる（Solid 1.9.16。`packages/solid/src/reactive/signal.ts` 1731〜1734 行目の `cleanNode` は、配列を後ろから走らせ、終わりに null にするので、途中で足した物は走らない。誤りが黙って消える。Issue #1166）
   - 破棄の途中の Scope への `OnCleanup` を、受け入れて同じ破棄の中で走らせる（#1166 の前の形。自分をまた登録する後始末が終わらない）
+  - 破棄を `Batch` で包まない（#2116 の前の形。SolidJS の `createRoot` の破棄も包まない、`packages/solid/src/reactive/signal.ts` 172 行目）。破棄の途中の `Set` が、まだ捨てていない兄弟の Effect をその場で走らせ、外れたノードを読ませる
+  - ポップアップを閉じる所だけを `Batch` で包む（#2116）。`Scope.Dispose` はほかの所とアプリからも呼ばれ、同じ形が残る
   - Computed の計算中の `Dispose` を通す（#1166 の前の形。計算は副作用を持たない、という決まりの中で、破棄だけが通っていた）
 
 ---
@@ -3411,6 +3413,25 @@ Rejected（オーナーが選ばなかった案）:
   - 端末の場所を `ファイル(行)` と書く（[問い](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088408949)）: `invalidations` の行と形が変わる
   - 窓全体の描き直しの種類を `redraw` にする（[問い](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088409330)）: ほかの種類も描き直しなので、見分けにくい
   - 数の欄を `writeCount`・`nodeCount`・`frameCount` にする（[問い](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088409684)）
+
+Decision（動いているアプリの値を変えて試す、行 DT5。2026-12-26 にオーナーが推奨の案を選んで決定。記録は [Issue #1744](https://github.com/YUKIKEDA/XylemUI/issues/1744) のコメントで、設計書 §12.6 の各項からたどれる）:
+  試した値は、取り消すかアプリが終わるまで見せ続ける。ホットリロードの後は、コードで変えた値だけを外す。変えられるのは配置と見た目の値で、乗せた時と押した時の見た目も試せる。
+  1 つの部品に効き、`all` を付けると同じ行のコードが作った部品すべてに効く。コードへは、変えた値の一覧を見て人か AI が移す。
+
+Rejected（オーナーが選ばなかった案）:
+  - アプリが同じ値を書いたら、アプリの値に戻す（Avalonia と Flutter の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087251155)）: 値がアニメーションや Signal から来る部品では、試した値がすぐ消える
+  - ホットリロードの後に、全部消す、または全部残す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087251490)）: 全部消すと、1 つ直すたびに残りを試し直す。全部残すと、直したコードの値が画面に出ない
+  - 最初は余白、色、大きさだけにする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087251788)）: 並べ方や枠を試すには、コードを直すしかない
+  - 道具がコードを書き換える（Flutter のエディターの画面の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087252146)）: 1 つの行が一覧の全部の部品を作る時や、値がテーマや計算から来る時に、直す所を道具が決められない
+  - 一覧の 1 行を変えると、いつも全部の行を変える（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087320621)）: 1 つだけを見比べられない
+  - 普段の見た目だけを試せるようにする（GPUI の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087320917)）: 乗せた時の色は、コードを直して確かめることになる
+  - 5 分使わなければ消す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087321287)）: 見比べている間に消える
+  - 命令の名前を `props`・`set_prop`・`unset_prop`・`prop_changes` にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087321618)）
+  - 値の名前を、小文字とハイフン（`corner-radius`）で書く（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087574852)）: コードの名前と 2 通りになる
+  - グラデーションも試せるようにする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087575143)）
+  - 道具が値を外した理由を、英語の文で返す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095597445)）: 文を直すと、それを見分けるスクリプトが動かなくなる
+  - `tree` と `screenshot` の、試した値の数を `tried` にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095597445)）: `styles` の `tried` は値で、同じ名前が値と数の 2 つを指す
+  - `unset_style` の数を `values`、`style_changes` の 2 つの一覧を `changes` と `dropped` にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095636642)）: ほかの答えの同じ名前と、数か一覧かが違う
 
 ## デザインシステム / Gallery
 
