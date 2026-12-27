@@ -1900,6 +1900,18 @@ Reason:
 Rejected:
   - 抽象の基底の class `DataGridColumnBase`（Windows Community Toolkit の `DataGridColumn.cs` 27 行目は抽象の class）（今の `TableColumn` は基底を持たないので、その一覧がそのまま渡せなくなる）
 
+Decision（行 DG1a、オーナーが 2026-12-27 に決めた。[Issue #1822 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8115301048)）:
+  テーマとアプリが既定の編集の部品を差し替える所は、`DataGridOptions` の `NumberEditor`・`DecimalEditor`・`DateEditor`・`DateTimeEditor` と、チェックボックスの列の `CheckCell` にする（`TextEditor` と同じ形）。`decimal` の数の欄は、`Primitive.NumberBox(Signal<decimal?>, NumberBoxOptions?)` と `Fluent.NumberBox(Signal<decimal?>, ...)` の重ねで、設定は同じ `NumberBoxOptions` である。`double` で読み書きする `Parse` と `Format` は、`decimal` の欄では `ArgumentException` にする（§13.1「列の型ごとの既定の編集の部品」「NumberBox」）。
+
+Reason:
+  型ごとの口は、今の `TextEditor` と同じ形にそろい、アプリは差し替えたい型の口だけを書けばよい。重ねにすると、今の `double` の数の欄の呼び出しが変わらない。
+
+Rejected:
+  - 既定の部品を差し替える口を、1 つの `Func<Type, ...>` にまとめる（型の数だけ、分岐がアプリに要る）
+  - 既定の部品をテーマの側だけに持つ（アプリが既定の部品を変えられない）
+  - 型引数を持つ `NumberBox<TNumber>` と `NumberBoxOptions<TNumber>`（設定を型ごとに書けるが、今の `double` の呼び出しの形が変わる）
+  - 別の部品 `DecimalNumberBox`（Avalonia の `NumericUpDown` に近いが、部品の数が増える）
+
 ---
 
 ## 並びの一部の差し替え（行 P02e3）
