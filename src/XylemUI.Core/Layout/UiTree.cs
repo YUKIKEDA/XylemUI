@@ -86,6 +86,14 @@ internal sealed partial class UiTree
     internal UiWindow WindowOf(NodeHandle node) => node.IsNone ? MainWindow : _windows[Nodes.GetRef(node).Dirty.Window];
 
     /// <summary>
+    /// Returns the window of an element that an app holds, which may be gone: a handler that awaited dispatches an action from a
+    /// button that a list has taken away since. The window of a node that is gone is <see cref="MainWindow"/>.
+    /// </summary>
+    /// <param name="node">The element's node.</param>
+    /// <returns>The window.</returns>
+    internal UiWindow WindowOfElement(NodeHandle node) => Nodes.IsAlive(node) ? WindowOf(node) : MainWindow;
+
+    /// <summary>
     /// Adds a window whose nodes the tree holds; <see cref="UiWindow"/>'s constructor calls it.
     /// </summary>
     /// <param name="window">The window.</param>

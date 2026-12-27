@@ -27,7 +27,7 @@ internal static class ThemeLayout
     /// Asks the next frame to scroll an element into view, without the focus.
     /// </summary>
     /// <param name="element">The element, which may be placed later in the frame.</param>
-    public static void BringIntoView(Element element) => element.Tree!.WindowOf(element.Node).Focus.BringIntoView(element.Node);
+    public static void BringIntoView(Element element) => element.Tree!.WindowOfElement(element.Node).Focus.BringIntoView(element.Node);
 
     /// <summary>
     /// Makes an element a column as wide as the room up to a width, whose height may go below its content's: Fluent v9's dialog
