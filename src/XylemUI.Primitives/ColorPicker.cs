@@ -104,7 +104,7 @@ public static partial class Primitive
     }
 
     /// <summary>
-    /// Makes a color's number field (design §13.1, "選ぶ組の残り", "色の選択"): a <see cref="NumberBox"/> of one channel of the color
+    /// Makes a color's number field (design §13.1, "選ぶ組の残り", "色の選択"): a <see cref="NumberBox(Signal{double?}, NumberBoxOptions?)"/> of one channel of the color
     /// in sRGB (0 to 255) or in HSV (0 to 359 degrees for the hue, 0 to 100 percent for the others), in whole numbers, which reads
     /// the text at Enter and when the focus leaves it. The hue goes on from the other end; an empty field puts the color's number
     /// back. A channel of sRGB that makes a gray keeps the color's hue; the alpha does not change with it.

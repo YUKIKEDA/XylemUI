@@ -23,7 +23,7 @@ public static partial class Fluent
     /// Makes a pager control (<see cref="Primitive.PagerControl(IReadOnlySignal{int}, Signal{int}, PagerControlOptions?)"/>) with WinUI's sizes in Fluent 2's colors, as Fluent v9 has no such
     /// part (design §13.1, "The navigation group", "Theme"): the buttons to the ends and the next pages are 40, with an icon of 20;
     /// the page buttons are at least 32 wide, 5 apart, and a bar of 2 in the brand's color under the selected one slides to the page
-    /// selected next; and the field of the page is <see cref="NumberBox"/> or
+    /// selected next; and the field of the page is <see cref="NumberBox(Signal{double?}, NumberBoxOptions?, InputAppearance, NumberBoxSize)"/> or
     /// <see cref="Select{T}(Signal{T}, IReadOnlySignal{IReadOnlyList{T}}, Func{T, Element}, SelectOptions{T}?, InputAppearance, InputSize?)"/>,
     /// at least 64 wide.
     /// </summary>

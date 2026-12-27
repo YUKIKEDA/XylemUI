@@ -105,4 +105,16 @@ public sealed record CalendarDatePickerOptions
     /// <see langword="null"/> for none.
     /// </summary>
     internal Func<CalendarOptions?, (CalendarOptions? Options, Action<Element, CalendarPart> Part)>? CalendarLook { get; init; }
+
+    /// <summary>
+    /// Gets the signal the picker writes the text of what it found wrong to, <see langword="null"/> when nothing: a data grid's editor,
+    /// which refuses to commit while there is one (design §13.1, "編集の公開の形"); <see langword="null"/> for none.
+    /// </summary>
+    internal Signal<string?>? InputError { get; init; }
+
+    /// <summary>
+    /// Gets what runs after Enter read the picker's text: a data grid's editor, which commits on Enter (design §13.1, "列の型ごとの既定の
+    /// 編集の部品"); <see langword="null"/> for nothing.
+    /// </summary>
+    internal Action? Submitted { get; init; }
 }

@@ -32,7 +32,7 @@ public sealed class DocumentViewTests
     {
         var state = new VirtualListState();
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            DocumentView(new Document([.. Enumerable.Range(0, 10_000).Select(i => Paragraph($"p{i}"))]), DocumentLook.Plain, state)
+            DocumentView(new Document([.. Enumerable.Range(0, 10_000).Select(i => Paragraph($"p{i}"))]), DocumentLook.Plain, null, state)
                 .Width(400)
                 .Height(300)
         );
@@ -466,6 +466,7 @@ public sealed class DocumentViewTests
                             .Select(i => new ParagraphBlock(new InlineText($"paragraph {i} bold", new InlineRun(0, 9, InlineMarks.Strong)))),
                     ]),
                     DocumentLook.Plain,
+                    null,
                     state
                 )
                 .Width(400)
@@ -520,6 +521,25 @@ public sealed class DocumentViewTests
         return false;
     }
 
+    // The first node under a node, or the node, that holds a text leaf; none when there is no leaf.
+    private static NodeHandle FirstLeafNode(HeadlessApp app, NodeHandle node)
+    {
+        if (app.Tree.Nodes.GetRef(node).Text is not null)
+        {
+            return node;
+        }
+
+        for (NodeHandle child = app.Tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = app.Tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (FirstLeafNode(app, child) is { IsNone: false } found)
+            {
+                return found;
+            }
+        }
+
+        return default;
+    }
+
     private static TextLeaf? FirstLeaf(HeadlessApp app, NodeHandle node)
     {
         ref UiNode n = ref app.Tree.Nodes.GetRef(node);
@@ -537,6 +557,110 @@ public sealed class DocumentViewTests
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Without <see cref="DocumentViewOptions.LinkClicked"/>, a click on a link opens its address with the window's launcher when it
+    /// is http, https, or mailto, and opens nothing of another kind (design §13.1, "リンク"); the plain look underlines a link, and
+    /// a struck link keeps both lines (the owner's decision on PR #2016, comment 8111025659).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A paragraph "aaaa bbbb cccc dddd eeee", whose runs "aaaa", "bbbb", "cccc", "dddd", and "eeee" link to
+    ///   "https://example.com/a", "mailto:a@example.com", "file:///c:/a.txt", "#use", and "http://example.com/e", the last struck;
+    ///   its view 400 × 200 at the window's top left.
+    ///
+    /// Steps:
+    /// - Click the middle of each link's Hyperlink box in turn; settle; read the launched addresses and the lines over each word.
+    ///
+    /// Expected:
+    /// - "https://example.com/a", "mailto:a@example.com", and "http://example.com/e" are launched, in that order; each word is
+    ///   underlined, and "eeee" also struck through; the paragraph's text has 5 Hyperlink nodes, named by the words.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Link_OpensHttpHttpsAndMailtoAlone_AndIsUnderlined()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            DocumentView(new Document(new ParagraphBlock(LinkedWords(InlineMarks.Strikethrough)))).Width(400).Height(200)
+        );
+        _ = app.PumpAndSettle();
+
+        ClickWords(app);
+
+        Assert.Equal(
+            ["https://example.com/a", "mailto:a@example.com", "http://example.com/e"],
+            app.Launcher.Launched.Select(uri => uri.OriginalString)
+        );
+        Element paragraph = Assert.Single(app.FindByRole(SemanticsRole.Paragraph));
+        TextLeaf leaf = FirstLeaf(app, paragraph.Node)!;
+        Assert.Equal(
+            [.. Enumerable.Repeat(DecorationLines.Underline, 4), DecorationLines.Underline | DecorationLines.LineThrough],
+            Enumerable.Range(0, 5).Select(word => LinesAt(leaf, (word * 5) + 1))
+        );
+        _ = app.AccessibilityTree();
+        AccessibilityNode text = app.Tree.MainWindow.Accessibility.Find(FirstLeafNode(app, paragraph.Node))!;
+        Assert.Equal(["aaaa", "bbbb", "cccc", "dddd", "eeee"], text.Links.Select(link => link.Name));
+    }
+
+    /// <summary>
+    /// With <see cref="DocumentViewOptions.LinkClicked"/>, a click on a link calls it with the address as the document has it, of
+    /// any kind, and the window's launcher opens nothing (design §13.1, "リンク").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The paragraph of the test above, none struck; its view 400 × 200 with a LinkClicked that keeps the addresses.
+    ///
+    /// Steps:
+    /// - Click the middle of each link's Hyperlink box in turn; settle; read the kept addresses and the launched ones.
+    ///
+    /// Expected:
+    /// - The 5 addresses in order; nothing launched.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task LinkClicked_GetsEachAddress_AndNothingOpens()
+    {
+        var clicked = new List<string>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            DocumentView(new Document(new ParagraphBlock(LinkedWords(InlineMarks.None))), new DocumentViewOptions { LinkClicked = clicked.Add })
+                .Width(400)
+                .Height(200)
+        );
+        _ = app.PumpAndSettle();
+
+        ClickWords(app);
+
+        Assert.Equal(["https://example.com/a", "mailto:a@example.com", "file:///c:/a.txt", "#use", "http://example.com/e"], clicked);
+        Assert.Empty(app.Launcher.Launched);
+    }
+
+    // "aaaa bbbb cccc dddd eeee", each word a link, the last with the given marks.
+    private static InlineText LinkedWords(InlineMarks last) =>
+        new(
+            "aaaa bbbb cccc dddd eeee",
+            new InlineRun(0, 4, InlineMarks.None, "https://example.com/a"),
+            new InlineRun(5, 4, InlineMarks.None, "mailto:a@example.com"),
+            new InlineRun(10, 4, InlineMarks.None, "file:///c:/a.txt"),
+            new InlineRun(15, 4, InlineMarks.None, "#use"),
+            new InlineRun(20, 4, last, "http://example.com/e")
+        );
+
+    // Clicks the middle of each link of the first paragraph's text, in order, at the middle of its Hyperlink node's box.
+    private static void ClickWords(HeadlessApp app)
+    {
+        NodeHandle leaf = FirstLeafNode(app, Assert.Single(app.FindByRole(SemanticsRole.Paragraph)).Node);
+        _ = app.AccessibilityTree();
+        Rect text = app.Tree.WindowBoxOf(leaf);
+        Rect[] links = [.. app.Tree.MainWindow.Accessibility.Find(leaf)!.Links.Select(link => link.Bounds)];
+        Assert.Equal(5, links.Length);
+        foreach (Rect link in links)
+        {
+            app.Pointer.Move((int)MathF.Round(text.X + link.X + (link.Width / 2)), (int)MathF.Round(text.Y + link.Y + (link.Height / 2)));
+            app.Pointer.Down();
+            app.Pointer.Up();
+            _ = app.PumpAndSettle();
+        }
     }
 
     // The font of the layout run over a position of a text leaf, or null when no run sets one.
