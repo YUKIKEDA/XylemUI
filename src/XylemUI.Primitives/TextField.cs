@@ -53,6 +53,7 @@ public static partial class Primitive
         private readonly FieldContext? _wrapping = FieldContext.Current.Use();
         private readonly SendOrPostCallback _tick = static state => ((TextFieldState)state!).Blink();
         private UiTree _tree = null!;
+        private IClipboard? _clipboard;
         private NodeHandle _field;
         private NodeHandle _leaf;
         private NodeHandle _content;
@@ -138,6 +139,7 @@ public static partial class Primitive
             // A field's text and its placeholder are not trimmed, whatever the containers above give (design §4.13, "Inheritance").
             Element leaf = Elements.Text(Write).TextTrimming(TextTrimming.None);
             _tree = leaf.Tree!;
+            _ = Clipboard.Current.TryUseInside(out _clipboard);
             _leaf = leaf.Node;
 
             // Nothing shows that the length limit dropped what was typed, so it is announced (row AX5).
@@ -1156,7 +1158,7 @@ public static partial class Primitive
             {
                 TextCommand.Cut => !options.ReadOnly && !options.Password && !selection.IsCollapsed,
                 TextCommand.Copy => !options.Password && !selection.IsCollapsed,
-                TextCommand.Paste => !options.ReadOnly && _tree.Clipboard?.HasText() == true,
+                TextCommand.Paste => !options.ReadOnly && _clipboard?.HasText() == true,
                 TextCommand.SelectAll => length > 0 && (selection.Start > 0 || selection.End < length),
                 TextCommand.Undo => !options.ReadOnly && _editor.CanUndo,
                 TextCommand.Redo => !options.ReadOnly && _editor.CanRedo,
@@ -1255,7 +1257,7 @@ public static partial class Primitive
 
         private bool Copy()
         {
-            if (!options.Password && !_editor.Selection.IsCollapsed && _tree.Clipboard?.SetText(_editor.SelectedText) == true)
+            if (!options.Password && !_editor.Selection.IsCollapsed && _clipboard?.SetText(_editor.SelectedText) == true)
             {
                 Remember();
             }
@@ -1271,7 +1273,7 @@ public static partial class Primitive
             }
 
             // The text leaves only when the clipboard took it, as Avalonia's Cut deletes after the write succeeds.
-            if (_tree.Clipboard?.SetText(_editor.SelectedText) == true)
+            if (_clipboard?.SetText(_editor.SelectedText) == true)
             {
                 Remember();
                 if (_editor.Cut(now) is not null)
@@ -1293,7 +1295,7 @@ public static partial class Primitive
 
         private bool Paste(TimeSpan now)
         {
-            if (!options.ReadOnly && _tree.Clipboard?.GetText() is { Length: > 0 } pasted)
+            if (!options.ReadOnly && _clipboard?.GetText() is { Length: > 0 } pasted)
             {
                 _ = Edit(_editor.Paste(pasted, now));
             }

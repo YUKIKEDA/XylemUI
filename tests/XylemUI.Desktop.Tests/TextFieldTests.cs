@@ -376,6 +376,51 @@ public sealed class TextFieldTests
     }
 
     /// <summary>
+    /// A field under a clipboard the app provided for a part of the tree uses that one, and leaves the window's as it was (design
+    /// §4.9, "The clipboard").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field holding "hello" inside a <see cref="HeadlessClipboard"/> provided for it, with the focus; "window" on the window's
+    ///   clipboard.
+    ///
+    /// Steps:
+    /// - Control+A and Control+C; read both clipboards. Control+X; read both. Put "one" on the provided one and press Control+V.
+    ///
+    /// Expected:
+    /// - The provided one holds "hello" after the copy and after the cut, and the field "one" after the paste; the window's still
+    ///   holds "window".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Clipboard_ProvidedForAPartOfTheTree_IsTheOneTheFieldUses()
+    {
+        var text = Signal.Create("hello");
+        var part = new HeadlessClipboard();
+        Element field = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(Clipboard.Current.Provide(part, () => field = TextField(text).Width(300)))
+        );
+        _ = app.PumpAndSettle();
+        app.Clipboard.Text = "window";
+        Assert.True(app.Focus(field));
+
+        _ = app.Keyboard.Press(Key.A, KeyModifiers.Control);
+        _ = app.Keyboard.Press(Key.C, KeyModifiers.Control);
+        (string? Part, string? Window) copied = (part.Text, app.Clipboard.Text);
+        part.Text = null;
+        _ = app.Keyboard.Press(Key.X, KeyModifiers.Control);
+        (string? Part, string? Window, string Text) cut = (part.Text, app.Clipboard.Text, text.Get());
+        part.Text = "one";
+        _ = app.Keyboard.Press(Key.V, KeyModifiers.Control);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(("hello", "window"), copied);
+        Assert.Equal(("hello", "window", string.Empty), cut);
+        Assert.Equal(("one", "window"), (text.Get(), app.Clipboard.Text));
+    }
+
+    /// <summary>
     /// Control+Insert copies, Shift+Delete cuts, and Shift+Insert pastes, as Control+C, Control+X, and Control+V do.
     /// </summary>
     /// <remarks>
