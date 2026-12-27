@@ -27,10 +27,7 @@ public sealed class NotificationPreparationTests(UiThreadFixture ui)
     public async Task Parts_MadeOnAnotherThread_ResolveOnTheUiThread()
     {
         ITestOutputHelper? output = TestContext.Current.TestOutputHelper;
-        Win32Notifications.ToastParts parts = await Task.Run(
-            () => Win32Notifications.ToastParts.Make(AppId),
-            TestContext.Current.CancellationToken
-        );
+        Win32Notifications.ToastParts parts = await Task.Run(() => Win32Notifications.ToastParts.Make(AppId), TestContext.Current.CancellationToken);
         output?.WriteLine($"Agile when made: toast factory {parts.ToastFactory != 0}, notifier {parts.Notifier != 0}.");
 
         (nint Factory, nint Notifier) resolved = default;
