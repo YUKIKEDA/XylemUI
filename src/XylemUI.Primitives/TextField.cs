@@ -163,14 +163,7 @@ public static partial class Primitive
 
             // A field's text has the field's own selection, and joins no selection area's (design §4.10).
             _tree.SetUnselectable(_content);
-            _tree.SetStyle(
-                _content,
-                _tree.Nodes.GetRef(_content).Layout.Style with
-                {
-                    FlexShrink = options.Multiline ? 1 : 0,
-                    MinWidth = Length.Percent(1),
-                }
-            );
+            _tree.SetStyle(_content, _tree.WrittenStyleOf(_content) with { FlexShrink = options.Multiline ? 1 : 0, MinWidth = Length.Percent(1) });
             Element field = Container(content, caret);
             _field = field.Node;
 
@@ -181,7 +174,7 @@ public static partial class Primitive
             float room = Math.Max(1, _tree.TextEditing.CaretWidth);
             _tree.SetStyle(
                 _leaf,
-                _tree.Nodes.GetRef(_leaf).Layout.Style with
+                _tree.WrittenStyleOf(_leaf) with
                 {
                     FlexGrow = options.Multiline ? 0 : 1,
                     FlexShrink = options.Multiline ? 1 : 0,
@@ -191,7 +184,7 @@ public static partial class Primitive
             if (!_placeholder.IsNone)
             {
                 // The placeholder keeps the same room, so that it is aligned where the text is.
-                _tree.SetStyle(_placeholder, _tree.Nodes.GetRef(_placeholder).Layout.Style with { Padding = EdgeInsets.Px(0, 0, room, 0) });
+                _tree.SetStyle(_placeholder, _tree.WrittenStyleOf(_placeholder) with { Padding = EdgeInsets.Px(0, 0, room, 0) });
             }
 
             _ = field
@@ -383,7 +376,7 @@ public static partial class Primitive
         {
             Element? before = options.Leading?.Invoke();
             Element? after = options.Trailing?.Invoke();
-            _tree.SetStyle(_field, _tree.Nodes.GetRef(_field).Layout.Style with { FlexGrow = 1, MinWidth = Length.Px(0) });
+            _tree.SetStyle(_field, _tree.WrittenStyleOf(_field) with { FlexGrow = 1, MinWidth = Length.Px(0) });
             Element box =
                 before is { } leading && after is { } trailing ? Row(leading, field, trailing)
                 : before is { } only ? Row(only, field)
@@ -767,7 +760,7 @@ public static partial class Primitive
                 _clusterStarts = [];
                 if (!_placeholder.IsNone && _tree.Nodes.IsAlive(_placeholder))
                 {
-                    _tree.SetStyle(_placeholder, _tree.Nodes.GetRef(_placeholder).Layout.Style with { Hidden = _editor.Text.Length > 0 });
+                    _tree.SetStyle(_placeholder, _tree.WrittenStyleOf(_placeholder) with { Hidden = _editor.Text.Length > 0 });
                 }
 
                 _version.Set(_version.Peek() + 1);

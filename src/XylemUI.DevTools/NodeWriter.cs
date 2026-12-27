@@ -152,7 +152,7 @@ internal sealed class NodeWriter
         if (details)
         {
             WriteLayout(n.Layout.Style);
-            WriteLook(node, n.Visual, n.Pseudo, n.Text is not null);
+            WriteLook(node, n.Visual, _tree.WrittenStatesOf(node), n.Text is not null);
         }
 
         _json.WriteEndObject();
@@ -174,13 +174,6 @@ internal sealed class NodeWriter
             LengthKind.Percent => Text(value * 100) + "%",
             _ => kind.ToString(),
         };
-
-    private static string Text(Color color) =>
-        color.A == 255
-            ? string.Create(CultureInfo.InvariantCulture, $"#{color.R:X2}{color.G:X2}{color.B:X2}")
-            : string.Create(CultureInfo.InvariantCulture, $"#{color.R:X2}{color.G:X2}{color.B:X2}{color.A:X2}");
-
-    private static string Text(Paint paint) => paint.Gradient is null ? Text(paint.Color) : "Gradient";
 
     // JSON has no NaN and no infinity.
     private void Number(string name, float value)
@@ -334,12 +327,12 @@ internal sealed class NodeWriter
         _json.WriteStartObject("look");
         if (visual?.Background is { } background)
         {
-            _json.WriteString("background", Text(background));
+            _json.WriteString("background", StyleValues.Of(background));
         }
 
         if (visual?.BorderPaint is { } border)
         {
-            _json.WriteString("borderPaint", Text(border));
+            _json.WriteString("borderPaint", StyleValues.Of(border));
         }
 
         if (visual is not null && visual.Radii != default)
@@ -355,7 +348,7 @@ internal sealed class NodeWriter
         if (visual?.Shadow is { } shadow)
         {
             _json.WriteStartObject("shadow");
-            _json.WriteString("color", Text(shadow.Color));
+            _json.WriteString("color", StyleText.Of(shadow.Color));
             Number("x", shadow.Offset.X);
             Number("y", shadow.Offset.Y);
             Number("blur", shadow.BlurRadius);
@@ -390,7 +383,7 @@ internal sealed class NodeWriter
             Number("lineHeight", text.LineHeight);
             if (text.Color is { } color)
             {
-                _json.WriteString("color", Text(color));
+                _json.WriteString("color", StyleText.Of(color));
             }
 
             _json.WriteEndObject();
