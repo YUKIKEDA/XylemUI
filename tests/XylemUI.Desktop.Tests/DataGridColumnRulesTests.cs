@@ -100,6 +100,34 @@ public sealed class DataGridColumnRulesTests
     }
 
     /// <summary>
+    /// Assistive technology's click on the box of a check box's cell does what a press does: it turns the value only on a row CanEdit
+    /// allows, and the box of a refused row keeps showing the app's value.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Done is false on every row.
+    ///
+    /// Steps:
+    /// - Assistive technology's click on the box of (r1, 3), then on that of (r0, 3); read r1's and r0's Done, and whether each box
+    ///   reads as checked.
+    ///
+    /// Expected:
+    /// - r1 false and not checked; r0 true and checked.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CanEdit_RefusedRowsCheckBox_DoesNotTurnByAssistiveTechnology()
+    {
+        await using Scene scene = await Scene.StartAsync();
+
+        scene.ClickOfAssistiveTechnology(scene.CheckBoxOf("r1"));
+        scene.ClickOfAssistiveTechnology(scene.CheckBoxOf("r0"));
+
+        Assert.Equal((false, false), (scene.Done["r1"], scene.Checked(scene.CheckBoxOf("r1"))));
+        Assert.Equal((true, true), (scene.Done["r0"], scene.Checked(scene.CheckBoxOf("r0"))));
+    }
+
+    /// <summary>
     /// When the app takes the current cell's column out of its list, the current cell goes to the column after it, or with none the
     /// one before it.
     /// </summary>
@@ -304,6 +332,36 @@ public sealed class DataGridColumnRulesTests
             NodeHandle rowNode = RowOf(row);
             NodeHandle focused = App.Tree.Focus.Focused;
             return focused != rowNode && Within(focused, rowNode);
+        }
+
+        // The check box of a row's cell of column 3: the node under the row with the role CheckBox.
+        public NodeHandle CheckBoxOf(string row)
+        {
+            AccessibilityTree tree = App.AccessibilityTree();
+            var pending = new Stack<NodeHandle>([RowOf(row)]);
+            while (pending.TryPop(out NodeHandle node))
+            {
+                if (tree.Find(node) is { Role: SemanticsRole.CheckBox })
+                {
+                    return node;
+                }
+
+                for (NodeHandle child = App.Tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = App.Tree.Nodes.GetRef(child).NextSibling)
+                {
+                    pending.Push(child);
+                }
+            }
+
+            throw new InvalidOperationException($"No check box in {row}.");
+        }
+
+        // Whether a check box reads as checked to assistive technology.
+        public bool Checked(NodeHandle box) => App.AccessibilityOf(new Element(App.Tree, box)).States.HasFlag(SemanticsStates.Checked);
+
+        public void ClickOfAssistiveTechnology(NodeHandle node)
+        {
+            App.Input.ClickFromKey(node, TimeSpan.Zero);
+            _ = App.PumpAndSettle();
         }
 
         // A row's node: the nearest node with the role Row above its marker.

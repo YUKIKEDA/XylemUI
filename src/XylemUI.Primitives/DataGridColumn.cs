@@ -165,8 +165,9 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
 
     // The check box of a cell of bool, which shows the row's value: assistive technology reads its state in the cell, and it takes
     // neither the presses, which are the grid's, nor a stop of Tab. Assistive technology's click still reaches the box and turns
-    // it: a column that edits commits the turned value, as a press does; then the box shows the app's value again, so that a column
-    // that only shows, or one that refuses the value, keeps the screen and the app's value the same.
+    // it: a column that edits commits the turned value on a row its CanEdit allows, as a press does; then the box shows the app's
+    // value again, so that a column that only shows, a row it refuses, or a value it refuses keeps the screen and the app's value the
+    // same.
     private Element CheckCell(IReadOnlySignal<T> item)
     {
         Func<Signal<bool?>, CheckboxOptions, Element>? make = DataGridDefaults.CheckCell.Use();
@@ -175,39 +176,36 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
         _ = Effect.Create(() =>
         {
             bool? box = shown.Get();
-            T now = Untracked(item);
-            if (box == DataGridDefaults.CheckOf(Value(now)))
-            {
-                return;
-            }
 
-            if (Commit is { } commit)
+            // Only the box is tracked: the app's change of the value, read through a signal in Value, is the first effect's to show,
+            // and if this one ran first on it, it would take the box's old state for a click and write the old value back.
+            Computation? running = ReactiveRuntime.Current;
+            ReactiveRuntime.Current = null;
+            try
             {
-                _ = commit(now, DataGridDefaults.Turned(Value(now)));
-            }
+                T now = item.Get();
+                if (box == DataGridDefaults.CheckOf(Value(now)))
+                {
+                    return;
+                }
 
-            shown.Set(DataGridDefaults.CheckOf(Value(Untracked(item))));
+                if (Commit is { } commit && (CanEdit?.Invoke(now) ?? true))
+                {
+                    _ = commit(now, DataGridDefaults.Turned(Value(now)));
+                }
+
+                shown.Set(DataGridDefaults.CheckOf(Value(item.Get())));
+            }
+            finally
+            {
+                ReactiveRuntime.Current = running;
+            }
         });
         var options = new CheckboxOptions { ThreeState = typeof(TValue) == typeof(bool?) };
         Element box = make?.Invoke(shown, options) ?? Primitive.Checkbox(Elements.Box(), shown, options);
 
         // In a box of its own: with no cell look, the content is the grid's cell, whose role would take the check box's place.
         return Elements.Box(box.HitTestVisible(false).TabStop(false));
-    }
-
-    // Reads a signal without making the running computation depend on it.
-    private static TItem Untracked<TItem>(IReadOnlySignal<TItem> signal)
-    {
-        Computation? running = ReactiveRuntime.Current;
-        ReactiveRuntime.Current = null;
-        try
-        {
-            return signal.Get();
-        }
-        finally
-        {
-            ReactiveRuntime.Current = running;
-        }
     }
 
     DataGridEdit IDataGridColumn<T, TColumnKey>.Edit(T item, bool atEnd, Action commit, Action cancel, DataGridEditors editors)
