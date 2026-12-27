@@ -6431,7 +6431,7 @@ public sealed class MarkdownDocument
   - 引用は、中のブロックの各行の前に「> 」を付ける（空の行は「>」）。一覧は、範囲にかかる項目だけを、印（「- 」か、一覧の中の番号と「. 」）とチェックの四角（「[ ] 」「[x] 」）を付けて 1 行ずつ書き、項目の中のブロックは印の幅だけ下げる。項目の中の段落のすぐ後の一覧は、空の行を挟まない
   - 表は、見出しの行、列の揃えの行（「---」「:-:」「--:」）、範囲にかかる行を書く。範囲の外のセルは空にする。範囲が見出しの行に届かない時も、Markdown の表に要るので、空のセルの見出しの行を書く。セルの中の改行は「<br>」、「|」は「\|」にする
   - 範囲が切ったブロックは、範囲の中の部分だけを書く。書く部分が空のブロックは書かない
-  - 文字の中は、run ごとに、範囲の中の部分の前後で印を開いて閉じる。リンクは `[文字](番地)`、強調（Strong）は「**」、Emphasis は「*」、取り消し線は「~~」、下線は HTML の `<u>`、コードはバッククォート（中の最も長い並びより 1 つ長い）である。隣の run と同じ印は、閉じずに続ける。印の付いた部分の端の空白は印の外に出す（「** 大事**」は CommonMark では閉じないため）。画像は、その 1 文字が範囲の中にある時だけ `![代わりの文字](番地)` で書く
+  - 文字の中は、run ごとに、範囲の中の部分の前後で印を開いて閉じる。リンクは `[文字](番地)`、強調（Strong）は「**」、Emphasis は「*」、取り消し線は「~~」、下線は HTML の `<u>`、コードはバッククォート（中の最も長い並びより 1 つ長い）である。隣の run と同じ印は、閉じずに続ける。印の付いた部分の端の空白は印の外に出す（「** 大事**」は CommonMark では閉じないため）。画像は、その 1 文字が範囲の中にある時だけ `![代わりの文字](番地)` で書く。大きさ（`Width` と `Height`）を持つ画像は、HTML の `<img src="番地" alt="代わりの文字" width="幅" height="高さ">` で書き、読み直した時に大きさが残るようにする（決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8118160291)）。大きさは HTML の img からしか来ないので、HTML で書き戻す。Typora も大きさを変えた画像を `<img>` で書く。prosemirror-markdown と turndown は大きさを捨てる）。属性の値の中の「&」「"」「<」と改行は、文字の参照にする（導いた）
   - 文字の中で Markdown が記号と読む文字（`\` `` ` `` `*` `_` `[` `]` `<` `>` `~` `|` `&`）は「\」で逃がし、行の頭の `#` `-` `+` `=` と「1.」の形も逃がす。強い改行は、行末の「\」で書く
 - **文書の中を指すリンク（決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8093900055)））:** `LinkClicked` を渡さない時、「[使い方](#使い方)」のように `#` で始まるリンクを押すと、その名前の見出しへ移る。見出しの名前の作り方と、同じ名前の見出しの扱いは GitHub に合わせる。`LinkClicked` を渡したアプリには「#使い方」をそのまま渡し、移るかどうかはアプリが決める
   - **見出しの名前（GitHub の決まり）:** GitHub の文書（[Section links](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#section-links)）と、同じ名前を作る github-slugger 2.0.0（ISC、`index.js` と `script/generate-regex.js`）で読んだ。見出しの見えている文字（太字などの印は外し、コードの字は残し、画像は何も足さない）の前後の空白を除き、小文字にする。次に、数字の「その他」（No。上付きや分数）、括弧と引用符と「その他」の句読点（Ps・Pe・Pi・Pf・Po）、ハイフン以外のダッシュ（Pd）、すべての記号（Sm・Sc・Sk・So。絵文字を含む）、制御・書式・私用・未割り当て（Cc・Cf・Co・Cn）、空白 U+0020 以外の区切り（Z*）を消す。ただし Unicode の Alphabetic の字（丸で囲んだ英字など）は残す。最後に空白 U+0020 を 1 つずつ `-` にする。文字・結合文字・10 進の数字・`_`・`-` は残るので、「## 使い方 (Windows)」は「使い方-windows」、「## 2.1 設定」は「21-設定」、「## 🎉 Release」は「-release」になる
@@ -7375,7 +7375,7 @@ IEnumerable<Appointment<string>> Occurrences(Meeting meeting, DateRange range)
 - **始まりの日を動かす（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606198)）:** 決まりを変えて始まりが合わなくなると、`start` を `FirstDate` の日へ動かす
 - **使う人が始まりの日を変えた時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095069287)）:** 1 つだけ選んでいる曜日、日付、月は、新しい日に合わせて変わる。選んだ曜日が 2 つ以上で新しい日が合わない時は、始まりを次の合う日へ動かす
 - **表せない決まり（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606569)）:** 決まりを直せない形で見せ、そのまま残す。予定の題名と時刻は直せる。始まりの日は直せない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095073735)。日を動かすと、残した決まりと合わなくなる）。一覧から種類を選ぶと、新しい決まりに替わる
-- **文（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089607293)）:** 欄の下に「2 週ごとの月曜、10 回」と出す。英語では "Every 2 weeks on Monday, 10 times" である。文は言語ごとに書き、語を順につながない（日本語と英語で語順が違う）。文の形は次の 6 つである（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095073735)）。平日は、曜日を並べずに「平日」とする。曜日が 3 つ以上なら「毎週月曜、水曜と金曜」、毎月は「毎月 15 日」「毎月第 2 月曜」「毎月の最後の日」、毎年は「毎年 1月15日」「毎年 1月の第 2 月曜」とする。終わりは後ろに「、10 回」か「、2027年1月15日 まで」を足す。表せない決まりは「この画面では直せない繰り返し」と出す。同じ文を `RecurrenceText` で作れる月に無い日の決まり（毎年 2 月 30 日）は、直すまで日が 1 つも出ないが、文はその日をそのまま「毎年 2月30日」と書く（提案、[レビュー](https://github.com/YUKIKEDA/XylemUI/pull/2136#issuecomment-8110380025) の B1。文は決まりを読むもので、別の日に見せない）
+- **文（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089607293)）:** 欄の下に「2 週ごとの月曜、10 回」と出す。英語では "Every 2 weeks on Monday, 10 times" である。文は言語ごとに書き、語を順につながない（日本語と英語で語順が違う）。文の形は次の 6 つである（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095073735)）。平日は、曜日を並べずに「平日」とする。曜日が 3 つ以上なら「毎週月曜、水曜と金曜」、毎月は「毎月 15 日」「毎月第 2 月曜」「毎月の最後の日」、毎年は「毎年 1月15日」「毎年 1月の第 2 月曜」とする。終わりは後ろに「、10 回」か「、2027年1月15日 まで」を足す。表せない決まりは「この画面では直せない繰り返し」と出す。同じ文を `RecurrenceText` で作れる。月に無い日の決まり（毎年 2 月 30 日）は、直すまで日が 1 つも出ないが、文はその日をそのまま「毎年 2月30日」と書く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8118181177)、[レビュー](https://github.com/YUKIKEDA/XylemUI/pull/2136#issuecomment-8110380025) の B1。文は決まりを読むもので、別の日に見せない）
 - **曜日のボタン（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097671602)）:** 週の始まりの曜日から並べる。見た目は略した曜日、a11y の名前は略さない曜日にする。`WeekStart` も、一覧から種類を選んだ時に週の始まりから書く。読んだ決まりの `WeekStart` は、種類を選び直すまで変えない
 - **誤り（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095069287)）:** 曜日が 1 つも無い、間隔か回数が空、合う日が無い、終わりが始まりより前の時は、欄を誤りにして文を出す。`value` には書かず、最後の正しい決まりを残す。空の間を null にすると、「しない」と見分けられない。標準の画面は、誤りがある間は保存しない
 - **見た目:** 種類は Select、間隔と回数は NumberBox、曜日は 2 つ以上を選べる SegmentedButton、日の決め方と終わり方は RadioGroup、終わりの日付は CalendarDatePicker で作る。どれも今ある部品なので、キーと読み上げは新しく決めない。`Primitive.RecurrenceField` は見た目を持たず、`Fluent.RecurrenceField` が付ける。見出しは欄の上に置く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097605933)。Fluent の `Field` の既定と同じ）
@@ -7390,11 +7390,14 @@ IEnumerable<Appointment<string>> Occurrences(Meeting meeting, DateRange range)
   - 1 回目では「これ以降」を出さない（導いた。全部の回になり、元の繰り返しが 0 回になる）。Google カレンダーのヘルプも、2 回目から出ると書く（[Delete an event](https://support.google.com/calendar/answer/37113)）
   - `HasDates` が false の決まりでも出さない（導いた。分けられない）
   - 受ける関数の無い範囲は出さない（導いた）。「この回だけ」は、直す時に `Change`、消す時に `Delete` が要る
+  - 選べる物が 1 つも無い予定は、ドラッグも Delete も受けない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2151#issuecomment-8113045148)。例えば、`Change` が無く、`Scopes` が `This` だけの時）
   - `Scopes` に `This` も `All` も無い時は `ArgumentException` にする（導いた。1 回目で選べる物が無い）。並びは、渡した順によらず上の順である（導いた）
 - **形（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089741399)）:** 1 つを選んで OK を押すダイアログで、初めは「この回だけ」が選ばれている。取り消しと Esc では、何も変えない
 - **聞く時:** 入力の画面を開く前（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089605035)）、ドラッグを離した時と長さを変えて離した時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089605439)）、Delete を押した時（導いた。同じ 3 つの範囲がある）に聞く。入力の画面の削除のボタンは、開く前に選んだ範囲を消し、もう 1 度は聞かない（導いた）
 - **聞かない時（導いた）:** 新しい予定、`ReadOnly` の回、`Series` が null を返した予定である
-- 聞いている間に、その回がアプリから渡されなくなったら、画面を閉じて何も変えない（導いた。上の「ドラッグ」の取り消しの決まり）
+- 聞いている間に、その回がアプリから渡されなくなったら、画面を閉じて何も変えない（導いた。上の「ドラッグ」の取り消しの決まり）。その回が `ReadOnly` になった時、`Series` が違う値を返すようになった時、ドラッグで聞いている間に別の日付の範囲へ替わった時も、同じ扱いにする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2151#issuecomment-8113045148)。選んだ時に、見えていた物と違う変更になる）。その回の時刻だけが変わった時は、ドラッグと同じく、新しい時刻から続ける（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2151#issuecomment-8113045148)）
+- 答えた時に、`CanChange` をもう 1 度尋ねる。ドラッグの時に尋ねた後で、その回の時刻か、アプリの都合が変わっているかもしれない。断られたら、何も変えずに元の位置へ戻す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2151#issuecomment-8118180797)。断られた場所でドラッグを離した時と同じ動きで、知らせの文は出さない）。聞いている間に新しい時刻が断られる場所になったら、行き先の印も、置けない場所の見た目にする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2151#issuecomment-8118180797)）
+- 予定表は、変更を渡す前と、聞いている間にデータが変わるたびに `Series` を呼ぶ。`AppointmentSeries` は record なので、等しければ同じ繰り返しである（作り手の選択）
 
 Syncfusion の WinUI 用は、直す時と消す時に部品が聞く（help.syncfusion.com の WinUI Scheduler「Appointment Editing」）。アプリが答えを決めておくこともできる。Flutter 用は、ドラッグでは聞かず、その回だけを例外にする（`views/calendar_view.dart` 2502〜2545 行目）。
 
@@ -7421,11 +7424,12 @@ Syncfusion の WinUI 用は、直す時と消す時に部品が聞く（help.syn
 - **1 回だけなら、隣の回を越えて動かせる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089742498)）:** 止めたいアプリは `CanChange` で断る。古い Outlook と Syncfusion の Flutter 用（同 2453〜2500 行目）は、越えられない
 - **「全部」と「これ以降」では、どの回も同じだけずらす（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089741754)）:** 「月曜と水曜」の月曜の回を火曜へ動かすと、「火曜と木曜」になる。RFC 5545 の 3.8.4.4 節も、後の回を同じ時間だけずらす
   - 時刻と長さも、始まりと終わりの差だけを、1 回目の予定に足す（導いた）。1 回だけ変えてあった回を動かしても、決まりの時刻から同じだけずれる
+  - 縮めた差が元の長さ以上の時は、その回の新しい長さにする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2151#issuecomment-8113045148)。長さが 0 以下にならない）。終日の行と時間の格子の間を移した時は、差が無いので、その回の新しい時刻と長さを全部の回に使う（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2151#issuecomment-8113045148)）
   - 2 週ごとの決まりでは、`WeekStart` も同じだけ回す（導いた）。回さないと、曜日が週の区切りを越えた時に、回の間が 1 週間ずれる
   - 終わりの日付は、回の数が変わらないように動かす（導いた）
   - 行をまたぐ移動（行 SC9）でも、替わる人は全部の回で同じである（導いた）
-- **毎月と毎年の決まり（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090069266)）:** つかんだ回の新しい日付から、決まりを作り直す。月によって曜日と日付の並びが違うので、同じ日数だけずらした日は、1 つの決まりで表せないことがある。日付の決まりは新しい日付、「第何の何曜日」の決まりは新しい日の第何週かと曜日になる。元が「最後」で、新しい日も月の最後の 7 日に入るなら、「最後」のままにする。「第 2 月曜」の回を次の日へ動かすと、「第 2 火曜」になる。1 日が火曜の月では、その日は第 2 月曜の 6 日前になる（2026 年 9 月は、14 日の回が 8 日へ動く）
-- **表せない決まりを、ほかの日へ動かした時（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090069661)）:** 選ぶ画面で「これ以降」と「全部」を選べない形にし、「この繰り返しの日は、ここでは変えられない」と添える。同じ日の中で時刻だけを動かす時は、3 つとも選べる
+- **毎月と毎年の決まり（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090069266)）:** つかんだ回の新しい日付から、決まりを作り直す。月によって曜日と日付の並びが違うので、同じ日数だけずらした日は、1 つの決まりで表せないことがある。日付の決まりは新しい日付、「第何の何曜日」の決まりは新しい日の第何週かと曜日になる。元が「最後」で、新しい日も月の最後の 7 日に入るなら、「最後」のままにする。「第 2 月曜」の回を次の日へ動かすと、「第 2 火曜」になる。1 日が火曜の月では、その日は第 2 月曜の 6 日前になる（2026 年 9 月は、14 日の回が 8 日へ動く）。1 回目の予定は、つかんだ回が移った月の数だけ元の月からずらし、その月から、新しい決まりに合う最初の日に置く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2151#issuecomment-8113045148)）。終わりの日付は、そのままで回の数が変わらなければ動かさず、変わる時だけ、同じ数の最後の回の日にする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2151#issuecomment-8113045148)）
+- **表せない決まりを、ほかの日へ動かした時（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090069661)）:** 選ぶ画面で「これ以降」と「全部」を選べない形にし、「この繰り返しの日は、ここでは変えられません。」と添える（文は[決定](https://github.com/YUKIKEDA/XylemUI/issues/2151#issuecomment-8113045148)）。同じ日の中で時刻だけを動かす時は、3 つとも選べる
 
 **1 回だけ変えた回（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089739836)）:** 「全部」の変更の後も残すように、見本と文書で勧める。1 月 11 日だけを 14 時にした会議を、「全部」で 10 時に変えると、1 月 11 日は 14 時のままになる。どの回も同じだけずらした時は、アプリが `Except` の日付も同じだけずらす（導いた）。覚えておくのはアプリなので、XylemUI は強いない。
 
@@ -7433,12 +7437,12 @@ Syncfusion の WinUI 用は、直す時と消す時に部品が聞く（help.syn
 
 - 欄のまとまりは役 Group にし、名前は「繰り返し」、説明は決まりの文にする。文を読むのは、フォーカスがまとまりの外から中へ入った時だけである（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089745820)）。欄を変えても、文にライブの設定を付けない（導いた）
 - 始まりの日を動かした時は、新しい日を 急がない優先度（`AnnouncePriority.Normal`）で 1 回読ませる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097671602)。画面を見る人は、欄の変化で気づく）。文は「始まりを 2027年1月6日 に変えました」、英語は "The start moved to Jan 6, 2027" である
-- 選ぶ画面は役 Dialog で、開くと「この回だけ」にフォーカスが行く。上下の矢印で選び、Enter で OK、Esc で取り消す（導いた。§13.1 の Dialog と RadioGroup の決まり）。閉じると、元の予定にフォーカスが戻る。予定が消えていれば、同じ時刻のマスへ移す
+- 選ぶ画面は役 Dialog で、開くと「この回だけ」にフォーカスが行く。上下の矢印で選び、Enter で OK、Esc で取り消す（導いた。§13.1 の Dialog と RadioGroup の決まり）。閉じると、元の予定にフォーカスが戻る。予定が消えていれば、同じ時刻のマスへ移す。「これ以降」か「全部」を動かした後は、動かした先にある回へ移す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2151#issuecomment-8113045148)。アプリが回のキーを付け直しても、動かした予定の新しい時刻を読む）
 - 曜日のボタンは、Tab で 1 つに止まり、矢印で動いて Space で切り替える（導いた。§13.1 の SegmentedButton の、複数を選ぶ設定）
 
 **費用（作り手の選択）:** `GetDates` は `appointments` の中で呼ばれるので、走るのは範囲かデータが変わった時だけである。範囲の始まりの近くへ飛んでから数え、始まりからの年数に費用が比例しないようにする。回数で終わる決まりだけは、始まりから数える。どの決まりも `DateOnly.MaxValue` で止まる。測った時間は [sc7-recurrence.md](../benchmarks/sc7-recurrence.md) にある。`RRULE` は外から来る文字なので、項目ごとの値の数を、その項目が取れる値の数までに抑える。ドラッグの間のフレームは、今と同じく割り当て 0 である。
 
-**文言（行 LC4 の辞書に足すもの。英語と日本語）:** 「しない」「毎日」「毎週」「毎月」「毎年」「間隔」「第 1」〜「第 4」「最後」「月の最後の日」「終わり」「なし」「日付」「回数」「この回だけ」「これ以降」「全部」、選ぶ画面の題名（直す時と消す時）、決まりの文、始まりの日を動かした知らせ、誤りの文。「平日」「繰り返し」は今ある物を使う。ほかの言語は英語に落とす（§4.11「Flutter に対応する文が無いメッセージ」）。言い回しは作り手の選択で、初めの画像と一緒にオーナーに見せる。
+**文言（行 LC4 の辞書に足すもの。英語と日本語）:** 「しない」「毎日」「毎週」「毎月」「毎年」「間隔」「第 1」〜「第 4」「最後」「月の最後の日」「終わり」「なし」「日付」「回数」「この回だけ」「これ以降」「全部」、選ぶ画面の題名（「どの回を変更しますか？」「どの回を削除しますか？」）、決まりの文、始まりの日を動かした知らせ、誤りの文。「平日」「繰り返し」は今ある物を使う。ほかの言語は英語に落とす（§4.11「Flutter に対応する文が無いメッセージ」）。選ぶ画面の題名、日を変えられない時の文、英語の選択肢（"This appointment"、"This and following appointments"、"All appointments"）は、画像を見せてオーナーが決めた（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2151#issuecomment-8113045148)）。
 
 **実装の分け方:** 4 つの PR に分ける。どれも、その PR だけで使える形にする。
 

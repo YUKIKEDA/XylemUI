@@ -12,6 +12,13 @@ public sealed record DocumentViewOptions
     /// </summary>
     public DocumentLook? Look { get; init; }
 
+    /// <summary>
+    /// Gets what a click on a link calls, with the link's address as the document has it; <see langword="null"/> to open only the
+    /// addresses of http, https, and mailto with the window's launcher (<see cref="Launcher.Current"/>), and none of the other kinds,
+    /// since a document comes from outside the app.
+    /// </summary>
+    public Action<string>? LinkClicked { get; init; }
+
     /// <inheritdoc/>
     public override string ToString()
     {
