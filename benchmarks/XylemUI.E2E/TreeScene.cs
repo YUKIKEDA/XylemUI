@@ -17,7 +17,8 @@ namespace XylemUI.E2E;
 // and 1, which main aims at, can lie under a later box (at 798 x 599 box 674 covers box 1's middle, and half of the moves hovered
 // box 674; row M1c, Issue #947). With scroll (row V2), the boxes are in a scroll container
 // as large as the window, with a box far below that gives it room to scroll, and stay where the first frame put them; a frame
-// changes the scroll position, which draws the boxes moved inside a clip with no layout (design §3.4.1). With a list (row P02e),
+// changes the scroll position, which draws the boxes moved inside a clip with no layout (design §3.4.1); with zoom (row I2), scaled
+// at 1.5 too. With a list (row P02e),
 // the tree holds, in place of the boxes, a box as large as the window that scrolls vertically over 10,000 rows 20 high, made with
 // VirtualFor ("virtual") or with For in a column ("for"); a frame scrolls it 7 more pixels, so that the virtualized list makes a row
 // and takes one out about every third frame. Its layout time is the materialization stage's rounds with their layout passes. The list
@@ -54,11 +55,25 @@ internal sealed class TreeScene : IDisposable
     private int _avatarsToggled;
     private int _sinceToggle;
 
-    public TreeScene(Scene scene, bool noText, bool hover = false, bool scroll = false, string list = "", bool bars = false, int avatars = 0)
+    public TreeScene(
+        Scene scene,
+        bool noText,
+        bool hover = false,
+        bool scroll = false,
+        string list = "",
+        bool bars = false,
+        int avatars = 0,
+        bool zoom = false
+    )
     {
         if (bars && !scroll && list.Length == 0)
         {
             throw new ArgumentException("The bars go on a box that scrolls: give --scroll or --list with --bars.", nameof(bars));
+        }
+
+        if (zoom && !scroll)
+        {
+            throw new ArgumentException("The zoom is the scroll container's: give --scroll with --zoom.", nameof(zoom));
         }
 
         _scene = scene;
@@ -109,6 +124,14 @@ internal sealed class TreeScene : IDisposable
             _tree.AppendChild(_root, parent);
             _ = Absolute(parent, 0, 2_000, 16, 16);
             _scroll = _tree.ScrollStateFor(parent);
+
+            // A container that zooms (row I2) at 1.5 about its start: each frame draws the boxes scaled.
+            if (zoom)
+            {
+                _tree.SetZoom(parent, 0.5f, 4);
+                _scroll.ZoomTo(1.5f, System.Numerics.Vector2.Zero);
+            }
+
             if (bars)
             {
                 NodeHandle container = parent;

@@ -564,7 +564,13 @@ public static partial class Fluent
         );
     }
 
-    private static ButtonJoin JoinOf(int index, int count) =>
+    /// <summary>
+    /// Returns how a segment joins its neighbors.
+    /// </summary>
+    /// <param name="index">The segment's index.</param>
+    /// <param name="count">The number of segments.</param>
+    /// <returns>The join.</returns>
+    internal static ButtonJoin JoinOf(int index, int count) =>
         count == 1 ? ButtonJoin.None
         : index == 0 ? ButtonJoin.First
         : index == count - 1 ? ButtonJoin.Last
@@ -655,11 +661,18 @@ public static partial class Fluent
         }
     }
 
-    // Puts the content in the middle of the button, as Fluent's button centers it (design §13.2, "中身の位置"): a row that centers
-    // its children on both axes (row P02h1). The row fills the button's content box: its width as a block child, its height as a
-    // fraction, which resolves only when the button's height is definite (a button a row stretches), and is the content's height
-    // otherwise. A row, not a grid, because the flex layout is in every app and the grid's added 114,936 bytes (Issue #952).
-    private static Element Centered(params ReadOnlySpan<Element> content) =>
+    /// <summary>
+    /// Puts the content in the middle of the button, as Fluent's button centers it (design §13.2, "中身の位置"): a row that centers
+    /// its children on both axes (row P02h1).
+    /// </summary>
+    /// <remarks>
+    /// The row fills the button's content box: its width as a block child, its height as a fraction, which resolves only when the
+    /// button's height is definite (a button a row stretches), and is the content's height otherwise. A row, not a grid, because the
+    /// flex layout is in every app and the grid's added 114,936 bytes (Issue #952).
+    /// </remarks>
+    /// <param name="content">The content.</param>
+    /// <returns>The row.</returns>
+    internal static Element Centered(params ReadOnlySpan<Element> content) =>
         Elements.Row(content).JustifyContent(JustifyContent.Center).AlignItems(AlignItems.Center).HeightFraction(1);
 
     // The bar of a hold button's progress (PR #1072's review, B2): Fluent's progress bar of medium thickness, 2 high, along the

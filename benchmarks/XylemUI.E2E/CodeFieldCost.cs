@@ -65,6 +65,7 @@ internal static class CodeFieldCost
             Measure(report, "scroll3", i => scene.ScrollTo(i * 3), null);
             Measure(report, "scroll_page", i => scene.ScrollTo(i * 40), null);
             Measure(report, "paint", _ => scene.Repaint(), null);
+
             // The line is the widest of the text before the samples: the others have as many characters as it had, or fewer than 80.
             for (int i = 0; i < 80; i++)
             {
