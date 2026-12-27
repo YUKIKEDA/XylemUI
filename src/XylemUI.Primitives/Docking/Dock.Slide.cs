@@ -64,10 +64,16 @@ public static partial class Primitive
         private bool IsSlid(NodeHandle node) => _slid.Peek() is not null && Array.Exists(_edges, e => IsWithin(node, e.Slide));
 
         // A folded tool's button slides the tool out with the focus in its content, and back in; another one's takes its place.
-        private void ToggleSlide(string id)
+        private void ToggleSlide(string id) => SetSlide(id, _slid.Peek() != id);
+
+        private void SetSlide(string id, bool open)
         {
+            if (open == (_slid.Peek() == id))
+            {
+                return;
+            }
+
             KeepFocus();
-            bool open = _slid.Peek() != id;
             _slid.Set(open ? id : null);
             ReactiveRuntime.WhenSettled(() =>
             {

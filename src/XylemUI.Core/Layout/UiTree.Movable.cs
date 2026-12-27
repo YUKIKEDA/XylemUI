@@ -175,7 +175,8 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Returns whether the focus is in a content placed in or under a node that is hidden or goes away, and waits for the frame's end:
-    /// a content placed elsewhere by then keeps it.
+    /// a content placed elsewhere by then keeps it. Of contents inside each other, the outermost under the node waits: the focus stays when
+    /// that one is placed elsewhere with the others in it, and an inner one placed elsewhere takes the focus out of it.
     /// </summary>
     /// <param name="focused">The focused node, in the subtree of <paramref name="node"/>.</param>
     /// <param name="node">The node.</param>
@@ -187,13 +188,12 @@ internal sealed partial class UiTree
             return false;
         }
 
+        NodeHandle place = default;
         for (NodeHandle at = focused; !at.IsNone; at = Nodes.GetRef(at).Parent)
         {
-            if (IsPlace(at) && _places[at] is { } content)
+            if (IsPlace(at))
             {
-                content.FocusWaitsIn = at;
-                NoteMoved(content);
-                return true;
+                place = at;
             }
 
             if (at == node)
@@ -202,7 +202,15 @@ internal sealed partial class UiTree
             }
         }
 
-        return false;
+        if (place.IsNone)
+        {
+            return false;
+        }
+
+        MovableContent content = _places[place];
+        content.FocusWaitsIn = place;
+        NoteMoved(content);
+        return true;
     }
 
     // Takes the contents out of the places under a node about to be freed: they stay alive (design §2.7).

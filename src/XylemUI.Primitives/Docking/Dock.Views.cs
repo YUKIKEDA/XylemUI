@@ -330,7 +330,8 @@ public static partial class Primitive
             if (_zoomShown.Peek() != group)
             {
                 _zoomShown.Set(group);
-                HideMain(group is not null);
+                Hide(_main, group is not null);
+                Hide(_front, group is null);
                 if (group is not null)
                 {
                     _slid.Set(null);
@@ -613,7 +614,7 @@ public static partial class Primitive
                     Computed.Create<IReadOnlyList<SharePane>>(() => [.. _children.Get().Select(PaneOf)]),
                     static p => p.Share.View,
                     static p => p.Pane,
-                    static p => p.Get().Share.View.Build(),
+                    static p => p.Get().Share.View.Build().HeightFraction(1),
                     new SplitViewOptions { Orientation = Axis, Splitter = _dock.Line(_dragging) }
                 );
 

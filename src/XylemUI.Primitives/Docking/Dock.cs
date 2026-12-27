@@ -59,6 +59,9 @@ public static partial class Primitive
         private readonly NodeHandle _root;
         private readonly NodeHandle _main;
 
+        // The place of the zoomed group, which takes the room of _main while there is one.
+        private readonly NodeHandle _front;
+
         private readonly Dictionary<string, Panel> _panels = [];
         private readonly Area _documents = new(null);
         private readonly Area[] _edges = [new(DockSide.Left), new(DockSide.Top), new(DockSide.Right), new(DockSide.Bottom)];
@@ -79,7 +82,9 @@ public static partial class Primitive
             _owner = Scope.CurrentRef;
             Element root = Row();
             Element main = Row().FlexGrow(1).MinWidth(0);
-            (_tree, _root, _main) = (root.Tree!, root.Node, main.Node);
+            Element front = Row().FlexGrow(1).MinWidth(0);
+            (_tree, _root, _main, _front) = (root.Tree!, root.Node, main.Node, front.Node);
+            Hide(_front, true);
             _empty = new EmptyView(this);
             _ = Effect.Create(Changed);
             _ = Effect.Create(CommitEdges);
@@ -89,10 +94,8 @@ public static partial class Primitive
             _tree.AppendChild(_main, Strip(_edges[2]).Node);
             _tree.AppendChild(_root, _main);
             Computed<IReadOnlyList<GroupView>> zoomed = Computed.Create<IReadOnlyList<GroupView>>(() => _zoomShown.Get() is { } group ? [group] : []);
-            _tree.AppendChild(
-                _root,
-                Row().For(zoomed, static g => g, static g => g.Get().View.Place().FlexGrow(1).MinWidth(0)).FlexGrow(1).MinWidth(0).Node
-            );
+            _ = front.For(zoomed, static g => g, static g => g.Get().View.Place().FlexGrow(1).MinWidth(0));
+            _tree.AppendChild(_root, _front);
 
             Element = root.PartKeyContext(PrimitiveKeyBindings.DockContext)
                 .OnActionsOf<DockAction>(Act)
@@ -109,7 +112,7 @@ public static partial class Primitive
                 Computed.Create<IReadOnlyList<AreaPane>>(() => [.. EdgePane(_edges[0]), new AreaPane(-1, Middle(), Down), .. EdgePane(_edges[2])]),
                 static p => p.Key,
                 static p => p.Pane,
-                static p => p.Get().Render(),
+                static p => p.Get().Render().HeightFraction(1),
                 new SplitViewOptions { Splitter = Line(_edgeDrag) }
             );
 
@@ -130,7 +133,7 @@ public static partial class Primitive
                 ),
                 static p => p.Key,
                 static p => p.Pane,
-                static p => p.Get().Render(),
+                static p => p.Get().Render().HeightFraction(1),
                 new SplitViewOptions { Orientation = SemanticsOrientation.Vertical, Splitter = Line(_edgeDrag) }
             );
             return Column(Strip(_edges[1]), Body(view, _edges[1], _edges[3]), Strip(_edges[3]));
@@ -227,7 +230,9 @@ public static partial class Primitive
         {
             Panel panel = _panels[id];
             Computed<bool> open = Computed.Create(() => _slid.Get() == id);
-            Element button = Button(_dress.Folded?.Invoke(panel.Look, edge.Side!.Value, open) ?? PlainLook(panel.Look), () => ToggleSlide(id));
+            Element button = Button(_dress.Folded?.Invoke(panel.Look, edge.Side!.Value, open) ?? PlainLook(panel.Look), () => ToggleSlide(id))
+                .OnExpand(() => SetSlide(id, open: true))
+                .OnCollapse(() => SetSlide(id, open: false));
             NodeHandle node = button.Node;
             _ = Effect.Create(() => _tree.SetPartAccessibility(node, (open.Get() ? SlidInfo : FoldedInfo) with { Name = panel.Title.Get() }));
             _buttons[id] = node;
@@ -253,14 +258,7 @@ public static partial class Primitive
             return panel.Icon is { } icon ? Row(icon(), title) : Row(title);
         }
 
-        private void HideMain(bool hidden)
-        {
-            LayoutStyle style = _tree.WrittenStyleOf(_main);
-            if (style.Hidden != hidden)
-            {
-                _tree.SetStyle(_main, style with { Hidden = hidden });
-            }
-        }
+        private void Hide(NodeHandle node, bool hidden) => _tree.SetStyle(node, _tree.WrittenStyleOf(node) with { Hidden = hidden });
 
         // Runs a body in the dock's scope, with its tree as the current one and with no effect reading what the body reads.
         private void InOwner(Action body)

@@ -1096,7 +1096,7 @@ public sealed class DockTests
         Assert.Equal(1, scene.Made["d2"]);
     }
 
-    // A dock of 800 × 600 at (0, 0) in a box that takes the actions the dock leaves, with the looks and the contents kept by panel.
+    // A dock of 800 × 600 at (0, 0) in a box that counts the actions the dock leaves, with the looks and the contents kept by panel.
     private sealed class Scene : IAsyncDisposable
     {
         private Element _box;
@@ -1143,7 +1143,13 @@ public sealed class DockTests
                     scene._box = Row(around?.Invoke(dock) ?? dock)
                         .Width(800)
                         .Height(600)
-                        .OnActionsOf<DockAction>((in ActionEvent<DockAction> _) => scene.PassedOn++)
+                        .OnActionsOf<DockAction>(
+                            (in ActionEvent<DockAction> e) =>
+                            {
+                                scene.PassedOn++;
+                                e.Propagate();
+                            }
+                        )
                         .OnActionsOf<TabsAction>((in ActionEvent<TabsAction> _) => scene.PassedOn++);
                     return Column(scene._box).AlignItems(AlignItems.Start);
                 },
