@@ -66,24 +66,34 @@ public sealed class WakeTicker : IDisposable
 // Wake does nothing, instead of hanging (PR #926's review); and Win32MessageLoop.Wake, whose message to a window a modal loop
 // (a resize drag, DoDragDrop) does not drop as it may drop a thread message. A watchdog made off the UI thread has no thread to
 // post to and uses Wake alone. Restart counts the timeout again from the call, for a test whose limit starts at a point the OS sets
-// (a file dialog's first folder).
+// (a file dialog's first folder); such a test gives the time before that point a limit of its own.
 public sealed class LoopWatchdog : IDisposable
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
-    private readonly ManualResetEventSlim _finished = new();
+    private readonly ManualResetEvent _finished = new(false);
+    private readonly AutoResetEvent _restarted = new(false);
     private readonly Thread _thread;
+    private readonly Lock _gate = new();
     private volatile bool _expired;
-    private long _deadline = Environment.TickCount64 + (long)Timeout.TotalMilliseconds;
+    private long _deadline;
+    private bool _disposed;
 
     public LoopWatchdog()
+        : this(Timeout) { }
+
+    // Expires after the first limit, or 5 s after the last Restart.
+    public LoopWatchdog(TimeSpan first)
     {
+        _deadline = Environment.TickCount64 + (long)first.TotalMilliseconds;
         uint uiThread = UiThread.CheckAccess() ? GetCurrentThreadId() : 0;
         _thread = new Thread(() =>
         {
+            // A Restart wakes the wait, which then waits again to the new deadline.
+            WaitHandle[] handles = [_finished, _restarted];
             long left;
             while ((left = Interlocked.Read(ref _deadline) - Environment.TickCount64) > 0)
             {
-                if (_finished.Wait(TimeSpan.FromMilliseconds(left)))
+                if (WaitHandle.WaitAny(handles, TimeSpan.FromMilliseconds(left)) == 0)
                 {
                     return;
                 }
@@ -105,13 +115,31 @@ public sealed class LoopWatchdog : IDisposable
 
     public bool Expired => _expired;
 
-    // Counts the timeout again from now; after it expired, it does nothing.
-    public void Restart() => Interlocked.Exchange(ref _deadline, Environment.TickCount64 + (long)Timeout.TotalMilliseconds);
+    // Counts the timeout again from now, and wakes the watchdog's wait for it; after it expired, it does nothing. A dialog's thread
+    // may call it after the test disposed the watchdog, which it then ignores.
+    public void Restart()
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _ = Interlocked.Exchange(ref _deadline, Environment.TickCount64 + (long)Timeout.TotalMilliseconds);
+            _ = _restarted.Set();
+        }
+    }
 
     public void Dispose()
     {
-        _finished.Set();
+        _ = _finished.Set();
         _thread.Join();
-        _finished.Dispose();
+        lock (_gate)
+        {
+            _disposed = true;
+            _finished.Dispose();
+            _restarted.Dispose();
+        }
     }
 }
