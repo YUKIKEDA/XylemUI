@@ -212,8 +212,8 @@ internal sealed class PathImages
 
     private bool TryPaint(
         DisplayList list,
-        in PathRecord record,
-        in Matrix3x2 place,
+        scoped in PathRecord record,
+        scoped in Matrix3x2 place,
         int width,
         int height,
         bool isExact,
@@ -235,13 +235,15 @@ internal sealed class PathImages
         }
 
         PaintCount++;
+        PathPaint paint =
+            record.IsAliased ? PathPaint.Aliased
+            : isExact || !IsLight(record) ? PathPaint.Exact
+            : PathPaint.Light;
         bool isPainted = _painter.TryPaint(
             PathCellBuilder.Shared.Outline(list, record),
             place,
             record.IsStroke ? FillRule.NonZero : record.FillRule,
-            record.IsAliased ? PathPaint.Aliased
-                : isExact || !IsLight(record) ? PathPaint.Exact
-                : PathPaint.Light,
+            paint,
             width,
             height,
             _pixels.AsSpan(0, size),
