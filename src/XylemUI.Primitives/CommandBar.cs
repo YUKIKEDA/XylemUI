@@ -204,10 +204,7 @@ public static partial class Primitive
 
         // The window of the bar. Its items read it while they are made, before the bar's node is: a flyout's are in the window of its
         // anchor then, and a bar's in the window being built.
-        private UiWindow Window =>
-            !_bar.IsNone ? _tree.WindowOf(_bar)
-            : _flyout is { } flyout ? _tree.WindowOf(flyout.Anchor)
-            : _tree.MainWindow;
+        private UiWindow Window => _tree.WindowOf(_bar.IsNone && _flyout is { } flyout ? flyout.Anchor : _bar);
 
         public Element Build()
         {

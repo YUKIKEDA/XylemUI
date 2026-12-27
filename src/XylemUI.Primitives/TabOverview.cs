@@ -758,6 +758,9 @@ public static partial class Primitive
         private readonly List<TKey> _order = [];
         private readonly List<TKey> _gone = [];
         private readonly Signal<float> _ratio = Signal.Create(RatioOf(tree, host, selected));
+
+        // Where the pictures' images are; the host may be freed before they are given back.
+        private readonly TextureCache _images = tree.WindowOf(host).Images;
         private IStackPages<TKey>? _stack;
 
         // What the pictures were last drawn for, whose change makes them all stale.
@@ -1066,7 +1069,7 @@ public static partial class Primitive
         {
             ImageHandle old = picture.Image;
             bool resized = old.IsNone || picture.Width != _width || picture.Height != _height;
-            ImageHandle image = resized ? tree.WindowOf(host).Images.Reserve(_width, _height) : old;
+            ImageHandle image = resized ? _images.Reserve(_width, _height) : old;
             bool drawn;
             try
             {
@@ -1074,7 +1077,7 @@ public static partial class Primitive
             }
             catch when (resized)
             {
-                tree.WindowOf(host).Images.Release(image);
+                _images.Release(image);
                 throw;
             }
 
@@ -1082,7 +1085,7 @@ public static partial class Primitive
             {
                 if (resized)
                 {
-                    tree.WindowOf(host).Images.Release(image);
+                    _images.Release(image);
                 }
 
                 picture.Stale = true;
@@ -1093,7 +1096,7 @@ public static partial class Primitive
             (picture.Image, picture.Width, picture.Height, picture.Stale, picture.Dropped) = (image, _width, _height, false, false);
             if (resized && !old.IsNone)
             {
-                tree.WindowOf(host).Images.Release(old);
+                _images.Release(old);
             }
 
             return true;
@@ -1103,7 +1106,7 @@ public static partial class Primitive
         {
             if (!picture.Image.IsNone)
             {
-                tree.WindowOf(host).Images.Release(picture.Image);
+                _images.Release(picture.Image);
                 picture.Image = default;
             }
         }

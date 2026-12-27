@@ -77,8 +77,13 @@ internal sealed partial class UiTree
     /// <returns>The window, whose queues, focus, and popups a change of the node goes to.</returns>
     internal UiWindow WindowOf(in UiNode node) => _windows[node.Dirty.Window];
 
-    /// <inheritdoc cref="WindowOf(in UiNode)"/>
-    internal UiWindow WindowOf(NodeHandle node) => _windows[Nodes.GetRef(node).Dirty.Window];
+    /// <summary>
+    /// Returns the window a node is in, as <see cref="WindowOf(in UiNode)"/> does; for no node, <see cref="MainWindow"/>: a control's
+    /// effects run while its parts are made, before its own node is.
+    /// </summary>
+    /// <param name="node">The node, which lives; or none.</param>
+    /// <returns>The window.</returns>
+    internal UiWindow WindowOf(NodeHandle node) => node.IsNone ? MainWindow : _windows[Nodes.GetRef(node).Dirty.Window];
 
     /// <summary>
     /// Adds a window whose nodes the tree holds; <see cref="UiWindow"/>'s constructor calls it.

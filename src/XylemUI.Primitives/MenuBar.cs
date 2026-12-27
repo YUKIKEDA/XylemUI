@@ -132,6 +132,9 @@ public static partial class Primitive
     {
         private NodeHandle _restore;
 
+        // The window whose access keys a selected bar holds.
+        private UiWindow? _cues;
+
         // Where the focus was before the bar was selected: the context node of the bar's menus.
         public NodeHandle Restore => _restore;
 
@@ -178,7 +181,8 @@ public static partial class Primitive
 
             Selected = true;
             _restore = before;
-            tree.WindowOf(node).HoldMenuCues();
+            _cues = tree.WindowOf(node);
+            _cues.HoldMenuCues();
             return true;
         }
 
@@ -201,7 +205,13 @@ public static partial class Primitive
             }
 
             SetFocusable(false);
-            tree.WindowOf(node).ReleaseMenuCues();
+            ReleaseCues();
+        }
+
+        private void ReleaseCues()
+        {
+            _cues?.ReleaseMenuCues();
+            _cues = null;
         }
 
         // The bar is gone: its hold on the access keys ends. Its menus close and the focus moves with the nodes that go.
@@ -210,7 +220,7 @@ public static partial class Primitive
             if (Selected)
             {
                 Selected = false;
-                tree.WindowOf(node).ReleaseMenuCues();
+                ReleaseCues();
             }
         }
 

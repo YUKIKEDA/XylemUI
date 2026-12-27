@@ -26,6 +26,9 @@ internal sealed class ImageBlock
     private readonly ScopeRef _owner;
     private ImageSource? _source;
     private ImageEntry? _entry;
+
+    // The cache the entry is from, which outlives the node: the node may be freed before the block's scope ends.
+    private WindowImageCache? _cache;
     private ImageHandle _image;
     private int _width;
     private int _height;
@@ -146,7 +149,8 @@ internal sealed class ImageBlock
         _source = source;
         LetGo();
         var key = new ImageKey(source, _options.DecodeWidth ?? 0, _options.DecodeHeight ?? 0);
-        ImageEntry entry = _tree.WindowOf(Node).CachedImages.Acquire(key, this, _context);
+        _cache = _tree.WindowOf(Node).CachedImages;
+        ImageEntry entry = _cache.Acquire(key, this, _context);
         switch (entry.State)
         {
             case ImageEntryState.Ready:
@@ -335,7 +339,7 @@ internal sealed class ImageBlock
                 ShowingIndex = -1;
             }
 
-            _tree.WindowOf(Node).CachedImages.Leave(entry, this);
+            _cache!.Leave(entry, this);
         }
     }
 
