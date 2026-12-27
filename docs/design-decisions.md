@@ -907,7 +907,7 @@ Rejected:
   - 選べなければ `false` を返し、何も開かない（問い 8 の (b)）。比べた中で、この形をとるものは無い。GPUI もポータルも、親のフォルダを開く
   - macOS の開く口を `open` のプロセスにする（問い 9 の (b)、GPUI の `crates/gpui_macos/src/platform.rs` 1043〜1061 行目、Avalonia の `BclLauncher.cs` 60〜74 行目）。`Process` は禁じてあり、結果も「プロセスが起きた」ことしか分からない
   - Linux の示す口を v0.4 では出さず（`false` を返し）、v0.5 から入れる（問い 9 の (c)）。GPUI もポータルも、選べない時は親のフォルダを開く形で、何もしない形はとらない
-  - 示す口でパスの形をそろえない（実装の PR #1102 の問 1 の (a)。決定は (b)、https://github.com/YUKIKEDA/XylemUI/issues/1093#issuecomment-7456642255 ）。CI の runner で `SHParseDisplayName` は `/` の区切りと `\\?\` 付きのパスを解析せず、開く口は同じパスを開いたので、同じ `ILauncher` の 2 つのメソッドで同じパスの結果が食い違う。両方の口の入口でそろえる（同 (c)）は、開く口が今のまま開くので変える理由が無い
+  - 示す口でパスの形をそろえない（実装の PR #1102 の問 1 の (a)。決定は (b)、https://github.com/YUKIKEDA/XylemUI/issues/1093#issuecomment-7456642255 ）。CI の runner で `SHParseDisplayName` は `/` の区切りと `\\?` 付きのパスを解析せず、開く口は同じパスを開いたので、同じ `ILauncher` の 2 つのメソッドで同じパスの結果が食い違う。両方の口の入口でそろえる（同 (c)）は、開く口が今のまま開くので変える理由が無い
   - パスの形の振る舞いを期待値として固定せず、ホストがパスを変えずに渡すことだけを確かめる（実装の PR #1102 の問 2 の (b)）。Windows の版で OS の振る舞いが変わっても、テストが見つけられない
   - レジストリに書くテストを手元のゲートでも走らせる（実装の PR #1102 の問 3 の (a)）か、レジストリに書かない形に作り直す（同 (c)）。前者は開発者の機械のファイルの関連付けに触れ、後者は本物の `ShellExecuteExW` が種類の扱い手で開く道を確かめられない
   - テストで本物の `SHOpenFolderAndSelectItems` を呼び、`IShellWindows` で開いたエクスプローラの窓を探し、`IFolderView` で選んだ項目を確かめてから閉じる（問い 10 の (a)）。`./build.ps1` のテストのたびに、オーナーの画面にエクスプローラの窓が出る。オーナーは、テストでオーナーの画面に窓を出さないと決めている
@@ -6199,7 +6199,7 @@ Reason:
 Rejected:
   - 編集の命令の列まで公開する（文字の挿入、印の付け外し、分割などを 1 つずつ命令にする）。super_editor（`068a20d3`）は `Editor.execute(List<EditRequest>)`（`super_editor/lib/src/core/editor.dart` 253 行目）と `EditListener.onEdit`（1032〜1033 行目）を公開し、Lexical（`327711e5`）は `editor.update`（`packages/lexical/src/LexicalEditor.ts` 2079 行目）を公開する。欄の命令の名前が、すべて公開の契約になる。範囲の置き換えがあれば、アプリはどの編集も書ける
   - 知らせの名前を `DocumentChange(Index, Removed, Added)` にする。`TextBufferChange`（`Start`・`OldLength`・`NewLength`）と並べた時に、同じ物が別の言葉になる
-  - 置き換えたブロックが、前のブロックの `Id` を位置で受け継ぐ（作り手の `internal` の置き換えの形）。数の違う置き換えで、どのブロックが受け継ぐかが決まらない。アプリが渡したブロックの `Id` が、渡した後に変わる。`Id` を保つ口は、別の問いで改めて伺う（設計書の提案）
+  - 置き換えたブロックが、前のブロックの `Id` を位置で受け継ぐ（作り手の `internal` の置き換えの形）。数の違う置き換えで、どのブロックが受け継ぐかが決まらない。`Id` を保つ時は、下の `Replace(BlockId, Block)` で名指す
   - 欄の `RichTextState` の命令だけを公開し、`Document` は作り手だけが変える。欄の無い所（送った後の文書、見るだけの `DocumentView`）を変えられない
   - Avalonia（OSS）には、編集できる書式付きの欄が無い（GitHub の Issue #4625 が開いたまま）。比べる物にしなかった
 
@@ -6230,3 +6230,22 @@ Reason:
 
 Rejected:
   - ブロックを選ぶ、別の選択の型を足す。ProseMirror は、文字の選択（prosemirror-state `ffad5d94` の `src/selection.ts` 229 行目の `TextSelection`）とは別に、1 つのノードを選ぶ `NodeSelection`（325 行目）を持つ。`RichTextState.Selection` が 2 つの型を持つことになる
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118632940)。設計書 §13.1「文書を変える口」の「`Id` を保って中身を替える口」）:
+  `Document.Replace(BlockId id, Block block)` を足す。文書の中のどの深さのブロックでも、`id` のブロックを `block` に替え、`block` が `id` を受け継ぐ。渡せるのは、どの文書にも入っていないブロックだけである。`Changed` は、それを含むいちばん外のブロック 1 つの置き換えとして呼ぶ。
+
+Reason:
+  置き換えたブロックは渡したブロックの `Id` を持つと決めたので、アプリが打っている段落の文字だけを直すと、キャレットがすぐ前のブロックの終わりへ飛ぶ。アプリは選択の `DocumentPosition.Block` から `BlockId` を持っているので、一覧の項目の中の段落や表のセルも、外側を作り直さずに 1 回で替えられる。作り手の `internal` の置き換えと同じ規則である。
+
+Rejected:
+  - 型ごとに、`Id` を保った写しを返す口（`ParagraphBlock.WithText(InlineText)` など）。super_editor（`068a20d3`）の `ParagraphNode.copyParagraphWith` は、`id ?? this.id` で id を保ったまま中身を替える（`super_editor/lib/src/default_editor/paragraph.dart` 45〜56 行目）。入れ子の段落を直すには、外側の一覧と項目まで作り直す口が要り、公開の名前が型の数だけ増える
+  - アプリが `Id` を指定してブロックを作る。super_editor の node は、作る時に id を受け（`paragraph.dart` 29〜30 行目）、アプリが `Editor.createNodeId()`（`super_editor/lib/src/core/editor.dart` 46 行目）で作る。`ReplaceNodeRequest` は新しい node の id をそのまま使い（`default_editor/multi_node_editing.dart` 645 行目と 668 行目）、前の id を保つのは、アプリが同じ id で作った時だけである（同じファイルの 719 行目）。行 DV4 の「番号の中身はアプリから見えない」を改めることになる。Lexical（`327711e5`）の `replace` も新しい node の key を使い（`packages/lexical/src/LexicalNode.ts` 2015 行目）、前の node の中の選択を新しい node の終わりへ移す（2073 行目）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118632940)。設計書 §13.1 の `DocumentSelection`）:
+  選択は `DocumentSelection(DocumentPosition Anchor, DocumentPosition Focus)` で表す。`Anchor` は選び始めた側の動かない端、`Focus` はキャレットのある動く端である。
+
+Reason:
+  Web の選択の API（`Selection.anchorNode` と `focusNode`）と同じ言葉で、Lexical も選択の 2 つの端を `anchor` と `focus` と呼ぶ（`packages/lexical/src/LexicalNode.ts` 2064 行目の `selection.anchor, selection.focus`）。ProseMirror は `anchor` と `head`（prosemirror-state `ffad5d94` の `src/selection.ts` 29・32 行目）、super_editor は `base` と `extent`（`super_editor/lib/src/core/document_selection.dart` 51・62 行目）で、動かない端を最初に置く形は同じである。
+
+Rejected:
+  - `Anchor` と `Active`。WinUI は、動く端を「active end」と呼ぶ（Microsoft Learn の `SelectionOptions` の頁、`StartActive`）。ただし同じ列挙の `Active` は「欄がフォーカスを持つ」の意味でもあり、読んだ編集器（Lexical、ProseMirror、super_editor）に、端の名前に `Active` を使う物は無い

@@ -6526,12 +6526,13 @@ public enum RichTextBlockKind                                        // メン�
 }
 
 public sealed record InlineMention(string Id);                       // InlineRun が持つ。宛先の札
-public readonly record struct DocumentSelection(DocumentPosition Anchor, DocumentPosition Focus);   // Anchor は動かない端、Focus は動く端。等しければキャレット。名前と形は提案（オーナーの確認待ち）
+public readonly record struct DocumentSelection(DocumentPosition Anchor, DocumentPosition Focus);   // Anchor は動かない端、Focus は動く端。等しければキャレット。名前と形は決定（https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118632940）
 
 // Document（行 DV4）に足す。形は決定（下の「文書を変える口」）
 public sealed partial class Document
 {
     [UiThreadOnly] public void Replace(int index, int count, ReadOnlySpan<Block> blocks);   // いちばん外のブロックの index から count 個を blocks に替える
+    [UiThreadOnly] public void Replace(BlockId id, Block block);   // どの深さでも、id のブロックを block に替える。block が id を受け継ぐ
     public event Action<DocumentChange>? Changed;                  // 変えた後に呼ぶ。受け手の中では Replace できない
 }
 
@@ -6643,7 +6644,12 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 - **引数の誤り（導いた）:** `index` と `count` が並びの外を指す時は `ArgumentOutOfRangeException`、置き換えた後の文書の中で同じ `Id` のブロックが 2 つになる時は `ArgumentException` を投げる。`Id` は `VirtualFor` の鍵と位置の名指しに使うので、重ねられない
 - **`Id`（決定（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118464418)））:** 置き換えたブロックは、渡したブロックが作られた時の `Id` を持ち、前のブロックの `Id` を受け継がない。今のブロックをそのまま渡せば、その `Id` が残る。作り手の `internal` の置き換え（前の `Id` を受け継ぐ）とは別である
   - 気がかり: アプリは `Id` を指定してブロックを作れない。そのため、アプリが打っている段落の文字だけを直すと `Id` が変わり、キャレットは「文書を渡す形」の決まりで、すぐ前のブロックの終わりへ移る。この答えを伺った問いの文には、この不便を書いていなかった
-  - `Id` を保って中身を替える口（提案（オーナーの確認待ち））: `Document.Replace(BlockId id, Block block)` を足す。文書の中のどの深さのブロックでも、`id` のブロックを `block` に替え、`block` が `id` を受け継ぐ。作り手の `internal` の置き換えと同じ規則である。`Changed` は、そのブロックを含むいちばん外のブロックの 1 つの置き換えとして呼ぶ。上流の調べと別案は、この PR の後の問いで伺う
+  - **`Id` を保って中身を替える口（決定（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118632940)））:** `Document.Replace(BlockId id, Block block)` は、文書の中のどの深さのブロックでも、`id` のブロックを `block` に替え、`block` が `id` を受け継ぐ。作り手の `internal` の置き換えと同じ規則である。上の気がかりは、アプリがこの口で打っている段落を替えれば起きない。キャレットは同じ `Id` のブロックの、文字の数に収まる位置に残る
+    - `Changed` は、そのブロックを含む、いちばん外のブロック 1 つの置き換え（`OldCount` と `NewCount` が 1）として 1 回呼ぶ。外側のブロックは作り直すが、`Id` はそのまま写す（下の「ブロックの `Id`」と同じ）
+    - 渡せるのは、どの文書にも入っていないブロックだけである。入っていれば `ArgumentException` を投げる。受け継いだ後に、別の文書の中のブロックの `Id` が変わらないようにするためである
+    - `id` のブロックが文書に無い時も、`ArgumentException` を投げる（導いた）。名指した物が無い時に投げる口の先例（ドッキングの `DockLayout` の、パネルの `id` を受ける口）と同じである。`Document` の中で `BlockId` から引く公開の口は、これまで無かった
+    - 中のブロックの種類は、替える前と同じ居場所に入る物に限る。表のセルはセル（`TableCellBlock`）に、一覧の項目は項目（`ListItemBlock`）にしか替えられず、ほかは `ArgumentException` を投げる（導いた）。段落を見出しに替えるような、同じ居場所に入る種類の違いは受ける
+    - この口でも、アプリが文書を変えたので、欄の元に戻す履歴を捨てる（下の「文書を渡す形」）
 - **ほかの型との関係:** `Blocks` と `Version` は行 DV4 のままである。`DocumentPosition` は値で、置き換えに付いて動かない。欄は、下の「文書を渡す形」のとおり、自分の選択を置き直す。区切りの線（`RuleBlock`）の位置は、下の「区切りの線の位置」のとおりである
 - 上流: super_editor は、編集の命令の列を受ける `Editor.execute(List<EditRequest>)`（`core/editor.dart` 253 行目）と、変わった物の列を渡す `EditListener.onEdit`（1032〜1033 行目）を公開する。Lexical は `editor.update`（`packages/lexical/src/LexicalEditor.ts` 2079 行目）と `registerUpdateListener`（1428 行目）を公開する。WinUI の RichEditBox は、`ITextDocument` の `GetRange` と `SetText` で書き換えさせる（Microsoft Learn の ITextDocument の頁）
 
@@ -6662,6 +6668,9 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 - **見せる範囲:** キャレットのあるブロックの文字だけを、1 つの相手（`ITextInputClient`）として見せる。ブロックを移る時は、§4.7 の「ある欄から別の欄へ移るとき」と同じ 1 回の `Attach` で相手を替える。再変換と周辺の文字は、ブロックの中で効く。`ITextInputClient` は 1 本の文字の並びの位置で答えるので、文書の全体を見せると、ブロックの境に、消せない見えない文字が要る
 - **またぐ選択の上での変換:** 選択がブロックをまたぐ時は、変換が始まる時に選択を消してつなぎ、その位置から変換する。元に戻す時は、消した分と変換が 1 回分になる
 - **宛先の札:** U+FFFC の 1 文字として見せる
+- **変換中にアプリが文書を変えた時（導いた）:** §4.7 の「変換中にアプリが文字のシグナルに書いたら、先に変換を確定してから、アプリの値を置く」と同じにする。`Document` は、2 つの `Replace` のどちらでも、変える前に、つながっている欄を `internal` の口で呼ぶ。欄は `ITextInputPlatform.CommitComposition` で IME に確定させ、確定した文字を 1 回の編集として書く（`Changed` が 1 回呼ばれる）。その後で、アプリの置き換えを行う。`Changed` で知るのでは、アプリの値が入った後なので遅い
+  - 確定は、アプリが渡した `index` を古くしない。確定が変えるのは、変換中のブロックを含むいちばん外のブロック 1 つの中身で、ブロックの数は変わらないためである。そのため、この確定では「# 」と番地の変換を起こさず、確定した文字に改行があっても、ブロックを分けずに改行の文字として入れる。打ち込みで確定した時の変換は、今までどおりである
+  - アプリの置き換えが変換中のブロック（かその外側）に当たる時は、アプリの変更が勝つ。確定した文字は、置き換えで消える
 - **変換中の文字（決定（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133)））:** まだ決めていない文字は、欄の文字の葉にだけ見せ、`Document` には書かない。確定した時に、1 回の編集として書く。変換の間は `Blocks` も `Version` も変わらず、`Changed` も呼ばない。§4.9 の `TextField` も、変換中の文字を Signal に出さない。同じ文書を見るほかの `DocumentView`、`Changed` を聞く自動保存、`SourceOf` に、決めていない文字が出ない。またぐ選択を消す編集（上）は、変換の始まりに書く
 
 **a11y:**
@@ -6684,7 +6693,7 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 
 **確かめ方:**
 
-- Primitives（全 OS）: 上の表の操作のそれぞれと、その後の Ctrl+Z。乱数の編集の列で、元に戻すを全部行うと初めの文書と等しく、やり直すと最後の文書と等しい。触っていないブロックの参照と `Id` が残る。1 回の編集ごとに `Changed` が 1 回、`Version` が 1 つ進む。変換の間は `Changed` が呼ばれない。アプリが `Replace` を呼ぶと `CanUndo` と `CanRedo` が偽になる。`Formats` に無い書式が、キー・変換・貼り付け・ボタンのどれからも入らない
+- Primitives（全 OS）: 上の表の操作のそれぞれと、その後の Ctrl+Z。乱数の編集の列で、元に戻すを全部行うと初めの文書と等しく、やり直すと最後の文書と等しい。触っていないブロックの参照と `Id` が残る。1 回の編集ごとに `Changed` が 1 回、`Version` が 1 つ進む。変換の間は `Changed` が呼ばれない。アプリが `Replace` を呼ぶと `CanUndo` と `CanRedo` が偽になる（2 つの `Replace` のどちらでも）。`Replace(BlockId, Block)` の後も、キャレットが同じ `Id` のブロックに残る。変換中にアプリが `Replace` を呼ぶと、確定した文字が、アプリの変更より前に文書に入る（`Changed` が確定、アプリの順に 2 回呼ばれる）。アプリの置き換えが変換中のブロックに当たる時は、アプリの変更が勝つ。`Formats` に無い書式が、キー・変換・貼り付け・ボタンのどれからも入らない
 - 知らせ: キーで切り替えると「太字 オン」、もう 1 度で「太字 オフ」が 1 回ずつ出る。`RichTextState.Toggle` をボタンから呼んだ時は出ない
 - 表から外へ出る道: 最後のセルで Tab を押すと行が増える。その後、下矢印だけで表の後ろへ移り、次の Tab で次の部品へフォーカスが移る。上矢印と Shift+Tab、表が文書の最初と最後にある時、Ctrl+M の後の Tab でも確かめる
 - IME: 変換を決める Enter で `OnSubmit` が呼ばれない。ブロックを移ると、前の変換が確定する。またぐ選択の上での変換と、その取り消し
