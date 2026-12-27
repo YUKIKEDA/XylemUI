@@ -432,10 +432,43 @@ public interface IClipboard
 - **Linux（行 P04）:** `Private` と `Secret` は、MIME の `x-kde-passwordManagerHint` に `secret` を置く（Chromium の `clipboard_ozone.cc` 774〜788 行目、Firefox の `widget/gtk/nsClipboard.cpp` 334〜339 行目）。Chromium のコメントでは、KDE の Klipper、CopyQ、GPaste、cliphist が読む。`Secret` の文字は、中クリックで貼る PRIMARY の選択に写さない（Chromium の `clipboard_ozone.cc` 747〜753 行目）
 - **ヘッドレス:** `HeadlessClipboard.Privacy`（`ClipboardPrivacy`、初めは `Normal`）に、最後に書いた種類を持つ。アプリは、パスワードのコピーが `Secret` で書かれたことをテストできる。`Fails` の時は書かないので、前の値が残る
 - **XylemUI のパスワードの欄:** 変えない。伏せ字の欄は、見せている間もコピーと切り取りをしない（§13「PasswordField」、Issue #1151 の 12 巡目）
-- **時間で消す機能:** 含まない。消す前に「まだ自分が書いた中身か」を確かめる口と合わせて、行 PL6 で決める
+- **時間で消す機能:** 含まない。行 PL6 の下の「時間で消す」で決めた
 - **比べた物:** Chromium は `ScopedClipboardWriter` の `MarkAsConfidential`（3 つの印。パスワードの管理画面が使う）と `MarkAsOffTheRecord`（シークレット窓。2 つの印）を持つ（`ui/base/clipboard/scoped_clipboard_writer.cc`）。WinRT は `ClipboardContentOptions` の `IsAllowedInHistory` と `IsRoamable` を `Clipboard.SetContentWithOptions` に渡す。Avalonia 12（`IClipboard.SetDataAsync`）、GPUI（`ClipboardItem`）、Flutter（`Clipboard.setData`）は、この指定を持たない。Avalonia では、アプリが OS の形を名前で書けば作れる（`DataFormat.CreateBytesPlatformFormat`、`DataFormat.cs` 174 行目。試していない）
 - **テスト:** 3 つの種類で、置いた形と値（3 つの印が 0 の DWORD であること）、`Normal` で印が無いこと、印を置く途中で失敗した時に空になって `false` であること、`HeadlessClipboard.Privacy` を確かめる。本物のクリップボードの往復は、行 PL4 と同じくホストのテストにする
 - **測ること（実装の PR）:** 実行ファイルの大きさ（NativeAOT、main と比べる）。フレームの道は変えない
+
+**時間で消す（行 PL6）:** パスワードなどをコピーしたアプリが、しばらくしたらクリップボードから消せるようにする。利用者が後から別の物をコピーしていたら、それは消さない。頼み方、アプリを終える時、時間の既定は[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2240#issuecomment-8116982759)した。
+
+```csharp
+public interface IClipboard
+{
+    // 行 PL6。直前に書いた物を、delay の後に消すよう頼む
+    [UiThreadOnly] bool ClearAfter(TimeSpan delay);
+}
+
+// 使い方: パスワードを、履歴に残さずに書き、30 秒の後に消す
+if (clipboard.SetText(password, ClipboardPrivacy.Secret))
+{
+    clipboard.ClearAfter(TimeSpan.FromSeconds(30));
+}
+```
+
+- **頼み方（決定）:** 書いた後に `ClearAfter(delay)` を呼ぶ。待つことと、まだ自分の中身かの確かめは XylemUI が持つ。アプリはタイマーを持たない。時間の既定は無く、アプリが必ず渡す（KeePass は 12 秒、1Password は 90 秒、Bitwarden は利用者が選び、既定は消さない）
+- **何を消すか（導いた）:** そのクリップボードで最後に書き終えた物（`SetText` か `SetImage` が `true` を返した物）である。頼みは 1 つだけ持つ。もう一度 `ClearAfter` を呼ぶと、前の頼みの時間を、新しい時間で置き換える。同じアプリが後から書くと、前の頼みは取り消す（新しく書いた物は、`ClearAfter` を呼ばない限り消さない）
+- **戻り値（導いた）:** 頼みを持った時に `true` を返す。まだ何も書いていない時、最後に書いた物がもうクリップボードに無い時（ほかのプログラムが書いたか、空にした）、書くのに失敗した後は、頼みを持たずに `false` を返す。書くメソッドと同じく、アプリは頼みが効かなかったことを知れる。`ClearAfter` そのものは、クリップボードを開かず、消さない。消すのは、時間が来た後の UI スレッドである
+- **時間（導いた）:** `delay` は 0 以上で、`Task.Delay` と同じく 4,294,967,294 ms（約 49.7 日）までである。負の時間（`Timeout.InfiniteTimeSpan` を含む）と、それより長い時間は `ArgumentOutOfRangeException` を投げ、前の頼みは変えない。0 は、UI の待ち行列の次の 1 件で消す。呼んだその場では消さない（呼んだ中で消すと、下の「開けない時」の待ちを、呼び出しの中で扱うことになる）
+- **まだ自分の中身か（導いた）:** 行 PL6 の工程表の行が決めたとおり、Windows では `GetClipboardSequenceNumber` で確かめる。この番号は、ウィンドウステーションごとに 1 つあり、中身が変わるか空にするたびに増える（Microsoft Learn の `GetClipboardSequenceNumber`）。書く時は、最後の形を置いた後、`CloseClipboard` の前に番号を読んで覚える。開いている間は、ほかのプログラムは中身を変えられないので、ほかの物の番号を覚えることは無い。中身の文字は比べない。そのため、利用者が同じ文字をコピーし直した時も、利用者の物として残す
+  - macOS（行 P06）は `NSPasteboard` の `changeCount`、Linux（行 P04）は選択の持ち主を失ったことで、同じことを確かめる
+- **消す時の確かめ（導いた）:** 時間が来たら、UI スレッドで、クリップボードを開き、番号が覚えた物と同じ時だけ `EmptyClipboard` し、閉じる。確かめと消すことを 1 回の `OpenClipboard` の中で行うので、確かめた後にほかのプログラムが書いた物を消すことは無い。開く前に番号を読み、もう違えば、開かずに頼みを捨てる
+- **開けない時（導いた）:** 時間が来た時に、ほかのプログラムがクリップボードを開いていたら、100 ms ごとに開き直す。番号が変わったら、やめる。消すまで続けるのは、目的がパスワードを残さないことだからである。UI スレッドは待たない。開き直しは、次の時間を待つ頼みとして積む（行 PL4 の「待たない」は、アプリが呼ぶメソッドの決まりで、ここでもアプリの呼び出しは待たない）
+- **PC が眠っている間（導いた）:** 時間は、眠っている間も進む。目的が「しばらくしたら残さない」なので、夜に眠らせて朝に起こしたら、起きた時に消す。.NET のタイマーは、Windows 8 からは眠っている間を数えない `QueryUnbiasedInterruptTime` で進む（dotnet/runtime v10.0.0 の `TimerQueue.Windows.cs` のコメント）。そこで、期限は眠っている間も進む時計（`GetTickCount64`、`Environment.TickCount64`）で覚え、タイマーが鳴った時と、起きた知らせ（`WM_POWERBROADCAST` の `PBT_APMRESUMEAUTOMATIC`）で比べる。期限を過ぎていれば、すぐに消す
+- **アプリを終える時（決定）:** 時間が来る前にアプリが終わる時（`Quit` か、最後の窓を閉じてループが終わった後）、頼みがあれば、まだ自分の中身の時だけ消す。ほかのプログラムが開いていたら、100 ms ごとに、終わりを 1 秒まで待って開き直す（作り手の選択。終わるアプリを長く止めないため）。異常終了と強制終了では消せない
+- **履歴には残る:** 消すのはクリップボードの今の中身だけである。`Normal` で書いた物は、Windows の履歴（Win+V）やほかの機器への同期に残ったままになる。履歴に残したくない物は、`Private` か `Secret` で書く（行 PL5）。XML の文書にもこう書く
+- **ヘッドレス:** `HeadlessClipboard` も同じ決まりで消す。時間はアプリの `TimeProvider`（`HeadlessApp.Time`）で進むので、テストは `Pump` で時間を進めて確かめる。ほかのプログラムが書いたことは、テストが `Text` などを書き換えることで表す（書き換えると、番号に当たる物が変わる）。公開の名前は足さない。頼みがあるかは、`ClearAfter` の戻り値と、時間を進めた後の中身で確かめる
+- **使わないアプリ:** `ClearAfter` を呼ばないアプリは、タイマーも、起きた知らせの扱いも持たない。番号を覚えるのは、書くたびに 1 回 `GetClipboardSequenceNumber` を呼ぶことだけである
+- **比べた物:** KeePass 2（設定 `ClipboardClearAfterSeconds` が 12、`ClipboardClearOnExit` が既定で有効）、1Password 8（90 秒で消す。終える時にも消す。コミュニティでの社員の説明）、Bitwarden（「Clear clipboard」。既定は消さない）は、どれもアプリ自身がタイマーを持つ。iOS は `UIPasteboard` の `setItems(_:options:)` に期限（`expirationDate`）を渡す。Android 13 からは、OS が一定の時間の後に消す（Android Developers の「Secure clipboard handling」）。Chromium は macOS でだけ、履歴に残さない中身に、非公開の呼び出しで 5 分の期限を付ける。Avalonia 12 はすぐに空にする `ClearAsync` だけを持ち、Flutter と GPUI は持たない
+- **テスト:** 偽の時計で、時間が来ると消えること、来る前は消えないこと。後からほかの物が書かれると消さないこと。同じ文字を書き直されると消さないこと。同じアプリが後から書くと前の頼みが消えること。二度の `ClearAfter` で後の時間になること。0 で次の 1 件で消えること。負と長すぎる時間で投げること。書く前と失敗の後に `false` であること。終える時に消えること。Windows では、本物のクリップボードで、番号の確かめと、開けない時の開き直し（テストが開いたまま持つ）を確かめる。眠りは、期限の比べを、時計を差し替えて確かめる
+- **測ること（実装の PR）:** 呼ばないアプリの実行ファイルの大きさ（NativeAOT、main と比べる）。フレームの道は変えない
 
 **作る順（`XylemApp.Run`）:** 行 PL1 の前の `XylemApp.Run` と `DesktopWindow` のコンストラクタの順を保つ。ただし窓を見せるのは、最初のフレームを Present した後である（Issue #907 でオーナーが決定）。手順 4〜7 は `XylemApp.OpenWindow` で、本物の窓のテストも通る（4a）。§2.13「ウィンドウ」はここを指す。
 
