@@ -4,7 +4,7 @@ namespace XylemUI.Testing;
 /// The clipboard of a <see cref="HeadlessApp"/>: plain text, HTML, and an image in memory, which a test reads and sets (design §4.9, "The clipboard";
 /// §12.4).
 /// </summary>
-public sealed class HeadlessClipboard : IClipboardBackend
+public sealed class HeadlessClipboard : IClipboard
 {
     /// <summary>
     /// Gets or sets the clipboard's text; <see langword="null"/> for an empty clipboard.
@@ -21,34 +21,67 @@ public sealed class HeadlessClipboard : IClipboardBackend
     /// </summary>
     public ClipboardImage? Image { get; set; }
 
-    /// <inheritdoc/>
-    public string? GetText() => Text;
+    /// <summary>
+    /// Gets or sets a value indicating whether the clipboard fails as one that another program holds open does (design §6.0,
+    /// "アプリから使うクリップボード"): what reads it gives <see langword="null"/>, and what writes gives <see langword="false"/> and leaves it as
+    /// it was. <see langword="false"/> at the start. <see cref="HasText"/> and <see cref="HasImage"/> answer as before, as the OS's do.
+    /// </summary>
+    public bool Fails { get; set; }
 
     /// <inheritdoc/>
-    public string? GetHtml() => Html;
+    [UiThreadOnly]
+    public string? GetText() => Opens() ? Text : null;
 
     /// <inheritdoc/>
-    public ClipboardImage? GetImage() => Image;
+    [UiThreadOnly]
+    public string? GetHtml() => Opens() ? Html : null;
 
     /// <inheritdoc/>
-    public bool HasImage() => Image is not null;
+    [UiThreadOnly]
+    public ClipboardImage? GetImage() => Opens() ? Image : null;
+
+    /// <inheritdoc/>
+    [UiThreadOnly]
+    public bool HasImage()
+    {
+        UiThread.VerifyAccess();
+        return Image is not null;
+    }
 
     /// <inheritdoc/>
     /// <remarks>
     /// An empty text is no text, as a paste of it changes nothing.
     /// </remarks>
-    public bool HasText() => !string.IsNullOrEmpty(Text);
+    [UiThreadOnly]
+    public bool HasText()
+    {
+        UiThread.VerifyAccess();
+        return !string.IsNullOrEmpty(Text);
+    }
 
     /// <inheritdoc/>
+    [UiThreadOnly]
     public bool SetText(string text) => SetText(text, null);
 
     /// <inheritdoc/>
+    [UiThreadOnly]
     public bool SetText(string text, string? html)
     {
         ArgumentNullException.ThrowIfNull(text);
+        if (!Opens())
+        {
+            return false;
+        }
+
         Text = text;
         Html = html;
         Image = null;
         return true;
+    }
+
+    private bool Opens()
+    {
+        UiThread.VerifyAccess();
+        return !Fails;
     }
 }

@@ -4,7 +4,9 @@ namespace XylemUI.Tests;
 [Collection(UiThreadGroup.Name)]
 public sealed class ScopeTests(UiThreadFixture ui)
 {
+    private static Signal<int> _set = null!;
     private static long _sink;
+    private static long _seen;
 
     /// <summary>
     /// Disposing a scope disposes its children first, newest first, each with what it owns, and then runs its own cleanups,
@@ -659,6 +661,131 @@ public sealed class ScopeTests(UiThreadFixture ui)
             // Three a round: the helper runs 100 unmeasured rounds before the 1,000, and a window again when a background GC
             // overlapped it.
             Assert.Equal(ran + (3 * runs), _sink);
+        });
+
+    /// <summary>
+    /// A disposal is one batch: a signal that a cleanup sets runs no effect while the rest of the scope goes away. The scope's own
+    /// effects never run again, and those outside it run once, after it is gone (Issue #2116).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An effect outside the scope that reads a signal and logs whether the scope lives. In the scope, or in an effect made with no
+    ///   scope: an effect that reads the same signal, then two children whose cleanups set it and log its value.
+    ///
+    /// Steps:
+    /// - Dispose the scope, or the effect, with no batch open.
+    ///
+    /// Expected:
+    /// - The two cleanups, then the outside effect once with the last value; the inside effect logs nothing.
+    /// </remarks>
+    /// <param name="effect">Whether an effect is disposed, and not a scope.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Dispose_CleanupsSetASignal_RunNoEffectBeforeTheEnd(bool effect) =>
+        ui.Invoke(() =>
+        {
+            var log = new List<string>();
+            Signal<int> signal = Signal.Create(0);
+            int gone = 0;
+            using Effect outside = Effect.Create(() => log.Add($"outside {signal.Get()} {gone}"));
+            Action body = () =>
+            {
+                Scope.OnCleanup(() => gone++);
+                _ = Effect.Create(() => log.Add($"inside {signal.Get()}"));
+                for (int i = 0; i < 2; i++)
+                {
+                    _ = Scope.Create(() =>
+                        Scope.OnCleanup(() =>
+                        {
+                            signal.Set(signal.Peek() + 1);
+                            log.Add($"cleanup {signal.Peek()}");
+                        })
+                    );
+                }
+            };
+            Effect? made = effect ? Effect.Create(body) : null;
+            ScopeHandle scope = effect ? default : Scope.Create(body);
+            log.Clear();
+
+            if (made is not null)
+            {
+                made.Dispose();
+            }
+            else
+            {
+                Scope.Dispose(scope);
+            }
+
+            Assert.Equal(["cleanup 1", "cleanup 2", "outside 2 1"], log);
+        });
+
+    /// <summary>
+    /// A cleanup that throws still ends the batch of the disposal: the other cleanups run, the effects outside run once before the
+    /// exceptions reach the caller, and a signal set later runs its effects at once.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An effect outside that logs a signal; a scope with three cleanups: one sets the signal to 1, one throws, one sets it to 2.
+    ///
+    /// Steps:
+    /// - Dispose the scope and take the exception. Set the signal to 3.
+    ///
+    /// Expected:
+    /// - One AggregateException of the one exception; the log is 2, then 3.
+    /// </remarks>
+    [Fact]
+    public void Dispose_CleanupThrows_EndsTheBatch() =>
+        ui.Invoke(() =>
+        {
+            var log = new List<int>();
+            Signal<int> signal = Signal.Create(0);
+            using Effect outside = Effect.Create(() => log.Add(signal.Get()));
+            ScopeHandle scope = Scope.Create(() =>
+            {
+                Scope.OnCleanup(() => signal.Set(2));
+                Scope.OnCleanup(static () => throw new FormatException());
+                Scope.OnCleanup(() => signal.Set(1));
+            });
+            log.Clear();
+
+            AggregateException thrown = Assert.Throws<AggregateException>(() => Scope.Dispose(scope));
+            signal.Set(3);
+
+            _ = Assert.IsType<FormatException>(Assert.Single(thrown.InnerExceptions));
+            Assert.Equal([2, 3], log);
+        });
+
+    /// <summary>
+    /// Disposing a scope whose cleanup sets a signal, and the run of the effect that reads it, allocates nothing in the steady state.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An effect outside that reads the signal and counts its runs; static lambdas alone.
+    ///
+    /// Steps:
+    /// - Make and dispose a scope whose cleanup sets the signal to its value plus one: 100 rounds to warm up, then 1,000 in the measuring
+    ///   helper.
+    ///
+    /// Expected:
+    /// - No allocation; the effect ran once for each round.
+    /// </remarks>
+    [Fact]
+    public void SteadyState_DisposeThatSetsASignal_AllocatesNothing() =>
+        ui.Invoke(() =>
+        {
+            _set = Signal.Create(0);
+            using Effect outside = Effect.Create(static () => _seen += _set.Get() >= 0 ? 1 : 0);
+            static void SetRound() => Scope.Dispose(Scope.Create(static () => Scope.OnCleanup(static () => _set.Set(_set.Peek() + 1))));
+            for (int i = 0; i < 100; i++)
+            {
+                SetRound();
+            }
+
+            long seen = _seen;
+            int runs = PerformanceAssert.DoesNotAllocate(1_000, static _ => SetRound());
+
+            Assert.Equal(seen + runs, _seen);
         });
 
     private static void Round()
