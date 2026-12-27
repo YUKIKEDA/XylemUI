@@ -393,7 +393,7 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 - **手で確かめること（実装の PR）:** 書いた画像を、ペイント・Word・Excel・ブラウザーに貼る。透けた所の見え方も見る
 - **測ること（実装の PR）:** 実行ファイルの大きさ（main と比べる）と、3,840 × 2,160 の画像の `FromPixels` と `SetImage` の時間。フレームの道は変えない
 
-**履歴に残さない書き方（行 PL5）:** パスワードなどをコピーするアプリが、Windows のクリップボードの履歴（Win+V）と、ほかの機器への同期に残さずに書く。行 PL4 の口で書いた中身は、どちらにも残る。形は 3 段から選ぶ種類で、文字・HTML・画像のどれにも付けられる。Windows では 3 つの印をすべて書く。時間で消す機能は、行 PL6 に分けた（どれも[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2202#issuecomment-8114480066)）。
+**履歴に残さない書き方（行 PL5）:** パスワードなどをコピーするアプリが、Windows のクリップボードの履歴（Win+V）と、ほかの機器への同期に残さずに書く。行 PL4 の口で書いた中身は、どちらにも残る。形は 3 段から選ぶ種類で、文字・HTML・画像のどれにも付けられる。Windows では 3 つの印をすべて書く。時間で消す機能は、行 PL6 に分けた（どれも[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2202#issuecomment-8114480066)）。名前（`ClipboardPrivacy` とその 3 つ、`privacy` の引数、`HeadlessClipboard.Privacy`）も決定（[オーナーの答え](https://github.com/YUKIKEDA/XylemUI/issues/2202#issuecomment-8114553873)）。
 
 ```csharp
 // XylemUI.Core（公開）
@@ -417,7 +417,7 @@ public interface IClipboard
 ```
 
 - **使い方:** パスワード管理の「パスワードをコピー」は `clipboard.SetText(password, ClipboardPrivacy.Secret)`、プライベートな画面からのコピーは `Private` で書く。画像は `SetImage(image, privacy: ClipboardPrivacy.Secret)` である
-- **呼び出しが曖昧にならないこと:** 今ある `SetText(text, null)` は、`null` を列挙型に変えられないので、HTML を取る形のままである。`SetText(text, default)` だけは 2 つに当てはまり、コンパイルの誤りになる（`default` は `string?` にも列挙型にもなる）
+- **呼び出しが曖昧にならないこと:** 今ある `SetText(text, null)` は、`null` を列挙型に変えられないので、HTML を取る形のままである。`SetText(text, default)` だけは 2 つに当てはまり、コンパイルの誤り CS0121 になる（`default` は `string?` にも列挙型にもなる）。4 つの形を写した小さなプロジェクトをビルドして確かめた。数の `0` は列挙型にしか変えられないので、`ClipboardPrivacy.Normal` を取る形になる
 - **`Normal` の書き方:** 置く形は行 PL4 と同じで、印を足さない
 - **Windows の形:** `Private` と `Secret` は、`CanIncludeInClipboardHistory`・`CanUploadToCloudClipboard`・`ExcludeClipboardContentFromMonitorProcessing`（どれも登録した形）に、それぞれ 0 の DWORD を置く。Microsoft の「Clipboard Formats」の「Cloud Clipboard and Clipboard History Formats」は、1 つ目の 0 で履歴から、2 つ目の 0 で同期から外れ、3 つ目はどんな値でも両方から外れると書く。Firefox も 3 つを 0 で書く（`widget/windows/nsClipboard.cpp` 526〜541 行目）。Chromium は 1 つ目と 2 つ目だけを書く（`ui/base/clipboard/clipboard_win.cc` 1222〜1245 行目）
   - `Private` も 3 つ目を書く（導いた）。3 つ目の意味は「履歴にも同期にも入れない」で、`Private` の意味と同じだからである
