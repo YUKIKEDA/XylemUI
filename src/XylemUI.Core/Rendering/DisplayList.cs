@@ -1324,8 +1324,15 @@ public sealed partial class DisplayList
     /// <param name="values">The values, in physical pixels.</param>
     /// <returns>The rounded values.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static Vector128<float> RoundToPixel(Vector128<float> values) =>
-        Vector128.Ceiling(Vector128.Floor(values + values + Vector128.Create(HalvesTolerance)) * 0.5f);
+    internal static Vector128<float> RoundToPixel(Vector128<float> values)
+    {
+        // Vector128.Floor and Ceiling are a call for each value in a NativeAOT binary for x64, whose instruction set does not promise
+        // SSE4.1: eight calls, 41 ns a border on an Intel N100. Sse41.IsSupported asks the CPU, as for one value.
+        Vector128<float> halves = values + values + Vector128.Create(HalvesTolerance);
+        return Sse41.IsSupported
+            ? Sse41.RoundToPositiveInfinity(Sse41.RoundToNegativeInfinity(halves) * 0.5f)
+            : Vector128.Ceiling(Vector128.Floor(halves) * 0.5f);
+    }
 
     // A glyph's quad: on the whole pixel of its quarter, or, for a color glyph, on the nearest whole pixel; its top from the row of
     // its baseline.

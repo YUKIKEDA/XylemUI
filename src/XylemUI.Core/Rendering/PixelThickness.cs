@@ -41,8 +41,7 @@ internal static class PixelThickness
     public static BorderWidths Round(BorderWidths physical) =>
         Unsafe.BitCast<Vector128<float>, BorderWidths>(Round(Vector128.Create(physical.Left, physical.Top, physical.Right, physical.Bottom)));
 
-    // Round(float) on the four sides at once: a frame does it for every box with a border. The callers put the sides together from their
-    // fields, and do not read them as one vector: that took 97 ns a rectangle, and rounding each side alone 53, on an Intel N100.
+    // Round(float) on the four sides at once: a frame does it for every box with a border.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector128<float> Round(Vector128<float> physical) =>
         Vector128.GreaterThan(physical, Vector128<float>.Zero) & Vector128.Max(Vector128<float>.One, DisplayList.RoundToPixel(physical));
