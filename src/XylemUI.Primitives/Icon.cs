@@ -193,7 +193,7 @@ public static partial class Primitive
         {
             if (marks.Contains(child, out _))
             {
-                ref readonly LayoutStyle style = ref tree.Nodes.GetRef(node).Layout.Style;
+                ref readonly LayoutStyle style = ref tree.WrittenStyleOf(node);
                 if (style.Algorithm.WithGap(gap) is { } spaced && !ReferenceEquals(spaced, style.Algorithm))
                 {
                     tree.SetStyle(node, style with { Algorithm = spaced });
@@ -331,7 +331,7 @@ public static partial class Primitive
 
     private static void Collapse(UiTree tree, IconMarks marks, NodeHandle node)
     {
-        ref readonly LayoutStyle style = ref tree.Nodes.GetRef(node).Layout.Style;
+        ref readonly LayoutStyle style = ref tree.WrittenStyleOf(node);
         if (!marks.Kept.Contains(node))
         {
             if (!style.Hidden)
@@ -358,7 +358,7 @@ public static partial class Primitive
     {
         if (marks.Collapsed.Remove(node))
         {
-            ref readonly LayoutStyle style = ref tree.Nodes.GetRef(node).Layout.Style;
+            ref readonly LayoutStyle style = ref tree.WrittenStyleOf(node);
             tree.SetStyle(node, style with { Hidden = false });
         }
 
