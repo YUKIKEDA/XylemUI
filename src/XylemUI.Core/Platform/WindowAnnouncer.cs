@@ -7,6 +7,11 @@ namespace XylemUI;
 /// <param name="core">The window's core.</param>
 internal sealed class WindowAnnouncer(WindowCore core) : IAnnouncer
 {
+    /// <summary>
+    /// Gets a value indicating whether a message would be read now: the window is open, and something listens.
+    /// </summary>
+    public bool IsHeard => !core.IsClosed && core.Handle is not { IsOpen: false } && core.Window.HearsAnnouncements;
+
     /// <inheritdoc/>
     [UiThreadOnly]
     public void Announce(string message, AnnouncePriority priority = AnnouncePriority.Normal)

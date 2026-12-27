@@ -23,8 +23,14 @@ internal sealed partial class UiTree
     private MeasureCache[] _measures = new MeasureCache[256];
     private OverflowMemo[] _overflows = new OverflowMemo[256];
 
+    // The windows whose nodes the tree holds, by number (DirtyState.Window).
+    private UiWindow[] _windows = [];
+
     // The line of the app that made each node, by its slot; null when no lines are kept, as without the developer tools.
     private ChangePlace?[]? _madeAt;
+
+    // Whether a call in the app returned the node, by its slot, as _madeAt.
+    private bool[] _madeByApp = [];
 
     // The values the developer tools try on the nodes; null until the first.
     private TriedStyles? _tried;
@@ -57,6 +63,35 @@ internal sealed partial class UiTree
     /// <see cref="UiWindow"/> pass on to it until their callers name the window of their node (Issue #1897).
     /// </summary>
     internal UiWindow MainWindow { get; }
+
+    /// <summary>
+    /// Returns the window a node is in: the one of the root above it, or, for a node with no root above, the one it was in last, the
+    /// main one at first.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The window, whose queues, focus, and popups a change of the node goes to.</returns>
+    internal UiWindow WindowOf(in UiNode node) => _windows[node.Dirty.Window];
+
+    /// <inheritdoc cref="WindowOf(in UiNode)"/>
+    internal UiWindow WindowOf(NodeHandle node) => _windows[Nodes.GetRef(node).Dirty.Window];
+
+    /// <summary>
+    /// Adds a window whose nodes the tree holds; <see cref="UiWindow"/>'s constructor calls it.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    /// <returns>Its number, which its nodes keep.</returns>
+    internal ushort AddWindow(UiWindow window)
+    {
+        if (_windows.Length > ushort.MaxValue)
+        {
+            Invariant.Fail("A UI tree has more windows than a node's number tells apart.");
+        }
+
+        // Exactly as long as there are windows: a tree has few, and one that opens is not on the frame path.
+        Array.Resize(ref _windows, _windows.Length + 1);
+        _windows[^1] = window;
+        return (ushort)(_windows.Length - 1);
+    }
 
     /// <inheritdoc cref="UiWindow.Popups"/>
     internal OverlayPopupHost Popups => MainWindow.Popups;
@@ -381,6 +416,9 @@ internal sealed partial class UiTree
     /// <inheritdoc cref="UiWindow.AccessibilityActive"/>
     internal bool AccessibilityActive => MainWindow.AccessibilityActive;
 
+    /// <inheritdoc cref="UiWindow.DropAccessibility"/>
+    internal void DropAccessibility() => MainWindow.DropAccessibility();
+
     /// <inheritdoc cref="UiWindow.Title"/>
     internal string? Title
     {
@@ -423,7 +461,7 @@ internal sealed partial class UiTree
     /// <param name="node">The node.</param>
     internal void RenewAccessibility(NodeHandle node)
     {
-        if (MainWindow.MadeAccessibility is { IsActive: true } accessibility)
+        if (WindowOf(node).MadeAccessibility is { IsActive: true } accessibility)
         {
             accessibility.Renew(node);
         }
@@ -726,7 +764,7 @@ internal sealed partial class UiTree
             relations.ErrorMessage = target;
         }
 
-        if (MainWindow.MadeAccessibility is { IsActive: true } accessibility)
+        if (WindowOf(holder).MadeAccessibility is { IsActive: true } accessibility)
         {
             accessibility.NoteRelation(holder, target);
 
@@ -754,7 +792,7 @@ internal sealed partial class UiTree
             return;
         }
 
-        if (MainWindow.MadeAccessibility is { IsActive: true } accessibility)
+        if (WindowOf(holder).MadeAccessibility is { IsActive: true } accessibility)
         {
             accessibility.ForgetRelation(holder, relations, target);
         }
@@ -789,7 +827,7 @@ internal sealed partial class UiTree
         // A stale handle throws here, as the other setters' InputOf does.
         _ = Nodes.GetRef(node);
         _a11y.Owners[node] = owner;
-        if (MainWindow.MadeAccessibility is { IsActive: true } accessibility)
+        if (WindowOf(node).MadeAccessibility is { IsActive: true } accessibility)
         {
             accessibility.NoteOwned(node, owner);
         }
@@ -813,7 +851,7 @@ internal sealed partial class UiTree
         // A stale handle throws here, as the other setters' InputOf does.
         _ = Nodes.GetRef(node);
         _a11y.Children[node] = build;
-        if (MainWindow.MadeAccessibility is { IsActive: true } accessibility)
+        if (WindowOf(node).MadeAccessibility is { IsActive: true } accessibility)
         {
             if (accessibility.Find(node) is null)
             {
@@ -907,7 +945,7 @@ internal sealed partial class UiTree
     /// <param name="node">The node.</param>
     internal void MarkAccessibility(NodeHandle node)
     {
-        if (MainWindow.MadeAccessibility is { IsActive: true } accessibility)
+        if (WindowOf(node).MadeAccessibility is { IsActive: true } accessibility)
         {
             accessibility.Mark(node);
         }
@@ -920,7 +958,7 @@ internal sealed partial class UiTree
     /// <param name="node">The node.</param>
     internal void MarkAccessibilitySelf(NodeHandle node)
     {
-        if (MainWindow.MadeAccessibility is { IsActive: true } accessibility)
+        if (WindowOf(node).MadeAccessibility is { IsActive: true } accessibility)
         {
             accessibility.MarkSelf(node);
         }
@@ -929,7 +967,7 @@ internal sealed partial class UiTree
     // A node put under a parent may put a node relations name below new ancestors (AccessibilityTree.Attached), once the tree is made.
     private void NoteAttached(NodeHandle child)
     {
-        if (MainWindow.MadeAccessibility is { IsActive: true } accessibility)
+        if (WindowOf(child).MadeAccessibility is { IsActive: true } accessibility)
         {
             accessibility.Attached(child);
         }
@@ -966,7 +1004,7 @@ internal sealed partial class UiTree
         SetScrollState(node, state);
 
         // Whether a scrolling action can run was read from the container's boxes until now (WindowInput.CanScrollByStep).
-        Actions.RouteChanged(node);
+        WindowOf(node).Actions.RouteChanged(node);
         return state;
     }
 
@@ -1673,12 +1711,6 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
-    /// Gets or sets what takes the capture from the pointers captured by a node or one of its descendants: the window's input, which a
-    /// movable content that is shown nowhere asks (design §2.7, "移せる中身").
-    /// </summary>
-    internal Action<NodeHandle>? LosePointer { get; set; }
-
-    /// <summary>
     /// Gets the number of times the app's fonts changed (<see cref="MeasureTextAgain"/>): widths of text measured before a change are
     /// not those after it.
     /// </summary>
@@ -1856,7 +1888,7 @@ internal sealed partial class UiTree
         }
 
         _keepAlive[node] = keep;
-        NoteWork();
+        WindowOf(node).NoteWork();
     }
 
     /// <summary>
@@ -1929,13 +1961,43 @@ internal sealed partial class UiTree
     /// <returns>The line, or <see langword="null"/> when none is known: XylemUI made it by itself, the build has no lines, or the tools do not run.</returns>
     internal ChangePlace? PlaceOf(NodeHandle node) => _madeAt is { } places && node.Index < places.Length ? places[node.Index] : null;
 
+    /// <summary>
+    /// Gets a value indicating whether a node of the tree was ever told to be the app's (<see cref="MarkMadeByApp"/>): in a build
+    /// without the lines, none is.
+    /// </summary>
+    internal bool KnowsAppParts { get; private set; }
+
+    /// <summary>
+    /// Returns whether a call in the app's code returned a node, and XylemUI did not make it inside a part by itself.
+    /// </summary>
+    /// <param name="node">The node, which is alive.</param>
+    /// <returns>Whether it did.</returns>
+    internal bool IsMadeByApp(NodeHandle node) => node.Index < _madeByApp.Length && _madeByApp[node.Index];
+
+    /// <summary>
+    /// Tells that a call in the app's code returned a node (<see cref="CreationPlaces.Made"/>).
+    /// </summary>
+    /// <param name="node">The node, which is alive.</param>
+    internal void MarkMadeByApp(NodeHandle node)
+    {
+        // A tree made while no lines were kept has no table.
+        if (node.Index < _madeByApp.Length)
+        {
+            _madeByApp[node.Index] = true;
+            KnowsAppParts = true;
+        }
+    }
+
     // By the slot alone: the node that takes a freed one writes its own place over the last.
     private void KeepPlace(NodeHandle node)
     {
         if (node.Index >= _madeAt!.Length)
         {
             Array.Resize(ref _madeAt, Math.Max(_madeAt.Length * 2, node.Index + 1));
+            Array.Resize(ref _madeByApp, _madeAt.Length);
         }
+
+        _madeByApp[node.Index] = false;
 
         _madeAt[node.Index] = CreationPlaces.Now;
     }
@@ -2839,7 +2901,7 @@ internal sealed partial class UiTree
             input.WindowControl = area;
             if (input.IsWindowButton)
             {
-                MainWindow.NoteWindowButton(node);
+                WindowOf(node).NoteWindowButton(node);
             }
 
             Invalidation.Invalidate(this, node, ChangeKind.Color);
@@ -2981,7 +3043,7 @@ internal sealed partial class UiTree
             if (Nodes.GetRef(node).Input is { } input && (part ? input.PartKeyContext : input.AppKeyContext) is not null)
             {
                 input.SetKeyContext(null, part);
-                Actions.RouteChanged(node);
+                WindowOf(node).Actions.RouteChanged(node);
             }
 
             return;
@@ -2990,7 +3052,7 @@ internal sealed partial class UiTree
         InputOf(node).SetKeyContext(KeyContext.Parse(context), part);
 
         // The rows whose conditions hold on the routes through the node may be others now (KeyBindingFor).
-        Actions.RouteChanged(node);
+        WindowOf(node).Actions.RouteChanged(node);
     }
 
     /// <summary>
@@ -3007,7 +3069,7 @@ internal sealed partial class UiTree
         }
 
         InputOf(node).SetKeyContext(context, part: true);
-        Actions.RouteChanged(node);
+        WindowOf(node).Actions.RouteChanged(node);
     }
 
     /// <summary>
@@ -3035,7 +3097,7 @@ internal sealed partial class UiTree
         // 部品の動作"); later it reads one static field.
         TAction.RegisterGroup();
         InputOf(node).Add(new ActionHandlerEntry<TAction>(phase, handler, Scope.CurrentRef, derived, can));
-        Actions.RouteChanged(node);
+        WindowOf(node).Actions.RouteChanged(node);
     }
 
     /// <summary>
@@ -3052,7 +3114,7 @@ internal sealed partial class UiTree
         ArgumentNullException.ThrowIfNull(handler);
         if (Nodes.GetRef(node).Input is { } input && input.Remove(typeof(TAction), phase, handler))
         {
-            Actions.RouteChanged(node);
+            WindowOf(node).Actions.RouteChanged(node);
             return true;
         }
 
@@ -3093,12 +3155,15 @@ internal sealed partial class UiTree
         if (TextEditing != settings)
         {
             TextEditing = settings;
-            if (!Root.IsNone && Nodes.IsAlive(Root))
+            foreach (UiWindow window in _windows)
             {
-                Invalidation.Invalidate(this, Root, ChangeKind.Color);
-            }
+                if (!window.Root.IsNone && Nodes.IsAlive(window.Root))
+                {
+                    Invalidation.Invalidate(this, window.Root, ChangeKind.Color);
+                }
 
-            MainWindow.UpdateAccessKeyCues();
+                window.UpdateAccessKeyCues();
+            }
         }
     }
 
@@ -3166,7 +3231,7 @@ internal sealed partial class UiTree
     internal void SetTextInputClient(NodeHandle node, ITextInputClient? client)
     {
         InputOf(node).TextInputClient = client;
-        Focus.SyncTextInput();
+        WindowOf(node).Focus.SyncTextInput();
     }
 
     /// <summary>
@@ -3261,10 +3326,10 @@ internal sealed partial class UiTree
             Invalidation.Invalidate(this, node, ChangeKind.Color);
 
             // A move of the focus has one node more or fewer to go to (FocusActions); so with Hidden below.
-            Actions.OrderChanged();
+            WindowOf(node).Actions.OrderChanged();
             if (!focusable)
             {
-                Focus.Lose(node, subtree: false);
+                WindowOf(node).Focus.Lose(node, subtree: false);
             }
 
             // A node that takes the focus has a node of the accessibility tree, a Group when it has no role of its own.
@@ -3315,7 +3380,7 @@ internal sealed partial class UiTree
         Invalidation.Invalidate(this, node, ChangeKind.Color);
         if (disabled)
         {
-            Focus.LoseIfDisabled(node);
+            WindowOf(node).Focus.LoseIfDisabled(node);
         }
 
         // After the subtree's states are written: a watcher reads its own node's (a slider ends its drag, design §13.1).
@@ -3327,7 +3392,7 @@ internal sealed partial class UiTree
         // A node that keeps the focus while disabled takes no text then, and takes it again when enabled (TextInputClientOf).
         if (FocusableWhenDisabledNodes > 0)
         {
-            Focus.SyncTextInput();
+            WindowOf(node).Focus.SyncTextInput();
         }
     }
 
@@ -3355,7 +3420,7 @@ internal sealed partial class UiTree
             // A move of the focus has one node more or fewer to go to (FocusActions).
             if (input.Focusable)
             {
-                Actions.OrderChanged();
+                WindowOf(node).Actions.OrderChanged();
             }
         }
     }
@@ -3385,7 +3450,7 @@ internal sealed partial class UiTree
         // A disabled node that takes the focus is one node more for a move of the focus to go to (FocusActions).
         if (input.Focusable && (Nodes.GetRef(node).Pseudo & PseudoState.Disabled) != 0)
         {
-            Actions.OrderChanged();
+            WindowOf(node).Actions.OrderChanged();
         }
     }
 
@@ -3471,7 +3536,7 @@ internal sealed partial class UiTree
     /// <param name="on">Whether the key holds the node.</param>
     internal void PressByKey(NodeHandle node, bool on)
     {
-        MainWindow.PressedByKey = on ? node : default;
+        WindowOf(node).PressedByKey = on ? node : default;
         SetPseudoState(node, PseudoState.Pressed, on);
     }
 
@@ -3479,17 +3544,18 @@ internal sealed partial class UiTree
     internal void NoteWork() => MainWindow.NoteWork();
 
     /// <summary>
-    /// Asks for a frame when the pointer's capture or a drag ends while a table's row keeps a cell outside the columns' range: a cell it
+    /// Asks a window for a frame when the pointer's capture or a drag ends in it while a table's row keeps a cell outside the columns' range: a cell it
     /// held goes in that frame's materialization stage (design §3.4, "2 軸の仮想化の残り"), also when the release changes nothing else.
     /// A tree that keeps no cell asks for nothing.
     /// </summary>
-    internal void NotePointerLetGo()
+    /// <param name="window">The window the pointer let go in.</param>
+    internal void NotePointerLetGo(UiWindow window)
     {
         foreach (VirtualColumns columns in _columns)
         {
             if (columns.KeepsCells)
             {
-                NoteWork();
+                window.NoteWork();
                 return;
             }
         }
@@ -3564,7 +3630,7 @@ internal sealed partial class UiTree
             p.Layout.OutOfFlowChildren++;
         }
 
-        SetDepth(child, p.Depth + 1, p.IsAttached);
+        SetDepth(child, p.Depth + 1, p.IsAttached, WindowOf(in p));
 
         // A subtree appended to a disabled parent becomes disabled (design §7, "Disabled"); a new subtree is enabled unless marked.
         if ((Nodes.GetRef(parent).Pseudo & PseudoState.Disabled) != 0)
@@ -3579,7 +3645,7 @@ internal sealed partial class UiTree
         // item made while its menu is open finds its menu (PR #821's review). A subtree no reader read from changes no route
         // (row KM3). The readers are told last, when the links are whole: one that runs in the middle walks a tree whose
         // parent does not list the child yet. So in InsertAfter, DetachChildren, and Detach.
-        Actions.LinkChanged(child);
+        WindowOf(child).Actions.LinkChanged(child);
         ItemsChanged(parent);
         NoteAttached(child);
         GroupSubtreeJoined(child);
@@ -3643,9 +3709,9 @@ internal sealed partial class UiTree
             p.Layout.OutOfFlowChildren++;
         }
 
-        if (c.Depth != p.Depth + 1 || c.IsAttached != p.IsAttached)
+        if (c.Depth != p.Depth + 1 || c.IsAttached != p.IsAttached || c.Dirty.Window != p.Dirty.Window)
         {
-            SetDepth(child, p.Depth + 1, p.IsAttached);
+            SetDepth(child, p.Depth + 1, p.IsAttached, WindowOf(in p));
         }
 
         if ((Nodes.GetRef(parent).Pseudo & PseudoState.Disabled) != 0 && (Nodes.GetRef(child).Pseudo & PseudoState.Disabled) == 0)
@@ -3655,7 +3721,7 @@ internal sealed partial class UiTree
 
         TextStyleAttached(parent, child);
         Invalidation.MarkChildrenChanged(this, parent);
-        Actions.LinkChanged(child);
+        WindowOf(child).Actions.LinkChanged(child);
         ItemsChanged(parent);
         NoteAttached(child);
         GroupSubtreeJoined(child);
@@ -3769,7 +3835,7 @@ internal sealed partial class UiTree
         // The route of an action from a focused node of a subtree ends at its child now, and the order of Tab is without them.
         if (!told.IsNone)
         {
-            Actions.LinkChanged(told);
+            WindowOf(parent).Actions.LinkChanged(told);
             ItemsChanged(parent);
         }
     }
@@ -3781,20 +3847,20 @@ internal sealed partial class UiTree
     /// <param name="parent">The parent, which keeps the focus when it has it itself.</param>
     internal void DropChildren(NodeHandle parent)
     {
-        Focus.HoldMoves();
+        WindowOf(parent).Focus.HoldMoves();
         try
         {
-            NodeHandle focused = Focus.Focused;
+            NodeHandle focused = WindowOf(parent).Focus.Focused;
             if (Nodes.IsAlive(focused) && focused != parent && IsInSubtree(focused, parent) && !WaitsForPlace(focused, parent))
             {
-                Focus.Lose(focused);
+                WindowOf(parent).Focus.Lose(focused);
             }
 
             DetachChildren(parent);
         }
         finally
         {
-            Focus.ReleaseMoves();
+            WindowOf(parent).Focus.ReleaseMoves();
         }
     }
 
@@ -3849,7 +3915,7 @@ internal sealed partial class UiTree
         LetContentsGo(node);
 
         // The focused node gets its focus-out while it is still in the tree (design §7, "Removed, hidden, or disabled").
-        Focus.Lose(node);
+        WindowOf(node).Focus.Lose(node);
         ref UiNode n = ref Nodes.GetRef(node);
         NodeHandle parent = n.Parent;
         bool inFlow = n.Layout.Style.IsInFlow;
@@ -3859,27 +3925,16 @@ internal sealed partial class UiTree
             Invalidation.MarkChildrenChanged(this, parent);
         }
 
-        if (Root == node)
+        UiWindow window = WindowOf(node);
+        if (window.Root == node)
         {
-            MainWindow.Root = default;
+            window.Root = default;
         }
 
         FreeSubtree(node);
-        DropDead(LayoutRoots);
-        DropDead(MainWindow.DeferredRequests);
-        for (int i = ContentSnapshots.Count - 1; i >= 0; i--)
+        foreach (UiWindow each in _windows)
         {
-            if (!Nodes.IsAlive(ContentSnapshots[i].Node))
-            {
-                int last = ContentSnapshots.Count - 1;
-                if (i != last)
-                {
-                    ContentSnapshots[i] = ContentSnapshots[last];
-                    Nodes.GetRef(ContentSnapshots[i].Node).Layout.ContentSnapshotSlot = i + 1;
-                }
-
-                ContentSnapshots.RemoveAt(last);
-            }
+            each.DropDeadWork();
         }
     }
 
@@ -3949,14 +4004,14 @@ internal sealed partial class UiTree
         // A hidden subtree takes no focus (design §7, "Removed, hidden, or disabled").
         if (hides)
         {
-            Focus.Lose(node);
+            WindowOf(node).Focus.Lose(node);
         }
 
         // A move of the focus has a node more or fewer to go to (FocusActions). It is told once the style is in place: a part's effect
         // that tracks the order runs at once and reads whether the node is hidden (the stop of Tab in a radio group, for one).
         if (orderChanges)
         {
-            Actions.OrderChanged();
+            WindowOf(node).Actions.OrderChanged();
             ItemsChanged(parent);
         }
     }
@@ -3987,15 +4042,16 @@ internal sealed partial class UiTree
     /// <summary>
     /// Makes <paramref name="node"/> the root, the first time a window size is given. The root has no parent, and a tree has one.
     /// </summary>
+    /// <param name="window">The window.</param>
     /// <param name="node">The node with no parent to make the root.</param>
-    internal void SetRoot(NodeHandle node)
+    internal void SetRoot(UiWindow window, NodeHandle node)
     {
-        if (Root == node)
+        if (window.Root == node)
         {
             return;
         }
 
-        if (!Root.IsNone)
+        if (!window.Root.IsNone)
         {
             Invariant.Fail("A UI tree has one root; a window size was given to another node.");
         }
@@ -4005,68 +4061,13 @@ internal sealed partial class UiTree
             Invariant.Fail("The root of a UI tree cannot have a parent.");
         }
 
-        MainWindow.Root = node;
-        SetDepth(node, 0, attached: true);
+        window.Root = node;
+        SetDepth(node, 0, attached: true, window);
         if (TriedStyles.IsActive)
         {
             PartWatcher?.Attached(node);
         }
     }
-
-    /// <summary>
-    /// Returns the index of the snapshot of <paramref name="node"/> in <see cref="ContentSnapshots"/>, or -1. The node holds
-    /// it (<see cref="LayoutState.ContentSnapshotSlot"/>): a search of the list would make N changes before one pass cost N²
-    /// (PR #112's review).
-    /// </summary>
-    /// <param name="node">The live node.</param>
-    /// <returns>The index of the node's snapshot, or -1 when it has none.</returns>
-    internal int FindContentSnapshot(NodeHandle node) => Nodes.GetRef(node).Layout.ContentSnapshotSlot - 1;
-
-    /// <summary>
-    /// Adds the snapshot of a node that has none.
-    /// </summary>
-    /// <param name="snapshot">The snapshot of a live node.</param>
-    internal void AddContentSnapshot(in ContentSnapshot snapshot)
-    {
-        ContentSnapshots.Add(snapshot);
-        Nodes.GetRef(snapshot.Node).Layout.ContentSnapshotSlot = ContentSnapshots.Count;
-    }
-
-    /// <summary>
-    /// Removes the snapshot at <paramref name="index"/>; the last one takes its place.
-    /// </summary>
-    /// <param name="index">The index in <see cref="ContentSnapshots"/>.</param>
-    internal void RemoveContentSnapshotAt(int index)
-    {
-        int last = ContentSnapshots.Count - 1;
-        Nodes.GetRef(ContentSnapshots[index].Node).Layout.ContentSnapshotSlot = 0;
-        if (index != last)
-        {
-            ContentSnapshots[index] = ContentSnapshots[last];
-            Nodes.GetRef(ContentSnapshots[index].Node).Layout.ContentSnapshotSlot = index + 1;
-        }
-
-        ContentSnapshots.RemoveAt(last);
-    }
-
-    /// <inheritdoc cref="UiWindow.DeferRequest"/>
-    internal void DeferRequest(LayoutRequest request) => MainWindow.DeferRequest(request);
-
-    /// <summary>
-    /// Puts the requests whose layout threw back into the layout roots, for the next pass.
-    /// </summary>
-    internal void RestoreDeferredRequests()
-    {
-        foreach (LayoutRequest request in CollectionsMarshal.AsSpan(MainWindow.DeferredRequests))
-        {
-            Invalidation.RestoreRequest(this, request);
-        }
-
-        MainWindow.DeferredRequests.Clear();
-    }
-
-    /// <inheritdoc cref="UiWindow.TakeLayoutRoots"/>
-    internal List<LayoutRequest> TakeLayoutRoots() => MainWindow.TakeLayoutRoots();
 
     // The node's visual, made the first time: the tree owns it, and a later change writes into it.
     private NodeVisual VisualOf(NodeHandle node) => Nodes.GetRef(node).Visual ??= new NodeVisual();
@@ -4122,15 +4123,16 @@ internal sealed partial class UiTree
     /// Makes a node with no parent a render root of the tree: a popup's root (design §7.3). It is attached, as the tree's root is, so
     /// that its nodes can take the focus and are laid out.
     /// </summary>
+    /// <param name="window">The window.</param>
     /// <param name="node">The node with no parent.</param>
-    internal void AttachRoot(NodeHandle node)
+    internal void AttachRoot(UiWindow window, NodeHandle node)
     {
         if (!Nodes.GetRef(node).Parent.IsNone)
         {
             Invariant.Fail("A popup's root cannot have a parent.");
         }
 
-        SetDepth(node, 0, attached: true);
+        SetDepth(node, 0, attached: true, window);
         if (TriedStyles.IsActive)
         {
             PartWatcher?.Attached(node);
@@ -4156,12 +4158,12 @@ internal sealed partial class UiTree
     internal NodeHandle KeyParent(NodeHandle node)
     {
         NodeHandle parent = Nodes.GetRef(node).Parent;
-        return !parent.IsNone || Popups.Count == 0 ? parent : AnchorOf(node);
+        return !parent.IsNone || WindowOf(node).Popups.Count == 0 ? parent : AnchorOf(node);
     }
 
     // A popup root's anchor, apart from KeyParent, which each node of a key's route calls.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private NodeHandle AnchorOf(NodeHandle root) => Popups.PopupOf(root)?.Anchor ?? default;
+    private NodeHandle AnchorOf(NodeHandle root) => WindowOf(root).Popups.PopupOf(root)?.Anchor ?? default;
 
     /// <summary>
     /// Sets whether a node and its subtree write hit regions (design §7.3, "Passing the pointer"); equal to the value there, nothing
@@ -4278,21 +4280,6 @@ internal sealed partial class UiTree
 
     private int CompareDepth(LayoutRequest a, LayoutRequest b) => Nodes.GetRef(a.Node).Depth.CompareTo(Nodes.GetRef(b.Node).Depth);
 
-    // The requests whose node was freed, taken out of a list in place.
-    private void DropDead(List<LayoutRequest> requests)
-    {
-        int kept = 0;
-        for (int i = 0; i < requests.Count; i++)
-        {
-            if (Nodes.IsAlive(requests[i].Node))
-            {
-                requests[kept++] = requests[i];
-            }
-        }
-
-        requests.RemoveRange(kept, requests.Count - kept);
-    }
-
     // Takes node out of parent's list of children, walking the children before it to find its previous sibling: the removal of a
     // node whose previous sibling nobody knows. For gives the previous sibling of its rows (DetachAfter).
     private void Unlink(NodeHandle parent, NodeHandle node, bool inFlow)
@@ -4348,7 +4335,7 @@ internal sealed partial class UiTree
         }
 
         n.OverflowHidden = false;
-        Actions.LinkChanged(node);
+        WindowOf(node).Actions.LinkChanged(node);
         ItemsChanged(parent);
     }
 
@@ -4473,26 +4460,26 @@ internal sealed partial class UiTree
         if (
             _a11y.Relations.Count > 0
             && _a11y.Relations.Remove(node, out AccessibilityRelations? relations)
-            && MainWindow.MadeAccessibility is { IsActive: true } accessibility
+            && WindowOf(node).MadeAccessibility is { IsActive: true } accessibility
         )
         {
             accessibility.ForgetRelations(node, relations);
         }
 
         // A node that relations name: its holders are marked, and the tree keeps nothing for it.
-        if (MainWindow.MadeAccessibility is { IsActive: true, RelationTargetCount: > 0 } named)
+        if (WindowOf(node).MadeAccessibility is { IsActive: true, RelationTargetCount: > 0 } named)
         {
             named.ForgetTarget(node);
         }
 
         // A node kept while it was hidden goes: it is never shown again.
-        if (MainWindow.MadeAccessibility is { IsActive: true, HiddenCount: > 0 } hidden)
+        if (WindowOf(node).MadeAccessibility is { IsActive: true, HiddenCount: > 0 } hidden)
         {
             hidden.ForgetHidden(node);
         }
 
         // Its watches stop now: a freed node gets no later update that would take its node away.
-        if (MainWindow.MadeAccessibility is { IsActive: true, WatchCount: > 0 } watched)
+        if (WindowOf(node).MadeAccessibility is { IsActive: true, WatchCount: > 0 } watched)
         {
             watched.ForgetWatches(node);
         }
@@ -4506,7 +4493,7 @@ internal sealed partial class UiTree
         if (_a11y.Owners.Count > 0)
         {
             _ = _a11y.Owners.Remove(node);
-            if (MainWindow.MadeAccessibility is { IsActive: true } owners)
+            if (WindowOf(node).MadeAccessibility is { IsActive: true } owners)
             {
                 owners.ForgetOwnership(node);
             }
@@ -4576,17 +4563,17 @@ internal sealed partial class UiTree
         bool changed = ((n.Pseudo & PseudoState.Disabled) != 0) != disabled;
         if (changed)
         {
-            Actions.RouteChanged(node);
+            WindowOf(node).Actions.RouteChanged(node);
             if (n.Input is { Focusable: true })
             {
-                Actions.OrderChanged();
+                WindowOf(node).Actions.OrderChanged();
             }
         }
         else if (parentChanged && FocusableWhenDisabledNodes > 0 && n.Input is { Focusable: true, FocusableWhenDisabled: true, Disabled: true })
         {
             // Its own mark keeps it disabled, but whether it takes the focus follows its parent's state (design §13.1, "Focusable
             // while disabled"), so a move of the focus has one node more or fewer to go to.
-            Actions.OrderChanged();
+            WindowOf(node).Actions.OrderChanged();
         }
 
         // The visibility the looks set follows with the focus where it is: SetDisabled takes the focus from a subtree it disables
@@ -4605,9 +4592,10 @@ internal sealed partial class UiTree
                 ShowOnStateChangeKeepingFocus(node, PseudoState.Pressed);
             }
 
-            if (PressedByKey == node)
+            UiWindow window = WindowOf(node);
+            if (window.PressedByKey == node)
             {
-                MainWindow.PressedByKey = default;
+                window.PressedByKey = default;
             }
         }
 
@@ -4620,17 +4608,28 @@ internal sealed partial class UiTree
         }
     }
 
+    // Whether an attached node has the depth and the window it would be given.
+    private bool IsRightAt(NodeHandle node, int depth, UiWindow window)
+    {
+        ref UiNode n = ref Nodes.GetRef(node);
+        return n.Depth == depth && n.IsAttached && n.Dirty.Window == window.Number;
+    }
+
     // Values are copied before each step down, so no ref is held across the recursion (design §2.5).
-    private void SetDepth(NodeHandle node, int depth, bool attached)
+    private void SetDepth(NodeHandle node, int depth, bool attached, UiWindow window)
     {
         ref UiNode n = ref Nodes.GetRef(node);
         n.Depth = depth;
         n.IsAttached = attached;
+        if (n.Dirty.Window != window.Number)
+        {
+            window.TakeNode(node, ref n);
+        }
 
-        // A content keeps its depth and its attachment until its place hangs from the root, as a node taken out does: the parts made
-        // around the place are put together from the inside, and each step would walk the content.
-        // One that comes to the depth it had is right already.
-        if (IsPlace(node) && (!attached || (Nodes.GetRef(n.FirstChild).Depth == depth + 1 && Nodes.GetRef(n.FirstChild).IsAttached)))
+        // A content keeps its depth, its attachment, and its window until its place hangs from the root, as a node taken out does: the
+        // parts made around the place are put together from the inside, and each step would walk the content.
+        // One that comes to the depth it had, in the window it was in, is right already.
+        if (IsPlace(node) && (!attached || IsRightAt(n.FirstChild, depth + 1, window)))
         {
             return;
         }
@@ -4639,7 +4638,7 @@ internal sealed partial class UiTree
         while (!child.IsNone)
         {
             NodeHandle next = Nodes.GetRef(child).NextSibling;
-            SetDepth(child, depth + 1, attached);
+            SetDepth(child, depth + 1, attached, window);
             child = next;
         }
     }

@@ -319,8 +319,9 @@ internal sealed class CellsHost
     // signal is true: a list's rule for its rows (VirtualBlock.Held, design §3.4, "範囲の外へ出た行").
     private bool Held(NodeHandle cell)
     {
-        NodeHandle focused = Tree.Focus.Focused;
-        return (Tree.Nodes.IsAlive(focused) && Tree.IsInSubtree(focused, cell)) || Tree.HoldsPointer?.Invoke(cell) == true || Tree.KeepsAlive(cell);
+        UiWindow window = Tree.WindowOf(cell);
+        NodeHandle focused = window.Focus.Focused;
+        return (Tree.Nodes.IsAlive(focused) && Tree.IsInSubtree(focused, cell)) || window.HoldsPointer?.Invoke(cell) == true || Tree.KeepsAlive(cell);
     }
 
     // Adds the columns made before a limit: the frozen ones, then the range's from its start.
