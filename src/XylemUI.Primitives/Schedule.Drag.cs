@@ -82,7 +82,7 @@ public static partial class Primitive
                 _ = Effect.Create(FocusLanded);
             }
 
-            if (!Changes && !Opens)
+            if (!Changes && !OpensNew)
             {
                 return root;
             }
@@ -859,6 +859,12 @@ public static partial class Primitive
         {
             _ = _landing.Get();
             _ = DatesPlaced();
+            if (_editing)
+            {
+                // The standard editor has the focus, and gives it back as it closes, which lands again.
+                return;
+            }
+
             LeaveDeleted();
             if (_landed is not { } landed)
             {
@@ -887,7 +893,7 @@ public static partial class Primitive
                 MarkDragged(DraggedOpacity);
             }
 
-            if (_landed is not { } landed)
+            if (_editing || _landed is not { } landed)
             {
                 return;
             }

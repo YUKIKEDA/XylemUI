@@ -345,8 +345,7 @@ internal sealed class TriedParts(Func<IReadOnlyList<InspectedWindow>> windows)
         }
 
         // A popup whose nodes no line of the app made cannot be told from another: its value would go to the next tooltip.
-        private bool IsKnown(PartPath path) =>
-            path.IsInRow || path.Steps.Any(step => step.Made is not null) || path.Root == window.Core.UiWindow.Root;
+        private bool IsKnown(PartPath path) => path.HasCall || path.Root == window.Core.UiWindow.Root;
 
         private bool IsInTree(NodeHandle node) => _tree.Nodes.IsAlive(node) && _tree.HangsFromRoot(node);
 

@@ -16,17 +16,15 @@ internal sealed class NodeWriter
     private readonly Utf8JsonWriter _json;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="NodeWriter"/> class, and brings the accessibility tree up to date, which it makes
-    /// when no assistive technology has asked for it yet.
+    /// Initializes a new instance of the <see cref="NodeWriter"/> class, and brings the accessibility tree up to date.
     /// </summary>
-    /// <param name="window">The window.</param>
+    /// <param name="window">The window, whose accessibility tree the caller holds (<see cref="AccessibilityReader"/>).</param>
     /// <param name="json">Where the nodes go.</param>
     public NodeWriter(UiWindow window, Utf8JsonWriter json)
     {
         _window = window;
         _tree = window.Tree;
         _json = json;
-        window.Accessibility.Start();
         window.Accessibility.Update();
     }
 
