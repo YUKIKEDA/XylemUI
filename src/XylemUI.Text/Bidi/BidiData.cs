@@ -1,5 +1,5 @@
-using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
+using XylemUI.Text.Unicode;
 
 namespace XylemUI.Text.Bidi;
 
@@ -42,27 +42,7 @@ internal static partial class BidiData
     /// </summary>
     /// <param name="opener">The opening bracket.</param>
     /// <returns>The closing bracket.</returns>
-    public static char CloserOf(char opener)
-    {
-        // Pairs of an opening and a closing bracket, two bytes each, in the order of the opening ones.
-        ReadOnlySpan<byte> pairs = Brackets;
-        int low = 0;
-        int high = (pairs.Length / 4) - 1;
-        while (low < high)
-        {
-            int middle = (low + high) >> 1;
-            if (BinaryPrimitives.ReadUInt16LittleEndian(pairs[(middle * 4)..]) < opener)
-            {
-                low = middle + 1;
-            }
-            else
-            {
-                high = middle;
-            }
-        }
-
-        return Canonical((char)BinaryPrimitives.ReadUInt16LittleEndian(pairs[((low * 4) + 2)..]));
-    }
+    public static char CloserOf(char opener) => Canonical(Brackets.CloserOf(opener));
 
     /// <summary>
     /// Returns a closing bracket, U+232A as U+3009: they are canonically equivalent, and no other bracket has an equivalent (BD16).
