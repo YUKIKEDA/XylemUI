@@ -15,6 +15,7 @@ public sealed class ClipboardImageTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
+    /// - Windows, where the image decoder is built.
     /// - Four colors, 2 × 2: opaque, half clear, clear, and nearly clear.
     ///
     /// Steps:
@@ -27,6 +28,7 @@ public sealed class ClipboardImageTests
     [Fact]
     public async Task FromPixels_OnAnyThread_IsAPngOfTheColors()
     {
+        SkipWithoutDecoder();
         Color[] pixels = [.. Four];
 
         ClipboardImage image = await Task.Run(() => ClipboardImage.FromPixels(pixels, 2, 2), TestContext.Current.CancellationToken);
@@ -68,6 +70,7 @@ public sealed class ClipboardImageTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
+    /// - Windows, where the image decoder is built.
     /// - A PNG named <c>image/jpeg</c>, and a 1 × 1 bitmap file of a red pixel named <c>image/bmp</c>.
     ///
     /// Steps:
@@ -80,6 +83,7 @@ public sealed class ClipboardImageTests
     [Fact]
     public void ToWritable_OfAFile_IsAPngWithItsColors()
     {
+        SkipWithoutDecoder();
         ReadOnlyMemory<byte> png = ClipboardImage.FromPixels(Four, 2, 2).Data;
 
         ClipboardImage? same = new ClipboardImage(png, "image/jpeg").ToWritable();
@@ -98,6 +102,7 @@ public sealed class ClipboardImageTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
+    /// - Windows, where the image decoder is built.
     /// - No bytes; three bytes of no format; a bitmap file of one pixel whose header says 8,193 × 8,192.
     ///
     /// Steps:
@@ -109,6 +114,7 @@ public sealed class ClipboardImageTests
     [Fact]
     public void ToWritable_UnreadableOrTooLarge_IsNone()
     {
+        SkipWithoutDecoder();
         long before = GC.GetAllocatedBytesForCurrentThread();
 
         Assert.Null(new ClipboardImage(default, "image/png").ToWritable());
@@ -117,6 +123,10 @@ public sealed class ClipboardImageTests
 
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1024 * 1024);
     }
+
+    // The decoder is a native library, built on Windows only so far.
+    private static void SkipWithoutDecoder() =>
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The image decoder (xylemui_image) is built on Windows only.");
 
     // A bitmap file of one red pixel, 24 bits, whose header names the size given.
     private static byte[] RedBitmap(int width, int height)
