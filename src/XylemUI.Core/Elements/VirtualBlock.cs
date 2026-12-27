@@ -79,6 +79,10 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
     private int[] _countTree = [];
     private double _measuredTotal;
     private int _measuredRows;
+
+    // The lengths the app gave (VirtualOptions.ExtentOf) while they are read: they take the place of the others once every one is
+    // good.
+    private float[] _given = [];
     private float _gap;
 
     // The content box's length along the axis the last layout that knew it gave, the rows' length in a list whose rows fill the
@@ -155,6 +159,9 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
     public float? FixedExtent => Extent;
 
     /// <inheritdoc/>
+    public bool GivesExtents => _options.ExtentOf is not null;
+
+    /// <inheritdoc/>
     public bool Horizontal => _horizontal;
 
     /// <inheritdoc/>
@@ -223,6 +230,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         bool horizontal
     )
     {
+        UiTree.RefuseZoomedVirtualHost(tree, box);
         var block = new VirtualBlock<T, TKey>(tree, box, key, render, state, options, horizontal, null);
         tree.SetVirtualHost(box, block);
         block.Bind();
@@ -414,7 +422,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
     /// <inheritdoc/>
     public void Measured(int index, float extent)
     {
-        if (Extent is not null || (uint)index >= (uint)_count)
+        if (Extent is not null || GivesExtents || (uint)index >= (uint)_count)
         {
             return;
         }
@@ -440,13 +448,19 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             return;
         }
 
-        float old = _extents[index];
-        if (old == extent)
+        if (_extents[index] == extent)
         {
             return;
         }
 
         _lengths[_keys[index]] = extent;
+        SetLength(index, extent);
+    }
+
+    // The length of a row of a list with no list signal, in the array and the trees.
+    private void SetLength(int index, float extent)
+    {
+        float old = _extents[index];
         _extents[index] = extent;
         if (float.IsNaN(old))
         {
@@ -458,6 +472,116 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         {
             AddToTrees(index, extent - old, 0);
             _measuredTotal += extent - old;
+        }
+    }
+
+    /// <inheritdoc/>
+    public void InvalidateExtent(int index)
+    {
+        Func<int, float> extentOf = _options.ExtentOf ?? throw VirtualExtents.NoneGiven();
+        if ((uint)index >= (uint)_count)
+        {
+            throw new ArgumentOutOfRangeException(nameof(index), index, "The index is an index of the list's items.");
+        }
+
+        float extent = ReadExtent(extentOf, index);
+        if (extent == (_list is null ? _extents[index] : _spliceLengths.Get(index)))
+        {
+            return;
+        }
+
+        // The anchor of a position the scroll state holds is found with the lengths before.
+        SyncAnchor();
+        if (_list is null)
+        {
+            SetLength(index, extent);
+        }
+        else
+        {
+            _spliceLengths.Set(index, extent);
+        }
+
+        ExtentsChanged();
+    }
+
+    /// <inheritdoc/>
+    public void InvalidateExtents()
+    {
+        Func<int, float> extentOf = _options.ExtentOf ?? throw VirtualExtents.NoneGiven();
+        ReadExtents(extentOf, _count);
+        SyncAnchor();
+        if (_list is null)
+        {
+            RebuildLengths();
+        }
+        else
+        {
+            _spliceLengths.SetAll(_given.AsSpan(0, _count));
+        }
+
+        ExtentsChanged();
+    }
+
+    private void ExtentsChanged()
+    {
+        _changed = true;
+        if (_tree.Nodes.IsAlive(_box))
+        {
+            Invalidation.MarkMaterialized(_tree, _box);
+        }
+    }
+
+    // The length the app gives for a row, with no computation reading what its function reads.
+    private static float ReadExtent(Func<int, float> extentOf, int index)
+    {
+        Computation? running = ReactiveRuntime.Current;
+        ReactiveRuntime.Current = null;
+        try
+        {
+            return VirtualExtents.Read(extentOf, index);
+        }
+        finally
+        {
+            ReactiveRuntime.Current = running;
+        }
+    }
+
+    // The lengths the app gives for every row, into _given.
+    private void ReadExtents(Func<int, float> extentOf, int count)
+    {
+        if (_given.Length < count)
+        {
+            _given = new float[Math.Max(count, _given.Length * 2)];
+        }
+
+        Computation? running = ReactiveRuntime.Current;
+        ReactiveRuntime.Current = null;
+        try
+        {
+            for (int i = 0; i < count; i++)
+            {
+                _given[i] = VirtualExtents.Read(extentOf, i);
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.Current = running;
+        }
+    }
+
+    // The lengths the app gives for the rows a list signal's splices put in.
+    private void ReadInserted(Func<int, float> extentOf)
+    {
+        if (_spliceLengths.MeasuredRows == 0)
+        {
+            ReadExtents(extentOf, _count);
+            _spliceLengths.SetAll(_given.AsSpan(0, _count));
+            return;
+        }
+
+        for (int index = _spliceLengths.FirstUnmeasured(); index >= 0; index = _spliceLengths.FirstUnmeasured())
+        {
+            _spliceLengths.Set(index, ReadExtent(extentOf, index));
         }
     }
 
@@ -990,6 +1114,11 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             keys[j] = key;
         }
 
+        if (_options.ExtentOf is { } extentOf)
+        {
+            ReadExtents(extentOf, count);
+        }
+
         (_indexOf, _nextIndexOf) = (_nextIndexOf, _indexOf);
         int oldCount = _count;
         (_keys, _nextKeys) = (keys, _keys);
@@ -1084,7 +1213,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         ListSignal<T, TKey> list = _list!;
 
         // The measured lengths of the rows removed, kept by key until the batch ends (question 17).
-        if (Extent is null && _spliceLengths.MeasuredRows > 0)
+        if (Extent is null && !GivesExtents && _spliceLengths.MeasuredRows > 0)
         {
             LengthTree.Reader lengths = _spliceLengths.From(start);
             ListSignal<T, TKey>.Reader keys = list.From(start);
@@ -1289,6 +1418,13 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             if (TriedStyles.IsActive)
             {
                 _tree.TellItemsChanged(_box, key => key is TKey wanted && _list!.IndexOf(wanted) >= 0);
+            }
+
+            // Last, so that a length that throws leaves the list whole: a row whose length was not read takes the others' mean until
+            // the next batch.
+            if (_options.ExtentOf is { } extentOf && _count > 0)
+            {
+                ReadInserted(extentOf);
             }
         }
         finally
@@ -1698,15 +1834,31 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             return;
         }
 
-        for (int i = 0; i < _count; i++)
+        if (GivesExtents)
         {
-            if (_lengths.TryGetValue(_keys[i], out float length))
+            for (int i = 0; i < _count; i++)
             {
+                float length = _given[i];
                 _extents[i] = length;
-                _lengthTree[i + 1] += length;
-                _countTree[i + 1]++;
+                _lengthTree[i + 1] = length;
+                _countTree[i + 1] = 1;
                 _measuredTotal += length;
-                _measuredRows++;
+            }
+
+            _measuredRows = _count;
+        }
+        else
+        {
+            for (int i = 0; i < _count; i++)
+            {
+                if (_lengths.TryGetValue(_keys[i], out float length))
+                {
+                    _extents[i] = length;
+                    _lengthTree[i + 1] += length;
+                    _countTree[i + 1]++;
+                    _measuredTotal += length;
+                    _measuredRows++;
+                }
             }
         }
 
