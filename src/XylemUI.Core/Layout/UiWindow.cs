@@ -326,6 +326,19 @@ internal sealed class UiWindow
     internal void UpdateAccessibility() => MadeAccessibility?.Update();
 
     /// <summary>
+    /// Forgets the accessibility tree, so that a change marks nothing for it again; the next that asks makes a new one. The one that
+    /// made it for itself calls this once it has read it. A tree that a Platform has taken stays.
+    /// </summary>
+    internal void DropAccessibility()
+    {
+        if (MadeAccessibility is { Bridge: null } made)
+        {
+            made.Stop();
+            MadeAccessibility = null;
+        }
+    }
+
+    /// <summary>
     /// Calls <see cref="FrameNeeded"/> once since the last <see cref="ClearFrameRequest"/>: work was queued.
     /// </summary>
     internal void NoteWork()
