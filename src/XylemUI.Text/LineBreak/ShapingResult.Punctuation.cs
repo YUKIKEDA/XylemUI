@@ -46,9 +46,21 @@ internal sealed partial class ShapingResult
     )
     {
         _haltCount = 0;
-        if (!_hasPunctuationPair || !style.TrimPunctuation || end <= start || SetsTheSpacing(style.Features))
+        if (!style.TrimPunctuation || end <= start || SetsTheSpacing(style.Features))
         {
             return default;
+        }
+
+        bool halved = haltAt >= start && haltAt < end;
+        if (!_hasPunctuationPair)
+        {
+            // No pair to walk for; a halved line end is a mark FindEndMarks found in a font that trims.
+            if (halved)
+            {
+                Trim(haltAt, haltAt, false);
+            }
+
+            return _halt.AsSpan(0, _haltCount);
         }
 
         FontPunctuation punctuation = FontPunctuation.Of(font, style.Language, shaper);
@@ -83,7 +95,7 @@ internal sealed partial class ShapingResult
             Trim(end - 1, end, note);
         }
 
-        if (haltAt >= start && haltAt < end)
+        if (halved)
         {
             Trim(haltAt, haltAt, false);
         }
