@@ -433,11 +433,16 @@ public static partial class Primitive
 
         // Moves the value from the text that reads, else from the value, else from Min or 0 (design §13.1, the third PR's question 4; Fluent v9's
         // useSpinButton.tsx lines 126 to 131): rounded to the step's digits, past an end to the other when the box wraps (WinUI's
-        // NumberBox.cpp lines 607 to 622), else stopped at the end.
+        // NumberBox.cpp lines 607 to 622), else stopped at the end. A step past the number type's end stops at it, as a decimal's
+        // sum would throw.
         private void Move(TNumber by)
         {
-            TNumber? from = Parse(_text.Peek()) ?? value.Peek();
-            TNumber moved = Round((from ?? Min ?? TNumber.Zero) + by);
+            TNumber from = Parse(_text.Peek()) ?? value.Peek() ?? Min ?? TNumber.Zero;
+            TNumber sum =
+                by > TNumber.Zero && from > TMath.MaxValue - by ? TMath.MaxValue
+                : by < TNumber.Zero && from < TMath.MinValue - by ? TMath.MinValue
+                : from + by;
+            TNumber moved = Round(sum);
 
             if (Wraps && moved > Max!.Value)
             {

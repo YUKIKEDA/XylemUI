@@ -349,7 +349,7 @@ internal sealed class ImageBlock
             return;
         }
 
-        _tree.Focus.Lose(_partNode);
+        _tree.WindowOf(_partNode).Focus.Lose(_partNode);
         ScopeHandle old = _part;
         _part = default;
         _partNode = default;
