@@ -49,7 +49,9 @@ public static class FontFallback
     /// ends inside a grapheme cluster (UAX #29): a match that does is taken on to the end of the cluster, so the font of the
     /// cluster's base character draws the whole cluster (design §4.1, "Line breaking and grapheme clusters"). The provider sees one
     /// paragraph at a time, each ended by a line feed, so that the runs of a paragraph do not depend on the others
-    /// (<see cref="SplitEdited"/>).
+    /// (<see cref="SplitEdited"/>). Control characters (Unicode's Cc, the line feed and the carriage return among them), U+2028, and
+    /// U+2029 are not given to the provider: they take the font of the run before them in their paragraph, at the paragraph's start
+    /// the font of the character after them, and in a paragraph of them alone the font of a space.
     /// </summary>
     /// <param name="provider">The fonts of the OS.</param>
     /// <param name="text">The text.</param>
@@ -239,9 +241,52 @@ public static class FontFallback
         int first
     )
     {
+        Font? last = null;
+        float lastScale = 1;
         Unicode.ScriptRuns scripts = ScriptsOf(text, start, end, runs);
+        int paragraphEnd = start;
         while (start < end)
         {
+            // A paragraph (below) forgets the font of the one before it.
+            if (start >= paragraphEnd)
+            {
+                int feed = text[start..end].IndexOf('\n');
+                paragraphEnd = feed < 0 ? end : start + feed + 1;
+                last = start > 0 && text[start - 1] == '\n' ? null : last;
+            }
+
+            // Characters that draw nothing take no font of their own (Issue #2079): a font has no glyph for them, and the provider,
+            // or the bundled font after it, gave them another font than the text around them, whose metrics moved the baseline of
+            // their line. They take the font of the run before them in their paragraph; at the paragraph's start, the font of the
+            // character after them in it; in a paragraph of them alone, the font of a space. A paragraph ends after a line feed, as
+            // Split gives them to the provider, so that a part split whole and split by paragraph get the same runs. SkParagraph
+            // counts a control character as resolved by any font (OneLineShaper.cpp lines 328 to 344), and Avalonia asks no font
+            // for a line break or a control character (TextCharacters.cs lines 369 to 380).
+            int from = start;
+            if (DrawsNothing(text[start]))
+            {
+                int after = start + 1;
+                while (after < paragraphEnd && DrawsNothing(text[after]))
+                {
+                    after++;
+                }
+
+                bool ends = after == paragraphEnd;
+                if (last is not null || ends)
+                {
+                    if (last is null)
+                    {
+                        FontMatch space = ResolveWithFallback(provider, " ", 0, language, request);
+                        (last, lastScale) = (space.Font!, space.Scale);
+                    }
+
+                    AddByScript(text, end, offset, last, lastScale, ref start, after, ref scripts, runs, first);
+                    continue;
+                }
+
+                start = after;
+            }
+
             FontMatch match = ResolveWithFallback(provider, text, start, language, request);
             if (match.Length <= 0 || match.Length > text.Length - start)
             {
@@ -251,25 +296,73 @@ public static class FontFallback
             // Checked at the run's end alone, not by walking the run: most texts are one run, which ends at the text's end. A run that
             // ends inside a cluster goes on to the cluster's end, found by walking the cluster forward from its start once, so that a
             // long cluster is not read again at each of its code points (Issue #1190).
-            int stop = Math.Min(end, start + match.Length);
+            int stop = StopBeforeAParagraphOfNothing(text, start, Math.Min(end, start + match.Length));
             if (stop < end && !Unicode.Graphemes.IsBoundary(text, stop))
             {
                 stop = Math.Min(end, Unicode.Graphemes.NextBoundary(text, Unicode.Graphemes.PreviousBoundary(text, stop)));
             }
 
-            while (start < stop)
-            {
-                if (scripts.End <= start && !scripts.MoveNext())
-                {
-                    // A part of a text with styles can go on in the next paragraph.
-                    scripts = ScriptsOf(text, start, end, runs);
-                    _ = scripts.MoveNext();
-                }
+            start = from;
+            AddByScript(text, end, offset, match.Font!, match.Scale, ref start, stop, ref scripts, runs, first);
+            (last, lastScale) = (match.Font, match.Scale);
+        }
+    }
 
-                int cut = Math.Min(stop, scripts.End);
-                Add(runs, first, new FontRun(match.Font!, offset + start, cut - start, match.Scale) { Script = scripts.Script });
-                start = cut;
+    /// <summary>
+    /// Returns whether a character draws nothing and needs no font: a control character (Unicode's Cc, which holds LF, VT, FF, CR,
+    /// NEL, and the tab) or the line and paragraph separators U+2028 and U+2029, the other hard line breaks of UAX #14. Its glyph is
+    /// the space of its run's font (<c>ShapingResult</c>).
+    /// </summary>
+    /// <param name="character">The character.</param>
+    /// <returns><see langword="true"/> for U+0000 to U+001F, U+007F to U+009F, U+2028, and U+2029.</returns>
+    internal static bool DrawsNothing(char character) =>
+        character < '\u0020' || (character >= '\u007F' && character <= '\u009F') || character is '\u2028' or '\u2029';
+
+    // The end of a run of the provider's that goes on into later paragraphs (a range of a text with styles is asked for whole): the
+    // start of the first of them that starts with a character that draws nothing, which takes its font as a paragraph's start does.
+    private static int StopBeforeAParagraphOfNothing(ReadOnlySpan<char> text, int start, int stop)
+    {
+        for (int feed = text[start..stop].IndexOf('\n'); feed >= 0; )
+        {
+            int next = start + feed + 1;
+            if (next >= stop || DrawsNothing(text[next]))
+            {
+                return next >= stop ? stop : next;
             }
+
+            start = next;
+            feed = text[start..stop].IndexOf('\n');
+        }
+
+        return stop;
+    }
+
+    // Adds the runs of a font from `start` to `stop`, cut where the script changes, and moves `start` to `stop`.
+    private static void AddByScript(
+        ReadOnlySpan<char> text,
+        int end,
+        int offset,
+        Font font,
+        float scale,
+        ref int start,
+        int stop,
+        ref Unicode.ScriptRuns scripts,
+        List<FontRun> runs,
+        int first
+    )
+    {
+        while (start < stop)
+        {
+            if (scripts.End <= start && !scripts.MoveNext())
+            {
+                // A part of a text with styles can go on in the next paragraph.
+                scripts = ScriptsOf(text, start, end, runs);
+                _ = scripts.MoveNext();
+            }
+
+            int cut = Math.Min(stop, scripts.End);
+            Add(runs, first, new FontRun(font, offset + start, cut - start, scale) { Script = scripts.Script });
+            start = cut;
         }
     }
 
