@@ -1,0 +1,384 @@
+using System.Numerics;
+using Chat;
+using XylemUI.Testing;
+using XylemUI.Testing.D3D11;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Theme.Fluent.Tests.FluentHeadless;
+
+namespace XylemUI.Theme.Fluent.Tests;
+
+// The chat sample of row CT1b (design §13.1, "チャットの見本と吹き出し", "確かめ方"), headless: sending and stopping, editing the last
+// message, the moving line, the button back to the end, the picture's dialog, and what a screen reader reads. The sample's day is
+// 2027-01-04; its conversation starts with a page of older messages two days before and a message with a picture the day before.
+public sealed class ChatSampleTests
+{
+    private static readonly DateOnly Today = new(2027, 1, 4);
+    private static readonly TimeSpan Frame = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);
+
+    private static readonly HighContrastColors Black = new(
+        Window: Color.FromRgb(0x000000),
+        WindowText: Color.FromRgb(0xFFFFFF),
+        Hotlight: Color.FromRgb(0x75E9FC),
+        GrayText: Color.FromRgb(0xA6A6A6),
+        Highlight: Color.FromRgb(0x8EE3F0),
+        HighlightText: Color.FromRgb(0x263B50),
+        ButtonFace: Color.FromRgb(0x000000),
+        ButtonText: Color.FromRgb(0xFFFFFF)
+    );
+
+    /// <summary>
+    /// Sending turns the send button into the stop button and reads the start once; the line shows until the first letter and goes;
+    /// stopping turns the button back and keeps the answer as it was.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The sample's root in a window of 560 by 720, in the light theme, settled.
+    ///
+    /// Steps:
+    /// - Type "Hello" in the field and press Enter; read the buttons, the announcements, and the line. Pump past the first letter and
+    ///   three words; read the line and the answer. Press Stop; pump a second; read the buttons and the answer.
+    ///
+    /// Expected:
+    /// - "Stop" and no "Send"; "Writing a response" read once; the line shows. Then no line and an answer of some words. Then "Send"
+    ///   and no "Stop", and the answer is what it was when it stopped.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Send_TurnsIntoStop_AndStopKeepsTheAnswer()
+    {
+        ChatModel model = new(Today);
+        await using HeadlessApp app = await StartAsync(model);
+
+        ChatItem answer = SendText(app, model, "Hello");
+
+        Assert.Single(app.FindByRole(SemanticsRole.Button, "Stop"));
+        Assert.Empty(app.FindByRole(SemanticsRole.Button, "Send"));
+        Assert.Single(app.Announcements, static a => a.Message == ChatApp.WritingAnnouncement);
+        Assert.Single(app.FindAll("flair"));
+
+        app.Pump(model.FirstLetterDelay + (3 * ChatModel.WordInterval) + Frame);
+        Assert.Empty(app.FindAll("flair"));
+        string written = answer.Text.Get();
+        Assert.NotEmpty(written);
+
+        app.Pointer.Click(Assert.Single(app.FindByRole(SemanticsRole.Button, "Stop")));
+        app.Pump(TimeSpan.FromSeconds(1));
+
+        Assert.Single(app.FindByRole(SemanticsRole.Button, "Send"));
+        Assert.Empty(app.FindByRole(SemanticsRole.Button, "Stop"));
+        Assert.Equal(written, answer.Text.Get());
+        Assert.False(answer.Writing.Get());
+        _ = app.PumpAndSettle();
+    }
+
+    /// <summary>
+    /// Only the user's last message has the edit button; editing it and sending puts the new text in place and writes the answer
+    /// again, with no item after it but the new answer.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The sample's root, settled, after "First" and "Second" were sent and answered.
+    ///
+    /// Steps:
+    /// - Read the edit buttons. Press the one there; read the field. Type " again" and press Enter; settle; read the items.
+    ///
+    /// Expected:
+    /// - One button "Edit"; the field holds "Second"; the last two items are the message "Second again" and a new answer, and the
+    ///   message "First" is still before them.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OnlyTheLastMessage_CanBeEdited_AndItsAnswerIsWrittenAgain()
+    {
+        ChatModel model = new(Today);
+        await using HeadlessApp app = await StartAsync(model);
+        _ = SendText(app, model, "First");
+        _ = app.PumpAndSettle();
+        ChatItem old = SendText(app, model, "Second");
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Click(Assert.Single(app.FindByRole(SemanticsRole.Button, "Edit")));
+        _ = app.PumpAndSettle();
+        Assert.Equal("Second", model.Draft.Get());
+        Assert.True(app.Focus(app.Find("message")));
+        _ = app.Keyboard.Press(Key.End);
+        _ = app.Keyboard.Type(" again");
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+
+        IReadOnlyList<ChatItem> items = model.Items.Get();
+        Assert.Equal((ChatItemKind.User, "Second again"), (items[^2].Kind, items[^2].Text.Get()));
+        Assert.Equal(ChatItemKind.Answer, items[^1].Kind);
+        Assert.NotSame(old, items[^1]);
+        Assert.Equal("First", items[^4].Text.Get());
+    }
+
+    /// <summary>
+    /// The button back to the end is not there while the list follows its end; scrolled up, it shows with the number of the new
+    /// messages in its name; pressed, the list follows again and the button goes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The sample's root, settled, after three messages were sent and answered, so that the list scrolls.
+    ///
+    /// Steps:
+    /// - Read the button. Turn the wheel up over the list; settle; read it. Send "More" and settle; read its name. Press it; settle;
+    ///   read it.
+    ///
+    /// Expected:
+    /// - None; "Scroll down"; "Scroll down, 2 new messages" (the message and its answer); none.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ScrollDown_ShowsWhenNotFollowing_WithTheNewMessages()
+    {
+        ChatModel model = new(Today);
+        await using HeadlessApp app = await StartAsync(model);
+        foreach (string text in (string[])["One", "Two", "Three"])
+        {
+            _ = SendText(app, model, text);
+            _ = app.PumpAndSettle();
+        }
+
+        Assert.Empty(app.FindAll("scroll-down"));
+        app.Pointer.Move(280, 300);
+        app.Pointer.Wheel(new Vector2(0, -300));
+        _ = app.PumpAndSettle();
+        Assert.Equal("Scroll down", Name(app, "scroll-down"));
+
+        _ = SendText(app, model, "More");
+        _ = app.PumpAndSettle();
+        Assert.Equal("Scroll down, 2 new messages", Name(app, "scroll-down"));
+
+        app.Pointer.Click(app.Find("scroll-down"));
+        _ = app.PumpAndSettle();
+        Assert.Empty(app.FindAll("scroll-down"));
+    }
+
+    /// <summary>
+    /// The picture of a message opens in a dialog titled with its file's name, which Escape, the close button, and a press outside
+    /// each close.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The sample's root, settled; the message of the day before carries "beach.png".
+    ///
+    /// Steps:
+    /// - Three times: press the picture and settle, read the dialog; then close it by Escape, by the button "Close", or by a press
+    ///   at the window's top left, settle, and read the dialog.
+    ///
+    /// Expected:
+    /// - Each time a dialog with the name "beach.png" and then none.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PictureDialog_ClosesByEscape_TheButton_AndAPressOutside()
+    {
+        ChatModel model = new(Today);
+        await using HeadlessApp app = await StartAsync(model);
+
+        for (int way = 0; way < 3; way++)
+        {
+            app.Pointer.Click(Assert.Single(app.FindByRole(SemanticsRole.Image, "beach.png")));
+            _ = app.PumpAndSettle();
+            Assert.Single(app.FindByRole(SemanticsRole.Dialog, "beach.png"));
+            switch (way)
+            {
+                case 0:
+                    _ = app.Keyboard.Press(Key.Escape);
+                    break;
+                case 1:
+                    app.Pointer.Click(Assert.Single(app.FindByRole(SemanticsRole.Button, "Close")));
+                    break;
+                default:
+                    app.Pointer.Click(4, 4);
+                    break;
+            }
+
+            _ = app.PumpAndSettle();
+            Assert.Empty(app.FindByRole(SemanticsRole.Dialog));
+        }
+    }
+
+    /// <summary>
+    /// A screen reader reads each message and answer by who said it and its text, with the number of the attachments, and the
+    /// picture by its file's name; a new answer is read once in full when it ends.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The sample's root, settled.
+    ///
+    /// Steps:
+    /// - Read the names of the rows of the day before and of the picture. Send "Hi" and settle; read the announcements after the
+    ///   start.
+    ///
+    /// Expected:
+    /// - "You said: Here is the beach from last summer., 1 attachment" and "Assistant said: " with the answer; an image "beach.png";
+    ///   after the start, the divider of the new day "January 4, 2027", the message "You said: Hi", and the answer "Assistant said: "
+    ///   with its whole text, each read once.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Reader_GetsWhoSaidWhat_AndTheAttachments()
+    {
+        ChatModel model = new(Today);
+        await using HeadlessApp app = await StartAsync(model);
+        IReadOnlyList<ChatItem> items = model.Items.Get();
+
+        Assert.Equal("You said: Here is the beach from last summer., 1 attachment", items[^2].SpokenName());
+        Assert.StartsWith("Assistant said: A beach in the morning", items[^1].SpokenName(), StringComparison.Ordinal);
+        Assert.Single(app.FindByRole(SemanticsRole.Image, "beach.png"));
+        Assert.NotEmpty(app.FindByRole(SemanticsRole.ListItem, items[^2].SpokenName()));
+
+        int before = app.Announcements.Count;
+        ChatItem answer = SendText(app, model, "Hi");
+        _ = app.PumpAndSettle();
+
+        string[] read = [.. app.Announcements.Skip(before).Select(static a => a.Message)];
+        Assert.Equal([ChatApp.WritingAnnouncement, "January 4, 2027", "You said: Hi", "Assistant said: " + answer.Text.Get()], read);
+    }
+
+    /// <summary>
+    /// A message and its answer that come while the reader is scrolled up, when the list has not made their rows, are read by the
+    /// names <see cref="VirtualOptions.AccessibleItem"/> gives: the message when it comes, and the answer once in full when it ends.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The sample's root, settled, after three messages were sent and answered, so that the list scrolls.
+    ///
+    /// Steps:
+    /// - Turn the wheel up over the list until the list does not follow and the last row is not made; settle. Send "Late"; settle;
+    ///   read the rows of the message and the answer, and the announcements after the send.
+    ///
+    /// Expected:
+    /// - Neither row is made; the announcements are "Writing a response", "You said: Late", and "Assistant said: " with the answer's
+    ///   whole text.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Reader_GetsAMessageThatComesWhileScrolledUp()
+    {
+        ChatModel model = new(Today);
+        await using HeadlessApp app = await StartAsync(model);
+        foreach (string text in (string[])["One", "Two", "Three"])
+        {
+            _ = SendText(app, model, text);
+            _ = app.PumpAndSettle();
+        }
+
+        app.Pointer.Move(280, 300);
+        for (int i = 0; i < 10; i++)
+        {
+            app.Pointer.Wheel(new Vector2(0, -300));
+            _ = app.PumpAndSettle();
+        }
+
+        int before = app.Announcements.Count;
+        Assert.True(app.Focus(app.Find("message")));
+        _ = app.Keyboard.Type("Late");
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+
+        IReadOnlyList<ChatItem> items = model.Items.Get();
+        Assert.Empty(app.FindAll("Late"));
+        string[] read = [.. app.Announcements.Skip(before).Select(static a => a.Message)];
+        Assert.Equal([ChatApp.WritingAnnouncement, "You said: Late", items[^1].SpokenName()], read);
+    }
+
+    /// <summary>
+    /// A frame on which only the line moves, while the answer waits for its first letter, allocates nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The sample's root with a model whose answers wait a minute for their first letter, settled, after "Hello" was sent.
+    ///
+    /// Steps:
+    /// - Under <c>PerformanceAssert.DoesNotAllocate</c>, 50 runs: pump one frame.
+    ///
+    /// Expected:
+    /// - No run allocates.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Frame_WhileOnlyTheLineMoves_AllocatesNothing()
+    {
+        ChatModel model = new(Today) { FirstLetterDelay = TimeSpan.FromMinutes(1) };
+        await using HeadlessApp app = await StartAsync(model);
+        _ = SendText(app, model, "Hello");
+        app.Pump(Frame);
+
+        _ = PerformanceAssert.DoesNotAllocate(50, _ => app.Pump(Frame));
+        Assert.Single(app.FindAll("flair"));
+        model.Stop();
+        _ = app.PumpAndSettle();
+    }
+
+    /// <summary>
+    /// The sample looks as decided in each theme: the date dividers, the bubble with its picture, an answer with its actions, and
+    /// a new message whose answer waits for its first letter under the moving line, with the stop button in the field's row.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The sample's root in a window of 560 by 720 with WARP, in the theme, with a model whose answers wait a minute for their
+    ///   first letter; high contrast with the Black colors.
+    ///
+    /// Steps:
+    /// - Settle; send "Show me a plan for the trip."; pump 1.5 seconds, half the line's crossing; compare the picture.
+    ///
+    /// Expected:
+    /// - The picture matches the golden <c>chat-sample-{theme}.png</c>.
+    /// </remarks>
+    /// <param name="theme">The theme: light, dark, or high-contrast.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    [InlineData("high-contrast")]
+    public async Task Sample_MatchesItsGoldens(string theme)
+    {
+        SystemAppearance appearance = theme switch
+        {
+            "light" => Light,
+            "dark" => Dark,
+            _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
+        };
+        ChatModel model = new(Today) { FirstLetterDelay = TimeSpan.FromMinutes(1) };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => ChatApp.Root(model),
+            Options(appearance) with
+            {
+                Width = 560,
+                Height = 720,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+        _ = SendText(app, model, "Show me a plan for the trip.");
+        app.Pump(TimeSpan.FromSeconds(1.5));
+
+        await app.MatchesGoldenAsync($"chat-sample-{theme}.png");
+        model.Stop();
+        _ = app.PumpAndSettle();
+    }
+
+    private static async Task<HeadlessApp> StartAsync(ChatModel model)
+    {
+        HeadlessApp app = await HeadlessApp.StartAsync(() => ChatApp.Root(model), Options(Light) with { Width = 560, Height = 720 });
+        _ = app.PumpAndSettle();
+        return app;
+    }
+
+    // Types a text in the message field and presses Enter; returns the answer that starts.
+    private static ChatItem SendText(HeadlessApp app, ChatModel model, string text)
+    {
+        Assert.True(app.Focus(app.Find("message")));
+        _ = app.Keyboard.Type(text);
+        _ = app.Keyboard.Press(Key.Enter);
+        app.Pump(Frame);
+        ChatItem answer = model.Items.Get()[^1];
+        Assert.Equal(ChatItemKind.Answer, answer.Kind);
+        return answer;
+    }
+
+    private static string? Name(HeadlessApp app, string key) => app.AccessibilityOf(app.Find(key)).Name;
+}
