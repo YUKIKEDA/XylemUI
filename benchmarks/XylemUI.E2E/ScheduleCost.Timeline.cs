@@ -53,14 +53,13 @@ internal static partial class ScheduleCost
     {
         Appointment<int>[] appointments = TimelineWeek(new DateRange(Sunday, Sunday.AddDays(6)));
         var axis = new ScheduleTimelineAxis([.. Enumerable.Range(0, 7).Select(Sunday.AddDays)], wholeDays: false, leastMinutes: 30);
-        var folded = new HashSet<string>();
         double[] times = new double[101];
         long bytes = 0;
         for (int i = -20; i < times.Length; i++)
         {
             long before = GC.GetAllocatedBytesForCurrentThread();
             long start = Stopwatch.GetTimestamp();
-            var layout = ScheduleTimelineLayout<int>.Create(appointments, Resources, axis, folded, null);
+            var layout = ScheduleTimelineLayout<int>.Create(appointments, Resources, axis, null);
             double time = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
             bytes = GC.GetAllocatedBytesForCurrentThread() - before;
             if (layout.Rows.Length != Rows + (Rows / 10))

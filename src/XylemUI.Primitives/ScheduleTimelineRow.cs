@@ -60,4 +60,39 @@ internal sealed class ScheduleTimelineRow<TKey>
 
     /// <summary>Gets how many lines the row is tall, at least 1: those of its appointments, and one for those over the limit.</summary>
     public int Lanes { get; init; } = 1;
+
+    /// <summary>
+    /// Returns this row with its group's heading elsewhere, as folding a group before it moves it.
+    /// </summary>
+    /// <param name="heading">The index of the heading.</param>
+    /// <returns>The row, which is this one when the heading is where it was.</returns>
+    public ScheduleTimelineRow<TKey> Under(int heading) =>
+        heading == Heading
+            ? this
+            : new ScheduleTimelineRow<TKey>
+            {
+                Kind = Kind,
+                Resource = Resource,
+                Heading = heading,
+                Appointments = Appointments,
+                Items = Items,
+                More = More,
+                Lanes = Lanes,
+            };
+
+    /// <summary>
+    /// Returns this heading with its group folded.
+    /// </summary>
+    /// <param name="busy">The times something of the group is.</param>
+    /// <returns>The heading.</returns>
+    public ScheduleTimelineRow<TKey> Collapsed(ScheduleTimelineSpan[] busy) =>
+        new()
+        {
+            Kind = Kind,
+            Group = Group,
+            Resources = Resources,
+            IsCollapsed = true,
+            Appointments = Appointments,
+            Busy = busy,
+        };
 }

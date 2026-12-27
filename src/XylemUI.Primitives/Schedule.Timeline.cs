@@ -18,6 +18,9 @@ public static partial class Primitive
 
         // The appointments apart from their places, so that a group that folds does not ask the app again.
         private readonly Computed<IReadOnlyList<Appointment<TKey>>> _timelineGiven;
+
+        // The rows with every group open, so that a group that folds places no appointment again, and those shown.
+        private readonly Computed<ScheduleTimelineLayout<TKey>> _timelinePlaced;
         private readonly Computed<ScheduleTimelineLayout<TKey>> _timeline;
 
         // The timeline shown, or none.
@@ -27,13 +30,7 @@ public static partial class Primitive
         private float _timelineTop;
 
         private ScheduleTimelineLayout<TKey> PlaceTimeline() =>
-            ScheduleTimelineLayout<TKey>.Create(
-                _timelineGiven.Get(),
-                _options.Resources?.Invoke(),
-                _axis.Get(),
-                _collapsed.Get(),
-                _options.TimelineMaxStack
-            );
+            ScheduleTimelineLayout<TKey>.Create(_timelineGiven.Get(), _options.Resources?.Invoke(), _axis.Get(), _options.TimelineMaxStack);
 
         // One timeline for each view: another view has widths of its own, and opens at its own time.
         private Element TimelineGrid()

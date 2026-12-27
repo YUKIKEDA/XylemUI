@@ -445,13 +445,9 @@ public sealed class ScheduleTimelineLayoutTests
         int? most = null,
         params string[] collapsed
     ) =>
-        ScheduleTimelineLayout<string>.Create(
-            appointments,
-            resources,
-            new ScheduleTimelineAxis(Days(7), false, 15),
-            new HashSet<string>(collapsed),
-            most
-        );
+        ScheduleTimelineLayout<string>
+            .Create(appointments, resources, new ScheduleTimelineAxis(Days(7), false, 15), most)
+            .Folded(new HashSet<string>(collapsed));
 
     // Up to `most` appointments of a week and the days around it.
     private static Appointment<string>[] Any(Random random, int most)

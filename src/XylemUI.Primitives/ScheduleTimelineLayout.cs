@@ -2,8 +2,8 @@ namespace XylemUI.Primitives;
 
 /// <summary>
 /// The rows of a schedule's timeline and the places of the appointments in them (design §13.1, "予定表のタイムライン"): the row of the
-/// appointments given to nobody, the resources in no group, and the groups. It is made when the appointments, the resources, the
-/// days, or the folded groups change; a change of the width does not change it.
+/// appointments given to nobody, the resources in no group, and the groups. It is made when the appointments, the resources, or
+/// the days change, and gives another when the folded groups do (<see cref="Folded"/>); a change of the width does not change it.
 /// </summary>
 /// <typeparam name="TKey">The type of an appointment's key.</typeparam>
 internal sealed class ScheduleTimelineLayout<TKey>
@@ -17,12 +17,11 @@ internal sealed class ScheduleTimelineLayout<TKey>
     public ScheduleTimelineRow<TKey>[] Rows { get; }
 
     /// <summary>
-    /// Makes the rows and places the appointments.
+    /// Makes the rows, with every group open, and places the appointments.
     /// </summary>
     /// <param name="appointments">The appointments; one with no part in the days shown is left out.</param>
     /// <param name="resources">The resources, in the order of their rows; <see langword="null"/> puts every appointment in one row.</param>
     /// <param name="axis">The days shown.</param>
-    /// <param name="collapsed">The names of the folded groups; one that no resource has is no mistake.</param>
     /// <param name="maxStack">The most lines of appointments in a row, at least 1; <see langword="null"/> for no limit.</param>
     /// <returns>The layout.</returns>
     /// <exception cref="ArgumentException">Two appointments or two resources have one key, or an appointment ends before it
@@ -31,7 +30,6 @@ internal sealed class ScheduleTimelineLayout<TKey>
         IReadOnlyList<Appointment<TKey>> appointments,
         IReadOnlyList<ScheduleResource>? resources,
         ScheduleTimelineAxis axis,
-        IReadOnlySet<string> collapsed,
         int? maxStack
     )
     {
@@ -78,18 +76,50 @@ internal sealed class ScheduleTimelineLayout<TKey>
         foreach (string name in names)
         {
             List<int> members = groups[name];
-            bool folded = collapsed.Contains(name);
             int heading = rows.Count;
-            rows.Add(HeadingOf(name, members, folded, placed, given));
-            if (folded)
-            {
-                continue;
-            }
-
+            rows.Add(HeadingOf(name, members, given));
             foreach (int member in members)
             {
                 rows.Add(RowOf(ScheduleTimelineRowKind.Resource, resources[member], heading, placed, given[member], maxStack));
             }
+        }
+
+        return new ScheduleTimelineLayout<TKey>([.. rows]);
+    }
+
+    /// <summary>
+    /// Returns the layout with groups folded: a folded one's heading, with the times something of it is, stands for its rows. Only the
+    /// headings are made again; no appointment is placed.
+    /// </summary>
+    /// <param name="collapsed">The names of the folded groups; one that no resource has is no mistake.</param>
+    /// <returns>The layout, which is this one when no group is folded.</returns>
+    public ScheduleTimelineLayout<TKey> Folded(IReadOnlySet<string> collapsed)
+    {
+        if (!Array.Exists(Rows, row => row.Group is { } name && collapsed.Contains(name)))
+        {
+            return this;
+        }
+
+        var rows = new List<ScheduleTimelineRow<TKey>>(Rows.Length);
+        int heading = -1;
+        for (int i = 0; i < Rows.Length; i++)
+        {
+            ScheduleTimelineRow<TKey> row = Rows[i];
+            if (row.Group is not { } name)
+            {
+                rows.Add(row.Heading < 0 ? row : row.Under(heading));
+                continue;
+            }
+
+            heading = rows.Count;
+            if (!collapsed.Contains(name))
+            {
+                rows.Add(row);
+                continue;
+            }
+
+            rows.Add(row.Collapsed(Join(Rows.AsSpan(i + 1, row.Resources))));
+            i += row.Resources;
         }
 
         return new ScheduleTimelineLayout<TKey>([.. rows]);
@@ -355,14 +385,8 @@ internal sealed class ScheduleTimelineLayout<TKey>
         };
     }
 
-    // The heading of a group: how much is in it, and, when it is folded, the times something is.
-    private static ScheduleTimelineRow<TKey> HeadingOf(
-        string name,
-        List<int> members,
-        bool folded,
-        ScheduleTimelineItem<TKey>[] placed,
-        List<int>[] given
-    )
+    // The heading of a group: how much is in it.
+    private static ScheduleTimelineRow<TKey> HeadingOf(string name, List<int> members, List<int>[] given)
     {
         var all = new HashSet<int>();
         foreach (int member in members)
@@ -375,19 +399,26 @@ internal sealed class ScheduleTimelineLayout<TKey>
             Kind = ScheduleTimelineRowKind.Group,
             Group = name,
             Resources = members.Count,
-            IsCollapsed = folded,
             Appointments = all.Count,
-            Busy = folded ? Join(all, placed) : [],
         };
     }
 
-    // The times that at least one of the appointments covers, joined where they overlap or touch.
-    private static ScheduleTimelineSpan[] Join(HashSet<int> members, ScheduleTimelineItem<TKey>[] placed)
+    // The times that at least one appointment of the rows covers, joined where they overlap or touch.
+    private static ScheduleTimelineSpan[] Join(ReadOnlySpan<ScheduleTimelineRow<TKey>> rows)
     {
-        var spans = new List<ScheduleTimelineSpan>(members.Count);
-        foreach (int member in members)
+        var spans = new List<ScheduleTimelineSpan>();
+        foreach (ScheduleTimelineRow<TKey> row in rows)
         {
-            spans.Add(placed[member].Span);
+            foreach (ScheduleTimelineItem<TKey> item in row.Items)
+            {
+                spans.Add(item.Span);
+            }
+
+            // A chain of those over the limit covers its times without a gap.
+            foreach (ScheduleTimelineMore<TKey> more in row.More)
+            {
+                spans.Add(new ScheduleTimelineSpan(more.Start, more.End, false, false));
+            }
         }
 
         spans.Sort(static (x, y) => x.Start.CompareTo(y.Start));

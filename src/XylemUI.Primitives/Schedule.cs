@@ -225,7 +225,8 @@ public static partial class Primitive
             _collapsed = options.CollapsedGroups ?? Signal.Create<IReadOnlySet<string>>(new HashSet<string>());
             _axis = Computed.Create(() => new ScheduleTimelineAxis(_dates.Get(), _view.Get().IsTimelineMonth, Least));
             _timelineGiven = Computed.Create(() => _appointments(new DateRange(_dates.Get()[0], _dates.Get()[^1])));
-            _timeline = Computed.Create(PlaceTimeline);
+            _timelinePlaced = Computed.Create(PlaceTimeline);
+            _timeline = Computed.Create(() => _timelinePlaced.Get().Folded(_collapsed.Get()));
             _timeFormat = Computed.Create(() => DateFormatter.FromSkeleton(_locale.Get(), "jm", Use24));
             _dayTimeFormat = Computed.Create(() => DateFormatter.FromSkeletons(_locale.Get(), "yMMMMd", "jm", Use24));
             _dayFormat = Computed.Create(() => DateFormatter.FromSkeleton(_locale.Get(), "yMMMMd", use24HourFormat: false));
