@@ -9,5 +9,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\XylemUI.Core\XylemUI.Core.csproj" />
+    <ProjectReference Include="..\..\src\XylemUI.Primitives\XylemUI.Primitives.csproj" />
   </ItemGroup>
 </Project>
