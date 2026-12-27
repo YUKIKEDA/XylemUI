@@ -169,7 +169,7 @@ public static partial class Fluent
 
         // The room a timeline's title keeps before the sign of a repetition has any: in a box of a half hour or a day, 30 to 40 wide,
         // the sign is cut off whole.
-        private const float LeastTitle = 24;
+        private const float LeastTitle = 28;
 
         // How much of a category's color its light ground has: enough that two categories differ, with the text's contrast kept.
         private const float LightTint = 0.16f;
