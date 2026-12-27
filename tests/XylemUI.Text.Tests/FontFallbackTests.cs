@@ -292,8 +292,8 @@ public sealed class FontFallbackTests
     /// - Split "a FSI b PDI c", "FSI あ PDI c", "a FSI あ PDI c", and "FSI PDI" (FSI is U+2068, PDI is U+2069).
     ///
     /// Expected:
-    /// - One run of A. B for FSI, the kana, and PDI, then A. A for "a" and FSI, B for the kana and PDI, then A. The bundled font, as the
-    ///   provider has none for them, where there is no other text.
+    /// - One run of A. B for FSI, the kana, and PDI, then A. A for "a" and FSI, B for the kana and PDI, then A. A, the font of a
+    ///   space, where there is no other text.
     /// </remarks>
     [Fact]
     public void Split_MarksOfDirection_TakeTheFontNextToThem()
@@ -305,7 +305,7 @@ public sealed class FontFallbackTests
         Assert.Equal([(a, 5)], Runs("a\u2068b\u2069c"));
         Assert.Equal([(b, 3), (a, 1)], Runs("\u2068あ\u2069c"));
         Assert.Equal([(a, 2), (b, 2), (a, 1)], Runs("a\u2068あ\u2069c"));
-        Assert.Equal([(FontFallback.Bundled, 2)], Runs("\u2068\u2069"));
+        Assert.Equal([(a, 2)], Runs("\u2068\u2069"));
 
         List<(Font, int)> Runs(string text)
         {
