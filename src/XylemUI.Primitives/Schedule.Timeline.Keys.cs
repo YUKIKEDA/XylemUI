@@ -59,6 +59,36 @@ public static partial class Primitive
             }
 
             /// <summary>
+            /// Has the slot in the row of a box, so that what takes the focus after it is in that row.
+            /// </summary>
+            /// <param name="node">The box; any other node changes nothing.</param>
+            public void StayIn(NodeHandle node)
+            {
+                if (_marks.TryGetValue(node, out var at))
+                {
+                    _slotRow.Set(at.Row);
+                }
+            }
+
+            /// <summary>
+            /// Returns an appointment's box in the row of the slot.
+            /// </summary>
+            /// <param name="key">The appointment's key.</param>
+            /// <returns>The box, or none when the row has made none.</returns>
+            public NodeHandle BoxInRow(TKey key)
+            {
+                foreach ((NodeHandle node, var at) in _marks)
+                {
+                    if (at.Row == _slotRow.Peek() && AppointmentAt(node) is { } one && Keys.Equals(one.Key, key))
+                    {
+                        return node;
+                    }
+                }
+
+                return default;
+            }
+
+            /// <summary>
             /// Gives the focus to an appointment in the row of the slot.
             /// </summary>
             /// <param name="key">The appointment's key.</param>

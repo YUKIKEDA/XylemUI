@@ -31,6 +31,9 @@ internal sealed partial class UiTree
     // The line of the app that made each node, by its slot; null when no lines are kept, as without the developer tools.
     private ChangePlace?[]? _madeAt;
 
+    // Whether a call in the app returned the node, by its slot, as _madeAt.
+    private bool[] _madeByApp = [];
+
     // The values the developer tools try on the nodes; null until the first.
     private TriedStyles? _tried;
 
@@ -381,6 +384,15 @@ internal sealed partial class UiTree
     /// <inheritdoc cref="UiWindow.AccessibleTextOf"/>
     internal string AccessibleTextOf(NodeHandle node) => MainWindow.AccessibleTextOf(node);
 
+    /// <inheritdoc cref="UiWindow.AccessibleNameOf"/>
+    internal string AccessibleNameOf(NodeHandle node) => MainWindow.AccessibleNameOf(node);
+
+    /// <inheritdoc cref="UiWindow.NoteUnread"/>
+    internal void NoteUnread(IVirtualHost list) => MainWindow.NoteUnread(list);
+
+    /// <inheritdoc cref="UiWindow.ReadNewItems"/>
+    internal void ReadNewItems() => MainWindow.ReadNewItems();
+
     /// <inheritdoc cref="UiWindow.UpdateAccessibility"/>
     internal void UpdateAccessibility() => MainWindow.UpdateAccessibility();
 
@@ -389,6 +401,9 @@ internal sealed partial class UiTree
 
     /// <inheritdoc cref="UiWindow.AccessibilityActive"/>
     internal bool AccessibilityActive => MainWindow.AccessibilityActive;
+
+    /// <inheritdoc cref="UiWindow.DropAccessibility"/>
+    internal void DropAccessibility() => MainWindow.DropAccessibility();
 
     /// <inheritdoc cref="UiWindow.Title"/>
     internal string? Title
@@ -2042,13 +2057,43 @@ internal sealed partial class UiTree
     /// <returns>The line, or <see langword="null"/> when none is known: XylemUI made it by itself, the build has no lines, or the tools do not run.</returns>
     internal ChangePlace? PlaceOf(NodeHandle node) => _madeAt is { } places && node.Index < places.Length ? places[node.Index] : null;
 
+    /// <summary>
+    /// Gets a value indicating whether a node of the tree was ever told to be the app's (<see cref="MarkMadeByApp"/>): in a build
+    /// without the lines, none is.
+    /// </summary>
+    internal bool KnowsAppParts { get; private set; }
+
+    /// <summary>
+    /// Returns whether a call in the app's code returned a node, and XylemUI did not make it inside a part by itself.
+    /// </summary>
+    /// <param name="node">The node, which is alive.</param>
+    /// <returns>Whether it did.</returns>
+    internal bool IsMadeByApp(NodeHandle node) => node.Index < _madeByApp.Length && _madeByApp[node.Index];
+
+    /// <summary>
+    /// Tells that a call in the app's code returned a node (<see cref="CreationPlaces.Made"/>).
+    /// </summary>
+    /// <param name="node">The node, which is alive.</param>
+    internal void MarkMadeByApp(NodeHandle node)
+    {
+        // A tree made while no lines were kept has no table.
+        if (node.Index < _madeByApp.Length)
+        {
+            _madeByApp[node.Index] = true;
+            KnowsAppParts = true;
+        }
+    }
+
     // By the slot alone: the node that takes a freed one writes its own place over the last.
     private void KeepPlace(NodeHandle node)
     {
         if (node.Index >= _madeAt!.Length)
         {
             Array.Resize(ref _madeAt, Math.Max(_madeAt.Length * 2, node.Index + 1));
+            Array.Resize(ref _madeByApp, _madeAt.Length);
         }
+
+        _madeByApp[node.Index] = false;
 
         _madeAt[node.Index] = CreationPlaces.Now;
     }

@@ -12,6 +12,8 @@ namespace Schedule;
 public static class ScheduleApp
 {
     private static readonly DateTime Monday = new(2000, 1, 3);
+    private static readonly AppointmentCategory Work = new("Work", Color.FromRgb(0x0F6CBD));
+    private static readonly AppointmentCategory Home = new("Home", Color.FromRgb(0x107C10));
 
     private static readonly ScheduleStyle Style = new()
     {
@@ -43,6 +45,24 @@ public static class ScheduleApp
                             },
                             Resources = static () => Rooms,
                             ResourceColumns = [new ScheduleResourceColumn("Seats", static room => room.Key == "1" ? "8" : "20")],
+                            Create = draft =>
+                            {
+                                IReadOnlyList<Appointment<int>> all = appointments.Get();
+                                int key = all.Count == 0 ? 1 : all.Max(static one => one.Key) + 1;
+                                var made = new Appointment<int>(key, draft.Title, draft.Start, draft.End)
+                                {
+                                    AllDay = draft.AllDay,
+                                    Category = draft.Category,
+                                };
+                                appointments.Set([.. all, made]);
+                                return null;
+                            },
+                            Delete = deleted =>
+                            {
+                                appointments.Set([.. appointments.Get().Where(one => one.Key != deleted.Key)]);
+                                return null;
+                            },
+                            Categories = [Work, Home],
                         },
                         Style
                     )
@@ -61,19 +81,17 @@ public static class ScheduleApp
 
     private static IReadOnlyList<Appointment<int>> Few()
     {
-        var work = new AppointmentCategory("Work", Color.FromRgb(0x0F6CBD));
-        var home = new AppointmentCategory("Home", Color.FromRgb(0x107C10));
         return
         [
             new(1, "Review", Monday.AddHours(9), Monday.AddHours(10))
             {
-                Category = work,
+                Category = Work,
                 Repeats = true,
                 Resources = ["1"],
             },
-            new(2, "Dentist", Monday.AddHours(14), Monday.AddHours(15)) { Category = home, Resources = ["1"] },
+            new(2, "Dentist", Monday.AddHours(14), Monday.AddHours(15)) { Category = Home, Resources = ["1"] },
             new(3, "Lunch", Monday.AddHours(36), Monday.AddHours(37)) { Resources = ["2"] },
-            new(4, "Design", Monday.AddHours(36.5), Monday.AddHours(38)) { Category = work },
+            new(4, "Design", Monday.AddHours(36.5), Monday.AddHours(38)) { Category = Work },
         ];
     }
 
