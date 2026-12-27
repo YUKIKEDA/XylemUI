@@ -37,7 +37,7 @@
 
 **1 回の反復（P02a の Grill、Issue #456）:** UI キューを空にする。予約したフレームがあれば、時計を 1 フレーム分（`HeadlessOptions.FrameInterval`、既定 1/60 秒）進めて 1 フレーム回す。無ければ、次のタイマーの時刻まで時計を飛ばしてそのタイマーを動かす（GPUI の `advance_clock_to_next_timer` と同じ。zed v1.25.3 の `crates/scheduler/src/test_scheduler.rs` 442〜449 行目）。どちらも無く UI キューも空なら静止とする。上限を超えたら `InvalidOperationException` を投げ、残っている待ちの種類を書く。時間を決めて進める `Pump(TimeSpan)` も出す（Flutter の `pump(duration)`、`flutter_test` 3.47.8 の `lib/src/binding.dart` 2249〜2265 行目）。
 
-**`FrameCallback`（行 XS1、§5.0.5。提案、オーナーの確認待ち）:** `Start` した `FrameCallback` は、`Stop` まで次のフレームを予約し続ける。そのため `PumpAndSettle` は静止にならず、反復の上限で失敗する。無限アニメーションと同じ扱いで、テストは `Pump(TimeSpan)` を使う。Flutter の `pumpAndSettle` も、終わらない時計があると例外になる（3.47.8 の `packages/flutter_test/lib/src/widget_tester.dart` 717 行目）。
+**`FrameCallback`（行 XS1）:** 登録がある間はフレームの時計が回る（§5.0.5）。`Start` した `FrameCallback` は、`Stop` まで次のフレームを予約し続ける。そのため `PumpAndSettle` は静止にならず、反復の上限で失敗する。無限アニメーションと同じ扱いで、テストは `Pump(TimeSpan)` を使う。Flutter の `pumpAndSettle` も、終わらない時計があると例外になる（3.47.8 の `packages/flutter_test/lib/src/widget_tester.dart` 717 行目）。
 
 **終わりの検査:** `DisposeAsync` のとき、予約したフレームかタイマーが残っていればテストを失敗させる（Flutter の「A Timer is still pending」と同じ。`lib/src/binding.dart` 2543 行目）。止め忘れたタイマーは、別のテストの時計を動かすためである。点滅するキャレットはタイマーを持ち続けるので、`HeadlessApp` の既定では点滅させない（`HeadlessOptions.CaretBlink`、§4.9）。無限に繰り返すアニメーションの画像もタイマーを持ち続けるので、既定では再生せず、最初のフレームを出す（`HeadlessOptions.ImageAnimation`、既定は false、§5.0.4「アニメーション」の「ヘッドレス」、行 IM1 の 3c）。
 
@@ -73,7 +73,7 @@ await app.SaveScreenshotAsync("counter.png");   // AI エージェントはこ�
 
 入力は OS のウィンドウサーバーやマウスカーソルを使わず、§7 の統一イベント層（`PointerEvent` / `KeyEvent` / `TextInputEvent`）へ直接注入する。ヒットテスト・capture/bubble・ポインタキャプチャ・モーダル境界の規約（§7）は本番と同じ経路を通る。ドラッグ中にポインタがウィンドウ外へ出るケースも、座標を注入するだけで再現できる。注入の入口は、Platform が OS のメッセージを直した値を渡すのと同じ `WindowInput.Handle(in PointerInput)`（V1c。タッチパッドのパンの PanStart・PanUpdate・PanEnd も、I1c でここから入れる）、`Handle(in KeyInput)` とウィンドウの活性化の `SetActive(bool)`（K1、§7「キーの入力とフォーカス」）である。窓を隠した・最小化したという知らせは、Platform が渡すのと同じ `WindowFrames.SetVisible(bool)` から入れる（行 IM1 の 3b、§2.11「隠した窓と最小化した窓のフレーム」）。キーボードの注入（`app.Keyboard`）とフォーカス（下の `app.Focus`、`Element.Focus()` を包む）は、`XylemUI.Testing` を作る行 P02a で、この入口の薄い包みとして入れる。 `Pointer.Click(部品)` が押すのは、描かれた箱の中心である。親のスクロールの位置と、部品と親の変形（`Transform`）も入れて求める（`TreeSearch.CenterOf`、Issue #1835）。
 
-**土台（P02a の Grill、Issue #456）:** `HeadlessApp` は OS のウィンドウもスワップチェーンも作らない。テスト用の `IPointerPlatform`（カーソルの形とキャプチャを覚えるだけ）、テスト用の `IFrameScheduler`（予約を 1 つ持ち、`PumpAndSettle` が回す）、`TestTime` で組む。Avalonia 12.1.4 の `Avalonia.Headless`（`src/Headless/Avalonia.Headless/HeadlessWindowImpl.cs`）と GPUI の `TestWindow`（zed v1.25.3 の `crates/gpui/src/platform/test/window.rs`）も、OS のウィンドウを作らない。`app.Pointer` は `Click(Element)`（矩形の中央）と、座標を取る `Down` / `Move` / `Up`、`app.Keyboard` は `Press(Key, KeyModifiers)` と `Down` / `Up`、`app.Focus(Element)` と `app.SetActive(bool)` を持つ。P02b で、`app.Keyboard.Type(string)`（`TextInputEvent` を注入する）、メモリに持つクリップボード `app.Clipboard`、`app.Pointer.Down` のクリックの回数（`clickCount`、ダブルクリックとトリプルクリック）を足す（§4.9）。P02d で、開いているポップアップの根の一覧 `app.Popups`（奥から手前の順、§7.3）と、ボタンを指定する `app.Pointer.Click(Element, PointerButton)`・座標を指定する `app.Pointer.Click(int x, int y, PointerButton)`（右クリックと、外の押下）を足す。`Find` と `FindAll` は、主の木の後に、開いているポップアップの根を奥から順に探す（P02d の 2 つ目の PR。1 つ目の PR は主の木だけを探していた）。行 IM1 の 3b で、`app.SetVisible(bool)` を足した。`SetActive` と同じ形で、`WindowFrames.SetVisible` を呼ぶ。`false` は窓を隠したか最小化したとき、`true` は戻したときに当たる。走っていない `HeadlessApp` で呼ぶと、ほかの口と同じく `InvalidOperationException` を投げる。どれも注入の後に UI キューを空にする。P02d2 で、`app.Keyboard.Press` の文字と数字のキーに、US 配列の文字（`KeyChar`、Shift で大文字、Control では無し）を付けた。Windows のキーのメッセージと同じで、メニューのアクセスキーはこの文字で比べる。行 B2a の実装の 1 つ目で、`OemPlus`（`=`、Shift で `+`）・`OemMinus`（`-`、Shift で `_`）とテンキーの `Add`（`+`）・`Subtract`（`-`）にも US 配列の文字を付けた。Checkbox は + と - を打った文字で受ける（§13.1「選ぶ組」の「キー」）。行 MW1 で、窓の一覧 `app.Windows`（`HeadlessWindow`）、コードから開く `app.OpenWindow`、窓ごとの `Close` と `SetActive`（窓の間のフォーカスの移動）、終わった時の `app.ExitCode` を足す。今の口は `StartAsync` が開いた窓に効く（§6.0.1「ヘッドレス」）。アプリの層のテスト（Counter と Todo）は、本物のウィンドウを使わずに `HeadlessApp` で書く。本物のウィンドウとメッセージループを確かめるテストは、Platform の層（`XylemUI.Platform.Windows.Tests`）に残す。
+**土台（P02a の Grill、Issue #456）:** `HeadlessApp` は OS のウィンドウもスワップチェーンも作らない。テスト用の `IPointerPlatform`（カーソルの形とキャプチャを覚えるだけ）、テスト用の `IFrameScheduler`（予約を 1 つ持ち、`PumpAndSettle` が回す）、`TestTime` で組む。Avalonia 12.1.4 の `Avalonia.Headless`（`src/Headless/Avalonia.Headless/HeadlessWindowImpl.cs`）と GPUI の `TestWindow`（zed v1.25.3 の `crates/gpui/src/platform/test/window.rs`）も、OS のウィンドウを作らない。`app.Pointer` は `Click(Element)`（矩形の中央）と、座標を取る `Down` / `Move` / `Up`、`app.Keyboard` は `Press(Key, KeyModifiers)` と `Down` / `Up`、`app.Focus(Element)` と `app.SetActive(bool)` を持つ。P02b で、`app.Keyboard.Type(string)`（`TextInputEvent` を注入する）、メモリに持つクリップボード `app.Clipboard`、`app.Pointer.Down` のクリックの回数（`clickCount`、ダブルクリックとトリプルクリック）を足す（§4.9）。P02d で、開いているポップアップの根の一覧 `app.Popups`（奥から手前の順、§7.3）と、ボタンを指定する `app.Pointer.Click(Element, PointerButton)`・座標を指定する `app.Pointer.Click(int x, int y, PointerButton)`（右クリックと、外の押下）を足す。`Find` と `FindAll` は、主の木の後に、開いているポップアップの根を奥から順に探す（P02d の 2 つ目の PR。1 つ目の PR は主の木だけを探していた）。行 IM1 の 3b で、`app.SetVisible(bool)` を足した。`SetActive` と同じ形で、`WindowFrames.SetVisible` を呼ぶ。`false` は窓を隠したか最小化したとき、`true` は戻したときに当たる。走っていない `HeadlessApp` で呼ぶと、ほかの口と同じく `InvalidOperationException` を投げる。どれも注入の後に UI キューを空にする。P02d2 で、`app.Keyboard.Press` の文字と数字のキーに、US 配列の文字（`KeyChar`、Shift で大文字、Control では無し）を付けた。Windows のキーのメッセージと同じで、メニューのアクセスキーはこの文字で比べる。行 B2a の実装の 1 つ目で、`OemPlus`（`=`、Shift で `+`）・`OemMinus`（`-`、Shift で `_`）とテンキーの `Add`（`+`）・`Subtract`（`-`）にも US 配列の文字を付けた。Checkbox は + と - を打った文字で受ける（§13.1「選ぶ組」の「キー」）。行 XS1 で、`app.Pointer.Wheel(Vector2 delta, KeyModifiers modifiers)` を足す（[2026-12-25 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8068661269)）。今のポインターの位置でホイールを回し、`delta` はアプリが受け取る `PointerEvent.WheelDelta` と同じ論理画素で、下と右が正である。外部サーフェスで図を描くアプリが、ホイールでの拡大をテストするためである。Avalonia 12.1.4 の `MouseWheel` は位置も受けるが（`src/Headless/Avalonia.Headless/HeadlessWindowExtensions.cs` 111 行目）、ここでは `Down` と `Up` にそろえて受けない。行 MW1 で、窓の一覧 `app.Windows`（`HeadlessWindow`）、コードから開く `app.OpenWindow`、窓ごとの `Close` と `SetActive`（窓の間のフォーカスの移動）、終わった時の `app.ExitCode` を足す。今の口は `StartAsync` が開いた窓に効く（§6.0.1「ヘッドレス」）。アプリの層のテスト（Counter と Todo）は、本物のウィンドウを使わずに `HeadlessApp` で書く。本物のウィンドウとメッセージループを確かめるテストは、Platform の層（`XylemUI.Platform.Windows.Tests`）に残す。
 
 **IME:** 模擬するのは、IME からフレームワークへ届く**呼び出しの列**だけである。`app.Ime`（`HeadlessIme`、行 P02c）は、木の `ITextInputPlatform` で、`Compose(text, cursor, clauses)`・`Commit(text)`・`Cancel()` を、フォーカスのある欄の相手に流し込む。変換が無いときは選択を、あるときは変換中の範囲を置き換え、取り消しは変換の始めに置き換えた文字に戻す。相手の無いとき・伏せ字の欄・読み取り専用の欄への流し込みは `InvalidOperationException` を投げる（IME が無効、§4.7）。欄から受けた知らせ（`TextChanges`・`SelectionChanges`・`LayoutChanges`）を数え、`BoundsOf(start, end)` で候補の窓の位置を読める。フォーカスのある欄の文字の入力の相手（§4.7 の `ITextInputClient`）を、TSF の文書の口が呼ぶのと同じ順で呼び、変換中の文字の更新・文節・確定・取り消しを流し込む。本物の IME の変換エンジンや、OS の IME API との往復は対象外で、これらは手動の実機 QA（§11.4）で確認する。
 
@@ -180,12 +180,31 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
   - OS やほかの部品が UI スレッドを使った時間は入らない。XylemUI の入口の内側だけを測るからで、`frames` の説明にもそう書く
 - **「遅い」の印（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7998931399)）:** 画面の更新間隔を超えたフレームに付ける。60 Hz なら 16.7 ms、144 Hz なら 6.9 ms である。比べる時間は、フレームの時間に、その前の一番長い処理 1 つを足した物である（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8000764939)）。押してから画面が変わるまで、利用者が続けて待つ時間だからである。合計は使わない。小さい仕事が何秒もかけて積もった時に、待っていないのに遅いと出るからである。GPU の時間は足さず、別の欄に示す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001255556)）。CPU と GPU は並んで進むからである
 - **頼まれた間だけ記録する物:** ノードごとの layout と描画の時間、描き直した理由、GPU の時間。頼みが終わると止め、記録を捨てる。GPU の時間は、D3D11 では今ある `GpuFrameTimer`（timestamp の query。結果を待って止まらない）を使い、数フレーム後に埋まる。測れなかったフレームは「無し」と出し、0 にしない
-- **描き直した理由:** 無効化（§2.4）を 1 つ 1 件で、フレーム、ノード、変化の種類、書き換えたコードの場所を残す。長さを固定した輪の配列に置き、残す数は 4,096 件（**提案、オーナーの確認待ち**）で、あふれたら古い物から捨て、捨てた数を出す
-  - 書き換えた場所は、`Signal.Set` の呼び出しのスタックである。無効化は、ふつう Effect の中で起き、Effect は batch の終わりに走る（§2.2.1）ので、無効化の所のスタックには書いた行が無い。そこで、`Set` が読み手に印を付ける間（Computed を通っても同じ呼び出しの中で届く）、待ち行列に入った Effect と、その `Set` の番号を結び、Effect が走る間に起きた無効化に、その番号を付ける。1 つの Effect を 2 つの `Set` が起こしたら、両方を残す
-  - Effect を通らない無効化には、呼び出しのスタックを直に付ける。アニメーションの刻みとスクロールは、種類の名前を出す
-  - スタックを取るのは、頼まれた間だけである
-- **部品と、作ったコードの行:** 開発中の実行では、部品のノードを作る時に呼び出し元のスタックを取り、`XylemUI.*` の外の最初のフレームを、その部品の場所にする。ファイルと行は、見せる時に初めて引く。表はノードの番号と世代で引き、ノードを消す時に外す。NativeAOT の発行には行番号が無いので、「場所は無い」と出す
-  - 10,000 個のノードを作る時間を、記録ありと無しで測る。作る時間が 2 倍を超えるか、差が 100 ms を超えるなら、生成器の interceptor でビルドの時に場所を埋め込む形と比べ直し、オーナーに聞く
+- **描き直した理由:** 無効化（§2.4）を 1 つ 1 件で、フレーム、ノード、変化の種類、書き換えたコードの場所を残す。長さを固定した輪の配列に置き、残す数は 4,096 件（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088094025)）で、あふれたら古い物から捨て、捨てた数を出す。まだ木に付いていないノードの変化は残さない。初めて描く物で、描き直しではないからである。付いた所は、親の「子の変化」に出る
+  - 書き換えた場所は、`Signal.Set` の呼び出しのスタックである。無効化は、ふつう Effect の中で起き、Effect は batch の終わりに走る（§2.2.1）ので、無効化の所のスタックには書いた行が無い。そこで、`Set` が読み手に印を付ける間（Computed を通っても同じ呼び出しの中で届く）、待ち行列に入った Effect と、その `Set` の番号を結び、Effect が走る間に起きた無効化に、その番号を付ける。1 つの Effect を 2 つの `Set` が起こしたら、両方を残す（1 つの Effect に、新しい物から 16 個まで。作り手の選択）
+    - Computed は、もう印の付いた物では読み手へ進まない（§2.2）。そのままだと、batch の中の 2 つ目の `Set` が Effect に届かない。記録の間だけ、`Set` 1 回につき 1 度は進む。普段の印の付け方は変えない
+    - `ListSignal` の書き換えは、読み手に印を付ける前に、行を直接変える（§3.4）。書き換えの始めから終わりまでを 1 つの書き込みと数え、その間の無効化にも同じ場所を付ける
+    - アプリの行が無い書き込み（XylemUI の部品の中の Effect が、別の Signal を書いた時）には、その Effect を起こした書き込みを引き継ぐ。直す行は、そちらだからである
+  - Effect を通らない無効化には、呼び出しのスタックを直に付ける
+  - アプリのコードは、スタックを上から見て、XylemUI のアセンブリ、`System.*`、生成器が書いたコード（`XylemUI.Generated`）の外にある最初のフレームである。`UiDispatcher.Drain`、`WindowFrames.RunFrame`、`WindowInput.Handle`、窓のメッセージの受け口、`XylemApp.Run` より下は見ない。`XylemApp.Run` を呼んだ行が、どの変化にも出てしまうからである。ラムダや非同期のメソッドは、それを書いたメソッドの名前で出す
+    - **最適化したコードの行:** 行とメソッドが正しく出るのは、最適化しないビルド（Debug）のアプリである。最適化したコードでは、.NET が呼び出しの場所をおおよそでしか覚えず、小さいメソッドは呼んだ側に入るので、近くの行や、呼んだ側のメソッドの名前になることがある。Release のテストで、48 行目と 49 行目の書き込みが 46 行目と 48 行目と出た。例外のスタックの行も同じである
+  - アプリの行が無い時は、代わりに出どころの名前を出す。`animation`（動きと変わり目）、`scroll`、OS が持って来た物の種類（`frames` の「外」と同じ `pointer`・`key` など）、`frame`（フレームの中で、ほかのどれでもない物）である
+  - **窓全体の描き直し:** ノードを 1 つも無効にせず、窓を全部描き直すことがある。この時は、理由には原因の名前を出し、OS のフォントの変化（§4.5）は `fonts`、失った GPU デバイスの作り直し（§5.0.2）は `device` とする（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8084160989)）。記録は、窓の根のノードの 1 件で、変化の種類は `window` である（`changes` に出る名前。[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088409330)）。閉じたポップアップは、閉じたコードの行が理由になる。道具の画面の写しのための描き直しは、アプリの変化ではないので残さない
+  - スタックを取るのは、頼まれた間だけである。頼んでいない間に足されるのは、`Signal` の書き込み、Effect の実行、無効化の所で static を 1 つ読むことだけで、普通の発行ではそれも消える
+- **理由の記録の始めと終わり:** 始めと終わりを別に頼む（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8068486374)）。記録は、始めを頼んだ口に結び付ける
+  - 口が閉じたら、アプリが記録を止めて捨てる。相手のプログラムが落ちても、止め忘れても、アプリは遅いままにならない。アプリが先に終わった時は、終わりの頼みが `no_connection` で失敗する
+  - 口が開いたままでも、5 分で自動で止まる（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8082268191)）。それまでの記録は、終わりを頼まれるまで残し、答えの `reachedLimit` で知らせる
+  - 1 つのアプリで同時に動く記録は 1 つで、2 つ目の始めは `failed` にする。`frames` の `details` と同じである（作り手の選択）
+  - 窓ごとの記録である。ほかの窓の変化は入れない
+- **部品と、作ったコードの行:** 行は、開発用のビルドの時に、コードに入れる（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8082085244)）。XylemUI の生成器が、部品を作る呼び出しごとに `[InterceptsLocation]` の関数（interceptor）を書く。道具が動く間、その関数は、行を覚えてから元の関数を呼び、戻る時に元へ戻す。ノードは、作られた時に覚えていた一番内側の行を、自分の場所にする。ノードを作るたびにスタックを取る形は、試すと、10,002 個のノードを作る時間が 13〜25 ms から 369〜1,019 ms になったので、やめた。ビルドで入れる形は 15〜43 ms から 16〜25 ms で、差は見えない（どちらも [#1899 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8082085244)）
+  - 行を持つ呼び出しは、ほかのアセンブリの、拡張メソッドでない静的メソッドで、`Element` を返す物である。`Box()`、`Button(...)`、`Fluent.Card(...)`、部品のライブラリの関数が入る。アプリの関数が中で部品を作る時は、その関数の中の行になる。拡張メソッドは、受け取った部品を返すので、入れない。宣言の戻り値が型引数の `T` で、呼び出しの時だけ `Element` になる物（一覧から部品を探す関数など）も、部品を作らないので入れない。部品への参照を返す物と、ポインタを受ける物は、差し替えられないか、アプリに unsafe を求めるので、入れない
+  - **行が分からない部品:** 次の部品には行が無い。`tree` の答えには `madeAt` を出さない
+    - XylemUI の関数を、呼ばずにそのまま渡した時（`Show(open, Elements.Box)`、`items.Select(Elements.Box)`）。呼び出しの式が無く、差し替える所が無いからである。外側に行を持つ呼び出しがあれば、その行になる。ラムダ（`() => Box()`）で書けば、行が出る。アプリの関数をそのまま渡した時は、その関数の中の行が出る
+    - 部品が、後から自分で作ったノード（一覧をスクロールして作られた行の枠など）。中のアプリの部品には行がある。部品を作った時に一緒に作られたノードは、アプリがその部品を作った行になる
+    - ジェネリックな型の静的メソッドが作った物、開発用でないビルドのライブラリの中で作られた物（呼んだ側が開発用のビルドなら、呼んだ行になる）
+  - **入れるビルド:** 最適化しないビルド（Debug。`dotnet run` と `dotnet watch` のふつうの形）で、発行でない物だけに入れる。入れる文字には、ソースのファイルの完全なパスがあり、配るアプリに残してはいけないからである。プロジェクトのプロパティ `XylemUICreationPlaces` に `true` か `false` を書けば、それに従う（プロパティの名前は[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088094409)）。ふつうの発行は、生成器が何も書かないので、関数もパスも残らない。`true` にして NativeAOT で発行しても、道具の口のスイッチで ILC が消す。`dotnet build -c Debug` で作った物をそのまま配れば、行も残る。パスを書き換えるビルド（`PathMap`、`ContinuousIntegrationBuild`）では、`[CallerFilePath]` と同じに、書き換えた後のパス（`/_/src/…`）が出る
+  - ビルドへは、コンパイラの機能の名前（`Features`）で伝える。生成器は、木のノードを見る時に、意味を調べる前にこれを見るので、ほかのビルドは遅くならない（作り手の選択）
+  - 差し替える関数の名前は、呼び出しのあるメンバー（引数の型まで）、呼ぶ関数、その中での順番で決め、行では決めない。ホットリロードは、変えていないメソッドを作り直さないので、行で名付けると、別の呼び出しの行が出る（#1752 と同じ）
 - **選んだ部品の覚え方:** ノードの番号と世代のほかに、作った場所と、同じ場所で作られた兄弟の中の順を持つ。作り直した木（行 H1 のホットリロード、`Show` の作り直し）で、同じ部品を選び直せる
 - **数えない物:** 道具の画面の窓、窓に重ねる枠とグラフは、木、検索、フレームの合計、記録に入れない。重ねる物を描く時間は、別の段「道具」として出す
 
@@ -215,9 +234,11 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
   - 命令に無い欄は誤りにする（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8016085299)）。書き間違いに、別の答えを返さないためである
   - 誤りの種類は `bad_json`、`bad_request`、`unknown_command`、`line_too_long`、`not_found`、`ambiguous`、`covered`（押す所に別の物が重なっている）、`not_shown`（窓かノードが見えていない）、`failed` の 9 つで、名前で返す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8017939831)）。つなぐ側のプログラムが、説明の文を読まずに分けて扱えるようにするためである
   - ノードの番号は、番号と世代をつないだ文字（例: `42.7`）で渡す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8017940896)）。消えたノードの番号を、後で別のノードが使っても、取り違えないためである
-  - **答えの中身:** 木は平らな一覧で返す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8017938117)）。 `tree`・`find_all`・`find_by_role` は `{"window":1,"nodes":[…]}`、`find` は `{"window":1,"node":{…}}` を返す。ノードは番号 `id` と箱 `box` を持ち、あれば `parent`・`text`・`testId`・`role`・`name`・`hidden` も持つ。1 つのノードの番号で `tree` を頼むと、そのノードに `layout` と `look` が加わる。無い値は欄ごと書かない。木を入れ子にせず親の番号で表すのは、深い木でも、1 つのノードをそのまま取り出せるようにするためである
+  - **答えの中身:** 木は平らな一覧で返す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8017938117)）。 `tree`・`find_all`・`find_by_role` は `{"window":1,"nodes":[…]}`、`find` は `{"window":1,"node":{…}}` を返す。ノードは番号 `id` と箱 `box` を持ち、あれば `parent`・`text`・`testId`・`role`・`name`・`hidden`・`madeAt` も持つ。`madeAt` は部品を作ったコードの場所で、`file`・`line`・`method` を持つ（名前は[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088408545)）。1 つのノードの番号で `tree` を頼むと、そのノードに `layout` と `look` が加わる。無い値は欄ごと書かない。木を入れ子にせず親の番号で表すのは、深い木でも、1 つのノードをそのまま取り出せるようにするためである
   - 命令は後から足せる。頼みに答える形のほかに、アプリから知らせる形（例: 作り直しが終わった）の場所を空けておく。行 H1 と DT5 が使う
 - **走る所:** 読み書きは口のスレッドで行い、命令は UI スレッドのキュー（§2.12）に入れて、フレームとフレームの間に走らせる。1 つの命令は 1 つのバッチである。フレームの途中の木は見えない
+  - 口は、専用のスレッドで接続を待つ（作り手の選択）。道具は 1 秒でつながらないと「アプリが無い」と答えるので、スレッドプールの上で待つと、アプリがプールをふさいでいる間は見つからなくなる。.NET の `WaitForConnection` は、非同期の口では待ちの終わりをプールで受けるので、Windows では `ConnectNamedPipe` の終わりを直に待つ。ほかの OS は .NET の待ちのままで、ふさがっている間はつながらない
+  - 初めのあいさつは、この専用のスレッドで書く。その後の命令の読み書きは、プールが空くまで進まないことがある
 
 検索（`TreeSearch`）と、キーと文字の入力を作る所（`UsKeyboard`）は Core の `Inspection` に置き、`XylemUI.Testing` と道具が同じコードを使う。命令の名前も `XylemUI.Testing` にそろえる。AI が試した手順を、そのままテストに写せる。
 
@@ -232,7 +253,7 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
 | `type` | `Keyboard.Type` | 文字を打つ |
 | `screenshot` | `SaveScreenshotAsync` | 窓の PNG |
 | `frames` | `last`、または `details` と `seconds` | 既定はまとめと遅い 5 枚。`last` で 1 枚ずつの表。`details` は、頼んだ秒数だけノードごとの時間と GPU の時間を記録して返す |
-| `invalidations` | — | 描き直した理由。記録の始めと終わりを頼む |
+| `invalidations_start`・`invalidations_stop` | — | 描き直した理由の記録を始め、終えて結果を出す。端末では `invalidations` の 1 つにまとまる |
 
 - 入力は、窓の核の `WindowInput` に渡す。`XylemUI.Testing` と同じ入口で、当たり判定、モーダルの遮り、フォーカスの規則も同じである。OS の入力は作らないので、ほかのアプリには届かず、窓が前に無くても動く。非活性の窓では、窓が覚えているフォーカスのノードにキーを配る
 - `click` は、ノードの真ん中に別の物が重なっている時、押さずに、重なっている物を答える（`covered` とその番号。[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1884#issuecomment-8066176832)）。ボタンの中の文字のように、自分ではポインタを受けないノードは、それを囲む、受けるノードを押す。真ん中は変形（`Transform`）も入れて数える
@@ -245,7 +266,7 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
 - `click` は、隠れているノード、大きさの無いノード、スクロールしない箱に切られて真ん中が見えないノードを、押さずに `not_shown` を返す。隠れているか最小化した窓でも同じである（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1884#issuecomment-8068135740)）
 - 欄は、`click` が `node`・`key`・`x` と `y`（窓の座標、論理ピクセル）のどれか 1 つ、`press` が `stroke`（`ctrl-s` のキー割り当ての書き方と、`Ctrl+S` の両方。[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1884#issuecomment-8068136885)）、`type` が `text` である。`press` の文字のキーは、US 配列で探す（**提案、オーナーの確認待ち**）。答えは、`click` が押した点と当たったノード、`press` と `type` が、部品が受けたか（`handled`）である（**提案、オーナーの確認待ち**）
 - 役と名前は、支援技術と同じ木（§4.4.1）から読む。支援技術が動いていない窓では、木を見る命令（`tree`、`find`、`find_all`、`find_by_role`）の最初の 1 回がその木を作り、後のフレームに a11y の段の時間が加わる。フレームの時間を測る時は、先に使わない
-- 入力の命令は、起きたフレームが終わり、次のフレームの頼みが無くなるか 1 秒たつまで待ってから答える（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-8065817269)）。Flutter の道具は止まるまで待ち、動き続けるアプリでは時間切れになる（Flutter 3.50.4 の `packages/flutter_driver/lib/src/driver/driver.dart` 779〜782 行目）。続けて `find` を呼んでも、前の木を見ない。1 秒で落ち着かなければ、答えの `settled` を false にする。終わらないアニメーションがある画面では、入力のたびに 1 秒待つ。入力でアプリが終わる時（最後の窓の「閉じる」を押した時など）も、答えを返してから口を閉じる。`settled` は true にする（提案。オーナーの確認待ち）。答えを読まない相手のために、アプリの終わりが待つのは 0.5 秒まで（作り手の選択）
+- 入力の命令は、起きたフレームが終わり、次のフレームの頼みが無くなるか 1 秒たつまで待ってから答える（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-8065817269)）。Flutter の道具は止まるまで待ち、動き続けるアプリでは時間切れになる（Flutter 3.50.4 の `packages/flutter_driver/lib/src/driver/driver.dart` 779〜782 行目）。続けて `find` を呼んでも、前の木を見ない。1 秒で落ち着かなければ、答えの `settled` を false にする。終わらないアニメーションがある画面では、入力のたびに 1 秒待つ。入力でアプリが終わる時（最後の窓の「閉じる」を押した時など）も、答えを返してから口を閉じる。`settled` は true にする（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1962#issuecomment-8085060000)）。答えを読まない相手のために、アプリの終わりが待つのは 0.5 秒まで（作り手の選択）
 - **`click`（[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224) でオーナーが決定）:** 2 巡目で選んだ名前の一覧には無かったが、足す。テストの `Press` はキーを押す命令なので、ボタンをポインタで押す命令が要る。名前は、テストの `Pointer.Click` にそろえた
 - `screenshot` は、窓とポップアップを 1 フレーム描き直し、Present の前に写す。Present の後のバックバッファは中身が決まっておらず、前の表示リストだけを描き直すと、その間に手放した画像を指すことがあるからである。答えは PNG を base64 にした文字で、ファイルに書くのは道具の側である。アプリは、ほかのプログラムが言う場所に書かない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1884#issuecomment-8068137415)）。Mica の窓では、後ろの素材は写らず、透けた画素になる。PNG の書き手（`PngWriter`）は、Core の `Inspection` にあり、`XylemUI.Testing` と同じ物を使う。描けなかったフレーム（GPU の上限を超えたもの）では、`not_shown` を返す（**提案、オーナーの確認待ち**）
   - 隠れているか最小化した窓も、窓を出さずに描いて返す。最小化した窓は、元に戻した時の大きさで描く（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1884#issuecomment-8066328574)）
@@ -257,7 +278,7 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
 
 コマンドの名前 `xylemui-devtools` は決まっている（[名前の 3 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7992259218)）。出力の既定と、アプリが 2 つ以上ある時の動きも、[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224) でオーナーが決めた。この節で「決定」と書いていない物は、**提案（オーナーの確認待ち）** である。
 
-- **配り方:** .NET tool。パッケージの名前は `XylemUI.DevTools.Cli`。端末と MCP の両方が入るので、`Mcp` とは付けない。アプリの依存には入らない
+- **配り方:** .NET tool。パッケージの名前は `XylemUI.DevTools.Cli`（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1900#issuecomment-8068936863)）。端末と MCP の両方が入るので、`Mcp` とは付けない。アプリの依存には入らない
 - **形:** 上の表の命令が、同じつづりの副命令になる。`mcp` は、標準入出力の MCP のサーバーを始める。端末でも MCP でも、名前が 1 つで済む
 
 ```text
@@ -283,7 +304,20 @@ xylemui-devtools mcp
 - **`click` の相手:** `42.7` の形はノードの番号と読む。その形の文字を持つノードは、`find` で番号を調べて押す
 - **出力:** 既定は人が読む文字（決定）で、木は字下げで、一覧は表で出す。`--json` を付けると、答えを 1 つの JSON で標準出力に出す。失敗も JSON で出す。文字の形は変わることがあるので、スクリプトは `--json` を使う。`--json` の無い時の誤りの文は、標準エラーに出す
 - **終わりの番号（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-8065818837)）:** 0 は成功、1 は命令の失敗（見つからない、2 つ以上見つかった、押す所に別の物が重なっている）、2 は書き方の誤り、3 はつなぐ相手が決まらない（動いていない、2 つ以上ある、つながらない、話し方の版が違う）。道具が出す誤りの種類は `usage`、`no_app`、`many_apps`、`refused`（アプリが断った。管理者として動くアプリか、別の利用者のアプリ）、`no_connection`、`other_protocol`、`cannot_write` で、ほかはアプリの答えのままである。アプリが 30 秒答えなければ `no_connection` にする（作り手の選択）
-- **1 回ごとにつなぐ:** 副命令は、つないで、1 つ頼み、終わる。ノードの番号は世代を含むので、次の回でも使え、消えたノードなら失敗になる。記録は口がつながっている間だけなので、端末の `invalidations` は、`--for` の秒だけ記録して結果を出す。MCP も、DT1 では呼び出しごとにつなぐ。記録の始めと終わりを別に頼めるように、行 DT3 でつないだままにする
+- **1 回ごとにつなぐ:** 副命令は、つないで、1 つ頼み、終わる。ノードの番号は世代を含むので、次の回でも使え、消えたノードなら失敗になる。記録は口がつながっている間だけなので、端末の `invalidations` は、`--for` の秒だけ記録して結果を出す。端末の側が、始めを頼み、待ち、終わりを頼むので、待つ間に Ctrl+C で止めると、口が閉じて記録も止まる。`--for` は `frames` と同じ 1〜60 である（作り手の選択）。MCP も呼び出しごとにつなぐが、`invalidations_start` の口だけは、`invalidations_stop` まで開けておく。止めずにもう一度始めると、前の記録を捨てて始め直す（作り手の選択）
+- **`tree` に出す、作ったコードの場所:** 行の終わりに `from ファイル:行 メソッド` と書く（例: `from Views\Editor.cs:41 Editor.Toolbar`。[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088408949)）
+- **`invalidations` の中身:** 書き換えたコードの 1 行を 1 件にする。描き直した部品の数と、部品の例を付ける（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8068485063)）。多い順に並べ、例は 3 つまで出す（作り手の選択）
+  - 端末では、ファイルの場所を今のフォルダーから書く。フォルダーの外の物は、完全なパスで書く。JSON と MCP は、いつも完全なパスである（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1899#issuecomment-8068485560)）
+  - 答えは `window`、`seconds`（記録した長さ）、`dropped`（捨てた数）、`reasons` を持つ。理由は、起きた順に全部ではなく、コードの行ごとに 1 件にまとめる（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088094750)）。1 件は、`file`・`line`・`method`（アプリの行が無い時は `source`）、`writes`（書いた回数）、`nodes`（描き直したノードの数）、`frames`（描き直したフレームの数）、`changes`（変化の種類ごとの数）、`examples`（ノードの番号、テスト ID、文字）である（欄の名前は[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088409684)）
+
+```text
+src\Todo.cs:42 App.Todo.Toggle: 1 write, 200 nodes in 1 frame (paint 200)
+  42.7 #row "牛乳を買う"
+  43.1 #row "本を返す"
+  44.1 #row "切符を取る"
+(animation): 18 writes, 1 node in 18 frames (paint 18)
+```
+
 - **`frames` の中身（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7998929391)）:** 何も指定しない時は、まとめと、遅かった 5 枚を出す。まとめは、段ごと、フレームの合計、フレームの外の処理の、中央の値・95 % の値・最大と、割り当ての最大、更新間隔を超えた枚数である。5 枚は、「遅い」の印と同じ時間で、長い順に並べる。全部の表は `--last <数>` で出し、新しい物を後に置く
   - 描かなかったフレーム（layout だけで終わったもの）も記録には残すが、まとめの値には入れない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8000770465)）。すぐ終わる物が多く混ざると、中央の値が下がり、描く時の遅さが見えなくなるからである。除いた枚数を書く
   - 更新間隔を超えたフレームの外の処理は、始まりの時刻、種類、長さを、長い順に 5 件まで出す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8000772737)）
@@ -507,7 +541,7 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
 - **端末（DT1）:** 副命令ごとに、文字と `--json` の出力、終わりの番号（0〜3 のそれぞれ）を確かめる。アプリが 0、1、2 つの時と、同じ名前が 2 つの時に、相手の決まり方を確かめる。環境変数と `--app` の両方がある時は `--app` が勝つ。消えたノードの番号は 1 で終わる。`mcp` の答えが `--json` と同じ中身になる
 - **フレーム（DT2）:** 段の時間の和が、フレームの時間を超えない。600 を超えると古い物から消える。動くフレーム 1,000 回で、道具を入れても割り当てが 0 バイト。GPU の時間が無いフレームは「無し」と出る。頼みを終えると、記録が止まる。30 ms かかるクリックの処理が、次のフレームの「外」に種類付きで出て、60 Hz では「遅い」になる。フレームを頼まない 30 ms の仕事も、長い処理の一覧に出る。小さい仕事が合計で更新間隔を超えても、1 つずつが短ければ「遅い」にならない。処理の中で走ったフレームの時間は、外の時間に入らない。道具の `tree` と `find` を 30 ms かかる木で呼んでも、外の処理に出ない。道具の `click` が走らせた 30 ms の handler は `pointer` で出る。`screenshot` のフレームは、まとめに入らない。UIA の操作、OS からの drop、窓を閉じる時の callback が、それぞれの種類で出る。`DoDragDrop` を待つ時間は出ず、その間の drop の handler は出る。Windows の `UnmanagedCallersOnly` の関数は、単位を開くか、開かない物の一覧にあるかのどちらかで、どちらでもない関数があるとテストが落ちる。更新間隔が 6.9 ms の画面では、10 ms のフレームに印が付き、60 Hz では付かない。間隔を知らない時は印が無い。既定の答えは 5 枚まで、`--last 3` は 3 枚、`--top 1` は 1 個を出す。自分だけの時間に、子の時間が入らない
 - **理由（DT3）:** `Set` の行が出る。Computed を 1 つ挟んでも、batch の中の 2 つの `Set` でも出る。アニメーションとスクロールは種類が出る。4,096 件を超えると捨てた数が出る。頼まない間はスタックを取らない（取った回数が 0）
-- **場所（DT3）:** 部品を作った行が出る。アプリの関数を 1 つ挟んだ時は、その関数の中の行が出る。消したノードの番号を別のノードが使っても、前の場所が出ない。作り直した木で、同じ部品を選び直せる
+- **場所（DT3）:** 部品を作った行が出る。アプリの関数を 1 つ挟んだ時は、その関数の中の行が出る。XylemUI の関数をそのまま渡した時は、行が無い。発行用のビルドと Release のビルドでは、生成器に行を頼まない。生成器は、引数のどの形の関数も差し替え、変えていないメソッドの関数の名前を変えない。消したノードの番号を別のノードが使っても、前の場所が出ない。作り直した木で、同じ部品を選び直せる
 - **画面、窓（DT4a）:** F12 で開いて閉じる。変えたキーで開き、null ならキーでは開かない。アプリが F12 に付けた動作は働かず、離したキーも届かない。押し続けても 1 回だけ開く。道具の窓のノードが、木、検索、フレームの数に入らない。道具の窓が `XylemApp.Windows` に出ず、最後のアプリの窓を閉じると、道具の窓が開いていてもアプリが終わる。明示の `QuitMode` では、道具の窓だけが閉じてアプリは続く。`XylemApp.OnAction` の受け手が、道具の窓のキーで働かない。アプリのテーマを変えても道具の色は変わらず、OS の設定を変えると変わる。窓を別の所へ動かして閉じると、次は同じ所に開き、画面の外の値なら見える所に開く。壊れたファイルと書けないフォルダーでも開く。ホットリロードの後も道具の窓が残る
 - **画面、木（DT4a）:** Fluent のボタンを含む木で、初めはボタンが 1 行で出て、切り替えると中のノードが出る。隠したノードの下の、アプリの部品が出る。1 つの行が自分を呼ぶ関数で入れ子になっても、全部の部品が出る。行の無いビルドでは全部が出る。窓を 2 つ開くと両方が並び、閉じた窓は消える。木を 1 秒に何回変えても、新しくするのは 5 回までで、変わらなければ 0 回である。検索の結果が `find_all` と同じで、中の部品に当たると、中も出る。値の欄が、`tree` に番号を付けて頼んだ答えと同じ
 - **画面、作った場所（DT4a）:** 環境変数のプログラムに、ファイルと行が渡る。空白と `&` を含むパスが、1 つの引数のまま届く。無い時は、動いているエディターを使い、どれも無ければクリップボードに入る。プログラムの起動は、テスト用の口に差し替えて確かめる

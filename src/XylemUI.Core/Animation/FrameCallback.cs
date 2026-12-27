@@ -48,6 +48,11 @@ public sealed class FrameCallback : IDisposable
     }
 
     /// <summary>
+    /// Gets a value indicating whether the function of a frame callback runs now. The UI thread writes it.
+    /// </summary>
+    internal static bool IsRunning { get; private set; }
+
+    /// <summary>
     /// Has the function called on every frame from the next one on; a second call changes nothing. The window
     /// runs a frame at each refresh of the display until <see cref="Stop"/>.
     /// </summary>
@@ -106,6 +111,7 @@ public sealed class FrameCallback : IDisposable
     private bool Tick(TimeSpan now)
     {
         _next = false;
+        IsRunning = true;
         try
         {
             _onFrame(now);
@@ -114,6 +120,10 @@ public sealed class FrameCallback : IDisposable
         catch (Exception exception) when (exception is not InvariantViolationException)
         {
             ErrorReporting.Report(exception, ExceptionSource.Dispatch, _owner, this);
+        }
+        finally
+        {
+            IsRunning = false;
         }
 
         return _repeats || _next;
