@@ -39,10 +39,9 @@ internal sealed partial class LineLayoutResult
     /// </summary>
     internal const int LongLine = 256;
 
-    // The blocks of the long lines, line after line, and each line's first one, made when one is first asked for after a layout.
-    private Block[] _blocks = [];
-    private int[] _firstBlocks = [];
-    private bool _blocksMade;
+    // Null until a long line is drawn in part: most texts have none, and each pays for this reference only (design §3.2, the memory
+    // of a leaf).
+    private LongLines? _long;
 
     /// <summary>
     /// Returns the glyphs of a line that can draw inside a part of it: whole blocks, none of whose glyphs outside the window reaches
@@ -56,13 +55,14 @@ internal sealed partial class LineLayoutResult
     /// <returns>The glyphs; none where the line has no glyph near the part.</returns>
     public GlyphWindow Near(int line, ReadOnlySpan<FontRun> runs, ReadOnlySpan<RunStyle> styles, float from, float to)
     {
-        if (!_blocksMade)
+        LongLines made = _long ??= new LongLines();
+        if (!made.IsMade)
         {
-            MakeBlocks(runs, styles);
+            made.Make(this, runs, styles);
         }
 
         int count = _lines[line].GlyphCount;
-        ReadOnlySpan<Block> blocks = _blocks.AsSpan(_firstBlocks[line], BlocksOf(count));
+        ReadOnlySpan<Block> blocks = made.Of(line, BlocksOf(count));
         int first = 0;
         while (first < blocks.Length && blocks[first].IsBeside(from, to))
         {
@@ -85,65 +85,79 @@ internal sealed partial class LineLayoutResult
 
     private static int BlocksOf(int glyphs) => glyphs < LongLine ? 0 : (glyphs + BlockLength - 1) / BlockLength;
 
-    private void MakeBlocks(ReadOnlySpan<FontRun> runs, ReadOnlySpan<RunStyle> styles)
+    // The lines or their glyphs changed: the blocks are made again when they are next asked for.
+    private void ForgetBlocks() => _long?.IsMade = false;
+
+    // The blocks of a text's long lines, line after line, and each line's first one, made when one is first asked for after a layout.
+    private sealed class LongLines
     {
-        int count = 0;
-        foreach (LaidLine line in Lines)
-        {
-            count += BlocksOf(line.GlyphCount);
-        }
+        private Block[] _blocks = [];
+        private int[] _firstBlocks = [];
 
-        if (_blocks.Length < count)
-        {
-            _blocks = new Block[Math.Max(count, _blocks.Length * 2)];
-        }
+        public bool IsMade { get; set; }
 
-        if (_firstBlocks.Length < LineCount)
-        {
-            _firstBlocks = new int[Math.Max(LineCount, _firstBlocks.Length * 2)];
-        }
+        public ReadOnlySpan<Block> Of(int line, int count) => _blocks.AsSpan(_firstBlocks[line], count);
 
-        int next = 0;
-        for (int i = 0; i < LineCount; i++)
+        public void Make(LineLayoutResult layout, ReadOnlySpan<FontRun> runs, ReadOnlySpan<RunStyle> styles)
         {
-            LaidLine line = _lines[i];
-            _firstBlocks[i] = next;
-            if (BlocksOf(line.GlyphCount) == 0)
+            int count = 0;
+            foreach (LaidLine line in layout.Lines)
             {
-                continue;
+                count += BlocksOf(line.GlyphCount);
             }
 
-            float pen = 0;
-            ReadOnlySpan<LaidGlyph> glyphs = Glyphs.Slice(line.GlyphStart, line.GlyphCount);
-            while (!glyphs.IsEmpty)
+            if (_blocks.Length < count)
             {
-                int length = Math.Min(BlockLength, glyphs.Length);
-                float start = pen;
-                float left = pen;
-                float right = pen;
-                foreach (LaidGlyph glyph in glyphs[..length])
-                {
-                    if (!glyph.IsPlaceholder)
-                    {
-                        FontRun run = runs[glyph.Run];
-                        float size = styles[glyph.Run].Size * run.Scale;
-                        float at = pen + glyph.OffsetX;
-                        left = MathF.Min(left, at - (run.Font.ReachLeft * size));
-                        right = MathF.Max(right, at + (run.Font.ReachRight * size));
-                    }
+                _blocks = new Block[Math.Max(count, _blocks.Length * 2)];
+            }
 
-                    // The advance too, which a background fills (a wide space, the room of an inline object).
-                    pen += glyph.Advance;
-                    left = MathF.Min(left, pen);
-                    right = MathF.Max(right, pen);
+            if (_firstBlocks.Length < layout.LineCount)
+            {
+                _firstBlocks = new int[Math.Max(layout.LineCount, _firstBlocks.Length * 2)];
+            }
+
+            int next = 0;
+            for (int i = 0; i < layout.LineCount; i++)
+            {
+                LaidLine line = layout._lines[i];
+                _firstBlocks[i] = next;
+                if (BlocksOf(line.GlyphCount) == 0)
+                {
+                    continue;
                 }
 
-                _blocks[next++] = new Block(start, left, right);
-                glyphs = glyphs[length..];
-            }
-        }
+                float pen = 0;
+                ReadOnlySpan<LaidGlyph> glyphs = layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount);
+                while (!glyphs.IsEmpty)
+                {
+                    int length = Math.Min(BlockLength, glyphs.Length);
+                    float start = pen;
+                    float left = pen;
+                    float right = pen;
+                    foreach (LaidGlyph glyph in glyphs[..length])
+                    {
+                        if (!glyph.IsPlaceholder)
+                        {
+                            FontRun run = runs[glyph.Run];
+                            float size = styles[glyph.Run].Size * run.Scale;
+                            float at = pen + glyph.OffsetX;
+                            left = MathF.Min(left, at - (run.Font.ReachLeft * size));
+                            right = MathF.Max(right, at + (run.Font.ReachRight * size));
+                        }
 
-        _blocksMade = true;
+                        // The advance too, which a background fills (a wide space, the room of an inline object).
+                        pen += glyph.Advance;
+                        left = MathF.Min(left, pen);
+                        right = MathF.Max(right, pen);
+                    }
+
+                    _blocks[next++] = new Block(start, left, right);
+                    glyphs = glyphs[length..];
+                }
+            }
+
+            IsMade = true;
+        }
     }
 
     // Where a block's first glyph is, and the edges of what its glyphs and their backgrounds can cover, from the line's left edge in logical pixels.

@@ -168,7 +168,7 @@ internal sealed partial class LineLayoutResult
     {
         LineCount = 0;
         GlyphCount = 0;
-        _blocksMade = false;
+        ForgetBlocks();
         if (_glyphs.Length < glyphs)
         {
             _glyphs = new LaidGlyph[Math.Max(glyphs, _glyphs.Length * 2)];
@@ -219,7 +219,7 @@ internal sealed partial class LineLayoutResult
     public void Widen(int glyph, float room)
     {
         _glyphs[glyph] = _glyphs[glyph] with { Advance = _glyphs[glyph].Advance + room };
-        _blocksMade = false;
+        ForgetBlocks();
     }
 
     /// <summary>

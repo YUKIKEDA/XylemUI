@@ -399,7 +399,8 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
     ///   §4.13), the line cache's most lines with the trimmed bit and its trimmed width (8 bytes), the width's entry's hidden
     ///   range (8), and the shaped result's count of ellipsis runs (8, its size rounded up); and for the punctuation (design §4.14),
     ///   the shaped result's two arrays of trimmed characters and unsafe positions, their counts, and its bit (32, its size rounded
-    ///   up). The leaf's byte of spacing fits in its padding.
+    ///   up); and for the long lines (design §5.0), the line result's reference to their blocks (8). The leaf's byte of spacing fits in
+    ///   its padding.
     /// </remarks>
     [Fact]
     public void FirstMeasurement_AllocatesNoMoreThanTheFormula() =>
@@ -440,7 +441,7 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
             int e = cache.Count;
             Assert.Equal((8, 8, 1, 1, 1), (n, g, r, lines, e));
             long formula = (10 * n) + 8 + (25 * g) + (8 * b) + (56 * r) + (e * ((64 * lines) + (24 * g))) + (2 * n);
-            Assert.InRange(allocated, formula, formula + (15 * 32) + (7 * 64) + 8 + 8 + 4 + 4 + 8 + 8 + 8 + 32);
+            Assert.InRange(allocated, formula, formula + (15 * 32) + (7 * 64) + 8 + 8 + 4 + 4 + 8 + 8 + 8 + 32 + 8);
         });
 
     /// <summary>

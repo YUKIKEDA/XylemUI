@@ -185,8 +185,16 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
             Mount(scene, context =>
             {
                 width = context.LayoutText(layout, float.PositiveInfinity).Width;
-                using DrawingScope scope = clipped ? context.PushClip(0, 0, 200, 300, default) : default;
-                context.DrawText(layout, left, 10, Ink);
+                if (!clipped)
+                {
+                    context.DrawText(layout, left, 10, Ink);
+                    return;
+                }
+
+                using (context.PushClip(0, 0, 200, 300, default))
+                {
+                    context.DrawText(layout, left, 10, Ink);
+                }
             });
             foreach (int place in (int[])[0, 1, 2])
             {
