@@ -81,6 +81,8 @@
 //   text-buffer N [string|rope [chunk]]  no window: a character typed into a text of N characters held by a string or by a
 //                              TextBuffer, with the 40 lines around it: each stage to the frame's end, the bytes the text keeps,
 //                              and its reads (row DV2, TextBufferCost.cs)
+//   code-field N               no window: a code field over N lines: a character, Enter, scrolls, and the lines drawn again, each to
+//                              the frame's end (row DV3, CodeFieldCost.cs)
 //   text-style [passes]        no window: a size, then a weight, set on the root column of resize-text's 10,000 text leaves,
 //                              against the same value set on each leaf: the setters' time, the layout pass after them, the
 //                              leaves marked and resolved, and the setters' bytes (row TS1, TextStyleCost.cs)
@@ -433,6 +435,9 @@
 //                              as an extended GridView instead: the arrows along and across the lines, Shift+Down, PageDown, Down
 //                              across the headers of a grid in groups, and the band's moves, timed by stage, with their bytes (row
 //                              B4, GridViewCost.cs)
+//   list-extent                no window: a list of 10,000 rows that are measured, have one length, or take the lengths the app gives
+//                              (VirtualOptions.ExtentOf): scrolls inside the rows made and down, a far ScrollToIndex, the items
+//                              again, and a length that changes, timed by stage, with their bytes (row SC8, ListExtentCost.cs)
 using System.Globalization;
 using XylemUI.E2E;
 
@@ -613,6 +618,7 @@ return SceneErrors.Finish(
             rope: args.Length < 3 || args[2] == "rope",
             args.Length > 3 ? int.Parse(args[3], CultureInfo.InvariantCulture) : XylemUI.Text.TextBuffer.DefaultChunk
         ),
+        "code-field" => CodeFieldCost.Run(args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 100_000),
         "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
         "actions" => ActionCost.Run(),
         "keymap" => args.Contains("--first-pieces") ? KeymapCost.FirstPieces() : KeymapCost.Run(countFaults: !args.Contains("--no-faults")),
@@ -751,6 +757,7 @@ return SceneErrors.Finish(
         "input-latency" => InputLatency.Run(args),
         "fluent-status" => FluentStatusCost.Run(reverse: args.Contains("--reverse")),
         "info-bar-resize" => InfoBarResizeCost.Run(reverse: args.Contains("--reverse")),
+        "list-extent" => ListExtentCost.Run(),
         "tilegrid" => args.Contains("--gridview") ? GridViewCost.Run() : TileGridCost.Run(minFirst: args.Contains("--min-first")),
         _ => Unknown(scenario),
     }

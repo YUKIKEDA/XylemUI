@@ -6146,15 +6146,24 @@ public static Element CodeField(TextBuffer buffer, CodeFieldOptions? options = n
 public sealed record CodeFieldOptions
 {
     public LineTokenizer? Tokenizer { get; init; }                 // null は色なし
-    public Func<TokenKind, SpanStyle>? TokenStyle { get; init; }   // null は葉の色。テーマが渡す
+    public Func<TokenKind, SpanStyle>? TokenStyle { get; init; }   // null は葉の色。テーマが渡す。読んだ Signal に付いて変わる
+    public Func<CodeFieldColors>? Colors { get; init; }            // 行番号と、キャレットのある行の色。null は文字の色を薄めた色
     public bool ReadOnly { get; init; }
     public bool LineNumbers { get; init; } = true;
-    public bool Wrap { get; init; }
+    public bool Wrap { get; init; }                                // 後の PR で入れる
     public int TabSize { get; init; } = 4;
     public bool IndentWithSpaces { get; init; } = true;
     public TokenizeLimit TokenizeLimit { get; init; } = new(20 * 1024 * 1024, 300_000);   // (文字の数, 行の数)
-    public Func<FindBarLook, Element>? FindBar { get; init; }      // null は検索の欄を出さない。テーマが渡す
+    public Func<GoToLineLook, Element>? GoToLineBar { get; init; } // null は行へ移動の欄を出さず、Ctrl+G を受けない。テーマが渡す
+    public ScrollBarOptions? ScrollBars { get; init; }
+    public Func<FindBarLook, Element>? FindBar { get; init; }      // null は検索の欄を出さない。テーマが渡す。後の PR で入れる
 }
+
+public readonly record struct TokenizeLimit(int Characters, int Lines);
+public readonly record struct CodeFieldColors(Color? LineNumber = null, Color? CurrentLineNumber = null, Color? CurrentLineBorder = null);
+
+// 行へ移動の欄の見た目が読む物と、押した時に呼ぶ物
+public sealed record GoToLineLook(Signal<string> Line, IReadOnlySignal<int> LineCount, Action Confirm, Action Close);
 
 // 検索の欄の見た目が読む物と、押した時に呼ぶ物
 public sealed record FindBarLook(
@@ -6234,16 +6243,27 @@ public sealed class MarkdownDocument
 
 **コードの欄:**
 
-- **描く範囲:** 見える行だけを整形して描く。1 打の費用が文字の全体の長さによらない。折り返さない時の行の高さは 1 つなので、範囲の高さは行の数 × 行の高さで決まる。棒には、部品が自分で範囲を渡す（上の「スクロールの組」の「棒が読むもの」）
+- **描く範囲:** 見える行だけを整形して描く。1 打の費用が文字の全体の長さによらない。折り返さない時の行の高さは 1 つなので、範囲の高さは行の数 × 行の高さで決まる。欄は普通のスクロールする箱で、中に、行の数だけ高い空の文字の葉を置く。範囲は layout が決めるので、棒・ホイール・指・`ScrollState` は、ほかの箱と同じに動く。行は、スクロールしても動かない層に、今の位置から倍精度で計算して描く。横の範囲は、今までに見えた行のうち一番長い行で決まる
+- **最後の行より先（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067669267)））:** 最後の行が一番上に来る所まで、下へスクロールできる。空の葉をもう 1 つ重ねて範囲だけを広げるので、中身に合わせて高さを決める欄の高さは変わらない
+- **字の形:** タブは、次の `TabSize` の倍数の桁まで空白にして描く。全角の字は 2 桁に数える。改行として働く制御文字と、形の無い制御文字は、代わりの記号（U+2400 からの記号）で出す
 - **長い行:** 既定では折り返さず、横にスクロールする。これは決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018335735)）である（zed の既定の `soft_wrap` も `none`、`assets/settings/default.json` 1678 行目）。`Wrap = true` で折り返す。その時の、まだ整形していない行の高さは見積もりで持ち、見えた時に直す（§3.4.2 と同じ）。1 行が 10,000 文字を超えたら、その先は描かず「…」を出し、選択・コピー・検索はその先も扱う。これも決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018337750)）である。VS Code も 10,000 文字で描くのをやめる（`common/config/editorOptions.ts` の `stopRenderingLineAfter`）
 - **編集:** 選択・キャレット・元に戻す・クリップボード・IME は、§4.7 と §4.9 の決まりと同じである。IME との口 `ITextInputClient` は、範囲を渡して文字を写す形（`CopyText`）なので、rope でも文字の全体を作らずに答えられる。`TextEditor` は `string` を持つので、元に戻すのまとめ方と命令を、入れ物によらない形に分けて両方で使う（写しは作らない）
-- **行の頭:** Enter は、前の行の頭の空白を次の行に写す
-- **Tab（決定（[1 巡目の 2](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014120576)））:** Tab は字下げで、Shift+Tab は戻す。Ctrl+M で、Tab が次の部品へ移る形と切り替える。今ある文字の欄（`TextField`）は変えない。zed の既定のキーも Tab と Shift+Tab を字下げに割り当てる（`assets/keymaps/default-windows.json` 65〜66 行目）
-  - 選択が 2 行以上にかかる時は、かかる行の全部を字下げする。1 行の中の時は、次の `TabSize` の倍数の桁まで空白を入れる（`IndentWithSpaces = false` ではタブの文字を 1 つ）
+  - 変換中の文字は、入れ物に直に書き、確定した時に 1 回の「元に戻す」にまとめる（提案）。`TextField` は変換中の文字を Signal に出さないが、入れ物には、出す前の文字を別に持つ所が無い。zed と VS Code も、変換中の文字を文書に書く
+  - アプリが入れ物を変えた時は、選択を文字に付けて動かし、元に戻す記録を捨てる。`TextField` の Signal への書き込みと同じである
+- **行の頭:** Enter は、前の行の頭の空白を次の行に写す。「{」で終わる行の後でも同じである（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069046916)））。言語に合わせて下げる動きは、行 CE1 で足す。行の頭の空白の中の Backspace は、手前の `TabSize` の倍数の桁まで消す（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069047296)）。VS Code `common/config/editorOptions.ts` 7040〜7041 行目の `useTabStops`）
+- **Home（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067668883)））:** 行の最初の、空白でない文字へ行く。もう 1 回押すと行の頭へ行く
+- **行の全体のコピー（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067668460)））:** 何も選ばずにコピーか切り取りをすると、キャレットのある行の全体を、改行ごと取る。その文字をコードの欄に貼ると、キャレットのある行の上に入る（貼る場所は提案）
+- **キャレットのある行（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067660759)））:** 細い枠で囲む。枠は行番号の所から右の端までで、文字を選んでいる間は出さない（範囲と、選んでいる間のことは提案）
+- **かっこを自動で閉じること（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067695657)））:** コードの欄ではしない。言語ごとの設定と一緒に、行 CE1 で入れる
+- **Tab（決定（[1 巡目の 2](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014120576)））:** Tab は字下げで、Shift+Tab は戻す。Ctrl+M で、Tab が次の部品へ移る形と切り替え、もう一度押すと戻る（決定（[8069097996](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069097996)）。macOS は Ctrl+Shift+M で、VS Code から導いた）。今ある文字の欄（`TextField`）は変えない。zed の既定のキーも Tab と Shift+Tab を字下げに割り当てる（`assets/keymaps/default-windows.json` 65〜66 行目）
+  - 選択が 2 行以上にかかる時は、かかる行の全部を字下げする。1 行の中の時は、次の `TabSize` の倍数の桁まで空白を入れる（`IndentWithSpaces = false` ではタブの文字を 1 つ）。既定は空白 4 つである（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069046538)）。zed `assets/settings/default.json` 1690・1692 行目）
+  - 出る方法を利用者に知らせる（WCAG 2.1.2）。欄に入った時に読む説明文に「Ctrl+M の後に Tab」を書く。説明文が入るまで、`CodeField` は `internal` のままにする
   - Ctrl+M の切り替えは欄ごとに持ち、切り替えた時に「Tab キーで次の部品へ移動します」「Tab キーで字下げします」を行 AX5 の知らせで読み上げる
   - 読むだけの欄では、Tab はいつも次の部品へ移る
-- **行番号:** 既定で出す。これは決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018359530)）である。zed の既定も出す（`assets/settings/default.json` 750 行目）。選択とコピーに入らない。幅は、行の数の桁に合わせる
+- **行番号:** 既定で出す。これは決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018359530)）である。zed の既定も出す（`assets/settings/default.json` 750 行目）。選択とコピーに入らない。幅は、行の数の桁に合わせ、左に 1 桁、右に 2 桁の空きを足す（空きは提案）
 - **行へ移動:** Ctrl+G で、行の番号を受ける小さな欄を検索の欄と同じ所に出し、Enter でその行の頭へ移る。zed も Ctrl+G である（`default-windows.json` 630 行目）
+  - 番号を打つたびに、その行を欄の真ん中に見せる。Esc で閉じると、元の位置へ戻る。これは決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067667990)）である
+  - 見せている行には、キャレットのある行と同じ枠を付ける。最後の行より大きい番号は最後の行にする。番号でない文字では、元の位置を見せ、Enter は何もしない。欄の外の文字を押すと、位置を戻さずに閉じる（どれも提案）
 
 **キーと動作（提案。名前と文脈も。行 DV3・DV4 が、入れた行を §7「ショートカットと動作」の表へ写す）:** 文脈 `CodeField` と `DocumentView` は部品の箱に付け、`FindBar` と `GoToLineBar` は開いた欄に付ける。コードの欄の文字の編集は、今の `TextField && multiline` の行をそのまま使う。
 
@@ -6275,7 +6295,7 @@ public sealed class MarkdownDocument
 **検索の欄（決定（[1 巡目の 3](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014121254)））:** 部品が持つ。アプリは、消すことも（`FindBar = null`）、自分の要素に替えることもできる。コードの欄と文書の表示で同じ物を使う。
 
 - Ctrl+F で右上に開き、選んだ文字（1 行の中の時）を検索の語にする。Enter と F3 で次、Shift+Enter と Shift+F3 で前、Esc で閉じて元の欄へフォーカスを戻す。zed も Ctrl+F・F3・Shift+F3 である（`default-windows.json` 137・522・523 行目）
-- 端まで行ったら、反対の端から続ける。件数は「3/12」の形で出し、語を変えた時と移った時に読み上げる
+- 端まで行ったら、反対の端から続ける（提案。VS Code `editorOptions.ts` 1869 行目の `loop: true`）。件数は「3/12」の形で出し、語を変えた時と移った時に読み上げる
 - 大文字と小文字の区別、単語の単位の 2 つの切り替えを持つ。正規表現と置き換えは行 CE1 で決める
 - 検索は写しの上で背景のスレッドが行う。計算の間も打てる。見つけた所は薄い印、今の所は濃い印にする
 - 文書の表示では、見えている文字（Markdown の記号を除いた文字）を探す
@@ -6319,13 +6339,31 @@ public sealed class MarkdownDocument
 **Fluent の見た目（`Fluent.CodeField`、`Fluent.DocumentView`）:** Fluent v9 にも WinUI にも、色分けのあるコードの部品は無い。v9 にあるのは、文字の部品の等幅の書体（`react-text` の `Text.types.ts` 33 行目の `monospace`）と、その書体の組 `fontFamilyMonospace`（Consolas、`tokens/src/global/fonts.ts` 41 行目）である。
 
 - 欄の枠・角・フォーカスの線は `Fluent.TextArea` と同じ、書体は `fontFamilyMonospace`、大きさは 14/20 である
-- コードブロックの地は `colorNeutralBackground3`、角は `borderRadiusMedium`、余白は 12 である。行番号は `colorNeutralForeground3` で、キャレットのある行だけ `colorNeutralForeground1` にする
-- 種類ごとの色は、パレットのトークンから選び、地との比を 4.5 以上にする（ライト、ダーク）。ハイコントラストでは色分けをせず、文字の色 1 つで出す。色の組は、行 DV3 の PR で画像を見せて問う
+- コードブロックの地は `colorNeutralBackground3`、角は `borderRadiusMedium`、余白は 12 である。行番号は `colorNeutralForeground3` で、キャレットのある行だけ `colorNeutralForeground1` にし、その行を細い枠で囲む（枠は決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067660759)））
+- 種類ごとの色は、パレットのトークンから選び、地との比を 4.5 以上にする（ライト、ダーク）。ハイコントラストでは色分けをせず、文字の色 1 つで出す。色の組は、種類ごとに分ける案に決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067659915)）した
+
+  | 種類 | トークン |
+  | --- | --- |
+  | Comment、Inserted | `colorPaletteGreenForeground1` |
+  | Keyword、Heading | `colorPaletteBlueForeground2` |
+  | String、Deleted、Invalid | `colorPaletteRedForeground1` |
+  | Escape | `colorPaletteDarkOrangeForeground1` |
+  | Number | `colorPaletteSeafoamForeground2` |
+  | Constant | `colorPaletteBerryForeground1` |
+  | Type | `colorPaletteLightTealForeground2` |
+  | Function | `colorPaletteMarigoldForeground2` |
+  | Property | `colorPaletteSteelForeground2` |
+  | Tag | `colorPaletteCranberryForeground2` |
+  | Attribute | `colorPalettePumpkinForeground2` |
+  | Operator、Punctuation | `colorNeutralForeground2` |
+  | Link | `colorBrandForegroundLink` |
+  | Text、Variable、Emphasis | `colorNeutralForeground1` |
+
 - 見出しは §13.2 の文字の組（1 から順に `title2`・`title3`・`subtitle1`・`subtitle2`・`body1Strong`・`body1Strong`）である
 
 **文言（行 LC4 の辞書に足すもの）:** 「検索」「次の結果」「前の結果」「閉じる」「大文字と小文字を区別」「単語単位」「{0}/{1}」「見つかりません」「行へ移動」「Markdown としてコピー」「コードをコピー」「コピーしました」と、Tab の切り替えの 2 つ。今ある文言と同じ物は使い回す。
 
-**実装の分け方:** 行 DV2（`TextBuffer` と測定）→ 行 DV3（コードの欄、色分け、行番号、行へ移動、検索の欄）→ 行 DV4（文書の形、文書の表示、コードブロック）→ 行 DV5（`XylemUI.Markdown`）。
+**実装の分け方:** 行 DV2（`TextBuffer` と測定）→ 行 DV3（コードの欄、色分け、行番号、行へ移動、検索の欄。1 本目の PR は、見た目を持たないコードの欄。その後、検索の欄、`Fluent.CodeField`、`Wrap`、スクリーンリーダーが読む文字の範囲の順に足す）→ 行 DV4（文書の形、文書の表示、コードブロック）→ 行 DV5（`XylemUI.Markdown`）。
 
 **確かめ方:**
 
@@ -7127,16 +7165,19 @@ IEnumerable<Appointment<string>> Occurrences(Meeting meeting, DateRange range)
 
 - **置く所:** 標準の入力の画面の中に置く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089463979)）。単独の部品としても出し、アプリの画面に置ける（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089464279)）
 - **一覧（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089607955)）:** 「しない」「毎日」「平日」「毎週」「毎月」「毎年」の 6 つである。選ぶと、下に細かい欄が出る。細かい欄には、始まりの日から作った値が入っている。月曜に始まる予定で「毎週」を選ぶと、月曜が選ばれている
-- **平日（導いた。[C# の型](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089463638)と上の一覧の決定）:** 毎週の決まりとして書き、曜日はロケールの週末を除いた日にする。間隔が 1 で、曜日がそれと同じ決まりを開くと、「平日」が選ばれている
-- **毎月と毎年の初めの値（導いた。始まりの日から作る[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089607955)）:** 「日付」である。始まりが 31 日でも、「月の最後の日」ではなく「31 日」が入る。「第何の何曜日」に替えると、始まりの日の第何週かと曜日が入る。29 日か、それより後に始まる予定では「最後」が入る（導いた。[第 5 を並べない決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089743753)）
+- **平日（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095069287)）:** 毎週の決まりとして書き、曜日はロケールの週末を除いた日にする。間隔が 1 で、曜日がそれと同じ決まりを開くと、「平日」が選ばれている
+- **毎月と毎年の初めの値（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095069287)）:** 「日付」である。始まりが 31 日でも、「月の最後の日」ではなく「31 日」が入る。「第何の何曜日」に替えると、始まりの日の第何週かと曜日が入る。29 日か、それより後に始まる予定では「最後」が入る（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097671602)。[第 5 を並べない決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089743753)）
 - **終わり（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089745460)）:** 「回数」に替えると 10、「日付」に替えると、その決まりの 10 回目の日が入っている
 - **始まりの日を動かす（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606198)）:** 決まりを変えて始まりが合わなくなると、`start` を `FirstDate` の日へ動かす
-- **使う人が始まりの日を変えた時（導いた。始まりの日から作る決定）:** 1 つだけ選んでいる曜日、日付、月は、新しい日に合わせて変わる。選んだ曜日が 2 つ以上で新しい日が合わない時は、始まりを次の合う日へ動かす
-- **表せない決まり（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606569)）:** 決まりを直せない形で見せ、そのまま残す。予定の題名と時刻は直せる。始まりの日は直せない（導いた。日を動かすと、残した決まりと合わなくなる）。一覧から種類を選ぶと、新しい決まりに替わる
-- **文（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089607293)）:** 欄の下に「2 週ごとの月曜、10 回」と出す。英語では "Every 2 weeks on Monday, 10 times" である。文は言語ごとに書き、語を順につながない（導いた。日本語と英語で語順が違う）。同じ文を `RecurrenceText` で作れる。表せない決まりは、「この画面では直せない繰り返し」と出す（導いた。直せないことを伝える）
-- **曜日のボタン（導いた。予定表の週の始まりの決まり）:** 週の始まりの曜日から並べる。見た目は略した曜日、a11y の名前は略さない曜日にする。`WeekStart` も、一覧から種類を選んだ時に週の始まりから書く。読んだ決まりの `WeekStart` は、種類を選び直すまで変えない
-- **誤り（導いた。§13.1「必須」）:** 曜日が 1 つも無い、間隔か回数が空、合う日が無い、終わりが始まりより前の時は、欄を誤りにして文を出す。`value` には書かず、最後の正しい決まりを残す。空の間を null にすると、「しない」と見分けられない。標準の画面は、誤りがある間は保存しない
-- **見た目:** 種類は Select、間隔と回数は NumberBox、曜日は 2 つ以上を選べる SegmentedButton、日の決め方と終わり方は RadioGroup、終わりの日付は CalendarDatePicker で作る。どれも今ある部品なので、キーと読み上げは新しく決めない。`Primitive.RecurrenceField` は見た目を持たず、`Fluent.RecurrenceField` が付ける。欄の並びと、アプリが部品ごとの見た目を渡す欄の名前は、実装の 2 つ目の PR で、画像と一緒に問う
+- **使う人が始まりの日を変えた時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095069287)）:** 1 つだけ選んでいる曜日、日付、月は、新しい日に合わせて変わる。選んだ曜日が 2 つ以上で新しい日が合わない時は、始まりを次の合う日へ動かす
+- **表せない決まり（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606569)）:** 決まりを直せない形で見せ、そのまま残す。予定の題名と時刻は直せる。始まりの日は直せない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095073735)。日を動かすと、残した決まりと合わなくなる）。一覧から種類を選ぶと、新しい決まりに替わる
+- **文（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089607293)）:** 欄の下に「2 週ごとの月曜、10 回」と出す。英語では "Every 2 weeks on Monday, 10 times" である。文は言語ごとに書き、語を順につながない（日本語と英語で語順が違う）。文の形は次の 6 つである（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095073735)）。平日は、曜日を並べずに「平日」とする。曜日が 3 つ以上なら「毎週月曜、水曜と金曜」、毎月は「毎月 15 日」「毎月第 2 月曜」「毎月の最後の日」、毎年は「毎年 1月15日」「毎年 1月の第 2 月曜」とする。終わりは後ろに「、10 回」か「、2027年1月15日 まで」を足す。表せない決まりは「この画面では直せない繰り返し」と出す。同じ文を `RecurrenceText` で作れる月に無い日の決まり（毎年 2 月 30 日）は、直すまで日が 1 つも出ないが、文はその日をそのまま「毎年 2月30日」と書く（提案、[レビュー](https://github.com/YUKIKEDA/XylemUI/pull/2136#issuecomment-8110380025) の B1。文は決まりを読むもので、別の日に見せない）
+- **曜日のボタン（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097671602)）:** 週の始まりの曜日から並べる。見た目は略した曜日、a11y の名前は略さない曜日にする。`WeekStart` も、一覧から種類を選んだ時に週の始まりから書く。読んだ決まりの `WeekStart` は、種類を選び直すまで変えない
+- **誤り（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095069287)）:** 曜日が 1 つも無い、間隔か回数が空、合う日が無い、終わりが始まりより前の時は、欄を誤りにして文を出す。`value` には書かず、最後の正しい決まりを残す。空の間を null にすると、「しない」と見分けられない。標準の画面は、誤りがある間は保存しない
+- **見た目:** 種類は Select、間隔と回数は NumberBox、曜日は 2 つ以上を選べる SegmentedButton、日の決め方と終わり方は RadioGroup、終わりの日付は CalendarDatePicker で作る。どれも今ある部品なので、キーと読み上げは新しく決めない。`Primitive.RecurrenceField` は見た目を持たず、`Fluent.RecurrenceField` が付ける。見出しは欄の上に置く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097605933)。Fluent の `Field` の既定と同じ）
+- **幅と文言（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097605933)）:** 種類と月の選択欄は、欄全体の幅にする。曜日のボタンは幅 40 にし、7 つで 280 にする（Fluent の最小の 96 では 672 になり、幅 480 の画面に入らない）。表せない決まりの間、一覧には「その他」と出す。間隔と回数の欄は幅 88、第何週と曜日の選択欄は 128 にする（作り手の選択）
+- **誤りがある間の文（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097605933)）:** 直るまで隠す。残すと、曜日を 1 つも選んでいないのに「毎週月曜」と出る。まとまりの説明も空にし、誤りの文だけを読ませる
+- **アプリの部品（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097605933)）:** 自分の見た目を持つアプリは、`RecurrenceFieldParts` を継承して、替える部品の関数を override し、`RecurrenceFieldOptions.Parts` に渡す。替えない部品は `Primitive` の物になる。Fluent の見た目のまま一部だけを替える時は、`FluentRecurrenceFieldParts` を継承する。override しない部品は Fluent のままである（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097671602)。クラスの名前も[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097779999)）。`RecurrenceFieldParts` を直に継承した物を `Fluent.RecurrenceField` に渡すと、override しない部品は見た目の無い `Primitive` の物になる。渡したクラスが、全部の部品を作るからである（導いた）
 
 **どの回に効くかを選ぶ:**
 
@@ -7187,7 +7228,7 @@ Syncfusion の WinUI 用は、直す時と消す時に部品が聞く（help.syn
 **キーと a11y:**
 
 - 欄のまとまりは役 Group にし、名前は「繰り返し」、説明は決まりの文にする。文を読むのは、フォーカスがまとまりの外から中へ入った時だけである（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089745820)）。欄を変えても、文にライブの設定を付けない（導いた）
-- 始まりの日を動かした時は、新しい日を polite で 1 回読ませる（導いた。画面を見る人は、欄の変化で気づく）
+- 始まりの日を動かした時は、新しい日を 急がない優先度（`AnnouncePriority.Normal`）で 1 回読ませる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097671602)。画面を見る人は、欄の変化で気づく）。文は「始まりを 2027年1月6日 に変えました」、英語は "The start moved to Jan 6, 2027" である
 - 選ぶ画面は役 Dialog で、開くと「この回だけ」にフォーカスが行く。上下の矢印で選び、Enter で OK、Esc で取り消す（導いた。§13.1 の Dialog と RadioGroup の決まり）。閉じると、元の予定にフォーカスが戻る。予定が消えていれば、同じ時刻のマスへ移す
 - 曜日のボタンは、Tab で 1 つに止まり、矢印で動いて Space で切り替える（導いた。§13.1 の SegmentedButton の、複数を選ぶ設定）
 
@@ -7376,6 +7417,7 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 - **`Float` の既定の位置（導いた）:** `OwnedWindowOptions.Position` が null の時の既定（持ち主の中央、§6.0.1）と同じにする。キーとメニューで浮かせた時にも、この位置を使う（ドラッグの時は下の「窓の外へ出す時」）
 - **落とす先（[2-9 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090912679)）:** `DockTarget` は、パネルの ID で区画を指す（`Tabs(id)`、`Split(id, side)`）。区画はタブを動かすと消えたりできたりするので、区画に ID を持たせると、アプリがその ID を追い続けることになる
 - **タブに入れる位置（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2073#issuecomment-8092023215)）:** メソッドと右クリックのメニューの「移動」で `DockTarget.Tabs(id)` に入れる時は、指したタブのすぐ右に入れる。`DockTarget.Documents` も、その区画の選んでいるタブのすぐ右に入れる（導いた。同じ決定）。ドラッグの時は、落とした位置に入る（[2-22 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090948655)）
+- **外れた区画の大きさ（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2137#issuecomment-8111025311)）:** パネルが動いたり閉じたりして、分割の子の区画が空になって外れる時、その子の割合を、残りの子に今の割合に比例して分ける。たとえば `Sizes` が [0.5, 0.25, 0.25] の分割から 3 つ目が外れると、[2/3, 1/3] になる。残りの子どうしの比は変わらない。隣の子だけが受け取る形は採らない（`docs/design-decisions.md`「ドッキング（行 DK1）」）。子が 1 つになった分割はたたみ、残った子がその分割の割合をそのまま受け継ぐ（導いた。13 巡目の決定のたたみ方: 子が 1 つの節は、その子に置き換わる）。区画を分けて入れる時は、指した区画の割合を半分ずつにする（導いた。下の「落とす先の見せ方」の決定は、落とした時の形を面で見せ、区画の上では、その向きの半分を色付けて見せる。見せた形と落とした結果を同じにするには、半分ずつに分けるしかない）。行 DK2 の実装（PR #2137）がこの形で、`DockLayoutTests.Move_ToASide_Splits_AndAwayFoldsTheSplit` が確かめる
 - **初めて開く文書の行き先（[2-10 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090912679)）:** 最後にフォーカスのあった文書の区画へ（`DockTarget.Documents`）。`Open` の `target` を省いた時の行き先で、`layout.Open("main.cs")` と書ける（導いた。決定の例の形。`DockTarget` の既定の値を `Documents` にする）。今の区画は、`Select` とフォーカスで決まり、保存した最近使った順からも戻る（導いた）
 - **閉じる要求（導いた）:** 文書は、利用者がタブを閉じても、すぐには配置から外さない。`DockOptions.CloseRequested` に ID を渡し、アプリが `Close(id)` を呼ぶ。保存していない文書を、アプリが止められる。§13.1「Tabs」の `TabStripOptions.CloseRequested` と同じ形である。`CloseRequested` が無い時は、ドックが `Close(id)` を呼ぶ（導いた。Tabs と違い、ドックは配置のシグナルを持っているので、自分で閉じられる）。道具は、閉じる要求を出さずに隠す（導いた。隠すだけで、中身は残る）
 - **空の文書の区画（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)）:** 文書が 1 つも無い時、文書の区画には `DockOptions.Empty` の中身を出す。渡さなければ何も描かない
