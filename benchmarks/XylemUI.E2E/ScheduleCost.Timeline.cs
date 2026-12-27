@@ -8,8 +8,8 @@ using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 namespace XylemUI.E2E;
 
 // The timeline of a schedule (row SC8, design §13.1, "予定表のタイムライン", "測ること"): the week of 2000-01-02 of 300 resources in groups
-// of ten, with 60 appointments each and three columns beside their names, in the same window. First the layout of the rows alone, for
-// which the frames of the opening and of another week wait; then the frames that open it, show the week after or before, scroll it 48
+// of ten, with 60 appointments each and three columns beside their names, in the same window. First the layout of the rows alone
+// and the app's own making of the appointments, for which the frames of the opening and of another week wait; then the frames that open it, show the week after or before, scroll it 48
 // across and down, give it another width of the time, and fold and open a group. A pair differs in one thing: "lines_" from "plain_" by
 // the lines of the times, and "filled_" from "plain_" by a look of the app's that fills the box, whose title does not stay in view.
 internal static partial class ScheduleCost
@@ -53,18 +53,28 @@ internal static partial class ScheduleCost
     {
         Appointment<int>[] appointments = TimelineWeek(new DateRange(Sunday, Sunday.AddDays(6)));
         var axis = new ScheduleTimelineAxis([.. Enumerable.Range(0, 7).Select(Sunday.AddDays)], wholeDays: false, leastMinutes: 30);
+        MeasureAlone(report, "rows_", () =>
+            ScheduleTimelineLayout<int>.Create(appointments, Resources, axis, null).Rows.Length == Rows + (Rows / 10)
+        );
+
+        // What the app itself does in the frames that open the timeline and show another week.
+        MeasureAlone(report, "app_", static () => TimelineWeek(new DateRange(Sunday, Sunday.AddDays(6))).Length == Rows * PerRow);
+    }
+
+    private static void MeasureAlone(Report report, string prefix, Func<bool> work)
+    {
         double[] times = new double[101];
         long bytes = 0;
         for (int i = -20; i < times.Length; i++)
         {
             long before = GC.GetAllocatedBytesForCurrentThread();
             long start = Stopwatch.GetTimestamp();
-            var layout = ScheduleTimelineLayout<int>.Create(appointments, Resources, axis, null);
+            bool isWhole = work();
             double time = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
             bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-            if (layout.Rows.Length != Rows + (Rows / 10))
+            if (!isWhole)
             {
-                throw new InvalidOperationException("The layout has other rows.");
+                throw new InvalidOperationException($"The work of {prefix} gave another number of rows or appointments.");
             }
 
             if (i >= 0)
@@ -74,9 +84,9 @@ internal static partial class ScheduleCost
         }
 
         Array.Sort(times);
-        report.Number("rows_us_p50", times[times.Length / 2]);
-        report.Number("rows_us_max", times[^1]);
-        report.Number("rows_bytes", bytes);
+        report.Number(prefix + "us_p50", times[times.Length / 2]);
+        report.Number(prefix + "us_max", times[^1]);
+        report.Number(prefix + "bytes", bytes);
     }
 
     // A row's appointments: eight or nine a day from 6:00, an hour and a half apart, of an hour or two, so that some overlap.
