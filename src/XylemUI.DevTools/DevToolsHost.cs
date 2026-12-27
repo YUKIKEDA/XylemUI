@@ -9,11 +9,15 @@ namespace XylemUI;
 /// <param name="options">What the tools do.</param>
 internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
 {
+    // Picks a part in the app's windows, as in Chrome; the app cannot change it.
+    private static readonly Keystroke PickKey = new(Key.C, KeyModifiers.Control | KeyModifiers.Shift);
+
     private DevToolsServer? _server;
     private UiDispatcher? _dispatcher;
     private UiWork? _work;
     private int _lastWindow;
     private ToolScreen? _screen;
+    private TriedParts? _tried;
 
     // The key that opened or closed the window is still down: its repeats and its release are the tools' too.
     private Key _held;
@@ -37,6 +41,11 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
     /// </summary>
     internal string Folder { get; init; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "XylemUI", "DevTools");
+
+    /// <summary>
+    /// Gets the values that are tried on the app, from the tools' window and by the commands.
+    /// </summary>
+    internal TriedParts Tried => _tried ??= new TriedParts(() => _windows);
 
     /// <summary>
     /// Gets what starts the editor; the tests give their own.
@@ -73,7 +82,7 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
 
     private void StartServer(UiDispatcher dispatcher)
     {
-        var server = new DevToolsServer(PipeName(Environment.ProcessId), dispatcher, () => _windows);
+        var server = new DevToolsServer(PipeName(Environment.ProcessId), dispatcher, () => _windows, tried: Tried);
         try
         {
             server.Start();
@@ -128,16 +137,23 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
             return held;
         }
 
-        if (options.OpenKey is not { } key || !key.Matches(input.Key, input.BindingChar, input.Modifiers))
+        Action? told =
+            options.OpenKey is { } key && key.Matches(input.Key, input.BindingChar, input.Modifiers) ? () => Toggle(tree)
+            : _screen is not { } screen ? null
+            : PickKey.Matches(input.Key, input.BindingChar, input.Modifiers) ? () => screen.Pick(!screen.Picker.IsPicking)
+            : input.Key == Key.Escape && screen.Picker.IsPicking ? () => screen.Pick(false)
+            : null;
+        if (told is null)
         {
-            return false;
+            // The key that ended the picking and is still down.
+            return input.IsRepeat && input.Key == _held && _held != Key.None;
         }
 
         _held = input.Key;
         if (!input.IsRepeat)
         {
             // Not in the key's own work, which is the app's time.
-            _dispatcher.PostCallback(_ => Toggle(tree), null, batched: false, fromTools: true);
+            _dispatcher.PostCallback(static state => ((Action)state!)(), told, batched: false, fromTools: true);
         }
 
         return true;
@@ -157,7 +173,7 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
             return;
         }
 
-        var screen = new ToolScreen(() => _windows, _dispatcher!, Editors, Folder);
+        var screen = new ToolScreen(() => _windows, _dispatcher!, Editors, Folder, Tried);
         _screen = screen;
         screen.Closed += () => _screen = null;
         try
