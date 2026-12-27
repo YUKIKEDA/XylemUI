@@ -164,7 +164,7 @@ internal static partial class LayoutEngine
     // Sorts the pairs and keeps each once; returns how many are kept.
     private static int SortUnique(Span<long> pairs)
     {
-        pairs.Sort();
+        HeapSort.Sort(pairs);
         int unique = 0;
         for (int i = 0; i < pairs.Length; i++)
         {
