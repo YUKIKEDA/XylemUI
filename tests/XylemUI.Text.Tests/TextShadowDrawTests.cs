@@ -453,10 +453,7 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
             var through = new TextDecoration(DecorationLines.LineThrough, DecorationStyle.Wavy);
             var offset = new Vector2(3, 4);
             scene.Mount(() =>
-                Column(
-                        Decorated("nnnn", through).TextShadows([new(Red, offset, 2)]),
-                        Decorated("nnnn", through).TextShadows([new(Green, offset, 0)])
-                    )
+                Column(Decorated("nnnn", through).TextShadows([new(Red, offset, 2)]), Decorated("nnnn", through).TextShadows([new(Green, offset, 0)]))
                     .Foreground(Ink)
             );
 
