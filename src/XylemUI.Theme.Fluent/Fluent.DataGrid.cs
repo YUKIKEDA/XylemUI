@@ -88,6 +88,11 @@ public static partial class Fluent
                 Cell = given.Cell ?? GridCell,
                 ErrorFrame = given.ErrorFrame ?? ErrorFrame,
                 TextEditor = given.TextEditor ?? TextEditor,
+                NumberEditor = given.NumberEditor ?? NumberEditor,
+                DecimalEditor = given.DecimalEditor ?? DecimalEditor,
+                DateEditor = given.DateEditor ?? DateEditor,
+                DateTimeEditor = given.DateTimeEditor ?? DateTimeEditor,
+                CheckCell = given.CheckCell ?? CheckCell,
                 HeaderCell = given.HeaderCell ?? HeaderCell,
                 HeaderRow = given.HeaderRow ?? HeaderRow,
                 ScrollBars = given.ScrollBars ?? ScrollBarOptions(),
@@ -136,7 +141,26 @@ public static partial class Fluent
         // In a row higher than the field, it stands in the middle, where the cell's content is.
         private Element TextEditor(Signal<string> text, TextFieldOptions options)
         {
-            Element field = Fluent.TextField(text, options, size: InputSize.Medium);
+            return InCell(Fluent.TextField(text, options, size: InputSize.Medium));
+        }
+
+        // The default editors of the other types: the Fluent parts of the medium size, as wide as the cell, placed as the text
+        // field is (design §13.1, "列の型ごとの既定の編集の部品").
+        private Element NumberEditor(Signal<double?> value, NumberBoxOptions options) =>
+            InCell(Fluent.NumberBox(value, options, size: NumberBoxSize.Medium));
+
+        private Element DecimalEditor(Signal<decimal?> value, NumberBoxOptions options) =>
+            InCell(Fluent.NumberBox(value, options, size: NumberBoxSize.Medium));
+
+        private Element DateEditor(Signal<DateOnly?> value, CalendarDatePickerOptions options) => InCell(Fluent.CalendarDatePicker(value, options));
+
+        private Element DateTimeEditor(Signal<DateTime?> value, DateTimeFieldOptions options) => InCell(Fluent.DateTimeField(value, options));
+
+        // A cell's check box: Fluent's of the medium size, with no label.
+        private static Element CheckCell(Signal<bool?> state, CheckboxOptions options) => Fluent.Checkbox(Elements.Box(), state, options);
+
+        private Element InCell(Element field)
+        {
             _ = field.FlexGrow(1).MinWidth(0);
             float padding = Metrics.Padding;
             _ = Effect.Create(() =>
