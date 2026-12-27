@@ -206,7 +206,7 @@ public sealed class FluentScheduleTests
     /// - The root function of samples/Schedule: Club at 16:00 on the 6th and the 20th of each month, from Thursday 2000-01-06.
     ///
     /// Steps:
-    /// - Tab five times, to Review; Right twice; Enter; Down twice and Enter, for all; Tab twice.
+    /// - Tab five times, to Review; Right twice; Enter; Down and Enter, for all, the second of two choices on the first of a series; Tab twice.
     ///
     /// Expected:
     /// - The focus is on the hour of the start, whose group is described by the 6th.
@@ -225,7 +225,7 @@ public sealed class FluentScheduleTests
             }
         );
         _ = app.PumpAndSettle();
-        Key[] keys = [.. Enumerable.Repeat(Key.Tab, 5), Key.Right, Key.Right, Key.Enter, Key.Down, Key.Down, Key.Enter, Key.Tab, Key.Tab];
+        Key[] keys = [.. Enumerable.Repeat(Key.Tab, 5), Key.Right, Key.Right, Key.Enter, Key.Down, Key.Enter, Key.Tab, Key.Tab];
         foreach (Key key in keys)
         {
             app.Keyboard.Press(key);

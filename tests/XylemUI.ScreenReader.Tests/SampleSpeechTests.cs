@@ -1985,7 +1985,8 @@ public sealed class SampleSpeechTests
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab to Review; Right twice, to Club; Enter; Down twice and Enter, for all; Tab to the switch and to the start; Escape.
+    /// - Tab to Review; Right twice, to Club, the first of its series; Enter; Down and Enter, for all, the second of two choices; Tab to the
+    ///   switch and to the start; Escape.
     ///
     /// Expected:
     /// - One utterance with the group Start Date and the 6th; then the hour, the first segment.
@@ -2001,7 +2002,7 @@ public sealed class SampleSpeechTests
         _ = keys.Add("right", 2);
         _ = keys.Add("enter");
         _ = keys.Add("wait:600");
-        _ = keys.Add("down", 2);
+        _ = keys.Add("down");
         _ = keys.Add("enter");
         _ = keys.Add("wait:600");
         _ = keys.Add("tab");
