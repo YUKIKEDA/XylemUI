@@ -202,6 +202,7 @@ internal sealed partial class ShapingResult
                 run.Length,
                 styles[r].Language,
                 styles[r].Features,
+                run.Script,
                 ref _unsafe,
                 _glyphCount,
                 halt
@@ -609,6 +610,7 @@ internal sealed partial class ShapingResult
                 runEnd - position,
                 style.Language,
                 style.Features,
+                _runs[run].Script,
                 halt
             );
             for (int g = 0; g < shaped.Length; g++)

@@ -304,6 +304,9 @@ internal sealed class WindowCore : IDisposable
 
         appearance = WindowAppearance.Check(appearance, nameof(appearance));
         _wrapper = wrapper;
+
+        // For an owned window too, which provides no appearance of its own: its frames draw its text.
+        Frames.HighContrast = appearance.HighContrast;
         _scopeName = scopeName;
         _body = Owned is null ? ProvideForApp(Guard(root), appearance) : BodyOf(root);
 
@@ -518,6 +521,10 @@ internal sealed class WindowCore : IDisposable
         // Checked before Mount too, where nothing else reads it: `_appearance?.Update(...)` would not evaluate its argument.
         SystemAppearance checkedValue = WindowAppearance.Check(value, nameof(value));
         _appearance?.Update(checkedValue);
+        if (_body is not null)
+        {
+            Frames.HighContrast = checkedValue.HighContrast;
+        }
     }
 
     /// <summary>
@@ -572,6 +579,7 @@ internal sealed class WindowCore : IDisposable
     {
         Tree.FrameNeeded = null;
         Input?.StopTimers();
+        Frames?.StopTimers();
 
         // A window that closed is not waited for: its lists are never drawn again (design §4.5, "退いたフォント").
         if (Frames is not null)
