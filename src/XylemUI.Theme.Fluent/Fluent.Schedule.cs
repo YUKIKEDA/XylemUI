@@ -378,7 +378,9 @@ public static partial class Fluent
             Element title = Elements
                 .Text(() => appointment.Get().Title is { Length: > 0 } text ? text : strings.Get().ScheduleNoTitleLabel)
                 .TextTrimming(TextTrimming.End);
-            Element face = Elements.Row(dot, time, TitleLine(title, appointment).FlexGrow(1).FlexBasis(0).MinWidth(0)).AlignItems(AlignItems.Center);
+            Element face = Elements
+                .Row(dot, time, TitleLine(title, appointment).AlignItems(AlignItems.Center).FlexGrow(1).FlexBasis(0).MinWidth(0))
+                .AlignItems(AlignItems.Center);
             Element box = Elements.Row(face.FlexGrow(1).MinWidth(0).Overflow(Overflow.Clip, Overflow.Clip));
             _ = Effect.Create(() =>
             {
