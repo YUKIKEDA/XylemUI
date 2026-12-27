@@ -248,6 +248,10 @@ internal sealed partial class UiTree
     // The ranges of the zoom of scroll containers: each is read by its node, and no step after layout walks them, so they stay here.
     private readonly Dictionary<NodeHandle, ZoomRange> _zooms = [];
 
+    // The children marked to stay at the visible start of their span (ElementExtensions.PinToSpanStart), in a table of the tree and
+    // not in a field of NodeVisual: a field made every node's visual part 8 bytes larger, past its bound of 208, for a rare mark.
+    private readonly Dictionary<NodeHandle, SpanPin> _spanPins = [];
+
     // What a touch's horizontal drag moves on the nodes that swipe (design §13.1, "The content's touch swipe"): few stacks swipe, so
     // they are kept apart from UiNode too; the node's input marks it (NodeInput.Swipes), which the frame reads for its hit region.
     private readonly Dictionary<NodeHandle, ISwipeHost> _swipeHosts = [];
@@ -1407,6 +1411,7 @@ internal sealed partial class UiTree
             rows.ScrollStates.Count == 0
             && rows.LayoutSizeStates.Count == 0
             && rows.Columns.Count == 0
+            && rows.Spans.Count == 0
             && rows.Surfaces.Count == 0
             && !rows.TrimmedToPublish
         )
@@ -1467,6 +1472,12 @@ internal sealed partial class UiTree
                 columns.PublishRowsStart();
                 columns.PublishMeasured();
             }
+
+            // Where each strip of spans is in its list's content, from which it finds the items to make (design §3.4, "列をまたぐ項目").
+            foreach (KeyValuePair<NodeHandle, SpansHost> pair in rows.Spans)
+            {
+                pair.Value.PublishPlace();
+            }
         }
         finally
         {
@@ -1478,6 +1489,69 @@ internal sealed partial class UiTree
     /// Writes what the last layout gave the nodes of the main window, as the tests and the benchmarks do.
     /// </summary>
     internal void PublishLayoutValues() => PublishLayoutValues(MainWindow);
+
+    /// <summary>
+    /// Takes in a strip of spans, whose place in its list is written after each layout of its window.
+    /// </summary>
+    /// <param name="spans">The strip's items.</param>
+    internal void AddSpans(SpansHost spans) => MarkRows(spans.Node).Spans.Add(spans.Node, spans);
+
+    /// <summary>
+    /// Lets go of a strip of spans whose scope ended. A strip whose node was freed first is gone already (<see cref="WindowRows.Free"/>).
+    /// </summary>
+    /// <param name="spans">The strip's items.</param>
+    internal void RemoveSpans(SpansHost spans) => RowsOf(spans.Node)?.RemoveSpans(spans.Node);
+
+    /// <summary>
+    /// Notes whether a strip of spans keeps an item outside its range, which the materialization stage of each frame then looks at.
+    /// </summary>
+    /// <param name="spans">The strip's items.</param>
+    /// <param name="keeps">Whether it keeps one.</param>
+    internal void KeepsSpans(SpansHost spans, bool keeps)
+    {
+        List<SpansHost> keeping = MarkRows(spans.Node).KeepingSpans;
+        if (keeps)
+        {
+            keeping.Add(spans);
+        }
+        else
+        {
+            _ = keeping.Remove(spans);
+        }
+    }
+
+    /// <summary>
+    /// Gets the number of children marked to stay at the visible start of their span (<see
+    /// cref="ElementExtensions.PinToSpanStart"/>): the strips look for them after a scroll only while there is one.
+    /// </summary>
+    internal int SpanPins => _spanPins.Count;
+
+    /// <summary>
+    /// Returns the mark of a child that stays at the visible start of its span (<see cref="ElementExtensions.PinToSpanStart"/>): the
+    /// draw stage, the hit test, and the accessibility tree move the node across by <see cref="SpansHost.PinShiftOf"/>.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The mark, or <see langword="null"/> for a node with none.</returns>
+    internal SpanPin? SpanPinOf(NodeHandle node) => _spanPins.Count > 0 && _spanPins.TryGetValue(node, out SpanPin? pin) ? pin : null;
+
+    /// <summary>
+    /// Takes the mark of <see cref="PinToSpanStart"/> from a node, when the scope that marked it is disposed.
+    /// </summary>
+    /// <param name="node">The node, which may be freed already.</param>
+    internal void UnpinFromSpanStart(NodeHandle node) => _ = _spanPins.Remove(node);
+
+    /// <summary>
+    /// Marks a child of a strip's item to stay at the visible start of its span (<see cref="ElementExtensions.PinToSpanStart"/>), and
+    /// counts it.
+    /// </summary>
+    /// <param name="node">The child.</param>
+    /// <returns>Whether the node had no mark before.</returns>
+    internal bool PinToSpanStart(NodeHandle node)
+    {
+        // The draw stage looks for the mark among the parts of a node with a visual part.
+        _ = VisualOf(node);
+        return _spanPins.TryAdd(node, new SpanPin());
+    }
 
     // The positions of the snapping containers whose viewport the layout changed, kept on their pages.
     private void KeepSnappedPages(WindowRows rows)
@@ -1703,8 +1777,10 @@ internal sealed partial class UiTree
     /// <summary>
     /// Returns how far the draw stage moves a node from its place in its parent: a virtualized list's row that stays at the viewport's
     /// start (<see cref="IVirtualHost.StuckShift"/>) is moved along the list's axis; a frozen column's cell of a row (<see
-    /// cref="VirtualColumns.FrozenCount"/>) across by the list's position across, which keeps it at the viewport's start; any other
-    /// node is not. A pinned child of a scroll container is not moved by the container's scroll (<see cref="IntoParent"/>).
+    /// cref="VirtualColumns.FrozenCount"/>) across by the list's position across, which keeps it at the viewport's start; a child of a
+    /// strip's item marked to stay at the visible start of its span (<see cref="ElementExtensions.PinToSpanStart"/>) across, by <see
+    /// cref="SpansHost.PinShiftOf"/>; any other node is not. A pinned child of a scroll container is not moved by the container's
+    /// scroll (<see cref="IntoParent"/>).
     /// </summary>
     /// <param name="node">A live node.</param>
     /// <returns>The distance, in logical pixels.</returns>
@@ -1715,6 +1791,11 @@ internal sealed partial class UiTree
         if (!parent.IsNone && Nodes.GetRef(parent).Layout.Style.Algorithm is LayoutAlgorithm.Cells { Host: { FrozenCells: > 0 } cells })
         {
             return new Vector2(cells.ShiftOf(node), 0);
+        }
+
+        if (SpanPinOf(node) is not null)
+        {
+            return new Vector2(SpansHost.PinShiftOf(this, node), 0);
         }
 
         if (parent.IsNone || VirtualHostOf(parent) is not { StickyCount: > 0 } host)
@@ -1798,7 +1879,7 @@ internal sealed partial class UiTree
 
         // A table's rows let go of the cells kept outside the columns' range that nothing holds any longer, before the lists' rows
         // are made or taken out (design §3.4, "2 軸の仮想化の残り"): the focus or a KeepAlive signal changes with no layout.
-        if (round == 0 && rows.Columns.Count > 0)
+        if (round == 0 && (rows.Columns.Count > 0 || rows.KeepingSpans.Count > 0))
         {
             LetGoOfCells(rows);
         }
@@ -1848,6 +1929,11 @@ internal sealed partial class UiTree
             {
                 columns.LetGoOfCells();
             }
+
+            for (int i = rows.KeepingSpans.Count - 1; i >= 0; i--)
+            {
+                rows.KeepingSpans[i].LetGoOfItems();
+            }
         }
         finally
         {
@@ -1879,6 +1965,20 @@ internal sealed partial class UiTree
     /// <param name="node">The node.</param>
     /// <returns>Whether it is kept.</returns>
     internal bool KeepsAlive(NodeHandle node) => _keepAlive.Count > 0 && _keepAlive.TryGetValue(node, out bool keep) && keep;
+
+    /// <summary>
+    /// Returns whether a table's cell or a strip's item outside its range stays (design §3.4, "2 軸の仮想化の残り"): while it holds the
+    /// focus, the pointer's capture, or a drag's source, or while its KeepAlive signal is true, a list's rule for its rows
+    /// (VirtualBlock.Held, design §3.4, "範囲の外へ出た行").
+    /// </summary>
+    /// <param name="node">The cell's or the item's node.</param>
+    /// <returns>Whether it stays.</returns>
+    internal bool HoldsKept(NodeHandle node)
+    {
+        UiWindow window = WindowOf(node);
+        NodeHandle focused = window.Focus.Focused;
+        return (Nodes.IsAlive(focused) && IsInSubtree(focused, node)) || window.HoldsPointer?.Invoke(node) == true || KeepsAlive(node);
+    }
 
     /// <summary>
     /// Creates a node that is not in the tree yet. It needs a layout. A leaf with content has <paramref name="measure"/>, and
@@ -3523,13 +3623,19 @@ internal sealed partial class UiTree
     internal void NoteWork() => MainWindow.NoteWork();
 
     /// <summary>
-    /// Asks a window for a frame when the pointer's capture or a drag ends in it while a table's row keeps a cell outside the columns' range: a cell it
-    /// held goes in that frame's materialization stage (design §3.4, "2 軸の仮想化の残り"), also when the release changes nothing else.
-    /// A tree that keeps no cell asks for nothing.
+    /// Asks a window for a frame when the pointer's capture or a drag ends in it while a table's row keeps a cell outside the columns'
+    /// range, or a strip keeps an item outside its range: a cell or an item it held goes in that frame's materialization stage (design
+    /// §3.4, "2 軸の仮想化の残り"), also when the release changes nothing else. A tree that keeps no cell and no item asks for nothing.
     /// </summary>
     /// <param name="window">The window the pointer let go in.</param>
     internal static void NotePointerLetGo(UiWindow window)
     {
+        if (window.Rows.KeepingSpans.Count > 0)
+        {
+            window.NoteWork();
+            return;
+        }
+
         foreach (VirtualColumns columns in window.Rows.Columns)
         {
             if (columns.KeepsCells)
@@ -4330,6 +4436,11 @@ internal sealed partial class UiTree
         }
 
         RowsOf(node)?.Free(node);
+
+        if (_spanPins.Count > 0)
+        {
+            _ = _spanPins.Remove(node);
+        }
 
         if (_zooms.Count > 0)
         {

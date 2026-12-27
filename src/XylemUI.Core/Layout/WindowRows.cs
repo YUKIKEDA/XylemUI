@@ -2,8 +2,8 @@ namespace XylemUI;
 
 /// <summary>
 /// The nodes and the parts of one window that a frame goes through after its layout: the virtualized lists, the scroll states, the
-/// layout sizes, the trimmed marks, the boxes that hide children, the watchers, the tables' columns, the app's pictures, and the
-/// contents that changed their place (design §2.7, "アプリで 1 つの木"). A frame of one window reads no other window's.
+/// layout sizes, the trimmed marks, the boxes that hide children, the watchers, the tables' columns, the strips of spans, the app's pictures,
+/// and the contents that changed their place (design §2.7, "アプリで 1 つの木"). A frame of one window reads no other window's.
 /// </summary>
 /// <remarks>
 /// A node with an entry here is marked (<see cref="DirtyState.HasWindowRows"/>): its entries follow it to another window
@@ -29,6 +29,16 @@ internal sealed class WindowRows(UiWindow window)
     /// Gets the columns of the tables whose cells are in the window.
     /// </summary>
     public List<VirtualColumns> Columns { get; } = [];
+
+    /// <summary>
+    /// Gets the strips of spans (design §3.4, "列をまたぐ項目") by their nodes, whose places in their lists are written after each layout.
+    /// </summary>
+    public Dictionary<NodeHandle, SpansHost> Spans { get; } = [];
+
+    /// <summary>
+    /// Gets the strips of spans that keep an item outside their range.
+    /// </summary>
+    public List<SpansHost> KeepingSpans { get; } = [];
 
     /// <summary>
     /// Gets the scroll states by their containers.
@@ -151,6 +161,11 @@ internal sealed class WindowRows(UiWindow window)
         Move(before.Snaps, Snaps, node);
         Move(before.LayoutSizeStates, LayoutSizeStates, node);
         Move(before.Watchers, Watchers, node);
+        if (Move(before.Spans, Spans, node) && before.KeepingSpans.Remove(Spans[node]))
+        {
+            KeepingSpans.Add(Spans[node]);
+        }
+
         if (Move(before.TrimmedStates, TrimmedStates, node))
         {
             TrimmedChanged = true;
@@ -226,6 +241,19 @@ internal sealed class WindowRows(UiWindow window)
         }
 
         _ = Watchers.Remove(node);
+        RemoveSpans(node);
+    }
+
+    /// <summary>
+    /// Forgets the strip of spans of a node; nothing for a node with none.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    public void RemoveSpans(NodeHandle node)
+    {
+        if (Spans.Remove(node, out SpansHost? spans))
+        {
+            _ = KeepingSpans.Remove(spans);
+        }
     }
 
     private static bool Move<T>(Dictionary<NodeHandle, T> from, Dictionary<NodeHandle, T> to, NodeHandle node)

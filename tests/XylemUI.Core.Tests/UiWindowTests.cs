@@ -317,6 +317,68 @@ public sealed class UiWindowTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A strip of spans put under another window's root is that window's: its frames write the strip's place and let go of the items it
+    /// keeps, and a strip whose node is freed there is forgotten there.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A tree with two windows, each laid out. The first's root has two strips of spans, both keeping an item outside their range.
+    ///
+    /// Steps:
+    /// - Move the first strip to the second window's root. End a pointer's capture in the second window. Let go of the second strip's item,
+    ///   and end a capture in the first window. Remove the moved strip, and end its scope.
+    ///
+    /// Expected:
+    /// - Each window has its own strip, and keeps it. The capture's end asks the second window for a frame, and not the first; with nothing
+    ///   kept in the first, its own asks for none.
+    /// - After the removal the second window has no strip, and the end of the scope finds none.
+    /// </remarks>
+    [Fact]
+    public void MovedStripOfSpans_IsTheOtherWindows() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            UiWindow first = tree.MainWindow;
+            var second = new UiWindow(tree);
+            NodeHandle firstRoot = tree.CreateNode(new LayoutStyle());
+            NodeHandle secondRoot = tree.CreateNode(new LayoutStyle());
+            var moved = new SpansHost(tree, Box(tree, firstRoot, Fixed(100, 20)), new VirtualListState());
+            var stays = new SpansHost(tree, Box(tree, firstRoot, Fixed(100, 20)), new VirtualListState());
+            LayOut(first, firstRoot);
+            LayOut(second, secondRoot);
+            foreach (SpansHost spans in (SpansHost[])[moved, stays])
+            {
+                tree.AddSpans(spans);
+                tree.KeepsSpans(spans, true);
+            }
+
+            tree.DetachAfter(firstRoot, default, moved.Node);
+            tree.AppendChild(secondRoot, moved.Node);
+            Assert.Same(stays, Assert.Single(first.Rows.Spans.Values));
+            Assert.Same(stays, Assert.Single(first.Rows.KeepingSpans));
+            Assert.Same(moved, Assert.Single(second.Rows.Spans.Values));
+            Assert.Same(moved, Assert.Single(second.Rows.KeepingSpans));
+
+            (int inFirst, int inSecond) = (0, 0);
+            first.FrameNeeded = () => inFirst++;
+            second.FrameNeeded = () => inSecond++;
+            first.ClearFrameRequest();
+            second.ClearFrameRequest();
+            UiTree.NotePointerLetGo(second);
+            Assert.Equal((0, 1), (inFirst, inSecond));
+
+            tree.KeepsSpans(stays, false);
+            UiTree.NotePointerLetGo(first);
+            Assert.Equal((0, 1), (inFirst, inSecond));
+            Assert.Same(stays, Assert.Single(first.Rows.Spans.Values));
+
+            tree.Remove(moved.Node);
+            tree.RemoveSpans(moved);
+            Assert.Empty(second.Rows.Spans);
+            Assert.Empty(second.Rows.KeepingSpans);
+        });
+
+    /// <summary>
     /// The materialization stage makes the rows of the window's own lists: a list in another window makes none.
     /// </summary>
     /// <remarks>

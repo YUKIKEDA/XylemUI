@@ -63,7 +63,7 @@ public sealed class VirtualColumns
         }
 
         _list = list;
-        list.HasColumns = true;
+        list.Columns = this;
         _ = Effect.Create(FindRange);
         _ = Effect.Create(MarkFrozen);
         Scope.OnCleanup(Detach);
@@ -259,6 +259,23 @@ public sealed class VirtualColumns
     /// Gets the number of columns frozen now, read by the layout and the draw, which track no signal.
     /// </summary>
     internal int FrozenValue => _frozenNow.Peek();
+
+    /// <summary>
+    /// Gets the width of the columns frozen now, 0 for none, read by the draw, which tracks no signal.
+    /// </summary>
+    internal float FrozenWidthValue => _frozenNow.Peek() is int frozen and > 0 ? (float)Prefix(frozen) : 0;
+
+    /// <summary>
+    /// Returns the width of the columns frozen now, 0 for none, and tracks it: a strip of spans in the rows (<see cref="SpansHost"/>)
+    /// leaves it out of its range.
+    /// </summary>
+    /// <returns>The width.</returns>
+    internal float FrozenWidth()
+    {
+        _ = _widthVersion.Get();
+        _ = _frozenNow.Get();
+        return FrozenWidthValue;
+    }
 
     /// <summary>
     /// Gets how far the draw and the hit test move the frozen columns' cells across: the list's position across while a column is
