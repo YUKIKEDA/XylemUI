@@ -1,4 +1,3 @@
-using System.Buffers;
 using XylemUI.Text.Unicode;
 
 namespace XylemUI.Text.LineBreak;
@@ -30,15 +29,6 @@ internal sealed partial class ShapingResult
     /// </summary>
     internal const float Tolerance = 1f / 64;
     private const string Hyphen = "-";
-
-    // The characters that draw nothing (FontFallback.DrawsNothing): the control characters, U+2028, and U+2029. A run is searched for
-    // them at once, so that a text without one reads no glyph's character.
-    private static readonly SearchValues<char> Invisible = SearchValues.Create(
-        "\u0000\u0001\u0002\u0003\u0004\u0005\u0006\u0007\u0008\u0009\u000A\u000B\u000C\u000D\u000E\u000F"
-            + "\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001A\u001B\u001C\u001D\u001E\u001F"
-            + "\u007F\u0080\u0081\u0082\u0083\u0084\u0085\u0086\u0087\u0088\u0089\u008A\u008B\u008C\u008D\u008E\u008F"
-            + "\u0090\u0091\u0092\u0093\u0094\u0095\u0096\u0097\u0098\u0099\u009A\u009B\u009C\u009D\u009E\u009F\u2028\u2029"
-    );
 
     // Empty until the first text: each array is made at the size its first text needs (design §3.2, "Text leaves", the memory of
     // a leaf), and grows to the larger of the need and twice its size.
@@ -225,7 +215,7 @@ internal sealed partial class ShapingResult
                 AddGlyph(new LaidGlyph(glyph.GlyphId, glyph.Cluster, advance, glyph.XOffset * scale, glyph.YOffset * scale, r));
             }
 
-            if (text.Slice(run.Start, run.Length).ContainsAny(Invisible))
+            if (HasInvisible(text.Slice(run.Start, run.Length)))
             {
                 HideInvisible(runGlyphs, _glyphCount);
                 if (tabInterval > 0)
@@ -818,6 +808,13 @@ internal sealed partial class ShapingResult
     /// <returns><see langword="true"/> for LF, VT, FF, CR, NEL, U+2028, and U+2029.</returns>
     internal static bool IsHardBreak(char character) =>
         UnicodeData.LineBreak(UnicodeData.Properties(character)) is LineBreakClass.BK or LineBreakClass.CR or LineBreakClass.LF or LineBreakClass.NL;
+
+    // Whether a run has a character that draws nothing (FontFallback.DrawsNothing): a control character, U+2028, or U+2029. The three
+    // ranges are searched one by one, so that each search is a vectorized compare of a range: a SearchValues of all of them, which
+    // mixes ASCII and other characters, read each character of a Japanese text one at a time and made the shaping of the segment
+    // scene's Japanese 7 % slower (PR #2096, on an Intel N100).
+    private static bool HasInvisible(ReadOnlySpan<char> run) =>
+        run.ContainsAnyInRange('\u0000', '\u001F') || run.ContainsAnyInRange('\u007F', '\u009F') || run.ContainsAnyInRange('\u2028', '\u2029');
 
     // The glyphs of the characters that draw nothing among glyphs just shaped (Issue #2079): HarfBuzz gives such a character the
     // glyph its font maps it to, and the cmap tables of Consolas, Segoe UI, Arial, Yu Gothic, and the bundled font map none of LF,
