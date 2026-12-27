@@ -1,6 +1,8 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime;
+using System.Text.Json;
 using XylemUI;
 using XylemUI.Testing;
 using static XylemUI.Elements;
@@ -9,7 +11,8 @@ using static XylemUI.Elements;
 // each case: what changed in the app (a color, a width, or a part that comes and goes), and whether the tree shows the window's 100
 // rows or, with each of them open, all 10,000. "read" is the reading, "frame" the frame of the tools' window after it.
 // One more line gives the frame of the app that changes a part's width, before the window was ever open and after it was closed:
-// "before" and "closed".
+// "before" and "closed". And two lines give the command "find" of a program that is connected, on the parts as they are and with a role
+// and a name on each: "kept" with the accessibility tree there already, and "none" with none, as in an app nobody reads.
 // Of the longest reading it also gives which one it was, and how much of it the garbage collector and the JIT compiler took.
 // It draws nothing and opens no window of the OS. Options: --readings N.
 const int Columns = 100;
@@ -28,6 +31,10 @@ await HeadlessSession.Run(async () =>
     }
 
     await MeasureClosed(readings);
+    foreach (bool named in (bool[])[false, true])
+    {
+        await MeasureFind(named, readings);
+    }
 });
 return 0;
 
@@ -151,6 +158,46 @@ static async Task MeasureClosed(int readings)
     }
 }
 
+static async Task MeasureFind(bool named, int readings)
+{
+    HeadlessApp app = await HeadlessApp.StartAsync(() => Root(named ? "named" : "none", Signal.Create(0)));
+    WindowCore core = app.Windows[0].Core;
+    var commands = new DevToolsCommands(() => [new InspectedWindow(1, "Bench", core)]);
+    var request = new DevToolsRequest();
+    request.Read("{\"id\":1,\"command\":\"find\",\"key\":\"first\"}"u8);
+    _ = Find(commands, request, readings);
+    double none = Find(commands, request, readings);
+    core.Tree.Accessibility.Start();
+    _ = Find(commands, request, readings);
+    double kept = Find(commands, request, readings);
+    Console.WriteLine(
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"{{\"command\":\"find\",\"named\":{(named ? "true" : "false")},\"readings\":{readings},\"none_ms_p50\":{none:F3},\"kept_ms_p50\":{kept:F3}}}"
+        )
+    );
+    _ = app.PumpAndSettle();
+    await app.DisposeAsync();
+}
+
+// The median time of a command.
+static double Find(DevToolsCommands commands, DevToolsRequest request, int count)
+{
+    var took = new double[count];
+    var buffer = new ArrayBufferWriter<byte>();
+    for (int i = 0; i < count; i++)
+    {
+        buffer.Clear();
+        using var json = new Utf8JsonWriter(buffer);
+        long start = Stopwatch.GetTimestamp();
+        commands.Run(request, json);
+        took[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+    }
+
+    Array.Sort(took);
+    return took[count / 2];
+}
+
 // The median time of frames that each follow a change.
 static double Frames(HeadlessApp app, Signal<int> step, int count)
 {
@@ -178,12 +225,16 @@ static Element Root(string change, Signal<int> step)
         for (int j = 0; j < Boxes; j++)
         {
             boxes[j] = Box().Height(1).Width(5).Background(Color.FromRgb(0x808080));
+            if (change == "named")
+            {
+                _ = boxes[j].Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "Part" });
+            }
         }
 
         columns[i] = Column(boxes);
     }
 
-    Element first = Box().Height(1).Width(5);
+    Element first = Box().Height(1).Width(5).TestId("first");
     if (change == "color")
     {
         _ = first.Background(Computed.Create(() => new Paint(Color.FromRgb(step.Get() % 2 == 0 ? 0x808080u : 0x909090u))));
