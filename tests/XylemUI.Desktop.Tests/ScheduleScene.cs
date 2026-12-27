@@ -24,6 +24,9 @@ internal sealed class ScheduleScene : IAsyncDisposable
 
     public Signal<Appointment<string>?> Selected { get; } = Signal.Create<Appointment<string>?>(null);
 
+    // Whether the window has the schedule.
+    public Signal<bool> Shown { get; } = Signal.Create(true);
+
     public List<AppointmentChange<string>> Changes { get; } = [];
 
     // The slot or the appointment that has the focus.
@@ -72,7 +75,7 @@ internal sealed class ScheduleScene : IAsyncDisposable
         };
         given = options?.Invoke(given) ?? given;
         scene.App = await HeadlessApp.StartAsync(
-            () => Column(Schedule(_ => scene.Data.Get(), given).Width(764).Height(500)),
+            () => Column(Show(scene.Shown, () => Schedule(_ => scene.Data.Get(), given).Width(764).Height(500))),
             new HeadlessOptions { SupportedLocales = [CldrLocales.En] }
         );
         _ = scene.App.PumpAndSettle();
@@ -84,7 +87,9 @@ internal sealed class ScheduleScene : IAsyncDisposable
 
     public Rect BoxOf(string title) => App.Tree.WindowBoxOf(Box(title).Node);
 
-    public float OpacityOf(string title) => App.Tree.Nodes.GetRef(Box(title).Node).Visual?.Opacity ?? 1;
+    public float OpacityOf(string title) => OpacityOf(Box(title));
+
+    public float OpacityOf(Element box) => App.Tree.Nodes.GetRef(box.Node).Visual?.Opacity ?? 1;
 
     public (int X, int Y) Middle(string title)
     {
@@ -99,18 +104,18 @@ internal sealed class ScheduleScene : IAsyncDisposable
         return App.Cursor;
     }
 
-    // The boxes of a drag's targets that show.
+    // The boxes of a drag's targets that show. The appointments' boxes are told by their own role, since a modal dialog takes them out
+    // of the accessibility tree.
     public List<Rect> Targets()
     {
         App.Pump(TimeSpan.Zero);
-        var items = App.FindByRole(SemanticsRole.ListItem).Select(static e => e.Node).ToHashSet();
         var targets = new List<Rect>();
         foreach (Element content in _contents)
         {
             bool shown = App.Tree.Nodes.IsAlive(content.Node);
             for (Handle<UiNode> node = content.Node; shown && !node.IsNone; node = App.Tree.Nodes.GetRef(node).Parent)
             {
-                shown = !items.Contains(node) && App.Tree.Nodes.GetRef(node).Input?.Invisible != true;
+                shown = App.Tree.AccessibilityInfoOf(node)?.Role != SemanticsRole.ListItem && App.Tree.Nodes.GetRef(node).Input?.Invisible != true;
             }
 
             if (shown)

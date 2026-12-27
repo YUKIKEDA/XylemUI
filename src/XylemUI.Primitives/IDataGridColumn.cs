@@ -26,17 +26,28 @@ public interface IDataGridColumn<T, TColumnKey>
     internal bool IsEditable { get; }
 
     /// <summary>
+    /// Gets a value indicating whether a press or Space on a cell turns its value, a check box's, and commits it, with no editing.
+    /// </summary>
+    internal bool Turns { get; }
+
+    /// <summary>
+    /// Turns a row's value of a column that <see cref="Turns"/> and commits it.
+    /// </summary>
+    /// <param name="item">The row's item.</param>
+    internal void Turn(T item);
+
+    /// <summary>
     /// Starts editing a row's cell of the column: the editor, on a copy of the cell's value.
     /// </summary>
     /// <param name="item">The row's item.</param>
     /// <param name="atEnd">Whether F2 started the editing, which puts the caret at the end of a text; a press selects it all.</param>
     /// <param name="commit">Commits the editing and moves down, as Enter does; the default text editor's Enter calls it.</param>
     /// <param name="cancel">Cancels the editing.</param>
-    /// <param name="textField">What makes the default text editor's field; <see langword="null"/> for
-    /// <see cref="Primitive.TextField(Signal{string}, TextFieldOptions?)"/>.</param>
+    /// <param name="editors">What makes the parts of the default editors; <see langword="null"/> in each for the primitive's
+    /// own.</param>
     /// <returns>The editing.</returns>
     /// <exception cref="InvalidOperationException">The column cannot edit.</exception>
-    internal DataGridEdit Edit(T item, bool atEnd, Action commit, Action cancel, Func<Signal<string>, TextFieldOptions, Element>? textField);
+    internal DataGridEdit Edit(T item, bool atEnd, Action commit, Action cancel, DataGridEditors editors);
 }
 
 /// <summary>
