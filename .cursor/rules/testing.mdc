@@ -81,6 +81,7 @@ The test layers are in `docs/design/12-testing.md` §12.1. This rule is how a te
 - `tests/<Project>.Tests` mirrors `src/<Project>`. `Foo.cs` → `FooTests.cs`, in the same folder.
 - Method names: `{Target}_{Scenario}_{Expected}` in PascalCase, English.
 - A test in a namespace under `XylemUI` writes `Elements.Text(...)`. With `using static XylemUI.Elements` alone, the bare `Text(...)` names the namespace `XylemUI.Text`, and the build fails with CS0118. P02d's tests in `XylemUI.Text.Tests` and `XylemUI.Desktop.Tests` both did this (PR #552).
+- A count that only tests read (how often a path ran) does not go in a field of an object there are many of. T22a's walk counter in `ShapingResult`, one for each text leaf, made a leaf 8 bytes larger and failed `TextLeafTests.FirstMeasurement_AllocatesNoMoreThanTheFormula`. A `[ThreadStatic]` static, read by the test before and after the step, counts the same with nothing per object (PR #2056).
 - Each test owns its state. Tests run in parallel; a test that cannot (a real window, the UI thread) says why in its collection definition.
 
 ## Documentation
