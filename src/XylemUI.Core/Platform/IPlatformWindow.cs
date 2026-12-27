@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Text;
 
 namespace XylemUI;
@@ -134,6 +135,27 @@ internal interface IPlatformWindow : IDisposable
     /// </summary>
     /// <param name="state">The state, another than the window has.</param>
     void SetState(WindowState state);
+
+    /// <summary>
+    /// Sets whether the window takes the pointer and the keyboard, which it does from the start: its owner does not while a modal
+    /// window is open (design §6.0.1, "モーダルの持ち主のある窓"). After the window closed it does nothing.
+    /// </summary>
+    /// <param name="enabled">Whether it does.</param>
+    void SetEnabled(bool enabled);
+
+    /// <summary>
+    /// Returns a point of the client area as a point of the screen, both in physical pixels.
+    /// </summary>
+    /// <param name="clientPoint">The point, from the client area's top left.</param>
+    /// <returns>The point of the screen.</returns>
+    Vector2 ClientToScreen(Vector2 clientPoint);
+
+    /// <summary>
+    /// Returns a point of the screen as a point of the client area, both in physical pixels.
+    /// </summary>
+    /// <param name="screenPoint">The point of the screen.</param>
+    /// <returns>The point, from the client area's top left; outside the area too.</returns>
+    Vector2 ScreenToClient(Vector2 screenPoint);
 
     /// <summary>
     /// Has assistive technology read a message, when any listens (design §4.4.1, "命令で読ませる口"). The core calls it for a window

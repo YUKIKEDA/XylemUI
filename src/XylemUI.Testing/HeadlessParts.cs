@@ -77,10 +77,16 @@ internal sealed class HeadlessPlatform : IPointerPlatform
     /// </summary>
     public DragEffects ExternalEffect { get; set; }
 
+    /// <summary>
+    /// Gets or sets what happens while the OS runs the drag, as over the app's other windows: the OS's loop returns after it.
+    /// </summary>
+    public Action? DuringExternalDrag { get; set; }
+
     /// <inheritdoc/>
     public DragEffects StartExternalDrag(ExternalDragData data, DragEffects allowed)
     {
         ExternalDrags.Add((data, allowed));
+        DuringExternalDrag?.Invoke();
         return ExternalEffect;
     }
 }
@@ -123,10 +129,11 @@ internal sealed class HeadlessTarget(HeadlessRenderer? renderer) : IRenderTarget
     public bool DroppedLastCapture => renderer?.Target.DroppedLastCapture ?? false;
 
     /// <inheritdoc/>
-    public void Present()
+    public PresentResult Present()
     {
-        renderer?.Target.Present();
+        PresentResult result = renderer?.Target.Present() ?? PresentResult.Shown;
         Presents++;
+        return result;
     }
 
     /// <inheritdoc/>

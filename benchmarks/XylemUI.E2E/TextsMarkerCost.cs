@@ -260,7 +260,7 @@ internal static partial class TextsMarkerCost
             DrawEnd = Stopwatch.GetTimestamp();
         }
 
-        void IRenderTarget.Present() => _inner.Present();
+        PresentResult IRenderTarget.Present() => _inner.Present();
     }
 
     // The window tier of the scene: shown and active, at the scene's size and scale, drawing into the offscreen target.
@@ -298,6 +298,12 @@ internal static partial class TextsMarkerCost
         public void RootMounted() { }
 
         public void Show() { }
+
+        public System.Numerics.Vector2 ClientToScreen(System.Numerics.Vector2 clientPoint) => clientPoint;
+
+        public System.Numerics.Vector2 ScreenToClient(System.Numerics.Vector2 screenPoint) => screenPoint;
+
+        public void SetEnabled(bool enabled) { }
 
         public void RequestClose() { }
 

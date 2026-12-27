@@ -20,6 +20,6 @@
     <!-- The test font moved to XylemUI.Testing, which embeds it (design §12.3); the tests that open it from a file read it here. -->
     <None Include="..\..\src\XylemUI.Testing\Fonts\XylemUITestSans.ttf" Link="Fonts\XylemUITestSans.ttf" CopyToOutputDirectory="PreserveNewest" />
     <!-- The Unicode conformance tests, copied from UCD.zip by tools/UnicodeTableGen (design §8.13). -->
-    <None Include="Unicode\*.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Unicode\*.txt;Unicode\*.gz" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

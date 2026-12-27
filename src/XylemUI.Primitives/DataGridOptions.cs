@@ -42,6 +42,13 @@ public sealed record DataGridOptions<T, TKey, TColumnKey>
     public ColumnResizeMode ResizeMode { get; init; }
 
     /// <summary>
+    /// Gets the number of columns from the first that stay at the start of the view while the rows scroll across (design §3.4, "先頭の列の
+    /// 固定"; <see cref="VirtualColumns.FrozenCount"/>); 0, the default, freezes none. While they are as wide as the view or wider, the
+    /// whole row scrolls.
+    /// </summary>
+    public int FrozenCount { get; init; }
+
+    /// <summary>
     /// Gets how much a column's width changes at each key, in logical pixels, 10 by default (design §13.1, round 2's question 6): Alt
     /// and the left or the right arrow on a focused header, and the left or the right arrow while the header changes the width. With
     /// Shift, the step is four times as much, as WinUI's resize gripper's is (<c>ResizeGripper.cpp</c> line 20).

@@ -86,27 +86,27 @@ public sealed class AppWindowsTests
             Scope.OnCleanup(() => log.Add("cleanup"));
             return Box();
         });
-        window.Handle.Closing += (_, question) =>
+        window.Handle!.Closing += (_, question) =>
         {
             log.Add(question.Reason.ToString());
             scoped |= Scope.IsAlive(Scope.Current);
             question.Cancel = cancel;
         };
-        window.Handle.Closed += (_, _) => log.Add("closed");
+        window.Handle!.Closed += (_, _) => log.Add("closed");
 
         window.Close();
-        window.Handle.Close();
-        bool open = window.Handle.IsOpen;
+        window.Handle!.Close();
+        bool open = window.Handle!.IsOpen;
         cancel = false;
-        window.Handle.Close();
-        window.Handle.Close();
+        window.Handle!.Close();
+        window.Handle!.Close();
         _ = app.PumpAndSettle();
 
         Assert.True(open);
         Assert.False(scoped);
         Assert.Equal(["User", "Code", "Code", "cleanup", "closed"], log);
-        Assert.False(window.Handle.IsOpen);
-        Assert.Equal([app.Windows[0].Handle], XylemApp.Windows);
+        Assert.False(window.Handle!.IsOpen);
+        Assert.Equal([app.Windows[0].Handle!], XylemApp.Windows);
         Assert.Null(app.ExitCode);
         Assert.Throws<InvalidOperationException>(() => window.Find("x"));
     }
@@ -132,18 +132,18 @@ public sealed class AppWindowsTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(Box);
         HeadlessWindow window = app.Windows[0];
         EventHandler<WindowClosingEventArgs> fail = (_, _) => throw new FormatException("asked");
-        window.Handle.Closing += fail;
+        window.Handle!.Closing += fail;
 
-        _ = Assert.Throws<FormatException>(window.Handle.Close);
+        _ = Assert.Throws<FormatException>(window.Handle!.Close);
         window.Close();
         IReadOnlyList<ErrorReport> reports = app.TakeExceptions();
-        bool open = window.Handle.IsOpen;
-        window.Handle.Closing -= fail;
+        bool open = window.Handle!.IsOpen;
+        window.Handle!.Closing -= fail;
         window.Close();
 
         _ = Assert.IsType<FormatException>(Assert.Single(reports).Exception);
         Assert.True(open);
-        Assert.False(window.Handle.IsOpen);
+        Assert.False(window.Handle!.IsOpen);
     }
 
     /// <summary>
@@ -171,7 +171,7 @@ public sealed class AppWindowsTests
     public async Task LastWindow_EndsTheApp_AsTheModeSays(QuitMode mode, int afterLast, int atTheEnd)
     {
         await using HeadlessApp app = await HeadlessApp.StartAsync(Box, new HeadlessOptions { QuitMode = mode });
-        app.Windows[0].Handle.Closed += (_, _) => _ = XylemApp.OpenWindow(Box);
+        app.Windows[0].Handle!.Closed += (_, _) => _ = XylemApp.OpenWindow(Box);
 
         app.Windows[0].Close();
         int? afterFirst = app.ExitCode;
@@ -207,7 +207,7 @@ public sealed class AppWindowsTests
     public async Task ClosingAnotherWindowInACleanup_DoesNotEndTheApp()
     {
         await using HeadlessApp app = await HeadlessApp.StartAsync(Box);
-        WindowHandle first = app.Windows[0].Handle;
+        WindowHandle first = app.Windows[0].Handle!;
         WindowHandle second = XylemApp.OpenWindow(() =>
         {
             Scope.OnCleanup(first.Close);

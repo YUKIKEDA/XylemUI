@@ -192,6 +192,17 @@ public static class PrimitiveKeyBindings
     public const string TableContext = "Table";
 
     /// <summary>
+    /// The context of a code field's box, and the name its text adds to <see cref="TextFieldContext"/> (design §13.1,
+    /// "文書とコードの表示", "キーと動作").
+    /// </summary>
+    public const string CodeFieldContext = "CodeField";
+
+    /// <summary>
+    /// The context of a code field's bar that goes to a line.
+    /// </summary>
+    public const string GoToLineBarContext = "GoToLineBar";
+
+    /// <summary>
     /// The name a data grid's rows add to <see cref="ListBoxContext"/> (design §13.1, "編集できる表", "今のセルのキー"): their rows take
     /// the list's keys, the left and the right arrows, Home, and End move the current cell along its row, and Control with Home and
     /// End move to the first and the last row.
@@ -205,7 +216,8 @@ public static class PrimitiveKeyBindings
 
     /// <summary>
     /// The context of a schedule (design §13.1, "予定表", "キーと a11y"): the arrows move from its slot or its appointment that has the
-    /// focus, and Page Up and Page Down show the days before and after.
+    /// focus, Page Up and Page Down show the days before and after, the arrows with Shift stretch the times from the slot, Enter opens
+    /// an editor, Delete deletes the appointment, and Escape ends a drag or lets go of the times stretched.
     /// </summary>
     public const string ScheduleContext = "Schedule";
 
@@ -570,6 +582,23 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("down", new TokenFieldActions.FocusNext(), Chips);
         _ = keymap.Bind("backspace", new TokenFieldActions.Remove(), Chips);
         _ = keymap.Bind("delete", new TokenFieldActions.Remove(), Chips);
+    }
+
+    /// <summary>
+    /// A code field (design §13.1, "文書とコードの表示", "キーと動作"): after the text field's rows. Tab and Shift+Tab indent (zed's
+    /// default-windows.json lines 65 and 66), and go on to the window's rows when the field lets the focus move; Control+M, on macOS
+    /// Control+Shift+M, turns the two (VS Code's toggleTabFocusMode.ts lines 23 and 24); Control+G opens the bar that goes to a line (default-windows.json line 630).
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddCodeField(Keymap keymap)
+    {
+        const string Text = TextFieldContext + " && " + CodeFieldContext;
+        _ = keymap.Bind("tab", new CodeFieldActions.Indent(), Text);
+        _ = keymap.Bind("shift-tab", new CodeFieldActions.Outdent(), Text);
+        _ = keymap.Bind(OperatingSystem.IsMacOS() ? "ctrl-shift-m" : "ctrl-m", new CodeFieldActions.ToggleTabMovesFocus(), Text);
+        _ = keymap.Bind("ctrl-g", new CodeFieldActions.GoToLine(), CodeFieldContext);
+        _ = keymap.Bind("enter", new CodeFieldActions.ConfirmLine(), GoToLineBarContext);
+        _ = keymap.Bind("escape", new CodeFieldActions.CloseGoToLine(), GoToLineBarContext);
     }
 
     /// <summary>
@@ -974,7 +1003,7 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("enter", new DataGridActions.CommitDown(), Edit);
         _ = keymap.Bind("tab", new DataGridActions.CommitNext(), Edit);
         _ = keymap.Bind("shift-tab", new DataGridActions.CommitPrevious(), Edit);
-        _ = keymap.Bind("escape", new DataGridActions.CancelEdit(), Edit);
+        _ = keymap.Bind("escape", new DataGridActions.Cancel(), Edit);
     }
 
     /// <summary>
@@ -990,6 +1019,13 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("down", new ScheduleActions.Down(), Schedule);
         _ = keymap.Bind("pageup", new ScheduleActions.PreviousPage(), Schedule);
         _ = keymap.Bind("pagedown", new ScheduleActions.NextPage(), Schedule);
+        _ = keymap.Bind("escape", new ScheduleActions.CancelDrag(), Schedule);
+        _ = keymap.Bind("enter", new ScheduleActions.Open(), Schedule);
+        _ = keymap.Bind("delete", new ScheduleActions.Delete(), Schedule);
+        _ = keymap.Bind("shift-up", new ScheduleActions.StretchUp(), Schedule);
+        _ = keymap.Bind("shift-down", new ScheduleActions.StretchDown(), Schedule);
+        _ = keymap.Bind("shift-left", new ScheduleActions.StretchPrevious(), Schedule);
+        _ = keymap.Bind("shift-right", new ScheduleActions.StretchNext(), Schedule);
         _ = keymap.Bind("alt-pageup", new ScheduleActions.PreviousPage(), Schedule);
         _ = keymap.Bind("alt-pagedown", new ScheduleActions.NextPage(), Schedule);
     }

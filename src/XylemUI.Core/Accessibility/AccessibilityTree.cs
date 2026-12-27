@@ -2022,6 +2022,18 @@ internal sealed class AccessibilityTree(UiTree tree)
             n.Layout.Style.IsScrollContainer && !(role == SemanticsRole.Edit && tree.TextInputClientOf(handle) is { MaskedText: not null });
         Vector2 childOffset = scrolls ? -tree.ScrollOffsetOf(handle) : Vector2.Zero;
         Size scrollRange = scrolls ? tree.MaxScrollOffsetOf(handle) : default;
+
+        // A box that zooms scales its children about the start of its padding box (UiTree.ScrolledPoint), and its range is the zoomed
+        // content's.
+        (float childScale, Vector2 childShift) = (1, Vector2.Zero);
+        if (scrolls && tree.ScrollStateOf(handle) is { ZoomValue: not 1 } zoomed)
+        {
+            childScale = zoomed.ZoomValue;
+            childShift = tree.ScrolledPoint(handle, Vector2.Zero) - childOffset;
+            Vector2 zoomedRange = zoomed.MaxOffsetValue;
+            scrollRange = new Size(zoomedRange.X, zoomedRange.Y);
+        }
+
         Rect bounds =
             node.Parent is null ? tree.DrawnRectOf(handle)
             : node.InOutline ? node.Bounds
@@ -2097,6 +2109,8 @@ internal sealed class AccessibilityTree(UiTree tree)
             || node.States != states
             || node.Range != range
             || node.ChildOffset != childOffset
+            || node.ChildScale != childScale
+            || node.ChildShift != childShift
             || node.ScrollRange != scrollRange
             || node.Bounds != bounds
             || node.AutomationId != automationId
@@ -2142,8 +2156,10 @@ internal sealed class AccessibilityTree(UiTree tree)
         node.Placeholder = info?.Placeholder;
         node.States = states;
         node.Range = range;
-        bool moved = node.Bounds != bounds || node.ChildOffset != childOffset;
+        bool moved = node.Bounds != bounds || node.ChildOffset != childOffset || node.ChildScale != childScale || node.ChildShift != childShift;
         node.ChildOffset = childOffset;
+        node.ChildScale = childScale;
+        node.ChildShift = childShift;
         node.ScrollRange = scrollRange;
         node.Bounds = bounds;
         node.AutomationId = automationId;
@@ -2162,16 +2178,17 @@ internal sealed class AccessibilityTree(UiTree tree)
     }
 
     // The text runs of a text field (design §4.4.1, "The shape P02g2 adds", row P02g2): a container node under the field's node, in
-    // the leaf's box, so that a scroll moves the container alone, and one run node under it for each run of the leaf's text. A run the
-    // same as before keeps its node and its id: the runs the same from the start and from the end are kept, those between are written
-    // again in place, and the rest are added or taken away. Returns whether the field's own node changed: its runs made or taken away,
-    // or its selection.
+    // the leaf's box, so that a scroll moves the container alone, groups under it in a long text, and one run node for each run of the
+    // leaf's text. A run the same as before keeps its node and its id: the runs the same from the start and from the end are kept, those
+    // between are written again in place, and the rest are added or taken away. Returns whether the field's own node changed: its runs
+    // made or taken away, or its selection.
     private bool SyncTextRuns(AccessibilityNode node)
     {
-        NodeHandle shown =
-            node.Role == SemanticsRole.Edit && node.ChildKey is null && tree.TextInputClientOf(node.Node) is { } found ? found.ShownText : default;
-        ITextInputClient? client = shown.IsNone ? null : tree.TextInputClientOf(node.Node);
-        if (client is null || !tree.Nodes.IsAlive(shown) || tree.Nodes.GetRef(shown).Text is not { } leaf)
+        ITextInputClient? client = node.Role == SemanticsRole.Edit && node.ChildKey is null ? tree.TextInputClientOf(node.Node) : null;
+        ITextRunLines? lines = client?.RunLines;
+        NodeHandle shown = client is null || lines is not null ? default : client.ShownText;
+        TextLeaf? leaf = !shown.IsNone && tree.Nodes.IsAlive(shown) ? tree.Nodes.GetRef(shown).Text : null;
+        if (client is null || (leaf is null && lines is null))
         {
             if (node.TextRuns is not { } gone)
             {
@@ -2195,6 +2212,12 @@ internal sealed class AccessibilityTree(UiTree tree)
             changed = true;
         }
 
+        if (lines is not null)
+        {
+            SyncLines(node, runs, lines);
+            return Locate(runs, client.ShownSelection, lines.Text.Length) || changed;
+        }
+
         // A password field's runs are its bullets, with no word starts and no characters' places, whether its part shows the text or
         // not, and their box is the field's: the leaf's is as wide as the text, so its change would tell the width of each character
         // typed (design §4.4.1, question 9).
@@ -2206,24 +2229,86 @@ internal sealed class AccessibilityTree(UiTree tree)
             Changed(runs.Container);
         }
 
-        if (runs.Differs(leaf, masked, box))
+        if (runs.Differs(leaf!, masked, box))
         {
-            runs.Build(leaf, masked, box);
+            runs.Build(leaf!, masked, box);
             MatchRuns(runs);
         }
 
-        TextSelection selection = client.ShownSelection;
-        int length = masked?.Length ?? leaf.Length;
+        return Locate(runs, client.ShownSelection, masked?.Length ?? leaf!.Length) || changed;
+    }
+
+    // The runs of a field that lays out the lines it shows alone: built step by step, and then the characters of the lines on the screen
+    // given their places. A line that left the screen keeps those of its characters until it is written again.
+    private void SyncLines(AccessibilityNode node, AccessibilityTextRuns runs, ITextRunLines lines)
+    {
+        runs.OwnWidths = true;
+        for (bool more = true; more; )
+        {
+            more = lines.Advance();
+            if (runs.Build(lines))
+            {
+                MatchRuns(runs);
+            }
+        }
+
+        (int first, int last) = lines.Laid;
+        for (int line = first, at = last < first ? 0 : runs.Builder.Locate(lines.Starts[first]).Run; line <= last; line++)
+        {
+            int from = at;
+            if (runs.Builder.PlaceLine(from, lines, line, out at))
+            {
+                PlaceRuns(runs, from, at);
+                for (int i = from; i < at; i++)
+                {
+                    Changed(runs.Nodes[i]);
+                }
+            }
+        }
+
+        // After the lines are laid out, which can widen the box.
+        (NodeHandle holder, Rect box) = lines.Place;
+        Rect held = BoundsIn(holder, node.Node);
+        box = new Rect(held.X + box.X, held.Y + box.Y, box.Width, box.Height);
+        if (runs.Container.Bounds != box)
+        {
+            runs.Container.Bounds = box;
+            Changed(runs.Container);
+        }
+    }
+
+    // Writes where the selection is in the runs. Returns whether it moved.
+    private static bool Locate(AccessibilityTextRuns runs, TextSelection selection, int length)
+    {
         (int anchorRun, int anchor) = runs.Builder.Locate(Math.Clamp(selection.Anchor, 0, length));
         (int focusRun, int focus) = runs.Builder.Locate(Math.Clamp(selection.Caret, 0, length));
         var located = new TextRunSelection(runs.Nodes[anchorRun].Id, anchor, runs.Nodes[focusRun].Id, focus);
-        if (runs.Selection != located)
+        if (runs.Selection == located)
         {
-            runs.Selection = located;
-            changed = true;
+            return false;
         }
 
-        return changed;
+        runs.Selection = located;
+        return true;
+    }
+
+    /// <summary>
+    /// Scrolls to a run of a field's text, as assistive technology's ScrollIntoView of a part of the text asks. The field itself is
+    /// brought into view by its node.
+    /// </summary>
+    /// <param name="run">The run's node.</param>
+    public void ScrollToRun(AccessibilityNode run)
+    {
+        if (
+            run.TextPart == TextRunPart.Run
+            && run.RunsOfField is { } runs
+            && tree.TextInputClientOf(run.Node)?.RunLines is { } lines
+            && runs.Builder.OffsetOf(run.TextRunIndex, 0) is >= 0 and int offset
+        )
+        {
+            int line = lines.Starts.BinarySearch(offset);
+            lines.ScrollTo(line >= 0 ? line : ~line - 1);
+        }
     }
 
     // Matches the runs built last to the nodes of the runs they replaced: the same runs from the start and from the end keep their
@@ -2267,7 +2352,10 @@ internal sealed class AccessibilityTree(UiTree tree)
             }
 
             nodes.RemoveRange(at, gone);
-            Changed(runs.Container);
+            TakeFromGroups(runs, at, gone);
+
+            // The run before those that went may be the last of its group now, whose box then ends at it.
+            first = Math.Min(first, Math.Max(at - 1, 0));
         }
         else if (added > replaced.Length)
         {
@@ -2279,18 +2367,14 @@ internal sealed class AccessibilityTree(UiTree tree)
             all[at..before].CopyTo(all[(at + more)..]);
             for (int i = at; i < at + more; i++)
             {
-                var run = new AccessibilityNode(new AccessibilityNodeId(_nextId++), runs.Container.Node)
-                {
-                    Parent = runs.Container,
-                    TextPart = TextRunPart.Run,
-                };
+                var run = new AccessibilityNode(new AccessibilityNodeId(_nextId++), runs.Container.Node) { TextPart = TextRunPart.Run };
                 run.Stamp = _stamp;
                 _byId[run.Id.Value] = run;
                 _changes.Add(new AccessibilityChange(run.Id, AccessibilityChangeKind.Added));
                 all[i] = run;
             }
 
-            Changed(runs.Container);
+            first = Math.Min(first, GiveToGroup(runs, at, more));
         }
 
         // The runs on each side of those written again name a new run as the next or the previous on their line.
@@ -2307,9 +2391,123 @@ internal sealed class AccessibilityTree(UiTree tree)
         }
 
         int last = built.RestMoved || added != replaced.Length ? built.Count : first + added;
-        for (int i = first; i < last; i++)
+        PlaceRuns(runs, first, last);
+    }
+
+    // Takes runs away from the groups that held them, after their nodes left the list; a group with none left goes.
+    private void TakeFromGroups(AccessibilityTextRuns runs, int at, int gone)
+    {
+        List<AccessibilityNode> groups = runs.Groups;
+        if (groups.Count == 0)
         {
-            AccessibilityNode run = nodes[i];
+            Changed(runs.Container);
+            return;
+        }
+
+        int before = runs.Nodes.Count + gone;
+        int kept = 0;
+        for (int i = 0; i < groups.Count; i++)
+        {
+            AccessibilityNode group = groups[i];
+            int start = group.TextRunIndex;
+            int end = i + 1 < groups.Count ? groups[i + 1].TextRunIndex : before;
+            int lost = Math.Min(end, at + gone) - Math.Max(start, at);
+            if (lost == end - start)
+            {
+                _ = _byId.Remove(group.Id.Value);
+                _changes.Add(new AccessibilityChange(group.Id, AccessibilityChangeKind.Removed));
+                continue;
+            }
+
+            if (lost > 0)
+            {
+                Changed(group);
+            }
+
+            group.TextRunIndex = start <= at ? start : Math.Max(at, start - gone);
+            groups[kept++] = group;
+        }
+
+        if (kept < groups.Count)
+        {
+            groups.RemoveRange(kept, groups.Count - kept);
+            Changed(runs.Container);
+        }
+    }
+
+    // Gives new runs, whose nodes are in the list, to the group at their place, and cuts the group in groups of GroupSize when it then
+    // holds more than twice as many; the container's own runs are cut in the same way, as one group. Returns the first run that has
+    // another parent now.
+    private int GiveToGroup(AccessibilityTextRuns runs, int at, int more)
+    {
+        List<AccessibilityNode> groups = runs.Groups;
+        if (groups.Count == 0)
+        {
+            Changed(runs.Container);
+            if (runs.Nodes.Count <= 2 * AccessibilityTextRuns.GroupSize)
+            {
+                return at;
+            }
+
+            groups.Add(MakeGroup(runs, 0));
+        }
+
+        int holder = runs.GroupOf(at);
+        for (int i = holder + 1; i < groups.Count; i++)
+        {
+            groups[i].TextRunIndex += more;
+        }
+
+        Changed(groups[holder]);
+        int start = groups[holder].TextRunIndex;
+        int count = runs.EndOf(holder) - start;
+        if (count <= 2 * AccessibilityTextRuns.GroupSize)
+        {
+            return at;
+        }
+
+        // Room for all the new groups at once, as for the runs.
+        int cuts = (count - 1) / AccessibilityTextRuns.GroupSize;
+        int held = groups.Count;
+        CollectionsMarshal.SetCount(groups, held + cuts);
+        Span<AccessibilityNode> all = CollectionsMarshal.AsSpan(groups);
+        all[(holder + 1)..held].CopyTo(all[(holder + 1 + cuts)..]);
+        for (int i = 1; i <= cuts; i++)
+        {
+            all[holder + i] = MakeGroup(runs, start + (i * AccessibilityTextRuns.GroupSize));
+        }
+
+        Changed(runs.Container);
+        return start;
+    }
+
+    private AccessibilityNode MakeGroup(AccessibilityTextRuns runs, int start)
+    {
+        var group = new AccessibilityNode(new AccessibilityNodeId(_nextId++), runs.Container.Node)
+        {
+            Parent = runs.Container,
+            TextPart = TextRunPart.Group,
+            TextRunIndex = start,
+        };
+        group.Stamp = _stamp;
+        _byId[group.Id.Value] = group;
+        _changes.Add(new AccessibilityChange(group.Id, AccessibilityChangeKind.Added));
+        return group;
+    }
+
+    // Gives the runs of a range their place, and their box in their group or in the container. A group's box starts at the top of its
+    // first run, so that the runs of a group that moves as a whole keep theirs. The runs of a group outside the range are looked at
+    // when the group is new or its top moved.
+    private void PlaceRuns(AccessibilityTextRuns runs, int first, int last)
+    {
+        // A box in a group is the difference of two places in the field: in a tall field it comes out up to a float's step off each
+        // time the group moves (1/64 px at 200,000 px), which alone does not send the run again.
+        const float Step = 1 / 32f;
+        TextRuns built = runs.Builder;
+        for (int i = first; i < last && runs.Groups.Count == 0; i++)
+        {
+            AccessibilityNode run = runs.Nodes[i];
+            run.Parent = runs.Container;
             run.TextRunIndex = i;
             Rect bounds = built[i].Bounds;
             if (run.Bounds != bounds)
@@ -2318,13 +2516,56 @@ internal sealed class AccessibilityTree(UiTree tree)
                 Changed(run);
             }
         }
+
+        for (int g = runs.GroupOf(first); g < runs.Groups.Count && runs.Groups[g].TextRunIndex < last; g++)
+        {
+            AccessibilityNode group = runs.Groups[g];
+            int start = group.TextRunIndex;
+            int end = runs.EndOf(g);
+            float top = built[start].Bounds.Y;
+            Rect bottom = built[end - 1].Bounds;
+            bool whole = runs.Nodes[start].Parent != group || group.Bounds.Y != top;
+            float right = runs.OwnWidths ? 0 : runs.Container.Bounds.Width;
+            for (int i = start; i < end && runs.OwnWidths; i++)
+            {
+                Rect line = built[i].Bounds;
+                right = Math.Max(right, line.X + line.Width);
+            }
+
+            var box = new Rect(0, top, right, bottom.Y + bottom.Height - top);
+            if (group.Bounds != box)
+            {
+                group.Bounds = box;
+                Changed(group);
+            }
+
+            for (int i = whole ? start : Math.Max(start, first); i < (whole ? end : Math.Min(end, last)); i++)
+            {
+                AccessibilityNode run = runs.Nodes[i];
+                run.Parent = group;
+                run.TextRunIndex = i;
+                Rect bounds = built[i].Bounds;
+                bounds = new Rect(bounds.X, bounds.Y - top, bounds.Width, bounds.Height);
+                Rect had = run.Bounds;
+                if (had.X != bounds.X || had.Width != bounds.Width || had.Height != bounds.Height || Math.Abs(had.Y - bounds.Y) > Step)
+                {
+                    run.Bounds = bounds;
+                    Changed(run);
+                }
+            }
+        }
     }
 
-    // Names again the nodes of the runs of a field shown again after it was hidden, as nodes added: what they hold is still the
-    // text's, and the field's update matches the runs to the text as it is now (SyncTextRuns).
+    // Names again the nodes of the runs, and of their groups, of a field shown again after it was hidden, as nodes added: what they hold
+    // is still the text's, and the field's update matches the runs to the text as it is now (SyncTextRuns).
     private void RenewTextRuns(AccessibilityTextRuns runs)
     {
         Renamed(runs.Container);
+        foreach (AccessibilityNode group in runs.Groups)
+        {
+            Renamed(group);
+        }
+
         foreach (AccessibilityNode run in runs.Nodes)
         {
             Renamed(run);
@@ -2341,6 +2582,12 @@ internal sealed class AccessibilityTree(UiTree tree)
 
     private void RemoveTextRuns(AccessibilityTextRuns runs)
     {
+        foreach (AccessibilityNode group in runs.Groups)
+        {
+            _ = _byId.Remove(group.Id.Value);
+            _changes.Add(new AccessibilityChange(group.Id, AccessibilityChangeKind.Removed));
+        }
+
         foreach (AccessibilityNode run in runs.Nodes)
         {
             _ = _byId.Remove(run.Id.Value);
@@ -2595,6 +2842,44 @@ internal sealed class AccessibilityTree(UiTree tree)
         {
             parts++;
             wholeNode = named;
+        }
+    }
+
+    /// <summary>
+    /// Returns the text a node gives where it is named: its name when it is a node of the tree, or the text of its leaves; for a node
+    /// with neither, the names given to the nodes under it, as an icon's. Unlike the tree's nodes it needs no update, so a part can
+    /// read it with no assistive technology.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The text; empty for a node with none.</returns>
+    internal string TextOf(NodeHandle node)
+    {
+        var text = new StringBuilder();
+        if (!AppendTargetText(text, node, out _) && !node.IsNone && tree.Nodes.IsAlive(node))
+        {
+            AppendGivenNames(text, node);
+        }
+
+        return text.ToString();
+    }
+
+    // The names the app and the parts gave to the nodes of the tree under a node, in preorder; a named node's own are left out.
+    private void AppendGivenNames(StringBuilder text, NodeHandle handle)
+    {
+        for (NodeHandle child = tree.Nodes.GetRef(handle).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (tree.Nodes.GetRef(child).HidesSubtree || IsExcluded(child))
+            {
+                continue;
+            }
+
+            if (RoleOf(child, folding: true) != SemanticsRole.None && tree.AccessibilityInfoOf(child)?.Name is { Length: > 0 } name)
+            {
+                Append(text, name);
+                continue;
+            }
+
+            AppendGivenNames(text, child);
         }
     }
 
@@ -2869,7 +3154,7 @@ internal sealed class AccessibilityTree(UiTree tree)
 
             // The draw function's coordinates are the node's box, which a scroll does not move, but AccessKit moves the node's children
             // by its scroll offset: the nodes it holds take the offset back.
-            Rect bounds = entry.Parent < 0 ? Offset(entry.Bounds, owner.ChildOffset) : Offset(entry.Bounds, _drawn[entry.Parent].Bounds);
+            Rect bounds = entry.Parent < 0 ? Unscrolled(entry.Bounds, owner) : Offset(entry.Bounds, _drawn[entry.Parent].Bounds);
             if (WriteSynthetic(drawn, entry.Info, bounds))
             {
                 Changed(drawn);
@@ -3009,9 +3294,16 @@ internal sealed class AccessibilityTree(UiTree tree)
         return changed;
     }
 
+    private static Rect Offset(Rect rect, Vector2 offset) => new(rect.X - offset.X, rect.Y - offset.Y, rect.Width, rect.Height);
+
     private static Rect Offset(Rect rect, Rect parent) => new(rect.X - parent.X, rect.Y - parent.Y, rect.Width, rect.Height);
 
-    private static Rect Offset(Rect rect, Vector2 offset) => new(rect.X - offset.X, rect.Y - offset.Y, rect.Width, rect.Height);
+    // A rectangle in a node's border box, in the coordinates of its children: its scroll and zoom taken back.
+    private static Rect Unscrolled(Rect rect, AccessibilityNode node)
+    {
+        Vector2 start = (new Vector2(rect.X, rect.Y) - node.ChildShift - node.ChildOffset) / node.ChildScale;
+        return new Rect(start.X, start.Y, rect.Width / node.ChildScale, rect.Height / node.ChildScale);
+    }
 
     private void RemoveSynthetic(AccessibilityNode drawn)
     {
@@ -3080,12 +3372,38 @@ internal sealed class AccessibilityTree(UiTree tree)
     // as XylemUI gives AccessKit no transform of a node). A popup's root has no parent, and its box is in the window's
     // coordinates.
     // A node owned, whose parent's node of the UI tree is not above it, is placed from where it is in the window (OwnedBoundsOf).
+    // A node in a pinned child of its parent's scroll container (LayoutStyle.Pinned) is not scrolled or zoomed, which the parent's
+    // children's offset and scale would do: its box is taken back from them.
     private Rect BoundsOf(AccessibilityNode node)
     {
         NodeHandle stop = node.Parent?.Node ?? default;
-        return _owned.Count > 0 && node.Parent is { } parent && !stop.IsNone && tree.Nodes.IsAlive(stop) && !tree.IsInSubtree(node.Node, stop)
-            ? OwnedBoundsOf(node.Node, parent)
-            : BoundsIn(node.Node, stop);
+        if (_owned.Count > 0 && node.Parent is { } parent && !stop.IsNone && tree.Nodes.IsAlive(stop) && !tree.IsInSubtree(node.Node, stop))
+        {
+            return OwnedBoundsOf(node.Node, parent);
+        }
+
+        Rect bounds = BoundsIn(node.Node, stop);
+        return node.Parent is { } scroller && InPinnedChild(node.Node, stop) ? Unscrolled(bounds, scroller) : bounds;
+    }
+
+    // Whether a node is in a pinned child of a scroll container, or is one, below which the node's parent's node is that container.
+    private bool InPinnedChild(NodeHandle node, NodeHandle container)
+    {
+        if (container.IsNone || !tree.Nodes.IsAlive(container) || !tree.Nodes.GetRef(container).Layout.Style.IsScrollContainer)
+        {
+            return false;
+        }
+
+        for (NodeHandle at = node; !at.IsNone; at = tree.Nodes.GetRef(at).Parent)
+        {
+            ref UiNode n = ref tree.Nodes.GetRef(at);
+            if (n.Parent == container)
+            {
+                return n.Layout.Style.Pinned;
+            }
+        }
+
+        return false;
     }
 
     // The box of a node that an owner holds, in the owner's coordinates: its place in the window, every scroll position above it
@@ -3095,26 +3413,36 @@ internal sealed class AccessibilityTree(UiTree tree)
     {
         Rect rect = tree.DrawnRectOf(handle);
         Vector2 at = new Vector2(rect.X, rect.Y) + tree.StuckShiftOf(handle);
+        Vector2 end = at + new Vector2(rect.Width, rect.Height);
+        NodeHandle below = handle;
         for (
             NodeHandle current = tree.Nodes.GetRef(handle).Parent;
             !current.IsNone && current != tree.Root;
-            current = tree.Nodes.GetRef(current).Parent
+            below = current, current = tree.Nodes.GetRef(current).Parent
         )
         {
             ref UiNode n = ref tree.Nodes.GetRef(current);
-            at += new Vector2(n.Layout.Rect.X, n.Layout.Rect.Y) + tree.StuckShiftOf(current);
-            if (n.Layout.Style.IsScrollContainer)
-            {
-                at -= tree.ScrollOffsetOf(current);
-            }
+            Vector2 place = new Vector2(n.Layout.Rect.X, n.Layout.Rect.Y) + tree.StuckShiftOf(current);
+            at = tree.IntoParent(below, at) + place;
+            end = tree.IntoParent(below, end) + place;
         }
 
-        for (AccessibilityNode? above = parent; above?.Parent is not null; above = above.Parent)
+        at = IntoChildren(parent, at);
+        end = IntoChildren(parent, end);
+        return new Rect(at.X, at.Y, end.X - at.X, end.Y - at.Y);
+    }
+
+    // A point of the window's node's coordinates in a node's children's: AccessKit sums the nodes above, each one's box's origin and
+    // then its children's scale and offsets (Win32Accessibility.SetPlace), which the topmost node takes back first.
+    private static Vector2 IntoChildren(AccessibilityNode node, Vector2 point)
+    {
+        if (node.Parent is null)
         {
-            at -= new Vector2(above.Bounds.X, above.Bounds.Y) + above.ChildOffset;
+            return point;
         }
 
-        return new Rect(at.X, at.Y, rect.Width, rect.Height);
+        Vector2 start = new Vector2(node.Bounds.X, node.Bounds.Y) + node.ChildShift + node.ChildOffset;
+        return (IntoChildren(node.Parent, point) - start) / node.ChildScale;
     }
 
     // Writes a child's box again, and an owner's children's: an owner may have moved in the window with its box the same in its
@@ -3193,15 +3521,11 @@ internal sealed class AccessibilityTree(UiTree tree)
         if (!HasTransformBelow(handle, stop))
         {
             Vector2 at = new Vector2(rect.X, rect.Y) + tree.StuckShiftOf(handle);
-            for (NodeHandle current = n.Parent; !current.IsNone && current != stop; current = tree.Nodes.GetRef(current).Parent)
+            NodeHandle below = handle;
+            for (NodeHandle current = n.Parent; !current.IsNone && current != stop; below = current, current = tree.Nodes.GetRef(current).Parent)
             {
-                ref UiNode c = ref tree.Nodes.GetRef(current);
-                Rect r = c.Layout.Rect;
-                at += new Vector2(r.X, r.Y) + tree.StuckShiftOf(current);
-                if (c.Layout.Style.IsScrollContainer)
-                {
-                    at -= tree.ScrollOffsetOf(current);
-                }
+                Rect r = tree.Nodes.GetRef(current).Layout.Rect;
+                at = tree.IntoParent(below, at) + new Vector2(r.X, r.Y) + tree.StuckShiftOf(current);
             }
 
             return new Rect(at.X, at.Y, rect.Width, rect.Height);
@@ -3215,15 +3539,12 @@ internal sealed class AccessibilityTree(UiTree tree)
             var origin = new Vector2(box.X, box.Y) + tree.StuckShiftOf(at);
             Matrix3x2? transform = u.Visual?.Transform;
             var center = new Vector2(box.X + (box.Width * 0.5f), box.Y + (box.Height * 0.5f));
-            NodeHandle parent = u.Parent;
-            Vector2 scroll =
-                !parent.IsNone && parent != stop && tree.Nodes.GetRef(parent).Layout.Style.IsScrollContainer
-                    ? tree.ScrollOffsetOf(parent)
-                    : Vector2.Zero;
+            bool scrolled = u.Parent != stop;
             for (int c = 0; c < corners.Length; c++)
             {
                 Vector2 p = corners[c] + origin;
-                corners[c] = (transform is { } matrix ? Vector2.Transform(p - center, matrix) + center : p) - scroll;
+                p = transform is { } matrix ? Vector2.Transform(p - center, matrix) + center : p;
+                corners[c] = scrolled ? tree.IntoParent(at, p) : p;
             }
         }
 
@@ -3232,12 +3553,13 @@ internal sealed class AccessibilityTree(UiTree tree)
         return new Rect(min.X, min.Y, max.X - min.X, max.Y - min.Y);
     }
 
-    // Whether the node or a node of the UI tree between it and its parent's node has a transform.
+    // Whether the node or a node of the UI tree between it and its parent's node has a transform, or a box between them zooms.
     private bool HasTransformBelow(NodeHandle node, NodeHandle stop)
     {
         for (NodeHandle at = node; !at.IsNone && at != stop; at = tree.Nodes.GetRef(at).Parent)
         {
-            if (tree.Nodes.GetRef(at).Visual?.Transform is not null)
+            ref UiNode u = ref tree.Nodes.GetRef(at);
+            if (u.Visual?.Transform is not null || (u.Parent != stop && !u.Parent.IsNone && tree.ScrollStateOf(u.Parent) is { ZoomValue: not 1 }))
             {
                 return true;
             }
@@ -4932,12 +5254,14 @@ internal sealed class AccessibilityTree(UiTree tree)
     private static Rect InWindow(AccessibilityNode node)
     {
         var at = new Vector2(node.Bounds.X, node.Bounds.Y);
+        var size = new Vector2(node.Bounds.Width, node.Bounds.Height);
         for (AccessibilityNode? above = node.Parent; above?.Parent is not null; above = above.Parent)
         {
-            at += new Vector2(above.Bounds.X, above.Bounds.Y) + above.ChildOffset;
+            at = (at * above.ChildScale) + new Vector2(above.Bounds.X, above.Bounds.Y) + above.ChildShift + above.ChildOffset;
+            size *= above.ChildScale;
         }
 
-        return new Rect(at.X, at.Y, node.Bounds.Width, node.Bounds.Height);
+        return new Rect(at.X, at.Y, size.X, size.Y);
     }
 
     private void SnapshotPopupRoots()

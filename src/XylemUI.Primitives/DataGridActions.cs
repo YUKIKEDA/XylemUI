@@ -148,8 +148,8 @@ public static class DataGridActions
     /// <summary>
     /// Cancels the editing, leaving the cell's value as it was; the default of Esc in an editor (design §13.1, "編集の終わり方").
     /// </summary>
-    [Action("datagrid::CancelEdit")]
-    public sealed class CancelEdit : DataGridAction
+    [Action("datagrid::Cancel")]
+    public sealed class Cancel : DataGridAction
     {
         /// <inheritdoc/>
         internal override DataGridStep Step => DataGridStep.Cancel;
