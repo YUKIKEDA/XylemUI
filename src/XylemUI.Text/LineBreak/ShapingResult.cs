@@ -1,3 +1,4 @@
+using XylemUI.Text.Bidi;
 using XylemUI.Text.Unicode;
 
 namespace XylemUI.Text.LineBreak;
@@ -143,8 +144,20 @@ internal sealed partial class ShapingResult
         _runCount = 0;
         _ellipsisRunCount = 0;
         _glyphCount = 0;
+
+        // The opportunities are found first: their walk tells whether the text has a pair of punctuation marks that may be trimmed.
+        ReadOnlySpan<LineBreakOpportunity> breaks = breaker.Find(text);
+        Ensure(ref _breaks, breaks.Length);
+        breaks.CopyTo(_breaks);
+        _breakCount = breaks.Length;
+        _hasPunctuationPair = breaker.HasPunctuationPair;
+        _trimUnsafeCount = 0;
         int covered = 0;
         int room = 0;
+
+        // The text is searched once, and its runs only when it has such a character: a search of each run cost a text of 917 runs,
+        // one emoji in each word, 2.6 % of its shaping (PR #2096, on an Intel N100).
+        bool invisible = HasInvisible(text);
         for (int r = 0; r < runs.Length; r++)
         {
             FontRun run = runs[r];
@@ -176,6 +189,17 @@ internal sealed partial class ShapingResult
             float spacing = styles[r].LetterSpacing;
 
             // The shaper writes each glyph's unsafe-to-break flag straight to its place in `_unsafe`, after the glyphs before it.
+            ReadOnlySpan<int> halt = TrimmedPunctuation(
+                text,
+                run.Start,
+                run.Start + run.Length,
+                0,
+                text.Length,
+                run.Font,
+                styles[r],
+                shaper,
+                note: true
+            );
             ReadOnlySpan<ShapedGlyph> shaped = shaper.ShapeRange(
                 run.Font,
                 text,
@@ -183,15 +207,23 @@ internal sealed partial class ShapingResult
                 run.Length,
                 styles[r].Language,
                 styles[r].Features,
+                run.Script,
                 ref _unsafe,
-                _glyphCount
+                _glyphCount,
+                halt
             );
             EnsureGlyphs(_glyphCount + shaped.Length);
+            int runGlyphs = _glyphCount;
             for (int g = 0; g < shaped.Length; g++)
             {
                 ShapedGlyph glyph = shaped[g];
-                float advance = (glyph.XAdvance * scale) + Spacing(shaped, g, spacing);
+                float advance = (glyph.XAdvance * scale) + Spacing(text, shaped, g, spacing);
                 AddGlyph(new LaidGlyph(glyph.GlyphId, glyph.Cluster, advance, glyph.XOffset * scale, glyph.YOffset * scale, r));
+            }
+
+            if (invisible && HasInvisible(text.Slice(run.Start, run.Length)))
+            {
+                HideInvisible(runGlyphs, _glyphCount);
             }
         }
 
@@ -200,11 +232,8 @@ internal sealed partial class ShapingResult
             throw new ArgumentException("The font runs do not cover the text in order.", nameof(runs));
         }
 
+        MarkTrimmedPairs();
         SumAdvances();
-        ReadOnlySpan<LineBreakOpportunity> breaks = breaker.Find(text);
-        Ensure(ref _breaks, breaks.Length);
-        breaks.CopyTo(_breaks);
-        _breakCount = breaks.Length;
     }
 
     /// <summary>
@@ -572,13 +601,28 @@ internal sealed partial class ShapingResult
 
             float scale = _scales[run];
             RunStyle style = _styles[run];
+
+            // The marks pair with the line's own characters only: a mark at the line's start or end is laid out at full width.
+            ReadOnlySpan<int> halt = TrimmedPunctuation(
+                scratch.AsSpan(0, length),
+                position - contextStart,
+                runEnd - contextStart,
+                0,
+                length,
+                _runs[run].Font,
+                style,
+                shaper,
+                note: false
+            );
             ReadOnlySpan<ShapedGlyph> shaped = shaper.ShapeRange(
                 _runs[run].Font,
                 scratch.AsSpan(0, length),
                 position - contextStart,
                 runEnd - position,
                 style.Language,
-                style.Features
+                style.Features,
+                _runs[run].Script,
+                halt
             );
             for (int g = 0; g < shaped.Length; g++)
             {
@@ -586,11 +630,16 @@ internal sealed partial class ShapingResult
                 var laid = new LaidGlyph(
                     glyph.GlyphId,
                     glyph.Cluster + contextStart,
-                    (glyph.XAdvance * scale) + Spacing(shaped, g, style.LetterSpacing),
+                    (glyph.XAdvance * scale) + Spacing(scratch, shaped, g, style.LetterSpacing),
                     glyph.XOffset * scale,
                     glyph.YOffset * scale,
                     run
                 );
+                if (FontFallback.DrawsNothing(_text[laid.Cluster]))
+                {
+                    laid = Hidden(laid, g == 0 || shaped[g - 1].Cluster != glyph.Cluster);
+                }
+
                 Append(laid, result, trimmed, ref width, ref withSpaces);
             }
 
@@ -599,9 +648,14 @@ internal sealed partial class ShapingResult
     }
 
     // The letter spacing goes to the last glyph of each cluster, after its advance, as SkParagraph adds it to each cluster
-    // (design §4.8). The glyphs are left to right, so a cluster's glyphs are next to each other.
-    private static float Spacing(ReadOnlySpan<ShapedGlyph> shaped, int index, float spacing) =>
-        spacing != 0 && (index + 1 == shaped.Length || shaped[index + 1].Cluster != shaped[index].Cluster) ? spacing : 0;
+    // (design §4.8). The glyphs are left to right, so a cluster's glyphs are next to each other. A mark of direction shows nothing and
+    // takes none.
+    private static float Spacing(ReadOnlySpan<char> text, ReadOnlySpan<ShapedGlyph> shaped, int index, float spacing) =>
+        spacing != 0
+        && (index + 1 == shaped.Length || shaped[index + 1].Cluster != shaped[index].Cluster)
+        && !BidiParagraph.IsMark(text[shaped[index].Cluster])
+            ? spacing
+            : 0;
 
     private static void Append(in LaidGlyph glyph, LineLayoutResult? result, int trimmed, ref float width, ref float withSpaces)
     {
@@ -685,6 +739,51 @@ internal sealed partial class ShapingResult
     /// <returns><see langword="true"/> for LF, VT, FF, CR, NEL, U+2028, and U+2029.</returns>
     internal static bool IsHardBreak(char character) =>
         UnicodeData.LineBreak(UnicodeData.Properties(character)) is LineBreakClass.BK or LineBreakClass.CR or LineBreakClass.LF or LineBreakClass.NL;
+
+    // Whether a text or a run has a character that draws nothing (FontFallback.DrawsNothing): a control character, U+2028, or U+2029. The three
+    // ranges are searched one by one, so that each search is a vectorized compare of a range: a SearchValues of all of them, which
+    // mixes ASCII and other characters, read each character of a Japanese text one at a time and made the shaping of the segment
+    // scene's Japanese 7 % slower (PR #2096, on an Intel N100).
+    private static bool HasInvisible(ReadOnlySpan<char> run) =>
+        run.ContainsAnyInRange('\u0000', '\u001F') || run.ContainsAnyInRange('\u007F', '\u009F') || run.ContainsAnyInRange('\u2028', '\u2029');
+
+    // The glyphs of the characters that draw nothing among glyphs just shaped (Issue #2079): HarfBuzz gives such a character the
+    // glyph its font maps it to, and the cmap tables of Consolas, Segoe UI, Arial, Yu Gothic, and the bundled font map none of LF,
+    // VT, FF, NEL, and the tab, so it was the font's .notdef, a box in most fonts; CR, U+2028, and U+2029 are mapped in some of them
+    // only. SkParagraph draws a line without the hard break at its end (TextLine::paint takes trimmedText, src/TextLine.cpp lines
+    // 227 to 262 and 1194 to 1200), and WinUI makes the break an end-of-line run with no glyph (ParagraphTextSource.cpp lines 409
+    // to 434).
+    private void HideInvisible(int from, int to)
+    {
+        for (int g = from; g < to; g++)
+        {
+            if (FontFallback.DrawsNothing(_text[_glyphs[g].Cluster]))
+            {
+                _glyphs[g] = Hidden(_glyphs[g], g == from || _glyphs[g - 1].Cluster != _glyphs[g].Cluster);
+            }
+        }
+    }
+
+    // The glyph of a character that draws nothing: the space of the run's font, which has no outline, as wide as the space with the
+    // run's letter spacing, as the joined line of a trimmed text draws a break (LayJoinedPart). The selection of a hard line break
+    // shows that width past the line, which does not take it (TrimEnd): the owner chose one space (PR #2096's comment 8094479391).
+    // The line feed of a CR LF takes no width, as the pair is one break, and so do the glyphs after the first of a cluster, such as
+    // a combining mark HarfBuzz merges into a tab's cluster. A tab is as wide as a space until it goes to tab stops (Issue #2097). A
+    // font with no space keeps the shaped glyph; none of the fonts of the OS or the bundled one lacks it.
+    private LaidGlyph Hidden(in LaidGlyph glyph, bool first)
+    {
+        Font font = _runs[glyph.Run].Font;
+        if (!font.TryGetGlyph(' ', out uint space))
+        {
+            return glyph;
+        }
+
+        int c = glyph.Cluster;
+        bool pair = _text[c] == '\n' && c > 0 && _text[c - 1] == '\r';
+        float advance =
+            pair || !first ? 0 : (font.NominalAdvance(' ')!.Value * font.UnitsPerEm * _scales[glyph.Run]) + _styles[glyph.Run].LetterSpacing;
+        return new LaidGlyph(space, c, advance, 0, 0, glyph.Run);
+    }
 
     private bool EndsWithSoftHyphen(int position) => position > 0 && position < Length && _text[position - 1] == SoftHyphen;
 

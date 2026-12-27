@@ -42,6 +42,7 @@ internal static class MarkdownReader
         private readonly InlineBuilder _inline = new();
         private readonly InlineHtml _html = new();
         private bool _skipSpace;
+        private bool _inCell;
 
         public void Blocks(IEnumerable<Md.Block> blocks, List<Block> into)
         {
@@ -161,7 +162,9 @@ internal static class MarkdownReader
                 foreach (Md.Block cell in (Md.ContainerBlock)row)
                 {
                     var container = (Md.ContainerBlock)cell;
+                    _inCell = true;
                     cells.Add(new TableCellBlock(Text(container.Count > 0 && container[0] is Md.ParagraphBlock paragraph ? paragraph.Inline : null)));
+                    _inCell = false;
                 }
 
                 rows.Add(new TableBlockRow([.. cells]));
@@ -181,6 +184,28 @@ internal static class MarkdownReader
 
             _inline.TrimEnd();
             return _inline.Build();
+        }
+
+        // In a table's cell, "\|" is a pipe in code too: GFM splits the row's cells before it reads the code spans (spec, "Tables",
+        // example 200), and Markdig keeps the backslash in the code's content.
+        private void CodeContent(ReadOnlySpan<char> content)
+        {
+            if (!_inCell)
+            {
+                _inline.Append(content);
+                return;
+            }
+
+            int pipe;
+            while ((pipe = content.IndexOf("\\|", StringComparison.Ordinal)) >= 0)
+            {
+                _inline.Append(content[..pipe]);
+                content = content[(pipe + 1)..];
+                _inline.Append(content[..1]);
+                content = content[1..];
+            }
+
+            _inline.Append(content);
         }
 
         private void Children(ContainerInline container)
@@ -212,7 +237,7 @@ internal static class MarkdownReader
                 case CodeInline code:
                     InlineMarks before = _inline.Marks;
                     _inline.Marks |= InlineMarks.Code;
-                    _inline.Append(code.Content);
+                    CodeContent(code.Content.AsSpan());
                     _inline.Marks = before;
                     break;
                 case LineBreakInline lineBreak:

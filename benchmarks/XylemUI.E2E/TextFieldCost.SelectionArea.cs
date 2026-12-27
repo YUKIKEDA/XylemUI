@@ -53,7 +53,7 @@ internal static partial class TextFieldCost
         {
             _atlas = new GlyphAtlas(_rasterizer);
             _context = new TextContext(_fonts);
-            Tree = new UiTree(_context) { Clipboard = _clipboard };
+            Tree = new UiTree(_context);
             NodeHandle root = Tree.CreateNode(new LayoutStyle());
             var frames = new WindowFrames(Tree, root, new NoTarget(), _atlas, Scheduler, Color.FromRgb(0xFFFFFF), time: _clock);
             UiTree.Current = Tree;
@@ -68,7 +68,8 @@ internal static partial class TextFieldCost
                         _leaves[i] = items[i].Node;
                     }
 
-                    Tree.AppendChild(root, Primitive.SelectionArea(Elements.Column(items).Gap(4)).Node);
+                    Element area = Clipboard.Current.Provide(_clipboard, () => Primitive.SelectionArea(Elements.Column(items).Gap(4)));
+                    Tree.AppendChild(root, area.Node);
                 });
             }
             finally
@@ -183,7 +184,7 @@ internal static partial class TextFieldCost
     }
 
     // The clipboard, in memory.
-    private sealed class MemoryClipboard : IClipboardBackend
+    private sealed class MemoryClipboard : IClipboard
     {
         public string? Text { get; set; }
 
@@ -204,5 +205,7 @@ internal static partial class TextFieldCost
             Text = text;
             return true;
         }
+
+        public bool SetImage(ClipboardImage image, string? text = null, string? html = null) => false;
     }
 }

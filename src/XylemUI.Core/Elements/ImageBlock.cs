@@ -256,7 +256,7 @@ internal sealed class ImageBlock
 
         // The image's ratio, so that a box given one side takes the other from it (IM1's Grill, Q12), unless the app set a ratio.
         // An image decoded again after a loss of the device gives its ratio again, as its file may have changed.
-        LayoutStyle style = _tree.Nodes.GetRef(Node).Layout.Style;
+        LayoutStyle style = _tree.WrittenStyleOf(Node);
         float ratio = (float)_width / _height;
         if (_ratioSet && style.AspectRatio == ratio)
         {
@@ -291,7 +291,7 @@ internal sealed class ImageBlock
         if (_ratioSet && _tree.Nodes.IsAlive(Node))
         {
             _ratioSet = false;
-            _tree.SetStyle(Node, _tree.Nodes.GetRef(Node).Layout.Style with { AspectRatio = float.NaN });
+            _tree.SetStyle(Node, _tree.WrittenStyleOf(Node) with { AspectRatio = float.NaN });
         }
     }
 
@@ -317,7 +317,7 @@ internal sealed class ImageBlock
             if (_ratioSet)
             {
                 _ratioSet = false;
-                _tree.SetStyle(Node, _tree.Nodes.GetRef(Node).Layout.Style with { AspectRatio = float.NaN });
+                _tree.SetStyle(Node, _tree.WrittenStyleOf(Node) with { AspectRatio = float.NaN });
             }
         }
     }
@@ -349,7 +349,7 @@ internal sealed class ImageBlock
             return;
         }
 
-        _tree.Focus.Lose(_partNode);
+        _tree.WindowOf(_partNode).Focus.Lose(_partNode);
         ScopeHandle old = _part;
         _part = default;
         _partNode = default;

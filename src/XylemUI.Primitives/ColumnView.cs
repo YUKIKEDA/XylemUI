@@ -447,7 +447,7 @@ public static partial class Primitive
             UiTree tree = list.Tree!;
             tree.SetStyle(
                 list.Node,
-                tree.Nodes.GetRef(list.Node).Layout.Style with
+                tree.WrittenStyleOf(list.Node) with
                 {
                     FlexGrow = 1,
                     FlexShrink = 1,
@@ -546,7 +546,7 @@ public static partial class Primitive
             UiTree tree = e.Target.Tree!;
             if (tree.Nodes.IsAlive(_dragColumn))
             {
-                LayoutStyle style = tree.Nodes.GetRef(_dragColumn).Layout.Style;
+                LayoutStyle style = tree.WrittenStyleOf(_dragColumn);
                 tree.SetStyle(_dragColumn, style with { Width = Length.Px(width), MinWidth = Length.Px(width) });
             }
         }

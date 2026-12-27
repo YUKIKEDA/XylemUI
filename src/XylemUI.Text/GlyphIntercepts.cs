@@ -141,20 +141,24 @@ internal sealed unsafe class GlyphIntercepts
     public void Forget(IReadOnlyCollection<Font> fonts)
     {
         ArgumentNullException.ThrowIfNull(fonts);
+
+        // Looked up by set, once for each slot, as the atlas does (GlyphAtlas.ForgetFonts).
+        var ids = new HashSet<int>(fonts.Count);
+        foreach (Font font in fonts)
+        {
+            _ = ids.Add(font.Id);
+        }
+
         for (int i = 0; i < _count; i++)
         {
             Outline outline = _outlines[i]!;
-            foreach (Font font in fonts)
+            if (ids.Contains(outline.Font))
             {
-                if (outline.Font == font.Id)
-                {
-                    _ = _index.Remove((outline.Font, outline.Glyph));
+                _ = _index.Remove((outline.Font, outline.Glyph));
 
-                    // No font has the id 0 (Font.Id starts at 1), and a slot used at 0 is older than every other.
-                    outline.Font = 0;
-                    outline.Used = 0;
-                    break;
-                }
+                // No font has the id 0 (Font.Id starts at 1), and a slot used at 0 is older than every other.
+                outline.Font = 0;
+                outline.Used = 0;
             }
         }
     }

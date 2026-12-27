@@ -265,7 +265,7 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
   - 仮想化した一覧（§3.4）で、まだ作っていない行にはノードが無いので、`not_found` を返す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1884#issuecomment-8068136296)）。範囲の外でも、フォーカスがあるなどで残している行は、スクロールして押す
 - `click` は、隠れているノード、大きさの無いノード、スクロールしない箱に切られて真ん中が見えないノードを、押さずに `not_shown` を返す。隠れているか最小化した窓でも同じである（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1884#issuecomment-8068135740)）
 - 欄は、`click` が `node`・`key`・`x` と `y`（窓の座標、論理ピクセル）のどれか 1 つ、`press` が `stroke`（`ctrl-s` のキー割り当ての書き方と、`Ctrl+S` の両方。[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1884#issuecomment-8068136885)）、`type` が `text` である。`press` の文字のキーは、US 配列で探す（**提案、オーナーの確認待ち**）。答えは、`click` が押した点と当たったノード、`press` と `type` が、部品が受けたか（`handled`）である（**提案、オーナーの確認待ち**）
-- 役と名前は、支援技術と同じ木（§4.4.1）から読む。支援技術が動いていない窓では、木を見る命令（`tree`、`find`、`find_all`、`find_by_role`）の最初の 1 回がその木を作り、後のフレームに a11y の段の時間が加わる。フレームの時間を測る時は、先に使わない
+- 役と名前は、支援技術と同じ木（§4.4.1）から読む。支援技術が動いていない窓では、木を見る命令（`tree`、`find`、`find_all`、`find_by_role`）がその木を作る。作った木は、1 秒の間これらの命令が来ない時、つながるプログラムが無くなった時、`frames` の `details` を測り始める時に捨てる（1 秒は作り手の選択）。残すと、後の layout のフレームに a11y の木の時間が加わる。命令のたびに捨てると、続けて送る時に毎回作り直す。道具の窓（DT4a）も、開いている間だけ持ち、閉じる時に捨てる。道具の窓と命令の両方が読む木は、両方が終わった時に捨て、支援技術がつながった木は捨てない
 - 入力の命令は、起きたフレームが終わり、次のフレームの頼みが無くなるか 1 秒たつまで待ってから答える（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-8065817269)）。Flutter の道具は止まるまで待ち、動き続けるアプリでは時間切れになる（Flutter 3.50.4 の `packages/flutter_driver/lib/src/driver/driver.dart` 779〜782 行目）。続けて `find` を呼んでも、前の木を見ない。1 秒で落ち着かなければ、答えの `settled` を false にする。終わらないアニメーションがある画面では、入力のたびに 1 秒待つ。入力でアプリが終わる時（最後の窓の「閉じる」を押した時など）も、答えを返してから口を閉じる。`settled` は true にする（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1962#issuecomment-8085060000)）。答えを読まない相手のために、アプリの終わりが待つのは 0.5 秒まで（作り手の選択）
 - **`click`（[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224) でオーナーが決定）:** 2 巡目で選んだ名前の一覧には無かったが、足す。テストの `Press` はキーを押す命令なので、ボタンをポインタで押す命令が要る。名前は、テストの `Pointer.Click` にそろえた
 - `screenshot` は、窓とポップアップを 1 フレーム描き直し、Present の前に写す。Present の後のバックバッファは中身が決まっておらず、前の表示リストだけを描き直すと、その間に手放した画像を指すことがあるからである。答えは PNG を base64 にした文字で、ファイルに書くのは道具の側である。アプリは、ほかのプログラムが言う場所に書かない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1884#issuecomment-8068137415)）。Mica の窓では、後ろの素材は写らず、透けた画素になる。PNG の書き手（`PngWriter`）は、Core の `Inspection` にあり、`XylemUI.Testing` と同じ物を使う。描けなかったフレーム（GPU の上限を超えたもの）では、`not_shown` を返す（**提案、オーナーの確認待ち**）
@@ -342,7 +342,7 @@ src\Todo.cs:42 App.Todo.Toggle: 1 write, 200 nodes in 1 frame (paint 200)
 
 #### 動いているアプリの値を変えて試す（行 DT5）
 
-アプリを止めず、コードも書き換えずに、1 つの部品の配置と見た目の値を変えて、結果を画面で見る。道具で変えた値を「試した値」、アプリのコードが書いた値を「アプリの値」と呼ぶ。オーナーが 2026-12-26 に Issue #1744 で 2 巡の 8 件を決めた。
+アプリを止めず、コードも書き換えずに、1 つの部品の配置と見た目の値を変えて、結果を画面で見る。道具で変えた値を「試した値」、アプリのコードが書いた値を「アプリの値」と呼ぶ。オーナーが 2026-12-26 に Issue #1744 で決めた。
 
 - **使える人とビルド:** ほかの命令と同じである（上の「外からの口」と「普通の発行から外す」）。端末と MCP の両方から使える。道具の画面からも試せるようにする（下の「画面」、行 DT6）。これは、AI がもう入力を送れること（[Issue #171 の 1 巡目の問い 4](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7990885083)）と、端末の命令が同じ名前で MCP の道具になること（上の「端末と AI から使うコマンド」）から導いた。端末の命令は AI も動かせるので、MCP だけ断っても守れる物が無い
 - **変えられる値（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087251788)）:** 余白、すき間、大きさ、並べる向きとそろえ方、色、枠、角の丸み、影、透明度、文字の大きさと太さ。文字の中身、無効の印、クリックの処理は変えられない。アプリの状態と動作を変える物で、見た目の調整ではないからである
@@ -357,18 +357,22 @@ src\Todo.cs:42 App.Todo.Toggle: 1 write, 200 nodes in 1 frame (paint 200)
 
   - `Direction` だけは、同じ名前のメソッドが無い。向きは `Row` と `Column` で決まるからである。一覧の貼れる形も、`Row` か `Column` で出す
   - 値の書き方は、メソッドの引数と同じである（`Padding` に `12, 8`）。色は `#RRGGBB` か `#RRGGBBAA`、列挙は名前で書く。グラデーションは、今の値としては見せるが、試せるのは 1 つの色だけである（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087575143)）
-  - 範囲と形は、部品に書く時と同じ検査で確かめる。合わない値は書かず、`bad_request` で理由を返す（作り手の選択）
+  - 範囲と形は、部品に書く時と同じ検査で確かめる。合わない値は書かず、`bad_request` で理由を返す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095597445)）
 - **アプリが同じ値を書いた時（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087251155)）:** 試した値を見せ続ける。アプリの値は裏で新しくし、取り消すと、その最新の値に戻す。道具には両方の値を出す
   - アプリの値は、木の setter で別に持つ。`Padding` などは、今の `LayoutStyle` を読み、一部だけを変えて書き戻す（§3）。試した値を混ぜたまま読ませると、試した値がアプリの値として書かれてしまうので、書く側にはアプリの値を読ませる
   - layout と描画は、試した値を重ねた後の値を、今と同じ場所から読む。段には枝を足さない（作り手の選択）
 - **状態ごとの見た目（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087320917)）:** 乗せた時（`Hovered`）や押した時（`Pressed`）の `PaintStyle` は、`state` を付けて変える。頼むと、その部品を、その状態の見た目に見せ続ける。見た目だけの話で、handler は走らず、支援技術の状態も、フォーカスも変わらない。`state` を付けずに背景を変えた時は、アプリが `Background` を書いた時と同じで、乗せた時の色がある部品では、乗せるとその色になる
 - **どの部品に効くか（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087320621)）:** 頼んだ 1 つの部品に効く。`all` を付けると、同じ行のコードが作った、同じ窓の部品すべてに効き、答えに数を出す。後からその行が作った部品にも効く。作った行が分からない部品では `all` を使えず、`failed` で理由を返す
+  - 1 つの行がノードを 2 つ以上作る時は、頼んだノードと同じ位置のノードに効く。ボタンの中の文字に頼めば、同じ行のボタンの文字だけが変わる（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095597445)）
+  - `all` で変えた後に 1 つの部品を別に変えると、その部品だけが新しい値になり、取り消すと `all` の値に戻る。`all` の値は、効いているどの部品から取り消しても、全部から外れる。ここまでは[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095597445)した。後から `all` で変えると、1 つずつの値と入れ替わる（作り手の選択）
 - **部品が作り直された時（「[アプリが終わるまで残す](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087321287)」という決定から導いた）:** 部品が木から消えても、試した値は覚えておき、同じ部品が作り直されたら付け直す
   - **一覧の行でない部品:** 閉じたダイアログや、`Show` で消した部品である。上の「選んだ部品の覚え方」で同じ部品を選び直す。消えている間は値を覚えておき、アプリの値がその間に変わっていても、付け直した後のアプリの値は新しい物になる。ホットリロードで作り直された時は、下の「ホットリロードの後」の決まりに従う
   - **一覧の行の中の部品（`For` と `VirtualFor`）:** 行を、位置ではなく項目のキーで見分ける。仮想化した一覧で、スクロールして消えた行が戻ると、同じ項目の行に付け直す。項目が一覧から無くなった時は外し、`style_changes` の「外した値」に出す
+  - **見分け方:** 根からその部品までの道で見分ける。行は項目のキー、ほかのノードは、作った呼び出しと、同じ呼び出しが作った兄弟の中の順である。どのノードにも作った行が無いポップアップは、ほかのポップアップと見分けられないので、消えた時に外す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095597445)）
 - **ホットリロードの後（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087251490)）:** コードで変えた値だけを外し、ほかは残す
   - 作り直す直前のアプリの値と、作り直した後のアプリの値を比べ、違えば外す。コードに書いた値が試した値と同じなら、画面は変わらない。Signal の値はホットリロードで残る（§2.13）ので、値が違うのは、ふつうコードを変えた時である
   - 同じ部品が見つからない時も外し、そのことを一覧に出す。上に行を足しただけでは見失わないように、部品は、行ではなく、行を持つ関数の名前の元（呼び出しのあるメンバー、呼ぶ関数、その中での順番）で探す（作り手の選択）
+  - 作り直す時に木に無い部品（閉じたダイアログや、スクロールで消えた行）は、外さずに残し、次に作られた時に比べる（作り手の選択）
 - **いつ消えるか（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087321287)）:** 取り消すか、アプリが終わるまで残る。端末の命令は 1 回ごとに口を閉じるので、口が閉じても消さない。忘れたままにしないように、`tree` と `screenshot` の答えに、試した値の数を出す。0 の時は書かない
 - **コードへの移し方（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087252146)）:** 道具はソースを書き換えない。変えた値の一覧を出し、直すのは人か AI である。1 件は、部品を作ったファイルと行、アプリの値、試した値、貼れる形（`.Padding(12, 8)`）を持つ。1 つの行が一覧の全部の部品を作ることや、値がテーマや計算から来ることがあり、どこを直すかは道具には決められない。ファイルのパスの形は `invalidations` と同じで、端末では今のフォルダーから、JSON と MCP では完全なパスである
   - 行は、部品を作った呼び出しの行である。`.Padding(...)` を書いた行とは違うことがある。作った行が無い部品（NativeAOT で道具を残した発行など）では、行を出さない
@@ -378,9 +382,9 @@ src\Todo.cs:42 App.Todo.Toggle: 1 write, 200 nodes in 1 frame (paint 200)
 | 命令 | 欄 | すること |
 | --- | --- | --- |
 | `styles` | `node`、`state` | 部品の、変えられる値の一覧。名前、アプリの値、試した値 |
-| `set_style` | `node`、`name`、`value`、`state`、`all` | 値を試す。答えは、変えた部品の数と、アプリの値 |
-| `unset_style` | `node`、`name`、`state`。どれも無ければ全部 | 試した値を取り消す |
-| `style_changes` | — | 試している値と、外した値の一覧。コードに移すための形 |
+| `set_style` | `node`、`name`、`value`、`state`、`all` | 値を試す。答えは、変えた部品の数 `nodes`、アプリの値 `app`、試した値 `tried` |
+| `unset_style` | `node`、`name`、`state`。どれも無ければ全部 | 試した値を取り消す。答えは、取り消した数 `unsetValues` |
+| `style_changes` | — | 値を試している部品 `parts` と、道具が外した値 `droppedValues` の一覧。コードに移すための形。`droppedValues` は 100 件までで、全部を取り消すと消える（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095597445)） |
 
 ```text
 xylemui-devtools set_style 42.7 Padding "12, 8"
@@ -390,6 +394,9 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
   Padding  8 -> 12, 8   .Padding(12, 8)
 ```
 
+- `unsetValues`、`parts`、`droppedValues` の名前は[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095636642)した。`invalidations` の答えの `changes` と `dropped` は、中身が違うので同じ名前を使わない
+- `parts` の 1 件は、`all` の時に `all` と部品の数 `nodes` を、今は木に無い時に `shown`（`false`）を持つ。`droppedValues` の 1 件は、理由 `reason` を持つ。`code_changed`（コードが別の値を書くようになった）、`not_found`（同じ部品が見つからない）、`item_gone`（項目が一覧に無い）のどれかである（理由の形は[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095597445)）
+- `tree` と `screenshot` の答えの、試した値の数は `triedValues` である（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095597445)）。`styles` の `tried` は値なので、数には同じ名前を使わない
 - 値を変える 2 つの命令は、入力の命令と同じに、次のフレームが落ち着くまで待ってから答える。続けて `screenshot` を撮ると、変えた後の画面が写る（作り手の選択）
 - **費用:** 値を書く所の枝は `XylemUI.DevTools.IsSupported` で囲み、普通の NativeAOT の発行には残さない。道具を入れない開発中の実行に足されるのは、値を書くたびに static を 1 つ読むことだけで、割り当ては無い
 
@@ -411,13 +418,13 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
 - 道具の画面は、もう 1 つの窓に出す。アプリの大きさと配置が変わらず、道具を描く時間がアプリの数字に混ざらない。GPUI は、アプリの窓の右側に出してアプリの幅を狭める（`crates/gpui/src/window.rs` 3678〜3684 行目）。Avalonia は別の窓である
 - F12 で開き（[2 巡目の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7991008783)）、もう一度押すと閉じる。キーは `OpenKey` で変えられる。アプリがそのキーに割り当てた動作より、道具が先に取る。道具の窓を閉じても、アプリは終わらない。アプリの最後の窓が閉じたら、道具の窓も閉じる
   - 開いている間は、アプリのどの窓で押しても、道具の窓で押しても閉じる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088320411)）
-  - キーを押し続けた時の繰り返しでは、開閉しない。離したキーもアプリに渡さない（作り手の選択）
+  - 押したキーも、離したキーも、アプリに渡さない（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8110967943)）。キーを押し続けた時の繰り返しでは、開閉しない。最初の 1 回だけ動く（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8111386768)）
 - **開いた直後（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088321123)）:** アプリでフォーカスのあった部品を選ぶ。無ければ、F12 を押した窓を選ぶ
 - **色（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088320747)）:** OS の設定（明るい、暗い、ハイコントラスト）に合わせる。アプリが自分のテーマを変えても、道具の色は変わらない
-- **位置と大きさ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088320046)）:** 閉じた時に覚え、アプリを起動し直しても同じ所に出す。覚えた所が今の画面の外なら、見える所に出す。利用者ごとのフォルダーに、小さなファイルを 1 つ書く。書くのは、道具の窓を閉じた時（アプリが終わって閉じる時も含む）だけである。読めないファイルは無い物として扱い、書けなくても、道具もアプリも動き続ける（作り手の選択）
-- **文言（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088434770)）:** 英語だけにする。端末の道具の出力と同じ言葉で読めるからである
-- 画面は、XylemUI の部品（Theme.Fluent）で作る。`XylemUI.DevTools` は `XylemUI.Theme.Fluent` を参照する（作り手の選択）。テーマの包みは、アプリが自分のアセンブリに書いた `[assembly: WindowTheme]` だけで選ばれる（§13.2「根で置くもの」）ので、参照を足してもアプリの窓の見た目は変わらない。道具の窓は、アプリの包みを使わず、いつも `FluentRoot.Wrap` で包む
-- **アプリの窓に数えない（作り手の選択）:** 道具の窓は、アプリの窓の一覧に入れない。`XylemApp.Windows` に出ず、`QuitMode` の「最後の窓」にも、アプリやセッションの終わりを聞く相手にも数えず、`XylemApp.OnAction` の受け手も働かない。根の Scope は、アプリの根の子にしない。アプリの根に置いた値が、道具に届かないようにするためである。ホットリロードの作り直しにも入れないので、アプリを作り直しても道具の画面は残る
+- **位置と大きさ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088320046)）:** 閉じた時に覚え、アプリを起動し直しても同じ所に出す。覚えた所が今の画面の外なら、見える所に出す。利用者ごとのフォルダーに、小さなファイルを 1 つ書く。書くのは、道具の窓を閉じた時（アプリが終わって閉じる時も含む）だけである。最大化していたことも覚える（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）。読めないファイルは無い物として扱い、書けなくても、道具もアプリも動き続ける（作り手の選択）
+- **文言（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088434770)）:** 英語だけにする。端末の道具の出力と同じ言葉で読めるからである。窓の題は `XylemUI DevTools` である（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）。開けない時や、部品が消えた時の理由の文も、英語で出す（例: `No editor is running. Copied <file:line>.`。[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8110967943)）
+- 画面は、XylemUI の部品（Theme.Fluent）で作る。`XylemUI.DevTools` は `XylemUI.Theme.Fluent` を参照する。そのため、JIT で動かすアプリの出力フォルダーに、その dll が入る（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8110967943)）。テーマの包みは、アプリが自分のアセンブリに書いた `[assembly: WindowTheme]` だけで選ばれる（§13.2「根で置くもの」）ので、参照を足してもアプリの窓の見た目は変わらない。道具の窓は、アプリの包みを使わず、いつも `FluentRoot.Wrap` で包む
+- **アプリの窓に数えない（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）:** 道具の窓は、アプリの窓の一覧に入れない。`XylemApp.Windows` に出ず、`QuitMode` の「最後の窓」にも、アプリやセッションの終わりを聞く相手にも数えず、`XylemApp.OnAction` の受け手も働かない。根の Scope は、アプリの根の子にしない。アプリの根に置いた値が、道具に届かないようにするためである。ホットリロードの作り直しにも入れないので、アプリを作り直しても道具の画面は残る
 
 **画面にある物**
 
@@ -429,10 +436,13 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
   - 作った行を入れていないビルド（Release や、道具を残した NativeAOT の発行）では、分けられないので、全部を出し、ボタンを使えなくする
 - **窓が 2 つ以上ある時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088222479)）:** 1 つの木に、開いている全部の窓を並べる。持ち主のある窓も並ぶ。フレームのグラフは、選んだ部品の窓の物である
 - **木を新しくする時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088321530)）:** アプリの木が変わったら、自動で新しくする。1 秒に 5 回までである。変わっていなければ何もしない。選んだ部品と、開いた枝は保つ。選んだ部品が消えたら、「選んだ部品の覚え方」で選び直し、見つからない間は、消えたことを出す
-  - 木は、見えている行の分だけ部品を作る（§3.4）。値の欄とグラフも、同じ上限で新しくする（作り手の選択）
-- **検索:** `find_all` と同じ鍵（テスト ID か文字）で探す。隠している中の部品に当たった時は、中の部品も出す形に切り替えて選ぶ（作り手の選択）
+  - 木は、見えている行の分だけ部品を作る（§3.4）。値の欄も、同じ上限で新しくする（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）。グラフも同じである（**提案、オーナーの確認待ち**）
+- **検索:** `find_all` と同じ鍵（テスト ID か文字）で探す。Enter を押した時に探し、もう一度押すと次へ進む（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2033#issuecomment-8090206704)）。打っている間は、木の開き方と選択は変わらない。何番目の結果か（`1 of 3`）を欄の横に出し、無ければ `No part` と出す。最後の次は、最初へ戻る。隠している中の部品に当たった時は、中の部品も出す形に切り替えて選ぶ（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）。フォーカスは欄に残るので、読み上げソフトには、結果と、見つけた部品の行の文字を知らせる（例: `1 of 3, Button "Save" #save`。[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）
+- **見た目（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2033#issuecomment-8090206369)）:** 左が木、右が選んだ部品の値で、幅は半分ずつである。窓は 1000×700 で開く。作った場所は `ファイル:行` のリンクにし、作ったメソッドの名前は、その下の行に薄い字で出す
+  - 木の行は、種類、名前か文字、`#テスト ID` の順である（例: `Button "Save" #save`。[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）。役の無い部品は、配置の種類（`Column`、`Row` など）で呼ぶ（導いた。上の「見た目」で見せた画像がこの形である）
+  - 値の名前と順は、端末の `tree` と同じである（導いた。「どれも命令と同じ数を出す」から）。値が無い所は `?` と出し、左右の区画は 160 より狭くならない（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8110967943)）
 - **作った場所を押した時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088319210)）:** エディターで、その行を開く。環境変数（下の「名前」）があればそのプログラムを使い、無ければ、動いている Visual Studio、VS Code、Rider などを探す。見つからないか、開けなければ、場所（ファイルと行）をクリップボードに写し、そう出す。環境変数にするのは、使うエディターが、アプリではなく開発者ごとに違うからである
-  - 探すのは、押した時だけである。行の渡し方を知らないプログラムには、ファイルだけを渡す（作り手の選択）。シェルは通さず、引数の一覧で渡す。パスの中の文字が、命令として読まれないようにするためである
+  - 探すのは、押した時だけである。動いているエディターが 2 つ以上あれば、Visual Studio、VS Code、VS Code Insiders、VSCodium、Cursor、Rider の順で使う。環境変数のプログラムが動かなければ、ほかは試さず、理由を出して場所を写す。行の渡し方を知らないプログラムには、ファイルだけを渡す。バッチファイル（`.cmd` と `.bat`）は動かさず、理由を出す（ここまで、[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）。シェルは通さず、引数の一覧で渡す。パスの中の文字が、命令として読まれないようにするためである
 - **値を試す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088222841)）:** 値の欄に打つと、`set_style` と同じ仕組みで、アプリの見た目が変わる。取り消しと、`style_changes` の一覧も画面に出す。行 DT5 の後なので、行 DT6 で入れる。DT4 の値の欄は、見るだけである
 - **描き直した理由（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088223192)）:** 画面の「記録」のボタンを押した時に始まり、もう一度押すと終わって、結果が出る。対象は、選んだ部品の窓である。端末や AI の記録が動いている間は、始められないことを出す（1 つのアプリで同時に動く記録は 1 つ、という行 DT3 の決まり）。5 分で止まることも、道具の窓を閉じたら止めて捨てることも、口の記録と同じである
 
@@ -481,7 +491,7 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
 | --- | --- |
 | エディターの設定（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088433835)） | 環境変数 `XYLEMUI_DEVTOOLS_EDITOR`。相手のアプリを選ぶ `XYLEMUI_DEVTOOLS_APP` とつづりがそろい、開発者ごとに決められる |
 | 位置と大きさを覚える単位（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088434153)） | すべてのアプリで 1 つ。新しいアプリでも、いつもの所に開く |
-| そのファイル（作り手の選択） | `%LOCALAPPDATA%\XylemUI\DevTools\window.json`。書いた PC の画面に合わせた値なので、PC の間で写されない LocalAppData に置く |
+| そのファイル（この PC の中だけに置くことは[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)。フォルダーとファイルの名前も[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8110967943)） | `%LOCALAPPDATA%\XylemUI\DevTools\window.json`。書いた PC の画面に合わせた値なので、PC の間で写されない LocalAppData に置く |
 | 公開の設定（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088434455)） | `DevToolsOptions` に足すのは `OpenKey` だけ。「画面で選ぶ」のキーは、アプリから変えられない |
 | 中の部品も出すボタン | `Show library parts` |
 | 画面で選ぶボタン | `Select in app` |
@@ -530,7 +540,7 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
 | DT4a〜DT4d | 道具を入れない開発中の実行と、道具を入れて窓を開かない実行の、1 フレームの時間と割り当て（前と後） | 時間の差は測る誤差の中、割り当て 0 |
 | DT4a〜DT4d | 普通の NativeAOT の発行の大きさを、この PR の前と比べる。Fluent を使うアプリと使わないアプリで、ILC の map に、画面のコードと、画面のためだけに入る Theme.Fluent の型が無いこと | 差は 4 KiB まで。map に 0 件 |
 | DT4a | 10,000 個の部品の木を、道具の窓が 1 回新しくする時間 | 数を書く |
-| DT5 | 道具を入れない開発中の実行の、10,000 個の部品の値を書く時間と、1 フレームの時間と割り当て（前と後） | 時間の差は測る誤差の中、割り当て 0 |
+| DT5 | 道具を残した発行で、道具が動いていない時の、1,000 個のボタンのテーマの切り替え（`theme-follow`。部品の見た目を書き直す）と、1 フレームの時間と割り当て（`card-hover`）（前と後）。普通の発行には、足した枝が無い | 時間の差は測る誤差の中、割り当て 0 |
 | DT5 | 普通の NativeAOT の発行の大きさを、この PR の前と比べる。ILC の map に、試した値のコードが無いこと | 差は 4 KiB まで。map に 0 件 |
 
 #### テスト（文ごと）
@@ -549,7 +559,7 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
 - **画面、選ぶ（DT4b）:** 押した部品が選ばれ、アプリのクリックも、押下と離した知らせも届かない。1 つで終わり、Alt では続く。Esc では選ばずに終わる。Ctrl+Shift+C は、道具の窓が開いている間だけ効き、閉じるとアプリの動作が働く。メニューの項目も選べる。「開いた物を閉じない」を入れると、窓が前でなくなっても、外を押してもメニューが残り、Esc では閉じ、切ると普段に戻る
 - **画面、数字と理由（グラフは DT4c、理由は DT4d）:** グラフの数が `frames` と同じで、選んだ部品の窓の物に変わる。道具の窓への 30 ms かかる入力が、アプリの「外」に出ない。「記録」を押すまでスタックを取らず、押して止めると、`invalidations` と同じ結果が出る。端末の記録の間は始められない。5 分で止まる。道具の窓を閉じると止まる
 - **画面で値を試す（DT6）:** 値の欄に打つと、`set_style` と同じ画素になり、一覧が `style_changes` と同じになる。合わない値では、理由が出て、アプリは変わらない。取り消すと元に戻る
-- **値を試す（DT5）:** 表の名前ごとに、値を変え、同じ値をコードに書いた時と同じ箱と画素になり、取り消すと元に戻る。試した後にアプリが Signal で同じ値を書いても画面は変わらず、取り消すとアプリの新しい値になる。`Padding` を試した後に、アプリが `Margin` だけを書いても、試した `Padding` がアプリの値にならない。範囲の外の値は書かずに断る
+- **値を試す（DT5）:** 表の名前ごとに、値を変え、同じ値をコードに書いた時と、箱も、描画が読むノードの値も同じになり、取り消すと元に戻る。試した後にアプリが Signal で同じ値を書いても画面は変わらず、取り消すとアプリの新しい値になる。`Padding` を試した後に、アプリが `Margin` だけを書いても、試した `Padding` がアプリの値にならない。範囲の外の値は書かずに断る
 - **値を試す、作り直し（DT5）:** 2 つの値を試し、1 つをコードに書いてホットリロードすると、その 1 つだけが外れる。上に行を足しただけでは外れない。`Show` を閉じて開くと、付け直される。`VirtualFor` の行をスクロールで消して戻すと、同じ項目の行だけに付け直される。項目を一覧から消すと外れ、`style_changes` に出る。`all` は、後から作った部品にも効く
 - **値を試す、一覧（DT5）:** ファイルと行、アプリの値、試した値、貼れる形が出る。貼れる形をコンパイルして部品に書くと、同じ値になる。`tree` と `screenshot` の答えに、試した値の数が出る。口を閉じても残る。`state` で見せている間、handler は走らず、支援技術の状態は変わらない
 

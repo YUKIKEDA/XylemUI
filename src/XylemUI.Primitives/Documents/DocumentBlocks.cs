@@ -20,8 +20,6 @@ internal static class DocumentBlocks
 
     private static readonly AccessibilityInfo ParagraphInfo = new() { Role = SemanticsRole.Paragraph };
 
-    private static readonly AccessibilityInfo QuoteInfo = new() { Role = SemanticsRole.Blockquote };
-
     private static readonly AccessibilityInfo CodeInfo = new() { Role = SemanticsRole.Code };
 
     private static readonly AccessibilityInfo ListInfo = new() { Role = SemanticsRole.List };
@@ -46,26 +44,38 @@ internal static class DocumentBlocks
     ];
 
     /// <summary>
+    /// Makes the information of a quote: its role, and its name in the window's language, which a screen reader reads where the
+    /// quote starts (the owner's decision on Issue #1999).
+    /// </summary>
+    /// <returns>The information, which changes with the window's language.</returns>
+    public static IReadOnlySignal<AccessibilityInfo> UseQuoteInfo()
+    {
+        IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
+        return Computed.Create(() => new AccessibilityInfo { Role = SemanticsRole.Blockquote, Name = strings.Get().DocumentQuoteLabel });
+    }
+
+    /// <summary>
     /// Makes a row of the view: the block, made again when the document puts another block in its place with the same identity.
     /// </summary>
     /// <param name="item">The block's signal.</param>
     /// <param name="look">The look.</param>
+    /// <param name="quote">The information of a quote, from <see cref="UseQuoteInfo"/>.</param>
     /// <returns>The row.</returns>
-    public static Element MakeRow(IReadOnlySignal<Block> item, DocumentLook look) =>
+    public static Element MakeRow(IReadOnlySignal<Block> item, DocumentLook look, IReadOnlySignal<AccessibilityInfo> quote) =>
         Column()
-            .For(Computed.Create<IReadOnlyList<Block>>(() => [item.Get()]), static block => block, block => Make(block.Get(), look))
+            .For(Computed.Create<IReadOnlyList<Block>>(() => [item.Get()]), static block => block, block => Make(block.Get(), look, quote))
             .Accessible(NoNode);
 
     // A block as the node of its kind. A paragraph is a box around its text: the role takes no name from its content, so the text
     // is a node of its own under it, as AccessKit's paragraph holds its runs.
-    private static Element Make(Block block, DocumentLook look) =>
+    private static Element Make(Block block, DocumentLook look, IReadOnlySignal<AccessibilityInfo> quote) =>
         block switch
         {
             ParagraphBlock paragraph => Box(TextOf(paragraph.Text, look, default)).Accessible(ParagraphInfo),
             HeadingBlock heading => TextOf(heading.Text, look, look.Heading(heading.Level)).Accessible(HeadingInfo[heading.Level - 1]),
-            ListBlock list => List(list, look),
-            ListItemBlock item => Blocks(item.Blocks, look),
-            QuoteBlock quote => look.Quote(Blocks(quote.Blocks, look)).Accessible(QuoteInfo),
+            ListBlock list => List(list, look, quote),
+            ListItemBlock item => Blocks(item.Blocks, look, quote),
+            QuoteBlock inner => look.Quote(Blocks(inner.Blocks, look, quote)).Accessible(quote),
             CodeBlock code => Code(code, look),
             TableBlock table => Table(table, look),
             TableCellBlock cell => TextOf(cell.Text, look, default),
@@ -73,12 +83,12 @@ internal static class DocumentBlocks
         };
 
     // The blocks of a list's item or of a quote, down a column.
-    private static Element Blocks(IReadOnlyList<Block> blocks, DocumentLook look)
+    private static Element Blocks(IReadOnlyList<Block> blocks, DocumentLook look, IReadOnlySignal<AccessibilityInfo> quote)
     {
         var children = new Element[blocks.Count];
         for (int i = 0; i < children.Length; i++)
         {
-            children[i] = Make(blocks[i], look);
+            children[i] = Make(blocks[i], look, quote);
         }
 
         return Column(children).Gap(look.BlockGap);
@@ -86,7 +96,7 @@ internal static class DocumentBlocks
 
     // A list: each item after its mark, the bullet or the number, which the accessibility tree leaves out, or the box of an item
     // that has one, which it reads as a check box that cannot change.
-    private static Element List(ListBlock list, DocumentLook look)
+    private static Element List(ListBlock list, DocumentLook look, IReadOnlySignal<AccessibilityInfo> quote)
     {
         int count = list.Items.Count;
         var items = new Element[count];
@@ -105,7 +115,7 @@ internal static class DocumentBlocks
                 PositionInSet = i + 1,
                 SizeOfSet = count,
             };
-            items[i] = Elements.Row(mark, Blocks(item.Blocks, look).FlexGrow(1)).Gap(look.BlockGap).Accessible(info);
+            items[i] = Elements.Row(mark, Blocks(item.Blocks, look, quote).FlexGrow(1)).Gap(look.BlockGap).Accessible(info);
         }
 
         return Column(items).Gap(look.BlockGap).Accessible(ListInfo);

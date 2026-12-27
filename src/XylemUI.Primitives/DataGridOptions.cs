@@ -42,6 +42,13 @@ public sealed record DataGridOptions<T, TKey, TColumnKey>
     public ColumnResizeMode ResizeMode { get; init; }
 
     /// <summary>
+    /// Gets the number of columns from the first that stay at the start of the view while the rows scroll across (design §3.4, "先頭の列の
+    /// 固定"; <see cref="VirtualColumns.FrozenCount"/>); 0, the default, freezes none. While they are as wide as the view or wider, the
+    /// whole row scrolls.
+    /// </summary>
+    public int FrozenCount { get; init; }
+
+    /// <summary>
     /// Gets how much a column's width changes at each key, in logical pixels, 10 by default (design §13.1, round 2's question 6): Alt
     /// and the left or the right arrow on a focused header, and the left or the right arrow while the header changes the width. With
     /// Shift, the step is four times as much, as WinUI's resize gripper's is (<c>ResizeGripper.cpp</c> line 20).
@@ -117,6 +124,22 @@ public sealed record DataGridOptions<T, TKey, TColumnKey>
     /// makes.
     /// </summary>
     public Func<DataGridCellLook, Element>? Cell { get; init; }
+
+    /// <summary>
+    /// Gets what makes the frame of a refused value over the editing cell (design §13.1, "受け付けられない値の見せ方"; WCT's
+    /// InvalidVisualElement): it is given whether a refused commit's reason stands, and returns a node that draws the frame while it
+    /// does, which the grid puts last in the cell, over its other children, when the editing begins, and takes out when it ends, so
+    /// that only the editing cell holds one. <see langword="null"/>, the default, for none.
+    /// </summary>
+    public Func<IReadOnlySignal<bool>, Element>? ErrorFrame { get; init; }
+
+    /// <summary>
+    /// Gets what makes the field of the default editor, which a column of strings with no <c>Editor</c> edits in (design §13.1,
+    /// "編集中のセルの見た目"): it is given the copy of the cell's text and the field's options, the selection and the submit that
+    /// commits, and returns the field, which takes the content's place in the cell. <see langword="null"/>, the default, for
+    /// <see cref="Primitive.TextField(Signal{string}, TextFieldOptions?)"/>.
+    /// </summary>
+    public Func<Signal<string>, TextFieldOptions, Element>? TextEditor { get; init; }
 
     /// <summary>
     /// Gets what makes a column's header around the content its column made and the grip at its right edge (design §13.1, "Table",

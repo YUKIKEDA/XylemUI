@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using XylemUI.Text;
 
@@ -32,6 +33,12 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     private readonly List<HeadlessWindow> _made = [];
     private readonly List<HeadlessWindow> _windows = [];
     private readonly List<HeadlessWindow> _activated = [];
+
+    // The developer tools' open windows, whose frames run with the app's.
+    private readonly List<HeadlessWindow> _tools = [];
+
+    // The windows that were shown, from the back to the front: as the OS does, one that is activated or pressed comes to the front.
+    private readonly List<HeadlessWindow> _stacked = [];
 
     // The window StartAsync opened.
     private readonly HeadlessWindow _main = null!;
@@ -104,8 +111,8 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     public Keymap Keymap { get; }
 
     /// <summary>
-    /// Gets the clipboard the app's text fields copy to and paste from: one in memory, empty at the start (design §4.9, "The
-    /// clipboard").
+    /// Gets the clipboard the windows provide at their roots under <see cref="XylemUI.Clipboard.Current"/>, which the text fields use
+    /// too: one in memory, empty at the start (design §4.9, "The clipboard"; §6.0, "アプリから使うクリップボード").
     /// </summary>
     public HeadlessClipboard Clipboard { get; } = new();
 
@@ -273,16 +280,45 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             first ? "HeadlessApp.StartAsync"
             : owned is null ? "HeadlessApp.OpenWindow"
             : "Elements.Window";
-        var window = new HeadlessWindow(this, options, active: first, owned);
+        var window = new HeadlessWindow(this, options, active: first, owned: owned);
         _made.Add(window);
         if (first)
         {
+            _stacked.Add(window);
             _activated.Add(window);
         }
 
         try
         {
             window.Mount(root, scopeName, options);
+        }
+        catch
+        {
+            _made.Remove(window);
+            _stacked.Remove(window);
+            _activated.Remove(window);
+            window.Core.Dispose();
+            window.FreeRenderer();
+            throw;
+        }
+
+        if (!window.Core.IsClosed)
+        {
+            _windows.Add(window);
+        }
+
+        return window.Core;
+    }
+
+    /// <inheritdoc/>
+    WindowCore IAppHost.OpenToolWindow(ToolWindow tool)
+    {
+        tool.Options.Verify(nameof(tool));
+        var window = new HeadlessWindow(this, tool.Options, active: false, tool: tool);
+        _made.Add(window);
+        try
+        {
+            window.Mount(tool.Root, "HeadlessApp.OpenToolWindow", tool.Options);
         }
         catch
         {
@@ -295,7 +331,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
 
         if (!window.Core.IsClosed)
         {
-            _windows.Add(window);
+            _tools.Add(window);
         }
 
         return window.Core;
@@ -341,7 +377,55 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// Takes a window that closes out of the open ones.
     /// </summary>
     /// <param name="window">The window.</param>
-    internal void RemoveWindow(HeadlessWindow window) => _windows.Remove(window);
+    internal void RemoveWindow(HeadlessWindow window)
+    {
+        _ = _windows.Remove(window);
+        _ = _tools.Remove(window);
+    }
+
+    /// <summary>
+    /// Gets the developer tools' windows that are open, which are none of the app's (design §12.6, "画面").
+    /// </summary>
+    internal IReadOnlyList<HeadlessWindow> ToolWindows => _tools;
+
+    /// <summary>
+    /// Puts a window in front of the others.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    internal void Raise(HeadlessWindow window)
+    {
+        _stacked.Remove(window);
+        _stacked.Add(window);
+    }
+
+    /// <inheritdoc/>
+    WindowCore? IAppHost.WindowAt(Vector2 screenPoint)
+    {
+        HeadlessWindow? front = FrontAt(screenPoint, owner: null);
+
+        // A window that another one owns stays in front of it, however they were activated.
+        while (front is not null && FrontAt(screenPoint, front) is { } owned)
+        {
+            front = owned;
+        }
+
+        return front?.Core;
+    }
+
+    // The window in front at a point, among all of them or those one window owns. With no delegate: a drag asks at each move.
+    private HeadlessWindow? FrontAt(Vector2 screenPoint, HeadlessWindow? owner)
+    {
+        for (int i = _stacked.Count - 1; i >= 0; i--)
+        {
+            HeadlessWindow window = _stacked[i];
+            if ((owner is null || window.Owner == owner) && window.Covers(screenPoint))
+            {
+                return window;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Activates a window as the OS does: the one that was active becomes inactive first. A window that goes away while it is active
@@ -354,6 +438,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
         HeadlessWindow? before = _activated.Find(other => other.IsActive && other != window);
         if (active)
         {
+            Raise(window);
             _activated.Remove(window);
             _activated.Add(window);
             before?.TellActive(false);
@@ -391,6 +476,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     internal void WindowGone(HeadlessWindow window)
     {
         _activated.Remove(window);
+        _stacked.Remove(window);
         if (window.IsActive && !_disposed && _activated.Count > 0)
         {
             SetActiveWindow(_activated[^1], active: true);
@@ -404,6 +490,11 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
 
     /// <inheritdoc cref="HeadlessWindow.Tree"/>
     internal UiTree Tree => _main.Tree;
+
+    /// <summary>
+    /// Gets the main window's glyph atlas, whose counts the tests of text under a moving scale read (row R13).
+    /// </summary>
+    internal GlyphAtlas Atlas => _main.Atlas;
 
     /// <summary>
     /// Gets the app's font provider, which a test of a change of the OS's fonts raises the change on: the test provider, unless
@@ -942,7 +1033,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             }
         }
 
-        return false;
+        return _tools.Exists(static window => window.FramePending);
     }
 
     // One frame of each window that asked for one, in the order the windows opened. A frame may open and close windows.
@@ -951,6 +1042,11 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
         for (int i = 0; i < _windows.Count; i++)
         {
             _windows[i].RunPendingFrame();
+        }
+
+        for (int i = 0; i < _tools.Count; i++)
+        {
+            _tools[i].RunPendingFrame();
         }
     }
 

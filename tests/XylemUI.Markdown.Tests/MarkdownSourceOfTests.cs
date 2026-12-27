@@ -8,6 +8,35 @@ namespace XylemUI.Markdown.Tests;
 public sealed class MarkdownSourceOfTests
 {
     /// <summary>
+    /// An image with a size is written as an img tag, so that a copy keeps its size; read again, it gives the same image.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The paragraph "x " and an img tag with the source "a b.png", the text "say \"hi\" &amp;", the width 120 and the height 80.5.
+    ///
+    /// Steps:
+    /// - Take the whole paragraph, and read what it gives as a new document.
+    ///
+    /// Expected:
+    /// - "x &lt;img src=\"a b.png\" alt=\"say &amp;quot;hi&amp;quot; &amp;amp;\" width=\"120\" height=\"80.5\"&gt;", which reads as the
+    ///   same image.
+    /// </remarks>
+    [UiFact]
+    public void ImageWithASize_IsWrittenAsATag()
+    {
+        (MarkdownDocument markdown, BlockId p) = One("x <img src=\"a b.png\" alt=\"say &quot;hi&quot; &amp;\" width=\"120\" height=\"80.5\">");
+
+        string source = markdown.SourceOf(new(p, 0), new(p, 3));
+
+        Assert.Equal("x <img src=\"a b.png\" alt=\"say &quot;hi&quot; &amp;\" width=\"120\" height=\"80.5\">", source);
+        (MarkdownDocument again, _) = One(source);
+        Assert.Equal(
+            new InlineImage("a b.png", "say \"hi\" &", 120, 80.5f),
+            Assert.IsType<ParagraphBlock>(Assert.Single(again.Document.Blocks)).Text.Runs.Single(run => run.Image is not null).Image
+        );
+    }
+
+    /// <summary>
     /// A part of a strong run is written with its marks on both sides; the white space at its edge goes outside them.
     /// </summary>
     /// <remarks>
@@ -101,6 +130,68 @@ public sealed class MarkdownSourceOfTests
         string written = markdown.SourceOf(new(first.Id, 1), new(second.Id, second.Text.Text.Length));
 
         Assert.Equal("|  |  |\n| --- | --: |\n| 2 | b\\|c |", written);
+    }
+
+    /// <summary>
+    /// An image keeps the marks of its run, a link around it among them; a '!' just before a link is escaped, so that the link does
+    /// not read as an image.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The paragraph "[![a](b.png)](https://x.test/) **![c](d.png)** wow\![e](https://y.test/)".
+    ///
+    /// Steps:
+    /// - Take the whole paragraph, and read what it gives as a new document.
+    ///
+    /// Expected:
+    /// - The same Markdown, which reads as the same runs: the first image links, the second is strong, and the last is a link
+    ///   after the text "wow!".
+    /// </remarks>
+    [UiFact]
+    public void ImageInALinkOrAMark_AndABangBeforeALink_AreWritten()
+    {
+        const string Source = @"[![a](b.png)](https://x.test/) **![c](d.png)** wow\![e](https://y.test/)";
+        (MarkdownDocument markdown, BlockId p) = One(Source);
+        InlineText text = Assert.IsType<ParagraphBlock>(markdown.Document.Blocks[0]).Text;
+
+        string written = markdown.SourceOf(new(p, 0), new(p, text.Text.Length));
+
+        Assert.Equal(Source, written);
+        (MarkdownDocument again, _) = One(written);
+        InlineText read = Assert.IsType<ParagraphBlock>(again.Document.Blocks[0]).Text;
+        Assert.Equal(text.Text, read.Text);
+        Assert.Equal(text.Runs, read.Runs);
+        Assert.Contains(read.Runs, run => run.Image is { Source: "b.png" } && run.Link == "https://x.test/");
+        Assert.Contains(read.Runs, run => run.Image is { Source: "d.png" } && (run.Marks & InlineMarks.Strong) != 0);
+        Assert.EndsWith("wow!e", read.Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A pipe in code in a table's cell is escaped, so that the cell does not end there.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table "| h |" with the cell "`a\|b`".
+    ///
+    /// Steps:
+    /// - Take the cell's text, and read what it gives as a new document.
+    ///
+    /// Expected:
+    /// - "|  |\n| --- |\n| `a\|b` |" (the header is not in the range), which reads as one cell with the code "a|b".
+    /// </remarks>
+    [UiFact]
+    public void PipeInCodeInACell_IsEscaped()
+    {
+        var markdown = new MarkdownDocument("| h |\n|---|\n| `a\\|b` |");
+        TableCellBlock cell = Assert.IsType<TableBlock>(markdown.Document.Blocks[0]).Rows[1].Cells[0];
+        Assert.Equal("a|b", cell.Text.Text);
+
+        string written = markdown.SourceOf(new(cell.Id, 0), new(cell.Id, cell.Text.Text.Length));
+
+        Assert.Equal("|  |\n| --- |\n| `a\\|b` |", written);
+        TableCellBlock again = Assert.IsType<TableBlock>(new MarkdownDocument(written).Document.Blocks[0]).Rows[1].Cells[0];
+        Assert.Equal("a|b", again.Text.Text);
+        Assert.Equal([new InlineRun(0, 3, InlineMarks.Code, null)], again.Text.Runs);
     }
 
     /// <summary>

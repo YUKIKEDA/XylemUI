@@ -54,7 +54,7 @@ internal static class TextFormat
     public static string Of(string command, JsonElement result, string folder) =>
         command switch
         {
-            "tree" => Tree(result.GetProperty("nodes"), folder),
+            "tree" => Tree(result.GetProperty("nodes"), folder) + StylesFormat.Count(result),
             "find" => Node(result.GetProperty("node"), folder),
             "find_all" or "find_by_role" => List(result.GetProperty("nodes"), folder),
             "click" => Click(result) + Rest(result),
@@ -64,9 +64,14 @@ internal static class TextFormat
                 + result.GetProperty("width").GetRawText()
                 + " x "
                 + result.GetProperty("height").GetRawText()
-                + ")",
+                + ")"
+                + StylesFormat.Count(result),
             "frames" => FramesFormat.Of(result),
             "invalidations" => InvalidationsFormat.Of(result, folder),
+            "styles" => StylesFormat.Styles(result),
+            "set_style" => StylesFormat.Set(result) + Rest(result),
+            "unset_style" => StylesFormat.Unset(result) + Rest(result),
+            "style_changes" => StylesFormat.Changes(result, folder),
             _ => result.GetRawText(),
         };
 

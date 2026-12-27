@@ -135,6 +135,41 @@ public sealed class TextRangeLayoutTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
+    /// The characters that give directions and show nothing take no letter spacing (design §4.8).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text of 14 px and a letter spacing of 2: "n", U+2068, "n", U+2069.
+    ///
+    /// Steps:
+    /// - Mount and lay out.
+    ///
+    /// Expected:
+    /// - Each "n" is 2 wider than its glyph, and the two characters are 0 wide.
+    /// </remarks>
+    [Fact]
+    public void Range_OfLetterSpacing_LeavesTheMarksOfDirectionAlone() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            Element text = default;
+            scene.Mount(() =>
+                text = Elements.Text(
+                    (ref w) =>
+                    {
+                        using (w.Style(new SpanStyle(LetterSpacing: 2)))
+                        {
+                            w.Write("n\u2068n\u2069".AsSpan());
+                        }
+                    }
+                )
+            );
+
+            float[] advances = [.. Committed(scene.Leaf(text)).Glyphs.ToArray().Select(g => g.Advance)];
+            Assert.Equal([(14 * N) + 2, 0, (14 * N) + 2, 0], advances, new Near());
+        });
+
+    /// <summary>
     /// With a line height of the style, a line is the factor times the largest size on it: a line with a larger range is higher,
     /// and a line without one is the leaf's size times the factor.
     /// </summary>

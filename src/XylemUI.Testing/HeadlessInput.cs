@@ -142,6 +142,11 @@ public sealed class HeadlessPointer
         var input = new PointerInput(kind, _x, _y, button, _buttons, modifiers, clickCount, _window.Time.Elapsed, PointerType.Mouse, delta);
         if (_window.TakesInput)
         {
+            if (kind == PointerInputKind.Down)
+            {
+                _window.Raise();
+            }
+
             _window.Input.Handle(input);
         }
 

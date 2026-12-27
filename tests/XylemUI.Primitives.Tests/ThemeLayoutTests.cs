@@ -42,6 +42,46 @@ public sealed class ThemeLayoutTests
     }
 
     /// <summary>
+    /// <see cref="ThemeLayout.ShrinkingColumn"/> makes a column of any element, whose height may go to 0, and keeps the gap it had
+    /// (Issue #2109).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A tree, without a window or an app (so that no font is loaded), holding a column and a row of gap 8, a column of no gap, and
+    ///   a node of the default layout.
+    ///
+    /// Steps:
+    /// - Give each to ThemeLayout.ShrinkingColumn; read its layout.
+    ///
+    /// Expected:
+    /// - Each is a flex column of a least height of 0. The first two have the gap 8, and the others none.
+    /// </remarks>
+    [UiFact]
+    public void ShrinkingColumn_KeepsTheGap()
+    {
+        var tree = new UiTree();
+        var gap = LengthPercentage.Px(8);
+        FlexProps plain = LayoutAlgorithm.Flex.Column.Props;
+        FlexProps gapped = plain with { RowGap = gap, ColumnGap = gap };
+        (LayoutAlgorithm Given, FlexProps Expected)[] cases =
+        [
+            (LayoutAlgorithm.Flex.Column.WithGap(gap), gapped),
+            (LayoutAlgorithm.Flex.Row.WithGap(gap), gapped),
+            (LayoutAlgorithm.Flex.Column, plain),
+            (new LayoutStyle().Algorithm, plain),
+        ];
+        foreach ((LayoutAlgorithm given, FlexProps expected) in cases)
+        {
+            var element = new Element(tree, tree.CreateNode(new LayoutStyle { Algorithm = given }));
+            _ = ThemeLayout.ShrinkingColumn(element);
+            LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+
+            Assert.Equal(expected, Assert.IsType<LayoutAlgorithm.Flex>(style.Algorithm).Props);
+            Assert.Equal(Length.Px(0), style.MinHeight);
+        }
+    }
+
+    /// <summary>
     /// <see cref="ThemeLayout.Siblings"/> says whether a sibling comes before and after an element, and a row whose siblings change
     /// is drawn again in the next frame with the new answer, as the Fluent timeline's rail needs (row B6, PR #1539).
     /// </summary>

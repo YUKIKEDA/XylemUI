@@ -150,7 +150,7 @@ public static partial class Primitive
         {
             var start = new ItemAlignment(AlignItemsKeyword.Start);
             var end = new ItemAlignment(AlignItemsKeyword.End);
-            LayoutStyle style = tree.Nodes.GetRef(cell).Layout.Style;
+            LayoutStyle style = tree.WrittenStyleOf(cell);
             style = _vertical
                 ? style with
                 {
@@ -171,9 +171,9 @@ public static partial class Primitive
             AnnotatedScrollBarOptions options = _annotated!;
             LengthPercentageAuto zero = LengthPercentageAuto.Px(0);
             LengthPercentageAuto auto = LengthPercentageAuto.Auto;
-            LayoutStyle style = _tree.Nodes.GetRef(_marks).Layout.Style;
+            LayoutStyle style = _tree.WrittenStyleOf(_marks);
             _tree.SetStyle(_marks, style with { Position = Position.Absolute, Inset = new(zero, zero, zero, zero) });
-            style = _tree.Nodes.GetRef(_anchor).Layout.Style;
+            style = _tree.WrittenStyleOf(_anchor);
             style = _vertical
                 ? style with
                 {
@@ -200,7 +200,7 @@ public static partial class Primitive
             {
                 if (!cell.IsNone)
                 {
-                    style = _tree.Nodes.GetRef(cell).Layout.Style;
+                    style = _tree.WrittenStyleOf(cell);
                     _tree.SetStyle(cell, _vertical ? style with { Width = thickness } : style with { Height = thickness });
                 }
             }
@@ -208,7 +208,7 @@ public static partial class Primitive
             // The labels' column needs no mark for assistive technology: a scroll bar's node has no children (ScrollBar's role).
             if (_vertical)
             {
-                style = _tree.Nodes.GetRef(_labels).Layout.Style;
+                style = _tree.WrittenStyleOf(_labels);
                 _tree.SetStyle(_labels, style with { MinWidth = Length.Px(LabelsMinWidth) });
             }
 
@@ -266,7 +266,7 @@ public static partial class Primitive
             {
                 if (!cell.IsNone)
                 {
-                    LayoutStyle style = _tree.Nodes.GetRef(cell).Layout.Style;
+                    LayoutStyle style = _tree.WrittenStyleOf(cell);
                     if (style.AlignSelf != side)
                     {
                         _tree.SetStyle(cell, style with { AlignSelf = side });
@@ -279,7 +279,7 @@ public static partial class Primitive
                 return;
             }
 
-            LayoutStyle middle = _tree.Nodes.GetRef(_middle).Layout.Style;
+            LayoutStyle middle = _tree.WrittenStyleOf(_middle);
             LayoutAlgorithm row = rtl ? LayoutAlgorithm.Flex.Row.WithReversedDirection()! : LayoutAlgorithm.Flex.Row;
             if (middle.Algorithm != row)
             {

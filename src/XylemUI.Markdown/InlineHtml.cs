@@ -86,7 +86,9 @@ internal sealed class InlineHtml
                 inline.Append('\n');
                 return true;
             case "img":
-                inline.AppendImage(new InlineImage(tag.Attribute("src") ?? string.Empty, tag.Attribute("alt") ?? string.Empty));
+                inline.AppendImage(
+                    new InlineImage(tag.Attribute("src") ?? string.Empty, tag.Attribute("alt") ?? string.Empty, tag.Size("width"), tag.Size("height"))
+                );
                 return true;
             case "a":
                 Open(tag, inline);
