@@ -390,9 +390,14 @@ internal sealed partial class WindowFrames
     {
         if (ink.Shadow is { } shadow)
         {
-            // The parts of the line on each side of the selection.
-            DrawDecorationShadow(style, size, origin, from, MathF.Min(to, ink.CutFrom), center, thickness, shadow);
-            DrawDecorationShadow(style, size, origin, MathF.Max(from, ink.CutTo), to, center, thickness, shadow);
+            // The parts of the line between those selected.
+            foreach ((float left, float right) in _selectedParts)
+            {
+                DrawDecorationShadow(style, size, origin, from, MathF.Min(to, left), center, thickness, shadow);
+                from = MathF.Max(from, right);
+            }
+
+            DrawDecorationShadow(style, size, origin, from, to, center, thickness, shadow);
             return;
         }
 
