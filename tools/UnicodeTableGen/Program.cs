@@ -4,7 +4,8 @@
 //   dotnet run --project tools/UnicodeTableGen -c Release
 //
 // Writes src/XylemUI.Text/Unicode/UnicodeData.g.cs and Brackets.g.cs, copies the conformance tests (GraphemeBreakTest.txt, LineBreakTest.txt,
-// WordBreakTest.txt) to tests/XylemUI.Text.Tests/Unicode/, and writes src/XylemUI.Primitives/LatinLetters.g.cs, which the command
+// WordBreakTest.txt) to tests/XylemUI.Text.Tests/Unicode/, packs those of the bidirectional algorithm there (BidiTest.txt.gz,
+// BidiCharacterTest.txt.gz), and writes src/XylemUI.Text/Bidi/BidiData.g.cs and src/XylemUI.Primitives/LatinLetters.g.cs, which the command
 // palette's search reads (design §13.1, "The fuzzy search", "The marks"). Run `dotnet csharpier format src/XylemUI.Text/Unicode
 // src/XylemUI.Primitives/LatinLetters.g.cs` after it. The output is committed; the gate does not run this tool.
 using System.Diagnostics;
@@ -239,6 +240,20 @@ foreach (string name in new[] { "GraphemeBreakTest.txt", "LineBreakTest.txt", "W
     File.WriteAllText(Path.Combine(tests, name), Read(zip, "auxiliary/" + name));
     Console.WriteLine($"copied {name}");
 }
+
+// 14.8 MB of text, of which every clone would have a copy in its work tree: packed they are 1.7 MB.
+foreach (string name in new[] { "BidiTest.txt", "BidiCharacterTest.txt" })
+{
+    using FileStream file = File.Create(Path.Combine(tests, name + ".gz"));
+    using var packed = new GZipStream(file, CompressionLevel.SmallestSize);
+    packed.Write(Encoding.UTF8.GetBytes(Read(zip, name)));
+    Console.WriteLine($"packed {name}");
+}
+
+string bidi = Path.Combine(root, "src", "XylemUI.Text", "Bidi", "BidiData.g.cs");
+Directory.CreateDirectory(Path.GetDirectoryName(bidi)!);
+File.WriteAllText(bidi, EmitBidi(version, Read(zip, "extracted/DerivedBidiClass.txt"), Read(zip, "BidiBrackets.txt")));
+Console.WriteLine($"wrote {bidi}");
 
 string latin = Path.Combine(root, "src", "XylemUI.Primitives", "LatinLetters.g.cs");
 File.WriteAllText(latin, EmitLatinLetters(version, Read(zip, "UnicodeData.txt")));
@@ -556,6 +571,119 @@ static string EmitBrackets(string version, string brackets)
     text.AppendJoin(", ", pairs.SelectMany(p => new[] { p.Key & 0xFF, p.Key >> 8, p.Value & 0xFF, p.Value >> 8 }));
     text.AppendLine("];");
     text.AppendLine("}");
+    return text.ToString();
+}
+
+// The bidirectional class of each code point (5 bits) and its kind of paired bracket (2 bits), a byte in a two-stage table of its
+// own: with the other properties the palette of UnicodeData would pass 256 values. The order of the classes is the one the
+// algorithm compares: the strong types and numbers before NSM, and rule L1's formatting characters from LRI on.
+static string EmitBidi(string version, string classes, string brackets)
+{
+    (string Short, string Long)[] names =
+    [
+        ("L", "Left_To_Right"),
+        ("R", "Right_To_Left"),
+        ("EN", "European_Number"),
+        ("AN", "Arabic_Number"),
+        ("AL", "Arabic_Letter"),
+        ("NSM", "Nonspacing_Mark"),
+        ("ES", "European_Separator"),
+        ("ET", "European_Terminator"),
+        ("CS", "Common_Separator"),
+        ("B", "Paragraph_Separator"),
+        ("S", "Segment_Separator"),
+        ("WS", "White_Space"),
+        ("ON", "Other_Neutral"),
+        ("LRI", "Left_To_Right_Isolate"),
+        ("RLI", "Right_To_Left_Isolate"),
+        ("FSI", "First_Strong_Isolate"),
+        ("PDI", "Pop_Directional_Isolate"),
+        ("LRE", "Left_To_Right_Embedding"),
+        ("RLE", "Right_To_Left_Embedding"),
+        ("LRO", "Left_To_Right_Override"),
+        ("RLO", "Right_To_Left_Override"),
+        ("PDF", "Pop_Directional_Format"),
+        ("BN", "Boundary_Neutral"),
+    ];
+    string[] shortNames = [.. names.Select(n => n.Short)];
+    var values = new byte[CodePoints];
+    Fill(
+        classes,
+        null,
+        value =>
+            Array.FindIndex(names, n => n.Short == value || n.Long == value) is int i and >= 0
+                ? (byte)i
+                : throw new InvalidOperationException($"The bidirectional class {value} is not one the tool knows."),
+        values
+    );
+
+    foreach (string raw in brackets.Split('\n'))
+    {
+        string[] fields = raw.Split('#')[0].Split(';', StringSplitOptions.TrimEntries);
+        if (fields.Length < 3)
+        {
+            continue;
+        }
+
+        (int bracket, _) = Range(fields[0]);
+        (int other, _) = Range(fields[1]);
+        if (bracket > 0xFFFF || other > 0xFFFF || names[values[bracket]].Short != "ON")
+        {
+            throw new InvalidOperationException($"BidiParagraph reads brackets as one code unit of class ON; U+{bracket:X4} is not one.");
+        }
+
+        if (fields[2] == "o")
+        {
+            values[bracket] |= 0x20;
+        }
+        else
+        {
+            values[bracket] |= 0x40;
+        }
+    }
+
+    for (int c = 0x10000; c < CodePoints; c++)
+    {
+        if (names[values[c]].Short is "ES" or "CS" or "B" or "S")
+        {
+            throw new InvalidOperationException($"BidiParagraph reads a separator as one code unit; U+{c:X4} takes two.");
+        }
+    }
+
+    (int Shift, ushort[] Stage1, byte[] Stage2) best = (0, [], []);
+    int bytes = int.MaxValue;
+    for (int shift = 4; shift <= 10; shift++)
+    {
+        (ushort[] stage1, byte[] stage2) = TwoStage(values, shift);
+        if (stage1.Max() < 256 && stage1.Length + stage2.Length < bytes)
+        {
+            best = (shift, stage1, stage2);
+            bytes = stage1.Length + stage2.Length;
+        }
+    }
+
+    Console.WriteLine($"bidi: shift {best.Shift}, {bytes:N0} bytes");
+    var text = new StringBuilder();
+    text.AppendLine("// <auto-generated>");
+    text.AppendLine(
+        CultureInfo.InvariantCulture,
+        $"// Generated by tools/UnicodeTableGen from the Unicode Character Database {version} (vendor/versions.lock)."
+    );
+    text.AppendLine("// Do not edit: run the tool again.");
+    text.AppendLine("// </auto-generated>");
+    text.AppendLine("namespace XylemUI.Text.Bidi;");
+    text.AppendLine();
+    text.AppendLine("internal static partial class BidiData");
+    text.AppendLine("{");
+    text.AppendLine(CultureInfo.InvariantCulture, $"    private const int Shift = {best.Shift};");
+    text.Append("    private static ReadOnlySpan<byte> Stage1 => [");
+    text.AppendJoin(", ", best.Stage1);
+    text.AppendLine("];");
+    text.Append("    private static ReadOnlySpan<byte> Stage2 => [");
+    text.AppendJoin(", ", best.Stage2);
+    text.AppendLine("];");
+    text.AppendLine("}");
+    AppendEnum(text, "BidiClass", shortNames);
     return text.ToString();
 }
 
