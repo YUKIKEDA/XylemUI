@@ -360,7 +360,7 @@ public static partial class Primitive
             Element area = Row(more, bars).FlexGrow(1);
             AddLayers(area, allDay: true);
             _allDayArea = area.Node;
-            if (Opens)
+            if (OpensNew)
             {
                 _ = area.On(PointerEventKind.Click, EventPhase.Bubble, PressDay);
             }
@@ -445,19 +445,23 @@ public static partial class Primitive
             Element item = Content(segment, list, allDay: segment.Get().End == 0, out _).Height(_dress.AllDayHeight);
             void OpenIt()
             {
-                open.Set(false);
-                Request(segment.Get().Appointment);
+                Appointment<TKey> appointment = segment.Get().Appointment;
+                if (CanOpen(appointment))
+                {
+                    open.Set(false);
+                    Request(appointment);
+                }
             }
 
             _ = item.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
             {
                 _selected.Set(segment.Get().Appointment);
-                if (e.ClickCount == 2 && Opens)
+                if (e.ClickCount == 2)
                 {
                     OpenIt();
                 }
             });
-            if (Opens)
+            if (OpensExisting)
             {
                 _ = item.On(KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent e) =>
                 {
@@ -470,7 +474,7 @@ public static partial class Primitive
                 });
             }
 
-            return WithButtonKeys(item, acceptsEnter: !Opens);
+            return WithButtonKeys(item, acceptsEnter: !OpensExisting);
         }
 
         // What an element of a list stands for: an appointment that turns from a band into a line has another look, and a later part
@@ -508,7 +512,7 @@ public static partial class Primitive
             _slot = slot.Node;
             Tell(slot, SchedulePart.Slot);
             _ = Effect.Create(ShowSlot);
-            if (Opens)
+            if (OpensNew)
             {
                 // The slot has the focus during a trace, whose times show where it is.
                 _ = Effect.Create(() => _tree.SetOpacity(slot.Node, _traced.Get() is null ? 1 : 0));
@@ -532,7 +536,7 @@ public static partial class Primitive
         // The layers of what a drag shows, over the appointments: only those of the drags the app takes.
         private void AddLayers(Element parent, bool allDay)
         {
-            if (Opens)
+            if (OpensNew)
             {
                 _tree.AppendChild(parent.Node, RangeLayer(allDay).Node);
             }
@@ -550,12 +554,14 @@ public static partial class Primitive
             return segments;
         }
 
-        // Whether the user holds a box: it has the focus, a press, the mouse, or a drag. Such a box goes with its appointment.
+        // Whether the user holds a box: it has the focus, a press, the mouse, a drag, or the standard editor. Such a box goes with its
+        // appointment.
         private bool IsHeld(NodeHandle node) =>
             node == _tree.Focus.Focused
             || node == _edged
             || (_tree.Nodes.GetRef(node).Pseudo & PseudoState.Pressed) != 0
-            || (_before is { } dragged && Keys.Equals(_boxes[node].Appointment.Key, dragged.Key));
+            || (_before is { } dragged && Keys.Equals(_boxes[node].Appointment.Key, dragged.Key))
+            || (_edited is { } edited && Keys.Equals(_boxes[node].Appointment.Key, edited.Key));
 
         // The boxes of the segments made of a list, filling the parent.
         private Element Boxes(
@@ -1054,7 +1060,7 @@ public static partial class Primitive
             }
             else if (step is ScheduleStep.StretchUp or ScheduleStep.StretchDown or ScheduleStep.StretchPrevious or ScheduleStep.StretchNext)
             {
-                if (Opens && e.TargetNode == _slot && !_view.Peek().IsMonth)
+                if (OpensNew && e.TargetNode == _slot && !_view.Peek().IsMonth)
                 {
                     Stretch(step);
                 }

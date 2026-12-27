@@ -148,6 +148,58 @@ public sealed unsafe class TextEditingPlatformTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A picture an app copies is on the clipboard as a PNG and as a bitmap, from which Windows makes the older one, with the text and
+    /// the HTML beside it (row PL4, design §6.0, "アプリから使うクリップボード").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The clipboard of the app tier; the text the clipboard holds is kept and put back after the test.
+    ///
+    /// Steps:
+    /// - Set a picture of 2 × 1 with text and HTML; read all three, and ask for each format. Set bytes that are no image; read the
+    ///   text.
+    ///
+    /// Expected:
+    /// - The image read has the picture's bytes, and the text and the HTML are there. <c>PNG</c>, <c>CF_DIBV5</c>, and <c>CF_DIB</c>
+    ///   are available. The second set returns false and leaves the text.
+    /// </remarks>
+    [Fact]
+    public void Clipboard_SetImage_GivesThePictureTheTextAndTheHtml() =>
+        ui.Invoke(() =>
+        {
+            var picture = ClipboardImage.FromPixels([new Color(1, 2, 3), new Color(200, 100, 50, 128)], 2, 1);
+            var clipboard = new Win32Clipboard();
+            string? before = Before(clipboard);
+            try
+            {
+                Assert.True(Eventually(() => clipboard.SetImage(picture, "alt", "<i>alt</i>")));
+
+                ClipboardImage? image = null;
+                Assert.True(Eventually(() => (image = clipboard.GetImage()) is not null));
+                Assert.Equal("image/png", image!.MediaType);
+                Assert.Equal(picture.Data.ToArray(), image.Data[..picture.Data.Length].ToArray());
+                Assert.Equal("alt", Read(clipboard));
+                string? html = null;
+                Assert.True(Eventually(() => (html = clipboard.GetHtml()) is not null));
+                Assert.Contains("<i>alt</i>", html, StringComparison.Ordinal);
+                foreach (uint format in (uint[])[(uint)PngFormat(), (uint)CF.CF_DIBV5, (uint)CF.CF_DIB])
+                {
+                    Assert.True(IsClipboardFormatAvailable(format) != BOOL.FALSE);
+                }
+
+                Assert.False(clipboard.SetImage(new ClipboardImage(new byte[] { 1, 2 }, "image/png")));
+                Assert.Equal("alt", Read(clipboard));
+            }
+            finally
+            {
+                if (before is not null)
+                {
+                    _ = Eventually(() => clipboard.SetText(before));
+                }
+            }
+        });
+
+    /// <summary>
     /// The clipboard holds text after text is put on it, and none after it is emptied (row P02d, design §4.9, "The clipboard").
     /// </summary>
     /// <remarks>

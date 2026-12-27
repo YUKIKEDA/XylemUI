@@ -124,7 +124,7 @@ public static partial class Fluent
             // 108), and its text. The help below it.
             if (parts.Message is { } text)
             {
-                _icon = Elements.Box().Width(12).Draw(_one).Accessible(new AccessibilityInfo { Excluded = true });
+                _icon = Elements.Box().Width(12).FlexShrink(0).Draw(_one).Accessible(new AccessibilityInfo { Excluded = true });
                 _message = Elements.Row(_icon, text).AlignItems(AlignItems.Start);
             }
 

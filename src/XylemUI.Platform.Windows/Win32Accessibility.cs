@@ -381,6 +381,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
             SemanticsRole.Code => AccessKit.RoleCode,
             SemanticsRole.Figure => AccessKit.RoleFigure,
             SemanticsRole.Pane => AccessKit.RolePane,
+            SemanticsRole.Blockquote => AccessKit.RoleBlockquote,
             _ => AccessKit.RoleUnknown,
         };
 
@@ -800,8 +801,9 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
             AccessKit.NodeSetWordStarts(made, (nuint)words.Length, word);
         }
 
-        // A password field's runs give no characters' places: their widths would tell the characters a shown text has.
-        if (!built.Masked)
+        // A password field's runs give no characters' places: their widths would tell the characters a shown text has. A line that has
+        // not been on the screen has none.
+        if (!built.Masked && run.Placed)
         {
             fixed (float* position = &MemoryMarshal.GetReference(positions))
             {
@@ -1072,6 +1074,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
                 accessibility.Decrement(node);
                 break;
             case AccessKit.ActionScrollIntoView:
+                accessibility.ScrollToRun(node);
                 _tree.Focus.BringIntoView(handle);
                 break;
             case AccessKit.ActionScrollUp:
