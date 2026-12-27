@@ -2125,6 +2125,8 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
         public void SetEnabled(bool enabled) { }
 
+        public bool HearsAnnouncements => true;
+
         public void Announce(string message, AnnouncePriority priority) => Requests.Add($"announce {message} {priority}");
 
         public void RequestClose() => Requests.Add("close");
@@ -2189,6 +2191,8 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         public bool SetText(string text) => false;
 
         public bool SetText(string text, string? html) => false;
+
+        public bool SetImage(ClipboardImage image, string? text = null, string? html = null) => false;
     }
 
     private sealed class NoPlatform : IPointerPlatform

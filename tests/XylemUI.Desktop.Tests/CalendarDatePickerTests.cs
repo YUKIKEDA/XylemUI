@@ -976,7 +976,7 @@ public sealed class CalendarDatePickerTests
     ///   two fields, and the message.
     ///
     /// Expected:
-    /// - The row a group labelled by "Stay", invalid, with the message as its error message; "Invalid range."; the end invalid and the
+    /// - The row a group labelled by "Stay", invalid, with the message as its error message; "The end is before the start."; the end invalid and the
     ///   start not.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -1006,7 +1006,7 @@ public sealed class CalendarDatePickerTests
         Assert.Equal([parts.Label!.Value], group.LabelledBy);
         Assert.True(group.States.HasFlag(SemanticsStates.Invalid));
         Assert.Equal(parts.Message!.Value, group.ErrorMessage);
-        Assert.Equal("Invalid range.", Message(scene, parts));
+        Assert.Equal("The end is before the start.", Message(scene, parts));
         Assert.Equal((false, true), (scene.IsInvalid(scene.Field()), scene.IsInvalid(scene.Field(1))));
     }
 
