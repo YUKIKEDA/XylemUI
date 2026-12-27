@@ -1,3 +1,6 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics;
+
 namespace XylemUI;
 
 /// <summary>
@@ -15,10 +18,10 @@ internal static class PixelThickness
     /// <summary>Returns a thickness in logical pixels that is a whole number of physical ones.</summary>
     /// <param name="thickness">The thickness, in logical pixels.</param>
     /// <param name="scale">The window's scale, from logical to physical pixels.</param>
-    /// <returns>The thickness of the pixels <see cref="Round"/> gives, in logical pixels.</returns>
+    /// <returns>The thickness of the pixels <see cref="Round(float)"/> gives, in logical pixels.</returns>
     /// <remarks>
     /// The quotient is rarely exact (2 pixels at 150 %), so an edge after it may fall just under the middle of two pixels; the
-    /// tolerance of <see cref="DisplayList.RoundToPixel"/> takes that as the middle.
+    /// tolerance of <see cref="DisplayList.RoundToPixel(float)"/> takes that as the middle.
     /// </remarks>
     public static float Snap(float thickness, float scale) => Round(thickness * scale) / scale;
 
@@ -27,5 +30,17 @@ internal static class PixelThickness
     /// <param name="scale">The window's scale, from logical to physical pixels.</param>
     /// <returns>The widths, each a whole number of physical pixels.</returns>
     public static Edges Snap(Edges border, float scale) =>
-        new(Snap(border.Left, scale), Snap(border.Top, scale), Snap(border.Right, scale), Snap(border.Bottom, scale));
+        Unsafe.BitCast<Vector128<float>, Edges>(Round(Unsafe.BitCast<Edges, Vector128<float>>(border) * scale) / Vector128.Create(scale));
+
+    /// <summary>Returns the pixels each side of a border is drawn with, as <see cref="Round(float)"/> gives them.</summary>
+    /// <param name="physical">The widths, in physical pixels.</param>
+    /// <returns>The whole numbers of pixels.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static BorderWidths Round(BorderWidths physical) =>
+        Unsafe.BitCast<Vector128<float>, BorderWidths>(Round(Unsafe.BitCast<BorderWidths, Vector128<float>>(physical)));
+
+    // Round(float) on the four sides at once: a frame does it for every box with a border.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<float> Round(Vector128<float> physical) =>
+        Vector128.GreaterThan(physical, Vector128<float>.Zero) & Vector128.Max(Vector128<float>.One, DisplayList.RoundToPixel(physical));
 }

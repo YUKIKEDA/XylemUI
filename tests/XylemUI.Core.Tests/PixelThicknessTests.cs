@@ -38,6 +38,46 @@ public sealed class PixelThicknessTests(UiThreadFixture ui)
     public void Round_AThickness_GivesWholePixelsAndAtLeastOne(float physical, float pixels) => Assert.Equal(pixels, PixelThickness.Round(physical));
 
     /// <summary>
+    /// The four sides of a border, which are rounded at once, get the thickness that each gets alone, in the draw stage and in the layout.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Every thickness from 0 to 20 physical pixels in steps of 1/512, which include the middles of two pixels and values on both sides
+    ///   of the tolerance; a negative one; NaN.
+    ///
+    /// Steps:
+    /// - Round four of them, each on a side of its own, and each alone; do the same with Snap, at 125 % and 150 %.
+    ///
+    /// Expected:
+    /// - Every side equals the value rounded alone.
+    /// </remarks>
+    [Fact]
+    public void Round_FourSides_EqualsEachAlone()
+    {
+        for (int i = 0; i <= 20 * 512; i++)
+        {
+            float a = i / 512f;
+            (float b, float c, float d) = (MathF.BitIncrement(a), 20 - a, i % 2 == 0 ? -a : float.NaN);
+            Assert.Equal(
+                new BorderWidths(PixelThickness.Round(a), PixelThickness.Round(b), PixelThickness.Round(c), PixelThickness.Round(d)),
+                PixelThickness.Round(new BorderWidths(a, b, c, d))
+            );
+            foreach (float scale in new[] { 1.25f, 1.5f })
+            {
+                Assert.Equal(
+                    new Edges(
+                        PixelThickness.Snap(a, scale),
+                        PixelThickness.Snap(b, scale),
+                        PixelThickness.Snap(c, scale),
+                        PixelThickness.Snap(d, scale)
+                    ),
+                    PixelThickness.Snap(new Edges(a, b, c, d), scale)
+                );
+            }
+        }
+    }
+
+    /// <summary>
     /// A line between two filled siblings has the same pixels of thickness at every place, touches both, and covers neither.
     /// </summary>
     /// <remarks>

@@ -1027,6 +1027,13 @@ internal static partial class LayoutEngine
     // The width and the height of the style against the parent's content box.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static OptionalSize StyleSize(UiTree tree, in LayoutStyle style, OptionalSize parent) =>
+        style.Line == LineAxis.None
+            ? WithAspectRatio(new(style.Width.Resolve(parent.Width), style.Height.Resolve(parent.Height)), style.AspectRatio)
+            : LineSize(tree, in style, parent);
+
+    // Apart from StyleSize, which every node runs: few nodes are lines.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static OptionalSize LineSize(UiTree tree, in LayoutStyle style, OptionalSize parent) =>
         WithAspectRatio(new(style.WidthAt(tree.Scale).Resolve(parent.Width), style.HeightAt(tree.Scale).Resolve(parent.Height)), style.AspectRatio);
 
     // The minimum and the maximum follow the aspect ratio too (Taffy's maybe_apply_aspect_ratio on every resolved size), except
@@ -1085,7 +1092,7 @@ internal static partial class LayoutEngine
     // The border the content is laid out inside: whole physical pixels, as it is drawn (row W3, design §6.1.1). Most nodes have none.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Edges BorderOf(UiTree tree, in LayoutStyle style, float parentWidth) =>
-        style.Border == default ? default : PixelThickness.Snap(EdgeInsets.ResolveOrZero(style.Border, parentWidth), tree.Scale);
+        !style.HasBorder ? default : PixelThickness.Snap(EdgeInsets.ResolveOrZero(style.Border, parentWidth), tree.Scale);
 
     // The size an axis has when its minimum is at least its maximum: the minimum wins (CSS).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

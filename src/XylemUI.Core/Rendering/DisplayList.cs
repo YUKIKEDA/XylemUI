@@ -593,15 +593,7 @@ public sealed partial class DisplayList
             var physical = new BorderWidths(widths.Left * scale, widths.Top * scale, widths.Right * scale, widths.Bottom * scale);
 
             // Whole pixels, where the edges are on pixels too, so that the inner edge is as sharp as the outer (row W3, design §6.1.1).
-            record.BorderWidths =
-                TScope.In && !_snap
-                    ? physical
-                    : new BorderWidths(
-                        PixelThickness.Round(physical.Left),
-                        PixelThickness.Round(physical.Top),
-                        PixelThickness.Round(physical.Right),
-                        PixelThickness.Round(physical.Bottom)
-                    );
+            record.BorderWidths = TScope.In && !_snap ? physical : PixelThickness.Round(physical);
             record.BorderColor = edges.Paint.Color.Packed;
             record.BorderBrush = BrushIndex(edges.Paint.Gradient);
         }
@@ -1315,10 +1307,17 @@ public sealed partial class DisplayList
         return Sse41.RoundToPositiveInfinityScalar(Vector128.CreateScalarUnsafe(halves.ToScalar() * 0.5f)).ToScalar();
     }
 
-    /// <summary>Rounds as <see cref="RoundToPixel"/> does, on a CPU without SSE4.1.</summary>
+    /// <summary>Rounds as <see cref="RoundToPixel(float)"/> does, on a CPU without SSE4.1.</summary>
     /// <param name="value">The value, in physical pixels.</param>
     /// <returns>The rounded value.</returns>
     internal static float RoundToPixelScalar(float value) => MathF.Ceiling(MathF.Floor(value + value + HalvesTolerance) * 0.5f);
+
+    /// <summary>Rounds four values as <see cref="RoundToPixel(float)"/> does one.</summary>
+    /// <param name="values">The values, in physical pixels.</param>
+    /// <returns>The rounded values.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<float> RoundToPixel(Vector128<float> values) =>
+        Vector128.Ceiling(Vector128.Floor(values + values + Vector128.Create(HalvesTolerance)) * 0.5f);
 
     // A glyph's quad: on the whole pixel of its quarter, or, for a color glyph, on the nearest whole pixel; its top from the row of
     // its baseline.

@@ -15,7 +15,8 @@ internal readonly record struct LayoutStyle
     private const int GutterAtStartBit = 0x40;
     private const int LineShift = 4;
     private const int LineBits = 0x30;
-    private const int Flags = PinnedBit | GutterAtStartBit | LineBits;
+    private const int HasBorderBit = 0x08;
+    private const int Flags = PinnedBit | GutterAtStartBit | LineBits | HasBorderBit;
 
     private readonly byte _position;
 
@@ -180,7 +181,21 @@ internal readonly record struct LayoutStyle
     /// <summary>
     /// Gets the width of the border on each side: the space it takes in the layout. Its color and corners are painting (V1).
     /// </summary>
-    public EdgeInsets<LengthPercentage> Border { get; init; }
+    public EdgeInsets<LengthPercentage> Border
+    {
+        get;
+        init
+        {
+            field = value;
+            _position = (byte)(value != default ? _position | HasBorderBit : _position & ~HasBorderBit);
+        }
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="Border"/> was given. The layout asks at every node, several times a pass, and the
+    /// eight fields of <see cref="Border"/> cost more to compare than one bit.
+    /// </summary>
+    public bool HasBorder => (_position & HasBorderBit) != 0;
 
     /// <summary>
     /// Gets the space around the border box, inside the parent: 0 on every side by default (CSS's initial value), not
