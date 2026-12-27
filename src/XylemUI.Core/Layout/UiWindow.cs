@@ -136,7 +136,7 @@ internal sealed class UiWindow
                 }
 
                 LayoutStyle style = _tree.Nodes.GetRef(node).Layout.Style;
-                if (style.Line != LineAxis.None || style.Border != default)
+                if (style.IsLine || style.HasBorder)
                 {
                     _tree.SetStyle(node, style);
                 }

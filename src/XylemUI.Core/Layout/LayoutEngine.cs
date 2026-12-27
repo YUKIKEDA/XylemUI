@@ -1034,9 +1034,9 @@ internal static partial class LayoutEngine
     // The width and the height of the style against the parent's content box.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static OptionalSize StyleSize(UiTree tree, in LayoutStyle style, OptionalSize parent) =>
-        style.Line == LineAxis.None
-            ? WithAspectRatio(new(style.Width.Resolve(parent.Width), style.Height.Resolve(parent.Height)), style.AspectRatio)
-            : LineSize(tree, in style, parent);
+        style.IsLine
+            ? LineSize(tree, in style, parent)
+            : WithAspectRatio(new(style.Width.Resolve(parent.Width), style.Height.Resolve(parent.Height)), style.AspectRatio);
 
     // Apart from StyleSize, which every node runs: few nodes are lines.
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -1094,12 +1094,19 @@ internal static partial class LayoutEngine
     // The padding and the border, which CSS resolves against the parent's width on every side.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Edges PaddingBorder(UiTree tree, in LayoutStyle style, float parentWidth) =>
-        EdgeInsets.ResolveOrZero(style.Padding, parentWidth) + BorderOf(tree, in style, parentWidth);
+        style.HasBorder
+            ? EdgeInsets.ResolveOrZero(style.Padding, parentWidth) + SnappedBorder(tree, in style, parentWidth)
+            : EdgeInsets.ResolveOrZero(style.Padding, parentWidth);
 
     // The border the content is laid out inside: whole physical pixels, as it is drawn (row W3, design §6.1.1). Most nodes have none.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Edges BorderOf(UiTree tree, in LayoutStyle style, float parentWidth) =>
-        !style.HasBorder ? default : PixelThickness.Snap(EdgeInsets.ResolveOrZero(style.Border, parentWidth), tree.Scale);
+        style.HasBorder ? SnappedBorder(tree, in style, parentWidth) : default;
+
+    // Apart from BorderOf, for the same reason as LineSize.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Edges SnappedBorder(UiTree tree, in LayoutStyle style, float parentWidth) =>
+        PixelThickness.Snap(EdgeInsets.ResolveOrZero(style.Border, parentWidth), tree.Scale);
 
     // The size an axis has when its minimum is at least its maximum: the minimum wins (CSS).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

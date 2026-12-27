@@ -101,6 +101,9 @@ internal readonly record struct LayoutStyle
         init => _position = (byte)((_position & ~LineBits) | ((int)value << LineShift));
     }
 
+    /// <summary>Gets a value indicating whether <see cref="Line"/> names a side: the layout asks it at every node.</summary>
+    public bool IsLine => (_position & LineBits) != 0;
+
     /// <summary>
     /// Gets the factor the node's height is multiplied by (row L14, design §3.2, Flutter's <c>Align.heightFactor</c>), from 0 to
     /// 1: 1, the default, changes nothing, and 0 gives a height of 0. It does not clip: the children stay where the algorithm
