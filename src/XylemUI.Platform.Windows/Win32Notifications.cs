@@ -14,8 +14,8 @@ namespace XylemUI.Platform.Windows;
 /// <see cref="Start"/> prepares the parts of a toast on a thread-pool thread (決定, PR #2059, comment 8111982721): the first
 /// WinRT activation of the toast classes and the notifier of the app's ID took 310 to 423 ms on the UI thread of a new process,
 /// and about 5 ms after they were made once on another thread. <see cref="Show"/> keeps its meaning: it waits for a preparation
-/// that has not ended, uses the parts it made, and makes them itself when the preparation failed, so its own failure is what it
-/// reports.
+/// that has not ended, uses the parts it made (agile, or through agile references resolved on the UI thread), and makes them
+/// itself when the preparation failed, so its own failure is what it reports.
 /// </para>
 /// </summary>
 /// <param name="registration">Where the keys are written: <see cref="NotificationRegistration.User"/>, or a test's own root.</param>
@@ -156,7 +156,13 @@ internal sealed unsafe class Win32Notifications(NotificationRegistration registr
             }
         }
 
-        return appId is not null && _parts?.AppId == appId ? _parts : null;
+        if (appId is null || _parts?.AppId != appId)
+        {
+            return null;
+        }
+
+        _parts.Resolve();
+        return _parts;
     }
 
     // Shows a toast with the prepared parts where there are some, and makes the others here.
@@ -323,26 +329,29 @@ internal sealed unsafe class Win32Notifications(NotificationRegistration registr
     }
 
     /// <summary>
-    /// The parts of a toast made ahead on a thread-pool thread: the toast factory and the notifier of an app ID, each kept only when
-    /// it is agile (<c>IAgileObject</c>), so that the UI thread's apartment may call it; making them also loads what the first
-    /// XML document needs.
+    /// The parts of a toast made ahead on a thread-pool thread: the toast factory and the notifier of an app ID. Neither is agile
+    /// on every version of Windows (on Windows 11 neither answers <c>IAgileObject</c>; on a CI runner the factory does), so each is
+    /// kept as it is when it is agile, and otherwise through an agile reference (<c>RoGetAgileReference</c>) that
+    /// <see cref="Resolve"/> turns into a proxy of the UI thread's apartment. Making them also loads what the first XML document
+    /// needs.
     /// </summary>
     internal sealed class ToastParts : IDisposable
     {
-        private ToastParts(string appId, nint toastFactory, nint notifier)
+        private IAgileReference* _factoryReference;
+        private IAgileReference* _notifierReference;
+
+        private ToastParts(string appId)
         {
             AppId = appId;
-            ToastFactory = toastFactory;
-            Notifier = notifier;
         }
 
         /// <summary>Gets the app ID of the notifier.</summary>
         public string AppId { get; }
 
-        /// <summary>Gets the kept <c>IToastNotificationFactory</c>; 0 when it was not agile.</summary>
+        /// <summary>Gets the kept <c>IToastNotificationFactory</c>; 0 until <see cref="Resolve"/> when it is not agile.</summary>
         public nint ToastFactory { get; private set; }
 
-        /// <summary>Gets the kept <c>IToastNotifier</c> of the app ID; 0 when it was not agile.</summary>
+        /// <summary>Gets the kept <c>IToastNotifier</c> of the app ID; 0 until <see cref="Resolve"/> when it is not agile.</summary>
         public nint Notifier { get; private set; }
 
         /// <summary>
@@ -353,6 +362,7 @@ internal sealed unsafe class Win32Notifications(NotificationRegistration registr
         /// <exception cref="InvalidOperationException">WinRT could not make one of them.</exception>
         public static ToastParts Make(string appId)
         {
+            var parts = new ToastParts(appId);
             IToastNotificationFactory* factory = null;
             IToastNotifier* notifier = null;
             try
@@ -360,8 +370,14 @@ internal sealed unsafe class Win32Notifications(NotificationRegistration registr
                 Release(ReadXml("<toast/>"));
                 factory = Factory<IToastNotificationFactory>(ToastClass);
                 notifier = Win32Notifications.Notifier(appId);
-                var parts = new ToastParts(appId, Agile(ref factory), Agile(ref notifier));
+                parts.ToastFactory = Keep((IUnknown*)factory, __uuidof<IToastNotificationFactory>(), out parts._factoryReference);
+                parts.Notifier = Keep((IUnknown*)notifier, __uuidof<IToastNotifier>(), out parts._notifierReference);
                 return parts;
+            }
+            catch
+            {
+                parts.Dispose();
+                throw;
             }
             finally
             {
@@ -370,30 +386,67 @@ internal sealed unsafe class Win32Notifications(NotificationRegistration registr
             }
         }
 
+        /// <summary>
+        /// Turns the parts kept through agile references into proxies of the calling thread's apartment, on the thread that uses
+        /// them (the UI thread). A part that cannot be resolved is left at 0, and the show makes its own.
+        /// </summary>
+        public void Resolve()
+        {
+            if (ToastFactory == 0)
+            {
+                ToastFactory = Resolved(ref _factoryReference, __uuidof<IToastNotificationFactory>());
+            }
+
+            if (Notifier == 0)
+            {
+                Notifier = Resolved(ref _notifierReference, __uuidof<IToastNotifier>());
+            }
+        }
+
         /// <inheritdoc/>
         public void Dispose()
         {
             Release((IUnknown*)ToastFactory);
             Release((IUnknown*)Notifier);
+            Release(_factoryReference);
+            Release(_notifierReference);
             ToastFactory = 0;
             Notifier = 0;
+            _factoryReference = null;
+            _notifierReference = null;
         }
 
-        // The object when it is agile, which the caller no longer releases; 0, and the caller releases it, when it is not.
-        private static nint Agile<T>(ref T* pointer)
-            where T : unmanaged
+        // The object itself when it is agile, with a reference of its own; otherwise 0 and an agile reference to it.
+        private static nint Keep(IUnknown* pointer, Guid iid, out IAgileReference* reference)
         {
+            reference = null;
             IUnknown* agile = null;
-            Guid iid = IID.IID_IAgileObject;
-            if (((IUnknown*)pointer)->QueryInterface(&iid, (void**)&agile) < 0)
+            Guid agileIid = IID.IID_IAgileObject;
+            if (pointer->QueryInterface(&agileIid, (void**)&agile) >= 0)
+            {
+                _ = agile->Release();
+                _ = pointer->AddRef();
+                return (nint)pointer;
+            }
+
+            IAgileReference* made;
+            Com.ThrowIfFailed(RoGetAgileReference(AgileReferenceOptions.AGILEREFERENCE_DEFAULT, &iid, pointer, &made), "RoGetAgileReference");
+            reference = made;
+            return 0;
+        }
+
+        private static nint Resolved(ref IAgileReference* reference, Guid iid)
+        {
+            if (reference is null)
             {
                 return 0;
             }
 
-            _ = agile->Release();
-            nint kept = (nint)pointer;
-            pointer = null;
-            return kept;
+            void* resolved = null;
+            int result = reference->Resolve(&iid, &resolved);
+            _ = reference->Release();
+            reference = null;
+            return result >= 0 ? (nint)resolved : 0;
         }
     }
 

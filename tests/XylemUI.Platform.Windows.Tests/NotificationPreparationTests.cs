@@ -9,29 +9,49 @@ public sealed class NotificationPreparationTests(UiThreadFixture ui)
     private const string AppId = "XylemUI.Tests.NotRegistered";
 
     /// <summary>
-    /// The parts made on a thread-pool thread are agile, so both are kept for the UI thread.
+    /// The parts made on a thread-pool thread are both usable on the UI thread once resolved there: each is kept as it is when it
+    /// is agile, and through an agile reference when it is not (on Windows 11 neither is agile; on a CI runner the factory is).
+    /// Which ones were agile goes to the test's output.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - An app ID with no registration.
     ///
     /// Steps:
-    /// - Make the parts on a thread-pool thread.
+    /// - Make the parts on a thread-pool thread; resolve them on the UI thread.
     ///
     /// Expected:
-    /// - The parts are of the app ID, and the toast factory and the notifier are both kept.
+    /// - The parts are of the app ID, and the toast factory and the notifier are both there.
     /// </remarks>
     [Fact]
-    public async Task Parts_MadeOnAnotherThread_AreKept()
+    public async Task Parts_MadeOnAnotherThread_ResolveOnTheUiThread()
     {
-        using Win32Notifications.ToastParts parts = await Task.Run(
+        ITestOutputHelper? output = TestContext.Current.TestOutputHelper;
+        Win32Notifications.ToastParts parts = await Task.Run(
             () => Win32Notifications.ToastParts.Make(AppId),
             TestContext.Current.CancellationToken
         );
+        output?.WriteLine($"Agile when made: toast factory {parts.ToastFactory != 0}, notifier {parts.Notifier != 0}.");
+
+        (nint Factory, nint Notifier) resolved = default;
+
+        // Resolved and released on the UI thread, whose apartment the proxies belong to.
+        ui.Invoke(() =>
+        {
+            try
+            {
+                parts.Resolve();
+                resolved = (parts.ToastFactory, parts.Notifier);
+            }
+            finally
+            {
+                parts.Dispose();
+            }
+        });
 
         Assert.Equal(AppId, parts.AppId);
-        Assert.NotEqual(0, parts.ToastFactory);
-        Assert.NotEqual(0, parts.Notifier);
+        Assert.NotEqual(0, resolved.Factory);
+        Assert.NotEqual(0, resolved.Notifier);
     }
 
     /// <summary>
