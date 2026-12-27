@@ -528,9 +528,19 @@ internal sealed partial class WindowFrames
         pictures |= _tree.Surfaces.Count > 0 && ExternalSurface.ShowNewest(_tree.Surfaces);
         bool rootsChanged = _window.TakePopupsChanged();
         bool changed = layout || _window.PaintUpdates.Count > 0 || rootsChanged || captured;
-        if (!changed && !pictures)
+        bool overlay = _overlayChanged && DevToolsSupport.IsSupported;
+        if (!changed && !pictures && !overlay)
         {
             return;
+        }
+
+        if (overlay)
+        {
+            _overlayChanged = false;
+            if (!changed && !pictures)
+            {
+                _log?.NoteTools();
+            }
         }
 
         // The marks go before the list is built, so that one made while it is built asks for the next frame. With another picture of
@@ -560,15 +570,24 @@ internal sealed partial class WindowFrames
             }
         }
 
-        if (!Build(main, pictures))
+        if (!Build(main, pictures || overlay))
         {
             return;
         }
 
         // Before the present, after which the back buffer has no defined content. A publish without the developer tools leaves it out.
-        if (DevToolsSupport.IsSupported && _capture is not null && !ReadCapture())
+        if (DevToolsSupport.IsSupported && _capture is not null)
         {
-            return;
+            if (!ReadCapture())
+            {
+                return;
+            }
+
+            // The picture had none of the overlay: what is presented has.
+            if (Overlay is not null && !_targetLost)
+            {
+                _ = Build(main: false, redraw: true);
+            }
         }
 
         // A frame the target could not hold (a GPU buffer over its limit) is not presented: the window keeps its last picture, and
@@ -828,19 +847,21 @@ internal sealed partial class WindowFrames
     {
         IReadOnlyList<PopupHandle> open = _window.Popups.Opened;
         int count = 1 + open.Count;
-        if (_drawn.Length < count)
+        if (_drawn.Length <= count)
         {
-            Array.Resize(ref _drawn, Math.Max(count, _drawn.Length * 2));
+            // One more than the lists, for the developer tools' overlay.
+            Array.Resize(ref _drawn, Math.Max(count + 1, _drawn.Length * 2));
         }
 
         // Until another window starts a frame of the atlas, the plots of this window's lists are used in the current one, and none of
         // them can be evicted.
         int refused = _atlas.RefusedCount;
         bool shared = _atlas.Frame != _atlasFrame;
+        bool built = false;
         _motion.Begin(FrameTime);
         if (!main && !(shared && _atlas.Generation != _atlasGeneration))
         {
-            bool built = BuildPopups(open, all: false);
+            built = BuildPopups(open, all: false);
             if (!built && !redraw)
             {
                 return false;
@@ -848,14 +869,6 @@ internal sealed partial class WindowFrames
 
             // The popups' new glyphs may have taken the room of the lists that were not built.
             main = shared && _atlas.Generation != _atlasGeneration;
-
-            // Without a frame of the atlas, the plots the window's list used cannot be evicted, and an atlas at its page limit refuses
-            // the popup's new glyphs until the next one; the next frame builds the window's list, which starts it, and draws them (PR
-            // #552's review). A glyph refused to another window in the same frame of the atlas is refused here without being counted.
-            if (!main && built && (_atlas.RefusedCount != refused || (shared && _atlas.FullInFrame)))
-            {
-                _window.RebuildWindow();
-            }
         }
         else
         {
@@ -870,17 +883,37 @@ internal sealed partial class WindowFrames
         if (main)
         {
             BuildAll(open, shared);
-            _motion.EndWindowBuild();
         }
 
-        ArmSettle();
+        CollectDrawn(open);
+
+        // Not in the picture the tools take.
+        if (Overlay is not null && _capture is null && DevToolsSupport.IsSupported)
+        {
+            int lists = count;
+            long before = _atlas.Generation;
+            count = AddOverlay(Overlay, lists);
+            built = true;
+            if (!main && shared && _atlas.Generation != before)
+            {
+                // The overlay's new glyphs may have taken the room of the window's lists.
+                main = true;
+                BuildAll(open, shared);
+                CollectDrawn(open);
+                count = AddOverlay(Overlay, lists);
+            }
+        }
+
+        // Without a frame of the atlas, the plots the window's list used cannot be evicted, and an atlas at its page limit refuses the
+        // popup's new glyphs until the next one; the next frame builds the window's list, which starts it, and draws them (PR #552's
+        // review). A glyph refused to another window in the same frame of the atlas is refused here without being counted.
+        if (!main && built && (_atlas.RefusedCount != refused || (shared && _atlas.FullInFrame)))
+        {
+            _window.RebuildWindow();
+        }
 
         _atlasGeneration = _atlas.Generation;
-        _drawn[0] = _list;
-        for (int i = 0; i < open.Count; i++)
-        {
-            _drawn[i + 1] = open[i].List;
-        }
+        ArmSettle();
 
         SkipToMark();
         _target.Draw(_drawn.AsSpan(0, count), ClearColor, _atlas, _window.Images);
@@ -909,6 +942,17 @@ internal sealed partial class WindowFrames
 
         _atlasFrame = _atlas.Frame;
         MainBuilds++;
+        _motion.EndWindowBuild();
+    }
+
+    // Puts the window's lists in the order they are drawn: its own, then the popups'.
+    private void CollectDrawn(IReadOnlyList<PopupHandle> open)
+    {
+        _drawn[0] = _list;
+        for (int i = 0; i < open.Count; i++)
+        {
+            _drawn[i + 1] = open[i].List;
+        }
     }
 
     private void BuildLists(IReadOnlyList<PopupHandle> open)
@@ -1530,7 +1574,11 @@ internal sealed partial class WindowFrames
             }
         }
 
-        if (writesHit && _noHitDepth == 0)
+        if (_outlining && DevToolsSupport.IsSupported)
+        {
+            _building.HitRegion(handle, box.X, box.Y, box.Width, box.Height, visual?.DrawnRadii ?? default);
+        }
+        else if (writesHit && _noHitDepth == 0)
         {
             WriteHitRegion(handle, box, visual?.DrawnRadii ?? default);
         }
@@ -1872,26 +1920,7 @@ internal sealed partial class WindowFrames
         // ShowMotion").
         if (visual.Presence < 1)
         {
-            // A curve that goes below 0 carries the presence below it: the opacity stays at 0, while the scale and the offset follow
-            // the curve (Issue #1165).
-            float presence = visual.Presence;
-            opacity *= MathF.Max(presence, 0);
-            float scale = visual.PresenceScale + ((1 - visual.PresenceScale) * presence);
-            if (scale != 1)
-            {
-                transform = Matrix3x2.CreateScale(scale) * (transform ?? Matrix3x2.Identity);
-            }
-
-            Vector2 offset = visual.PresenceOffset * (1 - presence);
-            if (visual.PresenceBySize)
-            {
-                offset *= new Vector2(box.Width, box.Height);
-            }
-
-            if (offset != Vector2.Zero)
-            {
-                transform = (transform ?? Matrix3x2.Identity) * Matrix3x2.CreateTranslation(offset);
-            }
+            Enter(visual, box.Width, box.Height, ref opacity, ref transform);
         }
 
         text = foreground ?? text;
@@ -1991,6 +2020,31 @@ internal sealed partial class WindowFrames
         opacity = style.Opacity ?? opacity;
         transform = style.Transform ?? transform;
         textShadows = style.TextShadows ?? textShadows;
+    }
+
+    // What a part of a Show on its way in or out adds to its look, from its presence and its size.
+    private static void Enter(NodeVisual visual, float width, float height, ref float opacity, ref Matrix3x2? transform)
+    {
+        // A curve that goes below 0 carries the presence below it: the opacity stays at 0, while the scale and the offset follow
+        // the curve (Issue #1165).
+        float presence = visual.Presence;
+        opacity *= MathF.Max(presence, 0);
+        float scale = visual.PresenceScale + ((1 - visual.PresenceScale) * presence);
+        if (scale != 1)
+        {
+            transform = Matrix3x2.CreateScale(scale) * (transform ?? Matrix3x2.Identity);
+        }
+
+        Vector2 offset = visual.PresenceOffset * (1 - presence);
+        if (visual.PresenceBySize)
+        {
+            offset *= new Vector2(width, height);
+        }
+
+        if (offset != Vector2.Zero)
+        {
+            transform = (transform ?? Matrix3x2.Identity) * Matrix3x2.CreateTranslation(offset);
+        }
     }
 
     // The node's box as its hit region, and where it is in the list, so that the input finds the node's state for its local position.

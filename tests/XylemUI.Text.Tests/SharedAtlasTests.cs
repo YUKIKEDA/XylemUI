@@ -163,6 +163,49 @@ public sealed class SharedAtlasTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
+    /// A new glyph of the developer tools' overlay that takes the room of the window's own list, which another window's frame left
+    /// unprotected, builds the window's list again in the same frame: the tools' window draws from the same atlas.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An atlas of 4 plots in steady state, each with room for one 24 px glyph. The first window shows "日本"; settled. The second
+    ///   opened after it and shows "WY": the 4 plots are full, and nothing was evicted.
+    ///
+    /// Steps:
+    /// - Set an overlay that draws "X" over the first window; run its frame.
+    ///
+    /// Expected:
+    /// - Nothing was evicted before the frame, and a plot was in it. The frame built the window's list, and the window and the overlay
+    ///   draw the coverage that the same window draws with an atlas of its own.
+    /// </remarks>
+    [Fact]
+    public void OverlayGlyph_EvictsTheWindows_BuildsEveryList() =>
+        ui.Invoke(() =>
+        {
+            var atlas = SmallAtlas();
+            using TextScene first = Open(atlas, static () => "日本");
+            using TextScene second = Open(atlas, static () => "WY");
+            int before = atlas.EvictionCount;
+            int builds = first.Window.MainBuilds;
+            var overlay = new LetterOverlay();
+
+            first.Window.SetOverlay(overlay);
+            first.Draw();
+
+            var own = new GlyphAtlas(new TestRasterizer());
+            var ownOverlay = new LetterOverlay();
+            using TextScene alone = Open(own, static () => "日本");
+            alone.Window.SetOverlay(ownOverlay);
+            alone.Draw();
+            Assert.Equal(0, before);
+            Assert.True(atlas.EvictionCount > 0);
+            Assert.Equal(builds + 1, first.Window.MainBuilds);
+            Assert.Equal(Drawn(alone, own), Drawn(first, atlas));
+            Assert.Equal(Drawn(ownOverlay.List!, own), Drawn(overlay.List!, atlas));
+            _ = Assert.Single(Drawn(overlay.List!, atlas));
+        });
+
+    /// <summary>
     /// Two windows that draw in turn and need together more than the atlas keeps in steady state do not evict each other's glyphs: the
     /// atlas holds both, over its maximum, and no frame rasterizes.
     /// </summary>
@@ -296,42 +339,56 @@ public sealed class SharedAtlasTests(UiThreadFixture ui) : IDisposable
     }
 
     // Each glyph the window's lists draw: where, and the coverage the atlas holds at its place now.
-    private static List<string> Drawn(TextScene scene, GlyphAtlas atlas)
+    private static List<string> Drawn(TextScene scene, GlyphAtlas atlas) =>
+        [.. Drawn(scene.Window.List, atlas), .. scene.Tree.Popups.Opened.SelectMany(popup => Drawn(popup.List, atlas))];
+
+    private static List<string> Drawn(DisplayList list, GlyphAtlas atlas)
     {
         var glyphs = new List<string>();
-        Read(scene.Window.List);
-        foreach (PopupHandle popup in scene.Tree.Popups.Opened)
+        DisplayListReader reader = list.GetReader();
+        while (reader.TryNext(out CommandTag tag))
         {
-            Read(popup.List);
+            if (tag == CommandTag.Image)
+            {
+                _ = reader.ReadImage();
+                continue;
+            }
+
+            Assert.Equal(CommandTag.GlyphRun, tag);
+            foreach (GlyphInstance glyph in reader.ReadGlyphRun().Glyphs)
+            {
+                int stride = atlas.GetPageSize(GlyphCoverage.Gray);
+                ReadOnlySpan<byte> page = atlas.GetPagePixels(GlyphCoverage.Gray, glyph.Page);
+                var coverage = new List<byte>();
+                for (int row = 0; row < glyph.Height; row++)
+                {
+                    coverage.AddRange(page.Slice(((glyph.AtlasY + row) * stride) + glyph.AtlasX, glyph.Width));
+                }
+
+                glyphs.Add($"{glyph.X},{glyph.Y} {Convert.ToHexString(CollectionsMarshal.AsSpan(coverage))}");
+            }
         }
 
         return glyphs;
+    }
 
-        void Read(DisplayList list)
+    // Draws "X" over the window, and keeps the list it drew it in.
+    private sealed class LetterOverlay : IWindowOverlay
+    {
+        private readonly TextLayout _letter = new(
+            "X",
+            new TextStyle(FontRequest.Default, 24, TextLanguage.FromTag("en"), float.NaN, Color.FromRgb(0))
+        );
+
+        public DisplayList? List { get; private set; }
+
+        public Handle<UiNode> Draw(WindowFrames frames, DisplayList list)
         {
-            DisplayListReader reader = list.GetReader();
-            while (reader.TryNext(out CommandTag tag))
-            {
-                if (tag == CommandTag.Image)
-                {
-                    _ = reader.ReadImage();
-                    continue;
-                }
-
-                Assert.Equal(CommandTag.GlyphRun, tag);
-                foreach (GlyphInstance glyph in reader.ReadGlyphRun().Glyphs)
-                {
-                    int stride = atlas.GetPageSize(GlyphCoverage.Gray);
-                    ReadOnlySpan<byte> page = atlas.GetPagePixels(GlyphCoverage.Gray, glyph.Page);
-                    var coverage = new List<byte>();
-                    for (int row = 0; row < glyph.Height; row++)
-                    {
-                        coverage.AddRange(page.Slice(((glyph.AtlasY + row) * stride) + glyph.AtlasX, glyph.Width));
-                    }
-
-                    glyphs.Add($"{glyph.X},{glyph.Y} {Convert.ToHexString(CollectionsMarshal.AsSpan(coverage))}");
-                }
-            }
+            List = list;
+            var context = new DrawingContext(list, default, frames, Color.FromRgb(0));
+            _ = context.LayoutText(_letter, float.PositiveInfinity);
+            context.DrawText(_letter, 0, 0);
+            return default;
         }
     }
 

@@ -145,7 +145,7 @@ GitHub Issue は着手中の作業単位だけ切る。完了条件の詳細は 
 | DT3 | 開発者の道具の 3 つ目: 描き直した理由を書き換えたコードの場所まで、部品を作ったコードの行。行 DT1 の後 | done | [#1899](https://github.com/YUKIKEDA/XylemUI/issues/1899) | §12.6 |
 | DT4 | 開発者の道具の画面: もう 1 つの窓（F12）と、アプリの窓に重ねる枠とグラフ。実装は行 DT4a〜DT4d に分ける。行 DT1〜DT3 と MW1 の後 | done | [#2029](https://github.com/YUKIKEDA/XylemUI/issues/2029) | §12.6 |
 | DT4a | 開発者の道具の画面の 1 つ目: F12 と `OpenKey`、道具の窓、全部の窓の部品の木と検索、選んだ部品の値と作った場所（押すとエディターで開く）。行 DT1〜DT3 と MW1 の後 | done | [#2033](https://github.com/YUKIKEDA/XylemUI/issues/2033) | §12.6 |
-| DT4b | 開発者の道具の画面の 2 つ目: 選んだ部品の枠、「画面で選ぶ」と Ctrl+Shift+C、開いたメニューを閉じない切り替え。行 DT4a の後 | not-started | — | §12.6 |
+| DT4b | 開発者の道具の画面の 2 つ目: 選んだ部品の枠、「画面で選ぶ」と Ctrl+Shift+C、開いたメニューを閉じない切り替え。行 DT4a の後 | done | [#2115](https://github.com/YUKIKEDA/XylemUI/issues/2115) | §12.6 |
 | DT4c | 開発者の道具の画面の 3 つ目: フレームのグラフ（道具の窓の中と、アプリの窓に重ねる物）。行 DT4b の後 | not-started | — | §12.6 |
 | DT4d | 開発者の道具の画面の 4 つ目: 描き直した理由の記録のボタンと一覧。行 DT4a の後 | not-started | — | §12.6 |
 | DT5 | 開発者の道具から、動いているアプリの値（余白、色、大きさ）を変えて試す。変えた値の一覧をコードに移す。行 DT1 と DT3 の後 | done | [#1744](https://github.com/YUKIKEDA/XylemUI/issues/1744) | §12.6 |
