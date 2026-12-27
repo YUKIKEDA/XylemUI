@@ -894,6 +894,7 @@ public static partial class Primitive
             new()
             {
                 ResizeMode = options.ResizeMode,
+                FrozenCount = options.FrozenCount,
                 KeyboardStep = options.KeyboardStep,
                 ColumnMenu = options.ColumnMenu,
                 TextOf = options.TextOf,
