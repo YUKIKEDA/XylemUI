@@ -39,6 +39,7 @@ public sealed unsafe partial class Win32PlatformWindowTests
             using var second = new AnimatedWindow(app, "second");
             Place(first.Window.Window, 100, 100);
             Place(second.Window.Window, 100, 100);
+            PutBehind(first.Window.Window, second.Window.Window);
             Vector2 point = first.Window.ClientToScreen(new Vector2(50, 50));
             var found = new List<string>();
             var stacks = new StringBuilder();
@@ -46,7 +47,7 @@ public sealed unsafe partial class Win32PlatformWindowTests
 
             second.Window.SetEnabled(false);
             Note();
-            Place(first.Window.Window, 100, 100);
+            PutBehind(second.Window.Window, first.Window.Window);
             Note();
             _ = ShowWindow(second.Window.Window.Hwnd, SW.SW_HIDE);
             first.Window.SetEnabled(false);
@@ -192,6 +193,20 @@ public sealed unsafe partial class Win32PlatformWindowTests
         Assert.True(SetWindowPos(window.Hwnd, HWND.HWND_NOTOPMOST, x, y, 0, 0, SWP.SWP_NOSIZE | SWP.SWP_NOACTIVATE));
         Assert.True(SetWindowPos(window.Hwnd, HWND.HWND_TOPMOST, x, y, 0, 0, PlaceFlags));
         Assert.True((GetWindowLongPtrW(window.Hwnd, GWL.GWL_EXSTYLE) & WS.WS_EX_TOPMOST) != 0, "The window did not become topmost.");
+    }
+
+    // Puts a window behind another one, and reads that it is there. The order of two windows of a test is set with this and not by
+    // giving the front one HWND_TOPMOST again: on the CI's Windows such a call succeeded once and left the other window in front.
+    private static void PutBehind(Win32Window window, Win32Window front)
+    {
+        Assert.True(SetWindowPos(window.Hwnd, front.Hwnd, 0, 0, 0, 0, SWP.SWP_NOMOVE | SWP.SWP_NOSIZE | SWP.SWP_NOACTIVATE));
+        HWND behind = front.Hwnd;
+        do
+        {
+            behind = GetWindow(behind, GW_HWNDNEXT);
+        } while (behind != HWND.NULL && behind != window.Hwnd);
+
+        Assert.True(behind == window.Hwnd, "The window is not behind the other one.");
     }
 
     // The shown windows at a point of the screen, from the front to the back, with what decides which one a drag is over: the desktop of
