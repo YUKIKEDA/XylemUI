@@ -301,26 +301,21 @@ internal sealed class BidiParagraph
     public static bool HangsAtLineEnd(char character) =>
         (BidiClass)(BidiData.Of(character) & BidiData.ClassMask) is BidiClass.WS or BidiClass.S or BidiClass.B or >= BidiClass.LRI;
 
+    /// <summary>
+    /// Returns whether a character is one of the marks, embeddings, and isolates of UAX #9, which give directions and show nothing.
+    /// </summary>
+    /// <param name="character">The character.</param>
+    /// <returns><see langword="true"/> when it is.</returns>
+    public static bool IsMark(char character) =>
+        character is '\u061C' or '\u200E' or '\u200F' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
+
     private static bool AnyTurns(ReadOnlySpan<char> text)
     {
         foreach (char c in text)
         {
-            switch (c)
+            if (BidiTurns.CanTurn(c))
             {
-                case >= '\u0590' and <= '\u08FF':
-                case '\u200F' or '\u202B' or '\u202E' or '\u2067':
-                case >= '\uFB1D' and <= '\uFDFF':
-                case >= '\uFE70' and <= '\uFEFE':
-                    return true;
-
-                // The high surrogates of U+10800 to U+10FFF and of U+1E800 to U+1EFFF.
-                case '\uD802'
-                or '\uD803'
-                or '\uD83A'
-                or '\uD83B':
-                    return true;
-                default:
-                    break;
+                return true;
             }
         }
 
