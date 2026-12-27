@@ -584,7 +584,8 @@ public sealed unsafe partial class UiaTests(UiThreadFixture ui)
         {
             const int UiaRootObjectId = -25;
             using var window = new Win32Window("UIA early", 200, 200);
-            var tree = new UiTree { Title = "UIA early" };
+            var tree = new UiTree();
+            tree.MainWindow.Title = "UIA early";
             using var provider = new Win32Accessibility(window, tree.MainWindow);
             window.Accessibility = provider;
             HWND hwnd = window.Hwnd;
