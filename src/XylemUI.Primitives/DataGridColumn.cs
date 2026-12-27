@@ -134,15 +134,50 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
         );
 
     // The check box of a cell of bool, which shows the row's value: assistive technology reads its state in the cell, and it takes
-    // neither the presses, which are the grid's, nor a stop of Tab.
+    // neither the presses, which are the grid's, nor a stop of Tab. Assistive technology's click still reaches the box and turns
+    // it: a column that edits commits the turned value, as a press does; then the box shows the app's value again, so that a column
+    // that only shows, or one that refuses the value, keeps the screen and the app's value the same.
     private Element CheckCell(IReadOnlySignal<T> item)
     {
         Func<Signal<bool?>, CheckboxOptions, Element>? make = DataGridDefaults.CheckCell.Use();
         Signal<bool?> shown = Signal.Create<bool?>(null);
         _ = Effect.Create(() => shown.Set(DataGridDefaults.CheckOf(Value(item.Get()))));
+        _ = Effect.Create(() =>
+        {
+            bool? box = shown.Get();
+            T now = Untracked(item);
+            if (box == DataGridDefaults.CheckOf(Value(now)))
+            {
+                return;
+            }
+
+            if (Commit is { } commit)
+            {
+                _ = commit(now, DataGridDefaults.Turned(Value(now)));
+            }
+
+            shown.Set(DataGridDefaults.CheckOf(Value(Untracked(item))));
+        });
         var options = new CheckboxOptions { ThreeState = typeof(TValue) == typeof(bool?) };
         Element box = make?.Invoke(shown, options) ?? Primitive.Checkbox(Elements.Box(), shown, options);
-        return box.HitTestVisible(false).TabStop(false);
+
+        // In a box of its own: with no cell look, the content is the grid's cell, whose role would take the check box's place.
+        return Elements.Box(box.HitTestVisible(false).TabStop(false));
+    }
+
+    // Reads a signal without making the running computation depend on it.
+    private static TItem Untracked<TItem>(IReadOnlySignal<TItem> signal)
+    {
+        Computation? running = ReactiveRuntime.Current;
+        ReactiveRuntime.Current = null;
+        try
+        {
+            return signal.Get();
+        }
+        finally
+        {
+            ReactiveRuntime.Current = running;
+        }
     }
 
     DataGridEdit IDataGridColumn<T, TColumnKey>.Edit(T item, bool atEnd, Action commit, Action cancel, DataGridEditors editors)

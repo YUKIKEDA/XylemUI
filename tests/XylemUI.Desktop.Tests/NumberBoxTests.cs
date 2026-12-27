@@ -937,6 +937,49 @@ public sealed class NumberBoxTests
         Assert.Equal(typeof(ArgumentException), refused);
     }
 
+    /// <summary>
+    /// A step of a number box of a decimal past the decimal's end stops at the end, as the box's range stops a step: Up and Page Up
+    /// at decimal.MaxValue, and Down and Page Down at decimal.MinValue, keep the value and throw nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A number box of a decimal with no range, whose value is decimal.MaxValue.
+    ///
+    /// Steps:
+    /// - Focus the field; Up; read the value; Page Up; read the value. Write decimal.MinValue; Down; read the value; Page Down; read
+    ///   the value.
+    ///
+    /// Expected:
+    /// - decimal.MaxValue twice; decimal.MinValue twice.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Decimal_StepsAtItsEnds_StopThere()
+    {
+        Signal<decimal?> value = Signal.Create<decimal?>(decimal.MaxValue);
+        await using Scene scene = await Scene.StartAsync(() => NumberBox(value));
+
+        _ = scene.App.Focus(scene.Field());
+        var read = new List<decimal?>();
+        foreach (Key key in new[] { Key.Up, Key.PageUp })
+        {
+            _ = scene.App.Keyboard.Press(key);
+            _ = scene.App.PumpAndSettle();
+            read.Add(value.Peek());
+        }
+
+        value.Set(decimal.MinValue);
+        _ = scene.App.PumpAndSettle();
+        foreach (Key key in new[] { Key.Down, Key.PageDown })
+        {
+            _ = scene.App.Keyboard.Press(key);
+            _ = scene.App.PumpAndSettle();
+            read.Add(value.Peek());
+        }
+
+        Assert.Equal([decimal.MaxValue, decimal.MaxValue, decimal.MinValue, decimal.MinValue], read);
+    }
+
     private static void ReplaceText(Scene scene, string text)
     {
         _ = scene.App.Keyboard.Press(Key.A, KeyModifiers.Control);
