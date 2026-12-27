@@ -93,6 +93,12 @@ internal sealed partial class WindowFrames
     private DisplayList[] _drawn = new DisplayList[4];
     private float _scale = 1;
     private TextRenderingParameters _textRendering;
+
+    // The atlas's frame the window's lists were last built in, all of them, and the generation of the atlas when they were last drawn:
+    // another window's glyphs may have taken the room of theirs since (design §6.0.1, "フレームの番号").
+    private long _atlasFrame;
+    private long _atlasGeneration;
+
     private bool _resizing;
 
     // Whether a frame is drawn and not presented yet (design §2.11, "描いて出していないフレーム"), and whether the frame's stages run now.
@@ -150,6 +156,7 @@ internal sealed partial class WindowFrames
         _root = root;
         _target = target;
         _atlas = atlas;
+        _atlasFrame = atlas.Frame;
         _scheduler = scheduler;
         ClearColor = clearColor;
         _textRendering = CheckTextRendering(textRendering ?? TextRenderingParameters.Default, nameof(textRendering));
@@ -836,8 +843,8 @@ internal sealed partial class WindowFrames
 
     // Builds the lists that changed and draws them all, the window's first. With the window's, every popup's is built too, since
     // their frames were placed again; with a popup's alone, the atlas does not start a frame, so that the glyphs the other lists drew
-    // with stay in it (design §7.3, "Display lists"). With `redraw`, they are drawn also when none changed. Returns whether they were
-    // drawn.
+    // with stay in it (design §7.3, "Display lists"). When another window's glyphs took the room of this one's since, every list is
+    // built again (design §6.0.1, "追い出し"). With `redraw`, they are drawn also when none changed. Returns whether they were drawn.
     private bool Build(bool main, bool redraw)
     {
         IReadOnlyList<PopupHandle> open = _window.Popups.Opened;
@@ -848,62 +855,142 @@ internal sealed partial class WindowFrames
             Array.Resize(ref _drawn, Math.Max(count + 1, _drawn.Length * 2));
         }
 
+        // Until another window starts a frame of the atlas, the plots of this window's lists are used in the current one, and none of
+        // them can be evicted.
         int refused = _atlas.RefusedCount;
+        bool shared = _atlas.Frame != _atlasFrame;
         bool built = false;
         _motion.Begin(FrameTime);
-        if (main)
+        if (!main && !(shared && _atlas.Generation != _atlasGeneration))
         {
-            _atlas.BeginFrame();
-            BuildList(_list, _root, RootText);
-            MainBuilds++;
-            built = true;
-        }
-
-        _drawn[0] = _list;
-        for (int i = 0; i < open.Count; i++)
-        {
-            PopupHandle popup = open[i];
-            if (main || popup.NeedsBuild)
+            built = BuildPopups(open, all: false);
+            if (!built && !redraw)
             {
-                popup.NeedsBuild = false;
-                BuildList(popup.List, popup.Root, _popupText);
-                built = true;
+                return false;
             }
 
-            _drawn[i + 1] = popup.List;
+            // The popups' new glyphs may have taken the room of the lists that were not built.
+            main = shared && _atlas.Generation != _atlasGeneration;
         }
-
-        if (!built && !redraw)
+        else
         {
-            return false;
+            // The lists that a redraw sends again hold the places of glyphs that may be gone.
+            main = main || redraw || AnyToBuild(open);
+            if (!main)
+            {
+                return false;
+            }
         }
 
         if (main)
         {
-            _motion.EndWindowBuild();
+            BuildAll(open, shared);
         }
 
-        ArmSettle();
+        CollectDrawn(open);
 
         // Not in the picture the tools take.
         if (Overlay is not null && _capture is null && DevToolsSupport.IsSupported)
         {
-            count = AddOverlay(Overlay, count);
+            int lists = count;
+            long before = _atlas.Generation;
+            count = AddOverlay(Overlay, lists);
+            built = true;
+            if (!main && shared && _atlas.Generation != before)
+            {
+                // The overlay's new glyphs may have taken the room of the window's lists.
+                main = true;
+                BuildAll(open, shared);
+                CollectDrawn(open);
+                count = AddOverlay(Overlay, lists);
+            }
         }
 
-        // Without a frame of the atlas, the plots the window's list used cannot be evicted, and an atlas at its page limit refuses
-        // the popup's new glyphs until the next one; the next frame builds the window's list, which starts it, and draws them (PR
-        // #552's review).
-        if (!main && _atlas.RefusedCount != refused)
+        // Without a frame of the atlas, the plots the window's list used cannot be evicted, and an atlas at its page limit refuses the
+        // popup's new glyphs until the next one; the next frame builds the window's list, which starts it, and draws them (PR #552's
+        // review). A glyph refused to another window in the same frame of the atlas is refused here without being counted.
+        if (!main && built && (_atlas.RefusedCount != refused || (shared && _atlas.FullInFrame)))
         {
             _window.RebuildWindow();
         }
+
+        _atlasGeneration = _atlas.Generation;
+        ArmSettle();
 
         SkipToMark();
         _target.Draw(_drawn.AsSpan(0, count), ClearColor, _atlas, _window.Images);
         Mark(FrameStage.Submit);
         _drawn.AsSpan(0, count).Clear();
         return true;
+    }
+
+    // Builds every list of the window. A window starts a frame of the atlas when it drew in the current one, and joins it when another
+    // window started it: so the windows that draw in turn keep their glyphs from each other, and the atlas grows over its maximum
+    // instead of rasterizing each window's glyphs again in every frame. A window that finds the atlas full in a frame it shares starts
+    // one of its own, in which the other windows' glyphs give their room.
+    private void BuildAll(IReadOnlyList<PopupHandle> open, bool shared)
+    {
+        if (!shared)
+        {
+            _atlas.BeginFrame();
+        }
+
+        BuildLists(open);
+        if (shared && _atlas.FullInFrame)
+        {
+            _atlas.BeginFrame();
+            BuildLists(open);
+        }
+
+        _atlasFrame = _atlas.Frame;
+        MainBuilds++;
+        _motion.EndWindowBuild();
+    }
+
+    // Puts the window's lists in the order they are drawn: its own, then the popups'.
+    private void CollectDrawn(IReadOnlyList<PopupHandle> open)
+    {
+        _drawn[0] = _list;
+        for (int i = 0; i < open.Count; i++)
+        {
+            _drawn[i + 1] = open[i].List;
+        }
+    }
+
+    private void BuildLists(IReadOnlyList<PopupHandle> open)
+    {
+        BuildList(_list, _root, RootText);
+        _ = BuildPopups(open, all: true);
+    }
+
+    private bool BuildPopups(IReadOnlyList<PopupHandle> open, bool all)
+    {
+        bool built = false;
+        for (int i = 0; i < open.Count; i++)
+        {
+            PopupHandle popup = open[i];
+            if (all || popup.NeedsBuild)
+            {
+                popup.NeedsBuild = false;
+                BuildList(popup.List, popup.Root, _popupText);
+                built = true;
+            }
+        }
+
+        return built;
+    }
+
+    private static bool AnyToBuild(IReadOnlyList<PopupHandle> open)
+    {
+        for (int i = 0; i < open.Count; i++)
+        {
+            if (open[i].NeedsBuild)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void BuildList(DisplayList list, NodeHandle root, Color text)

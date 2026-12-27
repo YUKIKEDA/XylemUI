@@ -12,7 +12,7 @@ namespace XylemUI.Gallery.Tests;
 public sealed class GalleryPageTests
 {
     /// <summary>
-    /// The page of each control of row B1 opens with its samples, takes the other theme for its samples from its header's button,
+    /// The page of each control of rows B1 and B2 opens with its samples, takes the other theme for its samples from its header's button,
     /// and keeps them in the other language, with no error.
     /// </summary>
     /// <remarks>
@@ -31,7 +31,7 @@ public sealed class GalleryPageTests
     /// </remarks>
     /// <param name="name">The control's name.</param>
     /// <param name="role">The role of the first sample's control.</param>
-    /// <param name="label">Its name.</param>
+    /// <param name="label">Its name, or <see langword="null"/> for any.</param>
     /// <param name="en">The first sample's title in English.</param>
     /// <param name="ja">The same in Japanese.</param>
     /// <returns>A task that completes when the test ends.</returns>
@@ -47,10 +47,23 @@ public sealed class GalleryPageTests
     [InlineData("ButtonGroup", SemanticsRole.Button, "Cut", "A group of buttons", "ボタンのまとまり")]
     [InlineData("CompoundButton", SemanticsRole.Button, "New message", "A button with a second line", "2 行目のあるボタン")]
     [InlineData("HoldButton", SemanticsRole.Button, "Hold to erase", "A button to hold", "長押しするボタン")]
+    [InlineData("Checkbox", SemanticsRole.CheckBox, "Two-state checkbox", "A two-state checkbox", "2 つの状態のチェックボックス")]
+    [InlineData("Radio", SemanticsRole.RadioButton, "Option 1", "A group of radios", "ラジオのまとまり")]
+    [InlineData("Slider", SemanticsRole.Slider, null, "A simple slider", "簡単なスライダー")]
+    [InlineData("Select", SemanticsRole.ComboBox, null, "A select with items", "項目を並べた選択欄")]
+    [InlineData("Switch", SemanticsRole.Switch, "Wi-Fi", "A simple switch", "簡単なスイッチ")]
+    [InlineData("Rating", SemanticsRole.Slider, null, "A rating that can be cleared", "消せる評価")]
+    [InlineData("ColorPicker", SemanticsRole.Slider, null, "A simple color picker", "簡単な色の選択")]
+    [InlineData("SwatchPicker", SemanticsRole.RadioButton, null, "Swatches of colors", "色の見本")]
+    [InlineData("Dial", SemanticsRole.Slider, null, "A dial of an angle", "角度のつまみ")]
+    [InlineData("TreeSelect", SemanticsRole.ComboBox, null, "Choosing one node", "1 つの節を選ぶ")]
+    [InlineData("Cascader", SemanticsRole.ComboBox, null, "Choosing a place level by level", "段ごとに場所を選ぶ")]
+    [InlineData("Transfer", SemanticsRole.CheckBox, null, "Moving items between two lists", "2 つの一覧の間で移す")]
+    [InlineData("FontPicker", SemanticsRole.ComboBox, null, "A font picker", "フォントの選択")]
     public async Task PartPage_OpenedThemedAndTranslated_ShowsItsSamplesWithNoError(
         string name,
         SemanticsRole role,
-        string label,
+        string? label,
         string en,
         string ja
     )

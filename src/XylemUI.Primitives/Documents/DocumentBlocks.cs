@@ -44,60 +44,49 @@ internal static class DocumentBlocks
     ];
 
     /// <summary>
-    /// Makes the information of a quote: its role, and its name in the window's language, which a screen reader reads where the
-    /// quote starts (the owner's decision on Issue #1999).
-    /// </summary>
-    /// <returns>The information, which changes with the window's language.</returns>
-    public static IReadOnlySignal<AccessibilityInfo> UseQuoteInfo()
-    {
-        IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
-        return Computed.Create(() => new AccessibilityInfo { Role = SemanticsRole.Blockquote, Name = strings.Get().DocumentQuoteLabel });
-    }
-
-    /// <summary>
     /// Makes a row of the view: the block, made again when the document puts another block in its place with the same identity.
     /// </summary>
     /// <param name="item">The block's signal.</param>
-    /// <param name="look">The look.</param>
-    /// <param name="quote">The information of a quote, from <see cref="UseQuoteInfo"/>.</param>
+    /// <param name="parts">What the view's blocks share.</param>
     /// <returns>The row.</returns>
-    public static Element MakeRow(IReadOnlySignal<Block> item, DocumentLook look, IReadOnlySignal<AccessibilityInfo> quote) =>
+    public static Element MakeRow(IReadOnlySignal<Block> item, DocumentParts parts) =>
         Column()
-            .For(Computed.Create<IReadOnlyList<Block>>(() => [item.Get()]), static block => block, block => Make(block.Get(), look, quote))
+            .For(Computed.Create<IReadOnlyList<Block>>(() => [item.Get()]), static block => block, block => Make(block.Get(), parts))
             .Accessible(NoNode);
 
     // A block as the node of its kind. A paragraph is a box around its text: the role takes no name from its content, so the text
     // is a node of its own under it, as AccessKit's paragraph holds its runs.
-    private static Element Make(Block block, DocumentLook look, IReadOnlySignal<AccessibilityInfo> quote) =>
+    private static Element Make(Block block, DocumentParts parts) =>
         block switch
         {
-            ParagraphBlock paragraph => Box(TextOf(paragraph.Text, look, default)).Accessible(ParagraphInfo),
-            HeadingBlock heading => TextOf(heading.Text, look, look.Heading(heading.Level)).Accessible(HeadingInfo[heading.Level - 1]),
-            ListBlock list => List(list, look, quote),
-            ListItemBlock item => Blocks(item.Blocks, look, quote),
-            QuoteBlock inner => look.Quote(Blocks(inner.Blocks, look, quote)).Accessible(quote),
-            CodeBlock code => Code(code, look),
-            TableBlock table => Table(table, look),
-            TableCellBlock cell => TextOf(cell.Text, look, default),
-            _ => look.Rule().Accessible(Roles.Separator),
+            ParagraphBlock paragraph => Box(TextOf(paragraph.Text, parts, default)).Accessible(ParagraphInfo),
+            HeadingBlock heading => TextOf(heading.Text, parts, parts.Look.Heading(heading.Level)).Accessible(HeadingInfo[heading.Level - 1]),
+            ListBlock list => List(list, parts),
+            ListItemBlock item => Blocks(item.Blocks, parts),
+            QuoteBlock quote => parts.Look.Quote(Blocks(quote.Blocks, parts)).Accessible(parts.QuoteInfo),
+            CodeBlock code => Code(code, parts.Look),
+            TableBlock table => Table(table, parts),
+            TableCellBlock cell => TextOf(cell.Text, parts, default),
+            _ => parts.Look.Rule().Accessible(Roles.Separator),
         };
 
     // The blocks of a list's item or of a quote, down a column.
-    private static Element Blocks(IReadOnlyList<Block> blocks, DocumentLook look, IReadOnlySignal<AccessibilityInfo> quote)
+    private static Element Blocks(IReadOnlyList<Block> blocks, DocumentParts parts)
     {
         var children = new Element[blocks.Count];
         for (int i = 0; i < children.Length; i++)
         {
-            children[i] = Make(blocks[i], look, quote);
+            children[i] = Make(blocks[i], parts);
         }
 
-        return Column(children).Gap(look.BlockGap);
+        return Column(children).Gap(parts.Look.BlockGap);
     }
 
     // A list: each item after its mark, the bullet or the number, which the accessibility tree leaves out, or the box of an item
     // that has one, which it reads as a check box that cannot change.
-    private static Element List(ListBlock list, DocumentLook look, IReadOnlySignal<AccessibilityInfo> quote)
+    private static Element List(ListBlock list, DocumentParts parts)
     {
+        DocumentLook look = parts.Look;
         int count = list.Items.Count;
         var items = new Element[count];
         for (int i = 0; i < count; i++)
@@ -115,7 +104,7 @@ internal static class DocumentBlocks
                 PositionInSet = i + 1,
                 SizeOfSet = count,
             };
-            items[i] = Elements.Row(mark, Blocks(item.Blocks, look, quote).FlexGrow(1)).Gap(look.BlockGap).Accessible(info);
+            items[i] = Elements.Row(mark, Blocks(item.Blocks, parts).FlexGrow(1)).Gap(look.BlockGap).Accessible(info);
         }
 
         return Column(items).Gap(look.BlockGap).Accessible(ListInfo);
@@ -144,8 +133,9 @@ internal static class DocumentBlocks
     // A table: a grid of a column for each of the table's, as wide as its widest cell, whose rows take its columns (a subgrid), so
     // that each row is a row of the accessibility tree; in a box that scrolls across, so that a table wider than the view scrolls
     // by itself. The first row is the header.
-    private static Element Table(TableBlock table, DocumentLook look)
+    private static Element Table(TableBlock table, DocumentParts parts)
     {
+        DocumentLook look = parts.Look;
         int columns = table.Columns.Count;
         var rows = new Element[table.Rows.Count];
         for (int r = 0; r < rows.Length; r++)
@@ -160,7 +150,7 @@ internal static class DocumentBlocks
                     Role = header ? SemanticsRole.ColumnHeader : SemanticsRole.Cell,
                     Table = new SemanticsTable { ColumnIndex = c + 1 },
                 };
-                children[c] = TextOf(cells[c].Text, look, header ? look.HeaderCell : default)
+                children[c] = TextOf(cells[c].Text, parts, header ? look.HeaderCell : default)
                     .TextAlignment(table.Columns[c])
                     .GridColumn(c + 1)
                     .Accessible(info);
@@ -187,28 +177,73 @@ internal static class DocumentBlocks
         return Box(grid).Overflow(Overflow.Scroll, Overflow.Visible).Accessible(tableInfo);
     }
 
-    // The text of a block in the style around it, each run in the style of its marks; an image as its alternative text.
-    private static Element TextOf(InlineText text, DocumentLook look, SpanStyle outer) =>
-        Elements.Text((ref NodeTextWriter writer) => Write(ref writer, text, look, outer));
+    // The text of a block in the style around it, each run in the style of its marks; an image as its alternative text, and a link
+    // as a range of a link in the look's link style. The links' targets are made once here, since the writer runs at each write.
+    private static Element TextOf(InlineText text, DocumentParts parts, SpanStyle outer)
+    {
+        DocumentLook look = parts.Look;
+        object?[]? targets = parts.LinkTargets(text);
+        return Elements.Text((ref NodeTextWriter writer) => Write(ref writer, text, look, targets, outer));
+    }
 
-    private static void Write(ref NodeTextWriter writer, InlineText text, DocumentLook look, SpanStyle outer)
+    private static void Write(ref NodeTextWriter writer, InlineText text, DocumentLook look, object?[]? targets, SpanStyle outer)
     {
         using (writer.Style(outer))
         {
             ReadOnlySpan<char> chars = text.Text;
             int at = 0;
-            foreach (InlineRun run in text.Runs)
+            for (int i = 0; i < text.Runs.Count; i++)
             {
+                InlineRun run = text.Runs[i];
                 writer.Write(chars[at..run.Start]);
-                using (writer.Style(RunStyle(run, look, outer)))
+                switch (targets?[i])
                 {
-                    writer.Write(run.Image is { } image ? image.Alternative : chars.Slice(run.Start, run.Length));
+                    case Uri uri:
+                        using (writer.Link(uri))
+                        {
+                            WriteRun(ref writer, run, chars, look, outer, link: true);
+                        }
+
+                        break;
+                    case PointerHandler click:
+                        using (writer.Link(click))
+                        {
+                            WriteRun(ref writer, run, chars, look, outer, link: true);
+                        }
+
+                        break;
+                    default:
+                        WriteRun(ref writer, run, chars, look, outer, link: false);
+                        break;
                 }
 
                 at = run.Start + run.Length;
             }
 
             writer.Write(chars[at..]);
+        }
+    }
+
+    private static void WriteRun(
+        ref NodeTextWriter writer,
+        in InlineRun run,
+        ReadOnlySpan<char> chars,
+        DocumentLook look,
+        in SpanStyle outer,
+        bool link
+    )
+    {
+        SpanStyle style = RunStyle(run, look, outer);
+        if (link && style.Decoration is { } own && look.Link.Decoration is { } linked)
+        {
+            // A struck or underlined link keeps the link's lines with its own.
+            style = style with { Decoration = own with { Lines = own.Lines | linked.Lines } };
+        }
+
+        using (writer.Style(link ? look.Link : default))
+        using (writer.Style(style))
+        {
+            writer.Write(run.Image is { } image ? image.Alternative : chars.Slice(run.Start, run.Length));
         }
     }
 
