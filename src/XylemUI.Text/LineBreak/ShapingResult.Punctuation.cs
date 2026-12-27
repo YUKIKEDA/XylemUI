@@ -120,7 +120,8 @@ internal sealed partial class ShapingResult
     }
 
     // Finds the close marks at the end of a piece that halt can halve (design §4.14, "行の終わり"): a mark of the close class just
-    // before a break opportunity, one glyph, not trimmed already, in a run that trims; each with the width halt takes off it.
+    // before a break opportunity, or before a hard break and the opportunity after it, one glyph, not trimmed already, in a run that
+    // trims; each with the width halt takes off it.
     private void FindEndMarks(TextShaper shaper, ReadOnlySpan<int> closeMarks)
     {
         _endMarkCount = 0;
@@ -133,13 +134,20 @@ internal sealed partial class ShapingResult
                 k++;
             }
 
-            if (k == _breakCount || _breaks[k].Position != mark + 1 || mark >= Length)
+            int end = mark + 1;
+            bool hardBreak = end < Length && IsHardBreak(_text[end]);
+            if (hardBreak)
+            {
+                end += _text[end] == '\r' && end + 1 < Length && _text[end + 1] == '\n' ? 2 : 1;
+            }
+
+            if (k == _breakCount || _breaks[k].Position != end || mark >= Length)
             {
                 continue;
             }
 
             int glyph = _glyphAt[mark];
-            if (glyph < 0 || (glyph + 1 < _glyphCount && _glyphs[glyph + 1].Cluster == mark) || (mark + 1 < Length && _glyphAt[mark + 1] < 0))
+            if (glyph < 0 || (glyph + 1 < _glyphCount && _glyphs[glyph + 1].Cluster == mark) || (!hardBreak && end < Length && _glyphAt[end] < 0))
             {
                 continue;
             }
@@ -168,13 +176,20 @@ internal sealed partial class ShapingResult
             if (saving > 0)
             {
                 Grow(ref _endMarks, _endMarkCount + 1);
-                _endMarks[_endMarkCount++] = new EndMark(mark + 1, saving * _scales[run]);
+                _endMarks[_endMarkCount++] = new EndMark(end, mark, saving * _scales[run]);
             }
         }
     }
 
     // The width the close mark before a break opportunity gives up when halved at a line's end; 0 when there is none.
     private float EndSaving(int position)
+    {
+        int at = EndMarkAt(position);
+        return at < 0 ? 0 : _endMarks[at].Saving;
+    }
+
+    // The index in _endMarks of the close mark before a break opportunity; -1 when there is none.
+    private int EndMarkAt(int position)
     {
         int low = 0;
         int high = _endMarkCount - 1;
@@ -184,7 +199,7 @@ internal sealed partial class ShapingResult
             int at = _endMarks[middle].Position;
             if (at == position)
             {
-                return _endMarks[middle].Saving;
+                return middle;
             }
 
             if (at < position)
@@ -197,7 +212,7 @@ internal sealed partial class ShapingResult
             }
         }
 
-        return 0;
+        return -1;
     }
 
     private void Trim(int position, int pair, bool note)
@@ -267,8 +282,9 @@ internal sealed partial class ShapingResult
         }
     }
 
-    // A close mark at the end of a piece: the break opportunity after it, and the width halt takes off it.
-    private readonly record struct EndMark(int Position, float Saving)
+    // A close mark at the end of a piece: the break opportunity after it (after a hard break that follows it), its position, and the
+    // width halt takes off it.
+    private readonly record struct EndMark(int Position, int Mark, float Saving)
     {
         /// <inheritdoc/>
         public override string ToString()

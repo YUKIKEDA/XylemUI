@@ -517,7 +517,8 @@ internal sealed partial class ShapingResult
     }
 
     // One line's glyphs: the head and the tail shaped again where needed, the rest as shaped once. Returns its widths; with no
-    // result, only measures them. With `halfEnd`, the line's last character, a close mark, is shaped again with halt.
+    // result, only measures them. With `halfEnd`, the line's last close mark, before the hard break that ends it if any, is shaped
+    // again with halt.
     private (float Width, float WithSpaces) LayLine(in LineSpan line, TextShaper shaper, LineLayoutResult? result, bool halfEnd = false)
     {
         int headEnd = line.Start;
@@ -540,7 +541,7 @@ internal sealed partial class ShapingResult
         int haltAt = -1;
         if (halfEnd)
         {
-            haltAt = line.End - 1;
+            haltAt = _endMarks[EndMarkAt(line.End)].Mark;
             tailStart = Math.Min(tailStart, haltAt > line.Start && IsUnsafe(haltAt) ? PreviousSafe(haltAt, line.Start) : haltAt);
         }
 

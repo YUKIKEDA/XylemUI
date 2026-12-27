@@ -166,7 +166,7 @@ internal sealed class FontPunctuation
         if (full.Length == 1)
         {
             int advance = full[0].XAdvance;
-            ReadOnlySpan<ShapedGlyph> halved = shaper.ShapeRange(font, text, 0, 1, Language, null, [0]);
+            ReadOnlySpan<ShapedGlyph> halved = shaper.ShapeRange(font, text, 0, 1, Language, null, halt: [0]);
             saving = halved.Length == 1 ? Math.Max(0, advance - halved[0].XAdvance) : 0;
         }
 

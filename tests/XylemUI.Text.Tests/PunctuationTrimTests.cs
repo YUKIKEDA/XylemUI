@@ -343,6 +343,35 @@ public sealed class PunctuationTrimTests : IDisposable
     }
 
     /// <summary>
+    /// A line that ends at a hard break with a close mark that does not fit is ended with the mark halved, as a wrapped line is:
+    /// halving holds at the end of each line (design §4.14, "行の終わり"; CSS Text 4's allow-end).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "日日日。\n日日" and "日日日。\r\n日日" in the punctuation test font at 1,000 px, the spacing of punctuation on. The opportunity
+    ///   after 。 is after the hard break.
+    ///
+    /// Steps:
+    /// - Wrap each at 3,500 px and lay out.
+    ///
+    /// Expected:
+    /// - The first line ends after the hard break, 3,500 px (。 halved), not cut in an emergency; the second is "日日", 2,000 px.
+    /// </remarks>
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void LineEnd_BeforeAHardBreak_HalvesTheCloseMarkThatWouldNotFit(string hardBreak)
+    {
+        Shape("日日日。" + hardBreak + "日日", trim: true);
+        int second = 4 + hardBreak.Length;
+
+        LaidLine[] lines = Lines((3 * Full) + Half);
+
+        Assert.Equal([(0, second, false), (second, second + 2, false)], lines.Select(l => (l.Span.Start, l.Span.End, l.Span.Emergency)));
+        Assert.Equal([(3 * Full) + Half, 2 * Full], lines.Select(l => l.Width));
+    }
+
+    /// <summary>
     /// A line whose close mark fits at full width keeps it full: the line's end is not evened out (design §4.14, "行の終わり").
     /// </summary>
     /// <remarks>
