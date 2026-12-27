@@ -556,8 +556,15 @@ public static partial class Primitive
                 {
                     NavigationViewMode mode = _mode.Get();
                     double width = mode == NavigationViewMode.Left && _open.Get() ? _options.OpenPaneLength : _options.CompactPaneLength;
-                    LayoutStyle style = _tree.Nodes.GetRef(node).Layout.Style;
-                    LayoutStyle next = style with { Width = Length.Px((float)width), Hidden = mode == NavigationViewMode.LeftMinimal };
+                    LayoutStyle style = _tree.WrittenStyleOf(node);
+
+                    // The least width too, so that a wide content does not press the pane below its width (Issue #2098).
+                    LayoutStyle next = style with
+                    {
+                        Width = Length.Px((float)width),
+                        MinWidth = Length.Px((float)width),
+                        Hidden = mode == NavigationViewMode.LeftMinimal,
+                    };
                     if (next != style)
                     {
                         _tree.SetStyle(node, next);
@@ -569,16 +576,18 @@ public static partial class Primitive
 
             Element toggle = Show(_isMinimal, () => Toggle().Absolute(0, 0));
             DialogOptions? look = DialogPresenter.Current.Use().Dialog;
-            Element drawer = Drawer(
+            var settings = new DrawerOptions
+            {
+                Side = DrawerSide.Start,
+                Backdrop = look?.Backdrop,
+                Motion = look?.Motion,
+                BackdropMotion = look?.BackdropMotion,
+            };
+            Element drawer = ThemedDrawer(
                 _drawerOpen,
                 () => Fill(Slot(Pane(PaneKind.Drawer), _options.OpenPaneLength)),
-                new DrawerOptions
-                {
-                    Side = DrawerSide.Start,
-                    Backdrop = look?.Backdrop,
-                    Motion = look?.Motion,
-                    BackdropMotion = look?.BackdropMotion,
-                }
+                () => settings,
+                static strings => strings.DrawerLabel
             );
 
             // Only the automatic form reads the view's width; a fixed form writes no size after a layout.
@@ -1025,7 +1034,7 @@ public static partial class Primitive
         {
             state = new ScrollState();
             Element box = Column(list).Overflow(Overflow.Visible, Overflow.Scroll).ScrollState(state).ScrollBars(_options.ScrollBars);
-            _tree.SetStyle(box.Node, _tree.Nodes.GetRef(box.Node).Layout.Style with { MinHeight = Length.Px(0) });
+            _tree.SetStyle(box.Node, _tree.WrittenStyleOf(box.Node) with { MinHeight = Length.Px(0) });
             return box;
         }
 
@@ -1358,7 +1367,7 @@ public static partial class Primitive
                 if (withMore)
                 {
                     // The box takes what the band leaves it and may shrink below its entries, which it then hides.
-                    tree.SetStyle(node, tree.Nodes.GetRef(node).Layout.Style with { MinWidth = Length.Px(0) });
+                    tree.SetStyle(node, tree.WrittenStyleOf(node) with { MinWidth = Length.Px(0) });
                     box = box.OverflowItems(owner._overflow);
                 }
 
@@ -1686,7 +1695,7 @@ public static partial class Primitive
                 NodeHandle box = children.Node;
                 _ = Effect.Create(() =>
                 {
-                    LayoutStyle style = tree.Nodes.GetRef(box).Layout.Style;
+                    LayoutStyle style = tree.WrittenStyleOf(box);
                     bool hidden = !shows.Get();
                     if (style.Hidden != hidden)
                     {

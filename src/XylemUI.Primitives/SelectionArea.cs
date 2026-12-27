@@ -52,6 +52,7 @@ public static partial class Primitive
         private readonly List<NodeHandle> _leaves = [];
         private readonly StringBuilder _copy = new();
         private UiTree _tree = null!;
+        private IClipboard? _clipboard;
         private NodeHandle _area;
         private WindowInput? _input;
         private AutoScroll? _scroller;
@@ -82,6 +83,7 @@ public static partial class Primitive
         {
             Element area = Box(child);
             _tree = area.Tree!;
+            _ = Clipboard.Current.TryUseInside(out _clipboard);
             _area = area.Node;
             _tree.SetSelectsText(_area);
             _ = area.Focusable()
@@ -294,14 +296,15 @@ public static partial class Primitive
         {
             NodeHandle node = _leaves[_focus.Leaf];
             TextLeaf leaf = _tree.Nodes.GetRef(node).Text!;
-            Vector2 origin = WindowOrigin(_tree, node) + new Vector2(leaf.PaddingBorder.Left, leaf.PaddingBorder.Top);
+            float scale = WindowScale(_tree, node);
+            Vector2 origin = WindowOrigin(_tree, node) + (new Vector2(leaf.PaddingBorder.Left, leaf.PaddingBorder.Top) * scale);
             if (leaf.LineBreaks is not { Committed: >= 0 })
             {
                 return origin;
             }
 
             Rect caret = TextCaret.CaretGeometry(leaf, _focus.Offset, Affinity.Downstream).Rect;
-            return origin + new Vector2(caret.X, caret.Y + caret.Height);
+            return origin + (new Vector2(caret.X, caret.Y + caret.Height) * scale);
         }
 
         // Inside the window, the area that loses the focus loses its selection, but to its own context menu, whose keys go on to the
@@ -540,7 +543,7 @@ public static partial class Primitive
         // out (design §4.10, "Copy").
         private void Copy()
         {
-            if (_anchor == _focus || _tree.Clipboard is not { } clipboard)
+            if (_anchor == _focus || _clipboard is not { } clipboard)
             {
                 return;
             }
