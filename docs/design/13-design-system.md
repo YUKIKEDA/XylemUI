@@ -6660,7 +6660,7 @@ Fluent.ChatBubble(Column(Attachments(message), DocumentView(message.Body)).Gap(8
   - 答えが終わった時: §3.4「伸びている項目」のとおり、一覧が全文を 1 回読む（`Growing` の印が外れた時）。Copilot も、終わった時に全文を読む（同じファイル 79〜92 行目）
   - 各発言の名前（`VirtualOptions.AccessibleItem`）: 「You said: 本文」と「Assistant said: 本文」。添付があれば、最後に「, 1 attachment」「, 2 attachments」のように数を読む。Copilot も、隠した見出し「You said: 」「Copilot said: 」で読ませる（`UserMessage/useUserMessage.js` 59 行目、`CopilotMessage/useCopilotMessage.js` の見出しの初めの値）
   - 付けた絵: アプリが説明を渡さない時は、ファイル名を `ImageOptions.Label` に渡す
-  - ボタンの名前: Send、Stop、Attach、Copy、Regenerate、Good response、Bad response、Edit、Scroll down（新しい発言がある時は「Scroll down, 3 new messages」）。Good response と Bad response のボタンを置くかは、上の「答え」の提案による。Copilot の下へ戻るボタンは「Scroll down」と読む（`ScrollDownButton/useScrollDownButton.js` 29 行目）。AI Dev Gallery は「Send Message」「Stop」「Rewrite This Message」である
+  - ボタンの名前: Send、Stop、Attach、Copy、Regenerate、Good response、Bad response、Edit、Scroll down（新しい発言がある時は「Scroll down, 3 new messages」）。Good response と Bad response のボタンは、上の「答え」のとおり置く（[オーナーの決定](https://github.com/YUKIKEDA/XylemUI/issues/2189#issuecomment-8115767808)）。Copilot の下へ戻るボタンは「Scroll down」と読む（`ScrollDownButton/useScrollDownButton.js` 29 行目）。AI Dev Gallery は「Send Message」「Stop」「Rewrite This Message」である
 - **見本の文言（決定（コメント 8114912300））:** 見本の画面の文言は英語である（ほかの見本と同じ）
 - **確かめ方:**
   - `Fluent.ChatBubble`: 明るい・暗い・ハイコントラストのゴールデン画像（`XylemUI.Theme.Fluent.Tests`）。長い文が 80 % で折り返すこと、右に寄ること
