@@ -244,8 +244,17 @@ public static class FontFallback
         Font? last = null;
         float lastScale = 1;
         Unicode.ScriptRuns scripts = ScriptsOf(text, start, end, runs);
+        int paragraphEnd = start;
         while (start < end)
         {
+            // A paragraph (below) forgets the font of the one before it.
+            if (start >= paragraphEnd)
+            {
+                int feed = text[start..end].IndexOf('\n');
+                paragraphEnd = feed < 0 ? end : start + feed + 1;
+                last = start > 0 && text[start - 1] == '\n' ? null : last;
+            }
+
             // Characters that draw nothing take no font of their own (Issue #2079): a font has no glyph for them, and the provider,
             // or the bundled font after it, gave them another font than the text around them, whose metrics moved the baseline of
             // their line. They take the font of the run before them in their paragraph; at the paragraph's start, the font of the
@@ -257,12 +266,12 @@ public static class FontFallback
             if (DrawsNothing(text[start]))
             {
                 int after = start + 1;
-                while (after < end && DrawsNothing(text[after]) && text[after - 1] != '\n')
+                while (after < paragraphEnd && DrawsNothing(text[after]))
                 {
                     after++;
                 }
 
-                bool ends = text[after - 1] == '\n' || after == end;
+                bool ends = after == paragraphEnd;
                 if (last is not null || ends)
                 {
                     if (last is null)
@@ -272,7 +281,6 @@ public static class FontFallback
                     }
 
                     AddByScript(text, end, offset, last, lastScale, ref start, after, ref scripts, runs, first);
-                    last = text[after - 1] == '\n' ? null : last;
                     continue;
                 }
 
@@ -288,7 +296,7 @@ public static class FontFallback
             // Checked at the run's end alone, not by walking the run: most texts are one run, which ends at the text's end. A run that
             // ends inside a cluster goes on to the cluster's end, found by walking the cluster forward from its start once, so that a
             // long cluster is not read again at each of its code points (Issue #1190).
-            int stop = Math.Min(end, start + match.Length);
+            int stop = StopBeforeAParagraphOfNothing(text, start, Math.Min(end, start + match.Length));
             if (stop < end && !Unicode.Graphemes.IsBoundary(text, stop))
             {
                 stop = Math.Min(end, Unicode.Graphemes.NextBoundary(text, Unicode.Graphemes.PreviousBoundary(text, stop)));
@@ -296,7 +304,7 @@ public static class FontFallback
 
             start = from;
             AddByScript(text, end, offset, match.Font!, match.Scale, ref start, stop, ref scripts, runs, first);
-            (last, lastScale) = (text[stop - 1] == '\n' ? null : match.Font, match.Scale);
+            (last, lastScale) = (match.Font, match.Scale);
         }
     }
 
@@ -309,6 +317,25 @@ public static class FontFallback
     /// <returns><see langword="true"/> for U+0000 to U+001F, U+007F to U+009F, U+2028, and U+2029.</returns>
     internal static bool DrawsNothing(char character) =>
         character < '\u0020' || (character >= '\u007F' && character <= '\u009F') || character is '\u2028' or '\u2029';
+
+    // The end of a run of the provider's that goes on into later paragraphs (a range of a text with styles is asked for whole): the
+    // start of the first of them that starts with a character that draws nothing, which takes its font as a paragraph's start does.
+    private static int StopBeforeAParagraphOfNothing(ReadOnlySpan<char> text, int start, int stop)
+    {
+        for (int feed = text[start..stop].IndexOf('\n'); feed >= 0; )
+        {
+            int next = start + feed + 1;
+            if (next >= stop || DrawsNothing(text[next]))
+            {
+                return next >= stop ? stop : next;
+            }
+
+            start = next;
+            feed = text[start..stop].IndexOf('\n');
+        }
+
+        return stop;
+    }
 
     // Adds the runs of a font from `start` to `stop`, cut where the script changes, and moves `start` to `stop`.
     private static void AddByScript(
@@ -345,7 +372,6 @@ public static class FontFallback
         int feed = text[start..end].IndexOf('\n');
         return new Unicode.ScriptRuns(text, start, feed < 0 ? end : start + feed + 1, runs.Count > 0 ? runs[^1].Script : 0);
     }
-
 
     private static Font OpenBundled()
     {

@@ -173,7 +173,17 @@ public sealed class HardBreakTests : IDisposable
         foreach (string c in Breaks.Where(static b => b.Length == 1))
         {
             string text = "ab" + c + "\u0301c";
-            ReadOnlySpan<ShapedGlyph> shaped = _shaper.ShapeRange(FontFallback.Bundled, text, 0, text.Length, TestFont.Japanese, null, ref flags, 0);
+            ReadOnlySpan<ShapedGlyph> shaped = _shaper.ShapeRange(
+                FontFallback.Bundled,
+                text,
+                0,
+                text.Length,
+                TestFont.Japanese,
+                null,
+                0,
+                ref flags,
+                0
+            );
             Assert.Equal(2, shaped[3].Cluster);
             _shaped.Shape(
                 text,
@@ -210,8 +220,9 @@ public sealed class HardBreakTests : IDisposable
     ///
     /// Expected:
     /// - "ab" + c + "cd" is one run of the letters' font; "あ" + c + "い" one of the kana font; c + "ab" one of the letters'
-    ///   font; c alone one of the letters' font, which draws the space; in "ab\n" + c + "\nあ", the empty paragraph c + "\n" takes
-    ///   the space's font, not the kana after it: "ab\n" + c + "\n" in the letters' font, "あ" in the kana font. No run is the
+    ///   font, or two of it for a c that ends a paragraph, whose paragraph has no script and "ab" Latin's (#2149); c alone one of
+    ///   the letters' font, which draws the space; in "ab\n" + c + "\nあ", the empty paragraph c + "\n" takes the space's font,
+    ///   not the kana after it: "ab\n" + c + "\n" in the letters' font, "あ" in the kana font. No run is the
     ///   bundled font's.
     /// </remarks>
     [Fact]
@@ -225,7 +236,10 @@ public sealed class HardBreakTests : IDisposable
         {
             Assert.Equal([(letters, 0, c.Length + 4)], RunsOf(provider, "ab" + c + "cd", runs));
             Assert.Equal([(kana, 0, c.Length + 2)], RunsOf(provider, "あ" + c + "い", runs));
-            Assert.Equal([(letters, 0, c.Length + 2)], RunsOf(provider, c + "ab", runs));
+            Assert.Equal(
+                c.Contains('\n') ? [(letters, 0, c.Length), (letters, c.Length, 2)] : [(letters, 0, c.Length + 2)],
+                RunsOf(provider, c + "ab", runs)
+            );
             Assert.Equal([(letters, 0, c.Length)], RunsOf(provider, c, runs));
             Assert.Equal([(letters, 0, c.Length + 4), (kana, c.Length + 4, 1)], RunsOf(provider, "ab\n" + c + "\nあ", runs));
         }
