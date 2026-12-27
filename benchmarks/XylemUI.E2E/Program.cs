@@ -63,6 +63,7 @@
 //   gpu-fence [rounds] [copies] how the UI thread learns that the GPU finished: fence, event, EnqueueSetEvent (row R2, no window)
 //   event-latency [samples] [--presentmon <exe>]   a posted message to the present call and to the display (the stand-in for input latency)
 //   resize-text [passes]       relayout of 10,101 text leaves after a window resize, cache hits and misses
+//   sort-bytes                 no window: the bytes per call of each form of sort the frame path uses (Issue #2152, SortCost.cs)
 //   resize-long-text [lines] [passes]  no window: one text of N lines (10,000 by default) broken again at a new width at each pass
 //   text-align [start|center|end|justify]  no window: resize-text's tree with the root column's alignment: the first layout, the
 //                              resizes, the draw stage, and a change of the alignment (row T18, TextAlignCost.cs)
@@ -666,6 +667,7 @@ return SceneErrors.Finish(
         "gpu-fence" => GpuFenceCost.Run(Number(1, 50), Number(2, 64)),
         "event-latency" => EventLatency.Run(Number(1, 100), External.Option(args, "--presentmon")),
         "resize-text" => CoreCosts.ResizeText(Number(1, 51)),
+        "sort-bytes" => SortCost.Run(),
         "resize-long-text" => CoreCosts.ResizeLongText(Number(1, 10_000), Number(2, 51)),
         "text-style" => TextStyleCost.Run(Number(1, 21)),
         "text-align" => TextAlignCost.Run(args.Length > 1 ? args[1] : null),
