@@ -20,6 +20,9 @@ internal sealed class ScheduleData(IReadOnlyList<Appointment<string>> ones, IRea
     // Names the series that a split makes.
     private int _split;
 
+    // Names the appointments that the user makes.
+    private int _made;
+
     /// <summary>
     /// Returns the appointments that touch a range of days.
     /// </summary>
@@ -63,6 +66,22 @@ internal sealed class ScheduleData(IReadOnlyList<Appointment<string>> ones, IRea
     /// <returns>The series, or <see langword="null"/> for one that does not repeat.</returns>
     public AppointmentSeries? SeriesOf(Appointment<string> appointment) =>
         Find(appointment) is ({ } series, DateOnly date) ? new AppointmentSeries(series.First, date) : null;
+
+    /// <summary>
+    /// Adds an appointment that the user made.
+    /// </summary>
+    /// <param name="draft">The appointment.</param>
+    /// <returns><see langword="null"/>: every appointment is taken.</returns>
+    public string? Create(AppointmentDraft draft)
+    {
+        var made = new Appointment<string>($"made-{++_made}", draft.Title, draft.Start, draft.End)
+        {
+            AllDay = draft.AllDay,
+            Category = draft.Category,
+        };
+        _ones.Set([.. _ones.Get(), made]);
+        return null;
+    }
 
     /// <summary>
     /// Changes one appointment, or deletes it.

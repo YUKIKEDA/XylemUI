@@ -12,6 +12,8 @@ namespace Schedule;
 public static class ScheduleApp
 {
     private static readonly DateTime Monday = new(2000, 1, 3);
+    private static readonly AppointmentCategory Work = new("Work", Color.FromRgb(0x0F6CBD));
+    private static readonly AppointmentCategory Home = new("Home", Color.FromRgb(0x107C10));
 
     /// <summary>
     /// Makes the root: the schedule in the whole window.
@@ -30,9 +32,11 @@ public static class ScheduleApp
                             Date = Signal.Create(DateOnly.FromDateTime(Monday)),
                             FirstDayOfWeek = DayOfWeek.Sunday,
                             Change = change => data.Change(change.Before, change.After),
+                            Create = data.Create,
                             Delete = appointment => data.Change(appointment, null),
                             Series = data.SeriesOf,
                             ChangeSeries = data.ChangeSeries,
+                            Categories = [Work, Home],
                         }
                     )
                     .FlexGrow(1)
@@ -44,20 +48,18 @@ public static class ScheduleApp
     // Review is every Monday from the one before the week shown, but for the Monday after it, when it is at 14:00.
     private static ScheduleData Few()
     {
-        var work = new AppointmentCategory("Work", Color.FromRgb(0x0F6CBD));
-        var home = new AppointmentCategory("Home", Color.FromRgb(0x107C10));
         DateTime first = Monday.AddDays(-7);
         DateTime moved = Monday.AddDays(7);
         return new ScheduleData(
             [
-                new("dentist", "Dentist", Monday.AddHours(14), Monday.AddHours(15)) { Category = home },
+                new("dentist", "Dentist", Monday.AddHours(14), Monday.AddHours(15)) { Category = Home },
                 new("lunch", "Lunch", Monday.AddHours(36), Monday.AddHours(37)),
-                new("design", "Design", Monday.AddHours(36.5), Monday.AddHours(38)) { Category = work },
+                new("design", "Design", Monday.AddHours(36.5), Monday.AddHours(38)) { Category = Work },
             ],
             [
                 new(
                     "review",
-                    new AppointmentDraft("Review", first.AddHours(9), first.AddHours(10), AllDay: false, work)
+                    new AppointmentDraft("Review", first.AddHours(9), first.AddHours(10), AllDay: false, Work)
                     {
                         Recurrence = new(RecurrenceFrequency.Weekly) { DaysOfWeek = [DayOfWeek.Monday] },
                     },
@@ -65,7 +67,7 @@ public static class ScheduleApp
                     {
                         [DateOnly.FromDateTime(moved)] = new("review 2000-01-10", "Review", moved.AddHours(14), moved.AddHours(15))
                         {
-                            Category = work,
+                            Category = Work,
                             Repeats = true,
                         },
                     }

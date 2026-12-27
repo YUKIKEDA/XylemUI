@@ -308,6 +308,12 @@ internal sealed class HeadlessPlatformWindow(
     public int SetStateCalls { get; private set; }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// <see langword="true"/> at the start: the headless window records every message, as a window that assistive technology reads.
+    /// </remarks>
+    public bool HearsAnnouncements { get; set; } = true;
+
+    /// <inheritdoc/>
     public void Announce(string message, AnnouncePriority priority) => _announcements.Add(new HeadlessAnnouncement(message, priority));
 
     /// <inheritdoc/>

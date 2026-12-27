@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22000.0</TargetFramework>
+    <PublishAot>true</PublishAot>
+    <RootNamespace>Gallery</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\XylemUI.Desktop\XylemUI.Desktop.csproj" />
+    <ProjectReference Include="..\..\src\XylemUI.Theme.Fluent\XylemUI.Theme.Fluent.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The Gallery's own words in English and Japanese (design §13.3, "言語"), which the generator turns into GalleryStrings. -->
+    <AdditionalFiles Include="l10n\*.arb" />
+    <!-- The samples' code, which a card shows as it runs (design §13.3, "ソースコード"): the build puts each file into the assembly,
+         and the card cuts the sample's method out of it. -->
+    <EmbeddedResource Include="Samples\*.cs" LogicalName="Samples/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The end-to-end tests open the Gallery's pages headless (design §13.3, "CI"). -->
+    <InternalsVisibleTo Include="XylemUI.Gallery.Tests" />
+  </ItemGroup>
+  <!-- The place of the Gallery in the repository, which the page header's link to the samples' code on GitHub is made from (design
+       §13.3, "部品のページ"; Issue #1795, the answer to question 5): the build writes it, so that the link follows the folder when it
+       moves. The repository's root is the folder of global.json. -->
+  <PropertyGroup>
+    <GalleryRepositoryRoot>$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', 'global.json'))</GalleryRepositoryRoot>
+    <GalleryFolder>$([MSBuild]::MakeRelative('$(GalleryRepositoryRoot)\', '$(MSBuildProjectDirectory)').Replace('\', '/').TrimEnd('/'))</GalleryFolder>
+  </PropertyGroup>
+  <Target Name="WriteGalleryPaths" BeforeTargets="BeforeCompile;CoreCompile">
+    <PropertyGroup>
+      <GalleryPathsFile>$(IntermediateOutputPath)GalleryPaths.g.cs</GalleryPathsFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <GalleryPathsLine Include="// &lt;auto-generated/&gt;" />
+      <GalleryPathsLine Include="namespace Gallery%3B" />
+      <GalleryPathsLine Include="internal static class GalleryPaths" />
+      <GalleryPathsLine Include="{" />
+      <GalleryPathsLine Include="    public const string Folder = &quot;$(GalleryFolder)&quot;%3B" />
+      <GalleryPathsLine Include="}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(GalleryPathsFile)" Lines="@(GalleryPathsLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(GalleryPathsFile)" />
+      <FileWrites Include="$(GalleryPathsFile)" />
+    </ItemGroup>
+  </Target>
+  <Import Project="..\..\src\XylemUI.Core\XylemUI.Core.targets" />
+  <Import Project="..\..\src\XylemUI.Text\XylemUI.Text.targets" />
+  <Import Project="..\..\src\XylemUI.Theme.Fluent\XylemUI.Theme.Fluent.targets" />
+  <Import Project="..\PlatformHost.targets" />
+</Project>

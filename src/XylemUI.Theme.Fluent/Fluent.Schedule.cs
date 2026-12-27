@@ -17,6 +17,13 @@ public static partial class Fluent
     /// <see cref="Primitive.Schedule{TKey}(Func{DateRange, IReadOnlyList{Appointment{TKey}}}, ScheduleOptions{TKey}?)"/> says.
     /// </summary>
     /// <remarks>
+    /// Without an <see cref="ScheduleOptions{TKey}.OpenEditor"/> of the app's, a dialog edits an appointment: its title, whether it
+    /// lasts all day, its start and end, and its category. It opens for a new one where the app gives
+    /// <see cref="ScheduleOptions{TKey}.Create"/>, and for one there is, but not one that is read only, where it gives
+    /// <see cref="ScheduleOptions{TKey}.Change"/>; with <see cref="ScheduleOptions{TKey}.Delete"/> it also deletes that one. An app
+    /// that has its own editor leaves the dialog's code out of its NativeAOT binary with the project's property
+    /// <c>XylemUIScheduleEditorSupport</c> set to <c>false</c>; a schedule with no <c>OpenEditor</c> then opens nothing.
+    ///
     /// The schedule takes the height its parent gives it: without a height of its own or of its parent's, the grid of the hours is as
     /// tall as its 24 hours and does not scroll, and a month has two lines a day. For one that fills the window, put it in a
     /// column with the window's height (<see cref="ElementExtensions.HeightFraction(Element, float)"/> of 1) and let it grow
@@ -44,7 +51,10 @@ public static partial class Fluent
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
         ScheduleStyle given = style ?? new ScheduleStyle();
         ScheduleOptions<TKey> settings = options ?? new ScheduleOptions<TKey>();
-        var look = new ScheduleLook(theme, settings.HourHeight, hasOwnLook: settings.Appointment is not null);
+
+        // The switch is asked for first, so that ILC leaves the editor out of an app that turns it off.
+        Action<AppointmentEditing>? editor = ScheduleEditorSupport.IsSupported && settings.OpenEditor is null ? AppointmentEditor.Use(theme) : null;
+        var look = new ScheduleLook(theme, settings.HourHeight, hasOwnLook: settings.Appointment is not null, editor);
         settings = settings with
         {
             View = settings.View ?? Signal.Create(ScheduleView.Week),
@@ -167,7 +177,7 @@ public static partial class Fluent
         private readonly float _hour;
         private readonly Computed<DateFormatter> _timeFormat;
 
-        public ScheduleLook(IReadOnlySignal<FluentTheme> theme, float hour, bool hasOwnLook)
+        public ScheduleLook(IReadOnlySignal<FluentTheme> theme, float hour, bool hasOwnLook, Action<AppointmentEditing>? editor)
         {
             (_theme, _hour) = (theme, hour);
             IReadOnlySignal<LocaleData> locale = Localization.Data.Use();
@@ -183,6 +193,7 @@ public static partial class Fluent
                 weekWidth: 48,
                 target: Target,
                 timesFrom: hasOwnLook ? float.PositiveInfinity : TwoLines,
+                editor: editor,
                 scope: static (scope, text, enabled) => Radio(scope, text, enabled),
                 reusesLooks: !hasOwnLook
             );
