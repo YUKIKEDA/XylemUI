@@ -834,8 +834,6 @@ public sealed class DialogHostTests
         Assert.Equal([(true, "More"), (false, "More"), (true, "More")], seen);
     }
 
-<<<<<<< HEAD
-=======
     /// <summary>
     /// The box that scrolls keeps the focus it has when it can no longer scroll, and takes none again once the focus left it (Issue
     /// #2271).
@@ -893,7 +891,6 @@ public sealed class DialogHostTests
         (bool Has, bool Takes) Now() => (app.Tree.Focus.Focused == box.Node, app.AccessibilityOf(box).IsFocusable);
     }
 
->>>>>>> fix/2271-focus-within-unfocusable
     // A dialog's task ends on the UI thread, which the test holds: waiting for one that did not end would never return, so a test
     // reads only an ended one.
     private static T Ended<T>(Task<T> task)
