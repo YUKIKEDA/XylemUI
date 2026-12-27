@@ -5,8 +5,8 @@ namespace XylemUI.Primitives;
 
 /// <summary>
 /// Spreads the families a window's font pickers draw for the first time over its frames (design §13.1, "フォントの選択（FontPicker）";
-/// roadmap row T23): a page of the list asks for about a dozen fonts at once, which takes longer than a frame of 60 Hz when the OS has
-/// not read them lately. A family shown before is drawn at once.
+/// roadmap row T23): a page of the list asks for about a dozen fonts at once, which may take longer than a frame of 60 Hz. A family
+/// shown before is drawn at once.
 /// </summary>
 /// <param name="tree">The window's tree, whose frames give the turns.</param>
 /// <param name="samples">How the window's families are drawn.</param>
@@ -17,15 +17,21 @@ internal sealed class FontTurns(UiTree tree, FontSamples samples) : Ticking
     /// </summary>
     internal const int PerFrame = 4;
 
+    /// <summary>
+    /// The time a frame looks for how families are drawn, after which it starts no more tries (<see cref="FontSamples.Search"/>). The
+    /// names it draws are shaped and rasterized after it, in about as long again.
+    /// </summary>
+    internal static readonly TimeSpan SearchTime = TimeSpan.FromMilliseconds(4);
+
     private static readonly ConditionalWeakTable<UiTree, FontTurns> OfTrees = [];
 
     // The names that wait, in the order they were made; one that leaves the list leaves here.
     private readonly List<Turn> _waiting = [];
 
-    // The families the running frame, or the last one, draws for the first time; and those of the next frame, which a key that moves the
-    // focus to a row not made yet makes before that frame starts.
-    private int _taken;
-    private int _ahead;
+    // What the running frame, or the last one, took of its share; and what is taken of the next frame's, by a key that moves the focus to
+    // a row not made yet, which is made before that frame starts.
+    private Share _share;
+    private Share _ahead;
 
     /// <summary>
     /// Returns the turns of the window whose root function is running, one object for all its pickers.
@@ -59,11 +65,8 @@ internal sealed class FontTurns(UiTree tree, FontSamples samples) : Ticking
 
         // The next frame gives the turns anew, and to those that wait first.
         tree.Animations.Add(this);
-        ref int taken = ref tree.IsInFrame ? ref _taken : ref _ahead;
-        if (_waiting.Count == 0 && taken < PerFrame)
+        if (_waiting.Count == 0 && Take(ref tree.IsInFrame ? ref _share : ref _ahead, family))
         {
-            taken++;
-            _ = samples.Of(family);
             return null;
         }
 
@@ -76,33 +79,51 @@ internal sealed class FontTurns(UiTree tree, FontSamples samples) : Ticking
     /// <inheritdoc/>
     internal override bool Tick(TimeSpan now)
     {
-        (_taken, _ahead) = (_ahead, 0);
+        (_share, _ahead) = (_ahead, default);
         int given = 0;
-        while (given < _waiting.Count && (_taken < PerFrame || samples.Has(_waiting[given].Family)))
+        while (given < _waiting.Count && (samples.Has(_waiting[given].Family) || Take(ref _share, _waiting[given].Family)))
         {
-            string family = _waiting[given++].Family;
-            if (!samples.Has(family))
+            given++;
+        }
+
+        if (given > 0)
+        {
+            // Out of the list before their rows change: a row made again by its turn ends the scope it waited in.
+            Turn[] turns = [.. _waiting.Take(given)];
+            _waiting.RemoveRange(0, given);
+            foreach (Turn turn in turns)
             {
-                _taken++;
-                _ = samples.Of(family);
+                turn.Came.Set(true);
             }
         }
 
-        if (given == 0)
+        // One more frame when this one took of its share, also when none waits: the share is over with the frame.
+        return _waiting.Count > 0 || _share.Families > 0;
+    }
+
+    // Looks for how a family is drawn when the frame's share has room for it. Returns whether that is known; the next frame goes on
+    // with one that the time stopped.
+    private bool Take(ref Share share, string family)
+    {
+        if (share.Families >= PerFrame || share.Time >= SearchTime)
         {
-            return _taken > 0;
+            return false;
         }
 
-        // Out of the list before their rows change: a row made again by its turn ends the scope it waited in.
-        Turn[] turns = [.. _waiting.Take(given)];
-        _waiting.RemoveRange(0, given);
-        foreach (Turn turn in turns)
-        {
-            turn.Came.Set(true);
-        }
+        share.Families++;
+        TimeProvider time = tree.Time;
+        long start = time.GetTimestamp();
+        TimeSpan left = SearchTime - share.Time;
+        bool found = samples.Search(family, () => time.GetElapsedTime(start) < left);
+        share.Time += time.GetElapsedTime(start);
+        return found;
+    }
 
-        // One more frame, also when none waits: the turns this frame gave are over with it.
-        return true;
+    // What a frame took: the families started, and the time spent on them.
+    private struct Share
+    {
+        public int Families;
+        public TimeSpan Time;
     }
 
     private sealed class Turn(string family)
