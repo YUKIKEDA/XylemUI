@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using XylemUI.Text.Bidi;
 using XylemUI.Text.Unicode;
 
 namespace XylemUI.Text.LineBreak;
@@ -243,7 +244,7 @@ internal sealed partial class ShapingResult
             for (int g = 0; g < shaped.Length; g++)
             {
                 ShapedGlyph glyph = shaped[g];
-                float advance = (glyph.XAdvance * scale) + Spacing(shaped, g, spacing);
+                float advance = (glyph.XAdvance * scale) + Spacing(text, shaped, g, spacing);
                 AddGlyph(new LaidGlyph(glyph.GlyphId, glyph.Cluster, advance, glyph.XOffset * scale, glyph.YOffset * scale, r));
             }
 
@@ -699,7 +700,7 @@ internal sealed partial class ShapingResult
                 var laid = new LaidGlyph(
                     glyph.GlyphId,
                     glyph.Cluster + contextStart,
-                    (glyph.XAdvance * scale) + Spacing(shaped, g, style.LetterSpacing),
+                    (glyph.XAdvance * scale) + Spacing(scratch, shaped, g, style.LetterSpacing),
                     glyph.XOffset * scale,
                     glyph.YOffset * scale,
                     run
@@ -724,9 +725,14 @@ internal sealed partial class ShapingResult
     }
 
     // The letter spacing goes to the last glyph of each cluster, after its advance, as SkParagraph adds it to each cluster
-    // (design §4.8). The glyphs are left to right, so a cluster's glyphs are next to each other.
-    private static float Spacing(ReadOnlySpan<ShapedGlyph> shaped, int index, float spacing) =>
-        spacing != 0 && (index + 1 == shaped.Length || shaped[index + 1].Cluster != shaped[index].Cluster) ? spacing : 0;
+    // (design §4.8). The glyphs are left to right, so a cluster's glyphs are next to each other. A mark of direction shows nothing and
+    // takes none.
+    private static float Spacing(ReadOnlySpan<char> text, ReadOnlySpan<ShapedGlyph> shaped, int index, float spacing) =>
+        spacing != 0
+        && (index + 1 == shaped.Length || shaped[index + 1].Cluster != shaped[index].Cluster)
+        && !BidiParagraph.IsMark(text[shaped[index].Cluster])
+            ? spacing
+            : 0;
 
     // A glyph of a line with a tab, `withSpaces` from the line's start; a tab is taken to its stop from there. A line without a tab
     // calls Append alone, so that it pays nothing for the stops (PR #2097: lay took 50 % longer when every line came here).
