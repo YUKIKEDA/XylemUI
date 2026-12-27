@@ -160,6 +160,8 @@ internal sealed class Scene : IDisposable
 
     private sealed class EmptyView : INativeView
     {
+        public bool IsOpaque => false;
+
         public void Attached(nint layer) { }
 
         public void Resized(int width, int height) { }

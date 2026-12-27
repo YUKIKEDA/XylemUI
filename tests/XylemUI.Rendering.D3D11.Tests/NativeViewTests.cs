@@ -1,3 +1,4 @@
+using System.Numerics;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 using XylemUI.Platform.Windows;
@@ -95,6 +96,132 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
             Assert.Equal((true, true), (blueOver, redOver));
             Assert.Equal(["attached", "40x40"], red.Calls);
             Assert.Equal(["attached", "40x40"], blue.Calls);
+        });
+
+    /// <summary>
+    /// A transform and the clips around a native view move, turn, and cut it as they do a rectangle, and leave it when they go.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An opaque window of 200 by 100 pixels that shows a green frame, and a red native view with the box (0, 0, 40, 40).
+    ///
+    /// Steps:
+    /// - Draw the view moved by (100, 30), turned by 45 degrees about its center and scaled by 1.5 (a diamond about (120, 50) that
+    ///   reaches 42 pixels to each side); the same in a clip of (100, 0, 20, 100); at (0, 0) in a circle of radius 20; in that circle,
+    ///   in a circle of radius 20 about (40, 20), and in one about (20, 40), one more than a state holds; and with no scope.
+    ///
+    /// Expected:
+    /// - The diamond has its corners and not those of its bounds. The clip leaves its left half. The circle has its center and not the
+    ///   box's corners. The three circles leave the pixels in all of them. With no scope the whole box shows. The view was told one
+    ///   size and attached once.
+    /// </remarks>
+    [Fact]
+    public void NativeView_TakesTheTransformAndTheClipsAroundIt() =>
+        ui.Invoke(() =>
+        {
+            using var shown = new ShownWindow(200, 100);
+            using var view = new ColorView(red: true);
+            Matrix3x2 turned =
+                Matrix3x2.CreateTranslation(-20, -20)
+                * Matrix3x2.CreateScale(1.5f)
+                * Matrix3x2.CreateRotation(MathF.PI / 4)
+                * Matrix3x2.CreateTranslation(120, 50);
+
+            shown.Render(list =>
+            {
+                list.PushTransform(turned);
+                list.NativeView(view, 0, 0, 40, 40);
+                list.Pop();
+            });
+            bool turnedShows = shown.WaitFor((120, 50, Red), (82, 50, Red), (158, 50, Red), (120, 12, Red), (90, 20, Green), (150, 80, Green));
+            shown.Render(list =>
+            {
+                list.PushClip(100, 0, 20, 100, default);
+                list.PushTransform(turned);
+                list.NativeView(view, 0, 0, 40, 40);
+                list.PopTo(0);
+            });
+            bool clipped = shown.WaitFor((110, 50, Red), (90, 50, Green), (130, 50, Green));
+            shown.Render(list =>
+            {
+                list.PushClip(0, 0, 40, 40, new CornerRadii(20));
+                list.NativeView(view, 0, 0, 40, 40);
+                list.Pop();
+            });
+            bool round = shown.WaitFor((20, 20, Red), (2, 20, Red), (2, 2, Green), (37, 37, Green));
+            shown.Render(list =>
+            {
+                list.PushClip(0, 0, 40, 40, new CornerRadii(20));
+                list.PushClip(20, 0, 40, 40, new CornerRadii(20));
+                list.PushClip(0, 20, 40, 40, new CornerRadii(20));
+                list.NativeView(view, 0, 0, 40, 40);
+                list.PopTo(0);
+            });
+            bool nested = shown.WaitFor((28, 28, Red), (10, 20, Green), (20, 10, Green), (30, 8, Green), (8, 30, Green));
+            shown.Render(list => list.NativeView(view, 0, 0, 40, 40));
+            bool whole = shown.WaitFor((1, 1, Red), (38, 38, Red), (10, 20, Red), (41, 41, Green));
+
+            Assert.Equal((true, true, true, true, true), (turnedShows, clipped, round, nested, whole));
+            Assert.Equal(["attached", "40x40"], view.Calls);
+        });
+
+    /// <summary>
+    /// An opacity group with a native view and a rectangle behind it is blended as one: the rectangle does not show through the view.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An opaque window of 200 by 100 pixels that shows a green frame; a red native view with the box (20, 20, 40, 40).
+    ///
+    /// Steps:
+    /// - Draw, in a group of opacity 0.5, a blue rectangle at (0, 0, 80, 80) and the view. Then a blue one in a group of 0.5 and, in a
+    ///   group of 0.5 inside it, a black one and the view. Then the first with a view that says it is not opaque. Then with no group.
+    ///
+    /// Expected:
+    /// - In the view: half red and half green; a quarter red, a quarter blue, and half green; half red, a quarter blue, and a quarter
+    ///   green, as its own opacity alone gives; red. Beside it in the first: half blue and half green.
+    /// </remarks>
+    [Fact]
+    public void OpacityGroup_BlendsANativeViewAndWhatIsBehindItAsOne() =>
+        ui.Invoke(() =>
+        {
+            using var shown = new ShownWindow(200, 100);
+            using var view = new ColorView(red: true);
+            using var clear = new ColorView(red: true) { IsOpaque = false };
+
+            shown.Render(list =>
+            {
+                list.PushOpacity(0.5f);
+                list.FillRect(0, 0, 80, 80, Clear);
+                list.NativeView(view, 20, 20, 40, 40);
+                list.Pop();
+            });
+            bool one = shown.WaitFor((30, 30, 0x008080u), (10, 10, 0x808000u), (100, 30, Green));
+            shown.Render(list =>
+            {
+                list.PushOpacity(0.5f);
+                list.FillRect(0, 0, 80, 80, Clear);
+                list.PushOpacity(0.5f);
+                list.FillRect(0, 0, 80, 80, Color.FromRgb(0x000000));
+                list.NativeView(view, 20, 20, 40, 40);
+                list.PopTo(0);
+            });
+            bool nested = shown.WaitFor((30, 30, 0x408040u), (10, 10, 0x408000u));
+            shown.Render(list =>
+            {
+                list.PushOpacity(0.5f);
+                list.FillRect(0, 0, 80, 80, Clear);
+                list.NativeView(clear, 20, 20, 40, 40);
+                list.Pop();
+            });
+            bool alone = shown.WaitFor((30, 30, 0x404080u), (10, 10, 0x808000u));
+            shown.Render(list =>
+            {
+                list.FillRect(0, 0, 80, 80, Clear);
+                list.NativeView(view, 20, 20, 40, 40);
+            });
+            bool full = shown.WaitFor((30, 30, Red), (10, 10, Blue));
+
+            Assert.Equal((true, true, true, true), (one, nested, alone, full));
         });
 
     /// <summary>
@@ -447,11 +574,12 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
         );
 
     /// <summary>
-    /// Frames that draw the same native view in the same place allocate nothing.
+    /// Frames that draw a native view allocate nothing, whether it stays or its transform, its clip, and its opacity move.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - An opaque window that shows and moved for a native view, and a list that draws the view. The window shows because the
+    /// - An opaque window that shows and moved for a native view, and a list that draws the view, in the same place or over a rectangle
+    ///   in an opacity group, a turn, and a rounded clip that differ from frame to frame. The window shows because the
     ///   compositor may take no frame of a hidden one, and a present that waits for it then does not return (Issue #1809).
     ///
     /// Steps:
@@ -461,22 +589,25 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
     /// Expected:
     /// - Each frame was taken. No byte is allocated in the 20 frames.
     /// </remarks>
-    [Fact]
-    public void FramesWithANativeView_AllocateNothing() =>
+    /// <param name="moves">Whether the scopes around the view move.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FramesWithANativeView_AllocateNothing(bool moves) =>
         ui.Invoke(() =>
         {
             using var shown = new ShownWindow(200, 100);
             using var view = new ColorView(red: true);
             var list = new DisplayList();
-            list.NativeView(view, 20, 20, 40, 40);
-            shown.Renderer.Render(list, Clear);
+            int frame = 0;
+            Render();
 
             // The new swap chain's object starts signaled once, before any frame.
             Assert.True(shown.WaitUntilTaken());
             Assert.True(shown.WaitUntilTaken());
             for (int i = 0; i < 9; i++)
             {
-                shown.Renderer.Render(list, Clear);
+                Render();
                 Assert.True(shown.WaitUntilTaken());
             }
 
@@ -484,12 +615,29 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
             long start = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 20 && taken == i; i++)
             {
-                shown.Renderer.Render(list, Clear);
+                Render();
                 taken += shown.WaitUntilTaken() ? 1 : 0;
             }
 
             long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
             Assert.Equal((20, 0L), (taken, allocated));
+
+            void Render()
+            {
+                list.Reset();
+                if (moves)
+                {
+                    frame++;
+                    list.PushOpacity(0.5f + (frame * 0.01f));
+                    list.FillRect(0, 0, 80, 80, Picture);
+                    list.PushTransform(Matrix3x2.CreateRotation(frame * 0.01f));
+                    list.PushClip(frame, 10, 60, 60, new CornerRadii(8));
+                }
+
+                list.NativeView(view, 20, 20, 40, 40);
+                list.PopTo(0);
+                shown.Renderer.Render(list, Clear);
+            }
         });
 
     /// <summary>
@@ -620,7 +768,7 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
                 bool all = true;
                 foreach ((int x, int y, uint color) in expected)
                 {
-                    all &= pixels[(y * _width) + x] == color;
+                    all &= IsNear(pixels[(y * _width) + x], color);
                 }
 
                 if (all)
@@ -630,6 +778,25 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
             }
 
             return false;
+        }
+
+        // The same color, or, for one that a blend makes, at most 3 of 255 away in each channel.
+        private static bool IsNear(uint shown, uint expected)
+        {
+            if (expected is Red or Green or Blue)
+            {
+                return shown == expected;
+            }
+
+            for (int shift = 0; shift < 24; shift += 8)
+            {
+                if (Math.Abs((int)((shown >> shift) & 0xFF) - (int)((expected >> shift) & 0xFF)) > 3)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         public uint[] ReadShown()
@@ -669,6 +836,8 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
     // A native view of one color, which writes down what it is told. Its swap chain is on a device of its own.
     private sealed class ColorView(bool red) : INativeView, IDisposable
     {
+        public bool IsOpaque { get; init; } = true;
+
         private readonly D3D11DeviceResources _device = D3D11DeviceResources.CreateOn(D3D_DRIVER_TYPE_WARP, featureLevel10: false);
         private IDCompositionVisual* _layer;
         private IDXGISwapChain2* _content;

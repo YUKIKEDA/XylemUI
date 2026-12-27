@@ -1792,7 +1792,7 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
 - **カーソル:** `CursorChanged` を受け、XylemUI のカーソル（§7）に写す（WinUI は `WebView2.cpp` 740〜797 行目）。
 - **フォーカス:** Tab で入る時は `MoveFocus(NEXT / PREVIOUS)`（`icorewebview2controller.md` 412〜421 行目）。Tab で出る時は `MoveFocusRequested` を受け、フォーカスの順（§7）の次か前へ移し、`Handled` にする（同 165〜174 行目、WinUI の形）。
 - **キーと日本語入力:** キーを渡す口は無い。キーは WebView2 自身の入力の窓に入る（MUX の `WebView2-Accessibility.md` が「the WebView's input hwnd」と書く）。日本語入力もその窓で動く（行 NV0 で確かめた。下の「行 NV0 の値」）。
-- **大きさと拡大率:** `ShouldDetectMonitorScaleChanges` を false にし、窓の拡大率を `RasterizationScale` に渡す（`icorewebview2controller3.md` 105〜112・173〜180 行目。WinUI は `WebView2.cpp` 931 行目）。祖先の拡大は打ち消す（EDGE `windowed-vs-visual-hosting.md` 122〜124 行目、WinUI は `WebView2.cpp` 2158〜2181 行目）。
+- **大きさと拡大率:** `ShouldDetectMonitorScaleChanges` を false にし、窓の拡大率を `RasterizationScale` に渡す（`icorewebview2controller3.md` 105〜112・173〜180 行目。WinUI は `WebView2.cpp` 931 行目）。WinUI は、画面の拡大率が 2 度掛からないように、その分だけを打ち消す（EDGE `windowed-vs-visual-hosting.md` 122〜124 行目、`WebView2.cpp` 2158〜2181 行目）。XylemUI の visual の木は物理画素なので、打ち消す物は無い。アプリの変形は、決定 4 のとおり効かせる。
 - **窓の動きと隠れ:** 窓が動いたら `NotifyParentWindowPositionChanged` を呼ぶ（a11y と一部のダイアログに要る、`icorewebview2controller.md` 495〜504 行目）。最小化と隠した時は `IsVisible` を false にする（同 375〜384 行目）。
 - **a11y:** `ICoreWebView2CompositionController2::AutomationProvider`（`icorewebview2compositioncontroller2.md` 41〜48 行目）と `ICoreWebView2Environment4::GetAutomationProviderForWindow`。後者の説明は、ホストが `IRawElementProviderHwndOverride` を実装し、`GetOverrideProviderForHwnd` の中で HWND を渡すことを求める（`icorewebview2environment4.md` 41〜50 行目）。
 - **背景:** `DefaultBackgroundColor` の不透明度は 0 か 255 だけ（`icorewebview2controller2.md` 43〜60 行目）。
@@ -1838,8 +1838,15 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
 - **部品の口（`INativeView`、内部）:** 描く関数が `DrawingContext.NativeView(部品, 箱)` を呼び、表示リストに 1 件書く。レンダラは、部品ごとに visual を 1 つ作り、`Attached`（visual を渡す）、`Resized`（物理画素の大きさ）、`Detached`（フレームに出なくなった時と、窓を閉じる時）、`Refused`（置けない時）で知らせる。前のフレームと同じなら、何も呼ばず、何も割り当てない。ノードの種類は増やさないので、部品の無い窓のノードごとの処理は変わらない。
   - 開発者の道具の画面の写しは、XylemUI の絵だけを読む。部品の絵は写らない。
 - **位置・切り抜き・変形・不透明度:** 部品のノードは、表示リストに、自分の箱と、その時の状態（変形、切り抜き、不透明度の組。当たり判定の領域と同じ物）を 1 件書く。リストを作り直したフレームの後に、前のフレームの値と比べ、変わった物だけを visual に写す。
-  - 不透明度は、祖先の値を掛けた 1 つの値にする。1 つの部品だけに効くので、掛けても結果は同じである。
-  - 切り抜きは、軸にそろった矩形どうしは 1 つにまとめる。角の丸い物と、回転の内側の物は、入れ子の visual に 1 つずつ持たせる。visual は部品ごとに使い回し、切り抜きの段が前より深くなった時だけ足す。
+  - 部品ごとの visual は、外から順に、不透明度と軸にそろった切り抜きを持つ物、角の丸い切り抜きと回転の内側の切り抜きを 1 つずつ持つ物（入れ子）、部品に渡す物（変形を持つ）である（`NativeViewLayer`）。軸にそろった矩形どうしは 1 つにまとめる。visual は使い回し、切り抜きの段が前より深くなった時だけ足す。切り抜きの縁は、画像と同じく滑らかにする。
+  - **不透明度:** 祖先の値を掛けた 1 つの値にする。0 の時は、ノードの描く関数が呼ばれないので、部品はリストに出ず、外れる（`Detached`）。
+    - **前提の訂正（2026-12-27、Issue #1809 の PR 2）:** ここには「1 つの部品だけに効くので、掛けても結果は同じ」と書いていた。薄くなる箱が、部品の後ろに XylemUI の絵（ダイアログの地など）を描く時は、同じにならない。掛けただけでは、後ろの絵が、薄くなる間だけ部品に透ける。Flutter の iOS の実装は、部品ごとに掛けるだけである（3.50.4 の `FlutterPlatformViewsController.mm` 578〜579 行目）。
+    - 画像と同じに効かせる（決定 4）ため、箱の絵の、部品の後ろに当たる所を、先に薄くする。箱の不透明度を a、箱の中での部品の不透明度を v とすると、箱の層のその場所に (1 − v) / (1 − a v) だけを残す。部品が箱の中で不透明（v = 1）なら、残すのは 0 で、穴になる。その層を a で重ね、部品を a v で重ねると、箱を 1 枚の絵として a で重ねた結果と同じ式になる（`NativeViewHole`、`DisplayList.FadeNativeViews` の式）。
+    - 地が透明な部品（`INativeView.IsOpaque` が false）は、画素ごとの不透明度を窓が知らないので、この穴を作らず、掛けた値だけにする。
+    - 穴は、部品と重なる絵がある薄い箱だけに作る。薄くない箱と、部品の無い窓では、何も増えない。部品を置けない窓では穴を開けない。レイヤーの数が上限を越えて、箱の不透明度を子に配る時も開けない。
+    - 薄い箱の中で 2 つの部品が重なる時は、薄くなる間だけ、下の部品が上の部品に透ける（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1809#issuecomment-8115300356)）。
+  - **くり抜く切り抜き（`ClipOut`、行 R11）:** DirectComposition の切り抜きは矩形の内側を残す物だけなので、部品には効かせず、全体を見せる（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1809#issuecomment-8115300356)）。`Fluent` でこれを使うのは Avatar だけである。
+  - **拡大:** visual を拡大するので、部品の絵は引き伸ばされる。部品に伝える大きさ（`Resized`）は、変形の前の箱の物理画素で、変形が動いても変わらない。WebView の頁を、止まった時の大きさで描き直すかは、行 WV1 で決める。
   - 任意の形の切り抜き（行 R5）は、その形を囲む角の丸い矩形で切る（上の「作りの形」の決定）。
   - 行 NV0 で、WebView2 の visual に、不透明度、角の丸い切り抜き、回転、拡大が効くことを確かめた（下の「行 NV0 の値」）。
 - **頁の色と XylemUI の色（知られた違い）:** 色のプロファイルを持つ画面では、同じ色を指定しても、頁の色と XylemUI が描く色が違って見える。頁の地を窓の地と同じ色にしても、境目が見えることがある。
