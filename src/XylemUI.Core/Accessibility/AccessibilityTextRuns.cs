@@ -74,6 +74,10 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
     private bool _rightToLeft;
     private bool _hidden;
     private Rect _box;
+    private int _looks;
+
+    // How far the last line was below the first, in lines: it moves with the number of lines left out between.
+    private int _lastRow;
 
     /// <summary>
     /// Gets the container's node, whose children are the groups, or the runs when there are none.
@@ -90,6 +94,12 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
     /// more, from its <see cref="AccessibilityNode.TextRunIndex"/> to the next group's.
     /// </summary>
     public List<AccessibilityNode> Groups { get; } = [];
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a group is as wide as its own runs, and not as the container. The container of a field
+    /// that gives lines (<see cref="ITextRunLines"/>) grows with each character of the widest one, which would send every group.
+    /// </summary>
+    public bool OwnWidths { get; set; }
 
     /// <summary>
     /// Gets the runs.
@@ -158,6 +168,54 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
         _edges = leaf.PaddingBorder;
         _alignment = leaf.Alignment;
         _rightToLeft = leaf.RightToLeft;
+    }
+
+    /// <summary>
+    /// Builds the runs that differ from those built last from a field's lines, and keeps a copy of their text.
+    /// </summary>
+    /// <param name="lines">The lines, after a step.</param>
+    /// <returns>Whether runs were built.</returns>
+    public bool Build(ITextRunLines lines)
+    {
+        ReadOnlySpan<char> text = lines.Text;
+        (int start, int end, int replacedEnd) = (0, text.Length, Math.Max(_length, 0));
+        if (_length > 0 && !text.IsEmpty && _looks == lines.Looks)
+        {
+            if (lines.Step is { } step)
+            {
+                (start, end, replacedEnd) = step;
+            }
+            else
+            {
+                ReadOnlySpan<char> was = _text.AsSpan(0, _length);
+                int same = text.CommonPrefixLength(was);
+                if (same < text.Length || same < _length)
+                {
+                    (start, end) = Paragraphs(text, was, same, Math.Min(SameAtTheEnd(text, was), Math.Min(text.Length, was.Length) - same));
+                    replacedEnd = _length - (text.Length - end);
+                }
+                else if (_lastRow != lines.Rows[^1])
+                {
+                    // The text changed among the lines left out alone: no run is made again, and those after them move.
+                    (end, replacedEnd) = (0, 0);
+                }
+                else
+                {
+                    return false;
+                }
+            }
+        }
+        else if (_length == 0 && text.IsEmpty && _looks == lines.Looks)
+        {
+            return false;
+        }
+
+        Builder.Build(text, lines.Starts, lines.Rows, start, end, replacedEnd, lines.LineHeight);
+        Keep(text, ref _text);
+        _length = text.Length;
+        _looks = lines.Looks;
+        _lastRow = lines.Rows[^1];
+        return true;
     }
 
     /// <summary>
@@ -252,7 +310,12 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
             rest = Math.Min(rest, after + (shapedAlike ? Math.Min(font.Length, old.Length) : 0));
         }
 
-        rest = Math.Min(rest, Math.Min(text.Length, was.Length) - same);
+        return Paragraphs(text, was, same, Math.Min(rest, Math.Min(text.Length, was.Length) - same));
+    }
+
+    // The paragraphs around the part of a text between the characters the same as before at its start and at its end.
+    private static (int Start, int End) Paragraphs(ReadOnlySpan<char> text, ReadOnlySpan<char> was, int same, int rest)
+    {
         int end = text.Length - rest;
         int feed = text[end..].IndexOf('\n');
         int start = text[..same].LastIndexOf('\n') + 1;

@@ -70,6 +70,9 @@ public static partial class Primitive
 
         private bool Changes => _options.Change is not null;
 
+        // Whether the view shown takes a drag: the month has none yet (row SC4's rest, Issue #1956).
+        private bool TakesDrags => !_view.Peek().IsMonth;
+
         // What the drag puts on the root: the press, the moves, and the release of every box, so that a box costs no handler of its own.
         private Element WithDrag(Element root)
         {
@@ -79,7 +82,7 @@ public static partial class Primitive
                 _ = Effect.Create(FocusLanded);
             }
 
-            if (!Changes && !Opens)
+            if (!Changes && !OpensNew)
             {
                 return root;
             }
@@ -225,6 +228,12 @@ public static partial class Primitive
             return null;
         }
 
+        // The days shown, of the month or of the days' grid, whose appointments an effect then follows.
+        private IReadOnlyList<DateOnly> DatesPlaced() => _isMonth.Get() ? _month.Get().Dates : _layout.Get().Dates;
+
+        // The appointment of a key among those shown, as the app gave it last.
+        private Appointment<TKey>? Given(TKey key) => _isMonth.Get() ? _month.Get().Find(key) : InLayout(_layout.Get(), key);
+
         // The appointment of a key that the app gave last. The boxes follow a change of its data later than an effect may run.
         private static Appointment<TKey>? InLayout(ScheduleLayout<TKey> layout, TKey key)
         {
@@ -319,7 +328,7 @@ public static partial class Primitive
             }
 
             // A touch and a pen start with a long press, as a drag and drop does.
-            if (e.Button != PointerButton.Left || e.PointerType != PointerType.Mouse || Drags)
+            if (!TakesDrags || e.Button != PointerButton.Left || e.PointerType != PointerType.Mouse || Drags)
             {
                 return;
             }
@@ -344,6 +353,11 @@ public static partial class Primitive
 
         private void LongPressed(in PointerEvent e)
         {
+            if (!TakesDrags)
+            {
+                return;
+            }
+
             NodeHandle box = BoxAt(e.TargetNode);
             if (box.IsNone && !Drags && TakesTrace(e.TargetNode))
             {
@@ -421,7 +435,7 @@ public static partial class Primitive
         // The resize cursor over an edge of a box, before a press.
         private void ShowEdge(in PointerEvent e)
         {
-            NodeHandle box = Changes && e.PointerType == PointerType.Mouse ? BoxAt(e.TargetNode) : default;
+            NodeHandle box = Changes && TakesDrags && e.PointerType == PointerType.Mouse ? BoxAt(e.TargetNode) : default;
             CursorKind? cursor =
                 box.IsNone || _boxes[box].Appointment.ReadOnly || GripOf(box, e.Position, e.Input) == ScheduleGrip.Whole ? null
                 : IsInRow(_boxes[box]) ? CursorKind.ResizeEW
@@ -801,7 +815,7 @@ public static partial class Primitive
                 if (Keys.Equals(at.Appointment.Key, key))
                 {
                     box = _tree.WindowBoxOf(node);
-                    if (!IsInRow(at))
+                    if (!IsInRow(at) && !_view.Peek().IsMonth)
                     {
                         // The part of it that shows: the drag may have scrolled it away.
                         Rect body = _tree.WindowBoxOf(_body);
@@ -847,14 +861,20 @@ public static partial class Primitive
         private void Land()
         {
             _ = _landing.Get();
-            ScheduleLayout<TKey> layout = _layout.Get();
+            _ = DatesPlaced();
+            if (_editing)
+            {
+                // The standard editor has the focus, and gives it back as it closes, which lands again.
+                return;
+            }
+
             LeaveDeleted();
             if (_landed is not { } landed)
             {
                 return;
             }
 
-            Appointment<TKey>? now = InLayout(layout, landed.Before.Key);
+            Appointment<TKey>? now = Given(landed.Before.Key);
             if (now is null)
             {
                 _landed = null;
@@ -876,7 +896,7 @@ public static partial class Primitive
                 MarkDragged(DraggedOpacity);
             }
 
-            if (_landed is not { } landed)
+            if (_editing || _landed is not { } landed)
             {
                 return;
             }
@@ -919,15 +939,15 @@ public static partial class Primitive
         // later, when the app reads them only then: that ends nothing.
         private void FollowDays()
         {
-            ScheduleLayout<TKey> layout = _layout.Get();
+            IReadOnlyList<DateOnly> dates = DatesPlaced();
             if (!_armed)
             {
-                _shown = layout.Dates;
+                _shown = dates;
                 return;
             }
 
-            bool sameDays = ReferenceEquals(_shown, layout.Dates);
-            _shown = layout.Dates;
+            bool sameDays = ReferenceEquals(_shown, dates);
+            _shown = dates;
             if (Traces)
             {
                 if (!sameDays)
@@ -938,7 +958,7 @@ public static partial class Primitive
                 return;
             }
 
-            Appointment<TKey>? now = InLayout(layout, _before!.Key);
+            Appointment<TKey>? now = Given(_before!.Key);
 
             bool turned = !sameDays && _turned;
             if (turned)

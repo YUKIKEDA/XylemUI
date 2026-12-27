@@ -144,6 +144,8 @@ internal sealed class TestHost(
 
     public Task<bool> RevealPathAsync(string path) => Record(path, RevealedPaths);
 
+    public WindowCore? WindowAt(System.Numerics.Vector2 screenPoint) => null;
+
     public IGlyphRasterizer CreateRasterizer() => new DirectWriteGlyphRasterizer();
 
     private static Task<bool> Record(string path, List<string> list)

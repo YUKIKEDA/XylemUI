@@ -205,5 +205,12 @@ internal static partial class TextFieldCost
             Text = text;
             return true;
         }
+
+        public bool SetText(string text, ClipboardPrivacy privacy) => SetText(text, null);
+
+        public bool SetText(string text, string? html, ClipboardPrivacy privacy) => SetText(text, html);
+
+        public bool SetImage(ClipboardImage image, string? text = null, string? html = null, ClipboardPrivacy privacy = ClipboardPrivacy.Normal) =>
+            false;
     }
 }
