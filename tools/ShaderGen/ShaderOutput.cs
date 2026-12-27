@@ -33,10 +33,11 @@ internal static class ShaderOutput
         ("CurveFaded", "PSCurve", "FADED"),
         ("TextFaded", "PSText", "FADED"),
         ("Image", "PSImage", null),
+        ("Stretched", "PSStretched", null),
         ("Path", "PSPath", "PATH"),
     ];
 
-    /// <summary>Gets every shader: the vertex shaders of the commands and of the paths, and a pixel shader of each kind, outside a state and in one (STATED).</summary>
+    /// <summary>Gets every shader: the vertex shaders of the commands and of the paths and a pixel shader of each kind, outside a state and in one (STATED), and the vertex shader of stretched glyphs.</summary>
     public static IReadOnlyList<Shader> Shaders { get; } =
     [
         new("Vertex", "VS", VertexTarget, []),
@@ -50,6 +51,7 @@ internal static class ShaderOutput
             PixelTarget,
             kind.Macro is { } macro ? [macro, "STATED"] : ["STATED"]
         )),
+        new("StretchedVertex", "VSStretched", VertexTarget, []),
     ];
 
     /// <summary>

@@ -271,6 +271,10 @@ public sealed class SubtreePicturesTests(UiThreadFixture ui)
             }
         }
 
-        public void Present() => Presents++;
+        public PresentResult Present()
+        {
+            Presents++;
+            return PresentResult.Shown;
+        }
     }
 }
