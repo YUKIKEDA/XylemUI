@@ -22,7 +22,7 @@ Release builds are NativeAOT; development runs on the JIT (design §0.1). Both m
 
 ## The check
 
-Every NativeAOT publish from the agent shell, a benchmark's included, puts Visual Studio's Installer directory on `PATH` first; without it the link step fails with "'vswhere.exe' is not recognized" (the E2E publish of PR #664).
+Every NativeAOT publish from the agent shell, a benchmark's included, puts Visual Studio's Installer directory on `PATH` first; without it the link step fails with "'vswhere.exe' is not recognized" (the E2E publish of PR #664). Through the shared gate (`.dev/gate-shared.sh ... -- cmd //c "..."`), the script exports the directory before the gate (`export PATH="/c/Program Files (x86)/Microsoft Visual Studio/Installer:$PATH"`) and checks it with `where vswhere &&` at the start of the `cmd //c` string. A `set "PATH=..."` inside the string alone failed in one of three publishes of #1786's timing exes, with the same error.
 
 A PR that adds or changes a `src/` project's public surface, a dependency, or interop runs a NativeAOT publish of the sample its Issue names:
 
