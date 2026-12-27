@@ -215,7 +215,7 @@ internal sealed partial class WindowFrames
         {
             if (shadows[i].Color.A > 0)
             {
-                _building.DrawLineShadow(glyphs, result.GlyphRuns, result.GlyphStyles, _atlas, x, baseline, shadows[i], _textRendering.IsAliased);
+                _building.DrawLineShadow(glyphs, result.GlyphRuns, result.GlyphStyles, _atlas, x, baseline, shadows[i], _listText.IsAliased);
             }
         }
     }

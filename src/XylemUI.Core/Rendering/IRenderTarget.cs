@@ -88,6 +88,13 @@ internal interface IRenderTarget
     bool DroppedLastCapture => false;
 
     /// <summary>
+    /// Gets a value indicating whether the target shows the native views its lists have, each over what the lists up to its own draw
+    /// (design §5.0.6, "層"): the lists after it are then drawn into a transparent picture over the view, where text is gray. A
+    /// target that has no place for a native view returns <see langword="false"/>, and draws all its lists into one picture.
+    /// </summary>
+    bool LayersNativeViews => false;
+
+    /// <summary>
     /// Gets the event that is set when the GPU has finished the frame presented last, which the frame clock reads without waiting
     /// (design §2.11, "待つ順"): the frame <see cref="Draw"/> drew since is presented at once when it is set, and after the clock has
     /// waited on it with the window's messages when it is not. 0 when the target cannot be waited for, and its frames are presented

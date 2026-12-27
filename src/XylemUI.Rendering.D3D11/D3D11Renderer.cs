@@ -134,6 +134,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
     // Whether the window could not move on this device, and the native views told so.
     private bool _refusesViews;
+
+    // Whether no picture could be made over the native views on this device, and the popups are drawn under them.
+    private bool _refusesPictures;
     private List<INativeView>? _refusedViews;
 
     // The device's resources the renderer made for itself; null when it borrows a host's.
@@ -276,6 +279,11 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     /// Gets a value indicating whether a native view moved the opaque window to DirectComposition (design §5.0.6), for the benchmarks.
     /// </summary>
     internal bool IsMoved => _moved;
+
+    /// <summary>
+    /// Gets the number of pictures drawn over native views in the last frame (design §5.0.6, "層"), for the tests and the benchmarks.
+    /// </summary>
+    internal int PictureCount => _composition?.Pictures.Count ?? 0;
 
     /// <summary>
     /// Gets or sets a value indicating whether the renderers made from here on refuse a composition swap chain, as if
@@ -766,6 +774,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         ID3D11Device* device = _device;
         IsComposed = false;
         _refusesViews = false;
+        _refusesPictures = false;
         if (_window == HWND.NULL)
         {
             _offscreen = CreateOffscreenTexture(device, Width, Height);
@@ -1022,6 +1031,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     bool IRenderTarget.DroppedLastDraw => _dropped;
 
     /// <inheritdoc/>
+    bool IRenderTarget.LayersNativeViews => _window != HWND.NULL && !_refusesViews;
+
+    /// <inheritdoc/>
     nint IRenderTarget.LastFrameDoneEvent => LastFrameDoneEvent;
 
     /// <inheritdoc/>
@@ -1207,9 +1219,18 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         StartRoot(clearColor);
         SetBackground(clearColor);
         int drawCalls = 0;
+        int pictures = 0;
+        bool over = false;
         foreach (DisplayList list in lists)
         {
+            if (over && StartPicture(pictures))
+            {
+                pictures++;
+                over = false;
+            }
+
             drawCalls += DrawList(list);
+            over |= views && list.NativeViews.Length > 0;
         }
 
         LastDrawCount = drawCalls;
@@ -1218,7 +1239,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         _measuring = false;
         if (views || _composition is { HasViews: true })
         {
-            PlaceViews(lists);
+            PlaceViews(lists, pictures);
         }
 
         if (_picturesReleased)
@@ -1607,6 +1628,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
         HRESULT result = _swapChain->Present(1, 0);
         HResults.ThrowIfFailed(result, "IDXGISwapChain::Present", RemovedReason(result));
+        _composition?.PresentPictures();
         MarkPresented();
         if (_gpuTimer is not null)
         {
@@ -1780,7 +1802,12 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             throw new InvalidOperationException("The device is lost: the renderer has no frame to read until it is made again.");
         }
 
-        ID3D11Texture2D* backBuffer = BackBuffer();
+        return Capture(BackBuffer(), part);
+    }
+
+    // Records a copy of a texture the frame is drawn into, whose reference it releases, into a new staging texture.
+    private ID3D11Texture2D* Capture(ID3D11Texture2D* backBuffer, D3D11_BOX? part)
+    {
         D3D11_TEXTURE2D_DESC description;
         backBuffer->GetDesc(&description);
         description.Usage = D3D11_USAGE.D3D11_USAGE_STAGING;
@@ -1821,21 +1848,45 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
     /// <summary>
     /// Copies the frame drawn last and waits for it: its colors from the top left, row by row, <see cref="Width"/> a row. For a
-    /// headless app's screenshot (design §12.3); it allocates the array and waits for the GPU.
+    /// headless app's screenshot (design §12.3) and the developer tools'; it allocates the array and waits for the GPU. The popups
+    /// drawn over native views are in it, and the native views are not (design §5.0.6).
     /// </summary>
     /// <returns>The colors.</returns>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     internal Color[] CaptureFrame()
     {
         UiThread.VerifyAccess();
-        ID3D11Texture2D* staging = CaptureBackBuffer();
-        try
+        Color[] colors = Read(CaptureBackBuffer());
+        for (int i = 0; i < _composition?.Pictures.Count; i++)
         {
-            return ReadCapturedPixels(staging, Width, Height);
+            Color[] over = Read(Capture(_composition.Pictures[i].Buffer(), null));
+            for (int at = 0; at < colors.Length; at++)
+            {
+                colors[at] = Over(over[at], colors[at]);
+            }
         }
-        finally
+
+        return colors;
+
+        Color[] Read(ID3D11Texture2D* staging)
         {
-            _ = staging->Release();
+            try
+            {
+                return ReadCapturedPixels(staging, Width, Height);
+            }
+            finally
+            {
+                _ = staging->Release();
+            }
+        }
+
+        // As the compositor blends them: both colors premultiplied.
+        static Color Over(Color front, Color back)
+        {
+            int rest = 255 - front.A;
+            return new Color(Blend(front.R, back.R), Blend(front.G, back.G), Blend(front.B, back.B), Blend(front.A, back.A));
+
+            byte Blend(byte front, byte back) => (byte)Math.Min(255, front + (((back * rest) + 127) / 255));
         }
     }
 
@@ -2029,6 +2080,11 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         {
             SwapChainReplaced?.Invoke();
             ReleaseReplaced();
+        }
+
+        if (replaces || _composition.HasReleasedPicture)
+        {
+            _composition.HasReleasedPicture = false;
             _context->Flush();
         }
     }
@@ -2044,12 +2100,36 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         }
     }
 
+    // The lists after one with a native view, which are popups, are drawn into a transparent picture over the view (design §5.0.6,
+    // "層"). Returns whether they are: a window that has no such picture draws them into the picture before, under the view.
+    private bool StartPicture(int index)
+    {
+        if (_composition is null || _refusesPictures)
+        {
+            return false;
+        }
+
+        if (_composition.TakePicture(index, _device, Width, Height) is not { } picture)
+        {
+            _refusesPictures = true;
+            ErrorReporting.Report(
+                new InvalidOperationException("The swap chain of the popups over a native view could not be made; they are drawn under it."),
+                ExceptionSource.Window
+            );
+            return false;
+        }
+
+        _root = picture.Target;
+        StartRoot(default);
+        return true;
+    }
+
     // Gives the frame's native views their layers, or tells those that were not told before that this window has none.
-    private void PlaceViews(ReadOnlySpan<DisplayList> lists)
+    private void PlaceViews(ReadOnlySpan<DisplayList> lists, int pictures)
     {
         if (_composition is not null)
         {
-            _composition.Place(lists);
+            _composition.Place(lists, pictures);
             return;
         }
 

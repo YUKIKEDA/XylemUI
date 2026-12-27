@@ -7,8 +7,8 @@ namespace XylemUI.Rendering.D3D11;
 
 /// <summary>
 /// The DirectComposition tree of a window (design §5.0.6 and §6.0.2, "Mica の描き方"). Under its root, back to front: a color behind
-/// the frame, for a window that is not transparent; the frame, a composition swap chain; and the native views, each in a layer of its
-/// own. The DirectComposition device is bound to no Direct3D device, so the tree and the native views outlive a lost one: only the
+/// the frame, for a window that is not transparent; the frame, a composition swap chain; the native views, each in a layer of its
+/// own; and over a list's native views, the picture of the popups after it, before their own native views. The DirectComposition device is bound to no Direct3D device, so the tree and the native views outlive a lost one: only the
 /// swap chains are made again and put back (design §5.0.2, "デバイスの喪失からの復帰").
 /// </summary>
 internal sealed unsafe class WindowComposition : IDisposable
@@ -16,13 +16,20 @@ internal sealed unsafe class WindowComposition : IDisposable
     // The backing is one pixel stretched past every side of the largest window, so no size message has to move it.
     private const float BackingSide = 65_536;
 
+    // The layers over the frame, back to front: the native views, and the pictures over them, which _pictures has too.
     private readonly List<PlacedView> _views = [];
+    private readonly List<PictureLayer> _pictures = [];
     private IDCompositionDesktopDevice* _device;
     private IDCompositionTarget* _target;
     private IDCompositionVisual* _root;
     private IDCompositionVisual* _frame;
     private IDCompositionVisual* _backing;
     private IDXGISwapChain2* _backingChain;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether no picture over the native views can be made. A test seam, which the product never sets.
+    /// </summary>
+    internal static bool RefusePictures { get; set; }
 
     private WindowComposition(IDCompositionDesktopDevice* device)
     {
@@ -31,6 +38,15 @@ internal sealed unsafe class WindowComposition : IDisposable
 
     /// <summary>Gets a value indicating whether native views have layers in the tree.</summary>
     public bool HasViews => _views.Count > 0;
+
+    /// <summary>Gets the pictures of the popups over native views, back to front.</summary>
+    public IReadOnlyList<PictureLayer> Pictures => _pictures;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a picture was let go since the flag was last taken back: Direct3D frees its buffers with
+    /// the context's next flush after the commit.
+    /// </summary>
+    public bool HasReleasedPicture { get; set; }
 
     /// <summary>Gets a value indicating whether the tree changed since <see cref="Commit"/> last showed it.</summary>
     public bool IsChanged { get; private set; }
@@ -189,16 +205,76 @@ internal sealed unsafe class WindowComposition : IDisposable
     }
 
     /// <summary>
-    /// Gives the native views of a frame their layers, in the order the frame drew them, and lets go of the layers of those it did not
-    /// draw. What changed shows with the next <see cref="Commit"/>; nothing is allocated when nothing changed.
+    /// Returns a picture over the native views, at the window's size, for the frame being drawn: the one the last frame had, or a new
+    /// one. <see cref="Place"/> puts it in the tree.
+    /// </summary>
+    /// <param name="index">Which picture it is, back to front: the next one after those of the frame so far.</param>
+    /// <param name="device">The Direct3D device.</param>
+    /// <param name="width">The window's width, in physical pixels.</param>
+    /// <param name="height">The window's height, in physical pixels.</param>
+    /// <returns>The picture; <see langword="null"/> when it could not be made.</returns>
+    /// <exception cref="InvalidOperationException">Direct3D could not resize the picture.</exception>
+    /// <exception cref="GpuDeviceLostException">The device was lost.</exception>
+    public PictureLayer? TakePicture(int index, ID3D11Device* device, int width, int height)
+    {
+        if (index < _pictures.Count)
+        {
+            _pictures[index].Resize(width, height);
+            return _pictures[index];
+        }
+
+        IDCompositionVisual* visual = RefusePictures ? null : NewVisual();
+        PictureLayer? picture = visual is null ? null : PictureLayer.TryCreate(device, visual, width, height);
+        if (picture is not null)
+        {
+            _pictures.Add(picture);
+        }
+
+        return picture;
+    }
+
+    /// <summary>
+    /// Presents the pictures over the native views, after the frame's own present.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">A present failed.</exception>
+    /// <exception cref="GpuDeviceLostException">The device was lost.</exception>
+    public void PresentPictures()
+    {
+        for (int i = 0; i < _pictures.Count; i++)
+        {
+            _pictures[i].Present();
+        }
+    }
+
+    /// <summary>
+    /// Gives the native views of a frame their layers, in the order the frame drew them, with the pictures between them, and lets go of
+    /// the layers of those it did not draw. What changed shows with the next <see cref="Commit"/>; nothing is allocated when nothing
+    /// changed.
     /// </summary>
     /// <param name="lists">The lists of the frame, back to front.</param>
+    /// <param name="pictures">How many pictures the frame drew: each starts at the first list after one with a native view.</param>
     /// <exception cref="InvalidOperationException">DirectComposition could not make or place a layer.</exception>
-    public void Place(ReadOnlySpan<DisplayList> lists)
+    public void Place(ReadOnlySpan<DisplayList> lists, int pictures)
     {
         int count = 0;
+        int placedPictures = 0;
+        bool over = false;
         foreach (DisplayList list in lists)
         {
+            if (over && placedPictures < pictures)
+            {
+                PictureLayer picture = _pictures[placedPictures++];
+                int at = IndexOf(picture);
+                if (at != count)
+                {
+                    BringPicture(picture, at, count);
+                }
+
+                count++;
+                over = false;
+            }
+
+            over |= list.NativeViews.Length > 0;
             foreach (ref readonly NativeViewEntry entry in list.NativeViews)
             {
                 int at = IndexOf(entry.View);
@@ -236,6 +312,8 @@ internal sealed unsafe class WindowComposition : IDisposable
         {
             Remove(_views.Count - 1);
         }
+
+        LetPicturesGo(pictures);
     }
 
     /// <summary>
@@ -254,11 +332,20 @@ internal sealed unsafe class WindowComposition : IDisposable
     }
 
     /// <summary>
-    /// Lets go of what is on the Direct3D device: the frame's swap chain, which the caller releases next, and the backing's. The tree
-    /// and the native views stay.
+    /// Lets go of what is on the Direct3D device: the frame's swap chain, which the caller releases next, the backing's, and the
+    /// pictures over the native views, which the next frame makes again. The tree and the native views stay.
     /// </summary>
     public void ReleaseSwapChains()
     {
+        for (int i = _views.Count - 1; i >= 0; i--)
+        {
+            if (_views[i].Picture is not null)
+            {
+                Remove(i);
+            }
+        }
+
+        LetPicturesGo(0);
         _ = _frame->SetContent(null);
         if (_backing is not null)
         {
@@ -285,6 +372,7 @@ internal sealed unsafe class WindowComposition : IDisposable
             Remove(_views.Count - 1);
         }
 
+        LetPicturesGo(0);
         if (_target is not null)
         {
             _ = _target->SetRoot(null);
@@ -363,17 +451,50 @@ internal sealed unsafe class WindowComposition : IDisposable
         _backing = backing;
     }
 
-    private int IndexOf(INativeView view)
+    // The place of the layer of a native view, or of a picture; -1 for none.
+    private int IndexOf(object content)
     {
         for (int i = 0; i < _views.Count; i++)
         {
-            if (ReferenceEquals(_views[i].View, view))
+            if (ReferenceEquals(_views[i].Content, content))
             {
                 return i;
             }
         }
 
         return -1;
+    }
+
+    // Puts a picture at a place of the order: right above the last native view before it.
+    private void BringPicture(PictureLayer picture, int from, int to)
+    {
+        PlacedView placed;
+        if (from >= 0)
+        {
+            placed = _views[from];
+            _views.RemoveAt(from);
+            HResults.ThrowIfFailed(_root->RemoveVisual(placed.Layer), "IDCompositionVisual::RemoveVisual (popups)");
+        }
+        else
+        {
+            placed = new PlacedView(picture, picture.Visual);
+        }
+
+        IDCompositionVisual* below = _views[to - 1].Layer;
+        _views.Insert(to, placed);
+        IsChanged = true;
+        HResults.ThrowIfFailed(_root->AddVisual(placed.Layer, BOOL.TRUE, below), "IDCompositionVisual::AddVisual (popups)");
+    }
+
+    // Releases the pictures from an index on, which are in no place of the order any more.
+    private void LetPicturesGo(int from)
+    {
+        for (int i = _pictures.Count - 1; i >= from; i--)
+        {
+            _pictures[i].Dispose();
+            _pictures.RemoveAt(i);
+            HasReleasedPicture = true;
+        }
     }
 
     // Puts a part at a place of the order: the layer of a part the last frame drew elsewhere moves (`from` is where), and a new part
@@ -413,15 +534,25 @@ internal sealed unsafe class WindowComposition : IDisposable
         PlacedView placed = _views[at];
         _views.RemoveAt(at);
         IsChanged = true;
-        Tell(placed.View, 0, static (view, _) => view.Detached());
+        if (placed.View is not { } view)
+        {
+            _ = _root->RemoveVisual(placed.Layer);
+            return;
+        }
+
+        Tell(view, 0, static (part, _) => part.Detached());
         _ = _root->RemoveVisual(placed.Layer);
         _ = ((IUnknown*)placed.Layer)->Release();
     }
 
-    // A native view with its layer, and the place and the size it has now.
-    private sealed class PlacedView(INativeView view, IDCompositionVisual* layer)
+    // A native view with its layer, and the place and the size it has now; or a picture, which releases its layer itself.
+    private sealed class PlacedView(object content, IDCompositionVisual* layer)
     {
-        public INativeView View { get; } = view;
+        public object Content { get; } = content;
+
+        public INativeView? View => Content as INativeView;
+
+        public PictureLayer? Picture => Content as PictureLayer;
 
         public IDCompositionVisual* Layer { get; } = layer;
 
