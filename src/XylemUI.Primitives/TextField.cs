@@ -239,6 +239,10 @@ public static partial class Primitive
             {
                 _ = field.ScrollBars(options.ScrollBars);
             }
+            else
+            {
+                _scroll.StartLeaf = _leaf;
+            }
 
             // A hot reload's rebuild gives the caret and the selection to the field at the same place (design §2.13, "フォーカス、キャレット、
             // スクロール").
@@ -916,9 +920,14 @@ public static partial class Primitive
             float x = origin.X + caret.X;
             float y = origin.Y + caret.Y;
             var box = new Rect(x, y, width, caret.Height);
-            if (_revealed != box)
+
+            // The caret moves when its place from the start of the text does. A line read from right to left starts at its right end,
+            // and its other end stays at 0 while it grows.
+            bool fromRight = !options.Multiline && TextCaret.StartsAtRight(Leaf);
+            Rect place = fromRight ? box with { X = x - _tree.Nodes.GetRef(_content).Layout.Rect.Width } : box;
+            if (_revealed != place)
             {
-                _revealed = box;
+                _revealed = place;
                 Reveal(x, y, width, caret.Height);
             }
 
