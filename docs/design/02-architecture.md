@@ -1564,6 +1564,8 @@ public interface IFrameScheduler
   - 上流: Flutter は、新しい大きさのフレームを最大 100 ms 待つ（`shell/platform/windows/flutter_windows_view.cc` 29・248〜257 行目）。
 - **待ちの上限（500 ms。2026-12-26 にオーナーが決定、[コメント 8083320587](https://github.com/YUKIKEDA/XylemUI/pull/1958#issuecomment-8083320587)）:** 前のフレームの完了のイベントは、500 ms 待っても鳴らなければ、そのまま Present する。デバイスを失った時は、行 R1 のイベントがループの待ちに入っているので、そちらが先に鳴る。
 - **DirectComposition の窓（行 NV1、PR #1948）:** 主の木とポップアップの層の 2 つのスワップチェーンを、同じ完了の印の後に続けて Present し、それから `Commit` する。待つのは主のスワップチェーンの待機オブジェクトと、1 つの完了のイベントである。
+  - 窓を DirectComposition に移して、スワップチェーンが別の物になった時も、待っているフレームを捨てる。前のスワップチェーンに描いた絵だからである。時計を新しい待機オブジェクトに替え、次のフレームで全部を描き直す（`Win32PlatformWindow.SwapChainReplaced`）。
+  - 移す最初のフレームが GPU を待つ間に `WM_SIZE` が来た時は、上の「同期のリサイズ」のとおりにそのフレームを捨てる。新しい大きさのフレームを出した所で、窓が移る。
 - **開発者ツールの写し（§12.6）:** `ReadBack` はもともと GPU を待つので、変えない。
 - **比べたもの:**
 
