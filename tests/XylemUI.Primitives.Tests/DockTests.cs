@@ -715,14 +715,14 @@ public sealed class DockTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Tools "t1" and "t2" folded to the left and "t3" to the bottom.
+    /// - Tools "t1" and "t2" folded to the left, "t3" to the bottom, and "t4" to the right.
     ///
     /// Steps:
-    /// - Click "t1"; Escape. Click "t1"; click "t1". Click "t1"; click "t2"; click "t3".
+    /// - Click "t1"; Escape. Click "t1"; click "t1". Click "t1"; click "t2"; click "t4". Escape; click "t3".
     ///
     /// Expected:
-    /// - Folded with the focus on the button, twice; then only "t2" is out with the focus in it, then only "t3", 200 high at the bottom
-    ///   above its button.
+    /// - Folded with the focus on the button, twice; then only "t2" is out with the focus in it, then only "t4", 300 wide at
+    ///   the right beside its button. "t3" is 200 high at the bottom above its button, between the names of the two sides.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -733,9 +733,11 @@ public sealed class DockTests
                 .Open("t1", DockTarget.Edge(DockSide.Left))
                 .Open("t2", DockTarget.Edge(DockSide.Left))
                 .Open("t3", DockTarget.Edge(DockSide.Bottom))
+                .Open("t4", DockTarget.Edge(DockSide.Right))
                 .AutoHide("t1", true)
                 .AutoHide("t2", true)
                 .AutoHide("t3", true)
+                .AutoHide("t4", true)
         );
         void Click(string id)
         {
@@ -752,13 +754,19 @@ public sealed class DockTests
         Click("t1");
         Click("t2");
         (bool, bool, string) second = (scene.IsShown("t1"), scene.IsShown("t2"), scene.Focused());
+        Click("t4");
+        (bool, bool, string) third = (scene.IsShown("t2"), scene.IsShown("t4"), scene.Focused());
+        Rect right = scene.SlidBox("t4");
+        _ = scene.Press(Key.Escape);
         Click("t3");
 
         Assert.Equal((false, "fold t1"), escaped);
         Assert.Equal((false, "fold t1"), clicked);
         Assert.Equal((false, true, "t2.x"), second);
-        Assert.Equal((false, true, "t3.x"), (scene.IsShown("t2"), scene.IsShown("t3"), scene.Focused()));
-        Assert.Equal(new Rect(30, 380, 770, 200), scene.SlidBox("t3"));
+        Assert.Equal((false, true, "t4.x"), third);
+        Assert.Equal(new Rect(470, 0, 300, 600), right);
+        Assert.Equal((false, true, "t3.x"), (scene.IsShown("t4"), scene.IsShown("t3"), scene.Focused()));
+        Assert.Equal(new Rect(30, 380, 740, 200), scene.SlidBox("t3"));
     }
 
     /// <summary>
