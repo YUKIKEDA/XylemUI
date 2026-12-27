@@ -186,6 +186,19 @@ function Get-Archive($lock) {
     return $archive
 }
 
+# NASM, which libjpeg-turbo's SIMD is assembled with: taken onto this process's PATH, never shipped (design §5.0.4). Only a build of
+# libjpeg-turbo takes it: CI's cache of vendor/out holds no archives, so a run with nothing to build must read none (Issue #2230).
+function Use-Nasm {
+    $lock = Get-Locks | Where-Object { $_.Name -eq 'nasm' }
+    $tools = Join-Path $work 'tools'
+    $nasm = Join-Path $tools "nasm-$($lock.Version)"
+    if (-not (Test-Path (Join-Path $nasm 'nasm.exe'))) {
+        Expand-Download (Get-Archive $lock) $tools
+    }
+
+    $env:PATH = "$nasm;$env:PATH"
+}
+
 $script = (Get-FileHash -Algorithm SHA256 $PSCommandPath).Hash.ToLowerInvariant()
 foreach ($lock in Get-Locks | Where-Object { $prebuilt.ContainsKey($_.Name) }) {
     $stamp = Join-Path $out "$($lock.Name).stamp"
@@ -228,17 +241,6 @@ foreach ($lock in Get-Locks | Where-Object { $files.ContainsKey($_.Name) }) {
     Copy-Item (Get-Archive $lock) $file -Force
 }
 
-# NASM, which libjpeg-turbo's SIMD is assembled with: taken onto this process's PATH, never shipped (design §5.0.4).
-foreach ($lock in Get-Locks | Where-Object { $_.Name -eq 'nasm' }) {
-    $tools = Join-Path $work 'tools'
-    $nasm = Join-Path $tools "nasm-$($lock.Version)"
-    if (-not (Test-Path (Join-Path $nasm 'nasm.exe'))) {
-        Expand-Download (Get-Archive $lock) $tools
-    }
-
-    $env:PATH = "$nasm;$env:PATH"
-}
-
 $vcvars = Get-VcVars
 # A line with no CMake options is data for a generator (unicode-ucd, tools/UnicodeTableGen), not a library to build.
 foreach ($lock in Get-Locks | Where-Object { $options.ContainsKey($_.Name) }) {
@@ -251,6 +253,8 @@ foreach ($lock in Get-Locks | Where-Object { $options.ContainsKey($_.Name) }) {
     }
 
     $source = Get-Source $lock
+    if ($lock.Name -eq 'libjpeg-turbo') { Use-Nasm }
+
     # HarfBuzz also builds a third time for the build machine, with its subset library, which the icon build tool of
     # XylemUI.Theme.Fluent loads; the libraries an app links keep the subset out (design §5.0.4).
     $kinds = if ($lock.Name -eq 'harfbuzz') { 'static', 'shared', 'tool' } elseif ($intoShim.ContainsKey($lock.Name)) { @('static') } else { 'static', 'shared' }
