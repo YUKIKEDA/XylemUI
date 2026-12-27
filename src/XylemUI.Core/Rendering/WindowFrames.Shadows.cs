@@ -19,6 +19,11 @@ internal sealed partial class WindowFrames
     private TextShadows? _textShadows;
     private TextShadows?[] _outerShadows = [];
     private int _outerShadowCount;
+
+    // The text drawn last whose shadows follow their changes, and the ones it is drawn with in this frame.
+    private TextLeaf? _movingText;
+    private TextShadows? _movingShadows;
+
     private bool _highContrast;
 
     /// <summary>
@@ -57,11 +62,31 @@ internal sealed partial class WindowFrames
     private void ResetShadows()
     {
         _textShadows = null;
+        _movingText = null;
+        _movingShadows = null;
         _outerShadowCount = 0;
     }
 
+    // The shadows a text is drawn with where its ranges say none: its own, or those around it. A text whose shadows follow their
+    // changes has them from its transition, which leaves the ones the text holds as they are.
+    private TextShadows? OwnShadows(TextLeaf text) => (ReferenceEquals(text, _movingText) ? _movingShadows : text.Shadows) ?? _textShadows;
+
+    // The shadows of a node that follow their changes: a container's go to its subtree, a text's to its own drawing alone, not to the
+    // inline objects in it.
+    private void FollowShadows(NodeTransitions transitions, TextLeaf? text, ref TextShadows? shadows)
+    {
+        if (text is null)
+        {
+            shadows = transitions.ApplyTextShadows(FrameTime, shadows, _textShadows);
+            return;
+        }
+
+        _movingText = text;
+        _movingShadows = transitions.ApplyTextShadows(FrameTime, text.Shadows ?? shadows, _textShadows);
+    }
+
     // Whether a text says or takes shadows, which may be the empty list. The check every text's draw makes.
-    private bool HasShadows(TextLeaf text) => (text.Shadows ?? _textShadows) is not null || text.Ranges is { HasShadows: true };
+    private bool HasShadows(TextLeaf text) => OwnShadows(text) is not null || text.Ranges is { HasShadows: true };
 
     // What goes under a leaf's text: the backgrounds of its ranges, then all its shadows, so that no shadow lies on the text or on the
     // background of its neighbor. The selection's background comes after, over the shadows that reach it. Returns whether it drew them;
@@ -69,7 +94,7 @@ internal sealed partial class WindowFrames
     [MethodImpl(MethodImplOptions.NoInlining)]
     private bool DrawUnderText(TextLeaf text, float left, float y)
     {
-        TextShadows? own = text.Shadows ?? _textShadows;
+        TextShadows? own = OwnShadows(text);
         TextRanges? ranges = text.Ranges;
         if (
             _highContrast
