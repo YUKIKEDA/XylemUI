@@ -336,7 +336,8 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
 
     /// <summary>
     /// Uses a swap chain's frame latency waitable object as the clock, with a reader of its last displayed refresh so that frames
-    /// start late (see the remarks), or the timer again when the object is zero. A pending frame carries over to the new clock.
+    /// start late (see the remarks), or the timer again when the object is zero. A pending frame carries over to the new clock; a
+    /// present that waits for the GPU is dropped, as its frame was drawn for the swap chain before.
     /// </summary>
     /// <param name="waitableObject">The swap chain's frame latency waitable object, or zero for the timer.</param>
     /// <param name="lastRefresh">
@@ -346,6 +347,7 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
     public void SetFrameClock(HANDLE waitableObject, LastRefreshReader? lastRefresh, double refreshRate)
     {
         UiThread.VerifyAccess();
+        (_present, _gpuDone) = (null, HANDLE.NULL);
         StopTimer();
         StopLateStart();
         WaitDeadline = 0;
@@ -361,8 +363,10 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
         _gpuWatch?.Cancel();
         _watchedFrame = 0;
 
-        // A new swap chain's object starts signaled: no present is owed to it.
+        // A new swap chain's object starts signaled: no present is owed to it. The present that runs now, when a native view's
+        // first frame replaced the swap chain inside it, is counted for the new object, also after a wait that timed out.
         _lastDidNotPresent = false;
+        _presentNotOwed = false;
         _owed = 0;
         _lastSignalTaken = false;
         if (_pending is not null)

@@ -494,7 +494,7 @@ public static partial class ElementExtensions
     {
         UiThread.VerifyAccess();
         UiTree tree = element.TreeOrThrow();
-        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        LayoutStyle style = tree.WrittenStyleOf(element.Node);
         LayoutAlgorithm algorithm = style.Algorithm.WithReversedDirection()
             ?? throw new InvalidOperationException("Reverse works on a row or a column only.");
         if (!ReferenceEquals(algorithm, style.Algorithm))
@@ -822,6 +822,30 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Sets how the spaces around Japanese punctuation are set (design §4.14): a text node's own, or, on another node, the spacing
+    /// the text nodes below it take where neither they nor a nearer node set one; <see cref="global::XylemUI.TextSpacing.Default"/>
+    /// where none does. The value is one whole: <see cref="global::XylemUI.TextSpacing.None"/> turns every adjustment off. A new
+    /// value shapes the text nodes again; the same value again changes nothing.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="value">The adjustments that are on.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> has a bit that is not a value of
+    /// <see cref="global::XylemUI.TextSpacing"/>.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element TextSpacing(this Element element, global::XylemUI.TextSpacing value)
+    {
+        UiThread.VerifyAccess();
+        if ((value & ~global::XylemUI.TextSpacing.TrimPunctuation) != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), value, "The spacing is a combination of the values of TextSpacing.");
+        }
+
+        return WriteTextStyle(element, new InheritedTextStyle { Fields = TextStyleFields.Spacing, Spacing = value });
+    }
+
+    /// <summary>
     /// Sets how a text node that does not fit its content box is cut with an ellipsis, "…" (design §4.13): a text node's own, or, on
     /// another node, the trimming the text nodes below it take where neither they nor a nearer node set one; none, on one line, where
     /// none does. The trimming and the most lines are one value, which is inherited whole. A trimmed text node shows at most
@@ -977,6 +1001,31 @@ public static partial class ElementExtensions
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="InvalidOperationException">There is no current scope to own the effect.</exception>
     public static Element Foreground(this Element element, IReadOnlySignal<Color> color) => Bind(element, NodeProperties.Foreground, color);
+
+    /// <summary>
+    /// Sets the shadows of text: a text node's own, or, for another node, those the text nodes below it take when they have none of their
+    /// own (design §4.8). They replace the ones around them and are not added to them.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="shadows">
+    /// The shadows, <see cref="XylemUI.TextShadows.None"/> for no shadow, or <see langword="null"/> to take the ones around the node.
+    /// </param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    public static Element TextShadows(this Element element, TextShadows? shadows)
+    {
+        element.TreeOrThrow().SetTextShadows(element.Node, shadows);
+        return element;
+    }
+
+    /// <summary>
+    /// Sets the shadows of text from a signal, written again whenever it changes.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="shadows">The signal.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="InvalidOperationException">There is no current scope to own the effect.</exception>
+    public static Element TextShadows(this Element element, IReadOnlySignal<TextShadows?> shadows) =>
+        Bind(element, NodeProperties.TextShadows, shadows);
 
     /// <summary>
     /// Sets the opacity of the node and its subtree.
@@ -2252,7 +2301,7 @@ public static partial class ElementExtensions
         var host = new CellsHost(tree, row.Node, columns);
         columns.Add(host);
         Scope.OnCleanup(() => columns.Remove(host));
-        tree.SetStyle(row.Node, tree.Nodes.GetRef(row.Node).Layout.Style with { Algorithm = new LayoutAlgorithm.Cells(host) });
+        tree.SetStyle(row.Node, tree.WrittenStyleOf(row.Node) with { Algorithm = new LayoutAlgorithm.Cells(host) });
         Computed<IReadOnlyList<TColumn>> window = Computed.Create(() => host.Window(items.Get(), columns.Range.Get(), key));
         ForBlock<TColumn, TColumnKey>.Create(tree, row.Node, window, key, render, null);
         return row;
@@ -2351,7 +2400,7 @@ public static partial class ElementExtensions
     )
     {
         UiTree tree = container.TreeOrThrow();
-        LayoutStyle style = tree.Nodes.GetRef(container.Node).Layout.Style;
+        LayoutStyle style = tree.WrittenStyleOf(container.Node);
         bool scrollsX = style.OverflowX >= XylemUI.Overflow.Hidden;
         bool scrollsY = style.OverflowY >= XylemUI.Overflow.Hidden;
         if (!scrollsX && !scrollsY)
@@ -2944,7 +2993,7 @@ public static partial class ElementExtensions
     private static ref readonly LayoutStyle StyleOf(Element element, out UiTree tree)
     {
         tree = element.TreeOrThrow();
-        return ref tree.Nodes.GetRef(element.Node).Layout.Style;
+        return ref tree.WrittenStyleOf(element.Node);
     }
 
     // Writes a style that differs from the node's through the tree's one setter, which checks it and marks the layout.

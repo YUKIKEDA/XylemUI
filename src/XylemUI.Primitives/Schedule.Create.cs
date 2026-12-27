@@ -329,13 +329,17 @@ public static partial class Primitive
                     return;
                 }
 
-                foreach ((NodeHandle node, ScheduleSegment<TKey> at) in _boxes)
+                NodeHandle box = BoxOf(next.Key, out ScheduleSegment<TKey>? unmade);
+                if (!box.IsNone)
                 {
-                    if (Keys.Equals(at.Appointment.Key, next.Key))
-                    {
-                        _ = _tree.Focus.Focus(node);
-                        return;
-                    }
+                    _ = _tree.Focus.Focus(box);
+                    return;
+                }
+
+                if (unmade is { } segment)
+                {
+                    FocusOnceMade(segment);
+                    return;
                 }
             }
 
