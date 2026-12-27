@@ -213,7 +213,8 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
                     .LineHeight(18)
                     .TextAlignment(TextAlignment.End)
                     .TextTrimming(TextTrimming.End, 2)
-                    .TextSpacing(TextSpacing.TrimPunctuation);
+                    .TextSpacing(TextSpacing.TrimPunctuation)
+                    .ReadingOrder(TextReadingOrder.Layout);
                 Assert.Equal(box, styled);
                 InheritedTextStyle held = scene.Tree.HeldTextStyleOf(box.Node);
                 Assert.Equal(TextStyleFields.All, held.Fields);
@@ -223,6 +224,7 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
                 );
                 Assert.Equal((TextTrimming.End, 2), (held.Trimming, held.TrimLines));
                 Assert.Equal(TextSpacing.TrimPunctuation, held.Spacing);
+                Assert.Equal(TextReadingOrder.Layout, held.ReadingOrder);
                 Assert.Equal(boxStyle, scene.Tree.Nodes.GetRef(box.Node).Layout.Style);
                 return Column(row, box);
             });
