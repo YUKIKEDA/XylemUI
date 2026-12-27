@@ -22,6 +22,7 @@ internal static class SegmentCost
             "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。"
         ),
         ("english", "The quick brown fox jumps over the lazy dog, and then (quite suddenly) runs off into the woods at 9:45 p.m. "),
+        ("mixed", "XylemUI は C# と .NET 10 で書く GUI の枠組みです（Windows 11 で動きます）。NativeAOT の exe を 1 つ配ります。"),
         ("emoji", "Party time 🎉 with friends 👨‍👩‍👧 and flags 🇯🇵🇫🇷 — thumbs up 👍🏽 and hearts ❤️ for everyone! "),
     ];
 

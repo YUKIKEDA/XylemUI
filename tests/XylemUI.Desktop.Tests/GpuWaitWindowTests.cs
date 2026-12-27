@@ -21,6 +21,9 @@ public sealed class GpuWaitWindowTests(UiThreadFixture ui)
     private const double MostDelayMilliseconds = 10;
     private const int GpuFrameMilliseconds = 100;
 
+    // The rounds with the wait, of which one must keep every callback within the limit (see the test's remarks).
+    private const int Rounds = 3;
+
     /// <summary>
     /// While each frame keeps the GPU 100 ms, the callbacks posted to the loop run within 10 ms, as the presents wait for the GPU
     /// with the messages; with the wait turned off, the thread stops inside <c>Present</c> and a callback waits longer.
@@ -31,13 +34,20 @@ public sealed class GpuWaitWindowTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Post a chain of callbacks, each of which changes the root's color (a new frame) and posts the next, and run the loop
-    ///   until 5 more frames are presented; record how long each callback waited from its post.
-    /// - Turn the wait off, and do the same.
+    ///   until 5 more frames are presented; record how long each callback waited from its post. If a callback waited 10 ms or
+    ///   more, do it again, up to 3 times in all.
+    /// - Turn the wait off, and do the same once.
     ///
     /// Expected:
-    /// - With the wait, the presents waited for the GPU, no present waited inside the wrapper, and no callback waited 10 ms or
-    ///   more.
+    /// - With the wait, in every round the presents waited for the GPU and no present waited inside the wrapper, and in one round
+    ///   no callback waited 10 ms or more.
     /// - Without it, no present waited for the GPU, presents waited inside the wrapper, and a callback waited 10 ms or more.
+    ///
+    /// The rounds are for a stop of this thread that the frames do not cause, and that delays a callback however they wait: a CI run
+    /// of PR #2081 (run 51977213901) saw a callback wait 21.1 ms with the wait while no present had waited inside the wrapper
+    /// (Issue #2124). A blocking collection of generation 2, which <c>PerformanceAssert</c> makes in the tests that run beside this
+    /// one, stops every thread of the process; each round's message gives the GC pauses within it. A wait that does not work fails
+    /// every round: its presents wait inside the wrapper, about 100 ms each.
     /// </remarks>
     [Fact]
     public void SlowGpu_PostedWorkRunsWithin10ms_AndWaitsWithoutTheWait() =>
@@ -48,10 +58,26 @@ public sealed class GpuWaitWindowTests(UiThreadFixture ui)
             var window = new TestWindow(() => Box().Width(400).Height(300), new WindowOptions("gpu wait", 400, 300), host: host);
             try
             {
-                double withWait = Measure(window, gpu!, out long waits, out int blocked);
-                Assert.True(waits > 0, "No present waited for the GPU.");
-                Assert.Equal(0, blocked);
-                Assert.True(withWait < MostDelayMilliseconds, $"A callback waited {withWait:F1} ms with the wait.");
+                var rounds = new List<string>();
+                double shortest = double.MaxValue;
+                for (int round = 0; round < Rounds && shortest >= MostDelayMilliseconds; round++)
+                {
+                    TimeSpan pausedBefore = GC.GetTotalPauseDuration();
+                    int fullBefore = GC.CollectionCount(2);
+                    double withWait = Measure(window, gpu!, out long waits, out int blocked);
+                    Assert.True(waits > 0, "No present waited for the GPU.");
+                    Assert.Equal(0, blocked);
+                    rounds.Add(
+                        $"{withWait:F1} ms (GC pauses {(GC.GetTotalPauseDuration() - pausedBefore).TotalMilliseconds:F1} ms, "
+                            + $"{GC.CollectionCount(2) - fullBefore} of generation 2)"
+                    );
+                    shortest = Math.Min(shortest, withWait);
+                }
+
+                Assert.True(
+                    shortest < MostDelayMilliseconds,
+                    $"In each round a callback waited 10 ms or more with the wait; the longest wait of each: {string.Join(", ", rounds)}."
+                );
 
                 Win32FrameScheduler.WaitsForGpu = false;
                 try

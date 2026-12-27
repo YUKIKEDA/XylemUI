@@ -348,7 +348,7 @@ internal sealed partial class WindowInput
             && pointer.Pressing
             && pointer.Drag is null
             && (input.Buttons & PointerButtons.Left) != 0
-            && _dragSession?.PointerId != input.PointerId
+            && SourceDrag?.PointerId != input.PointerId
             ? pointer
             : null;
     }
