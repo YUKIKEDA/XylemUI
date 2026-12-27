@@ -6049,6 +6049,63 @@ Rejected:
 
 ---
 
+## 文書の表示のリンクのフォーカスの輪（行 DV4、Issue #1999）
+
+Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115016935)。設計書 §13.1「文書の表示」の「リンク」）:
+  Tab で移ったリンクは、行の切れごとに輪を引く。折り返したリンクや、印の違う run に分かれたリンクは、切れの数だけ輪を持つ。読み上げに渡す箱は、切れの全部を囲む 1 つにする。輪の見た目は `DocumentLook.LinkFocus` で、null はリンクの文字の色で幅 2 である。
+
+Reason:
+  長い文章の中でも、今いるリンクが輪で見つけやすい。Chromium（Blink の `layout_inline.cc` の `AddOutlineRectsInternal`、`outline_painter.cc`）と WinUI（`Focusable.cpp` の `GetBoundsCollectionForFocusable`）も、行の切れごとに輪を描き、読み上げの箱は全体で 1 つである（担当の調べ）。
+
+Rejected:
+  - Fluent の Web のリンクの形: 輪を描かず、二重の下線だけでフォーカスを示す（`useLinkStyles.styles.ts`）。下線が 1 本増えるだけなので、長い文章では今の場所を見落としやすい
+  - 折り返したリンクの全体を、1 つの枠で囲む。2 行にまたがる枠は、リンクでない前後の文字まで囲む
+
+---
+
+## 文の中のリンクをキーで使う Core の口（行 DV4、Issue #1999）
+
+Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115489705)。設計書 §4.8「文書の表示だけの例外」）:
+  文字の葉の書き手で `NodeTextWriter.LinksTakeFocus` を呼ぶと、その葉のリンクの範囲が Tab の順に入る。`Element.ClickFocusedLink` は、葉の中の、Tab で今いるリンクを押し、いなければ false を返す。文書の表示の Enter（`document::OpenLink`）は、これを呼ぶ。
+
+Reason:
+  文書の表示は XylemUI.Primitives にあり、Core の内部に触れられない。呼ばない葉は今のままで、メモリも増えない。Enter を部品の動作にしておくと、アプリがキーを替えられる。
+
+Rejected:
+  - 名前 `FocusableLinks`。書き手で呼ぶ動きの名前として、`LinksTakeFocus` の方が何が起きるかを言う
+  - 葉が Enter を自分で受けてリンクを押す。決まった動作の名前 `document::OpenLink` で、アプリがキーを替えられなくなる
+
+---
+
+## 文書の表示のリンクを Tab の順に入れる（行 DV4、Issue #1999。#423 の例外）
+
+Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115298014)。名前は[次の決定](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115489705)。設計書 §4.8「文書の表示だけの例外」）:
+  #423 の「文字の中のリンクは Tab の順に入れない」を、文書の表示だけ改める。文書の表示の文字の葉は `LinksTakeFocus` を呼び、その葉のリンクの範囲が Tab の順に入る。ふつうの Text の葉のリンクは、今のまま Tab の順に入らない。
+
+Reason:
+  文書のリンクをキーボードだけで使え、折り返したリンクも 1 つの範囲のまま、行の切れごとに輪を引ける（上の「リンクのフォーカスの輪」）。WinUI も、文の中の `Hyperlink` 自身がキーボードのフォーカスの対象になる（`Focusable.cpp`。担当の調べ）。
+
+Rejected:
+  - すべての文字の葉のリンクを Tab の順に入れる（#423 を全部改める）。ふつうの文の中のリンクまで Tab が止まり、今の部品の Tab の順が変わる。Flutter と GPUI も、文の中のリンクはマウスだけである
+  - 文書の表示のリンクを、#423 のとおりインラインオブジェクトのボタンにする。ボタンは途中で改行できないので、長いリンクが 1 つの塊になり、行の切れごとの輪も引けない
+
+---
+
+## 作っていない行の先の止まり所へ Tab で進む（行 DV4、Issue #1999）
+
+Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115626183)。設計書 §3.4.2「作った行の先の止まり所」、§13.1「文書の表示」の「作っていないブロックのリンク」）:
+  公開の `VirtualOptions.NextTabStop`（`Func<int, bool, int>?`）を足す。一覧は、フォーカスのある行と、走査が見つけた次の止まり所の行の間に作っていない行がある時（何も見つからなかった時も）、これで次に止まり所のある行を聞き、近い方へ移る。返った行が近ければ、その行を作ってスクロールし、走査をやり直す。フォーカスのある行は、スクロールで離れても作ったまま残るので、間を見ないと、間の止まり所を飛ばす。文書の表示は、リンクを持つブロックの並びの二分探索で、自分で渡す。渡さない一覧の動きは変わらない。
+
+Reason:
+  今の `MaterializeBeyond` は `CacheExtent` 1 つ分しか先を作らないので、リンクの無い段落が長く続くと、その先のリンクに Tab が届かない。アプリの一覧も、同じ形で遠くの止まり所に届けられる。
+  上流（担当の調べ）: WinUI の `ListView` は、既定では 1 つの Tab の止まり所で（`TabNavigation` が Once）、Tab で入る時に、前にフォーカスのあった項目を、作っていなければ作ってスクロールする（`dxaml/xcp/dxaml/lib/ListViewBase_Partial.cpp` の `GetFocusableElement`、1044〜1059・1099〜1120 行目）。項目から項目へは矢印で動き、作っていない項目の中の止まり所へ Tab で進む形は無い。`RichTextBlock` は仮想化しないので、中の `Hyperlink` はみな作ってある。Flutter の Tab の移動は、作ってある `FocusNode` の中だけで次を探し（`widgets/focus_traversal.dart` の `_moveFocus` と `_sortAllDescendants`）、移った後に `Scrollable.ensureVisible` で見せる。`ListView` の作っていない子にはフォーカスの節が無いので、Tab は届かない。どちらも、作っていない先の止まり所を探す口は持たない。NextTabStop は、この 2 つより先まで届く形である
+
+Rejected:
+  - 文書の表示だけの内部の口にする。Primitives は Core の内部に触れられないので、公開の口がどのみち要り、アプリの一覧は同じことができない
+  - 近くのリンクだけにする（今の `CacheExtent` 1 つ分の先まで）。長い文書で、Tab が文書の途中のリンクを飛ばして外へ出る
+
+---
+
 ## チャットの見本の吹き出しと書いている間の線（行 CT1b、Issue #2189）
 
 Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2189#issuecomment-8114912300)。設計書 §13.1「チャットの見本と吹き出し」）:
