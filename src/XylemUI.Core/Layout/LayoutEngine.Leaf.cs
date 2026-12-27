@@ -307,7 +307,7 @@ internal static partial class LayoutEngine
             {
                 // The tree counts the trimmed leaves, and writes its trimmed states again (design §4.13, cause 1).
                 text.IsTrimmed = !text.IsTrimmed;
-                tree.NoteLeafTrimmed(text.IsTrimmed);
+                tree.NoteLeafTrimmed(handle, text.IsTrimmed);
             }
 
             return result;
