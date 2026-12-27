@@ -77,6 +77,65 @@ public sealed class CodeFieldReadingTests
     }
 
     /// <summary>
+    /// The runs of a line with both directions are its parts of one direction, in the order of the text, and each character is where the
+    /// field draws it; a line below the screen has the same parts.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A code field 200 high of a tab, "// ", the Hebrew letters alef, bet, a tab, and gimel, " n", then 30 lines of "n", and the first
+    ///   line again, which is below the screen; the accessibility tree made.
+    ///
+    /// Steps:
+    /// - Read the runs of the first and the last line.
+    ///
+    /// Expected:
+    /// - Each has three runs: left to right up to alef, right to left up to gimel, and left to right to the end. The first two of a line go on in the next. The joined values are the text.
+    /// - Each character of the first line is where the field tells the input method that it is, measured from the right in the run right
+    ///   to left. The last line's runs have no places.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Runs_OfALineWithBothDirections_AreItsParts()
+    {
+        const string Line = "\t// \u05D0\u05D1\t\u05D2 n";
+        string text = Line + "\n" + string.Concat(Enumerable.Repeat("n\n", 30)) + Line;
+        await using HeadlessApp app = await StartAsync(new TextBuffer(text), out Holder field);
+        ITextInputClient client = app.Tree.TextInputClientOf(field.Node)!;
+        AccessibilityTextRuns runs = app.AccessibilityTree().Find(field.Node)!.TextRuns!;
+
+        Assert.Equal(text, TextOf(runs.Builder));
+        int last = runs.Builder.Count - 3;
+        int lastLine = text.Length - Line.Length;
+        (int, int, bool, bool)[] parts = [(0, 4, false, true), (4, 8, true, true), (8, Line.Length, false, false)];
+        Assert.Equal(
+            parts.Select(p => p.Item1 == 8 ? (8, Line.Length + 1, false, false) : p),
+            Enumerable.Range(0, 3).Select(i => Part(runs.Builder[i], 0))
+        );
+        Assert.Equal(parts, Enumerable.Range(last, 3).Select(i => Part(runs.Builder[i], lastLine)));
+        Assert.All(Enumerable.Range(last, 3), i => Assert.False(runs.Builder[i].Placed));
+
+        for (int i = 0; i < 3; i++)
+        {
+            TextRuns.Run run = runs.Builder[i];
+            Assert.True(run.Placed);
+            for (int c = 0; c < run.CharacterCount && runs.Builder.OffsetOf(i, c) < Line.Length; c++)
+            {
+                int start = runs.Builder.OffsetOf(i, c);
+                Assert.True(client.BoundsOf(start, start + 1, out Rect drawn));
+                float position = runs.Builder.CharacterPositions(run)[c];
+                float width = runs.Builder.CharacterWidths(run)[c];
+                float x = runs.Container.Bounds.X + (run.RightToLeft ? run.Bounds.X + run.Bounds.Width - position - width : run.Bounds.X + position);
+                Assert.Equal((drawn.X, drawn.Width), (x, width), (a, b) =>
+                    MathF.Abs(a.Item1 - b.Item1) < 0.01f && MathF.Abs(a.Item2 - b.Item2) < 0.01f
+                );
+            }
+        }
+
+        static (int Start, int End, bool RightToLeft, bool ContinuesOnNext) Part(TextRuns.Run run, int from) =>
+            (run.Start - from, run.End - from, run.RightToLeft, run.ContinuesOnNext);
+    }
+
+    /// <summary>
     /// A character typed sends as much in a field of 2,000 lines as in one of 100, and in one of 100,000, of which the lines around the
     /// screen are given.
     /// </summary>

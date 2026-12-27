@@ -741,6 +741,71 @@ public sealed class BidiTextTests(UiThreadFixture ui) : IDisposable
 
     private static Font Open(string name) => new(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fonts", name)));
 
+    /// <summary>
+    /// With the reading order Layout a paragraph runs in the layout's direction whatever its characters are; the value nearest the text
+    /// wins, and a new value shapes the text again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "AB cd." with no value, with Layout around it, and with Content of its own inside that, in a layout that runs left to right.
+    ///
+    /// Steps:
+    /// - Lay them out and read their lines; set Content around them, lay out, and read the second again. Give a value that is none.
+    ///
+    /// Expected:
+    /// - ".cd_BA", "BA_cd.", and ".cd_BA"; then ".cd_BA". The value that is none throws.
+    /// </remarks>
+    [Fact]
+    public void ReadingOrder_IsInherited_AndDecidesTheParagraphsDirection() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_hebrew);
+            string text = Hebrew("AB cd.");
+            Element alone = default;
+            Element around = default;
+            Element inherits = default;
+            Element own = default;
+            scene.Mount(() =>
+            {
+                alone = Elements.Text(text);
+                inherits = Elements.Text(text);
+                own = Elements.Text(text).ReadingOrder(TextReadingOrder.Content);
+                around = Column(inherits, own).ReadingOrder(TextReadingOrder.Layout);
+                return Column(alone, around);
+            });
+            Assert.Equal((".cd_BA", "BA_cd.", ".cd_BA"), (Shown(scene.Leaf(alone)), Shown(scene.Leaf(inherits)), Shown(scene.Leaf(own))));
+
+            _ = around.ReadingOrder(TextReadingOrder.Content);
+            scene.Draw();
+            Assert.Equal(".cd_BA", Shown(scene.Leaf(inherits)));
+            _ = Assert.Throws<ArgumentOutOfRangeException>(() => around.ReadingOrder((TextReadingOrder)2));
+        });
+
+    /// <summary>
+    /// A draw function's text follows the reading order it is given, and is laid out again for a new one.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text layout of "AB cd." of the direction left to right, laid out.
+    ///
+    /// Steps:
+    /// - Set Content, which it has; set Layout; give a value that is none.
+    ///
+    /// Expected:
+    /// - The lines stay laid out after the first and not after the second, whose value the text has. The value that is none throws.
+    /// </remarks>
+    [Fact]
+    public void TextLayout_SetReadingOrder_LaysTheTextOutAgain()
+    {
+        var layout = new TextLayout(Hebrew("AB cd."), new TextStyle(FontRequest.Default, 14, TestFont.Japanese, float.NaN)) { Laid = true };
+        layout.SetReadingOrder(TextReadingOrder.Content);
+        Assert.True(layout.Laid);
+        layout.SetReadingOrder(TextReadingOrder.Layout);
+        Assert.False(layout.Laid);
+        Assert.Equal(TextReadingOrder.Layout, layout.Leaf.ReadingOrder);
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => layout.SetReadingOrder((TextReadingOrder)2));
+    }
+
     private static string Hebrew(string text) => text.Replace('A', '\u05D0').Replace('B', '\u05D1').Replace('G', '\u05D2');
 
     private static TextLeaf Mount(Font font, string text, out TextScene scene, float width = float.NaN)

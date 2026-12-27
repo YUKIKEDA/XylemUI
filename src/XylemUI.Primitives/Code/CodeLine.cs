@@ -33,6 +33,7 @@ internal sealed class CodeLine
     {
         Text = new TextLayout(string.Empty, style);
         Number = new TextLayout(string.Empty, style);
+        Text.Leaf.RunAsCode();
     }
 
     /// <summary>Gets the line's text.</summary>

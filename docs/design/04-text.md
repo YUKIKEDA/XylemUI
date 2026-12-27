@@ -143,6 +143,7 @@ textLayout.SetReadingOrder(TextReadingOrder.Layout);     // 描く関数の Text
 ```
 
 - **`Layout`:** 中身を見ず、配置の向きを段落の向きにする。ファイルのパスや製品番号のように、中身で向きが変わると困る文に使う。WinUI の `TextReadingOrder` の `UseFlowDirection` に当たる
+- **コードの行（決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8116412483)）:** コードの欄の行と、文書の表示の中のコードの箱は、中身も画面の言語も見ず、いつも左から右にする。`//` と字下げは必ず左にあり、右から左の語の中だけが右から左に並ぶ。アプリが変える口は無い。VS Code も、右から左の文字を含む行を、右から左と指定された行を除き左から右にする（`viewLine.ts` 184〜187 行目、dc8a5bd8）
 - **受け継ぎ（導いた）:** 揃え方（§4.12）と同じである。葉が自分で付けた値、近い容器の値、遠い容器の値、既定の順に決まる
 - **変えた時（導いた）:** 並びが変わると、字の形と行の折り返しも変わりうる。そのため、文字の変化と同じ印を付け、整形からやり直す。配置の向きが変わった時は、整形の結果を捨てて作り直す（向きを `LineBreakCache` の鍵には入れない）
 
@@ -173,8 +174,8 @@ textLayout.SetReadingOrder(TextReadingOrder.Layout);     // 描く関数の Text
 - **ドラッグの位置（導いた）:** 点の下の字を画面の順で探し、その字の半分のどちら側かで位置を決める。行の外の点は、読み始めの側なら行の始め、読み終わりの側なら行の終わりになる
 - **リンク（導いた）:** 1 つのリンクが画面で 2 つ以上に分かれる時、当たり判定はそれぞれの部分で行い、a11y の矩形は全部を囲む
 - **IME（導いた）:** 候補の窓の位置は、変換中の範囲を囲む矩形から決める
-- **読み上げ（§4.4.1）:** 文字は文字の順で渡し、run ごとに向きを書く。UIA の向きの属性（`TextFlowDirections`）は、accesskit_windows 0.35.1 が出さないので、渡らない（`adapters/windows/src/text.rs` の属性の一覧に無い）
-- **フォントの代替（Windows、導いた）:** DirectWrite に渡す `IDWriteTextAnalysisSource` の段落の向きに、上で決めた向きを返す
+- **読み上げ（§4.4.1）:** 文字は文字の順で渡し、run ごとに向きを書く。UIA の向きの属性（`TextFlowDirections`）は、accesskit_windows 0.35.1 が出さないので、渡らない（`adapters/windows/src/text.rs` の属性の一覧に無い）。コードの欄の行も、向きの変わる所で run を分ける。画面の外の行は組まれていないので、文字だけから向きを決める
+- **フォントの代替（Windows、計測）:** DirectWrite に段落の向きは渡さない。`IDWriteFontFallback::MapCharacters` は、`IDWriteTextAnalysisSource` の `GetParagraphReadingDirection` を呼ばなかった（Windows 11 26300 で、4 つの言語の 1〜5 文字の文 118,584 通り。返す向きを左右に変えても、フォント、長さ、倍率は 1 件も変わらない）
 - **数字（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** 打った数字は、そのままの字で出す。アラビアの数字へは変えない
 - **伏せた欄（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** パスワードの欄は、中身から向きを決めない。向きを見せると、中身の言語が分かるためである。配置の向きに合わせる
 - **文言に差し込む名前や数（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** 文に差し込んだ値を、U+2068 と U+2069 で自動で囲う。向きの違う名前が、周りの数や記号の位置を動かさないためである。差し込みだけでできた文は、周りが無いので囲わない（導いた）。どちらも見えない文字で、文言の文字列とコピーした文字に入る。Mozilla の Fluent も既定で囲う（fluent.js 9a925d2a、`resolver.ts` 339〜346 行目）。Unicode の MessageFormat 2 は、囲うのを既定にするよう求める（message-format-wg f7de92a0、`spec/formatting.md` 832〜875 行目）。Flutter と .NET は自動では囲わない

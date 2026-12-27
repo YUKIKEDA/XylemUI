@@ -850,7 +850,14 @@ internal sealed class TextRuns
                 throw new ArgumentException("The line starts must rise and stay inside the text.", nameof(lineStarts));
             }
 
-            word = AddLine(text, start, lineEnd, _wordOffsets.AsSpan(0, offsets), word, given ? LevelsOf(text, start, lineEnd) : LevelsOf(leaf, start));
+            word = AddLine(
+                text,
+                start,
+                lineEnd,
+                _wordOffsets.AsSpan(0, offsets),
+                word,
+                given ? LevelsOf(text, start, lineEnd) : LevelsOf(leaf, start)
+            );
         }
 
         // The caret after a last hard line break is on the empty line there, which only an empty run holds.
