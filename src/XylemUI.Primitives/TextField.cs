@@ -30,6 +30,20 @@ public static partial class Primitive
         return new TextFieldState(text, options ?? new TextFieldOptions()).Build();
     }
 
+    // The color of a field's text: the nearest foreground of the field and its ancestors.
+    private static Color ForegroundOf(UiTree tree, NodeHandle field)
+    {
+        for (NodeHandle node = field; !node.IsNone; node = tree.Nodes.GetRef(node).Parent)
+        {
+            if (tree.Nodes.GetRef(node).Visual?.Foreground is { } color)
+            {
+                return color;
+            }
+        }
+
+        return Color.FromRgb(0x000000);
+    }
+
     // One text field: its editor, the nodes that show it, and the caret's blink.
     private sealed class TextFieldState(Signal<string> text, TextFieldOptions options) : ITextInputClient, IKeptNodeState
     {
@@ -51,7 +65,6 @@ public static partial class Primitive
 
         // The field that wraps this one, which runs its validation before the text is sent (design §13.1, "`Form` の外の `Field`").
         private readonly FieldContext? _wrapping = FieldContext.Current.Use();
-        private readonly SendOrPostCallback _tick = static state => ((TextFieldState)state!).Blink();
         private UiTree _tree = null!;
         private IClipboard? _clipboard;
         private NodeHandle _field;
@@ -62,10 +75,7 @@ public static partial class Primitive
 
         // The placeholder's text, which a theme's look colors; none for a field with no placeholder.
         private Element _placeholderText;
-        private ITimer? _timer;
-        private SynchronizationContext? _ui;
-        private bool _caretShown = true;
-        private TimeSpan _shownAt;
+        private CaretTimer _blink = null!;
         private bool _textShown;
 
         // The caret's box the field last scrolled to show, in the content's coordinates; null while no caret is drawn.
@@ -153,6 +163,7 @@ public static partial class Primitive
 
             Element caret = Box().Draw(DrawCaret);
             _caret = caret.Node;
+            _blink = new CaretTimer(_tree, _caret);
             _tree.SetStyle(_caret, Layer());
 
             // The text and the placeholder share a box in the field's flow, inside the field's padding, at least as wide as the field
@@ -355,7 +366,7 @@ public static partial class Primitive
                 _tree.SetAccessibilityValue(_field, text);
             }
 
-            Scope.OnCleanup(StopBlink);
+            Scope.OnCleanup(_blink.Stop);
             Scope.OnCleanup(() => text.TellsEqualWrites = false);
             options.FieldMade?.Invoke(field);
             if (options.Leading is null && options.Trailing is null && options.Dress is null)
@@ -634,7 +645,7 @@ public static partial class Primitive
         }
 
         // The look of a clause: its underline (thick twice the normal, a clause's, design §4.7) and its text's color.
-        private static SpanStyle LookOf(in ImeAttributeRun clause)
+        public static SpanStyle LookOf(in ImeAttributeRun clause)
         {
             TextDecoration? underline = clause.Line is { } line ? TextDecoration.Clause(line, clause.LineColor, clause.Thick ? 2 : 1) : null;
             return new SpanStyle(Color: clause.TextColor, Decoration: underline);
@@ -802,7 +813,7 @@ public static partial class Primitive
             // in PreeditText, out of Text).
             if (_composition is not null)
             {
-                RestartBlink();
+                _blink.Restart(Focused);
                 return;
             }
 
@@ -824,7 +835,7 @@ public static partial class Primitive
                 _writing = false;
             }
 
-            RestartBlink();
+            _blink.Restart(Focused);
         }
 
         // Tells the input method what changed without it, as the change between the text and the selection it saw last and the
@@ -899,9 +910,9 @@ public static partial class Primitive
                 Reveal(x, y, width, caret.Height);
             }
 
-            if (_caretShown)
+            if (_blink.Shown)
             {
-                context.FillRect(bounds.X + x, bounds.Y + y, width, caret.Height, options.CaretColor ?? Foreground());
+                context.FillRect(bounds.X + x, bounds.Y + y, width, caret.Height, options.CaretColor ?? ForegroundOf(_tree, _field));
             }
         }
 
@@ -967,20 +978,6 @@ public static partial class Primitive
             {
                 _scroll.ScrollTo(next);
             }
-        }
-
-        // The color of the field's text: the nearest foreground of the field and its ancestors.
-        private Color Foreground()
-        {
-            for (NodeHandle node = _field; !node.IsNone; node = _tree.Nodes.GetRef(node).Parent)
-            {
-                if (_tree.Nodes.GetRef(node).Visual?.Foreground is { } color)
-                {
-                    return color;
-                }
-            }
-
-            return Color.FromRgb(0x000000);
         }
 
         // Takes the text an app wrote to the signal into the field.
@@ -1049,7 +1046,7 @@ public static partial class Primitive
                 ((ITextInputClient)this).EndComposition();
             }
 
-            StopBlink();
+            _blink.Stop();
             _dragging = false;
             PaintSelection();
             Invalidation.Invalidate(_tree, _caret, ChangeKind.Color);
@@ -1137,13 +1134,14 @@ public static partial class Primitive
         private Vector2 CaretCorner()
         {
             Vector2 layer = WindowOrigin(_tree, _caret);
+            float scale = WindowScale(_tree, _caret);
             if (!LaidOut(out TextLeaf leaf))
             {
-                return layer + new Vector2(0, _tree.Nodes.GetRef(_field).Layout.Rect.Height);
+                return layer + new Vector2(0, _tree.Nodes.GetRef(_field).Layout.Rect.Height * scale);
             }
 
             Rect caret = TextCaret.CaretGeometry(leaf, ToShown(_editor.Selection.Caret), Affinity.Downstream).Rect;
-            return layer + LeafOrigin() + new Vector2(caret.X, caret.Y + caret.Height);
+            return layer + ((LeafOrigin() + new Vector2(caret.X, caret.Y + caret.Height)) * scale);
         }
 
         // Whether the field can take an action now (design §7, "Menu items that name actions"), for a menu item to show itself
@@ -1656,12 +1654,15 @@ public static partial class Primitive
             int length = _editor.Text.Length;
             Rect first = TextCaret.CaretGeometry(leaf, ToShown(Math.Clamp(start, 0, length)), Affinity.Downstream).Rect;
             Rect last = TextCaret.CaretGeometry(leaf, ToShown(Math.Clamp(end, 0, length)), Affinity.Upstream).Rect;
-            Vector2 origin = WindowOrigin(_tree, _caret) + LeafOrigin();
+
+            // The frame moves and scales the field with the boxes that zoom above it (UiTree.IntoParent).
+            float scale = WindowScale(_tree, _caret);
+            Vector2 origin = WindowOrigin(_tree, _caret) + (LeafOrigin() * scale);
             float left = Math.Min(first.X, last.X);
             float top = Math.Min(first.Y, last.Y);
             float right = Math.Max(first.X + first.Width, last.X + last.Width);
             float bottom = Math.Max(first.Y + first.Height, last.Y + last.Height);
-            bounds = new Rect(origin.X + left, origin.Y + top, Math.Max(right - left, 1), bottom - top);
+            bounds = new Rect(origin.X + (left * scale), origin.Y + (top * scale), Math.Max((right - left) * scale, 1), (bottom - top) * scale);
             return true;
         }
 
@@ -1674,7 +1675,7 @@ public static partial class Primitive
             }
 
             // A pointer's local position starts at the field's border box.
-            position = OffsetAt(point - WindowOrigin(_tree, _field));
+            position = OffsetAt(LocalPoint(_tree, _field, point));
             return true;
         }
 
@@ -1816,73 +1817,5 @@ public static partial class Primitive
         }
 
         private TimeSpan Now() => _tree.Time.GetElapsedTime(0);
-
-        // The caret shows again, and blinks from there at Windows' interval while the field has the focus.
-        private void RestartBlink()
-        {
-            _caretShown = true;
-            _shownAt = Now();
-            Invalidation.Invalidate(_tree, _caret, ChangeKind.Color);
-            if (!Focused || _tree.TextEditing.CaretBlink is not { } interval)
-            {
-                StopBlink();
-                return;
-            }
-
-            // The timer ticks on the thread pool, and the blink posts itself to the UI thread's context: with none, the caret stays.
-            _ui ??= SynchronizationContext.Current;
-            if (_ui is null)
-            {
-                StopBlink();
-                return;
-            }
-
-            if (_timer is null)
-            {
-                _timer = _tree.Time.CreateTimer(static state => ((TextFieldState)state!).Tick(), this, interval, interval);
-            }
-            else
-            {
-                _ = _timer.Change(interval, interval);
-            }
-        }
-
-        private void StopBlink()
-        {
-            _timer?.Dispose();
-            _timer = null;
-            _caretShown = true;
-        }
-
-        // A tick of the timer, which may come on another thread: the blink runs on the UI thread.
-        private void Tick()
-        {
-            if (SynchronizationContext.Current != _ui)
-            {
-                _ui!.Post(_tick, this);
-            }
-            else
-            {
-                Blink();
-            }
-        }
-
-        private void Blink()
-        {
-            if (_timer is null || !_tree.Nodes.IsAlive(_caret))
-            {
-                return;
-            }
-
-            // A tick posted before the caret was shown again is no tick of this blink. The system's timer counts on a coarser clock
-            // than the timestamp and can tick a little early, so half of the interval tells the two apart.
-            if (_tree.TextEditing.CaretBlink is { } interval && Now() - _shownAt < interval / 2)
-            {
-                return;
-            }
-
-            _caretShown = !_caretShown;
-            Invalidation.Invalidate(_tree, _caret, ChangeKind.Color);
-        }
     }
 }
