@@ -54,8 +54,8 @@ public static partial class Primitive
         private DragScroller? _scroller;
         private AppointmentChange<TKey>? _landed;
 
-        // For a change of a series, the layout before it: the change lands with the next one.
-        private ScheduleLayout<TKey>? _landedIn;
+        // For a change of a series, the appointments placed before it: the change lands with the next ones.
+        private object? _landedIn;
 
         // The wait at an edge that turns to other days: -1 at the left, 1 at the right, 0 elsewhere. Then whether the days shown are to
         // change by it, whether the app has given the appointment since they did, and whether the slot holds the focus for it.
@@ -72,6 +72,9 @@ public static partial class Primitive
         private NodeHandle _edged;
 
         private bool Changes => _options.Change is not null || AsksScope;
+
+        // Whether the view shown takes a drag: the month has none yet (row SC4's rest, Issue #1956).
+        private bool TakesDrags => !_view.Peek().IsMonth;
 
         // What the drag puts on the root: the press, the moves, and the release of every box, so that a box costs no handler of its own.
         private Element WithDrag(Element root)
@@ -228,6 +231,14 @@ public static partial class Primitive
             return null;
         }
 
+        // The days shown, of the month or of the days' grid, whose appointments an effect then follows.
+        private object Placed() => _isMonth.Get() ? _month.Get() : _layout.Get();
+
+        private IReadOnlyList<DateOnly> DatesPlaced() => _isMonth.Get() ? _month.Get().Dates : _layout.Get().Dates;
+
+        // The appointment of a key among those shown, as the app gave it last.
+        private Appointment<TKey>? Given(TKey key) => _isMonth.Get() ? _month.Get().Find(key) : InLayout(_layout.Get(), key);
+
         // The appointment of a key that the app gave last. The boxes follow a change of its data later than an effect may run.
         private static Appointment<TKey>? InLayout(ScheduleLayout<TKey> layout, TKey key)
         {
@@ -322,7 +333,7 @@ public static partial class Primitive
             }
 
             // A touch and a pen start with a long press, as a drag and drop does.
-            if (e.Button != PointerButton.Left || e.PointerType != PointerType.Mouse || Drags)
+            if (!TakesDrags || e.Button != PointerButton.Left || e.PointerType != PointerType.Mouse || Drags)
             {
                 return;
             }
@@ -347,6 +358,11 @@ public static partial class Primitive
 
         private void LongPressed(in PointerEvent e)
         {
+            if (!TakesDrags)
+            {
+                return;
+            }
+
             NodeHandle box = BoxAt(e.TargetNode);
             if (box.IsNone && !Drags && TakesTrace(e.TargetNode))
             {
@@ -424,7 +440,7 @@ public static partial class Primitive
         // The resize cursor over an edge of a box, before a press.
         private void ShowEdge(in PointerEvent e)
         {
-            NodeHandle box = Changes && e.PointerType == PointerType.Mouse ? BoxAt(e.TargetNode) : default;
+            NodeHandle box = Changes && TakesDrags && e.PointerType == PointerType.Mouse ? BoxAt(e.TargetNode) : default;
             CursorKind? cursor =
                 box.IsNone || !CanMove(_boxes[box].Appointment) || GripOf(box, e.Position, e.Input) == ScheduleGrip.Whole ? null
                 : IsInRow(_boxes[box]) ? CursorKind.ResizeEW
@@ -825,7 +841,7 @@ public static partial class Primitive
                 if (Keys.Equals(at.Appointment.Key, key))
                 {
                     box = _tree.WindowBoxOf(node);
-                    if (!IsInRow(at))
+                    if (!IsInRow(at) && !_view.Peek().IsMonth)
                     {
                         // The part of it that shows: the drag may have scrolled it away.
                         Rect body = _tree.WindowBoxOf(_body);
@@ -871,7 +887,7 @@ public static partial class Primitive
         private void Land()
         {
             _ = _landing.Get();
-            ScheduleLayout<TKey> layout = _layout.Get();
+            _ = DatesPlaced();
             LeaveDeleted();
             if (_landed is not { } landed)
             {
@@ -881,7 +897,7 @@ public static partial class Primitive
             if (_landedIn is not null)
             {
                 // Any new data has the series: its occurrences may have other keys, or one of them the times this one had.
-                if (_landedIn != layout)
+                if (_landedIn != Placed())
                 {
                     _boxed.Set(_boxed.Peek() + 1);
                 }
@@ -889,7 +905,7 @@ public static partial class Primitive
                 return;
             }
 
-            Appointment<TKey>? now = InLayout(layout, landed.Before.Key);
+            Appointment<TKey>? now = Given(landed.Before.Key);
             if (now is null)
             {
                 _landed = null;
@@ -961,21 +977,21 @@ public static partial class Primitive
         // later, when the app reads them only then: that ends nothing.
         private void FollowDays()
         {
-            ScheduleLayout<TKey> layout = _layout.Get();
+            IReadOnlyList<DateOnly> dates = DatesPlaced();
             if (_question is { } question)
             {
-                Follow(question, layout);
+                Follow(question, dates);
                 return;
             }
 
             if (!_armed)
             {
-                _shown = layout.Dates;
+                _shown = dates;
                 return;
             }
 
-            bool sameDays = ReferenceEquals(_shown, layout.Dates);
-            _shown = layout.Dates;
+            bool sameDays = ReferenceEquals(_shown, dates);
+            _shown = dates;
             if (Traces)
             {
                 if (!sameDays)
@@ -986,7 +1002,7 @@ public static partial class Primitive
                 return;
             }
 
-            Appointment<TKey>? now = InLayout(layout, _before!.Key);
+            Appointment<TKey>? now = Given(_before!.Key);
 
             bool turned = !sameDays && _turned;
             if (turned)

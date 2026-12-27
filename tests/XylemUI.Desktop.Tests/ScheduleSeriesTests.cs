@@ -133,7 +133,7 @@ public sealed class ScheduleSeriesTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The series a, and b on Monday, 12:00 to 13:00; the focus on Monday's a.
+    /// - The series a, and b on Monday, 12:00 to 13:00, in the days' grid or the month; the focus on Monday's a.
     ///
     /// Steps:
     /// - Press Delete, Down for each case, and Enter.
@@ -144,14 +144,22 @@ public sealed class ScheduleSeriesTests
     /// - The focus goes to b.
     /// </remarks>
     /// <param name="downs">How often Down is pressed.</param>
+    /// <param name="month">Whether the schedule shows the month.</param>
     /// <returns>A task that completes when the test ends.</returns>
     [UiTheory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    public async Task Delete_AsksWhichOccurrences(int downs)
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    public async Task Delete_AsksWhichOccurrences(int downs, bool month)
     {
-        await using var series = await SeriesScene.StartAsync(Rule, others: [At("b", 12, 13)]);
+        await using var series = await SeriesScene.StartAsync(
+            Rule,
+            options => month ? options with { View = Signal.Create(ScheduleView.Month) } : options,
+            [At("b", 12, 13)]
+        );
         ScheduleScene scene = series.Scene;
         Appointment<string> before = scene.Data.Peek()[0];
         _ = scene.App.Tree.Focus.Focus(scene.Box("a").Node);

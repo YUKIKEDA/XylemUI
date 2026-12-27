@@ -22,8 +22,9 @@ public sealed class DefaultKeysTests
     /// Expected:
     /// - The rows are <c>tab</c>, <c>shift-tab</c>, <c>escape</c>, <c>f6</c>, <c>shift-f6</c>, <c>up</c>, <c>down</c>,
     ///   <c>left</c>, <c>right</c>, <c>pageup</c>, <c>pagedown</c>, <c>home</c>, <c>end</c>, with the actions <c>focus::Next</c>,
-    ///   <c>focus::Previous</c>, <c>popup::Dismiss</c>, <c>popup::ToggleFocus</c> twice, and the eight of <c>scroll::</c>, all in
-    ///   <c>Window</c>. Tab moves the focus to the second box and
+    ///   <c>focus::Previous</c>, <c>popup::Dismiss</c>, <c>popup::ToggleFocus</c> twice, and the eight of <c>scroll::</c>; then the
+    ///   zoom's eight rows of the secondary key (Control, or the command key on macOS) with <c>=</c>, <c>+</c>, <c>add</c>, <c>-</c>,
+    ///   <c>_</c>, <c>subtract</c>, <c>0</c>, and <c>numpad0</c> (row I2); all in <c>Window</c>. Tab moves the focus to the second box and
     ///   Shift+Tab back, and no key handler sees them. With the row out, Tab is not handled, the focus stays, and the first box's
     ///   handler sees it.
     /// </remarks>
@@ -42,6 +43,7 @@ public sealed class DefaultKeysTests
         });
         Assert.True(app.Focus(first));
 
+        string secondary = OperatingSystem.IsMacOS() ? "win-" : "ctrl-";
         Assert.Equal(
             [
                 ("tab", "focus::Next"),
@@ -57,6 +59,14 @@ public sealed class DefaultKeysTests
                 ("pagedown", "scroll::PageDown"),
                 ("home", "scroll::ToStart"),
                 ("end", "scroll::ToEnd"),
+                (secondary + "=", "scroll::ZoomIn"),
+                (secondary + "+", "scroll::ZoomIn"),
+                (secondary + "add", "scroll::ZoomIn"),
+                (secondary + "-", "scroll::ZoomOut"),
+                (secondary + "_", "scroll::ZoomOut"),
+                (secondary + "subtract", "scroll::ZoomOut"),
+                (secondary + "0", "scroll::ZoomReset"),
+                (secondary + "numpad0", "scroll::ZoomReset"),
             ],
             app.Keymap.Bindings.Select(static row =>
                 (row.ToString(), ActionRegistry.TryGetName(row.Action!.GetType(), out string? name) ? name : null)
@@ -286,7 +296,7 @@ public sealed class DefaultKeysTests
     /// - Make a keymap; register <c>CoreKeyBindings.AddDefaults</c> again; make another keymap.
     ///
     /// Expected:
-    /// - Both keymaps have the same rows, thirteen of them.
+    /// - Both keymaps have the same rows, twenty-one of them (thirteen, and the zoom's eight of row I2).
     /// </remarks>
     [UiFact]
     public void RegisterDefaults_WithAMethodAlreadyRegistered_AddsItsRowsOnce()
@@ -296,7 +306,7 @@ public sealed class DefaultKeysTests
         Keymap.RegisterDefaults(CoreKeyBindings.AddDefaults);
         var after = new Keymap();
 
-        Assert.Equal(13, before.Bindings.Count);
+        Assert.Equal(21, before.Bindings.Count);
         Assert.Equal(before.Bindings.Select(static row => row.ToString()), after.Bindings.Select(static row => row.ToString()));
     }
 
@@ -311,8 +321,8 @@ public sealed class DefaultKeysTests
     /// - On a thread of the pool, make a keymap, then add a row to it.
     ///
     /// Expected:
-    /// - The keymap has the thirteen default rows. Adding the row there throws <see cref="InvalidOperationException"/>, and the
-    ///   keymap keeps thirteen rows.
+    /// - The keymap has the twenty-one default rows. Adding the row there throws <see cref="InvalidOperationException"/>, and the
+    ///   keymap keeps twenty-one rows.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -325,7 +335,7 @@ public sealed class DefaultKeysTests
         });
 
         _ = Assert.IsType<InvalidOperationException>(thrown);
-        Assert.Equal(13, keymap.Bindings.Count);
+        Assert.Equal(21, keymap.Bindings.Count);
     }
 
     /// <summary>

@@ -161,6 +161,13 @@ public static partial class Primitive
             }
         }
 
+        // A new appointment of a whole day, from the day of a month.
+        private void RequestDay(DateOnly date)
+        {
+            var cell = new ScheduleCell(date, -1);
+            Request(ScheduleDragMath.RangeOf(cell, cell, _options.SlotMinutes));
+        }
+
         private void Request(in ScheduleRange range)
         {
             ClearStretch();
@@ -215,6 +222,12 @@ public static partial class Primitive
             if (!Opens)
             {
                 return false;
+            }
+
+            if (target == _slot && _view.Peek().IsMonth)
+            {
+                RequestDay(_dates.Get()[MonthSlotDay(_dates.Get())]);
+                return true;
             }
 
             if (target == _slot)
@@ -278,9 +291,9 @@ public static partial class Primitive
         // The appointment that takes the focus once another is deleted: the next one of the day, else the one before (ListBox's).
         private Appointment<TKey>? NextOf(ScheduleSegment<TKey> at)
         {
-            ScheduleLayout<TKey> layout = _layout.Get();
-            List<ScheduleSegment<TKey>> order = OrderOf(layout, Math.Max(IndexOf(layout.Dates, _activeDate), 0));
-            int place = order.IndexOf(at);
+            int day = Math.Max(IndexOf(_dates.Get(), _activeDate), 0);
+            List<ScheduleSegment<TKey>> order = _view.Peek().IsMonth ? ShownInMonth(day) : OrderOf(_layout.Get(), day);
+            int place = order.FindIndex(one => Keys.Equals(one.Appointment.Key, at.Appointment.Key));
             return place >= 0 && place + 1 < order.Count ? order[place + 1].Appointment
                 : place > 0 ? order[place - 1].Appointment
                 : null;
@@ -289,7 +302,7 @@ public static partial class Primitive
         // Once the app's data has no more of the appointment deleted: the focus its box had goes to the next, or to the slot at its time.
         private void LeaveDeleted()
         {
-            if (_deleted is not { } deleted || InLayout(_layout.Get(), deleted.Key) is not null)
+            if (_deleted is not { } deleted || Given(deleted.Key) is not null)
             {
                 return;
             }

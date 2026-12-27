@@ -146,12 +146,12 @@ public static partial class Primitive
 
         // Follows the app's data while the user is asked: other times of the occurrence move the target. The question closes, and changes
         // nothing, when the app no longer gives the occurrence, shows other days under a drag, or has changed the series.
-        private void Follow(ScopeQuestion question, ScheduleLayout<TKey> layout)
+        private void Follow(ScopeQuestion question, IReadOnlyList<DateOnly> dates)
         {
-            bool sameDays = ReferenceEquals(_shown, layout.Dates);
-            _shown = layout.Dates;
+            bool sameDays = ReferenceEquals(_shown, dates);
+            _shown = dates;
             bool drags = question.After is not null;
-            Appointment<TKey>? now = InLayout(layout, question.Before.Key);
+            Appointment<TKey>? now = Given(question.Before.Key);
 
             // A drag that turned to days without the occurrence goes on as the drag did (FollowDays).
             bool gone = now is null ? !drags || _given : now.ReadOnly || SeriesOf(now) != question.Series;
@@ -203,14 +203,14 @@ public static partial class Primitive
                 return;
             }
 
-            ScheduleLayout<TKey> layout = _layout.Get();
+            object placed = Placed();
             if (_options.ChangeSeries!(AppointmentSeriesMath.Change(series, scope, before, after)) is { } reason)
             {
                 ShowReason(before.Key, reason);
                 return;
             }
 
-            (_landed, _landedIn) = (new AppointmentChange<TKey>(before, after), layout);
+            (_landed, _landedIn) = (new AppointmentChange<TKey>(before, after), placed);
             _landing.Set(_landing.Peek() + 1);
         }
 
