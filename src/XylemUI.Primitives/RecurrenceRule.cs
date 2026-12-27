@@ -414,6 +414,12 @@ public sealed record RecurrenceRule(RecurrenceFrequency Frequency)
         };
     }
 
+    /// <summary>
+    /// Throws when the rule's fields do not name one day.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">They do not.</exception>
+    internal void CheckFields() => _ = Parts();
+
     // Writes the parts into the fields when the fields can say them, and keeps them otherwise.
     private static RecurrenceRule FromParts(in RecurrenceRuleText.Reading read)
     {
