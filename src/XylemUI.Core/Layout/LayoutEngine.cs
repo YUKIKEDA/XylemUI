@@ -762,6 +762,11 @@ internal static partial class LayoutEngine
             // A row of a table, its cells in their columns (design §13.1, "列の仮想化").
             size = ComputeCells(tree, in style, cells.Host, firstChild, in input, commit);
         }
+        else if (style.Algorithm is LayoutAlgorithm.Spans spans)
+        {
+            // A strip of spans, its items at their places across (design §3.4, "列をまたぐ項目").
+            size = ComputeSpans(tree, in style, spans.Host, firstChild, in input, commit);
+        }
         else
         {
             // A box that scales its one child to fit, sized as a leaf of the child's scaled size (design §13.1, Viewbox). Tested

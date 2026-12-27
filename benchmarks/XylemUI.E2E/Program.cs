@@ -91,6 +91,8 @@
 //   text-style [passes]        no window: a size, then a weight, set on the root column of resize-text's 10,000 text leaves,
 //                              against the same value set on each leaf: the setters' time, the layout pass after them, the
 //                              leaves marked and resolved, and the setters' bytes (row TS1, TextStyleCost.cs)
+//   font-picks [rows] [passes] [--ask]  no window: a layout pass over N rows (500) of new texts of mixed scripts, with the fonts
+//                              DirectWrite picked remembered, or asked for each time (Issue #1968, FontPicksCost.cs)
 //   text-style-buttons [buttons] [passes]  no window: the three setters Fluent.Button's effect writes on N centering rows (1,000
 //                              by default), with the values they hold and with others: their time, the leaves resolved (three
 //                              walks a button) and marked, and the layout pass after a change of the typography (row TS1)
@@ -258,6 +260,9 @@
 //                              across, then down: the input, layout, and frame stages, the bytes per frame, the cells made, and the
 //                              frames laid out again (row B4, TableScrollCost.cs); then 100,000 rows of 50 columns with two
 //                              frozen (row V2D)
+//   timeline                   no window: 300 rows of VirtualFor, each a week with 60 events, made with VirtualSpans and with For
+//                              making every event, set 3 px a frame across, then down: the input, layout, and frame stages, the
+//                              bytes per frame, the events made, and the frames laid out again (row V2D, TimelineCost.cs)
 //   table                      no window: Primitive.Table over 100,000 rows and 100 columns set 3 px a frame across, then down,
 //                              beside the same rows with every column's cell made, and drags of a column's edge in a table of
 //                              shares that grows and in one that redistributes: the input, layout, and frame stages, the bytes
@@ -668,6 +673,7 @@ return SceneErrors.Finish(
         "masked-otp" => MaskedOtpCost.Run(),
         "scrollbar" => ScrollBarCost.Run(),
         "table-scroll" => TableScrollCost.Run(),
+        "timeline" => TimelineCost.Run(),
         "table" => TableCost.Run(),
         "table-fluent" => TableCost.RunFluent(),
         "datagrid-edit" => TableCost.RunGrid(),
@@ -708,6 +714,7 @@ return SceneErrors.Finish(
         "sort-bytes" => SortCost.Run(),
         "resize-long-text" => CoreCosts.ResizeLongText(Number(1, 10_000), Number(2, 51)),
         "text-style" => TextStyleCost.Run(Number(1, 21)),
+        "font-picks" => FontPicksCost.Run(Number(1, 500), Number(2, 51), args.Contains("--ask")),
         "text-align" => TextAlignCost.Run(args.Length > 1 ? args[1] : null),
         "text-align-body" => TextAlignCost.Body(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-trim" => TextTrimCost.Run(args.Length > 1 ? args[1] : null),
