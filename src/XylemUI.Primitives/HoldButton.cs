@@ -256,7 +256,7 @@ public static partial class Primitive
             _tree.Animations.Add(this);
         }
 
-        private bool Pressed() => _tree.Nodes.IsAlive(_node) && (_tree.Nodes.GetRef(_node).Pseudo & PseudoState.Pressed) != 0;
+        private bool Pressed() => _tree.Nodes.IsAlive(_node) && (_tree.WrittenStatesOf(_node) & PseudoState.Pressed) != 0;
 
         // Ends the hold, by a release or anything that stands for one: the progress goes back to 0.
         private void Stop()
