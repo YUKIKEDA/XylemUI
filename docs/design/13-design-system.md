@@ -6360,14 +6360,15 @@ public sealed class MarkdownDocument
   - **フォーカスの輪（決定（[PR #2210 のコメント 8115016935](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115016935)））:** 折り返したリンクや、印の違う run に分かれたリンクは、行の切れごとに輪を引く。読み上げに渡す箱は、切れの全部を囲む 1 つにする。輪は `DocumentLook.LinkFocus` で描き、null（`Plain`）は、リンクの文字の色で幅 2 である。Chromium は、インラインの要素の輪を行の切れごとの矩形から描き（Blink の `layout_inline.cc` の `AddOutlineRectsInternal`、`outline_painter.cc`）、WinUI も、文字の中のリンクのフォーカスの輪を切れごとの矩形の集まりで描く（`Focusable.cpp` の `GetBoundsCollectionForFocusable`）。どちらも、読み上げに渡す箱は全体を囲む 1 つである（どちらも担当の調べ）
   - **読み上げ:** リンクは、文字の節の中の Link の節で、名前はリンクの文字である。2 行に分かれても 1 つのリンクとして渡す（決定（[PR #2210 のコメント 8115016935](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115016935)））
   - **読み上げのフォーカス:** Tab でリンクにいる間、読み上げのフォーカスは、そのリンクの Hyperlink の節（§4.8「a11y」の、文字の節の子の節）にある。Windows では、その節で UIA のフォーカスが変わった知らせを出す。文字の葉の節は、フォーカスを持たない。葉の中で次のリンクへ移る時も、Hyperlink の節から次の Hyperlink の節へ移る
-  - **作っていないブロックのリンク（提案（オーナーの確認待ち））:** 文書の表示は `VirtualFor` なので、見える所から遠いブロックは作っていない。Tab が、作ったブロックの最後のリンクから先へ進む時は、次にリンクを持つ、いちばん外のブロックを文書に聞き、そこへスクロールして作り、その最初のリンクにフォーカスを置く（Shift+Tab は、前のブロックの最後のリンク）。その先にリンクが無ければ、Tab は文書を出る
+  - **作っていないブロックのリンク（決定（[PR #2210 のコメント 8115626183](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115626183)））:** 文書の表示は `VirtualFor` なので、見える所から遠いブロックは作っていない。Tab が、作ったブロックの最後のリンクから先へ進む時は、次にリンクを持つ、いちばん外のブロックを文書に聞き、そこへスクロールして作り、その最初のリンクにフォーカスを置く（Shift+Tab は、前のブロックの最後のリンク）。その先にリンクが無ければ、Tab は文書を出る
     - **今の一覧の動き:** `VirtualFor` は、フォーカスのある行から先の作っていない行を、`CacheExtent` 1 つ分の長さだけその場で作り、走査をやり直す（§3.4.2「仮想化境界のキーボード移動」の `MaterializeBeyond`）。作った行にフォーカスを取る節が無ければ、Tab は一覧を出る。リンクの無い段落が 250 論理画素より長く続くと、その先のリンクには届かない。これを直すため、行の番号から次の止まり所のある行の番号を返す関数を、一覧が受ける
     ```csharp
     // VirtualOptions（§3.4）
-    public Func<int, bool, int>? NextTabStop { get; init; }   // 行の番号と向き（true は Shift+Tab）から、次に Tab の止まり所を持つ行の番号。無ければ -1。null は今のまま。名前は提案（オーナーの確認待ち）
+    public Func<int, bool, int>? NextTabStop { get; init; }   // 行の番号と向き（true は Shift+Tab）から、次に Tab の止まり所を持つ行の番号。無ければ -1。null は今のまま。形と名前は決定（PR #2210 のコメント 8115626183）
     ```
     - 一覧は、作った行の中に次の止まり所が無い時だけ、この関数を呼ぶ。返った行を `FocusIndex` と同じ形で作り、見える所へスクロールして、走査をやり直す。渡さない一覧の費用は、参照 1 つの 8 B で、Tab の動きは今のままである
     - **文書の側の費用:** ブロックは、作る時に、中にリンクを持つかを 1 度だけ数えて覚える（ブロックの文字の長さに比例し、後では数えない）。文書は、リンクを持つ、いちばん外のブロックの番号の並びを持ち、`Version` が変わった後の最初の問いで 1 度だけ作り直す（いちばん外のブロックの数に比例し、各ブロックの覚えた 1 ビットを読むだけ）。問いは、その並びの二分探索で、ブロックの数を $n$ として $O(\log n)$ である。毎回、木の全部を歩くことはしない
+    - **上流（担当の調べ）:** WinUI の `ListView` は、既定では 1 つの Tab の止まり所で（`TabNavigation` が Once）、Tab で入る時に、前にフォーカスのあった項目を、作っていなければ作ってスクロールする（`dxaml/xcp/dxaml/lib/ListViewBase_Partial.cpp` の `GetFocusableElement`、1044〜1059・1099〜1120 行目）。項目から項目へは矢印で動き、作っていない項目の中の止まり所へ Tab で進む形は無い。`RichTextBlock` は仮想化しないので、中の `Hyperlink` はみな作ってある。Flutter の Tab の移動は、作ってある `FocusNode` の中だけで次を探し（`widgets/focus_traversal.dart` の `_moveFocus` と `_sortAllDescendants`）、移った後に `Scrollable.ensureVisible` で見せる。`ListView` の作っていない子にはフォーカスの節が無いので、Tab は届かない。どちらも、作っていない先の止まり所を探す口は持たない。NextTabStop は、この 2 つより先まで届く形である
     - **テスト:** 1 万の段落の 1 つ目と 9,000 番目にだけリンクを置き、1 つ目のリンクから Tab で 9,000 番目のリンクにフォーカスが移り、見える所に出ること。Shift+Tab で 1 つ目に戻ること。その先にリンクが無い時は、Tab が文書を出ること
 - **画像:** アプリが `DocumentViewOptions.ImageFor`（番地から画像を返す関数）を渡す。部品はネットワークもファイルも読まない（§5.0.4 と同じ）。これは決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018358944)）である。null か、返らない時は、代わりの文字を出す
   - **幅（決定（[PR #2016 のコメント 8111025659](https://github.com/YUKIKEDA/XylemUI/pull/2016#issuecomment-8111025659)））:** 文書の幅より広い画像は、縦横の比を保って文書の幅まで縮める。狭い画像は、元の大きさで出す（拡げない）

@@ -6047,3 +6047,18 @@ Rejected:
   - すべての文字の葉のリンクを Tab の順に入れる（#423 を全部改める）。ふつうの文の中のリンクまで Tab が止まり、今の部品の Tab の順が変わる。Flutter と GPUI も、文の中のリンクはマウスだけである
   - 文書の表示のリンクを、#423 のとおりインラインオブジェクトのボタンにする。ボタンは途中で改行できないので、長いリンクが 1 つの塊になり、行の切れごとの輪も引けない
 
+---
+
+## 作っていない行の先の止まり所へ Tab で進む（行 DV4、Issue #1999）
+
+Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115626183)。設計書 §3.4.2「作った行の先の止まり所」、§13.1「文書の表示」の「作っていないブロックのリンク」）:
+  公開の `VirtualOptions.NextTabStop`（`Func<int, bool, int>?`）を足す。一覧は、作った行の中に次の止まり所が無い時だけ、これで次に止まり所のある行を聞き、その行を作ってスクロールし、走査をやり直す。文書の表示は、リンクを持つブロックの並びの二分探索で、自分で渡す。渡さない一覧の動きは変わらない。
+
+Reason:
+  今の `MaterializeBeyond` は `CacheExtent` 1 つ分しか先を作らないので、リンクの無い段落が長く続くと、その先のリンクに Tab が届かない。アプリの一覧も、同じ形で遠くの止まり所に届けられる。
+  上流（担当の調べ）: WinUI の `ListView` は、既定では 1 つの Tab の止まり所で（`TabNavigation` が Once）、Tab で入る時に、前にフォーカスのあった項目を、作っていなければ作ってスクロールする（`dxaml/xcp/dxaml/lib/ListViewBase_Partial.cpp` の `GetFocusableElement`、1044〜1059・1099〜1120 行目）。項目から項目へは矢印で動き、作っていない項目の中の止まり所へ Tab で進む形は無い。`RichTextBlock` は仮想化しないので、中の `Hyperlink` はみな作ってある。Flutter の Tab の移動は、作ってある `FocusNode` の中だけで次を探し（`widgets/focus_traversal.dart` の `_moveFocus` と `_sortAllDescendants`）、移った後に `Scrollable.ensureVisible` で見せる。`ListView` の作っていない子にはフォーカスの節が無いので、Tab は届かない。どちらも、作っていない先の止まり所を探す口は持たない。NextTabStop は、この 2 つより先まで届く形である
+
+Rejected:
+  - 文書の表示だけの内部の口にする。Primitives は Core の内部に触れられないので、公開の口がどのみち要り、アプリの一覧は同じことができない
+  - 近くのリンクだけにする（今の `CacheExtent` 1 つ分の先まで）。長い文書で、Tab が文書の途中のリンクを飛ばして外へ出る
+
