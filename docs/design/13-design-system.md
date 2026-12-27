@@ -3120,6 +3120,7 @@ public sealed record TabOverviewOptions<T>
 
   | 部品 | 役 | 状態・関係 | 決めた所 |
   | --- | --- | --- | --- |
+  | NavigationView の重ねて開いたペイン（Drawer） | Dialog（モーダル） | 名前は `drawerLabel`（[Issue #2118](https://github.com/YUKIKEDA/XylemUI/issues/2118) で決定。Flutter も Windows では、名前の無い `Drawer` に `drawerLabel` を使う、`material/drawer.dart` 258 行目）。中のペインの根の Navigation はそのまま | #2118 |
   | NavigationView のペインの根（上の形は帯の根） | Navigation | 名前は行 LC4 の `drawerLabel`（PR の問い 1 で決定） | Q9 |
   | 項目の一覧（主と下） | List（上の形は Tab） | 最初の見出しより前の項目の数（`SizeOfSet`） | Q9（PR の問い 1 で決定: 上の形の帯を役 Tab にする） |
   | 見出しとその後の項目の組 | Group | `SizeOfSet`（組の項目の数。項目の `PositionInSet` は組ごとに 1 から） | 実装の 4 つ目の PR #1394 の問い 5（下の「見出しごとの組」） |
