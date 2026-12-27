@@ -145,39 +145,36 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
         _ = Effect.Create(() =>
         {
             bool? box = shown.Get();
-            T now = Untracked(item);
-            if (box == DataGridDefaults.CheckOf(Value(now)))
-            {
-                return;
-            }
 
-            if (Commit is { } commit)
+            // Only the box is tracked: the app's change of the value, read through a signal in Value, is the first effect's to show,
+            // and if this one ran first on it, it would take the box's old state for a click and write the old value back.
+            Computation? running = ReactiveRuntime.Current;
+            ReactiveRuntime.Current = null;
+            try
             {
-                _ = commit(now, DataGridDefaults.Turned(Value(now)));
-            }
+                T now = item.Get();
+                if (box == DataGridDefaults.CheckOf(Value(now)))
+                {
+                    return;
+                }
 
-            shown.Set(DataGridDefaults.CheckOf(Value(Untracked(item))));
+                if (Commit is { } commit)
+                {
+                    _ = commit(now, DataGridDefaults.Turned(Value(now)));
+                }
+
+                shown.Set(DataGridDefaults.CheckOf(Value(item.Get())));
+            }
+            finally
+            {
+                ReactiveRuntime.Current = running;
+            }
         });
         var options = new CheckboxOptions { ThreeState = typeof(TValue) == typeof(bool?) };
         Element box = make?.Invoke(shown, options) ?? Primitive.Checkbox(Elements.Box(), shown, options);
 
         // In a box of its own: with no cell look, the content is the grid's cell, whose role would take the check box's place.
         return Elements.Box(box.HitTestVisible(false).TabStop(false));
-    }
-
-    // Reads a signal without making the running computation depend on it.
-    private static TItem Untracked<TItem>(IReadOnlySignal<TItem> signal)
-    {
-        Computation? running = ReactiveRuntime.Current;
-        ReactiveRuntime.Current = null;
-        try
-        {
-            return signal.Get();
-        }
-        finally
-        {
-            ReactiveRuntime.Current = running;
-        }
     }
 
     DataGridEdit IDataGridColumn<T, TColumnKey>.Edit(T item, bool atEnd, Action commit, Action cancel, DataGridEditors editors)

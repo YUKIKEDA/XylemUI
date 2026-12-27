@@ -304,11 +304,11 @@ public sealed class DataGridTypedColumnTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - r0's Done is false; the column ReadDone shows Done with no commit function.
+    /// - r0's Done and ReadDone are false; the column ReadDone shows ReadDone with no commit function.
     ///
     /// Steps:
-    /// - Assistive technology's click on the box of (r0, ReadDone); read Done and whether that box reads as checked. The same on the
-    ///   box of (r0, Done).
+    /// - Assistive technology's click on the box of (r0, ReadDone); read ReadDone and whether that box reads as checked. The same
+    ///   on the box of (r0, Done), reading Done.
     ///
     /// Expected:
     /// - False and no; true and yes.
@@ -320,12 +320,62 @@ public sealed class DataGridTypedColumnTests
         await using Scene scene = await Scene.StartAsync();
 
         scene.ClickOfAssistiveTechnology(scene.CheckBoxOf("r0", (int)Column.ReadDone));
-        (bool, bool) readOnly = (scene.Rows["r0"].Done, scene.Checked(scene.CheckBoxOf("r0", (int)Column.ReadDone)));
+        (bool, bool) readOnly = (scene.Rows["r0"].ReadDone.Peek(), scene.Checked(scene.CheckBoxOf("r0", (int)Column.ReadDone)));
         scene.ClickOfAssistiveTechnology(scene.CheckBoxOf("r0", (int)Column.Done));
         (bool, bool) edits = (scene.Rows["r0"].Done, scene.Checked(scene.CheckBoxOf("r0", (int)Column.Done)));
 
         Assert.Equal((false, false), readOnly);
         Assert.Equal((true, true), edits);
+    }
+
+    /// <summary>
+    /// The app's change of a value that the cell of a check box reads through a signal is shown, and the grid commits nothing: the
+    /// box that follows the change is not taken for a click, which would write the old value back. The app's own reader of the
+    /// values, made before the grid, goes first, so that the cells' readers of each value run in another order than they were made.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Done and ReadDone are read through signals; the column Done commits, and ReadDone shows with no commit function. The
+    ///   app's reader of both, made before the grid, is disposed.
+    ///
+    /// Steps:
+    /// - The app turns Done and ReadDone on, off, and on again in r0 and r1 together, the grid settling after each; read the
+    ///   values, whether the boxes of (r0, Done), (r1, Done), (r0, ReadDone), and (r1, ReadDone) read as checked, and the commits.
+    ///
+    /// Expected:
+    /// - The four values are on, the four boxes read as checked, and nothing was committed.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CheckBoxCell_AppChangesTheValue_GridWritesNothingBack()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        Scope.Dispose(scene.Watcher);
+        _ = scene.App.PumpAndSettle();
+
+        foreach (bool on in new[] { true, false, true })
+        {
+            foreach (string row in new[] { "r0", "r1" })
+            {
+                scene.Rows[row].Done = on;
+                scene.Rows[row].ReadDone.Set(on);
+            }
+
+            _ = scene.App.PumpAndSettle();
+        }
+
+        bool[] values = [scene.Rows["r0"].Done, scene.Rows["r1"].Done, scene.Rows["r0"].ReadDone.Peek(), scene.Rows["r1"].ReadDone.Peek()];
+        bool[] boxes =
+        [
+            scene.Checked(scene.CheckBoxOf("r0", (int)Column.Done)),
+            scene.Checked(scene.CheckBoxOf("r1", (int)Column.Done)),
+            scene.Checked(scene.CheckBoxOf("r0", (int)Column.ReadDone)),
+            scene.Checked(scene.CheckBoxOf("r1", (int)Column.ReadDone)),
+        ];
+
+        Assert.Equal([true, true, true, true], values);
+        Assert.Equal([true, true, true, true], boxes);
+        Assert.Empty(scene.Commits);
     }
 
     private enum Column
@@ -353,7 +403,17 @@ public sealed class DataGridTypedColumnTests
 
         public DateTime? At { get; set; }
 
-        public bool Done { get; set; }
+        // Done is read through a signal, so that the grid's cells follow the app's change of it.
+        public Signal<bool> DoneSignal { get; } = Signal.Create(false);
+
+        public bool Done
+        {
+            get => DoneSignal.Get();
+            set => DoneSignal.Set(value);
+        }
+
+        // What the column ReadDone shows, read through a signal of its own.
+        public Signal<bool> ReadDone { get; } = Signal.Create(false);
 
         public bool? Maybe { get; set; } = false;
     }
@@ -367,6 +427,12 @@ public sealed class DataGridTypedColumnTests
         public Signal<DataGridCellKey<string, int>?> Current { get; } = Signal.Create<DataGridCellKey<string, int>?>(null);
 
         public Dictionary<string, Values> Rows { get; } = [];
+
+        // The values the columns' commit functions took, in order.
+        public List<object?> Commits { get; } = [];
+
+        // The app's own reader of every row's Done and ReadDone, made before the grid, so that it is the first reader of each.
+        public ScopeHandle Watcher { get; private set; }
 
         // The error frames the grid asked for, and whether each was told to show.
         public List<IReadOnlySignal<bool>> ErrorFrames { get; } = [];
@@ -403,7 +469,7 @@ public sealed class DataGridTypedColumnTests
                 Typed(Column.At, scene, v => v.At, (v, x) => v.At = x),
                 Typed(Column.Done, scene, v => v.Done, (v, x) => v.Done = x),
                 Typed(Column.Maybe, scene, v => v.Maybe, (v, x) => v.Maybe = x),
-                new DataGridColumn<string, int, bool>((int)Column.ReadDone, () => Box().Height(20), row => scene.Rows[row].Done, Width()),
+                new DataGridColumn<string, int, bool>((int)Column.ReadDone, () => Box().Height(20), row => scene.Rows[row].ReadDone.Get(), Width()),
             ];
             var options = new DataGridOptions<string, string, int>
             {
@@ -416,7 +482,17 @@ public sealed class DataGridTypedColumnTests
             };
             scene.App = await HeadlessApp.StartAsync(
                 () =>
-                    Column(
+                {
+                    scene.Watcher = Scope.Create(() =>
+                        _ = Effect.Create(() =>
+                        {
+                            foreach (Values values in scene.Rows.Values)
+                            {
+                                _ = (values.DoneSignal.Get(), values.ReadDone.Get());
+                            }
+                        })
+                    );
+                    return Column(
                         Box().Width(50).Height(20).Focusable(),
                         DataGrid(
                                 Signal.Create<IReadOnlyList<string>>([.. scene.Rows.Keys]),
@@ -427,7 +503,8 @@ public sealed class DataGridTypedColumnTests
                             )
                             .Width(800)
                             .Height(300)
-                    ),
+                    );
+                },
                 new HeadlessOptions { SupportedLocales = [CldrLocales.En], SystemLocales = ["en-US"] }
             );
             _ = scene.App.PumpAndSettle();
@@ -587,6 +664,7 @@ public sealed class DataGridTypedColumnTests
                         return reason;
                     }
 
+                    scene.Commits.Add(taken);
                     write(scene.Rows[row], taken);
                     return null;
                 },
