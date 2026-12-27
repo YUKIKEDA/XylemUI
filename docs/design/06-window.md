@@ -393,6 +393,45 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 - **手で確かめること（実装の PR）:** 書いた画像を、ペイント・Word・Excel・ブラウザーに貼る。透けた所の見え方も見る
 - **測ること（実装の PR）:** 実行ファイルの大きさ（main と比べる）と、3,840 × 2,160 の画像の `FromPixels` と `SetImage` の時間。フレームの道は変えない
 
+**履歴に残さない書き方（行 PL5）:** パスワードなどをコピーするアプリが、Windows のクリップボードの履歴（Win+V）と、ほかの機器への同期に残さずに書く。行 PL4 の口で書いた中身は、どちらにも残る。形は 3 段から選ぶ種類で、文字・HTML・画像のどれにも付けられる。Windows では 3 つの印をすべて書く。時間で消す機能は、行 PL6 に分けた（どれも[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2202#issuecomment-8114480066)）。
+
+```csharp
+// XylemUI.Core（公開）
+public enum ClipboardPrivacy
+{
+    Normal,    // 今までの書き方。履歴に残り、同期される
+    Private,   // 履歴に残さず、同期しない。管理ソフトには見せてよい（Chromium の MarkAsOffTheRecord）
+    Secret,    // Private に加え、管理ソフトに伏せて見せさせる（Chromium の MarkAsConfidential）
+}
+
+public interface IClipboard
+{
+    // 行 PL4 の 3 つは、そのまま残す（Normal で書く）
+    [UiThreadOnly] bool SetText(string text);
+    [UiThreadOnly] bool SetText(string text, string? html);
+    [UiThreadOnly] bool SetText(string text, ClipboardPrivacy privacy);                  // 行 PL5
+    [UiThreadOnly] bool SetText(string text, string? html, ClipboardPrivacy privacy);    // 行 PL5
+    [UiThreadOnly] bool SetImage(ClipboardImage image, string? text = null, string? html = null,
+        ClipboardPrivacy privacy = ClipboardPrivacy.Normal);                             // 行 PL5 で引数を足す
+}
+```
+
+- **使い方:** パスワード管理の「パスワードをコピー」は `clipboard.SetText(password, ClipboardPrivacy.Secret)`、プライベートな画面からのコピーは `Private` で書く。画像は `SetImage(image, privacy: ClipboardPrivacy.Secret)` である
+- **呼び出しが曖昧にならないこと:** 今ある `SetText(text, null)` は、`null` を列挙型に変えられないので、HTML を取る形のままである。`SetText(text, default)` だけは 2 つに当てはまり、コンパイルの誤りになる（`default` は `string?` にも列挙型にもなる）
+- **`Normal` の書き方:** 置く形は行 PL4 と同じで、印を足さない
+- **Windows の形:** `Private` と `Secret` は、`CanIncludeInClipboardHistory`・`CanUploadToCloudClipboard`・`ExcludeClipboardContentFromMonitorProcessing`（どれも登録した形）に、それぞれ 0 の DWORD を置く。Microsoft の「Clipboard Formats」の「Cloud Clipboard and Clipboard History Formats」は、1 つ目の 0 で履歴から、2 つ目の 0 で同期から外れ、3 つ目はどんな値でも両方から外れると書く。Firefox も 3 つを 0 で書く（`widget/windows/nsClipboard.cpp` 526〜541 行目）。Chromium は 1 つ目と 2 つ目だけを書く（`ui/base/clipboard/clipboard_win.cc` 1222〜1245 行目）
+  - `Private` も 3 つ目を書く（導いた）。3 つ目の意味は「履歴にも同期にも入れない」で、`Private` の意味と同じだからである
+  - Windows では、`Private` と `Secret` は同じ形を置く。Windows には中身を伏せさせる形が無い（Chromium の `clipboard_win.cc` 1059 行目のコメント。Microsoft の同じページにも無い）。違いは macOS と Linux に出る
+  - 印は中身の形の後に、同じ 1 回の `OpenClipboard` の中で置く。途中で 1 つでも置けなければ、行 PL4 の決まりのとおり、クリップボードを空にして `false` を返す。中身だけが残って履歴に入ることはない
+- **macOS（行 P06）:** 案は、`Private` が、ほかの Apple の機器へ送らない `NSPasteboardContentsCurrentHostOnly` と、管理ソフトに記録させない `org.nspasteboard.TransientType` を置き、`Secret` はさらに `org.nspasteboard.ConcealedType` を置く（印の意味は nspasteboard.org）。Chromium は、履歴に残さない時に非公開の呼び出し（`_setExpirationDate:` で 5 分の期限、`clipboard_mac.mm` 537〜555 行目）も使う。非公開の呼び出しを使うかは、行 P06 の Grill で決める
+- **Linux（行 P04）:** `Private` と `Secret` は、MIME の `x-kde-passwordManagerHint` に `secret` を置く（Chromium の `clipboard_ozone.cc` 774〜788 行目、Firefox の `widget/gtk/nsClipboard.cpp` 334〜339 行目）。Chromium のコメントでは、KDE の Klipper、CopyQ、GPaste、cliphist が読む。`Secret` の文字は、中クリックで貼る PRIMARY の選択に写さない（Chromium の `clipboard_ozone.cc` 747〜753 行目）
+- **ヘッドレス:** `HeadlessClipboard.Privacy`（`ClipboardPrivacy`、初めは `Normal`）に、最後に書いた種類を持つ。アプリは、パスワードのコピーが `Secret` で書かれたことをテストできる。`Fails` の時は書かないので、前の値が残る
+- **XylemUI のパスワードの欄:** 変えない。伏せ字の欄は、見せている間もコピーと切り取りをしない（§13「PasswordField」、Issue #1151 の 12 巡目）
+- **時間で消す機能:** 含まない。消す前に「まだ自分が書いた中身か」を確かめる口と合わせて、行 PL6 で決める
+- **比べた物:** Chromium は `ScopedClipboardWriter` の `MarkAsConfidential`（3 つの印。パスワードの管理画面が使う）と `MarkAsOffTheRecord`（シークレット窓。2 つの印）を持つ（`ui/base/clipboard/scoped_clipboard_writer.cc`）。WinRT は `ClipboardContentOptions` の `IsAllowedInHistory` と `IsRoamable` を `Clipboard.SetContentWithOptions` に渡す。Avalonia 12（`IClipboard.SetDataAsync`）、GPUI（`ClipboardItem`）、Flutter（`Clipboard.setData`）は、この指定を持たない。Avalonia では、アプリが OS の形を名前で書けば作れる（`DataFormat.CreateBytesPlatformFormat`、`DataFormat.cs` 174 行目。試していない）
+- **テスト:** 3 つの種類で、置いた形と値（3 つの印が 0 の DWORD であること）、`Normal` で印が無いこと、印を置く途中で失敗した時に空になって `false` であること、`HeadlessClipboard.Privacy` を確かめる。本物のクリップボードの往復は、行 PL4 と同じくホストのテストにする
+- **測ること（実装の PR）:** 実行ファイルの大きさ（NativeAOT、main と比べる）。フレームの道は変えない
+
 **作る順（`XylemApp.Run`）:** 行 PL1 の前の `XylemApp.Run` と `DesktopWindow` のコンストラクタの順を保つ。ただし窓を見せるのは、最初のフレームを Present した後である（Issue #907 でオーナーが決定）。手順 4〜7 は `XylemApp.OpenWindow` で、本物の窓のテストも通る（4a）。§2.13「ウィンドウ」はここを指す。
 
 1. 既定のキーの行を確かめ（§7「既定のキーと動作」）、呼んだスレッドを UI スレッドにする
