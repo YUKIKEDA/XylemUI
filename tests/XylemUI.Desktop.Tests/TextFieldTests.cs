@@ -376,6 +376,51 @@ public sealed class TextFieldTests
     }
 
     /// <summary>
+    /// A field under a clipboard the app provided for a part of the tree uses that one, and leaves the window's as it was (design
+    /// §4.9, "The clipboard").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field holding "hello" inside a <see cref="HeadlessClipboard"/> provided for it, with the focus; "window" on the window's
+    ///   clipboard.
+    ///
+    /// Steps:
+    /// - Control+A and Control+C; read both clipboards. Control+X; read both. Put "one" on the provided one and press Control+V.
+    ///
+    /// Expected:
+    /// - The provided one holds "hello" after the copy and after the cut, and the field "one" after the paste; the window's still
+    ///   holds "window".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Clipboard_ProvidedForAPartOfTheTree_IsTheOneTheFieldUses()
+    {
+        var text = Signal.Create("hello");
+        var part = new HeadlessClipboard();
+        Element field = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(Clipboard.Current.Provide(part, () => field = TextField(text).Width(300)))
+        );
+        _ = app.PumpAndSettle();
+        app.Clipboard.Text = "window";
+        Assert.True(app.Focus(field));
+
+        _ = app.Keyboard.Press(Key.A, KeyModifiers.Control);
+        _ = app.Keyboard.Press(Key.C, KeyModifiers.Control);
+        (string? Part, string? Window) copied = (part.Text, app.Clipboard.Text);
+        part.Text = null;
+        _ = app.Keyboard.Press(Key.X, KeyModifiers.Control);
+        (string? Part, string? Window, string Text) cut = (part.Text, app.Clipboard.Text, text.Get());
+        part.Text = "one";
+        _ = app.Keyboard.Press(Key.V, KeyModifiers.Control);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(("hello", "window"), copied);
+        Assert.Equal(("hello", "window", string.Empty), cut);
+        Assert.Equal(("one", "window"), (text.Get(), app.Clipboard.Text));
+    }
+
+    /// <summary>
     /// Control+Insert copies, Shift+Delete cuts, and Shift+Insert pastes, as Control+C, Control+X, and Control+V do.
     /// </summary>
     /// <remarks>
@@ -948,6 +993,42 @@ public sealed class TextFieldTests
         Assert.Equal(new TextSelection(0, 4), kept);
         Assert.Equal([(0, 4, settings.SelectionBackground, settings.SelectionForeground)], field.SelectionRuns());
         Assert.True(Highlighted());
+    }
+
+    /// <summary>
+    /// An app's write and the focus in one batch keep the write: the field takes the focus before it takes the text, and the selection
+    /// it then makes writes no text back over the app's (a data grid makes its editor and focuses it so).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of one line, bound to an empty text signal and a selection signal, and another box with the focus.
+    ///
+    /// Steps:
+    /// - In one batch, write "1,234" to the text signal and focus the field; settle.
+    ///
+    /// Expected:
+    /// - The text signal and the field's value are "1,234", all selected.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AppsWrite_AndTheFocusInOneBatch_KeepTheWrite()
+    {
+        Signal<string> text = Signal.Create(string.Empty);
+        var selection = Signal.Create(default(TextSelection));
+        await using Field field = await Field.StartAsync(text, new TextFieldOptions { Selection = selection }, other: true);
+        Assert.True(field.App.Focus(field.Other));
+        _ = field.App.PumpAndSettle();
+
+        ReactiveRuntime.Batch(() =>
+        {
+            text.Set("1,234");
+            _ = field.App.Tree.Focus.Focus(field.Element.Node);
+        });
+        _ = field.App.PumpAndSettle();
+
+        Assert.Equal("1,234", text.Get());
+        Assert.Equal("1,234", field.App.AccessibilityOf(field.Element).Value);
+        Assert.Equal(new TextSelection(0, 5), selection.Get());
     }
 
     /// <summary>

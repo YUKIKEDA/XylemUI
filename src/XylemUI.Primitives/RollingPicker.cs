@@ -470,7 +470,7 @@ public static partial class Primitive
             Element chosen = Look(chosenText, true);
             _tree.SetStyle(
                 chosen.Node,
-                _tree.Nodes.GetRef(chosen.Node).Layout.Style with
+                _tree.WrittenStyleOf(chosen.Node) with
                 {
                     Position = Position.Absolute,
                     Inset = new EdgeInsets<LengthPercentageAuto>(
@@ -499,7 +499,9 @@ public static partial class Primitive
             return row;
         }
 
-        // A row takes another item; a press on it was on the item it showed, and makes no click.
+        // A row takes another item; a press on it was on the item it showed, and makes no click. The row gets a new node of the
+        // accessibility tree, as WinUI's peers stand for one item each (LoopingSelectorAutomationPeer_Partial.cpp lines 135 to 180 at
+        // 3f2cbed9): Narrator read a row it knew, whose name had changed, before the chosen one (Issue #1934; design §3.4).
         private void Take(PickerRow row, int item)
         {
             if (item == row.Item || !_tree.Nodes.IsAlive(row.Node))
@@ -510,6 +512,7 @@ public static partial class Primitive
             row.Item = item;
             _tree.SetText(row.PlainText, _labels[item]);
             Mark(row, row == _shown);
+            _tree.RenewAccessibility(row.Node);
             _tree.ForgetPress?.Invoke(row.Node);
         }
 
@@ -560,7 +563,7 @@ public static partial class Primitive
             }
 
             _tree.SetText(row.PlainText, _labels[row.Item]);
-            _tree.SetStyle(Node, _tree.Nodes.GetRef(Node).Layout.Style with { Width = Length.Px(width) });
+            _tree.SetStyle(Node, _tree.WrittenStyleOf(Node) with { Width = Length.Px(width) });
         }
 
         // The chosen look moves to the row at the middle position. A position the column jumped to has no row until the list placed

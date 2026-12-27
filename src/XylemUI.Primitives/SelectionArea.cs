@@ -52,6 +52,7 @@ public static partial class Primitive
         private readonly List<NodeHandle> _leaves = [];
         private readonly StringBuilder _copy = new();
         private UiTree _tree = null!;
+        private IClipboard? _clipboard;
         private NodeHandle _area;
         private WindowInput? _input;
         private AutoScroll? _scroller;
@@ -82,6 +83,7 @@ public static partial class Primitive
         {
             Element area = Box(child);
             _tree = area.Tree!;
+            _ = Clipboard.Current.TryUseInside(out _clipboard);
             _area = area.Node;
             _tree.SetSelectsText(_area);
             _ = area.Focusable()
@@ -540,7 +542,7 @@ public static partial class Primitive
         // out (design §4.10, "Copy").
         private void Copy()
         {
-            if (_anchor == _focus || _tree.Clipboard is not { } clipboard)
+            if (_anchor == _focus || _clipboard is not { } clipboard)
             {
                 return;
             }

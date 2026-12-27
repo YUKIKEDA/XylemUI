@@ -17,6 +17,9 @@ internal enum TextRunPart : byte
 
     /// <summary>A run, AccessKit's <c>TextRun</c>.</summary>
     Run,
+
+    /// <summary>A group of runs under the container, AccessKit's <c>GenericContainer</c>, whose box moves with the lines above it.</summary>
+    Group,
 }
 
 /// <summary>
@@ -42,13 +45,21 @@ internal readonly record struct TextRunSelection(AccessibilityNodeId Anchor, int
 }
 
 /// <summary>
-/// The text runs of a text field's node (design §4.4.1, "The shape P02g2 adds"): the container node, the run nodes in the text's
-/// order, the runs they show, and the selection. It keeps a copy of the text, its fonts, and the layout's figures the runs were built
-/// from, so that a move of the caret alone builds nothing, and an edit only the runs of the paragraphs it changed.
+/// The text runs of a text field's node (design §4.4.1, "The shape P02g2 adds"): the container node, the groups under it in a long
+/// text, the run nodes in the text's order, the runs they show, and the selection. It keeps a copy of the text, its fonts, and the
+/// layout's figures the runs were built from, so that a move of the caret alone builds nothing, and an edit only the runs of the
+/// paragraphs it changed.
 /// </summary>
 /// <param name="container">The container's node.</param>
 internal sealed class AccessibilityTextRuns(AccessibilityNode container)
 {
+    /// <summary>
+    /// The number of runs a group is made with; one that gets more than twice as many is cut. A field has no groups until it has more
+    /// than twice as many runs, so that a short one sends no node for them. A line added or taken away above sends a node for each
+    /// group below it and not for each line; design §4.4.1 has the times with groups of this size and with none.
+    /// </summary>
+    public const int GroupSize = 100;
+
     private char[] _text = [];
     private int _length = -1;
     private FontRun[] _fonts = [];
@@ -65,7 +76,7 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
     private Rect _box;
 
     /// <summary>
-    /// Gets the container's node, whose children are the run nodes.
+    /// Gets the container's node, whose children are the groups, or the runs when there are none.
     /// </summary>
     public AccessibilityNode Container { get; } = container;
 
@@ -73,6 +84,12 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
     /// Gets the run nodes, in the text's order: the run node at an index shows the run of <see cref="Builder"/> at that index.
     /// </summary>
     public List<AccessibilityNode> Nodes { get; } = [];
+
+    /// <summary>
+    /// Gets the groups' nodes, in the text's order; empty while the runs are the container's own children. Each has one run or
+    /// more, from its <see cref="AccessibilityNode.TextRunIndex"/> to the next group's.
+    /// </summary>
+    public List<AccessibilityNode> Groups { get; } = [];
 
     /// <summary>
     /// Gets the runs.
@@ -144,6 +161,38 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
     }
 
     /// <summary>
+    /// Returns the index of the group that holds a run.
+    /// </summary>
+    /// <param name="run">The run's index.</param>
+    /// <returns>The group's index in <see cref="Groups"/>: the last that starts at the run or before it.</returns>
+    public int GroupOf(int run)
+    {
+        int low = 0;
+        int high = Groups.Count - 1;
+        while (low < high)
+        {
+            int middle = (low + high + 1) / 2;
+            if (Groups[middle].TextRunIndex <= run)
+            {
+                low = middle;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+
+        return low;
+    }
+
+    /// <summary>
+    /// Returns the end of a group's runs.
+    /// </summary>
+    /// <param name="group">The group's index in <see cref="Groups"/>.</param>
+    /// <returns>The index after that of its last run.</returns>
+    public int EndOf(int group) => group + 1 < Groups.Count ? Groups[group + 1].TextRunIndex : Nodes.Count;
+
+    /// <summary>
     /// Returns the place in the shown text of a character of a run node.
     /// </summary>
     /// <param name="run">The run node's id.</param>
@@ -163,8 +212,7 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
     }
 
     // The part of the leaf's text whose runs can differ from those built last: the paragraphs with a character that changed, and those
-    // of a font run that is of another font, style, or script than before, since the script is guessed for the whole font run. A
-    // paragraph ends after a line feed: no character, word, or line goes over one.
+    // of a font run that is of another font, style, or script than before. A paragraph ends after a line feed: no character, word, or line goes over one.
     private (int Start, int End) Reach(TextLeaf leaf)
     {
         ReadOnlySpan<char> text = leaf.Text;
@@ -178,29 +226,19 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
         int rest = SameAtTheEnd(text, was);
         int least = Math.Min(fonts.Length, _fontCount);
         int i = 0;
-        while (
-            i < least
-            && fonts[i].Length == _fonts[i].Length
-            && SameFont(fonts, styles, i, i)
-            && (fonts[i].Start + fonts[i].Length <= same || SameScript(text, fonts[i], was, _fonts[i]))
-        )
+        while (i < least && fonts[i].Length == _fonts[i].Length && SameFont(fonts, styles, i, i))
         {
             i++;
         }
 
         if (i < least)
         {
-            bool shapedAlike = SameFont(fonts, styles, i, i) && SameScript(text, fonts[i], was, _fonts[i]);
+            bool shapedAlike = SameFont(fonts, styles, i, i);
             same = Math.Min(same, fonts[i].Start + (shapedAlike ? Math.Min(fonts[i].Length, _fonts[i].Length) : 0));
         }
 
         int j = 1;
-        while (
-            j <= least
-            && fonts[^j].Length == _fonts[_fontCount - j].Length
-            && SameFont(fonts, styles, fonts.Length - j, _fontCount - j)
-            && (text.Length - fonts[^j].Start <= rest || SameScript(text, fonts[^j], was, _fonts[_fontCount - j]))
-        )
+        while (j <= least && fonts[^j].Length == _fonts[_fontCount - j].Length && SameFont(fonts, styles, fonts.Length - j, _fontCount - j))
         {
             j++;
         }
@@ -209,7 +247,7 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
         {
             FontRun font = fonts[^j];
             FontRun old = _fonts[_fontCount - j];
-            bool shapedAlike = SameFont(fonts, styles, fonts.Length - j, _fontCount - j) && SameScript(text, font, was, old);
+            bool shapedAlike = SameFont(fonts, styles, fonts.Length - j, _fontCount - j);
             int after = text.Length - font.Start - font.Length;
             rest = Math.Min(rest, after + (shapedAlike ? Math.Min(font.Length, old.Length) : 0));
         }
@@ -229,10 +267,10 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
     }
 
     private bool SameFont(ReadOnlySpan<FontRun> fonts, ReadOnlySpan<RunStyle> styles, int index, int was) =>
-        ReferenceEquals(fonts[index].Font, _fonts[was].Font) && fonts[index].Scale == _fonts[was].Scale && styles[index] == _styles[was];
-
-    private static bool SameScript(ReadOnlySpan<char> text, FontRun font, ReadOnlySpan<char> was, FontRun old) =>
-        TextShaper.ScriptOf(text.Slice(font.Start, font.Length)) == TextShaper.ScriptOf(was.Slice(old.Start, old.Length));
+        ReferenceEquals(fonts[index].Font, _fonts[was].Font)
+        && fonts[index].Scale == _fonts[was].Scale
+        && fonts[index].Script == _fonts[was].Script
+        && styles[index] == _styles[was];
 
     private bool FontsDiffer(TextLeaf leaf)
     {

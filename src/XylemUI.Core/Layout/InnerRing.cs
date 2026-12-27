@@ -16,7 +16,8 @@ namespace XylemUI;
 /// on one of HighlightText).</param>
 /// <param name="InsideWidth">The width of the second ring, in logical pixels; <see langword="null"/> for <paramref name="Width"/>. Fluent's
 /// circular tab draws its outer ring 2 wide and its inner one 1 wide (design §13.1, "円の形のタブの内側の輪"). A
-/// <see cref="PaintStyle"/> keeps it as a <see cref="Half"/>, as it keeps <paramref name="Width"/>.</param>
+/// <see cref="PaintStyle"/> keeps it as a <see cref="Half"/>, as it keeps <paramref name="Width"/>, and keeps none as a NaN: a style given
+/// a width of NaN throws <see cref="ArgumentOutOfRangeException"/>.</param>
 /// <param name="Inset">How far in from the node's border the ring lies, in logical pixels, on every side that
 /// <paramref name="InsetLeft"/> and <paramref name="InsetRight"/> do not give; 0 for just inside it. Each of the ring's corners is the
 /// node's inner one less the smaller inset of its two sides. WinUI calls it FocusVisualMargin: a list's row lays its ring 1 in from its

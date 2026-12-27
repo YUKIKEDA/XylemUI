@@ -911,7 +911,8 @@ public sealed partial class KeyFocusTests
     /// A style keeps its foreground, opacity, transform, and ring as packed values, and each still reads as set or unset: a value set
     /// reads back, one set to <see langword="null"/> reads unset, a ring's second color and its width read back set or unset, two styles with the
     /// same values are equal, a ring's insets read back, unset sides unset, a side of 0 set, and make the style differ, the visibility reads back beside them, an inset outside 0 to 63.5
-    /// or between quarters is refused, and the style stays 96 bytes, within the 104 of the state looks' bounds (design §13.1, "The two remaining
+    /// or between quarters is refused, an opacity or a second ring's width of NaN is refused, none equals none and −0 equals 0, and the
+    /// style stays 80 bytes (96 before row T14), within the state looks' bounds (design §13.1, "The two remaining
     /// parts of focus-visible").
     /// </summary>
     /// <remarks>
@@ -921,13 +922,15 @@ public sealed partial class KeyFocusTests
     /// Steps:
     /// - Read its values; make a copy with each set to <see langword="null"/>; make a copy whose ring has no second color; make a copy
     ///   whose ring is 2 wide with red inside 1 wide, one with that ring at an inset of 1, and one at an inset of 1 with 9 at the left
-    ///   and 3 at the right; make rings at the insets −1, 64, and 0.1; make the same style again; read the size of a style.
+    ///   and 3 at the right; make rings at the insets −1, 64, and 0.1; make a style of opacity NaN and a ring whose second width is NaN;
+    ///   make two empty styles, and styles of opacity and second width −0 and 0; make the same style again; read the size of a style.
     ///
     /// Expected:
     /// - Red, 0.5, the scale, and the ring of 1.5 with red inside and no width of its own; the copy reads four unsets and equals an
     ///   empty style; the ring of the other copy reads no second color; a ring of 2 with red inside 1 wide reads back, at an inset of 1 too with no side insets, which differs from the one
     ///   without it and hashes apart, and with its side insets of 9 and 3, which differs from the one without them; each of the three
-    ///   insets throws ArgumentOutOfRangeException; the two same styles are equal; the size is at most 96 bytes.
+    ///   insets throws ArgumentOutOfRangeException, and so do an opacity and a second ring's width of NaN; two styles of none are equal
+    ///   and hash alike, and an opacity and a second width of −0 equal those of 0; the two same styles are equal; the size is at most 80 bytes.
     /// </remarks>
     [Fact]
     public void PaintStyle_PackedValues_ReadAsSetOrUnset()
@@ -967,6 +970,14 @@ public sealed partial class KeyFocusTests
         Assert.Throws<ArgumentOutOfRangeException>(() => style with { InnerRing = new InnerRing(Blue, 2, InsetLeft: 63.75f) });
         Assert.Throws<ArgumentOutOfRangeException>(() => style with { InnerRing = new InnerRing(Blue, 2, InsetLeft: 64) });
         Assert.Throws<ArgumentOutOfRangeException>(() => style with { InnerRing = new InnerRing(Blue, 2, InsetRight: 0.1f) });
+        Assert.Throws<ArgumentOutOfRangeException>(() => style with { Opacity = float.NaN });
+        Assert.Throws<ArgumentOutOfRangeException>(() => style with { InnerRing = new InnerRing(Blue, 2, Red, float.NaN) });
+        Assert.Equal(default(PaintStyle), new PaintStyle { Opacity = null, InnerRing = null });
+        Assert.Equal(default(PaintStyle).GetHashCode(), new PaintStyle { Opacity = null }.GetHashCode());
+        Assert.Equal(
+            new PaintStyle { Opacity = 0, InnerRing = new InnerRing(Blue, 2, Red, 0) },
+            new PaintStyle { Opacity = -0f, InnerRing = new InnerRing(Blue, 2, Red, -0f) }
+        );
         Assert.Equal(
             new PaintStyle
             {
@@ -977,7 +988,7 @@ public sealed partial class KeyFocusTests
             },
             style
         );
-        Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<PaintStyle>(), 0, 96);
+        Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<PaintStyle>(), 0, 80);
     }
 
     // The shapes the last frame drew, in order.

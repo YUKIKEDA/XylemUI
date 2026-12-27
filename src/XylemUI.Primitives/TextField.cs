@@ -30,6 +30,20 @@ public static partial class Primitive
         return new TextFieldState(text, options ?? new TextFieldOptions()).Build();
     }
 
+    // The color of a field's text: the nearest foreground of the field and its ancestors.
+    private static Color ForegroundOf(UiTree tree, NodeHandle field)
+    {
+        for (NodeHandle node = field; !node.IsNone; node = tree.Nodes.GetRef(node).Parent)
+        {
+            if (tree.Nodes.GetRef(node).Visual?.Foreground is { } color)
+            {
+                return color;
+            }
+        }
+
+        return Color.FromRgb(0x000000);
+    }
+
     // One text field: its editor, the nodes that show it, and the caret's blink.
     private sealed class TextFieldState(Signal<string> text, TextFieldOptions options) : ITextInputClient, IKeptNodeState
     {
@@ -51,8 +65,8 @@ public static partial class Primitive
 
         // The field that wraps this one, which runs its validation before the text is sent (design §13.1, "`Form` の外の `Field`").
         private readonly FieldContext? _wrapping = FieldContext.Current.Use();
-        private readonly SendOrPostCallback _tick = static state => ((TextFieldState)state!).Blink();
         private UiTree _tree = null!;
+        private IClipboard? _clipboard;
         private NodeHandle _field;
         private NodeHandle _leaf;
         private NodeHandle _content;
@@ -61,10 +75,7 @@ public static partial class Primitive
 
         // The placeholder's text, which a theme's look colors; none for a field with no placeholder.
         private Element _placeholderText;
-        private ITimer? _timer;
-        private SynchronizationContext? _ui;
-        private bool _caretShown = true;
-        private TimeSpan _shownAt;
+        private CaretTimer _blink = null!;
         private bool _textShown;
 
         // The caret's box the field last scrolled to show, in the content's coordinates; null while no caret is drawn.
@@ -73,6 +84,10 @@ public static partial class Primitive
 
         // The version of the text signal after the field's own last write: an effect run that finds it is not an app's write.
         private ulong? _ownVersion;
+
+        // The version of the text signal the field last read, which a write since then has changed.
+        private ulong? _takenVersion;
+
         private bool _appWrite;
         private float? _preferredX;
 
@@ -134,6 +149,7 @@ public static partial class Primitive
             // A field's text and its placeholder are not trimmed, whatever the containers above give (design §4.13, "Inheritance").
             Element leaf = Elements.Text(Write).TextTrimming(TextTrimming.None);
             _tree = leaf.Tree!;
+            _ = Clipboard.Current.TryUseInside(out _clipboard);
             _leaf = leaf.Node;
 
             // Nothing shows that the length limit dropped what was typed, so it is announced (row AX5).
@@ -147,6 +163,7 @@ public static partial class Primitive
 
             Element caret = Box().Draw(DrawCaret);
             _caret = caret.Node;
+            _blink = new CaretTimer(_tree, _caret);
             _tree.SetStyle(_caret, Layer());
 
             // The text and the placeholder share a box in the field's flow, inside the field's padding, at least as wide as the field
@@ -159,14 +176,7 @@ public static partial class Primitive
 
             // A field's text has the field's own selection, and joins no selection area's (design §4.10).
             _tree.SetUnselectable(_content);
-            _tree.SetStyle(
-                _content,
-                _tree.Nodes.GetRef(_content).Layout.Style with
-                {
-                    FlexShrink = options.Multiline ? 1 : 0,
-                    MinWidth = Length.Percent(1),
-                }
-            );
+            _tree.SetStyle(_content, _tree.WrittenStyleOf(_content) with { FlexShrink = options.Multiline ? 1 : 0, MinWidth = Length.Percent(1) });
             Element field = Container(content, caret);
             _field = field.Node;
 
@@ -177,7 +187,7 @@ public static partial class Primitive
             float room = Math.Max(1, _tree.TextEditing.CaretWidth);
             _tree.SetStyle(
                 _leaf,
-                _tree.Nodes.GetRef(_leaf).Layout.Style with
+                _tree.WrittenStyleOf(_leaf) with
                 {
                     FlexGrow = options.Multiline ? 0 : 1,
                     FlexShrink = options.Multiline ? 1 : 0,
@@ -187,7 +197,7 @@ public static partial class Primitive
             if (!_placeholder.IsNone)
             {
                 // The placeholder keeps the same room, so that it is aligned where the text is.
-                _tree.SetStyle(_placeholder, _tree.Nodes.GetRef(_placeholder).Layout.Style with { Padding = EdgeInsets.Px(0, 0, room, 0) });
+                _tree.SetStyle(_placeholder, _tree.WrittenStyleOf(_placeholder) with { Padding = EdgeInsets.Px(0, 0, room, 0) });
             }
 
             _ = field
@@ -244,27 +254,7 @@ public static partial class Primitive
                 _tree.SetTextLineLimits(_leaf, options.MinLines, options.MaxLines ?? 0);
             }
 
-            _ = Effect.Create(() =>
-            {
-                // While text is being composed, a write of the value the signal has already ends the composition too
-                // (Signal.TellsEqualWrites, set by SetComposition), as any write does.
-                string value = text.Get();
-                if (!_writing && text.Version != _ownVersion && (_composition is not null || value != _editor.Text))
-                {
-                    // An app's write is no user's edit: a candidate list does not open on it (design §13.1, "The candidate list").
-                    _appWrite = true;
-                    try
-                    {
-                        CommitComposition();
-                        _editor.Reset(value);
-                        Changed(selectionOnly: false);
-                    }
-                    finally
-                    {
-                        _appWrite = false;
-                    }
-                }
-            });
+            _ = Effect.Create(() => TakeWrite(text.Get()));
             if (options.Editing is { } kept)
             {
                 // After the field took its first text, whose reset would take away the ranges a field before it left.
@@ -376,7 +366,7 @@ public static partial class Primitive
                 _tree.SetAccessibilityValue(_field, text);
             }
 
-            Scope.OnCleanup(StopBlink);
+            Scope.OnCleanup(_blink.Stop);
             Scope.OnCleanup(() => text.TellsEqualWrites = false);
             options.FieldMade?.Invoke(field);
             if (options.Leading is null && options.Trailing is null && options.Dress is null)
@@ -399,7 +389,7 @@ public static partial class Primitive
         {
             Element? before = options.Leading?.Invoke();
             Element? after = options.Trailing?.Invoke();
-            _tree.SetStyle(_field, _tree.Nodes.GetRef(_field).Layout.Style with { FlexGrow = 1, MinWidth = Length.Px(0) });
+            _tree.SetStyle(_field, _tree.WrittenStyleOf(_field) with { FlexGrow = 1, MinWidth = Length.Px(0) });
             Element box =
                 before is { } leading && after is { } trailing ? Row(leading, field, trailing)
                 : before is { } only ? Row(only, field)
@@ -655,7 +645,7 @@ public static partial class Primitive
         }
 
         // The look of a clause: its underline (thick twice the normal, a clause's, design §4.7) and its text's color.
-        private static SpanStyle LookOf(in ImeAttributeRun clause)
+        public static SpanStyle LookOf(in ImeAttributeRun clause)
         {
             TextDecoration? underline = clause.Line is { } line ? TextDecoration.Clause(line, clause.LineColor, clause.Thick ? 2 : 1) : null;
             return new SpanStyle(Color: clause.TextColor, Decoration: underline);
@@ -783,7 +773,7 @@ public static partial class Primitive
                 _clusterStarts = [];
                 if (!_placeholder.IsNone && _tree.Nodes.IsAlive(_placeholder))
                 {
-                    _tree.SetStyle(_placeholder, _tree.Nodes.GetRef(_placeholder).Layout.Style with { Hidden = _editor.Text.Length > 0 });
+                    _tree.SetStyle(_placeholder, _tree.WrittenStyleOf(_placeholder) with { Hidden = _editor.Text.Length > 0 });
                 }
 
                 _version.Set(_version.Peek() + 1);
@@ -823,15 +813,21 @@ public static partial class Primitive
             // in PreeditText, out of Text).
             if (_composition is not null)
             {
-                RestartBlink();
+                _blink.Restart(Focused);
                 return;
             }
 
+            // A change of the selection alone writes no text: the signal may hold an app's write the field has not taken yet, which
+            // the field's text would put back.
             _writing = true;
             try
             {
-                text.Set(_editor.Text);
-                _ownVersion = text.Version;
+                if (!selectionOnly)
+                {
+                    text.Set(_editor.Text);
+                    _ownVersion = text.Version;
+                }
+
                 options.Selection?.Set(_editor.Selection);
             }
             finally
@@ -839,7 +835,7 @@ public static partial class Primitive
                 _writing = false;
             }
 
-            RestartBlink();
+            _blink.Restart(Focused);
         }
 
         // Tells the input method what changed without it, as the change between the text and the selection it saw last and the
@@ -914,9 +910,9 @@ public static partial class Primitive
                 Reveal(x, y, width, caret.Height);
             }
 
-            if (_caretShown)
+            if (_blink.Shown)
             {
-                context.FillRect(bounds.X + x, bounds.Y + y, width, caret.Height, options.CaretColor ?? Foreground());
+                context.FillRect(bounds.X + x, bounds.Y + y, width, caret.Height, options.CaretColor ?? ForegroundOf(_tree, _field));
             }
         }
 
@@ -984,18 +980,28 @@ public static partial class Primitive
             }
         }
 
-        // The color of the field's text: the nearest foreground of the field and its ancestors.
-        private Color Foreground()
+        // Takes the text an app wrote to the signal into the field.
+        private void TakeWrite(string value)
         {
-            for (NodeHandle node = _field; !node.IsNone; node = _tree.Nodes.GetRef(node).Parent)
+            _takenVersion = text.Version;
+
+            // While text is being composed, a write of the value the signal has already ends the composition too
+            // (Signal.TellsEqualWrites, set by SetComposition), as any write does.
+            if (!_writing && text.Version != _ownVersion && (_composition is not null || value != _editor.Text))
             {
-                if (_tree.Nodes.GetRef(node).Visual?.Foreground is { } color)
+                // An app's write is no user's edit: a candidate list does not open on it (design §13.1, "The candidate list").
+                _appWrite = true;
+                try
                 {
-                    return color;
+                    CommitComposition();
+                    _editor.Reset(value);
+                    Changed(selectionOnly: false);
+                }
+                finally
+                {
+                    _appWrite = false;
                 }
             }
-
-            return Color.FromRgb(0x000000);
         }
 
         private void FocusIn(in FocusEvent e)
@@ -1003,6 +1009,15 @@ public static partial class Primitive
             if (e.TargetNode != _field)
             {
                 return;
+            }
+
+            // A write made as the focus moved (in the batch that focuses the field, or by the field the focus left) has not reached
+            // the reaction that takes it: it is taken before the selection is made, which the reset for the new text would undo.
+            // Only a write the reaction has not read: the field's own text, or a composition the window keeps while it is not active,
+            // stays when the focus comes back.
+            if (text.Version != _takenVersion)
+            {
+                TakeWrite(text.Peek());
             }
 
             // A field of one line selects all when it takes the focus (Flutter's selectAllOnFocus on the desktop); a press then puts
@@ -1031,7 +1046,7 @@ public static partial class Primitive
                 ((ITextInputClient)this).EndComposition();
             }
 
-            StopBlink();
+            _blink.Stop();
             _dragging = false;
             PaintSelection();
             Invalidation.Invalidate(_tree, _caret, ChangeKind.Color);
@@ -1140,7 +1155,7 @@ public static partial class Primitive
             {
                 TextCommand.Cut => !options.ReadOnly && !options.Password && !selection.IsCollapsed,
                 TextCommand.Copy => !options.Password && !selection.IsCollapsed,
-                TextCommand.Paste => !options.ReadOnly && _tree.Clipboard?.HasText() == true,
+                TextCommand.Paste => !options.ReadOnly && _clipboard?.HasText() == true,
                 TextCommand.SelectAll => length > 0 && (selection.Start > 0 || selection.End < length),
                 TextCommand.Undo => !options.ReadOnly && _editor.CanUndo,
                 TextCommand.Redo => !options.ReadOnly && _editor.CanRedo,
@@ -1239,7 +1254,7 @@ public static partial class Primitive
 
         private bool Copy()
         {
-            if (!options.Password && !_editor.Selection.IsCollapsed && _tree.Clipboard?.SetText(_editor.SelectedText) == true)
+            if (!options.Password && !_editor.Selection.IsCollapsed && _clipboard?.SetText(_editor.SelectedText) == true)
             {
                 Remember();
             }
@@ -1255,7 +1270,7 @@ public static partial class Primitive
             }
 
             // The text leaves only when the clipboard took it, as Avalonia's Cut deletes after the write succeeds.
-            if (_tree.Clipboard?.SetText(_editor.SelectedText) == true)
+            if (_clipboard?.SetText(_editor.SelectedText) == true)
             {
                 Remember();
                 if (_editor.Cut(now) is not null)
@@ -1277,7 +1292,7 @@ public static partial class Primitive
 
         private bool Paste(TimeSpan now)
         {
-            if (!options.ReadOnly && _tree.Clipboard?.GetText() is { Length: > 0 } pasted)
+            if (!options.ReadOnly && _clipboard?.GetText() is { Length: > 0 } pasted)
             {
                 _ = Edit(_editor.Paste(pasted, now));
             }
@@ -1798,73 +1813,5 @@ public static partial class Primitive
         }
 
         private TimeSpan Now() => _tree.Time.GetElapsedTime(0);
-
-        // The caret shows again, and blinks from there at Windows' interval while the field has the focus.
-        private void RestartBlink()
-        {
-            _caretShown = true;
-            _shownAt = Now();
-            Invalidation.Invalidate(_tree, _caret, ChangeKind.Color);
-            if (!Focused || _tree.TextEditing.CaretBlink is not { } interval)
-            {
-                StopBlink();
-                return;
-            }
-
-            // The timer ticks on the thread pool, and the blink posts itself to the UI thread's context: with none, the caret stays.
-            _ui ??= SynchronizationContext.Current;
-            if (_ui is null)
-            {
-                StopBlink();
-                return;
-            }
-
-            if (_timer is null)
-            {
-                _timer = _tree.Time.CreateTimer(static state => ((TextFieldState)state!).Tick(), this, interval, interval);
-            }
-            else
-            {
-                _ = _timer.Change(interval, interval);
-            }
-        }
-
-        private void StopBlink()
-        {
-            _timer?.Dispose();
-            _timer = null;
-            _caretShown = true;
-        }
-
-        // A tick of the timer, which may come on another thread: the blink runs on the UI thread.
-        private void Tick()
-        {
-            if (SynchronizationContext.Current != _ui)
-            {
-                _ui!.Post(_tick, this);
-            }
-            else
-            {
-                Blink();
-            }
-        }
-
-        private void Blink()
-        {
-            if (_timer is null || !_tree.Nodes.IsAlive(_caret))
-            {
-                return;
-            }
-
-            // A tick posted before the caret was shown again is no tick of this blink. The system's timer counts on a coarser clock
-            // than the timestamp and can tick a little early, so half of the interval tells the two apart.
-            if (_tree.TextEditing.CaretBlink is { } interval && Now() - _shownAt < interval / 2)
-            {
-                return;
-            }
-
-            _caretShown = !_caretShown;
-            Invalidation.Invalidate(_tree, _caret, ChangeKind.Color);
-        }
     }
 }
