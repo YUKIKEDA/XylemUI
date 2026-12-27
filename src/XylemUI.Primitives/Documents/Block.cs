@@ -47,6 +47,11 @@ public abstract class Block
     public BlockId Id { get; internal set; }
 
     /// <summary>
+    /// Gets or sets the document the block is in, at any depth; <see langword="null"/> while it is in none.
+    /// </summary>
+    internal Document? Owner { get; set; }
+
+    /// <summary>
     /// Copies a list of child blocks into an array the block keeps, refusing a null one.
     /// </summary>
     /// <param name="blocks">The blocks.</param>
