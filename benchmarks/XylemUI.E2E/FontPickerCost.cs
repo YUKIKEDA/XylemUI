@@ -14,7 +14,8 @@ namespace XylemUI.E2E;
 //
 // The picker's value is the first family. Enter opens the list; then the focus goes to the end, a row a frame (Down), or a page a
 // frame (--pages, PageDown). Each frame is timed whole, the input and the frame.
-// - families, open_fonts_first, open_fonts_end: the families of the list; the fonts open after the first open, and at the end.
+// - families, open_fonts_first, open_fonts_end: the rows of the list; the fonts open after the first open, and at the end. same_names:
+//   the families left out of the list because one with the same name, whatever its case, is in it.
 // - make_us: the picker made and its first frame, which reads the families; open_first_us, open_first_bytes: the first open.
 // - new_us_p50, _p95, _max, new_frames: the frames in which a font was opened; kept_us_p50, _p95, _max, kept_frames: the others.
 // - new_over_16_7: how many frames took longer than a frame of 60 Hz.
@@ -42,6 +43,7 @@ internal static class FontPickerCost
         (double privateBefore, double workingBefore, double managedBefore) = Memory(process);
         report.Number("make_us", PickerScene.Time(scene.Make).Us);
         report.Number("families", scene.Families);
+        report.Number("same_names", scene.SameNames);
         (double openUs, long openBytes) = PickerScene.Time(() => scene.Press(Key.Enter));
         scene.CheckOpen();
         report.Number("open_first_us", openUs);
@@ -188,7 +190,10 @@ internal static class FontPickerCost
 
         public int OpenFonts => _fonts.OpenFonts;
 
-        public int Families => _fonts.FontFamilies(TextLanguage.FromTag("en")).Count;
+        public int Families => Rows().Count();
+
+        // The families whose name the list has already, in another case: the list has one row for both.
+        public int SameNames => _fonts.FontFamilies(TextLanguage.FromTag("en")).Count - Families;
 
         // Whether the last key moved the focus to another row.
         public bool Moved { get; private set; }
@@ -196,7 +201,13 @@ internal static class FontPickerCost
         // The picker made, and its frame. The value is the first family, whose row the list opens at.
         public void Make()
         {
-            _value.Set(_fonts.FontFamilies(TextLanguage.FromTag("en")).Select(family => family.Name).Order(StringComparer.Ordinal).First());
+            _value.Set(
+                Rows()
+                    .OrderBy(family => family.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(family => family.Name, StringComparer.Ordinal)
+                    .First()
+                    .Name
+            );
             _shown.Set(true);
             _frames.RunFrame();
             if (!_tree.Focus.Focus(_box))
@@ -206,6 +217,11 @@ internal static class FontPickerCost
 
             _frames.RunFrame();
         }
+
+        // The list's rows, by the picker's rules (FontPicker.FontList): one for each name, whatever its case, sorted by the shown name.
+        // "ADLaM Display" comes after "Abadi" in it, and before by the code points of the letters.
+        private IEnumerable<FontFamilyName> Rows() =>
+            _fonts.FontFamilies(TextLanguage.FromTag("en")).DistinctBy(family => family.Name, StringComparer.OrdinalIgnoreCase);
 
         public void CheckOpen()
         {
