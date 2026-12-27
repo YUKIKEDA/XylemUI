@@ -558,9 +558,17 @@ internal sealed partial class ShapingResult
 
         // The middle, as shaped once.
         int from = Math.Max(headEnd, line.Start);
+        bool tabs = _lineTabs;
         for (int g = FirstGlyphAt(from); g < _glyphCount && _glyphs[g].Cluster < tailStart; g++)
         {
-            Append(_glyphs[g], result, trimmed, ref width, ref withSpaces);
+            if (tabs)
+            {
+                AppendTab(_glyphs[g], result, trimmed, ref width, ref withSpaces);
+            }
+            else
+            {
+                Append(in _glyphs[g], result, trimmed, ref width, ref withSpaces);
+            }
         }
 
         // The tail: shaped up to the line's end, with no text after it as context.
@@ -635,7 +643,14 @@ internal sealed partial class ShapingResult
                     laid = Hidden(laid, g == 0 || shaped[g - 1].Cluster != glyph.Cluster);
                 }
 
-                Append(laid, result, trimmed, ref width, ref withSpaces);
+                if (_lineTabs)
+                {
+                    AppendTab(laid, result, trimmed, ref width, ref withSpaces);
+                }
+                else
+                {
+                    Append(in laid, result, trimmed, ref width, ref withSpaces);
+                }
             }
 
             position = runEnd;
@@ -647,15 +662,21 @@ internal sealed partial class ShapingResult
     private static float Spacing(ReadOnlySpan<ShapedGlyph> shaped, int index, float spacing) =>
         spacing != 0 && (index + 1 == shaped.Length || shaped[index + 1].Cluster != shaped[index].Cluster) ? spacing : 0;
 
-    // A glyph of the line, `withSpaces` from the line's start; a tab is taken to its stop from there.
-    private void Append(LaidGlyph glyph, LineLayoutResult? result, int trimmed, ref float width, ref float withSpaces)
+    // A glyph of a line with a tab, `withSpaces` from the line's start; a tab is taken to its stop from there. A line without a tab
+    // calls Append alone, so that it pays nothing for the stops (PR #2097: lay took 50 % longer when every line came here).
+    private void AppendTab(LaidGlyph glyph, LineLayoutResult? result, int trimmed, ref float width, ref float withSpaces)
     {
-        if (_lineTabs && _text[glyph.Cluster] == '\t' && glyph.Cluster != _lineTab)
+        if (_text[glyph.Cluster] == '\t' && glyph.Cluster != _lineTab)
         {
             _lineTab = glyph.Cluster;
             glyph = glyph with { Advance = TabAdvance(_lineOrigin + withSpaces, glyph.Advance) };
         }
 
+        Append(in glyph, result, trimmed, ref width, ref withSpaces);
+    }
+
+    private static void Append(in LaidGlyph glyph, LineLayoutResult? result, int trimmed, ref float width, ref float withSpaces)
+    {
         result?.AddGlyph(glyph);
         withSpaces += glyph.Advance;
         if (glyph.Cluster < trimmed)
@@ -708,12 +729,17 @@ internal sealed partial class ShapingResult
         return _glyphCount;
     }
 
-    private float TrimmedWidth(int start, int end) => Width(start, TrimEnd(start, end));
+    // A text without a tab takes the difference of the running sums alone, so that wrapping it pays nothing for the stops.
+    private float TrimmedWidth(int start, int end)
+    {
+        int trimmed = TrimEnd(start, end);
+        return _tabCount == 0 ? _x[trimmed] - _x[start] : Width(start, trimmed);
+    }
 
     // The width of a line's text from its start: the difference of the running sums, and with tabs, each tab taken to its stop.
     private float Width(int start, int end)
     {
-        int t = _tabCount == 0 ? 0 : FirstTab(start);
+        int t = FirstTab(start);
         if (t == _tabCount || _tabs[t] >= end)
         {
             return _x[end] - _x[start];
@@ -785,13 +811,13 @@ internal sealed partial class ShapingResult
         while (
             end > start
             && (
-                _text[end - 1] == '\t'
-                || UnicodeData.LineBreak(UnicodeData.Properties(_text[end - 1]))
+                UnicodeData.LineBreak(UnicodeData.Properties(_text[end - 1]))
                     is LineBreakClass.SP
                         or LineBreakClass.BK
                         or LineBreakClass.CR
                         or LineBreakClass.LF
                         or LineBreakClass.NL
+                || _text[end - 1] == '\t'
             )
         )
         {
