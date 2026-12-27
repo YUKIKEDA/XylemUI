@@ -71,6 +71,13 @@ internal sealed partial class WindowFrames
 
     private readonly DisplayList _list = new();
 
+    // The text scales of the transforms between builds, and the timer of the frame that draws a scale that stopped moving at its
+    // size (design §5.0.3, "拡大が動く文字", row R13): set for the earliest time one stops, and its UI thread.
+    private readonly ScaleMotion _motion = new();
+    private ITimer? _settleTimer;
+    private TimeSpan _settleDue = TimeSpan.MaxValue;
+    private SynchronizationContext? _settleUi;
+
     // The list being built: the window's, or a popup's; and how many nodes that take no pointer the node being drawn is in.
     private DisplayList _building;
     private int _noHitDepth;
@@ -788,6 +795,7 @@ internal sealed partial class WindowFrames
         // them can be evicted.
         int refused = _atlas.RefusedCount;
         bool shared = _atlas.Frame != _atlasFrame;
+        _motion.Begin(FrameTime);
         if (!main && !(shared && _atlas.Generation != _atlasGeneration))
         {
             bool built = BuildPopups(open, all: false);
@@ -820,7 +828,10 @@ internal sealed partial class WindowFrames
         if (main)
         {
             BuildAll(open, shared);
+            _motion.EndWindowBuild();
         }
+
+        ArmSettle();
 
         _atlasGeneration = _atlas.Generation;
         _drawn[0] = _list;
@@ -898,6 +909,7 @@ internal sealed partial class WindowFrames
     {
         list.Reset(_scale);
         list.Build = ++Builds;
+        list.Motion = _motion;
         _building = list;
         IsBuilding = true;
         SkipToMark();
@@ -1106,7 +1118,7 @@ internal sealed partial class WindowFrames
             }
         }
 
-        LayoutStyle style = _tree.Nodes.GetRef(popup.Frame).Layout.Style;
+        LayoutStyle style = _tree.WrittenStyleOf(popup.Frame);
         if (style.Hidden != hidden)
         {
             _tree.SetStyle(popup.Frame, style with { Hidden = hidden });
@@ -1155,6 +1167,64 @@ internal sealed partial class WindowFrames
     // the throw out of the frame, which would stop in the middle after the marks are cleared (PR #317's review).
     private static TextRenderingParameters CheckTextRendering(TextRenderingParameters value, string name) =>
         value.IsAliased && value.Coverage == GlyphCoverage.Rgb ? throw new ArgumentException("Bilevel text has no ClearType coverage.", name) : value;
+
+    /// <summary>
+    /// Stops the timer of the frame that draws a scale that stopped moving at its size, when the window's root goes.
+    /// </summary>
+    internal void StopTimers()
+    {
+        _settleTimer?.Dispose();
+        _settleTimer = null;
+        _settleDue = TimeSpan.MaxValue;
+    }
+
+    // After a build that drew a moving scale at its step: one frame is asked for when the earliest of them stops, by a timer and not
+    // by a frame each vsync (design §5.0.3, "拡大が動く文字"). A timer set for that time or before is kept.
+    private void ArmSettle()
+    {
+        if (_motion.Deadline is not { } due || due >= _settleDue)
+        {
+            return;
+        }
+
+        _settleDue = due;
+        _settleUi = SynchronizationContext.Current;
+        TimeSpan wait = due > FrameTime ? due - FrameTime : TimeSpan.Zero;
+        if (_settleTimer is null)
+        {
+            _settleTimer = _time.CreateTimer(static state => ((WindowFrames)state!).SettleTick(), this, wait, Timeout.InfiniteTimeSpan);
+        }
+        else
+        {
+            _ = _settleTimer.Change(wait, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    // The timer may ring on another thread: its work runs on the UI thread.
+    private void SettleTick()
+    {
+        if (_settleUi is { } ui && SynchronizationContext.Current != ui)
+        {
+            ui.Post(static state => ((WindowFrames)state!).Settled(), this);
+            return;
+        }
+
+        Settled();
+    }
+
+    // Every list is built in the next frame, which draws the scales that stopped at their sizes and sets the timer again for the
+    // ones still moving.
+    private void Settled()
+    {
+        if (_settleTimer is null)
+        {
+            return;
+        }
+
+        _settleDue = TimeSpan.MaxValue;
+        _motion.ClearDeadline();
+        _tree.MarkRootsToBuild();
+    }
 
     /// <summary>
     /// Takes a change of the OS's fonts (design §4.5, "OS のフォントの変化"): the window's lists and its popups' are built again in its
@@ -1343,6 +1413,8 @@ internal sealed partial class WindowFrames
             return;
         }
 
+        _building.DrawingNode(handle);
+
         // A subtree marked to take no pointer, or a popup's that leaves, writes no hit region (design §7.3, "Passing the pointer"):
         // counted in a field, as a parameter of this method made each node's draw about 10 ns longer (the PR for Issue #551).
         bool marked = node.IsInert || input is { HitTestInvisible: true };
@@ -1410,14 +1482,14 @@ internal sealed partial class WindowFrames
         {
             // A text leaf's draw function takes the color the leaf's own text is drawn in: its own color over the resolved one
             // (design §5.0, "The color of text").
-            CallDraw(draw, handle, box, node.Text?.Color ?? text);
+            CallDraw(draw, handle, box, node.Text is { } drawnText ? TextColor(drawnText, visual, text) : text);
         }
 
         ref UiNode after = ref _tree.Nodes.GetRef(handle);
         if (!hitsOnly && after.Text is { } leaf)
         {
             Edges inset = leaf.PaddingBorder;
-            DrawText(leaf, box.X + inset.Left, box.Y + inset.Top, leaf.Color ?? text);
+            DrawText(leaf, box.X + inset.Left, box.Y + inset.Top, TextColor(leaf, visual, text));
         }
 
         ref UiNode container = ref _tree.Nodes.GetRef(handle);
@@ -1448,6 +1520,10 @@ internal sealed partial class WindowFrames
         if (container.Layout.Style.IsScrollContainer)
         {
             rest = DrawScrolled(handle, child, list, box, text, hitsOnly, rest);
+        }
+        else if (container.Layout.Style.Algorithm is LayoutAlgorithm.Cells { Host: { FrozenCells: > 0 } cells })
+        {
+            DrawFrozenRow(cells, child, box, text, hitsOnly);
         }
         else
         {
@@ -1488,6 +1564,40 @@ internal sealed partial class WindowFrames
         if ((rest & 1) != 0)
         {
             _noHitDepth--;
+        }
+    }
+
+    // A table's row with frozen columns (design §3.4, "先頭の列の固定"): the other cells first, cut at the frozen cells' end where they
+    // stay, then the frozen cells, its first ones, moved by the scroll across to their place at the position 0 and over the others;
+    // out of DrawNode, which every node calls.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void DrawFrozenRow(CellsHost cells, NodeHandle first, Rect box, Color text, bool hitsOnly)
+    {
+        VirtualColumns columns = cells.Columns;
+        float shift = columns.FrozenShift;
+        int frozen = cells.FrozenCells;
+        float edge = box.X + cells.ContentLeft + columns.PositionValue(frozen) + shift;
+        _building.PushClip(
+            edge,
+            box.Y - UnclippedReach,
+            Math.Max(0, box.X + box.Width + UnclippedReach - edge),
+            box.Height + (2 * UnclippedReach),
+            default
+        );
+        NodeHandle child = first;
+        for (int k = 0; !child.IsNone; k++, child = _tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (k >= frozen)
+            {
+                DrawNode(child, box.X, box.Y, text, hitsOnly);
+            }
+        }
+
+        _building.Pop();
+        child = first;
+        for (int k = 0; k < frozen && !child.IsNone; k++, child = _tree.Nodes.GetRef(child).NextSibling)
+        {
+            DrawNode(child, box.X + shift, box.Y, text, hitsOnly);
         }
     }
 
@@ -1628,6 +1738,12 @@ internal sealed partial class WindowFrames
         return 2;
     }
 
+    // The color a text leaf is drawn in: its own, which may be on its way to a new one (NodeProperties.Foreground), or the one around it.
+    private static Color TextColor(TextLeaf leaf, NodeVisual? visual, Color around) =>
+        leaf.Color is not { } own ? around
+        : visual?.Transitions is { } transitions ? transitions.ShownForeground ?? own
+        : own;
+
     // A node with a look of its state or a scope: its values, with the hovered, the pressed, and the focus styles laid over them where
     // the node is in that state, each over the look of the same state of its group's mark where the mark is in it; the transform,
     // the cut-out, and the opacity pushed around the subtree; then its box. Returns the scopes pushed.
@@ -1672,7 +1788,15 @@ internal sealed partial class WindowFrames
 
         CornerRadii radii = visual.Radii;
         BoxShadow? shadow = visual.Shadow;
-        visual.Transitions?.Apply(FrameTime, ref background, ref borderPaint, ref foreground, ref opacity, ref transform, ref radii, ref shadow);
+        if (visual.Transitions is { } transitions)
+        {
+            // A text leaf with a color of its own is drawn in that color, so that is what moves; the elements in the text keep the
+            // color around it, which the leaf's own color does not change (design §5.0, "The color of text").
+            Color? own = _tree.Nodes.GetRef(handle).Text?.Color;
+            Color? moving = own ?? foreground;
+            transitions.Apply(FrameTime, ref background, ref borderPaint, ref moving, ref opacity, ref transform, ref radii, ref shadow);
+            foreground = own is null ? moving : foreground;
+        }
 
         // A Show's part on its way in or out: its own opacity times how far in it is, scaled about its center toward its scale when
         // out, and moved toward where it is when out, by its own size for an offset in parts of it (design §2.14, "Extending

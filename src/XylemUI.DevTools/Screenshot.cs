@@ -7,7 +7,8 @@ namespace XylemUI;
 /// <param name="pixels">The colors from the top left, row by row, their alpha premultiplied.</param>
 /// <param name="width">The width, in physical pixels.</param>
 /// <param name="height">The height, in physical pixels.</param>
-internal sealed class Screenshot(int window, Color[] pixels, int width, int height)
+/// <param name="tried">How many values are tried in the window.</param>
+internal sealed class Screenshot(int window, Color[] pixels, int width, int height, int tried)
 {
     /// <summary>
     /// Gets the window's number.
@@ -23,6 +24,11 @@ internal sealed class Screenshot(int window, Color[] pixels, int width, int heig
     /// Gets the height, in physical pixels.
     /// </summary>
     public int Height { get; } = height;
+
+    /// <summary>
+    /// Gets how many values are tried in the window, which the picture shows in place of the app's.
+    /// </summary>
+    public int Tried { get; } = tried;
 
     /// <summary>
     /// Returns the picture as a PNG file. Any thread may call it: a large window takes longer than a frame.

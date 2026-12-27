@@ -29,26 +29,29 @@ public sealed class UiThreadOnlyAttributeTests
     /// <remarks>
     /// Preconditions:
     /// - Cases: the sources of <c>XylemUI.Core</c>, <c>XylemUI.Platform.Windows</c>, <c>XylemUI.Rendering.D3D11</c>, and
-    ///   <c>XylemUI.Testing</c> under <c>src</c>, each parsed into one compilation with the SDK's implicit usings and, but for Core,
-    ///   a reference to the built <c>XylemUI.Core</c>. Errors of the compilation (the native interop types are not referenced) do
+    ///   <c>XylemUI.Testing</c> under <c>src</c>, and of <c>XylemUI.Theme.Fluent</c> for the members of <c>FluentIcons</c> alone
+    ///   (row A2: the theme's other APIs are outside the layers the design gives the attribute), each parsed into one compilation
+    ///   with the SDK's implicit usings and, but for Core, a reference to the built <c>XylemUI.Core</c>. Errors of the compilation (the native interop types are not referenced) do
     ///   not matter: only the calls are bound.
     ///
     /// Steps:
     /// - For each method, constructor, and accessor with a body, find the members it calls outside the lambdas and local functions
     ///   in it. A member checks when it calls <c>UiThread.VerifyAccess</c>, or calls a private or internal member of the same
     ///   sources that checks.
-    /// - List the members visible outside the assembly that check and carry no attribute (on the member, or on the property of an
+    /// - List the members visible outside the assembly (of the type, when the case names one) that check and carry no attribute (on the member, or on the property of an
     ///   accessor), and the members that carry it and neither check nor call a member that carries it.
     ///
     /// Expected:
-    /// - Both lists are empty.
+    /// - Both lists are empty, and a named type has members that check (the getters of the icons reach the check through the
+    ///   internal <c>FluentIconFonts</c>, so an empty list is not a list of nothing).
     /// </remarks>
     [Theory]
-    [InlineData("XylemUI.Core")]
-    [InlineData("XylemUI.Platform.Windows")]
-    [InlineData("XylemUI.Rendering.D3D11")]
-    [InlineData("XylemUI.Testing")]
-    public void Attribute_OfAnAssembly_MatchesTheMembersThatCheckTheThread(string project)
+    [InlineData("XylemUI.Core", null)]
+    [InlineData("XylemUI.Platform.Windows", null)]
+    [InlineData("XylemUI.Rendering.D3D11", null)]
+    [InlineData("XylemUI.Testing", null)]
+    [InlineData("XylemUI.Theme.Fluent", "XylemUI.Theme.Fluent.FluentIcons")]
+    public void Attribute_OfAnAssembly_MatchesTheMembersThatCheckTheThread(string project, string? type)
     {
         CancellationToken cancellation = TestContext.Current.CancellationToken;
         string root = typeof(UiThreadOnlyAttributeTests)
@@ -113,9 +116,20 @@ public sealed class UiThreadOnlyAttributeTests
 
         var missing = new List<string>();
         var extra = new List<string>();
+        int checking = 0;
         foreach ((IMethodSymbol method, CallsOf of) in calls)
         {
+            if (type is not null && method.ContainingType.ToDisplayString() != type)
+            {
+                continue;
+            }
+
             bool carries = Carries(method, attribute);
+            if (IsVisible(method) && Checks(method))
+            {
+                checking++;
+            }
+
             if (IsVisible(method) && Checks(method) && !carries)
             {
                 missing.Add(Name(method));
@@ -139,6 +153,7 @@ public sealed class UiThreadOnlyAttributeTests
             + Environment.NewLine
             + string.Join(Environment.NewLine, extra);
         Assert.True(missing.Count == 0 && extra.Count == 0, report);
+        Assert.True(type is null || checking > 0, $"No member of {type} reaches VerifyAccess.");
     }
 
     /// <summary>

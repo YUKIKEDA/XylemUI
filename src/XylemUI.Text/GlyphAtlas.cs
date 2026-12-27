@@ -571,11 +571,15 @@ public sealed partial class GlyphAtlas : IDisposable
             return;
         }
 
+        // Looked up by set, once for each glyph: a change of the system's fonts retires every font that was open, and the
+        // atlas holds thousands of glyphs.
+        var retired = new HashSet<Font>(fonts);
+
         // A dictionary's Remove leaves its enumeration valid.
         bool forgot = false;
         foreach (KeyValuePair<GlyphKey, (AtlasGlyph Glyph, int Plot)> entry in _glyphs)
         {
-            if (!Contains(fonts, entry.Key.Font))
+            if (!retired.Contains(entry.Key.Font))
             {
                 continue;
             }
@@ -598,23 +602,10 @@ public sealed partial class GlyphAtlas : IDisposable
             Generation++;
         }
 
-        _ = _batch.Refused.RemoveWhere(key => Contains(fonts, key.Font));
+        _ = _batch.Refused.RemoveWhere(key => retired.Contains(key.Font));
         foreach (IGlyphRasterizer rasterizer in _batch.Rasterizers)
         {
             (rasterizer as IFontForgettingRasterizer)?.Forget(fonts);
-        }
-
-        static bool Contains(IReadOnlyCollection<Font> fonts, Font font)
-        {
-            foreach (Font each in fonts)
-            {
-                if (ReferenceEquals(each, font))
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
     }
 

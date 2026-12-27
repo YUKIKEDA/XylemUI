@@ -117,7 +117,7 @@ internal sealed class TestHost(
 
     public IPlatformSettings Settings => _settings;
 
-    public IClipboardBackend Clipboard { get; } = new Win32Clipboard();
+    public IClipboard Clipboard { get; } = new Win32Clipboard();
 
     public System.Text.Rune KeyCharacter(Key key) => Win32Keys.Character(key);
 

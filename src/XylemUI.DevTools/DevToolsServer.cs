@@ -222,6 +222,7 @@ internal sealed class DevToolsServer : IDisposable
             request.Read(line.Span);
             DevToolsCommands.Check(request);
             return DevToolsInput.Has(request.Command) ? await InputAsync(request, stop)
+                : TriedValues.Changes(request.Command) ? await ChangeStyleAsync(request, stop)
                 : request.Command == "screenshot" ? await ScreenshotAsync(request, stop)
                 : request.Command == "frames" ? await FramesAsync(request, stop)
                 : request.Command == "invalidations_start" ? await StartRecordingAsync(request, connection, stop)
@@ -285,6 +286,28 @@ internal sealed class DevToolsServer : IDisposable
         });
     }
 
+    // Changes a value, then waits as an input does, so that a picture taken next shows it.
+    private async Task<ReadOnlyMemory<byte>> ChangeStyleAsync(DevToolsRequest request, CancellationToken stop)
+    {
+        (InspectedWindow window, Action<Utf8JsonWriter> fields) = await OnUiAsync(
+            () =>
+            {
+                InspectedWindow found = _commands.WindowOf(request);
+                return (found, _commands.Tried.Change(found, request));
+            },
+            stop
+        );
+        bool settled = await SettleAsync(window, stop);
+        return Result(request, json =>
+        {
+            json.WriteStartObject();
+            json.WriteNumber("window", window.Id);
+            fields(json);
+            json.WriteBoolean("settled", settled);
+            json.WriteEndObject();
+        });
+    }
+
     // Whether the window came to rest: false when it still asks for frames at the limit, as with an animation that does not end, and for
     // a hidden window, whose frames wait until it shows. A window that the input closed has no frame to wait for.
     private async Task<bool> SettleAsync(InspectedWindow window, CancellationToken stop)
@@ -327,7 +350,7 @@ internal sealed class DevToolsServer : IDisposable
                         }
                         else
                         {
-                            taken.SetResult(new Screenshot(window.Id, pixels, width, height));
+                            taken.SetResult(new Screenshot(window.Id, pixels, width, height, _commands.Tried.CountIn(window)));
                         }
                     }
                 );
@@ -353,6 +376,7 @@ internal sealed class DevToolsServer : IDisposable
             json.WriteNumber("window", screenshot.Window);
             json.WriteNumber("width", screenshot.Width);
             json.WriteNumber("height", screenshot.Height);
+            DevToolsCommands.WriteTried(screenshot.Tried, json);
             json.WriteBase64String("png", png);
             json.WriteEndObject();
         });
