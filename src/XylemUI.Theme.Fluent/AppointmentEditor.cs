@@ -191,7 +191,7 @@ internal sealed class AppointmentEditor
             {
                 Required = true,
                 MovesEnd = true,
-                SideDress = Side,
+                SideDress = (index, box, _) => Side(index, box),
             }
         );
 

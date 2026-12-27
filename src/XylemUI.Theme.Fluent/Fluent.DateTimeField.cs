@@ -73,7 +73,7 @@ public static partial class Fluent
         private readonly PickerStyle? _style;
         private readonly InputSize _size;
         private readonly FieldContext? _field;
-        private readonly Func<int, Element, Element>? _side;
+        private readonly Func<int, Element, Element?, Element>? _side;
         private readonly Signal<bool> _startInvalid = Signal.Create(false);
         private readonly Signal<bool> _endInvalid = Signal.Create(false);
 
@@ -123,7 +123,7 @@ public static partial class Fluent
                 _ = Effect.Create(() => _ = frame.Margin(_theme.Get().Spacing.SpacingHorizontalS, 0, 0, 0));
             }
 
-            return _side?.Invoke(index, frame) ?? frame;
+            return _side?.Invoke(index, frame, null) ?? frame;
         }
 
         // The clock of a time picker's button, of the size of the Input's icons, as a calendar date picker's calendar.
