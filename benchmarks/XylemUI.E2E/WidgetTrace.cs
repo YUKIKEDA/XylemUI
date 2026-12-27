@@ -65,6 +65,9 @@ internal sealed class WidgetTrace : IDevToolsHost, IDisposable
         _zero = Stopwatch.GetTimestamp();
     }
 
+    // It has no window of its own to open.
+    bool IDevToolsHost.TakesKey(UiTree tree, in KeyInput input) => false;
+
     void IDevToolsHost.WindowOpened(WindowCore core)
     {
         if (_work is not null)

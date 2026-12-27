@@ -87,6 +87,19 @@ internal sealed class UiWork
     }
 
     /// <summary>
+    /// Leaves out the run that goes on when the window it came to is the developer tools' own: the app's code is what is timed. The
+    /// entry still ends it with <see cref="End"/>, which then counts nothing.
+    /// </summary>
+    /// <param name="isTool">Whether the window is theirs.</param>
+    public static void LeaveOut(bool isTool)
+    {
+        if (DevToolsSupport.IsSupported && isTool && _current is { _inFrame: false } work)
+        {
+            work._kind = WorkKind.None;
+        }
+    }
+
+    /// <summary>
     /// Ends the run that goes on while the UI thread waits for the OS (a drag, a menu), whose calls begin runs of their own.
     /// </summary>
     /// <returns>What <see cref="Resume"/> takes after the wait.</returns>

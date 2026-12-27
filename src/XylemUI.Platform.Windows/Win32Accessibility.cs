@@ -381,6 +381,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
             SemanticsRole.Code => AccessKit.RoleCode,
             SemanticsRole.Figure => AccessKit.RoleFigure,
             SemanticsRole.Pane => AccessKit.RolePane,
+            SemanticsRole.Blockquote => AccessKit.RoleBlockquote,
             _ => AccessKit.RoleUnknown,
         };
 
@@ -796,8 +797,9 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
             AccessKit.NodeSetWordStarts(made, (nuint)words.Length, word);
         }
 
-        // A password field's runs give no characters' places: their widths would tell the characters a shown text has.
-        if (!built.Masked)
+        // A password field's runs give no characters' places: their widths would tell the characters a shown text has. A line that has
+        // not been on the screen has none.
+        if (!built.Masked && run.Placed)
         {
             fixed (float* position = &MemoryMarshal.GetReference(positions))
             {
@@ -1068,6 +1070,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
                 accessibility.Decrement(node);
                 break;
             case AccessKit.ActionScrollIntoView:
+                accessibility.ScrollToRun(node);
                 _tree.Focus.BringIntoView(handle);
                 break;
             case AccessKit.ActionScrollUp:
@@ -1232,7 +1235,8 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
         || (node.Role == SemanticsRole.ComboBox && (node.States & AccessibilityStates.Editable) != 0);
 
     // The node's transform moves to its origin in its parent's coordinates, plus its children's offset (minus its scroll position),
-    // which also moves its own bounds: the bounds take the offset back. The window's node scales by the window's DPI.
+    // and scales by a zoom, which also moves its own bounds: the bounds take the offset and the scale back. The window's node scales
+    // by the window's DPI.
     private void SetPlace(nint made, AccessibilityNode node)
     {
         Rect bounds = node.Bounds;
@@ -1250,9 +1254,14 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
             bounds = _tree.Accessibility.KeptButtons[kept].Bounds;
         }
 
-        Vector2 offset = node.ChildOffset;
-        AccessKit.NodeSetTransform(made, new AccessKit.Affine(1, 0, 0, 1, bounds.X + offset.X, bounds.Y + offset.Y));
-        AccessKit.NodeSetBounds(made, new AccessKit.Rect(-offset.X, -offset.Y, bounds.Width - offset.X, bounds.Height - offset.Y));
+        // A box that zooms scales its children too (design §7, "Gestures"): its own bounds take the scale back.
+        Vector2 offset = node.ChildOffset + node.ChildShift;
+        double zoom = node.ChildScale;
+        AccessKit.NodeSetTransform(made, new AccessKit.Affine(zoom, 0, 0, zoom, bounds.X + offset.X, bounds.Y + offset.Y));
+        AccessKit.NodeSetBounds(
+            made,
+            new AccessKit.Rect(-offset.X / zoom, -offset.Y / zoom, (bounds.Width - offset.X) / zoom, (bounds.Height - offset.Y) / zoom)
+        );
     }
 
     // The place of a node among the window's buttons that a modal popup leaves, or -1.

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Runtime.InteropServices;
 using TerraFX.Interop.Windows;
 using static TerraFX.Interop.Windows.Windows;
@@ -5,8 +6,8 @@ using static TerraFX.Interop.Windows.Windows;
 namespace XylemUI.Platform.Windows;
 
 /// <summary>
-/// The clipboard of Windows: plain text as <c>CF_UNICODETEXT</c>, HTML as <c>HTML Format</c>, and images as <c>PNG</c> or
-/// <c>CF_DIB</c> (design §4.9, "The clipboard"; §13.1, "書式のある文字を編集する欄"). It opens the clipboard once for
+/// The clipboard of Windows: plain text as <c>CF_UNICODETEXT</c>, HTML as <c>HTML Format</c>, and images as <c>PNG</c> and
+/// a bitmap (design §4.9, "The clipboard"; §6.0, "アプリから使うクリップボード"; §13.1, "書式のある文字を編集する欄"). It opens the clipboard once for
 /// each call and does not try again: a clipboard another program holds open fails the call (GPUI's <c>clipboard.rs</c> lines 346 to
 /// 355), where waiting to try again would stop the UI thread.
 /// </summary>
@@ -171,6 +172,28 @@ internal sealed unsafe class Win32Clipboard : IClipboard
     {
         ArgumentNullException.ThrowIfNull(text);
         UiThread.VerifyAccess();
+        return Write(null, text, html);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The image goes first, as the most of what was copied: <c>PNG</c>, which keeps what is transparent, then <c>CF_DIBV5</c>, from
+    /// which Windows makes <c>CF_DIB</c> and <c>CF_BITMAP</c> ("Synthesized Clipboard Formats"). Chromium writes them in the same
+    /// order. With no owner window it does what <see cref="SetText(string)"/> does.
+    /// </remarks>
+    [UiThreadOnly]
+    public bool SetImage(ClipboardImage image, string? text = null, string? html = null)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        UiThread.VerifyAccess();
+
+        // Read before the clipboard is emptied: an image that cannot be read leaves what it held.
+        return image.ToWritable() is { } writable && Write(writable, string.IsNullOrEmpty(text) ? null : text, html);
+    }
+
+    // Puts what is given in place of what the clipboard held, or leaves it empty when a part of it cannot be put.
+    private bool Write(ClipboardImage? image, string? text, string? html)
+    {
         HWND owner = _owner();
         if (owner == HWND.NULL || OpenClipboard(owner) == BOOL.FALSE)
         {
@@ -184,22 +207,30 @@ internal sealed unsafe class Win32Clipboard : IClipboard
                 return false;
             }
 
-            // A NUL inside the text would end it for every reader: it becomes a space, as GPUI writes it (clipboard.rs lines 181
-            // to 188).
-            string units = text.Replace('\0', ' ') + '\0';
-            if (Put(UnicodeText, MemoryMarshal.AsBytes(units.AsSpan())) && (html is null || Put(HtmlFormat, ClipboardFormats.FromHtml(html))))
+            // HTML goes before the text beside an image, the fuller format first; a copy of text puts the text first.
+            bool put = image is null
+                ? PutText(text) && PutHtml(html)
+                : Put(PngFormat, image.Data.Span)
+                    && Put(CF.CF_DIBV5, ClipboardFormats.BitmapBytes(image), image, ClipboardFormats.WriteBitmap)
+                    && PutHtml(html)
+                    && PutText(text);
+            if (!put)
             {
-                return true;
+                _ = EmptyClipboard();
             }
 
-            _ = EmptyClipboard();
-            return false;
+            return put;
         }
         finally
         {
             _ = CloseClipboard();
         }
     }
+
+    // A NUL inside the text would end it for every reader: it becomes a space, as GPUI writes it (clipboard.rs lines 181 to 188).
+    private static bool PutText(string? text) => text is null || Put(UnicodeText, MemoryMarshal.AsBytes((text.Replace('\0', ' ') + '\0').AsSpan()));
+
+    private static bool PutHtml(string? html) => html is null || Put(HtmlFormat, ClipboardFormats.FromHtml(html));
 
     private static uint Register(string name)
     {
@@ -237,9 +268,14 @@ internal sealed unsafe class Win32Clipboard : IClipboard
     }
 
     // Puts a copy of the bytes on the open clipboard.
-    private static bool Put(uint format, ReadOnlySpan<byte> bytes)
+    private static bool Put(uint format, ReadOnlySpan<byte> bytes) =>
+        Put(format, bytes.Length, bytes, static (target, source) => source.CopyTo(target));
+
+    // Puts a block of `length` bytes that `write` fills on the open clipboard.
+    private static bool Put<T>(uint format, int length, T source, SpanAction<byte, T> write)
+        where T : allows ref struct
     {
-        HGLOBAL memory = format == 0 ? HGLOBAL.NULL : GlobalAlloc(GMEM.GMEM_MOVEABLE, (nuint)bytes.Length);
+        HGLOBAL memory = format == 0 ? HGLOBAL.NULL : GlobalAlloc(GMEM.GMEM_MOVEABLE, (nuint)length);
         if (memory == HGLOBAL.NULL)
         {
             return false;
@@ -252,7 +288,7 @@ internal sealed unsafe class Win32Clipboard : IClipboard
             return false;
         }
 
-        bytes.CopyTo(new Span<byte>(target, bytes.Length));
+        write(new Span<byte>(target, length), source);
         _ = GlobalUnlock(memory);
 
         // The system owns the memory once SetClipboardData succeeds (its documentation); before, it is ours to free.
