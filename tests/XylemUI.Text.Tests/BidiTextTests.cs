@@ -705,6 +705,40 @@ public sealed class BidiTextTests(UiThreadFixture ui) : IDisposable
             }
         });
 
+    /// <summary>
+    /// Building the runs of a text of both directions again allocates nothing once the buffers are large enough.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Twenty times "ab ABG 12 GA cd " (capitals are Hebrew letters) 90 px wide, whose runs were built twice.
+    ///
+    /// Steps:
+    /// - Build them 100 times.
+    ///
+    /// Expected:
+    /// - No allocation; more than one run right to left.
+    /// </remarks>
+    [Fact]
+    public void AccessibilityRuns_BuiltAgain_AllocateNothing() =>
+        ui.Invoke(() =>
+        {
+            TextLeaf leaf = Mount(_hebrew, Hebrew(string.Concat(Enumerable.Repeat("ab ABG 12 GA cd ", 20))), out TextScene scene, 90);
+            using (scene)
+            {
+                var runs = new TextRuns();
+                runs.Build(leaf, words: true);
+                runs.Build(leaf, words: true);
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 100; i++)
+                {
+                    runs.Build(leaf, words: true);
+                }
+
+                Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+                Assert.True(Enumerable.Range(0, runs.Count).Count(i => runs[i].RightToLeft) > 1);
+            }
+        });
+
     private static Font Open(string name) => new(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fonts", name)));
 
     private static string Hebrew(string text) => text.Replace('A', '\u05D0').Replace('B', '\u05D1').Replace('G', '\u05D2');
