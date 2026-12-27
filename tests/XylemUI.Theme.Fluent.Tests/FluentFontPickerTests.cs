@@ -205,6 +205,80 @@ public sealed class FluentFontPickerTests
     }
 
     /// <summary>
+    /// A row that leaves the list while its family waits gives up its place: the rows shown next take their turns at once, and the
+    /// family's font is not opened.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 60 families, "Text 01" to "Text 60", each with a font of letters; the value "Text 01"; a window of 800 x 600.
+    ///
+    /// Steps:
+    /// - Open the list and draw one frame, and read the families that wait. Press End, draw a frame, and read the families that wait
+    ///   now. Draw frame after frame until none waits, reading them after each. Press Home, draw one frame, and read them again.
+    ///
+    /// Expected:
+    /// - Families wait after the first frame, and none of them has a row after End.
+    /// - Each frame after End's gives four of the rows at the end their turn, or all that are left: none goes to a row that left.
+    /// - Back at the start, the families that left wait again, but for the four of End's frame and the four of Home's: the frames
+    ///   between opened none of them.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FamilyWhoseRowLeaves_GivesUpItsTurn()
+    {
+        FontFamilyName[] families = [.. Enumerable.Range(1, 60).Select(i => new FontFamilyName($"Text {i:00}", $"Text {i:00}", false))];
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(box = Fluent.FontPicker(Signal.Create<string?>("Text 01"))).AlignItems(AlignItems.FlexStart),
+            Options(Light) with
+            {
+                Fonts = () => new ListedFonts(families, families.ToDictionary(f => f.Name, _ => Files["App Sans"])),
+                Width = 800,
+                Height = 600,
+            }
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(box);
+
+        // One frame, and the families whose name is in the text's font after it.
+        HashSet<string> Frame()
+        {
+            app.Pump(TimeSpan.FromMilliseconds(16));
+            return
+            [
+                .. app.FindByRole(SemanticsRole.ListBoxItem)
+                    .Select(row => Names(app, row.Node)[0])
+                    .Where(text => text[1] is null)
+                    .Select(text => text[0]!),
+            ];
+        }
+
+        _ = app.Keyboard.Press(Key.F4);
+        HashSet<string> left = Frame();
+        _ = app.Keyboard.Press(Key.End);
+        HashSet<string> waiting = Frame();
+        List<(int Before, int After)> frames = [];
+        while (waiting.Count > 0 && frames.Count < 20)
+        {
+            HashSet<string> after = Frame();
+            frames.Add((waiting.Count, after.Count));
+            waiting = after;
+        }
+
+        string[] shown = [.. app.FindByRole(SemanticsRole.ListBoxItem).Select(row => Names(app, row.Node)[0][0]!)];
+        _ = app.Keyboard.Press(Key.Home);
+        HashSet<string> again = Frame();
+        _ = app.PumpAndSettle();
+
+        Assert.True(left.Count > 4, $"{left.Count} families waited.");
+        Assert.DoesNotContain(shown, left.Contains);
+        Assert.NotEmpty(frames);
+        Assert.All(frames, frame => Assert.Equal(Math.Max(0, frame.Before - 4), frame.After));
+        Assert.Subset(left, again);
+        Assert.InRange(again.Count, Math.Max(1, left.Count - 8), left.Count);
+    }
+
+    /// <summary>
     /// The picker with its list open matches its goldens.
     /// </summary>
     /// <remarks>
