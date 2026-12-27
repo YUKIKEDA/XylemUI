@@ -55,8 +55,8 @@ public sealed class TextWrapTests : IDisposable
         bool[] kerned = [];
         bool[] plain = [];
 
-        ShapedGlyph[] glyphs = _shaper.ShapeRange(_font, "-T", 0, 2, TestFont.Japanese, null, ref kerned, 0).ToArray();
-        _ = _shaper.ShapeRange(_font, "nn", 0, 2, TestFont.Japanese, null, ref plain, 0);
+        ShapedGlyph[] glyphs = _shaper.ShapeRange(_font, "-T", 0, 2, TestFont.Japanese, null, 0, ref kerned, 0).ToArray();
+        _ = _shaper.ShapeRange(_font, "nn", 0, 2, TestFont.Japanese, null, 0, ref plain, 0);
 
         Assert.Equal([false, true], kerned);
         Assert.Equal([false, false], plain);
@@ -84,8 +84,8 @@ public sealed class TextWrapTests : IDisposable
         bool[] longFlags = [true, true, true, true];
         bool[] longBefore = longFlags;
 
-        _ = _shaper.ShapeRange(_font, "-T", 0, 2, TestFont.Japanese, null, ref shortFlags, 1);
-        _ = _shaper.ShapeRange(_font, "-T", 0, 2, TestFont.Japanese, null, ref longFlags, 1);
+        _ = _shaper.ShapeRange(_font, "-T", 0, 2, TestFont.Japanese, null, 0, ref shortFlags, 1);
+        _ = _shaper.ShapeRange(_font, "-T", 0, 2, TestFont.Japanese, null, 0, ref longFlags, 1);
 
         Assert.Equal([true, false, true], shortFlags);
         Assert.Same(longBefore, longFlags);
@@ -245,7 +245,7 @@ public sealed class TextWrapTests : IDisposable
     public void Lay_LineUnsafeThroughout_KeepsItsSoftHyphen()
     {
         bool[] flags = [];
-        _ = _shaper.ShapeRange(_font, "n-T\u00ADo", 0, 5, TestFont.Japanese, null, ref flags, 0);
+        _ = _shaper.ShapeRange(_font, "n-T\u00ADo", 0, 5, TestFont.Japanese, null, 0, ref flags, 0);
         uint hyphenGlyph = _shaper.Shape(_font, "-", TestFont.Japanese)[0].GlyphId;
 
         LaidLine[] lines = Lay("n-T\u00ADo", 1000);
