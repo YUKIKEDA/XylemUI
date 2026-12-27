@@ -179,6 +179,13 @@ textLayout.SetReadingOrder(TextReadingOrder.Layout);     // 描く関数の Text
 - **数字（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** 打った数字は、そのままの字で出す。アラビアの数字へは変えない
 - **伏せた欄（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** パスワードの欄は、中身から向きを決めない。向きを見せると、中身の言語が分かるためである。配置の向きに合わせる
 - **文言に差し込む名前や数（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** 文に差し込んだ値を、U+2068 と U+2069 で自動で囲う。向きの違う名前が、周りの数や記号の位置を動かさないためである。差し込みだけでできた文は、周りが無いので囲わない（導いた）。どちらも見えない文字で、文言の文字列とコピーした文字に入る。Mozilla の Fluent も既定で囲う（fluent.js 9a925d2a、`resolver.ts` 339〜346 行目）。Unicode の MessageFormat 2 は、囲うのを既定にするよう求める（message-format-wg f7de92a0、`spec/formatting.md` 832〜875 行目）。Flutter と .NET は自動では囲わない
+  - **囲う条件（決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8113085855)）:** 囲うと並びが変わり得る値だけを囲う。画面の並びは、いつも囲う時と同じになる。日本語や英語だけのアプリの文字列に、見えない文字は入らない
+    - 右から左の言語の文言では、どの値も囲う
+    - 左から右の言語の文言では、右から左の文字を含む文字列を囲う。数と日付は、その言語では左から右に書くので、囲わない
+    - 文言そのものに右から左の文字がある時（英語の文言に書いたヘブライ語の名前など）は、どの値も囲う（導いた）。囲わないと、「שלום {a}-{b}」の 3 と 5 が 1 つの数の並びになり、順が変わる。生成器がビルド時に文言を見て決める
+    - MessageFormat 2 の既定の決まりも、左から右の文に入る左から右の値を囲わない（同じ版の `spec/formatting.md`）
+  - **行の中の要素:** `Element` の差し込みは囲わない。1 つの箱で、向きを持たないためである（導いた）
+  - **フォントと字間:** 向きの記号のフォントは、制御文字と同じ決まりで決める（§4.5「描かない文字のフォント」。同じ段落の前の文字のフォント、段落の始まりでは次の文字のフォント）。字間も足さない。記号を持つ別のフォントへ替わると、値の前後で文が分かれるためである（導いた）
 - **タイ語などの折り返し（決定、[記録 3](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110467766)）:** タイ語、ラオス語、クメール語、ビルマ語は、単語の間に空白が無く、語の区切りに辞書が要る。行 P03a では扱わず、その後の行 T26 で行う
 
 #### 費用と確かめ方
@@ -1223,6 +1230,13 @@ Text((ref NodeTextWriter w) =>
   - ホバー: ポインタごとに、ホバー中のリンク（葉と番号）を持つ。変わったら、前のリンクの `onLeave` と、次のリンクの `onEnter` を呼ぶ。ホバー中のリンクの範囲には、`hovered` の描画のスタイルを重ね、葉に描画の印を付ける（レイアウトはし直さない）。リンクの上のカーソルは手の形（`CursorKind.Hand`）で、葉や祖先のカーソルより先に選ぶ。Flutter も、`recognizer` を持つ範囲のカーソルの既定を手の形にする（`painting/text_span.dart` 193〜211 行目）
   - Click: 左ボタンの Down と Up が同じリンクの上なら、Up の後に `onClick` を呼ぶ（GPUI の `InteractiveText.on_click` と同じ、`text.rs` 1056〜1071 行目）。タッチは、タップ（閾値 18 を超えない、§7「タッチとペン」）がリンクの上なら Click にする。ハンドラの `PointerEvent` の `Target` と `CurrentTarget` は葉である。リンクの `onClick` が呼ばれたら、葉と祖先の Click のハンドラには配らない
   - フォーカス: リンクの範囲は Tab の順に入れず、キーボードのフォーカスを持たない（Issue #423）。Flutter の `recognizer` もポインタの入力だけを受け（`painting/text_span.dart` 114〜122 行目）、GPUI の `InteractiveText` もマウスだけである（`crates/gpui/src/elements/text.rs` 1014〜1040 行目）。キーボードで押すリンクは、T13 のインラインオブジェクトに、フォーカスできるボタンを置いて作る。Avalonia も、文の中のリンクを持たず、`InlineUIContainer` に `HyperlinkButton`（`Button` を継ぎ、`Focusable` が true、`Avalonia.Controls/Button.cs` 109 行目）を置く形である。スクリーンリーダーからは、P02g の a11y の木のリンクの節の Click の操作（UIA の Invoke）で押せる
+  - **文書の表示だけの例外（オーナーが決定（[PR #2210 のコメント 8115298014](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115298014)））:** 文書の表示（§13.1「文書の表示」の「リンク」）は、葉の書き手で `LinksTakeFocus` を呼び、その葉のリンクの範囲を Tab の順に入れる。Enter は Click と同じく押す。折り返したリンクも 1 つの範囲のままなので、インラインオブジェクトのボタンと違い、途中で改行できる。ふつうの Text の葉のリンクは、上のとおり Tab の順に入らない。WinUI は、文の中の `Hyperlink` 自身がキーボードのフォーカスの対象になる（`Focusable.cpp`。担当の調べ）
+    ```csharp
+    public static void LinksTakeFocus(this ref NodeTextWriter writer);   // この葉のリンクの範囲を Tab の順に入れる
+    public static bool ClickFocusedLink(this Element text);               // 葉の中の、Tab で今いるリンクを Click と同じく押す。いなければ false
+    ```
+    - 2 つの名前は決定（[PR #2210 のコメント 8115489705](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115489705)）。Enter は葉が自分では受けず、部品の動作（文書の表示の `document::OpenLink`）が `ClickFocusedLink` を呼ぶ。アプリがキーを替えられるためである
+    - 呼ばない葉の費用は 0 B で、Tab の順を作る所の仕事も増えない。印は、リンクを持つ葉だけが持つ範囲の表（`TextRanges`）の 1 ビットに置き、Tab の順はその印のある葉だけを見る
   - a11y: 行 P02g の a11y の木で、テキストのノードは、リンクの範囲を自分の節の子の節として出す。役は Hyperlink、名前は範囲の文字、Click の操作で `onClick` を呼ぶ。UiNode ごとに 1 つの節の形（§4.4.1）のまま、範囲ごとの子の節を足せる（UIA は AccessKit が出す、§4.4.1「P02g で入れる形」）。範囲の矩形は、範囲の背景を描く時と同じ行ごとの切れ目を足し上げた 1 つの矩形にする（行をまたぐ範囲は、またいだ行を囲む）。Click は入力と同じ形（`CallLink`）で `onClick` を呼ぶ。名前をたたむ役（ボタンなど）の中の文字のリンクは節にしない（その役の Click と重なる）（P02g の実装の 3 つ目の PR の Grill でオーナーが決定、Issue #637）。Flutter も、`TapGestureRecognizer` を持つ範囲ごとに、`isLink` の意味のノードを作る（`rendering/paragraph.dart` 1362〜1450 行目）
   - **URI を開くリンク（行 PL2、Issue #1064 の Grill の問い 11 でオーナーが決定（[Grill の記録](https://github.com/YUKIKEDA/XylemUI/issues/1064#issuecomment-7437794232)））:** `uri` を受ける多重定義は、Click で `onClick` を呼んでから、`Launcher.Current`（§6.0「URI を開く口」。行 PL2 の名前は `UriLauncher.Current`）の `LaunchUriAsync(uri)` を呼ぶ。鍵は、書き手が URI を持つリンクを書く時に、`Text` を作った Scope から引く（書き手は、その Scope の Effect の中で走る）。結果は待たず、`false` でも何もしない（§13.1 の HyperlinkButton と同じ）。開くのは Click の道のすべてで、ポインタの Click とタップのほか、a11y のリンクの節の Click の操作（上の「a11y」）も、同じく `onClick` を呼んでから開く。`onClick` が投げた時は開かない（提案。Avalonia の `HyperlinkButton.OnClick` も、Click を上げた後に開くので、Click のハンドラが投げれば開かない）。a11y の木のリンクの子の節には、AccessKit の `accesskit_node_set_url` で URI を渡す。URI だけが変わる書き換えは、レイアウトの範囲を変えず見た目の範囲だけを変えるので、描き直しに加えて、文の a11y の節を作り直す印を付ける（`UiTree.MarkAccessibilitySelf`。付けないと、リンクの節は前の URL のままだった。実装の PR で見つけた）。`Uri.Equals` はフラグメントを比べないので、`Signal<Uri>` はフラグメントだけが違う値への `Set` で変わらない。リンクは URI を `OriginalString` で比べる（`TextLink.Same`）が、シグナルの比べ方はアプリが決める（`Signal.Create(uri, ReferenceEqualityComparer.Instance)` のように渡す）。accesskit_windows 0.35.2 は、役が Link で URL を持つ節に UIA の Value のパターンを付け、値として URL を返す（`adapters/windows/src/node.rs` 592〜607 行目）。WinUI の文の中の `Hyperlink` も `NavigateUri` を持ち、押すと既定のアプリで開く（Microsoft Learn の `Hyperlink.NavigateUri`、「When a user clicks it, it opens the URI you specify in the NavigateUri property in the default browser」）。Flutter は url_launcher の `Link`（url_launcher 6.3.3 の `lib/src/link.dart` 45・61 行目）で、どの部品も包める
 - **文字の単位の当たり判定（§4.3）:** `HitTestText` と `CaretGeometry` を、T12 で葉の `LineBreakCache` の確定した結果の上に入れる。リンクの当たり判定と、P02b の選択とキャレットが同じ物を使う
@@ -1718,7 +1732,7 @@ public static partial class Localization
 
 この節の「推奨（オーナーの確認待ち）」は、行 LC3 の設計の PR が出した案で、オーナーが確かめるまで決定ではない。2026-12-05 に、オーナーが残っていた推奨をすべて決めた（[Issue #982](https://github.com/YUKIKEDA/XylemUI/issues/982#issuecomment-7431174001)）。「アプリが宣言したロケール」とは何かと、実装の 4 つ目が置いた形は、同じ日に PR #1044 の問い 1〜11 としてオーナーが推奨のとおりに決めた（[PR #1044 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1044#issuecomment-7432966344)）。
 
-- **差し込みの囲い（行 P03a の最後の PR）:** 差し込んだ値を、向きを分ける見えない文字で囲う（§4.2「選択と、ほかの層」）
+- **差し込みの囲い（行 P03a の最後の PR）:** 差し込んだ値を、向きを分ける見えない文字で囲う。いつ囲うかは §4.2「文言に差し込む名前や数」にある
 - **入力:** ARB（JSON）。ロケールごとに 1 ファイルで、メッセージごとに `@キー` の欄へ説明と差し込みの型を書く。Flutter の `gen-l10n` と同じ形式なので、ARB を読む翻訳ツールをそのまま使える。ただし、メッセージの意味は ICU MessageFormat 1 に合わせるので、`=0`・`=1`・`=2` と、`'` のエスケープでは、同じ ARB が Flutter と違う結果になる場合がある（下の「構文」。Issue #910 の Grill でオーナーが決定）。
 - **生成:** `XylemUI.Generators` の Source Generator が、ビルド時に ARB を読み、メッセージごとに C# のメンバーを生成する。差し込みはメソッドの引数になる。実行時には構文を解釈しない。リフレクションも使わない（§0.1）。
 - **ARB を読む所（Issue #982 の Grill でオーナーが決定）:** ARB の JSON は、生成器の中の小さな読み手で読む。依存は足さない。

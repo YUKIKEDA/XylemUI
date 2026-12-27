@@ -1,4 +1,5 @@
 using System.Reflection;
+using XylemUI.Text.Bidi;
 
 namespace XylemUI.Text;
 
@@ -255,18 +256,18 @@ public static class FontFallback
                 last = start > 0 && text[start - 1] == '\n' ? null : last;
             }
 
-            // Characters that draw nothing take no font of their own (Issue #2079): a font has no glyph for them, and the provider,
-            // or the bundled font after it, gave them another font than the text around them, whose metrics moved the baseline of
-            // their line. They take the font of the run before them in their paragraph; at the paragraph's start, the font of the
+            // Characters that draw nothing, and the marks of direction (design §4.2), take no font of their own (Issue #2079): a font
+            // has no glyph for them, and the provider, or the bundled font after it, gave them another font than the text around them,
+            // whose metrics moved the baseline of their line. They take the font of the run before them in their paragraph; at the paragraph's start, the font of the
             // character after them in it; in a paragraph of them alone, the font of a space. A paragraph ends after a line feed, as
             // Split gives them to the provider, so that a part split whole and split by paragraph get the same runs. SkParagraph
             // counts a control character as resolved by any font (OneLineShaper.cpp lines 328 to 344), and Avalonia asks no font
             // for a line break or a control character (TextCharacters.cs lines 369 to 380).
             int from = start;
-            if (DrawsNothing(text[start]))
+            if (TakesNoFont(text[start]))
             {
                 int after = start + 1;
-                while (after < paragraphEnd && DrawsNothing(text[after]))
+                while (after < paragraphEnd && TakesNoFont(text[after]))
                 {
                     after++;
                 }
@@ -318,6 +319,10 @@ public static class FontFallback
     internal static bool DrawsNothing(char character) =>
         character < '\u0020' || (character >= '\u007F' && character <= '\u009F') || character is '\u2028' or '\u2029';
 
+    // Whether a character has the font of the text next to it. The marks of direction draw nothing either, but are not given a
+    // space's glyph: HarfBuzz makes them glyphs with no width.
+    private static bool TakesNoFont(char character) => DrawsNothing(character) || BidiParagraph.IsMark(character);
+
     // The end of a run of the provider's that goes on into later paragraphs (a range of a text with styles is asked for whole): the
     // start of the first of them that starts with a character that draws nothing, which takes its font as a paragraph's start does.
     private static int StopBeforeAParagraphOfNothing(ReadOnlySpan<char> text, int start, int stop)
@@ -325,7 +330,7 @@ public static class FontFallback
         for (int feed = text[start..stop].IndexOf('\n'); feed >= 0; )
         {
             int next = start + feed + 1;
-            if (next >= stop || DrawsNothing(text[next]))
+            if (next >= stop || TakesNoFont(text[next]))
             {
                 return next >= stop ? stop : next;
             }
