@@ -1,3 +1,4 @@
+using XylemUI.Text.Bidi;
 using XylemUI.Text.Unicode;
 
 namespace XylemUI.Text.LineBreak;
@@ -232,7 +233,7 @@ internal sealed partial class ShapingResult
             for (int g = 0; g < shaped.Length; g++)
             {
                 ShapedGlyph glyph = shaped[g];
-                float spaced = Spacing(shaped, g, spacing);
+                float spaced = Spacing(text, shaped, g, spacing);
                 AddGlyph(
                     new LaidGlyph(
                         glyph.GlyphId,
@@ -652,7 +653,7 @@ internal sealed partial class ShapingResult
             for (int g = 0; g < shaped.Length; g++)
             {
                 ShapedGlyph glyph = shaped[g];
-                float spaced = Spacing(shaped, g, style.LetterSpacing);
+                float spaced = Spacing(scratch, shaped, g, style.LetterSpacing);
                 var laid = new LaidGlyph(
                     glyph.GlyphId,
                     glyph.Cluster + contextStart,
@@ -675,9 +676,14 @@ internal sealed partial class ShapingResult
 
     // The letter spacing goes to the last glyph of each cluster, after its advance, as SkParagraph adds it to each cluster
     // (design §4.8). The glyphs are in the order of the text, so a cluster's glyphs are next to each other. In a run that is drawn
-    // right to left the last one is the cluster's leftmost: its offset takes the room too, which leaves it on the cluster's left.
-    private static float Spacing(ReadOnlySpan<ShapedGlyph> shaped, int index, float spacing) =>
-        spacing != 0 && (index + 1 == shaped.Length || shaped[index + 1].Cluster != shaped[index].Cluster) ? spacing : 0;
+    // right to left the last one is the cluster's leftmost: its offset takes the room too, which leaves it on the cluster's left. A mark
+    // of direction shows nothing and takes none.
+    private static float Spacing(ReadOnlySpan<char> text, ReadOnlySpan<ShapedGlyph> shaped, int index, float spacing) =>
+        spacing != 0
+        && (index + 1 == shaped.Length || shaped[index + 1].Cluster != shaped[index].Cluster)
+        && !BidiParagraph.IsMark(text[shaped[index].Cluster])
+            ? spacing
+            : 0;
 
     private static void Append(in LaidGlyph glyph, LineLayoutResult? result, int trimmed, ref float width, ref float withSpaces)
     {

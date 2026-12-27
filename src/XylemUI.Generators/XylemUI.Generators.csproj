@@ -16,6 +16,11 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The characters written right to left, as the text layer knows them: the text of a message with one isolates each of its
+         values (design §4.2, "文言に差し込む名前や数"). -->
+    <Compile Include="..\XylemUI.Text\Bidi\BidiTurns.cs" Link="BidiTurns.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The list of the diagnostics the generators report (analyzer release tracking, RS2008). -->
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
     <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
