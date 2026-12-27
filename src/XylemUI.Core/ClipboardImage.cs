@@ -21,8 +21,22 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
     private const string Png = "image/png";
     private static readonly byte[] PngSignature = [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
-    // The colors, when they are known without reading the file: SetImage writes them as the OS's bitmap.
+    // The colors, when they are known without reading the file: SetImage writes them as the OS's bitmap. They are those of Data, so
+    // other data drops them.
     private Raster? _raster;
+
+    /// <summary>
+    /// Gets the file's bytes.
+    /// </summary>
+    public ReadOnlyMemory<byte> Data
+    {
+        get;
+        init
+        {
+            field = value;
+            _raster = null;
+        }
+    } = Data;
 
     /// <summary>
     /// Gets the image's colors, not premultiplied, from the top left, row by row; empty for one whose file was not read.
@@ -67,7 +81,7 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
     {
         if (_raster is not null)
         {
-            return this;
+            return MediaType == Png ? this : this with { MediaType = Png };
         }
 
         if (!new ImageDecoder().TryDecodeWithin(Data.Span, MaxPixels, out byte[]? decoded, out int width, out int height) || decoded is null)
@@ -95,6 +109,16 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
         var raster = new Raster(pixels, width, height);
         return Data.Span.StartsWith(PngSignature) ? new ClipboardImage(Data, Png) { _raster = raster } : FromRaster(raster);
     }
+
+    /// <summary>
+    /// Compares the bytes' place in memory and the type, whether the colors are known or not.
+    /// </summary>
+    /// <param name="other">The other image.</param>
+    /// <returns><see langword="true"/> when both are the same.</returns>
+    public bool Equals(ClipboardImage? other) => other is not null && Data.Equals(other.Data) && MediaType == other.MediaType;
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(Data, MediaType);
 
     /// <inheritdoc/>
     public override string ToString()

@@ -98,6 +98,68 @@ public sealed class ClipboardImageTests
     }
 
     /// <summary>
+    /// A copy of an image with other bytes shows the colors of those bytes, not the ones known for the first.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An image made from four colors, and one made from one color.
+    ///
+    /// Steps:
+    /// - Copy the first with the second's bytes. On Windows, where the image decoder is built, ask the copy for the image the
+    ///   clipboard writes.
+    ///
+    /// Expected:
+    /// - The copy knows no colors, and the first keeps its four. The image written has the one color.
+    /// </remarks>
+    [Fact]
+    public void With_OtherData_DropsTheColorsKnown()
+    {
+        var four = ClipboardImage.FromPixels(Four, 2, 2);
+        var one = ClipboardImage.FromPixels(Four.AsSpan(0, 1), 1, 1);
+
+        ClipboardImage copy = four with { Data = one.Data };
+
+        Assert.Equal((0, 0), (copy.Width, copy.Height));
+        Assert.True(copy.Pixels.IsEmpty);
+        Assert.Equal(Four, four.Pixels.ToArray());
+        if (OperatingSystem.IsWindows())
+        {
+            ClipboardImage written = copy.ToWritable()!;
+            Assert.Equal((1, 1), (written.Width, written.Height));
+            Assert.Equal([Four[0]], written.Pixels.ToArray());
+        }
+    }
+
+    /// <summary>
+    /// Two images of the same bytes and type are equal whether their colors are known or not, and another type is written as a PNG.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An image made from four colors, and one made from its bytes, whose colors are not known.
+    ///
+    /// Steps:
+    /// - Compare them and their hash codes. Copy the first with the type <c>image/jpeg</c>, and ask for the image the clipboard writes.
+    ///
+    /// Expected:
+    /// - The two are equal. The copy is not equal to them; the image written is, with the four colors.
+    /// </remarks>
+    [Fact]
+    public void Equals_LooksAtTheBytesAndTheType()
+    {
+        var made = ClipboardImage.FromPixels(Four, 2, 2);
+        var read = new ClipboardImage(made.Data, "image/png");
+        ClipboardImage named = made with { MediaType = "image/jpeg" };
+
+        ClipboardImage written = named.ToWritable()!;
+
+        Assert.Equal(made, read);
+        Assert.Equal(made.GetHashCode(), read.GetHashCode());
+        Assert.NotEqual(made, named);
+        Assert.Equal(made, written);
+        Assert.Equal(Four, written.Pixels.ToArray());
+    }
+
+    /// <summary>
     /// Bytes that are no image, and a file that claims more pixels than the limit, give none, without the memory being asked for.
     /// </summary>
     /// <remarks>
