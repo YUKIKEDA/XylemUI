@@ -427,7 +427,7 @@ internal sealed partial class WindowFrames
     // The pieces of a line's glyphs that share a range of the look, and with byFont a font run too: their glyphs, their range,
     // and where they start and end from the line's left edge. The glyphs of a line are left to right, so their clusters do not go
     // back, and the ranges are walked once, from the first glyph of `near` on.
-    private ref struct Pieces(ReadOnlySpan<LaidGlyph> glyphs, ReadOnlySpan<PaintRun> paint, bool byFont, in GlyphWindow near = default)
+    private ref struct Pieces(ReadOnlySpan<LaidGlyph> glyphs, ReadOnlySpan<PaintRun> paint, bool byFont, GlyphWindow near = default)
     {
         private readonly ReadOnlySpan<LaidGlyph> _glyphs = glyphs;
         private readonly ReadOnlySpan<PaintRun> _paint = paint;
@@ -482,7 +482,7 @@ internal sealed partial class WindowFrames
         LeafSelection? selection,
         ShapingResult result,
         TrimmedText trim,
-        in GlyphWindow near = default
+        GlyphWindow near = default
     )
     {
         private readonly ReadOnlySpan<LaidGlyph> _glyphs = glyphs;
