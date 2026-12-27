@@ -4,8 +4,7 @@ using XylemUI.Text.Interop;
 namespace XylemUI.Text;
 
 /// <summary>
-/// Shapes a run of text with HarfBuzz: one font, left to right, one line (design §4.1; the line breaking of the design is roadmap
-/// row T1, bidirectional text P03).
+/// Shapes a run of text with HarfBuzz: one font, one direction, one line (design §4.1, §4.2; the lines are <c>ShapingResult</c>'s).
 /// </summary>
 /// <remarks>
 /// The UTF-16 text goes to HarfBuzz as it is (<c>hb_buffer_add_utf16</c>), without a conversion. The HarfBuzz buffer and the
