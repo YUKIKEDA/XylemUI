@@ -41,7 +41,7 @@ public sealed class SampleSpeechTests
     /// - Shift+Tab to Save: Alt+Down, Escape.
     ///
     /// Expected:
-    /// - Wrap is a toggle button that is off, Wi-Fi one that is on; More and Erase are buttons, Help a link, Sort a collapsed button
+    /// - Wrap is a toggle button that is off, Pin (a toggle button of an icon alone) one that is off, Wi-Fi one that is on; More and Erase are buttons, Help a link, Sort a collapsed button
     ///   with a menu.
     /// - Save is a collapsed button with a menu, Bold a toggle button that is off, collapsed, with a menu; Alt+Down moves into
     ///   their menu (Save as, Strong) and Escape comes back collapsed; Bold's toggle part is off, and on after Space.
@@ -55,6 +55,7 @@ public sealed class SampleSpeechTests
     {
         var keys = new KeySteps();
         int wrap = keys.Add("tab");
+        int pin = keys.Add("tab");
         int wifi = keys.Add("tab");
         int more = keys.Add("tab");
         int erase = keys.Add("tab");
@@ -88,6 +89,7 @@ public sealed class SampleSpeechTests
 
         log.AssertSaid(0, "Buttons ウィンドウ", "Buttons window");
         log.AssertSaid(wrap, "Wrap トグルボタン 押されていません", "Wrap toggle button not pressed");
+        log.AssertSaid(pin, "Pin トグルボタン 押されていません", "Pin toggle button not pressed");
         log.AssertSaid(wifi, "Wi-Fi トグルボタン 押されています", "Wi-Fi toggle button pressed");
         log.AssertSaid(more, "More ボタン", "More button");
         log.AssertSaid(erase, "Erase ボタン", "Erase button");
@@ -1125,12 +1127,14 @@ public sealed class SampleSpeechTests
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA. The tools' window is in English in both.
     ///
     /// Steps:
-    /// - Tab to the button and press F12; Tab through the window's parts up to the values; read the first value with NVDA's keys for objects, and the
-    ///   text beside it; go back to the search field, type save, and press Enter; press F12.
+    /// - Tab to the button and press F12; Tab through the window's parts up to the first field of "Style"; Shift+Tab back to the search
+    ///   field, and over the bar between the halves to the values; read the first value with NVDA's keys for objects, and the text beside
+    ///   it; Tab to the search field, type save, and press Enter; press F12.
     ///
     /// Expected:
-    /// - The search field, "Select in app", "Keep popups open", "Show library parts", the button's row in the tree "Parts", the link
-    ///   to InspectedApp.cs, and the group "Values" are read; then the name of the first value, "id", and its text, a number.
+    /// - The search field, "Select in app", "Keep popups open", "Show library parts", the button's row in the tree "Parts", the tab
+    ///   "Values", the link to InspectedApp.cs, the state "Normal", the box "All parts of this line", the field "Padding", and the group
+    ///   "Values" are read; then the name of the first value, "id", and its text, a number.
     /// - Enter reads the search's result with the row of the part it found.
     /// - F12 gives the focus back to the button.
     /// </remarks>
@@ -1149,11 +1153,16 @@ public sealed class SampleSpeechTests
         int keepOpen = keys.Add("tab");
         int library = keys.Add("tab");
         int row = keys.Add("tab");
+        int details = keys.Add("tab");
         int place = keys.Add("tab");
-        int values = keys.Add("tab");
+        int state = keys.Add("tab");
+        int line = keys.Add("tab");
+        int padding = keys.Add("tab");
+        _ = keys.Add("shift+tab", 10);
+        int values = keys.Add("shift+tab");
         int name = keys.Add("nvda+shift+down");
         int text = keys.Add("nvda+shift+right");
-        _ = keys.Add("shift+tab", 6);
+        _ = keys.Add("tab", 2);
         foreach (char letter in "save")
         {
             _ = keys.Add(letter.ToString());
@@ -1172,7 +1181,11 @@ public sealed class SampleSpeechTests
         log.AssertSaid(library, "Show library parts トグルボタン 押されていません", "Show library parts toggle button not pressed");
         AssertSaidWith(log, row, "Parts", log.InLocale("ツリービュー", "tree view"));
         AssertSaidWith(log, row, "Save", "save");
+        log.AssertSaid(details, "Values タブ 選択 1の2", "Values tab selected 1 of 2");
         AssertSaidWith(log, place, "InspectedApp", log.InLocale("リンク", "link"));
+        AssertSaidWith(log, state, "Normal", log.InLocale("タブ", "tab"));
+        log.AssertSaid(line, "All parts of this line チェックボックス チェックなし", "All parts of this line check box not checked");
+        AssertSaidWith(log, padding, "Padding", log.InLocale("エディット", "edit"));
         AssertSaidWith(log, values, "Values", log.InLocale("グループ", "grouping"));
         AssertSaidWith(log, name, "id", "id");
         if (!log[text].Any(static said => said.Any(char.IsAsciiDigit)))

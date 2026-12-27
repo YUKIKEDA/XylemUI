@@ -49,14 +49,25 @@ internal static class PartValues
             return string.Empty;
         }
 
-        UiTree tree = row.Window.Core.Tree;
-        if (row.Parent is null)
+        return row.Parent is null ? LabelOf(row.Window) : LabelOf(row.Window, row.Node);
+    }
+
+    /// <summary>
+    /// Returns the text of a part that the tree may not show.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    /// <param name="node">The part's node, which is alive.</param>
+    /// <returns>The text, as its row would have it.</returns>
+    public static string LabelOf(InspectedWindow window, NodeHandle node)
+    {
+        UiTree tree = window.Core.Tree;
+        if (node == window.Core.RootNode)
         {
-            return "Window \"" + OneLine(row.Window.Title) + "\"";
+            return LabelOf(window);
         }
 
-        ref UiNode n = ref tree.Nodes.GetRef(row.Node);
-        AccessibilityNode? accessible = tree.Accessibility.IsActive ? tree.Accessibility.Find(row.Node) : null;
+        ref UiNode n = ref tree.Nodes.GetRef(node);
+        AccessibilityNode? accessible = tree.Accessibility.IsActive ? tree.Accessibility.Find(node) : null;
         if (accessible is not null && tree.Accessibility.IsHidden(accessible))
         {
             accessible = null;
@@ -70,8 +81,10 @@ internal static class PartValues
             label += " \"" + OneLine(name) + "\"";
         }
 
-        return tree.TestIdOf(row.Node) is { } testId ? label + " #" + OneLine(testId) : label;
+        return tree.TestIdOf(node) is { } testId ? label + " #" + OneLine(testId) : label;
     }
+
+    private static string LabelOf(InspectedWindow window) => "Window \"" + OneLine(window.Title) + "\"";
 
     private static string KindOf(in UiNode node) =>
         node.Text is not null

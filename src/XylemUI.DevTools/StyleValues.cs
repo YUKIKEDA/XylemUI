@@ -287,6 +287,14 @@ internal static class StyleValues
     ];
 
     /// <summary>
+    /// Returns the values of a node's look in a state, or its own.
+    /// </summary>
+    /// <param name="state">The state, one of <see cref="OfStates"/>, or none.</param>
+    /// <returns>The values.</returns>
+    public static IReadOnlyList<StyleValue> Of(PseudoState state) =>
+        state == PseudoState.None ? All : OfStates.First(look => look.State == state).Values;
+
+    /// <summary>
     /// Returns a paint as the tools write one.
     /// </summary>
     /// <param name="paint">The paint.</param>

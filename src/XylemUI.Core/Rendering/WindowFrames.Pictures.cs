@@ -62,6 +62,7 @@ internal sealed partial class WindowFrames
         // window's lists are all built after it, in a frame of their own.
         _captured = true;
         _atlas.BeginFrame();
+        _atlasFrame = _atlas.Frame;
         list.ResolveGlyphs(_atlas);
         _target.CaptureInto(list, image, ClearColor, _atlas, _window.Images);
         return !_target.DroppedLastCapture;

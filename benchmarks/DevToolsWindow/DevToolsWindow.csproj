@@ -8,6 +8,7 @@
     <!-- The tools' window shows text and icons, which the build has on Windows only. -->
     <TargetFramework>net10.0-windows10.0.22000.0</TargetFramework>
     <RootNamespace>DevToolsWindow</RootNamespace>
+    <PublishAot>true</PublishAot>
     <XylemUICreationPlaces>true</XylemUICreationPlaces>
     <!-- A publish leaves the tools out unless the app asks for them. -->
     <XylemUIDevToolsSupport>true</XylemUIDevToolsSupport>

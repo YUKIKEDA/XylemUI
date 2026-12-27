@@ -20,6 +20,7 @@ public static class ButtonsApp
     {
         var last = Signal.Create("none");
         var wrap = Signal.Create(false);
+        var pin = Signal.Create(false);
         var wifi = Signal.Create(true);
         var progress = Signal.Create(0.0);
         var sortOpen = Signal.Create(false);
@@ -34,11 +35,14 @@ public static class ButtonsApp
                 Text(
                     (ref text) =>
                     {
-                        text.Write($"last: {last.Get()}; wrap {On(wrap.Get())}, wi-fi {On(wifi.Get())}, bold {On(bold.Get())}; ");
+                        text.Write(
+                            $"last: {last.Get()}; wrap {On(wrap.Get())}, pin {On(pin.Get())}, wi-fi {On(wifi.Get())}, bold {On(bold.Get())}; "
+                        );
                         text.Write($"view {string.Join(",", view.Get())}, align {string.Join(",", align.Get())}");
                     }
                 ),
                 Fluent.ToggleButton(Text("Wrap"), wrap, () => last.Set("Wrap clicked")),
+                Fluent.ToggleIconButton(FluentIcons.Pin20Regular, "Pin", pin, () => last.Set("Pin clicked"), checkedIcon: FluentIcons.Pin20Filled),
                 Fluent.Switch(Text("Wi-Fi"), wifi),
                 Fluent.RepeatButton(Text("More"), () => last.Set($"More repeated {++repeats}")),
                 Fluent.HoldButton(Text("Erase"), () => last.Set("Erase activated"), progress),

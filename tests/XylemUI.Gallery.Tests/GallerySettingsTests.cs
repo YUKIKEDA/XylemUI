@@ -86,7 +86,7 @@ public sealed class GallerySettingsTests
     /// - An empty folder of its own.
     ///
     /// Steps:
-    /// - Visit the 11 controls in order, then the third again; add ButtonGroup to the favorites; set the theme to light and the
+    /// - Visit every control in order, then the third again; add ButtonGroup to the favorites; set the theme to light and the
     ///   language to Japanese and save; read the settings again.
     ///
     /// Expected:

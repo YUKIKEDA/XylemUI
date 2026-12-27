@@ -19,7 +19,7 @@ public enum PagerDisplayMode : byte
     Select,
 
     /// <summary>
-    /// A number box of the page (<see cref="Primitive.NumberBox"/>) in the text "Page [number box] of N".
+    /// A number box of the page (<see cref="Primitive.NumberBox(Signal{double?}, NumberBoxOptions?)"/>) in the text "Page [number box] of N".
     /// </summary>
     NumberBox,
 
