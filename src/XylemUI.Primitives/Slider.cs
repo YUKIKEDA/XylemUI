@@ -615,7 +615,7 @@ public static partial class Primitive
         public void Build()
         {
             UiTree tree = _slider.Tree;
-            LayoutStyle style = tree.Nodes.GetRef(Node).Layout.Style;
+            LayoutStyle style = tree.WrittenStyleOf(Node);
             tree.SetStyle(
                 Node,
                 style with

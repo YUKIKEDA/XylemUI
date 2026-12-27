@@ -46,7 +46,7 @@ internal sealed partial class UiTree
     private void EmptyPlace(NodeHandle box)
     {
         _ = _emptyPlaces.Add(box);
-        SetStyle(box, Nodes.GetRef(box).Layout.Style with { Hidden = true });
+        SetStyle(box, WrittenStyleOf(box) with { Hidden = true });
     }
 
     /// <summary>

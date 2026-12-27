@@ -70,6 +70,9 @@
 //                              images it puts in the atlas (row T19, TextAlignCost.cs)
 //   text-trim [none|end|end2|start|middle]  no window: resize-text's tree with the root column's trimming: the first layout, the
 //                              resizes, the draw stage, and a row moved with trimmed states on the rows (row T17, TextTrimCost.cs)
+//   text-spacing [noto|meiryo] [plain|punct|sentence]  no window: resize-text's tree in a font with or without halt, of a text
+//                              without punctuation, with a trimmed pair, or with marks that do not pair: the first layout, the
+//                              resizes, their bytes, and reshapes (row T22, TextSpacingCost.cs)
 //   text-shadow [--plain]      no window: 2,960 glyphs drawn into a texture by the hardware, alone and with a shadow at blur radii of 4
 //                              and 16, with a shadow whose blur moves, and 1,000 lines; --plain leaves the shadows out (row T14,
 //                              TextShadowCost.cs)
@@ -131,6 +134,9 @@
 //   virtual-auto-length        no window: a list of 10,000 rows in a box whose length its rows give, up to a MaxHeight of 300,
 //                              with an estimate right, too small, and too large: the first frame, a frame after a resize, its
 //                              bytes, and the rows made (Issue #1188's item 5a, VirtualAutoLengthCost.cs)
+//   chatlist                   no window: lists of 10,000 and 100,000 rows that keep to their end, against ones that do not: the first
+//                              frame, an item added at the end, and the last row growing, with their bytes (row CT1a,
+//                              ChatListCost.cs)
 //   layout-roots [leaves]      no window: a root column of text leaves (10,000 by default) whose size the root sets, set to another
 //                              value and back: the setter's time and the layout pass after it (Issue #1558, LayoutRootsCost.cs)
 //   item-sets                  no window: a list of 10,000 rows that scrolls a row and a page a frame, and 1,000 boxes added
@@ -169,9 +175,10 @@
 //   form                       100 labelled text fields as fields of a form with a validation, and as plain rows: making them,
 //                              a keystroke that runs a validation, and FormState.Validate (row B9, FormCost.cs); with --accesskit,
 //                              the keystrokes' accessibility stage in a hidden window's tree; with --a11y-tree, in the tree alone
-//   textruns [--lines N] [--samples N] [--a11y-tree]  a focused field of 10,000 lines: the accessibility stage after a caret move, a
-//                              character, Enter, and a scroll, in a hidden window's tree; with --a11y-tree, in the tree alone (row
-//                              P02g2, TextRunCost.cs)
+//   textruns [--lines N] [--samples N] [--a11y-tree] [--no-edits]
+//                              a focused field of 10,000 lines: the accessibility stage after a scroll, a caret move, a character,
+//                              and Enter, in a hidden window's tree; with --a11y-tree, in the tree alone; with --no-edits, only the
+//                              first two (row P02g2, TextRunCost.cs)
 //   dragdrop                   a drag over the todo sample's rows: the frame of each move that changes the drop target (row DD1)
 //   hovercard                  a hover card over the todo sample: a move over its anchor and over it, with it open (row B7)
 //   tooltip [fluent]           a tooltip over the todo sample: the frame that shows it, with its bytes, and a move with it shown
@@ -234,7 +241,8 @@
 //                              and frame stages, the bytes per frame, and the frames that lay the bar out (row B10, ScrollBarCost.cs)
 //   table-scroll               no window: 10,000 rows of VirtualFor with 100 virtualized columns (VirtualCells) set 3 px a frame
 //                              across, then down: the input, layout, and frame stages, the bytes per frame, the cells made, and the
-//                              frames laid out again (row B4, TableScrollCost.cs)
+//                              frames laid out again (row B4, TableScrollCost.cs); then 100,000 rows of 50 columns with two
+//                              frozen (row V2D)
 //   table                      no window: Primitive.Table over 100,000 rows and 100 columns set 3 px a frame across, then down,
 //                              beside the same rows with every column's cell made, and drags of a column's edge in a table of
 //                              shares that grows and in one that redistributes: the input, layout, and frame stages, the bytes
@@ -563,7 +571,12 @@ return SceneErrors.Finish(
             drawn: Option("--drawn", 0),
             owned: Option("--owned", 0)
         ),
-        "textruns" => TextRunCost.Run(lines: Option("--lines", 10_000), samples: Option("--samples", 101), treeOnly: args.Contains("--a11y-tree")),
+        "textruns" => TextRunCost.Run(
+            lines: Option("--lines", 10_000),
+            samples: Option("--samples", 101),
+            treeOnly: args.Contains("--a11y-tree"),
+            edits: !args.Contains("--no-edits")
+        ),
         "menu" => MenuCost.Run(),
         "listbox" => ListBoxCost.Run(accessibility: args.Contains("--a11y")),
         "tree" => args.Length > 1 ? TreeCost.Run(args[1], Number(2, 1)) : TreeCost.Run(),
@@ -571,6 +584,7 @@ return SceneErrors.Finish(
         "cascader-fit" => CascaderFitCost.Run(),
         "flipview" => FlipViewCost.Run(),
         "virtual-auto-length" => VirtualAutoLengthCost.Run(),
+        "chatlist" => ChatListCost.Run(),
         "layout-roots" => LayoutRootsCost.Run(Number(1, 10_000)),
         "item-sets" => ItemSetsCost.Run(),
         "swipe" => SwipeCost.Run(),
@@ -666,6 +680,7 @@ return SceneErrors.Finish(
         "text-align" => TextAlignCost.Run(args.Length > 1 ? args[1] : null),
         "text-align-body" => TextAlignCost.Body(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-trim" => TextTrimCost.Run(args.Length > 1 ? args[1] : null),
+        "text-spacing" => TextSpacingCost.Run(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-shadow" => TextShadowCost.Run(args.Contains("--plain")),
         "text-style-buttons" => TextStyleCost.Buttons(Number(1, 1_000), Number(2, 21)),
         "layout" => LayoutCost.Run(Number(1, 15)),

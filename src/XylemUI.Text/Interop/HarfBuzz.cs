@@ -46,6 +46,9 @@ internal static unsafe partial class HarfBuzz
     /// <summary><c>HB_OT_METRICS_TAG_X_HEIGHT</c> (<c>'xhgt'</c>, line 89).</summary>
     public const uint MetricsXHeight = 0x78686774;
 
+    /// <summary>The tag of the GPOS table (<c>HB_OT_TAG_GPOS</c>).</summary>
+    public const uint TagGpos = 0x47504F53;
+
     /// <summary>Creates a blob over a block of memory (<c>hb_blob_create</c>).</summary>
     /// <param name="data">The first byte of the memory.</param>
     /// <param name="length">The length of the memory in bytes.</param>
@@ -142,6 +145,25 @@ internal static unsafe partial class HarfBuzz
     /// <returns>The advance.</returns>
     [LibraryImport(Library, EntryPoint = "hb_font_get_glyph_h_advance")]
     public static partial int FontGetGlyphHAdvance(nint font, uint glyph);
+
+    /// <summary>Gets the ink box of a glyph, in the font's scale (<c>hb_font_get_glyph_extents</c>).</summary>
+    /// <param name="font">The font.</param>
+    /// <param name="glyph">The glyph.</param>
+    /// <param name="extents">Receives the box: its left and top from the glyph's origin, y up, and its width and height (the height
+    /// is negative).</param>
+    /// <returns>Nonzero when the font has the glyph's box; zero otherwise.</returns>
+    [LibraryImport(Library, EntryPoint = "hb_font_get_glyph_extents")]
+    public static partial int FontGetGlyphExtents(nint font, uint glyph, GlyphExtents* extents);
+
+    /// <summary>Gets the tags of the features of a face's GSUB or GPOS table (<c>hb_ot_layout_table_get_feature_tags</c>).</summary>
+    /// <param name="face">The face.</param>
+    /// <param name="tableTag">The table: <see cref="TagGpos"/> or GSUB.</param>
+    /// <param name="startOffset">The index of the first tag to get.</param>
+    /// <param name="featureCount">The room of <paramref name="featureTags"/>; receives the number of tags written.</param>
+    /// <param name="featureTags">Receives the tags.</param>
+    /// <returns>The number of features of the table.</returns>
+    [LibraryImport(Library, EntryPoint = "hb_ot_layout_table_get_feature_tags")]
+    public static partial uint OtLayoutTableGetFeatureTags(nint face, uint tableTag, uint startOffset, uint* featureCount, uint* featureTags);
 
     /// <summary>Releases a reference to a font (<c>hb_font_destroy</c>).</summary>
     /// <param name="font">The font.</param>
@@ -413,6 +435,23 @@ internal static unsafe partial class HarfBuzz
 
         /// <summary>The y coordinate of the pen.</summary>
         public float CurrentY;
+    }
+
+    /// <summary><c>hb_glyph_extents_t</c>: a glyph's ink box, in the font's scale, y up.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct GlyphExtents
+    {
+        /// <summary>The left of the box from the glyph's origin.</summary>
+        public int XBearing;
+
+        /// <summary>The top of the box from the glyph's origin.</summary>
+        public int YBearing;
+
+        /// <summary>The width of the box.</summary>
+        public int Width;
+
+        /// <summary>The height of the box, negative downward.</summary>
+        public int Height;
     }
 
     /// <summary><c>hb_feature_t</c>: a feature's tag and value over the clusters from <see cref="Start"/> to <see cref="End"/>.</summary>

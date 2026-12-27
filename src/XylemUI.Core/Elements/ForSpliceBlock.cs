@@ -175,6 +175,10 @@ internal sealed class ForSpliceBlock<T, TKey> : IListSpliceListener
             }
 
             _gone.Clear();
+            if (TriedStyles.IsActive)
+            {
+                _tree.TellItemsChanged(_container, key => key is TKey wanted && _list.IndexOf(wanted) >= 0);
+            }
         }
         finally
         {
@@ -231,7 +235,7 @@ internal sealed class ForSpliceBlock<T, TKey> : IListSpliceListener
         }
 
         // The row's node is found by its item's key when a hot reload puts the focus and the scroll back (design §2.13, "フォーカス、キャレット、スクロール").
-        if (KeptSignals.IsActive)
+        if (HotReloadPlaces.KeepsRows)
         {
             HotReloadPlaces.MarkRow(_tree, element.Node, _list.Key(item), 0);
         }

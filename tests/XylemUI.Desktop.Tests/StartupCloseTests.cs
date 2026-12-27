@@ -283,7 +283,7 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public IPlatformSettings Settings { get; } = new HeadlessSettings(new HeadlessOptions());
 
-        public IClipboardBackend Clipboard { get; } = new NoClipboard();
+        public IClipboard Clipboard { get; } = new NoClipboard();
 
         public System.Text.Rune KeyCharacter(Key key) => default;
 
@@ -422,12 +422,20 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
         }
     }
 
-    private sealed class NoClipboard : IClipboardBackend
+    private sealed class NoClipboard : IClipboard
     {
         public string? GetText() => null;
+
+        public string? GetHtml() => null;
+
+        public ClipboardImage? GetImage() => null;
+
+        public bool HasImage() => false;
 
         public bool HasText() => false;
 
         public bool SetText(string text) => false;
+
+        public bool SetText(string text, string? html) => false;
     }
 }

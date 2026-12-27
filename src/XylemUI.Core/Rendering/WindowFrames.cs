@@ -1072,7 +1072,7 @@ internal sealed partial class WindowFrames
             }
         }
 
-        LayoutStyle style = _tree.Nodes.GetRef(popup.Frame).Layout.Style;
+        LayoutStyle style = _tree.WrittenStyleOf(popup.Frame);
         if (style.Hidden != hidden)
         {
             _tree.SetStyle(popup.Frame, style with { Hidden = hidden });
@@ -1376,14 +1376,14 @@ internal sealed partial class WindowFrames
         {
             // A text leaf's draw function takes the color the leaf's own text is drawn in: its own color over the resolved one
             // (design §5.0, "The color of text").
-            CallDraw(draw, handle, box, node.Text?.Color ?? text);
+            CallDraw(draw, handle, box, node.Text is { } drawnText ? TextColor(drawnText, visual, text) : text);
         }
 
         ref UiNode after = ref _tree.Nodes.GetRef(handle);
         if (!hitsOnly && after.Text is { } leaf)
         {
             Edges inset = leaf.PaddingBorder;
-            DrawText(leaf, box.X + inset.Left, box.Y + inset.Top, leaf.Color ?? text);
+            DrawText(leaf, box.X + inset.Left, box.Y + inset.Top, TextColor(leaf, visual, text));
         }
 
         ref UiNode container = ref _tree.Nodes.GetRef(handle);
@@ -1414,6 +1414,10 @@ internal sealed partial class WindowFrames
         if (container.Layout.Style.IsScrollContainer)
         {
             rest = DrawScrolled(handle, child, list, box, text, hitsOnly, rest);
+        }
+        else if (container.Layout.Style.Algorithm is LayoutAlgorithm.Cells { Host: { FrozenCells: > 0 } cells })
+        {
+            DrawFrozenRow(cells, child, box, text, hitsOnly);
         }
         else
         {
@@ -1454,6 +1458,40 @@ internal sealed partial class WindowFrames
         if ((rest & 1) != 0)
         {
             _noHitDepth--;
+        }
+    }
+
+    // A table's row with frozen columns (design §3.4, "先頭の列の固定"): the other cells first, cut at the frozen cells' end where they
+    // stay, then the frozen cells, its first ones, moved by the scroll across to their place at the position 0 and over the others;
+    // out of DrawNode, which every node calls.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void DrawFrozenRow(CellsHost cells, NodeHandle first, Rect box, Color text, bool hitsOnly)
+    {
+        VirtualColumns columns = cells.Columns;
+        float shift = columns.FrozenShift;
+        int frozen = cells.FrozenCells;
+        float edge = box.X + cells.ContentLeft + columns.PositionValue(frozen) + shift;
+        _building.PushClip(
+            edge,
+            box.Y - UnclippedReach,
+            Math.Max(0, box.X + box.Width + UnclippedReach - edge),
+            box.Height + (2 * UnclippedReach),
+            default
+        );
+        NodeHandle child = first;
+        for (int k = 0; !child.IsNone; k++, child = _tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (k >= frozen)
+            {
+                DrawNode(child, box.X, box.Y, text, hitsOnly);
+            }
+        }
+
+        _building.Pop();
+        child = first;
+        for (int k = 0; k < frozen && !child.IsNone; k++, child = _tree.Nodes.GetRef(child).NextSibling)
+        {
+            DrawNode(child, box.X + shift, box.Y, text, hitsOnly);
         }
     }
 
@@ -1594,6 +1632,12 @@ internal sealed partial class WindowFrames
         return 2;
     }
 
+    // The color a text leaf is drawn in: its own, which may be on its way to a new one (NodeProperties.Foreground), or the one around it.
+    private static Color TextColor(TextLeaf leaf, NodeVisual? visual, Color around) =>
+        leaf.Color is not { } own ? around
+        : visual?.Transitions is { } transitions ? transitions.ShownForeground ?? own
+        : own;
+
     // A node with a look of its state or a scope: its values, with the hovered, the pressed, and the focus styles laid over them where
     // the node is in that state, each over the look of the same state of its group's mark where the mark is in it; the transform,
     // the cut-out, and the opacity pushed around the subtree; then its box. Returns the scopes pushed.
@@ -1638,7 +1682,15 @@ internal sealed partial class WindowFrames
 
         CornerRadii radii = visual.Radii;
         BoxShadow? shadow = visual.Shadow;
-        visual.Transitions?.Apply(FrameTime, ref background, ref borderPaint, ref foreground, ref opacity, ref transform, ref radii, ref shadow);
+        if (visual.Transitions is { } transitions)
+        {
+            // A text leaf with a color of its own is drawn in that color, so that is what moves; the elements in the text keep the
+            // color around it, which the leaf's own color does not change (design §5.0, "The color of text").
+            Color? own = _tree.Nodes.GetRef(handle).Text?.Color;
+            Color? moving = own ?? foreground;
+            transitions.Apply(FrameTime, ref background, ref borderPaint, ref moving, ref opacity, ref transform, ref radii, ref shadow);
+            foreground = own is null ? moving : foreground;
+        }
 
         // A Show's part on its way in or out: its own opacity times how far in it is, scaled about its center toward its scale when
         // out, and moved toward where it is when out, by its own size for an offset in parts of it (design §2.14, "Extending
