@@ -35,12 +35,14 @@ public sealed class ChatSampleTests
     /// - The sample's root in a window of 560 by 720, in the light theme, settled.
     ///
     /// Steps:
-    /// - Type "Hello" in the field and press Enter; read the buttons, the announcements, and the line. Pump past the first letter and
-    ///   three words; read the line and the answer. Press Stop; pump a second; read the buttons and the answer.
+    /// - Type "Hello" in the field and press Enter; read the buttons, the announcements, the line, and the answer's Copy and rating
+    ///   buttons. Pump past the first letter and three words; read the line, the answer, and its Copy and rating buttons. Press
+    ///   Stop; pump a second; read the buttons and the answer.
     ///
     /// Expected:
-    /// - "Stop" and no "Send"; "Writing a response" read once; the line shows. Then no line and an answer of some words. Then "Send"
-    ///   and no "Stop", and the answer is what it was when it stopped.
+    /// - "Stop" and no "Send"; "Writing a response" read once; the line shows, and the answer's "Copy", "Regenerate", "Good
+    ///   response", and "Bad response" are disabled. Then no line, an answer of some words, and "Copy" and the ratings enabled.
+    ///   Then "Send" and no "Stop", and the answer is what it was when it stopped.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -55,9 +57,15 @@ public sealed class ChatSampleTests
         Assert.Empty(app.FindByRole(SemanticsRole.Button, "Send"));
         Assert.Single(app.Announcements, static a => a.Message == ChatApp.WritingAnnouncement);
         Assert.Single(app.FindAll("flair"));
+        Assert.All(["Copy", "Regenerate", "Good response", "Bad response"], n =>
+            Assert.True(app.AccessibilityOf(app.FindByRole(SemanticsRole.Button, n)[^1]).IsDisabled)
+        );
 
         app.Pump(model.FirstLetterDelay + (3 * ChatModel.WordInterval) + Frame);
         Assert.Empty(app.FindAll("flair"));
+        Assert.All(["Copy", "Good response", "Bad response"], n =>
+            Assert.False(app.AccessibilityOf(app.FindByRole(SemanticsRole.Button, n)[^1]).IsDisabled)
+        );
         string written = answer.Text.Get();
         Assert.NotEmpty(written);
 
@@ -69,6 +77,92 @@ public sealed class ChatSampleTests
         Assert.Equal(written, answer.Text.Get());
         Assert.False(answer.Writing.Get());
         _ = app.PumpAndSettle();
+    }
+
+    /// <summary>
+    /// A message of one line with no attachment is a bubble of one line: its content is the text alone, with no gap left for the
+    /// attachments, and the bubble is the line of 20, the padding of 8 at the top and the bottom, and the border of 1.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The sample's root, settled, after "Hi" was sent and answered.
+    ///
+    /// Steps:
+    /// - Read the boxes of the last message's content and of the bubble around it.
+    ///
+    /// Expected:
+    /// - The content is 20 high and the bubble 38.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task MessageOfOneLine_IsABubbleOfOneLine()
+    {
+        ChatModel model = new(Today);
+        await using HeadlessApp app = await StartAsync(model);
+        _ = SendText(app, model, "Hi");
+        _ = app.PumpAndSettle();
+
+        Element content = app.FindAll("message-content")[^1];
+        Rect contentBox = app.Frames.WindowBox(content.Node);
+        Rect bubbleBox = app.Frames.WindowBox(app.Tree.Nodes.GetRef(content.Node).Parent);
+
+        Assert.Equal(20f, contentBox.Height, 0.01f);
+        Assert.Equal(20f + 16 + 2, bubbleBox.Height, 0.01f);
+    }
+
+    /// <summary>
+    /// The picture in a bubble shows the focus ring whole when the keys move the focus to it: the ring is inside the button, and the
+    /// bubble clips only at its padding box.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The sample's root, settled, in the light theme, WARP.
+    ///
+    /// Steps:
+    /// - Read the first whole pixel inside each of the picture button's left, right, top, and bottom edges (inside the ring of 2,
+    ///   whatever the box's fraction), halfway along each; focus the button, press Shift+Tab and Tab to come back to it by the keys; read
+    ///   them again.
+    ///
+    /// Expected:
+    /// - Before, none of them is the ring's color; after, all four are.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Picture_Focused_ShowsTheWholeRing()
+    {
+        ChatModel model = new(Today);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => ChatApp.Root(model),
+            Options(Light) with
+            {
+                Width = 560,
+                Height = 720,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+        Color ring = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors.ColorStrokeFocus2;
+        Element picture = Assert.Single(app.FindAll("picture"));
+        Rect box = app.Frames.WindowBox(picture.Node);
+        int midX = (int)(box.X + (box.Width / 2));
+        int midY = (int)(box.Y + (box.Height / 2));
+        (int X, int Y)[] edges =
+        [
+            ((int)MathF.Ceiling(box.X), midY),
+            ((int)MathF.Floor(box.X + box.Width) - 1, midY),
+            (midX, (int)MathF.Ceiling(box.Y)),
+            (midX, (int)MathF.Floor(box.Y + box.Height) - 1),
+        ];
+        Color[] before = Array.ConvertAll(edges, e => Pixel(app, e.X, e.Y));
+
+        Assert.True(app.Focus(picture));
+        _ = app.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+        Color[] after = Array.ConvertAll(edges, e => Pixel(app, e.X, e.Y));
+
+        Assert.All(before, c => Assert.NotEqual(ring, c));
+        Assert.All(after, c => Assert.Equal(ring, c));
     }
 
     /// <summary>
@@ -359,6 +453,12 @@ public sealed class ChatSampleTests
         await app.MatchesGoldenAsync($"chat-sample-{theme}.png");
         model.Stop();
         _ = app.PumpAndSettle();
+    }
+
+    private static Color Pixel(HeadlessApp app, int x, int y)
+    {
+        Color[] pixels = app.Capture(out int width, out _);
+        return pixels[(y * width) + x];
     }
 
     private static async Task<HeadlessApp> StartAsync(ChatModel model)

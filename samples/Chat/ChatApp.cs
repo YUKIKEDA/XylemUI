@@ -23,6 +23,10 @@ public static class ChatApp
     // The time the line's colors take to cross it once (Copilot's useCopilotMessageStyles.styles.raw.js, lines 101 to 114).
     private const double FlairSeconds = 3;
 
+    // The space between two paragraphs of a message: Fluent's SpacingVerticalS. Copilot's message lays out the app's content as it
+    // comes and sets no space of its own (CopilotMessage/useCopilotMessageStyles.styles.raw.js, lines 78 to 83).
+    private static readonly DocumentViewOptions AnswerLook = new() { Look = new DocumentLook { BlockGap = 8 } };
+
     // The flair colors of @fluentui-copilot/tokens 0.3.15 (lib/themeExtensions/copilotLightThemeExtension.js and
     // copilotDarkThemeExtension.js, lines 7 to 9), the same in the light and the dark theme; the licence is LICENSE-FluentCopilot.txt.
     private static readonly Color Flair1 = Color.FromRgb(0x185ABD);
@@ -178,7 +182,14 @@ public static class ChatApp
     {
         ChatModel model = context.Model;
         Element bubble = Fluent.ChatBubble(
-            Column(Rebuilt(item.Attachments, files => AttachmentList(context, files)), Rebuilt(item.Text, Body)).Gap(8)
+            Column(
+                    Show(Computed.Create(() => item.Attachments.Get().Count > 0), () =>
+                        Rebuilt(item.Attachments, files => AttachmentList(context, files))
+                    ),
+                    Rebuilt(item.Text, Body)
+                )
+                .Gap(8)
+                .TestId("message-content")
         );
         IReadOnlySignal<bool> editable = Computed.Create(() => !model.Busy.Get() && ReferenceEquals(model.LastUserMessage(), item));
         Element edit = Show(editable, () =>
@@ -196,14 +207,19 @@ public static class ChatApp
         FluentTextStyle strong = now.Typography.Body1Strong;
         Element name = Text("Assistant").FontSize(strong.FontSize).LineHeight(strong.LineHeight).FontWeight(strong.Weight);
         _ = Clipboard.Current.TryUse(out IClipboard? clipboard);
+
+        // While the answer has no letter yet, there is nothing to copy or to rate (decided in Issue #2189's comment 8118986459).
+        IReadOnlySignal<bool> empty = Computed.Create(() => item.Text.Get().Length == 0);
         Element actions = Row(
-                Fluent.IconButton(
-                    FluentIcons.Copy20Regular,
-                    "Copy",
-                    () => clipboard?.SetText(item.Text.Get()),
-                    ButtonAppearance.Subtle,
-                    size: ButtonSize.Small
-                ),
+                Fluent
+                    .IconButton(
+                        FluentIcons.Copy20Regular,
+                        "Copy",
+                        () => clipboard?.SetText(item.Text.Get()),
+                        ButtonAppearance.Subtle,
+                        size: ButtonSize.Small
+                    )
+                    .Disabled(empty),
                 Fluent
                     .IconButton(
                         FluentIcons.ArrowClockwise20Regular,
@@ -220,8 +236,8 @@ public static class ChatApp
                         size: ButtonSize.Small
                     )
                     .Disabled(model.Busy),
-                Rating(item.Good, item.Bad, FluentIcons.ThumbLike20Regular, FluentIcons.ThumbLike20Filled, "Good response"),
-                Rating(item.Bad, item.Good, FluentIcons.ThumbDislike20Regular, FluentIcons.ThumbDislike20Filled, "Bad response")
+                Rating(item.Good, item.Bad, FluentIcons.ThumbLike20Regular, FluentIcons.ThumbLike20Filled, "Good response").Disabled(empty),
+                Rating(item.Bad, item.Good, FluentIcons.ThumbDislike20Regular, FluentIcons.ThumbDislike20Filled, "Bad response").Disabled(empty)
             )
             .Gap(4);
         return Column(name, Show(item.Waiting, () => FlairLine(context)), Rebuilt(item.Text, Body), actions)
@@ -232,21 +248,21 @@ public static class ChatApp
 
     // A rating button: pressed, it shows the filled icon and lets go of the other rating; it sends nothing anywhere.
     private static Element Rating(Signal<bool> mine, Signal<bool> other, IconGlyph off, IconGlyph on, string label) =>
-        Fluent
-            .ToggleButton(
-                Show(mine, () => Icon(on, 20), () => Icon(off, 20)),
-                mine,
-                () =>
+        Fluent.ToggleIconButton(
+            off,
+            label,
+            mine,
+            () =>
+            {
+                if (mine.Get())
                 {
-                    if (mine.Get())
-                    {
-                        other.Set(false);
-                    }
-                },
-                ButtonAppearance.Subtle,
-                size: ButtonSize.Small
-            )
-            .Accessible(new AccessibilityInfo { Name = label });
+                    other.Set(false);
+                }
+            },
+            ButtonAppearance.Subtle,
+            size: ButtonSize.Small,
+            checkedIcon: on
+        );
 
     // The text of a message or an answer as a document, a paragraph for each block of lines.
     private static Element Body(string text)
@@ -258,7 +274,7 @@ public static class ChatApp
             blocks[i] = new ParagraphBlock(new InlineText(parts[i]));
         }
 
-        return DocumentView(new Document(blocks));
+        return DocumentView(new Document(blocks), AnswerLook);
     }
 
     // Makes a part again from a value each time the value changes: a list of one item, whose key counts the changes, so that the old
@@ -289,8 +305,23 @@ public static class ChatApp
     }
 
     // A picture of 200 by 125, which a press opens in the dialog; it is read by its file's name.
-    private static Element PictureButton(ChatContext context, Attachment file) =>
-        Button(Picture(file).Width(200).Height(125), () => context.View(file)).CornerRadius(context.Theme.Get().Radii.BorderRadiusMedium);
+    private static Element PictureButton(ChatContext context, Attachment file)
+    {
+        Element button = Button(Picture(file).Width(200).Height(125), () => context.View(file)).TestId("picture");
+
+        // The focus shows Fluent's ring of 2 inside the button, over the picture; in high contrast, its two rings of the thin stroke.
+        _ = Effect.Create(() =>
+        {
+            FluentTheme theme = context.Theme.Get();
+            FluentColors c = theme.Colors;
+            InnerRing ring =
+                theme.Variant == ThemeVariant.HighContrast
+                    ? new InnerRing(c.ColorNeutralForeground1Hover, theme.Sizes.StrokeWidths.StrokeWidthThin, c.ColorBrandBackgroundHover)
+                    : new InnerRing(c.ColorStrokeFocus2, theme.Sizes.StrokeWidths.StrokeWidthThick);
+            _ = button.CornerRadius(theme.Radii.BorderRadiusMedium).FocusVisible(new PaintStyle { InnerRing = ring });
+        });
+        return button;
+    }
 
     private static Element Picture(Attachment file) =>
         Image(ImageSource.FromResource(typeof(ChatApp).Assembly, file.Name), new ImageOptions { Label = file.Name, Fit = ImageFit.Cover });
