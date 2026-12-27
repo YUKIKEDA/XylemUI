@@ -1874,6 +1874,63 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row SC5's standard editor of a schedule reads its name, its fields, and its buttons, and the appointment that it was opened
+    /// from once it closes (design §13.1, "予定表", "入力の画面").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Schedule, as in <see cref="Schedule_WalkedWithTheKeys_ReadsTheAppointmentsAndTheSlot"/>.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to Review; Enter; Tab through the switch, the start, the end, the category, and the three buttons; Escape.
+    ///
+    /// Expected:
+    /// - The dialog Edit appointment, its name once and no other text, and its field Title with the text Review; the switch All day;
+    ///   the groups Start Date and End Date, required, each with its first segment; the category Work; Save, Delete, and Cancel; then Review with its times.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Schedule_EditorOpened_ReadsItsFieldsAndButtons(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 5);
+        int open = keys.Add("enter");
+        _ = keys.Add("wait:600");
+        int allDay = keys.Add("tab");
+        int start = keys.Add("tab");
+        int end = keys.Add("tab");
+        int category = keys.Add("tab");
+        int save = keys.Add("tab");
+        int delete = keys.Add("tab");
+        int cancel = keys.Add("tab");
+        int closed = keys.Add("escape");
+        _ = keys.Add("wait:600");
+
+        SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
+
+        // The dialog has no message, so NVDA reads its texts in the message's place. The title is the only one, and NVDA does not
+        // repeat the name; with the fields' "/" and ":" among the texts, it said the title twice and each of them (PR #2165).
+        log.AssertSaid(open, "予定の編集 ダイアログ", "Edit appointment dialog");
+        AssertSaidWith(log, open, log.InLocale("題名 エディット", "Title edit"), "Review");
+        AssertSaidWith(log, allDay, log.InLocale("終日", "All day"), string.Empty);
+        log.AssertSaid(start, "開始日 グループ 必須", "Start Date grouping required");
+        log.AssertSaid(start, "年 スピンボタン 2000", "Month spin button 1");
+        log.AssertSaid(end, "終了日 グループ 必須", "End Date grouping required");
+        AssertSaidWith(log, category, log.InLocale("分類 コンボボックス", "Category combo box"), "Work");
+        log.AssertSaid(save, "保存 ボタン", "Save button");
+        log.AssertSaid(delete, "削除 ボタン", "Delete button");
+        log.AssertSaid(cancel, "キャンセル ボタン", "Cancel button");
+        log.AssertSaid(
+            closed,
+            "Review、9時00分～10時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
+            "Review, 9:00\u2009–\u200910:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
+        );
+    }
+
+    /// <summary>
     /// Row B12's calendar (Issue #1459) is read cell by cell: a row of the grid is not an object of its own, so NVDA speaks no
     /// unnamed data item between the grid and its days, and the year and decade grids read the same way. A new month reads
     /// its name once and the day the focus moves to, and no other day (Issues #1449 and #1933).
@@ -1940,82 +1997,40 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
-    /// Row B12's segmented field of a date and a time is read segment by segment, and in en its pattern's text between the date
-    /// and the time, whose space is a no-break space (U+00A0) so that it keeps its width (Issue #1538), is spelled with the review
-    /// cursor as the same text with an ordinary space (U+0020) is.
+    /// Row B12's segmented field of a date and a time is read segment by segment, and the pattern's text between the segments ("/",
+    /// ":") is not an object that a walk stops at (design §13.1, "区切られた欄", "a11y").
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/Calendar: its last part, a segmented field of 2000-01-05 13:05 in 24 hours, after a text of its locale's pattern
-    ///   between the date and the time with U+0020 (", " in en, " " in ja). Tab has stopped nowhere yet.
+    /// - samples/Calendar: its last part, a segmented field of 2000-01-05 13:05 in 24 hours. Tab has stopped nowhere yet.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Press Shift+Tab, which enters the field at its last segment, the minutes.
-    /// - In en: move the navigator three objects back (NVDA+Shift+Left), to the field's text between the date and the time, and
-    ///   read its two characters with the review cursor (NVDA+Period, then NVDA+Right); then move it six objects further back,
-    ///   over the year, the month, the day, and the two "/" to the text with U+0020, and read its characters the same way. The
-    ///   simple review mode passes over the field's group, which has no name, so the objects before the field's are the window's.
-    /// - Press Left twice.
+    /// - Press Shift+Tab, which enters the field at its last segment, the minutes; move the navigator one object back
+    ///   (NVDA+Shift+Left); press Left twice.
     ///
     /// Expected:
-    /// - The minutes are a spin button at 05; Left reads the hour at 13, then the year at 2000 in en (M/d/y, HH:mm) and the day at
-    ///   5 in ja (y/M/d H:mm, whose day has no leading zero).
-    /// - In en, the sixth object back from the field's text is the text with U+0020, read as ",".
-    /// - In en, each character of the field's text is spelled as the one of the text with U+0020 at the same place, and the space
-    ///   as "space". NVDA spells a character after its symbol table (characterProcessing), so the log holds the word it speaks,
-    ///   not the character: a U+00A0 the table did not read as a space would be logged as itself, which SpeechLog keeps as nothing
-    ///   (SpeechLogTests.Read_SpelledCharacters_KeepsTheWordsNotTheCharacters), and the comparison would fail. nvda.ini sets
-    ///   <c>reportNotSupportedLanguage</c> off: else NVDA 2026.3.2 says "English (not supported)" before the first character it
-    ///   spells and not before the next, as it reports a language only when it differs from the one it last reported
-    ///   (speech/languageHandling.py, getSpeechSequenceWithLangs), and the silent synthesizer supports no language.
-    /// - In ja the reading of the space is not checked: both texts are only a space, which NVDA's object navigation does not
-    ///   reach. NVDA drops a name that is only white space (NVDAObject._get_basicText), a static text with no other text is
-    ///   layout (_get_presentationType), and the simple review mode passes over layout objects.
+    /// - The minutes are a spin button at 05; the object before them is the hour at 13, not the ":"; Left reads the hour at 13, then
+    ///   the year at 2000 in en (M/d/y, HH:mm) and the day at 5 in ja (y/M/d H:mm, whose day has no leading zero).
     /// </remarks>
+    /// <param name="locale">The locale.</param>
     [Theory]
     [InlineData("ja")]
     [InlineData("en")]
-    public void Calendar_DateTimeField_ReadsTheSegments_AndSpellsItsSpaceAsAnOrdinarySpace(string locale)
+    public void Calendar_DateTimeField_ReadsTheSegmentsAlone(string locale)
     {
-        bool en = locale == "en";
         var keys = new KeySteps();
         int minute = keys.Add("shift+tab");
-        int[] field = [];
-        int[] ordinary = [];
-        int reached = 0;
-        if (en)
-        {
-            _ = keys.Add("nvda+shift+left", 3);
-            field = [keys.Add("nvda+period"), keys.Add("nvda+right")];
-            _ = keys.Add("nvda+shift+left", 5);
-            reached = keys.Add("nvda+shift+left");
-            ordinary = [keys.Add("nvda+period"), keys.Add("nvda+right")];
-        }
-
+        int before = keys.Add("nvda+shift+left");
         int hour = keys.Add("left");
         int date = keys.Add("left");
 
         SpeechLog log = NvdaRun.Run("Calendar", locale, keys.Text);
 
         log.AssertSaid(minute, "分 スピンボタン 05", "Minute spin button 05");
+        AssertSaidWith(log, before, log.InLocale("時 スピンボタン", "Hour spin button"), "13");
         log.AssertSaid(hour, "時 スピンボタン 13", "Hour spin button 13");
         log.AssertSaid(date, "日 スピンボタン 5", "Year spin button 2000");
-        if (en)
-        {
-            log.AssertSaid(reached, ",");
-            log.AssertSaid(field[^1], "space");
-            log.AssertSaid(ordinary[^1], "space");
-            for (int i = 0; i < field.Length; i++)
-            {
-                if (!log[field[i]].SequenceEqual(log[ordinary[i]]))
-                {
-                    log.Fail(
-                        $"Character {i + 1} of the field's text between the date and the time was spelled otherwise than in the text with U+0020."
-                    );
-                }
-            }
-        }
     }
 
     /// <summary>
@@ -2789,6 +2804,66 @@ public sealed class SampleSpeechTests
         if (said != (0, 1, 0))
         {
             log.Fail($"NVDA spoke Apple after Search's a, Down, and Up {said} times, not (0, 1, 0).");
+        }
+    }
+
+    /// <summary>
+    /// What NVDA's object navigation reads across a quote in a document (design §13.1, "文書の表示", a11y; §4.4.1, the role
+    /// Blockquote): the document, its heading, the paragraph before the quote, the quote by its name and role, once, its text
+    /// inside it, the quote again from its text and from the paragraph after it. The quote is named (the owner's decision on Issue
+    /// #1999), since NVDA's default simple review passes over a group that has no name; a paragraph, which has none, is read as its
+    /// text alone.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Documents: the button "Start", and after it a document of the heading "Notes", the paragraph "Before the quote.", a
+    ///   quote of the paragraph "Quoted words.", and the paragraph "After the quote.".
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab, to Start; with NVDA's object navigation, the next object (the document), its first child (the heading), the next object
+    ///   twice (the paragraph, then the quote), the first child of the quote, its parent, the next object, and the previous object.
+    ///
+    /// Expected:
+    /// - The document is read as a document; the heading as "Notes" of level 1; the paragraph as "Before the quote."; the quote as
+    ///   "引用 グループ" or "Quote grouping", its name said once; its child as "Quoted words."; the parent as the quote again; the
+    ///   next object as "After the quote."; the previous one as the quote again.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Documents_ObjectNavigationAcrossAQuote_ReadsItsNameAndText(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        int document = keys.Add("nvda+shift+right");
+        int heading = keys.Add("nvda+shift+down");
+        int before = keys.Add("nvda+shift+right");
+        int quote = keys.Add("nvda+shift+right");
+        int inside = keys.Add("nvda+shift+down");
+        int parent = keys.Add("nvda+shift+up");
+        int after = keys.Add("nvda+shift+right");
+        int back = keys.Add("nvda+shift+left");
+
+        SpeechLog log = NvdaRun.Run("Documents", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        log.AssertSaid(document, "ドキュメント", "document");
+        log.AssertSaid(heading, "Notes レベル1", "Notes level 1");
+        log.AssertSaid(before, "Before the quote.");
+        log.AssertSaid(quote, "引用 グループ", "Quote grouping");
+        log.AssertSaid(inside, "Quoted words.");
+        log.AssertSaid(parent, "引用 グループ", "Quote grouping");
+        log.AssertSaid(after, "After the quote.");
+        log.AssertSaid(back, "引用 グループ", "Quote grouping");
+
+        // The name as a word, so that "Quoted words." does not count.
+        string name = locale == "ja" ? "引用" : "Quote";
+        int times = log[quote].Sum(said => said.Split(' ').Count(word => word == name));
+        if (times != 1)
+        {
+            log.Fail($"NVDA said the quote's name \"{name}\" {times} times on reaching it, not once.");
         }
     }
 

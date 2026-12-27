@@ -300,6 +300,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     public void BringToFront() => Window.BringToFront();
 
     /// <inheritdoc/>
+    public bool HearsAnnouncements => _accessibility?.HearsAnnouncements == true;
+
+    /// <inheritdoc/>
     public void Announce(string message, AnnouncePriority priority) => _accessibility?.Announce(message, priority);
 
     /// <inheritdoc/>

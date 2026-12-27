@@ -375,6 +375,15 @@ internal sealed partial class UiTree
     /// <inheritdoc cref="UiWindow.AccessibleTextOf"/>
     internal string AccessibleTextOf(NodeHandle node) => MainWindow.AccessibleTextOf(node);
 
+    /// <inheritdoc cref="UiWindow.AccessibleNameOf"/>
+    internal string AccessibleNameOf(NodeHandle node) => MainWindow.AccessibleNameOf(node);
+
+    /// <inheritdoc cref="UiWindow.NoteUnread"/>
+    internal void NoteUnread(IVirtualHost list) => MainWindow.NoteUnread(list);
+
+    /// <inheritdoc cref="UiWindow.ReadNewItems"/>
+    internal void ReadNewItems() => MainWindow.ReadNewItems();
+
     /// <inheritdoc cref="UiWindow.UpdateAccessibility"/>
     internal void UpdateAccessibility() => MainWindow.UpdateAccessibility();
 

@@ -26,6 +26,14 @@
       GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishAot;TargetFramework;_IsPublishing"
     />
   </ItemGroup>
+  <!--
+    XylemUIScheduleEditorSupport=false turns the standard editor of Fluent.Schedule off (design §13.1, "予定表", "入力の画面"), for an
+    app that gives its schedules an OpenEditor of its own: ILC takes ScheduleEditorSupport.IsSupported as false and leaves the
+    editor's dialog out. An app that sets nothing keeps the editor.
+  -->
+  <ItemGroup Condition="'$(XylemUIScheduleEditorSupport)' == 'false'">
+    <RuntimeHostConfigurationOption Include="XylemUI.ScheduleEditor.IsSupported" Value="false" Trim="true" />
+  </ItemGroup>
   <Target Name="XylemUIKeepIcons" AfterTargets="CoreCompile" Condition="'$(DesignTimeBuild)' != 'true'">
     <!-- Set here: the project's intermediate path is not known yet where this file is imported. -->
     <PropertyGroup>

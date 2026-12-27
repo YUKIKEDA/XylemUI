@@ -425,6 +425,16 @@ public sealed class HeadlessWindow
     public IReadOnlyList<HeadlessAnnouncement> Announcements => _window.Announcements;
 
     /// <summary>
+    /// Gets or sets a value indicating whether the window tells its parts that assistive technology listens; one that does not is a
+    /// window nobody reads.
+    /// </summary>
+    internal bool HearsAnnouncements
+    {
+        get => _window.HearsAnnouncements;
+        set => _window.HearsAnnouncements = value;
+    }
+
+    /// <summary>
     /// Moves the window, or changes its size or its state, as the user does: <see cref="WindowHandle.PlacementChanged"/> or
     /// <see cref="OwnedWindowOptions.PlacementChanged"/> is raised once, as at the end of the user's operation. The position does not change where the pointer's input goes: its coordinates are
     /// the window's.
