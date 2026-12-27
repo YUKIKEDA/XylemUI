@@ -2350,7 +2350,8 @@ internal sealed class AccessibilityTree(UiWindow window)
         }
         else
         {
-            client.RevealShown(runs.Builder[run.TextRunIndex].Bounds);
+            TextRuns.Run shown = runs.Builder[run.TextRunIndex];
+            client.RevealShown(shown.Bounds, shown.RightToLeft);
         }
     }
 
