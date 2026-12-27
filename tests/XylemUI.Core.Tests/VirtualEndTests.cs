@@ -694,14 +694,14 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// The two options go with a list of rows that go down only: any other is refused when it is made, with the names of both options.
+    /// The three options go with a list of rows that go down only: any other is refused when it is made, with the names of both.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - None.
     ///
     /// Steps:
-    /// - Make a list with BottomAligned or FollowEnd and with Loop, with Tiles, or along the horizontal axis.
+    /// - Make a list with BottomAligned, FollowEnd, or Growing and with Loop, with Tiles, or along the horizontal axis.
     ///
     /// Expected:
     /// - Each throws an ArgumentException whose message names the option given and the one it does not go with.
@@ -715,6 +715,9 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
     [InlineData("FollowEnd", "Loop")]
     [InlineData("FollowEnd", "Tiles")]
     [InlineData("FollowEnd", "Axis")]
+    [InlineData("Growing", "Loop")]
+    [InlineData("Growing", "Tiles")]
+    [InlineData("Growing", "Axis")]
     public void OtherLists_AreRefused(string end, string other) =>
         ui.Invoke(() =>
         {
@@ -722,6 +725,7 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
             {
                 BottomAligned = end == "BottomAligned",
                 FollowEnd = end == "FollowEnd",
+                Growing = end == "Growing" ? static _ => false : null,
                 Loop = other == "Loop",
                 Tiles = other == "Tiles" ? new TileLayout { Columns = 2, TileExtent = 40 } : null,
                 Axis = other == "Axis" ? ScrollAxis.Horizontal : null,

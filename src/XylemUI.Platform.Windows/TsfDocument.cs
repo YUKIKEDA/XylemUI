@@ -62,6 +62,11 @@ internal sealed unsafe class TsfDocument(
     /// </summary>
     public const uint View = 1;
 
+    /// <summary>
+    /// Gets a value indicating whether the document is in the developer tools' window (<see cref="Win32Window.IsTool"/>).
+    /// </summary>
+    public bool IsTool { get; init; }
+
     // textstor.h (MAKE_HRESULT with FACILITY_ITF), and the flags of locks, status, and insertion.
     private const int InvalidPosition = unchecked((int)0x80040200);
     private const int NoLock = unchecked((int)0x80040201);
