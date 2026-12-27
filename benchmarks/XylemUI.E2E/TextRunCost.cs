@@ -21,6 +21,7 @@ namespace XylemUI.E2E;
 //   are not timed. *_us_p50, *_us_mean, and *_us_max of 101 (or --samples N, an odd number, for a long text, whose every edit lays the
 //   whole of it out) after 10 unmeasured; *_bytes, the managed bytes the stage allocates in all of them; *_nodes, the nodes the last update handed AccessKit (0 with --a11y-tree); *_layout_us_p50, the layout pass before the
 //   stage, for comparison.
+//   With --no-edits, the character, the Enter, and the parts of the layout below are left out: each lays the whole text out.
 // - first_gc_us, first_gcs, first_bytes: the pauses and the number of the collections, and the bytes allocated, in first_us.
 // - text_font_matches: the calls to the font provider that text_fonts makes.
 // - text_fonts, text_shape, text_widths, text_wrap, text_lay: the parts of the layout of the field's whole text, which each edit does
@@ -33,7 +34,7 @@ internal static class TextRunCost
     // UIA's object id of the provider of a window's root (UiaRootObjectId, UIAutomationCoreApi.h).
     private const int UiaRootObjectId = -25;
 
-    public static int Run(int lines, int samples, bool treeOnly)
+    public static int Run(int lines, int samples, bool treeOnly, bool edits)
     {
         UiThread.Initialize();
         _ = Stopwatch.GetTimestamp();
@@ -163,12 +164,18 @@ internal static class TextRunCost
             report.Number(name + "_layout_us_p50", layout[samples / 2]);
         }
 
-        Measure("caret", i => Press(i % 10 < 5 ? Key.Right : Key.Left), null);
-        Measure("character", i => _ = input.Handle(new TextInput("x", Next())), () => Press(Key.Back));
-        Measure("enter", i => Press(Key.Enter), () => Press(Key.Back));
         ScrollState scroll = tree.ScrollStateOf(field)!;
         float line = scroll.MaxOffsetValue.Y / Math.Max(1, lines - 10);
         Measure("scroll", i => scroll.ScrollTo(new System.Numerics.Vector2(0, (5 + (i % 80)) * line)), null);
+        Measure("caret", i => Press(i % 10 < 5 ? Key.Right : Key.Left), null);
+        if (!edits)
+        {
+            Scope.Dispose(scope);
+            return 0;
+        }
+
+        Measure("character", i => _ = input.Handle(new TextInput("x", Next())), () => Press(Key.Back));
+        Measure("enter", i => Press(Key.Enter), () => Press(Key.Back));
         MeasureLayout(report, tree, fonts, field, samples);
         Scope.Dispose(scope);
         return 0;

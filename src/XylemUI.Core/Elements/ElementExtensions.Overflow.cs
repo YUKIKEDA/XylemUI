@@ -43,7 +43,7 @@ public static partial class ElementExtensions
         }
 
         UiTree tree = row.TreeOrThrow();
-        UiTree.CheckOverflowRowStyle(in tree.Nodes.GetRef(row.Node).Layout.Style, nameof(row));
+        UiTree.CheckOverflowRowStyle(in tree.WrittenStyleOf(row.Node), nameof(row));
         tree.SetOverflowRow(row.Node, state, from);
         return row;
     }
