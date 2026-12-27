@@ -1,4 +1,5 @@
 using System.Globalization;
+using XylemUI.Text.LineBreak;
 
 namespace XylemUI.Primitives;
 
@@ -163,6 +164,47 @@ internal sealed class CodeLine
         }
 
         return Math.Min(shown - added, _drawn);
+    }
+
+    /// <summary>
+    /// Writes where characters of the line are drawn (<see cref="ITextRunLines.PlaceCharacters"/>): a tab is as wide as its columns, and
+    /// one past what is drawn is at the end, the first of them as wide as "…".
+    /// </summary>
+    /// <param name="offsets">The characters' places from the line's start, in order.</param>
+    /// <param name="end">Where the last character ends.</param>
+    /// <param name="positions">Where each character's left goes.</param>
+    /// <param name="widths">Where each character's width goes.</param>
+    public void PlaceCharacters(ReadOnlySpan<int> offsets, int end, Span<float> positions, Span<float> widths)
+    {
+        ReadOnlySpan<LaidGlyph> glyphs = TextCaret.CommittedLayout(Text.Leaf) is { } layout ? layout.Glyphs : default;
+        int glyph = 0;
+        int tab = 0;
+        int added = 0;
+        float x = 0;
+        for (int i = 0; i <= offsets.Length; i++)
+        {
+            int offset = i < offsets.Length ? offsets[i] : end;
+            while (tab < _tabs.Count && _tabs[tab].At < offset)
+            {
+                added += _tabs[tab++].Width - 1;
+            }
+
+            int shown = offset > _drawn ? Text.Leaf.Length : offset + added;
+            while (glyph < glyphs.Length && glyphs[glyph].Cluster < shown)
+            {
+                x += glyphs[glyph++].Advance;
+            }
+
+            if (i > 0)
+            {
+                widths[i - 1] = x - positions[i - 1];
+            }
+
+            if (i < offsets.Length)
+            {
+                positions[i] = x;
+            }
+        }
     }
 
     /// <summary>
