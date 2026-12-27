@@ -52,6 +52,69 @@ public sealed class ImageElementTests(UiThreadFixture ui)
         );
 
     /// <summary>
+    /// A box given no size that its container stretches takes the stretched side as a given side, and its other side follows the
+    /// box's ratio (design §5.0.4, "Size"; IM1's Grill, Q12): in a column of a fixed width, in a column whose width the row it is in
+    /// gives it, in a block, and in a row of a fixed height. CSS does the same: a stretched size is definite when the container's
+    /// cross size is (CSS Flexbox §9.8) and the item's ratio takes its main size from it (§9.2.3 B), and a block's auto width fills
+    /// it and the ratio gives the height (Taffy's fixture block_aspect_ratio_stretch_width). A row of no height does not give a
+    /// definite stretch, so the image keeps its size there; a maximum bounds the stretched side before the ratio; an image its
+    /// container does not stretch keeps its size; and a ratio written on the node in place of the image's gives the other side.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two windows as above; images of 40 x 20 with no size of their own.
+    ///
+    /// Steps:
+    /// - Mount, each in the first root: a column 30 wide of the image; a row 30 wide of a column with no least width of the image;
+    ///   a block 30 wide of the image; a row 10 high of the image. Each in the second: a row of no height of the image; a column 30
+    ///   wide of the image with a maximum width of 20; a row 10 high aligning its items at the start, of the image; a column 30
+    ///   wide of the image. Read the images' boxes. Write a ratio of 1 on the last image's node; run the frame; read its box.
+    ///
+    /// Expected:
+    /// - 30 x 15, 30 x 15, 30 x 15, 20 x 10, 40 x 20, 20 x 10, 40 x 20, and 30 x 15. After the ratio of 1, 30 x 30.
+    /// </remarks>
+    [Fact]
+    public void Size_OfAStretchedBox_FollowsTheImagesRatio() =>
+        ui.Invoke(() =>
+            WithDecode(() =>
+            {
+                using var scene = new ImageScene();
+                Element[] made = new Element[4];
+                scene.MountEach(() =>
+                    [
+                        Column(made[0] = Image(Sized(40, 20))).Width(30),
+                        Row(Column(made[1] = Image(Sized(40, 20))).MinWidth(0)).Width(30),
+                        Box(made[2] = Image(Sized(40, 20))).Width(30),
+                        Row(made[3] = Image(Sized(40, 20))).Height(10),
+                    ]
+                );
+
+                // A second window, so that the root's row of eight is not wider than the window and shrinks none of them.
+                using var other = new ImageScene();
+                Element[] more = new Element[4];
+                other.MountEach(() =>
+                    [
+                        Row(more[0] = Image(Sized(40, 20))),
+                        Column((more[1] = Image(Sized(40, 20))).MaxWidth(20)).Width(30),
+                        Row(more[2] = Image(Sized(40, 20))).Height(10).AlignItems(AlignItems.Start),
+                        Column(more[3] = Image(Sized(40, 20))).Width(30),
+                    ]
+                );
+
+                Assert.Equal(
+                    [(30f, 15f), (30f, 15f), (30f, 15f), (20f, 10f), (40f, 20f), (20f, 10f), (40f, 20f), (30f, 15f)],
+                    made.Select(e => (scene.Tree.GetRect(e.Node).Width, scene.Tree.GetRect(e.Node).Height))
+                        .Concat(more.Select(e => (other.Tree.GetRect(e.Node).Width, other.Tree.GetRect(e.Node).Height)))
+                );
+
+                NodeHandle node = more[3].Node;
+                other.Tree.SetStyle(node, other.Tree.WrittenStyleOf(node) with { AspectRatio = 1 });
+                other.Frames.RunFrame();
+                Assert.Equal((30f, 30f), (other.Tree.GetRect(node).Width, other.Tree.GetRect(node).Height));
+            })
+        );
+
+    /// <summary>
     /// The frame draws the image as its fit asks, inside the box less its padding: Contain centers the whole image, Cover draws the
     /// box with the part that covers it.
     /// </summary>

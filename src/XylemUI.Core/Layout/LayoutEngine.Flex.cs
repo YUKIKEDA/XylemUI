@@ -436,6 +436,9 @@ internal static partial class LayoutEngine
         return new AvailableSize(InnerSpace(known.Width, outer.Width, inset.Width), InnerSpace(known.Height, outer.Height, inset.Height));
     }
 
+    // Whether a stretched item's cross size is definite: the container's cross size is, and it does not wrap (CSS Flexbox §9.8).
+    private static bool StretchIsDefinite(in FlexConstants constants) => constants.HasDefiniteCrossSize && !constants.Wrap;
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static AvailableSpace InnerSpace(float known, AvailableSpace outer, float inset) =>
         float.IsNaN(known) ? outer.Minus(inset).AtLeast(0) : AvailableSpace.Definite(Math.Max(0, known - inset));
@@ -479,11 +482,17 @@ internal static partial class LayoutEngine
                 _ => float.IsNaN(maxCross) ? AvailableSpace.MaxContent : AvailableSpace.Definite(maxCross),
             };
 
-            // A stretched item with an automatic cross size is measured at the cross space (CSS Flexbox §9.8: definite when the
-            // container's cross size is).
+            // A stretched item with an automatic cross size takes the cross space as its known cross size when that size is definite:
+            // when the container's cross size is and the container does not wrap (CSS Flexbox §9.8). Otherwise the space only
+            // bounds it, so that content that takes one side from the other (an image's ratio) does not grow to the space (#2270).
             OptionalSize childKnown = item.Size.WithMain(row, float.NaN);
             childKnown = childKnown.WithCross(row, Maybe.Clamp(childKnown.Cross(row), minCross, maxCross));
-            if (item.AlignSelf.Keyword == AlignItemsKeyword.Stretch && !item.HasAutoCrossMargin(row) && float.IsNaN(childKnown.Cross(row)))
+            if (
+                item.AlignSelf.Keyword == AlignItemsKeyword.Stretch
+                && !item.HasAutoCrossMargin(row)
+                && float.IsNaN(childKnown.Cross(row))
+                && StretchIsDefinite(in constants)
+            )
             {
                 childKnown = childKnown.WithCross(row, childCross.ToOption());
             }
@@ -940,7 +949,7 @@ internal static partial class LayoutEngine
             ).Clamp(item.Min.Cross(row), item.Max.Cross(row));
             OptionalSize childKnown = item.Size.WithMain(row, float.NaN);
             childKnown = childKnown.WithCross(row, Maybe.Clamp(childKnown.Cross(row), item.Min.Cross(row), item.Max.Cross(row)));
-            if (item.AlignSelf.Keyword == AlignItemsKeyword.Stretch && float.IsNaN(childKnown.Cross(row)))
+            if (item.AlignSelf.Keyword == AlignItemsKeyword.Stretch && float.IsNaN(childKnown.Cross(row)) && StretchIsDefinite(in constants))
             {
                 childKnown = childKnown.WithCross(row, childCross.ToOption());
             }
