@@ -17,6 +17,7 @@ namespace XylemUI.E2E;
 // - enter_: Enter there; then an untimed Control+Z.
 // - scroll3_: a scroll by 3 lines, so that 3 lines come in; scroll_page_: by 40 lines, so that all are new.
 // - paint_: the same lines drawn again.
+// - widen_: a character typed in the widest line, which makes the box of the text wider with each.
 // *_us is the whole of a sample; *_input_us_p50 the delivery of its input; *_bytes the bytes it allocates on this thread, the median.
 // With --a11y the tree for assistive technology is active, and each frame makes the update AccessKit takes, freed at once: no
 // adapter and no client. *_nodes is the number of nodes of the last sample's update.
@@ -57,6 +58,15 @@ internal static class CodeFieldCost
             Measure(report, "scroll3", i => scene.ScrollTo(i * 3), null);
             Measure(report, "scroll_page", i => scene.ScrollTo(i * 40), null);
             Measure(report, "paint", _ => scene.Repaint(), null);
+
+            // The line is the widest of the text before the samples: the others have 60 characters at most.
+            for (int i = 0; i < 80; i++)
+            {
+                scene.Type("a");
+                scene.Settle();
+            }
+
+            Measure(report, "widen", _ => scene.Type("a"), null);
 
             void Measure(Report into, string name, Action<int> input, Action? after)
             {
