@@ -67,6 +67,40 @@ public sealed class MarkdownHtmlTests
     }
 
     /// <summary>
+    /// An img tag's width and height give the image its size in pixels; a value that is not a size gives none.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None.
+    ///
+    /// Steps:
+    /// - Read img tags with the width and height "120" and " 80.5px ", "50%" and "0", "-3" and "1e3", "Infinity" and "x".
+    ///
+    /// Expected:
+    /// - Sizes 120 by 80.5; then no size for any of the others, the source and the text still read.
+    /// </remarks>
+    [UiFact]
+    public void ImageSize_ReadsFromWidthAndHeight()
+    {
+        InlineText text = Paragraph(
+            "<img src=\"a.png\" alt=\"A\" width=\"120\" height=\" 80.5px \">"
+                + "<img src=\"b.png\" width=\"50%\" height=\"0\">"
+                + "<img src=\"c.png\" width=\"-3\" height=\"1e3\">"
+                + "<img src=\"d.png\" width=\"Infinity\" height=\"x\">"
+        );
+
+        Assert.Equal(
+            [
+                new InlineImage("a.png", "A", 120, 80.5f),
+                new InlineImage("b.png", string.Empty),
+                new InlineImage("c.png", string.Empty),
+                new InlineImage("d.png", string.Empty),
+            ],
+            text.Runs.Select(run => run.Image)
+        );
+    }
+
+    /// <summary>
     /// A tag that the document cannot show stays as text, a script among them, and a comment shows nothing.
     /// </summary>
     /// <remarks>

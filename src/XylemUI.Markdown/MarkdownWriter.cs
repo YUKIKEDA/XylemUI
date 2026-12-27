@@ -354,24 +354,30 @@ internal sealed class MarkdownWriter
 
             ReadOnlySpan<char> segment = text.AsSpan(at, segmentEnd - at);
             bool code = needed.Count > 0 && needed[^1].Mark == Mark.Code;
+            if (same < needed.Count)
+            {
+                int lead = segment.Length - segment.TrimStart(' ').Length;
+                _ = output.Append(' ', lead);
+                segment = segment[lead..];
+                for (int i = same; i < needed.Count; i++)
+                {
+                    if (needed[i].Mark == Mark.Link)
+                    {
+                        EscapeBang(output);
+                    }
+
+                    _ = output.Append(Opener(needed[i], code ? segment : default));
+                    open.Add(needed[i]);
+                }
+            }
+
+            // An image takes the marks of its run, a link and strong among them, as any other text does.
             if (run is { Image: { } image })
             {
                 _ = output.Append(Image(image));
             }
             else
             {
-                if (same < needed.Count)
-                {
-                    int lead = segment.Length - segment.TrimStart(' ').Length;
-                    _ = output.Append(' ', lead);
-                    segment = segment[lead..];
-                    for (int i = same; i < needed.Count; i++)
-                    {
-                        _ = output.Append(Opener(needed[i], code ? segment : default));
-                        open.Add(needed[i]);
-                    }
-                }
-
                 int trail = needed.Count > 0 ? segment.Length - segment.TrimEnd(' ').Length : 0;
                 pendingSpace = new string(' ', trail);
                 Write(output, segment[..^trail], code, cell, atLineStart);
@@ -391,6 +397,26 @@ internal sealed class MarkdownWriter
         }
 
         return output.Append(pendingSpace).ToString().TrimEnd(' ');
+    }
+
+    // A '!' written just before a link's '[' would make the link an image: it is escaped there.
+    private static void EscapeBang(StringBuilder output)
+    {
+        if (output.Length == 0 || output[^1] != '!')
+        {
+            return;
+        }
+
+        int backslashes = 0;
+        while (backslashes < output.Length - 1 && output[output.Length - 2 - backslashes] == '\\')
+        {
+            backslashes++;
+        }
+
+        if (backslashes % 2 == 0)
+        {
+            _ = output.Insert(output.Length - 1, '\\');
+        }
     }
 
     private static void Needed(InlineRun? run, List<(Mark Mark, string? Link)> needed)
@@ -474,12 +500,37 @@ internal sealed class MarkdownWriter
             ? "<" + address.Replace("<", "%3C", StringComparison.Ordinal).Replace(">", "%3E", StringComparison.Ordinal) + ">"
             : address;
 
+    // An image with a size is written as an img tag, since Markdown's image has no size (derived: the size is kept on a copy).
     private static string Image(InlineImage image)
     {
+        if (image.Width is not null || image.Height is not null)
+        {
+            var tag = new StringBuilder("<img src=\"");
+            _ = tag.Append(AttributeValue(image.Source)).Append("\" alt=\"").Append(AttributeValue(image.Alternative)).Append('"');
+            if (image.Width is { } width)
+            {
+                _ = tag.Append(" width=\"").Append(width.ToString(CultureInfo.InvariantCulture)).Append('"');
+            }
+
+            if (image.Height is { } height)
+            {
+                _ = tag.Append(" height=\"").Append(height.ToString(CultureInfo.InvariantCulture)).Append('"');
+            }
+
+            return tag.Append('>').ToString();
+        }
+
         var alt = new StringBuilder();
         Write(alt, image.Alternative, code: false, cell: false, atLineStart: false);
         return "![" + alt + "](" + Address(image.Source) + ")";
     }
+
+    private static string AttributeValue(string value) =>
+        value
+            .Replace("&", "&amp;", StringComparison.Ordinal)
+            .Replace("\"", "&quot;", StringComparison.Ordinal)
+            .Replace("<", "&lt;", StringComparison.Ordinal)
+            .Replace("\n", "&#10;", StringComparison.Ordinal);
 
     // Writes text, escaping what Markdown would read as marks or as the start of a block.
     private static void Write(StringBuilder output, ReadOnlySpan<char> text, bool code, bool cell, bool atLineStart)
@@ -495,6 +546,12 @@ internal sealed class MarkdownWriter
                     : "\\\n"
                 );
                 continue;
+            }
+
+            // A table's cell ends at a pipe even inside code (GFM, "Tables"): there it is escaped too.
+            if (code && cell && c == '|')
+            {
+                _ = output.Append('\\');
             }
 
             if (!code)

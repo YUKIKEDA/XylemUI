@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace XylemUI.Markdown;
 
 /// <summary>
@@ -145,6 +147,31 @@ internal readonly struct HtmlTag
         }
 
         return default;
+    }
+
+    /// <summary>
+    /// Reads an attribute that gives a size in pixels, as the width and height of an image (design §13.1, "HTML"): a number, finite
+    /// and above 0, optionally followed by "px". Any other value, a percentage among them, gives no size.
+    /// </summary>
+    /// <param name="name">The name, in lower case.</param>
+    /// <returns>The size in logical pixels; <see langword="null"/> when the tag has no such attribute or its value is not a size.</returns>
+    public float? Size(string name)
+    {
+        if (Attribute(name) is not { } value)
+        {
+            return null;
+        }
+
+        ReadOnlySpan<char> number = value.AsSpan().Trim();
+        if (number.EndsWith("px", StringComparison.OrdinalIgnoreCase))
+        {
+            number = number[..^2].TrimEnd();
+        }
+
+        return
+            float.TryParse(number, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out float size) && float.IsFinite(size) && size > 0
+            ? size
+            : null;
     }
 
     /// <summary>
