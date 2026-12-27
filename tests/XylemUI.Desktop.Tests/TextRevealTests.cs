@@ -68,11 +68,62 @@ public sealed class TextRevealTests
         Assert.Equal(moved, Offset());
         Assert.Equal(selection, app.Tree.TextInputClientOf(field.Node)!.Selection);
 
-        unsafe void Reveal(AccessibilityNode run)
+        void Reveal(AccessibilityNode run) => Ask(app, provider, run);
+    }
+
+    /// <summary>
+    /// A request to scroll to a part of a password leaves the field where it is: its bullets have no places for assistive technology, and
+    /// a move would tell some.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A password field 100 wide holding 600 characters, scrolled to its end, and then to 40.
+    ///
+    /// Steps:
+    /// - At each of the two places, give the provider AccessKit's request ScrollIntoView for the first run and for the last; run the
+    ///   frames after each.
+    ///
+    /// Expected:
+    /// - The field has scrolled before the requests, and each request leaves its offset and its selection where they were.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ScrollIntoView_OfAPassword_LeavesTheField()
+    {
+        Element field = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
         {
-            var request = new AccessKit.ActionRequest { Action = AccessKit.ActionScrollIntoView, TargetNode = run.Id.Value };
-            provider.Perform(&request);
+            field = TextField(Signal.Create(new string('a', 600)), new TextFieldOptions { Password = true }).Width(100);
+            return Column(field);
+        });
+        _ = app.PumpAndSettle();
+        using var provider = new Win32Accessibility(app.Tree, AccessKit.TreeUpdateFree);
+        provider.StartIfAsked();
+        _ = app.PumpAndSettle();
+        TextSelection selection = app.Tree.TextInputClientOf(field.Node)!.Selection;
+
+        foreach (float place in (float[])[1_000_000, 40])
+        {
+            app.Tree.ScrollStateOf(field.Node)!.ScrollTo(new Vector2(place, 0));
             _ = app.PumpAndSettle();
+            float offset = app.Tree.ScrollOffsetOf(field.Node).X;
+            Assert.True(offset > 0);
+            AccessibilityTextRuns runs = app.Tree.Accessibility.Find(field.Node)!.TextRuns!;
+            foreach (AccessibilityNode run in (AccessibilityNode[])[runs.Nodes[0], runs.Nodes[^1]])
+            {
+                Ask(app, provider, run);
+                Assert.Equal(offset, app.Tree.ScrollOffsetOf(field.Node).X);
+            }
         }
+
+        Assert.Equal(selection, app.Tree.TextInputClientOf(field.Node)!.Selection);
+    }
+
+    // Gives the provider AccessKit's request to scroll to a run, and runs the frames after it.
+    private static unsafe void Ask(HeadlessApp app, Win32Accessibility provider, AccessibilityNode run)
+    {
+        var request = new AccessKit.ActionRequest { Action = AccessKit.ActionScrollIntoView, TargetNode = run.Id.Value };
+        provider.Perform(&request);
+        _ = app.PumpAndSettle();
     }
 }
