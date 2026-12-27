@@ -6526,7 +6526,7 @@ public enum RichTextBlockKind                                        // メン�
 }
 
 public sealed record InlineMention(string Id);                       // InlineRun が持つ。宛先の札
-public readonly record struct DocumentSelection(DocumentPosition Anchor, DocumentPosition Focus);   // Anchor は動かない端、Focus は動く端。等しければキャレット
+public readonly record struct DocumentSelection(DocumentPosition Anchor, DocumentPosition Focus);   // Anchor は動かない端、Focus は動く端。等しければキャレット。名前と形は提案（オーナーの確認待ち）
 
 // Document（行 DV4）に足す。形は決定（下の「文書を変える口」）
 public sealed partial class Document
@@ -6535,7 +6535,7 @@ public sealed partial class Document
     public event Action<DocumentChange>? Changed;                  // 変えた後に呼ぶ。受け手の中では Replace できない
 }
 
-// メンバーの名前は提案（オーナーの確認待ち）。TextBufferChange（行 DV3）にそろえた
+// メンバーの名前は決定（https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118464418）。TextBufferChange（行 DV3）にそろえ、ブロックの数なので Length を Count にした
 public readonly record struct DocumentChange(int Index, int OldCount, int NewCount) { public int OldEnd { get; } public int NewEnd { get; } }
 
 // XylemUI.Core の IClipboard（§6.0。行 PL4 の前の名前は IClipboardBackend）に足す
@@ -6641,7 +6641,9 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 - **知らせ:** 1 回の `Replace` は、`Version` を 1 回進め、その後に `Changed` を 1 回呼ぶ。`Blocks` は、呼ぶ前に新しい並びになっている。`Changed` の受け手の中で `Replace` を呼ぶと、`InvalidOperationException` を投げる（`TextBuffer` と同じ）
 - **欄の編集も同じ道を通る（導いた）:** 欄の打ち込み、元に戻す、やり直す、作り手の読み直しも、1 回の編集ごとに 1 回の置き換えとして `Changed` を呼ぶ。下の「変更の単位」が置き換えの範囲である。アプリは、変わった所を 1 つの道で知る
 - **引数の誤り（導いた）:** `index` と `count` が並びの外を指す時は `ArgumentOutOfRangeException`、置き換えた後の文書の中で同じ `Id` のブロックが 2 つになる時は `ArgumentException` を投げる。`Id` は `VirtualFor` の鍵と位置の名指しに使うので、重ねられない
-- **`Id`（提案（オーナーの確認待ち））:** 置き換えたブロックは、渡したブロックが作られた時の `Id` を持ち、前のブロックの `Id` を受け継がない。今のブロックをそのまま渡せば、その `Id` が残る。作り手の `internal` の置き換え（前の `Id` を受け継ぐ）とは別である
+- **`Id`（決定（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118464418)））:** 置き換えたブロックは、渡したブロックが作られた時の `Id` を持ち、前のブロックの `Id` を受け継がない。今のブロックをそのまま渡せば、その `Id` が残る。作り手の `internal` の置き換え（前の `Id` を受け継ぐ）とは別である
+  - 気がかり: アプリは `Id` を指定してブロックを作れない。そのため、アプリが打っている段落の文字だけを直すと `Id` が変わり、キャレットは「文書を渡す形」の決まりで、すぐ前のブロックの終わりへ移る。この答えを伺った問いの文には、この不便を書いていなかった
+  - `Id` を保って中身を替える口（提案（オーナーの確認待ち））: `Document.Replace(BlockId id, Block block)` を足す。文書の中のどの深さのブロックでも、`id` のブロックを `block` に替え、`block` が `id` を受け継ぐ。作り手の `internal` の置き換えと同じ規則である。`Changed` は、そのブロックを含むいちばん外のブロックの 1 つの置き換えとして呼ぶ。上流の調べと別案は、この PR の後の問いで伺う
 - **ほかの型との関係:** `Blocks` と `Version` は行 DV4 のままである。`DocumentPosition` は値で、置き換えに付いて動かない。欄は、下の「文書を渡す形」のとおり、自分の選択を置き直す。区切りの線（`RuleBlock`）の位置は、下の「区切りの線の位置」のとおりである
 - 上流: super_editor は、編集の命令の列を受ける `Editor.execute(List<EditRequest>)`（`core/editor.dart` 253 行目）と、変わった物の列を渡す `EditListener.onEdit`（1032〜1033 行目）を公開する。Lexical は `editor.update`（`packages/lexical/src/LexicalEditor.ts` 2079 行目）と `registerUpdateListener`（1428 行目）を公開する。WinUI の RichEditBox は、`ITextDocument` の `GetRange` と `SetText` で書き換えさせる（Microsoft Learn の ITextDocument の頁）
 
