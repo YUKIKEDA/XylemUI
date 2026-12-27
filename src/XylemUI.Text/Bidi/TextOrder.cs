@@ -33,11 +33,32 @@ internal sealed class TextOrder
     /// <param name="styles">What each run is shaped with; cut as the runs are.</param>
     public void Cut(ReadOnlySpan<char> text, bool rightToLeft, bool fromContent, bool joined, List<FontRun> runs, List<RunStyle> styles)
     {
-        if ((!rightToLeft && !BidiParagraph.CanTurn(text)) || text.IsEmpty)
+        if (!text.IsEmpty && (rightToLeft || BidiParagraph.CanTurn(text)))
         {
-            return;
+            CutTurned(text, rightToLeft, fromContent, joined, runs, styles);
         }
+    }
 
+    /// <summary>
+    /// Puts the glyphs of each line in the order they are drawn, from left to right (rules L1 and L2). A line is given once, with its
+    /// glyphs in the order of the text, after its gaps were widened.
+    /// </summary>
+    /// <param name="result">The text shaped, with runs <see cref="Cut"/> gave.</param>
+    /// <param name="trim">What the lines hid; nothing for a text that is not trimmed.</param>
+    /// <param name="lines">Its lines laid out.</param>
+    public void Order(ShapingResult result, in TrimmedText trim, LineLayoutResult lines)
+    {
+        // Apart from the work: every layout of a text comes here, and the work's method clears its large frame before its first line.
+        if (result.IsBidi)
+        {
+            OrderLines(result, trim, lines);
+        }
+    }
+
+    private static ReadOnlySpan<char> FirstParagraph(ReadOnlySpan<char> text) => text.IndexOfAny(Separators) is int end and >= 0 ? text[..end] : text;
+
+    private void CutTurned(ReadOnlySpan<char> text, bool rightToLeft, bool fromContent, bool joined, List<FontRun> runs, List<RunStyle> styles)
+    {
         if (_levels.Length < text.Length)
         {
             _levels = new byte[Math.Max(text.Length, _levels.Length * 2)];
@@ -72,20 +93,8 @@ internal sealed class TextOrder
         CutRuns(_levels.AsSpan(0, text.Length), runs, styles);
     }
 
-    /// <summary>
-    /// Puts the glyphs of each line in the order they are drawn, from left to right (rules L1 and L2). A line is given once, with its
-    /// glyphs in the order of the text, after its gaps were widened.
-    /// </summary>
-    /// <param name="result">The text shaped, with runs <see cref="Cut"/> gave.</param>
-    /// <param name="trim">What the lines hid; nothing for a text that is not trimmed.</param>
-    /// <param name="lines">Its lines laid out.</param>
-    public void Order(ShapingResult result, in TrimmedText trim, LineLayoutResult lines)
+    private void OrderLines(ShapingResult result, in TrimmedText trim, LineLayoutResult lines)
     {
-        if (!result.IsBidi)
-        {
-            return;
-        }
-
         for (int i = 0; i < lines.Lines.Length; i++)
         {
             LineSpan span = lines.Lines[i].Span;
@@ -121,8 +130,6 @@ internal sealed class TextOrder
             }
         }
     }
-
-    private static ReadOnlySpan<char> FirstParagraph(ReadOnlySpan<char> text) => text.IndexOfAny(Separators) is int end and >= 0 ? text[..end] : text;
 
     // The glyphs of a line, in the order of the text, by the level they are drawn at.
     private int Group(in LineLevels levels, ReadOnlySpan<LaidGlyph> glyphs, out byte highest, out byte lowestOdd)
