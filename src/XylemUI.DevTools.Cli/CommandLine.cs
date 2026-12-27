@@ -179,13 +179,17 @@ internal sealed partial class CommandLine
         }
     }
 
-    // A click takes a node's number where it takes a text: no other argument has the form 42.7.
+    // The arguments come in the order of the fields. A click takes a node's number where it takes a text: no other argument has the form
+    // 42.7.
     private void ReadArgument(string argument)
     {
         string? field =
             Name == "click" && NodeNumber.IsMatch(argument)
                 ? "node"
-                : Command?.Fields.FirstOrDefault(field => field.Place == FieldPlace.Argument)?.Name;
+                : (
+                    Command?.Fields.FirstOrDefault(field => field.Place == FieldPlace.Argument && !_fields.Exists(given => given.Field == field))
+                    ?? Command?.Fields.LastOrDefault(static field => field.Place == FieldPlace.Argument)
+                )?.Name;
         Add(field ?? throw Wrong(Name, "The command " + Name + " takes no \"" + argument + "\""), argument);
     }
 

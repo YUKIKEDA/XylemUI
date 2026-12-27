@@ -31,6 +31,9 @@ internal sealed partial class UiTree
     // The line of the app that made each node, by its slot; null when no lines are kept, as without the developer tools.
     private ChangePlace?[]? _madeAt;
 
+    // The values the developer tools try on the nodes; null until the first.
+    private TriedStyles? _tried;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="UiTree"/> class.
     /// </summary>
@@ -177,12 +180,6 @@ internal sealed partial class UiTree
     internal AnimationClock Animations { get; }
 
     /// <summary>
-    /// Gets or sets the clipboard a text field copies to and pastes from (design §4.9, "The clipboard"); <see langword="null"/> for a
-    /// tree no host gave one, where copying and pasting do nothing.
-    /// </summary>
-    internal IClipboardBackend? Clipboard { get; set; }
-
-    /// <summary>
     /// Gets the OS's input method (design §4.7); <see langword="null"/> for a tree no host gave one (<see cref="SetTextInput"/>),
     /// where a text field takes the committed text of <see cref="TextInputEvent"/> alone (§4.9, "Before the IME").
     /// </summary>
@@ -307,10 +304,9 @@ internal sealed partial class UiTree
     // long as before (docs/benchmarks/p02g.md).
     private readonly AccessibilityTables _a11y = new();
 
-    // The language and the direction of each locale that text was made under, and the last one asked for.
-    private Dictionary<IReadOnlySignal<Locale>, LocaleText>? _localeLanguages;
-    private IReadOnlySignal<Locale>? _lastLocale;
-    private LocaleText _lastLanguage;
+    // The leaves of each locale that text was made under, with its language and its direction, and the last one asked for.
+    private Dictionary<IReadOnlySignal<Locale>, LocaleLeaves>? _localeLeaves;
+    private LocaleLeaves? _lastLocale;
 
     /// <summary>
     /// Gets or sets the scope the effects that shape the text of the default language again are made in: the window's root
@@ -330,28 +326,67 @@ internal sealed partial class UiTree
     /// <returns>The language.</returns>
     internal TextLanguage DefaultTextLanguage(out IReadOnlySignal<Locale>? source, out bool rightToLeft)
     {
-        if (!Localization.Locale.TryUseInside(out source))
+        TextLanguage language = LeafTextLanguage(out LocaleLeaves? leaves, out rightToLeft);
+        source = leaves?.Source;
+        return language;
+    }
+
+    /// <summary>
+    /// Returns the language of a text leaf that sets none, as <see cref="DefaultTextLanguage"/>, with the leaves of its locale, which
+    /// <see cref="RememberLocale"/> adds the leaf to once it is made.
+    /// </summary>
+    /// <param name="leaves">The leaves of the locale the language came from; <see langword="null"/> where none is provided.</param>
+    /// <param name="rightToLeft">Whether the locale's text runs right to left.</param>
+    /// <returns>The language.</returns>
+    internal TextLanguage LeafTextLanguage(out LocaleLeaves? leaves, out bool rightToLeft)
+    {
+        if (!Localization.Locale.TryUseInside(out IReadOnlySignal<Locale>? source))
         {
-            source = null;
+            leaves = null;
             rightToLeft = false;
             return TextLanguage.FromTag("und");
         }
 
         // A window's texts nearly all have the window's locale: the last one asked for is kept beside the table.
-        if (!ReferenceEquals(source, _lastLocale))
+        if (_lastLocale is { } last && ReferenceEquals(source, last.Source))
         {
-            _localeLanguages ??= [];
-            if (!_localeLanguages.TryGetValue(source, out LocaleText known))
+            leaves = last;
+        }
+        else
+        {
+            _localeLeaves ??= [];
+            if (!_localeLeaves.TryGetValue(source, out leaves))
             {
-                WatchLocale(source);
-                known = _localeLanguages[source];
+                leaves = WatchLocale(source);
             }
 
-            (_lastLocale, _lastLanguage) = (source, known);
+            _lastLocale = leaves;
         }
 
-        rightToLeft = _lastLanguage.RightToLeft;
-        return _lastLanguage.Language;
+        rightToLeft = leaves.Text.RightToLeft;
+        return leaves.Text.Language;
+    }
+
+    /// <summary>
+    /// Gets the number of locales that text of the default language was made under and that a leaf still remembers: one effect each.
+    /// </summary>
+    internal int LocaleCount => _localeLeaves?.Count ?? 0;
+
+    /// <summary>
+    /// Adds a text leaf to the leaves of the locale it was made under, which a change of the locale walks (design §4.11, "Shaping
+    /// again"); none where no locale is provided.
+    /// </summary>
+    /// <param name="node">The text leaf.</param>
+    /// <param name="leaves">The leaves <see cref="LeafTextLanguage"/> gave.</param>
+    internal void RememberLocale(NodeHandle node, LocaleLeaves? leaves)
+    {
+        if (leaves is null)
+        {
+            return;
+        }
+
+        Nodes.GetRef(node).Text!.LocaleLeaves = leaves;
+        leaves.Add(node);
     }
 
     /// <summary>
@@ -1575,10 +1610,16 @@ internal sealed partial class UiTree
         _virtualHosts.Count > 0 && _virtualHosts.TryGetValue(node, out IVirtualHost? host) ? host : null;
 
     /// <summary>
+    /// Gets a value indicating whether the tree has a virtualized list.
+    /// </summary>
+    internal bool HasVirtualHosts => _virtualHosts.Count > 0;
+
+    /// <summary>
     /// Returns how far the draw stage moves a node from its place in its parent: a virtualized list's row that stays at the viewport's
     /// start (<see cref="IVirtualHost.StuckShift"/>) is moved along the list's axis; a pinned child of a scroll container
     /// (<see cref="LayoutStyle.Pinned"/>) by the container's scroll position, which cancels the translation of the container's
-    /// children; any other node is not.
+    /// children; a frozen column's cell of a row (<see cref="VirtualColumns.FrozenCount"/>) across by the list's position across, which
+    /// keeps it at the viewport's start; any other node is not.
     /// </summary>
     /// <param name="node">A live node.</param>
     /// <returns>The distance, in logical pixels.</returns>
@@ -1589,6 +1630,11 @@ internal sealed partial class UiTree
         if (n.Layout.Style.Pinned && !parent.IsNone && Nodes.GetRef(parent).Layout.Style.IsScrollContainer)
         {
             return ScrollOffsetOf(parent);
+        }
+
+        if (!parent.IsNone && Nodes.GetRef(parent).Layout.Style.Algorithm is LayoutAlgorithm.Cells { Host: { FrozenCells: > 0 } cells })
+        {
+            return new Vector2(cells.ShiftOf(node), 0);
         }
 
         if (parent.IsNone || VirtualHostOf(parent) is not { StickyCount: > 0 } host)
@@ -1823,7 +1869,11 @@ internal sealed partial class UiTree
         TextStyle.Validate(in textStyle, nameof(textStyle));
         NodeHandle handle = CreateNode(style);
         ref UiNode created = ref Nodes.GetRef(handle);
-        created.Text = new TextLeaf(in textStyle) { OwnAlignment = (own & TextStyleFields.Alignment) != 0 };
+        created.Text = new TextLeaf(in textStyle)
+        {
+            OwnAlignment = (own & TextStyleFields.Alignment) != 0,
+            OwnSpacing = (own & TextStyleFields.Spacing) != 0,
+        };
         created.TextOwnFields = own;
         return handle;
     }
@@ -1848,8 +1898,8 @@ internal sealed partial class UiTree
     /// style from its ancestors after, and keeps the alignment of its lines (design §4.12), which a style does not hold (design §3.2, "The text style a container gives"), and its line height stays the multiple given. The color
     /// replaces the leaf's, as <see cref="SetTextColor"/> does, so the later of the two wins; a <see langword="null"/> color takes
     /// the ancestors' again. A style equal to the one there changes nothing; one whose font, size, language, or line height
-    /// differs drops the leaf's caches and marks its layout, as a change of content (row L5); one whose color alone differs keeps
-    /// the caches and marks the leaf to be drawn again, with no layout (row T15).
+    /// differs drops the leaf's caches and marks its layout, as a change of content (row L5); one whose color or shadows alone
+    /// differ keeps the caches and marks the leaf to be drawn again, with no layout (rows T15 and T14).
     /// </summary>
     /// <param name="node">The text leaf.</param>
     /// <param name="style">The text style.</param>
@@ -1860,6 +1910,15 @@ internal sealed partial class UiTree
     {
         TextStyle.Validate(in style, nameof(style));
         TextLeaf leaf = TextLeafOf(node);
+        if (TriedStyles.IsActive && _tried is { } tried)
+        {
+            style = style with
+            {
+                Font = style.Font with { Weight = tried.Keep<FontWeight?>(node, StyleSlot.FontWeight, style.Font.Weight) ?? style.Font.Weight },
+                Size = tried.Keep<float?>(node, StyleSlot.FontSize, style.Size) ?? style.Size,
+                Color = tried.Keep(node, StyleSlot.Foreground, style.Color),
+            };
+        }
 
         // A style holds no alignment of the lines (design §4.12): the leaf keeps taking its ancestors', or keeps its own.
         Nodes.GetRef(node).TextOwnFields = TextStyleFields.All;
@@ -1877,8 +1936,9 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Returns the text style of a text leaf as <see cref="SetTextStyle"/> takes it (design §3.2, row T15): the font, size,
-    /// language, and line height the leaf takes, and its own color (<see cref="TextLeaf.Color"/>), so that a style read here,
-    /// changed by <c>with</c>, and written back keeps the color a <c>Foreground</c> or an earlier style gave the leaf.
+    /// language, and line height the leaf takes, and its own color and shadows (<see cref="TextLeaf.Color"/>,
+    /// <see cref="TextLeaf.Shadows"/>), so that a style read here,
+    /// changed by <c>with</c>, and written back keeps what a <c>Foreground</c> or an earlier style gave the leaf.
     /// </summary>
     /// <param name="node">The text leaf.</param>
     /// <returns>The style.</returns>
@@ -1887,7 +1947,7 @@ internal sealed partial class UiTree
     {
         TextLeaf leaf = TextLeafOf(node);
         TextStyleKey key = leaf.Style;
-        return new TextStyle(key.Font, key.Size, key.Language, key.LineHeight, leaf.Color);
+        return new TextStyle(key.Font, key.Size, key.Language, key.LineHeight, leaf.Color, leaf.Shadows);
     }
 
     /// <summary>
@@ -1942,58 +2002,78 @@ internal sealed partial class UiTree
         MeasureTextAgainCore();
     }
 
-    // One effect for each locale that text of the default language was made under: it keeps the locale's language, and gives it
-    // to the leaves made under that locale when it changes. It reads the locale itself, so the effect that makes a text (a row
-    // of a list) does not run again for a change of the locale.
-    private void WatchLocale(IReadOnlySignal<Locale> source)
+    // One effect for each locale that text of the default language was made under, in a scope of its own: it keeps the locale's
+    // language, and gives it to the leaves made under that locale when it changes. It reads the locale itself, so the effect that
+    // makes a text (a row of a list) does not run again for a change of the locale. The scope is under the window's root scope, or,
+    // in a tree with no window, under the scope of the text; it goes when the locale's last leaf is freed, or with the scope above
+    // it, and the entry with it (Flutter's InheritedElement, which drops a dependent that goes: framework.dart line 6398).
+    private LocaleLeaves WatchLocale(IReadOnlySignal<Locale> source)
     {
+        var leaves = new LocaleLeaves(source);
+        _localeLeaves![source] = leaves;
         void Watch()
         {
-            // The entry goes with the scope that owns the effect: in a tree with no window that is the scope of the text, and
-            // text made later under the same locale then makes the effect again.
-            Scope.OnCleanup(() =>
-            {
-                _ = _localeLanguages!.Remove(source);
-                if (ReferenceEquals(source, _lastLocale))
-                {
-                    _lastLocale = null;
-                }
-            });
+            Scope.OnCleanup(() => DropLocale(leaves));
             _ = Effect.Create(() =>
             {
                 Locale locale = source.Get();
                 var text = new LocaleText(TextLanguage.FromTag(locale.ToLanguageTag()), Localization.DirectionOf(locale) == Direction.Rtl);
-                bool known = _localeLanguages!.TryGetValue(source, out LocaleText before);
-                _localeLanguages[source] = text;
-                if (ReferenceEquals(source, _lastLocale))
-                {
-                    _lastLanguage = text;
-                }
-
+                LocaleText before = leaves.Text;
+                bool known = leaves.Known;
+                leaves.Text = text;
+                leaves.Known = true;
                 if (known && (before.Language != text.Language || before.RightToLeft != text.RightToLeft))
                 {
-                    ShapeDefaultTextAgain(source, text);
+                    ShapeDefaultTextAgain(leaves, text);
                 }
             });
         }
 
-        if (!Scope.Run(LocaleScope, Watch))
+        leaves.Scope = Scope.CreateUnder(Scope.IsAlive(LocaleScope) ? LocaleScope.Value : Scope.CurrentRef, Watch, nameof(WatchLocale));
+        return leaves;
+    }
+
+    // The locale's scope went: its entry goes, and text made later under the same locale makes the effect again. A leaf left (in a
+    // tree with no window, made in another scope) keeps its language and is shaped again no more, as before row LC5.
+    private void DropLocale(LocaleLeaves leaves)
+    {
+        leaves.Dropped = true;
+        if (_localeLeaves is { } table && table.TryGetValue(leaves.Source, out LocaleLeaves? kept) && ReferenceEquals(kept, leaves))
         {
-            Watch();
+            _ = table.Remove(leaves.Source);
+        }
+
+        if (ReferenceEquals(_lastLocale, leaves))
+        {
+            _lastLocale = null;
+        }
+    }
+
+    // A text leaf is freed: it leaves its locale's leaves, and the last leaf's going disposes the locale's scope.
+    private static void ForgetLocale(NodeHandle node, TextLeaf leaf)
+    {
+        LocaleLeaves leaves = leaf.LocaleLeaves!;
+        leaf.LocaleLeaves = null;
+        if (leaves.Dropped)
+        {
+            return;
+        }
+
+        leaves.Remove(node);
+        if (leaves.Count == 0)
+        {
+            Scope.Dispose(leaves.Scope);
         }
     }
 
     // Gives the leaves made under a locale its new language, unless they have their own, and its direction (design §4.12, "The
-    // direction of writing"), which a leaf of its own language follows too.
-    private void ShapeDefaultTextAgain(IReadOnlySignal<Locale> source, LocaleText text)
+    // direction of writing"), which a leaf of its own language follows too: so a leaf given a language stays among the leaves.
+    private void ShapeDefaultTextAgain(LocaleLeaves leaves, LocaleText text)
     {
-        for (int index = 0; index < Nodes.SlotCount; index++)
+        foreach (int index in leaves.Nodes)
         {
-            if (!Nodes.TryGetHandleAt(index, out NodeHandle node) || Nodes.GetRef(node).Text is not { } leaf || !ReferenceEquals(leaf.Locale, source))
-            {
-                continue;
-            }
-
+            _ = Nodes.TryGetHandleAt(index, out NodeHandle node);
+            TextLeaf leaf = Nodes.GetRef(node).Text!;
             bool shaped = !leaf.OwnLanguage && leaf.SetStyle(leaf.Style with { Language = text.Language });
             bool placed = leaf.SetPlacement(leaf.Alignment, text.RightToLeft);
             if (shaped || placed)
@@ -2003,11 +2083,80 @@ internal sealed partial class UiTree
         }
     }
 
-    // The language of a locale's text and whether it runs right to left.
-    private readonly struct LocaleText(TextLanguage language, bool rightToLeft)
+    /// <summary>
+    /// The text leaves made under a locale that sets no language of their own, with the locale's language and direction, and the
+    /// scope of the effect that gives them a new one (design §4.11, "Shaping again"): Flutter's list of an InheritedElement's
+    /// dependents (<c>framework.dart</c> line 6269), which a change tells alone (line 6427).
+    /// </summary>
+    /// <param name="source">The locale.</param>
+    internal sealed class LocaleLeaves(IReadOnlySignal<Locale> source)
     {
+        /// <summary>
+        /// Gets the locale.
+        /// </summary>
+        public IReadOnlySignal<Locale> Source { get; } = source;
+
+        /// <summary>
+        /// Gets or sets the locale's language and direction.
+        /// </summary>
+        public LocaleText Text { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether <see cref="Text"/> was read from the locale.
+        /// </summary>
+        public bool Known { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the locale's scope went, so that the leaves left are walked no more.
+        /// </summary>
+        public bool Dropped { get; set; }
+
+        /// <summary>
+        /// Gets or sets the scope of the locale's effect.
+        /// </summary>
+        public ScopeHandle Scope { get; set; }
+
+        /// <summary>
+        /// Gets the slots of the leaves in the tree's arena: a set, so that a leaf freed leaves it at once with no place kept in the
+        /// leaf, which design §3.2 keeps from growing (a place of 4 bytes made each leaf 8 bytes larger). An entry is 16 bytes (the
+        /// slot, its hash, the next entry's number, and the bucket), against 24 for a list of handles (16) with the place in the leaf
+        /// (8); a slot is a live leaf's alone, as the leaf leaves the set when it is freed.
+        /// </summary>
+        public HashSet<int> Nodes { get; } = [];
+
+        /// <summary>
+        /// Gets the number of leaves.
+        /// </summary>
+        public int Count => Nodes.Count;
+
+        /// <summary>
+        /// Adds a leaf.
+        /// </summary>
+        /// <param name="node">The leaf.</param>
+        public void Add(NodeHandle node) => _ = Nodes.Add(node.Index);
+
+        /// <summary>
+        /// Removes a leaf.
+        /// </summary>
+        /// <param name="node">The leaf.</param>
+        public void Remove(NodeHandle node) => _ = Nodes.Remove(node.Index);
+    }
+
+    /// <summary>
+    /// The language of a locale's text and whether it runs right to left.
+    /// </summary>
+    /// <param name="language">The language.</param>
+    /// <param name="rightToLeft">Whether the text runs right to left.</param>
+    internal readonly struct LocaleText(TextLanguage language, bool rightToLeft)
+    {
+        /// <summary>
+        /// Gets the language.
+        /// </summary>
         public TextLanguage Language { get; } = language;
 
+        /// <summary>
+        /// Gets a value indicating whether the text runs right to left.
+        /// </summary>
         public bool RightToLeft { get; } = rightToLeft;
     }
 
@@ -2041,6 +2190,7 @@ internal sealed partial class UiTree
     /// <param name="shadow">The shadow, or <see langword="null"/> for none.</param>
     public void SetShadow(NodeHandle node, BoxShadow? shadow)
     {
+        shadow = Shown(node, StyleSlot.Shadow, shadow);
         NodeVisual visual = VisualOf(node);
         if (visual.Shadow != shadow)
         {
@@ -2057,6 +2207,7 @@ internal sealed partial class UiTree
     /// <param name="background">The background, or <see langword="null"/> for none.</param>
     public void SetBackground(NodeHandle node, Paint? background)
     {
+        background = Shown(node, StyleSlot.Background, background);
         NodeVisual visual = VisualOf(node);
         if (visual.Background != background)
         {
@@ -2073,6 +2224,7 @@ internal sealed partial class UiTree
     /// <param name="radii">The corner radii.</param>
     public void SetCornerRadii(NodeHandle node, CornerRadii radii)
     {
+        radii = Shown(node, StyleSlot.CornerRadius, radii);
         NodeVisual visual = VisualOf(node);
         if (visual.Radii != radii)
         {
@@ -2089,6 +2241,7 @@ internal sealed partial class UiTree
     /// <param name="paint">The border's paint, or <see langword="null"/> for no border.</param>
     public void SetBorderPaint(NodeHandle node, Paint? paint)
     {
+        paint = Shown(node, StyleSlot.BorderPaint, paint);
         NodeVisual visual = VisualOf(node);
         if (visual.BorderPaint != paint)
         {
@@ -2159,6 +2312,7 @@ internal sealed partial class UiTree
     public void SetTextColor(NodeHandle node, Color? color)
     {
         TextLeaf leaf = TextLeafOf(node);
+        color = Shown(node, StyleSlot.Foreground, color);
         if (leaf.Color != color)
         {
             leaf.Color = color;
@@ -2174,12 +2328,45 @@ internal sealed partial class UiTree
     /// <param name="color">The text color for the subtree, or <see langword="null"/>.</param>
     public void SetForeground(NodeHandle node, Color? color)
     {
+        color = Shown(node, StyleSlot.Foreground, color);
         NodeVisual visual = VisualOf(node);
         if (visual.Foreground != color)
         {
             visual.Foreground = color;
             Invalidation.Invalidate(this, node, ChangeKind.Color);
         }
+    }
+
+    /// <summary>
+    /// Sets the shadows of text (design §4.8, row T14): a text leaf's own, or those the text leaves of another node's subtree take when
+    /// they have none of their own; <see langword="null"/> takes the parent's. Equal to those there, nothing changes. Others mark the node
+    /// to be drawn again, with no layout.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="shadows">The shadows, <see cref="TextShadows.None"/> for no shadow, or <see langword="null"/>.</param>
+    public void SetTextShadows(NodeHandle node, TextShadows? shadows)
+    {
+        if (Nodes.GetRef(node).Text is { } leaf)
+        {
+            if (TextShadows.Same(leaf.Shadows, shadows))
+            {
+                return;
+            }
+
+            leaf.Shadows = shadows;
+        }
+        else
+        {
+            NodeVisual visual = VisualOf(node);
+            if (TextShadows.Same(visual.TextShadows, shadows))
+            {
+                return;
+            }
+
+            visual.TextShadows = shadows;
+        }
+
+        Invalidation.Invalidate(this, node, ChangeKind.Color);
     }
 
     /// <summary>
@@ -2192,6 +2379,7 @@ internal sealed partial class UiTree
     public void SetOpacity(NodeHandle node, float opacity)
     {
         CheckOpacity(opacity, nameof(opacity));
+        opacity = Shown(node, StyleSlot.Opacity, opacity);
         NodeVisual visual = VisualOf(node);
         if (visual.Opacity != opacity)
         {
@@ -2351,6 +2539,11 @@ internal sealed partial class UiTree
     public void SetHoveredStyle(NodeHandle node, PaintStyle? style)
     {
         CheckStyle(style, nameof(style));
+        if (TriedStyles.IsActive && _tried is { } tried)
+        {
+            style = tried.Keep(node, StyleSlot.Hovered, style);
+        }
+
         PseudoStyles states = StatesOf(node);
         if (states.Hovered != style)
         {
@@ -2370,6 +2563,11 @@ internal sealed partial class UiTree
     public void SetPressedStyle(NodeHandle node, PaintStyle? style)
     {
         CheckStyle(style, nameof(style));
+        if (TriedStyles.IsActive && _tried is { } tried)
+        {
+            style = tried.Keep(node, StyleSlot.Pressed, style);
+        }
+
         PseudoStyles states = StatesOf(node);
         if (states.Pressed != style)
         {
@@ -3203,7 +3401,8 @@ internal sealed partial class UiTree
     private bool WriteState(NodeHandle node, PseudoState state, bool on)
     {
         ref UiNode n = ref Nodes.GetRef(node);
-        PseudoState next = on ? n.Pseudo | state : n.Pseudo & ~state;
+        PseudoState now = WrittenStatesOf(node);
+        PseudoState next = Shown(node, StyleSlot.States, on ? now | state : now & ~state);
         if (next == n.Pseudo)
         {
             return false;
@@ -3373,6 +3572,10 @@ internal sealed partial class UiTree
         ItemsChanged(parent);
         NoteAttached(child);
         GroupSubtreeJoined(child);
+        if (TriedStyles.IsActive && Nodes.GetRef(child).IsAttached)
+        {
+            PartWatcher?.Attached(child);
+        }
     }
 
     /// <summary>
@@ -3445,6 +3648,10 @@ internal sealed partial class UiTree
         ItemsChanged(parent);
         NoteAttached(child);
         GroupSubtreeJoined(child);
+        if (TriedStyles.IsActive && Nodes.GetRef(child).IsAttached)
+        {
+            PartWatcher?.Attached(child);
+        }
     }
 
     /// <summary>
@@ -3503,6 +3710,11 @@ internal sealed partial class UiTree
     /// <param name="parent">The parent.</param>
     internal void DetachChildren(NodeHandle parent)
     {
+        if (TriedStyles.IsActive)
+        {
+            PartWatcher?.Leaving(parent);
+        }
+
         NodeHandle child = Nodes.GetRef(parent).FirstChild;
         if (GroupLookNodes > 0)
         {
@@ -3617,6 +3829,11 @@ internal sealed partial class UiTree
     /// <param name="node">The node, alive.</param>
     internal void Remove(NodeHandle node)
     {
+        if (TriedStyles.IsActive)
+        {
+            PartWatcher?.Leaving(node);
+        }
+
         // First: a movable content below stays alive, and keeps the focus in it.
         LetContentsGo(node);
 
@@ -3671,6 +3888,11 @@ internal sealed partial class UiTree
         if (n.IsOverflowRow)
         {
             CheckOverflowRowStyle(in style, nameof(style));
+        }
+
+        if (TriedStyles.IsActive && _tried is { } tried)
+        {
+            style = tried.Keep(node, StyleSlot.Layout, style);
         }
 
         // The part that holds the place may show it again: the box stays out of the layout for as long as it is empty.
@@ -3737,7 +3959,7 @@ internal sealed partial class UiTree
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="factor"/> is below 0, above 1, or NaN.</exception>
     public void SetHeightFactor(NodeHandle node, float factor)
     {
-        ref readonly LayoutStyle style = ref Nodes.GetRef(node).Layout.Style;
+        ref readonly LayoutStyle style = ref WrittenStyleOf(node);
         if (style.HeightFactor != factor)
         {
             SetStyle(node, style with { HeightFactor = factor });
@@ -3774,6 +3996,10 @@ internal sealed partial class UiTree
 
         Root = node;
         SetDepth(node, 0, attached: true);
+        if (TriedStyles.IsActive)
+        {
+            PartWatcher?.Attached(node);
+        }
     }
 
     /// <summary>
@@ -3915,6 +4141,10 @@ internal sealed partial class UiTree
         }
 
         SetDepth(node, 0, attached: true);
+        if (TriedStyles.IsActive)
+        {
+            PartWatcher?.Attached(node);
+        }
     }
 
     /// <summary>
@@ -4116,6 +4346,11 @@ internal sealed partial class UiTree
     // Takes node out of parent's list of children, given the child right before it.
     private void Detach(NodeHandle parent, NodeHandle previous, NodeHandle node, bool inFlow)
     {
+        if (TriedStyles.IsActive)
+        {
+            PartWatcher?.Leaving(node);
+        }
+
         GroupSubtreeLeaving(node);
         ref UiNode p = ref Nodes.GetRef(parent);
         NodeHandle next = Nodes.GetRef(node).NextSibling;
@@ -4329,6 +4564,11 @@ internal sealed partial class UiTree
             _ = _keepAlive.Remove(node);
         }
 
+        if (Nodes.GetRef(node).Text is { LocaleLeaves: not null } localized)
+        {
+            ForgetLocale(node, localized);
+        }
+
         if (LinkLeaves > 0 && Nodes.GetRef(node).Text?.Ranges?.HasLinks == true)
         {
             LinkLeaves--;
@@ -4345,6 +4585,11 @@ internal sealed partial class UiTree
         }
 
         ForgetGroupLook(node);
+        if (TriedStyles.IsActive)
+        {
+            _tried?.Forget(node);
+        }
+
         _textStyles?.Forget(node, (Nodes.GetRef(node).TextStyleMarks & TextStyleMarks.Holds) != 0);
         ErrorReporting.Forget(this, node);
         Nodes.Free(node);
