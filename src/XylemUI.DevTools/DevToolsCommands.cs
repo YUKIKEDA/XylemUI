@@ -38,6 +38,11 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
     public static IReadOnlyList<string> Names { get; } = [.. Table.Select(command => command.Name)];
 
     /// <summary>
+    /// Gets what holds the accessibility trees that the commands read. The caller stops it when no more commands come.
+    /// </summary>
+    public AccessibilityReader Accessibility { get; } = new();
+
+    /// <summary>
     /// Gets the values that are tried on the app.
     /// </summary>
     public TriedValues Tried { get; } = new(windows);
@@ -143,13 +148,19 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
             );
         }
 
-        // The writer has made the accessibility tree.
+        // The accessibility tree was made for the writer.
         return TreeSearch.FindByRole(window.Core.Tree, role, request.Name);
     }
 
-    private static void WriteNodes(InspectedWindow window, Func<InspectedWindow, List<Element>> search, Utf8JsonWriter json)
+    private NodeWriter Writer(InspectedWindow window, Utf8JsonWriter json)
     {
-        using var nodes = new NodeWriter(window.Core.Tree, json);
+        Accessibility.Read(window);
+        return new NodeWriter(window.Core.Tree, json);
+    }
+
+    private void WriteNodes(InspectedWindow window, Func<InspectedWindow, List<Element>> search, Utf8JsonWriter json)
+    {
+        NodeWriter nodes = Writer(window, json);
         List<Element> found = search(window);
         json.WriteStartObject();
         json.WriteNumber("window", window.Id);
@@ -221,11 +232,7 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
         json.WriteStartObject();
         json.WriteNumber("window", window.Id);
         json.WritePropertyName("node");
-        using (var nodes = new NodeWriter(window.Core.Tree, json))
-        {
-            nodes.Write(node);
-        }
-
+        Writer(window, json).Write(node);
         json.WriteEndObject();
     }
 
@@ -236,7 +243,7 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
         InspectedWindow window = WindowOf(request);
         UiTree tree = window.Core.Tree;
         NodeHandle start = request.Node is { } id ? NodeWriter.Parse(tree, id) : window.Core.RootNode;
-        using var nodes = new NodeWriter(tree, json);
+        NodeWriter nodes = Writer(window, json);
         int depth = request.Depth ?? int.MaxValue;
         json.WriteStartObject();
         json.WriteNumber("window", window.Id);

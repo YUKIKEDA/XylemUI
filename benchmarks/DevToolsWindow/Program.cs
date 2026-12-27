@@ -162,14 +162,15 @@ static async Task MeasureFind(bool named, int readings)
 {
     HeadlessApp app = await HeadlessApp.StartAsync(() => Root(named ? "named" : "none", Signal.Create(0)));
     WindowCore core = app.Windows[0].Core;
-    var commands = new DevToolsCommands(() => [new InspectedWindow(1, "Bench", core)]);
+    InspectedWindow[] windows = [new InspectedWindow(1, "Bench", core)];
+    var commands = new DevToolsCommands(() => windows);
     var request = new DevToolsRequest();
     request.Read("{\"id\":1,\"command\":\"find\",\"key\":\"first\"}"u8);
-    _ = Find(commands, request, readings);
-    double none = Find(commands, request, readings);
-    core.Tree.Accessibility.Start();
-    _ = Find(commands, request, readings);
-    double kept = Find(commands, request, readings);
+    _ = Find(commands, request, readings, drops: true);
+    double none = Find(commands, request, readings, drops: true);
+    _ = Find(commands, request, readings, drops: false);
+    double kept = Find(commands, request, readings, drops: false);
+    commands.Accessibility.Stop();
     Console.WriteLine(
         string.Create(
             CultureInfo.InvariantCulture,
@@ -180,8 +181,8 @@ static async Task MeasureFind(bool named, int readings)
     await app.DisposeAsync();
 }
 
-// The median time of a command.
-static double Find(DevToolsCommands commands, DevToolsRequest request, int count)
+// The median time of a command; when it drops, the accessibility tree goes before each, untimed.
+static double Find(DevToolsCommands commands, DevToolsRequest request, int count, bool drops)
 {
     var took = new double[count];
     var buffer = new ArrayBufferWriter<byte>();
@@ -189,6 +190,11 @@ static double Find(DevToolsCommands commands, DevToolsRequest request, int count
     {
         buffer.Clear();
         using var json = new Utf8JsonWriter(buffer);
+        if (drops)
+        {
+            commands.Accessibility.Stop();
+        }
+
         long start = Stopwatch.GetTimestamp();
         commands.Run(request, json);
         took[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;

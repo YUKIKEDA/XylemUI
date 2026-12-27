@@ -40,10 +40,7 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
     // Raised by each reading: the rows that the tree shows read their texts again.
     private readonly Signal<int> _readings = Signal.Create(0);
 
-    // The app's windows whose accessibility tree the tools made, and drop when they close: every change of the app's layout costs more
-    // while there is one.
-    private readonly List<WindowCore> _madeAccessibility = [];
-
+    private readonly AccessibilityReader _accessibility = new();
     private WindowCore? _core;
     private IClipboard? _clipboard;
     private Element _tree;
@@ -248,12 +245,7 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
             }
         }
 
-        foreach (WindowCore core in _madeAccessibility)
-        {
-            core.Tree.DropAccessibility();
-        }
-
-        _madeAccessibility.Clear();
+        _accessibility.Stop();
         Closed?.Invoke();
         Closed = null;
     }
@@ -309,14 +301,10 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
     private void Read()
     {
         _treeChanged = false;
-        _ = _madeAccessibility.RemoveAll(static core => core.IsClosed);
         IReadOnlyList<InspectedWindow> open = windows();
         foreach (InspectedWindow window in open)
         {
-            if (NodeWriter.MakeAccessibility(window.Core.Tree))
-            {
-                _madeAccessibility.Add(window.Core);
-            }
+            _accessibility.Read(window);
         }
 
         ReactiveRuntime.Batch(() =>

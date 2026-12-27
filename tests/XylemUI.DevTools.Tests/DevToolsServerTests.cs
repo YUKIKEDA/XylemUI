@@ -12,29 +12,32 @@ namespace XylemUI.DevToolsTests;
 // XylemUI.Desktop.Tests.
 public sealed class DevToolsServerTests
 {
+    private const string Tree = """{"id":1,"command":"tree"}""";
+
     /// <summary>
-    /// A command that lists nodes drops the accessibility tree it made for them once it has answered, and leaves one that a Platform
-    /// took.
+    /// The accessibility tree that the commands made for themselves stays for the commands that follow, and goes when none came for a
+    /// time, when no program is connected any more, and before the details of frames are measured.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The tools on an app with a button, which no assistive technology reads.
+    /// - The tools on an app with a button, which no assistive technology reads, on a clock that the test moves.
     ///
     /// Steps:
-    /// - Send <c>tree</c>, <c>find</c>, <c>find_all</c>, and <c>find_by_role</c>; let a Platform make and take the tree; send <c>tree</c>.
+    /// - Send <c>tree</c>, <c>find</c>, <c>find_all</c>, and <c>find_by_role</c>, and let the wait of each pass; send two in a row; ask
+    ///   for the details of frames; send one more and close the connection.
     ///
     /// Expected:
-    /// - Each answer has the button's name, and the window has no accessibility tree after it; the Platform's tree stays.
+    /// - Each answer has the button's name, and the window has an accessibility tree until the wait passed; the two in a row read the
+    ///   same tree, and only one wait goes on; there is no tree while the frames are measured, nor after the connection closed.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task Nodes_DropTheAccessibilityTreeMadeForThem()
+    public async Task AccessibilityTree_MadeForCommands_GoesAfterThem()
     {
-        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            Box().Width(40).Height(20).TestId("save").Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "Save" })
-        );
-        using var tools = new Tools(app);
-        await using PipeClient client = await tools.ConnectAsync();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(static () => SaveButton());
+        var clock = new HeldClock();
+        using var tools = new Tools(app, time: clock, frames: new ManualClock());
+        PipeClient client = await tools.ConnectAsync();
         UiTree tree = app.Core.Tree;
         foreach (
             string rest in (string[])
@@ -43,13 +46,78 @@ public sealed class DevToolsServerTests
         {
             JsonElement reply = await client.AskAsync("{\"id\":1,\"command\":" + rest + "}");
             Assert.Contains("\"Save\"", reply.GetRawText(), StringComparison.Ordinal);
+            Assert.True(tree.AccessibilityActive);
+            clock.Pass();
+            _ = app.PumpAndSettle();
             Assert.False(tree.HasAccessibilityTree);
+        }
+
+        _ = await client.AskAsync(Tree);
+        AccessibilityTree first = tree.Accessibility;
+        _ = await client.AskAsync(Tree);
+        Assert.Same(first, tree.Accessibility);
+        Assert.Equal(1, clock.Waiting);
+
+        int begun = clock.Begun;
+        Task<JsonElement> frames = client.AskAsync("""{"id":1,"command":"frames","details":true,"seconds":1}""");
+        while (clock.Begun == begun)
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
+
+        Assert.False(tree.HasAccessibilityTree);
+        clock.Pass();
+        _ = await frames;
+
+        _ = await client.AskAsync(Tree);
+        Assert.True(tree.AccessibilityActive);
+        await client.DisposeAsync();
+        while (tree.HasAccessibilityTree)
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// An accessibility tree that a Platform took stays after the commands.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The tools on an app with a button, on a clock that the test moves.
+    ///
+    /// Steps:
+    /// - Let a Platform make and take the tree, before a <c>tree</c> or after it; let the wait pass.
+    ///
+    /// Expected:
+    /// - The tree is the one the Platform took.
+    /// </remarks>
+    /// <param name="before">Whether the Platform asked before the command.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AccessibilityTree_OfAPlatform_StaysAfterCommands(bool before)
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(static () => SaveButton());
+        var clock = new HeldClock();
+        using var tools = new Tools(app, time: clock);
+        await using PipeClient client = await tools.ConnectAsync();
+        UiTree tree = app.Core.Tree;
+        if (!before)
+        {
+            _ = await client.AskAsync(Tree);
         }
 
         AccessibilityTree taken = tree.Accessibility;
         taken.Bridge = new SilentBridge();
         taken.Start();
-        _ = await client.AskAsync("{\"id\":1,\"command\":\"tree\"}");
+        if (before)
+        {
+            _ = await client.AskAsync(Tree);
+        }
+
+        clock.Pass();
+        _ = app.PumpAndSettle();
         Assert.True(tree.AccessibilityActive);
         Assert.Same(taken, tree.Accessibility);
     }
@@ -625,6 +693,9 @@ public sealed class DevToolsServerTests
     private static string IdOf(JsonElement node) => node.GetProperty("id").GetString()!;
 
     private static string? TestIdOf(JsonElement node) => node.TryGetProperty("testId", out JsonElement id) ? id.GetString() : null;
+
+    private static Element SaveButton() =>
+        Box().Width(40).Height(20).TestId("save").Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "Save" });
 
     private sealed class SilentBridge : IAccessibilityBridge
     {

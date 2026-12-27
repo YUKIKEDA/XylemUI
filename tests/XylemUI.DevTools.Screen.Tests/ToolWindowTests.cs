@@ -381,6 +381,47 @@ public sealed class ToolWindowTests
     }
 
     /// <summary>
+    /// The tools' window and the commands of a connected program read one accessibility tree, which goes when both are done.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app that no assistive technology reads, and the commands on its windows.
+    ///
+    /// Steps:
+    /// - Run <c>tree</c>, open the tools' window, and end the commands; run <c>tree</c> again, close the window, and end the commands.
+    ///
+    /// Expected:
+    /// - The tree is the same until the last step, and then gone.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AccessibilityTree_IsHeldByTheWindowAndTheCommands()
+    {
+        await using ScreenApp app = await ScreenApp.StartAsync(() => Box());
+        UiTree tree = app.App.Core.Tree;
+        var commands = new DevToolsCommands(() => app.Host.Windows);
+        var request = new DevToolsRequest();
+        request.Read("{\"id\":1,\"command\":\"tree\"}"u8);
+        Run();
+        AccessibilityTree made = tree.Accessibility;
+        app.Toggle();
+        commands.Accessibility.Stop();
+        Assert.Same(made, tree.Accessibility);
+
+        Run();
+        app.Toggle();
+        Assert.Same(made, tree.Accessibility);
+        commands.Accessibility.Stop();
+        Assert.False(tree.HasAccessibilityTree);
+
+        void Run()
+        {
+            using var json = new System.Text.Json.Utf8JsonWriter(Stream.Null);
+            commands.Run(request, json);
+        }
+    }
+
+    /// <summary>
     /// An accessibility tree that assistive technology reads stays when the tools close, whether it asked before they opened or while
     /// they were open.
     /// </summary>
