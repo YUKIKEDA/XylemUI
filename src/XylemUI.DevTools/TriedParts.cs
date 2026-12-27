@@ -16,6 +16,11 @@ internal sealed class TriedParts(Func<IReadOnlyList<InspectedWindow>> windows)
     private readonly List<DroppedValue> _dropped = [];
 
     /// <summary>
+    /// Raised when a value was tried or taken away.
+    /// </summary>
+    public event Action? Changed;
+
+    /// <summary>
     /// Gets the values that are tried now, in the order they were tried.
     /// </summary>
     /// <returns>The values.</returns>
@@ -30,6 +35,30 @@ internal sealed class TriedParts(Func<IReadOnlyList<InspectedWindow>> windows)
 
         return _values;
     }
+
+    /// <summary>
+    /// Returns the values that are tried now, part after part, in the order the parts were first changed.
+    /// </summary>
+    /// <returns>The values of each part, or of all the parts of a line.</returns>
+    public IReadOnlyList<IReadOnlyList<TriedValue>> ByPart()
+    {
+        var parts = new List<IReadOnlyList<TriedValue>>();
+        var left = new List<TriedValue>(Values());
+        while (left.Count > 0)
+        {
+            TriedValue first = left[0];
+            parts.Add(left.FindAll(first.HasPartOf));
+            _ = left.RemoveAll(first.HasPartOf);
+        }
+
+        return parts;
+    }
+
+    /// <summary>
+    /// Returns the values that are tried now, to bring some back later (<see cref="Restore"/>).
+    /// </summary>
+    /// <returns>A copy.</returns>
+    public IReadOnlyList<TriedValue> Snapshot() => [.. Values()];
 
     /// <summary>
     /// Gets the values that the tools took away by themselves.
@@ -85,6 +114,45 @@ internal sealed class TriedParts(Func<IReadOnlyList<InspectedWindow>> windows)
 
         ShowLook(tried, node);
         tree.PartWatcher ??= new Watcher(this, tried.Window);
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Brings one value of a window back to what was tried before, on every part.
+    /// </summary>
+    /// <param name="before">What was tried before.</param>
+    /// <param name="window">The window.</param>
+    /// <param name="state">The state whose look it is, or none.</param>
+    /// <param name="value">Which value.</param>
+    public void Restore(IReadOnlyList<TriedValue> before, InspectedWindow window, PseudoState state, StyleValue value)
+    {
+        foreach (TriedValue after in _values.FindAll(tried => IsIt(tried) && !before.Contains(tried)))
+        {
+            Remove(after);
+        }
+
+        for (int i = 0; i < before.Count; i++)
+        {
+            TriedValue tried = before[i];
+            if (!IsIt(tried) || _values.Contains(tried))
+            {
+                continue;
+            }
+
+            // Where it was: one for a single part stays after the one for its line.
+            _values.Insert(Math.Min(i, _values.Count), tried);
+            tried.ForgetFreed();
+            foreach (NodeHandle node in tried.Nodes.ToList())
+            {
+                ShowOn(tried, node);
+            }
+
+            window.Core.Tree.PartWatcher ??= new Watcher(this, window);
+        }
+
+        Changed?.Invoke();
+
+        bool IsIt(TriedValue tried) => tried.Window == window && tried.State == state && tried.Value == value;
     }
 
     /// <summary>
@@ -120,12 +188,18 @@ internal sealed class TriedParts(Func<IReadOnlyList<InspectedWindow>> windows)
         {
             tree.PartWatcher = null;
         }
+
+        Changed?.Invoke();
     }
 
     /// <summary>
     /// Forgets which values the tools took away by themselves.
     /// </summary>
-    public void ForgetDropped() => _dropped.Clear();
+    public void ForgetDropped()
+    {
+        _dropped.Clear();
+        Changed?.Invoke();
+    }
 
     private static bool IsOn(TriedValue value, InspectedWindow window, NodeHandle node) => value.Window == window && value.Nodes.Contains(node);
 
@@ -192,6 +266,7 @@ internal sealed class TriedParts(Func<IReadOnlyList<InspectedWindow>> windows)
         }
 
         _dropped.Add(new DroppedValue(tried, app, reason));
+        Changed?.Invoke();
     }
 
     // What the tree of one window tells.

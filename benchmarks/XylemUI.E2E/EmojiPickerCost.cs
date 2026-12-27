@@ -249,6 +249,7 @@ internal static class EmojiPickerCost
         private readonly ThemeFollowCost.FlagScheduler _scheduler = new();
         private readonly ThemeFollowCost.NoWindow _window;
         private readonly WindowCore _core;
+        private readonly GlyphAtlas _atlas;
         private readonly UiTree _tree;
         private readonly StepClock _time = new();
         private readonly Signal<string> _before = Signal.Create(string.Empty);
@@ -271,7 +272,8 @@ internal static class EmojiPickerCost
             _window = new ThemeFollowCost.NoWindow(_scheduler);
             _core = new WindowCore(_text, new ThemeFollowCost.SceneSettings(Os), null, null, null, null);
             _tree = _core.Tree;
-            _core.Connect(_window, new GlyphAtlas(() => new CountedGlyphs(_glyphs)), Color.FromRgb(0xFFFFFF), _time);
+            _atlas = new GlyphAtlas(() => new CountedGlyphs(_glyphs));
+            _core.Connect(_window, _atlas, Color.FromRgb(0xFFFFFF), _time);
             _window.Attach();
             _core.Mount(Root, null, Os, "emoji-picker", _size, 1);
             _window.RootMounted();
@@ -468,6 +470,7 @@ internal static class EmojiPickerCost
         public void Dispose()
         {
             _core.Dispose();
+            _atlas.Dispose();
             _text.Dispose();
             _fonts.Dispose();
         }

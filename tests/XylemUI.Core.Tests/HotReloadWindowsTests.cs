@@ -260,7 +260,7 @@ public sealed class HotReloadWindowsTests(UiThreadFixture ui)
             }
         });
 
-    // A core connected to a fake window, owning its atlas, and mounted with a root that makes one signal, records it, and runs the
+    // A core connected to a fake window and mounted with a root that makes one signal, records it, and runs the
     // step given.
     private static WindowCore Open(List<Signal<int>> made, string name = "HotReloadWindowsTests", Action? step = null)
     {

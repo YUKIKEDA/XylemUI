@@ -484,11 +484,13 @@ public sealed class ToolWindowTests
     /// - An app whose button "Save" has the focus, with the window open.
     ///
     /// Steps:
-    /// - Press Tab nine times; read the role and the name of each part it goes to, and the first four texts under the values.
+    /// - Press Tab until the focus is in the search field again; read the role and the name of each part it goes to, and the first four
+    ///   texts under the values.
     ///
     /// Expected:
-    /// - The search field, the three toggles, the button's row, the link to the button's line in this file, the values, the bar between the
-    ///   halves, which has the values' name as the part it sizes, and the search field again.
+    /// - The search field, the three toggles, the button's row, the tab "Values", the link to the button's line in this file, the state
+    ///   "Normal", the box "All parts of this line", a field for each value of the group "Style" by the value's name, the values, the bar
+    ///   between the halves, which has the values' name as the part it sizes, and the search field again.
     /// - The values' texts are each value's name and then its text, in their order: the part's number, then its parent's.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -504,14 +506,14 @@ public sealed class ToolWindowTests
         tree.MainWindow.Accessibility.Start();
         var stops = new List<string>();
         var texts = new List<string>();
-        for (int i = 0; i < 9; i++)
+        while (stops.Count < 100 && (stops.Count < 2 || stops[^1] != stops[0]))
         {
             _ = app.Window.Keyboard.Press(Key.Tab);
             _ = app.App.PumpAndSettle();
             tree.MainWindow.Accessibility.Update();
             AccessibilityNode at = tree.MainWindow.Accessibility.Find(tree.MainWindow.Focus.Focused)!;
             stops.Add($"{at.Role} \"{at.Name}\"");
-            if (at.Name == "Values")
+            if (at is { Role: SemanticsRole.Group, Name: "Values" })
             {
                 texts.AddRange(Texts(tree, at.Node).Take(4));
             }
@@ -524,11 +526,22 @@ public sealed class ToolWindowTests
                 "Button \"Keep popups open\"",
                 "Button \"Show library parts\"",
                 "TreeItem \"Button \"Save\"\"",
+                "TabItem \"Values\"",
             ],
-            stops.Take(5)
+            stops.Take(6)
         );
-        Assert.StartsWith("Hyperlink \"ToolWindowTests.cs:", stops[5], StringComparison.Ordinal);
-        Assert.Equal(["Group \"Values\"", "Separator \"Values\"", "SearchBox \"Search\""], stops.Skip(6));
+        Assert.StartsWith("Hyperlink \"ToolWindowTests.cs:", stops[6], StringComparison.Ordinal);
+        Assert.Equal(
+            [
+                "TabItem \"Normal\"",
+                "CheckBox \"All parts of this line\"",
+                .. app.Screen.Styles.Entries.Get().Select(static entry => $"Edit \"{entry.Value.Name}\""),
+                "Group \"Values\"",
+                "Separator \"Values\"",
+                "SearchBox \"Search\"",
+            ],
+            stops.Skip(7)
+        );
         Assert.Equal(["id", "1.1", "parent", "2.1"], texts);
     }
 
