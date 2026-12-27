@@ -169,6 +169,7 @@ public sealed record ScheduleOptions<TKey>
             // Made when read, which only a schedule with a series does: a list made before stays in every app that has a schedule.
             return field ?? [RecurrenceScope.This, RecurrenceScope.Following, RecurrenceScope.All];
         }
+
         init
         {
             ArgumentNullException.ThrowIfNull(value);
