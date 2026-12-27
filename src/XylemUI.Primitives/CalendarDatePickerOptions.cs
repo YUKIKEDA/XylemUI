@@ -89,6 +89,17 @@ public sealed record CalendarDatePickerOptions
     internal (Signal<bool> Start, Signal<bool> End)? Invalid { get; init; }
 
     /// <summary>
+    /// Gets what wraps the box of the start's field (0) and of the end's (1) of a range that is typed; <see langword="null"/> for none.
+    /// </summary>
+    internal Func<int, Element, Element>? SideDress { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether a range's end moves along when its start is typed anew, so that the length stays: the
+    /// standard editor of a schedule (design §13.1, "予定表", "入力の画面").
+    /// </summary>
+    internal bool MovesEnd { get; init; }
+
+    /// <summary>
     /// Gets what a theme runs each time the popup opens to give its calendar its look: given the options of the calendar, the
     /// options the popup's calendar takes and what it runs with each of the calendar's parts when it is made.
     /// <see langword="null"/> for none.

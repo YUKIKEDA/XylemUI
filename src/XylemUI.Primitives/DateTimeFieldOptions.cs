@@ -113,4 +113,10 @@ public sealed record DateTimeFieldOptions
     /// 編集の部品"); <see langword="null"/> for nothing.
     /// </summary>
     internal Action? Submitted { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether a range's end moves along when its start is changed, so that the length stays: the standard
+    /// editor of a schedule (design §13.1, "予定表", "入力の画面").
+    /// </summary>
+    internal bool MovesEnd { get; init; }
 }

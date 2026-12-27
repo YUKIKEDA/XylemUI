@@ -313,6 +313,8 @@ internal static partial class TextsMarkerCost
 
         public void SetDarkTitleBar(bool dark) { }
 
+        public bool HearsAnnouncements => false;
+
         public void Announce(string message, AnnouncePriority priority) { }
 
         public void Dispose() { }
