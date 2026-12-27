@@ -2119,6 +2119,10 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
         public void Activate() => Requests.Add("activate");
 
+        public System.Numerics.Vector2 ClientToScreen(System.Numerics.Vector2 clientPoint) => clientPoint;
+
+        public System.Numerics.Vector2 ScreenToClient(System.Numerics.Vector2 screenPoint) => screenPoint;
+
         public void SetEnabled(bool enabled) { }
 
         public void Announce(string message, AnnouncePriority priority) => Requests.Add($"announce {message} {priority}");
@@ -2185,6 +2189,8 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         public bool SetText(string text) => false;
 
         public bool SetText(string text, string? html) => false;
+
+        public bool SetImage(ClipboardImage image, string? text = null, string? html = null) => false;
     }
 
     private sealed class NoPlatform : IPointerPlatform

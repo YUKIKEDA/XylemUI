@@ -210,6 +210,11 @@ public static class PrimitiveKeyBindings
     public const string DataGridContext = "datagrid";
 
     /// <summary>
+    /// The key context of the box that holds a data grid's cell of an editable column, around its editor while it edits.
+    /// </summary>
+    public const string DataGridEditContext = "DataGridEdit";
+
+    /// <summary>
     /// The context of a schedule (design §13.1, "予定表", "キーと a11y"): the arrows move from its slot or its appointment that has the
     /// focus, Page Up and Page Down show the days before and after, the arrows with Shift stretch the times from the slot, Enter opens
     /// an editor, Delete deletes the appointment, and Escape ends a drag or lets go of the times stretched.
@@ -990,6 +995,15 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("ctrl-end", new ListActions.SelectLast(), Grid);
         _ = keymap.Bind("ctrl-shift-home", new ListActions.SelectFirst { Extend = true }, Grid);
         _ = keymap.Bind("ctrl-shift-end", new ListActions.SelectLast { Extend = true }, Grid);
+        _ = keymap.Bind("f2", new DataGridActions.Edit(), Grid);
+
+        // In an editor (design §13.1, "編集の終わり方"): Enter, Tab, and Shift with Tab commit and move; Esc cancels. An editor's own
+        // keys win over these, as a text field's Enter does, which commits through the editor's look.
+        const string Edit = DataGridEditContext;
+        _ = keymap.Bind("enter", new DataGridActions.CommitDown(), Edit);
+        _ = keymap.Bind("tab", new DataGridActions.CommitNext(), Edit);
+        _ = keymap.Bind("shift-tab", new DataGridActions.CommitPrevious(), Edit);
+        _ = keymap.Bind("escape", new DataGridActions.Cancel(), Edit);
     }
 
     /// <summary>
