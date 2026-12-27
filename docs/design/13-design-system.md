@@ -7342,6 +7342,7 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 - **置ける所と端の数（[2-6 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090900444)）:** 上下左右の 4 つの端と、文書の区画と、浮いた窓。Visual Studio、Qt（`Qt::DockWidgetArea`）、Dock、AvalonDock と同じである。`Places` の既定は、道具が `All`、文書が `Documents | Floating` である（問い 2 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090669248)から導いた: 道具は文書の区画にも入れ、文書は端へ出さない）。`Places` を書いた時も、文書の `Places` に端は入れられない（導いた。同じ決定。入れると `ArgumentException`）。`Places` に無い所には、ドラッグの間も落とす先の面と的を出さない（導いた）
 - **初めて出す端（[2-10 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090912679)、名前は[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)の例で見せた）:** `DefaultPlace` は、道具を初めて `Show` した時の端で、既定は下である（[2-10 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090912679)で「書かなければ下の端」とした）。端の数と同じく `DockSide` で書く
 - **端の大きさ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2073#issuecomment-8092023215)）:** 空の端に初めて道具を置く時、端の大きさ（`DockEdge.Size`）は、左右の端で幅 300、上下の端で高さ 200（論理画素）である。パネルの `MinimumSize` の方が大きい時は、そちらを使う。後から境の線をドラッグして変えられる
+- **四隅（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8112462306)）:** 左右の端が、窓の角まで届く。上下の端は、左右の端の間に置く
 - **最小の大きさ（[2-29 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090957743)）:** パネルごとの `MinimumSize`（既定は幅も高さも 100）。区画は、中のパネルの一番大きい値を使い、`SplitPane.Minimum` に渡す。境の線はそこで止まる
 - **木の型（[2-7 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090900444)、欄の名前は[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)）:** 種類ごとの型（`DockSplit`、`DockGroup`、`DockEdge`、`DockWindow`）。アプリが `switch` で読め、分ける節にタブの欄があるような、ありえない形を作れない。一覧は `IReadOnlyList<T>` で、中身は変えられない物にする（作り手の選択。ほかの公開の型と同じ）。子が 1 つになった `DockSplit` は、メソッドが返す時にたたむ（13 巡目の決定）
 - **分ける向きの型（導いた）:** `DockSplit.Axis` は、SplitView と同じ `SemanticsOrientation` にする。SplitView に渡す値なので、新しい型を作ると変換が 1 つ増えるだけである。欄の名前は `Axis` のままにする
@@ -7387,10 +7388,13 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 **隠すことと閉じること:**
 
 - **端へ畳む（問い 3 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090669679)）:** 道具のパネルは、窓の端に名前だけ残して畳める。名前を押すと、最後の大きさ（`DockEdge.Size`）で中身の上に滑り出る（導いた）
+- **滑り出た道具の大きさ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8112462306)）:** 内側の線をドラッグして変えられる。`DockEdge.Size` に書く
+- **畳んだ道具の「自動的に隠す」（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8112462306)）:** 同じ言葉のまま、オンの印を出す。もう一度選ぶと、端へ戻る
 - **隠れる時（[2-26 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090954170)）:** パネルの外のどこかを押した時と、Esc を押した時に隠れる。ポインタが外へ出ただけでは隠れない。動きは OS の動きを減らす設定に従い、その設定の時は動かさずに出し入れする（同じ決定）。滑る長さは `FluentMotion` の長さである（導いた。ほかの部品の動きと同じ）
 - **閉じた道具（問い 4 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090671115)）:** 隠して場所を覚え、`Show` で前と同じ場所に出す
 - **閉じた後のタブ（問い 6 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090692411)）:** ドックの中のタブは、直前に見ていたタブ（`DockGroup.Recent`）を選ぶ。§13.1「Tabs」の「次、無ければ前」は、ドックの外の Tabs の決まりのままである。VS Code の `workbench.editor.focusRecentEditorAfterClose`（既定 true、`workbench.contribution.ts` 392〜397 行目）と zed の既定と同じである
 - **最後のタブを閉じた区画（問い 7 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090692811)）:** 区画を消し、隣を広げる。最後の文書の区画だけは残し、`DockOptions.Empty` を出す。VS Code の `workbench.editor.closeEmptyGroups`（既定 true）と同じである。端が空になった時は、端そのものを描かない（導いた。空の区画を消す決定と同じ）
+- **消えた区画のフォーカス（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8112497896)）:** 直前にフォーカスのあった区画の、最後にいた所へ移す
 
 **浮いた窓:**
 
@@ -7413,8 +7417,9 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 - VS Code の Alt+数字（`editorCommands.ts` 652〜664 行目）、F6（`navigationActions.ts` 379〜400 行目）、Ctrl+Alt+←→（`editorActions.ts` 2141〜2167 行目）と同じキーである
 - ドックの外の `Tabs` には、Ctrl+W も Alt+数字も付けない（行 B3 の決定のまま）
 - Ctrl+Alt+矢印は、制限で動かせないパネルと、置けない向きでは何もせずに祖先へ渡す（導いた。上の「制限」）
+- そのパネルを置けない区画は、隣と数えない。文書を道具の端の向きへ動かすと、文書の区画を新しく作る（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8112497896)）
 
-**1 つの区画を広げる（問い 13 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090718907)、キーは [2-17](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090938020)、ボタンは[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)）:** ほかの区画と端を一時的に隠し、今の区画だけを窓いっぱいにする。もう一度操作すると戻る。配置は変えずに、広げている区画の印（`Zoomed`）だけを持ち、保存しない。隠した区画は止めずに隠すだけで、戻す時に作り直さない。既定のキーは付けず、ボタン、右クリックのメニュー、タブの帯の空いた所のダブルクリックで切り替える。文書の区画のボタンは、タブの帯の右端に置き、アイコンは `Maximize`、広げている間は元に戻すアイコン `SquareMultiple` にする（元に戻すアイコンは[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)、字形の名前は導いた）。道具の区画では、「…」のメニューから広げる（導いた。道具の区画のボタンは「畳む」「…」「閉じる」の 3 つと決まっている）
+**1 つの区画を広げる（問い 13 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090718907)、キーは [2-17](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090938020)、ボタンは[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)）:** ほかの区画と端を一時的に隠し、今の区画だけを窓いっぱいにする。もう一度操作すると戻る。配置は変えずに、広げている区画の印（`Zoomed`）だけを持ち、保存しない。隠した区画は止めずに隠すだけで、戻す時に作り直さない。既定のキーは付けず、ボタン、右クリックのメニュー、タブの帯の空いた所のダブルクリックで切り替える。文書の区画のボタンは、タブの帯の右端に置き、アイコンは `Maximize`、広げている間は元に戻すアイコン `SquareMultiple` にする（元に戻すアイコンは[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)、字形の名前は導いた）。道具の区画では、「…」のメニューから広げる（導いた。道具の区画のボタンは「畳む」「…」「閉じる」の 3 つと決まっている）隠れている区画のパネルが、アプリの操作や F6 で選ばれた時は、広げるのをやめて見せる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8112497896)）。
 
 **右クリックのメニュー（問い 10 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090701033)、中身は [2-28 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090954170)、文言は[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)）:** タブの右クリックと、メニューのキー（Shift+F10 とアプリケーション キー）で開く。上から、閉じる、ほかを閉じる、右側をすべて閉じる（この 2 つは文書だけ）、新しい窓に出す（浮いた窓の中では、元の窓に戻す）、自動的に隠す（道具だけ）、移動（左・右・上・下の区画と、4 つの端のサブメニュー）、区画を広げる、である。制限で使えない項目は、消さずに灰色にする。道具の区画の「…」のボタンは、同じメニューを開く（導いた）。
 

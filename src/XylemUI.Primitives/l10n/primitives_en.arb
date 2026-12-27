@@ -432,5 +432,15 @@
   "textLimitReachedMessage": "not added because the maximum character count was reached.",
   "@textLimitReachedMessage": {"description": "What a screen reader reads when a text field drops what was typed over its maximum length (design §4.4.1, \"命令で読ませる口\"), after the character it has read itself: \"k, not added because…\"; WinUI's UIA_TEXT_MAX_CHARACTER_COUNT_REACHED; English and Japanese only."},
   "columnWidthMessage": "Column {name} width: {width} pixels.",
-  "@columnWidthMessage": {"description": "What a screen reader reads when a key changes the width of a table's column (design §4.4.1, \"命令で読ませる口\"): the header's text and the width; WinUI's TableViewColumnWidthChanged; English and Japanese only.", "placeholders": {"name": {"type": "String"}, "width": {"type": "int", "format": "decimalPattern"}}}
+  "@columnWidthMessage": {"description": "What a screen reader reads when a key changes the width of a table's column (design §4.4.1, \"命令で読ませる口\"): the header's text and the width; WinUI's TableViewColumnWidthChanged; English and Japanese only.", "placeholders": {"name": {"type": "String"}, "width": {"type": "int", "format": "decimalPattern"}}},
+  "dockDocumentsLabel": "Documents",
+  "@dockDocumentsLabel": {"description": "The name of the region of a dock's documents, which a screen reader reads when the focus comes to it (design §13.1, \"ドッキング\"); English and Japanese only."},
+  "dockLeftLabel": "Left",
+  "@dockLeftLabel": {"description": "The name of the region at a dock's left edge (design §13.1, \"ドッキング\"); English and Japanese only."},
+  "dockTopLabel": "Top",
+  "@dockTopLabel": {"description": "The name of the region at a dock's top edge (design §13.1, \"ドッキング\"); English and Japanese only."},
+  "dockRightLabel": "Right",
+  "@dockRightLabel": {"description": "The name of the region at a dock's right edge (design §13.1, \"ドッキング\"); English and Japanese only."},
+  "dockBottomLabel": "Bottom",
+  "@dockBottomLabel": {"description": "The name of the region at a dock's bottom edge (design §13.1, \"ドッキング\"); English and Japanese only."}
 }

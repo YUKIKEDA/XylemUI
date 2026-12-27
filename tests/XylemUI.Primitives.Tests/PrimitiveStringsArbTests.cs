@@ -239,6 +239,11 @@ public sealed class PrimitiveStringsArbTests
         "navigationPaneClosedMessage",
         "textLimitReachedMessage",
         "columnWidthMessage",
+        "dockDocumentsLabel",
+        "dockLeftLabel",
+        "dockTopLabel",
+        "dockRightLabel",
+        "dockBottomLabel",
     ];
 
     /// <summary>

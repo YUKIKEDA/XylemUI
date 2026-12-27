@@ -312,6 +312,13 @@ public static partial class Primitive
         public NodeHandle SelectedNode() => _selectedTab?.Node ?? default;
 
         /// <summary>
+        /// Gets the node of a key's tab.
+        /// </summary>
+        /// <param name="k">The key.</param>
+        /// <returns>The node, or none when the key has no tab.</returns>
+        public NodeHandle NodeOf(TKey k) => _tabs.TryGetValue(k, out Tab? tab) ? tab.Node : default;
+
+        /// <summary>
         /// Asks to close the selected tab, when it can be closed.
         /// </summary>
         /// <returns>Whether the close was asked.</returns>
@@ -331,7 +338,7 @@ public static partial class Primitive
             }
 
             int to = forward ? at + 1 : at - 1;
-            if (to < 0 || to >= _items.Count)
+            if (to < 0 || to >= _items.Count || !CanMove(_items[at]))
             {
                 return false;
             }
@@ -339,6 +346,9 @@ public static partial class Primitive
             MoveTo(_current, to);
             return true;
         }
+
+        // Whether the app lets an item's tab be moved.
+        private bool CanMove(T item) => settings.IsMovable is null || settings.IsMovable(item);
 
         // Whether a tab of the items can be closed: it can be chosen, and the app's function says so.
         private bool CanClose(int index) =>
@@ -662,24 +672,27 @@ public static partial class Primitive
             {
                 // A tab that can be chosen is dragged within the strip, with its look made again under the pointer (zed's
                 // DraggedTab, pane.rs lines 5055 to 5080); dropped on a tab, it takes that tab's place (pane.rs lines 2983 to 2987).
-                _ = element
-                    .DragSource(
+                if (CanMove(item.Get()))
+                {
+                    _ = element.DragSource(
                         () => new TabDrag(this, k),
                         new DragSourceOptions { Preview = () => look(new TabLook<T>(item, selectedNow, enabled, closable, null), place, stepState) }
-                    )
-                    .DropTarget(
-                        new DropTargetOptions<TabDrag>
-                        {
-                            CanDrop = IsOurs,
-                            Drop = (in DragEvent<TabDrag> e) =>
-                            {
-                                if (_indexOf.TryGetValue(k, out int place))
-                                {
-                                    MoveTo(e.Value.Key, place);
-                                }
-                            },
-                        }
                     );
+                }
+
+                _ = element.DropTarget(
+                    new DropTargetOptions<TabDrag>
+                    {
+                        CanDrop = IsOurs,
+                        Drop = (in DragEvent<TabDrag> e) =>
+                        {
+                            if (_indexOf.TryGetValue(k, out int place))
+                            {
+                                MoveTo(e.Value.Key, place);
+                            }
+                        },
+                    }
+                );
             }
 
             if (selectedNow.Peek())

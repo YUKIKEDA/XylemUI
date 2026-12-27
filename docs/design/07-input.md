@@ -728,6 +728,7 @@ internal sealed class FocusManager
 | `TabStrip` | `home` / `end` / `delete` | `tabstrip::SelectFirst` / `tabstrip::SelectLast` / `tabstrip::Close`（行 B3） |
 | `TabStrip && manual` | `enter`・`space` | `tabstrip::Select`（手動の選択の帯と Stepper。自動の選択の帯では受けずに祖先へ渡す。行 B3） |
 | `Tabs` | `ctrl-tab`・`ctrl-pagedown` / `ctrl-shift-tab`・`ctrl-pageup` / `ctrl-shift-pageup` / `ctrl-shift-pagedown` / `ctrl-f4` | `tabs::SelectNext` / `tabs::SelectPrevious` / `tabs::MovePrevious` / `tabs::MoveNext` / `tabs::Close`（行 B3） |
+| `Dock` | `ctrl-w` / `alt-1` から `alt-9` / `alt-0` / `f6` / `shift-f6` / `ctrl-alt-left`・`ctrl-alt-right`・`ctrl-alt-up`・`ctrl-alt-down` | `dock::Close` / `dock::SelectTab(n)` / `dock::SelectLastTab` / `dock::NextPart` / `dock::PreviousPart` / `dock::MoveLeft`・`dock::MoveRight`・`dock::MoveUp`・`dock::MoveDown`（できない時は祖先へ渡す。§13.1「ドッキング」の「キー」。行 DK3） |
 | `Splitter && horizontal` / `Splitter && !horizontal` | `left` / `right`、`up` / `down` | `splitter::MoveBackward` / `splitter::MoveForward`（区切りの向きに沿った 2 つの矢印。もう一方の 2 つは束縛が無く、祖先へ渡る。§13.1「入れ物の組」の「キー」。行 B3） |
 | `Splitter` | `home` / `end` / `enter` / `escape` | `splitter::ToMinimum` / `splitter::ToMaximum` / `splitter::ToggleCollapse`（たためる区画が無ければ受けずに祖先へ渡す） / `splitter::CancelDrag`（ドラッグ中だけ受ける。行 B3） |
 | `NavigationView && !horizontal` / `NavigationView && horizontal` | `up` / `down`、`left` / `right` | `navigationview::FocusPrevious` / `navigationview::FocusNext`（左の形の一覧と Flyout と「その他」のメニューは上下、上の形の帯は左右。フォーカスだけを動かし、表示中の項目の端で止まって祖先へ渡す。§13.1「ナビゲーションの組」の「キー」。行 B5） |
