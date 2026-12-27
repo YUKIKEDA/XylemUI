@@ -132,7 +132,7 @@ public static partial class Primitive
             Computed<IReadOnlyList<int>> entries = Computed.Create<IReadOnlyList<int>>(() => PageIndices(pages.Get()));
             Element band = (_vertical ? Column() : Row()).For(entries, static i => i, Pip);
             _band = band.Node;
-            tree.SetStyle(_band, tree.Nodes.GetRef(_band).Layout.Style with { FlexShrink = 0 });
+            tree.SetStyle(_band, tree.WrittenStyleOf(_band) with { FlexShrink = 0 });
             band = _row.Attach(band, _vertical ? PrimitiveKeyBindings.PipsPagerVerticalContext : PrimitiveKeyBindings.PipsPagerContext);
             _ = Effect.Create(() => tree.SetPartAccessibility(_band, BandInfo(pages.Get(), _strings.Get())));
 
@@ -373,7 +373,7 @@ public static partial class Primitive
         // Clips the box to a length along the row, or none when it is below 0, and moves the row back by an offset.
         private void Place(float length, float offset)
         {
-            LayoutStyle clip = tree.Nodes.GetRef(_clip).Layout.Style;
+            LayoutStyle clip = tree.WrittenStyleOf(_clip);
             Length along = length < 0 ? Length.Auto : Length.Px(length);
             LayoutStyle clipped = _vertical ? clip with { Height = along } : clip with { Width = along };
             if (clipped != clip)
@@ -381,7 +381,7 @@ public static partial class Primitive
                 tree.SetStyle(_clip, clipped);
             }
 
-            LayoutStyle band = tree.Nodes.GetRef(_band).Layout.Style;
+            LayoutStyle band = tree.WrittenStyleOf(_band);
             EdgeInsets<LengthPercentageAuto> margin = _vertical ? EdgeInsets.Margin(0, -offset, 0, 0) : EdgeInsets.Margin(-offset, 0, 0, 0);
             if (band.Margin != margin)
             {

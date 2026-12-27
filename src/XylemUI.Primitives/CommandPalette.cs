@@ -207,7 +207,7 @@ public static partial class Primitive
         // In a low window the list alone gives way: the other nodes of the column keep their height.
         private Element Whole(Element element)
         {
-            tree.SetStyle(element.Node, tree.Nodes.GetRef(element.Node).Layout.Style with { FlexShrink = 0 });
+            tree.SetStyle(element.Node, tree.WrittenStyleOf(element.Node) with { FlexShrink = 0 });
             return element;
         }
 

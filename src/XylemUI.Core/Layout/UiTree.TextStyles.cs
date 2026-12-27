@@ -37,6 +37,18 @@ internal sealed partial class UiTree
     /// <param name="value">The fields and their values, checked by the caller.</param>
     internal void SetTextStyleField(NodeHandle node, in InheritedTextStyle value)
     {
+        if (TriedStyles.IsActive && _tried is not null)
+        {
+            InheritedTextStyle shown = ShownTextStyle(node, in value, value.Fields);
+            SetShownTextStyle(node, in shown);
+            return;
+        }
+
+        SetShownTextStyle(node, in value);
+    }
+
+    private void SetShownTextStyle(NodeHandle node, in InheritedTextStyle value)
+    {
         if (Nodes.GetRef(node).Text is { } leaf)
         {
             SetOwnTextStyle(node, leaf, in value);
