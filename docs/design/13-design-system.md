@@ -6253,20 +6253,28 @@ public sealed class MarkdownDocument
   - アプリが入れ物を変えた時は、選択を文字に付けて動かし、元に戻す記録を捨てる。`TextField` の Signal への書き込みと同じである
 - **行の頭:** Enter は、前の行の頭の空白を次の行に写す。「{」で終わる行の後でも同じである（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069046916)））。言語に合わせて下げる動きは、行 CE1 で足す。行の頭の空白の中の Backspace は、手前の `TabSize` の倍数の桁まで消す（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069047296)）。VS Code `common/config/editorOptions.ts` 7040〜7041 行目の `useTabStops`）
 - **Home（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067668883)））:** 行の最初の、空白でない文字へ行く。もう 1 回押すと行の頭へ行く
-- **行の全体のコピー（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067668460)））:** 何も選ばずにコピーか切り取りをすると、キャレットのある行の全体を、改行ごと取る。その文字をコードの欄に貼ると、キャレットのある行の上に入る（貼る場所は提案）
-- **キャレットのある行（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067660759)））:** 細い枠で囲む。枠は行番号の所から右の端までで、文字を選んでいる間は出さない（範囲と、選んでいる間のことは提案）
+- **行の全体のコピー（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067668460)））:** 何も選ばずにコピーか切り取りをすると、キャレットのある行の全体を、改行ごと取る。その文字をコードの欄に貼ると、キャレットのある行の上に入る（貼る場所も[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)）
+- **キャレットのある行（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067660759)））:** 細い枠で囲む。枠は行番号の所から右の端までで、文字を選んでいる間は出さない（範囲と、選んでいる間のことも[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)）
 - **かっこを自動で閉じること（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067695657)））:** コードの欄ではしない。言語ごとの設定と一緒に、行 CE1 で入れる
 - **Tab（決定（[1 巡目の 2](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014120576)））:** Tab は字下げで、Shift+Tab は戻す。Ctrl+M で、Tab が次の部品へ移る形と切り替え、もう一度押すと戻る（決定（[8069097996](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069097996)）。macOS は Ctrl+Shift+M で、VS Code から導いた）。今ある文字の欄（`TextField`）は変えない。zed の既定のキーも Tab と Shift+Tab を字下げに割り当てる（`assets/keymaps/default-windows.json` 65〜66 行目）
   - 選択が 2 行以上にかかる時は、かかる行の全部を字下げする。1 行の中の時は、次の `TabSize` の倍数の桁まで空白を入れる（`IndentWithSpaces = false` ではタブの文字を 1 つ）。既定は空白 4 つである（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069046538)）。zed `assets/settings/default.json` 1690・1692 行目）
-  - 出る方法を利用者に知らせる（WCAG 2.1.2）。欄に入った時に読む説明文に「Ctrl+M の後に Tab」を書く。説明文が入るまで、`CodeField` は `internal` のままにする
-  - Ctrl+M の切り替えは欄ごとに持ち、切り替えた時に「Tab キーで次の部品へ移動します」「Tab キーで字下げします」を行 AX5 の知らせで読み上げる
+  - 出る方法を利用者に知らせる（WCAG 2.1.2）。欄に入った時に読む説明文に、出るためのキーを書く（下の「欄から出るキーの説明と知らせ」）
+  - Ctrl+M の切り替えは欄ごとに持ち、切り替えた時に新しい状態を読み上げる（下の「欄から出るキーの説明と知らせ」）
   - 読むだけの欄では、Tab はいつも次の部品へ移る
-- **行番号:** 既定で出す。これは決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018359530)）である。zed の既定も出す（`assets/settings/default.json` 750 行目）。選択とコピーに入らない。幅は、行の数の桁に合わせ、左に 1 桁、右に 2 桁の空きを足す（空きは提案）
-- **行へ移動:** Ctrl+G で、行の番号を受ける小さな欄を検索の欄と同じ所に出し、Enter でその行の頭へ移る。zed も Ctrl+G である（`default-windows.json` 630 行目）
+- **読み上げる範囲:** コードの欄は、文字の全体を持つ葉が無いので、文字の範囲（§4.4.1「P02g2 が足す形」の run）を、葉からではなく、行から作る（`ITextRunLines`）。run の節、キャレットと選択、支援技術からの選択の受け方は、`TextField` と同じである
+  - **出す行（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2081#issuecomment-8093110595)、2026-12-26）:** 10 万文字までの文字は、全部の行を出す。それより長い文字は、見える行と前後の 1,000 行ずつ（片側は 5 万文字まで）と、キャレットの行と前後の 500 行ずつを出す。1 行が長い文字でも、支援技術に渡す量を抑えるためである。見える行は、5 万文字を超えても出す。キャレットの前後は、片側を 2 万 5 千文字までにする（作り手の選択。行の数と同じく、見える行の半分）。VS Code 1.151.1 は、キャレットのある 500 行の固定の区切りだけを渡す（`src/vs/editor/common/config/editorOptions.ts` 6231〜6235 行目、`src/vs/editor/browser/controller/editContext/screenReaderUtils.ts` 40〜49 行目）
+  - **動かす時:** 残りが半分（見える行の前後は 500 行か 2 万 5 千文字、キャレットの前後は 250 行か 1 万 2,500 文字）を切るまでは、出す行を動かさない。動かす時は、1 か所ずつ、行を外すか足す。残る行の節は同じ物のままなので、支援技術が持っている位置が、途中で別の行を指さない
+  - **見える行から離れたキャレット（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2081#issuecomment-8093110595)、2026-12-26）:** ホイールなどでキャレットから遠くへスクロールした間も、選択はキャレットの所のままで、NVDA の「今の行を読む」はキャレットの行を読む。2 か所の間に飛ばした行がある時は、その所に「…」だけの行を 1 つ置く。飛ばした行が 1 行だけなら、「…」を置かずに出す。支援技術が「…」の行にキャレットを置いた時は、飛ばした最初の行の頭に置く。VS Code も、スクロールではキャレットの行を渡すのをやめない（`src/vs/editor/browser/controller/editContext/native/screenReaderSupport.ts` 118〜123 行目）
+  - **長い行（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2081#issuecomment-8093110595)、2026-12-26）:** 10 万文字を超える文字の中の、10,000 文字を超える行は、画面と同じ所で切って、改行を付けて出す。10 万文字までの文字では切らない。VS Code は、読み上げソフトを使っていると分かっている時は、行の全体を渡す（`screenReaderContentSimple.ts` 159〜165 行目）
+  - **文字の位置:** 1 文字ずつの位置と幅は、画面に出た行にだけ付ける。ほかの行は整形していないためである。画面から出た行の位置は、その行の文字か、書体か、フォントが変わるまで残す。拡大鏡と読み上げの強調が要るのは、画面にある文字だけである
+  - **見える所へのスクロール:** 支援技術が文字の範囲を見せるように求めた時は、その範囲の行まで縦に動かす
+- **欄から出るキーの説明と知らせ（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2081#issuecomment-8093110595)、2026-12-26）:** Tab が字下げをする間、欄の説明（UIA の FullDescription）に「Tab で次へ移るには、先に Ctrl+M を押します」（英語は "To leave with Tab, press Ctrl+M first"）と書く。キーは、アプリのキーの割り当てから、メニューと同じ書き方で出す。Tab が次の部品へ移る時と、読むだけの欄には書かない。Ctrl+M を押した時は、新しい状態を §4.4.1「命令で読ませる口」で読ませる: 「Tab で次の部品へ移ります」（"Tab moves to the next control"）と「Tab で字下げします」（"Tab indents"）。続けて押した時は、§4.4.1 の「続けて起きた時」のとおりに減らす。英語の 2 つの文は、[決まった日本語の文](https://github.com/YUKIKEDA/XylemUI/pull/2081#issuecomment-8093110595)から導いた。VS Code も押した時に読ませる（`src/vs/editor/contrib/toggleTabFocusMode/browser/toggleTabFocusMode.ts` 34〜42 行目）
+- **行番号:** 既定で出す。これは決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018359530)）である。zed の既定も出す（`assets/settings/default.json` 750 行目）。選択とコピーに入らない。幅は、行の数の桁に合わせ、左に 1 桁、右に 2 桁の空きを足す（空きも[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)）
+- **行へ移動（キーは[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)）:** Ctrl+G で、行の番号を受ける小さな欄を検索の欄と同じ所に出し、Enter でその行の頭へ移る。zed も Ctrl+G である（`default-windows.json` 630 行目）
   - 番号を打つたびに、その行を欄の真ん中に見せる。Esc で閉じると、元の位置へ戻る。これは決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067667990)）である
-  - 見せている行には、キャレットのある行と同じ枠を付ける。最後の行より大きい番号は最後の行にする。番号でない文字では、元の位置を見せ、Enter は何もしない。欄の外の文字を押すと、位置を戻さずに閉じる（どれも提案）
+  - 最後の行より大きい番号は最後の行にする（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)）。見せている行には、キャレットのある行と同じ枠を付ける。番号でない文字では、元の位置を見せ、Enter は何もしない。欄の外の文字を押すと、位置を戻さずに閉じる（この 3 つは提案）
 
-**キーと動作（提案。名前と文脈も。行 DV3・DV4 が、入れた行を §7「ショートカットと動作」の表へ写す）:** 文脈 `CodeField` と `DocumentView` は部品の箱に付け、`FindBar` と `GoToLineBar` は開いた欄に付ける。コードの欄の文字の編集は、今の `TextField && multiline` の行をそのまま使う。
+**キーと動作（提案。名前と文脈も。「行へ移動」の 3 つの名前 `code::GoToLine`・`code::ConfirmLine`・`code::CloseGoToLine` と、文脈の `CodeField`・`GoToLineBar` は、オーナーの[決定](https://github.com/YUKIKEDA/XylemUI/pull/2081#issuecomment-8112290765)。行 DV3・DV4 が、入れた行を §7「ショートカットと動作」の表へ写す）:** 文脈 `CodeField` と `DocumentView` は部品の箱に付け、`FindBar` と `GoToLineBar` は開いた欄に付ける。コードの欄の文字の編集は、今の `TextField && multiline` の行をそのまま使う。
 
 | 文脈 | Windows・Linux | macOS | 動作 | 読んだ所 |
 | --- | --- | --- | --- | --- |
@@ -6296,7 +6304,7 @@ public sealed class MarkdownDocument
 **検索の欄（決定（[1 巡目の 3](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014121254)））:** 部品が持つ。アプリは、消すことも（`FindBar = null`）、自分の要素に替えることもできる。コードの欄と文書の表示で同じ物を使う。
 
 - Ctrl+F で右上に開き、選んだ文字（1 行の中の時）を検索の語にする。Enter と F3 で次、Shift+Enter と Shift+F3 で前、Esc で閉じて元の欄へフォーカスを戻す。zed も Ctrl+F・F3・Shift+F3 である（`default-windows.json` 137・522・523 行目）
-- 端まで行ったら、反対の端から続ける（提案。VS Code `editorOptions.ts` 1869 行目の `loop: true`）。件数は「3/12」の形で出し、語を変えた時と移った時に読み上げる
+- 端まで行ったら、反対の端から続ける（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)。VS Code `editorOptions.ts` 1869 行目の `loop: true`）。件数は「3/12」の形で出し、語を変えた時と移った時に読み上げる
 - 大文字と小文字の区別、単語の単位の 2 つの切り替えを持つ。正規表現と置き換えは行 CE1 で決める
 - 検索は写しの上で背景のスレッドが行う。計算の間も打てる。見つけた所は薄い印、今の所は濃い印にする
 - 文書の表示では、見えている文字（Markdown の記号を除いた文字）を探す
