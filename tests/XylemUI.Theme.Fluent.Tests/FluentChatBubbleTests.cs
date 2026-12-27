@@ -71,7 +71,8 @@ public sealed class FluentChatBubbleTests
         Assert.Equal(textBox.Height + 16 + 2, bubbleBox.Height, 0.01f);
         Assert.Equal(c.ColorNeutralBackground3, Pixel(app, (int)bubbleBox.X + 8, (int)bubbleBox.Y + 4));
         TextStyle style = app.Tree.TextStyleOf(text);
-        Assert.Equal((14f, 20f), (style.Size, style.LineHeight));
+        Assert.Equal(14f, style.Size);
+        Assert.Equal(20f, style.Size * style.LineHeight, 0.01f);
     }
 
     /// <summary>
