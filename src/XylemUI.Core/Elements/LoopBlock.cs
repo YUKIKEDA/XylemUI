@@ -61,11 +61,8 @@ internal sealed class LoopBlock : IVirtualHost
     private int _size;
 
     // The slot of position 0. It is 0 until a list that reuses its rows moves back from an end by copies of its items, which are no
-    // whole ring, or jumps to rows none of which it shows.
+    // whole ring.
     private int _phase;
-
-    // The slot of the row in the viewport's middle, -1 before the first placing.
-    private int _middleSlot = -1;
 
     private int _count;
     private float _gap;
@@ -277,7 +274,7 @@ internal sealed class LoopBlock : IVirtualHost
         {
             _sized = true;
             float length = (_viewportRows * Stride) - _gap + _paddingStart + _paddingEnd;
-            LayoutStyle style = _tree.Nodes.GetRef(_box).Layout.Style;
+            LayoutStyle style = _tree.WrittenStyleOf(_box);
             _tree.SetStyle(_box, _horizontal ? style with { Width = Length.Px(length) } : style with { Height = Length.Px(length) });
             Invalidation.MarkMaterialized(_tree, _box);
             return true;
@@ -331,13 +328,6 @@ internal sealed class LoopBlock : IVirtualHost
         bool grows = _ring.Count < size;
         if (window != _window || grows)
         {
-            // A jump past every row shown gives each row another item. The row that comes to the middle is then another than the one
-            // that was there: assistive technology is told of another row, and not of a row whose name changed.
-            if (_reused is not null && _window >= 0 && Math.Abs(window - _window) >= size && Mod(middle + _phase, size) == _middleSlot)
-            {
-                _phase = Mod(_phase + 1, size);
-            }
-
             _window = window;
             changed = true;
             if (grows)
@@ -346,7 +336,6 @@ internal sealed class LoopBlock : IVirtualHost
             }
         }
 
-        _middleSlot = Mod(middle + _phase, size);
         if (changed)
         {
             Relink();
@@ -596,6 +585,10 @@ internal sealed class LoopBlock : IVirtualHost
         {
             source.Take(items);
             Updated(items.Count);
+            if (TriedStyles.IsActive)
+            {
+                _tree.TellItemsChanged(_box, HasKey);
+            }
         }
         finally
         {
@@ -615,7 +608,7 @@ internal sealed class LoopBlock : IVirtualHost
         else
         {
             DropAll();
-            (_window, _middleSlot, _phase) = (-1, -1, 0);
+            (_window, _phase) = (-1, 0);
         }
 
         _changed = true;
@@ -623,6 +616,19 @@ internal sealed class LoopBlock : IVirtualHost
         {
             Invalidation.MarkMaterialized(_tree, _box);
         }
+    }
+
+    private bool HasKey(object key)
+    {
+        for (int i = 0; i < _count; i++)
+        {
+            if (key.Equals(_items.KeyOf(i)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // A new row for a slot, in a scope of its own under the rows' owner, with the tree as the current one; a render that throws, or
@@ -668,7 +674,7 @@ internal sealed class LoopBlock : IVirtualHost
         }
 
         // The row's node is found by its item's key when a hot reload puts the focus and the scroll back (design §2.13, "フォーカス、キャレット、スクロール").
-        if (KeptSignals.IsActive)
+        if (HotReloadPlaces.KeepsRows)
         {
             HotReloadPlaces.MarkRow(_tree, element.Node, _items.KeyOf(item), slot / _count);
         }
