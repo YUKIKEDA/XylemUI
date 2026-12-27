@@ -271,15 +271,7 @@ public static partial class Primitive
             if (width != _laidWidth)
             {
                 _laidWidth = width;
-                _tree.SetStyle(
-                    _view,
-                    _tree.WrittenStyleOf(_view) with
-                    {
-                        FlexShrink = 0,
-                        Width = Length.Px(width),
-                        Height = Length.Percent(1),
-                    }
-                );
+                _tree.SetStyle(_view, _tree.WrittenStyleOf(_view) with { FlexShrink = 0, Width = Length.Px(width), Height = Length.Percent(1) });
             }
         }
 
