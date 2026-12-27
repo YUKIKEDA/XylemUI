@@ -290,6 +290,7 @@ public sealed class PrimitiveStringsArbTests
         "navigationPaneClosedMessage",
         "textLimitReachedMessage",
         "columnWidthMessage",
+        "documentQuoteLabel",
     ];
 
     /// <summary>

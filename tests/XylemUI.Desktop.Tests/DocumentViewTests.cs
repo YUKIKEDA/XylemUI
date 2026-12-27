@@ -127,6 +127,38 @@ public sealed class DocumentViewTests
     }
 
     /// <summary>
+    /// A quote is named in the window's language, so that a screen reader reads where it starts (the owner's decision on Issue
+    /// #1999), and the name follows a change of the language.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A document of a quote of a paragraph "quoted"; its view 400 × 200; the app's locales Japanese and English, the system's
+    ///   Japanese.
+    ///
+    /// Steps:
+    /// - Settle; read the Blockquote's name. Set the system's locales to English; settle; read it again.
+    ///
+    /// Expected:
+    /// - "引用", then "Quote".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Quote_IsNamedInTheWindowsLanguage()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => DocumentView(new Document(new QuoteBlock(Paragraph("quoted")))).Width(400).Height(200),
+            new HeadlessOptions { SupportedLocales = [CldrLocales.Ja, CldrLocales.En], SystemLocales = ["ja"] }
+        );
+        _ = app.PumpAndSettle();
+        string? japanese = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Blockquote))).Name;
+
+        app.SetSystemLocales(["en"]);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(("引用", "Quote"), (japanese, app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Blockquote))).Name));
+    }
+
+    /// <summary>
     /// The view shows each mark of a run in its style, an image as its alternative text, a table's cells in their column's
     /// alignment, and a list's items after their numbers from the list's start or after bullets (design §13.1, "文書の形": "範囲ごと
     /// の印", "文書の表示", and "画像": "null か、返らない時は、代わりの文字を出す").
