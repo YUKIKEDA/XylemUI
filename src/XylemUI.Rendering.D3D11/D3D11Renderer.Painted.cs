@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using TerraFX.Interop.DirectX;
+using XylemUI.Text;
 
 namespace XylemUI.Rendering.D3D11;
 
