@@ -177,7 +177,8 @@ public static partial class Fluent
                 more: More,
                 popup: content => PopoverSurface(theme, content.MinWidth(160)),
                 target: Target,
-                timesFrom: hasOwnLook ? float.PositiveInfinity : TwoLines
+                timesFrom: hasOwnLook ? float.PositiveInfinity : TwoLines,
+                reusesLooks: !hasOwnLook
             );
         }
 
