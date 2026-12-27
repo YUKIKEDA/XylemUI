@@ -16,11 +16,13 @@ internal abstract class ScheduleScopes<TKey>
     public abstract DialogHost UseDialogs();
 
     /// <summary>
-    /// Returns whether the occurrences from one on can be split from those before it.
+    /// Returns the occurrences the user may choose from, in the order they are shown in: the one alone first.
     /// </summary>
+    /// <param name="options">The options of the schedule.</param>
     /// <param name="series">The series and the occurrence.</param>
-    /// <returns>Whether they can.</returns>
-    public abstract bool CanSplit(AppointmentSeries series);
+    /// <param name="deletes">Whether the change is a deletion.</param>
+    /// <returns>The choices; empty when the app takes none.</returns>
+    public abstract RecurrenceScope[] ScopesOf(ScheduleOptions<TKey> options, AppointmentSeries series, bool deletes);
 
     /// <summary>
     /// Returns whether a change moves the days of a rule that the fields cannot show, whose new days are not known.

@@ -39,6 +39,9 @@ public sealed class ScheduleSeriesTests
         /// <summary>The app changes the rule of the series.</summary>
         OtherSeries,
 
+        /// <summary>The app takes the occurrence out of the series.</summary>
+        NoSeries,
+
         /// <summary>The app shows other days.</summary>
         OtherDays,
 
@@ -213,6 +216,8 @@ public sealed class ScheduleSeriesTests
     [InlineData(End.ReadOnly, false)]
     [InlineData(End.OtherSeries, false)]
     [InlineData(End.OtherSeries, true)]
+    [InlineData(End.NoSeries, false)]
+    [InlineData(End.NoSeries, true)]
     [InlineData(End.OtherDays, false)]
     [InlineData(End.Gone, false)]
     public async Task Question_WithNoAnswer_ChangesNothing(End end, bool deletes)
@@ -251,6 +256,9 @@ public sealed class ScheduleSeriesTests
             case End.OtherSeries:
                 series.Series = Draft(First, 9, "FREQ=DAILY");
                 scene.Data.Set([.. data]);
+                break;
+            case End.NoSeries:
+                scene.Data.Set([data[0] with { Repeats = false }, .. data.Skip(1)]);
                 break;
             case End.OtherDays:
                 scene.Date.Set(Monday.AddDays(7));
@@ -308,6 +316,67 @@ public sealed class ScheduleSeriesTests
 
         Assert.Equal((target.X, target.Y + 48), (lower.X, lower.Y));
         Assert.Equal(new(moved, moved with { Start = moved.Start.AddDays(1), End = moved.End.AddDays(1) }), Assert.Single(scene.Changes));
+    }
+
+    /// <summary>
+    /// The answer asks the app again whether the occurrence may go to its new times: what the app refuses by then is not applied.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The series a, whose Monday was dragged to Tuesday, in an app that takes no change to 10:00 or, for the other case, that takes
+    ///   none once the user is asked.
+    ///
+    /// Steps:
+    /// - Give Monday's occurrence an hour later, or leave the data; choose this one or all, and press Enter.
+    ///
+    /// Expected:
+    /// - The app was asked last about the times that the answer is for. No function is called; there is no dialog and no target, and
+    ///   the focus is on Monday's a, which is not faint.
+    /// </remarks>
+    /// <param name="moves">Whether the app moves the occurrence.</param>
+    /// <param name="downs">How often Down is pressed.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(true, 0)]
+    [InlineData(true, 2)]
+    [InlineData(false, 0)]
+    [InlineData(false, 2)]
+    public async Task Answer_ForTimesTheAppRefusesByThen_ChangesNothing(bool moves, int downs)
+    {
+        bool closed = false;
+        List<AppointmentChange<string>> asked = [];
+        await using var series = await SeriesScene.StartAsync(Rule, options =>
+            options with
+            {
+                CanChange = change =>
+                {
+                    asked.Add(change);
+                    return !closed && change.After.Start.Hour != 10;
+                },
+            }
+        );
+        ScheduleScene scene = series.Scene;
+        (int x, int y) = scene.Middle("a");
+        scene.Drag((x, y), (x + 100, y));
+        _ = Assert.Single(scene.App.FindByRole(SemanticsRole.Dialog));
+        Appointment<string> now = scene.Data.Peek()[0];
+        if (moves)
+        {
+            now = now with { Start = now.Start.AddHours(1), End = now.End.AddHours(1) };
+            scene.Data.Set([now, .. scene.Data.Peek().Skip(1)]);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        closed = !moves;
+        asked.Clear();
+        series.Answer(downs);
+
+        Assert.Equal(new(now, now with { Start = now.Start.AddDays(1), End = now.End.AddDays(1) }), Assert.Single(asked));
+        Assert.Equal((0, 0), (scene.Changes.Count, series.Changes.Count));
+        Assert.Empty(scene.App.FindByRole(SemanticsRole.Dialog));
+        Assert.Empty(scene.Targets());
+        Assert.Equal(1f, scene.OpacityOf("a"));
+        Assert.Equal(scene.Box("a").Node, scene.App.Tree.Focus.Focused);
     }
 
     /// <summary>

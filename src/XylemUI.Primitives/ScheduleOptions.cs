@@ -164,7 +164,8 @@ public sealed record ScheduleOptions<TKey>
     /// <see cref="RecurrenceScope.All"/>, which leaves nothing to choose on the first occurrence.</exception>
     public IReadOnlyList<RecurrenceScope> Scopes
     {
-        get;
+        // Made when read, which only a schedule with a series does: a list made here stays in every app that has a schedule.
+        get => field ?? [RecurrenceScope.This, RecurrenceScope.Following, RecurrenceScope.All];
         init
         {
             ArgumentNullException.ThrowIfNull(value);
@@ -173,7 +174,7 @@ public sealed record ScheduleOptions<TKey>
                     ? value
                     : throw new ArgumentException("The scopes have This or All, which the first occurrence can take.", nameof(value));
         }
-    } = [RecurrenceScope.This, RecurrenceScope.Following, RecurrenceScope.All];
+    }
 
     /// <summary>
     /// Gets what opens the app's editor: for a new appointment, from Enter on a free time, a second press on it, or a drag over the

@@ -36,33 +36,23 @@ public static partial class Primitive
 
         // Whether the app takes a change or the deletion of an appointment, alone or with others of its series.
         private bool CanTake(Appointment<TKey> appointment, bool deletes) =>
-            !appointment.ReadOnly && (TakesOne(deletes) || (SeriesOf(appointment) is { } series && ScopesOf(series, deletes).Length > 0));
-
-        private bool TakesOne(bool deletes) => deletes ? _options.Delete is not null : _options.Change is not null;
-
-        // The occurrences the user may choose from, in the order they are shown in.
-        private RecurrenceScope[] ScopesOf(AppointmentSeries series, bool deletes) =>
-            [
-                .. Enum.GetValues<RecurrenceScope>()
-                    .Where(scope =>
-                        _options.Scopes.Contains(scope)
-                        && scope switch
-                        {
-                            RecurrenceScope.This => TakesOne(deletes),
-                            RecurrenceScope.Following => _options.Scoping!.CanSplit(series),
-                            _ => true,
-                        }
-                    ),
-            ];
+            !appointment.ReadOnly
+            && (
+                (deletes ? _options.Delete is not null : _options.Change is not null)
+                || (SeriesOf(appointment) is { } series && _options.Scoping!.ScopesOf(_options, series, deletes).Length > 0)
+            );
 
         // Asks which occurrences a change, or a deletion with no appointment after it, applies to; one alone is taken without asking.
         private void ChooseScope(AppointmentSeries series, Appointment<TKey> before, Appointment<TKey>? after)
         {
-            RecurrenceScope[] scopes = ScopesOf(series, deletes: after is null);
+            RecurrenceScope[] scopes = _options.Scoping!.ScopesOf(_options, series, deletes: after is null);
 
             // The new days of a rule that the fields cannot show are not known: its occurrences move to another day one by one.
             bool keepsDays = after is not null && _options.Scoping!.MovesFixedDays(series, before, after);
-            RecurrenceScope[] open = keepsDays ? [.. scopes.Where(static scope => scope == RecurrenceScope.This)] : scopes;
+            RecurrenceScope[] open =
+                !keepsDays ? scopes
+                : scopes is [RecurrenceScope.This, ..] ? [RecurrenceScope.This]
+                : [];
             if (open.Length > 0 && scopes.Length > 1)
             {
                 Ask(new ScopeQuestion(series, before, after), scopes, open);
@@ -105,7 +95,9 @@ public static partial class Primitive
                 return;
             }
 
-            if (chosen is { } scope)
+            // The app may have changed the times, or what it takes, since the drag asked it: a place it refuses puts the appointment back, as
+            // a release there does.
+            if (chosen is { } scope && !(question.After is { } to && Refuses(question.Before, to)))
             {
                 Apply(scope, question.Series, question.Before, question.After);
             }
@@ -114,6 +106,18 @@ public static partial class Primitive
                 // The app took the occurrence away, and its box with the focus.
                 FocusTimes(question.Before);
             }
+        }
+
+        // Whether the app does not let an appointment go to other times.
+        private bool Refuses(Appointment<TKey> before, Appointment<TKey> after)
+        {
+            bool refused = false;
+            if (_options.CanChange is { } can)
+            {
+                Untracked(() => refused = !can(new AppointmentChange<TKey>(before, after)));
+            }
+
+            return refused;
         }
 
         // Follows the app's data while the user is asked: other times of the occurrence move the target. The question closes, and changes
@@ -151,6 +155,7 @@ public static partial class Primitive
                     return;
                 }
 
+                _refused.Set(Refuses(now, after));
                 ShowTarget(after);
                 _boxed.Set(_boxed.Peek() + 1);
             }

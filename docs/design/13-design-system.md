@@ -7254,6 +7254,7 @@ IEnumerable<Appointment<string>> Occurrences(Meeting meeting, DateRange range)
 - **聞く時:** 入力の画面を開く前（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089605035)）、ドラッグを離した時と長さを変えて離した時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089605439)）、Delete を押した時（導いた。同じ 3 つの範囲がある）に聞く。入力の画面の削除のボタンは、開く前に選んだ範囲を消し、もう 1 度は聞かない（導いた）
 - **聞かない時（導いた）:** 新しい予定、`ReadOnly` の回、`Series` が null を返した予定である
 - 聞いている間に、その回がアプリから渡されなくなったら、画面を閉じて何も変えない（導いた。上の「ドラッグ」の取り消しの決まり）。その回が `ReadOnly` になった時、`Series` が違う値を返すようになった時、ドラッグで聞いている間に別の日付の範囲へ替わった時も、同じ扱いにする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2151#issuecomment-8113045148)。選んだ時に、見えていた物と違う変更になる）。その回の時刻だけが変わった時は、ドラッグと同じく、新しい時刻から続ける（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2151#issuecomment-8113045148)）
+- 答えた時に、`CanChange` をもう 1 度尋ねる。ドラッグの時に尋ねた後で、その回の時刻か、アプリの都合が変わっているかもしれない。断られたら、何も変えずに元の位置へ戻す（提案（オーナーの確認待ち）。断られた場所でドラッグを離した時と同じ動き）。聞いている間に新しい時刻が断られる場所になったら、行き先の印も、置けない場所の見た目にする（提案（オーナーの確認待ち））
 - 予定表は、変更を渡す前と、聞いている間にデータが変わるたびに `Series` を呼ぶ。`AppointmentSeries` は record なので、等しければ同じ繰り返しである（作り手の選択）
 
 Syncfusion の WinUI 用は、直す時と消す時に部品が聞く（help.syncfusion.com の WinUI Scheduler「Appointment Editing」）。アプリが答えを決めておくこともできる。Flutter 用は、ドラッグでは聞かず、その回だけを例外にする（`views/calendar_view.dart` 2502〜2545 行目）。
