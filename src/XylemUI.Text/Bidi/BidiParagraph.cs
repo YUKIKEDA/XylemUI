@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using XylemUI.RecordTextSwitches.Text;
 using XylemUI.Text.Unicode;
 
 namespace XylemUI.Text.Bidi;
@@ -12,7 +13,20 @@ namespace XylemUI.Text.Bidi;
 /// <param name="Start">The first code unit.</param>
 /// <param name="Length">The number of code units.</param>
 /// <param name="Level">The embedding level; an odd one is drawn right to left.</param>
-internal readonly record struct BidiRun(int Start, int Length, byte Level);
+internal readonly record struct BidiRun(int Start, int Length, byte Level)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "BidiRun";
+        }
+
+        var text = RecordText.Begin("BidiRun");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// The Unicode Bidirectional Algorithm (UAX #9) for one paragraph at a time: the embedding levels of its code units, and the order
