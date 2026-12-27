@@ -596,6 +596,177 @@ public sealed class ToolPickTests
         Assert.NotEqual(Color.FromRgb(0xFFFFFF), shown[(50 * shownAcross) + 50]);
     }
 
+    /// <summary>
+    /// The pointer is an arrow over every part while picking, and the part's own again after it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two boxes, one with the hand and one with the text cursor; the pointer over the first; the tools' window open.
+    ///
+    /// Steps:
+    /// - Start picking; move to the second box; press Esc.
+    ///
+    /// Expected:
+    /// - The hand; the arrow as soon as the picking starts, with no move, and over the second box; then the text cursor, with no move.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Cursor_IsTheArrow_WhilePicking()
+    {
+        await using ScreenApp app = await ScreenApp.StartAsync(() =>
+            Column(
+                Box().Width(50).Height(50).Cursor(CursorKind.Hand).TestId("hand"),
+                Box().Width(50).Height(50).Cursor(CursorKind.Text).TestId("text")
+            )
+        );
+        app.Toggle();
+        MoveTo(app.App, app.App.Find("hand"));
+        Assert.Equal(CursorKind.Hand, app.App.Cursor);
+
+        StartPicking(app);
+        Assert.Equal(CursorKind.Arrow, app.App.Cursor);
+        MoveTo(app.App, app.App.Find("text"));
+        Assert.Equal(CursorKind.Arrow, app.App.Cursor);
+
+        Assert.True(app.App.Keyboard.Press(Key.Escape));
+        _ = app.App.PumpAndSettle();
+        Assert.Equal(CursorKind.Text, app.App.Cursor);
+    }
+
+    /// <summary>
+    /// A part of the title bar the app draws is picked, and the OS does not take the press to move the window.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window whose title bar the app draws: a bar that drags the window, with a text; the tools' window open.
+    ///
+    /// Steps:
+    /// - Ask what the OS's hit test answers at the text before, while, and after it is picked; pick it.
+    ///
+    /// Expected:
+    /// - The drag area, then the client area, then the drag area again. The text is selected.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Press_OnTheAppsTitleBar_PicksItsPart()
+    {
+        await using ScreenApp app = await ScreenApp.StartAsync(
+            () => Column(Box(Elements.Text("Title").TestId("title")).Height(32).WindowControlArea(WindowControlArea.Drag), Box().Height(100)),
+            options: new HeadlessOptions { TitleBar = TitleBarKind.Custom }
+        );
+        app.Toggle();
+        Rect box = app.App.Tree.WindowBoxOf(app.App.Find("title").Node);
+        (float x, float y) = (box.X + 4, box.Y + 4);
+        Assert.Equal(WindowControlArea.Drag, app.App.WindowControlAt(x, y));
+
+        StartPicking(app);
+        Assert.Null(app.App.WindowControlAt(x, y));
+        app.App.Pointer.Click((int)x, (int)y);
+        _ = app.App.PumpAndSettle();
+
+        Assert.Equal("Text \"Title\" #title", PartValues.LabelOf(app.Screen.Selected!));
+        Assert.Equal(WindowControlArea.Drag, app.App.WindowControlAt(x, y));
+    }
+
+    /// <summary>
+    /// A part that is not seen is not picked, and gets no frame when it is selected.
+    /// </summary>
+    /// <param name="how">Why the part is not seen.</param>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box with a color, and over it a box of the same size that is hidden, or has an opacity of 0; the tools' window open.
+    ///
+    /// Steps:
+    /// - Pick at the middle of them. Then select the box that is not seen by a search. Draw the window each time.
+    ///
+    /// Expected:
+    /// - The box under it is selected, with a frame. The one that is not seen has none: the window is drawn as before the tools opened.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("hidden")]
+    [InlineData("opacity")]
+    public async Task Press_OnAPartNotSeen_PicksWhatIsSeen(string how)
+    {
+        var options = new HeadlessOptions
+        {
+            Width = 200,
+            Height = 200,
+            Renderer = () => new WarpRenderer(),
+        };
+        await using ScreenApp app = await ScreenApp.StartAsync(
+            () =>
+            {
+                Element over = Box().Width(100).Height(100).Background(Color.FromRgb(0xFF0000)).Position(Position.Absolute).Left(0).Top(0);
+                over = how == "hidden" ? over.Visibility(Visibility.Hidden) : over.Opacity(0);
+                return Box(Box().Width(100).Height(100).Background(Color.FromRgb(0x336699)).TestId("seen"), over.TestId("unseen"));
+            },
+            options: options
+        );
+        Color[] bare = app.App.Windows[0].Capture(out _, out _);
+        app.Toggle();
+        StartPicking(app);
+        app.App.Pointer.Click(50, 50);
+        _ = app.App.PumpAndSettle();
+        Assert.Equal("Box #seen", PartValues.LabelOf(app.Screen.Selected!));
+        Assert.NotEqual(bare, app.App.Windows[0].Capture(out _, out _));
+
+        app.Window.Focus(app.Window.FindByRole(SemanticsRole.SearchBox)[0]);
+        _ = app.Window.Keyboard.Type("unseen");
+        _ = app.Window.Keyboard.Press(Key.Enter);
+        _ = app.App.PumpAndSettle();
+        Assert.Equal("Box #unseen", PartValues.LabelOf(app.Screen.Selected!));
+        Assert.Equal(bare, app.App.Windows[0].Capture(out _, out _));
+    }
+
+    /// <summary>
+    /// A press that goes on in the app when the picking starts is cancelled, and its release picks nothing and does not click.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A button that counts its clicks, in a box that counts the cancels and the releases; the tools' window open.
+    ///
+    /// Steps:
+    /// - Press the left button on it; start picking with the key; release the button; then press Esc and click it.
+    ///
+    /// Expected:
+    /// - One cancel, no release, and no click at the release, and the picking goes on with nothing new selected. The click at the end is
+    ///   the app's.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Start_CancelsAPressThatGoesOn()
+    {
+        int clicks = 0;
+        int cancels = 0;
+        int releases = 0;
+        await using ScreenApp app = await ScreenApp.StartAsync(
+            () =>
+                Column(Fluent.Button(Elements.Text("Save"), () => clicks++).TestId("save"))
+                    .On(PointerEventKind.Cancel, EventPhase.Bubble, (in PointerEvent _) => cancels++)
+                    .On(PointerEventKind.Up, EventPhase.Bubble, (in PointerEvent _) => releases++),
+            options: Fluently
+        );
+        app.Toggle();
+        PartRow? before = app.Screen.Selected;
+        MoveTo(app.App, app.App.Find("save"));
+        app.App.Pointer.Down();
+        _ = app.App.PumpAndSettle();
+
+        StartPicking(app);
+        Assert.Equal(1, cancels);
+        app.App.Pointer.Up();
+        _ = app.App.PumpAndSettle();
+        Assert.Equal((1, 0, 0), (cancels, releases, clicks));
+        Assert.True(app.Screen.Picker.IsPicking);
+        Assert.Same(before, app.Screen.Selected);
+
+        Assert.True(app.App.Keyboard.Press(Key.Escape));
+        app.App.Pointer.Click(app.App.Find("save"));
+        _ = app.App.PumpAndSettle();
+        Assert.Equal(1, clicks);
+    }
+
     private static void StartPicking(ScreenApp app)
     {
         Assert.True(app.App.Keyboard.Press(Key.C, PickModifiers));
