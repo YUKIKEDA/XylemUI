@@ -21,6 +21,11 @@ internal sealed class AppCore : IDisposable
 
     // The cores of the windows that closed inside a batch, an effect, or a frame: their OS windows go after it, or with the app.
     private readonly Queue<WindowCore> _toDestroy = new();
+
+    // The developer tools' windows, which no rule of the app counts (design §12.6, "画面").
+    private readonly List<WindowCore> _tools = [];
+
+    // What dispatches to the app's handlers alone, with no window open.
     private ActionDispatch? _appDispatch;
     private Signal<int>? _actionsEpoch;
     private int _actionsEpochValue;
@@ -49,6 +54,7 @@ internal sealed class AppCore : IDisposable
         ArgumentNullException.ThrowIfNull(scopeName);
         UiThread.VerifyAccess();
         _host = host;
+        Drag = new AppDrag(this);
         _quitsWithLastWindow = mode == QuitMode.LastWindowClosed || (mode == QuitMode.Default && !OperatingSystem.IsMacOS());
         RootScope = Scope.CreateUnder(default, static () => { }, scopeName);
         _previous = Current;
@@ -70,6 +76,21 @@ internal sealed class AppCore : IDisposable
     /// Gets the top-level windows that are open, in the order they opened.
     /// </summary>
     public IReadOnlyList<WindowHandle> Windows => _windows;
+
+    /// <summary>
+    /// Gets the app's one drag (design §6.0.1, "窓をまたぐドラッグ").
+    /// </summary>
+    public AppDrag Drag { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether more than one window is open, an owned one counted.
+    /// </summary>
+    public bool HasSeveralWindows => _windows.Count > 1 || (_windows.Count == 1 && _windows[0].Owns.Count > 0);
+
+    /// <summary>
+    /// Gets a value indicating whether one of the app's windows is active, an owned one counted.
+    /// </summary>
+    public bool IsActive => AnyActive(_windows);
 
     /// <summary>
     /// Gets a value indicating whether a window opens now: the app has no handle of it yet.
@@ -99,6 +120,14 @@ internal sealed class AppCore : IDisposable
     /// <param name="callback">The callback.</param>
     [UiThreadOnly]
     internal void Post(Action callback) => _host!.Post(callback);
+
+    /// <summary>
+    /// Returns the app's window in front at a point of the screen (<see cref="IAppHost.WindowAt"/>).
+    /// </summary>
+    /// <param name="screenPoint">The point, in physical pixels of the screen.</param>
+    /// <returns>The window, a disabled one too; <see langword="null"/> when none of the app's is in front there.</returns>
+    [UiThreadOnly]
+    internal WindowCore? WindowAt(System.Numerics.Vector2 screenPoint) => _host?.WindowAt(screenPoint);
 
     /// <summary>
     /// Returns the app that runs.
@@ -215,6 +244,68 @@ internal sealed class AppCore : IDisposable
         }
 
         return handle;
+    }
+
+    /// <summary>
+    /// Opens a window of the developer tools (design §12.6, "画面"). It is not in <see cref="Windows"/>, is asked nothing when the app
+    /// or the session ends, and closes when the last window of the app has closed.
+    /// </summary>
+    /// <param name="tool">The window.</param>
+    /// <returns>The window's core.</returns>
+    [UiThreadOnly]
+    public WindowCore OpenToolWindow(ToolWindow tool)
+    {
+        WindowCore core = null!;
+        Scope.RunOutside(() => core = _host!.OpenToolWindow(tool));
+        if (core.IsClosed)
+        {
+            DestroyLater(core);
+            return core;
+        }
+
+        _tools.Add(core);
+        core.Closed += (_, _) =>
+        {
+            // The OS destroyed the window itself.
+            if (_tools.Remove(core))
+            {
+                DestroyLater(core);
+            }
+        };
+        return core;
+    }
+
+    /// <summary>
+    /// Closes a window of the developer tools: tells it its last place, disposes its root, and destroys the OS's window, as
+    /// <see cref="Close"/> does the app's. Does nothing with one that has closed.
+    /// </summary>
+    /// <param name="core">The window's core.</param>
+    [UiThreadOnly]
+    public void CloseToolWindow(WindowCore core)
+    {
+        if (!_tools.Remove(core))
+        {
+            return;
+        }
+
+        bool inFlow = IsInFlow;
+        core.Tool!.Closing(core.Window.Placement);
+        _toDestroy.Enqueue(core);
+        try
+        {
+            core.WindowClosed();
+        }
+        finally
+        {
+            if (inFlow || _closing > 0)
+            {
+                _host!.Post(DestroyClosed);
+            }
+            else
+            {
+                DestroyClosed();
+            }
+        }
     }
 
     /// <summary>
@@ -534,6 +625,11 @@ internal sealed class AppCore : IDisposable
         // What a cleanup closes is destroyed below, after the root it belongs to (CloseNow).
         _closing++;
         List<Exception>? errors = null;
+        if (DevToolsSupport.IsSupported)
+        {
+            Try(CloseTools, ref errors);
+        }
+
         Try(() => Scope.Dispose(RootScope), ref errors);
 
         RemoveTrayIcons(ref errors);
@@ -728,6 +824,12 @@ internal sealed class AppCore : IDisposable
     // runs, any of which may open one, nor while Quit asks, which ends the app with its own code.
     private void EndWithLastWindow()
     {
+        // Also in an app that goes on without a window.
+        if (DevToolsSupport.IsSupported && _tools.Count > 0 && _windows.Count == 0 && _opening + _closing == 0)
+        {
+            CloseTools();
+        }
+
         if (
             _quitsWithLastWindow
             && _opened
@@ -741,6 +843,14 @@ internal sealed class AppCore : IDisposable
         {
             ExitCode = 0;
             EndLoop();
+        }
+    }
+
+    private void CloseTools()
+    {
+        while (_tools.Count > 0)
+        {
+            CloseToolWindow(_tools[^1]);
         }
     }
 
@@ -839,6 +949,19 @@ internal sealed class AppCore : IDisposable
 
             FindFront(window.Owns, ref front);
         }
+    }
+
+    private static bool AnyActive(List<WindowHandle> windows)
+    {
+        foreach (WindowHandle window in windows)
+        {
+            if (window.Core.Window.IsActive || AnyActive(window.Owns))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Where a route of the window starts: its focused node, or its root.

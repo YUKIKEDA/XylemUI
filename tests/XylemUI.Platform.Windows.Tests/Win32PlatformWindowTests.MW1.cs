@@ -72,6 +72,9 @@ public sealed partial class Win32PlatformWindowTests
             using var app = new Win32PlatformApp { UseWarp = true };
             using var first = new AnimatedWindow(app, "first");
             using var second = new AnimatedWindow(app, "second");
+
+            // The loop makes its own scheduler when it is first asked for, which must not happen between the two counts.
+            _ = Win32MessageLoop.FrameScheduler;
             int clocks = Win32MessageLoop.Clocks.Count;
             int presentsAtClose = 0;
             using var watchdog = new LoopWatchdog();

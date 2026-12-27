@@ -91,6 +91,15 @@ internal sealed class LoopBlock : IVirtualHost
     public float? FixedExtent => float.IsNaN(_extent) ? null : _extent;
 
     /// <inheritdoc/>
+    public bool GivesExtents => false;
+
+    /// <inheritdoc/>
+    public void InvalidateExtent(int index) => throw VirtualExtents.NoneGiven();
+
+    /// <inheritdoc/>
+    public void InvalidateExtents() => throw VirtualExtents.NoneGiven();
+
+    /// <inheritdoc/>
     public bool Horizontal => _horizontal;
 
     /// <inheritdoc/>
@@ -133,6 +142,7 @@ internal sealed class LoopBlock : IVirtualHost
     )
         where TKey : notnull
     {
+        UiTree.RefuseZoomedVirtualHost(tree, box);
         var source = new LoopItems<T, TKey>(key, render);
         var block = new LoopBlock(tree, box, source, state, options, horizontal);
         tree.SetVirtualHost(box, block);
@@ -359,6 +369,12 @@ internal sealed class LoopBlock : IVirtualHost
     public void TakeBack(object? left) { }
 
     /// <inheritdoc/>
+    public bool ReadsNewItems => false;
+
+    /// <inheritdoc/>
+    public void ReadNewItems() { }
+
+    /// <inheritdoc/>
     public bool EntersAtEnd => false;
 
     /// <inheritdoc/>
@@ -429,7 +445,7 @@ internal sealed class LoopBlock : IVirtualHost
         {
             (_pendingIndex, _pendingAlign) = (index, align);
             Invalidation.MarkMaterialized(_tree, _box);
-            _tree.NoteWork();
+            _tree.WindowOf(_box).NoteWork();
             return;
         }
 
@@ -455,7 +471,7 @@ internal sealed class LoopBlock : IVirtualHost
         target = Math.Max(0, target);
         Vector2 now = _state.Scroll.OffsetValue;
         _ = _state.Scroll.SetOffset(_horizontal ? now with { X = target } : now with { Y = target }, ScrollSource.App);
-        _tree.NoteWork();
+        _tree.WindowOf(_box).NoteWork();
     }
 
     /// <inheritdoc/>
@@ -469,7 +485,9 @@ internal sealed class LoopBlock : IVirtualHost
 
         // A list that reuses its rows has none for a position outside the window until the next frame.
         NodeHandle row = _reused is null ? _ring[Mod(index, _ring.Count)].Node : RowOf(index);
-        return _tree.Nodes.IsAlive(row) && (_tree.Focus.Focus(row) || _tree.Focus.FocusFirstIn(row) || _tree.Focus.FocusAnyIn(row));
+        return _tree.Nodes.IsAlive(row)
+            && _tree.WindowOf(row).Focus is var focus
+            && (focus.Focus(row) || focus.FocusFirstIn(row) || focus.FocusAnyIn(row));
     }
 
     /// <inheritdoc/>
@@ -548,7 +566,7 @@ internal sealed class LoopBlock : IVirtualHost
         {
             Vector2 now = _state.Scroll.OffsetValue;
             _ = _state.Scroll.SetOffset(_horizontal ? now with { X = target } : now with { Y = target }, ScrollSource.App);
-            _tree.NoteWork();
+            _tree.WindowOf(_box).NoteWork();
         }
     }
 

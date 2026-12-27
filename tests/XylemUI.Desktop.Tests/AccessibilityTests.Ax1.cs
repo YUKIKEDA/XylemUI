@@ -11,12 +11,12 @@ namespace XylemUI.Desktop.Tests;
 public sealed partial class AccessibilityTests
 {
     /// <summary>
-    /// Each role row AX1 adds takes its name from its content, holds no child, or holds its content as children, as the table of
-    /// roles says.
+    /// Each role added after Separator (row AX1's, and row DV4's Blockquote) takes its name from its content, holds no child, or holds
+    /// its content as children, as the table of roles says.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A column of a box for each of the 41 roles added after Separator, each holding a text "inner".
+    /// - A column of a box for each of the 42 roles added after Separator, each holding a text "inner".
     ///
     /// Steps:
     /// - Read each box's node: its name and its children.
@@ -66,7 +66,7 @@ public sealed partial class AccessibilityTests
         _ = app.PumpAndSettle();
         AccessibilityTree tree = app.AccessibilityTree();
 
-        Assert.Equal(41, added.Length);
+        Assert.Equal(42, added.Length);
         foreach (SemanticsRole role in added)
         {
             AccessibilityNode node = tree.Find(boxes[role].Node)!;

@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Numerics;
 using XylemUI.Text;
 
 namespace XylemUI.Testing;
@@ -40,8 +41,9 @@ public sealed class HeadlessWindow
     /// <param name="app">The app.</param>
     /// <param name="options">The window.</param>
     /// <param name="active">Whether the window is active from the start, as the app's first one is.</param>
+    /// <param name="tool">What a window of the developer tools is made from; <see langword="null"/> for a window of the app.</param>
     /// <param name="owned">What declared the window, for one that another window owns.</param>
-    internal HeadlessWindow(HeadlessApp app, WindowOptions options, bool active, OwnedWindow? owned)
+    internal HeadlessWindow(HeadlessApp app, WindowOptions options, bool active, ToolWindow? tool = null, OwnedWindow? owned = null)
     {
         _app = app;
         Owner = owned is null ? null : app.WindowOf(owned.Owner);
@@ -59,6 +61,7 @@ public sealed class HeadlessWindow
             _atlas = new GlyphAtlas(_rasterizer);
             _core = new WindowCore(app.Text, app.Settings, app.Clipboard, app.Launcher, options.SupportedLocales, options.ResolveLocale)
             {
+                Tool = tool,
                 Owned = owned,
             };
             Tree.AnimatesImages = app.Options.ImageAnimation;
@@ -418,6 +421,16 @@ public sealed class HeadlessWindow
     public IReadOnlyList<HeadlessAnnouncement> Announcements => _window.Announcements;
 
     /// <summary>
+    /// Gets or sets a value indicating whether the window tells its parts that assistive technology listens; one that does not is a
+    /// window nobody reads.
+    /// </summary>
+    internal bool HearsAnnouncements
+    {
+        get => _window.HearsAnnouncements;
+        set => _window.HearsAnnouncements = value;
+    }
+
+    /// <summary>
     /// Moves the window, or changes its size or its state, as the user does: <see cref="WindowHandle.PlacementChanged"/> or
     /// <see cref="OwnedWindowOptions.PlacementChanged"/> is raised once, as at the end of the user's operation. The position does not change where the pointer's input goes: its coordinates are
     /// the window's.
@@ -591,7 +604,14 @@ public sealed class HeadlessWindow
     {
         // The size is the logical one, given as it is: no rounding. The wrapper is the headless options' alone: the one an
         // app's assembly set for its desktop windows (WindowRoot) stays in the test process and is not read (design §13.2).
-        _core.Mount(root, _app.Options.RootWrapper, _app.Settings.Appearance, scopeName, _window.Size, _app.Options.Scale);
+        _core.Mount(
+            root,
+            _core.Tool is { } tool ? tool.Wrapper : _app.Options.RootWrapper,
+            _app.Settings.Appearance,
+            scopeName,
+            _window.Size,
+            _app.Options.Scale
+        );
         _core.AfterFirstFrame(() =>
         {
             _window.RootMounted();
@@ -608,6 +628,18 @@ public sealed class HeadlessWindow
     /// Gets a value indicating whether the window is minimized, or hidden with a minimized owner.
     /// </summary>
     internal bool IsHidden => _window.IsHidden;
+
+    /// <summary>
+    /// Returns whether the window is on the screen at a point.
+    /// </summary>
+    /// <param name="screenPoint">The point, in physical pixels of the screen.</param>
+    /// <returns>Whether it is.</returns>
+    internal bool Covers(Vector2 screenPoint) => _window.Covers(screenPoint);
+
+    /// <summary>
+    /// Puts the window in front of the others, as the OS does with a window that is pressed.
+    /// </summary>
+    internal void Raise() => _app.Raise(this);
 
     /// <summary>
     /// Runs or stops the frames of the window and of the windows it owns, after one was minimized or came back.

@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
 using XylemUI.Text;
@@ -251,6 +252,7 @@ public static class XylemApp
     /// <param name="root">The root function.</param>
     /// <param name="options">The window.</param>
     /// <param name="show"><see langword="true"/> to show the window after its first frame; the tests keep it hidden.</param>
+    /// <param name="tool">What a window of the developer tools is made from; <see langword="null"/> for a window of the app.</param>
     /// <param name="owned">What declared the window, for one that another window owns.</param>
     /// <returns>The window core, which owns the window; the caller disposes it.</returns>
     /// <exception cref="ArgumentException">The options' size is not a positive number, their supported locales hold a
@@ -265,6 +267,7 @@ public static class XylemApp
         Func<Element> root,
         WindowOptions options,
         bool show,
+        ToolWindow? tool = null,
         OwnedWindow? owned = null
     )
     {
@@ -275,6 +278,7 @@ public static class XylemApp
         UiThread.VerifyAccess();
         var core = new WindowCore(text, app.Settings, app.Clipboard, new PlatformLauncher(app), options.SupportedLocales, options.ResolveLocale)
         {
+            Tool = tool,
             Owned = owned,
         };
         try
@@ -304,7 +308,8 @@ public static class XylemApp
             (int width, int height) = window.ClientSize;
             float scale = window.ScaleFactor;
             var size = new Size(width / scale, height / scale);
-            core.Mount(root, WindowRoot.ReadWrapper(), app.Settings.Appearance, owned is null ? "XylemApp.Run" : "Elements.Window", size, scale);
+            Func<Func<Element>, Element>? wrapper = tool is null ? WindowRoot.ReadWrapper() : tool.Wrapper;
+            core.Mount(root, wrapper, app.Settings.Appearance, owned is null ? "XylemApp.Run" : "Elements.Window", size, scale);
 
             // The tree has its root now: assistive technology that asked before then gets the tree.
             // The first frame was presented in Mount, with the title bar and the backdrop the wrapper told: the window shows with
@@ -348,17 +353,11 @@ public static class XylemApp
         private GlyphAtlas? _atlas;
         private bool _loopRuns;
 
+        private GlyphAtlas Atlas => _atlas ??= new GlyphAtlas(platform.CreateRasterizer);
+
         public WindowCore OpenWindow(Func<Element> root, WindowOptions? options, OwnedWindow? owned)
         {
-            WindowCore core = XylemApp.OpenWindow(
-                platform,
-                text,
-                _atlas ??= new GlyphAtlas(platform.CreateRasterizer),
-                root,
-                options ?? new WindowOptions(),
-                show: true,
-                owned
-            );
+            WindowCore core = XylemApp.OpenWindow(platform, text, Atlas, root, options ?? new WindowOptions(), show: true, owned: owned);
 
             // The developer tools list every window of the app; they are not told of one that closed while it opened.
             if (DevToolsSupport.IsSupported && !core.IsClosed)
@@ -370,6 +369,9 @@ public static class XylemApp
             return core;
         }
 
+        public WindowCore OpenToolWindow(ToolWindow tool) =>
+            XylemApp.OpenWindow(platform, text, Atlas, tool.Root, tool.Options, show: true, tool: tool);
+
         public void Dispose() => _atlas?.Dispose();
 
         public void Quit(int exitCode)
@@ -380,6 +382,8 @@ public static class XylemApp
                 platform.Quit(exitCode);
             }
         }
+
+        public WindowCore? WindowAt(Vector2 screenPoint) => platform.WindowAt(screenPoint);
 
         public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => platform.AddTrayIcon(icon);
 

@@ -101,6 +101,16 @@ internal sealed class WindowCore : IDisposable
     public WindowHandle? Handle { get; set; }
 
     /// <summary>
+    /// Gets what a window of the developer tools is made from; <see langword="null"/> for a window of the app.
+    /// </summary>
+    public ToolWindow? Tool { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the window is the developer tools' and none of the app's (design §12.6, "画面").
+    /// </summary>
+    public bool IsTool => DevToolsSupport.IsSupported && Tool is not null;
+
+    /// <summary>
     /// Gets or sets what declared the window, for one that another window owns (<see cref="Elements.Window"/>); <see langword="null"/> for a
     /// top-level one.
     /// </summary>
@@ -115,6 +125,12 @@ internal sealed class WindowCore : IDisposable
     /// Gets a value indicating whether the OS window closed (<see cref="WindowClosed"/>), which it can also do while it opens.
     /// </summary>
     public bool IsClosed { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the window takes the pointer and the keyboard: not while a modal window that it owns or its file
+    /// dialog is open.
+    /// </summary>
+    public bool TakesInput => _modals == 0;
 
     /// <summary>
     /// Gets a value indicating whether a request to close the window came while it opened (<see cref="CloseRequested"/>): the app asks
@@ -214,10 +230,10 @@ internal sealed class WindowCore : IDisposable
 
         // A Mica window clears with transparency, so the OS's material shows behind the tree (design §6.0.2, "色").
         Color clear = window.UsesMica ? default : background;
-        Frames = new WindowFrames(Tree, RootNode, window.Target, atlas, scheduler, clear, window.TextRendering, time);
+        Frames = new WindowFrames(Tree.MainWindow, RootNode, window.Target, atlas, scheduler, clear, window.TextRendering, time);
         _target = window.Target;
         ExternalSurface.AddTarget(_target);
-        Input = new WindowInput(Tree, Frames, window.Pointer);
+        Input = new WindowInput(Tree.MainWindow, Frames, window.Pointer);
 
         // Until the window closes, a change of the OS's fonts builds its lists again, and waits for its frame before the fonts the
         // change retired are closed (design §4.5, "退いたフォント").
@@ -310,12 +326,14 @@ internal sealed class WindowCore : IDisposable
         // Under the app's root wherever the window was opened from: under a button's handler, the window would go when the part that
         // has the button is made again (design §6.0.1, "Scope の持ち主とアプリの根"). An owned window belongs to the scope it was declared
         // in, and goes with it. A rebuild makes the root under the same scope, and an owned window's under the one that declares it then.
-        _rootParent = Owned?.Scope ?? AppCore.Current?.RootScope.Value ?? default;
+        // The developer tools' window is under no scope of the app: what the app provides does not reach it.
+        _rootParent = IsTool ? default : Owned?.Scope ?? AppCore.Current?.RootScope.Value ?? default;
+        Tree.Actions.IsTool = IsTool;
 
         // The root's scope is keyed by the window's serial number (design §2.13, the table of scope keys), and the window is
         // rebuilt on a hot reload under the same number. An owned window's scope is keyed as the scopes around its element are, and
-        // the window is rebuilt with its owner (OwnedWindow.TakeOver).
-        if (KeptSignals.IsActive && Owned is null)
+        // the window is rebuilt with its owner (OwnedWindow.TakeOver). The developer tools' window stays as it is.
+        if (KeptSignals.IsActive && Owned is null && !IsTool)
         {
             _serial = HotReloadKeys.TakeWindowSerial();
             HotReload.Opened(this);
@@ -556,6 +574,12 @@ internal sealed class WindowCore : IDisposable
     /// <returns><see langword="false"/> when the window belongs to no app, as in a benchmark: the host destroys it.</returns>
     public bool CloseRequested()
     {
+        if (IsTool)
+        {
+            AppCore.Current?.CloseToolWindow(this);
+            return true;
+        }
+
         if (Handle is not { } handle)
         {
             CloseWaits = AppCore.Current is { IsOpening: true };
@@ -575,6 +599,7 @@ internal sealed class WindowCore : IDisposable
     public void DisposeRoot()
     {
         Tree.FrameNeeded = null;
+        Input?.LeaveDrag();
         Input?.StopTimers();
         Frames?.StopTimers();
 
@@ -874,7 +899,7 @@ internal sealed class WindowCore : IDisposable
     private ScopeHandle MakeRoot(Func<Element> body, ScopeRef parent, out NodeHandle content)
     {
         NodeHandle made = default;
-        if (KeptSignals.IsActive && Owned is null)
+        if (KeptSignals.IsActive && Owned is null && !IsTool)
         {
             HotReloadKeys.NextIsWindow(_serial);
         }

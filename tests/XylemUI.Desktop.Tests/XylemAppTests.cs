@@ -501,7 +501,13 @@ public sealed class XylemAppTests(UiThreadFixture ui)
 
         public void Activate() => inner.Activate();
 
+        public System.Numerics.Vector2 ClientToScreen(System.Numerics.Vector2 clientPoint) => inner.ClientToScreen(clientPoint);
+
+        public System.Numerics.Vector2 ScreenToClient(System.Numerics.Vector2 screenPoint) => inner.ScreenToClient(screenPoint);
+
         public void SetEnabled(bool enabled) => inner.SetEnabled(enabled);
+
+        public bool HearsAnnouncements => inner.HearsAnnouncements;
 
         public void Announce(string message, AnnouncePriority priority) => inner.Announce(message, priority);
 

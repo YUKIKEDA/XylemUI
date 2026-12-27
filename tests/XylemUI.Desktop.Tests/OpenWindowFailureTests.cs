@@ -218,7 +218,11 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
         private readonly Queue<Action> _posted = new();
 
         public WindowCore OpenWindow(Func<Element> root, WindowOptions? options, OwnedWindow? owned) =>
-            XylemApp.OpenWindow(host, text, atlas, root, options ?? new WindowOptions(), show: true, owned);
+            XylemApp.OpenWindow(host, text, atlas, root, options ?? new WindowOptions(), show: true, owned: owned);
+
+        public WindowCore OpenToolWindow(ToolWindow tool) => throw new NotSupportedException();
+
+        public WindowCore? WindowAt(System.Numerics.Vector2 screenPoint) => null;
 
         public void Quit(int exitCode) { }
 
@@ -278,6 +282,8 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
             Windows.Add(window);
             return window;
         }
+
+        public WindowCore? WindowAt(System.Numerics.Vector2 screenPoint) => null;
 
         public int Run() => throw new NotSupportedException();
 
@@ -352,7 +358,13 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public bool IsEnabled { get; private set; } = true;
 
+        public System.Numerics.Vector2 ClientToScreen(System.Numerics.Vector2 clientPoint) => clientPoint;
+
+        public System.Numerics.Vector2 ScreenToClient(System.Numerics.Vector2 screenPoint) => screenPoint;
+
         public void SetEnabled(bool enabled) => IsEnabled = enabled;
+
+        public bool HearsAnnouncements => false;
 
         public void Announce(string message, AnnouncePriority priority) { }
 

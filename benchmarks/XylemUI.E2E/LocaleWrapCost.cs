@@ -8,10 +8,11 @@ namespace XylemUI.E2E;
 
 // What a part of the screen wrapped in Localization.Provide keeps, and what a change of its locale costs, when each row of a list has
 // a locale signal of its own (design §4.11, "How text is shaped again"; Issue #1345, PR #859's optional finding 2). The tree keeps one
-// effect and one entry of its language table for each locale signal that text of the default language was made under, in the
-// window's root scope, until the window closes (UiTree.WatchLocale). Localization.Provide makes one locale signal for each signal of
-// tables (Issue #906), so rows wrapped with one shared signal of tables keep one effect, and rows wrapped with a signal each keep one
-// effect a row, which stays after the rows are disposed.
+// effect, one entry of its language table, and the list of the leaves, for each locale signal that text of the default language was
+// made under, in a scope under the window's root scope (UiTree.WatchLocale). Since row LC5 (Issue #1372) the scope goes when the
+// signal's last leaf is freed, and a change walks the signal's leaves alone. Localization.Provide makes one locale signal for each
+// signal of tables (Issue #906), so rows wrapped with one shared signal of tables keep one effect while they are shown, and rows
+// wrapped with a signal each keep one effect a row while they are shown.
 //
 // No window opens: a window core is connected to the window tier of ThemeFollowCost (no GPU, a target that draws nothing, a scheduler
 // that only notes a request) and mounted with no root wrapper. The window is 1,920 x 1,600 at scale 1, with text by DirectWrite. Each
@@ -25,10 +26,10 @@ namespace XylemUI.E2E;
 // - cycle<c>_build_bytes / cycle<c>_built_scopes / cycle<c>_kept_effects / cycle<c>_kept_bytes, for 5 cycles: the rows built in a
 //   scope under the root function's, one frame drawn, then the scope disposed and one frame drawn. The build's bytes are counted
 //   around the build alone, not its frame. The scopes are the live scopes over the count after the mount and its first frame
-//   (Scope.LiveCount), with the rows built; after the rows' scope is disposed, the scopes left are the locale effects (an effect
-//   owns one scope). The kept bytes are the managed heap after the rows are disposed over the heap after the mount
-//   (GC.GetTotalMemory(true), approximate).
-// - slots: the node slots of the tree (Nodes.SlotCount), which the effect walks when its locale changes (UiTree.ShapeDefaultTextAgain).
+//   (Scope.LiveCount), with the rows built; after the rows' scope is disposed, the scopes left are those of the locales a leaf
+//   still remembers (two each: the locale's and its effect's). The kept bytes are the managed heap after the rows are disposed
+//   over the heap after the mount (GC.GetTotalMemory(true), approximate).
+// - slots: the node slots of the tree (Nodes.SlotCount), which the effect walked when its locale changed before row LC5.
 // - one_ja / one_en (own only): the first row's signal set to the Japanese tables (CldrLocales.Ja) and back, with every row built.
 //   all_ja / all_en: every row's signal (own: in one batch) or the shared signal set to the Japanese tables and back. Each change is
 //   timed in four stages as ThemeFollowCost's: the change (the set, whose effects run and mark the leaves), the layout pass, the frame
@@ -40,6 +41,10 @@ namespace XylemUI.E2E;
 // - again_own_1000_: own at 1,000 rows once more, last, in a window core of its own. The process's own arrays that grew to the
 //   largest count of live scopes and cleanups (Scope's arenas, which do not shrink) are already that large, so its closed_bytes
 //   tells such growth apart from what one window keeps after it closes.
+// - third_own_1000_: own at 1,000 rows a third time, so that a growth of closed_bytes from one window to the next shows (row LC5).
+// - again_shared_10_, again_own_10_, again_own_100_: the first scenes again, after every other, so that what the process makes the
+//   first time (the Japanese tables, arrays that grow) is told apart from what the scene keeps.
+// - scope_arena_growths / cleanup_arena_growths: how many times each of Scope's two arenas grew in the scene's window core.
 internal static class LocaleWrapCost
 {
     private const int Samples = 31;
@@ -72,12 +77,17 @@ internal static class LocaleWrapCost
         }
 
         Measure(report, "again_own_1000_", true, 1_000, en, ja);
+        Measure(report, "third_own_1000_", true, 1_000, en, ja);
+        Measure(report, "again_shared_10_", false, 10, en, ja);
+        Measure(report, "again_own_10_", true, 10, en, ja);
+        Measure(report, "again_own_100_", true, 100, en, ja);
         return 0;
     }
 
     private static void Measure(Report report, string prefix, bool own, int rows, TextLanguage en, TextLanguage ja)
     {
         int scopesBefore = Scope.LiveCount;
+        (int scopeGrowths, int cleanupGrowths) = Scope.ArenaGrowths;
         long heapBefore = GC.GetTotalMemory(true);
         using (var scene = new WrapScene(rows, own))
         {
@@ -110,6 +120,8 @@ internal static class LocaleWrapCost
 
         report.Number(prefix + "closed_effects", Scope.LiveCount - scopesBefore);
         report.Number(prefix + "closed_bytes", GC.GetTotalMemory(true) - heapBefore);
+        report.Number(prefix + "scope_arena_growths", Scope.ArenaGrowths.Scopes - scopeGrowths);
+        report.Number(prefix + "cleanup_arena_growths", Scope.ArenaGrowths.Cleanups - cleanupGrowths);
     }
 
     // Alternates two changes, each timed, checked after it (the first and the last row's languages), and written under its prefix.
