@@ -91,10 +91,10 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
     public void Open(InspectedWindow from)
     {
         UiTree app = from.Core.Tree;
-        _time = app.Time;
+        _time = from.Core.UiWindow.Time;
         Read();
         Follow();
-        NodeHandle focused = app.Focus.Focused;
+        NodeHandle focused = from.Core.UiWindow.Focus.Focused;
         Select(from, app.Nodes.IsAlive(focused) ? focused : from.Core.RootNode);
         WindowPlacement? place = ToolPlacement.Read(folder);
         var options = new WindowOptions("XylemUI DevTools", place?.Width ?? 1000, place?.Height ?? 700)
