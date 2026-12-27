@@ -125,6 +125,7 @@ public static partial class Fluent
             _chevron = Primitive.Icon(up ? FluentIcons.ChevronUp12Regular : FluentIcons.ChevronDown12Regular, ExpanderSizes.ChevronGlyph);
             _chevronBox = Row(_chevron)
                 .Width(ExpanderSizes.ChevronButton)
+                .FlexShrink(0)
                 .Height(ExpanderSizes.ChevronButton)
                 .Margin(ExpanderSizes.ChevronBefore, 0, ExpanderSizes.ChevronAfter, 0)
                 .AlignItems(AlignItems.Center)

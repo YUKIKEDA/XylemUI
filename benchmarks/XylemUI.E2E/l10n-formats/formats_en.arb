@@ -5,5 +5,9 @@
   "price": "{amount}",
   "@price": { "placeholders": { "amount": { "type": "num", "format": "currency", "optionalParameters": { "name": "EUR" } } } },
   "meeting": "{when}",
-  "@meeting": { "placeholders": { "when": { "type": "DateTime", "format": "yMd+jm" } } }
+  "@meeting": { "placeholders": { "when": { "type": "DateTime", "format": "yMd+jm" } } },
+  "greeting": "Hello, {name}!",
+  "@greeting": { "placeholders": { "name": { "type": "String" } } },
+  "total": "Total: {n}",
+  "@total": { "placeholders": { "n": { "type": "int" } } }
 }

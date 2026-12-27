@@ -35,6 +35,9 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     private readonly List<HeadlessWindow> _windows = [];
     private readonly List<HeadlessWindow> _activated = [];
 
+    // The developer tools' open windows, whose frames run with the app's.
+    private readonly List<HeadlessWindow> _tools = [];
+
     // The windows that were shown, from the back to the front: as the OS does, one that is activated or pressed comes to the front.
     private readonly List<HeadlessWindow> _stacked = [];
 
@@ -291,7 +294,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             first ? "HeadlessApp.StartAsync"
             : owned is null ? "HeadlessApp.OpenWindow"
             : "Elements.Window";
-        var window = new HeadlessWindow(this, options, active: first, owned);
+        var window = new HeadlessWindow(this, options, active: first, owned: owned);
         _made.Add(window);
         if (first)
         {
@@ -316,6 +319,33 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
         if (!window.Core.IsClosed)
         {
             _windows.Add(window);
+        }
+
+        return window.Core;
+    }
+
+    /// <inheritdoc/>
+    WindowCore IAppHost.OpenToolWindow(ToolWindow tool)
+    {
+        tool.Options.Verify(nameof(tool));
+        var window = new HeadlessWindow(this, tool.Options, active: false, tool: tool);
+        _made.Add(window);
+        try
+        {
+            window.Mount(tool.Root, "HeadlessApp.OpenToolWindow", tool.Options);
+        }
+        catch
+        {
+            _made.Remove(window);
+            _activated.Remove(window);
+            window.Core.Dispose();
+            window.FreeRenderer();
+            throw;
+        }
+
+        if (!window.Core.IsClosed)
+        {
+            _tools.Add(window);
         }
 
         return window.Core;
@@ -421,7 +451,16 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// Takes a window that closes out of the open ones.
     /// </summary>
     /// <param name="window">The window.</param>
-    internal void RemoveWindow(HeadlessWindow window) => _windows.Remove(window);
+    internal void RemoveWindow(HeadlessWindow window)
+    {
+        _ = _windows.Remove(window);
+        _ = _tools.Remove(window);
+    }
+
+    /// <summary>
+    /// Gets the developer tools' windows that are open, which are none of the app's (design §12.6, "画面").
+    /// </summary>
+    internal IReadOnlyList<HeadlessWindow> ToolWindows => _tools;
 
     /// <summary>
     /// Puts a window in front of the others.
@@ -1068,7 +1107,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             }
         }
 
-        return false;
+        return _tools.Exists(static window => window.FramePending);
     }
 
     // One frame of each window that asked for one, in the order the windows opened. A frame may open and close windows.
@@ -1078,6 +1117,11 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
         {
             _windows[i].RunPendingFrame();
         }
+
+        for (int i = 0; i < _tools.Count; i++)
+        {
+            _tools[i].RunPendingFrame();
+        }
     }
 
     // Frees what the app holds and gives the tracker back the state it had; the app is disposed after it.
@@ -1086,8 +1130,8 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
         _disposed = true;
 
         // The app disposes its root scope, then the windows still open, as after a desktop app's loop; each core cancels its frame and
-        // disposes its root, the window, and the atlas. The atlases' rasterizers, and the renderers behind the targets and that made
-        // the rasterizers, go after.
+        // disposes its root and the window. The atlases, their rasterizers, and the renderers behind the targets and that made the
+        // rasterizers go after.
         // What the app set on the thread goes back, and what it made is disposed, even when a cleanup of a root throws, so that
         // the next app on the thread reads neither this one's source of the keys' characters nor its scope tracker.
         try

@@ -364,6 +364,7 @@ internal static class ThemeFollowCost
         private readonly NoWindow _window;
         private readonly SceneSettings _settings = new(OsLight);
         private readonly WindowCore _core;
+        private readonly GlyphAtlas _atlas;
         private readonly UiTree _tree;
         private readonly FluentTheme _appLight = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null);
         private readonly FluentTheme _appDark = FluentTheme.Create(ThemeVariant.Dark, Density.Standard, null);
@@ -411,7 +412,8 @@ internal static class ThemeFollowCost
             // In one batch, as an app's parts are made by its root function, a Show, a For, or a handler (Issue #1614).
             Action make = () => _scope = Scope.Create(_body);
             _build = () => ReactiveRuntime.Batch(make);
-            _core.Connect(_window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer()), Color.FromRgb(0xFFFFFF));
+            _atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer());
+            _core.Connect(_window, _atlas, Color.FromRgb(0xFFFFFF));
             _window.Attach();
             _core.Mount(Root, FluentRoot.Wrap, OsLight, "theme-follow", new Size(Width, Height), 1);
             _window.RootMounted();
@@ -649,6 +651,7 @@ internal static class ThemeFollowCost
         {
             // The core disposes the root scope, which owns the buttons, then the window and the atlas; the text tools go after it.
             _core.Dispose();
+            _atlas.Dispose();
             _text.Dispose();
             _fonts.Dispose();
         }
@@ -873,6 +876,8 @@ internal static class ThemeFollowCost
         public System.Numerics.Vector2 ScreenToClient(System.Numerics.Vector2 screenPoint) => screenPoint;
 
         public void SetEnabled(bool enabled) { }
+
+        public bool HearsAnnouncements => false;
 
         public void Announce(string message, AnnouncePriority priority) { }
 

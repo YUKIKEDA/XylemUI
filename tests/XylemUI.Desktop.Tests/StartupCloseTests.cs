@@ -255,6 +255,8 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public void WindowClosed(WindowCore core) => Log.Add("closed " + (_windows.IndexOf(core) + 1));
 
+        public bool TakesKey(UiTree tree, in KeyInput input) => false;
+
         public void RunEnded() => Log.Add("ended");
     }
 
@@ -404,6 +406,8 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public void Activate() { }
 
+        public bool HearsAnnouncements => false;
+
         public void Announce(string message, AnnouncePriority priority) { }
 
         public void SetState(WindowState state) { }
@@ -445,5 +449,12 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
         public bool SetText(string text) => false;
 
         public bool SetText(string text, string? html) => false;
+
+        public bool SetText(string text, ClipboardPrivacy privacy) => false;
+
+        public bool SetText(string text, string? html, ClipboardPrivacy privacy) => false;
+
+        public bool SetImage(ClipboardImage image, string? text = null, string? html = null, ClipboardPrivacy privacy = ClipboardPrivacy.Normal) =>
+            false;
     }
 }
