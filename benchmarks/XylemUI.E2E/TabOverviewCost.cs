@@ -521,7 +521,7 @@ internal static class TabOverviewCost
             _ = Images.Add(image);
         }
 
-        void IRenderTarget.Present() => _inner.Present();
+        PresentResult IRenderTarget.Present() => _inner.Present();
     }
 
     private sealed class HeldFrames : IFrameScheduler

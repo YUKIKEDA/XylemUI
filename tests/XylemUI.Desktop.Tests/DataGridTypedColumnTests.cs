@@ -24,10 +24,10 @@ public sealed class DataGridTypedColumnTests
     /// - r0 holds Count 1234, Ratio 1.23456, Price 12345.6789, and Day 2026-12-26; r1's Ratio is null.
     ///
     /// Steps:
-    /// - Count the texts "1,234", "1.235", "12,345.679", and "12/26/2026", and the texts of r1's Ratio cell.
+    /// - Count the cells named "1,234", "1.235", "12,345.679", and "12/26/2026", and read the name of r1's Ratio cell.
     ///
     /// Expected:
-    /// - One each; r1's Ratio cell has no text.
+    /// - One each; r1's Ratio cell has no name.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -37,10 +37,10 @@ public sealed class DataGridTypedColumnTests
 
         int[] found =
         [
-            scene.App.FindByRole(SemanticsRole.Text, "1,234").Count,
-            scene.App.FindByRole(SemanticsRole.Text, "1.235").Count,
-            scene.App.FindByRole(SemanticsRole.Text, "12,345.679").Count,
-            scene.App.FindByRole(SemanticsRole.Text, "12/26/2026").Count,
+            scene.App.FindByRole(SemanticsRole.GridCell, "1,234").Count,
+            scene.App.FindByRole(SemanticsRole.GridCell, "1.235").Count,
+            scene.App.FindByRole(SemanticsRole.GridCell, "12,345.679").Count,
+            scene.App.FindByRole(SemanticsRole.GridCell, "12/26/2026").Count,
         ];
 
         Assert.Equal([1, 1, 1, 1], found);
@@ -324,7 +324,7 @@ public sealed class DataGridTypedColumnTests
 
         public bool Done { get; set; }
 
-        public bool? Maybe { get; set; }
+        public bool? Maybe { get; set; } = false;
     }
 
     private sealed class Scene : IAsyncDisposable
@@ -382,19 +382,21 @@ public sealed class DataGridTypedColumnTests
                     return Box().Absolute(0, 0, 0, 0);
                 },
             };
-            scene.App = await HeadlessApp.StartAsync(() =>
-                Column(
-                    Box().Width(50).Height(20).Focusable(),
-                    DataGrid(
-                            Signal.Create<IReadOnlyList<string>>([.. scene.Rows.Keys]),
-                            s => s,
-                            Signal.Create<IReadOnlyList<IDataGridColumn<string, int>>>(columns),
-                            new SelectionModel<string>(SelectionMode.Single),
-                            options
-                        )
-                        .Width(800)
-                        .Height(300)
-                )
+            scene.App = await HeadlessApp.StartAsync(
+                () =>
+                    Column(
+                        Box().Width(50).Height(20).Focusable(),
+                        DataGrid(
+                                Signal.Create<IReadOnlyList<string>>([.. scene.Rows.Keys]),
+                                s => s,
+                                Signal.Create<IReadOnlyList<IDataGridColumn<string, int>>>(columns),
+                                new SelectionModel<string>(SelectionMode.Single),
+                                options
+                            )
+                            .Width(800)
+                            .Height(300)
+                    ),
+                new HeadlessOptions { SupportedLocales = [CldrLocales.En], SystemLocales = ["en-US"] }
             );
             _ = scene.App.PumpAndSettle();
             return scene;
@@ -457,13 +459,8 @@ public sealed class DataGridTypedColumnTests
             throw new InvalidOperationException($"No cell ({row}, {column}) is made.");
         }
 
-        // The texts of a row's cell, joined.
-        public string TextOf(string row, int column)
-        {
-            NodeHandle cell = Cell(row, column).Node;
-            IEnumerable<Element> texts = App.FindByRole(SemanticsRole.Text).Where(text => Within(text.Node, cell));
-            return string.Concat(texts.Select(text => App.AccessibilityOf(text).Name));
-        }
+        // The text of a row's cell: the name of the cell, which takes it from its content.
+        public string TextOf(string row, int column) => App.AccessibilityOf(Cell(row, column)).Name ?? string.Empty;
 
         // The text of the focused field of the editor.
         public string? EditorText() => App.AccessibilityOf(new Element(App.Tree, App.Tree.Focus.Focused)).Value;

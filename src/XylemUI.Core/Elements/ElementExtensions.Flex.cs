@@ -31,7 +31,7 @@ public static partial class ElementExtensions
         UiThread.VerifyAccess();
         float value = CheckFactor(grow, nameof(grow));
         UiTree tree = element.TreeOrThrow();
-        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        LayoutStyle style = tree.WrittenStyleOf(element.Node);
         if (style.FlexGrow != value)
         {
             tree.SetStyle(element.Node, style with { FlexGrow = value });
@@ -56,7 +56,7 @@ public static partial class ElementExtensions
         UiThread.VerifyAccess();
         float value = CheckFactor(shrink, nameof(shrink));
         UiTree tree = element.TreeOrThrow();
-        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        LayoutStyle style = tree.WrittenStyleOf(element.Node);
         if (style.FlexShrink != value)
         {
             tree.SetStyle(element.Node, style with { FlexShrink = value });
@@ -82,7 +82,7 @@ public static partial class ElementExtensions
         UiThread.VerifyAccess();
         Length value = basis is { } pixels ? Length.Px(Check(pixels, nameof(basis))) : Length.Auto;
         UiTree tree = element.TreeOrThrow();
-        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        LayoutStyle style = tree.WrittenStyleOf(element.Node);
         if (style.FlexBasis != value)
         {
             tree.SetStyle(element.Node, style with { FlexBasis = value });
@@ -110,7 +110,7 @@ public static partial class ElementExtensions
         UiThread.VerifyAccess();
         float value = CheckFactor(grow, nameof(grow));
         UiTree tree = element.TreeOrThrow();
-        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        LayoutStyle style = tree.WrittenStyleOf(element.Node);
         Length basis = Length.Px(0);
         if (style.FlexGrow != value || style.FlexShrink != 1 || style.FlexBasis != basis)
         {

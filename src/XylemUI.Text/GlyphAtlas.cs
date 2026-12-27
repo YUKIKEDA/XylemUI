@@ -42,7 +42,7 @@ namespace XylemUI.Text;
 /// <see cref="Dispose"/>.
 /// </para>
 /// </remarks>
-public sealed class GlyphAtlas : IDisposable
+public sealed partial class GlyphAtlas : IDisposable
 {
     /// <summary>
     /// The number of new glyphs from which <see cref="GetMany"/> hands them to the worker threads (design §5.0.3, "Glyphs seen for
@@ -219,6 +219,17 @@ public sealed class GlyphAtlas : IDisposable
                 if (value.Plot < 0)
                 {
                     count++;
+                }
+            }
+
+            if (_shadows is { } shadows)
+            {
+                foreach ((ShadowGlyph Glyph, int Plot) value in shadows.Glyphs.Values)
+                {
+                    if (value.Plot < 0)
+                    {
+                        count++;
+                    }
                 }
             }
 
@@ -552,11 +563,15 @@ public sealed class GlyphAtlas : IDisposable
             return;
         }
 
+        // Looked up by set, once for each glyph: a change of the system's fonts retires every font that was open, and the
+        // atlas holds thousands of glyphs.
+        var retired = new HashSet<Font>(fonts);
+
         // A dictionary's Remove leaves its enumeration valid.
         bool forgot = false;
         foreach (KeyValuePair<GlyphKey, (AtlasGlyph Glyph, int Plot)> entry in _glyphs)
         {
-            if (!Contains(fonts, entry.Key.Font))
+            if (!retired.Contains(entry.Key.Font))
             {
                 continue;
             }
@@ -579,23 +594,10 @@ public sealed class GlyphAtlas : IDisposable
             Generation++;
         }
 
-        _ = _batch.Refused.RemoveWhere(key => Contains(fonts, key.Font));
+        _ = _batch.Refused.RemoveWhere(key => retired.Contains(key.Font));
         foreach (IGlyphRasterizer rasterizer in _batch.Rasterizers)
         {
             (rasterizer as IFontForgettingRasterizer)?.Forget(fonts);
-        }
-
-        static bool Contains(IReadOnlyCollection<Font> fonts, Font font)
-        {
-            foreach (Font each in fonts)
-            {
-                if (ReferenceEquals(each, font))
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
     }
 
@@ -901,6 +903,17 @@ public sealed class GlyphAtlas : IDisposable
             }
         }
 
+        if (_shadows is { } shadows)
+        {
+            foreach (KeyValuePair<ShadowKey, (ShadowGlyph Glyph, int Plot)> entry in shadows.Glyphs)
+            {
+                if (entry.Value.Plot < 0)
+                {
+                    _ = shadows.Glyphs.Remove(entry.Key);
+                }
+            }
+        }
+
         _plotless = 0;
     }
 
@@ -1086,11 +1099,7 @@ public sealed class GlyphAtlas : IDisposable
         private void Evict(int plotIndex)
         {
             ref Plot plot = ref PlotAt(plotIndex);
-            foreach (GlyphKey key in CollectionsMarshal.AsSpan(plot.Keys))
-            {
-                _ = atlas._glyphs.Remove(key);
-            }
-
+            atlas.ForgetGlyphsOf(plot);
             byte[] page = Pixels[plot.Page];
             int stride = Side * BytesPerPixel;
             int plotSize = atlas.PlotSize;
@@ -1124,11 +1133,7 @@ public sealed class GlyphAtlas : IDisposable
             int page = Pixels.Count - 1;
             for (int i = _plots.Count - 1; i >= page * _plotsPerPage; i--)
             {
-                foreach (GlyphKey key in CollectionsMarshal.AsSpan(_plots[i].Keys))
-                {
-                    _ = atlas._glyphs.Remove(key);
-                }
-
+                atlas.ForgetGlyphsOf(_plots[i]);
                 _plots.RemoveAt(i);
             }
 
@@ -1155,6 +1160,9 @@ public sealed class GlyphAtlas : IDisposable
         public readonly int X = x;
         public readonly int Y = y;
         public readonly List<GlyphKey> Keys = [];
+
+        // The shadows of glyphs in the plot (row T14), or null when it never held one.
+        public List<ShadowKey>? Shadows;
         public long LastUsedFrame;
         private readonly int _size = size;
         private int _shelfX = Padding;
@@ -1164,6 +1172,7 @@ public sealed class GlyphAtlas : IDisposable
         public void Reset()
         {
             Keys.Clear();
+            Shadows?.Clear();
             LastUsedFrame = 0;
             _shelfX = Padding;
             _shelfY = Padding;

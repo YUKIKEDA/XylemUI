@@ -23,7 +23,11 @@ internal sealed class TextLeaf
     private const int TrimmingShift = 5;
     private const int TrimmingBits = 0b11 << TrimmingShift;
     private const int OwnTrimmingBit = 1 << 7;
+
+    // The spacing of punctuation in the low bits, and whether the leaf set it itself (design §4.14), in the byte after _placement.
+    private const int OwnSpacingBit = 1 << 7;
     private byte _placement;
+    private byte _spacing = (byte)TextSpacing.Default;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TextLeaf"/> class, with no text.
@@ -178,6 +182,38 @@ internal sealed class TextLeaf
         }
 
         LineBreaks?.Drop();
+        return true;
+    }
+
+    /// <summary>
+    /// Gets the spacing of punctuation the text is shaped with (design §4.14).
+    /// </summary>
+    public TextSpacing Spacing => (TextSpacing)(_spacing & ~OwnSpacingBit);
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the leaf set its spacing of punctuation itself, which its ancestors do not change.
+    /// </summary>
+    public bool OwnSpacing
+    {
+        get => (_spacing & OwnSpacingBit) != 0;
+        set => _spacing = value ? (byte)(_spacing | OwnSpacingBit) : (byte)(_spacing & ~OwnSpacingBit);
+    }
+
+    /// <summary>
+    /// Replaces the spacing of punctuation. When it changes, the text shaped once and the lines are dropped: the spacing is part of
+    /// the shaping (design §4.14, "公開の口").
+    /// </summary>
+    /// <param name="spacing">The spacing.</param>
+    /// <returns><see langword="true"/> when it changed.</returns>
+    public bool SetSpacing(TextSpacing spacing)
+    {
+        if (spacing == Spacing)
+        {
+            return false;
+        }
+
+        _spacing = (byte)((_spacing & OwnSpacingBit) | (int)spacing);
+        DropCaches();
         return true;
     }
 
@@ -592,7 +628,8 @@ internal sealed class LineBreakCache
     private Sizes _sizes;
     private long _clock;
 
-    // The count and the committed index, at most Capacity, in a byte each (design §3.2, "Memory").
+    // The count and the committed index, at most Capacity, in a byte each: with WasJustified and the content width the cache stays
+    // 136 bytes (design §3.2, "Memory").
     private byte _count;
     private sbyte _committed = -1;
 
@@ -615,6 +652,12 @@ internal sealed class LineBreakCache
         get => _committed;
         private set => _committed = (sbyte)value;
     }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the lines of any entry were ever widened (design §4.12, "Justified text"): only then
+    /// can an entry of a leaf that is not justified have a <see cref="LineBreakEntry.JustifiedWidth"/>.
+    /// </summary>
+    public bool WasJustified { get; set; }
 
     /// <summary>
     /// Gets or sets the width the committed lines are aligned in (<see cref="TextLeaf.ContentWidth"/>, design §4.12).
@@ -778,6 +821,12 @@ internal sealed class LineBreakEntry
     /// Gets or sets the width the lines were broken at: the key.
     /// </summary>
     public float Width { get; set; }
+
+    /// <summary>
+    /// Gets or sets the width the laid out lines were widened to fill (design §4.12, "Justified text"); not a number while they are
+    /// as they were laid out.
+    /// </summary>
+    public float JustifiedWidth { get; set; } = float.NaN;
 
     /// <summary>
     /// Gets the breaks.

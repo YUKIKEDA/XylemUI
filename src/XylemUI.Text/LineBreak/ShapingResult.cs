@@ -143,6 +143,14 @@ internal sealed partial class ShapingResult
         _runCount = 0;
         _ellipsisRunCount = 0;
         _glyphCount = 0;
+
+        // The opportunities are found first: their walk tells whether the text has a pair of punctuation marks that may be trimmed.
+        ReadOnlySpan<LineBreakOpportunity> breaks = breaker.Find(text);
+        Ensure(ref _breaks, breaks.Length);
+        breaks.CopyTo(_breaks);
+        _breakCount = breaks.Length;
+        _hasPunctuationPair = breaker.HasPunctuationPair;
+        _trimUnsafeCount = 0;
         int covered = 0;
         int room = 0;
         for (int r = 0; r < runs.Length; r++)
@@ -176,6 +184,17 @@ internal sealed partial class ShapingResult
             float spacing = styles[r].LetterSpacing;
 
             // The shaper writes each glyph's unsafe-to-break flag straight to its place in `_unsafe`, after the glyphs before it.
+            ReadOnlySpan<int> halt = TrimmedPunctuation(
+                text,
+                run.Start,
+                run.Start + run.Length,
+                0,
+                text.Length,
+                run.Font,
+                styles[r],
+                shaper,
+                note: true
+            );
             ReadOnlySpan<ShapedGlyph> shaped = shaper.ShapeRange(
                 run.Font,
                 text,
@@ -184,7 +203,8 @@ internal sealed partial class ShapingResult
                 styles[r].Language,
                 styles[r].Features,
                 ref _unsafe,
-                _glyphCount
+                _glyphCount,
+                halt
             );
             EnsureGlyphs(_glyphCount + shaped.Length);
             for (int g = 0; g < shaped.Length; g++)
@@ -200,11 +220,8 @@ internal sealed partial class ShapingResult
             throw new ArgumentException("The font runs do not cover the text in order.", nameof(runs));
         }
 
+        MarkTrimmedPairs();
         SumAdvances();
-        ReadOnlySpan<LineBreakOpportunity> breaks = breaker.Find(text);
-        Ensure(ref _breaks, breaks.Length);
-        breaks.CopyTo(_breaks);
-        _breakCount = breaks.Length;
     }
 
     /// <summary>
@@ -342,11 +359,100 @@ internal sealed partial class ShapingResult
     }
 
     /// <summary>
+    /// Widens the wrapped lines just laid out until each fills a width (design §4.12, "Justified text"): the room past a line is
+    /// shared equally by the gaps <see cref="LineBreaker.FindGaps"/> gives between two of its glyphs. A line a hard line break or the
+    /// text's end ends, one with no gap, and one with no room keep their glyphs. Spaces at a line's start (an indent) and at its end
+    /// do not widen.
+    /// </summary>
+    /// <param name="lines">The lines, from <see cref="Lay"/> and not widened since.</param>
+    /// <param name="count">The number of lines to widen, from the first one.</param>
+    /// <param name="width">The width to fill, in logical pixels.</param>
+    /// <param name="breaker">The line breaker, of this thread.</param>
+    public void Justify(LineLayoutResult lines, int count, float width, LineBreaker breaker)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        ArgumentNullException.ThrowIfNull(breaker);
+        ReadOnlySpan<bool> gaps = default;
+        for (int i = 0; i < count; i++)
+        {
+            LaidLine line = lines.Lines[i];
+            float room = width - line.Width;
+            if (line.Span.Mandatory || !(room > 0))
+            {
+                continue;
+            }
+
+            // Found once for the text, and not at all for a text of one line.
+            if (gaps.IsEmpty)
+            {
+                gaps = breaker.FindGaps(_text.AsSpan(0, Length));
+            }
+
+            int end = TrimEnd(line.Span.Start, line.Span.End);
+            int start = line.Span.Start;
+            while (start < end && _text[start] is ' ' or '\u00A0' or '\u3000')
+            {
+                start++;
+            }
+
+            int widened = 0;
+            for (int g = line.GlyphStart; IsGap(lines.Glyphs, gaps, line, g, start, end, out bool widens); g++)
+            {
+                widened += widens ? 1 : 0;
+            }
+
+            if (widened == 0)
+            {
+                continue;
+            }
+
+            float share = room / widened;
+            int left = widened;
+            for (int g = line.GlyphStart; left > 0; g++)
+            {
+                _ = IsGap(lines.Glyphs, gaps, line, g, start, end, out bool widens);
+                if (widens)
+                {
+                    // The last gap takes what the rounding of the shares leaves.
+                    left--;
+                    lines.Widen(g, left == 0 ? room - (share * (widened - 1)) : share);
+                }
+            }
+
+            lines.FillLine(i, width);
+        }
+    }
+
+    // Whether a glyph of a line has another after it, and whether the gap between the two widens: they are of two clusters, inside
+    // the line's text less the spaces at its ends.
+    private static bool IsGap(
+        ReadOnlySpan<LaidGlyph> glyphs,
+        ReadOnlySpan<bool> gaps,
+        in LaidLine line,
+        int glyph,
+        int start,
+        int end,
+        out bool widens
+    )
+    {
+        widens = false;
+        if (glyph + 1 >= line.GlyphStart + line.GlyphCount)
+        {
+            return false;
+        }
+
+        int next = glyphs[glyph + 1].Cluster;
+        widens = next != glyphs[glyph].Cluster && next > start && next < end && gaps[next];
+        return true;
+    }
+
+    /// <summary>
     /// Returns the content widths of the text: the least, the widest piece between two break opportunities (a soft hyphen counting
     /// its hyphen); the most, the widest line between hard line breaks. Spaces at a piece's or a line's end do not count, as CSS does
-    /// not count the spaces that wrap at a line's end.
+    /// not count the spaces that wrap at a line's end. Each width is one that both Pass1 and Pass2 fit, so a text laid out at either
+    /// keeps its pieces or its lines whole (Issue #2019).
     /// </summary>
-    /// <param name="shaper">The shaper, of this thread, for the width of a hyphen.</param>
+    /// <param name="shaper">The shaper, of this thread, for the width of a hyphen and the ends shaped again.</param>
     /// <returns>The least and the most content width, in logical pixels.</returns>
     public (float Min, float Max) IntrinsicWidths(TextShaper shaper)
     {
@@ -358,11 +464,11 @@ internal sealed partial class ShapingResult
         {
             LineBreakOpportunity opportunity = _breaks[k];
             bool hyphen = !opportunity.Mandatory && EndsWithSoftHyphen(opportunity.Position);
-            min = MathF.Max(min, TrimmedWidth(piece, opportunity.Position) + (hyphen ? HyphenWidth(opportunity.Position - 1, shaper) : 0));
+            min = MathF.Max(min, LaidWidth(new LineSpan(piece, opportunity.Position, hyphen, opportunity.Mandatory, false), shaper));
             piece = opportunity.Position;
             if (opportunity.Mandatory)
             {
-                max = MathF.Max(max, TrimmedWidth(line, opportunity.Position));
+                max = MathF.Max(max, LaidWidth(new LineSpan(line, opportunity.Position, false, true, false), shaper));
                 line = opportunity.Position;
             }
         }
@@ -370,8 +476,20 @@ internal sealed partial class ShapingResult
         return (min, max);
     }
 
-    // One line's glyphs: the head and the tail shaped again where needed, the rest as shaped once. Returns its widths.
-    private (float Width, float WithSpaces) LayLine(in LineSpan line, TextShaper shaper, LineLayoutResult result)
+    // The width that both passes fit a line of the span in: Pass1's difference of the running sums (and its soft hyphen), and
+    // Pass2's width where it shapes the line's ends again, which loses the kerning across them. A content width of Pass1's alone
+    // can be narrower than the line laid out at it, which Lay then cuts inside the piece; one of Pass2's alone can be narrower
+    // than Pass1's, which Wrap then cuts (Issue #2019).
+    private float LaidWidth(in LineSpan line, TextShaper shaper)
+    {
+        float width = TrimmedWidth(line.Start, line.End) + (line.Hyphenated ? HyphenWidth(line.End - 1, shaper) : 0);
+        bool again = line.Hyphenated || (line.Start > 0 && IsUnsafe(line.Start)) || (line.End < Length && IsUnsafe(line.End));
+        return again ? MathF.Max(width, LayLine(line, shaper, null).Width) : width;
+    }
+
+    // One line's glyphs: the head and the tail shaped again where needed, the rest as shaped once. Returns its widths; with no
+    // result, only measures them.
+    private (float Width, float WithSpaces) LayLine(in LineSpan line, TextShaper shaper, LineLayoutResult? result)
     {
         int headEnd = line.Start;
         if (line.Start > 0 && IsUnsafe(line.Start))
@@ -450,7 +568,7 @@ internal sealed partial class ShapingResult
         int contextEnd,
         int hyphenAt,
         TextShaper shaper,
-        LineLayoutResult result,
+        LineLayoutResult? result,
         int trimmed,
         ref float width,
         ref float withSpaces
@@ -471,13 +589,27 @@ internal sealed partial class ShapingResult
 
             float scale = _scales[run];
             RunStyle style = _styles[run];
+
+            // The marks pair with the line's own characters only: a mark at the line's start or end is laid out at full width.
+            ReadOnlySpan<int> halt = TrimmedPunctuation(
+                scratch.AsSpan(0, length),
+                position - contextStart,
+                runEnd - contextStart,
+                0,
+                length,
+                _runs[run].Font,
+                style,
+                shaper,
+                note: false
+            );
             ReadOnlySpan<ShapedGlyph> shaped = shaper.ShapeRange(
                 _runs[run].Font,
                 scratch.AsSpan(0, length),
                 position - contextStart,
                 runEnd - position,
                 style.Language,
-                style.Features
+                style.Features,
+                halt
             );
             for (int g = 0; g < shaped.Length; g++)
             {
@@ -502,9 +634,9 @@ internal sealed partial class ShapingResult
     private static float Spacing(ReadOnlySpan<ShapedGlyph> shaped, int index, float spacing) =>
         spacing != 0 && (index + 1 == shaped.Length || shaped[index + 1].Cluster != shaped[index].Cluster) ? spacing : 0;
 
-    private static void Append(in LaidGlyph glyph, LineLayoutResult result, int trimmed, ref float width, ref float withSpaces)
+    private static void Append(in LaidGlyph glyph, LineLayoutResult? result, int trimmed, ref float width, ref float withSpaces)
     {
-        result.AddGlyph(glyph);
+        result?.AddGlyph(glyph);
         withSpaces += glyph.Advance;
         if (glyph.Cluster < trimmed)
         {

@@ -192,13 +192,10 @@ float3 OklabToLinear(float3 lab)
         -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s);
 }
 float Noise(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
-// A gradient's premultiplied sRGB color at p in box: header rows (kind, space, stops, angle) and (center, radius), then a
-// premultiplied color and an offset per stop.
-float4 GradientColor(int row, float2 p, float4 box)
+// The premultiplied sRGB color at p in box of the gradient at row: header rows head (kind, space, stops, angle) and shape
+// (center, radius, share), then a premultiplied color and an offset per stop. The kind is given apart (see PaintColor).
+float4 OneGradient(int row, float4 head, float4 shape, int kind, float2 p, float4 box)
 {
-    float4 head = Brushes.Load(row);
-    float4 shape = Brushes.Load(row + 1);
-    int kind = int(head.x);
     int count = int(head.z);
     float2 center = box.xy + shape.xy * box.zw;
     float2 d = p - center;
@@ -240,8 +237,35 @@ float4 GradientColor(int row, float2 p, float4 box)
     {
         color = float4(LinearToSrgb(saturate(OklabToLinear(color.rgb / color.a))) * color.a, color.a);
     }
+    return color;
+}
+float4 Dithered(float4 color, float2 p)
+{
     float dither = (Noise(p) - Noise(p + 17.3)) / 255;
     return float4(clamp(color.rgb + dither * color.a, 0, color.a), color.a);
+}
+// The color of a curve's or a text's brush, which is one gradient.
+float4 GradientColor(int row, float2 p, float4 box)
+{
+    float4 head = Brushes.Load(row);
+    return Dithered(OneGradient(row, head, Brushes.Load(row + 1), int(head.x), p, box), p);
+}
+// The color of a shape's fill or border: a gradient, or the gradients of a transition (row AN2), one after another, each times
+// its share. A gradient with another after it has 3 added to its kind. The loop ends in its middle: the compiler writes the body
+// of a do loop twice, which makes the shader 7 KB longer (docs/benchmarks/an2-gradient-transitions.md).
+float4 PaintColor(int row, float2 p, float4 box)
+{
+    float4 color = 0;
+    [loop] for (;;)
+    {
+        float4 head = Brushes.Load(row);
+        float4 shape = Brushes.Load(row + 1);
+        bool more = head.x > 2.5;
+        color += OneGradient(row, head, shape, int(head.x) - (more ? 3 : 0), p, box) * shape.w;
+        if (!more) { break; }
+        row += 2 + 2 * int(head.z);
+    }
+    return Dithered(color, p);
 }
 float4 Premultiply(float4 c) { return float4(c.rgb * c.a, c.a); }
 // The distance past the ends of a dash, `along` (> 0 beyond them) and `across` (from the middle of the line): a flat cap
@@ -479,14 +503,18 @@ float4 ShapeColor(float2 p, uint row, float4 straight)
     if (kind.x < 1.5)
     {
         float outer = Coverage(p, rect, radii);
-        float4 fill = kind.y >= 0 ? GradientColor(int(kind.y), p, rect) : Premultiply(straight);
+        // With `?:` in place of the two branches, every box with a border works out both gradients at each pixel, a plain one too, and
+        // drops them: the GPU time of plain boxes with a border was 2.4 times as long (docs/benchmarks/an2-gradient-transitions.md).
+        float4 fill = Premultiply(straight);
+        [branch] if (kind.y >= 0) { fill = PaintColor(int(kind.y), p, rect); }
         float4 widths = second;
         if (any(widths > 0))
         {
             float4 inner = float4(rect.xy + widths.xy, rect.zw - widths.xy - widths.zw);
             float4 innerRadii = max(0, radii - float4(max(widths.x, widths.y), max(widths.z, widths.y), max(widths.z, widths.w), max(widths.x, widths.w)));
             float inside = inner.z > 0 && inner.w > 0 ? Coverage(p, inner, innerRadii) : 0;
-            float4 border = kind.z >= 0 ? GradientColor(int(kind.z), p, rect) : Premultiply(borderColor);
+            float4 border = Premultiply(borderColor);
+            [branch] if (kind.z >= 0) { border = PaintColor(int(kind.z), p, rect); }
             // The border lies over the fill, which covers the whole box, as CSS, Flutter, Avalonia, and GPUI draw it
             // (GPUI's over, shaders.hlsl lines 840 to 844): a translucent border shows the fill under it.
             fill = lerp(border + fill * (1 - border.a), fill, inside);
@@ -642,3 +670,50 @@ StatedOut VSStated(VertexIn input, uint state : STATE, float texelScale : TEXELS
     return output;
 }
 #endif
+// A stretched glyph (row T14: the shadows of text, and design §5.0.3, "Text whose scale moves"): an image of the grayscale atlas
+// over a quad of any size, read between its four nearest texels. The place read is kept from the middle of the image's first texel
+// to the middle of its last: a neighbor on the page is not read, and the edge does not fade. The coverage is not corrected for the
+// color, as text's is (design §4.8). The instance's shape holds the image's width in the low 16 bits and its height in the high 16.
+#ifdef STATED
+#define STRETCHED_IN StatedOut
+float2 PlaceIn(StatedOut input) { return (input.local - input.rect.xy) / input.rect.zw; }
+#else
+#define STRETCHED_IN StretchedOut
+struct StretchedOut
+{
+    float4 position : SV_Position; float4 color : COLOR; nointerpolation int4 atlas : ATLAS; nointerpolation uint shape : SHAPE;
+    float2 place : PLACE;
+};
+StretchedOut VSStretched(VertexIn input)
+{
+    float2 corner = float2(input.vertexId & 1, input.vertexId >> 1);
+    float2 pixel = input.rect.xy + corner * input.rect.zw;
+    StretchedOut output;
+    output.position = float4(pixel.x * InverseSize.x * 2 - 1, 1 - pixel.y * InverseSize.y * 2, 0, 1);
+    uint c = input.color;
+    output.color = float4(c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF, c >> 24) / 255.0;
+    output.atlas = int4(input.atlasOrigin & 0xFFFF, input.atlasOrigin >> 16, input.page, 0);
+    output.shape = input.shape;
+    output.place = corner;
+    return output;
+}
+float2 PlaceIn(StretchedOut input) { return input.place; }
+#endif
+float ImageTexel(STRETCHED_IN input, int2 texel) { return Atlas.Load(int4(texel + input.atlas.xy, input.atlas.z, 0)); }
+float4 PSStretched(STRETCHED_IN input) : SV_Target
+{
+    STATE_BEGIN(input)
+    float2 size = float2(input.shape & 0xFFFF, input.shape >> 16);
+    float2 t = clamp(PlaceIn(input) * size - 0.5, 0, size - 1);
+    int2 i = int2(t);
+    int2 j = min(i + 1, int2(size) - 1);
+    float2 f = t - i;
+    float top = lerp(ImageTexel(input, i), ImageTexel(input, int2(j.x, i.y)), f.x);
+    float bottom = lerp(ImageTexel(input, int2(i.x, j.y)), ImageTexel(input, j), f.x);
+    float alpha = input.color.a * lerp(top, bottom, f.y);
+#ifdef STATED
+    alpha *= Coverage(input.local, input.rect, 0);
+#endif
+    alpha = alpha CLIPPED;
+    return float4(input.color.rgb * alpha, alpha);
+}

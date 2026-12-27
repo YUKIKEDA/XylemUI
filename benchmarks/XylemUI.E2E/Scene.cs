@@ -110,6 +110,7 @@ internal sealed class Scene : IDisposable
                 };
             }
 
+            MoveIfAsked();
             return;
         }
 
@@ -123,6 +124,46 @@ internal sealed class Scene : IDisposable
         Window.TextRenderingChanged += (_, _) => Renderer.TextRendering = TextRenderingOf(Window, gray);
         _font = ReadFont();
         Atlas = new GlyphAtlas(() => new DirectWriteGlyphRasterizer());
+        MoveIfAsked();
+    }
+
+    // How long the two frames of XYLEMUI_E2E_MOVED took, in milliseconds; 0 without it.
+    public double MoveMilliseconds { get; private set; }
+
+    // The measurement of a window that a native view moved to DirectComposition (design §5.0.6, row NV1): XYLEMUI_E2E_MOVED=1 draws one
+    // frame with a view that shows nothing and one without it, and the scene then draws in the window that stays moved. The app under
+    // `input-latency` takes the variable from it.
+    private void MoveIfAsked()
+    {
+        if (Environment.GetEnvironmentVariable("XYLEMUI_E2E_MOVED") != "1")
+        {
+            return;
+        }
+
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        var list = new DisplayList();
+        list.NativeView(new EmptyView(), 0, 0, 1, 1);
+        Renderer.Render(list, Clear);
+        list.Reset();
+        Renderer.Render(list, Clear);
+        MoveMilliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        if (HostWindow is not null)
+        {
+            // Two presents that did not wait on the new swap chain's object.
+            Frames.FramePresented();
+            Frames.FramePresented();
+        }
+    }
+
+    private sealed class EmptyView : INativeView
+    {
+        public void Attached(nint layer) { }
+
+        public void Resized(int width, int height) { }
+
+        public void Detached() { }
+
+        public void Refused() => throw new InvalidOperationException("The window could not move to DirectComposition.");
     }
 
     public Win32Window Window { get; }
@@ -177,6 +218,12 @@ internal sealed class Scene : IDisposable
         [new(0, Color.FromRgb(0xCC3333)), new(1, Color.FromRgb(0x3366CC))]
     );
 
+    // The picture halfway from the shapes scene's gradient to a radial one, both drawn (row AN2, design §2.14, "グラデーションの混ぜ方").
+    private static readonly GradientBrush CrossFade = Halfway(
+        ShapeGradient,
+        GradientBrush.Radial(new System.Numerics.Vector2(0.5f), 1, [new(0, Color.FromRgb(0xFFC080)), new(1, Color.FromRgb(0x33AA66))])
+    );
+
     // A gradient for the curves scene, and the glyphs it draws with it, shaped once (row R4b).
     private static readonly GradientBrush CurveGradient = GradientBrush.Linear(
         90,
@@ -188,9 +235,17 @@ internal sealed class Scene : IDisposable
     private DisplayList[]? _lists;
     private ImageHandle[] _imageHandles = [];
 
+    private static GradientBrush Halfway(GradientBrush from, GradientBrush to)
+    {
+        var mix = new GradientMix();
+        mix.Start(from, to);
+        mix.Move(0.5f);
+        return mix.Brush;
+    }
+
     // The rectangles move with the frame number, so that every frame draws something new. The scene is in logical pixels, drawn at
     // the window's scale (row W1). With `shapes`, each rectangle is a rounded one with a gradient and a border over a shadow (row
-    // R4): two instances where the plain scene has one. With `curves`, each is a dashed line with round caps, the outline of an
+    // R4): two instances where the plain scene has one; with `crossFade` too, the gradient is one on its way to another (row AN2). With `curves`, each is a dashed line with round caps, the outline of an
     // ellipse, and an arc with a gradient (row R4b), and 125 runs of 8 glyphs (1,000 glyphs) are drawn with a gradient. With
     // `groups`, the rectangles are 100 cards of 10, each a group of opacity 0.8; the first `layers` of the odd cards (at most 50)
     // have an 11th rectangle over their first, so that they are layers and the other cards give their alpha to their children
@@ -212,7 +267,8 @@ internal sealed class Scene : IDisposable
         string scopes = "",
         int nested = 0,
         bool noText = false,
-        bool images = false
+        bool images = false,
+        bool crossFade = false
     )
     {
         if (scopes.StartsWith("avatars", StringComparison.Ordinal))
@@ -286,7 +342,7 @@ internal sealed class Scene : IDisposable
             {
                 var radii = new CornerRadii(4);
                 List.DrawShadow(x, y, 16, 16, radii, new BoxShadow(new Color(0, 0, 0, 90), new System.Numerics.Vector2(0, 2), 6));
-                List.FillRect(x, y, 16, 16, ShapeGradient, radii, new Border(new BorderWidths(1), Color.FromRgb(0xE8E8E8)));
+                List.FillRect(x, y, 16, 16, crossFade ? CrossFade : ShapeGradient, radii, new Border(new BorderWidths(1), Color.FromRgb(0xE8E8E8)));
                 continue;
             }
 
@@ -506,7 +562,7 @@ internal sealed class Scene : IDisposable
         gray ? window.TextRendering with { Coverage = GlyphCoverage.Gray, IsAliased = false } : window.TextRendering;
 
     // The test font, inside the executable.
-    private static Font ReadFont()
+    internal static Font ReadFont()
     {
         using Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("XylemUITestSans.ttf")!;
         byte[] bytes = new byte[stream.Length];

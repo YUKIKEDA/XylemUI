@@ -256,7 +256,7 @@ internal sealed class ImageBlock
 
         // The image's ratio, so that a box given one side takes the other from it (IM1's Grill, Q12), unless the app set a ratio.
         // An image decoded again after a loss of the device gives its ratio again, as its file may have changed.
-        LayoutStyle style = _tree.Nodes.GetRef(Node).Layout.Style;
+        LayoutStyle style = _tree.WrittenStyleOf(Node);
         float ratio = (float)_width / _height;
         if (_ratioSet && style.AspectRatio == ratio)
         {
@@ -291,7 +291,7 @@ internal sealed class ImageBlock
         if (_ratioSet && _tree.Nodes.IsAlive(Node))
         {
             _ratioSet = false;
-            _tree.SetStyle(Node, _tree.Nodes.GetRef(Node).Layout.Style with { AspectRatio = float.NaN });
+            _tree.SetStyle(Node, _tree.WrittenStyleOf(Node) with { AspectRatio = float.NaN });
         }
     }
 
@@ -317,7 +317,7 @@ internal sealed class ImageBlock
             if (_ratioSet)
             {
                 _ratioSet = false;
-                _tree.SetStyle(Node, _tree.Nodes.GetRef(Node).Layout.Style with { AspectRatio = float.NaN });
+                _tree.SetStyle(Node, _tree.WrittenStyleOf(Node) with { AspectRatio = float.NaN });
             }
         }
     }
@@ -422,16 +422,7 @@ internal sealed class ImageBlock
             return;
         }
 
-        ref UiNode node = ref _tree.Nodes.GetRef(Node);
-        float basis = node.Layout.LastInput.ParentSize.Width;
-        Edges padding = EdgeInsets.ResolveOrZero(node.Layout.Style.Padding, float.IsNaN(basis) ? 0 : basis);
-        Edges border = node.Layout.Border;
-        var box = new Vector4(
-            bounds.X + border.Left + padding.Left,
-            bounds.Y + border.Top + padding.Top,
-            bounds.Width - border.Left - border.Right - padding.Left - padding.Right,
-            bounds.Height - border.Top - border.Bottom - padding.Top - padding.Bottom
-        );
+        Vector4 box = ImageFitting.ContentBox(_tree, Node, bounds);
         if (box.Z <= 0 || box.W <= 0)
         {
             return;

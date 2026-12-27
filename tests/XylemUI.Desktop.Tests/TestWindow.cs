@@ -113,7 +113,7 @@ internal sealed class TestHost(
 
     public IPlatformSettings Settings => _settings;
 
-    public IClipboardBackend Clipboard { get; } = new Win32Clipboard();
+    public IClipboard Clipboard { get; } = new Win32Clipboard();
 
     public System.Text.Rune KeyCharacter(Key key) => Win32Keys.Character(key);
 
@@ -159,7 +159,7 @@ internal sealed class TestHost(
         return Task.FromResult(true);
     }
 
-    public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec)
+    public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec, IPlatformWindow? owner = null)
     {
         Window = new Win32PlatformWindow(
             core,
@@ -187,6 +187,8 @@ internal sealed class TestHost(
     public void Wake() => Win32MessageLoop.Wake();
 
     public ISessionEnd? SessionEnd { get; set; }
+
+    public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => throw new NotSupportedException();
 
     // In Win32PlatformApp.Dispose's order: the device, then the settings, which remove their AutoHideScrollBarsChanged handler, then
     // the fonts.

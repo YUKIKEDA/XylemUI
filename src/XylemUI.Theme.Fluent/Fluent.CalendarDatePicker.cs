@@ -153,16 +153,7 @@ public static partial class Fluent
 
         // The month's calendar icon (D line 394), of the size of the Input's icons: 16, 20, or 24 (I's contentAfter, as the password
         // field's button). Fluent's icons have no month of 16, so the 20 is drawn at 16, as react-icons draws its 20 at 1em.
-        private Element Icon() =>
-            Primitive.Icon(
-                FluentIcons.CalendarMonth20Regular,
-                _size switch
-                {
-                    InputSize.Small => 16,
-                    InputSize.Large => 24,
-                    _ => 20,
-                }
-            );
+        private Element Icon() => FieldIcon(FluentIcons.CalendarMonth20Regular, _size);
 
         // The calendar of the popup: Fluent's calendar's cells, in the popup's surface.
         private (CalendarOptions? Options, Action<Element, CalendarPart> Part) Calendar(CalendarOptions? options)
@@ -178,6 +169,18 @@ public static partial class Fluent
             return PopupSurface(_theme, _style?.PanelBackground, calendar);
         }
     }
+
+    // The icon after the text of a picker's field, of the size of the Input's icons.
+    private static Element FieldIcon(IconGlyph icon, InputSize size) =>
+        Primitive.Icon(
+            icon,
+            size switch
+            {
+                InputSize.Small => 16,
+                InputSize.Large => 24,
+                _ => 20,
+            }
+        );
 
     // A date picker's popup surface (fluentui f9720c35, react-datepicker-compat's useDatePickerStyles.styles.ts lines 35 to 45):
     // colorNeutralBackground1, shadow16, borderRadiusMedium, a border of 1 in colorTransparentStroke, colorNeutralForeground1, and

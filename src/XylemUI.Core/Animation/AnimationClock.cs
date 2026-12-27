@@ -132,6 +132,8 @@ internal sealed class AnimationClock(UiTree tree)
         }
 
         Ticking = true;
+        ChangeLog? log = DevToolsSupport.IsSupported ? ChangeLog.Current : null;
+        ChangeSource before = log?.Enter(ChangeSource.Animation) ?? ChangeSource.None;
         try
         {
             // From the end, the order the things have moved in; the count is read once, so that one added here waits for the next frame.
@@ -154,6 +156,7 @@ internal sealed class AnimationClock(UiTree tree)
         }
         finally
         {
+            log?.Leave(before);
             Ticking = false;
             FillHoles();
         }

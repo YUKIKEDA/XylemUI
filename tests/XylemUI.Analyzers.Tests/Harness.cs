@@ -15,14 +15,22 @@ internal static class Harness
     // One language version for every source, the repository's (C# 14).
     internal static readonly CSharpParseOptions Parse = new(LanguageVersion.Preview);
 
-    private static readonly string[] XylemAssemblies = ["XylemUI.Core.dll", "XylemUI.Text.dll", "XylemUI.Imaging.dll"];
+    private static readonly string[] XylemAssemblies =
+    [
+        "XylemUI.Core.dll",
+        "XylemUI.Text.dll",
+        "XylemUI.Imaging.dll",
+        "XylemUI.Primitives.dll",
+        "XylemUI.Theme.Fluent.dll",
+    ];
 
     private static readonly CSharpCompilationOptions Options = new(
         OutputKind.DynamicallyLinkedLibrary,
         nullableContextOptions: NullableContextOptions.Enable
     );
 
-    // The framework's assemblies and XylemUI.Core with the assemblies it references, from the test's own output.
+    // The framework's assemblies, XylemUI.Core with the assemblies it references, and the Fluent theme whose icons carry the
+    // attribute (row A2), from the test's own output.
     internal static ImmutableArray<MetadataReference> References { get; } = MakeReferences();
 
     /// <summary>
