@@ -50,7 +50,14 @@ internal static class PickerSamples
         Element text = Text("You can set the font of this text.");
         _ = Effect.Create(() => text.FontFamily(family.Get()));
         return Column(
-                Box(Fluent.Select(family, families, static name => Text(name ?? string.Empty), new SelectOptions<string?> { Placeholder = "Pick a font" }))
+                Box(
+                        Fluent.Select(
+                            family,
+                            families,
+                            static name => Text(name ?? string.Empty),
+                            new SelectOptions<string?> { Placeholder = "Pick a font" }
+                        )
+                    )
                     .Width(200),
                 text
             )

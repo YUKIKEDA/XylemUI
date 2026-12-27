@@ -108,6 +108,8 @@ internal static class SliderSamples
                     {
                         Minimum = 0,
                         Maximum = 360,
+                        StartAngle = 0,
+                        EndAngle = 360,
                         Wrap = true,
                         ValueText = static v => v.ToString("0") + " degrees",
                     }

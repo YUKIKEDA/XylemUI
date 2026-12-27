@@ -105,16 +105,16 @@ internal static class TreeChoiceSamples
     {
         var chosen = Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "Cherry" });
         string[] fruits = ["Apple", "Banana", "Cherry", "Grape", "Lemon", "Mango", "Orange", "Peach"];
-        return Box(
-                Fluent.Transfer(
-                    Signal.Create<IReadOnlyList<string>>(fruits),
-                    static f => f,
-                    chosen,
-                    static f => f,
-                    static look => Text(() => look.Item.Get()),
-                    new TransferOptions<string> { SourceTitle = Text("Fruits"), TargetTitle = Text("Chosen") }
-                )
+        return Fluent
+            .Transfer(
+                Signal.Create<IReadOnlyList<string>>(fruits),
+                static f => f,
+                chosen,
+                static f => f,
+                static look => Text(() => look.Item.Get()),
+                new TransferOptions<string> { SourceTitle = Text("Fruits"), TargetTitle = Text("Chosen") }
             )
+            .Width(480)
             .Height(280);
     }
 

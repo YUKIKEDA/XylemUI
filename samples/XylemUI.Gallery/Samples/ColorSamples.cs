@@ -64,7 +64,13 @@ internal static class ColorSamples
     {
         var size = Signal.Create<string?>("M");
         return Row(
-                Fluent.SwatchPicker(size, ["S", "M", "L", "XL"], static name => Text(name), size: SwatchSize.Large, shape: SwatchShape.Circular),
+                Fluent.SwatchPicker(
+                    size,
+                    ["S", "M", "L", "XL"],
+                    static name => Column(Text(name)).FlexGrow(1).AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Center),
+                    size: SwatchSize.Large,
+                    shape: SwatchShape.Circular
+                ),
                 Text(() => "Size: " + (size.Get() ?? "none"))
             )
             .Gap(16)
