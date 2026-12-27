@@ -1762,7 +1762,7 @@ public sealed class SampleSpeechTests
     /// - Tab to Review; Enter; Tab through the switch, the start, the end, the category, and the three buttons; Escape.
     ///
     /// Expected:
-    /// - The dialog Edit appointment, with its title and no other text, and its field Title with the text Review; the switch All day;
+    /// - The dialog Edit appointment, its name once and no other text, and its field Title with the text Review; the switch All day;
     ///   the groups Start Date and End Date, required, each with its first segment; the category Work; Save, Delete, and Cancel; then Review with its times.
     /// </remarks>
     /// <param name="locale">The locale.</param>
@@ -1787,8 +1787,9 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
 
-        // The dialog has no message, so NVDA reads its texts in the message's place: the title alone, not the fields' "/" and ":".
-        log.AssertSaid(open, "予定の編集 ダイアログ 予定の編集", "Edit appointment dialog Edit appointment");
+        // The dialog has no message, so NVDA reads its texts in the message's place. The title is the only one, and NVDA does not
+        // repeat the name; with the fields' "/" and ":" among the texts, it said the title twice and each of them (PR #2165).
+        log.AssertSaid(open, "予定の編集 ダイアログ", "Edit appointment dialog");
         AssertSaidWith(log, open, log.InLocale("題名 エディット", "Title edit"), "Review");
         AssertSaidWith(log, allDay, log.InLocale("終日", "All day"), string.Empty);
         log.AssertSaid(start, "開始日 グループ 必須", "Start Date grouping required");
