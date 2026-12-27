@@ -158,6 +158,18 @@ internal sealed class NodeClipOut(Rect box, CornerRadii radii)
 }
 
 /// <summary>
+/// The mark of a child of a strip's item that stays at the visible start of its span (<see cref="ElementExtensions.PinToSpanStart"/>),
+/// with the shift its node of the accessibility tree took last, so that a scroll that leaves the shift marks nothing.
+/// </summary>
+internal sealed class SpanPin
+{
+    /// <summary>
+    /// Gets or sets the shift the node's box for assistive technology was last marked for.
+    /// </summary>
+    public float Marked { get; set; }
+}
+
+/// <summary>
 /// The width and the height a node is drawn, hit, and given to assistive technology at in place of its layout's (design §5.0, "The
 /// drawn size", row R14). An axis that is NaN keeps the layout's; the other is 0 or more and finite. The tree makes one at a node's
 /// first drawn size and writes it again after, so that a change allocates nothing.

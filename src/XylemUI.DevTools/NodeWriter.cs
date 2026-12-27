@@ -265,6 +265,9 @@ internal sealed class NodeWriter
             case LayoutAlgorithm.Cells:
                 _json.WriteString("algorithm", "Cells");
                 break;
+            case LayoutAlgorithm.Spans:
+                _json.WriteString("algorithm", "Spans");
+                break;
             case LayoutAlgorithm.Viewbox { Fit: var fit }:
                 _json.WriteString("algorithm", "Viewbox");
                 _json.WriteString("fit", fit.ToString());
