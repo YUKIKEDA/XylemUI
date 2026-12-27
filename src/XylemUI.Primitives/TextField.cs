@@ -73,6 +73,10 @@ public static partial class Primitive
 
         // The version of the text signal after the field's own last write: an effect run that finds it is not an app's write.
         private ulong? _ownVersion;
+
+        // The version of the text signal the field last read, which a write since then has changed.
+        private ulong? _takenVersion;
+
         private bool _appWrite;
         private float? _preferredX;
 
@@ -244,27 +248,7 @@ public static partial class Primitive
                 _tree.SetTextLineLimits(_leaf, options.MinLines, options.MaxLines ?? 0);
             }
 
-            _ = Effect.Create(() =>
-            {
-                // While text is being composed, a write of the value the signal has already ends the composition too
-                // (Signal.TellsEqualWrites, set by SetComposition), as any write does.
-                string value = text.Get();
-                if (!_writing && text.Version != _ownVersion && (_composition is not null || value != _editor.Text))
-                {
-                    // An app's write is no user's edit: a candidate list does not open on it (design §13.1, "The candidate list").
-                    _appWrite = true;
-                    try
-                    {
-                        CommitComposition();
-                        _editor.Reset(value);
-                        Changed(selectionOnly: false);
-                    }
-                    finally
-                    {
-                        _appWrite = false;
-                    }
-                }
-            });
+            _ = Effect.Create(() => TakeWrite(text.Get()));
             if (options.Editing is { } kept)
             {
                 // After the field took its first text, whose reset would take away the ranges a field before it left.
@@ -827,11 +811,17 @@ public static partial class Primitive
                 return;
             }
 
+            // A change of the selection alone writes no text: the signal may hold an app's write the field has not taken yet, which
+            // the field's text would put back.
             _writing = true;
             try
             {
-                text.Set(_editor.Text);
-                _ownVersion = text.Version;
+                if (!selectionOnly)
+                {
+                    text.Set(_editor.Text);
+                    _ownVersion = text.Version;
+                }
+
                 options.Selection?.Set(_editor.Selection);
             }
             finally
@@ -998,11 +988,44 @@ public static partial class Primitive
             return Color.FromRgb(0x000000);
         }
 
+        // Takes the text an app wrote to the signal into the field.
+        private void TakeWrite(string value)
+        {
+            _takenVersion = text.Version;
+
+            // While text is being composed, a write of the value the signal has already ends the composition too
+            // (Signal.TellsEqualWrites, set by SetComposition), as any write does.
+            if (!_writing && text.Version != _ownVersion && (_composition is not null || value != _editor.Text))
+            {
+                // An app's write is no user's edit: a candidate list does not open on it (design §13.1, "The candidate list").
+                _appWrite = true;
+                try
+                {
+                    CommitComposition();
+                    _editor.Reset(value);
+                    Changed(selectionOnly: false);
+                }
+                finally
+                {
+                    _appWrite = false;
+                }
+            }
+        }
+
         private void FocusIn(in FocusEvent e)
         {
             if (e.TargetNode != _field)
             {
                 return;
+            }
+
+            // A write made as the focus moved (in the batch that focuses the field, or by the field the focus left) has not reached
+            // the reaction that takes it: it is taken before the selection is made, which the reset for the new text would undo.
+            // Only a write the reaction has not read: the field's own text, or a composition the window keeps while it is not active,
+            // stays when the focus comes back.
+            if (text.Version != _takenVersion)
+            {
+                TakeWrite(text.Peek());
             }
 
             // A field of one line selects all when it takes the focus (Flutter's selectAllOnFocus on the desktop); a press then puts
