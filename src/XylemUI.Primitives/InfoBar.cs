@@ -67,7 +67,7 @@ public static partial class Primitive
             }
 
             shown = !hidden;
-            LayoutStyle style = tree.Nodes.GetRef(node).Layout.Style;
+            LayoutStyle style = tree.WrittenStyleOf(node);
             if (style.Hidden != hidden)
             {
                 tree.SetStyle(node, style with { Hidden = hidden });

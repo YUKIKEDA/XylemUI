@@ -258,7 +258,7 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public UiDispatcher Dispatcher => throw new NotSupportedException();
 
-        public IClipboardBackend Clipboard { get; } = new Win32Clipboard();
+        public IClipboard Clipboard { get; } = new Win32Clipboard();
 
         public System.Text.Rune KeyCharacter(Key key) => default;
 

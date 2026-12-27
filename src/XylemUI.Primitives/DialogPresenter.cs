@@ -103,7 +103,7 @@ public abstract class DialogPresenter
         private static Element Shrinking(Element element)
         {
             UiTree tree = element.Tree!;
-            tree.SetStyle(element.Node, tree.Nodes.GetRef(element.Node).Layout.Style with { MinHeight = Length.Px(0) });
+            tree.SetStyle(element.Node, tree.WrittenStyleOf(element.Node) with { MinHeight = Length.Px(0) });
             return element;
         }
     }

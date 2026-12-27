@@ -1,15 +1,22 @@
 namespace XylemUI;
 
 /// <summary>
-/// The OS's clipboard: plain text, HTML, and images (design §6.0, §4.9 "The clipboard", §13.1 "書式のある文字を編集する欄"). Synchronous: the clipboard of Windows opens on the
-/// calling thread, and a call that cannot open it fails at once rather than waiting to try again on the UI thread.
+/// The OS's clipboard: plain text, HTML, and images (design §6.0, "アプリから使うクリップボード"; §4.9, "The clipboard"). The text fields
+/// use it, and so do the app's own buttons and menus, as a "Copy link" button. A window provides it at its root under
+/// <see cref="Clipboard.Current"/>; the OS has one, so every window provides the same.
 /// </summary>
-public interface IClipboardBackend
+/// <remarks>
+/// Every member is called on the UI thread, and throws <see cref="InvalidOperationException"/> on another. No member waits: when
+/// another program holds the clipboard open, a member that reads gives <see langword="null"/>, one that writes gives
+/// <see langword="false"/> and leaves the clipboard as it was, and neither tries again or throws.
+/// </remarks>
+public interface IClipboard
 {
     /// <summary>
     /// Returns the clipboard's text.
     /// </summary>
     /// <returns>The text; <see langword="null"/> when the clipboard holds none or cannot be opened.</returns>
+    [UiThreadOnly]
     string? GetText();
 
     /// <summary>
@@ -20,18 +27,21 @@ public interface IClipboardBackend
     /// program that copied it put around what was selected; <see langword="null"/> when the clipboard holds none, holds one that
     /// cannot be read, or cannot be opened. It comes from another program: do not trust it.
     /// </returns>
+    [UiThreadOnly]
     string? GetHtml();
 
     /// <summary>
     /// Returns the clipboard's image.
     /// </summary>
     /// <returns>The image; <see langword="null"/> when the clipboard holds none or cannot be opened.</returns>
+    [UiThreadOnly]
     ClipboardImage? GetImage();
 
     /// <summary>
     /// Returns whether the clipboard holds an image, without reading it: a context menu enables its paste with it when it opens.
     /// </summary>
     /// <returns>Whether the clipboard holds an image. <see cref="GetImage"/> may still give none, for one that cannot be read.</returns>
+    [UiThreadOnly]
     bool HasImage();
 
     /// <summary>
@@ -39,6 +49,7 @@ public interface IClipboardBackend
     /// </summary>
     /// <param name="text">The text.</param>
     /// <returns>Whether the text is on the clipboard: <see langword="false"/> when the clipboard cannot be opened.</returns>
+    [UiThreadOnly]
     bool SetText(string text);
 
     /// <summary>
@@ -48,6 +59,7 @@ public interface IClipboardBackend
     /// <param name="text">The text.</param>
     /// <param name="html">The HTML of what was selected, with no <c>html</c> or <c>body</c> around it; <see langword="null"/> for text only.</param>
     /// <returns>Whether both are on the clipboard. When only one could be put, the clipboard is left empty.</returns>
+    [UiThreadOnly]
     bool SetText(string text, string? html);
 
     /// <summary>
@@ -55,5 +67,23 @@ public interface IClipboardBackend
     /// §4.9, "The context menu").
     /// </summary>
     /// <returns>Whether the clipboard holds text.</returns>
+    [UiThreadOnly]
     bool HasText();
+}
+
+/// <summary>
+/// The key under which a window provides the <see cref="IClipboard"/> (design §2.13, §6.0 "アプリから使うクリップボード").
+/// </summary>
+public static class Clipboard
+{
+    /// <summary>
+    /// Gets the key of the clipboard: a window provides the OS's at its root, and a test may provide a fake one for a part of the
+    /// tree, which the text fields in that part use too. The key has no default, so a lookup outside a window throws
+    /// <see cref="InvalidOperationException"/>.
+    /// </summary>
+    /// <remarks>
+    /// Read it before an <c>await</c>: a lookup needs the current scope, which a continuation does not have (design §2.13). The
+    /// clipboard that was read can be called after it.
+    /// </remarks>
+    public static Context<IClipboard> Current { get; } = new();
 }

@@ -53,6 +53,10 @@ public sealed class DevToolsServerTests
                 "frames",
                 "invalidations_start",
                 "invalidations_stop",
+                "styles",
+                "set_style",
+                "unset_style",
+                "style_changes",
             ],
             greeting.GetProperty("commands").EnumerateArray().Select(name => name.GetString())
         );
