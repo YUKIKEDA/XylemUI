@@ -2144,6 +2144,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             || relations is not null
             || info is { GivesMore: true }
             || LiveOf(role) != SemanticsLive.Inherit
+            || IsReadByItsList(node)
             || roleDescription is not null
             || accessKey is not null
         )
@@ -2670,7 +2671,10 @@ internal sealed class AccessibilityTree(UiTree tree)
     )
     {
         int level = info is { Level: > 0 } ? info.Level - 1 : -1;
-        SemanticsLive live = info is { Live: not SemanticsLive.Inherit } ? info.Live : LiveOf(role);
+        SemanticsLive live =
+            info is { Live: not SemanticsLive.Inherit } ? info.Live
+            : IsReadByItsList(node) ? SemanticsLive.Off
+            : LiveOf(role);
         SemanticsOrientation orientation = info?.Orientation ?? SemanticsOrientation.None;
         SemanticsCurrent current = info?.Current ?? SemanticsCurrent.None;
         SemanticsPopup popup = info?.Popup ?? SemanticsPopup.None;
@@ -2862,6 +2866,21 @@ internal sealed class AccessibilityTree(UiTree tree)
 
         return text.ToString();
     }
+
+    /// <summary>
+    /// Returns the name a node has in the tree, or would have: its node's when the tree has it, else the name its information gives, or
+    /// its text (<see cref="TextOf"/>). It needs no update, as <see cref="TextOf"/>.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The name; empty for a node with none.</returns>
+    internal string NameIn(NodeHandle node) =>
+        !_nodes.ContainsKey(node)
+        && tree.Nodes.IsAlive(node)
+        && !tree.Nodes.GetRef(node).HidesSubtree
+        && !IsExcluded(node)
+        && tree.AccessibilityInfoOf(node)?.Name is { Length: > 0 } given
+            ? given
+            : TextOf(node);
 
     // The names the app and the parts gave to the nodes of the tree under a node, in preorder; a named node's own are left out.
     private void AppendGivenNames(StringBuilder text, NodeHandle handle)
@@ -3258,7 +3277,10 @@ internal sealed class AccessibilityTree(UiTree tree)
             }
         }
 
-        SemanticsLive live = info.Live != SemanticsLive.Inherit ? info.Live : LiveOf(role);
+        SemanticsLive live =
+            info.Live != SemanticsLive.Inherit ? info.Live
+            : host is { ReadsNewItems: true } ? SemanticsLive.Off
+            : LiveOf(role);
         int level = info.Level > 0 ? info.Level - 1 : -1;
         int position = (info.PositionInSet > 0 ? info.PositionInSet : host?.OutlinePlace(item) ?? 0) - 1;
         int size = CountOrNone(info.SizeOfSet > 0 ? info.SizeOfSet : host?.OutlineCount(item) ?? 0);
@@ -3352,6 +3374,11 @@ internal sealed class AccessibilityTree(UiTree tree)
                 or SemanticsRole.Slider
                 or SemanticsRole.Switch
                 or SemanticsRole.TreeGrid;
+
+    // Whether a node is under a virtualized list that has its new items read itself (VirtualOptions.FollowEnd): a row made again by a
+    // scroll would otherwise be read again, as a live region of a list of the role Log (design §3.4, "下にそろえる一覧").
+    private bool IsReadByItsList(AccessibilityNode node) =>
+        tree.HasVirtualHosts && node.Parent is { } parent && tree.VirtualHostOf(parent.Node) is { ReadsNewItems: true };
 
     // The setting a role's node gives a change of its name when the app gives none (WAI-ARIA 1.2's implicit aria-live of alert, status,
     // and log): AccessKit makes none from the role, and a node with none takes its parent's.
