@@ -75,6 +75,12 @@ internal static class GalleryCatalog
     /// <summary>
     /// Gets the groups, in the order of the design's table.
     /// </summary>
+    /// <remarks>
+    /// 決定 (<see href="https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8117741307"/>): the selection group is "Selection"
+    /// (選択) with the icon of WinUI Gallery's "Basic input" group (CheckboxChecked), after the buttons; the range slider is a sample of
+    /// Slider's page and TreeMultiSelect is on TreeSelect's; one page "SwatchPicker" holds both swatch pickers; and the samples of the
+    /// six controls WinUI Gallery lacks (SwatchPicker, Dial, TreeSelect, Cascader, Transfer, FontPicker) stay as they are.
+    /// </remarks>
     public static IReadOnlyList<GalleryGroup> Groups { get; } =
     [
         new(
@@ -169,11 +175,6 @@ internal static class GalleryCatalog
                 ),
             ]
         ),
-
-        // 決定 (https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8117741307): the group "Selection" (選択) with the icon of
-        // WinUI Gallery's "Basic input" group (CheckboxChecked), after the buttons; the range slider as a sample of Slider's page and
-        // TreeMultiSelect on TreeSelect's; one page "SwatchPicker" for both swatch pickers; and the samples of the six controls WinUI
-        // Gallery lacks (SwatchPicker, Dial, TreeSelect, Cascader, Transfer, FontPicker) as they are.
         new(
             "group:selection",
             static s => s.GroupSelection,
