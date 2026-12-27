@@ -40,6 +40,7 @@ public sealed partial class DisplayList
     /// <param name="color">The text's color.</param>
     /// <param name="coverage">Grayscale, or ClearType where the window allows it.</param>
     /// <param name="aliased">Whether the glyphs are bilevel.</param>
+    /// <param name="near">The glyphs that can show inside the clip (<see cref="TryGetClipAlong"/>): the only ones drawn.</param>
     internal void DrawLineAndKeep(
         PlacedLine line,
         ReadOnlySpan<LaidGlyph> glyphs,
@@ -50,14 +51,14 @@ public sealed partial class DisplayList
         float baseline,
         Color color,
         GlyphCoverage coverage,
-        bool aliased
+        bool aliased,
+        in GlyphWindow near
     )
     {
         int first = GlyphCount;
         int firstRun = _usedRuns;
         int pending = _pendingCount;
-        _leftOut = false;
-        DrawLine(glyphs, runs, styles, atlas, x, baseline, color, coverage, aliased);
+        DrawLine(glyphs[near.Start..near.End], runs, styles, atlas, x, baseline, color, coverage, aliased, near.Pen);
 
         line.Atlas = null;
         bool inScope = _mode != 0;
@@ -108,8 +109,8 @@ public sealed partial class DisplayList
         line.Aliased = aliased;
         line.Color = color.Packed;
         line.Single = single;
-        line.LeftOut = _leftOut;
-        line.Clip = _leftOut ? TextClip() : default;
+        line.LeftOut = near.End - near.Start < glyphs.Length;
+        line.Clip = line.LeftOut ? TextClip() : default;
         if (single)
         {
             LaidGlyph glyph = glyphs[0];

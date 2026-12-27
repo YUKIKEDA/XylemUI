@@ -7,9 +7,6 @@ namespace XylemUI;
 
 public sealed partial class DisplayList
 {
-    // Whether the last line drawn in a scope left out glyphs beside the clip, for DrawLineAndKeep.
-    private bool _leftOut;
-
     /// <summary>
     /// Appends one laid-out line of a text leaf (design §5.0, "The draw stage and the frame drive"): its glyphs as the layout's
     /// Pass2 placed them, each in the font of its run, from <paramref name="x"/> along the baseline. The glyphs are placed as
@@ -25,6 +22,7 @@ public sealed partial class DisplayList
     /// <param name="color">The text's color.</param>
     /// <param name="coverage">Grayscale, or ClearType where the window allows it.</param>
     /// <param name="aliased">Whether the glyphs are bilevel, because the OS does not smooth fonts.</param>
+    /// <param name="pen">Where the first of the glyphs is from the line's left edge, in logical pixels.</param>
     /// <exception cref="ArgumentException"><paramref name="aliased"/> is set with ClearType coverage, as for DrawText.</exception>
     internal void DrawLine(
         ReadOnlySpan<LaidGlyph> glyphs,
@@ -35,7 +33,8 @@ public sealed partial class DisplayList
         float baseline,
         Color color,
         GlyphCoverage coverage,
-        bool aliased
+        bool aliased,
+        float pen = 0
     )
     {
         if (aliased && coverage == GlyphCoverage.Rgb)
@@ -45,11 +44,11 @@ public sealed partial class DisplayList
 
         if (_mode != 0)
         {
-            DrawLineInScope(glyphs, runs, styles, atlas, x, baseline, color, coverage, aliased);
+            DrawLineInScope(glyphs, runs, styles, atlas, x, baseline, color, coverage, aliased, pen);
         }
         else
         {
-            DrawLine<Outside>(glyphs, runs, styles, atlas, x, baseline, color, coverage, aliased);
+            DrawLine<Outside>(glyphs, runs, styles, atlas, x, baseline, color, coverage, aliased, pen);
         }
     }
 
@@ -63,8 +62,9 @@ public sealed partial class DisplayList
         float baseline,
         Color color,
         GlyphCoverage coverage,
-        bool aliased
-    ) => DrawLine<Inside>(glyphs, runs, styles, atlas, x, baseline, color, coverage, aliased);
+        bool aliased,
+        float pen
+    ) => DrawLine<Inside>(glyphs, runs, styles, atlas, x, baseline, color, coverage, aliased, pen);
 
     // As DrawText<TScope>, with the pen in logical pixels and the font and size taken from each glyph's run and its style.
     private void DrawLine<TScope>(
@@ -76,7 +76,8 @@ public sealed partial class DisplayList
         float baseline,
         Color color,
         GlyphCoverage coverage,
-        bool aliased
+        bool aliased,
+        float pen
     )
         where TScope : struct, IScope
     {
@@ -100,22 +101,11 @@ public sealed partial class DisplayList
         int written = 0;
         int runStart = 0;
         GlyphCoverage runCoverage = coverage;
-        float pen = 0;
-
-        // Glyphs beside the clip are left out (design §5.0, "Glyphs beside the clip"): a line can be far longer than its view.
-        Vector4 clip = TScope.In ? TextClip() : default;
         foreach (LaidGlyph laid in glyphs)
         {
             FontRun run = runs[laid.Run];
             float pixelSize = styles[laid.Run].Size * run.Scale * toPixels;
             float position = originX + ((pen + laid.OffsetX) * toPixels);
-            if (TScope.In && (position < clip.X || position > clip.Z) && IsBeside(run.Font, position, pixelSize, clip))
-            {
-                _leftOut = true;
-                pen += laid.Advance;
-                continue;
-            }
-
             int subpixel = 0;
             int pixel = aliased ? GlyphPosition.Round(position) : GlyphPosition.Snap(position, out subpixel);
             var key = new GlyphKey(run.Font, laid.GlyphId, pixelSize, subpixel, coverage, Aliased: aliased);
@@ -162,10 +152,31 @@ public sealed partial class DisplayList
         }
     }
 
-    // Whether a glyph whose origin is outside the clip draws nothing inside it. Two pixels more than the font's box: the rounding of
-    // the origin to a pixel, and the antialiased or ClearType edge.
-    private static bool IsBeside(Font font, float position, float pixelSize, Vector4 clip) =>
-        position + (font.ReachRight * pixelSize) + 2 < clip.X || position - (font.ReachLeft * pixelSize) - 2 > clip.Z;
+    /// <summary>
+    /// Tells which part of a line can show inside the clip: its glyphs beside it need not be drawn (design §5.0, "Glyphs beside the
+    /// clip"). The edges hold two pixels more on each side, for the rounding of a glyph's origin to a pixel and its antialiased or
+    /// ClearType edge, and one for the rounding of the sums.
+    /// </summary>
+    /// <param name="x">The line's left edge, in logical pixels.</param>
+    /// <param name="from">The left edge of the part, from the line's left edge, in logical pixels.</param>
+    /// <param name="to">Its right edge.</param>
+    /// <returns><see langword="false"/> where no clip ends the line.</returns>
+    internal bool TryGetClipAlong(float x, out float from, out float to)
+    {
+        from = float.NegativeInfinity;
+        to = float.PositiveInfinity;
+        if (_mode == 0 || !(_textScale > 0))
+        {
+            return false;
+        }
+
+        Vector4 clip = TextClip();
+        float toPixels = Scale * _textScale;
+        float origin = (x * toPixels) + _shift.X;
+        from = (clip.X - 3 - origin) / toPixels;
+        to = (clip.Z + 3 - origin) / toPixels;
+        return float.IsFinite(from) || float.IsFinite(to);
+    }
 
     // The bounds of the clip in the pixels text is placed in: physical, and inside a transform the text's own.
     private Vector4 TextClip()

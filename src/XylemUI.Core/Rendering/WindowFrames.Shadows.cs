@@ -91,7 +91,14 @@ internal sealed partial class WindowFrames
             foreach (LaidLine line in layout.Lines)
             {
                 float height = LayoutEngine.TextLine(text, result, line.Span).Height;
-                DrawBackgrounds(ranges, layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount), left + text.LineLeft(line.Width), top, height);
+                DrawBackgrounds(
+                    ranges,
+                    layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount),
+                    default,
+                    left + text.LineLeft(line.Width),
+                    top,
+                    height
+                );
                 top += height;
             }
         }

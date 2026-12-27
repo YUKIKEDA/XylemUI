@@ -29,8 +29,8 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
     /// - Draw the line without the clip and with it.
     ///
     /// Expected:
-    /// - Every glyph written under the clip is one of the whole line. No point of a glyph left out is in the clip. Fewer than 60
-    ///   glyphs are written.
+    /// - Every glyph written under the clip is one of the whole line. No point of a glyph left out is in the clip. At most 256
+    ///   glyphs are written: the clip shows about 20, and the line is cut in blocks of 64.
     /// </remarks>
     [Theory]
     [InlineData(0)]
@@ -68,7 +68,7 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
                 Redraw(scene);
                 var written = scene.Window.List.Glyphs.ToArray().ToHashSet();
 
-                Assert.InRange(written.Count, 1, 60);
+                Assert.InRange(written.Count, 1, 256);
                 Assert.Subset(whole.ToHashSet(), written);
 
                 // From the pixels the text is placed in to logical pixels: a move is in the glyphs' places already.
@@ -131,6 +131,138 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
                 Assert.NotNull(kept.Placed!.Atlas);
             }
         });
+
+    /// <summary>
+    /// A long line with ranges, selected or not, draws under a clip the glyphs, the backgrounds, and the lines that the whole line
+    /// draws there.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A line of 2,000 characters in ranges of 7: a color, a background, an underline, and none, in turn; drawn in a clip 200 px
+    ///   wide from its start, from 5,000 px on, and up to its end; without a selection and with one from 5 to 1,995.
+    ///
+    /// Steps:
+    /// - Draw the line without the clip and with it.
+    ///
+    /// Expected:
+    /// - The glyphs under the clip are a part of the whole line's, each with its color, and no glyph beside them reaches into the
+    ///   clip. At most 256 are written.
+    /// - The rectangles and the lines, cut to the clip, are the whole line's.
+    /// </remarks>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LongLineWithRanges_DrawsWhatTheWholeLineDraws(bool selected) =>
+        ui.Invoke(() =>
+        {
+            var layout = new TextLayout(Long, Style);
+            var writer = new TextRangeWriter();
+            SpanStyle[] looks =
+            [
+                new(Color: Color.FromRgb(0xC00000)),
+                new(Background: Color.FromRgb(0xFFFF00)),
+                new(Decoration: new TextDecoration(DecorationLines.Underline)),
+                default,
+            ];
+            writer.Reset();
+            for (int at = 0; at < Long.Length; at += 7)
+            {
+                writer.Open(at, looks[at / 7 % looks.Length], -1);
+                writer.Close(Math.Min(at + 7, Long.Length));
+            }
+
+            writer.Finish(Long.Length);
+            _ = layout.Leaf.TakeRanges(writer, out _);
+            if (selected)
+            {
+                _ = (layout.Leaf.Selection ??= new LeafSelection()).Set(5, 1_995, Color.FromRgb(0x80C0FF), null);
+            }
+
+            float left = 0;
+            bool clipped = false;
+            float width = 0;
+            using var scene = new TextScene(_font);
+            Mount(scene, context =>
+            {
+                width = context.LayoutText(layout, float.PositiveInfinity).Width;
+                using DrawingScope scope = clipped ? context.PushClip(0, 0, 200, 300, default) : default;
+                context.DrawText(layout, left, 10, Ink);
+            });
+            foreach (int place in (int[])[0, 1, 2])
+            {
+                left = place switch
+                {
+                    0 => 0,
+                    1 => -5_000,
+                    _ => 200 - width,
+                };
+                clipped = false;
+                Redraw(scene);
+                ((GlyphInstance Glyph, Color Color)[] wholeGlyphs, List<Drawn> wholeShapes) = Read(scene);
+                clipped = true;
+                Redraw(scene);
+                ((GlyphInstance Glyph, Color Color)[] glyphs, List<Drawn> shapes) = Read(scene);
+
+                Assert.InRange(glyphs.Length, 1, 256);
+                int first = Array.IndexOf(wholeGlyphs, glyphs[0]);
+                Assert.True(first >= 0);
+                Assert.Equal(wholeGlyphs[first..(first + glyphs.Length)], glyphs);
+                Assert.DoesNotContain(wholeGlyphs[..first], drawn => drawn.Glyph.X + drawn.Glyph.Width > 0);
+                Assert.DoesNotContain(wholeGlyphs[(first + glyphs.Length)..], drawn => drawn.Glyph.X < 200);
+                Assert.Equal(wholeShapes, shapes);
+            }
+        });
+
+    // The glyphs of the last frame with their colors, and its rectangles and lines cut to the first 200 px.
+    private static ((GlyphInstance Glyph, Color Color)[] Glyphs, List<Drawn> Shapes) Read(TextScene scene)
+    {
+        var glyphs = new List<(GlyphInstance, Color)>();
+        var shapes = new List<Drawn>();
+        DisplayListReader reader = scene.Window.List.GetReader();
+        while (reader.TryNext(out CommandTag tag))
+        {
+            switch (tag)
+            {
+                case CommandTag.FillRect:
+                    FillRectCommand rect = reader.ReadFillRect();
+                    Cut(rect.X, rect.X + rect.Width, (from, to) => shapes.Add(new Drawn(tag, from, rect.Y, to, rect.Height, rect.Color, 0, null)));
+                    break;
+                case CommandTag.Line:
+                    CurveCommand line = reader.ReadCurve();
+                    Cut(line.A, line.C, (from, to) => shapes.Add(new Drawn(tag, from, line.B, to, line.D, line.Color, 0, null, line.Width)));
+                    break;
+                case CommandTag.GlyphRun:
+                    GlyphRunCommand run = reader.ReadGlyphRun();
+                    foreach (GlyphInstance glyph in run.Glyphs)
+                    {
+                        glyphs.Add((glyph, run.Color));
+                    }
+
+                    break;
+                case CommandTag.PushState:
+                    _ = reader.ReadState(out _);
+                    break;
+                case CommandTag.Pop:
+                    reader.ReadPop();
+                    break;
+                default:
+                    Assert.Fail($"The line drew a {tag}.");
+                    break;
+            }
+        }
+
+        return (glyphs.ToArray(), shapes);
+
+        static void Cut(float from, float to, Action<float, float> add)
+        {
+            from = MathF.Max(from, 0);
+            to = MathF.Min(to, 200);
+            if (from < to)
+            {
+                add(from, to);
+            }
+        }
+    }
 
     private static void DrawIn(DrawingContext context, TextLayout layout, float left, float width)
     {
