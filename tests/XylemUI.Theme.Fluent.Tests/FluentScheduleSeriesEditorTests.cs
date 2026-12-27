@@ -172,11 +172,12 @@ public sealed class FluentScheduleSeriesEditorTests
     /// - The series A, and B on Tuesday, 9:00 to 10:00.
     ///
     /// Steps:
-    /// - Open B, choose "Daily", and press Save. Open A for all, choose "Never", and press Save. Trace a new one, choose "Daily", and
+    /// - Open B, choose "Daily", and press Save. Open A for the following ones, choose "Never", and press Save. Trace a new one, choose "Daily", and
     ///   press Save.
     ///
     /// Expected:
-    /// - Two changes of all: B before without a rule and after with a daily one; and the first A without a rule. One made, daily.
+    /// - Two changes of all: B before without a rule and after with a daily one; and the A of 2000-01-03 without a rule, with the earlier ones up to the
+    ///   day before. One made, daily.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -192,7 +193,7 @@ public sealed class FluentScheduleSeriesEditorTests
         series.ChooseKind(1);
         scene.PressButton("Save");
         scene.OpenBox("A");
-        series.Answer(2);
+        series.Answer(1);
         series.ChooseKind(-3);
         scene.PressButton("Save");
         scene.Press(Key.Escape);
@@ -203,10 +204,12 @@ public sealed class FluentScheduleSeriesEditorTests
 
         var draft = new AppointmentDraft("B", other.Start, other.End, false, null);
         var daily = new RecurrenceRule(RecurrenceFrequency.Daily) { WeekStart = DayOfWeek.Sunday };
+        var single = new AppointmentDraft("A", occurrence.Start, occurrence.End, false, null);
+        RecurrenceRule earlier = first.Recurrence! with { End = RecurrenceEnd.On(DateOnly.FromDateTime(Monday).AddDays(-1)) };
         Assert.Equal(
             [
                 new(other, RecurrenceScope.All, draft, draft with { Recurrence = daily }, null),
-                new(occurrence, RecurrenceScope.All, first, first with { Recurrence = null }, null),
+                new(occurrence, RecurrenceScope.Following, first, single, first with { Recurrence = earlier }),
             ],
             series.Changes
         );
