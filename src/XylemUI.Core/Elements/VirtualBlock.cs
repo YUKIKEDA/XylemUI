@@ -240,6 +240,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
                 _ = Scope.Create(() => block._rowsOwner = Scope.CurrentRef, "VirtualFor rows");
                 _ = Scope.Create(() => Scope.OnCleanup(block.Teardown), "VirtualFor teardown");
                 _ = Effect.Create(() => block.Update(items.Get()));
+                block.WatchGrowing(items);
             },
             "VirtualFor"
         );
@@ -280,6 +281,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
                 block._tiles?.Reset(block._count, options.Tiles!.FullLine, default);
                 items.AddListener(block);
                 _ = Effect.Create(() => block.Settle(items.Get()));
+                block.WatchGrowing(null);
             },
             "VirtualFor"
         );
@@ -1133,6 +1135,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         if (KnowsEnd)
         {
             NoteItems(oldCount, _nextIndexOf);
+            NoteGrowing();
         }
 
         // The places of the rows that stay at the start name indices of the items before: none until the next placing.
@@ -1413,6 +1416,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             }
 
             NoteBatch();
+            NoteGrowing();
             _batchOpen = false;
             Relink();
             _changed = true;
