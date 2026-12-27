@@ -18,6 +18,8 @@ namespace XylemUI.E2E;
 //   so the look finds a frame waiting and, after 30 s of that, frames close one font each. closing_us_*, closing_bytes: the frames that
 //   closed a font; kept_us_*, kept_bytes: the other frames of the same ticks; busy_closed: the fonts closed.
 // - *_over_16_7: how many of those took longer than a frame of 60 Hz.
+// - pass_closed_ms, pass_open_ms, reopen_us_per_font: the picker's pass over every font with their contents closed, then open,
+//   and the difference over the fonts reopened.
 // - fonts: the fonts open after the picker's first pass; private_mb_before, private_mb_idle, private_mb_busy: the process's private
 //   bytes after the first pass, after the idle part, and after the busy part.
 // The base before the closing runs the same ticks with Closed always 0 (the measurement of row T20 makes that copy).
@@ -102,6 +104,20 @@ internal static class FontClosingCost
         Write(report, "kept", kept);
         report.Number("kept_bytes", kept.Count == 0 ? 0 : keptBytes / kept.Count);
         report.Number("private_mb_busy", PrivateMb(process));
+
+        // Every font read again with their contents closed (after the busy part), then once more with them open: the difference
+        // over the fonts closed is what a reopening costs.
+        int reopened = scene.Closed;
+        long t = Stopwatch.GetTimestamp();
+        scene.ReadEveryFont();
+        double closedPass = Stopwatch.GetElapsedTime(t).TotalMilliseconds;
+        t = Stopwatch.GetTimestamp();
+        scene.ReadEveryFont();
+        double openPass = Stopwatch.GetElapsedTime(t).TotalMilliseconds;
+        report.Number("pass_closed_ms", closedPass);
+        report.Number("pass_open_ms", openPass);
+        report.Number("reopened", reopened);
+        report.Number("reopen_us_per_font", reopened == 0 ? -1 : (closedPass - openPass) * 1000 / reopened);
         return 0;
     }
 
