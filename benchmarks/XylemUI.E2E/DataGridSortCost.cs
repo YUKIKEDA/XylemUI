@@ -1,0 +1,248 @@
+using System.Diagnostics;
+using XylemUI.Primitives;
+using XylemUI.Text;
+using static XylemUI.Elements;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+
+namespace XylemUI.E2E;
+
+// The sort of a data grid's rows by its headers (row DG1b, design §13.1, "測ること", the rest 2 of row DG1): Primitive.DataGrid over
+// 100,000 and 1,000,000 rows of five typed columns (int, double, DateTime, string, bool) in a window of 800 x 600 with text and no
+// GPU, en. The rows come in an order no column sorts. A sample writes the grid's sort, by one column (the string, Ordinal) or by
+// three (the bool, the DateTime, the string), rising and falling in turn, so that each sample sorts all the rows again; and runs
+// the frame. For each, the median milliseconds of a sample and the bytes a sample allocates on the thread, the frame included; and
+// the median microseconds of a frame that changes nothing, as the baseline the sort adds to.
+internal static class DataGridSortCost
+{
+    private const int Width = 800;
+    private const int Height = 600;
+
+    public static int Run()
+    {
+        UiThread.Initialize();
+        _ = Stopwatch.GetTimestamp();
+        using var report = new Report("datagrid-sort");
+        foreach ((int rows, string name, int samples) in new[] { (100_000, "rows100k", 11), (1_000_000, "rows1m", 5) })
+        {
+            using var scene = new SortScene(rows);
+            report.Number(name + "_idle_frame_us_p50", scene.Idle(31));
+            Write(report, name + "_one_", scene, [new(3, SortDirection.Ascending)], samples);
+            Write(
+                report,
+                name + "_three_",
+                scene,
+                [new(4, SortDirection.Ascending), new(2, SortDirection.Ascending), new(3, SortDirection.Ascending)],
+                samples
+            );
+        }
+
+        return 0;
+    }
+
+    private static void Write(Report report, string prefix, SortScene scene, DataGridSort<int>[] sort, int samples)
+    {
+        // Two samples to warm the code and the arrays, which turn the direction as every sample does.
+        scene.Sort(sort);
+        scene.Sort(sort);
+        var times = new double[samples];
+        long bytes = 0;
+        for (int i = 0; i < samples; i++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long start = Stopwatch.GetTimestamp();
+            scene.Sort(sort);
+            times[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            bytes += GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        Array.Sort(times);
+        report.Number(prefix + "sort_ms_p50", times[samples / 2]);
+        report.Number(prefix + "sort_ms_max", times[^1]);
+        report.Number(prefix + "bytes_per_sort", (double)bytes / samples);
+        report.Number(prefix + "first_shown_id", scene.FirstShown());
+    }
+
+    private sealed class SortScene : IDisposable
+    {
+        private readonly DirectWriteFontProvider _fonts = new();
+        private readonly GlyphAtlas _atlas = new(static () => new DirectWriteGlyphRasterizer());
+        private readonly SceneTime _time = new();
+        private readonly Signal<IReadOnlyList<DataGridSort<int>>> _sort = Signal.Create<IReadOnlyList<DataGridSort<int>>>([]);
+        private readonly UiTree _tree;
+        private readonly WindowFrames _frames;
+        private readonly ScopeHandle _scope;
+        private readonly Row[] _rows;
+        private bool _falls;
+
+        public SortScene(int count)
+        {
+            _rows = Rows(count);
+            _tree = new UiTree(new TextContext(_fonts));
+            NodeHandle root = _tree.CreateNode(new LayoutStyle());
+            _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default, time: _time);
+            _frames.Resize(new Size(Width, Height), 1);
+            UiTree.Current = _tree;
+            try
+            {
+                _scope = Scope.Create(() =>
+                {
+                    Element Grid() =>
+                        Primitive
+                            .DataGrid(
+                                Signal.Create<IReadOnlyList<Row>>(_rows),
+                                static row => row.Id,
+                                Signal.Create<IReadOnlyList<IDataGridColumn<Row, int>>>(Columns()),
+                                new SelectionModel<int>(SelectionMode.Single),
+                                new DataGridOptions<Row, int, int> { Sort = _sort, Cell = static cell => Row(cell.Content).Height(20) }
+                            )
+                            .Width(Width)
+                            .Height(Height);
+                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), Grid).Node);
+                });
+            }
+            finally
+            {
+                UiTree.Current = null;
+            }
+
+            _frames.RunFrame();
+            _frames.RunFrame();
+        }
+
+        // The median microseconds of a frame that changes nothing.
+        public double Idle(int samples)
+        {
+            var times = new double[samples];
+            for (int i = 0; i < samples; i++)
+            {
+                _time.Advance(TimeSpan.FromMilliseconds(16));
+                long start = Stopwatch.GetTimestamp();
+                _frames.RunFrame();
+                times[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+            }
+
+            Array.Sort(times);
+            return times[samples / 2];
+        }
+
+        // Writes the sort, rising or falling in turn, and runs the frame.
+        public void Sort(DataGridSort<int>[] by)
+        {
+            _falls = !_falls;
+            var sort = new DataGridSort<int>[by.Length];
+            for (int i = 0; i < by.Length; i++)
+            {
+                sort[i] = by[i] with { Direction = _falls ? SortDirection.Descending : SortDirection.Ascending };
+            }
+
+            _sort.Set(sort);
+            _time.Advance(TimeSpan.FromMilliseconds(16));
+            _frames.RunFrame();
+        }
+
+        // The id of the first row the grid shows, read from the sort the scene wrote, so that the report says the rows moved.
+        public int FirstShown()
+        {
+            IReadOnlyList<DataGridSort<int>> sort = _sort.Peek();
+            Row first = _rows[0];
+            foreach (Row row in _rows)
+            {
+                if (Before(row, first, sort))
+                {
+                    first = row;
+                }
+            }
+
+            return first.Id;
+        }
+
+        public void Dispose()
+        {
+            Scope.Dispose(_scope);
+            _atlas.Dispose();
+            _fonts.Dispose();
+        }
+
+        private static bool Before(Row x, Row y, IReadOnlyList<DataGridSort<int>> sort)
+        {
+            foreach (DataGridSort<int> by in sort)
+            {
+                int compared = by.Column switch
+                {
+                    2 => x.At.CompareTo(y.At),
+                    3 => string.CompareOrdinal(x.Name, y.Name),
+                    _ => x.Done.CompareTo(y.Done),
+                };
+                if (compared != 0)
+                {
+                    return by.Direction == SortDirection.Ascending ? compared < 0 : compared > 0;
+                }
+            }
+
+            return x.Id < y.Id;
+        }
+
+        // Rows in an order no column sorts: a fixed sequence of a linear congruential generator, so that each run sorts the same
+        // rows. The names repeat (one in 50,000) and the dates repeat (one in 3,650), so that the three columns break ties.
+        private static Row[] Rows(int count)
+        {
+            var rows = new Row[count];
+            uint state = 2_463_534_242;
+            var start = new DateTime(2020, 1, 1);
+            for (int i = 0; i < count; i++)
+            {
+                state = (state * 1_664_525) + 1_013_904_223;
+                uint value = state >> 8;
+                rows[i] = new Row(
+                    i,
+                    value / 1000.0,
+                    start.AddDays(value % 3_650),
+                    "Name " + (value % 50_000).ToString("D5", System.Globalization.CultureInfo.InvariantCulture),
+                    (value & 1) == 0
+                );
+            }
+
+            return rows;
+        }
+
+        private static IDataGridColumn<Row, int>[] Columns() =>
+            [
+                Column(0, static row => row.Id),
+                Column(1, static row => row.Ratio),
+                Column(2, static row => row.At),
+                Column(3, static row => row.Name),
+                Column(4, static row => row.Done),
+            ];
+
+        private static DataGridColumn<Row, int, TValue> Column<TValue>(int key, Func<Row, TValue> value) =>
+            new(key, () => Text("Column").Height(24), value, Signal.Create(ColumnWidth.Fixed(150)));
+    }
+
+    private sealed record Row(int Id, double Ratio, DateTime At, string Name, bool Done);
+
+    // The scene's clock, which moves only when told.
+    private sealed class SceneTime : TimeProvider
+    {
+        private long _ticks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => _ticks;
+
+        public void Advance(TimeSpan time) => _ticks += time.Ticks;
+    }
+
+    private sealed class NoTarget : IRenderTarget
+    {
+        public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
+
+        public PresentResult Present() => PresentResult.Shown;
+    }
+
+    private sealed class NoScheduler : IFrameScheduler
+    {
+        public void RequestFrame(Action callback) { }
+
+        public void CancelFrame() { }
+    }
+}
