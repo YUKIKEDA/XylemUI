@@ -567,12 +567,12 @@ public static partial class Fluent
             {
                 for (int week = 0; week < 6; week++)
                 {
-                    context.FillRect(bounds.X, bounds.Y + (bounds.Height * week / 6), bounds.Width, stroke, color);
+                    context.FillLine(bounds.X, bounds.Y + (bounds.Height * week / 6), bounds.Width, stroke, LineAxis.Height, color);
                 }
 
                 for (int day = 0; day < 7; day++)
                 {
-                    context.FillRect(bounds.X + (bounds.Width * day / 7), bounds.Y, stroke, bounds.Height, color);
+                    context.FillLine(bounds.X + (bounds.Width * day / 7), bounds.Y, stroke, bounds.Height, LineAxis.Width, color);
                 }
             };
 
