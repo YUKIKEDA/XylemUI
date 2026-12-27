@@ -390,6 +390,27 @@ public sealed unsafe partial class Win32Window : IDisposable
     }
 
     /// <summary>
+    /// Puts the window over the others and activates none; a minimized window is restored first.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    internal void BringToFront()
+    {
+        UiThread.VerifyAccess();
+        if (!_shown)
+        {
+            return;
+        }
+
+        if (IsIconic(_hwnd) != BOOL.FALSE)
+        {
+            _ = ShowWindow(_hwnd, SW.SW_SHOWNOACTIVATE);
+        }
+
+        _ = SetWindowPos(_hwnd, HWND.HWND_TOP, 0, 0, 0, 0, SWP.SWP_NOMOVE | SWP.SWP_NOSIZE | SWP.SWP_NOACTIVATE | SWP.SWP_NOOWNERZORDER);
+    }
+
+    /// <summary>
     /// Sets whether the window takes the pointer and the keyboard (<c>EnableWindow</c>): not while a modal window that it owns is open.
     /// </summary>
     /// <param name="enabled">Whether it does.</param>
