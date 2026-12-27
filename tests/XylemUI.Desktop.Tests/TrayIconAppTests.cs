@@ -44,6 +44,9 @@ public sealed class TrayIconAppTests
         app.SetSystemAppearance(new SystemAppearance(ColorScheme.Dark, true, null, new HighContrastColors(one, one, one, one, one, one, one, one)));
         ImageSource inContrast = shown.Icon;
 
+        // The window draws again in high contrast.
+        _ = app.PumpAndSettle();
+
         icon.Remove();
         icon.Remove();
         icon.SetToolTip("Third");

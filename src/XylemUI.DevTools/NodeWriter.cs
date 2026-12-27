@@ -357,6 +357,7 @@ internal sealed class NodeWriter
             _json.WriteEndObject();
         }
 
+        WriteTextShadows(visual?.TextShadows);
         Number("opacity", visual?.Opacity ?? 1);
         if (visual?.Transform is { } transform)
         {
@@ -386,6 +387,7 @@ internal sealed class NodeWriter
                 _json.WriteString("color", StyleText.Of(color));
             }
 
+            WriteTextShadows(text.Shadows);
             _json.WriteEndObject();
         }
 
@@ -395,5 +397,27 @@ internal sealed class NodeWriter
         }
 
         _json.WriteEndObject();
+    }
+
+    // The shadows of text a node says; an empty array for none on purpose, and nothing where it takes the ones around it.
+    private void WriteTextShadows(TextShadows? shadows)
+    {
+        if (shadows is null)
+        {
+            return;
+        }
+
+        _json.WriteStartArray("textShadows");
+        foreach (TextShadow shadow in shadows)
+        {
+            _json.WriteStartObject();
+            _json.WriteString("color", StyleText.Of(shadow.Color));
+            Number("x", shadow.Offset.X);
+            Number("y", shadow.Offset.Y);
+            Number("blur", shadow.BlurRadius);
+            _json.WriteEndObject();
+        }
+
+        _json.WriteEndArray();
     }
 }

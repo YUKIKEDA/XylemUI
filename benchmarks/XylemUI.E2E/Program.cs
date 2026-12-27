@@ -81,6 +81,8 @@
 //   text-buffer N [string|rope [chunk]]  no window: a character typed into a text of N characters held by a string or by a
 //                              TextBuffer, with the 40 lines around it: each stage to the frame's end, the bytes the text keeps,
 //                              and its reads (row DV2, TextBufferCost.cs)
+//   code-field N               no window: a code field over N lines: a character, Enter, scrolls, and the lines drawn again, each to
+//                              the frame's end (row DV3, CodeFieldCost.cs)
 //   text-style [passes]        no window: a size, then a weight, set on the root column of resize-text's 10,000 text leaves,
 //                              against the same value set on each leaf: the setters' time, the layout pass after them, the
 //                              leaves marked and resolved, and the setters' bytes (row TS1, TextStyleCost.cs)
@@ -367,7 +369,8 @@
 //                              a currency, and a date and a time of yMd+jm, next to the same formats written without the message
 //                              (after them, or before them with --direct-first): time, thread cycles, and bytes (row LC3,
 //                              MessagesFormatCost.cs)
-//   rich-text                  the layout, draw, restyle, and link hover of text leaves with ranges, next to plain ones (row T12)
+//   rich-text [plain|ranged] [--shadows]  the layout, draw, restyle, and link hover of text leaves with ranges, next to plain ones
+//                              (row T12); --shadows gives all of them a shadow (row T14)
 //   inline-objects             the layout, draw, and relayout of text leaves with inline objects, next to plain ones (row T13)
 //   shapes                     the shapes of row R4a, to compare with benchmarks/compare/shapes.html in a browser
 //   curves                     the lines, ellipses, and arcs of row R4b, to compare with benchmarks/compare/curves.html
@@ -612,6 +615,7 @@ return SceneErrors.Finish(
             rope: args.Length < 3 || args[2] == "rope",
             args.Length > 3 ? int.Parse(args[3], CultureInfo.InvariantCulture) : XylemUI.Text.TextBuffer.DefaultChunk
         ),
+        "code-field" => CodeFieldCost.Run(args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 100_000),
         "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
         "actions" => ActionCost.Run(),
         "keymap" => args.Contains("--first-pieces") ? KeymapCost.FirstPieces() : KeymapCost.Run(countFaults: !args.Contains("--no-faults")),
@@ -718,7 +722,7 @@ return SceneErrors.Finish(
         "messages-offset" => MessagesOffsetCost.Run(Option("--calls", 2_000_000)),
         "messages-format" => MessagesFormatCost.Run(Option("--calls", 2_000_000), args.Contains("--direct-first")),
         "message-reads" => MessagesCost.Reads(args.Length > 1 ? args[1] : "switch", Number(2, 1_000)),
-        "rich-text" => RichTextCost.Run(args.Length > 1 ? args[1] : null),
+        "rich-text" => RichTextCost.Run(args.Length > 1 && args[1] != "--shadows" ? args[1] : null, args.Contains("--shadows")),
         "inline-objects" => InlineCost.Run(args.Length > 1 ? args[1] : null),
         "shapes" => ShapeGallery.Run(),
         "titlebar" => StaThread.Run(() => TitleBarManual.Run(args.Contains("--mica"))),
