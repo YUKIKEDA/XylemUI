@@ -11,19 +11,11 @@ namespace XylemUI.Primitives;
 /// <param name="multiline">Whether the field holds more than one line: a single-line field keeps a pasted text's first line.</param>
 internal sealed class TextEditor(bool multiline)
 {
-    // Edits less than this apart join one group of undo (zed's text.rs lines 225 to 230).
-    private static readonly TimeSpan GroupInterval = TimeSpan.FromMilliseconds(300);
-
-    private readonly List<UndoGroup> _undo = [];
-    private readonly List<UndoGroup> _redo = [];
-
-    // Whether the next edit may join the last group: an edit of typing or deletion, with no move or other edit between.
-    private bool _groupOpen;
+    private readonly UndoHistory<Edit> _history = new();
 
     // Whether the formatters are running, and whether one of them asked to forget the undo when the edit ends.
     private bool _formatting;
     private bool _forget;
-    private TimeSpan _lastEdit;
     private int? _maxLength;
     private TextFormatter? _limit;
 
@@ -86,12 +78,12 @@ internal sealed class TextEditor(bool multiline)
     /// <summary>
     /// Gets a value indicating whether there is an edit to undo.
     /// </summary>
-    public bool CanUndo => _undo.Count > 0;
+    public bool CanUndo => _history.CanUndo;
 
     /// <summary>
     /// Gets a value indicating whether there is an edit to redo.
     /// </summary>
-    public bool CanRedo => _redo.Count > 0;
+    public bool CanRedo => _history.CanRedo;
 
     /// <summary>
     /// Gets the selected text.
@@ -108,9 +100,7 @@ internal sealed class TextEditor(bool multiline)
         ArgumentNullException.ThrowIfNull(text);
         Text = text;
         Selection = TextSelection.Collapsed(text.Length);
-        _undo.Clear();
-        _redo.Clear();
-        _groupOpen = false;
+        _history.Clear();
         if (Ranges is { Count: > 0 } ranges)
         {
             ranges.Clear();
@@ -138,7 +128,7 @@ internal sealed class TextEditor(bool multiline)
         if (next != Selection)
         {
             Selection = next;
-            _groupOpen = false;
+            _history.EndGroup();
         }
     }
 
@@ -196,36 +186,10 @@ internal sealed class TextEditor(bool multiline)
             return forward ? Text.Length : 0;
         }
 
-        if (forward)
-        {
-            // From the boundary at or before the offset: NextBoundary starts at a boundary, and the words before it end before the
-            // offset, so a held Control+Right reads each word about once (Issue #2061).
-            for (int start = Words.AtOrBefore(Text, offset); start < Text.Length; )
-            {
-                int end = Words.NextBoundary(Text, start);
-                if (end > offset && !IsSpaceOrPunctuation(start, end))
-                {
-                    return end;
-                }
-
-                start = end;
-            }
-
-            return Text.Length;
-        }
-
-        for (int end = offset; end > 0; )
-        {
-            int start = Words.PreviousBoundary(Text, end);
-            if (!IsSpaceOrPunctuation(start, end))
-            {
-                return start;
-            }
-
-            end = start;
-        }
-
-        return 0;
+        int to = forward ? TextUnits.NextWord(Text, offset) : TextUnits.PreviousWord(Text, offset);
+        return to >= 0 ? to
+            : forward ? Text.Length
+            : 0;
     }
 
     /// <summary>
@@ -258,9 +222,9 @@ internal sealed class TextEditor(bool multiline)
         string pasted = multiline ? text : FirstLine(text);
         TextSelection selection = Selection;
         AtomicRange[]? carried = Ranges is not null ? AtomicClipboard.RangesOf(pasted, selection.Start) : null;
-        _groupOpen = false;
+        _history.EndGroup();
         bool changed = Apply(selection.Start, selection.End, pasted, now, joins: false, format: true, carried);
-        _groupOpen = false;
+        _history.EndGroup();
         return changed;
     }
 
@@ -274,9 +238,9 @@ internal sealed class TextEditor(bool multiline)
     public bool SetValue(string text, TimeSpan now)
     {
         ArgumentNullException.ThrowIfNull(text);
-        _groupOpen = false;
+        _history.EndGroup();
         bool changed = Apply(0, Text.Length, multiline ? text : FirstLine(text), now, joins: false, format: true, added: null);
-        _groupOpen = false;
+        _history.EndGroup();
         return changed;
     }
 
@@ -292,10 +256,10 @@ internal sealed class TextEditor(bool multiline)
     /// <param name="now">The time of the request.</param>
     public void InsertAtomic(int start, int end, string text, string after, object? tag, TimeSpan now)
     {
-        _groupOpen = false;
+        _history.EndGroup();
         string put = after.Length == 0 ? text : string.Concat(text, after);
         _ = Apply(start, end, put, now, joins: false, format: false, [new AtomicRange(start, text.Length, tag)]);
-        _groupOpen = false;
+        _history.EndGroup();
     }
 
     /// <summary>
@@ -340,15 +304,15 @@ internal sealed class TextEditor(bool multiline)
         }
 
         string cut = SelectedText;
-        _groupOpen = false;
+        _history.EndGroup();
         _ = Replace(Selection.Start, Selection.End, string.Empty, now, joins: false);
-        _groupOpen = false;
+        _history.EndGroup();
         return cut;
     }
 
     /// <summary>
     /// Replaces a range with committed text from an input method, as typing: the range is the one given, not the selection, grown
-    /// where it would leave half of a character (<see cref="KeepPairs"/>).
+    /// where it would leave half of a character (<see cref="KeepPairs(string, ref int, ref int, ReadOnlySpan{char})"/>).
     /// </summary>
     /// <param name="start">The start of the range.</param>
     /// <param name="end">The end of the range.</param>
@@ -373,10 +337,21 @@ internal sealed class TextEditor(bool multiline)
     /// <param name="start">The start of the range, in the text.</param>
     /// <param name="end">The end of the range, at or after the start.</param>
     /// <param name="inserted">The text that takes the range's place: one that brings the missing unit leaves no half.</param>
-    public static void KeepPairs(string text, ref int start, ref int end, ReadOnlySpan<char> inserted)
+    public static void KeepPairs(string text, ref int start, ref int end, ReadOnlySpan<char> inserted) =>
+        KeepPairs(InPair(text, start), InPair(text, end), ref start, ref end, inserted);
+
+    /// <summary>
+    /// Grows a range as <see cref="KeepPairs(string, ref int, ref int, ReadOnlySpan{char})"/> does, for a text that is no string.
+    /// </summary>
+    /// <param name="startInPair">Whether the start is between the two units of a surrogate pair.</param>
+    /// <param name="endInPair">Whether the end is.</param>
+    /// <param name="start">The start of the range.</param>
+    /// <param name="end">The end of the range, at or after the start.</param>
+    /// <param name="inserted">The text that takes the range's place.</param>
+    public static void KeepPairs(bool startInPair, bool endInPair, ref int start, ref int end, ReadOnlySpan<char> inserted)
     {
-        bool cutsStart = InPair(text, start) && !(inserted.Length > 0 && char.IsLowSurrogate(inserted[0]));
-        bool cutsEnd = InPair(text, end) && !(inserted.Length > 0 && char.IsHighSurrogate(inserted[^1]));
+        bool cutsStart = startInPair && !(inserted.Length > 0 && char.IsLowSurrogate(inserted[0]));
+        bool cutsEnd = endInPair && !(inserted.Length > 0 && char.IsHighSurrogate(inserted[^1]));
         if (start == end)
         {
             // With no text there is no edit, and with text both ends of the empty range are the same place.
@@ -413,7 +388,7 @@ internal sealed class TextEditor(bool multiline)
         caret -= given - start;
         Text = string.Concat(Text.AsSpan(0, start), text, Text.AsSpan(end));
         Selection = TextSelection.Collapsed(Math.Clamp(caret, 0, Text.Length));
-        _groupOpen = false;
+        _history.EndGroup();
     }
 
     /// <summary>
@@ -435,7 +410,7 @@ internal sealed class TextEditor(bool multiline)
         TextSelection selection = Selection;
         Text = before;
         Selection = selectionBefore;
-        _groupOpen = false;
+        _history.EndGroup();
         if (string.Equals(before, composed, StringComparison.Ordinal))
         {
             Selection = selection;
@@ -455,7 +430,7 @@ internal sealed class TextEditor(bool multiline)
             format: true,
             added: null
         );
-        _groupOpen = false;
+        _history.EndGroup();
         return Reshaped;
     }
 
@@ -471,22 +446,20 @@ internal sealed class TextEditor(bool multiline)
             return;
         }
 
-        _undo.Clear();
-        _redo.Clear();
-        _groupOpen = false;
+        _history.Clear();
     }
 
     /// <summary>
     /// Undoes the last group of edits, its atomic ranges with it (design §13.1, "取り消しとやり直し").
     /// </summary>
     /// <returns>Whether there was one.</returns>
-    public bool Undo() => Step(_undo, _redo, back: true);
+    public bool Undo() => Step(back: true);
 
     /// <summary>
     /// Redoes the last group of edits undone.
     /// </summary>
     /// <returns>Whether there was one.</returns>
-    public bool Redo() => Step(_redo, _undo, back: false);
+    public bool Redo() => Step(back: false);
 
     /// <summary>
     /// Returns the atomic ranges wholly inside a part of the text, from the part's start: what a copy of the part carries.
@@ -618,9 +591,6 @@ internal sealed class TextEditor(bool multiline)
         return (start, end);
     }
 
-    // Whether a part of the text is spaces and punctuation alone (Flutter's \p{Space_Separator}\p{Punctuation}).
-    private bool IsSpaceOrPunctuation(int start, int end) => Words.IsSpaceOrPunctuation(Text.AsSpan(start, end - start));
-
     // Replaces a part with text and puts the caret after it, as one edit through the formatters.
     private bool Replace(int start, int end, string text, TimeSpan now, bool joins) => Apply(start, end, text, now, joins, format: true, added: null);
 
@@ -712,18 +682,7 @@ internal sealed class TextEditor(bool multiline)
         }
 
         var edit = new Edit(part.Start, new UndoText(removed, dropped), new UndoText(inserted, added), selectionBefore, Selection);
-        if (joins && _groupOpen && _undo.Count > 0 && now - _lastEdit < GroupInterval)
-        {
-            _undo[^1].Edits.Add(edit);
-        }
-        else
-        {
-            _undo.Add(new UndoGroup([edit]));
-        }
-
-        _redo.Clear();
-        _groupOpen = joins;
-        _lastEdit = now;
+        _history.Record(edit, joins, now);
         return true;
     }
 
@@ -847,22 +806,20 @@ internal sealed class TextEditor(bool multiline)
         }
     }
 
-    // Moves the last group from one list to the other, applying its edits back or again, with their ranges.
-    private bool Step(List<UndoGroup> from, List<UndoGroup> to, bool back)
+    // Applies the last group's edits back or again, with their ranges.
+    private bool Step(bool back)
     {
-        if (from.Count == 0)
+        if (_history.Step(back) is not { } group)
         {
             return false;
         }
 
-        UndoGroup group = from[^1];
-        from.RemoveAt(from.Count - 1);
         bool ranges = false;
         if (back)
         {
-            for (int i = group.Edits.Count - 1; i >= 0; i--)
+            for (int i = group.Count - 1; i >= 0; i--)
             {
-                Edit edit = group.Edits[i];
+                Edit edit = group[i];
                 string removed = edit.Removed.Text;
                 string inserted = edit.Inserted.Text;
                 _ = Move(new EditSpan(edit.Start, edit.Start + inserted.Length, edit.Start + removed.Length));
@@ -874,7 +831,7 @@ internal sealed class TextEditor(bool multiline)
         }
         else
         {
-            foreach (Edit edit in group.Edits)
+            foreach (Edit edit in group)
             {
                 string removed = edit.Removed.Text;
                 string inserted = edit.Inserted.Text;
@@ -891,8 +848,6 @@ internal sealed class TextEditor(bool multiline)
             RangesChanged?.Invoke();
         }
 
-        to.Add(group);
-        _groupOpen = false;
         return true;
     }
 
@@ -942,22 +897,6 @@ internal sealed class TextEditor(bool multiline)
             }
 
             var text = RecordText.Begin("Ranged");
-            return RecordText.End(text, PrintMembers(text));
-        }
-    }
-
-    // The edits one undo takes back.
-    private sealed record UndoGroup(List<Edit> Edits)
-    {
-        /// <inheritdoc/>
-        public override string ToString()
-        {
-            if (!RecordText.IsEnabled)
-            {
-                return "UndoGroup";
-            }
-
-            var text = RecordText.Begin("UndoGroup");
             return RecordText.End(text, PrintMembers(text));
         }
     }
