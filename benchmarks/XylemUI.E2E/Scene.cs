@@ -127,10 +127,7 @@ internal sealed class Scene : IDisposable
         Window.TextRenderingChanged += (_, _) => Renderer.TextRendering = TextRenderingOf(Window, gray);
         _font = ReadFont();
         Atlas = new GlyphAtlas(() => new DirectWriteGlyphRasterizer());
-        if (Environment.GetEnvironmentVariable("XYLEMUI_E2E_MOVED") == "1")
-        {
-            Move();
-        }
+        MoveIfAsked();
     }
 
     // How long the two frames of XYLEMUI_E2E_MOVED took, in milliseconds; 0 without it.
@@ -139,6 +136,14 @@ internal sealed class Scene : IDisposable
     // The measurement of a window that a native view moved to DirectComposition (design §5.0.6, row NV1): XYLEMUI_E2E_MOVED=1 draws one
     // frame with a view that shows nothing and one without it, and the scene then draws in the window that stays moved. The app under
     // `input-latency` takes the variable from it.
+    private void MoveIfAsked()
+    {
+        if (Environment.GetEnvironmentVariable("XYLEMUI_E2E_MOVED") == "1")
+        {
+            Move();
+        }
+    }
+
     private void Move()
     {
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
