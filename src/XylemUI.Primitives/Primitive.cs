@@ -135,7 +135,7 @@ public static partial class Primitive
                 e.StopPropagation();
 
                 // The first press alone counts: while the pointer holds the button, Space does nothing (Issue #1707).
-                if (!e.IsRepeat && (tree.Nodes.GetRef(pressed).Pseudo & PseudoState.Pressed) == 0)
+                if (!e.IsRepeat && (tree.WrittenStatesOf(pressed) & PseudoState.Pressed) == 0)
                 {
                     _spaceDown = true;
                     tree.PressByKey(pressed, on: true);
@@ -146,7 +146,7 @@ public static partial class Primitive
         public void Up(in KeyEvent e)
         {
             // Pressed is gone when the button was disabled meanwhile, whose handlers missed the focus-out (PR #360's review).
-            if (e.TargetNode != node || e.Key != Key.Space || !_spaceDown || (tree.Nodes.GetRef(pressed).Pseudo & PseudoState.Pressed) == 0)
+            if (e.TargetNode != node || e.Key != Key.Space || !_spaceDown || (tree.WrittenStatesOf(pressed) & PseudoState.Pressed) == 0)
             {
                 _spaceDown &= e.Key != Key.Space;
                 return;

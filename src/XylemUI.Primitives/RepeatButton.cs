@@ -180,7 +180,7 @@ public static partial class Primitive
 
                 // While the pointer holds it, Space does nothing: its up would end the pointer's hold. The pressed state tells a
                 // hold that a disabled button lost with the pointer outside, which no frame ended.
-                bool heldByPointer = _held && _byPointer && (_tree.Nodes.GetRef(_node).Pseudo & PseudoState.Pressed) != 0;
+                bool heldByPointer = _held && _byPointer && (_tree.WrittenStatesOf(_node) & PseudoState.Pressed) != 0;
                 if (!e.IsRepeat && !heldByPointer)
                 {
                     _spaceDown = true;
@@ -194,7 +194,7 @@ public static partial class Primitive
         // meanwhile, whose handlers missed the focus-out.
         private void KeyUp(in KeyEvent e)
         {
-            if (e.TargetNode != _node || e.Key != Key.Space || !_spaceDown || (_tree.Nodes.GetRef(_node).Pseudo & PseudoState.Pressed) == 0)
+            if (e.TargetNode != _node || e.Key != Key.Space || !_spaceDown || (_tree.WrittenStatesOf(_node) & PseudoState.Pressed) == 0)
             {
                 _spaceDown &= e.Key != Key.Space;
                 return;
@@ -258,7 +258,7 @@ public static partial class Primitive
         // due. A button no longer pressed (disabled, or removed meanwhile) stops.
         internal override bool Tick(TimeSpan now)
         {
-            if (!_tree.Nodes.IsAlive(_node) || (_tree.Nodes.GetRef(_node).Pseudo & PseudoState.Pressed) == 0)
+            if (!_tree.Nodes.IsAlive(_node) || (_tree.WrittenStatesOf(_node) & PseudoState.Pressed) == 0)
             {
                 _held = false;
                 return false;
