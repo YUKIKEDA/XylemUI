@@ -36,6 +36,45 @@ public sealed class DateFormatterTests
     ];
 
     /// <summary>
+    /// A month and a day are written as a date of them in every locale, and a day the month never has keeps its own number.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The skeleton MMMMd in every locale, and in root.
+    ///
+    /// Steps:
+    /// - Write each month and day of the leap year 2000 as a month and a day, and as a date. Write February 29, 30, and April 31.
+    ///
+    /// Expected:
+    /// - The two texts are the same. February 30 and April 31 are the texts of February 29 and April 30 with 30 and 31 in the locale's
+    ///   digits: "February 30" in en, "4月31日" in ja, and Arabic digits in fa.
+    /// </remarks>
+    [Fact]
+    public void MonthDay_IsTheDatesText_AndKeepsADayThatIsNever()
+    {
+        foreach (LocaleData data in CldrLocales.All.Append(LocaleData.Root))
+        {
+            DateFormatter format = DateFormatter.FromSkeleton(data, "MMMMd", use24HourFormat: false);
+            for (var date = new DateOnly(2000, 1, 1); date.Year == 2000; date = date.AddDays(1))
+            {
+                Assert.Equal(format.Of(date).ToString(), format.FormatMonthDay(date.Month, date.Day));
+            }
+
+            Assert.Equal(format.FormatMonthDay(2, 29).Replace(Digits(29), Digits(30)), format.FormatMonthDay(2, 30));
+            Assert.Equal(format.FormatMonthDay(4, 30).Replace(Digits(30), Digits(31)), format.FormatMonthDay(4, 31));
+
+            string Digits(int day) => $"{(char)(format.Zero + (day / 10))}{(char)(format.Zero + (day % 10))}";
+        }
+
+        Assert.Equal("February 30", MonthDay("en", 2, 30));
+        Assert.Equal("4月31日", MonthDay("ja", 4, 31));
+        Assert.Contains("\u06F3\u06F0", MonthDay("fa", 2, 30), StringComparison.Ordinal);
+
+        static string MonthDay(string tag, int month, int day) =>
+            DateFormatter.FromSkeleton(ByTag[tag], "MMMMd", use24HourFormat: false).FormatMonthDay(month, day);
+    }
+
+    /// <summary>
     /// Each of Flutter's 41 skeletons writes the locale's pattern, a skeleton with j in the hour of the locale's region or, asked for,
     /// in 24 hours (design §4.11, "Skeleton formats", "12 or 24 hours", and "Time zones").
     /// </summary>
