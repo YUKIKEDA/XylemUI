@@ -40,6 +40,11 @@ public readonly record struct AppointmentLook<TKey>(
     /// </summary>
     internal Element? Band { get; init; }
 
+    /// <summary>
+    /// Gets how much of <see cref="Band"/> is in view across, its edges included, in logical pixels; <see langword="null"/> without one.
+    /// </summary>
+    internal IReadOnlySignal<float>? Room { get; init; }
+
     /// <inheritdoc/>
     public override string ToString()
     {

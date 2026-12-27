@@ -167,9 +167,8 @@ public static partial class Fluent
         // A line of a timeline's row, with the gap under it: a title of one line, with room above and under it.
         private const float TimelineLane = 28;
 
-        // The room a timeline's title keeps before the sign of a repetition has any: in a box of a half hour or a day, 30 to 40 wide,
-        // the sign is cut off whole.
-        private const float LeastTitle = 28;
+        // The sign of a repetition after a title.
+        private const float RepeatSize = 12;
 
         // How much of a category's color its light ground has: enough that two categories differ, with the text's contrast kept.
         private const float LightTint = 0.16f;
@@ -177,6 +176,14 @@ public static partial class Fluent
 
         // How much of the ground under the times traced shows, of 255: 20 %.
         private const byte RangeAlpha = 51;
+
+        // What of an appointment a line has room for: the title, with or without the sign of a repetition, or only some of its letters.
+        private enum TitleFit : byte
+        {
+            WithSign,
+            Title,
+            Letters,
+        }
 
         private readonly IReadOnlySignal<FluentTheme> _theme;
         private readonly IReadOnlySignal<ScheduleView> _view;
@@ -270,15 +277,13 @@ public static partial class Fluent
             IReadOnlySignal<Appointment<TKey>> appointment = look.Appointment;
             Element title = Elements
                 .Text(() => appointment.Get().Title is { Length: > 0 } text ? text : strings.Get().ScheduleNoTitleLabel)
-                .TextTrimming(TextTrimming.End)
-                .MinWidth(LeastTitle);
+                .TextTrimming(TextTrimming.End);
+            Computed<TitleFit> fit = FitOf(() =>
+                look.Room!.Get() - (look.ContinuesBefore.Get() ? 1 : Edge) - 1 - (2 * _theme.Get().Spacing.SpacingHorizontalXS)
+            );
+            KeepLetters(title, fit);
             Element content = Elements
-                .Row(
-                    title,
-                    Elements.Show(Computed.Create(() => appointment.Get().Repeats), static () =>
-                        Primitive.Icon(FluentIcons.ArrowRepeatAll16Regular, 12)
-                    )
-                )
+                .Row(title, RepeatSign(appointment, fit))
                 .AlignItems(AlignItems.Center)
                 .Overflow(Overflow.Clip, Overflow.Clip)
                 .MinWidth(0);
@@ -355,20 +360,8 @@ public static partial class Fluent
             Element time = Elements.Text(() => _timeFormat.Get().Of(appointment.Get().Start).ToString()).FlexShrink(0);
             Element title = Elements
                 .Text(() => appointment.Get().Title is { Length: > 0 } text ? text : strings.Get().ScheduleNoTitleLabel)
-                .TextTrimming(TextTrimming.End)
-                .FlexGrow(1)
-                .FlexBasis(0)
-                .MinWidth(0);
-            Element face = Elements
-                .Row(
-                    dot,
-                    time,
-                    title,
-                    Elements.Show(Computed.Create(() => appointment.Get().Repeats), static () =>
-                        Primitive.Icon(FluentIcons.ArrowRepeatAll16Regular, 12)
-                    )
-                )
-                .AlignItems(AlignItems.Center);
+                .TextTrimming(TextTrimming.End);
+            Element face = Elements.Row(dot, time, TitleLine(title, appointment).FlexGrow(1).FlexBasis(0).MinWidth(0)).AlignItems(AlignItems.Center);
             Element box = Elements.Row(face.FlexGrow(1).MinWidth(0).Overflow(Overflow.Clip, Overflow.Clip));
             _ = Effect.Create(() =>
             {
@@ -438,12 +431,7 @@ public static partial class Fluent
             Element title = Elements
                 .Text(() => appointment.Get().Title is { Length: > 0 } text ? text : strings.Get().ScheduleNoTitleLabel)
                 .TextTrimming(TextTrimming.End);
-            Computed<bool> repeats = Computed.Create(() => appointment.Get().Repeats);
-            Element first = Elements.Row(
-                Elements.Box(title).FlexGrow(1).FlexBasis(0).MinWidth(0),
-                Elements.Show(repeats, static () => Primitive.Icon(FluentIcons.ArrowRepeatAll16Regular, 12))
-            );
-            Element face = Elements.Column(first);
+            Element face = Elements.Column(TitleLine(title, appointment));
             if (!look.InAllDayRow)
             {
                 Computed<bool> tall = Computed.Create(() => HoursOf(look) * _hour >= TwoLines);
@@ -479,6 +467,42 @@ public static partial class Fluent
             });
             return box;
         }
+
+        // A title and the sign of a repetition after it, in the width it is given.
+        private Element TitleLine<TKey>(Element title, IReadOnlySignal<Appointment<TKey>> appointment)
+            where TKey : notnull
+        {
+            var size = new LayoutSizeState();
+            Computed<TitleFit> fit = FitOf(() => size.Size.Get().Width);
+            Element box = Elements.Box(title).FlexGrow(1).FlexBasis(0);
+            KeepLetters(box, fit);
+            Element line = Elements.Row(box, RepeatSign(appointment, fit)).LayoutSize(size);
+            _ = Effect.Create(() => line.Gap(_theme.Get().Spacing.SpacingHorizontalXS));
+            return line;
+        }
+
+        // What a width has room for: the sign goes before the title's letters do, and the mark of a trimmed text, which is never cut
+        // itself, needs one letter before it. A letter and the mark take 2 em at the most. A width of 0 is one not known yet.
+        private Computed<TitleFit> FitOf(Func<float> width) =>
+            Computed.Create(() =>
+            {
+                FluentTheme t = _theme.Get();
+                float least = 2 * t.Typography.Caption1.FontSize;
+                float room = width();
+                return room == 0 || room >= least + t.Spacing.SpacingHorizontalXS + RepeatSize ? TitleFit.WithSign
+                    : room >= least ? TitleFit.Title
+                    : TitleFit.Letters;
+            });
+
+        // Has a title too narrow for a letter and the mark show the letters that fit: it is trimmed past the end of what clips it.
+        private void KeepLetters(Element title, Computed<TitleFit> fit) =>
+            _ = Effect.Create(() => title.MinWidth(fit.Get() == TitleFit.Letters ? 4 * _theme.Get().Typography.Caption1.FontSize : 0));
+
+        private static Element RepeatSign<TKey>(IReadOnlySignal<Appointment<TKey>> appointment, Computed<TitleFit> fit)
+            where TKey : notnull =>
+            Elements.Show(Computed.Create(() => appointment.Get().Repeats && fit.Get() == TitleFit.WithSign), static () =>
+                Primitive.Icon(FluentIcons.ArrowRepeatAll16Regular, RepeatSize).FlexShrink(0)
+            );
 
         private static float HoursOf<TKey>(AppointmentLook<TKey> look)
             where TKey : notnull

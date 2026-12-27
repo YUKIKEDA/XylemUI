@@ -511,12 +511,13 @@ public static partial class Primitive
                 Computed<bool> isSelected = Computed.Create(() => _s._selected.Get() is { } chosen && Keys.Equals(chosen.Key, appointment.Get().Key));
                 Element box = Row().Focusable().TabStop(false);
                 NodeHandle node = box.Node;
-                Element content = Look(box, mark, row, appointment, isSelected);
+                Computed<float> room = RoomOf(mark);
+                Element content = Look(box, mark, row, appointment, isSelected, room);
                 _tree.AppendChild(node, content.Node);
                 _s.Tell(box, SchedulePart.Appointment);
                 if (_options.Appointment is null || _dress.ReusesLooks)
                 {
-                    StayInView(content, box, mark);
+                    StayInView(content, box, mark, room);
                 }
 
                 (ScheduleTimelineRowKind Kind, string Name) key = KeyOf(row.Get());
@@ -565,7 +566,8 @@ public static partial class Primitive
                 IReadOnlySignal<TimelineMark> mark,
                 IReadOnlySignal<ScheduleTimelineRow<TKey>> row,
                 Computed<Appointment<TKey>> appointment,
-                Computed<bool> isSelected
+                Computed<bool> isSelected,
+                Computed<float> room
             )
             {
                 if (_options.Appointment is not { } look)
@@ -584,34 +586,42 @@ public static partial class Primitive
                     {
                         Resource = row.Get().Resource,
                         Band = _dress.ReusesLooks ? box : null,
+                        Room = _dress.ReusesLooks ? room : null,
                     }
                 );
                 return _dress.ReusesLooks ? content : content.FlexGrow(1).MinWidth(0);
             }
 
+            // How much of a mark's box is in view, from its start or the first time in view: the end of the view does not count.
+            private Computed<float> RoomOf(IReadOnlySignal<TimelineMark> mark) =>
+                Computed.Create(() =>
+                {
+                    SpanPlace place = PlaceOf(mark.Get());
+                    return Math.Max(0, place.Length - _dress.LaneGap - Math.Max(0, _inView.Get() - place.Start));
+                });
+
             // Keeps the text of a box at the first time in view, and no wider than what is in view of the box: a pinned child wider than
             // that would be moved out at the start, with the first letters of the text.
-            private void StayInView(Element text, Element box, IReadOnlySignal<TimelineMark> mark)
+            private void StayInView(Element text, Element box, IReadOnlySignal<TimelineMark> mark, Computed<float> room)
             {
                 NodeHandle node = text.PinToSpanStart().Node;
                 TimelineMark? placed = null;
                 _ = Effect.Create(() =>
                 {
                     TimelineMark now = mark.Get();
-                    SpanPlace place = PlaceOf(now);
                     LayoutStyle style = _tree.WrittenStyleOf(box.Node);
                     float edges = style.Border.Left.Value + style.Border.Right.Value + style.Padding.Left.Value + style.Padding.Right.Value;
-                    float room = place.Length - _dress.LaneGap - edges - Math.Max(0, _inView.Get() - place.Start);
+                    float most = Math.Max(0, room.Get() - edges);
                     float width = _tree.Nodes.GetRef(node).Layout.Rect.Width;
 
                     // A text that takes far less than the room, also when a selected one gets heavier, is not laid out at each step.
-                    if (width > 0 && placed is { } last && last.Equals(now) && room > (width * 1.25f) + 8)
+                    if (width > 0 && placed is { } last && last.Equals(now) && most > (width * 1.25f) + 8)
                     {
                         return;
                     }
 
                     placed = now;
-                    _ = text.MaxWidth(Math.Max(0, room));
+                    _ = text.MaxWidth(most);
                 });
             }
 
@@ -633,7 +643,7 @@ public static partial class Primitive
                     })
                     .TextTrimming(TextTrimming.End);
                 Element button = (_dress.More?.Invoke(text) ?? Box(text)).Focusable().TabStop(false);
-                StayInView(text, button, mark);
+                StayInView(text, button, mark, RoomOf(mark));
                 NodeHandle node = button.Node;
                 (ScheduleTimelineRowKind Kind, string Name) key = KeyOf(row.Get());
                 Scope.OnCleanup(() =>

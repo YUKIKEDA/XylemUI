@@ -125,6 +125,96 @@ public sealed class FluentScheduleTimelineTests
         await app.MatchesGoldenAsync(golden);
     }
 
+    /// <summary>
+    /// A narrow box drops the sign of a repetition before it cuts its title, and shows no part of the mark of a trimmed text.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An appointment that repeats, of an hour in a timeline of a day whose hours are 38.5 to 56.5 wide, or of a half hour among
+    ///   twelve at one time in the hours of a day 420 to 960 wide. Caption1 is 12, so that a letter and the mark take 24, and the sign
+    ///   16 more.
+    ///
+    /// Steps:
+    /// - Show each width.
+    ///
+    /// Expected:
+    /// - From 40 for the title and the sign, both show, and the title ends before the sign. From 24, the title alone has all of it.
+    ///   Under 24, the title is trimmed at 48, past the end of what is seen. The name says that it repeats at every width.
+    /// </remarks>
+    /// <param name="timeline">Whether it is the timeline.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ANarrowBox_DropsTheSign_ThenCutsTheLetters(bool timeline)
+    {
+        const string Name = "Weekly review of the work";
+        List<(float Room, bool HasSign, float Title)> seen = [];
+        foreach (float step in timeline ? new[] { 38.5f, 39.5f, 54.5f, 55.5f, 56.5f } : [420, 480, 540, 600, 660, 720, 780, 840, 900, 960])
+        {
+            IReadOnlyList<Appointment<string>> data =
+            [
+                .. Enumerable.Range(0, timeline ? 1 : 12).Select(i => At($"{i}", Name, 3, 9, timeline ? 10 : 9.5) with { Repeats = true }),
+            ];
+            var options = new ScheduleOptions<string>
+            {
+                View = Signal.Create(timeline ? ScheduleView.TimelineDay : ScheduleView.Day),
+                Date = Signal.Create(new DateOnly(2000, 1, 3)),
+                TimelineHourWidth = timeline ? step : 60,
+            };
+            await using HeadlessApp app = await HeadlessApp.StartAsync(
+                () => Fluent.Schedule(_ => data, options).Width(timeline ? 700 : step).Height(400).FlexShrink(0),
+                Options(Light) with
+                {
+                    SupportedLocales = [CldrLocales.En],
+                    Width = 960,
+                }
+            );
+            _ = app.PumpAndSettle();
+            UiTree tree = app.Tree;
+            Element item = app.FindByRole(SemanticsRole.ListItem)[0];
+            Handle<UiNode>[] texts = [.. TextsOf(tree, item.Node)];
+            Handle<UiNode> title = texts.Single(node => tree.Nodes.GetRef(node).Text!.Text.ToString() == Name);
+            Rect box = tree.WindowBoxOf(item.Node);
+            Rect at = tree.WindowBoxOf(title);
+
+            // At the end are 4 of padding and an edge of 1, and in the hours 2 before the next box.
+            seen.Add((box.X + box.Width - (timeline ? 5 : 7) - at.X, texts.Length > 1, at.Width));
+            Assert.Contains("epeats", app.AccessibilityOf(item).Name!, StringComparison.Ordinal);
+        }
+
+        Assert.All(seen, one =>
+        {
+            Assert.Equal(one.Room >= 40, one.HasSign);
+            Assert.Equal(
+                one.Room >= 40 ? one.Room - 16
+                    : one.Room >= 24 ? one.Room
+                    : 48,
+                one.Title,
+                0.05f
+            );
+        });
+        Assert.Contains(seen, static one => one.Room < 24);
+        Assert.Contains(seen, static one => one.Room is >= 24 and < 40);
+        Assert.Contains(seen, static one => one.Room >= 40);
+    }
+
+    private static IEnumerable<Handle<UiNode>> TextsOf(UiTree tree, Handle<UiNode> node)
+    {
+        if (tree.Nodes.GetRef(node).Text is not null)
+        {
+            yield return node;
+        }
+
+        for (Handle<UiNode> child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            foreach (Handle<UiNode> text in TextsOf(tree, child))
+            {
+                yield return text;
+            }
+        }
+    }
+
     private static readonly ScheduleResource[] Resources =
     [
         new("hall", "Hall"),
