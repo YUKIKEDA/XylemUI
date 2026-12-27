@@ -452,15 +452,15 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
 試した値の仕組みは、上の「動いているアプリの値を変えて試す」（行 DT5）のままである。端末や AI が変えた値も、画面で変えた値も、同じ 1 つの一覧に入る。
 
 - **値を書く所（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8111007970)）:** 選んだ部品の値の上に「Style」の組を置く。1 行に 1 つの値を、コードに書く名前（`Padding`、`Background` など）と欄で出す。名前と順は、命令の `styles` と同じである。欄には、試した値があればそれを、無ければアプリの値を出す。アプリが値を書いていなければ空にする。下の「Values」は、今までどおり見るだけである
-  - 試した値がある行は、名前を濃い字で出す（**提案、オーナーの確認待ち**）
+  - 試した値がある行は、名前を濃い字で出す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2166#issuecomment-8112999669)）
 - **効く時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8111007970)）:** 打つたびに効く。Esc で、打つ前に戻る。打つ前に別の値を試していれば、その値に戻る。読めない間は、最後の正しい値のままにして、欄の下に理由を出す。理由の文は `set_style` の誤りと同じである
-  - 読めない文字を残して欄を離れると、その文字を消し、効いている値を出す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2166#issuecomment-8111562796)）。Enter を押すか、欄を離れると、その値に決まり、その後の Esc では戻らない（**提案、オーナーの確認待ち**）
+  - 読めない文字を残して欄を離れると、その文字を消し、効いている値を出す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2166#issuecomment-8111562796)）。Enter を押すか、欄を離れると、その値に決まり、その後の Esc では戻らない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2166#issuecomment-8112999669)）
   - 欄を空にすると、試した値を外し、アプリの値で描く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2166#issuecomment-8111562796)）
 - **状態（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8111007970)）:** `Normal`、`Hovered`、`Pressed` の切り替え 1 つで、どの見た目の値を出すかを選ぶ。値を試すと、その部品を、その状態の見た目に見せ続ける（DT5 の「状態ごとの見た目」）
 - **同じ行の部品すべてに効かせる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2166#issuecomment-8111562796)）:** チェックボックス「All parts of this line」を入れてから打つと、命令の `all` と同じに効く。別の部品を選ぶと切れる。入れたままだと、次の部品で、見えない所まで変えてしまうからである。作った行が分からない部品では使えない（作り手の選択）
-- **変えた値の一覧（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8111007970)）:** 右半分の上で「Values」と「Changes (3)」を切り替える。数は、試している値の数である。0 の時は数を出さない（**提案、オーナーの確認待ち**）
+- **変えた値の一覧（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8111007970)）:** 右半分の上で「Values」と「Changes (3)」を切り替える。数は、試している値の数である。0 の時は数を出さない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2166#issuecomment-8112999669)）
   - 中身と順は `style_changes` と同じで、部品の行の下に、値を `Padding  4 → 16` の形で並べる。1 件ずつ、または全部を元に戻せる。1 件か全部を、コードとしてコピーできる。全部のコピーでは、部品ごとに、作った `ファイル:行` をコメントで付ける
-  - 部品の行を押すと、木でその部品を選ぶ。今は木に無い部品は選べず、`not shown now` と出す（**提案、オーナーの確認待ち**）
+  - 部品の行を押すと、木でその部品を選ぶ。今は木に無い部品は選べず、`not shown now` と出す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2166#issuecomment-8112999669)）
   - 道具が自分で外した値も、理由を付けて下に出す。「Undo all」で消える。命令の `unset_style` を条件なしで頼んだ時と同じである
 - 道具の窓を閉じても、試した値は残る。アプリが終わるまで残すという DT5 の決定から導いた
 
