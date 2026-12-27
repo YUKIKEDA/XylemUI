@@ -171,6 +171,7 @@ public sealed class FontSamplesTests
 
         FontSamples.Drawing drawing = turns.Of(ScriptFonts.Family);
         Scope.Dispose(scope);
+        _ = app.PumpAndSettle();
 
         Assert.True(came?.Get(), "The turn did not come, or came at once.");
         Assert.All(frames, frame => Assert.InRange(frame.TotalMilliseconds, 0, 5));
