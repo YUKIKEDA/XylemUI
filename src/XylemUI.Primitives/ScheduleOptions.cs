@@ -164,20 +164,9 @@ public sealed record ScheduleOptions<TKey>
     /// <see cref="RecurrenceScope.All"/>, which leaves nothing to choose on the first occurrence.</exception>
     public IReadOnlyList<RecurrenceScope> Scopes
     {
-        get
-        {
-            // Made when read, which only a schedule with a series does: a list made before stays in every app that has a schedule.
-            return field ?? [RecurrenceScope.This, RecurrenceScope.Following, RecurrenceScope.All];
-        }
-
-        init
-        {
-            ArgumentNullException.ThrowIfNull(value);
-            field =
-                value.Contains(RecurrenceScope.This) || value.Contains(RecurrenceScope.All)
-                    ? value
-                    : throw new ArgumentException("The scopes have This or All, which the first occurrence can take.", nameof(value));
-        }
+        // Made when read, which only a schedule with a series does: a list made before stays in every app that has a schedule.
+        get => field ?? [RecurrenceScope.This, RecurrenceScope.Following, RecurrenceScope.All];
+        init => field = CheckScopes(value);
     }
 
     /// <summary>
@@ -220,5 +209,13 @@ public sealed record ScheduleOptions<TKey>
 
         var text = RecordText.Begin("ScheduleOptions");
         return RecordText.End(text, PrintMembers(text));
+    }
+
+    private static IReadOnlyList<RecurrenceScope> CheckScopes(IReadOnlyList<RecurrenceScope> value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return value.Contains(RecurrenceScope.This) || value.Contains(RecurrenceScope.All)
+            ? value
+            : throw new ArgumentException("The scopes have This or All, which the first occurrence can take.", nameof(value));
     }
 }
