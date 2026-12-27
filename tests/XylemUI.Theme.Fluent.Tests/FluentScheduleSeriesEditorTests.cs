@@ -417,7 +417,7 @@ public sealed class FluentScheduleSeriesEditorTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - WARP; a schedule in a window of 960 by 800 with a series from Monday 1999-12-27.
+    /// - WARP; a schedule in a window of 960 by 800 with a series from Monday 1999-12-27, or from the first Monday of that month.
     ///
     /// Steps:
     /// - Open its editor for all; for the error, press the one weekday chosen.
@@ -442,6 +442,7 @@ public sealed class FluentScheduleSeriesEditorTests
         await using var series = await SeriesScene.StartAsync(
             rule,
             allDay: name == "fixed-whole-days",
+            day: name == "monthly" ? new DateTime(1999, 12, 6) : null,
             appearance: variant switch
             {
                 ThemeVariant.Light => Light,
@@ -475,13 +476,14 @@ public sealed class FluentScheduleSeriesEditorTests
         public static async Task<SeriesScene> StartAsync(
             string rule,
             bool allDay = false,
+            DateTime? day = null,
             IReadOnlyList<Appointment<string>>? others = null,
             SystemAppearance? appearance = null,
             bool draws = false
         )
         {
-            DateTime day = FluentScheduleSeriesEditorTests.First;
-            var first = new AppointmentDraft("A", day.AddHours(allDay ? 0 : 9), day.AddHours(allDay ? 24 : 10), allDay, null)
+            DateTime from = day ?? FluentScheduleSeriesEditorTests.First;
+            var first = new AppointmentDraft("A", from.AddHours(allDay ? 0 : 9), from.AddHours(allDay ? 24 : 10), allDay, null)
             {
                 Recurrence = RecurrenceRule.Parse(rule),
             };

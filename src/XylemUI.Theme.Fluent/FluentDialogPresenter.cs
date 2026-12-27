@@ -86,7 +86,7 @@ internal sealed class FluentDialogPresenter(IReadOnlySignal<FluentTheme> theme, 
 
         var state = new ScrollState();
         Element box = ThemeLayout.ShrinkingColumn(ScrollView(Column(parts[..count]).Gap(8), state).ScrollBars(Fluent.ScrollBarOptions()));
-        _ = Effect.Create(() => box.Focusable(state.MaxOffset.Get().Y > 0));
+        ThemeLayout.FocusableWhileItScrolls(box, state);
         return box;
     }
 }
