@@ -84,6 +84,13 @@ internal static class TextCaret
     }
 
     /// <summary>
+    /// Returns whether the first line of a text is read from right to left, so that the text starts at the right end of its box.
+    /// </summary>
+    /// <param name="leaf">The text leaf.</param>
+    /// <returns><see langword="true"/> when it is; <see langword="false"/> for a leaf with no committed lines.</returns>
+    public static bool StartsAtRight(TextLeaf leaf) => Committed(leaf) is { Lines: [{ Span.RightToLeft: true }, ..] };
+
+    /// <summary>
     /// Returns the caret nearest a point of a line: before a cluster when the point is in its left half, after it in its right
     /// half (design §4.3), the line starting at its left edge (design §4.12). Before the line, its start; after it, its end, before
     /// a hard line break that ends it.

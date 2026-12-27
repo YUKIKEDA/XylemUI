@@ -267,6 +267,141 @@ public sealed class BidiFieldTests
         }
     }
 
+    /// <summary>
+    /// A field of one line that holds a text longer than itself opens at the start of the text: the right end when the text is read
+    /// from right to left, whatever its alignment (the owner's decision on Issue #2131).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field 100 wide without the focus, holding 60 letters of the case, in a window of the locale of the case.
+    ///
+    /// Steps:
+    /// - Settle. Make the field 60 wide, then 140; put a text of 40 letters into its signal, then one of 3, then the first again; make
+    ///   the text one of 60 Latin letters, then the first again. Settle after each.
+    ///
+    /// Expected:
+    /// - Every time the field shows the start of the text it holds: its position is the largest one for a text read from right to left,
+    ///   and 0 for one read from left to right. In the case "content", the Latin letters are read from left to right.
+    /// </remarks>
+    /// <param name="kind">The field: "content", "layout", or "password".</param>
+    /// <param name="arabic">Whether the window's locale is "ar", or "en".</param>
+    /// <param name="letter">The letter.</param>
+    /// <param name="alignment">The alignment.</param>
+    /// <param name="right">Whether the text starts at the right.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("content", false, 'A', TextAlignment.Start, true)]
+    [InlineData("content", false, 'A', TextAlignment.Center, true)]
+    [InlineData("content", false, 'A', TextAlignment.End, true)]
+    [InlineData("content", true, 'A', TextAlignment.Start, true)]
+    [InlineData("content", true, 'A', TextAlignment.End, true)]
+    [InlineData("content", true, 'n', TextAlignment.Start, false)]
+    [InlineData("content", false, 'n', TextAlignment.End, false)]
+    [InlineData("layout", false, 'A', TextAlignment.Start, false)]
+    [InlineData("layout", true, 'n', TextAlignment.Start, true)]
+    [InlineData("password", false, 'A', TextAlignment.Start, false)]
+    [InlineData("password", true, 'n', TextAlignment.Start, true)]
+    public async Task ALongLine_OpensAtItsStart(string kind, bool arabic, char letter, TextAlignment alignment, bool right)
+    {
+        string text = new(letter == 'A' ? '\u05D0' : letter, 60);
+        var signal = Signal.Create(text);
+        Element field = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Row(
+                    field = TextField(
+                            signal,
+                            new TextFieldOptions { Password = kind == "password", ReadingOrder = kind == "layout" ? TextReadingOrder.Layout : null }
+                        )
+                        .Width(100)
+                        .TextAlignment(alignment)
+                ),
+            new HeadlessOptions
+            {
+                SupportedLocales = [arabic ? CldrLocales.Ar : CldrLocales.En],
+                Width = 400,
+                Height = 200,
+            }
+        );
+        ShowsTheStart(right, true);
+
+        Widen(60);
+        ShowsTheStart(right, true);
+        Widen(140);
+        ShowsTheStart(right, true);
+        signal.Set(text[..40]);
+        ShowsTheStart(right, true);
+        signal.Set(text[..3]);
+        ShowsTheStart(right, false);
+        signal.Set(text);
+        ShowsTheStart(right, true);
+        signal.Set(new string('n', 60));
+        ShowsTheStart(kind == "content" ? false : arabic, true);
+        signal.Set(text);
+        ShowsTheStart(right, true);
+
+        void Widen(float width) => app.Tree.SetStyle(field.Node, app.Tree.WrittenStyleOf(field.Node) with { Width = Length.Px(width) });
+
+        void ShowsTheStart(bool atRight, bool longer)
+        {
+            _ = app.PumpAndSettle();
+            ScrollState scroll = app.Tree.ScrollStateOf(field.Node)!;
+            Assert.Equal(longer, scroll.MaxOffsetValue.X > 0);
+            Assert.Equal(atRight ? scroll.MaxOffsetValue.X : 0, scroll.OffsetValue.X);
+        }
+    }
+
+    /// <summary>
+    /// The caret stays in view while a line read from right to left grows at its end past the field and shrinks again, and a place the
+    /// field was scrolled to stays as far from the start of the text when the field changes its width.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field 300 wide with the focus and no text, in a window of the locale "en".
+    ///
+    /// Steps:
+    /// - Type 60 Hebrew letters one by one, then delete 20 with Backspace, and read the caret after each. Scroll the field 30 from the
+    ///   right end, and make it 50 narrower.
+    ///
+    /// Expected:
+    /// - After each key the caret is inside the field. After the last step the field is 30 from the right end.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ALineReadRightToLeft_KeepsTheCaretInView()
+    {
+        await using HeadlessApp app = await Start(string.Empty, new TextFieldOptions());
+        NodeHandle field = app.Tree.Focus.Focused;
+        ITextInputClient client = app.Tree.TextInputClientOf(field)!;
+        ScrollState scroll = app.Tree.ScrollStateOf(field)!;
+        for (int i = 0; i < 60; i++)
+        {
+            _ = app.Keyboard.Type("\u05D0");
+            _ = app.PumpAndSettle();
+            InView();
+        }
+
+        Assert.True(scroll.MaxOffsetValue.X > 0);
+        for (int i = 0; i < 20; i++)
+        {
+            Press(app, Key.Back);
+            InView();
+        }
+
+        scroll.ScrollTo(scroll.MaxOffsetValue with { X = scroll.MaxOffsetValue.X - 30 });
+        _ = app.PumpAndSettle();
+        app.Tree.SetStyle(field, app.Tree.WrittenStyleOf(field) with { Width = Length.Px(250) });
+        _ = app.PumpAndSettle();
+        Assert.Equal(30, scroll.MaxOffsetValue.X - scroll.OffsetValue.X, 0.01f);
+
+        void InView()
+        {
+            int caret = client.Selection.Caret;
+            Assert.True(client.BoundsOf(caret, caret, out Rect box));
+            Assert.InRange(box.X, 0, 300);
+        }
+    }
+
     private static async Task<HeadlessApp> Start(string text, TextFieldOptions options)
     {
         Element field = default;
