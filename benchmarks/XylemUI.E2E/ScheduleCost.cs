@@ -82,7 +82,8 @@ internal static partial class ScheduleCost
         private readonly NodeHandle _root;
         private readonly bool _a11y;
         private readonly int _appointments;
-        private readonly bool _atOnce;
+        private readonly bool _month;
+        private readonly bool _timeline;
         private readonly Signal<bool> _shown = Signal.Create(true);
         private readonly Signal<DateOnly> _date = Signal.Create(Sunday);
         private readonly Signal<float> _height = Signal.Create(640f);
@@ -92,11 +93,11 @@ internal static partial class ScheduleCost
         private AppointmentDraft? _draft;
 
         public ScheduleScene(bool fluent, bool a11y, int appointments, bool month)
-            : this(fluent, a11y, appointments, atOnce: month, scene => scene.Hours(fluent, month)) { }
+            : this(fluent, a11y, appointments, month, timeline: false, scene => scene.Hours(fluent, month)) { }
 
-        private ScheduleScene(bool fluent, bool a11y, int appointments, bool atOnce, Func<ScheduleScene, Element> schedule)
+        private ScheduleScene(bool fluent, bool a11y, int appointments, bool month, bool timeline, Func<ScheduleScene, Element> schedule)
         {
-            (_a11y, _appointments, _atOnce) = (a11y, appointments, atOnce);
+            (_a11y, _appointments, _month, _timeline) = (a11y, appointments, month, timeline);
             _tree = new UiTree(new TextContext(_fonts));
             NodeHandle root = _root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
@@ -151,10 +152,15 @@ internal static partial class ScheduleCost
 
                 return stage;
             });
-            if (_atOnce)
+            if (_timeline)
             {
-                // The month makes its boxes in the one frame, and shows only those with a line; a timeline makes those in view.
-                Require(fills.TrueForAll(static fill => fill.Frames == 1), "Boxes were left for later frames.");
+                return;
+            }
+
+            if (_month)
+            {
+                // The month makes its boxes in the one frame, and shows only those with a line.
+                Require(fills.TrueForAll(static fill => fill.Frames == 1), "The month left boxes for later frames.");
                 return;
             }
 
@@ -171,7 +177,9 @@ internal static partial class ScheduleCost
         private (int Frames, double LongestUs, double QuietUs) Fill()
         {
             (int frames, double longest, double quiet) = (0, 0, 0);
-            while (frames == 0 || _tree.Animations.Count > 0)
+
+            // A timeline makes the boxes in view alone; its scroll bars fade by the clock, which would keep this going.
+            while (frames == 0 || (!_timeline && _tree.Animations.Count > 0))
             {
                 int collections = GC.CollectionCount(0);
                 long start = Stopwatch.GetTimestamp();
