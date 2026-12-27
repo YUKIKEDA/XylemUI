@@ -63,7 +63,7 @@ internal static partial class TextsMarkerCost
                     break;
                 case "accesskit":
                     _a11yWindow = new XylemUI.Platform.Windows.Win32Window("texts-marker", Width, Height);
-                    _provider = new XylemUI.Platform.Windows.Win32Accessibility(_a11yWindow, tree);
+                    _provider = new XylemUI.Platform.Windows.Win32Accessibility(_a11yWindow, tree.MainWindow);
                     _a11yWindow.Accessibility = _provider;
                     _ = TerraFX.Interop.Windows.Windows.SendMessageW(_a11yWindow.Hwnd, TerraFX.Interop.Windows.WM.WM_GETOBJECT, 0, UiaRootObjectId);
                     break;

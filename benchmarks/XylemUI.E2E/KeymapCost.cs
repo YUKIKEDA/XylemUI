@@ -232,7 +232,8 @@ internal static class KeymapCost
         // parts' (row KM3); 0 leaves the default rows alone.
         public Chain(int rows, bool bind, int depth = Depth, int total = 0)
         {
-            var tree = new UiTree { Keymap = _keymap };
+            var tree = new UiTree();
+            tree.MainWindow.Keymap = _keymap;
             NodeHandle root = tree.CreateNode(new LayoutStyle());
             tree.SetKeyContext(root, "Workspace");
             tree.AddActionHandler(root, EventPhase.Bubble, (in ActionEvent<Probe> _) => _actions++);

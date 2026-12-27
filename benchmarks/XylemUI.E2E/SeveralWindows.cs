@@ -185,7 +185,7 @@ internal static class SeveralWindows
             }
 
             double layout = _tree.Update(Frames);
-            double accessibility = _tree.MainWindow.UpdateAccessibility();
+            double accessibility = _tree.UpdateAccessibility();
             long frame = Stopwatch.GetTimestamp();
             _tree.RunFrame();
             if (Frames < _count)
