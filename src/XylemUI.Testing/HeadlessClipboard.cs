@@ -19,6 +19,7 @@ public sealed class HeadlessClipboard : IClipboard, ClipboardClear.IOwner
 
     // The count after the last successful write; null after a write that failed, or before any.
     private ulong? _written;
+
     [SuppressMessage(
         "Performance",
         "CA1859:Use concrete types when possible for improved performance",
