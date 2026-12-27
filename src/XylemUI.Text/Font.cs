@@ -35,6 +35,9 @@ public sealed unsafe class Font : IDisposable
     private nint _face;
     private nint _font;
 
+    // The glyphs whose ink box is in the reach, a bit for each; empty until a long line is drawn in part.
+    private ulong[] _covered = [];
+
     /// <summary>
     /// Initializes a new instance of the <see cref="Font"/> class from the bytes of a TrueType or OpenType font.
     /// </summary>
@@ -212,8 +215,9 @@ public sealed unsafe class Font : IDisposable
     public int LineGap { get; private set; }
 
     /// <summary>
-    /// Gets how far left of its origin a glyph of the font can draw, in ems: the box of all glyphs in the font's <c>head</c> table,
-    /// and one em more for what the table does not cover (a variable font's other instances). Infinity where the table tells no box.
+    /// Gets how far left of its origin a glyph of the font can draw, in ems, for the glyphs given to <see cref="Cover"/>. It starts
+    /// with the box of all glyphs in the font's <c>head</c> table and one em more, and grows where a glyph reaches farther than the
+    /// table says. Infinity where the table tells no box.
     /// </summary>
     internal float ReachLeft { get; private set; }
 
@@ -221,6 +225,44 @@ public sealed unsafe class Font : IDisposable
     /// Gets how far right of its origin a glyph of the font can draw, in ems, as <see cref="ReachLeft"/>.
     /// </summary>
     internal float ReachRight { get; private set; }
+
+    /// <summary>
+    /// Makes <see cref="ReachLeft"/> and <see cref="ReachRight"/> cover a glyph's own ink box, which is read once for each glyph.
+    /// </summary>
+    /// <param name="glyph">The glyph's index in the font.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void Cover(uint glyph)
+    {
+        ulong[] covered = _covered;
+        uint word = glyph >> 6;
+        if (word >= (uint)covered.Length || (covered[word] & (1UL << (int)(glyph & 63))) == 0)
+        {
+            CoverNew(glyph);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void CoverNew(uint glyph)
+    {
+        HarfBuzz.GlyphExtents extents;
+        if (HarfBuzz.FontGetGlyphExtents(HarfBuzzFont, glyph, &extents) == 0)
+        {
+            ReachLeft = float.PositiveInfinity;
+            ReachRight = float.PositiveInfinity;
+        }
+        else
+        {
+            ReachLeft = MathF.Max(ReachLeft, -extents.XBearing / (float)UnitsPerEm);
+            ReachRight = MathF.Max(ReachRight, (extents.XBearing + extents.Width) / (float)UnitsPerEm);
+        }
+
+        if (_covered.Length == 0)
+        {
+            _covered = new ulong[(HarfBuzz.FaceGetGlyphCount(_face) + 63) / 64];
+        }
+
+        _covered[glyph >> 6] |= 1UL << (int)(glyph & 63);
+    }
 
     /// <summary>
     /// Gets the lines of a text decoration as the font asks for them, in font units (design §4.8).

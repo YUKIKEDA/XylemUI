@@ -141,6 +141,7 @@ internal sealed partial class LineLayoutResult
                             FontRun run = runs[glyph.Run];
                             float size = styles[glyph.Run].Size * run.Scale;
                             float at = pen + glyph.OffsetX;
+                            run.Font.Cover(glyph.GlyphId);
                             left = MathF.Min(left, at - (run.Font.ReachLeft * size));
                             right = MathF.Max(right, at + (run.Font.ReachRight * size));
                         }

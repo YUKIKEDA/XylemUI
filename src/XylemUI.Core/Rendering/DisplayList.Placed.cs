@@ -147,8 +147,9 @@ public sealed partial class DisplayList
             return false;
         }
 
-        // The quads without the glyphs beside the clip are the line's only under the same clip, at the same place.
-        if (line.LeftOut && (line.OriginX != origin.X || line.Clip != (TScope.In ? TextClip() : NoClip)))
+        // The quads without the glyphs beside the clip are the line's only under the same clip; at another place a line of
+        // several glyphs is drawn anew below.
+        if (line.LeftOut && line.Clip != (TScope.In ? TextClip() : NoClip))
         {
             return false;
         }

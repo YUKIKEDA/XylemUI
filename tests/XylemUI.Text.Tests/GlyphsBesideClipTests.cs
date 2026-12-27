@@ -90,14 +90,15 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
-    /// A line drawn again from its kept places is drawn anew when the clip it left glyphs out under changes.
+    /// A line drawn again from its kept places is drawn anew when the clip it left glyphs out under changes, or its place along it.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A kept layout and a new one of the same 2,000 characters, drawn at one place in a clip 100 px wide, for 3 frames.
     ///
     /// Steps:
-    /// - Move the clip by 200 px, make it wider, and take it away; draw 3 frames each time.
+    /// - Move the clip by 200 px, move the line by 200 px under it, there and back, make the clip wider, and take it away; draw 3
+    ///   frames each time.
     ///
     /// Expected:
     /// - In each frame both layouts write the same glyphs, and after 3 frames the kept one holds its places.
@@ -109,14 +110,25 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
             var kept = new TextLayout(Long, Style);
             float left = 50;
             float width = 100;
+            float at = -3_000;
             using var scene = new TextScene(_font);
             Mount(scene, context =>
             {
-                DrawIn(context, kept, left, width);
-                DrawIn(context, new TextLayout(Long, Style), left, width);
+                DrawIn(context, kept, at, left, width);
+                DrawIn(context, new TextLayout(Long, Style), at, left, width);
             });
-            foreach ((float x, float w) in ((float, float)[])[(50, 100), (250, 100), (250, 140), (-10_000, 40_000)])
+            (float Left, float Width, float Move)[] steps =
+            [
+                (50, 100, 0),
+                (250, 100, 0),
+                (250, 100, 200),
+                (250, 100, 0),
+                (250, 140, 0),
+                (-10_000, 40_000, 0),
+            ];
+            foreach ((float x, float w, float move) in steps)
             {
+                at = move - 3_000;
                 left = x;
                 width = w;
                 for (int frame = 0; frame < 3; frame++)
@@ -266,6 +278,49 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
+    /// A glyph whose ink reaches farther than the box of its font says is not left out of the clip.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The test font with a box 1 unit wide and an em of 200 units: the ink of its letters reaches more than 2 em to the right of
+    ///   their origins, or to the left. A line of 2,000 characters, drawn from x = -4,000 in a clip 100 px wide.
+    ///
+    /// Steps:
+    /// - Draw the line without the clip and with it.
+    ///
+    /// Expected:
+    /// - Fewer than half of the glyphs are written under the clip, and none of those left out reaches into it.
+    /// </remarks>
+    /// <param name="left">Whether the ink is left of the origins.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GlyphBeyondTheFontsBox_IsWritten(bool left) =>
+        ui.Invoke(() =>
+        {
+            using Font font = TestFont.OpenWithFalseBox(left);
+            Assert.InRange(left ? font.ReachLeft : font.ReachRight, 1, 1.01f);
+            bool clipped = false;
+            using var scene = new TextScene(font);
+            Mount(scene, context =>
+            {
+                var layout = new TextLayout(Long, Style);
+                _ = context.LayoutText(layout, float.PositiveInfinity);
+                using DrawingScope scope = clipped ? context.PushClip(50, 0, 100, 300, default) : context.PushOpacity(1);
+                context.DrawText(layout, -4_000, 10, Ink);
+            });
+            Redraw(scene);
+            GlyphInstance[] whole = scene.Window.List.Glyphs.ToArray();
+            clipped = true;
+            Redraw(scene);
+            var written = new HashSet<GlyphInstance>(scene.Window.List.Glyphs.ToArray());
+
+            Assert.InRange(written.Count, 1, whole.Length / 2);
+            Assert.True((left ? font.ReachLeft : font.ReachRight) > 2);
+            Assert.DoesNotContain(whole, glyph => !written.Contains(glyph) && glyph.X < 150 && glyph.X + glyph.Width > 50);
+        });
+
+    /// <summary>
     /// The shadow of a long line is drawn whole, while its text is cut at the clip.
     /// </summary>
     /// <remarks>
@@ -394,11 +449,11 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
         }
     }
 
-    private static void DrawIn(DrawingContext context, TextLayout layout, float left, float width)
+    private static void DrawIn(DrawingContext context, TextLayout layout, float x, float left, float width)
     {
         _ = context.LayoutText(layout, float.PositiveInfinity);
         using DrawingScope scope = context.PushClip(left, 0, width, 300, default);
-        context.DrawText(layout, -3_000, 10, Ink);
+        context.DrawText(layout, x, 10, Ink);
     }
 
     private static Matrix3x2 Transform(int mode) =>
