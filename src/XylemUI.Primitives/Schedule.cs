@@ -191,12 +191,12 @@ public static partial class Primitive
         private readonly Action<NodeHandle, ScheduleSegment<TKey>> _placeTimed;
         private readonly Action<NodeHandle, ScheduleSegment<TKey>> _placeInMonth;
 
-        private NodeHandle _root;
-        private NodeHandle _days;
-
         // The width of a day in the grid shown, from the size the last layout gave its days: one for all of the boxes.
         private readonly LayoutSizeState _daysSize = new();
         private readonly Computed<float> _dayWidth;
+
+        private NodeHandle _root;
+        private NodeHandle _days;
         private NodeHandle _slot;
         private NodeHandle _stop;
         private ITimer? _clock;

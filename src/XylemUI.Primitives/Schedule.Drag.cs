@@ -132,7 +132,7 @@ public static partial class Primitive
             Signal<ScheduleSegment<TKey>> segment = _targets[part];
             Signal<bool> shown = _targetShown[part];
             bool allDay = part == TargetBar;
-            Element box = Elements.Row(Look(segment, allDay, _always).FlexGrow(1).MinWidth(0)).HitTestVisible(false);
+            Element box = Elements.Row(Look(segment, allDay, isPlaced: true, _always).FlexGrow(1).MinWidth(0)).HitTestVisible(false);
             _dress.Target?.Invoke(box, _refused);
             if (part == 0)
             {
