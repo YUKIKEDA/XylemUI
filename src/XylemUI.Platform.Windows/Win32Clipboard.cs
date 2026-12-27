@@ -1,10 +1,12 @@
+using System.Runtime.InteropServices;
 using TerraFX.Interop.Windows;
 using static TerraFX.Interop.Windows.Windows;
 
 namespace XylemUI.Platform.Windows;
 
 /// <summary>
-/// The clipboard of Windows as plain text, <c>CF_UNICODETEXT</c> (design §4.9, "The clipboard"). It opens the clipboard once for
+/// The clipboard of Windows: plain text as <c>CF_UNICODETEXT</c>, HTML as <c>HTML Format</c>, and images as <c>PNG</c> or
+/// <c>CF_DIB</c> (design §4.9, "The clipboard"; §13.1, "書式のある文字を編集する欄"). It opens the clipboard once for
 /// each call and does not try again: a clipboard another program holds open fails the call (GPUI's <c>clipboard.rs</c> lines 346 to
 /// 355), where waiting to try again would stop the UI thread.
 /// </summary>
@@ -21,6 +23,10 @@ internal sealed unsafe class Win32Clipboard : IClipboardBackend
 {
     private const uint UnicodeText = CF.CF_UNICODETEXT;
     private const string OwnerClassName = "XylemUI.Clipboard";
+
+    // Registered by name, once for the process; Windows gives every program the same number (RegisterClipboardFormatW's page).
+    private static readonly uint HtmlFormat = Register("HTML Format");
+    private static readonly uint PngFormat = Register("PNG");
 
     private static nint _sharedOwner;
 
@@ -77,28 +83,31 @@ internal sealed unsafe class Win32Clipboard : IClipboardBackend
     /// <remarks>
     /// With no owner window (<see cref="Owner"/>), it opens the clipboard with none: reading needs no owner.
     /// </remarks>
-    public string? GetText()
-    {
-        if (OpenClipboard(_owner()) == BOOL.FALSE)
-        {
-            return null;
-        }
-
-        try
+    public string? GetText() =>
+        Read(static () =>
         {
             HANDLE data = GetClipboardData(UnicodeText);
-            if (data == HANDLE.NULL)
-            {
-                return null;
-            }
+            return data == HANDLE.NULL ? null : ReadText((HGLOBAL)data.Value);
+        });
 
-            return ReadText((HGLOBAL)data.Value);
-        }
-        finally
-        {
-            _ = CloseClipboard();
-        }
-    }
+    /// <inheritdoc/>
+    public string? GetHtml() => Read(static () => BytesOf(HtmlFormat) is { } bytes ? ClipboardFormats.ToHtml(bytes) : null);
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// A <c>PNG</c> comes first, as it is a whole file already; Windows gives a <c>CF_DIB</c> for any other bitmap ("Synthesized
+    /// Clipboard Formats").
+    /// </remarks>
+    public ClipboardImage? GetImage() =>
+        Read(static () =>
+            BytesOf(PngFormat) is { Length: > 0 } png ? new ClipboardImage(png, "image/png")
+            : BytesOf(CF.CF_DIB) is { } dib && ClipboardFormats.ToBitmapFile(dib) is { } file ? new ClipboardImage(file, "image/bmp")
+            : null
+        );
+
+    /// <inheritdoc/>
+    public bool HasImage() =>
+        (PngFormat != 0 && IsClipboardFormatAvailable(PngFormat) != BOOL.FALSE) || IsClipboardFormatAvailable(CF.CF_DIB) != BOOL.FALSE;
 
     /// <summary>
     /// Reads the text of a <c>CF_UNICODETEXT</c> block that another process may have written: to its first null, and never past the
@@ -138,7 +147,13 @@ internal sealed unsafe class Win32Clipboard : IClipboardBackend
     /// With no owner window (<see cref="Owner"/>), it returns <see langword="false"/> and leaves the clipboard as it was: the
     /// documentation says <c>SetClipboardData</c> fails on a clipboard with no owner (see the class's remarks).
     /// </remarks>
-    public bool SetText(string text)
+    public bool SetText(string text) => SetText(text, null);
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// With no owner window it does what <see cref="SetText(string)"/> does.
+    /// </remarks>
+    public bool SetText(string text, string? html)
     {
         ArgumentNullException.ThrowIfNull(text);
         HWND owner = _owner();
@@ -154,35 +169,99 @@ internal sealed unsafe class Win32Clipboard : IClipboardBackend
                 return false;
             }
 
-            HGLOBAL memory = GlobalAlloc(GMEM.GMEM_MOVEABLE, (nuint)((text.Length + 1) * sizeof(char)));
-            if (memory == HGLOBAL.NULL)
-            {
-                return false;
-            }
-
-            var target = (char*)GlobalLock(memory);
-            if (target == null)
-            {
-                _ = GlobalFree(memory);
-                return false;
-            }
-
             // A NUL inside the text would end it for every reader: it becomes a space, as GPUI writes it (clipboard.rs lines 181
             // to 188).
-            var span = new Span<char>(target, text.Length + 1);
-            text.AsSpan().CopyTo(span);
-            span[..text.Length].Replace('\0', ' ');
-            span[text.Length] = '\0';
-            _ = GlobalUnlock(memory);
-
-            // The system owns the memory once SetClipboardData succeeds (its documentation); before, it is ours to free.
-            if (SetClipboardData(UnicodeText, (HANDLE)memory.Value) == HANDLE.NULL)
+            string units = text.Replace('\0', ' ') + '\0';
+            if (Put(UnicodeText, MemoryMarshal.AsBytes(units.AsSpan())) && (html is null || Put(HtmlFormat, ClipboardFormats.FromHtml(html))))
             {
-                _ = GlobalFree(memory);
-                return false;
+                return true;
             }
 
-            return true;
+            _ = EmptyClipboard();
+            return false;
+        }
+        finally
+        {
+            _ = CloseClipboard();
+        }
+    }
+
+    private static uint Register(string name)
+    {
+        fixed (char* format = name)
+        {
+            return RegisterClipboardFormatW(format);
+        }
+    }
+
+    // A copy of the bytes the open clipboard holds in a format; null for none, and for a format that could not be registered (0).
+    private static byte[]? BytesOf(uint format)
+    {
+        HANDLE data = format == 0 ? HANDLE.NULL : GetClipboardData(format);
+        if (data == HANDLE.NULL)
+        {
+            return null;
+        }
+
+        var memory = (HGLOBAL)data.Value;
+        void* bytes = GlobalLock(memory);
+        if (bytes is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            nuint size = GlobalSize(memory);
+            return size > (nuint)Array.MaxLength ? null : new ReadOnlySpan<byte>(bytes, (int)size).ToArray();
+        }
+        finally
+        {
+            _ = GlobalUnlock(memory);
+        }
+    }
+
+    // Puts a copy of the bytes on the open clipboard.
+    private static bool Put(uint format, ReadOnlySpan<byte> bytes)
+    {
+        HGLOBAL memory = format == 0 ? HGLOBAL.NULL : GlobalAlloc(GMEM.GMEM_MOVEABLE, (nuint)bytes.Length);
+        if (memory == HGLOBAL.NULL)
+        {
+            return false;
+        }
+
+        void* target = GlobalLock(memory);
+        if (target is null)
+        {
+            _ = GlobalFree(memory);
+            return false;
+        }
+
+        bytes.CopyTo(new Span<byte>(target, bytes.Length));
+        _ = GlobalUnlock(memory);
+
+        // The system owns the memory once SetClipboardData succeeds (its documentation); before, it is ours to free.
+        if (SetClipboardData(format, (HANDLE)memory.Value) == HANDLE.NULL)
+        {
+            _ = GlobalFree(memory);
+            return false;
+        }
+
+        return true;
+    }
+
+    // Reads the clipboard while it is open; null when it cannot be opened.
+    private T? Read<T>(Func<T?> read)
+        where T : class
+    {
+        if (OpenClipboard(_owner()) == BOOL.FALSE)
+        {
+            return null;
+        }
+
+        try
+        {
+            return read();
         }
         finally
         {

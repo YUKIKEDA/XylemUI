@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Primitives;
+
 namespace XylemUI.Primitives;
 
 /// <summary>
@@ -9,4 +11,16 @@ public sealed record DocumentViewOptions
     /// Gets the look of the blocks; <see langword="null"/> for <see cref="DocumentLook.Plain"/>, which has no look of its own.
     /// </summary>
     public DocumentLook? Look { get; init; }
+
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "DocumentViewOptions";
+        }
+
+        var text = RecordText.Begin("DocumentViewOptions");
+        return RecordText.End(text, PrintMembers(text));
+    }
 }

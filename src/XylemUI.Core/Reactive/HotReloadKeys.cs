@@ -300,6 +300,15 @@ internal static class HotReloadKeys
     }
 
     /// <summary>
+    /// Tells whether two scopes have equal keys: one of a tree and the one a rebuild makes in its place.
+    /// </summary>
+    /// <param name="first">A scope.</param>
+    /// <param name="second">Another scope.</param>
+    /// <returns>Whether both have a key and the keys are equal.</returns>
+    internal static bool HaveSameKey(ScopeRef first, ScopeRef second) =>
+        Scopes.TryGetValue(first, out KeyedScope? one) && Scopes.TryGetValue(second, out KeyedScope? other) && one.Key.Equals(other.Key);
+
+    /// <summary>
     /// Returns a scope's key, for the tests; <see langword="null"/> when it has none.
     /// </summary>
     /// <param name="scope">The scope.</param>
