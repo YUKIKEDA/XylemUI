@@ -153,6 +153,10 @@ internal sealed partial class ShapingResult
         _trimUnsafeCount = 0;
         int covered = 0;
         int room = 0;
+
+        // The text is searched once, and its runs only when it has such a character: a search of each run cost a text of 917 runs,
+        // one emoji in each word, 2.6 % of its shaping (PR #2096, on an Intel N100).
+        bool invisible = HasInvisible(text);
         for (int r = 0; r < runs.Length; r++)
         {
             FontRun run = runs[r];
@@ -216,7 +220,7 @@ internal sealed partial class ShapingResult
                 AddGlyph(new LaidGlyph(glyph.GlyphId, glyph.Cluster, advance, glyph.XOffset * scale, glyph.YOffset * scale, r));
             }
 
-            if (HasInvisible(text.Slice(run.Start, run.Length)))
+            if (invisible && HasInvisible(text.Slice(run.Start, run.Length)))
             {
                 HideInvisible(runGlyphs, _glyphCount);
             }
@@ -730,7 +734,7 @@ internal sealed partial class ShapingResult
     internal static bool IsHardBreak(char character) =>
         UnicodeData.LineBreak(UnicodeData.Properties(character)) is LineBreakClass.BK or LineBreakClass.CR or LineBreakClass.LF or LineBreakClass.NL;
 
-    // Whether a run has a character that draws nothing (FontFallback.DrawsNothing): a control character, U+2028, or U+2029. The three
+    // Whether a text or a run has a character that draws nothing (FontFallback.DrawsNothing): a control character, U+2028, or U+2029. The three
     // ranges are searched one by one, so that each search is a vectorized compare of a range: a SearchValues of all of them, which
     // mixes ASCII and other characters, read each character of a Japanese text one at a time and made the shaping of the segment
     // scene's Japanese 7 % slower (PR #2096, on an Intel N100).
