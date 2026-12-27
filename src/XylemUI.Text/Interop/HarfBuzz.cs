@@ -289,7 +289,14 @@ internal static unsafe partial class HarfBuzz
     /// <param name="codePoint">The code point.</param>
     /// <returns>The script.</returns>
     [LibraryImport(Library, EntryPoint = "hb_unicode_script")]
+    [SuppressGCTransition] // A look-up in a table: no callback and no lock.
     public static partial uint UnicodeScript(nint functions, uint codePoint);
+
+    /// <summary>Sets the script of a buffer (<c>hb_buffer_set_script</c>).</summary>
+    /// <param name="buffer">The buffer.</param>
+    /// <param name="script">The script, its ISO 15924 tag.</param>
+    [LibraryImport(Library, EntryPoint = "hb_buffer_set_script")]
+    public static partial void BufferSetScript(nint buffer, uint script);
 
     /// <summary>Sets the language of a buffer (<c>hb_buffer_set_language</c>).</summary>
     /// <param name="buffer">The buffer.</param>
