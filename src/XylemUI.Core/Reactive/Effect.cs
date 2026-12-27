@@ -65,7 +65,7 @@ public sealed class Effect : Computation, IDisposable
 
     /// <summary>
     /// Stops the effect: what it owns is disposed (children first, then its cleanups, each in LIFO order), it no longer reads
-    /// its sources, and it never runs again.
+    /// its sources, and it never runs again. The disposal is one batch, as that of a scope is (<see cref="Scope.Dispose"/>).
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// The calling thread is not the UI thread, or a computed value is computing (a computed value has no side effects).
