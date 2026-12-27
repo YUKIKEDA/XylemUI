@@ -2008,7 +2008,11 @@ internal sealed partial class UiTree
             });
         }
 
-        leaves.Scope = Scope.CreateUnder(Scope.IsAlive(MainWindow.LocaleScope) ? MainWindow.LocaleScope.Value : Scope.CurrentRef, Watch, nameof(WatchLocale));
+        leaves.Scope = Scope.CreateUnder(
+            Scope.IsAlive(MainWindow.LocaleScope) ? MainWindow.LocaleScope.Value : Scope.CurrentRef,
+            Watch,
+            nameof(WatchLocale)
+        );
         return leaves;
     }
 
