@@ -3,7 +3,7 @@ namespace XylemUI.Primitives;
 /// <summary>
 /// Where a <see cref="LineTokenizer"/> writes the parts of a line it told apart.
 /// </summary>
-internal ref struct TokenWriter
+public ref struct TokenWriter
 {
     private readonly TokenList _tokens;
     private readonly int _length;

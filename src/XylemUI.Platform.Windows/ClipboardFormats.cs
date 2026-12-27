@@ -6,7 +6,7 @@ using System.Text;
 namespace XylemUI.Platform.Windows;
 
 /// <summary>
-/// The bytes of the clipboard's <c>HTML Format</c> and <c>CF_DIB</c> (design §13.1, "書式のある文字を編集する欄"). Another program wrote what is
+/// The bytes of the clipboard's <c>HTML Format</c>, <c>CF_DIB</c>, and <c>CF_DIBV5</c> (design §6.0, "アプリから使うクリップボード"; §13.1, "書式のある文字を編集する欄"). Another program wrote what is
 /// read here: every place and size it names is checked against the block's bytes.
 /// </summary>
 internal static class ClipboardFormats
@@ -16,6 +16,7 @@ internal static class ClipboardFormats
 
     private const int FileHeaderBytes = 14;
     private const int InfoHeaderBytes = 40;
+    private const int V5HeaderBytes = 124;
     private const int BitFields = 3;
     private const int AlphaBitFields = 6;
 
@@ -117,6 +118,53 @@ internal static class ClipboardFormats
         BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(10), (int)(FileHeaderBytes + pixels));
         dib[..length].CopyTo(file.AsSpan(FileHeaderBytes));
         return file;
+    }
+
+    /// <summary>
+    /// Returns the length of the block <see cref="WriteBitmap"/> fills.
+    /// </summary>
+    /// <param name="image">The image, whose colors are known: at most <see cref="ClipboardImage.MaxPixels"/>, so the length fits.</param>
+    /// <returns>The length in bytes.</returns>
+    public static int BitmapBytes(ClipboardImage image) => V5HeaderBytes + (image.Pixels.Length * 4);
+
+    /// <summary>
+    /// Fills a <c>CF_DIBV5</c> block: a <c>BITMAPV5HEADER</c> of 32 bits a pixel, sRGB, with a mask for the alpha, which is not
+    /// multiplied into the colors, then the rows from the bottom one, as a bitmap with a positive height has them.
+    /// </summary>
+    /// <param name="block">The block, <see cref="BitmapBytes"/> long.</param>
+    /// <param name="image">The image, whose colors are known.</param>
+    public static void WriteBitmap(Span<byte> block, ClipboardImage image)
+    {
+        Span<byte> header = block[..V5HeaderBytes];
+        header.Clear();
+        BinaryPrimitives.WriteInt32LittleEndian(header, V5HeaderBytes);
+        BinaryPrimitives.WriteInt32LittleEndian(header[4..], image.Width);
+        BinaryPrimitives.WriteInt32LittleEndian(header[8..], image.Height);
+        BinaryPrimitives.WriteInt16LittleEndian(header[12..], 1); // planes
+        BinaryPrimitives.WriteInt16LittleEndian(header[14..], 32); // bits a pixel
+        BinaryPrimitives.WriteInt32LittleEndian(header[16..], BitFields);
+        BinaryPrimitives.WriteInt32LittleEndian(header[20..], block.Length - V5HeaderBytes);
+        BinaryPrimitives.WriteUInt32LittleEndian(header[40..], 0x00FF0000); // red
+        BinaryPrimitives.WriteUInt32LittleEndian(header[44..], 0x0000FF00); // green
+        BinaryPrimitives.WriteUInt32LittleEndian(header[48..], 0x000000FF); // blue
+        BinaryPrimitives.WriteUInt32LittleEndian(header[52..], 0xFF000000); // alpha
+        BinaryPrimitives.WriteUInt32LittleEndian(header[56..], 0x73524742); // LCS_sRGB
+        BinaryPrimitives.WriteInt32LittleEndian(header[108..], 4); // LCS_GM_IMAGES
+
+        Span<byte> rows = block[V5HeaderBytes..];
+        for (int y = 0; y < image.Height; y++)
+        {
+            ReadOnlySpan<Color> line = image.Pixels.Slice(y * image.Width, image.Width);
+            Span<byte> row = rows.Slice((image.Height - 1 - y) * image.Width * 4, image.Width * 4);
+            for (int x = 0; x < line.Length; x++)
+            {
+                Color color = line[x];
+                BinaryPrimitives.WriteUInt32LittleEndian(
+                    row[(x * 4)..],
+                    color.B | ((uint)color.G << 8) | ((uint)color.R << 16) | ((uint)color.A << 24)
+                );
+            }
+        }
     }
 
     private static string Header(int startHtml, int endHtml, int startFragment, int endFragment) =>

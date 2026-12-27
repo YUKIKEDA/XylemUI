@@ -463,7 +463,7 @@ public static class Fluent
   - **働く時機もフレームで決める（2026-12-06 にオーナーが決定、[Issue #996 のコメント 7457314206](https://github.com/YUKIKEDA/XylemUI/issues/996#issuecomment-7457314206)）:** 押している間、ボタンは窓のアニメーションの一覧（§2.14「フレームの時計」）に入り、フレームごとにその時刻で押した時からの経過を読む。遅れに届かないフレームは進み具合を書き、届いた最初のフレームは進み具合を 1 にして `onActivated` を 1 回呼び、一覧から外れる。タイマーと、UI スレッドへ送る仕組み（`SynchronizationContext.Post` と押下ごとの番号）は持たない。前の形は遅れをタイマーで待ったので、上の RepeatButton と同じく OS のタイマーの刻み（既定 15.6 ms）に丸められ、進み具合が 1 になったフレームより最大 1 刻み遅れて働いた（RepeatButton の「フレームの時計」の後に、同じ種類の問題として見つけた）。確かめ方（`XylemUI.Primitives.Tests`、`TestTime`）: 遅れ 100 ms のボタンを 16 ms のフレームで押し続けると、96 ms までのフレームでは働かず、112 ms のフレームで進み具合が 1 になって 1 回働くこと。押している間にタイマーを 1 つも置かないこと
   - **Tooltip（Issue #996）:** Tooltip と判定を分け合わない。部品は、自分が押されている間、自分の Tooltip を出さない。同じアンカーの Tooltip は、タッチとペンの長押しの 500 ms で出るので（§13.1 の Tooltip の「フォーカスとタッチ」）、長押しで働くボタンの押下では Tooltip の長押しの判定を始めない
   - **Tooltip の仕組み（問い 28 で決定）:** 今の `Tooltip` は、アンカーに `.On` で付けた独立のハンドラで動き、タッチとペンの Down で 500 ms の待ちを始める（`src/XylemUI.Primitives/Tooltip.cs` 60〜73・204〜213 行目）。決定のとおりに止めるには、Tooltip が、押下が長押しで働くボタンのものかを知る必要がある。窓ごとの表で知らせる
-    - 長押しで働くボタンは、窓ごとの表（Primitives の内部。アクセスキーの相手の表 `AccessKeyRegistry.Hosts` と同じく、`UiTree` ごとの `Dictionary<NodeHandle, …>`。`src/XylemUI.Primitives/AccessText.cs` 78〜83 行目）に、自分のノードと押されているかの印を登録し、Scope の後始末で外す
+    - 長押しで働くボタンは、ノードから引く表（Primitives の内部。アクセスキーの相手の表 `AccessKeyRegistry.Hosts` と同じく、`UiTree` が持つ `Dictionary<NodeHandle, …>`。`src/XylemUI.Primitives/AccessText.cs` 78〜83 行目）に、自分のノードと押されているかの印を登録し、Scope の後始末で外す
     - Tooltip の Down は、タッチかペンの押下なら、押下の的（`PointerEvent.Target`）から自分のアンカーまでのノードを表で引き、長押しで働くボタンがあれば、長押しの待ちを始めない。どの押下でも Tooltip を隠すことは今のまま（`Down` の `Hide`）である。アンカーの祖先に付けた Tooltip も、子のボタンの押下では待ちを始めない
     - Tooltip は、出す前（ホバーの待ちの終わり、続けて移った時のすぐの表示、長押しの待ちの終わり）に、アンカーが押されている長押しで働くボタンかを表で引き、そうなら出さない。Space を押している間に、ポインタがボタンの上に来た時のためである。引くのはアンカー自身だけで、ホバーしているノードからアンカーまでは引かない。祖先に付けた Tooltip は、Space で子のボタンを押したままポインタを動かして入った時には出る。押下を始めた時に Tooltip は隠れ、マウスの押下では待ちも止まるので、出るのはこの場合だけである（実装の 3 つ目の PR #1055 の問い 2 でオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1055#issuecomment-7434073347）
     - 長押しで働くボタンを Space で押した時も、出ている自分の Tooltip を隠す。ポインタの押下では Tooltip の Down が隠すが、Space では隠すものが無く、上の「押している間は、自分の Tooltip を出さない」に合わない（PR #1055 のレビューの任意 7）。ボタンは押し始めに窓の Tooltip の表を引き、自分をアンカーにする Tooltip が出ていれば隠す
@@ -3120,6 +3120,7 @@ public sealed record TabOverviewOptions<T>
 
   | 部品 | 役 | 状態・関係 | 決めた所 |
   | --- | --- | --- | --- |
+  | NavigationView の重ねて開いたペイン（Drawer） | Dialog（モーダル） | 名前は `drawerLabel`（[Issue #2118](https://github.com/YUKIKEDA/XylemUI/issues/2118) で決定。Flutter も Windows では、名前の無い `Drawer` に `drawerLabel` を使う、`material/drawer.dart` 258 行目）。中のペインの根の Navigation はそのまま | #2118 |
   | NavigationView のペインの根（上の形は帯の根） | Navigation | 名前は行 LC4 の `drawerLabel`（PR の問い 1 で決定） | Q9 |
   | 項目の一覧（主と下） | List（上の形は Tab） | 最初の見出しより前の項目の数（`SizeOfSet`） | Q9（PR の問い 1 で決定: 上の形の帯を役 Tab にする） |
   | 見出しとその後の項目の組 | Group | `SizeOfSet`（組の項目の数。項目の `PositionInSet` は組ごとに 1 から） | 実装の 4 つ目の PR #1394 の問い 5（下の「見出しごとの組」） |
@@ -3589,7 +3590,7 @@ public sealed record ProgressDialogOptions
   - 決定（[問い 8](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 通知も InfoBar と同じ重さ `InfoSeverity` を持ち、役とライブリージョンは InfoBar の規則（問い 9）にする。Fluent v9 の Toast は `intent` を持つ（`useToastContainer.ts` 14〜19 行目）。Flutter の SnackBar はライブリージョンの真偽だけを持ち（`material/snack_bar.dart` 828〜830 行目）、重さを持たない
   - 決定（[問い 10](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 通知の操作を走らせる既定のキーは足さない。中へは §7.3 の Tab と F6 で入る。zed は `shift-alt-enter` を `toast::RunAction` にする（`assets/keymaps/default-windows.json` 654 行目、`toast_layer.rs` 20〜40 行目）
   - 閉じるボタンの名前は行 LC4 の文言「閉じる」である。閉じるボタンの Live と、操作の読みは、InfoBar と同じである（上の InfoBar の決定、Issue #1935）
-  - 実装（行 B6 の実装の 3 つ目、実装の PR #1418）: 待ち行列は窓の木ごとに 1 つで、`ToastHost` は自分の Scope と置き場所・見た目・動きを持ち、窓の待ち行列に足す。通知は、その通知を出した `ToastHost` の置き場所・見た目・動きで出る。時間は窓の時計（`UiTree.Time`）のタイマーで数え、UI スレッドへ送る（行 B7 のホバーカードと同じ）。待つ間はフレームを走らせない。止めるのは、ポインタが上にある間、フォーカスが中にある間（中の節の間を動く間も止めたまま）、窓が非アクティブの間（`WindowControls.IsActive`）、モーダルが前にある間（`OverlayPopupHost.IsBehindModal`。ポップアップが開くか閉じ始めるたびに読み直す）である。`ToastHost.Show` は UI スレッドの同期コンテキストを要る（無ければ `InvalidOperationException`。行 B7 の `DialogHost` の取り消しのトークンと同じ）。`Duration` が 0 以下なら `ArgumentOutOfRangeException` にする。閉じるボタンは InfoBar と同じ中身の無いボタンで、作る関数を共有する。確かめ方は `XylemUI.Desktop.Tests` の `ToastTests` と `UiaTests.B6` で、HarfBuzz を要る文字の葉を置くので、InfoBar と同じく Windows のテストのプロジェクトに置く。出すフレームと閉じるフレームの費用は `XylemUI.E2E` の `toast` で測った（`docs/benchmarks/b6-toast.md`）。出すフレームの割り当ては中身を作る 9,472 バイト、閉じるフレームは 0 バイトで、通知を出したままのフレームは通知の無い時と同じ時間で割り当て 0 である
+  - 実装（行 B6 の実装の 3 つ目、実装の PR #1418）: 待ち行列は窓ごとに 1 つで、`ToastHost` は自分の Scope と置き場所・見た目・動きを持ち、窓の待ち行列に足す。通知は、その通知を出した `ToastHost` の置き場所・見た目・動きで出る。時間は窓の時計（`UiTree.Time`）のタイマーで数え、UI スレッドへ送る（行 B7 のホバーカードと同じ）。待つ間はフレームを走らせない。止めるのは、ポインタが上にある間、フォーカスが中にある間（中の節の間を動く間も止めたまま）、窓が非アクティブの間（`WindowControls.IsActive`）、モーダルが前にある間（`OverlayPopupHost.IsBehindModal`。ポップアップが開くか閉じ始めるたびに読み直す）である。`ToastHost.Show` は UI スレッドの同期コンテキストを要る（無ければ `InvalidOperationException`。行 B7 の `DialogHost` の取り消しのトークンと同じ）。`Duration` が 0 以下なら `ArgumentOutOfRangeException` にする。閉じるボタンは InfoBar と同じ中身の無いボタンで、作る関数を共有する。確かめ方は `XylemUI.Desktop.Tests` の `ToastTests` と `UiaTests.B6` で、HarfBuzz を要る文字の葉を置くので、InfoBar と同じく Windows のテストのプロジェクトに置く。出すフレームと閉じるフレームの費用は `XylemUI.E2E` の `toast` で測った（`docs/benchmarks/b6-toast.md`）。出すフレームの割り当ては中身を作る 9,472 バイト、閉じるフレームは 0 バイトで、通知を出したままのフレームは通知の無い時と同じ時間で割り当て 0 である
   - モーダルの後ろにある間の読み上げ（Issue #1747 でオーナーが決定）: 文は出た時に読み上げ、操作のボタンと閉じるボタンは、モーダルが去り始めるまで支援技術に見せない（§4.4.1「モーダルの後ろ」）
   - 決定（[実装の PR #1418 の問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7860172134)）: `ToastHost.CloseAll` は、窓の待ち行列の全部（ほかの `ToastHost` が出したものも）を閉じる。Flutter の `ScaffoldMessengerState.clearSnackBars`（`material/scaffold.dart` 463〜472 行目）、Fluent v9 の `dismissAllToasts`（`react-toast/library/src/state/vanilla/createToaster.ts` 96〜99 行目、Toaster ごと）、Avalonia の `WindowNotificationManager.CloseAll`（`Notifications/WindowNotificationManager.cs` 190〜194 行目、窓ごと）も、誰が出したかによらず、待ち行列を持つ単位で全部を閉じる
   - 決定（[問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7860172134)）: `ToastHandle.Closed` は、通知が消える動きを終えて消えた時に終わる。出ないまま待ち行列から外れた時と、`ToastHost` を取った Scope が破棄された時は、すぐに終わる。Flutter の `hideCurrentSnackBar` は消える動きの後に終え（`material/scaffold.dart` 440 行目）、Avalonia も消える動きの後に `onClose` を呼ぶ（`WindowNotificationManager.cs` 148〜152 行目、`NotificationCard.cs` 160〜167 行目、`Avalonia.Themes.Fluent/Controls/NotificationCard.xaml` 80 行目）。Fluent v9 は閉じ始めと消えた後の両方を知らせる（`createToaster.ts` 112〜121 行目、`components/ToastContainer/useToastContainer.ts` 111 行目）。行 B7 の `DialogHost` の `Task`（閉じ始めに終わる）とは揃わない
@@ -3933,7 +3934,7 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   | `escape` | Popconfirm の内容の箱 | `popup::Dismiss`（Core の文脈 `Window` の行のまま） | `dialog::Cancel` が受けないので Core の行に進み、ポップアップを閉じて `isOpen` に `false` を書く。Popconfirm は、ボタンで選ばれずに閉じた時に `onChoose(false)` を呼ぶ（1 巡目の 11 の「Esc は取り消し」） |
 
   - 内容の箱は、`DialogButtons` が中にある時だけ文脈 `Dialog` を名乗る。`DialogButtons` を持たない `Dialog` は今のとおり、Core の `escape → popup::Dismiss`（文脈 `Window`）で閉じる（§7.3「閉じ方」）
-  - **フォーカスしたノードが先（決定（A1、[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290)））:** §7「ショートカットと動作」の「順」では、キーマップがキーのハンドラより先に試される。行 B1 のボタンは Enter と Space を部品のハンドラで受ける（押して離すキーのため）ので、文脈 `Dialog` の `enter` の行がそのままでは、フォーカスしたボタンより先に既定のボタンを押す。そこで `dialog::Confirm` の `CanRun` は、フォーカスしたノードが Enter で押されるボタン（行 B1 のボタンの組の部品）なら false を返し、ボタン自身のハンドラに任せる。ボタンは、作る時に Primitives の内部の窓ごとの表（`UiTree` ごとの `Dictionary<NodeHandle, …>`。長押しで働くボタンの表と同じ形、§13.1「ボタンの組」の「Tooltip の仕組み」）に自分のノードを登録し、Scope の後始末で外す。WinUI の `ContentDialog` は、LayoutRoot まで bubble してきた KeyDown で既定のボタンを押し（`ContentDialog_Partial.cpp` 1772〜1789 行目）、Avalonia の `IsDefault` のボタンは、窓の根の KeyDown で未処理の Enter だけを受ける（`Button.cs` 699 行目。フォーカスしたボタンは 307 行目で自分の Enter を受ける）。どちらもフォーカスしたボタンが勝つ
+  - **フォーカスしたノードが先（決定（A1、[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290)））:** §7「ショートカットと動作」の「順」では、キーマップがキーのハンドラより先に試される。行 B1 のボタンは Enter と Space を部品のハンドラで受ける（押して離すキーのため）ので、文脈 `Dialog` の `enter` の行がそのままでは、フォーカスしたボタンより先に既定のボタンを押す。そこで `dialog::Confirm` の `CanRun` は、フォーカスしたノードが Enter で押されるボタン（行 B1 のボタンの組の部品）なら false を返し、ボタン自身のハンドラに任せる。ボタンは、作る時に Primitives の内部の窓ごとの表（`UiTree` が持つ `Dictionary<NodeHandle, …>`。長押しで働くボタンの表と同じ形、§13.1「ボタンの組」の「Tooltip の仕組み」）に自分のノードを登録し、Scope の後始末で外す。WinUI の `ContentDialog` は、LayoutRoot まで bubble してきた KeyDown で既定のボタンを押し（`ContentDialog_Partial.cpp` 1772〜1789 行目）、Avalonia の `IsDefault` のボタンは、窓の根の KeyDown で未処理の Enter だけを受ける（`Button.cs` 699 行目。フォーカスしたボタンは 307 行目で自分の Enter を受ける）。どちらもフォーカスしたボタンが勝つ
   - ほかのノードの Enter: 複数行の欄は `text::InsertNewline`（文脈 `TextField && multiline`）が深いので勝つ。1 行の欄の `text::Submit` は、`OnSubmit` が無ければ受けず、次の行の `dialog::Confirm` が試される（§4.9 の表）。Checkbox は Enter を受けない（行 B2a）ので、既定のボタンが押される。Select の箱の Enter は `select::Open` が深いので勝つ
   - Enter をキーのハンドラで受けるほかのノード（行 B1 の表に登録しない、アプリの部品）は、キーマップが先に試されるので `dialog::Confirm` に負ける。そうしたノードは、自分の文脈の行で `enter` を自分の動作に割り当てる。文脈が `Dialog` より深いので勝つ（§7「既定のキーと動作」の、欄の Esc と同じ形）。1 巡目の 4 の「フォーカスしたノードが Enter を止めた時は届かない」が成り立つのは、キーマップの行を持つノードと、行 B1 の表に登録したボタンである
   - Esc の `dialog::Cancel` は文脈 `Dialog` の行で、Core の `popup::Dismiss` より深いので勝つ。ダイアログの中で開いたメニューや Select の一覧は、その一覧のスコープが一番上なので、`popup::Dismiss` が先にそれを閉じる（その一覧の内容の箱は文脈 `Dialog` を持たない）
@@ -6252,20 +6253,28 @@ public sealed class MarkdownDocument
   - アプリが入れ物を変えた時は、選択を文字に付けて動かし、元に戻す記録を捨てる。`TextField` の Signal への書き込みと同じである
 - **行の頭:** Enter は、前の行の頭の空白を次の行に写す。「{」で終わる行の後でも同じである（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069046916)））。言語に合わせて下げる動きは、行 CE1 で足す。行の頭の空白の中の Backspace は、手前の `TabSize` の倍数の桁まで消す（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069047296)）。VS Code `common/config/editorOptions.ts` 7040〜7041 行目の `useTabStops`）
 - **Home（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067668883)））:** 行の最初の、空白でない文字へ行く。もう 1 回押すと行の頭へ行く
-- **行の全体のコピー（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067668460)））:** 何も選ばずにコピーか切り取りをすると、キャレットのある行の全体を、改行ごと取る。その文字をコードの欄に貼ると、キャレットのある行の上に入る（貼る場所は提案）
-- **キャレットのある行（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067660759)））:** 細い枠で囲む。枠は行番号の所から右の端までで、文字を選んでいる間は出さない（範囲と、選んでいる間のことは提案）
+- **行の全体のコピー（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067668460)））:** 何も選ばずにコピーか切り取りをすると、キャレットのある行の全体を、改行ごと取る。その文字をコードの欄に貼ると、キャレットのある行の上に入る（貼る場所も[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)）
+- **キャレットのある行（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067660759)））:** 細い枠で囲む。枠は行番号の所から右の端までで、文字を選んでいる間は出さない（範囲と、選んでいる間のことも[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)）
 - **かっこを自動で閉じること（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067695657)））:** コードの欄ではしない。言語ごとの設定と一緒に、行 CE1 で入れる
 - **Tab（決定（[1 巡目の 2](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014120576)））:** Tab は字下げで、Shift+Tab は戻す。Ctrl+M で、Tab が次の部品へ移る形と切り替え、もう一度押すと戻る（決定（[8069097996](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069097996)）。macOS は Ctrl+Shift+M で、VS Code から導いた）。今ある文字の欄（`TextField`）は変えない。zed の既定のキーも Tab と Shift+Tab を字下げに割り当てる（`assets/keymaps/default-windows.json` 65〜66 行目）
   - 選択が 2 行以上にかかる時は、かかる行の全部を字下げする。1 行の中の時は、次の `TabSize` の倍数の桁まで空白を入れる（`IndentWithSpaces = false` ではタブの文字を 1 つ）。既定は空白 4 つである（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069046538)）。zed `assets/settings/default.json` 1690・1692 行目）
-  - 出る方法を利用者に知らせる（WCAG 2.1.2）。欄に入った時に読む説明文に「Ctrl+M の後に Tab」を書く。説明文が入るまで、`CodeField` は `internal` のままにする
-  - Ctrl+M の切り替えは欄ごとに持ち、切り替えた時に「Tab キーで次の部品へ移動します」「Tab キーで字下げします」を行 AX5 の知らせで読み上げる
+  - 出る方法を利用者に知らせる（WCAG 2.1.2）。欄に入った時に読む説明文に、出るためのキーを書く（下の「欄から出るキーの説明と知らせ」）
+  - Ctrl+M の切り替えは欄ごとに持ち、切り替えた時に新しい状態を読み上げる（下の「欄から出るキーの説明と知らせ」）
   - 読むだけの欄では、Tab はいつも次の部品へ移る
-- **行番号:** 既定で出す。これは決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018359530)）である。zed の既定も出す（`assets/settings/default.json` 750 行目）。選択とコピーに入らない。幅は、行の数の桁に合わせ、左に 1 桁、右に 2 桁の空きを足す（空きは提案）
-- **行へ移動:** Ctrl+G で、行の番号を受ける小さな欄を検索の欄と同じ所に出し、Enter でその行の頭へ移る。zed も Ctrl+G である（`default-windows.json` 630 行目）
+- **読み上げる範囲:** コードの欄は、文字の全体を持つ葉が無いので、文字の範囲（§4.4.1「P02g2 が足す形」の run）を、葉からではなく、行から作る（`ITextRunLines`）。run の節、キャレットと選択、支援技術からの選択の受け方は、`TextField` と同じである
+  - **出す行（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2081#issuecomment-8093110595)、2026-12-26）:** 10 万文字までの文字は、全部の行を出す。それより長い文字は、見える行と前後の 1,000 行ずつ（片側は 5 万文字まで）と、キャレットの行と前後の 500 行ずつを出す。1 行が長い文字でも、支援技術に渡す量を抑えるためである。見える行は、5 万文字を超えても出す。キャレットの前後は、片側を 2 万 5 千文字までにする（作り手の選択。行の数と同じく、見える行の半分）。VS Code 1.151.1 は、キャレットのある 500 行の固定の区切りだけを渡す（`src/vs/editor/common/config/editorOptions.ts` 6231〜6235 行目、`src/vs/editor/browser/controller/editContext/screenReaderUtils.ts` 40〜49 行目）
+  - **動かす時:** 残りが半分（見える行の前後は 500 行か 2 万 5 千文字、キャレットの前後は 250 行か 1 万 2,500 文字）を切るまでは、出す行を動かさない。動かす時は、1 か所ずつ、行を外すか足す。残る行の節は同じ物のままなので、支援技術が持っている位置が、途中で別の行を指さない
+  - **見える行から離れたキャレット（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2081#issuecomment-8093110595)、2026-12-26）:** ホイールなどでキャレットから遠くへスクロールした間も、選択はキャレットの所のままで、NVDA の「今の行を読む」はキャレットの行を読む。2 か所の間に飛ばした行がある時は、その所に「…」だけの行を 1 つ置く。飛ばした行が 1 行だけなら、「…」を置かずに出す。支援技術が「…」の行にキャレットを置いた時は、飛ばした最初の行の頭に置く。VS Code も、スクロールではキャレットの行を渡すのをやめない（`src/vs/editor/browser/controller/editContext/native/screenReaderSupport.ts` 118〜123 行目）
+  - **長い行（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2081#issuecomment-8093110595)、2026-12-26）:** 10 万文字を超える文字の中の、10,000 文字を超える行は、画面と同じ所で切って、改行を付けて出す。10 万文字までの文字では切らない。VS Code は、読み上げソフトを使っていると分かっている時は、行の全体を渡す（`screenReaderContentSimple.ts` 159〜165 行目）
+  - **文字の位置:** 1 文字ずつの位置と幅は、画面に出た行にだけ付ける。ほかの行は整形していないためである。画面から出た行の位置は、その行の文字か、書体か、フォントが変わるまで残す。拡大鏡と読み上げの強調が要るのは、画面にある文字だけである
+  - **見える所へのスクロール:** 支援技術が文字の範囲を見せるように求めた時は、その範囲の行まで縦に動かす
+- **欄から出るキーの説明と知らせ（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2081#issuecomment-8093110595)、2026-12-26）:** Tab が字下げをする間、欄の説明（UIA の FullDescription）に「Tab で次へ移るには、先に Ctrl+M を押します」（英語は "To leave with Tab, press Ctrl+M first"）と書く。キーは、アプリのキーの割り当てから、メニューと同じ書き方で出す。Tab が次の部品へ移る時と、読むだけの欄には書かない。Ctrl+M を押した時は、新しい状態を §4.4.1「命令で読ませる口」で読ませる: 「Tab で次の部品へ移ります」（"Tab moves to the next control"）と「Tab で字下げします」（"Tab indents"）。続けて押した時は、§4.4.1 の「続けて起きた時」のとおりに減らす。英語の 2 つの文は、[決まった日本語の文](https://github.com/YUKIKEDA/XylemUI/pull/2081#issuecomment-8093110595)から導いた。VS Code も押した時に読ませる（`src/vs/editor/contrib/toggleTabFocusMode/browser/toggleTabFocusMode.ts` 34〜42 行目）
+- **行番号:** 既定で出す。これは決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018359530)）である。zed の既定も出す（`assets/settings/default.json` 750 行目）。選択とコピーに入らない。幅は、行の数の桁に合わせ、左に 1 桁、右に 2 桁の空きを足す（空きも[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)）
+- **行へ移動（キーは[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)）:** Ctrl+G で、行の番号を受ける小さな欄を検索の欄と同じ所に出し、Enter でその行の頭へ移る。zed も Ctrl+G である（`default-windows.json` 630 行目）
   - 番号を打つたびに、その行を欄の真ん中に見せる。Esc で閉じると、元の位置へ戻る。これは決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067667990)）である
-  - 見せている行には、キャレットのある行と同じ枠を付ける。最後の行より大きい番号は最後の行にする。番号でない文字では、元の位置を見せ、Enter は何もしない。欄の外の文字を押すと、位置を戻さずに閉じる（どれも提案）
+  - 最後の行より大きい番号は最後の行にする（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)）。見せている行には、キャレットのある行と同じ枠を付ける。番号でない文字では、元の位置を見せ、Enter は何もしない。欄の外の文字を押すと、位置を戻さずに閉じる（この 3 つは提案）
 
-**キーと動作（提案。名前と文脈も。行 DV3・DV4 が、入れた行を §7「ショートカットと動作」の表へ写す）:** 文脈 `CodeField` と `DocumentView` は部品の箱に付け、`FindBar` と `GoToLineBar` は開いた欄に付ける。コードの欄の文字の編集は、今の `TextField && multiline` の行をそのまま使う。
+**キーと動作（提案。名前と文脈も。「行へ移動」の 3 つの名前 `code::GoToLine`・`code::ConfirmLine`・`code::CloseGoToLine` と、文脈の `CodeField`・`GoToLineBar` は、オーナーの[決定](https://github.com/YUKIKEDA/XylemUI/pull/2081#issuecomment-8112290765)。行 DV3・DV4 が、入れた行を §7「ショートカットと動作」の表へ写す）:** 文脈 `CodeField` と `DocumentView` は部品の箱に付け、`FindBar` と `GoToLineBar` は開いた欄に付ける。コードの欄の文字の編集は、今の `TextField && multiline` の行をそのまま使う。
 
 | 文脈 | Windows・Linux | macOS | 動作 | 読んだ所 |
 | --- | --- | --- | --- | --- |
@@ -6295,7 +6304,7 @@ public sealed class MarkdownDocument
 **検索の欄（決定（[1 巡目の 3](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014121254)））:** 部品が持つ。アプリは、消すことも（`FindBar = null`）、自分の要素に替えることもできる。コードの欄と文書の表示で同じ物を使う。
 
 - Ctrl+F で右上に開き、選んだ文字（1 行の中の時）を検索の語にする。Enter と F3 で次、Shift+Enter と Shift+F3 で前、Esc で閉じて元の欄へフォーカスを戻す。zed も Ctrl+F・F3・Shift+F3 である（`default-windows.json` 137・522・523 行目）
-- 端まで行ったら、反対の端から続ける（提案。VS Code `editorOptions.ts` 1869 行目の `loop: true`）。件数は「3/12」の形で出し、語を変えた時と移った時に読み上げる
+- 端まで行ったら、反対の端から続ける（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)。VS Code `editorOptions.ts` 1869 行目の `loop: true`）。件数は「3/12」の形で出し、語を変えた時と移った時に読み上げる
 - 大文字と小文字の区別、単語の単位の 2 つの切り替えを持つ。正規表現と置き換えは行 CE1 で決める
 - 検索は写しの上で背景のスレッドが行う。計算の間も打てる。見つけた所は薄い印、今の所は濃い印にする
 - 文書の表示では、見えている文字（Markdown の記号を除いた文字）を探す
@@ -6650,7 +6659,7 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 **日と週の格子:**
 
 - 左に時刻、上に日付、その下に終日の予定の段を置く。残りは 0 時から 24 時までの格子で、縦にスクロールする。見出しと終日の段は動かない
-- **高さ（決定、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8084160593)）:** 親がくれる高さを取り、格子は見出しと終日の段の残りを取る。親にも自分にも高さが無い時は、格子を 24 時間分の高さ（1 時間 48 で 1,152）にし、スクロールしない。ListBox、ScrollView、Table、DataGrid も、同じ所では中身の高さになる
+- **高さ（決定、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8084160593)）:** 親がくれる高さを取り、格子は見出しと終日の段の残りを取る。親にも自分にも高さが無い時は、格子を 24 時間分の高さ（1 時間 48 で 1,152）にし、スクロールしない。ListBox、ScrollView、Table、DataGrid も、同じ所では中身の高さになる。月の格子は、下の「月の格子」のいちばん低い高さ（384）になる（導いた。月のマスは中身で高くならないので、中身の高さは無い）
 - **終日の予定の段（決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069313825)）:** いつも出し、5 行まで見せて、残りは「他 N 件」の吹き出しにする。FullCalendar も段を出し（`timegrid/index.ts` の `allDaySlot: true`）、件数を抑える設定では 5 行にする（`timegrid/components/TimeGridLayout.tsx` 325 行目）
 - **開いた時の時刻（決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069313470)）:** 6 時を上の端に置き、`InitialTime` で変えられる。範囲を移っても、スクロールの位置は動かさない。FullCalendar の既定も 6 時である（`scrollTime`、`options.ts` 2204 行目）。1 時間を 48 で描くと、高さ 700 の格子に 6 時から 20 時半までが入る
 - 1 マスは 30 分で（初めの値。[決定](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085804002)）、ドラッグもこの刻みで動く。FullCalendar の既定も、マスが 30 分で、刻みはマスと同じである（`timegrid/index.ts` 14 行目、`timegrid/components/TimeGridCols.tsx` 167〜168 行目）
@@ -6664,6 +6673,19 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 - 終日の予定と日をまたぐ予定は、週ごとに 1 本の帯で描く。1 日の中の予定は、分類の色の点、始まりの時刻、題名の 1 行で描く
 - **入りきらない時（決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069021245)）:** 入る分だけ出し、最後の行を「他 N 件」にする。押すと、その日の予定の全部を吹き出し（Flyout）で見せる。吹き出しの中の予定も、選べて開ける。FullCalendar の既定も吹き出しである（`common/MoreLinkContainer.tsx` 239〜240 行目）
 - 入る数は、行の高さが変わった時にだけ数え直し、高さが決まったのと同じフレームで正しい件数を描く
+  - 作り: 6 週の箱の高さを `LayoutSizeState`（§3.4.1「layout が出す値を Signal に書く時」）で読む。レイアウトの直後に高さが書かれ、行の数が変わった時だけ、同じフレームの中で並べ直す。行の高さは中身で変わらないので、2 度目のレイアウトで決まる。日の数字が 24、1 行が 20 で、行の高さから 24 を引いて 20 で割った数だけ入る。格子は、2 行は入る高さ（384）より低くならない（決定、[2026-12-26](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8084424822)）。もっと低い所に置くと、下がはみ出す。「他 N 件」だけの日があると、Tab でも矢印でも予定に入れないためである
+- 行 SC3 の細部:
+  - **並び（決定、[2026-12-26](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8084457953)）:** 帯を先に置く。帯どうしは、始まりの早い順、同じなら長い順である。帯の下に、1 日の中の予定を始まりの順に置く。帯が空けた行にも入る。24 時間より短くても、日をまたぐ予定（22 時から翌日 2 時など）は帯にする。日と週の格子では、24 時間より短ければ日ごとに分ける
+  - **帯が入らない日がある時（決定、[2026-12-26](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8084458277)）:** 帯は、行の空いた日にだけ描き、入らない日では「他 N 件」に数える。どの日も、予定が行の数より多ければ最後の行を「他 N 件」に空け、残りの行はすべて予定で埋まる。FullCalendar も、初めの設定では入る日に描く（`options.ts` 2222 行目の `eventSlicing: true`、v7.2.0）
+    - 導いたこと: 切れた端は、前や次の週へ続く端と同じに描く。切れた部分は、なるべく同じ行にそろえる。1 つの予定として扱い、選ぶとどの部分も選んだ見た目になる。フォーカスと読み上げは、週の中で最初に見える部分だけが持つ。後の部分を押すと、押した日を選び、フォーカスは最初の部分へ行く。矢印は、後の部分がある日でも、その日にいるまま動く。吹き出しでは、切らずに 1 件で出す
+  - **月の外の日（決定、[2026-12-26](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8083479028)）:** 押すとその日を選び、月は移らない。日の数字は薄くし、予定はその月の日と同じに出す。矢印で 6 週の外へ出た時に、その日の月へ移る
+  - **月から週や日へ替えた時（決定、[2026-12-26](https://github.com/YUKIKEDA/XylemUI/issues/1949#issuecomment-8081845661)）:** 月で選んだ日の週（日の表示ならその日）を見せる。選ぶのは、日を押した時、矢印や PageUp・PageDown で日を動かした時、予定を選んだ時、「他 N 件」にフォーカスが来た時である。何も選んでいない時と、選んだ後に別の日付を見せた時（「前」「次」のボタンや、アプリの `Date` への書き込み）は、見せていた日付のままにする
+  - **「他 N 件」のキー（決定、[2026-12-26](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8083478630)）:** Tab では止まらず、その日の予定の最後の次に、下の矢印で入る。Enter か Space で吹き出しを開く。FullCalendar は、1 つずつ Tab で止まる（`util/dom-event.ts` 98〜100 行目の `tabIndex: 0`）。42 日あるので、同じにすると、表を抜けるまでに Tab を最大 42 回押す
+  - **日のマスのキー（導いた。上の `Calendar` の格子のキーの表と同じ）:** 左右で 1 日、上下で 1 週動く。PageUp と PageDown は、前と次の月の同じ日へ移り、その月に無い日なら月の最後の日にする
+  - **読み上げ:** 予定の位置（「1 の 4」）は、見えない予定も含めたその日の全部の中で数える（決定、[2026-12-26](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8084458649)）。日のマスと予定の List の名前は、日付、今日かどうか、予定の件数である。帯は、週の中で最初に見える日の List に入り、件数は掛かるどの日にも数える。「他 N 件」のボタンの名前には日付を続ける
+  - **吹き出しの見出し（決定、[2026-12-26](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8084424442)）:** その日の日付を、一覧の上に出す。終日の段の吹き出しも同じである。FullCalendar の吹き出しも、日付を題にする（`common/MorePopover.tsx` 57 行目、v7.2.0）。一覧の名前が同じ日付なので、見出しは読み上げの木に出さない
+  - **開く時と消す時（導いた。下の「押した時」と行 SC4 の決まりと同じ）:** 日の空いた所の 2 回押しと、日のマスの Enter は、その日 1 日の終日の新しい予定を開く。帯は、後の部分を 2 回押しても、その予定を開く。Delete の後のフォーカスは、その日の見えている次の予定、無ければ前の予定、それも無ければ日のマスへ移る。月の格子でのドラッグとなぞりは、行 SC4 の残りとして足す（Issue #1956）
+  - **テーマの口（決定、[2026-12-26](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8083479428)）:** 公開の `AppointmentLook.InMonth` は、箱が月の 1 行かどうかを表す。帯は `InAllDayRow` も true である。アプリは、この 2 つで月の帯と 1 日の中の予定を見分ける
 
 **押した時（決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1915#issuecomment-8069111407)）:** 1 回で選び、2 回で入力の画面を開く。Enter は 2 回押した時と同じである。空いた時間なら新しい予定、予定ならその編集になる。指でも、2 回のタップで開く。
 
@@ -6753,6 +6775,7 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 
 - **分類の色（決定、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8071406896)）:** 予定の箱は、分類の色を薄く混ぜた地に、左の太い線を分類の色で描く。文字はいつも標準の色なので、アプリがどの色を選んでも読める。分類の無い予定はブランドの色で描く。ハイコントラストでは、分類の色を使わず、枠と文字の色で描く
 - **今の時刻の線（決定、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8071407237)）:** アクセントの色（`ColorCompoundBrandStroke`）で描く。今日の見出しの印と同じ色である。Syncfusion も、今日を強調する色を線に使う（`calendar_view.dart` 9909〜9916 行目、339cdc24）。線は予定の箱より上に描き、日の列の左の端に丸を付ける。ブランドの色の予定に重なっても、丸で位置が分かる。線と丸には、地の色の縁を 1 付ける（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8083237494)）。選んで塗った予定が線と同じ色でも、線が見える。FullCalendar の線には縁が無い（`themes/classic/index.tsx` 473〜474 行目）
+- **月の見た目（決定、[2026-12-26](https://github.com/YUKIKEDA/XylemUI/issues/1949#issuecomment-8081845661)）:** 今日の数字は、ブランドの色の丸に白い字で描く（決定、[2026-12-26](https://github.com/YUKIKEDA/XylemUI/pull/1959#issuecomment-8083478127)）。ハイコントラストでは、丸を `WindowText` で塗り、数字を `Window` にする（導いた。`Calendar` の今日と同じ決定、[2026-12-23](https://github.com/YUKIKEDA/XylemUI/pull/1605#issuecomment-7973367777)）。選んだ 1 日の中の予定は、時間の格子の予定と同じに、行を分類の色で塗り、題名を太くする（下の「選んだ予定」）。塗った上の点は、文字と同じ色にする
 - **選んだ予定（決定、[Issue #1930](https://github.com/YUKIKEDA/XylemUI/issues/1930#issuecomment-8082076119)）:** 箱を分類の色で塗り、題名を太くする。分類の無い予定はブランドの色で塗る。FullCalendar は、予定の外に線を引いて影を付ける（`themes/classic/index.tsx` 174〜180 行目）。文字は白で、地との比が 4.5 に届かない色では黒にする（導いた。WCAG 2.2 の 1.4.3 が、普通の大きさの文字に求める比である）。ハイコントラストでは Highlight の色で塗り、文字と繰り返しの印を HighlightText の色にする（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085126917)）。WinUI の一覧も、選んだ行を同じ色で塗る（`ListViewItem_themeresources.xaml` 85 行目）。今の時刻の線は、塗りと同じ色でも、地の色の縁で見える。中身の位置は動かさない
 - **上の棒（決定、[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8083237083)）:** 「今日」、前と次、見えている範囲、表示の選択を並べる。選べる表示は `ScheduleStyle.Views` で変え、`ShowBar` で棒を消せる
 
@@ -6763,8 +6786,8 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 **確かめ方:**
 
 - Primitives: 重なる予定の並べ方を、乱数の予定で、「どの 2 つも重ならない」「組の中の幅が同じ」の 2 つで確かめる。日をまたぐ予定、長さ 0 の予定、終日の予定。平日だけの週と週の始まりは、週末の違う地域で確かめる。夏時間の始まりと終わりの日。`appointments` が呼ばれる範囲と回数。断られた変更が元に戻る。`CanChange` を呼ぶ回数が、置き先のマスが変わった回数と同じになる。端の当たりは、高さ 12・24・48 の予定で、真ん中の半分が移動になる
-- 月: 行の高さごとの「他 N 件」の数、週をまたぐ帯
-- 測ること: 1 週に予定 500 件での、開く時間、縦のスクロールとドラッグのフレーム、割り当て 0。行 SC2 の分の結果は `docs/benchmarks/sc2-schedule.md` にある。標準の入力の画面を使わないアプリの実行ファイルに、その画面のコードが残るか（行 SC5）
+- 月: 行の高さごとの「他 N 件」の数（高さを変えたのと同じフレームで読む）、週をまたぐ帯、入らない日で切れる帯。乱数の予定で、「どの日も、見えている数と「他」の数の和が、その日の予定の数」と「1 つの行に 2 つ重ならない」を確かめる
+- 測ること: 1 週に予定 500 件での、開く時間、縦のスクロールとドラッグのフレーム、割り当て 0。行 SC2 の分の結果は `docs/benchmarks/sc2-schedule.md` にある。月に予定 500 件での、開く時間と月を移る時間。標準の入力の画面を使わないアプリの実行ファイルに、その画面のコードが残るか（行 SC5）
 - 画素とスクリーンリーダー: Fluent の見た目のゴールデン（ライト、ダーク、ハイコントラスト）、NVDA での日と予定の読み方、断られた時の知らせ
 
 **予定表のタイムライン（行 SC6、Issue #2030）:** 部屋や担当者を縦に並べ、時間を左から右へ進めて予定を見せる。上の予定表の部品 `Primitive.Schedule` に、4 つの表示として足す。予定の型、選び方、断り方、入力の画面は、上の予定表と同じである。上流は、上と同じ版の Syncfusion（見える動きだけを使う）と、FullCalendar v7.2.0 の公開の文書（[Timeline View](https://fullcalendar.io/docs/timeline-view) から。タイムラインは有償の拡張なので、コードは読んでいない）で読んだ。Core に足す口は §3.4「2 軸の仮想化の残り」にある。文ごとに、決定・導いた・内部の選択・作り手の選択の印を付ける。

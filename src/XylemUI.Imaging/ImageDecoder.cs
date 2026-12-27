@@ -107,6 +107,44 @@ internal sealed unsafe class ImageDecoder
     }
 
     /// <summary>
+    /// Reads an image as <see cref="TryDecodeTo"/> does, at its own size (an ICO's entry nearest 256), refusing one of more pixels
+    /// than a limit before it asks for their memory.
+    /// </summary>
+    /// <param name="data">The image's bytes.</param>
+    /// <param name="maxPixels">The most pixels to read.</param>
+    /// <param name="pixels">The pixels, premultiplied BGRA, in an array of their own that the caller keeps; null when not read.</param>
+    /// <param name="width">The width, or 0.</param>
+    /// <param name="height">The height, or 0.</param>
+    /// <returns><see langword="true"/> when the image was read.</returns>
+    public bool TryDecodeWithin(ReadOnlySpan<byte> data, long maxPixels, out byte[]? pixels, out int width, out int height)
+    {
+        pixels = null;
+        width = 0;
+        height = 0;
+        if (!Ico.Is(data))
+        {
+            int format;
+            int w;
+            int h;
+            fixed (byte* bytes = data)
+            {
+                if (
+                    data.IsEmpty
+                    || ImageShim.Info(bytes, (nuint)data.Length, &format, &w, &h, null) != ImageShim.Ok
+                    || w <= 0
+                    || h <= 0
+                    || (long)w * h > maxPixels
+                )
+                {
+                    return false;
+                }
+            }
+        }
+
+        return TryDecodeTo(data, 0, 0, int.MaxValue, out pixels, out width, out height);
+    }
+
+    /// <summary>
     /// Returns the size an image is read at for the image element (design §5.0.4, "Decoding size", IM1's Grill, Q17 and Q19): with
     /// one side asked for, the other keeps the image's ratio (Flutter's <c>instantiateCodec</c>: the height the width's floor, the
     /// width rounded); with both, both; a side asked for larger than the image's is the image's (no enlarging, Flutter's
