@@ -206,6 +206,7 @@ public static partial class Primitive
             _dayTimeFormat = Computed.Create(() => DateFormatter.FromSkeletons(_locale.Get(), "yMMMMd", "jm", Use24));
             _dayFormat = Computed.Create(() => DateFormatter.FromSkeleton(_locale.Get(), "yMMMMd", use24HourFormat: false));
             _dateFormat = Computed.Create(() => DateFormatter.FromSkeleton(_locale.Get(), "yMMMMEEEEd", use24HourFormat: false));
+            _dialogs = AsksScope ? Dialogs.Use() : null;
         }
 
         // The least minutes a box covers.
@@ -496,12 +497,14 @@ public static partial class Primitive
             return segments;
         }
 
-        // Whether the user holds a box: it has the focus, a press, the mouse, or a drag. Such a box goes with its appointment.
+        // Whether the user holds a box: it has the focus, a press, the mouse, a drag, or a question about its appointment. Such a box goes
+        // with its appointment.
         private bool IsHeld(NodeHandle node) =>
             node == _tree.Focus.Focused
             || node == _edged
             || (_tree.Nodes.GetRef(node).Pseudo & PseudoState.Pressed) != 0
-            || (_before is { } dragged && Keys.Equals(_boxes[node].Appointment.Key, dragged.Key));
+            || (_before is { } dragged && Keys.Equals(_boxes[node].Appointment.Key, dragged.Key))
+            || (_question is { } question && Keys.Equals(_boxes[node].Appointment.Key, question.Before.Key));
 
         // The boxes of a list of segments, filling the parent.
         private Element Boxes(ScheduleRows<TKey> rows, Computed<IReadOnlyList<ScheduleSegment<TKey>>> segments, bool allDay)

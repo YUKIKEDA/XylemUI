@@ -24,6 +24,9 @@ internal sealed class ScheduleScene : IAsyncDisposable
 
     public Signal<Appointment<string>?> Selected { get; } = Signal.Create<Appointment<string>?>(null);
 
+    // Whether the window has the schedule.
+    public Signal<bool> Shown { get; } = Signal.Create(true);
+
     public List<AppointmentChange<string>> Changes { get; } = [];
 
     // The slot or the appointment that has the focus.
@@ -72,7 +75,7 @@ internal sealed class ScheduleScene : IAsyncDisposable
         };
         given = options?.Invoke(given) ?? given;
         scene.App = await HeadlessApp.StartAsync(
-            () => Column(Schedule(_ => scene.Data.Get(), given).Width(764).Height(500)),
+            () => Column(Show(scene.Shown, () => Schedule(_ => scene.Data.Get(), given).Width(764).Height(500))),
             new HeadlessOptions { SupportedLocales = [CldrLocales.En] }
         );
         _ = scene.App.PumpAndSettle();

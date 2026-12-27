@@ -236,28 +236,54 @@ public static partial class Primitive
         // Asks the app to delete the appointment that has the focus. Returns whether the action was its.
         private bool Delete(NodeHandle target)
         {
-            if (_options.Delete is not { } delete || !_boxes.TryGetValue(target, out ScheduleSegment<TKey> at) || at.Appointment.ReadOnly)
+            if (!_boxes.TryGetValue(target, out ScheduleSegment<TKey> at) || !CanDelete(at.Appointment))
             {
                 return false;
             }
 
-            // The focus goes to the next one of the day, else to the one before (ListBox's).
+            if (SeriesOf(at.Appointment) is { } series)
+            {
+                ChooseScope(series, at.Appointment, null);
+            }
+            else
+            {
+                Delete(at.Appointment, _options.Delete!);
+            }
+
+            return true;
+        }
+
+        // Asks the app to delete an appointment, or occurrences of its series, and shows why it refused.
+        private void Delete(Appointment<TKey> appointment, Func<Appointment<TKey>, string?> delete)
+        {
+            (NodeHandle box, Appointment<TKey>? next) = (default, null);
+            foreach ((NodeHandle node, ScheduleSegment<TKey> at) in _boxes)
+            {
+                if (Keys.Equals(at.Appointment.Key, appointment.Key) && (box.IsNone || node == _tree.Focus.Focused))
+                {
+                    (box, next) = (node, NextOf(at));
+                }
+            }
+
+            if (delete(appointment) is { } reason)
+            {
+                ShowReason(appointment.Key, reason);
+                return;
+            }
+
+            _deleted = (box, appointment.Key, next);
+            _landing.Set(_landing.Peek() + 1);
+        }
+
+        // The appointment that takes the focus once another is deleted: the next one of the day, else the one before (ListBox's).
+        private Appointment<TKey>? NextOf(ScheduleSegment<TKey> at)
+        {
             ScheduleLayout<TKey> layout = _layout.Get();
             List<ScheduleSegment<TKey>> order = OrderOf(layout, Math.Max(IndexOf(layout.Dates, _activeDate), 0));
             int place = order.IndexOf(at);
-            Appointment<TKey>? next =
-                place >= 0 && place + 1 < order.Count ? order[place + 1].Appointment
+            return place >= 0 && place + 1 < order.Count ? order[place + 1].Appointment
                 : place > 0 ? order[place - 1].Appointment
                 : null;
-            if (delete(at.Appointment) is { } reason)
-            {
-                ShowReason(at.Appointment.Key, reason);
-                return true;
-            }
-
-            _deleted = (target, at.Appointment.Key, next);
-            _landing.Set(_landing.Peek() + 1);
-            return true;
         }
 
         // Once the app's data has no more of the appointment deleted: the focus its box had goes to the next, or to the slot at its time.
