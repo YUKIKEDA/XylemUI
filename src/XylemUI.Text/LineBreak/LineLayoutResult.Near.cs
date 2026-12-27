@@ -39,8 +39,9 @@ internal sealed partial class LineLayoutResult
     /// </summary>
     internal const int LongLine = 256;
 
-    // The blocks of the long lines, line after line, made when one is first asked for after a layout.
+    // The blocks of the long lines, line after line, and each line's first one, made when one is first asked for after a layout.
     private Block[] _blocks = [];
+    private int[] _firstBlocks = [];
     private bool _blocksMade;
 
     /// <summary>
@@ -60,14 +61,8 @@ internal sealed partial class LineLayoutResult
             MakeBlocks(runs, styles);
         }
 
-        int start = 0;
-        for (int i = 0; i < line; i++)
-        {
-            start += BlocksOf(_lines[i].GlyphCount);
-        }
-
         int count = _lines[line].GlyphCount;
-        ReadOnlySpan<Block> blocks = _blocks.AsSpan(start, BlocksOf(count));
+        ReadOnlySpan<Block> blocks = _blocks.AsSpan(_firstBlocks[line], BlocksOf(count));
         int first = 0;
         while (first < blocks.Length && blocks[first].IsBeside(from, to))
         {
@@ -103,9 +98,16 @@ internal sealed partial class LineLayoutResult
             _blocks = new Block[Math.Max(count, _blocks.Length * 2)];
         }
 
-        int next = 0;
-        foreach (LaidLine line in Lines)
+        if (_firstBlocks.Length < LineCount)
         {
+            _firstBlocks = new int[Math.Max(LineCount, _firstBlocks.Length * 2)];
+        }
+
+        int next = 0;
+        for (int i = 0; i < LineCount; i++)
+        {
+            LaidLine line = _lines[i];
+            _firstBlocks[i] = next;
             if (BlocksOf(line.GlyphCount) == 0)
             {
                 continue;
