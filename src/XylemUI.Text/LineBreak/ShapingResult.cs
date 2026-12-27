@@ -342,7 +342,12 @@ internal sealed partial class ShapingResult
         foreach (LineSpan line in lines.Lines)
         {
             int start = result.NextGlyph;
-            (float width, float withSpaces) = LayLine(line, shaper, result);
+
+            // A line that Pass1 fitted only by halving its last close mark is laid out with the mark halved at once (design §4.14,
+            // "行の終わり"): its full width is over the bound of the check below.
+            bool halve =
+                !line.Hyphenated && !line.Emergency && EndSaving(line.End) > 0 && TrimmedWidth(line.Start, line.End) > lines.Width + (2 * Tolerance);
+            (float width, float withSpaces) = LayLine(line, shaper, result, halve);
 
             // Twice the tolerance: Pass1 took the line up to one tolerance over the width, and Pass2's sum can differ from Pass1's
             // in the last bit, so the two bounds do not meet (PR #301's re-review).
@@ -352,8 +357,9 @@ internal sealed partial class ShapingResult
                 continue;
             }
 
-            // A line Pass1 fitted by halving its last close mark is laid out with the mark halved (design §4.14, "行の終わり").
-            if (!line.Hyphenated && EndSaving(line.End) > 0)
+            // A line that Pass2 makes wider than Pass1 at full width is laid out again with its last close mark halved (design
+            // §4.14, "行の終わり").
+            if (!halve && !line.Hyphenated && EndSaving(line.End) > 0)
             {
                 result.Rewind(start);
                 (width, withSpaces) = LayLine(line, shaper, result, halfEnd: true);
@@ -507,13 +513,18 @@ internal sealed partial class ShapingResult
     // can be narrower than the line laid out at it, which Lay then cuts inside the piece; one of Pass2's alone can be narrower
     // than Pass1's, which Wrap then cuts (Issue #2019).
     // With `halfEnd`, a close mark at the span's end counts halved, as a line that does not fit otherwise lays it out (design
-    // §4.14, "行の終わり").
+    // §4.14, "行の終わり"): less the saving FontPunctuation read for the mark alone, with no shaping. halt is a single adjustment of
+    // that one glyph, so the mark shaped again with it in the line gives up the same, kerning beside it included.
     private float LaidWidth(in LineSpan line, TextShaper shaper, bool halfEnd = false)
     {
-        float saving = halfEnd && !line.Hyphenated ? EndSaving(line.End) : 0;
-        float width = TrimmedWidth(line.Start, line.End) + (line.Hyphenated ? HyphenWidth(line.End - 1, shaper) : 0) - saving;
-        bool again = saving > 0 || line.Hyphenated || (line.Start > 0 && IsUnsafe(line.Start)) || (line.End < Length && IsUnsafe(line.End));
-        return again ? MathF.Max(width, LayLine(line, shaper, null, saving > 0).Width) : width;
+        float width = TrimmedWidth(line.Start, line.End) + (line.Hyphenated ? HyphenWidth(line.End - 1, shaper) : 0);
+        bool again = line.Hyphenated || (line.Start > 0 && IsUnsafe(line.Start)) || (line.End < Length && IsUnsafe(line.End));
+        if (again)
+        {
+            width = MathF.Max(width, LayLine(line, shaper, null).Width);
+        }
+
+        return halfEnd && !line.Hyphenated ? width - EndSaving(line.End) : width;
     }
 
     // One line's glyphs: the head and the tail shaped again where needed, the rest as shaped once. Returns its widths; with no

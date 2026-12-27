@@ -448,6 +448,53 @@ public sealed class PunctuationTrimTests : IDisposable
         Assert.Equal(Full + Half, lines[0].Width);
     }
 
+    /// <summary>
+    /// The least content width of a piece that ends in a close mark subtracts the saving read for the mark alone, and that is the
+    /// width Pass2 lays the piece out at when it shapes the mark again with halt in the line: kerning beside the mark, a trimmed pair
+    /// before it, Latin words, and fractional sizes included (design §4.14, "費用").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 400 random texts of one piece in the punctuation test font, at 1,000 px or 13 px, the spacing of punctuation on: an
+    ///   optional open bracket, a kana or kanji (some that the font kerns before 。 and 、, such as ト and す) or a Latin word, an
+    ///   optional close bracket, and a close mark (。, 、, 」, or ）). Seeded, so a failure repeats.
+    ///
+    /// Steps:
+    /// - Read the least content width; wrap at it and lay out.
+    ///
+    /// Expected:
+    /// - One line, not cut in an emergency, whose laid width is the least content width (to 0.01 px) and less than the text's width
+    ///   with the mark full.
+    /// </remarks>
+    [Fact]
+    public void IntrinsicWidths_OfAPieceEndingInACloseMark_AreItsWidthShapedAgainWithHalt()
+    {
+        string[] opens = [string.Empty, "「", "（"];
+        string[] bodies = ["ト", "テ", "キ", "す", "ま", "で", "と", "う", "き", "日", "あ"];
+        string[] closes = [string.Empty, "」", "）"];
+        string[] marks = ["。", "、", "」", "）"];
+        const string Letters = "AVWTYfiklorvy";
+        var random = new Random(2020);
+        for (int i = 0; i < 400; i++)
+        {
+            string body =
+                random.Next(3) == 0
+                    ? new string([.. Enumerable.Range(0, random.Next(1, 9)).Select(_ => Letters[random.Next(Letters.Length)])])
+                    : bodies[random.Next(bodies.Length)];
+            string text = opens[random.Next(opens.Length)] + body + closes[random.Next(closes.Length)] + marks[random.Next(marks.Length)];
+            float size = random.Next(2) == 0 ? Size : 13;
+            FontRun[] runs = [new FontRun(_font, 0, text.Length, 1)];
+            _shaped.Shape(text, runs, [new RunStyle(size, TestFont.Japanese, 0, null, true)], _shaper, _breaker);
+
+            (float min, float max) = _shaped.IntrinsicWidths(_shaper);
+            LaidLine[] lines = Lines(min);
+
+            Assert.True(lines.Length == 1 && !lines[0].Span.Emergency, $"{text} at {size} px: {lines.Length} lines");
+            Assert.True(MathF.Abs(lines[0].Width - min) <= 0.01f, $"{text} at {size} px: laid {lines[0].Width}, least {min}");
+            Assert.True(min < max, $"{text} at {size} px: least {min}, most {max}");
+        }
+    }
+
     private LaidLine[] Lines(float width)
     {
         _shaped.Wrap(width, _shaper, _lines);
