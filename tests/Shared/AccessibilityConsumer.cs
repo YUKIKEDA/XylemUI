@@ -32,7 +32,7 @@ internal sealed class AccessibilityConsumer : IAccessibilityBridge
     /// </summary>
     public int Count => _nodes.Count;
 
-    private ulong FocusId => (_tree.FocusNode() ?? _tree.MainWindow.Root!).Id.Value;
+    private ulong FocusId => (_tree.FocusNode() ?? _tree.Root!).Id.Value;
 
     /// <summary>
     /// Gives the headless apps of the test project's tests a consumer.
@@ -51,7 +51,7 @@ internal sealed class AccessibilityConsumer : IAccessibilityBridge
     /// </summary>
     public void TakeWhole()
     {
-        AddTree(_tree.MainWindow.Root!);
+        AddTree(_tree.Root!);
         Take(FocusId);
     }
 
@@ -119,7 +119,7 @@ internal sealed class AccessibilityConsumer : IAccessibilityBridge
     // Takes the nodes added since the last update.
     private void Take(ulong focus)
     {
-        ulong root = _tree.MainWindow.Root!.Id.Value;
+        ulong root = _tree.Root!.Id.Value;
         _children.Clear();
         _unreachable.Clear();
         foreach (Held node in _update.Values)
