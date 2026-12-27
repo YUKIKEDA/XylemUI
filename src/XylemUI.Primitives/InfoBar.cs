@@ -15,8 +15,8 @@ public static partial class Primitive
     /// button, laid out and painted by <see cref="InfoBarOptions.Panel"/>. It shows while <paramref name="isOpen"/> is
     /// <see langword="true"/>; closed, it takes no room. The close button writes <see langword="false"/> to it. To assistive
     /// technology an informational or successful info bar is a status, read when the person is idle, and one with a warning or an
-    /// error an alert, read at once; its name is the text of its title and its message, which is read when it opens. The close button
-    /// is named Close in the window's language.
+    /// error an alert, read at once; its name is the text of its title and its message, which is read when it opens. That it closed is
+    /// announced (<see cref="IAnnouncer"/>). The close button is named Close in the window's language.
     /// </summary>
     /// <param name="isOpen">Whether the info bar shows.</param>
     /// <param name="content">What it says and offers.</param>
@@ -51,9 +51,22 @@ public static partial class Primitive
         tree.SetPartAccessibility(node, content.Severity is InfoSeverity.Warning or InfoSeverity.Error ? Roles.Alert : Roles.Status);
 
         // Closed, the bar is out of the layout and of the accessibility tree; its parts stay, as WinUI's InfoBar keeps its template.
+        // No node is left to read that it closed, so it is announced (row AX5), with the priority the bar was read with.
+        var closed = BurstAnnouncer.Use(
+            tree,
+            content.Severity is InfoSeverity.Warning or InfoSeverity.Error ? AnnouncePriority.Important : AnnouncePriority.Normal,
+            static strings => strings.InfoBarClosedMessage
+        );
+        bool shown = false;
         _ = Effect.Create(() =>
         {
             bool hidden = !isOpen.Get();
+            if (hidden && shown)
+            {
+                closed?.Changed();
+            }
+
+            shown = !hidden;
             LayoutStyle style = tree.Nodes.GetRef(node).Layout.Style;
             if (style.Hidden != hidden)
             {

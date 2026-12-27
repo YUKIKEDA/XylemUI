@@ -203,12 +203,11 @@ public sealed class TouchLongPressTests(UiThreadFixture ui)
     /// - A box at (10, 10, 50 x 50) counts its long presses, their moves and ends, and its clicks.
     ///
     /// Steps:
-    /// - Warm up: touch it, advance 500 ms, move, lift; touch it and lift.
-    /// - Count the bytes over 10 rounds of: touch at (20, 20), move to (22, 21), lift; then touch, advance 500 ms, move to (40, 40),
-    ///   lift.
+    /// - Count the bytes over 10 rounds, after one that is not counted, of: touch at (20, 20), move to (22, 21), lift;
+    ///   then touch, advance 500 ms, move to (40, 40), lift.
     ///
     /// Expected:
-    /// - 0 bytes; 10 clicks and 10 long presses, each with one move and one end.
+    /// - 0 bytes; one click and one long press a round, each with one move and one end.
     /// </remarks>
     [Fact]
     public void PressMoveAndRelease_UnderALongPress_AllocateNothing() =>
@@ -237,16 +236,9 @@ public sealed class TouchLongPressTests(UiThreadFixture ui)
                 scene.Up(PointerType.Touch, 40, 40);
             }
 
-            Round();
-            (clicks, longs, moves, ends) = (0, 0, 0, 0);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 10; i++)
-            {
-                Round();
-            }
+            int rounds = PerformanceAssert.DoesNotAllocate(10, _ => Round());
 
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.Equal((0L, 10, 10, 10, 10), (allocated, clicks, longs, moves, ends));
+            Assert.Equal((rounds, rounds, rounds, rounds), (clicks, longs, moves, ends));
         });
 
     // A window of 200 x 100 logical pixels whose root holds the boxes placed in it, with a clock the test advances.

@@ -269,6 +269,7 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
     {
         BeginWrite();
         bool batch = false;
+        bool held = false;
         try
         {
             ForgetKeys(start, removeCount);
@@ -298,6 +299,7 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
             // The parts that take the splice may set signals; their effects wait until the list is whole and its readers are marked.
             ReactiveRuntime.EnterBatch();
             batch = true;
+            held = HoldWrite();
             NotifyRemoving(start, removeCount);
             RemoveRange(start, removeCount);
             InsertRange(start, count);
@@ -309,6 +311,7 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
         finally
         {
             _writing = false;
+            ReleaseWrite(held);
             if (batch)
             {
                 ReactiveRuntime.ExitBatch();
@@ -330,6 +333,7 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
     {
         VerifyWrite();
         ReactiveRuntime.EnterBatch();
+        bool held = HoldWrite();
         try
         {
             var source = new SpanSource(items);
@@ -342,6 +346,7 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
         }
         finally
         {
+            ReleaseWrite(held);
             ReactiveRuntime.ExitBatch();
         }
     }
@@ -450,6 +455,18 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
         }
     }
 
+    // The rows that the listeners change before the readers are marked have this write as their reason too, when the developer tools
+    // record the reasons.
+    private static bool HoldWrite() => ChangeLog.Current is { } log && DevToolsSupport.IsSupported && log.Hold();
+
+    private static void ReleaseWrite(bool held)
+    {
+        if (held && DevToolsSupport.IsSupported)
+        {
+            ChangeLog.Current?.Release(held);
+        }
+    }
+
     private void Changed()
     {
         Version++;
@@ -457,7 +474,7 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
         ReactiveRuntime.EnterBatch();
         try
         {
-            MarkObserversDirty();
+            MarkReadersOfWrite();
         }
         finally
         {
