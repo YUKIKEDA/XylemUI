@@ -170,12 +170,10 @@ internal static class GalleryCatalog
             ]
         ),
 
-        // 作り手の選択 (Issue #1795): the second group is row B2's, since all its controls are in main and people meet inputs and
-        // choices first; §13.3 and #1795 set no order of the groups.
-        // 提案（オーナーの確認待ち）: the group's English name "Selection" and WG's icon of its "Basic input" group
-        // (CheckboxChecked); the range slider as a sample of Slider's page and TreeMultiSelect on TreeSelect's, since the code names
-        // each with its sibling; one page "SwatchPicker" for both swatch pickers; and the samples of the six controls WG lacks
-        // (SwatchPicker, Dial, TreeSelect, Cascader, Transfer, FontPicker).
+        // 決定 (https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8117741307): the group "Selection" (選択) with the icon of
+        // WinUI Gallery's "Basic input" group (CheckboxChecked), after the buttons; the range slider as a sample of Slider's page and
+        // TreeMultiSelect on TreeSelect's; one page "SwatchPicker" for both swatch pickers; and the samples of the six controls WinUI
+        // Gallery lacks (SwatchPicker, Dial, TreeSelect, Cascader, Transfer, FontPicker) as they are.
         new(
             "group:selection",
             static s => s.GroupSelection,

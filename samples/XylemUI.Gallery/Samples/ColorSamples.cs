@@ -67,7 +67,7 @@ internal static class ColorSamples
                 Fluent.SwatchPicker(
                     size,
                     ["S", "M", "L", "XL"],
-                    static name => Column(Text(name)).FlexGrow(1).AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Center),
+                    static name => Column(Text(name)).HeightFraction(1).AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Center),
                     size: SwatchSize.Large,
                     shape: SwatchShape.Circular
                 ),
