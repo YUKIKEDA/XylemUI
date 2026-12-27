@@ -251,8 +251,8 @@ static async Task MeasureStages(string change, int frames)
             core.Frames.SetOverlay(shown == 1 ? overlay : null);
         }
 
-        // As on a screen, one frame every refresh. With no pause WARP still draws the frame before, and the first map of a second list's
-        // buffers waits for it: any second list, a popup's too, then takes about 1 ms more in Submit.
+        // As on a screen, one frame every refresh. With no pause the thread waits in Submit until WARP has drawn the frame before, and about
+        // 1 to 2 ms longer when the frame has a second list, a popup's too, with no more CPU time.
         Thread.Sleep(16);
         int written = log.Written;
         step.Set(step.Peek() + 1);
