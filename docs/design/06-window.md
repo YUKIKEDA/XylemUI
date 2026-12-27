@@ -423,7 +423,7 @@ public interface IClipboard
   - `Private`: Windows では履歴と同期から外れ、3 つ目の形は、名前のとおりクリップボードを見張るアプリに処理しないよう頼む。macOS では、ほかの Apple の機器へ送らず、`TransientType` で管理ソフトに記録も表示もしないよう頼む。Linux では、`x-kde-passwordManagerHint` を読む管理ソフトが記録しない
   - `Secret`: `Private` の全部に加え、macOS では `ConcealedType` で、それでも記録する管理ソフトに、画面で中身を伏せ、平文のままファイルに残さないよう頼む（nspasteboard.org）。Linux では、中クリックで貼る PRIMARY の選択に写さない。Windows では `Private` と同じである
   - 管理ソフトが印を読むかは、それぞれのソフトによる。XylemUI が約束するのは、印を置くことまでである
-- **種類でない値:** `ClipboardPrivacy` の値でない数（`(ClipboardPrivacy)3` など）は、クリップボードを開く前に `ArgumentOutOfRangeException` を投げる。`FontSlant` などを受ける要素の拡張メソッドと同じく、`Enum.IsDefined` でなく範囲で確かめる（実装の PR で書いた）
+- **種類でない値:** `ClipboardPrivacy` の値でない数（`(ClipboardPrivacy)3` など）は、クリップボードを開く前に `ArgumentOutOfRangeException` を投げる。`FontSlant` などを受ける要素の拡張メソッドと同じく、`Enum.IsDefined` でなく範囲で確かめる（作り手の選択。今ある要素の拡張メソッドの決まりに合わせた）
 - **`Normal` の書き方:** 置く形は行 PL4 と同じで、印を足さない
 - **Windows の形:** `Private` と `Secret` は、`CanIncludeInClipboardHistory`・`CanUploadToCloudClipboard`・`ExcludeClipboardContentFromMonitorProcessing`（どれも登録した形）に、それぞれ 0 の DWORD を置く。Microsoft の「Clipboard Formats」の「Cloud Clipboard and Clipboard History Formats」は、1 つ目の 0 で履歴から、2 つ目の 0 で同期から外れ、3 つ目はどんな値でも両方から外れると書く。Firefox も 3 つを 0 で書く（`widget/windows/nsClipboard.cpp` 526〜541 行目）。Chromium は 1 つ目と 2 つ目だけを書く（`ui/base/clipboard/clipboard_win.cc` 1222〜1245 行目）
   - `Private` も 3 つ目を書く（導いた）。3 つ目の意味は「履歴にも同期にも入れない」で、`Private` の意味と同じだからである

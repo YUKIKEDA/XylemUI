@@ -310,7 +310,9 @@ public sealed unsafe class TextEditingPlatformTests(UiThreadFixture ui)
 
                 Assert.True(Eventually(() => clipboard.SetText("kept")));
                 Assert.True(
-                    Eventually(() => !failing.SetImage(picture, "lost", privacy: ClipboardPrivacy.Private) && !clipboard.HasText() && !clipboard.HasImage())
+                    Eventually(() =>
+                        !failing.SetImage(picture, "lost", privacy: ClipboardPrivacy.Private) && !clipboard.HasText() && !clipboard.HasImage()
+                    )
                 );
                 Assert.Null(BytesOn(Win32Clipboard.PrivacyFormatsOf[0]));
 
