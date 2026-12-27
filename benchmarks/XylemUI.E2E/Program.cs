@@ -142,7 +142,7 @@
 //                              with an estimate right, too small, and too large: the first frame, a frame after a resize, its
 //                              bytes, and the rows made (Issue #1188's item 5a, VirtualAutoLengthCost.cs)
 //   chatlist                   no window: lists of 10,000 and 100,000 rows that keep to their end, against ones that do not: the first
-//                              frame, an item added at the end, and the last row growing, with their bytes (row CT1a,
+//                              frame, an item added at the end, the last row growing, and a scroll, with their bytes (row CT1a,
 //                              ChatListCost.cs)
 //   layout-roots [leaves]      no window: a root column of text leaves (10,000 by default) whose size the root sets, set to another
 //                              value and back: the setter's time and the layout pass after it (Issue #1558, LayoutRootsCost.cs)
@@ -262,6 +262,9 @@
 //                              per frame, the cells made, and the frames laid out again (row B4, TableCost.cs)
 //   table-fluent               no window: Fluent.Table over the same rows and columns set 3 px a frame across, then down: the same
 //                              figures, with the looks' rows and cells and the lines left out at the frame (row B4, Issue #1751)
+//   datagrid-edit              no window: Primitive.DataGrid over the same rows and columns set 3 px a frame across, then down,
+//                              with read-only columns and, when built with them, editable ones, each with a cell look and with
+//                              none: the same figures (row DG1, Issue #1822, TableCost.cs)
 //   propertygrid               no window: Primitive.PropertyGrid of 1,000 items in 10 categories: a letter typed and Backspace in
 //                              its search field that keep the items and that filter them, the list's scroll, and Tab across its
 //                              editors: the input, layout, and frame stages and the bytes of each step (row B4, PropertyGridCost.cs)
@@ -665,6 +668,7 @@ return SceneErrors.Finish(
         "table-scroll" => TableScrollCost.Run(),
         "table" => TableCost.Run(),
         "table-fluent" => TableCost.RunFluent(),
+        "datagrid-edit" => TableCost.RunGrid(),
         "propertygrid" => PropertyGridCost.Run(),
         "tree-table" => TreeTableCost.Run(Option("--roots", 100), Option("--children", 1_000)),
         "modal-a11y" => ModalA11yCost.Run(accessKit: args.Contains("--accesskit")),
