@@ -173,7 +173,7 @@ textLayout.SetReadingOrder(TextReadingOrder.Layout);     // 描く関数の Text
 - **リンク（導いた）:** 1 つのリンクが画面で 2 つ以上に分かれる時、当たり判定はそれぞれの部分で行い、a11y の矩形は全部を囲む
 - **IME（導いた）:** 候補の窓の位置は、変換中の範囲を囲む矩形から決める
 - **読み上げ（§4.4.1）:** 文字は文字の順で渡し、run ごとに向きを書く。UIA の側の値は、行 P03a の実装の 5 つ目で決める
-- **フォントの代替（Windows、導いた）:** DirectWrite に渡す `IDWriteTextAnalysisSource` の段落の向きに、上で決めた向きを返す
+- **フォントの代替（Windows、計測）:** DirectWrite に段落の向きは渡さない。`IDWriteFontFallback::MapCharacters` は、`IDWriteTextAnalysisSource` の `GetParagraphReadingDirection` を呼ばなかった（Windows 11 26300 で、4 つの言語の 1〜5 文字の文 118,584 通り。返す向きを左右に変えても、フォント、長さ、倍率は 1 件も変わらない）
 - **数字（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** 打った数字は、そのままの字で出す。アラビアの数字へは変えない
 - **伏せた欄（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** パスワードの欄は、中身から向きを決めない。向きを見せると、中身の言語が分かるためである。配置の向きに合わせる
 - **文言に差し込む名前や数（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** 文に差し込んだ値を、U+2068 と U+2069 で自動で囲う。向きの違う名前が、周りの数や記号の位置を動かさないためである。差し込みだけでできた文は、周りが無いので囲わない（導いた）。どちらも見えない文字で、文言の文字列とコピーした文字に入る。Mozilla の Fluent も既定で囲う（fluent.js 9a925d2a、`resolver.ts` 339〜346 行目）。Unicode の MessageFormat 2 は、囲うのを既定にするよう求める（message-format-wg f7de92a0、`spec/formatting.md` 832〜875 行目）。Flutter と .NET は自動では囲わない

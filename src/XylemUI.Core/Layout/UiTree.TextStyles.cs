@@ -96,7 +96,8 @@ internal sealed partial class UiTree
         }
 
         own.Override(in value);
-        owner.TextOwnFields |= fields & ~(TextStyleFields.Alignment | TextStyleFields.Trimming | TextStyleFields.Spacing | TextStyleFields.ReadingOrder);
+        owner.TextOwnFields |=
+            fields & ~(TextStyleFields.Alignment | TextStyleFields.Trimming | TextStyleFields.Spacing | TextStyleFields.ReadingOrder);
         leaf.OwnAlignment |= (fields & TextStyleFields.Alignment) != 0;
         leaf.OwnTrimming |= (fields & TextStyleFields.Trimming) != 0;
         leaf.OwnSpacing |= (fields & TextStyleFields.Spacing) != 0;

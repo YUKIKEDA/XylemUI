@@ -143,7 +143,10 @@ public static partial class Primitive
         {
             // A field's text and its placeholder are not trimmed, whatever the containers above give (design §4.13, "Inheritance").
             // The direction of a password would tell the language it is in (design §4.2, "伏せた欄").
-            Element leaf = Ordered(Elements.Text(Write).TextTrimming(TextTrimming.None), options.Password ? TextReadingOrder.Layout : options.ReadingOrder);
+            Element leaf = Ordered(
+                Elements.Text(Write).TextTrimming(TextTrimming.None),
+                options.Password ? TextReadingOrder.Layout : options.ReadingOrder
+            );
             _tree = leaf.Tree!;
             _ = Clipboard.Current.TryUseInside(out _clipboard);
             _leaf = leaf.Node;
@@ -164,8 +167,10 @@ public static partial class Primitive
             // The text and the placeholder share a box in the field's flow, inside the field's padding, at least as wide as the field
             // so that the placeholder has the field's width to wrap in.
             Element content =
-                options.Placeholder is { } placeholder ? Container(leaf, PlaceholderOf(Ordered(Elements.Text(placeholder).TextTrimming(TextTrimming.None), options.ReadingOrder)))
-                : options.PlaceholderSource is { } source ? Container(leaf, PlaceholderOf(Ordered(Elements.Text(source).TextTrimming(TextTrimming.None), options.ReadingOrder)))
+                options.Placeholder is { } placeholder
+                    ? Container(leaf, PlaceholderOf(Ordered(Elements.Text(placeholder).TextTrimming(TextTrimming.None), options.ReadingOrder)))
+                : options.PlaceholderSource is { } source
+                    ? Container(leaf, PlaceholderOf(Ordered(Elements.Text(source).TextTrimming(TextTrimming.None), options.ReadingOrder)))
                 : Container(leaf);
             _content = content.Node;
 

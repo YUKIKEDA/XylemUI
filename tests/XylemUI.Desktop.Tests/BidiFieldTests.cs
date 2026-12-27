@@ -1,0 +1,229 @@
+using XylemUI.Primitives;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Elements;
+using static XylemUI.Primitives.Primitive;
+
+namespace XylemUI.Desktop.Tests;
+
+// The keys, the caret, and the reading order of a text field whose text has parts read right to left (row P03a, design §4.2, "キャレット")
+// in a headless app. In the texts below, A, B, and G are the Hebrew letters alef, bet, and gimel, and "n" is 8.54 px wide at 14 px.
+public sealed class BidiFieldTests
+{
+    private const float N = 0.61f * 14;
+    private static readonly Color Red = Color.FromRgb(0xFF0000);
+
+    /// <summary>
+    /// The left and the right arrows, alone, with Shift, and with Control, go on in the text on the side the paragraph is read to,
+    /// and Home and End go to where the reading of the line starts and ends.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of several lines with the text of the case and the focus, in a window of the locale "en". The paragraph is read as
+    ///   its first letter is; a field of the reading order Layout, and a password field, are read left to right.
+    ///
+    /// Steps:
+    /// - Press Control+Home, then each key of the case: L and R the left and the right arrow, l and r with Shift, &lt; and &gt; with
+    ///   Control, H and E Home and End, D the down arrow. Read the caret after each.
+    ///
+    /// Expected:
+    /// - The carets of the case.
+    /// </remarks>
+    /// <param name="kind">The field: "content", "layout", or "password", which is of one line.</param>
+    /// <param name="text">The text.</param>
+    /// <param name="keys">The keys.</param>
+    /// <param name="carets">The caret after each key.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("content", "ABG", "LLRLEH", "121230")]
+    [InlineData("content", "ABG", "llrR", "1210")]
+    [InlineData("content", "AB nn", "LLLLLL", "123455")]
+    [InlineData("content", "nn AB", "RRRRRL", "123454")]
+    [InlineData("content", "AB GA", "<<>", "253")]
+    [InlineData("content", "nn AB", ">><", "253")]
+    [InlineData("content", "nn\nAB", "DHLER", "53454")]
+    [InlineData("layout", "ABG", "RRLEH", "12130")]
+    [InlineData("password", "ABG", "RRLEH", "12130")]
+    public async Task Keys_FollowTheParagraph(string kind, string text, string keys, string carets)
+    {
+        var selection = Signal.Create(default(TextSelection));
+        await using HeadlessApp app = await Start(
+            text,
+            new TextFieldOptions
+            {
+                Multiline = kind != "password",
+                Password = kind == "password",
+                ReadingOrder = kind == "layout" ? TextReadingOrder.Layout : null,
+                Selection = selection,
+            }
+        );
+        Press(app, Key.Home, KeyModifiers.Control);
+
+        string read = string.Empty;
+        foreach (char key in keys)
+        {
+            (Key pressed, KeyModifiers modifiers) = key switch
+            {
+                'L' => (Key.Left, KeyModifiers.None),
+                'R' => (Key.Right, KeyModifiers.None),
+                'l' => (Key.Left, KeyModifiers.Shift),
+                'r' => (Key.Right, KeyModifiers.Shift),
+                '<' => (Key.Left, KeyModifiers.Control),
+                '>' => (Key.Right, KeyModifiers.Control),
+                'H' => (Key.Home, KeyModifiers.None),
+                'E' => (Key.End, KeyModifiers.None),
+                _ => (Key.Down, KeyModifiers.None),
+            };
+            Press(app, pressed, modifiers);
+            read += selection.Get().Caret;
+        }
+
+        Assert.Equal(carets, read);
+    }
+
+    /// <summary>
+    /// Where the direction changes, the one caret is beside the character it passed last, or the one that was typed or pressed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field with the text "nnAB" and the focus, drawn "nnBA".
+    ///
+    /// Steps:
+    /// - Read the caret's x at the end; then between "n" and A, reached with the left arrow, with the right arrow, by a press on the right
+    ///   half of the second "n", and by one on the right half of A; then after "n" was typed there.
+    ///
+    /// Expected:
+    /// - The end is right of A. From A and pressed on A the caret is there too; from "n", pressed on "n", and after typing, it is right of
+    ///   the last "n". The caret is at 2 each time, and at 3 after typing.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Caret_WhereTheDirectionChanges_IsBesideTheCharacterPassed()
+    {
+        var selection = Signal.Create(default(TextSelection));
+        await using HeadlessApp app = await Start("nnAB", new TextFieldOptions { CaretColor = Red, Selection = selection });
+        var xs = new List<float>();
+        var carets = new List<int>();
+        void Read()
+        {
+            xs.Add(CaretX(app));
+            carets.Add(selection.Get().Caret);
+        }
+
+        Press(app, Key.End);
+        Read();
+        float end = xs[0];
+        Press(app, Key.Left);
+        Press(app, Key.Left);
+        Read();
+        Press(app, Key.Home);
+        Press(app, Key.Right);
+        Press(app, Key.Right);
+        Read();
+        Click(app, 1.8f * N);
+        Read();
+        Click(app, end - 2);
+        Read();
+        Press(app, Key.Home);
+        Press(app, Key.Right);
+        Press(app, Key.Right);
+        _ = app.Keyboard.Type("n");
+        _ = app.PumpAndSettle();
+        Read();
+
+        Assert.True(end > (2 * N) + 4);
+        Assert.Equal([4, 2, 2, 2, 2, 3], carets);
+        Assert.Equal(end, xs[1]);
+        Assert.Equal(2 * N, xs[2], 1f);
+        Assert.Equal(xs[2], xs[3]);
+        Assert.Equal(end, xs[4]);
+        Assert.Equal(3 * N, xs[5], 1f);
+    }
+
+    /// <summary>
+    /// A password's paragraph has the layout's direction when it is shown too, whatever the field's options say.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A password field with the text "ABG" and the options' reading order Content, in a window of the locale "en".
+    ///
+    /// Steps:
+    /// - Read the reading order of the field's text.
+    ///
+    /// Expected:
+    /// - Layout.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Password_FollowsTheLayout()
+    {
+        await using HeadlessApp app = await Start("ABG", new TextFieldOptions { Password = true, ReadingOrder = TextReadingOrder.Content });
+        NodeHandle content = app.Tree.Nodes.GetRef(app.Tree.Focus.Focused).FirstChild;
+
+        Assert.Equal(TextReadingOrder.Layout, app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(content).FirstChild).Text!.ReadingOrder);
+    }
+
+    private static async Task<HeadlessApp> Start(string text, TextFieldOptions options)
+    {
+        Element field = default;
+        string written = text.Replace('A', '\u05D0').Replace('B', '\u05D1').Replace('G', '\u05D2');
+        HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Row(field = TextField(Signal.Create(written), options).Width(300)),
+            new HeadlessOptions
+            {
+                SupportedLocales = [CldrLocales.En],
+                Width = 400,
+                Height = 200,
+                CaretBlink = false,
+            }
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(field));
+        _ = app.PumpAndSettle();
+        return app;
+    }
+
+    private static void Press(HeadlessApp app, Key key, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        _ = app.Keyboard.Press(key, modifiers);
+        _ = app.PumpAndSettle();
+    }
+
+    private static void Click(HeadlessApp app, float x)
+    {
+        app.Pointer.Move((int)x, 8);
+        app.Pointer.Down();
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+    }
+
+    // The left edge of the caret the last frame drew.
+    private static float CaretX(HeadlessApp app)
+    {
+        float? x = null;
+        DisplayListReader reader = app.Frames.List.GetReader();
+        while (reader.TryNext(out CommandTag tag))
+        {
+            switch (tag)
+            {
+                case CommandTag.FillRect:
+                    FillRectCommand fill = reader.ReadFillRect();
+                    x = fill.Color == Red ? fill.X : x;
+                    break;
+                case CommandTag.GlyphRun:
+                    _ = reader.ReadGlyphRun();
+                    break;
+                case CommandTag.PushState:
+                    _ = reader.ReadState(out _);
+                    break;
+                case CommandTag.Pop:
+                    reader.ReadPop();
+                    break;
+                default:
+                    Assert.Fail($"The field draws a {tag}.");
+                    break;
+            }
+        }
+
+        return x ?? throw new InvalidOperationException("No caret is drawn.");
+    }
+}
