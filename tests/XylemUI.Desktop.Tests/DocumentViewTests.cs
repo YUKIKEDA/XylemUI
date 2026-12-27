@@ -568,10 +568,10 @@ public sealed class DocumentViewTests
     /// Preconditions:
     /// - A paragraph "aaaa bbbb cccc dddd eeee", whose runs "aaaa", "bbbb", "cccc", "dddd", and "eeee" link to
     ///   "https://example.com/a", "mailto:a@example.com", "file:///c:/a.txt", "#use", and "http://example.com/e", the last struck;
-    ///   its view 400 × 200 at the window's top left, in the tests' font of a fixed width.
+    ///   its view 400 × 200 at the window's top left.
     ///
     /// Steps:
-    /// - Click the middle of each linked word in turn; settle; read the launched addresses and the lines over each word.
+    /// - Click the middle of each link's Hyperlink box in turn; settle; read the launched addresses and the lines over each word.
     ///
     /// Expected:
     /// - "https://example.com/a", "mailto:a@example.com", and "http://example.com/e" are launched, in that order; each word is
@@ -612,7 +612,7 @@ public sealed class DocumentViewTests
     /// - The paragraph of the test above, none struck; its view 400 × 200 with a LinkClicked that keeps the addresses.
     ///
     /// Steps:
-    /// - Click the middle of each linked word in turn; settle; read the kept addresses and the launched ones.
+    /// - Click the middle of each link's Hyperlink box in turn; settle; read the kept addresses and the launched ones.
     ///
     /// Expected:
     /// - The 5 addresses in order; nothing launched.
@@ -646,21 +646,22 @@ public sealed class DocumentViewTests
             new InlineRun(20, 4, last, "http://example.com/e")
         );
 
-    // Clicks the middle of each word of LinkedWords on the first line, in the tests' font of a fixed width.
+    // Clicks the middle of each link of the first paragraph's text, in order, at the middle of its Hyperlink node's box.
     private static void ClickWords(HeadlessApp app)
     {
-        for (int word = 0; word < 5; word++)
+        NodeHandle leaf = FirstLeafNode(app, Assert.Single(app.FindByRole(SemanticsRole.Paragraph)).Node);
+        _ = app.AccessibilityTree();
+        Rect text = app.Tree.WindowBoxOf(leaf);
+        Rect[] links = [.. app.Tree.Accessibility.Find(leaf)!.Links.Select(link => link.Bounds)];
+        Assert.Equal(5, links.Length);
+        foreach (Rect link in links)
         {
-            int x = (int)MathF.Round(((word * 5) + 2) * CharWidth);
-            app.Pointer.Move(x, 8);
+            app.Pointer.Move((int)MathF.Round(text.X + link.X + (link.Width / 2)), (int)MathF.Round(text.Y + link.Y + (link.Height / 2)));
             app.Pointer.Down();
             app.Pointer.Up();
             _ = app.PumpAndSettle();
         }
     }
-
-    // The advance of a character in the tests' font at the default size of 14.
-    private const float CharWidth = 0.61f * 14;
 
     // The font of the layout run over a position of a text leaf, or null when no run sets one.
     private static FontRequest? FontAt(TextLeaf leaf, int position)
