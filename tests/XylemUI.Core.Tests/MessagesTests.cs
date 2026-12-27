@@ -223,6 +223,41 @@ public sealed class MessagesTests(UiThreadFixture ui)
     }
 
     /// <summary>
+    /// A value is put between U+2068 and U+2069 where its direction can move the text around it (design §4.2, "文言に差し込む名前や数"):
+    /// a string with a character written right to left in every locale, and each value in a locale written right to left.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The objects of the en and ar tables; ar has no file, and takes the template's texts with its own tables.
+    ///
+    /// Steps:
+    /// - Greet Ann, the Hebrew name שלום, and an empty name; write the guests of a host and 5, and the count 1234, in both forms.
+    ///
+    /// Expected:
+    /// - In en, the Hebrew name alone is between the two characters, and the number after it is not. In ar, each name and number is; an
+    ///   empty name writes nothing. Both forms write the same text.
+    /// </remarks>
+    [Fact]
+    public void Values_ThatCanMoveTheTextAroundThem_AreIsolated()
+    {
+        const string name = "\u05E9\u05DC\u05D5\u05DD";
+        TestStrings en = ObjectOf(CldrLocales.En);
+        TestStrings ar = ObjectOf(CldrLocales.Ar);
+
+        Assert.Equal("Hello, Ann!", Greeting(en, "Ann"));
+        Assert.Equal($"Hello, \u2068{name}\u2069!", Greeting(en, name));
+        Assert.Equal("Hello, !", Greeting(en, string.Empty));
+        Assert.Equal("Hello, \u2068Ann\u2069!", Greeting(ar, "Ann"));
+        Assert.Equal("Hello, !", Greeting(ar, string.Empty));
+        Assert.Equal($"\u2068{name}\u2069 and 4 others came", Guests(en));
+        string four = CldrLocales.Ar.DecimalFormat.Of(4).ToString()!;
+        Assert.Equal($"\u2068{name}\u2069 and \u2068{four}\u2069 others came", Guests(ar));
+
+        string Greeting(TestStrings strings, string who) => Both(strings, s => s.Greeting(who), (s, ref w) => s.Greeting(ref w, who));
+        string Guests(TestStrings strings) => Both(strings, s => s.Guests(name, 5), (s, ref w) => s.Guests(ref w, name, 5));
+    }
+
+    /// <summary>
     /// A plural and a selectordinal choose their message by the locale's rules, after an =N equal to the value before the offset
     /// (design §4.11, "=N", "offset:n", "#"); # writes the value less the offset, in the decimal format of the object's tables, and a
     /// decimal's category is that of the number the format writes. Both forms write the same text.
