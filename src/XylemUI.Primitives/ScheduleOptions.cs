@@ -164,8 +164,11 @@ public sealed record ScheduleOptions<TKey>
     /// <see cref="RecurrenceScope.All"/>, which leaves nothing to choose on the first occurrence.</exception>
     public IReadOnlyList<RecurrenceScope> Scopes
     {
-        // Made when read, which only a schedule with a series does: a list made here stays in every app that has a schedule.
-        get => field ?? [RecurrenceScope.This, RecurrenceScope.Following, RecurrenceScope.All];
+        get
+        {
+            // Made when read, which only a schedule with a series does: a list made before stays in every app that has a schedule.
+            return field ?? [RecurrenceScope.This, RecurrenceScope.Following, RecurrenceScope.All];
+        }
         init
         {
             ArgumentNullException.ThrowIfNull(value);
