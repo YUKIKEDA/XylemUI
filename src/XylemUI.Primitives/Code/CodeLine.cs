@@ -19,6 +19,9 @@ internal sealed class CodeLine
     private readonly List<(int At, int Width)> _tabs = [];
     private char[] _written = new char[64];
 
+    // Where each character starts in the text drawn, while those of a line with something right to left are placed.
+    private int[] _shownAt = [];
+
     // The characters of the text that are drawn.
     private int _drawn;
 
@@ -176,7 +179,17 @@ internal sealed class CodeLine
     /// <param name="widths">Where each character's width goes.</param>
     public void PlaceCharacters(ReadOnlySpan<int> offsets, int end, Span<float> positions, Span<float> widths)
     {
-        ReadOnlySpan<LaidGlyph> glyphs = TextCaret.CommittedLayout(Text.Leaf) is { } layout ? layout.Glyphs : default;
+        ReadOnlySpan<LaidGlyph> glyphs = default;
+        if (TextCaret.CommittedLayout(Text.Leaf) is { } layout)
+        {
+            glyphs = layout.Glyphs;
+            if (layout.Lines is [{ Span.Turned: true }, ..])
+            {
+                PlaceTurned(offsets, glyphs, positions, widths);
+                return;
+            }
+        }
+
         int glyph = 0;
         int tab = 0;
         int added = 0;
@@ -204,6 +217,44 @@ internal sealed class CodeLine
             {
                 positions[i] = x;
             }
+        }
+    }
+
+    // The places of the characters of a line that is not drawn in the text's order, in one walk of its glyphs from left to right.
+    private void PlaceTurned(ReadOnlySpan<int> offsets, ReadOnlySpan<LaidGlyph> glyphs, Span<float> positions, Span<float> widths)
+    {
+        if (_shownAt.Length < offsets.Length)
+        {
+            _shownAt = new int[Math.Max(offsets.Length, _shownAt.Length * 2)];
+        }
+
+        int tab = 0;
+        int added = 0;
+        for (int i = 0; i < offsets.Length; i++)
+        {
+            for (; tab < _tabs.Count && _tabs[tab].At < offsets[i]; tab++)
+            {
+                added += _tabs[tab].Width - 1;
+            }
+
+            _shownAt[i] = offsets[i] > _drawn ? Text.Leaf.Length : offsets[i] + added;
+        }
+
+        positions[..offsets.Length].Fill(float.NaN);
+        widths[..offsets.Length].Clear();
+        ReadOnlySpan<int> shown = _shownAt.AsSpan(0, offsets.Length);
+        float pen = 0;
+        foreach (LaidGlyph glyph in glyphs)
+        {
+            int at = shown.BinarySearch(glyph.Cluster);
+            at = at < 0 ? ~at - 1 : at;
+            if (at >= 0)
+            {
+                positions[at] = float.IsNaN(positions[at]) ? pen : positions[at];
+                widths[at] += glyph.Advance;
+            }
+
+            pen += glyph.Advance;
         }
     }
 

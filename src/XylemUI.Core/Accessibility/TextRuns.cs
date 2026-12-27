@@ -37,6 +37,10 @@ internal sealed class TextRuns
 
     // The places of the characters of the line being given places, from the line's start.
     private int[] _lineOffsets = [];
+
+    // The levels of a line given that has something right to left, and its text with the tabs as spaces; none until there is one.
+    private BidiParagraph? _bidi;
+    private char[] _spaced = [];
     private int _utf8Count;
     private int _characterCount;
     private int _wordCount;
@@ -280,7 +284,7 @@ internal sealed class TextRuns
         bool lastEmpty = lineStarts[^1] == text.Length;
         ReadOnlySpan<int> part = start == end ? default : lineStarts[firstLine..(lastEmpty && end == text.Length ? endLine - 1 : endLine)];
         _ = Open(start, replacedEnd);
-        AddLines(text, part, words: true, end, lastEmpty);
+        AddLines(text, part, words: true, end, lastEmpty, given: true);
         int rest = First + _replacedCount;
         Close(text.Length, rest < Count ? _runs[rest].Top : 0, 0);
 
@@ -354,12 +358,23 @@ internal sealed class TextRuns
 
         Span<float> positions = _positions.AsSpan(from, count);
         lines.PlaceCharacters(line, _lineOffsets.AsSpan(0, count), this[next - 1].End - lineStart, positions, _widths.AsSpan(from, count));
+        bool turned = false;
+        for (int i = index; i < next; i++)
+        {
+            turned |= _runs[i].RightToLeft;
+        }
+
         for (int i = index; i < next; i++)
         {
             ref Run run = ref _runs[i];
             float left = 0;
             float right = 0;
-            if (run.CharacterCount > 0)
+            if (turned)
+            {
+                (left, right) = Box(run);
+                PlaceFrom(run with { Bounds = new Rect(left, 0, right - left, 0) });
+            }
+            else if (run.CharacterCount > 0)
             {
                 int last = run.CharacterStart + run.CharacterCount - 1;
                 left = _positions[run.CharacterStart];
@@ -376,6 +391,39 @@ internal sealed class TextRuns
 
         Touched += next - index;
         return true;
+    }
+
+    // The left and the right of a run whose characters have their places from the line's left. A run with nothing drawn is at the left.
+    private (float Left, float Right) Box(in Run run)
+    {
+        float left = float.PositiveInfinity;
+        float right = float.NegativeInfinity;
+        for (int c = run.CharacterStart; c < run.CharacterStart + run.CharacterCount; c++)
+        {
+            if (!float.IsNaN(_positions[c]))
+            {
+                left = Math.Min(left, _positions[c]);
+                right = Math.Max(right, _positions[c] + _widths[c]);
+            }
+        }
+
+        return left <= right ? (left, right) : (0, 0);
+    }
+
+    // Makes the places of a run's characters from the line's left those from the side of its box where it starts. One with no glyph,
+    // NaN, is where the one before it is.
+    private void PlaceFrom(in Run run)
+    {
+        float last = 0;
+        for (int c = run.CharacterStart; c < run.CharacterStart + run.CharacterCount; c++)
+        {
+            float left = _positions[c] - run.Bounds.X;
+            last =
+                float.IsNaN(left) ? last
+                : run.RightToLeft ? run.Bounds.Width - left - _widths[c]
+                : left;
+            _positions[c] = last;
+        }
     }
 
     /// <summary>
@@ -728,16 +776,7 @@ internal sealed class TextRuns
                 run = run with { Bounds = new Rect(pen, 0, 0, 0) };
             }
 
-            float last = 0;
-            for (int c = run.CharacterStart; c < run.CharacterStart + run.CharacterCount; c++)
-            {
-                float left = _positions[c] - run.Bounds.X;
-                last =
-                    float.IsNaN(left) ? last
-                    : run.RightToLeft ? run.Bounds.Width - left - _widths[c]
-                    : left;
-                _positions[c] = last;
-            }
+            PlaceFrom(run);
         }
     }
 
@@ -766,8 +805,17 @@ internal sealed class TextRuns
     private static bool EndsEmpty(ReadOnlySpan<char> text) => !text.IsEmpty && ShapingResult.IsHardBreak(text[^1]);
 
     // Adds the runs of the lines of a part of the text, which starts at the first line start and ends at `end`, and of the empty line
-    // after the text's last line break. A leaf gives the levels of a text with something right to left.
-    private void AddLines(ReadOnlySpan<char> text, ReadOnlySpan<int> lineStarts, bool words, int end, bool lastEmpty, TextLeaf? leaf = null)
+    // after the text's last line break. A leaf gives the levels of a text with something right to left; those of lines given
+    // (ITextRunLines), most of which are laid out nowhere, are found from their text.
+    private void AddLines(
+        ReadOnlySpan<char> text,
+        ReadOnlySpan<int> lineStarts,
+        bool words,
+        int end,
+        bool lastEmpty,
+        TextLeaf? leaf = null,
+        bool given = false
+    )
     {
         if (text.IsEmpty)
         {
@@ -802,7 +850,7 @@ internal sealed class TextRuns
                 throw new ArgumentException("The line starts must rise and stay inside the text.", nameof(lineStarts));
             }
 
-            word = AddLine(text, start, lineEnd, _wordOffsets.AsSpan(0, offsets), word, LevelsOf(leaf, start));
+            word = AddLine(text, start, lineEnd, _wordOffsets.AsSpan(0, offsets), word, given ? LevelsOf(text, start, lineEnd) : LevelsOf(leaf, start));
         }
 
         // The caret after a last hard line break is on the empty line there, which only an empty run holds.
@@ -813,7 +861,7 @@ internal sealed class TextRuns
     }
 
     // The levels of the line at a place of a leaf that is not drawn in the text's order; none for another line.
-    private static LineLevels LevelsOf(TextLeaf? leaf, int start)
+    private static RunLevels LevelsOf(TextLeaf? leaf, int start)
     {
         if (leaf?.Shaped?.Result is not { IsBidi: true } result || TextCaret.CommittedLayout(leaf) is not { Lines.Length: > 0 } layout)
         {
@@ -821,10 +869,39 @@ internal sealed class TextRuns
         }
 
         LineSpan span = layout.Lines[LineOf(layout.Lines, start)].Span;
-        return span.Turned ? new LineLevels(result, TextCaret.CommittedTrim(leaf), span, span.RightToLeft ? (byte)1 : (byte)0) : default;
+        return span.Turned
+            ? new RunLevels(new LineLevels(result, TextCaret.CommittedTrim(leaf), span, span.RightToLeft ? (byte)1 : (byte)0))
+            : default;
     }
 
-    private int AddLine(ReadOnlySpan<char> text, int start, int end, ReadOnlySpan<int> wordStarts, int word, LineLevels levels)
+    // The levels of a line given, which runs left to right whatever it holds (design §4.2, "コードの行"); none for one in the text's
+    // order. A tab is drawn as spaces.
+    private RunLevels LevelsOf(ReadOnlySpan<char> text, int start, int end)
+    {
+        ReadOnlySpan<char> line = text[start..end];
+        if (!BidiParagraph.CanTurn(line))
+        {
+            return default;
+        }
+
+        if (_spaced.Length < line.Length)
+        {
+            _spaced = new char[Math.Max(line.Length, _spaced.Length * 2)];
+        }
+
+        line.Replace(_spaced, '\t', ' ');
+        _bidi ??= new BidiParagraph();
+        _bidi.Resolve(_spaced.AsSpan(0, line.Length), 0);
+        int spaces = line.Length;
+        while (spaces > 0 && BidiParagraph.HangsAtLineEnd(line[spaces - 1]))
+        {
+            spaces--;
+        }
+
+        return new RunLevels(_bidi.Levels, start, spaces);
+    }
+
+    private int AddLine(ReadOnlySpan<char> text, int start, int end, ReadOnlySpan<int> wordStarts, int word, RunLevels levels)
     {
         // A run is of one level, so that its characters are next to each other on the screen, in the direction it gives.
         int font = levels.IsEmpty ? 0 : levels.RunAt(start);
@@ -1037,5 +1114,33 @@ internal sealed class TextRuns
             var text = RecordText.Begin("Run");
             return RecordText.End(text, PrintMembers(text));
         }
+    }
+
+    // The levels of a line: those it is drawn with, or those found from the text of a line given.
+    private readonly ref struct RunLevels
+    {
+        private readonly LineLevels _drawn;
+        private readonly ReadOnlySpan<byte> _found;
+        private readonly int _start;
+        private readonly int _spaces;
+
+        public RunLevels(LineLevels drawn) => _drawn = drawn;
+
+        public RunLevels(ReadOnlySpan<byte> found, int start, int spaces)
+        {
+            _found = found;
+            _start = start;
+            _spaces = spaces;
+        }
+
+        public bool IsEmpty => _drawn.IsEmpty && _found.IsEmpty;
+
+        public int RunAt(int position) => _drawn.IsEmpty ? 0 : _drawn.RunAt(position);
+
+        // The spaces at the line's end are on the paragraph's level (rule L1), 0 for a line given.
+        public byte LevelAt(int position, ref int run) =>
+            _found.IsEmpty ? _drawn.LevelAt(position, ref run)
+            : position - _start >= _spaces ? (byte)0
+            : _found[position - _start];
     }
 }
