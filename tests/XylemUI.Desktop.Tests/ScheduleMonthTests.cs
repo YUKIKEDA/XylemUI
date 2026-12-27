@@ -844,7 +844,7 @@ public sealed class ScheduleMonthTests
         Assert.Equal((0, "h12", true), (first, selected, open));
         Assert.Equal((false, false), (afterPresses, IsOpen()));
         Assert.Equal("h11", options.Selected.Peek()?.Key);
-        Assert.Equal([data[3], data[2]], asked.Select(static request => request.Appointment));
+        Assert.Equal([data[3], data[2]], asked.Select(static request => request.Existing));
     }
 
     /// <summary>
