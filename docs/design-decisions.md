@@ -5543,6 +5543,48 @@ Rejected:
   - 部品が画像を自分で読む。文書を開いただけで外と通信する
   - `CodeEditor` と `MarkdownView` の名前。`CodeEditor` は、行 CE1 の本格的なコードエディタとぶつかる
 
+Decision（2026-12-26 にオーナーが決定、[Issue #2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092631445)と[次のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092722136)。設計書 §13.1「Markdown」）:
+  `MarkdownDocument` のコンストラクタは、10,000 文字までをその場で読み、長い文は背景で読む。「Markdown としてコピー」は文書の形から選んだ範囲だけを書き、切った記号は端で閉じる。段落の中の改行 1 つは空白で見せ、コンストラクタの引数 `softBreaksAsLineBreaks: true` で改行にする。`InlineImage` に省略できる `Width` と `Height` を足し、HTML の img から読む。
+
+Reason:
+  短い文は 1 フレーム目から中身が出てちらつかず、長い文でも画面が止まらない（1 万文字で約 0.65 ms、100 万文字で約 230 ms）。選んだ文字だけに記号が付くので、貼った先で崩れない。空白の既定は CommonMark の HTML の見え方と同じで、flutter_markdown 0.7.6 も同じ既定を持ち、設定で改行にできる。大きさを文書の形が持てば、HTML で書いた大きさが効く。
+
+Rejected:
+  - いつもその場で読む。100 万文字では約 230 ms 画面が止まる
+  - いつも背景で読む（前の設計）。短い文でも、表示した直後の 1 フレームは中身が空になる
+  - 元の Markdown をそのまま切り取る。「**とても大事**」の「大事」が「大事**」になり、貼った先で崩れる
+  - 選んだ範囲がかかるブロックの全体を写す。記号は割れないが、選んでいない文も入る
+  - 改行 1 つをいつも空白で見せる。チャットの UI で、打った改行が消える
+  - 改行 1 つをいつも改行で見せる。CommonMark の普通の見え方と違い、元の文の折り返しがそのまま出る
+  - 設定の名前 `softLineBreak`（flutter_markdown の名前）。true が何を意味するか名前で分からない
+  - 設定を列挙型 `SoftBreak` にする。2 つしか値の無い型が増える
+  - HTML の img の width と height を今は読まない。HTML で書いた大きさが効かない
+
+Decision（2026-12-26 にオーナーが決定、[Issue #2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8093900055)。設計書 §13.1「Markdown」）:
+  `LinkClicked` を渡さない時、「#見出し」のリンクはその見出しへ移り、見出しの名前と同じ名前の扱いは GitHub に合わせる。大きさの書いてある画像は読み終わる前から場所を空け、片方だけの大きさは縦横の比から決め、単位は HTML の width と同じにする。「Markdown としてコピー」は元の記号で書く。読み終わりを知らせる公開の口は足さない。
+
+Reason:
+  README の目次のリンクが、アプリのコードなしで動く。GitHub で書いた README のリンクが、そのまま合う。先に場所を空ければ、画像が読めた時に下の文がずれない。読み終わりは `Document.Version` で分かる。
+
+Rejected:
+  - 「#見出し」のリンクを、既定では何もしない。目次のリンクごとにアプリのコードが要る
+  - 見出しの名前を XylemUI の決まりで作る（たとえば記号を残す）。GitHub で書いた README の目次のリンクが合わなくなる
+  - 同じ名前の見出しを、文書の最初の 1 つにだけ結ぶ。2 つ目からの見出しへのリンクが作れない
+  - 画像が読めてから場所を取る。読めた時に、下の文がずれる
+  - 読み終わりを知らせる `Task` や signal を公開で足す。`Document.Version` と同じことを知らせる口が 2 つになる
+
+Decision（2026-12-26 にオーナーが決定、[Issue #2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8093985182)。設計書 §13.1「Markdown」）:
+  「#見出し」のリンクで移る時は、見出しの上の端を見えている範囲の上の端に、アニメーションなしで合わせる。フォーカスは見出しへ移し、見出しは Tab の順には入れない。
+
+Reason:
+  移った先の見出しが、いつも同じ所に出る。ブラウザーも、文書の中のリンクで読み始めの位置を移すので、スクリーンリーダーの利用者が移った先から読み続けられる。
+
+Rejected:
+  - 見出しを見えている範囲の真ん中に出す。見出しの前の文が見えるが、見出しの後の本文が半分しか見えない
+  - スクロールにアニメーションを付ける。長い文書では、移るまでに時間がかかる
+  - フォーカスを動かさない。スクリーンリーダーは、リンクの所から読み続け、移った先の見出しを読まない
+  - 見出しを Tab の順に入れる。Tab で、文書のすべての見出しを通ることになる
+
 ---
 
 ## 予定表の表示と操作（行 SC1、Issue #1915）
@@ -6005,6 +6047,8 @@ Rejected:
   - 同じパスから開き直す。更新されたファイルでは、`Font` が覚えている大きさの値と中身が合わず、字の位置がずれることがある
   - 上流の形（担当の調べ）: Skia、Flutter、DirectWrite は、参照の数でフォントを生かし、持つ間は古いフォントで描き続ける。XylemUI は、この形を行 T21 で退けている
 
+---
+
 ## チャットの見本の吹き出しと書いている間の線（行 CT1b、Issue #2189）
 
 Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2189#issuecomment-8114912300)。設計書 §13.1「チャットの見本と吹き出し」）:
@@ -6020,3 +6064,21 @@ Rejected:
   - brandFlair の色を `FluentColors` に足す。ライブラリの公開の値が増える。線を描くのは見本だけである
   - 下へ戻るボタンのための余白を一覧に足す。ボタンはいちばん下にいる時は出ないので、最後まで送れば最後の行が読める
   - 添付を吹き出しの外の上に出す（flutter/ai の形）
+
+---
+
+## クリップボードの履歴に残さない書き方（行 PL5、Issue #2202）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2202#issuecomment-8114480066)。設計書 §6.0「履歴に残さない書き方」）:
+  書くメソッドに、3 段の種類 `ClipboardPrivacy`（`Normal`・`Private`・`Secret`）を渡す。文字・HTML・画像のどれにも付けられる。Windows では、`Private` と `Secret` が 3 つの登録した形（`CanIncludeInClipboardHistory`・`CanUploadToCloudClipboard`・`ExcludeClipboardContentFromMonitorProcessing`）に 0 を置く。時間で消す機能は行 PL6 に分けた。名前は[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2202#issuecomment-8114553873)した。
+
+Reason:
+  アプリは、パスワードには `Secret`、プライベートな画面からのコピーには `Private` を選ぶだけで、OS ごとの印を知らなくてよい。Chromium も、パスワード用（`MarkAsConfidential`）とシークレット窓用（`MarkAsOffTheRecord`）の 2 つの印で同じ 2 つを分ける（`ui/base/clipboard/scoped_clipboard_writer.cc`）。種類を書く物によらず付けられるのは、Chromium の印と WinRT の `ClipboardContentOptions` も、書く物の種類を問わないためである。
+
+Rejected:
+  - 履歴、ほかの機器への同期、伏せることを別々に切り替える（WinRT の `IsAllowedInHistory` と `IsRoamable` の形）。どの組み合わせも作れるが、macOS には公開の「履歴に入れない」が無く、Linux の印は 1 つなので、OS によって効かない組み合わせが出る
+  - パスワードの文字だけを書く専用のメソッド（`SetSecretText`）。いちばん小さいが、画像や HTML と、シークレット窓のようなコピーを頼めない。後で足すと形が変わる
+  - 指定を文字だけに付ける。二段階認証の QR の画像などを、残さずに渡せない
+  - Windows で 2 つの形だけを書く（Chromium の形）。3 つ目の `ExcludeClipboardContentFromMonitorProcessing` は、Microsoft の文書で、それだけでも履歴と同期の両方から外れる。Firefox は 3 つを書く（`widget/windows/nsClipboard.cpp`）。ほかの会社の履歴ソフトが 3 つ目を読むかは、調べていない
+  - 時間で消す機能を、この行で一緒に作る。消す前に、まだ自分が書いた中身かを確かめる口と、後から利用者がコピーした中身を消さない決まりが要るので、行 PL6 で決める
+  - 名前の別案: `ClipboardSensitivity`、`Default`、`NoHistory`（Chromium の `MarkAsOffTheRecord`、nspasteboard.org の `TransientType` に当たる）、`Confidential`（Chromium の `MarkAsConfidential`）、`HeadlessClipboard.LastPrivacy`

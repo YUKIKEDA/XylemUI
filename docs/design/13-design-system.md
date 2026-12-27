@@ -6207,7 +6207,7 @@ public readonly record struct InlineRun(int Start, int Length, InlineMarks Marks
 // 印と見た目の口の字の上に重ね、コードの字にも勝つ。名前と、1 つの参照にまとめる形は決定（PR #2016 のコメント 8088126330）
 public sealed record InlineStyle(Color? Color = null, Color? Background = null, float? Size = null, string? FontFamily = null);
 [Flags] public enum InlineMarks : byte { None = 0, Strong = 1, Emphasis = 2, Strikethrough = 4, Code = 8, Underline = 16 }
-public sealed record InlineImage(string Source, string Alternative);   // 番地と代わりの文字（名前は決定（PR #2016 のコメント 8091004850））
+public sealed record InlineImage(string Source, string Alternative, float? Width = null, float? Height = null);   // 番地と代わりの文字（名前は決定（PR #2016 のコメント 8091004850））。省略できる大きさを持ち、HTML の img の width と height から読むことは決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092631445)）。単位は HTML の width と同じ論理ピクセルで、表示の拡大率が掛かる（決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8093900055)））
 
 public readonly record struct DocumentPosition(BlockId Block, int Offset);   // 文字を持つブロックか表のセルの中の UTF-16 の位置
 
@@ -6240,11 +6240,11 @@ public sealed record DocumentLook
 // XylemUI.Markdown（行 DV5）
 public sealed class MarkdownDocument
 {
-    public MarkdownDocument(string text = "");
+    public MarkdownDocument(string text = "", bool softBreaksAsLineBreaks = false);   // 段落の中の改行 1 つを改行で見せる。既定は空白（決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092722136)））
     public Document Document { get; }
     public string Text { get; set; }
     public void Append(ReadOnlySpan<char> text);                   // 流れて来る文字を足す
-    public string SourceOf(DocumentPosition start, DocumentPosition end);   // 「Markdown としてコピー」
+    public string SourceOf(DocumentPosition start, DocumentPosition end);   // 「Markdown としてコピー」。下の「Markdown としてコピー」の決まりで書く
 }
 ```
 
@@ -6352,6 +6352,7 @@ public sealed class MarkdownDocument
 - **コピーのボタン（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014300423)））:** コードブロックにポインターを乗せた時と、キーボードでボタンに移った時に、右上に出す。最後の入力がタッチの時は、いつも出す。zed の既定も、乗せた時だけである（`markdown/src/markdown.rs` 1758 行目）。押すとコードの全部を写し、2 秒間チェックの印にして「コピーしました」を読み上げる
 - **リンク:** 押すと `DocumentViewOptions.LinkClicked` を呼ぶ。null なら http・https・mailto だけを §6.0 の「URI を開く口」で開く。文書は外から来るので、ほかの種類は既定では開かない。この既定は決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018338478)）である
 - **画像:** アプリが `DocumentViewOptions.ImageFor`（番地から画像を返す関数）を渡す。部品はネットワークもファイルも読まない（§5.0.4 と同じ）。これは決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018358944)）である。null か、返らない時は、代わりの文字を出す
+  - `InlineImage` が省略できる `Width` と `Height` を持つことは決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092631445)）である。持つ時は、画像が読めるまでも、その大きさの場所を空けておく。片方だけの時は、もう片方を画像の縦横の比から決める（読めるまでは、代わりの文字の高さ）。この 2 つも決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8093900055)）である。描くのは行 DV4 の 2 つ目の PR（`ImageFor`）である
 - **a11y:** 全体は Document、見出しは Heading と `Level`、一覧は List と ListItem、コードは Code、表は Table・Row・Cell である。段落は Paragraph、区切りは Separator、表の 1 行目のセルは ColumnHeader、一覧の項目の四角は変えられない CheckBox で、点と番号の印は木に載せない。段落は、文字を子に持つ節である（Paragraph は中身から名前を取らないので、文字の葉を子の Text にする）。仮想化した並びの行は、既定では ListItem になるが、文書の表示の行は木に載せず、ブロックを Document の子にする。引用は Blockquote で、中のブロックを子に持つ（伝えることは決定（[PR #2016 のコメント 8090998505](https://github.com/YUKIKEDA/XylemUI/pull/2016#issuecomment-8090998505)）。役の名前は AccessKit の `Role::Blockquote` と HTML の `blockquote` に合わせた（導いた）。Windows では Group と aria の役 blockquote として出る（accesskit_windows 0.35.1 `adapters/windows/src/node.rs` 116・281 行目））。引用には、部品の文言で名前「引用」（英語は「Quote」）を付ける（オーナーが決定（[Issue #1999 のコメント 8112604693](https://github.com/YUKIKEDA/XylemUI/issues/1999#issuecomment-8112604693)））。NVDA は、UIA の要素の役を制御の種類だけから取り（Group はグループ。aria の役は見ない）、名前の無いグループを飾りの扱い（`presType_layout`）にする。既定の簡易レビューのオブジェクトナビゲーションは、その扱いの要素を通り越すので、名前の無い引用は読まれず、前の段落の次に中の文字が読まれる（NVDA のソースで確かめた。PR #2016 の CI、#2142 のジョブ 160934314448）。名前を付けると、NVDA は引用で止まり、「引用 グループ」（英語は「Quote grouping」）と 1 回読む（PR #2016 の NVDA のテスト）。段落には名前が無いので、文字だけが読まれる。仮想化した並びと同じく、木に載るのは作ったブロックだけなので、読み上げの「全文を読む」は、見えている所の少し先で止まる。§4.4.1「長い文章」が欄について決めた「全部の行の run を出す」とは違う。コードの欄も、10 万文字までは全部の行を、超えたら見える行とその前後の 1,000 行ずつを出す。この差を直す形は、行 DV4 で NVDA で確かめてから問う
 
 **Markdown:**
@@ -6366,11 +6367,27 @@ public sealed class MarkdownDocument
     | 100,000 | 18,447 | 6.3〜10.2 ms | 4.2 MB |
     | 1,000,000 | 181,413 | 217〜245 ms | 42 MB |
 
-  - 100,000 文字で 1 フレームの半分ほどを使うので、読み取りはいつも背景のスレッドで行う。読んでいる間に足された文字は、終わった後にまとめて 1 度で読む。UI スレッドは、いちばん外のブロックを前の結果と比べ、変わったブロックだけを差し替える。zed も同じく背景で全体を読み直し、間の追記をまとめる（`markdown/src/markdown.rs` 1221〜1230 行目）
+  - **どこで読むか（決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092631445)）。前の「いつも背景のスレッドで読む」を改めた）:** コンストラクタは、10,000 文字までの文をその場（呼んだスレッド）で読むので、1 フレーム目から中身が出る（上の表で 0.65 ms ほど）。それより長い文は背景のスレッドで読み、読み終わるまで文書は空である。`Text` の代入と `Append` は、いつも背景のスレッドで読み、終わるまで前の中身を出し続ける。100,000 文字で 1 フレームの半分ほどを使うためである。読んでいる間に足された文字は、終わった後にまとめて 1 度で読む。UI スレッドは、いちばん外のブロックを前の結果と比べ、変わったブロックだけを差し替える。zed も同じく背景で全体を読み直し、間の追記をまとめる（`markdown/src/markdown.rs` 1221〜1230 行目）
   - 最後のブロックだけを読み直せば 0.01 ms 以下だが、使わない。後から足されたリンクの定義（`[a]: …`）が、前のブロックの読み方を変えるためである
 - **HTML（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014299410)））:** よく使うタグだけを文書の形に写す。知らないタグは文字のまま出し、スクリプトは動かさない。写すのは、`b`・`strong`・`i`・`em`・`del`・`s`・`u`・`ins`・`code`・`br`・`hr`・`a`（`href`）・`img`（`src`・`alt`・`width`・`height`）・`h1`〜`h6`・`p`・`blockquote`・`ul`・`ol`・`li`・`pre`・`table` の組である。zed の表も近い（`markdown/src/html/html_parser.rs`）
   - 属性は上の括弧の中だけを読み、`style` と `class` は読まない。`<!-- -->` は出さない。`script` と `style` は、知らないタグと同じく文字のまま出す
   - 閉じていないタグは、そのブロックの終わりで閉じる
+- **段落の中の改行（決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092631445)、名前は[次のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092722136)））:** 改行 1 つ（ソフトな改行）は、既定で空白 1 つとして見せる（CommonMark の HTML をブラウザーが見せる形）。`softBreaksAsLineBreaks: true` で改行として見せる（チャットの UI 向け）。行末の空白 2 つと `\` は、どちらでも改行である（CommonMark の強い改行なので、導いた）。flutter_markdown 0.7.6 は bool の `softLineBreak`（既定は false で空白）、Markdig は拡張 `UseSoftlineBreakAsHardlineBreak` で同じことをする
+- **Markdown としてコピー（決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092631445)）。下の細かい決まりも決定（[次の答え](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8093900055)））:** `SourceOf` は、元の文字を切り取らず、文書の形から、選んだ範囲だけを Markdown に書く。範囲が切った記号は、範囲の端で閉じる。「**とても大事**」の「大事」だけなら「**大事**」で、記号が片方だけ入ることは無い
+  - 範囲にかかるブロックを順に書き、間は空の行 1 つにする。段落はその文字、見出しは「#」を段の数だけ前に付け、コードブロックはフェンス（中の最も長いバッククォートの並びより 1 つ長く、3 つ以上）と言語の名前で囲む。区切りは「---」である
+  - 引用は、中のブロックの各行の前に「> 」を付ける（空の行は「>」）。一覧は、範囲にかかる項目だけを、印（「- 」か、一覧の中の番号と「. 」）とチェックの四角（「[ ] 」「[x] 」）を付けて 1 行ずつ書き、項目の中のブロックは印の幅だけ下げる。項目の中の段落のすぐ後の一覧は、空の行を挟まない
+  - 表は、見出しの行、列の揃えの行（「---」「:-:」「--:」）、範囲にかかる行を書く。範囲の外のセルは空にする。範囲が見出しの行に届かない時も、Markdown の表に要るので、空のセルの見出しの行を書く。セルの中の改行は「<br>」、「|」は「\|」にする
+  - 範囲が切ったブロックは、範囲の中の部分だけを書く。書く部分が空のブロックは書かない
+  - 文字の中は、run ごとに、範囲の中の部分の前後で印を開いて閉じる。リンクは `[文字](番地)`、強調（Strong）は「**」、Emphasis は「*」、取り消し線は「~~」、下線は HTML の `<u>`、コードはバッククォート（中の最も長い並びより 1 つ長い）である。隣の run と同じ印は、閉じずに続ける。印の付いた部分の端の空白は印の外に出す（「** 大事**」は CommonMark では閉じないため）。画像は、その 1 文字が範囲の中にある時だけ `![代わりの文字](番地)` で書く
+  - 文字の中で Markdown が記号と読む文字（`\` `` ` `` `*` `_` `[` `]` `<` `>` `~` `|` `&`）は「\」で逃がし、行の頭の `#` `-` `+` `=` と「1.」の形も逃がす。強い改行は、行末の「\」で書く
+- **文書の中を指すリンク（決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8093900055)））:** `LinkClicked` を渡さない時、「[使い方](#使い方)」のように `#` で始まるリンクを押すと、その名前の見出しへ移る。見出しの名前の作り方と、同じ名前の見出しの扱いは GitHub に合わせる。`LinkClicked` を渡したアプリには「#使い方」をそのまま渡し、移るかどうかはアプリが決める
+  - **見出しの名前（GitHub の決まり）:** GitHub の文書（[Section links](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#section-links)）と、同じ名前を作る github-slugger 2.0.0（ISC、`index.js` と `script/generate-regex.js`）で読んだ。見出しの見えている文字（太字などの印は外し、コードの字は残し、画像は何も足さない）の前後の空白を除き、小文字にする。次に、数字の「その他」（No。上付きや分数）、括弧と引用符と「その他」の句読点（Ps・Pe・Pi・Pf・Po）、ハイフン以外のダッシュ（Pd）、すべての記号（Sm・Sc・Sk・So。絵文字を含む）、制御・書式・私用・未割り当て（Cc・Cf・Co・Cn）、空白 U+0020 以外の区切り（Z*）を消す。ただし Unicode の Alphabetic の字（丸で囲んだ英字など）は残す。最後に空白 U+0020 を 1 つずつ `-` にする。文字・結合文字・10 進の数字・`_`・`-` は残るので、「## 使い方 (Windows)」は「使い方-windows」、「## 2.1 設定」は「21-設定」、「## 🎉 Release」は「-release」になる
+  - **同じ名前:** 文書の順に、2 つ目に「-1」、3 つ目に「-2」を付ける。付けた名前が、もうある名前と同じ時は、空くまで数を進める（「a」「a」「a-1」は「a」「a-1」「a-1-1」）。引用や一覧の中の見出しも数える
+  - **リンクの名前:** `#` の後を、パーセントで符号化した所を UTF-8 として戻してから、見出しの名前と大文字と小文字を区別して比べる（「#%E4%BD%BF%E3%81%84%E6%96%B9」も「使い方」へ移る）。合う見出しが無い時は何も起きない（音も知らせも出さない）。ほかのファイルを指す「README.md#a」は、今までどおり `LinkClicked` の既定（http・https・mailto だけを開く）に従う
+  - **移り方（決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8093985182)））:** 見出しの上の端を、見えている範囲の上の端に合わせてスクロールする。文書の終わりに近くて合わせられない時は、いちばん下までスクロールする。アニメーションはしない
+  - **スクリーンリーダー（決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8093985182)））:** 見出しにフォーカスを移す（Tab の順には入れない。ブラウザーが文書の中のリンクで読み始めの位置を移すのと同じ働き）。NVDA は見出しを読み、続きをそこから読む
+  - **読んでいる途中:** 名前は、その時に見えている文書の見出しから作る。長い文を背景で読んでいる間に押したリンクは、見えている文書の中で探し、まだ無い見出しなら何も起きない
+- **読み終わりの知らせ（決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8093900055)））:** 公開の口は足さない。アプリは `Document.Version` で変わったことを知る
 - **流れて来る文字:** 閉じていない記号（「**太」）は、閉じるまで文字のまま出す（CommonMark の読み方のまま）。閉じていないコードブロックは、CommonMark の決まりで文書の終わりまでがコードになるので、そのまま出す
 
 **Fluent の見た目（`Fluent.CodeField`、`Fluent.DocumentView`）:** Fluent v9 にも WinUI にも、色分けのあるコードの部品は無い。v9 にあるのは、文字の部品の等幅の書体（`react-text` の `Text.types.ts` 33 行目の `monospace`）と、その書体の組 `fontFamilyMonospace`（Consolas、`tokens/src/global/fonts.ts` 41 行目）である。
@@ -7952,7 +7969,12 @@ WinUI 3 Gallery に相当するショーケースアプリ `samples/XylemUI.Gall
 **G1 の実装の Grill（Issue #1795）:** 上流は WinUI-Gallery `4b8855ba`（以下 WG）、Avalonia 12.2.2 の `samples/ControlCatalog`（以下 AC）、flutter/samples `6e54d900` の `material_3_demo`（以下 FM）、zed v1.25.3（以下 Z）を読んだ。「決定」はオーナーの答え、「提案（オーナーの確認待ち）」は担当の案である。
 
 - **画面の構成（決定（[提案 1](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8016692788)））:** 窓は、上にタイトルバー、左にナビゲーション（`Fluent.NavigationView`）、右にページの 3 つでできる。ナビゲーションの項目は、上から「ホーム」、§13.1 の 12 の組（行 B1〜B12）、「すべての部品」の順で、組を開くとその組の部品が並ぶ。設定は、ナビゲーションの下の設定の項目から開く。WG も、Home、組ごとに部品を並べた項目、「All」の順で（`MainWindow.xaml` 183〜327 行目、`MainWindow.xaml.cs` 256〜292 行目）、設定は NavigationView の設定の項目で開く（`MainWindow.xaml.cs` 354〜356 行目）。WG の Fundamentals・Design・Accessibility の項目（同 190〜318 行目）は XAML の書き方の説明なので持たない
+  - 決定（[PR #1921 のオーナーの答え](https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8114125483)）: 窓の最初の大きさは 1200×800 である
+  - 決定（[PR #1921 のオーナーの答え](https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8094029643)）: 設定のページには、テーマと言語の選択だけを置き、版の番号は出さない。向きの切り替え（下の「右から左」）は、それを作れるようになる行 P03b の後に足す（Issue #1795 の問い 10）
 - **部品のページ（決定（[提案 2](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8016728215)））:** ページの上に見出し（部品の名前と一行の説明、見本のテーマを替えるボタン、ソースの場所）を置き、その下に見本のカードを縦に並べる。カードは、見本の題、見本そのもの、右に見本の値を変える欄（無い見本もある）、下に畳んだ「ソースコード」の欄を持つ。WG の `ControlExample.xaml` も、見本（124〜170 行目）、値を変える欄（172〜185 行目）、畳んだ「Source code」（190〜268 行目）でできる。WG は XAML と C# の 2 つを選んで見せる（同 217〜257 行目）が、XylemUI は C# だけなので選ぶ欄を持たない
+  - 決定（[PR #1921 のオーナーの答え](https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8094029643)）: ソースの場所は、部品のコードと見本のページのコードへの 2 つのリンクを横に並べる。WG の「Source」のように 1 つのメニューにはまとめない
+  - 決定（[PR #1921 のオーナーの答え](https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8094029643)）: 見本、「ソースコード」の見出しの文字、コードの左の端を 1 本にそろえ、枠の内側から 16 にする
+  - 決定（[PR #1921 のオーナーの答え](https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8114125483)）: 見本の題は Body1Strong、枠の角は 8、枠の線は colorNeutralStroke2、コードの字は Consolas である。枠は見本とソースコードを囲む 1 つで、見本と「ソースコード」の間に線を 1 本引く（WG の `ControlExample.xaml` 142〜150 行目と 190〜196 行目も、見本の枠の下に Source code の欄をつなぐ）
 - **ソースコード（決定（[Issue #1795 のコメント 7999679373](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-7999679373)））:** カードに出すコードは、動いている見本のコードそのものを、ビルドの時に取り出して埋める。手で書き写した文字は持たない。WG は `Samples/**/*.txt` を出力に写す（`WinUIGallery.csproj` 114 行目）
 - **検索（決定（[Issue #1795 のコメント 8001030936](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8001030936)））:** 部品を探す欄を、タイトルバーの中央に置く。Ctrl+F で欄に入る。WG も、タイトルバーの中に AutoSuggestBox を置き（`MainWindow.xaml` 24〜62 行目。幅の上限 580、Ctrl+F）、AC は左の引き出しの下に置く（`MainView.xaml` 170〜182 行目。引き出しが開いている間だけ見える）。タイトルバーに置くと、ナビゲーションを畳んでも探せる
   - 決定（[提案 3](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8016728792)）: 欄は `Fluent.AutoComplete` で、部品の名前と見本の題を、打った文字を含む順に候補に出す。候補を選ぶとそのページへ移り、Enter で確定すると、合う部品を並べた結果のページを開く（WG の `SearchResultsPage.xaml` と同じ役）。そのために、欄は `SelectsFirst = false` と `OnSubmit` を使い（§13.1「先頭を選ばない AutoComplete と、打った文字の確定」、Issue #1975）、結果のページは、どの項目も選ばずに NavigationView の `NoSelectionContent` に出す（§13.1「何も選ばない時の中身」、Issue #1976）。名前は決定（PR #1977 の答え 4）である。合う物が無い時は、AutoComplete の「合う物が無い」の文字と読み上げに任せる
