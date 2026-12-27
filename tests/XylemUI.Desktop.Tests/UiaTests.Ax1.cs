@@ -365,7 +365,7 @@ public sealed unsafe partial class UiaTests
         });
 
     /// <summary>
-    /// UIA reads the control type of every role row AX1 adds, in one read of the tree.
+    /// UIA reads the control type of every role added after Separator (row AX1's, and row DV4's Blockquote), in one read of the tree.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -446,7 +446,7 @@ public sealed unsafe partial class UiaTests
                 return types;
             });
 
-            Assert.Equal(41, expected.Count);
+            Assert.Equal(42, expected.Count);
             foreach ((SemanticsRole role, ControlType type) in expected)
             {
                 Assert.Equal((role, type.ProgrammaticName), (role, read[role.ToString()].ProgrammaticName));
