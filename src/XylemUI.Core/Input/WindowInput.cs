@@ -125,6 +125,30 @@ internal sealed partial class WindowInput
     {
         Taker = taker;
         UpdateCursor();
+
+        // The app gets the pointers back where they are now: its hover stood still while they were taken.
+        Rehit();
+    }
+
+    // Where a pointer that is taken goes, for the app's hover after it.
+    private void NoteTaken(in PointerInput input)
+    {
+        if (input.PointerId >= _pointers.Length || !_pointers[input.PointerId].Live)
+        {
+            return;
+        }
+
+        PointerState pointer = _pointers[input.PointerId];
+        if (input.Kind is PointerInputKind.Move or PointerInputKind.Down)
+        {
+            pointer.Inside = true;
+            pointer.Last = input;
+        }
+        else if (input.Kind == PointerInputKind.Leave)
+        {
+            pointer.Inside = false;
+            pointer.Hit = default;
+        }
     }
 
     /// <summary>
@@ -133,6 +157,11 @@ internal sealed partial class WindowInput
     /// <param name="input">The input, in the window's physical pixels.</param>
     public void Handle(in PointerInput input)
     {
+        if (IsPicking && DevToolsSupport.IsSupported)
+        {
+            NoteTaken(input);
+        }
+
         if (Taker is not null && DevToolsSupport.IsSupported && Taker.Takes(input))
         {
             _altAlone &= input.Kind != PointerInputKind.Down;

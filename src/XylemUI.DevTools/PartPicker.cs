@@ -85,7 +85,9 @@ internal sealed class PartPicker(
         }
 
         _isPicking.Set(false);
-        foreach ((InspectedWindow window, OnWindow on) in _on)
+
+        // A copy: the app's handlers of the hover run here, and may open or close a window.
+        foreach ((InspectedWindow window, OnWindow on) in _on.ToArray())
         {
             on.At = null;
             on.TellTaker();
@@ -117,7 +119,7 @@ internal sealed class PartPicker(
         Stop();
         _closed = true;
         _selected = null;
-        foreach ((InspectedWindow window, OnWindow on) in _on)
+        foreach ((InspectedWindow window, OnWindow on) in _on.ToArray())
         {
             if (!window.Core.IsClosed)
             {
@@ -218,7 +220,13 @@ internal sealed class PartPicker(
             }
         }
 
-        public void TellTaker() => window.Core.Input.SetTaker(IsPicking || _held is not null ? this : null);
+        public void TellTaker()
+        {
+            if (!window.Core.IsClosed)
+            {
+                window.Core.Input.SetTaker(IsPicking || _held is not null ? this : null);
+            }
+        }
 
         public void Leave()
         {

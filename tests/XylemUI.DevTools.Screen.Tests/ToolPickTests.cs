@@ -601,13 +601,13 @@ public sealed class ToolPickTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Two boxes, one with the hand and one with the text cursor; the pointer over the first; the tools' window open.
+    /// - Two boxes, one with the hand and one with the I-beam; the pointer over the first; the tools' window open.
     ///
     /// Steps:
     /// - Start picking; move to the second box; press Esc.
     ///
     /// Expected:
-    /// - The hand; the arrow as soon as the picking starts, with no move, and over the second box; then the text cursor, with no move.
+    /// - The hand; the arrow as soon as the picking starts, with no move, and over the second box; then the I-beam, with no move.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -616,7 +616,7 @@ public sealed class ToolPickTests
         await using ScreenApp app = await ScreenApp.StartAsync(() =>
             Column(
                 Box().Width(50).Height(50).Cursor(CursorKind.Hand).TestId("hand"),
-                Box().Width(50).Height(50).Cursor(CursorKind.Text).TestId("text")
+                Box().Width(50).Height(50).Cursor(CursorKind.IBeam).TestId("text")
             )
         );
         app.Toggle();
@@ -630,7 +630,7 @@ public sealed class ToolPickTests
 
         Assert.True(app.App.Keyboard.Press(Key.Escape));
         _ = app.App.PumpAndSettle();
-        Assert.Equal(CursorKind.Text, app.App.Cursor);
+        Assert.Equal(CursorKind.IBeam, app.App.Cursor);
     }
 
     /// <summary>
@@ -697,9 +697,9 @@ public sealed class ToolPickTests
         await using ScreenApp app = await ScreenApp.StartAsync(
             () =>
             {
-                Element over = Box().Width(100).Height(100).Background(Color.FromRgb(0xFF0000)).Position(Position.Absolute).Left(0).Top(0);
+                Element over = Box().Width(100).Height(100).Background(Color.FromRgb(0xFF0000)).Absolute(0, 0);
                 over = how == "hidden" ? over.Visibility(Visibility.Hidden) : over.Opacity(0);
-                return Box(Box().Width(100).Height(100).Background(Color.FromRgb(0x336699)).TestId("seen"), over.TestId("unseen"));
+                return Column(Box().Width(100).Height(100).Background(Color.FromRgb(0x336699)).TestId("seen"), over.TestId("unseen"));
             },
             options: options
         );
