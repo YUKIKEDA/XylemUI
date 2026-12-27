@@ -15,7 +15,7 @@ Web の Radix UI / shadcn/ui と同じ考え方で、**振る舞いだけを持�
 
 | 組（行） | 部品（**太字**は実装済み） |
 | --- | --- |
-| ボタン（B1） | Button、ToggleButton、RepeatButton、SplitButton、ToggleSplitButton、DropDownButton、HyperlinkButton、まとめたトグル（SegmentedButton）、ボタンの束（ButtonGroup）、副題付きのボタン、長押しで働くボタン（HoldButton） |
+| ボタン（B1） | Button、ToggleButton、アイコンだけのトグル（ToggleIconButton、行 CT1b）、RepeatButton、SplitButton、ToggleSplitButton、DropDownButton、HyperlinkButton、まとめたトグル（SegmentedButton）、ボタンの束（ButtonGroup）、副題付きのボタン、長押しで働くボタン（HoldButton） |
 | 選ぶ（B2） | Checkbox、RadioGroup、Slider、範囲のスライダー、**Select**、Switch（Primitives の入口は行 B1 と B2a に共通の変更）、評価（RatingControl）、色の選択（ColorPicker）、見本から選ぶ（SwatchPicker）、つまみ（Dial）、ツリーから選ぶ Select、多段の Select（Cascader）、2 つの一覧の間で移す（Transfer）、フォントの選択 |
 | 入れ物（B3） | Tabs、Expander、Accordion（Expander の束）、SplitView と区切りのドラッグ、見出し付きの箱（GroupBox）、重ねて 1 つだけ見せる入れ物と切り替え（Stack と Switcher）、Stepper、Viewbox |
 | 一覧とデータ（B4） | ListBox（仮想化対応）、格子の一覧（GridView）、ツリー、表（列と見出し、読むだけ）、列のあるツリー、並べ替えのできる一覧、めくる一覧（FlipView）、チェックや切り替えの付いた行の一覧、列で階層を見せる一覧、プロパティの一覧（PropertyGrid）、設定の行 |
@@ -294,6 +294,7 @@ public sealed record SegmentedButtonOptions<T>
   - Primitives の部品は `Element content` だけを受ける（Radix の考え）。今の `Button(string, Action)` のような文字の多重定義は、ほかの部品にも同じく付ける
   - テーマは、Fluent v9 の `icon` と `iconPosition`（`Button.types.ts` 10〜13・50〜55 行目）に当たる引数 `IconGlyph? icon` と `IconPosition`（`Before`・`After`）を、`Fluent.Button` などに足す
   - アイコンだけのボタンは `Fluent.IconButton(IconGlyph icon, string label, Action onClick, ...)` にする。`label` は a11y の名前（`AccessibilityInfo.Name`）と Tooltip の両方になる。名前の無いアイコンだけのボタンを型で作れなくする。Flutter の `IconButton.tooltip` は名前にもなる（web で読んだ）。zed の `IconButton` は、名前の `aria_label` と `tooltip(...)` を別に持ち、`aria_label` の文書には、たいてい Tooltip の文と同じとある（zed v1.25.3 の `crates/ui/src/components/button/icon_button.rs` 58〜65 行目。Tooltip は同じファイルの 224 行目の `tooltip` で別に受ける）。XylemUI は 1 つの `label` を両方に使い、zed のように別の文を渡す口は持たない
+  - アイコンだけのトグルのボタンは `Fluent.ToggleIconButton(IconGlyph icon, string label, Signal<bool> isChecked, ..., IconGlyph? checkedIcon = null)` にする（決定（[Issue #2189 のコメント 8117371878](https://github.com/YUKIKEDA/XylemUI/issues/2189#issuecomment-8117371878)）。行 CT1b のチャットの見本の良し悪しのボタンで要った）。`label` は `IconButton` と同じく名前とツールチップの両方になり、必ず渡す。`checkedIcon` はオンの間だけ出すアイコンで、省くといつも `icon` を出す。そのほか（`onClick`、`appearance`、`style`、`size`、`shape`、オンの間の Checked の見た目）は `ToggleButton` と `IconButton` のとおりで、大きさは `IconButton` と同じ 24・32・40 の正方形である（導いた）。Fluent v9 の ToggleButton は `useButton_unstable` を使い（`useToggleButton.ts` 18〜21 行目）、中身が無くアイコンだけを渡すと、アイコンだけの形になる（`useButton.ts` 48 行目の `iconOnly`）。`ToggleButton` は中身を受ける形なので、小さい形でも幅 64 の最小が付き、アイコンだけを入れると 2 つの間が広く空く
   - アイコンの大きさと、アイコンと文字の間は、下の寸法の表のトークンで決める。右から左に書く向きでは、アイコンの前後を行 P03b で入れ替える
   - アイコンの大きさは表の値が勝つ（問い 29 で決定）。テーマは `Primitive.Icon(glyph, size: 表の値)` で描き、`IconGlyph.Size`（字形を描いた大きさ、`src/XylemUI.Primitives/Icon.cs` 14 行目）は使わない。Fluent のアイコンは大きさごとに別の字形を持つ（`FluentIcons` の `…20Regular` と `…24Regular`）ので、アプリは表の大きさの字形を渡す。ほかの大きさの字形を渡しても、表の大きさで描く
 
@@ -311,6 +312,9 @@ public static class Fluent
         IconGlyph? icon = null, IconPosition iconPosition = IconPosition.Before);
     public static Element IconButton(IconGlyph icon, string label, Action onClick, ButtonAppearance appearance = ButtonAppearance.Standard,
         ButtonStyle? style = null, ButtonSize size = ButtonSize.Medium, ButtonShape shape = ButtonShape.Rounded);
+    public static Element ToggleIconButton(IconGlyph icon, string label, Signal<bool> isChecked, Action? onClick = null,
+        ButtonAppearance appearance = ButtonAppearance.Standard, ButtonStyle? style = null, ButtonSize size = ButtonSize.Medium,
+        ButtonShape shape = ButtonShape.Rounded, IconGlyph? checkedIcon = null);   // Issue #2189 のコメント 8117371878 で決定
     public static Element CompoundButton(Element content, string secondary, Action onClick, ButtonAppearance appearance = ButtonAppearance.Standard,
         ButtonStyle? style = null, ButtonSize size = ButtonSize.Medium, IconGlyph? icon = null);
     public static Element ButtonGroup(params ReadOnlySpan<Element> buttons);   // 見た目だけ。隣り合う角丸と枠をつなぐ
@@ -1380,7 +1384,13 @@ Transfer の型・引数・選択肢の名前と形は、作り手の選択で�
   - ほかの時間（同じ 6 回）: 一覧を初めて開くフレームは 15.3〜54.7 ms、2 回目からの中央値は 0.5〜0.6 ms。全部のフォントが開いた後に 1 行ずつ戻るフレームの中央値は 0.06〜0.6 ms、最大は 0.1〜3.0 ms。
   - 測り方: 占有のゲートの中で、負荷が 25 % を下回るのを待って測った（読めた 4 回は 0〜15 %）。測っている間にほかの処理が使った CPU は、上位 5 つの合計で 0.2〜1.6 秒である。1 回目の測定（2026-12-23）は、ほかの処理が動いていて、1 行ずつの 4 フレームが 16.7 ms を超え、戻るフレームに 1 回だけ 395.3 ms が出た。2 回目には、どちらも出なかった。
   - 読み方: 1 行ずつ流す時は、すべてのフレームが 16.7 ms に収まる。1 ページずつ流す時は、13 フレームのうち 8〜9 フレームが超え、1 フレームに収まらない。
-  - 1 ページずつが超える理由（2026-12-24、ほかの処理が動いている中で、アプリと同じ形、つまり CPU を固定せず 4 本のスレッドで 5 回測った。新しいフォントを開く 13 フレームの合計の内訳）: DirectWrite がグリフの箱を測る段が 49〜52 %、DirectWrite がフォントを探して開く段が 41〜43 %、整形が 3〜5 %、グリフの描き込みが 1 % ほどである。箱を測る段は、CPU を 1 つに固定して 1 本で測った時と同じくらいの時間だった。負荷のある中の観察で、原因は調べていない。原因と、減らす形は行 T23 で扱う。
+  - 1 ページずつが超える理由（2026-12-24、ほかの処理が動いている中で、アプリと同じ形、つまり CPU を固定せず 4 本のスレッドで 5 回測った。新しいフォントを開く 13 フレームの合計の内訳）: DirectWrite がグリフの箱を測る段が 49〜52 %、DirectWrite がフォントを探して開く段が 41〜43 %、整形が 3〜5 %、グリフの描き込みが 1 % ほどである。箱を測る段は、CPU を 1 つに固定して 1 本で測った時と同じくらいの時間だった。負荷のある中の観察で、原因は調べていない。原因と、減らした形は行 T23（Issue #1967）で決めた。グリフは §5.0.3「グリフの分け方」のとおりフォントごとに 1 本のスレッドへ渡し、フォントのファイルは face を作らずに読む。前と後の数字は、その PR にある。
+- **初めて見せるフォントの順番（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1987#issuecomment-8111593342)、行 T23）:** `Fluent.FontPicker` は、その窓でまだ見せていないフォントを、1 フレームに 4 つまで開く。残りの名前は、画面のふつうのフォントで先に出し、順番が来たフレームで、上の「名前の描き方」に替える。順番は、行が作られた順である。
+  - 一度見せたフォントは、待たずに自分の描き方で出る。同じ窓のほかの選択の部品で見せた物も同じである。OS のフォントが変わった時は、見せたことを忘れる。
+  - 順番を待つ間に一覧から外れた行は、列から抜ける。続けて流しても、通り過ぎたフォントは開かない。
+  - 替わっても、行の高さと位置は変わらない（行の高さは、テーマの行送りで決まる）。支援技術に伝える行の名前も変わらないので、2 度は読まれない。
+  - 描き方をアプリが作る `Primitive.FontPicker` は、分けない。いつどのフォントを使うかは、アプリの `row` が決める。
+  - 分ける理由: 1 ページで約 14 のフォントを開く。グリフの分け方とフォントの探し方を直した後でも、直前に何が走ったかによって、1 フレーム（60 Hz で 16.7 ms）を超える回があった（最長 24.0 ms、ノート PC）。数字は PR #1987 にある。
 - **開いたままにするフォントの数の上限（決定）:** この部品には置かない。使っていないフォントを閉じる仕組みは、行 T20 で作る（[PR #1683 の記録](https://github.com/YUKIKEDA/XylemUI/pull/1683#issuecomment-7984049162)）。
   - 増え方: 開くのは、一覧で見えたファミリーのフォントだけである。190 のファミリーを最後まで流すと 181 のフォントが開き、private bytes は 21.6〜30.7 MB 増えた。1 つのフォントあたり 0.12〜0.17 MB である。
   - ファミリーがもっと多い機械: 上限が無いので、流した数に比例して増える。1,000 のファミリーを最後まで流すと、同じ割合なら 120〜170 MB になる（計算で、測っていない）。
@@ -2349,6 +2359,15 @@ public sealed record CheckRowOptions
     - 導いた（前の部品の名前の付け方から。PR #1937）: 動作は `datagrid::Edit`（F2）・`datagrid::CommitDown`（Enter）・`datagrid::CommitNext`（Tab）・`datagrid::CommitPrevious`（Shift+Tab）・`datagrid::Cancel`（Esc）で、編集の部品の中のキーの文脈は `DataGridEdit` である。取り消しの名前は、文字を直す部品の `editablelabel::Cancel`（`PartActions.cs` 1199 行目）と同じに `Cancel` とし、`CancelEdit` としない。文脈の名前は、`TextField` などと同じに部品の名前から作る。Fluent の拒まれた値の枠の色の名前は `TableLooks.Invalid` で、WCT の `InvalidBrush`（`DataGrid.xaml` 20・37・54 行目）から取った
   - **列の型ごとの既定の編集の部品（決定（[3 巡目の 4](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8014900478)））:** 文字は TextField、数は NumberBox、日付は DatePicker、真偽はチェックボックスである。アプリは列の定義で替えられる（Issue #931 の「編集の部品」）。WCT も、真偽の列のセルをチェックボックスとして読み上げに出す（`Automation/DataGridCellAutomationPeer.cs` 86 行目）
     - 決定（[7 巡目、提案 3](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8016569254)）: 真偽のチェックボックスは、1 回押すとすぐ値を切り替えて確定し、F2 は要らない
+    - 行 DG1a（Issue #1822 の型ごとの既定の PR）で決めたこと:
+      - 決定（[日付は文字の欄とカレンダー](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8087929688)）: `DateOnly` の列は `CalendarDatePicker` で直す。`DateTime` の列は `DateTimeField` で直す（導いた: 日付と時刻を 1 つの欄で打てる部品は、XylemUI ではこれだけである）。`int` と `double` の列は `NumberBox` で直す。`bool` の列は、セルにチェックボックスを出す（下の「チェックボックスの列」の項）
+      - 決定（[decimal のまま直せるようにする](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8087929977)）: `decimal` の列は、`decimal` の値を持つ NumberBox で直す（下の「NumberBox」の「decimal の値」）。桁を落とさない
+      - 決定（[セルは 3 桁まで、編集では全部](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8087930299)）: `double` と `decimal` のセルは、ロケールの桁区切りと、小数を 3 桁まで（末尾の 0 は書かない）で書く。`int` はロケールの桁区切りで書く。編集の欄は、丸めずにすべての桁を出し、打った文字も丸めずに読む。`DateOnly` のセルは `CalendarDatePicker` と同じ書式（`yMd` の骨格）、`DateTime` のセルは `DateTimeField` と同じ書式（`yMd` と `jm` の骨格、24 時間制は `Localization.Use24HourFormat`）で書く。WCT の表は、値をそのまま文字にする
+      - 決定（[用意する](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8087930676)）: 空にできる型（`int?`・`double?`・`decimal?`・`DateOnly?`・`DateTime?`・`bool?`）も、同じ部品で直す。空の文字は `null` として確定する。空にできない型では、空の文字を部品の「値が要る」の誤り（`Required`）にして、確定を拒む。`null` のセルは何も書かない
+      - チェックボックスの列（上の 7 巡目の決定の続き。導いた: WCT の `DataGridCheckBoxColumn.cs` 152〜197・316〜327 行目）: `Format` の無い `bool` と `bool?` の列のセルは、行の値を映すチェックボックスを出す。押下と Tab は受けず（押下は表が受ける）、支援技術はセルの中のチェックボックスの状態を読む。`Commit` のある列では、セルを 1 回押すと、今のセルでなくても値を切り替えて確定する。今のセルでの Space も同じで、行を選ぶ代わりに切り替える（Shift と Ctrl のある Space は、一覧と同じに選ぶ）。`bool?` は、オフ、オン、どちらでもない、オフの順に回る（WCT の 3 つの状態の CheckBox の順）。編集の部品は無く、F2 は何もしない。Tab で次の編集できるセルへ進む時は、チェックボックスのセルを飛ばす。列が値を拒んだ時は、セルはアプリの値のまま変わらない。支援技術の押下（Toggle や既定の動作）も、押下と同じに扱う。`Commit` のある列では切り替えて確定し、`Commit` の無い列では値も見せる状態も変えない（導いた: 上の押下の決まりから。PR #2224 のレビューの B1）。決定（[オーナーの答え](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8115301048)）: テーマがチェックボックスを作る所は `DataGridOptions.CheckCell`（`Func<Signal<bool?>, CheckboxOptions, Element>`）である。ほかの案は、テーマの側だけに持つ形
+      - 作り手の選択（確定の前に読む。利用者に見える違いは、打った文字が失われないことだけである）: 確定（Enter・Tab・ほかのセルの押下・フォーカスが表の外へ出た時）の前に、表は編集の部品の中のフォーカスのある所から、内部の命令（`EditorActions.ReadInput`）を送る。NumberBox・CalendarDatePicker・DateTimeField は、フォーカスが離れた時と同じに、まだ読んでいない文字を読み、誤りを `InputError` に書く。理由: アプリが `Editor` に置いた `Fluent.NumberBox` などが、Tab で打った文字を失わないため。WCT も、確定の時に編集の部品のすべての入力のバインディングを更新する（`DataGrid.cs` 5991〜6002 行目、`DataGridColumn.cs` 1213 行目の `GetInputBindings`）。読めない文字なら、部品の誤りの文が `InputError` に入り、編集のまま残る
+      - 導いた（PR の行 DG1a）: 既定の部品は Enter で読んでから確定し、下のセルへ動く（文字の欄の `OnSubmit` と同じ）。部品の読めない時の文（`NumberUnreadableError` など、訳のある文）を、読んだその場で `InputError` に書く。同じ命令の中で確定が続くので、効果（`Effect`）を待たない
+      - 決定（[オーナーの答え](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8115301048)）: テーマが既定の部品を差し替える所は、`DataGridOptions` の `NumberEditor`（`int` と `double`。`Func<Signal<double?>, NumberBoxOptions, Element>`）、`DecimalEditor`、`DateEditor`、`DateTimeEditor` である。`TextEditor` と同じ形で、部品の値と設定を受け取り、部品を返す。Fluent のテーマは、中の大きさの Fluent の部品を、文字の欄と同じ位置に置く。退けた案は `docs/design-decisions.md`「編集できる表（行 DG1）」にある
   - **絞り込みと並べ替えと編集（決定（[3 巡目の 2](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8014899543)））:** 編集で値が変わった行は、確定の後に、今の並べ替えと絞り込みで置き直す。絞り込みで見えなくなる行は、確定の時に消える。Avalonia の DataGrid も、確定の時に行を一度外して並び順の位置へ入れ直し、絞り込みに合わない行は入れ直さない（`Collections/DataGridCollectionView.cs` 1497〜1500・1535 行目）
     - 決定（[7 巡目、提案 4](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8016645501)）: 絞り込みで消えた行の今のセルは、次の行の同じ列へ動く。次の行が無ければ前の行へ動く
   - **編集の途中の行が見えなくなる時（決定（[6 巡目の 1](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8016203920)））:** 編集の途中に見出しで並べ替えるか、絞り込みを替えると、表は先に編集を確定してから並べ替えるか絞り込む。値が誤っていて確定できない時は、並べ替えも絞り込みもせず、値はそのセルに残る（1 巡目の 2 の決まりのとおり）。スクロールで行が見える所から出ても、編集の途中の行は作り続け、打った値を残す。横のスクロールで列が見える所から出ても、今のセル（編集の途中かどうかによらない）は作り続ける（行 V2D、[Issue #2021 のコメント 8087788586](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087788586)）。WCT は、編集の途中の行を使い回さず（`DataGridRows.cs` 447 行目の `IsRowRecyclable`）、見出しで並べ替える前に確定し、確定できなければ並べ替えない（`DataGridColumnHeader.cs` 315 行目）。Avalonia の DataGrid も同じである（`DataGridRows.cs` 326〜329 行目、`DataGridColumnHeader.cs` 231 行目）
@@ -2357,7 +2376,7 @@ public sealed record CheckRowOptions
   - **編集の公開の形（Issue #931 の 4 つの問いで決定、2026-12-25）:** 型の名前とメンバーの名前は提案（オーナーの確認待ち）で、形はオーナーの決定である
     - 決定（[値の型を持つ列を足す](https://github.com/YUKIKEDA/XylemUI/issues/931#issuecomment-8068583049)）: 編集できる列は、値の型を持つ列の型で書く。描くだけの列は、今の `TableColumn<T, TColumnKey>` のままである。WCT は列の種類ごとに型を分ける（`DataGridTextColumn` は `DataGridBoundColumn` を継ぐ、`DataGridTextColumn.cs` 23 行目）が、値は Binding で型を持たない
     - 決定（[Value・Format・Commit・Editor](https://github.com/YUKIKEDA/XylemUI/pull/1937#issuecomment-8087725270)）: 列は、値を取る関数 `Value`（`Func<T, TValue>`）、文字にする関数 `Format`、確定 `Commit`、編集の部品 `Editor` を持つ。WCT の近い名前は `Binding`（`DataGridBoundColumn.cs` 29 行目）と `CellEditingTemplate`（`DataGridTemplateColumn.cs` 29 行目）である。提案（オーナーの確認待ち）: 型は `DataGridColumn<T, TColumnKey, TValue>` で、`TableColumn` と同じキー・見出し・幅を持つ。`Format` は、`null` の時に型の既定（`string` はその文字、`int`・`double`・`decimal`・`DateOnly`・`DateTime`・`bool` は行 LC2 の書式）を使う。列は解析を持たない。文字から値を読むのは編集の部品の役である。提案（オーナーの確認待ち）: 部品は、入力を値にできない時（数の欄の「abc」など）、`DataGridEditorLook` の `InputError`（`Signal<string?>`）にその理由を書く。理由がある間、表は確定を拒んでその理由を誤りとして出し、列の確定の関数を呼ばない。セルは編集のまま値を残す（上の「誤った値」の決定のとおり）。既定の NumberBox と DatePicker は、自分の読めない時の文（NumberBox の `NumberUnreadableError` など、訳のある文）をここに書く。理由: 解析を列に戻すと、文字の欄にしか効かず、色や候補の一覧のような差し替えた部品の「読めない」を表へ伝えられない。部品が書く形なら、どの部品でも同じに伝えられる。WCT も、編集の部品のバインディングの変換の誤り（`BindingValidationError`）を集め、それがある間は確定しない（`DataGrid.cs` 5895〜5902・6015〜6019 行目）。XylemUI の NumberBox も、読めない文字を値に書かずに残し、誤りを内部の信号で外へ伝えている（`NumberBox.cs` 288〜292・458〜468 行目）。並べ替えの比べ方 `Comparer` は、並べ替えを入れる PR で足す。`Commit` が `null` の列は読むだけで、F2 も 2 度目の押下も編集を始めない
-    - 提案（オーナーの確認待ち）: `TableColumn` と `DataGridColumn` は、どちらも `IDataGridColumn<T, TColumnKey>` を持ち、`Primitive.DataGrid` は列をその一覧のシグナルで受ける。値の型の違う列を 1 つの一覧に並べ、値は列の中で型のまま持つので、box しない。`IDataGridColumn` の編集のメンバーは internal で、アプリは自分の列の型を作らない。共通の型があることは、「値の型を持つ列の型」と「描くだけの列は `TableColumn` のまま」の 2 つの決定から導いた。名前のほかの案は、抽象の基底の class `DataGridColumnBase` である（WCT の `DataGridColumn.cs` 27 行目は抽象の class）
+    - 決定（[PR #1937 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1937#issuecomment-8114361496)）: `TableColumn` と `DataGridColumn` は、どちらも `IDataGridColumn<T, TColumnKey>` を持ち、`Primitive.DataGrid` は列をその一覧のシグナルで受ける。値の型の違う列を 1 つの一覧に並べ、値は列の中で型のまま持つので、box しない。`IDataGridColumn` の編集のメンバーは internal で、アプリは自分の列の型を作らない。共通の型があることは、「値の型を持つ列の型」と「描くだけの列は `TableColumn` のまま」の 2 つの決定から導いた。抽象の基底の class `DataGridColumnBase`（WCT の `DataGridColumn.cs` 27 行目の形）は採らなかった。今の `TableColumn` の一覧が、そのまま渡せなくなるためである（`docs/design-decisions.md`「編集できる表（行 DG1）」）
     - 決定（[理由の文を返す](https://github.com/YUKIKEDA/XylemUI/issues/931#issuecomment-8068583458)）: 確定の関数は、受け付ける時に `null` を、拒む時に理由の文を返す。提案（オーナーの確認待ち）: 形は `Func<T, TValue, string?>` で、行の項目と新しい値を受ける。WCT は `INotifyDataErrorInfo` と `ValidationResult` の文で拒む（`DataGrid.cs` 37・156・181 行目）
     - 決定（[編集中のセルの近く](https://github.com/YUKIKEDA/XylemUI/issues/931#issuecomment-8068583876)）: 理由の文は、編集中のセルの近くにツールチップで出し、読み上げには編集の部品の説明（`DescribedBy`、§4.4）として読ませる（ツールチップは [Issue #1822 のコメント 8066284262](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8066284262) の答え「セルの赤い枠と、理由の文（ツールチップと読み上げ）」）。ツールチップはセルの赤い枠と一緒に出て、値を直して受け付けられるか Esc で消える。決定（[赤い枠（A）](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8082076484)、絵のツールチップと一緒に）: ツールチップの見た目は Fluent の Tooltip のままにする。WCT の既定のテンプレートは、まとめの欄（`ValidationSummary`）を注釈で外している（`DataGrid.xaml` 433 行目）
     - 決定（[自由に差し替えられる](https://github.com/YUKIKEDA/XylemUI/issues/931#issuecomment-8068584343)）: 列の編集の部品は、アプリが自由に差し替えられる。差し替えない列は、型ごとの既定の部品（上の「列の型ごとの既定の編集の部品」）を使う。WCT の `DataGridTemplateColumn` の `CellEditingTemplate` に当たる。導いた（この決定と、部品の見た目の record の名前 `DataGridCellLook`・`TableRowLook` の並びから。PR #1937）: `Editor` は `Func<DataGridEditorLook<TValue>, Element>` で、`DataGridEditorLook<TValue>` は編集中の値の `Signal<TValue>`、理由の文の `IReadOnlySignal<string?>`、部品が読めない入力の理由を書く `InputError`（上の提案）、F2 で始めたか（下の「始めた時の文字の位置」）、確定と取り消しの関数を持つ。部品が返した要素はセルの中身になり、表はその最初のフォーカスできる節にフォーカスを移す
@@ -5078,6 +5097,10 @@ public readonly record struct NumberBoxRange   // NaN の端と、Min が Max �
 - **範囲の外（問い 13 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** 打った値が範囲の外なら、丸めずに部品の誤りにして Invalid にする。矢印・PageUp・PageDown・ホイール・増減のボタンで動かす時は、範囲で止める（`Wrap` の時は下の「端で回る」）。Avalonia は既定で丸めず、範囲の外を誤りにする（`NumericUpDown.cs` 47・724〜729・1211〜1223 行目）。APG は範囲の外で aria-invalid にすると書く。Fluent v9 は動かす時に範囲で止める（`react-spinbutton/library/src/components/SpinButton/useSpinButton.tsx` 128・135 行目）。WinUI の既定（`InvalidInputOverwritten`、`NumberBox.cpp` 459〜475 行目）と zed v1.25.3（`crates/settings_ui/src/components/number_field.rs` 502・730 行目）は範囲に丸めるが、12 巡目の「解けない文字は Invalid」と行 B12 の「範囲の外の日は Invalid」に揃える
 - **解析と書式（問い 15・16 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)、[1 巡目の残り](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476450391)）:** 行 LC2 の `NumberFormatter`（Decimal・Percent・Currency）を `Formatter` で受ける。既定は窓のロケールの Decimal で、小数の桁は `Step` から決める（Fluent v9 も `step` から決める、`react-spinbutton/library/src/components/SpinButton/SpinButton.types.ts` 89〜92 行目）。`Parse` と `Format` の関数を渡すと、`Formatter` の代わりにそれを使う（単位付きの「12 px」や 16 進の欄）。WinUI は `INumberFormatter2`・`INumberParser` を差し替えられ（`NumberBox.cpp` 494〜497 行目）、Avalonia は `TextConverter` などを持つ（`NumericUpDown.cs` 53・59・89・102 行目）
   - 通貨（問い 16）: `NumberFormatter` に、通貨の書式の `TryParse` を足した（NumberBox の PR、§4.11「解析」）。前は `InvalidOperationException` を投げていた。Avalonia の `NumericUpDown` は、既定で `NumberStyles.Any`（`AllowCurrencySymbol` を含む）と今のカルチャの `NumberFormatInfo` で解析する（`NumericUpDown.cs` 53〜54・89〜90・1176 行目）。WinUI の `CurrencyFormatter` は `INumberParser` を実装し、NumberBox は formatter を parser として呼ぶ（`NumberBox.cpp` 494〜497 行目）。受ける記号は、ロケールの標準の記号・narrow の記号・ISO 4217 のコードで、記号は無くてもよく、位置はロケールのパターンの前か後ろである（決定（[PR #1212 の問い 10](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））
+- **decimal の値（[オーナーの答え](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8087929977)、行 DG1a）:** 数の欄は、`double?` のほかに `decimal?` の値も持てる。読み、書き、丸め、増減を `decimal` で行い、`decimal` の持つ桁を落とさない。上下のボタンと矢印キーも効き、変えずに確定した値は変わらない。`decimal` の端（`decimal.MaxValue` と `decimal.MinValue`）を越える増減は、範囲の端と同じに、その端で止まる（導いた: 範囲の決まりから。PR #2224 のレビューの B2）。Avalonia の `NumericUpDown` は値を `decimal` で持ち、WinUI の NumberBox は `double` だけである
+  - 導いた（同じ答えの「NumberBox の処理を二重に持たない形」）: 欄の中身は、数の型と、その計算の型（`DoubleNumber` と `DecimalNumber`。静的な抽象のメンバーを持つ構造体）を型引数に取る 1 つのクラスにする。型ごとに別の具体化になり、インターフェースを通した呼び出しは無い。範囲と刻み（`Min`・`Max`・`Step`・`LargeStep`）は `double` の設定のまま受け、`decimal` の範囲の外は端の値にする。`double` の刻みは、最短の文字の `decimal` にする（0.1 は 0.1）。式（`AcceptsExpression`）は `double` で計算する。支援技術に渡す範囲（RangeValue）は `double` である
+  - 決定（[オーナーの答え](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8115301048)）: 公開の形は `Primitive.NumberBox(Signal<decimal?>, NumberBoxOptions?)` と `Fluent.NumberBox(Signal<decimal?>, ...)` の重ね（オーバーロード）で、設定は同じ `NumberBoxOptions` である。`double` で読み書きする `Parse` と `Format` は、`decimal` の欄では `ArgumentException` にし、`Formatter` で読み書きする。退けた案は `docs/design-decisions.md`「編集できる表（行 DG1）」にある
+  - 測る（行 DG1a の PR）: `double` の欄が遅くならず、割り当てが増えないこと。NativeAOT の地図のファイルで、増えた大きさを書く
 - **式（問い 17 で決定、[1 巡目の残り](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476450391)）:** `AcceptsExpression`（既定はオフ）を持つ。オンの時は、確定の時に四則と累乗と括弧の式を計算する。WinUI だけが持ち、既定は false である（`NumberBox.idl` 91〜92 行目）。Flutter 3.47.8 には数値の欄の部品そのものが無く、zed（`number_field.rs` は `parse::<T>()`）、Avalonia、Fluent v9 は持たない。文法は WinUI の `NumberBoxParser.cpp` のもの（12〜73 行目の字句、95〜107 行目の優先順位、182〜253 行目の計算）を写し、数は欄の解析（`Formatter` か `Parse`）で読む。0 で割った時と、計算できない式は、部品の誤り「読めない」にする（決定（[PR #1212 の問い 11](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））。式の解析の NativeAOT の大きさを下の「測ること」の 3 で測り、重すぎたら問い直す
 - **キー（12 巡目と問い 14・35 で決定。修飾キーは [PR #1212 の問い 12](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046) で決定）:** WAI-ARIA APG の「Spinbutton Pattern」の Keyboard Interaction を元にする。部品の文脈は `NumberBox`（欄の `TextField` に足す）である
 
@@ -6218,7 +6241,7 @@ public sealed record InlineStyle(Color? Color = null, Color? Background = null, 
 [Flags] public enum InlineMarks : byte { None = 0, Strong = 1, Emphasis = 2, Strikethrough = 4, Code = 8, Underline = 16 }
 public sealed record InlineImage(string Source, string Alternative, float? Width = null, float? Height = null);   // 番地と代わりの文字（名前は決定（PR #2016 のコメント 8091004850））。省略できる大きさを持ち、HTML の img の width と height から読むことは決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092631445)）。単位は HTML の width と同じ論理ピクセルで、表示の拡大率が掛かる（決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8093900055)））
 
-public readonly record struct DocumentPosition(BlockId Block, int Offset);   // 文字を持つブロックか表のセルの中の UTF-16 の位置
+public readonly record struct DocumentPosition(BlockId Block, int Offset);   // 文字を持つブロックか表のセルの中の UTF-16 の位置。区切りの線では 0（前）と 1（後）（行 RT1）
 
 public static Element DocumentView(Document document, DocumentViewOptions? options = null);
 
@@ -6350,7 +6373,7 @@ public sealed class MarkdownDocument
 
 - 文字は、ブロックごとに 1 つの `string` と、平らで重ならない印の並びで持つ。§4.8 の描画の範囲にそのまま写せる。画像は 1 文字の空き（U+FFFC）で、§4.8 のインラインオブジェクトになる
 - **位置:** `DocumentPosition` は、ブロックの番号とその中の UTF-16 の位置である。作り手が読み直しても、中身の変わらないブロックは同じ `Id` を保つので、選択と検索の今の所が残る
-- **編集の余地（Issue #931 の決定）:** 型を読み取り専用と名乗らせない。変える口は、行 DV4 では作り手のための `internal` にし、行 RT1 が編集の口として公開する
+- **編集の余地（Issue #931 の決定）:** 型を読み取り専用と名乗らせない。変える口は、行 DV4 では作り手のための `internal` にし、行 RT1 が編集の口として公開する（`Document.Replace` と `Changed`。下の「書式のある文字を編集する欄」の「文書を変える口」）
 - **作り方（行 DV4 の 1 つ目の PR。公開のコンストラクタは決定（[PR #2016 のコメント 8090998505](https://github.com/YUKIKEDA/XylemUI/pull/2016#issuecomment-8090998505)））:** `Document` とブロックと `InlineText` は、公開のコンストラクタで作れる。アプリが、作り手を使わずに文書を見せられるようにするためである。ブロックの `Id` は、作った時に、プロセスの中で 1 つの番号を受ける（番号の中身は作り手の選択で、アプリからは見えない。プロセスに 1 つの数を `Interlocked.Increment` で進めるので、どのスレッドのどの文書で作ったブロックも同じ番号を持たない）。`Document` の中で変える口（`internal`）は、前に足す・抜く・置き換えるの 3 つで、置き換えは前のブロックの `Id` を受け継ぐ
 
 **文書の表示:**
@@ -6520,7 +6543,18 @@ public enum RichTextBlockKind                                        // メン�
 }
 
 public sealed record InlineMention(string Id);                       // InlineRun が持つ。宛先の札
-public readonly record struct DocumentSelection(DocumentPosition Anchor, DocumentPosition Focus);
+public readonly record struct DocumentSelection(DocumentPosition Anchor, DocumentPosition Focus);   // Anchor は動かない端、Focus は動く端。等しければキャレット。名前と形は決定（https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118632940）
+
+// Document（行 DV4）に足す。形は決定（下の「文書を変える口」）
+public sealed partial class Document
+{
+    [UiThreadOnly] public void Replace(int index, int count, ReadOnlySpan<Block> blocks);   // いちばん外のブロックの index から count 個を blocks に替える
+    [UiThreadOnly] public void Replace(BlockId id, Block block);   // どの深さでも、id のブロックを block に替える。block が id を受け継ぐ
+    public event Action<DocumentChange>? Changed;                  // 変えた後に呼ぶ。受け手の中では Replace できない
+}
+
+// メンバーの名前は決定（https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118464418）。TextBufferChange（行 DV3）にそろえ、ブロックの数なので Length を Count にした
+public readonly record struct DocumentChange(int Index, int OldCount, int NewCount) { public int OldEnd { get; } public int NewEnd { get; } }
 
 // XylemUI.Core の IClipboard（§6.0。行 PL4 の前の名前は IClipboardBackend）に足す
 string? GetHtml();                                                   // 無ければ null
@@ -6620,18 +6654,41 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 - macOS で書式を消すキーは `cmd-\` だけにする。`cmd-space` は OS の検索が使う
 - 欧州の配列では Ctrl+Alt が AltGr と同じである。AltGr で文字を打つ配列では、文字を打つ方を優先する（§7 の `PrefersCharacter`）
 
+**文書を変える口（決定（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133)））:** アプリは `Document.Replace` で、いちばん外のブロックの範囲を置き換える。行 DV3 の `TextBuffer.Replace` と `Changed` と同じ形である。これまでは作り手だけが変えられたので、チャットのアプリは、送った後に欄を空にすることもできなかった。
+
+- **知らせ:** 1 回の `Replace` は、`Version` を 1 回進め、その後に `Changed` を 1 回呼ぶ。`Blocks` は、呼ぶ前に新しい並びになっている。`Changed` の受け手の中で `Replace` を呼ぶと、`InvalidOperationException` を投げる（`TextBuffer` と同じ）
+- **欄の編集も同じ道を通る（導いた）:** 欄の打ち込み、元に戻す、やり直す、作り手の読み直しも、1 回の編集ごとに 1 回の置き換えとして `Changed` を呼ぶ。下の「変更の単位」が置き換えの範囲である。アプリは、変わった所を 1 つの道で知る
+- **引数の誤り（導いた）:** `index` と `count` が並びの外を指す時は `ArgumentOutOfRangeException`、置き換えた後の文書の中で同じ `Id` のブロックが 2 つになる時は `ArgumentException` を投げる。`Id` は `VirtualFor` の鍵と位置の名指しに使うので、重ねられない
+- **`Id`（決定（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118464418)））:** 置き換えたブロックは、渡したブロックが作られた時の `Id` を持ち、前のブロックの `Id` を受け継がない。今のブロックをそのまま渡せば、その `Id` が残る。作り手の `internal` の置き換え（前の `Id` を受け継ぐ）とは別である
+  - 気がかり: アプリは `Id` を指定してブロックを作れない。そのため、アプリが打っている段落の文字だけを直すと `Id` が変わり、キャレットは「文書を渡す形」の決まりで、すぐ前のブロックの終わりへ移る。この答えを伺った問いの文には、この不便を書いていなかった
+  - **`Id` を保って中身を替える口（決定（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118632940)））:** `Document.Replace(BlockId id, Block block)` は、文書の中のどの深さのブロックでも、`id` のブロックを `block` に替え、`block` が `id` を受け継ぐ。作り手の `internal` の置き換えと同じ規則である。上の気がかりは、アプリがこの口で打っている段落を替えれば起きない。キャレットは同じ `Id` のブロックの、文字の数に収まる位置に残る
+    - `Changed` は、そのブロックを含む、いちばん外のブロック 1 つの置き換え（`OldCount` と `NewCount` が 1）として 1 回呼ぶ。外側のブロックは作り直すが、`Id` はそのまま写す（下の「ブロックの `Id`」と同じ）
+    - 渡せるのは、どの文書にも入っていないブロックだけである。入っていれば `ArgumentException` を投げる。受け継いだ後に、別の文書の中のブロックの `Id` が変わらないようにするためである
+    - `id` のブロックが文書に無い時も、`ArgumentException` を投げる（導いた）。名指した物が無い時に投げる口の先例（ドッキングの `DockLayout` の、パネルの `id` を受ける口）と同じである。`Document` の中で `BlockId` から引く公開の口は、これまで無かった
+    - 中のブロックの種類は、替える前と同じ居場所に入る物に限る。表のセルはセル（`TableCellBlock`）に、一覧の項目は項目（`ListItemBlock`）にしか替えられず、ほかは `ArgumentException` を投げる（導いた）。段落を見出しに替えるような、同じ居場所に入る種類の違いは受ける
+    - この口でも、アプリが文書を変えたので、欄の元に戻す履歴を捨てる（下の「文書を渡す形」）
+- **ほかの型との関係:** `Blocks` と `Version` は行 DV4 のままである。`DocumentPosition` は値で、置き換えに付いて動かない。欄は、下の「文書を渡す形」のとおり、自分の選択を置き直す。区切りの線（`RuleBlock`）の位置は、下の「区切りの線の位置」のとおりである
+- 上流: super_editor は、編集の命令の列を受ける `Editor.execute(List<EditRequest>)`（`core/editor.dart` 253 行目）と、変わった物の列を渡す `EditListener.onEdit`（1032〜1033 行目）を公開する。Lexical は `editor.update`（`packages/lexical/src/LexicalEditor.ts` 2079 行目）と `registerUpdateListener`（1428 行目）を公開する。WinUI の RichEditBox は、`ITextDocument` の `GetRange` と `SetText` で書き換えさせる（Microsoft Learn の ITextDocument の頁）
+
+**区切りの線の位置（決定（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133)））:** `RuleBlock` の位置は、`Offset` が 0（線の前）と 1（線の後）の 2 つである。0 から 1 までの選択が、線の全体を選ぶ。選択の型は `DocumentSelection` の 1 つのままで、9 巡目の「区切りの線は、選んで消せる」をこの形で行う。super_editor も、線や画像のような箱を upstream と downstream の 2 つの位置で持つ（`default_editor/box_component.dart` 17・25・28 行目）
+
 **編集の仕組み:**
 
 - **変更の単位:** 1 回の編集は、「いちばん外のブロックの、どこからいくつを、どの並びに替えたか」と、前と後の選択で表す。ブロックは変わらない値なので、触っていないブロックは参照を使い回す。元に戻す時は、前のブロックの参照を戻すだけで、文書の写しは作らない
 - **元に戻す:** 打った文字のまとめ方は §4.9 と同じである。書式を付けた操作、変換、貼り付け、行の追加は、それぞれ 1 回分にする
-- **描き直し:** 1 打で描き直すのは、変わったブロックの行だけである。ブロックの種類と形が同じなら、行の要素を作り直さず、文字の葉の文字と範囲だけを差し替える。変換中の文字も、葉の範囲を差し替えて見せる
+- **描き直し:** 1 打で描き直すのは、変わったブロックの行だけである。ブロックの種類と形が同じなら、行の要素を作り直さず、文字の葉の文字と範囲だけを差し替える。変換中の文字も、葉の範囲を差し替えて見せる。変換中の文字は `Document` に書かない（下の「IME」）
 - **文書を渡す形（決定（[6 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8092999363)））:** `CodeField` と `TextBuffer` の関係と同じく、欄は渡された `Document` を直に書き換える。変わったことは `Document.Version` で分かる。欄が開いている間にアプリや作り手がブロックを替えたら、選択は同じ `Id` のブロックの、文字の数に収まる位置に置く。そのブロックが無ければ、すぐ前のブロックの終わりに置く
+  - 元に戻す履歴（決定（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133)））: アプリや作り手が替えたら、欄の元に戻すとやり直すの記録を捨てる。§4.9 の `TextField` と、行 DV3 の `CodeField` と同じである。元に戻すは前のブロックの参照を戻す形なので、記録を残すと、アプリが替えたブロックを古い参照で上書きする
 
 **IME:**
 
 - **見せる範囲:** キャレットのあるブロックの文字だけを、1 つの相手（`ITextInputClient`）として見せる。ブロックを移る時は、§4.7 の「ある欄から別の欄へ移るとき」と同じ 1 回の `Attach` で相手を替える。再変換と周辺の文字は、ブロックの中で効く。`ITextInputClient` は 1 本の文字の並びの位置で答えるので、文書の全体を見せると、ブロックの境に、消せない見えない文字が要る
 - **またぐ選択の上での変換:** 選択がブロックをまたぐ時は、変換が始まる時に選択を消してつなぎ、その位置から変換する。元に戻す時は、消した分と変換が 1 回分になる
 - **宛先の札:** U+FFFC の 1 文字として見せる
+- **変換中にアプリが文書を変えた時（導いた）:** §4.7 の「変換中にアプリが文字のシグナルに書いたら、先に変換を確定してから、アプリの値を置く」と同じにする。`Document` は、2 つの `Replace` のどちらでも、変える前に、つながっている欄を `internal` の口で呼ぶ。欄は `ITextInputPlatform.CommitComposition` で IME に確定させ、確定した文字を 1 回の編集として書く（`Changed` が 1 回呼ばれる）。その後で、アプリの置き換えを行う。`Changed` で知るのでは、アプリの値が入った後なので遅い
+  - 確定は、アプリが渡した `index` を古くしない。確定が変えるのは、変換中のブロックを含むいちばん外のブロック 1 つの中身で、ブロックの数は変わらないためである。そのため、この確定では「# 」と番地の変換を起こさず、確定した文字に改行があっても、ブロックを分けずに改行の文字として入れる。打ち込みで確定した時の変換は、今までどおりである
+  - アプリの置き換えが変換中のブロック（かその外側）に当たる時は、アプリの変更が勝つ。確定した文字は、置き換えで消える
+- **変換中の文字（決定（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133)））:** まだ決めていない文字は、欄の文字の葉にだけ見せ、`Document` には書かない。確定した時に、1 回の編集として書く。変換の間は `Blocks` も `Version` も変わらず、`Changed` も呼ばない。§4.9 の `TextField` も、変換中の文字を Signal に出さない。同じ文書を見るほかの `DocumentView`、`Changed` を聞く自動保存、`SourceOf` に、決めていない文字が出ない。またぐ選択を消す編集（上）は、変換の始まりに書く
 
 **a11y:**
 
@@ -6641,18 +6698,19 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
   - 文字を選んでキーで変えた時も、同じ文を読ませる（決定（[10 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093930675)））。理由は上と同じで、キーだけで使う人に結果を伝えるためである
   - 見出し・一覧・引用・コードブロックのキーと、文字の大きさのキーでは、新しい種類か大きさを読ませる（決定（[10 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093930675)））。「見出し 1」「点の一覧」「16」の形である
 
-**実装の分け方:** 行 DV4 の文書の形と選択が main に入ってから始める。
+**実装の分け方（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133) の後に直した）:** 行 DV4 の文書の形と選択が main に入ってから始める。1 本目は部品を作らず、文書の形の編集だけを入れる。
 
-1. 編集の仕組み（変更の単位、`Id`、元に戻す）と、段落・見出しの打ち込み、IME
-2. 一覧・引用・コード・表、Tab、変換
-3. 書式の命令とキー、リンク、宛先の札、`RichTextState`
-4. クリップボードの HTML と画像
-5. `RichTextToolbar`、選んだ時の列、Fluent の見た目
-6. a11y と、実機での確かめ
+1. **ヘッドレスの編集:** `Document.Replace` と `Changed`、`DocumentChange`、`DocumentSelection`。中の編集の仕組み（文字の挿入、ブロックをまたぐ削除、段落と見出しの分割と結合、範囲への印の付け外し、打つ前の書式とその取りやめ、`Id` の規則、元に戻すとやり直すとそのまとめ方、区切りの線の位置、外から替えた時の選択の置き直しと履歴の破棄）。終わり: 上の決まりの文ごとのテストと、乱数の編集の列のテスト（下の「確かめ方」）が全 OS で通る。1 万ブロックの文書と、1 万項目の一覧 1 つの文書で、1 回の編集の時間と割り当てを NativeAOT で測っている
+2. **`RichTextField`:** 段落と見出しの打ち込み、キャレットと選択、IME（1 つのブロックを 1 つの `ITextInputClient` で見せる、変換中の文字を書かない）、`OnSubmit`。終わり: 段落と見出しの表の行と、「確かめ方」の IME の項目のテストが通る
+3. **一覧・引用・コード・表:** ブロックの表の残りの行、Tab と Ctrl+M、表から外へ出る道、「# 」と番地の変換。終わり: その表と「表から外へ出る道」のテストが通る
+4. **書式の命令とキー:** リンクの吹き出し、宛先の札、`RichTextState`、「太字 オン」の知らせ。終わり: キーの表の行ごとのテストと、「知らせ」のテストが通る
+5. **クリップボード:** HTML と画像の読み書き（行 PL4 の `IClipboard` の後）。終わり: 「確かめ方」の HTML の項目と、1 MB の HTML の貼り付けの測定
+6. **ボタンの列:** `RichTextToolbar`、選んだ時の列、Fluent の見た目。`RichTextToolbarOptions` の見た目の口は、この PR で伺う。終わり: 画素のテストと、使えない書式のボタンが出ないテスト
+7. **a11y と実機:** 書式の属性、NVDA での見出しと一覧と表の読み上げ、日本語の IME、Word などとの受け渡し、1 打からフレームまでの時間と描くだけのフレームの割り当て 0 の測定（NativeAOT）。終わり: Issue #2026 の終わりの条件が全部埋まる
 
 **確かめ方:**
 
-- Primitives（全 OS）: 上の表の操作のそれぞれと、その後の Ctrl+Z。乱数の編集の列で、元に戻すを全部行うと初めの文書と等しく、やり直すと最後の文書と等しい。触っていないブロックの参照と `Id` が残る。`Formats` に無い書式が、キー・変換・貼り付け・ボタンのどれからも入らない
+- Primitives（全 OS）: 上の表の操作のそれぞれと、その後の Ctrl+Z。乱数の編集の列で、元に戻すを全部行うと初めの文書と等しく、やり直すと最後の文書と等しい。触っていないブロックの参照と `Id` が残る。1 回の編集ごとに `Changed` が 1 回、`Version` が 1 つ進む。変換の間は `Changed` が呼ばれない。アプリが `Replace` を呼ぶと `CanUndo` と `CanRedo` が偽になる（2 つの `Replace` のどちらでも）。`Replace(BlockId, Block)` の後も、キャレットが同じ `Id` のブロックに残る。変換中にアプリが `Replace` を呼ぶと、確定した文字が、アプリの変更より前に文書に入る（`Changed` が確定、アプリの順に 2 回呼ばれる）。アプリの置き換えが変換中のブロックに当たる時は、アプリの変更が勝つ。`Formats` に無い書式が、キー・変換・貼り付け・ボタンのどれからも入らない
 - 知らせ: キーで切り替えると「太字 オン」、もう 1 度で「太字 オフ」が 1 回ずつ出る。`RichTextState.Toggle` をボタンから呼んだ時は出ない
 - 表から外へ出る道: 最後のセルで Tab を押すと行が増える。その後、下矢印だけで表の後ろへ移り、次の Tab で次の部品へフォーカスが移る。上矢印と Shift+Tab、表が文書の最初と最後にある時、Ctrl+M の後の Tab でも確かめる
 - IME: 変換を決める Enter で `OnSubmit` が呼ばれない。ブロックを移ると、前の変換が確定する。またぐ選択の上での変換と、その取り消し

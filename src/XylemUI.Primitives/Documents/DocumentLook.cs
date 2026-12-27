@@ -12,6 +12,8 @@ public sealed record DocumentLook
 {
     private static readonly SpanStyle Bold = new(Font: FontRequest.Default with { Weight = FontWeight.Bold });
 
+    private static readonly SpanStyle Underlined = new(Decoration: new TextDecoration(DecorationLines.Underline));
+
     /// <summary>
     /// Gets the look with no colors, sizes, or fonts of its own: headings and header cells bold, no gaps, code in the text's font,
     /// quotes with no frame, and rules as empty boxes. The marks of the runs are drawn over any look.
@@ -57,6 +59,11 @@ public sealed record DocumentLook
     /// Gets the style of a table's header cells.
     /// </summary>
     public SpanStyle HeaderCell { get; init; } = Bold;
+
+    /// <summary>
+    /// Gets the style of a link's text; the plain look underlines it and keeps the color of the text around it.
+    /// </summary>
+    public SpanStyle Link { get; init; } = Underlined;
 
     /// <inheritdoc/>
     public override string ToString()

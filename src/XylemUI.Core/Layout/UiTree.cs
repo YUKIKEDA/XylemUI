@@ -3646,6 +3646,12 @@ internal sealed partial class UiTree
         }
     }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether a frame's stages run now, so that a part that counts its work of a frame can tell what
+    /// is made in this one from what is made before the next, such as by a key.
+    /// </summary>
+    internal bool IsInFrame { get; set; }
+
     /// <inheritdoc cref="UiWindow.ClearFrameRequest"/>
     internal void ClearFrameRequest() => MainWindow.ClearFrameRequest();
 
