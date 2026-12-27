@@ -16,7 +16,8 @@ namespace XylemUI.E2E;
 //   drift-steps   the same scales, at the steps
 // Each frame is timed in stages: the build (the display list, the shaping, and ResolveGlyphs, which rasterizes the new glyphs), the
 // renderer's draw (the atlas upload, the instances, the draw calls), and the GPU time (timestamp queries, read after a pixel read
-// waits for the GPU). The report adds the glyphs rasterized, the evictions, and the atlas pages, in the timed frames.
+// waits for the GPU). The report adds the glyphs rasterized, the evictions, and the atlas pages, in the timed frames, and for each
+// timed frame its bytes and its new glyphs (frame_bytes_each, new_glyphs_each), which tell the frames that allocate.
 internal static class PinchCost
 {
     private const int Warm = 10;
@@ -50,6 +51,8 @@ internal static class PinchCost
         var draw = new List<double>(frames);
         var gpu = new List<double>(frames);
         float[] zooms = new float[frames];
+        double[] frameBytes = new double[frames];
+        double[] newGlyphs = new double[frames];
         long bytes = 0;
         int rasterized = 0;
         int evicted = 0;
@@ -102,6 +105,8 @@ internal static class PinchCost
             gpu.Add(gpuMs);
             zooms[frame - Warm] = zoom;
             bytes += allocated;
+            frameBytes[frame - Warm] = allocated;
+            newGlyphs[frame - Warm] = atlas.RasterizeCount - rasterizedBefore;
             rasterized += atlas.RasterizeCount - rasterizedBefore;
             evicted += atlas.EvictionCount - evictedBefore;
             instances = list.GlyphCount;
@@ -122,6 +127,8 @@ internal static class PinchCost
         report.Number("evicted", evicted);
         report.Number("atlas_pages", atlas.GetPageCount(renderer.TextRendering.Coverage));
         report.Number("frame_bytes", bytes);
+        report.Values("frame_bytes_each", frameBytes);
+        report.Values("new_glyphs_each", newGlyphs);
         report.Series("cpu_frame_ms", cpu);
         report.Series("build_ms", build);
         report.Series("draw_ms", draw);
