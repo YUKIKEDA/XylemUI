@@ -1005,7 +1005,7 @@ internal sealed partial class WindowFrames
     // light dismiss) scrolled since the popup was first placed.
     private bool ScrolledAway(PopupHandle popup)
     {
-        Vector2 scroll = ScrollAbove(popup.Anchor);
+        Vector3 scroll = ScrollAbove(popup.Anchor);
         if (!popup.Placed)
         {
             popup.Placed = true;
@@ -1058,17 +1058,18 @@ internal sealed partial class WindowFrames
         }
     }
 
-    // The sum of the scroll positions of the scroll containers above a node, up to its render root; a container does not move its
-    // pinned child (LayoutStyle.Pinned).
-    private Vector2 ScrollAbove(NodeHandle node)
+    // The sum of the scroll positions of the scroll containers above a node, up to its render root, and of their zoom factors less 1
+    // (design §7, "Gestures"), which a zoom changes; a container does not move its pinned child (LayoutStyle.Pinned).
+    private Vector3 ScrollAbove(NodeHandle node)
     {
-        Vector2 sum = Vector2.Zero;
+        Vector3 sum = Vector3.Zero;
         NodeHandle below = node;
         for (NodeHandle at = _tree.Nodes.GetRef(node).Parent; !at.IsNone; at = _tree.Nodes.GetRef(at).Parent)
         {
             if (_tree.Nodes.GetRef(at).Layout.Style.IsScrollContainer && !_tree.Nodes.GetRef(below).Layout.Style.Pinned)
             {
-                sum += _tree.ScrollOffsetOf(at);
+                Vector2 offset = _tree.ScrollOffsetOf(at);
+                sum += new Vector3(offset, (_tree.ScrollStateOf(at)?.ZoomValue ?? 1) - 1);
             }
 
             below = at;
@@ -1672,13 +1673,13 @@ internal sealed partial class WindowFrames
             return 1;
         }
 
-        Vector2 offset = _tree.ScrollOffsetOf(handle);
-        if (offset == Vector2.Zero)
+        Matrix3x2 transform = _tree.ContentTransformOf(handle, new Vector2(box.X, box.Y));
+        if (transform.IsIdentity)
         {
             return 1;
         }
 
-        _building.PushTransform(Matrix3x2.CreateTranslation(-offset));
+        _building.PushTransform(transform);
         return 2;
     }
 
@@ -1742,6 +1743,10 @@ internal sealed partial class WindowFrames
             Color? moving = own ?? foreground;
             transitions.Apply(FrameTime, ref background, ref borderPaint, ref moving, ref opacity, ref transform, ref radii, ref shadow);
             foreground = own is null ? moving : foreground;
+            if (transitions.HasTextShadows)
+            {
+                FollowShadows(transitions, _tree.Nodes.GetRef(handle).Text, ref textShadows);
+            }
         }
 
         // A Show's part on its way in or out: its own opacity times how far in it is, scaled about its center toward its scale when
@@ -1832,7 +1837,7 @@ internal sealed partial class WindowFrames
         int depth = list.ScopeDepth;
         list.HitsSuppressed = _noHitDepth > 0;
         TextShadows? around = _textShadows;
-        _textShadows = _tree.Nodes.GetRef(handle).Text?.Shadows ?? around;
+        _textShadows = _tree.Nodes.GetRef(handle).Text is { } leaf ? OwnShadows(leaf) : around;
         try
         {
             draw(new DrawingContext(list, handle, this, text), box);

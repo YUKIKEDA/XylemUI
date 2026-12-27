@@ -162,6 +162,50 @@ public sealed class BidiFieldTests
         Assert.Equal(TextReadingOrder.Layout, app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(content).FirstChild).Text!.ReadingOrder);
     }
 
+    /// <summary>
+    /// The caret's moves allocate nothing once they have run, over a change of the direction as in a text read left to right.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field with the text of the case and the focus; 200 runs of warm-up.
+    ///
+    /// Steps:
+    /// - 1,000 times, press one of Home, Right, Right, Right, Left, End, and Shift+Left in turn, and settle.
+    ///
+    /// Expected:
+    /// - No allocation, and the selection is another one after each key.
+    /// </remarks>
+    /// <param name="text">The text.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("nnnnnn")]
+    [InlineData("nnABnn")]
+    public async Task SteadyState_Moves_AllocateNothing(string text)
+    {
+        var selection = Signal.Create(default(TextSelection));
+        await using HeadlessApp app = await Start(text, new TextFieldOptions { CaretColor = Red, Selection = selection });
+        Key[] keys = [Key.Home, Key.Right, Key.Right, Key.Right, Key.Left, Key.End, Key.Left];
+        int changed = 0;
+        int next = 0;
+        void Move(int run)
+        {
+            TextSelection before = selection.Peek();
+            int key = next++ % keys.Length;
+            _ = app.Keyboard.Press(keys[key], key == keys.Length - 1 ? KeyModifiers.Shift : KeyModifiers.None);
+            _ = app.PumpAndSettle();
+            changed += selection.Peek() != before ? 1 : 0;
+        }
+
+        for (int i = 0; i < 200; i++)
+        {
+            Move(i);
+        }
+
+        changed = 0;
+        int moves = PerformanceAssert.DoesNotAllocate(1_000, Move);
+        Assert.Equal(moves, changed);
+    }
+
     private static async Task<HeadlessApp> Start(string text, TextFieldOptions options)
     {
         Element field = default;

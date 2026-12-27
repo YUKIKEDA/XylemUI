@@ -158,6 +158,21 @@ public readonly struct PointerEvent
     public Vector2 LongPressOffset => Kind is PointerEventKind.LongPressMove or PointerEventKind.LongPressEnd ? _delta : default;
 
     /// <summary>
+    /// Gets the scale of a pinch from its <see cref="PointerEventKind.PinchStart"/>, for the three kinds of a pinch: the touches'
+    /// spread over their spread at the start, kept across a touch that comes or goes (design §7, "Gestures"). 1 for the other kinds.
+    /// </summary>
+    public float PinchScale => IsPinch ? _delta.X : 1;
+
+    /// <summary>
+    /// Gets how far a pinch turned from its <see cref="PointerEventKind.PinchStart"/>, in degrees, clockwise positive, for the three
+    /// kinds of a pinch: the turn of the line between its first two touches. A touchpad's pinch does not turn. 0 for the other
+    /// kinds.
+    /// </summary>
+    public float PinchRotation => IsPinch ? _delta.Y : 0;
+
+    private bool IsPinch => Kind is PointerEventKind.PinchStart or PointerEventKind.PinchUpdate or PointerEventKind.PinchEnd;
+
+    /// <summary>
     /// Gets the pointer's number (design §7, "Touch and pen"): 0 for the mouse; 1 and up for touches and pens, each its own while
     /// it is present, so that several fingers tell apart.
     /// </summary>
@@ -331,6 +346,24 @@ public enum PointerEventKind : byte
     /// the long press, after the <see cref="Up"/>. A lost capture gives the <see cref="Cancel"/> instead.
     /// </summary>
     LongPressEnd,
+
+    /// <summary>
+    /// Two touches, or a touchpad's pinch, passed the threshold of a pinch: their spread changed by more than 18 logical pixels, or
+    /// by more than 5 %, before their center moved past 18 (design §7, "Gestures"). The position is the touches' center. Routed to
+    /// the deepest node both touches pressed; the nodes they pressed get a <see cref="Cancel"/> and no click.
+    /// </summary>
+    PinchStart,
+
+    /// <summary>
+    /// The touches of a pinch moved: <see cref="PointerEvent.PinchScale"/> and <see cref="PointerEvent.PinchRotation"/> are counted
+    /// from the <see cref="PinchStart"/>, and the position is the touches' center. Routed as the start was.
+    /// </summary>
+    PinchUpdate,
+
+    /// <summary>
+    /// A pinch ended: one touch or none is left, or the touchpad's fingers left it. Routed as the start was.
+    /// </summary>
+    PinchEnd,
 }
 
 /// <summary>
