@@ -221,7 +221,7 @@ public static partial class Primitive
 
             // The place of an appointment is the one among all of the day, as the popup counts it, those without a line included.
             Computed<IReadOnlyList<ScheduleSegment<TKey>>> all = Computed.Create<IReadOnlyList<ScheduleSegment<TKey>>>(() => _fit.Get().Days[index]);
-            Element list = Box().For(starts, KeyOf, segment => AppointmentBox(segment, all, segment.Get().End == 0, PlaceInMonth));
+            Element list = Box().For(starts, KeyOf, segment => AppointmentBox(segment, all, segment.Get().End == 0, _placeInMonth));
             Fill(list.Node);
             _ = Effect.Create(() =>
                 _tree.SetPartAccessibility(
@@ -277,6 +277,10 @@ public static partial class Primitive
                 FocusInDay(FirstPart(at), _dates.Get()[at.Day]);
                 Choose(_activeDate);
                 _selected.Set(at.Appointment);
+                if (e.ClickCount == 2)
+                {
+                    Request(at.Appointment);
+                }
             });
         }
 
@@ -337,7 +341,7 @@ public static partial class Primitive
                 _ = _tree.Focus.Focus(node);
                 open.Set(true);
             });
-            return WithButtonKeys(button, acceptsEnter: true).Flyout(open, () => PopupList(date.Get(), all));
+            return WithButtonKeys(button, acceptsEnter: true).Flyout(open, () => PopupList(date.Get(), all, open));
         }
 
         // The index of the day the keys are on: the slot's own, else today, else the first of the month.
@@ -358,14 +362,20 @@ public static partial class Primitive
             _tree.SetPartAccessibility(_slot, new AccessibilityInfo { Role = SemanticsRole.GridCell, Name = NameOfDay(day) });
         }
 
-        // A press on a free place of a day moves the slot there and leaves no appointment selected.
+        // A press on a free place of a day moves the slot there and leaves no appointment selected; a second one asks for a new
+        // appointment of the day.
         private void PressMonthDay(in PointerEvent e)
         {
             Rect rect = _tree.GetRect(_monthArea);
             int column = Math.Clamp((int)(e.LocalPosition.X / rect.Width * WeekDays), 0, WeekDays - 1);
             int week = Math.Clamp((int)(e.LocalPosition.Y / rect.Height * Weeks), 0, Weeks - 1);
             _selected.Set(null);
-            FocusSlot(_dates.Get()[(week * WeekDays) + column], _slotIndex.Peek());
+            DateOnly date = _dates.Get()[(week * WeekDays) + column];
+            FocusSlot(date, _slotIndex.Peek());
+            if (e.ClickCount == 2)
+            {
+                RequestDay(date);
+            }
         }
 
         private void FocusInMonth(in FocusEvent e)
@@ -511,6 +521,21 @@ public static partial class Primitive
         {
             _activeDate = date;
             _ = _tree.Focus.Focus(node);
+        }
+
+        // The appointments of a day that have a box, in the order the keys go through them.
+        private List<ScheduleSegment<TKey>> ShownInMonth(int day)
+        {
+            var shown = new List<ScheduleSegment<TKey>>();
+            foreach ((NodeHandle node, _) in OrderInMonth(day))
+            {
+                if (_boxes.TryGetValue(node, out ScheduleSegment<TKey> at))
+                {
+                    shown.Add(at);
+                }
+            }
+
+            return shown;
         }
 
         // What a day shows, from the top, with the time each starts at.

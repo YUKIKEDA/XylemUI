@@ -39,6 +39,8 @@ public static partial class Primitive
     /// a closed item over the selected one shows the selection (<see cref="NavigationItemLook{T}.IsChildSelected"/>). The selection
     /// may be <see langword="null"/>, and becomes so when its key leaves the items. Each content is made the first time its item is
     /// selected, and kept, hidden and paused, while another is, as in a <see cref="Stack{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, IReadOnlySignal{TKey}, Func{IReadOnlySignal{T}, Element}, StackOptions?)"/>.
+    /// With no selection the content's place is empty, or holds <see cref="NavigationViewOptions{T, TKey}.NoSelectionContent"/>,
+    /// kept in the same way.
     /// <para>
     /// The form (<see cref="NavigationViewMode"/>) follows the view's own width under <see cref="NavigationViewMode.Auto"/>. In the
     /// left form the pane pushes the content, and the button at its top closes it to the compact strip; in the compact form the
@@ -387,6 +389,9 @@ public static partial class Primitive
         private bool _userClosed;
         private bool _bandClosing;
 
+        // Announces that the user opened or closed the pane (row AX5); a write of the app's and a change of form are not announced.
+        private BurstAnnouncer? _paneAnnouncer;
+
         /// <summary>
         /// Gets the content's settings, which its stack takes.
         /// </summary>
@@ -492,15 +497,15 @@ public static partial class Primitive
             {
                 if (!_drawerOpen.Get() && _open.Peek() && _mode.Peek() != NavigationViewMode.Left)
                 {
-                    _open.Set(false);
+                    SetPaneByUser(false);
                 }
             });
 
-            IReadOnlySignal<NavigationKey<TKey>> shown = Computed.Create(() => _selected.Read(out TKey k) ? new NavigationKey<TKey>(k) : default);
-            Element stack = StackState<T, NavigationKey<TKey>>
-                .Create(_all, item => new NavigationKey<TKey>(_key(item)), shown, _content, StackOptions, select: Select, neighborOf: Neighbor)
-                .Element;
+            Element stack = ContentStack();
             _tree = stack.Tree!;
+            _paneAnnouncer = BurstAnnouncer.Use(_tree, AnnouncePriority.Important, strings =>
+                _open.Get() ? strings.NavigationPaneOpenedMessage : strings.NavigationPaneClosedMessage
+            );
             _ = stack.FlexGrow(1).MinWidth(0);
             Element main;
             Element strip;
@@ -518,7 +523,7 @@ public static partial class Primitive
                     if (collapsed.Get())
                     {
                         collapsed.Set(false);
-                        _open.Set(false);
+                        SetPaneByUser(false);
                     }
                 });
                 main = SplitView(
@@ -577,7 +582,7 @@ public static partial class Primitive
             );
 
             // Only the automatic form reads the view's width; a fixed form writes no size after a layout.
-            Element view = Row(strip, main, toggle, drawer);
+            Element view = Row(strip, main, toggle, drawer).MinHeight(0);
             return _options.Mode == NavigationViewMode.Auto ? view.LayoutSize(_size) : view;
         }
 
@@ -588,10 +593,7 @@ public static partial class Primitive
         private Element BuildTop()
         {
             _ = Effect.Create(Flatten);
-            IReadOnlySignal<NavigationKey<TKey>> shown = Computed.Create(() => _selected.Read(out TKey k) ? new NavigationKey<TKey>(k) : default);
-            Element stack = StackState<T, NavigationKey<TKey>>
-                .Create(_all, item => new NavigationKey<TKey>(_key(item)), shown, _content, StackOptions, select: Select, neighborOf: Neighbor)
-                .Element;
+            Element stack = ContentStack();
             _tree = stack.Tree!;
             _ = stack.FlexGrow(1).MinHeight(0);
 
@@ -638,7 +640,7 @@ public static partial class Primitive
             _ = Effect.Create(() =>
                 _tree.SetPartAccessibility(node, new AccessibilityInfo { Role = SemanticsRole.Navigation, Name = _strings.Get().DrawerLabel })
             );
-            return Column(_options.Pane?.Invoke(_mode, band) ?? band, stack);
+            return Column(_options.Pane?.Invoke(_mode, band) ?? band, stack).MinHeight(0);
         }
 
         // The band's entry the box keeps shown (design §13.1, "上の形であふれた時"; WinUI's SelectOverflowItem, NavigationView.cpp
@@ -758,6 +760,16 @@ public static partial class Primitive
             _mode.Set(band);
         }
 
+        // An open or a close the user asked for, as WinUI announces them (NavigationView.cpp lines 1885 to 1888 and 4959 to 4968).
+        private void SetPaneByUser(bool open)
+        {
+            if (_open.Peek() != open)
+            {
+                _open.Set(open);
+                _paneAnnouncer?.Changed();
+            }
+        }
+
         private void CloseForBand()
         {
             if (_open.Peek())
@@ -842,6 +854,27 @@ public static partial class Primitive
 
         private NavigationItemKind KindOf(T item) => _options.KindOf?.Invoke(item) ?? NavigationItemKind.Item;
 
+        // The stack of the content: the selected item's content, or, with no selection, NoSelectionContent's under the key of none,
+        // which no item has, so that it is kept and paused as an item's content is (design §13.1, "何も選ばない時の中身", PR #1977's
+        // answer 3).
+        private Element ContentStack()
+        {
+            IReadOnlySignal<NavigationKey<TKey>> shown = Computed.Create(() => _selected.Read(out TKey k) ? new NavigationKey<TKey>(k) : default);
+            return StackState<T, NavigationKey<TKey>>
+                .Create(
+                    _all,
+                    item => new NavigationKey<TKey>(_key(item)),
+                    shown,
+                    _content,
+                    StackOptions,
+                    select: Select,
+                    neighborOf: Neighbor,
+                    extraKey: default,
+                    extraContent: _options.NoSelectionContent
+                )
+                .Element;
+        }
+
         // A swipe of the content selects the item it moved to.
         private void Select(NavigationKey<TKey> key) => _selected.Write(key.Key);
 
@@ -899,7 +932,9 @@ public static partial class Primitive
         private Element Toggle()
         {
             Element icon = _options.PaneToggleIcon?.Invoke() ?? Box();
-            Element button = Button(icon, () => _open.Set(!_open.Peek())).OnExpand(() => _open.Set(true)).OnCollapse(() => _open.Set(false));
+            Element button = Button(icon, () => SetPaneByUser(!_open.Peek()))
+                .OnExpand(() => SetPaneByUser(true))
+                .OnCollapse(() => SetPaneByUser(false));
             Dress?.Toggle(button, icon);
             NodeHandle node = button.Node;
             _ = Effect.Create(() => _tree.SetPartAccessibility(node, ToggleInfo(_strings.Get(), _open.Get())));

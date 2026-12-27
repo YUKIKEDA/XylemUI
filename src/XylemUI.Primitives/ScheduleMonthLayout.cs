@@ -57,6 +57,24 @@ internal sealed class ScheduleMonthLayout<TKey>
     }
 
     /// <summary>
+    /// Returns the appointment of a key, or <see langword="null"/> when none of the days shown has it.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <returns>The appointment.</returns>
+    public Appointment<TKey>? Find(TKey key)
+    {
+        foreach (ScheduleSegment<TKey> segment in _ordered)
+        {
+            if (EqualityComparer<TKey>.Default.Equals(segment.Appointment.Key, key))
+            {
+                return segment.Appointment;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Returns what shows where a day has room for a number of lines: everything where it fits, else all but the last line, which says
     /// how many are left out. A band that has no line on some of its days shows in parts, on the days where it has one.
     /// </summary>

@@ -187,6 +187,54 @@ public sealed class TextFieldAlignmentTests
     }
 
     /// <summary>
+    /// Justified, a wrapped line of a field of many lines fills its width, the line at the text's end stays at the start, and typing
+    /// there leaves both where they are; a one-line field keeps its text at the start.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - In a justified column: a multiline field 200 wide of the words "nnnnn", "nnnnn", and 15 "n", the third on a line of its own;
+    ///   a one-line field of "n n".
+    ///
+    /// Steps:
+    /// - Pump; read the carets at the first line's end and the second word's and the last line's starts; type "n" at the text's end
+    ///   and read them again. Read the caret of the one-line field's end.
+    ///
+    /// Expected:
+    /// - The first line ends at the content width, its second word past where Start puts it, the last line starts at 0, before and
+    ///   after the typing. The one-line field's text ends left of its width.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Justify_FillsTheWrappedLines_AndNotTheLineTypedOn()
+    {
+        string text = "nnnnn nnnnn " + new string('n', 15);
+        await using (Scene start = await Scene.StartAsync(text, TextAlignment.Start, new TextFieldOptions { Multiline = true }))
+        await using (Scene scene = await Scene.StartAsync(text, TextAlignment.Justify, new TextFieldOptions { Multiline = true }))
+        {
+            TextLeaf leaf = scene.Leaf;
+            (float End, float Second, float Last) Read() =>
+                (
+                    MathF.Round(TextCaret.CaretGeometry(leaf, 11, Affinity.Downstream).Rect.X, 3),
+                    MathF.Round(TextCaret.CaretGeometry(leaf, 6, Affinity.Downstream).Rect.X, 3),
+                    TextCaret.CaretGeometry(leaf, 12, Affinity.Downstream).Rect.X
+                );
+
+            (float End, float Second, float Last) before = Read();
+            Assert.Equal((MathF.Round(leaf.ContentWidth, 3), 0f), (before.End, before.Last));
+            Assert.True(before.Second > TextCaret.CaretGeometry(start.Leaf, 6, Affinity.Downstream).Rect.X + 1);
+
+            Assert.True(scene.App.Focus(scene.Field));
+            Assert.True(scene.App.Keyboard.Press(Key.End, KeyModifiers.Control));
+            scene.App.Keyboard.Type("n");
+            _ = scene.App.PumpAndSettle();
+            Assert.Equal((text.Length + 1, before), (leaf.Length, Read()));
+        }
+
+        await using Scene one = await Scene.StartAsync("n n", TextAlignment.Justify, new TextFieldOptions());
+        Assert.True(TextCaret.CaretGeometry(one.Leaf, 3, Affinity.Upstream).Rect.X < one.Leaf.ContentWidth / 2);
+    }
+
+    /// <summary>
     /// A one-line text wider than the field starts at the leaf's left edge whatever the alignment, and the field scrolls to keep its
     /// caret in view.
     /// </summary>

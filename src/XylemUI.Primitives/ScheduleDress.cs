@@ -14,6 +14,12 @@ namespace XylemUI.Primitives;
 /// <param name="dayHeight">The height of a day's number in a month, over its lines.</param>
 /// <param name="lineHeight">The height of a line of a day of a month.</param>
 /// <param name="weekWidth">The width of the column of the weeks' numbers of a month.</param>
+/// <param name="target">Takes the box that shows where a dragged appointment would go, and whether the app refuses that place;
+/// <see langword="null"/> for none.</param>
+/// <param name="timesFrom">The height from which the look of an appointment shows its times, in logical pixels: a drag's target of
+/// less has them next to it.</param>
+/// <param name="reusesLooks">Whether the look of an appointment is the theme's own, which holds nothing of the appointment it was made
+/// for: its box may then show another one.</param>
 internal sealed class ScheduleDress(
     Action<Element, SchedulePart>? part = null,
     float axisWidth = 64,
@@ -23,7 +29,10 @@ internal sealed class ScheduleDress(
     Func<IReadOnlySignal<DateOnly>, IReadOnlySignal<bool>, IReadOnlySignal<bool>, Element>? monthDay = null,
     float dayHeight = 24,
     float lineHeight = 20,
-    float weekWidth = 40
+    float weekWidth = 40,
+    Action<Element, IReadOnlySignal<bool>>? target = null,
+    float timesFrom = float.PositiveInfinity,
+    bool reusesLooks = false
 )
 {
     /// <summary>
@@ -70,4 +79,19 @@ internal sealed class ScheduleDress(
     /// Gets the width of the column of the weeks' numbers.
     /// </summary>
     public float WeekWidth { get; } = weekWidth;
+
+    /// <summary>
+    /// Gets what takes the box of a drag's target.
+    /// </summary>
+    public Action<Element, IReadOnlySignal<bool>>? Target { get; } = target;
+
+    /// <summary>
+    /// Gets the height from which the look of an appointment shows its times.
+    /// </summary>
+    public float TimesFrom { get; } = timesFrom;
+
+    /// <summary>
+    /// Gets a value indicating whether the look of an appointment may show another one.
+    /// </summary>
+    public bool ReusesLooks { get; } = reusesLooks;
 }

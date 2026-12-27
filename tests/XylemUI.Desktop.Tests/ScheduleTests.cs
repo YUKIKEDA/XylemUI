@@ -119,6 +119,46 @@ public sealed class ScheduleTests
     }
 
     /// <summary>
+    /// The hours open at the time the app gives, scroll under the heads and the all-day row, which stay, and keep their place when
+    /// the days move.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The week of Monday 2000-01-03, opened at 8:00, with a, 9:00 to 10:00 on that Monday, and b at the same time a week later.
+    ///
+    /// Steps:
+    /// - Read how far a is under the all-day row; turn the wheel by 24 down over the hours and read it again, with the places of the
+    ///   heads and of the all-day row before and after; show the week after and read b.
+    ///
+    /// Expected:
+    /// - 48, an hour; 24, with the heads and the all-day row where they were; 24.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Hours_OpenAtTheInitialTime_AndStayWhenTheDaysMove()
+    {
+        Signal<DateOnly> date = Signal.Create(Monday);
+        var options = new ScheduleOptions<string> { Date = date, InitialTime = new TimeOnly(8, 0) };
+        await using Scene scene = await Scene.StartAsync([At("a", 9, 10), At("b", 9, 10, day: 7)], options);
+        float Head() => scene.App.AccessibilityOf(scene.App.FindByRole(SemanticsRole.ColumnHeader)[0]).Bounds.Y;
+        Rect AllDays() => scene.App.AccessibilityOf(scene.App.FindByRole(SemanticsRole.List, "All day")[0]).Bounds;
+        float Under(string title) => scene.BoxOf(title).Y - AllDays().Y - AllDays().Height;
+
+        (float opened, float head, float allDay) = (Under("a"), Head(), AllDays().Y);
+        scene.Wheel(400, 300, 24);
+        _ = scene.App.PumpAndSettle();
+        (float scrolled, float headAfter, float allDayAfter) = (Under("a"), Head(), AllDays().Y);
+        date.Set(Monday.AddDays(7));
+        _ = scene.App.PumpAndSettle();
+        float moved = Under("b");
+
+        Assert.Equal(48, opened, 0.01f);
+        Assert.Equal(24, scrolled, 0.01f);
+        Assert.Equal((head, allDay), (headAfter, allDayAfter));
+        Assert.Equal(scrolled, moved, 0.01f);
+    }
+
+    /// <summary>
     /// The content an app gives fills the appointment's box.
     /// </summary>
     /// <remarks>
@@ -340,6 +380,48 @@ public sealed class ScheduleTests
     }
 
     /// <summary>
+    /// Alt with Page Down and Page Up shows the days after and before in each view, from the slot and from an appointment, as the keys
+    /// without Alt do.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A day, three days, the week, and the week without its weekend, each of Monday 2000-01-03 with a, 9:00 to 10:00, on that Monday.
+    ///
+    /// Steps:
+    /// - Focus the slot and press Alt and Page Down, then Alt and Page Up. Focus a and press Alt and Page Down.
+    ///
+    /// Expected:
+    /// - The slot the view's days after the first day shown, then back on it; and on 9:00 AM the view's days after Monday the 3rd.
+    /// </remarks>
+    /// <param name="view">The view.</param>
+    /// <param name="first">The first day shown, which has the slot.</param>
+    /// <param name="firstAfter">The first of the days after.</param>
+    /// <param name="after">The day the view's days after Monday the 3rd.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("day", "Monday, January 3, 2000", "Tuesday, January 4, 2000", "Tuesday, January 4, 2000")]
+    [InlineData("three days", "Monday, January 3, 2000", "Thursday, January 6, 2000", "Thursday, January 6, 2000")]
+    [InlineData("week", "Sunday, January 2, 2000", "Sunday, January 9, 2000", "Monday, January 10, 2000")]
+    [InlineData("work week", "Monday, January 3, 2000", "Monday, January 10, 2000", "Monday, January 10, 2000")]
+    public async Task AltPageKeys_ShowTheDaysAfterAndBefore_InEachView(string view, string first, string firstAfter, string after)
+    {
+        ScheduleView shown = view switch
+        {
+            "day" => ScheduleView.Days(1),
+            "three days" => ScheduleView.Days(3),
+            "week" => ScheduleView.Week,
+            _ => ScheduleView.WorkWeek,
+        };
+        await using Scene scene = await Scene.StartAsync([At("a", 9, 10)], At(Monday) with { View = Signal.Create(shown) });
+        _ = scene.App.Focus(scene.Slot());
+
+        Assert.EndsWith(firstAfter, scene.Press(Key.PageDown, KeyModifiers.Alt), StringComparison.Ordinal);
+        Assert.EndsWith(first, scene.Press(Key.PageUp, KeyModifiers.Alt), StringComparison.Ordinal);
+        _ = scene.App.Focus(scene.Box("a"));
+        Assert.Equal($"9:00\u202fAM, {after}", scene.Press(Key.PageDown, KeyModifiers.Alt));
+    }
+
+    /// <summary>
     /// Tab stops at one appointment, the selected one or the first, and at the slot.
     /// </summary>
     /// <remarks>
@@ -459,6 +541,101 @@ public sealed class ScheduleTests
         Assert.Equal(48, hour - start, 0.5f);
         Assert.Equal((false, true), (next[0].EndsWith("Today", StringComparison.Ordinal), next[1].EndsWith("Today", StringComparison.Ordinal)));
         Assert.Equal(0, scene.App.Time.PendingTimers);
+    }
+
+    /// <summary>
+    /// The line of now is drawn on today alone, and not where the app turns it off; where it is not drawn, the clock waits for the
+    /// next midnight and not for the next minute.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The headless window's today timer on, at Saturday 2000-01-01 0:00. Three schedules, one after another: 2 days from today, 2
+    ///   days from today with ShowNow false, and 2 days from Monday 2000-01-03.
+    ///
+    /// Steps:
+    /// - Read which columns show the line, and how long the clock waits.
+    ///
+    /// Expected:
+    /// - The first column alone, and a minute; no column, and 24 hours; no column, and 24 hours.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Now_IsOnTodayAlone_AndCanBeOff()
+    {
+        static async Task<(bool, bool, TimeSpan?)> ReadAsync(ScheduleOptions<string> options)
+        {
+            List<Element> lines = [];
+            var dress = new ScheduleDress(
+                (node, part) =>
+                {
+                    if (part == SchedulePart.Now)
+                    {
+                        lines.Add(node);
+                    }
+                }
+            );
+            Signal<bool> shown = Signal.Create(true);
+            options = options with { View = Signal.Create(ScheduleView.Days(2)) };
+            await using Scene scene = await Scene.StartAsync(
+                () => Show(shown, () => Sized(Schedule(static _ => [], options, dress))),
+                todayTimer: true
+            );
+            Assert.Equal(2, lines.Count);
+            bool Drawn(int day) => scene.App.Tree.Nodes.GetRef(lines[day].Node).Input?.Invisible != true;
+            (bool, bool, TimeSpan?) read = (Drawn(0), Drawn(1), scene.App.Time.UntilNextTimer());
+            shown.Set(false);
+            return read;
+        }
+
+        Assert.Equal((true, false, TimeSpan.FromMinutes(1)), await ReadAsync(new ScheduleOptions<string>()));
+        Assert.Equal((false, false, TimeSpan.FromDays(1)), await ReadAsync(new ScheduleOptions<string> { ShowNow = false }));
+        Assert.Equal((false, false, TimeSpan.FromDays(1)), await ReadAsync(At(Monday)));
+    }
+
+    /// <summary>
+    /// A window that becomes active reads the time again, for the time zone may have moved while it was not.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The headless window's today timer on, at Saturday 2000-01-01 0:00 UTC, with a schedule of 2 days; the window's time provider
+    ///   then replaced by one on the same clock in a time zone of UTC+5.
+    ///
+    /// Steps:
+    /// - Read the line's place; make the window inactive, then active; read it again.
+    ///
+    /// Expected:
+    /// - 0 and 5 hours down the first day's column.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Now_IsReadAgain_WhenTheWindowBecomesActive()
+    {
+        Signal<bool> shown = Signal.Create(true);
+        List<Element> lines = [];
+        var dress = new ScheduleDress(
+            (node, part) =>
+            {
+                if (part == SchedulePart.Now)
+                {
+                    lines.Add(node);
+                }
+            }
+        );
+        var options = new ScheduleOptions<string> { View = Signal.Create(ScheduleView.Days(2)) };
+        await using Scene scene = await Scene.StartAsync(() => Show(shown, () => Sized(Schedule(static _ => [], options, dress))), todayTimer: true);
+        scene.App.Tree.Time = new ZonedTime(scene.App.Time, TimeZoneInfo.CreateCustomTimeZone("Test", TimeSpan.FromHours(5), "Test", "Test"));
+        float Hours() => scene.App.Tree.DrawnRectOf(lines[0].Node).Y / 48;
+
+        scene.App.Pump(TimeSpan.Zero);
+        float before = Hours();
+        scene.App.SetActive(false);
+        scene.App.Pump(TimeSpan.Zero);
+        scene.App.SetActive(true);
+        scene.App.Pump(TimeSpan.Zero);
+        float after = Hours();
+        shown.Set(false);
+
+        Assert.Equal(5, after - before, 0.01f);
     }
 
     /// <summary>
@@ -592,6 +769,133 @@ public sealed class ScheduleTests
     }
 
     /// <summary>
+    /// Other days take the boxes of the days before (Issue #2074): each shows its new appointment at its place, under its name and its
+    /// title, as another node of the accessibility tree, and Tab stops at the first of them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The week of Monday 2000-01-03 with a, 9:00 to 10:00 on Monday, b, 10:00 to 11:00 on Tuesday, and trip, all day on
+    ///   Wednesday; the week after with c, 14:00 to 15:00 on Monday, d, 16:00 to 18:00 on Monday, e, 8:00 to 9:00 on Tuesday, and
+    ///   leave, all day on Friday. The accessibility tree is made; b is selected.
+    ///
+    /// Steps:
+    /// - Show the week after. Read the nodes, the ids, the places, the texts, and the selected ones; press Tab from the box before.
+    ///   Focus the box before, select b, and show the first week again.
+    ///
+    /// Expected:
+    /// - c has a's node, e b's, and leave trip's, under new ids; d has a node of its own. c is 5 hours under a's place, d twice as high
+    ///   as c, leave two days after trip. Each box shows its own title, and none is selected. Tab stops at leave. Then a, b, and trip are at
+    ///   their places again, and b is selected.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OtherDays_TakeTheBoxesOfTheDaysBefore()
+    {
+        Signal<DateOnly> date = Signal.Create(Monday);
+        Appointment<string> b = At("b", 10, 11, day: 1);
+        Signal<Appointment<string>?> selected = Signal.Create<Appointment<string>?>(b);
+        Appointment<string>[] first = [At("a", 9, 10), b, AllDay("trip", 2, 3)];
+        Appointment<string>[] after = [At("c", 14, 15, day: 7), At("d", 16, 18, day: 7), At("e", 8, 9, day: 8), AllDay("leave", 11, 12)];
+        var options = new ScheduleOptions<string>
+        {
+            Date = date,
+            FirstDayOfWeek = DayOfWeek.Monday,
+            Selected = selected,
+        };
+        await using Scene scene = await Scene.StartAsync(() => Schedule(range => range.Start < Monday.AddDays(7) ? first : after, options));
+        _ = scene.App.AccessibilityTree();
+        string[] names = ["a", "b", "trip"];
+        Element[] was = [.. names.Select(scene.Box)];
+        Rect[] places = [.. names.Select(scene.BoxOf)];
+        AccessibilityNodeId[] ids = [.. was.Select(e => scene.App.Tree.Accessibility.Find(e.Node)!.Id)];
+
+        date.Set(Monday.AddDays(7));
+        _ = scene.App.PumpAndSettle();
+
+        Element[] now = [scene.Box("c"), scene.Box("e"), scene.Box("leave")];
+        Assert.Equal(was.Select(static e => e.Node), now.Select(static e => e.Node));
+        Assert.DoesNotContain(scene.Box("d").Node, was.Select(static e => e.Node));
+        Assert.Empty(ids.Intersect(now.Select(e => scene.App.Tree.Accessibility.Find(e.Node)!.Id)));
+        Assert.Equal(4, scene.App.FindByRole(SemanticsRole.ListItem).Count);
+        Assert.Equal(5 * 48, scene.BoxOf("c").Y - places[0].Y, 0.01f);
+        Assert.Equal(places[0].X, scene.BoxOf("c").X, 0.01f);
+        Assert.Equal(2 * scene.BoxOf("c").Height, scene.BoxOf("d").Height, 0.01f);
+        Assert.Equal(2 * places[2].Width, scene.BoxOf("leave").X - places[2].X, 0.01f);
+        Assert.Equal(["c", "e", "leave"], now.Select(scene.TextIn));
+        Assert.All(now, e => Assert.False(scene.App.AccessibilityOf(e).States.HasFlag(SemanticsStates.Selected)));
+        _ = scene.App.Focus(scene.Before);
+        Assert.StartsWith("leave, ", scene.Press(Key.Tab), StringComparison.Ordinal);
+
+        _ = scene.App.Focus(scene.Before);
+        selected.Set(b);
+        date.Set(Monday);
+        _ = scene.App.PumpAndSettle();
+        Assert.Equal(places, names.Select(scene.BoxOf));
+        Assert.True(scene.App.AccessibilityOf(scene.Box("b")).States.HasFlag(SemanticsStates.Selected));
+    }
+
+    /// <summary>
+    /// A box the user holds, and a box with the app's own look, which may hold what belongs to its appointment, go with their
+    /// appointment and are not taken by another.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A week with a, 9:00 to 10:00 on Monday 2000-01-03; the week after with c at the same time of its Monday.
+    ///
+    /// Steps:
+    /// - Show the week after: with a focused; with the pointer down on a; with the app's look, whose count of calls is read.
+    ///
+    /// Expected:
+    /// - c has another node each time, and has neither the focus nor the press; the look is made twice.
+    /// </remarks>
+    /// <param name="held">What holds the box: the focus, the press, or the app's look.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("focus")]
+    [InlineData("press")]
+    [InlineData("look")]
+    public async Task HeldBoxes_AreNotTaken(string held)
+    {
+        Signal<DateOnly> date = Signal.Create(Monday);
+        int looks = 0;
+        var options = new ScheduleOptions<string>
+        {
+            Date = date,
+            Appointment =
+                held != "look"
+                    ? null
+                    : look =>
+                    {
+                        looks++;
+                        return Elements.Text(() => look.Appointment.Get().Title);
+                    },
+        };
+        await using Scene scene = await Scene.StartAsync(() =>
+            Schedule(range => range.Start < Monday.AddDays(6) ? [At("a", 9, 10)] : [At("c", 9, 10, day: 7)], options)
+        );
+        Element a = scene.Box("a");
+        if (held == "focus")
+        {
+            _ = scene.App.Focus(a);
+        }
+        else if (held == "press")
+        {
+            Rect box = scene.BoxOf("a");
+            scene.App.Pointer.Move((int)(box.X + (box.Width / 2)), (int)(box.Y + (box.Height / 2)));
+            scene.App.Pointer.Down();
+        }
+
+        date.Set(Monday.AddDays(7));
+        _ = scene.App.PumpAndSettle();
+
+        Element c = scene.Box("c");
+        Assert.NotEqual(a.Node, c.Node);
+        Assert.NotEqual(c.Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal((PseudoState)0, scene.App.Tree.Nodes.GetRef(c.Node).Pseudo & PseudoState.Pressed);
+        Assert.Equal(held == "look" ? 2 : 0, looks);
+    }
+
+    /// <summary>
     /// The app's mistakes throw where they are made: two appointments of one key when the schedule is made, and the options' values
     /// out of their range.
     /// </summary>
@@ -701,11 +1005,23 @@ public sealed class ScheduleTests
 
         public Rect BoxOf(string title) => App.AccessibilityOf(Box(title)).Bounds;
 
+        // The text that a box shows: that of its first text leaf.
+        public string? TextIn(Element box)
+        {
+            Handle<UiNode> node = box.Node;
+            while (!node.IsNone && App.Tree.Nodes.GetRef(node).Text is null)
+            {
+                node = App.Tree.Nodes.GetRef(node).FirstChild;
+            }
+
+            return node.IsNone ? null : App.Tree.Nodes.GetRef(node).Text!.Text.ToString();
+        }
+
         public string Focused() => App.AccessibilityOf(new Element(App.Tree, App.Tree.Focus.Focused)).Name ?? string.Empty;
 
-        public string Press(Key key)
+        public string Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
         {
-            _ = App.Keyboard.Press(key);
+            _ = App.Keyboard.Press(key, modifiers);
             _ = App.PumpAndSettle();
             return Focused();
         }

@@ -295,7 +295,8 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public IGlyphRasterizer CreateRasterizer() => new HeadlessGlyphs();
 
-        public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec) => Window = new ClosingWindow(core, spec.Title, at, Log, OnWindowGone);
+        public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec, IPlatformWindow? owner = null) =>
+            Window = new ClosingWindow(core, spec.Title, at, Log, OnWindowGone);
 
         public int Run()
         {
@@ -319,6 +320,8 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
         public void Wake() { }
 
         public ISessionEnd? SessionEnd { get; set; }
+
+        public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => throw new NotSupportedException();
 
         public void Dispose() => _fonts.Dispose();
     }
@@ -397,7 +400,11 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public void Activate() { }
 
+        public void Announce(string message, AnnouncePriority priority) { }
+
         public void SetState(WindowState state) { }
+
+        public void SetEnabled(bool enabled) { }
 
         public void RequestClose() { }
 
@@ -419,8 +426,16 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
     {
         public string? GetText() => null;
 
+        public string? GetHtml() => null;
+
+        public ClipboardImage? GetImage() => null;
+
+        public bool HasImage() => false;
+
         public bool HasText() => false;
 
         public bool SetText(string text) => false;
+
+        public bool SetText(string text, string? html) => false;
     }
 }

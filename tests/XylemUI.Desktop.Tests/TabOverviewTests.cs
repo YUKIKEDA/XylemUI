@@ -1284,7 +1284,7 @@ public sealed class TabOverviewTests
             }
         }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class EmptyGlyphs : IGlyphRasterizer

@@ -1118,7 +1118,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
     ///
     /// Expected:
     /// - The log is "wrap ja dark core's surface", "root ja dark core's surface", "wrapped". The wrapper's box is the root node's
-    ///   child and the tree's key root, and the root's box is the wrapper's box's child.
+    ///   child, and the root's box is the wrapper's box's child and the tree's key root (design §7.2, "配る経路", Issue #1953).
     /// </remarks>
     [Fact]
     public void Mount_RunsTheWrapperInsideTheRootValues_AroundTheRoot() =>
@@ -1152,7 +1152,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             string[] expected = ["wrap ja dark core's surface", "root ja dark core's surface", "wrapped"];
             Assert.Equal(expected, log);
             Assert.Equal(core.RootNode, outerParent);
-            Assert.Equal(outer.Node, keyRoot);
+            Assert.Equal(inner.Node, keyRoot);
             Assert.Equal(outer.Node, innerParent);
 
             string Seen() =>
@@ -2060,6 +2060,10 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
         public void Activate() => Requests.Add("activate");
 
+        public void SetEnabled(bool enabled) { }
+
+        public void Announce(string message, AnnouncePriority priority) => Requests.Add($"announce {message} {priority}");
+
         public void RequestClose() => Requests.Add("close");
 
         public void Minimize() => Requests.Add("minimize");
@@ -2111,9 +2115,17 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
     {
         public string? GetText() => null;
 
+        public string? GetHtml() => null;
+
+        public ClipboardImage? GetImage() => null;
+
+        public bool HasImage() => false;
+
         public bool HasText() => false;
 
         public bool SetText(string text) => false;
+
+        public bool SetText(string text, string? html) => false;
     }
 
     private sealed class NoPlatform : IPointerPlatform

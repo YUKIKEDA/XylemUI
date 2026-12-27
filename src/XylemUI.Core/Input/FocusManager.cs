@@ -18,9 +18,6 @@ internal sealed class FocusManager
     // A handler that keeps moving the focus from the focus events is not followed past a few moves (as the window's rehit).
     private const int PendingMoves = 4;
 
-    // The most frames one focus passes through to its field (UiTree.SetFocusTarget): a part's frame in another part's frame.
-    private const int MaxFocusTargets = 4;
-
     // The scopes of the open popups, the first pushed first, over the window's scope.
     private readonly List<FocusScope> _scopes = [];
 
@@ -150,8 +147,9 @@ internal sealed class FocusManager
         NodeHandle top = node;
         for (NodeHandle at = node; !at.IsNone; at = Tree.Nodes.GetRef(at).Parent)
         {
+            // A node hidden by its own visibility that the focus shows takes it all the same (design §2.13, "状態の間だけ見せる").
             ref UiNode a = ref Tree.Nodes.GetRef(at);
-            if (a.HidesSubtree || a.IsInert)
+            if ((a.HidesSubtree && (at != node || !Tree.TabsWhileHidden(node))) || a.IsInert)
             {
                 return false;
             }
@@ -428,7 +426,7 @@ internal sealed class FocusManager
         // frame too; the node a target names is checked as any other, so a disabled field or one outside the modal scope takes none.
         for (int hops = 0; !CanFocus(node); hops++)
         {
-            if (hops == MaxFocusTargets || !Tree.TryGetFocusTarget(node, out node))
+            if (hops == UiTree.MaxFocusTargets || !Tree.TryGetFocusTarget(node, out node))
             {
                 return false;
             }
@@ -778,9 +776,83 @@ internal sealed class FocusManager
             return false;
         }
 
+        next = EnteredAtEnd(next, current, backward);
         Request(next);
         AskToReveal(next);
         return true;
+    }
+
+    // Tells the lists that keep to their bottom which of their rows a node that took the focus is in.
+    private void NoteInLists(NodeHandle node)
+    {
+        if (!Tree.HasVirtualHosts || !Tree.Nodes.IsAlive(node))
+        {
+            return;
+        }
+
+        for (NodeHandle child = node; !child.IsNone; child = Tree.Nodes.GetRef(child).Parent)
+        {
+            NodeHandle parent = Tree.Nodes.GetRef(child).Parent;
+            if (!parent.IsNone && Tree.VirtualHostOf(parent) is { EntersAtEnd: true } host)
+            {
+                host.NoteFocus(child);
+            }
+        }
+    }
+
+    // Where a move that enters a list that keeps to its bottom (VirtualOptions.BottomAligned) goes in place of the node the walk found:
+    // the stop of the row that had the focus before, or of the last item's row, or with none there the last stop of the rows made
+    // (design §3.4, "下にそろえる一覧"). The outermost list entered is asked. Any other move goes where the walk says.
+    private NodeHandle EnteredAtEnd(NodeHandle next, NodeHandle current, bool backward)
+    {
+        NodeHandle box = default;
+        for (NodeHandle n = Tree.Nodes.GetRef(next).Parent; !n.IsNone; n = Tree.Nodes.GetRef(n).Parent)
+        {
+            if (Tree.VirtualHostOf(n) is { EntersAtEnd: true } && (current.IsNone || !Tree.IsInSubtree(current, n)))
+            {
+                box = n;
+            }
+        }
+
+        if (box.IsNone)
+        {
+            return next;
+        }
+
+        IVirtualHost host = Tree.VirtualHostOf(box)!;
+        NodeHandle row = host.MakeEntryRow(out bool made);
+        if (row.IsNone)
+        {
+            return next;
+        }
+
+        NodeHandle stop = Next(row, backward, default);
+        if (!stop.IsNone)
+        {
+            if (made)
+            {
+                // Scrolled to by its index now, so that the next frame lays it out where it shows, as FocusIndex does.
+                _ = host.RevealRow(row);
+            }
+
+            return stop;
+        }
+
+        if (made)
+        {
+            host.DropRow(row);
+        }
+
+        NodeHandle last = next;
+        for (NodeHandle child = Tree.Nodes.GetRef(box).FirstChild; !child.IsNone; child = Tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (host.IndexOf(child, out _) && Next(child, backward, default) is { IsNone: false } found)
+            {
+                last = found;
+            }
+        }
+
+        return last;
     }
 
     // The innermost virtualized list's box a node is in, and the row of it the node is in; with no list in the tree, none.
@@ -835,8 +907,10 @@ internal sealed class FocusManager
             bool enabled = (n.Pseudo & PseudoState.Disabled) == 0;
 
             // A disabled subtree is passed over, but for its top node when it takes the focus while disabled (design §13.1); so is one
-            // that takes no input (UiTree.SetInert), whose nodes CanFocus refuses.
-            if (!n.HidesSubtree && !n.IsInert && (enabled || FocusableWhileDisabled(ref n)))
+            // that takes no input (UiTree.SetInert), whose nodes CanFocus refuses. A hidden subtree is passed over, but for its top
+            // node when the focus shows it (design §2.13, "状態の間だけ見せる"): its descendants stay hidden.
+            bool shown = !n.HidesSubtree;
+            if ((shown || Tree.TabsWhileHidden(node)) && !n.IsInert && (enabled || FocusableWhileDisabled(ref n)))
             {
                 if (n.Input is { Focusable: true } input)
                 {
@@ -878,7 +952,7 @@ internal sealed class FocusManager
                     }
                 }
 
-                if (enabled && !n.FirstChild.IsNone)
+                if (shown && enabled && !n.FirstChild.IsNone)
                 {
                     node = n.FirstChild;
                     continue;
@@ -1341,6 +1415,7 @@ internal sealed class FocusManager
 
         PreviousFocused = previous;
         Focused = node;
+        NoteInLists(node);
         Tree.Actions.FocusChanged();
         SyncTransientScopes(node, previous);
         Tree.Popups.FocusMoved(node);
