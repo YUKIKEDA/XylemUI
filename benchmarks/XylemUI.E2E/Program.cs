@@ -72,6 +72,8 @@
 //                              images it puts in the atlas (row T19, TextAlignCost.cs)
 //   text-trim [none|end|end2|start|middle]  no window: resize-text's tree with the root column's trimming: the first layout, the
 //                              resizes, the draw stage, and a row moved with trimmed states on the rows (row T17, TextTrimCost.cs)
+//   text-shadow-move           no window: the frames in which the shadow of 100 texts, or of one of them, moves its color or its blur
+//                              (row T14)
 //   text-spacing [noto|meiryo] [plain|punct|sentence]  no window: resize-text's tree in a font with or without halt, of a text
 //                              without punctuation, with a trimmed pair, or with marks that do not pair: the first layout, the
 //                              resizes, their bytes, and reshapes (row T22, TextSpacingCost.cs)
@@ -81,6 +83,8 @@
 //   text-buffer N [string|rope [chunk]]  no window: a character typed into a text of N characters held by a string or by a
 //                              TextBuffer, with the 40 lines around it: each stage to the frame's end, the bytes the text keeps,
 //                              and its reads (row DV2, TextBufferCost.cs)
+//   code-field N               no window: a code field over N lines: a character, Enter, scrolls, and the lines drawn again, each to
+//                              the frame's end (row DV3, CodeFieldCost.cs)
 //   text-style [passes]        no window: a size, then a weight, set on the root column of resize-text's 10,000 text leaves,
 //                              against the same value set on each leaf: the setters' time, the layout pass after them, the
 //                              leaves marked and resolved, and the setters' bytes (row TS1, TextStyleCost.cs)
@@ -168,6 +172,8 @@
 //   schedule [--appointments N] [--a11y-tree]  a week of N appointments (500), without a look and in the Fluent one: the frames that
 //                              make it, show the week after or before, and scroll the hours, in stages, with their bytes; with
 //                              --a11y-tree, with the accessibility tree alone (row SC2, ScheduleCost.cs)
+//   schedule --month [...]     the same of a month: the frames that make it, show the month after or before, and give it a height
+//                              with room for more or fewer lines (row SC3)
 //   datetimefield              a segmented date and time field over the todo sample: the frames of its arrows, a digit, and Enter,
 //                              in stages, with their bytes (row B12, DateTimeFieldCost.cs)
 //   rollingpicker [--a11y-tree]  a date picker and a time picker over the todo sample, without a look and in the Fluent one: the frames that open and close their
@@ -431,6 +437,9 @@
 //                              as an extended GridView instead: the arrows along and across the lines, Shift+Down, PageDown, Down
 //                              across the headers of a grid in groups, and the band's moves, timed by stage, with their bytes (row
 //                              B4, GridViewCost.cs)
+//   list-extent                no window: a list of 10,000 rows that are measured, have one length, or take the lengths the app gives
+//                              (VirtualOptions.ExtentOf): scrolls inside the rows made and down, a far ScrollToIndex, the items
+//                              again, and a length that changes, timed by stage, with their bytes (row SC8, ListExtentCost.cs)
 using System.Globalization;
 using XylemUI.E2E;
 
@@ -602,7 +611,7 @@ return SceneErrors.Finish(
         : args.Length > 2 && args[1] == "--opens" ? DatePickerCost.Profile(Number(2, 2_000))
         : DatePickerCost.Run(),
         "calendar" => CalendarCost.Run(a11yTree: args.Contains("--a11y-tree")),
-        "schedule" => ScheduleCost.Run(Option("--appointments", 500), a11yTree: args.Contains("--a11y-tree")),
+        "schedule" => ScheduleCost.Run(Option("--appointments", 500), a11yTree: args.Contains("--a11y-tree"), month: args.Contains("--month")),
         "datetimefield" => DateTimeFieldCost.Run(),
         "rollingpicker" => RollingPickerCost.Run(a11yTree: args.Contains("--a11y-tree")),
         "button-make" => ButtonMakeCost.Run(),
@@ -612,6 +621,7 @@ return SceneErrors.Finish(
             rope: args.Length < 3 || args[2] == "rope",
             args.Length > 3 ? int.Parse(args[3], CultureInfo.InvariantCulture) : XylemUI.Text.TextBuffer.DefaultChunk
         ),
+        "code-field" => CodeFieldCost.Run(args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 100_000),
         "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
         "actions" => ActionCost.Run(),
         "keymap" => args.Contains("--first-pieces") ? KeymapCost.FirstPieces() : KeymapCost.Run(countFaults: !args.Contains("--no-faults")),
@@ -690,6 +700,7 @@ return SceneErrors.Finish(
         "text-align" => TextAlignCost.Run(args.Length > 1 ? args[1] : null),
         "text-align-body" => TextAlignCost.Body(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-trim" => TextTrimCost.Run(args.Length > 1 ? args[1] : null),
+        "text-shadow-move" => TextShadowMoveCost.Run(),
         "text-spacing" => TextSpacingCost.Run(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-shadow" => TextShadowCost.Run(args.Contains("--plain")),
         "text-style-buttons" => TextStyleCost.Buttons(Number(1, 1_000), Number(2, 21)),
@@ -751,6 +762,7 @@ return SceneErrors.Finish(
         "input-latency" => InputLatency.Run(args),
         "fluent-status" => FluentStatusCost.Run(reverse: args.Contains("--reverse")),
         "info-bar-resize" => InfoBarResizeCost.Run(reverse: args.Contains("--reverse")),
+        "list-extent" => ListExtentCost.Run(),
         "tilegrid" => args.Contains("--gridview") ? GridViewCost.Run() : TileGridCost.Run(minFirst: args.Contains("--min-first")),
         _ => Unknown(scenario),
     }
