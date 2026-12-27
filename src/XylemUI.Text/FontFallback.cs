@@ -1,4 +1,5 @@
 using System.Reflection;
+using XylemUI.Text.Bidi;
 
 namespace XylemUI.Text;
 
@@ -242,16 +243,20 @@ public static class FontFallback
         Unicode.ScriptRuns scripts = ScriptsOf(text, start, end, runs);
         while (start < end)
         {
-            FontMatch match = ResolveWithFallback(provider, text, start, language, request);
-            if (match.Length <= 0 || match.Length > text.Length - start)
+            // The marks of direction show nothing, so the font of the text next to them has them: the one after the marks a match
+            // starts with, and else the one before.
+            int read = SkipMarks(text, start, end);
+            read = read == end ? start : read;
+            FontMatch match = ResolveWithFallback(provider, text, read, language, request);
+            if (match.Length <= 0 || match.Length > text.Length - read)
             {
-                throw new InvalidOperationException($"The font provider matched {match.Length} characters at {start} of {text.Length}.");
+                throw new InvalidOperationException($"The font provider matched {match.Length} characters at {read} of {text.Length}.");
             }
 
             // Checked at the run's end alone, not by walking the run: most texts are one run, which ends at the text's end. A run that
             // ends inside a cluster goes on to the cluster's end, found by walking the cluster forward from its start once, so that a
             // long cluster is not read again at each of its code points (Issue #1190).
-            int stop = Math.Min(end, start + match.Length);
+            int stop = SkipMarks(text, Math.Min(end, read + match.Length), end);
             if (stop < end && !Unicode.Graphemes.IsBoundary(text, stop))
             {
                 stop = Math.Min(end, Unicode.Graphemes.NextBoundary(text, Unicode.Graphemes.PreviousBoundary(text, stop)));
@@ -271,6 +276,16 @@ public static class FontFallback
                 start = cut;
             }
         }
+    }
+
+    private static int SkipMarks(ReadOnlySpan<char> text, int start, int end)
+    {
+        while (start < end && BidiParagraph.IsMark(text[start]))
+        {
+            start++;
+        }
+
+        return start;
     }
 
     // The scripts of the paragraph a place is in, from the place on, as far as the part goes.

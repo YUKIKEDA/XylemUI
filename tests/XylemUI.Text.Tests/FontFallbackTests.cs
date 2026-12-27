@@ -281,6 +281,41 @@ public sealed class FontFallbackTests
     }
 
     /// <summary>
+    /// The characters that give directions and show nothing go with the font of the text next to them, so that a value put between them
+    /// does not cut the runs of its text (design §4.2, "文言に差し込む名前や数").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A provider that draws ASCII letters and spaces with font A, kana with B at a scale of 0.5, and has no font for the rest.
+    ///
+    /// Steps:
+    /// - Split "a FSI b PDI c", "FSI あ PDI c", "a FSI あ PDI c", and "FSI PDI" (FSI is U+2068, PDI is U+2069).
+    ///
+    /// Expected:
+    /// - One run of A. B for FSI, the kana, and PDI, then A. A for "a" and FSI, B for the kana and PDI, then A. The bundled font, as the
+    ///   provider has none for them, where there is no other text.
+    /// </remarks>
+    [Fact]
+    public void Split_MarksOfDirection_TakeTheFontNextToThem()
+    {
+        using Font a = TestFont.Open();
+        using Font b = TestFont.Open();
+        var provider = new ByKindProvider(a, b);
+
+        Assert.Equal([(a, 5)], Runs("a\u2068b\u2069c"));
+        Assert.Equal([(b, 3), (a, 1)], Runs("\u2068あ\u2069c"));
+        Assert.Equal([(a, 2), (b, 2), (a, 1)], Runs("a\u2068あ\u2069c"));
+        Assert.Equal([(FontFallback.Bundled, 2)], Runs("\u2068\u2069"));
+
+        List<(Font, int)> Runs(string text)
+        {
+            var runs = new List<FontRun>();
+            FontFallback.Split(provider, text, TestFont.Japanese, FontRequest.Default, runs);
+            return [.. runs.Select(static r => (r.Font, r.Length))];
+        }
+    }
+
+    /// <summary>
     /// An edited text takes the runs of the paragraphs that did not change, moved by the change of length, and asks the provider for
     /// the changed ones alone.
     /// </summary>

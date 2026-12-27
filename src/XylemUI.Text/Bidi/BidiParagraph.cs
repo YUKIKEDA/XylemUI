@@ -274,6 +274,14 @@ internal sealed class BidiParagraph
         return _runs.AsSpan(0, count);
     }
 
+    /// <summary>
+    /// Returns whether a character is one of the marks, embeddings, and isolates of UAX #9, which give directions and show nothing.
+    /// </summary>
+    /// <param name="character">The character.</param>
+    /// <returns><see langword="true"/> when it is.</returns>
+    public static bool IsMark(char character) =>
+        character is '\u061C' or '\u200E' or '\u200F' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
+
     private static bool AnyTurns(ReadOnlySpan<char> text)
     {
         foreach (char c in text)

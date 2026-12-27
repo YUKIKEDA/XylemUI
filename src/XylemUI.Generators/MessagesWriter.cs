@@ -23,6 +23,7 @@ internal static class MessagesWriter
     private const string Rules = "global::XylemUI.PluralRules";
 
     private const string WriteCall = "global::XylemUI.NodeTextWriterExtensions.Write";
+    private const string ValuesClass = "global::XylemUI.MessageValues";
     private const string InlineCall = "global::XylemUI.NodeTextWriterExtensions.Inline";
 
     /// <summary>
@@ -632,7 +633,7 @@ internal static class MessagesWriter
         (int literal, int formatted) = Counts(parts);
         string handler = "global::System.Runtime.CompilerServices.DefaultInterpolatedStringHandler";
         Line(text, 3, "var " + builder + " = new " + handler + "(" + Number(literal) + ", " + Number(formatted) + ");");
-        Statements(text, 3, parts, message, new Sink(builder, IsString: true, outside, formats));
+        Statements(text, 3, parts, message, new Sink(builder, IsString: true, outside, formats, IsAlone: true));
         Line(text, 3, "return " + builder + ".ToStringAndClear();");
         Line(text, 2, "}");
         Line(text, 0, string.Empty);
@@ -651,12 +652,13 @@ internal static class MessagesWriter
 
         Line(text, 2, "public " + modifier + " void " + message.Member + "(ref " + Writer + " " + writer + ", " + writerParameters + ")");
         Line(text, 2, "{");
-        Statements(text, 3, parts, message, new Sink(writer, IsString: false, outside, formats));
+        Statements(text, 3, parts, message, new Sink(writer, IsString: false, outside, formats, IsAlone: true));
         Line(text, 2, "}");
     }
 
     private static void Statements(StringBuilder text, int depth, List<MessagePart> parts, MessageDefinition message, Sink sink)
     {
+        sink = sink with { IsAlone = sink.IsAlone && parts.Count == 1 };
         foreach (MessagePart part in parts)
         {
             switch (part)
@@ -677,18 +679,15 @@ internal static class MessagesWriter
                         break;
                     }
 
-                    if (sink.Formats.Of(message, parameter) is { } format)
+                    string? format = sink.Formats.Of(message, parameter);
+                    if (format is not null)
                     {
                         // A number or a date in its format, a number with none in the locale's decimal format (design §4.11, "数値の書式",
                         // "日付の書式", "書式を書かない数の差し込み").
                         value = format + ".Of(" + value + ")";
                     }
 
-                    Line(
-                        text,
-                        depth,
-                        sink.IsString ? sink.Name + ".AppendFormatted(" + value + ");" : WriteCall + "(ref " + sink.Name + ", " + value + ");"
-                    );
+                    Value(text, depth, value, isString: format is null, sink);
                     break;
                 case SelectPart select:
                     Line(text, depth, "switch (" + Identifier(select.Name) + ")");
@@ -716,16 +715,35 @@ internal static class MessagesWriter
                         "this.Tables.DecimalFormat",
                         sink.Outside
                     );
-                    Line(
-                        text,
-                        depth,
-                        sink.IsString ? sink.Name + ".AppendFormatted(" + number + ");" : WriteCall + "(ref " + sink.Name + ", " + number + ");"
-                    );
+                    Value(text, depth, number, isString: false, sink);
                     break;
                 case PluralPart plural:
                     Plural(text, depth, plural, message, sink);
                     break;
             }
+        }
+    }
+
+    // Writes a value so that its direction does not move the text around it (design §4.2, "文言に差し込む名前や数"). A value that is the
+    // whole message is written as it is.
+    private static void Value(StringBuilder text, int depth, string value, bool isString, Sink sink)
+    {
+        string target = "(ref " + sink.Name + ", this.Tables";
+        if (isString && !sink.IsAlone)
+        {
+            Line(text, depth, ValuesClass + ".Write" + target + ", " + value + ");");
+            return;
+        }
+
+        if (!sink.IsAlone)
+        {
+            Line(text, depth, ValuesClass + ".Open" + target + ");");
+        }
+
+        Line(text, depth, sink.IsString ? sink.Name + ".AppendFormatted(" + value + ");" : WriteCall + "(ref " + sink.Name + ", " + value + ");");
+        if (!sink.IsAlone)
+        {
+            Line(text, depth, ValuesClass + ".Close" + target + ");");
         }
     }
 
@@ -1093,8 +1111,9 @@ internal static class MessagesWriter
         _ = text.Append(line).Append('\n');
     }
 
-    // Where a member's statements write: a string handler, or a text node's writer.
-    private readonly record struct Sink(string Name, bool IsString, Outside Outside, ClassFormats Formats);
+    // Where a member's statements write: a string handler, or a text node's writer. IsAlone: whether nothing of the message is before
+    // or after what the statements write.
+    private readonly record struct Sink(string Name, bool IsString, Outside Outside, ClassFormats Formats, bool IsAlone);
 
     // Whether a class of the dictionary, the base or a locale's, makes a format that reads the 24-hour setting: a format of a
     // placeholder that no text writes is not made (ClassFormats), and does not count. Translations of another assembly's dictionary
