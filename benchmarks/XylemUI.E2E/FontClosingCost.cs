@@ -12,11 +12,12 @@ namespace XylemUI.E2E;
 // 420 x 600 in the light Fluent theme with no GPU, as font-picker's: the Fluent font picker opens and goes to its end a page a frame,
 // which opens every family's font, and is then hidden; the text "A" stays. The clock is the system's, and the look's timer posts to
 // the UI thread's context, which the loop runs, as a window's message loop does.
-// - idle: for 45 s, no frame is asked for: the looks close up to 10 fonts each. look_us_*, look_bytes: the looks that closed a font;
+// - idle: for 75 s, no frame is asked for: the looks close up to 10 fonts each. look_us_*, look_bytes: the looks that closed a font;
 //   idle_closed: the fonts closed.
 // - busy: every font read again (the picker opened and scrolled again), then for 75 s each tick asks for a frame (the text's color),
 //   so the look finds a frame waiting and, after 30 s of that, frames close one font each. closing_us_*, closing_bytes: the frames that
 //   closed a font; kept_us_*, kept_bytes: the other frames of the same ticks; busy_closed: the fonts closed.
+// - *_over_16_7: how many of those took longer than a frame of 60 Hz.
 // - fonts: the fonts open after the picker's first pass; private_mb_before, private_mb_idle, private_mb_busy: the process's private
 //   bytes after the first pass, after the idle part, and after the busy part.
 // The base before the closing runs the same ticks with Closed always 0 (the measurement of row T20 makes that copy).
@@ -42,7 +43,7 @@ internal static class FontClosingCost
         var looks = new List<double>();
         long lookBytes = 0;
         int closedBefore = scene.Closed;
-        long end = Stopwatch.GetTimestamp() + (long)(Stopwatch.Frequency * 45.0);
+        long end = Stopwatch.GetTimestamp() + (long)(Stopwatch.Frequency * 75.0);
         while (Stopwatch.GetTimestamp() < end)
         {
             Thread.Sleep(Tick);
@@ -118,6 +119,7 @@ internal static class FontClosingCost
         report.Number(name + "_us_p50", sorted.Length == 0 ? -1 : sorted[sorted.Length / 2]);
         report.Number(name + "_us_p95", sorted.Length == 0 ? -1 : sorted[(int)(sorted.Length * 0.95)]);
         report.Number(name + "_us_max", sorted.Length == 0 ? -1 : sorted[^1]);
+        report.Number(name + "_over_16_7", sorted.Count(us => us > 16_700));
     }
 
     // The UI thread's context: what the timer posts waits until the loop runs it.
