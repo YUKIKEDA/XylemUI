@@ -6639,7 +6639,7 @@ Fluent.ChatBubble(Column(Attachments(message), DocumentView(message.Body)).Gap(8
 - **確かめ方:**
   - `Fluent.ChatBubble`: 明るい・暗い・ハイコントラストのゴールデン画像（`XylemUI.Theme.Fluent.Tests`）。長い文が 80 % で折り返すこと、右に寄ること
   - 見本（ヘッドレス）: 送ると止めるの切り替えと、止めた所までの答えが残ること。最後の発言だけを直せること。線が最初の字まで出て消えること。下へ戻るボタンが、付いていく間は出ず、離れると数を出し、押すと付いていくこと。絵のダイアログが Esc・×・外の押しで閉じること。読み上げ（始まりの 1 回、`AccessibleItem` の名前、絵の名前）
-- **測ること:** フレームの新しい段は無い（吹き出しは箱と子の組み合わせである）。線の動きのフレームと、流れて伸びる答えのフレームで、割り当てが 0 であることを見本のヘッドレスのテストで確かめる
+- **測ること:** フレームの新しい段は無い（吹き出しは箱と子の組み合わせである）。線だけが動くフレーム（新しい字が来ないフレーム）の割り当てが 0 であることを、見本のヘッドレスのテストで確かめる。字が来たフレームは、来た字の文字列と、文書の形の作り直しの分を割り当てる。見本の答えは、来るたびに本文の `Document` を作り直す（`Document` の書き換えの口は公開されていない。流れて来る文字の追記は行 DV5）
 
 **予定表（行 SC1、Issue #1915）:** 予定を日・週・月の格子に並べ、押して選び、ドラッグと入力の画面で直す部品を足す。繰り返しの決まりを入力する画面（行 SC7。下の「予定表の繰り返し」）と、時間が横に進む表示（タイムライン、行 SC6）は含まない。上流は、FullCalendar v7.2.0（MIT、`packages/preact/src/` から）と、Syncfusion の Flutter 用の予定表（`syncfusion/flutter-widgets` のコミット `339cdc24`、`packages/syncfusion_flutter_calendar/lib/src/calendar/` から。独自のライセンスなので、見える動きだけを使う）で読んだ。WinUI の CalendarView は日付を選ぶ部品で、予定は日ごとの色の帯だけである。Flutter 3.47.8 と Avalonia 12.1.4 の本体、Fluent v9 には、時間の格子に予定を並べる部品が見つからなかった。行 SC2 の公開の名前（`Schedule`、`Appointment`、`AppointmentCategory`、`AppointmentLook`、`ScheduleOptions`、`ScheduleView`、`ScheduleStyle`、`ScheduleActions` と、そのメンバー）は決定である（[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085127713)）。行 SC2 の分に、提案は残っていない。その印の無い文は、作りの細部である。行 SC4 の分では、月の格子で動かす時と、月の格子でなぞる時の決まりだけが提案（オーナーの確認待ち）である。月の格子と入力の画面（行 SC3・SC5）では、印の無い文と名前は、すべて提案（オーナーの確認待ち）である。
 
