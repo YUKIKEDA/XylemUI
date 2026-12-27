@@ -56,6 +56,7 @@ public sealed partial class DisplayList
         int first = GlyphCount;
         int firstRun = _usedRuns;
         int pending = _pendingCount;
+        _leftOut = false;
         DrawLine(glyphs, runs, styles, atlas, x, baseline, color, coverage, aliased);
 
         line.Atlas = null;
@@ -107,6 +108,8 @@ public sealed partial class DisplayList
         line.Aliased = aliased;
         line.Color = color.Packed;
         line.Single = single;
+        line.LeftOut = _leftOut;
+        line.Clip = _leftOut ? TextClip() : default;
         if (single)
         {
             LaidGlyph glyph = glyphs[0];
@@ -139,6 +142,12 @@ public sealed partial class DisplayList
 
         Vector2 origin = PlaceInPixels(TScope.In, x, baseline, ref coverage, out float toPixels);
         if (line.ToPixels != toPixels || line.Asked != coverage || (line.Coverage == GlyphCoverage.Color && line.Color != color.Packed))
+        {
+            return false;
+        }
+
+        // The quads without the glyphs beside the clip are the line's only under the same clip, at the same place.
+        if (line.LeftOut && (line.OriginX != origin.X || line.Clip != (TScope.In ? TextClip() : NoClip)))
         {
             return false;
         }
