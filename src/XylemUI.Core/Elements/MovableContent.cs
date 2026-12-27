@@ -225,13 +225,14 @@ public sealed class MovableContent : IDisposable
         }
 
         UiTree tree = _tree!;
+        UiWindow window = tree.WindowOf(Root);
         NodeHandle waited = FocusWaitsIn;
         FocusWaitsIn = default;
         if (Box.IsNone)
         {
             if (_makerGone)
             {
-                tree.Focus.Lose(Root);
+                window.Focus.Lose(Root);
                 Dispose();
                 return;
             }
@@ -240,15 +241,15 @@ public sealed class MovableContent : IDisposable
             {
                 _paused = true;
                 Scope.Pause(_scope);
-                tree.Focus.Lose(Root);
-                tree.LosePointer?.Invoke(Root);
+                window.Focus.Lose(Root);
+                window.LosePointer?.Invoke(Root);
             }
         }
-        else if (waited == Box || !tree.Focus.CanFocus(tree.Focus.Focused))
+        else if (waited == Box || !window.Focus.CanFocus(window.Focus.Focused))
         {
             // It stayed where it was hidden, or came to where nobody sees it or where it is disabled: as if its page had been hidden or
             // disabled around it. Nothing is lost when the focus is elsewhere.
-            tree.Focus.Lose(Root);
+            window.Focus.Lose(Root);
         }
 
         if (DisabledChanged)
