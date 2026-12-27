@@ -12,7 +12,14 @@ internal sealed class GlyphKeyComparer : IEqualityComparer<GlyphKey>
     public static GlyphKeyComparer Instance { get; } = new();
 
     /// <inheritdoc/>
-    public bool Equals(GlyphKey x, GlyphKey y) =>
+    public bool Equals(GlyphKey x, GlyphKey y) => Same(in x, in y);
+
+    /// <summary>Returns whether two keys are the same glyph, as <see cref="Equals(GlyphKey, GlyphKey)"/> does, without copying them.</summary>
+    /// <param name="x">The one key.</param>
+    /// <param name="y">The other key.</param>
+    /// <returns>Whether they are the same.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool Same(in GlyphKey x, in GlyphKey y) =>
         ReferenceEquals(x.Font, y.Font)
         && x.GlyphId == y.GlyphId
         && x.PixelSize.Equals(y.PixelSize)
