@@ -158,7 +158,7 @@ public sealed class FluentScheduleTimelineTests
             ];
             var options = new ScheduleOptions<string>
             {
-                View = Signal.Create(timeline ? ScheduleView.TimelineDay : ScheduleView.Day),
+                View = Signal.Create(timeline ? ScheduleView.TimelineDay : ScheduleView.Days(1)),
                 Date = Signal.Create(new DateOnly(2000, 1, 3)),
                 TimelineHourWidth = timeline ? step : 60,
             };
