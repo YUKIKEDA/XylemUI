@@ -159,11 +159,11 @@ internal static unsafe class PathCost
     {
         List<double> waiting = [];
         int frame = 0;
-        do
+        while (waiting.Count == 0 || !renderer.PathShaders.IsReady)
         {
             waiting.Add(Draw());
             Thread.Sleep(idle ? 1100 : 16);
-        } while (!renderer.PathShaders.IsReady);
+        }
 
         report.Text("wait", idle ? "idle" : "busy");
         report.Number("waiting_first_ms", waiting[0]);

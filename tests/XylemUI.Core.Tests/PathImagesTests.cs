@@ -36,7 +36,7 @@ public sealed class PathImagesTests
         using var scene = new Scene();
         PathGeometry star = PathGeometry.Parse(Star);
 
-        AtlasImage image = scene.Frame(list => list.FillPath(star, Black)).Image;
+        uint image = scene.Frame(list => list.FillPath(star, Black)).ImageOrigin;
         PathRecord red = scene.Frame(list => list.FillPath(star, Red));
         PathRecord moved = scene.Frame(list => At(list, star, 30, 7));
         PathRecord second = scene.Frame(list =>
@@ -45,7 +45,7 @@ public sealed class PathImagesTests
             At(list, star, 60, 9);
         });
 
-        Assert.All([red, moved, second], record => Assert.Equal((PathForm.Image, image.X, image.Y), (record.Form, record.Image.X, record.Image.Y)));
+        Assert.All([red, moved, second], record => Assert.Equal((PathForm.Image, image), (record.Form, record.ImageOrigin)));
         Assert.Equal(moved.PlaceLeft + 30, second.PlaceLeft);
         Assert.Equal(1, scene.Images.PaintCount);
         PerformanceAssert.DoesNotAllocate(100, _ => scene.Prepare());
