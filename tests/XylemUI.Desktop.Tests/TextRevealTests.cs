@@ -76,8 +76,8 @@ public sealed class TextRevealTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A text field 100 wide of one line, holding 600 Hebrew letters without a break, which are three runs, each longer than the field;
-    ///   scrolled to its right end, as at its left end the last run fills it.
+    /// - A text field 100 wide of one line, holding 600 Hebrew letters without a break, which are three runs, each longer than the field.
+    ///   It opens at its right end, the start of the text.
     ///
     /// Steps:
     /// - Give the provider AccessKit's request ScrollIntoView for the last run, then for the first; run the frames after each. Scroll the
@@ -106,8 +106,6 @@ public sealed class TextRevealTests
         float viewport = app.Tree.ScrollStateOf(field.Node)!.ViewportValue.Width;
         float RightEnd(int run) => runs.Builder[run].Bounds.X + runs.Builder[run].Bounds.Width;
         float Offset() => app.Tree.ScrollOffsetOf(field.Node).X;
-        app.Tree.ScrollStateOf(field.Node)!.ScrollTo(new Vector2(1_000_000, 0));
-        _ = app.PumpAndSettle();
 
         Ask(app, provider, runs.Nodes[^1]);
         float last = Offset();
