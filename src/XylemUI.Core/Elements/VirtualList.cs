@@ -452,10 +452,16 @@ public sealed class VirtualListState
         });
 
     /// <summary>
-    /// Gets or sets a value indicating whether columns follow the state (<see cref="VirtualColumns"/>), which a grid of tiles does not
-    /// take.
+    /// Gets or sets the columns that follow the state (<see cref="VirtualColumns"/>), which a grid of tiles does not take, and whose
+    /// frozen part a strip of spans in the rows leaves out of its range; <see langword="null"/> for none.
     /// </summary>
-    internal bool HasColumns { get; set; }
+    internal VirtualColumns? Columns { get; set; }
+
+    /// <summary>
+    /// Gets or sets where the last strip of spans in the rows was across in the list's content (<see cref="SpansHost"/>), which a strip
+    /// made since takes until its first layout: the strips of a list's rows are mostly at the same place.
+    /// </summary>
+    internal float SpanStripLeft { get; set; }
 
     /// <summary>
     /// Gets the length before and after the viewport whose rows the list makes (<see cref="VirtualOptions.CacheExtent"/>), which

@@ -15,16 +15,14 @@ internal sealed class NodeWriter
     private readonly Utf8JsonWriter _json;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="NodeWriter"/> class, and brings the accessibility tree up to date, which it makes
-    /// when no assistive technology has asked for it yet.
+    /// Initializes a new instance of the <see cref="NodeWriter"/> class, and brings the accessibility tree up to date.
     /// </summary>
-    /// <param name="tree">The tree.</param>
+    /// <param name="tree">The tree, whose accessibility tree the caller holds (<see cref="AccessibilityReader"/>).</param>
     /// <param name="json">Where the nodes go.</param>
     public NodeWriter(UiTree tree, Utf8JsonWriter json)
     {
         _tree = tree;
         _json = json;
-        tree.Accessibility.Start();
         tree.Accessibility.Update();
     }
 
@@ -257,6 +255,9 @@ internal sealed class NodeWriter
                 break;
             case LayoutAlgorithm.Cells:
                 _json.WriteString("algorithm", "Cells");
+                break;
+            case LayoutAlgorithm.Spans:
+                _json.WriteString("algorithm", "Spans");
                 break;
             case LayoutAlgorithm.Viewbox { Fit: var fit }:
                 _json.WriteString("algorithm", "Viewbox");

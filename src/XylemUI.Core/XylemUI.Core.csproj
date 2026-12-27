@@ -105,6 +105,8 @@
     <!-- The developer tools read the tree and the frames of a running app and ship with Core's version (design §12.6, row DT1). -->
     <InternalsVisibleTo Include="XylemUI.DevTools" />
     <InternalsVisibleTo Include="XylemUI.DevTools.Tests" />
+    <InternalsVisibleTo Include="XylemUI.DevTools.Screen.Tests" />
+    <InternalsVisibleTo Include="DevToolsWindow" />
     <!-- A published program with no window tells the tools that an app starts, as XylemApp does. -->
     <InternalsVisibleTo Include="XylemUI.Fixtures.DevToolsPublish" />
     <!-- The app of the hot reload tests keeps the lines that make its parts, as the tools have it do, and prints its box's (row DT3). -->

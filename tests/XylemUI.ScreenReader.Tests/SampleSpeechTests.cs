@@ -41,7 +41,7 @@ public sealed class SampleSpeechTests
     /// - Shift+Tab to Save: Alt+Down, Escape.
     ///
     /// Expected:
-    /// - Wrap is a toggle button that is off, Wi-Fi one that is on; More and Erase are buttons, Help a link, Sort a collapsed button
+    /// - Wrap is a toggle button that is off, Pin (a toggle button of an icon alone) one that is off, Wi-Fi one that is on; More and Erase are buttons, Help a link, Sort a collapsed button
     ///   with a menu.
     /// - Save is a collapsed button with a menu, Bold a toggle button that is off, collapsed, with a menu; Alt+Down moves into
     ///   their menu (Save as, Strong) and Escape comes back collapsed; Bold's toggle part is off, and on after Space.
@@ -55,6 +55,7 @@ public sealed class SampleSpeechTests
     {
         var keys = new KeySteps();
         int wrap = keys.Add("tab");
+        int pin = keys.Add("tab");
         int wifi = keys.Add("tab");
         int more = keys.Add("tab");
         int erase = keys.Add("tab");
@@ -88,6 +89,7 @@ public sealed class SampleSpeechTests
 
         log.AssertSaid(0, "Buttons ウィンドウ", "Buttons window");
         log.AssertSaid(wrap, "Wrap トグルボタン 押されていません", "Wrap toggle button not pressed");
+        log.AssertSaid(pin, "Pin トグルボタン 押されていません", "Pin toggle button not pressed");
         log.AssertSaid(wifi, "Wi-Fi トグルボタン 押されています", "Wi-Fi toggle button pressed");
         log.AssertSaid(more, "More ボタン", "More button");
         log.AssertSaid(erase, "Erase ボタン", "Erase button");
@@ -1114,6 +1116,70 @@ public sealed class SampleSpeechTests
         Heard(editor, "Title");
         Heard(editor, "The text in the window's title bar");
         Heard(reset, log.InLocale("既定に戻す", "Reset to default"));
+    }
+
+    /// <summary>
+    /// The developer tools' window (row DT4a) reads the app's tree by its rows, and the selected part's line and values.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Inspected: a button "Save" with the test ID save, and a text, in an app that enabled the tools.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA. The tools' window is in English in both.
+    ///
+    /// Steps:
+    /// - Tab to the button and press F12; Tab through the window's parts up to the values; read the first value with NVDA's keys for objects, and the
+    ///   text beside it; go back to the search field, type save, and press Enter; press F12.
+    ///
+    /// Expected:
+    /// - The search field, "Show library parts", the button's row in the tree "Parts", the link to InspectedApp.cs, and the group
+    ///   "Values" are read; then the name of the first value, "id", and its text, a number.
+    /// - Enter reads the search's result with the row of the part it found.
+    /// - F12 gives the focus back to the button.
+    /// </remarks>
+    /// <param name="locale">The run's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Inspected_ToolWindow_ReadsTheTreeAndTheValues(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        _ = keys.Add("f12");
+        _ = keys.Add("wait:2000");
+        int search = keys.Add("tab");
+        int library = keys.Add("tab");
+        int row = keys.Add("tab");
+        int place = keys.Add("tab");
+        int values = keys.Add("tab");
+        int name = keys.Add("nvda+shift+down");
+        int text = keys.Add("nvda+shift+right");
+        _ = keys.Add("shift+tab", 4);
+        foreach (char letter in "save")
+        {
+            _ = keys.Add(letter.ToString());
+        }
+
+        int found = keys.Add("enter");
+        int foundEnd = keys.Add("wait:2000");
+        int closed = keys.Add("f12");
+        int closedEnd = keys.Add("wait:1000");
+
+        SpeechLog log = NvdaRun.Run("Inspected", locale, keys.Text);
+
+        AssertSaidWith(log, search, "Search", log.InLocale("エディット", "edit"));
+        log.AssertSaid(library, "Show library parts トグルボタン 押されていません", "Show library parts toggle button not pressed");
+        AssertSaidWith(log, row, "Parts", log.InLocale("ツリービュー", "tree view"));
+        AssertSaidWith(log, row, "Save", "save");
+        AssertSaidWith(log, place, "InspectedApp", log.InLocale("リンク", "link"));
+        AssertSaidWith(log, values, "Values", log.InLocale("グループ", "grouping"));
+        AssertSaidWith(log, name, "id", "id");
+        if (!log[text].Any(static said => said.Any(char.IsAsciiDigit)))
+        {
+            log.Fail($"Step {text} does not read the number of the part.");
+        }
+
+        log.AssertSaid(found, foundEnd, "1 of 1, Button \"Save\" #save");
+        log.AssertSaid(closed, closedEnd, "Save ボタン", "Save button");
     }
 
     /// <summary>
