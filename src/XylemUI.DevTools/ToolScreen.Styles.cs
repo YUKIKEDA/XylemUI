@@ -168,6 +168,7 @@ internal sealed partial class ToolScreen
 
     private Element StyleLine(StyleEntry entry, IReadOnlySignal<Color> quiet)
     {
+        IReadOnlySignal<FluentTheme> theme = FluentTheme.Current.Use();
         _ = Effect.Create(() =>
         {
             if (entry.Text.Get() != entry.Known)
@@ -179,9 +180,7 @@ internal sealed partial class ToolScreen
             .Field(
                 Elements
                     .Text(entry.Value.Name)
-                    .Foreground(
-                        Computed.Create(() => entry.IsTried.Get() ? FluentTheme.Current.Use().Get().Colors.ColorNeutralForeground1 : quiet.Get())
-                    )
+                    .Foreground(Computed.Create(() => entry.IsTried.Get() ? theme.Get().Colors.ColorNeutralForeground1 : quiet.Get()))
                     .Width(NameWidth),
                 () => Fluent.TextField(entry.Text, new TextFieldOptions { OnSubmit = _ => Post(_styles.End) }).TestId("style-" + entry.Value.Name),
                 new FieldOptions

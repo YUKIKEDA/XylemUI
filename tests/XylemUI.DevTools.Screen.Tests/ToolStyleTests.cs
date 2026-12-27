@@ -9,6 +9,8 @@ namespace XylemUI.DevToolsScreenTests;
 // The values tried from the tools' window and the list of them (design §12.6, "画面で値を試す").
 public sealed class ToolStyleTests
 {
+    private static readonly string[] Rows = ["one", "two"];
+
     /// <summary>
     /// A value typed is on the app at every keystroke, looks as the same value of <c>set_style</c>, and is in the list as in
     /// <c>style_changes</c>.
@@ -181,10 +183,10 @@ public sealed class ToolStyleTests
     /// - A box with a color and another one while the pointer is over it; the tools' window open with the box selected.
     ///
     /// Steps:
-    /// - Choose Hovered; type a color as the background; choose Normal.
+    /// - Choose Hovered; type a color as the background; take it back with Esc and try it with set_style; choose Normal.
     ///
     /// Expected:
-    /// - Four values of the look, the background with the app's hovered color. The box, with no pointer over it, is drawn in the typed color,
+    /// - Four values of the look, the background with the app's hovered color. The box, with no pointer over it, looks the same with both,
     ///   and the list names the state. Normal shows the box's own color.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -198,7 +200,7 @@ public sealed class ToolStyleTests
             Renderer = () => new WarpRenderer(),
         };
         await using ScreenApp app = await StartAsync(options);
-        app.Window.Pointer.Click(app.Window.Find("Hovered"));
+        app.Window.Pointer.Click(app.Window.FindByRole(SemanticsRole.TabItem, "Hovered").Single());
         _ = app.App.PumpAndSettle();
         Assert.Equal(["Background", "Foreground", "BorderPaint", "Opacity"], app.Screen.Styles.Entries.Get().Select(entry => entry.Value.Name));
         Assert.Equal("#00FF00", TextOf(app, "Background"));
@@ -206,11 +208,19 @@ public sealed class ToolStyleTests
         Focus(app, "Background");
         _ = app.Window.Keyboard.Type("#112233");
         _ = app.App.PumpAndSettle();
-        Color[] pixels = app.App.Windows[0].Capture(out int width, out _);
-        Assert.Equal(Color.FromRgb(0x112233), pixels[(2 * width) + 2]);
+        Color[] typed = app.App.Windows[0].Capture(out _, out _);
         Assert.Equal("Hovered Background  #00FF00 → #112233", app.Screen.Changes[1].Text);
 
-        app.Window.Pointer.Click(app.Window.Find("Normal"));
+        // The frame of the selected part lies over its padding, so the look is compared with the command's.
+        _ = app.Window.Keyboard.Press(Key.Escape);
+        _ = app.App.PumpAndSettle();
+        Assert.NotEqual(typed, app.App.Windows[0].Capture(out _, out _));
+        string box = NodeWriter.IdOf(app.App.Find("box").Node);
+        _ = Ask(app, "set_style", $$""","node":"{{box}}","name":"Background","state":"Hovered","value":"#112233" """);
+        _ = app.App.PumpAndSettle();
+        Assert.Equal(typed, app.App.Windows[0].Capture(out _, out _));
+
+        app.Window.Pointer.Click(app.Window.FindByRole(SemanticsRole.TabItem, "Normal").Single());
         _ = app.App.PumpAndSettle();
         Assert.Equal("#336699", TextOf(app, "Background"));
     }
@@ -281,7 +291,7 @@ public sealed class ToolStyleTests
         }
 
         _ = app.App.PumpAndSettle();
-        app.Window.Pointer.Click(app.Window.Find("Changes (3)"));
+        app.Window.Pointer.Click(app.Window.FindByRole(SemanticsRole.TabItem, "Changes (3)").Single());
         _ = app.App.PumpAndSettle();
 
         app.Window.Pointer.Click(app.Window.FindByRole(SemanticsRole.Button, "Copy Padding")[0]);
@@ -341,7 +351,7 @@ public sealed class ToolStyleTests
 
         items.Set(["two"]);
         _ = app.App.PumpAndSettle();
-        app.Window.Pointer.Click(app.Window.Find("Changes"));
+        app.Window.Pointer.Click(app.Window.FindByRole(SemanticsRole.TabItem, "Changes").Single());
         _ = app.App.PumpAndSettle();
         Assert.Equal("Part #one: Height  44, taken away: its item is not in the list", Assert.Single(app.Screen.Changes).Text);
 
@@ -406,7 +416,7 @@ public sealed class ToolStyleTests
         _ = app.App.PumpAndSettle();
         if (changes)
         {
-            app.Window.Pointer.Click(app.Window.Find("Changes (1)"));
+            app.Window.Pointer.Click(app.Window.FindByRole(SemanticsRole.TabItem, "Changes (1)").Single());
             _ = app.App.PumpAndSettle();
         }
 
@@ -434,9 +444,7 @@ public sealed class ToolStyleTests
 
     private static async Task<ScreenApp> StartRowsAsync()
     {
-        ScreenApp app = await ScreenApp.StartAsync(static () =>
-            Column([.. new[] { "one", "two" }.Select(static id => Box().Width(50).Height(20).TestId(id))])
-        );
+        ScreenApp app = await ScreenApp.StartAsync(static () => Column([.. Rows.Select(static id => Box().Width(50).Height(20).TestId(id))]));
         app.Toggle();
         Select(app, "one");
         return app;

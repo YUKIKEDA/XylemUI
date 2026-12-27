@@ -576,6 +576,7 @@ internal sealed partial class ToolScreen(
                                 Primitive.SelectionArea(lines).Accessible(new AccessibilityInfo { Role = SemanticsRole.Group, Name = "Values" })
                             )
                             .Gap(12)
+                            .Padding(0, 8, 0, 0)
                     )
                     .ScrollBars(Fluent.ScrollBarOptions())
                     .FlexGrow(1)

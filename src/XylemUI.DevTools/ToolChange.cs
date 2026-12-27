@@ -48,8 +48,7 @@ internal sealed record ToolChange(string Key, TriedValue Value, bool IsPart, str
         for (int i = 0; i < tried.Dropped.Count; i++)
         {
             DroppedValue dropped = tried.Dropped[i];
-            string text =
-                PartOf(dropped.Value, default) + ": " + NameOf(dropped.Value) + "  " + dropped.Value.Text + ", taken away: " + ReasonOf(dropped);
+            string text = NamedOf(dropped.Value) + ": " + NameOf(dropped.Value) + "  " + dropped.Value.Text + ", taken away: " + ReasonOf(dropped);
             lines.Add(new ToolChange("dropped/" + text, dropped.Value, IsPart: false, text, string.Empty, default));
         }
 
@@ -92,14 +91,14 @@ internal sealed record ToolChange(string Key, TriedValue Value, bool IsPart, str
 
     private static string PartOf(TriedValue value, NodeHandle node)
     {
-        string label =
-            !node.IsNone ? PartValues.LabelOf(value.Window, node)
-            : value.TestId is { } testId ? "Part #" + testId
-            : "Part " + (PlaceOf(value) ?? value.Id);
+        string label = !node.IsNone ? PartValues.LabelOf(value.Window, node) : NamedOf(value);
         return !value.ForAll ? label + (node.IsNone ? " (not shown now)" : string.Empty)
             : value.Nodes.Count == 1 ? label + " (all: 1 part)"
             : string.Create(CultureInfo.InvariantCulture, $"{label} (all: {value.Nodes.Count} parts)");
     }
+
+    // A part that is not in the tree, by what is known of it.
+    private static string NamedOf(TriedValue value) => value.TestId is { } testId ? "Part #" + testId : "Part " + (PlaceOf(value) ?? value.Id);
 
     private static string NameOf(TriedValue value) => value.State == PseudoState.None ? value.Value.Name : value.State + " " + value.Value.Name;
 
