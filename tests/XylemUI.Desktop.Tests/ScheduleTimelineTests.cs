@@ -247,8 +247,7 @@ public sealed class ScheduleTimelineTests
         Signal<IReadOnlySet<string>> folded = Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "none" });
         ScheduleOptions<string> options = Options(ScheduleView.TimelineDay) with { Resources = static () => People, CollapsedGroups = folded };
         await using Scene scene = await Scene.StartAsync(_ => [At("b", 8, 9, "b"), At("d", 9, 10, "d")], options);
-        Element Sales() =>
-            scene.App.FindByRole(SemanticsRole.Group).First(e => scene.App.AccessibilityOf(e).Name!.StartsWith("Sales", StringComparison.Ordinal));
+        Element Sales() => scene.Group("Sales");
         List<(int, string)> seen = [];
         void See() => seen.Add((scene.Names(SemanticsRole.List).Length, string.Join(' ', folded.Peek().Order())));
 
@@ -351,14 +350,7 @@ public sealed class ScheduleTimelineTests
     public async Task Heading_StaysWhileItsRowsShow()
     {
         await using Scene scene = await Scene.StartAsync(_ => [], Options(ScheduleView.TimelineDay) with { Resources = static () => Many });
-        float Heading(string group) =>
-            scene
-                .App.AccessibilityOf(
-                    scene
-                        .App.FindByRole(SemanticsRole.Group)
-                        .First(e => scene.App.AccessibilityOf(e).Name!.StartsWith(group, StringComparison.Ordinal))
-                )
-                .Bounds.Y;
+        float Heading(string group) => scene.App.AccessibilityOf(scene.Group(group)).Bounds.Y;
         scene.Wheel(0, -13 * OneLine);
         float first = Heading("A");
         scene.Wheel(0, -10_000);
@@ -522,7 +514,7 @@ public sealed class ScheduleTimelineTests
 
         Assert.Equal(["two", "Sales", "6:00 AM"], Stops(scene));
         Assert.Equal(["two", "6:00 AM"], Stops(flat));
-        Element sales = scene.App.FindByRole(SemanticsRole.Group)[0];
+        Element sales = scene.Group("Sales");
         _ = scene.App.Tree.Focus.Focus(sales.Node);
         Assert.StartsWith("Ops", scene.Press(Key.Down), StringComparison.Ordinal);
         Assert.StartsWith("Ops", scene.Press(Key.Down), StringComparison.Ordinal);
@@ -691,17 +683,22 @@ public sealed class ScheduleTimelineTests
                 }
             }
         );
-        await using Scene scene = await Scene.StartAsync(_ => [], options, dress: dress);
+        var shown = Signal.Create(true);
+        await using Scene scene = await Scene.StartAsync(
+            () => Show(shown, () => Schedule(static _ => [], options, dress).Width(760).Height(400).FlexShrink(0)),
+            todayTimer: true
+        );
         Element line = Assert.Single(lines);
         float at = scene.App.Tree.WindowBoxOf(line.Node).X;
         scene.App.Pump(TimeSpan.FromHours(3));
-        _ = scene.App.PumpAndSettle();
+        scene.App.Pump(TimeSpan.Zero);
         float later = scene.App.Tree.WindowBoxOf(line.Node).X;
         date.Set(new DateOnly(2000, 1, 2));
-        _ = scene.App.PumpAndSettle();
+        scene.App.Pump(TimeSpan.Zero);
         bool hidden = scene.App.Tree.Nodes.GetRef(line.Node).Input?.Invisible == true;
         view.Set(ScheduleView.TimelineMonth);
-        _ = scene.App.PumpAndSettle();
+        scene.App.Pump(TimeSpan.Zero);
+        shown.Set(false);
 
         Assert.Equal((Beside, Beside + 180, true), (at, later, hidden));
         _ = Assert.Single(lines);
@@ -715,7 +712,7 @@ public sealed class ScheduleTimelineTests
     /// - A timeline of a week of 30 people with an appointment an hour, whose slot and line of now show.
     ///
     /// Steps:
-    /// - Scroll 1 across, and 1 down, 8 frames each, after as many to warm up.
+    /// - Scroll 10 both ways, off the hours and the rows; then 1 across, and 1 down, 8 frames each, after as many to warm up.
     ///
     /// Expected:
     /// - No byte is allocated.
@@ -733,6 +730,7 @@ public sealed class ScheduleTimelineTests
             }
         );
         ScrollState scroll = scene.Scroll;
+        scene.Wheel(-10, -10);
         long Step(Vector2 by)
         {
             long before = GC.GetAllocatedBytesForCurrentThread();
@@ -854,18 +852,17 @@ public sealed class ScheduleTimelineTests
         public static Task<Scene> StartAsync(
             Func<DateRange, IReadOnlyList<Appointment<string>>> appointments,
             ScheduleOptions<string> options,
-            Func<float>? width = null,
-            ScheduleDress? dress = null
+            Func<float>? width = null
         ) =>
             StartAsync(() =>
             {
-                Element schedule = dress is null ? Schedule(appointments, options) : Schedule(appointments, options, dress);
+                Element schedule = Schedule(appointments, options);
                 _ = Effect.Create(() => schedule.Width(width?.Invoke() ?? 760));
                 return schedule.Height(400).FlexShrink(0);
             });
 
         // The schedule at the window's top left, with a focusable box before it and one after it.
-        public static async Task<Scene> StartAsync(Func<Element> schedule)
+        public static async Task<Scene> StartAsync(Func<Element> schedule, bool todayTimer = false)
         {
             Element before = default;
             Element after = default;
@@ -881,18 +878,31 @@ public sealed class ScheduleTimelineTests
                     SupportedLocales = [CldrLocales.En],
                     Width = 2200,
                     Height = 600,
+                    TodayTimer = todayTimer,
                 }
             );
-            _ = app.PumpAndSettle();
+            if (todayTimer)
+            {
+                app.Pump(TimeSpan.Zero);
+            }
+            else
+            {
+                _ = app.PumpAndSettle();
+            }
+
             return new Scene(app, before, after);
         }
 
-        public string[] Names(SemanticsRole role) => [.. App.FindByRole(role).Select(e => App.AccessibilityOf(e).Name!)];
+        public string[] Names(SemanticsRole role) => [.. App.FindByRole(role).Select(e => App.AccessibilityOf(e).Name).OfType<string>()];
 
         public Element[] Items(string title) =>
             [.. App.FindByRole(SemanticsRole.ListItem).Where(e => App.AccessibilityOf(e).Name!.StartsWith(title + ", ", StringComparison.Ordinal))];
 
         public Element Item(string title) => Items(title)[0];
+
+        // The heading of a group.
+        public Element Group(string name) =>
+            App.FindByRole(SemanticsRole.Group).First(e => App.AccessibilityOf(e).Name?.StartsWith(name + ",", StringComparison.Ordinal) == true);
 
         public Rect[] Boxes(string title) => [.. Items(title).Select(e => App.AccessibilityOf(e).Bounds)];
 
@@ -901,8 +911,7 @@ public sealed class ScheduleTimelineTests
         // Where a text is drawn, which may be none of assistive technology's.
         public Rect TextOf(string text) =>
             App.Tree.WindowBoxOf(
-                Descendants(App.Tree.Nodes.GetRef(Before.Node).Parent)
-                    .First(node => App.Tree.Nodes.GetRef(node).FirstChild.IsNone && App.Tree.AccessibleTextOf(node) == text)
+                Descendants(App.Tree.Nodes.GetRef(Before.Node).Parent).First(node => App.Tree.Nodes.GetRef(node).Text?.Text.ToString() == text)
             );
 
         public string Focused() => App.AccessibilityOf(new Element(App.Tree, App.Tree.Focus.Focused)).Name ?? string.Empty;

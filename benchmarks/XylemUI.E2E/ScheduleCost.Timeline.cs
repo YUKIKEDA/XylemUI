@@ -107,7 +107,8 @@ internal static partial class ScheduleCost
     {
         private readonly Signal<IReadOnlySet<string>> _folded = Signal.Create<IReadOnlySet<string>>(new HashSet<string>());
 
-        public static ScheduleScene Timeline(string look, bool a11y) => new(look == "fluent", a11y, Rows * PerRow, scene => scene.TimelineOf(look));
+        public static ScheduleScene Timeline(string look, bool a11y) =>
+            new(look == "fluent", a11y, Rows * PerRow, atOnce: true, scene => scene.TimelineOf(look));
 
         // The frame that shows the week after or before.
         public void MeasureOtherWeek(Report report, string prefix)

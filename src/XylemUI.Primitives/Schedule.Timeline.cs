@@ -176,6 +176,9 @@ public static partial class Primitive
                     );
                 _s._body = rows.Node;
                 _s.Tell(rows, SchedulePart.Body);
+
+                // Each row is a list of its appointments; what holds the rows is the box that scrolls them, as in the other views.
+                _tree.SetPartAccessibility(rows.Node, new AccessibilityInfo { Role = SemanticsRole.ScrollViewer });
                 _list.Scroll.ScrollTo(new Vector2(OpensAt(), _s._timelineTop));
                 Element body = Row(Under(), rows.FlexGrow(1).FlexShrink(1).MinWidth(0).MinHeight(0), Over());
                 _ = Effect.Create(SyncHeads);
@@ -255,13 +258,16 @@ public static partial class Primitive
                             }
 
                             // The texts are read with each row.
-                            Element cell = Box(Elements.Text(at == 0 ? string.Empty : _options.ResourceColumns[at - 1].Header));
+                            Element cell = Box(
+                                Elements.Text(at == 0 ? string.Empty : _options.ResourceColumns[at - 1].Header).TextTrimming(TextTrimming.End)
+                            );
                             _tree.SetPartAccessibility(cell.Node, new AccessibilityInfo { Excluded = true });
                             _s.Tell(cell, SchedulePart.TimelineColumnHeader);
                             return cell;
                         }
                     );
                 _s.Tell(head, SchedulePart.TimelineHeader);
+                _tree.SetPartAccessibility(head.Node, Roles.Group);
                 return head;
             }
 
@@ -307,7 +313,7 @@ public static partial class Primitive
                 return heads;
             }
 
-            // A resource's texts and its appointments: a list named by all of the texts, which is read as the focus comes to the row.
+            // A resource's texts, each on one line, as the row's height is that of its appointments, and its appointments: a list named by all of the texts, which is read as the focus comes to the row.
             private Element ResourceRow(IReadOnlySignal<ScheduleTimelineRow<TKey>> row)
             {
                 Element element = Box()
@@ -323,7 +329,7 @@ public static partial class Primitive
                                 return Strip(row);
                             }
 
-                            Element cell = Box(Elements.Text(() => TextOf(row.Get(), at)));
+                            Element cell = Box(Elements.Text(() => TextOf(row.Get(), at)).TextTrimming(TextTrimming.End));
                             _tree.SetPartAccessibility(cell.Node, new AccessibilityInfo { Excluded = true });
                             _s.Tell(cell, SchedulePart.TimelineCell);
                             return cell;
@@ -406,7 +412,11 @@ public static partial class Primitive
                         }
                     );
                 string group = row.Get().Group!;
-                _ = element.Focusable().OnClick(() => Fold(group));
+                _ = element
+                    .Focusable()
+                    .OnClick(() => Fold(group, !folded.Get()))
+                    .OnExpand(() => Fold(group, false))
+                    .OnCollapse(() => Fold(group, true));
                 _s.Tell(element, SchedulePart.TimelineGroup);
                 _ = Effect.Create(() =>
                 {
@@ -427,15 +437,13 @@ public static partial class Primitive
                 return WithButtonKeys(element, acceptsEnter: true);
             }
 
-            private void Fold(string group)
+            private void Fold(string group, bool fold)
             {
                 var folded = new HashSet<string>(_s._collapsed.Peek());
-                if (!folded.Remove(group))
+                if (fold ? folded.Add(group) : folded.Remove(group))
                 {
-                    _ = folded.Add(group);
+                    _s._collapsed.Set(folded);
                 }
-
-                _s._collapsed.Set(folded);
             }
 
             private Element BusyStrip(IReadOnlySignal<ScheduleTimelineRow<TKey>> row)
@@ -579,7 +587,9 @@ public static partial class Primitive
             {
                 Signal<bool> open = Signal.Create(false);
                 DateOnly Day() => _s._dates.Get()[Math.Min((int)(mark.Get().Start / DayMinutes), _s._dates.Get().Count - 1)];
-                Element text = Elements.Text(() => _s._strings.Get().ScheduleMoreLabel(mark.Get().More.Appointments.Count));
+                Element text = Elements
+                    .Text(() => _s._strings.Get().ScheduleMoreLabel(mark.Get().More.Appointments.Count))
+                    .TextTrimming(TextTrimming.End);
                 Element button = (_dress.More?.Invoke(text) ?? Box(text)).Focusable().TabStop(false);
                 NodeHandle node = button.Node;
                 (ScheduleTimelineRowKind Kind, string Name) key = KeyOf(row.Get());

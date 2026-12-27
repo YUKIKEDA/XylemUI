@@ -44,10 +44,11 @@ public static partial class Fluent
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
         ScheduleStyle given = style ?? new ScheduleStyle();
         ScheduleOptions<TKey> settings = options ?? new ScheduleOptions<TKey>();
-        var look = new ScheduleLook(theme, settings.HourHeight, hasOwnLook: settings.Appointment is not null);
+        Signal<ScheduleView> view = settings.View ?? Signal.Create(ScheduleView.Week);
+        var look = new ScheduleLook(theme, view, settings.HourHeight, hasOwnLook: settings.Appointment is not null);
         settings = settings with
         {
-            View = settings.View ?? Signal.Create(ScheduleView.Week),
+            View = view,
             Date = settings.Date ?? Signal.Create(Primitive.ScheduleClock()()),
             Appointment = settings.Appointment ?? look.Appointment,
             DayHeader = settings.DayHeader ?? look.DayHeader,
@@ -166,6 +167,9 @@ public static partial class Fluent
         // A line of a timeline's row, with the gap under it: a title of one line, with room above and under it.
         private const float TimelineLane = 28;
 
+        // The room a timeline's title keeps before the sign of a repetition has any: a box of a half hour or a day is 30 to 40 wide.
+        private const float LeastTitle = 20;
+
         // How much of a category's color its light ground has: enough that two categories differ, with the text's contrast kept.
         private const float LightTint = 0.16f;
         private const float DarkTint = 0.32f;
@@ -174,12 +178,13 @@ public static partial class Fluent
         private const byte RangeAlpha = 51;
 
         private readonly IReadOnlySignal<FluentTheme> _theme;
+        private readonly IReadOnlySignal<ScheduleView> _view;
         private readonly float _hour;
         private readonly Computed<DateFormatter> _timeFormat;
 
-        public ScheduleLook(IReadOnlySignal<FluentTheme> theme, float hour, bool hasOwnLook)
+        public ScheduleLook(IReadOnlySignal<FluentTheme> theme, IReadOnlySignal<ScheduleView> view, float hour, bool hasOwnLook)
         {
-            (_theme, _hour) = (theme, hour);
+            (_theme, _view, _hour) = (theme, view, hour);
             IReadOnlySignal<LocaleData> locale = Localization.Data.Use();
             IReadOnlySignal<bool>? use24 = Localization.Use24HourFormat.TryUse(out IReadOnlySignal<bool>? given) ? given : null;
 
@@ -222,11 +227,14 @@ public static partial class Fluent
             {
                 FluentTheme t = _theme.Get();
                 bool today = isToday.Get();
+
+                // A day of a timeline's month is 40 wide, which leaves a weekday of three letters one line with less room beside it.
+                bool narrow = _view.Get().IsTimelineMonth;
                 _ = Set(weekday, t.Typography.Caption1);
                 _ = Set(day, t.Typography.Subtitle2);
                 _ = head.Foreground(today ? t.Colors.ColorBrandForeground1 : t.Colors.ColorNeutralForeground1)
                     .Border(new BorderWidths(0, 3, 0, 0), today ? t.Colors.ColorCompoundBrandStroke : t.Colors.ColorTransparentStroke)
-                    .Padding(t.Spacing.SpacingHorizontalS, t.Spacing.SpacingVerticalXS);
+                    .Padding(narrow ? t.Spacing.SpacingHorizontalXS : t.Spacing.SpacingHorizontalS, t.Spacing.SpacingVerticalXS);
             });
             return head;
         }
@@ -262,7 +270,7 @@ public static partial class Fluent
             Element title = Elements
                 .Text(() => appointment.Get().Title is { Length: > 0 } text ? text : strings.Get().ScheduleNoTitleLabel)
                 .TextTrimming(TextTrimming.End)
-                .MinWidth(0);
+                .MinWidth(LeastTitle);
             Element content = Elements
                 .Row(
                     title,
@@ -271,6 +279,7 @@ public static partial class Fluent
                     )
                 )
                 .AlignItems(AlignItems.Center)
+                .Overflow(Overflow.Clip, Overflow.Clip)
                 .MinWidth(0);
             _ = Effect.Create(() =>
             {
