@@ -192,7 +192,8 @@ public sealed record DockLayout
     }
 
     /// <summary>
-    /// Moves a placed panel, folded or not, to another place.
+    /// Moves a placed panel, folded or not, to another place. Into a floating window, it keeps the place it goes back to (as
+    /// <see cref="Float"/> gives it).
     /// </summary>
     /// <param name="id">The panel.</param>
     /// <param name="target">The place.</param>
@@ -205,13 +206,28 @@ public sealed record DockLayout
         DockPanel panel = draft.Definition(id);
         DockDraft.Location at = Placed(draft, id);
         draft.Check(panel, id, target);
+
+        // Into a floating window, the panel keeps a place to go back to, as Float gives it: the one it has when it floats already,
+        // else the place it leaves.
+        DockTarget? back = null;
+        if (target.Panel is { } anchor && draft.Find(anchor).Spot == DockDraft.Spot.Window)
+        {
+            back = at.Spot == DockDraft.Spot.Window ? draft.Returns.Find(r => r.Id == id)?.Place : DockDraft.Home(id, panel, at);
+        }
+
         draft.Remove(id, at);
         draft.Insert(id, panel, target);
+        if (back is { } place)
+        {
+            draft.Returns.Add(new(id, place));
+        }
+
         return Done(draft);
     }
 
     /// <summary>
-    /// Puts a placed panel in a new floating window, and keeps the place it came from.
+    /// Puts a placed panel in a new floating window, and keeps the place it came from; a panel that floats already keeps the
+    /// place it came from before it first floated.
     /// </summary>
     /// <param name="id">The panel.</param>
     /// <param name="bounds">The window's top left corner and size; by default a size of 0, which lets the dock make it at the panel's
@@ -228,10 +244,16 @@ public sealed record DockLayout
             throw new ArgumentException($"The panel '{id}' may not float.", nameof(id));
         }
 
-        DockTarget home = DockDraft.Home(id, panel, at);
+        // A panel that floats already keeps the place it came from before it first floated: a window is not a place to go back to.
+        bool floating = at.Spot == DockDraft.Spot.Window;
+        if (!floating || !draft.Returns.Exists(r => r.Id == id))
+        {
+            DockTarget home = DockDraft.Home(id, panel, floating ? new(DockDraft.Spot.None, 0, null) : at);
+            draft.Returns.RemoveAll(r => r.Id == id);
+            draft.Returns.Add(new(id, home));
+        }
+
         draft.Remove(id, at);
-        draft.Returns.RemoveAll(r => r.Id == id);
-        draft.Returns.Add(new(id, home));
         draft.Windows.Add(new(new DockDraft.Group(id), bounds ?? default, WindowState.Normal));
         return Done(draft);
     }

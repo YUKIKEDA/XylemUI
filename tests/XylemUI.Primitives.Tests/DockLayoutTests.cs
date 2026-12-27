@@ -332,6 +332,48 @@ public sealed class DockLayoutTests
     }
 
     /// <summary>
+    /// Float on a panel that floats already moves it to a new window and keeps the place it came from before it first floated,
+    /// both when it shared its window and when it was alone there; Move into a floating window keeps that place too, or gives one
+    /// to a docked panel.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Documents "d1", "d2", "d3" in one group, "d3" selected.
+    ///
+    /// Steps:
+    /// - Float "d2"; float "d3"; move "d3" into the tabs of "d2" (one window of both); float "d3" again (it shared the window); float
+    ///   "d2" again (it was alone in it). Apart from these, move the docked "d1" into the tabs of "d2" in the shared window.
+    ///
+    /// Expected:
+    /// - d2 keeps the return place it got when it first floated, and d3 the tabs of d1, after each Float (never a place in a
+    ///   window), also after d3 moved into d2's window; the shared window splits into two, and the window d2 leaves empty is
+    ///   dropped, so two windows stay. d1, moved from the documents' area into the window, goes back to the documents' area.
+    /// </remarks>
+    [Fact]
+    public void Float_OfAFloatingPanel_KeepsItsReturnPlace()
+    {
+        DockLayout layout = Empty.Open("d1").Open("d2").Open("d3");
+
+        DockLayout first = layout.Float("d2");
+        DockTarget home = Assert.Single(first.Returns).Place;
+        DockLayout shared = first.Float("d3").Move("d3", DockTarget.Tabs("d2"));
+        DockLayout apart = shared.Float("d3");
+        DockLayout again = apart.Float("d2");
+
+        DockLayout joined = shared.Move("d1", DockTarget.Tabs("d2"));
+
+        Assert.Equal(["d2", "d3"], Group(Assert.Single(shared.Floating).Content).Panels);
+        Assert.Equal(DockTarget.Tabs("d1"), shared.Returns.Single(r => r.Id == "d3").Place);
+        Assert.Equal(DockTarget.Documents, joined.Returns.Single(r => r.Id == "d1").Place);
+        Assert.Equal(2, apart.Floating.Count);
+        Assert.Equal(DockTarget.Tabs("d1"), apart.Returns.Single(r => r.Id == "d3").Place);
+        Assert.Equal(home, apart.Returns.Single(r => r.Id == "d2").Place);
+        Assert.Equal(2, again.Floating.Count);
+        Assert.Equal(home, again.Returns.Single(r => r.Id == "d2").Place);
+        Assert.Equal(DockTarget.Tabs("d1"), again.Returns.Single(r => r.Id == "d3").Place);
+    }
+
+    /// <summary>
     /// AutoHide folds a tool to its edge and back into the edge's group; a tool outside an edge folds to its default edge; folding a
     /// folded tool, or opening, showing, or selecting it, leaves the layout as it is.
     /// </summary>
