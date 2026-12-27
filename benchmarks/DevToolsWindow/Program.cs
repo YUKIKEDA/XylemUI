@@ -20,7 +20,8 @@ using static XylemUI.Elements;
 // --frames N measures the app's own frames instead, with the tools' window not there (design §12.6, the table of figures): without the
 // tools, with the tools and their window never opened, and with their window opened and closed again before the first frame.
 // --stages N measures the stages of N frames of the app that draw a change, with the tools' window open and the frame of the selected part
-// shown or not (design §12.6, "アプリの窓に重ねる物"), each half of the frames in turns of 50. WARP draws them.
+// shown or not (design §12.6, "アプリの窓に重ねる物"), each half of the frames in turns of 50: first with nothing that
+// draws them, then with WARP.
 const int Columns = 100;
 const int Boxes = 99;
 
@@ -47,8 +48,12 @@ await HeadlessSession.Run(async () =>
 
     if (stages > 0)
     {
-        await MeasureStages("color", stages);
-        await MeasureStages("width", stages);
+        foreach (bool draws in (bool[])[false, true])
+        {
+            await MeasureStages("color", stages, draws);
+            await MeasureStages("width", stages, draws);
+        }
+
         return;
     }
 
@@ -210,7 +215,7 @@ static async Task MeasureFrames(string tools, string change, int frames)
     }
 }
 
-static async Task MeasureStages(string change, int frames)
+static async Task MeasureStages(string change, int frames, bool draws)
 {
     const int Turn = 50;
     string folder = Path.Combine(Path.GetTempPath(), "xylemui-bench-" + Guid.NewGuid().ToString("N")[..12]);
@@ -220,7 +225,7 @@ static async Task MeasureStages(string change, int frames)
     Signal<int> step = Signal.Create(0);
     HeadlessApp app = await HeadlessApp.StartAsync(
         () => Root(change, step, spaced: true),
-        new HeadlessOptions { Renderer = () => new WarpRenderer() }
+        new HeadlessOptions { Renderer = draws ? () => new WarpRenderer() : null }
     );
     WindowCore core = app.Windows[0].Core;
     host.WindowOpened(core);
@@ -281,7 +286,7 @@ static async Task MeasureStages(string change, int frames)
         var line = new StringBuilder();
         _ = line.Append(
             CultureInfo.InvariantCulture,
-            $"{{\"change\":\"{change}\",\"frame_shown\":{(shown == 1 ? "true" : "false")},\"frames\":{took[shown, 0].Count}"
+            $"{{\"warp\":{(draws ? "true" : "false")},\"change\":\"{change}\",\"frame_shown\":{(shown == 1 ? "true" : "false")},\"frames\":{took[shown, 0].Count}"
         );
         for (int stage = 0; stage < StageTimes.Count + 2; stage++)
         {
